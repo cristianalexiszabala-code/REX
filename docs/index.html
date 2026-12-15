@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>REX · Descargar para Windows</title>
+<meta name="description" content="REX traduce tus juegos, edita partidas guardadas y trae cheats y mejoras para cada motor. Descarga gratis para Windows 10 y 11.">
+<meta property="og:title" content="REX · Traductor y herramientas para tus juegos"><meta property="og:image" content="https://cristianalexiszabala-code.github.io/REX/img/sidebar@2x.png">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<style>
+:root{--a:#9b6dff;--b:#ff4fb8;--c:#28d3ff;--t:#f3eeff;--p:rgba(20,12,38,.62)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:#0b0618;color:var(--t);font:17px/1.55 "Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif;overflow-x:hidden}
+.rex-fondo{position:fixed!important;opacity:.9}
+.capa{position:fixed;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(11,6,24,.1),rgba(11,6,24,.55) 70%,#0b0618)}
+main{position:relative;z-index:1}
+.envol{max-width:1120px;margin:0 auto;padding:0 22px}
+/* barra */
+header{position:sticky;top:0;z-index:5;backdrop-filter:blur(16px) saturate(1.3);background:rgba(11,6,24,.45);border-bottom:1px solid rgba(255,255,255,.07)}
+header .envol{display:flex;align-items:center;gap:18px;height:64px}
+header .marca{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.12em;color:inherit;text-decoration:none}
+header .marca img{width:34px;height:34px}
+header nav{margin-left:auto;display:flex;gap:6px;align-items:center}
+header nav a{color:inherit;text-decoration:none;opacity:.75;padding:8px 12px;border-radius:10px;font-size:15px}
+header nav a:hover{opacity:1;background:rgba(255,255,255,.07)}
+.idi{font:inherit;font-size:14px;color:inherit;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);border-radius:10px;padding:7px 10px;cursor:pointer}
+.idi option{background:#160f22}
+/* portada */
+.hero{min-height:calc(100vh - 64px);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:40px;align-items:center;padding:40px 0 70px}
+.hero h1{font-size:clamp(40px,6vw,74px);line-height:1;margin:0 0 18px;letter-spacing:-.02em}
+.hero h1 span{background:linear-gradient(100deg,#d9c8ff,var(--a) 45%,var(--b));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p.lead{font-size:clamp(17px,1.6vw,20px);opacity:.82;max-width:560px;margin:0 0 30px}
+.bajar{display:inline-flex;align-items:center;gap:14px;padding:18px 30px;border-radius:18px;font:inherit;font-size:19px;font-weight:700;color:#fff;text-decoration:none;cursor:pointer;position:relative;isolation:isolate;overflow:hidden;
+ border:1.5px solid transparent;background:linear-gradient(135deg,var(--a),var(--b)) padding-box,conic-gradient(from var(--g,0deg),rgba(255,255,255,.15),#fff 12%,rgba(255,255,255,.15) 25%,rgba(255,255,255,.15) 60%,rgba(255,255,255,.7) 72%,rgba(255,255,255,.15) 85%) border-box;
+ box-shadow:0 14px 40px rgba(255,79,184,.35),inset 0 1px 0 rgba(255,255,255,.35);animation:giro 4s linear infinite;transition:transform .45s cubic-bezier(.34,1.56,.64,1),box-shadow .3s}
+@property --g{syntax:'<angle>';inherits:false;initial-value:0deg}
+@keyframes giro{to{--g:360deg}}
+.bajar:hover{transform:translateY(-3px) scale(1.02);box-shadow:0 20px 56px rgba(255,79,184,.5)}
+.bajar:active{transform:scale(.97)}
+.bajar::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.45) 50%,transparent 65%);background-size:250% 100%;background-position:150% 0}
+.bajar:hover::before{animation:brillo .9s ease}@keyframes brillo{to{background-position:-60% 0}}
+.bajar svg{width:26px;height:26px}
+.bajar small{display:block;font-size:13px;font-weight:500;opacity:.85}
+.meta{margin-top:14px;font-size:14px;opacity:.65;display:flex;flex-wrap:wrap;gap:6px 16px}
+.otros{margin-top:10px;font-size:14px}.otros a{color:#d9c8ff}
+.aviso-so{display:none;margin-top:14px;padding:10px 14px;border-radius:12px;background:rgba(255,210,61,.12);border:1px solid rgba(255,210,61,.35);font-size:14px;max-width:520px}
+.icono-hero{justify-self:center;width:min(380px,80%);filter:drop-shadow(0 0 50px rgba(155,109,255,.55));animation:flota 6s ease-in-out infinite}
+@keyframes flota{50%{transform:translateY(-14px) rotate(-1.5deg)}}
+/* secciones */
+section.s{padding:80px 0}
+section.s h2{font-size:clamp(30px,3.6vw,44px);margin:0 0 10px;text-align:center}
+section.s .sub{text-align:center;opacity:.7;max-width:640px;margin:0 auto 44px}
+.vidrio{background:var(--p);backdrop-filter:blur(18px) saturate(1.3);border:1px solid rgba(255,255,255,.1);border-radius:24px}
+.pasos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;counter-reset:p}
+.paso{padding:28px;position:relative;transition:transform .45s cubic-bezier(.34,1.56,.64,1)}
+.paso:hover{transform:translateY(-6px)}
+.paso::before{counter-increment:p;content:counter(p);display:grid;place-items:center;width:46px;height:46px;border-radius:14px;font-weight:800;font-size:20px;background:linear-gradient(135deg,var(--a),var(--b));margin-bottom:16px;box-shadow:0 8px 24px rgba(155,109,255,.4)}
+.paso h3{margin:0 0 6px;font-size:21px}.paso p{margin:0;opacity:.75}
+/* instalador */
+.inst{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:30px;align-items:center}
+.win{border-radius:12px;overflow:hidden;background:#f3f3f3;color:#1b1b1b;font:13px "Segoe UI",system-ui,sans-serif;box-shadow:0 30px 80px rgba(0,0,0,.6);max-width:640px;margin:0 auto;width:100%}
+.win .tb{height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;background:#fff;border-bottom:1px solid #e5e5e5;font-size:12px}
+.win .tb img{width:16px}.win .tb span{margin-left:auto;letter-spacing:14px;opacity:.6}
+.win .cu{display:grid;grid-template-columns:164px 1fr;min-height:314px}
+.win .cu.h{grid-template-columns:1fr}
+.win .lat{background:#0b0618 center/cover}
+.win .cab{display:flex;justify-content:space-between;align-items:center;background:#fff;border-bottom:1px solid #ddd;padding:0 0 0 18px;height:57px}
+.win .cab b{display:block;font-size:13px}.win .cab small{opacity:.7}
+.win .cab i{width:150px;height:57px;background:center/cover;flex:none}
+.win .tx{padding:20px 22px}
+.win .tx h4{margin:0 0 12px;font-size:17px;font-weight:600}
+.win .tx p{margin:0 0 10px;white-space:pre-line}
+.win .chk{display:flex;gap:8px;align-items:center;margin:6px 0}.win .chk b{width:14px;height:14px;border:1px solid #888;border-radius:3px;display:grid;place-items:center;font-size:10px;background:#fff}
+.win .chk b.on{background:#7c4dff;border-color:#7c4dff;color:#fff}
+.win .barra{height:14px;border-radius:7px;background:#e3e3e3;overflow:hidden;margin:16px 0 8px}.win .barra i{display:block;height:100%;width:62%;background:linear-gradient(90deg,#9b6dff,#ff4fb8);animation:carga 2.4s ease-in-out infinite alternate}
+@keyframes carga{from{width:18%}to{width:88%}}
+.win .ruta{display:flex;gap:8px;margin-top:8px}.win .ruta div{flex:1;border:1px solid #bbb;background:#fff;padding:5px 8px;border-radius:4px}
+.win .pie{display:flex;justify-content:flex-end;gap:8px;padding:10px 12px;border-top:1px solid #ddd;background:#f0f0f0}
+.win .pie button{font:inherit;padding:5px 18px;border:1px solid #adadad;background:#fdfdfd;border-radius:4px}.win .pie button.p{border-color:#7c4dff;outline:1px solid #7c4dff}
+.win .sel{border:1px solid #bbb;background:#fff;padding:5px 8px;border-radius:4px;margin-top:10px;display:inline-block;min-width:200px}
+.cont{display:flex;flex-direction:column;gap:8px}
+.cont button{font:inherit;text-align:left;color:inherit;padding:12px 16px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);cursor:pointer;transition:background .2s,border-color .2s,transform .3s cubic-bezier(.34,1.56,.64,1)}
+.cont button:hover{transform:translateX(4px)}
+.cont button[aria-pressed=true]{background:linear-gradient(90deg,rgba(155,109,255,.3),rgba(255,255,255,.04));border-color:var(--a)}
+/* funciones */
+.func{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px}
+.f{padding:24px;transition:transform .45s cubic-bezier(.34,1.56,.64,1),border-color .3s}
+.f:hover{transform:translateY(-5px);border-color:rgba(155,109,255,.5)}
+.f .ic{font-size:28px;margin-bottom:10px}.f h3{margin:0 0 6px;font-size:19px}.f p{margin:0;opacity:.72;font-size:15px}
+/* requisitos y FAQ */
+.req{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;padding:26px}
+.req div{display:flex;gap:12px;align-items:flex-start}.req b{display:block}.req span{opacity:.7;font-size:15px}
+.req .ok{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgba(61,220,132,.18);color:#3ddc84;font-weight:800}
+details{padding:18px 22px;margin-bottom:12px;cursor:pointer}
+details summary{font-weight:600;font-size:18px;list-style:none;display:flex;justify-content:space-between;gap:10px}
+details summary::after{content:"+";font-size:24px;line-height:1;transition:transform .3s;color:var(--a)}
+details[open] summary::after{transform:rotate(45deg)}
+details p{margin:12px 0 0;opacity:.78}
+.smart{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.smart .mini{background:#1f5ba6;color:#fff;border-radius:6px;padding:14px 16px;font:13px "Segoe UI",sans-serif;width:260px}
+.smart .mini b{display:block;font-size:16px;margin-bottom:6px}.smart .mini u{display:block;margin:8px 0;color:#cfe3ff}
+.smart .mini span{display:inline-block;margin-top:8px;border:1px solid #fff;padding:3px 10px}
+footer{padding:40px 0 60px;text-align:center;opacity:.6;font-size:14px}
+.ent{opacity:0;transform:translateY(24px);transition:opacity .8s cubic-bezier(.16,1,.3,1),transform .8s cubic-bezier(.16,1,.3,1)}.ent.vis{opacity:1;transform:none}
+@media(max-width:860px){.hero{grid-template-columns:1fr;text-align:center;min-height:0}.hero p.lead{margin-inline:auto}.meta{justify-content:center}.icono-hero{order:-1;width:200px}.pasos{grid-template-columns:1fr}.inst{grid-template-columns:1fr}header nav a{display:none}.win .cu{grid-template-columns:1fr}.win .lat{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.ent{opacity:1;transform:none}}
+</style></head><body>
+<div class="capa"></div>
+<main>
+<header><div class="envol"><a class="marca" href="#"><img src="img/favicon.svg" alt="">REX</a>
+<nav><a href="#pasos" data-t="nav_pasos"></a><a href="#instalador" data-t="nav_inst"></a><a href="#funciones" data-t="nav_func"></a><a href="#ayuda" data-t="nav_ayuda"></a>
+<select class="idi" aria-label="Idioma / Language"><option value="es">🌐 Español</option><option value="en">🌐 English</option><option value="pt">🌐 Português</option><option value="fr">🌐 Français</option><option value="de">🌐 Deutsch</option></select></nav></div></header>
+
+<div class="envol hero">
+ <div><h1 data-t="titulo" data-html></h1><p class="lead" data-t="lead"></p>
+  <a class="bajar" id="bajar" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span><span data-t="bajar"></span><small id="bajar-info"></small></span></a>
+  <div class="meta"><span data-t="meta1"></span><span data-t="meta2"></span><span data-t="meta3"></span></div>
+  <div class="otros"><a id="offline" href="#" data-t="offline"></a> · <a id="todas" href="#" data-t="todas"></a></div>
+  <div class="aviso-so" id="aviso-so" data-t="no_windows"></div></div>
+ <img class="icono-hero" src="img/icono_animado.svg" alt="REX">
+</div>
+
+<section class="s" id="pasos"><div class="envol"><h2 class="ent" data-t="pasos_t"></h2><p class="sub ent" data-t="pasos_s"></p>
+ <div class="pasos"><div class="paso vidrio ent"><h3 data-t="p1"></h3><p data-t="p1d"></p></div><div class="paso vidrio ent"><h3 data-t="p2"></h3><p data-t="p2d"></p></div><div class="paso vidrio ent"><h3 data-t="p3"></h3><p data-t="p3d"></p></div></div></div></section>
+
+<section class="s" id="instalador"><div class="envol"><h2 class="ent" data-t="inst_t"></h2><p class="sub ent" data-t="inst_s"></p>
+ <div class="inst ent"><div class="win" id="win"></div><div class="cont" id="cont"></div></div></div></section>
+
+<section class="s" id="funciones"><div class="envol"><h2 class="ent" data-t="func_t"></h2><p class="sub ent" data-t="func_s"></p>
+ <div class="func" id="func"></div></div></section>
+
+<section class="s" id="ayuda"><div class="envol" style="max-width:860px"><h2 class="ent" data-t="req_t"></h2><p class="sub ent" data-t="req_s"></p>
+ <div class="req vidrio ent" id="req"></div>
+ <h2 class="ent" style="margin-top:70px" data-t="faq_t"></h2><p class="sub ent"></p><div id="faq"></div></div></section>
+<footer data-t="pie"></footer>
+</main>
+<script src="rex-fondos.js"></script>
+<script>
+/* ====== CONFIGURACIÓN: cambia esto al subir a GitHub ====== */
+const REPO = 'cristianalexiszabala-code/REX';            // dueño/repositorio en GitHub
+const VERSION_RESPALDO = '0.31.0';      // se usa si no se puede leer la API de GitHub
+/* ========================================================== */
+const T = {
+es:{nav_pasos:'Cómo instalar',nav_inst:'El instalador',nav_func:'Qué hace',nav_ayuda:'Ayuda',titulo:'Tus juegos, <span>en tu idioma</span> y a tu manera',lead:'REX traduce tus juegos, edita partidas guardadas y trae cheats y mejoras para cada motor. Gratis y fácil.',bajar:'Descargar para Windows',meta1:'✓ Windows 10 y 11 (64 bits)',meta2:'✓ No necesitas instalar nada más',meta3:'✓ Español, English y más',offline:'Instalador sin internet',todas:'Todas las versiones',no_windows:'Parece que no estás en Windows. REX por ahora es solo para Windows 10 y 11; descárgalo desde tu PC.',
+ pasos_t:'Listo en 3 pasos',pasos_s:'No hay que saber de computadores. Si a tu PC le falta algo, el instalador lo pone solo.',p1:'Descarga',p1d:'Pulsa el botón y guarda el archivo REX_setup.exe.',p2:'Ábrelo',p2d:'Elige tu idioma y pulsa Siguiente un par de veces. Tarda menos de un minuto.',p3:'¡A jugar!',p3d:'REX te pregunta tu nombre y de dónde eres, y te da la bienvenida con su voz.',
+ inst_t:'Así se ve el instalador',inst_s:'Bonito, en tu idioma y sin preguntas raras. Toca cada paso para verlo.',func_t:'Qué hace REX',func_s:'Todo en una sola app, con fondos animados y perfiles para cada jugador.',
+ f:[['🌐','Traduce tus juegos','Pasa tus juegos al español o a tu idioma, con copia de seguridad siempre.'],['💾','Edita partidas','Cambia dinero, objetos y más en tus guardados, sin miedo: siempre hay .bak.'],['⚡','Cheats por motor','RPG Maker, Unity, Ren\'Py, Godot… REX detecta el motor y trae sus trucos.'],['🚀','Modo acelerador','Ajustes para que cada juego vaya más fluido, y se puede deshacer.'],['🎨','A tu gusto','10 fondos animados en 4K, temas, mascotas y más de 100 ajustes.'],['👥','Un perfil por persona','Cada jugador con su nombre, su fondo, su voz y sus logros.']],
+ req_t:'¿Qué necesito?',req_s:'Muy poco. Nada de Rust ni programas raros: eso solo lo necesitan los que hacen REX.',req:[['Windows 10 u 11','de 64 bits'],['Internet la primera vez','para que Windows ponga WebView2 si falta'],['200 MB libres','REX ocupa unos 15 MB'],['Cualquier PC','va fluido incluso con gráficos integrados']],
+ faq_t:'Preguntas frecuentes',faq:[['¿Necesito instalar Rust o algo más?','No. Rust solo se usa para crear REX. El instalador ya trae todo, y si a tu PC le falta Microsoft Edge WebView2 (lo usa REX para mostrar su interfaz), lo instala solo.'],['Windows dice "Windows protegió tu PC". ¿Es peligroso?','Es normal en programas nuevos que aún no tienen firma digital. Pulsa "Más información" y luego "Ejecutar de todas formas".','smart'],['¿Puedo cambiar el idioma después?','Sí. En REX ve a Ajustes → Idioma y región. El instalador también te deja elegirlo al empezar.'],['¿Toca mis juegos?','REX siempre hace una copia .bak antes de cambiar cualquier archivo, y puedes volver atrás cuando quieras.'],['¿Cómo lo actualizo?','REX te avisa cuando hay versión nueva. También puedes bajar el instalador otra vez: actualiza sin borrar tus datos.'],['¿Cómo lo desinstalo?','Desde Configuración de Windows → Aplicaciones, o con "Desinstalar REX" en el menú Inicio. Tus juegos no se tocan.']],
+ smart1:'Windows protegió tu PC',smart2:'Más información',smart3:'Ejecutar de todas formas',pie:'REX · Hecho en Colombia con ⚡ · Gratis',desc_info:'Versión {v} · {mb}',cargando:'Buscando la última versión…'},
+en:{nav_pasos:'How to install',nav_inst:'The installer',nav_func:'Features',nav_ayuda:'Help',titulo:'Your games, <span>in your language</span>, your way',lead:'REX translates your games, edits save files and brings cheats and tweaks for every engine. Free and easy.',bajar:'Download for Windows',meta1:'✓ Windows 10 & 11 (64-bit)',meta2:'✓ Nothing else to install',meta3:'✓ English, Español and more',offline:'Offline installer',todas:'All versions',no_windows:'Looks like you are not on Windows. REX is for Windows 10 and 11 for now; download it from your PC.',
+ pasos_t:'Ready in 3 steps',pasos_s:'No tech skills needed. If your PC is missing something, the installer adds it for you.',p1:'Download',p1d:'Click the button and save REX_setup.exe.',p2:'Open it',p2d:'Pick your language and click Next a couple of times. Takes under a minute.',p3:'Play!',p3d:'REX asks your name and where you are from, then welcomes you with its voice.',
+ inst_t:'This is the installer',inst_s:'Good-looking, in your language and no weird questions. Tap each step to see it.',func_t:'What REX does',func_s:'Everything in one app, with animated backgrounds and a profile for each player.',
+ f:[['🌐','Translates your games','Brings your games to your language, always with a backup.'],['💾','Edits saves','Change money, items and more in your saves, safely: there is always a .bak.'],['⚡','Cheats per engine','RPG Maker, Unity, Ren\'Py, Godot… REX detects the engine and brings its cheats.'],['🚀','Booster mode','Tweaks so each game runs smoother, and you can undo them.'],['🎨','Your style','10 animated 4K backgrounds, themes, mascots and 100+ settings.'],['👥','A profile per person','Every player gets their name, background, voice and achievements.']],
+ req_t:'What do I need?',req_s:'Very little. No Rust or developer tools: only the people who build REX need those.',req:[['Windows 10 or 11','64-bit'],['Internet the first time','so Windows can add WebView2 if missing'],['200 MB free','REX takes about 15 MB'],['Any PC','runs smoothly even on integrated graphics']],
+ faq_t:'FAQ',faq:[['Do I need to install Rust or anything else?','No. Rust is only used to build REX. The installer has everything, and if your PC lacks Microsoft Edge WebView2 (REX uses it for its interface), it installs it for you.'],['Windows says "Windows protected your PC". Is it dangerous?','It is normal for new apps without a digital signature yet. Click "More info" and then "Run anyway".','smart'],['Can I change the language later?','Yes. In REX go to Settings → Language & region. The installer also lets you pick it at the start.'],['Does it touch my games?','REX always makes a .bak copy before changing any file, and you can roll back anytime.'],['How do I update?','REX tells you when there is a new version. You can also run the installer again: it updates without deleting your data.'],['How do I uninstall?','From Windows Settings → Apps, or "Uninstall REX" in the Start menu. Your games are not touched.']],
+ smart1:'Windows protected your PC',smart2:'More info',smart3:'Run anyway',pie:'REX · Made in Colombia with ⚡ · Free',desc_info:'Version {v} · {mb}',cargando:'Looking for the latest version…'},
+pt:{nav_pasos:'Como instalar',nav_inst:'O instalador',nav_func:'O que faz',nav_ayuda:'Ajuda',titulo:'Seus jogos, <span>no seu idioma</span> e do seu jeito',lead:'O REX traduz seus jogos, edita saves e traz cheats e melhorias para cada motor. Grátis e fácil.',bajar:'Baixar para Windows',meta1:'✓ Windows 10 e 11 (64 bits)',meta2:'✓ Não precisa instalar mais nada',meta3:'✓ Português, Español, English e mais',offline:'Instalador sem internet',todas:'Todas as versões',no_windows:'Parece que você não está no Windows. Por enquanto o REX é só para Windows 10 e 11.',
+ pasos_t:'Pronto em 3 passos',pasos_s:'Não precisa entender de computador. Se faltar algo, o instalador coloca sozinho.',p1:'Baixe',p1d:'Clique no botão e salve o REX_setup.exe.',p2:'Abra',p2d:'Escolha seu idioma e clique em Avançar algumas vezes. Leva menos de um minuto.',p3:'Jogue!',p3d:'O REX pergunta seu nome e de onde você é, e te dá as boas-vindas com a voz dele.',
+ inst_t:'Assim é o instalador',inst_s:'Bonito, no seu idioma e sem perguntas estranhas. Toque em cada passo.',func_t:'O que o REX faz',func_s:'Tudo em um só app, com fundos animados e perfis para cada jogador.',
+ f:[['🌐','Traduz seus jogos','Leva seus jogos para o seu idioma, sempre com backup.'],['💾','Edita saves','Mude dinheiro, itens e mais, sem medo: sempre há .bak.'],['⚡','Cheats por motor','RPG Maker, Unity, Ren\'Py, Godot… o REX detecta o motor e traz os truques.'],['🚀','Modo acelerador','Ajustes para cada jogo rodar mais liso, e dá para desfazer.'],['🎨','Do seu jeito','10 fundos animados em 4K, temas, mascotes e mais de 100 ajustes.'],['👥','Um perfil por pessoa','Cada jogador com seu nome, fundo, voz e conquistas.']],
+ req_t:'Do que eu preciso?',req_s:'Muito pouco. Nada de Rust: isso só quem cria o REX precisa.',req:[['Windows 10 ou 11','64 bits'],['Internet na primeira vez','para o WebView2, se faltar'],['200 MB livres','o REX ocupa uns 15 MB'],['Qualquer PC','roda liso até com vídeo integrado']],
+ faq_t:'Perguntas frequentes',faq:[['Preciso instalar Rust ou outra coisa?','Não. O Rust só é usado para criar o REX. O instalador já traz tudo e, se faltar o Microsoft Edge WebView2, instala sozinho.'],['O Windows diz "O Windows protegeu o computador". É perigoso?','É normal em programas novos sem assinatura digital. Clique em "Mais informações" e depois em "Executar assim mesmo".','smart'],['Posso mudar o idioma depois?','Sim. No REX vá em Ajustes → Idioma e região.'],['Ele mexe nos meus jogos?','O REX sempre faz uma cópia .bak antes de mudar qualquer arquivo.'],['Como atualizo?','O REX avisa quando há versão nova, e o instalador atualiza sem apagar seus dados.'],['Como desinstalo?','Em Configurações do Windows → Aplicativos. Seus jogos não são alterados.']],
+ smart1:'O Windows protegeu o computador',smart2:'Mais informações',smart3:'Executar assim mesmo',pie:'REX · Feito na Colômbia com ⚡ · Grátis',desc_info:'Versão {v} · {mb}',cargando:'Procurando a última versão…'}
+};
+T.fr=Object.assign({},T.en,{nav_pasos:'Installation',nav_inst:"L'installateur",nav_func:'Fonctions',nav_ayuda:'Aide',titulo:'Vos jeux, <span>dans votre langue</span>, à votre façon',lead:'REX traduit vos jeux, modifie les sauvegardes et apporte des astuces pour chaque moteur. Gratuit et simple.',bajar:'Télécharger pour Windows',meta1:'✓ Windows 10 et 11 (64 bits)',meta2:'✓ Rien d\'autre à installer',meta3:'✓ Français, English, Español…',offline:'Installateur hors ligne',todas:'Toutes les versions',pasos_t:'Prêt en 3 étapes',p1:'Téléchargez',p2:'Ouvrez',p3:'Jouez !',pie:'REX · Fait en Colombie avec ⚡ · Gratuit'});
+T.de=Object.assign({},T.en,{nav_pasos:'Installation',nav_inst:'Das Setup',nav_func:'Funktionen',nav_ayuda:'Hilfe',titulo:'Deine Spiele, <span>in deiner Sprache</span>, wie du willst',lead:'REX übersetzt deine Spiele, bearbeitet Spielstände und bringt Cheats für jede Engine. Kostenlos und einfach.',bajar:'Für Windows herunterladen',meta1:'✓ Windows 10 & 11 (64 Bit)',meta2:'✓ Sonst nichts zu installieren',meta3:'✓ Deutsch, English, Español…',offline:'Offline-Setup',todas:'Alle Versionen',pasos_t:'In 3 Schritten fertig',p1:'Herunterladen',p2:'Öffnen',p3:'Spielen!',pie:'REX · Mit ⚡ in Kolumbien gemacht · Kostenlos'});
+
+/* textos del asistente (los mismos de textos_instalador.json) */
+const I = {"es": {"idioma": "Español", "elige_idioma": "Elige el idioma del instalador y de REX", "bienvenida_titulo": "¡Hola! Vamos a instalar REX", "bienvenida_texto": "REX traduce tus juegos, edita partidas guardadas y trae cheats y mejoras para cada motor.\r\n\r\nLa instalación tarda menos de un minuto. No necesitas instalar nada más: si a tu PC le falta algo, REX lo pone solo.\r\n\r\nPulsa Siguiente para empezar.", "carpeta_titulo": "¿Dónde quieres instalar REX?", "carpeta_sub": "Si no sabes, deja la carpeta que viene.", "carpeta_texto": "Tus traducciones y perfiles se guardan aparte para que no se pierdan al actualizar.", "opciones_titulo": "Unos detalles antes de empezar", "op_escritorio": "Crear un acceso directo en el escritorio", "op_inicio": "Añadir REX al menú Inicio", "op_arranque": "Abrir REX al encender el PC", "instalando_titulo": "Instalando REX…", "instalando_sub": "Esto tarda poquito. No cierres esta ventana.", "paso_copiar": "Copiando archivos de REX…", "paso_webview": "Revisando que tu PC tenga Microsoft Edge WebView2…", "paso_webview_bajar": "Descargando WebView2 de Microsoft (REX lo necesita para mostrar su interfaz)…", "paso_accesos": "Creando accesos directos…", "paso_casi": "¡Casi listo!", "listo_titulo": "¡REX está listo! ⚡", "listo_texto": "Ya puedes abrir REX y elegir tu primer juego. La primera vez te pedirá tu nombre y te dará la bienvenida.", "abrir_ahora": "Abrir REX ahora", "ya_instalado_titulo": "REX ya está en este PC", "actualizar": "Actualizar a la versión {v} (recomendado)", "reparar": "Reparar REX (tus datos no se tocan)", "desinstalar": "Desinstalar", "des_titulo": "¿Quieres desinstalar REX?", "des_texto": "Se quitará el programa. Tus juegos no se tocan: los archivos originales y las copias .bak se quedan donde están.", "des_borrar_datos": "Borrar también mis perfiles, ajustes y traducciones guardadas", "des_fin": "REX se desinstaló. ¡Gracias por usarlo!", "err_internet": "No pude descargar WebView2 porque no hay internet. Conéctate y pulsa Reintentar, o descarga el instalador completo desde la página de REX.", "err_abierto": "Cierra REX para poder actualizarlo. Pulsa Reintentar cuando lo cierres.", "err_permisos": "No puedo escribir en esa carpeta. Elige otra o deja la que viene por defecto.", "err_windows": "REX necesita Windows 10 u 11 de 64 bits."}, "en": {"idioma": "English", "elige_idioma": "Choose the language for the installer and REX", "bienvenida_titulo": "Hi! Let's install REX", "bienvenida_texto": "REX translates your games, edits save files and brings cheats and tweaks for every engine.\r\n\r\nSetup takes less than a minute. You don't need to install anything else: if your PC is missing something, REX adds it for you.\r\n\r\nClick Next to start.", "carpeta_titulo": "Where do you want to install REX?", "carpeta_sub": "If you're not sure, keep the default folder.", "carpeta_texto": "Your translations and profiles are stored separately, so updates never lose them.", "opciones_titulo": "A few details before we start", "op_escritorio": "Create a desktop shortcut", "op_inicio": "Add REX to the Start menu", "op_arranque": "Open REX when the PC starts", "instalando_titulo": "Installing REX…", "instalando_sub": "This only takes a moment. Please don't close this window.", "paso_copiar": "Copying REX files…", "paso_webview": "Checking that your PC has Microsoft Edge WebView2…", "paso_webview_bajar": "Downloading WebView2 from Microsoft (REX needs it to show its interface)…", "paso_accesos": "Creating shortcuts…", "paso_casi": "Almost done!", "listo_titulo": "REX is ready! ⚡", "listo_texto": "You can now open REX and pick your first game. The first time, it will ask for your name and welcome you.", "abrir_ahora": "Open REX now", "ya_instalado_titulo": "REX is already on this PC", "actualizar": "Update to version {v} (recommended)", "reparar": "Repair REX (your data stays safe)", "desinstalar": "Uninstall", "des_titulo": "Do you want to uninstall REX?", "des_texto": "The program will be removed. Your games are not touched: original files and .bak copies stay where they are.", "des_borrar_datos": "Also delete my profiles, settings and saved translations", "des_fin": "REX was uninstalled. Thanks for using it!", "err_internet": "I couldn't download WebView2 because there's no internet. Connect and click Retry, or get the full offline installer from the REX page.", "err_abierto": "Close REX so it can be updated. Click Retry once it's closed.", "err_permisos": "I can't write to that folder. Pick another one or keep the default.", "err_windows": "REX needs 64-bit Windows 10 or 11."}, "pt": {"idioma": "Português", "elige_idioma": "Escolha o idioma do instalador e do REX", "bienvenida_titulo": "Olá! Vamos instalar o REX", "bienvenida_texto": "O REX traduz seus jogos, edita saves e traz cheats e melhorias para cada motor.\r\n\r\nA instalação leva menos de um minuto. Você não precisa instalar mais nada: se faltar algo no seu PC, o REX instala sozinho.\r\n\r\nClique em Avançar para começar.", "carpeta_titulo": "Onde você quer instalar o REX?", "carpeta_sub": "Se não tiver certeza, deixe a pasta padrão.", "carpeta_texto": "Suas traduções e perfis ficam guardados à parte para não se perderem nas atualizações.", "opciones_titulo": "Alguns detalhes antes de começar", "op_escritorio": "Criar atalho na área de trabalho", "op_inicio": "Adicionar o REX ao menu Iniciar", "op_arranque": "Abrir o REX ao ligar o PC", "instalando_titulo": "Instalando o REX…", "instalando_sub": "É rapidinho. Não feche esta janela.", "paso_copiar": "Copiando arquivos do REX…", "paso_webview": "Verificando se o seu PC tem o Microsoft Edge WebView2…", "paso_webview_bajar": "Baixando o WebView2 da Microsoft (o REX precisa dele para mostrar a interface)…", "paso_accesos": "Criando atalhos…", "paso_casi": "Quase pronto!", "listo_titulo": "O REX está pronto! ⚡", "listo_texto": "Agora você pode abrir o REX e escolher seu primeiro jogo. Na primeira vez ele vai pedir seu nome e te dar as boas-vindas.", "abrir_ahora": "Abrir o REX agora", "ya_instalado_titulo": "O REX já está neste PC", "actualizar": "Atualizar para a versão {v} (recomendado)", "reparar": "Reparar o REX (seus dados não são alterados)", "desinstalar": "Desinstalar", "des_titulo": "Quer desinstalar o REX?", "des_texto": "O programa será removido. Seus jogos não são alterados: os arquivos originais e as cópias .bak continuam onde estão.", "des_borrar_datos": "Apagar também meus perfis, ajustes e traduções salvas", "des_fin": "O REX foi desinstalado. Obrigado por usar!", "err_internet": "Não consegui baixar o WebView2 porque não há internet. Conecte-se e clique em Tentar novamente, ou baixe o instalador completo na página do REX.", "err_abierto": "Feche o REX para poder atualizá-lo. Clique em Tentar novamente quando fechar.", "err_permisos": "Não consigo gravar nessa pasta. Escolha outra ou deixe a padrão.", "err_windows": "O REX precisa do Windows 10 ou 11 de 64 bits."}, "fr": {"idioma": "Français", "elige_idioma": "Choisissez la langue de l'installateur et de REX", "bienvenida_titulo": "Salut ! Installons REX", "bienvenida_texto": "REX traduit vos jeux, modifie les sauvegardes et apporte des astuces et réglages pour chaque moteur.\r\n\r\nL'installation prend moins d'une minute. Rien d'autre à installer : s'il manque quelque chose sur votre PC, REX l'ajoute tout seul.\r\n\r\nCliquez sur Suivant pour commencer.", "carpeta_titulo": "Où voulez-vous installer REX ?", "carpeta_sub": "En cas de doute, gardez le dossier proposé.", "carpeta_texto": "Vos traductions et profils sont enregistrés à part pour ne jamais être perdus lors des mises à jour.", "opciones_titulo": "Quelques détails avant de commencer", "op_escritorio": "Créer un raccourci sur le bureau", "op_inicio": "Ajouter REX au menu Démarrer", "op_arranque": "Ouvrir REX au démarrage du PC", "instalando_titulo": "Installation de REX…", "instalando_sub": "C'est rapide. Ne fermez pas cette fenêtre.", "paso_copiar": "Copie des fichiers de REX…", "paso_webview": "Vérification de Microsoft Edge WebView2…", "paso_webview_bajar": "Téléchargement de WebView2 depuis Microsoft (REX en a besoin pour son interface)…", "paso_accesos": "Création des raccourcis…", "paso_casi": "Presque fini !", "listo_titulo": "REX est prêt ! ⚡", "listo_texto": "Vous pouvez ouvrir REX et choisir votre premier jeu. La première fois, il vous demandera votre nom et vous souhaitera la bienvenue.", "abrir_ahora": "Ouvrir REX maintenant", "ya_instalado_titulo": "REX est déjà sur ce PC", "actualizar": "Mettre à jour vers la version {v} (recommandé)", "reparar": "Réparer REX (vos données restent intactes)", "desinstalar": "Désinstaller", "des_titulo": "Voulez-vous désinstaller REX ?", "des_texto": "Le programme sera supprimé. Vos jeux ne sont pas touchés : les fichiers d'origine et les copies .bak restent en place.", "des_borrar_datos": "Supprimer aussi mes profils, réglages et traductions", "des_fin": "REX a été désinstallé. Merci de l'avoir utilisé !", "err_internet": "Impossible de télécharger WebView2 sans internet. Connectez-vous et cliquez sur Réessayer, ou prenez l'installateur complet sur la page de REX.", "err_abierto": "Fermez REX pour pouvoir le mettre à jour, puis cliquez sur Réessayer.", "err_permisos": "Impossible d'écrire dans ce dossier. Choisissez-en un autre ou gardez celui par défaut.", "err_windows": "REX nécessite Windows 10 ou 11 en 64 bits."}, "de": {"idioma": "Deutsch", "elige_idioma": "Wähle die Sprache für das Setup und REX", "bienvenida_titulo": "Hallo! Lass uns REX installieren", "bienvenida_texto": "REX übersetzt deine Spiele, bearbeitet Spielstände und bringt Cheats und Optimierungen für jede Engine.\r\n\r\nDie Installation dauert weniger als eine Minute. Du musst nichts weiter installieren: Fehlt deinem PC etwas, ergänzt REX es selbst.\r\n\r\nKlicke auf Weiter, um zu starten.", "carpeta_titulo": "Wo soll REX installiert werden?", "carpeta_sub": "Im Zweifel den vorgeschlagenen Ordner behalten.", "carpeta_texto": "Deine Übersetzungen und Profile werden getrennt gespeichert und gehen bei Updates nicht verloren.", "opciones_titulo": "Ein paar Details vorab", "op_escritorio": "Verknüpfung auf dem Desktop erstellen", "op_inicio": "REX zum Startmenü hinzufügen", "op_arranque": "REX beim PC-Start öffnen", "instalando_titulo": "REX wird installiert…", "instalando_sub": "Das geht schnell. Bitte dieses Fenster nicht schließen.", "paso_copiar": "REX-Dateien werden kopiert…", "paso_webview": "Prüfe, ob Microsoft Edge WebView2 vorhanden ist…", "paso_webview_bajar": "WebView2 wird von Microsoft geladen (REX braucht es für die Oberfläche)…", "paso_accesos": "Verknüpfungen werden erstellt…", "paso_casi": "Fast fertig!", "listo_titulo": "REX ist bereit! ⚡", "listo_texto": "Du kannst REX jetzt öffnen und dein erstes Spiel wählen. Beim ersten Start fragt REX nach deinem Namen und begrüßt dich.", "abrir_ahora": "REX jetzt öffnen", "ya_instalado_titulo": "REX ist bereits auf diesem PC", "actualizar": "Auf Version {v} aktualisieren (empfohlen)", "reparar": "REX reparieren (deine Daten bleiben erhalten)", "desinstalar": "Deinstallieren", "des_titulo": "Möchtest du REX deinstallieren?", "des_texto": "Das Programm wird entfernt. Deine Spiele bleiben unberührt: Originaldateien und .bak-Kopien bleiben, wo sie sind.", "des_borrar_datos": "Auch meine Profile, Einstellungen und Übersetzungen löschen", "des_fin": "REX wurde deinstalliert. Danke fürs Benutzen!", "err_internet": "WebView2 konnte ohne Internet nicht geladen werden. Verbinde dich und klicke auf Wiederholen oder lade das Offline-Setup von der REX-Seite.", "err_abierto": "Schließe REX, damit es aktualisiert werden kann, und klicke dann auf Wiederholen.", "err_permisos": "In diesen Ordner kann ich nicht schreiben. Wähle einen anderen oder behalte den Standard.", "err_windows": "REX benötigt Windows 10 oder 11 (64 Bit)."}};
+const PANT = [['idioma','🌐'],['bienvenida','👋'],['carpeta','📁'],['opciones','⚙'],['instalando','⏳'],['listo','⚡']];
+let L = (localStorage.getItem('rex.web.idioma') || (navigator.language || 'es').slice(0,2)); if (!T[L]) L = 'en';
+let pant = 1, rel = null;
+const $ = s => document.querySelector(s);
+function pinta(){
+  const t=T[L]; document.documentElement.lang=L; $('.idi').value=L;
+  document.querySelectorAll('[data-t]').forEach(e=>{const v=t[e.dataset.t]; if(typeof v==='string'){ if(e.hasAttribute('data-html')) e.innerHTML=v; else e.textContent=v; }});
+  $('#func').innerHTML=t.f.map(([i,h,p])=>`<div class="f vidrio ent"><div class="ic">${i}</div><h3>${h}</h3><p>${p}</p></div>`).join('');
+  $('#req').innerHTML=t.req.map(([b,s])=>`<div><span class="ok">✓</span><span><b>${b}</b><span>${s}</span></span></div>`).join('');
+  $('#faq').innerHTML=t.faq.map(([q,a,x])=>`<details class="vidrio ent"><summary>${q}</summary><p>${a}</p>${x==='smart'?`<div class="smart"><div class="mini"><b>${t.smart1}</b>…<u>${t.smart2}</u></div><span style="font-size:26px">→</span><div class="mini"><b>${t.smart1}</b>REX_setup.exe<br><span>${t.smart3}</span></div></div>`:''}</details>`).join('');
+  info(); win(); observar();
+}
+function win(){
+  const it=I&&(I[L]||I.en); if(!it) return;
+  const nom={idioma:it.elige_idioma,bienvenida:it.bienvenida_titulo,carpeta:it.carpeta_titulo,opciones:it.opciones_titulo,instalando:it.instalando_titulo,listo:it.listo_titulo};
+  $('#cont').innerHTML=PANT.map(([id,ic],i)=>`<button data-i="${i}" aria-pressed="${i===pant}">${ic}&nbsp; ${nom[id]}</button>`).join('');
+  const id=PANT[pant][0], lat='<div class="lat" style="background-image:url(img/sidebar@2x.png)"></div>', cab=(a,b)=>`<div class="cab"><div><b>${a}</b><small>${b||''}</small></div><i style="background-image:url(img/header@2x.png)"></i></div>`;
+  let cu;
+  if(id==='idioma') cu=`<div class="cu">${lat}<div class="tx"><h4>REX Setup</h4><p>${it.elige_idioma}</p><div class="sel">${it.idioma} ▾</div></div></div>`;
+  if(id==='bienvenida') cu=`<div class="cu">${lat}<div class="tx"><h4>${it.bienvenida_titulo}</h4><p>${it.bienvenida_texto.replace(/\r\n/g,'\n')}</p></div></div>`;
+  if(id==='carpeta') cu=`<div class="cu h">${cab(it.carpeta_titulo,it.carpeta_sub)}<div class="tx"><p>${it.carpeta_texto}</p><div class="ruta"><div>C:\\Users\\TuUsuario\\AppData\\Local\\REX</div><button>…</button></div></div></div>`;
+  if(id==='opciones') cu=`<div class="cu h">${cab(it.opciones_titulo)}<div class="tx"><div class="chk"><b class="on">✓</b>${it.op_escritorio}</div><div class="chk"><b class="on">✓</b>${it.op_inicio}</div><div class="chk"><b></b>${it.op_arranque}</div></div></div>`;
+  if(id==='instalando') cu=`<div class="cu h">${cab(it.instalando_titulo,it.instalando_sub)}<div class="tx"><div class="barra"><i></i></div><p>${it.paso_webview}</p></div></div>`;
+  if(id==='listo') cu=`<div class="cu">${lat}<div class="tx"><h4>${it.listo_titulo}</h4><p>${it.listo_texto}</p><div class="chk"><b class="on">✓</b>${it.abrir_ahora}</div></div></div>`;
+  const B={es:['‹ Atrás','Siguiente ›','Cancelar','Terminar'],en:['‹ Back','Next ›','Cancel','Finish'],pt:['‹ Voltar','Avançar ›','Cancelar','Concluir'],fr:['‹ Précédent','Suivant ›','Annuler','Terminer'],de:['‹ Zurück','Weiter ›','Abbrechen','Fertig']}[L]||['‹ Back','Next ›','Cancel','Finish'];
+  const pie = id==='listo'?`<button class="p">${B[3]}</button>`:id==='instalando'?`<button disabled>${B[1]}</button><button>${B[2]}</button>`:`<button>${B[0]}</button><button class="p">${B[1]}</button><button>${B[2]}</button>`;
+  $('#win').innerHTML=`<div class="tb"><img src="img/favicon.svg" alt="">REX Setup<span>– ☐ ✕</span></div>${cu}<div class="pie">${pie}</div>`;
+}
+$('#cont').addEventListener('click',e=>{const b=e.target.closest('[data-i]'); if(b){pant=+b.dataset.i; win();}});
+$('.idi').addEventListener('change',e=>{L=e.target.value; localStorage.setItem('rex.web.idioma',L); pinta();});
+/* última versión desde GitHub Releases */
+async function release(){
+  try{ const r=await fetch(`https://api.github.com/repos/${REPO}/releases/latest`); if(!r.ok) throw 0; rel=await r.json(); }catch(e){ rel=null; } info();
+}
+function info(){
+  const t=T[L], base=`https://github.com/${REPO}/releases`;
+  let v=VERSION_RESPALDO, url=`${base}/latest`, mb='', off=url;
+  if(rel){ v=(rel.tag_name||v).replace(/^v/,''); const ex=(rel.assets||[]).filter(a=>/\.exe$/i.test(a.name)); const n=ex.find(a=>/setup/i.test(a.name)&&!/offline/i.test(a.name))||ex[0]; const o=ex.find(a=>/offline/i.test(a.name));
+    if(n){url=n.browser_download_url; mb=(n.size/1048576).toFixed(1)+' MB';} if(o) off=o.browser_download_url; }
+  $('#bajar').href=url; $('#offline').href=off; $('#todas').href=base;
+  $('#bajar-info').textContent=t.desc_info.replace('{v}',v).replace(' · {mb}',mb?' · '+mb:'');
+}
+/* aviso si no es Windows */
+const ua=navigator.userAgent; if(!/Windows/i.test(ua)&&!/claude/i.test(location.host)) $('#aviso-so').style.display='block';
+/* aparecer al hacer scroll */
+let io; function observar(){ if(io) io.disconnect(); io=new IntersectionObserver(es=>es.forEach(x=>{if(x.isIntersecting){x.target.classList.add('vis');io.unobserve(x.target);}}),{threshold:.12}); document.querySelectorAll('.ent:not(.vis)').forEach((e,i)=>{e.style.transitionDelay=(i%3)*90+'ms'; io.observe(e);}); }
+/* fondo animado de REX (el mismo de la app) */
+if(window.RexFondos) RexFondos.montar(document.body,'neon',{calidad:'auto',fpsMax:60,ajustes:{vineta:.3}});
+pinta(); release();
+</script></body></html>
