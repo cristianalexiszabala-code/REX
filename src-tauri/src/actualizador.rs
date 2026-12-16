@@ -174,7 +174,7 @@ pub async fn actualizacion_instalar(app: AppHandle) -> Result<(), String> {
     // versión para bajar el AppImage o el .deb nuevo.
     #[cfg(target_os = "linux")]
     {
-        actualizacion_pagina(app)?;
+        actualizacion_pagina(app, None)?;
         return Err("En Linux abrí la página de la versión nueva: baja el AppImage o el .deb".into());
     }
     #[allow(unreachable_code)]
