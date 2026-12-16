@@ -3,14 +3,14 @@
 // Carga después de app.js y usa sus funciones globales (PREF, aplicarPref, tema, jugando…).
 "use strict";
 (async () => {
-  const VERSION = "0.31.0";
+  const VERSION = "0.32.0";
   const NOVEDADES = [
-    "10 fondos nuevos en movimiento: ojo, agujero negro, quasar, galaxia, aurora, océano, retro y más",
-    "Tu propio fondo: imagen, GIF animado o video",
-    "Perfiles: «¿Quién va a jugar?», saludo con voz y frases de tu país",
-    "Mascotas que caminan por la ventana",
-    "La voz de REX (Alex) sin internet: descárgala en Ajustes",
-    "Cheats: relaciones y habilidades, más Planet Lust y Price for Freedom",
+    "Price for Freedom: suma puntos de habilidad al protagonista",
+    "Forestia: vida, energía y más de 400 objetos para conseguir",
+    "El menú de trucos por memoria ya no cuelga el juego",
+    "Pantalla de carga más suave al abrir REX",
+    "Revisión de archivos raros y aviso de anti-trampas en cada juego",
+    "REX en 9 idiomas: ahora también japonés, coreano y chino",
   ];
   for (const [k, v] of Object.entries({ adaptable: true, sonidos: true, mascota: true, mascotaTipo: "gato", fondoCal: "auto", fondoFps: 60 }))
     if (PREF[k] === undefined) PREF[k] = v;
@@ -486,12 +486,18 @@
     const ult = window.RexPerfiles?.ultimoPerfil ? await RexPerfiles.ultimoPerfil().catch(() => null) : null;
     window.RexLogoSonido?.reproducir();
     await RexCarga.mostrar({
-      version: VERSION, fondos: fondo, fondo: ult?.fondo,
+      version: VERSION, fondos: fondo, fondo: ult?.fondo, minimo: 2800,
       tareas: [
         { texto: "Leyendo tu biblioteca", peso: 3, fn: async () => { if (TAURI) { const l = await invoke("biblioteca_listar"); if (Array.isArray(l)) { JUEGOS = l; window.pintarBiblioteca?.(); window.pintarInicio?.(); } } } },
         { texto: "Revisando tu equipo", peso: 2, fn: async () => { if (TAURI) await invoke("herramientas_estado"); } },
         { texto: "Preparando la voz y los sonidos", peso: 1, fn: async () => { await estadoVoz(); } },
         { texto: "Despertando a la mascota", peso: 1, fn: async () => {} },
+        // Calienta el fondo animado y las letras mientras la pantalla de carga lo tapa:
+        // así la bienvenida no da el tirón de la primera vez.
+        { texto: "Preparando la pantalla", peso: 2, fn: async () => {
+          try { await document.fonts?.ready; } catch (e) {}
+          await new Promise(ok => { let n = 0; const paso = () => (++n >= 45 ? ok() : requestAnimationFrame(paso)); requestAnimationFrame(paso); });
+        } },
       ],
     });
   }

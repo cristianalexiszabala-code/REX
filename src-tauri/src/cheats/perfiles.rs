@@ -507,6 +507,12 @@ mod pff {
             0.0,
             9_999_999.0,
         ),
+        (
+            "skillLevelPointsSpent",
+            "🎯 Puntos de habilidad gastados (bájalo y tendrás esos puntos libres para gastar; en negativo te da puntos extra: -10 = 10 más)",
+            -999.0,
+            9999.0,
+        ),
         ("actionPointsTotal", "Puntos de acción máximos", 1.0, 99.0),
         ("staminaTotal", "Resistencia máxima", 1.0, 99.0),
         ("inventoryCapacity", "Capacidad del inventario", 1.0, 9999.0),
@@ -786,6 +792,8 @@ mod forestia {
     struct Datos {
         actores: Vec<String>,
         objetos: HashMap<u64, String>,
+        /// Objetos clave de la historia: no se ofrecen en «Conseguir objetos nuevos».
+        importantes: std::collections::HashSet<u64>,
     }
     fn datos(juego: Option<&Path>) -> Datos {
         let leer = |f: &str| -> Option<Vec<Value>> {
@@ -795,10 +803,10 @@ mod forestia {
         let actores = leer("Actors.json")
             .map(|v| v.iter().map(|a| a["name"].as_str().unwrap_or("").to_string()).collect())
             .unwrap_or_else(|| NOMBRES.iter().map(|s| s.to_string()).collect());
-        let objetos = leer("Items.json")
-            .map(|v| v.iter().filter_map(|a| Some((a["id"].as_u64()?, a["name"].as_str()?.to_string()))).collect())
-            .unwrap_or_default();
-        Datos { actores, objetos }
+        let items = leer("Items.json").unwrap_or_default();
+        let objetos = items.iter().filter_map(|a| Some((a["id"].as_u64()?, a["name"].as_str()?.to_string()))).collect();
+        let importantes = items.iter().filter(|a| a["itypeId"].as_u64() == Some(2)).filter_map(|a| a["id"].as_u64()).collect();
+        Datos { actores, objetos, importantes }
     }
 
     fn num(v: &Value) -> f64 {
@@ -850,6 +858,11 @@ mod forestia {
         estado.push(campo("diosa", "Puntos de la Diosa", num(&s["goddess"]["point"]), 0.0, 9_999_999.0, true));
         estado.push(campo("cansancio", "Cansancio (0 = descansado, 1000 = agotado)", num(&s["fatigue"]["value"]), 0.0, 1200.0, true));
         estado.push(campo("llenura", "Llenura (1000 o más = lleno)", num(&s["stuffed"]["value"]), 0.0, 1200.0, true));
+        // Protagonista (actor 1): vida y energía actuales. El juego no deja pasar del máximo.
+        if let Some(pj) = g["actors"]["_data"].as_array().and_then(|v| v.get(1)).filter(|v| v.is_object()) {
+            estado.push(campo("hp", "❤ Vida actual del protagonista (se llena hasta su máximo)", num(&pj["_hp"]), 0.0, 99_999.0, true));
+            estado.push(campo("mp", "⚡ Energía actual del protagonista (para trabajar; se llena hasta su máximo)", num(&pj["_mp"]), 0.0, 99_999.0, true));
+        }
 
         let mut objetos: Vec<Campo> = g["party"]["_items"]
             .as_object()
@@ -864,6 +877,21 @@ mod forestia {
             })
             .unwrap_or_default();
         objetos.sort_by(|a, b| a.nombre.cmp(&b.nombre));
+        // Objetos que aún no tienes: todos los del juego con nombre, en 0. Pon un número para conseguirlos.
+        let tienes: std::collections::HashSet<String> = objetos.iter().map(|c| c.clave.clone()).collect();
+        let mut nuevos: Vec<Campo> = d
+            .objetos
+            .iter()
+            .filter(|(id, n)| {
+                let n = n.trim();
+                n.chars().any(char::is_alphabetic)
+                    && !n.starts_with(['-', '=', '*', '#', '（', '('])
+                    && !d.importantes.contains(id)
+                    && !tienes.contains(&format!("obj/{id}"))
+            })
+            .map(|(id, n)| campo(format!("obj/{id}"), n.clone(), 0.0, 0.0, 99.0, true))
+            .collect();
+        nuevos.sort_by(|a, b| a.nombre.cmp(&b.nombre));
 
         Ok(Ficha {
             perfil: Perfil::Forestia.nombre().into(),
@@ -887,6 +915,11 @@ mod forestia {
                     titulo: "🎒 Objetos".into(),
                     explica: "Objetos que ya tienes en la mochila. El juego no deja llevar más de 99 de cada uno.".into(),
                     campos: objetos,
+                },
+                Seccion {
+                    titulo: "➕ Conseguir objetos nuevos".into(),
+                    explica: "Todos los objetos del juego que aún no tienes. Pon cuántos quieres (1 a 99) y aparecerán en la mochila al cargar la partida. Usa el buscador de arriba para encontrarlos rápido.".into(),
+                    campos: nuevos,
                 },
             ],
         })
@@ -928,6 +961,8 @@ mod forestia {
                 "cansancio" => ("Cansancio".into(), poner(s.pointer_mut("/fatigue/value"), valor.clamp(0.0, 1200.0))),
                 "llenura" => ("Llenura".into(), poner(s.pointer_mut("/stuffed/value"), valor.clamp(0.0, 1200.0))),
                 "oro" => ("Dinero".into(), poner(g.pointer_mut("/party/_gold"), valor.clamp(0.0, 99_999_999.0))),
+                "hp" => ("Vida del protagonista".into(), poner(g.pointer_mut("/actors/_data/1/_hp"), valor.clamp(0.0, 99_999.0))),
+                "mp" => ("Energía del protagonista".into(), poner(g.pointer_mut("/actors/_data/1/_mp"), valor.clamp(0.0, 99_999.0))),
                 "obj" => {
                     let i = id(1)?;
                     let n = d.objetos.get(&(i as u64)).cloned().unwrap_or(format!("Objeto {i}"));
@@ -1044,5 +1079,30 @@ mod pruebas {
         assert_eq!(v("lk/3"), 18000.0);
         assert_eq!(v("work/1"), 50.0);
         assert_eq!(v("rel/2"), 1.0);
+        // Nuevo: vida/energía y conseguir un objeto que no se tenía.
+        let nuevo_obj = f.secciones.iter().find(|s| s.titulo.contains("Conseguir")).and_then(|s| s.campos.first()).map(|c| c.clave.clone()).expect("objetos nuevos");
+        let c2: HashMap<String, f64> = [("hp".to_string(), 50.0), ("mp".to_string(), 60.0), (nuevo_obj.clone(), 5.0)].into();
+        let (nuevo2, hecho2) = aplicar(Perfil::Forestia, &nuevo, &c2, j).unwrap();
+        println!("{hecho2:?}");
+        let f3 = leer(Perfil::Forestia, &nuevo2, j).unwrap();
+        let v3 = |k: &str| f3.secciones.iter().flat_map(|s| &s.campos).find(|c| c.clave == k).unwrap().valor;
+        assert_eq!(v3("hp"), 50.0);
+        assert_eq!(v3("mp"), 60.0);
+        assert_eq!(v3(&nuevo_obj), 5.0);
+    }
+
+    /// REX_PFF=copia de un guardado .jpg de Price for Freedom
+    #[test]
+    #[ignore]
+    fn pff_puntos_habilidad() {
+        let b = std::fs::read(std::env::var("REX_PFF").unwrap()).unwrap();
+        let f = leer(Perfil::PriceForFreedom, &b, None).unwrap();
+        let c = f.secciones[0].campos.iter().find(|c| c.clave.ends_with("/skillLevelPointsSpent")).expect("campo de puntos");
+        println!("{} = {}", c.nombre, c.valor);
+        let cambios: HashMap<String, f64> = [(c.clave.clone(), -20.0)].into();
+        let (nuevo, hecho) = aplicar(Perfil::PriceForFreedom, &b, &cambios, None).unwrap();
+        println!("{hecho:?}");
+        let f2 = leer(Perfil::PriceForFreedom, &nuevo, None).unwrap();
+        assert_eq!(f2.secciones[0].campos.iter().find(|x| x.clave == c.clave).unwrap().valor, -20.0);
     }
 }

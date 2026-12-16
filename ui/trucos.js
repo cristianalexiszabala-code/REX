@@ -62,6 +62,7 @@ document.querySelectorAll("[data-f]").forEach(b => b.onclick = async () => {
 $("#ocultar").onclick = () => invoke("menu_flotante", { mostrar: false });
 T.event.listen("mem-avance", e => { $("#barra").style.width = (e.payload.hechos / Math.max(1, e.payload.total) * 100) + "%"; });
 T.event.listen("mem-cerrado", () => { msg("El juego se cerró.", "mal"); estado(); });
+T.event.listen("mem-soltado", e => { msg(`Dejé de congelar ${(e.payload || []).length} valor(es): el juego movió ese dato en memoria. Búscalo otra vez.`, "mal"); estado(); });
 T.event.listen("mem-tecla", e => msg(e.payload, "mal"));
 $("#valor").addEventListener("keydown", e => { if (e.key === "Enter") $("#buscar").click(); });
 procesos(); estado();

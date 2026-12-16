@@ -88,8 +88,8 @@ pub fn mem_abrir(app: AppHandle, estado: tauri::State<EstadoMemoria>, pid: u32, 
     {
         let proc = Arc::new(Proceso::open(pid)?);
         iniciar_tecla(&app);
-        *estado.sesion.lock().unwrap() = Some(Sesion { proc, pid, nombre: nombre.clone(), scanner: None });
-        estado.congelados.lock().unwrap().entries.clear();
+        *estado.sesion.lock().unwrap_or_else(|e| e.into_inner()) = Some(Sesion { proc, pid, nombre: nombre.clone(), scanner: None });
+        estado.congelados.lock().unwrap_or_else(|e| e.into_inner()).entries.clear();
         Ok(format!("Conectado a {nombre}"))
     }
     #[cfg(not(windows))]
@@ -123,7 +123,7 @@ pub async fn mem_buscar(app: AppHandle, valor_buscado: f64, tipo_valor: String) 
     {
         let proc = {
             let e = app.state::<EstadoMemoria>();
-            let g = e.sesion.lock().unwrap();
+            let g = e.sesion.lock().unwrap_or_else(|e| e.into_inner());
             g.as_ref().ok_or("Primero elige el juego")?.proc.clone()
         };
         let app2 = app.clone();
@@ -140,7 +140,7 @@ pub async fn mem_buscar(app: AppHandle, valor_buscado: f64, tipo_valor: String) 
         .map_err(|e| e.to_string())?;
         let r = resumen(&sc);
         let e = app.state::<EstadoMemoria>();
-        if let Some(s) = e.sesion.lock().unwrap().as_mut() {
+        if let Some(s) = e.sesion.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
             s.scanner = Some(sc);
         }
         Ok(r)
@@ -159,7 +159,7 @@ pub async fn mem_siguiente(app: AppHandle, filtro: String, valor_buscado: Option
     {
         let (proc, mut sc) = {
             let e = app.state::<EstadoMemoria>();
-            let mut g = e.sesion.lock().unwrap();
+            let mut g = e.sesion.lock().unwrap_or_else(|e| e.into_inner());
             let s = g.as_mut().ok_or("Primero elige el juego")?;
             (s.proc.clone(), s.scanner.take().ok_or("Haz primero una búsqueda nueva")?)
         };
@@ -179,7 +179,7 @@ pub async fn mem_siguiente(app: AppHandle, filtro: String, valor_buscado: Option
         .map_err(|e| e.to_string())?;
         let r = resumen(&sc);
         let e = app.state::<EstadoMemoria>();
-        if let Some(s) = e.sesion.lock().unwrap().as_mut() {
+        if let Some(s) = e.sesion.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
             s.scanner = Some(sc);
         }
         Ok(r)
@@ -202,12 +202,12 @@ pub fn mem_poner(estado: tauri::State<EstadoMemoria>, dir: String, valor_nuevo: 
     let v = valor(tipo(&tipo_valor)?, valor_nuevo);
     #[cfg(windows)]
     {
-        let g = estado.sesion.lock().unwrap();
+        let g = estado.sesion.lock().unwrap_or_else(|e| e.into_inner());
         let s = g.as_ref().ok_or("Primero elige el juego")?;
         if !scan::write_value(s.proc.as_ref() as &dyn Memory, a, v) {
             return Err("No pude escribir ahí (puede que el juego ya movió ese valor; busca otra vez)".into());
         }
-        let mut c = estado.congelados.lock().unwrap();
+        let mut c = estado.congelados.lock().unwrap_or_else(|e| e.into_inner());
         if congelar {
             c.add(a, v);
         } else {
@@ -228,7 +228,7 @@ pub fn mem_leer(estado: tauri::State<EstadoMemoria>, dir: String, tipo_valor: St
     let t = tipo(&tipo_valor)?;
     #[cfg(windows)]
     {
-        let g = estado.sesion.lock().unwrap();
+        let g = estado.sesion.lock().unwrap_or_else(|e| e.into_inner());
         let s = g.as_ref().ok_or("Primero elige el juego")?;
         scan::read_value(s.proc.as_ref() as &dyn Memory, a, t).map(numero).ok_or("No pude leer esa dirección".into())
     }
@@ -250,8 +250,8 @@ pub struct EstadoSesion {
 
 #[tauri::command]
 pub fn mem_estado(estado: tauri::State<EstadoMemoria>) -> EstadoSesion {
-    let g = estado.sesion.lock().unwrap();
-    let c = estado.congelados.lock().unwrap().entries.len();
+    let g = estado.sesion.lock().unwrap_or_else(|e| e.into_inner());
+    let c = estado.congelados.lock().unwrap_or_else(|e| e.into_inner()).entries.len();
     match g.as_ref() {
         Some(s) => EstadoSesion { conectado: true, pid: s.pid, nombre: s.nombre.clone(), resultados: s.scanner.as_ref().map_or(0, |x| x.hits.len()), congelados: c },
         None => EstadoSesion { conectado: false, pid: 0, nombre: String::new(), resultados: 0, congelados: 0 },
@@ -261,8 +261,8 @@ pub fn mem_estado(estado: tauri::State<EstadoMemoria>) -> EstadoSesion {
 #[tauri::command]
 pub fn mem_cerrar(estado: tauri::State<EstadoMemoria>) {
     detener_tecla();
-    estado.congelados.lock().unwrap().entries.clear();
-    *estado.sesion.lock().unwrap() = None;
+    estado.congelados.lock().unwrap_or_else(|e| e.into_inner()).entries.clear();
+    *estado.sesion.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
 /* ---------- trucos guardados por juego ---------- */
@@ -344,23 +344,27 @@ pub fn iniciar_congelador(app: &AppHandle) {
         let e = app.state::<EstadoMemoria>();
         #[cfg(windows)]
         {
-            let proc = match e.sesion.lock().unwrap().as_ref() {
+            let proc = match e.sesion.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
                 Some(s) => s.proc.clone(),
                 None => continue,
             };
-            let c = e.congelados.lock().unwrap();
+            let mut c = e.congelados.lock().unwrap_or_else(|e| e.into_inner());
             if c.entries.is_empty() {
                 continue;
             }
             if !proc.vivo() {
                 drop(c);
-                e.congelados.lock().unwrap().entries.clear();
-                *e.sesion.lock().unwrap() = None;
+                e.congelados.lock().unwrap_or_else(|e| e.into_inner()).entries.clear();
+                *e.sesion.lock().unwrap_or_else(|e| e.into_inner()) = None;
                 detener_tecla();
                 let _ = app.emit("mem-cerrado", ());
                 continue;
             }
-            c.apply(proc.as_ref() as &dyn Memory);
+            let soltadas = c.apply(proc.as_ref() as &dyn Memory);
+            drop(c);
+            if !soltadas.is_empty() {
+                let _ = app.emit("mem-soltado", soltadas.iter().map(|a| format!("{a:X}")).collect::<Vec<_>>());
+            }
         }
         #[cfg(not(windows))]
         let _ = &e;
@@ -378,7 +382,7 @@ pub fn iniciar_tecla(app: &AppHandle) {
     use windows_sys::Win32::System::Threading::GetCurrentThreadId;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey, MOD_NOREPEAT, VK_INSERT};
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetMessageW, MSG, WM_HOTKEY};
-    let mut h = HILO_TECLA.lock().unwrap();
+    let mut h = HILO_TECLA.lock().unwrap_or_else(|e| e.into_inner());
     if h.is_some() {
         return;
     }
@@ -388,7 +392,7 @@ pub fn iniciar_tecla(app: &AppHandle) {
         let _ = tx.send(GetCurrentThreadId());
         if RegisterHotKey(std::ptr::null_mut(), 0x5245, MOD_NOREPEAT, VK_INSERT as u32) == 0 {
             let _ = app.emit("mem-tecla", "La tecla Insert ya la usa otro programa; usa el botón de REX.");
-            *HILO_TECLA.lock().unwrap() = None;
+            *HILO_TECLA.lock().unwrap_or_else(|e| e.into_inner()) = None;
             return;
         }
         let mut msg: MSG = core::mem::zeroed();
@@ -408,7 +412,7 @@ pub fn iniciar_tecla(app: &AppHandle) {
 #[cfg(windows)]
 pub fn detener_tecla() {
     use windows_sys::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_QUIT};
-    if let Some(id) = HILO_TECLA.lock().unwrap().take() {
+    if let Some(id) = HILO_TECLA.lock().unwrap_or_else(|e| e.into_inner()).take() {
         unsafe {
             PostThreadMessageW(id, WM_QUIT, 0, 0);
         }

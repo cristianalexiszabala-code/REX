@@ -205,10 +205,36 @@ impl Freezer {
     pub fn remove(&mut self, addr: u64) {
         self.entries.retain(|(a, _)| *a != addr);
     }
-    /// Llamar cada ~100 ms desde un hilo. Devuelve false si el juego se cerró.
-    pub fn apply(&self, mem: &dyn Memory) -> bool {
-        self.entries.iter().all(|(a, v)| write_value(mem, *a, *v))
+    /// Llamar cada ~100 ms desde un hilo. Antes de reescribir, lee lo que hay: si ya no se
+    /// parece a un valor del juego (Unity movió el objeto y esa memoria es ahora otra cosa),
+    /// suelta esa dirección en vez de escribir encima, porque eso es lo que cuelga los juegos.
+    /// Devuelve las direcciones soltadas.
+    pub fn apply(&mut self, mem: &dyn Memory) -> Vec<u64> {
+        let mut soltar = Vec::new();
+        for (a, v) in &self.entries {
+            match read_value(mem, *a, v.ty()) {
+                Some(ahora) if plausible(ahora, *v) => {
+                    if !ahora.matches(*v) && !write_value(mem, *a, *v) {
+                        soltar.push(*a);
+                    }
+                }
+                _ => soltar.push(*a),
+            }
+        }
+        self.entries.retain(|(a, _)| !soltar.contains(a));
+        soltar
     }
+}
+
+/// ¿Sigue siendo razonable lo que hay en la dirección congelada?
+/// Un valor del juego cambia poco a poco (vida, dinero); basura de otro objeto no.
+pub fn plausible(ahora: Value, congelado: Value) -> bool {
+    let (x, c) = (ahora.as_f64(), congelado.as_f64());
+    if !x.is_finite() {
+        return false;
+    }
+    let tope = (c.abs() * 100.0).max(100_000.0);
+    x.abs() <= tope
 }
 
 /// Busca una secuencia de bytes con comodines (AOB, por ejemplo "8B 05 ?? ?? 89")
@@ -391,8 +417,14 @@ mod tests {
         let mut f = Freezer::default();
         f.add(s.hits[0].addr, Value::F32(100.0));
         put(&m, s.hits[0].addr, Value::F32(3.0)); // el juego baja la vida
-        assert!(f.apply(&m));
+        assert!(f.apply(&m).is_empty());
         assert_eq!(read_value(&m, s.hits[0].addr, ValueType::F32), Some(Value::F32(100.0)));
+        // Unity movió el objeto: ahí hay basura. REX suelta la dirección y NO escribe encima.
+        put(&m, s.hits[0].addr, Value::F32(f32::NAN));
+        assert_eq!(f.apply(&m), vec![s.hits[0].addr]);
+        assert!(f.entries.is_empty());
+        assert!(!plausible(Value::I32(1_900_000_000), Value::I32(100)));
+        assert!(plausible(Value::I32(40), Value::I32(100)));
     }
 
     #[test]
@@ -408,7 +440,7 @@ mod tests {
         s.hits.push(Hit { addr: 0xdead_0000, value: Value::I64(7) }); // dirección que ya no existe
         s.next_scan(&m, Filter::Unchanged);
         assert_eq!(s.hits.len(), 1);
-        assert!(!Freezer { entries: vec![(0xdead_0000, Value::I64(1))] }.apply(&m));
+        assert_eq!(Freezer { entries: vec![(0xdead_0000, Value::I64(1))] }.apply(&m), vec![0xdead_0000]);
     }
 
     #[test]
