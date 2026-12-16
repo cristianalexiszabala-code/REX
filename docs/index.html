@@ -164,7 +164,7 @@ html,body{overflow-x:clip}
  <div><h1 data-t="titulo" data-html></h1><p class="lead" data-t="lead"></p>
   <a class="bajar" id="bajar" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span><span data-t="bajar"></span><small id="bajar-info"></small></span></a>
   <div class="meta"><span data-t="meta1"></span><span data-t="meta2"></span><span data-t="meta3"></span></div>
-  <div class="otros"><a id="offline" href="#" data-t="offline"></a> · <a id="todas" href="#" data-t="todas"></a></div>
+  <div class="otros"><span id="offline"></span> · <a id="todas" href="#" data-t="todas"></a></div>
   <div class="aviso-so" id="aviso-so" data-t="no_windows"></div></div>
  <div class="icono-wrap"><img class="icono-hero" src="img/icono_animado.svg" alt="REX"></div>
 </div>
@@ -260,16 +260,27 @@ $('.idi').addEventListener('change',e=>{L=e.target.value; localStorage.setItem('
 async function release(){
   try{ const r=await fetch(`https://api.github.com/repos/${REPO}/releases/latest`); if(!r.ok) throw 0; rel=await r.json(); }catch(e){ rel=null; } info();
 }
+/* plataformas: Windows (.exe), Linux (.AppImage / .deb) y Android (.apk) */
+const UA=navigator.userAgent, SO=/Android/i.test(UA)?'android':/Linux|X11|CrOS/i.test(UA)?'linux':'windows';
+const PLAT={windows:{n:'Windows',re:/\.exe$/i,meta:{es:'✓ Windows 10 y 11 (64 bits)',en:'✓ Windows 10 & 11 (64-bit)'}},
+ linux:{n:'Linux',re:/\.AppImage$/i,re2:/\.deb$/i,meta:{es:'✓ Ubuntu, Mint, Fedora y más (64 bits)',en:'✓ Ubuntu, Mint, Fedora and more (64-bit)'}},
+ android:{n:'Android',re:/\.apk$/i,meta:{es:'✓ Android 8 o superior, liviano en RAM',en:'✓ Android 8 or newer, light on RAM'}}};
+const PRONTO={es:'pronto',en:'soon',pt:'em breve',fr:'bientôt',de:'bald'};
+function asset(re){ if(!rel||!re) return null; const xs=(rel.assets||[]).filter(a=>re.test(a.name)); return xs.find(a=>/setup/i.test(a.name)&&!/offline/i.test(a.name))||xs[0]||null; }
 function info(){
   const t=T[L], base=`https://github.com/${REPO}/releases`;
-  let v=VERSION_RESPALDO, url=`${base}/latest`, mb='', off=url;
-  if(rel){ v=(rel.tag_name||v).replace(/^v/,''); const ex=(rel.assets||[]).filter(a=>/\.exe$/i.test(a.name)); const n=ex.find(a=>/setup/i.test(a.name)&&!/offline/i.test(a.name))||ex[0]; const o=ex.find(a=>/offline/i.test(a.name));
-    if(n){url=n.browser_download_url; mb=(n.size/1048576).toFixed(1)+' MB';} if(o) off=o.browser_download_url; }
-  $('#bajar').href=url; $('#offline').href=off; $('#todas').href=base;
+  let v=VERSION_RESPALDO; if(rel) v=(rel.tag_name||v).replace(/^v/,'');
+  const P=PLAT[SO], a=asset(P.re), url=a?a.browser_download_url:`${base}/latest`, mb=a?(a.size/1048576).toFixed(1)+' MB':'';
+  $('#bajar').href=url; $('#todas').href=base;
+  const tb=$('#bajar [data-t="bajar"]'); if(tb) tb.textContent=t.bajar.replace(/Windows/,P.n);
+  const m1=document.querySelector('[data-t="meta1"]'); if(m1) m1.textContent=P.meta[L]||P.meta.en;
   $('#bajar-info').textContent=t.desc_info.replace('{v}',v).replace(' · {mb}',mb?' · '+mb:'');
+  // enlaces a las otras plataformas
+  const otros=[]; for(const k in PLAT){ const q=PLAT[k];
+    const items=[[q.re,q.n],[q.re2,q.n+' .deb']].filter(x=>x[0]).map(([re,n])=>{const x=asset(re); return x?`<a href="${x.browser_download_url}">${n}</a>`:(re===q.re?`<span style="opacity:.55">${n} (${PRONTO[L]||PRONTO.en})</span>`:'');}).filter(Boolean);
+    if(k!==SO||items.length>1) otros.push(...(k===SO?items.slice(1):items)); }
+  $('#offline').outerHTML=`<span id="offline">${otros.join(' · ')}</span>`;
 }
-/* aviso si no es Windows */
-const ua=navigator.userAgent; if(!/Windows/i.test(ua)&&!/claude/i.test(location.host)) $('#aviso-so').style.display='block';
 /* aparecer al hacer scroll */
 let io; function observar(){ if(io) io.disconnect(); io=new IntersectionObserver(es=>es.forEach(x=>{if(x.isIntersecting){x.target.classList.add('vis');io.unobserve(x.target);}}),{threshold:.12}); document.querySelectorAll('.ent:not(.vis)').forEach((e,i)=>{e.style.transitionDelay=(i%3)*90+'ms'; io.observe(e);}); }
 /* fondo animado de REX (el mismo de la app) */
