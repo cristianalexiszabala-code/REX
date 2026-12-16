@@ -4,6 +4,7 @@
 //! Solo para juegos de un jugador sin conexión ni anti-trampas.
 
 pub mod scan;
+pub mod unity;
 
 use scan::{Filter, Freezer, Hit, Memory, Scanner, Value, ValueType};
 use serde::{Deserialize, Serialize};
@@ -302,10 +303,18 @@ pub fn mem_trucos_guardar(app: AppHandle, juego: String, trucos: Vec<TrucoGuarda
 /* ---------- ventana flotante y tecla Insert ---------- */
 
 /// Abre (o muestra) la ventana flotante del menú de trucos, siempre encima del juego.
+///
+/// Es `async` a propósito: en Windows, crear una ventana desde un comando síncrono
+/// bloquea WebView2 y la ventana sale en blanco (aviso de la documentación de Tauri).
 #[tauri::command]
-pub fn menu_flotante(app: AppHandle, mostrar: Option<bool>) -> Result<(), String> {
+pub async fn menu_flotante(app: AppHandle, mostrar: Option<bool>) -> Result<(), String> {
     alternar(&app, mostrar)
 }
+
+/// Deben ser IGUALES a los `additionalBrowserArgs` de la ventana principal en
+/// tauri.conf.json: WebView2 no deja crear una segunda ventana con otros argumentos
+/// (sale en blanco y no carga nada).
+const ARGS_NAVEGADOR: &str = "--disable-features=msWebOOUI,msPdfOOUI --autoplay-policy=no-user-gesture-required";
 
 fn alternar(app: &AppHandle, mostrar: Option<bool>) -> Result<(), String> {
     if let Some(w) = app.get_webview_window("trucos") {
@@ -331,6 +340,7 @@ fn alternar(app: &AppHandle, mostrar: Option<bool>) -> Result<(), String> {
         .always_on_top(true)
         .skip_taskbar(true)
         .resizable(true)
+        .additional_browser_args(ARGS_NAVEGADOR)
         .build()
         .map(|_| ())
         .map_err(|e| e.to_string())
@@ -441,5 +451,123 @@ mod pruebas {
         assert_eq!(s.hits[0].addr, 0x10010);
         assert!(write_value(&m, 0x10010, Value::I32(99999)));
         assert_eq!(read_value(&m, 0x10010, ValueType::I32), Some(Value::I32(99999)));
+    }
+}
+
+
+/* ---------- explorador de objetos Unity (IL2CPP y Mono) ---------- */
+
+/// Un valor encontrado dentro de un objeto del juego, listo para mostrar y editar
+/// con `mem_poner` (dirección + tipo).
+#[derive(Serialize)]
+pub struct ValorUnity {
+    clase: String,
+    objeto: String,
+    etiqueta: String,
+    campo: String,
+    direccion: String,
+    tipo: String,
+    valor: f64,
+}
+
+#[derive(Serialize)]
+pub struct ResultadoUnity {
+    motor: String,
+    campos: usize,
+    objetos: usize,
+    valores: Vec<ValorUnity>,
+}
+
+#[derive(Clone, Serialize)]
+struct AvanceUnity {
+    paso: String,
+    hechos: u64,
+    total: u64,
+}
+
+/// Campos de texto que sirven para poner nombre a cada objeto (p. ej. "MainCharacter").
+const ETIQUETAS: &[&str] = &["characterId", "characterName", "playerName", "displayName", "id", "Id", "itemId"];
+
+/// Busca en el juego conectado los campos con esos nombres (o los típicos: dinero, vida,
+/// experiencia…) y los objetos vivos que los tienen. Tarda unos segundos.
+#[tauri::command]
+pub async fn unity_explorar(app: AppHandle, nombres: Option<Vec<String>>, clase: Option<String>) -> Result<ResultadoUnity, String> {
+    #[cfg(windows)]
+    {
+        let proc = {
+            let e = app.state::<EstadoMemoria>();
+            let g = e.sesion.lock().unwrap_or_else(|e| e.into_inner());
+            g.as_ref().ok_or("Primero elige el juego")?.proc.clone()
+        };
+        let app2 = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let m = proc.as_ref() as &dyn Memory;
+            let mut buscar: Vec<String> = nombres.filter(|n| !n.is_empty()).unwrap_or_else(unity::nombres_comunes);
+            buscar.extend(ETIQUETAS.iter().map(|s| s.to_string()));
+            let mut ultimo = 0u64;
+            let mut av = |paso: &str, h: u64, t: u64| {
+                if h.saturating_sub(ultimo) > t / 40 || h == t {
+                    ultimo = h;
+                    let _ = app2.emit("unity-avance", AvanceUnity { paso: paso.into(), hechos: h, total: t });
+                }
+            };
+            let campos: Vec<unity::Campo> = unity::buscar_campos(m, &buscar, &mut av)
+                .into_iter()
+                .filter(|c| !c.estatico && clase.as_deref().is_none_or(|k| c.clase_nombre == k))
+                .collect();
+            if campos.is_empty() {
+                return Err("No encontré esos campos. ¿Es un juego Unity y ya estás dentro de una partida?".to_string());
+            }
+            let motor = format!("{:?}", campos[0].motor);
+            let mut clases: Vec<(u64, unity::Motor)> = campos.iter().map(|c| (c.clase, c.motor)).collect();
+            clases.sort_by_key(|c| c.0);
+            clases.dedup_by_key(|c| c.0);
+            let objs = unity::buscar_objetos(m, &clases, 300, |h, t| av("Buscando objetos", h, t));
+            let mut valores = Vec::new();
+            for (k, lista) in &objs {
+                let de_clase: Vec<&unity::Campo> = campos.iter().filter(|c| c.clase == *k).collect();
+                for &o in lista {
+                    let etiqueta = de_clase
+                        .iter()
+                        .filter(|c| c.tipo == unity::TipoCampo::Texto && ETIQUETAS.contains(&c.nombre.as_str()))
+                        .find_map(|c| {
+                            let mut b = [0u8; 8];
+                            m.read(o + c.offset as u64, &mut b).then(|| u64::from_le_bytes(b)).and_then(|p| unity::leer_texto_net(m, p))
+                        })
+                        .unwrap_or_default();
+                    for c in de_clase.iter().filter(|c| c.tipo.numerico() && c.tipo != unity::TipoCampo::Bool) {
+                        let Some(v) = unity::leer_campo(m, o, c) else { continue };
+                        if !v.is_finite() || v.abs() > 1e12 {
+                            continue; // objeto falso o ya liberado
+                        }
+                        let tipo = match c.tipo {
+                            unity::TipoCampo::F32 => "f32",
+                            unity::TipoCampo::F64 => "f64",
+                            unity::TipoCampo::I64 => "i64",
+                            _ => "i32",
+                        };
+                        valores.push(ValorUnity {
+                            clase: if c.espacio.is_empty() { c.clase_nombre.clone() } else { format!("{}.{}", c.espacio, c.clase_nombre) },
+                            objeto: format!("{o:X}"),
+                            etiqueta: etiqueta.clone(),
+                            campo: c.nombre.clone(),
+                            direccion: format!("{:X}", o + c.offset as u64),
+                            tipo: tipo.into(),
+                            valor: v,
+                        });
+                    }
+                }
+            }
+            valores.sort_by(|a, b| (&a.clase, &a.etiqueta, &a.objeto, &a.campo).cmp(&(&b.clase, &b.etiqueta, &b.objeto, &b.campo)));
+            valores.truncate(2000);
+            Ok(ResultadoUnity { motor, campos: campos.len(), objetos: objs.values().map(|v| v.len()).sum(), valores })
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, nombres, clase);
+        Err("Solo en Windows".into())
     }
 }

@@ -97,6 +97,20 @@ pub trait Memory {
     fn regions(&self) -> Vec<Region>;
     fn read(&self, addr: u64, buf: &mut [u8]) -> bool;
     fn write(&self, addr: u64, data: &[u8]) -> bool;
+    /// Todas las zonas que se pueden LEER (también archivos mapeados y DLL), para
+    /// el explorador de Unity. Por defecto, las mismas que `regions` (marcadas privadas).
+    fn readable_regions(&self) -> Vec<ReadRegion> {
+        self.regions().into_iter().map(|r| ReadRegion { base: r.base, size: r.size, private_rw: true }).collect()
+    }
+}
+
+/// Zona legible. `private_rw` = memoria propia del juego que se puede escribir
+/// (montón de il2cpp/Mono y del recolector de basura).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReadRegion {
+    pub base: u64,
+    pub size: u64,
+    pub private_rw: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -260,6 +274,7 @@ pub use win::WinProcess;
 mod win {
     use super::{Memory, Region};
     use core::ffi::c_void;
+    use super::ReadRegion;
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
     use windows_sys::Win32::System::Diagnostics::Debug::{ReadProcessMemory, WriteProcessMemory};
     use windows_sys::Win32::System::Memory::*;
@@ -311,6 +326,28 @@ mod win {
                 let writable = info.Protect == PAGE_READWRITE || info.Protect == PAGE_EXECUTE_READWRITE;
                 if info.State == MEM_COMMIT && info.Type == MEM_PRIVATE && writable && (info.Protect & PAGE_GUARD) == 0 {
                     out.push(Region { base: base as u64, size: size as u64 });
+                }
+                let next = base.saturating_add(size);
+                if next <= addr {
+                    break;
+                }
+                addr = next;
+            }
+            out
+        }
+
+        fn readable_regions(&self) -> Vec<ReadRegion> {
+            let mut out = Vec::new();
+            let mut addr: usize = 0;
+            let mut info: MEMORY_BASIC_INFORMATION = unsafe { core::mem::zeroed() };
+            let sz = core::mem::size_of::<MEMORY_BASIC_INFORMATION>();
+            const LEGIBLE: u32 = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+            while unsafe { VirtualQueryEx(self.handle, addr as *const c_void, &mut info, sz) } == sz {
+                let base = info.BaseAddress as usize;
+                let size = info.RegionSize;
+                if info.State == MEM_COMMIT && (info.Protect & LEGIBLE) != 0 && (info.Protect & (PAGE_GUARD | PAGE_NOACCESS)) == 0 {
+                    let writable = info.Protect == PAGE_READWRITE || info.Protect == PAGE_EXECUTE_READWRITE;
+                    out.push(ReadRegion { base: base as u64, size: size as u64, private_rw: info.Type == MEM_PRIVATE && writable });
                 }
                 let next = base.saturating_add(size);
                 if next <= addr {

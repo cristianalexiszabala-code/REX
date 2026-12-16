@@ -65,4 +65,31 @@ T.event.listen("mem-cerrado", () => { msg("El juego se cerró.", "mal"); estado(
 T.event.listen("mem-soltado", e => { msg(`Dejé de congelar ${(e.payload || []).length} valor(es): el juego movió ese dato en memoria. Búscalo otra vez.`, "mal"); estado(); });
 T.event.listen("mem-tecla", e => msg(e.payload, "mal"));
 $("#valor").addEventListener("keydown", e => { if (e.key === "Enter") $("#buscar").click(); });
+/* ---------- Unity: encontrar los datos solo ---------- */
+let uValores = [];
+function uMsg(t, tipo) { const m = $("#uMsg"); m.textContent = t; m.className = "msg " + (tipo || ""); }
+function uPintar() {
+  const f = $("#uFiltro").value.trim().toLowerCase();
+  const l = uValores.filter(v => !f || `${v.clase} ${v.etiqueta} ${v.campo}`.toLowerCase().includes(f)).slice(0, 150);
+  $("#uLista").innerHTML = l.map(v => `<div class="res" data-d="${esc(v.direccion)}" data-t="${esc(v.tipo)}" data-n="${esc((v.etiqueta || v.clase) + " · " + v.campo)}">
+    <span title="${esc(v.clase)} @ ${esc(v.objeto)}">${v.etiqueta ? `<b>${esc(v.etiqueta)}</b> · ` : `<code>${esc(v.clase)}</code> · `}${esc(v.campo)}</span>
+    <input type="number" step="any" value="${esc(v.valor)}"><button class="b" data-a="poner">Poner</button><button class="b" data-a="congelar" title="Lo mantiene fijo">❄</button></div>`).join("")
+    || '<div class="ayuda">Nada con ese filtro.</div>';
+  $("#uLista").querySelectorAll(".res").forEach(r => r.querySelectorAll("button").forEach(b => b.onclick = async () => {
+    try { uMsg(r.dataset.n + ": " + await invoke("mem_poner", { dir: r.dataset.d, valorNuevo: +r.querySelector("input").value, tipoValor: r.dataset.t, congelar: b.dataset.a === "congelar" }), "ok"); }
+    catch (e) { uMsg(String(e), "mal"); }
+  }));
+}
+$("#uBuscar").onclick = async () => {
+  const nombres = $("#uNombres").value.split(/[,\s]+/).map(s => s.trim()).filter(Boolean);
+  $("#uBuscar").disabled = true; uMsg("Buscando en el juego… (10-30 segundos)");
+  try {
+    const r = await invoke("unity_explorar", { nombres: nombres.length ? nombres : null, clase: null });
+    uValores = r.valores;
+    uMsg(`${r.motor}: ${r.campos} datos en ${r.objetos} objetos.`, "ok"); uPintar();
+  } catch (e) { uMsg(String(e), "mal"); }
+  $("#uBuscar").disabled = false; $("#uBarra").style.width = "0";
+};
+$("#uFiltro").oninput = uPintar;
+T.event.listen("unity-avance", e => { $("#uBarra").style.width = (e.payload.hechos / Math.max(1, e.payload.total) * 100) + "%"; uMsg(e.payload.paso + "…"); });
 procesos(); estado();

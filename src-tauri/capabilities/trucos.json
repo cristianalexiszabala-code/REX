@@ -17,6 +17,7 @@
     "allow-mem-cerrar",
     "allow-mem-trucos",
     "allow-mem-trucos-guardar",
-    "allow-menu-flotante"
+    "allow-menu-flotante",
+    "allow-unity-explorar"
   ]
 }
