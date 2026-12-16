@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cheats-misiones"
+description = "Enables the cheats_misiones command without any pre-configured scope."
+commands.allow = ["cheats_misiones"]
+
+[[permission]]
+identifier = "deny-cheats-misiones"
+description = "Denies the cheats_misiones command without any pre-configured scope."
+commands.deny = ["cheats_misiones"]

@@ -78,6 +78,7 @@ pub fn run() {
             cheats::cheats_deshacer,
             cheats::cheats_ficha,
             cheats::cheats_ficha_guardar,
+            cheats::cheats_misiones,
             monitor::monitor_visible,
             optimizar::pc_analizar,
             optimizar::pc_optimizar,

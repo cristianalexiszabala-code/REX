@@ -122,6 +122,11 @@ pub fn leer(p: Perfil, bytes: &[u8], juego: Option<&Path>) -> Result<Ficha, Stri
 }
 
 /// Aplica los cambios y devuelve los bytes nuevos (ya comprobados) y la lista de lo hecho.
+/// Estado JSON de una partida de Price for Freedom (para el informe de misiones).
+pub fn estado_pff(bytes: &[u8]) -> Result<Value, String> {
+    Ok(pff::Guardado::leer(bytes)?.estado)
+}
+
 pub fn aplicar(
     p: Perfil,
     bytes: &[u8],
@@ -647,39 +652,21 @@ mod pff {
                     true,
                 ));
             }
-            let claves = pj["limbs"]["keys"].as_array().cloned().unwrap_or_default();
-            for (li, l) in pj["limbs"]["values"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .enumerate()
-            {
-                let k = claves.get(li).map(|v| v.to_string()).unwrap_or_default();
-                let n = LIMBS
-                    .iter()
-                    .find(|(c, _)| *c == k)
-                    .map(|(_, n)| *n)
-                    .unwrap_or("Extremidad");
-                if let Some(x) = l["health"].as_f64() {
-                    s.campos.push(campo(
-                        format!("pj/{i}/limb/{li}/health"),
-                        format!("❤ Salud · {n}"),
-                        x,
-                        0.0,
-                        9999.0,
-                        false,
-                    ));
-                }
-                if let Some(x) = l["defense"].as_f64() {
-                    s.campos.push(campo(
-                        format!("pj/{i}/limb/{li}/defense"),
-                        format!("🛡 Defensa · {n}"),
-                        x,
-                        0.0,
-                        9999.0,
-                        false,
-                    ));
-                }
+            // Las extremidades guardan estado de combate: fuera de combate todo vale 0.
+            // Si alguien las subió (p. ej. con «Todo al máximo») el personaje queda raro y
+            // pega muy poco; este campo las deja como el juego las espera.
+            let rotas = pj["limbs"]["values"].as_array().into_iter().flatten().any(|l| {
+                ["health", "defense", "bleedDamage", "healthBase", "defenseBase"].iter().any(|k| l[*k].as_f64().unwrap_or(0.0) != 0.0)
+            });
+            if rotas {
+                s.campos.push(campo(
+                    format!("pj/{i}/curar"),
+                    "🩹 Arreglar extremidades (pon 1: vuelve a dejarlas como el juego las espera; sirve si pega muy poco tras «Todo al máximo»)",
+                    0.0,
+                    0.0,
+                    1.0,
+                    true,
+                ));
             }
             secciones.push(s);
             let mut h = Seccion {
@@ -847,15 +834,24 @@ mod pff {
                     }
                 }
                 ["dias"] => poner(g.estado.get_mut("timeDays"), valor, 0.0, 99_999.0),
-                ["pj", i, "limb", li, k] => {
-                    let i: usize = i.parse().map_err(|_| "clave")?;
-                    let li: usize = li.parse().map_err(|_| "clave")?;
-                    poner(
-                        g.estado.pointer_mut(&format!("/characters/values/{i}/limbs/values/{li}/{k}")),
-                        valor,
-                        0.0,
-                        9999.0,
-                    )
+                ["pj", i, "curar"] => {
+                    if valor < 0.5 {
+                        None
+                    } else {
+                        let i: usize = i.parse().map_err(|_| "clave")?;
+                        let mut hubo = false;
+                        if let Some(ls) = g.estado.pointer_mut(&format!("/characters/values/{i}/limbs/values")).and_then(Value::as_array_mut) {
+                            for l in ls.iter_mut() {
+                                for k in ["health", "defense", "bleedDamage", "healthBase", "defenseBase"] {
+                                    if l[k].as_f64().unwrap_or(0.0) != 0.0 {
+                                        l[k] = serde_json::json!(0.0);
+                                        hubo = true;
+                                    }
+                                }
+                            }
+                        }
+                        hubo.then_some((0.0, 1.0))
+                    }
                 }
                 ["pj", i, "skill", si, ui] => {
                     let (i, si, ui): (usize, usize, usize) = (
