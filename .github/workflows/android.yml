@@ -124,3 +124,25 @@ jobs:
         run: |
           gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "REX $GITHUB_REF_NAME" --notes "REX $GITHUB_REF_NAME"
           gh release upload "$GITHUB_REF_NAME" "REX-android.apk#REX para Android (teléfono y tele)" --clobber
+
+      # RPG Maker 2000/2003 en el teléfono: EasyRPG Player web (GPL-3.0). No va dentro del APK:
+      # la app lo baja una vez desde la Release más nueva (releases/latest/download/easyrpg-web.zip).
+      - name: Preparar EasyRPG Player (web) para la Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p easyrpg && cd easyrpg
+          curl -fsSL -o player.tar.gz https://ci.easyrpg.org/job/player-js/lastSuccessfulBuild/artifact/player-js.tar.gz
+          tar xzf player.tar.gz
+          raiz=$(dirname "$(find . -name index.wasm | head -1)")
+          test -f "$raiz/index.js" && test -f "$raiz/index.html"
+          mkdir -p paquete
+          cp "$raiz"/index.html "$raiz"/index.js "$raiz"/index.wasm paquete/
+          find "$raiz" -maxdepth 1 -type f ! -name 'index.*' -exec cp {} paquete/ \;
+          curl -fsSL -o paquete/LICENSE-EasyRPG.txt https://raw.githubusercontent.com/EasyRPG/Player/master/COPYING
+          printf 'EasyRPG Player (web) - https://easyrpg.org - GPL-3.0. Codigo fuente: https://github.com/EasyRPG/Player\nEmpaquetado para REX por CAZU.\n' > paquete/LEEME.txt
+          (cd paquete && zip -9 -r ../easyrpg-web.zip .)
+          sha256sum easyrpg-web.zip
+          gh release upload "$GITHUB_REF_NAME" "easyrpg-web.zip#EasyRPG Player web (lo baja REX en el teléfono)" --clobber

@@ -1,0 +1,197 @@
+//! RPG Maker 2000/2003 en el teléfono con EasyRPG Player (versión web, GPL-3.0).
+//!
+//! El reproductor (index.html + index.js + index.wasm, unos 6 MB) NO va dentro del APK:
+//! se baja una vez, cuando el usuario abre su primer juego 2000/2003, desde la Release
+//! de REX en GitHub (`easyrpg-web.zip`, la arma el flujo android.yml). Así el APK sigue
+//! pequeño y quien no tiene estos juegos no gasta espacio.
+//!
+//! El juego se sirve en /<id>/games/default/… con su `index.json` (el mismo que hace la
+//! herramienta gencache de EasyRPG), generado aquí al vuelo.
+//! Firmado: CAZU
+use serde::Serialize;
+use serde_json::{json, Map, Value};
+use std::fs;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
+
+pub const MODULO: &str = "easyrpg";
+const URL: &str = "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/easyrpg-web.zip";
+/// Archivos que el reproductor necesita sí o sí.
+const NECESARIOS: &[&str] = &["index.html", "index.js", "index.wasm"];
+
+pub fn dir_modulo<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("modulos").join(MODULO))
+}
+
+pub fn listo(dir: &Path) -> bool {
+    NECESARIOS.iter().all(|n| dir.join(n).is_file())
+}
+
+/// Igual que gencache (formato 2): claves en minúsculas; los archivos sin extensión,
+/// salvo en la carpeta principal y los .ini/.po; "_dirname" con el nombre real de cada carpeta.
+pub fn indice(raiz: &Path) -> Value {
+    fn carpeta(p: &Path, prof: u32, primera: bool) -> Map<String, Value> {
+        let mut r = Map::new();
+        if prof == 0 {
+            return r;
+        }
+        if !primera {
+            r.insert("_dirname".into(), json!(p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+        }
+        let Ok(rd) = fs::read_dir(p) else { return r };
+        for e in rd.flatten() {
+            let real = e.file_name().to_string_lossy().into_owned();
+            if real == "_dirname" {
+                continue;
+            }
+            let baja = real.to_lowercase();
+            let ruta = e.path();
+            if ruta.is_dir() {
+                let dentro = carpeta(&ruta, prof - 1, false);
+                if !dentro.is_empty() {
+                    r.insert(baja, Value::Object(dentro));
+                }
+            } else if ruta.is_file() {
+                let mantener = primera || baja.ends_with(".ini") || baja.ends_with(".po");
+                let clave = if mantener {
+                    if sin_ext(&baja) == "exfont" { "exfont".to_string() } else { baja }
+                } else {
+                    sin_ext(&baja).to_string()
+                };
+                r.insert(clave, json!(real));
+            }
+        }
+        r
+    }
+    fn sin_ext(n: &str) -> &str {
+        n.rfind('.').map_or(n, |i| &n[..i])
+    }
+    json!({ "metadata": { "version": 2, "date": "rex" }, "cache": Value::Object(carpeta(raiz, 4, true)) })
+}
+
+#[derive(Serialize, Clone)]
+struct Avance {
+    hechos: u64,
+    total: u64,
+    listo: bool,
+}
+
+#[tauri::command]
+pub fn modulo_estado(app: AppHandle) -> Result<bool, String> {
+    Ok(listo(&dir_modulo(&app)?))
+}
+
+/// Baja el reproductor una vez (con avance) y lo deja en datos de la app.
+#[tauri::command]
+pub async fn modulo_bajar(app: AppHandle) -> Result<String, String> {
+    let dir = dir_modulo(&app)?;
+    if listo(&dir) {
+        return Ok("EasyRPG ya está listo".into());
+    }
+    let mut r = reqwest::Client::new()
+        .get(URL)
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|_| "No pude bajar EasyRPG (¿hay internet?).".to_string())?;
+    let total = r.content_length().unwrap_or(0);
+    let tmp = dir.with_extension("zip.part");
+    fs::create_dir_all(dir.parent().unwrap()).map_err(|e| e.to_string())?;
+    let mut f = fs::File::create(&tmp).map_err(|e| e.to_string())?;
+    let mut hechos = 0u64;
+    while let Some(trozo) = r.chunk().await.map_err(|_| "Se cortó la descarga. Prueba otra vez.".to_string())? {
+        f.write_all(&trozo).map_err(|e| e.to_string())?;
+        hechos += trozo.len() as u64;
+        let _ = app.emit("modulo-avance", Avance { hechos, total, listo: false });
+    }
+    drop(f);
+    let r = instalar_zip(&tmp, &dir);
+    let _ = fs::remove_file(&tmp);
+    r?;
+    let _ = app.emit("modulo-avance", Avance { hechos, total, listo: true });
+    Ok("EasyRPG listo: ya puedes jugar RPG Maker 2000/2003".into())
+}
+
+/// Saca el zip en una carpeta nueva y la cambia por la vieja solo si quedó completa.
+pub fn instalar_zip(zip: &Path, dir: &Path) -> Result<(), String> {
+    let nuevo = dir.with_extension("nuevo");
+    let _ = fs::remove_dir_all(&nuevo);
+    fs::create_dir_all(&nuevo).map_err(|e| e.to_string())?;
+    let mut z = zip::ZipArchive::new(fs::File::open(zip).map_err(|e| e.to_string())?).map_err(|_| "El archivo de EasyRPG está dañado".to_string())?;
+    // La carpeta donde está index.wasm es la "raíz" del reproductor (venga o no dentro de otra).
+    let mut prefijo: Option<PathBuf> = None;
+    for i in 0..z.len() {
+        let Ok(e) = z.by_index_raw(i) else { continue };
+        if let Some(p) = e.enclosed_name().filter(|p| p.file_name().is_some_and(|n| n == "index.wasm")) {
+            let padre = p.parent().map(Path::to_path_buf).unwrap_or_default();
+            if prefijo.as_ref().is_none_or(|x| padre.components().count() < x.components().count()) {
+                prefijo = Some(padre);
+            }
+        }
+    }
+    let prefijo = prefijo.ok_or("Al archivo de EasyRPG le faltan piezas")?;
+    for i in 0..z.len() {
+        let mut e = z.by_index(i).map_err(|e| e.to_string())?;
+        let Some(rel) = e.enclosed_name() else { continue };
+        let Ok(rel) = rel.strip_prefix(&prefijo).map(Path::to_path_buf) else { continue };
+        if e.is_dir() || rel.as_os_str().is_empty() {
+            continue;
+        }
+        let destino = nuevo.join(&rel);
+        if let Some(p) = destino.parent() {
+            fs::create_dir_all(p).map_err(|e| e.to_string())?;
+        }
+        let mut b = vec![];
+        e.read_to_end(&mut b).map_err(|e| e.to_string())?;
+        fs::write(&destino, b).map_err(|e| e.to_string())?;
+    }
+    if !listo(&nuevo) {
+        let _ = fs::remove_dir_all(&nuevo);
+        return Err("Al archivo de EasyRPG le faltan piezas".into());
+    }
+    let _ = fs::remove_dir_all(dir);
+    fs::rename(&nuevo, dir).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn indice_como_gencache() {
+        let raiz = std::env::temp_dir().join(format!("rex_2k_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&raiz);
+        fs::create_dir_all(raiz.join("CharSet")).unwrap();
+        for (n, d) in [("RPG_RT.ldb", "x"), ("RPG_RT.ini", "x"), ("ExFont.png", "x"), ("CharSet/Hero1.png", "x"), ("CharSet/Mapa.ini", "x")] {
+            fs::write(raiz.join(n), d).unwrap();
+        }
+        let v = indice(&raiz);
+        let c = &v["cache"];
+        assert_eq!(v["metadata"]["version"], 2);
+        assert_eq!(c["rpg_rt.ldb"], "RPG_RT.ldb");
+        assert_eq!(c["exfont"], "ExFont.png");
+        assert_eq!(c["charset"]["_dirname"], "CharSet");
+        assert_eq!(c["charset"]["hero1"], "Hero1.png");
+        assert_eq!(c["charset"]["mapa.ini"], "Mapa.ini");
+        let _ = fs::remove_dir_all(&raiz);
+    }
+
+    #[test]
+    fn instala_el_reproductor() {
+        let raiz = std::env::temp_dir().join(format!("rex_mod_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&raiz);
+        fs::create_dir_all(&raiz).unwrap();
+        let zp = raiz.join("e.zip");
+        let mut z = zip::ZipWriter::new(fs::File::create(&zp).unwrap());
+        for n in ["player/index.html", "player/index.js", "player/index.wasm", "player/LICENSE"] {
+            z.start_file(n, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(b"x").unwrap();
+        }
+        z.finish().unwrap();
+        let d = raiz.join("easyrpg");
+        instalar_zip(&zp, &d).unwrap();
+        assert!(listo(&d) && d.join("LICENSE").is_file());
+        let _ = fs::remove_dir_all(&raiz);
+    }
+}

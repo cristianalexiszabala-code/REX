@@ -4,6 +4,7 @@
 //! - Traducir y parchar esos juegos con el mismo traductor de REX (traduccion/).
 //! Firmado: CAZU
 
+pub mod easyrpg;
 pub mod juegos;
 mod red;
 mod traduccion;
@@ -29,6 +30,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             red::buscar_pc,
+            easyrpg::modulo_estado,
+            easyrpg::modulo_bajar,
             juegos::juegos_lista,
             juegos::juego_importar,
             juegos::juego_borrar,

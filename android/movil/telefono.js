@@ -16,7 +16,7 @@
 
   /* ---------------- lista ---------------- */
   let LOCALES = [];
-  const MOTOR = { "rpgmaker-mz": "RPG Maker MZ", "rpgmaker-mv": "RPG Maker MV", tyrano: "TyranoBuilder", html: "HTML" };
+  const MOTOR = { "rpgmaker-mz": "RPG Maker MZ", "rpgmaker-mv": "RPG Maker MV", "rpgmaker-2k": "RPG Maker 2000/2003", tyrano: "TyranoBuilder", html: "HTML" };
   const mb = b => (b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB");
   async function cargar() {
     try { LOCALES = await inv("juegos_lista"); } catch (e) { return aviso(String(e), true); }
@@ -35,7 +35,7 @@
   });
 
   function opciones(j) {
-    const rpg = j.motor.startsWith("rpgmaker");
+    const rpg = j.motor === "rpgmaker-mv" || j.motor === "rpgmaker-mz";
     hoja(`<h2>${esc(j.nombre)}</h2><small>${esc(MOTOR[j.motor] || j.motor)} · ${mb(j.bytes)}</small>
       <button class="b primario ancho" data-a="jugar">▶ Jugar</button>
       ${rpg ? '<button class="b ancho" data-a="traducir">🌐 Traducir</button>' : '<p class="ayuda">La traducción en el teléfono es para RPG Maker MV/MZ por ahora.</p>'}
@@ -100,11 +100,27 @@
     finally { $("#btnImportar").disabled = false; $("#impProg").hidden = true; }
   };
 
+  /* ---------------- EasyRPG (RPG Maker 2000/2003), se baja una sola vez ---------------- */
+  function ofrecerEasyRPG(id) {
+    hoja(`<h2>Falta una pieza para este juego</h2>
+      <p class="ayuda">Los juegos de RPG Maker 2000/2003 corren con <b>EasyRPG Player</b> (gratis y libre). Se baja una sola vez, unos 6 MB, desde la página de REX en GitHub.</p>
+      <button class="b primario ancho" data-a="bajar">⬇ Bajar EasyRPG y jugar</button>`, async a => {
+      if (a !== "bajar") return;
+      const b = $("#impProg"), m = $("#impMsg");
+      m.className = "msg"; m.textContent = "Bajando EasyRPG…"; b.hidden = false;
+      const fuera = await escuchar("modulo-avance", x => b.style.setProperty("--p", x.total ? x.hechos / x.total : 0.3));
+      try { m.className = "msg ok"; m.textContent = "✓ " + await inv("modulo_bajar"); jugar(id); }
+      catch (e) { m.className = "msg mal"; m.textContent = String(e); }
+      finally { b.hidden = true; fuera?.(); }
+    });
+  }
+
   /* ---------------- visor ---------------- */
   let enJuego = null, origenJuego = "";
   async function jugar(id) {
     let url;
-    try { url = await inv("juego_abrir", { id }); } catch (e) { return aviso(String(e), true); }
+    try { url = await inv("juego_abrir", { id }); }
+    catch (e) { return String(e) === "FALTA_EASYRPG" ? ofrecerEasyRPG(id) : aviso(String(e), true); }
     enJuego = id; origenJuego = new URL(url).origin;
     // El fondo animado y la app se detienen mientras juegas (menos batería y RAM).
     document.body.classList.add("jugando");

@@ -74,6 +74,9 @@ fn escribir_meta(dir: &Path, j: &JuegoLocal) -> Result<(), String> {
 /// Qué motor es y dónde está index.html. Err = motor que no corre aquí (con consejo).
 pub fn detectar(raiz: &Path) -> Result<(String, PathBuf), String> {
     let hay = |p: &str| raiz.join(p).exists();
+    // Nombres de arriba en minúsculas (en Android las mayúsculas importan).
+    let arriba: Vec<String> = fs::read_dir(raiz).map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().to_lowercase()).collect()).unwrap_or_default();
+    let hay_ci = |n: &str| arriba.iter().any(|x| x == n);
     if hay("js/rmmz_core.js") {
         return Ok(("rpgmaker-mz".into(), raiz.to_path_buf()));
     }
@@ -86,8 +89,9 @@ pub fn detectar(raiz: &Path) -> Result<(String, PathBuf), String> {
     if hay("tyrano") || hay("data/system/Config.tjs") {
         return Ok(("tyrano".into(), raiz.to_path_buf()));
     }
-    if hay("RPG_RT.ldb") || hay("RPG_RT.lmt") {
-        return Err("Es RPG Maker 2000/2003: ábrelo con la app gratis EasyRPG Player (REX te lo traduce desde el PC).".into());
+    if hay_ci("rpg_rt.ldb") || hay_ci("rpg_rt.lmt") {
+        // Corre con EasyRPG Player (versión web, GPL-3) dentro del mismo visor.
+        return Ok(("rpgmaker-2k".into(), raiz.to_path_buf()));
     }
     let rgss = fs::read_dir(raiz).ok().is_some_and(|d| {
         d.flatten().any(|e| {
@@ -153,6 +157,8 @@ fn sobra(relativa: &Path) -> bool {
     let partes: Vec<String> = relativa.components().map(|c| c.as_os_str().to_string_lossy().to_lowercase()).collect();
     match partes.as_slice() {
         [primera, ..] if partes.len() > 1 => matches!(primera.as_str(), "locales" | "swiftshader"),
+        // EasyRPG lee RPG_RT.exe para saber si es 2000 o 2003 (y su fuente): se queda.
+        [archivo] if archivo == "rpg_rt.exe" => false,
         [archivo] => {
             let ext = archivo.rsplit('.').next().unwrap_or("");
             matches!(ext, "exe" | "dll" | "pak" | "bin" | "nexe")
@@ -356,7 +362,16 @@ pub fn juego_abrir(app: AppHandle, estado: tauri::State<'_, Abierto>, id: String
     let mut j = leer_meta(&dir, &id)?;
     j.ultima_vez = Some(ahora());
     escribir_meta(&dir, &j)?;
-    *estado.0.lock().unwrap() = Some(JuegoServido::nuevo(&j));
+    let mut servido = JuegoServido::nuevo(&j);
+    if j.motor == "rpgmaker-2k" {
+        let m = crate::easyrpg::dir_modulo(&app)?;
+        if !crate::easyrpg::listo(&m) {
+            // La interfaz ofrece bajar el reproductor (una sola vez) y vuelve a abrir.
+            return Err("FALTA_EASYRPG".into());
+        }
+        servido.modulo = Some(m);
+    }
+    *estado.0.lock().unwrap() = Some(servido);
     Ok(format!("{}/{}/index.html", base_url(), j.id))
 }
 
@@ -414,13 +429,15 @@ pub struct JuegoServido {
     id: String,
     web: PathBuf,
     motor: String,
+    /// Carpeta del reproductor que necesita el motor (EasyRPG para 2000/2003).
+    modulo: Option<PathBuf>,
     /// nombre en minúsculas → ruta real (se llena la primera vez que un archivo no aparece).
     indice: Option<HashMap<String, PathBuf>>,
 }
 
 impl JuegoServido {
     fn nuevo(j: &JuegoLocal) -> Self {
-        Self { id: j.id.clone(), web: PathBuf::from(&j.web), motor: j.motor.clone(), indice: None }
+        Self { id: j.id.clone(), web: PathBuf::from(&j.web), motor: j.motor.clone(), modulo: None, indice: None }
     }
 
     /// Windows no distingue mayúsculas y Android sí: muchos juegos piden "Actor1.png" y el archivo es "actor1.png".
@@ -472,6 +489,13 @@ impl Abierto {
     /// Para pruebas: deja abierto un juego ya importado.
     pub fn con(j: &JuegoLocal) -> Self {
         Self(Mutex::new(Some(JuegoServido::nuevo(j))))
+    }
+
+    /// Para pruebas: un juego 2000/2003 con el reproductor EasyRPG en `modulo`.
+    pub fn con_modulo(j: &JuegoLocal, modulo: PathBuf) -> Self {
+        let mut s = JuegoServido::nuevo(j);
+        s.modulo = Some(modulo);
+        Self(Mutex::new(Some(s)))
     }
 }
 
@@ -544,7 +568,7 @@ pub fn atender(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     }
     match rel {
         "__rex/shim.js" => {
-            let extra = if j.motor.starts_with("rpgmaker") {
+            let extra = if matches!(j.motor.as_str(), "rpgmaker-mv" | "rpgmaker-mz") {
                 // Igual que el menú Insert del PC, más una forma de abrirlo con el botón flotante.
                 let m = MENU.replacen("  function cerrar()", "  window.REXMenu = () => (st.abierto ? cerrar() : abrir());\n  function cerrar()", 1);
                 format!("window.REX_FIN=function(){{\n{FIN}\n}};\nwindow.REX_MENU=function(){{\n{m}\n}};\n")
@@ -563,6 +587,28 @@ pub fn atender(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         _ => {}
     }
     let rel = if rel.is_empty() { "index.html" } else { rel };
+    // RPG Maker 2000/2003: el reproductor EasyRPG en la raíz y el juego en games/default/.
+    if let Some(m) = j.modulo.clone() {
+        if let Some(sub) = rel.strip_prefix("games/default/") {
+            if sub == "index.json" {
+                let v = crate::easyrpg::indice(&j.web);
+                return respuesta(StatusCode::OK, tipo(sub), v.to_string().into_bytes());
+            }
+            let Some(p) = j.buscar(sub) else { return respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]) };
+            drop(g);
+            return servir_archivo(&p, sub, req);
+        }
+        let p = m.join(rel);
+        if !p.is_file() {
+            return respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]);
+        }
+        if rel == "index.html" {
+            let html = fs::read_to_string(&p).unwrap_or_default();
+            return respuesta(StatusCode::OK, tipo(rel), inyectar(&html, &j.id, &j.motor).into_bytes());
+        }
+        drop(g);
+        return servir_archivo(&p, rel, req);
+    }
     let Some(p) = j.buscar(rel) else {
         return respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]);
     };
