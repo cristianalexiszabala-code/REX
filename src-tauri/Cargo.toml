@@ -1,6 +1,6 @@
 [package]
 name = "rex"
-version = "0.32.0"
+version = "0.33.0"
 description = "REX: traductor de juegos y editor de guardados"
 authors = ["CAZU"]
 license = "GPL-3.0-or-later"
@@ -29,7 +29,15 @@ flate2 = "1"
 # (MOTORES no es Send), así que allí se usa gemmology (SIMD) + mmap sin lean-embed.
 fxtranslate = { version = "0.5", default-features = false, features = ["net", "threads", "gemmology", "mmap"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
-tokio = { version = "1", features = ["time", "macros"] }
+tokio = { version = "1", features = ["time", "macros", "net", "sync", "rt-multi-thread", "process"] }
+# Puente con el teléfono (REX para Android)
+axum = "0.8"
+tokio-stream = { version = "0.1", features = ["sync"] }
+tower-http = { version = "0.6", features = ["fs", "cors", "compression-gzip", "set-header"] }
+getrandom = "0.2"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+# Cuenta de Sunshine en el Administrador de credenciales de Windows (nunca en archivos)
+keyring = { version = "3", features = ["windows-native"] }
 tauri-plugin-store = "2"
 # Voz de REX (Kokoro, Apache-2.0). La 1.x trae espeak-ng para el español.
 sherpa-onnx = "=1.13.8"

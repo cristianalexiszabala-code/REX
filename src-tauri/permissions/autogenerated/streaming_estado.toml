@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-streaming-estado"
+description = "Enables the streaming_estado command without any pre-configured scope."
+commands.allow = ["streaming_estado"]
+
+[[permission]]
+identifier = "deny-streaming-estado"
+description = "Denies the streaming_estado command without any pre-configured scope."
+commands.deny = ["streaming_estado"]

@@ -1,0 +1,368 @@
+//! Une el puente del teléfono (puente.rs) con REX: qué hace cada comando,
+//! qué avisos en vivo se reenvían y los botones de Ajustes › Teléfono.
+//! Firmado: CAZU
+
+use crate::puente::{Despacho, Dispositivo, Puente, PUERTO};
+use crate::{acelerador, biblioteca, cheats, memoria, modmenu, monitor, streaming, traduccion};
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::sync::{Arc, Mutex};
+use tauri::{AppHandle, Listener, Manager};
+
+#[derive(Default)]
+pub struct EstadoPuente(pub Mutex<Option<Arc<Puente>>>);
+
+fn a<T: serde::de::DeserializeOwned>(v: &Value, k: &str) -> Result<T, String> {
+    serde_json::from_value(v.get(k).cloned().unwrap_or(Value::Null))
+        .map_err(|_| format!("Falta «{k}»"))
+}
+fn j<T: Serialize>(x: T) -> Result<Value, String> {
+    serde_json::to_value(x).map_err(|e| e.to_string())
+}
+
+/// Ejecuta en el PC lo que pide el teléfono (solo lo de puente::PERMITIDOS llega aquí).
+async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String> {
+    match cmd.as_str() {
+        "biblioteca_listar" => {
+            let lista = biblioteca::biblioteca_listar(app.clone(), app.state())?;
+            // Sin portadas: el teléfono las pide una a una (con caché) y la lista pesa KB, no MB.
+            let ligeros: Vec<Value> = lista
+                .into_iter()
+                .map(|g| {
+                    let tiene = g.portada.is_some();
+                    let mut x = serde_json::to_value(g).unwrap_or_default();
+                    x["portada"] = Value::Null;
+                    x["tiene_portada"] = json!(tiene);
+                    x
+                })
+                .collect();
+            j(ligeros)
+        }
+        "portada" => {
+            let id: String = a(&v, "id")?;
+            let g = biblioteca::leer(&app)?
+                .into_iter()
+                .find(|g| g.id == id)
+                .ok_or("No está")?;
+            j(g.portada)
+        }
+        "juego_lanzar" => j(acelerador::juego_lanzar(app.clone(), a(&v, "id")?).await?),
+        "biblioteca_editar" => j(biblioteca::biblioteca_editar(
+            app.clone(),
+            app.state(),
+            a(&v, "id")?,
+            a(&v, "favorito")?,
+            a(&v, "acelerador")?,
+            a(&v, "tecnologias")?,
+            a(&v, "portada")?,
+        )?),
+
+        "mem_procesos" => j(memoria::mem_procesos()),
+        "mem_abrir" => j(memoria::mem_abrir(
+            app.clone(),
+            app.state(),
+            a(&v, "pid")?,
+            a(&v, "nombre")?,
+        )?),
+        "mem_estado" => j(memoria::mem_estado(app.state())),
+        "mem_buscar" => {
+            j(
+                memoria::mem_buscar(app.clone(), a(&v, "valorBuscado")?, a(&v, "tipoValor")?)
+                    .await?,
+            )
+        }
+        "mem_siguiente" => {
+            j(
+                memoria::mem_siguiente(app.clone(), a(&v, "filtro")?, a(&v, "valorBuscado")?)
+                    .await?,
+            )
+        }
+        "mem_poner" => j(memoria::mem_poner(
+            app.state(),
+            a(&v, "dir")?,
+            a(&v, "valorNuevo")?,
+            a(&v, "tipoValor")?,
+            a(&v, "congelar")?,
+        )?),
+        "mem_leer" => j(memoria::mem_leer(
+            app.state(),
+            a(&v, "dir")?,
+            a(&v, "tipoValor")?,
+        )?),
+        "mem_cerrar" => j(memoria::mem_cerrar(app.state())),
+        "mem_trucos" => j(memoria::mem_trucos(app.clone(), a(&v, "juego")?)),
+        "mem_trucos_guardar" => j(memoria::mem_trucos_guardar(
+            app.clone(),
+            a(&v, "juego")?,
+            a(&v, "trucos")?,
+        )?),
+
+        "cheats_listar" => j(cheats::cheats_listar(a(&v, "carpeta")?)?),
+        "cheats_leer" => j(cheats::cheats_leer(a(&v, "carpeta")?, a(&v, "archivo")?).await?),
+        "cheats_guardar" => j(cheats::cheats_guardar(
+            app.clone(),
+            a(&v, "carpeta")?,
+            a(&v, "archivo")?,
+            a(&v, "cambios")?,
+        ).await?),
+        "cheats_deshacer" => j(cheats::cheats_deshacer(
+            app.clone(),
+            a(&v, "carpeta")?,
+            a(&v, "archivo")?,
+        )?),
+        "cheats_ficha" => j(cheats::cheats_ficha(a(&v, "carpeta")?, a(&v, "archivo")?).await?),
+        "cheats_ficha_guardar" => j(cheats::cheats_ficha_guardar(
+            app.clone(),
+            a(&v, "carpeta")?,
+            a(&v, "archivo")?,
+            a(&v, "cambios")?,
+        )
+        .await?),
+
+        "traduccion_analizar" => Err("Abre la traducción desde el PC".into()),
+        "traduccion_pausar" => j(traduccion::traduccion_pausar(app.state(), a(&v, "pausa")?)),
+        "traduccion_cancelar" => j(traduccion::traduccion_cancelar(app.state())),
+
+        "modmenu_estado" => j(modmenu::modmenu_estado(a(&v, "carpeta")?)),
+        "monitor_visible" => j(monitor::monitor_visible(app.clone(), a(&v, "si")?)),
+        "streaming_estado" => j(streaming::estado().await),
+        "streaming_pin" => j(streaming::pin(a(&v, "pin")?, a::<String>(&v, "nombre").unwrap_or_else(|_| "Teléfono".into())).await?),
+        _ => Err("Comando desconocido".into()),
+    }
+}
+
+/// Reenvía al teléfono los mismos avisos en vivo que ve la app del PC.
+fn reenviar(app: &AppHandle, p: &Arc<Puente>) {
+    for ev in [
+        "traduccion-progreso",
+        "mem-avance",
+        "mem-cerrado",
+        "juego-cerrado",
+    ] {
+        let p = p.clone();
+        app.listen_any(ev, move |e| {
+            p.avisar(ev, serde_json::from_str(e.payload()).unwrap_or(Value::Null));
+        });
+    }
+    // El monitor manda mucho detalle: al teléfono solo lo que muestra (menos datos, menos batería).
+    let p2 = p.clone();
+    app.listen_any("rex://monitor", move |e| {
+        let Ok(s) = serde_json::from_str::<Value>(e.payload()) else { return };
+        let tot = s["ram_total_bytes"].as_f64().unwrap_or(0.0);
+        let temp = s["temperatures"].as_array().and_then(|t| {
+            t.iter().filter_map(|x| x["celsius"].as_f64()).reduce(f64::max)
+        });
+        p2.avisar(
+            "rex://monitor",
+            json!({
+                "cpu": s["cpu_percent"],
+                "gpu": s["gpu_percent"],
+                "ram": if tot > 0.0 { json!(s["ram_used_bytes"].as_f64().unwrap_or(0.0) / tot * 100.0) } else { Value::Null },
+                "temp": temp,
+            }),
+        );
+    });
+}
+
+/// IPs de este PC en la red de casa (para el QR).
+fn ips_locales() -> Vec<String> {
+    // Truco sin dependencias: "conectar" un socket UDP no manda nada, solo elige la interfaz.
+    let mut v = vec![];
+    if let Ok(s) = std::net::UdpSocket::bind("0.0.0.0:0") {
+        if s.connect("192.168.1.1:9").is_ok() || s.connect("10.0.0.1:9").is_ok() {
+            if let Ok(a) = s.local_addr() {
+                if crate::puente::es_local(a.ip()) && !a.ip().is_loopback() {
+                    v.push(a.ip().to_string());
+                }
+            }
+        }
+    }
+    v
+}
+
+#[derive(Serialize)]
+pub struct InfoPuente {
+    encendido: bool,
+    pin: String,
+    /// Lo que va en el QR: abre la app del teléfono ya con el PIN puesto.
+    enlace: Option<String>,
+    /// El mismo enlace como QR (SVG listo para poner en la página).
+    qr_svg: Option<String>,
+    ips: Vec<String>,
+    puerto: u16,
+    dispositivos: Vec<Dispositivo>,
+}
+
+fn info(p: Option<&Arc<Puente>>) -> InfoPuente {
+    let ips = ips_locales();
+    match p {
+        Some(p) => {
+            let enlace = ips
+                .first()
+                .map(|ip| format!("http://{ip}:{PUERTO}/#pin={}", p.pin()));
+            InfoPuente {
+                encendido: p.encendido(),
+                pin: p.pin(),
+                qr_svg: enlace.as_deref().and_then(qr),
+                enlace,
+                ips,
+                puerto: PUERTO,
+                dispositivos: p.dispositivos(),
+            }
+        }
+        None => InfoPuente {
+            encendido: false,
+            pin: String::new(),
+            enlace: None,
+            qr_svg: None,
+            ips,
+            puerto: PUERTO,
+            dispositivos: vec![],
+        },
+    }
+}
+
+fn qr(texto: &str) -> Option<String> {
+    let c = qrcode::QrCode::new(texto.as_bytes()).ok()?;
+    Some(
+        c.render::<qrcode::render::svg::Color>()
+            .min_dimensions(220, 220)
+            .dark_color(qrcode::render::svg::Color("#120a1c"))
+            .light_color(qrcode::render::svg::Color("#ffffff"))
+            .build(),
+    )
+}
+
+fn crear(app: &AppHandle) -> Result<Arc<Puente>, String> {
+    let datos = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&datos).map_err(|e| e.to_string())?;
+    let h = app.clone();
+    let despacho: Despacho = Arc::new(move |cmd, v| Box::pin(ejecutar(h.clone(), cmd, v)));
+    let nombre = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Mi PC".into());
+    let p = Puente::nuevo(
+        nombre,
+        app.package_info().version.to_string(),
+        datos.join("telefonos.json"),
+        despacho,
+    );
+    reenviar(app, &p);
+    Ok(p)
+}
+
+#[tauri::command]
+pub async fn puente_encender(
+    app: AppHandle,
+    estado: tauri::State<'_, EstadoPuente>,
+) -> Result<InfoPuente, String> {
+    let p = {
+        let mut g = estado.0.lock().unwrap();
+        if g.is_none() {
+            *g = Some(crear(&app)?);
+        }
+        g.clone().unwrap()
+    };
+    if !p.encendido() {
+        let carpeta = carpeta_movil(&app)?;
+        p.encender(carpeta).await?;
+    }
+    Ok(info(Some(&p)))
+}
+
+#[tauri::command]
+pub fn puente_apagar(estado: tauri::State<'_, EstadoPuente>) -> InfoPuente {
+    let g = estado.0.lock().unwrap();
+    if let Some(p) = g.as_ref() {
+        p.apagar();
+    }
+    info(g.as_ref())
+}
+
+#[tauri::command]
+pub fn puente_estado(estado: tauri::State<'_, EstadoPuente>) -> InfoPuente {
+    info(estado.0.lock().unwrap().as_ref())
+}
+
+#[tauri::command]
+pub fn puente_nuevo_pin(estado: tauri::State<'_, EstadoPuente>) -> InfoPuente {
+    let g = estado.0.lock().unwrap();
+    if let Some(p) = g.as_ref() {
+        p.nuevo_pin();
+    }
+    info(g.as_ref())
+}
+
+#[tauri::command]
+pub fn puente_olvidar(estado: tauri::State<'_, EstadoPuente>, desde: u64) -> InfoPuente {
+    let g = estado.0.lock().unwrap();
+    if let Some(p) = g.as_ref() {
+        p.olvidar(desde);
+    }
+    info(g.as_ref())
+}
+
+/* ---------- Jugar en el teléfono (Sunshine + Moonlight): botones del PC ---------- */
+
+#[tauri::command]
+pub async fn streaming_estado() -> streaming::Estado {
+    streaming::estado().await
+}
+
+#[tauri::command]
+pub async fn streaming_instalar() -> Result<String, String> {
+    streaming::instalar().await
+}
+
+#[tauri::command]
+pub async fn streaming_crear_cuenta() -> Result<String, String> {
+    streaming::crear_cuenta().await
+}
+
+#[tauri::command]
+pub async fn streaming_usar_cuenta(usuario: String, clave: String) -> Result<String, String> {
+    streaming::usar_cuenta(usuario, clave).await
+}
+
+/// Pone los juegos de la biblioteca en Moonlight (portadas PNG guardadas en datos de REX).
+#[tauri::command]
+pub async fn streaming_sincronizar(app: AppHandle) -> Result<String, String> {
+    use base64::Engine;
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("portadas_moonlight");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let mut lista = vec![];
+    for g in biblioteca::leer(&app)? {
+        let Some(exe) = g.exe.clone() else { continue };
+        let portada = g.portada.as_deref().and_then(|d| d.strip_prefix("data:image/png;base64,")).and_then(|b| {
+            let bytes = base64::engine::general_purpose::STANDARD.decode(b).ok()?;
+            let p = dir.join(format!("{}.png", g.id));
+            std::fs::write(&p, bytes).ok()?;
+            Some(p)
+        });
+        lista.push((g.nombre.clone(), exe, g.carpeta.clone(), portada));
+    }
+    streaming::sincronizar(lista).await
+}
+
+/// La web del teléfono va dentro del .exe: así funciona igual con el instalador que con el
+/// REX.exe suelto (sin carpeta de recursos al lado). Se copia a la carpeta de datos de REX.
+const MOVIL: &[(&str, &[u8])] = &[
+    ("index.html", include_bytes!("../movil/index.html")),
+    ("app.js", include_bytes!("../movil/app.js")),
+    ("app.css", include_bytes!("../movil/app.css")),
+    ("telefono.js", include_bytes!("../movil/telefono.js")),
+    ("sw.js", include_bytes!("../movil/sw.js")),
+    ("manifest.webmanifest", include_bytes!("../movil/manifest.webmanifest")),
+    ("icono.png", include_bytes!("../movil/icono.png")),
+    ("icono-512.png", include_bytes!("../movil/icono-512.png")),
+];
+
+fn carpeta_movil(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let d = app.path().app_data_dir().map_err(|e| e.to_string())?.join("movil");
+    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    for (n, b) in MOVIL {
+        let r = d.join(n);
+        if std::fs::read(&r).ok().as_deref() != Some(*b) {
+            std::fs::write(&r, b).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(d)
+}

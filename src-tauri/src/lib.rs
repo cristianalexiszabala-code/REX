@@ -21,6 +21,9 @@ mod modmenu;
 mod memoria;
 mod actualizador;
 mod seguridad;
+mod puente;
+mod puente_rex;
+mod streaming;
 mod traduccion;
 mod voz;
 
@@ -35,6 +38,7 @@ pub fn run() {
         .manage(biblioteca::Estado(std::sync::Mutex::new(())))
         .manage(traduccion::Control::default())
         .manage(memoria::EstadoMemoria::default())
+        .manage(puente_rex::EstadoPuente::default())
         .setup(|app| {
             acelerador::recuperar(app.handle());
             voz::precargar(app.handle());
@@ -42,6 +46,16 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            puente_rex::puente_encender,
+            puente_rex::puente_apagar,
+            puente_rex::puente_estado,
+            puente_rex::puente_nuevo_pin,
+            puente_rex::puente_olvidar,
+            puente_rex::streaming_estado,
+            puente_rex::streaming_instalar,
+            puente_rex::streaming_crear_cuenta,
+            puente_rex::streaming_usar_cuenta,
+            puente_rex::streaming_sincronizar,
             traduccion::ui_traducir,
             seguridad::seguridad_analizar,
             seguridad::seguridad_defender,
@@ -50,6 +64,7 @@ pub fn run() {
             actualizador::actualizacion_buscar,
             actualizador::actualizacion_instalar,
             actualizador::actualizacion_pagina,
+            actualizador::actualizacion_lista,
             memoria::mem_procesos,
             memoria::mem_abrir,
             memoria::mem_buscar,
@@ -83,6 +98,7 @@ pub fn run() {
             cheats::cheats_deshacer,
             cheats::cheats_ficha,
             cheats::cheats_ficha_guardar,
+            cheats::cheats_misiones,
             monitor::monitor_visible,
             optimizar::pc_analizar,
             optimizar::pc_optimizar,

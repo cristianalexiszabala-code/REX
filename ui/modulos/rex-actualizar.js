@@ -14,9 +14,10 @@
   function ofrecer(r) {
     if (document.getElementById("rex-act")) return;
     const inv = root.__TAURI__.core.invoke;
+    const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[m]);
     const c = document.createElement("div"); c.id = "rex-act";
     c.style.cssText = "position:fixed;right:24px;top:24px;z-index:85;max-width:360px;padding:16px;border-radius:16px;background:rgba(20,14,34,.95);border:1px solid rgba(201,182,255,.4);box-shadow:0 20px 50px rgba(0,0,0,.5);color:#f5f1ff;font:14px 'Segoe UI',sans-serif;display:grid;gap:10px";
-    c.innerHTML = `<b style="font-size:16px">🆕 REX ${r.version} ya está aquí</b><span style="opacity:.75">Tienes la ${r.actual}${r.megas ? ` · descarga de ${r.megas} MB` : ""}.</span>
+    c.innerHTML = `<b style="font-size:16px">🆕 REX ${esc(r.version)} ya está aquí</b><span style="opacity:.75">Tienes la ${esc(r.actual)}${r.megas ? ` · descarga de ${r.megas} MB` : ""}.</span>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button data-a="si" class="boton">${r.instalable ? "Actualizar ahora" : "Ver la descarga"}</button><button data-a="no" class="boton sec">Luego</button></div><small class="act-txt" style="opacity:.7"></small>`;
     document.body.append(c);
     const txt = c.querySelector(".act-txt");

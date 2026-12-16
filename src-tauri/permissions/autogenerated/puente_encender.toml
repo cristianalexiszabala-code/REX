@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-puente-encender"
+description = "Enables the puente_encender command without any pre-configured scope."
+commands.allow = ["puente_encender"]
+
+[[permission]]
+identifier = "deny-puente-encender"
+description = "Denies the puente_encender command without any pre-configured scope."
+commands.deny = ["puente_encender"]

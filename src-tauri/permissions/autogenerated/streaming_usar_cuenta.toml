@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-streaming-usar-cuenta"
+description = "Enables the streaming_usar_cuenta command without any pre-configured scope."
+commands.allow = ["streaming_usar_cuenta"]
+
+[[permission]]
+identifier = "deny-streaming-usar-cuenta"
+description = "Denies the streaming_usar_cuenta command without any pre-configured scope."
+commands.deny = ["streaming_usar_cuenta"]

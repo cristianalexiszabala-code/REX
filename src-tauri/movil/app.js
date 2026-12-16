@@ -1,0 +1,451 @@
+// REX móvil · control remoto de REX del PC. Sin librerías: carga al instante.
+// Funciona igual abierto desde el navegador (lo sirve el PC) o dentro del APK.
+// Firmado: CAZU
+"use strict";
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const TAURI = window.__TAURI__;
+const EN_APK = !!TAURI || location.hostname === "tauri.localhost";
+const PUERTO = 47800;
+
+/* ---------------- conexión ---------------- */
+const guardado = JSON.parse(localStorage.getItem("rex.pc") || "null");
+let PC = guardado; // { base, llave, nombre }
+
+function base(dir) {
+  dir = dir.trim().replace(/\/+$/, "");
+  if (!/^https?:\/\//.test(dir)) dir = "http://" + dir;
+  const u = new URL(dir);
+  if (!u.port) u.port = PUERTO;
+  return u.origin;
+}
+
+async function pedir(ruta, cuerpo, opciones = {}) {
+  const r = await fetch(PC.base + ruta, {
+    method: cuerpo === undefined ? "GET" : "POST",
+    headers: { "Content-Type": "application/json", ...(PC.llave ? { Authorization: "Bearer " + PC.llave } : {}) },
+    body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+    signal: opciones.signal ?? AbortSignal.timeout(opciones.tiempo ?? 15000),
+  });
+  if (r.status === 401 && PC.llave) { olvidarPC("El PC ya no reconoce este teléfono. Vuelve a emparejar."); throw "sin permiso"; }
+  const j = await r.json();
+  if (j.error) throw j.error;
+  return j;
+}
+
+/** Igual que invoke() de la app del PC: mismos nombres y argumentos. */
+const invoke = (cmd, args = {}, op) => pedir("/api/llamar/" + cmd, args, op).then(j => j.ok);
+
+function aviso(t, mal) {
+  const a = $("#aviso"); a.textContent = t; a.className = "ver" + (mal ? " mal" : "");
+  clearTimeout(aviso.t); aviso.t = setTimeout(() => (a.className = ""), 2600);
+}
+
+function olvidarPC(msg) {
+  localStorage.removeItem("rex.pc"); PC = null; cerrarEventos();
+  if (EN_APK) { entrarLocal(); if (msg) aviso(msg, true); return; }
+  mostrarConectar(); if (msg) $("#msgConectar").textContent = msg;
+}
+
+/* En la app Android se puede usar sin PC: solo la pestaña Teléfono. */
+function entrarLocal() {
+  $("#conectar").hidden = true; $("#app").hidden = false;
+  $$("#pestanas button").forEach(b => (b.hidden = b.dataset.ir !== "telefono"));
+  $("#pcNombre").textContent = "Sin PC"; $("#pcNombre").className = "chip";
+  ir("telefono");
+}
+
+function mostrarConectar() {
+  $("#app").hidden = true; $("#conectar").hidden = false;
+  // Si la página la sirve el PC, ya sabemos la dirección.
+  const servidoPorPC = !EN_APK && location.port == PUERTO;
+  $("#campoDir").hidden = servidoPorPC;
+  $("#btnQR").hidden = !TAURI;
+  $("#btnVolverLocal").hidden = !EN_APK;
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("pin")) $("#pin").value = h.get("pin");
+  if (servidoPorPC && h.get("pin")) emparejar();
+  else ($("#campoDir").hidden ? $("#pin") : $("#dir")).focus();
+}
+
+async function emparejar() {
+  const m = $("#msgConectar"); m.className = "msg"; m.textContent = "Conectando…";
+  try {
+    const b = !EN_APK && location.port == PUERTO ? location.origin : base($("#dir").value);
+    PC = { base: b };
+    const hola = await pedir("/api/hola", undefined, { tiempo: 4000 });
+    const r = await pedir("/api/emparejar", { pin: $("#pin").value, dispositivo: nombreDispositivo() });
+    PC = { base: b, llave: r.llave, nombre: hola.pc };
+    localStorage.setItem("rex.pc", JSON.stringify(PC));
+    history.replaceState(null, "", location.pathname); // el PIN no se queda en la barra
+    entrar();
+  } catch (e) {
+    PC = null; m.className = "msg mal";
+    m.textContent = typeof e === "string" ? e : "No encontré REX en esa dirección. ¿Está encendido el puente en el PC y estás en el mismo Wi-Fi?";
+  }
+}
+
+function nombreDispositivo() {
+  const ua = navigator.userAgent;
+  const m = ua.match(/Android [\d.]+; ([^;)]+)/);
+  return (m ? m[1].replace(/ Build.*/, "") : /TV|AFT|BRAVIA/i.test(ua) ? "Tele" : "Teléfono").slice(0, 40);
+}
+
+$("#btnEmparejar").onclick = emparejar;
+$("#pin").onkeydown = e => e.key === "Enter" && emparejar();
+$("#btnQR").onclick = async () => {
+  try {
+    const r = await TAURI.core.invoke("plugin:barcode-scanner|scan", { formats: ["QR_CODE"], windowed: false });
+    const u = new URL(r.content);
+    $("#dir").value = u.origin;
+    $("#pin").value = new URLSearchParams(u.hash.slice(1)).get("pin") || "";
+    emparejar();
+  } catch { aviso("No pude leer el QR", true); }
+};
+
+/* ---------------- avisos en vivo (SSE) ---------------- */
+let fuente = null, reintento = 1000;
+function abrirEventos() {
+  cerrarEventos();
+  fuente = new EventSource(PC.base + "/api/eventos?llave=" + encodeURIComponent(PC.llave));
+  fuente.onopen = () => { reintento = 1000; estadoPC(true); };
+  fuente.onerror = () => {
+    estadoPC(false); cerrarEventos();
+    setTimeout(() => PC && !document.hidden && abrirEventos(), (reintento = Math.min(reintento * 2, 15000)));
+  };
+  const en = (n, f) => fuente.addEventListener(n, e => { try { f(JSON.parse(e.data)); } catch {} });
+  en("traduccion-progreso", pintarTraduccion);
+  en("rex://monitor", pintarMonitor);
+  en("mem-avance", a => progresoMem(a.total ? a.hechos / a.total : 0));
+  en("mem-cerrado", () => { aviso("El juego se cerró"); estadoMem(); });
+  en("juego-cerrado", () => { cargarJuegos(); estadoMem(); });
+  en("juego-abierto", () => estadoMem());
+}
+function cerrarEventos() { fuente?.close(); fuente = null; }
+function estadoPC(ok) {
+  const c = $("#pcNombre"); c.textContent = PC?.nombre || "PC"; c.className = "chip " + (ok ? "ok" : "mal");
+}
+// Ahorro de batería: sin conexión en vivo cuando la app no se ve.
+document.addEventListener("visibilitychange", () => {
+  if (!PC) return;
+  if (document.hidden) { cerrarEventos(); monitor(false); } else { abrirEventos(); refrescar(); monitor($(".vista.activa")?.dataset.vista === "jugar"); }
+});
+
+/* ---------------- navegación ---------------- */
+const TITULOS = { jugar: "Jugar", trucos: "Trucos", biblioteca: "Juegos", guardados: "Partidas", traducir: "Traducir", telefono: "Teléfono", tlocal: "Traducir aquí" };
+function ir(v) {
+  $$(".vista").forEach(x => x.classList.toggle("activa", x.dataset.vista === v));
+  $$("#pestanas button").forEach(b => b.classList.toggle("activa", b.dataset.ir === v));
+  $("#titulo").textContent = TITULOS[v];
+  window.REX_EVENTO?.("vista", v);
+  if (v === "trucos") estadoMem();
+  monitor(v === "jugar");
+  if (navigator.vibrate) navigator.vibrate(8);
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-ir]"); if (b) ir(b.dataset.ir); });
+
+/* ---------------- biblioteca ---------------- */
+let JUEGOS = [];
+const portadaUrl = j => `${PC.base}/api/portada/${encodeURIComponent(j.id)}?llave=${encodeURIComponent(PC.llave)}`;
+function tarjetaJuego(j) {
+  const sigla = esc(j.sigla || j.nombre.slice(0, 2).toUpperCase());
+  const fondo = j.tiene_portada ? ` style="background-image:url('${portadaUrl(j)}')"` : "";
+  const sub = j.motor ? esc(j.motor) : "";
+  return `<button class="juego" data-id="${esc(j.id)}"><div class="portada"${fondo}>${j.tiene_portada ? "" : sigla}</div>
+    <div class="info"><b>${esc(j.nombre)}</b><small>${sub}${j.minutos_jugados ? " · " + Math.round(j.minutos_jugados / 60) + " h" : ""}</small></div></button>`;
+}
+async function cargarJuegos() {
+  try { JUEGOS = await invoke("biblioteca_listar"); } catch (e) { return aviso(String(e), true); }
+  const rec = [...JUEGOS].filter(j => j.ultima_vez).sort((a, b) => b.ultima_vez - a.ultima_vez).slice(0, 10);
+  $("#recientes").innerHTML = rec.length ? rec.map(tarjetaJuego).join("") : '<p class="ayuda">Aún no has jugado nada con REX.</p>';
+  pintarJuegos();
+}
+function pintarJuegos() {
+  const f = $("#filtroJuegos").value.toLowerCase();
+  const l = JUEGOS.filter(j => j.nombre.toLowerCase().includes(f)).sort((a, b) => b.favorito - a.favorito || a.nombre.localeCompare(b.nombre));
+  $("#juegos").innerHTML = l.map(tarjetaJuego).join("") || '<p class="ayuda">No hay juegos. Agrégalos en REX del PC.</p>';
+}
+$("#filtroJuegos").oninput = pintarJuegos;
+document.addEventListener("click", e => {
+  const t = e.target.closest(".juego"); if (!t) return;
+  const j = JUEGOS.find(x => x.id === t.dataset.id); if (j) menuJuego(j);
+});
+
+function menuJuego(j) {
+  hoja(`<h2>${esc(j.nombre)}</h2>
+    <button class="b primario ancho" data-a="jugar">▶ Abrir en el PC</button>
+    <button class="b ancho" data-a="partidas">💾 Editar partidas</button>
+    <button class="b ancho" data-a="fav">${j.favorito ? "★ Quitar de favoritos" : "☆ Favorito"}</button>`, async a => {
+    if (a === "jugar") {
+      try { await invoke("juego_lanzar", { id: j.id }, { tiempo: 60000 }); aviso("Abriendo en el PC…"); $("#ahoraNombre").textContent = j.nombre; }
+      catch (e) { aviso(String(e), true); }
+    } else if (a === "partidas") { abrirPartidas(j); ir("guardados"); }
+    else if (a === "fav") { await invoke("biblioteca_editar", { id: j.id, favorito: !j.favorito, acelerador: null, tecnologias: null, portada: null }).catch(e => aviso(String(e), true)); cargarJuegos(); }
+  });
+}
+
+/* hoja inferior simple (sin librerías) */
+function hoja(html, alElegir) {
+  const d = document.createElement("dialog");
+  d.className = "hoja"; d.innerHTML = `<div class="tarjeta">${html}<button class="b ancho" data-a="cerrar">Cerrar</button></div>`;
+  document.body.appendChild(d); d.showModal();
+  d.onclick = e => {
+    const b = e.target.closest("[data-a]");
+    if (e.target === d || b?.dataset.a === "cerrar") return d.close();
+    if (b) { d.close(); alElegir(b.dataset.a); }
+  };
+  d.onclose = () => d.remove();
+  d.querySelector("button")?.focus();
+}
+
+/* ---------------- ver el juego (Sunshine en el PC + Moonlight aquí) ---------------- */
+const abrirMoonlight = () => {
+  // Abre Moonlight si está instalado; si no, su página en la tienda.
+  location.href = "intent://#Intent;package=com.limelight;S.browser_fallback_url=" +
+    encodeURIComponent("https://play.google.com/store/apps/details?id=com.limelight") + ";end";
+};
+$("#btnVer").onclick = async () => {
+  let s = null;
+  try { s = await invoke("streaming_estado", {}, { tiempo: 8000 }); } catch {}
+  if (!s?.instalado || !s?.cuenta) {
+    return hoja(`<h2>Jugar en el teléfono o la tele</h2>
+      <p class="ayuda">Así juegas <b>cualquier</b> juego del PC aquí, con imagen y sonido en vivo y muy poco retraso por el Wi-Fi de tu casa.</p>
+      <p>⚠️ ${esc(s?.mensaje || "Falta preparar tu PC.")}</p>
+      <p class="ayuda">En el PC: REX › Ajustes › Teléfono › <b>Preparar el PC</b> (instala Sunshine, gratis). Solo una vez.</p>`, () => {});
+  }
+  const ya = s.telefonos?.length;
+  hoja(`<h2>Jugar en el teléfono o la tele</h2>
+    ${ya ? `<p>✅ Ya emparejado: ${esc(s.telefonos.join(", "))}</p>` : `
+    <p class="ayuda"><b>1.</b> Instala <b>Moonlight</b> (gratis) con el botón de abajo.<br>
+    <b>2.</b> Ábrelo: tu PC aparece solo. Tócalo y te muestra un <b>PIN de 4 números</b>.<br>
+    <b>3.</b> Vuelve aquí y escríbelo:</p>
+    <div class="fila"><input id="pinML" inputmode="numeric" maxlength="4" placeholder="0000" aria-label="PIN de Moonlight"><button class="b primario" data-a="pin">Emparejar</button></div>
+    <p class="msg" id="msgML"></p>`}
+    <button class="b ${ya ? "primario" : ""} ancho" data-a="ml">${ya ? "▶ Abrir Moonlight y elegir juego" : "Abrir / instalar Moonlight"}</button>
+    <p class="ayuda">Tus juegos de REX aparecen en Moonlight con su portada. Truco: juega en la tele y deja el teléfono en <b>Trucos</b>.</p>`, async a => {
+    if (a === "ml") abrirMoonlight();
+  });
+  // El botón Emparejar no cierra la hoja: se ve el resultado ahí mismo.
+  const d = document.querySelector("dialog.hoja:last-of-type");
+  d?.querySelector('[data-a="pin"]')?.addEventListener("click", async e => {
+    e.stopPropagation();
+    const m = d.querySelector("#msgML"); m.className = "msg"; m.textContent = "Emparejando… (hasta 30 s)";
+    try { m.textContent = await invoke("streaming_pin", { pin: d.querySelector("#pinML").value.trim(), nombre: nombreDispositivo() }, { tiempo: 45000 }); m.className = "msg ok"; }
+    catch (err) { m.textContent = String(err); m.className = "msg mal"; }
+  }, true);
+};
+
+/* ---------------- trucos en vivo (memoria) ---------------- */
+let memJuego = "", misTrucos = [];
+async function estadoMem() {
+  let e; try { e = await invoke("mem_estado"); } catch { return; }
+  $("#buscador").hidden = $("#guardadosMem").hidden = $("#btnSoltar").hidden = !e.conectado;
+  $("#trElegir").hidden = e.conectado;
+  $("#trJuego").textContent = e.conectado ? e.nombre : "Elige el juego abierto";
+  if (e.conectado) $("#ahoraNombre").textContent = e.nombre.replace(/\.exe$/i, "");
+  if (e.conectado && memJuego !== e.nombre) { memJuego = e.nombre; cargarTrucos(); }
+  if (!e.conectado) cargarProcesos();
+}
+async function cargarProcesos() {
+  try {
+    const l = await invoke("mem_procesos");
+    $("#procesos").innerHTML = l.map(p => `<option value="${p.pid}" data-n="${esc(p.nombre)}">${esc(p.nombre)} · ${p.ram_mb} MB</option>`).join("");
+  } catch (e) { $("#procesos").innerHTML = `<option>${esc(e)}</option>`; }
+}
+$("#btnProcesos").onclick = cargarProcesos;
+$("#btnAbrirProc").onclick = async () => {
+  const o = $("#procesos").selectedOptions[0]; if (!o?.value) return;
+  try { aviso(await invoke("mem_abrir", { pid: +o.value, nombre: o.dataset.n })); estadoMem(); } catch (e) { aviso(String(e), true); }
+};
+$("#btnSoltar").onclick = async () => { await invoke("mem_cerrar").catch(() => {}); memJuego = ""; estadoMem(); };
+
+function msgT(t, c) { const m = $("#msgTrucos"); m.textContent = t; m.className = "msg " + (c || ""); }
+function progresoMem(p) { const b = $("#memProg"); b.hidden = p <= 0 || p >= 1; b.style.setProperty("--p", p); }
+
+$("#btnBuscar").onclick = async () => {
+  const v = $("#valor").value; if (v === "") return msgT("Escribe el número que ves en el juego", "mal");
+  msgT("Buscando…"); progresoMem(0.01);
+  try { pintarRes(await invoke("mem_buscar", { valorBuscado: +v, tipoValor: $("#tipo").value }, { tiempo: 120000 })); }
+  catch (e) { msgT(String(e), "mal"); } finally { progresoMem(1); }
+};
+async function filtrar(f) {
+  const v = $("#valor").value;
+  if (f === "exacto" && v === "") return msgT("Escribe el número nuevo", "mal");
+  msgT("Filtrando…");
+  try { pintarRes(await invoke("mem_siguiente", { filtro: f, valorBuscado: f === "exacto" ? +v : null }, { tiempo: 60000 })); }
+  catch (e) { msgT(String(e), "mal"); }
+}
+$("#btnFiltrar").onclick = () => filtrar("exacto");
+$$("[data-filtro]").forEach(b => (b.onclick = () => filtrar(b.dataset.filtro)));
+
+function pintarRes(r) {
+  msgT(r.total === 0 ? "No quedó nada. Busca de nuevo." : `${r.total.toLocaleString("es")} resultados`, r.total ? "ok" : "mal");
+  const tipo = $("#tipo").value;
+  $("#resultados").innerHTML = r.total > 400 ? '<p class="ayuda">Aún hay muchos: cambia el número en el juego y filtra otra vez.</p>' :
+    r.muestra.map(([d, v]) => `<div class="res" data-d="${esc(d)}"><span><b>${esc(v)}</b><br><code>${esc(d)}</code></span>
+      <input type="number" inputmode="decimal" value="${esc(v)}" aria-label="Nuevo valor">
+      <span class="fila"><button class="b" data-a="poner">Poner</button><button class="b" data-a="congelar" title="Lo mantiene fijo">❄</button></span></div>`).join("");
+  $$("#resultados .res button").forEach(b => (b.onclick = async () => {
+    const f = b.closest(".res"), v = +f.querySelector("input").value, congelar = b.dataset.a === "congelar";
+    try {
+      aviso(await invoke("mem_poner", { dir: f.dataset.d, valorNuevo: v, tipoValor: tipo, congelar }));
+      if (navigator.vibrate) navigator.vibrate(20);
+      const nombre = prompt("¿Guardar este truco con un nombre? (Ej: Oro)");
+      if (nombre) { misTrucos.push({ nombre, tipo, valor: v, congelar }); await invoke("mem_trucos_guardar", { juego: memJuego, trucos: misTrucos }); pintarTrucos(); }
+    } catch (e) { aviso(String(e), true); }
+  }));
+}
+async function cargarTrucos() { misTrucos = await invoke("mem_trucos", { juego: memJuego }).catch(() => []); pintarTrucos(); }
+function pintarTrucos() {
+  $("#listaTrucos").innerHTML = misTrucos.length ? misTrucos.map((t, i) => `<div class="res"><span>${esc(t.nombre)}</span><span>${esc(t.valor)}${t.congelar ? " ❄" : ""}</span>
+    <button class="b" data-i="${i}" title="Prepara la búsqueda">Usar</button></div>`).join("")
+    : '<p class="ayuda">Cuando pongas un valor, REX te ofrece guardarlo con un nombre.</p>';
+  $$("#listaTrucos button").forEach(b => (b.onclick = () => {
+    const t = misTrucos[+b.dataset.i]; $("#tipo").value = t.tipo; $("#valor").focus();
+    msgT(`Busca el valor actual de «${t.nombre}» y luego ponle ${t.valor}.`);
+  }));
+}
+
+/* ---------------- partidas (editor de guardados) ---------------- */
+let gJ = null, gTipo = "", gArchivo = "", gOrig = null;
+async function abrirPartidas(j) {
+  gJ = j; $("#gJuego").textContent = j.nombre; $("#gEditor").innerHTML = ""; $("#gPie").hidden = true;
+  try {
+    const l = await invoke("cheats_listar", { carpeta: j.carpeta });
+    gTipo = l.tipo;
+    const s = $("#gPartidas"); s.hidden = !l.guardados.length;
+    s.innerHTML = l.guardados.map(g => `<option value="${esc(g.archivo)}">${esc(g.titulo || g.archivo)} · ${new Date(g.fecha * 1000).toLocaleString("es")}</option>`).join("");
+    if (!l.guardados.length) $("#gEditor").innerHTML = '<p class="ayuda">Este juego no tiene partidas guardadas.</p>';
+    else leerPartida(s.value);
+  } catch (e) { $("#gEditor").innerHTML = `<p class="msg mal">${esc(e)}</p>`; }
+}
+$("#gPartidas").onchange = e => leerPartida(e.target.value);
+
+const campoHTML = (clave, nombre, valor, min, max, entero) => {
+  const rango = max > min && max - min <= 1e7;
+  return `<div class="campo" data-k="${esc(clave)}"><span>${esc(nombre)}</span>
+    <input type="number" inputmode="decimal" value="${valor}" step="${entero ? 1 : "any"}" min="${min}" max="${max}">
+    ${rango ? `<input type="range" value="${valor}" min="${min}" max="${max}" step="${entero ? 1 : (max - min) / 100}" aria-label="${esc(nombre)}">` : ""}</div>`;
+};
+
+async function leerPartida(archivo) {
+  gArchivo = archivo; $("#gEditor").innerHTML = '<p class="ayuda">Leyendo…</p>';
+  try {
+    if (gTipo === "ficha") {
+      const f = await invoke("cheats_ficha", { carpeta: gJ.carpeta, archivo });
+      gOrig = f;
+      $("#gEditor").innerHTML = f.secciones.map(s => `<div class="tarjeta"><small>${esc(s.titulo)}</small>${s.explica ? `<p class="ayuda">${esc(s.explica)}</p>` : ""}
+        ${s.campos.map(c => campoHTML(c.clave, c.nombre, c.valor, c.min, c.max, c.entero)).join("")}</div>`).join("");
+    } else {
+      const e = await invoke("cheats_leer", { carpeta: gJ.carpeta, archivo });
+      gOrig = e;
+      const rel = new Set(e.relaciones);
+      $("#gEditor").innerHTML =
+        `<div class="tarjeta"><small>Dinero</small>${campoHTML("oro", "Oro", e.oro, 0, 99999999, true)}</div>` +
+        `<div class="tarjeta"><small>Personajes</small>${e.personajes.map(p =>
+          campoHTML(`p:${p.indice}:nivel`, `${p.nombre} · nivel`, p.nivel, 1, 99, true) +
+          campoHTML(`p:${p.indice}:hp`, `${p.nombre} · vida`, p.hp, 0, 9999, true) +
+          campoHTML(`p:${p.indice}:mp`, `${p.nombre} · magia`, p.mp, 0, 9999, true)).join("")}</div>` +
+        (rel.size ? `<div class="tarjeta"><small>Relaciones</small>${e.variables.filter(v => rel.has(v.id)).map(v => campoHTML(`v:${v.id}`, v.nombre || "Variable " + v.id, +v.valor || 0, 0, 100, true)).join("")}</div>` : "") +
+        `<div class="tarjeta"><small>Objetos</small>${e.objetos.filter(o => o.nombre).slice(0, 200).map(o => campoHTML(`o:${o.tipo}:${o.id}`, o.nombre, o.cantidad, 0, 99, true)).join("")}</div>`;
+    }
+    $("#gPie").hidden = false;
+  } catch (e) { $("#gEditor").innerHTML = `<p class="msg mal">${esc(e)}</p>`; }
+}
+
+// número ⇄ deslizador, y marca de "cambiado"
+$("#gEditor").addEventListener("input", e => {
+  const c = e.target.closest(".campo"); if (!c) return;
+  c.querySelectorAll("input").forEach(i => i !== e.target && (i.value = e.target.value));
+  c.classList.add("cambiado");
+});
+
+$("#gGuardar").onclick = async () => {
+  const cambiados = $$("#gEditor .campo.cambiado").map(c => [c.dataset.k, +c.querySelector("input").value]);
+  if (!cambiados.length) return aviso("No cambiaste nada");
+  try {
+    let r;
+    if (gTipo === "ficha") r = await invoke("cheats_ficha_guardar", { carpeta: gJ.carpeta, archivo: gArchivo, cambios: Object.fromEntries(cambiados) });
+    else {
+      const c = { oro: null, objetos: [], personajes: [], variables: [], interruptores: [] };
+      const pers = {};
+      for (const [k, v] of cambiados) {
+        const p = k.split(":");
+        if (k === "oro") c.oro = v;
+        else if (p[0] === "p") { const o = gOrig.personajes.find(x => x.indice == p[1]); pers[p[1]] ??= { ...o, habilidades: null }; pers[p[1]][p[2]] = v; }
+        else if (p[0] === "v") c.variables.push({ id: +p[1], valor: v });
+        else if (p[0] === "o") c.objetos.push({ tipo: p[1], id: +p[2], cantidad: v });
+      }
+      c.personajes = Object.values(pers);
+      r = await invoke("cheats_guardar", { carpeta: gJ.carpeta, archivo: gArchivo, cambios: c });
+    }
+    aviso("✓ Guardado. Copia: " + r.copia);
+    leerPartida(gArchivo);
+  } catch (e) { aviso(String(e), true); }
+};
+$("#gDeshacer").onclick = async () => {
+  try { aviso(await invoke("cheats_deshacer", { carpeta: gJ.carpeta, archivo: gArchivo })); leerPartida(gArchivo); } catch (e) { aviso(String(e), true); }
+};
+
+/* ---------------- traducción en vivo ---------------- */
+function pintarTraduccion(p) {
+  const pct = p.total ? p.hechas / p.total : 0;
+  $("#tProg").style.setProperty("--p", pct);
+  $("#tEstado").textContent = p.terminado ? "Traducción terminada" : `Traduciendo… ${Math.floor(pct * 100)} %`;
+  const min = p.segundos_restantes != null ? ` · faltan ~${Math.ceil(p.segundos_restantes / 60)} min` : "";
+  $("#tDetalle").textContent = `${p.hechas.toLocaleString("es")} de ${p.total.toLocaleString("es")} frases${min}${p.fallidas ? ` · ${p.fallidas} fallidas` : ""}. ${p.mensaje || ""}`;
+  $("#tPausa").disabled = $("#tCancelar").disabled = !!p.terminado;
+  if (p.muestras?.length) $("#tMuestras").innerHTML = p.muestras.slice(-5).map(([o, t]) => `<div class="res" style="grid-template-columns:1fr"><code>${esc(o)}</code><span>${esc(t)}</span></div>`).join("");
+}
+let tPausa = false;
+$("#tPausa").onclick = () => { tPausa = !tPausa; invoke("traduccion_pausar", { pausa: tPausa }); $("#tPausa").textContent = tPausa ? "▶ Seguir" : "⏸ Pausar"; };
+$("#tCancelar").onclick = () => { if (confirm("¿Cancelar la traducción?")) invoke("traduccion_cancelar"); };
+
+/* ---------------- monitor ---------------- */
+// El PC solo mide mientras alguien mira (ahorra CPU en el PC y batería aquí).
+let monVisto = null;
+function monitor(si) { if (si !== monVisto && PC) { monVisto = si; invoke("monitor_visible", { si }).catch(() => {}); } }
+function pintarMonitor(s) {
+  const pct = v => (v == null ? "–" : Math.round(v) + "%");
+  $("#mCpu").textContent = pct(s.cpu); $("#mRam").textContent = pct(s.ram);
+  $("#mGpu").textContent = pct(s.gpu); $("#mTemp").textContent = s.temp == null ? "–" : Math.round(s.temp) + "°";
+}
+
+/* ---------------- control de TV (flechas del mando) ---------------- */
+const esTele = matchMedia("(pointer: none)").matches || /\bTV\b|AFT|BRAVIA|GoogleTV/i.test(navigator.userAgent);
+if (esTele) document.body.classList.add("tele");
+document.addEventListener("keydown", e => {
+  const dir = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+  if (!dir || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) && dir[0]) return;
+  const vis = el => el.offsetParent !== null && !el.closest("[hidden],.vista:not(.activa)");
+  const todos = $$("button,input,select,[tabindex]").filter(el => !el.disabled && vis(el));
+  const a = document.activeElement?.getBoundingClientRect?.();
+  if (!a || document.activeElement === document.body) return todos[0]?.focus();
+  const cx = a.left + a.width / 2, cy = a.top + a.height / 2;
+  let mejor = null, md = Infinity;
+  for (const el of todos) {
+    if (el === document.activeElement) continue;
+    const r = el.getBoundingClientRect(), x = r.left + r.width / 2 - cx, y = r.top + r.height / 2 - cy;
+    const avance = x * dir[0] + y * dir[1]; if (avance <= 1) continue;
+    const d = avance + Math.abs(x * dir[1] + y * dir[0]) * 2.5;
+    if (d < md) { md = d; mejor = el; }
+  }
+  if (mejor) { e.preventDefault(); mejor.focus(); mejor.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }); }
+});
+// Botón "atrás" del mando o del teléfono: vuelve a Jugar.
+addEventListener("popstate", () => ir("jugar"));
+
+/* ---------------- inicio ---------------- */
+async function refrescar() { cargarJuegos(); estadoMem(); }
+function entrar() {
+  $("#conectar").hidden = true; $("#app").hidden = false;
+  $$("#pestanas button").forEach(b => (b.hidden = b.classList.contains("solo-apk") && !EN_APK));
+  $("#tarjetaPC").hidden = true;
+  estadoPC(false); abrirEventos(); refrescar(); ir("jugar");
+  $("#pestanas button").focus();
+}
+if ("serviceWorker" in navigator && !EN_APK && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
+window.REX = { $, $$, esc, ir, aviso, hoja, invoke, EN_APK, TAURI, entrarLocal, mostrarConectar, hayPC: () => !!PC?.llave };
+if (PC?.llave) entrar(); else if (EN_APK) entrarLocal(); else mostrarConectar();

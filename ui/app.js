@@ -598,6 +598,7 @@ async function abrirFicha(archivo) {
     fiOrig = f; fiEd = clonar(f); fiSec = 0;
     $("#chVacio").hidden = true; $("#chFicha").hidden = false; $("#fiDiff").hidden = true;
     $("#fiExplica").innerHTML = `🎮 <b>${esc(f.perfil)}</b>: cambia los números que quieras. Lo cambiado se marca en color y no se escribe nada hasta que pulses «Guardar cambios». Pasa el ratón por cada sección para leer qué hace.`;
+    $("#fiMisBarra").hidden = !/price for freedom/i.test(f.perfil); $("#fiMis").hidden = true; $("#fiSeccion").hidden = false; $("#fiMisiones").textContent = "📜 Mis misiones";
     $("#fiDeshacer").disabled = !$(`.partida[data-a="${CSS.escape(archivo)}"] small`)?.textContent.includes("copias");
     pintarFicha();
   } catch (e) { aviso(String(e), "var(--bad)"); }
@@ -652,6 +653,37 @@ $("#fiGuardar").onclick = async () => {
     aviso(`💾 Guardado: ${r.cambios.length} cambio(s). Copia: ${r.copia}`); if (r.aviso) aviso("⚠ " + r.aviso, "var(--warn, #f5b14c)"); window.REX_EVENTO?.("cheat-guardado", r); fiEd = fiOrig = null; await cargarPartidas(chArchivo);
   } catch (e) { aviso(String(e), "var(--bad)"); }
 };
+/* Misiones (Price for Freedom): hechas, en curso y qué falta para empezar las demás. Solo lee la partida. */
+let misInforme = null, misFiltro = "llevo", misInternas = false;
+$("#fiMisiones").onclick = async () => {
+  if (!$("#fiMis").hidden) { $("#fiMis").hidden = true; $("#fiSeccion").hidden = false; $("#fiMisiones").textContent = "📜 Mis misiones"; return; }
+  try {
+    misInforme = await invoke("cheats_misiones", { carpeta: chCarpeta, archivo: chArchivo });
+    $("#fiMis").hidden = false; $("#fiSeccion").hidden = true; $("#fiMisiones").textContent = "⬅ Volver al editor";
+    pintarMisiones();
+  } catch (e) { aviso(String(e), "var(--bad)"); }
+};
+function pintarMisiones() {
+  const r = misInforme, ICO = { hecha: "✅", en_curso: "🟡", fallida: "❌", sin_empezar: "⬜" };
+  const TXT = { hecha: "Hecha", en_curso: "En curso", fallida: "Fallida", sin_empezar: "Sin empezar" };
+  const OBJ = { hecho: "✅", en_curso: "▶", fallido: "❌", pendiente: "⬜" };
+  const filtros = [["llevo", `🟡 Las que llevo (${r.en_curso})`], ["faltan", `⬜ Me faltan (${r.sin_empezar})`], ["hechas", `✅ Hechas (${r.hechas + r.fallidas})`], ["todas", "Todas"]];
+  const pasa = m => misFiltro === "todas" || (misFiltro === "llevo" && m.estado === "en_curso") || (misFiltro === "faltan" && m.estado === "sin_empezar") || (misFiltro === "hechas" && (m.estado === "hecha" || m.estado === "fallida"));
+  const ver = r.misiones.filter(m => (misInternas || !m.interna) && pasa(m));
+  const req = q => (q.cumple === true ? "✔" : q.cumple === false ? "✖" : "•") + " " + esc(q.texto);
+  $("#fiMis").innerHTML = `<div class="explica">📜 <b>Misiones de ${esc(r.juego)}</b> (día ${Math.floor(r.dia)}). REX solo lee la partida, no cambia nada. Los textos salen del propio juego (en inglés). En «Me faltan» ves qué pide el juego para que empiece cada una: ✔ ya lo cumples, ✖ aún no, • REX no lo puede comprobar. Algunas condiciones son alternativas (basta una).</div>
+    <div class="pestanas">${filtros.map(([k, t]) => `<button class="pestana ${k === misFiltro ? "activo" : ""}" data-f="${k}">${t}</button>`).join("")}</div>
+    <label class="ayuda"><input type="checkbox" id="misInt" ${misInternas ? "checked" : ""}> Mostrar misiones internas del juego (sin objetivos)</label>
+    <div class="ch-lista">${ver.map(m => `<details class="ch-fila" style="display:block">
+      <summary><b>${ICO[m.estado]} ${esc(m.nombre)}</b> <small class="ayuda">${TXT[m.estado]}${m.mecenas ? " · contenido de mecenas" : ""}</small></summary>
+      ${m.descripcion ? `<p class="ayuda">${esc(m.descripcion)}</p>` : ""}
+      ${m.objetivos.length ? `<p><b>Qué hay que hacer</b></p><ul>${m.objetivos.map(o => `<li>${OBJ[o.estado]} ${esc(o.texto)}${o.detalle ? `<br><small class="ayuda">${esc(o.detalle)}</small>` : ""}</li>`).join("")}</ul>` : ""}
+      ${m.requisitos.length ? `<p><b>Para que empiece</b></p><ul>${m.requisitos.map(q => `<li>${req(q)}</li>`).join("")}</ul>` : (m.estado === "sin_empezar" ? '<p class="ayuda">El juego no pide nada especial: empieza al hablar con alguien o al llegar a un sitio.</p>' : "")}
+      ${m.empieza_en.length && m.estado === "sin_empezar" ? `<p class="ayuda">Empieza en: ${m.empieza_en.map(esc).join(", ")}</p>` : ""}
+    </details>`).join("") || '<p class="ayuda">Nada por aquí.</p>'}</div>`;
+  $$("#fiMis [data-f]").forEach(b => b.onclick = () => { misFiltro = b.dataset.f; pintarMisiones(); });
+  $("#misInt").onchange = e => { misInternas = e.target.checked; pintarMisiones(); };
+}
 $("#fiDeshacer").onclick = async () => {
   if (!confirm("¿Volver la partida a como estaba antes del último cambio de REX?")) return;
   try { aviso(await invoke("cheats_deshacer", { carpeta: chCarpeta, archivo: chArchivo })); fiEd = fiOrig = null; await cargarPartidas(chArchivo); }

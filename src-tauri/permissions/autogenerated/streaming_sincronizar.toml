@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-streaming-sincronizar"
+description = "Enables the streaming_sincronizar command without any pre-configured scope."
+commands.allow = ["streaming_sincronizar"]
+
+[[permission]]
+identifier = "deny-streaming-sincronizar"
+description = "Denies the streaming_sincronizar command without any pre-configured scope."
+commands.deny = ["streaming_sincronizar"]

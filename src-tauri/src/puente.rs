@@ -1,0 +1,492 @@
+//! Puente de REX con el teléfono y la tele (Android).
+//!
+//! El PC hace todo el trabajo (cheats, biblioteca, traducciones). El teléfono es
+//! un control remoto ligero que habla con este puente por la red de la casa.
+//!
+//! Seguridad (regla de REX: avisa, el usuario decide):
+//! - Apagado por defecto. Se enciende desde Ajustes.
+//! - Solo acepta equipos de la red local (192.168.x, 10.x, 172.16-31.x, etc.).
+//! - Emparejar pide un PIN de 6 cifras que se ve en el PC. 5 fallos = 60 s bloqueado.
+//! - Cada teléfono recibe una llave propia; en disco solo se guarda su huella SHA-256.
+//! - Solo se pueden pedir los comandos de la lista PERMITIDOS.
+//!
+//! Firmado: CAZU
+
+use axum::{
+    body::Body,
+    extract::{ConnectInfo, Path, Query, State},
+    http::{header, HeaderMap, HeaderValue, Method, StatusCode},
+    response::{
+        sse::{Event, KeepAlive, Sse},
+        IntoResponse, Response,
+    },
+    routing::{get, post},
+    Json, Router,
+};
+use base64::Engine;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashMap,
+    convert::Infallible,
+    future::Future,
+    net::{IpAddr, SocketAddr},
+    path::PathBuf,
+    pin::Pin,
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+use tokio::sync::{broadcast, oneshot};
+use tokio_stream::{wrappers::BroadcastStream, StreamExt};
+use tower_http::{
+    compression::CompressionLayer,
+    cors::{Any, CorsLayer},
+    services::ServeDir,
+    set_header::SetResponseHeaderLayer,
+};
+
+/// Puerto fijo para que el QR y la app del teléfono lo encuentren.
+pub const PUERTO: u16 = 47800;
+
+/// Comandos de REX que el teléfono puede pedir. Nada más pasa.
+pub const PERMITIDOS: &[&str] = &[
+    // biblioteca y jugar
+    "biblioteca_listar",
+    "juego_lanzar",
+    "biblioteca_editar",
+    // trucos por memoria (juego abierto)
+    "mem_procesos",
+    "mem_abrir",
+    "mem_estado",
+    "mem_buscar",
+    "mem_siguiente",
+    "mem_poner",
+    "mem_leer",
+    "mem_cerrar",
+    "mem_trucos",
+    "mem_trucos_guardar",
+    // editores de guardados
+    "cheats_listar",
+    "cheats_leer",
+    "cheats_guardar",
+    "cheats_deshacer",
+    "cheats_ficha",
+    "cheats_ficha_guardar",
+    // traducciones (ver y controlar, no configurar claves)
+    "traduccion_analizar",
+    "traduccion_pausar",
+    "traduccion_cancelar",
+    // menú en vivo dentro del juego (Insert)
+    "modmenu_estado",
+    // monitor y streaming
+    "monitor_visible",
+    "streaming_estado",
+    "streaming_pin",
+];
+
+/// Quien de verdad ejecuta los comandos (REX en el PC, o el simulador).
+pub type Despacho =
+    Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Value, String>> + Send>> + Send + Sync>;
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Dispositivo {
+    pub nombre: String,
+    /// Huella SHA-256 de la llave (la llave nunca se guarda).
+    huella: String,
+    pub desde: u64,
+    pub ultima_vez: u64,
+}
+
+struct Intentos {
+    fallos: u32,
+    hasta: Option<Instant>,
+}
+
+pub struct Puente {
+    pub nombre_pc: String,
+    pub version: String,
+    pin: Mutex<String>,
+    intentos: Mutex<Intentos>,
+    dispositivos: Mutex<Vec<Dispositivo>>,
+    archivo: PathBuf,
+    eventos: broadcast::Sender<(String, Value)>,
+    despacho: Despacho,
+    apagar: Mutex<Option<oneshot::Sender<()>>>,
+}
+
+fn ahora() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn azar(n: usize) -> Vec<u8> {
+    let mut b = vec![0u8; n];
+    getrandom::getrandom(&mut b).expect("sin azar del sistema");
+    b
+}
+
+fn nuevo_pin() -> String {
+    let b = azar(4);
+    format!("{:06}", u32::from_le_bytes([b[0], b[1], b[2], b[3]]) % 1_000_000)
+}
+
+fn huella(llave: &str) -> String {
+    let h = Sha256::digest(llave.as_bytes());
+    h.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Solo la red de la casa (y el mismo PC).
+pub fn es_local(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v) => v.is_private() || v.is_loopback() || v.is_link_local(),
+        IpAddr::V6(v) => {
+            if let Some(v4) = v.to_ipv4_mapped() {
+                return v4.is_private() || v4.is_loopback() || v4.is_link_local();
+            }
+            let s = v.segments()[0];
+            v.is_loopback() || (s & 0xfe00) == 0xfc00 || (s & 0xffc0) == 0xfe80
+        }
+    }
+}
+
+impl Puente {
+    pub fn nuevo(nombre_pc: String, version: String, archivo: PathBuf, despacho: Despacho) -> Arc<Self> {
+        let dispositivos = std::fs::read(&archivo)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        let (tx, _) = broadcast::channel(256);
+        Arc::new(Self {
+            nombre_pc,
+            version,
+            pin: Mutex::new(nuevo_pin()),
+            intentos: Mutex::new(Intentos { fallos: 0, hasta: None }),
+            dispositivos: Mutex::new(dispositivos),
+            archivo,
+            eventos: tx,
+            despacho,
+            apagar: Mutex::new(None),
+        })
+    }
+
+    /// PIN que REX muestra en el PC (y en el QR).
+    pub fn pin(&self) -> String {
+        self.pin.lock().unwrap().clone()
+    }
+
+    pub fn nuevo_pin(&self) -> String {
+        let p = nuevo_pin();
+        *self.pin.lock().unwrap() = p.clone();
+        p
+    }
+
+    /// Manda un aviso en vivo a los teléfonos (progreso, juego cerrado, etc.).
+    pub fn avisar(&self, nombre: &str, datos: Value) {
+        let _ = self.eventos.send((nombre.to_string(), datos));
+    }
+
+    pub fn dispositivos(&self) -> Vec<Dispositivo> {
+        self.dispositivos.lock().unwrap().clone()
+    }
+
+    /// Quita un teléfono emparejado (deja de funcionar su llave).
+    pub fn olvidar(&self, desde: u64) {
+        let mut d = self.dispositivos.lock().unwrap();
+        d.retain(|x| x.desde != desde);
+        self.guardar(&d);
+    }
+
+    fn guardar(&self, d: &[Dispositivo]) {
+        if let Ok(b) = serde_json::to_vec_pretty(d) {
+            let tmp = self.archivo.with_extension("tmp");
+            if std::fs::write(&tmp, b).is_ok() {
+                let _ = std::fs::rename(tmp, &self.archivo);
+            }
+        }
+    }
+
+    fn autorizado(&self, llave: Option<&str>) -> bool {
+        let Some(l) = llave.filter(|l| l.len() >= 32) else { return false };
+        let h = huella(l);
+        let mut d = self.dispositivos.lock().unwrap();
+        if let Some(x) = d.iter_mut().find(|x| x.huella == h) {
+            // Guardar la "última vez" como mucho una vez por minuto (menos escrituras).
+            if ahora() - x.ultima_vez > 60 {
+                x.ultima_vez = ahora();
+                let copia = d.clone();
+                drop(d);
+                self.guardar(&copia);
+            }
+            return true;
+        }
+        false
+    }
+
+    /// Enciende el puente. Devuelve la dirección donde escucha.
+    pub async fn encender(self: &Arc<Self>, carpeta_movil: PathBuf) -> Result<SocketAddr, String> {
+        if self.apagar.lock().unwrap().is_some() {
+            return Err("El puente ya está encendido".into());
+        }
+        let cors = CorsLayer::new()
+            .allow_origin(Any)
+            .allow_methods([Method::GET, Method::POST])
+            .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]);
+        // La app del teléfono (HTML/JS/CSS) se guarda en caché; la API nunca.
+        let estaticos = Router::new()
+            .fallback_service(ServeDir::new(carpeta_movil).precompressed_gzip())
+            .layer(SetResponseHeaderLayer::overriding(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("no-cache"),
+            ));
+        let app = Router::new()
+            .route("/api/hola", get(hola))
+            .route("/api/emparejar", post(emparejar))
+            .route("/api/llamar/{cmd}", post(llamar))
+            .route("/api/portada/{id}", get(portada))
+            .route("/api/eventos", get(eventos))
+            .route("/ollama/{llave}/{*resto}", post(ollama).get(ollama))
+            .merge(estaticos)
+            .layer(CompressionLayer::new())
+            .layer(cors)
+            .with_state(self.clone());
+
+        let oyente = tokio::net::TcpListener::bind(("0.0.0.0", PUERTO))
+            .await
+            .map_err(|e| format!("No pude abrir el puerto {PUERTO}: {e}"))?;
+        let dir = oyente.local_addr().map_err(|e| e.to_string())?;
+        let (tx, rx) = oneshot::channel();
+        *self.apagar.lock().unwrap() = Some(tx);
+        tokio::spawn(async move {
+            let _ = axum::serve(oyente, app.into_make_service_with_connect_info::<SocketAddr>())
+                .with_graceful_shutdown(async {
+                    let _ = rx.await;
+                })
+                .await;
+        });
+        Ok(dir)
+    }
+
+    pub fn apagar(&self) {
+        if let Some(tx) = self.apagar.lock().unwrap().take() {
+            let _ = tx.send(());
+        }
+    }
+
+    pub fn encendido(&self) -> bool {
+        self.apagar.lock().unwrap().is_some()
+    }
+}
+
+type Estado = State<Arc<Puente>>;
+
+fn error(codigo: StatusCode, texto: &str) -> Response {
+    (codigo, Json(json!({ "error": texto }))).into_response()
+}
+
+fn llave_de(h: &HeaderMap, q: &HashMap<String, String>) -> Option<String> {
+    h.get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .map(String::from)
+        // EventSource no deja poner cabeceras: la llave puede ir en ?llave=
+        .or_else(|| q.get("llave").cloned())
+}
+
+macro_rules! solo_local {
+    ($ip:expr) => {
+        if !es_local($ip.ip()) {
+            return error(StatusCode::FORBIDDEN, "Solo funciona en la red de tu casa");
+        }
+    };
+}
+
+async fn hola(State(p): Estado, ConnectInfo(ip): ConnectInfo<SocketAddr>) -> Response {
+    solo_local!(ip);
+    Json(json!({ "app": "REX", "pc": p.nombre_pc, "version": p.version })).into_response()
+}
+
+#[derive(Deserialize)]
+struct Pedido {
+    pin: String,
+    #[serde(default)]
+    dispositivo: String,
+}
+
+async fn emparejar(State(p): Estado, ConnectInfo(ip): ConnectInfo<SocketAddr>, Json(d): Json<Pedido>) -> Response {
+    solo_local!(ip);
+    {
+        let mut i = p.intentos.lock().unwrap();
+        if let Some(h) = i.hasta {
+            if Instant::now() < h {
+                return error(StatusCode::TOO_MANY_REQUESTS, "Muchos intentos. Espera un minuto.");
+            }
+            i.hasta = None;
+            i.fallos = 0;
+        }
+        if d.pin.trim() != p.pin() {
+            i.fallos += 1;
+            if i.fallos >= 5 {
+                i.hasta = Some(Instant::now() + Duration::from_secs(60));
+            }
+            return error(StatusCode::UNAUTHORIZED, "PIN incorrecto. Míralo en REX del PC.");
+        }
+        i.fallos = 0;
+    }
+    let llave = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(azar(32));
+    let nombre: String = d.dispositivo.chars().filter(|c| !c.is_control()).take(40).collect();
+    let nuevo = Dispositivo {
+        nombre: if nombre.is_empty() { "Teléfono".into() } else { nombre },
+        huella: huella(&llave),
+        desde: ahora(),
+        ultima_vez: ahora(),
+    };
+    {
+        let mut ds = p.dispositivos.lock().unwrap();
+        ds.push(nuevo.clone());
+        let copia = ds.clone();
+        drop(ds);
+        p.guardar(&copia);
+    }
+    // El PIN usado ya no vale: el siguiente teléfono necesita uno nuevo.
+    p.nuevo_pin();
+    p.avisar("puente-emparejado", json!({ "nombre": nuevo.nombre }));
+    Json(json!({ "llave": llave, "pc": p.nombre_pc })).into_response()
+}
+
+async fn llamar(
+    State(p): Estado,
+    ConnectInfo(ip): ConnectInfo<SocketAddr>,
+    Path(cmd): Path<String>,
+    Query(q): Query<HashMap<String, String>>,
+    h: HeaderMap,
+    cuerpo: Option<Json<Value>>,
+) -> Response {
+    solo_local!(ip);
+    if !p.autorizado(llave_de(&h, &q).as_deref()) {
+        return error(StatusCode::UNAUTHORIZED, "Este teléfono no está emparejado");
+    }
+    if !PERMITIDOS.contains(&cmd.as_str()) {
+        return error(StatusCode::FORBIDDEN, "Eso no se puede pedir desde el teléfono");
+    }
+    let args = cuerpo.map(|Json(v)| v).unwrap_or(json!({}));
+    match (p.despacho)(cmd, args).await {
+        Ok(v) => Json(json!({ "ok": v })).into_response(),
+        Err(e) => Json(json!({ "error": e })).into_response(),
+    }
+}
+
+/// Portadas aparte (y con caché) para que la lista de juegos pese poco.
+async fn portada(
+    State(p): Estado,
+    ConnectInfo(ip): ConnectInfo<SocketAddr>,
+    Path(id): Path<String>,
+    Query(q): Query<HashMap<String, String>>,
+    h: HeaderMap,
+) -> Response {
+    solo_local!(ip);
+    if !p.autorizado(llave_de(&h, &q).as_deref()) {
+        return error(StatusCode::UNAUTHORIZED, "Este teléfono no está emparejado");
+    }
+    let Ok(v) = (p.despacho)("portada".into(), json!({ "id": id })).await else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Some(datos) = v.as_str() else { return StatusCode::NOT_FOUND.into_response() };
+    // data:image/png;base64,....
+    let Some((cab, b64)) = datos.split_once(",") else { return StatusCode::NOT_FOUND.into_response() };
+    let tipo = cab.trim_start_matches("data:").trim_end_matches(";base64").to_string();
+    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(b64) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let etag = format!("\"{}\"", &huella(b64)[..16]);
+    if h.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()) == Some(etag.as_str()) {
+        return StatusCode::NOT_MODIFIED.into_response();
+    }
+    Response::builder()
+        .header(header::CONTENT_TYPE, tipo)
+        .header(header::CACHE_CONTROL, "private, max-age=86400")
+        .header(header::ETAG, etag)
+        .body(Body::from(bytes))
+        .unwrap()
+}
+
+/// Avisos en vivo (Server-Sent Events): sin preguntar cada segundo, menos batería.
+async fn eventos(
+    State(p): Estado,
+    ConnectInfo(ip): ConnectInfo<SocketAddr>,
+    Query(q): Query<HashMap<String, String>>,
+    h: HeaderMap,
+) -> Response {
+    solo_local!(ip);
+    if !p.autorizado(llave_de(&h, &q).as_deref()) {
+        return error(StatusCode::UNAUTHORIZED, "Este teléfono no está emparejado");
+    }
+    let rx = BroadcastStream::new(p.eventos.subscribe());
+    let flujo = rx.filter_map(|m| m.ok()).map(|(nombre, datos)| {
+        Ok::<_, Infallible>(Event::default().event(nombre).data(datos.to_string()))
+    });
+    Sse::new(flujo)
+        .keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
+        .into_response()
+}
+
+/// La IA del PC (Ollama) para traducir juegos en el teléfono, sin abrir Ollama a la red:
+/// el teléfono emparejado le habla al puente y el puente a Ollama en 127.0.0.1.
+/// La llave va en la ruta porque el traductor solo sabe poner una dirección base.
+async fn ollama(
+    State(p): Estado,
+    ConnectInfo(ip): ConnectInfo<SocketAddr>,
+    Path((llave, resto)): Path<(String, String)>,
+    metodo: Method,
+    cuerpo: axum::body::Bytes,
+) -> Response {
+    solo_local!(ip);
+    if !p.autorizado(Some(&llave)) {
+        return error(StatusCode::UNAUTHORIZED, "Este teléfono no está emparejado");
+    }
+    if !matches!(resto.as_str(), "api/chat" | "api/tags" | "api/version" | "api/generate") {
+        return error(StatusCode::FORBIDDEN, "Eso no se puede pedir a Ollama desde el teléfono");
+    }
+    let cliente = reqwest::Client::new();
+    let url = format!("http://127.0.0.1:11434/{resto}");
+    let pedido = if metodo == Method::POST {
+        cliente.post(url).header(header::CONTENT_TYPE, "application/json").body(cuerpo.to_vec())
+    } else {
+        cliente.get(url)
+    };
+    match pedido.timeout(Duration::from_secs(300)).send().await {
+        Ok(r) => {
+            let codigo = StatusCode::from_u16(r.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+            let b = r.bytes().await.unwrap_or_default();
+            (codigo, [(header::CONTENT_TYPE, "application/json")], b.to_vec()).into_response()
+        }
+        Err(_) => error(StatusCode::BAD_GATEWAY, "Ollama no responde en el PC. Ábrelo."),
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn red_local() {
+        assert!(es_local("192.168.1.20".parse().unwrap()));
+        assert!(es_local("10.0.0.3".parse().unwrap()));
+        assert!(es_local("127.0.0.1".parse().unwrap()));
+        assert!(es_local("::ffff:192.168.0.9".parse().unwrap()));
+        assert!(es_local("fe80::1".parse().unwrap()));
+        assert!(!es_local("8.8.8.8".parse().unwrap()));
+        assert!(!es_local("2001:4860::8888".parse().unwrap()));
+    }
+
+    #[test]
+    fn pin_de_6() {
+        for _ in 0..50 {
+            let p = nuevo_pin();
+            assert_eq!(p.len(), 6);
+            assert!(p.chars().all(|c| c.is_ascii_digit()));
+        }
+    }
+}

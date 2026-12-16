@@ -2,6 +2,7 @@
 //! Por ahora: guardados de RPG Maker MV y MZ. Siempre con copia de seguridad antes de escribir.
 
 pub mod perfiles;
+pub mod misiones;
 pub mod rpgmaker;
 
 use rpgmaker::{Cambios, Estado};
@@ -353,6 +354,22 @@ pub async fn cheats_ficha(carpeta: String, archivo: String) -> Result<perfiles::
     tauri::async_runtime::spawn_blocking(move || cheats_ficha_sync(carpeta, archivo))
         .await
         .map_err(|e| format!("Fallo interno: {e}"))?
+}
+
+/// Misiones de la partida (de momento Price for Freedom): hechas, en curso y qué falta.
+#[tauri::command]
+pub async fn cheats_misiones(carpeta: String, archivo: String) -> Result<misiones::Informe, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (dir, p) = perfil_de(&carpeta)?;
+        if p != perfiles::Perfil::PriceForFreedom {
+            return Err("Las misiones de momento solo funcionan con Price for Freedom".into());
+        }
+        let ruta = ruta_guardado(&dir, &archivo)?;
+        let estado = perfiles::estado_pff(&fs::read(&ruta).map_err(|e| e.to_string())?)?;
+        Ok(misiones::informe(&estado))
+    })
+    .await
+    .map_err(|e| format!("Fallo interno: {e}"))?
 }
 
 #[tauri::command]

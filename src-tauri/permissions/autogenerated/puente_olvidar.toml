@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-puente-olvidar"
+description = "Enables the puente_olvidar command without any pre-configured scope."
+commands.allow = ["puente_olvidar"]
+
+[[permission]]
+identifier = "deny-puente-olvidar"
+description = "Denies the puente_olvidar command without any pre-configured scope."
+commands.deny = ["puente_olvidar"]

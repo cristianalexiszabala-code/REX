@@ -103,6 +103,7 @@ fn cliente() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent(AGENTE)
         .connect_timeout(Duration::from_secs(15))
+        .read_timeout(Duration::from_secs(30))
         .build()
         .map_err(|e| e.to_string())
 }
@@ -112,7 +113,7 @@ fn instalador<'a>(repo: &str, rel: &'a Lanzamiento) -> Option<&'a Recurso> {
     let base = format!("https://github.com/{repo}/releases/download/");
     rel.assets.iter().find(|a| {
         let n = a.name.to_ascii_lowercase();
-        n.ends_with("-setup.exe") && n.contains("x64") && a.browser_download_url.starts_with(&base)
+        n.ends_with("-setup.exe") && n.contains("x64") && a.browser_download_url.to_ascii_lowercase().starts_with(&base.to_ascii_lowercase())
     })
 }
 
@@ -257,14 +258,16 @@ async fn bajar_e_instalar(app: &AppHandle) -> Result<(), String> {
 
 /// Abre en el navegador la página de la versión nueva (o la de la última versión).
 #[tauri::command]
-pub fn actualizacion_pagina(app: AppHandle) -> Result<(), String> {
+pub fn actualizacion_pagina(app: AppHandle, version: Option<String>) -> Result<(), String> {
     let repo = repo(&app).ok_or("Las actualizaciones están apagadas")?;
     let base = format!("https://github.com/{repo}/releases/");
-    let url = guardada()
+    // Una versión concreta de la pestaña «Actualizaciones»: solo números y puntos.
+    let concreta = version.filter(|v| !v.is_empty() && v.len() < 20 && v.chars().all(|c| c.is_ascii_digit() || c == '.'));
+    let url = if let Some(v) = concreta { format!("{base}tag/v{v}") } else { guardada()
         .as_ref()
         .map(|(_, r)| r.html_url.clone())
-        .filter(|u| u.starts_with(&base))
-        .unwrap_or_else(|| format!("{base}latest"));
+        .filter(|u| u.to_ascii_lowercase().starts_with(&base.to_ascii_lowercase()))
+        .unwrap_or_else(|| format!("{base}latest")) };
     #[cfg(windows)]
     let r = std::process::Command::new("explorer").arg(&url).spawn();
     #[cfg(not(windows))]
@@ -313,4 +316,48 @@ mod pruebas {
         let a = instalador("qol/rex", &rel).unwrap();
         assert!(a.browser_download_url.starts_with("https://github.com/qol/rex/"));
     }
+}
+
+/// Lista de versiones publicadas (las 15 más nuevas) con lo que trae cada una,
+/// para la pestaña «Actualizaciones». No descarga nada.
+#[tauri::command]
+pub async fn actualizacion_lista(app: AppHandle) -> Result<Value, String> {
+    let actual = app.package_info().version.to_string();
+    let Some(repo) = repo(&app) else {
+        return Ok(json!({ "estado": "apagado", "actual": actual, "versiones": [] }));
+    };
+    let url = format!("https://api.github.com/repos/{repo}/releases?per_page=15");
+    let r = cliente()?
+        .get(&url)
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(|e| format!("No pude consultar GitHub: {e}"))?;
+    let lista: Vec<Lanzamiento> = r
+        .error_for_status()
+        .map_err(|e| format!("GitHub respondió con un error: {e}"))?
+        .json()
+        .await
+        .map_err(|e| format!("No entendí la respuesta de GitHub: {e}"))?;
+    let base = format!("https://github.com/{repo}/releases/").to_ascii_lowercase();
+    let versiones: Vec<Value> = lista
+        .iter()
+        .filter(|l| !l.draft)
+        .map(|l| {
+            let v = l.tag_name.trim_start_matches(['v', 'V']).to_string();
+            json!({
+                "version": v,
+                "titulo": l.name.clone().unwrap_or_else(|| l.tag_name.clone()),
+                "notas": l.body.clone().unwrap_or_default().chars().take(4000).collect::<String>(),
+                "fecha": l.published_at.clone().unwrap_or_default(),
+                "prueba": l.prerelease,
+                "url": if l.html_url.to_ascii_lowercase().starts_with(&base) { l.html_url.clone() } else { String::new() },
+                "es_actual": v == actual,
+                "mas_nueva": es_mas_nueva(&l.tag_name, &actual),
+            })
+        })
+        .collect();
+    Ok(json!({ "estado": "ok", "actual": actual, "versiones": versiones }))
 }

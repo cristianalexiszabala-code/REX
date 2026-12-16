@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-puente-estado"
+description = "Enables the puente_estado command without any pre-configured scope."
+commands.allow = ["puente_estado"]
+
+[[permission]]
+identifier = "deny-puente-estado"
+description = "Denies the puente_estado command without any pre-configured scope."
+commands.deny = ["puente_estado"]

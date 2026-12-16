@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-puente-nuevo-pin"
+description = "Enables the puente_nuevo_pin command without any pre-configured scope."
+commands.allow = ["puente_nuevo_pin"]
+
+[[permission]]
+identifier = "deny-puente-nuevo-pin"
+description = "Denies the puente_nuevo_pin command without any pre-configured scope."
+commands.deny = ["puente_nuevo_pin"]

@@ -122,6 +122,11 @@ pub fn leer(p: Perfil, bytes: &[u8], juego: Option<&Path>) -> Result<Ficha, Stri
 }
 
 /// Aplica los cambios y devuelve los bytes nuevos (ya comprobados) y la lista de lo hecho.
+/// Estado JSON de una partida de Price for Freedom (para el informe de misiones).
+pub fn estado_pff(bytes: &[u8]) -> Result<Value, String> {
+    Ok(pff::Guardado::leer(bytes)?.estado)
+}
+
 pub fn aplicar(
     p: Perfil,
     bytes: &[u8],
@@ -579,6 +584,19 @@ mod pff {
         s
     }
 
+    /// Rango del Gremio de Cazadores: son etiquetas de la misión "HuntersGuild"
+    /// (QuestData HuntersGuild: SilverRank = "The player is silver rank", GoldRank = oro).
+    /// Sin etiqueta = cobre. 0 = cobre, 1 = plata, 2 = oro.
+    fn mision_gremio(e: &Value) -> Option<usize> {
+        e["quests"]["keys"].as_array()?.iter().position(|k| k.as_str() == Some("HuntersGuild"))
+    }
+
+    fn rango_gremio(e: &Value) -> Option<f64> {
+        let tags = e["quests"]["values"][mision_gremio(e)?]["tags"].as_array()?;
+        let tiene = |t: &str| tags.iter().any(|x| x.as_str() == Some(t));
+        Some(if tiene("GoldRank") { 2.0 } else if tiene("SilverRank") { 1.0 } else { 0.0 })
+    }
+
     fn personajes(e: &Value) -> Vec<(usize, String, &Value)> {
         let c = &e["characters"];
         let claves = c["keys"].as_array().cloned().unwrap_or_default();
@@ -634,39 +652,21 @@ mod pff {
                     true,
                 ));
             }
-            let claves = pj["limbs"]["keys"].as_array().cloned().unwrap_or_default();
-            for (li, l) in pj["limbs"]["values"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .enumerate()
-            {
-                let k = claves.get(li).map(|v| v.to_string()).unwrap_or_default();
-                let n = LIMBS
-                    .iter()
-                    .find(|(c, _)| *c == k)
-                    .map(|(_, n)| *n)
-                    .unwrap_or("Extremidad");
-                if let Some(x) = l["health"].as_f64() {
-                    s.campos.push(campo(
-                        format!("pj/{i}/limb/{li}/health"),
-                        format!("❤ Salud · {n}"),
-                        x,
-                        0.0,
-                        9999.0,
-                        false,
-                    ));
-                }
-                if let Some(x) = l["defense"].as_f64() {
-                    s.campos.push(campo(
-                        format!("pj/{i}/limb/{li}/defense"),
-                        format!("🛡 Defensa · {n}"),
-                        x,
-                        0.0,
-                        9999.0,
-                        false,
-                    ));
-                }
+            // Las extremidades guardan estado de combate: fuera de combate todo vale 0.
+            // Si alguien las subió (p. ej. con «Todo al máximo») el personaje queda raro y
+            // pega muy poco; este campo las deja como el juego las espera.
+            let rotas = pj["limbs"]["values"].as_array().into_iter().flatten().any(|l| {
+                ["health", "defense", "bleedDamage", "healthBase", "defenseBase"].iter().any(|k| l[*k].as_f64().unwrap_or(0.0) != 0.0)
+            });
+            if rotas {
+                s.campos.push(campo(
+                    format!("pj/{i}/curar"),
+                    "🩹 Arreglar extremidades (pon 1: vuelve a dejarlas como el juego las espera; sirve si pega muy poco tras «Todo al máximo»)",
+                    0.0,
+                    0.0,
+                    1.0,
+                    true,
+                ));
             }
             secciones.push(s);
             let mut h = Seccion {
@@ -730,6 +730,13 @@ mod pff {
                     secciones.push(n);
                 }
             }
+        }
+        if let Some(r) = rango_gremio(&g.estado) {
+            secciones.push(Seccion {
+                titulo: "🏹 Gremio de Cazadores".into(),
+                explica: "Rango en el gremio: 0 = cobre, 1 = plata, 2 = oro. Con plata se desbloquean las cacerías de plata (te saltas la misión de ascenso de los trogloditas). El juego aún no tiene contenido de oro: ponerlo no cambia nada por ahora. No toca tus misiones ni tu progreso.".into(),
+                campos: vec![campo("gremio/rango", "Rango (0 cobre · 1 plata · 2 oro)", r, 0.0, 2.0, true)],
+            });
         }
         if let Some(d) = g.estado["timeDays"].as_f64() {
             secciones.push(Seccion {
@@ -808,16 +815,43 @@ mod pff {
                         Some((0.0, n))
                     }
                 }
+                ["gremio", "rango"] => {
+                    let antes = rango_gremio(&g.estado).ok_or("No te has unido al gremio todavía")?;
+                    let quiero = valor.round().clamp(0.0, 2.0);
+                    if (antes - quiero).abs() < 0.5 {
+                        None
+                    } else {
+                        let qi = mision_gremio(&g.estado).ok_or("Misión del gremio no encontrada")?;
+                        let tags = g.estado["quests"]["values"][qi]["tags"].as_array_mut().ok_or("Etiquetas no encontradas")?;
+                        tags.retain(|t| !matches!(t.as_str(), Some("SilverRank") | Some("GoldRank")));
+                        if quiero >= 1.0 {
+                            tags.push(Value::from("SilverRank"));
+                        }
+                        if quiero >= 2.0 {
+                            tags.push(Value::from("GoldRank"));
+                        }
+                        Some((antes, quiero))
+                    }
+                }
                 ["dias"] => poner(g.estado.get_mut("timeDays"), valor, 0.0, 99_999.0),
-                ["pj", i, "limb", li, k] => {
-                    let i: usize = i.parse().map_err(|_| "clave")?;
-                    let li: usize = li.parse().map_err(|_| "clave")?;
-                    poner(
-                        g.estado.pointer_mut(&format!("/characters/values/{i}/limbs/values/{li}/{k}")),
-                        valor,
-                        0.0,
-                        9999.0,
-                    )
+                ["pj", i, "curar"] => {
+                    if valor < 0.5 {
+                        None
+                    } else {
+                        let i: usize = i.parse().map_err(|_| "clave")?;
+                        let mut hubo = false;
+                        if let Some(ls) = g.estado.pointer_mut(&format!("/characters/values/{i}/limbs/values")).and_then(Value::as_array_mut) {
+                            for l in ls.iter_mut() {
+                                for k in ["health", "defense", "bleedDamage", "healthBase", "defenseBase"] {
+                                    if l[k].as_f64().unwrap_or(0.0) != 0.0 {
+                                        l[k] = serde_json::json!(0.0);
+                                        hubo = true;
+                                    }
+                                }
+                            }
+                        }
+                        hubo.then_some((0.0, 1.0))
+                    }
                 }
                 ["pj", i, "skill", si, ui] => {
                     let (i, si, ui): (usize, usize, usize) = (
@@ -917,7 +951,7 @@ mod forestia {
     struct Datos {
         actores: Vec<String>,
         objetos: HashMap<u64, String>,
-        /// Objetos clave de la historia: no se ofrecen en «Conseguir objetos nuevos».
+        /// Objetos clave y marcas ocultas de la historia: no se ofrecen en «Conseguir objetos nuevos».
         importantes: std::collections::HashSet<u64>,
     }
     fn datos(juego: Option<&Path>) -> Datos {
@@ -930,7 +964,9 @@ mod forestia {
             .unwrap_or_else(|| NOMBRES.iter().map(|s| s.to_string()).collect());
         let items = leer("Items.json").unwrap_or_default();
         let objetos = items.iter().filter_map(|a| Some((a["id"].as_u64()?, a["name"].as_str()?.to_string()))).collect();
-        let importantes = items.iter().filter(|a| a["itypeId"].as_u64() == Some(2)).filter_map(|a| a["id"].as_u64()).collect();
+        // Solo se ofrecen objetos normales (itypeId 1). Los 2, 3 y 4 son objetos clave o marcas
+        // ocultas que el juego usa para la historia: darlos puede romper la partida.
+        let importantes = items.iter().filter(|a| a["itypeId"].as_u64() != Some(1)).filter_map(|a| a["id"].as_u64()).collect();
         Datos { actores, objetos, importantes }
     }
 
@@ -1239,5 +1275,13 @@ mod pruebas {
         let libres_tras_comprar = nivel - (suma + 2.0) + 3.0 - 1.0;
         assert_eq!(libres_tras_comprar, 8.0, "tras gastar 2 quedan 8, no 0");
         assert!(pj["items"].as_array().unwrap().iter().any(|x| x["itemId"] == "RationPack" && x["itemStack"] == 5));
+        // Rango del gremio: cobre → plata, sin tocar nada más de la misión.
+        let r = f.secciones.iter().flat_map(|s| &s.campos).find(|c| c.clave == "gremio/rango").expect("campo de rango");
+        println!("rango = {}", r.valor);
+        let (n2, _) = aplicar(Perfil::PriceForFreedom, &b, &[("gremio/rango".to_string(), 1.0)].into(), None).unwrap();
+        let g2 = pff::Guardado::leer(&n2).unwrap();
+        let q = g2.estado["quests"]["values"].as_array().unwrap().iter().find(|q| q["questId"] == "HuntersGuild").unwrap();
+        assert!(q["tags"].as_array().unwrap().iter().any(|t| t == "SilverRank"));
+        assert!(q["tags"].as_array().unwrap().iter().any(|t| t == "Registered"));
     }
 }

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-historial-deshacer"
+description = "Enables the historial_deshacer command without any pre-configured scope."
+commands.allow = ["historial_deshacer"]
+
+[[permission]]
+identifier = "deny-historial-deshacer"
+description = "Denies the historial_deshacer command without any pre-configured scope."
+commands.deny = ["historial_deshacer"]

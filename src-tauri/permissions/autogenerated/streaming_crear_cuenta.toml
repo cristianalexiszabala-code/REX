@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-streaming-crear-cuenta"
+description = "Enables the streaming_crear_cuenta command without any pre-configured scope."
+commands.allow = ["streaming_crear_cuenta"]
+
+[[permission]]
+identifier = "deny-streaming-crear-cuenta"
+description = "Denies the streaming_crear_cuenta command without any pre-configured scope."
+commands.deny = ["streaming_crear_cuenta"]
