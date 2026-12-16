@@ -1,6 +1,6 @@
 //! Prueba del visor sin teléfono: sirve un juego con el mismo código que usa la app
 //! (inyección del shim, mayúsculas, partidas) en http://127.0.0.1:47900/<id>/index.html
-//!   cargo run --example visor -- <carpeta-del-juego> <motor>
+//!   cargo run --example visor -- <carpeta-del-juego> <motor> [carpeta-de-easyrpg]
 //! Firmado: CAZU
 use rex_movil_lib::juegos::{atender, Abierto, JuegoLocal};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -10,7 +10,11 @@ fn main() {
     let carpeta = a.next().expect("falta la carpeta");
     let motor = a.next().unwrap_or_else(|| "rpgmaker-mv".into());
     let j = JuegoLocal { id: "prueba".into(), nombre: "Prueba".into(), motor, carpeta: carpeta.clone(), web: carpeta, bytes: 0, agregado: 0, ultima_vez: None };
-    let estado = Abierto::con(&j);
+    // Tercer argumento opcional: carpeta del reproductor EasyRPG (juegos 2000/2003).
+    let estado = match a.next() {
+        Some(m) => Abierto::con_modulo(&j, m.into()),
+        None => Abierto::con(&j),
+    };
     let l = std::net::TcpListener::bind("127.0.0.1:47900").unwrap();
     println!("http://127.0.0.1:47900/prueba/index.html");
     for c in l.incoming().flatten() {
