@@ -1,4 +1,4 @@
-/*! REX Bienvenida v1.0 · saludo en pantalla negra que se hunde o se disuelve en el inicio
+/*! REX Bienvenida v1.1 · saludo en pantalla negra que se hunde o se disuelve en el inicio
  *  Uso:
  *    const r = await RexBienvenida.mostrar({
  *      nombre: 'Chris', saludo: 'Buenas noches, bienvenido de nuevo,', linea2: '¿Qué más pues?',
@@ -76,22 +76,101 @@ function mapaRuido(w, h, sem) {
   return out;
 }
 
+/* ---------- sonidos de entrada (Web Audio, sin archivos) ---------- */
+let actx = null;
+function audio() { try { actx = actx || new (root.AudioContext || root.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); return actx; } catch (e) { return null; } }
+function ruido(ctx, dur) { const b = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * dur), ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const s = ctx.createBufferSource(); s.buffer = b; return s; }
+const SON = {
+  golpe(ctx, out, t, g = 1) {   // golpe grave que baja + soplo
+    const o = ctx.createOscillator(), v = ctx.createGain(); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(42, t + .35);
+    v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(.9 * g, t + .006); v.gain.exponentialRampToValueAtTime(.001, t + 1.1);
+    o.connect(v).connect(out); o.start(t); o.stop(t + 1.2);
+    const n = ruido(ctx, .9), f = ctx.createBiquadFilter(), w = ctx.createGain(); f.type = 'lowpass'; f.frequency.setValueAtTime(2400, t); f.frequency.exponentialRampToValueAtTime(200, t + .8);
+    w.gain.setValueAtTime(.45 * g, t); w.gain.exponentialRampToValueAtTime(.001, t + .85); n.connect(f).connect(w).connect(out); n.start(t);
+  },
+  subida(ctx, out, t, dur, g = 1) {   // soplo que sube antes del golpe
+    const n = ruido(ctx, dur + .1), f = ctx.createBiquadFilter(), w = ctx.createGain(); f.type = 'bandpass'; f.Q.value = 1.2;
+    f.frequency.setValueAtTime(200, t); f.frequency.exponentialRampToValueAtTime(3500, t + dur);
+    w.gain.setValueAtTime(.001, t); w.gain.exponentialRampToValueAtTime(.35 * g, t + dur); w.gain.linearRampToValueAtTime(0, t + dur + .05);
+    n.connect(f).connect(w).connect(out); n.start(t);
+  },
+  zumbido(ctx, out, t, dur, base = 55, g = 1) {   // zumbido eléctrico que se queda y se apaga
+    [1, 2.01, 3.02].forEach((m, i) => { const o = ctx.createOscillator(), v = ctx.createGain(), f = ctx.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.value = base * m; f.type = 'lowpass'; f.frequency.value = 600;
+      v.gain.setValueAtTime(.0001, t); v.gain.exponentialRampToValueAtTime(.07 * g / (i + 1), t + .08); v.gain.exponentialRampToValueAtTime(.0001, t + dur);
+      o.connect(f).connect(v).connect(out); o.start(t); o.stop(t + dur + .1); });
+  },
+  brillo(ctx, out, t, g = 1) {   // destello agudo
+    [1760, 2637, 3520].forEach((fr, i) => { const o = ctx.createOscillator(), v = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(fr, t + i * .05);
+      v.gain.setValueAtTime(0, t + i * .05); v.gain.linearRampToValueAtTime(.06 * g, t + i * .05 + .02); v.gain.exponentialRampToValueAtTime(.0001, t + i * .05 + 1.2);
+      o.connect(v).connect(out); o.start(t + i * .05); o.stop(t + i * .05 + 1.3); });
+  },
+  acorde(ctx, out, t, notas, dur, g = 1) {   // colchón suave
+    notas.forEach(fr => { const o = ctx.createOscillator(), v = ctx.createGain(); o.type = 'triangle'; o.frequency.value = fr;
+      v.gain.setValueAtTime(.0001, t); v.gain.exponentialRampToValueAtTime(.05 * g, t + dur * .4); v.gain.exponentialRampToValueAtTime(.0001, t + dur);
+      o.connect(v).connect(out); o.start(t); o.stop(t + dur + .1); });
+  },
+  chispas(ctx, out, t, n, g = 1) {   // chasquidos de neón
+    for (let i = 0; i < n; i++) { const tt = t + Math.random() * .6, s = ruido(ctx, .03), f = ctx.createBiquadFilter(), v = ctx.createGain(); f.type = 'highpass'; f.frequency.value = 2500;
+      v.gain.setValueAtTime(.25 * g, tt); v.gain.exponentialRampToValueAtTime(.001, tt + .03); s.connect(f).connect(v).connect(out); s.start(tt); }
+  }
+};
+const e3 = x => { x = Math.min(1, Math.max(0, x)); return 1 - Math.pow(1 - x, 3); };
+/* Escenas de entrada: cada fondo "se prende" a su manera antes del saludo. dur en s; fn(t) guía el fondo (rex-fondos v1.4, forzar). */
+const ESCENAS = {
+  ojo: { dur: 1.7, fn: t => { let bl = 1 - e3((t - .25) / 1.15); if (t > .7 && t < .9) bl = Math.max(bl, .22 * Math.sin((t - .7) / .2 * Math.PI)); return { blink: bl, brillo: .55 + .45 * e3(t / 1.2), mx: 0, my: 0, fin: t > 1.8 }; },
+    son: (ctx, o, t) => { SON.acorde(ctx, o, t, [55, 82.4, 110], 2.6, 1.4); SON.golpe(ctx, o, t + .3, .55); SON.brillo(ctx, o, t + 1.1, .5); } },
+  quasar: { dur: 1.15, fn: t => { const on = .3; const b = t < on ? .05 * t / on : (t < on + .12 ? .05 + 2.55 * (t - on) / .12 : 1 + 1.6 * Math.exp(-(t - on - .12) * 3.2)); return { brillo: b, clic: t >= on && t < on + .02, mx: 0, my: 0, fin: t > 2.4 }; },
+    son: (ctx, o, t) => { SON.subida(ctx, o, t, .3); SON.golpe(ctx, o, t + .3, 1); SON.zumbido(ctx, o, t + .3, 3, 110, 1); SON.brillo(ctx, o, t + .32, .8); } },
+  agujero: { dur: 1.4, fn: t => ({ brillo: e3(t / 1.3), mx: .5 * (1 - e3(t / 1.6)), my: .08, fin: t > 1.7 }),
+    son: (ctx, o, t) => { SON.zumbido(ctx, o, t, 3.2, 36, 1.6); SON.acorde(ctx, o, t, [41.2, 61.7], 3, 1.5); SON.golpe(ctx, o, t + 1.1, .5); } },
+  neon: { dur: 1.0, fn: t => ({ brillo: t > .75 ? 1 : (Math.sin(t * 61) > .2 || (t > .45 && Math.sin(t * 23) > -.6) ? .3 + t : .04), fin: t > .9 }),
+    son: (ctx, o, t) => { SON.chispas(ctx, o, t, 7); SON.zumbido(ctx, o, t + .1, 2.2, 120, .9); SON.brillo(ctx, o, t + .75, .6); } },
+  pop: { dur: .85, fn: t => ({ brillo: t < .2 ? 0 : 1 + .4 * Math.exp(-(t - .2) * 6) * Math.cos((t - .2) * 18), clic: t >= .2 && t < .22, fin: t > 1 }),
+    son: (ctx, o, t) => { SON.golpe(ctx, o, t + .2, .6); SON.acorde(ctx, o, t + .2, [523, 659, 784], 1.2, 1); } },
+  _suave: { dur: 1.0, fn: t => ({ brillo: e3(t / .95), clic: t >= .35 && t < .37, fin: t > 1.1 }),
+    son: (ctx, o, t) => { SON.acorde(ctx, o, t, [220, 277, 330, 440], 2.4, 1); SON.brillo(ctx, o, t + .35, .5); } }
+};
+ESCENAS.retro = Object.assign({}, ESCENAS.neon);
+['suave', 'galaxia', 'aurora', 'oceano', 'imagen'].forEach(k => { ESCENAS[k] = ESCENAS._suave; });
+
+/* ---------- cortina: tapa la app desde que abre REX hasta el saludo, para que no se vea el inicio a medias ---------- */
+let cortinaEl = null, cortinaTimer = 0;
+function cortina() {
+  if (cortinaEl || !document.body) return;
+  cssCortina(); document.documentElement.classList.add('rxb-oculta');
+  cortinaEl = document.createElement('div'); cortinaEl.className = 'rxb-cortina'; document.body.append(cortinaEl);
+  cortinaTimer = setTimeout(quitarCortina, 20000);   // por si nadie llama a mostrar()
+}
+function quitarCortina(suave) {
+  clearTimeout(cortinaTimer); document.documentElement.classList.remove('rxb-oculta');
+  const el = cortinaEl; cortinaEl = null; if (!el) return;
+  if (suave === false) return el.remove();
+  el.style.transition = 'opacity .6s ease'; el.style.opacity = '0'; setTimeout(() => el.remove(), 650);
+}
+let cssC = false;
+function cssCortina() { if (cssC) return; cssC = true; const s = document.createElement('style'); s.textContent = 'html.rxb-oculta body>.app,html.rxb-oculta [data-rx-app]{opacity:0!important;transition:none!important}.rxb-cortina{position:fixed;inset:0;z-index:59;background:#000;pointer-events:none}'; document.head.append(s); }
+
 let activa = null;
 function mostrar(op) {
   if (activa) activa.salir();
   css();
   const o = Object.assign({ nombre: '', saludo: 'Bienvenido,', linea2: '', version: '', textoVersion: 'Estás en la actualización',
     colores: ['#c9b6ff', '#ff6ad5'], duracion: config.duracion, salida: config.salida, textoSaltar: 'Clic, Espacio o Esc para continuar',
-    objetivo: null, decir: null, sonido: null, alSalir: null, particulas: config.particulas }, op || {});
+    objetivo: null, decir: null, sonido: null, alSalir: null, particulas: config.particulas, fondo: null, escena: null, sonidoEscena: config.sonidoEscena !== false, volumen: 1 }, op || {});
   if (!SALIDAS.includes(o.salida)) o.salida = 'hundir';
   const corta = o.duracion === 'corta', quieto = reduceMov();
   const [a, b] = o.colores, A = hex(a), B = hex(b);
-  const d0 = corta ? .15 : .35;                       // logo
-  const dHola = d0 + (corta ? .5 : 1.15);             // saludo
-  const dNombre = dHola + (corta ? .35 : .55);        // nombre (partículas antes)
-  const dL2 = dNombre + .45 + o.nombre.length * .05;
-  const dVer = dL2 + (o.linea2 ? .45 : .1);
-  const minimo = (dVer + (corta ? 1.2 : 2.6)) * 1000;
+  // escena del fondo (si la app pasa su fondo de rex-fondos v1.4): el fondo real se prende detrás y el saludo sale encima
+  const F = o.fondo && typeof o.fondo.forzar === 'function' ? o.fondo : null;
+  const idF = F ? (o.escena || (F.actual ? F.actual() : F.info && F.info().fondo)) : null;
+  const ESC = F && !quieto ? (ESCENAS[idF] || ESCENAS._suave) : null;
+  const E = ESC ? ESC.dur * (corta ? .7 : 1) : 0;
+  const d0 = E ? Math.max(.1, E - .35) : (corta ? .15 : .3);   // logo
+  const dHola = d0 + (corta ? .4 : .7);               // saludo
+  const dNombre = dHola + (corta ? .3 : .4);          // nombre (partículas antes)
+  const dL2 = dNombre + .4 + o.nombre.length * .04;
+  const dVer = dL2 + (o.linea2 ? .35 : .1);
+  const minimo = (dVer + (corta ? .9 : 1.8)) * 1000;
 
   /* --- DOM --- */
   const c = document.createElement('div'); c.className = 'rxb'; c.setAttribute('role', 'dialog'); c.setAttribute('aria-label', `${o.saludo} ${o.nombre}`);
@@ -110,6 +189,10 @@ function mostrar(op) {
     </div></div>
     <div class="rxb-saltar">${esc(o.textoSaltar)}</div>`;
   document.body.append(c);
+  quitarCortina(false);                                  // ya tapa la bienvenida
+  document.documentElement.classList.add('rxb-oculta');  // la app sigue oculta hasta la salida
+  if (ESC) { F.forzar(t => ESC.fn(t * (corta ? 1 / .7 : 1))); }
+  if (o.sonidoEscena && ESC && ESC.son) { const ctx = audio(); if (ctx) { const g = ctx.createGain(); g.gain.value = .8 * (o.volumen ?? 1); g.connect(ctx.destination); try { ESC.son(ctx, g, ctx.currentTime + .05); } catch (e) {} } }
   const negro = c.querySelector('.rxb-negro'), fx = c.querySelector('.rxb-fx'), caja = c.querySelector('.rxb-caja'), nomEl = c.querySelector('.rxb-nombre');
   const gN = negro.getContext('2d'), g = fx.getContext('2d');
   const dpr = Math.min(1.5, root.devicePixelRatio || 1);
@@ -148,7 +231,7 @@ function mostrar(op) {
 
   /* --- voz --- */
   let hablando = false, resolverVoz; const vozFin = new Promise(r => (resolverVoz = r));
-  setTimeout(() => { try { o.sonido && o.sonido(); } catch (e) {} }, d0 * 1000 + 250);
+  if (!(ESC && o.sonidoEscena)) setTimeout(() => { try { o.sonido && o.sonido(); } catch (e) {} }, d0 * 1000 + 250);
   if (!o.decir) resolverVoz();
   else setTimeout(() => {
     let r = null; try { r = o.decir(); } catch (e) { return resolverVoz(); }
@@ -168,10 +251,19 @@ function mostrar(op) {
     const t = (now - t0) / 1000, ts = saliendo ? Math.min(1, (now - tSal) / salDur) : 0;
     // pantalla negra (con su salida)
     gN.setTransform(1, 0, 0, 1, 0, 0); gN.clearRect(0, 0, negro.width, negro.height);
-    if (!saliendo) { gN.fillStyle = '#000'; gN.fillRect(0, 0, negro.width, negro.height); }
+    const VELO = .6;
+    if (!saliendo) {
+      if (!ESC) { gN.fillStyle = '#000'; gN.fillRect(0, 0, negro.width, negro.height); }
+      else {
+        const tapa = 1 - suave(E * .1, E * .7, t), velo = VELO * suave(E * .55, E + .5, t);
+        if (tapa > .001) { gN.fillStyle = `rgba(0,0,0,${tapa})`; gN.fillRect(0, 0, negro.width, negro.height); }
+        if (velo > .001) { const cx = negro.width / 2, cy = negro.height * .5, gr = gN.createRadialGradient(cx, cy, 0, cx, cy, Math.hypot(cx, cy));
+          gr.addColorStop(0, `rgba(0,0,0,${velo})`); gr.addColorStop(.55, `rgba(0,0,0,${velo * .75})`); gr.addColorStop(1, `rgba(0,0,0,${velo * .35})`); gN.fillStyle = gr; gN.fillRect(0, 0, negro.width, negro.height); }
+      }
+    }
     else if (o.salida === 'portal') {
       const cx = negro.width / 2, cy = negro.height * .52, R = Math.hypot(cx, cy) * 1.15 * easeIn(ts * 1.05) + 1, borde = Math.max(30, R * .25);
-      gN.fillStyle = '#000'; gN.fillRect(0, 0, negro.width, negro.height);
+      gN.fillStyle = ESC ? `rgba(0,0,0,${VELO})` : '#000'; gN.fillRect(0, 0, negro.width, negro.height);
       gN.globalCompositeOperation = 'destination-out';
       const gr = gN.createRadialGradient(cx, cy, Math.max(0, R - borde), cx, cy, R); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
       gN.fillStyle = gr; gN.beginPath(); gN.arc(cx, cy, R, 0, 7); gN.fill(); gN.globalCompositeOperation = 'source-over';
@@ -188,7 +280,7 @@ function mostrar(op) {
           const k = i * 4, d = n - umbral;           // d<0: ya se ve el inicio
           if (d < -banda) { px[k + 3] = 0; continue; }
           const brillo = Math.abs(d) < banda * .5 ? Math.pow(1 - Math.abs(d) / (banda * .5), 2) * (1 - ts * .5) : 0, al = d < 0 ? suave(-banda, 0, d) : 1;
-          px[k] = A[0] * brillo; px[k + 1] = A[1] * brillo; px[k + 2] = A[2] * brillo; px[k + 3] = 255 * Math.min(1, al + brillo * .45);
+          px[k] = A[0] * brillo; px[k + 1] = A[1] * brillo; px[k + 2] = A[2] * brillo; px[k + 3] = 255 * Math.min(1, al * (ESC ? VELO : 1) + brillo * .45);
         }
       }
       gT.putImageData(img, 0, 0); gN.imageSmoothingEnabled = true; gN.imageSmoothingQuality = 'high';
@@ -265,7 +357,7 @@ function mostrar(op) {
       }
     } else if (saliendo) caja.style.opacity = String(1 - ts);
     // lo de atrás se acerca un poco mientras se revela
-    if (saliendo && objetivo) { const e = easeOut(ts); objetivo.style.transform = `scale(${1.045 - .045 * e})`; objetivo.style.filter = e < 1 ? `blur(${(1 - e) * 6}px)` : ''; }
+    if (saliendo && objetivo) { const e = easeOut(ts); objetivo.style.transform = `scale(${1.045 - .045 * e})`; objetivo.style.filter = e < 1 ? `blur(${(1 - e) * 6}px)` : ''; objetivo.style.opacity = String(Math.min(1, e * 1.25)); }
     if (saliendo && ts >= 1) return terminar();
     raf = requestAnimationFrame(frame);
   }
@@ -278,12 +370,15 @@ function mostrar(op) {
     removeEventListener('keydown', tecla); c.removeEventListener('click', salir);
     objetivo = o.objetivo || document.querySelector('[data-rx-app]') || document.querySelector('body > .app') || null;
     if (o.salida !== 'portal' && !quieto) negro.style.filter = 'blur(5px)';
-    if (objetivo) { objetivo.style.transformOrigin = '50% 50%'; objetivo.style.transform = 'scale(1.045)'; objetivo.style.filter = 'blur(6px)'; }
+    if (objetivo) { objetivo.style.transformOrigin = '50% 50%'; objetivo.style.transform = 'scale(1.045)'; objetivo.style.filter = 'blur(6px)'; objetivo.style.opacity = '0'; }
+    document.documentElement.classList.remove('rxb-oculta');
+    if (F) F.forzar(null);
     resolverInicio({ terminado });
   }
   function terminar() {
     cancelAnimationFrame(raf); removeEventListener('resize', medir); c.remove();
-    if (objetivo) { objetivo.style.transform = ''; objetivo.style.filter = ''; objetivo.style.transformOrigin = ''; }
+    if (objetivo) { objetivo.style.transform = ''; objetivo.style.filter = ''; objetivo.style.transformOrigin = ''; objetivo.style.opacity = ''; }
+    document.documentElement.classList.remove('rxb-oculta');
     try { o.alSalir && o.alSalir(); } catch (e) {}
     resolverFin();
   }
@@ -291,12 +386,16 @@ function mostrar(op) {
   addEventListener('keydown', tecla); c.addEventListener('click', salir);
   activa = { salir }; terminado.then(() => { if (activa && activa.salir === salir) activa = null; });
   // termina sola: cuando pasó el mínimo y la voz acabó (máximo 11 s)
-  Promise.all([new Promise(r => setTimeout(r, minimo)), Promise.race([vozFin.then(() => new Promise(r => setTimeout(r, 300))), new Promise(r => setTimeout(r, 11000))])]).then(salir);
+  Promise.all([new Promise(r => setTimeout(r, minimo)), Promise.race([vozFin.then(() => new Promise(r => setTimeout(r, 300))), new Promise(r => setTimeout(r, minimo + 2500))])]).then(salir);
   raf = requestAnimationFrame(frame);
   empieza.terminado = terminado;
   return empieza;
 }
 
-root.RexBienvenida = { mostrar, saltar: () => activa && activa.salir(), activa: () => !!activa, config, SALIDAS, version: '1.0.0' };
+root.RexBienvenida = { mostrar, cortina, quitarCortina, ESCENAS, saltar: () => activa && activa.salir(), activa: () => !!activa, config, SALIDAS, version: '1.1.0' };
+if (typeof document !== 'undefined' && config.mostrar !== false && config.cortina !== false) {
+  let primera = true; try { primera = sessionStorage.getItem('rex-saludo') !== '1'; } catch (e) {}
+  if (primera) { if (document.body) cortina(); else document.addEventListener('DOMContentLoaded', cortina, { once: true }); }
+}
 if (typeof module === 'object' && module.exports) module.exports = root.RexBienvenida;
 })(typeof window !== 'undefined' ? window : this);

@@ -61,6 +61,7 @@ pub fn run() {
             memoria::mem_trucos,
             memoria::mem_trucos_guardar,
             memoria::menu_flotante,
+            memoria::unity_explorar,
             motores::detectar_motor,
             conexiones::estado_ollama,
             biblioteca::biblioteca_listar,

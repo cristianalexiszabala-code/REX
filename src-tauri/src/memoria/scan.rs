@@ -97,6 +97,20 @@ pub trait Memory {
     fn regions(&self) -> Vec<Region>;
     fn read(&self, addr: u64, buf: &mut [u8]) -> bool;
     fn write(&self, addr: u64, data: &[u8]) -> bool;
+    /// Todas las zonas que se pueden LEER (también archivos mapeados y DLL), para
+    /// el explorador de Unity. Por defecto, las mismas que `regions` (marcadas privadas).
+    fn readable_regions(&self) -> Vec<ReadRegion> {
+        self.regions().into_iter().map(|r| ReadRegion { base: r.base, size: r.size, private_rw: true }).collect()
+    }
+}
+
+/// Zona legible. `private_rw` = memoria propia del juego que se puede escribir
+/// (montón de il2cpp/Mono y del recolector de basura).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReadRegion {
+    pub base: u64,
+    pub size: u64,
+    pub private_rw: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -160,16 +174,23 @@ impl Scanner {
     }
 
     /// Búsqueda siguiente: filtra los resultados anteriores.
+    ///
+    /// Optimizado: antes se hacía una lectura del proceso (`ReadProcessMemory`) por cada
+    /// resultado; con 2 millones de resultados eran 2 millones de llamadas al sistema y
+    /// varios segundos. Ahora se leen bloques de hasta 64 KiB que cubren muchos resultados
+    /// seguidos, y solo si un bloque falla se lee uno por uno.
     pub fn next_scan(&mut self, mem: &dyn Memory, filter: Filter) {
+        const BLOQUE: u64 = 64 * 1024;
         let ty = self.ty;
-        let mut buf = vec![0u8; ty.size()];
-        self.hits.retain_mut(|h| {
-            if !mem.read(h.addr, &mut buf) {
-                return false;
-            }
-            let Some(now) = Value::from_bytes(ty, &buf) else { return false };
+        let size = ty.size();
+        if !self.hits.windows(2).all(|w| w[0].addr < w[1].addr) {
+            self.hits.sort_by_key(|h| h.addr);
+            self.hits.dedup_by_key(|h| h.addr);
+        }
+        let keep = |h: &mut Hit, now: Option<Value>| -> bool {
+            let Some(now) = now else { return false };
             let (old, new) = (h.value.as_f64(), now.as_f64());
-            let keep = match filter {
+            let k = match filter {
                 Filter::Exact(t) => now.matches(t),
                 Filter::Increased => new > old,
                 Filter::Decreased => new < old,
@@ -177,8 +198,38 @@ impl Scanner {
                 Filter::Unchanged => now.matches(h.value),
             };
             h.value = now;
-            keep
-        });
+            k
+        };
+        let mut out = Vec::with_capacity(self.hits.len());
+        let mut buf = vec![0u8; BLOQUE as usize];
+        let mut uno = vec![0u8; size];
+        let mut i = 0;
+        let hits = std::mem::take(&mut self.hits);
+        while i < hits.len() {
+            let ini = hits[i].addr;
+            let mut j = i;
+            while j + 1 < hits.len() && hits[j + 1].addr + size as u64 - ini <= BLOQUE {
+                j += 1;
+            }
+            let len = (hits[j].addr + size as u64 - ini) as usize;
+            let bloque_ok = j > i && mem.read(ini, &mut buf[..len]);
+            for h in &hits[i..=j] {
+                let mut h = h.clone();
+                let now = if bloque_ok {
+                    let o = (h.addr - ini) as usize;
+                    Value::from_bytes(ty, &buf[o..o + size])
+                } else if mem.read(h.addr, &mut uno) {
+                    Value::from_bytes(ty, &uno)
+                } else {
+                    None
+                };
+                if keep(&mut h, now) {
+                    out.push(h);
+                }
+            }
+            i = j + 1;
+        }
+        self.hits = out;
     }
 }
 
@@ -191,6 +242,9 @@ pub fn write_value(mem: &dyn Memory, addr: u64, v: Value) -> bool {
     mem.write(addr, &v.to_bytes())
 }
 
+/// Máximo de valores congelados a la vez: cada uno es una escritura en el juego cada 100 ms.
+pub const MAX_CONGELADOS: usize = 64;
+
 /// Valores "congelados": se reescriben cada pocos milisegundos (por ejemplo, vida infinita).
 #[derive(Default)]
 pub struct Freezer {
@@ -198,17 +252,22 @@ pub struct Freezer {
 }
 
 impl Freezer {
-    pub fn add(&mut self, addr: u64, v: Value) {
+    /// Devuelve false si ya hay demasiados congelados.
+    pub fn add(&mut self, addr: u64, v: Value) -> bool {
         self.entries.retain(|(a, _)| *a != addr);
+        if self.entries.len() >= MAX_CONGELADOS {
+            return false;
+        }
         self.entries.push((addr, v));
+        true
     }
     pub fn remove(&mut self, addr: u64) {
         self.entries.retain(|(a, _)| *a != addr);
     }
     /// Llamar cada ~100 ms desde un hilo. Antes de reescribir, lee lo que hay: si ya no se
-    /// parece a un valor del juego (Unity movió el objeto y esa memoria es ahora otra cosa),
-    /// suelta esa dirección en vez de escribir encima, porque eso es lo que cuelga los juegos.
-    /// Devuelve las direcciones soltadas.
+    /// parece a un valor del juego (el juego liberó ese objeto y esa memoria es ahora otra
+    /// cosa), suelta esa dirección en vez de escribir encima, porque eso es lo que cuelga
+    /// los juegos. Devuelve las direcciones soltadas.
     pub fn apply(&mut self, mem: &dyn Memory) -> Vec<u64> {
         let mut soltar = Vec::new();
         for (a, v) in &self.entries {
@@ -228,12 +287,20 @@ impl Freezer {
 
 /// ¿Sigue siendo razonable lo que hay en la dirección congelada?
 /// Un valor del juego cambia poco a poco (vida, dinero); basura de otro objeto no.
+/// Más estricto que antes (que aceptaba hasta 100 veces el valor): Unity no mueve los
+/// objetos, pero sí los libera y reutiliza esa memoria para otra cosa.
 pub fn plausible(ahora: Value, congelado: Value) -> bool {
     let (x, c) = (ahora.as_f64(), congelado.as_f64());
     if !x.is_finite() {
         return false;
     }
-    let tope = (c.abs() * 100.0).max(100_000.0);
+    if matches!(ahora, Value::F32(_) | Value::F64(_)) {
+        // Un entero o un puntero leído como decimal da números diminutos (1e-40) o enormes.
+        if x != 0.0 && x.abs() < 1e-6 {
+            return false;
+        }
+    }
+    let tope = (c.abs() * 10.0).max(100_000.0);
     x.abs() <= tope
 }
 
@@ -260,6 +327,7 @@ pub use win::WinProcess;
 mod win {
     use super::{Memory, Region};
     use core::ffi::c_void;
+    use super::ReadRegion;
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
     use windows_sys::Win32::System::Diagnostics::Debug::{ReadProcessMemory, WriteProcessMemory};
     use windows_sys::Win32::System::Memory::*;
@@ -311,6 +379,28 @@ mod win {
                 let writable = info.Protect == PAGE_READWRITE || info.Protect == PAGE_EXECUTE_READWRITE;
                 if info.State == MEM_COMMIT && info.Type == MEM_PRIVATE && writable && (info.Protect & PAGE_GUARD) == 0 {
                     out.push(Region { base: base as u64, size: size as u64 });
+                }
+                let next = base.saturating_add(size);
+                if next <= addr {
+                    break;
+                }
+                addr = next;
+            }
+            out
+        }
+
+        fn readable_regions(&self) -> Vec<ReadRegion> {
+            let mut out = Vec::new();
+            let mut addr: usize = 0;
+            let mut info: MEMORY_BASIC_INFORMATION = unsafe { core::mem::zeroed() };
+            let sz = core::mem::size_of::<MEMORY_BASIC_INFORMATION>();
+            const LEGIBLE: u32 = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+            while unsafe { VirtualQueryEx(self.handle, addr as *const c_void, &mut info, sz) } == sz {
+                let base = info.BaseAddress as usize;
+                let size = info.RegionSize;
+                if info.State == MEM_COMMIT && (info.Protect & LEGIBLE) != 0 && (info.Protect & (PAGE_GUARD | PAGE_NOACCESS)) == 0 {
+                    let writable = info.Protect == PAGE_READWRITE || info.Protect == PAGE_EXECUTE_READWRITE;
+                    out.push(ReadRegion { base: base as u64, size: size as u64, private_rw: info.Type == MEM_PRIVATE && writable });
                 }
                 let next = base.saturating_add(size);
                 if next <= addr {
@@ -540,5 +630,40 @@ mod tests {
         assert_eq!(find_aob(&[0, 0x8B, 0x05, 1, 2, 0x89, 0], &pat), Some(1));
         assert_eq!(find_aob(&[0x8B, 0x06, 1, 2, 0x89], &pat), None);
         assert!(parse_aob("ZZ").is_none());
+    }
+
+    #[test]
+    fn siguiente_busqueda_por_bloques_y_huecos() {
+        // Dos zonas separadas: un bloque que cruza el hueco falla y se lee uno por uno.
+        struct DosZonas(FakeMemory, FakeMemory);
+        impl Memory for DosZonas {
+            fn regions(&self) -> Vec<Region> { [self.0.regions(), self.1.regions()].concat() }
+            fn read(&self, a: u64, b: &mut [u8]) -> bool { self.0.read(a, b) || self.1.read(a, b) }
+            fn write(&self, a: u64, d: &[u8]) -> bool { self.0.write(a, d) || self.1.write(a, d) }
+        }
+        let m = DosZonas(FakeMemory::new(0x10000, 4096), FakeMemory::new(0x12000, 4096));
+        for a in [0x10000u64, 0x10ff0, 0x12000, 0x12ff8] {
+            assert!(write_value(&m, a, Value::I32(77)));
+        }
+        let mut s = Scanner::first_scan(&m, Value::I32(77), |_, _| {});
+        assert_eq!(s.hits.len(), 4);
+        put(&m.1, 0x12000, Value::I32(80));
+        s.next_scan(&m, Filter::Unchanged);
+        let quedan: Vec<u64> = s.hits.iter().map(|h| h.addr).collect();
+        assert_eq!(quedan, vec![0x10000, 0x10ff0, 0x12ff8]);
+        s.next_scan(&m, Filter::Exact(Value::I32(77)));
+        assert_eq!(s.hits.len(), 3);
+    }
+
+    #[test]
+    fn congelador_estricto_y_con_tope() {
+        assert!(plausible(Value::I32(950), Value::I32(999)));
+        assert!(!plausible(Value::I32(5_000_000), Value::I32(999)));
+        assert!(!plausible(Value::F32(1e-40), Value::F32(100.0)));
+        assert!(plausible(Value::F32(0.0), Value::F32(100.0)));
+        let mut f = Freezer::default();
+        for i in 0..MAX_CONGELADOS as u64 { assert!(f.add(i * 8, Value::I32(1))); }
+        assert!(!f.add(0xffff_0000, Value::I32(1)));
+        assert!(f.add(0, Value::I32(2))); // cambiar uno que ya estaba sí se puede
     }
 }

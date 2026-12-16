@@ -654,7 +654,7 @@ function montar(destino, nombre, opciones) {
   const o = Object.assign({ calidad: 'auto', fpsMax: 60, fpsSinFoco: 30, velocidad: 1, transicion: 450, escucharEn: window }, opciones || {});
   let aj = Object.assign({}, AJUSTES_DEF, o.ajustes || {}); const ajFondo = Object.assign({}, o.ajustesPorFondo || {});
   const ajDe = id => Object.assign({}, aj, ajFondo[id] || {});
-  let previo = null, tFade = 1, tPrevio = 0; const clicPos = { x: 0, y: 0 };
+  let previo = null, tFade = 1, tPrevio = 0; const clicPos = { x: 0, y: 0 }; let forzado = null;
   let canvas, propio = false;
   if (destino instanceof HTMLCanvasElement) canvas = destino;
   else {
@@ -790,6 +790,16 @@ function montar(destino, nombre, opciones) {
       else if (parpadeo.doble && bt > dur + .07 && bt < 2 * dur + .07) bl = curvaParpadeo((bt - dur - .07) / dur);
     }
 
+    // v1.4: animaciones guiadas (intro de bienvenida, videos): parpadeo, brillo, mirada y onda controlados desde fuera
+    let multBrillo = 1;
+    if (forzado) {
+      let f = null; try { f = forzado.fn((now - forzado.t0) / 1000) || {}; } catch (e) { f = {}; }
+      if (f.fin) forzado = null;
+      if (f.blink != null) bl = f.blink;
+      if (f.brillo != null) multBrillo = f.brillo;
+      if (f.mx != null) { ms.x = f.mx; ms.y = f.my || 0; }
+      if (f.clic) { clic = 0; clicPos.x = f.cx || 0; clicPos.y = f.cy || 0; }
+    }
     const W = canvas.width, H = canvas.height, asp = W / H;
     gl.viewport(0, 0, W, H); gl.bindVertexArray(vao);
     if (previo && tFade < 1) {
@@ -812,7 +822,7 @@ function montar(destino, nombre, opciones) {
     gl.uniform1f(P.u.uActive, ms.activo);
     gl.uniform2f(P.u.uOff, Math.max(0, Math.min(.3, (asp - 1) * .32)), 0);
     if (tex && P.u.uTex) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(P.u.uTex, 0); gl.uniform2f(P.u.uTexRes, imgFuente.width || imgFuente.videoWidth || 1, imgFuente.height || imgFuente.videoHeight || 1); }
-    gl.uniform4f(P.u.uAj, Aj.brillo, Aj.contraste, Aj.saturacion, Aj.tono * Math.PI / 180);
+    gl.uniform4f(P.u.uAj, Aj.brillo * multBrillo, Aj.contraste, Aj.saturacion, Aj.tono * Math.PI / 180);
     gl.uniform4f(P.u.uAj2, Aj.vineta, Aj.grano, Aj.ondaClic, Aj.luzCursor);
     gl.uniform2f(P.u.uClickPos, clicPos.x, clicPos.y); gl.uniform1f(P.u.uFade, alfa); gl.uniform3f(P.u.uTinte, ti[0], ti[1], ti[2]);
     gl.drawArrays(gl.TRIANGLES, 0, 3); return true;
@@ -834,6 +844,9 @@ function montar(destino, nombre, opciones) {
     fps(n) { o.fpsMax = n; },
     fpsSinFoco(n) { o.fpsSinFoco = n; },
     velocidad(v) { if (v == null) return o.velocidad; o.velocidad = v; },
+    /* v1.4: f.forzar(t => ({ blink, brillo, mx, my, clic, fin })) guía la animación (t en segundos desde la llamada). f.forzar(null) la quita. */
+    forzar(fn) { forzado = fn ? { fn, t0: performance.now() } : null; },
+    actual() { return actual; },
     /* Ajustes visuales en vivo: f.ajustes({ brillo: 1.1 }) para todos, o f.ajustes({ grano: 0 }, 'pop') solo para un fondo.
        Sin argumentos devuelve los ajustes del fondo actual. f.ajustes(null, 'pop') quita los del fondo. */
     ajustes(cambios, id) {
@@ -891,7 +904,7 @@ function sugerir(info) {
   for (const k in POR_MOTOR) if (i.motor && i.motor.toLowerCase().includes(k.toLowerCase())) return POR_MOTOR[k];
   return 'agujero';
 }
-const api = { montar, lista, sugerir, AJUSTES_DEF, version: '1.3.0' };
+const api = { montar, lista, sugerir, AJUSTES_DEF, version: '1.4.0' };
 if (typeof module === 'object' && module.exports) module.exports = api;
 root.RexFondos = api;
 })(typeof window !== 'undefined' ? window : this);

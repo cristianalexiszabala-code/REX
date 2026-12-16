@@ -578,6 +578,7 @@ $("#chGuardar").onclick = async () => {
   try {
     const r = await invoke("cheats_guardar", { carpeta: chCarpeta, archivo: chArchivo, cambios });
     aviso(`💾 Guardado: ${r.cambios.length} cambio(s). Copia: ${r.copia}`);
+    if (r.aviso) aviso("⚠ " + r.aviso, "var(--warn, #f5b14c)");
     window.REX_EVENTO?.("cheat-guardado", r);
     chEd = chOrig = null; await cargarPartidas(chArchivo);
   } catch (e) { aviso(String(e), "var(--bad)"); }
@@ -648,7 +649,7 @@ $("#fiGuardar").onclick = async () => {
   if (!confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nCierra el juego antes. REX hará una copia y podrás deshacerlo.`)) return;
   try {
     const r = await invoke("cheats_ficha_guardar", { carpeta: chCarpeta, archivo: chArchivo, cambios: Object.fromEntries(p.map(x => [x[3], x[2]])) });
-    aviso(`💾 Guardado: ${r.cambios.length} cambio(s). Copia: ${r.copia}`); window.REX_EVENTO?.("cheat-guardado", r); fiEd = fiOrig = null; await cargarPartidas(chArchivo);
+    aviso(`💾 Guardado: ${r.cambios.length} cambio(s). Copia: ${r.copia}`); if (r.aviso) aviso("⚠ " + r.aviso, "var(--warn, #f5b14c)"); window.REX_EVENTO?.("cheat-guardado", r); fiEd = fiOrig = null; await cargarPartidas(chArchivo);
   } catch (e) { aviso(String(e), "var(--bad)"); }
 };
 $("#fiDeshacer").onclick = async () => {

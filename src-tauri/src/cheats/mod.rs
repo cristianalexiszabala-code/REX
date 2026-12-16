@@ -153,8 +153,23 @@ pub fn cheats_listar(carpeta: String) -> Result<ListaGuardados, String> {
     })
 }
 
+/// Los comandos que leen o escriben guardados van en un hilo aparte: un comando
+/// síncrono de Tauri corre en el hilo de la ventana y la congelaba con guardados grandes.
 #[tauri::command]
-pub fn cheats_leer(carpeta: String, archivo: String) -> Result<Estado, String> {
+pub async fn cheats_leer(carpeta: String, archivo: String) -> Result<Estado, String> {
+    tauri::async_runtime::spawn_blocking(move || cheats_leer_sync(carpeta, archivo))
+        .await
+        .map_err(|e| format!("Fallo interno: {e}"))?
+}
+
+#[tauri::command]
+pub async fn cheats_guardar(app: tauri::AppHandle, carpeta: String, archivo: String, cambios: Cambios) -> Result<Resultado, String> {
+    tauri::async_runtime::spawn_blocking(move || cheats_guardar_sync(app, carpeta, archivo, cambios))
+        .await
+        .map_err(|e| format!("Fallo interno: {e}"))?
+}
+
+pub fn cheats_leer_sync(carpeta: String, archivo: String) -> Result<Estado, String> {
     let (save, v) = save_de(&carpeta)?;
     let ruta = ruta_guardado(&save, &archivo)?;
     let g = rpgmaker::decodificar(&fs::read(&ruta).map_err(|e| e.to_string())?, v)?;
@@ -165,11 +180,33 @@ pub fn cheats_leer(carpeta: String, archivo: String) -> Result<Estado, String> {
 pub struct Resultado {
     cambios: Vec<String>,
     copia: String,
+    /// Aviso para mostrar al usuario (por ejemplo, que el juego sigue abierto).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    aviso: Option<String>,
+}
+
+/// ¿Hay un proceso abierto cuyo .exe está dentro de la carpeta del juego?
+/// Si el juego está abierto, puede guardar encima de los cambios (autoguardado)
+/// o seguir usando la partida vieja que ya tiene cargada en memoria.
+pub fn juego_abierto(carpeta: &Path) -> bool {
+    let Ok(raiz) = carpeta.canonicalize() else { return false };
+    let Ok(mut s) = sysinfo::System::new() else { return false };
+    s.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    let propio = std::process::id();
+    s.processes().iter().any(|(pid, p)| {
+        pid.as_u32() != propio
+            && p.exe().and_then(|e| e.canonicalize().ok()).is_some_and(|e| e.starts_with(&raiz))
+    })
+}
+
+fn aviso_juego(carpeta: &str) -> Option<String> {
+    juego_abierto(Path::new(carpeta)).then(|| {
+        "El juego está abierto: vuelve a la pantalla de título y carga la partida para ver los cambios. Si el juego guarda antes, los cambios se pierden (puedes repetirlos).".to_string()
+    })
 }
 
 /// Escribe los cambios: copia de seguridad → cambiar → comprobar que se puede volver a leer → reemplazar.
-#[tauri::command]
-pub fn cheats_guardar(
+pub fn cheats_guardar_sync(
     app: tauri::AppHandle,
     carpeta: String,
     archivo: String,
@@ -185,16 +222,18 @@ pub fn cheats_guardar(
         return Err("No hay cambios que guardar".into());
     }
     let bytes = rpgmaker::codificar(&g, v)?;
-    if rpgmaker::decodificar(&bytes, v)? != g {
+    if rpgmaker::decodificar(&bytes, v).ok().as_ref() != Some(&g) {
+        let _ = fs::remove_file(&copia);
         return Err("La comprobación final falló; no se tocó el guardado".into());
     }
     let tmp = ruta.with_extension("rextmp");
     fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
-    fs::rename(&tmp, &ruta).map_err(|e| e.to_string())?;
+    reemplazar(&tmp, &ruta)?;
     anotar_cheat(&app, &carpeta, &archivo, &ruta, &copia, &hecho);
     Ok(Resultado {
         cambios: hecho,
         copia: copia.file_name().unwrap().to_string_lossy().into_owned(),
+        aviso: aviso_juego(&carpeta),
     })
 }
 
@@ -220,6 +259,22 @@ fn anotar_cheat(app: &tauri::AppHandle, carpeta: &str, archivo: &str, ruta: &Pat
             },
         },
     );
+}
+
+/// Cambia el archivo temporal por el guardado. En Windows falla si el juego tiene el
+/// archivo abierto en ese instante: se reintenta un poco y, si no, se borra el temporal
+/// y se explica (antes quedaba un .rextmp suelto y un error en inglés).
+fn reemplazar(tmp: &Path, ruta: &Path) -> Result<(), String> {
+    let mut ultimo = String::new();
+    for _ in 0..5 {
+        match fs::rename(tmp, ruta) {
+            Ok(()) => return Ok(()),
+            Err(e) => ultimo = e.to_string(),
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    let _ = fs::remove_file(tmp);
+    Err(format!("No pude escribir el guardado porque otro programa (seguramente el juego) lo está usando. Cierra el juego y prueba otra vez. ({ultimo})"))
 }
 
 fn perfil_de(carpeta: &str) -> Result<(std::path::PathBuf, perfiles::Perfil), String> {
@@ -252,11 +307,12 @@ pub fn cheats_ficha_guardar_sync(
     let copia = rpgmaker::copia(&dir, &ruta)?;
     let tmp = ruta.with_extension("rextmp");
     fs::write(&tmp, nuevo).map_err(|e| e.to_string())?;
-    fs::rename(&tmp, &ruta).map_err(|e| e.to_string())?;
+    reemplazar(&tmp, &ruta)?;
     anotar_cheat(&app, &carpeta, &archivo, &ruta, &copia, &hecho);
     Ok(Resultado {
         cambios: hecho,
         copia: copia.file_name().unwrap().to_string_lossy().into_owned(),
+        aviso: aviso_juego(&carpeta),
     })
 }
 

@@ -1,4 +1,4 @@
-/*! REX Perfiles v1.4 · perfiles locales, intro con voz y centro de cuentas
+/*! REX Perfiles v1.5 · perfiles locales, intro con voz y centro de cuentas
  *  Requiere rex-fondos.js. Uso:
  *    const app = await RexPerfiles.iniciar({ version: '0.31.0', novedades: ['...'], fondos: fondoMontado });
  *    app.perfil  -> perfil activo     app.abrirCentro()  app.cambiarPerfil()  app.verIntro()
@@ -507,7 +507,7 @@ async function iniciar(op) {
         nombre: p.nombre, saludo, linea2: frase ? frase[1] : '', version: o.version, colores: [a, b],
         decir: p.prefs.voz && p.prefs.voz.activa ? decir : null,
         sonido: o.sonido ? () => acorde(p.prefs.voz.volumen ?? 1) : null,
-        objetivo: o.objetivoBienvenida || null
+        objetivo: o.objetivoBienvenida || null, fondo: o.fondos || null, volumen: p.prefs.voz.volumen ?? 1
       }).then(() => {});   // se cumple al EMPEZAR a irse: el inicio se monta y se ve aparecer
     }
     return new Promise(resolve => {
@@ -573,6 +573,7 @@ async function iniciar(op) {
     if (root.RexSonidos) RexSonidos.activo = !!p.prefs.sonidos;
     await revisarLogros(p, true); await guardar();
     if ((p.prefs.intro && !o.sinIntro) || primeraVez) await intro(p, primeraVez); else ponerFondo(p);
+    if (root.RexBienvenida) root.RexBienvenida.quitarCortina();   // por si no hubo saludo: que no quede la pantalla negra
     o.sinIntro = true;
     if (!primeraVez) await novedades(p); else { p.ultimaVersionVista = o.version; await guardar(); }
     o.alCambiar && o.alCambiar(p);

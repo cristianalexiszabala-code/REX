@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-unity-explorar"
+description = "Enables the unity_explorar command without any pre-configured scope."
+commands.allow = ["unity_explorar"]
+
+[[permission]]
+identifier = "deny-unity-explorar"
+description = "Denies the unity_explorar command without any pre-configured scope."
+commands.deny = ["unity_explorar"]

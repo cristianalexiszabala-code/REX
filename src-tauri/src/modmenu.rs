@@ -55,12 +55,21 @@ fn escribir_plugins(p: &Path, antes: &str, lista: &[Value], despues: &str) -> Re
     std::fs::rename(&tmp, p).map_err(|e| e.to_string())
 }
 
+/// Si el juego está abierto, el menú se carga la próxima vez que se abra.
+fn aviso_abierto(carpeta: &Path) -> &'static str {
+    if crate::cheats::juego_abierto(carpeta) {
+        " El juego está abierto: ciérralo y ábrelo otra vez para que aparezca."
+    } else {
+        ""
+    }
+}
+
 fn estado(carpeta: &Path) -> EstadoMenu {
     match destino(carpeta) {
         Some(Destino::RpgMaker { plugins_js }) => EstadoMenu {
             motor: Some("rpgmaker"),
             instalado: plugins_js.parent().unwrap().join("plugins").join(format!("{NOMBRE}.js")).is_file(),
-            explica: "Dinero, curar, subir nivel, objetos, variables (afecto, misiones), interruptores, velocidad x2/x3, atravesar paredes y quitar combates. El juego se pausa mientras está abierto.".into(),
+            explica: "Tecla Insert o F7. Dinero, curar, subir nivel, objetos, variables (afecto, misiones), interruptores, velocidad x2/x3, atravesar paredes y quitar combates. El juego se pausa mientras está abierto.".into(),
         },
         Some(Destino::RenPy { game }) => EstadoMenu {
             motor: Some("renpy"),
@@ -92,13 +101,21 @@ pub fn modmenu_instalar_sync(carpeta: String) -> Result<String, String> {
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             std::fs::write(dir.join(format!("{NOMBRE}.js")), PLUGIN_JS).map_err(|e| e.to_string())?;
             lista.retain(|v| v["name"] != NOMBRE);
-            lista.push(serde_json::json!({ "name": NOMBRE, "status": true, "description": "Menú de REX (Insert)", "parameters": {} }));
+            lista.push(serde_json::json!({ "name": NOMBRE, "status": true, "description": "Menú de REX (Insert o F7)", "parameters": {} }));
             escribir_plugins(&plugins_js, &antes, &lista, &despues)?;
-            Ok("Menú instalado. Abre el juego y pulsa Insert.".into())
+            // Comprobación: si plugins.js no quedó legible, se vuelve al original (el juego no arrancaría).
+            let bien = leer_plugins(&plugins_js).is_ok_and(|(_, l, _)| l.iter().any(|v| v["name"] == NOMBRE));
+            if !bien {
+                std::fs::copy(&bak, &plugins_js).map_err(|e| e.to_string())?;
+                return Err("No pude instalar el menú sin riesgo; dejé el juego como estaba.".into());
+            }
+            Ok(format!("Menú instalado. Abre el juego y pulsa Insert (o F7).{}", aviso_abierto(Path::new(&carpeta))))
         }
         Destino::RenPy { game } => {
             std::fs::write(game.join("zzz_rex_menu.rpy"), MENU_RPY).map_err(|e| e.to_string())?;
-            Ok("Menú instalado. Abre el juego y pulsa Insert (la primera vez tarda un poco más en abrir).".into())
+            // Un .rpyc viejo de otra versión del menú podría tener prioridad: se borra.
+            let _ = std::fs::remove_file(game.join("zzz_rex_menu.rpyc"));
+            Ok(format!("Menú instalado. Abre el juego y pulsa Insert o F7 (la primera vez tarda un poco más en abrir).{}", aviso_abierto(Path::new(&carpeta))))
         }
     }
 }
@@ -125,6 +142,21 @@ pub fn modmenu_quitar_sync(carpeta: String) -> Result<String, String> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    /// El plugin tiene que funcionar en RPG Maker MV con NW.js viejo (Chromium 41-65):
+    /// nada de sintaxis moderna, o el juego se cierra al arrancar.
+    #[test]
+    fn plugin_en_javascript_antiguo() {
+        let codigo: String = PLUGIN_JS
+            .lines()
+            .map(|l| l.split(" // ").next().unwrap_or(""))
+            .filter(|l| !l.trim_start().starts_with("//") && !l.trim_start().starts_with('*'))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for prohibido in ["?.", "??", "=>", "let ", "const ", "catch {", "flatMap", "`", "class ", "async ", "await ", "...", "inset:", "min("] {
+            assert!(!codigo.contains(prohibido), "REX_Menu.js usa «{prohibido}», que rompe juegos MV viejos");
+        }
+    }
     #[test]
     fn instalar_y_quitar_en_rpgmaker() {
         let d = std::env::temp_dir().join("rex_prueba_modmenu");

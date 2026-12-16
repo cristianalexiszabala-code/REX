@@ -507,12 +507,6 @@ mod pff {
             0.0,
             9_999_999.0,
         ),
-        (
-            "skillLevelPointsSpent",
-            "🎯 Puntos de habilidad gastados (bájalo y tendrás esos puntos libres para gastar; en negativo te da puntos extra: -10 = 10 más)",
-            -999.0,
-            9999.0,
-        ),
         ("actionPointsTotal", "Puntos de acción máximos", 1.0, 99.0),
         ("staminaTotal", "Resistencia máxima", 1.0, 99.0),
         ("inventoryCapacity", "Capacidad del inventario", 1.0, 9999.0),
@@ -523,6 +517,67 @@ mod pff {
         ("8", "Piernas"),
         ("16", "Otra extremidad"),
     ];
+
+    /// Datos sacados del propio juego (AssetBundles, v0.39.8): coste de cada habilidad y
+    /// de cada nivel de sus mejoras, objetos que se pueden añadir y puntos iniciales.
+    static DATOS: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(include_str!("pff_datos.json")).unwrap_or_default());
+
+    /// Reglas del juego (descompilado con Cpp2IL, GameData+Character y Character):
+    /// - Nivel = floor(experience / 100) + 1  (Experiences.ExperiencePerLevel = 100)
+    /// - Puntos libres = Nivel − gastados + iniciales − 1  (levelPointsPerLevel = 1)
+    /// - Al comprar o quitar una habilidad el juego recalcula
+    ///   gastados = Σ skills[].levelPointsSpent, así que editar `skillLevelPointsSpent`
+    ///   no sirve (se pierde). Lo correcto es subir la experiencia.
+    const EXP_POR_NIVEL: f64 = 100.0;
+
+    fn base_puntos(id: &str) -> f64 {
+        DATOS["base_puntos"][id].as_f64().unwrap_or(4.0)
+    }
+
+    /// Lo que el juego cree que se ha gastado (igual que UpdateSkillLevelPointsSpent).
+    fn gastados(pj: &Value) -> f64 {
+        pj["skills"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|s| match s["levelPointsSpent"].as_f64() {
+                Some(x) if x >= 0.0 => x,
+                _ => coste_habilidad(s),
+            })
+            .sum()
+    }
+
+    /// Coste real de una habilidad con sus mejoras (igual que Skill.UpdateLevelPointsSpent).
+    fn coste_habilidad(s: &Value) -> f64 {
+        let h = &DATOS["habilidades"][s["skillId"].as_str().unwrap_or("")];
+        let mut c = h["coste"].as_f64().unwrap_or(0.0);
+        for u in s["upgrades"].as_array().into_iter().flatten() {
+            let niveles = h["mejoras"][u["skillUpgradeId"].as_str().unwrap_or("")].as_array().cloned().unwrap_or_default();
+            let n = u["level"].as_u64().unwrap_or(0) as usize;
+            c += niveles.iter().take(n).filter_map(Value::as_f64).sum::<f64>();
+        }
+        c
+    }
+
+    fn max_nivel_mejora(skill: &str, mejora: &str) -> f64 {
+        DATOS["habilidades"][skill]["mejoras"][mejora].as_array().map_or(10.0, |l| l.len().max(1) as f64)
+    }
+
+    fn libres(id: &str, pj: &Value) -> f64 {
+        let nivel = (pj["experience"].as_f64().unwrap_or(0.0) / EXP_POR_NIVEL).floor() + 1.0;
+        (nivel - gastados(pj) + base_puntos(id) - 1.0).max(0.0)
+    }
+
+    fn nombre_legible(id: &str) -> String {
+        let mut s = String::new();
+        for (i, c) in id.replace('_', " ").chars().enumerate() {
+            if i > 0 && c.is_uppercase() && !s.ends_with(' ') {
+                s.push(' ');
+            }
+            s.push(c);
+        }
+        s
+    }
 
     fn personajes(e: &Value) -> Vec<(usize, String, &Value)> {
         let c = &e["characters"];
@@ -553,7 +608,7 @@ mod pff {
         for (i, nombre, pj) in personajes(&g.estado) {
             let mut s = Seccion {
                 titulo: format!("🧑 {nombre}"),
-                explica: "Dinero, experiencia y límites del personaje. El nivel sale de la experiencia: súbela y el juego te dará los niveles al cargar.".into(),
+                explica: "Dinero, experiencia y límites del personaje. Cada 100 de experiencia es 1 nivel y cada nivel da 1 punto de habilidad. Si en Opciones está «los compañeros copian la experiencia del jugador», cambia solo la del protagonista.".into(),
                 campos: vec![],
             };
             for (k, n, lo, hi) in CAMPOS {
@@ -567,6 +622,17 @@ mod pff {
                         es_entero(&pj[*k]),
                     ));
                 }
+            }
+            let id = g.estado["characters"]["keys"][i].as_str().unwrap_or("").to_string();
+            if pj["skills"].is_array() {
+                s.campos.push(campo(
+                    format!("pj/{i}/libres"),
+                    "🎯 Puntos de habilidad libres (REX sube la experiencia lo justo: así el juego no los borra al comprar)",
+                    libres(&id, pj),
+                    0.0,
+                    500.0,
+                    true,
+                ));
             }
             let claves = pj["limbs"]["keys"].as_array().cloned().unwrap_or_default();
             for (li, l) in pj["limbs"]["values"]
@@ -605,7 +671,7 @@ mod pff {
             secciones.push(s);
             let mut h = Seccion {
                 titulo: format!("✨ Habilidades de {nombre}"),
-                explica: "Nivel de cada mejora de habilidad. Cambiarlo aquí es gratis: no gasta puntos. Usa niveles bajos (1 a 5): el juego decide el máximo de cada mejora y un valor demasiado alto podría no tener efecto.".into(),
+                explica: "Nivel de cada mejora de habilidad, con el máximo real del juego. Cambiarlo aquí es gratis: no gasta puntos.".into(),
                 campos: vec![],
             };
             for (si, sk) in pj["skills"].as_array().into_iter().flatten().enumerate() {
@@ -618,7 +684,7 @@ mod pff {
                             format!("{sid} · {uid}"),
                             x,
                             1.0,
-                            10.0,
+                            max_nivel_mejora(sid, uid),
                             true,
                         ));
                     }
@@ -646,6 +712,23 @@ mod pff {
             }
             if !o.campos.is_empty() {
                 secciones.push(o);
+            }
+            if id == "MainCharacter" {
+                let tiene: Vec<&str> = pj["items"].as_array().into_iter().flatten().filter_map(|x| x["itemId"].as_str()).collect();
+                let mut n = Seccion {
+                    titulo: "➕ Añadir objetos nuevos".into(),
+                    explica: "Pon cuántos quieres y REX los mete en tu inventario. Sin objetos de misión ni llaves, para no romper la historia.".into(),
+                    campos: vec![],
+                };
+                for ob in DATOS["objetos"].as_array().into_iter().flatten() {
+                    let oid = ob["id"].as_str().unwrap_or("");
+                    if !oid.is_empty() && !tiene.contains(&oid) {
+                        n.campos.push(campo(format!("pj/{i}/nuevo/{oid}"), nombre_legible(oid), 0.0, 0.0, 999.0, true));
+                    }
+                }
+                if !n.campos.is_empty() {
+                    secciones.push(n);
+                }
             }
         }
         if let Some(d) = g.estado["timeDays"].as_f64() {
@@ -682,9 +765,49 @@ mod pff {
         cambios: &HashMap<String, f64>,
     ) -> Result<Vec<String>, String> {
         let mut hecho = Vec::new();
-        for (clave, &valor) in cambios {
+        // Primero los cambios normales; luego puntos libres (dependen de las habilidades) y objetos nuevos.
+        let mut orden: Vec<(&String, f64)> = cambios.iter().map(|(k, v)| (k, *v)).collect();
+        orden.sort_by_key(|(k, _)| k.contains("/libres") || k.contains("/nuevo/"));
+        for (clave, valor) in orden {
             let p: Vec<&str> = clave.split('/').collect();
             let r = match p.as_slice() {
+                ["pj", i, "libres"] => {
+                    let i: usize = i.parse().map_err(|_| "clave")?;
+                    let id = g.estado["characters"]["keys"][i].as_str().unwrap_or("").to_string();
+                    let pj = g.estado.pointer_mut(&format!("/characters/values/{i}")).ok_or("Personaje no encontrado")?;
+                    let antes = libres(&id, pj);
+                    let quiero = valor.round().clamp(0.0, 500.0);
+                    let gast = gastados(pj);
+                    // Nivel − 1 = gastados − iniciales + libres  →  experiencia mínima para ese nivel.
+                    let exp = (EXP_POR_NIVEL * (gast - base_puntos(&id) + quiero)).max(0.0);
+                    if (antes - quiero).abs() < 0.5 {
+                        None
+                    } else {
+                        pj["experience"] = Value::from(exp);
+                        // Repara partidas tocadas por versiones viejas de REX: deja el total como lo calcula el juego.
+                        if pj.get("skillLevelPointsSpent").is_some() {
+                            pj["skillLevelPointsSpent"] = Value::from(gast.round() as i64);
+                        }
+                        Some((antes, libres(&id, pj)))
+                    }
+                }
+                ["pj", i, "nuevo", oid] => {
+                    let i: usize = i.parse().map_err(|_| "clave")?;
+                    let n = valor.round().clamp(0.0, 999.0);
+                    let ob = DATOS["objetos"].as_array().into_iter().flatten().find(|o| o["id"].as_str() == Some(*oid)).ok_or("Objeto desconocido")?;
+                    let dia = g.estado["timeDays"].as_f64().unwrap_or(0.0);
+                    let items = g.estado.pointer_mut(&format!("/characters/values/{i}/items")).and_then(Value::as_array_mut).ok_or("Inventario no encontrado")?;
+                    if n < 1.0 || items.iter().any(|x| x["itemId"].as_str() == Some(*oid)) {
+                        None
+                    } else {
+                        let pos = (0..).find(|p| !items.iter().any(|x| x["position"].as_i64() == Some(*p))).unwrap_or(0);
+                        items.push(serde_json::json!({
+                            "itemId": *oid, "itemStack": n as i64, "position": pos,
+                            "charges": ob["cargas"].as_i64().unwrap_or(-1), "quality": 1.0, "created": dia
+                        }));
+                        Some((0.0, n))
+                    }
+                }
                 ["dias"] => poner(g.estado.get_mut("timeDays"), valor, 0.0, 99_999.0),
                 ["pj", i, "limb", li, k] => {
                     let i: usize = i.parse().map_err(|_| "clave")?;
@@ -702,11 +825,13 @@ mod pff {
                         si.parse().map_err(|_| "clave")?,
                         ui.parse().map_err(|_| "clave")?,
                     );
+                    let sid = g.estado.pointer(&format!("/characters/values/{i}/skills/{si}/skillId")).and_then(Value::as_str).unwrap_or("").to_string();
+                    let uid = g.estado.pointer(&format!("/characters/values/{i}/skills/{si}/upgrades/{ui}/skillUpgradeId")).and_then(Value::as_str).unwrap_or("").to_string();
                     poner(
                         g.estado.pointer_mut(&format!("/characters/values/{i}/skills/{si}/upgrades/{ui}/level")),
                         valor.round(),
                         1.0,
-                        10.0,
+                        max_nivel_mejora(&sid, &uid),
                     )
                 }
                 ["pj", i, "item", ii] => {
@@ -1097,12 +1222,22 @@ mod pruebas {
     fn pff_puntos_habilidad() {
         let b = std::fs::read(std::env::var("REX_PFF").unwrap()).unwrap();
         let f = leer(Perfil::PriceForFreedom, &b, None).unwrap();
-        let c = f.secciones[0].campos.iter().find(|c| c.clave.ends_with("/skillLevelPointsSpent")).expect("campo de puntos");
+        let c = f.secciones[0].campos.iter().find(|c| c.clave.ends_with("/libres")).expect("campo de puntos libres");
         println!("{} = {}", c.nombre, c.valor);
-        let cambios: HashMap<String, f64> = [(c.clave.clone(), -20.0)].into();
+        // Pido 10 puntos libres: REX debe subir la experiencia y dejar los gastados como los calcula el juego.
+        let cambios: HashMap<String, f64> = [(c.clave.clone(), 10.0), ("pj/0/nuevo/RationPack".to_string(), 5.0)].into();
         let (nuevo, hecho) = aplicar(Perfil::PriceForFreedom, &b, &cambios, None).unwrap();
         println!("{hecho:?}");
         let f2 = leer(Perfil::PriceForFreedom, &nuevo, None).unwrap();
-        assert_eq!(f2.secciones[0].campos.iter().find(|x| x.clave == c.clave).unwrap().valor, -20.0);
+        assert_eq!(f2.secciones[0].campos.iter().find(|x| x.clave == c.clave).unwrap().valor, 10.0);
+        let g = pff::Guardado::leer(&nuevo).unwrap();
+        let pj = &g.estado["characters"]["values"][0];
+        let suma: f64 = pj["skills"].as_array().unwrap().iter().map(|s| s["levelPointsSpent"].as_f64().unwrap()).sum();
+        assert_eq!(pj["skillLevelPointsSpent"].as_f64().unwrap(), suma, "gastados = suma, como el juego");
+        // Simula lo que hace el juego al comprar una habilidad de coste 2: recalcula gastados = suma + 2.
+        let nivel = (pj["experience"].as_f64().unwrap() / 100.0).floor() + 1.0;
+        let libres_tras_comprar = nivel - (suma + 2.0) + 3.0 - 1.0;
+        assert_eq!(libres_tras_comprar, 8.0, "tras gastar 2 quedan 8, no 0");
+        assert!(pj["items"].as_array().unwrap().iter().any(|x| x["itemId"] == "RationPack" && x["itemStack"] == 5));
     }
 }
