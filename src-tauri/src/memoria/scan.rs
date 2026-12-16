@@ -335,6 +335,97 @@ mod win {
     }
 }
 
+#[cfg(target_os = "linux")]
+pub use linux::LinuxProcess;
+
+/// CAZU (Linux): lo mismo que `WinProcess`, pero con /proc/<pid>/maps para ver las zonas
+/// y process_vm_readv / process_vm_writev para leer y escribir (como scanmem o GameConqueror).
+/// Funciona también con juegos de Windows abiertos con Proton o Wine.
+#[cfg(target_os = "linux")]
+mod linux {
+    use super::{Memory, Region};
+
+    #[repr(C)]
+    struct IoVec {
+        base: *mut core::ffi::c_void,
+        len: usize,
+    }
+    extern "C" {
+        fn process_vm_readv(pid: i32, local: *const IoVec, liovcnt: u64, remote: *const IoVec, riovcnt: u64, flags: u64) -> isize;
+        fn process_vm_writev(pid: i32, local: *const IoVec, liovcnt: u64, remote: *const IoVec, riovcnt: u64, flags: u64) -> isize;
+    }
+
+    pub struct LinuxProcess {
+        pub pid: u32,
+    }
+
+    impl LinuxProcess {
+        pub fn open(pid: u32) -> Result<Self, String> {
+            if !std::path::Path::new(&format!("/proc/{pid}")).exists() {
+                return Err("Ese juego ya no está abierto".into());
+            }
+            let p = Self { pid };
+            // Prueba de permiso: leer un byte de la primera zona.
+            if let Some(r) = p.regions().first() {
+                let mut b = [0u8; 1];
+                if !p.read(r.base, &mut b) {
+                    return Err("Linux no me deja leer la memoria del juego. Abre una terminal y escribe:\n\
+                        sudo sysctl kernel.yama.ptrace_scope=0\n(vuelve a la normalidad al reiniciar). Más detalles en LEEME_LINUX.md".into());
+                }
+            }
+            Ok(p)
+        }
+        /// true mientras el proceso siga vivo (y no sea un zombi).
+        pub fn vivo(&self) -> bool {
+            match std::fs::read_to_string(format!("/proc/{}/stat", self.pid)) {
+                Ok(s) => !s.rsplit(')').next().unwrap_or("").trim_start().starts_with('Z'),
+                Err(_) => false,
+            }
+        }
+    }
+
+    impl Memory for LinuxProcess {
+        fn regions(&self) -> Vec<Region> {
+            let Ok(maps) = std::fs::read_to_string(format!("/proc/{}/maps", self.pid)) else { return vec![] };
+            let mut out = Vec::new();
+            for l in maps.lines() {
+                let mut c = l.split_whitespace();
+                let (Some(rango), Some(perm)) = (c.next(), c.next()) else { continue };
+                // Igual que en Windows: solo memoria privada en la que se escribe (montón y
+                // zonas anónimas), sin archivos mapeados ni la pila de las librerías.
+                let b = perm.as_bytes();
+                if b.len() < 4 || b[0] != b'r' || b[1] != b'w' || b[3] != b'p' {
+                    continue;
+                }
+                let ruta = c.nth(3).unwrap_or("");
+                if ruta.starts_with('/') || ruta.starts_with("[v") {
+                    continue;
+                }
+                let Some((a, z)) = rango.split_once('-') else { continue };
+                let (Ok(a), Ok(z)) = (u64::from_str_radix(a, 16), u64::from_str_radix(z, 16)) else { continue };
+                if z > a {
+                    out.push(Region { base: a, size: z - a });
+                }
+            }
+            out
+        }
+
+        fn read(&self, addr: u64, buf: &mut [u8]) -> bool {
+            let local = IoVec { base: buf.as_mut_ptr().cast(), len: buf.len() };
+            let remota = IoVec { base: addr as *mut _, len: buf.len() };
+            let n = unsafe { process_vm_readv(self.pid as i32, &local, 1, &remota, 1, 0) };
+            n == buf.len() as isize
+        }
+
+        fn write(&self, addr: u64, data: &[u8]) -> bool {
+            let local = IoVec { base: data.as_ptr() as *mut _, len: data.len() };
+            let remota = IoVec { base: addr as *mut _, len: data.len() };
+            let n = unsafe { process_vm_writev(self.pid as i32, &local, 1, &remota, 1, 0) };
+            n == data.len() as isize
+        }
+    }
+}
+
 /// Memoria falsa para pruebas y para la demo de la interfaz.
 pub struct FakeMemory {
     pub base: u64,

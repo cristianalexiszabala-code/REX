@@ -555,3 +555,20 @@
     if (zona && puede(zona, dy)) { zona.scrollBy({ top: dy, behavior: "auto" }); e.preventDefault(); }
   }, { passive: false, capture: true });
 })();
+// REX · enganche de las ideas «¿Qué me falta?» (8.3) y «Lo que REX cambió» (5.1) · Firmado: CAZU
+// Pegar AL FINAL de ui/integracion.js (o cargar como archivo aparte después de integracion.js).
+// Usa las variables de app.js: invoke, aviso, COMANDOS, JUEGOS, chCarpeta, chArchivo, chPaquete.
+(() => {
+  const inv = (c, a) => (window.rexInvoke ? window.rexInvoke(c, a) : invoke(c, a));
+  const escuchar = (window.__TAURI__ && window.__TAURI__.event) ? window.__TAURI__.event.listen : null;
+  if (window.RexQueFalta) RexQueFalta.conectar({
+    invoke: inv, aviso, comandos: COMANDOS,
+    actual: () => ({ carpeta: chCarpeta, archivo: chArchivo, paquete: chPaquete }),
+  });
+  if (window.RexHistorial) RexHistorial.conectar({
+    invoke: inv, listen: escuchar, aviso, comandos: COMANDOS, menu: true,
+    juegos: () => JUEGOS,
+    // Después de deshacer, refresca lo que esté abierto (partidas de Cheats y la biblioteca).
+    alDeshacer: () => { try { if (chCarpeta) cargarPartidas(chArchivo); } catch (_) {} },
+  });
+})();

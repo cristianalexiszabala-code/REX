@@ -228,6 +228,9 @@ pub async fn seguridad_analizar(app: AppHandle, carpeta: String) -> Result<Infor
 pub async fn seguridad_defender(carpeta: String) -> Result<serde_json::Value, String> {
     let p = PathBuf::from(&carpeta);
     if !p.is_dir() { return Err("No encuentro esa carpeta".into()); }
+    #[cfg(target_os = "linux")]
+    return clamav(p).await;
+    #[allow(unreachable_code)]
     let base = std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into());
     let mp = PathBuf::from(base).join("Windows Defender").join("MpCmdRun.exe");
     if !mp.exists() { return Ok(serde_json::json!({"estado": "sin-defender"})); }
@@ -255,12 +258,40 @@ pub async fn seguridad_defender(carpeta: String) -> Result<serde_json::Value, St
     Ok(serde_json::json!({"estado": estado, "amenazas": amenazas}))
 }
 
+/// CAZU (Linux): en vez de Defender usa ClamAV (clamscan) si está instalado, también
+/// en modo «solo informar»: nunca borra ni mueve nada.
+#[cfg(target_os = "linux")]
+async fn clamav(p: PathBuf) -> Result<serde_json::Value, String> {
+    let hay = std::env::var_os("PATH").is_some_and(|ps| std::env::split_paths(&ps).any(|d| d.join("clamscan").is_file()));
+    if !hay {
+        return Ok(serde_json::json!({"estado": "sin-defender", "nota": "En Linux REX usa ClamAV: sudo apt install clamav"}));
+    }
+    let salida = tauri::async_runtime::spawn_blocking(move || {
+        std::process::Command::new("clamscan").args(["-r", "--infected", "--no-summary"]).arg(&p).output()
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| format!("No pude abrir ClamAV: {e}"))?;
+    let texto = String::from_utf8_lossy(&salida.stdout).into_owned();
+    let estado = match salida.status.code() { Some(0) => "limpio", Some(1) => "amenaza", _ => "error" };
+    let amenazas: Vec<String> = texto.lines().filter(|l| l.ends_with("FOUND")).map(|l| l.trim().to_string()).take(20).collect();
+    Ok(serde_json::json!({"estado": estado, "amenazas": amenazas}))
+}
+
 /// «Abrir carpeta»: muestra el archivo en el Explorador (solo dentro de la carpeta del juego).
 #[tauri::command]
 pub fn seguridad_mostrar(carpeta: String, ruta: String) -> Result<(), String> {
     let base = fs::canonicalize(&carpeta).map_err(|_| "No encuentro la carpeta del juego")?;
     let p = fs::canonicalize(base.join(&ruta)).map_err(|_| "Ese archivo ya no está")?;
     if !p.starts_with(&base) { return Err("Ruta fuera del juego".into()); }
+    #[cfg(target_os = "linux")]
+    {
+        // CAZU (Linux): abre la carpeta que contiene el archivo con el gestor de archivos.
+        let dir = if p.is_dir() { p.clone() } else { p.parent().map(Path::to_path_buf).unwrap_or(base) };
+        std::process::Command::new("xdg-open").arg(dir).spawn().map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    #[allow(unreachable_code)]
     let win = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
     let limpio = p.to_string_lossy().trim_start_matches(r"\\?\").to_string();
     std::process::Command::new(PathBuf::from(win).join("explorer.exe"))

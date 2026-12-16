@@ -117,6 +117,10 @@ fn antes_ruta(app: &AppHandle) -> Option<PathBuf> {
 
 #[tauri::command]
 pub async fn pc_analizar(app: AppHandle) -> Result<Analisis, String> {
+    #[cfg(target_os = "linux")]
+    return linux_pc::analizar(app).await;
+    #[cfg(not(target_os = "linux"))]
+    {
     let gpus = tauri::async_runtime::spawn_blocking(gpus).await.map_err(|e| e.to_string())?;
     let ram_gb = sysinfo::System::new().map(|mut s| { s.refresh_memory(); s.total_memory() as f32 / 1_073_741_824.0 }).unwrap_or(0.0);
     let enchufado = rex_monitor::Monitor::new().ok().and_then(|mut m| m.sample(None).battery).map(|b| b.plugged_in);
@@ -170,6 +174,96 @@ pub async fn pc_analizar(app: AppHandle) -> Result<Analisis, String> {
     ];
     let hay = antes_ruta(&app).is_some_and(|p| p.exists());
     Ok(Analisis { gpus, ram_gb, enchufado, revisiones: r, tecnologias, hay_cambios_para_deshacer: hay })
+    }
+}
+
+/// CAZU (Linux): la misma revisión, pero con lo que existe en Linux. Nada pide
+/// administrador: REX solo mira y explica; lo único que hace solo es liberar Ollama.
+#[cfg(target_os = "linux")]
+mod linux_pc {
+    use super::*;
+
+    fn hay(prog: &str) -> bool {
+        std::env::var_os("PATH").is_some_and(|ps| std::env::split_paths(&ps).any(|d| d.join(prog).is_file()))
+    }
+
+    pub fn gpus() -> Vec<Gpu> {
+        let mut v = Vec::new();
+        if let Some(s) = comando("lspci", &[]) {
+            for l in s.lines().filter(|l| l.contains("VGA") || l.contains("3D controller") || l.contains("Display controller")) {
+                let nombre = l.splitn(2, ": ").nth(1).unwrap_or(l).trim().to_string();
+                let n = nombre.to_lowercase();
+                let fabricante = if n.contains("amd") || n.contains("ati ") || n.contains("radeon") { "amd" } else if n.contains("nvidia") { "nvidia" } else if n.contains("intel") { "intel" } else { "otro" };
+                v.push(Gpu { rtx: n.contains("rtx"), fabricante: fabricante.into(), hz_actual: 0, hz_max: 0, nombre });
+            }
+        }
+        if v.is_empty() {
+            // Sin lspci: el fabricante sale del número de /sys/class/drm.
+            for e in std::fs::read_dir("/sys/class/drm").into_iter().flatten().flatten() {
+                let n = e.file_name().to_string_lossy().to_string();
+                if !n.starts_with("card") || n.contains('-') {
+                    continue;
+                }
+                let id = std::fs::read_to_string(e.path().join("device/vendor")).unwrap_or_default();
+                let (f, nombre) = match id.trim() {
+                    "0x1002" => ("amd", "Gráfica AMD"),
+                    "0x10de" => ("nvidia", "Gráfica NVIDIA"),
+                    "0x8086" => ("intel", "Gráfica Intel"),
+                    _ => continue,
+                };
+                v.push(Gpu { nombre: nombre.into(), fabricante: f.into(), ..Default::default() });
+            }
+        }
+        v
+    }
+
+    pub async fn analizar(app: AppHandle) -> Result<Analisis, String> {
+        let gpus = tauri::async_runtime::spawn_blocking(gpus).await.map_err(|e| e.to_string())?;
+        let ram_gb = sysinfo::System::new().map(|mut s| { s.refresh_memory(); s.total_memory() as f32 / 1_073_741_824.0 }).unwrap_or(0.0);
+        let enchufado = rex_monitor::Monitor::new().ok().and_then(|mut m| m.sample(None).battery).map(|b| b.plugged_in);
+        let mut r = Vec::new();
+        match enchufado {
+            Some(false) => r.push(rev("mejorable", "Estás con batería", "En un portátil, la gráfica rinde mucho menos sin cargador. Enchúfalo para jugar.", None, None)),
+            Some(true) => r.push(rev("ok", "Cargador conectado", "El equipo puede usar toda su potencia.", None, None)),
+            None => {}
+        }
+        let modelos = ollama_cargados().await;
+        if modelos.is_empty() {
+            r.push(rev("ok", "La IA local no ocupa memoria", "Ollama no tiene modelos cargados ahora.", None, None));
+        } else {
+            r.push(rev("mejorable", format!("Ollama ocupa memoria ({})", modelos.join(", ")), "Descargar el modelo libera varios GB para el juego; se vuelve a cargar solo al traducir.", Some("ollama"), None));
+        }
+        if hay("gamemoded") || hay("gamemoderun") {
+            r.push(rev("ok", "GameMode instalado", "Para usarlo en Steam pon en las opciones de lanzamiento del juego: gamemoderun %command%", None, None));
+        } else {
+            r.push(rev("mejorable", "GameMode no está instalado", "GameMode (de Feral) sube el rendimiento de la CPU mientras juegas. Instálalo con: sudo apt install gamemode", None, None));
+        }
+        match comando("powerprofilesctl", &["get"]).map(|s| s.trim().to_string()) {
+            Some(p) if p == "power-saver" => r.push(rev("mejorable", "Perfil de energía: ahorro", "Con el perfil de ahorro los juegos van más lentos. El acelerador «Máximo» de REX pone «performance» mientras juegas y luego lo devuelve.", None, None)),
+            Some(p) => r.push(rev("ok", format!("Perfil de energía: {p}"), "El acelerador «Máximo» de REX pone «performance» mientras juegas y luego lo devuelve.", None, None)),
+            None => r.push(rev("info", "Sin perfiles de energía", "Instala power-profiles-daemon para que el acelerador «Máximo» pueda subir la potencia mientras juegas.", None, None)),
+        }
+        if hay("mangohud") {
+            r.push(rev("ok", "MangoHud instalado", "Para ver FPS y temperaturas en el juego: mangohud %command% en Steam.", None, None));
+        } else {
+            r.push(rev("info", "Contador de FPS (MangoHud)", "Si quieres ver FPS dentro del juego: sudo apt install mangohud", None, None));
+        }
+        if !hay("wine") && !hay("umu-run") {
+            r.push(rev("info", "Juegos de Windows", "Para abrir .exe desde la biblioteca de REX instala Wine (sudo apt install wine) o usa Steam con Proton.", None, None));
+        }
+        let amd = gpus.iter().any(|g| g.fabricante == "amd");
+        let rtx = gpus.iter().any(|g| g.rtx);
+        let tecnologias = vec![
+            Tecnologia { id: "fsr", nombre: "FSR con Proton", disponible: true, que_hace: "Reescala cualquier juego de Windows en Steam: eliges una resolución menor y se ve nítido.", como: "En las opciones de lanzamiento del juego en Steam: WINE_FULLSCREEN_FSR=1 %command% (con Proton GE o Proton Experimental).".into() },
+            Tecnologia { id: "gamescope", nombre: "Gamescope", disponible: hay("gamescope"), que_hace: "Ventana especial de Valve que reescala con FSR o píxel perfecto (como Magpie en Windows).", como: if hay("gamescope") { "Opciones de lanzamiento: gamescope -F fsr -w 1280 -h 720 -f -- %command%".into() } else { "Instálalo: sudo apt install gamescope".into() } },
+            Tecnologia { id: "dlss", nombre: "DLSS", disponible: rtx, que_hace: "Reescalado con IA de NVIDIA; funciona en Proton.", como: if rtx { "Opciones de lanzamiento: PROTON_ENABLE_NVAPI=1 %command% y actívalo dentro del juego.".into() } else { "Necesita una NVIDIA RTX; usa FSR.".into() } },
+            Tecnologia { id: "lossless", nombre: "Cuadros generados (lsfg-vk)", disponible: true, que_hace: "Lleva los cuadros generados de Lossless Scaling a Linux.", como: "Necesita Lossless Scaling comprado en Steam y lsfg-vk (github.com/PancakeTAS/lsfg-vk).".into() },
+            Tecnologia { id: "afmf", nombre: "AMD Adrenalin (RSR, AFMF, HYPR-RX)", disponible: false, que_hace: "El panel de AMD solo existe en Windows.", como: if amd { "En Linux usa FSR con Proton o Gamescope, arriba.".into() } else { "Solo en Windows.".into() } },
+            Tecnologia { id: "magpie", nombre: "Magpie", disponible: false, que_hace: "Solo existe en Windows.", como: "En Linux usa Gamescope, arriba.".into() },
+        ];
+        let hay_cambios = antes_ruta(&app).is_some_and(|p| p.exists());
+        Ok(Analisis { gpus, ram_gb, enchufado, revisiones: r, tecnologias, hay_cambios_para_deshacer: hay_cambios })
+    }
 }
 
 /// Valores anteriores, para deshacer.
@@ -181,6 +275,7 @@ struct Antes {
 
 #[tauri::command]
 pub async fn pc_optimizar(app: AppHandle, acciones: Vec<String>) -> Result<Vec<String>, String> {
+    let pedidas: Vec<String> = acciones.iter().filter(|a| *a == "ventana" || *a == "dvr").cloned().collect();
     let ruta = antes_ruta(&app).ok_or("Sin carpeta de datos")?;
     let mut antes: Antes = std::fs::read(&ruta).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let mut hecho = Vec::new();
@@ -220,6 +315,20 @@ pub async fn pc_optimizar(app: AppHandle, acciones: Vec<String>) -> Result<Vec<S
         let _ = std::fs::create_dir_all(ruta.parent().unwrap());
         std::fs::write(&ruta, serde_json::to_vec(&antes).unwrap()).map_err(|e| e.to_string())?;
     }
+    if !pedidas.is_empty() && !hecho.is_empty() {
+        let mut detalles = hecho.clone();
+        detalles.push(format!("acciones:{}", pedidas.join(",")));
+        crate::historial::anotar(
+            &app,
+            crate::historial::Nueva {
+                tipo: "pc",
+                carpeta: String::new(),
+                resumen: "Optimizar para mi PC (ajustes de Windows)".into(),
+                detalles,
+                reversa: crate::historial::Reversa::PcVolver,
+            },
+        );
+    }
     Ok(hecho)
 }
 
@@ -246,6 +355,23 @@ pub fn pc_deshacer(app: AppHandle) -> Result<Vec<String>, String> {
         }
     }
     let _ = std::fs::remove_file(&ruta);
+    let mut acciones = Vec::new();
+    if antes.ventana.is_some() {
+        acciones.push("ventana".to_string());
+    }
+    if antes.dvr.is_some() {
+        acciones.push("dvr".to_string());
+    }
+    crate::historial::anotar(
+        &app,
+        crate::historial::Nueva {
+            tipo: "pc",
+            carpeta: String::new(),
+            resumen: "Ajustes de Windows: como estaban".into(),
+            detalles: hecho.clone(),
+            reversa: crate::historial::Reversa::PcPoner { acciones },
+        },
+    );
     Ok(hecho)
 }
 
@@ -261,6 +387,9 @@ pub fn abrir_ajuste(uri: String) -> Result<(), String> {
     ];
     if !PERMITIDOS.contains(&uri.as_str()) {
         return Err("Ajuste no permitido".into());
+    }
+    if cfg!(target_os = "linux") {
+        return Err("Ese es un ajuste de Windows; en Linux no existe".into());
     }
     Command::new("explorer.exe").arg(&uri).spawn().map(|_| ()).map_err(|e| format!("No pude abrir Configuración: {e}"))
 }
@@ -592,6 +721,16 @@ pub async fn optiscaler_instalar(app: AppHandle, exe: String) -> Result<String, 
     // El manifiesto se escribe siempre, así «Quitar» puede deshacer incluso una instalación a medias.
     std::fs::write(carpeta.join(MANIFIESTO), serde_json::to_vec_pretty(&m).unwrap()).map_err(|e| e.to_string())?;
     resultado?;
+    crate::historial::anotar(
+        &app,
+        crate::historial::Nueva {
+            tipo: "optiscaler",
+            carpeta: exe.parent().map(|p| p.display().to_string()).unwrap_or_default(),
+            resumen: format!("OptiScaler {version} instalado"),
+            detalles: vec![exe.display().to_string()],
+            reversa: crate::historial::Reversa::OptiQuitar { exe: exe.display().to_string() },
+        },
+    );
     Ok(format!("OptiScaler {version} instalado como {proxy}. En el juego elige DLSS, XeSS o FSR y pulsa Inicio (Home) para abrir su menú y escoger FSR 3.1."))
 }
 
@@ -616,6 +755,9 @@ pub fn optiscaler_quitar_sync(exe: String) -> Result<String, String> {
 /* ---------------- Magpie y Lossless Scaling ---------------- */
 
 pub fn buscar_magpie() -> Option<PathBuf> {
+    if cfg!(target_os = "linux") {
+        return None; // CAZU: Magpie es solo de Windows (en Linux: Gamescope).
+    }
     let mut c: Vec<PathBuf> = Vec::new();
     for v in ["LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"] {
         if let Ok(b) = std::env::var(v) {
@@ -630,6 +772,9 @@ pub fn buscar_magpie() -> Option<PathBuf> {
 }
 
 pub fn buscar_lossless() -> Option<PathBuf> {
+    if cfg!(target_os = "linux") {
+        return None; // CAZU: en Linux se usa con lsfg-vk desde Steam, no se abre el .exe.
+    }
     let base = std::env::var("ProgramFiles(x86)").ok()?;
     let p = PathBuf::from(base).join(r"Steam\steamapps\common\Lossless Scaling\LosslessScaling.exe");
     p.is_file().then_some(p)
@@ -808,8 +953,20 @@ pub async fn juego_reescalado(exe: String) -> Result<Reescalado, String> {
 }
 
 #[tauri::command]
-pub async fn optiscaler_quitar(exe: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || optiscaler_quitar_sync(exe))
+pub async fn optiscaler_quitar(app: AppHandle, exe: String) -> Result<String, String> {
+    let x = exe.clone();
+    let m = tauri::async_runtime::spawn_blocking(move || optiscaler_quitar_sync(x))
         .await
-        .map_err(|e| format!("Fallo interno: {e}"))?
+        .map_err(|e| format!("Fallo interno: {e}"))??;
+    crate::historial::anotar(
+        &app,
+        crate::historial::Nueva {
+            tipo: "optiscaler",
+            carpeta: std::path::Path::new(&exe).parent().map(|p| p.display().to_string()).unwrap_or_default(),
+            resumen: "OptiScaler quitado".into(),
+            detalles: vec![exe.clone()],
+            reversa: crate::historial::Reversa::OptiPoner { exe },
+        },
+    );
+    Ok(m)
 }

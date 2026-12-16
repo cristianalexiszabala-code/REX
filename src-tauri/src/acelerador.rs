@@ -128,6 +128,68 @@ async fn descargar_ollama() -> Vec<String> {
     hechos
 }
 
+/// CAZU (Linux): el «plan de energía» es el perfil de power-profiles-daemon
+/// (powerprofilesctl: power-saver / balanced / performance). Si no está instalado,
+/// el modo máximo avisa y deja todo como estaba.
+#[cfg(target_os = "linux")]
+fn powercfg(args: &[&str]) -> Option<String> {
+    let mut c = Command::new("powerprofilesctl");
+    match args {
+        ["/getactivescheme"] => c.arg("get"),
+        ["/setactive", "SCHEME_MIN"] => c.args(["set", "performance"]),
+        ["/setactive", plan] => c.args(["set", plan]),
+        _ => return None,
+    };
+    let out = c.output().ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+#[cfg(target_os = "linux")]
+fn plan_activo() -> Option<String> {
+    powercfg(&["/getactivescheme"]).filter(|p| !p.is_empty())
+}
+
+/// CAZU (Linux): cómo abrir el juego. Los nativos se abren tal cual; los .exe de
+/// Windows con Wine (o umu-run de Proton si está instalado).
+#[cfg(target_os = "linux")]
+fn comando_juego(exe: &str) -> Result<Command, String> {
+    let bajo = exe.to_lowercase();
+    if bajo.ends_with(".exe") {
+        let hay = |p: &str| std::env::var_os("PATH").is_some_and(|ps| std::env::split_paths(&ps).any(|d| d.join(p).is_file()));
+        for lanzador in ["umu-run", "wine"] {
+            if hay(lanzador) {
+                let mut c = Command::new(lanzador);
+                c.arg(exe);
+                return Ok(c);
+            }
+        }
+        return Err("Este juego es de Windows. Para abrirlo en Linux instala Wine \
+            (sudo apt install wine) o agrégalo a Steam como «juego ajeno» con Proton.".into());
+    }
+    if bajo.ends_with(".sh") {
+        let mut c = Command::new("sh");
+        c.arg(exe);
+        return Ok(c);
+    }
+    // Asegura el permiso de ejecución (al descomprimir a veces se pierde).
+    use std::os::unix::fs::PermissionsExt;
+    if let Ok(m) = std::fs::metadata(exe) {
+        let mut p = m.permissions();
+        if p.mode() & 0o100 == 0 {
+            p.set_mode(p.mode() | 0o755);
+            let _ = std::fs::set_permissions(exe, p);
+        }
+    }
+    Ok(Command::new(exe))
+}
+#[cfg(not(target_os = "linux"))]
+fn comando_juego(exe: &str) -> Result<Command, String> {
+    Ok(Command::new(exe))
+}
+
+#[cfg(not(target_os = "linux"))]
 fn powercfg(args: &[&str]) -> Option<String> {
     let mut c = Command::new("powercfg");
     c.args(args);
@@ -140,6 +202,7 @@ fn powercfg(args: &[&str]) -> Option<String> {
 }
 
 /// GUID del plan de energía activo (para poder volver a él).
+#[cfg(not(target_os = "linux"))]
 fn plan_activo() -> Option<String> {
     let texto = powercfg(&["/getactivescheme"])?;
     texto
@@ -223,7 +286,11 @@ async fn lanzar(
         diario.push(if en_maximo {
             "Energía: plan «Alto rendimiento» activado".into()
         } else {
-            "Energía: Windows no dejó cambiar el plan (se deja como estaba)".into()
+            if cfg!(target_os = "linux") {
+                "Energía: no pude poner el perfil «performance» (instala power-profiles-daemon); se deja como estaba".into()
+            } else {
+                "Energía: Windows no dejó cambiar el plan (se deja como estaba)".into()
+            }
         });
     }
     let deshacer_tr = move |app: &AppHandle| {
@@ -238,7 +305,17 @@ async fn lanzar(
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_default();
-    let mut hijo = match Command::new(&exe).current_dir(&carpeta).spawn() {
+    let mut cmd = match comando_juego(&exe) {
+        Ok(c) => c,
+        Err(e) => {
+            if en_maximo {
+                bajar_de_maximo(&app);
+            }
+            deshacer_tr(&app);
+            return Err(e);
+        }
+    };
+    let mut hijo = match cmd.current_dir(&carpeta).spawn() {
         Ok(h) => h,
         Err(e) => {
             if en_maximo {
@@ -252,7 +329,11 @@ async fn lanzar(
         diario.push(if prioridad_alta(&hijo) {
             "Prioridad del juego: por encima de lo normal".into()
         } else {
-            "Prioridad: Windows no la dejó cambiar".into()
+            if cfg!(target_os = "linux") {
+                "Prioridad: en Linux no se cambia sin permisos de administrador (se deja normal)".into()
+            } else {
+                "Prioridad: Windows no la dejó cambiar".into()
+            }
         });
     }
     let foco = perfil != "normal";

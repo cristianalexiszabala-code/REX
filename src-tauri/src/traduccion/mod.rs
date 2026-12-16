@@ -604,12 +604,24 @@ pub async fn traduccion_aplicar(
         return Err("Espera a que termine (o cancela) la traducción antes de aplicarla".into());
     }
     let mem = ruta_memoria(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
+    let (c, o, d) = (carpeta.clone(), origen.clone(), destino.clone());
+    let m = tauri::async_runtime::spawn_blocking(move || {
         let data = data_de(&carpeta)?;
         aplicar_en(&data, &Memoria::abrir(&mem)?, &origen, &destino)
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())??;
+    crate::historial::anotar(
+        &app,
+        crate::historial::Nueva {
+            tipo: "traduccion",
+            carpeta: c.clone(),
+            resumen: format!("Traducción aplicada ({} → {})", o, d),
+            detalles: vec![m.clone(), format!("idiomas:{o}>{d}")],
+            reversa: crate::historial::Reversa::TraduccionQuitar { carpeta: c },
+        },
+    );
+    Ok(m)
 }
 
 fn aplicar_en(data: &Path, m: &Memoria, origen: &str, destino: &str) -> Result<String, String> {
@@ -642,7 +654,8 @@ pub async fn traduccion_deshacer(app: AppHandle, carpeta: String) -> Result<Stri
     if app.state::<Control>().corriendo.load(Ordering::SeqCst) {
         return Err("Espera a que termine (o cancela) la traducción".into());
     }
-    tauri::async_runtime::spawn_blocking(move || {
+    let c = carpeta.clone();
+    let m = tauri::async_runtime::spawn_blocking(move || {
         let data = data_de(&carpeta)?;
         let respaldo = respaldo_de(&data);
         if !respaldo.is_dir() {
@@ -653,7 +666,18 @@ pub async fn traduccion_deshacer(app: AppHandle, carpeta: String) -> Result<Stri
         Ok("El juego volvió a su idioma original.".to_string())
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())??;
+    crate::historial::anotar(
+        &app,
+        crate::historial::Nueva {
+            tipo: "traduccion",
+            carpeta: c.clone(),
+            resumen: "Traducción quitada (idioma original)".into(),
+            detalles: vec![m.clone()],
+            reversa: crate::historial::Reversa::TraduccionPoner { carpeta: c, origen: None, destino: None },
+        },
+    );
+    Ok(m)
 }
 
 #[cfg(test)]

@@ -25,7 +25,9 @@ base64 = "0.22"
 regex = "1"
 lz-str = "0.2"
 flate2 = "1"
-fxtranslate = { version = "0.5", features = ["net", "threads"] }
+# CAZU: en Windows va con "fast" (igual que antes). En Linux "lean-embed" no compila
+# (MOTORES no es Send), así que allí se usa gemmology (SIMD) + mmap sin lean-embed.
+fxtranslate = { version = "0.5", default-features = false, features = ["net", "threads", "gemmology", "mmap"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 tokio = { version = "1", features = ["time", "macros"] }
 tauri-plugin-store = "2"
@@ -42,7 +44,12 @@ object = { version = "0.41", default-features = false, features = ["read_core", 
 tokio = { version = "1", features = ["time", "rt"] }
 
 [target.'cfg(windows)'.dependencies]
+fxtranslate = { version = "0.5", features = ["fast"] }
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_Memory", "Win32_System_Diagnostics_Debug", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+
+# CAZU (Linux): tecla Insert global para el menú de trucos.
+[target.'cfg(target_os = "linux")'.dependencies]
+tauri-plugin-global-shortcut = "2"
 
 [profile.release]
 opt-level = 3

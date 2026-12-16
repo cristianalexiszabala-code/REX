@@ -127,6 +127,13 @@ impl Monitor {
         if !engines.is_empty() {
             snap.gpu_percent = Some(gpu_usage(&engines, None));
         }
+        #[cfg(target_os = "linux")]
+        {
+            let (uso, vram, gtt) = gpu_linux();
+            snap.gpu_percent = uso;
+            snap.gpu_dedicated_bytes = vram;
+            snap.gpu_shared_bytes = gtt;
+        }
 
         if let Some(pid) = game_pid {
             let p = Pid::from_u32(pid);
@@ -183,9 +190,61 @@ fn battery() -> Option<Battery> {
     })
 }
 
-#[cfg(not(windows))]
+/// CAZU (Linux): batería desde /sys/class/power_supply.
+#[cfg(target_os = "linux")]
+fn battery() -> Option<Battery> {
+    let mut bat = None;
+    let mut red = None;
+    for e in std::fs::read_dir("/sys/class/power_supply").ok()?.flatten() {
+        let d = e.path();
+        let tipo = std::fs::read_to_string(d.join("type")).unwrap_or_default();
+        match tipo.trim() {
+            "Battery" if bat.is_none() => {
+                bat = Some(std::fs::read_to_string(d.join("capacity")).ok().and_then(|c| c.trim().parse::<u8>().ok()).filter(|p| *p <= 100));
+            }
+            "Mains" | "USB" => {
+                if std::fs::read_to_string(d.join("online")).is_ok_and(|o| o.trim() == "1") {
+                    red = Some(true);
+                } else if red.is_none() {
+                    red = Some(false);
+                }
+            }
+            _ => {}
+        }
+    }
+    let percent = bat?;
+    Some(Battery { plugged_in: red.unwrap_or(false), percent })
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 fn battery() -> Option<Battery> {
     None
+}
+
+/// CAZU (Linux): uso de la GPU que da el driver (AMD amdgpu e Intel xe lo exponen en
+/// gpu_busy_percent) y memoria de vídeo usada. NVIDIA no lo pone en /sys: queda vacío.
+#[cfg(target_os = "linux")]
+fn gpu_linux() -> (Option<f32>, Option<u64>, Option<u64>) {
+    let mut uso: Option<f32> = None;
+    let (mut vram, mut gtt) = (None, None);
+    for e in std::fs::read_dir("/sys/class/drm").into_iter().flatten().flatten() {
+        let n = e.file_name().to_string_lossy().to_string();
+        if !n.starts_with("card") || n.contains('-') {
+            continue;
+        }
+        let d = e.path().join("device");
+        let leer = |f: &str| std::fs::read_to_string(d.join(f)).ok().and_then(|t| t.trim().parse::<u64>().ok());
+        if let Some(p) = leer("gpu_busy_percent") {
+            uso = Some(uso.unwrap_or(0.0).max(p as f32));
+        }
+        if let Some(v) = leer("mem_info_vram_used") {
+            vram = Some(vram.unwrap_or(0) + v);
+        }
+        if let Some(g) = leer("mem_info_gtt_used") {
+            gtt = Some(gtt.unwrap_or(0) + g);
+        }
+    }
+    (uso, vram, gtt)
 }
 
 #[cfg(windows)]

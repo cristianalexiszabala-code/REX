@@ -169,6 +169,14 @@ pub async fn actualizacion_buscar(app: AppHandle) -> Result<Value, String> {
 /// Baja el instalador de la versión encontrada, lo verifica y lo abre. REX se cierra al final.
 #[tauri::command]
 pub async fn actualizacion_instalar(app: AppHandle) -> Result<(), String> {
+    // CAZU (Linux): el instalador es de Windows. En Linux se abre la página de la
+    // versión para bajar el AppImage o el .deb nuevo.
+    #[cfg(target_os = "linux")]
+    {
+        actualizacion_pagina(app)?;
+        return Err("En Linux abrí la página de la versión nueva: baja el AppImage o el .deb".into());
+    }
+    #[allow(unreachable_code)]
     if BAJANDO.swap(true, Ordering::SeqCst) {
         return Err("La actualización ya se está descargando".into());
     }

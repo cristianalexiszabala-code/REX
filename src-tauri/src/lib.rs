@@ -15,6 +15,8 @@ mod monitor;
 mod motores;
 mod optimizar;
 mod foco;
+mod historial;
+mod que_falta;
 mod modmenu;
 mod memoria;
 mod actualizador;
@@ -24,8 +26,11 @@ mod voz;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_store::Builder::new().build())
+    let b = tauri::Builder::default();
+    // CAZU (Linux): plugin para la tecla Insert global del menú de trucos.
+    #[cfg(target_os = "linux")]
+    let b = b.plugin(tauri_plugin_global_shortcut::Builder::new().build());
+    b.plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .manage(biblioteca::Estado(std::sync::Mutex::new(())))
         .manage(traduccion::Control::default())
@@ -93,6 +98,9 @@ pub fn run() {
             voz::voz_estado,
             voz::voz_descargar,
             voz::voz_decir,
+            historial::historial_listar,
+            historial::historial_deshacer,
+            que_falta::que_falta,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar REX");

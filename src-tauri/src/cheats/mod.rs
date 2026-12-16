@@ -170,6 +170,7 @@ pub struct Resultado {
 /// Escribe los cambios: copia de seguridad → cambiar → comprobar que se puede volver a leer → reemplazar.
 #[tauri::command]
 pub fn cheats_guardar(
+    app: tauri::AppHandle,
     carpeta: String,
     archivo: String,
     cambios: Cambios,
@@ -190,10 +191,35 @@ pub fn cheats_guardar(
     let tmp = ruta.with_extension("rextmp");
     fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
     fs::rename(&tmp, &ruta).map_err(|e| e.to_string())?;
+    anotar_cheat(&app, &carpeta, &archivo, &ruta, &copia, &hecho);
     Ok(Resultado {
         cambios: hecho,
         copia: copia.file_name().unwrap().to_string_lossy().into_owned(),
     })
+}
+
+/// Historial (idea 5.1): anota el cambio de una partida con su copia, para poder deshacerlo.
+fn anotar_cheat(app: &tauri::AppHandle, carpeta: &str, archivo: &str, ruta: &Path, copia: &Path, hecho: &[String]) {
+    crate::historial::anotar(
+        app,
+        crate::historial::Nueva {
+            tipo: "cheat",
+            carpeta: carpeta.to_string(),
+            resumen: format!(
+                "Cheats en {}: {} {}",
+                archivo,
+                hecho.len(),
+                if hecho.len() == 1 { "cambio" } else { "cambios" }
+            ),
+            detalles: hecho.to_vec(),
+            reversa: crate::historial::Reversa::Archivos {
+                copias: vec![crate::historial::Copia {
+                    archivo: ruta.display().to_string(),
+                    copia: copia.display().to_string(),
+                }],
+            },
+        },
+    );
 }
 
 fn perfil_de(carpeta: &str) -> Result<(std::path::PathBuf, perfiles::Perfil), String> {
@@ -211,6 +237,7 @@ pub fn cheats_ficha_sync(carpeta: String, archivo: String) -> Result<perfiles::F
 }
 
 pub fn cheats_ficha_guardar_sync(
+    app: tauri::AppHandle,
     carpeta: String,
     archivo: String,
     cambios: std::collections::HashMap<String, f64>,
@@ -226,6 +253,7 @@ pub fn cheats_ficha_guardar_sync(
     let tmp = ruta.with_extension("rextmp");
     fs::write(&tmp, nuevo).map_err(|e| e.to_string())?;
     fs::rename(&tmp, &ruta).map_err(|e| e.to_string())?;
+    anotar_cheat(&app, &carpeta, &archivo, &ruta, &copia, &hecho);
     Ok(Resultado {
         cambios: hecho,
         copia: copia.file_name().unwrap().to_string_lossy().into_owned(),
@@ -234,13 +262,31 @@ pub fn cheats_ficha_guardar_sync(
 
 /// Vuelve a poner la copia más reciente del guardado.
 #[tauri::command]
-pub fn cheats_deshacer(carpeta: String, archivo: String) -> Result<String, String> {
+pub fn cheats_deshacer(app: tauri::AppHandle, carpeta: String, archivo: String) -> Result<String, String> {
     let save = match paquete(&carpeta)? {
         Paquete::RpgMaker(s, _) => s,
         Paquete::Perfil(d, _) => d,
     };
     let ruta = ruta_guardado(&save, &archivo)?;
     let c = rpgmaker::ultima_copia(&save, &archivo).ok_or("No hay copias de este guardado")?;
+    // Historial: copia de lo actual en rex_copias/historial (no afecta a «Deshacer último»).
+    if let Ok(actual) = crate::historial::nucleo::copiar(&ruta) {
+        crate::historial::anotar(
+            &app,
+            crate::historial::Nueva {
+                tipo: "cheat",
+                carpeta: carpeta.clone(),
+                resumen: format!("{archivo}: vuelta al guardado anterior (Deshacer último)"),
+                detalles: vec![],
+                reversa: crate::historial::Reversa::Archivos {
+                    copias: vec![crate::historial::Copia {
+                        archivo: ruta.display().to_string(),
+                        copia: actual.display().to_string(),
+                    }],
+                },
+            },
+        );
+    }
     fs::copy(&c, &ruta).map_err(|e| e.to_string())?;
     fs::remove_file(&c).map_err(|e| e.to_string())?;
     Ok("El guardado volvió a como estaba antes del último cambio.".into())
@@ -254,8 +300,8 @@ pub async fn cheats_ficha(carpeta: String, archivo: String) -> Result<perfiles::
 }
 
 #[tauri::command]
-pub async fn cheats_ficha_guardar(carpeta: String, archivo: String, cambios: std::collections::HashMap<String, f64>) -> Result<Resultado, String> {
-    tauri::async_runtime::spawn_blocking(move || cheats_ficha_guardar_sync(carpeta, archivo, cambios))
+pub async fn cheats_ficha_guardar(app: tauri::AppHandle, carpeta: String, archivo: String, cambios: std::collections::HashMap<String, f64>) -> Result<Resultado, String> {
+    tauri::async_runtime::spawn_blocking(move || cheats_ficha_guardar_sync(app, carpeta, archivo, cambios))
         .await
         .map_err(|e| format!("Fallo interno: {e}"))?
 }

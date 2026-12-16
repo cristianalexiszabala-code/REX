@@ -91,6 +91,7 @@ pub fn desactivar() -> usize {
 #[cfg(test)]
 mod pruebas {
     #[test]
+    #[cfg(windows)] // CAZU: usa cmd.exe
     fn eficiencia_en_un_proceso_propio() {
         // Lanza un proceso inofensivo, lo pone en eficiencia y lo devuelve.
         let mut h = std::process::Command::new("cmd").args(["/C", "ping -n 3 127.0.0.1 >NUL"]).spawn().unwrap();

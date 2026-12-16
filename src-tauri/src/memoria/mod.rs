@@ -12,9 +12,11 @@ use tauri::{AppHandle, Emitter, Manager};
 
 #[cfg(windows)]
 type Proceso = scan::WinProcess;
+#[cfg(target_os = "linux")]
+type Proceso = scan::LinuxProcess;
 
 struct Sesion {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     proc: Arc<Proceso>,
     pid: u32,
     nombre: String,
@@ -69,7 +71,7 @@ pub fn mem_procesos() -> Vec<ProcesoInfo> {
     let Ok(mut s) = System::new() else { return vec![] };
     s.refresh_processes(ProcessesToUpdate::All, true);
     let propio = std::process::id();
-    const SISTEMA: &[&str] = &["explorer.exe", "msedgewebview2.exe", "svchost.exe", "dwm.exe", "rex.exe", "chrome.exe", "msedge.exe", "firefox.exe", "discord.exe", "code.exe", "claude.exe"];
+    const SISTEMA: &[&str] = &["rex", "xorg", "xwayland", "gnome-shell", "plasmashell", "kwin_wayland", "kwin_x11", "webkitwebprocess", "webkitnetworkprocess", "firefox", "chrome", "chromium", "code", "steamwebhelper", "wineserver", "explorer.exe", "msedgewebview2.exe", "svchost.exe", "dwm.exe", "rex.exe", "chrome.exe", "msedge.exe", "firefox.exe", "discord.exe", "code.exe", "claude.exe"];
     let mut v: Vec<ProcesoInfo> = s
         .processes()
         .iter()
@@ -84,7 +86,7 @@ pub fn mem_procesos() -> Vec<ProcesoInfo> {
 
 #[tauri::command]
 pub fn mem_abrir(app: AppHandle, estado: tauri::State<EstadoMemoria>, pid: u32, nombre: String) -> Result<String, String> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     {
         let proc = Arc::new(Proceso::open(pid)?);
         iniciar_tecla(&app);
@@ -92,7 +94,7 @@ pub fn mem_abrir(app: AppHandle, estado: tauri::State<EstadoMemoria>, pid: u32, 
         estado.congelados.lock().unwrap_or_else(|e| e.into_inner()).entries.clear();
         Ok(format!("Conectado a {nombre}"))
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = (app, estado, pid, nombre);
         Err("Solo en Windows".into())
@@ -119,7 +121,7 @@ struct Avance {
 #[tauri::command]
 pub async fn mem_buscar(app: AppHandle, valor_buscado: f64, tipo_valor: String) -> Result<Resultado, String> {
     let t = tipo(&tipo_valor)?;
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     {
         let proc = {
             let e = app.state::<EstadoMemoria>();
@@ -145,7 +147,7 @@ pub async fn mem_buscar(app: AppHandle, valor_buscado: f64, tipo_valor: String) 
         }
         Ok(r)
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = (app, valor_buscado, t);
         Err("Solo en Windows".into())
@@ -155,7 +157,7 @@ pub async fn mem_buscar(app: AppHandle, valor_buscado: f64, tipo_valor: String) 
 /// Siguiente búsqueda: "exacto" (con valor), "subio", "bajo", "cambio", "igual".
 #[tauri::command]
 pub async fn mem_siguiente(app: AppHandle, filtro: String, valor_buscado: Option<f64>) -> Result<Resultado, String> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     {
         let (proc, mut sc) = {
             let e = app.state::<EstadoMemoria>();
@@ -184,7 +186,7 @@ pub async fn mem_siguiente(app: AppHandle, filtro: String, valor_buscado: Option
         }
         Ok(r)
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = (app, filtro, valor_buscado);
         Err("Solo en Windows".into())
@@ -200,7 +202,7 @@ fn direccion(d: &str) -> Result<u64, String> {
 pub fn mem_poner(estado: tauri::State<EstadoMemoria>, dir: String, valor_nuevo: f64, tipo_valor: String, congelar: bool) -> Result<String, String> {
     let a = direccion(&dir)?;
     let v = valor(tipo(&tipo_valor)?, valor_nuevo);
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     {
         let g = estado.sesion.lock().unwrap_or_else(|e| e.into_inner());
         let s = g.as_ref().ok_or("Primero elige el juego")?;
@@ -215,7 +217,7 @@ pub fn mem_poner(estado: tauri::State<EstadoMemoria>, dir: String, valor_nuevo: 
         }
         Ok(if congelar { format!("Congelado en {valor_nuevo}") } else { format!("Puesto en {valor_nuevo}") })
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = (estado, a, v, congelar);
         Err("Solo en Windows".into())
@@ -226,13 +228,13 @@ pub fn mem_poner(estado: tauri::State<EstadoMemoria>, dir: String, valor_nuevo: 
 pub fn mem_leer(estado: tauri::State<EstadoMemoria>, dir: String, tipo_valor: String) -> Result<f64, String> {
     let a = direccion(&dir)?;
     let t = tipo(&tipo_valor)?;
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     {
         let g = estado.sesion.lock().unwrap_or_else(|e| e.into_inner());
         let s = g.as_ref().ok_or("Primero elige el juego")?;
         scan::read_value(s.proc.as_ref() as &dyn Memory, a, t).map(numero).ok_or("No pude leer esa dirección".into())
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = (estado, a, t);
         Err("Solo en Windows".into())
@@ -342,7 +344,7 @@ pub fn iniciar_congelador(app: &AppHandle) {
     std::thread::spawn(move || loop {
         std::thread::sleep(std::time::Duration::from_millis(100));
         let e = app.state::<EstadoMemoria>();
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         {
             let proc = match e.sesion.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
                 Some(s) => s.proc.clone(),
@@ -366,7 +368,7 @@ pub fn iniciar_congelador(app: &AppHandle) {
                 let _ = app.emit("mem-soltado", soltadas.iter().map(|a| format!("{a:X}")).collect::<Vec<_>>());
             }
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux")))]
         let _ = &e;
     });
 }
@@ -419,9 +421,41 @@ pub fn detener_tecla() {
     }
 }
 
-#[cfg(not(windows))]
+/// CAZU (Linux): Insert global con el plugin global-shortcut. Funciona en X11 y en
+/// XWayland; en Wayland puro el sistema puede no dejarlo (queda el botón de REX).
+#[cfg(target_os = "linux")]
+pub fn iniciar_tecla(app: &AppHandle) {
+    use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutState};
+    let gs = app.global_shortcut();
+    let tecla = Shortcut::new(None, Code::Insert);
+    if gs.is_registered(tecla) {
+        return;
+    }
+    let r = gs.on_shortcut(tecla, |a, _, ev| {
+        if ev.state() == ShortcutState::Pressed {
+            let a2 = a.clone();
+            let _ = a.run_on_main_thread(move || {
+                let _ = alternar(&a2, None);
+            });
+        }
+    });
+    if r.is_err() {
+        let _ = app.emit("mem-tecla", "Linux no dejó usar la tecla Insert global (pasa en Wayland); usa el botón de REX.");
+    }
+    *APP_TECLA.lock().unwrap() = Some(app.clone());
+}
+#[cfg(target_os = "linux")]
+static APP_TECLA: Mutex<Option<AppHandle>> = Mutex::new(None);
+#[cfg(target_os = "linux")]
+pub fn detener_tecla() {
+    use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut};
+    if let Some(a) = APP_TECLA.lock().unwrap().take() {
+        let _ = a.global_shortcut().unregister(Shortcut::new(None, Code::Insert));
+    }
+}
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn iniciar_tecla(_app: &AppHandle) {}
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn detener_tecla() {}
 
 #[cfg(test)]
@@ -441,5 +475,34 @@ mod pruebas {
         assert_eq!(s.hits[0].addr, 0x10010);
         assert!(write_value(&m, 0x10010, Value::I32(99999)));
         assert_eq!(read_value(&m, 0x10010, ValueType::I32), Some(Value::I32(99999)));
+    }
+}
+
+/// CAZU (Linux): busca, cambia y congela un valor en un proceso de verdad (un hijo).
+#[cfg(all(test, target_os = "linux"))]
+mod pruebas_linux {
+    use super::scan::*;
+    #[test]
+    fn lee_y_escribe_otro_proceso() {
+        // Un hijo con un número conocido en su memoria: python guarda el valor en el montón.
+        let mut h = std::process::Command::new("python3")
+            .args(["-c", "import ctypes,time,sys\nb=(ctypes.c_int32*4)(0x5EC4E7,1,2,3)\nprint(ctypes.addressof(b),flush=True)\ntime.sleep(5)\nprint(b[0],flush=True)"])
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        use std::io::BufRead;
+        let mut out = std::io::BufReader::new(h.stdout.take().unwrap());
+        let mut l = String::new();
+        out.read_line(&mut l).unwrap();
+        let dir: u64 = l.trim().parse().unwrap();
+        let p = LinuxProcess::open(h.id()).unwrap();
+        assert!(p.vivo());
+        let s = Scanner::first_scan(&p, Value::I32(0x5EC4E7), |_, _| {});
+        assert!(s.hits.iter().any(|x| x.addr == dir), "no encontró el valor");
+        assert!(write_value(&p, dir, Value::I32(4242)));
+        l.clear();
+        out.read_line(&mut l).unwrap();
+        assert_eq!(l.trim(), "4242");
+        let _ = h.wait();
     }
 }

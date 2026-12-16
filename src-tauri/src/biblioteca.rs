@@ -102,6 +102,16 @@ const NO_JUEGO: &[&str] = &[
     "zsync",
 ];
 
+/// En Windows solo .exe. CAZU (Linux): también juegos nativos de Linux
+/// (.x86_64, .x86, .sh, .AppImage); los .exe se abren con Wine.
+fn es_ejecutable(nombre: &str) -> bool {
+    if nombre.ends_with(".exe") {
+        return true;
+    }
+    cfg!(target_os = "linux")
+        && [".x86_64", ".x86", ".sh", ".appimage"].iter().any(|e| nombre.ends_with(e))
+}
+
 fn exes_de(dir: &Path, candidatos: &mut Vec<(u64, PathBuf)>) {
     if let Ok(rd) = fs::read_dir(dir) {
         for e in rd.flatten() {
@@ -110,7 +120,7 @@ fn exes_de(dir: &Path, candidatos: &mut Vec<(u64, PathBuf)>) {
                 .file_name()
                 .map(|n| n.to_string_lossy().to_lowercase())
                 .unwrap_or_default();
-            if nombre.ends_with(".exe") && !NO_JUEGO.iter().any(|n| nombre.starts_with(n)) {
+            if es_ejecutable(&nombre) && !NO_JUEGO.iter().any(|n| nombre.starts_with(n)) {
                 let tam = e.metadata().map(|m| m.len()).unwrap_or(0);
                 candidatos.push((tam, p));
             }

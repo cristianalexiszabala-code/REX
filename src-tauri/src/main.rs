@@ -3,5 +3,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
+    // CAZU (Linux): con NVIDIA el visor web (WebKitGTK) puede quedar en blanco con el
+    // renderizado DMA-BUF. Solo entonces se apaga; con AMD e Intel se deja el rápido.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none()
+        && std::path::Path::new("/proc/driver/nvidia").exists()
+    {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
     rex_lib::run()
 }

@@ -146,15 +146,39 @@ mod pruebas {
 }
 
 #[tauri::command]
-pub async fn modmenu_instalar(carpeta: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || modmenu_instalar_sync(carpeta))
+pub async fn modmenu_instalar(app: tauri::AppHandle, carpeta: String) -> Result<String, String> {
+    let c = carpeta.clone();
+    let m = tauri::async_runtime::spawn_blocking(move || modmenu_instalar_sync(c))
         .await
-        .map_err(|e| format!("Fallo interno: {e}"))?
+        .map_err(|e| format!("Fallo interno: {e}"))??;
+    crate::historial::anotar(
+        &app,
+        crate::historial::Nueva {
+            tipo: "modmenu",
+            carpeta: carpeta.clone(),
+            resumen: "Mod menu instalado (tecla Insert)".into(),
+            detalles: vec![m.clone()],
+            reversa: crate::historial::Reversa::MenuQuitar { carpeta },
+        },
+    );
+    Ok(m)
 }
 
 #[tauri::command]
-pub async fn modmenu_quitar(carpeta: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || modmenu_quitar_sync(carpeta))
+pub async fn modmenu_quitar(app: tauri::AppHandle, carpeta: String) -> Result<String, String> {
+    let c = carpeta.clone();
+    let m = tauri::async_runtime::spawn_blocking(move || modmenu_quitar_sync(c))
         .await
-        .map_err(|e| format!("Fallo interno: {e}"))?
+        .map_err(|e| format!("Fallo interno: {e}"))??;
+    crate::historial::anotar(
+        &app,
+        crate::historial::Nueva {
+            tipo: "modmenu",
+            carpeta: carpeta.clone(),
+            resumen: "Mod menu quitado".into(),
+            detalles: vec![m.clone()],
+            reversa: crate::historial::Reversa::MenuPoner { carpeta },
+        },
+    );
+    Ok(m)
 }

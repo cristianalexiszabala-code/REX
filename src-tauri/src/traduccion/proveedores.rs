@@ -380,7 +380,16 @@ mod local {
     use std::collections::{BTreeMap, HashMap};
     use std::sync::{Arc, LazyLock, Mutex};
 
-    static MOTORES: LazyLock<Mutex<HashMap<String, Arc<Translation>>>> =
+    /// CAZU (Linux): con el acelerador SIMD (gemmology) el motor guarda punteros de C y
+    /// Rust no lo deja pasar entre hilos. Se envuelve en un Mutex: un solo hilo lo usa a
+    /// la vez (él ya reparte el trabajo en varios núcleos por dentro), así es seguro.
+    pub(super) struct Motor(Mutex<Translation>);
+    // SAFETY: la memoria del motor no está atada a un hilo (se libera con free) y el
+    // Mutex garantiza que nunca lo usen dos hilos al mismo tiempo.
+    unsafe impl Send for Motor {}
+    unsafe impl Sync for Motor {}
+
+    static MOTORES: LazyLock<Mutex<HashMap<String, Arc<Motor>>>> =
         LazyLock::new(Default::default);
     static TROZOS: LazyLock<regex::Regex> =
         LazyLock::new(|| regex::Regex::new(r"⟦\d+⟧|\n").unwrap());
@@ -420,7 +429,7 @@ mod local {
         }
     }
 
-    fn motor(o: &str, d: &str) -> Result<Arc<Translation>, Fallo> {
+    fn motor(o: &str, d: &str) -> Result<Arc<Motor>, Fallo> {
         let clave = format!("{o}-{d}");
         if let Some(m) = MOTORES.lock().unwrap().get(&clave) {
             return Ok(m.clone());
@@ -454,7 +463,7 @@ mod local {
             "Traductor sin IA listo en {:.1} s · usa {hilos} núcleos",
             inicio.elapsed().as_secs_f64()
         ));
-        let m = Arc::new(m);
+        let m = Arc::new(Motor(Mutex::new(m)));
         MOTORES.lock().unwrap().insert(clave, m.clone());
         Ok(m)
     }
@@ -499,8 +508,9 @@ mod local {
     }
 
     /// Traduce muchos trozos de una vez (mucho más rápido que uno por uno).
-    fn en_lote(m: &Translation, trozos: &[&str]) -> Vec<String> {
-        match m {
+    fn en_lote(m: &Motor, trozos: &[&str]) -> Vec<String> {
+        let m = m.0.lock().unwrap_or_else(|e| e.into_inner());
+        match &*m {
             Translation::Direct(e) => e.translate_batch(trozos),
             Translation::Pivot { first, second, .. } => {
                 let medio = first.translate_batch(trozos);
@@ -820,5 +830,27 @@ mod pruebas {
         assert!(matches!(correr(&cfg("deepl", &url, Some("k")), "en", "es", &lineas(&[("1", "Hi")])), Err(Fallo::Grave(_))));
         let (url, _rx) = servidor(vec![(429, "{}".into())]);
         assert!(matches!(correr(&cfg("mistral", &url, Some("k")), "en", "es", &lineas(&[("1", "Hi")])), Err(Fallo::Esperar(_))));
+    }
+}
+
+/// CAZU (Linux): traductor sin IA de punta a punta y desde varios hilos a la vez
+/// (baja el modelo la primera vez). cargo test --release -- --ignored local_varios_hilos
+#[cfg(test)]
+mod pruebas_local {
+    #[test]
+    #[ignore]
+    fn local_varios_hilos() {
+        let hs: Vec<_> = (0..3)
+            .map(|i| std::thread::spawn(move || {
+                let m: std::collections::BTreeMap<String, String> = [("a".to_string(), format!("Open the door number {i}")), ("b".into(), "Hello, how are you?".into())].into();
+                super::local::traducir("en", "es", &m)
+            }))
+            .collect();
+        for h in hs {
+            let r = h.join().unwrap();
+            let r = match r { Ok(r) => r, Err(e) => panic!("{}", match e { super::Fallo::Grave(s) => s, _ => "otro".into() }) };
+            println!("{r:?}");
+            assert!(!r.is_empty());
+        }
     }
 }
