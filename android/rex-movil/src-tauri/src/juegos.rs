@@ -1,0 +1,664 @@
+//! Juegos dentro del teléfono: importar un .zip, saber qué motor es, abrirlo
+//! con el protocolo propio "rexjuego" y guardar las partidas igual que en el PC.
+//!
+//! Pensado para gastar poca RAM y espacio:
+//! - El .zip se descomprime archivo por archivo (nunca entero en memoria).
+//! - Se saltan los archivos de NW.js de Windows (.exe, .dll, .pak, locales/…):
+//!   en Android no sirven y pesan ~100 MB por juego.
+//! - Al servir el juego solo se guarda en memoria el índice de nombres del juego abierto.
+//!
+//! Firmado: CAZU
+
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::fs;
+use std::io::{Read, Seek};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use tauri::http::{header, Request, Response, StatusCode};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
+
+const SHIM: &str = include_str!("../recursos/rex-shim.js");
+const FIN: &str = include_str!("../recursos/rex-fin.js");
+const MENU: &str = include_str!("../recursos/REX_Menu.js");
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct JuegoLocal {
+    pub id: String,
+    pub nombre: String,
+    /// rpgmaker-mz | rpgmaker-mv | tyrano | html
+    pub motor: String,
+    /// Carpeta del juego (la que se pasa al traductor).
+    pub carpeta: String,
+    /// Carpeta donde está index.html (en MV es carpeta/www).
+    pub web: String,
+    pub bytes: u64,
+    pub agregado: u64,
+    #[serde(default)]
+    pub ultima_vez: Option<u64>,
+}
+
+fn ahora() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+fn dir_juegos<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    let d = app.path().app_data_dir().map_err(|e| e.to_string())?.join("juegos");
+    fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    Ok(d)
+}
+
+fn meta(dir: &Path, id: &str) -> PathBuf {
+    dir.join(format!("{id}.json"))
+}
+
+fn leer_meta(dir: &Path, id: &str) -> Result<JuegoLocal, String> {
+    if !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err("Juego no válido".into());
+    }
+    let b = fs::read(meta(dir, id)).map_err(|_| "Ese juego ya no está en el teléfono".to_string())?;
+    serde_json::from_slice(&b).map_err(|e| e.to_string())
+}
+
+fn escribir_meta(dir: &Path, j: &JuegoLocal) -> Result<(), String> {
+    let p = meta(dir, &j.id);
+    let tmp = p.with_extension("tmp");
+    fs::write(&tmp, serde_json::to_vec_pretty(j).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    fs::rename(tmp, p).map_err(|e| e.to_string())
+}
+
+/* ------------------------------------------------------------------ */
+/* Detectar el motor                                                  */
+/* ------------------------------------------------------------------ */
+
+/// Qué motor es y dónde está index.html. Err = motor que no corre aquí (con consejo).
+pub fn detectar(raiz: &Path) -> Result<(String, PathBuf), String> {
+    let hay = |p: &str| raiz.join(p).exists();
+    if hay("js/rmmz_core.js") {
+        return Ok(("rpgmaker-mz".into(), raiz.to_path_buf()));
+    }
+    if hay("www/js/rpg_core.js") {
+        return Ok(("rpgmaker-mv".into(), raiz.join("www")));
+    }
+    if hay("js/rpg_core.js") {
+        return Ok(("rpgmaker-mv".into(), raiz.to_path_buf()));
+    }
+    if hay("tyrano") || hay("data/system/Config.tjs") {
+        return Ok(("tyrano".into(), raiz.to_path_buf()));
+    }
+    if hay("RPG_RT.ldb") || hay("RPG_RT.lmt") {
+        return Err("Es RPG Maker 2000/2003: ábrelo con la app gratis EasyRPG Player (REX te lo traduce desde el PC).".into());
+    }
+    let rgss = fs::read_dir(raiz).ok().is_some_and(|d| {
+        d.flatten().any(|e| {
+            let n = e.file_name().to_string_lossy().to_lowercase();
+            n.ends_with(".rgssad") || n.ends_with(".rgss2a") || n.ends_with(".rgss3a")
+        })
+    });
+    if rgss || hay("Data/Scripts.rvdata2") || hay("Data/Scripts.rxdata") || hay("Data/Scripts.rvdata") {
+        return Err("Es RPG Maker XP/VX/VX Ace: aún no corre dentro de REX en el teléfono (llegará como módulo aparte).".into());
+    }
+    if hay("renpy") || hay("game/script.rpyc") {
+        return Err("Es Ren'Py: aún no corre dentro de REX en el teléfono (llegará como módulo aparte).".into());
+    }
+    if hay("index.html") {
+        return Ok(("html".into(), raiz.to_path_buf()));
+    }
+    if hay("www/index.html") {
+        return Ok(("html".into(), raiz.join("www")));
+    }
+    Err("No reconocí el juego. REX en el teléfono abre RPG Maker MV/MZ, TyranoBuilder y juegos HTML.".into())
+}
+
+fn nombre_de(raiz: &Path, web: &Path, respaldo: &str) -> String {
+    for p in [web.join("data/System.json"), raiz.join("data/System.json")] {
+        if let Ok(t) = fs::read_to_string(&p) {
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(t.trim_start_matches('\u{feff}')) {
+                if let Some(n) = v["gameTitle"].as_str().filter(|n| !n.trim().is_empty()) {
+                    return n.trim().to_string();
+                }
+            }
+        }
+    }
+    if let Ok(t) = fs::read_to_string(raiz.join("package.json")) {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&t) {
+            if let Some(n) = v["window"]["title"].as_str().filter(|n| !n.trim().is_empty()) {
+                return n.trim().to_string();
+            }
+        }
+    }
+    respaldo.to_string()
+}
+
+fn tam_carpeta(p: &Path) -> u64 {
+    let mut t = 0;
+    if let Ok(d) = fs::read_dir(p) {
+        for e in d.flatten() {
+            match e.file_type() {
+                Ok(ft) if ft.is_dir() => t += tam_carpeta(&e.path()),
+                Ok(_) => t += e.metadata().map(|m| m.len()).unwrap_or(0),
+                Err(_) => {}
+            }
+        }
+    }
+    t
+}
+
+/* ------------------------------------------------------------------ */
+/* Importar un .zip                                                   */
+/* ------------------------------------------------------------------ */
+
+/// Archivos de NW.js para Windows que no sirven en Android (solo junto al .exe).
+fn sobra(relativa: &Path) -> bool {
+    let partes: Vec<String> = relativa.components().map(|c| c.as_os_str().to_string_lossy().to_lowercase()).collect();
+    match partes.as_slice() {
+        [primera, ..] if partes.len() > 1 => matches!(primera.as_str(), "locales" | "swiftshader"),
+        [archivo] => {
+            let ext = archivo.rsplit('.').next().unwrap_or("");
+            matches!(ext, "exe" | "dll" | "pak" | "bin" | "nexe")
+                || archivo == "icudtl.dat"
+                || archivo == "credits.html"
+        }
+        _ => false,
+    }
+}
+
+#[derive(Serialize, Clone)]
+struct Avance {
+    hechos: usize,
+    total: usize,
+    fase: &'static str,
+}
+
+fn abrir_origen<R: Runtime>(app: &AppHandle<R>, ruta: &str) -> Result<fs::File, String> {
+    // En Android el selector de archivos da direcciones "content://": las abre el plugin fs.
+    if ruta.starts_with("content://") || ruta.starts_with("file://") {
+        use tauri_plugin_fs::{FsExt, OpenOptions};
+        let mut op = OpenOptions::new();
+        op.read(true);
+        let fp: tauri_plugin_fs::FilePath = ruta.parse().map_err(|_| "Ruta no válida".to_string())?;
+        return app.fs().open(fp, op).map_err(|e| format!("No pude abrir el archivo: {e}"));
+    }
+    fs::File::open(ruta).map_err(|e| format!("No pude abrir el archivo: {e}"))
+}
+
+fn importar_zip<R: Runtime>(app: &AppHandle<R>, ruta: &str) -> Result<JuegoLocal, String> {
+    let dir = dir_juegos(app)?;
+    let mut origen = abrir_origen(app, ruta)?;
+    // Algunos proveedores de archivos no dejan saltar dentro del archivo: en ese caso se copia primero.
+    let temporal = dir.join("importando.zip");
+    let archivo = if origen.stream_position().is_ok() && origen.seek(std::io::SeekFrom::End(0)).is_ok() {
+        origen.rewind().map_err(|e| e.to_string())?;
+        origen
+    } else {
+        let mut f = fs::File::create(&temporal).map_err(|e| e.to_string())?;
+        std::io::copy(&mut origen, &mut f).map_err(|e| e.to_string())?;
+        fs::File::open(&temporal).map_err(|e| e.to_string())?
+    };
+    let r = descomprimir(&dir, archivo, ruta, |a| {
+        let _ = app.emit("importar-avance", a);
+    });
+    let _ = fs::remove_file(&temporal);
+    r
+}
+
+fn descomprimir(dir: &Path, archivo: fs::File, ruta: &str, emitir: impl Fn(Avance)) -> Result<JuegoLocal, String> {
+    let mut zip = zip::ZipArchive::new(archivo).map_err(|_| "Ese archivo no es un .zip válido".to_string())?;
+
+    // La carpeta del juego dentro del zip: la de index.html o Game.exe menos profunda.
+    let mut base: Option<PathBuf> = None;
+    for i in 0..zip.len() {
+        let Ok(e) = zip.by_index_raw(i) else { continue };
+        let Some(p) = e.enclosed_name() else { continue };
+        let n = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        if n == "index.html" || n == "game.exe" || n == "package.json" || n == "rpg_rt.ldb" {
+            let mut padre = p.parent().map(Path::to_path_buf).unwrap_or_default();
+            if padre.file_name().is_some_and(|f| f.eq_ignore_ascii_case("www")) {
+                padre = padre.parent().map(Path::to_path_buf).unwrap_or_default();
+            }
+            if base.as_ref().is_none_or(|b| padre.components().count() < b.components().count()) {
+                base = Some(padre);
+            }
+        }
+    }
+    let base = base.ok_or("No encontré un juego dentro del .zip (falta index.html)")?;
+
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let id = format!("{:x}", nanos);
+    let destino = dir.join(&id);
+    fs::create_dir_all(&destino).map_err(|e| e.to_string())?;
+    let total = zip.len();
+    let mut ultimo = std::time::Instant::now();
+    let resultado = (|| -> Result<(), String> {
+        for i in 0..total {
+            let mut e = zip.by_index(i).map_err(|e| e.to_string())?;
+            let Some(p) = e.enclosed_name() else { continue };
+            let Ok(rel) = p.strip_prefix(&base) else { continue };
+            if rel.as_os_str().is_empty() || sobra(rel) {
+                continue;
+            }
+            let fin = destino.join(rel);
+            if e.is_dir() {
+                fs::create_dir_all(&fin).map_err(|e| e.to_string())?;
+            } else {
+                if let Some(d) = fin.parent() {
+                    fs::create_dir_all(d).map_err(|e| e.to_string())?;
+                }
+                let mut f = fs::File::create(&fin).map_err(|e| format!("No hay espacio o permiso: {e}"))?;
+                std::io::copy(&mut e, &mut f).map_err(|e| e.to_string())?;
+            }
+            if ultimo.elapsed().as_millis() > 150 {
+                ultimo = std::time::Instant::now();
+                emitir(Avance { hechos: i, total, fase: "descomprimiendo" });
+            }
+        }
+        Ok(())
+    })();
+    if let Err(e) = resultado {
+        let _ = fs::remove_dir_all(&destino);
+        return Err(e);
+    }
+    let (motor, web) = match detectar(&destino) {
+        Ok(x) => x,
+        Err(e) => {
+            let _ = fs::remove_dir_all(&destino);
+            return Err(e);
+        }
+    };
+    let respaldo = Path::new(ruta)
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .filter(|s| !s.starts_with("content:") && !s.is_empty() && !s.chars().all(|c| c.is_ascii_digit()))
+        .unwrap_or_else(|| "Juego".into());
+    let j = JuegoLocal {
+        id,
+        nombre: nombre_de(&destino, &web, &respaldo),
+        motor,
+        carpeta: destino.to_string_lossy().into(),
+        web: web.to_string_lossy().into(),
+        bytes: tam_carpeta(&destino),
+        agregado: ahora(),
+        ultima_vez: None,
+    };
+    escribir_meta(dir, &j)?;
+    emitir(Avance { hechos: total, total, fase: "listo" });
+    Ok(j)
+}
+
+/* ------------------------------------------------------------------ */
+/* Comandos                                                           */
+/* ------------------------------------------------------------------ */
+
+#[tauri::command]
+pub fn juegos_lista(app: AppHandle) -> Result<Vec<JuegoLocal>, String> {
+    let dir = dir_juegos(&app)?;
+    let mut v: Vec<JuegoLocal> = fs::read_dir(&dir)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+        .filter_map(|e| fs::read(e.path()).ok().and_then(|b| serde_json::from_slice(&b).ok()))
+        .collect();
+    v.sort_by(|a: &JuegoLocal, b| b.ultima_vez.unwrap_or(b.agregado).cmp(&a.ultima_vez.unwrap_or(a.agregado)));
+    Ok(v)
+}
+
+#[tauri::command]
+pub async fn juego_importar(app: AppHandle, ruta: String) -> Result<JuegoLocal, String> {
+    tauri::async_runtime::spawn_blocking(move || importar_zip(&app, &ruta))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn juego_borrar(app: AppHandle, estado: tauri::State<'_, Abierto>, id: String) -> Result<(), String> {
+    let dir = dir_juegos(&app)?;
+    let j = leer_meta(&dir, &id)?;
+    *estado.0.lock().unwrap() = None;
+    fs::remove_file(meta(&dir, &id)).map_err(|e| e.to_string())?;
+    let c = PathBuf::from(j.carpeta);
+    tauri::async_runtime::spawn_blocking(move || fs::remove_dir_all(c)).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
+}
+
+/// Prepara el juego para jugar y devuelve la dirección que se abre en el visor.
+#[tauri::command]
+pub fn juego_abrir(app: AppHandle, estado: tauri::State<'_, Abierto>, id: String) -> Result<String, String> {
+    let dir = dir_juegos(&app)?;
+    let mut j = leer_meta(&dir, &id)?;
+    j.ultima_vez = Some(ahora());
+    escribir_meta(&dir, &j)?;
+    *estado.0.lock().unwrap() = Some(JuegoServido::nuevo(&j));
+    Ok(format!("{}/{}/index.html", base_url(), j.id))
+}
+
+/// Suelta el juego (libera su índice de memoria).
+#[tauri::command]
+pub fn juego_cerrar(estado: tauri::State<'_, Abierto>) {
+    *estado.0.lock().unwrap() = None;
+}
+
+/// Guarda una partida con el mismo nombre y formato que en el PC (para pasarlas de uno a otro).
+#[tauri::command]
+pub fn juego_guardar(app: AppHandle, id: String, archivo: String, datos: Option<String>) -> Result<(), String> {
+    let j = leer_meta(&dir_juegos(&app)?, &id)?;
+    let valido = archivo.len() < 64
+        && archivo.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
+        && (archivo.ends_with(".rpgsave") || archivo.ends_with(".rmmzsave"))
+        && !archivo.starts_with('.');
+    if !valido {
+        return Err("Nombre de partida no válido".into());
+    }
+    let carpeta = Path::new(&j.web).join("save");
+    fs::create_dir_all(&carpeta).map_err(|e| e.to_string())?;
+    let p = carpeta.join(&archivo);
+    // Siempre una copia de la versión anterior (.bak).
+    if p.is_file() {
+        let _ = fs::copy(&p, p.with_extension(format!("{}.bak", p.extension().unwrap().to_string_lossy())));
+    }
+    match datos {
+        Some(d) => {
+            let tmp = p.with_extension("rextmp");
+            fs::write(&tmp, d.as_bytes()).map_err(|e| e.to_string())?;
+            fs::rename(tmp, &p).map_err(|e| e.to_string())
+        }
+        None => {
+            let _ = fs::remove_file(&p);
+            Ok(())
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Protocolo rexjuego://                                              */
+/* ------------------------------------------------------------------ */
+
+/// Dirección base del protocolo propio (en Android y Windows Tauri lo sirve como http).
+pub fn base_url() -> &'static str {
+    if cfg!(any(target_os = "android", target_os = "windows")) {
+        "http://rexjuego.localhost"
+    } else {
+        "rexjuego://localhost"
+    }
+}
+
+pub struct JuegoServido {
+    id: String,
+    web: PathBuf,
+    motor: String,
+    /// nombre en minúsculas → ruta real (se llena la primera vez que un archivo no aparece).
+    indice: Option<HashMap<String, PathBuf>>,
+}
+
+impl JuegoServido {
+    fn nuevo(j: &JuegoLocal) -> Self {
+        Self { id: j.id.clone(), web: PathBuf::from(&j.web), motor: j.motor.clone(), indice: None }
+    }
+
+    /// Windows no distingue mayúsculas y Android sí: muchos juegos piden "Actor1.png" y el archivo es "actor1.png".
+    fn buscar(&mut self, rel: &str) -> Option<PathBuf> {
+        let directa = self.web.join(rel);
+        if directa.is_file() {
+            return Some(directa);
+        }
+        if self.indice.is_none() {
+            let mut m = HashMap::new();
+            fn recorrer(base: &Path, d: &Path, m: &mut HashMap<String, PathBuf>) {
+                if let Ok(rd) = fs::read_dir(d) {
+                    for e in rd.flatten() {
+                        let p = e.path();
+                        if p.is_dir() {
+                            recorrer(base, &p, m);
+                        } else if let Ok(r) = p.strip_prefix(base) {
+                            m.insert(r.to_string_lossy().replace('\\', "/").to_lowercase(), p);
+                        }
+                    }
+                }
+            }
+            recorrer(&self.web.clone(), &self.web.clone(), &mut m);
+            self.indice = Some(m);
+        }
+        self.indice.as_ref()?.get(&rel.to_lowercase()).cloned()
+    }
+
+    fn partidas(&self) -> serde_json::Value {
+        let mut m = serde_json::Map::new();
+        if let Ok(rd) = fs::read_dir(self.web.join("save")) {
+            for e in rd.flatten() {
+                let n = e.file_name().to_string_lossy().to_string();
+                if n.ends_with(".rpgsave") || n.ends_with(".rmmzsave") {
+                    if let Ok(t) = fs::read_to_string(e.path()) {
+                        m.insert(n, t.into());
+                    }
+                }
+            }
+        }
+        m.into()
+    }
+}
+
+#[derive(Default)]
+pub struct Abierto(pub Mutex<Option<JuegoServido>>);
+
+impl Abierto {
+    /// Para pruebas: deja abierto un juego ya importado.
+    pub fn con(j: &JuegoLocal) -> Self {
+        Self(Mutex::new(Some(JuegoServido::nuevo(j))))
+    }
+}
+
+fn tipo(ruta: &str) -> &'static str {
+    match ruta.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str() {
+        "html" | "htm" => "text/html; charset=utf-8",
+        "js" => "text/javascript; charset=utf-8",
+        "json" => "application/json; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "svg" => "image/svg+xml",
+        "ogg" | "oga" => "audio/ogg",
+        "m4a" | "mp4a" => "audio/mp4",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "webm" => "video/webm",
+        "mp4" => "video/mp4",
+        "ttf" => "font/ttf",
+        "otf" => "font/otf",
+        "woff" => "font/woff",
+        "woff2" => "font/woff2",
+        "wasm" => "application/wasm",
+        _ => "application/octet-stream",
+    }
+}
+
+fn respuesta(codigo: StatusCode, tipo: &str, cuerpo: Vec<u8>) -> Response<Vec<u8>> {
+    Response::builder()
+        .status(codigo)
+        .header(header::CONTENT_TYPE, tipo)
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+        .body(cuerpo)
+        .unwrap()
+}
+
+/// Mete los ayudantes de REX en index.html: el shim antes que todo y el menú al final.
+fn inyectar(html: &str, id: &str, motor: &str) -> String {
+    let es_rpg = motor.starts_with("rpgmaker");
+    let cab = format!(r#"<script src="/{id}/__rex/shim.js"></script>"#);
+    let pie = if es_rpg {
+        format!(r#"<script src="/{id}/__rex/fin.js"></script><script src="/{id}/__rex/menu.js"></script>"#)
+    } else {
+        String::new()
+    };
+    let mut s = html.to_string();
+    match s.to_lowercase().find("<head>") {
+        Some(i) => s.insert_str(i + 6, &cab),
+        None => s.insert_str(0, &cab),
+    }
+    match s.to_lowercase().rfind("</body>") {
+        Some(i) => s.insert_str(i, &pie),
+        None => s.push_str(&pie),
+    }
+    s
+}
+
+pub fn atender(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    let ruta = percent_decode(req.uri().path());
+    let mut partes = ruta.trim_start_matches('/').splitn(2, '/');
+    let (id, rel) = (partes.next().unwrap_or(""), partes.next().unwrap_or("index.html"));
+    let mut g = estado.0.lock().unwrap();
+    let Some(j) = g.as_mut().filter(|j| j.id == id) else {
+        return respuesta(StatusCode::NOT_FOUND, "text/plain", b"juego no abierto".to_vec());
+    };
+    if rel.split('/').any(|p| p == "..") {
+        return respuesta(StatusCode::FORBIDDEN, "text/plain", vec![]);
+    }
+    match rel {
+        "__rex/shim.js" => {
+            let datos = format!("window.REX_JUEGO={};window.REX_PARTIDAS={};\n{SHIM}", serde_json::json!({"id": j.id, "motor": j.motor}), j.partidas());
+            return respuesta(StatusCode::OK, tipo("x.js"), datos.into_bytes());
+        }
+        "__rex/fin.js" => return respuesta(StatusCode::OK, tipo("x.js"), FIN.as_bytes().to_vec()),
+        "__rex/menu.js" => {
+            // Igual que el menú Insert del PC, más una forma de abrirlo con el botón flotante.
+            let m = MENU.replacen("  function cerrar()", "  window.REXMenu = () => (st.abierto ? cerrar() : abrir());\n  function cerrar()", 1);
+            return respuesta(StatusCode::OK, tipo("x.js"), m.into_bytes());
+        }
+        _ => {}
+    }
+    let rel = if rel.is_empty() { "index.html" } else { rel };
+    let Some(p) = j.buscar(rel) else {
+        return respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]);
+    };
+    if rel.eq_ignore_ascii_case("index.html") {
+        let html = fs::read_to_string(&p).unwrap_or_default();
+        return respuesta(StatusCode::OK, tipo(rel), inyectar(&html, &j.id, &j.motor).into_bytes());
+    }
+    drop(g);
+    servir_archivo(&p, rel, req)
+}
+
+/// Archivo con soporte de "Range" (los videos y algunos audios lo piden).
+fn servir_archivo(p: &Path, rel: &str, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    let Ok(mut f) = fs::File::open(p) else { return respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]) };
+    let largo = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let rango = req
+        .headers()
+        .get(header::RANGE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("bytes="))
+        .and_then(|v| {
+            let (a, b) = v.split_once('-')?;
+            let ini: u64 = a.parse().ok()?;
+            let fin: u64 = if b.is_empty() { (ini + 2 * 1024 * 1024).min(largo) - 1 } else { b.parse().ok()? };
+            (ini <= fin && fin < largo).then_some((ini, fin))
+        });
+    let mut b = Response::builder()
+        .header(header::CONTENT_TYPE, tipo(rel))
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::CACHE_CONTROL, "max-age=3600");
+    let cuerpo = match rango {
+        Some((ini, fin)) => {
+            let mut v = vec![0; (fin - ini + 1) as usize];
+            if f.seek(std::io::SeekFrom::Start(ini)).and_then(|_| f.read_exact(&mut v)).is_err() {
+                return respuesta(StatusCode::RANGE_NOT_SATISFIABLE, "text/plain", vec![]);
+            }
+            b = b.status(StatusCode::PARTIAL_CONTENT).header(header::CONTENT_RANGE, format!("bytes {ini}-{fin}/{largo}"));
+            v
+        }
+        None => {
+            let mut v = Vec::with_capacity(largo as usize);
+            let _ = f.read_to_end(&mut v);
+            v
+        }
+    };
+    b.body(cuerpo).unwrap()
+}
+
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn salta_archivos_de_windows() {
+        assert!(sobra(Path::new("Game.exe")));
+        assert!(sobra(Path::new("nw.dll")));
+        assert!(sobra(Path::new("locales/es.pak")));
+        assert!(sobra(Path::new("icudtl.dat")));
+        assert!(!sobra(Path::new("www/data/System.json")));
+        assert!(!sobra(Path::new("www/js/libs/pixi.js")));
+        assert!(!sobra(Path::new("img/pictures/locales.png")));
+    }
+
+    #[test]
+    fn inyecta_en_index() {
+        let h = inyectar("<html><head><title>x</title></head><body><script src=\"js/main.js\"></script></body></html>", "abc", "rpgmaker-mz");
+        let shim = h.find("shim.js").unwrap();
+        let main = h.find("main.js").unwrap();
+        let fin = h.find("fin.js").unwrap();
+        assert!(shim < main && main < fin);
+    }
+
+    #[test]
+    fn importa_un_zip_de_pc() {
+        use std::io::Write;
+        let raiz = std::env::temp_dir().join(format!("rex_importar_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&raiz);
+        fs::create_dir_all(&raiz).unwrap();
+        let zp = raiz.join("Mi Juego.zip");
+        let mut z = zip::ZipWriter::new(fs::File::create(&zp).unwrap());
+        let op = zip::write::SimpleFileOptions::default();
+        for (n, d) in [
+            ("Mi Juego/Game.exe", "MZ"),
+            ("Mi Juego/nw.dll", "x"),
+            ("Mi Juego/locales/es.pak", "x"),
+            ("Mi Juego/package.json", r#"{"window":{"title":"Paquete"}}"#),
+            ("Mi Juego/www/index.html", "<html><head></head><body></body></html>"),
+            ("Mi Juego/www/js/rpg_core.js", "//"),
+            ("Mi Juego/www/data/System.json", r#"{"gameTitle":"La Torre"}"#),
+            ("Mi Juego/www/img/faces/Actor1.png", "png"),
+            ("../malo.txt", "fuera"),
+        ] {
+            z.start_file(n, op).unwrap();
+            z.write_all(d.as_bytes()).unwrap();
+        }
+        z.finish().unwrap();
+        let dir = raiz.join("juegos");
+        fs::create_dir_all(&dir).unwrap();
+        let j = descomprimir(&dir, fs::File::open(&zp).unwrap(), zp.to_str().unwrap(), |_| {}).unwrap();
+        assert_eq!(j.nombre, "La Torre");
+        assert_eq!(j.motor, "rpgmaker-mv");
+        let c = Path::new(&j.carpeta);
+        assert!(c.join("www/index.html").is_file());
+        assert!(!c.join("Game.exe").exists() && !c.join("nw.dll").exists() && !c.join("locales").exists());
+        assert!(!raiz.join("malo.txt").exists());
+        // El visor encuentra "actor1.png" aunque se pida con otras mayúsculas.
+        let mut s = JuegoServido::nuevo(&j);
+        assert!(s.buscar("img/faces/actor1.PNG").is_some());
+        assert!(s.buscar("img/faces/nada.png").is_none());
+        let _ = fs::remove_dir_all(&raiz);
+    }
+
+    #[test]
+    fn decodifica_rutas() {
+        assert_eq!(percent_decode("/a/img%20b/%C3%B1.png"), "/a/img b/ñ.png");
+    }
+}

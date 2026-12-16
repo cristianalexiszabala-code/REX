@@ -1,0 +1,38 @@
+# REX para Android: ajustes que Tauri no pone solo. Se corre UNA vez después de
+# "npx tauri android init" (npm run iniciar ya lo hace). Hace copia .bak de todo.
+# Firmado: CAZU
+$ErrorActionPreference = "Stop"
+$gen = Join-Path $PSScriptRoot "src-tauri/gen/android"
+if (-not (Test-Path $gen)) { throw "Primero corre: npx tauri android init" }
+
+function Copia($f) { if (-not (Test-Path "$f.bak")) { Copy-Item $f "$f.bak" } }
+
+# 1) Permitir hablar con el PC por http en la red de casa (también en el APK final).
+$gradle = Join-Path $gen "app/build.gradle.kts"
+Copia $gradle
+$t = Get-Content $gradle -Raw
+$t = $t -replace 'manifestPlaceholders\["usesCleartextTraffic"\]\s*=\s*"false"', 'manifestPlaceholders["usesCleartextTraffic"] = "true"'
+[IO.File]::WriteAllText($gradle, $t)
+
+# 2) Que aparezca en la tele (Android TV / Google TV) y funcione sin pantalla táctil.
+$man = Join-Path $gen "app/src/main/AndroidManifest.xml"
+Copia $man
+$t = Get-Content $man -Raw
+# Tauri ya trae lo básico de Android TV (leanback). Falta: no exigir pantalla táctil
+# ni cámara (la tele no tiene) y el cartel que se ve en el menú de la tele.
+if ($t -notmatch 'android.hardware.touchscreen') {
+  $t = $t -replace '(<application)', "<uses-feature android:name=`"android.hardware.touchscreen`" android:required=`"false`" />`n    <uses-feature android:name=`"android.hardware.camera`" android:required=`"false`" />`n`n    `$1"
+}
+if ($t -notmatch 'android:banner') {
+  $t = $t -replace '<application', '<application android:banner="@drawable/banner_tv"'
+}
+if ($t -notmatch 'LEANBACK_LAUNCHER') {
+  $t = $t -replace '(<category android:name="android.intent.category.LAUNCHER"\s*/>)', "`$1`n                <category android:name=`"android.intent.category.LEANBACK_LAUNCHER`" />"
+}
+[IO.File]::WriteAllText($man, $t)
+
+$draw = Join-Path $gen "app/src/main/res/drawable"
+New-Item -ItemType Directory -Force $draw | Out-Null
+Copy-Item (Join-Path $PSScriptRoot "banner_tv.png") (Join-Path $draw "banner_tv.png") -Force
+
+Write-Host "Listo: http en la red de casa + icono en la tele. Copias en *.bak" -ForegroundColor Green

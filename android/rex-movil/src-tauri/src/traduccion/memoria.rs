@@ -1,0 +1,69 @@
+//! Memoria de traducción en SQLite. La clave es (idioma origen, idioma destino, texto),
+//! así sirve aunque cambies de modelo, de proveedor o de versión del juego.
+
+use rusqlite::{params, Connection, OptionalExtension};
+use std::path::Path;
+use std::sync::Mutex;
+
+/// El Mutex permite usarla desde la tarea de traducción (que cambia de hilo).
+pub struct Memoria(Mutex<Connection>);
+
+impl Memoria {
+    pub fn abrir(ruta: &Path) -> Result<Self, String> {
+        let c = Connection::open(ruta).map_err(|e| e.to_string())?;
+        c.execute_batch(
+            "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;
+             CREATE TABLE IF NOT EXISTS tm(
+               origen TEXT, destino TEXT, texto TEXT, traduccion TEXT, proveedor TEXT, fecha INTEGER,
+               PRIMARY KEY(origen, destino, texto));",
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(Memoria(Mutex::new(c)))
+    }
+
+    pub fn buscar(&self, o: &str, d: &str, texto: &str) -> Option<String> {
+        self.0
+            .lock()
+            .ok()?
+            .prepare_cached("SELECT traduccion FROM tm WHERE origen=?1 AND destino=?2 AND texto=?3")
+            .ok()?
+            .query_row(params![o, d, texto], |r| r.get(0))
+            .optional()
+            .ok()
+            .flatten()
+    }
+
+    pub fn guardar(
+        &self,
+        o: &str,
+        d: &str,
+        texto: &str,
+        traduccion: &str,
+        proveedor: &str,
+    ) -> Result<(), String> {
+        self.0
+            .lock()
+            .map_err(|e| e.to_string())?
+            .execute(
+                "INSERT OR REPLACE INTO tm VALUES(?1,?2,?3,?4,?5,strftime('%s','now'))",
+                params![o, d, texto, traduccion, proveedor],
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn guarda_y_encuentra() {
+        let ruta = std::env::temp_dir().join("rex_tm_prueba.sqlite");
+        let _ = std::fs::remove_file(&ruta);
+        let m = Memoria::abrir(&ruta).unwrap();
+        m.guardar("en", "es", "Potion", "Poción", "ollama").unwrap();
+        assert_eq!(m.buscar("en", "es", "Potion").as_deref(), Some("Poción"));
+        assert_eq!(m.buscar("ja", "es", "Potion"), None);
+    }
+}

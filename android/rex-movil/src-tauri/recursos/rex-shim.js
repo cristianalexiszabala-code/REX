@@ -1,0 +1,65 @@
+// REX en el teléfono · se carga ANTES que el juego (lo pone REX dentro de index.html).
+// Hace que un juego de PC (NW.js) funcione en el navegador del teléfono:
+// - un "require" de mentira para plugins que piden fs/path/nw.gui (sin "process",
+//   así el juego no se cree NW.js y usa el modo navegador);
+// - el sonido arranca con el primer toque;
+// - habla con REX (la ventana de afuera) para guardar partidas y abrir el menú.
+// Firmado: CAZU
+(() => {
+  "use strict";
+  const J = window.REX_JUEGO || {};
+  const avisar = m => { try { parent.postMessage(Object.assign({ rex: true, id: J.id }, m), "*"); } catch {} };
+  window.REX_AVISAR = avisar;
+
+  /* ---- require de mentira (solo lo mínimo que piden los plugins) ---- */
+  const path = {
+    sep: "/",
+    join: (...p) => p.filter(Boolean).join("/").replace(/\/+/g, "/"),
+    dirname: p => String(p).replace(/\/[^/]*$/, "") || ".",
+    basename: (p, ext) => { let b = String(p).split("/").pop(); if (ext && b.endsWith(ext)) b = b.slice(0, -ext.length); return b; },
+    extname: p => (String(p).match(/\.[^./]*$/) || [""])[0],
+    resolve: (...p) => path.join(...p),
+  };
+  const fs = {
+    existsSync: () => false,
+    readFileSync: () => { throw new Error("REX: este plugin pide leer archivos con NW.js"); },
+    writeFileSync: () => {},
+    mkdirSync: () => {},
+    readdirSync: () => [],
+    unlinkSync: () => {},
+    statSync: () => ({ isDirectory: () => false, isFile: () => false }),
+  };
+  const ventana = { on() {}, close() {}, maximize() {}, enterFullscreen() {}, leaveFullscreen() {}, showDevTools() {}, focus() {}, setAlwaysOnTop() {} };
+  const nwgui = { Window: { get: () => ventana }, App: { quit() { avisar({ op: "salir" }); }, argv: [] }, Shell: { openExternal() {} } };
+  window.require = function (m) {
+    const r = { fs, path, "nw.gui": nwgui, os: { platform: () => "android", homedir: () => "/" }, child_process: { exec() {} } }[m];
+    if (r) return r;
+    console.warn("[REX] un plugin pidió require('" + m + "'), que no existe en el teléfono");
+    return {};
+  };
+  window.nw = undefined;
+
+  /* ---- sonido: el navegador lo bloquea hasta el primer toque ---- */
+  const despertar = () => {
+    try { window.WebAudio?._context?.resume?.(); } catch {}
+    try { window.AudioManager?._currentBgm && window.AudioManager.updateBgmParameters?.(window.AudioManager._currentBgm); } catch {}
+  };
+  ["pointerdown", "touchend", "keydown"].forEach(e => addEventListener(e, despertar, { capture: true, passive: true }));
+
+  /* ---- órdenes de REX (botones flotantes) ---- */
+  addEventListener("message", e => {
+    const d = e.data;
+    if (!d || d.rex !== true || e.source !== parent) return;
+    if (d.op === "menu") window.REXMenu ? window.REXMenu() : avisar({ op: "aviso", texto: "Este juego no tiene menú de trucos" });
+    if (d.op === "atras") {
+      // Igual que la tecla Escape / botón derecho: cancelar o abrir el menú del juego.
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true }));
+      setTimeout(() => document.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true })), 80);
+    }
+    if (d.op === "pausa") { try { window.WebAudio?._context?.suspend?.(); } catch {} }
+    if (d.op === "seguir") despertar();
+  });
+
+  /* ---- errores visibles para REX (sin cerrar el juego) ---- */
+  addEventListener("error", e => avisar({ op: "error", texto: String(e.message || e.error || "error").slice(0, 300) }));
+})();

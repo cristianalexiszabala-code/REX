@@ -1,0 +1,217 @@
+// REX móvil · juegos DENTRO del teléfono (solo en la app Android).
+// Importar un .zip, jugar en un visor a pantalla completa, guardar partidas como en el PC,
+// traducir y "poner en el juego" la traducción (con copia del original) y menú de trucos.
+// Firmado: CAZU
+"use strict";
+(() => {
+  const R = window.REX;
+  if (!R || !R.TAURI) return; // en el navegador (servido por el PC) no hay juegos locales
+  const { $, $$, esc, ir, aviso, hoja } = R;
+  const T = R.TAURI;
+  const inv = (c, a) => T.core.invoke(c, a);
+  const escuchar = (ev, f) => T.event.listen(ev, e => f(e.payload));
+
+  $("#btnIrConectar").onclick = () => R.mostrarConectar();
+  $("#btnVolverLocal").onclick = () => R.entrarLocal();
+
+  /* ---------------- lista ---------------- */
+  let LOCALES = [];
+  const MOTOR = { "rpgmaker-mz": "RPG Maker MZ", "rpgmaker-mv": "RPG Maker MV", tyrano: "TyranoBuilder", html: "HTML" };
+  const mb = b => (b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB");
+  async function cargar() {
+    try { LOCALES = await inv("juegos_lista"); } catch (e) { return aviso(String(e), true); }
+    $("#locales").innerHTML = LOCALES.length ? LOCALES.map(j => `
+      <div class="local" data-id="${esc(j.id)}" role="button" tabindex="0">
+        <span class="ico">${esc(j.nombre.slice(0, 2).toUpperCase())}</span>
+        <span><b>${esc(j.nombre)}</b><small>${MOTOR[j.motor] || j.motor} · ${mb(j.bytes)}</small></span>
+        <button class="jugar" data-jugar="${esc(j.id)}" aria-label="Jugar">▶</button>
+      </div>`).join("") : '<p class="ayuda" style="text-align:center">Aún no hay juegos en el teléfono.</p>';
+  }
+  $("#locales").addEventListener("click", e => {
+    const jg = e.target.closest("[data-jugar]");
+    if (jg) return jugar(jg.dataset.jugar);
+    const t = e.target.closest(".local"); if (!t) return;
+    const j = LOCALES.find(x => x.id === t.dataset.id); if (j) opciones(j);
+  });
+
+  function opciones(j) {
+    const rpg = j.motor.startsWith("rpgmaker");
+    hoja(`<h2>${esc(j.nombre)}</h2><small>${MOTOR[j.motor] || j.motor} · ${mb(j.bytes)}</small>
+      <button class="b primario ancho" data-a="jugar">▶ Jugar</button>
+      ${rpg ? '<button class="b ancho" data-a="traducir">🌐 Traducir</button>' : '<p class="ayuda">La traducción en el teléfono es para RPG Maker MV/MZ por ahora.</p>'}
+      <button class="b peligro ancho" data-a="borrar">🗑 Borrar del teléfono</button>`, async a => {
+      if (a === "jugar") jugar(j.id);
+      if (a === "traducir") abrirTraductor(j);
+      if (a === "borrar" && confirm(`¿Borrar «${j.nombre}» del teléfono? Sus partidas guardadas también se borran.`)) {
+        try { await inv("juego_borrar", { id: j.id }); aviso("Borrado"); cargar(); } catch (e) { aviso(String(e), true); }
+      }
+    });
+  }
+
+  /* ---------------- importar ---------------- */
+  escuchar("importar-avance", a => {
+    const b = $("#impProg"); b.hidden = a.fase === "listo"; b.style.setProperty("--p", a.total ? a.hechos / a.total : 0);
+  });
+  $("#btnImportar").onclick = async () => {
+    let ruta;
+    try { ruta = await inv("plugin:dialog|open", { options: { multiple: false, directory: false, filters: [{ name: "Juego (.zip)", extensions: ["zip"] }] } }); }
+    catch (e) { return aviso(String(e), true); }
+    if (!ruta) return;
+    const m = $("#impMsg"); m.className = "msg"; m.textContent = "Descomprimiendo… (los archivos de Windows que no sirven aquí se saltan)";
+    $("#btnImportar").disabled = true;
+    try {
+      const j = await inv("juego_importar", { ruta: typeof ruta === "string" ? ruta : ruta.path });
+      m.className = "msg ok"; m.textContent = `✓ «${j.nombre}» listo (${mb(j.bytes)})`;
+      cargar();
+    } catch (e) { m.className = "msg mal"; m.textContent = String(e); }
+    finally { $("#btnImportar").disabled = false; $("#impProg").hidden = true; }
+  };
+
+  /* ---------------- visor ---------------- */
+  let enJuego = null, origenJuego = "";
+  async function jugar(id) {
+    let url;
+    try { url = await inv("juego_abrir", { id }); } catch (e) { return aviso(String(e), true); }
+    enJuego = id; origenJuego = new URL(url).origin;
+    // El fondo animado y la app se detienen mientras juegas (menos batería y RAM).
+    document.body.classList.add("jugando");
+    $("#visor").hidden = false; $("#app").hidden = true;
+    $("#juegoMarco").src = url;
+    $("#juegoMarco").focus();
+    history.pushState({ juego: id }, "");
+    try { await document.documentElement.requestFullscreen?.(); await screen.orientation?.lock?.("landscape"); } catch {}
+    mostrarBotones();
+  }
+  async function salir() {
+    if (!enJuego) return;
+    $("#juegoMarco").src = "about:blank"; // libera la memoria del juego al momento
+    $("#visor").hidden = true; $("#app").hidden = false;
+    document.body.classList.remove("jugando");
+    enJuego = null;
+    try { screen.orientation?.unlock?.(); if (document.fullscreenElement) await document.exitFullscreen(); } catch {}
+    inv("juego_cerrar").catch(() => {});
+    cargar();
+  }
+  const alJuego = m => $("#juegoMarco").contentWindow?.postMessage(Object.assign({ rex: true }, m), origenJuego);
+  let tBot;
+  function mostrarBotones() { const b = $("#visorBotones"); b.classList.add("ver"); clearTimeout(tBot); tBot = setTimeout(() => b.classList.remove("ver"), 2500); }
+  $("#visorBotones").addEventListener("click", e => {
+    const v = e.target.closest("[data-v]")?.dataset.v; if (!v) return;
+    mostrarBotones();
+    if (v === "menu") alJuego({ op: "menu" });
+    if (v === "atras") alJuego({ op: "atras" });
+    if (v === "salir") { if (confirm("¿Salir del juego? Guarda antes en el juego si no lo has hecho.")) history.back(); }
+  });
+  // Botón atrás de Android: primero intenta "cancelar" en el juego; si se pulsa dos veces seguidas, sale.
+  let ultimoAtras = 0;
+  addEventListener("popstate", () => {
+    if (!enJuego) return;
+    if (Date.now() - ultimoAtras < 1500) return salir();
+    ultimoAtras = Date.now();
+    history.pushState({ juego: enJuego }, "");
+    alJuego({ op: "atras" });
+    aviso("Pulsa atrás otra vez para salir del juego");
+  });
+  document.addEventListener("visibilitychange", () => enJuego && alJuego({ op: document.hidden ? "pausa" : "seguir" }));
+
+  // Mensajes del juego (solo del origen del juego abierto).
+  addEventListener("message", async e => {
+    const d = e.data;
+    if (!enJuego || e.origin !== origenJuego || !d || d.rex !== true) return;
+    if (d.op === "guardar") {
+      try { await inv("juego_guardar", { id: enJuego, archivo: d.archivo, datos: d.datos }); if (d.datos) aviso("💾 Partida guardada"); }
+      catch (err) { aviso("No pude guardar: " + err, true); }
+    }
+    if (d.op === "salir") history.back();
+    if (d.op === "aviso") aviso(d.texto);
+    if (d.op === "error") console.warn("[juego]", d.texto);
+  });
+
+  /* ---------------- traducir en el teléfono ---------------- */
+  // Mismos proveedores que REX del PC (menos el traductor sin internet, que gasta mucha RAM aquí).
+  const PROV = {
+    gemini: { n: "Gemini (gratis con límites)", tipo: "openai", url: "https://generativelanguage.googleapis.com/v1beta/openai", modelo: "gemini-3.5-flash-lite", lote: 40, clave: true, ayuda: "Gratis con límites por minuto y por día. Clave en aistudio.google.com." },
+    groq: { n: "Groq (muy rápido)", tipo: "openai", url: "https://api.groq.com/openai/v1", modelo: "openai/gpt-oss-20b", lote: 20, clave: true, ayuda: "Muy rápido, con límite por minuto. Clave en console.groq.com." },
+    openrouter: { n: "OpenRouter", tipo: "openrouter", url: "https://openrouter.ai/api/v1", modelo: "openrouter/free", lote: 20, clave: true, ayuda: "«openrouter/free» elige un modelo gratis. Clave en openrouter.ai." },
+    mistral: { n: "Mistral", tipo: "mistral", url: "https://api.mistral.ai/v1", modelo: "mistral-small-latest", lote: 30, clave: true, ayuda: "Plan gratis de prueba. Clave en console.mistral.ai." },
+    cerebras: { n: "Cerebras", tipo: "cerebras", url: "https://api.cerebras.ai/v1", modelo: "gpt-oss-120b", lote: 30, clave: true, ayuda: "Rapidísimo, plan gratis por día. Clave en cloud.cerebras.ai." },
+    deepl: { n: "DeepL", tipo: "deepl", url: "", modelo: "", lote: 50, clave: true, ayuda: "Sin IA generativa. 500 000 caracteres gratis al mes." },
+    azure: { n: "Azure Translator", tipo: "azure", url: "https://api.cognitive.microsofttranslator.com", modelo: "", lote: 50, clave: true, ayuda: "Sin IA generativa. 2 millones de caracteres gratis al mes." },
+    pc: { n: "Ollama de mi PC (gratis)", tipo: "ollama", url: "", modelo: "qwen3.5:4b", lote: 12, clave: false, ayuda: "Usa la IA de tu PC por el Wi-Fi de casa (REX del PC encendido y emparejado)." },
+  };
+  const CLAVES = {}; // solo en memoria, nunca en disco
+  const PREF = Object.assign({ prov: "gemini", origen: "en", destino: "es", modelos: {} }, JSON.parse(localStorage.getItem("rex.tlocal") || "{}"));
+  const guardarPref = () => localStorage.setItem("rex.tlocal", JSON.stringify(PREF));
+  $("#tlProv").innerHTML = Object.entries(PROV).map(([k, p]) => `<option value="${k}">${esc(p.n)}</option>`).join("");
+  let tlJ = null, corriendo = false, pausa = false;
+
+  function elegirProv(k) {
+    PREF.prov = k; guardarPref();
+    const p = PROV[k]; $("#tlProv").value = k; $("#tlAyuda").textContent = p.ayuda;
+    $("#tlCampoModelo").hidden = !p.modelo; $("#tlModelo").value = PREF.modelos[k] || p.modelo;
+    $("#tlCampoClave").hidden = !p.clave; $("#tlClave").value = CLAVES[k] || "";
+    $("#tlCampoRegion").hidden = k !== "azure";
+  }
+  $("#tlProv").onchange = e => elegirProv(e.target.value);
+  $("#tlClave").oninput = e => (CLAVES[PREF.prov] = e.target.value.trim());
+  $("#tlModelo").onchange = e => { PREF.modelos[PREF.prov] = e.target.value.trim(); guardarPref(); };
+  ["tlOrigen", "tlDestino"].forEach(i => ($("#" + i).onchange = e => { PREF[i === "tlOrigen" ? "origen" : "destino"] = e.target.value; guardarPref(); analizar(); }));
+
+  function cfg() {
+    const p = PROV[PREF.prov];
+    let url = p.url;
+    if (PREF.prov === "pc") {
+      const pc = JSON.parse(localStorage.getItem("rex.pc") || "null");
+      if (!pc?.llave) throw "Primero conecta tu PC (pestaña Teléfono › Conectar con mi PC).";
+      url = `${pc.base}/ollama/${pc.llave}`;
+    }
+    if (p.clave && !CLAVES[PREF.prov]) throw "Pega la clave de la API.";
+    return { tipo: p.tipo, url, modelo: $("#tlModelo").value.trim() || p.modelo, clave: CLAVES[PREF.prov] || null, region: $("#tlRegion").value.trim() || null, lote: p.lote };
+  }
+  const idiomas = () => ({ origen: PREF.origen, destino: PREF.destino });
+
+  function abrirTraductor(j) {
+    tlJ = j; $("#tlJuego").textContent = j.nombre;
+    $("#tlOrigen").value = PREF.origen; $("#tlDestino").value = PREF.destino;
+    elegirProv(PREF.prov); ir("tlocal"); analizar();
+  }
+  async function analizar() {
+    if (!tlJ) return;
+    $("#tlAnalisis").textContent = "Leyendo el juego…";
+    try {
+      const a = await inv("traduccion_analizar", { carpeta: tlJ.carpeta, ...idiomas() });
+      $("#tlAnalisis").textContent = `${a.unicas.toLocaleString("es")} textos distintos (${a.lineas.toLocaleString("es")} líneas). ${a.ya_traducidas.toLocaleString("es")} ya están en la memoria.` + (a.respaldo ? " El original está guardado." : "");
+      $("#tlProg").style.setProperty("--p", a.unicas ? a.ya_traducidas / a.unicas : 0);
+    } catch (e) { $("#tlAnalisis").textContent = String(e); }
+  }
+  $("#tlProbar").onclick = async () => {
+    try { aviso("✓ Funciona: «" + (await inv("traduccion_probar", { cfg: cfg(), ...idiomas() })) + "»"); } catch (e) { aviso(String(e), true); }
+  };
+  function botones() {
+    $("#tlIniciar").disabled = corriendo; $("#tlPausa").disabled = $("#tlCancelar").disabled = !corriendo;
+    $("#tlAplicar").disabled = $("#tlDeshacer").disabled = corriendo;
+    $("#tlPausa").textContent = pausa ? "▶" : "⏸";
+  }
+  $("#tlIniciar").onclick = async () => {
+    try { await inv("traduccion_iniciar", { carpeta: tlJ.carpeta, cfg: cfg(), ...idiomas() }); corriendo = true; pausa = false; botones(); $("#tlEstado").textContent = "Empezando…"; }
+    catch (e) { aviso(String(e), true); }
+  };
+  $("#tlPausa").onclick = () => { pausa = !pausa; inv("traduccion_pausar", { pausa }); botones(); };
+  $("#tlCancelar").onclick = () => inv("traduccion_cancelar");
+  $("#tlAplicar").onclick = async () => { try { aviso(await inv("traduccion_aplicar", { carpeta: tlJ.carpeta, ...idiomas() })); } catch (e) { aviso(String(e), true); } };
+  $("#tlDeshacer").onclick = async () => { try { aviso(await inv("traduccion_deshacer", { carpeta: tlJ.carpeta })); analizar(); } catch (e) { aviso(String(e), true); } };
+  escuchar("traduccion-progreso", p => {
+    const pct = p.total ? p.hechas / p.total : 0;
+    $("#tlProg").style.setProperty("--p", pct);
+    const min = p.segundos_restantes != null ? ` · faltan ~${Math.ceil(p.segundos_restantes / 60)} min` : "";
+    $("#tlEstado").textContent = `${Math.floor(pct * 100)} % · ${p.hechas.toLocaleString("es")} de ${p.total.toLocaleString("es")}${min}. ${p.mensaje || ""}`;
+    if (p.muestras?.length) $("#tlMuestras").innerHTML = p.muestras.slice(-4).map(([o, t]) => `<div class="res" style="grid-template-columns:1fr"><code>${esc(o)}</code><span>${esc(t)}</span></div>`).join("");
+    if (p.terminado) {
+      corriendo = false; botones();
+      if (p.hechas > 0) aviso("Traducción lista. Toca «Poner en el juego».");
+    }
+  });
+
+  window.REX_EVENTO = (tipo, v) => { if (tipo === "vista" && v === "telefono") cargar(); };
+  cargar(); botones();
+})();

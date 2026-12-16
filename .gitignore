@@ -5,3 +5,7 @@ src-tauri/gen/
 *.bak*
 *.rexbak
 .env*
+android/rex-movil/node_modules/
+android/rex-movil/src-tauri/target/
+android/rex-movil/src-tauri/gen/
+android/simulador/target/

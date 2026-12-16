@@ -1,0 +1,25 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "REX",
+  "version": "0.33.0",
+  "identifier": "com.cazu.rex.movil",
+  "build": {
+    "frontendDist": "../../movil"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      { "label": "main", "title": "REX", "width": 420, "height": 860 }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "icon": ["icons/icon.png"],
+    "android": {
+      "minSdkVersion": 24
+    }
+  }
+}

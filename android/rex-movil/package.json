@@ -1,0 +1,16 @@
+{
+  "name": "rex-movil",
+  "private": true,
+  "version": "0.33.0",
+  "description": "REX para Android (teléfono y tele). Por CAZU.",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "tauri": "tauri",
+    "iniciar": "tauri android init && powershell -ExecutionPolicy Bypass -File preparar_android.ps1",
+    "probar": "tauri android dev",
+    "apk": "tauri android build --apk --target aarch64 armv7"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}

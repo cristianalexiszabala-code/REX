@@ -1,0 +1,45 @@
+//! REX para Android. La interfaz es la carpeta ../movil (la misma que sirve el PC).
+//! - Control remoto de REX del PC (por la red de casa).
+//! - Juegos dentro del teléfono: RPG Maker MV/MZ, TyranoBuilder y HTML (juegos.rs).
+//! - Traducir y parchar esos juegos con el mismo traductor de REX (traduccion/).
+//! Firmado: CAZU
+
+pub mod juegos;
+mod traduccion;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let b = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init());
+    #[cfg(mobile)]
+    let b = b.plugin(tauri_plugin_barcode_scanner::init());
+    b.manage(juegos::Abierto::default())
+        .manage(traduccion::Control::default())
+        // Sirve los archivos del juego abierto (sin copiarlos a ningún lado).
+        .register_asynchronous_uri_scheme_protocol("rexjuego", |ctx, req, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                use tauri::Manager;
+                let estado = app.state::<juegos::Abierto>();
+                responder.respond(juegos::atender(&estado, &req));
+            });
+        })
+        .invoke_handler(tauri::generate_handler![
+            juegos::juegos_lista,
+            juegos::juego_importar,
+            juegos::juego_borrar,
+            juegos::juego_abrir,
+            juegos::juego_cerrar,
+            juegos::juego_guardar,
+            traduccion::traduccion_analizar,
+            traduccion::traduccion_probar,
+            traduccion::traduccion_iniciar,
+            traduccion::traduccion_pausar,
+            traduccion::traduccion_cancelar,
+            traduccion::traduccion_aplicar,
+            traduccion::traduccion_deshacer,
+        ])
+        .run(tauri::generate_context!())
+        .expect("no se pudo iniciar REX");
+}

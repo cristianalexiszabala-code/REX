@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "REX en el teléfono: elegir el .zip del juego y avisos en vivo. Nada más.",
+  "windows": ["main"],
+  "permissions": ["core:default", "dialog:allow-open"]
+}

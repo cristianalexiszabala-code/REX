@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#120a1c">
+<meta name="color-scheme" content="dark light">
+<meta name="author" content="CAZU">
+<title>REX</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icono.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body data-theme="neon">
+<div id="fondo" aria-hidden="true"></div>
+
+<!-- ============ Conectar con el PC ============ -->
+<section id="conectar" class="pantalla" hidden>
+  <div class="logo"><img src="icono.png" alt="" width="72" height="72"><h1>REX</h1></div>
+  <p class="sub">Controla REX de tu PC desde aquí: trucos, guardados, juegos y traducciones.</p>
+  <div class="tarjeta">
+    <label id="campoDir">Dirección del PC
+      <input id="dir" inputmode="url" autocomplete="off" placeholder="192.168.1.20">
+    </label>
+    <button id="btnQR" class="b ancho" hidden>📷 Escanear el QR del PC</button>
+    <label>PIN (lo ves en REX del PC › Ajustes › Teléfono)
+      <input id="pin" inputmode="numeric" maxlength="6" pattern="[0-9]*" autocomplete="one-time-code" placeholder="000000">
+    </label>
+    <button id="btnEmparejar" class="b primario ancho">Conectar</button>
+    <p id="msgConectar" class="msg" role="status"></p>
+  </div>
+  <button id="btnVolverLocal" class="b" hidden>← Usar solo el teléfono</button>
+  <p class="nota">Solo funciona en la red de tu casa. Tu PC y este teléfono deben estar en el mismo Wi-Fi.</p>
+</section>
+
+<!-- ============ App ============ -->
+<div id="app" hidden>
+  <header id="barra">
+    <img src="icono.png" alt="" width="28" height="28">
+    <b id="titulo">Jugar</b>
+    <span id="pcNombre" class="chip" title="PC conectado"></span>
+  </header>
+
+  <main id="vistas">
+    <!-- Juegos dentro del teléfono (solo en la app Android) -->
+    <section class="vista" data-vista="telefono">
+      <div class="tarjeta destacado">
+        <small>En este teléfono</small>
+        <h2>Juega y traduce sin el PC</h2>
+        <p class="ayuda">RPG Maker MV/MZ, TyranoBuilder y juegos HTML. Pasa el juego como .zip (la carpeta del juego comprimida).</p>
+        <button class="b primario" id="btnImportar">＋ Agregar juego (.zip)</button>
+        <div class="barraProg" id="impProg" hidden><i></i></div>
+        <p class="msg" id="impMsg" role="status"></p>
+      </div>
+      <div id="locales" class="lista"></div>
+      <div class="tarjeta" id="tarjetaPC">
+        <small>Tu PC</small>
+        <p class="ayuda">Conecta REX del PC para usar sus trucos, partidas y traducciones desde aquí.</p>
+        <button class="b" id="btnIrConectar">Conectar con mi PC</button>
+      </div>
+    </section>
+
+    <!-- Traducir un juego del teléfono -->
+    <section class="vista" data-vista="tlocal">
+      <div class="tarjeta">
+        <small>Traducir en el teléfono</small>
+        <h2 id="tlJuego">—</h2>
+        <div class="fila">
+          <label>De<select id="tlOrigen"><option value="en">Inglés</option><option value="ja">Japonés</option><option value="zh">Chino</option><option value="ko">Coreano</option><option value="es">Español</option></select></label>
+          <label>A<select id="tlDestino"><option value="es">Español</option><option value="en">Inglés</option><option value="pt">Portugués</option></select></label>
+        </div>
+        <p class="ayuda" id="tlAnalisis">Leyendo el juego…</p>
+      </div>
+      <div class="tarjeta">
+        <small>Traductor</small>
+        <select id="tlProv" aria-label="Traductor"></select>
+        <p class="ayuda" id="tlAyuda"></p>
+        <label id="tlCampoModelo">Modelo<input id="tlModelo" autocomplete="off"></label>
+        <label id="tlCampoClave">Clave de la API (solo se guarda mientras la app está abierta)<input id="tlClave" type="password" autocomplete="off"></label>
+        <label id="tlCampoRegion" hidden>Región de Azure<input id="tlRegion" autocomplete="off" placeholder="eastus"></label>
+        <button class="b" id="tlProbar">Probar</button>
+      </div>
+      <div class="tarjeta">
+        <div class="barraProg grande" id="tlProg"><i></i></div>
+        <p class="ayuda" id="tlEstado">Listo para empezar.</p>
+        <div class="fila">
+          <button class="b primario" id="tlIniciar">Traducir</button>
+          <button class="b" id="tlPausa" disabled>⏸</button>
+          <button class="b peligro" id="tlCancelar" disabled>✕</button>
+        </div>
+        <div class="fila">
+          <button class="b primario" id="tlAplicar">✓ Poner en el juego</button>
+          <button class="b" id="tlDeshacer">↶ Volver al original</button>
+        </div>
+        <div id="tlMuestras" class="lista"></div>
+      </div>
+      <button class="b" data-ir="telefono">← Volver</button>
+    </section>
+
+    <!-- Jugar -->
+    <section class="vista activa" data-vista="jugar">
+      <div class="tarjeta destacado" id="ahora">
+        <small>Jugando en el PC</small>
+        <h2 id="ahoraNombre">Ningún juego abierto</h2>
+        <div class="fila">
+          <button class="b primario" id="btnVer">📺 Ver el juego aquí</button>
+          <button class="b" data-ir="trucos">⚡ Trucos</button>
+        </div>
+        <p class="ayuda" id="ayudaVer">El juego se ve en el teléfono o la tele con Moonlight (gratis). REX te ayuda a dejarlo listo.</p>
+      </div>
+      <h3>Seguir jugando</h3>
+      <div class="carrusel" id="recientes"></div>
+      <h3>Tu PC</h3>
+      <div class="tarjeta monitor" id="monitor">
+        <div><small>CPU</small><b id="mCpu">–</b></div>
+        <div><small>RAM</small><b id="mRam">–</b></div>
+        <div><small>GPU</small><b id="mGpu">–</b></div>
+        <div><small>Temp.</small><b id="mTemp">–</b></div>
+      </div>
+    </section>
+
+    <!-- Trucos en vivo (memoria) -->
+    <section class="vista" data-vista="trucos">
+      <div class="tarjeta">
+        <small>Trucos en vivo</small>
+        <h2 id="trJuego">Elige el juego abierto</h2>
+        <div class="fila" id="trElegir">
+          <select id="procesos" aria-label="Programa del juego"></select>
+          <button class="b" id="btnProcesos" aria-label="Actualizar lista">↻</button>
+          <button class="b primario" id="btnAbrirProc">Usar</button>
+        </div>
+        <button class="b peligro chico" id="btnSoltar" hidden>Soltar juego</button>
+      </div>
+      <div class="tarjeta" id="buscador" hidden>
+        <p class="ayuda">1) Escribe el número que ves en el juego (oro, vida…) y busca. 2) Cambia ese número jugando. 3) Escribe el nuevo y filtra. Repite hasta que queden pocos.</p>
+        <div class="fila">
+          <input id="valor" type="number" inputmode="decimal" placeholder="Número que ves">
+          <select id="tipo" aria-label="Tipo de número">
+            <option value="i32">Entero</option><option value="f32">Decimal</option>
+            <option value="i64">Entero grande</option><option value="f64">Decimal grande</option>
+          </select>
+        </div>
+        <div class="fila">
+          <button class="b primario" id="btnBuscar">Buscar</button>
+          <button class="b" id="btnFiltrar">Filtrar</button>
+          <button class="b" data-filtro="subio">Subió</button>
+          <button class="b" data-filtro="bajo">Bajó</button>
+          <button class="b" data-filtro="igual">Igual</button>
+        </div>
+        <div class="barraProg" id="memProg" hidden><i></i></div>
+        <p id="msgTrucos" class="msg" role="status"></p>
+        <div id="resultados" class="lista"></div>
+      </div>
+      <div class="tarjeta" id="guardadosMem" hidden>
+        <small>Tus trucos de este juego</small>
+        <div id="listaTrucos" class="lista"></div>
+      </div>
+    </section>
+
+    <!-- Biblioteca -->
+    <section class="vista" data-vista="biblioteca">
+      <input id="filtroJuegos" type="search" placeholder="Buscar juego…" aria-label="Buscar juego">
+      <div id="juegos" class="rejilla"></div>
+    </section>
+
+    <!-- Guardados (editor) -->
+    <section class="vista" data-vista="guardados">
+      <div class="tarjeta">
+        <small>Editar partida guardada</small>
+        <h2 id="gJuego">Elige un juego en la Biblioteca</h2>
+        <select id="gPartidas" aria-label="Partida" hidden></select>
+        <p class="ayuda">REX hace una copia antes de cambiar nada. Cierra la partida en el juego antes de guardar.</p>
+      </div>
+      <div id="gEditor"></div>
+      <div class="pie" id="gPie" hidden>
+        <button class="b" id="gDeshacer">↶ Deshacer último</button>
+        <button class="b primario" id="gGuardar">Guardar cambios</button>
+      </div>
+    </section>
+
+    <!-- Traducciones -->
+    <section class="vista" data-vista="traducir">
+      <div class="tarjeta">
+        <small>Traducción en el PC</small>
+        <h2 id="tEstado">Nada traduciéndose ahora</h2>
+        <div class="barraProg grande" id="tProg"><i></i></div>
+        <p class="ayuda" id="tDetalle">Empieza una traducción en REX del PC y aquí verás cómo va.</p>
+        <div class="fila">
+          <button class="b" id="tPausa" disabled>⏸ Pausar</button>
+          <button class="b peligro" id="tCancelar" disabled>✕ Cancelar</button>
+        </div>
+      </div>
+      <div class="tarjeta"><small>Últimas frases</small><div id="tMuestras" class="lista"></div></div>
+    </section>
+  </main>
+
+  <nav id="pestanas" aria-label="Secciones">
+    <button data-ir="telefono" class="solo-apk" hidden><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>Teléfono</button>
+    <button data-ir="jugar" class="activa"><svg viewBox="0 0 24 24"><path d="M6 11h4M8 9v4m7-1h.01M18 10h.01M17.3 5H6.7a4 4 0 0 0-4 3.6L2 15.2A3 3 0 0 0 7.3 17.4L9 16h6l1.7 1.4a3 3 0 0 0 5.3-2.2l-.7-6.6A4 4 0 0 0 17.3 5z"/></svg>Jugar</button>
+    <button data-ir="trucos"><svg viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg>Trucos</button>
+    <button data-ir="biblioteca"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Juegos</button>
+    <button data-ir="guardados"><svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8 3v5h7V3M8 21v-7h8v7"/></svg>Partidas</button>
+    <button data-ir="traducir"><svg viewBox="0 0 24 24"><path d="M4 5h9M8 3v2m3 0c-1 5-4 8-7 9m2-5c1 2 3 4 6 5M13 20l4-9 4 9m-7-2h6"/></svg>Traducir</button>
+  </nav>
+</div>
+
+<!-- Visor de juegos del teléfono -->
+<div id="visor" hidden>
+  <iframe id="juegoMarco" title="Juego" allow="autoplay; fullscreen; gamepad"></iframe>
+  <div id="visorBotones">
+    <button class="flot" data-v="menu" title="Menú de trucos de REX">⚡</button>
+    <button class="flot" data-v="atras" title="Atrás / menú del juego">↩</button>
+    <button class="flot" data-v="salir" title="Salir del juego">✕</button>
+  </div>
+</div>
+
+<div id="aviso" role="status" aria-live="polite"></div>
+<script src="app.js" defer></script>
+<script src="telefono.js" defer></script>
+</body>
+</html>

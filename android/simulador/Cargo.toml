@@ -1,0 +1,23 @@
+[package]
+name = "rex-simulador"
+version = "0.1.0"
+edition = "2021"
+description = "Simulador del PC para probar la app de REX en el teléfono sin abrir REX. Por CAZU."
+publish = false
+
+[[bin]]
+name = "rex-simulador"
+path = "src/main.rs"
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net", "sync"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+tower-http = { version = "0.6", features = ["fs", "cors", "compression-gzip", "set-header"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+base64 = "0.22"
+getrandom = "0.2"
+reqwest = { version = "0.12", default-features = false }
+qrcode = { version = "0.14", default-features = false }
