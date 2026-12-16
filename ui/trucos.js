@@ -14,7 +14,7 @@ async function procesos() {
 async function estado() {
   const e = await invoke("mem_estado");
   $("#juego").textContent = e.conectado ? e.nombre : "sin juego";
-  if (e.conectado && juego !== e.nombre) { juego = e.nombre; await cargarGuardados(); }
+  if (e.conectado && juego !== e.nombre) { juego = e.nombre; await cargarGuardados(); gMotor(); }
 }
 
 function pintar(r) {
@@ -39,6 +39,7 @@ function pintarGuardados() {
   $("#guardados").querySelectorAll("button").forEach(b => b.onclick = async () => {
     const t = guardados[+b.dataset.i];
     if (b.dataset.a === "borrar") { guardados.splice(+b.dataset.i, 1); await invoke("mem_trucos_guardar", { juego, trucos: guardados }); pintarGuardados(); }
+    else if (t.tipo === "auto") { const c = $(`#gQue [data-q="${CSS.escape(t.nombre)}"]`) || $('#gQue [data-q="Otro"]'); c.click(); gPendiente = t.valor; gMsg(`Escribe cuánto ves ahora de «${t.nombre}»; al encontrarlo, ponle ${t.valor}.`); }
     else { $("#tipo").value = t.tipo; $("#valor").focus(); msg(`Busca el valor actual de «${t.nombre}» y luego ponle ${t.valor}.`); }
   });
 }
@@ -94,3 +95,75 @@ $("#uFiltro").oninput = uPintar;
 $("#uPreset").onchange = () => { const v = $("#uPreset").value; if (!v) return; $("#uNombres").value = v.replace(/ /g, ", "); $("#uPreset").value = ""; $("#uBuscar").click(); };
 T.event.listen("unity-avance", e => { $("#uBarra").style.width = (e.payload.hechos / Math.max(1, e.payload.total) * 100) + "%"; uMsg(e.payload.paso + "…"); });
 procesos(); estado();
+/* ---------- Asistente fácil: búsqueda guiada en cualquier motor ---------- */
+const PISTAS = {
+  Dinero: ["el dinero (oro, monedas…)", "Compra o vende algo barato"],
+  Vida: ["la vida (HP)", "Deja que te golpeen una vez, o cúrate"],
+  "Energía": ["la energía o el maná (MP)", "Usa una magia o habilidad"],
+  Objeto: ["la cantidad de un objeto", "Usa, compra o recoge uno de ese objeto"],
+  Experiencia: ["la experiencia", "Gana un combate o completa algo"],
+  Otro: ["ese número", "Haz algo en el juego para que cambie"],
+};
+let gQue = "", gPaso = 0, gRes = null, gPendiente = "";
+function gMsg(t, tipo) { const m = $("#gMsg"); m.textContent = t; m.className = "msg " + (tipo || ""); }
+function gMostrar() {
+  const [que, como] = PISTAS[gQue] || PISTAS.Otro;
+  $("#gFila").hidden = !gQue; $("#gListo").hidden = true;
+  $("#gSinNum").hidden = gPaso === 0;
+  if (!gQue) { $("#gPaso").innerHTML = "¿Qué quieres cambiar? Toca una opción."; return; }
+  if (gPaso === 0) {
+    $("#gPaso").innerHTML = `<b>Paso 1.</b> Mira en el juego ${esc(que)} y escribe el número exacto que ves.`;
+    $("#gSeguir").textContent = "Buscar"; $("#gNum").value = ""; $("#gNum").focus(); return;
+  }
+  const n = gRes.total;
+  if (n > 12) {
+    $("#gPaso").innerHTML = `<b>Paso ${gPaso + 1}.</b> ${esc(como)} para que el número cambie. Luego escribe el número nuevo que ves.<br><small class="ayuda">Quedan ${n.toLocaleString("es")} posibles. Cada vez que repites quedan menos.</small>`;
+    $("#gSeguir").textContent = "Seguir"; $("#gNum").value = ""; $("#gNum").focus();
+  } else gListo();
+}
+function gListo() {
+  const r = gRes;
+  $("#gPaso").innerHTML = ""; $("#gFila").hidden = true; $("#gSinNum").hidden = true; $("#gListo").hidden = false;
+  $("#gDetalle").textContent = (r.total === 1 ? "Es una sola dirección" : `Quedan ${r.total} copias; REX cambia todas a la vez (el juego suele guardar el número en más de un sitio)`) + (r.forma ? `. Forma: ${r.forma}.` : ".");
+  $("#gNuevo").value = gPendiente; gPendiente = ""; $("#gNuevo").focus();
+}
+async function gBuscar(filtro) {
+  const v = $("#gNum").value;
+  if (!filtro && v === "") return gMsg("Escribe el número que ves en el juego", "mal");
+  $("#gSeguir").disabled = true;
+  try {
+    if (gPaso === 0) { gMsg("Buscando… (unos segundos)"); gRes = await invoke("mem_guiada_buscar", { numero: +v }); }
+    else gRes = await invoke("mem_guiada_filtrar", { filtro: filtro || "exacto", numero: filtro ? null : +v });
+    if (gRes.total === 0) {
+      gMsg("No lo encontré. Revisa que el número sea exacto (sin puntos ni comas). Si es una barra sin número, empieza otra vez y usa «Subió / Bajó».", "mal");
+      gPaso = 0;
+    } else { gPaso++; gMsg(gRes.total > 12 ? "¡Bien! Sigue así." : "", "ok"); }
+    gMostrar();
+  } catch (e) { gMsg(String(e), "mal"); }
+  $("#gSeguir").disabled = false; $("#gBarra").style.width = "0";
+}
+async function gPonerNum(congelar) {
+  const v = $("#gNuevo").value; if (v === "") return gMsg("Escribe el número nuevo", "mal");
+  try { gMsg(await invoke("mem_guiada_poner", { dir: "", numero: +v, congelar }), "ok"); } catch (e) { gMsg(String(e), "mal"); }
+}
+$("#gQue").querySelectorAll("[data-q]").forEach(b => b.onclick = () => {
+  $("#gQue").querySelectorAll(".chip").forEach(c => c.classList.toggle("activo", c === b));
+  gQue = b.dataset.q; gPaso = 0; gRes = null; gMsg(""); gMostrar();
+});
+$("#gSeguir").onclick = () => gBuscar(null);
+$("#gNum").addEventListener("keydown", e => { if (e.key === "Enter") gBuscar(null); });
+$("#secFacil").querySelectorAll("[data-g]").forEach(b => b.onclick = () => gBuscar(b.dataset.g));
+$("#gPoner").onclick = () => gPonerNum(false);
+$("#gFijar").onclick = () => gPonerNum(true);
+$("#gNuevo").addEventListener("keydown", e => { if (e.key === "Enter") gPonerNum(false); });
+$("#gOtra").onclick = () => { gPaso = 0; gRes = null; gMsg(""); gMostrar(); };
+$("#gGuardar").onclick = async () => {
+  const v = $("#gNuevo").value;
+  guardados.push({ nombre: gQue === "Otro" ? "Mi número" : gQue, tipo: "auto", valor: v === "" ? 0 : +v, congelar: false });
+  try { await invoke("mem_trucos_guardar", { juego, trucos: guardados }); pintarGuardados(); gMsg("Guardado. La próxima vez toca «Buscar» en él y REX te guía.", "ok"); } catch (e) { gMsg(String(e), "mal"); }
+};
+async function gMotor() {
+  try { const m = await invoke("mem_motor"); $("#gMotor").innerHTML = `🎮 Motor: <b>${esc(m.motor)}</b>. ${esc(m.consejo)}`; $("#secUnity").hidden = !m.motor.startsWith("Unity"); } catch { }
+}
+T.event.listen("mem-avance", e => { $("#gBarra").style.width = (e.payload.hechos / Math.max(1, e.payload.total) * 100) + "%"; });
+gMostrar();

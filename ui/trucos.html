@@ -32,6 +32,15 @@
   .msg { font-size: 13px; opacity: .85; min-height: 1.2em; }
   .ayuda { font-size: 12px; opacity: .6; line-height: 1.4; }
   .tecla { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: #fff; color: #2a1f6b; }
+  .chip { padding: 6px 10px; font-weight: 500; }
+  .chip.activo { background: linear-gradient(135deg, var(--a), var(--b)); color: #1a0f28; border: 0; }
+  .paso { font-size: 14px; line-height: 1.45; }
+  .paso b { color: var(--a); }
+  .listo { display: grid; gap: 8px; padding: 10px; border-radius: 10px; background: rgba(125,255,176,.08); border: 1px solid rgba(125,255,176,.3); }
+  details.avanzado { display: grid; gap: 12px; }
+  details.avanzado > summary { cursor: pointer; opacity: .7; font-size: 13px; padding: 4px 2px; }
+  details.avanzado[open] > section { margin-top: 12px; }
+  [hidden] { display: none !important; }
   .ok { color: #7dffb0; } .mal { color: #ffb3b3; }
 </style>
 </head>
@@ -51,7 +60,34 @@
       <div class="ayuda">Solo juegos de un jugador. REX no inyecta nada: lee y cambia números en la memoria del juego. Guarda la partida antes, por si acaso.</div>
     </section>
 
-    <section id="secUnity">
+    <section id="secFacil">
+      <h3>✨ Asistente fácil (cualquier juego)</h3>
+      <div class="ayuda" id="gMotor">Conecta un juego para empezar.</div>
+      <div class="fila" id="gQue">
+        <button class="b chip" data-q="Dinero">💰 Dinero</button><button class="b chip" data-q="Vida">❤ Vida</button><button class="b chip" data-q="Energía">⚡ Energía / maná</button>
+        <button class="b chip" data-q="Objeto">🎒 Cantidad de un objeto</button><button class="b chip" data-q="Experiencia">⭐ Experiencia</button><button class="b chip" data-q="Otro">✏ Otro número</button>
+      </div>
+      <div id="gPaso" class="paso"></div>
+      <div class="fila" id="gFila" hidden>
+        <input id="gNum" type="number" step="any" placeholder="El número que ves">
+        <button class="b p" id="gSeguir">Buscar</button>
+      </div>
+      <div class="fila" id="gSinNum" hidden>
+        <span class="ayuda">¿No hay número exacto?</span>
+        <button class="b" data-g="subio">Subió</button><button class="b" data-g="bajo">Bajó</button><button class="b" data-g="igual">No cambió</button>
+      </div>
+      <div class="barra"><i id="gBarra"></i></div>
+      <div class="msg" id="gMsg"></div>
+      <div id="gListo" hidden class="listo">
+        <b>🎉 ¡Lo encontré!</b>
+        <div class="fila"><input id="gNuevo" type="number" step="any" placeholder="Número nuevo, ej.: 99999">
+          <button class="b p" id="gPoner">Poner</button><button class="b" id="gFijar" title="Lo mantiene fijo aunque el juego lo cambie">❄ Fijar</button></div>
+        <div class="fila"><button class="b" id="gGuardar">⭐ Guardar como truco</button><button class="b" id="gOtra">↺ Buscar otra cosa</button></div>
+        <div class="ayuda" id="gDetalle"></div>
+      </div>
+    </section>
+
+    <section id="secUnity" hidden>
       <h3>⚡ Juego Unity: encontrar los datos solo</h3>
       <div class="fila">
         <input id="uNombres" placeholder="Vacío = dinero, vida, experiencia… o escribe: money, experience">
@@ -69,6 +105,7 @@
       <div class="ayuda">💥 Daño en Price for Freedom: entra en un combate, usa el atajo, busca tu personaje (MainCharacter), pon 3 (= triple de daño) y pulsa ❄ para que el juego no lo reinicie.<br>REX lee los nombres de los datos del juego (como un modder) y encuentra los objetos vivos: no hace falta buscar números. Ten la partida cargada. Si el valor se resetea, usa ❄.</div>
     </section>
 
+    <details class="avanzado"><summary>Modo avanzado (como Cheat Engine)</summary>
     <section>
       <h3>2 · O busca un número que veas en el juego (cualquier motor)</h3>
       <div class="fila">
@@ -93,6 +130,8 @@
       <div class="fila"><input id="nombreTruco" placeholder="Nombre para guardarlo (opcional), ej.: Dinero"></div>
       <div class="lista" id="resultados"></div>
     </section>
+
+    </details>
 
     <section>
       <h3>Trucos guardados de este juego</h3>
