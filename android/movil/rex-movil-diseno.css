@@ -1,0 +1,129 @@
+/* REX móvil · diseño v1.0 (capa encima de app.css: no quita nada, solo se carga después)
+   Ligero a propósito: el fondo es una imagen (~20-110 KB) que se mueve con transform (GPU),
+   sin desenfoques salvo que se active "cristal". El fondo animado de verdad (WebGL) es opcional. */
+
+/* ---------- colores por fondo (los mismos del PC) ---------- */
+body[data-fondo="ojo"]     { --accent:#ff5a3c; --accent2:#ff2a55; }
+body[data-fondo="agujero"] { --accent:#ff9a4d; --accent2:#ffd29a; }
+body[data-fondo="neon"]    { --accent:#a77bff; --accent2:#3de1ff; }
+body[data-fondo="pop"]     { --accent:#ff4fa0; --accent2:#ffd23d; }
+body[data-fondo="suave"]   { --accent:#b9a7ff; --accent2:#ffb3cf; }
+body[data-fondo="quasar"]  { --accent:#8f86ff; --accent2:#c7b5ff; }
+body[data-fondo="galaxia"] { --accent:#8fb3ff; --accent2:#e8f0ff; }
+body[data-fondo="aurora"]  { --accent:#3ddc97; --accent2:#c07dff; }
+body[data-fondo="oceano"]  { --accent:#3ac8ff; --accent2:#7af7ff; }
+body[data-fondo="retro"]   { --accent:#ff4fb8; --accent2:#ffd36b; }
+body[data-fondo] { --panel: rgba(22,14,36,.72); --panel2: rgba(255,255,255,.08); --bg2: rgba(0,0,0,.32); --line: rgba(255,255,255,.12); --radius: 22px; --radius-sm: 14px; }
+
+/* ---------- fondo ---------- */
+#rxmFondo { position: fixed; inset: 0; z-index: -2; pointer-events: none; overflow: hidden; background: #07040c; }
+#rxmFondo .img { position: absolute; inset: -6%; background: center/cover no-repeat; opacity: 0; transition: opacity .8s ease;
+  transform: scale(1.02); will-change: transform; }
+#rxmFondo .img.lista { opacity: 1; }
+body.rxm-mov #rxmFondo .img { animation: rxmDeriva 38s ease-in-out infinite alternate; }
+@keyframes rxmDeriva { 0% { transform: translate3d(-2%, -1.5%, 0) scale(1.04); } 100% { transform: translate3d(2%, 1.5%, 0) scale(1.1); } }
+#rxmFondo canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
+#rxmFondo::after { content: ""; position: absolute; inset: 0;   /* velo para que se lea todo */
+  background: linear-gradient(180deg, rgba(6,3,12,.55) 0%, rgba(6,3,12,.25) 30%, rgba(6,3,12,.55) 70%, rgba(6,3,12,.92) 100%); }
+body[data-fondo]:not(.rxm-simple) #fondo { display: none; }
+body.rxm-simple #rxmFondo { display: none; }
+body.jugando #rxmFondo { display: none; }
+
+/* ---------- tarjetas ---------- */
+body[data-fondo] .tarjeta { background: var(--panel); border-color: var(--line);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 10px 30px rgba(0,0,0,.28); }
+body.rxm-cristal .tarjeta, body.rxm-cristal #pestanas, body.rxm-cristal .local { backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3); background: rgba(22,14,36,.5); }
+body[data-fondo] .destacado { position: relative; overflow: hidden;
+  background: linear-gradient(140deg, color-mix(in srgb, var(--accent) 40%, rgba(22,14,36,.8)), rgba(22,14,36,.78) 62%);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+body[data-fondo] .destacado::before { content: ""; position: absolute; width: 220px; height: 220px; right: -70px; top: -90px; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent2) 45%, transparent), transparent); pointer-events: none; }
+body[data-fondo] .destacado h2 { font-size: 24px; font-weight: 800; letter-spacing: -.01em; }
+body[data-fondo] h3 { color: #fff; opacity: .7; }
+
+/* ---------- botones ---------- */
+body[data-fondo] .b { border-color: var(--line); background: rgba(255,255,255,.07); }
+body[data-fondo] .b.primario { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 45%, var(--accent2)));
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 45%, transparent), inset 0 1px 0 rgba(255,255,255,.3); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.25); }
+body[data-fondo] .b { transition: transform .14s cubic-bezier(.3,1.6,.5,1), box-shadow .2s, background .2s; }
+body[data-fondo] .b:active { transform: scale(.95); }
+body[data-fondo] input, body[data-fondo] select { background: rgba(0,0,0,.35); border-color: var(--line); }
+
+/* ---------- barra de arriba ---------- */
+body[data-fondo] #barra { padding: 14px 16px 10px; }
+body[data-fondo] #barra b { font-size: 24px; font-weight: 800; letter-spacing: -.01em; }
+body[data-fondo] #barra img { border-radius: 9px; box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 55%, transparent); }
+#rxmEstilo { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.07); color: var(--text);
+  display: grid; place-items: center; cursor: pointer; flex: none; }
+#rxmEstilo svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#barra .chip { margin-left: auto; } #barra #rxmEstilo { margin-left: 8px; }
+body[data-fondo] .chip { background: rgba(0,0,0,.35); border: 1px solid var(--line); }
+
+/* ---------- pestañas flotantes ---------- */
+body[data-fondo] #pestanas { margin: 0 10px calc(10px + env(safe-area-inset-bottom)); padding: 6px; border-radius: 24px; border: 1px solid var(--line);
+  background: rgba(16,10,26,.86); box-shadow: 0 12px 34px rgba(0,0,0,.45); gap: 2px; }
+body[data-fondo] #pestanas button { height: 56px; border-radius: 18px; transition: background .25s, color .25s; }
+body[data-fondo] #pestanas button.activa { background: color-mix(in srgb, var(--accent) 22%, transparent); color: #fff; }
+body[data-fondo] #pestanas button.activa::after { display: none; }
+body[data-fondo] #pestanas button.activa svg { stroke: var(--accent2); transform: translateY(-1px) scale(1.08); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 70%, transparent)); }
+body[data-fondo] #aviso { bottom: calc(var(--pest) + 30px + env(safe-area-inset-bottom)); background: rgba(16,10,26,.92); }
+
+/* ---------- vistas: entrada con resorte ---------- */
+body.rxm-mov .vista.activa > * { animation: rxmSube .45s cubic-bezier(.2,.9,.25,1.15) both; }
+body.rxm-mov .vista.activa > *:nth-child(2) { animation-delay: .04s; } body.rxm-mov .vista.activa > *:nth-child(3) { animation-delay: .08s; }
+body.rxm-mov .vista.activa > *:nth-child(4) { animation-delay: .12s; } body.rxm-mov .vista.activa > *:nth-child(n+5) { animation-delay: .16s; }
+@keyframes rxmSube { from { opacity: 0; transform: translate3d(0, 14px, 0); } }
+
+/* ---------- juegos (portadas como en el PC) ---------- */
+body[data-fondo] .juego { position: relative; border-radius: 18px; border: 1px solid var(--line); background: #0d0816; box-shadow: 0 10px 24px rgba(0,0,0,.35); }
+body[data-fondo] .juego .portada { aspect-ratio: 3/4; font-size: 40px; font-weight: 900; color: #fff; text-shadow: 0 4px 18px rgba(0,0,0,.35); letter-spacing: -.02em;
+  background-color: var(--j1, #2a1d47); background-image: linear-gradient(150deg, var(--j1, #6d4bd6), var(--j2, #ff5fd2)); }
+body[data-fondo] .juego .portada[style*="background-image"] { background-color: #000; }
+body[data-fondo] .juego .info { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 10px 9px; background: linear-gradient(transparent, rgba(0,0,0,.85)); }
+body[data-fondo] .juego small { color: rgba(255,255,255,.7); }
+body[data-fondo] .juego:active { transform: scale(.96); }
+body[data-fondo] .carrusel { grid-auto-columns: 128px; }
+body[data-fondo] #filtroJuegos { border-radius: 16px; padding-left: 42px; background: rgba(0,0,0,.35) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff99' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") 14px center/18px no-repeat; }
+
+/* juegos dentro del teléfono */
+body[data-fondo] .local { border-radius: 20px; background: var(--panel); border-color: var(--line); box-shadow: 0 8px 22px rgba(0,0,0,.25); }
+body[data-fondo] .local .ico { background: linear-gradient(140deg, var(--j1, var(--accent)), var(--j2, var(--accent2))); box-shadow: 0 6px 16px rgba(0,0,0,.3); }
+body[data-fondo] .local .jugar { background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); }
+body.rxm-mov .local .jugar { animation: rxmLatido 2.6s ease-out infinite; }
+@keyframes rxmLatido { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 12px transparent; } }
+
+/* ---------- monitor del PC: anillos ---------- */
+body[data-fondo] .monitor { gap: 8px; }
+body[data-fondo] .monitor div { position: relative; aspect-ratio: 1; place-items: center; align-content: center; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(14,9,22,.95) 78%, transparent 80% 100%), conic-gradient(var(--accent2), var(--accent) calc(var(--v, 0) * 1%), rgba(255,255,255,.08) 0); }
+body[data-fondo] .monitor b { font-size: 17px; }
+body[data-fondo] .monitor small { font-size: 10px; }
+
+/* ---------- barras de progreso ---------- */
+body[data-fondo] .barraProg i { background: linear-gradient(90deg, var(--accent), var(--accent2)); box-shadow: 0 0 12px var(--accent); }
+
+/* ---------- pantalla de conectar ---------- */
+body[data-fondo] #conectar { gap: 16px; }
+body[data-fondo] #conectar .logo img { width: 88px; height: 88px; border-radius: 22px; }
+body.rxm-mov #conectar .logo img { animation: rxmRespira 3.2s ease-in-out infinite; }
+@keyframes rxmRespira { 50% { filter: drop-shadow(0 0 26px color-mix(in srgb, var(--accent) 80%, transparent)); transform: translateY(-3px); } }
+body[data-fondo] #conectar h1 { font-size: 44px; font-weight: 900; letter-spacing: .08em; background: linear-gradient(120deg, #fff, var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+body[data-fondo] #pin { font-size: 26px; border-radius: 16px; min-height: 58px; }
+.rxm-pasos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.rxm-pasos div { display: grid; gap: 4px; justify-items: center; text-align: center; font-size: 11.5px; color: var(--muted); padding: 10px 6px; border-radius: 14px; background: rgba(0,0,0,.3); border: 1px solid var(--line); }
+.rxm-pasos b { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+
+/* ---------- hoja de estilo ---------- */
+.rxm-hoja h2 { margin-bottom: 4px; }
+.rxm-fondos { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.rxm-fondos button { aspect-ratio: 9/16; border-radius: 12px; border: 2px solid transparent; background: center/cover no-repeat #000; padding: 0; cursor: pointer; position: relative; overflow: hidden; }
+.rxm-fondos button span { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; padding: 10px 2px 3px; background: linear-gradient(transparent, rgba(0,0,0,.8)); color: #fff; }
+.rxm-fondos button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 3px var(--accent); }
+.rxm-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 14px; background: rgba(0,0,0,.35); }
+.rxm-seg button { min-height: 40px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-weight: 600; cursor: pointer; }
+.rxm-seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.rxm-sw { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; color: var(--text); }
+.rxm-sw input { width: 46px; min-height: 26px; height: 26px; accent-color: var(--accent); }
+
+@media (prefers-reduced-motion: reduce) { #rxmFondo .img { animation: none !important; } }
+.rxm-hoja .tarjeta, dialog.hoja .tarjeta { background: rgba(16,10,26,.97) !important; }

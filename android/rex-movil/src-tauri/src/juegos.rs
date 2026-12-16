@@ -202,8 +202,38 @@ fn importar_zip<R: Runtime>(app: &AppHandle<R>, ruta: &str) -> Result<JuegoLocal
     r
 }
 
+/// Mensaje claro cuando el archivo no trae un zip adentro (mira solo la cabecera y la cola).
+fn por_que_no_abre(f: Option<&mut fs::File>) -> String {
+    let general = "Ese archivo no trae un juego que REX pueda abrir. Usa un .zip con la carpeta del juego, o el .exe de un juego RPG Maker MV/MZ.".to_string();
+    let Some(f) = f else { return general };
+    let mut ini = vec![0u8; 1 << 20];
+    let _ = f.rewind();
+    let n = f.read(&mut ini).unwrap_or(0);
+    ini.truncate(n);
+    let tiene = |b: &[u8], aguja: &[u8]| b.windows(aguja.len()).any(|w| w == aguja);
+    if !ini.starts_with(b"MZ") {
+        return general;
+    }
+    if tiene(&ini, b".enigma1") || tiene(&ini, b".enigma2") {
+        return "Este .exe está empaquetado con Enigma Virtual Box. REX todavía no lo puede abrir: si tienes la versión sin empaquetar del juego, comprímela en .zip y agrégala.".into();
+    }
+    if tiene(&ini, b"Inno Setup") {
+        return "Este .exe es un instalador (Inno Setup). Instálalo en el PC y comprime en .zip la carpeta del juego.".into();
+    }
+    if tiene(&ini, b"Rar!\x1a\x07") || tiene(&ini, b"7z\xbc\xaf\x27\x1c") || tiene(&ini, b"WinRAR") || tiene(&ini, b"7-Zip") {
+        return "Este .exe es un autoextraíble RAR/7z. Ábrelo en el PC y comprime en .zip la carpeta que sale.".into();
+    }
+    "Este .exe es solo el lanzador del juego: no trae los datos. Comprime en .zip toda la carpeta del juego (donde está el .exe) y agrégala.".into()
+}
+
 fn descomprimir(dir: &Path, archivo: fs::File, ruta: &str, emitir: impl Fn(Avance)) -> Result<JuegoLocal, String> {
-    let mut zip = zip::ZipArchive::new(archivo).map_err(|_| "Ese archivo no es un .zip válido".to_string())?;
+    // Sirve con .zip y con .exe que llevan el juego dentro como zip (NW.js "pegado" al
+    // .exe, o autoextraíbles en zip): el lector de zip encuentra el comienzo solo.
+    let mut copia = archivo.try_clone().ok();
+    let mut zip = match zip::ZipArchive::new(archivo) {
+        Ok(z) => z,
+        Err(_) => return Err(por_que_no_abre(copia.as_mut())),
+    };
 
     // La carpeta del juego dentro del zip: la de index.html o Game.exe menos profunda.
     let mut base: Option<PathBuf> = None;
@@ -484,11 +514,11 @@ fn respuesta(codigo: StatusCode, tipo: &str, cuerpo: Vec<u8>) -> Response<Vec<u8
 fn inyectar(html: &str, id: &str, motor: &str) -> String {
     let es_rpg = motor.starts_with("rpgmaker");
     let cab = format!(r#"<script src="/{id}/__rex/shim.js"></script>"#);
-    let pie = if es_rpg {
-        format!(r#"<script src="/{id}/__rex/fin.js"></script><script src="/{id}/__rex/menu.js"></script>"#)
-    } else {
-        String::new()
-    };
+    // Las partidas y el menú de trucos ya NO van al final de index.html: en RPG Maker MZ
+    // el motor lo carga main.js después, y SceneManager todavía no existía (error en v0.33.0).
+    // Ahora van dentro de shim.js y se activan solos cuando el motor termina de cargar.
+    let _ = es_rpg;
+    let pie = String::new();
     let mut s = html.to_string();
     match s.to_lowercase().find("<head>") {
         Some(i) => s.insert_str(i + 6, &cab),
@@ -514,7 +544,14 @@ pub fn atender(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     }
     match rel {
         "__rex/shim.js" => {
-            let datos = format!("window.REX_JUEGO={};window.REX_PARTIDAS={};\n{SHIM}", serde_json::json!({"id": j.id, "motor": j.motor}), j.partidas());
+            let extra = if j.motor.starts_with("rpgmaker") {
+                // Igual que el menú Insert del PC, más una forma de abrirlo con el botón flotante.
+                let m = MENU.replacen("  function cerrar()", "  window.REXMenu = () => (st.abierto ? cerrar() : abrir());\n  function cerrar()", 1);
+                format!("window.REX_FIN=function(){{\n{FIN}\n}};\nwindow.REX_MENU=function(){{\n{m}\n}};\n")
+            } else {
+                String::new()
+            };
+            let datos = format!("window.REX_JUEGO={};window.REX_PARTIDAS={};\n{extra}{SHIM}", serde_json::json!({"id": j.id, "motor": j.motor}), j.partidas());
             return respuesta(StatusCode::OK, tipo("x.js"), datos.into_bytes());
         }
         "__rex/fin.js" => return respuesta(StatusCode::OK, tipo("x.js"), FIN.as_bytes().to_vec()),
@@ -613,8 +650,9 @@ mod pruebas {
         let h = inyectar("<html><head><title>x</title></head><body><script src=\"js/main.js\"></script></body></html>", "abc", "rpgmaker-mz");
         let shim = h.find("shim.js").unwrap();
         let main = h.find("main.js").unwrap();
-        let fin = h.find("fin.js").unwrap();
-        assert!(shim < main && main < fin);
+        assert!(shim < main);
+        // Ya no se meten scripts después de main.js: van dentro de shim.js.
+        assert!(!h.contains("fin.js") && !h.contains("menu.js"));
     }
 
     #[test]
@@ -654,6 +692,36 @@ mod pruebas {
         let mut s = JuegoServido::nuevo(&j);
         assert!(s.buscar("img/faces/actor1.PNG").is_some());
         assert!(s.buscar("img/faces/nada.png").is_none());
+        let _ = fs::remove_dir_all(&raiz);
+    }
+
+    #[test]
+    fn importa_un_exe_con_el_juego_pegado() {
+        use std::io::Write;
+        let raiz = std::env::temp_dir().join(format!("rex_exe_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&raiz);
+        fs::create_dir_all(raiz.join("juegos")).unwrap();
+        // Como NW.js: el .exe y luego el zip del juego (copy /b nw.exe+app.nw juego.exe).
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let op = zip::write::SimpleFileOptions::default();
+        for (n, d) in [("index.html", "<html><body><script src=js/rpg_core.js></script></body></html>"), ("js/rpg_core.js", "//"), ("package.json", "{\"name\":\"Pegado\"}")] {
+            z.start_file(n, op).unwrap();
+            z.write_all(d.as_bytes()).unwrap();
+        }
+        let datos = z.finish().unwrap().into_inner();
+        let ep = raiz.join("Pegado.exe");
+        let mut f = fs::File::create(&ep).unwrap();
+        f.write_all(b"MZ").unwrap();
+        f.write_all(&vec![7u8; 50_000]).unwrap();
+        f.write_all(&datos).unwrap();
+        drop(f);
+        let j = descomprimir(&raiz.join("juegos"), fs::File::open(&ep).unwrap(), ep.to_str().unwrap(), |_| {}).unwrap();
+        assert!(Path::new(&j.carpeta).join("index.html").is_file());
+        // Un .exe sin juego adentro da un mensaje claro.
+        let solo = raiz.join("Game.exe");
+        fs::write(&solo, b"MZ\x90\x00 nada").unwrap();
+        let e = descomprimir(&raiz.join("juegos"), fs::File::open(&solo).unwrap(), solo.to_str().unwrap(), |_| {}).unwrap_err();
+        assert!(e.contains("lanzador"), "{e}");
         let _ = fs::remove_dir_all(&raiz);
     }
 

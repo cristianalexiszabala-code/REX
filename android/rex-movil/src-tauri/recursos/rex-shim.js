@@ -60,6 +60,24 @@
     if (d.op === "seguir") despertar();
   });
 
+  /* ---- partidas y menú de trucos: se activan cuando el motor ya existe ----
+     MV pone sus scripts en index.html, pero MZ los carga desde main.js uno por uno.
+     Escuchamos cada script que termina de cargar (antes que el propio juego) y
+     enganchamos justo cuando aparecen StorageManager / SceneManager. */
+  let finListo = !window.REX_FIN, menuListo = !window.REX_MENU;
+  const correr = (f, que) => { try { f(); } catch (e) { avisar({ op: "error", texto: "REX " + que + ": " + (e && e.message || e) }); } };
+  const revisar = () => {
+    // Ojo: el navegador ya trae un "StorageManager" propio; el de RPG Maker tiene isLocalMode.
+    if (!finListo && window.StorageManager && typeof window.StorageManager.isLocalMode === "function") { finListo = true; correr(window.REX_FIN, "partidas"); }
+    if (!menuListo && window.SceneManager && window.Game_Player && document.body) { menuListo = true; correr(window.REX_MENU, "menú"); }
+    if (finListo && menuListo) document.removeEventListener("load", alCargar, true);
+  };
+  const alCargar = e => { if (e.target && e.target.tagName === "SCRIPT") revisar(); };
+  if (!finListo || !menuListo) {
+    document.addEventListener("load", alCargar, true);
+    addEventListener("load", revisar);
+  }
+
   /* ---- errores visibles para REX (sin cerrar el juego) ---- */
   addEventListener("error", e => avisar({ op: "error", texto: String(e.message || e.error || "error").slice(0, 300) }));
 })();

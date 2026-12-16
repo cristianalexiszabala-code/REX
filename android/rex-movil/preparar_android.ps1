@@ -1,4 +1,4 @@
-# REX para Android: ajustes que Tauri no pone solo. Se corre UNA vez después de
+﻿# REX para Android: ajustes que Tauri no pone solo. Se corre UNA vez después de
 # "npx tauri android init" (npm run iniciar ya lo hace). Hace copia .bak de todo.
 # Firmado: CAZU
 $ErrorActionPreference = "Stop"
@@ -28,6 +28,17 @@ if ($t -notmatch 'android:banner') {
 }
 if ($t -notmatch 'LEANBACK_LAUNCHER') {
   $t = $t -replace '(<category android:name="android.intent.category.LAUNCHER"\s*/>)', "`$1`n                <category android:name=`"android.intent.category.LEANBACK_LAUNCHER`" />"
+}
+# 3) Cámara para el QR: permiso explícito, y que no la exija (la tele no tiene).
+#    El lector de QR pide "camera.any" obligatoria; aquí se vuelve opcional.
+if ($t -notmatch 'xmlns:tools') {
+  $t = $t -replace '<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" '
+}
+if ($t -notmatch 'android.permission.CAMERA') {
+  $t = $t -replace '(<application)', "<uses-permission android:name=`"android.permission.CAMERA`" />`n    `$1"
+}
+if ($t -notmatch 'android.hardware.camera.any') {
+  $t = $t -replace '(<application)', "<uses-feature android:name=`"android.hardware.camera.any`" android:required=`"false`" tools:replace=`"android:required`" />`n    `$1"
 }
 [IO.File]::WriteAllText($man, $t)
 

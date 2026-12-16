@@ -20,6 +20,70 @@ fn j<T: Serialize>(x: T) -> Result<Value, String> {
     serde_json::to_value(x).map_err(|e| e.to_string())
 }
 
+/* ---------- límites del teléfono (revisión v6) ---------- */
+
+/// Carpetas de los juegos de la biblioteca (ya resueltas). Se ignoran carpetas demasiado
+/// generales (una unidad entera o C:\Users) para que nadie "agregue" medio disco.
+fn raices_biblioteca(app: &AppHandle) -> Vec<(String, String, std::path::PathBuf)> {
+    biblioteca::leer(app)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|g| {
+            let r = std::path::Path::new(&g.carpeta).canonicalize().ok()?;
+            (r.components().count() >= 3).then_some((g.id, g.carpeta, r))
+        })
+        .collect()
+}
+
+/// P1: ¿el proceso es un juego de la biblioteca? (su .exe está dentro de la carpeta de un juego).
+fn pid_es_juego(raices: &[(String, String, std::path::PathBuf)], pid: u32) -> bool {
+    let Ok(mut s) = sysinfo::System::new() else { return false };
+    let id = sysinfo::Pid::from_u32(pid);
+    s.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[id]), true);
+    let Some(exe) = s.process(id).and_then(|p| p.exe()).and_then(|e| e.canonicalize().ok()) else { return false };
+    raices.iter().any(|(_, _, r)| exe.starts_with(r))
+}
+
+fn sesion_es_juego(app: &AppHandle) -> Result<(), String> {
+    let e = memoria::mem_estado(app.state());
+    if e.conectado && !pid_es_juego(&raices_biblioteca(app), e.pid) {
+        return Err("Desde el teléfono solo se pueden tocar juegos de tu biblioteca de REX.".into());
+    }
+    Ok(())
+}
+
+/// P6: la carpeta de un juego de la biblioteca (por id, o una carpeta que esté dentro de uno).
+fn carpeta_de_juego(app: &AppHandle, v: &Value) -> Result<String, String> {
+    let raices = raices_biblioteca(app);
+    if let Ok(id) = a::<String>(v, "id") {
+        if let Some((_, original, _)) = raices.iter().find(|(i, _, _)| *i == id) {
+            return Ok(original.clone());
+        }
+    }
+    let c: String = a(v, "carpeta")?;
+    let r = std::path::Path::new(&c).canonicalize().map_err(|_| "No encontré esa carpeta".to_string())?;
+    if raices.iter().any(|(_, _, raiz)| r.starts_with(raiz)) {
+        Ok(c)
+    } else {
+        Err("Desde el teléfono solo se pueden editar juegos de tu biblioteca de REX.".into())
+    }
+}
+
+/// P2: el teléfono PIDE emparejar Moonlight; el PC pregunta y decide.
+static MOONLIGHT_PENDIENTE: Mutex<Option<(String, String, std::time::Instant)>> = Mutex::new(None);
+
+fn pedir_pin_moonlight(app: &AppHandle, v: &Value) -> Result<String, String> {
+    use tauri::Emitter;
+    let pin: String = a(v, "pin")?;
+    if pin.len() != 4 || !pin.chars().all(|c| c.is_ascii_digit()) {
+        return Err("El PIN de Moonlight tiene 4 números.".into());
+    }
+    let nombre: String = a::<String>(v, "nombre").unwrap_or_else(|_| "Teléfono".into()).chars().filter(|c| !c.is_control()).take(40).collect();
+    *MOONLIGHT_PENDIENTE.lock().unwrap() = Some((pin, nombre.clone(), std::time::Instant::now()));
+    let _ = app.emit("puente-pide-moonlight", json!({ "nombre": nombre }));
+    Ok("Ahora confirma en el PC: REX te pregunta si dejas que este teléfono vea y controle el PC.".into())
+}
+
 /// Ejecuta en el PC lo que pide el teléfono (solo lo de puente::PERMITIDOS llega aquí).
 async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String> {
     match cmd.as_str() {
@@ -57,33 +121,48 @@ async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String
             a(&v, "portada")?,
         )?),
 
-        "mem_procesos" => j(memoria::mem_procesos()),
-        "mem_abrir" => j(memoria::mem_abrir(
+        // Del teléfono solo se ven y se abren juegos de la biblioteca (P1).
+        "mem_procesos" => {
+            let raices = raices_biblioteca(&app);
+            j(memoria::mem_procesos().into_iter().filter(|p| pid_es_juego(&raices, p.pid)).collect::<Vec<_>>())
+        }
+        "mem_abrir" => {
+            let pid: u32 = a(&v, "pid")?;
+            if !pid_es_juego(&raices_biblioteca(&app), pid) {
+                return Err("Desde el teléfono solo se pueden abrir juegos de tu biblioteca de REX.".into());
+            }
+            j(memoria::mem_abrir(
             app.clone(),
             app.state(),
-            a(&v, "pid")?,
+            pid,
             a(&v, "nombre")?,
-        )?),
+        )?)
+        }
         "mem_estado" => j(memoria::mem_estado(app.state())),
         "mem_buscar" => {
+            sesion_es_juego(&app)?;
             j(
                 memoria::mem_buscar(app.clone(), a(&v, "valorBuscado")?, a(&v, "tipoValor")?)
                     .await?,
             )
         }
         "mem_siguiente" => {
+            sesion_es_juego(&app)?;
             j(
                 memoria::mem_siguiente(app.clone(), a(&v, "filtro")?, a(&v, "valorBuscado")?)
                     .await?,
             )
         }
-        "mem_poner" => j(memoria::mem_poner(
+        "mem_poner" => j({
+            sesion_es_juego(&app)?;
+            memoria::mem_poner(
             app.state(),
             a(&v, "dir")?,
             a(&v, "valorNuevo")?,
             a(&v, "tipoValor")?,
             a(&v, "congelar")?,
-        )?),
+        )?
+        }),
         "mem_leer" => j(memoria::mem_leer(
             app.state(),
             a(&v, "dir")?,
@@ -97,23 +176,23 @@ async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String
             a(&v, "trucos")?,
         )?),
 
-        "cheats_listar" => j(cheats::cheats_listar(a(&v, "carpeta")?)?),
-        "cheats_leer" => j(cheats::cheats_leer(a(&v, "carpeta")?, a(&v, "archivo")?).await?),
+        "cheats_listar" => j(cheats::cheats_listar(carpeta_de_juego(&app, &v)?)?),
+        "cheats_leer" => j(cheats::cheats_leer(carpeta_de_juego(&app, &v)?, a(&v, "archivo")?).await?),
         "cheats_guardar" => j(cheats::cheats_guardar(
             app.clone(),
-            a(&v, "carpeta")?,
+            carpeta_de_juego(&app, &v)?,
             a(&v, "archivo")?,
             a(&v, "cambios")?,
         ).await?),
         "cheats_deshacer" => j(cheats::cheats_deshacer(
             app.clone(),
-            a(&v, "carpeta")?,
+            carpeta_de_juego(&app, &v)?,
             a(&v, "archivo")?,
         )?),
-        "cheats_ficha" => j(cheats::cheats_ficha(a(&v, "carpeta")?, a(&v, "archivo")?).await?),
+        "cheats_ficha" => j(cheats::cheats_ficha(carpeta_de_juego(&app, &v)?, a(&v, "archivo")?).await?),
         "cheats_ficha_guardar" => j(cheats::cheats_ficha_guardar(
             app.clone(),
-            a(&v, "carpeta")?,
+            carpeta_de_juego(&app, &v)?,
             a(&v, "archivo")?,
             a(&v, "cambios")?,
         )
@@ -126,7 +205,7 @@ async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String
         "modmenu_estado" => j(modmenu::modmenu_estado(a(&v, "carpeta")?)),
         "monitor_visible" => j(monitor::monitor_visible(app.clone(), a(&v, "si")?)),
         "streaming_estado" => j(streaming::estado().await),
-        "streaming_pin" => j(streaming::pin(a(&v, "pin")?, a::<String>(&v, "nombre").unwrap_or_else(|_| "Teléfono".into())).await?),
+        "streaming_pedir_pin" => j(pedir_pin_moonlight(&app, &v)?),
         _ => Err("Comando desconocido".into()),
     }
 }
@@ -292,6 +371,31 @@ pub fn puente_nuevo_pin(estado: tauri::State<'_, EstadoPuente>) -> InfoPuente {
 }
 
 #[tauri::command]
+pub fn puente_olvidar_todos(estado: tauri::State<'_, EstadoPuente>) -> InfoPuente {
+    let g = estado.0.lock().unwrap();
+    if let Some(p) = g.as_ref() {
+        p.olvidar_todos();
+    }
+    info(g.as_ref())
+}
+
+/// El usuario respondió en el PC a «¿Dejar que este teléfono vea y controle tu PC?».
+#[tauri::command]
+pub async fn streaming_aprobar_pin(estado: tauri::State<'_, EstadoPuente>, si: bool) -> Result<String, String> {
+    let pedido = MOONLIGHT_PENDIENTE.lock().unwrap().take();
+    let p = estado.0.lock().unwrap().clone();
+    let Some((pin, nombre, cuando)) = pedido.filter(|x| x.2.elapsed() < std::time::Duration::from_secs(120)) else {
+        return Err("Ese pedido ya caducó. Pídelo otra vez desde el teléfono.".into());
+    };
+    let _ = cuando;
+    let r = if si { streaming::pin(pin, nombre).await } else { Err("No aceptaste en el PC.".into()) };
+    if let Some(p) = p {
+        p.avisar("moonlight-resultado", match &r { Ok(t) => json!({ "ok": true, "texto": t }), Err(t) => json!({ "ok": false, "texto": t }) });
+    }
+    r
+}
+
+#[tauri::command]
 pub fn puente_olvidar(estado: tauri::State<'_, EstadoPuente>, desde: u64) -> InfoPuente {
     let g = estado.0.lock().unwrap();
     if let Some(p) = g.as_ref() {
@@ -353,6 +457,20 @@ const MOVIL: &[(&str, &[u8])] = &[
     ("manifest.webmanifest", include_bytes!("../movil/manifest.webmanifest")),
     ("icono.png", include_bytes!("../movil/icono.png")),
     ("icono-512.png", include_bytes!("../movil/icono-512.png")),
+    // Diseño v1.0 del móvil (fondos del PC como imágenes ligeras).
+    ("rex-movil-diseno.css", include_bytes!("../movil/rex-movil-diseno.css")),
+    ("rex-movil-diseno.js", include_bytes!("../movil/rex-movil-diseno.js")),
+    ("rex-fondos.js", include_bytes!("../movil/rex-fondos.js")),
+    ("fondos/agujero.jpg", include_bytes!("../movil/fondos/agujero.jpg")),
+    ("fondos/aurora.jpg", include_bytes!("../movil/fondos/aurora.jpg")),
+    ("fondos/galaxia.jpg", include_bytes!("../movil/fondos/galaxia.jpg")),
+    ("fondos/neon.jpg", include_bytes!("../movil/fondos/neon.jpg")),
+    ("fondos/oceano.jpg", include_bytes!("../movil/fondos/oceano.jpg")),
+    ("fondos/ojo.jpg", include_bytes!("../movil/fondos/ojo.jpg")),
+    ("fondos/pop.jpg", include_bytes!("../movil/fondos/pop.jpg")),
+    ("fondos/quasar.jpg", include_bytes!("../movil/fondos/quasar.jpg")),
+    ("fondos/retro.jpg", include_bytes!("../movil/fondos/retro.jpg")),
+    ("fondos/suave.jpg", include_bytes!("../movil/fondos/suave.jpg")),
 ];
 
 fn carpeta_movil(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
@@ -360,6 +478,9 @@ fn carpeta_movil(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     for (n, b) in MOVIL {
         let r = d.join(n);
+        if let Some(padre) = r.parent() {
+            let _ = std::fs::create_dir_all(padre);
+        }
         if std::fs::read(&r).ok().as_deref() != Some(*b) {
             std::fs::write(&r, b).map_err(|e| e.to_string())?;
         }

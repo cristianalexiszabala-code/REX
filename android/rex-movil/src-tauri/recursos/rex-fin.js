@@ -6,7 +6,7 @@
 (() => {
   "use strict";
   const SM = window.StorageManager;
-  if (!SM) return;
+  if (!SM || typeof SM.isLocalMode !== "function") return;
   const cache = Object.assign({}, window.REX_PARTIDAS || {});
   const avisar = window.REX_AVISAR || (() => {});
   const poner = (archivo, datos) => { cache[archivo] = datos; avisar({ op: "guardar", archivo, datos }); };

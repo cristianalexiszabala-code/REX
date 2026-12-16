@@ -63,6 +63,8 @@ function mostrarConectar() {
   const servidoPorPC = !EN_APK && location.port == PUERTO;
   $("#campoDir").hidden = servidoPorPC;
   $("#btnQR").hidden = !TAURI;
+  $("#filaBuscar").hidden = !TAURI;
+  if (TAURI && !$("#dir").value.trim()) buscarPC();
   $("#btnVolverLocal").hidden = !EN_APK;
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.get("pin")) $("#pin").value = h.get("pin");
@@ -94,22 +96,83 @@ function nombreDispositivo() {
 }
 
 $("#btnEmparejar").onclick = emparejar;
-$("#pin").onkeydown = e => e.key === "Enter" && emparejar();
-$("#btnQR").onclick = async () => {
+// v0.33.1: antes devolvía "false" con cada tecla y el navegador la cancelaba (no se podía escribir).
+$("#pin").addEventListener("keydown", e => { if (e.key === "Enter") emparejar(); });
+$("#pin").addEventListener("input", e => {
+  const v = e.target.value.replace(/\D/g, "").slice(0, 6);
+  if (v !== e.target.value) e.target.value = v;
+  if (v.length === 6 && ($("#campoDir").hidden || $("#dir").value.trim())) emparejar(); // con los 6 números conecta solo
+});
+/* Buscar REX del PC en el mismo Wi-Fi (solo en la app: el navegador no puede). */
+async function buscarPC() {
+  const m = $("#msgConectar"), lista = $("#pcsEncontrados"), b = $("#btnBuscarPC");
+  if (b.disabled) return;
+  b.disabled = true; m.className = "msg"; m.textContent = "Buscando REX en tu Wi-Fi…"; lista.innerHTML = "";
   try {
-    const r = await TAURI.core.invoke("plugin:barcode-scanner|scan", { formats: ["QR_CODE"], windowed: false });
+    const r = await TAURI.core.invoke("buscar_pc");
+    if (!r.mi_ip) { m.className = "msg mal"; m.textContent = "El teléfono no está en una red Wi-Fi de casa. Conéctate al mismo Wi-Fi que el PC."; return; }
+    const pcs = r.encontrados;
+    if (pcs.length === 1) {
+      $("#dir").value = pcs[0].base;
+      m.className = "msg ok"; m.textContent = `✓ Encontré «${pcs[0].pc}». Escribe el PIN que sale en REX del PC.`;
+      $("#pin").focus();
+    } else if (pcs.length > 1) {
+      m.className = "msg ok"; m.textContent = "Encontré varios PC con REX. Toca el tuyo:";
+      lista.innerHTML = pcs.map(p => `<button class="b ancho" data-base="${esc(p.base)}">💻 ${esc(p.pc)} <small>${esc(p.base.replace("http://", ""))}</small></button>`).join("");
+    } else {
+      m.className = "msg mal";
+      m.textContent = `No encontré REX en tu Wi-Fi (tu teléfono es ${r.mi_ip}). Revisa: 1) en el PC, REX abierto y Ajustes › Teléfono encendido; 2) el PC y el teléfono en el mismo Wi-Fi, no en la red de invitados; 3) si tu router tiene "aislamiento de clientes" o "AP isolation", apágalo. También puedes escribir la dirección que sale en el PC.`;
+    }
+  } catch (e) { m.className = "msg mal"; m.textContent = "No pude buscar: " + e; }
+  finally { b.disabled = false; }
+}
+$("#btnBuscarPC").onclick = buscarPC;
+$("#pcsEncontrados").addEventListener("click", e => {
+  const b = e.target.closest("[data-base]"); if (!b) return;
+  $("#dir").value = b.dataset.base; $("#pcsEncontrados").innerHTML = ""; $("#pin").focus();
+});
+
+$("#btnQR").onclick = async () => {
+  // v0.33.1: antes se abría la cámara sin pedir permiso y Android cerraba la app.
+  const B = "plugin:barcode-scanner|";
+  let permiso;
+  try {
+    permiso = (await TAURI.core.invoke(B + "check_permissions")).camera;
+    if (permiso !== "granted") permiso = (await TAURI.core.invoke(B + "request_permissions")).camera;
+  } catch { permiso = "error"; }
+  if (permiso !== "granted") {
+    aviso("REX necesita la cámara para leer el QR. Puedes escribir la dirección y el PIN a mano.", true);
+    if (permiso === "denied") TAURI.core.invoke(B + "open_app_settings").catch(() => {});
+    return;
+  }
+  const atras = () => TAURI.core.invoke(B + "cancel").catch(() => {});
+  document.addEventListener("backbutton", atras, { once: true });
+  try {
+    const r = await TAURI.core.invoke(B + "scan", { formats: ["QR_CODE"], windowed: false, cameraDirection: "back" });
     const u = new URL(r.content);
     $("#dir").value = u.origin;
     $("#pin").value = new URLSearchParams(u.hash.slice(1)).get("pin") || "";
     emparejar();
-  } catch { aviso("No pude leer el QR", true); }
+  } catch (e) {
+    if (String(e).includes("cancel")) return;
+    aviso("No pude leer el QR. Escribe la dirección y el PIN que salen en el PC.", true);
+  } finally { document.removeEventListener("backbutton", atras); }
 };
 
 /* ---------------- avisos en vivo (SSE) ---------------- */
+let esperaML = null;
 let fuente = null, reintento = 1000;
 function abrirEventos() {
   cerrarEventos();
-  fuente = new EventSource(PC.base + "/api/eventos?llave=" + encodeURIComponent(PC.llave));
+  // La llave nunca va en la URL: se pide un boleto de un solo uso (dura 60 s).
+  const pc = PC;
+  pedir("/api/boleto", {}).then(({ boleto }) => {
+    if (PC !== pc || fuente) return;
+    fuente = new EventSource(PC.base + "/api/eventos?boleto=" + encodeURIComponent(boleto));
+    conectarEventos();
+  }).catch(() => setTimeout(() => PC && !document.hidden && abrirEventos(), (reintento = Math.min(reintento * 2, 15000))));
+}
+function conectarEventos() {
   fuente.onopen = () => { reintento = 1000; estadoPC(true); };
   fuente.onerror = () => {
     estadoPC(false); cerrarEventos();
@@ -122,6 +185,7 @@ function abrirEventos() {
   en("mem-cerrado", () => { aviso("El juego se cerró"); estadoMem(); });
   en("juego-cerrado", () => { cargarJuegos(); estadoMem(); });
   en("juego-abierto", () => estadoMem());
+  en("moonlight-resultado", r => { if (esperaML) esperaML(r); else aviso(r.texto, !r.ok); esperaML = null; });
 }
 function cerrarEventos() { fuente?.close(); fuente = null; }
 function estadoPC(ok) {
@@ -148,16 +212,31 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-ir]"
 
 /* ---------------- biblioteca ---------------- */
 let JUEGOS = [];
-const portadaUrl = j => `${PC.base}/api/portada/${encodeURIComponent(j.id)}?llave=${encodeURIComponent(PC.llave)}`;
+/* Portadas: se piden con la llave en la cabecera (no en la URL) y se guardan como blob. */
+const PORTADAS = new Map();
+function portadaUrl(j) { return PORTADAS.get(j.id) || ""; }
+async function cargarPortadas(lista) {
+  for (const j of lista) {
+    if (!j.tiene_portada || PORTADAS.has(j.id)) continue;
+    try {
+      const r = await fetch(`${PC.base}/api/portada/${encodeURIComponent(j.id)}`, { headers: { Authorization: "Bearer " + PC.llave } });
+      if (!r.ok) continue;
+      const u = URL.createObjectURL(await r.blob());
+      PORTADAS.set(j.id, u);
+      document.querySelectorAll(`.juego[data-id="${CSS.escape(j.id)}"] .portada`).forEach(el => { el.style.backgroundImage = `url('${u}')`; el.textContent = ""; });
+    } catch {}
+  }
+}
 function tarjetaJuego(j) {
   const sigla = esc(j.sigla || j.nombre.slice(0, 2).toUpperCase());
-  const fondo = j.tiene_portada ? ` style="background-image:url('${portadaUrl(j)}')"` : "";
+  const fondo = PORTADAS.has(j.id) ? ` style="background-image:url('${portadaUrl(j)}')"` : "";
   const sub = j.motor ? esc(j.motor) : "";
-  return `<button class="juego" data-id="${esc(j.id)}"><div class="portada"${fondo}>${j.tiene_portada ? "" : sigla}</div>
+  return `<button class="juego" data-id="${esc(j.id)}"><div class="portada"${fondo}>${PORTADAS.has(j.id) ? "" : sigla}</div>
     <div class="info"><b>${esc(j.nombre)}</b><small>${sub}${j.minutos_jugados ? " · " + Math.round(j.minutos_jugados / 60) + " h" : ""}</small></div></button>`;
 }
 async function cargarJuegos() {
   try { JUEGOS = await invoke("biblioteca_listar"); } catch (e) { return aviso(String(e), true); }
+  setTimeout(() => cargarPortadas(JUEGOS), 0);
   const rec = [...JUEGOS].filter(j => j.ultima_vez).sort((a, b) => b.ultima_vez - a.ultima_vez).slice(0, 10);
   $("#recientes").innerHTML = rec.length ? rec.map(tarjetaJuego).join("") : '<p class="ayuda">Aún no has jugado nada con REX.</p>';
   pintarJuegos();
@@ -231,9 +310,11 @@ $("#btnVer").onclick = async () => {
   const d = document.querySelector("dialog.hoja:last-of-type");
   d?.querySelector('[data-a="pin"]')?.addEventListener("click", async e => {
     e.stopPropagation();
-    const m = d.querySelector("#msgML"); m.className = "msg"; m.textContent = "Emparejando… (hasta 30 s)";
-    try { m.textContent = await invoke("streaming_pin", { pin: d.querySelector("#pinML").value.trim(), nombre: nombreDispositivo() }, { tiempo: 45000 }); m.className = "msg ok"; }
-    catch (err) { m.textContent = String(err); m.className = "msg mal"; }
+    const m = d.querySelector("#msgML"); m.className = "msg"; m.textContent = "Enviando…";
+    // Por seguridad el PC pregunta antes: «¿Dejar que este teléfono vea y controle tu PC?».
+    esperaML = r => { m.textContent = r.texto; m.className = r.ok ? "msg ok" : "msg mal"; };
+    try { m.textContent = "⏳ " + await invoke("streaming_pedir_pin", { pin: d.querySelector("#pinML").value.trim(), nombre: nombreDispositivo() }); }
+    catch (err) { m.textContent = String(err); m.className = "msg mal"; esperaML = null; }
   }, true);
 };
 
@@ -313,7 +394,7 @@ let gJ = null, gTipo = "", gArchivo = "", gOrig = null;
 async function abrirPartidas(j) {
   gJ = j; $("#gJuego").textContent = j.nombre; $("#gEditor").innerHTML = ""; $("#gPie").hidden = true;
   try {
-    const l = await invoke("cheats_listar", { carpeta: j.carpeta });
+    const l = await invoke("cheats_listar", { id: j.id, carpeta: j.carpeta });
     gTipo = l.tipo;
     const s = $("#gPartidas"); s.hidden = !l.guardados.length;
     s.innerHTML = l.guardados.map(g => `<option value="${esc(g.archivo)}">${esc(g.titulo || g.archivo)} · ${new Date(g.fecha * 1000).toLocaleString("es")}</option>`).join("");
@@ -334,12 +415,12 @@ async function leerPartida(archivo) {
   gArchivo = archivo; $("#gEditor").innerHTML = '<p class="ayuda">Leyendo…</p>';
   try {
     if (gTipo === "ficha") {
-      const f = await invoke("cheats_ficha", { carpeta: gJ.carpeta, archivo });
+      const f = await invoke("cheats_ficha", { id: gJ.id, carpeta: gJ.carpeta, archivo });
       gOrig = f;
       $("#gEditor").innerHTML = f.secciones.map(s => `<div class="tarjeta"><small>${esc(s.titulo)}</small>${s.explica ? `<p class="ayuda">${esc(s.explica)}</p>` : ""}
         ${s.campos.map(c => campoHTML(c.clave, c.nombre, c.valor, c.min, c.max, c.entero)).join("")}</div>`).join("");
     } else {
-      const e = await invoke("cheats_leer", { carpeta: gJ.carpeta, archivo });
+      const e = await invoke("cheats_leer", { id: gJ.id, carpeta: gJ.carpeta, archivo });
       gOrig = e;
       const rel = new Set(e.relaciones);
       $("#gEditor").innerHTML =
@@ -367,7 +448,7 @@ $("#gGuardar").onclick = async () => {
   if (!cambiados.length) return aviso("No cambiaste nada");
   try {
     let r;
-    if (gTipo === "ficha") r = await invoke("cheats_ficha_guardar", { carpeta: gJ.carpeta, archivo: gArchivo, cambios: Object.fromEntries(cambiados) });
+    if (gTipo === "ficha") r = await invoke("cheats_ficha_guardar", { id: gJ.id, carpeta: gJ.carpeta, archivo: gArchivo, cambios: Object.fromEntries(cambiados) });
     else {
       const c = { oro: null, objetos: [], personajes: [], variables: [], interruptores: [] };
       const pers = {};
@@ -379,14 +460,14 @@ $("#gGuardar").onclick = async () => {
         else if (p[0] === "o") c.objetos.push({ tipo: p[1], id: +p[2], cantidad: v });
       }
       c.personajes = Object.values(pers);
-      r = await invoke("cheats_guardar", { carpeta: gJ.carpeta, archivo: gArchivo, cambios: c });
+      r = await invoke("cheats_guardar", { id: gJ.id, carpeta: gJ.carpeta, archivo: gArchivo, cambios: c });
     }
     aviso("✓ Guardado. Copia: " + r.copia);
     leerPartida(gArchivo);
   } catch (e) { aviso(String(e), true); }
 };
 $("#gDeshacer").onclick = async () => {
-  try { aviso(await invoke("cheats_deshacer", { carpeta: gJ.carpeta, archivo: gArchivo })); leerPartida(gArchivo); } catch (e) { aviso(String(e), true); }
+  try { aviso(await invoke("cheats_deshacer", { id: gJ.id, carpeta: gJ.carpeta, archivo: gArchivo })); leerPartida(gArchivo); } catch (e) { aviso(String(e), true); }
 };
 
 /* ---------------- traducción en vivo ---------------- */

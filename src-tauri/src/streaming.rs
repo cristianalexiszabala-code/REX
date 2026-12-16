@@ -53,12 +53,16 @@ fn guardar_cuenta(usuario: &str, clave: &str) -> Result<(), String> {
 }
 
 /// Cliente solo para la web local de Sunshine (su certificado es propio, por eso se acepta aquí y solo aquí).
+/// Uno solo para toda la app (reutiliza conexiones; revisión v6, P9).
 fn cliente() -> reqwest::Client {
-    reqwest::Client::builder()
-        .danger_accept_invalid_certs(true)
-        .timeout(Duration::from_secs(10))
-        .build()
-        .expect("cliente http")
+    static C: std::sync::LazyLock<reqwest::Client> = std::sync::LazyLock::new(|| {
+        reqwest::Client::builder()
+            .danger_accept_invalid_certs(true)
+            .timeout(Duration::from_secs(10))
+            .build()
+            .expect("cliente http")
+    });
+    C.clone()
 }
 
 async fn api(metodo: reqwest::Method, ruta: &str, cuerpo: Option<Value>, espera: Duration) -> Result<Value, String> {
@@ -112,27 +116,42 @@ pub async fn instalar() -> Result<String, String> {
     }
 }
 
-/// Crea la cuenta de la web de Sunshine para REX (si el usuario no tiene una).
-/// Ojo: reemplaza el usuario de la web de Sunshine. La interfaz lo avisa antes.
+/// ¿La web de Sunshine ya tiene usuario? Sin usuario, Sunshine manda todo a /welcome.
+pub async fn tiene_cuenta_web() -> Result<bool, String> {
+    let r = reqwest::Client::builder()
+        .danger_accept_invalid_certs(true)
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(5))
+        .build()
+        .map_err(|e| e.to_string())?
+        .get(format!("{WEB}/api/apps"))
+        .send()
+        .await
+        .map_err(|_| "Sunshine no responde. ¿Está abierto?".to_string())?;
+    Ok(!r.status().is_redirection())
+}
+
+/// Crea la cuenta de la web de Sunshine para REX, SOLO si Sunshine todavía no tiene una
+/// (revisión v6, P7): nunca reemplaza la cuenta del usuario y la contraseña ya no pasa por
+/// la línea de comandos ni pide permisos de administrador. Usa la misma página de
+/// bienvenida de Sunshine (POST /api/password), que solo se puede usar desde este PC.
 pub async fn crear_cuenta() -> Result<String, String> {
-    let exe = exe().ok_or("Primero instala Sunshine")?;
+    exe().ok_or("Primero instala Sunshine")?;
+    if tiene_cuenta_web().await? {
+        return Err("Sunshine ya tiene una cuenta. Escribe tu usuario y contraseña de Sunshine abajo (REX no la cambia).".into());
+    }
     let mut b = [0u8; 18];
     getrandom::getrandom(&mut b).map_err(|e| e.to_string())?;
     let clave: String = b.iter().map(|x| format!("{x:02x}")).collect();
-    // Necesita permisos de administrador (la configuración está en Archivos de programa).
-    let ps = format!(
-        "Start-Process -FilePath '{}' -ArgumentList '--creds','rex','{}' -Verb RunAs -Wait -WindowStyle Hidden",
-        exe.display(),
-        clave
-    );
-    let ok = tokio::process::Command::new("powershell")
-        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps])
-        .status()
+    let r = cliente()
+        .post(format!("{WEB}/api/password"))
+        .json(&json!({ "newUsername": "rex", "newPassword": clave, "confirmNewPassword": clave }))
+        .send()
         .await
-        .map(|s| s.success())
-        .unwrap_or(false);
-    if !ok {
-        return Err("Windows no dio permiso para configurar Sunshine.".into());
+        .map_err(|_| "Sunshine no responde. ¿Está abierto?".to_string())?;
+    let v: Value = r.json().await.unwrap_or(Value::Null);
+    if v["status"].as_bool() != Some(true) && v["status"].as_str() != Some("true") {
+        return Err(format!("Sunshine no aceptó la cuenta nueva: {}", v["error"].as_str().unwrap_or("sin detalle")));
     }
     guardar_cuenta("rex", &clave)?;
     Ok("Cuenta de Sunshine lista (guardada en el Administrador de credenciales de Windows).".into())

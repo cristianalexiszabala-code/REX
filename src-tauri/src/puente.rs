@@ -6,9 +6,14 @@
 //! Seguridad (regla de REX: avisa, el usuario decide):
 //! - Apagado por defecto. Se enciende desde Ajustes.
 //! - Solo acepta equipos de la red local (192.168.x, 10.x, 172.16-31.x, etc.).
-//! - Emparejar pide un PIN de 6 cifras que se ve en el PC. 5 fallos = 60 s bloqueado.
+//! - Emparejar pide un PIN de 6 cifras que se ve en el PC. Caduca a los 5 minutos.
+//!   5 fallos desde una misma IP = 60 s bloqueada esa IP (los demás siguen pudiendo);
+//!   20 fallos en total = PIN nuevo.
 //! - Cada teléfono recibe una llave propia; en disco solo se guarda su huella SHA-256.
-//! - Solo se pueden pedir los comandos de la lista PERMITIDOS.
+//!   La llave caduca tras 30 días sin usarse y nunca va en la URL (va en la cabecera;
+//!   para los avisos en vivo se usa un boleto de un solo uso que dura 60 s).
+//! - Solo se pueden pedir los comandos de la lista PERMITIDOS. Lo que da control del PC
+//!   (emparejar Moonlight) siempre se confirma en el PC.
 //!
 //! Firmado: CAZU
 
@@ -82,8 +87,14 @@ pub const PERMITIDOS: &[&str] = &[
     // monitor y streaming
     "monitor_visible",
     "streaming_estado",
-    "streaming_pin",
+    // Solo PIDE emparejar Moonlight: el PC pregunta antes (revisión v6, P2).
+    "streaming_pedir_pin",
 ];
+
+/// Tiempos de seguridad.
+const PIN_DURA: Duration = Duration::from_secs(5 * 60);
+const LLAVE_DURA_DIAS: u64 = 30;
+const BOLETO_DURA: Duration = Duration::from_secs(60);
 
 /// Quien de verdad ejecuta los comandos (REX en el PC, o el simulador).
 pub type Despacho =
@@ -106,8 +117,11 @@ struct Intentos {
 pub struct Puente {
     pub nombre_pc: String,
     pub version: String,
-    pin: Mutex<String>,
-    intentos: Mutex<Intentos>,
+    pin: Mutex<(String, Instant)>,
+    /// Fallos por IP (un vecino no puede bloquear al dueño) y el total.
+    intentos: Mutex<(HashMap<IpAddr, Intentos>, u32)>,
+    /// Boletos de un solo uso para /api/eventos (EventSource no deja poner cabeceras).
+    boletos: Mutex<Vec<(String, Instant)>>,
     dispositivos: Mutex<Vec<Dispositivo>>,
     archivo: PathBuf,
     eventos: broadcast::Sender<(String, Value)>,
@@ -162,8 +176,9 @@ impl Puente {
         Arc::new(Self {
             nombre_pc,
             version,
-            pin: Mutex::new(nuevo_pin()),
-            intentos: Mutex::new(Intentos { fallos: 0, hasta: None }),
+            pin: Mutex::new((nuevo_pin(), Instant::now())),
+            intentos: Mutex::new((HashMap::new(), 0)),
+            boletos: Mutex::new(vec![]),
             dispositivos: Mutex::new(dispositivos),
             archivo,
             eventos: tx,
@@ -173,14 +188,43 @@ impl Puente {
     }
 
     /// PIN que REX muestra en el PC (y en el QR).
+    /// Si ya pasaron 5 minutos, sale uno nuevo (el panel del PC lo muestra solo).
     pub fn pin(&self) -> String {
-        self.pin.lock().unwrap().clone()
+        let mut g = self.pin.lock().unwrap();
+        if g.1.elapsed() > PIN_DURA {
+            *g = (nuevo_pin(), Instant::now());
+        }
+        g.0.clone()
     }
 
     pub fn nuevo_pin(&self) -> String {
         let p = nuevo_pin();
-        *self.pin.lock().unwrap() = p.clone();
+        *self.pin.lock().unwrap() = (p.clone(), Instant::now());
         p
+    }
+
+    /// Olvida todos los teléfonos (por si se pierde uno).
+    pub fn olvidar_todos(&self) {
+        let mut d = self.dispositivos.lock().unwrap();
+        d.clear();
+        self.guardar(&d);
+    }
+
+    fn nuevo_boleto(&self) -> String {
+        let b = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(azar(24));
+        let mut v = self.boletos.lock().unwrap();
+        v.retain(|(_, t)| t.elapsed() < BOLETO_DURA);
+        v.push((b.clone(), Instant::now()));
+        b
+    }
+
+    fn usar_boleto(&self, b: Option<&String>) -> bool {
+        let Some(b) = b else { return false };
+        let mut v = self.boletos.lock().unwrap();
+        v.retain(|(_, t)| t.elapsed() < BOLETO_DURA);
+        let antes = v.len();
+        v.retain(|(x, _)| x != b);
+        v.len() < antes
     }
 
     /// Manda un aviso en vivo a los teléfonos (progreso, juego cerrado, etc.).
@@ -212,9 +256,16 @@ impl Puente {
         let Some(l) = llave.filter(|l| l.len() >= 32) else { return false };
         let h = huella(l);
         let mut d = self.dispositivos.lock().unwrap();
+        // Llaves que no se usan hace 30 días dejan de valer (revisión v6, P4).
+        let antes = d.len();
+        d.retain(|x| ahora().saturating_sub(x.ultima_vez) < LLAVE_DURA_DIAS * 86_400);
+        if d.len() != antes {
+            let copia = d.clone();
+            self.guardar(&copia);
+        }
         if let Some(x) = d.iter_mut().find(|x| x.huella == h) {
             // Guardar la "última vez" como mucho una vez por minuto (menos escrituras).
-            if ahora() - x.ultima_vez > 60 {
+            if ahora().saturating_sub(x.ultima_vez) > 60 {
                 x.ultima_vez = ahora();
                 let copia = d.clone();
                 drop(d);
@@ -246,8 +297,9 @@ impl Puente {
             .route("/api/emparejar", post(emparejar))
             .route("/api/llamar/{cmd}", post(llamar))
             .route("/api/portada/{id}", get(portada))
+            .route("/api/boleto", post(boleto))
             .route("/api/eventos", get(eventos))
-            .route("/ollama/{llave}/{*resto}", post(ollama).get(ollama))
+            .route("/ollama/{*resto}", post(ollama).get(ollama))
             .merge(estaticos)
             .layer(CompressionLayer::new())
             .layer(cors)
@@ -286,13 +338,16 @@ fn error(codigo: StatusCode, texto: &str) -> Response {
     (codigo, Json(json!({ "error": texto }))).into_response()
 }
 
-fn llave_de(h: &HeaderMap, q: &HashMap<String, String>) -> Option<String> {
-    h.get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
-        .map(String::from)
-        // EventSource no deja poner cabeceras: la llave puede ir en ?llave=
-        .or_else(|| q.get("llave").cloned())
+/// La llave solo se acepta en la cabecera (nunca en la URL: queda en historiales y registros).
+/// "Bearer <llave>" o, para el traductor del teléfono, "Basic" con usuario rex.
+fn llave_de(h: &HeaderMap) -> Option<String> {
+    let v = h.get(header::AUTHORIZATION)?.to_str().ok()?;
+    if let Some(l) = v.strip_prefix("Bearer ") {
+        return Some(l.to_string());
+    }
+    let b = base64::engine::general_purpose::STANDARD.decode(v.strip_prefix("Basic ")?).ok()?;
+    let s = String::from_utf8(b).ok()?;
+    s.strip_prefix("rex:").map(String::from)
 }
 
 macro_rules! solo_local {
@@ -318,7 +373,9 @@ struct Pedido {
 async fn emparejar(State(p): Estado, ConnectInfo(ip): ConnectInfo<SocketAddr>, Json(d): Json<Pedido>) -> Response {
     solo_local!(ip);
     {
-        let mut i = p.intentos.lock().unwrap();
+        let mut g = p.intentos.lock().unwrap();
+        let (por_ip, total) = &mut *g;
+        let i = por_ip.entry(ip.ip()).or_insert(Intentos { fallos: 0, hasta: None });
         if let Some(h) = i.hasta {
             if Instant::now() < h {
                 return error(StatusCode::TOO_MANY_REQUESTS, "Muchos intentos. Espera un minuto.");
@@ -331,7 +388,14 @@ async fn emparejar(State(p): Estado, ConnectInfo(ip): ConnectInfo<SocketAddr>, J
             if i.fallos >= 5 {
                 i.hasta = Some(Instant::now() + Duration::from_secs(60));
             }
-            return error(StatusCode::UNAUTHORIZED, "PIN incorrecto. Míralo en REX del PC.");
+            *total += 1;
+            if *total >= 20 {
+                // Alguien prueba PINs al azar: se cambia el PIN.
+                *total = 0;
+                drop(g);
+                p.nuevo_pin();
+            }
+            return error(StatusCode::UNAUTHORIZED, "PIN incorrecto. Míralo en REX del PC (cambia cada 5 minutos).");
         }
         i.fallos = 0;
     }
@@ -360,12 +424,11 @@ async fn llamar(
     State(p): Estado,
     ConnectInfo(ip): ConnectInfo<SocketAddr>,
     Path(cmd): Path<String>,
-    Query(q): Query<HashMap<String, String>>,
     h: HeaderMap,
     cuerpo: Option<Json<Value>>,
 ) -> Response {
     solo_local!(ip);
-    if !p.autorizado(llave_de(&h, &q).as_deref()) {
+    if !p.autorizado(llave_de(&h).as_deref()) {
         return error(StatusCode::UNAUTHORIZED, "Este teléfono no está emparejado");
     }
     if !PERMITIDOS.contains(&cmd.as_str()) {
@@ -383,11 +446,10 @@ async fn portada(
     State(p): Estado,
     ConnectInfo(ip): ConnectInfo<SocketAddr>,
     Path(id): Path<String>,
-    Query(q): Query<HashMap<String, String>>,
     h: HeaderMap,
 ) -> Response {
     solo_local!(ip);
-    if !p.autorizado(llave_de(&h, &q).as_deref()) {
+    if !p.autorizado(llave_de(&h).as_deref()) {
         return error(StatusCode::UNAUTHORIZED, "Este teléfono no está emparejado");
     }
     let Ok(v) = (p.despacho)("portada".into(), json!({ "id": id })).await else {
@@ -412,6 +474,15 @@ async fn portada(
         .unwrap()
 }
 
+/// Boleto de un solo uso (60 s) para abrir los avisos en vivo sin poner la llave en la URL.
+async fn boleto(State(p): Estado, ConnectInfo(ip): ConnectInfo<SocketAddr>, h: HeaderMap) -> Response {
+    solo_local!(ip);
+    if !p.autorizado(llave_de(&h).as_deref()) {
+        return error(StatusCode::UNAUTHORIZED, "Este teléfono no está emparejado");
+    }
+    Json(json!({ "boleto": p.nuevo_boleto() })).into_response()
+}
+
 /// Avisos en vivo (Server-Sent Events): sin preguntar cada segundo, menos batería.
 async fn eventos(
     State(p): Estado,
@@ -420,7 +491,7 @@ async fn eventos(
     h: HeaderMap,
 ) -> Response {
     solo_local!(ip);
-    if !p.autorizado(llave_de(&h, &q).as_deref()) {
+    if !p.usar_boleto(q.get("boleto")) && !p.autorizado(llave_de(&h).as_deref()) {
         return error(StatusCode::UNAUTHORIZED, "Este teléfono no está emparejado");
     }
     let rx = BroadcastStream::new(p.eventos.subscribe());
@@ -434,22 +505,25 @@ async fn eventos(
 
 /// La IA del PC (Ollama) para traducir juegos en el teléfono, sin abrir Ollama a la red:
 /// el teléfono emparejado le habla al puente y el puente a Ollama en 127.0.0.1.
-/// La llave va en la ruta porque el traductor solo sabe poner una dirección base.
+/// El traductor del teléfono pone la llave como usuario:contraseña de la dirección base
+/// (http://rex:LLAVE@pc:47800/ollama) y llega aquí como cabecera "Basic", no en la ruta.
 async fn ollama(
     State(p): Estado,
     ConnectInfo(ip): ConnectInfo<SocketAddr>,
-    Path((llave, resto)): Path<(String, String)>,
+    Path(resto): Path<String>,
+    h: HeaderMap,
     metodo: Method,
     cuerpo: axum::body::Bytes,
 ) -> Response {
     solo_local!(ip);
-    if !p.autorizado(Some(&llave)) {
+    if !p.autorizado(llave_de(&h).as_deref()) {
         return error(StatusCode::UNAUTHORIZED, "Este teléfono no está emparejado");
     }
     if !matches!(resto.as_str(), "api/chat" | "api/tags" | "api/version" | "api/generate") {
         return error(StatusCode::FORBIDDEN, "Eso no se puede pedir a Ollama desde el teléfono");
     }
-    let cliente = reqwest::Client::new();
+    static CLIENTE: std::sync::LazyLock<reqwest::Client> = std::sync::LazyLock::new(reqwest::Client::new);
+    let cliente = CLIENTE.clone();
     let url = format!("http://127.0.0.1:11434/{resto}");
     let pedido = if metodo == Method::POST {
         cliente.post(url).header(header::CONTENT_TYPE, "application/json").body(cuerpo.to_vec())
@@ -479,6 +553,29 @@ mod pruebas {
         assert!(es_local("fe80::1".parse().unwrap()));
         assert!(!es_local("8.8.8.8".parse().unwrap()));
         assert!(!es_local("2001:4860::8888".parse().unwrap()));
+    }
+
+    #[test]
+    fn llave_solo_en_cabecera() {
+        let mut h = HeaderMap::new();
+        assert_eq!(llave_de(&h), None);
+        h.insert(header::AUTHORIZATION, HeaderValue::from_static("Bearer abc"));
+        assert_eq!(llave_de(&h).as_deref(), Some("abc"));
+        // "rex:xyz" en Base64
+        h.insert(header::AUTHORIZATION, HeaderValue::from_static("Basic cmV4Onh5eg=="));
+        assert_eq!(llave_de(&h).as_deref(), Some("xyz"));
+        h.insert(header::AUTHORIZATION, HeaderValue::from_static("Basic b3RybzpseXo="));
+        assert_eq!(llave_de(&h), None);
+    }
+
+    #[test]
+    fn boleto_de_un_uso() {
+        let d: Despacho = Arc::new(|_, _| Box::pin(async { Ok(Value::Null) }));
+        let p = Puente::nuevo("PC".into(), "1".into(), std::env::temp_dir().join("rex_boleto.json"), d);
+        let b = p.nuevo_boleto();
+        assert!(p.usar_boleto(Some(&b)));
+        assert!(!p.usar_boleto(Some(&b)));
+        assert!(!p.usar_boleto(Some(&"falso".to_string())));
     }
 
     #[test]

@@ -6,7 +6,7 @@
 //! Luego escanea el QR que sale en la terminal con la cámara del teléfono.
 //! Firmado: CAZU
 
-#[path = "../../pc/puente.rs"]
+#[path = "../../../src-tauri/src/puente.rs"]
 mod puente;
 
 use base64::Engine;
@@ -82,8 +82,16 @@ async fn ejecutar(e: Arc<Mutex<Juego>>, p: Arc<Mutex<Option<Arc<Puente>>>>, cmd:
         "cheats_deshacer" => json!("Volví a la copia anterior"),
         "traduccion_pausar" | "traduccion_cancelar" | "monitor_visible" => Value::Null,
         "streaming_estado" => json!({"instalado": true, "corriendo": true, "cuenta": true, "telefonos": [], "mensaje": "Listo para jugar desde el teléfono."}),
-        "streaming_pin" => {
-            if v["pin"].as_str() == Some("1234") { json!("¡Emparejado! Ya puedes jugar desde Moonlight.") } else { return Err("Sunshine no aceptó el PIN. (En el simulador el PIN bueno es 1234.)".into()) }
+        // Como el PC de verdad: el teléfono pide y el PC confirma (aquí se "acepta" solo a los 2 s).
+        "streaming_pedir_pin" => {
+            let bueno = v["pin"].as_str() == Some("1234");
+            if let Some(p) = p.lock().unwrap().clone() {
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(2));
+                    p.avisar("moonlight-resultado", if bueno { json!({"ok": true, "texto": "¡Emparejado! Ya puedes jugar desde Moonlight."}) } else { json!({"ok": false, "texto": "Sunshine no aceptó el PIN. (En el simulador el PIN bueno es 1234.)"}) });
+                });
+            }
+            json!("Ahora confirma en el PC: REX te pregunta si dejas que este teléfono vea y controle el PC.")
         }
         "modmenu_estado" => json!({"motor":"rpgmaker","instalado":false,"explica":""}),
         _ => return Err("El simulador no tiene eso".into()),

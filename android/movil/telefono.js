@@ -23,7 +23,7 @@
     $("#locales").innerHTML = LOCALES.length ? LOCALES.map(j => `
       <div class="local" data-id="${esc(j.id)}" role="button" tabindex="0">
         <span class="ico">${esc(j.nombre.slice(0, 2).toUpperCase())}</span>
-        <span><b>${esc(j.nombre)}</b><small>${MOTOR[j.motor] || j.motor} · ${mb(j.bytes)}</small></span>
+        <span><b>${esc(j.nombre)}</b><small>${esc(MOTOR[j.motor] || j.motor)} · ${mb(j.bytes)}</small></span>
         <button class="jugar" data-jugar="${esc(j.id)}" aria-label="Jugar">▶</button>
       </div>`).join("") : '<p class="ayuda" style="text-align:center">Aún no hay juegos en el teléfono.</p>';
   }
@@ -36,7 +36,7 @@
 
   function opciones(j) {
     const rpg = j.motor.startsWith("rpgmaker");
-    hoja(`<h2>${esc(j.nombre)}</h2><small>${MOTOR[j.motor] || j.motor} · ${mb(j.bytes)}</small>
+    hoja(`<h2>${esc(j.nombre)}</h2><small>${esc(MOTOR[j.motor] || j.motor)} · ${mb(j.bytes)}</small>
       <button class="b primario ancho" data-a="jugar">▶ Jugar</button>
       ${rpg ? '<button class="b ancho" data-a="traducir">🌐 Traducir</button>' : '<p class="ayuda">La traducción en el teléfono es para RPG Maker MV/MZ por ahora.</p>'}
       <button class="b peligro ancho" data-a="borrar">🗑 Borrar del teléfono</button>`, async a => {
@@ -54,7 +54,7 @@
   });
   $("#btnImportar").onclick = async () => {
     let ruta;
-    try { ruta = await inv("plugin:dialog|open", { options: { multiple: false, directory: false, filters: [{ name: "Juego (.zip)", extensions: ["zip"] }] } }); }
+    try { ruta = await inv("plugin:dialog|open", { options: { multiple: false, directory: false, filters: [] } }); }  // .zip o .exe (Android no filtra bien por .exe; REX revisa el archivo)
     catch (e) { return aviso(String(e), true); }
     if (!ruta) return;
     const m = $("#impMsg"); m.className = "msg"; m.textContent = "Descomprimiendo… (los archivos de Windows que no sirven aquí se saltan)";
@@ -163,7 +163,8 @@
     if (PREF.prov === "pc") {
       const pc = JSON.parse(localStorage.getItem("rex.pc") || "null");
       if (!pc?.llave) throw "Primero conecta tu PC (pestaña Teléfono › Conectar con mi PC).";
-      url = `${pc.base}/ollama/${pc.llave}`;
+      // La llave va como usuario:contraseña (sale en la cabecera, no en la ruta).
+      url = pc.base.replace("://", "://rex:" + encodeURIComponent(pc.llave) + "@") + "/ollama";
     }
     if (p.clave && !CLAVES[PREF.prov]) throw "Pega la clave de la API.";
     return { tipo: p.tipo, url, modelo: $("#tlModelo").value.trim() || p.modelo, clave: CLAVES[PREF.prov] || null, region: $("#tlRegion").value.trim() || null, lote: p.lote };

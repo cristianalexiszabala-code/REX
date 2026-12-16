@@ -5,6 +5,7 @@
 //! Firmado: CAZU
 
 pub mod juegos;
+mod red;
 mod traduccion;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -26,6 +27,7 @@ pub fn run() {
             });
         })
         .invoke_handler(tauri::generate_handler![
+            red::buscar_pc,
             juegos::juegos_lista,
             juegos::juego_importar,
             juegos::juego_borrar,

@@ -10,6 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icono.png">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="rex-movil-diseno.css">
 </head>
 <body data-theme="neon">
 <div id="fondo" aria-hidden="true"></div>
@@ -22,7 +23,11 @@
     <label id="campoDir">Dirección del PC
       <input id="dir" inputmode="url" autocomplete="off" placeholder="192.168.1.20">
     </label>
-    <button id="btnQR" class="b ancho" hidden>📷 Escanear el QR del PC</button>
+    <div class="fila" id="filaBuscar" hidden>
+      <button id="btnBuscarPC" class="b ancho">🔎 Buscar mi PC en el Wi-Fi</button>
+      <button id="btnQR" class="b ancho" hidden>📷 Escanear QR</button>
+    </div>
+    <div id="pcsEncontrados" class="lista"></div>
     <label>PIN (lo ves en REX del PC › Ajustes › Teléfono)
       <input id="pin" inputmode="numeric" maxlength="6" pattern="[0-9]*" autocomplete="one-time-code" placeholder="000000">
     </label>
@@ -47,8 +52,8 @@
       <div class="tarjeta destacado">
         <small>En este teléfono</small>
         <h2>Juega y traduce sin el PC</h2>
-        <p class="ayuda">RPG Maker MV/MZ, TyranoBuilder y juegos HTML. Pasa el juego como .zip (la carpeta del juego comprimida).</p>
-        <button class="b primario" id="btnImportar">＋ Agregar juego (.zip)</button>
+        <p class="ayuda">RPG Maker MV/MZ, TyranoBuilder y juegos HTML. Pasa el juego como .zip (la carpeta del juego comprimida) o el .exe del juego.</p>
+        <button class="b primario" id="btnImportar">＋ Agregar juego (.zip o .exe)</button>
         <div class="barraProg" id="impProg" hidden><i></i></div>
         <p class="msg" id="impMsg" role="status"></p>
       </div>
@@ -217,5 +222,6 @@
 <div id="aviso" role="status" aria-live="polite"></div>
 <script src="app.js" defer></script>
 <script src="telefono.js" defer></script>
+<script src="rex-movil-diseno.js" defer></script>
 </body>
 </html>

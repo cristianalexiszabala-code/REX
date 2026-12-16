@@ -60,7 +60,7 @@ fn numero(v: Value) -> f64 {
 
 #[derive(Serialize)]
 pub struct ProcesoInfo {
-    pid: u32,
+    pub pid: u32,
     nombre: String,
     ram_mb: u64,
 }
@@ -246,8 +246,8 @@ pub fn mem_leer(estado: tauri::State<EstadoMemoria>, dir: String, tipo_valor: St
 
 #[derive(Serialize)]
 pub struct EstadoSesion {
-    conectado: bool,
-    pid: u32,
+    pub conectado: bool,
+    pub pid: u32,
     nombre: String,
     resultados: usize,
     congelados: usize,

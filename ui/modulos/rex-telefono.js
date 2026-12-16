@@ -29,6 +29,7 @@
         <div class="fila"><b style="flex:1">Usar REX desde el teléfono o la tele</b>
           <button class="boton ${i.encendido ? "sec" : ""}" data-a="${i.encendido ? "apagar" : "encender"}">${i.encendido ? "Apagar" : "Encender"}</button></div>
         <p class="ayuda">Solo funciona en el Wi-Fi de tu casa. Cada teléfono necesita el PIN una vez. REX nunca abre nada a internet.</p>
+        <p class="ayuda">⚠️ Úsalo solo en tu Wi-Fi de casa, no en Wi-Fi públicos o compartidos. El PIN cambia cada 5 minutos y un teléfono que no se usa en 30 días se olvida solo.</p>
         ${i.encendido ? `
         <div class="qr">${i.qr_svg || ""}
           <div><small>Escanéalo con la cámara del teléfono o escribe en la app:</small>
@@ -40,7 +41,8 @@
           <div id="rextSol"><small>Revisando…</small></div></div>
         <div><small>Teléfonos emparejados</small></div>
         ${i.dispositivos.length ? i.dispositivos.map(d => `<div class="disp"><span>📱 ${esc(d.nombre)} <small>· desde ${fecha(d.desde)} · usado ${fecha(d.ultima_vez)}</small></span>
-          <button class="boton sec" data-olvidar="${d.desde}">Olvidar</button></div>`).join("") : '<p class="ayuda">Ninguno todavía.</p>'}`;
+          <button class="boton sec" data-olvidar="${d.desde}">Olvidar</button></div>`).join("") : '<p class="ayuda">Ninguno todavía.</p>'}
+        ${i.dispositivos.length > 1 ? '<div class="fila"><button class="boton sec" data-a="todos">Olvidar todos (si perdiste un teléfono)</button></div>' : ""}`;
       if (previo) raiz.querySelector("#rextSol").innerHTML = previo;
     };
     const pintarSol = async () => {
@@ -60,12 +62,15 @@
       const caja = raiz.querySelector("#rextSol");
       try {
         if (accion === "mia") return (raiz.querySelector("#rextMia").hidden = false);
-        if (accion === "cuenta" && !confirm("REX va a crear su propio usuario para la web de Sunshine (reemplaza el que tenga). Windows pedirá permiso. ¿Seguir?")) return;
-        caja.insertAdjacentHTML("afterbegin", "<p class='ayuda'>Trabajando… (Windows puede pedir permiso)</p>");
+        caja.insertAdjacentHTML("afterbegin", "<p class='ayuda'>Trabajando…</p>");
         const r = await inv({ instalar: "streaming_instalar", cuenta: "streaming_crear_cuenta", juegos: "streaming_sincronizar", guardarMia: "streaming_usar_cuenta" }[accion],
           accion === "guardarMia" ? { usuario: raiz.querySelector("#rextU").value, clave: raiz.querySelector("#rextC").value } : undefined);
         alert(r);
-      } catch (x) { alert(String(x)); }
+      } catch (x) {
+        alert(String(x));
+        // Si Sunshine ya tenía cuenta, REX no la cambia: pide la del usuario.
+        if (accion === "cuenta" && /ya tiene una cuenta/.test(String(x))) { await pintarSol(); raiz.querySelector("#rextMia").hidden = false; return; }
+      }
       pintarSol();
     };
     let ultimo = "";
@@ -74,11 +79,20 @@
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.s) return sol(b.dataset.s);
       if (b.dataset.olvidar) return hacer("puente_olvidar", { desde: +b.dataset.olvidar });
-      hacer({ encender: "puente_encender", apagar: "puente_apagar", pin: "puente_nuevo_pin" }[b.dataset.a]);
+      if (b.dataset.a === "todos" && !confirm("¿Olvidar todos los teléfonos? Tendrán que emparejarse otra vez con el PIN.")) return;
+      hacer({ encender: "puente_encender", apagar: "puente_apagar", pin: "puente_nuevo_pin", todos: "puente_olvidar_todos" }[b.dataset.a]);
     };
     hacer("puente_estado").then(pintarSol);
     // Cuando un teléfono se empareja, el PIN cambia: refrescar cada tanto mientras se ve.
     const t = setInterval(() => raiz.isConnected ? (!document.hidden && hacer("puente_estado")) : clearInterval(t), 4000);
   }
+  // Un teléfono pide emparejar Moonlight: eso da pantalla, teclado y ratón del PC entero,
+  // así que SIEMPRE se pregunta aquí (revisión v6, P2). Funciona con cualquier pantalla abierta.
+  window.__TAURI__?.event?.listen("puente-pide-moonlight", async e => {
+    const n = e.payload?.nombre || "un teléfono";
+    const si = confirm(`«${n}» quiere jugar en Moonlight.\n\nEsto deja a ese teléfono VER y CONTROLAR tu PC (pantalla, teclado y ratón) mientras está conectado.\n\n¿Lo permites?`);
+    try { alert(await inv("streaming_aprobar_pin", { si })); } catch (x) { if (si) alert(String(x)); }
+  });
+
   window.RexTelefono = { montar };
 })();
