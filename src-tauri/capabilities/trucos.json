@@ -18,6 +18,10 @@
     "allow-mem-trucos",
     "allow-mem-trucos-guardar",
     "allow-menu-flotante",
-    "allow-unity-explorar"
+    "allow-unity-explorar",
+    "allow-mem-motor",
+    "allow-mem-guiada-buscar",
+    "allow-mem-guiada-filtrar",
+    "allow-mem-guiada-poner"
   ]
 }

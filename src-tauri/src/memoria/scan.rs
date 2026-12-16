@@ -249,12 +249,28 @@ pub const MAX_CONGELADOS: usize = 64;
 #[derive(Default)]
 pub struct Freezer {
     pub entries: Vec<(u64, Value)>,
+    /// «Huella» de cada dirección: los 16 bytes de antes y los 16 de después del valor,
+    /// leídos en la vuelta anterior. Si más de la mitad cambia de golpe, el juego movió
+    /// o liberó el objeto y ahí hay otra cosa (aunque sea un número pequeño parecido).
+    pub huellas: std::collections::HashMap<u64, [u8; 2 * HUELLA]>,
+}
+
+/// Bytes a cada lado del valor que forman la huella.
+const HUELLA: usize = 16;
+
+/// Lee los bytes de alrededor del valor (sin el valor). None si no se pudo leer.
+fn huella(mem: &dyn Memory, addr: u64, tam: usize) -> Option<[u8; 2 * HUELLA]> {
+    let mut h = [0u8; 2 * HUELLA];
+    let antes = addr.checked_sub(HUELLA as u64)?;
+    let (a, b) = h.split_at_mut(HUELLA);
+    (mem.read(antes, a) && mem.read(addr + tam as u64, b)).then_some(h)
 }
 
 impl Freezer {
     /// Devuelve false si ya hay demasiados congelados.
     pub fn add(&mut self, addr: u64, v: Value) -> bool {
         self.entries.retain(|(a, _)| *a != addr);
+        self.huellas.remove(&addr);
         if self.entries.len() >= MAX_CONGELADOS {
             return false;
         }
@@ -263,6 +279,7 @@ impl Freezer {
     }
     pub fn remove(&mut self, addr: u64) {
         self.entries.retain(|(a, _)| *a != addr);
+        self.huellas.remove(&addr);
     }
     /// Llamar cada ~100 ms desde un hilo. Antes de reescribir, lee lo que hay: si ya no se
     /// parece a un valor del juego (el juego liberó ese objeto y esa memoria es ahora otra
@@ -271,6 +288,17 @@ impl Freezer {
     pub fn apply(&mut self, mem: &dyn Memory) -> Vec<u64> {
         let mut soltar = Vec::new();
         for (a, v) in &self.entries {
+            // ¿Se movió el objeto? Se compara con la vuelta anterior (100 ms): los datos
+            // vecinos del juego cambian de a poco; otro objeto los cambia casi todos.
+            if let Some(nueva) = huella(mem, *a, v.to_bytes().len()) {
+                if let Some(vieja) = self.huellas.insert(*a, nueva) {
+                    let distintos = vieja.iter().zip(nueva.iter()).filter(|(x, y)| x != y).count();
+                    if distintos > HUELLA {
+                        soltar.push(*a);
+                        continue;
+                    }
+                }
+            }
             match read_value(mem, *a, v.ty()) {
                 Some(ahora) if plausible(ahora, *v) => {
                     if !ahora.matches(*v) && !write_value(mem, *a, *v) {
@@ -281,6 +309,9 @@ impl Freezer {
             }
         }
         self.entries.retain(|(a, _)| !soltar.contains(a));
+        for a in &soltar {
+            self.huellas.remove(a);
+        }
         soltar
     }
 }
@@ -621,7 +652,7 @@ mod tests {
         s.hits.push(Hit { addr: 0xdead_0000, value: Value::I64(7) }); // dirección que ya no existe
         s.next_scan(&m, Filter::Unchanged);
         assert_eq!(s.hits.len(), 1);
-        assert_eq!(Freezer { entries: vec![(0xdead_0000, Value::I64(1))] }.apply(&m), vec![0xdead_0000]);
+        assert_eq!(Freezer { entries: vec![(0xdead_0000, Value::I64(1))], ..Default::default() }.apply(&m), vec![0xdead_0000]);
     }
 
     #[test]
@@ -653,6 +684,25 @@ mod tests {
         assert_eq!(quedan, vec![0x10000, 0x10ff0, 0x12ff8]);
         s.next_scan(&m, Filter::Exact(Value::I32(77)));
         assert_eq!(s.hits.len(), 3);
+    }
+
+    #[test]
+    fn congelador_suelta_si_el_objeto_se_movio_aunque_quede_un_numero_pequeno() {
+        let m = FakeMemory::new(0x4000, 256);
+        let dir = 0x4000 + 64;
+        put(&m, dir - 8, Value::I32(555)); // un vecino del juego
+        put(&m, dir, Value::I32(40));
+        let mut f = Freezer::default();
+        f.add(dir, Value::I32(100));
+        assert!(f.apply(&m).is_empty()); // primera vuelta: guarda la huella y escribe 100
+        put(&m, dir - 8, Value::I32(556)); // el juego cambia un vecino poco a poco: sigue
+        assert!(f.apply(&m).is_empty());
+        assert_eq!(read_value(&m, dir, ValueType::I32), Some(Value::I32(100)));
+        // Otro objeto ocupa ese sitio: los vecinos cambian casi todos y el valor es un 3.
+        for b in &mut m.data.lock().unwrap()[64 - 20..64 + 20] { *b = 0x5a; }
+        put(&m, dir, Value::I32(3));
+        assert_eq!(f.apply(&m), vec![dir]);
+        assert_eq!(read_value(&m, dir, ValueType::I32), Some(Value::I32(3))); // no lo pisó
     }
 
     #[test]

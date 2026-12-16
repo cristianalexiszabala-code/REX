@@ -486,8 +486,12 @@
   if (window.RexCarga && primeraCarga) {
     const ult = window.RexPerfiles?.ultimoPerfil ? await RexPerfiles.ultimoPerfil().catch(() => null) : null;
     window.RexLogoSonido?.reproducir();
+    // La animación completa solo la primera vez del día o tras actualizar; el resto, corta.
+    const marcaCarga = new Date().toISOString().slice(0, 10) + "|" + VERSION;
+    let minimoCarga = 800;
+    try { if (localStorage.getItem("rex-carga-vista") !== marcaCarga) { minimoCarga = 1500; localStorage.setItem("rex-carga-vista", marcaCarga); } } catch (_) {}
     await RexCarga.mostrar({
-      version: VERSION, fondos: fondo, fondo: ult?.fondo, minimo: 2800,
+      version: VERSION, fondos: fondo, fondo: ult?.fondo, minimo: minimoCarga,
       tareas: [
         { texto: "Leyendo tu biblioteca", peso: 3, fn: async () => { if (TAURI) { const l = await invoke("biblioteca_listar"); if (Array.isArray(l)) { JUEGOS = l; window.pintarBiblioteca?.(); window.pintarInicio?.(); } } } },
         { texto: "Revisando tu equipo", peso: 2, fn: async () => { if (TAURI) await invoke("herramientas_estado"); } },

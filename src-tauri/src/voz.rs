@@ -199,6 +199,7 @@ fn wav(muestras: &[f32], hz: u32) -> Vec<u8> {
 }
 
 /// Carga el motor en segundo plano al abrir REX, así la intro no espera.
+#[allow(dead_code)]
 pub fn precargar(app: &AppHandle) {
     let Ok(dir) = modelo(app) else { return };
     if !completo(&dir) {

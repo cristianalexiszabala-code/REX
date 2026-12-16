@@ -3,6 +3,7 @@
 //! lee y escribe su memoria con las APIs de Windows, como un buscador de valores.
 //! Solo para juegos de un jugador sin conexión ni anti-trampas.
 
+pub mod guiada;
 pub mod scan;
 pub mod unity;
 
@@ -22,6 +23,7 @@ struct Sesion {
     pid: u32,
     nombre: String,
     scanner: Option<Scanner>,
+    guiada: Option<guiada::Guiada>,
 }
 
 #[derive(Default)]
@@ -91,7 +93,7 @@ pub fn mem_abrir(app: AppHandle, estado: tauri::State<EstadoMemoria>, pid: u32, 
     {
         let proc = Arc::new(Proceso::open(pid)?);
         iniciar_tecla(&app);
-        *estado.sesion.lock().unwrap_or_else(|e| e.into_inner()) = Some(Sesion { proc, pid, nombre: nombre.clone(), scanner: None });
+        *estado.sesion.lock().unwrap_or_else(|e| e.into_inner()) = Some(Sesion { proc, pid, nombre: nombre.clone(), scanner: None, guiada: None });
         estado.congelados.lock().unwrap_or_else(|e| e.into_inner()).entries.clear();
         Ok(format!("Conectado a {nombre}"))
     }
@@ -329,6 +331,23 @@ fn alternar(app: &AppHandle, mostrar: Option<bool>) -> Result<(), String> {
             let _ = w.set_focus();
         } else {
             let _ = w.hide();
+            // Escondida se queda unos minutos (Insert la vuelve a mostrar con la búsqueda a
+            // medias); si nadie la abre, se cierra para soltar la memoria del navegador.
+            // Los valores congelados siguen: los lleva Rust, no la ventana.
+            static ESCONDIDA: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let turno = ESCONDIDA.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            let app2 = app.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_secs(600)).await;
+                if ESCONDIDA.load(std::sync::atomic::Ordering::SeqCst) != turno {
+                    return; // se volvió a esconder después: ese turno decide
+                }
+                if let Some(w) = app2.get_webview_window("trucos") {
+                    if !w.is_visible().unwrap_or(true) {
+                        let _ = w.close();
+                    }
+                }
+            });
         }
         return Ok(());
     }
@@ -656,6 +675,158 @@ pub async fn unity_explorar(app: AppHandle, nombres: Option<Vec<String>>, clase:
     #[cfg(not(windows))]
     {
         let _ = (app, nombres, clase);
+        Err("Solo en Windows".into())
+    }
+}
+
+/* ---------- búsqueda guiada (cualquier motor, sin elegir tipo) ---------- */
+
+#[derive(Serialize)]
+pub struct MotorInfo {
+    motor: String,
+    consejo: String,
+}
+
+/// Qué motor usa el juego conectado (mira los archivos junto a su .exe).
+#[tauri::command]
+pub fn mem_motor(estado: tauri::State<EstadoMemoria>) -> MotorInfo {
+    use sysinfo::{Pid, ProcessesToUpdate, System};
+    let pid = estado.sesion.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map_or(0, |s| s.pid);
+    let mut motor = "Desconocido";
+    if let Ok(mut s) = System::new() {
+        s.refresh_processes(ProcessesToUpdate::Some(&[Pid::from_u32(pid)]), true);
+        if let Some(dir) = s.process(Pid::from_u32(pid)).and_then(|p| p.exe()).and_then(|e| e.parent()) {
+            motor = guiada::motor_de_carpeta(dir);
+        }
+    }
+    MotorInfo { motor: motor.into(), consejo: guiada::consejo(motor).into() }
+}
+
+#[derive(Serialize)]
+pub struct PistaUi {
+    dir: String,
+    forma: &'static str,
+    numero: f64,
+}
+
+#[derive(Serialize)]
+pub struct ResultadoGuiado {
+    total: usize,
+    pistas: Vec<PistaUi>,
+    forma: Option<&'static str>,
+}
+
+fn resumen_guiado(g: &guiada::Guiada) -> ResultadoGuiado {
+    ResultadoGuiado {
+        total: g.pistas.len(),
+        pistas: g.pistas.iter().take(30).map(|p| PistaUi { dir: format!("{:X}", p.dir), forma: p.codif.nombre(), numero: p.numero }).collect(),
+        forma: g.forma_principal().map(|c| c.nombre()),
+    }
+}
+
+/// Paso 1: «¿Cuánto ves en pantalla?». Busca en todas las formas a la vez.
+#[tauri::command]
+pub async fn mem_guiada_buscar(app: AppHandle, numero: f64) -> Result<ResultadoGuiado, String> {
+    #[cfg(windows)]
+    {
+        let proc = {
+            let e = app.state::<EstadoMemoria>();
+            let g = e.sesion.lock().unwrap_or_else(|e| e.into_inner());
+            g.as_ref().ok_or("Primero elige el juego")?.proc.clone()
+        };
+        let app2 = app.clone();
+        let g = tauri::async_runtime::spawn_blocking(move || {
+            let mut ultimo = 0u64;
+            guiada::Guiada::buscar(proc.as_ref() as &dyn Memory, numero, |h, tot| {
+                if h - ultimo > tot / 50 || h == tot {
+                    ultimo = h;
+                    let _ = app2.emit("mem-avance", Avance { hechos: h, total: tot });
+                }
+            })
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+        let r = resumen_guiado(&g);
+        if let Some(s) = app.state::<EstadoMemoria>().sesion.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            s.guiada = Some(g);
+        }
+        Ok(r)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, numero);
+        Err("Solo en Windows".into())
+    }
+}
+
+/// Paso 2 y siguientes: «Ahora vale…», «Subió», «Bajó», «Cambió», «No cambió».
+#[tauri::command]
+pub async fn mem_guiada_filtrar(app: AppHandle, filtro: String, numero: Option<f64>) -> Result<ResultadoGuiado, String> {
+    #[cfg(windows)]
+    {
+        let (proc, mut g) = {
+            let e = app.state::<EstadoMemoria>();
+            let mut s = e.sesion.lock().unwrap_or_else(|e| e.into_inner());
+            let s = s.as_mut().ok_or("Primero elige el juego")?;
+            (s.proc.clone(), s.guiada.take().ok_or("Empieza escribiendo el número que ves")?)
+        };
+        let (g, r) = tauri::async_runtime::spawn_blocking(move || {
+            let r = g.filtrar(proc.as_ref() as &dyn Memory, &filtro, numero);
+            (g, r)
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+        let out = resumen_guiado(&g);
+        if let Some(s) = app.state::<EstadoMemoria>().sesion.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            s.guiada = Some(g);
+        }
+        r.map(|_| out)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, filtro, numero);
+        Err("Solo en Windows".into())
+    }
+}
+
+/// Cambia el número. `dir` vacío = a todas las que quedan (solo si son 12 o menos):
+/// así no hace falta saber cuál es la buena.
+#[tauri::command]
+pub fn mem_guiada_poner(estado: tauri::State<EstadoMemoria>, dir: String, numero: f64, congelar: bool) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let g = estado.sesion.lock().unwrap_or_else(|e| e.into_inner());
+        let s = g.as_ref().ok_or("Primero elige el juego")?;
+        let gu = s.guiada.as_ref().ok_or("Empieza escribiendo el número que ves")?;
+        let elegidas: Vec<&guiada::Pista> = if dir.is_empty() {
+            if gu.pistas.len() > 12 {
+                return Err("Aún quedan muchas. Cambia el número en el juego y pulsa otra vez.".into());
+            }
+            gu.pistas.iter().collect()
+        } else {
+            let a = direccion(&dir)?;
+            gu.pistas.iter().filter(|p| p.dir == a).collect()
+        };
+        let mut c = estado.congelados.lock().unwrap_or_else(|e| e.into_inner());
+        let mut hechas = 0;
+        for p in elegidas {
+            if let Some(v) = guiada::Guiada::poner(s.proc.as_ref() as &dyn Memory, p, numero) {
+                hechas += 1;
+                if congelar {
+                    c.add(p.dir, v);
+                } else {
+                    c.remove(p.dir);
+                }
+            }
+        }
+        if hechas == 0 {
+            return Err("No pude cambiarlo (puede que el juego lo movió; empieza otra vez)".into());
+        }
+        Ok(if congelar { format!("Fijado en {numero}") } else { format!("Puesto en {numero}. Mira el juego: si no cambió en pantalla, cambia de menú o gana/gasta algo.") })
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (estado, dir, numero, congelar);
         Err("Solo en Windows".into())
     }
 }

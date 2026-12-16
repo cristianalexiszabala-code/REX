@@ -108,13 +108,27 @@ fn cliente() -> Result<reqwest::Client, String> {
         .map_err(|e| e.to_string())
 }
 
-/// El instalador NSIS de 64 bits, y solo si sale del propio repositorio.
+/// El instalador NSIS de 64 bits o, si la versión no lo trae, el .exe portable
+/// (`REX_vX.Y.Z.exe`). Solo si sale del propio repositorio.
 fn instalador<'a>(repo: &str, rel: &'a Lanzamiento) -> Option<&'a Recurso> {
-    let base = format!("https://github.com/{repo}/releases/download/");
-    rel.assets.iter().find(|a| {
-        let n = a.name.to_ascii_lowercase();
-        n.ends_with("-setup.exe") && n.contains("x64") && a.browser_download_url.to_ascii_lowercase().starts_with(&base.to_ascii_lowercase())
-    })
+    let base = format!("https://github.com/{repo}/releases/download/").to_ascii_lowercase();
+    let del_repo = |a: &&Recurso| a.browser_download_url.to_ascii_lowercase().starts_with(&base);
+    rel.assets
+        .iter()
+        .filter(del_repo)
+        .find(|a| {
+            let n = a.name.to_ascii_lowercase();
+            n.ends_with("-setup.exe") && n.contains("x64")
+        })
+        .or_else(|| rel.assets.iter().filter(del_repo).find(|a| es_portable(&a.name)))
+}
+
+/// "REX_v0.33.0.exe" (el .exe suelto, sin instalador).
+fn es_portable(nombre: &str) -> bool {
+    let n = nombre.to_ascii_lowercase();
+    n.strip_prefix("rex_v")
+        .and_then(|r| r.strip_suffix(".exe"))
+        .is_some_and(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_digit() || c == '.'))
 }
 
 fn guardada() -> std::sync::MutexGuard<'static, Option<(String, Lanzamiento)>> {
@@ -201,15 +215,33 @@ async fn bajar_e_instalar(app: &AppHandle) -> Result<(), String> {
         .map(|s| s.to_ascii_lowercase())
         .ok_or("GitHub no dio la huella del instalador. Descárgalo desde la página")?;
 
-    let dir = std::env::temp_dir().join("REX-actualizacion");
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("No pude preparar la carpeta temporal: {e}"))?;
+    let portable = es_portable(&rec.name);
+    // Portable: el .exe nuevo va al lado del actual (el viejo se queda como copia).
+    // Si esa carpeta no deja escribir, va a Descargas. Los datos del jugador viven en
+    // %APPDATA% / %LOCALAPPDATA%\com.cazu.rex y no se tocan.
+    let dir = if portable {
+        let junto = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf()));
+        match junto.filter(|d| se_puede_escribir(d)) {
+            Some(d) => d,
+            None => tauri::Manager::path(app).download_dir().map_err(|e| e.to_string())?,
+        }
+    } else {
+        let d = std::env::temp_dir().join("REX-actualizacion");
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).map_err(|e| format!("No pude preparar la carpeta temporal: {e}"))?;
+        d
+    };
     let nombre: String = rec
         .name
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || "._-".contains(*c))
         .collect();
     let ruta = dir.join(if nombre.ends_with(".exe") { nombre } else { "REX-setup.exe".into() });
+    // Se baja con otro nombre y solo se renombra si la huella coincide.
+    let parcial = ruta.with_extension("exe.bajando");
+    if portable && std::env::current_exe().ok().as_deref() == Some(ruta.as_path()) {
+        return Err("Ya tienes esta versión abierta".into());
+    }
 
     let mut resp = cliente()?
         .get(&rec.browser_download_url)
@@ -219,7 +251,7 @@ async fn bajar_e_instalar(app: &AppHandle) -> Result<(), String> {
         .error_for_status()
         .map_err(|e| e.to_string())?;
     let total = resp.content_length().unwrap_or(rec.size);
-    let mut f = std::fs::File::create(&ruta).map_err(|e| e.to_string())?;
+    let mut f = std::fs::File::create(&parcial).map_err(|e| e.to_string())?;
     let mut huella = Sha256::new();
     let (mut hechos, mut ultimo) = (0u64, Instant::now());
     let _ = app.emit(EVENTO, json!({ "fase": "bajando", "hechos": 0, "total": total }));
@@ -236,24 +268,34 @@ async fn bajar_e_instalar(app: &AppHandle) -> Result<(), String> {
     drop(f);
 
     if hechos != rec.size {
-        let _ = std::fs::remove_file(&ruta);
+        let _ = std::fs::remove_file(&parcial);
         return Err("La descarga quedó incompleta. Inténtalo de nuevo".into());
     }
     let calculado: String = huella.finalize().iter().map(|b| format!("{b:02x}")).collect();
     if calculado != esperado {
-        let _ = std::fs::remove_file(&ruta);
+        let _ = std::fs::remove_file(&parcial);
         return Err("El instalador descargado no coincide con el publicado. No lo abrí por seguridad".into());
     }
+    std::fs::rename(&parcial, &ruta).map_err(|e| format!("No pude guardar la versión nueva: {e}"))?;
 
     let _ = app.emit(EVENTO, json!({ "fase": "instalando", "hechos": hechos, "total": total }));
-    // /P = pasivo (solo barrita), /R = abrir REX al terminar, /UPDATE = modo actualización.
-    std::process::Command::new(&ruta)
-        .args(["/P", "/R", "/UPDATE"])
-        .spawn()
+    let mut cmd = std::process::Command::new(&ruta);
+    if !portable {
+        // /P = pasivo (solo barrita), /R = abrir REX al terminar, /UPDATE = modo actualización.
+        cmd.args(["/P", "/R", "/UPDATE"]);
+    }
+    cmd.spawn()
         .map_err(|e| format!("No pude abrir el instalador: {e}"))?;
     tokio::time::sleep(Duration::from_millis(800)).await;
     app.exit(0);
     Ok(())
+}
+
+fn se_puede_escribir(d: &std::path::Path) -> bool {
+    let prueba = d.join(".rex_prueba_escritura");
+    let ok = std::fs::write(&prueba, b"").is_ok();
+    let _ = std::fs::remove_file(&prueba);
+    ok
 }
 
 /// Abre en el navegador la página de la versión nueva (o la de la última versión).
@@ -315,6 +357,23 @@ mod pruebas {
         };
         let a = instalador("qol/rex", &rel).unwrap();
         assert!(a.browser_download_url.starts_with("https://github.com/qol/rex/"));
+    }
+
+    #[test]
+    fn sin_instalador_usa_el_exe_portable() {
+        let rec = |n: &str, u: &str| Recurso { name: n.into(), browser_download_url: u.into(), size: 1, digest: None };
+        let rel = Lanzamiento {
+            tag_name: "v0.33.0".into(), name: None, body: None, html_url: String::new(), published_at: None,
+            draft: false, prerelease: false,
+            assets: vec![
+                rec("REX_v0.33.0.exe", "https://evil.example/REX_v0.33.0.exe"),
+                rec("REX-android.apk", "https://github.com/qol/rex/releases/download/v0.33.0/REX-android.apk"),
+                rec("REX_v0.33.0.exe", "https://github.com/qol/rex/releases/download/v0.33.0/REX_v0.33.0.exe"),
+            ],
+        };
+        let a = instalador("qol/rex", &rel).unwrap();
+        assert_eq!(a.browser_download_url, "https://github.com/qol/rex/releases/download/v0.33.0/REX_v0.33.0.exe");
+        assert!(es_portable("REX_v0.33.0.exe") && !es_portable("REX_v0.33.0.exe.sig") && !es_portable("REX_vx.exe"));
     }
 }
 

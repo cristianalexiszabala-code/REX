@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mem-guiada-poner"
+description = "Enables the mem_guiada_poner command without any pre-configured scope."
+commands.allow = ["mem_guiada_poner"]
+
+[[permission]]
+identifier = "deny-mem-guiada-poner"
+description = "Denies the mem_guiada_poner command without any pre-configured scope."
+commands.deny = ["mem_guiada_poner"]

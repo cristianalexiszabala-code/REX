@@ -41,7 +41,7 @@ pub fn run() {
         .manage(puente_rex::EstadoPuente::default())
         .setup(|app| {
             acelerador::recuperar(app.handle());
-            voz::precargar(app.handle());
+            // La voz (~480 MB) ya no se carga al abrir: se carga la primera vez que habla.
             memoria::iniciar_congelador(app.handle());
             Ok(())
         })
@@ -79,6 +79,10 @@ pub fn run() {
             memoria::mem_trucos_guardar,
             memoria::menu_flotante,
             memoria::unity_explorar,
+            memoria::mem_motor,
+            memoria::mem_guiada_buscar,
+            memoria::mem_guiada_filtrar,
+            memoria::mem_guiada_poner,
             motores::detectar_motor,
             conexiones::estado_ollama,
             biblioteca::biblioteca_listar,
