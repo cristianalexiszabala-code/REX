@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-traduccion-deshacer"
+description = "Enables the traduccion_deshacer command without any pre-configured scope."
+commands.allow = ["traduccion_deshacer"]
+
+[[permission]]
+identifier = "deny-traduccion-deshacer"
+description = "Denies the traduccion_deshacer command without any pre-configured scope."
+commands.deny = ["traduccion_deshacer"]

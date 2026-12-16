@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cheats-leer"
+description = "Enables the cheats_leer command without any pre-configured scope."
+commands.allow = ["cheats_leer"]
+
+[[permission]]
+identifier = "deny-cheats-leer"
+description = "Denies the cheats_leer command without any pre-configured scope."
+commands.deny = ["cheats_leer"]

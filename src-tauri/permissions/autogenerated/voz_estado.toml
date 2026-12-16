@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-voz-estado"
+description = "Enables the voz_estado command without any pre-configured scope."
+commands.allow = ["voz_estado"]
+
+[[permission]]
+identifier = "deny-voz-estado"
+description = "Denies the voz_estado command without any pre-configured scope."
+commands.deny = ["voz_estado"]

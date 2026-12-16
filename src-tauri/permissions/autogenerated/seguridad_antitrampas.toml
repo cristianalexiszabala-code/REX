@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-seguridad-antitrampas"
+description = "Enables the seguridad_antitrampas command without any pre-configured scope."
+commands.allow = ["seguridad_antitrampas"]
+
+[[permission]]
+identifier = "deny-seguridad-antitrampas"
+description = "Denies the seguridad_antitrampas command without any pre-configured scope."
+commands.deny = ["seguridad_antitrampas"]

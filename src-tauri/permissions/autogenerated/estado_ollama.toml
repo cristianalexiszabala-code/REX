@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-estado-ollama"
+description = "Enables the estado_ollama command without any pre-configured scope."
+commands.allow = ["estado_ollama"]
+
+[[permission]]
+identifier = "deny-estado-ollama"
+description = "Denies the estado_ollama command without any pre-configured scope."
+commands.deny = ["estado_ollama"]

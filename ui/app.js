@@ -1,0 +1,968 @@
+// REX · Copyright (C) 2026 CAZU · Licencia GPL-3.0-or-later (ver LICENSE).
+// REX · interfaz. Habla con el núcleo Rust mediante invoke().
+// Si abres index.html en un navegador normal (sin Tauri), funciona en modo demostración.
+"use strict";
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const TAURI = window.__TAURI__;
+const invoke = (cmd, args) => TAURI ? (window.rexInvoke || TAURI.core.invoke)(cmd, args) : Promise.reject("Modo demostración: abre REX con «npm run dev».");
+const NOMBRE_TEMA = { neon: "Neón", pop: "Pop", suave: "Suave" };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+/* ---------- preferencias (se guardan solas) ---------- */
+const PREF = Object.assign({ tema: "neon", escena: "estilo", anim: true, fondo: true }, JSON.parse(localStorage.getItem("rex-pref") || "{}"));
+const guardarPref = () => localStorage.setItem("rex-pref", JSON.stringify(PREF));
+
+/* ---------- avisos ---------- */
+function aviso(texto, color) {
+  const a = document.createElement("div");
+  a.className = "aviso"; a.textContent = texto;
+  if (color) a.style.borderLeftColor = color;
+  $("#avisos").append(a);
+  setTimeout(() => { a.classList.add("sale"); setTimeout(() => a.remove(), 300); }, 3200);
+}
+
+/* ---------- navegación ---------- */
+function moverIndicador() {
+  const act = $(".nav-item.activo");
+  if (act) $(".nav-indicador").style.transform = `translateY(${act.offsetTop}px)`;
+}
+function ir(pag) {
+  $$(".nav-item").forEach(b => b.classList.toggle("activo", b.dataset.pag === pag));
+  $$(".pagina").forEach(p => p.classList.toggle("visible", p.id === "pag-" + pag));
+  moverIndicador();
+  requestAnimationFrame(moverSegmento);
+}
+$$(".nav-item").forEach(b => b.onclick = () => ir(b.dataset.pag));
+$$("[data-ir]").forEach(b => b.onclick = () => ir(b.dataset.ir));
+
+/* ---------- temas e interruptores ---------- */
+function aplicarPref() {
+  document.body.dataset.theme = PREF.tema;
+  document.body.classList.toggle("sin-anim", !PREF.anim);
+  $("#fondo").style.display = PREF.fondo ? "" : "none";
+  $$(".tema[data-tema]").forEach(t => t.classList.toggle("activo", t.dataset.tema === PREF.tema));
+  $$(".tema[data-escena]").forEach(t => t.classList.toggle("activo", t.dataset.escena === PREF.escena));
+  document.body.classList.toggle("escena", PREF.escena !== "estilo");
+  $$("[data-pref]").forEach(s => s.classList.toggle("on", !!PREF[s.dataset.pref]));
+  $("#pildoraTema").textContent = "Tema: " + NOMBRE_TEMA[PREF.tema];
+  requestAnimationFrame(() => { moverIndicador(); moverSegmento(); });
+}
+function tema(nombre) { PREF.tema = nombre; guardarPref(); aplicarPref(); }
+$$(".tema[data-tema]").forEach(t => t.onclick = () => { tema(t.dataset.tema); aviso("Estilo " + NOMBRE_TEMA[t.dataset.tema] + " aplicado"); });
+const NOMBRE_ESCENA = { estilo: "el del estilo", ojo: "Ojo de luz", agujero: "Agujero negro" };
+function escena(nombre) { PREF.escena = nombre; guardarPref(); aplicarPref(); }
+$$(".tema[data-escena]").forEach(t => t.onclick = () => { escena(t.dataset.escena); aviso("Fondo: " + NOMBRE_ESCENA[t.dataset.escena]); });
+$$("[data-pref]").forEach(s => s.onclick = () => { PREF[s.dataset.pref] = !PREF[s.dataset.pref]; guardarPref(); aplicarPref(); });
+
+/* ---------- Ollama (real) ---------- */
+async function comprobarOllama() {
+  const caja = $("#tarjetaOllama"), pie = $("#pieOllama");
+  caja.innerHTML = '<div class="esqueleto" style="width:60%"></div><div class="esqueleto"></div>';
+  let e;
+  try { e = await invoke("estado_ollama"); }
+  catch (err) { e = { conectado: false, error: String(err) }; }
+  if (!e.conectado) {
+    pie.innerHTML = '<span class="punto rojo"></span>Ollama no conectado';
+    caja.innerHTML = `<p class="ayuda">${esc(e.error || "Sin respuesta")}</p><p class="ayuda" style="margin-top:8px">Mientras tanto puedes traducir con Gemini, Groq o Azure.</p>`;
+    return;
+  }
+  OLLAMA_MODELOS = e.modelos || []; if (prov === "ollama") elegirProv("ollama");
+  const gpu = e.gpu_pct == null ? "" : ` · GPU ${e.gpu_pct} %`;
+  pie.innerHTML = `<span class="punto"></span>Ollama conectado<br><span style="opacity:.75">${esc(e.cargado || "sin modelo cargado")}${gpu}</span>`;
+  const aviso_gpu = e.gpu_pct != null && e.gpu_pct < 90
+    ? `<p class="ayuda" style="color:var(--warn);margin-top:8px">⚠ Solo el ${e.gpu_pct} % del modelo está en la GPU: irá más lento. Prueba un modelo más pequeño.</p>` : "";
+  caja.innerHTML = `<p><span class="etiqueta e-ok">conectado</span> versión ${esc(e.version || "?")}</p>
+    <p class="ayuda" style="margin-top:10px">Modelos instalados (${e.modelos.length}):</p>
+    <div class="chips">${e.modelos.map(m => `<span class="chip ${m === e.cargado ? "on" : ""}">${esc(m)}</span>`).join("") || '<span class="ayuda">ninguno · usa «ollama pull qwen3.5:4b»</span>'}</div>${aviso_gpu}`;
+}
+$("#refrescarOllama").onclick = comprobarOllama;
+
+/* ---------- detector de motores (real) ---------- */
+const QUE_HACER = {
+  "RPG Maker MZ": "Traducción de textos JSON y edición de guardados.", "RPG Maker MV": "Traducción de textos JSON y edición de guardados.",
+  "AliceSoft": "Traducción con alice-tools y editor de guardados .asd.", "Unity": "Editor de guardados si el juego está soportado (ej. Price for Freedom).",
+  "Unity (IL2CPP)": "Editor de guardados si el juego está soportado (ej. Price for Freedom).", "Unity (Mono)": "Traducción en vivo con XUnity.AutoTranslator (más adelante).",
+  "Godot": "Traducción de textos .csv/.po/.translation y guardados (con GDRE Tools).",
+  "KiriKiri": "Novela visual: traducción de escenarios .ks (con msg-tool si están cifrados).",
+  "Siglus": "Novela visual: traducción con msg-tool.", "Artemis": "Novela visual: traducción con msg-tool.",
+  "BGI / Ethornell": "Novela visual: traducción con msg-tool.", "CatSystem2": "Novela visual: traducción con msg-tool.",
+  "NScripter": "Novela visual: traducción del script nscript.", "Yu-Ris": "Novela visual: traducción con msg-tool.",
+  "QLIE": "Novela visual: traducción con msg-tool.",
+  "Ren'Py": "Novela visual: traducción con la carpeta tl/ (sin tocar el original) y editor de guardados.", "TyranoScript": "Traducción de escenarios .ks (más adelante).", "Wolf RPG": "Guardados con RPG Save Editor.",
+};
+async function analizar(carpeta) {
+  const r = $("#resMotores");
+  r.innerHTML = `<h2>Analizando…</h2><p class="ruta">${esc(carpeta)}</p>` + '<div class="esqueleto" style="width:70%"></div><div class="esqueleto"></div><div class="esqueleto" style="width:55%"></div>';
+  let d;
+  try { d = await invoke("detectar_motor", { carpeta }); }
+  catch (err) { r.innerHTML = `<h2>No se pudo analizar</h2><p class="ayuda">${esc(err)}</p>`; aviso("No se pudo analizar la carpeta", "var(--bad)"); return; }
+  const nombreJuego = carpeta.split(/[\\/]/).filter(Boolean).pop();
+  if (!d.resultados.length) {
+    r.innerHTML = `<h2>Motor desconocido</h2><p class="ruta">${esc(carpeta)}</p><p class="ayuda">Revisé ${d.archivos_revisados} archivos y no reconocí el motor. ¿Elegiste la carpeta donde está el .exe del juego?</p>`;
+    aviso("No reconocí el motor", "var(--warn)");
+    return;
+  }
+  const max = Math.max(...d.resultados.map(x => x.puntos), 3);
+  r.innerHTML = `<h2>Resultado</h2><p class="ruta">${esc(carpeta)}</p>` + d.resultados.map((x, i) => `
+    <div class="resultado" style="animation-delay:${i * .08}s"><div class="ico">${esc(x.sigla)}</div>
+      <div class="info">${esc(x.motor)} <span class="etiqueta ${x.certeza === "casi seguro" ? "e-ok" : "e-warn"}">${esc(x.certeza)}</span>
+        <small>${x.pruebas.map(esc).join(" · ")}</small>${i === 0 && QUE_HACER[x.motor] ? `<small style="margin-top:4px">👉 ${QUE_HACER[x.motor]}</small>` : ""}</div>
+      <div class="confianza"><div class="barra quieta"><i data-w="${Math.min(100, x.puntos / max * 100)}"></i></div></div></div>`).join("")
+    + (d.recortado ? '<p class="ayuda" style="margin-top:10px">La carpeta es enorme: revisé solo los primeros 20 000 archivos.</p>' : "")
+    + '<div class="botones" style="margin-top:16px"><button class="boton" id="motAgregar">➕ Agregar a la biblioteca</button><button class="boton sec" data-ir2="traducir">Traducir</button><button class="boton sec" data-ir2="guardados">Cheats</button></div>';
+  $("#motAgregar").onclick = async () => {
+    try { const j = await invoke("biblioteca_agregar", { carpeta }); aviso(`«${j.nombre}» agregado a tu biblioteca`); await cargarBiblioteca(); ir("biblioteca"); }
+    catch (e) { aviso(String(e), "var(--warn)"); }
+  };
+  setTimeout(() => $$("#resMotores [data-w]").forEach(b => b.style.width = b.dataset.w + "%"), 60);
+  $$("#resMotores [data-ir2]").forEach(b => b.onclick = () => b.dataset.ir2 === "traducir" ? traducirJuego(carpeta) : b.dataset.ir2 === "guardados" ? cheatsJuego(carpeta) : ir(b.dataset.ir2));
+  const motor = d.resultados[0].motor;
+  $("#pildoraJuego").textContent = `🎮 ${nombreJuego} · ${motor}`;
+  $("#heroeTitulo").textContent = nombreJuego;
+  $("#heroeTexto").textContent = `${motor}. ${QUE_HACER[motor] || "Motor reconocido."}`;
+  $("#heroePortada").textContent = nombreJuego.slice(0, 18);
+  aviso("Motor detectado: " + motor);
+}
+$("#zona").onclick = async () => {
+  if (!TAURI) return aviso("Modo demostración: abre REX con «npm run dev».", "var(--warn)");
+  const carpeta = await TAURI.dialog.open({ directory: true, title: "Elige la carpeta del juego" });
+  if (carpeta) analizar(carpeta);
+};
+if (TAURI) {
+  const zona = $("#zona"), ev = TAURI.event;
+  ev.listen("tauri://drag-enter", () => zona.classList.add("encima"));
+  ev.listen("tauri://drag-leave", () => zona.classList.remove("encima"));
+  ev.listen("tauri://drag-drop", e => {
+    zona.classList.remove("encima");
+    const ruta = e.payload.paths && e.payload.paths[0];
+    if (ruta) { ir("motores"); analizar(ruta); }
+  });
+}
+
+/* ---------- biblioteca y lanzador ---------- */
+let JUEGOS = [], orden = "reciente", jugando = new Set(), abierto = null;
+const DEGRADADOS = ["#6a4bd1,#e85aa8", "#0f9b8e,#5ad1e8", "#ff7a59,#ffc15e", "#3a7bd5,#00d2ff", "#c33764,#1d2671", "#11998e,#38ef7d"];
+function tapa(j) {
+  if (j.portada) return `background-image:url('${j.portada}')`;
+  let h = 0; for (const c of j.nombre) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return `background:linear-gradient(150deg,${DEGRADADOS[h % DEGRADADOS.length]})`;
+}
+const iniciales = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join("").toUpperCase();
+const tiempo = m => m < 1 ? "sin jugar" : m < 60 ? `${m} min jugados` : `${(m / 60).toFixed(1).replace(".", ",")} h jugadas`;
+async function cargarBiblioteca() {
+  try { JUEGOS = await invoke("biblioteca_listar"); } catch (e) { JUEGOS = []; if (TAURI) aviso(String(e), "var(--bad)"); }
+  pintarBiblioteca(); pintarInicio();
+}
+function pintarBiblioteca() {
+  llenarJuegosTr(); llenarJuegosCh();
+  const q = $("#bibBuscar").value.toLowerCase();
+  const lista = JUEGOS.filter(j => (j.nombre + " " + (j.motor || "")).toLowerCase().includes(q)).sort((a, b) =>
+    (b.favorito - a.favorito) || (orden === "nombre" ? a.nombre.localeCompare(b.nombre) :
+      orden === "tiempo" ? b.minutos_jugados - a.minutos_jugados : (b.ultima_vez || b.agregado) - (a.ultima_vez || a.agregado)));
+  $("#numJuegos").hidden = !JUEGOS.length; $("#numJuegos").textContent = JUEGOS.length;
+  $("#bibVacia").hidden = JUEGOS.length > 0;
+  $("#juegos").innerHTML = lista.map((j, i) => `
+    <div class="juego ${jugando.has(j.id) ? "jugando" : ""}" data-id="${j.id}" style="animation-delay:${Math.min(i, 12) * .04}s">
+      <div class="tapa" style="${tapa(j)}">${j.portada ? "" : esc(iniciales(j.nombre))}</div>
+      <span class="insignia">${jugando.has(j.id) ? "● Jugando" : esc(j.motor || "Motor desconocido")}</span>
+      ${j.favorito ? '<span class="fav">★</span>' : ""}
+      <div class="pie"><b>${esc(j.nombre)}</b><small>${tiempo(j.minutos_jugados)}</small></div>
+      <button class="jugar-rapido" data-jugar="${j.id}" title="Jugar">▶</button>
+    </div>`).join("");
+  $$("#juegos .juego").forEach(c => c.onclick = e => {
+    if (e.target.dataset.jugar) { e.stopPropagation(); return jugar(e.target.dataset.jugar); }
+    abrirDetalle(c.dataset.id);
+  });
+}
+function pintarInicio() {
+  const ult = [...JUEGOS].sort((a, b) => (b.ultima_vez || b.agregado) - (a.ultima_vez || a.agregado))[0];
+  if (!ult) return;
+  $("#heroeTitulo").textContent = ult.nombre;
+  $("#heroeTexto").textContent = `${ult.motor || "Juego"} · ${tiempo(ult.minutos_jugados)}. ${QUE_HACER[ult.motor] || ""}`;
+  const p = $("#heroePortada"); p.textContent = ult.portada ? "" : iniciales(ult.nombre); p.style.cssText = tapa(ult) + ";background-size:cover;background-position:center";
+  const b = $("#heroeJugar"); b.hidden = false; b.onclick = () => jugar(ult.id);
+}
+function abrirDetalle(id) {
+  const j = JUEGOS.find(x => x.id === id); if (!j) return;
+  abierto = id;
+  $("#detPortada").style.cssText = tapa(j); $("#detPortada").textContent = j.portada ? "" : iniciales(j.nombre);
+  $("#detNombre").textContent = j.nombre; $("#detRuta").textContent = j.exe || j.carpeta;
+  $("#detChips").innerHTML = [j.motor || "Motor desconocido", tiempo(j.minutos_jugados), j.favorito ? "★ Favorito" : "☆ Marcar favorito"]
+    .map((t, i) => `<span class="chip ${i === 2 ? "on" : ""}" ${i === 2 ? 'data-fav style="cursor:pointer"' : ""}>${esc(t)}</span>`).join("");
+  $("#detChips [data-fav]").onclick = () => editarJuego(id, { favorito: !j.favorito });
+  $$("#detPerfiles button").forEach(b => { b.classList.toggle("activo", b.dataset.p === j.acelerador); b.onclick = () => editarJuego(id, { acelerador: b.dataset.p }); });
+  $("#detJugar").disabled = jugando.has(id); $("#detJugar").textContent = jugando.has(id) ? "● Jugando…" : "▶ Jugar";
+  $("#detDiario").hidden = true;
+  $("#detalle").hidden = false;
+}
+const cerrarDetalle = () => { $("#detalle").hidden = true; abierto = null; };
+$("#detCerrar").onclick = cerrarDetalle;
+$("#detalle").onclick = e => { if (e.target.id === "detalle") cerrarDetalle(); };
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#detalle").hidden) cerrarDetalle(); });
+window.editarJuego = editarJuego;
+async function editarJuego(id, cambios) {
+  try {
+    const j = await invoke("biblioteca_editar", { id, favorito: cambios.favorito ?? null, acelerador: cambios.acelerador ?? null, tecnologias: cambios.tecnologias ?? null, portada: cambios.portada ?? null });
+    JUEGOS = JUEGOS.map(x => x.id === id ? j : x); pintarBiblioteca(); abrirDetalle(id);
+  } catch (e) { aviso(String(e), "var(--bad)"); }
+}
+async function jugar(id) {
+  const j = JUEGOS.find(x => x.id === id);
+  try {
+    jugando.add(id); // antes de abrir: si el juego se cierra enseguida, el aviso de cierre no se pierde
+    const diario = await invoke("juego_lanzar", { id });
+    pintarBiblioteca();
+    aviso(`▶ ${j.nombre} abierto (${j.acelerador})`);
+    window.REX_EVENTO?.("juego-abierto", { juego: j });
+    if (abierto === id) { abrirDetalle(id); mostrarDiario(diario); }
+  } catch (e) { jugando.delete(id); aviso(String(e), "var(--bad)"); }
+}
+function mostrarDiario(lineas) {
+  const d = $("#detDiario"); d.hidden = false;
+  d.innerHTML = lineas.map((l, i) => `<div style="animation-delay:${i * .08}s">✓ ${esc(l)}</div>`).join("");
+}
+$("#detJugar").onclick = () => abierto && jugar(abierto);
+$("#detQuitar").onclick = async () => {
+  const j = JUEGOS.find(x => x.id === abierto);
+  if (!j || !confirm(`¿Quitar «${j.nombre}» de la biblioteca? (No se borra ningún archivo del juego.)`)) return;
+  try { await invoke("biblioteca_quitar", { id: j.id }); cerrarDetalle(); aviso("Quitado de la biblioteca"); cargarBiblioteca(); }
+  catch (e) { aviso(String(e), "var(--bad)"); }
+};
+$("#detTraducir").onclick = () => { const j = JUEGOS.find(x => x.id === abierto); cerrarDetalle(); if (j) traducirJuego(j.carpeta); else ir("traducir"); };
+$("#detCheats").onclick = () => { const j = JUEGOS.find(x => x.id === abierto); cerrarDetalle(); if (j) cheatsJuego(j.carpeta); else ir("guardados"); };
+async function elegirCarpeta(titulo) {
+  if (!TAURI) { aviso("Modo demostración: abre REX con «npm run dev».", "var(--warn)"); return null; }
+  return TAURI.dialog.open({ directory: true, title: titulo });
+}
+$("#bibAgregar").onclick = async () => {
+  const c = await elegirCarpeta("Elige la carpeta del juego"); if (!c) return;
+  try { const j = await invoke("biblioteca_agregar", { carpeta: c }); aviso(`«${j.nombre}» agregado`); await cargarBiblioteca(); }
+  catch (e) { aviso(String(e), "var(--warn)"); }
+};
+$("#bibEscanear").onclick = async () => {
+  const c = await elegirCarpeta("Elige la carpeta donde guardas tus juegos"); if (!c) return;
+  aviso("Buscando juegos…", "var(--accent)");
+  try { const n = await invoke("biblioteca_escanear", { carpeta: c }); aviso(n.length ? `${n.length} juego(s) nuevo(s) en tu biblioteca` : "No encontré juegos nuevos ahí"); await cargarBiblioteca(); }
+  catch (e) { aviso(String(e), "var(--bad)"); }
+};
+$("#bibBuscar").oninput = pintarBiblioteca;
+$$("#bibOrden button").forEach(b => b.onclick = () => {
+  orden = b.dataset.o; $$("#bibOrden button").forEach(x => x.classList.toggle("activo", x === b)); moverMarca($("#bibOrden")); pintarBiblioteca();
+});
+if (TAURI) TAURI.event.listen("juego-cerrado", e => {
+  const { id, minutos, diario } = e.payload; jugando.delete(id);
+  const j = JUEGOS.find(x => x.id === id);
+  aviso(`${j ? j.nombre : "Juego"} cerrado · ${minutos} min. Todo volvió a la normalidad.`);
+  if (abierto === id) mostrarDiario(diario);
+  window.REX_EVENTO?.("juego-cerrado", { juego: j, minutos });
+  cargarBiblioteca();
+});
+
+/* ---------- traducción (real) ---------- */
+const PROV = {
+  ollama: { tipo: "ollama", url: "http://127.0.0.1:11434", modelo: "qwen3.5:4b", lote: 12, clave: false,
+    ayuda: "Local, gratis y privado. La velocidad depende de tu GPU." },
+  gemini: { tipo: "openai", url: "https://generativelanguage.googleapis.com/v1beta/openai", modelo: "gemini-3.5-flash-lite", lote: 40, clave: true,
+    ayuda: "Gratis con límites por minuto y por día. Clave en aistudio.google.com." },
+  groq: { tipo: "openai", url: "https://api.groq.com/openai/v1", modelo: "openai/gpt-oss-20b", lote: 20, clave: true,
+    ayuda: "Muy rápido, con límite de tokens por minuto. Clave en console.groq.com." },
+  azure: { tipo: "azure", url: "https://api.cognitive.microsofttranslator.com", modelo: "", lote: 50, clave: true,
+    ayuda: "Traductor clásico sin IA generativa. 2 millones de caracteres gratis al mes." },
+  mistral: { tipo: "mistral", url: "https://api.mistral.ai/v1", modelo: "mistral-small-latest", lote: 30, clave: true,
+    ayuda: "IA europea con plan gratis de prueba (límites por minuto). Clave en console.mistral.ai." },
+  cerebras: { tipo: "cerebras", url: "https://api.cerebras.ai/v1", modelo: "gpt-oss-120b", lote: 30, clave: true,
+    ayuda: "Rapidísimo, con plan gratis por día. Clave en cloud.cerebras.ai." },
+  openrouter: { tipo: "openrouter", url: "https://openrouter.ai/api/v1", modelo: "openrouter/free", lote: 20, clave: true,
+    ayuda: "Muchos modelos con una sola clave; «openrouter/free» elige uno gratis. Clave en openrouter.ai." },
+  deepl: { tipo: "deepl", url: "", modelo: "", lote: 50, clave: true,
+    ayuda: "Traductor clásico sin IA generativa. 500 000 caracteres gratis al mes. Clave en deepl.com/pro-api." },
+  local: { tipo: "local", url: "", modelo: "", lote: 32, clave: false,
+    ayuda: "Firefox Translations dentro de REX: gratis, sin internet y muy rápido. La primera vez baja el modelo del idioma (unos 30 a 60 MB). Traduce algo peor que una IA: úsalo para menús o borradores." },
+};
+let OLLAMA_MODELOS = [], prov = "ollama", trCarpeta = "", trCorriendo = false, trPausa = false;
+const CLAVES = {}; // solo en memoria: nunca se guardan en disco
+const TR_PREF = Object.assign({ prov: "ollama", origen: "en", destino: "es", modelos: {}, lotes: {} }, JSON.parse(localStorage.getItem("rex-trad") || "{}"));
+const guardarTrPref = () => localStorage.setItem("rex-trad", JSON.stringify(TR_PREF));
+function moverMarca(caja) {
+  const act = $(".activo", caja), m = $(".marca", caja);
+  if (!act || !act.offsetWidth) return;
+  m.style.width = act.offsetWidth + "px"; m.style.height = act.offsetHeight + "px"; m.style.transform = `translate(${act.offsetLeft - 4}px, ${act.offsetTop - 4}px)`;
+}
+function moverSegmento() { $$(".segmentos").forEach(moverMarca); }
+function elegirProv(p) {
+  prov = p; TR_PREF.prov = p; guardarTrPref();
+  const c = PROV[p];
+  $$("#proveedores button").forEach(x => x.classList.toggle("activo", x.dataset.p === p)); moverSegmento();
+  $("#ayudaProv").textContent = c.ayuda;
+  $("#campoModelo").hidden = p === "azure" || p === "local" || p === "deepl"; $("#campoClave").hidden = !c.clave; $("#campoRegion").hidden = p !== "azure";
+  $("#trModelo").value = TR_PREF.modelos[p] || (p === "ollama" && OLLAMA_MODELOS[0]) || c.modelo;
+  $("#trModelos").innerHTML = (p === "ollama" ? OLLAMA_MODELOS : [c.modelo]).map(m => `<option value="${esc(m)}">`).join("");
+  $("#trClave").value = CLAVES[p] || "";
+  $("#lote").value = TR_PREF.lotes[p] || c.lote; $("#loteVal").textContent = $("#lote").value;
+}
+$$("#proveedores button").forEach(b => b.onclick = e => { e.preventDefault(); elegirProv(b.dataset.p); });
+$("#lote").oninput = e => { $("#loteVal").textContent = e.target.value; TR_PREF.lotes[prov] = +e.target.value; guardarTrPref(); };
+$("#trModelo").onchange = e => { TR_PREF.modelos[prov] = e.target.value.trim(); guardarTrPref(); };
+$("#trClave").oninput = e => CLAVES[prov] = e.target.value.trim();
+$("#trOrigen").onchange = e => { TR_PREF.origen = e.target.value; guardarTrPref(); if (trCarpeta) analizarTraduccion(); };
+$("#trDestino").onchange = e => { TR_PREF.destino = e.target.value; guardarTrPref(); if (trCarpeta) analizarTraduccion(); };
+const idiomas = () => ({ origen: $("#trOrigen").value, destino: $("#trDestino").value });
+function configTr() {
+  const c = PROV[prov];
+  return { tipo: c.tipo, url: c.url, modelo: $("#trModelo").value.trim() || c.modelo, clave: CLAVES[prov] || null,
+    region: $("#trRegion").value.trim() || null, lote: +$("#lote").value };
+}
+function faltaClave() {
+  if (PROV[prov].clave && !CLAVES[prov]) { aviso("Pega la clave de la API de " + $("#proveedores .activo").textContent, "var(--warn)"); $("#trClave").focus(); return true; }
+  return false;
+}
+function llenarJuegosTr() {
+  const sel = $("#trJuego"), v = sel.value;
+  sel.innerHTML = '<option value="">Elige un juego…</option>' + JUEGOS.map(j => `<option value="${esc(j.carpeta)}">${esc(j.nombre)}${j.motor ? " · " + esc(j.motor) : ""}</option>`).join("")
+    + (trCarpeta && !JUEGOS.some(j => j.carpeta === trCarpeta) ? `<option value="${esc(trCarpeta)}">${esc(trCarpeta.split(/[\\/]/).pop())}</option>` : "");
+  sel.value = trCarpeta || v;
+}
+$("#trJuego").onchange = e => { trCarpeta = e.target.value; analizarTraduccion(); };
+$("#trCarpeta").onclick = async () => { const c = await elegirCarpeta("Elige la carpeta del juego a traducir"); if (c) { trCarpeta = c; llenarJuegosTr(); analizarTraduccion(); } };
+function traducirJuego(carpeta) { trCarpeta = carpeta; llenarJuegosTr(); ir("traducir"); analizarTraduccion(); }
+async function analizarTraduccion() {
+  const info = $("#trInfo"); $("#btnAplicar").disabled = $("#btnDeshacer").disabled = true;
+  if (!trCarpeta) { info.innerHTML = '<p class="ayuda">Elige un juego de tu biblioteca o una carpeta.</p>'; return; }
+  info.innerHTML = '<div class="esqueleto" style="width:70%"></div>';
+  try {
+    const a = await invoke("traduccion_analizar", { carpeta: trCarpeta, ...idiomas() });
+    const pct = a.unicas ? Math.round(a.ya_traducidas / a.unicas * 100) : 0;
+    info.innerHTML = `<div class="chips"><span class="chip on">RPG Maker</span><span class="chip">${a.lineas.toLocaleString("es")} líneas</span><span class="chip">${a.unicas.toLocaleString("es")} textos únicos</span><span class="chip">${pct} % ya en memoria</span></div>`
+      + (a.muestras.length ? `<p class="ayuda" style="margin-top:8px">Ejemplo: «${esc(a.muestras[0].slice(0, 90))}»</p>` : "");
+    $("#btnAplicar").disabled = a.ya_traducidas === 0 || trCorriendo; $("#btnDeshacer").disabled = !a.respaldo;
+    pintarProgreso({ total: a.unicas, hechas: a.ya_traducidas, desde_memoria: a.ya_traducidas, fallidas: 0, reintentos: 0 });
+  } catch (e) { info.innerHTML = `<p class="ayuda" style="color:var(--warn)">${esc(e)}</p>`; }
+}
+const pintaTags = s => esc(s).replace(/(&lt;[^&]+&gt;|\\[A-Za-z]+(\[[^\]]*\])?|\{\w+\}|%\d+)/g, m => `<code class="tag">${m}</code>`);
+const duracion = s => s == null ? "—" : s < 60 ? s + " s" : s < 3600 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1).replace(".", ",") + " h";
+let nLinea = 0;
+function pintarProgreso(p) {
+  const pr = p.total ? (p.hechas + p.fallidas) / p.total : 0;
+  $("#pct").textContent = Math.floor(pr * 100) + " %";
+  $("#anillo").style.strokeDashoffset = 289 * (1 - pr);
+  $("#barra i").style.width = (pr * 100) + "%";
+  $("#mTrad").textContent = (p.hechas || 0).toLocaleString("es");
+  $("#mMem").textContent = (p.desde_memoria || 0).toLocaleString("es");
+  $("#mDiv").textContent = p.reintentos || 0; $("#mFal").textContent = p.fallidas || 0;
+  $("#mVel").textContent = p.frases_por_segundo ? p.frases_por_segundo.toFixed(1).replace(".", ",") : "—";
+  $("#mEta").textContent = p.segundos_restantes == null ? (p.hechas > p.desde_memoria && !p.terminado ? "calculando…" : "—") : duracion(p.segundos_restantes);
+}
+function estadoBotones() {
+  $("#btnIniciar").disabled = trCorriendo; $("#btnPausa").disabled = $("#btnCancelar").disabled = !trCorriendo;
+  $("#btnPausa").textContent = trPausa ? "Seguir" : "Pausar"; $("#barra").classList.toggle("quieta", !trCorriendo || trPausa);
+  $("#trJuego").disabled = $("#trCarpeta").disabled = trCorriendo;
+  if (trCorriendo) $("#btnAplicar").disabled = $("#btnDeshacer").disabled = true;
+}
+if (TAURI) TAURI.event.listen("traduccion-progreso", e => {
+  const p = e.payload;
+  pintarProgreso(p);
+  if (p.mensaje) $("#trMsg").textContent = p.mensaje + (p.segundos_restantes != null && !p.terminado ? ` · quedan unos ${duracion(p.segundos_restantes)}` : "");
+  const caja = $("#lineas"); $(".vacio-lineas", caja)?.remove();
+  for (const [o, t] of p.muestras || []) {
+    const fila = document.createElement("div"); fila.className = "linea nueva";
+    fila.innerHTML = `<span class="n">${++nLinea}</span><span class="orig">${pintaTags(o)}</span><span class="trad">${pintaTags(t)}</span><span class="ok">✓</span>`;
+    caja.prepend(fila); if (caja.children.length > 60) caja.lastChild.remove();
+  }
+  if (p.terminado) {
+    trCorriendo = trPausa = false; estadoBotones(); analizarTraduccion();
+    aviso(p.mensaje, p.fallidas ? "var(--warn)" : undefined);
+    window.REX_EVENTO?.("traduccion-terminada", p);
+  }
+});
+const hora = () => new Date().toLocaleTimeString("es", { hour12: false });
+function linea_consola(texto) {
+  const c = $("#trConsola"), d = document.createElement("div");
+  const tipo = texto.startsWith("✓") ? "ok" : texto.startsWith("✗") ? "mal" : texto.startsWith("↻") || texto.startsWith("⏳") ? "aviso" : texto.startsWith("→") ? "va" : "";
+  d.className = "c-linea " + tipo;
+  d.innerHTML = `<span class="c-hora">[${hora()}]</span> ${esc(texto)}`;
+  const abajo = c.scrollTop + c.clientHeight >= c.scrollHeight - 8;
+  c.append(d); if (c.children.length > 400) c.firstChild.remove();
+  if (abajo) c.scrollTop = c.scrollHeight;
+}
+$("#trLimpiar").onclick = () => $("#trConsola").innerHTML = "";
+const mb = b => (b / 1048576).toFixed(1).replace(".", ",") + " MB";
+if (TAURI) {
+  TAURI.event.listen("traduccion-consola", e => linea_consola(e.payload.texto));
+  TAURI.event.listen("traduccion-descarga", e => {
+    const d = e.payload, caja = $("#trDescarga");
+    if (d.listo) { caja.hidden = true; return; }
+    caja.hidden = false;
+    $("#dQue").textContent = "Descargando " + d.que;
+    $("#dCuanto").textContent = d.total ? `${mb(d.hechos)} de ${mb(d.total)} · ${Math.floor(d.hechos / d.total * 100)} %` : mb(d.hechos);
+    $("#dBarra").style.width = d.total ? (d.hechos / d.total * 100) + "%" : "30%";
+  });
+}
+$("#btnIniciar").onclick = async () => {
+  if (!trCarpeta) return aviso("Primero elige un juego", "var(--warn)");
+  if (faltaClave()) return;
+  try {
+    await invoke("traduccion_iniciar", { carpeta: trCarpeta, cfg: configTr(), ...idiomas() });
+    trCorriendo = true; trPausa = false; nLinea = 0; $("#lineas").innerHTML = ""; $("#trMsg").textContent = "Preparando…"; estadoBotones();
+  } catch (e) { aviso(String(e), "var(--bad)"); }
+};
+$("#btnPausa").onclick = () => { trPausa = !trPausa; invoke("traduccion_pausar", { pausa: trPausa }); estadoBotones(); $("#trMsg").textContent = trPausa ? "En pausa." : "Siguiendo…"; };
+$("#btnCancelar").onclick = () => { invoke("traduccion_cancelar"); $("#trMsg").textContent = "Cancelando al terminar el lote actual…"; };
+$("#trProbar").onclick = async () => {
+  if (faltaClave()) return;
+  const b = $("#trProbar"); b.disabled = true; b.textContent = "Probando…"; linea_consola("Probando la conexión con " + $("#proveedores .activo").textContent + "…");
+  try { const r = await invoke("traduccion_probar", { cfg: configTr(), ...idiomas() }); aviso("✓ Funciona: «" + r + "»"); }
+  catch (e) { aviso(String(e), "var(--bad)"); }
+  b.disabled = false; b.textContent = "Probar conexión";
+};
+$("#btnAplicar").onclick = async () => {
+  if (!confirm("¿Escribir la traducción en el juego?\n\nCierra el juego antes. REX guarda una copia del original y puedes deshacerlo cuando quieras.")) return;
+  try { const r = await invoke("traduccion_aplicar", { carpeta: trCarpeta, ...idiomas() }); aviso(r); $("#trMsg").textContent = r; analizarTraduccion(); }
+  catch (e) { aviso(String(e), "var(--bad)"); }
+};
+$("#btnDeshacer").onclick = async () => {
+  if (!confirm("¿Devolver el juego a su idioma original?")) return;
+  try { const r = await invoke("traduccion_deshacer", { carpeta: trCarpeta }); aviso(r); $("#trMsg").textContent = r; analizarTraduccion(); }
+  catch (e) { aviso(String(e), "var(--bad)"); }
+};
+
+/* ---------- guardados y cheats (real) ---------- */
+let chCarpeta = "", chArchivo = "", chOrig = null, chEd = null, chTipo = "objeto", chPaquete = "rpgmaker";
+const clonar = o => JSON.parse(JSON.stringify(o));
+function llenarJuegosCh() {
+  const sel = $("#chJuego");
+  sel.innerHTML = '<option value="">Elige un juego…</option>' + JUEGOS.map(j => `<option value="${esc(j.carpeta)}">${esc(j.nombre)}${j.motor ? " · " + esc(j.motor) : ""}</option>`).join("")
+    + (chCarpeta && !JUEGOS.some(j => j.carpeta === chCarpeta) ? `<option value="${esc(chCarpeta)}">${esc(chCarpeta.split(/[\\/]/).pop())}</option>` : "");
+  sel.value = chCarpeta;
+}
+function cheatsJuego(carpeta) { chCarpeta = carpeta; llenarJuegosCh(); ir("guardados"); cargarPartidas(); }
+$("#chJuego").onchange = e => { chCarpeta = e.target.value; cargarPartidas(); };
+$("#chCarpeta").onclick = async () => { const c = await elegirCarpeta("Elige la carpeta del juego"); if (c) { chCarpeta = c; llenarJuegosCh(); cargarPartidas(); } };
+const fechaCorta = s => new Date(s * 1000).toLocaleString("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+async function cargarPartidas(elegir) {
+  const caja = $("#chPartidas"); chMostrar(null);
+  if (!chCarpeta) { caja.innerHTML = '<p class="ayuda">Elige un juego para ver sus partidas guardadas.</p>'; return; }
+  caja.innerHTML = '<div class="esqueleto"></div><div class="esqueleto" style="width:70%"></div>';
+  try {
+    const l = await invoke("cheats_listar", { carpeta: chCarpeta });
+    chPaquete = l.tipo;
+    $("#chMotor").innerHTML = `<span class="etiqueta e-ok">${esc(l.motor)}</span> ${l.tipo === "ficha" ? "perfil del juego listo" : "paquete de cheats listo"}<br><small>${esc(l.carpeta)}</small>`;
+    caja.innerHTML = l.guardados.map((g, i) => `<button class="partida" data-a="${esc(g.archivo)}" style="animation-delay:${i * .04}s">
+      <b>${esc(g.titulo)}</b><small>${fechaCorta(g.fecha)} · ${(g.tam / 1024).toFixed(0)} KB${g.copias ? " · tiene copias" : ""}</small></button>`).join("")
+      || '<p class="ayuda">No hay partidas guardadas todavía.</p>';
+    $$(".partida", caja).forEach(b => b.onclick = () => abrirPartida(b.dataset.a));
+    if (elegir) abrirPartida(elegir);
+  } catch (e) { $("#chMotor").textContent = ""; caja.innerHTML = `<p class="ayuda" style="color:var(--warn)">${esc(e)}</p>`; }
+}
+async function abrirPartida(archivo) {
+  if ((pendientes().length || fiPendientes().length) && !confirm("Tienes cambios sin guardar en otra partida. ¿Descartarlos?")) return;
+  $$(".partida").forEach(b => b.classList.toggle("activo", b.dataset.a === archivo));
+  if (chPaquete === "ficha") return abrirFicha(archivo);
+  try {
+    const e = await invoke("cheats_leer", { carpeta: chCarpeta, archivo });
+    chArchivo = archivo; chMostrar(e);
+    $("#chDeshacer").disabled = !$(`.partida[data-a="${CSS.escape(archivo)}"] small`)?.textContent.includes("copias");
+  } catch (e) { aviso(String(e), "var(--bad)"); }
+}
+function chMostrar(e) {
+  chOrig = e; chEd = e && clonar(e); fiOrig = fiEd = null; $("#chFicha").hidden = true;
+  $("#chVacio").hidden = !!e; $("#chContenido").hidden = !e; $("#chDiff").hidden = true;
+  if (e) { pintarCheats(); moverSegmento(); }
+}
+$$("#chPestanas .pestana").forEach(p => p.onclick = () => {
+  $$("#chPestanas .pestana").forEach(x => x.classList.toggle("activo", x === p));
+  $$(".ch-tab").forEach(t => t.hidden = t.dataset.t !== p.dataset.t); moverSegmento();
+});
+$$("#chTipo button").forEach(b => b.onclick = () => { chTipo = b.dataset.tipo; $$("#chTipo button").forEach(x => x.classList.toggle("activo", x === b)); moverMarca($("#chTipo")); pintarObjetos(); });
+const cambio = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
+function filaNum(clave, nombre, valor, original, extra = "") {
+  return `<div class="ch-fila ${cambio(valor, original) ? "cambiada" : ""}"><span class="nom">${esc(nombre)}</span>${extra}
+    <input class="entrada num" type="number" data-k="${esc(clave)}" value="${esc(valor)}"><span class="antes">${cambio(valor, original) ? "antes " + esc(original) : ""}</span></div>`;
+}
+function pintarObjetos() {
+  const q = $("#chBuscaObj").value.toLowerCase();
+  const lista = chEd.objetos.map((o, i) => [o, i]).filter(([o]) => o.tipo === chTipo && (o.nombre || "#" + o.id).toLowerCase().includes(q));
+  $("#chObjetos").innerHTML = lista.slice(0, 300).map(([o, i]) => filaNum("o" + i, o.nombre || `#${o.id}`, o.cantidad, chOrig.objetos[i].cantidad,
+    `<button class="mini-b" data-max="${i}" title="Poner 99">99</button>`)).join("") || '<p class="ayuda">Nada por aquí.</p>';
+  $$("#chObjetos input").forEach(inp => inp.onchange = () => { chEd.objetos[+inp.dataset.k.slice(1)].cantidad = Math.max(0, Math.min(9999, +inp.value || 0)); pintarObjetos(); actualizarPend(); });
+  $$("#chObjetos [data-max]").forEach(b => b.onclick = () => { chEd.objetos[+b.dataset.max].cantidad = 99; pintarObjetos(); actualizarPend(); });
+}
+const nombreHab = id => (chEd.habilidades_bd.find(h => h[0] === id) || [0, `Habilidad #${id}`])[1];
+function pintarGrupo() {
+  const opciones = chEd.habilidades_bd.map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join("");
+  $("#chGrupo").innerHTML = chEd.personajes.map((p, i) => `<div class="pj">
+      ${filaNum("p" + i, p.nombre || `Personaje ${p.indice}`, p.nivel, chOrig.personajes[i].nivel, '<small class="ayuda">nivel</small>')}
+      <div class="habs">${(p.habilidades || []).map(h => `<span class="chip hab ${chOrig.personajes[i].habilidades.includes(h) ? "" : "nueva"}">${esc(nombreHab(h))}<button data-quita="${i}:${h}" title="Olvidar">×</button></span>`).join("")
+        || '<small class="ayuda">Sin habilidades</small>'}
+        ${opciones ? `<select class="entrada mini-sel" data-agrega="${i}"><option value="">＋ Enseñar habilidad…</option>${opciones}</select>` : ""}</div></div>`).join("")
+    || '<p class="ayuda">No hay personajes en el grupo.</p>';
+  $$("#chGrupo input").forEach(inp => inp.onchange = () => { chEd.personajes[+inp.dataset.k.slice(1)].nivel = Math.max(1, Math.min(99, +inp.value || 1)); pintarGrupo(); actualizarPend(); });
+  $$("#chGrupo [data-quita]").forEach(b => b.onclick = () => { const [i, h] = b.dataset.quita.split(":").map(Number); const p = chEd.personajes[i]; p.habilidades = p.habilidades.filter(x => x !== h); pintarGrupo(); actualizarPend(); });
+  $$("#chGrupo [data-agrega]").forEach(sel => sel.onchange = () => { const p = chEd.personajes[+sel.dataset.agrega], h = +sel.value; if (h && !p.habilidades.includes(h)) p.habilidades.push(h); pintarGrupo(); actualizarPend(); });
+}
+function pintarAmor() {
+  const ids = new Set(chEd.relaciones);
+  $("#chTabAmor").hidden = !ids.size;
+  $("#chAmor").innerHTML = chEd.variables.map((v, i) => [v, i]).filter(([v]) => ids.has(v.id)).map(([v, i]) => {
+    const n = typeof v.valor === "number" ? v.valor : 0, ancho = Math.max(0, Math.min(100, n));
+    return `<div class="ch-fila amor ${cambio(v.valor, chOrig.variables[i].valor) ? "cambiada" : ""}"><span class="nom">❤ ${esc(v.nombre)}</span>
+      <span class="corazon"><i style="width:${ancho}%"></i></span><input class="entrada num" type="number" data-k="a${i}" value="${esc(n)}">
+      <span class="antes">${cambio(v.valor, chOrig.variables[i].valor) ? "antes " + esc(chOrig.variables[i].valor ?? 0) : ""}</span></div>`;
+  }).join("") || '<p class="ayuda">Este juego no tiene variables con nombre de relación.</p>';
+  $$("#chAmor input").forEach(inp => inp.onchange = () => { chEd.variables[+inp.dataset.k.slice(1)].valor = +inp.value || 0; pintarCheats(); });
+}
+$$("[data-amor]").forEach(b => b.onclick = () => {
+  const ids = new Set(chEd.relaciones), v = b.dataset.amor;
+  chEd.variables.forEach(x => { if (ids.has(x.id)) x.valor = v[0] === "+" ? (+x.valor || 0) + +v.slice(1) : +v; }); pintarCheats();
+});
+function pintarMundo() {
+  const q = $("#chBuscaMundo").value.toLowerCase(), ok = v => (v.id + " " + v.nombre).toLowerCase().includes(q);
+  $("#chSwitches").innerHTML = chEd.interruptores.map((v, i) => [v, i]).filter(([v]) => ok(v)).slice(0, 300).map(([v, i]) =>
+    `<label class="ch-fila ${cambio(v.valor, chOrig.interruptores[i].valor) ? "cambiada" : ""}"><span class="nom"><small>${v.id}</small> ${esc(v.nombre || "(sin nombre)")}</span>
+      <input type="checkbox" class="ch-sw" data-i="${i}" ${v.valor ? "checked" : ""}><i class="sw"></i></label>`).join("") || '<p class="ayuda">Nada por aquí.</p>';
+  $("#chVars").innerHTML = chEd.variables.map((v, i) => [v, i]).filter(([v]) => ok(v)).slice(0, 300).map(([v, i]) =>
+    typeof (v.valor ?? 0) === "number" ? filaNum("v" + i, `${v.id} ${v.nombre || "(sin nombre)"}`, v.valor ?? 0, chOrig.variables[i].valor ?? 0)
+      : `<div class="ch-fila"><span class="nom">${v.id} ${esc(v.nombre)}</span><small class="ayuda">${esc(JSON.stringify(v.valor)).slice(0, 30)} (no editable)</small></div>`).join("") || '<p class="ayuda">Nada por aquí.</p>';
+  $$("#chSwitches input").forEach(c => c.onchange = () => { chEd.interruptores[+c.dataset.i].valor = c.checked; pintarMundo(); actualizarPend(); });
+  $$("#chVars input").forEach(inp => inp.onchange = () => { chEd.variables[+inp.dataset.k.slice(1)].valor = +inp.value || 0; pintarMundo(); actualizarPend(); });
+}
+function pintarCheats() {
+  $("#chOro").value = chEd.oro; $("#chOro").classList.toggle("cambiada", chEd.oro !== chOrig.oro);
+  pintarObjetos(); pintarGrupo(); pintarAmor(); pintarMundo(); actualizarPend();
+}
+$("#chBuscaObj").oninput = pintarObjetos; $("#chBuscaMundo").oninput = pintarMundo;
+$("#chOro").onchange = e => { chEd.oro = Math.max(0, Math.min(99999999, Math.round(+e.target.value || 0))); pintarCheats(); };
+$$("[data-oro]").forEach(b => b.onclick = () => {
+  const v = b.dataset.oro; chEd.oro = Math.min(99999999, v[0] === "+" ? chEd.oro + +v.slice(1) : v[0] === "*" ? chEd.oro * +v.slice(1) : +v); pintarCheats();
+});
+$("#chTodo99").onclick = () => { chEd.objetos.forEach(o => { if (o.tipo === chTipo && o.cantidad > 0) o.cantidad = 99; }); pintarCheats(); };
+$("#chTodos1").onclick = () => { chEd.objetos.forEach(o => { if (o.tipo === chTipo && o.cantidad === 0 && o.nombre) o.cantidad = 1; }); pintarCheats(); };
+$("#chNivel99").onclick = () => { chEd.personajes.forEach(p => p.nivel = 99); pintarCheats(); };
+/** Lista de cambios: [texto, antes, después] y el objeto para Rust. */
+function pendientes() {
+  if (!chEd) return [];
+  const v = [];
+  if (chEd.oro !== chOrig.oro) v.push(["Oro", chOrig.oro, chEd.oro]);
+  chEd.objetos.forEach((o, i) => o.cantidad !== chOrig.objetos[i].cantidad && v.push([o.nombre || `${o.tipo} #${o.id}`, chOrig.objetos[i].cantidad, o.cantidad]));
+  chEd.personajes.forEach((p, i) => p.nivel !== chOrig.personajes[i].nivel && v.push([`${p.nombre} (nivel)`, chOrig.personajes[i].nivel, p.nivel]));
+  chEd.personajes.forEach((p, i) => {
+    const o = chOrig.personajes[i].habilidades;
+    p.habilidades.filter(h => !o.includes(h)).forEach(h => v.push([`${p.nombre} aprende`, "—", nombreHab(h)]));
+    o.filter(h => !p.habilidades.includes(h)).forEach(h => v.push([`${p.nombre} olvida`, nombreHab(h), "—"]));
+  });
+  chEd.interruptores.forEach((s, i) => cambio(s.valor, chOrig.interruptores[i].valor) && v.push([`Interruptor ${s.id} ${s.nombre}`, chOrig.interruptores[i].valor ? "ON" : "OFF", s.valor ? "ON" : "OFF"]));
+  chEd.variables.forEach((s, i) => cambio(s.valor, chOrig.variables[i].valor) && v.push([`${chEd.relaciones.includes(s.id) ? "❤" : "Variable " + s.id} ${s.nombre}`, chOrig.variables[i].valor ?? 0, s.valor]));
+  return v;
+}
+function actualizarPend() {
+  const p = pendientes();
+  $("#chPend").innerHTML = p.length ? `<b>${p.length}</b> cambio(s) sin guardar <a href="#" id="chVer">ver antes/después</a>` : "Sin cambios";
+  $("#chGuardar").disabled = $("#chDescartar").disabled = !p.length;
+  const ver = $("#chVer"); if (ver) ver.onclick = ev => { ev.preventDefault(); const d = $("#chDiff"); d.hidden = !d.hidden; pintarDiff(); };
+  if (!$("#chDiff").hidden) pintarDiff();
+}
+function pintarDiff() {
+  $("#chDiff").innerHTML = pendientes().map(([t, a, b]) => `<div><span>${esc(t)}</span><s>${esc(a)}</s><b>→ ${esc(b)}</b></div>`).join("");
+}
+$("#chDescartar").onclick = () => { chEd = clonar(chOrig); pintarCheats(); $("#chDiff").hidden = true; };
+$("#chGuardar").onclick = async () => {
+  const p = pendientes(); if (!p.length) return;
+  if (!confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nCierra el juego antes. REX hará una copia de la partida y podrás deshacerlo.`)) return;
+  const cambios = {
+    oro: chEd.oro !== chOrig.oro ? chEd.oro : null,
+    objetos: chEd.objetos.filter((o, i) => o.cantidad !== chOrig.objetos[i].cantidad),
+    personajes: chEd.personajes.map((x, i) => [x, chOrig.personajes[i]]).filter(([x, o]) => x.nivel !== o.nivel || cambio(x.habilidades, o.habilidades))
+      .map(([x, o]) => ({ ...x, hp: 0, mp: -1, nivel: x.nivel !== o.nivel ? x.nivel : 0, habilidades: cambio(x.habilidades, o.habilidades) ? x.habilidades : null })),
+    variables: chEd.variables.filter((x, i) => cambio(x.valor, chOrig.variables[i].valor)),
+    interruptores: chEd.interruptores.filter((x, i) => cambio(x.valor, chOrig.interruptores[i].valor)),
+  };
+  try {
+    const r = await invoke("cheats_guardar", { carpeta: chCarpeta, archivo: chArchivo, cambios });
+    aviso(`💾 Guardado: ${r.cambios.length} cambio(s). Copia: ${r.copia}`);
+    window.REX_EVENTO?.("cheat-guardado", r);
+    chEd = chOrig = null; await cargarPartidas(chArchivo);
+  } catch (e) { aviso(String(e), "var(--bad)"); }
+};
+$("#chDeshacer").onclick = async () => {
+  if (!confirm("¿Volver la partida a como estaba antes del último cambio de REX?")) return;
+  try { aviso(await invoke("cheats_deshacer", { carpeta: chCarpeta, archivo: chArchivo })); chEd = chOrig = null; await cargarPartidas(chArchivo); }
+  catch (e) { aviso(String(e), "var(--bad)"); }
+};
+
+/* perfiles de juegos concretos (Planet Lust, Price for Freedom…): ficha genérica */
+let fiOrig = null, fiEd = null, fiSec = 0;
+async function abrirFicha(archivo) {
+  try {
+    const f = await invoke("cheats_ficha", { carpeta: chCarpeta, archivo });
+    chArchivo = archivo; chMostrar(null);
+    fiOrig = f; fiEd = clonar(f); fiSec = 0;
+    $("#chVacio").hidden = true; $("#chFicha").hidden = false; $("#fiDiff").hidden = true;
+    $("#fiExplica").innerHTML = `🎮 <b>${esc(f.perfil)}</b>: cambia los números que quieras. Lo cambiado se marca en color y no se escribe nada hasta que pulses «Guardar cambios». Pasa el ratón por cada sección para leer qué hace.`;
+    $("#fiDeshacer").disabled = !$(`.partida[data-a="${CSS.escape(archivo)}"] small`)?.textContent.includes("copias");
+    pintarFicha();
+  } catch (e) { aviso(String(e), "var(--bad)"); }
+}
+function pintarFicha() {
+  $("#fiPestanas").innerHTML = fiEd.secciones.map((s, i) => `<button class="pestana ${i === fiSec ? "activo" : ""}" data-s="${i}">${esc(s.titulo)}</button>`).join("");
+  $$("#fiPestanas button").forEach(b => b.onclick = () => { fiSec = +b.dataset.s; pintarFicha(); });
+  const s = fiEd.secciones[fiSec], o = fiOrig.secciones[fiSec];
+  if (!s) return;
+  $("#fiSeccion").innerHTML = `<div class="explica" style="margin-bottom:10px">${esc(s.explica)}</div>
+    <div class="botones" style="margin-bottom:10px"><input class="entrada" id="fiBusca" placeholder="Buscar…" style="flex:1">
+      <button class="boton sec mini2" id="fiMax">Todo al máximo</button><button class="boton sec mini2" id="fiRest">Restaurar sección</button></div>
+    <div class="ch-lista" id="fiCampos"></div>`;
+  const pintarCampos = () => {
+    const q = ($("#fiBusca").value || "").toLowerCase();
+    $("#fiCampos").innerHTML = s.campos.map((c, i) => [c, i]).filter(([c]) => c.nombre.toLowerCase().includes(q)).map(([c, i]) => {
+      const a = o.campos[i].valor, cam = c.valor !== a;
+      return `<div class="ch-fila ${cam ? "cambiada" : ""}"><span class="nom" title="${esc(c.nombre)}">${esc(c.nombre)}</span><small class="ayuda">${c.min}–${c.max}</small>
+        <input class="entrada num" type="number" step="${c.entero ? 1 : "any"}" min="${esc(c.min)}" max="${esc(c.max)}" data-i="${i}" value="${esc(c.valor)}">
+        <span class="antes">${cam ? "antes " + a : ""}</span></div>`;
+    }).join("") || '<p class="ayuda">Nada por aquí.</p>';
+    $$("#fiCampos input").forEach(inp => inp.onchange = () => {
+      const c = s.campos[+inp.dataset.i]; let v = +inp.value; if (!isFinite(v)) v = c.valor;
+      c.valor = Math.max(c.min, Math.min(c.max, c.entero ? Math.round(v) : v)); pintarCampos(); fiActualizar();
+    });
+  };
+  $("#fiBusca").oninput = pintarCampos;
+  $("#fiMax").onclick = () => { s.campos.forEach(c => c.valor = c.max); pintarCampos(); fiActualizar(); };
+  $("#fiRest").onclick = () => { s.campos.forEach((c, i) => c.valor = o.campos[i].valor); pintarCampos(); fiActualizar(); };
+  pintarCampos(); fiActualizar();
+}
+function fiPendientes() {
+  if (!fiEd) return [];
+  const v = [];
+  fiEd.secciones.forEach((s, si) => s.campos.forEach((c, i) => { const a = fiOrig.secciones[si].campos[i].valor; if (c.valor !== a) v.push([`${s.titulo} · ${c.nombre}`, a, c.valor, c.clave]); }));
+  return v;
+}
+function fiActualizar() {
+  const p = fiPendientes();
+  $("#fiPend").innerHTML = p.length ? `<b>${p.length}</b> cambio(s) sin guardar <a href="#" id="fiVer">ver antes/después</a>` : "Sin cambios";
+  $("#fiGuardar").disabled = $("#fiDescartar").disabled = !p.length;
+  const ver = $("#fiVer"); if (ver) ver.onclick = ev => { ev.preventDefault(); $("#fiDiff").hidden = !$("#fiDiff").hidden; fiDiff(); };
+  if (!$("#fiDiff").hidden) fiDiff();
+}
+const fiDiff = () => $("#fiDiff").innerHTML = fiPendientes().map(([t, a, b]) => `<div><span>${esc(t)}</span><s>${a}</s><b>→ ${b}</b></div>`).join("");
+$("#fiDescartar").onclick = () => { fiEd = clonar(fiOrig); $("#fiDiff").hidden = true; pintarFicha(); };
+$("#fiGuardar").onclick = async () => {
+  const p = fiPendientes(); if (!p.length) return;
+  if (!confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nCierra el juego antes. REX hará una copia y podrás deshacerlo.`)) return;
+  try {
+    const r = await invoke("cheats_ficha_guardar", { carpeta: chCarpeta, archivo: chArchivo, cambios: Object.fromEntries(p.map(x => [x[3], x[2]])) });
+    aviso(`💾 Guardado: ${r.cambios.length} cambio(s). Copia: ${r.copia}`); window.REX_EVENTO?.("cheat-guardado", r); fiEd = fiOrig = null; await cargarPartidas(chArchivo);
+  } catch (e) { aviso(String(e), "var(--bad)"); }
+};
+$("#fiDeshacer").onclick = async () => {
+  if (!confirm("¿Volver la partida a como estaba antes del último cambio de REX?")) return;
+  try { aviso(await invoke("cheats_deshacer", { carpeta: chCarpeta, archivo: chArchivo })); fiEd = fiOrig = null; await cargarPartidas(chArchivo); }
+  catch (e) { aviso(String(e), "var(--bad)"); }
+};
+
+/* ---------- paleta Ctrl+K ---------- */
+const COMANDOS = [["Ir a Inicio", () => ir("inicio")], ["Biblioteca de juegos", () => ir("biblioteca")],
+  ["Agregar juego a la biblioteca", () => { ir("biblioteca"); $("#bibAgregar").click(); }], ["Buscar juegos en una carpeta", () => { ir("biblioteca"); $("#bibEscanear").click(); }], ["Abrir juego (elegir carpeta)", () => { ir("motores"); $("#zona").click(); }],
+  ["Comprobar Ollama", () => { ir("inicio"); comprobarOllama(); }], ["Traducir", () => ir("traducir")], ["Guardados y cheats", () => ir("guardados")],
+  ["Estilo Neón", () => tema("neon")], ["Estilo Pop", () => tema("pop")], ["Estilo Suave", () => tema("suave")],
+  ["Fondo: Ojo de luz", () => escena("ojo")], ["Fondo: Agujero negro", () => escena("agujero")], ["Fondo del estilo", () => escena("estilo")], ["Ajustes", () => ir("ajustes")]];
+let pSel = 0, filtrados = COMANDOS;
+function pintarPaleta() {
+  const q = $("#paletaTxt").value.toLowerCase();
+  filtrados = COMANDOS.filter(c => c[0].toLowerCase().includes(q)); pSel = Math.min(pSel, Math.max(0, filtrados.length - 1));
+  $("#paletaLista").innerHTML = filtrados.map((c, i) => `<li class="${i === pSel ? "sel" : ""}" data-i="${i}">${esc(c[0])}<span>↵</span></li>`).join("");
+  $$("#paletaLista li").forEach(li => li.onclick = () => ejecutar(+li.dataset.i));
+}
+function abrirPaleta() { $("#paleta").classList.add("abierta"); $("#paletaTxt").value = ""; pSel = 0; pintarPaleta(); $("#paletaTxt").focus(); }
+const cerrarPaleta = () => $("#paleta").classList.remove("abierta");
+function ejecutar(i) { const c = filtrados[i]; cerrarPaleta(); if (c) c[1](); }
+$("#abrirPaleta").onclick = abrirPaleta;
+$("#paleta").onclick = e => { if (e.target.id === "paleta") cerrarPaleta(); };
+$("#paletaTxt").oninput = pintarPaleta;
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey && e.key.toLowerCase() === "k") { e.preventDefault(); abrirPaleta(); }
+  if (!$("#paleta").classList.contains("abierta")) return;
+  if (e.key === "Escape") cerrarPaleta();
+  if (e.key === "ArrowDown") { pSel = Math.min(pSel + 1, filtrados.length - 1); pintarPaleta(); }
+  if (e.key === "ArrowUp") { pSel = Math.max(pSel - 1, 0); pintarPaleta(); }
+  if (e.key === "Enter") ejecutar(pSel);
+});
+
+/* ---------- fondos animados por estilo (se pausan si la ventana no se ve) ----------
+   Neón: cintas de luz que ondulan + partículas bokeh + anillo que respira.
+   Pop: estrellas que giran y titilan + líneas de velocidad + pincelada que se pinta.
+   Suave: estrellas en el cielo + estrellas fugaces + nubes lentas + luna que brilla.
+   Todo sigue un poco al ratón (paralaje). */
+const cv = $("#estrellas"), cx = cv.getContext("2d");
+let W = 0, H = 0, particulas = [], rayos = [], fugaces = [], nubes = [];
+const raton = { x: .5, y: .5, sx: .5, sy: .5 };
+addEventListener("mousemove", e => { raton.x = e.clientX / innerWidth; raton.y = e.clientY / innerHeight; });
+const azar = (a, b) => a + Math.random() * (b - a);
+
+function tamano() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  particulas = Array.from({ length: 110 }, () => ({
+    x: azar(0, W), y: azar(0, H), r: azar(.3, 1.7), v: azar(.03, .2), f: azar(0, 6),
+    giro: azar(-.01, .01), a: azar(0, 6), capa: azar(.2, 1),
+  }));
+  nubes = Array.from({ length: 5 }, (_, i) => ({ x: azar(0, W), y: azar(40, H * .45), w: azar(120, 240), v: azar(.05, .15), o: azar(.08, .18) }));
+}
+function estrella5(x, y, r, ang = 0) {
+  cx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = ang + Math.PI / 5 * i - Math.PI / 2, d = i % 2 ? r * .45 : r;
+    cx[i ? "lineTo" : "moveTo"](x + Math.cos(a) * d, y + Math.sin(a) * d);
+  }
+  cx.closePath();
+}
+function reloj() {
+  const a = new Date();
+  $("#hora").textContent = a.toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
+  $("#fecha").textContent = a.toLocaleDateString("es", { weekday: "long", day: "numeric", month: "long" });
+}
+reloj(); setInterval(reloj, 10000);
+
+/* Neón: las cintas del SVG se recalculan para ondular suavemente. */
+const cintas = $$(".deco-neon path");
+function onda(t, fase, base) {
+  const y = k => base + Math.sin(t / 2600 + fase + k) * 70;
+  return `M-60 ${y(0)} C 300 ${y(1) - 60}, 460 ${y(2) - 380}, 800 ${y(3) - 300} S 1280 ${y(4) - 40}, 1660 ${y(5) - 520}`;
+}
+function fondoNeon(t) {
+  cintas.forEach((p, i) => p.setAttribute("d", onda(t, i * 1.7, 780 + i * 50)));
+  for (const s of particulas) {
+    s.y -= s.v * s.capa; s.x += Math.sin(t / 3000 + s.f) * .08;
+    if (s.y < -10) { s.y = H + 10; s.x = azar(0, W); }
+    const px = s.x + (raton.sx - .5) * 30 * s.capa, py = s.y + (raton.sy - .5) * 30 * s.capa;
+    const brillo = .2 + .4 * Math.sin(t / 900 + s.f) ** 2;
+    if (s.capa > .85) { // bokeh: círculos grandes y difusos
+      const g = cx.createRadialGradient(px, py, 0, px, py, s.r * 9);
+      g.addColorStop(0, `rgba(196,140,255,${brillo * .35})`); g.addColorStop(1, "rgba(196,140,255,0)");
+      cx.fillStyle = g; cx.beginPath(); cx.arc(px, py, s.r * 9, 0, 7); cx.fill();
+    } else {
+      cx.fillStyle = `rgba(210,190,255,${brillo})`; cx.beginPath(); cx.arc(px, py, s.r, 0, 7); cx.fill();
+    }
+  }
+}
+function fondoPop(t) {
+  for (const s of particulas) {
+    s.a += s.giro * .3; s.x -= s.v * .35 * s.capa;
+    if (s.x < -10) { s.x = W + 10; s.y = azar(0, H); }
+    const px = s.x + (raton.sx - .5) * 24 * s.capa, py = s.y + (raton.sy - .5) * 24 * s.capa;
+    const k = Math.sin(t / 2200 + s.f) ** 2;
+    cx.fillStyle = s.capa > .9 ? `rgba(255,10,138,${.25 + .5 * k})` : `rgba(255,255,255,${.12 + .35 * k})`;
+    estrella5(px, py, s.r * (3 + 2 * k), s.a); cx.fill();
+  }
+  // líneas de velocidad que cruzan de vez en cuando
+  if (Math.random() < .006) rayos.push({ x: W + 50, y: azar(0, H), l: azar(160, 380), v: azar(7, 11), g: azar(1, 3) });
+  cx.lineCap = "round";
+  rayos = rayos.filter(r => (r.x -= r.v) > -r.l - 50);
+  for (const r of rayos) {
+    const grad = cx.createLinearGradient(r.x, r.y, r.x + r.l, r.y - r.l * .18);
+    grad.addColorStop(0, "rgba(255,10,138,.85)"); grad.addColorStop(1, "rgba(255,10,138,0)");
+    cx.strokeStyle = grad; cx.lineWidth = r.g;
+    cx.beginPath(); cx.moveTo(r.x, r.y); cx.lineTo(r.x + r.l, r.y - r.l * .18); cx.stroke();
+  }
+}
+function fondoSuave(t) {
+  const x0 = W * .66; // el cielo ocupa el tercio derecho
+  for (const s of particulas) {
+    if (s.x < x0 + 30 || s.y > H - 110) continue;
+    const k = Math.sin(t / 4200 + s.f) ** 2; // titileo lento y suave
+    cx.fillStyle = `rgba(255,250,220,${.45 + .3 * k})`;
+    if (s.capa > .93) { estrella5(s.x, s.y, 2.6 + .8 * k, 0); cx.fill(); }
+    else { cx.beginPath(); cx.arc(s.x, s.y, s.r * .9, 0, 7); cx.fill(); }
+  }
+  for (const n of nubes) { // nubes muy suaves
+    n.x += n.v; if (n.x - n.w > W) n.x = x0 - n.w;
+    if (n.x + n.w < x0) continue;
+    cx.save(); cx.beginPath(); cx.rect(x0, 0, W - x0, H); cx.clip();
+    cx.fillStyle = `rgba(255,255,255,${n.o})`;
+    cx.beginPath(); cx.ellipse(n.x, n.y, n.w, n.w * .22, 0, 0, 7); cx.fill();
+    cx.beginPath(); cx.ellipse(n.x + n.w * .3, n.y - n.w * .12, n.w * .5, n.w * .2, 0, 0, 7); cx.fill();
+    cx.restore();
+  }
+  if (Math.random() < .0015) fugaces.push({ x: azar(x0 + 80, W), y: azar(20, H * .35), v: 0 });
+  fugaces = fugaces.filter(f => (f.v += 1) < 45);
+  for (const f of fugaces) {
+    const x = f.x - f.v * 7, y = f.y + f.v * 3.5, a = 1 - f.v / 45;
+    const grad = cx.createLinearGradient(x, y, x + 70, y - 35);
+    grad.addColorStop(0, `rgba(255,250,220,${a})`); grad.addColorStop(1, "rgba(255,250,220,0)");
+    cx.strokeStyle = grad; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x + 70, y - 35); cx.stroke();
+  }
+}
+/* ===================== ESCENAS ESPECIALES =====================
+   Se dibujan una vez en lienzos ocultos (lo caro) y cada cuadro solo se
+   mueven, giran o parpadean (lo barato), para no gastar GPU de la IA. */
+const lienzo = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
+let ojo = null, agujero = null;
+
+/* ---- Ojo de hilos de luz: sigue al ratón, la pupila respira y parpadea ---- */
+function crearOjo() {
+  const S = Math.min(W, H) * .44, cxo = W * .7, cyo = H * .52;
+  const fondo = lienzo(W, H), g = fondo.getContext("2d");
+  g.globalCompositeOperation = "lighter"; g.lineCap = "round";
+  g.shadowColor = "#ff2a10"; g.shadowBlur = 6;
+  const hilo = (x1, y1, qx, qy, x2, y2, a, w) => {
+    g.strokeStyle = `rgba(255,${60 + Math.random() * 70 | 0},${20 + Math.random() * 30 | 0},${a})`;
+    g.lineWidth = w; g.beginPath(); g.moveTo(x1, y1); g.quadraticCurveTo(qx, qy, x2, y2); g.stroke();
+  };
+  const hs = S * .46, hi = S * .34; // altura del párpado de arriba y de abajo
+  for (let i = 0; i < 230; i++) { // párpado superior y pliegues
+    const d = Math.pow(Math.random(), 1.8) * S * .75, j = azar(-.25, .25);
+    hilo(cxo - S * azar(1.02, 1.35), cyo + azar(-8, 14), cxo + S * j, cyo - (hs + d) * 2,
+      cxo + S * azar(1, 1.4), cyo - azar(0, 30) - d * .3, azar(.08, .5) * (1 - d / S), azar(.4, 1.4));
+  }
+  for (let i = 0; i < 160; i++) { // párpado inferior
+    const d = Math.pow(Math.random(), 1.8) * S * .6, j = azar(-.2, .3);
+    hilo(cxo - S * azar(.98, 1.25), cyo + azar(-4, 10), cxo + S * j, cyo + (hi + d) * 2,
+      cxo + S * azar(.95, 1.3), cyo + azar(-6, 20), azar(.06, .4) * (1 - d / S), azar(.4, 1.2));
+  }
+  for (let i = 0; i < 120; i++) { // pestañas
+    const u = azar(-.9, .9), x = cxo + S * u, y = cyo - hs * 2 * (1 - u * u) * .5;
+    hilo(x, y, x + S * azar(.05, .2), y - S * azar(.12, .3), x + S * azar(.12, .35), y - S * azar(.1, .4), azar(.15, .55), azar(.5, 1.1));
+  }
+  // iris: fibras radiales en un lienzo aparte para poder moverlo
+  const Ri = S * .36, tam = Ri * 2 + 40, iris = lienzo(tam, tam), gi = iris.getContext("2d"), c0 = tam / 2;
+  gi.globalCompositeOperation = "lighter"; gi.shadowColor = "#ff3010"; gi.shadowBlur = 5; gi.lineCap = "round";
+  const base = gi.createRadialGradient(c0, c0, Ri * .2, c0, c0, Ri);
+  base.addColorStop(0, "rgba(120,10,4,.9)"); base.addColorStop(.7, "rgba(70,6,2,.6)"); base.addColorStop(1, "rgba(0,0,0,0)");
+  gi.fillStyle = base; gi.beginPath(); gi.arc(c0, c0, Ri, 0, 7); gi.fill();
+  for (let i = 0; i < 520; i++) {
+    const a = azar(0, 7), r1 = Ri * azar(.2, .32), r2 = Ri * azar(.7, 1), dob = azar(-.35, .35);
+    gi.strokeStyle = `rgba(255,${80 + Math.random() * 90 | 0},${30 + Math.random() * 40 | 0},${azar(.1, .45)})`;
+    gi.lineWidth = azar(.4, 1.3); gi.beginPath();
+    gi.moveTo(c0 + Math.cos(a) * r1, c0 + Math.sin(a) * r1);
+    gi.quadraticCurveTo(c0 + Math.cos(a + dob) * (r1 + r2) / 2, c0 + Math.sin(a + dob) * (r1 + r2) / 2, c0 + Math.cos(a + dob * .4) * r2, c0 + Math.sin(a + dob * .4) * r2);
+    gi.stroke();
+  }
+  gi.strokeStyle = "rgba(255,120,60,.7)"; gi.lineWidth = 2; gi.beginPath(); gi.arc(c0, c0, Ri * .98, 0, 7); gi.stroke();
+  ojo = { S, cxo, cyo, hs, hi, Ri, fondo, iris, tam, proximo: performance.now() + 3000, parpado: 0 };
+}
+function forma(g, o) { // contorno de almendra del ojo
+  g.beginPath(); g.moveTo(o.cxo - o.S, o.cyo);
+  g.quadraticCurveTo(o.cxo, o.cyo - o.hs * 2, o.cxo + o.S, o.cyo);
+  g.quadraticCurveTo(o.cxo, o.cyo + o.hi * 2, o.cxo - o.S, o.cyo); g.closePath();
+}
+function escenaOjo(t) {
+  if (!ojo) crearOjo();
+  const o = ojo;
+  // parpadeo cada 5–9 s, dura ~280 ms
+  if (t > o.proximo) { o.inicio = t; o.proximo = t + azar(5000, 9000); }
+  const p = o.inicio ? Math.min(1, (t - o.inicio) / 280) : 1, cierre = p < 1 ? Math.sin(p * Math.PI) : 0;
+  const vig = cx.createRadialGradient(o.cxo, o.cyo, o.S * .2, o.cxo, o.cyo, o.S * 1.8);
+  vig.addColorStop(0, "rgba(90,8,4,.35)"); vig.addColorStop(1, "rgba(0,0,0,0)");
+  cx.fillStyle = vig; cx.fillRect(0, 0, W, H);
+  cx.save();
+  cx.translate(0, o.cyo); cx.scale(1, 1 - cierre * .93); cx.translate(0, -o.cyo);
+  cx.globalAlpha = .9 + .1 * Math.sin(t / 1800);
+  cx.drawImage(o.fondo, 0, 0, W, H);
+  cx.globalAlpha = 1;
+  forma(cx, o); cx.save(); cx.clip();
+  const mx = (raton.sx - .5) * o.S * .35, my = (raton.sy - .5) * o.S * .18;
+  const ix = o.cxo + mx, iy = o.cyo + my;
+  cx.translate(ix, iy); cx.rotate(Math.sin(t / 6000) * .05);
+  cx.globalCompositeOperation = "lighter"; cx.drawImage(o.iris, -o.tam / 2, -o.tam / 2);
+  cx.globalCompositeOperation = "source-over";
+  const rp = o.Ri * (.27 + .04 * Math.sin(t / 2300)); // la pupila respira
+  const pu = cx.createRadialGradient(0, 0, rp * .7, 0, 0, rp * 1.15);
+  pu.addColorStop(0, "#000"); pu.addColorStop(1, "rgba(0,0,0,0)");
+  cx.fillStyle = pu; cx.beginPath(); cx.arc(0, 0, rp * 1.15, 0, 7); cx.fill();
+  cx.fillStyle = "rgba(255,220,200,.5)"; cx.beginPath(); cx.arc(-rp * .45, -rp * .5, rp * .13, 0, 7); cx.fill(); // brillo
+  cx.restore(); cx.restore();
+}
+
+/* ---- Agujero negro con disco de acreción y anillo de luz desviada ---- */
+function crearAgujero() {
+  const R = Math.min(W, H) * .14, cxa = W * .72, cya = H * .56;
+  const disco = Array.from({ length: 2200 }, () => {
+    const r = R * (1.7 + Math.pow(Math.random(), 1.6) * 2.8);
+    return { r, a: azar(0, 7), v: .0009 * Math.pow(R * 1.7 / r, 1.5), t: azar(.6, 1.8) };
+  });
+  const anillo = Array.from({ length: 700 }, () => ({ r: R * azar(1.12, 1.6), a: azar(0, 7), v: azar(.0006, .0012), t: azar(.5, 1.4) }));
+  const fijas = Array.from({ length: 160 }, () => ({ x: azar(0, W), y: azar(0, H), r: azar(.3, 1.2), f: azar(0, 6) }));
+  agujero = { R, cxa, cya, disco, anillo, fijas };
+}
+function puntoDisco(g, x, y, brillo, tam) {
+  const b = Math.min(1, brillo);
+  g.fillStyle = `rgba(255,${170 + 80 * b | 0},${90 + 140 * b * b | 0},${.12 + .5 * b})`;
+  g.fillRect(x, y, tam, tam * .6);
+}
+function escenaAgujero(t, dt) {
+  if (!agujero) crearAgujero();
+  const A = agujero, { R } = A;
+  const cxa = A.cxa + (raton.sx - .5) * -20, cya = A.cya + (raton.sy - .5) * -12;
+  for (const s of A.fijas) { // estrellas lejanas, desviadas cerca del agujero
+    const dx = s.x - cxa, dy = s.y - cya, d2 = dx * dx + dy * dy, k = 1 + (R * R * 1.4) / Math.max(d2, R * R);
+    cx.fillStyle = `rgba(230,220,255,${.25 + .25 * Math.sin(t / 3000 + s.f) ** 2})`;
+    cx.fillRect(cxa + dx * k, cya + dy * k, s.r, s.r);
+  }
+  const halo = cx.createRadialGradient(cxa, cya, R, cxa, cya, R * 6);
+  halo.addColorStop(0, "rgba(255,150,60,.22)"); halo.addColorStop(1, "rgba(0,0,0,0)");
+  cx.fillStyle = halo; cx.fillRect(0, 0, W, H);
+  cx.globalCompositeOperation = "lighter";
+  const inclinacion = .11;
+  const dibujaDisco = delante => {
+    for (const p of A.disco) {
+      if (delante !== (Math.sin(p.a) > 0)) continue;
+      const x = cxa + Math.cos(p.a) * p.r, y = cya + Math.sin(p.a) * p.r * inclinacion;
+      const doppler = 1 + .7 * Math.cos(p.a + .4); // el lado que se acerca brilla más
+      puntoDisco(cx, x, y, p.t * doppler * (R * 2.2 / p.r), 2.2);
+    }
+  };
+  const resplandor = (mitad) => { // brillo continuo del disco (mitad: -1 atrás, 1 delante)
+    cx.save(); cx.beginPath();
+    cx.rect(0, mitad < 0 ? 0 : cya, W, mitad < 0 ? cya : H - cya); cx.clip();
+    cx.globalAlpha = mitad < 0 ? 1 : .45;
+    cx.translate(cxa, cya); cx.scale(1, inclinacion);
+    const g = cx.createRadialGradient(0, 0, R * 1.5, 0, 0, R * 4.8);
+    g.addColorStop(0, "rgba(255,200,120,.55)"); g.addColorStop(.35, "rgba(255,130,50,.3)"); g.addColorStop(1, "rgba(120,30,0,0)");
+    cx.fillStyle = g; cx.beginPath(); cx.arc(0, 0, R * 4.8, 0, 7); cx.fill(); cx.restore();
+  };
+  for (const p of A.disco) p.a += p.v * dt;
+  resplandor(-1);
+  dibujaDisco(false);
+  const lente = cx.createRadialGradient(cxa, cya, R * 1.05, cxa, cya, R * 2);
+  lente.addColorStop(0, "rgba(255,210,140,.5)"); lente.addColorStop(.4, "rgba(255,140,60,.18)"); lente.addColorStop(1, "rgba(0,0,0,0)");
+  cx.fillStyle = lente; cx.beginPath(); cx.arc(cxa, cya, R * 2, 0, 7); cx.fill();
+  for (const p of A.anillo) { // luz del disco de atrás, curvada sobre y bajo el agujero
+    p.a += p.v * dt;
+    puntoDisco(cx, cxa + Math.cos(p.a) * p.r, cya + Math.sin(p.a) * p.r * .92, p.t * (1 + .5 * Math.cos(p.a)) * .8, 1.4);
+  }
+  cx.globalCompositeOperation = "source-over";
+  const sombra = cx.createRadialGradient(cxa, cya, R * .9, cxa, cya, R * 1.08);
+  sombra.addColorStop(0, "#000"); sombra.addColorStop(1, "rgba(0,0,0,0)");
+  cx.fillStyle = sombra; cx.beginPath(); cx.arc(cxa, cya, R * 1.08, 0, 7); cx.fill();
+  cx.globalCompositeOperation = "lighter";
+  cx.strokeStyle = `rgba(255,225,170,${.55 + .15 * Math.sin(t / 1500)})`; cx.lineWidth = 1.6; cx.shadowColor = "#ffb060"; cx.shadowBlur = 12;
+  cx.beginPath(); cx.arc(cxa, cya, R * 1.1, 0, 7); cx.stroke(); cx.shadowBlur = 0; // anillo de fotones
+  resplandor(1);
+  dibujaDisco(true);
+  cx.globalCompositeOperation = "source-over";
+}
+const ESCENAS = { ojo: escenaOjo, agujero: escenaAgujero };
+
+const FONDOS = { neon: fondoNeon, pop: fondoPop, suave: fondoSuave };
+let ultimo = 0, enFoco = true;
+addEventListener("blur", () => enFoco = false);
+addEventListener("focus", () => enFoco = true);
+function dibujar(t) {
+  requestAnimationFrame(dibujar);
+  // Sin animar si la ventana no está a la vista, si estás jugando o si la IA local está traduciendo:
+  // en una gráfica integrada, la GPU y la RAM son las mismas que usa el juego.
+  if (window.REX_FONDO || document.hidden || !enFoco || jugando.size || (trCorriendo && prov === "ollama") || !PREF.fondo || !PREF.anim) return;
+  if (t - ultimo < 1000 / 30) return; // 30 cuadros/s bastan para un fondo
+  const dt = Math.min(60, t - (ultimo || t)); // ms desde el cuadro anterior
+  ultimo = t;
+  raton.sx += (raton.x - raton.sx) * .05; raton.sy += (raton.y - raton.sy) * .05;
+  $("#fondo").style.setProperty("--px", (raton.sx - .5).toFixed(3));
+  $("#fondo").style.setProperty("--py", (raton.sy - .5).toFixed(3));
+  cx.clearRect(0, 0, W, H);
+  (ESCENAS[PREF.escena] || FONDOS[PREF.tema])(t, dt);
+}
+addEventListener("resize", () => { tamano(); ojo = agujero = null; moverIndicador(); moverSegmento(); });
+
+/* ---------- arranque ---------- */
+tamano(); requestAnimationFrame(dibujar);
+$("#trOrigen").value = TR_PREF.origen; $("#trDestino").value = TR_PREF.destino;
+aplicarPref(); elegirProv(TR_PREF.prov); comprobarOllama(); cargarBiblioteca();
+new ResizeObserver(moverSegmento).observe($("#proveedores"));

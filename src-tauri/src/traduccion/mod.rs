@@ -1,0 +1,774 @@
+//! Traducción de juegos.
+//! 1) Saca los textos del juego.  2) Busca cada uno en la memoria de traducción.
+//! 3) Envía los que faltan por lotes, valida LÍNEA POR LÍNEA y guarda las buenas al instante.
+//! 4) Reintenta solo las que fallan (máx. 2 veces, luego una por una).
+//! 5) "Aplicar" escribe el juego con copia de seguridad; "Deshacer" la restaura.
+
+pub mod filtro;
+pub mod memoria;
+pub mod proteccion;
+pub mod proveedores;
+pub mod rpgmaker;
+
+use memoria::Memoria;
+use proveedores::{Config, Fallo};
+use serde::Serialize;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock, Mutex as StdMutex};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager};
+
+pub struct Control {
+    pub cancelar: AtomicBool,
+    pub pausa: AtomicBool,
+    pub corriendo: AtomicBool,
+}
+impl Default for Control {
+    fn default() -> Self {
+        Control {
+            cancelar: AtomicBool::new(false),
+            pausa: AtomicBool::new(false),
+            corriendo: AtomicBool::new(false),
+        }
+    }
+}
+
+#[derive(Serialize, Clone, Default)]
+pub struct Progreso {
+    total: usize,
+    hechas: usize,
+    desde_memoria: usize,
+    fallidas: usize,
+    reintentos: usize,
+    frases_por_segundo: f64,
+    segundos_restantes: Option<u64>,
+    /// Algunas líneas recién traducidas para mostrarlas en pantalla.
+    muestras: Vec<(String, String)>,
+    mensaje: String,
+    terminado: bool,
+}
+
+/// "Consola" en vivo: líneas de lo que va pasando y avance de descargas.
+/// Sin ventana (en las pruebas) se imprime en la terminal.
+type Salida = Arc<dyn Fn(&str, serde_json::Value) + Send + Sync>;
+static SALIDA: LazyLock<StdMutex<Option<Salida>>> = LazyLock::new(Default::default);
+
+fn conectar_consola(app: &AppHandle) {
+    let app = app.clone();
+    *SALIDA.lock().unwrap() = Some(Arc::new(move |ev, v| {
+        let _ = app.emit(ev, v);
+    }));
+}
+
+pub fn consola(texto: impl Into<String>) {
+    let texto = texto.into();
+    match SALIDA.lock().unwrap().clone() {
+        Some(f) => f("traduccion-consola", serde_json::json!({ "texto": texto })),
+        None => println!("[consola] {texto}"),
+    }
+}
+
+/// Avance de la descarga de un modelo (traductor sin IA).
+pub fn descarga(que: &str, hechos: u64, total: Option<u64>, listo: bool) {
+    if let Some(f) = SALIDA.lock().unwrap().clone() {
+        f(
+            "traduccion-descarga",
+            serde_json::json!({ "que": que, "hechos": hechos, "total": total, "listo": listo }),
+        );
+    }
+}
+
+fn corto(t: &str) -> String {
+    let t = t.replace('\n', " ");
+    if t.chars().count() > 60 {
+        format!("{}…", t.chars().take(60).collect::<String>())
+    } else {
+        t
+    }
+}
+
+fn ruta_memoria(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.join("memoria_traduccion.sqlite"))
+}
+
+fn data_de(carpeta: &str) -> Result<PathBuf, String> {
+    rpgmaker::carpeta_data(Path::new(carpeta))
+        .ok_or_else(|| "Por ahora REX traduce juegos RPG Maker MV y MZ (no encontré data/System.json). Los demás motores llegan pronto.".into())
+}
+
+/// Textos únicos del juego, sin repetir.
+fn textos_unicos(data: &Path) -> Result<Vec<String>, String> {
+    let mut vistos = std::collections::HashSet::new();
+    Ok(rpgmaker::extraer(data)?
+        .into_iter()
+        .map(|l| l.texto)
+        .filter(|t| vistos.insert(t.clone()))
+        .collect())
+}
+
+#[derive(Serialize)]
+pub struct Analisis {
+    lineas: usize,
+    unicas: usize,
+    ya_traducidas: usize,
+    respaldo: bool,
+    muestras: Vec<String>,
+}
+
+#[tauri::command]
+pub async fn traduccion_analizar(
+    app: AppHandle,
+    carpeta: String,
+    origen: String,
+    destino: String,
+) -> Result<Analisis, String> {
+    let mem = ruta_memoria(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let data = data_de(&carpeta)?;
+        let todas = rpgmaker::extraer(&data)?;
+        let unicas = textos_unicos(&data)?;
+        let m = Memoria::abrir(&mem)?;
+        let ya = unicas
+            .iter()
+            .filter(|t| m.buscar(&origen, &destino, t).is_some())
+            .count();
+        Ok(Analisis {
+            lineas: todas.len(),
+            unicas: unicas.len(),
+            ya_traducidas: ya,
+            respaldo: respaldo_de(&data).is_dir(),
+            muestras: unicas
+                .iter()
+                .filter(|t| t.len() > 12)
+                .take(5)
+                .cloned()
+                .collect(),
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn traduccion_probar(
+    app: AppHandle,
+    cfg: Config,
+    origen: String,
+    destino: String,
+) -> Result<String, String> {
+    conectar_consola(&app);
+    proveedores::probar(&cfg, &origen, &destino).await
+}
+
+#[tauri::command]
+pub fn traduccion_pausar(control: tauri::State<Control>, pausa: bool) {
+    control.pausa.store(pausa, Ordering::SeqCst);
+}
+
+#[tauri::command]
+pub fn traduccion_cancelar(control: tauri::State<Control>) {
+    control.cancelar.store(true, Ordering::SeqCst);
+}
+
+#[tauri::command]
+pub async fn traduccion_iniciar(
+    app: AppHandle,
+    carpeta: String,
+    cfg: Config,
+    origen: String,
+    destino: String,
+) -> Result<(), String> {
+    if origen == destino {
+        return Err("El idioma de origen y el de destino son el mismo".into());
+    }
+    let control = app.state::<Control>();
+    if control.corriendo.swap(true, Ordering::SeqCst) {
+        return Err("Ya hay una traducción en marcha".into());
+    }
+    control.cancelar.store(false, Ordering::SeqCst);
+    control.pausa.store(false, Ordering::SeqCst);
+    let app2 = app.clone();
+    tauri::async_runtime::spawn(async move {
+        // Pase lo que pase (incluso un fallo inesperado), "corriendo" vuelve a false.
+        struct Guardia(AppHandle);
+        impl Drop for Guardia {
+            fn drop(&mut self) {
+                self.0
+                    .state::<Control>()
+                    .corriendo
+                    .store(false, Ordering::SeqCst);
+            }
+        }
+        let _g = Guardia(app2.clone());
+        let r = trabajar(&app2, &carpeta, &cfg, &origen, &destino).await;
+        if let Err(e) = r {
+            let _ = app2.emit(
+                "traduccion-progreso",
+                Progreso {
+                    mensaje: e,
+                    terminado: true,
+                    ..Default::default()
+                },
+            );
+        }
+    });
+    Ok(())
+}
+
+async fn trabajar(
+    app: &AppHandle,
+    carpeta: &str,
+    cfg: &Config,
+    origen: &str,
+    destino: &str,
+) -> Result<(), String> {
+    let data = data_de(carpeta)?;
+    let mem = Memoria::abrir(&ruta_memoria(app)?)?;
+    let control = app.state::<Control>();
+    conectar_consola(app);
+    traducir_juego(&data, &mem, cfg, origen, destino, &control, |p| {
+        let _ = app.emit("traduccion-progreso", p);
+    })
+    .await
+}
+
+/// Duerme en trozos cortos para que Cancelar responda enseguida. Devuelve true si se canceló.
+async fn dormir(control: &Control, segundos: u64) -> bool {
+    let fin = Instant::now() + Duration::from_secs(segundos);
+    while Instant::now() < fin {
+        if control.cancelar.load(Ordering::SeqCst) {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    control.cancelar.load(Ordering::SeqCst)
+}
+
+/// Se completa cuando el usuario pulsa Cancelar (para cortar una petición en curso).
+async fn hasta_cancelar(control: &Control) {
+    while !control.cancelar.load(Ordering::SeqCst) {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}
+
+/// El corazón de la traducción, sin depender de la ventana (así se puede probar).
+async fn traducir_juego(
+    data: &Path,
+    mem: &Memoria,
+    cfg: &Config,
+    origen: &str,
+    destino: &str,
+    control: &Control,
+    emitir: impl Fn(Progreso),
+) -> Result<(), String> {
+    let unicas = textos_unicos(data)?;
+    let mut p = Progreso {
+        total: unicas.len(),
+        ..Default::default()
+    };
+    let pendientes: Vec<String> = unicas
+        .into_iter()
+        .filter(|t| mem.buscar(origen, destino, t).is_none())
+        .collect();
+    p.desde_memoria = p.total - pendientes.len();
+    p.hechas = p.desde_memoria;
+    p.mensaje = format!(
+        "{} textos ya estaban en la memoria; faltan {}",
+        p.desde_memoria,
+        pendientes.len()
+    );
+    consola(format!(
+        "Leí {} textos distintos del juego. {} ya estaban traducidos en la memoria; faltan {}.",
+        p.total,
+        p.desde_memoria,
+        pendientes.len()
+    ));
+    consola(format!(
+        "Traductor: {} · lotes de {} frases",
+        cfg.nombre(),
+        cfg.lote
+    ));
+    let mut n_lote = 0;
+    // Velocidad con media móvil de los últimos ~30 s (más estable que la media total).
+    let mut historial: std::collections::VecDeque<(Instant, usize)> =
+        std::collections::VecDeque::new();
+    emitir(p.clone());
+
+    let cliente = reqwest::Client::builder()
+        .timeout(Duration::from_secs(if cfg.tipo == "ollama" {
+            240
+        } else {
+            90
+        }))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let inicio = Instant::now();
+    let mut traducidas_ahora = 0usize;
+    // cola: (texto original, intentos)
+    let mut cola: std::collections::VecDeque<(String, u32)> =
+        pendientes.into_iter().map(|t| (t, 0)).collect();
+    let mut lote_actual = cfg.lote.clamp(1, 128);
+    let mut buenos_seguidos = 0;
+    let mut leves: u32 = 0;
+
+    while !cola.is_empty() {
+        if control.cancelar.load(Ordering::SeqCst) {
+            p.mensaje = "Cancelado. Lo traducido ya quedó guardado en la memoria.".into();
+            break;
+        }
+        while control.pausa.load(Ordering::SeqCst) && !control.cancelar.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+        // Armar el lote respetando el tope de caracteres.
+        let mut lote: Vec<(String, u32)> = Vec::new();
+        let mut caracteres = 0;
+        while let Some((t, n)) = cola.front() {
+            // Último intento: la línea va sola, sin otras que la confundan.
+            if *n >= 2 && !lote.is_empty() {
+                break;
+            }
+            if *n >= 2 {
+                lote.push(cola.pop_front().unwrap());
+                break;
+            }
+            let tam = t.len() + 12;
+            if !lote.is_empty()
+                && (lote.len() >= lote_actual || caracteres + tam > cfg.tope_caracteres())
+            {
+                break;
+            }
+            caracteres += tam;
+            lote.push((t.clone(), *n));
+            cola.pop_front();
+        }
+        let protegidos: Vec<proteccion::Protegido> =
+            lote.iter().map(|(t, _)| proteccion::proteger(t)).collect();
+        let pedido: BTreeMap<String, String> = protegidos
+            .iter()
+            .enumerate()
+            .map(|(i, pr)| ((i + 1).to_string(), pr.texto.clone()))
+            .collect();
+
+        n_lote += 1;
+        let t_lote = Instant::now();
+        consola(format!(
+            "→ Lote {n_lote}: {} frase(s). «{}»",
+            lote.len(),
+            corto(&lote[0].0)
+        ));
+        let mut espera = 2;
+        let respuesta = loop {
+            let r = tokio::select! {
+                r = proveedores::traducir(&cliente, cfg, origen, destino, &pedido) => r,
+                _ = hasta_cancelar(control) => Err(Fallo::Grave("cancelado".into())),
+            };
+            match r {
+                // Más de 2 minutos de espera = cuota del día agotada: no tiene sentido esperar horas.
+                Err(Fallo::Esperar(s)) if espera <= 16 && s <= 120 => {
+                    let seg = if s > 0 { s.min(60) } else { espera };
+                    p.mensaje = format!("Límite de peticiones: espero {seg} s…");
+                    consola(format!("⏳ El proveedor pide esperar: {seg} s"));
+                    p.muestras.clear();
+                    emitir(p.clone());
+                    if dormir(control, seg).await {
+                        break Err(Fallo::Grave("cancelado".into()));
+                    }
+                    espera *= 2;
+                }
+                otro => break otro,
+            }
+        };
+        if control.cancelar.load(Ordering::SeqCst) {
+            p.mensaje = "Cancelado. Lo traducido ya quedó guardado en la memoria.".into();
+            for (t, _) in lote {
+                cola.push_front((t, 0));
+            }
+            break;
+        }
+        let respuesta = match respuesta {
+            Ok(r) => {
+                leves = 0;
+                r
+            }
+            Err(Fallo::Grave(e)) => {
+                consola(format!("✗ Error: {e}"));
+                p.mensaje = format!("Se detuvo: {e}. Lo ya traducido quedó guardado.");
+                break;
+            }
+            Err(Fallo::Esperar(_)) => {
+                p.mensaje = "El proveedor sigue limitando las peticiones (¿cuota diaria agotada?). Pausé; lo traducido quedó guardado.".into();
+                break;
+            }
+            Err(Fallo::Leve(e)) => {
+                // Fallo pasajero: esperar 1, 2, 4… s antes de seguir.
+                leves += 1;
+                p.mensaje = format!("Traduciendo… (reintento: {e})");
+                consola(format!(
+                    "↻ Fallo pasajero ({e}); reintento en {} s",
+                    1 << (leves - 1).min(4)
+                ));
+                if dormir(control, 1 << (leves - 1).min(4)).await {
+                    continue;
+                }
+                BTreeMap::new()
+            }
+        };
+
+        let mut fallos_lote = 0;
+        p.muestras.clear();
+        for (i, ((original, intentos), pr)) in lote.into_iter().zip(&protegidos).enumerate() {
+            let ok = respuesta
+                .get(&(i + 1).to_string())
+                .filter(|t| !t.trim().is_empty())
+                .ok_or("faltó en la respuesta".to_string())
+                .and_then(|t| proteccion::restaurar(t, &pr.codigos));
+            match ok {
+                Ok(t) => {
+                    mem.guardar(origen, destino, &original, &t, &cfg.nombre())?;
+                    p.hechas += 1;
+                    traducidas_ahora += 1;
+                    if p.muestras.len() < 6 {
+                        p.muestras.push((original, t));
+                    }
+                }
+                Err(_) if intentos < 3 => {
+                    fallos_lote += 1;
+                    p.reintentos += 1;
+                    cola.push_back((original, intentos + 1));
+                }
+                Err(_) => {
+                    fallos_lote += 1;
+                    p.fallidas += 1;
+                }
+            }
+        }
+        consola(if fallos_lote == 0 {
+            format!(
+                "✓ Lote {n_lote} listo en {:.1} s",
+                t_lote.elapsed().as_secs_f64()
+            )
+        } else {
+            format!("✓ Lote {n_lote} en {:.1} s · {fallos_lote} frase(s) vuelven a intentarse (faltó texto o un código)", t_lote.elapsed().as_secs_f64())
+        });
+        // Lote adaptable: baja si hubo fallos, sube un poco tras 5 lotes perfectos.
+        if fallos_lote > 0 {
+            lote_actual = (lote_actual / 2).max(1);
+            buenos_seguidos = 0;
+        } else {
+            buenos_seguidos += 1;
+            if buenos_seguidos >= 5 && lote_actual < cfg.lote.clamp(1, 128) * 2 {
+                lote_actual += 2;
+                buenos_seguidos = 0;
+            }
+        }
+        let ahora = Instant::now();
+        historial.push_back((ahora, traducidas_ahora));
+        while historial.len() > 2 && ahora.duration_since(historial[0].0).as_secs() > 30 {
+            historial.pop_front();
+        }
+        let (t0, n0) = if historial.len() > 1 {
+            historial[0]
+        } else {
+            (inicio, 0)
+        };
+        let seg = ahora.duration_since(t0).as_secs_f64().max(0.1);
+        p.frases_por_segundo = (traducidas_ahora - n0) as f64 / seg;
+        let faltan = p.total.saturating_sub(p.hechas + p.fallidas);
+        // El estimado solo se muestra cuando ya hay datos suficientes.
+        p.segundos_restantes = (traducidas_ahora >= 20 && p.frases_por_segundo > 0.0)
+            .then(|| (faltan as f64 / p.frases_por_segundo) as u64);
+        if fallos_lote == 0 {
+            p.mensaje = format!("Traduciendo… {} de {}", p.hechas, p.total);
+        }
+        emitir(p.clone());
+    }
+    p.terminado = true;
+    p.muestras.clear();
+    if p.mensaje.is_empty()
+        || p.mensaje.starts_with("Traduciendo")
+        || p.mensaje.starts_with("Límite")
+    {
+        p.mensaje = if p.fallidas > 0 {
+            format!("Terminado. {} líneas no se pudieron traducir bien y se quedan en el idioma original.", p.fallidas)
+        } else {
+            "¡Traducción terminada! Revisa y pulsa «Aplicar al juego».".into()
+        };
+    }
+    consola(p.mensaje.clone());
+    emitir(p);
+    Ok(())
+}
+
+fn respaldo_de(data: &Path) -> PathBuf {
+    data.with_file_name(format!(
+        "{}_original_REX",
+        data.file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "data".into())
+    ))
+}
+
+const LISTA: &str = "rex_respaldo.json";
+
+/// Copia original del juego, hecha de forma segura: primero a una carpeta temporal,
+/// se comprueba, y solo entonces toma su nombre definitivo. Lleva una lista de archivos y tamaños.
+fn crear_respaldo(data: &Path) -> Result<(), String> {
+    let respaldo = respaldo_de(data);
+    if respaldo.is_dir() {
+        return revisar_respaldo(&respaldo);
+    }
+    let tmp = respaldo.with_extension("tmp");
+    let _ = fs::remove_dir_all(&tmp);
+    copiar_carpeta(data, &tmp)?;
+    let mut lista = serde_json::Map::new();
+    for e in fs::read_dir(data).map_err(|e| e.to_string())?.flatten() {
+        if e.path().is_file() {
+            let n = e.file_name().to_string_lossy().into_owned();
+            let tam = e.metadata().map(|m| m.len()).unwrap_or(0);
+            if fs::metadata(tmp.join(&n)).map(|m| m.len()).ok() != Some(tam) {
+                let _ = fs::remove_dir_all(&tmp);
+                return Err(format!("La copia de seguridad de «{n}» salió incompleta. ¿Disco lleno o juego abierto? No se cambió nada."));
+            }
+            lista.insert(n, tam.into());
+        }
+    }
+    fs::write(
+        tmp.join(LISTA),
+        serde_json::Value::Object(lista).to_string(),
+    )
+    .map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &respaldo).map_err(|e| format!("No pude terminar la copia de seguridad: {e}"))
+}
+
+/// Comprueba que la copia original está completa antes de usarla.
+fn revisar_respaldo(respaldo: &Path) -> Result<(), String> {
+    let Ok(texto) = fs::read_to_string(respaldo.join(LISTA)) else {
+        // Copias hechas con REX 0.30 (sin lista): se aceptan si todos sus .json se leen bien,
+        // y se crea la lista para la próxima vez.
+        let mut lista = serde_json::Map::new();
+        for e in fs::read_dir(respaldo).map_err(|e| e.to_string())?.flatten() {
+            let p = e.path();
+            if !p.is_file() {
+                continue;
+            }
+            let n = e.file_name().to_string_lossy().into_owned();
+            if n.to_lowercase().ends_with(".json") {
+                let b = fs::read(&p).map_err(|e| format!("{n}: {e}"))?;
+                let b = b.strip_prefix(b"\xEF\xBB\xBF".as_slice()).unwrap_or(&b);
+                serde_json::from_slice::<serde_json::Value>(b)
+                    .map_err(|_| format!("La copia original está dañada («{n}» no es JSON válido). No la uso."))?;
+            }
+            lista.insert(n, serde_json::Value::from(p.metadata().map(|m| m.len()).unwrap_or(0)));
+        }
+        if lista.is_empty() {
+            return Err("La copia original está vacía; no la uso.".into());
+        }
+        let _ = fs::write(respaldo.join(LISTA), serde_json::Value::Object(lista).to_string());
+        return Ok(());
+    };
+    let lista: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(&texto).map_err(|e| e.to_string())?;
+    for (n, tam) in lista {
+        if fs::metadata(respaldo.join(&n)).map(|m| m.len()).ok() != tam.as_u64() {
+            return Err(format!("La copia original está dañada («{n}» no coincide). No la uso para no estropear el juego."));
+        }
+    }
+    Ok(())
+}
+
+fn copiar_carpeta(de: &Path, a: &Path) -> Result<(), String> {
+    fs::create_dir_all(a).map_err(|e| e.to_string())?;
+    for e in fs::read_dir(de).map_err(|e| e.to_string())?.flatten() {
+        let p = e.path();
+        if p.is_file() && e.file_name() != LISTA {
+            fs::copy(&p, a.join(e.file_name())).map_err(|e| format!("{}: {e}", p.display()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Escribe las traducciones en el juego. La primera vez copia data a data_original_REX.
+#[tauri::command]
+pub async fn traduccion_aplicar(
+    app: AppHandle,
+    carpeta: String,
+    origen: String,
+    destino: String,
+) -> Result<String, String> {
+    if app.state::<Control>().corriendo.load(Ordering::SeqCst) {
+        return Err("Espera a que termine (o cancela) la traducción antes de aplicarla".into());
+    }
+    let mem = ruta_memoria(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let data = data_de(&carpeta)?;
+        aplicar_en(&data, &Memoria::abrir(&mem)?, &origen, &destino)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn aplicar_en(data: &Path, m: &Memoria, origen: &str, destino: &str) -> Result<String, String> {
+    let respaldo = respaldo_de(data);
+    crear_respaldo(data)?;
+    let mut total = 0;
+    // Siempre se traduce desde el ORIGINAL, así aplicar dos veces no mezcla idiomas.
+    for e in fs::read_dir(&respaldo)
+        .map_err(|e| e.to_string())?
+        .flatten()
+    {
+        let nombre = e.file_name().to_string_lossy().into_owned();
+        if !nombre.ends_with(".json") || nombre == LISTA {
+            continue;
+        }
+        let destino_archivo = data.join(&nombre);
+        fs::copy(e.path(), &destino_archivo).map_err(|e| e.to_string())?;
+        total +=
+            rpgmaker::reescribir(&destino_archivo, &nombre, &|t| m.buscar(origen, destino, t))?;
+    }
+    Ok(format!(
+        "Listo: {total} textos escritos en el juego. El original está guardado en «{}».",
+        respaldo.file_name().unwrap().to_string_lossy()
+    ))
+}
+
+/// Vuelve a poner los archivos originales del juego.
+#[tauri::command]
+pub async fn traduccion_deshacer(app: AppHandle, carpeta: String) -> Result<String, String> {
+    if app.state::<Control>().corriendo.load(Ordering::SeqCst) {
+        return Err("Espera a que termine (o cancela) la traducción".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let data = data_de(&carpeta)?;
+        let respaldo = respaldo_de(&data);
+        if !respaldo.is_dir() {
+            return Err("No hay copia original: este juego nunca se tradujo con REX.".to_string());
+        }
+        revisar_respaldo(&respaldo)?;
+        copiar_carpeta(&respaldo, &data)?;
+        Ok("El juego volvió a su idioma original.".to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use serde_json::json;
+
+    fn juego_falso(raiz: &Path) -> PathBuf {
+        let data = raiz.join("www").join("data");
+        fs::create_dir_all(&data).unwrap();
+        fs::write(
+            data.join("System.json"),
+            json!({"gameTitle": "The Lost Forest", "terms": {"commands": ["Fight", "Escape"]}})
+                .to_string(),
+        )
+        .unwrap();
+        fs::write(
+            data.join("Map001.json"),
+            json!({"displayName": "Dark Forest", "events": [null, {"pages": [{"list": [
+                {"code": 401, "parameters": ["Welcome back, \\N[1]. The door is locked."]},
+                {"code": 401, "parameters": ["You found \\C[3]5 potions\\C[0]!"]},
+                {"code": 102, "parameters": [["Open it", "Leave"]]}
+            ]}]}]})
+            .to_string(),
+        )
+        .unwrap();
+        raiz.to_path_buf()
+    }
+
+    #[test]
+    fn aplicar_y_deshacer() {
+        let raiz = std::env::temp_dir().join(format!("rex_prueba_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&raiz);
+        let data = rpgmaker::carpeta_data(&juego_falso(&raiz)).unwrap();
+        let m = Memoria::abrir(&raiz.join("m.sqlite")).unwrap();
+        m.guardar("en", "es", "Dark Forest", "Bosque Oscuro", "x")
+            .unwrap();
+        m.guardar("en", "es", "Leave", "Salir", "x").unwrap();
+        aplicar_en(&data, &m, "en", "es").unwrap();
+        let mapa = fs::read_to_string(data.join("Map001.json")).unwrap();
+        assert!(
+            mapa.contains("Bosque Oscuro") && mapa.contains("Salir") && mapa.contains("Open it")
+        );
+        // Aplicar dos veces parte del original, no de lo ya traducido.
+        aplicar_en(&data, &m, "en", "es").unwrap();
+        assert!(respaldo_de(&data).join("Map001.json").exists());
+        assert!(!respaldo_de(&data).with_extension("tmp").exists());
+        revisar_respaldo(&respaldo_de(&data)).unwrap();
+        copiar_carpeta(&respaldo_de(&data), &data).unwrap();
+        assert!(!data.join(LISTA).exists());
+        assert!(fs::read_to_string(data.join("Map001.json"))
+            .unwrap()
+            .contains("Dark Forest"));
+        let _ = fs::remove_dir_all(&raiz);
+    }
+
+    /// Traducción real con Ollama: `cargo test -- --ignored con_ollama --nocapture`
+    #[test]
+    #[ignore]
+    fn con_ollama() {
+        let raiz = std::env::temp_dir().join(format!("rex_ollama_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&raiz);
+        let data = rpgmaker::carpeta_data(&juego_falso(&raiz)).unwrap();
+        let m = Memoria::abrir(&raiz.join("m.sqlite")).unwrap();
+        let v = |k: &str, d: &str| std::env::var(k).unwrap_or(d.into());
+        let cfg = Config {
+            tipo: v("REX_TIPO", "ollama"),
+            url: v("REX_URL", "http://127.0.0.1:11434"),
+            modelo: v("REX_MODELO", "qwen3.5:4b"),
+            clave: std::env::var("REX_CLAVE").ok(),
+            region: None,
+            lote: 12,
+        };
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let ultimo = std::cell::RefCell::new(Progreso::default());
+        rt.block_on(traducir_juego(
+            &data,
+            &m,
+            &cfg,
+            "en",
+            "es",
+            &Control::default(),
+            |p| {
+                for (o, t) in &p.muestras {
+                    println!("{o}  =>  {t}");
+                }
+                *ultimo.borrow_mut() = p;
+            },
+        ))
+        .unwrap();
+        let p = ultimo.into_inner();
+        println!("{}", p.mensaje);
+        assert_eq!(p.hechas + p.fallidas, p.total);
+        aplicar_en(&data, &m, "en", "es").unwrap();
+        println!("{}", fs::read_to_string(data.join("Map001.json")).unwrap());
+        let _ = fs::remove_dir_all(&raiz);
+    }
+}
+
+/// Traduce textos de la propia interfaz de REX (para usarla en otros idiomas)
+/// con el traductor local, sin IA ni claves. El modelo se baja una vez.
+#[tauri::command]
+pub async fn ui_traducir(textos: Vec<String>, destino: String) -> Result<Vec<String>, String> {
+    if !["en", "pt", "fr", "de", "it", "ja", "ko", "zh"].contains(&destino.as_str()) {
+        return Err("Idioma no disponible".into());
+    }
+    let cfg = Config { tipo: "local".into(), url: String::new(), modelo: String::new(), clave: None, region: None, lote: 64 };
+    let mapa: BTreeMap<String, String> = textos.iter().enumerate().map(|(i, t)| (format!("{i:05}"), t.clone())).collect();
+    let cliente = reqwest::Client::new();
+    match proveedores::traducir(&cliente, &cfg, "es", &destino, &mapa).await {
+        Ok(r) => Ok((0..textos.len()).map(|i| r.get(&format!("{i:05}")).cloned().unwrap_or_else(|| textos[i].clone())).collect()),
+        Err(Fallo::Grave(e)) | Err(Fallo::Leve(e)) => Err(e),
+        Err(_) => Err("El traductor está ocupado; inténtalo en un momento".into()),
+    }
+}

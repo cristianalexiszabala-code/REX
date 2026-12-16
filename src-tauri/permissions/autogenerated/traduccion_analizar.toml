@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-traduccion-analizar"
+description = "Enables the traduccion_analizar command without any pre-configured scope."
+commands.allow = ["traduccion_analizar"]
+
+[[permission]]
+identifier = "deny-traduccion-analizar"
+description = "Denies the traduccion_analizar command without any pre-configured scope."
+commands.deny = ["traduccion_analizar"]

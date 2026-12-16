@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-traduccion-iniciar"
+description = "Enables the traduccion_iniciar command without any pre-configured scope."
+commands.allow = ["traduccion_iniciar"]
+
+[[permission]]
+identifier = "deny-traduccion-iniciar"
+description = "Denies the traduccion_iniciar command without any pre-configured scope."
+commands.deny = ["traduccion_iniciar"]

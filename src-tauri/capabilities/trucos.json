@@ -1,0 +1,22 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "trucos",
+  "description": "Ventana flotante del menú de trucos: solo sus comandos (no puede lanzar juegos ni instalar nada)",
+  "windows": ["trucos"],
+  "permissions": [
+    "core:event:default",
+    "core:window:allow-hide",
+    "core:window:allow-start-dragging",
+    "allow-mem-procesos",
+    "allow-mem-abrir",
+    "allow-mem-buscar",
+    "allow-mem-siguiente",
+    "allow-mem-poner",
+    "allow-mem-leer",
+    "allow-mem-estado",
+    "allow-mem-cerrar",
+    "allow-mem-trucos",
+    "allow-mem-trucos-guardar",
+    "allow-menu-flotante"
+  ]
+}

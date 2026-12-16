@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-herramienta-abrir"
+description = "Enables the herramienta_abrir command without any pre-configured scope."
+commands.allow = ["herramienta_abrir"]
+
+[[permission]]
+identifier = "deny-herramienta-abrir"
+description = "Denies the herramienta_abrir command without any pre-configured scope."
+commands.deny = ["herramienta_abrir"]

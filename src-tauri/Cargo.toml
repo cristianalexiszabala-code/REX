@@ -1,0 +1,51 @@
+[package]
+name = "rex"
+version = "0.31.0"
+description = "REX: traductor de juegos y editor de guardados"
+authors = ["CAZU"]
+license = "GPL-3.0-or-later"
+repository = "https://github.com/cristianalexiszabala-code/REX"
+edition = "2021"
+
+[lib]
+name = "rex_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+serde_json = "1"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+base64 = "0.22"
+regex = "1"
+lz-str = "0.2"
+flate2 = "1"
+fxtranslate = { version = "0.5", features = ["net", "threads"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+tokio = { version = "1", features = ["time", "macros"] }
+tauri-plugin-store = "2"
+# Voz de REX (Kokoro, Apache-2.0). La 1.x trae espeak-ng para el español.
+sherpa-onnx = "=1.13.8"
+# Monitor de CPU, RAM, GPU y temperaturas (sysinfo MIT + contadores PDH de Windows)
+rex-monitor = { path = "../rex-monitor" }
+sysinfo = "0.40"
+sha2 = "0.10"
+# Lee solo la tabla de importaciones de los .exe/.dll (análisis de reescalado).
+object = { version = "0.41", default-features = false, features = ["read_core", "pe", "std"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["time", "rt"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_Memory", "Win32_System_Diagnostics_Debug", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

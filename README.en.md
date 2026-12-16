@@ -80,3 +80,11 @@ Found a bug or have an idea? Open an [issue](https://github.com/cristianalexisza
 <br>
 <sub>REX · Made in Colombia with ⚡ · Free</sub>
 </div>
+
+## Code and license
+
+REX was made by **CAZU**. All the source code is in this repository (`src-tauri/` is the Rust core and `ui/` the interface), so anyone can check it is safe.
+
+License: **GPL-3.0-or-later** (see [LICENSE](LICENSE) and [NOTICE](NOTICE)).
+
+To build it: install Rust and Node.js, then run `npm install` and `npx tauri build` in the repository folder.

@@ -1,0 +1,12 @@
+REX — traductor de juegos, editor de guardados y trucos
+Copyright (C) 2026 CAZU
+
+Este programa es software libre: puedes redistribuirlo y/o modificarlo bajo los
+términos de la Licencia Pública General GNU (GPL) publicada por la Free Software
+Foundation, versión 3 o (a tu elección) cualquier versión posterior. Ver LICENSE.
+
+Se distribuye con la esperanza de que sea útil, pero SIN NINGUNA GARANTÍA.
+
+Partes de terceros (cada una con su propia licencia):
+- Tauri, sherpa-onnx, espeak-ng (voz, GPL) y las crates de Rust listadas en Cargo.lock.
+- OptiScaler, Magpie y Lossless Scaling se usan como programas externos; REX no los incluye.

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-detectar-motor"
+description = "Enables the detectar_motor command without any pre-configured scope."
+commands.allow = ["detectar_motor"]
+
+[[permission]]
+identifier = "deny-detectar-motor"
+description = "Denies the detectar_motor command without any pre-configured scope."
+commands.deny = ["detectar_motor"]

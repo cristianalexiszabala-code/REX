@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta name="author" content="CAZU">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REX</title>
+<link rel="icon" href="logo/icono_128.png">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body data-theme="neon">
+
+<div id="fondo">
+  <canvas id="estrellas"></canvas>
+  <svg class="deco deco-neon" viewBox="0 0 1600 900" preserveAspectRatio="none">
+    <path d="M-50 760 C 300 700, 420 240, 760 330 S 1250 620, 1650 180" stroke="#b07cff"/>
+    <path d="M-50 820 C 380 760, 520 380, 860 430 S 1300 700, 1650 300" stroke="#ff5fd2" opacity=".55"/>
+  </svg>
+  <div class="deco deco-neon anillo-luz"></div>
+  <div class="deco deco-pop"><div class="lineas"></div><div class="franja"></div></div>
+  <div class="deco deco-suave"><div class="luna"></div><div class="ciudad"></div></div>
+</div>
+
+<svg width="0" height="0" style="position:absolute"><defs>
+  <linearGradient id="degradado" x1="0" x2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent2)"/></linearGradient>
+</defs></svg>
+
+<div class="app">
+  <aside class="lateral">
+    <div class="logo"><img class="logo-marca logo-img" src="logo/icono_128.png" alt="REX"><div><b>REX</b><small>traductor de juegos</small></div></div>
+    <nav id="menu">
+      <div class="nav-indicador"></div>
+      <button class="nav-item activo" data-pag="inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Inicio</button>
+      <button class="nav-item" data-pag="biblioteca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Biblioteca<span class="contador" id="numJuegos" hidden>0</span></button>
+      <button class="nav-item" data-pag="motores"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>Abrir juego</button>
+      <button class="nav-item" data-pag="traducir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h9M8 3v2m3 0c-1 5-4 8-7 9m2-5c1 2 3 4 6 5M13 20l4-9 4 9m-7-2h6"/></svg>Traducir</button>
+      <button class="nav-item" data-pag="guardados"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3h11l3 3v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/></svg>Guardados</button>
+      <button class="nav-item" data-pag="monitor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Monitor</button>
+      <button class="nav-item" data-pag="ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M4.2 4.2l2.1 2.1m11.4 11.4 2.1 2.1M2 12h3m14 0h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Ajustes</button>
+    </nav>
+    <div class="lateral-pie" id="pieOllama"><span class="punto gris"></span>Buscando Ollama…</div>
+  </aside>
+
+  <main class="principal">
+    <header class="barra-sup">
+      <div class="buscador" id="abrirPaleta"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>Buscar acción o ajuste…<kbd>Ctrl K</kbd></div>
+      <div class="espacio"></div>
+      <div class="pildora" id="pildoraJuego">Ningún juego abierto</div>
+      <div class="pildora" id="pildoraTema">Tema: Neón</div>
+    </header>
+
+    <section class="contenido">
+      <!-- INICIO -->
+      <div class="pagina visible" id="pag-inicio">
+        <div id="rexInicio" style="margin-bottom:18px"></div>
+        <div class="cabecera-inicio">
+          <div><h1><span>Hola de nuevo</span></h1>
+          <p class="sub">Abre la carpeta de un juego y REX te dice qué se puede hacer con él.</p></div>
+          <div class="reloj"><b id="hora">--:--</b><small id="fecha"></small></div>
+        </div>
+        <div class="rejilla r-2" style="margin-bottom:18px">
+          <div class="tarjeta heroe flota">
+            <h2 id="heroeTitulo">Empieza por un juego</h2>
+            <p id="heroeTexto">Detecto el motor (RPG Maker, Unity, AliceSoft, Ren'Py…) sin tocar ningún archivo.</p>
+            <div class="botones"><button class="boton" id="heroeJugar" hidden>▶ Jugar</button><button class="boton" data-ir="biblioteca">🎮 Biblioteca</button><button class="boton sec" data-ir="motores">📂 Abrir juego</button></div>
+            <div class="portada" id="heroePortada">REX</div>
+          </div>
+          <div class="tarjeta flota">
+            <h2>IA local (Ollama) <button class="boton sec mini" id="refrescarOllama">Comprobar</button></h2>
+            <div id="tarjetaOllama"><div class="esqueleto" style="width:60%"></div><div class="esqueleto"></div><div class="esqueleto" style="width:80%"></div></div>
+          </div>
+        </div>
+        <div class="tarjeta">
+          <h2>Qué hay en esta versión</h2>
+          <div class="pasos">
+            <div class="paso hecho"><b>1</b><span>Ventana nueva, 3 estilos y detector de motores</span></div>
+            <div class="paso"><b>2</b><span>Biblioteca de juegos y modo acelerador</span></div>
+            <div class="paso"><b>3</b><span>Traducción con Ollama, Gemini, Groq, Azure y sin IA</span></div>
+            <div class="paso"><b>4</b><span>Cheats por motor, mascota y modo que se adapta a ti</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- BIBLIOTECA -->
+      <div class="pagina" id="pag-biblioteca">
+        <div class="cabecera-inicio">
+          <div><h1><span>Biblioteca</span></h1>
+          <p class="sub">Todos tus juegos en un solo lugar. Ábrelos desde aquí con el acelerador.</p></div>
+          <div class="botones"><button class="boton" id="bibAgregar">➕ Agregar juego</button><button class="boton sec" id="bibEscanear">📂 Buscar en una carpeta</button></div>
+        </div>
+        <div class="filtros">
+          <input class="entrada" id="bibBuscar" placeholder="Buscar por nombre o motor…">
+          <div class="segmentos seg3" id="bibOrden"><div class="marca"></div><button class="activo" data-o="reciente">Recientes</button><button data-o="nombre">A–Z</button><button data-o="tiempo">Más jugados</button></div>
+        </div>
+        <div class="juegos" id="juegos"></div>
+        <div class="vacio-bib" id="bibVacia" hidden>
+          <div class="vacio-ico">🎮</div><h2 style="justify-content:center">Tu biblioteca está vacía</h2>
+          <p class="ayuda">Agrega un juego o deja que REX busque todos los de una carpeta (por ejemplo <b>S:\jogos</b>).</p>
+        </div>
+      </div>
+
+      <!-- DETALLE DE JUEGO -->
+      <div id="detalle" class="detalle" hidden>
+        <div class="detalle-caja">
+          <button class="cerrar" id="detCerrar">✕</button>
+          <div class="det-portada" id="detPortada"></div>
+          <div class="det-info">
+            <h2 id="detNombre"></h2>
+            <p class="ruta" id="detRuta"></p>
+            <div class="chips" id="detChips"></div>
+            <h3>Acelerador</h3>
+            <div class="perfiles" id="detPerfiles">
+              <button data-p="normal"><b>Normal</b><small>Solo abre el juego y cuenta el tiempo.</small></button>
+              <button data-p="equilibrado"><b>Equilibrado</b><small>Saca la IA de la GPU y da prioridad alta al juego.</small></button>
+              <button data-p="maximo"><b>Máximo</b><small>Lo anterior + plan de energía «Alto rendimiento». Todo se deshace al cerrar el juego.</small></button>
+            </div>
+            <div class="botones" style="margin-top:18px">
+              <button class="boton grande" id="detJugar">▶ Jugar</button>
+              <button class="boton sec" id="detTraducir">Traducir</button>
+              <button class="boton sec" id="detCheats">Cheats</button>
+              <button class="boton sec peligro-sec" id="detQuitar">Quitar de la biblioteca</button>
+            </div>
+            <div class="det-reescalado" id="detTec" hidden></div>
+            <div class="det-reescalado" id="detMenuVivo" hidden></div>
+            <div class="det-reescalado" id="detReescalado" hidden></div>
+            <div class="diario" id="detDiario" hidden></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MOTORES -->
+      <div class="pagina" id="pag-motores">
+        <h1><span>Abrir juego</span></h1>
+        <p class="sub">Arrastra la carpeta del juego o haz clic para elegirla. Solo se leen nombres de archivos; no se cambia nada.</p>
+        <div class="rejilla r-2">
+          <div class="tarjeta">
+            <div class="zona" id="zona"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5m-2.5-2.5L12 11l2.5 2.5"/></svg>
+              <h2 style="justify-content:center">Suelta aquí la carpeta</h2><p class="ayuda">o haz clic para elegirla</p></div>
+          </div>
+          <div class="tarjeta" id="resMotores">
+            <h2>Resultado</h2>
+            <p class="ayuda">Todavía no has abierto ningún juego.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- TRADUCIR -->
+      <div class="pagina" id="pag-traducir">
+        <h1><span>Traducir</span></h1>
+        <div class="rejilla r-3-1">
+          <div class="tarjeta">
+            <h2>1 · Juego</h2>
+            <div class="fila"><select class="entrada" id="trJuego"><option value="">Elige un juego…</option></select>
+              <button class="boton sec" id="trCarpeta" title="Elegir otra carpeta">📁</button></div>
+            <div class="tr-info" id="trInfo"><p class="ayuda">Por ahora: juegos RPG Maker MV y MZ. Los demás motores llegan pronto.</p></div>
+
+            <h2 style="margin-top:18px">2 · Traductor</h2>
+            <div class="segmentos" id="proveedores"><div class="marca"></div><button class="activo" data-p="ollama">Ollama</button><button data-p="gemini">Gemini</button><button data-p="groq">Groq</button><button data-p="azure">Azure</button><button data-p="deepl">DeepL</button><button data-p="mistral">Mistral</button><button data-p="cerebras">Cerebras</button><button data-p="openrouter">OpenRouter</button><button data-p="local">Sin IA</button></div>
+            <p class="ayuda" id="ayudaProv"></p>
+            <label class="campo" id="campoModelo"><span>Modelo</span><input class="entrada" id="trModelo" list="trModelos" spellcheck="false"><datalist id="trModelos"></datalist></label>
+            <label class="campo" id="campoClave"><span>Clave de la API <small class="ayuda">(solo se guarda en memoria mientras REX está abierto)</small></span><input class="entrada" id="trClave" type="password" autocomplete="off" spellcheck="false" placeholder="Pega tu clave aquí"></label>
+            <label class="campo" id="campoRegion"><span>Región de Azure</span><input class="entrada" id="trRegion" placeholder="eastus" spellcheck="false"></label>
+            <div class="fila"><label class="campo"><span>De</span><select class="entrada" id="trOrigen"><option value="en">Inglés</option><option value="ja">Japonés</option><option value="zh">Chino</option><option value="ko">Coreano</option><option value="ru">Ruso</option><option value="fr">Francés</option><option value="de">Alemán</option><option value="pt">Portugués</option></select></label>
+              <label class="campo"><span>A</span><select class="entrada" id="trDestino"><option value="es">Español</option><option value="en">Inglés</option><option value="pt">Portugués</option></select></label></div>
+            <label class="campo"><span>Frases por solicitud: <b id="loteVal">12</b></span><input type="range" min="4" max="64" value="12" id="lote"></label>
+            <button class="boton sec" id="trProbar">Probar conexión</button>
+          </div>
+          <div class="tarjeta">
+            <h2>3 · Progreso</h2>
+            <div class="progreso-cab">
+              <div class="anillo"><svg width="112" height="112"><circle class="fondo-a" cx="56" cy="56" r="46"/><circle class="valor-a" id="anillo" cx="56" cy="56" r="46" stroke-dasharray="289" stroke-dashoffset="289"/></svg><b id="pct">0 %</b></div>
+              <div class="metricas">
+                <div><small>Traducidas</small><b id="mTrad">0</b></div>
+                <div><small>Frases/s</small><b id="mVel">—</b></div>
+                <div><small>Restante</small><b id="mEta">—</b></div>
+                <div><small>Desde memoria</small><b id="mMem">0</b></div>
+                <div><small>Reintentos</small><b id="mDiv">0</b></div>
+                <div><small>Fallidas</small><b id="mFal">0</b></div>
+              </div>
+            </div>
+            <div class="barra quieta" id="barra"><i></i></div>
+            <p class="ayuda tr-msg" id="trMsg">Elige un juego y un traductor, y pulsa «Traducir».</p>
+            <div class="botones">
+              <button class="boton" id="btnIniciar"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>Traducir</button>
+              <button class="boton sec" id="btnPausa" disabled>Pausar</button>
+              <button class="boton sec" id="btnCancelar" disabled>Cancelar</button>
+              <span class="separa"></span>
+              <button class="boton" id="btnAplicar" disabled>✓ Aplicar al juego</button>
+              <button class="boton sec" id="btnDeshacer" disabled>↺ Deshacer</button>
+            </div>
+            <div class="descarga" id="trDescarga" hidden>
+              <div class="cab"><span>⬇ <b id="dQue">Descargando el modelo</b></span><b id="dCuanto">0 MB</b></div>
+              <div class="barra"><i id="dBarra"></i></div>
+              <small class="ayuda">Solo pasa la primera vez para cada idioma. Después funciona sin internet.</small>
+            </div>
+            <div class="lineas-trad" id="lineas"><p class="ayuda vacio-lineas">Aquí verás cada frase traducida junto a la original.</p></div>
+            <div class="consola-cab"><span>Consola</span><button class="boton mini sec" id="trLimpiar">Limpiar</button></div>
+            <div class="consola" id="trConsola"><div class="c-linea">Lista. Aquí aparece todo lo que REX va haciendo.</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- GUARDADOS Y CHEATS -->
+      <div class="pagina" id="pag-guardados">
+        <h1><span>Guardados y cheats</span></h1>
+        <div class="rejilla r-3-1">
+          <div class="tarjeta">
+            <h2>1 · Juego</h2>
+            <div class="fila"><select class="entrada" id="chJuego"><option value="">Elige un juego…</option></select>
+              <button class="boton sec" id="chCarpeta" title="Elegir otra carpeta">📁</button></div>
+            <p class="ayuda" id="chMotor" style="margin:10px 0">REX detecta el motor y abre su paquete de cheats. Por ahora: RPG Maker MV y MZ, Planet Lust y Price for Freedom.</p>
+            <h2 style="margin-top:14px">2 · Partida</h2>
+            <div class="partidas" id="chPartidas"><p class="ayuda">Elige un juego para ver sus partidas guardadas.</p></div>
+            <p class="ayuda aviso-cierra">⚠ Cierra el juego antes de guardar cambios. REX hace una copia de cada partida antes de tocarla.</p>
+          </div>
+          <div class="tarjeta" id="chEditor">
+            <div class="ch-vacio" id="chVacio"><div class="ch-icono">🎮</div><p>Elige un juego y una partida para empezar.</p></div>
+            <div id="chFicha" hidden>
+              <div class="explica" id="fiExplica"></div>
+              <div class="pestanas fi-pestanas" id="fiPestanas"></div>
+              <div id="fiSeccion"></div>
+              <div class="ch-barra">
+                <div class="ch-pend" id="fiPend">Sin cambios</div>
+                <button class="boton sec" id="fiDescartar" disabled>Descartar</button>
+                <button class="boton sec" id="fiDeshacer" disabled>↺ Deshacer último</button>
+                <button class="boton" id="fiGuardar" disabled>💾 Guardar cambios</button>
+              </div>
+              <div class="ch-diff" id="fiDiff" hidden></div>
+            </div>
+            <div id="chContenido" hidden>
+              <div class="pestanas" id="chPestanas">
+                <button class="pestana activo" data-t="dinero">💰 Dinero y objetos</button>
+                <button class="pestana" data-t="grupo">🧑 Personajes y habilidades</button>
+                <button class="pestana" data-t="amor" id="chTabAmor">❤ Relaciones</button>
+                <button class="pestana" data-t="mundo">🔀 Interruptores y variables</button>
+              </div>
+              <div class="ch-tab" data-t="dinero">
+                <div class="oro-fila">
+                  <label class="campo"><span>Oro</span><input class="entrada grande" id="chOro" type="number" min="0" max="99999999"></label>
+                  <div class="botones"><button class="boton sec mini2" data-oro="+1000">+1 000</button><button class="boton sec mini2" data-oro="*10">×10</button><button class="boton sec mini2" data-oro="999999">999 999</button></div>
+                </div>
+                <div class="fila" style="margin:14px 0 10px"><input class="entrada" id="chBuscaObj" placeholder="Buscar objeto, arma o armadura…">
+                  <div class="segmentos seg3" id="chTipo"><div class="marca"></div><button class="activo" data-tipo="objeto">Objetos</button><button data-tipo="arma">Armas</button><button data-tipo="armadura">Armaduras</button></div></div>
+                <div class="botones" style="margin-bottom:10px"><button class="boton sec mini2" id="chTodo99">99 de todo lo que ya tienes</button><button class="boton sec mini2" id="chTodos1">1 de cada uno que no tienes</button></div>
+                <div class="ch-lista" id="chObjetos"></div>
+              </div>
+              <div class="ch-tab" data-t="grupo" hidden>
+                <div class="explica" style="margin-bottom:10px">🧑 Cambia el <b>nivel</b> de cada personaje del grupo y sus <b>habilidades</b>: pulsa × para que olvide una, o elige en «Enseñar habilidad» para que la aprenda al momento.
+                  Las habilidades nuevas salen en su menú de Habilidades al cargar la partida.</div>
+                <div class="botones" style="margin-bottom:10px"><button class="boton sec mini2" id="chNivel99">Todos a nivel 99</button></div>
+                <div class="ch-lista" id="chGrupo"></div>
+                <p class="ayuda" style="margin-top:8px">Los PV y PM se ajustan solos al máximo del personaje al cargar la partida.</p>
+              </div>
+              <div class="ch-tab" data-t="amor" hidden>
+                <div class="explica">❤ <b>¿Qué es esto?</b> Muchos juegos guardan cuánto te quiere cada personaje (afecto, confianza, amor, corrupción…) en una <b>variable</b>.
+                  REX las busca por su nombre y las junta aquí. Subirlas suele desbloquear escenas, diálogos o finales.
+                  <br><b>Consejo:</b> sube de poco en poco (por ejemplo +10) y prueba en el juego; algunos juegos esperan valores exactos en ciertos momentos.</div>
+                <div class="botones" style="margin:10px 0"><button class="boton sec mini2" data-amor="+10">Todas +10</button><button class="boton sec mini2" data-amor="100">Todas a 100</button></div>
+                <div class="ch-lista" id="chAmor"></div>
+              </div>
+              <div class="ch-tab" data-t="mundo" hidden>
+                <input class="entrada" id="chBuscaMundo" placeholder="Buscar por número o nombre…" style="margin-bottom:10px">
+                <p class="ayuda" style="margin-bottom:10px">⚠ Cambiar interruptores y variables puede saltarse partes de la historia. Haz cambios pequeños.</p>
+                <div class="ch-dos"><div><h3>Interruptores</h3><div class="ch-lista" id="chSwitches"></div></div><div><h3>Variables</h3><div class="ch-lista" id="chVars"></div></div></div>
+              </div>
+              <div class="ch-barra">
+                <div class="ch-pend" id="chPend">Sin cambios</div>
+                <button class="boton sec" id="chDescartar" disabled>Descartar</button>
+                <button class="boton sec" id="chDeshacer" disabled title="Vuelve a la copia anterior al último guardado">↺ Deshacer último</button>
+                <button class="boton" id="chGuardar" disabled>💾 Guardar cambios</button>
+              </div>
+              <div class="ch-diff" id="chDiff" hidden></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MONITOR -->
+      <div class="pagina" id="pag-monitor">
+        <h1><span>Monitor</span></h1>
+        <p class="sub">Cómo va tu PC en este momento. Solo mide mientras esta pantalla está abierta o hay un juego abierto desde REX.</p>
+        <div class="mon-rejilla">
+          <div class="tarjeta mon" id="mon-cpu"><span>CPU</span><b>–</b><small></small><canvas></canvas></div>
+          <div class="tarjeta mon" id="mon-gpu"><span>GPU</span><b>–</b><small></small><canvas></canvas></div>
+          <div class="tarjeta mon" id="mon-ram"><span>RAM</span><b>–</b><small></small><canvas></canvas></div>
+          <div class="tarjeta mon" id="mon-temp"><span>Temperatura</span><b>–</b><small></small><canvas></canvas></div>
+        </div>
+        <div class="tarjeta" style="margin-top:18px">
+          <h2>Cada hilo de la CPU</h2>
+          <div class="mon-nucleos" id="monNucleos"></div>
+          <p class="ayuda" id="monJuego" style="margin-top:12px"></p>
+          <p class="ayuda" id="monBateria"></p>
+          <p id="monConsejo" style="margin-top:8px"></p>
+          <p class="ayuda" style="margin-top:10px">Al cerrar un juego abierto desde REX verás su resumen (CPU, GPU, RAM y temperatura máximas) en el diario del juego.</p>
+        </div>
+        <div class="tarjeta" style="margin-top:18px">
+          <h2>⚡ Optimizar para mi PC</h2>
+          <p class="ayuda" id="optEquipo">Reviso tu equipo y te digo qué ayuda de verdad. Solo cambio ajustes seguros, y todo se puede deshacer.</p>
+          <div id="optLista" style="margin-top:10px"></div>
+          <div class="botones" style="margin-top:12px;flex-wrap:wrap;gap:8px">
+            <button class="boton" id="optAplicar" hidden>⚡ Optimizar ahora</button>
+            <button class="boton sec" id="optRevisar">🔄 Revisar otra vez</button>
+            <button class="boton sec" id="optDeshacer" hidden>↺ Deshacer optimización</button>
+          </div>
+          <h2 style="margin-top:18px">Reescalado y más FPS en tu equipo</h2>
+          <p class="ayuda">Solo se marcan con ✓ las que funcionan con tu gráfica. Para cada juego, abre su ficha en la Biblioteca y verás cuál le conviene.</p>
+          <div class="opt-tecs" id="optTec"></div>
+        </div>
+      </div>
+
+      <!-- AJUSTES -->
+      <div class="pagina" id="pag-ajustes">
+        <h1><span>Ajustes</span></h1>
+        <p class="sub">Todo se guarda solo y se aplica al instante. <button class="boton mini" id="ajustesTodos">⚙ Todos los ajustes (Ctrl+,)</button></p>
+        <div class="tarjeta" style="margin-bottom:18px">
+          <h2>Idioma de REX</h2>
+          <p class="ayuda" style="margin:-4px 0 12px">Cambia el idioma de toda la app. La primera vez en cada idioma REX baja su traductor local (sin claves); después funciona sin internet.</p>
+          <div class="botones" style="flex-wrap:wrap;gap:8px" id="idiomas" data-no-traducir></div>
+        </div>
+        <div class="tarjeta" style="margin-bottom:18px">
+          <h2>Diseño de la app</h2>
+          <p class="ayuda" style="margin:-4px 0 12px">Elige cómo se ve REX. Se guarda en tu perfil y puedes cambiarlo cuando quieras.</p>
+          <div class="temas" id="disenos">
+            <button class="tema" data-diseno="clasico"><div class="muestra m-neon"></div><div class="nombre">Clásico <span>🧩</span></div></button>
+            <button class="tema" data-diseno="nuevo"><div class="muestra m-pop"></div><div class="nombre">Nuevo del diseñador <span>✨</span></div></button>
+          </div>
+        </div>
+        <div class="tarjeta" style="margin-bottom:18px">
+          <h2>Estilo</h2>
+          <div class="temas">
+            <button class="tema" data-tema="neon"><div class="muestra m-neon"></div><div class="nombre">Neón <span>🌌</span></div></button>
+            <button class="tema" data-tema="pop"><div class="muestra m-pop"></div><div class="nombre">Pop <span>⚡</span></div></button>
+            <button class="tema" data-tema="suave"><div class="muestra m-suave"></div><div class="nombre">Suave <span>🌙</span></div></button>
+          </div>
+        </div>
+        <div class="tarjeta" style="margin-bottom:18px">
+          <h2>Fondo</h2>
+          <p class="ayuda" style="margin:-4px 0 12px">Se mueven con el ratón. Se pausan solos al minimizar REX y mientras juegas, para no robarle potencia al juego.</p>
+          <div class="temas escenas" id="listaFondos">
+            <button class="tema" data-escena="estilo"><div class="muestra m-estilo"></div><div class="nombre">El del estilo <span>🎨</span></div></button>
+          </div>
+          <div class="botones" style="margin-top:12px;flex-wrap:wrap;gap:8px">
+            <button class="boton sec" id="fondoImagen">🖼 Usar mi imagen, GIF o video</button>
+            <label class="ayuda" style="display:flex;align-items:center;gap:6px">Calidad
+              <select class="entrada mini-sel" id="fondoCalidad"><option value="auto">Automática</option><option value="baja">Baja</option><option value="media">Media</option><option value="alta">Alta</option><option value="ultra">Ultra (4K)</option></select></label>
+            <label class="ayuda" style="display:flex;align-items:center;gap:6px">FPS máx.
+              <select class="entrada mini-sel" id="fondoFps"><option>30</option><option>60</option></select></label>
+          </div>
+          <p class="ayuda" id="fondoLimites" style="margin-top:8px">Límites de tu fondo propio: imagen PNG, JPG o WEBP de hasta 20 MB (se mueve un poco con el ratón), GIF animado de hasta 20 MB, o video MP4 o WEBM de hasta 60 MB sin sonido. Se guarda solo en este PC y se pausa mientras juegas.</p>
+        </div>
+        <div class="tarjeta" style="margin-bottom:18px">
+          <h2>Perfil, voz y mascota</h2>
+          <div class="botones" style="flex-wrap:wrap;gap:8px;margin-bottom:12px">
+            <button class="boton" id="btnCentro">👤 Centro de cuentas</button>
+            <button class="boton sec" id="btnCambiarPerfil">🔁 Cambiar de perfil</button>
+            <button class="boton sec" id="btnIntro">▶ Ver la intro</button>
+          </div>
+          <div class="interruptor"><div>Voz de REX: Alex<small id="vozEstado">Voz natural que funciona sin internet. Hay que descargarla una vez (unos 350 MB).</small>
+            <div class="barra-descarga" id="vozBarra" hidden><i></i></div></div>
+            <div class="botones" style="gap:6px"><button class="boton sec mini2" id="vozBajar">⬇ Descargar</button><button class="boton sec mini2" id="vozProbar">🔊 Probar</button></div></div>
+          <div class="interruptor"><div>Modo adaptable<small>REX se ajusta solo: ahorra batería si el portátil está desenchufado, baja la calidad del fondo si va lento, atenúa todo de noche y la mascota te explica cada pantalla la primera vez.</small><small id="adaptEstado" style="color:var(--accent)"></small></div><button class="switch" data-pref="adaptable"></button></div>
+          <div class="interruptor"><div>Sonidos de la interfaz<small>Un clic suave en los botones y un tono al terminar.</small></div><button class="switch" data-pref="sonidos"></button></div>
+          <div class="interruptor"><div>Mascota<small>Camina por la ventana, da consejos y reacciona si la tocas o la arrastras.</small></div><button class="switch" data-pref="mascota"></button></div>
+          <div class="interruptor"><div>Elige tu mascota<small id="mascotaDesc">Mochi, Rexi, Nubi, Chad, Pánico o Sandío.</small></div>
+            <select class="entrada mini-sel" id="mascotaSel"><option value="gato">🐱 Mochi</option><option value="chica">🎀 Rexi</option><option value="chibi">🎧 Nubi</option><option value="chad">🗿 Chad</option><option value="panico">😱 Pánico</option><option value="sandio">🍉 Sandío</option></select></div>
+        </div>
+        <div class="tarjeta">
+          <h2>Preferencias</h2>
+          <div class="interruptor"><div>Animaciones<small>Apágalas si el equipo va lento mientras traduce.</small></div><button class="switch" data-pref="anim"></button></div>
+          <div class="interruptor"><div>Fondo animado<small>Estrellas y líneas de luz que se mueven despacio. Se pausa solo si la ventana está minimizada.</small></div><button class="switch" data-pref="fondo"></button></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="avisos"></div>
+<div id="paleta"><div class="caja"><input id="paletaTxt" placeholder="Escribe un comando…"><ul id="paletaLista"></ul></div></div>
+
+<script src="modulos/rex-fondos.js"></script>
+<script src="modulos/rex-sonidos.js"></script>
+<script src="modulos/rex-idioma.js"></script>
+<script src="idiomas/ajustes.en.js"></script><script src="idiomas/pt.js"></script><script src="idiomas/fr.js"></script><script src="idiomas/de.js"></script><script src="idiomas/it.js"></script><script src="idiomas/ja.js"></script><script src="idiomas/ko.js"></script><script src="idiomas/zh.js"></script><script src="idiomas/rex-idioma-puente.js"></script>
+<script src="modulos/rex-actualizar.js"></script>
+<script src="modulos/rex-carga.js"></script>
+<script src="modulos/rex-logo-sonido.js"></script>
+  <script src="modulos/rex-portadas.js"></script>
+  <script src="modulos/rex-pantallas.js"></script>
+  <script src="modulos/rex-ajustes.js"></script>
+  <script src="modulos/rex-bienvenida.js"></script>
+  <script src="modulos/rex-perfiles.js"></script>
+<script src="modulos/rex-mascota.js"></script>
+<script src="modulos/rex-seguridad.js"></script>
+  <script src="app.js"></script>
+<script src="modulos/rex-ajustes-clasico.js"></script>
+<script src="integracion.js"></script>
+</body>
+</html>

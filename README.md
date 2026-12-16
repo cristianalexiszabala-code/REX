@@ -121,3 +121,11 @@ REX te avisa cuando hay versión nueva. Para quitarlo, ve a **Configuración de 
 <br>
 <sub>REX · Hecho en Colombia con ⚡ · Gratis</sub>
 </div>
+
+## Código y licencia
+
+REX lo hizo **CAZU**. Todo el código está en este repositorio (`src-tauri/` es el núcleo en Rust y `ui/` la interfaz), para que cualquiera pueda revisarlo y comprobar que no tiene virus.
+
+Licencia: **GPL-3.0-or-later** (ver [LICENSE](LICENSE) y [NOTICE](NOTICE)).
+
+Para compilarlo: instala Rust y Node.js, y en la carpeta del repositorio ejecuta `npm install` y luego `npx tauri build`.

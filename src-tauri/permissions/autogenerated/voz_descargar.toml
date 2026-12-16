@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-voz-descargar"
+description = "Enables the voz_descargar command without any pre-configured scope."
+commands.allow = ["voz_descargar"]
+
+[[permission]]
+identifier = "deny-voz-descargar"
+description = "Denies the voz_descargar command without any pre-configured scope."
+commands.deny = ["voz_descargar"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mem-abrir"
+description = "Enables the mem_abrir command without any pre-configured scope."
+commands.allow = ["mem_abrir"]
+
+[[permission]]
+identifier = "deny-mem-abrir"
+description = "Denies the mem_abrir command without any pre-configured scope."
+commands.deny = ["mem_abrir"]

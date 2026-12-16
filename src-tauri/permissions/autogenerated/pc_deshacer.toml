@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pc-deshacer"
+description = "Enables the pc_deshacer command without any pre-configured scope."
+commands.allow = ["pc_deshacer"]
+
+[[permission]]
+identifier = "deny-pc-deshacer"
+description = "Denies the pc_deshacer command without any pre-configured scope."
+commands.deny = ["pc_deshacer"]

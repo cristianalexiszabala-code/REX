@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-modmenu-estado"
+description = "Enables the modmenu_estado command without any pre-configured scope."
+commands.allow = ["modmenu_estado"]
+
+[[permission]]
+identifier = "deny-modmenu-estado"
+description = "Denies the modmenu_estado command without any pre-configured scope."
+commands.deny = ["modmenu_estado"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-traduccion-pausar"
+description = "Enables the traduccion_pausar command without any pre-configured scope."
+commands.allow = ["traduccion_pausar"]
+
+[[permission]]
+identifier = "deny-traduccion-pausar"
+description = "Denies the traduccion_pausar command without any pre-configured scope."
+commands.deny = ["traduccion_pausar"]

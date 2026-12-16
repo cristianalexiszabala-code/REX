@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-voz-decir"
+description = "Enables the voz_decir command without any pre-configured scope."
+commands.allow = ["voz_decir"]
+
+[[permission]]
+identifier = "deny-voz-decir"
+description = "Denies the voz_decir command without any pre-configured scope."
+commands.deny = ["voz_decir"]

@@ -1,0 +1,7 @@
+node_modules/
+target/
+target-test/
+src-tauri/gen/
+*.bak*
+*.rexbak
+.env*

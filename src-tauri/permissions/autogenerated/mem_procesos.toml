@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mem-procesos"
+description = "Enables the mem_procesos command without any pre-configured scope."
+commands.allow = ["mem_procesos"]
+
+[[permission]]
+identifier = "deny-mem-procesos"
+description = "Denies the mem_procesos command without any pre-configured scope."
+commands.deny = ["mem_procesos"]

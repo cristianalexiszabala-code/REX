@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-seguridad-defender"
+description = "Enables the seguridad_defender command without any pre-configured scope."
+commands.allow = ["seguridad_defender"]
+
+[[permission]]
+identifier = "deny-seguridad-defender"
+description = "Denies the seguridad_defender command without any pre-configured scope."
+commands.deny = ["seguridad_defender"]

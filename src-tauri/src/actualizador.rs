@@ -1,0 +1,308 @@
+//! Actualizador de REX (v2).
+//!
+//! Mira la última versión publicada en GitHub Releases y, si es más nueva que la instalada,
+//! baja su instalador (`REX_x.y.z_x64-setup.exe`), comprueba su huella SHA-256 con la que
+//! publica GitHub y lo abre en modo pasivo (`/P /R /UPDATE`): se instala solo con una barrita
+//! y vuelve a abrir REX.
+//!
+//! Está APAGADO mientras `ui/actualizar.json` tenga `"repo": ""`. El flujo de GitHub Actions
+//! escribe ahí el repositorio al compilar, así que las versiones publicadas lo traen encendido
+//! y las que compilas en tu PC no molestan.
+//!
+//! No usa claves. La URL de descarga nunca viene de la interfaz: se arma aquí con el repositorio.
+
+use serde::Deserialize;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::io::Write;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter};
+
+const AGENTE: &str = concat!("REX-actualizador/", env!("CARGO_PKG_VERSION"));
+const EVENTO: &str = "actualizacion-progreso";
+
+static BAJANDO: AtomicBool = AtomicBool::new(false);
+/// (repositorio, lanzamiento) de la última versión nueva encontrada.
+static ENCONTRADA: Mutex<Option<(String, Lanzamiento)>> = Mutex::new(None);
+
+#[derive(Deserialize, Clone)]
+struct Recurso {
+    name: String,
+    browser_download_url: String,
+    size: u64,
+    #[serde(default)]
+    digest: Option<String>,
+}
+
+#[derive(Deserialize, Clone)]
+struct Lanzamiento {
+    tag_name: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    body: Option<String>,
+    html_url: String,
+    #[serde(default)]
+    published_at: Option<String>,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    prerelease: bool,
+    #[serde(default)]
+    assets: Vec<Recurso>,
+}
+
+#[derive(Deserialize)]
+struct Config {
+    #[serde(default)]
+    repo: String,
+}
+
+/// "dueño/repositorio" de `ui/actualizar.json` (va dentro del .exe), o None si está apagado.
+fn repo(app: &AppHandle) -> Option<String> {
+    let a = app.asset_resolver().get("actualizar.json".into())?;
+    let c: Config = serde_json::from_slice(&a.bytes).ok()?;
+    let r = c.repo.trim().to_string();
+    valido(&r).then_some(r)
+}
+
+fn valido(r: &str) -> bool {
+    let partes: Vec<&str> = r.split('/').collect();
+    partes.len() == 2
+        && partes.iter().all(|p| {
+            !p.is_empty() && *p != "." && *p != ".." && p.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+        })
+}
+
+/// "v0.32.1" → [0, 32, 1]. Lo que va tras "-" o "+" (beta, rc…) no cuenta.
+fn numeros(v: &str) -> Vec<u64> {
+    v.trim()
+        .trim_start_matches(['v', 'V'])
+        .split(['-', '+'])
+        .next()
+        .unwrap_or("")
+        .split('.')
+        .map(|x| x.parse().unwrap_or(0))
+        .collect()
+}
+
+fn es_mas_nueva(nueva: &str, actual: &str) -> bool {
+    let (a, b) = (numeros(nueva), numeros(actual));
+    for i in 0..a.len().max(b.len()) {
+        let (x, y) = (a.get(i).copied().unwrap_or(0), b.get(i).copied().unwrap_or(0));
+        if x != y {
+            return x > y;
+        }
+    }
+    false
+}
+
+fn cliente() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .user_agent(AGENTE)
+        .connect_timeout(Duration::from_secs(15))
+        .build()
+        .map_err(|e| e.to_string())
+}
+
+/// El instalador NSIS de 64 bits, y solo si sale del propio repositorio.
+fn instalador<'a>(repo: &str, rel: &'a Lanzamiento) -> Option<&'a Recurso> {
+    let base = format!("https://github.com/{repo}/releases/download/");
+    rel.assets.iter().find(|a| {
+        let n = a.name.to_ascii_lowercase();
+        n.ends_with("-setup.exe") && n.contains("x64") && a.browser_download_url.starts_with(&base)
+    })
+}
+
+fn guardada() -> std::sync::MutexGuard<'static, Option<(String, Lanzamiento)>> {
+    ENCONTRADA.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Busca una versión nueva. Estados: apagado | sin-versiones | al-dia | nueva.
+#[tauri::command]
+pub async fn actualizacion_buscar(app: AppHandle) -> Result<Value, String> {
+    let actual = app.package_info().version.to_string();
+    let Some(repo) = repo(&app) else {
+        return Ok(json!({ "estado": "apagado", "actual": actual }));
+    };
+    let url = format!("https://api.github.com/repos/{repo}/releases/latest");
+    let r = cliente()?
+        .get(&url)
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(|e| format!("No pude consultar GitHub: {e}"))?;
+    if r.status() == reqwest::StatusCode::NOT_FOUND {
+        // Sin versiones publicadas todavía (o el repositorio es privado).
+        return Ok(json!({ "estado": "sin-versiones", "actual": actual }));
+    }
+    let rel: Lanzamiento = r
+        .error_for_status()
+        .map_err(|e| format!("GitHub respondió con un error: {e}"))?
+        .json()
+        .await
+        .map_err(|e| format!("No entendí la respuesta de GitHub: {e}"))?;
+
+    if rel.draft || rel.prerelease || !es_mas_nueva(&rel.tag_name, &actual) {
+        *guardada() = None;
+        return Ok(json!({ "estado": "al-dia", "actual": actual, "ultima": rel.tag_name }));
+    }
+    let inst = instalador(&repo, &rel);
+    let respuesta = json!({
+        "estado": "nueva",
+        "actual": actual,
+        "version": rel.tag_name.trim_start_matches(['v', 'V']),
+        "titulo": rel.name.clone().unwrap_or_else(|| rel.tag_name.clone()),
+        "notas": rel.body.clone().unwrap_or_default(),
+        "fecha": rel.published_at,
+        "megas": inst.map(|a| (a.size as f64 / 1_048_576.0 * 10.0).round() / 10.0),
+        "instalable": inst.is_some_and(|a| a.digest.as_deref().is_some_and(|d| d.starts_with("sha256:"))),
+    });
+    *guardada() = Some((repo, rel));
+    Ok(respuesta)
+}
+
+/// Baja el instalador de la versión encontrada, lo verifica y lo abre. REX se cierra al final.
+#[tauri::command]
+pub async fn actualizacion_instalar(app: AppHandle) -> Result<(), String> {
+    if BAJANDO.swap(true, Ordering::SeqCst) {
+        return Err("La actualización ya se está descargando".into());
+    }
+    let r = bajar_e_instalar(&app).await;
+    BAJANDO.store(false, Ordering::SeqCst);
+    if let Err(e) = &r {
+        let _ = app.emit(EVENTO, json!({ "fase": "error", "error": e }));
+    }
+    r
+}
+
+async fn bajar_e_instalar(app: &AppHandle) -> Result<(), String> {
+    let (repo, rel) = guardada().clone().ok_or("Primero busca si hay una versión nueva")?;
+    let rec = instalador(&repo, &rel)
+        .cloned()
+        .ok_or("Esta versión no trae instalador para Windows. Ábrela en GitHub")?;
+    let esperado = rec
+        .digest
+        .as_deref()
+        .and_then(|d| d.strip_prefix("sha256:"))
+        .map(|s| s.to_ascii_lowercase())
+        .ok_or("GitHub no dio la huella del instalador. Descárgalo desde la página")?;
+
+    let dir = std::env::temp_dir().join("REX-actualizacion");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("No pude preparar la carpeta temporal: {e}"))?;
+    let nombre: String = rec
+        .name
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || "._-".contains(*c))
+        .collect();
+    let ruta = dir.join(if nombre.ends_with(".exe") { nombre } else { "REX-setup.exe".into() });
+
+    let mut resp = cliente()?
+        .get(&rec.browser_download_url)
+        .send()
+        .await
+        .map_err(|e| format!("No pude descargar la actualización: {e}"))?
+        .error_for_status()
+        .map_err(|e| e.to_string())?;
+    let total = resp.content_length().unwrap_or(rec.size);
+    let mut f = std::fs::File::create(&ruta).map_err(|e| e.to_string())?;
+    let mut huella = Sha256::new();
+    let (mut hechos, mut ultimo) = (0u64, Instant::now());
+    let _ = app.emit(EVENTO, json!({ "fase": "bajando", "hechos": 0, "total": total }));
+    while let Some(trozo) = resp.chunk().await.map_err(|e| format!("La descarga se cortó: {e}"))? {
+        f.write_all(&trozo).map_err(|e| e.to_string())?;
+        huella.update(&trozo);
+        hechos += trozo.len() as u64;
+        if ultimo.elapsed() >= Duration::from_millis(150) {
+            ultimo = Instant::now();
+            let _ = app.emit(EVENTO, json!({ "fase": "bajando", "hechos": hechos, "total": total }));
+        }
+    }
+    f.flush().map_err(|e| e.to_string())?;
+    drop(f);
+
+    if hechos != rec.size {
+        let _ = std::fs::remove_file(&ruta);
+        return Err("La descarga quedó incompleta. Inténtalo de nuevo".into());
+    }
+    let calculado: String = huella.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    if calculado != esperado {
+        let _ = std::fs::remove_file(&ruta);
+        return Err("El instalador descargado no coincide con el publicado. No lo abrí por seguridad".into());
+    }
+
+    let _ = app.emit(EVENTO, json!({ "fase": "instalando", "hechos": hechos, "total": total }));
+    // /P = pasivo (solo barrita), /R = abrir REX al terminar, /UPDATE = modo actualización.
+    std::process::Command::new(&ruta)
+        .args(["/P", "/R", "/UPDATE"])
+        .spawn()
+        .map_err(|e| format!("No pude abrir el instalador: {e}"))?;
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    app.exit(0);
+    Ok(())
+}
+
+/// Abre en el navegador la página de la versión nueva (o la de la última versión).
+#[tauri::command]
+pub fn actualizacion_pagina(app: AppHandle) -> Result<(), String> {
+    let repo = repo(&app).ok_or("Las actualizaciones están apagadas")?;
+    let base = format!("https://github.com/{repo}/releases/");
+    let url = guardada()
+        .as_ref()
+        .map(|(_, r)| r.html_url.clone())
+        .filter(|u| u.starts_with(&base))
+        .unwrap_or_else(|| format!("{base}latest"));
+    #[cfg(windows)]
+    let r = std::process::Command::new("explorer").arg(&url).spawn();
+    #[cfg(not(windows))]
+    let r = std::process::Command::new("xdg-open").arg(&url).spawn();
+    r.map(|_| ()).map_err(|e| format!("No pude abrir el navegador: {e}"))
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn compara_versiones() {
+        assert!(es_mas_nueva("v0.32.0", "0.31.0"));
+        assert!(es_mas_nueva("0.31.1", "0.31.0"));
+        assert!(es_mas_nueva("v1.0", "0.99.9"));
+        assert!(!es_mas_nueva("v0.31.0", "0.31.0"));
+        assert!(!es_mas_nueva("v0.30.9", "0.31.0"));
+        assert!(!es_mas_nueva("v0.31.0-beta", "0.31.0"));
+        assert!(!es_mas_nueva("basura", "0.31.0"));
+    }
+
+    #[test]
+    fn valida_repositorio() {
+        assert!(valido("qol/rex"));
+        assert!(valido("Qol-Dev/REX.app"));
+        assert!(!valido(""));
+        assert!(!valido("qol"));
+        assert!(!valido("qol/rex/otra"));
+        assert!(!valido("../rex"));
+        assert!(!valido("qol/re x"));
+    }
+
+    #[test]
+    fn elige_solo_el_instalador_del_repo() {
+        let rec = |n: &str, u: &str| Recurso { name: n.into(), browser_download_url: u.into(), size: 1, digest: None };
+        let rel = Lanzamiento {
+            tag_name: "v0.32.0".into(), name: None, body: None, html_url: String::new(), published_at: None,
+            draft: false, prerelease: false,
+            assets: vec![
+                rec("REX_0.32.0_x64-setup.exe", "https://evil.example/REX_0.32.0_x64-setup.exe"),
+                rec("REX_0.32.0_x64-setup.exe.sig", "https://github.com/qol/rex/releases/download/v0.32.0/REX_0.32.0_x64-setup.exe.sig"),
+                rec("REX_0.32.0_x64-setup.exe", "https://github.com/qol/rex/releases/download/v0.32.0/REX_0.32.0_x64-setup.exe"),
+            ],
+        };
+        let a = instalador("qol/rex", &rel).unwrap();
+        assert!(a.browser_download_url.starts_with("https://github.com/qol/rex/"));
+    }
+}

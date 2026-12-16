@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cheats-listar"
+description = "Enables the cheats_listar command without any pre-configured scope."
+commands.allow = ["cheats_listar"]
+
+[[permission]]
+identifier = "deny-cheats-listar"
+description = "Denies the cheats_listar command without any pre-configured scope."
+commands.deny = ["cheats_listar"]

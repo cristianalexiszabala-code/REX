@@ -1,0 +1,421 @@
+//! rex-memscan: buscador de valores en memoria para el mod menu externo de REX.
+//!
+//! Funciona con cualquier juego (Unity IL2CPP incluido) **sin inyectar nada**:
+//! lee y escribe la memoria del proceso con las APIs documentadas de Windows
+//! (`OpenProcess`, `VirtualQueryEx`, `ReadProcessMemory`, `WriteProcessMemory`).
+//! Solo para juegos de un jugador sin conexión ni anti-trampas.
+//!
+//! Flujo típico (como Cheat Engine, pero simple):
+//! 1. `Scanner::first_scan(&proc, Value::I32(500))`  → miles de direcciones.
+//! 2. Gastas dinero en el juego → `scanner.next_scan(&proc, Filter::Exact(Value::I32(450)))`.
+//! 3. Repites hasta quedar con 1–5 direcciones → `write_value` o `Freezer::add`.
+
+use serde::Serialize;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum ValueType {
+    I32,
+    I64,
+    F32,
+    F64,
+}
+
+impl ValueType {
+    pub fn size(self) -> usize {
+        match self {
+            ValueType::I32 | ValueType::F32 => 4,
+            ValueType::I64 | ValueType::F64 => 8,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub enum Value {
+    I32(i32),
+    I64(i64),
+    F32(f32),
+    F64(f64),
+}
+
+impl Value {
+    pub fn ty(self) -> ValueType {
+        match self {
+            Value::I32(_) => ValueType::I32,
+            Value::I64(_) => ValueType::I64,
+            Value::F32(_) => ValueType::F32,
+            Value::F64(_) => ValueType::F64,
+        }
+    }
+    pub fn to_bytes(self) -> Vec<u8> {
+        match self {
+            Value::I32(v) => v.to_le_bytes().to_vec(),
+            Value::I64(v) => v.to_le_bytes().to_vec(),
+            Value::F32(v) => v.to_le_bytes().to_vec(),
+            Value::F64(v) => v.to_le_bytes().to_vec(),
+        }
+    }
+    pub fn from_bytes(ty: ValueType, b: &[u8]) -> Option<Value> {
+        Some(match ty {
+            ValueType::I32 => Value::I32(i32::from_le_bytes(b.get(..4)?.try_into().ok()?)),
+            ValueType::I64 => Value::I64(i64::from_le_bytes(b.get(..8)?.try_into().ok()?)),
+            ValueType::F32 => Value::F32(f32::from_le_bytes(b.get(..4)?.try_into().ok()?)),
+            ValueType::F64 => Value::F64(f64::from_le_bytes(b.get(..8)?.try_into().ok()?)),
+        })
+    }
+    fn as_f64(self) -> f64 {
+        match self {
+            Value::I32(v) => v as f64,
+            Value::I64(v) => v as f64,
+            Value::F32(v) => v as f64,
+            Value::F64(v) => v,
+        }
+    }
+    /// Igualdad para búsquedas: exacta en enteros; en decimales, ±0.01 (los juegos
+    /// suelen mostrar 12.5 aunque en memoria haya 12.4999).
+    fn matches(self, other: Value) -> bool {
+        match (self, other) {
+            (Value::I32(a), Value::I32(b)) => a == b,
+            (Value::I64(a), Value::I64(b)) => a == b,
+            (a, b) => {
+                let (a, b) = (a.as_f64(), b.as_f64());
+                a.is_finite() && (a - b).abs() < 0.01
+            }
+        }
+    }
+}
+
+/// Una zona de memoria del proceso que se puede leer y escribir.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Region {
+    pub base: u64,
+    pub size: u64,
+}
+
+/// Acceso a la memoria de un proceso. En Windows lo implementa `WinProcess`;
+/// en las pruebas, `FakeMemory`.
+pub trait Memory {
+    fn regions(&self) -> Vec<Region>;
+    fn read(&self, addr: u64, buf: &mut [u8]) -> bool;
+    fn write(&self, addr: u64, data: &[u8]) -> bool;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Filter {
+    Exact(Value),
+    Increased,
+    Decreased,
+    Changed,
+    Unchanged,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Hit {
+    pub addr: u64,
+    pub value: Value,
+}
+
+pub struct Scanner {
+    pub ty: ValueType,
+    pub hits: Vec<Hit>,
+    /// Límite de resultados para no llenar la RAM en la primera búsqueda.
+    pub max_hits: usize,
+}
+
+const CHUNK: usize = 1 << 20; // 1 MiB, múltiplo de 8: ningún valor alineado cruza dos bloques
+
+impl Scanner {
+    /// Primera búsqueda: recorre todas las zonas escribibles buscando `target`.
+    /// `progress(hechos, total)` sirve para la barra de la interfaz.
+    pub fn first_scan(mem: &dyn Memory, target: Value, mut progress: impl FnMut(u64, u64)) -> Scanner {
+        let ty = target.ty();
+        let size = ty.size();
+        let regions = mem.regions();
+        let total: u64 = regions.iter().map(|r| r.size).sum();
+        let mut done = 0u64;
+        let mut s = Scanner { ty, hits: Vec::new(), max_hits: 2_000_000 };
+        let mut buf = vec![0u8; CHUNK];
+        'outer: for r in regions {
+            let mut off = 0u64;
+            while off < r.size {
+                let len = (r.size - off).min(CHUNK as u64) as usize;
+                let addr = r.base + off;
+                if mem.read(addr, &mut buf[..len]) {
+                    let mut i = 0;
+                    while i + size <= len {
+                        if let Some(v) = Value::from_bytes(ty, &buf[i..i + size]).filter(|v| v.matches(target)) {
+                            s.hits.push(Hit { addr: addr + i as u64, value: v });
+                            if s.hits.len() >= s.max_hits {
+                                break 'outer;
+                            }
+                        }
+                        i += size; // valores alineados (así los guarda .NET/IL2CPP)
+                    }
+                }
+                off += len as u64;
+                done += len as u64;
+                progress(done, total);
+            }
+        }
+        s
+    }
+
+    /// Búsqueda siguiente: filtra los resultados anteriores.
+    pub fn next_scan(&mut self, mem: &dyn Memory, filter: Filter) {
+        let ty = self.ty;
+        let mut buf = vec![0u8; ty.size()];
+        self.hits.retain_mut(|h| {
+            if !mem.read(h.addr, &mut buf) {
+                return false;
+            }
+            let Some(now) = Value::from_bytes(ty, &buf) else { return false };
+            let (old, new) = (h.value.as_f64(), now.as_f64());
+            let keep = match filter {
+                Filter::Exact(t) => now.matches(t),
+                Filter::Increased => new > old,
+                Filter::Decreased => new < old,
+                Filter::Changed => !now.matches(h.value),
+                Filter::Unchanged => now.matches(h.value),
+            };
+            h.value = now;
+            keep
+        });
+    }
+}
+
+pub fn read_value(mem: &dyn Memory, addr: u64, ty: ValueType) -> Option<Value> {
+    let mut buf = vec![0u8; ty.size()];
+    mem.read(addr, &mut buf).then(|| Value::from_bytes(ty, &buf)).flatten()
+}
+
+pub fn write_value(mem: &dyn Memory, addr: u64, v: Value) -> bool {
+    mem.write(addr, &v.to_bytes())
+}
+
+/// Valores "congelados": se reescriben cada pocos milisegundos (por ejemplo, vida infinita).
+#[derive(Default)]
+pub struct Freezer {
+    pub entries: Vec<(u64, Value)>,
+}
+
+impl Freezer {
+    pub fn add(&mut self, addr: u64, v: Value) {
+        self.entries.retain(|(a, _)| *a != addr);
+        self.entries.push((addr, v));
+    }
+    pub fn remove(&mut self, addr: u64) {
+        self.entries.retain(|(a, _)| *a != addr);
+    }
+    /// Llamar cada ~100 ms desde un hilo. Devuelve false si el juego se cerró.
+    pub fn apply(&self, mem: &dyn Memory) -> bool {
+        self.entries.iter().all(|(a, v)| write_value(mem, *a, *v))
+    }
+}
+
+/// Busca una secuencia de bytes con comodines (AOB, por ejemplo "8B 05 ?? ?? 89")
+/// para volver a encontrar un valor después de reiniciar el juego.
+pub fn parse_aob(pattern: &str) -> Option<Vec<Option<u8>>> {
+    pattern
+        .split_whitespace()
+        .map(|t| if t == "??" || t == "?" { Some(None) } else { u8::from_str_radix(t, 16).ok().map(Some) })
+        .collect()
+}
+
+pub fn find_aob(haystack: &[u8], pat: &[Option<u8>]) -> Option<usize> {
+    if pat.is_empty() || haystack.len() < pat.len() {
+        return None;
+    }
+    (0..=haystack.len() - pat.len()).find(|&i| pat.iter().enumerate().all(|(j, p)| p.is_none_or(|b| haystack[i + j] == b)))
+}
+
+#[cfg(windows)]
+pub use win::WinProcess;
+
+#[cfg(windows)]
+mod win {
+    use super::{Memory, Region};
+    use core::ffi::c_void;
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::System::Diagnostics::Debug::{ReadProcessMemory, WriteProcessMemory};
+    use windows_sys::Win32::System::Memory::*;
+    use windows_sys::Win32::System::Threading::*;
+
+    /// Proceso abierto para leer y escribir memoria. No necesita administrador
+    /// si el juego corre con el mismo usuario.
+    pub struct WinProcess {
+        handle: HANDLE,
+        pub pid: u32,
+    }
+
+    unsafe impl Send for WinProcess {}
+    unsafe impl Sync for WinProcess {}
+
+    impl WinProcess {
+        pub fn open(pid: u32) -> Result<Self, String> {
+            let access = PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION | PROCESS_QUERY_INFORMATION;
+            let handle = unsafe { OpenProcess(access, 0, pid) };
+            if handle.is_null() {
+                return Err(format!("No pude abrir el juego (error {})", std::io::Error::last_os_error()));
+            }
+            Ok(Self { handle, pid })
+        }
+        /// true mientras el proceso siga vivo.
+        pub fn vivo(&self) -> bool {
+            let mut code = 0u32;
+            unsafe { windows_sys::Win32::System::Threading::GetExitCodeProcess(self.handle, &mut code) != 0 && code == 259 }
+        }
+    }
+
+    impl Drop for WinProcess {
+        fn drop(&mut self) {
+            unsafe {
+                CloseHandle(self.handle);
+            }
+        }
+    }
+
+    impl Memory for WinProcess {
+        fn regions(&self) -> Vec<Region> {
+            let mut out = Vec::new();
+            let mut addr: usize = 0;
+            let mut info: MEMORY_BASIC_INFORMATION = unsafe { core::mem::zeroed() };
+            let sz = core::mem::size_of::<MEMORY_BASIC_INFORMATION>();
+            while unsafe { VirtualQueryEx(self.handle, addr as *const c_void, &mut info, sz) } == sz {
+                let base = info.BaseAddress as usize;
+                let size = info.RegionSize;
+                let writable = info.Protect == PAGE_READWRITE || info.Protect == PAGE_EXECUTE_READWRITE;
+                if info.State == MEM_COMMIT && info.Type == MEM_PRIVATE && writable && (info.Protect & PAGE_GUARD) == 0 {
+                    out.push(Region { base: base as u64, size: size as u64 });
+                }
+                let next = base.saturating_add(size);
+                if next <= addr {
+                    break;
+                }
+                addr = next;
+            }
+            out
+        }
+
+        fn read(&self, addr: u64, buf: &mut [u8]) -> bool {
+            let mut n = 0usize;
+            let ok = unsafe { ReadProcessMemory(self.handle, addr as *const c_void, buf.as_mut_ptr() as *mut c_void, buf.len(), &mut n) };
+            ok != 0 && n == buf.len()
+        }
+
+        fn write(&self, addr: u64, data: &[u8]) -> bool {
+            let mut n = 0usize;
+            let ok = unsafe { WriteProcessMemory(self.handle, addr as *const c_void, data.as_ptr() as *const c_void, data.len(), &mut n) };
+            ok != 0 && n == data.len()
+        }
+    }
+}
+
+/// Memoria falsa para pruebas y para la demo de la interfaz.
+pub struct FakeMemory {
+    pub base: u64,
+    pub data: std::sync::Mutex<Vec<u8>>,
+}
+
+impl FakeMemory {
+    pub fn new(base: u64, size: usize) -> Self {
+        Self { base, data: std::sync::Mutex::new(vec![0; size]) }
+    }
+}
+
+impl Memory for FakeMemory {
+    fn regions(&self) -> Vec<Region> {
+        vec![Region { base: self.base, size: self.data.lock().unwrap().len() as u64 }]
+    }
+    fn read(&self, addr: u64, buf: &mut [u8]) -> bool {
+        let d = self.data.lock().unwrap();
+        let Some(off) = addr.checked_sub(self.base).map(|o| o as usize) else { return false };
+        match d.get(off..off + buf.len()) {
+            Some(s) => {
+                buf.copy_from_slice(s);
+                true
+            }
+            None => false,
+        }
+    }
+    fn write(&self, addr: u64, data: &[u8]) -> bool {
+        let mut d = self.data.lock().unwrap();
+        let Some(off) = addr.checked_sub(self.base).map(|o| o as usize) else { return false };
+        match d.get_mut(off..off + data.len()) {
+            Some(s) => {
+                s.copy_from_slice(data);
+                true
+            }
+            None => false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn put(m: &FakeMemory, addr: u64, v: Value) {
+        assert!(write_value(m, addr, v));
+    }
+
+    #[test]
+    fn encuentra_el_dinero_en_tres_pasos() {
+        let m = FakeMemory::new(0x1000_0000, 3 * CHUNK + 64); // cruza varios bloques
+        let dinero = 0x1000_0000 + 2 * CHUNK as u64 + 16;
+        let senuelos = [0x1000_0000 + 8, 0x1000_0000 + CHUNK as u64 + 4];
+        put(&m, dinero, Value::I32(500));
+        for a in senuelos {
+            put(&m, a, Value::I32(500));
+        }
+        let mut pasos = 0;
+        let mut s = Scanner::first_scan(&m, Value::I32(500), |_, _| pasos += 1);
+        assert_eq!(s.hits.len(), 3);
+        assert!(pasos >= 4);
+        // El jugador gasta 50; un señuelo sube por otra razón.
+        put(&m, dinero, Value::I32(450));
+        put(&m, senuelos[0], Value::I32(900));
+        s.next_scan(&m, Filter::Decreased);
+        assert_eq!(s.hits.len(), 1);
+        assert_eq!(s.hits[0].addr, dinero);
+        s.next_scan(&m, Filter::Exact(Value::I32(450)));
+        assert_eq!(s.hits.len(), 1);
+        assert!(write_value(&m, dinero, Value::I32(999_999)));
+        assert_eq!(read_value(&m, dinero, ValueType::I32), Some(Value::I32(999_999)));
+    }
+
+    #[test]
+    fn decimales_con_tolerancia_y_congelar() {
+        let m = FakeMemory::new(0x2000, 4096);
+        put(&m, 0x2000 + 100, Value::F32(12.499_99));
+        let s = Scanner::first_scan(&m, Value::F32(12.5), |_, _| {});
+        assert_eq!(s.hits.len(), 1);
+        let mut f = Freezer::default();
+        f.add(s.hits[0].addr, Value::F32(100.0));
+        put(&m, s.hits[0].addr, Value::F32(3.0)); // el juego baja la vida
+        assert!(f.apply(&m));
+        assert_eq!(read_value(&m, s.hits[0].addr, ValueType::F32), Some(Value::F32(100.0)));
+    }
+
+    #[test]
+    fn unchanged_changed_y_lectura_fallida() {
+        let m = FakeMemory::new(0x3000, 64);
+        put(&m, 0x3000, Value::I64(7));
+        put(&m, 0x3008, Value::I64(7));
+        let mut s = Scanner::first_scan(&m, Value::I64(7), |_, _| {});
+        assert_eq!(s.hits.len(), 2);
+        put(&m, 0x3008, Value::I64(8));
+        s.next_scan(&m, Filter::Unchanged);
+        assert_eq!(s.hits.len(), 1);
+        s.hits.push(Hit { addr: 0xdead_0000, value: Value::I64(7) }); // dirección que ya no existe
+        s.next_scan(&m, Filter::Unchanged);
+        assert_eq!(s.hits.len(), 1);
+        assert!(!Freezer { entries: vec![(0xdead_0000, Value::I64(1))] }.apply(&m));
+    }
+
+    #[test]
+    fn aob_con_comodines() {
+        let pat = parse_aob("8B 05 ?? ?? 89").unwrap();
+        assert_eq!(find_aob(&[0, 0x8B, 0x05, 1, 2, 0x89, 0], &pat), Some(1));
+        assert_eq!(find_aob(&[0x8B, 0x06, 1, 2, 0x89], &pat), None);
+        assert!(parse_aob("ZZ").is_none());
+    }
+}

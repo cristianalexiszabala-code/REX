@@ -1,0 +1,156 @@
+/*! REX Idioma v1.0 · la interfaz de REX en varios idiomas
+ *  RexIdioma.poner('en')  ·  RexIdioma.actual  ·  RexIdioma.elegir() (ventana para escoger)
+ *  - Español es el idioma original. Inglés trae un diccionario hecho a mano para lo principal.
+ *  - Lo demás (y los otros idiomas) lo traduce el traductor local de REX, sin IA ni claves,
+ *    una sola vez: queda guardado en este equipo y después funciona sin internet.
+ *  - No traduce lo que escribe el jugador, nombres de juegos ni nada con [data-no-traducir].
+ */
+(function (root) {
+  "use strict";
+  const IDIOMAS = [
+    ["es", "Español", "🇪🇸"], ["en", "English", "🇬🇧"], ["pt", "Português", "🇧🇷"],
+    ["fr", "Français", "🇫🇷"], ["de", "Deutsch", "🇩🇪"], ["it", "Italiano", "🇮🇹"], ["ja", "日本語", "🇯🇵"], ["ko", "한국어", "🇰🇷"], ["zh", "中文", "🇨🇳"],
+  ];
+  // Lo principal, hecho a mano para que suene natural.
+  const EN = {
+    "Inicio": "Home", "Biblioteca": "Library", "Abrir juego": "Open game", "Traducir": "Translate", "Guardados": "Saves",
+    "Monitor": "Monitor", "Ajustes": "Settings", "Cheats": "Cheats", "Estilo": "Style", "Fondo": "Background", "Mascota": "Mascot",
+    "traductor de juegos": "game translator", "Hola de nuevo": "Welcome back", "Recientes": "Recent", "Más jugados": "Most played",
+    "▶ Jugar": "▶ Play", "Jugar": "Play", "Cancelar": "Cancel", "Pausar": "Pause", "Limpiar": "Clear", "Comprobar": "Check",
+    "Consola": "Console", "Calidad": "Quality", "Normal": "Normal", "Alta": "High", "Baja": "Low", "Media": "Medium", "Máximo": "Maximum",
+    "Automática": "Automatic", "Equilibrado": "Balanced", "Animaciones": "Animations", "Preferencias": "Preferences",
+    "Objetos": "Items", "Armas": "Weapons", "Armaduras": "Armor", "Variables": "Variables", "Interruptores": "Switches",
+    "Oro": "Gold", "nivel": "level", "habilidades": "skills", "Español": "Spanish", "Inglés": "English", "Japonés": "Japanese",
+    "Chino": "Chinese", "Coreano": "Korean", "Ruso": "Russian", "Francés": "French", "Alemán": "German", "Portugués": "Portuguese",
+    "Sin IA": "No AI", "Modelo": "Model", "Resultado": "Result", "Traducidas": "Translated", "Fallidas": "Failed", "Restante": "Remaining",
+    "Reintentos": "Retries", "Frases/s": "Lines/s", "Temperatura": "Temperature", "Acelerador": "Booster", "Descartar": "Discard",
+    "Sin cambios": "No changes", "Clásico": "Classic", "Nuevo del diseñador": "Designer's new look", "Diseño de la app": "App design",
+    "Fondo animado": "Animated background", "El del estilo": "Style default", "📂 Abrir juego": "📂 Open game", "➕ Agregar juego": "➕ Add game",
+    "🎮 Biblioteca": "🎮 Library", "Desde memoria": "From memory", "¿Qué es esto?": "What is this?", "Modo adaptable": "Adaptive mode",
+    "▶ Ver la intro": "▶ Watch the intro", "Clave de la API": "API key", "Probar conexión": "Test connection", "Elige un juego…": "Choose a game…",
+    "Elige tu mascota": "Choose your mascot", "Todos a nivel 99": "Everyone to level 99", "Buscando Ollama…": "Looking for Ollama…",
+    "↺ Deshacer": "↺ Undo", "↺ Deshacer último": "↺ Undo last", "💾 Guardar cambios": "💾 Save changes", "⚡ Optimizar ahora": "⚡ Optimize now",
+    "IA local (Ollama)": "Local AI (Ollama)", "💰 Dinero y objetos": "💰 Money and items", "Guardados y cheats": "Saves and cheats",
+    "✓ Aplicar al juego": "✓ Apply to game", "Pega tu clave aquí": "Paste your key here", "🔄 Revisar otra vez": "🔄 Check again",
+    "👤 Centro de cuentas": "👤 Account center", "Elegir otra carpeta": "Choose another folder", "Escribe un comando…": "Type a command…",
+    "🔁 Cambiar de perfil": "🔁 Switch profile", "Empieza por un juego": "Start with a game", "Ningún juego abierto": "No game open",
+    "Descargando el modelo": "Downloading the model", "Perfil, voz y mascota": "Profile, voice and mascot", "Sonidos de la interfaz": "Interface sounds",
+    "⚡ Optimizar para mi PC": "⚡ Optimize for my PC", "Suelta aquí la carpeta": "Drop the folder here", "Buscar acción o ajuste…": "Search an action or setting…",
+    "Qué hay en esta versión": "What's in this version", "Quitar de la biblioteca": "Remove from library", "📂 Buscar en una carpeta": "📂 Scan a folder",
+    "↺ Deshacer optimización": "↺ Undo optimization", "Tu biblioteca está vacía": "Your library is empty", "Buscar por nombre o motor…": "Search by name or engine…",
+    "⚙ Todos los ajustes (Ctrl+,)": "⚙ All settings (Ctrl+,)", "🖼 Usar mi imagen, GIF o video": "🖼 Use my image, GIF or video",
+    "Todo se guarda solo y se aplica al instante.": "Everything saves itself and applies instantly.",
+    "Abre la carpeta de un juego y REX te dice qué se puede hacer con él.": "Open a game folder and REX tells you what it can do with it.",
+    "Idioma de REX": "REX language", "¿En qué idioma quieres usar REX?": "Which language do you want to use REX in?",
+    "🎨 Apariencia avanzada": "🎨 Advanced appearance", "🎮 Biblioteca y juegos": "🎮 Library and games", "🌐 Traducción": "🌐 Translation",
+    "🛠 Cheats y guardados": "🛠 Cheats and saves", "🔔 Inicio y avisos": "🔔 Startup and notifications", "💾 Tus ajustes": "💾 Your settings",
+    "Buenos días": "Good morning", "Buenas tardes": "Good afternoon", "Buenas noches": "Good evening", "Seguir jugando": "Continue playing",
+    "Seguir traduciendo": "Continue translating", "🧠 Menú externo por memoria": "🧠 External memory menu",
+  };
+  const DIC = { en: EN };
+  const LS = "rex-idioma", CACHE = l => "rex-idioma-cache-" + l;
+  const originales = new WeakMap();   // nodo de texto → texto en español
+  const attrOrig = new WeakMap();     // elemento → { placeholder, title, aria-label }
+  let actual = localStorage.getItem(LS) || "es", cache = {}, obs = null, cola = new Set(), timer = null;
+
+  const util = t => /[A-Za-zÁÉÍÓÚáéíóúñÑ]{2}/.test(t) && t.length < 400;
+  const saltar = el => !el || el.closest?.("input,textarea,script,style,code,pre,[contenteditable],[data-no-traducir],.det-titulo,.juego .pie b,.rxi-cab h1 ~ *[data-nombre]");
+
+  function cargarCache() { try { cache = JSON.parse(localStorage.getItem(CACHE(actual)) || "{}"); } catch (e) { cache = {}; } }
+  function guardarCache() { try { localStorage.setItem(CACHE(actual), JSON.stringify(cache)); } catch (e) {} }
+
+  // Separa espacios y emoji/símbolos del principio para traducir solo el texto.
+  function partir(t) {
+    const m = t.match(/^(\s*[^\p{L}\p{N}¿¡«"(]*)([\s\S]*?)(\s*)$/u);
+    return m ? [m[1], m[2], m[3]] : ["", t, ""];
+  }
+  function buscar(es) {
+    if (actual === "es") return es;
+    const d = DIC[actual] || {};
+    if (d[es.trim()]) return es.replace(es.trim(), d[es.trim()]);
+    const [a, nucleo, z] = partir(es);
+    if (d[nucleo]) return a + d[nucleo] + z;
+    if (cache[nucleo]) return a + cache[nucleo] + z;
+    if (util(nucleo)) cola.add(nucleo);
+    return null;
+  }
+
+  function traducirNodo(n) {
+    if (n.nodeType === 3) {
+      if (saltar(n.parentElement)) return;
+      if (!originales.has(n)) { if (!util(n.data)) return; originales.set(n, n.data); }
+      const es = originales.get(n), t = actual === "es" ? es : (buscar(es) ?? es);
+      if (t != null && n.data !== t) n.data = t;
+      return;
+    }
+    if (n.nodeType !== 1 || saltar(n)) return;
+    for (const at of ["placeholder", "title", "aria-label", "data-rx-tip"]) {
+      if (!n.hasAttribute(at)) continue;
+      const o = attrOrig.get(n) || {}; if (!(at in o)) { o[at] = n.getAttribute(at); attrOrig.set(n, o); }
+      const t = actual === "es" ? o[at] : (buscar(o[at]) ?? o[at]);
+      if (t != null && n.getAttribute(at) !== t) n.setAttribute(at, t);
+    }
+    const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    let x; while ((x = w.nextNode())) { if (x.nodeType === 3) traducirNodo(x); else if (x.attributes.length) traducirNodo.attrs(x); }
+  }
+  traducirNodo.attrs = el => {
+    if (saltar(el)) return;
+    for (const at of ["placeholder", "title", "aria-label", "data-rx-tip"]) {
+      if (!el.hasAttribute(at)) continue;
+      const o = attrOrig.get(el) || {}; if (!(at in o)) { o[at] = el.getAttribute(at); attrOrig.set(el, o); }
+      const t = actual === "es" ? o[at] : (buscar(o[at]) ?? o[at]);
+      if (t != null && el.getAttribute(at) !== t) el.setAttribute(at, t);
+    }
+  };
+
+  // Lo que no está en el diccionario se manda al traductor local en tandas.
+  async function vaciarCola() {
+    timer = null;
+    if (actual === "es" || !cola.size) return;
+    const inv = root.__TAURI__?.core?.invoke; if (!inv) { cola.clear(); return; }
+    const lote = [...cola].slice(0, 60); lote.forEach(t => cola.delete(t));
+    try {
+      const r = await inv("ui_traducir", { textos: lote, destino: actual });
+      lote.forEach((t, i) => { if (r[i] && r[i] !== t) cache[t] = r[i]; });
+      guardarCache(); pausar(() => traducirNodo(document.body));
+    } catch (e) { console.warn("idioma", e); return; }
+    if (cola.size) timer = setTimeout(vaciarCola, 50);
+  }
+  function programar() { if (cola.size && !timer) timer = setTimeout(vaciarCola, 300); }
+  function pausar(fn) { obs?.disconnect(); fn(); observar(); }
+  function observar() {
+    if (!obs) obs = new MutationObserver(ms => {
+      pausar(() => { for (const m of ms) { if (m.type === "characterData") { originales.delete(m.target); traducirNodo(m.target); } else m.addedNodes.forEach(traducirNodo); } });
+      programar();
+    });
+    obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
+
+  function poner(l) {
+    if (!IDIOMAS.some(x => x[0] === l)) l = "es";
+    actual = l; localStorage.setItem(LS, l); document.documentElement.lang = l;
+    cargarCache(); pausar(() => traducirNodo(document.body)); programar();
+    api.actual = l;
+  }
+
+  /* Ventana para elegir idioma (la primera vez y desde Ajustes). */
+  function elegir() {
+    return new Promise(ok => {
+      const c = document.createElement("div");
+      c.setAttribute("data-no-traducir", "");
+      c.style.cssText = "position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:rgba(6,4,12,.82);backdrop-filter:blur(14px);font-family:'Segoe UI Variable','Segoe UI',sans-serif;color:#f5f1ff";
+      c.innerHTML = `<div style="display:grid;gap:18px;justify-items:center;padding:28px;max-width:560px">
+        <img src="logo/icono_128.png" alt="" style="width:76px;border-radius:18px">
+        <div style="font-size:24px;font-weight:700;text-align:center">¿En qué idioma quieres usar REX?<div style="font-size:15px;opacity:.65;font-weight:400;margin-top:4px">Which language do you want to use REX in?</div></div>
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(140px,1fr));gap:10px">${IDIOMAS.map(([id, n, f]) => `<button data-l="${id}" style="font:inherit;font-weight:600;color:inherit;padding:14px 12px;border-radius:14px;border:1px solid rgba(255,255,255,.18);background:${id === actual ? "linear-gradient(135deg,#c9b6ff,#ff6ad5);color:#1a0f28" : "rgba(255,255,255,.06)"};cursor:pointer">${f} ${n}</button>`).join("")}</div>
+        <p style="margin:0;opacity:.6;font-size:13px;text-align:center">Lo puedes cambiar cuando quieras en Ajustes · You can change it anytime in Settings</p></div>`;
+      document.body.append(c);
+      c.querySelectorAll("[data-l]").forEach(b => b.onclick = () => { localStorage.setItem(LS + "-elegido", "1"); c.remove(); poner(b.dataset.l); ok(b.dataset.l); });
+    });
+  }
+
+  const api = { poner, elegir, IDIOMAS, actual, primeraVez: () => !localStorage.getItem(LS + "-elegido"), t: es => (actual === "es" ? es : buscar(es) ?? es) };
+  root.RexIdioma = api;
+  const arrancar = () => { observar(); if (actual !== "es") poner(actual); };
+  if (document.body) arrancar(); else addEventListener("DOMContentLoaded", arrancar);
+})(window);

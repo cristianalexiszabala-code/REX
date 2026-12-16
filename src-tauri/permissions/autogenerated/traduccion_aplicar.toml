@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-traduccion-aplicar"
+description = "Enables the traduccion_aplicar command without any pre-configured scope."
+commands.allow = ["traduccion_aplicar"]
+
+[[permission]]
+identifier = "deny-traduccion-aplicar"
+description = "Denies the traduccion_aplicar command without any pre-configured scope."
+commands.deny = ["traduccion_aplicar"]

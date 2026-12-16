@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-optiscaler-instalar"
+description = "Enables the optiscaler_instalar command without any pre-configured scope."
+commands.allow = ["optiscaler_instalar"]
+
+[[permission]]
+identifier = "deny-optiscaler-instalar"
+description = "Denies the optiscaler_instalar command without any pre-configured scope."
+commands.deny = ["optiscaler_instalar"]

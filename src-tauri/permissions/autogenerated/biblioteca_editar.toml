@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-biblioteca-editar"
+description = "Enables the biblioteca_editar command without any pre-configured scope."
+commands.allow = ["biblioteca_editar"]
+
+[[permission]]
+identifier = "deny-biblioteca-editar"
+description = "Denies the biblioteca_editar command without any pre-configured scope."
+commands.deny = ["biblioteca_editar"]

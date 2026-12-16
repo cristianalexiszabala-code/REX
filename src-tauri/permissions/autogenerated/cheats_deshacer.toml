@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cheats-deshacer"
+description = "Enables the cheats_deshacer command without any pre-configured scope."
+commands.allow = ["cheats_deshacer"]
+
+[[permission]]
+identifier = "deny-cheats-deshacer"
+description = "Denies the cheats_deshacer command without any pre-configured scope."
+commands.deny = ["cheats_deshacer"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-herramientas-estado"
+description = "Enables the herramientas_estado command without any pre-configured scope."
+commands.allow = ["herramientas_estado"]
+
+[[permission]]
+identifier = "deny-herramientas-estado"
+description = "Denies the herramientas_estado command without any pre-configured scope."
+commands.deny = ["herramientas_estado"]

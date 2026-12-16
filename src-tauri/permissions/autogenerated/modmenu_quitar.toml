@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-modmenu-quitar"
+description = "Enables the modmenu_quitar command without any pre-configured scope."
+commands.allow = ["modmenu_quitar"]
+
+[[permission]]
+identifier = "deny-modmenu-quitar"
+description = "Denies the modmenu_quitar command without any pre-configured scope."
+commands.deny = ["modmenu_quitar"]

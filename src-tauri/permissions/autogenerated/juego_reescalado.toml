@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-juego-reescalado"
+description = "Enables the juego_reescalado command without any pre-configured scope."
+commands.allow = ["juego_reescalado"]
+
+[[permission]]
+identifier = "deny-juego-reescalado"
+description = "Denies the juego_reescalado command without any pre-configured scope."
+commands.deny = ["juego_reescalado"]

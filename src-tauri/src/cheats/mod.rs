@@ -1,0 +1,261 @@
+//! Cheats por motor. REX detecta el motor y usa el paquete de ese motor.
+//! Por ahora: guardados de RPG Maker MV y MZ. Siempre con copia de seguridad antes de escribir.
+
+pub mod perfiles;
+pub mod rpgmaker;
+
+use rpgmaker::{Cambios, Estado};
+use serde::Serialize;
+use std::fs;
+use std::path::Path;
+
+#[derive(Serialize)]
+pub struct Guardado {
+    archivo: String,
+    titulo: String,
+    fecha: u64,
+    tam: u64,
+    copias: bool,
+}
+
+#[derive(Serialize)]
+pub struct ListaGuardados {
+    /// "rpgmaker" (editor completo) o "ficha" (perfil de un juego concreto)
+    tipo: String,
+    motor: String,
+    carpeta: String,
+    guardados: Vec<Guardado>,
+}
+
+fn save_de(carpeta: &str) -> Result<(std::path::PathBuf, rpgmaker::Version), String> {
+    rpgmaker::carpeta_save(Path::new(carpeta)).ok_or_else(|| {
+        "No encontré guardados de RPG Maker MV/MZ en este juego. Juega y guarda al menos una vez. (Los paquetes de otros motores llegan pronto.)".to_string()
+    })
+}
+
+fn ruta_guardado(save: &Path, archivo: &str) -> Result<std::path::PathBuf, String> {
+    // Solo un nombre de archivo, nunca rutas: así no se puede salir de la carpeta save.
+    if archivo.contains(['/', '\\']) || archivo.contains("..") {
+        return Err("Nombre de guardado no válido".into());
+    }
+    Ok(save.join(archivo))
+}
+
+/// Dónde guarda la partida y qué paquete usar.
+enum Paquete {
+    RpgMaker(std::path::PathBuf, rpgmaker::Version),
+    Perfil(std::path::PathBuf, perfiles::Perfil),
+}
+
+fn paquete(carpeta: &str) -> Result<Paquete, String> {
+    if let Some((p, dir)) = perfiles::detectar(Path::new(carpeta)) {
+        if !dir.is_dir() {
+            return Err(format!(
+                "Reconozco {}, pero aún no hay partidas en {}. Juega y guarda una vez.",
+                p.nombre(),
+                dir.display()
+            ));
+        }
+        return Ok(Paquete::Perfil(dir, p));
+    }
+    save_de(carpeta).map(|(s, v)| Paquete::RpgMaker(s, v))
+}
+
+fn fecha_de(m: &fs::Metadata) -> u64 {
+    m.modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+#[tauri::command]
+pub fn cheats_listar(carpeta: String) -> Result<ListaGuardados, String> {
+    let (save, v) = match paquete(&carpeta)? {
+        Paquete::RpgMaker(s, v) => (s, v),
+        Paquete::Perfil(dir, p) => {
+            let mut guardados: Vec<Guardado> = fs::read_dir(&dir)
+                .map_err(|e| e.to_string())?
+                .flatten()
+                .filter_map(|e| {
+                    let n = e.file_name().to_string_lossy().into_owned();
+                    if !p.es_partida(&n) {
+                        return None;
+                    }
+                    let m = e.metadata().ok()?;
+                    let titulo = n
+                        .rsplit_once('.')
+                        .map(|x| x.0)
+                        .unwrap_or(&n)
+                        .replace('_', " ");
+                    Some(Guardado {
+                        titulo,
+                        copias: rpgmaker::ultima_copia(&dir, &n).is_some(),
+                        fecha: fecha_de(&m),
+                        tam: m.len(),
+                        archivo: n,
+                    })
+                })
+                .collect();
+            guardados.sort_by(|a, b| b.fecha.cmp(&a.fecha));
+            return Ok(ListaGuardados {
+                tipo: "ficha".into(),
+                motor: p.nombre().into(),
+                carpeta: dir.display().to_string(),
+                guardados,
+            });
+        }
+    };
+    let ext = if v == rpgmaker::Version::Mz {
+        ".rmmzsave"
+    } else {
+        ".rpgsave"
+    };
+    let mut guardados: Vec<Guardado> = fs::read_dir(&save)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .filter_map(|e| {
+            let n = e.file_name().to_string_lossy().into_owned();
+            let num = n
+                .strip_prefix("file")?
+                .strip_suffix(ext)?
+                .parse::<u32>()
+                .ok()?;
+            let m = e.metadata().ok()?;
+            let fecha = m
+                .modified()
+                .ok()?
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()?
+                .as_secs();
+            Some(Guardado {
+                titulo: format!("Partida {num}"),
+                copias: rpgmaker::ultima_copia(&save, &n).is_some(),
+                archivo: n,
+                fecha,
+                tam: m.len(),
+            })
+        })
+        .collect();
+    guardados.sort_by(|a, b| b.fecha.cmp(&a.fecha));
+    Ok(ListaGuardados {
+        tipo: "rpgmaker".into(),
+        motor: format!(
+            "RPG Maker {}",
+            if v == rpgmaker::Version::Mz {
+                "MZ"
+            } else {
+                "MV"
+            }
+        ),
+        carpeta: save.display().to_string(),
+        guardados,
+    })
+}
+
+#[tauri::command]
+pub fn cheats_leer(carpeta: String, archivo: String) -> Result<Estado, String> {
+    let (save, v) = save_de(&carpeta)?;
+    let ruta = ruta_guardado(&save, &archivo)?;
+    let g = rpgmaker::decodificar(&fs::read(&ruta).map_err(|e| e.to_string())?, v)?;
+    Ok(rpgmaker::leer_estado(&g, &rpgmaker::nombres(&save)))
+}
+
+#[derive(Serialize)]
+pub struct Resultado {
+    cambios: Vec<String>,
+    copia: String,
+}
+
+/// Escribe los cambios: copia de seguridad → cambiar → comprobar que se puede volver a leer → reemplazar.
+#[tauri::command]
+pub fn cheats_guardar(
+    carpeta: String,
+    archivo: String,
+    cambios: Cambios,
+) -> Result<Resultado, String> {
+    let (save, v) = save_de(&carpeta)?;
+    let ruta = ruta_guardado(&save, &archivo)?;
+    let mut g = rpgmaker::decodificar(&fs::read(&ruta).map_err(|e| e.to_string())?, v)?;
+    let copia = rpgmaker::copia(&save, &ruta)?;
+    let hecho = rpgmaker::aplicar(&mut g, &cambios);
+    if hecho.is_empty() {
+        let _ = fs::remove_file(&copia);
+        return Err("No hay cambios que guardar".into());
+    }
+    let bytes = rpgmaker::codificar(&g, v)?;
+    if rpgmaker::decodificar(&bytes, v)? != g {
+        return Err("La comprobación final falló; no se tocó el guardado".into());
+    }
+    let tmp = ruta.with_extension("rextmp");
+    fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &ruta).map_err(|e| e.to_string())?;
+    Ok(Resultado {
+        cambios: hecho,
+        copia: copia.file_name().unwrap().to_string_lossy().into_owned(),
+    })
+}
+
+fn perfil_de(carpeta: &str) -> Result<(std::path::PathBuf, perfiles::Perfil), String> {
+    match paquete(carpeta)? {
+        Paquete::Perfil(d, p) => Ok((d, p)),
+        _ => Err("Este juego usa el editor de RPG Maker".into()),
+    }
+}
+
+/// Ficha del perfil de un juego concreto (Planet Lust, Price for Freedom…).
+pub fn cheats_ficha_sync(carpeta: String, archivo: String) -> Result<perfiles::Ficha, String> {
+    let (dir, p) = perfil_de(&carpeta)?;
+    let ruta = ruta_guardado(&dir, &archivo)?;
+    perfiles::leer(p, &fs::read(&ruta).map_err(|e| e.to_string())?, dir.parent())
+}
+
+pub fn cheats_ficha_guardar_sync(
+    carpeta: String,
+    archivo: String,
+    cambios: std::collections::HashMap<String, f64>,
+) -> Result<Resultado, String> {
+    let (dir, p) = perfil_de(&carpeta)?;
+    let ruta = ruta_guardado(&dir, &archivo)?;
+    let bytes = fs::read(&ruta).map_err(|e| e.to_string())?;
+    let (nuevo, hecho) = perfiles::aplicar(p, &bytes, &cambios, dir.parent())?;
+    if hecho.is_empty() {
+        return Err("No hay cambios que guardar".into());
+    }
+    let copia = rpgmaker::copia(&dir, &ruta)?;
+    let tmp = ruta.with_extension("rextmp");
+    fs::write(&tmp, nuevo).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &ruta).map_err(|e| e.to_string())?;
+    Ok(Resultado {
+        cambios: hecho,
+        copia: copia.file_name().unwrap().to_string_lossy().into_owned(),
+    })
+}
+
+/// Vuelve a poner la copia más reciente del guardado.
+#[tauri::command]
+pub fn cheats_deshacer(carpeta: String, archivo: String) -> Result<String, String> {
+    let save = match paquete(&carpeta)? {
+        Paquete::RpgMaker(s, _) => s,
+        Paquete::Perfil(d, _) => d,
+    };
+    let ruta = ruta_guardado(&save, &archivo)?;
+    let c = rpgmaker::ultima_copia(&save, &archivo).ok_or("No hay copias de este guardado")?;
+    fs::copy(&c, &ruta).map_err(|e| e.to_string())?;
+    fs::remove_file(&c).map_err(|e| e.to_string())?;
+    Ok("El guardado volvió a como estaba antes del último cambio.".into())
+}
+
+#[tauri::command]
+pub async fn cheats_ficha(carpeta: String, archivo: String) -> Result<perfiles::Ficha, String> {
+    tauri::async_runtime::spawn_blocking(move || cheats_ficha_sync(carpeta, archivo))
+        .await
+        .map_err(|e| format!("Fallo interno: {e}"))?
+}
+
+#[tauri::command]
+pub async fn cheats_ficha_guardar(carpeta: String, archivo: String, cambios: std::collections::HashMap<String, f64>) -> Result<Resultado, String> {
+    tauri::async_runtime::spawn_blocking(move || cheats_ficha_guardar_sync(carpeta, archivo, cambios))
+        .await
+        .map_err(|e| format!("Fallo interno: {e}"))?
+}

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>REX · Trucos</title>
+<style>
+  :root { --a:#c9b6ff; --b:#ff6ad5; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: transparent; font: 14px "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; color: #f5f1ff; }
+  .caja { height: 100%; display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; background: rgba(14, 10, 24, .92); border: 1px solid rgba(201,182,255,.35); box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+  header { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: linear-gradient(90deg, rgba(201,182,255,.18), rgba(255,106,213,.12)); cursor: move; user-select: none; }
+  header img { width: 26px; height: 26px; border-radius: 7px; }
+  header b { flex: 1; }
+  header small { opacity: .6; font-size: 12px; }
+  header button { background: none; border: 0; color: inherit; font-size: 18px; cursor: pointer; opacity: .7; }
+  main { flex: 1; overflow: auto; padding: 12px; display: grid; gap: 12px; align-content: start; }
+  section { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); border-radius: 12px; padding: 10px; display: grid; gap: 8px; }
+  h3 { margin: 0; font-size: 13px; opacity: .75; font-weight: 600; }
+  .fila { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  input, select { font: inherit; color: inherit; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.15); border-radius: 9px; padding: 7px 9px; min-width: 0; }
+  input { flex: 1; }
+  button.b { font: inherit; font-weight: 600; color: #fff; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.08); border-radius: 9px; padding: 7px 11px; cursor: pointer; }
+  button.b:hover { background: rgba(255,255,255,.15); }
+  button.p { background: linear-gradient(135deg, var(--a), var(--b)); color: #1a0f28; border: 0; }
+  button:disabled { opacity: .45; cursor: default; }
+  .lista { display: grid; gap: 4px; max-height: 230px; overflow: auto; }
+  .res { display: grid; grid-template-columns: 1fr 80px auto auto; gap: 6px; align-items: center; font-variant-numeric: tabular-nums; }
+  .res code { opacity: .6; font-size: 12px; }
+  .res input { width: 100%; }
+  .barra { height: 5px; border-radius: 5px; background: rgba(255,255,255,.1); overflow: hidden; }
+  .barra i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--a), var(--b)); transition: width .2s; }
+  .msg { font-size: 13px; opacity: .85; min-height: 1.2em; }
+  .ayuda { font-size: 12px; opacity: .6; line-height: 1.4; }
+  .tecla { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: #fff; color: #2a1f6b; }
+  .ok { color: #7dffb0; } .mal { color: #ffb3b3; }
+</style>
+</head>
+<body>
+<div class="caja">
+  <header data-tauri-drag-region>
+    <img src="logo/icono_64.png" alt="" data-tauri-drag-region>
+    <b data-tauri-drag-region>Trucos de REX</b>
+    <small id="juego" data-tauri-drag-region>sin juego</small>
+    <span class="tecla" title="Muestra u oculta esta ventana encima del juego">Insert</span>
+    <button id="ocultar" title="Ocultar (vuelve con Insert)">✕</button>
+  </header>
+  <main>
+    <section id="secJuego">
+      <h3>1 · Elige el juego (debe estar abierto, en ventana o sin bordes)</h3>
+      <div class="fila"><select id="procesos" style="flex:1"></select><button class="b" id="refrescar">↻</button><button class="b p" id="conectar">Conectar</button></div>
+      <div class="ayuda">Solo juegos de un jugador. REX no inyecta nada: lee y cambia números en la memoria del juego. Guarda la partida antes, por si acaso.</div>
+    </section>
+
+    <section>
+      <h3>2 · Busca un número que veas en el juego (dinero, vida, munición…)</h3>
+      <div class="fila">
+        <input id="valor" type="number" placeholder="Ej.: 500">
+        <select id="tipo"><option value="i32">Entero</option><option value="f32">Decimal</option><option value="i64">Entero grande</option><option value="f64">Decimal doble</option></select>
+        <button class="b p" id="buscar">Buscar</button>
+      </div>
+      <div class="barra"><i id="barra"></i></div>
+      <div class="fila">
+        <button class="b" data-f="exacto">Ahora vale…</button>
+        <button class="b" data-f="subio">Subió</button>
+        <button class="b" data-f="bajo">Bajó</button>
+        <button class="b" data-f="cambio">Cambió</button>
+        <button class="b" data-f="igual">Igual</button>
+      </div>
+      <div class="ayuda">Cambia el número en el juego (gasta o gana algo), escribe el valor nuevo y pulsa «Ahora vale…». Repite hasta que queden pocos resultados.</div>
+      <div class="msg" id="msg"></div>
+    </section>
+
+    <section>
+      <h3>3 · Resultados</h3>
+      <div class="fila"><input id="nombreTruco" placeholder="Nombre para guardarlo (opcional), ej.: Dinero"></div>
+      <div class="lista" id="resultados"></div>
+    </section>
+
+    <section>
+      <h3>Trucos guardados de este juego</h3>
+      <div class="lista" id="guardados"></div>
+    </section>
+  </main>
+</div>
+<script src="trucos.js"></script>
+</body>
+</html>

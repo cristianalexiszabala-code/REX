@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-modmenu-instalar"
+description = "Enables the modmenu_instalar command without any pre-configured scope."
+commands.allow = ["modmenu_instalar"]
+
+[[permission]]
+identifier = "deny-modmenu-instalar"
+description = "Denies the modmenu_instalar command without any pre-configured scope."
+commands.deny = ["modmenu_instalar"]

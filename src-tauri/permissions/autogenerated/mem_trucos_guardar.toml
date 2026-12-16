@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mem-trucos-guardar"
+description = "Enables the mem_trucos_guardar command without any pre-configured scope."
+commands.allow = ["mem_trucos_guardar"]
+
+[[permission]]
+identifier = "deny-mem-trucos-guardar"
+description = "Denies the mem_trucos_guardar command without any pre-configured scope."
+commands.deny = ["mem_trucos_guardar"]

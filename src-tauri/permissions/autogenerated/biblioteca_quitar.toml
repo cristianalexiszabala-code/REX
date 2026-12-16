@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-biblioteca-quitar"
+description = "Enables the biblioteca_quitar command without any pre-configured scope."
+commands.allow = ["biblioteca_quitar"]
+
+[[permission]]
+identifier = "deny-biblioteca-quitar"
+description = "Denies the biblioteca_quitar command without any pre-configured scope."
+commands.deny = ["biblioteca_quitar"]

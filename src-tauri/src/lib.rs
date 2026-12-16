@@ -1,0 +1,99 @@
+// REX · Copyright (C) 2026 CAZU · Licencia GPL-3.0-or-later (ver LICENSE).
+//! Núcleo de REX. Cada módulo es una parte de la app:
+//! - motores: detecta el motor de un juego por sus archivos.
+//! - conexiones: comprueba Ollama y otros servicios.
+//! - biblioteca: lista de juegos, portadas y tiempo jugado.
+//! - acelerador: abre juegos y optimiza el PC mientras juegas.
+//! - cheats: editores de guardados por motor, con copia de seguridad.
+//! - traduccion: traduce juegos con memoria, validación y copia original.
+
+mod acelerador;
+mod biblioteca;
+mod cheats;
+mod conexiones;
+mod monitor;
+mod motores;
+mod optimizar;
+mod foco;
+mod modmenu;
+mod memoria;
+mod actualizador;
+mod seguridad;
+mod traduccion;
+mod voz;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_store::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
+        .manage(biblioteca::Estado(std::sync::Mutex::new(())))
+        .manage(traduccion::Control::default())
+        .manage(memoria::EstadoMemoria::default())
+        .setup(|app| {
+            acelerador::recuperar(app.handle());
+            voz::precargar(app.handle());
+            memoria::iniciar_congelador(app.handle());
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            traduccion::ui_traducir,
+            seguridad::seguridad_analizar,
+            seguridad::seguridad_defender,
+            seguridad::seguridad_antitrampas,
+            seguridad::seguridad_mostrar,
+            actualizador::actualizacion_buscar,
+            actualizador::actualizacion_instalar,
+            actualizador::actualizacion_pagina,
+            memoria::mem_procesos,
+            memoria::mem_abrir,
+            memoria::mem_buscar,
+            memoria::mem_siguiente,
+            memoria::mem_poner,
+            memoria::mem_leer,
+            memoria::mem_estado,
+            memoria::mem_cerrar,
+            memoria::mem_trucos,
+            memoria::mem_trucos_guardar,
+            memoria::menu_flotante,
+            motores::detectar_motor,
+            conexiones::estado_ollama,
+            biblioteca::biblioteca_listar,
+            biblioteca::biblioteca_agregar,
+            biblioteca::biblioteca_escanear,
+            biblioteca::biblioteca_quitar,
+            biblioteca::biblioteca_editar,
+            acelerador::juego_lanzar,
+            traduccion::traduccion_analizar,
+            traduccion::traduccion_probar,
+            traduccion::traduccion_iniciar,
+            traduccion::traduccion_pausar,
+            traduccion::traduccion_cancelar,
+            traduccion::traduccion_aplicar,
+            traduccion::traduccion_deshacer,
+            cheats::cheats_listar,
+            cheats::cheats_leer,
+            cheats::cheats_guardar,
+            cheats::cheats_deshacer,
+            cheats::cheats_ficha,
+            cheats::cheats_ficha_guardar,
+            monitor::monitor_visible,
+            optimizar::pc_analizar,
+            optimizar::pc_optimizar,
+            optimizar::pc_deshacer,
+            optimizar::abrir_ajuste,
+            optimizar::juego_reescalado,
+            optimizar::optiscaler_instalar,
+            optimizar::optiscaler_quitar,
+            optimizar::herramientas_estado,
+            optimizar::herramienta_abrir,
+            modmenu::modmenu_estado,
+            modmenu::modmenu_instalar,
+            modmenu::modmenu_quitar,
+            voz::voz_estado,
+            voz::voz_descargar,
+            voz::voz_decir,
+        ])
+        .run(tauri::generate_context!())
+        .expect("no se pudo iniciar REX");
+}

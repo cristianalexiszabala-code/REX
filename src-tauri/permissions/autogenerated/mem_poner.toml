@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mem-poner"
+description = "Enables the mem_poner command without any pre-configured scope."
+commands.allow = ["mem_poner"]
+
+[[permission]]
+identifier = "deny-mem-poner"
+description = "Denies the mem_poner command without any pre-configured scope."
+commands.deny = ["mem_poner"]
