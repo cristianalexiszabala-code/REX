@@ -48,6 +48,39 @@
     });
   }
 
+  /* ---------------- actualizar (cuando el usuario quiera) ----------------
+     Mira las Releases de GitHub como mucho cada 12 h. Si hay un REX-android.apk más nuevo,
+     muestra una tarjeta; «Actualizar» abre la descarga en el navegador y Android lo instala
+     encima (misma firma: se conservan juegos y partidas). Nunca se instala solo. */
+  const REPO = "cristianalexiszabala-code/REX";
+  const num = v => String(v).replace(/^v/, "").split(/[.-]/).slice(0, 3).map(n => parseInt(n, 10) || 0);
+  const masNueva = (a, b) => { const x = num(a), y = num(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+  async function buscarActualizacion(aMano) {
+    const ult = +localStorage.getItem("rex.act.ultima") || 0;
+    if (!aMano && Date.now() - ult < 12 * 3600e3) return;
+    localStorage.setItem("rex.act.ultima", Date.now());
+    try {
+      const mia = await inv("plugin:app|version");
+      const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(8000) });
+      if (!r.ok) throw r.status;
+      const rel = await r.json();
+      const apk = (rel.assets || []).find(a => /\.apk$/i.test(a.name));
+      const saltada = localStorage.getItem("rex.act.luego");
+      if (!apk || !masNueva(rel.tag_name, mia) || (!aMano && saltada === rel.tag_name)) {
+        if (aMano) aviso(`Tienes la última versión (${mia}).`);
+        return;
+      }
+      $("#actTitulo").textContent = `REX ${rel.tag_name} ya está lista (tienes ${mia})`;
+      $("#actNotas").textContent = String(rel.body || "").replace(/[#*_`>]/g, "").trim().slice(0, 280);
+      const t = $("#tarjetaActualizar"); t.hidden = false;
+      $("#btnActualizar").onclick = () => inv("plugin:opener|open_url", { url: apk.browser_download_url }).catch(e => aviso(String(e), true));
+      $("#btnActLuego").onclick = () => { localStorage.setItem("rex.act.luego", rel.tag_name); t.hidden = true; };
+    } catch (e) { if (aMano) aviso("No pude revisar si hay versión nueva (¿hay internet?).", true); }
+  }
+  R.buscarActualizacion = () => buscarActualizacion(true);
+  $("#btnBuscarAct").onclick = () => buscarActualizacion(true);
+  setTimeout(() => buscarActualizacion(false), 2500);
+
   /* ---------------- importar ---------------- */
   escuchar("importar-avance", a => {
     const b = $("#impProg"); b.hidden = a.fase === "listo"; b.style.setProperty("--p", a.total ? a.hechos / a.total : 0);

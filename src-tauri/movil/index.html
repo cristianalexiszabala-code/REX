@@ -49,6 +49,13 @@
   <main id="vistas">
     <!-- Juegos dentro del teléfono (solo en la app Android) -->
     <section class="vista" data-vista="telefono">
+      <div class="tarjeta destacado" id="tarjetaActualizar" hidden>
+        <small>Versión nueva</small>
+        <h2 id="actTitulo">Hay una versión nueva de REX</h2>
+        <p class="ayuda" id="actNotas"></p>
+        <div class="fila"><button class="b primario" id="btnActualizar">⬇ Actualizar</button><button class="b" id="btnActLuego">Luego</button></div>
+        <p class="ayuda">Se descarga el APK desde la página oficial de REX en GitHub. Al abrirlo, Android pregunta si lo instalas (tus juegos y partidas se quedan).</p>
+      </div>
       <div class="tarjeta destacado">
         <small>En este teléfono</small>
         <h2>Juega y traduce sin el PC</h2>
@@ -63,6 +70,7 @@
         <p class="ayuda">Conecta REX del PC para usar sus trucos, partidas y traducciones desde aquí.</p>
         <button class="b" id="btnIrConectar">Conectar con mi PC</button>
       </div>
+      <button class="b ancho" id="btnBuscarAct" style="opacity:.75">🔄 Buscar versión nueva de REX</button>
     </section>
 
     <!-- Traducir un juego del teléfono -->

@@ -12,7 +12,8 @@ mod traduccion;
 pub fn run() {
     let b = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_fs::init());
+        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_opener::init());
     #[cfg(mobile)]
     let b = b.plugin(tauri_plugin_barcode_scanner::init());
     b.manage(juegos::Abierto::default())
