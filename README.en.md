@@ -47,14 +47,28 @@
 
 ## 📥 Download
 
-1. Go to the **[download page](https://cristianalexiszabala-code.github.io/REX/)** or **[Releases](https://github.com/cristianalexiszabala-code/REX/releases/latest)** and get `REX_setup.exe`.
-2. Open it, pick your language and click **Next** a couple of times.
-3. Play! REX asks your name and welcomes you.
+Go to the **[download page](https://cristianalexiszabala-code.github.io/REX/)** (it detects your system) or **[Releases](https://github.com/cristianalexiszabala-code/REX/releases/latest)**:
 
-> [!NOTE]
-> REX is in active development. If there is no installer in Releases yet, the first public build is still being tested. ⭐ **Star** and **Watch → Releases** to get notified.
+| System | File | How |
+|---|---|---|
+| 🪟 **Windows 10 / 11** (64-bit) | `REX_vX.Y.Z.exe` | Open it, done. |
+| 🐧 **Linux** (64-bit) | `.AppImage` or `.deb` | AppImage: make it executable and run it. `.deb`: Ubuntu, Mint, Debian. |
+| 🤖 **Android 8+** and Android TV | `REX-android.apk` | Install it and allow "unknown sources". Light on RAM. |
 
-**Requirements:** Windows 10 or 11 (64-bit), internet the first time (for WebView2 if missing), about 200 MB free. No Rust, Python or anything else needed.
+**Requirements:** about 200 MB free and internet the first time. No Rust, Python or anything else needed.
+
+### 🧩 Programs REX uses
+
+All free. REX tells you and installs them only when you pick the feature that needs them.
+
+| Program | Where | What for | Required? |
+|---|---|---|---|
+| [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) | Windows | Shows the REX interface. Built into Windows 11 and most Windows 10. | Yes (the installer adds it) |
+| [Ollama](https://ollama.com) | PC | Translate with AI on your own PC, offline. | No: online services work too |
+| [Sunshine](https://app.lizardbyte.dev/Sunshine/) (LizardByte, GPL-3.0) | PC | Stream the game from your PC to your phone. | Only to play on your phone |
+| [Moonlight](https://moonlight-stream.org) (GPL-3.0) | Android / Android TV | Receive the game on your phone or TV. REX pairs it with Sunshine. | Only to play on your phone |
+
+Sunshine and Moonlight are other people's open source projects: REX only downloads them from their official sites and sets them up for you.
 
 > [!IMPORTANT]
 > REX cheats and editors are for **single-player, offline games** only. Don't use them in online games.

@@ -104,14 +104,15 @@ footer{padding:40px 0 60px;text-align:center;opacity:.6;font-size:14px}
 html.quieto *{animation:none!important;transition:none!important}html.quieto .ent{opacity:1;transform:none}
 /* ===== v2: efectos al hacer scroll ===== */
 #progreso{position:fixed;top:0;left:0;height:3px;width:100%;z-index:20;transform-origin:0 50%;transform:scaleX(0);background:linear-gradient(90deg,var(--c),var(--a),var(--b));box-shadow:0 0 12px var(--b)}
-.ch{display:inline-block;white-space:pre;will-change:transform,opacity,filter}
+.ch{display:inline-block;white-space:pre}
+.hero.rompiendo .ch{will-change:transform,opacity}
 .hero h1 span .ch{background:linear-gradient(100deg,#d9c8ff,var(--a) 45%,var(--b));background-size:var(--bw,600%) 100%;background-position:var(--bx,0) 0;-webkit-background-clip:text;background-clip:text;color:transparent}
 .intro .ch{animation:sube 1.1s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(var(--i)*28ms + .15s)}
 @keyframes sube{from{opacity:0;transform:translateY(.7em) rotate(8deg) scale(.6);filter:blur(10px)}}
 .hero .lead,.hero .bajar,.hero .meta,.hero .otros{will-change:transform,opacity}
 .icono-wrap{justify-self:center;position:relative;width:min(380px,80%);aspect-ratio:1}
 .icono-wrap .icono-hero{width:100%;position:absolute;inset:0}
-.shard{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none;will-change:transform,opacity;filter:drop-shadow(0 0 18px rgba(155,109,255,.6))}
+.shard{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none;will-change:transform,opacity}
 .marco{position:relative}
 /* fondo actual */
 #fondo-chip{position:fixed;left:18px;bottom:18px;z-index:10;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;border-radius:999px;background:rgba(11,6,24,.55);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.12);font-size:13px;opacity:.85;transition:opacity .3s}
@@ -122,7 +123,9 @@ html.quieto *{animation:none!important;transition:none!important}html.quieto .en
 #fondo-chip button{font:inherit;color:inherit;border:0;border-radius:999px;padding:6px 10px;background:rgba(255,255,255,.1);cursor:pointer}
 #fondo-chip button:hover{background:rgba(255,255,255,.2)}
 /* armar piezas al hacer scroll */
-.arma{will-change:transform,opacity,filter}
+.arma{backface-visibility:hidden}
+.arma.mov{will-change:transform,opacity}
+.vidrio.arma{backdrop-filter:none;background:rgba(20,12,38,.82)}
 .tilt{transform-style:preserve-3d;position:relative;overflow:hidden}
 .tilt::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .3s;background:radial-gradient(420px circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.13),transparent 45%)}
 .tilt:hover::after{opacity:1}
@@ -189,6 +192,7 @@ html,body{overflow-x:clip}
 
 <section class="s" id="ayuda" data-fondo="oceano"><div class="envol" style="max-width:860px"><h2 class="ent" data-t="req_t"></h2><p class="sub ent" data-t="req_s"></p>
  <div class="req vidrio ent" id="req"></div>
+ <h2 class="ent" style="margin-top:70px" data-t="prog_t"></h2><p class="sub ent" data-t="prog_s"></p><div class="func" id="prog"></div>
  <h2 class="ent" style="margin-top:70px" data-t="faq_t"></h2><p class="sub ent"></p><div id="faq"></div></div></section>
 <footer data-t="pie"></footer>
 </main>
@@ -199,14 +203,14 @@ const REPO = 'cristianalexiszabala-code/REX';            // dueño/repositorio e
 const VERSION_RESPALDO = '0.31.0';      // se usa si no se puede leer la API de GitHub
 /* ========================================================== */
 const T = {
-es:{vit_t:'Así se ve REX',vit_s:'Una app que da gusto abrir: rápida, animada y en tu idioma.',cif1:'fondos animados',cif2:'ajustes para dejarla a tu gusto',cif3:'idiomas',cif4:'pesa REX instalado',nav_pasos:'Cómo instalar',nav_inst:'El instalador',nav_func:'Qué hace',nav_ayuda:'Ayuda',titulo:'Tus juegos, <span>en tu idioma</span> y a tu manera',lead:'REX traduce tus juegos, edita partidas guardadas y trae cheats y mejoras para cada motor. Gratis y fácil.',bajar:'Descargar para Windows',meta1:'✓ Windows 10 y 11 (64 bits)',meta2:'✓ No necesitas instalar nada más',meta3:'✓ Español, English y más',offline:'Instalador sin internet',todas:'Todas las versiones',no_windows:'Parece que no estás en Windows. REX por ahora es solo para Windows 10 y 11; descárgalo desde tu PC.',
+es:{prog_t:'Programas que REX usa',prog_s:'Todos son gratis. REX te avisa y los instala solo cuando eliges la función que los necesita.',prog:[['🪟','Microsoft Edge WebView2','Windows','Muestra la interfaz de REX. Ya viene en Windows 11 y casi todos los Windows 10; si falta, el instalador lo pone.','https://developer.microsoft.com/microsoft-edge/webview2/'],['🦙','Ollama (opcional)','PC','Para traducir con IA en tu propio PC, sin internet. Si no lo tienes, puedes traducir con servicios en línea.','https://ollama.com'],['☀️','Sunshine','PC','Para jugar en el celular: transmite el juego desde tu PC. Lo hace LizardByte, es libre (GPL-3.0).','https://app.lizardbyte.dev/Sunshine/'],['🌙','Moonlight','Celular o TV','Recibe el juego en tu Android o Android TV. Proyecto libre (GPL-3.0), REX lo conecta con Sunshine.','https://moonlight-stream.org']],vit_t:'Así se ve REX',vit_s:'Una app que da gusto abrir: rápida, animada y en tu idioma.',cif1:'fondos animados',cif2:'ajustes para dejarla a tu gusto',cif3:'idiomas',cif4:'pesa REX instalado',nav_pasos:'Cómo instalar',nav_inst:'El instalador',nav_func:'Qué hace',nav_ayuda:'Ayuda',titulo:'Tus juegos, <span>en tu idioma</span> y a tu manera',lead:'REX traduce tus juegos, edita partidas guardadas y trae cheats y mejoras para cada motor. Gratis y fácil.',bajar:'Descargar para Windows',meta1:'✓ Windows 10 y 11 (64 bits)',meta2:'✓ No necesitas instalar nada más',meta3:'✓ Español, English y más',offline:'Instalador sin internet',todas:'Todas las versiones',no_windows:'Parece que no estás en Windows. REX por ahora es solo para Windows 10 y 11; descárgalo desde tu PC.',
  pasos_t:'Listo en 3 pasos',pasos_s:'No hay que saber de computadores. Si a tu PC le falta algo, el instalador lo pone solo.',p1:'Descarga',p1d:'Pulsa el botón y guarda el archivo REX_setup.exe.',p2:'Ábrelo',p2d:'Elige tu idioma y pulsa Siguiente un par de veces. Tarda menos de un minuto.',p3:'¡A jugar!',p3d:'REX te pregunta tu nombre y de dónde eres, y te da la bienvenida con su voz.',
  inst_t:'Así se ve el instalador',inst_s:'Bonito, en tu idioma y sin preguntas raras. Toca cada paso para verlo.',func_t:'Qué hace REX',func_s:'Todo en una sola app, con fondos animados y perfiles para cada jugador.',
  f:[['🌐','Traduce tus juegos','Pasa tus juegos al español o a tu idioma, con copia de seguridad siempre.'],['💾','Edita partidas','Cambia dinero, objetos y más en tus guardados, sin miedo: siempre hay .bak.'],['⚡','Cheats por motor','RPG Maker, Unity, Ren\'Py, Godot… REX detecta el motor y trae sus trucos.'],['🚀','Modo acelerador','Ajustes para que cada juego vaya más fluido, y se puede deshacer.'],['🎨','A tu gusto','10 fondos animados en 4K, temas, mascotas y más de 100 ajustes.'],['👥','Un perfil por persona','Cada jugador con su nombre, su fondo, su voz y sus logros.']],
  req_t:'¿Qué necesito?',req_s:'Muy poco. Nada de Rust ni programas raros: eso solo lo necesitan los que hacen REX.',req:[['Windows 10 u 11','de 64 bits'],['Internet la primera vez','para que Windows ponga WebView2 si falta'],['200 MB libres','REX ocupa unos 15 MB'],['Cualquier PC','va fluido incluso con gráficos integrados']],
  faq_t:'Preguntas frecuentes',faq:[['¿Necesito instalar Rust o algo más?','No. Rust solo se usa para crear REX. El instalador ya trae todo, y si a tu PC le falta Microsoft Edge WebView2 (lo usa REX para mostrar su interfaz), lo instala solo.'],['Windows dice "Windows protegió tu PC". ¿Es peligroso?','Es normal en programas nuevos que aún no tienen firma digital. Pulsa "Más información" y luego "Ejecutar de todas formas".','smart'],['¿Puedo cambiar el idioma después?','Sí. En REX ve a Ajustes → Idioma y región. El instalador también te deja elegirlo al empezar.'],['¿Toca mis juegos?','REX siempre hace una copia .bak antes de cambiar cualquier archivo, y puedes volver atrás cuando quieras.'],['¿Cómo lo actualizo?','REX te avisa cuando hay versión nueva. También puedes bajar el instalador otra vez: actualiza sin borrar tus datos.'],['¿Cómo lo desinstalo?','Desde Configuración de Windows → Aplicaciones, o con "Desinstalar REX" en el menú Inicio. Tus juegos no se tocan.']],
  smart1:'Windows protegió tu PC',smart2:'Más información',smart3:'Ejecutar de todas formas',pie:'REX · Hecho en Colombia con ⚡ · Gratis',desc_info:'Versión {v} · {mb}',cargando:'Buscando la última versión…'},
-en:{vit_t:'This is REX',vit_s:'An app you will enjoy opening: fast, animated and in your language.',cif1:'animated backgrounds',cif2:'settings to make it yours',cif3:'languages',cif4:'is all REX takes',nav_pasos:'How to install',nav_inst:'The installer',nav_func:'Features',nav_ayuda:'Help',titulo:'Your games, <span>in your language</span>, your way',lead:'REX translates your games, edits save files and brings cheats and tweaks for every engine. Free and easy.',bajar:'Download for Windows',meta1:'✓ Windows 10 & 11 (64-bit)',meta2:'✓ Nothing else to install',meta3:'✓ English, Español and more',offline:'Offline installer',todas:'All versions',no_windows:'Looks like you are not on Windows. REX is for Windows 10 and 11 for now; download it from your PC.',
+en:{prog_t:'Programs REX uses',prog_s:'All free. REX tells you and installs them only when you pick the feature that needs them.',prog:[['🪟','Microsoft Edge WebView2','Windows','Shows the REX interface. Built into Windows 11 and most Windows 10; if missing, the installer adds it.','https://developer.microsoft.com/microsoft-edge/webview2/'],['🦙','Ollama (optional)','PC','To translate with AI on your own PC, offline. Without it you can use online services.','https://ollama.com'],['☀️','Sunshine','PC','To play on your phone: streams the game from your PC. Made by LizardByte, free and open source (GPL-3.0).','https://app.lizardbyte.dev/Sunshine/'],['🌙','Moonlight','Phone or TV','Receives the game on your Android or Android TV. Open source (GPL-3.0); REX pairs it with Sunshine.','https://moonlight-stream.org']],vit_t:'This is REX',vit_s:'An app you will enjoy opening: fast, animated and in your language.',cif1:'animated backgrounds',cif2:'settings to make it yours',cif3:'languages',cif4:'is all REX takes',nav_pasos:'How to install',nav_inst:'The installer',nav_func:'Features',nav_ayuda:'Help',titulo:'Your games, <span>in your language</span>, your way',lead:'REX translates your games, edits save files and brings cheats and tweaks for every engine. Free and easy.',bajar:'Download for Windows',meta1:'✓ Windows 10 & 11 (64-bit)',meta2:'✓ Nothing else to install',meta3:'✓ English, Español and more',offline:'Offline installer',todas:'All versions',no_windows:'Looks like you are not on Windows. REX is for Windows 10 and 11 for now; download it from your PC.',
  pasos_t:'Ready in 3 steps',pasos_s:'No tech skills needed. If your PC is missing something, the installer adds it for you.',p1:'Download',p1d:'Click the button and save REX_setup.exe.',p2:'Open it',p2d:'Pick your language and click Next a couple of times. Takes under a minute.',p3:'Play!',p3d:'REX asks your name and where you are from, then welcomes you with its voice.',
  inst_t:'This is the installer',inst_s:'Good-looking, in your language and no weird questions. Tap each step to see it.',func_t:'What REX does',func_s:'Everything in one app, with animated backgrounds and a profile for each player.',
  f:[['🌐','Translates your games','Brings your games to your language, always with a backup.'],['💾','Edits saves','Change money, items and more in your saves, safely: there is always a .bak.'],['⚡','Cheats per engine','RPG Maker, Unity, Ren\'Py, Godot… REX detects the engine and brings its cheats.'],['🚀','Booster mode','Tweaks so each game runs smoother, and you can undo them.'],['🎨','Your style','10 animated 4K backgrounds, themes, mascots and 100+ settings.'],['👥','A profile per person','Every player gets their name, background, voice and achievements.']],
@@ -234,6 +238,7 @@ function pinta(){
   const t=T[L]; document.documentElement.lang=L; $('.idi').value=L;
   document.querySelectorAll('[data-t]').forEach(e=>{const v=t[e.dataset.t]; if(typeof v==='string'){ if(e.hasAttribute('data-html')) e.innerHTML=v; else e.textContent=v; }});
   $('#func').innerHTML=t.f.map(([i,h,p])=>`<div class="f vidrio ent"><div class="ic">${i}</div><h3>${h}</h3><p>${p}</p></div>`).join('');
+  { const pr=t.prog||T.en.prog; $('#prog').innerHTML=pr.map(([i,n,d,x,u])=>`<a class="f vidrio" href="${u}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none"><div class="ic">${i}</div><h3>${n}</h3><p style="opacity:.55;font-size:13px;margin:0 0 6px">${d}</p><p>${x}</p></a>`).join(''); const pt=document.querySelector('[data-t=prog_t]'), ps=document.querySelector('[data-t=prog_s]'); if(!t.prog_t){pt.textContent=T.en.prog_t; ps.textContent=T.en.prog_s;} }
   $('#req').innerHTML=t.req.map(([b,s])=>`<div><span class="ok">✓</span><span><b>${b}</b><span>${s}</span></span></div>`).join('');
   $('#faq').innerHTML=t.faq.map(([q,a,x])=>`<details class="vidrio ent"><summary>${q}</summary><p>${a}</p>${x==='smart'?`<div class="smart"><div class="mini"><b>${t.smart1}</b>…<u>${t.smart2}</u></div><span style="font-size:26px">→</span><div class="mini"><b>${t.smart1}</b>REX_setup.exe<br><span>${t.smart3}</span></div></div>`:''}</details>`).join('');
   info(); win(); observar();
@@ -375,12 +380,14 @@ function prepararShards() {
   }
 }
 const heroOtros = ['.lead', '.bajar', '.meta', '.otros'].map(s => hero.querySelector(s));
+let ultP = -1;
 function animPortada() {
-  const r = hero.getBoundingClientRect(), p = cl(-r.top / (r.height * .75));
+  const p = cl((scrollY - (hero._top || 0)) / ((hero._h || innerHeight) * .75));
+  if (p === ultP) return; ultP = p; hero.classList.toggle('rompiendo', p > 0 && p < 1);
   const e = ezio(p);
   letrasH.forEach((ch, i) => { const v = vecH[i]; if (!v) return; const k = cl(e * 1.25 - (i % 7) * .03);
     ch.style.transform = k ? `translate3d(${v.x * k}px,${v.y * k}px,0) rotate(${v.r * k}deg) scale(${mix(1, v.s, k)})` : '';
-    ch.style.opacity = k ? 1 - k : ''; ch.style.filter = k ? `blur(${k * 8}px)` : ''; });
+    ch.style.opacity = k ? 1 - k : ''; });
   heroOtros.forEach((el, i) => { if (!el) return; const k = cl(e * 1.4 - i * .08); el.style.transform = k ? `translateY(${-k * (80 + i * 50)}px) scale(${1 - k * .08})` : ''; el.style.opacity = k ? 1 - k : ''; });
   if (iconoW) {
     const ic = iconoW.querySelector('.icono-hero'), roto = p > .02;
@@ -395,7 +402,7 @@ function animPortada() {
 const SIMB = '!<>-_\\/[]{}—=+*^?#ABCDEFXYZ0123456789⚡';
 function descifrar(el) {
   const fin = el.textContent; if (!fin) return; let f = 0; const tot = 34;
-  const cola = [...fin].map((c, i) => ({ c, ini: Math.floor(Math.random() * 12) + i * .5, fin: Math.floor(Math.random() * 14) + 12 + i * .6 }));
+  const cola = [...fin].map((c, i) => ({ c, ini: Math.floor(Math.random() * 5) + i * .3, fin: Math.floor(Math.random() * 8) + 6 + i * .35 }));
   el.style.minHeight = el.offsetHeight + 'px';
   const paso = () => {
     let out = '', listo = 0;
@@ -421,19 +428,29 @@ function prepararPiezas() {
     piezas.push({ el, x: (rnd() - .5) * (fuerte ? 360 : 80), y: 140 + rnd() * (fuerte ? 160 : 60), r: (rnd() - .5) * (fuerte ? 40 : 6), rx: fuerte ? 50 + rnd() * 30 : 12, s: fuerte ? .7 : .94 });
   });
 }
+/* medir una sola vez (sin transformaciones) para no forzar el diseño en cada cuadro */
+function medir() {
+  piezas.forEach(p => { const t = p.el.style.transform; p.el.style.transform = ''; const r = p.el.getBoundingClientRect(); p.top = r.top + scrollY; p.bot = r.bottom + scrollY; p.el.style.transform = t; });
+  if (vit) { const r = vit.getBoundingClientRect(); vit._top = r.top + scrollY; vit._h = r.height; }
+  const rh = hero.getBoundingClientRect(); hero._top = rh.top + scrollY; hero._h = rh.height;
+}
+addEventListener('load', medir);
+let roT; new ResizeObserver(() => { clearTimeout(roT); roT = setTimeout(() => { medir(); cambioMedida = true; }, 60); }).observe(document.body);
 function animPiezas() {
-  const H = vh();
+  const H = vh(), Y = scrollY;
   piezas.forEach(p => {
-    const r = p.el.getBoundingClientRect();
+    const r = { top: p.top - Y, bottom: p.bot - Y };
+    if (r.top > H + 50 && !p.el.style.transform) return;
     // entra desde abajo: 0 cuando el borde superior está en el fondo, 1 al llegar a 72% de la pantalla
     const kIn = ez(cl((H - r.top) / (H * .38)));
     // se desarma al salir por arriba
     const kOut = cl((-r.bottom + H * .12) / (H * .35));
     const k = 1 - kIn + kOut * .9;
-    if (k < .002) { if (p.el.style.transform) { p.el.style.transform = ''; p.el.style.opacity = ''; p.el.style.filter = ''; } return; }
+    if (k < .002) { if (p.el.style.transform) { p.el.style.transform = ''; p.el.style.opacity = ''; p.el.classList.remove('mov'); } return; }
+    p.el.classList.add('mov');
     const sg = kOut > 0 ? -1 : 1;
     p.el.style.transform = `perspective(1000px) translate3d(${p.x * k}px,${p.y * k * sg}px,0) rotate(${p.r * k}deg) rotateX(${p.rx * k * sg}deg) scale(${mix(1, p.s, k)})`;
-    p.el.style.opacity = 1 - k * .95; p.el.style.filter = `blur(${k * 10}px)`;
+    p.el.style.opacity = 1 - k * .95;
   });
 }
 // inclinar con el cursor + luz
@@ -445,7 +462,7 @@ document.addEventListener('pointermove', e => {
 /* ---------- 6. Vitrina de capturas en 3D ---------- */
 const vit = document.querySelector('.vitrina'), vGr = vit && vit.querySelector('.grande'), vIz = vit && vit.querySelector('.izq'), vDe = vit && vit.querySelector('.der'), vRe = vit && vit.querySelector('.reflejo');
 function animVitrina() {
-  if (!vit) return; const r = vit.getBoundingClientRect(), H = vh();
+  if (!vit || vit._top == null) return; const H = vh(), r = { top: vit._top - scrollY, height: vit._h }; if (r.top > H * 1.2 || r.top + r.height < -H * .5) return;
   const k = ez(cl((H - r.top) / (H * .85)));
   vGr.style.transform = `rotateX(${mix(58, 0, k)}deg) scale(${mix(.78, 1, k)}) translateY(${mix(60, 0, k)}px)`;
   vRe.style.backgroundPosition = `${mix(160, -60, cl((H - r.top) / (H + r.height)))}% 0`;
@@ -497,15 +514,18 @@ btn.addEventListener('pointerleave', () => btn.style.translate = '');
 
 /* ---------- bucle ---------- */
 const barra = document.getElementById('progreso'); let ult = performance.now();
+/* mientras bajas, el fondo WebGL va a 30 FPS para dejarle la GPU a la página */
+let quietoT; addEventListener('scroll', () => { if (!F) return; F.fps(30); clearTimeout(quietoT); quietoT = setTimeout(() => F.fps(60), 180); }, { passive: true });
+let ultYf = -1, cambioMedida = true; addEventListener('resize', () => cambioMedida = true);
 function frame(t) {
   const dt = Math.min(64, t - ult); ult = t;
   barra.style.transform = `scaleX(${cl(scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight))})`;
-  if (!RM) { animPortada(); animPiezas(); animVitrina(); animBanda(dt); }
+  const y = scrollY; if (!RM) { if (y !== ultYf || cambioMedida) { cambioMedida = false; ultYf = y; animPortada(); animPiezas(); animVitrina(); } animBanda(dt); }
   animChispas(); requestAnimationFrame(frame);
 }
 /* se vuelve a preparar cuando cambia el idioma */
 const pintaV1 = pinta;
-window.pinta = pinta = function () { pintaV1(); if (!RM) { prepararPortada(); prepararPiezas(); observarTitulos(); } pintarCifras(); chipB.textContent = nomF(actual); };
+window.pinta = pinta = function () { pintaV1(); if (!RM) { prepararPortada(); prepararPiezas(); observarTitulos(); } requestAnimationFrame(() => { medir(); cambioMedida = true; }); pintarCifras(); chipB.textContent = nomF(actual); };
 pinta();
 requestAnimationFrame(frame);
 })();

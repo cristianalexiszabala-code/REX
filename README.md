@@ -55,18 +55,33 @@
 
 ## 📥 Descargar
 
-1. Entra a la **[página de descarga](https://cristianalexiszabala-code.github.io/REX/)** o a **[Releases](https://github.com/cristianalexiszabala-code/REX/releases/latest)** y baja `REX_setup.exe`.
-2. Ábrelo, elige tu idioma y pulsa **Siguiente** un par de veces. Tarda menos de un minuto.
-3. ¡A jugar! REX te pregunta tu nombre y te da la bienvenida.
+Entra a la **[página de descarga](https://cristianalexiszabala-code.github.io/REX/)** (detecta tu sistema) o a **[Releases](https://github.com/cristianalexiszabala-code/REX/releases/latest)**:
 
-> [!NOTE]
-> REX está en desarrollo activo. Si todavía no ves un instalador en Releases, es porque la primera versión pública está en pruebas. Dale ⭐ **Star** y **Watch → Releases** para enterarte cuando salga.
+| Sistema | Archivo | Cómo se usa |
+|---|---|---|
+| 🪟 **Windows 10 / 11** (64 bits) | `REX_vX.Y.Z.exe` | Ábrelo y listo. |
+| 🐧 **Linux** (64 bits) | `.AppImage` o `.deb` | AppImage: dale permiso de ejecución y ábrelo. `.deb`: Ubuntu, Mint, Debian. |
+| 🤖 **Android 8+** y Android TV | `REX-android.apk` | Instálalo y permite "orígenes desconocidos". Gasta poca RAM. |
+
+Al abrirlo por primera vez, REX te pregunta tu nombre y te da la bienvenida.
 
 ### ¿Qué necesito?
 
-- Windows 10 u 11 de 64 bits.
-- Internet la primera vez (si a tu PC le falta Microsoft Edge WebView2, el instalador lo pone solo).
-- Unos 200 MB libres. **No necesitas Rust, Python ni nada más**: eso solo lo usa quien construye REX.
+- Unos 200 MB libres e internet la primera vez.
+- **No necesitas Rust, Python ni nada más**: eso solo lo usa quien construye REX.
+
+### 🧩 Programas que usa REX
+
+Todos son gratis. REX te avisa y los instala solo cuando eliges la función que los necesita.
+
+| Programa | Dónde | Para qué | ¿Obligatorio? |
+|---|---|---|---|
+| [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) | Windows | Muestra la interfaz de REX. Ya viene en Windows 11 y casi todos los Windows 10. | Sí (el instalador lo pone) |
+| [Ollama](https://ollama.com) | PC | Traducir con IA en tu propio PC, sin internet. | No: también puedes traducir con servicios en línea |
+| [Sunshine](https://app.lizardbyte.dev/Sunshine/) (LizardByte, GPL-3.0) | PC | Transmitir el juego de tu PC al celular. | Solo para jugar en el celular |
+| [Moonlight](https://moonlight-stream.org) (GPL-3.0) | Android / Android TV | Recibir el juego en el celular o la tele. REX lo conecta con Sunshine. | Solo para jugar en el celular |
+
+Sunshine y Moonlight son proyectos libres de otras personas: REX solo los descarga de sus páginas oficiales y los configura por ti.
 
 ## ❓ Preguntas frecuentes
 
