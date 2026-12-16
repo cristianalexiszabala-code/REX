@@ -487,6 +487,32 @@ struct AvanceUnity {
 
 /// Campos de texto que sirven para poner nombre a cada objeto (p. ej. "MainCharacter").
 const ETIQUETAS: &[&str] = &["characterId", "characterName", "playerName", "displayName", "id", "Id", "itemId"];
+/// Campos que apuntan a otro objeto que sí tiene nombre (p. ej. en Price for Freedom
+/// CombatCharacter.characterData → Character.characterData → GameData+Character.characterId).
+const ETIQUETAS_PUNTERO: &[&str] = &["characterData", "combatData", "character", "owner", "data"];
+
+/// Nombre legible de un objeto: su campo de texto de nombre, o el de un objeto al que apunta (hasta 3 saltos).
+#[cfg(windows)]
+fn etiqueta_de(m: &dyn Memory, obj: u64, campos: &[unity::Campo], profundidad: u32) -> Option<String> {
+    let mut b = [0u8; 8];
+    let ptr = |a: u64, b: &mut [u8; 8]| m.read(a, b).then(|| u64::from_le_bytes(*b)).filter(|p| *p > 0x10000);
+    let clase = ptr(obj, &mut b)?;
+    let de_clase = campos.iter().filter(|c| c.clase == clase);
+    for c in de_clase.clone().filter(|c| c.tipo == unity::TipoCampo::Texto && ETIQUETAS.contains(&c.nombre.as_str())) {
+        if let Some(t) = ptr(obj + c.offset as u64, &mut b).and_then(|p| unity::leer_texto_net(m, p)).filter(|t| !t.is_empty()) {
+            return Some(t);
+        }
+    }
+    if profundidad == 0 {
+        return None;
+    }
+    for c in de_clase.filter(|c| ETIQUETAS_PUNTERO.contains(&c.nombre.as_str()) && matches!(c.tipo, unity::TipoCampo::Otro(0x12) | unity::TipoCampo::Otro(0x15))) {
+        if let Some(t) = ptr(obj + c.offset as u64, &mut b).and_then(|p| etiqueta_de(m, p, campos, profundidad - 1)) {
+            return Some(t);
+        }
+    }
+    None
+}
 
 /// Busca en el juego conectado los campos con esos nombres (o los típicos: dinero, vida,
 /// experiencia…) y los objetos vivos que los tienen. Tarda unos segundos.
@@ -503,7 +529,8 @@ pub async fn unity_explorar(app: AppHandle, nombres: Option<Vec<String>>, clase:
         tauri::async_runtime::spawn_blocking(move || {
             let m = proc.as_ref() as &dyn Memory;
             let mut buscar: Vec<String> = nombres.filter(|n| !n.is_empty()).unwrap_or_else(unity::nombres_comunes);
-            buscar.extend(ETIQUETAS.iter().map(|s| s.to_string()));
+            let pedidos_nombres = buscar.clone();
+            buscar.extend(ETIQUETAS.iter().chain(ETIQUETAS_PUNTERO).map(|s| s.to_string()));
             let mut ultimo = 0u64;
             let mut av = |paso: &str, h: u64, t: u64| {
                 if h.saturating_sub(ultimo) > t / 40 || h == t {
@@ -511,12 +538,16 @@ pub async fn unity_explorar(app: AppHandle, nombres: Option<Vec<String>>, clase:
                     let _ = app2.emit("unity-avance", AvanceUnity { paso: paso.into(), hechos: h, total: t });
                 }
             };
-            let campos: Vec<unity::Campo> = unity::buscar_campos(m, &buscar, &mut av)
-                .into_iter()
-                .filter(|c| !c.estatico && clase.as_deref().is_none_or(|k| c.clase_nombre == k))
+            let todos: Vec<unity::Campo> = unity::buscar_campos(m, &buscar, &mut av).into_iter().filter(|c| !c.estatico).collect();
+            // Solo los datos pedidos (no los que sirven para poner nombre) deciden qué clases mostrar.
+            let pedidos = |c: &unity::Campo| pedidos_nombres.contains(&c.nombre);
+            let campos: Vec<unity::Campo> = todos
+                .iter()
+                .filter(|c| pedidos(c) && c.tipo.numerico() && clase.as_deref().is_none_or(|k| c.clase_nombre == k))
+                .cloned()
                 .collect();
             if campos.is_empty() {
-                return Err("No encontré esos campos. ¿Es un juego Unity y ya estás dentro de una partida?".to_string());
+                return Err("No encontré esos datos. ¿Es un juego Unity y ya estás dentro de una partida?".to_string());
             }
             let motor = format!("{:?}", campos[0].motor);
             let mut clases: Vec<(u64, unity::Motor)> = campos.iter().map(|c| (c.clase, c.motor)).collect();
@@ -527,14 +558,7 @@ pub async fn unity_explorar(app: AppHandle, nombres: Option<Vec<String>>, clase:
             for (k, lista) in &objs {
                 let de_clase: Vec<&unity::Campo> = campos.iter().filter(|c| c.clase == *k).collect();
                 for &o in lista {
-                    let etiqueta = de_clase
-                        .iter()
-                        .filter(|c| c.tipo == unity::TipoCampo::Texto && ETIQUETAS.contains(&c.nombre.as_str()))
-                        .find_map(|c| {
-                            let mut b = [0u8; 8];
-                            m.read(o + c.offset as u64, &mut b).then(|| u64::from_le_bytes(b)).and_then(|p| unity::leer_texto_net(m, p))
-                        })
-                        .unwrap_or_default();
+                    let etiqueta = if de_clase.first().is_some_and(|c| c.motor == unity::Motor::Il2cpp) { etiqueta_de(m, o, &todos, 3).unwrap_or_default() } else { String::new() };
                     for c in de_clase.iter().filter(|c| c.tipo.numerico() && c.tipo != unity::TipoCampo::Bool) {
                         let Some(v) = unity::leer_campo(m, o, c) else { continue };
                         if !v.is_finite() || v.abs() > 1e12 {

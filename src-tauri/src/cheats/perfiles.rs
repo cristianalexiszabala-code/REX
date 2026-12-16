@@ -579,6 +579,19 @@ mod pff {
         s
     }
 
+    /// Rango del Gremio de Cazadores: son etiquetas de la misión "HuntersGuild"
+    /// (QuestData HuntersGuild: SilverRank = "The player is silver rank", GoldRank = oro).
+    /// Sin etiqueta = cobre. 0 = cobre, 1 = plata, 2 = oro.
+    fn mision_gremio(e: &Value) -> Option<usize> {
+        e["quests"]["keys"].as_array()?.iter().position(|k| k.as_str() == Some("HuntersGuild"))
+    }
+
+    fn rango_gremio(e: &Value) -> Option<f64> {
+        let tags = e["quests"]["values"][mision_gremio(e)?]["tags"].as_array()?;
+        let tiene = |t: &str| tags.iter().any(|x| x.as_str() == Some(t));
+        Some(if tiene("GoldRank") { 2.0 } else if tiene("SilverRank") { 1.0 } else { 0.0 })
+    }
+
     fn personajes(e: &Value) -> Vec<(usize, String, &Value)> {
         let c = &e["characters"];
         let claves = c["keys"].as_array().cloned().unwrap_or_default();
@@ -731,6 +744,13 @@ mod pff {
                 }
             }
         }
+        if let Some(r) = rango_gremio(&g.estado) {
+            secciones.push(Seccion {
+                titulo: "🏹 Gremio de Cazadores".into(),
+                explica: "Rango en el gremio: 0 = cobre, 1 = plata, 2 = oro. Con plata se desbloquean las cacerías de plata (te saltas la misión de ascenso de los trogloditas). El juego aún no tiene contenido de oro: ponerlo no cambia nada por ahora. No toca tus misiones ni tu progreso.".into(),
+                campos: vec![campo("gremio/rango", "Rango (0 cobre · 1 plata · 2 oro)", r, 0.0, 2.0, true)],
+            });
+        }
         if let Some(d) = g.estado["timeDays"].as_f64() {
             secciones.push(Seccion {
                 titulo: "📅 Partida".into(),
@@ -806,6 +826,24 @@ mod pff {
                             "charges": ob["cargas"].as_i64().unwrap_or(-1), "quality": 1.0, "created": dia
                         }));
                         Some((0.0, n))
+                    }
+                }
+                ["gremio", "rango"] => {
+                    let antes = rango_gremio(&g.estado).ok_or("No te has unido al gremio todavía")?;
+                    let quiero = valor.round().clamp(0.0, 2.0);
+                    if (antes - quiero).abs() < 0.5 {
+                        None
+                    } else {
+                        let qi = mision_gremio(&g.estado).ok_or("Misión del gremio no encontrada")?;
+                        let tags = g.estado["quests"]["values"][qi]["tags"].as_array_mut().ok_or("Etiquetas no encontradas")?;
+                        tags.retain(|t| !matches!(t.as_str(), Some("SilverRank") | Some("GoldRank")));
+                        if quiero >= 1.0 {
+                            tags.push(Value::from("SilverRank"));
+                        }
+                        if quiero >= 2.0 {
+                            tags.push(Value::from("GoldRank"));
+                        }
+                        Some((antes, quiero))
                     }
                 }
                 ["dias"] => poner(g.estado.get_mut("timeDays"), valor, 0.0, 99_999.0),
@@ -1239,5 +1277,13 @@ mod pruebas {
         let libres_tras_comprar = nivel - (suma + 2.0) + 3.0 - 1.0;
         assert_eq!(libres_tras_comprar, 8.0, "tras gastar 2 quedan 8, no 0");
         assert!(pj["items"].as_array().unwrap().iter().any(|x| x["itemId"] == "RationPack" && x["itemStack"] == 5));
+        // Rango del gremio: cobre → plata, sin tocar nada más de la misión.
+        let r = f.secciones.iter().flat_map(|s| &s.campos).find(|c| c.clave == "gremio/rango").expect("campo de rango");
+        println!("rango = {}", r.valor);
+        let (n2, _) = aplicar(Perfil::PriceForFreedom, &b, &[("gremio/rango".to_string(), 1.0)].into(), None).unwrap();
+        let g2 = pff::Guardado::leer(&n2).unwrap();
+        let q = g2.estado["quests"]["values"].as_array().unwrap().iter().find(|q| q["questId"] == "HuntersGuild").unwrap();
+        assert!(q["tags"].as_array().unwrap().iter().any(|t| t == "SilverRank"));
+        assert!(q["tags"].as_array().unwrap().iter().any(|t| t == "Registered"));
     }
 }

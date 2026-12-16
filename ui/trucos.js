@@ -91,5 +91,6 @@ $("#uBuscar").onclick = async () => {
   $("#uBuscar").disabled = false; $("#uBarra").style.width = "0";
 };
 $("#uFiltro").oninput = uPintar;
+$("#uPreset").onchange = () => { const v = $("#uPreset").value; if (!v) return; $("#uNombres").value = v.replace(/ /g, ", "); $("#uPreset").value = ""; $("#uBuscar").click(); };
 T.event.listen("unity-avance", e => { $("#uBarra").style.width = (e.payload.hechos / Math.max(1, e.payload.total) * 100) + "%"; uMsg(e.payload.paso + "…"); });
 procesos(); estado();
