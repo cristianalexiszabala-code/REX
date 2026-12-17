@@ -157,9 +157,11 @@ impl Ain {
 
     pub fn desde_bytes(bruto: &[u8]) -> Result<Ain, String> {
         let (plano, envoltura) = if bruto.starts_with(b"AI2\0\0\0\0\0") {
-            let largo = i32_en(bruto, 8).ok_or("Archivo .ain cortado")?.max(0) as usize;
+            // El largo viene del archivo: un .ain dañado podría pedir 2 GB de golpe.
+            let largo = (i32_en(bruto, 8).ok_or("Archivo .ain cortado")?.max(0) as usize).min(256 << 20);
             let mut plano = Vec::with_capacity(largo);
             ZlibDecoder::new(bruto.get(16..).ok_or("Archivo .ain cortado")?)
+                .take(512 << 20) // ningún .ain real pasa de unos 100 MB
                 .read_to_end(&mut plano)
                 .map_err(|_| "El .ain está dañado (no se pudo descomprimir)")?;
             (plano, Envoltura::Comprimido)
@@ -576,16 +578,21 @@ pub fn aplicar(
     {
         return Err("La comprobación del .ain traducido falló; no se cambió el juego.".into());
     }
-    let mut fuentes = 0;
+    // Las fuentes se preparan antes y el .ain se escribe primero: si el juego está
+    // abierto, falla el .ain y no queda nada a medias.
+    let mut nuevas = Vec::new();
     if acentos {
         for f in &j.fuentes {
             let original = fs::read(j.copia_de(f)).map_err(|e| e.to_string())?;
-            let nueva = fuente::agregar_letras(&original)?;
-            escribir_seguro(&j.raiz.join(f), &nueva)?;
-            fuentes += 1;
+            nuevas.push((f, fuente::agregar_letras(&original)?));
         }
     }
     escribir_seguro(&j.raiz.join(&j.ain), &salida)?;
+    let mut fuentes = 0;
+    for (f, nueva) in &nuevas {
+        escribir_seguro(&j.raiz.join(f), nueva)?;
+        fuentes += 1;
+    }
     Ok(Resultado { escritos, no_caben, sin_cambio, fuentes })
 }
 

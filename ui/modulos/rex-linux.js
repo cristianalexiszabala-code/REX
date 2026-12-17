@@ -47,7 +47,7 @@
   // Aviso de una sola vez.
   const CLAVE = "rex.linux.avisoVisto";
   if (localStorage.getItem(CLAVE)) return;
-  const css = `.rxl{position:fixed;right:18px;bottom:18px;z-index:2147482000;max-width:420px;padding:16px 18px 14px;border-radius:16px;
+  const css = `.rxl{position:fixed;right:18px;bottom:18px;z-index:80;max-width:420px;padding:16px 18px 14px;border-radius:16px;
     background:rgba(18,14,30,.92);color:#f5f1ff;font:14px/1.45 system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.12);
     animation:rxlE .5s cubic-bezier(.34,1.56,.6,1)}.rxl b{font-size:15px}.rxl ul{margin:8px 0 10px 18px;padding:0}.rxl li{margin:2px 0}
     .rxl button{float:right;border:0;border-radius:10px;padding:7px 14px;background:#a970ff;color:#fff;font:inherit;cursor:pointer}
@@ -73,6 +73,8 @@
     }
     return true;
   };
-  const esperar = () => (libre() ? mostrar() : setTimeout(esperar, 2000));
+  // Primero el idioma: el aviso sale solo cuando ya se eligió (revisión v7, D1).
+  const idiomaListo = () => !!localStorage.getItem("rex-idioma-elegido");
+  const esperar = () => (idiomaListo() && libre() ? mostrar() : setTimeout(esperar, 2000));
   root.addEventListener("load", () => setTimeout(esperar, 6000));
 })(window);

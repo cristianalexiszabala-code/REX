@@ -64,11 +64,11 @@
   async function buscarActualizacion(aMano) {
     const ult = +localStorage.getItem("rex.act.ultima") || 0;
     if (!aMano && Date.now() - ult < 12 * 3600e3) return;
-    localStorage.setItem("rex.act.ultima", Date.now());
     try {
       const mia = await inv("plugin:app|version");
       const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(8000) });
       if (!r.ok) throw r.status;
+      localStorage.setItem("rex.act.ultima", Date.now()); // solo si GitHub respondió
       const rel = await r.json();
       const apk = (rel.assets || []).find(a => /\.apk$/i.test(a.name));
       const saltada = localStorage.getItem("rex.act.luego");

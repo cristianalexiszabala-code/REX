@@ -1040,7 +1040,7 @@
       super();
       this.o = Object.assign({
         escala: 3, nombre: 'Mochi', pelaje: 'tema', plataformas: '[data-rex-plataforma]',
-        zIndex: 9000, guardar: true, claveGuardado: 'rex-mascota', visible: true,
+        zIndex: 50, guardar: true, claveGuardado: 'rex-mascota', visible: true,
         margenInferior: 0, hablar: true, dormirTras: 60, personaje: 'gato', consejos: CONSEJOS, cadaConsejo: 240,
       }, opciones);
       this._cache = new Map();

@@ -163,11 +163,10 @@ async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String
             a(&v, "congelar")?,
         )?
         }),
-        "mem_leer" => j(memoria::mem_leer(
-            app.state(),
-            a(&v, "dir")?,
-            a(&v, "tipoValor")?,
-        )?),
+        "mem_leer" => j({
+            sesion_es_juego(&app)?;
+            memoria::mem_leer(app.state(), a(&v, "dir")?, a(&v, "tipoValor")?)?
+        }),
         "mem_cerrar" => j(memoria::mem_cerrar(app.state())),
         "mem_trucos" => j(memoria::mem_trucos(app.clone(), a(&v, "juego")?)),
         "mem_trucos_guardar" => j(memoria::mem_trucos_guardar(

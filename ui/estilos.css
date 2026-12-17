@@ -285,7 +285,9 @@ code.tag { font: 12px "Cascadia Mono", Consolas, monospace; padding: 0 4px; bord
 .tema:hover { transform: translateY(-3px); }
 .tema.activo { border-color: var(--accent); box-shadow: var(--glow); }
 .tema .muestra { height: 96px; position: relative; }
-.tema .nombre { padding: 10px 12px; font-weight: 700; display: flex; justify-content: space-between; }
+.tema .nombre { padding: 10px 12px; font-weight: 700; display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; white-space: normal; }
+/* La mascota se aparta cuando hay un diálogo abierto (revisión v7, D2). */
+body:has(.rxp-capa, [role="dialog"][aria-modal="true"], .rxk) .rexm-capa { opacity: 0; }
 .m-neon { background: radial-gradient(circle at 70% 30%, #3b1f6b, #120a1c 70%); }
 .m-neon::after { content: ""; position: absolute; left: 10%; right: 10%; top: 55%; height: 2px; background: #b07cff; box-shadow: 0 0 12px #b07cff; transform: rotate(-8deg); }
 .m-pop { background: #0c0c0e; }
