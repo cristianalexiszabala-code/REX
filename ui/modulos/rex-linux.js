@@ -75,6 +75,13 @@
   };
   // Primero el idioma: el aviso sale solo cuando ya se eligió (revisión v7, D1).
   const idiomaListo = () => !!localStorage.getItem("rex-idioma-elegido");
-  const esperar = () => (idiomaListo() && libre() ? mostrar() : setTimeout(esperar, 2000));
+  // Y que no haya intro, carga ni perfiles abiertos, dos veces seguidas (entre una
+  // pantalla y la siguiente hay un instante libre que no cuenta).
+  const nadaEncima = () => libre() && !document.querySelector(".rxp-capa, .rxb, .rxc");
+  let seguidas = 0;
+  const esperar = () => {
+    seguidas = idiomaListo() && nadaEncima() ? seguidas + 1 : 0;
+    if (seguidas >= 2) mostrar(); else setTimeout(esperar, 2000);
+  };
   root.addEventListener("load", () => setTimeout(esperar, 6000));
 })(window);
