@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-streaming-aprobar-pin"
+description = "Enables the streaming_aprobar_pin command without any pre-configured scope."
+commands.allow = ["streaming_aprobar_pin"]
+
+[[permission]]
+identifier = "deny-streaming-aprobar-pin"
+description = "Denies the streaming_aprobar_pin command without any pre-configured scope."
+commands.deny = ["streaming_aprobar_pin"]
