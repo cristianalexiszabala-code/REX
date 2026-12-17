@@ -4,6 +4,8 @@
 //! 4) Reintenta solo las que fallan (máx. 2 veces, luego una por una).
 //! 5) "Aplicar" escribe el juego con copia de seguridad; "Deshacer" la restaura.
 
+pub mod alicesoft;
+pub mod alicesoft_fuente;
 pub mod filtro;
 pub mod memoria;
 pub mod proteccion;
@@ -96,23 +98,52 @@ fn ruta_memoria(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir.join("memoria_traduccion.sqlite"))
 }
 
-fn data_de(carpeta: &str) -> Result<PathBuf, String> {
-    rpgmaker::carpeta_data(Path::new(carpeta))
-        .ok_or_else(|| "Por ahora REX traduce juegos RPG Maker MV y MZ (no encontré data/System.json). Los demás motores llegan pronto.".into())
+/// Un juego que REX sabe traducir.
+pub enum Juego {
+    /// RPG Maker MV/MZ: la carpeta data.
+    Rpg(PathBuf),
+    /// AliceSoft System 4 (Evenicle y su saga, Rance…): el .ain y sus fuentes.
+    Alice(alicesoft::Juego),
+}
+
+fn juego_de(carpeta: &str) -> Result<Juego, String> {
+    if let Some(data) = rpgmaker::carpeta_data(Path::new(carpeta)) {
+        return Ok(Juego::Rpg(data));
+    }
+    if let Some(j) = alicesoft::detectar(Path::new(carpeta)) {
+        return Ok(Juego::Alice(j));
+    }
+    Err("Por ahora REX traduce juegos RPG Maker MV/MZ y AliceSoft (Evenicle, Rance…). No encontré data/System.json ni un archivo .ain en esa carpeta.".into())
+}
+
+/// Todas las líneas que se pueden traducir (con repetidas).
+fn lineas(j: &Juego) -> Result<Vec<String>, String> {
+    Ok(match j {
+        Juego::Rpg(data) => rpgmaker::extraer(data)?.into_iter().map(|l| l.texto).collect(),
+        Juego::Alice(a) => a.textos()?.into_iter().filter(|t| alicesoft::traducible(t)).collect(),
+    })
 }
 
 /// Textos únicos del juego, sin repetir.
-fn textos_unicos(data: &Path) -> Result<Vec<String>, String> {
+fn textos_unicos(j: &Juego) -> Result<Vec<String>, String> {
     let mut vistos = std::collections::HashSet::new();
-    Ok(rpgmaker::extraer(data)?
+    Ok(lineas(j)?
         .into_iter()
-        .map(|l| l.texto)
         .filter(|t| vistos.insert(t.clone()))
         .collect())
 }
 
+fn hay_respaldo(j: &Juego) -> bool {
+    match j {
+        Juego::Rpg(data) => respaldo_de(data).is_dir(),
+        Juego::Alice(a) => a.tiene_respaldo(),
+    }
+}
+
 #[derive(Serialize)]
 pub struct Analisis {
+    /// "RPG Maker" o "AliceSoft" (para mostrarlo en pantalla).
+    motor: &'static str,
     lineas: usize,
     unicas: usize,
     ya_traducidas: usize,
@@ -129,19 +160,23 @@ pub async fn traduccion_analizar(
 ) -> Result<Analisis, String> {
     let mem = ruta_memoria(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let data = data_de(&carpeta)?;
-        let todas = rpgmaker::extraer(&data)?;
-        let unicas = textos_unicos(&data)?;
+        let juego = juego_de(&carpeta)?;
+        let todas = lineas(&juego)?;
+        let unicas = textos_unicos(&juego)?;
         let m = Memoria::abrir(&mem)?;
         let ya = unicas
             .iter()
             .filter(|t| m.buscar(&origen, &destino, t).is_some())
             .count();
         Ok(Analisis {
+            motor: match juego {
+                Juego::Rpg(_) => "RPG Maker",
+                Juego::Alice(_) => "AliceSoft",
+            },
             lineas: todas.len(),
             unicas: unicas.len(),
             ya_traducidas: ya,
-            respaldo: respaldo_de(&data).is_dir(),
+            respaldo: hay_respaldo(&juego),
             muestras: unicas
                 .iter()
                 .filter(|t| t.len() > 12)
@@ -227,11 +262,11 @@ async fn trabajar(
     origen: &str,
     destino: &str,
 ) -> Result<(), String> {
-    let data = data_de(carpeta)?;
+    let juego = juego_de(carpeta)?;
     let mem = Memoria::abrir(&ruta_memoria(app)?)?;
     let control = app.state::<Control>();
     conectar_consola(app);
-    traducir_juego(&data, &mem, cfg, origen, destino, &control, |p| {
+    traducir_juego(&juego, &mem, cfg, origen, destino, &control, |p| {
         let _ = app.emit("traduccion-progreso", p);
     })
     .await
@@ -258,7 +293,7 @@ async fn hasta_cancelar(control: &Control) {
 
 /// El corazón de la traducción, sin depender de la ventana (así se puede probar).
 async fn traducir_juego(
-    data: &Path,
+    juego: &Juego,
     mem: &Memoria,
     cfg: &Config,
     origen: &str,
@@ -266,7 +301,7 @@ async fn traducir_juego(
     control: &Control,
     emitir: impl Fn(Progreso),
 ) -> Result<(), String> {
-    let unicas = textos_unicos(data)?;
+    let unicas = textos_unicos(juego)?;
     let mut p = Progreso {
         total: unicas.len(),
         ..Default::default()
@@ -606,8 +641,11 @@ pub async fn traduccion_aplicar(
     let mem = ruta_memoria(&app)?;
     let (c, o, d) = (carpeta.clone(), origen.clone(), destino.clone());
     let m = tauri::async_runtime::spawn_blocking(move || {
-        let data = data_de(&carpeta)?;
-        aplicar_en(&data, &Memoria::abrir(&mem)?, &origen, &destino)
+        let m = Memoria::abrir(&mem)?;
+        match juego_de(&carpeta)? {
+            Juego::Rpg(data) => aplicar_en(&data, &m, &origen, &destino),
+            Juego::Alice(j) => aplicar_alicesoft(&j, &m, &origen, &destino),
+        }
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -622,6 +660,32 @@ pub async fn traduccion_aplicar(
         },
     );
     Ok(m)
+}
+
+fn aplicar_alicesoft(j: &alicesoft::Juego, m: &Memoria, origen: &str, destino: &str) -> Result<String, String> {
+    // Las letras con tilde se dibujan en la fuente del juego solo si el destino las usa.
+    let acentos = matches!(destino, "es" | "pt" | "fr" | "it" | "ca" | "gl");
+    let r = alicesoft::aplicar(j, &|t| m.buscar(origen, destino, t), acentos)?;
+    let mut msg = format!(
+        "Listo: {} líneas escritas en {}. El original está guardado en «{}».",
+        r.escritos,
+        j.ain,
+        alicesoft::CARPETA_RESPALDO
+    );
+    if r.fuentes > 0 {
+        msg.push_str(" También agregué á é í ó ú ñ ¿ ¡ a la letra del juego.");
+    } else if acentos {
+        msg.push_str(" No encontré la fuente (.fnl) del juego: los acentos se escribieron sin tilde.");
+    }
+    if r.no_caben > 0 {
+        msg.push_str(&format!(
+            " {} línea(s) quedaron en el idioma original porque traían caracteres que el juego no puede mostrar ({}).",
+            r.no_caben,
+            r.sin_cambio.join(", ")
+        ));
+    }
+    consola(msg.clone());
+    Ok(msg)
 }
 
 fn aplicar_en(data: &Path, m: &Memoria, origen: &str, destino: &str) -> Result<String, String> {
@@ -656,7 +720,13 @@ pub async fn traduccion_deshacer(app: AppHandle, carpeta: String) -> Result<Stri
     }
     let c = carpeta.clone();
     let m = tauri::async_runtime::spawn_blocking(move || {
-        let data = data_de(&carpeta)?;
+        let data = match juego_de(&carpeta)? {
+            Juego::Rpg(data) => data,
+            Juego::Alice(j) => {
+                alicesoft::deshacer(&j)?;
+                return Ok("El juego volvió a su idioma original.".to_string());
+            }
+        };
         let respaldo = respaldo_de(&data);
         if !respaldo.is_dir() {
             return Err("No hay copia original: este juego nunca se tradujo con REX.".to_string());
@@ -678,6 +748,21 @@ pub async fn traduccion_deshacer(app: AppHandle, carpeta: String) -> Result<Stri
         },
     );
     Ok(m)
+}
+
+/// Mete en la memoria las traducciones de un catálogo viejo (CAZU AliceSoft Translator /
+/// RuneTranslate, formato «rt-units»). Así no hay que volver a traducir lo ya hecho.
+#[tauri::command]
+pub async fn traduccion_importar_catalogo(app: AppHandle, archivo: String) -> Result<String, String> {
+    let mem = ruta_memoria(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let (o, d, pares) = alicesoft::leer_catalogo(Path::new(&archivo))?;
+        let m = Memoria::abrir(&mem)?;
+        let n = m.guardar_muchos(&o, &d, &pares, "catalogo")?;
+        Ok(format!("Importé {n} traducciones ({o} → {d}) a la memoria. Ahora «Aplicar» las usa sin volver a traducir."))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
@@ -757,7 +842,7 @@ mod pruebas {
             .unwrap();
         let ultimo = std::cell::RefCell::new(Progreso::default());
         rt.block_on(traducir_juego(
-            &data,
+            &Juego::Rpg(data.clone()),
             &m,
             &cfg,
             "en",

@@ -51,6 +51,28 @@ impl Memoria {
             .map(|_| ())
             .map_err(|e| e.to_string())
     }
+
+    /// Guarda muchas traducciones de una vez (en una sola transacción: miles por segundo).
+    pub fn guardar_muchos(
+        &self,
+        o: &str,
+        d: &str,
+        pares: &[(String, String)],
+        proveedor: &str,
+    ) -> Result<usize, String> {
+        let mut c = self.0.lock().map_err(|e| e.to_string())?;
+        let tx = c.transaction().map_err(|e| e.to_string())?;
+        {
+            let mut st = tx
+                .prepare("INSERT OR REPLACE INTO tm VALUES(?1,?2,?3,?4,?5,strftime('%s','now'))")
+                .map_err(|e| e.to_string())?;
+            for (t, tr) in pares {
+                st.execute(params![o, d, t, tr, proveedor]).map_err(|e| e.to_string())?;
+            }
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(pares.len())
+    }
 }
 
 #[cfg(test)]
@@ -65,5 +87,10 @@ mod pruebas {
         m.guardar("en", "es", "Potion", "Poción", "ollama").unwrap();
         assert_eq!(m.buscar("en", "es", "Potion").as_deref(), Some("Poción"));
         assert_eq!(m.buscar("ja", "es", "Potion"), None);
+        let n = m
+            .guardar_muchos("en", "es", &[("Sword".into(), "Espada".into()), ("Shield".into(), "Escudo".into())], "catalogo")
+            .unwrap();
+        assert_eq!(n, 2);
+        assert_eq!(m.buscar("en", "es", "Shield").as_deref(), Some("Escudo"));
     }
 }

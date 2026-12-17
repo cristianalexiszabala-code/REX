@@ -3,15 +3,14 @@
 // Carga después de app.js y usa sus funciones globales (PREF, aplicarPref, tema, jugando…).
 "use strict";
 (async () => {
-  const VERSION = "0.33.0";
+  const VERSION = "0.34.0";
   const NOVEDADES = [
-    "Intro seguida: cada fondo tiene su propia entrada con sonido",
-    "Conectar con Android: QR para usar REX y jugar los juegos del PC en el celular",
-    "Price for Freedom: puntos de habilidad que se gastan bien y más objetos",
-    "El menú de trucos ya no se queda en blanco, y el de los juegos RPG Maker funciona en los viejos",
-    "«¿Qué me falta?»: cofres y objetos que te faltan en el mapa (RPG Maker)",
-    "Historial: todo lo que REX cambió, con botón para deshacer",
-    "Pestaña de Actualizaciones con lo que trae cada versión",
+    "Traductor de juegos AliceSoft (Evenicle y su saga)",
+    "Asistente fácil de trucos por memoria: eliges qué cambiar y REX te guía (sirve en RPG Maker y Unity)",
+    "Actualizar con un clic: REX baja la versión nueva, comprueba que es la original y la abre",
+    "El teléfono se conecta de forma más segura (solo toca juegos de tu biblioteca)",
+    "Abre más rápido y gasta menos memoria (la voz se carga solo cuando habla)",
+    "Los valores congelados se sueltan solos si el juego los mueve, sin colgarlo",
   ];
   for (const [k, v] of Object.entries({ adaptable: true, sonidos: true, mascota: true, mascotaTipo: "gato", fondoCal: "auto", fondoFps: 60 }))
     if (PREF[k] === undefined) PREF[k] = v;

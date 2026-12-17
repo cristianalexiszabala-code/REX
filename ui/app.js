@@ -80,7 +80,7 @@ $("#refrescarOllama").onclick = comprobarOllama;
 /* ---------- detector de motores (real) ---------- */
 const QUE_HACER = {
   "RPG Maker MZ": "Traducción de textos JSON y edición de guardados.", "RPG Maker MV": "Traducción de textos JSON y edición de guardados.",
-  "AliceSoft": "Traducción con alice-tools y editor de guardados .asd.", "Unity": "Editor de guardados si el juego está soportado (ej. Price for Freedom).",
+  "AliceSoft": "Traducción integrada (Evenicle y su saga, Rance…), con acentos en la letra del juego.", "Unity": "Editor de guardados si el juego está soportado (ej. Price for Freedom).",
   "Unity (IL2CPP)": "Editor de guardados si el juego está soportado (ej. Price for Freedom).", "Unity (Mono)": "Traducción en vivo con XUnity.AutoTranslator (más adelante).",
   "Godot": "Traducción de textos .csv/.po/.translation y guardados (con GDRE Tools).",
   "KiriKiri": "Novela visual: traducción de escenarios .ks (con msg-tool si están cifrados).",
@@ -332,7 +332,8 @@ async function analizarTraduccion() {
   try {
     const a = await invoke("traduccion_analizar", { carpeta: trCarpeta, ...idiomas() });
     const pct = a.unicas ? Math.round(a.ya_traducidas / a.unicas * 100) : 0;
-    info.innerHTML = `<div class="chips"><span class="chip on">RPG Maker</span><span class="chip">${a.lineas.toLocaleString("es")} líneas</span><span class="chip">${a.unicas.toLocaleString("es")} textos únicos</span><span class="chip">${pct} % ya en memoria</span></div>`
+    info.innerHTML = `<div class="chips"><span class="chip on">${esc(a.motor || "RPG Maker")}</span><span class="chip">${a.lineas.toLocaleString("es")} líneas</span><span class="chip">${a.unicas.toLocaleString("es")} textos únicos</span><span class="chip">${pct} % ya en memoria</span></div>`
+      + (a.motor === "AliceSoft" ? `<p class="ayuda" style="margin-top:8px">Se traducen los diálogos. Al aplicar, REX agrega á é í ó ú ñ ¿ ¡ a la letra del juego y guarda los originales en «REX_original».</p>` : "")
       + (a.muestras.length ? `<p class="ayuda" style="margin-top:8px">Ejemplo: «${esc(a.muestras[0].slice(0, 90))}»</p>` : "");
     $("#btnAplicar").disabled = a.ya_traducidas === 0 || trCorriendo; $("#btnDeshacer").disabled = !a.respaldo;
     pintarProgreso({ total: a.unicas, hechas: a.ya_traducidas, desde_memoria: a.ya_traducidas, fallidas: 0, reintentos: 0 });
@@ -417,6 +418,12 @@ $("#trProbar").onclick = async () => {
 $("#btnAplicar").onclick = async () => {
   if (!confirm("¿Escribir la traducción en el juego?\n\nCierra el juego antes. REX guarda una copia del original y puedes deshacerlo cuando quieras.")) return;
   try { const r = await invoke("traduccion_aplicar", { carpeta: trCarpeta, ...idiomas() }); aviso(r); $("#trMsg").textContent = r; analizarTraduccion(); }
+  catch (e) { aviso(String(e), "var(--bad)"); }
+};
+$("#trImportar").onclick = async () => {
+  const archivo = await TAURI.dialog.open({ title: "Elige la traducción vieja (.json)", filters: [{ name: "Catálogo de traducción", extensions: ["json"] }] });
+  if (!archivo) return;
+  try { const r = await invoke("traduccion_importar_catalogo", { archivo }); aviso(r); $("#trMsg").textContent = r; analizarTraduccion(); }
   catch (e) { aviso(String(e), "var(--bad)"); }
 };
 $("#btnDeshacer").onclick = async () => {

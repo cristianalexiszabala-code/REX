@@ -98,6 +98,7 @@ pub fn run() {
             traduccion::traduccion_cancelar,
             traduccion::traduccion_aplicar,
             traduccion::traduccion_deshacer,
+            traduccion::traduccion_importar_catalogo,
             cheats::cheats_listar,
             cheats::cheats_leer,
             cheats::cheats_guardar,
