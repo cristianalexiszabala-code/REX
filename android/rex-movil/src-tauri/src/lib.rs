@@ -7,6 +7,7 @@
 pub mod easyrpg;
 pub mod juegos;
 mod red;
+pub mod rgss;
 mod traduccion;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -32,6 +33,9 @@ pub fn run() {
             red::buscar_pc,
             easyrpg::modulo_estado,
             easyrpg::modulo_bajar,
+            rgss::juego_preparar_xp,
+            rgss::rtp_importar,
+            rgss::rtp_lista,
             juegos::juegos_lista,
             juegos::juego_importar,
             juegos::juego_borrar,

@@ -16,16 +16,47 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 pub const MODULO: &str = "easyrpg";
-const URL: &str = "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/easyrpg-web.zip";
-/// Archivos que el reproductor necesita sí o sí.
-const NECESARIOS: &[&str] = &["index.html", "index.js", "index.wasm"];
 
-pub fn dir_modulo<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
-    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("modulos").join(MODULO))
+/// Módulos que se bajan aparte (no van dentro del APK).
+pub struct Modulo {
+    pub nombre: &'static str,
+    url: &'static str,
+    /// Archivos que tiene que traer sí o sí; el primero marca la carpeta raíz dentro del zip.
+    necesarios: &'static [&'static str],
+    titulo: &'static str,
+}
+pub const EASYRPG: Modulo = Modulo {
+    nombre: MODULO,
+    url: "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/easyrpg-web.zip",
+    necesarios: &["index.wasm", "index.html", "index.js"],
+    titulo: "EasyRPG listo: ya puedes jugar RPG Maker 2000/2003",
+};
+/// RPG Maker XP/VX/VX Ace: mkxp-z (libretro, GPL-2.0+) con Nostalgist.js (MIT). Unos 45 MB.
+pub const MKXPZ: Modulo = Modulo {
+    nombre: "mkxpz",
+    url: "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/mkxpz-web.zip",
+    necesarios: &["mkxp-z_libretro.wasm", "mkxp-z_libretro.js", "nostalgist.umd.js", "index.html"],
+    titulo: "Listo: ya puedes jugar RPG Maker XP, VX y VX Ace",
+};
+pub fn modulo(n: Option<&str>) -> &'static Modulo {
+    match n {
+        Some("mkxpz") => &MKXPZ,
+        _ => &EASYRPG,
+    }
 }
 
+pub fn dir_de<R: Runtime>(app: &AppHandle<R>, m: &Modulo) -> Result<PathBuf, String> {
+    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("modulos").join(m.nombre))
+}
+pub fn dir_modulo<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    dir_de(app, &EASYRPG)
+}
+
+pub fn listo_de(dir: &Path, m: &Modulo) -> bool {
+    m.necesarios.iter().all(|n| dir.join(n).is_file())
+}
 pub fn listo(dir: &Path) -> bool {
-    NECESARIOS.iter().all(|n| dir.join(n).is_file())
+    listo_de(dir, &EASYRPG)
 }
 
 /// Igual que gencache (formato 2): claves en minúsculas; los archivos sin extensión,
@@ -78,23 +109,25 @@ struct Avance {
 }
 
 #[tauri::command]
-pub fn modulo_estado(app: AppHandle) -> Result<bool, String> {
-    Ok(listo(&dir_modulo(&app)?))
+pub fn modulo_estado(app: AppHandle, modulo: Option<String>) -> Result<bool, String> {
+    let m = self::modulo(modulo.as_deref());
+    Ok(listo_de(&dir_de(&app, m)?, m))
 }
 
-/// Baja el reproductor una vez (con avance) y lo deja en datos de la app.
+/// Baja el módulo una vez (con avance) y lo deja en datos de la app.
 #[tauri::command]
-pub async fn modulo_bajar(app: AppHandle) -> Result<String, String> {
-    let dir = dir_modulo(&app)?;
-    if listo(&dir) {
-        return Ok("EasyRPG ya está listo".into());
+pub async fn modulo_bajar(app: AppHandle, modulo: Option<String>) -> Result<String, String> {
+    let m = self::modulo(modulo.as_deref());
+    let dir = dir_de(&app, m)?;
+    if listo_de(&dir, m) {
+        return Ok(m.titulo.into());
     }
     let mut r = reqwest::Client::new()
-        .get(URL)
+        .get(m.url)
         .send()
         .await
         .and_then(|r| r.error_for_status())
-        .map_err(|_| "No pude bajar EasyRPG (¿hay internet?).".to_string())?;
+        .map_err(|_| "No pude bajarlo (¿hay internet?).".to_string())?;
     let total = r.content_length().unwrap_or(0);
     let tmp = dir.with_extension("zip.part");
     fs::create_dir_all(dir.parent().unwrap()).map_err(|e| e.to_string())?;
@@ -106,31 +139,35 @@ pub async fn modulo_bajar(app: AppHandle) -> Result<String, String> {
         let _ = app.emit("modulo-avance", Avance { hechos, total, listo: false });
     }
     drop(f);
-    let r = instalar_zip(&tmp, &dir);
+    let r = instalar_zip_de(&tmp, &dir, m);
     let _ = fs::remove_file(&tmp);
     r?;
     let _ = app.emit("modulo-avance", Avance { hechos, total, listo: true });
-    Ok("EasyRPG listo: ya puedes jugar RPG Maker 2000/2003".into())
+    Ok(m.titulo.into())
 }
 
 /// Saca el zip en una carpeta nueva y la cambia por la vieja solo si quedó completa.
 pub fn instalar_zip(zip: &Path, dir: &Path) -> Result<(), String> {
+    instalar_zip_de(zip, dir, &EASYRPG)
+}
+pub fn instalar_zip_de(zip: &Path, dir: &Path, m: &Modulo) -> Result<(), String> {
+    let marca = m.necesarios[0];
     let nuevo = dir.with_extension("nuevo");
     let _ = fs::remove_dir_all(&nuevo);
     fs::create_dir_all(&nuevo).map_err(|e| e.to_string())?;
-    let mut z = zip::ZipArchive::new(fs::File::open(zip).map_err(|e| e.to_string())?).map_err(|_| "El archivo de EasyRPG está dañado".to_string())?;
+    let mut z = zip::ZipArchive::new(fs::File::open(zip).map_err(|e| e.to_string())?).map_err(|_| "El archivo del módulo está dañado".to_string())?;
     // La carpeta donde está index.wasm es la "raíz" del reproductor (venga o no dentro de otra).
     let mut prefijo: Option<PathBuf> = None;
     for i in 0..z.len() {
         let Ok(e) = z.by_index_raw(i) else { continue };
-        if let Some(p) = e.enclosed_name().filter(|p| p.file_name().is_some_and(|n| n == "index.wasm")) {
+        if let Some(p) = e.enclosed_name().filter(|p| p.file_name().is_some_and(|n| n == marca)) {
             let padre = p.parent().map(Path::to_path_buf).unwrap_or_default();
             if prefijo.as_ref().is_none_or(|x| padre.components().count() < x.components().count()) {
                 prefijo = Some(padre);
             }
         }
     }
-    let prefijo = prefijo.ok_or("Al archivo de EasyRPG le faltan piezas")?;
+    let prefijo = prefijo.ok_or("Al archivo del módulo le faltan piezas")?;
     for i in 0..z.len() {
         let mut e = z.by_index(i).map_err(|e| e.to_string())?;
         let Some(rel) = e.enclosed_name() else { continue };
@@ -146,9 +183,9 @@ pub fn instalar_zip(zip: &Path, dir: &Path) -> Result<(), String> {
         e.read_to_end(&mut b).map_err(|e| e.to_string())?;
         fs::write(&destino, b).map_err(|e| e.to_string())?;
     }
-    if !listo(&nuevo) {
+    if !listo_de(&nuevo, m) {
         let _ = fs::remove_dir_all(&nuevo);
-        return Err("Al archivo de EasyRPG le faltan piezas".into());
+        return Err("Al archivo del módulo le faltan piezas".into());
     }
     let _ = fs::remove_dir_all(dir);
     fs::rename(&nuevo, dir).map_err(|e| e.to_string())

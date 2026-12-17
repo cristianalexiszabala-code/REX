@@ -1,0 +1,6 @@
+Módulo de REX para RPG Maker XP / VX / VX Ace en el teléfono.
+- mkxp-z (núcleo libretro para el navegador, de white-axe/mkxp-z-libretro-emscripten): GPL-2.0 o posterior.
+  Código: https://github.com/mkxp-z/mkxp-z (pull request 255) y https://github.com/white-axe/mkxp-z-libretro-emscripten
+- Nostalgist.js 0.23.0: MIT. https://github.com/arianrhodsandlot/nostalgist
+- index.html: REX (CAZU).
+El RTP de Enterbrain/Kadokawa NO va incluido: cada jugador agrega el suyo.

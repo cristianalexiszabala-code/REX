@@ -11,7 +11,16 @@ fn main() {
     let motor = a.next().unwrap_or_else(|| "rpgmaker-mv".into());
     let j = JuegoLocal { id: "prueba".into(), nombre: "Prueba".into(), motor, carpeta: carpeta.clone(), web: carpeta, bytes: 0, agregado: 0, ultima_vez: None };
     // Tercer argumento opcional: carpeta del reproductor EasyRPG (juegos 2000/2003).
+    // XP/VX/VX Ace: tercer argumento = carpeta de mkxp-z; cuarto (opcional) = RTP .mkxpz.
     let estado = match a.next() {
+        Some(m) if rex_movil_lib::rgss::es_rgss(&j.motor) => {
+            let paquete = std::env::temp_dir().join("visor_juego.mkxpz");
+            let _ = std::fs::remove_file(&paquete);
+            rex_movil_lib::rgss::empaquetar(std::path::Path::new(&j.web), &paquete, |_, _| {}).unwrap();
+            let rtp = rex_movil_lib::rgss::rtp_del_juego(std::path::Path::new(&j.web));
+            let archivo_rtp = a.next().map(std::path::PathBuf::from);
+            Abierto::con_xp(&j, m.into(), rex_movil_lib::juegos::Xp { paquete, rtp, archivo_rtp })
+        }
         Some(m) => Abierto::con_modulo(&j, m.into()),
         None => Abierto::con(&j),
     };
@@ -23,18 +32,22 @@ fn main() {
         if r.read_line(&mut linea).is_err() { continue; }
         let ruta = linea.split_whitespace().nth(1).unwrap_or("/").to_string();
         let mut largo = 0;
+        let mut rango: Option<String> = None;
         loop {
             let mut h = String::new();
             if r.read_line(&mut h).is_err() || h.trim().is_empty() { break; }
             if let Some(v) = h.to_lowercase().strip_prefix("content-length:") { largo = v.trim().parse().unwrap_or(0); }
+            if let Some(v) = h.to_lowercase().strip_prefix("range:") { rango = Some(v.trim().to_string()); }
         }
         let mut cuerpo = vec![0; largo];
         let _ = r.read_exact(&mut cuerpo);
-        let req = tauri::http::Request::builder().uri(format!("http://x{ruta}")).body(Vec::new()).unwrap();
+        let mut req = tauri::http::Request::builder().uri(format!("http://x{ruta}"));
+        if let Some(r) = &rango { req = req.header("range", r); }
+        let req = req.body(Vec::new()).unwrap();
         let resp = atender(&estado, &req);
         let mut c = c;
-        let tipo = resp.headers().get("content-type").map(|v| v.to_str().unwrap().to_string()).unwrap_or_default();
-        let _ = write!(c, "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", resp.status(), tipo, resp.body().len());
+        let cab: String = resp.headers().iter().map(|(k, v)| format!("{}: {}\r\n", k, v.to_str().unwrap_or(""))).collect();
+        let _ = write!(c, "HTTP/1.1 {}\r\n{}Content-Length: {}\r\nConnection: close\r\n\r\n", resp.status(), cab, resp.body().len());
         let _ = c.write_all(resp.body());
     }
 }

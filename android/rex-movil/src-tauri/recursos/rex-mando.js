@@ -26,7 +26,8 @@ const TECLAS = {
 };
 const NOMBRE_TECLA = { arriba: "↑", abajo: "↓", izquierda: "←", derecha: "→", ok: "Aceptar (Enter)", cancelar: "Cancelar / Menú (Esc)", z: "Z", x: "X", c: "C", a: "A", s: "S", q: "Q (página ←)", w: "W (página →)",
   shift: "Correr (Shift)", ctrl: "Saltar texto (Ctrl)", espacio: "Espacio", pagarriba: "Re Pág", pagabajo: "Av Pág", tab: "Tab", f5: "F5", insert: "Insert", "1": "1", "2": "2", "3": "3", "4": "4", "5": "5" };
-const objetivo = () => document.activeElement && document.activeElement !== document.body ? document.activeElement : document;
+// A body (no a document): así la tecla llega también a quien escucha en body (RetroArch, XP/VX/VX Ace).
+const objetivo = () => document.activeElement || document.body || document;
 function tecla(id, tipo) {
   const t = TECLAS[id] || [id, id.length === 1 ? "Key" + id.toUpperCase() : id, id.length === 1 ? id.toUpperCase().charCodeAt(0) : 0];
   const ev = new KeyboardEvent(tipo, { key: t[0], code: t[1], keyCode: t[2], which: t[2], bubbles: true, cancelable: true, shiftKey: tipo === "keydown" && id === "shift" });
@@ -34,8 +35,10 @@ function tecla(id, tipo) {
   ev.__rex = true; objetivo().dispatchEvent(ev);
 }
 const presionadas = new Map();   // tecla -> cuántos dedos la tienen
-function bajar(id) { const n = presionadas.get(id) || 0; presionadas.set(id, n + 1); if (!n) tecla(id, "keydown"); }
-function subir(id) { const n = presionadas.get(id) || 0; if (n <= 1) { presionadas.delete(id); tecla(id, "keyup"); } else presionadas.set(id, n - 1); }
+function bajar(id) { const n = presionadas.get(id) || 0; presionadas.set(id, n + 1); if (!n) { desde.set(id, performance.now()); tecla(id, "keydown"); } }
+// Un toque muy rápido puede caer entre dos cuadros del juego y perderse: la tecla queda abajo al menos 70 ms.
+const desde = new Map();
+function subir(id) { const n = presionadas.get(id) || 0; if (n <= 1) { presionadas.delete(id); const falta = 70 - (performance.now() - (desde.get(id) || 0)); falta > 0 ? setTimeout(() => !presionadas.has(id) && tecla(id, "keyup"), falta) : tecla(id, "keyup"); } else presionadas.set(id, n - 1); }
 function soltarTodo() { [...presionadas.keys()].forEach(id => tecla(id, "keyup")); presionadas.clear(); }
 const vibrar = ms => { if (cfg.vibrar && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} };
 

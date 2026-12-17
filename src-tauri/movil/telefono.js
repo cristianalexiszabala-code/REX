@@ -16,7 +16,7 @@
 
   /* ---------------- lista ---------------- */
   let LOCALES = [];
-  const MOTOR = { "rpgmaker-mz": "RPG Maker MZ", "rpgmaker-mv": "RPG Maker MV", "rpgmaker-2k": "RPG Maker 2000/2003", tyrano: "TyranoBuilder", html: "HTML" };
+  const MOTOR = { "rpgmaker-mz": "RPG Maker MZ", "rpgmaker-mv": "RPG Maker MV", "rpgmaker-2k": "RPG Maker 2000/2003", "rpgmaker-xp": "RPG Maker XP", "rpgmaker-vx": "RPG Maker VX", "rpgmaker-vxace": "RPG Maker VX Ace", tyrano: "TyranoBuilder", html: "HTML" };
   const mb = b => (b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB");
   async function cargar() {
     try { LOCALES = await inv("juegos_lista"); } catch (e) { return aviso(String(e), true); }
@@ -44,10 +44,12 @@
       ${rpg ? '<button class="b ancho" data-a="traducir">🌐 Traducir</button>' : '<p class="ayuda">La traducción en el teléfono es para RPG Maker MV/MZ y TyranoBuilder por ahora.</p>'}
       <small>Velocidad (se nota en batería y calor)</small>
       <div class="fila">${Object.entries(MODOS).map(([k, n]) => `<button class="b${modoDe(j.id) === k ? " primario" : ""}" data-a="modo-${k}">${n}</button>`).join("")}</div>
+      ${RGSS(j.motor) ? '<button class="b ancho" data-a="rtp">🧩 Agregar RTP (si el juego lo pide)</button>' : ""}
       <button class="b peligro ancho" data-a="borrar">🗑 Borrar del teléfono</button>`, async a => {
       if (a.startsWith("modo-")) { localStorage.setItem("rex.modo." + j.id, a.slice(5)); aviso("Velocidad: " + MODOS[a.slice(5)]); return opciones(j); }
       if (a === "jugar") jugar(j.id);
       if (a === "traducir") abrirTraductor(j);
+      if (a === "rtp") agregarRTP();
       if (a === "borrar" && confirm(`¿Borrar «${j.nombre}» del teléfono? Sus partidas guardadas también se borran.`)) {
         try { await inv("juego_borrar", { id: j.id }); aviso("Borrado"); cargar(); } catch (e) { aviso(String(e), true); }
       }
@@ -106,6 +108,41 @@
     finally { $("#btnImportar").disabled = false; $("#impProg").hidden = true; }
   };
 
+  /* ---------------- RPG Maker XP / VX / VX Ace (mkxp-z), se baja una sola vez ---------------- */
+  const RGSS = m => m === "rpgmaker-xp" || m === "rpgmaker-vx" || m === "rpgmaker-vxace";
+  async function conAvance(texto, evento, fn) {
+    const b = $("#impProg"), m = $("#impMsg");
+    R.ir("telefono"); m.className = "msg"; m.textContent = texto; b.hidden = false; b.style.setProperty("--p", 0.02);
+    const fuera = await escuchar(evento, x => b.style.setProperty("--p", x.total ? x.hechos / x.total : 0.3));
+    try { const r = await fn(); m.textContent = ""; return r; }
+    catch (e) { m.className = "msg mal"; m.textContent = String(e); throw e; }
+    finally { b.hidden = true; fuera?.(); }
+  }
+  function ofrecerMkxpz(id) {
+    hoja(`<h2>Falta una pieza para este juego</h2>
+      <p class="ayuda">Los juegos de RPG Maker XP, VX y VX Ace corren con <b>mkxp-z</b> (gratis y libre). Se baja una sola vez, unos 45 MB, desde la página de REX en GitHub. Mejor con Wi-Fi.</p>
+      <p class="ayuda">Necesita un teléfono con 3 GB de RAM o más; en teléfonos más justos puede ir lento.</p>
+      <button class="b primario ancho" data-a="bajar">⬇ Bajar y jugar</button>`, async a => {
+      if (a !== "bajar") return;
+      try { aviso("✓ " + await conAvance("Bajando mkxp-z…", "modulo-avance", () => inv("modulo_bajar", { modulo: "mkxpz" }))); jugar(id); } catch {}
+    });
+  }
+  async function prepararXP(id) {
+    try { await conAvance("Preparando el juego (solo la primera vez)…", "xp-avance", () => inv("juego_preparar_xp", { id })); jugar(id); } catch {}
+  }
+  // El RTP son los gráficos y sonidos comunes de RPG Maker. Muchos juegos ya lo traen; si no, se agrega una vez.
+  function agregarRTP() {
+    hoja(`<h2>Agregar RTP</h2>
+      <p class="ayuda">Algunos juegos de XP/VX/VX Ace usan el <b>RTP</b> (gráficos y sonidos comunes de RPG Maker) que no viene dentro del juego. REX no puede incluirlo: agrégalo tú una vez y sirve para todos tus juegos.</p>
+      <p class="ayuda">En tu PC está en <b>C:\\Program Files (x86)\\Common Files\\Enterbrain\\</b> (carpetas RGSS, RGSS2 o RGSS3). Comprime la carpeta <b>Standard</b>, <b>RPGVX</b> o <b>RPGVXAce</b> en un .zip y pásalo al teléfono.</p>
+      <button class="b primario ancho" data-a="elegir">📁 Elegir el .zip del RTP</button>`, async a => {
+      if (a !== "elegir") return;
+      let ruta; try { ruta = await inv("plugin:dialog|open", { options: { multiple: false, directory: false, filters: [] } }); } catch (e) { return aviso(String(e), true); }
+      if (!ruta) return;
+      try { aviso("✓ RTP «" + await conAvance("Guardando el RTP…", "nada", () => inv("rtp_importar", { ruta: typeof ruta === "string" ? ruta : ruta.path })) + "» listo"); } catch {}
+    });
+  }
+
   /* ---------------- EasyRPG (RPG Maker 2000/2003), se baja una sola vez ---------------- */
   function ofrecerEasyRPG(id) {
     hoja(`<h2>Falta una pieza para este juego</h2>
@@ -126,7 +163,20 @@
   async function jugar(id) {
     let url;
     try { url = await inv("juego_abrir", { id }); }
-    catch (e) { return String(e) === "FALTA_EASYRPG" ? ofrecerEasyRPG(id) : aviso(String(e), true); }
+    catch (e) {
+      const m = String(e);
+      if (m === "FALTA_EASYRPG") return ofrecerEasyRPG(id);
+      if (m === "FALTA_MKXPZ") return ofrecerMkxpz(id);
+      if (m === "PREPARAR_XP") return prepararXP(id);
+      return aviso(m, true);
+    }
+    // XP/VX/VX Ace necesita la página "aislada" (memoria compartida): se abre a pantalla completa,
+    // fuera del visor. El botón atrás de Android o ✕ vuelve a REX.
+    if (LOCALES.find(x => x.id === id && RGSS(x.motor))) {
+      try { await document.documentElement.requestFullscreen?.(); await screen.orientation?.lock?.("landscape"); } catch {}
+      location.href = url + "?modo=" + modoDe(id);
+      return;
+    }
     enJuego = id; origenJuego = new URL(url).origin;
     // El fondo animado y la app se detienen mientras juegas (menos batería y RAM).
     document.body.classList.add("jugando");

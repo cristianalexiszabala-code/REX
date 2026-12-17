@@ -146,3 +146,33 @@ jobs:
           (cd paquete && zip -9 -r ../easyrpg-web.zip .)
           sha256sum easyrpg-web.zip
           gh release upload "$GITHUB_REF_NAME" "easyrpg-web.zip#EasyRPG Player web (lo baja REX en el teléfono)" --clobber
+
+      # RPG Maker XP/VX/VX Ace en el teléfono: mkxp-z (libretro, GPL-2.0+) + Nostalgist.js (MIT).
+      # Tampoco va dentro del APK (unos 45 MB): la app lo baja una vez (mkxpz-web.zip).
+      # Versiones fijas, comprobadas con SHA-256: si cambian en el origen, el paso falla en vez de subir algo distinto.
+      - name: Preparar mkxp-z (web) para la Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p mkxpz/paquete && cd mkxpz
+          base=https://white-axe.github.io/mkxp-z-libretro-emscripten/nostalgist-knight-blade-howling-of-kerberos
+          curl -fsSL -o paquete/mkxp-z_libretro.js "$base/mkxp-z_libretro.js"
+          curl -fsSL -o paquete/mkxp-z_libretro.wasm "$base/mkxp-z_libretro.wasm"
+          curl -fsSL -o nostalgist.tgz https://registry.npmjs.org/nostalgist/-/nostalgist-0.23.0.tgz
+          tar xzf nostalgist.tgz
+          cp package/dist/nostalgist.umd.js paquete/
+          cp package/license paquete/LICENSE-Nostalgist.txt
+          cat > sumas.txt <<'SUMAS'
+          a11c37254e375047eb67b0feb88c6a98102d4ef2d8a7bda227b5e43154e51448  paquete/mkxp-z_libretro.js
+          bb9b8ec2ae51638cfa3701abfc732d869874eedda62caa87d2ec8facd961c5b9  paquete/mkxp-z_libretro.wasm
+          37ad8729399fa8164cf818932dc856c9cbcb243613866518d48020fe5025d9e1  paquete/nostalgist.umd.js
+          SUMAS
+          sed -i 's/^ *//' sumas.txt
+          sha256sum -c sumas.txt
+          curl -fsSL -o paquete/LICENSE-mkxp-z.txt https://raw.githubusercontent.com/mkxp-z/mkxp-z/dev/COPYING
+          cp ../android/modulos/mkxpz/index.html ../android/modulos/mkxpz/LEEME.txt paquete/
+          (cd paquete && zip -9 -r ../mkxpz-web.zip .)
+          sha256sum mkxpz-web.zip
+          gh release upload "$GITHUB_REF_NAME" "mkxpz-web.zip#mkxp-z web para RPG Maker XP/VX/VX Ace (lo baja REX en el teléfono)" --clobber

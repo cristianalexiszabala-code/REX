@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>REX · RPG Maker XP/VX/VX Ace</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none}
+canvas{width:100%!important;height:100%!important;display:block;object-fit:contain}
+#estado{position:fixed;inset:0;display:grid;place-items:center;color:#e9e0ff;font:16px system-ui,sans-serif;text-align:center;padding:24px;background:radial-gradient(circle at 50% 40%,#2a1f6b,#07050d 70%);z-index:5}
+#estado[hidden]{display:none}#estado b{display:block;font-size:22px;margin-bottom:8px}#estado small{display:block;opacity:.7;margin-top:10px;line-height:1.4}
+#salir{position:fixed;right:calc(8px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));z-index:6;width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(10,7,18,.45);color:#fff;font-size:18px;opacity:.45}</style>
+</head><body>
+<div id="estado"><div><b>RPG Maker XP · VX · VX Ace</b><span id="texto">Cargando el juego…</span><small id="nota"></small></div></div>
+<button id="salir" title="Salir del juego">✕</button>
+<canvas id="lienzo"></canvas>
+<script src="nostalgist.umd.js"></script>
+<script>
+// REX en el teléfono · RPG Maker XP/VX/VX Ace con mkxp-z (núcleo libretro, GPL-2.0+)
+// a través de Nostalgist.js (MIT). Las partidas quedan guardadas en el teléfono (IndexedDB).
+// Firmado: CAZU
+(async () => {
+  const $ = id => document.getElementById(id);
+  const decir = (t, nota) => { $("texto").textContent = t; $("nota").textContent = nota || ""; $("estado").hidden = !t; };
+  const salir = () => { try { history.length > 1 ? history.back() : location.replace("about:blank"); } catch (e) {} };
+  $("salir").onclick = () => { if (confirm("¿Salir del juego? Guarda antes en el juego si no lo has hecho.")) salir(); };
+  try {
+    if (!self.crossOriginIsolated) throw new Error("este teléfono no deja usar memoria compartida (falta aislamiento COOP/COEP). Actualiza «Android System WebView» en Google Play.");
+    const info = await fetch("__rex/xp.json").then(r => r.json()).catch(() => ({}));
+    decir("Leyendo el juego…", info.mb ? `${info.mb} MB` : "");
+    // Por trozos de 16 MB: así la app no tiene que cargar el juego entero de una vez.
+    const bajar = async (url, que) => {
+      const T = 16 << 20;
+      let r = await fetch(url, { headers: { Range: `bytes=0-${T - 1}` } });
+      if (r.status === 404) throw new Error("no encontré " + url);
+      if (r.status !== 206) return r.blob();
+      const total = +((r.headers.get("Content-Range") || "").split("/")[1] || 0);
+      const partes = [await r.blob()];
+      for (let i = T; i < total; i += T) {
+        decir(que, `${Math.round(i / total * 100)} % de ${Math.round(total / 1048576)} MB`);
+        r = await fetch(url, { headers: { Range: `bytes=${i}-${Math.min(i + T, total) - 1}` } });
+        if (r.status !== 206) throw new Error("se cortó la lectura del juego");
+        partes.push(await r.blob());
+      }
+      return new Blob(partes);
+    };
+    const datos = await bajar("juego.mkxpz", "Leyendo el juego…");
+    let rtp = null;
+    if (info.rtp && info.rtp_listo) rtp = await bajar("rtp.mkxpz", "Leyendo el RTP…").catch(() => null);
+    // El sonido solo arranca después de tocar la pantalla.
+    if (!navigator.userActivation || !navigator.userActivation.hasBeenActive) {
+      decir("Toca la pantalla para empezar", info.rtp && !info.rtp_listo ? `Este juego usa el RTP «${info.rtp}». Si sale un aviso de archivo que falta, agrégalo en REX › Teléfono.` : "");
+      await new Promise(ok => { const ev = ["pointerdown", "keydown", "touchend"]; const f = () => { ev.forEach(e => removeEventListener(e, f, true)); ok(); }; ev.forEach(e => addEventListener(e, f, true)); });
+    }
+    decir("Arrancando el motor…", "La primera vez tarda un poco más.");
+    const saves = "/nostalgist/persistent/saves/" + (info.id || "juego"), states = "/nostalgist/persistent/states/" + (info.id || "juego");
+    window.REX_JUEGO_XP = await Nostalgist.launch({
+      core: { name: "mkxp-z", js: new URL("mkxp-z_libretro.js", location.href).href, wasm: new URL("mkxp-z_libretro.wasm", location.href).href },
+      rom: { fileName: "juego.mkxpz", fileContent: datos },
+      bios: rtp ? { fileName: "RTP.mkxpz", fileContent: rtp } : undefined,
+      element: $("lienzo"),
+      respondToGlobalEvents: true,
+      retroarchConfig: {
+        savefile_directory: saves, savestate_directory: states, system_directory: "/home/web_user/retroarch/userdata/system",
+        log_verbosity: false, video_vsync: true, rewind_enable: false, input_menu_toggle: "nul", input_exit_emulator: "nul",
+        // Las mismas teclas que mandan los botones táctiles de REX.
+        input_player1_a: "enter", input_player1_b: "escape", input_player1_x: "shift", input_player1_y: "a",
+        input_player1_l: "q", input_player1_r: "w", input_player1_start: "alt", input_player1_select: "s",
+      },
+      retroarchCoreConfig: { "mkxp-z_saveStateSize": "256" },
+      beforeLaunch: async n => {
+        const FS = n.getEmscriptenFS(), sis = "/home/web_user/retroarch/userdata/system";
+        if (rtp) { FS.mkdirTree(sis + "/mkxp-z/RTP"); FS.rename(sis + "/RTP.mkxpz", sis + "/mkxp-z/RTP/" + info.rtp + ".mkxpz"); }
+        if (FS.filesystems && FS.filesystems.IDBFS) {
+          FS.mkdirTree(saves); FS.mkdirTree(states);
+          FS.mount(FS.filesystems.IDBFS, { autoPersist: true }, saves);
+          FS.mount(FS.filesystems.IDBFS, { autoPersist: true }, states);
+          await new Promise((ok, mal) => FS.syncfs(true, e => (e ? mal(e) : ok())));
+        }
+      },
+    });
+    decir("");
+    // Al irse a segundo plano: pausa (menos batería).
+    document.addEventListener("visibilitychange", () => { try { document.hidden ? REX_JUEGO_XP.pause() : REX_JUEGO_XP.resume(); } catch (e) {} });
+  } catch (e) {
+    console.error(e);
+    decir("No se pudo abrir: " + (e && e.message || e), "Toca ✕ para volver.");
+  }
+})();
+</script>
+</body></html>

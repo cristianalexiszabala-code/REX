@@ -102,7 +102,9 @@ pub fn detectar(raiz: &Path) -> Result<(String, PathBuf), String> {
         })
     });
     if rgss || hay("Data/Scripts.rvdata2") || hay("Data/Scripts.rxdata") || hay("Data/Scripts.rvdata") {
-        return Err("Es RPG Maker XP/VX/VX Ace: aún no corre dentro de REX en el teléfono (llegará como módulo aparte).".into());
+        // Corre con mkxp-z (módulo aparte que se baja una vez).
+        let m = crate::rgss::motor(raiz).unwrap_or("rpgmaker-xp");
+        return Ok((m.into(), raiz.to_path_buf()));
     }
     if hay("renpy") || hay("game/script.rpyc") {
         return Err("Es Ren'Py: aún no corre dentro de REX en el teléfono (llegará como módulo aparte).".into());
@@ -113,7 +115,7 @@ pub fn detectar(raiz: &Path) -> Result<(String, PathBuf), String> {
     if hay("www/index.html") {
         return Ok(("html".into(), raiz.join("www")));
     }
-    Err("No reconocí el juego. REX en el teléfono abre RPG Maker MV/MZ, TyranoBuilder y juegos HTML.".into())
+    Err("No reconocí el juego. REX en el teléfono abre RPG Maker 2000/2003, XP, VX, VX Ace, MV y MZ, TyranoBuilder y juegos HTML.".into())
 }
 
 fn nombre_de(raiz: &Path, web: &Path, respaldo: &str) -> String {
@@ -178,7 +180,7 @@ struct Avance {
     fase: &'static str,
 }
 
-fn abrir_origen<R: Runtime>(app: &AppHandle<R>, ruta: &str) -> Result<fs::File, String> {
+pub(crate) fn abrir_origen<R: Runtime>(app: &AppHandle<R>, ruta: &str) -> Result<fs::File, String> {
     // En Android el selector de archivos da direcciones "content://": las abre el plugin fs.
     if ruta.starts_with("content://") || ruta.starts_with("file://") {
         use tauri_plugin_fs::{FsExt, OpenOptions};
@@ -353,8 +355,16 @@ pub async fn juego_borrar(app: AppHandle, estado: tauri::State<'_, Abierto>, id:
     let j = leer_meta(&dir, &id)?;
     *estado.0.lock().unwrap() = None;
     fs::remove_file(meta(&dir, &id)).map_err(|e| e.to_string())?;
+    if let Ok(p) = crate::rgss::cache_juego(&app, &id) {
+        let _ = fs::remove_file(p);
+    }
     let c = PathBuf::from(j.carpeta);
     tauri::async_runtime::spawn_blocking(move || fs::remove_dir_all(c)).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
+}
+
+/// Datos guardados de un juego importado.
+pub(crate) fn buscar_juego<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<JuegoLocal, String> {
+    leer_meta(&dir_juegos(app)?, id)
 }
 
 /// Prepara el juego para jugar y devuelve la dirección que se abre en el visor.
@@ -372,6 +382,20 @@ pub fn juego_abrir(app: AppHandle, estado: tauri::State<'_, Abierto>, id: String
             return Err("FALTA_EASYRPG".into());
         }
         servido.modulo = Some(m);
+    }
+    if crate::rgss::es_rgss(&j.motor) {
+        let m = crate::easyrpg::dir_de(&app, &crate::easyrpg::MKXPZ)?;
+        if !crate::easyrpg::listo_de(&m, &crate::easyrpg::MKXPZ) {
+            return Err("FALTA_MKXPZ".into());
+        }
+        let paquete = crate::rgss::cache_juego(&app, &j.id)?;
+        if !paquete.is_file() {
+            return Err("PREPARAR_XP".into());
+        }
+        let rtp = crate::rgss::rtp_del_juego(Path::new(&j.web));
+        let archivo_rtp = rtp.as_ref().map(|n| crate::rgss::dir_rtp(&app).map(|d| d.join(format!("{n}.mkxpz")))).transpose()?.filter(|p| p.is_file());
+        servido.modulo = Some(m);
+        servido.xp = Some(Xp { paquete, rtp, archivo_rtp });
     }
     *estado.0.lock().unwrap() = Some(servido);
     Ok(format!("{}/{}/index.html", base_url(), j.id))
@@ -427,19 +451,27 @@ pub fn base_url() -> &'static str {
     }
 }
 
+pub struct Xp {
+    pub paquete: PathBuf,
+    pub rtp: Option<String>,
+    pub archivo_rtp: Option<PathBuf>,
+}
+
 pub struct JuegoServido {
     id: String,
     web: PathBuf,
     motor: String,
     /// Carpeta del reproductor que necesita el motor (EasyRPG para 2000/2003).
     modulo: Option<PathBuf>,
+    /// RPG Maker XP/VX/VX Ace (mkxp-z): el juego empaquetado y su RTP.
+    xp: Option<Xp>,
     /// nombre en minúsculas → ruta real (se llena la primera vez que un archivo no aparece).
     indice: Option<HashMap<String, PathBuf>>,
 }
 
 impl JuegoServido {
     fn nuevo(j: &JuegoLocal) -> Self {
-        Self { id: j.id.clone(), web: PathBuf::from(&j.web), motor: j.motor.clone(), modulo: None, indice: None }
+        Self { id: j.id.clone(), web: PathBuf::from(&j.web), motor: j.motor.clone(), modulo: None, xp: None, indice: None }
     }
 
     /// Windows no distingue mayúsculas y Android sí: muchos juegos piden "Actor1.png" y el archivo es "actor1.png".
@@ -497,6 +529,14 @@ impl Abierto {
     pub fn con_modulo(j: &JuegoLocal, modulo: PathBuf) -> Self {
         let mut s = JuegoServido::nuevo(j);
         s.modulo = Some(modulo);
+        Self(Mutex::new(Some(s)))
+    }
+
+    /// Para pruebas: un juego XP/VX/VX Ace con mkxp-z en `modulo`.
+    pub fn con_xp(j: &JuegoLocal, modulo: PathBuf, xp: Xp) -> Self {
+        let mut s = JuegoServido::nuevo(j);
+        s.modulo = Some(modulo);
+        s.xp = Some(xp);
         Self(Mutex::new(Some(s)))
     }
 }
@@ -558,6 +598,19 @@ fn inyectar(html: &str, id: &str, motor: &str) -> String {
 }
 
 pub fn atender(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    let aislar = estado.0.lock().unwrap().as_ref().is_some_and(|j| j.xp.is_some());
+    let mut r = atender_sin_cabeceras(estado, req);
+    if aislar {
+        // mkxp-z usa memoria compartida (hilos): el navegador solo la da con la página "aislada".
+        let h = r.headers_mut();
+        h.insert("Cross-Origin-Opener-Policy", header::HeaderValue::from_static("same-origin"));
+        h.insert("Cross-Origin-Embedder-Policy", header::HeaderValue::from_static("require-corp"));
+        h.insert("Cross-Origin-Resource-Policy", header::HeaderValue::from_static("same-origin"));
+    }
+    r
+}
+
+fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let ruta = percent_decode(req.uri().path());
     let mut partes = ruta.trim_start_matches('/').splitn(2, '/');
     let (id, rel) = (partes.next().unwrap_or(""), partes.next().unwrap_or("index.html"));
@@ -594,6 +647,36 @@ pub fn atender(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     }
     let rel = if rel.is_empty() { "index.html" } else { rel };
     // RPG Maker 2000/2003: el reproductor EasyRPG en la raíz y el juego en games/default/.
+    if let (Some(m), Some(x)) = (j.modulo.clone(), j.xp.as_ref()) {
+        match rel {
+            "juego.mkxpz" => {
+                let p = x.paquete.clone();
+                drop(g);
+                return servir_archivo(&p, rel, req);
+            }
+            "rtp.mkxpz" => {
+                let Some(p) = x.archivo_rtp.clone() else { return respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]) };
+                drop(g);
+                return servir_archivo(&p, rel, req);
+            }
+            "__rex/xp.json" => {
+                let mb = fs::metadata(&x.paquete).map(|m| m.len() / 1_048_576).unwrap_or(0);
+                let v = serde_json::json!({"id": j.id, "motor": j.motor, "rtp": x.rtp, "rtp_listo": x.archivo_rtp.is_some(), "mb": mb});
+                return respuesta(StatusCode::OK, tipo("x.json"), v.to_string().into_bytes());
+            }
+            _ => {}
+        }
+        let p = m.join(rel);
+        if !p.is_file() {
+            return respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]);
+        }
+        if rel == "index.html" {
+            let html = fs::read_to_string(&p).unwrap_or_default();
+            return respuesta(StatusCode::OK, tipo(rel), inyectar(&html, &j.id, &j.motor).into_bytes());
+        }
+        drop(g);
+        return servir_archivo(&p, rel, req);
+    }
     if let Some(m) = j.modulo.clone() {
         if let Some(sub) = rel.strip_prefix("games/default/") {
             if sub == "index.json" {
