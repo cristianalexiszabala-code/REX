@@ -155,6 +155,7 @@
     mostrarBotones();
     if (v === "menu") alJuego({ op: "menu" });
     if (v === "atras") alJuego({ op: "atras" });
+    if (v === "mando") alJuego({ op: "mando", accion: "editar" });
     if (v === "salir") { if (confirm("¿Salir del juego? Guarda antes en el juego si no lo has hecho.")) history.back(); }
   });
   // Botón atrás de Android: primero intenta "cancelar" en el juego; si se pulsa dos veces seguidas, sale.
@@ -180,6 +181,12 @@
     if (d.op === "salir") history.back();
     if (d.op === "aviso") aviso(d.texto);
     if (d.op === "error") console.warn("[juego]", d.texto);
+    // Los botones táctiles: se guardan aquí para que todos los juegos usen las mismas configuraciones.
+    if (d.op === "mando" && d.cfg) try { localStorage.setItem("rex.mando", JSON.stringify(d.cfg)); } catch {}
+  });
+  $("#juegoMarco").addEventListener("load", () => {
+    const c = localStorage.getItem("rex.mando");
+    if (enJuego && c) setTimeout(() => alJuego({ op: "mando", accion: "importar", valor: c }), 300);
   });
 
   /* ---------------- traducir en el teléfono ---------------- */

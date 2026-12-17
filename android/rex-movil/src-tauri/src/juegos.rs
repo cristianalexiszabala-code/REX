@@ -21,6 +21,8 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 const SHIM: &str = include_str!("../recursos/rex-shim.js");
 const FIN: &str = include_str!("../recursos/rex-fin.js");
 const MENU: &str = include_str!("../recursos/REX_Menu.js");
+/// Botones táctiles configurables (hechos por el hilo de diseño).
+const MANDO: &str = include_str!("../recursos/rex-mando.js");
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct JuegoLocal {
@@ -537,7 +539,7 @@ fn respuesta(codigo: StatusCode, tipo: &str, cuerpo: Vec<u8>) -> Response<Vec<u8
 /// Mete los ayudantes de REX en index.html: el shim antes que todo y el menú al final.
 fn inyectar(html: &str, id: &str, motor: &str) -> String {
     let es_rpg = motor.starts_with("rpgmaker");
-    let cab = format!(r#"<script src="/{id}/__rex/shim.js"></script>"#);
+    let cab = format!(r#"<script src="/{id}/__rex/shim.js"></script><script src="/{id}/__rex/mando.js" defer></script>"#);
     // Las partidas y el menú de trucos ya NO van al final de index.html: en RPG Maker MZ
     // el motor lo carga main.js después, y SceneManager todavía no existía (error en v0.33.0).
     // Ahora van dentro de shim.js y se activan solos cuando el motor termina de cargar.
@@ -578,6 +580,7 @@ pub fn atender(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
             let datos = format!("window.REX_JUEGO={};window.REX_PARTIDAS={};\n{extra}{SHIM}", serde_json::json!({"id": j.id, "motor": j.motor}), j.partidas());
             return respuesta(StatusCode::OK, tipo("x.js"), datos.into_bytes());
         }
+        "__rex/mando.js" => return respuesta(StatusCode::OK, tipo("x.js"), MANDO.as_bytes().to_vec()),
         "__rex/fin.js" => return respuesta(StatusCode::OK, tipo("x.js"), FIN.as_bytes().to_vec()),
         "__rex/menu.js" => {
             // Igual que el menú Insert del PC, más una forma de abrirlo con el botón flotante.

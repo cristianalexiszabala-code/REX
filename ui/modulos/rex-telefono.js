@@ -30,6 +30,14 @@
           <button class="boton ${i.encendido ? "sec" : ""}" data-a="${i.encendido ? "apagar" : "encender"}">${i.encendido ? "Apagar" : "Encender"}</button></div>
         <p class="ayuda">Solo funciona en el Wi-Fi de tu casa. Cada teléfono necesita el PIN una vez. REX nunca abre nada a internet.</p>
         <p class="ayuda">⚠️ Úsalo solo en tu Wi-Fi de casa, no en Wi-Fi públicos o compartidos. El PIN cambia cada 5 minutos y un teléfono que no se usa en 30 días se olvida solo.</p>
+        <details class="qr" style="display:block"><summary><b>📋 Qué tienes que descargar</b> <small>(todo gratis)</small></summary>
+          <p class="ayuda" style="margin-top:6px"><b>En el teléfono o la tele:</b><br>
+          • <b>App REX</b> (archivo REX-android.apk de la página de REX en GitHub, sección Releases). O sin instalar nada: abre en el navegador del teléfono la dirección de abajo.<br>
+          • <b>Moonlight</b> (Google Play, también en Android TV) para ver y jugar en vivo los juegos del PC.<br>
+          <b>En este PC:</b><br>
+          • <b>Sunshine</b>: REX lo instala con el botón «Preparar el PC». Windows pedirá permiso.<br>
+          • Opcional: <b>Ollama</b> (ollama.com) si quieres traducir en el teléfono gratis usando la IA del PC.<br>
+          • Los juegos de RPG Maker 2000/2003 en el teléfono usan <b>EasyRPG</b>: la app lo baja sola la primera vez (unos MB).</p></details>
         ${i.encendido ? `
         <div class="qr">${i.qr_svg || ""}
           <div><small>Escanéalo con la cámara del teléfono o escribe en la app:</small>

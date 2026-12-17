@@ -70,6 +70,7 @@
         <p class="ayuda">Conecta REX del PC para usar sus trucos, partidas y traducciones desde aquí.</p>
         <button class="b" id="btnIrConectar">Conectar con mi PC</button>
       </div>
+      <button class="b ancho" id="btnNecesito" style="opacity:.75">📋 Qué necesito descargar</button>
       <button class="b ancho" id="btnBuscarAct" style="opacity:.75">🔄 Buscar versión nueva de REX</button>
     </section>
 
@@ -119,7 +120,12 @@
           <button class="b primario" id="btnVer">📺 Ver el juego aquí</button>
           <button class="b" data-ir="trucos">⚡ Trucos</button>
         </div>
-        <p class="ayuda" id="ayudaVer">El juego se ve en el teléfono o la tele con Moonlight (gratis). REX te ayuda a dejarlo listo.</p>
+        <p class="ayuda" id="ayudaVer">El juego se ve en el teléfono o la tele con Moonlight (gratis). REX te ayuda a dejarlo listo. <a href="#" id="lnkNecesito">¿Qué necesito?</a></p>
+      </div>
+      <div class="tarjeta" id="tarjetaNecesitas" hidden>
+        <div class="fila"><b style="flex:1">📋 Lo que necesitas descargar</b><button class="b" id="btnNecesitasCerrar" title="Ocultar">✕</button></div>
+        <div id="listaNecesitas" class="lista"></div>
+        <p class="ayuda">Todo es gratis. Puedes verlo otra vez con «¿Qué necesito?».</p>
       </div>
       <h3>Seguir jugando</h3>
       <div class="carrusel" id="recientes"></div>
@@ -222,6 +228,7 @@
   <iframe id="juegoMarco" title="Juego" allow="autoplay; fullscreen; gamepad"></iframe>
   <div id="visorBotones">
     <button class="flot" data-v="menu" title="Menú de trucos de REX">⚡</button>
+    <button class="flot" data-v="mando" title="Editar los botones táctiles">🎮</button>
     <button class="flot" data-v="atras" title="Atrás / menú del juego">↩</button>
     <button class="flot" data-v="salir" title="Salir del juego">✕</button>
   </div>

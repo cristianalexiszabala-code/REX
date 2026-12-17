@@ -285,6 +285,54 @@ const abrirMoonlight = () => {
   location.href = "intent://#Intent;package=com.limelight;S.browser_fallback_url=" +
     encodeURIComponent("https://play.google.com/store/apps/details?id=com.limelight") + ";end";
 };
+/* ---------------- qué tiene que descargar el jugador ---------------- */
+// Lista clara de lo que falta (todo gratis), con su botón. Se ve en Jugar hasta que esté todo
+// y siempre desde «¿Qué necesito?». Moonlight no se puede detectar desde aquí: cuenta como listo
+// si el PC ya tiene este teléfono emparejado o si el jugador marca «Ya lo tengo».
+const RELEASES = "https://github.com/cristianalexiszabala-code/REX/releases/latest";
+const abrirWeb = url => (TAURI ? TAURI.core.invoke("plugin:opener|open_url", { url }).catch(() => (location.href = url)) : window.open(url, "_blank", "noopener"));
+async function necesidades() {
+  let s = null;
+  if (PC?.llave) try { s = await invoke("streaming_estado", {}, { tiempo: 8000 }); } catch {}
+  const ml = !!s?.telefonos?.length || localStorage.getItem("rex.tengo.moonlight") === "1";
+  return [
+    { id: "rex", ok: EN_APK ? true : null, t: "App REX en este teléfono", d: EN_APK ? "Ya la tienes." : "Opcional: el APK de REX (página de REX en GitHub, Releases) funciona también sin el PC.", b: EN_APK ? "" : "Descargar", url: RELEASES },
+    { id: "pc", ok: !!PC?.llave, t: "REX en tu PC, conectado", d: "Abre REX en el PC › Ajustes › Teléfono › Encender, y escanea el QR o escribe el PIN.", b: PC?.llave ? "" : "Conectar", acc: () => mostrarConectar() },
+    { id: "sun", ok: !!s?.cuenta, t: "Sunshine en el PC", d: s?.cuenta ? "Listo." : (s?.mensaje ? s.mensaje + " " : "") + "REX lo instala: en el PC, Ajustes › Teléfono › «Preparar el PC». Windows pedirá permiso.", b: "" },
+    { id: "ml", ok: ml, t: "Moonlight en el teléfono o la tele", d: "Para ver y jugar en vivo los juegos del PC. Está en Google Play, también para Android TV.", b: ml ? "" : "Instalar", acc: abrirMoonlight, ya: !ml },
+    { id: "ollama", ok: null, t: "Ollama en el PC (opcional)", d: "Solo si quieres traducir en el teléfono gratis con la IA de tu PC. Se baja de ollama.com.", b: "" },
+    { id: "erpg", ok: null, t: "EasyRPG (automático)", d: "Para juegos de RPG Maker 2000/2003 en el teléfono. La app lo baja sola la primera vez que abres uno.", b: "" },
+  ];
+}
+const filaNecesidad = n => `<div class="tarjeta" data-n="${n.id}" style="margin:6px 0"><div class="fila"><span style="flex:1">${n.ok === true ? "✅" : n.ok === false ? "⬇️" : "ℹ️"} <b>${esc(n.t)}</b></span>
+  ${n.b ? `<button class="b primario" data-n-b="${n.id}">${esc(n.b)}</button>` : ""}${n.ya ? `<button class="b" data-n-ya="${n.id}">Ya lo tengo</button>` : ""}</div>
+  ${n.ok === true ? "" : `<p class="ayuda">${esc(n.d)}</p>`}</div>`;
+function accionesNecesidad(caja, lista, alCambiar) {
+  caja.onclick = e => {
+    const b = e.target.closest("[data-n-b]")?.dataset.nB, y = e.target.closest("[data-n-ya]")?.dataset.nYa;
+    const n = lista.find(x => x.id === (b || y)); if (!n) return;
+    if (y === "ml") { localStorage.setItem("rex.tengo.moonlight", "1"); alCambiar?.(); return; }
+    if (n.acc) n.acc(); else if (n.url) abrirWeb(n.url);
+  };
+}
+async function queNecesito() {
+  const lista = await necesidades();
+  hoja(`<h2>📋 Qué necesitas descargar</h2><p class="ayuda">Todo es gratis.</p><div id="hojaNecesitas">${lista.map(filaNecesidad).join("")}</div>`, () => {});
+  const caja = document.querySelector("dialog.hoja:last-of-type #hojaNecesitas");
+  if (caja) accionesNecesidad(caja, lista, () => caja.closest("dialog")?.close());
+}
+async function tarjetaNecesitas() {
+  const t = $("#tarjetaNecesitas"); if (!t || localStorage.getItem("rex.necesitas.oculto") === "1") return;
+  const lista = (await necesidades()).filter(n => n.id !== "rex");
+  const faltan = lista.filter(n => n.ok === false);
+  t.hidden = !faltan.length;
+  $("#listaNecesitas").innerHTML = faltan.map(filaNecesidad).join("");
+  accionesNecesidad($("#listaNecesitas"), lista, tarjetaNecesitas);
+}
+$("#btnNecesitasCerrar")?.addEventListener("click", () => { localStorage.setItem("rex.necesitas.oculto", "1"); $("#tarjetaNecesitas").hidden = true; aviso("Lo ves otra vez con «¿Qué necesito?»"); });
+$("#lnkNecesito")?.addEventListener("click", e => { e.preventDefault(); queNecesito(); });
+$("#btnNecesito")?.addEventListener("click", queNecesito);
+
 $("#btnVer").onclick = async () => {
   let s = null;
   try { s = await invoke("streaming_estado", {}, { tiempo: 8000 }); } catch {}
@@ -292,7 +340,8 @@ $("#btnVer").onclick = async () => {
     return hoja(`<h2>Jugar en el teléfono o la tele</h2>
       <p class="ayuda">Así juegas <b>cualquier</b> juego del PC aquí, con imagen y sonido en vivo y muy poco retraso por el Wi-Fi de tu casa.</p>
       <p>⚠️ ${esc(s?.mensaje || "Falta preparar tu PC.")}</p>
-      <p class="ayuda">En el PC: REX › Ajustes › Teléfono › <b>Preparar el PC</b> (instala Sunshine, gratis). Solo una vez.</p>`, () => {});
+      <p class="ayuda">En el PC: REX › Ajustes › Teléfono › <b>Preparar el PC</b> (instala Sunshine, gratis). Solo una vez.</p>
+      <button class="b ancho" data-a="nec">📋 Ver todo lo que necesitas</button>`, a => { if (a === "nec") queNecesito(); });
   }
   const ya = s.telefonos?.length;
   hoja(`<h2>Jugar en el teléfono o la tele</h2>
@@ -524,9 +573,9 @@ function entrar() {
   $("#conectar").hidden = true; $("#app").hidden = false;
   $$("#pestanas button").forEach(b => (b.hidden = b.classList.contains("solo-apk") && !EN_APK));
   $("#tarjetaPC").hidden = true;
-  estadoPC(false); abrirEventos(); refrescar(); ir("jugar");
+  estadoPC(false); abrirEventos(); refrescar(); ir("jugar"); tarjetaNecesitas();
   $("#pestanas button").focus();
 }
 if ("serviceWorker" in navigator && !EN_APK && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
-window.REX = { $, $$, esc, ir, aviso, hoja, invoke, EN_APK, TAURI, entrarLocal, mostrarConectar, hayPC: () => !!PC?.llave };
+window.REX = { $, $$, esc, ir, aviso, hoja, invoke, queNecesito, EN_APK, TAURI, entrarLocal, mostrarConectar, hayPC: () => !!PC?.llave };
 if (PC?.llave) entrar(); else if (EN_APK) entrarLocal(); else mostrarConectar();

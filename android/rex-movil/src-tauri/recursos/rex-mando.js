@@ -1,0 +1,417 @@
+/*! REX Mando v1.0 · botones táctiles para jugar en el celular
+ *  Va DENTRO de la página del juego (lo inyecta REX junto a shim.js). Manda teclas de verdad
+ *  (keydown/keyup con key, code y keyCode), así sirve para RPG Maker MV/MZ, EasyRPG (2000/2003),
+ *  TyranoBuilder y juegos HTML que se juegan con teclado.
+ *  - Cruceta o palanca, botones A/B/X/Y, L/R, Correr, Menú… cada uno con su tecla.
+ *  - Modo editar: arrastrar, cambiar tamaño, tecla, forma y texto; añadir y quitar botones.
+ *  - Varias configuraciones (perfiles) y cambio rápido; cada juego recuerda la suya.
+ *  - Teclado en pantalla (con ñ y tildes) para escribir nombres o usar teclas raras.
+ *  - 11 estilos inspirados en los fondos de REX. No estorba: se aclara solo, se esconde si
+ *    conectas un mando o teclado físico, y respeta los bordes del celular.
+ *  Sin canvas ni bucles: solo DOM y CSS (casi no gasta RAM ni batería).
+ *  API: RexMando.mostrar() .ocultar() .editar() .teclado() .perfil(nombre) .estilo(id) .exportar() .importar(json)
+ *  Firmado: CAZU
+ */
+(function (root) {
+"use strict";
+if (root.RexMando) return;
+
+/* ---------- teclas ---------- */
+const TECLAS = {
+  arriba: ["ArrowUp", "ArrowUp", 38], abajo: ["ArrowDown", "ArrowDown", 40], izquierda: ["ArrowLeft", "ArrowLeft", 37], derecha: ["ArrowRight", "ArrowRight", 39],
+  ok: ["Enter", "Enter", 13], cancelar: ["Escape", "Escape", 27], z: ["z", "KeyZ", 90], x: ["x", "KeyX", 88], c: ["c", "KeyC", 67], a: ["a", "KeyA", 65], s: ["s", "KeyS", 83],
+  q: ["q", "KeyQ", 81], w: ["w", "KeyW", 87], shift: ["Shift", "ShiftLeft", 16], ctrl: ["Control", "ControlLeft", 17], espacio: [" ", "Space", 32],
+  pagarriba: ["PageUp", "PageUp", 33], pagabajo: ["PageDown", "PageDown", 34], tab: ["Tab", "Tab", 9], f5: ["F5", "F5", 116], insert: ["Insert", "Insert", 45],
+  "1": ["1", "Digit1", 49], "2": ["2", "Digit2", 50], "3": ["3", "Digit3", 51], "4": ["4", "Digit4", 52], "5": ["5", "Digit5", 53]
+};
+const NOMBRE_TECLA = { arriba: "↑", abajo: "↓", izquierda: "←", derecha: "→", ok: "Aceptar (Enter)", cancelar: "Cancelar / Menú (Esc)", z: "Z", x: "X", c: "C", a: "A", s: "S", q: "Q (página ←)", w: "W (página →)",
+  shift: "Correr (Shift)", ctrl: "Saltar texto (Ctrl)", espacio: "Espacio", pagarriba: "Re Pág", pagabajo: "Av Pág", tab: "Tab", f5: "F5", insert: "Insert", "1": "1", "2": "2", "3": "3", "4": "4", "5": "5" };
+const objetivo = () => document.activeElement && document.activeElement !== document.body ? document.activeElement : document;
+function tecla(id, tipo) {
+  const t = TECLAS[id] || [id, id.length === 1 ? "Key" + id.toUpperCase() : id, id.length === 1 ? id.toUpperCase().charCodeAt(0) : 0];
+  const ev = new KeyboardEvent(tipo, { key: t[0], code: t[1], keyCode: t[2], which: t[2], bubbles: true, cancelable: true, shiftKey: tipo === "keydown" && id === "shift" });
+  try { if (ev.keyCode !== t[2]) { Object.defineProperty(ev, "keyCode", { get: () => t[2] }); Object.defineProperty(ev, "which", { get: () => t[2] }); } } catch (e) {}
+  ev.__rex = true; objetivo().dispatchEvent(ev);
+}
+const presionadas = new Map();   // tecla -> cuántos dedos la tienen
+function bajar(id) { const n = presionadas.get(id) || 0; presionadas.set(id, n + 1); if (!n) tecla(id, "keydown"); }
+function subir(id) { const n = presionadas.get(id) || 0; if (n <= 1) { presionadas.delete(id); tecla(id, "keyup"); } else presionadas.set(id, n - 1); }
+function soltarTodo() { [...presionadas.keys()].forEach(id => tecla(id, "keyup")); presionadas.clear(); }
+const vibrar = ms => { if (cfg.vibrar && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} };
+
+/* ---------- perfiles ---------- */
+// x, y = centro en % de la pantalla (y desde arriba); t = tamaño en px de referencia; k = tecla
+const B = (id, tipo, x, y, t, k, txt, forma) => ({ id, tipo, x, y, t, k, txt, forma: forma || "circulo" });
+const PERFILES_BASE = {
+  "RPG clásico": [B("cruz", "cruceta", 15, 76, 150), B("a", "boton", 88, 74, 74, "ok", "A"), B("b", "boton", 77, 86, 64, "cancelar", "B"),
+    B("correr", "boton", 76, 63, 52, "shift", "Correr", "pildora"), B("l", "boton", 8, 46, 44, "pagarriba", "L", "pildora"), B("r", "boton", 92, 46, 44, "pagabajo", "R", "pildora"),
+    B("menu", "boton", 92, 9, 40, "cancelar", "☰", "cuadro")],
+  "Una mano": [B("pal", "palanca", 74, 74, 150), B("a", "boton", 26, 78, 76, "ok", "A"), B("b", "boton", 12, 66, 60, "cancelar", "B"), B("menu", "boton", 8, 9, 40, "cancelar", "☰", "cuadro")],
+  "Palanca": [B("pal", "palanca", 16, 74, 160), B("a", "boton", 88, 72, 74, "ok", "A"), B("b", "boton", 78, 85, 62, "cancelar", "B"), B("x", "boton", 78, 60, 52, "shift", "X"),
+    B("menu", "boton", 92, 9, 40, "cancelar", "☰", "cuadro")],
+  "Novela visual": [B("ok", "boton", 90, 84, 66, "ok", "▶"), B("auto", "boton", 76, 90, 46, "a", "Auto", "pildora"), B("saltar", "boton", 62, 90, 46, "ctrl", "Saltar", "pildora"),
+    B("menu", "boton", 92, 9, 40, "cancelar", "☰", "cuadro")],
+  "Solo cruceta": [B("cruz", "cruceta", 15, 76, 150), B("a", "boton", 88, 78, 70, "ok", "A")]
+};
+const ESTILOS = [["agujero", "Agujero"], ["quasar", "Quasar"], ["ojo", "Ojo"], ["neon", "Neón"], ["galaxia", "Galaxia"], ["aurora", "Aurora"], ["oceano", "Océano"],
+  ["retro", "Retro"], ["suave", "Suave"], ["pop", "Pop"], ["cristal", "Cristal"], ["minimo", "Mínimo"]];
+const MOTOR_PERFIL = m => /tyrano|renpy|novela|kirikiri/i.test(m || "") ? "Novela visual" : "RPG clásico";
+
+const LS = "rex.mando";
+const J = root.REX_JUEGO || {};
+let cfg = { perfiles: JSON.parse(JSON.stringify(PERFILES_BASE)), porJuego: {}, estilo: "", opacidad: .55, escala: 1, vibrar: true, aclarar: true, esconderFisico: true, zurdo: false };
+try { const g = JSON.parse(localStorage.getItem(LS) || "null"); if (g) cfg = Object.assign(cfg, g, { perfiles: Object.assign({}, cfg.perfiles, g.perfiles || {}) }); } catch (e) {}
+// El fondo elegido en la app sirve de estilo por defecto.
+if (!cfg.estilo) { try { cfg.estilo = (JSON.parse(localStorage.getItem("rex.movil.diseno") || "{}").fondo) || J.fondo || "neon"; } catch (e) { cfg.estilo = "neon"; } }
+const guardar = () => { try { localStorage.setItem(LS, JSON.stringify(cfg)); } catch (e) {} try { parent !== root && parent.postMessage({ rex: true, id: J.id, op: "mando", cfg }, "*"); } catch (e) {} };
+const clave = J.id || location.pathname.split("/")[1] || "juego";
+let nombrePerfil = cfg.porJuego[clave] || MOTOR_PERFIL(J.motor);
+if (!cfg.perfiles[nombrePerfil]) nombrePerfil = Object.keys(cfg.perfiles)[0];
+const perfil = () => cfg.perfiles[nombrePerfil];
+
+/* ---------- estilos ---------- */
+const CSS = `
+.rxmd{position:fixed;inset:0;z-index:2147480000;pointer-events:none;font-family:system-ui,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none;
+  --c1:#a77bff;--c2:#3de1ff;--fondo:rgba(14,10,24,.42);--borde:rgba(255,255,255,.35);--texto:#fff;--brillo:0 0 14px var(--c1);--op:.55;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.rxmd.oculto .rxmd-c{opacity:0!important;pointer-events:none!important;transform:translate(-50%,-50%) scale(.8)}
+.rxmd-c{position:absolute;pointer-events:auto;transform:translate(-50%,-50%);opacity:var(--op);transition:opacity .35s,transform .2s;touch-action:none;color:var(--texto)}
+.rxmd.quieto .rxmd-c{opacity:calc(var(--op) * .55)}
+.rxmd-c.on,.rxmd-c:active{opacity:calc(var(--op) + .3)!important}
+/* botón */
+.rxmd-b{display:grid;place-items:center;border-radius:50%;background:var(--fondo);border:2px solid var(--borde);font-weight:800;letter-spacing:.02em;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 4px 14px rgba(0,0,0,.35);transition:transform .08s,box-shadow .12s,background .12s,opacity .35s}
+.rxmd-b.pildora{border-radius:999px}.rxmd-b.cuadro{border-radius:28%}
+.rxmd-b.on{transform:translate(-50%,-50%) scale(.9);background:color-mix(in srgb,var(--c1) 55%,transparent);box-shadow:var(--brillo),inset 0 0 12px rgba(255,255,255,.25)}
+/* cruceta */
+.rxmd-cruz{position:absolute}
+.rxmd-cruz i{position:absolute;background:var(--fondo);border:2px solid var(--borde);box-shadow:inset 0 2px 0 rgba(255,255,255,.1),0 4px 14px rgba(0,0,0,.3);transition:background .1s,box-shadow .1s}
+.rxmd-cruz i.v{left:33.3%;width:33.4%;top:0;height:100%;border-radius:22% / 10%}.rxmd-cruz i.h{top:33.3%;height:33.4%;left:0;width:100%;border-radius:10% / 22%}
+.rxmd-cruz b{position:absolute;width:33.4%;height:33.4%;display:grid;place-items:center;font-size:calc(var(--s) * .13);opacity:.75;transition:background .1s,box-shadow .1s,opacity .1s;border-radius:18%}
+.rxmd-cruz b.on{background:color-mix(in srgb,var(--c1) 60%,transparent);box-shadow:var(--brillo);opacity:1}
+.rxmd-cruz .u{left:33.3%;top:0}.rxmd-cruz .d{left:33.3%;bottom:0}.rxmd-cruz .l{left:0;top:33.3%}.rxmd-cruz .r{right:0;top:33.3%}
+/* palanca */
+.rxmd-pal{border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.04),var(--fondo) 70%);border:2px solid var(--borde)}
+.rxmd-pal u{position:absolute;left:50%;top:50%;width:44%;height:44%;margin:-22% 0 0 -22%;border-radius:50%;background:color-mix(in srgb,var(--c1) 35%,var(--fondo));border:2px solid var(--borde);box-shadow:0 4px 14px rgba(0,0,0,.4);transition:transform .12s}
+.rxmd-pal.on u{transition:none;box-shadow:var(--brillo)}
+/* pastilla para cambiar de configuración */
+.rxmd-pill{position:absolute;left:calc(8px + env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top));pointer-events:auto;display:flex;gap:4px;align-items:center;padding:4px;border-radius:999px;background:rgba(10,7,18,.45);border:1px solid rgba(255,255,255,.18);opacity:.5;transition:opacity .3s}
+.rxmd-pill:active,.rxmd-pill.abierta{opacity:1}
+.rxmd-pill button{width:34px;height:34px;border-radius:50%;border:0;background:none;color:#fff;font-size:16px;display:grid;place-items:center}
+.rxmd-pill button:active{background:rgba(255,255,255,.15)}
+.rxmd-aviso{position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translate(-50%,-10px);opacity:0;transition:.25s;background:rgba(10,7,18,.85);color:#fff;font-size:13px;padding:7px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.15);pointer-events:none;white-space:nowrap}
+.rxmd-aviso.ver{opacity:1;transform:translate(-50%,0)}
+/* menú y paneles */
+.rxmd-panel{position:absolute;pointer-events:auto;background:rgba(14,10,24,.94);color:#f3eefe;border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:12px;box-shadow:0 14px 40px rgba(0,0,0,.5);font-size:14px;display:grid;gap:10px;max-height:calc(100% - 24px);overflow:auto}
+.rxmd-panel h4{margin:0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.6}
+.rxmd-panel .fila{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.rxmd-panel button,.rxmd-panel select,.rxmd-panel input[type=text]{font:inherit;color:inherit;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:10px;padding:8px 11px;min-height:38px}
+.rxmd-panel select option{color:#000}
+.rxmd-panel button.si{background:linear-gradient(135deg,var(--c1),color-mix(in srgb,var(--c1) 50%,var(--c2)));border-color:transparent;color:#fff;font-weight:700}
+.rxmd-panel button[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px var(--c1)}
+.rxmd-panel label{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.rxmd-panel input[type=range]{flex:1;accent-color:var(--c1);min-width:100px}
+.rxmd-menu{left:calc(8px + env(safe-area-inset-left));top:calc(52px + env(safe-area-inset-top));width:min(300px,calc(100% - 16px))}
+.rxmd-estilos{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.rxmd-estilos button{padding:6px 2px!important;font-size:11px!important;display:grid;gap:4px;justify-items:center}
+.rxmd-estilos button i{width:26px;height:26px;border-radius:50%;background:var(--m);border:2px solid var(--mb)}
+/* editar */
+.rxmd.editando{background:repeating-linear-gradient(0deg,transparent 0 calc(5% - 1px),rgba(255,255,255,.05) calc(5% - 1px) 5%),repeating-linear-gradient(90deg,transparent 0 calc(5% - 1px),rgba(255,255,255,.05) calc(5% - 1px) 5%),rgba(0,0,0,.35);pointer-events:auto}
+.rxmd.editando .rxmd-c{opacity:.95!important;outline:1px dashed rgba(255,255,255,.4);outline-offset:4px}
+.rxmd.editando .rxmd-c.sel{outline:2px solid var(--c2);outline-offset:5px}
+.rxmd-barra{left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 16px);padding:8px}
+.rxmd-prop{left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(420px,calc(100% - 16px))}
+/* teclado */
+.rxmd-tec{position:absolute;left:0;right:0;bottom:0;pointer-events:auto;background:rgba(10,7,18,.93);border-top:1px solid rgba(255,255,255,.14);padding:8px 6px calc(8px + env(safe-area-inset-bottom));display:grid;gap:6px;transform:translateY(105%);transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.rxmd-tec.ver{transform:none}
+.rxmd-tec .f{display:flex;gap:5px;justify-content:center}
+.rxmd-tec button{flex:1 1 0;max-width:56px;min-height:42px;border-radius:9px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.09);color:#fff;font:600 16px system-ui,sans-serif;padding:0}
+.rxmd-tec button.anch{max-width:none;flex:2 1 0;font-size:13px}.rxmd-tec button.esp{flex:6 1 0;max-width:none}
+.rxmd-tec button:active,.rxmd-tec button.on{background:var(--c1)}
+/* ---- estilos inspirados en los fondos ---- */
+.rxmd[data-estilo=agujero]{--c1:#ff9a4d;--c2:#ffd29a;--fondo:rgba(30,16,6,.45);--borde:rgba(255,200,140,.55);--brillo:0 0 16px #ff9a4d,0 0 2px #ffd29a}
+.rxmd[data-estilo=agujero] .rxmd-b{background:radial-gradient(circle at 50% 50%,rgba(0,0,0,.65) 42%,rgba(255,154,77,.35) 58%,rgba(30,16,6,.45) 72%)}
+.rxmd[data-estilo=quasar]{--c1:#8f86ff;--c2:#e2d9ff;--fondo:rgba(22,16,48,.45);--borde:rgba(199,181,255,.55);--brillo:0 0 18px #c7b5ff}
+.rxmd[data-estilo=quasar] .rxmd-b.on{background:radial-gradient(circle,#fff 0,#c7b5ff 30%,rgba(143,134,255,.4) 70%)}
+.rxmd[data-estilo=ojo]{--c1:#ff3b2f;--c2:#ff8a6a;--fondo:rgba(20,4,4,.5);--borde:rgba(255,80,60,.6);--brillo:0 0 14px #ff3b2f}
+.rxmd[data-estilo=ojo] .rxmd-b{background:repeating-radial-gradient(circle,rgba(255,60,40,.0) 0 3px,rgba(255,60,40,.14) 3px 4px),rgba(20,4,4,.5)}
+.rxmd[data-estilo=neon]{--c1:#a77bff;--c2:#3de1ff;--fondo:rgba(8,6,20,.3);--borde:#3de1ff;--brillo:0 0 12px #3de1ff,0 0 24px #a77bff}
+.rxmd[data-estilo=neon] .rxmd-b,.rxmd[data-estilo=neon] .rxmd-cruz i,.rxmd[data-estilo=neon] .rxmd-pal{box-shadow:0 0 8px rgba(61,225,255,.6),inset 0 0 8px rgba(167,123,255,.5);text-shadow:0 0 8px #3de1ff}
+.rxmd[data-estilo=galaxia]{--c1:#8fb3ff;--c2:#fff;--fondo:rgba(10,12,28,.45);--borde:rgba(220,230,255,.5);--brillo:0 0 14px #b8ccff}
+.rxmd[data-estilo=galaxia] .rxmd-b{background:radial-gradient(1px 1px at 30% 30%,#fff,transparent),radial-gradient(1px 1px at 70% 60%,#fff,transparent),radial-gradient(1px 1px at 45% 80%,#cfe0ff,transparent),rgba(10,12,28,.5)}
+.rxmd[data-estilo=aurora]{--c1:#3ddc97;--c2:#c07dff;--fondo:rgba(6,20,18,.45);--borde:rgba(110,255,190,.5);--brillo:0 0 16px #3ddc97}
+.rxmd[data-estilo=aurora] .rxmd-b{background:linear-gradient(160deg,rgba(61,220,151,.28),rgba(192,125,255,.22) 60%,rgba(6,20,18,.45))}
+.rxmd[data-estilo=oceano]{--c1:#3ac8ff;--c2:#7af7ff;--fondo:rgba(4,20,32,.4);--borde:rgba(122,247,255,.5);--brillo:0 0 16px #3ac8ff}
+.rxmd[data-estilo=oceano] .rxmd-b{background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.35),transparent 30%),rgba(4,30,48,.4)}
+.rxmd[data-estilo=retro]{--c1:#ff4fb8;--c2:#ffd36b;--fondo:rgba(30,6,30,.45);--borde:#ff7ac8;--brillo:0 0 14px #ff4fb8;--texto:#ffe3a0}
+.rxmd[data-estilo=retro] .rxmd-b{background:linear-gradient(180deg,rgba(255,211,107,.25),rgba(255,79,184,.3) 55%,rgba(30,6,30,.5) 56%)}
+.rxmd[data-estilo=suave]{--c1:#b9a7ff;--c2:#ffb3cf;--fondo:rgba(255,255,255,.22);--borde:rgba(255,255,255,.7);--brillo:0 0 14px #ffb3cf;--texto:#4b3b5e}
+.rxmd[data-estilo=pop]{--c1:#ff4fa0;--c2:#ffd23d;--fondo:rgba(255,210,61,.35);--borde:#111;--brillo:4px 4px 0 #111;--texto:#111}
+.rxmd[data-estilo=pop] .rxmd-b,.rxmd[data-estilo=pop] .rxmd-cruz i{border-width:3px;box-shadow:4px 4px 0 rgba(0,0,0,.7);background:radial-gradient(rgba(0,0,0,.2) 1px,transparent 1.5px) 0 0/6px 6px,rgba(255,210,61,.5)}
+.rxmd[data-estilo=cristal]{--c1:#fff;--c2:#fff;--fondo:rgba(255,255,255,.12);--borde:rgba(255,255,255,.45);--brillo:0 0 14px rgba(255,255,255,.7)}
+.rxmd[data-estilo=cristal] .rxmd-b,.rxmd[data-estilo=cristal] .rxmd-cruz i,.rxmd[data-estilo=cristal] .rxmd-pal{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.rxmd[data-estilo=minimo]{--c1:#fff;--c2:#fff;--fondo:transparent;--borde:rgba(255,255,255,.4);--brillo:0 0 0 2px rgba(255,255,255,.8)}
+.rxmd[data-estilo=minimo] .rxmd-b,.rxmd[data-estilo=minimo] .rxmd-cruz i,.rxmd[data-estilo=minimo] .rxmd-pal{box-shadow:none;border-width:1.5px}
+@media (prefers-reduced-motion:reduce){.rxmd *{transition:none!important}}
+`;
+const MUESTRA = { agujero: ["#000", "#ff9a4d"], quasar: ["#2a2160", "#c7b5ff"], ojo: ["#300", "#ff3b2f"], neon: ["#0a0618", "#3de1ff"], galaxia: ["#0a0c1c", "#dfe8ff"], aurora: ["#063", "#c07dff"],
+  oceano: ["#04304a", "#7af7ff"], retro: ["#ff4fb8", "#ffd36b"], suave: ["#efe9ff", "#ffb3cf"], pop: ["#ffd23d", "#111"], cristal: ["rgba(255,255,255,.25)", "#fff"], minimo: ["transparent", "#fff"] };
+
+/* ---------- construir ---------- */
+let raiz, capa, pill, avisoEl, tecladoEl, menuEl = null, editando = false, sel = null;
+const h = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function montar() {
+  if (raiz) return;
+  const st = h("style"); st.textContent = CSS; (document.head || document.documentElement).append(st);
+  raiz = h("div", "rxmd"); raiz.setAttribute("aria-hidden", "true");
+  capa = h("div"); capa.style.cssText = "position:absolute;inset:0;pointer-events:none";
+  pill = h("div", "rxmd-pill", '<button data-p="menu" aria-label="Mando">🎮</button><button data-p="sig" aria-label="Siguiente configuración">⇄</button><button data-p="tec" aria-label="Teclado">⌨</button>');
+  avisoEl = h("div", "rxmd-aviso");
+  raiz.append(capa, pill, avisoEl); document.body.append(raiz);
+  pill.addEventListener("click", e => { const b = e.target.closest("[data-p]"); if (!b) return; vibrar(6);
+    if (b.dataset.p === "menu") abrirMenu(); else if (b.dataset.p === "sig") siguiente(); else teclado(); });
+  aplicarEstilo(); dibujar(); vigilar();
+}
+function aplicarEstilo() { raiz.dataset.estilo = cfg.estilo; raiz.style.setProperty("--op", cfg.opacidad); }
+const W = () => raiz.clientWidth, H = () => raiz.clientHeight;
+const escalaPantalla = () => Math.max(.7, Math.min(1.35, Math.min(W(), H()) / 400)) * cfg.escala;
+
+function dibujar() {
+  capa.replaceChildren(); soltarTodo();
+  const sp = escalaPantalla();
+  perfil().forEach(c => {
+    const s = Math.round(c.t * sp), x = cfg.zurdo ? 100 - c.x : c.x;
+    let el;
+    if (c.tipo === "cruceta") {
+      el = h("div", "rxmd-c rxmd-cruz", '<i class="v"></i><i class="h"></i><b class="u">▲</b><b class="d">▼</b><b class="l">◀</b><b class="r">▶</b>');
+      el.style.setProperty("--s", s + "px");
+    } else if (c.tipo === "palanca") el = h("div", "rxmd-c rxmd-pal", "<u></u>");
+    else { el = h("div", "rxmd-c rxmd-b " + (c.forma || "circulo"), esc(c.txt || "")); el.style.fontSize = Math.round(s * (c.forma === "pildora" ? .26 : .34)) + "px"; }
+    const ancho = c.forma === "pildora" ? s * 1.7 : s;
+    el.style.width = ancho + "px"; el.style.height = s + "px"; el.style.left = x + "%"; el.style.top = c.y + "%";
+    el.dataset.id = c.id; c._el = el; capa.append(el);
+    conectar(el, c);
+  });
+}
+
+/* ---------- toques (varios dedos a la vez) ---------- */
+const DIR = { u: "arriba", d: "abajo", l: "izquierda", r: "derecha" };
+function direcciones(dx, dy, zonaMuerta) {
+  const r = Math.hypot(dx, dy); if (r < zonaMuerta) return [];
+  const a = Math.atan2(dy, dx) * 180 / Math.PI, out = [];   // 8 direcciones
+  if (a > -157.5 && a < -22.5) out.push("arriba"); if (a > 22.5 && a < 157.5) out.push("abajo");
+  if (a > 112.5 || a < -112.5) out.push("izquierda"); if (a > -67.5 && a < 67.5) out.push("derecha");
+  return out;
+}
+function conectar(el, c) {
+  const activos = new Map();   // pointerId -> teclas
+  const poner = (id, teclas) => {
+    const antes = activos.get(id) || [];
+    antes.filter(k => !teclas.includes(k)).forEach(subir); teclas.filter(k => !antes.includes(k)).forEach(k => { bajar(k); vibrar(c.tipo === "boton" ? 10 : 5); });
+    activos.set(id, teclas); pintar();
+  };
+  const pintar = () => {
+    const todas = [].concat(...activos.values());
+    el.classList.toggle("on", todas.length > 0);
+    if (c.tipo === "cruceta") el.querySelectorAll("b").forEach(b => b.classList.toggle("on", todas.includes(DIR[b.className.replace(" on", "")])));
+  };
+  const leer = e => {
+    const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, dx = e.clientX - cx, dy = e.clientY - cy;
+    if (c.tipo === "cruceta") return direcciones(dx, dy, r.width * .12);
+    if (c.tipo === "palanca") {
+      const max = r.width * .32, d = Math.min(1, Math.hypot(dx, dy) / max), a = Math.atan2(dy, dx);
+      el.querySelector("u").style.transform = `translate(${Math.cos(a) * d * max}px,${Math.sin(a) * d * max}px)`;
+      return direcciones(dx, dy, r.width * .14);
+    }
+    return [c.k];
+  };
+  el.addEventListener("pointerdown", e => {
+    if (editando) return empezarArrastre(e, c, el);
+    e.preventDefault(); el.setPointerCapture?.(e.pointerId); despierto();
+    poner(e.pointerId, leer(e));
+  });
+  el.addEventListener("pointermove", e => { if (editando || !activos.has(e.pointerId)) return; if (c.tipo !== "boton") poner(e.pointerId, leer(e)); });
+  const fin = e => { if (!activos.has(e.pointerId)) return; poner(e.pointerId, []); activos.delete(e.pointerId); pintar();
+    if (c.tipo === "palanca") el.querySelector("u").style.transform = ""; };
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(t => el.addEventListener(t, fin));
+  el.addEventListener("contextmenu", e => e.preventDefault());
+}
+
+/* ---------- no estorbar ---------- */
+let tQuieto = 0;
+function despierto() { raiz.classList.remove("quieto", "oculto"); clearTimeout(tQuieto); if (cfg.aclarar) tQuieto = setTimeout(() => raiz.classList.add("quieto"), 4000); }
+function vigilar() {
+  // Con teclado o mando físico se esconden los botones (la pastilla queda para volver a mostrarlos).
+  addEventListener("keydown", e => { if (!e.__rex && e.isTrusted && cfg.esconderFisico && !editando && !tecladoEl?.classList.contains("ver")) raiz.classList.add("oculto"); }, true);
+  addEventListener("gamepadconnected", () => { if (cfg.esconderFisico) { raiz.classList.add("oculto"); aviso("Mando conectado: botones escondidos"); } });
+  addEventListener("pointerdown", e => { if (e.pointerType === "touch" && raiz.classList.contains("oculto") && !editando) despierto(); }, true);
+  addEventListener("blur", soltarTodo); document.addEventListener("visibilitychange", () => document.hidden && soltarTodo());
+  addEventListener("resize", () => { clearTimeout(vigilar.t); vigilar.t = setTimeout(dibujar, 150); });
+  despierto();
+}
+function aviso(t) { avisoEl.textContent = t; avisoEl.classList.add("ver"); clearTimeout(aviso.t); aviso.t = setTimeout(() => avisoEl.classList.remove("ver"), 1600); }
+
+/* ---------- perfiles ---------- */
+function usarPerfil(n) { if (!cfg.perfiles[n]) return; nombrePerfil = n; cfg.porJuego[clave] = n; guardar(); dibujar(); aviso("🎮 " + n); }
+function siguiente() { const l = Object.keys(cfg.perfiles); usarPerfil(l[(l.indexOf(nombrePerfil) + 1) % l.length]); }
+
+/* ---------- menú ---------- */
+function cerrarMenu() { menuEl?.remove(); menuEl = null; pill.classList.remove("abierta"); }
+function abrirMenu() {
+  if (menuEl) return cerrarMenu();
+  pill.classList.add("abierta");
+  menuEl = h("div", "rxmd-panel rxmd-menu");
+  const pinta = () => {
+    menuEl.innerHTML = `<h4>Configuración de botones</h4>
+      <div class="fila">${Object.keys(cfg.perfiles).map(n => `<button data-perfil="${esc(n)}" aria-pressed="${n === nombrePerfil}">${esc(n)}</button>`).join("")}</div>
+      <div class="fila"><button class="si" data-m="editar">✎ Editar botones</button><button data-m="tec">⌨ Teclado</button><button data-m="ocultar">${raiz.classList.contains("oculto") ? "Mostrar" : "Esconder"}</button></div>
+      <h4>Estilo</h4>
+      <div class="rxmd-estilos">${ESTILOS.map(([id, n]) => `<button data-est="${id}" aria-pressed="${id === cfg.estilo}" style="--m:${MUESTRA[id][0]};--mb:${MUESTRA[id][1]}"><i></i>${n}</button>`).join("")}</div>
+      <label>Transparencia <input type="range" min="15" max="100" value="${Math.round(cfg.opacidad * 100)}" data-r="op"></label>
+      <label>Tamaño de todo <input type="range" min="60" max="160" value="${Math.round(cfg.escala * 100)}" data-r="esc"></label>
+      <label>Vibrar al tocar <input type="checkbox" data-c="vibrar" ${cfg.vibrar ? "checked" : ""}></label>
+      <label>Aclarar si no los tocas <input type="checkbox" data-c="aclarar" ${cfg.aclarar ? "checked" : ""}></label>
+      <label>Esconder con mando o teclado físico <input type="checkbox" data-c="esconderFisico" ${cfg.esconderFisico ? "checked" : ""}></label>
+      <label>Modo zurdo (al revés) <input type="checkbox" data-c="zurdo" ${cfg.zurdo ? "checked" : ""}></label>`;
+  };
+  pinta(); raiz.append(menuEl);
+  menuEl.addEventListener("click", e => {
+    const p = e.target.closest("[data-perfil]"), s = e.target.closest("[data-est]"), m = e.target.closest("[data-m]");
+    if (p) { usarPerfil(p.dataset.perfil); pinta(); }
+    else if (s) { cfg.estilo = s.dataset.est; aplicarEstilo(); guardar(); pinta(); }
+    else if (m) { cerrarMenu(); if (m.dataset.m === "editar") editar(); else if (m.dataset.m === "tec") teclado(); else { raiz.classList.toggle("oculto"); } }
+  });
+  menuEl.addEventListener("input", e => { const r = e.target.dataset.r; if (r === "op") { cfg.opacidad = e.target.value / 100; aplicarEstilo(); } if (r === "esc") { cfg.escala = e.target.value / 100; dibujar(); } guardar(); });
+  menuEl.addEventListener("change", e => { const k = e.target.dataset.c; if (k) { cfg[k] = e.target.checked; guardar(); if (k === "zurdo") dibujar(); despierto(); } });
+}
+
+/* ---------- editar ---------- */
+let barraEd, propEd;
+function editar() {
+  if (editando) return terminar(); editando = true; soltarTodo(); cerrarMenu(); raiz.classList.remove("oculto", "quieto"); raiz.classList.add("editando");
+  // al editar se trabaja sobre una copia: "Cancelar" deja todo como estaba
+  const copia = JSON.parse(JSON.stringify(perfil(), (k, v) => k === "_el" ? undefined : v));
+  barraEd = h("div", "rxmd-panel rxmd-barra");
+  barraEd.innerHTML = `<select data-e="perfil">${Object.keys(cfg.perfiles).map(n => `<option ${n === nombrePerfil ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+    <button data-e="mas">＋ Botón</button><button data-e="nuevo">Guardar como…</button><button data-e="base">Restaurar</button>
+    <button data-e="cancelar">Cancelar</button><button class="si" data-e="listo">✓ Listo</button>`;
+  raiz.append(barraEd); pill.style.display = "none";
+  barraEd.addEventListener("click", e => {
+    const a = e.target.closest("[data-e]")?.dataset.e; if (!a || a === "perfil") return;
+    if (a === "listo") return terminar();
+    if (a === "cancelar") { cfg.perfiles[nombrePerfil] = copia; return terminar(); }
+    if (a === "mas") { const id = "b" + Date.now().toString(36); perfil().push(B(id, "boton", 50, 50, 60, "z", "Z")); dibujar(); seleccionar(perfil().find(c => c.id === id)); }
+    if (a === "base") { cfg.perfiles[nombrePerfil] = JSON.parse(JSON.stringify(PERFILES_BASE[nombrePerfil] || PERFILES_BASE["RPG clásico"])); dibujar(); seleccionar(null); aviso("Restaurado"); }
+    if (a === "nuevo") {
+      // sin prompt(): el WebView de Android no siempre lo muestra
+      const bt = e.target.closest("[data-e]"), inp = h("input"); inp.type = "text"; inp.maxLength = 24; inp.value = nombrePerfil + " (mía)"; inp.style.width = "150px";
+      const ok = h("button", "si", "OK"); bt.replaceWith(inp, ok); inp.focus(); inp.select();
+      ok.onclick = () => { guardarComo(inp.value); inp.replaceWith(bt); ok.remove(); };
+    }
+  });
+  function guardarComo(n) {
+      n = String(n || "").trim().slice(0, 24); if (!n) return;
+      cfg.perfiles[n] = JSON.parse(JSON.stringify(perfil(), (k, v) => k === "_el" ? undefined : v)); nombrePerfil = n; cfg.porJuego[clave] = n; guardar();
+      barraEd.querySelector("select").innerHTML = Object.keys(cfg.perfiles).map(x => `<option ${x === n ? "selected" : ""}>${esc(x)}</option>`).join(""); aviso("Guardada: " + n);
+  }
+  barraEd.querySelector("select").onchange = e => { usarPerfil(e.target.value); seleccionar(null); };
+  raiz.addEventListener("pointerdown", fueraEd);
+  aviso("Arrastra los botones · toca uno para cambiarlo");
+}
+function fueraEd(e) { if (e.target === raiz || e.target === capa) seleccionar(null); }
+function terminar() {
+  editando = false; raiz.classList.remove("editando"); barraEd?.remove(); propEd?.remove(); barraEd = propEd = null; sel = null; pill.style.display = "";
+  raiz.removeEventListener("pointerdown", fueraEd); guardar(); dibujar(); despierto(); aviso("Guardado ✓");
+}
+function empezarArrastre(e, c, el) {
+  e.preventDefault(); e.stopPropagation(); seleccionar(c);
+  const r = raiz.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY, cx = c.x, cy = c.y; let movio = false;
+  const mover = ev => {
+    const dx = (ev.clientX - x0) / r.width * 100 * (cfg.zurdo ? -1 : 1), dy = (ev.clientY - y0) / r.height * 100;
+    if (Math.abs(dx) + Math.abs(dy) > .5) movio = true;
+    c.x = Math.max(3, Math.min(97, Math.round((cx + dx) * 2) / 2)); c.y = Math.max(4, Math.min(96, Math.round((cy + dy) * 2) / 2));
+    el.style.left = (cfg.zurdo ? 100 - c.x : c.x) + "%"; el.style.top = c.y + "%";
+  };
+  const soltar = () => { removeEventListener("pointermove", mover); removeEventListener("pointerup", soltar); if (movio) vibrar(6); };
+  addEventListener("pointermove", mover); addEventListener("pointerup", soltar);
+}
+function seleccionar(c) {
+  sel = c; capa.querySelectorAll(".rxmd-c").forEach(x => x.classList.toggle("sel", !!c && x.dataset.id === c.id));
+  propEd?.remove(); propEd = null; if (!c) return;
+  propEd = h("div", "rxmd-panel rxmd-prop");
+  const esBoton = c.tipo === "boton";
+  propEd.innerHTML = `<h4>${c.tipo === "cruceta" ? "Cruceta" : c.tipo === "palanca" ? "Palanca" : "Botón"}</h4>
+    <label>Tamaño <input type="range" min="32" max="230" value="${c.t}" data-p="t"></label>
+    ${esBoton ? `<div class="fila"><input type="text" maxlength="8" value="${esc(c.txt)}" data-p="txt" placeholder="Texto" style="width:90px">
+      <select data-p="k">${Object.keys(NOMBRE_TECLA).filter(k => !["arriba", "abajo", "izquierda", "derecha"].includes(k)).map(k => `<option value="${k}" ${k === c.k ? "selected" : ""}>${NOMBRE_TECLA[k]}</option>`).join("")}</select></div>
+      <div class="fila">${["circulo", "pildora", "cuadro"].map(f => `<button data-f="${f}" aria-pressed="${c.forma === f}">${{ circulo: "● Redondo", pildora: "▬ Alargado", cuadro: "■ Cuadrado" }[f]}</button>`).join("")}</div>`
+      : `<div class="fila"><button data-cambio>${c.tipo === "cruceta" ? "Cambiar a palanca" : "Cambiar a cruceta"}</button></div>`}
+    <div class="fila"><button data-borrar style="color:#ff8a8a">Quitar</button></div>`;
+  raiz.append(propEd);
+  propEd.addEventListener("input", e => { const p = e.target.dataset.p; if (!p) return; c[p] = p === "t" ? +e.target.value : e.target.value; redibujarUno(c); });
+  propEd.addEventListener("change", e => { if (e.target.dataset.p === "k") { c.k = e.target.value; if (!c.txt || c.txt.length <= 1) { c.txt = (TECLAS[c.k]?.[0] || c.k).slice(0, 6); propEd.querySelector("[data-p=txt]").value = c.txt; redibujarUno(c); } } });
+  propEd.addEventListener("click", e => {
+    const f = e.target.closest("[data-f]");
+    if (f) { c.forma = f.dataset.f; redibujarUno(c); seleccionar(c); }
+    if (e.target.closest("[data-cambio]")) { c.tipo = c.tipo === "cruceta" ? "palanca" : "cruceta"; redibujarUno(c); seleccionar(c); }
+    if (e.target.closest("[data-borrar]")) { const l = perfil(); l.splice(l.indexOf(c), 1); dibujar(); seleccionar(null); }
+  });
+}
+function redibujarUno(c) { dibujar(); capa.querySelector(`[data-id="${c.id}"]`)?.classList.add("sel"); }
+
+/* ---------- teclado en pantalla ---------- */
+const FILAS = [["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"], ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"], ["a", "s", "d", "f", "g", "h", "j", "k", "l", "ñ"], ["⇧", "z", "x", "c", "v", "b", "n", "m", "⌫"]];
+let mayus = false, tilde = false;
+function teclado(forzar) {
+  if (!tecladoEl) {
+    tecladoEl = h("div", "rxmd-tec"); raiz.append(tecladoEl);
+    tecladoEl.addEventListener("pointerdown", e => {
+      const b = e.target.closest("button"); if (!b) return; e.preventDefault(); vibrar(6); b.classList.add("on"); setTimeout(() => b.classList.remove("on"), 120);
+      const v = b.dataset.k;
+      if (v === "⇧") { mayus = !mayus; return pintarTec(); }
+      if (v === "´") { tilde = !tilde; return pintarTec(); }
+      if (v === "cerrar") return teclado(false);
+      const esp = { "⌫": "Backspace", "⏎": "Enter", "Esc": "Escape", "Tab": "Tab", "␣": " ", "←": "ArrowLeft", "→": "ArrowRight", "↑": "ArrowUp", "↓": "ArrowDown" }[v];
+      if (esp) return escribir(esp, true);
+      let ch = v; if (tilde) { ch = { a: "á", e: "é", i: "í", o: "ó", u: "ú", n: "ñ" }[ch] || ch; tilde = false; }
+      if (mayus) { ch = ch.toUpperCase(); mayus = false; }
+      escribir(ch, false); pintarTec();
+    });
+  }
+  const ver = forzar ?? !tecladoEl.classList.contains("ver");
+  if (ver) pintarTec(); tecladoEl.classList.toggle("ver", ver);
+}
+function pintarTec() {
+  tecladoEl.innerHTML = FILAS.map(f => `<div class="f">${f.map(k => `<button data-k="${k}" class="${k.length > 1 || k === "⇧" || k === "⌫" ? "anch" : ""}${k === "⇧" && mayus ? " on" : ""}">${mayus && k.length === 1 ? k.toUpperCase() : k}</button>`).join("")}</div>`).join("") +
+    `<div class="f"><button class="anch" data-k="cerrar">▼</button><button class="anch" data-k="Esc">Esc</button><button class="anch${tilde ? " on" : ""}" data-k="´">´</button><button class="esp" data-k="␣">espacio</button><button data-k="←">←</button><button data-k="→">→</button><button class="anch" data-k="⏎">⏎</button></div>`;
+}
+function escribir(k, especial) {
+  const el = document.activeElement, campo = el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
+  const code = especial ? (k === " " ? "Space" : k) : (/^[a-z]$/i.test(k) ? "Key" + k.toUpperCase() : /^\d$/.test(k) ? "Digit" + k : "");
+  const kc = especial ? ({ Backspace: 8, Enter: 13, Escape: 27, Tab: 9, " ": 32, ArrowLeft: 37, ArrowRight: 39, ArrowUp: 38, ArrowDown: 40 }[k] || 0) : k.toUpperCase().charCodeAt(0);
+  const ev = t => { const e = new KeyboardEvent(t, { key: k, code, keyCode: kc, which: kc, charCode: t === "keypress" ? k.charCodeAt(0) : 0, bubbles: true, cancelable: true }); e.__rex = true; return (campo ? el : document).dispatchEvent(e); };
+  const ok = ev("keydown"); if (!especial || k === " ") ev("keypress");
+  if (campo && ok) {
+    if (k === "Backspace") { const s = el.selectionStart ?? el.value.length; if (s > 0) el.setRangeText("", s - 1, s, "end"); }
+    else if (!especial || k === " ") el.setRangeText(k, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, "end");
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  setTimeout(() => ev("keyup"), 40);
+}
+
+/* ---------- API ---------- */
+root.RexMando = {
+  mostrar() { montar(); raiz.classList.remove("oculto"); despierto(); }, ocultar() { montar(); raiz.classList.add("oculto"); },
+  editar() { montar(); editar(); }, teclado(v) { montar(); teclado(v); }, perfil(n) { montar(); if (n) usarPerfil(n); return nombrePerfil; },
+  perfiles: () => Object.keys(cfg.perfiles), estilo(id) { montar(); if (id) { cfg.estilo = id; aplicarEstilo(); guardar(); } return cfg.estilo; },
+  exportar: () => JSON.stringify(cfg, (k, v) => k === "_el" ? undefined : v),
+  importar(j) { try { const o = typeof j === "string" ? JSON.parse(j) : j; Object.assign(cfg, o); guardar(); if (raiz) { aplicarEstilo(); dibujar(); } return true; } catch (e) { return false; } },
+  ESTILOS, TECLAS, version: "1.0.0"
+};
+// La app de afuera (visor) puede mandar órdenes: {rex:true, op:'mando', accion:'editar'|'teclado'|'mostrar'|'ocultar'|'perfil', valor}
+addEventListener("message", e => { const d = e.data; if (!d || d.rex !== true || d.op !== "mando" || e.source !== parent || !d.accion) return; const f = root.RexMando[d.accion]; if (typeof f === "function") f(d.valor); });
+// Solo en pantallas táctiles (en el PC no sale), salvo que la app lo pida.
+const tactil = matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0 || root.REX_MANDO_SIEMPRE;
+if (tactil && root.REX_MANDO !== false) { if (document.body) montar(); else addEventListener("DOMContentLoaded", montar, { once: true }); }
+})(window);
