@@ -127,3 +127,20 @@ body[data-fondo] #pin { font-size: 26px; border-radius: 16px; min-height: 58px; 
 
 @media (prefers-reduced-motion: reduce) { #rxmFondo .img { animation: none !important; } }
 .rxm-hoja .tarjeta, dialog.hoja .tarjeta { background: rgba(16,10,26,.97) !important; }
+
+/* ---------- revisión v7 ---------- */
+/* D5: letra oscura en los botones principales (los acentos son claros; con blanco el contraste era 1,8:1). */
+:root:not([data-theme="suave"]) .b.primario, body[data-fondo] .b.primario { color: #160b22; text-shadow: none; }
+.rxm-pasos b { color: #160b22; }
+/* D6: en la tele (960×540) o un teléfono acostado, la pantalla de conectar cabe sin bajar. */
+@media (max-height: 600px) {
+  #conectar, body[data-fondo] #conectar { gap: 10px; padding: 12px 24px; max-width: 520px; }
+  #conectar .logo img, body[data-fondo] #conectar .logo img { width: 48px; height: 48px; border-radius: 14px; }
+  body[data-fondo] #conectar h1 { font-size: 30px; }
+  #conectar .sub { display: none; }
+  .rxm-pasos { gap: 6px; }
+  .rxm-pasos div { grid-auto-flow: column; align-items: center; justify-content: center; padding: 6px; font-size: 11px; }
+  .rxm-pasos b { width: 20px; height: 20px; font-size: 11px; }
+  #conectar .tarjeta { gap: 8px; padding-top: 12px; padding-bottom: 12px; }
+  body[data-fondo] #pin { min-height: 48px; font-size: 22px; }
+}
