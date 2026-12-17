@@ -34,12 +34,18 @@
     const j = LOCALES.find(x => x.id === t.dataset.id); if (j) opciones(j);
   });
 
+  // Ahorro = 30 FPS · Equilibrado = 60 FPS (por defecto) · Máximo = lo que dé la pantalla.
+  const MODOS = { ahorro: "🔋 Ahorro", equilibrado: "⚖️ Equilibrado", maximo: "🚀 Máximo" };
+  const modoDe = id => localStorage.getItem("rex.modo." + id) || (navigator.deviceMemory && navigator.deviceMemory <= 2 ? "ahorro" : "equilibrado");
   function opciones(j) {
     const rpg = j.motor === "rpgmaker-mv" || j.motor === "rpgmaker-mz";
     hoja(`<h2>${esc(j.nombre)}</h2><small>${esc(MOTOR[j.motor] || j.motor)} · ${mb(j.bytes)}</small>
       <button class="b primario ancho" data-a="jugar">▶ Jugar</button>
       ${rpg ? '<button class="b ancho" data-a="traducir">🌐 Traducir</button>' : '<p class="ayuda">La traducción en el teléfono es para RPG Maker MV/MZ por ahora.</p>'}
+      <small>Velocidad (se nota en batería y calor)</small>
+      <div class="fila">${Object.entries(MODOS).map(([k, n]) => `<button class="b${modoDe(j.id) === k ? " primario" : ""}" data-a="modo-${k}">${n}</button>`).join("")}</div>
       <button class="b peligro ancho" data-a="borrar">🗑 Borrar del teléfono</button>`, async a => {
+      if (a.startsWith("modo-")) { localStorage.setItem("rex.modo." + j.id, a.slice(5)); aviso("Velocidad: " + MODOS[a.slice(5)]); return opciones(j); }
       if (a === "jugar") jugar(j.id);
       if (a === "traducir") abrirTraductor(j);
       if (a === "borrar" && confirm(`¿Borrar «${j.nombre}» del teléfono? Sus partidas guardadas también se borran.`)) {
@@ -125,7 +131,7 @@
     // El fondo animado y la app se detienen mientras juegas (menos batería y RAM).
     document.body.classList.add("jugando");
     $("#visor").hidden = false; $("#app").hidden = true;
-    $("#juegoMarco").src = url;
+    $("#juegoMarco").src = url + "?modo=" + modoDe(id);
     $("#juegoMarco").focus();
     history.pushState({ juego: id }, "");
     try { await document.documentElement.requestFullscreen?.(); await screen.orientation?.lock?.("landscape"); } catch {}

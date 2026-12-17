@@ -39,6 +39,31 @@
   };
   window.nw = undefined;
 
+  /* ---- velocidad: Ahorro (30 FPS), Equilibrado (60, por defecto) o Máximo (sin límite) ----
+     Los teléfonos de 90/120 Hz dibujan el juego hasta 2 veces más de lo que hace falta.
+     RPG Maker MV/MZ y EasyRPG miden el tiempo, así que el juego va a la misma velocidad:
+     solo se dibuja menos (menos batería y menos calor). */
+  const MODO = new URLSearchParams(location.search).get("modo") || "equilibrado";
+  const FPS = { ahorro: 30, equilibrado: 60 }[MODO] || 0;
+  if (FPS) {
+    const pedir = window.requestAnimationFrame.bind(window);
+    const quitar = window.cancelAnimationFrame.bind(window);
+    const intervalo = 1000 / FPS - 2; // margen para no perder cuadros por milisegundos
+    const vivos = new Map(); // nuestro id -> id del navegador
+    let ultimo = -1e9, siguiente = 1;
+    window.requestAnimationFrame = cb => {
+      const id = siguiente++;
+      const paso = t => {
+        // Varios dibujos en el mismo cuadro se dejan pasar juntos.
+        if (t !== ultimo && t - ultimo < intervalo) { vivos.set(id, pedir(paso)); return; }
+        ultimo = t; vivos.delete(id); cb(t);
+      };
+      vivos.set(id, pedir(paso));
+      return id;
+    };
+    window.cancelAnimationFrame = id => { const n = vivos.get(id); if (n !== undefined) { quitar(n); vivos.delete(id); } };
+  }
+
   /* ---- sonido: el navegador lo bloquea hasta el primer toque ---- */
   const despertar = () => {
     try { window.WebAudio?._context?.resume?.(); } catch {}
