@@ -38,10 +38,10 @@
   const MODOS = { ahorro: "🔋 Ahorro", equilibrado: "⚖️ Equilibrado", maximo: "🚀 Máximo" };
   const modoDe = id => localStorage.getItem("rex.modo." + id) || (navigator.deviceMemory && navigator.deviceMemory <= 2 ? "ahorro" : "equilibrado");
   function opciones(j) {
-    const rpg = j.motor === "rpgmaker-mv" || j.motor === "rpgmaker-mz";
+    const rpg = j.motor === "rpgmaker-mv" || j.motor === "rpgmaker-mz" || j.motor === "tyrano";
     hoja(`<h2>${esc(j.nombre)}</h2><small>${esc(MOTOR[j.motor] || j.motor)} · ${mb(j.bytes)}</small>
       <button class="b primario ancho" data-a="jugar">▶ Jugar</button>
-      ${rpg ? '<button class="b ancho" data-a="traducir">🌐 Traducir</button>' : '<p class="ayuda">La traducción en el teléfono es para RPG Maker MV/MZ por ahora.</p>'}
+      ${rpg ? '<button class="b ancho" data-a="traducir">🌐 Traducir</button>' : '<p class="ayuda">La traducción en el teléfono es para RPG Maker MV/MZ y TyranoBuilder por ahora.</p>'}
       <small>Velocidad (se nota en batería y calor)</small>
       <div class="fila">${Object.entries(MODOS).map(([k, n]) => `<button class="b${modoDe(j.id) === k ? " primario" : ""}" data-a="modo-${k}">${n}</button>`).join("")}</div>
       <button class="b peligro ancho" data-a="borrar">🗑 Borrar del teléfono</button>`, async a => {

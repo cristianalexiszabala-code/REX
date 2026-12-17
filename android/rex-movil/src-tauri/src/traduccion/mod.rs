@@ -9,6 +9,7 @@ pub mod memoria;
 pub mod proteccion;
 pub mod proveedores;
 pub mod rpgmaker;
+pub mod tyrano;
 
 use memoria::Memoria;
 use proveedores::{Config, Fallo};
@@ -96,15 +97,27 @@ fn ruta_memoria(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir.join("memoria_traduccion.sqlite"))
 }
 
+/// data/ de RPG Maker MV/MZ o data/scenario/ de TyranoBuilder.
 fn data_de(carpeta: &str) -> Result<PathBuf, String> {
     rpgmaker::carpeta_data(Path::new(carpeta))
-        .ok_or_else(|| "Por ahora REX traduce juegos RPG Maker MV y MZ (no encontré data/System.json). Los demás motores llegan pronto.".into())
+        .or_else(|| tyrano::carpeta_scenario(Path::new(carpeta)))
+        .ok_or_else(|| "Por ahora REX traduce juegos RPG Maker MV/MZ y TyranoBuilder (no encontré data/System.json ni data/scenario).".into())
+}
+
+fn extraer(data: &Path) -> Result<Vec<rpgmaker::Linea>, String> {
+    if tyrano::es_scenario(data) { tyrano::extraer(data) } else { rpgmaker::extraer(data) }
+}
+
+/// ¿Este archivo de la carpeta se traduce? (.json en RPG Maker, .ks en Tyrano)
+fn es_de_texto(data: &Path, nombre: &str) -> bool {
+    let n = nombre.to_lowercase();
+    if tyrano::es_scenario(data) { n.ends_with(".ks") } else { n.ends_with(".json") }
 }
 
 /// Textos únicos del juego, sin repetir.
 fn textos_unicos(data: &Path) -> Result<Vec<String>, String> {
     let mut vistos = std::collections::HashSet::new();
-    Ok(rpgmaker::extraer(data)?
+    Ok(extraer(data)?
         .into_iter()
         .map(|l| l.texto)
         .filter(|t| vistos.insert(t.clone()))
@@ -130,7 +143,7 @@ pub async fn traduccion_analizar(
     let mem = ruta_memoria(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let data = data_de(&carpeta)?;
-        let todas = rpgmaker::extraer(&data)?;
+        let todas = extraer(&data)?;
         let unicas = textos_unicos(&data)?;
         let m = Memoria::abrir(&mem)?;
         let ya = unicas
@@ -622,13 +635,16 @@ fn aplicar_en(data: &Path, m: &Memoria, origen: &str, destino: &str) -> Result<S
         .flatten()
     {
         let nombre = e.file_name().to_string_lossy().into_owned();
-        if !nombre.ends_with(".json") || nombre == LISTA {
+        if !es_de_texto(data, &nombre) || nombre == LISTA {
             continue;
         }
         let destino_archivo = data.join(&nombre);
         fs::copy(e.path(), &destino_archivo).map_err(|e| e.to_string())?;
-        total +=
-            rpgmaker::reescribir(&destino_archivo, &nombre, &|t| m.buscar(origen, destino, t))?;
+        total += if tyrano::es_scenario(data) {
+            tyrano::reescribir(&destino_archivo, &nombre, &|t| m.buscar(origen, destino, t))?
+        } else {
+            rpgmaker::reescribir(&destino_archivo, &nombre, &|t| m.buscar(origen, destino, t))?
+        };
     }
     Ok(format!(
         "Listo: {total} textos escritos en el juego. El original está guardado en «{}».",
