@@ -572,7 +572,10 @@ pub fn atender(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         "__rex/shim.js" => {
             let extra = if matches!(j.motor.as_str(), "rpgmaker-mv" | "rpgmaker-mz") {
                 // Igual que el menú Insert del PC, más una forma de abrirlo con el botón flotante.
-                let m = MENU.replacen("  function cerrar()", "  window.REXMenu = () => (st.abierto ? cerrar() : abrir());\n  function cerrar()", 1);
+                let m = MENU.replacen("  function cerrar()", "  window.REXMenu = () => (st.abierto ? cerrar() : abrir());\n  function cerrar()", 1)
+                    // En el teléfono no hay tecla Insert: se abre con el botón ⚡.
+                    .replacen(">Insert</b> para abrir", ">⚡</b> para abrir", 1)
+                    .replacen("REX: pulsa <b", "REX: toca <b", 1);
                 format!("window.REX_FIN=function(){{\n{FIN}\n}};\nwindow.REX_MENU=function(){{\n{m}\n}};\n")
             } else {
                 String::new()
