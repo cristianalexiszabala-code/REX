@@ -3,14 +3,11 @@
 // Carga después de app.js y usa sus funciones globales (PREF, aplicarPref, tema, jugando…).
 "use strict";
 (async () => {
-  const VERSION = "0.34.0";
+  const VERSION = "0.34.1";
   const NOVEDADES = [
-    "Traductor de juegos AliceSoft (Evenicle y su saga)",
-    "Asistente fácil de trucos por memoria: eliges qué cambiar y REX te guía (sirve en RPG Maker y Unity)",
-    "Actualizar con un clic: REX baja la versión nueva, comprueba que es la original y la abre",
-    "El teléfono se conecta de forma más segura (solo toca juegos de tu biblioteca)",
-    "Abre más rápido y gasta menos memoria (la voz se carga solo cuando habla)",
-    "Los valores congelados se sueltan solos si el juego los mueve, sin colgarlo",
+    "Arreglado: al conectar el celular para jugar con Moonlight salía un error en vez de preguntarte",
+    "Arreglado: los avisos de «¿Seguro?» (quitar juego, guardar partida, aplicar traducción…) ahora sí esperan tu respuesta",
+    "Arreglado en el teléfono: borrar un juego o salir de él ahora sí pregunta antes",
   ];
   for (const [k, v] of Object.entries({ adaptable: true, sonidos: true, mascota: true, mascotaTipo: "gato", fondoCal: "auto", fondoFps: 60 }))
     if (PREF[k] === undefined) PREF[k] = v;
@@ -246,7 +243,7 @@
     analizarPC();
   };
   $("#optDeshacer").onclick = async () => {
-    if (!confirm("¿Volver los ajustes de Windows a como estaban antes de optimizar?")) return;
+    if (!await confirm("¿Volver los ajustes de Windows a como estaban antes de optimizar?")) return;
     try { (await invoke("pc_deshacer")).forEach(x => aviso("↺ " + x)); } catch (e) { aviso(String(e), "var(--bad)"); }
     analizarPC();
   };
@@ -272,7 +269,7 @@
           ${h.lossless ? `<button class="boton sec mini2" id="rsLossless">Abrir Lossless Scaling</button>` : ""}
         </div><div class="barra-descarga" id="rsBarra" hidden><i></i></div>`;
       $("#rsOpti") && ($("#rsOpti").onclick = async () => {
-        if (!confirm("REX descargará OptiScaler (unos 70 MB, programa libre GPL) y lo pondrá junto al .exe del juego. Lo que ya existía se guarda y puedes quitarlo con un botón.\n\nSolo para juegos de un jugador sin anti-trampas. ¿Seguir?")) return;
+        if (!await confirm("REX descargará OptiScaler (unos 70 MB, programa libre GPL) y lo pondrá junto al .exe del juego. Lo que ya existía se guarda y puedes quitarlo con un botón.\n\nSolo para juegos de un jugador sin anti-trampas. ¿Seguir?")) return;
         $("#rsOpti").disabled = true; $("#rsBarra").hidden = false;
         try { const m = await invoke("optiscaler_instalar", { exe: j.exe }); aviso("✓ " + m); app?.avisar("FSR inyectado", { tipo: "ok", detalle: j.nombre, voz: false }); }
         catch (e) { aviso(String(e), "var(--bad)"); }
@@ -305,7 +302,7 @@
         <button class="boton ${e.instalado ? "sec" : ""} mini2" id="mvBoton">${e.instalado ? "Quitar menú" : "⚡ Instalar menú"}</button> ${externo}`;
       $("#mvExterno").onclick = abrirTrucosMemoria;
       $("#mvBoton").onclick = async () => {
-        if (!e.instalado && !confirm("REX añadirá su menú como un archivo aparte dentro del juego. Cierra el juego antes. Puedes quitarlo con un botón y el juego queda como estaba.\n\n¿Instalar?")) return;
+        if (!e.instalado && !await confirm("REX añadirá su menú como un archivo aparte dentro del juego. Cierra el juego antes. Puedes quitarlo con un botón y el juego queda como estaba.\n\n¿Instalar?")) return;
         try { aviso((e.instalado ? "↺ " : "✓ ") + await invoke(e.instalado ? "modmenu_quitar" : "modmenu_instalar", { carpeta: j.carpeta })); if (!e.instalado) aviso("🎮 Listo. Abre el juego y pulsa Insert para abrir el menú de trucos."); }
         catch (x) { aviso(String(x), "var(--bad)"); }
         pintarMenuVivo(j);

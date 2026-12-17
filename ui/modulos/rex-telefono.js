@@ -83,11 +83,11 @@
     };
     let ultimo = "";
     const hacer = async (c, a) => { try { const i = await inv(c, a); const k = JSON.stringify(i); if (k !== ultimo) { ultimo = k; pintar(i); } } catch (e) { raiz.insertAdjacentHTML("beforeend", `<p style="color:var(--bad)">${esc(e)}</p>`); } };
-    raiz.onclick = e => {
+    raiz.onclick = async e => {
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.s) return sol(b.dataset.s);
       if (b.dataset.olvidar) return hacer("puente_olvidar", { desde: +b.dataset.olvidar });
-      if (b.dataset.a === "todos" && !confirm("¿Olvidar todos los teléfonos? Tendrán que emparejarse otra vez con el PIN.")) return;
+      if (b.dataset.a === "todos" && !await confirm("¿Olvidar todos los teléfonos? Tendrán que emparejarse otra vez con el PIN.")) return;
       hacer({ encender: "puente_encender", apagar: "puente_apagar", pin: "puente_nuevo_pin", todos: "puente_olvidar_todos" }[b.dataset.a]);
     };
     hacer("puente_estado").then(pintarSol);
@@ -98,7 +98,7 @@
   // así que SIEMPRE se pregunta aquí (revisión v6, P2). Funciona con cualquier pantalla abierta.
   window.__TAURI__?.event?.listen("puente-pide-moonlight", async e => {
     const n = e.payload?.nombre || "un teléfono";
-    const si = confirm(`«${n}» quiere jugar en Moonlight.\n\nEsto deja a ese teléfono VER y CONTROLAR tu PC (pantalla, teclado y ratón) mientras está conectado.\n\n¿Lo permites?`);
+    const si = (await confirm(`«${n}» quiere jugar en Moonlight.\n\nEsto deja a ese teléfono VER y CONTROLAR tu PC (pantalla, teclado y ratón) mientras está conectado.\n\n¿Lo permites?`)) === true;
     try { alert(await inv("streaming_aprobar_pin", { si })); } catch (x) { if (si) alert(String(x)); }
   });
 

@@ -224,7 +224,7 @@ function mostrarDiario(lineas) {
 $("#detJugar").onclick = () => abierto && jugar(abierto);
 $("#detQuitar").onclick = async () => {
   const j = JUEGOS.find(x => x.id === abierto);
-  if (!j || !confirm(`¿Quitar «${j.nombre}» de la biblioteca? (No se borra ningún archivo del juego.)`)) return;
+  if (!j || !await confirm(`¿Quitar «${j.nombre}» de la biblioteca? (No se borra ningún archivo del juego.)`)) return;
   try { await invoke("biblioteca_quitar", { id: j.id }); cerrarDetalle(); aviso("Quitado de la biblioteca"); cargarBiblioteca(); }
   catch (e) { aviso(String(e), "var(--bad)"); }
 };
@@ -416,7 +416,7 @@ $("#trProbar").onclick = async () => {
   b.disabled = false; b.textContent = "Probar conexión";
 };
 $("#btnAplicar").onclick = async () => {
-  if (!confirm("¿Escribir la traducción en el juego?\n\nCierra el juego antes. REX guarda una copia del original y puedes deshacerlo cuando quieras.")) return;
+  if (!await confirm("¿Escribir la traducción en el juego?\n\nCierra el juego antes. REX guarda una copia del original y puedes deshacerlo cuando quieras.")) return;
   try { const r = await invoke("traduccion_aplicar", { carpeta: trCarpeta, ...idiomas() }); aviso(r); $("#trMsg").textContent = r; analizarTraduccion(); }
   catch (e) { aviso(String(e), "var(--bad)"); }
 };
@@ -427,7 +427,7 @@ $("#trImportar").onclick = async () => {
   catch (e) { aviso(String(e), "var(--bad)"); }
 };
 $("#btnDeshacer").onclick = async () => {
-  if (!confirm("¿Devolver el juego a su idioma original?")) return;
+  if (!await confirm("¿Devolver el juego a su idioma original?")) return;
   try { const r = await invoke("traduccion_deshacer", { carpeta: trCarpeta }); aviso(r); $("#trMsg").textContent = r; analizarTraduccion(); }
   catch (e) { aviso(String(e), "var(--bad)"); }
 };
@@ -461,7 +461,7 @@ async function cargarPartidas(elegir) {
   } catch (e) { $("#chMotor").textContent = ""; caja.innerHTML = `<p class="ayuda" style="color:var(--warn)">${esc(e)}</p>`; }
 }
 async function abrirPartida(archivo) {
-  if ((pendientes().length || fiPendientes().length) && !confirm("Tienes cambios sin guardar en otra partida. ¿Descartarlos?")) return;
+  if ((pendientes().length || fiPendientes().length) && !await confirm("Tienes cambios sin guardar en otra partida. ¿Descartarlos?")) return;
   $$(".partida").forEach(b => b.classList.toggle("activo", b.dataset.a === archivo));
   if (chPaquete === "ficha") return abrirFicha(archivo);
   try {
@@ -573,7 +573,7 @@ function pintarDiff() {
 $("#chDescartar").onclick = () => { chEd = clonar(chOrig); pintarCheats(); $("#chDiff").hidden = true; };
 $("#chGuardar").onclick = async () => {
   const p = pendientes(); if (!p.length) return;
-  if (!confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nCierra el juego antes. REX hará una copia de la partida y podrás deshacerlo.`)) return;
+  if (!await confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nCierra el juego antes. REX hará una copia de la partida y podrás deshacerlo.`)) return;
   const cambios = {
     oro: chEd.oro !== chOrig.oro ? chEd.oro : null,
     objetos: chEd.objetos.filter((o, i) => o.cantidad !== chOrig.objetos[i].cantidad),
@@ -591,7 +591,7 @@ $("#chGuardar").onclick = async () => {
   } catch (e) { aviso(String(e), "var(--bad)"); }
 };
 $("#chDeshacer").onclick = async () => {
-  if (!confirm("¿Volver la partida a como estaba antes del último cambio de REX?")) return;
+  if (!await confirm("¿Volver la partida a como estaba antes del último cambio de REX?")) return;
   try { aviso(await invoke("cheats_deshacer", { carpeta: chCarpeta, archivo: chArchivo })); chEd = chOrig = null; await cargarPartidas(chArchivo); }
   catch (e) { aviso(String(e), "var(--bad)"); }
 };
@@ -654,7 +654,7 @@ const fiDiff = () => $("#fiDiff").innerHTML = fiPendientes().map(([t, a, b]) => 
 $("#fiDescartar").onclick = () => { fiEd = clonar(fiOrig); $("#fiDiff").hidden = true; pintarFicha(); };
 $("#fiGuardar").onclick = async () => {
   const p = fiPendientes(); if (!p.length) return;
-  if (!confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nCierra el juego antes. REX hará una copia y podrás deshacerlo.`)) return;
+  if (!await confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nCierra el juego antes. REX hará una copia y podrás deshacerlo.`)) return;
   try {
     const r = await invoke("cheats_ficha_guardar", { carpeta: chCarpeta, archivo: chArchivo, cambios: Object.fromEntries(p.map(x => [x[3], x[2]])) });
     aviso(`💾 Guardado: ${r.cambios.length} cambio(s). Copia: ${r.copia}`); if (r.aviso) aviso("⚠ " + r.aviso, "var(--warn, #f5b14c)"); window.REX_EVENTO?.("cheat-guardado", r); fiEd = fiOrig = null; await cargarPartidas(chArchivo);
@@ -692,7 +692,7 @@ function pintarMisiones() {
   $("#misInt").onchange = e => { misInternas = e.target.checked; pintarMisiones(); };
 }
 $("#fiDeshacer").onclick = async () => {
-  if (!confirm("¿Volver la partida a como estaba antes del último cambio de REX?")) return;
+  if (!await confirm("¿Volver la partida a como estaba antes del último cambio de REX?")) return;
   try { aviso(await invoke("cheats_deshacer", { carpeta: chCarpeta, archivo: chArchivo })); fiEd = fiOrig = null; await cargarPartidas(chArchivo); }
   catch (e) { aviso(String(e), "var(--bad)"); }
 };

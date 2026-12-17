@@ -138,7 +138,7 @@
       i.onchange = async () => { try { const d = JSON.parse(await i.files[0].text()); if (d.rex !== "ajustes-clasico") throw 0; Object.assign(P, d.valores); guardar(); location.reload(); } catch (e) { window.aviso("Ese archivo no es de ajustes de REX"); } };
       i.click();
     };
-    $("#ajRestablecer").onclick = () => { if (confirm("¿Volver estos ajustes a como venían?")) { Object.assign(P, DEF); guardar(); location.reload(); } };
+    $("#ajRestablecer").onclick = async () => { if (await confirm("¿Volver estos ajustes a como venían?")) { Object.assign(P, DEF); guardar(); location.reload(); } };
   }
 
   aplicar(); montar();

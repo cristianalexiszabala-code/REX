@@ -50,7 +50,7 @@
       if (a === "jugar") jugar(j.id);
       if (a === "traducir") abrirTraductor(j);
       if (a === "rtp") agregarRTP();
-      if (a === "borrar" && confirm(`¿Borrar «${j.nombre}» del teléfono? Sus partidas guardadas también se borran.`)) {
+      if (a === "borrar" && await confirm(`¿Borrar «${j.nombre}» del teléfono? Sus partidas guardadas también se borran.`)) {
         try { await inv("juego_borrar", { id: j.id }); aviso("Borrado"); cargar(); } catch (e) { aviso(String(e), true); }
       }
     });
@@ -200,13 +200,13 @@
   const alJuego = m => $("#juegoMarco").contentWindow?.postMessage(Object.assign({ rex: true }, m), origenJuego);
   let tBot;
   function mostrarBotones() { const b = $("#visorBotones"); b.classList.add("ver"); clearTimeout(tBot); tBot = setTimeout(() => b.classList.remove("ver"), 2500); }
-  $("#visorBotones").addEventListener("click", e => {
+  $("#visorBotones").addEventListener("click", async e => {
     const v = e.target.closest("[data-v]")?.dataset.v; if (!v) return;
     mostrarBotones();
     if (v === "menu") alJuego({ op: "menu" });
     if (v === "atras") alJuego({ op: "atras" });
     if (v === "mando") alJuego({ op: "mando", accion: "editar" });
-    if (v === "salir") { if (confirm("¿Salir del juego? Guarda antes en el juego si no lo has hecho.")) history.back(); }
+    if (v === "salir") { if (await confirm("¿Salir del juego? Guarda antes en el juego si no lo has hecho.")) history.back(); }
   });
   // Botón atrás de Android: primero intenta "cancelar" en el juego; si se pulsa dos veces seguidas, sale.
   let ultimoAtras = 0;

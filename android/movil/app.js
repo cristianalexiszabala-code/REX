@@ -531,7 +531,7 @@ function pintarTraduccion(p) {
 }
 let tPausa = false;
 $("#tPausa").onclick = () => { tPausa = !tPausa; invoke("traduccion_pausar", { pausa: tPausa }); $("#tPausa").textContent = tPausa ? "▶ Seguir" : "⏸ Pausar"; };
-$("#tCancelar").onclick = () => { if (confirm("¿Cancelar la traducción?")) invoke("traduccion_cancelar"); };
+$("#tCancelar").onclick = async () => { if (await confirm("¿Cancelar la traducción?")) invoke("traduccion_cancelar"); };
 
 /* ---------------- monitor ---------------- */
 // El PC solo mide mientras alguien mira (ahorra CPU en el PC y batería aquí).
