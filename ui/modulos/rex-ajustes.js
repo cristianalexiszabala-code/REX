@@ -203,7 +203,8 @@ const A = [
   // acerca
   { k: 'ac.version', c: 'acerca', t: 'info', e: 'Versión', html: '<p class="rxa-nota" data-rxa-version></p>' },
   { k: 'ac.actualizar', c: 'acerca', t: 'interruptor', e: 'Buscar actualizaciones al iniciar', def: true },
-  { k: 'ac.novedades', c: 'acerca', t: 'boton', e: 'Novedades de esta versión', txt: 'Ver novedades', accion: 'novedades' }
+  { k: 'ac.novedades', c: 'acerca', t: 'boton', e: 'Novedades de esta versión', txt: 'Ver novedades', accion: 'novedades' },
+  { k: 'ac.problema', c: 'acerca', t: 'boton', e: 'Algo no funciona', d: 'Arma un informe para pedir ayuda, sin tu nombre ni claves. Lo ves antes y no se envía solo.', txt: 'Armar informe', accion: 'problema' }
 ];
 /* ---------- idiomas ---------- */
 const UI_ES = { titulo: 'Ajustes', buscar: 'Buscar un ajuste…', restablecerSeccion: 'Restablecer sección', nada: 'No encontré ningún ajuste con ese nombre.', porDefecto: 'Volver al valor por defecto', pulsaCambiar: 'Pulsa para cambiar', pulsaCombinacion: 'Pulsa la combinación…', cerrar: 'Cerrar ajustes', cerrarEsc: 'Cerrar (Esc)', seccionRestablecida: 'Sección restablecida', exportados: 'Ajustes exportados', importados: 'Ajustes importados', noEsArchivo: 'Ese archivo no es de ajustes de REX', seguro: '¿Seguro? Pulsa otra vez', todoRestablecido: 'Todo volvió a como venía', yaSeUsa: '{t} ya se usa en "{e}"', automatico: 'Automático', otroColor: 'Otro color', version: 'Ajustes' };
@@ -519,6 +520,7 @@ function montar(el, op) {
   // acciones
   async function accion(n, btn) {
     if (o.acciones[n]) return o.acciones[n](v, btn);
+    if (n === 'problema') return window.RexAyuda?.abrir();
     if (n === 'exportar') { const b = new Blob([JSON.stringify({ rex: 'ajustes', version: 1, valores: v }, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'REX_ajustes.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast(U(L, 'exportados')); }
     if (n === 'importar') { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = async () => { try { const d = JSON.parse(await i.files[0].text()); if (d.rex !== 'ajustes') throw 0; v = Object.assign({}, DEF, d.valores); A.forEach(a => pintarValor(a.k)); poner('_import', 1); toast(U(L, 'importados')); } catch (e) { toast(U(L, 'noEsArchivo')); } }; i.click(); }
     if (n === 'restablecer') { if (btn.dataset.seguro !== '1') { btn.dataset.seguro = '1'; const t0 = btn.textContent; btn.textContent = U(L, 'seguro'); setTimeout(() => { btn.dataset.seguro = ''; btn.textContent = t0; }, 3500); return; } v = Object.assign({}, DEF, { porFondo: {} }); A.forEach(a => pintarValor(a.k)); poner('_todo', 1); btn.dataset.seguro = ''; toast(U(L, 'todoRestablecido')); }

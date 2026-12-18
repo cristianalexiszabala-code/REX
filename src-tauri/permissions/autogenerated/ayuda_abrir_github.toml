@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ayuda-abrir-github"
+description = "Enables the ayuda_abrir_github command without any pre-configured scope."
+commands.allow = ["ayuda_abrir_github"]
+
+[[permission]]
+identifier = "deny-ayuda-abrir-github"
+description = "Denies the ayuda_abrir_github command without any pre-configured scope."
+commands.deny = ["ayuda_abrir_github"]

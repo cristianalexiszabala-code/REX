@@ -10,6 +10,7 @@
 mod acelerador;
 #[cfg(windows)]
 mod admin;
+mod ayuda;
 mod biblioteca;
 mod cheats;
 mod conexiones;
@@ -44,6 +45,7 @@ pub fn run() {
     let b = b.plugin(tauri_plugin_global_shortcut::Builder::new().build());
     b.plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(biblioteca::Estado(std::sync::Mutex::new(())))
         .manage(traduccion::Control::default())
         .manage(memoria::EstadoMemoria::default())
@@ -152,6 +154,9 @@ pub fn run() {
             modmenu::modmenu_estado,
             modmenu::modmenu_instalar,
             modmenu::modmenu_quitar,
+            modmenu::modmenu_recordar,
+            ayuda::ayuda_informe,
+            ayuda::ayuda_abrir_github,
             voz::voz_estado,
             voz::voz_descargar,
             voz::voz_decir,

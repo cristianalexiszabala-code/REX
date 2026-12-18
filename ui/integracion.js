@@ -310,8 +310,13 @@
       c.hidden = false;
       c.innerHTML = `<b>🎮 Menú de trucos en vivo</b> <small class="ayuda">${e.instalado ? "instalado · dentro del juego pulsa <kbd>Insert</kbd>" : "se abre con <kbd>Insert</kbd> dentro del juego"}</small>
         <p class="ayuda" style="margin:6px 0">${esc(e.explica)}</p>
-        <button class="boton ${e.instalado ? "sec" : ""} mini2" id="mvBoton">${e.instalado ? "Quitar menú" : "⚡ Instalar menú"}</button> ${externo}`;
+        <button class="boton ${e.instalado ? "sec" : ""} mini2" id="mvBoton">${e.instalado ? "Quitar menú" : "⚡ Instalar menú"}</button> ${externo}
+        ${e.recordar == null ? "" : `<label class="ayuda" style="display:flex;gap:6px;align-items:center;margin-top:6px" title="Velocidad, atravesar paredes y combates: lo que dejes puesto en el menú"><input type="checkbox" id="mvRecordar" ${e.recordar ? "checked" : ""}> 📌 Poner mis cheats solos al jugar</label>`}`;
       $("#mvExterno").onclick = abrirTrucosMemoria;
+      $("#mvRecordar") && ($("#mvRecordar").onchange = async ev => {
+        try { aviso("✓ " + await invoke("modmenu_recordar", { carpeta: j.carpeta, recordar: ev.target.checked })); }
+        catch (x) { ev.target.checked = !ev.target.checked; aviso(String(x), "var(--bad)"); }
+      });
       $("#mvBoton").onclick = async () => {
         if (!e.instalado && !await confirm("REX añadirá su menú como un archivo aparte dentro del juego. Cierra el juego antes. Puedes quitarlo con un botón y el juego queda como estaba.\n\n¿Instalar?")) return;
         try { aviso((e.instalado ? "↺ " : "✓ ") + await invoke(e.instalado ? "modmenu_quitar" : "modmenu_instalar", { carpeta: j.carpeta })); if (!e.instalado) aviso("🎮 Listo. Abre el juego y pulsa Insert para abrir el menú de trucos."); }

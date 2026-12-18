@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-modmenu-recordar"
+description = "Enables the modmenu_recordar command without any pre-configured scope."
+commands.allow = ["modmenu_recordar"]
+
+[[permission]]
+identifier = "deny-modmenu-recordar"
+description = "Denies the modmenu_recordar command without any pre-configured scope."
+commands.deny = ["modmenu_recordar"]

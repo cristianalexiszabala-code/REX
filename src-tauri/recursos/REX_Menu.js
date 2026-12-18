@@ -19,7 +19,7 @@
 
   var TECLAS = { 45: true, 118: true }; // Insert, F7 (portátiles sin Insert)
   var MAX_FILAS = 300;
-  var st = { abierto: false, velocidad: 1, paredes: false, encuentros: true, panel: null, pestana: "general", filtro: "", errores: 0 };
+  var st = { abierto: false, velocidad: 1, paredes: false, encuentros: true, recordar: false, panel: null, pestana: "general", filtro: "", errores: 0 };
 
   function log(e) { try { console.warn("[REX]", e); } catch (_) { /* nada */ } }
 
@@ -133,6 +133,7 @@
       h += "</div>";
       h += '<div class="fila"><span>🧱 Atravesar paredes</span>' + siNo(st.paredes, { a: "paredes" }) + "</div>";
       h += '<div class="fila"><span>⚔ Combates aleatorios</span>' + siNo(st.encuentros, { a: "encuentros" }) + "</div>";
+      if (nodo) h += '<div class="fila"><span>📌 Recordar velocidad, paredes y combates al abrir el juego</span>' + siNo(st.recordar, { a: "recordar" }) + "</div>";
       return h;
     },
     objetos: function () {
@@ -183,18 +184,48 @@
   var nodo = typeof require === "function";
   var procesosAbiertos = {};
   function base(exe) { return String(exe).split(/[\\/]/).pop().toLowerCase(); }
-  function tec() {
+  // Carpeta js/plugins donde está este menú (MV la tiene dentro de www/).
+  function carpetaPlugins() {
     if (!nodo) return null;
     try {
       var path = require("path"), fs = require("fs");
       var raiz = path.dirname(process.mainModule ? process.mainModule.filename : decodeURIComponent(location.pathname).replace(/^\/([A-Za-z]:)/, "$1"));
-      var rutas = ["js/plugins/REX_Menu_tec.json", "www/js/plugins/REX_Menu_tec.json"];
+      var rutas = ["js/plugins", "www/js/plugins"];
       for (var i = 0; i < rutas.length; i++) {
-        var f = path.join(raiz, rutas[i]);
-        if (fs.existsSync(f)) return JSON.parse(String(fs.readFileSync(f, "utf8")).replace(/^﻿/, ""));
+        var d = path.join(raiz, rutas[i]);
+        if (fs.existsSync(path.join(d, "REX_Menu.js"))) return d;
       }
     } catch (e) { log(e); }
     return null;
+  }
+  function leerJson(nombre) {
+    var d = carpetaPlugins(); if (!d) return null;
+    try {
+      var f = require("path").join(d, nombre), fs = require("fs");
+      if (fs.existsSync(f)) return JSON.parse(String(fs.readFileSync(f, "utf8")).replace(/^\uFEFF/, ""));
+    } catch (e) { log(e); }
+    return null;
+  }
+  function tec() { return leerJson("REX_Menu_tec.json"); }
+  /* Cheats recordados por juego (REX_Menu_cheats.json, junto al menú). REX también lo cambia desde la ficha. */
+  var CHEATS = "REX_Menu_cheats.json";
+  function guardarCheats() {
+    var d = carpetaPlugins(); if (!d) return;
+    try {
+      var previo = leerJson(CHEATS) || {};
+      previo.recordar = st.recordar; previo.velocidad = st.velocidad; previo.paredes = st.paredes; previo.encuentros = st.encuentros;
+      require("fs").writeFileSync(require("path").join(d, CHEATS), JSON.stringify(previo, null, 2));
+    } catch (e) { log(e); }
+  }
+  var recordados = leerJson(CHEATS);
+  if (recordados) {
+    st.recordar = recordados.recordar === true;
+    if (st.recordar) {
+      var vel = +recordados.velocidad;
+      st.velocidad = vel >= 1 && vel <= 3 ? vel : 1;
+      st.paredes = recordados.paredes === true;
+      st.encuentros = recordados.encuentros !== false;
+    }
   }
   // Antes se llamaba a `tasklist` de forma síncrona en cada repintado: el juego se congelaba
   // ~0,3 s cada vez. Ahora es asíncrono y se repinta cuando llega la respuesta.
@@ -250,7 +281,7 @@
     if (!b || b === st.panel) return;
     var d = b.dataset || {};
     if (d.tab) { st.pestana = d.tab; st.filtro = ""; if (d.tab === "tecnologias") revisarProcesos(); return pintar(); }
-    if (d.vel) { st.velocidad = +d.vel; aviso("Velocidad x" + d.vel); return pintar(); }
+    if (d.vel) { st.velocidad = +d.vel; aviso("Velocidad x" + d.vel); if (st.recordar) guardarCheats(); return pintar(); }
     if (d.prog) return alternarPrograma(d.prog);
     var repintar = true;
     seguro(function () {
@@ -269,8 +300,9 @@
             if (a.level < tope) a.changeLevel(a.level + 1, false);
           });
           aviso("+1 nivel"); repintar = false; break;
-        case "paredes": st.paredes = !st.paredes; break;
-        case "encuentros": st.encuentros = !st.encuentros; break;
+        case "paredes": st.paredes = !st.paredes; if (st.recordar) guardarCheats(); break;
+        case "encuentros": st.encuentros = !st.encuentros; if (st.recordar) guardarCheats(); break;
+        case "recordar": st.recordar = !st.recordar; guardarCheats(); aviso(st.recordar ? "REX los pondrá solos la próxima vez" : "Ya no se recuerdan"); break;
         default: repintar = false;
       }
     });
@@ -326,7 +358,7 @@
       if (!document.body) return;
       ponerCss();
       var a = document.createElement("div"); a.className = "rexm-aviso";
-      a.innerHTML = 'REX: pulsa <b style="background:#fff;color:#2a1f6b;border-radius:5px;padding:1px 7px;margin:0 3px">Insert</b> o <b style="background:#fff;color:#2a1f6b;border-radius:5px;padding:1px 7px;margin:0 3px">F7</b> para abrir el menú de trucos';
+      a.innerHTML = 'REX: pulsa <b style="background:#fff;color:#2a1f6b;border-radius:5px;padding:1px 7px;margin:0 3px">Insert</b> o <b style="background:#fff;color:#2a1f6b;border-radius:5px;padding:1px 7px;margin:0 3px">F7</b> para abrir el menú de trucos' + (st.recordar ? " · cheats recordados puestos" : "");
       document.body.appendChild(a); setTimeout(function () { quitar(a); }, 8000);
     } catch (e) { log(e); }
   }, 2500);
