@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-consola-bajar"
+description = "Enables the consola_bajar command without any pre-configured scope."
+commands.allow = ["consola_bajar"]
+
+[[permission]]
+identifier = "deny-consola-bajar"
+description = "Denies the consola_bajar command without any pre-configured scope."
+commands.deny = ["consola_bajar"]

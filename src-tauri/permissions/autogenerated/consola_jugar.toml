@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-consola-jugar"
+description = "Enables the consola_jugar command without any pre-configured scope."
+commands.allow = ["consola_jugar"]
+
+[[permission]]
+identifier = "deny-consola-jugar"
+description = "Denies the consola_jugar command without any pre-configured scope."
+commands.deny = ["consola_jugar"]
