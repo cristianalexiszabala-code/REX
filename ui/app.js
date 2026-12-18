@@ -83,12 +83,12 @@ const QUE_HACER = {
   "AliceSoft": "Traducción integrada (Evenicle y su saga, Rance…), con acentos en la letra del juego.", "Unity": "Editor de guardados si el juego está soportado (ej. Price for Freedom).",
   "Unity (IL2CPP)": "Editor de guardados si el juego está soportado (ej. Price for Freedom).", "Unity (Mono)": "Traducción en vivo con XUnity.AutoTranslator (más adelante).",
   "Godot": "Traducción de textos .csv/.po/.translation y guardados (con GDRE Tools).",
-  "KiriKiri": "Novela visual: traducción de escenarios .ks (con msg-tool si están cifrados).",
+  "KiriKiri": "Novela visual: traducción de los guiones .ks de los .xp3 (va en un patchN.xp3 aparte; los cifrados aún no).",
   "Siglus": "Novela visual: traducción con msg-tool.", "Artemis": "Novela visual: traducción con msg-tool.",
   "BGI / Ethornell": "Novela visual: traducción con msg-tool.", "CatSystem2": "Novela visual: traducción con msg-tool.",
   "NScripter": "Novela visual: traducción del script nscript.", "Yu-Ris": "Novela visual: traducción con msg-tool.",
   "QLIE": "Novela visual: traducción con msg-tool.",
-  "Ren'Py": "Novela visual: traducción con la carpeta tl/ (sin tocar el original) y editor de guardados.", "TyranoScript": "Traducción de escenarios .ks (más adelante).", "Wolf RPG": "Guardados con RPG Save Editor.",
+  "Ren'Py": "Novela visual: traducción de diálogos, menús, botones y nombres sin tocar el original, y editor de guardados.", "TyranoScript": "Novela visual: traducción de los guiones .ks (carpeta, package.nw o app.asar).", "Wolf RPG": "Guardados con RPG Save Editor.",
 };
 async function analizar(carpeta) {
   const r = $("#resMotores");
@@ -456,6 +456,8 @@ async function analizarTraduccion() {
     const a = await invoke("traduccion_analizar", { carpeta: trCarpeta, ...idiomas() });
     const pct = a.unicas ? Math.round(a.ya_traducidas / a.unicas * 100) : 0;
     info.innerHTML = `<div class="chips"><span class="chip on">${esc(a.motor || "RPG Maker")}</span><span class="chip">${a.lineas.toLocaleString("es")} líneas</span><span class="chip">${a.unicas.toLocaleString("es")} textos únicos</span><span class="chip">${pct} % ya en memoria</span></div>`
+      + (a.motor === "Ren'Py" ? `<p class="ayuda" style="margin-top:8px">Diálogos, opciones, botones y nombres. Los textos de pantallas que falten se anotan solos mientras juegas: vuelve a Analizar → Traducir → Aplicar.</p>` : "")
+      + (a.motor === "Kirikiri" ? `<p class="ayuda" style="margin-top:8px">La traducción va en un parche aparte (patchN.xp3); los .xp3 del juego no se tocan.</p>` : "")
       + (a.motor === "AliceSoft" ? `<p class="ayuda" style="margin-top:8px">Se traducen los diálogos. Al aplicar, REX agrega á é í ó ú ñ ¿ ¡ a la letra del juego y guarda los originales en «REX_original».</p>` : "")
       + (a.muestras.length ? `<p class="ayuda" style="margin-top:8px">Ejemplo: «${esc(a.muestras[0].slice(0, 90))}»</p>` : "");
     $("#btnAplicar").disabled = a.ya_traducidas === 0 || trCorriendo; $("#btnDeshacer").disabled = !a.respaldo;

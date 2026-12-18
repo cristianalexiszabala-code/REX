@@ -30,6 +30,8 @@ flate2 = "1"
 encoding_rs = "0.8"
 # RPG Maker XP/VX/VX Ace/2000/2003: sacar y volver a meter los textos (WTFPL).
 rvpacker-txt-rs-lib = { version = "20", default-features = false }
+# Leer y rehacer package.nw (TyranoScript con NW.js). Ya venía dentro por otra dependencia.
+zip = { version = "2.6", default-features = false, features = ["deflate"] }
 # CAZU: en Windows va con "fast" (igual que antes). En Linux "lean-embed" no compila
 # (MOTORES no es Send), así que allí se usa gemmology (SIMD) + mmap sin lean-embed.
 fxtranslate = { version = "0.5", default-features = false, features = ["net", "threads", "gemmology", "mmap"] }

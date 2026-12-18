@@ -3377,6 +3377,7 @@ dependencies = [
  "webview2-com",
  "windows-core 0.62.2",
  "windows-sys 0.59.0",
+ "zip",
 ]
 
 [[package]]
