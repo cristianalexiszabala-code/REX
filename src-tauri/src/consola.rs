@@ -1,0 +1,98 @@
+//! REX Consola (v0.37, prototipo) — CAZU — GPL-3.0-or-later
+//! Juegos de consola en el PC: REX lanza `rex-consola` (Rust, carpeta rex-consola/) con un núcleo
+//! libretro que el usuario baja bajo pedido desde buildbot.libretro.com. REX no trae ROMs ni BIOS.
+//! Corre en un proceso aparte: si un núcleo falla, REX no se cae.
+use serde::Serialize;
+use std::path::PathBuf;
+use tauri::{AppHandle, Manager};
+
+/// (id del núcleo, consola, extensiones, necesita BIOS)
+const NUCLEOS: &[(&str, &str, &[&str], bool)] = &[
+    ("fceumm", "NES / Famicom", &["nes", "fds", "unf"], false),
+    ("snes9x", "Super Nintendo", &["sfc", "smc"], false),
+    ("gambatte", "Game Boy / Color", &["gb", "gbc"], false),
+    ("mgba", "Game Boy Advance", &["gba"], false),
+    ("genesis_plus_gx", "Mega Drive / Master System / Game Gear", &["md", "gen", "smd", "sms", "gg"], false),
+    ("swanstation", "PlayStation 1", &["cue", "chd", "pbp", "m3u"], true),
+    ("melondsds", "Nintendo DS", &["nds"], false),
+];
+
+#[derive(Serialize)]
+pub struct Nucleo {
+    id: &'static str,
+    consola: &'static str,
+    extensiones: &'static [&'static str],
+    bios: bool,
+    instalado: bool,
+}
+
+fn carpeta(app: &AppHandle, sub: &str) -> Result<PathBuf, String> {
+    let d = app.path().app_data_dir().map_err(|e| e.to_string())?.join("consolas").join(sub);
+    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    Ok(d)
+}
+
+fn archivo(id: &str) -> String {
+    if cfg!(windows) { format!("{id}_libretro.dll") } else { format!("{id}_libretro.so") }
+}
+
+#[tauri::command]
+pub fn consola_nucleos(app: AppHandle) -> Result<Vec<Nucleo>, String> {
+    let dir = carpeta(&app, "nucleos")?;
+    Ok(NUCLEOS.iter().map(|&(id, consola, extensiones, bios)| Nucleo {
+        id, consola, extensiones, bios, instalado: dir.join(archivo(id)).exists(),
+    }).collect())
+}
+
+/// Baja un núcleo de la fuente oficial (unos MB) y lo descomprime con tar (viene en Windows 10/11).
+#[tauri::command]
+pub async fn consola_bajar(app: AppHandle, id: String) -> Result<(), String> {
+    if !NUCLEOS.iter().any(|n| n.0 == id) { return Err("Núcleo desconocido".into()); }
+    let dir = carpeta(&app, "nucleos")?;
+    let so = if cfg!(windows) { "windows" } else { "linux" };
+    let url = format!("https://buildbot.libretro.com/nightly/{so}/x86_64/latest/{}.zip", archivo(&id));
+    let datos = reqwest::Client::builder().user_agent("REX").build().map_err(|e| e.to_string())?
+        .get(&url).send().await.map_err(|e| e.to_string())?
+        .error_for_status().map_err(|e| e.to_string())?
+        .bytes().await.map_err(|e| e.to_string())?;
+    let zip = dir.join(format!("{id}.zip"));
+    std::fs::write(&zip, &datos).map_err(|e| e.to_string())?;
+    let mut c = std::process::Command::new("tar");
+    c.arg("-xf").arg(&zip).arg("-C").arg(&dir);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000);
+    }
+    let s = c.status().map_err(|e| format!("No pude descomprimir: {e}"))?;
+    let _ = std::fs::remove_file(&zip);
+    if !s.success() || !dir.join(archivo(&id)).exists() {
+        return Err("El núcleo se bajó pero no se pudo descomprimir".into());
+    }
+    Ok(())
+}
+
+/// Abre la ROM del usuario. Si no se dice el núcleo, se elige por la extensión.
+#[tauri::command]
+pub fn consola_jugar(app: AppHandle, rom: String, nucleo: Option<String>) -> Result<(), String> {
+    let ruta = PathBuf::from(&rom);
+    let ext = ruta.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    let id = match nucleo {
+        Some(n) => n,
+        None => NUCLEOS.iter().find(|n| n.2.contains(&ext.as_str())).map(|n| n.0.to_string())
+            .ok_or("No sé qué consola es este archivo")?,
+    };
+    let dll = carpeta(&app, "nucleos")?.join(archivo(&id));
+    if !dll.exists() { return Err(format!("Falta el núcleo «{id}»: bájalo primero")); }
+    let nombre = if cfg!(windows) { "rex-consola.exe" } else { "rex-consola" };
+    let exe = [std::env::current_exe().ok().map(|e| e.with_file_name(nombre)),
+               app.path().resource_dir().ok().map(|d| d.join(nombre))]
+        .into_iter().flatten().find(|p| p.exists())
+        .ok_or("Falta rex-consola junto a REX")?;
+    std::process::Command::new(exe)
+        .arg(&dll).arg(&ruta)
+        .arg("--sistema").arg(carpeta(&app, "bios")?)       // el usuario pone aquí sus BIOS
+        .arg("--guardados").arg(carpeta(&app, "guardados")?)
+        .spawn().map_err(|e| format!("No pude abrir REX Consola: {e}"))?;
+    Ok(())
+}

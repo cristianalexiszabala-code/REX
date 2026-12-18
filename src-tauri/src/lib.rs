@@ -13,6 +13,7 @@ mod admin;
 mod biblioteca;
 mod cheats;
 mod conexiones;
+mod consola;
 mod monitor;
 mod motores;
 mod optimizar;
@@ -154,6 +155,9 @@ pub fn run() {
             historial::historial_listar,
             historial::historial_deshacer,
             que_falta::que_falta,
+            consola::consola_nucleos,
+            consola::consola_bajar,
+            consola::consola_jugar,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar REX");
