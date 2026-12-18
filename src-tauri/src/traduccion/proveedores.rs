@@ -4,6 +4,8 @@
 //! - mistral, cerebras, openrouter: API compatibles con OpenAI, con su dirección por defecto.
 //! - azure:  Azure Translator (sin IA generativa).
 //! - deepl:  DeepL API (sin IA generativa; claves gratis terminan en ":fx").
+//! - google: Google Cloud Translation v2 (sin IA generativa; v0.36).
+//! - libre:  LibreTranslate, en el propio PC o en un servidor (sin IA generativa; v0.36).
 //! - local:  Firefox Translations (fxtranslate, MPL-2.0): sin IA generativa, sin internet tras bajar el modelo.
 //! Las claves solo viven en memoria mientras REX está abierto: nunca se escriben en disco ni en registros.
 
@@ -28,7 +30,7 @@ pub struct Config {
 
 impl Config {
     pub fn nombre(&self) -> String {
-        if matches!(self.tipo.as_str(), "azure" | "local" | "deepl") {
+        if matches!(self.tipo.as_str(), "azure" | "local" | "deepl" | "google" | "libre") {
             self.tipo.clone()
         } else {
             format!("{}:{}", self.tipo, self.modelo)
@@ -42,9 +44,11 @@ impl Config {
     pub fn tope_caracteres(&self) -> usize {
         match self.tipo.as_str() {
             "ollama" => 1600,
-            "azure" | "deepl" => 9000,
-            "local" => 4000,
-            _ => 8000,
+            "azure" | "deepl" | "google" => 9000,
+            "libre" => 5000,
+            "local" => 16000,
+            // v0.36: hasta 150 frases por envío en las IA de la nube.
+            _ => 12000,
         }
     }
 }
@@ -115,6 +119,8 @@ fn idioma_deepl(codigo: &str, destino: bool) -> String {
 
 /// DeepL acepta hasta 50 textos por solicitud.
 const DEEPL_MAX_TEXTOS: usize = 50;
+/// Google Cloud acepta hasta 128 textos por solicitud.
+const GOOGLE_MAX_TEXTOS: usize = 128;
 
 pub enum Fallo {
     /// Límite de peticiones (429): esperar estos segundos.
@@ -410,6 +416,121 @@ pub async fn traducir_con(
             }
             Ok(salida)
         }
+        // v0.36: Google Cloud Translation (sin IA generativa; 500 000 caracteres gratis al mes).
+        "google" => {
+            let clave = cfg
+                .clave
+                .as_deref()
+                .filter(|c| !c.is_empty())
+                .ok_or(Fallo::Grave("falta la clave de Google Cloud".into()))?;
+            let g = |c: &str| match c {
+                "zh" | "zh-Hans" => "zh-CN".to_string(),
+                "zh-Hant" => "zh-TW".to_string(),
+                otro => otro.to_string(),
+            };
+            let ids: Vec<&String> = lineas.keys().collect();
+            let mut salida = BTreeMap::new();
+            for grupo in ids.chunks(GOOGLE_MAX_TEXTOS) {
+                let textos: Vec<String> = grupo
+                    .iter()
+                    .map(|k| {
+                        let t = html_escape(&lineas[*k]).replace('\n', "<br/>");
+                        MARCA
+                            .replace_all(&t, "<span translate=\"no\">$0</span>")
+                            .into_owned()
+                    })
+                    .collect();
+                let mut cuerpo = json!({"q": textos, "target": g(destino), "format": "html"});
+                if origen != "auto" {
+                    cuerpo["source"] = json!(g(origen));
+                }
+                let r = cliente
+                    .post(format!(
+                        "{}/language/translate/v2",
+                        if cfg.url.is_empty() { "https://translation.googleapis.com" } else { cfg.url.trim_end_matches('/') }
+                    ))
+                    .header("X-Goog-Api-Key", clave)
+                    .json(&cuerpo)
+                    .send()
+                    .await
+                    .map_err(red)?;
+                let v = revisar(r).await?;
+                for (k, t) in grupo
+                    .iter()
+                    .zip(v["data"]["translations"].as_array().into_iter().flatten())
+                {
+                    if let Some(t) = t["translatedText"].as_str() {
+                        salida.insert(
+                            (*k).clone(),
+                            html_unescape(&BR.replace_all(&QUITAR.replace_all(t, "$1"), "\n")),
+                        );
+                    }
+                }
+            }
+            Ok(salida)
+        }
+        // v0.36: LibreTranslate (código abierto, se puede tener en el propio PC). Solo se envía
+        // el texto entre códigos y saltos de línea, así no puede romper las marcas.
+        "libre" => {
+            let base = if cfg.url.trim().is_empty() {
+                "http://127.0.0.1:5000".to_string()
+            } else {
+                cfg.url.trim_end_matches('/').to_string()
+            };
+            let l = |c: &str| match c {
+                "zh" => "zh-Hans".to_string(),
+                otro => otro.to_string(),
+            };
+            let partes: Vec<(&String, Vec<local::Pieza>)> =
+                lineas.iter().map(|(k, t)| (k, local::piezas(t))).collect();
+            let textos: Vec<&str> = partes
+                .iter()
+                .flat_map(|(_, ps)| ps.iter())
+                .filter_map(|p| match p {
+                    local::Pieza::Traducir { texto, .. } => Some(texto.as_str()),
+                    _ => None,
+                })
+                .collect();
+            let mut cuerpo = json!({"q": textos, "source": if origen == "auto" { "auto".into() } else { l(origen) },
+                "target": l(destino), "format": "text"});
+            if let Some(c) = cfg.clave.as_deref().filter(|c| !c.is_empty()) {
+                cuerpo["api_key"] = json!(c);
+            }
+            let r = cliente
+                .post(format!("{base}/translate"))
+                .json(&cuerpo)
+                .send()
+                .await
+                .map_err(|e| {
+                    if e.is_connect() {
+                        Fallo::Grave(format!("no pude conectar con LibreTranslate ({base}). ¿Está abierto?"))
+                    } else {
+                        red(e)
+                    }
+                })?;
+            let v = revisar(r).await?;
+            let mut hechas = v["translatedText"]
+                .as_array()
+                .ok_or(Fallo::Leve("LibreTranslate no devolvió la lista".into()))?
+                .iter()
+                .map(|t| t.as_str().unwrap_or("").to_string());
+            Ok(partes
+                .into_iter()
+                .map(|(k, ps)| {
+                    let t: String = ps
+                        .into_iter()
+                        .map(|p| match p {
+                            local::Pieza::Fija(f) => f,
+                            local::Pieza::Traducir { antes, texto, despues } => {
+                                let h = hechas.next().filter(|h| !h.trim().is_empty()).unwrap_or(texto);
+                                format!("{antes}{h}{despues}")
+                            }
+                        })
+                        .collect();
+                    (k.clone(), t)
+                })
+                .collect())
+        }
         "local" => {
             let (o, d, l) = (origen.to_string(), destino.to_string(), lineas.clone());
             tauri::async_runtime::spawn_blocking(move || local::traducir(&o, &d, &l))
@@ -499,7 +620,8 @@ mod local {
             })?;
         // Varios núcleos a la vez; se dejan libres algunos para Windows y la ventana.
         let hilos = std::thread::available_parallelism()
-            .map(|n| (n.get() / 2).clamp(1, 6))
+            // v0.36: 3 de cada 4 núcleos (antes la mitad, máx. 6).
+            .map(|n| (n.get() * 3 / 4).clamp(1, 12))
             .unwrap_or(2);
         let m = match m {
             Translation::Direct(e) => Translation::Direct(e.with_threads(hilos)),
@@ -561,16 +683,28 @@ mod local {
         })
     }
 
+    /// Trozos por bloque: el bloque espera al trozo más largo, así que se agrupan por largo.
+    const BLOQUE: usize = 32;
+
     /// Traduce muchos trozos de una vez (mucho más rápido que uno por uno).
+    /// v0.36: sin repetidos y ordenados por largo, en bloques de largo parecido (menos relleno).
     fn en_lote(m: &Motor, trozos: &[&str]) -> Vec<String> {
+        let mut unicos: Vec<&str> = trozos.to_vec();
+        unicos.sort_by_key(|t| (t.chars().count(), *t));
+        unicos.dedup();
         let m = m.0.lock().unwrap_or_else(|e| e.into_inner());
-        match &*m {
-            Translation::Direct(e) => e.translate_batch(trozos),
-            Translation::Pivot { first, second, .. } => {
-                let medio = first.translate_batch(trozos);
-                second.translate_batch(&medio.iter().map(String::as_str).collect::<Vec<_>>())
-            }
+        let mut hechos: HashMap<&str, String> = HashMap::with_capacity(unicos.len());
+        for bloque in unicos.chunks(BLOQUE) {
+            let r = match &*m {
+                Translation::Direct(e) => e.translate_batch(bloque),
+                Translation::Pivot { first, second, .. } => {
+                    let medio = first.translate_batch(bloque);
+                    second.translate_batch(&medio.iter().map(String::as_str).collect::<Vec<_>>())
+                }
+            };
+            hechos.extend(bloque.iter().copied().zip(r));
         }
+        trozos.iter().map(|t| hechos.get(t).cloned().unwrap_or_default()).collect()
     }
 
     /// Parte un texto en piezas: códigos ⟦n⟧ y saltos de línea quedan tal cual;
@@ -799,6 +933,31 @@ mod pruebas {
 
     fn lineas(v: &[(&str, &str)]) -> BTreeMap<String, String> {
         v.iter().map(|(k, t)| (k.to_string(), t.to_string())).collect()
+    }
+
+    #[test]
+    fn google_protege_marcas_y_saltos() {
+        let resp = r#"{"data":{"translations":[{"translatedText":"¡Hola, <span translate=\"no\">⟦0⟧</span>!<br/>A &amp; B"}]}}"#;
+        let (url, rx) = servidor(vec![(200, resp.into())]);
+        let r = correr(&cfg("google", &url, Some("g1")), "zh", "es", &lineas(&[("1", "你好，⟦0⟧!\nA & B")])).ok().unwrap();
+        assert_eq!(r["1"], "¡Hola, ⟦0⟧!\nA & B");
+        let p = rx.recv().unwrap();
+        assert!(p.starts_with("POST /language/translate/v2 ") && p.contains("x-goog-api-key: g1"));
+        let cuerpo: Value = serde_json::from_str(&p[p.find("\r\n\r\n").unwrap() + 4..]).unwrap();
+        assert_eq!((cuerpo["source"].as_str(), cuerpo["target"].as_str()), (Some("zh-CN"), Some("es")));
+    }
+
+    #[test]
+    fn libre_solo_manda_el_texto_entre_codigos() {
+        let resp = r#"{"translatedText":["Hola","¿Cómo estás?","Guardar"]}"#;
+        let (url, rx) = servidor(vec![(200, resp.into())]);
+        let r = correr(&cfg("libre", &url, None), "en", "es", &lineas(&[("1", "Hello ⟦0⟧\nHow are you?"), ("2", "Save")])).ok().unwrap();
+        assert_eq!(r["1"], "Hola ⟦0⟧\n¿Cómo estás?");
+        assert_eq!(r["2"], "Guardar");
+        let p = rx.recv().unwrap();
+        let cuerpo: Value = serde_json::from_str(&p[p.find("\r\n\r\n").unwrap() + 4..]).unwrap();
+        assert_eq!(cuerpo["q"], json!(["Hello", "How are you?", "Save"]));
+        assert!(cuerpo.get("api_key").is_none());
     }
 
     #[test]

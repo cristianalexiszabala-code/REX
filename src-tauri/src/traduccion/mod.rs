@@ -408,7 +408,7 @@ async fn traducir_juego(
     // cola: (texto original, intentos)
     let mut cola: std::collections::VecDeque<(String, u32)> =
         pendientes.into_iter().map(|t| (t, 0)).collect();
-    let mut lote_actual = cfg.lote.clamp(1, 128);
+    let mut lote_actual = cfg.lote.clamp(1, 150);
     let mut buenos_seguidos = 0;
     let mut leves: u32 = 0;
 
@@ -536,7 +536,7 @@ async fn traducir_juego(
                     n_cfg += 1;
                     cfg = &cfgs[n_cfg];
                     cliente = cliente_para(cfg)?;
-                    lote_actual = cfg.lote.clamp(1, 128);
+                    lote_actual = cfg.lote.clamp(1, 150);
                     leves = 0;
                     consola(format!("⇄ Sigo con el traductor de respaldo: {}", cfg.nombre()));
                     p.mensaje = format!("{e}. Sigo con {}…", cfg.nombre());
@@ -557,6 +557,8 @@ async fn traducir_juego(
 
         let mut fallos_lote = 0;
         let mut nuevo_termino = false;
+        // v0.36: las buenas se guardan juntas al final del lote (una sola escritura).
+        let mut buenas: Vec<(String, String)> = Vec::new();
         p.muestras.clear();
         for (i, ((original, intentos), pr)) in lote.into_iter().zip(&protegidos).enumerate() {
             let ok = respuesta
@@ -575,7 +577,7 @@ async fn traducir_juego(
                 });
             match ok {
                 Ok(t) => {
-                    mem.guardar(origen, destino, &original, &t, &cfg.nombre())?;
+                    buenas.push((original.clone(), t.clone()));
                     if es_termino.contains(original.trim()) {
                         glos_auto.push((original.trim().to_string(), t.trim().to_string()));
                         nuevo_termino = true;
@@ -597,6 +599,7 @@ async fn traducir_juego(
                 }
             }
         }
+        mem.guardar_muchos(origen, destino, &buenas, &cfg.nombre())?;
         if nuevo_termino {
             glosario = armar(&glos_auto);
         }
@@ -614,7 +617,7 @@ async fn traducir_juego(
             buenos_seguidos = 0;
         } else {
             buenos_seguidos += 1;
-            if buenos_seguidos >= 5 && lote_actual < cfg.lote.clamp(1, 128) * 2 {
+            if buenos_seguidos >= 5 && lote_actual < cfg.lote.clamp(1, 150) * 2 {
                 lote_actual += 2;
                 buenos_seguidos = 0;
             }

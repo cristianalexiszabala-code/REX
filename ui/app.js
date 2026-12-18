@@ -281,7 +281,11 @@ const PROV = {
     ayuda: "Muchos modelos con una sola clave; «openrouter/free» elige uno gratis. Clave en openrouter.ai." },
   deepl: { tipo: "deepl", url: "", modelo: "", lote: 50, clave: true,
     ayuda: "Traductor clásico sin IA generativa. 500 000 caracteres gratis al mes. Clave en deepl.com/pro-api." },
-  local: { tipo: "local", url: "", modelo: "", lote: 32, clave: false,
+  google: { tipo: "google", url: "", modelo: "", lote: 100, clave: true,
+    ayuda: "Google Cloud Translation, sin IA generativa. 500 000 caracteres gratis al mes. Clave en console.cloud.google.com (API «Cloud Translation»)." },
+  libre: { tipo: "libre", url: "http://127.0.0.1:5000", modelo: "http://127.0.0.1:5000", lote: 64, clave: false,
+    ayuda: "LibreTranslate, código abierto y sin IA generativa. Gratis en tu PC («pip install libretranslate» y luego «libretranslate»), o pon la dirección de un servidor. La clave es opcional." },
+  local: { tipo: "local", url: "", modelo: "", lote: 100, clave: false,
     ayuda: "Firefox Translations dentro de REX: gratis, sin internet y muy rápido. La primera vez baja el modelo del idioma (unos 30 a 60 MB). Traduce algo peor que una IA: úsalo para menús o borradores." },
 };
 let OLLAMA_MODELOS = [], prov = "ollama", trCarpeta = "", trCorriendo = false, trPausa = false;
@@ -299,7 +303,8 @@ function elegirProv(p) {
   const c = PROV[p];
   $$("#proveedores button").forEach(x => x.classList.toggle("activo", x.dataset.p === p)); moverSegmento();
   $("#ayudaProv").textContent = c.ayuda;
-  $("#campoModelo").hidden = p === "azure" || p === "local" || p === "deepl"; $("#campoClave").hidden = !c.clave; $("#campoRegion").hidden = p !== "azure";
+  $("#campoModelo").hidden = ["azure", "local", "deepl", "google"].includes(p); $("#campoClave").hidden = !c.clave && p !== "libre";
+  $("#campoModelo span").textContent = p === "libre" ? "Dirección del servidor" : "Modelo"; $("#campoRegion").hidden = p !== "azure";
   $("#trModelo").value = TR_PREF.modelos[p] || (p === "ollama" && OLLAMA_MODELOS[0]) || c.modelo;
   $("#trModelos").innerHTML = (p === "ollama" ? OLLAMA_MODELOS : [c.modelo]).map(m => `<option value="${esc(m)}">`).join("");
   $("#trClave").value = CLAVES[p] || "";
@@ -309,7 +314,8 @@ function elegirProv(p) {
 // v0.36: traductor de respaldo si el principal falla (clave mala, cuota agotada, sin conexión).
 function cfgDe(p) {
   const c = PROV[p];
-  return { tipo: c.tipo, url: c.url, modelo: TR_PREF.modelos[p] || (p === "ollama" && OLLAMA_MODELOS[0]) || c.modelo, clave: CLAVES[p] || null,
+  const modelo = TR_PREF.modelos[p] || (p === "ollama" && OLLAMA_MODELOS[0]) || c.modelo;
+  return { tipo: c.tipo, url: p === "libre" ? modelo : c.url, modelo, clave: CLAVES[p] || null,
     region: $("#trRegion").value.trim() || null, lote: TR_PREF.lotes[p] || c.lote };
 }
 function llenarRespaldo() {
@@ -334,7 +340,8 @@ $("#trDestino").onchange = e => { TR_PREF.destino = e.target.value; guardarTrPre
 const idiomas = () => ({ origen: $("#trOrigen").value, destino: $("#trDestino").value });
 function configTr() {
   const c = PROV[prov];
-  return { tipo: c.tipo, url: c.url, modelo: $("#trModelo").value.trim() || c.modelo, clave: CLAVES[prov] || null,
+  const modelo = $("#trModelo").value.trim() || c.modelo;
+  return { tipo: c.tipo, url: prov === "libre" ? modelo : c.url, modelo, clave: CLAVES[prov] || null,
     region: $("#trRegion").value.trim() || null, lote: +$("#lote").value };
 }
 function faltaClave() {
