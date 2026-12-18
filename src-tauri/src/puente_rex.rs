@@ -473,6 +473,7 @@ const MOVIL: &[(&str, &[u8])] = &[
     ("app.js", include_bytes!("../movil/app.js")),
     ("app.css", include_bytes!("../movil/app.css")),
     ("telefono.js", include_bytes!("../movil/telefono.js")),
+    ("rex-tutorial.js", include_bytes!("../movil/rex-tutorial.js")),
     ("sw.js", include_bytes!("../movil/sw.js")),
     ("manifest.webmanifest", include_bytes!("../movil/manifest.webmanifest")),
     ("icono.png", include_bytes!("../movil/icono.png")),
