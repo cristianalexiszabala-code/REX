@@ -365,6 +365,7 @@ pub fn biblioteca_editar(
     acelerador: Option<String>,
     tecnologias: Option<Vec<String>>,
     portada: Option<String>,
+    nombre: Option<String>,
 ) -> Result<Juego, String> {
     let _g = estado.0.lock().map_err(|e| e.to_string())?;
     let mut juegos = leer(&app)?;
@@ -374,6 +375,14 @@ pub fn biblioteca_editar(
         .ok_or("Ese juego ya no está en la biblioteca")?;
     if let Some(f) = favorito {
         j.favorito = f;
+    }
+    // Renombrar (mejorador v0.36): solo el nombre que se ve en REX; no toca archivos.
+    if let Some(n) = nombre {
+        let n = n.trim();
+        if n.is_empty() || n.chars().count() > 120 {
+            return Err("El nombre debe tener entre 1 y 120 letras".into());
+        }
+        j.nombre = n.to_string();
     }
     if let Some(a) = acelerador {
         if !["normal", "equilibrado", "maximo", "extremo"].contains(&a.as_str()) {

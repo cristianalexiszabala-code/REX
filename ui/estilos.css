@@ -639,3 +639,10 @@ body[data-avisos="arriba-der"] #avisos { bottom: auto; top: 24px; }
 html[style*="--rx-portada"] .juegos { grid-template-columns: repeat(auto-fill, minmax(calc(190px * var(--rx-portada)), 1fr)); }
 html[data-rx-motor="no"] .juego:not(.jugando) .insignia { display: none; }
 .ini-nov { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 6px; }
+/* Biblioteca (mejorador v0.36): filtro por motor, foco con teclado, renombrar */
+.bib-motores { margin: 0 0 14px; flex-wrap: wrap; }
+.bib-motores .chip { cursor: pointer; border: 0; font: inherit; }
+.bib-motores .chip small { opacity: .6; margin-left: 4px; }
+#detNombre.editando { outline: 2px dashed var(--j1, #ff7a3d); outline-offset: 4px; border-radius: 6px; cursor: text; }
+:focus-visible { outline: 2px solid var(--j1, #ff7a3d); outline-offset: 3px; }
+.juego:focus-visible { transform: translateY(-3px); }
