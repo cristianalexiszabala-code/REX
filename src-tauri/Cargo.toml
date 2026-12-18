@@ -25,6 +25,8 @@ base64 = "0.22"
 regex = "1"
 lz-str = "0.2"
 flate2 = "1"
+# Descomprimir BepInEx y XUnity.AutoTranslator para juegos de Unity.
+zip = { version = "2", default-features = false, features = ["deflate"] }
 # Texto japonés (CP932) de los juegos de AliceSoft.
 encoding_rs = "0.8"
 # CAZU: en Windows va con "fast" (igual que antes). En Linux "lean-embed" no compila

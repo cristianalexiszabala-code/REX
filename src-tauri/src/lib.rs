@@ -68,6 +68,8 @@ pub fn run() {
             }
             // La voz (~480 MB) ya no se carga al abrir: se carga la primera vez que habla.
             memoria::iniciar_congelador(app.handle());
+            // Traductor en vivo para juegos de Unity (XUnity → 127.0.0.1:47917).
+            traduccion::unity::arrancar_servidor(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
