@@ -1,0 +1,90 @@
+# Arma REX para iPhone/iPad (.ipa SIN FIRMA) en un Mac de GitHub, sin tener Mac ni pagar nada.
+# El .ipa sin firma se instala desde Windows con Sideloadly o AltStore, que lo firman con
+# el Apple ID gratis del jugador (dura 7 días; luego se vuelve a firmar, sin perder datos).
+# Con cuenta de Apple Developer (99 USD/año) se podría firmar aquí mismo y usar TestFlight:
+# eso es otro paso y Qol aún no lo ha decidido.
+#
+# Cuándo corre:
+#   - Al subir una etiqueta "v0.35.0": arma el .ipa y lo sube a ESA misma Release.
+#   - A mano (Actions › iPhone › Run workflow): .ipa de prueba en "Artifacts".
+# Usa los mismos módulos easyrpg-web.zip y mkxpz-web.zip que sube el workflow de Android.
+#
+# Firmado: CAZU
+
+name: iPhone
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch: {}
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    permissions:
+      contents: write   # para subir el .ipa a la Release
+    defaults:
+      run:
+        working-directory: android/rex-movil
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Comprobar que la etiqueta coincide con la versión
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          v=$(jq -r .version src-tauri/tauri.conf.json)
+          t="${GITHUB_REF_NAME#v}"
+          if [ "$v" != "$t" ]; then echo "::error::La etiqueta es v$t pero android/rex-movil/src-tauri/tauri.conf.json dice $v"; exit 1; fi
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Caché de Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: android/rex-movil/src-tauri -> target
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: android/rex-movil/package-lock.json
+
+      - name: Herramientas (Tauri y XcodeGen)
+        run: |
+          npm ci
+          brew list xcodegen > /dev/null 2>&1 || brew install xcodegen
+
+      - name: Crear el proyecto de Xcode
+        run: |
+          npx tauri ios init --ci
+          npx tauri icon src-tauri/icons/icon.png
+
+      - name: Armar el .ipa sin firma (iPhone/iPad de 64 bits)
+        run: |
+          set -e
+          npx tauri ios build --no-sign --target aarch64 --ci
+          ipa=$(find src-tauri/gen/apple/build -name '*.ipa' | head -1)
+          test -n "$ipa"
+          cp "$ipa" REX-iphone-sinfirma.ipa
+          ls -la REX-iphone-sinfirma.ipa
+          unzip -l REX-iphone-sinfirma.ipa | head -5
+
+      - name: Guardar el .ipa (Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: REX-iphone
+          path: android/rex-movil/REX-iphone-sinfirma.ipa
+
+      - name: Subir el .ipa a la Release de esta versión
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "REX $GITHUB_REF_NAME" --notes "REX $GITHUB_REF_NAME" || true
+          gh release upload "$GITHUB_REF_NAME" "REX-iphone-sinfirma.ipa#REX para iPhone/iPad (sin firma: instalar con Sideloadly o AltStore)" --clobber

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- REX para iPhone (CAZU). Tauri lo mezcla con el Info.plist que genera "tauri ios init". -->
+<plist version="1.0">
+<dict>
+  <!-- Buscar el PC en el Wi-Fi de casa (iOS pide permiso de "red local"). -->
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>REX busca tu PC en el Wi-Fi de casa para controlarlo (trucos, partidas, traducciones).</string>
+  <!-- Leer el QR que muestra REX en el PC. -->
+  <key>NSCameraUsageDescription</key>
+  <string>REX usa la cámara solo para leer el código QR que muestra tu PC.</string>
+  <!-- El puente del PC habla HTTP (sin cifrar) dentro de la red de casa. -->
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+    <key>NSAllowsArbitraryLoads</key>
+    <true/>
+  </dict>
+  <!-- La app Archivos puede ver la carpeta Documentos de REX (para pasar juegos .zip). -->
+  <key>UIFileSharingEnabled</key>
+  <true/>
+  <key>LSSupportsOpeningDocumentsInPlace</key>
+  <true/>
+  <key>ITSAppUsesNonExemptEncryption</key>
+  <false/>
+</dict>
+</plist>

@@ -72,7 +72,10 @@
       if (!r.ok) throw r.status;
       localStorage.setItem("rex.act.ultima", Date.now()); // solo si GitHub respondió
       const rel = await r.json();
-      const apk = (rel.assets || []).find(a => /\.apk$/i.test(a.name));
+      // iPhone: no se instala desde aquí (se re-firma con Sideloadly/AltStore); se abre la página de la versión.
+      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const apk = (rel.assets || []).find(a => (ios ? /\.ipa$/i : /\.apk$/i).test(a.name));
+      if (apk && ios) apk.browser_download_url = rel.html_url;
       const saltada = localStorage.getItem("rex.act.luego");
       if (!apk || !masNueva(rel.tag_name, mia) || (!aMano && saltada === rel.tag_name)) {
         if (aMano) aviso(`Tienes la última versión (${mia}).`);

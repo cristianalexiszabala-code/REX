@@ -8,7 +8,10 @@
     "tauri": "tauri",
     "iniciar": "tauri android init && powershell -ExecutionPolicy Bypass -File preparar_android.ps1",
     "probar": "tauri android dev",
-    "apk": "tauri android build --apk --target aarch64 armv7"
+    "apk": "tauri android build --apk --target aarch64 armv7",
+    "ios-iniciar": "tauri ios init",
+    "ios-probar": "tauri ios dev",
+    "ipa": "tauri ios build --no-sign --target aarch64"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1"

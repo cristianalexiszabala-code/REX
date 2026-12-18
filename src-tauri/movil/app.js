@@ -8,6 +8,8 @@ const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const TAURI = window.__TAURI__;
 const EN_APK = !!TAURI || location.hostname === "tauri.localhost";
+// iPhone/iPad (también iPad con aspecto de Mac). REX para iPhone: CAZU.
+const EN_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const PUERTO = 47800;
 
 /* ---------------- conexión ---------------- */
@@ -92,6 +94,7 @@ async function emparejar() {
 function nombreDispositivo() {
   const ua = navigator.userAgent;
   const m = ua.match(/Android [\d.]+; ([^;)]+)/);
+  if (!m && EN_IOS) return /iPad/.test(ua) || navigator.maxTouchPoints > 1 && !/iPhone/.test(ua) ? "iPad" : "iPhone";
   return (m ? m[1].replace(/ Build.*/, "") : /TV|AFT|BRAVIA/i.test(ua) ? "Tele" : "Teléfono").slice(0, 40);
 }
 
@@ -281,6 +284,11 @@ function hoja(html, alElegir) {
 
 /* ---------------- ver el juego (Sunshine en el PC + Moonlight aquí) ---------------- */
 const abrirMoonlight = () => {
+  // iPhone: Moonlight está en la App Store (se abre con el abridor de Tauri o en Safari).
+  if (EN_IOS) {
+    const url = "https://apps.apple.com/app/moonlight-game-streaming/id1000551566";
+    return TAURI ? TAURI.core.invoke("plugin:opener|open_url", { url }).catch(() => {}) : (location.href = url);
+  }
   // Abre Moonlight si está instalado; si no, su página en la tienda.
   location.href = "intent://#Intent;package=com.limelight;S.browser_fallback_url=" +
     encodeURIComponent("https://play.google.com/store/apps/details?id=com.limelight") + ";end";
@@ -299,7 +307,7 @@ async function necesidades() {
     { id: "rex", ok: EN_APK ? true : null, t: "App REX en este teléfono", d: EN_APK ? "Ya la tienes." : "Opcional: el APK de REX (página de REX en GitHub, Releases) funciona también sin el PC.", b: EN_APK ? "" : "Descargar", url: RELEASES },
     { id: "pc", ok: !!PC?.llave, t: "REX en tu PC, conectado", d: "Abre REX en el PC › Ajustes › Teléfono › Encender, y escanea el QR o escribe el PIN.", b: PC?.llave ? "" : "Conectar", acc: () => mostrarConectar() },
     { id: "sun", ok: !!s?.cuenta, t: "Sunshine en el PC", d: s?.cuenta ? "Listo." : (s?.mensaje ? s.mensaje + " " : "") + "REX lo instala: en el PC, Ajustes › Teléfono › «Preparar el PC». Windows pedirá permiso.", b: "" },
-    { id: "ml", ok: ml, t: "Moonlight en el teléfono o la tele", d: "Para ver y jugar en vivo los juegos del PC. Está en Google Play, también para Android TV.", b: ml ? "" : "Instalar", acc: abrirMoonlight, ya: !ml },
+    { id: "ml", ok: ml, t: "Moonlight en el teléfono o la tele", d: EN_IOS ? "Para ver y jugar en vivo los juegos del PC. Está en la App Store." : "Para ver y jugar en vivo los juegos del PC. Está en Google Play, también para Android TV.", b: ml ? "" : "Instalar", acc: abrirMoonlight, ya: !ml },
     { id: "ollama", ok: null, t: "Ollama en el PC (opcional)", d: "Solo si quieres traducir en el teléfono gratis con la IA de tu PC. Se baja de ollama.com.", b: "" },
     { id: "erpg", ok: null, t: "EasyRPG (automático)", d: "Para juegos de RPG Maker 2000/2003 en el teléfono. La app lo baja sola la primera vez que abres uno.", b: "" },
   ];
