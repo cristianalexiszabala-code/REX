@@ -71,6 +71,12 @@ pub fn nombre_idioma(codigo: &str) -> &str {
     }
 }
 
+/// Modelos de razonamiento de OpenAI: solo aceptan la temperatura por defecto.
+fn sin_temperatura(modelo: &str) -> bool {
+    let m = modelo.rsplit('/').next().unwrap_or(modelo).to_lowercase();
+    m.starts_with("gpt-5") || (m.starts_with('o') && m[1..].starts_with(|c: char| c.is_ascii_digit()))
+}
+
 /// Dirección base de los proveedores compatibles con OpenAI que REX conoce.
 /// Si el usuario escribe otra en la configuración, se usa la suya.
 fn base_compatible(cfg: &Config) -> Option<String> {
@@ -246,13 +252,17 @@ pub async fn traducir(
                 .ok_or(Fallo::Grave("falta la clave de la API".into()))?;
             let base = base_compatible(cfg)
                 .ok_or(Fallo::Grave("falta la dirección de la API".into()))?;
-            let cuerpo = json!({
+            let mut cuerpo = json!({
                 "model": cfg.modelo, "temperature": 0.1, "response_format": {"type": "json_object"},
                 "messages": [
                     {"role": "system", "content": instrucciones(origen, destino)},
                     {"role": "user", "content": json!({"lines": lineas}).to_string()}
                 ]
             });
+            // ChatGPT (gpt-5…, o3…) rechaza «temperature» distinta de 1: se deja la suya.
+            if sin_temperatura(&cfg.modelo) {
+                cuerpo.as_object_mut().map(|o| o.remove("temperature"));
+            }
             let mut pedido = cliente
                 .post(format!("{base}/chat/completions"))
                 .bearer_auth(clave);
@@ -757,6 +767,12 @@ mod pruebas {
 
     fn lineas(v: &[(&str, &str)]) -> BTreeMap<String, String> {
         v.iter().map(|(k, t)| (k.to_string(), t.to_string())).collect()
+    }
+
+    #[test]
+    fn chatgpt_sin_temperatura() {
+        assert!(sin_temperatura("gpt-5-mini") && sin_temperatura("openai/gpt-5.2") && sin_temperatura("o4-mini"));
+        assert!(!sin_temperatura("deepseek-chat") && !sin_temperatura("openai/gpt-oss-20b") && !sin_temperatura("openrouter/free"));
     }
 
     #[test]

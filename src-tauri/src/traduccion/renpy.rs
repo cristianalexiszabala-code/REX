@@ -1,0 +1,257 @@
+//! Ren'Py: diálogos y opciones de menú.
+//! Los textos salen de rex_textos.json, que escribe el PROPIO juego la primera vez que se abre
+//! con el traductor de REX puesto (así sirve aunque el juego solo traiga .rpyc o .rpa).
+//! Si aún no existe, se leen los .rpy que traiga el juego.
+//! Aplicar = game/rex_traduccion.json + game/zzz_rex_traductor.rpy. No se toca ningún archivo
+//! del juego: Deshacer solo borra lo que puso REX.
+
+use std::collections::{BTreeMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+pub const SCRIPT: &str = include_str!("../../recursos/zzz_rex_traductor.rpy");
+const TEXTOS: &str = "rex_textos.json";
+const TRADUCCION: &str = "rex_traduccion.json";
+const ARCHIVO_RPY: &str = "zzz_rex_traductor.rpy";
+
+pub struct Juego {
+    /// La carpeta game/ del juego.
+    pub game: PathBuf,
+}
+
+fn tiene_scripts(game: &Path) -> bool {
+    fs::read_dir(game).ok().is_some_and(|d| {
+        d.flatten().any(|e| {
+            let n = e.file_name().to_string_lossy().to_lowercase();
+            n.ends_with(".rpa") || n.ends_with(".rpyc") || n.ends_with(".rpy")
+        })
+    })
+}
+
+/// Carpeta del juego (o su carpeta game/) con renpy/ o con scripts de Ren'Py.
+pub fn detectar(carpeta: &Path) -> Option<Juego> {
+    let es_game = carpeta.file_name().is_some_and(|n| n.eq_ignore_ascii_case("game"));
+    let (raiz, game) = if es_game { (carpeta.parent()?.to_path_buf(), carpeta.to_path_buf()) } else { (carpeta.to_path_buf(), carpeta.join("game")) };
+    (game.is_dir() && (raiz.join("renpy").is_dir() || tiene_scripts(&game))).then_some(Juego { game })
+}
+
+static DECIR: LazyLock<Regex> = LazyLock::new(|| {
+    // [quien] "texto" [with x] [id x]   ·   "Quien" "texto"
+    Regex::new(r#"^(?:([A-Za-z_][\w.]*)\s+(?:[A-Za-z_][\w.]*\s+)*|"[^"\\]*"\s+)?"((?:[^"\\]|\\.)*)"\s*(?:(?:with|id)\s+[\w.()]+\s*)*$"#).unwrap()
+});
+static OPCION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^"((?:[^"\\]|\\.)*)"\s*(?:if\s+.+)?:\s*$"#).unwrap());
+/// Primeras palabras que no son quien habla (audio, imágenes, pantallas…).
+const NO_HABLA: &[&str] = &[
+    "play", "queue", "voice", "stop", "sound", "music", "show", "scene", "hide", "image", "define", "default", "jump", "call",
+    "label", "screen", "style", "transform", "init", "python", "translate", "old", "new", "text", "textbutton", "imagebutton",
+    "add", "use", "key", "action", "font", "background", "idle", "hover", "tooltip", "renpy", "config", "gui", "at", "as",
+    "window", "nvl", "pause", "return", "menu", "camera", "layeredimage", "attribute", "group", "always",
+];
+
+/// Igual que Ren'Py al leer una cadena: espacios seguidos cuentan como uno y se quitan los escapes.
+fn sin_escapes(s: &str) -> String {
+    let mut out = String::new();
+    let mut esp = false;
+    let mut it = s.chars();
+    while let Some(c) = it.next() {
+        if c == ' ' {
+            if !esp {
+                out.push(' ');
+            }
+            esp = true;
+            continue;
+        }
+        esp = false;
+        if c == '\\' {
+            match it.next() {
+                Some('n') => out.push('\n'),
+                Some(x) => out.push(x),
+                None => {}
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Textos de diálogo y de opciones de un .rpy (las líneas de una sola cadena).
+pub fn textos_rpy(fuente: &str) -> Vec<String> {
+    let mut v = Vec::new();
+    for l in fuente.lines() {
+        let t = l.trim();
+        if t.is_empty() || t.starts_with('#') || t.starts_with('$') {
+            continue;
+        }
+        let crudo = if let Some(c) = OPCION.captures(t) {
+            c[1].to_string()
+        } else if let Some(c) = DECIR.captures(t) {
+            if c.get(1).is_some_and(|q| NO_HABLA.contains(&q.as_str())) {
+                continue;
+            }
+            c[2].to_string()
+        } else {
+            continue;
+        };
+        let s = sin_escapes(&crudo);
+        if s.chars().any(char::is_alphabetic) && !super::filtro::parece_codigo(s.trim()) {
+            v.push(s);
+        }
+    }
+    v
+}
+
+fn rpy_del_juego(dir: &Path, v: &mut Vec<PathBuf>) {
+    for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let p = e.path();
+        let n = e.file_name().to_string_lossy().to_lowercase();
+        if p.is_dir() {
+            // tl/ = traducciones que ya trae el juego (otro idioma): no son el original.
+            if n != "tl" && n != "saves" && n != "cache" {
+                rpy_del_juego(&p, v);
+            }
+        } else if n.ends_with(".rpy") && !n.starts_with("zzz_rex_") {
+            v.push(p);
+        }
+    }
+}
+
+impl Juego {
+    /// Textos del juego en orden (con repetidos). Vacío = hay que abrir el juego una vez.
+    pub fn textos(&self) -> Result<Vec<String>, String> {
+        let volcado = self.game.join(TEXTOS);
+        if volcado.is_file() {
+            let t = fs::read_to_string(&volcado).map_err(|e| e.to_string())?;
+            let v: Vec<String> = serde_json::from_str(t.trim_start_matches('\u{feff}')).map_err(|e| format!("{TEXTOS} dañado: {e}"))?;
+            return Ok(v.into_iter().filter(|s| s.chars().any(char::is_alphabetic) && !super::filtro::parece_codigo(s.trim())).collect());
+        }
+        let mut archivos = Vec::new();
+        rpy_del_juego(&self.game, &mut archivos);
+        archivos.sort();
+        let mut v = Vec::new();
+        for a in archivos {
+            if let Ok(b) = fs::read(&a) {
+                v.extend(textos_rpy(String::from_utf8_lossy(&b).trim_start_matches('\u{feff}')));
+            }
+        }
+        Ok(v)
+    }
+
+    /// Pone el traductor de REX en el juego (al abrirlo, escribe rex_textos.json).
+    pub fn instalar(&self) -> Result<(), String> {
+        fs::write(self.game.join(ARCHIVO_RPY), SCRIPT).map_err(|e| format!("No pude escribir en la carpeta del juego: {e}"))?;
+        // Un .rpyc viejo del traductor podría tener prioridad.
+        let _ = fs::remove_file(self.game.join("zzz_rex_traductor.rpyc"));
+        Ok(())
+    }
+
+    pub fn traducido(&self) -> bool {
+        self.game.join(TRADUCCION).is_file()
+    }
+
+    /// Escribe las traducciones que haya en la memoria. Devuelve cuántas.
+    pub fn aplicar(&self, buscar: &dyn Fn(&str) -> Option<String>) -> Result<usize, String> {
+        let mut mapa = BTreeMap::new();
+        let mut vistos = HashSet::new();
+        for t in self.textos()? {
+            if vistos.insert(t.clone()) {
+                if let Some(tr) = buscar(&t).filter(|tr| tr != &t) {
+                    mapa.insert(t, tr);
+                }
+            }
+        }
+        if mapa.is_empty() {
+            return Err("No hay textos traducidos en la memoria para este juego: primero pulsa Traducir.".into());
+        }
+        let json = serde_json::to_string(&mapa).map_err(|e| e.to_string())?;
+        fs::write(self.game.join(TRADUCCION), json).map_err(|e| format!("No pude escribir en la carpeta del juego: {e}"))?;
+        self.instalar()?;
+        Ok(mapa.len())
+    }
+
+    /// Quita todo lo que puso REX (el juego no se había tocado).
+    pub fn deshacer(&self) -> Result<(), String> {
+        if !self.traducido() && !self.game.join(ARCHIVO_RPY).exists() {
+            return Err("Este juego no tiene la traducción de REX puesta.".into());
+        }
+        for f in [TRADUCCION, ARCHIVO_RPY, "zzz_rex_traductor.rpyc"] {
+            let p = self.game.join(f);
+            if p.exists() {
+                fs::remove_file(&p).map_err(|e| format!("No pude borrar {f}: {e} (¿el juego está abierto?)"))?;
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lee_dialogos_y_opciones() {
+        let rpy = r#"
+define e = Character("Eileen")
+label start:
+    scene bg room
+    play music "audio/tema.ogg"
+    e "Hello, {i}world{/i}! I'm [player_name]."
+    "It was a quiet night...   really."
+    e happy "Line with \"quotes\"\nand a break." with dissolve
+    "Mysterious Man" "Who are you?"
+    $ x = "not this"
+    menu:
+        "Go left" if x:
+            jump izq
+        "Go right":
+            pass
+    textbutton "Start" action Start()
+"#;
+        let t = textos_rpy(rpy);
+        assert_eq!(
+            t,
+            vec![
+                "Hello, {i}world{/i}! I'm [player_name].",
+                "It was a quiet night... really.",
+                "Line with \"quotes\"\nand a break.",
+                "Who are you?",
+                "Go left",
+                "Go right",
+            ]
+        );
+    }
+
+    #[test]
+    fn protege_etiquetas_de_renpy() {
+        let p = super::super::proteccion::proteger("Hi {i}you{/i}, [mc.name]! {color=#f00}Run{/color}{w=0.5}");
+        assert_eq!(p.codigos, vec!["{i}", "{/i}", "[mc.name]", "{color=#f00}", "{/color}", "{w=0.5}"]);
+    }
+
+    #[test]
+    fn aplicar_y_deshacer() {
+        let raiz = std::env::temp_dir().join(format!("rex_renpy_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&raiz);
+        fs::create_dir_all(raiz.join("renpy")).unwrap();
+        fs::create_dir_all(raiz.join("game/tl/french")).unwrap();
+        fs::write(raiz.join("game/script.rpy"), "label start:\n    \"Hi there.\"\n    \"Bye now.\"\n").unwrap();
+        fs::write(raiz.join("game/tl/french/script.rpy"), "    \"Salut.\"\n").unwrap();
+        let j = detectar(&raiz).unwrap();
+        assert!(detectar(&raiz.join("game")).is_some());
+        assert_eq!(j.textos().unwrap(), vec!["Hi there.", "Bye now."]);
+        let n = j.aplicar(&|t| (t == "Hi there.").then(|| "Hola.".to_string())).unwrap();
+        assert_eq!(n, 1);
+        assert!(j.traducido() && raiz.join("game/zzz_rex_traductor.rpy").is_file());
+        let m: BTreeMap<String, String> = serde_json::from_str(&fs::read_to_string(raiz.join("game/rex_traduccion.json")).unwrap()).unwrap();
+        assert_eq!(m["Hi there."], "Hola.");
+        // Lo que vuelca el juego manda sobre los .rpy.
+        fs::write(raiz.join("game/rex_textos.json"), r#"["Desde el juego.", "x.png"]"#).unwrap();
+        assert_eq!(j.textos().unwrap(), vec!["Desde el juego."]);
+        j.deshacer().unwrap();
+        assert!(!j.traducido() && !raiz.join("game/zzz_rex_traductor.rpy").exists());
+        assert!(raiz.join("game/script.rpy").is_file());
+        let _ = fs::remove_dir_all(&raiz);
+    }
+}

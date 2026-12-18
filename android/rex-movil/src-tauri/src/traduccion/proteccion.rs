@@ -1,12 +1,13 @@
 //! Protege los códigos del juego (\N[1], \C[3], <b>, {name}, %1…) cambiándolos por
 //! marcas cortas ⟦0⟧ ⟦1⟧ antes de enviar el texto a la IA, y los devuelve después.
+//! Ren'Py: {i}…{/i}, {color=#f00}, {w=0.5} y [nombre], [mc.name] también se protegen.
 //! También las etiquetas de TyranoScript con atributos: [font size=30], [ruby text="…"].
 
 use regex::Regex;
 use std::sync::LazyLock;
 
-static CODIGOS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\\[A-Za-z]+(?:\[[^\]]*\])?|\\[{}.|!<>^$\\]|<[^<>]{1,40}>|\{[A-Za-z_]\w*\}|%\d+|\[[A-Za-z_][^\[\]\n]{0,120}\]").unwrap()
+pub static CODIGOS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\\[A-Za-z]+(?:\[[^\]]*\])?|\\[{}.|!<>^$\\]|<[^<>]{1,40}>|\{/?[A-Za-z_][^{}\n]{0,60}\}|%\d+|\[[A-Za-z_][^\[\]\n]{0,120}\]").unwrap()
 });
 static MARCA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"⟦(\d+)⟧").unwrap());
 
