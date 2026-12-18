@@ -81,6 +81,45 @@ impl Codif {
     }
 }
 
+/// Cómo envuelve el motor sus números en memoria. Sirve para descartar números sueltos
+/// que no son del juego (quedan muchos menos resultados).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Molde {
+    /// Sin envoltura conocida: vale cualquier número.
+    Libre,
+    /// Godot 3/4 (GDScript): `Variant` = tipo (4 bytes, 2 = entero, 3 = decimal) + relleno + valor de 8 bytes.
+    Godot,
+    /// GameMaker (GML): `RValue` = valor de 8 bytes + banderas (4) + tipo (4; 0 = decimal, 7 = entero, 10 = entero grande).
+    GameMaker,
+}
+
+impl Molde {
+    /// ¿El número en `buf[i..]` con forma `c` está dentro de la envoltura del motor?
+    pub fn encaja(self, buf: &[u8], i: usize, c: Codif) -> bool {
+        let u32_en = |k: usize| buf.get(k..k + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+        match self {
+            Molde::Libre => true,
+            Molde::Godot => {
+                let tipo = match c {
+                    Codif::EnteroGrande => 2,
+                    Codif::DecimalDoble => 3,
+                    _ => return false,
+                };
+                i >= 8 && u32_en(i - 8) == Some(tipo)
+            }
+            Molde::GameMaker => {
+                let tipo = match c {
+                    Codif::DecimalDoble => 0,
+                    Codif::Entero => 7,
+                    Codif::EnteroGrande => 10,
+                    _ => return false,
+                };
+                u32_en(i + 12).map(|k| k & 0x00FF_FFFF) == Some(tipo)
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Pista {
     pub dir: u64,
@@ -98,7 +137,12 @@ const TOPE: usize = 3_000_000;
 
 impl Guiada {
     /// Primera búsqueda: todas las formas a la vez, en una sola pasada por la memoria.
-    pub fn buscar(mem: &dyn Memory, n: f64, mut avance: impl FnMut(u64, u64)) -> Guiada {
+    pub fn buscar(mem: &dyn Memory, n: f64, avance: impl FnMut(u64, u64)) -> Guiada {
+        Self::buscar_en(mem, n, &Codif::TODAS, Molde::Libre, avance)
+    }
+
+    /// Igual, pero solo con las formas y el molde del motor (paquetes.rs): menos resultados.
+    pub fn buscar_en(mem: &dyn Memory, n: f64, formas: &[Codif], molde: Molde, mut avance: impl FnMut(u64, u64)) -> Guiada {
         let zonas = mem.regions();
         let total: u64 = zonas.iter().map(|r| r.size).sum();
         let mut hecho = 0u64;
@@ -114,9 +158,9 @@ impl Guiada {
                 if mem.read(base, &mut buf[..len]) {
                     let mut i = 0;
                     while i + 4 <= len {
-                        for c in Codif::TODAS {
+                        for &c in formas {
                             let t = c.tipo();
-                            if (t.size() == 8 && (i % 8 != 0 || i + 8 > len)) || (solo_decimal && !matches!(c, Codif::Decimal | Codif::DecimalDoble)) {
+                            if (t.size() == 8 && (i % 8 != 0 || i + 8 > len)) || (solo_decimal && !matches!(c, Codif::Decimal | Codif::DecimalDoble)) || !molde.encaja(&buf[..len], i, c) {
                                 continue;
                             }
                             let Some(v) = Value::from_bytes(t, &buf[i..i + t.size()]) else { continue };
@@ -249,6 +293,29 @@ mod pruebas {
         // poner 99999 escribe en la forma correcta
         Guiada::poner(&m, &g.pistas[0], 99_999.0).unwrap();
         assert_eq!(read_value(&m, 0x10000, ValueType::I32), Some(Value::I32(199_998)));
+    }
+
+    #[test]
+    fn godot_y_gamemaker_solo_su_envoltura() {
+        let m = FakeMemory::new(0x30000, 4096);
+        // Godot: Variant entero (tipo 2) con 750, y un 750 suelto que no es del juego
+        write_value(&m, 0x30000, Value::I32(2));
+        write_value(&m, 0x30008, Value::I64(750));
+        write_value(&m, 0x30100, Value::I64(750));
+        let g = Guiada::buscar_en(&m, 750.0, &[Codif::EnteroGrande, Codif::DecimalDoble], Molde::Godot, |_, _| {});
+        assert_eq!(g.pistas.len(), 1);
+        assert_eq!(g.pistas[0].dir, 0x30008);
+        // GameMaker: RValue decimal (tipo 0) con 750.0
+        let m = FakeMemory::new(0x40000, 4096);
+        for k in 0..4096u64 / 4 {
+            write_value(&m, 0x40000 + k * 4, Value::I32(-1));
+        }
+        write_value(&m, 0x40010, Value::F64(750.0));
+        write_value(&m, 0x40018, Value::I32(0));
+        write_value(&m, 0x4001C, Value::I32(0));
+        write_value(&m, 0x40200, Value::F64(750.0));
+        let g = Guiada::buscar_en(&m, 750.0, &[Codif::DecimalDoble], Molde::GameMaker, |_, _| {});
+        assert_eq!(g.pistas.iter().map(|p| p.dir).collect::<Vec<_>>(), vec![0x40010]);
     }
 
     #[test]
