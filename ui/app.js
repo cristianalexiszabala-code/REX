@@ -211,8 +211,26 @@ async function editarJuego(id, cambios) {
     JUEGOS = JUEGOS.map(x => x.id === id ? j : x); pintarBiblioteca(); abrirDetalle(id);
   } catch (e) { aviso(String(e), "var(--bad)"); }
 }
+// CAZU v0.36: cerrar las demás apps (menos REX, el juego y los lanzadores). REX avisa, tú decides.
+async function cerrarOtrasApps(intro, silencioso) {
+  let apps = [];
+  try { apps = await invoke("apps_abiertas"); } catch (e) { if (!silencioso) aviso(String(e), "var(--bad)"); return; }
+  if (!apps.length) { if (!silencioso) aviso("No hay otras apps abiertas"); return; }
+  const lista = apps.map(a => "• " + a.nombre).join("\n");
+  if (!await confirm(`${intro}\n\n${lista}\n\nGuarda antes lo que estés haciendo: las apps con cambios sin guardar te preguntarán. REX, el juego, Steam y los otros lanzadores no se cierran.`)) return;
+  const r = await invoke("apps_cerrar", { pids: apps.flatMap(a => a.pids), forzar: false }).catch(e => (aviso(String(e), "var(--bad)"), null));
+  if (!r) return;
+  if (r.cerradas.length) aviso("✓ Cerradas: " + r.cerradas.join(", "));
+  if (r.siguen.length && await confirm(`Siguen abiertas: ${r.siguen.map(a => a.nombre).join(", ")}.\n\nPuede que te estén preguntando si guardar, o que se hayan ido a la bandeja.\n¿Forzar el cierre? Lo que no hayas guardado en ellas se pierde.`)) {
+    const f = await invoke("apps_cerrar", { pids: r.siguen.flatMap(a => a.pids), forzar: true }).catch(e => (aviso(String(e), "var(--bad)"), null));
+    if (f?.cerradas.length) aviso("✓ Forzadas: " + f.cerradas.join(", "));
+    if (f?.siguen.length) aviso("No pude cerrar: " + f.siguen.map(a => a.nombre).join(", "), "var(--warn)");
+  }
+}
+window.cerrarOtrasApps = cerrarOtrasApps;
 async function jugar(id) {
   const j = JUEGOS.find(x => x.id === id);
+  if (j?.acelerador === "extremo" && !jugando.size) await cerrarOtrasApps("Modo Extremo: ¿cierro las demás apps para que el juego tenga toda la potencia?", true);
   try {
     jugando.add(id); // antes de abrir: si el juego se cierra enseguida, el aviso de cierre no se pierde
     const diario = await invoke("juego_lanzar", { id });

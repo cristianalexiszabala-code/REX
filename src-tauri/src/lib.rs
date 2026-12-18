@@ -17,6 +17,7 @@ mod monitor;
 mod motores;
 mod optimizar;
 mod foco;
+mod modo_juego;
 mod historial;
 mod que_falta;
 mod modmenu;
@@ -138,6 +139,9 @@ pub fn run() {
             monitor::monitor_visible,
             optimizar::pc_analizar,
             optimizar::pc_optimizar,
+            modo_juego::ram_liberar,
+            modo_juego::apps_abiertas,
+            modo_juego::apps_cerrar,
             optimizar::pc_deshacer,
             optimizar::abrir_ajuste,
             optimizar::juego_reescalado,

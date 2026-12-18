@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-apps-abiertas"
+description = "Enables the apps_abiertas command without any pre-configured scope."
+commands.allow = ["apps_abiertas"]
+
+[[permission]]
+identifier = "deny-apps-abiertas"
+description = "Denies the apps_abiertas command without any pre-configured scope."
+commands.deny = ["apps_abiertas"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ram-liberar"
+description = "Enables the ram_liberar command without any pre-configured scope."
+commands.allow = ["ram_liberar"]
+
+[[permission]]
+identifier = "deny-ram-liberar"
+description = "Denies the ram_liberar command without any pre-configured scope."
+commands.deny = ["ram_liberar"]

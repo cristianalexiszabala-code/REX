@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-apps-cerrar"
+description = "Enables the apps_cerrar command without any pre-configured scope."
+commands.allow = ["apps_cerrar"]
+
+[[permission]]
+identifier = "deny-apps-cerrar"
+description = "Denies the apps_cerrar command without any pre-configured scope."
+commands.deny = ["apps_cerrar"]

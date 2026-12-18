@@ -250,6 +250,9 @@
     catch (e) { aviso(String(e), "var(--bad)"); }
     analizarPC();
   };
+  // CAZU v0.36: liberar RAM y cerrar las demás apps (modo_juego.rs).
+  $("#optRam").onclick = async () => { try { aviso("✓ " + await invoke("ram_liberar")); } catch (e) { aviso(String(e), "var(--bad)"); } };
+  $("#optCerrar").onclick = () => window.cerrarOtrasApps?.("¿Cierro estas apps para que tus juegos tengan toda la potencia?");
   $("#optDeshacer").onclick = async () => {
     if (!await confirm("¿Volver los ajustes de Windows a como estaban antes de optimizar?")) return;
     try { (await invoke("pc_deshacer")).forEach(x => aviso("↺ " + x)); } catch (e) { aviso(String(e), "var(--bad)"); }

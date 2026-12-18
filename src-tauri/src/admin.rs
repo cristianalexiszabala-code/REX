@@ -8,6 +8,10 @@
 //!   desactivan: al terminar se vuelven a iniciar, y si el PC se reinicia vuelven solos.
 //! - ram: vacía la lista de espera de la RAM solo cuando queda poca libre (al empezar y cada 2 min).
 //! - prioridad: prioridad «Alta» para el juego (nunca «Tiempo real», que congela el PC).
+//! - cpu (v0.36): el procesador no baja de velocidad ni aparca núcleos mientras juegas
+//!   (estado mínimo 100 % y núcleos mínimos 100 % en el plan activo). Se devuelve al cerrar.
+//! - ram (v0.36): además vacía la RAM en espera una vez al empezar, para que el juego cargue
+//!   con toda la memoria libre.
 //!
 //! No acepta rutas ni comandos libres, no tiene comando Tauri (el teléfono no lo puede pedir)
 //! y no toca el antivirus ni la integridad de memoria: eso solo se avisa (optimizar.rs).
@@ -32,7 +36,9 @@ use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SH
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
 /// Lo único que el ayudante sabe hacer.
-pub const ACCIONES: &[&str] = &["servicios", "ram", "prioridad"];
+pub const ACCIONES: &[&str] = &["servicios", "ram", "prioridad", "cpu"];
+/// Ajustes del procesador que se suben a 100 (alias de powercfg).
+const CPU: &[&str] = &["PROCTHROTTLEMIN", "CPMINCORES"];
 /// Servicios que se pausan mientras juegas (si estaban encendidos).
 const SERVICIOS: &[&str] = &["WSearch", "SysMain", "DoSvc"];
 const SIN_VENTANA: u32 = 0x0800_0000;
@@ -98,6 +104,9 @@ pub fn desde_args() -> Option<i32> {
 #[derive(serde::Serialize, serde::Deserialize, Default)]
 struct Antes {
     servicios: Vec<String>,
+    /// (plan de energía, [(ajuste, valor con cargador, valor con batería)])
+    #[serde(default)]
+    cpu: Option<(String, Vec<(String, u32, u32)>)>,
 }
 
 /// %ProgramData%\REX\admin_antes.json: lo que hay que devolver si el ayudante muere a mitad.
@@ -116,19 +125,25 @@ fn trabajar(args: &[String]) -> Option<i32> {
     if juego.is_null() {
         return Some(1); // el juego ya se cerró
     }
+    let mut antes = Antes::default();
     if acciones.contains(&"servicios") {
-        let mut antes = Antes::default();
         for s in SERVICIOS {
             if corriendo(s) && sc(&["stop", s]).is_some() {
                 antes.servicios.push(s.to_string());
             }
         }
-        let _ = std::fs::write(&ruta, serde_json::to_vec(&antes).unwrap_or_default());
     }
+    if acciones.contains(&"cpu") {
+        antes.cpu = cpu_a_tope();
+    }
+    let _ = std::fs::write(&ruta, serde_json::to_vec(&antes).unwrap_or_default());
     if acciones.contains(&"prioridad") {
         prioridad_alta(pid);
     }
     let ram = acciones.contains(&"ram") && privilegio("SeProfileSingleProcessPrivilege");
+    if ram {
+        purgar_espera(); // una vez al empezar: el juego carga con toda la RAM libre
+    }
     loop {
         if ram && poca_ram() {
             purgar_espera();
@@ -150,7 +165,48 @@ fn volver(ruta: &PathBuf) {
     for s in antes.servicios.iter().filter(|s| SERVICIOS.contains(&s.as_str())) {
         let _ = sc(&["start", s]);
     }
+    if let Some((plan, ajustes)) = &antes.cpu {
+        for (a, ac, dc) in ajustes.iter().filter(|(a, ..)| CPU.contains(&a.as_str())) {
+            poner_cpu(plan, a, *ac, *dc);
+        }
+        let _ = powercfg(&["/setactive", plan]);
+    }
     let _ = std::fs::remove_file(ruta);
+}
+
+fn powercfg(args: &[&str]) -> Option<String> {
+    let o = Command::new("powercfg.exe").args(args).creation_flags(SIN_VENTANA).output().ok()?;
+    o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
+}
+/// Valor actual (con cargador, con batería). `/qh` también muestra los ajustes ocultos;
+/// los dos últimos «0x…» de la salida son esos valores, en cualquier idioma de Windows.
+fn valor_cpu(plan: &str, ajuste: &str) -> Option<(u32, u32)> {
+    let t = powercfg(&["/qh", plan, "SUB_PROCESSOR", ajuste])?;
+    let v: Vec<u32> = t
+        .split_whitespace()
+        .filter_map(|w| u32::from_str_radix(w.strip_prefix("0x")?, 16).ok())
+        .collect();
+    (v.len() >= 2).then(|| (v[v.len() - 2], v[v.len() - 1]))
+}
+fn poner_cpu(plan: &str, ajuste: &str, ac: u32, dc: u32) -> bool {
+    let ac_ok = powercfg(&["/setacvalueindex", plan, "SUB_PROCESSOR", ajuste, &ac.to_string()]).is_some();
+    let dc_ok = powercfg(&["/setdcvalueindex", plan, "SUB_PROCESSOR", ajuste, &dc.to_string()]).is_some();
+    ac_ok && dc_ok
+}
+/// Sube los ajustes del procesador a 100 en el plan activo y devuelve lo de antes.
+fn cpu_a_tope() -> Option<(String, Vec<(String, u32, u32)>)> {
+    let texto = powercfg(&["/getactivescheme"])?;
+    let plan = texto.split_whitespace().find(|p| p.len() == 36 && p.matches('-').count() == 4)?.to_string();
+    let mut hecho = Vec::new();
+    for a in CPU {
+        if let Some((ac, dc)) = valor_cpu(&plan, a) {
+            if poner_cpu(&plan, a, 100, 100) {
+                hecho.push((a.to_string(), ac, dc));
+            }
+        }
+    }
+    let _ = powercfg(&["/setactive", &plan]); // aplica los valores nuevos
+    (!hecho.is_empty()).then_some((plan, hecho))
 }
 
 fn sc(args: &[&str]) -> Option<String> {
