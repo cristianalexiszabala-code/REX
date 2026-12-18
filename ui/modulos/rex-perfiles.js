@@ -400,7 +400,7 @@ async function iniciar(op) {
     return !!(await pr);
   }
   async function ponerPin(p) {
-    const pr = dialogoPin('Nuevo PIN', 'Elige 4 números para ' + p.nombre + '.');
+    const pr = dialogoPin('Nuevo PIN', 'Elige 4 números para ' + p.nombre + '. Es un candado simple para que nadie entre a tu perfil por error; no cifra tus partidas ni tus datos.');
     const api = dialogoPin.ultimo; let primero = null;
     api.enviar = async (pin, a) => {
       if (!primero) { primero = pin; a.card.querySelector('p').textContent = 'Escríbelo otra vez para confirmar.'; a.err.textContent = ''; a.limpiar(); return; }

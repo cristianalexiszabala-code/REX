@@ -203,6 +203,11 @@ pub async fn actualizacion_instalar(app: AppHandle) -> Result<(), String> {
     r
 }
 
+/// Huella sha256 en hexadecimal (la misma que publica GitHub en `digest`).
+pub fn sha256_hex(b: &[u8]) -> String {
+    Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
+}
+
 async fn bajar_e_instalar(app: &AppHandle) -> Result<(), String> {
     let (repo, rel) = guardada().clone().ok_or("Primero busca si hay una versión nueva")?;
     let rec = instalador(&repo, &rel)

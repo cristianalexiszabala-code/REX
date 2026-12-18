@@ -44,10 +44,30 @@ pub(crate) fn escribir_seguro(destino: &Path, datos: impl AsRef<[u8]>) -> std::i
     })
 }
 
+/// Igual que `escribir_seguro`, pero con un mensaje que dice la causa real si falla.
+pub(crate) fn escribir_juego(destino: &Path, datos: impl AsRef<[u8]>) -> Result<(), String> {
+    escribir_seguro(destino, datos).map_err(|e| format!("No pude escribir {}: {}", destino.display(), por_que(&e)))
+}
+
+/// Explica en palabras simples por qué Windows no dejó escribir.
+pub(crate) fn por_que(e: &std::io::Error) -> String {
+    match e.kind() {
+        std::io::ErrorKind::PermissionDenied => format!(
+            "Windows no dejó escribir ({e}). Puede ser: el juego está en «Archivos de programa» (abre REX como administrador), \
+             la protección «Acceso controlado a carpetas» de Windows (permite REX en Seguridad de Windows), \
+             archivos de solo lectura, o el juego abierto (ciérralo)."
+        ),
+        std::io::ErrorKind::StorageFull => format!("El disco está lleno ({e})."),
+        _ => format!("{e}. ¿El juego está abierto? Ciérralo y prueba otra vez."),
+    }
+}
+
 pub struct Control {
     pub cancelar: AtomicBool,
     pub pausa: AtomicBool,
     pub corriendo: AtomicBool,
+    /// Traducción de prueba: solo los primeros N textos del juego (0 = todos).
+    pub prueba: std::sync::atomic::AtomicUsize,
 }
 impl Default for Control {
     fn default() -> Self {
@@ -55,6 +75,7 @@ impl Default for Control {
             cancelar: AtomicBool::new(false),
             pausa: AtomicBool::new(false),
             corriendo: AtomicBool::new(false),
+            prueba: std::sync::atomic::AtomicUsize::new(0),
         }
     }
 }
@@ -239,6 +260,15 @@ pub struct Analisis {
     ya_traducidas: usize,
     respaldo: bool,
     muestras: Vec<String>,
+    /// Unity sin el traductor puesto: REX no toca el juego hasta que el usuario lo acepte.
+    unity: Option<UnityAviso>,
+}
+
+#[derive(Serialize)]
+pub struct UnityAviso {
+    il2cpp: bool,
+    /// Antitrampas que trae el juego (reglas de SteamDB): REX solo avisa, el usuario decide.
+    antitrampas: Vec<String>,
 }
 
 #[tauri::command]
@@ -247,11 +277,26 @@ pub async fn traduccion_analizar(
     carpeta: String,
     origen: String,
     destino: String,
+    // Unity: true = el usuario aceptó poner BepInEx + XUnity en el juego.
+    instalar: Option<bool>,
 ) -> Result<Analisis, String> {
     let mem = ruta_memoria(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let juego = juego_de(&carpeta)?;
         if let Juego::Unity(u) = &juego {
+            if !u.instalado() && instalar != Some(true) {
+                // Analizar solo mira: no se descarga ni se pone nada sin permiso.
+                let antitrampas = crate::motores::detectar(Path::new(&carpeta)).map(|d| d.antitrampas).unwrap_or_default();
+                return Ok(Analisis {
+                    motor: "Unity",
+                    lineas: 0,
+                    unicas: 0,
+                    ya_traducidas: 0,
+                    respaldo: false,
+                    muestras: vec![],
+                    unity: Some(UnityAviso { il2cpp: u.il2cpp, antitrampas }),
+                });
+            }
             // Pone (o reapunta) el traductor en vivo con los idiomas elegidos.
             u.preparar(&origen, &destino)?;
         }
@@ -282,6 +327,7 @@ pub async fn traduccion_analizar(
                 .take(5)
                 .cloned()
                 .collect(),
+            unity: None,
         })
     })
     .await
@@ -318,6 +364,8 @@ pub async fn traduccion_iniciar(
     destino: String,
     // v0.36: traductores de respaldo, en orden, si el principal falla.
     respaldo: Option<Vec<Config>>,
+    // Traducción de prueba: solo los primeros N textos (el comienzo del juego).
+    prueba: Option<usize>,
 ) -> Result<(), String> {
     let mut cfgs = vec![cfg];
     for r in respaldo.unwrap_or_default() {
@@ -334,6 +382,7 @@ pub async fn traduccion_iniciar(
     }
     control.cancelar.store(false, Ordering::SeqCst);
     control.pausa.store(false, Ordering::SeqCst);
+    control.prueba.store(prueba.unwrap_or(0), Ordering::SeqCst);
     let app2 = app.clone();
     tauri::async_runtime::spawn(async move {
         // Pase lo que pase (incluso un fallo inesperado), "corriendo" vuelve a false.
@@ -472,7 +521,12 @@ async fn traducir_juego(
     // Traductor actual: si falla sin remedio, se pasa al siguiente de la lista (respaldo).
     let mut n_cfg = 0;
     let mut cfg = cfgs.first().ok_or("Falta el traductor")?;
-    let unicas = textos_unicos(juego, origen)?;
+    let mut unicas = textos_unicos(juego, origen)?;
+    let prueba = control.prueba.load(Ordering::SeqCst);
+    if prueba > 0 && unicas.len() > prueba {
+        unicas.truncate(prueba);
+        consola(format!("Traducción de prueba: solo los primeros {prueba} textos del juego. Aplica y mira cómo queda; luego «Traducir» sigue con el resto sin repetir lo hecho."));
+    }
     let mut p = Progreso {
         total: unicas.len(),
         ..Default::default()

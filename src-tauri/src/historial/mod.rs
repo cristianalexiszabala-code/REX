@@ -46,8 +46,16 @@ pub async fn historial_deshacer(app: AppHandle, id: String) -> Result<String, St
     if SILENCIO.swap(true, Ordering::SeqCst) {
         return Err("Ya se está deshaciendo otro cambio; espera un momento".into());
     }
+    // Pase lo que pase (incluso un fallo inesperado), el candado se suelta.
+    struct Suelta;
+    impl Drop for Suelta {
+        fn drop(&mut self) {
+            SILENCIO.store(false, Ordering::SeqCst);
+        }
+    }
+    let suelta = Suelta;
     let resultado = ejecutar(&app, &r, &linea.e).await;
-    SILENCIO.store(false, Ordering::SeqCst);
+    drop(suelta);
     let (mensaje, reversa) = resultado?;
     let e = &linea.e;
     let resumen = match e.deshace {

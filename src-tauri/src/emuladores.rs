@@ -137,8 +137,10 @@ pub async fn emulador_instalar(app: AppHandle, id: String) -> Result<String, Str
     let activos = v["assets"].as_array().cloned().unwrap_or_default();
     let nombres: Vec<String> = activos.iter().filter_map(|a| a["name"].as_str().map(String::from)).collect();
     let nombre = elegir(&nombres, pide).ok_or("No encontré la versión para tu sistema en GitHub")?.clone();
-    let url = activos.iter().find(|a| a["name"] == nombre.as_str())
-        .and_then(|a| a["browser_download_url"].as_str()).ok_or("Falta el enlace de descarga")?;
+    let activo = activos.iter().find(|a| a["name"] == nombre.as_str()).ok_or("Falta el enlace de descarga")?;
+    let url = activo["browser_download_url"].as_str().ok_or("Falta el enlace de descarga")?;
+    // Huella que publica GitHub para cada archivo: si no coincide, la descarga se tira.
+    let huella = activo["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).map(str::to_ascii_lowercase);
     if !url.starts_with("https://github.com/") { return Err("Enlace de descarga raro; no lo bajo".into()); }
 
     let dir = base(&app)?.join(e.id);
@@ -148,6 +150,12 @@ pub async fn emulador_instalar(app: AppHandle, id: String) -> Result<String, Str
     let datos = c.get(url).send().await.map_err(|e| e.to_string())?
         .error_for_status().map_err(|e| e.to_string())?
         .bytes().await.map_err(|e| e.to_string())?;
+    if let Some(h) = &huella {
+        if crate::actualizador::sha256_hex(&datos) != *h {
+            let _ = std::fs::remove_dir_all(&nuevo);
+            return Err(format!("La descarga de {nombre} no coincide con la huella de GitHub (dañada o cambiada). No la instalé."));
+        }
+    }
     let arch = nuevo.join(&nombre);
     std::fs::write(&arch, &datos).map_err(|e| e.to_string())?;
     if nombre.to_lowercase().ends_with(".appimage") {
@@ -178,7 +186,7 @@ pub async fn emulador_instalar(app: AppHandle, id: String) -> Result<String, Str
     if dir.exists() { std::fs::rename(&dir, &bak).map_err(|e| e.to_string())?; }
     std::fs::rename(&nuevo, &dir).map_err(|e| e.to_string())?;
     let _ = std::fs::write(dir.join("rex_version.txt"), &etiqueta);
-    Ok(etiqueta)
+    Ok(if huella.is_some() { format!("{etiqueta} (huella comprobada)") } else { format!("{etiqueta} (GitHub no dio huella para comprobarla)") })
 }
 
 /// Usa un emulador que el usuario ya tiene (p. ej. Kyty o un PCSX2 propio).

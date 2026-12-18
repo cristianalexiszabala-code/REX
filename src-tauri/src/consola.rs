@@ -55,21 +55,27 @@ pub async fn consola_bajar(app: AppHandle, id: String) -> Result<(), String> {
         .get(&url).send().await.map_err(|e| e.to_string())?
         .error_for_status().map_err(|e| e.to_string())?
         .bytes().await.map_err(|e| e.to_string())?;
-    let zip = dir.join(format!("{id}.zip"));
-    std::fs::write(&zip, &datos).map_err(|e| e.to_string())?;
-    let mut c = std::process::Command::new("tar");
-    c.arg("-xf").arg(&zip).arg("-C").arg(&dir);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000);
+    // buildbot no publica huellas: al menos el zip debe traer solo el núcleo pedido y de un
+    // tamaño razonable. Se abre dentro de REX (sin tar), así funciona igual en Windows 10.
+    let dll = nucleo_del_zip(&datos, &archivo(&id))?;
+    crate::traduccion::escribir_seguro(&dir.join(archivo(&id)), dll).map_err(|e| format!("No pude guardar el núcleo: {e}"))
+}
+
+/// Saca el núcleo del zip de libretro. Rechaza zips con otros archivos o gigantes.
+pub fn nucleo_del_zip(datos: &[u8], esperado: &str) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    const TOPE: u64 = 256 * 1024 * 1024;
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(datos)).map_err(|e| format!("El núcleo se bajó dañado: {e}"))?;
+    if z.len() != 1 {
+        return Err(format!("El zip del núcleo trae {} archivos en vez de 1; no lo uso", z.len()));
     }
-    let s = c.status().map_err(|e| format!("No pude descomprimir: {e}"))?;
-    let _ = std::fs::remove_file(&zip);
-    if !s.success() || !dir.join(archivo(&id)).exists() {
-        return Err("El núcleo se bajó pero no se pudo descomprimir".into());
+    let f = z.by_index(0).map_err(|e| e.to_string())?;
+    if f.name() != esperado || f.size() > TOPE {
+        return Err(format!("El zip del núcleo trae «{}» en vez de «{esperado}»; no lo uso", f.name()));
     }
-    Ok(())
+    let mut b = Vec::new();
+    f.take(TOPE).read_to_end(&mut b).map_err(|e| e.to_string())?;
+    Ok(b)
 }
 
 /// Abre la ROM del usuario. Si no se dice el núcleo, se elige por la extensión.
@@ -100,7 +106,7 @@ pub async fn consola_jugar(app: AppHandle, rom: String, nucleo: Option<String>) 
         .spawn().map_err(|e| format!("No pude abrir REX Consola: {e}"))?;
     // Si falla al arrancar (ROM mala, falta BIOS), se cierra enseguida: mostramos su error.
     for _ in 0..15 {
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         if let Ok(Some(s)) = hijo.try_wait() {
             if !s.success() {
                 return Err(std::fs::read_to_string(&error).unwrap_or_else(|_| "REX Consola se cerró al arrancar".into()));
@@ -109,4 +115,24 @@ pub async fn consola_jugar(app: AppHandle, rom: String, nucleo: Option<String>) 
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod pruebas {
+    #[test]
+    fn nucleo_solo_el_dll_pedido() {
+        let hacer = |nombres: &[&str]| {
+            let mut z = Vec::new();
+            let mut w = zip::ZipWriter::new(std::io::Cursor::new(&mut z));
+            for n in nombres {
+                w.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+                std::io::Write::write_all(&mut w, b"dll").unwrap();
+            }
+            w.finish().unwrap();
+            z
+        };
+        assert_eq!(super::nucleo_del_zip(&hacer(&["a.dll"]), "a.dll").unwrap(), b"dll");
+        assert!(super::nucleo_del_zip(&hacer(&["a.dll", "malo.exe"]), "a.dll").is_err());
+        assert!(super::nucleo_del_zip(&hacer(&["otro.dll"]), "a.dll").is_err());
+    }
 }

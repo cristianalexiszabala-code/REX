@@ -168,7 +168,8 @@ fn descifrar_krkr(modo: u8, d: &[u8]) -> Option<String> {
                 return None;
             }
             let mut out = Vec::new();
-            flate2::read::ZlibDecoder::new(&d[16..]).read_to_end(&mut out).ok()?;
+            // Tope de 64 MB: un .ks real pesa KB; así un archivo dañado no llena la RAM.
+            flate2::read::ZlibDecoder::new(&d[16..]).take(64 << 20).read_to_end(&mut out).ok()?;
             let s = utf16(out.strip_prefix(&[0xFF, 0xFE]).unwrap_or(&out))?;
             return Some(s);
         }
