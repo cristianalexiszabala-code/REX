@@ -48,15 +48,20 @@
   if (FPS) {
     const pedir = window.requestAnimationFrame.bind(window);
     const quitar = window.cancelAnimationFrame.bind(window);
-    const intervalo = 1000 / FPS - 2; // margen para no perder cuadros por milisegundos
+    const periodo = 1000 / FPS, margen = 2; // margen para no perder cuadros por milisegundos
     const vivos = new Map(); // nuestro id -> id del navegador
-    let ultimo = -1e9, siguiente = 1;
+    // "meta" avanza de periodo en periodo (no salta al tiempo real): así en pantallas de 90 Hz
+    // salen 60 cuadros y no 45 como antes.
+    let meta = -1e9, cuadro = -1, siguiente = 1;
     window.requestAnimationFrame = cb => {
       const id = siguiente++;
       const paso = t => {
         // Varios dibujos en el mismo cuadro se dejan pasar juntos.
-        if (t !== ultimo && t - ultimo < intervalo) { vivos.set(id, pedir(paso)); return; }
-        ultimo = t; vivos.delete(id); cb(t);
+        if (t !== cuadro) {
+          if (t - meta < periodo - margen) { vivos.set(id, pedir(paso)); return; }
+          meta = Math.max(meta + periodo, t - periodo); cuadro = t;
+        }
+        vivos.delete(id); cb(t);
       };
       vivos.set(id, pedir(paso));
       return id;
@@ -78,11 +83,26 @@
     if (d.op === "menu") window.REXMenu ? window.REXMenu() : avisar({ op: "aviso", texto: "Este juego no tiene menú de trucos" });
     if (d.op === "atras") {
       // Igual que la tecla Escape / botón derecho: cancelar o abrir el menú del juego.
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true }));
-      setTimeout(() => document.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true })), 80);
+      // Chrome ignora keyCode al crear el evento (queda 0) y MV/MZ leen keyCode: se fuerza.
+      const esc = tipo => {
+        const ev = new KeyboardEvent(tipo, { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true, cancelable: true });
+        try { if (ev.keyCode !== 27) { Object.defineProperty(ev, "keyCode", { get: () => 27 }); Object.defineProperty(ev, "which", { get: () => 27 }); } } catch {}
+        (document.activeElement || document.body || document).dispatchEvent(ev);
+      };
+      esc("keydown");
+      setTimeout(() => esc("keyup"), 80);
     }
-    if (d.op === "pausa") { try { window.WebAudio?._context?.suspend?.(); } catch {} }
-    if (d.op === "seguir") despertar();
+    if (d.op === "pausa") {
+      try { window.WebAudio?._context?.suspend?.(); } catch {}
+      // Tyrano y juegos HTML usan <audio>/<video> o Howler: también se callan.
+      try { window.Howler?.mute?.(true); } catch {}
+      document.querySelectorAll("audio,video").forEach(m => { if (!m.paused) { m.dataset.rexPausa = "1"; m.pause(); } });
+    }
+    if (d.op === "seguir") {
+      despertar();
+      try { window.Howler?.mute?.(false); } catch {}
+      document.querySelectorAll("[data-rex-pausa]").forEach(m => { delete m.dataset.rexPausa; m.play?.().catch?.(() => {}); });
+    }
   });
 
   /* ---- partidas y menú de trucos: se activan cuando el motor ya existe ----
