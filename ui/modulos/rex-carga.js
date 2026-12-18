@@ -1,4 +1,4 @@
-/*! REX Carga v1.1 · pantalla de carga animada con progreso real
+/*! REX Carga v1.2 · pantalla de carga animada con progreso real
  *  await RexCarga.mostrar({
  *    version: '0.31.0', fondos: fondoMontado, fondo: 'aurora',
  *    tareas: [ { texto: 'Leyendo tu biblioteca', peso: 2, fn: async (avance) => { ...; avance(0.5); ... } }, ... ]
@@ -36,6 +36,17 @@ const CSS = `
 @keyframes rxcRelleno{to{opacity:.16}}
 @keyframes rxcGira{to{transform:rotate(360deg)}}
 @keyframes rxcBrillo{from{background-position:-40% 0}to{background-position:140% 0}}
+/* v1.2: intro según el fondo. Se ve el fondo (sin desenfoque) y un anillo de progreso como en el video */
+.rxc.rxc-gar,.rxc.rxc-ojo{backdrop-filter:none;-webkit-backdrop-filter:none;background:radial-gradient(ellipse at 50% 50%,transparent 35%,rgba(0,0,0,.5) 100%)}
+.rxc.rxc-fondo{backdrop-filter:blur(4px) brightness(.8);-webkit-backdrop-filter:blur(4px) brightness(.8);background:radial-gradient(ellipse at 50% 45%,transparent,rgba(0,0,0,.55) 80%)}
+.rxc-aro{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+.rxc-gar .rxc-anillo,.rxc-ojo .rxc-anillo,.rxc-gar .rxc-zona,.rxc-ojo .rxc-zona,.rxc-gar .rxc-tip,.rxc-ojo .rxc-tip,.rxc-gar svg,.rxc-ojo svg{display:none}
+.rxc-gar .rxc-c,.rxc-ojo .rxc-c{gap:10px;width:auto}
+.rxc-gar .rxc-fila,.rxc-ojo .rxc-fila{flex-direction:column-reverse;align-items:center;gap:6px;opacity:1}
+.rxc-gar .rxc-pct,.rxc-ojo .rxc-pct{font-size:clamp(34px,5vw,54px);font-weight:600;color:#fff;text-shadow:0 0 22px var(--a)}
+.rxc-gar .rxc-txt,.rxc-ojo .rxc-txt{font-size:14px;letter-spacing:.08em;color:color-mix(in srgb,var(--a) 40%,#fff);opacity:.85}
+.rxc-gar .rxc-logo{width:72px;height:72px}
+.rxc-ojo .rxc-c{position:absolute;bottom:8vh}.rxc-ojo .rxc-logo{width:56px;height:56px}
 @media(prefers-reduced-motion:reduce){.rxc *{animation-duration:.01s!important;animation-iteration-count:1!important}}
 `;
 const TIPS = [
@@ -56,19 +67,24 @@ const LETRAS = [
 function mostrar(op) {
   const o = Object.assign({ version: '', tareas: [], fondos: null, fondo: null, minimo: 1400, tips: TIPS, acento: null }, op || {});
   if (!document.getElementById('rxc-css')) { const st = document.createElement('style'); st.id = 'rxc-css'; st.textContent = CSS; document.head.append(st); }
-  const ac = o.acento || (root.RexPerfiles && RexPerfiles.ACENTO && RexPerfiles.ACENTO[o.fondo]) || ACENTO_DEF;
-  const F = o.fondos;
-  let calidadAntes = null;
-  if (F) { if (o.fondo) F.cambiar(o.fondo); calidadAntes = F.info().modo; F.calidad('baja'); }
+  const F = o.fondos, BV = root.RexBienvenida;
+  let calidadAntes = null, visto = 0;
+  if (F && o.fondo) F.cambiar(o.fondo);
+  // v1.2: la intro sigue al fondo (Gargantúa morado que se carga, ojo cerrado que se abre al final…); fondo propio = intro al azar
+  const intro = F && BV && BV.cargaFondo && o.intro !== false && BV.config.mostrar !== false ? BV.cargaFondo(F, () => visto) : null;
+  const modo = intro === 'agujero' ? 'gar' : intro === 'ojo' ? 'ojo' : intro ? 'fondo' : '';
+  const ac = o.acento || (BV && BV.ARO && BV.ARO[intro]) || (root.RexPerfiles && RexPerfiles.ACENTO && RexPerfiles.ACENTO[intro || o.fondo]) || ACENTO_DEF;
+  if (F && modo !== 'gar' && modo !== 'ojo') { calidadAntes = F.info().modo; F.calidad('baja'); }   // en Gargantúa y el ojo el fondo es la estrella
+  if (intro && BV.verFondo) BV.verFondo();
   const el = document.createElement('div');
-  el.className = 'rxc'; el.setAttribute('role', 'progressbar'); el.setAttribute('aria-label', 'Cargando REX'); el.setAttribute('aria-valuemin', '0'); el.setAttribute('aria-valuemax', '100');
+  el.className = 'rxc' + (modo ? ' rxc-' + modo : ''); el.setAttribute('role', 'progressbar'); el.setAttribute('aria-label', 'Cargando REX'); el.setAttribute('aria-valuemin', '0'); el.setAttribute('aria-valuemax', '100');
   el.style.cssText = `--a:${ac[0]};--b:${ac[1]}`;
   el.innerHTML = `<div class="rxc-anillo"></div><div class="rxc-anillo b"></div><div class="rxc-c">
     <img class="rxc-logo" src="logo/icono_128.png" alt="">
     <svg viewBox="0 0 300 110" aria-hidden="true"><defs><linearGradient id="rxcG" x1="0" x2="1"><stop offset="0" stop-color="${ac[0]}"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="${ac[1]}"/></linearGradient></defs>
     ${LETRAS.map(d => `<path d="${d}"/>`).join('')}</svg>
     <div class="rxc-zona"><div class="rxc-barra"><i></i></div><canvas class="rxc-chispas"></canvas></div><div class="rxc-fila"><span class="rxc-txt">Preparando…</span><b class="rxc-pct">0 %</b></div>
-    <div class="rxc-tip"></div></div><div class="rxc-ver"></div>`;
+    <div class="rxc-tip"></div></div><div class="rxc-ver"></div>${modo === 'gar' || modo === 'ojo' ? '<canvas class="rxc-aro"></canvas>' : ''}`;
   document.body.append(el);
   { const lg = el.querySelector('.rxc-logo'); if (lg) lg.addEventListener('error', () => lg.remove()); }
   el.querySelectorAll('path').forEach(p => p.style.setProperty('--l', Math.ceil(p.getTotalLength ? p.getTotalLength() : 400)));
@@ -94,9 +110,24 @@ function mostrar(op) {
     for (const p of parts) { p.x += p.vx; p.y += p.vy; p.vy += .06; p.vx *= .985;
       cx.fillStyle = `rgba(255,${200 + 55 * p.v | 0},${230 * p.v | 0},${p.v})`; cx.beginPath(); cx.arc(p.x, p.y, p.r * (.5 + p.v * .5), 0, 6.283); cx.fill(); }
   }
-  let objetivo = 0, visto = 0, raf = 0;
-  (function anima() { const antes = visto; visto += (objetivo - visto) * .12; if (objetivo - visto < .001) visto = objetivo;
-    chispas(20 + visto * (cv.clientWidth - 40), visto - antes);
+  // anillo de progreso alrededor del centro (como el final del video): pista, arco con brillo, punta blanca y chispas que orbitan
+  const aro = el.querySelector('.rxc-aro'), ga = aro && aro.getContext('2d');
+  function pintarAro(p, t) {
+    const W = aro.clientWidth, H = aro.clientHeight; if (aro.width !== Math.round(W * dpr)) { aro.width = Math.round(W * dpr); aro.height = Math.round(H * dpr); }
+    ga.setTransform(dpr, 0, 0, dpr, 0, 0); ga.clearRect(0, 0, W, H);
+    const cx = W / 2, cy = H / 2, r = Math.min(W, H) * .34, lw = Math.max(3, r * .022), a0 = -Math.PI / 2, a1 = a0 + p * 6.283;
+    ga.lineCap = 'round'; ga.globalCompositeOperation = 'lighter';
+    ga.lineWidth = lw * .8; ga.strokeStyle = 'rgba(255,255,255,.08)'; ga.beginPath(); ga.arc(cx, cy, r, 0, 6.283); ga.stroke();
+    const gr = ga.createLinearGradient(cx - r, cy - r, cx + r, cy + r); gr.addColorStop(0, ac[0]); gr.addColorStop(1, ac[1]);
+    ga.strokeStyle = gr; ga.shadowColor = ac[1]; ga.shadowBlur = r * .1; ga.lineWidth = lw; ga.beginPath(); ga.arc(cx, cy, r, a0, a1); ga.stroke(); ga.shadowBlur = 0;
+    ga.fillStyle = '#fff'; ga.beginPath(); ga.arc(cx + Math.cos(a1) * r, cy + Math.sin(a1) * r, lw * 1.2, 0, 6.283); ga.fill();
+    if (!reduce) for (let i = 0; i < 40; i++) { const an = i / 40 * 6.283 + t * (.6 + (i % 5) * .15), rr = r * (1.05 + .08 * Math.sin(i * 3.3 + t * 2));
+      ga.globalAlpha = .3 + .3 * Math.sin(i + t * 3); ga.fillStyle = i % 2 ? ac[0] : ac[1]; ga.beginPath(); ga.arc(cx + Math.cos(an) * rr, cy + Math.sin(an) * rr, lw * .45, 0, 6.283); ga.fill(); }
+    ga.globalAlpha = 1; ga.globalCompositeOperation = 'source-over';
+  }
+  let objetivo = 0, raf = 0;
+  (function anima(now) { const antes = visto; visto += (objetivo - visto) * .12; if (objetivo - visto < .001) visto = objetivo;
+    if (ga) pintarAro(visto, (now || 0) / 1000); else chispas(20 + visto * (cv.clientWidth - 40), visto - antes);
     barra.style.width = (visto * 100).toFixed(2) + '%'; const n = Math.round(visto * 100); pct.textContent = n + ' %'; el.setAttribute('aria-valuenow', n);
     raf = requestAnimationFrame(anima); })();
   const total = o.tareas.reduce((s, t) => s + (t.peso || 1), 0) || 1;
@@ -146,6 +177,8 @@ function mostrar(op) {
     if (F && calidadAntes) F.calidad(calidadAntes);
     el.classList.add('fin'); clearInterval(tipT);
     await new Promise(r => setTimeout(r, 700)); cancelAnimationFrame(raf); roC.disconnect(); el.remove();
+    // si nadie muestra el saludo en unos segundos (p. ej. primera vez: pide el nombre), el fondo vuelve a la normalidad
+    if (intro && BV.restaurarIntro) setTimeout(() => { if (!BV.activa() && BV.introActual && BV.introActual()) BV.restaurarIntro(); }, 3000);
     return { avisos, ms: Math.round(performance.now() - t0) };
   });
 }

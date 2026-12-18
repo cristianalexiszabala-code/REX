@@ -957,12 +957,14 @@ function montar(destino, nombre, opciones) {
     }
 
     // v1.4: animaciones guiadas (intro de bienvenida, videos): parpadeo, brillo, mirada y onda controlados desde fuera
-    let multBrillo = 1;
+    let multBrillo = 1, tonoF = 0, satF = 1;
     if (forzado) {
       let f = null; try { f = forzado.fn((now - forzado.t0) / 1000) || {}; } catch (e) { f = {}; }
       if (f.fin) forzado = null;
       if (f.blink != null) bl = f.blink;
       if (f.brillo != null) multBrillo = f.brillo;
+      if (f.tono) tonoF = f.tono;          // v1.6: giro de color extra en grados (intro: Gargantúa morado)
+      if (f.sat != null) satF = f.sat;
       if (f.mx != null) { ms.x = f.mx; ms.y = f.my || 0; }
       if (f.clic) { clic = 0; clicPos.x = f.cx || 0; clicPos.y = f.cy || 0; }
     }
@@ -989,7 +991,7 @@ function montar(destino, nombre, opciones) {
     gl.uniform2f(P.u.uOff, Math.max(0, Math.min(.3, (asp - 1) * .32)), 0);
     const TX = FONDOS[id].img ? texs[id] : (tex ? { tex, img: imgFuente } : null);
     if (TX && P.u.uTex) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, TX.tex); gl.uniform1i(P.u.uTex, 0); gl.uniform2f(P.u.uTexRes, TX.img.width || TX.img.videoWidth || 1, TX.img.height || TX.img.videoHeight || 1); }
-    gl.uniform4f(P.u.uAj, Aj.brillo * multBrillo, Aj.contraste, Aj.saturacion, Aj.tono * Math.PI / 180);
+    gl.uniform4f(P.u.uAj, Aj.brillo * multBrillo, Aj.contraste, Aj.saturacion * satF, (Aj.tono + tonoF) * Math.PI / 180);
     gl.uniform4f(P.u.uAj2, Aj.vineta, Aj.grano, Aj.ondaClic, Aj.luzCursor);
     gl.uniform2f(P.u.uClickPos, clicPos.x, clicPos.y); gl.uniform1f(P.u.uFade, alfa); gl.uniform3f(P.u.uTinte, ti[0], ti[1], ti[2]);
     gl.drawArrays(gl.TRIANGLES, 0, 3); return true;
@@ -1019,7 +1021,7 @@ function montar(destino, nombre, opciones) {
     fps(n) { o.fpsMax = n; },
     fpsSinFoco(n) { o.fpsSinFoco = n; },
     velocidad(v) { if (v == null) return o.velocidad; o.velocidad = v; },
-    /* v1.4: f.forzar(t => ({ blink, brillo, mx, my, clic, fin })) guía la animación (t en segundos desde la llamada). f.forzar(null) la quita. */
+    /* v1.4: f.forzar(t => ({ blink, brillo, mx, my, clic, tono, sat, fin })) guía la animación (t en segundos desde la llamada). f.forzar(null) la quita. */
     forzar(fn) { forzado = fn ? { fn, t0: performance.now() } : null; },
     actual() { return actual; },
     /* Ajustes visuales en vivo: f.ajustes({ brillo: 1.1 }) para todos, o f.ajustes({ grano: 0 }, 'pop') solo para un fondo.

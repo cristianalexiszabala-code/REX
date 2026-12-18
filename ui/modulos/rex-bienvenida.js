@@ -1,4 +1,4 @@
-/*! REX Bienvenida v1.1 · saludo en pantalla negra que se hunde o se disuelve en el inicio
+/*! REX Bienvenida v1.2 · saludo en pantalla negra que se hunde o se disuelve en el inicio
  *  Uso:
  *    const r = await RexBienvenida.mostrar({
  *      nombre: 'Chris', saludo: 'Buenas noches, bienvenido de nuevo,', linea2: '¿Qué más pues?',
@@ -114,24 +114,71 @@ const SON = {
       v.gain.setValueAtTime(.25 * g, tt); v.gain.exponentialRampToValueAtTime(.001, tt + .03); s.connect(f).connect(v).connect(out); s.start(tt); }
   }
 };
+const ARO = { agujero: ['#9b6dff', '#ff6ad5'], ojo: ['#ff6a3d', '#ff2a2a'] };   // anillo de carga que estalla al saludar
+const MORADO = -110;   // grados de giro de color: el disco naranja de Gargantúa queda morado neón
 const e3 = x => { x = Math.min(1, Math.max(0, x)); return 1 - Math.pow(1 - x, 3); };
 /* Escenas de entrada: cada fondo "se prende" a su manera antes del saludo. dur en s; fn(t) guía el fondo (rex-fondos v1.4, forzar). */
 const ESCENAS = {
-  ojo: { dur: 1.7, fn: t => { let bl = 1 - e3((t - .25) / 1.15); if (t > .7 && t < .9) bl = Math.max(bl, .22 * Math.sin((t - .7) / .2 * Math.PI)); return { blink: bl, brillo: .55 + .45 * e3(t / 1.2), mx: 0, my: 0, fin: t > 1.8 }; },
-    son: (ctx, o, t) => { SON.acorde(ctx, o, t, [55, 82.4, 110], 2.6, 1.4); SON.golpe(ctx, o, t + .3, .55); SON.brillo(ctx, o, t + 1.1, .5); } },
-  quasar: { dur: 1.15, fn: t => { const on = .3; const b = t < on ? .05 * t / on : (t < on + .12 ? .05 + 2.55 * (t - on) / .12 : 1 + 1.6 * Math.exp(-(t - on - .12) * 3.2)); return { brillo: b, clic: t >= on && t < on + .02, mx: 0, my: 0, fin: t > 2.4 }; },
+  // v1.2: el ojo sigue cerrado mientras carga y se abre al terminar: entreabre, tiembla, se abre del todo y mira a los lados
+  ojo: { dur: 2.1, fn: t => {
+      let bl = t < .15 ? 1 : t < .55 ? 1 - .5 * e3((t - .15) / .4) : t < .8 ? .5 + .4 * suave(.55, .8, t) : 1 - e3((t - .85) / .7);
+      const mx = t < 1.6 ? 0 : t < 2.05 ? -.55 * suave(1.6, 2.05, t) : t < 2.6 ? -.55 + 1.1 * suave(2.05, 2.6, t) : .55 * (1 - suave(2.6, 3.1, t));
+      return { blink: Math.max(0, bl), brillo: .55 + .45 * e3((t - .8) / .6) + .35 * Math.exp(-Math.max(0, t - 1.25) * 5) * (t > 1.25 ? 1 : 0), mx, my: 0, clic: t >= 1.25 && t < 1.27, fin: t > 3.2 }; },
+    carga: (p, t) => ({ blink: p < .9 ? 1 : 1 - .16 * Math.sin((p - .9) / .1 * Math.PI), brillo: .3 + .3 * p + .05 * Math.sin(t * 2.2), mx: 0, my: 0 }),
+    son: (ctx, o, t) => { SON.acorde(ctx, o, t, [55, 82.4, 110], 3, 1.4); SON.golpe(ctx, o, t + .15, .35); SON.golpe(ctx, o, t + 1.2, .6); SON.brillo(ctx, o, t + 1.25, .6); } },
+  quasar: { dur: 1.15, carga: (p, t) => ({ brillo: .02 + .05 * p * (.6 + .4 * Math.sin(t * 7)), mx: 0, my: 0 }), fn: t => { const on = .3; const b = t < on ? .05 * t / on : (t < on + .12 ? .05 + 2.55 * (t - on) / .12 : 1 + 1.6 * Math.exp(-(t - on - .12) * 3.2)); return { brillo: b, clic: t >= on && t < on + .02, mx: 0, my: 0, fin: t > 2.4 }; },
     son: (ctx, o, t) => { SON.subida(ctx, o, t, .3); SON.golpe(ctx, o, t + .3, 1); SON.zumbido(ctx, o, t + .3, 3, 110, 1); SON.brillo(ctx, o, t + .32, .8); } },
-  agujero: { dur: 1.4, fn: t => ({ brillo: e3(t / 1.3), mx: .5 * (1 - e3(t / 1.6)), my: .08, fin: t > 1.7 }),
-    son: (ctx, o, t) => { SON.zumbido(ctx, o, t, 3.2, 36, 1.6); SON.acorde(ctx, o, t, [41.2, 61.7], 3, 1.5); SON.golpe(ctx, o, t + 1.1, .5); } },
-  neon: { dur: 1.0, fn: t => ({ brillo: t > .75 ? 1 : (Math.sin(t * 61) > .2 || (t > .45 && Math.sin(t * 23) > -.6) ? .3 + t : .04), fin: t > .9 }),
+  // v1.2: como el final del video "De Gargantúa a REX": Gargantúa morado neón que se carga, destello y vuelve a su color
+  agujero: { dur: 1.5, fn: t => { const v = suave(1.6, 3.8, t); return { tono: MORADO * (1 - v), sat: 1.35 - .35 * v, brillo: 1 + .6 * Math.exp(-t * 3.5), mx: .12 * (1 - e3(t / 3)), my: .08, clic: t < .02, fin: t > 3.9 }; },
+    carga: (p, t) => ({ tono: MORADO, sat: 1.35, brillo: .22 + .78 * e3(p), mx: .5 - .38 * e3(p), my: .08 }),
+    son: (ctx, o, t) => { SON.zumbido(ctx, o, t, 3.2, 36, 1.6); SON.acorde(ctx, o, t, [41.2, 61.7, 82.4], 3.4, 1.5); SON.golpe(ctx, o, t + .05, .7); SON.brillo(ctx, o, t + .1, .6); } },
+  neon: { dur: 1.0, carga: (p, t) => ({ brillo: Math.sin(t * 37) > .55 && Math.sin(t * 5.3) > -.2 * p ? .35 + .3 * p : .06 + .1 * p }), fn: t => ({ brillo: t > .75 ? 1 : (Math.sin(t * 61) > .2 || (t > .45 && Math.sin(t * 23) > -.6) ? .3 + t : .04), fin: t > .9 }),
     son: (ctx, o, t) => { SON.chispas(ctx, o, t, 7); SON.zumbido(ctx, o, t + .1, 2.2, 120, .9); SON.brillo(ctx, o, t + .75, .6); } },
-  pop: { dur: .85, fn: t => ({ brillo: t < .2 ? 0 : 1 + .4 * Math.exp(-(t - .2) * 6) * Math.cos((t - .2) * 18), clic: t >= .2 && t < .22, fin: t > 1 }),
+  pop: { dur: .85, carga: p => ({ brillo: .15 * p }), fn: t => ({ brillo: t < .2 ? .15 : 1 + .4 * Math.exp(-(t - .2) * 6) * Math.cos((t - .2) * 18), clic: t >= .2 && t < .22, fin: t > 1 }),
     son: (ctx, o, t) => { SON.golpe(ctx, o, t + .2, .6); SON.acorde(ctx, o, t + .2, [523, 659, 784], 1.2, 1); } },
-  _suave: { dur: 1.0, fn: t => ({ brillo: e3(t / .95), clic: t >= .35 && t < .37, fin: t > 1.1 }),
+  _suave: { dur: 1.0, fn: t => ({ brillo: .3 + .7 * e3(t / .95), clic: t >= .35 && t < .37, fin: t > 1.1 }),
     son: (ctx, o, t) => { SON.acorde(ctx, o, t, [220, 277, 330, 440], 2.4, 1); SON.brillo(ctx, o, t + .35, .5); } }
 };
 ESCENAS.retro = Object.assign({}, ESCENAS.neon);
 ['suave', 'galaxia', 'aurora', 'oceano', 'imagen', 'montana', 'cangrejo', 'jupiter', 'imagenFuego', 'imagenCalma'].forEach(k => { ESCENAS[k] = ESCENAS._suave; });
+
+/* ---------- v1.2: qué intro toca. Fondo propio (imagen, video o gif) = una intro al azar de las que hay ---------- */
+const PROPIOS = ['imagen', 'imagenFuego', 'imagenCalma'];
+const AZAR = ['agujero', 'ojo', 'quasar', 'neon', 'galaxia', 'aurora', 'pop'];
+let intro = null;   // { id, F, orig, medio }
+function elegirIntro(F) {
+  if (!F || typeof F.actual !== 'function') return null;
+  if (intro && intro.F === F) return intro.id;
+  const real = F.actual(), medio = document.querySelector('.rex-fondo-propio');
+  let id = real;
+  if (medio || PROPIOS.includes(real) || !ESCENAS[real]) {
+    try { id = sessionStorage.getItem('rex-intro-azar'); } catch (e) {}
+    if (!AZAR.includes(id)) { id = AZAR[Math.floor(Math.random() * AZAR.length)]; try { sessionStorage.setItem('rex-intro-azar', id); } catch (e) {} }
+    if (medio) { medio.style.visibility = 'hidden'; F.reanudar && F.reanudar(); }
+    F.cambiar(id);
+  }
+  intro = { id, F, orig: id !== real ? real : null, medio };
+  return id;
+}
+/* Al terminar: el color vuelve suave y, si era un fondo propio, vuelve el tuyo con fundido. */
+function restaurarIntro(ultimo) {
+  const it = intro; intro = null; if (!it) return;
+  const F = it.F, u = ultimo || (it.cargado && ESCENAS[it.id] && ESCENAS[it.id].carga ? ESCENAS[it.id].carga(1, 0) : {});
+  if (u.tono || (u.brillo != null && u.brillo !== 1)) { const t0 = u.tono || 0, b0 = u.brillo ?? 1, s0 = u.sat ?? 1;
+    F.forzar(t => { const k = suave(0, .9, t); return { tono: t0 * (1 - k), brillo: b0 + (1 - b0) * k, sat: s0 + (1 - s0) * k, fin: t > .95 }; }); }
+  else F.forzar(null);
+  if (it.orig) F.cambiar(it.orig);
+  if (it.medio) setTimeout(() => { it.medio.style.visibility = ''; F.pausar && F.pausar(); }, 900);
+}
+/* La pantalla de carga guía el fondo con el avance (0..1): Gargantúa se carga en morado, el ojo sigue cerrado… */
+function cargaFondo(F, avance) {
+  const id = elegirIntro(F); if (!id || reduceMov()) return id;
+  const E = ESCENAS[id] || ESCENAS._suave, fn = E.carga || ((p) => ({ brillo: .2 + .45 * e3(p) }));
+  F.forzar(t => fn(avance(), t)); intro.cargado = true;
+  return id;
+}
+/* Mientras carga se ve el fondo (la app sigue oculta). */
+function verFondo() { if (cortinaEl) cortinaEl.style.background = 'transparent'; }
 
 /* ---------- cortina: tapa la app desde que abre REX hasta el saludo, para que no se vea el inicio a medias ---------- */
 let cortinaEl = null, cortinaTimer = 0;
@@ -159,11 +206,15 @@ function mostrar(op) {
     objetivo: null, decir: null, sonido: null, alSalir: null, particulas: config.particulas, fondo: null, escena: null, sonidoEscena: config.sonidoEscena !== false, volumen: 1 }, op || {});
   if (!SALIDAS.includes(o.salida)) o.salida = 'hundir';
   const corta = o.duracion === 'corta', quieto = reduceMov();
-  const [a, b] = o.colores, A = hex(a), B = hex(b);
+  let [a, b] = o.colores;
   // escena del fondo (si la app pasa su fondo de rex-fondos v1.4): el fondo real se prende detrás y el saludo sale encima
   const F = o.fondo && typeof o.fondo.forzar === 'function' ? o.fondo : null;
-  const idF = F ? (o.escena || (F.actual ? F.actual() : F.info && F.info().fondo)) : null;
+  const idF = F ? (o.escena || elegirIntro(F) || (F.info && F.info().fondo)) : null;
   const ESC = F && !quieto ? (ESCENAS[idF] || ESCENAS._suave) : null;
+  if (idF && intro && intro.F === F && F.actual() !== idF) F.cambiar(idF);   // por si alguien cambió el fondo entre la carga y el saludo
+  const deCarga = !!(ESC && intro && intro.cargado), aro = deCarga && ARO[idF];
+  if (deCarga && idF === 'agujero') [a, b] = ARO.agujero;   // saludo morado/rosa como en el video
+  const A = hex(a), B = hex(b);
   const E = ESC ? ESC.dur * (corta ? .7 : 1) : 0;
   const d0 = E ? Math.max(.1, E - .35) : (corta ? .15 : .3);   // logo
   const dHola = d0 + (corta ? .4 : .7);               // saludo
@@ -191,7 +242,8 @@ function mostrar(op) {
   document.body.append(c);
   quitarCortina(false);                                  // ya tapa la bienvenida
   document.documentElement.classList.add('rxb-oculta');  // la app sigue oculta hasta la salida
-  if (ESC) { F.forzar(t => ESC.fn(t * (corta ? 1 / .7 : 1))); }
+  let ultimo = null;
+  if (ESC) { F.forzar(t => (ultimo = ESC.fn(t * (corta ? 1 / .7 : 1)))); }
   if (o.sonidoEscena && ESC && ESC.son) { const ctx = audio(); if (ctx) { const g = ctx.createGain(); g.gain.value = .8 * (o.volumen ?? 1); g.connect(ctx.destination); try { ESC.son(ctx, g, ctx.currentTime + .05); } catch (e) {} } }
   const negro = c.querySelector('.rxb-negro'), fx = c.querySelector('.rxb-fx'), caja = c.querySelector('.rxb-caja'), nomEl = c.querySelector('.rxb-nombre');
   const gN = negro.getContext('2d'), g = fx.getContext('2d');
@@ -255,7 +307,7 @@ function mostrar(op) {
     if (!saliendo) {
       if (!ESC) { gN.fillStyle = '#000'; gN.fillRect(0, 0, negro.width, negro.height); }
       else {
-        const tapa = 1 - suave(E * .1, E * .7, t), velo = VELO * suave(E * .55, E + .5, t);
+        const tapa = deCarga ? 0 : 1 - suave(E * .1, E * .7, t), velo = VELO * suave(E * .55, E + .5, t);
         if (tapa > .001) { gN.fillStyle = `rgba(0,0,0,${tapa})`; gN.fillRect(0, 0, negro.width, negro.height); }
         if (velo > .001) { const cx = negro.width / 2, cy = negro.height * .5, gr = gN.createRadialGradient(cx, cy, 0, cx, cy, Math.hypot(cx, cy));
           gr.addColorStop(0, `rgba(0,0,0,${velo})`); gr.addColorStop(.55, `rgba(0,0,0,${velo * .75})`); gr.addColorStop(1, `rgba(0,0,0,${velo * .35})`); gN.fillStyle = gr; gN.fillRect(0, 0, negro.width, negro.height); }
@@ -290,6 +342,10 @@ function mostrar(op) {
     // efectos
     g.clearRect(0, 0, W, H);
     const cx = W / 2, cy = H / 2, aEnt = suave(0, .8, t) * (1 - ts);
+    // v1.2: el anillo de la carga se completa y estalla hacia fuera (Gargantúa y ojo)
+    if (aro && t < 1.1) { const k = easeOut(Math.min(1, t / 1.1)), r0 = Math.min(W, H) * .34, r = r0 + (Math.hypot(W, H) * .6 - r0) * k;
+      g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 1 - k; g.lineWidth = 6 * (1 - k) + 1; g.strokeStyle = aro[0]; g.shadowColor = aro[1]; g.shadowBlur = 30;
+      g.beginPath(); g.arc(cx, cy, r, 0, 6.283); g.stroke(); g.globalAlpha = (1 - k) * .5; g.lineWidth = 2; g.strokeStyle = aro[1]; g.beginPath(); g.arc(cx, cy, r * .93, 0, 6.283); g.stroke(); g.restore(); }
     // destello horizontal al principio
     if (!quieto && t < d0 + 1.6) {
       const k = suave(d0, d0 + .7, t), f = 1 - suave(d0 + .7, d0 + 1.6, t), ly = cy - Math.min(H * .22, 150);
@@ -372,7 +428,7 @@ function mostrar(op) {
     if (o.salida !== 'portal' && !quieto) negro.style.filter = 'blur(5px)';
     if (objetivo) { objetivo.style.transformOrigin = '50% 50%'; objetivo.style.transform = 'scale(1.045)'; objetivo.style.filter = 'blur(6px)'; objetivo.style.opacity = '0'; }
     document.documentElement.classList.remove('rxb-oculta');
-    if (F) F.forzar(null);
+    if (F) { if (intro) restaurarIntro(ultimo && !ultimo.fin ? ultimo : null); else F.forzar(null); }
     resolverInicio({ terminado });
   }
   function terminar() {
@@ -392,7 +448,7 @@ function mostrar(op) {
   return empieza;
 }
 
-root.RexBienvenida = { mostrar, cortina, quitarCortina, ESCENAS, saltar: () => activa && activa.salir(), activa: () => !!activa, config, SALIDAS, version: '1.1.0' };
+root.RexBienvenida = { mostrar, cortina, quitarCortina, ESCENAS, elegirIntro, cargaFondo, restaurarIntro, verFondo, introActual: () => intro && intro.id, ARO, saltar: () => activa && activa.salir(), activa: () => !!activa, config, SALIDAS, version: '1.2.0' };
 if (typeof document !== 'undefined' && config.mostrar !== false && config.cortina !== false) {
   let primera = true; try { primera = sessionStorage.getItem('rex-saludo') !== '1'; } catch (e) {}
   if (primera) { if (document.body) cortina(); else document.addEventListener('DOMContentLoaded', cortina, { once: true }); }
