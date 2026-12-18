@@ -157,6 +157,23 @@ const tiempo = m => m < 1 ? "sin jugar" : m < 60 ? `${m} min jugados` : `${(m / 
 async function cargarBiblioteca() {
   try { JUEGOS = await invoke("biblioteca_listar"); } catch (e) { JUEGOS = []; if (TAURI) aviso(String(e), "var(--bad)"); }
   pintarBiblioteca(); pintarInicio();
+  setTimeout(achicarPortadas, 3000);
+}
+/* Las portadas automáticas se guardaban enteras (hasta 3 MB cada una dentro de biblioteca.json):
+   se achican una vez a ~150 KB, así la biblioteca carga y se pinta mucho más rápido. */
+let achicando = false;
+async function achicarPortadas() {
+  if (!TAURI || achicando || !window.RexPortadas?.mini) return;
+  achicando = true; let cambio = false;
+  for (const j of JUEGOS) {
+    if (!j.portada || j.portada.length < 400000) continue;
+    try {
+      const p = await RexPortadas.mini(j.portada);
+      if (p && p.length < j.portada.length / 2) { Object.assign(j, await invoke("biblioteca_editar", { id: j.id, portada: p, miniatura: true })); cambio = true; }
+    } catch (e) {}
+  }
+  achicando = false;
+  if (cambio) { pintarBiblioteca(); pintarInicio(); }
 }
 function pintarBiblioteca() {
   llenarJuegosTr(); llenarJuegosCh();
@@ -1114,5 +1131,5 @@ addEventListener("resize", () => { tamano(); ojo = agujero = null; moverIndicado
 /* ---------- arranque ---------- */
 tamano(); requestAnimationFrame(dibujar);
 $("#trOrigen").value = TR_PREF.origen; $("#trDestino").value = TR_PREF.destino;
-aplicarPref(); elegirProv(TR_PREF.prov); comprobarOllama(); cargarBiblioteca();
+aplicarPref(); elegirProv(TR_PREF.prov); comprobarOllama(); window.REX_cargaBib = cargarBiblioteca();
 new ResizeObserver(moverSegmento).observe($("#proveedores"));

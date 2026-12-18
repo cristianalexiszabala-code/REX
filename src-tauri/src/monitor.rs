@@ -55,10 +55,18 @@ pub fn arrancar(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         let Ok(mut m) = rex_monitor::Monitor::new() else { return };
+        let mut vuelta: u32 = 0;
         loop {
             std::thread::sleep(Duration::from_secs(1));
+            vuelta = vuelta.wrapping_add(1);
             let pid = JUEGO.load(Ordering::Relaxed);
-            if !VISIBLE.load(Ordering::Relaxed) && pid == 0 {
+            let visible = VISIBLE.load(Ordering::Relaxed);
+            if !visible && pid == 0 {
+                continue;
+            }
+            // Jugando con la pantalla Monitor cerrada, basta medir cada 3 s para el resumen:
+            // leer los contadores de GPU y temperaturas cada segundo le quita CPU al juego.
+            if !visible && vuelta % 3 != 0 {
                 continue;
             }
             let s = m.sample((pid != 0).then_some(pid));

@@ -69,7 +69,7 @@ pub struct ProcesoInfo {
 }
 
 /// Procesos que pueden ser juegos (más de 80 MB de RAM), de mayor a menor.
-#[tauri::command]
+#[tauri::command(async)] // fuera del hilo de la ventana: leer disco o procesos no la congela
 pub fn mem_procesos() -> Vec<ProcesoInfo> {
     use sysinfo::{ProcessesToUpdate, System};
     let Ok(mut s) = System::new() else { return vec![] };
@@ -88,7 +88,7 @@ pub fn mem_procesos() -> Vec<ProcesoInfo> {
     v
 }
 
-#[tauri::command]
+#[tauri::command(async)] // fuera del hilo de la ventana: leer disco o procesos no la congela
 pub fn mem_abrir(app: AppHandle, estado: tauri::State<EstadoMemoria>, pid: u32, nombre: String) -> Result<String, String> {
     #[cfg(any(windows, target_os = "linux"))]
     {
@@ -297,7 +297,7 @@ pub fn mem_trucos(app: AppHandle, juego: String) -> Vec<TrucoGuardado> {
     serde_json::from_value(todo.get(juego.to_lowercase()).cloned().unwrap_or_default()).unwrap_or_default()
 }
 
-#[tauri::command]
+#[tauri::command(async)] // fuera del hilo de la ventana: leer disco o procesos no la congela
 pub fn mem_trucos_guardar(app: AppHandle, juego: String, trucos: Vec<TrucoGuardado>) -> Result<(), String> {
     let p = archivo_trucos(&app)?;
     let mut todo: serde_json::Map<String, serde_json::Value> = std::fs::read(&p).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();

@@ -12,6 +12,7 @@ mod acelerador;
 mod admin;
 mod ayuda;
 mod biblioteca;
+mod webview_ram;
 mod cheats;
 mod conexiones;
 mod monitor;

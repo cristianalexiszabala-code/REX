@@ -661,6 +661,11 @@ pub async fn traducir_con(
 /// Traductor local sin IA generativa. Los modelos (decenas de MB) se bajan una vez por par de idiomas
 /// y quedan en la caché del sistema. Las marcas ⟦n⟧ no pasan por el modelo: se traduce cada trozo
 /// de texto entre códigos y luego se vuelven a pegar en su sitio.
+/// Al jugar, el traductor sin IA suelta sus modelos (ver `local::soltar`).
+pub fn soltar_local() {
+    local::soltar();
+}
+
 mod local {
     use super::Fallo;
     use fxtranslate::{
@@ -718,6 +723,14 @@ mod local {
             });
             crate::traduccion::descarga(que, 0, None, true);
             r
+        }
+    }
+
+    /// Suelta los modelos cargados (decenas de MB por par de idiomas). Si alguno se está
+    /// usando, se libera al terminar; la próxima vez se cargan del disco en ~1 s.
+    pub(crate) fn soltar() {
+        if let Ok(mut m) = MOTORES.lock() {
+            m.clear();
         }
     }
 

@@ -136,6 +136,7 @@ pub struct Scanner {
 }
 
 const CHUNK: usize = 1 << 20; // 1 MiB, múltiplo de 8: ningún valor alineado cruza dos bloques
+const PAGINA: usize = 4096;
 
 impl Scanner {
     /// Primera búsqueda: recorre todas las zonas escribibles buscando `target`.
@@ -153,9 +154,20 @@ impl Scanner {
             while off < r.size {
                 let len = (r.size - off).min(CHUNK as u64) as usize;
                 let addr = r.base + off;
-                if mem.read(addr, &mut buf[..len]) {
-                    let mut i = 0;
-                    while i + size <= len {
+                // Si falla el bloque entero (una página cambió o se liberó), no perderlo:
+                // reintentar página por página (4 KiB) y buscar en las que sí se leen.
+                let tramos: Vec<(usize, usize)> = if mem.read(addr, &mut buf[..len]) {
+                    vec![(0, len)]
+                } else {
+                    (0..len)
+                        .step_by(PAGINA)
+                        .map(|p| (p, (p + PAGINA).min(len)))
+                        .filter(|&(a, b)| mem.read(addr + a as u64, &mut buf[a..b]))
+                        .collect()
+                };
+                for (a, b) in tramos {
+                    let mut i = a;
+                    while i + size <= b {
                         if let Some(v) = Value::from_bytes(ty, &buf[i..i + size]).filter(|v| v.matches(target)) {
                             s.hits.push(Hit { addr: addr + i as u64, value: v });
                             if s.hits.len() >= s.max_hits {
@@ -170,6 +182,7 @@ impl Scanner {
                 progress(done, total);
             }
         }
+        s.hits.shrink_to_fit(); // el Vec crece al doble: soltar lo que sobró (hasta ~48 MB)
         s
     }
 
@@ -229,6 +242,8 @@ impl Scanner {
             }
             i = j + 1;
         }
+        // `out` se reservó del tamaño de antes; tras filtrar suelen quedar muy pocos.
+        out.shrink_to_fit();
         self.hits = out;
     }
 }
@@ -618,6 +633,32 @@ mod tests {
         assert_eq!(s.hits.len(), 1);
         assert!(write_value(&m, dinero, Value::I32(999_999)));
         assert_eq!(read_value(&m, dinero, ValueType::I32), Some(Value::I32(999_999)));
+    }
+
+    /// Memoria con una página "rota": leerla (o un bloque que la incluya) falla.
+    struct ConHueco(FakeMemory, u64);
+    impl Memory for ConHueco {
+        fn regions(&self) -> Vec<Region> { self.0.regions() }
+        fn read(&self, addr: u64, buf: &mut [u8]) -> bool {
+            let fin = addr + buf.len() as u64;
+            if addr < self.1 + PAGINA as u64 && fin > self.1 { return false; }
+            self.0.read(addr, buf)
+        }
+        fn write(&self, addr: u64, data: &[u8]) -> bool { self.0.write(addr, data) }
+    }
+
+    #[test]
+    fn una_pagina_rota_no_tapa_el_bloque_entero() {
+        let base = 0x3000_0000u64;
+        let f = FakeMemory::new(base, CHUNK);
+        put(&f, base + 64, Value::I32(1234));
+        put(&f, base + 3 * PAGINA as u64 + 8, Value::I32(1234)); // dentro de la página rota
+        put(&f, base + 200_000, Value::I32(1234));
+        let m = ConHueco(f, base + 3 * PAGINA as u64);
+        let s = Scanner::first_scan(&m, Value::I32(1234), |_, _| {});
+        // Antes: 0 (fallaba el bloque de 1 MiB entero). Ahora: las 2 de páginas sanas.
+        assert_eq!(s.hits.len(), 2);
+        assert!(s.hits.capacity() <= 4);
     }
 
     #[test]

@@ -4,7 +4,7 @@
 use serde::Serialize;
 use sherpa_onnx::{GenerationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsKokoroModelConfig, OfflineTtsModelConfig};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -14,6 +14,39 @@ const ARCHIVOS: &[&str] = &["model.onnx", "voices.bin", "tokens.txt", "espeak-ng
 
 static MOTOR: OnceLock<Mutex<Option<OfflineTts>>> = OnceLock::new();
 static DESCARGANDO: AtomicBool = AtomicBool::new(false);
+/// Segundos (reloj del sistema) de la última vez que habló; 0 = nunca.
+static ULTIMO_USO: AtomicU64 = AtomicU64::new(0);
+static VIGILANDO: AtomicBool = AtomicBool::new(false);
+/// Tras este rato sin hablar, la voz suelta su RAM (~410-480 MB). Volver a cargarla tarda ~1 s.
+const SOLTAR_TRAS_SEG: u64 = 180;
+
+fn ahora() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// Suelta el modelo de voz si no está hablando justo ahora (al jugar o tras un rato sin uso).
+pub fn soltar() {
+    if let Some(m) = MOTOR.get() {
+        if let Ok(mut g) = m.try_lock() {
+            *g = None;
+        }
+    }
+}
+
+/// Un solo hilo que cada 30 s mira si la voz lleva 3 min sin hablar y la suelta.
+fn vigilar() {
+    if VIGILANDO.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(|| loop {
+        std::thread::sleep(std::time::Duration::from_secs(30));
+        let u = ULTIMO_USO.load(Ordering::Relaxed);
+        if u != 0 && ahora().saturating_sub(u) >= SOLTAR_TRAS_SEG {
+            soltar();
+            ULTIMO_USO.store(0, Ordering::Relaxed);
+        }
+    });
+}
 
 fn datos(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map_err(|e| e.to_string())
@@ -32,7 +65,7 @@ pub struct EstadoVoz {
     megas: u64,
 }
 
-#[tauri::command]
+#[tauri::command(async)] // fuera del hilo de la ventana: leer disco o procesos no la congela
 pub fn voz_estado(app: AppHandle) -> Result<EstadoVoz, String> {
     Ok(EstadoVoz { lista: completo(&modelo(&app)?), descargando: DESCARGANDO.load(Ordering::SeqCst), megas: 350 })
 }
@@ -152,7 +185,9 @@ pub async fn voz_decir(app: AppHandle, texto: String, sid: Option<i32>, velocida
         let mut g = m.lock().map_err(|_| "La voz está ocupada")?;
         if g.is_none() {
             *g = Some(crear(&dir)?);
+            vigilar();
         }
+        ULTIMO_USO.store(ahora(), Ordering::Relaxed);
         let tts = g.as_ref().unwrap();
         let a = tts
             .generate_with_config(&texto, &GenerationConfig { sid, speed: vel, ..Default::default() }, None::<fn(&[f32], f32) -> bool>)
