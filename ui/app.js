@@ -105,13 +105,18 @@ async function analizar(carpeta) {
   const max = Math.max(...d.resultados.map(x => x.puntos), 3);
   r.innerHTML = `<h2>Resultado</h2><p class="ruta">${esc(carpeta)}</p>` + d.resultados.map((x, i) => `
     <div class="resultado" style="animation-delay:${i * .08}s"><div class="ico">${esc(x.sigla)}</div>
-      <div class="info">${esc(x.motor)} <span class="etiqueta ${x.certeza === "casi seguro" ? "e-ok" : "e-warn"}">${esc(x.certeza)}</span>
+      <div class="info">${esc(x.motor)} <span class="etiqueta ${x.certeza === "casi seguro" ? "e-ok" : "e-warn"}">${esc(x.certeza)}</span>${x.soporte === false ? ' <span class="etiqueta e-warn">REX lo reconoce, aún no lo traduce</span>' : ""}
         <small>${x.pruebas.map(esc).join(" · ")}</small>${i === 0 && QUE_HACER[x.motor] ? `<small style="margin-top:4px">👉 ${QUE_HACER[x.motor]}</small>` : ""}</div>
       <div class="confianza"><div class="barra quieta"><i data-w="${Math.min(100, x.puntos / max * 100)}"></i></div></div></div>`).join("")
     + (d.recortado ? '<p class="ayuda" style="margin-top:10px">La carpeta es enorme: revisé solo los primeros 20 000 archivos.</p>' : "")
-    + '<div class="botones" style="margin-top:16px"><button class="boton" id="motAgregar">➕ Agregar a la biblioteca</button><button class="boton sec" data-ir2="traducir">Traducir</button><button class="boton sec" data-ir2="guardados">Cheats</button></div>';
+    + '<div class="botones" style="margin-top:16px"><button class="boton" id="motAgregar">➕ Agregar a la biblioteca</button><button class="boton sec" data-ir2="traducir">Traducir</button><button class="boton sec" data-ir2="guardados">Cheats</button><button class="boton sec" id="motReglas" title="Baja la lista de motores más nueva (SteamDB)">🔄 Actualizar lista de motores</button></div>'
+    + (d.antitrampas?.length ? `<p class="ayuda" style="margin-top:10px">🛡️ Trae antitrampas: ${d.antitrampas.map(esc).join(", ")}. No uses cheats de memoria en partidas en línea.</p>` : "");
   $("#motAgregar").onclick = async () => {
     try { const j = await invoke("biblioteca_agregar", { carpeta }); aviso(`«${j.nombre}» agregado a tu biblioteca`); await cargarBiblioteca(); ir("biblioteca"); }
+    catch (e) { aviso(String(e), "var(--warn)"); }
+  };
+  $("#motReglas").onclick = async () => {
+    try { aviso(await invoke("motores_actualizar_reglas")); analizar(carpeta); }
     catch (e) { aviso(String(e), "var(--warn)"); }
   };
   setTimeout(() => $$("#resMotores [data-w]").forEach(b => b.style.width = b.dataset.w + "%"), 60);

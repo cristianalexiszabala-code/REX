@@ -6,6 +6,7 @@
 
 pub mod alicesoft;
 pub mod alicesoft_fuente;
+pub mod calidad;
 pub mod filtro;
 pub mod memoria;
 pub mod proteccion;
@@ -461,7 +462,16 @@ async fn traducir_juego(
                 .get(&(i + 1).to_string())
                 .filter(|t| !t.trim().is_empty())
                 .ok_or("faltó en la respuesta".to_string())
-                .and_then(|t| proteccion::restaurar(t, &pr.codigos));
+                .and_then(|t| proteccion::restaurar(t, &pr.codigos))
+                .and_then(|t| match calidad::revisar(&original, &t, origen, destino) {
+                    // Si ya es el último intento, se guarda igual pero se avisa.
+                    Some(m) if intentos >= 3 => {
+                        consola(format!("⚠ Revisa esta línea ({m}): «{}»", corto(&t)));
+                        Ok(t)
+                    }
+                    Some(m) => Err(m),
+                    None => Ok(t),
+                });
             match ok {
                 Ok(t) => {
                     mem.guardar(origen, destino, &original, &t, &cfg.nombre())?;
@@ -488,7 +498,7 @@ async fn traducir_juego(
                 t_lote.elapsed().as_secs_f64()
             )
         } else {
-            format!("✓ Lote {n_lote} en {:.1} s · {fallos_lote} frase(s) vuelven a intentarse (faltó texto o un código)", t_lote.elapsed().as_secs_f64())
+            format!("✓ Lote {n_lote} en {:.1} s · {fallos_lote} frase(s) vuelven a intentarse (faltó texto o un código, o el revisor de calidad la marcó)", t_lote.elapsed().as_secs_f64())
         });
         // Lote adaptable: baja si hubo fallos, sube un poco tras 5 lotes perfectos.
         if fallos_lote > 0 {

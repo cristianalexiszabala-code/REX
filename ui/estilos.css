@@ -131,6 +131,8 @@ nav { position: relative; display: flex; flex-direction: column; gap: 4px; }
 .contenido { position: relative; flex: 1; overflow: auto; padding: 4px 28px 28px; }
 .pagina { display: none; }
 .pagina.visible { display: block; animation: deslizar .26s cubic-bezier(.2,.8,.2,1) both; }
+/* En el diseño nuevo la transición de página la hace RexTransicion: sin esto se animaba dos veces */
+body.diseno-nuevo .pagina.visible { animation: none; }
 @keyframes deslizar { from { opacity: 0; transform: translateY(14px); } }
 .pagina.visible .tarjeta { animation: deslizar .4s cubic-bezier(.2,.8,.2,1) both; }
 .pagina.visible .tarjeta:nth-child(2) { animation-delay: .05s; }
@@ -623,3 +625,13 @@ body[data-avisos="arriba-der"] #avisos { bottom: auto; top: 24px; }
 .detalle-caja > .det-info { grid-column: 2; grid-row: 1 / span 6; min-width: 0; }
 .detalle-caja > :not(.det-info):not(.cerrar) { grid-column: 1; }
 @media (max-width: 700px) { .detalle-caja { grid-template-columns: 1fr; } .detalle-caja > .det-info { grid-column: 1; grid-row: auto; } }
+
+/* ---------- Vidrio barato ----------
+   Cada panel con backdrop-filter se recalcula en cada cuadro del fondo animado (WebGL).
+   En calidad baja, sin aceleración o con data-rx-juego="si" se quita el desenfoque y el panel
+   se vuelve más opaco para que se siga leyendo bien. */
+:root:is([data-rx-calidad=baja],[data-rx-aceleracion=no],[data-rx-juego=si]) *,
+:root:is([data-rx-calidad=baja],[data-rx-aceleracion=no],[data-rx-juego=si]) *::before,
+:root:is([data-rx-calidad=baja],[data-rx-aceleracion=no],[data-rx-juego=si]) *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+:root:is([data-rx-calidad=baja],[data-rx-aceleracion=no],[data-rx-juego=si]) { --rx-panel: rgba(16,11,26,.9) !important; }
+:root:is([data-rx-calidad=baja],[data-rx-aceleracion=no],[data-rx-juego=si]) body { --panel: var(--panel-solid) !important; }

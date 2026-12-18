@@ -142,14 +142,15 @@ const RexTransicion = {
     if (document.startViewTransition && !o.el) {
       if (!document.getElementById('rxt-css')) {
         const s = document.createElement('style'); s.id = 'rxt-css';
-        s.textContent = `::view-transition-old(root){animation:rxtSale ${this.duracion}ms cubic-bezier(.4,0,1,1) both}::view-transition-new(root){animation:rxtEntra ${this.duracion}ms cubic-bezier(0,0,.2,1) both}
-          [data-rx-dir=atras]::view-transition-old(root){animation-name:rxtSaleB}[data-rx-dir=atras]::view-transition-new(root){animation-name:rxtEntraB}
+        s.textContent = `::view-transition-old(rex-pag){animation:rxtSale ${this.duracion}ms cubic-bezier(.4,0,1,1) both}::view-transition-new(rex-pag){animation:rxtEntra ${this.duracion}ms cubic-bezier(0,0,.2,1) both}
+          [data-rx-dir=atras]::view-transition-old(rex-pag){animation-name:rxtSaleB}[data-rx-dir=atras]::view-transition-new(rex-pag){animation-name:rxtEntraB}
           @keyframes rxtSale{to{opacity:0;transform:translateX(-14px)}}@keyframes rxtEntra{from{opacity:0;transform:translateX(14px)}}
           @keyframes rxtSaleB{to{opacity:0;transform:translateX(14px)}}@keyframes rxtEntraB{from{opacity:0;transform:translateX(-14px)}}
-          [data-rx-transicion=fundido]::view-transition-old(root){animation:rxtF ${this.duracion}ms ease both}[data-rx-transicion=fundido]::view-transition-new(root){animation:rxtF ${this.duracion}ms ease reverse both}
-          [data-rx-transicion=zoom]::view-transition-old(root){animation:rxtZs ${this.duracion}ms ease-in both}[data-rx-transicion=zoom]::view-transition-new(root){animation:rxtZe ${this.duracion * 1.4}ms cubic-bezier(.16,1,.3,1) both}
+          [data-rx-transicion=fundido]::view-transition-old(rex-pag){animation:rxtF ${this.duracion}ms ease both}[data-rx-transicion=fundido]::view-transition-new(rex-pag){animation:rxtF ${this.duracion}ms ease reverse both}
+          [data-rx-transicion=zoom]::view-transition-old(rex-pag){animation:rxtZs ${this.duracion}ms ease-in both}[data-rx-transicion=zoom]::view-transition-new(rex-pag){animation:rxtZe ${this.duracion * 1.4}ms cubic-bezier(.16,1,.3,1) both}
           @keyframes rxtF{to{opacity:0}}@keyframes rxtZs{to{opacity:0;transform:scale(.97)}}@keyframes rxtZe{from{opacity:0;transform:scale(1.03)}}
-          .rex-fondo{view-transition-name:rex-fondo}::view-transition-group(rex-fondo){animation:none}`;
+          /* Solo se anima el contenido: el menú, el fondo WebGL y la mascota siguen vivos y no se fotografían */
+          :root{view-transition-name:none}.contenido{view-transition-name:rex-pag}`;
         document.head.append(s);
       }
       const vt = document.startViewTransition(fn); vt.ready.catch(() => {}); return vt.finished.catch(() => {});

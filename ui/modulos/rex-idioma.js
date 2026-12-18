@@ -17,7 +17,7 @@
     "Monitor": "Monitor", "Ajustes": "Settings", "Cheats": "Cheats", "Estilo": "Style", "Fondo": "Background", "Mascota": "Mascot",
     "traductor de juegos": "game translator", "Hola de nuevo": "Welcome back", "Recientes": "Recent", "Más jugados": "Most played",
     "▶ Jugar": "▶ Play", "Jugar": "Play", "Cancelar": "Cancel", "Pausar": "Pause", "Limpiar": "Clear", "Comprobar": "Check",
-    "Consola": "Console", "Calidad": "Quality", "Normal": "Normal", "Alta": "High", "Baja": "Low", "Media": "Medium", "Máximo": "Maximum",
+    "Consola": "Console", "Calidad": "Quality", "Normal": "Normal", "Alta": "High", "Baja": "Low", "Media": "Medium", "Máximo": "Maximum", "Extremo": "Extreme",
     "Automática": "Automatic", "Equilibrado": "Balanced", "Animaciones": "Animations", "Preferencias": "Preferences",
     "Objetos": "Items", "Armas": "Weapons", "Armaduras": "Armor", "Variables": "Variables", "Interruptores": "Switches",
     "Oro": "Gold", "nivel": "level", "habilidades": "skills", "Español": "Spanish", "Inglés": "English", "Japonés": "Japanese",

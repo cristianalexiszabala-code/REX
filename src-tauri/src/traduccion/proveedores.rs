@@ -56,6 +56,17 @@ pub fn nombre_idioma(codigo: &str) -> &str {
         "fr" => "French",
         "ru" => "Russian",
         "de" => "German",
+        "zh" => "Chinese",
+        "zh-Hant" => "Traditional Chinese",
+        "it" => "Italian",
+        "uk" => "Ukrainian",
+        "pl" => "Polish",
+        "nl" => "Dutch",
+        "tr" => "Turkish",
+        "ar" => "Arabic",
+        "id" => "Indonesian",
+        "vi" => "Vietnamese",
+        "th" => "Thai",
         otro => otro,
     }
 }
@@ -92,7 +103,8 @@ fn idioma_deepl(codigo: &str, destino: bool) -> String {
         ("en", true) => "EN-US".into(),
         ("pt", true) => "PT-BR".into(),
         ("zh-Hans" | "zh", true) => "ZH-HANS".into(),
-        ("zh-Hans", false) => "ZH".into(),
+        ("zh-Hant", true) => "ZH-HANT".into(),
+        ("zh-Hans" | "zh-Hant", false) => "ZH".into(),
         (otro, _) => otro.split('-').next().unwrap_or(otro).to_uppercase(),
     }
 }

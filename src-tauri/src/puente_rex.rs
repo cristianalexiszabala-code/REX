@@ -110,7 +110,11 @@ async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String
                 .ok_or("No está")?;
             j(g.portada)
         }
-        "juego_lanzar" => j(acelerador::juego_lanzar(app.clone(), a(&v, "id")?).await?),
+        // CAZU v0.35: desde el teléfono nunca se pide administrador (el perfil «extremo» va como «máximo»).
+        "juego_lanzar" => j(acelerador::juego_lanzar_movil(app.clone(), a(&v, "id")?).await?),
+        "biblioteca_editar" if v["acelerador"].as_str() == Some("extremo") => {
+            return Err("El perfil Extremo (administrador) solo se elige desde el PC".into())
+        }
         "biblioteca_editar" => j(biblioteca::biblioteca_editar(
             app.clone(),
             app.state(),
@@ -383,11 +387,11 @@ pub fn puente_olvidar_todos(estado: tauri::State<'_, EstadoPuente>) -> InfoPuent
 pub async fn streaming_aprobar_pin(estado: tauri::State<'_, EstadoPuente>, si: bool) -> Result<String, String> {
     let pedido = MOONLIGHT_PENDIENTE.lock().unwrap().take();
     let p = estado.0.lock().unwrap().clone();
-    let Some((pin, nombre, cuando)) = pedido.filter(|x| x.2.elapsed() < std::time::Duration::from_secs(120)) else {
+    let Some((pin, nombre, cuando)) = pedido.filter(|x| x.2.elapsed() < std::time::Duration::from_secs(280)) else {
         return Err("Ese pedido ya caducó. Pídelo otra vez desde el teléfono.".into());
     };
     let _ = cuando;
-    let r = if si { streaming::pin(pin, nombre).await } else { Err("No aceptaste en el PC.".into()) };
+    let r = if si { streaming::pin(pin, nombre, None).await } else { Err("No aceptaste en el PC.".into()) };
     if let Some(p) = p {
         p.avisar("moonlight-resultado", match &r { Ok(t) => json!({ "ok": true, "texto": t }), Err(t) => json!({ "ok": false, "texto": t }) });
     }
@@ -418,6 +422,23 @@ pub async fn streaming_instalar() -> Result<String, String> {
 #[tauri::command]
 pub async fn streaming_crear_cuenta() -> Result<String, String> {
     streaming::crear_cuenta().await
+}
+
+/// Moonlight que esperan PIN (pantalla Conectar del PC). `null` = Sunshine viejo, no los lista.
+#[tauri::command]
+pub async fn streaming_pendientes() -> Result<Option<Vec<streaming::Pendiente>>, String> {
+    streaming::pendientes().await
+}
+
+/// PIN de Moonlight escrito en el PC: quien lo escribe está frente al PC, así que ya es el permiso.
+#[tauri::command]
+pub async fn streaming_pin_pc(pin: String, pedido: Option<String>) -> Result<String, String> {
+    streaming::pin(pin, String::new(), pedido).await
+}
+
+#[tauri::command]
+pub async fn streaming_cancelar_pin(pedido: String) -> Result<String, String> {
+    streaming::cancelar(pedido).await
 }
 
 #[tauri::command]

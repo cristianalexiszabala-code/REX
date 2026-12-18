@@ -256,6 +256,8 @@ function aplicar(v, ctx) {
   st.setProperty('--rx-oscuro', v['fondo.oscurecer'] / 100);
   st.setProperty('--rx-vel', 100 / v['anim.velocidad']);
   st.setProperty('--rx-resplandor', v['bt.resplandor'] / 100);
+  // Vidrio barato: sin desenfoque en calidad baja o sin aceleración (estilos.css, "vidrio barato").
+  h.dataset.rxCalidad = v['rend.calidad']; h.dataset.rxAceleracion = v['rend.aceleracion'] ? 'si' : 'no';
   h.dataset.rxDensidad = v['ui.densidad']; h.dataset.rxBotones = v['bt.estilo']; h.dataset.rxForma = v['bt.forma'];
   h.dataset.rxBorde = v['bt.borde'] ? 'si' : 'no'; h.dataset.rxDestello = v['bt.destello'] ? 'si' : 'no';
   h.dataset.rxAnim = v['anim.activas'] ? 'si' : 'no'; h.dataset.rxContraste = v['ui.contraste'] ? 'si' : 'no';

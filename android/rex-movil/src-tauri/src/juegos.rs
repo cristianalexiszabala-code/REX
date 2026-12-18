@@ -236,6 +236,51 @@ fn por_que_no_abre(f: Option<&mut fs::File>) -> String {
     "Este .exe es solo el lanzador del juego: no trae los datos. Comprime en .zip toda la carpeta del juego (donde está el .exe) y agrégala.".into()
 }
 
+/// Ruta de un archivo dentro del zip, sin salirse de la carpeta (nada de "..", "C:" ni "/").
+/// Los zips hechos en Windows japonés/chino guardan los nombres en Shift-JIS/GBK sin marcarlo;
+/// el lector los leería como CP437 y EasyRPG no encontraría "ChipSet\…". Se prueba en orden:
+/// UTF-8, Shift-JIS, GBK, y si nada encaja, lo que da el lector de zip (CP437).
+fn ruta_segura<R: std::io::Read>(e: &zip::read::ZipFile<'_, R>) -> Option<PathBuf> {
+    let crudo = e.name_raw();
+    let texto: std::borrow::Cow<str> = match std::str::from_utf8(crudo) {
+        Ok(t) => t.into(),
+        Err(_) => [encoding_rs::SHIFT_JIS, encoding_rs::GBK]
+            .iter()
+            .find_map(|c| {
+                let (t, _, malo) = c.decode(crudo);
+                (!malo).then(|| t.into_owned().into())
+            })
+            .unwrap_or_else(|| e.name().to_string().into()),
+    };
+    let mut p = PathBuf::new();
+    for parte in texto.split(['/', '\\']) {
+        match parte {
+            "" | "." => {}
+            ".." => return None,
+            x if x.contains(':') || x.contains('\0') => return None,
+            x => p.push(x),
+        }
+    }
+    (!p.as_os_str().is_empty()).then_some(p)
+}
+
+/// Errores del zip en palabras claras.
+fn error_zip(e: zip::result::ZipError) -> String {
+    let t = e.to_string();
+    let l = t.to_lowercase();
+    if l.contains("password") || l.contains("encrypt") {
+        "Ese .zip tiene contraseña. Descomprímelo en el PC y vuelve a comprimir la carpeta en .zip sin contraseña.".into()
+    } else if l.contains("compression method") || l.contains("unsupported") {
+        format!("Ese .zip usa una compresión que REX no conoce ({t}). Vuelve a comprimir la carpeta en .zip normal (Deflate).")
+    } else if l.contains("no space") || l.contains("enospc") || l.contains("os error 28") {
+        "No hay espacio en el teléfono para este juego. Libera espacio y prueba otra vez.".into()
+    } else if l == "i/o error" || l.contains("invalid") || l.contains("corrupt") || l.contains("checksum") {
+        "No pude leer un archivo del .zip (está dañado o usa una compresión rara). Vuelve a comprimir la carpeta en .zip normal (Deflate).".into()
+    } else {
+        t
+    }
+}
+
 fn descomprimir(dir: &Path, archivo: fs::File, ruta: &str, emitir: impl Fn(Avance)) -> Result<JuegoLocal, String> {
     // Sirve con .zip y con .exe que llevan el juego dentro como zip (NW.js "pegado" al
     // .exe, o autoextraíbles en zip): el lector de zip encuentra el comienzo solo.
@@ -245,15 +290,22 @@ fn descomprimir(dir: &Path, archivo: fs::File, ruta: &str, emitir: impl Fn(Avanc
         Err(_) => return Err(por_que_no_abre(copia.as_mut())),
     };
 
-    // La carpeta del juego dentro del zip: la de index.html o Game.exe menos profunda.
+    // La carpeta del juego dentro del zip: la menos profunda que tenga una señal de juego
+    // (las mismas que mira `detectar`, también XP/VX sin Game.exe y RPG Maker 2000 sin .ldb).
     let mut base: Option<PathBuf> = None;
     for i in 0..zip.len() {
         let Ok(e) = zip.by_index_raw(i) else { continue };
-        let Some(p) = e.enclosed_name() else { continue };
+        let Some(p) = ruta_segura(&e) else { continue };
         let n = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-        if n == "index.html" || n == "game.exe" || n == "package.json" || n == "rpg_rt.ldb" {
+        let datos_rgss = n.starts_with("scripts.r") && p.parent().and_then(Path::file_name).is_some_and(|f| f.eq_ignore_ascii_case("data"));
+        if matches!(n.as_str(), "index.html" | "game.exe" | "game.ini" | "package.json" | "rpg_rt.ldb" | "rpg_rt.lmt")
+            || n.ends_with(".rgssad")
+            || n.ends_with(".rgss2a")
+            || n.ends_with(".rgss3a")
+            || datos_rgss
+        {
             let mut padre = p.parent().map(Path::to_path_buf).unwrap_or_default();
-            if padre.file_name().is_some_and(|f| f.eq_ignore_ascii_case("www")) {
+            if datos_rgss || padre.file_name().is_some_and(|f| f.eq_ignore_ascii_case("www")) {
                 padre = padre.parent().map(Path::to_path_buf).unwrap_or_default();
             }
             if base.as_ref().is_none_or(|b| padre.components().count() < b.components().count()) {
@@ -271,8 +323,8 @@ fn descomprimir(dir: &Path, archivo: fs::File, ruta: &str, emitir: impl Fn(Avanc
     let mut ultimo = std::time::Instant::now();
     let resultado = (|| -> Result<(), String> {
         for i in 0..total {
-            let mut e = zip.by_index(i).map_err(|e| e.to_string())?;
-            let Some(p) = e.enclosed_name() else { continue };
+            let mut e = zip.by_index(i).map_err(error_zip)?;
+            let Some(p) = ruta_segura(&e) else { continue };
             let Ok(rel) = p.strip_prefix(&base) else { continue };
             if rel.as_os_str().is_empty() || sobra(rel) {
                 continue;
@@ -285,7 +337,7 @@ fn descomprimir(dir: &Path, archivo: fs::File, ruta: &str, emitir: impl Fn(Avanc
                     fs::create_dir_all(d).map_err(|e| e.to_string())?;
                 }
                 let mut f = fs::File::create(&fin).map_err(|e| format!("No hay espacio o permiso: {e}"))?;
-                std::io::copy(&mut e, &mut f).map_err(|e| e.to_string())?;
+                std::io::copy(&mut e, &mut f).map_err(|x| error_zip(zip::result::ZipError::Io(x)))?;
             }
             if ultimo.elapsed().as_millis() > 150 {
                 ultimo = std::time::Instant::now();
