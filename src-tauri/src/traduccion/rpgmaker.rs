@@ -14,6 +14,8 @@ pub struct Linea {
     pub resto: Vec<String>,
     /// Ancho visible de los renglones originales, para volver a repartir el texto.
     pub ancho: usize,
+    /// Quién habla en este cuadro (MZ, comando 101), para dar contexto a la IA.
+    pub hablante: Option<String>,
 }
 
 /// data/ (MZ) o www/data/ (MV), también si el juego está en una subcarpeta.
@@ -55,6 +57,7 @@ fn agregar(v: &mut Vec<Linea>, archivo: &str, puntero: String, valor: &Value) {
                 texto: s.into(),
                 resto: Vec::new(),
                 ancho: 0,
+                hablante: None,
             });
         }
     }
@@ -63,6 +66,7 @@ fn agregar(v: &mut Vec<Linea>, archivo: &str, puntero: String, valor: &Value) {
 /// Comandos de evento con texto: 401 (diálogo), 405 (texto que sube), 102 (opciones),
 /// 402 (rama de opción), 101 (nombre de quien habla, en MZ).
 fn comandos(v: &mut Vec<Linea>, archivo: &str, base: &str, lista: &Value) {
+    let mut hablante: Option<String> = None;
     for (i, c) in lista.as_array().into_iter().flatten().enumerate() {
         let p = &c["parameters"];
         let b = format!("{base}/{i}/parameters");
@@ -80,7 +84,7 @@ fn comandos(v: &mut Vec<Linea>, archivo: &str, base: &str, lista: &Value) {
                     let t = c2["parameters"][0].as_str().unwrap_or("").to_string();
                     renglones.push((format!("{base}/{k}/parameters/0"), t));
                 }
-                dialogo(v, archivo, renglones);
+                dialogo(v, archivo, renglones, hablante.clone());
             }
             Some(102) => {
                 for (k, o) in p[0].as_array().into_iter().flatten().enumerate() {
@@ -88,7 +92,10 @@ fn comandos(v: &mut Vec<Linea>, archivo: &str, base: &str, lista: &Value) {
                 }
             }
             Some(402) => agregar(v, archivo, format!("{b}/1"), &p[1]),
-            Some(101) => agregar(v, archivo, format!("{b}/4"), &p[4]),
+            Some(101) => {
+                hablante = p[4].as_str().map(str::trim).filter(|n| !n.is_empty()).map(String::from);
+                agregar(v, archivo, format!("{b}/4"), &p[4]);
+            }
             _ => {}
         }
     }
@@ -135,7 +142,7 @@ fn unir(a: &str, b: &str) -> String {
 }
 
 /// Renglones de un cuadro de diálogo: las frases partidas en varios renglones se traducen juntas.
-fn dialogo(v: &mut Vec<Linea>, archivo: &str, renglones: Vec<(String, String)>) {
+fn dialogo(v: &mut Vec<Linea>, archivo: &str, renglones: Vec<(String, String)>, hablante: Option<String>) {
     let ancho = renglones.iter().map(|(_, t)| ancho_visible(t)).max().unwrap_or(0);
     let mut i = 0;
     while i < renglones.len() {
@@ -154,6 +161,7 @@ fn dialogo(v: &mut Vec<Linea>, archivo: &str, renglones: Vec<(String, String)>) 
                 texto: if i == j { renglones[i].1.clone() } else { texto },
                 resto: renglones[i + 1..=j].iter().map(|(p, _)| p.clone()).collect(),
                 ancho,
+                hablante: hablante.clone(),
             });
         }
         i = j + 1;

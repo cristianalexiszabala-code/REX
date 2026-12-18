@@ -34,6 +34,10 @@ impl Config {
             format!("{}:{}", self.tipo, self.modelo)
         }
     }
+    /// ¿Es una IA que entiende instrucciones (glosario y contexto en el mensaje)?
+    pub fn es_ia(&self) -> bool {
+        matches!(self.tipo.as_str(), "ollama" | "openai" | "mistral" | "cerebras" | "openrouter")
+    }
     /// Tope de caracteres por solicitud: en local el modelo tiene poco contexto.
     pub fn tope_caracteres(&self) -> usize {
         match self.tipo.as_str() {
@@ -121,14 +125,40 @@ pub enum Fallo {
     Leve(String),
 }
 
-fn instrucciones(origen: &str, destino: &str) -> String {
-    format!(
+/// Pistas para la IA (v0.36): glosario fijo del juego y contexto por id de línea.
+#[derive(Default, Clone)]
+pub struct Pistas {
+    pub glosario: BTreeMap<String, String>,
+    pub contexto: BTreeMap<String, String>,
+}
+
+fn instrucciones(origen: &str, destino: &str, pistas: &Pistas) -> String {
+    let mut s = format!(
         "You are a professional video game translator. Translate every value of the JSON object \"lines\" from {} to {}. \
 Keep the meaning, tone and line breaks. Keep every token like ⟦0⟧ ⟦1⟧ exactly once and in a natural position. \
 Do not translate or add ids. Answer only with JSON: {{\"translations\": {{\"<id>\": \"<translation>\"}}}}.",
         nombre_idioma(origen),
         nombre_idioma(destino)
-    )
+    );
+    if !pistas.glosario.is_empty() {
+        s.push_str(" \"glossary\" gives the fixed translation of names in this game: always use exactly those.");
+    }
+    if !pistas.contexto.is_empty() {
+        s.push_str(" \"context\" says what some lines are (type, speaker, previous line): use it only to choose words, gender and tone; never translate it or put it in the answer.");
+    }
+    s
+}
+
+/// Mensaje con las líneas y, si hay, el glosario y el contexto.
+fn mensaje(lineas: &BTreeMap<String, String>, pistas: &Pistas) -> String {
+    let mut m = json!({"lines": lineas});
+    if !pistas.glosario.is_empty() {
+        m["glossary"] = json!(pistas.glosario);
+    }
+    if !pistas.contexto.is_empty() {
+        m["context"] = json!(pistas.contexto);
+    }
+    m.to_string()
 }
 
 fn leer_traducciones(contenido: &str) -> Result<BTreeMap<String, String>, Fallo> {
@@ -198,6 +228,18 @@ pub async fn traducir(
     destino: &str,
     lineas: &BTreeMap<String, String>,
 ) -> Result<BTreeMap<String, String>, Fallo> {
+    traducir_con(cliente, cfg, origen, destino, lineas, &Pistas::default()).await
+}
+
+/// Igual que `traducir`, con glosario y contexto (solo las IA los usan).
+pub async fn traducir_con(
+    cliente: &reqwest::Client,
+    cfg: &Config,
+    origen: &str,
+    destino: &str,
+    lineas: &BTreeMap<String, String>,
+    pistas: &Pistas,
+) -> Result<BTreeMap<String, String>, Fallo> {
     let red = |e: reqwest::Error| {
         if e.is_timeout() {
             Fallo::Leve("tardó demasiado".into())
@@ -225,8 +267,8 @@ pub async fn traducir(
                 "model": cfg.modelo, "stream": false, "think": false, "keep_alive": "30m", "format": esquema,
                 "options": {"temperature": 0.1, "num_ctx": 4096},
                 "messages": [
-                    {"role": "system", "content": instrucciones(origen, destino)},
-                    {"role": "user", "content": json!({"lines": lineas}).to_string()}
+                    {"role": "system", "content": instrucciones(origen, destino, pistas)},
+                    {"role": "user", "content": mensaje(lineas, pistas)}
                 ]
             });
             let r = cliente
@@ -249,8 +291,8 @@ pub async fn traducir(
             let cuerpo = json!({
                 "model": cfg.modelo, "temperature": 0.1, "response_format": {"type": "json_object"},
                 "messages": [
-                    {"role": "system", "content": instrucciones(origen, destino)},
-                    {"role": "user", "content": json!({"lines": lineas}).to_string()}
+                    {"role": "system", "content": instrucciones(origen, destino, pistas)},
+                    {"role": "user", "content": mensaje(lineas, pistas)}
                 ]
             });
             let mut pedido = cliente

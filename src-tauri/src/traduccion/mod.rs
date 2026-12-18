@@ -9,6 +9,7 @@ pub mod alicesoft_fuente;
 pub mod calidad;
 pub mod filtro;
 pub mod memoria;
+pub mod pistas;
 pub mod proteccion;
 pub mod proveedores;
 pub mod rpgmaker;
@@ -134,6 +135,26 @@ fn textos_unicos(j: &Juego) -> Result<Vec<String>, String> {
         .collect())
 }
 
+/// Glosario y contexto del juego (en AliceSoft solo el glosario del usuario).
+fn pistas_de(j: &Juego, carpeta: &Path) -> pistas::DelJuego {
+    match j {
+        Juego::Rpg(data) => rpgmaker::extraer(data)
+            .map(|l| pistas::DelJuego::de_lineas(&l, carpeta))
+            .unwrap_or_default(),
+        Juego::Alice(_) => pistas::DelJuego {
+            usuario: pistas::de_usuario(carpeta),
+            ..Default::default()
+        },
+    }
+}
+
+fn cliente_para(cfg: &Config) -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(if cfg.tipo == "ollama" { 240 } else { 90 }))
+        .build()
+        .map_err(|e| e.to_string())
+}
+
 fn hay_respaldo(j: &Juego) -> bool {
     match j {
         Juego::Rpg(data) => respaldo_de(data).is_dir(),
@@ -218,7 +239,15 @@ pub async fn traduccion_iniciar(
     cfg: Config,
     origen: String,
     destino: String,
+    // v0.36: traductores de respaldo, en orden, si el principal falla.
+    respaldo: Option<Vec<Config>>,
 ) -> Result<(), String> {
+    let mut cfgs = vec![cfg];
+    for r in respaldo.unwrap_or_default() {
+        if !cfgs.iter().any(|c| c.nombre() == r.nombre()) {
+            cfgs.push(r);
+        }
+    }
     if origen == destino {
         return Err("El idioma de origen y el de destino son el mismo".into());
     }
@@ -241,7 +270,7 @@ pub async fn traduccion_iniciar(
             }
         }
         let _g = Guardia(app2.clone());
-        let r = trabajar(&app2, &carpeta, &cfg, &origen, &destino).await;
+        let r = trabajar(&app2, &carpeta, &cfgs, &origen, &destino).await;
         if let Err(e) = r {
             let _ = app2.emit(
                 "traduccion-progreso",
@@ -259,7 +288,7 @@ pub async fn traduccion_iniciar(
 async fn trabajar(
     app: &AppHandle,
     carpeta: &str,
-    cfg: &Config,
+    cfgs: &[Config],
     origen: &str,
     destino: &str,
 ) -> Result<(), String> {
@@ -267,7 +296,8 @@ async fn trabajar(
     let mem = Memoria::abrir(&ruta_memoria(app)?)?;
     let control = app.state::<Control>();
     conectar_consola(app);
-    traducir_juego(&juego, &mem, cfg, origen, destino, &control, |p| {
+    let ayuda = pistas_de(&juego, Path::new(carpeta));
+    traducir_juego(&juego, &mem, cfgs, &ayuda, origen, destino, &control, |p| {
         let _ = app.emit("traduccion-progreso", p);
     })
     .await
@@ -296,12 +326,16 @@ async fn hasta_cancelar(control: &Control) {
 async fn traducir_juego(
     juego: &Juego,
     mem: &Memoria,
-    cfg: &Config,
+    cfgs: &[Config],
+    ayuda: &pistas::DelJuego,
     origen: &str,
     destino: &str,
     control: &Control,
     emitir: impl Fn(Progreso),
 ) -> Result<(), String> {
+    // Traductor actual: si falla sin remedio, se pasa al siguiente de la lista (respaldo).
+    let mut n_cfg = 0;
+    let mut cfg = cfgs.first().ok_or("Falta el traductor")?;
     let unicas = textos_unicos(juego)?;
     let mut p = Progreso {
         total: unicas.len(),
@@ -311,6 +345,28 @@ async fn traducir_juego(
         .into_iter()
         .filter(|t| mem.buscar(origen, destino, t).is_none())
         .collect();
+    // Glosario (v0.36): lo que fijó el usuario se guarda directo; los nombres del juego van primero
+    // y, ya traducidos, se respetan en el resto de líneas.
+    let fijo = pistas::Glosario::nuevo(ayuda.usuario.iter().cloned());
+    let (directas, pendientes): (Vec<String>, Vec<String>) =
+        pendientes.into_iter().partition(|t| fijo.exacto(t).is_some());
+    for t in &directas {
+        mem.guardar(origen, destino, t, fijo.exacto(t).unwrap_or(t.as_str()), "glosario")?;
+    }
+    let es_termino: std::collections::HashSet<&str> =
+        ayuda.terminos.iter().map(String::as_str).collect();
+    let (mut pendientes, resto): (Vec<String>, Vec<String>) =
+        pendientes.into_iter().partition(|t| es_termino.contains(t.trim()));
+    pendientes.extend(resto);
+    let mut glos_auto: Vec<(String, String)> = ayuda
+        .terminos
+        .iter()
+        .filter_map(|t| mem.buscar(origen, destino, t).map(|d| (t.clone(), d)))
+        .collect();
+    let armar = |auto: &[(String, String)]| {
+        pistas::Glosario::nuevo(ayuda.usuario.iter().cloned().chain(auto.iter().cloned()))
+    };
+    let mut glosario = armar(&glos_auto);
     p.desde_memoria = p.total - pendientes.len();
     p.hechas = p.desde_memoria;
     p.mensaje = format!(
@@ -329,20 +385,24 @@ async fn traducir_juego(
         cfg.nombre(),
         cfg.lote
     ));
+    if cfgs.len() > 1 {
+        let r: Vec<String> = cfgs[1..].iter().map(|c| c.nombre()).collect();
+        consola(format!("Respaldo si falla: {}", r.join(" → ")));
+    }
+    if !ayuda.terminos.is_empty() || !ayuda.usuario.is_empty() {
+        consola(format!(
+            "Glosario: {} nombres del juego y {} tuyos (rex_glosario.txt) se traducen siempre igual.",
+            ayuda.terminos.len(),
+            ayuda.usuario.len()
+        ));
+    }
     let mut n_lote = 0;
     // Velocidad con media móvil de los últimos ~30 s (más estable que la media total).
     let mut historial: std::collections::VecDeque<(Instant, usize)> =
         std::collections::VecDeque::new();
     emitir(p.clone());
 
-    let cliente = reqwest::Client::builder()
-        .timeout(Duration::from_secs(if cfg.tipo == "ollama" {
-            240
-        } else {
-            90
-        }))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let mut cliente = cliente_para(cfg)?;
     let inicio = Instant::now();
     let mut traducidas_ahora = 0usize;
     // cola: (texto original, intentos)
@@ -372,7 +432,13 @@ async fn traducir_juego(
                 lote.push(cola.pop_front().unwrap());
                 break;
             }
-            let tam = t.len() + 12;
+            let tam = t.len()
+                + 12
+                + if cfg.es_ia() {
+                    ayuda.contexto.get(t).map_or(0, |c| c.len())
+                } else {
+                    0
+                };
             if !lote.is_empty()
                 && (lote.len() >= lote_actual || caracteres + tam > cfg.tope_caracteres())
             {
@@ -382,8 +448,22 @@ async fn traducir_juego(
             lote.push((t.clone(), *n));
             cola.pop_front();
         }
-        let protegidos: Vec<proteccion::Protegido> =
+        let mut protegidos: Vec<proteccion::Protegido> =
             lote.iter().map(|(t, _)| proteccion::proteger(t)).collect();
+        // Glosario y contexto: a la IA se le dan en el mensaje; a los demás, el glosario va como marcas.
+        let mut extra = proveedores::Pistas::default();
+        for (i, ((t, _), pr)) in lote.iter().zip(protegidos.iter_mut()).enumerate() {
+            if cfg.es_ia() {
+                for (o, d) in glosario.para(t) {
+                    extra.glosario.insert(o.into(), d.into());
+                }
+                if let Some(c) = ayuda.contexto.get(t) {
+                    extra.contexto.insert((i + 1).to_string(), c.clone());
+                }
+            } else {
+                glosario.marcar(pr);
+            }
+        }
         let pedido: BTreeMap<String, String> = protegidos
             .iter()
             .enumerate()
@@ -400,7 +480,7 @@ async fn traducir_juego(
         let mut espera = 2;
         let respuesta = loop {
             let r = tokio::select! {
-                r = proveedores::traducir(&cliente, cfg, origen, destino, &pedido) => r,
+                r = proveedores::traducir_con(&cliente, cfg, origen, destino, &pedido, &extra) => r,
                 _ = hasta_cancelar(control) => Err(Fallo::Grave("cancelado".into())),
             };
             match r {
@@ -431,16 +511,7 @@ async fn traducir_juego(
                 leves = 0;
                 r
             }
-            Err(Fallo::Grave(e)) => {
-                consola(format!("✗ Error: {e}"));
-                p.mensaje = format!("Se detuvo: {e}. Lo ya traducido quedó guardado.");
-                break;
-            }
-            Err(Fallo::Esperar(_)) => {
-                p.mensaje = "El proveedor sigue limitando las peticiones (¿cuota diaria agotada?). Pausé; lo traducido quedó guardado.".into();
-                break;
-            }
-            Err(Fallo::Leve(e)) => {
+            Err(Fallo::Leve(e)) if leves < 5 || n_cfg + 1 >= cfgs.len() => {
                 // Fallo pasajero: esperar 1, 2, 4… s antes de seguir.
                 leves += 1;
                 p.mensaje = format!("Traduciendo… (reintento: {e})");
@@ -453,9 +524,39 @@ async fn traducir_juego(
                 }
                 BTreeMap::new()
             }
+            // Error grave, cuota agotada o muchos fallos seguidos con respaldo disponible.
+            Err(f) => {
+                let e = match &f {
+                    Fallo::Grave(e) | Fallo::Leve(e) => e.clone(),
+                    Fallo::Esperar(_) => "sigue limitando las peticiones (¿cuota diaria agotada?)".into(),
+                };
+                consola(format!("✗ Error de {}: {e}", cfg.nombre()));
+                // Respaldo (v0.36): seguir con el siguiente traductor, sin perder el lote.
+                if n_cfg + 1 < cfgs.len() {
+                    n_cfg += 1;
+                    cfg = &cfgs[n_cfg];
+                    cliente = cliente_para(cfg)?;
+                    lote_actual = cfg.lote.clamp(1, 128);
+                    leves = 0;
+                    consola(format!("⇄ Sigo con el traductor de respaldo: {}", cfg.nombre()));
+                    p.mensaje = format!("{e}. Sigo con {}…", cfg.nombre());
+                    emitir(p.clone());
+                    for x in lote.into_iter().rev() {
+                        cola.push_front(x);
+                    }
+                    continue;
+                }
+                p.mensaje = if matches!(f, Fallo::Esperar(_)) {
+                    "El proveedor sigue limitando las peticiones (¿cuota diaria agotada?). Pausé; lo traducido quedó guardado.".into()
+                } else {
+                    format!("Se detuvo: {e}. Lo ya traducido quedó guardado.")
+                };
+                break;
+            }
         };
 
         let mut fallos_lote = 0;
+        let mut nuevo_termino = false;
         p.muestras.clear();
         for (i, ((original, intentos), pr)) in lote.into_iter().zip(&protegidos).enumerate() {
             let ok = respuesta
@@ -475,6 +576,10 @@ async fn traducir_juego(
             match ok {
                 Ok(t) => {
                     mem.guardar(origen, destino, &original, &t, &cfg.nombre())?;
+                    if es_termino.contains(original.trim()) {
+                        glos_auto.push((original.trim().to_string(), t.trim().to_string()));
+                        nuevo_termino = true;
+                    }
                     p.hechas += 1;
                     traducidas_ahora += 1;
                     if p.muestras.len() < 6 {
@@ -491,6 +596,9 @@ async fn traducir_juego(
                     p.fallidas += 1;
                 }
             }
+        }
+        if nuevo_termino {
+            glosario = armar(&glos_auto);
         }
         consola(if fallos_lote == 0 {
             format!(
@@ -854,7 +962,8 @@ mod pruebas {
         rt.block_on(traducir_juego(
             &Juego::Rpg(data.clone()),
             &m,
-            &cfg,
+            &[cfg],
+            &pistas::DelJuego::default(),
             "en",
             "es",
             &Control::default(),

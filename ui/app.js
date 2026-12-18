@@ -304,6 +304,26 @@ function elegirProv(p) {
   $("#trModelos").innerHTML = (p === "ollama" ? OLLAMA_MODELOS : [c.modelo]).map(m => `<option value="${esc(m)}">`).join("");
   $("#trClave").value = CLAVES[p] || "";
   $("#lote").value = TR_PREF.lotes[p] || c.lote; $("#loteVal").textContent = $("#lote").value;
+  llenarRespaldo();
+}
+// v0.36: traductor de respaldo si el principal falla (clave mala, cuota agotada, sin conexión).
+function cfgDe(p) {
+  const c = PROV[p];
+  return { tipo: c.tipo, url: c.url, modelo: TR_PREF.modelos[p] || (p === "ollama" && OLLAMA_MODELOS[0]) || c.modelo, clave: CLAVES[p] || null,
+    region: $("#trRegion").value.trim() || null, lote: TR_PREF.lotes[p] || c.lote };
+}
+function llenarRespaldo() {
+  const s = $("#trRespaldo");
+  s.innerHTML = '<option value="">Nadie (detenerse)</option>' + Object.keys(PROV).filter(p => p !== prov)
+    .map(p => `<option value="${p}">${esc($(`#proveedores [data-p="${p}"]`)?.textContent || p)}</option>`).join("");
+  s.value = TR_PREF.respaldo && TR_PREF.respaldo !== prov ? TR_PREF.respaldo : "";
+}
+$("#trRespaldo").onchange = e => { TR_PREF.respaldo = e.target.value; guardarTrPref(); };
+function respaldoTr() {
+  const r = $("#trRespaldo").value;
+  if (!r) return null;
+  if (PROV[r].clave && !CLAVES[r]) { aviso("El respaldo no tiene clave: elígelo arriba y pega su clave, o usa «Sin IA».", "var(--warn)"); return undefined; }
+  return [cfgDe(r)];
 }
 $$("#proveedores button").forEach(b => b.onclick = e => { e.preventDefault(); elegirProv(b.dataset.p); });
 $("#lote").oninput = e => { $("#loteVal").textContent = e.target.value; TR_PREF.lotes[prov] = +e.target.value; guardarTrPref(); };
@@ -406,8 +426,9 @@ if (TAURI) {
 $("#btnIniciar").onclick = async () => {
   if (!trCarpeta) return aviso("Primero elige un juego", "var(--warn)");
   if (faltaClave()) return;
+  const respaldo = respaldoTr(); if (respaldo === undefined) return;
   try {
-    await invoke("traduccion_iniciar", { carpeta: trCarpeta, cfg: configTr(), ...idiomas() });
+    await invoke("traduccion_iniciar", { carpeta: trCarpeta, cfg: configTr(), respaldo, ...idiomas() });
     trCorriendo = true; trPausa = false; nLinea = 0; $("#lineas").innerHTML = ""; $("#trMsg").textContent = "Preparando…"; estadoBotones();
   } catch (e) { aviso(String(e), "var(--bad)"); }
 };
