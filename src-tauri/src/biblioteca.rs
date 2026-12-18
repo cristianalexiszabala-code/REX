@@ -288,7 +288,7 @@ pub fn biblioteca_listar(
     app: AppHandle,
     estado: tauri::State<Estado>,
 ) -> Result<Vec<Juego>, String> {
-    let _g = estado.0.lock().map_err(|e| e.to_string())?;
+    let _g = estado.0.lock().unwrap_or_else(|e| e.into_inner());
     leer(&app)
 }
 
@@ -298,7 +298,7 @@ pub async fn biblioteca_agregar(app: AppHandle, carpeta: String) -> Result<Juego
         .await
         .map_err(|e| e.to_string())??;
     let estado = app.state::<Estado>();
-    let _g = estado.0.lock().map_err(|e| e.to_string())?;
+    let _g = estado.0.lock().unwrap_or_else(|e| e.into_inner());
     let mut juegos = leer(&app)?;
     if let Some(j) = juegos
         .iter()
@@ -328,7 +328,7 @@ pub async fn biblioteca_escanear(app: AppHandle, carpeta: String) -> Result<Vec<
     .await
     .map_err(|e| e.to_string())??;
     let estado = app.state::<Estado>();
-    let _g = estado.0.lock().map_err(|e| e.to_string())?;
+    let _g = estado.0.lock().unwrap_or_else(|e| e.into_inner());
     let mut juegos = leer(&app)?;
     let agregados: Vec<Juego> = nuevos
         .into_iter()
@@ -349,7 +349,7 @@ pub fn biblioteca_quitar(
     estado: tauri::State<Estado>,
     id: String,
 ) -> Result<(), String> {
-    let _g = estado.0.lock().map_err(|e| e.to_string())?;
+    let _g = estado.0.lock().unwrap_or_else(|e| e.into_inner());
     let mut juegos = leer(&app)?;
     juegos.retain(|j| j.id != id);
     escribir(&app, &juegos)
@@ -370,7 +370,7 @@ pub fn biblioteca_editar(
     // gigantes): no la marca como elegida por el usuario.
     miniatura: Option<bool>,
 ) -> Result<Juego, String> {
-    let _g = estado.0.lock().map_err(|e| e.to_string())?;
+    let _g = estado.0.lock().unwrap_or_else(|e| e.into_inner());
     let mut juegos = leer(&app)?;
     let j = juegos
         .iter_mut()
@@ -406,7 +406,7 @@ pub fn biblioteca_editar(
             j.portada = buscar_portada(Path::new(&j.carpeta));
             j.portada_propia = false;
         } else {
-            if !p.starts_with("data:image/") || !p[..p.len().min(60)].contains(";base64,") {
+            if !p.starts_with("data:image/") || !p.get(..60).unwrap_or(&p).contains(";base64,") {
                 return Err("La portada debe ser una imagen".into());
             }
             if p.len() > 12 * 1024 * 1024 {

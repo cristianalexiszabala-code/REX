@@ -78,7 +78,8 @@ pub async fn consola_jugar(app: AppHandle, rom: String, nucleo: Option<String>) 
     let ruta = PathBuf::from(&rom);
     let ext = ruta.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
     let id = match nucleo {
-        Some(n) => n,
+        Some(n) if NUCLEOS.iter().any(|x| x.0 == n) => n,
+        Some(_) => return Err("Núcleo desconocido".into()),
         None => NUCLEOS.iter().find(|n| n.2.contains(&ext.as_str())).map(|n| n.0.to_string())
             .ok_or("No sé qué consola es este archivo")?,
     };

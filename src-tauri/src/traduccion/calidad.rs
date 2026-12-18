@@ -28,7 +28,7 @@ pub fn revisar(original: &str, traducido: &str, origen: &str, destino: &str) -> 
         return Some("quedó sin letras".into());
     }
     let bajo = t.to_lowercase();
-    if CHARLA.iter().any(|c| bajo.starts_with(c)) && !o.to_lowercase().starts_with(&bajo[..bajo.len().min(8)]) {
+    if CHARLA.iter().any(|c| bajo.starts_with(c)) && !o.to_lowercase().starts_with(&bajo.chars().take(8).collect::<String>()) {
         return Some("la IA agregó comentarios".into());
     }
     let destino_cjk = matches!(destino.split('-').next(), Some("ja" | "zh" | "ko"));

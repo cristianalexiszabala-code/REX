@@ -337,9 +337,17 @@ pub async fn traduccion_iniciar(
     let app2 = app.clone();
     tauri::async_runtime::spawn(async move {
         // Pase lo que pase (incluso un fallo inesperado), "corriendo" vuelve a false.
-        struct Guardia(AppHandle);
+        // Si se cae a mitad (sin avisar «terminado»), la pantalla no se queda en «traduciendo».
+        struct Guardia(AppHandle, bool);
         impl Drop for Guardia {
             fn drop(&mut self) {
+                if !self.1 {
+                    let _ = self.0.emit("traduccion-progreso", Progreso {
+                        mensaje: "Algo falló. Lo traducido ya quedó guardado.".into(),
+                        terminado: true,
+                        ..Default::default()
+                    });
+                }
                 self.0
                     .state::<Control>()
                     .corriendo
@@ -347,8 +355,9 @@ pub async fn traduccion_iniciar(
                 limpiar_barra(&self.0);
             }
         }
-        let _g = Guardia(app2.clone());
+        let mut g = Guardia(app2.clone(), false);
         let r = trabajar(&app2, &carpeta, &cfgs, &origen, &destino).await;
+        g.1 = true;
         if let Err(e) = r {
             let p = Progreso {
                 mensaje: e,
