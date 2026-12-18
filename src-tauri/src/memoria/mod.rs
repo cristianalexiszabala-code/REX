@@ -4,6 +4,7 @@
 //! Solo para juegos de un jugador sin conexión ni anti-trampas.
 
 pub mod guiada;
+pub mod paquetes;
 pub mod scan;
 pub mod unity;
 
@@ -685,21 +686,62 @@ pub async fn unity_explorar(app: AppHandle, nombres: Option<Vec<String>>, clase:
 pub struct MotorInfo {
     motor: String,
     consejo: String,
+    /// "casi seguro" / "probable" (detector de la Biblioteca) o "" si solo se miró la carpeta.
+    certeza: String,
+    /// Otros motores que también encajan (p. ej. NW.js además de RPG Maker MZ).
+    otros: Vec<String>,
+    paquete: paquetes::Paquete,
 }
 
-/// Qué motor usa el juego conectado (mira los archivos junto a su .exe).
+/// Motor de un juego a partir de su .exe: detector completo (motores.rs) en la carpeta del
+/// .exe y, si no sale nada, hasta 3 carpetas arriba (Unreal pone el .exe en Binaries/Win64).
+/// Godot con el .pck metido dentro del .exe se reconoce por "GDPC" al final del archivo.
+pub fn motor_de_exe(exe: &std::path::Path) -> (String, String, Vec<String>) {
+    let mut dir = exe.parent();
+    for _ in 0..4 {
+        let Some(d) = dir else { break };
+        if let Ok(det) = crate::motores::detectar(d) {
+            let mut res = det.resultados.into_iter();
+            if let Some(p) = res.next() {
+                return (p.motor, p.certeza, res.map(|r| r.motor).collect());
+            }
+        }
+        dir = d.parent();
+    }
+    if godot_embebido(exe) {
+        return ("Godot".into(), "casi seguro".into(), vec![]);
+    }
+    let m = exe.parent().map_or("Desconocido", guiada::motor_de_carpeta);
+    (m.into(), String::new(), vec![])
+}
+
+fn godot_embebido(exe: &std::path::Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut f) = std::fs::File::open(exe) else { return false };
+    let mut fin = [0u8; 4];
+    f.seek(SeekFrom::End(-4)).is_ok() && f.read_exact(&mut fin).is_ok() && &fin == b"GDPC"
+}
+
+/// Qué motor usa el juego conectado y qué cheats trae REX para ese motor.
 #[tauri::command]
-pub fn mem_motor(estado: tauri::State<EstadoMemoria>) -> MotorInfo {
+pub async fn mem_motor(estado: tauri::State<'_, EstadoMemoria>) -> Result<MotorInfo, String> {
     use sysinfo::{Pid, ProcessesToUpdate, System};
     let pid = estado.sesion.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map_or(0, |s| s.pid);
-    let mut motor = "Desconocido";
+    let mut exe = None;
     if let Ok(mut s) = System::new() {
         s.refresh_processes(ProcessesToUpdate::Some(&[Pid::from_u32(pid)]), true);
-        if let Some(dir) = s.process(Pid::from_u32(pid)).and_then(|p| p.exe()).and_then(|e| e.parent()) {
-            motor = guiada::motor_de_carpeta(dir);
-        }
+        exe = s.process(Pid::from_u32(pid)).and_then(|p| p.exe()).map(|e| e.to_path_buf());
     }
-    MotorInfo { motor: motor.into(), consejo: guiada::consejo(motor).into() }
+    let (motor, certeza, otros) = match exe {
+        Some(e) => tauri::async_runtime::spawn_blocking(move || motor_de_exe(&e)).await.map_err(|e| e.to_string())?,
+        None => ("Desconocido".into(), String::new(), vec![]),
+    };
+    let paquete = paquetes::paquete(&motor);
+    let consejo = match guiada::consejo(&motor) {
+        c if paquete.familia == "otro" || paquete.familia == "unity" => c.to_string(),
+        _ => paquete.resumen.to_string(),
+    };
+    Ok(MotorInfo { motor, consejo, certeza, otros, paquete })
 }
 
 #[derive(Serialize)]
@@ -725,8 +767,9 @@ fn resumen_guiado(g: &guiada::Guiada) -> ResultadoGuiado {
 }
 
 /// Paso 1: «¿Cuánto ves en pantalla?». Busca en todas las formas a la vez.
+/// `motor` (opcional): busca solo con las formas de ese motor; si no sale nada, prueba todas.
 #[tauri::command]
-pub async fn mem_guiada_buscar(app: AppHandle, numero: f64) -> Result<ResultadoGuiado, String> {
+pub async fn mem_guiada_buscar(app: AppHandle, numero: f64, motor: Option<String>) -> Result<ResultadoGuiado, String> {
     #[cfg(windows)]
     {
         let proc = {
@@ -737,12 +780,19 @@ pub async fn mem_guiada_buscar(app: AppHandle, numero: f64) -> Result<ResultadoG
         let app2 = app.clone();
         let g = tauri::async_runtime::spawn_blocking(move || {
             let mut ultimo = 0u64;
-            guiada::Guiada::buscar(proc.as_ref() as &dyn Memory, numero, |h, tot| {
-                if h - ultimo > tot / 50 || h == tot {
+            let mut avance = |h: u64, tot: u64| {
+                if h < ultimo || h - ultimo > tot / 50 || h == tot {
                     ultimo = h;
                     let _ = app2.emit("mem-avance", Avance { hechos: h, total: tot });
                 }
-            })
+            };
+            let p = paquetes::paquete(motor.as_deref().unwrap_or(""));
+            let g = guiada::Guiada::buscar_en(proc.as_ref() as &dyn Memory, numero, &p.formas, p.molde, &mut avance);
+            if g.pistas.is_empty() && p.formas.len() < guiada::Codif::TODAS.len() {
+                guiada::Guiada::buscar(proc.as_ref() as &dyn Memory, numero, avance)
+            } else {
+                g
+            }
         })
         .await
         .map_err(|e| e.to_string())?;
@@ -754,7 +804,7 @@ pub async fn mem_guiada_buscar(app: AppHandle, numero: f64) -> Result<ResultadoG
     }
     #[cfg(not(windows))]
     {
-        let _ = (app, numero);
+        let _ = (app, numero, motor);
         Err("Solo en Windows".into())
     }
 }

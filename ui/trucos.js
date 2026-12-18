@@ -137,7 +137,7 @@ async function gBuscar(filtro) {
   if (!filtro && v === "") return gMsg("Escribe el número que ves en el juego", "mal");
   $("#gSeguir").disabled = true;
   try {
-    if (gPaso === 0) { gMsg("Buscando… (unos segundos)"); gRes = await invoke("mem_guiada_buscar", { numero: +v }); }
+    if (gPaso === 0) { gMsg("Buscando… (unos segundos)"); gRes = await invoke("mem_guiada_buscar", { numero: +v, motor: gMotorNombre || null }); }
     else gRes = await invoke("mem_guiada_filtrar", { filtro: filtro || "exacto", numero: filtro ? null : +v });
     if (gRes.total === 0) {
       gMsg("No lo encontré. Revisa que el número sea exacto (sin puntos ni comas). Si es una barra sin número, empieza otra vez y usa «Subió / Bajó».", "mal");
@@ -167,8 +167,26 @@ $("#gGuardar").onclick = async () => {
   guardados.push({ nombre: gQue === "Otro" ? "Mi número" : gQue, tipo: "auto", valor: v === "" ? 0 : +v, congelar: false });
   try { await invoke("mem_trucos_guardar", { juego, trucos: guardados }); pintarGuardados(); gMsg("Guardado. La próxima vez toca «Buscar» en él y REX te guía.", "ok"); } catch (e) { gMsg(String(e), "mal"); }
 };
+/* ---------- Cheats por motor: REX reconoce el motor y muestra su paquete ---------- */
+let gMotorNombre = "";
 async function gMotor() {
-  try { const m = await invoke("mem_motor"); $("#gMotor").innerHTML = `🎮 Motor: <b>${esc(m.motor)}</b>. ${esc(m.consejo)}`; $("#secUnity").hidden = !m.motor.startsWith("Unity"); } catch { }
+  gMotorNombre = ""; $("#secMotor").hidden = false; $("#mTitulo").textContent = "🎮 Reconociendo el motor…";
+  $("#mResumen").textContent = "Mirando los archivos del juego. Mientras tanto puedes usar el asistente de abajo."; $("#mTrucos").innerHTML = "";
+  try {
+    const m = await invoke("mem_motor"); gMotorNombre = m.motor;
+    const seguro = m.certeza ? ` (${esc(m.certeza)})` : "";
+    $("#gMotor").innerHTML = `🎮 Motor: <b>${esc(m.motor)}</b>${seguro}. ${esc(m.consejo)}`;
+    $("#secUnity").hidden = m.paquete.familia !== "unity";
+    $("#mTitulo").textContent = `🎮 Cheats para ${m.motor}`;
+    $("#mResumen").textContent = m.paquete.resumen + (m.otros.length ? ` También encaja: ${m.otros.join(", ")}.` : "");
+    $("#mTrucos").innerHTML = m.paquete.trucos.map((t, i) => `<button class="b chip" data-i="${i}" title="${esc(t.tipo === "menu" ? "Tecla " + t.dato : t.nombre)}">${esc(t.icono)} ${esc(t.nombre)}</button>`).join("");
+    $("#mTrucos").querySelectorAll("[data-i]").forEach(b => b.onclick = () => mUsar(m.paquete.trucos[+b.dataset.i]));
+  } catch (e) { $("#mTitulo").textContent = "🎮 Motor sin reconocer"; $("#mResumen").textContent = "Usa el asistente: REX prueba todas las formas."; }
+}
+function mUsar(t) {
+  if (t.tipo === "unity") { $("#uNombres").value = t.dato; $("#secUnity").scrollIntoView({ behavior: "smooth" }); $("#uBuscar").click(); return; }
+  if (t.tipo === "menu") { gMsg(`En el juego pulsa ${t.dato} (o F7) para abrir el menú de REX. Si no aparece, instálalo en REX desde la ficha del juego («Menú de trucos en vivo»).`, "ok"); return; }
+  const chip = $("#gQue").querySelector(`[data-q="${t.dato}"]`); if (chip) { chip.click(); $("#secFacil").scrollIntoView({ behavior: "smooth" }); }
 }
 T.event.listen("mem-avance", e => { $("#gBarra").style.width = (e.payload.hechos / Math.max(1, e.payload.total) * 100) + "%"; });
 gMostrar();
