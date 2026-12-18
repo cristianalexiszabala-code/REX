@@ -29,13 +29,14 @@
       const s = document.createElement("style"); s.id = "rext-css"; s.textContent = CSS; document.head.appendChild(s);
     }
     raiz.classList.add("rext");
-    let ipPC = "";
+    let ipPC = "", puertoPC = 47800;
     const pintar = i => {
-      ipPC = i.ips?.[0] || ipPC;
+      ipPC = i.ips?.[0] || ipPC; puertoPC = i.puerto || puertoPC;
       const previo = raiz.querySelector("#rextSol")?.innerHTML;
       const pinPrevio = raiz.querySelector("#rextPinML")?.value || "";
       raiz.innerHTML = `
         <div class="fila"><b style="flex:1">Usar REX desde el teléfono o la tele</b>
+          <button class="boton sec" data-a="tutorial" title="Paso a paso para cada PC y celular">🧭 Tutorial</button>
           <button class="boton ${i.encendido ? "sec" : ""}" data-a="${i.encendido ? "apagar" : "encender"}">${i.encendido ? "Apagar" : "Encender"}</button></div>
         <p class="ayuda">Solo funciona en el Wi-Fi de tu casa. Cada teléfono necesita el PIN una vez. REX nunca abre nada a internet.</p>
         <p class="ayuda">⚠️ Úsalo solo en tu Wi-Fi de casa, no en Wi-Fi públicos o compartidos. El PIN cambia cada 5 minutos y un teléfono que no se usa en 30 días se olvida solo.</p>
@@ -134,6 +135,7 @@
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.s) return sol(b.dataset.s);
       if (b.dataset.cancelar) { e.preventDefault(); try { await inv("streaming_cancelar_pin", { pedido: b.dataset.cancelar }); } catch (x) { alert(String(x)); } return pintarPend(); }
+      if (b.dataset.a === "tutorial") return window.RexTutorial?.abrir({ desde: "pc", ip: ipPC, puerto: puertoPC });
       if (b.dataset.olvidar) return hacer("puente_olvidar", { desde: +b.dataset.olvidar });
       if (b.dataset.a === "todos" && !await confirm("¿Olvidar todos los teléfonos? Tendrán que emparejarse otra vez con el PIN.")) return;
       hacer({ encender: "puente_encender", apagar: "puente_apagar", pin: "puente_nuevo_pin", todos: "puente_olvidar_todos" }[b.dataset.a]);
