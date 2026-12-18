@@ -1,0 +1,197 @@
+// REX · Copyright (C) 2026 CAZU · Licencia GPL-3.0-or-later (ver LICENSE).
+// «Cómo ha crecido REX»: red neuronal con todo lo que ha mejorado REX, versión por versión.
+// Se muestra arriba en la ventana de Actualizaciones (rex-actualizaciones.js), sin tocar ese archivo:
+// un MutationObserver ve cuando se abre la ventana (.rxa-capa) y mete la red antes de la lista.
+// Solo dibuja mientras la ventana está abierta. Funciona sin internet (la historia viene aquí dentro).
+// API: RexCrecimiento.montar(elemento), RexCrecimiento.datos, RexCrecimiento.version
+(function (root) {
+  "use strict";
+  const tr = s => (root.RexIdioma?.t ? RexIdioma.t(s) : s);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  const CAT = {
+    tra: ["Traducción", "#8b7bff"], tru: ["Trucos y partidas", "#ff7ab6"], int: ["Interfaz", "#5ec8ff"], tel: ["Teléfono", "#45e0a8"],
+    jue: ["Juegos y PC", "#ffc15e"], ren: ["Rendimiento", "#ff9a5e"], seg: ["Seguridad", "#b4f05e"],
+  };
+  // Historia pública (sin nombres de juegos ni detalles de fallos). futuro = aún no publicada.
+  const DATOS = [
+    { v: "0.31.0", f: "15 dic 2026", t: "REX renace", m: [["int", "App nueva desde cero, más rápida y ligera"], ["int", "Fondos animados, perfiles e intro con voz"], ["tra", "Traductor de juegos con IA"], ["tru", "Editores de partidas y trucos"], ["seg", "Código abierto (GPL-3.0)"]] },
+    { v: "0.32.0", f: "15 dic 2026", t: "Más trucos", m: [["tru", "Puntos de habilidad y trucos por juego"], ["tru", "Congelador de memoria seguro"], ["ren", "Carga más suave"], ["int", "Actualizador incluido"]] },
+    { v: "0.33.0", f: "16 dic 2026", t: "Llega el teléfono", m: [["tel", "App de Android: tu celular como control"], ["tel", "Conexión PC ↔ celular con PIN o QR"], ["int", "Pestaña Actualizaciones"], ["tru", "Más trucos"]] },
+    { v: "0.33.1", f: "16 dic 2026", t: "Celular más pulido", m: [["tel", "Nuevo diseño en el celular"], ["tel", "Busca el PC solo en tu Wi-Fi"], ["tel", "Mando táctil configurable"], ["tel", "Juega RPG Maker en el celular"], ["seg", "Conexión con el celular más segura"]] },
+    { v: "0.34.0", f: "16 dic 2026", t: "Nuevos traductores", m: [["tra", "Traductor para juegos AliceSoft"], ["tru", "Asistente fácil de trucos"], ["int", "Actualizar con un clic"], ["jue", "Versión para Linux"]] },
+    { v: "0.34.1", f: "17 dic 2026", t: "Arreglos", m: [["int", "Las preguntas «¿Seguro?» esperan tu respuesta"], ["tel", "Aprobar el streaming ya funciona"]] },
+    { v: "0.35", f: "En camino", t: "Más fluido", futuro: true, m: [["tra", "Diálogos de RPG Maker unidos"], ["tra", "Revisor que repite traducciones malas"], ["jue", "Reconoce ~130 motores de juego más"], ["ren", "Modo Extremo y energía en portátiles"], ["int", "Pantallas sin tirones"], ["tel", "Emparejar el streaming escribiendo el PIN en el PC"]] },
+    { v: "0.36", f: "En camino", t: "Traducción más lista", futuro: true, m: [["tra", "Glosario automático por juego"], ["tra", "Entiende quién habla y el contexto"], ["tra", "Si un traductor falla, usa otro"], ["tra", "Traductor local con Ollama"], ["jue", "RPG Maker XP, VX, VX Ace, 2000 y 2003"], ["tru", "Recuerda tus trucos por juego"], ["int", "Progreso en la barra de tareas"], ["int", "Botón «Algo no funciona»"], ["int", "Red neuronal en Traducir"]] },
+  ];
+
+  const CSS = `
+  .rxh{position:relative;border-radius:16px;background:radial-gradient(120% 140% at 50% 0%,rgba(139,123,255,.10),rgba(0,0,0,.18));border:1px solid rgba(255,255,255,.08);padding:12px 12px 10px;overflow:hidden}
+  .rxh-cab{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 2px 6px}
+  .rxh-cab b{font-size:15px} .rxh-cab span{font-size:12px;opacity:.65}
+  .rxh canvas{display:block;width:100%;height:230px;cursor:crosshair;touch-action:none}
+  .rxh-chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 2px 4px}
+  .rxh-chip{font:inherit;font-size:11.5px;color:inherit;padding:3px 9px 3px 7px;border-radius:99px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);cursor:pointer;display:inline-flex;align-items:center;gap:5px;opacity:.85;transition:opacity .15s,background .15s}
+  .rxh-chip i{width:8px;height:8px;border-radius:50%;display:inline-block}
+  .rxh-chip.on{background:rgba(255,255,255,.14);opacity:1} .rxh-chip.off{opacity:.4}
+  .rxh-det{margin:6px 2px 0;font-size:13px;line-height:1.45;min-height:40px}
+  .rxh-det h4{margin:0 0 4px;font-size:14px} .rxh-det small{opacity:.6;font-weight:400}
+  .rxh-det ul{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 14px}
+  .rxh-det li{display:flex;gap:7px;align-items:baseline} .rxh-det li i{width:7px;height:7px;border-radius:50%;flex:none;transform:translateY(-1px)}
+  .rxh-globo{position:absolute;pointer-events:none;max-width:240px;font-size:12px;padding:6px 9px;border-radius:9px;background:rgba(14,9,24,.94);border:1px solid rgba(255,255,255,.14);opacity:0;transition:opacity .12s;z-index:2}
+  .rxh-globo.ver{opacity:1} .rxh-globo b{display:block}`;
+
+  function montar(caja) {
+    if (!caja || caja.querySelector(".rxh")) return null;
+    if (!document.getElementById("rxh-css")) { const st = document.createElement("style"); st.id = "rxh-css"; st.textContent = CSS; document.head.append(st); }
+    const total = DATOS.reduce((a, d) => a + d.m.length, 0), hechas = DATOS.filter(d => !d.futuro).reduce((a, d) => a + d.m.length, 0);
+    const el = document.createElement("div"); el.className = "rxh"; el.setAttribute("data-no-traducir", "");
+    el.innerHTML = `<div class="rxh-cab"><b>🧠 ${esc(tr("Cómo ha crecido REX"))}</b><span>${DATOS.filter(d => !d.futuro).length} ${esc(tr("versiones"))} · ${hechas} ${esc(tr("mejoras"))} · ${total - hechas} ${esc(tr("en camino"))}</span></div>
+      <canvas aria-label="${esc(tr("Red con las mejoras de cada versión de REX"))}"></canvas>
+      <div class="rxh-chips">${Object.entries(CAT).map(([k, [n, c]]) => `<button type="button" class="rxh-chip" data-cat="${k}"><i style="background:${c}"></i>${esc(tr(n))}</button>`).join("")}</div>
+      <div class="rxh-det"></div><div class="rxh-globo"></div>`;
+    caja.prepend(el);
+    const cv = el.querySelector("canvas"), g = cv.getContext("2d"), det = el.querySelector(".rxh-det"), globo = el.querySelector(".rxh-globo");
+    const reduce = () => root.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let W = 0, H = 0, nodos = [], vers = [], filtro = null, sel = null, encima = null, t0 = 0, raf = 0, tAnt = 0, vivo = true;
+    const pulsos = [], polvo = Array.from({ length: 40 }, () => ({ x: Math.random(), y: Math.random(), v: .006 + Math.random() * .014, f: Math.random() * 6.3, r: .4 + Math.random() }));
+
+    function medir() {
+      const r = cv.getBoundingClientRect(), dpr = Math.min(2, root.devicePixelRatio || 1); if (!r.width) return;
+      W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      nodos = []; vers = [];
+      const pad = 46, paso = (W - pad * 2) / (DATOS.length - 1), cy = H / 2;
+      let semilla = 7; const rnd = () => (semilla = (semilla * 9301 + 49297) % 233280) / 233280; // siempre igual
+      DATOS.forEach((d, i) => {
+        const v = { tipo: "v", d, i, bx: pad + paso * i, by: cy + Math.sin(i * 1.3) * H * .08, r: 7 + Math.min(5, d.m.length * .7), z: 1 };
+        v.x = v.bx; v.y = v.by; vers.push(v); nodos.push(v);
+        const n = d.m.length, arriba = i % 2 === 0;
+        d.m.forEach(([cat, txt], j) => {
+          // abanico: la mitad arriba y la mitad abajo, alternando por versión
+          const lado = (j % 2 === 0) === arriba ? -1 : 1, k = j >> 1, kn = Math.ceil(n / 2);
+          const ang = (lado < 0 ? -Math.PI / 2 : Math.PI / 2) + (kn === 1 ? 0 : (k / (kn - 1) - .5) * 1.5) * (lado < 0 ? 1 : -1) + (rnd() - .5) * .25;
+          const rad = 34 + rnd() * 30 + (k % 2) * 10;
+          const f = { tipo: "f", cat, txt, v, j, bx: v.bx + Math.cos(ang) * Math.min(rad, paso * .62), by: Math.max(12, Math.min(H - 12, v.by + Math.sin(ang) * rad * 1.15)), r: 3.2 + rnd() * 1.4, z: .7 + rnd() * .5, fase: rnd() * 6.3,
+            cu: (rnd() - .5) * .5, den: Array.from({ length: 3 + (rnd() * 3 | 0) }, () => [rnd() * 6.3, 3 + rnd() * 5]) };
+          f.x = f.bx; f.y = f.by; nodos.push(f);
+        });
+      });
+    }
+    function colorDe(n) { return n.tipo === "v" ? "#ffffff" : CAT[n.cat][1]; }
+    function aparece(n, t) { // animación de crecimiento al abrir
+      if (reduce()) return 1;
+      const ini = n.tipo === "v" ? n.i * .22 : n.v.i * .22 + .18 + n.j * .05; return Math.max(0, Math.min(1, (t - ini) / .45));
+    }
+    function mezcla(hex, a) { const h = hex.replace("#", ""); return `rgba(${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)},${Math.max(0, Math.min(1, a)).toFixed(3)})`; }
+    const curva = (a, b, cu, t) => { const cx = (a.x + b.x) / 2 - (b.y - a.y) * cu, cy = (a.y + b.y) / 2 + (b.x - a.x) * cu, u = 1 - t; return [u * u * a.x + 2 * u * t * cx + t * t * b.x, u * u * a.y + 2 * u * t * cy + t * t * b.y, cx, cy]; };
+
+    function frame(now) {
+      raf = 0; if (!vivo) return;
+      if (now - tAnt < 31) { raf = requestAnimationFrame(frame); return; }
+      const dt = Math.min(.05, (now - (tAnt || now)) / 1000); tAnt = now; if (!t0) t0 = now;
+      const t = (now - t0) / 1000, quieto = reduce();
+      g.clearRect(0, 0, W, H);
+      // polvo
+      if (!quieto) for (const p of polvo) { p.y -= p.v * dt; p.f += dt; if (p.y < -.02) { p.y = 1.02; p.x = Math.random(); } g.fillStyle = `rgba(180,170,255,${(.07 + .05 * Math.sin(p.f)).toFixed(3)})`; g.beginPath(); g.arc(p.x * W + Math.sin(p.f * .6) * 6, p.y * H, p.r, 0, 6.283); g.fill(); }
+      // flote suave
+      for (const n of nodos) { const s = quieto ? 0 : (n.tipo === "v" ? 1.5 : 2.4); n.x = n.bx + Math.sin(t * .7 + (n.fase || n.i)) * s; n.y = n.by + Math.cos(t * .6 + (n.fase || n.i) * 1.3) * s; }
+      // columna vertebral entre versiones
+      for (let i = 0; i < vers.length - 1; i++) {
+        const a = vers[i], b = vers[i + 1], ap = Math.min(aparece(a, t), aparece(b, t)), fut = b.d.futuro;
+        if (!ap) continue;
+        g.lineWidth = 2.2; g.strokeStyle = fut ? "rgba(255,255,255,.16)" : "rgba(190,175,255,.42)"; if (fut) g.setLineDash([5, 6]);
+        const [, , cx, cy] = curva(a, b, .12, 0); g.beginPath(); g.moveTo(a.x, a.y);
+        const fin = curva(a, b, .12, ap); g.quadraticCurveTo(a.x + (cx - a.x) * ap, a.y + (cy - a.y) * ap, fin[0], fin[1]); g.stroke(); g.setLineDash([]);
+      }
+      // ramas versión → mejora
+      for (const n of nodos) {
+        if (n.tipo !== "f") continue; const ap = aparece(n, t); if (!ap) continue;
+        const dim = (filtro && filtro !== n.cat) || (sel && sel !== n.v) ? .25 : 1, fut = n.v.d.futuro ? .55 : 1;
+        const [ex, ey, cx, cy] = curva(n.v, n, n.cu, ap);
+        g.lineWidth = .9 * n.z; g.strokeStyle = mezcla(CAT[n.cat][1], .32 * dim * fut * n.z);
+        g.beginPath(); g.moveTo(n.v.x, n.v.y); g.quadraticCurveTo(n.v.x + (cx - n.v.x) * ap, n.v.y + (cy - n.v.y) * ap, ex, ey); g.stroke();
+      }
+      // impulsos: corren por la historia de la primera a la última versión y saltan a sus mejoras
+      if (!quieto && t > 1 && Math.random() < .09 && pulsos.length < 26) {
+        const f = nodos.filter(n => n.tipo === "f" && (!filtro || n.cat === filtro)); const dest = f[Math.random() * f.length | 0];
+        if (dest) pulsos.push({ i: dest.v.i === 0 ? -1 : 0, t: 0, dest, vel: 1.4 + Math.random() * .8 });
+      }
+      g.globalCompositeOperation = "lighter";
+      for (let k = pulsos.length - 1; k >= 0; k--) {
+        const p = pulsos[k]; p.t += dt * p.vel;
+        if (p.t >= 1) { p.t = 0; if (p.i === -1) { p.dest.luz = 1; pulsos.splice(k, 1); continue; } const llega = vers[p.i + 1]; llega.luz = 1; if (llega === p.dest.v) p.i = -1; else p.i++; continue; }
+        const [a, b, cu] = p.i === -1 ? [p.dest.v, p.dest, p.dest.cu] : [vers[p.i], vers[p.i + 1], .12];
+        const col = p.i === -1 ? CAT[p.dest.cat][1] : "#c9bcff";
+        for (let s = 0; s <= 4; s++) { const tt = p.t - s * .05; if (tt < 0) break; const [x, y] = curva(a, b, cu, tt);
+          if (!s) { const gr = g.createRadialGradient(x, y, 0, x, y, 8); gr.addColorStop(0, mezcla(col, .9)); gr.addColorStop(1, mezcla(col, 0)); g.fillStyle = gr; g.fillRect(x - 8, y - 8, 16, 16); }
+          else { g.fillStyle = mezcla(col, .35 * (1 - s / 5)); g.beginPath(); g.arc(x, y, 2.2 - s * .3, 0, 6.283); g.fill(); } }
+      }
+      // neuronas
+      for (const n of nodos) {
+        const ap = aparece(n, t); if (!ap) continue;
+        n.luz = (n.luz || 0) * .93;
+        const col = colorDe(n), fut = (n.tipo === "v" ? n.d.futuro : n.v.d.futuro);
+        const dim = n.tipo === "f" ? ((filtro && filtro !== n.cat) || (sel && sel !== n.v) ? .25 : 1) : (sel && sel !== n ? .55 : 1);
+        const late = fut ? .55 + .25 * Math.sin(t * 2.2 + (n.i || n.j)) : 1;
+        const r = (n.r + (encima === n ? 2 : 0) + n.luz * 2) * n.z * (.4 + .6 * ap), a = dim * late * (.5 + .5 * n.z);
+        const halo = n.tipo === "v" ? (fut ? "#9aa0c8" : "#a996ff") : col;
+        const gr = g.createRadialGradient(n.x, n.y, 0, n.x, n.y, r * 4.2); gr.addColorStop(0, mezcla(halo, (.28 + n.luz * .4) * a)); gr.addColorStop(1, mezcla(halo, 0)); g.fillStyle = gr; g.fillRect(n.x - r * 4.2, n.y - r * 4.2, r * 8.4, r * 8.4);
+        g.globalCompositeOperation = "source-over";
+        if (n.den) { g.lineWidth = .8 * n.z; g.strokeStyle = mezcla(col, .3 * a); g.beginPath(); for (const [an, lg] of n.den) { const a2 = an + Math.sin(t * .5 + an) * .15; g.moveTo(n.x + Math.cos(a2) * r * .8, n.y + Math.sin(a2) * r * .8); g.lineTo(n.x + Math.cos(a2) * (r + lg), n.y + Math.sin(a2) * (r + lg)); } g.stroke(); }
+        const so = g.createRadialGradient(n.x - r * .3, n.y - r * .3, r * .1, n.x, n.y, r);
+        so.addColorStop(0, mezcla("#ffffff", .85 * a)); so.addColorStop(.4, mezcla(n.tipo === "v" ? halo : col, .9 * a)); so.addColorStop(1, mezcla(n.tipo === "v" ? halo : col, .45 * a));
+        g.beginPath(); g.arc(n.x, n.y, r, 0, 6.283); g.fillStyle = so; g.fill();
+        if (n.tipo === "v") { g.lineWidth = sel === n ? 2.4 : 1.2; g.strokeStyle = mezcla("#ffffff", (sel === n ? .9 : .35) * a); if (fut) g.setLineDash([3, 3]); g.stroke(); g.setLineDash([]);
+          g.font = "600 10.5px system-ui,sans-serif"; g.textAlign = "center"; g.fillStyle = mezcla("#ffffff", .75 * Math.min(1, ap * 1.5) * (fut ? .7 : 1));
+          const arriba = n.i % 2 === 0; g.fillText("v" + n.d.v, n.x, n.y + (arriba ? r + 14 : -r - 7)); }
+        g.globalCompositeOperation = "lighter";
+      }
+      g.globalCompositeOperation = "source-over";
+      raf = requestAnimationFrame(frame);
+    }
+
+    // interacción
+    const punto = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    const cerca = (x, y) => { let m = null, d = 14; for (const n of nodos) { const k = Math.hypot(n.x - x, n.y - y) - (n.tipo === "v" ? 6 : 0); if (k < d) { d = k; m = n; } } return m; };
+    function verVersion(v) {
+      sel = v; const d = v.d;
+      det.innerHTML = `<h4>REX ${esc(d.v)} · ${esc(tr(d.t))} <small>${esc(tr(d.f))}${d.futuro ? " · " + esc(tr("aún no publicada")) : ""}</small></h4>
+        <ul>${d.m.map(([c, x]) => `<li><i style="background:${CAT[c][1]}"></i>${esc(tr(x))}</li>`).join("")}</ul>`;
+    }
+    cv.addEventListener("pointermove", e => {
+      const [x, y] = punto(e), n = cerca(x, y); encima = n;
+      if (!n) { globo.classList.remove("ver"); cv.style.cursor = "crosshair"; return; }
+      cv.style.cursor = "pointer";
+      globo.innerHTML = n.tipo === "v" ? `<b>REX ${esc(n.d.v)} · ${esc(tr(n.d.t))}</b>${n.d.m.length} ${esc(tr("mejoras"))} · ${esc(tr(n.d.f))}` : `<b>${esc(tr(n.txt))}</b>${esc(tr(CAT[n.cat][0]))} · v${esc(n.v.d.v)}`;
+      const cr = cv.getBoundingClientRect(), er = el.getBoundingClientRect();
+      globo.style.left = Math.min(er.width - 250, Math.max(6, x + (cr.left - er.left) + 12)) + "px"; globo.style.top = Math.max(4, y + (cr.top - er.top) - 34) + "px"; globo.classList.add("ver");
+    });
+    cv.addEventListener("pointerleave", () => { encima = null; globo.classList.remove("ver"); });
+    cv.addEventListener("click", e => {
+      const [x, y] = punto(e), n = cerca(x, y);
+      if (!n) { sel = null; verVersion(vers[ultima()]); sel = null; return; }
+      const v = n.tipo === "v" ? n : n.v; verVersion(v); v.luz = 1.5; if (n.tipo === "f") n.luz = 1.5;
+    });
+    el.querySelectorAll(".rxh-chip").forEach(b => b.onclick = () => {
+      filtro = filtro === b.dataset.cat ? null : b.dataset.cat;
+      el.querySelectorAll(".rxh-chip").forEach(c => { c.classList.toggle("on", c.dataset.cat === filtro); c.classList.toggle("off", !!filtro && c.dataset.cat !== filtro); });
+    });
+    const ultima = () => { let k = 0; DATOS.forEach((d, i) => { if (!d.futuro) k = i; }); return k; };
+
+    const ro = root.ResizeObserver ? new ResizeObserver(medir) : null; if (ro) ro.observe(cv);
+    medir(); verVersion(vers[ultima()]); sel = null;
+    raf = requestAnimationFrame(frame);
+    // se apaga sola cuando se cierra la ventana
+    const fin = setInterval(() => { if (!el.isConnected) { vivo = false; cancelAnimationFrame(raf); ro && ro.disconnect(); clearInterval(fin); } }, 1000);
+    return el;
+  }
+
+  // engancharse a la ventana de Actualizaciones sin tocar rex-actualizaciones.js
+  function vigilar() {
+    if (!document.body) return;
+    new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.classList && n.classList.contains("rxa-capa")) { const c = n.querySelector(".rxa-cuerpo"); if (c) { const ls = c.querySelector(".rxa-lista"); montar(c); const h = c.querySelector(".rxh"); if (h && ls) ls.before(h); } } })
+      .observe(document.body, { childList: true });
+  }
+  root.RexCrecimiento = { montar, datos: DATOS, version: "1.0.0" };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", vigilar); else vigilar();
+})(window);
