@@ -467,6 +467,12 @@ async function iniciar(op) {
   function quienEres() {
     return new Promise(resolve => {
       const c = capa();
+      // v0.36: al cambiar de perfil con la app abierta no había fondo y el selector se mezclaba con Inicio; Esc vuelve al perfil actual.
+      if (activo) {
+        c.style.cssText += ';background:rgba(8,6,14,.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)';
+        const esc = e => { if (!c.isConnected) return document.removeEventListener('keydown', esc); if (e.key === 'Escape') { document.removeEventListener('keydown', esc); cerrar(c).then(() => resolve('quedarse')); } };
+        document.addEventListener('keydown', esc);
+      }
       const caja = h('div', { class: 'rxp-quien', role: 'dialog', 'aria-label': 'Elegir perfil' });
       const ord = [...datos.perfiles].sort((a, b) => b.ultimoAcceso - a.ultimoAcceso);
       caja.append(h('h1', null, '¿Quién va a jugar?'), h('div', { class: 'rxp-avs' },
@@ -587,6 +593,7 @@ async function iniciar(op) {
     if (yaEstaba) return entrar(yaEstaba, false);
     if (datos.perfiles.length > 1 || forzarSelector) {
       const r = await quienEres();
+      if (r === 'quedarse') { ponerFondo(activo); return activo; }
       if (r === 'nuevo') { const n = await bienvenidaNueva(true); return n ? entrar(n, true) : flujo(true); }
       if (!(await pedirPin(r))) return flujo(true);
       return entrar(r, false);

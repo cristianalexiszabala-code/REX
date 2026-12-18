@@ -46,6 +46,17 @@
     "🛠 Cheats y guardados": "🛠 Cheats and saves", "🔔 Inicio y avisos": "🔔 Startup and notifications", "💾 Tus ajustes": "💾 Your settings",
     "Buenos días": "Good morning", "Buenas tardes": "Good afternoon", "Buenas noches": "Good evening", "Seguir jugando": "Continue playing",
     "Seguir traduciendo": "Continue translating", "🧠 Menú externo por memoria": "🧠 External memory menu",
+    // v0.36: menú lateral y primera vez (el traductor local aún no está descargado cuando se crea el perfil).
+    "Historial": "History", "Actualizaciones": "Updates", "Conectar con Android": "Connect with Android", "Cerrar": "Close", "Ollama no conectado": "Ollama not connected",
+    "Hola, soy REX": "Hi, I'm REX", "Nuevo perfil": "New profile", "¿Cómo te llamo? Lo uso para saludarte cada vez que abras la app.": "What should I call you? I use it to greet you every time you open the app.",
+    "Nombre": "Name", "Tu nombre o apodo": "Your name or nickname", "¿Cómo te saludo?": "How should I greet you?", "Bienvenido": "Welcome (male)", "Bienvenida": "Welcome (female)",
+    "Te damos la bienvenida": "Welcome (neutral)", "Continuar": "Continue", "Atrás": "Back", "Empezar": "Start", "¿De dónde eres?": "Where are you from?",
+    "Así te saludo con palabras de tu tierra y elijo una voz con tu acento.": "So I can greet you with local words and pick a voice with your accent.",
+    "Otro país": "Another country", "Hablarme como en mi país": "Talk to me like back home", "Elige tu fondo": "Choose your background",
+    "Se ve detrás de la app y en tu intro. Puedes cambiarlo cuando quieras.": "It shows behind the app and in your intro. You can change it anytime.",
+    "Ojo": "Eye", "Agujero negro": "Black hole", "Neón": "Neon", "Suave": "Soft", "Galaxia": "Galaxy", "Océano": "Ocean", "Voz de bienvenida": "Welcome voice",
+    "REX puede decir tu nombre en voz alta al abrir. Usa las voces en español del sistema, sin internet.": "REX can say your name out loud when it opens. It uses the system's Spanish voices, offline.",
+    "Saludarme con voz": "Greet me out loud", "Probar la voz": "Try the voice", "¿Quién va a jugar?": "Who's playing?",
   };
   const DIC = { en: EN };
   const LS = "rex-idioma", CACHE = l => "rex-idioma-cache-" + l;
