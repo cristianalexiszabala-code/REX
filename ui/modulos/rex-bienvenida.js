@@ -131,7 +131,7 @@ const ESCENAS = {
     son: (ctx, o, t) => { SON.acorde(ctx, o, t, [220, 277, 330, 440], 2.4, 1); SON.brillo(ctx, o, t + .35, .5); } }
 };
 ESCENAS.retro = Object.assign({}, ESCENAS.neon);
-['suave', 'galaxia', 'aurora', 'oceano', 'imagen'].forEach(k => { ESCENAS[k] = ESCENAS._suave; });
+['suave', 'galaxia', 'aurora', 'oceano', 'imagen', 'montana', 'cangrejo', 'jupiter', 'imagenFuego', 'imagenCalma'].forEach(k => { ESCENAS[k] = ESCENAS._suave; });
 
 /* ---------- cortina: tapa la app desde que abre REX hasta el saludo, para que no se vea el inicio a medias ---------- */
 let cortinaEl = null, cortinaTimer = 0;

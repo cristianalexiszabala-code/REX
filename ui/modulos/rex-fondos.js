@@ -1,4 +1,4 @@
-/*! REX Fondos v1.3 · fondos animados WebGL2 para REX (procedurales, nítidos hasta 4K)
+/*! REX Fondos v1.5 · fondos animados WebGL2 para REX (procedurales, nítidos hasta 4K)
  *  Uso: const f = RexFondos.montar(document.body, 'agujero', { calidad: 'auto', fpsMax: 60 });
  *  API: f.cambiar(nombre) · f.calidad('auto'|'baja'|'media'|'alta'|'ultra') · f.fps(n)
  *       f.pausar() · f.reanudar() · f.destruir() · f.info()
@@ -628,6 +628,158 @@ void main(){
  fragColor=rexPost(c);
 }`;
 
+/* ---------- 12-16 · v1.5: fondos de FOTO animados (espacio real de la NASA y tu imagen con efectos) ---------- */
+const FOTO = `
+uniform sampler2D uTex;uniform vec2 uTexRes;
+/* encaja la imagen cubriendo la pantalla (z>1 acerca) */
+vec2 cubrir(vec2 uv,float z){float ra=uRes.x/uRes.y,ri=uTexRes.x/max(uTexRes.y,1.);vec2 s=ra>ri?vec2(1.,ri/ra):vec2(ra/ri,1.);vec2 q=(uv-.5)*s/z+.5;q.y=1.-q.y;return q;}
+vec3 tx(vec2 q){return texture(uTex,q).rgb;}
+vec3 txb(vec2 q,float b){return texture(uTex,q,b).rgb;}
+/* mapa de flujo: el gas se mueve sin estirarse (dos muestras que se relevan) */
+vec3 fluir(vec2 q,vec2 dir,float t){float a=fract(t),b=fract(t+.5),w=abs(1.-2.*a);return mix(tx(q-dir*a),tx(q-dir*b),w);}
+vec2 rizo(vec2 p,float t){float e=.01;float n=fbm2(p+vec2(0.,t),4);return vec2(fbm2(p+vec2(0.,e+t),4)-n,-(fbm2(p+vec2(e,t),4)-n))/e;}
+float lum(vec3 c){return dot(c,vec3(.299,.587,.114));}
+vec3 satur(vec3 c,float s){return mix(vec3(lum(c)),c,s);}
+`;
+
+/* Montaña Mística (Nebulosa de Carina, Hubble): gas que fluye, roca en primer plano con paralaje, estrellas que titilan, chorros que laten */
+const MONTANA = FOTO + `
+void main(){
+ vec2 uv=gl_FragCoord.xy/uRes;float t=uTime;vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;
+ float z=1.12+.025*sin(t*.045);
+ vec2 q0=cubrir(uv,z)+vec2(.008*sin(t*.03),.005*cos(t*.04));
+ vec3 c0=tx(q0);
+ // profundidad aproximada: roca cálida y oscura = cerca; gas azul = lejos
+ float d=clamp((c0.r-c0.b)*2.2+.35*(1.-lum(c0)),0.,1.);
+ vec2 q=q0-uMouse*vec2(-.006-.022*d,.005+.016*d);
+ vec2 dir=(rizo(q*3.,t*.02)*.006+vec2(.0015,-.004))*(1.-d*.8);
+ vec3 c=fluir(q,dir,t*.05);
+ // borde de las columnas iluminado por las estrellas jóvenes (brilla y respira)
+ float e=1./uTexRes.y*6.;float g=length(vec2(lum(txb(q+vec2(e,0.),3.))-lum(txb(q-vec2(e,0.),3.)),lum(txb(q+vec2(0.,e),3.))-lum(txb(q-vec2(0.,e),3.))));
+ c+=vec3(1.,.78,.45)*smoothstep(.03,.12,g)*(.05+.04*sin(t*.9+q.y*30.))*smoothstep(.1,.5,d);
+ // estrellas que titilan
+ float l=lum(c);float est=smoothstep(.12,.35,l-lum(txb(q,4.)));float id=h21(floor(q*vec2(60.)));
+ c+=c*est*(.45*sin(t*(1.5+id*3.)+id*40.));
+ // chorros de las estrellas que nacen: laten despacio
+ vec2 a=vec2(.68,.13),b=vec2(.25,.34);
+ c+=vec3(.6,.85,1.)*(exp(-length((q-a)*vec2(1.,1.6))*28.)*(.25+.2*sin(t*1.1))+exp(-length(q-b)*35.)*(.18+.15*sin(t*.8+2.)));
+ // polvo que flota delante (más cerca = se mueve más con el cursor)
+ vec2 pp=p*3.+uMouse*.25+vec2(t*.03,t*.012);vec2 ip=floor(pp),fp=fract(pp)-.5;vec2 rn=h22(ip);
+ c+=vec3(1.,.85,.7)*smoothstep(.05,0.,length(fp-(rn-.5)*.6))*step(.75,rn.x)*(.25+.25*sin(t+rn.y*30.));
+ fragColor=rexPost(c*1.05);
+}`;
+
+/* Nebulosa del Cangrejo (Hubble): se expande despacio, filamentos que brillan, púlsar en el centro */
+const CANGREJO = FOTO + `
+void main(){
+ vec2 uv=gl_FragCoord.xy/uRes;float t=uTime;vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;float ra=uRes.x/uRes.y;
+ vec2 cen=vec2(uOff.x*.9,0.)+uMouse*vec2(.02,.015);
+ float esc=1.08+.02*sin(t*.07);
+ vec2 r=(p-cen)/esc;vec2 q=r+.5;q.y=1.-q.y;
+ vec3 c=vec3(0.);
+ vec2 dq=q-.5;float rr=length(dq);
+ if(max(abs(dq.x),abs(dq.y))<.5){
+  vec2 dir=normalize(dq+1e-4)*.012*smoothstep(.0,.25,rr)+rizo(q*4.,t*.03)*.003;
+  c=fluir(q,dir,t*.04);
+  float fil=n3(vec3(q*38.,t*.25));
+  c*=.88+.3*fil*smoothstep(.05,.3,lum(c));
+  c*=smoothstep(.5,.44,max(abs(dq.x),abs(dq.y)));
+ }
+ // estrellas del fondo, con paralaje propio
+ c+=stars2(p+uMouse*.03,.0012,.9)*(1.-smoothstep(.0,.25,lum(c)));
+ // púlsar: estrella de neutrones que gira; luz azul que late (suave, sin destellos fuertes)
+ vec2 pr=(p-cen)/esc-vec2(-.02,.0);float dp=length(pr);
+ float pul=.55+.45*pow(.5+.5*sin(t*4.),6.);
+ c+=vec3(.55,.75,1.)*(exp(-dp*90.)*1.2*pul+exp(-dp*14.)*.12*pul);
+ for(int i=0;i<3;i++){float f=fract(t*.12+float(i)/3.);c+=vec3(.4,.65,1.)*exp(-abs(dp-f*.32)*70.)*(1.-f)*.14;}
+ fragColor=rexPost(c);
+}`;
+
+/* Júpiter (Juno): las bandas de nubes corren cada una a su velocidad, remolinos, atmósfera y una luna que pasa con su sombra */
+const JUPITER = FOTO + `
+void main(){
+ vec2 uv=gl_FragCoord.xy/uRes;float t=uTime;vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;
+ vec3 c=stars2(p*.9+uMouse*.02,.0011,.88)*.8;
+ vec2 cen=vec2(uOff.x*1.1,-.02)+uMouse*vec2(.035,.025);float R=.43;
+ vec2 s=(p-cen)/R;float r2=dot(s,s);
+ // halo de la atmósfera
+ float rr=sqrt(r2);c+=vec3(.55,.7,1.)*exp(-max(rr-1.,0.)*14.)*.22*smoothstep(1.25,1.,rr)*smoothstep(-.6,.6,-s.y+.3);
+ if(r2<1.){
+  float zz=sqrt(1.-r2);
+  vec2 q=vec2(.5125+s.x*.408,.5146-s.y*.4237);
+  float lat=asin(clamp(s.y,-1.,1.));
+  float vel=sin(lat*11.)*.6+sin(lat*23.+1.)*.25;
+  vec2 dir=vec2(vel*.012*zz,0.)+rizo(q*6.,t*.015)*.0025*zz;
+  vec3 pl=fluir(q,dir,t*.06);
+  // luna (Io) que pasa por delante; su sombra va un poco detrás
+  float ciclo=fract(t/70.);vec2 lu=vec2(mix(-1.5,1.5,ciclo),.28);
+  float som=smoothstep(.075,.06,length(s-lu-vec2(-.12,-.03)));
+  pl*=1.-.75*som;
+  c=mix(c,pl,smoothstep(1.,.985,rr));
+  float dl=length(s-lu);vec2 lm=(s-lu)/.06;vec3 ln=vec3(lm,sqrt(max(0.,1.-dot(lm,lm))));vec3 io=mix(vec3(.95,.82,.4),vec3(.8,.5,.25),n2(lm*4.+7.))*(.08+.92*clamp(dot(ln,normalize(vec3(-.5,.45,.55))),0.,1.));c=mix(c,io,smoothstep(.062,.055,dl));
+ }else{
+  float ciclo=fract(t/70.);vec2 lu=vec2(mix(-1.5,1.5,ciclo),.28);float dl=length(s-lu);
+  if(abs(lu.x)>1.){vec2 lm=(s-lu)/.06;vec3 ln=vec3(lm,sqrt(max(0.,1.-dot(lm,lm))));vec3 io=mix(vec3(.95,.82,.4),vec3(.8,.5,.25),n2(lm*4.+7.))*(.08+.92*clamp(dot(ln,normalize(vec3(-.5,.45,.55))),0.,1.));c=mix(c,io,smoothstep(.062,.055,dl));}
+ }
+ fragColor=rexPost(c);
+}`;
+
+/* Tu imagen + FUEGO (acción): brasas que suben, llamas abajo, calor que ondula, luz que parpadea y líneas de velocidad */
+const FUEGO = FOTO + `
+float llama(vec2 p,float t){return fbm2(vec2(p.x*3.,p.y*2.-t*1.6),5);}
+void main(){
+ vec2 uv=gl_FragCoord.xy/uRes;float t=uTime;vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;float ra=uRes.x/uRes.y;
+ float golpe=pow(.5+.5*sin(t*.9),8.);
+ vec2 tiembla=vec2(n2(vec2(t*3.,1.))-.5,n2(vec2(1.,t*3.))-.5)*.004*(.4+golpe);
+ vec2 q0=cubrir(uv,1.07+.015*golpe)-uMouse*vec2(-.012,.01)+tiembla;
+ vec3 c0=tx(q0);float cal=smoothstep(.0,.35,c0.r-c0.b);
+ vec2 q=q0+vec2(n2(q0*vec2(9.,5.)+vec2(0.,-t*1.8))-.5,n2(q0*vec2(7.,4.)+vec2(3.,-t*1.5))-.5)*.006*(cal+smoothstep(.45,0.,uv.y));
+ vec3 c=tx(q);
+ c=satur(c,1.25);c=(c-.5)*1.08+.5;
+ float parpa=.85+.15*n2(vec2(t*6.,0.))+.1*golpe;
+ c*=mix(vec3(1.),vec3(1.12,.98,.85)*parpa,cal);
+ // llamas en la parte de abajo
+ float y=uv.y;float f=llama(vec2(uv.x*ra,y),t)*(1.-y*2.6);f=smoothstep(.15,.6,f);
+ c+=vec3(1.,.42,.08)*f*.9+vec3(1.,.85,.4)*pow(f,3.)*.6;
+ // brasas que suben en tres capas
+ for(int l=0;l<3;l++){float fl=float(l);float sc=6.+fl*5.;vec2 g=vec2(p.x*sc,p.y*sc-t*(1.2+fl*.6)*(.8+fl*.3));
+  g.x+=sin(g.y*.7+fl)*.6;vec2 id=floor(g),fp=fract(g)-.5;vec2 rn=h22(id+fl*17.);
+  if(rn.x>.55){float d=length(fp-(rn-.5)*.6);float br=(.6+.4*sin(t*8.+rn.y*40.));
+   c+=mix(vec3(1.,.35,.05),vec3(1.,.85,.4),rn.y)*smoothstep(.09-fl*.02,0.,d)*br*(1.2-fl*.3);}}
+ // líneas de velocidad desde el centro, muy suaves
+ float an=atan(p.y,p.x);float lin=step(.93,h21(vec2(floor(an*60.),floor(t*6.))))*smoothstep(.35,.9,length(p));
+ c+=vec3(1.,.9,.75)*lin*.12*(.3+golpe);
+ // destello cálido de vez en cuando
+ c+=vec3(1.,.5,.2)*golpe*.08;
+ fragColor=rexPost(c);
+}`;
+
+/* Tu imagen + CALMA: viento suave, pétalos que caen, rayos de luz y brillitos */
+const CALMA = FOTO + `
+void main(){
+ vec2 uv=gl_FragCoord.xy/uRes;float t=uTime;vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;float ra=uRes.x/uRes.y;
+ vec2 q=cubrir(uv,1.06+.012*sin(t*.12))-uMouse*vec2(-.01,.008);
+ // viento: ondula el pelo y la ropa muy suave
+ q+=vec2(fbm2(q*3.+vec2(t*.15,0.),3)-.5,fbm2(q*3.+vec2(0.,t*.12)+5.,3)-.5)*.007;
+ vec3 c=tx(q);
+ c=satur(c,1.12);
+ // brillitos donde la imagen ya es brillante
+ vec2 gq=q*vec2(140.);vec2 iq=floor(gq);float id=h21(iq);float br=lum(txb((iq+.5)/140.,1.));
+ float tw=pow(max(0.,sin(t*1.3+id*60.)),12.);
+ c+=vec3(1.,.98,.95)*smoothstep(.22,0.,length(fract(gq)-.5))*step(.93,id)*smoothstep(.55,.85,br)*tw*.9;
+ // rayos de luz diagonales que se mueven lento
+ float ray=fbm2(vec2((p.x+p.y)*3.-t*.05,t*.03),3);
+ c+=vec3(1.,.97,.9)*smoothstep(.45,.8,ray)*.12*smoothstep(-.6,.6,p.y+.3);
+ // pétalos que caen (tres capas de profundidad, los cercanos más grandes y borrosos)
+ for(int k=0;k<3;k++){float fk=float(k);float sc=4.+fk*3.;vec2 g=p*sc+vec2(t*.25*(1.+fk*.4),t*.45*(1.+fk*.3))+uMouse*(.3-fk*.08);
+  vec2 id2=floor(g),fp=fract(g)-.5;vec2 rn=h22(id2+fk*31.);
+  if(rn.x>.72){float an=t*(.6+rn.y)+rn.x*20.;mat2 m=mat2(cos(an),-sin(an),sin(an),cos(an));vec2 e=m*(fp-(rn-.5)*.5);
+   float d=length(e*vec2(1.,2.2));float bl=.03+(2.-fk)*.03;
+   float pe=smoothstep(.09+bl,.09-bl*.3,d);vec3 pc=mix(vec3(.38,.55,.95),vec3(.85,.9,1.),rn.y*.6+.4*smoothstep(.09,0.,d));
+   c=mix(c,pc,pe*(.7-fk*.15));}}
+ fragColor=rexPost(c);
+}`;
+
 const FONDOS = {
   ojo:     { nombre: 'Ojo',          src: OJO,     suavizado: 9,   desc: 'Ojo gigante de hilos de luz roja. El iris sigue el cursor y parpadea.' },
   agujero: { nombre: 'Agujero negro', src: AGUJERO, suavizado: 1.6, desc: 'Disco de acreción cálido con lente gravitacional. Paralaje con el cursor.' },
@@ -639,22 +791,30 @@ const FONDOS = {
   aurora:  { nombre: 'Aurora',       src: AURORA,  suavizado: 2,   desc: 'Aurora boreal sobre montañas y un lago que la refleja. Las cortinas se mecen hacia el cursor.' },
   oceano:  { nombre: 'Océano',       src: OCEANO,  suavizado: 2.5, desc: 'Fondo marino con rayos de luz, plancton que brilla y se aparta del cursor, y medusas.' },
   imagen:  { nombre: 'Mi imagen',    src: IMAGEN,  suavizado: 2.5, desc: 'Tu propia imagen con paralaje suave y luz en el cursor.', oculto: true },
-  retro:   { nombre: 'Retro',        src: RETRO,   suavizado: 2.2, desc: 'Atardecer synthwave con sol rayado y cuadrícula. El cursor mueve la cámara.' }
+  retro:   { nombre: 'Retro',        src: RETRO,   suavizado: 2.2, desc: 'Atardecer synthwave con sol rayado y cuadrícula. El cursor mueve la cámara.' },
+  /* v1.5: fotos reales de la NASA animadas (img = archivo en ui/fondos/, se carga al elegirlo) */
+  montana: { nombre: 'Montaña Mística', src: MONTANA, img: 'montana.jpg', suavizado: 2, desc: 'Nebulosa de Carina (Hubble). El gas fluye, la roca se mueve con el cursor y las estrellas titilan.' },
+  cangrejo:{ nombre: 'Cangrejo',     src: CANGREJO, img: 'cangrejo.jpg', suavizado: 2, desc: 'Nebulosa del Cangrejo (Hubble). Se expande despacio y el púlsar del centro late.' },
+  jupiter: { nombre: 'Júpiter',      src: JUPITER, img: 'jupiter.jpg', suavizado: 2, desc: 'Júpiter visto por Juno. Las nubes corren por bandas y una luna pasa con su sombra.' },
+  /* v1.5: tu imagen con efectos (usan la imagen de f.imagen(archivo, estilo)) */
+  imagenFuego: { nombre: 'Mi imagen · fuego', src: FUEGO, propia: true, suavizado: 3, desc: 'Tu imagen con brasas, llamas, calor y líneas de velocidad.', oculto: true },
+  imagenCalma: { nombre: 'Mi imagen · calma', src: CALMA, propia: true, suavizado: 2, desc: 'Tu imagen con viento suave, pétalos y rayos de luz.', oculto: true }
 };
+const ESTILOS_IMAGEN = { suave: 'imagen', fuego: 'imagenFuego', calma: 'imagenCalma' };
 const CALIDADES = { baja: .5, media: .7, alta: .85, ultra: 1 };
 const MAX_PIX = 3840 * 2160;
 const VS = '#version 300 es\nin vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
 const UNIS = ['uRes','uTime','uMouse','uBlink','uQ','uClick','uPupil','uActive','uOff','uTex','uTexRes','uAj','uAj2','uClickPos','uFade','uTinte'];
 /* ajustes visuales (v1.3); se pueden fijar para todos o solo para un fondo */
 const AJUSTES_DEF = { brillo: 1, contraste: 1, saturacion: 1, tono: 0, vineta: .12, grano: 1, ondaClic: 1, luzCursor: .4, cursor: 1, deriva: true, fundido: 700 };
-const TINTES = { ojo: [1, .25, .2], agujero: [1, .7, .4], neon: [.4, .8, 1], pop: [1, .85, .3], suave: [.85, .75, 1], quasar: [.6, .75, 1], galaxia: [.8, .8, 1], aurora: [.4, 1, .7], oceano: [.35, .85, 1], retro: [1, .4, .8], imagen: [1, .95, .9] };
+const TINTES = { ojo: [1, .25, .2], agujero: [1, .7, .4], neon: [.4, .8, 1], pop: [1, .85, .3], suave: [.85, .75, 1], quasar: [.6, .75, 1], galaxia: [.8, .8, 1], aurora: [.4, 1, .7], oceano: [.35, .85, 1], retro: [1, .4, .8], imagen: [1, .95, .9], montana: [1, .75, .5], cangrejo: [.5, .8, 1], jupiter: [1, .85, .65], imagenFuego: [1, .5, .2], imagenCalma: [.7, .8, 1] };
 const ease = x => x * x * (3 - 2 * x);
 
 function montar(destino, nombre, opciones) {
-  const o = Object.assign({ calidad: 'auto', fpsMax: 60, fpsSinFoco: 30, velocidad: 1, transicion: 450, escucharEn: window }, opciones || {});
+  const o = Object.assign({ rutaImagenes: 'fondos/', calidad: 'auto', fpsMax: 60, fpsSinFoco: 30, velocidad: 1, transicion: 450, escucharEn: window }, opciones || {});
   let aj = Object.assign({}, AJUSTES_DEF, o.ajustes || {}); const ajFondo = Object.assign({}, o.ajustesPorFondo || {});
   const ajDe = id => Object.assign({}, aj, ajFondo[id] || {});
-  let previo = null, tFade = 1, tPrevio = 0; const clicPos = { x: 0, y: 0 }; let forzado = null;
+  let pendiente = null, previo = null, tFade = 1, tPrevio = 0; const clicPos = { x: 0, y: 0 }; let forzado = null;
   let canvas, propio = false;
   if (destino instanceof HTMLCanvasElement) canvas = destino;
   else {
@@ -679,6 +839,7 @@ function montar(destino, nombre, opciones) {
   const ms = { x: 0, y: 0, tx: 0, ty: 0, activo: 0, ultimoMov: -1e9, sacada: 0 };
   const parpadeo = { inicio: -9, prox: 2.5, doble: false };
   let tex = null, imgFuente = null, juego = false, fpsAntes = null;
+  const texs = {}; // v1.5: una textura por fondo de foto { tex, img }
   let clic = 99, fpsMedido = 0, acum = 0, nAcum = 0, tEval = 0, rachaBuena = 0;
 
   function initGL() {
@@ -687,11 +848,16 @@ function montar(destino, nombre, opciones) {
     vao = gl.createVertexArray(); gl.bindVertexArray(vao);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     progs = {}; tex = null; if (imgFuente) subirImagen(imgFuente);
+    for (const k in texs) texs[k].tex = crearTex(texs[k].img);
   }
   function subirImagen(img) {
     imgFuente = img;
     if (!tex) tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
+    llenarTex(tex, img);
+  }
+  function crearTex(img) { const t2 = gl.createTexture(); llenarTex(t2, img); return t2; }
+  function llenarTex(tt, img) {
+    gl.bindTexture(gl.TEXTURE_2D, tt);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -821,7 +987,8 @@ function montar(destino, nombre, opciones) {
     gl.uniform1f(P.u.uPupil, 1 + .05 * Math.sin(t * .6) - .2 * Math.exp(-clic * 2.5) - .06 * ms.activo);
     gl.uniform1f(P.u.uActive, ms.activo);
     gl.uniform2f(P.u.uOff, Math.max(0, Math.min(.3, (asp - 1) * .32)), 0);
-    if (tex && P.u.uTex) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(P.u.uTex, 0); gl.uniform2f(P.u.uTexRes, imgFuente.width || imgFuente.videoWidth || 1, imgFuente.height || imgFuente.videoHeight || 1); }
+    const TX = FONDOS[id].img ? texs[id] : (tex ? { tex, img: imgFuente } : null);
+    if (TX && P.u.uTex) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, TX.tex); gl.uniform1i(P.u.uTex, 0); gl.uniform2f(P.u.uTexRes, TX.img.width || TX.img.videoWidth || 1, TX.img.height || TX.img.videoHeight || 1); }
     gl.uniform4f(P.u.uAj, Aj.brillo * multBrillo, Aj.contraste, Aj.saturacion, Aj.tono * Math.PI / 180);
     gl.uniform4f(P.u.uAj2, Aj.vineta, Aj.grano, Aj.ondaClic, Aj.luzCursor);
     gl.uniform2f(P.u.uClickPos, clicPos.x, clicPos.y); gl.uniform1f(P.u.uFade, alfa); gl.uniform3f(P.u.uTinte, ti[0], ti[1], ti[2]);
@@ -833,9 +1000,17 @@ function montar(destino, nombre, opciones) {
 
   initGL(); redimensionar(); arrancar();
 
-  return {
+  const yo = {
     cambiar(n) {
       if (!FONDOS[n] || n === actual) return;
+      // v1.5: los fondos de foto cargan su imagen la primera vez y luego entran con fundido
+      if (FONDOS[n].img && !texs[n]) {
+        const yo = this, im = new Image(); pendiente = n; im.decoding = 'async'; im.src = o.rutaImagenes + FONDOS[n].img;
+        im.decode().then(() => { texs[n] = { tex: crearTex(im), img: im }; if (pendiente === n) yo.cambiar(n); }).catch(e => console.error('[RexFondos] no se pudo cargar ' + im.src, e));
+        return;
+      }
+      pendiente = null;
+      if (FONDOS[n].propia && !tex) return; // sin imagen propia todavía
       // fundido cruzado real entre los dos fondos (sin pasar por negro)
       try { programa(n); } catch (e) { console.error('[RexFondos] ' + n + ':', e.message); return; }
       previo = actual; tPrevio = t; actual = n; t = 0; clic = 99; tFade = 0;
@@ -855,14 +1030,17 @@ function montar(destino, nombre, opciones) {
       else aj = Object.assign({}, aj, cambios);
       return { todos: Object.assign({}, aj), porFondo: JSON.parse(JSON.stringify(ajFondo)) };
     },
-    /* Carga una imagen propia (URL, File/Blob o <img>) y cambia al fondo 'imagen'. */
-    async imagen(fuente) {
+    /* Carga una imagen propia (URL, File/Blob o <img>) y cambia al fondo 'imagen'.
+       v1.5: estilo 'suave' (paralaje), 'fuego' (acción: brasas y llamas) o 'calma' (pétalos y luz). Sin fuente: solo cambia el estilo. */
+    async imagen(fuente, estilo) {
+      const destino = ESTILOS_IMAGEN[estilo] || 'imagen';
+      if (!fuente) { if (tex) this.cambiar(destino); return; }
       let img = fuente;
       if (fuente instanceof Blob) img = await createImageBitmap(fuente);
       else if (typeof fuente === 'string') { img = new Image(); img.crossOrigin = 'anonymous'; img.src = fuente; await img.decode(); }
       const max = gl.getParameter(gl.MAX_TEXTURE_SIZE), w = img.width, h = img.height;
       if (Math.max(w, h) > max) { const k = max / Math.max(w, h), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); img = c; }
-      subirImagen(img); this.cambiar('imagen');
+      subirImagen(img); if (actual === destino) { previo = null; tFade = 1; } else this.cambiar(destino);
     },
     /* Modo juego: mientras corre un juego, el fondo se pausa (o baja a pocos FPS) para dejar la GPU libre. */
     modoJuego(activo, como) {
@@ -883,6 +1061,9 @@ function montar(destino, nombre, opciones) {
     },
     info() { return { juego, ajustes: ajDe(actual), fondo: actual, modo, escala: +escala.toFixed(2), ancho: canvas.width, alto: canvas.height, fps: Math.round(fpsMedido), pausado: pausado || oculto }; }
   };
+  // v1.5: si arranca con un fondo de foto (o de imagen propia), se muestra Galaxia mientras carga la foto
+  if (FONDOS[actual].img || FONDOS[actual].propia) { const quiere = actual; actual = 'galaxia'; yo.cambiar(quiere); }
+  return yo;
 }
 
 const lista = Object.keys(FONDOS).filter(id => !FONDOS[id].oculto).map(id => ({ id, nombre: FONDOS[id].nombre, desc: FONDOS[id].desc }));
@@ -905,7 +1086,7 @@ function sugerir(info) {
   for (const k in POR_MOTOR) if (i.motor && i.motor.toLowerCase().includes(k.toLowerCase())) return POR_MOTOR[k];
   return 'agujero';
 }
-const api = { montar, lista, sugerir, AJUSTES_DEF, version: '1.4.0' };
+const api = { montar, lista, sugerir, AJUSTES_DEF, estilosImagen: Object.keys(ESTILOS_IMAGEN), version: '1.5.0' };
 if (typeof module === 'object' && module.exports) module.exports = api;
 root.RexFondos = api;
 })(typeof window !== 'undefined' ? window : this);

@@ -9,7 +9,7 @@
     "Arreglado: los avisos de «¿Seguro?» (quitar juego, guardar partida, aplicar traducción…) ahora sí esperan tu respuesta",
     "Arreglado en el teléfono: borrar un juego o salir de él ahora sí pregunta antes",
   ];
-  for (const [k, v] of Object.entries({ adaptable: true, sonidos: true, mascota: true, mascotaTipo: "gato", fondoCal: "auto", fondoFps: 60 }))
+  for (const [k, v] of Object.entries({ adaptable: true, sonidos: true, mascota: true, mascotaTipo: "gato", fondoCal: "auto", fondoFps: 60, fondoAnim: "suave" }))
     if (PREF[k] === undefined) PREF[k] = v;
 
   /* ---------- fondo propio guardado en IndexedDB (solo en este PC) ---------- */
@@ -26,7 +26,7 @@
     quitarMedio();
     if (!archivo) return false;
     const tipo = archivo.type.startsWith("video/") ? "video" : archivo.type === "image/gif" ? "gif" : "imagen";
-    if (tipo === "imagen") { await fondo.imagen(archivo); fondo.reanudar(); return true; }
+    if (tipo === "imagen") { await fondo.imagen(archivo, PREF.fondoAnim); fondo.reanudar(); return true; }
     const url = URL.createObjectURL(archivo);
     medio = document.createElement(tipo === "video" ? "video" : "img");
     Object.assign(medio, tipo === "video" ? { src: url, muted: true, loop: true, autoplay: true, playsInline: true } : { src: url });
@@ -49,6 +49,8 @@
     }
     $('[data-escena="propio"]').hidden = PREF.escena !== "propio";
     $("#fondoCalidad").value = PREF.fondoCal; $("#fondoFps").value = String(PREF.fondoFps);
+    // v0.36: cómo se anima tu imagen (suave, fuego o calma)
+    const selAnim = $("#fondoAnim"); if (selAnim) { selAnim.value = PREF.fondoAnim || "suave"; selAnim.onchange = () => { PREF.fondoAnim = selAnim.value; guardarPref(); if (PREF.escena === "propio") fondo.imagen(null, PREF.fondoAnim); }; }
   }
   function elegirFondo(id) {
     PREF.escena = id; guardarPref(); aplicarPref();
