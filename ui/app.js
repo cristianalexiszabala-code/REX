@@ -161,13 +161,14 @@ async function cargarBiblioteca() {
 function pintarBiblioteca() {
   llenarJuegosTr(); llenarJuegosCh();
   const q = $("#bibBuscar").value.toLowerCase();
-  const lista = JUEGOS.filter(j => (j.nombre + " " + (j.motor || "")).toLowerCase().includes(q)).sort((a, b) =>
+  pintarMotores();
+  const lista = JUEGOS.filter(j => (j.nombre + " " + (j.motor || "")).toLowerCase().includes(q) && (!motorFiltro || (j.motor || "Motor desconocido") === motorFiltro)).sort((a, b) =>
     (b.favorito - a.favorito) || (orden === "nombre" ? a.nombre.localeCompare(b.nombre) : orden === "motor" ? (a.motor || "~").localeCompare(b.motor || "~") || a.nombre.localeCompare(b.nombre) :
       orden === "tiempo" ? b.minutos_jugados - a.minutos_jugados : (b.ultima_vez || b.agregado) - (a.ultima_vez || a.agregado)));
   $("#numJuegos").hidden = !JUEGOS.length; $("#numJuegos").textContent = JUEGOS.length;
   $("#bibVacia").hidden = JUEGOS.length > 0;
   $("#juegos").innerHTML = lista.map((j, i) => `
-    <div class="juego ${jugando.has(j.id) ? "jugando" : ""}" data-id="${j.id}" style="animation-delay:${Math.min(i, 12) * .04}s">
+    <div class="juego ${jugando.has(j.id) ? "jugando" : ""}" data-id="${j.id}" tabindex="0" role="button" aria-label="${esc(j.nombre)}" style="animation-delay:${Math.min(i, 12) * .04}s">
       <div class="tapa" style="${tapa(j)}">${j.portada ? "" : esc(iniciales(j.nombre))}</div>
       <span class="insignia">${jugando.has(j.id) ? "● Jugando" : esc(j.motor || "Motor desconocido")}</span>
       ${j.favorito ? '<span class="fav">★</span>' : ""}
@@ -178,6 +179,19 @@ function pintarBiblioteca() {
     if (e.target.dataset.jugar) { e.stopPropagation(); return jugar(e.target.dataset.jugar); }
     abrirDetalle(c.dataset.id);
   });
+  $$("#juegos .juego").forEach(c => c.onkeydown = e => { if (e.target === c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); abrirDetalle(c.dataset.id); } });
+}
+// Filtro por motor (mejorador v0.36): una pastilla por motor que haya en la biblioteca.
+let motorFiltro = "";
+function pintarMotores() {
+  const cont = $("#bibMotores"); if (!cont) return;
+  const cuenta = {}; JUEGOS.forEach(j => { const m = j.motor || "Motor desconocido"; cuenta[m] = (cuenta[m] || 0) + 1; });
+  const ms = Object.keys(cuenta).sort();
+  if (motorFiltro && !cuenta[motorFiltro]) motorFiltro = "";
+  cont.hidden = ms.length < 2;
+  cont.innerHTML = [["", "Todos", JUEGOS.length], ...ms.map(m => [m, m, cuenta[m]])].map(([v, t, n]) =>
+    `<button class="chip ${v === motorFiltro ? "on" : ""}" data-motor="${esc(v)}">${esc(t)} <small>${n}</small></button>`).join("");
+  cont.querySelectorAll("[data-motor]").forEach(b => b.onclick = () => { motorFiltro = b.dataset.motor; pintarBiblioteca(); });
 }
 function pintarInicio() {
   const ult = [...JUEGOS].sort((a, b) => (b.ultima_vez || b.agregado) - (a.ultima_vez || a.agregado))[0];
@@ -207,8 +221,11 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#detal
 window.editarJuego = editarJuego;
 async function editarJuego(id, cambios) {
   try {
-    const j = await invoke("biblioteca_editar", { id, favorito: cambios.favorito ?? null, acelerador: cambios.acelerador ?? null, tecnologias: cambios.tecnologias ?? null, portada: cambios.portada ?? null });
-    JUEGOS = JUEGOS.map(x => x.id === id ? j : x); pintarBiblioteca(); abrirDetalle(id);
+    const j = await invoke("biblioteca_editar", { id, favorito: cambios.favorito ?? null, acelerador: cambios.acelerador ?? null, tecnologias: cambios.tecnologias ?? null, portada: cambios.portada ?? null, nombre: cambios.nombre ?? null });
+    JUEGOS = JUEGOS.map(x => x.id === id ? j : x);
+    // Acelerador y tecnologías no cambian la tarjeta: no hace falta repintar toda la biblioteca.
+    if (cambios.favorito != null || cambios.portada != null || cambios.nombre != null) pintarBiblioteca();
+    abrirDetalle(id);
   } catch (e) { aviso(String(e), "var(--bad)"); }
 }
 async function jugar(id) {
@@ -227,6 +244,23 @@ function mostrarDiario(lineas) {
   d.innerHTML = lineas.map((l, i) => `<div style="animation-delay:${i * .08}s">✓ ${esc(l)}</div>`).join("");
 }
 $("#detJugar").onclick = () => abierto && jugar(abierto);
+// Renombrar: el título de la ficha se vuelve editable; Enter guarda, Esc cancela.
+$("#detRenombrar").onclick = () => {
+  const h = $("#detNombre"), id = abierto, antes = h.textContent; if (!id) return;
+  h.contentEditable = "true"; h.classList.add("editando"); h.focus(); getSelection().selectAllChildren(h);
+  const fin = guardar => {
+    h.contentEditable = "false"; h.classList.remove("editando"); h.onkeydown = h.onblur = null;
+    const n = h.textContent.trim();
+    if (guardar && n && n !== antes) editarJuego(id, { nombre: n }).then(() => JUEGOS.find(x => x.id === id)?.nombre === n && aviso("Nombre cambiado")); else h.textContent = antes;
+  };
+  h.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); fin(true); } if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fin(false); } };
+  h.onblur = () => fin(true);
+};
+$("#detCarpeta").onclick = () => {
+  const j = JUEGOS.find(x => x.id === abierto); if (!j) return;
+  const exe = j.exe && j.exe.startsWith(j.carpeta) ? j.exe.slice(j.carpeta.length).replace(/^[\\/]+/, "") : ".";
+  invoke("seguridad_mostrar", { carpeta: j.carpeta, ruta: exe || "." }).catch(e => aviso(String(e), "var(--bad)"));
+};
 $("#detQuitar").onclick = async () => {
   const j = JUEGOS.find(x => x.id === abierto);
   if (!j || !await confirm(`¿Quitar «${j.nombre}» de la biblioteca? (No se borra ningún archivo del juego.)`)) return;
@@ -321,15 +355,18 @@ function faltaClave() {
   if (PROV[prov].clave && !CLAVES[prov]) { aviso("Pega la clave de la API de " + $("#proveedores .activo").textContent, "var(--warn)"); $("#trClave").focus(); return true; }
   return false;
 }
+let trRecordado = false;
 function llenarJuegosTr() {
   const sel = $("#trJuego"), v = sel.value;
+  // Recordar el último juego que se tradujo (mejorador v0.36).
+  if (!trRecordado && JUEGOS.length) { trRecordado = true; if (!trCarpeta && JUEGOS.some(j => j.carpeta === TR_PREF.ultimo)) { trCarpeta = TR_PREF.ultimo; setTimeout(analizarTraduccion); } }
   sel.innerHTML = '<option value="">Elige un juego…</option>' + JUEGOS.map(j => `<option value="${esc(j.carpeta)}">${esc(j.nombre)}${j.motor ? " · " + esc(j.motor) : ""}</option>`).join("")
     + (trCarpeta && !JUEGOS.some(j => j.carpeta === trCarpeta) ? `<option value="${esc(trCarpeta)}">${esc(trCarpeta.split(/[\\/]/).pop())}</option>` : "");
   sel.value = trCarpeta || v;
 }
-$("#trJuego").onchange = e => { trCarpeta = e.target.value; analizarTraduccion(); };
+$("#trJuego").onchange = e => { trCarpeta = e.target.value; TR_PREF.ultimo = trCarpeta; guardarTrPref(); analizarTraduccion(); };
 $("#trCarpeta").onclick = async () => { const c = await elegirCarpeta("Elige la carpeta del juego a traducir"); if (c) { trCarpeta = c; llenarJuegosTr(); analizarTraduccion(); } };
-function traducirJuego(carpeta) { trCarpeta = carpeta; llenarJuegosTr(); ir("traducir"); analizarTraduccion(); }
+function traducirJuego(carpeta) { trCarpeta = carpeta; TR_PREF.ultimo = carpeta; guardarTrPref(); llenarJuegosTr(); ir("traducir"); analizarTraduccion(); }
 async function analizarTraduccion() {
   const info = $("#trInfo"); $("#btnAplicar").disabled = $("#btnDeshacer").disabled = true;
   if (!trCarpeta) { info.innerHTML = '<p class="ayuda">Elige un juego de tu biblioteca o una carpeta.</p>'; return; }
@@ -391,6 +428,7 @@ function linea_consola(texto) {
   if (abajo) c.scrollTop = c.scrollHeight;
 }
 $("#trLimpiar").onclick = () => $("#trConsola").innerHTML = "";
+$("#trCopiar").onclick = () => navigator.clipboard.writeText($("#trConsola").innerText).then(() => aviso("Consola copiada"), () => aviso("No pude copiar", "var(--bad)"));
 const mb = b => (b / 1048576).toFixed(1).replace(".", ",") + " MB";
 if (TAURI) {
   TAURI.event.listen("traduccion-consola", e => linea_consola(e.payload.texto));
@@ -723,6 +761,7 @@ $("#paleta").onclick = e => { if (e.target.id === "paleta") cerrarPaleta(); };
 $("#paletaTxt").oninput = pintarPaleta;
 document.addEventListener("keydown", e => {
   if (e.ctrlKey && e.key.toLowerCase() === "k") { e.preventDefault(); abrirPaleta(); }
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && /^[1-9]$/.test(e.key)) { const b = $$("#menu .nav-item")[+e.key - 1]; if (b) { e.preventDefault(); b.click(); } }
   if (!$("#paleta").classList.contains("abierta")) return;
   if (e.key === "Escape") cerrarPaleta();
   if (e.key === "ArrowDown") { pSel = Math.min(pSel + 1, filtrados.length - 1); pintarPaleta(); }

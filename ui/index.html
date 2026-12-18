@@ -87,6 +87,7 @@
           <input class="entrada" id="bibBuscar" placeholder="Buscar por nombre o motor…">
           <div class="segmentos seg3" id="bibOrden"><div class="marca"></div><button class="activo" data-o="reciente">Recientes</button><button data-o="nombre">A–Z</button><button data-o="tiempo">Más jugados</button></div>
         </div>
+        <div class="chips bib-motores" id="bibMotores"></div>
         <div class="juegos" id="juegos"></div>
         <div class="vacio-bib" id="bibVacia" hidden>
           <div class="vacio-ico">🎮</div><h2 style="justify-content:center">Tu biblioteca está vacía</h2>
@@ -114,6 +115,8 @@
               <button class="boton grande" id="detJugar">▶ Jugar</button>
               <button class="boton sec" id="detTraducir">Traducir</button>
               <button class="boton sec" id="detCheats">Cheats</button>
+              <button class="boton sec" id="detRenombrar" title="Cambia el nombre que se ve en REX (no toca archivos)">✏ Renombrar</button>
+              <button class="boton sec" id="detCarpeta" title="Abre la carpeta del juego en el Explorador">📂 Abrir carpeta</button>
               <button class="boton sec peligro-sec" id="detQuitar">Quitar de la biblioteca</button>
             </div>
             <div class="det-reescalado" id="detTec" hidden></div>
@@ -191,7 +194,7 @@
               <small class="ayuda">Solo pasa la primera vez para cada idioma. Después funciona sin internet.</small>
             </div>
             <div class="lineas-trad" id="lineas"><p class="ayuda vacio-lineas">Aquí verás cada frase traducida junto a la original.</p></div>
-            <div class="consola-cab"><span>Consola</span><button class="boton mini sec" id="trLimpiar">Limpiar</button></div>
+            <div class="consola-cab"><span>Consola</span><span><button class="boton mini sec" id="trCopiar" title="Para pegarla si algo falla">Copiar</button> <button class="boton mini sec" id="trLimpiar">Limpiar</button></span></div>
             <div class="consola" id="trConsola"><div class="c-linea">Lista. Aquí aparece todo lo que REX va haciendo.</div></div>
           </div>
         </div>
