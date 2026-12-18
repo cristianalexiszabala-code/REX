@@ -406,9 +406,12 @@ impl Kirikiri {
                 }
                 vistos += 1;
                 let base = nombre.rsplit('/').next().unwrap_or(&nombre).to_string();
-                match x.leer(i).ok().and_then(|b| kag::decodificar(&b)).filter(|t| kag::parece_guion(t)) {
+                // Cifrado = no se pudo leer como texto. Texto que no parece guion no cuenta como cifrado.
+                match x.leer(i).ok().and_then(|b| kag::decodificar(&b)) {
                     Some(t) if !x.entradas[i].cifrado => {
-                        mapa.insert(base, t);
+                        if kag::parece_guion(&t) {
+                            mapa.insert(base, t);
+                        }
                     }
                     _ => cifrados += 1,
                 }
@@ -416,7 +419,7 @@ impl Kirikiri {
         }
         if mapa.is_empty() {
             return Err(if cifrados > 0 {
-                format!("Este Kirikiri tiene sus {vistos} guiones cifrados: REX aún no puede leerlos (hace falta la llave del juego).")
+                format!("Este Kirikiri tiene {cifrados} de sus {vistos} guiones cifrados: REX aún no puede leerlos (hace falta la llave del juego).")
             } else {
                 "No encontré guiones .ks dentro de los .xp3 de este juego (puede ser Kirikiri Z con guiones .scn, que REX aún no lee).".into()
             });

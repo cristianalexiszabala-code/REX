@@ -7,8 +7,14 @@ use std::io::Read;
 use std::sync::LazyLock;
 
 static ATRIB: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)\[(glink|button|ptext|mtext|chara_new)\b[^\]]*?\b(text|jname)\s*=\s*"([^"]*)""#).unwrap()
+    // [tag …] o @tag …; valor con comillas dobles, simples o sin comillas; salta x=&f.a[1].
+    Regex::new(r#"(?i)(?:\[|^\s*@)(glink|button|ptext|mtext|chara_new)\b(?:[^\]\["']|"[^"]*"|'[^']*'|\[[^\]]*\])*?\b(text|jname)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s\]"']+))"#).unwrap()
 });
+
+/// Valor del atributo (grupo 3 = "…", 4 = '…', 5 = sin comillas).
+fn valor<'a>(c: &regex::Captures<'a>) -> (regex::Match<'a>, usize) {
+    (3..=5).find_map(|g| c.get(g).map(|m| (m, g))).unwrap()
+}
 
 /// Quita las etiquetas [..] aunque lleven corchetes dentro (x=&tf.x[1]) o comillas.
 fn sin_etiquetas(s: &str) -> String {
@@ -72,8 +78,9 @@ pub fn partes(texto: &str) -> Vec<(usize, String, String)> {
         if t.starts_with('@') || t.starts_with('[') {
             // Línea de etiquetas: solo los atributos que se ven en pantalla…
             for (k, c) in ATRIB.captures_iter(t).enumerate() {
-                if tiene_letras(&c[3]) {
-                    v.push((i, format!("A{k}"), c[3].to_string()));
+                let m = valor(&c).0.as_str();
+                if tiene_letras(m) {
+                    v.push((i, format!("A{k}"), m.to_string()));
                 }
             }
             // …salvo que, además de etiquetas, tenga texto (p. ej. "[font size=30]¡Hola![l]").
@@ -97,7 +104,10 @@ pub fn reescribir(cuerpo: &str, buscar: &dyn Fn(&str) -> Option<String>) -> (Str
     let fin = if cuerpo.contains("\r\n") { "\r\n" } else { "\n" };
     let mut lineas: Vec<String> = cuerpo.lines().map(String::from).collect();
     let mut n = 0;
-    for (i, parte, texto) in partes(cuerpo) {
+    // Primero la línea entera y luego sus atributos, para que la línea no pise lo traducido.
+    let mut todas = partes(cuerpo);
+    todas.sort_by_key(|p| (p.0, p.1 != "L"));
+    for (i, parte, texto) in todas {
         let Some(nuevo) = buscar(&texto).filter(|t| t != &texto) else { continue };
         let linea = &lineas[i];
         let sangria = &linea[..linea.len() - linea.trim_start().len()];
@@ -106,9 +116,14 @@ pub fn reescribir(cuerpo: &str, buscar: &dyn Fn(&str) -> Option<String>) -> (Str
             n += 1;
         } else if let Ok(k) = parte[1..].parse::<usize>() {
             // Solo el valor del atributo; las comillas del texto nuevo pasan a ' .
-            let limpio = nuevo.replace('"', "'").replace(['\n', ']'], " ");
+            let limpio = nuevo.replace(['\n', ']'], " ");
             if let Some(c) = ATRIB.captures_iter(linea).nth(k) {
-                let m = c.get(3).unwrap();
+                let (m, g) = valor(&c);
+                let limpio = match g {
+                    3 => limpio.replace('"', "'"),
+                    4 => limpio.replace('\'', "’"),
+                    _ => format!("\"{}\"", limpio.replace('"', "'")),
+                };
                 let mut s = linea.clone();
                 s.replace_range(m.range(), &limpio);
                 lineas[i] = s;
@@ -213,6 +228,22 @@ mod pruebas {
         assert_eq!(n, 2);
         assert!(s.contains("\n¡Hola![l][r]\n") && s.contains("text=\"Ve a la 'izquierda'\""));
         assert!(s.contains("f.x = \"no traducir\";") && s.ends_with("@jump target=*b\n"));
+    }
+
+    #[test]
+    fn opciones_con_arroba_comillas_simples_y_sin_comillas() {
+        let ks = "@glink text=\"Yes\" target=*a\n[glink x=&f.a[1] text='No way' target=*b]\n[glink text=Run target=*c]\n[ptext text=\"Title\"]Hello[p]\n";
+        assert_eq!(textos(ks), ["Yes", "No way", "Run", "Title", "[ptext text=\"Title\"]Hello[p]"]);
+        let (s, n) = reescribir(ks, &|t| match t {
+            "Yes" => Some("Sí".into()),
+            "No way" => Some("Ni de 'broma'".into()),
+            "Run" => Some("Corre ya".into()),
+            "Title" => Some("Título".into()),
+            "[ptext text=\"Title\"]Hello[p]" => Some("[ptext text=\"Title\"]Hola[p]".into()),
+            _ => None,
+        });
+        assert_eq!(n, 5);
+        assert_eq!(s, "@glink text=\"Sí\" target=*a\n[glink x=&f.a[1] text='Ni de ’broma’' target=*b]\n[glink text=\"Corre ya\" target=*c]\n[ptext text=\"Título\"]Hola[p]\n");
     }
 
     /// Con guiones reales: REX_KS_DIR=<carpeta con .ks> cargo test --lib kag -- --ignored --nocapture
