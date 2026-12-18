@@ -4,7 +4,7 @@
 use regex::Regex;
 use std::sync::LazyLock;
 
-static CODIGOS: LazyLock<Regex> = LazyLock::new(|| {
+pub static CODIGOS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\\[A-Za-z]+(?:\[[^\]]*\])?|\\[{}.|!<>^$\\]|<[^<>]{1,40}>|\{[A-Za-z_]\w*\}|%\d+|\[[A-Za-z_]\w*\]").unwrap()
 });
 static MARCA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"⟦(\d+)⟧").unwrap());

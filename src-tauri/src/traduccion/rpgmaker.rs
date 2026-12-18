@@ -10,6 +10,10 @@ pub struct Linea {
     pub archivo: String,
     pub puntero: String,
     pub texto: String,
+    /// Diálogo unido: punteros de los demás renglones (vacío = línea suelta).
+    pub resto: Vec<String>,
+    /// Ancho visible de los renglones originales, para volver a repartir el texto.
+    pub ancho: usize,
 }
 
 /// data/ (MZ) o www/data/ (MV), también si el juego está en una subcarpeta.
@@ -49,6 +53,8 @@ fn agregar(v: &mut Vec<Linea>, archivo: &str, puntero: String, valor: &Value) {
                 archivo: archivo.into(),
                 puntero,
                 texto: s.into(),
+                resto: Vec::new(),
+                ancho: 0,
             });
         }
     }
@@ -60,8 +66,22 @@ fn comandos(v: &mut Vec<Linea>, archivo: &str, base: &str, lista: &Value) {
     for (i, c) in lista.as_array().into_iter().flatten().enumerate() {
         let p = &c["parameters"];
         let b = format!("{base}/{i}/parameters");
-        match c["code"].as_i64() {
-            Some(401) | Some(405) => agregar(v, archivo, format!("{b}/0"), &p[0]),
+        let codigo = c["code"].as_i64();
+        let previo = i.checked_sub(1).and_then(|k| lista[k]["code"].as_i64());
+        match codigo {
+            // Renglones seguidos de un mismo cuadro: se juntan las frases partidas.
+            Some(401) | Some(405) if previo == codigo => {}
+            Some(401) | Some(405) => {
+                let mut renglones = Vec::new();
+                for (k, c2) in lista.as_array().into_iter().flatten().enumerate().skip(i) {
+                    if c2["code"].as_i64() != codigo {
+                        break;
+                    }
+                    let t = c2["parameters"][0].as_str().unwrap_or("").to_string();
+                    renglones.push((format!("{base}/{k}/parameters/0"), t));
+                }
+                dialogo(v, archivo, renglones);
+            }
             Some(102) => {
                 for (k, o) in p[0].as_array().into_iter().flatten().enumerate() {
                     agregar(v, archivo, format!("{b}/0/{k}"), o);
@@ -72,6 +92,110 @@ fn comandos(v: &mut Vec<Linea>, archivo: &str, base: &str, lista: &Value) {
             _ => {}
         }
     }
+}
+
+/// ¿El renglón termina una frase (o es corto, como un nombre)? Entonces no se une al siguiente.
+fn cierra_frase(t: &str) -> bool {
+    let limpio = super::proteccion::CODIGOS.replace_all(t, "");
+    let limpio = limpio.trim_end();
+    let fin = limpio.chars().last();
+    ancho_visible(t) < 20
+        || matches!(
+            fin,
+            None | Some(
+                '.' | '!' | '?' | '。' | '！' | '？' | '…' | '」' | '』' | ')' | '）' | '】' | ']'
+                    | ':' | '：' | '♪' | '"' | '”' | '~' | '～' | '♥' | '♡'
+            )
+        )
+}
+
+/// Letras anchas (japonés, chino, coreano) ocupan el doble en pantalla.
+fn ancha(c: char) -> bool {
+    matches!(c as u32, 0x1100..=0x115F | 0x2E80..=0xA4CF | 0xAC00..=0xD7A3 | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFF60 | 0xFFE0..=0xFFE6)
+}
+
+/// Ancho en pantalla, sin contar los códigos (\C[1], \N[2]…).
+pub fn ancho_visible(t: &str) -> usize {
+    super::proteccion::CODIGOS
+        .replace_all(t, "")
+        .chars()
+        .map(|c| if ancha(c) { 2 } else { 1 })
+        .sum()
+}
+
+/// Une dos trozos: sin espacio entre letras anchas, con espacio en lo demás.
+fn unir(a: &str, b: &str) -> String {
+    let (a, b) = (a.trim_end(), b.trim_start());
+    match (a.chars().last(), b.chars().next()) {
+        (Some(x), Some(y)) if ancha(x) && ancha(y) => format!("{a}{b}"),
+        (None, _) => b.to_string(),
+        (_, None) => a.to_string(),
+        _ => format!("{a} {b}"),
+    }
+}
+
+/// Renglones de un cuadro de diálogo: las frases partidas en varios renglones se traducen juntas.
+fn dialogo(v: &mut Vec<Linea>, archivo: &str, renglones: Vec<(String, String)>) {
+    let ancho = renglones.iter().map(|(_, t)| ancho_visible(t)).max().unwrap_or(0);
+    let mut i = 0;
+    while i < renglones.len() {
+        let mut j = i;
+        while j + 1 < renglones.len()
+            && !cierra_frase(&renglones[j].1)
+            && !renglones[j + 1].1.trim().is_empty()
+        {
+            j += 1;
+        }
+        let texto = renglones[i..=j].iter().fold(String::new(), |a, (_, t)| unir(&a, t));
+        if traducible(&texto) {
+            v.push(Linea {
+                archivo: archivo.into(),
+                puntero: renglones[i].0.clone(),
+                texto: if i == j { renglones[i].1.clone() } else { texto },
+                resto: renglones[i + 1..=j].iter().map(|(p, _)| p.clone()).collect(),
+                ancho,
+            });
+        }
+        i = j + 1;
+    }
+}
+
+/// Reparte un texto traducido en `n` renglones de unos `ancho` caracteres.
+/// Si no cabe, el último renglón lleva saltos de línea (RPG Maker los respeta).
+pub fn repartir(t: &str, n: usize, ancho: usize) -> Vec<String> {
+    let ancho = ancho.clamp(30, 70);
+    let mut lineas: Vec<String> = Vec::new();
+    let mut actual = String::new();
+    for palabra in t.split_whitespace() {
+        let mut trozos = vec![palabra.to_string()];
+        // Palabras sin espacios más largas que el renglón (japonés, chino): partir por letras.
+        if ancho_visible(palabra) > ancho {
+            trozos.clear();
+            let mut t2 = String::new();
+            for c in palabra.chars() {
+                if ancho_visible(&t2) + ancho_visible(&c.to_string()) > ancho && !t2.is_empty() {
+                    trozos.push(std::mem::take(&mut t2));
+                }
+                t2.push(c);
+            }
+            trozos.push(t2);
+        }
+        for tr in trozos {
+            let sep = if actual.is_empty() { 0 } else { 1 };
+            if !actual.is_empty() && ancho_visible(&actual) + sep + ancho_visible(&tr) > ancho {
+                lineas.push(std::mem::take(&mut actual));
+            }
+            actual = unir(&actual, &tr);
+        }
+    }
+    lineas.push(actual);
+    let n = n.max(1);
+    if lineas.len() > n {
+        let resto = lineas.split_off(n - 1).join("\n");
+        lineas.push(resto);
+    }
+    lineas.resize(n, String::new());
+    lineas
 }
 
 const CAMPOS_BD: &[(&str, &[&str])] = &[
@@ -185,9 +309,17 @@ pub fn reescribir(
     let mut n = 0;
     for l in lineas {
         if let Some(t) = buscar(&l.texto) {
-            if let Some(v) = json.pointer_mut(&l.puntero) {
-                *v = Value::String(t);
-                n += 1;
+            let partes = if l.resto.is_empty() {
+                vec![t]
+            } else {
+                repartir(&t, l.resto.len() + 1, l.ancho)
+            };
+            let punteros = std::iter::once(&l.puntero).chain(&l.resto);
+            for (p, t) in punteros.zip(partes) {
+                if let Some(v) = json.pointer_mut(p) {
+                    *v = Value::String(t);
+                    n += 1;
+                }
             }
         }
     }
@@ -221,6 +353,42 @@ mod pruebas {
         let textos: Vec<&str> = v.iter().map(|l| l.texto.as_str()).collect();
         assert_eq!(textos, ["Forest", "Alice", "Hello \\N[1]!", "Yes", "No"]);
         assert_eq!(v[2].puntero, "/events/1/pages/0/list/1/parameters/0");
+    }
+
+    #[test]
+    fn une_frases_partidas() {
+        let mapa = json!({"events": [null, {"pages": [{"list": [
+            {"code": 401, "parameters": ["Alice"]},
+            {"code": 401, "parameters": ["I think we should go to the old castle"]},
+            {"code": 401, "parameters": ["before the sun goes down."]},
+            {"code": 401, "parameters": ["Are you ready?"]},
+            {"code": 0, "parameters": []}
+        ]}]}]});
+        let v = extraer_archivo("Map001.json", &mapa);
+        let textos: Vec<&str> = v.iter().map(|l| l.texto.as_str()).collect();
+        assert_eq!(textos, ["Alice", "I think we should go to the old castle before the sun goes down.", "Are you ready?"]);
+        assert_eq!(v[1].resto, ["/events/1/pages/0/list/2/parameters/0"]);
+        // Japonés: sin espacio al unir.
+        let ja = json!([null, {"list": [
+            {"code": 401, "parameters": ["明日の朝、私たちは古い城へ向かうことに"]},
+            {"code": 401, "parameters": ["なりました。"]}
+        ]}]);
+        let v = extraer_archivo("CommonEvents.json", &ja);
+        assert_eq!(v[0].texto, "明日の朝、私たちは古い城へ向かうことになりました。");
+    }
+
+    #[test]
+    fn reparte_en_renglones() {
+        let t = "Creo que deberíamos ir al viejo castillo antes de que se ponga el sol, \\C[2]rápido\\C[0].";
+        let r = repartir(t, 2, 40);
+        assert_eq!(r.len(), 2);
+        assert!(r.iter().all(|l| l.lines().all(|x| ancho_visible(x) <= 40)));
+        assert_eq!(r.join(" ").replace('\n', " "), t);
+        // Más texto que renglones: el último lleva saltos de línea.
+        let r = repartir(&"palabra ".repeat(30), 2, 30);
+        assert!(r[1].contains('\n'));
+        // Menos texto: renglones vacíos al final.
+        assert_eq!(repartir("Hola.", 3, 40), ["Hola.", "", ""]);
     }
 
     #[test]
