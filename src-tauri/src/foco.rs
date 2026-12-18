@@ -51,6 +51,36 @@ fn eficiencia(_: u32, _: bool) -> bool {
     false
 }
 
+/// CAZU v0.36: lo contrario del modo eficiencia, para el juego. Windows nunca le baja la
+/// velocidad ni el reloj (aunque la ventana pierda el foco o salga un aviso encima).
+#[cfg(windows)]
+pub fn sin_ahorro(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, ProcessPowerThrottling, SetProcessInformation, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        PROCESS_POWER_THROTTLING_EXECUTION_SPEED, PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION,
+        PROCESS_POWER_THROTTLING_STATE, PROCESS_SET_INFORMATION,
+    };
+    unsafe {
+        let h = OpenProcess(PROCESS_SET_INFORMATION, 0, pid);
+        if h.is_null() {
+            return false;
+        }
+        let st = PROCESS_POWER_THROTTLING_STATE {
+            Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+            ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION,
+            StateMask: 0,
+        };
+        let ok = SetProcessInformation(h, ProcessPowerThrottling, &st as *const _ as *const _, std::mem::size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32) != 0;
+        CloseHandle(h);
+        ok
+    }
+}
+#[cfg(not(windows))]
+pub fn sin_ahorro(_: u32) -> bool {
+    false
+}
+
 /// Pone en modo eficiencia los programas de la lista (menos el juego y REX).
 /// Devuelve los nombres de los programas afectados.
 pub fn activar(juego_pid: u32) -> Vec<String> {

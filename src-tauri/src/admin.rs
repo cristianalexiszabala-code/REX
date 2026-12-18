@@ -36,9 +36,23 @@ use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SH
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
 /// Lo único que el ayudante sabe hacer.
-pub const ACCIONES: &[&str] = &["servicios", "ram", "prioridad", "cpu"];
-/// Ajustes del procesador que se suben a 100 (alias de powercfg).
-const CPU: &[&str] = &["PROCTHROTTLEMIN", "CPMINCORES"];
+pub const ACCIONES: &[&str] = &["servicios", "ram", "prioridad", "cpu", "fondo"];
+/// Ajustes de energía que se ponen a tope mientras juegas: (subgrupo, alias de powercfg, valor).
+/// v0.36 2ª tanda: + preferencia de energía 0 (todo rendimiento), turbo «agresivo» y sin
+/// ahorro de energía en PCI Express (la gráfica dedicada no se duerme entre cuadros).
+const CPU: &[(&str, &str, u32)] = &[
+    ("SUB_PROCESSOR", "PROCTHROTTLEMIN", 100),
+    ("SUB_PROCESSOR", "CPMINCORES", 100),
+    ("SUB_PROCESSOR", "PERFEPP", 0),
+    ("SUB_PROCESSOR", "PERFBOOSTMODE", 2),
+    ("SUB_PCIEXPRESS", "ASPM", 0),
+];
+/// Servicios de segundo plano que Windows no necesita para jugar (acción «fondo», el usuario
+/// lo aceptó antes): telemetría, informes de errores, mapas, actualizadores de Edge, Google y Adobe.
+const SERVICIOS_FONDO: &[&str] = &[
+    "DiagTrack", "WerSvc", "PcaSvc", "MapsBroker", "WMPNetworkSvc", "Fax", "edgeupdate", "edgeupdatem",
+    "gupdate", "gupdatem", "AdobeARMservice", "ClickToRunSvc",
+];
 /// Servicios que se pausan mientras juegas (si estaban encendidos).
 const SERVICIOS: &[&str] = &["WSearch", "SysMain", "DoSvc"];
 const SIN_VENTANA: u32 = 0x0800_0000;
@@ -52,21 +66,23 @@ fn w(s: &str) -> Vec<u16> {
 // ───────────── Lado de REX (sin administrador) ─────────────
 
 /// Abre el ayudante con el aviso UAC. No espera al juego: el ayudante lo vigila solo.
-pub fn lanzar(pid: u32) -> Result<(), String> {
+/// `fondo`: el usuario aceptó cerrar los programas de segundo plano.
+pub fn lanzar(pid: u32, fondo: bool) -> Result<(), String> {
     if ACTIVO.swap(true, Ordering::SeqCst) {
         return Err("el ayudante ya está trabajando para otro juego".into());
     }
-    let r = abrir(pid);
+    let r = abrir(pid, fondo);
     if r.is_err() {
         ACTIVO.store(false, Ordering::SeqCst);
     }
     r
 }
 
-fn abrir(pid: u32) -> Result<(), String> {
+fn abrir(pid: u32, fondo: bool) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let (verbo, archivo) = (w("runas"), w(&exe.to_string_lossy()));
-    let params = w(&format!("--rex-admin {pid} {}", ACCIONES.join(",")));
+    let acciones: Vec<&str> = ACCIONES.iter().copied().filter(|a| fondo || *a != "fondo").collect();
+    let params = w(&format!("--rex-admin {pid} {}", acciones.join(",")));
     unsafe {
         let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
         info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
@@ -133,6 +149,14 @@ fn trabajar(args: &[String]) -> Option<i32> {
             }
         }
     }
+    if acciones.contains(&"fondo") {
+        for s in SERVICIOS_FONDO {
+            if corriendo(s) && sc(&["stop", s]).is_some() {
+                antes.servicios.push(s.to_string());
+            }
+        }
+        cerrar_fondo(pid);
+    }
     if acciones.contains(&"cpu") {
         antes.cpu = cpu_a_tope();
     }
@@ -162,12 +186,14 @@ fn trabajar(args: &[String]) -> Option<i32> {
 fn volver(ruta: &PathBuf) {
     let Ok(b) = std::fs::read(ruta) else { return };
     let antes: Antes = serde_json::from_slice(&b).unwrap_or_default();
-    for s in antes.servicios.iter().filter(|s| SERVICIOS.contains(&s.as_str())) {
+    for s in antes.servicios.iter().filter(|s| SERVICIOS.contains(&s.as_str()) || SERVICIOS_FONDO.contains(&s.as_str())) {
         let _ = sc(&["start", s]);
     }
     if let Some((plan, ajustes)) = &antes.cpu {
-        for (a, ac, dc) in ajustes.iter().filter(|(a, ..)| CPU.contains(&a.as_str())) {
-            poner_cpu(plan, a, *ac, *dc);
+        for (a, ac, dc) in ajustes {
+            if let Some((sub, alias, _)) = ajuste(a) {
+                poner_cpu(plan, sub, alias, *ac, *dc);
+            }
         }
         let _ = powercfg(&["/setactive", plan]);
     }
@@ -180,28 +206,34 @@ fn powercfg(args: &[&str]) -> Option<String> {
 }
 /// Valor actual (con cargador, con batería). `/qh` también muestra los ajustes ocultos;
 /// los dos últimos «0x…» de la salida son esos valores, en cualquier idioma de Windows.
-fn valor_cpu(plan: &str, ajuste: &str) -> Option<(u32, u32)> {
-    let t = powercfg(&["/qh", plan, "SUB_PROCESSOR", ajuste])?;
+fn valor_cpu(plan: &str, sub: &str, ajuste: &str) -> Option<(u32, u32)> {
+    let t = powercfg(&["/qh", plan, sub, ajuste])?;
     let v: Vec<u32> = t
         .split_whitespace()
         .filter_map(|w| u32::from_str_radix(w.strip_prefix("0x")?, 16).ok())
         .collect();
     (v.len() >= 2).then(|| (v[v.len() - 2], v[v.len() - 1]))
 }
-fn poner_cpu(plan: &str, ajuste: &str, ac: u32, dc: u32) -> bool {
-    let ac_ok = powercfg(&["/setacvalueindex", plan, "SUB_PROCESSOR", ajuste, &ac.to_string()]).is_some();
-    let dc_ok = powercfg(&["/setdcvalueindex", plan, "SUB_PROCESSOR", ajuste, &dc.to_string()]).is_some();
+fn poner_cpu(plan: &str, sub: &str, ajuste: &str, ac: u32, dc: u32) -> bool {
+    let ac_ok = powercfg(&["/setacvalueindex", plan, sub, ajuste, &ac.to_string()]).is_some();
+    let dc_ok = powercfg(&["/setdcvalueindex", plan, sub, ajuste, &dc.to_string()]).is_some();
     ac_ok && dc_ok
 }
-/// Sube los ajustes del procesador a 100 en el plan activo y devuelve lo de antes.
+/// «SUBGRUPO/ALIAS» guardado → la entrada de CPU (solo esas se pueden tocar). Acepta el
+/// formato de la 1ª tanda («ALIAS» solo, del procesador).
+fn ajuste(clave: &str) -> Option<&'static (&'static str, &'static str, u32)> {
+    let (sub, alias) = clave.split_once('/').unwrap_or(("SUB_PROCESSOR", clave));
+    CPU.iter().find(|(s, a, _)| *s == sub && *a == alias)
+}
+/// Pone los ajustes de energía a tope en el plan activo y devuelve lo de antes.
 fn cpu_a_tope() -> Option<(String, Vec<(String, u32, u32)>)> {
     let texto = powercfg(&["/getactivescheme"])?;
     let plan = texto.split_whitespace().find(|p| p.len() == 36 && p.matches('-').count() == 4)?.to_string();
     let mut hecho = Vec::new();
-    for a in CPU {
-        if let Some((ac, dc)) = valor_cpu(&plan, a) {
-            if poner_cpu(&plan, a, 100, 100) {
-                hecho.push((a.to_string(), ac, dc));
+    for (sub, a, v) in CPU {
+        if let Some((ac, dc)) = valor_cpu(&plan, sub, a) {
+            if poner_cpu(&plan, sub, a, *v, *v) {
+                hecho.push((format!("{sub}/{a}"), ac, dc));
             }
         }
     }
@@ -220,13 +252,47 @@ fn corriendo(servicio: &str) -> bool {
 
 fn prioridad_alta(pid: u32) -> bool {
     unsafe {
-        let h = OpenProcess(PROCESS_SET_INFORMATION, 0, pid);
+        let h = OpenProcess(PROCESS_SET_INFORMATION | windows_sys::Win32::System::Threading::PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if h.is_null() {
             return false;
         }
         let ok = SetPriorityClass(h, HIGH_PRIORITY_CLASS) != 0;
+        // v0.36 2ª tanda: la gráfica también atiende antes al juego (prioridad de GPU «alta»;
+        // nunca «tiempo real»). La función está en gdi32 sin cabecera: se busca a mano.
+        type Gpu = unsafe extern "system" fn(HANDLE, i32) -> i32;
+        let gdi = windows_sys::Win32::System::LibraryLoader::LoadLibraryW(w("gdi32.dll").as_ptr());
+        if !gdi.is_null() {
+            if let Some(f) = GetProcAddress(gdi, b"D3DKMTSetProcessSchedulingPriorityClass\0".as_ptr()) {
+                let f: Gpu = std::mem::transmute(f);
+                f(h, 4); // D3DKMT_SCHEDULINGPRIORITYCLASS_HIGH
+            }
+        }
         CloseHandle(h);
         ok
+    }
+}
+
+/// Cierra los programas de segundo plano de la lista de modo_juego::FONDO (de cualquier
+/// usuario, por eso aquí con administrador), menos los que tengan ventana abierta o sean el juego.
+fn cerrar_fondo(juego: u32) {
+    use sysinfo::{ProcessesToUpdate, System};
+    use windows_sys::Win32::System::Threading::{TerminateProcess, PROCESS_TERMINATE};
+    let Ok(mut sys) = System::new() else { return };
+    sys.refresh_processes(ProcessesToUpdate::All, true);
+    let con_ventana: std::collections::HashSet<String> =
+        crate::modo_juego::apps_abiertas().into_iter().filter(|a| !a.es_fondo()).map(|a| a.exe()).collect();
+    for (pid, p) in sys.processes() {
+        let exe = p.name().to_string_lossy().to_lowercase();
+        if pid.as_u32() == juego || con_ventana.contains(&exe) || !crate::modo_juego::FONDO.iter().any(|(e, _)| *e == exe) {
+            continue;
+        }
+        unsafe {
+            let h = OpenProcess(PROCESS_TERMINATE, 0, pid.as_u32());
+            if !h.is_null() {
+                TerminateProcess(h, 1);
+                CloseHandle(h);
+            }
+        }
     }
 }
 

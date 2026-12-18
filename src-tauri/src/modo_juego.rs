@@ -28,11 +28,46 @@ const LANZADORES: &[&str] = &[
     "gamingservices.exe", "rockstarlauncher.exe", "playnite.desktopapp.exe",
 ];
 
+/// CAZU v0.36 (2ª tanda): programas de segundo plano que Windows no necesita. Se ofrecen
+/// para cerrar (el usuario decide) solo si no tienen ninguna ventana abierta.
+/// (nombre del .exe en minúsculas, nombre que ve el usuario)
+pub const FONDO: &[(&str, &str)] = &[
+    ("onedrive.exe", "OneDrive"), ("phoneexperiencehost.exe", "Enlace móvil"), ("yourphone.exe", "Enlace móvil"),
+    ("widgets.exe", "Widgets"), ("widgetservice.exe", "Widgets"), ("msedge.exe", "Edge en segundo plano"),
+    ("ms-teams.exe", "Teams"), ("teams.exe", "Teams"), ("skype.exe", "Skype"), ("copilot.exe", "Copilot"),
+    ("cortana.exe", "Cortana"), ("gamebar.exe", "Xbox Game Bar"), ("gamebarftserver.exe", "Xbox Game Bar"),
+    ("adobearm.exe", "Actualizador de Adobe"), ("adobecollabsync.exe", "Adobe"), ("ccxprocess.exe", "Adobe Creative Cloud"),
+    ("creative cloud.exe", "Adobe Creative Cloud"), ("coresync.exe", "Adobe Creative Cloud"), ("adobeipcbroker.exe", "Adobe"),
+    ("googledrivefs.exe", "Google Drive"), ("dropbox.exe", "Dropbox"), ("megasync.exe", "MEGA"),
+    ("iclouddrive.exe", "iCloud"), ("icloudservices.exe", "iCloud"), ("jusched.exe", "Actualizador de Java"),
+    ("microsoft.photos.exe", "Fotos"), ("hxtsr.exe", "Correo de Windows"), ("hxoutlook.exe", "Correo de Windows"),
+    ("olk.exe", "Outlook"), ("spotify.exe", "Spotify"), ("discord.exe", "Discord"), ("slack.exe", "Slack"),
+    ("zoom.exe", "Zoom"), ("whatsapp.exe", "WhatsApp"), ("telegram.exe", "Telegram"), ("qbittorrent.exe", "qBittorrent"),
+    ("utorrent.exe", "uTorrent"), ("wallpaper32.exe", "Wallpaper Engine"), ("wallpaper64.exe", "Wallpaper Engine"),
+    ("googleupdate.exe", "Actualizador de Google"), ("msedgeupdate.exe", "Actualizador de Edge"),
+    ("microsoftedgeupdate.exe", "Actualizador de Edge"), ("officeclicktorun.exe", "Actualizador de Office"),
+    ("grammarly.desktop.exe", "Grammarly"), ("searchapp.exe", "Búsqueda de Windows (se vuelve a abrir sola)"),
+];
+
 #[derive(Serialize, Clone)]
 pub struct App {
     nombre: String,
     titulo: String,
     pids: Vec<u32>,
+    /// Programa de segundo plano (sin ventana): se cierra directamente, no hay nada que guardar.
+    #[serde(default)]
+    fondo: bool,
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+impl App {
+    pub fn es_fondo(&self) -> bool {
+        self.fondo
+    }
+    /// Nombre del .exe en minúsculas.
+    pub fn exe(&self) -> String {
+        format!("{}.exe", self.nombre.to_lowercase())
+    }
 }
 
 #[derive(Serialize)]
@@ -172,10 +207,23 @@ fn listar(excluir: &[u32]) -> Vec<App> {
             continue;
         }
         let nombre = exe.trim_end_matches(".exe").trim_end_matches(".EXE").to_string();
-        let a = por_nombre.entry(nombre.to_lowercase()).or_insert_with(|| App { nombre, titulo: titulo.clone(), pids: vec![] });
+        let a = por_nombre.entry(nombre.to_lowercase()).or_insert_with(|| App { nombre, titulo: titulo.clone(), pids: vec![], fondo: false });
         if !a.pids.contains(&pid) {
             a.pids.push(pid);
         }
+    }
+    // Programas de fondo conocidos que no tienen ninguna ventana abierta (del usuario o no).
+    let con_ventana: HashSet<String> = por_nombre.keys().cloned().collect();
+    for (pid, p) in sys.processes() {
+        let pid = pid.as_u32();
+        let exe = p.name().to_string_lossy().to_lowercase();
+        let Some((_, bonito)) = FONDO.iter().find(|(e, _)| *e == exe) else { continue };
+        let tallo = exe.trim_end_matches(".exe").to_string();
+        if mios.contains(&pid) || excluir.contains(&pid) || con_ventana.contains(&tallo) {
+            continue;
+        }
+        let a = por_nombre.entry(tallo.clone()).or_insert_with(|| App { nombre: tallo, titulo: bonito.to_string(), pids: vec![], fondo: true });
+        a.pids.push(pid);
     }
     por_nombre.into_values().collect()
 }
@@ -186,7 +234,7 @@ pub fn apps_abiertas() -> Vec<App> {
     if let Ok(mut l) = LISTADOS.lock() {
         for a in &v {
             for p in &a.pids {
-                l.insert(*p, a.nombre.clone());
+                l.insert(*p, (a.nombre.clone(), a.fondo));
             }
         }
     }
@@ -195,7 +243,7 @@ pub fn apps_abiertas() -> Vec<App> {
 
 /// PIDs que REX enseñó en la lista (con su nombre). Solo esos se pueden cerrar o forzar:
 /// así nunca se cierra un PID cualquiera, aunque la app ya se haya ido a la bandeja.
-static LISTADOS: LazyLock<Mutex<HashMap<u32, String>>> = LazyLock::new(Default::default);
+static LISTADOS: LazyLock<Mutex<HashMap<u32, (String, bool)>>> = LazyLock::new(Default::default);
 
 /// Los de `pids` que siguen vivos con el mismo nombre (por si Windows reutilizó el número).
 fn vivos(sys: &mut System, pids: &[(u32, String)]) -> Vec<(u32, String)> {
@@ -220,7 +268,7 @@ pub async fn apps_cerrar(pids: Vec<u32>, forzar: bool) -> Result<Cierre, String>
     let objetivo: Vec<(u32, String)> = pids
         .iter()
         .filter(|p| !mios.contains(p))
-        .filter_map(|p| Some((*p, conocidos.get(p)?.clone())))
+        .filter_map(|p| Some((*p, conocidos.get(p)?.0.clone())))
         .filter(|(_, n)| !protegido(&format!("{n}.exe")))
         .collect();
     let objetivo = vivos(&mut sys, &objetivo);
@@ -228,25 +276,26 @@ pub async fn apps_cerrar(pids: Vec<u32>, forzar: bool) -> Result<Cierre, String>
         return Ok(Cierre { cerradas: vec![], siguen: vec![] });
     }
     let set: HashSet<u32> = objetivo.iter().map(|(p, _)| *p).collect();
+    // Los de segundo plano no tienen ventana ni nada que guardar: se cierran directamente.
+    let de_fondo: HashSet<u32> = set.iter().copied().filter(|p| conocidos.get(p).is_some_and(|c| c.1)).collect();
     #[cfg(not(windows))]
-    let _ = (forzar, &set);
+    let _ = (forzar, &set, &de_fondo);
     #[cfg(windows)]
     unsafe {
         use windows_sys::Win32::Foundation::CloseHandle;
         use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
         use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
-        if forzar {
-            for p in &set {
+        for (h, pid, _) in ventanas() {
+            if !forzar && set.contains(&pid) {
+                PostMessageW(h as _, WM_CLOSE, 0, 0);
+            }
+        }
+        for p in &set {
+            if forzar || de_fondo.contains(p) {
                 let h = OpenProcess(PROCESS_TERMINATE, 0, *p);
                 if !h.is_null() {
                     TerminateProcess(h, 1);
                     CloseHandle(h);
-                }
-            }
-        } else {
-            for (h, pid, _) in ventanas() {
-                if set.contains(&pid) {
-                    PostMessageW(h as _, WM_CLOSE, 0, 0);
                 }
             }
         }
@@ -262,10 +311,40 @@ pub async fn apps_cerrar(pids: Vec<u32>, forzar: bool) -> Result<Cierre, String>
     }
     let mut siguen: BTreeMap<String, App> = BTreeMap::new();
     for (p, n) in &quedan {
-        siguen.entry(n.clone()).or_insert_with(|| App { nombre: n.clone(), titulo: String::new(), pids: vec![] }).pids.push(*p);
+        siguen.entry(n.clone()).or_insert_with(|| App { nombre: n.clone(), titulo: String::new(), pids: vec![], fondo: de_fondo.contains(p) }).pids.push(*p);
     }
     let mut cerradas: Vec<String> = objetivo.iter().map(|(_, n)| n.clone()).filter(|n| !siguen.contains_key(n)).collect();
     cerradas.sort();
     cerradas.dedup();
     Ok(Cierre { cerradas, siguen: siguen.into_values().collect() })
 }
+
+// ───────────── Gráfica potente por juego (v0.36, 2ª tanda) ─────────────
+
+#[cfg(windows)]
+const GPU_PREF: &str = r"HKCU\Software\Microsoft\DirectX\UserGpuPreferences";
+
+#[cfg(windows)]
+fn reg(args: &[&str]) -> bool {
+    use std::os::windows::process::CommandExt;
+    std::process::Command::new("reg").args(args).creation_flags(0x0800_0000).output().is_ok_and(|o| o.status.success())
+}
+
+/// Pide a Windows la gráfica de alto rendimiento para este juego (lo que hace Configuración >
+/// Pantalla > Gráficos). En portátiles con dos gráficas el juego deja de usar la integrada.
+/// Si el usuario ya eligió algo para ese juego, no se toca. Devuelve true si REX lo puso
+/// (entonces hay que quitarlo con `gpu_volver` al cerrar el juego).
+#[cfg(windows)]
+pub fn gpu_potente(exe: &str) -> bool {
+    !reg(&["query", GPU_PREF, "/v", exe]) && reg(&["add", GPU_PREF, "/v", exe, "/t", "REG_SZ", "/d", "GpuPreference=2;", "/f"])
+}
+#[cfg(windows)]
+pub fn gpu_volver(exe: &str) {
+    reg(&["delete", GPU_PREF, "/v", exe, "/f"]);
+}
+#[cfg(not(windows))]
+pub fn gpu_potente(_: &str) -> bool {
+    false
+}
+#[cfg(not(windows))]
+pub fn gpu_volver(_: &str) {}

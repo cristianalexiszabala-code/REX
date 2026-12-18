@@ -321,16 +321,17 @@ fn prioridad_alta(_: &std::process::Child) -> bool {
 
 /// Abre el juego con el perfil elegido. Avisa con el evento "juego-cerrado" al terminar.
 #[tauri::command]
-pub async fn juego_lanzar(app: AppHandle, id: String) -> Result<Vec<String>, String> {
-    lanzar_con(app, id, true).await
+/// `cerrar_fondo` (v0.36): el usuario aceptó cerrar los programas de segundo plano (Extremo).
+pub async fn juego_lanzar(app: AppHandle, id: String, cerrar_fondo: Option<bool>) -> Result<Vec<String>, String> {
+    lanzar_con(app, id, true, cerrar_fondo.unwrap_or(false)).await
 }
 
 /// Desde el teléfono: igual, pero el perfil «extremo» no pide administrador (va como «máximo»).
 pub async fn juego_lanzar_movil(app: AppHandle, id: String) -> Result<Vec<String>, String> {
-    lanzar_con(app, id, false).await
+    lanzar_con(app, id, false, false).await
 }
 
-async fn lanzar_con(app: AppHandle, id: String, admin_permitido: bool) -> Result<Vec<String>, String> {
+async fn lanzar_con(app: AppHandle, id: String, admin_permitido: bool, cerrar_fondo: bool) -> Result<Vec<String>, String> {
     let juego = biblioteca::leer(&app)?
         .into_iter()
         .find(|j| j.id == id)
@@ -348,7 +349,7 @@ async fn lanzar_con(app: AppHandle, id: String, admin_permitido: bool) -> Result
     {
         return Err("Ese juego ya está abierto".into());
     }
-    let r = lanzar(app, id.clone(), juego, exe, admin_permitido).await;
+    let r = lanzar(app, id.clone(), juego, exe, admin_permitido, cerrar_fondo).await;
     if r.is_err() {
         if let Ok(mut a) = ABIERTOS.lock() {
             a.remove(&id);
@@ -363,6 +364,7 @@ async fn lanzar(
     juego: biblioteca::Juego,
     exe: String,
     admin_permitido: bool,
+    cerrar_fondo: bool,
 ) -> Result<Vec<String>, String> {
     let perfil = juego.acelerador.as_str();
     let mut diario = vec![format!("Perfil del acelerador: {perfil}")];
@@ -403,6 +405,12 @@ async fn lanzar(
             }
         });
     }
+    // CAZU v0.36: gráfica de alto rendimiento para el juego, antes de abrirlo (se lee al arrancar).
+    let gpu_puesta = es_maximo && crate::modo_juego::gpu_potente(&exe);
+    if gpu_puesta {
+        diario.push("Gráfica: este juego usa la de alto rendimiento".into());
+    }
+    let exe_gpu = exe.clone();
     let deshacer_tr = move |app: &AppHandle| {
         if pause_traduccion {
             app.state::<crate::traduccion::Control>()
@@ -421,6 +429,9 @@ async fn lanzar(
             if en_maximo {
                 bajar_de_maximo(&app);
             }
+            if gpu_puesta {
+                crate::modo_juego::gpu_volver(&exe_gpu);
+            }
             deshacer_tr(&app);
             return Err(e);
         }
@@ -430,6 +441,9 @@ async fn lanzar(
         Err(e) => {
             if en_maximo {
                 bajar_de_maximo(&app);
+            }
+            if gpu_puesta {
+                crate::modo_juego::gpu_volver(&exe_gpu);
             }
             deshacer_tr(&app);
             return Err(format!("No se pudo abrir el juego: {e}"));
@@ -447,6 +461,11 @@ async fn lanzar(
         });
     }
     let foco = perfil != "normal";
+    // CAZU v0.36: Windows nunca le baja la velocidad al juego, y en máximo/extremo usa la
+    // gráfica potente (portátiles con dos gráficas; se quita al cerrar si la puso REX).
+    if foco && crate::foco::sin_ahorro(hijo.id()) {
+        diario.push("Juego: Windows no le bajará la velocidad aunque pierda el foco".into());
+    }
     if foco {
         let n = crate::foco::activar(hijo.id());
         diario.push(if n.is_empty() {
@@ -464,7 +483,7 @@ async fn lanzar(
         if n > 0 {
             diario.push(format!("RAM: {n} programas de fondo soltaron unos {mb} MB que no usaban"));
         }
-        diario.push(ayudante_admin(juego_pid, admin_permitido).await);
+        diario.push(ayudante_admin(juego_pid, admin_permitido, cerrar_fondo).await);
     }
     diario.extend(crate::optimizar::tecnologias_al_jugar(&juego.tecnologias, &carpeta));
     let diario_inicio = diario.clone();
@@ -494,6 +513,9 @@ async fn lanzar(
                         .into()
                 }
             });
+        }
+        if gpu_puesta {
+            crate::modo_juego::gpu_volver(&exe_gpu);
         }
         if foco {
             let n = crate::foco::desactivar();
@@ -532,23 +554,23 @@ async fn lanzar(
 
 /// CAZU v0.35: perfil «extremo». Abre el ayudante de administrador (admin.rs) con el
 /// aviso UAC; él solo deshace todo al cerrarse el juego, aunque REX se cierre antes.
-async fn ayudante_admin(pid: u32, permitido: bool) -> String {
+async fn ayudante_admin(pid: u32, permitido: bool, fondo: bool) -> String {
     if !permitido {
         return "Extremo: el permiso de administrador solo se pide desde el PC; este juego va en Máximo".into();
     }
     #[cfg(windows)]
     {
-        let r = tauri::async_runtime::spawn_blocking(move || crate::admin::lanzar(pid))
+        let r = tauri::async_runtime::spawn_blocking(move || crate::admin::lanzar(pid, fondo))
             .await
             .unwrap_or_else(|e| Err(e.to_string()));
         match r {
-            Ok(()) => "Extremo (administrador): servicios pesados en pausa, RAM en espera liberada, procesador sin bajar de velocidad y prioridad alta. Todo vuelve al cerrar el juego".into(),
+            Ok(()) => "Extremo (administrador): servicios pesados en pausa, RAM en espera liberada, procesador y gráfica a tope (turbo agresivo, sin ahorro en PCI Express) y prioridad alta de CPU y GPU. Todo vuelve al cerrar el juego".into(),
             Err(e) => format!("Extremo: {e}; este juego va en Máximo"),
         }
     }
     #[cfg(not(windows))]
     {
-        let _ = pid;
+        let _ = (pid, fondo);
         "Extremo: el ayudante de administrador solo existe en Windows; este juego va en Máximo".into()
     }
 }
