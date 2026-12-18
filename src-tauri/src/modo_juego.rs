@@ -145,7 +145,7 @@ fn vaciar(_: u32) -> bool {
     false
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ram_liberar() -> String {
     let (n, mb) = liberar_ram(&[]);
     if n == 0 {
@@ -228,7 +228,7 @@ fn listar(excluir: &[u32]) -> Vec<App> {
     por_nombre.into_values().collect()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn apps_abiertas() -> Vec<App> {
     let v = listar(&[]);
     if let Ok(mut l) = LISTADOS.lock() {

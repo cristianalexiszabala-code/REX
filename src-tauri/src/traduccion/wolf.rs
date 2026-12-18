@@ -348,7 +348,7 @@ impl Juego {
                 fs::create_dir_all(res.parent().unwrap()).map_err(|e| e.to_string())?;
                 fs::copy(self.raiz.join(&rel), &res).map_err(|e| format!("No pude guardar el original de {}: {e}", rel.display()))?;
             }
-            fs::write(self.raiz.join(&rel), out).map_err(|e| format!("No pude escribir {}: {e} (¿el juego está abierto?)", rel.display()))?;
+            super::escribir_seguro(&self.raiz.join(&rel), out).map_err(|e| format!("No pude escribir {}: {e} (¿el juego está abierto?)", rel.display()))?;
         }
         if hechos == 0 {
             return Err("No hay textos traducidos en la memoria para este juego: primero pulsa Traducir.".into());

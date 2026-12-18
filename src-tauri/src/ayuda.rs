@@ -11,7 +11,7 @@ use tauri::AppHandle;
 const REPO_POR_DEFECTO: &str = "cristianalexiszabala-code/REX";
 
 /// Datos del sistema + lo que manda la interfaz (página, juego, últimos errores), ya limpio.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ayuda_informe(extra: String) -> String {
     let mut s = String::from("## Informe de REX («Algo no funciona»)\n\n");
     s += &format!("- REX: {}\n", env!("CARGO_PKG_VERSION"));

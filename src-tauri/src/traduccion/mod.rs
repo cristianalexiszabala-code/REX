@@ -32,6 +32,18 @@ use std::sync::{Arc, LazyLock, Mutex as StdMutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
+/// Escritura segura de archivos del juego: escribe «<nombre>.rex-tmp» y luego lo renombra encima.
+/// Si REX se cierra o se va la luz a mitad, el archivo original queda entero.
+pub(crate) fn escribir_seguro(destino: &Path, datos: impl AsRef<[u8]>) -> std::io::Result<()> {
+    let mut nombre = destino.file_name().unwrap_or_default().to_os_string();
+    nombre.push(".rex-tmp");
+    let tmp = destino.with_file_name(nombre);
+    fs::write(&tmp, datos)?;
+    fs::rename(&tmp, destino).inspect_err(|_| {
+        let _ = fs::remove_file(&tmp);
+    })
+}
+
 pub struct Control {
     pub cancelar: AtomicBool,
     pub pausa: AtomicBool,

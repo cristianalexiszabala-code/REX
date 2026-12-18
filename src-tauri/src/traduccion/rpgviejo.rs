@@ -259,7 +259,7 @@ impl Juego {
                 nuevo.push_str(&linea);
                 nuevo.push('\n');
             }
-            fs::write(&txt, nuevo).map_err(|e| e.to_string())?;
+            super::escribir_seguro(&txt, nuevo).map_err(|e| e.to_string())?;
         }
         let salida = dir.join("_salida");
         let _ = fs::remove_dir_all(&salida);

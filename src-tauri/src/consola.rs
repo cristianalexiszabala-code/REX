@@ -36,7 +36,7 @@ fn archivo(id: &str) -> String {
     if cfg!(windows) { format!("{id}_libretro.dll") } else { format!("{id}_libretro.so") }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn consola_nucleos(app: AppHandle) -> Result<Vec<Nucleo>, String> {
     let dir = carpeta(&app, "nucleos")?;
     Ok(NUCLEOS.iter().map(|&(id, consola, extensiones, bios)| Nucleo {

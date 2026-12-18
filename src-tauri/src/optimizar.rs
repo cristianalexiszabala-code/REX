@@ -795,7 +795,7 @@ pub struct Herramientas {
     lossless: Option<String>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn herramientas_estado() -> Herramientas {
     Herramientas { magpie: buscar_magpie().map(|p| p.display().to_string()), lossless: buscar_lossless().map(|p| p.display().to_string()) }
 }

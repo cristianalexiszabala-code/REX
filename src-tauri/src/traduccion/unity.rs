@@ -180,7 +180,7 @@ impl Juego {
     }
     fn guardar_lista(&self, v: &Value) -> R<()> {
         fs::create_dir_all(self.raiz.join(RESPALDO)).map_err(|e| e.to_string())?;
-        fs::write(self.raiz.join(LISTA), serde_json::to_string_pretty(v).unwrap()).map_err(|e| e.to_string())
+        super::escribir_seguro(&self.raiz.join(LISTA), serde_json::to_string_pretty(v).unwrap()).map_err(|e| e.to_string())
     }
     fn anotar(v: &mut Value, que: &str, rel: &str) {
         let a = v[que].as_array_mut().unwrap();
@@ -225,7 +225,7 @@ impl Juego {
             fs::create_dir_all(destino.parent().unwrap()).map_err(|e| e.to_string())?;
             let mut b = Vec::new();
             f.read_to_end(&mut b).map_err(|e| e.to_string())?;
-            fs::write(&destino, b).map_err(|e| format!("No pude escribir {}: {e} (¿el juego está abierto?)", destino.display()))?;
+            super::escribir_seguro(&destino, b).map_err(|e| format!("No pude escribir {}: {e} (¿el juego está abierto?)", destino.display()))?;
         }
         Ok(())
     }
@@ -275,7 +275,7 @@ impl Juego {
             Self::anotar(&mut v, "archivos", CONFIG);
         }
         fs::create_dir_all(p.parent().unwrap()).map_err(|e| e.to_string())?;
-        fs::write(&p, ini).map_err(|e| format!("No pude escribir la configuración de XUnity: {e}"))?;
+        super::escribir_seguro(&p, ini).map_err(|e| format!("No pude escribir la configuración de XUnity: {e}"))?;
         self.guardar_lista(&v)
     }
 
@@ -341,7 +341,7 @@ impl Juego {
         self.respaldar(&mut v, &rel)?;
         self.guardar_lista(&v)?;
         fs::create_dir_all(p.parent().unwrap()).map_err(|e| e.to_string())?;
-        fs::write(&p, txt).map_err(|e| format!("No pude escribir {rel}: {e} (cierra el juego)"))?;
+        super::escribir_seguro(&p, txt).map_err(|e| format!("No pude escribir {rel}: {e} (cierra el juego)"))?;
         Ok(n)
     }
 
