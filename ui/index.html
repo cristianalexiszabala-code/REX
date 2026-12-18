@@ -113,7 +113,7 @@
               <button data-p="normal"><b>Normal</b><small>Solo abre el juego y cuenta el tiempo.</small></button>
               <button data-p="equilibrado"><b>Equilibrado</b><small>Saca la IA de la GPU y da prioridad alta al juego.</small></button>
               <button data-p="maximo"><b>Máximo</b><small>Lo anterior + plan de energía «Alto rendimiento». Todo se deshace al cerrar el juego.</small></button>
-              <button data-p="extremo"><b>Extremo</b><small>Lo anterior + pide permiso de administrador: pausa servicios pesados, libera RAM en espera si falta y prioridad alta. Todo vuelve al cerrar el juego.</small></button>
+              <button data-p="extremo"><b>Extremo</b><small>Lo anterior + pide permiso de administrador: pausa servicios pesados, libera la RAM, procesador a tope, prioridad alta y te ofrece cerrar las demás apps. Todo vuelve al cerrar el juego.</small></button>
             </div>
             <div class="botones" style="margin-top:18px">
               <button class="boton grande" id="detJugar">▶ Jugar</button>
@@ -308,6 +308,8 @@
             <button class="boton" id="optAplicar" hidden>⚡ Optimizar ahora</button>
             <button class="boton sec" id="optRevisar">🔄 Revisar otra vez</button>
             <button class="boton sec" id="optDeshacer" hidden>↺ Deshacer optimización</button>
+            <button class="boton sec" id="optRam" title="Los programas de fondo sueltan la RAM que no usan. No cierra nada.">🧹 Liberar RAM</button>
+            <button class="boton sec" id="optCerrar" title="Cierra todo menos REX, el juego y los lanzadores. Te avisa antes.">✖ Cerrar las demás apps</button>
           </div>
           <h2 style="margin-top:18px">Reescalado y más FPS en tu equipo</h2>
           <p class="ayuda">Solo se marcan con ✓ las que funcionan con tu gráfica. Para cada juego, abre su ficha en la Biblioteca y verás cuál le conviene.</p>

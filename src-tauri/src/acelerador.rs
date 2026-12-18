@@ -456,7 +456,15 @@ async fn lanzar(
         });
     }
     if perfil == "extremo" {
-        diario.push(ayudante_admin(hijo.id(), admin_permitido).await);
+        // CAZU v0.36: primero los programas de fondo sueltan la RAM que no usan (sin admin).
+        let juego_pid = hijo.id();
+        let (n, mb) = tauri::async_runtime::spawn_blocking(move || crate::modo_juego::liberar_ram(&[juego_pid]))
+            .await
+            .unwrap_or((0, 0));
+        if n > 0 {
+            diario.push(format!("RAM: {n} programas de fondo soltaron unos {mb} MB que no usaban"));
+        }
+        diario.push(ayudante_admin(juego_pid, admin_permitido).await);
     }
     diario.extend(crate::optimizar::tecnologias_al_jugar(&juego.tecnologias, &carpeta));
     let diario_inicio = diario.clone();
@@ -534,7 +542,7 @@ async fn ayudante_admin(pid: u32, permitido: bool) -> String {
             .await
             .unwrap_or_else(|e| Err(e.to_string()));
         match r {
-            Ok(()) => "Extremo (administrador): servicios pesados en pausa, RAM en espera liberada si hace falta y prioridad alta. Todo vuelve al cerrar el juego".into(),
+            Ok(()) => "Extremo (administrador): servicios pesados en pausa, RAM en espera liberada, procesador sin bajar de velocidad y prioridad alta. Todo vuelve al cerrar el juego".into(),
             Err(e) => format!("Extremo: {e}; este juego va en Máximo"),
         }
     }
