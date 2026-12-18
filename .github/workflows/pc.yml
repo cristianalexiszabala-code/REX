@@ -40,8 +40,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: |
+            src-tauri
+            rex-consola
       - run: npm ci
+      - name: Armar rex-consola (va dentro del instalador; las pruebas lo necesitan)
+        run: cargo build --release --manifest-path rex-consola/Cargo.toml
       - name: Pruebas
         run: cargo test --locked
         working-directory: src-tauri
@@ -74,8 +78,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: |
+            src-tauri
+            rex-consola
       - run: npm ci
+      - name: Armar rex-consola (va dentro del instalador; las pruebas lo necesitan)
+        run: cargo build --release --manifest-path rex-consola/Cargo.toml
       - name: Pruebas
         run: cargo test --locked
         working-directory: src-tauri
@@ -111,7 +119,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: |
+            src-tauri
+            rex-consola
       - run: npm ci
       - name: Armar la app de Mac (.dmg)
         run: npm run build -- --bundles dmg
