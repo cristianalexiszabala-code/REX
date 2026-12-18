@@ -23,14 +23,21 @@ function base(dir) {
 }
 
 async function pedir(ruta, cuerpo, opciones = {}) {
-  const r = await fetch(PC.base + ruta, {
+  let r;
+  try { r = await fetch(PC.base + ruta, {
     method: cuerpo === undefined ? "GET" : "POST",
     headers: { "Content-Type": "application/json", ...(PC.llave ? { Authorization: "Bearer " + PC.llave } : {}) },
     body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
     signal: opciones.signal ?? AbortSignal.timeout(opciones.tiempo ?? 15000),
-  });
+  }); } catch (e) {
+    // Mensajes claros en vez de "Failed to fetch".
+    if (e?.name === "AbortError" && opciones.signal) throw e;
+    throw e?.name === "TimeoutError" ? "El PC tardó mucho en responder. ¿REX sigue abierto en el PC?"
+      : "No llego al PC. Revisa que el teléfono y el PC estén en el mismo Wi-Fi y que REX esté abierto.";
+  }
   if (r.status === 401 && PC.llave) { olvidarPC("El PC ya no reconoce este teléfono. Vuelve a emparejar."); throw "sin permiso"; }
-  const j = await r.json();
+  let j;
+  try { j = await r.json(); } catch { throw `El PC respondió algo raro (${r.status}). ¿REX del PC y del teléfono son la misma versión?`; }
   if (j.error) throw j.error;
   return j;
 }
@@ -170,12 +177,59 @@ function abrirEventos() {
     if (PC !== pc || fuente) return;
     fuente = new EventSource(PC.base + "/api/eventos?boleto=" + encodeURIComponent(boleto));
     conectarEventos();
-  }).catch(() => setTimeout(() => PC && !document.hidden && abrirEventos(), (reintento = Math.min(reintento * 2, 15000))));
+  }).catch(() => { fallo(); setTimeout(() => PC && !document.hidden && abrirEventos(), (reintento = Math.min(reintento * 2, 15000))); });
 }
+/* Si el PC cambió de dirección (el router le dio otra IP), la app lo vuelve a encontrar sola. */
+let fallos = 0, buscando = false;
+function fallo() { if (++fallos === 3) reencontrarPC(); }
+async function reencontrarPC(avisar) {
+  if (!TAURI || buscando || !PC?.nombre) return false;
+  buscando = true;
+  try {
+    const r = await TAURI.core.invoke("buscar_pc");
+    const p = (r.encontrados || []).find(x => x.pc === PC.nombre);
+    if (p && p.base !== PC.base) {
+      PC.base = p.base; localStorage.setItem("rex.pc", JSON.stringify(PC));
+      aviso("✓ Tu PC cambió de dirección y ya lo encontré"); reintento = 1000; abrirEventos(); refrescar();
+      return true;
+    }
+    if (avisar) aviso(p ? "Tu PC está en la misma dirección" : "No encontré tu PC en este Wi-Fi", !p);
+    return !!p;
+  } catch { return false; } finally { buscando = false; }
+}
+// Al volver el Wi-Fi se reconecta al momento (antes esperaba hasta 15 s).
+addEventListener("online", () => { if (PC?.llave && !document.hidden) { reintento = 1000; abrirEventos(); refrescar(); } });
+addEventListener("offline", () => PC && estadoPC(false));
+
+/* Revisar la conexión: tocar el nombre del PC arriba. */
+async function probarConexion() {
+  if (!PC?.llave) return;
+  const fila = (ok, t, ayuda = "") => `<p>${ok ? "✅" : "❌"} ${t}${!ok && ayuda ? `<br><small class="ayuda">${ayuda}</small>` : ""}</p>`;
+  let html = fila(navigator.onLine, "El teléfono tiene red", "Activa el Wi-Fi.");
+  const tiempos = []; let hola = null;
+  for (let i = 0; i < 3; i++) {
+    const t0 = performance.now();
+    try { hola = await pedir("/api/hola", undefined, { tiempo: 4000 }); tiempos.push(performance.now() - t0); } catch { break; }
+  }
+  const ms = tiempos.length ? Math.round(tiempos.reduce((a, b) => a + b) / tiempos.length) : 0;
+  html += fila(!!hola, hola ? `El PC «${esc(hola.pc)}» responde (REX ${esc(hola.version || "?")})` : "El PC responde",
+    "En el PC: REX abierto y Ajustes › Teléfono encendido. Mismo Wi-Fi (no la red de invitados).");
+  if (hola) html += fila(ms < 150, `Velocidad: ${ms} ms`, "El Wi-Fi está lento: acércate al router o usa la red de 5 GHz.");
+  let llave = false; try { await pedir("/api/boleto", {}, { tiempo: 4000 }); llave = true; } catch {}
+  if (hola) html += fila(llave, "El PC reconoce este teléfono", "Vuelve a emparejar con el PIN.");
+  html += fila(fuente?.readyState === 1, "Avisos en vivo (progreso, juego abierto)", "Se reconectan solos; toca «Reconectar».");
+  hoja(`<h2>📶 Conexión con el PC</h2><p class="ayuda">${esc(PC.base.replace("http://", ""))}</p>${html}
+    <div class="fila"><button class="b primario" data-a="reconectar">↻ Reconectar</button>${TAURI ? '<button class="b" data-a="buscar">🔎 Buscar mi PC</button>' : ""}<button class="b" data-a="probar">Probar otra vez</button></div>`, async a => {
+    if (a === "reconectar") { reintento = 1000; fallos = 0; abrirEventos(); refrescar(); aviso("Reconectando…"); }
+    if (a === "buscar") await reencontrarPC(true);
+    if (a === "probar") probarConexion();
+  });
+}
+$("#pcNombre").addEventListener("click", probarConexion);
 function conectarEventos() {
-  fuente.onopen = () => { reintento = 1000; estadoPC(true); };
+  fuente.onopen = () => { reintento = 1000; fallos = 0; estadoPC(true); };
   fuente.onerror = () => {
-    estadoPC(false); cerrarEventos();
+    estadoPC(false); cerrarEventos(); fallo();
     setTimeout(() => PC && !document.hidden && abrirEventos(), (reintento = Math.min(reintento * 2, 15000)));
   };
   const en = (n, f) => fuente.addEventListener(n, e => { try { f(JSON.parse(e.data)); } catch {} });

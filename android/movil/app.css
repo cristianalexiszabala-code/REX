@@ -194,3 +194,6 @@ dialog.hoja .tarjeta { border-radius: var(--radius) var(--radius) 0 0; padding: 
 .flot { width: 44px; height: 44px; border-radius: 50%; border: 1px solid #ffffff33; background: #000a; color: #fff; font-size: 18px; cursor: pointer; touch-action: manipulation; }
 .flot:active { transform: scale(.92); }
 body.jugando #fondo { display: none; }
+/* Ajustes de pantalla del juego (🖥 en el visor) */
+.hoja h3 { font-size: 13px; margin: 12px 0 6px; opacity: .75; font-weight: 600; }
+#juegoMarco { transition: transform .2s; }

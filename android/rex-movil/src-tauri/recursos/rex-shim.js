@@ -76,6 +76,29 @@
   };
   ["pointerdown", "touchend", "keydown"].forEach(e => addEventListener(e, despertar, { capture: true, passive: true }));
 
+  /* ---- pantalla: Estirar (sin bordes negros) y Píxeles nítidos ----
+     Solo toca los lienzos del juego (MV: GameCanvas/GameVideo, MZ: gameCanvas/gameVideo,
+     EasyRPG: canvas). En MV/MZ además se corrige dónde cae cada toque al estirar. */
+  let estirado = false;
+  const LIENZOS = "canvas#GameCanvas,canvas#UpperCanvas,video#GameVideo,canvas#gameCanvas,video#gameVideo,canvas#canvas";
+  const vista = (d, intento = 0) => {
+    // MZ carga el motor después: si Graphics aún no existe, se reintenta (hasta ~10 s).
+    if (!window.Graphics && d.ajuste === "estirar" && intento < 20) setTimeout(() => vista(d, intento + 1), 500);
+    estirado = d.ajuste === "estirar";
+    let st = document.getElementById("rex-vista");
+    if (!st) { st = document.createElement("style"); st.id = "rex-vista"; (document.head || document.documentElement).appendChild(st); }
+    st.textContent = (estirado ? `${LIENZOS}{position:fixed!important;inset:0!important;margin:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important}` : "")
+      + (d.nitido ? `${LIENZOS}{image-rendering:pixelated!important}` : "");
+    const G = window.Graphics;
+    if (G && typeof G.pageToCanvasX === "function" && !G.__rexToques) {
+      G.__rexToques = true;
+      const px = G.pageToCanvasX, py = G.pageToCanvasY;
+      const lienzo = g => g._canvas || g._renderer?.view;
+      G.pageToCanvasX = function (x) { const c = lienzo(this); if (!estirado || !c) return px.call(this, x); const r = c.getBoundingClientRect(); return Math.round((x - scrollX - r.left) * this._width / r.width); };
+      G.pageToCanvasY = function (y) { const c = lienzo(this); if (!estirado || !c) return py.call(this, y); const r = c.getBoundingClientRect(); return Math.round((y - scrollY - r.top) * this._height / r.height); };
+    }
+  };
+
   /* ---- órdenes de REX (botones flotantes) ---- */
   addEventListener("message", e => {
     const d = e.data;
@@ -98,6 +121,7 @@
       try { window.Howler?.mute?.(true); } catch {}
       document.querySelectorAll("audio,video").forEach(m => { if (!m.paused) { m.dataset.rexPausa = "1"; m.pause(); } });
     }
+    if (d.op === "vista") vista(d);
     if (d.op === "seguir") {
       despertar();
       try { window.Howler?.mute?.(false); } catch {}
