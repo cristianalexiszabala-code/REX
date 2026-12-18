@@ -52,7 +52,8 @@ const PERFILES_BASE = {
   "Una mano": [B("pal", "palanca", 74, 74, 150), B("a", "boton", 26, 78, 76, "ok", "A"), B("b", "boton", 12, 66, 60, "cancelar", "B"), B("menu", "boton", 8, 9, 40, "cancelar", "☰", "cuadro")],
   "Palanca": [B("pal", "palanca", 16, 74, 160), B("a", "boton", 88, 72, 74, "ok", "A"), B("b", "boton", 78, 85, 62, "cancelar", "B"), B("x", "boton", 78, 60, 52, "shift", "X"),
     B("menu", "boton", 92, 9, 40, "cancelar", "☰", "cuadro")],
-  "Novela visual": [B("ok", "boton", 90, 84, 66, "ok", "▶"), B("auto", "boton", 76, 90, 46, "a", "Auto", "pildora"), B("saltar", "boton", 62, 90, 46, "ctrl", "Saltar", "pildora"),
+  // En columna a la derecha: así no tapan la caja de texto y caben en la franja del celular acostado.
+  "Novela visual": [B("ok", "boton", 89, 87, 66, "ok", "▶"), B("auto", "boton", 89, 72, 46, "a", "Auto", "pildora"), B("saltar", "boton", 89, 60, 46, "ctrl", "Saltar", "pildora"),
     B("menu", "boton", 92, 9, 40, "cancelar", "☰", "cuadro")],
   "Solo cruceta": [B("cruz", "cruceta", 15, 76, 150), B("a", "boton", 88, 78, 70, "ok", "A")]
 };
@@ -127,6 +128,12 @@ const CSS = `
 /* teclado */
 .rxmd-tec{position:absolute;left:0;right:0;bottom:0;pointer-events:auto;background:rgba(10,7,18,.93);border-top:1px solid rgba(255,255,255,.14);padding:8px 6px calc(8px + env(safe-area-inset-bottom));display:grid;gap:6px;transform:translateY(105%);transition:transform .25s cubic-bezier(.2,.8,.2,1)}
 .rxmd-tec.ver{transform:none}
+/* dentro del visor de REX la pastilla sobra: sus opciones están en el botón ⋯ del visor */
+.rxmd.en-visor .rxmd-pill{display:none}.rxmd.en-visor .rxmd-menu{top:calc(8px + env(safe-area-inset-top));left:calc(48px + env(safe-area-inset-left))}
+/* celular acostado: paneles y teclado más bajitos para que el juego se siga viendo */
+@media (orientation:landscape) and (max-height:500px){
+  .rxmd .rxmd-menu{width:min(340px,calc(100% - 16px))}.rxmd .rxmd-panel{padding:10px;gap:8px;font-size:13px}
+  .rxmd .rxmd-tec{gap:4px;padding-top:5px;padding-bottom:calc(5px + env(safe-area-inset-bottom))}.rxmd .rxmd-tec button{min-height:32px;font-size:14px}}
 .rxmd-tec .f{display:flex;gap:5px;justify-content:center}
 .rxmd-tec button{flex:1 1 0;max-width:56px;min-height:42px;border-radius:9px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.09);color:#fff;font:600 16px system-ui,sans-serif;padding:0}
 .rxmd-tec button.anch{max-width:none;flex:2 1 0;font-size:13px}.rxmd-tec button.esp{flex:6 1 0;max-width:none}
@@ -174,24 +181,54 @@ function montar() {
   raiz.append(capa, pill, avisoEl); document.body.append(raiz);
   pill.addEventListener("click", e => { const b = e.target.closest("[data-p]"); if (!b) return; vibrar(6);
     if (b.dataset.p === "menu") abrirMenu(); else if (b.dataset.p === "sig") siguiente(); else teclado(); });
+  // Dentro del visor de REX (iframe) el botón ⋯ del visor ya tiene estas opciones.
+  if (root.parent !== root && J.id) raiz.classList.add("en-visor");
   aplicarEstilo(); dibujar(); vigilar();
 }
+// El juego cambia de tamaño su lienzo al cargar o al girar: si cambian las franjas, se recolocan los botones.
+function vigilarZona() { if (raiz && !editando && W() > H()) { const b = bandas(), f = b ? b.izq + "," + b.der : ""; if (f !== vigilarZona.firma) dibujar(); } }
 function aplicarEstilo() { raiz.dataset.estilo = cfg.estilo; raiz.style.setProperty("--op", cfg.opacidad); }
 const W = () => raiz.clientWidth, H = () => raiz.clientHeight;
 const escalaPantalla = () => Math.max(.7, Math.min(1.35, Math.min(W(), H()) / 400)) * cfg.escala;
 
+// Celular acostado: si el juego deja franjas negras a los lados, los botones se meten ahí y no lo tapan.
+function zonaJuego() {
+  let m = null, a = 0;
+  document.querySelectorAll("canvas,video").forEach(e => { const r = e.getBoundingClientRect(); if (r.width * r.height > a) { a = r.width * r.height; m = r; } });
+  return m && a > W() * H() * .2 ? m : null;
+}
+function bandas() {
+  if (editando || W() <= H()) return null;
+  const r = zonaJuego(), c = capa.getBoundingClientRect(); if (!r) return null;
+  return { izq: Math.max(0, r.left - c.left), der: Math.max(0, c.right - r.right) };
+}
 function dibujar() {
   capa.replaceChildren(); soltarTodo();
-  const sp = escalaPantalla();
+  const sp = escalaPantalla(), bd = bandas(), w = W();
+  vigilarZona.firma = bd ? bd.izq + "," + bd.der : "";
+  // Cada lado (izquierda / derecha) se mueve en grupo a su franja, encogido igual (hasta 60 %), sin que se pisen.
+  const grupo = {};
+  if (bd) perfil().forEach(c => {
+    const x = (cfg.zurdo ? 100 - c.x : c.x) * w / 100, a = c.t * sp * (c.forma === "pildora" ? 1.7 : 1), lado = x < w / 2 ? "izq" : "der";
+    const g = grupo[lado] || (grupo[lado] = { min: Infinity, max: -Infinity });
+    g.min = Math.min(g.min, x - a / 2); g.max = Math.max(g.max, x + a / 2);
+  });
+  for (const lado in grupo) {
+    const g = grupo[lado], franja = bd[lado], f = Math.min(1, (franja - 12) / (g.max - g.min));
+    if (franja < 60 || f < .6) { delete grupo[lado]; continue; }
+    g.f = f; g.c = (g.min + g.max) / 2; g.dest = lado === "izq" ? franja / 2 : w - franja / 2;
+  }
   perfil().forEach(c => {
-    const s = Math.round(c.t * sp), x = cfg.zurdo ? 100 - c.x : c.x;
+    let s = Math.round(c.t * sp), x = cfg.zurdo ? 100 - c.x : c.x;
+    const k = c.forma === "pildora" ? 1.7 : 1, g = bd && grupo[x < 50 ? "izq" : "der"];
+    if (g) { s = Math.round(s * g.f); x = (g.dest + (x * w / 100 - g.c) * g.f) / w * 100; }
     let el;
     if (c.tipo === "cruceta") {
       el = h("div", "rxmd-c rxmd-cruz", '<i class="v"></i><i class="h"></i><b class="u">▲</b><b class="d">▼</b><b class="l">◀</b><b class="r">▶</b>');
       el.style.setProperty("--s", s + "px");
     } else if (c.tipo === "palanca") el = h("div", "rxmd-c rxmd-pal", "<u></u>");
     else { el = h("div", "rxmd-c rxmd-b " + (c.forma || "circulo"), esc(c.txt || "")); el.style.fontSize = Math.round(s * (c.forma === "pildora" ? .26 : .34)) + "px"; }
-    const ancho = c.forma === "pildora" ? s * 1.7 : s;
+    const ancho = s * k;
     el.style.width = ancho + "px"; el.style.height = s + "px"; el.style.left = x + "%"; el.style.top = c.y + "%";
     el.dataset.id = c.id; c._el = el; capa.append(el);
     conectar(el, c);
@@ -251,6 +288,7 @@ function vigilar() {
   addEventListener("pointerdown", e => { if (e.pointerType === "touch" && raiz.classList.contains("oculto") && !editando) despierto(); }, true);
   addEventListener("blur", soltarTodo); document.addEventListener("visibilitychange", () => document.hidden && soltarTodo());
   addEventListener("resize", () => { clearTimeout(vigilar.t); vigilar.t = setTimeout(dibujar, 150); });
+  setInterval(vigilarZona, 1500);
   despierto();
 }
 function aviso(t) { avisoEl.textContent = t; avisoEl.classList.add("ver"); clearTimeout(aviso.t); aviso.t = setTimeout(() => avisoEl.classList.remove("ver"), 1600); }
@@ -293,6 +331,7 @@ function abrirMenu() {
 let barraEd, propEd;
 function editar() {
   if (editando) return terminar(); editando = true; soltarTodo(); cerrarMenu(); raiz.classList.remove("oculto", "quieto"); raiz.classList.add("editando");
+  dibujar(); // al editar se ven en su sitio real (sin meterlos en las franjas)
   // al editar se trabaja sobre una copia: "Cancelar" deja todo como estaba
   const copia = JSON.parse(JSON.stringify(perfil(), (k, v) => k === "_el" ? undefined : v));
   barraEd = h("div", "rxmd-panel rxmd-barra");
@@ -406,13 +445,13 @@ function escribir(k, especial) {
 /* ---------- API ---------- */
 root.RexMando = {
   mostrar() { montar(); raiz.classList.remove("oculto"); despierto(); }, ocultar() { montar(); raiz.classList.add("oculto"); },
-  editar() { montar(); editar(); }, teclado(v) { montar(); teclado(v); }, perfil(n) { montar(); if (n) usarPerfil(n); return nombrePerfil; },
+  editar() { montar(); editar(); }, menu() { montar(); abrirMenu(); }, siguiente() { montar(); siguiente(); }, teclado(v) { montar(); teclado(v); }, perfil(n) { montar(); if (n) usarPerfil(n); return nombrePerfil; },
   perfiles: () => Object.keys(cfg.perfiles), estilo(id) { montar(); if (id) { cfg.estilo = id; aplicarEstilo(); guardar(); } return cfg.estilo; },
   exportar: () => JSON.stringify(cfg, (k, v) => k === "_el" ? undefined : v),
   importar(j) { try { const o = typeof j === "string" ? JSON.parse(j) : j; Object.assign(cfg, o); guardar(); if (raiz) { aplicarEstilo(); dibujar(); } return true; } catch (e) { return false; } },
-  ESTILOS, TECLAS, version: "1.0.0"
+  ESTILOS, TECLAS, version: "1.1.0"
 };
-// La app de afuera (visor) puede mandar órdenes: {rex:true, op:'mando', accion:'editar'|'teclado'|'mostrar'|'ocultar'|'perfil', valor}
+// La app de afuera (visor) puede mandar órdenes: {rex:true, op:'mando', accion:'editar'|'menu'|'siguiente'|'teclado'|'mostrar'|'ocultar'|'perfil', valor}
 addEventListener("message", e => { const d = e.data; if (!d || d.rex !== true || d.op !== "mando" || e.source !== parent || !d.accion) return; const f = root.RexMando[d.accion]; if (typeof f === "function") f(d.valor); });
 // Solo en pantallas táctiles (en el PC no sale), salvo que la app lo pida.
 const tactil = matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0 || root.REX_MANDO_SIEMPRE;

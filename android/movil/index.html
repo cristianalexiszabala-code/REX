@@ -227,10 +227,14 @@
 <div id="visor" hidden>
   <iframe id="juegoMarco" title="Juego" allow="autoplay; fullscreen; gamepad"></iframe>
   <div id="visorBotones">
-    <button class="flot" data-v="menu" title="Menú de trucos de REX">⚡</button>
-    <button class="flot" data-v="mando" title="Editar los botones táctiles">🎮</button>
-    <button class="flot" data-v="atras" title="Atrás / menú del juego">↩</button>
-    <button class="flot" data-v="salir" title="Salir del juego">✕</button>
+    <button class="flot asa" data-v="abrir" title="Opciones de REX" aria-expanded="false">⋯</button>
+    <div class="visorMenu" role="menu">
+      <button data-v="menu" role="menuitem"><i>⚡</i>Trucos</button>
+      <button data-v="mando" role="menuitem"><i>🎮</i>Botones</button>
+      <button data-v="teclado" role="menuitem"><i>⌨</i>Teclado</button>
+      <button data-v="atras" role="menuitem"><i>↩</i>Atrás</button>
+      <button data-v="salir" role="menuitem" class="peligro"><i>✕</i>Salir</button>
+    </div>
   </div>
 </div>
 
