@@ -419,6 +419,7 @@ pub fn copia(save: &Path, archivo: &Path) -> Result<PathBuf, String> {
                 let datos = fs::read(archivo).map_err(|e| format!("No pude leer el guardado: {e}"))?;
                 std::io::Write::write_all(&mut f, &datos)
                     .map_err(|e| format!("No pude hacer la copia de seguridad: {e}"))?;
+                podar(&dir, &nombre, COPIAS_MAX);
                 return Ok(destino);
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
@@ -426,6 +427,29 @@ pub fn copia(save: &Path, archivo: &Path) -> Result<PathBuf, String> {
         }
     }
     Err("No pude hacer la copia de seguridad".into())
+}
+
+/// Copias que se guardan por partida; las más viejas se borran (antes crecían sin límite).
+pub const COPIAS_MAX: usize = 30;
+
+/// Deja solo las `max` copias más nuevas de `archivo` en `dir` (los nombres llevan la hora, así que ordenar = por fecha).
+pub fn podar(dir: &Path, archivo: &str, max: usize) {
+    let pre = format!("{archivo}.");
+    let mut v: Vec<PathBuf> = match fs::read_dir(dir) {
+        Ok(d) => d
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "bak") && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&pre)))
+            .collect(),
+        Err(_) => return,
+    };
+    if v.len() <= max {
+        return;
+    }
+    v.sort();
+    for p in &v[..v.len() - max] {
+        let _ = fs::remove_file(p);
+    }
 }
 
 /// La copia más reciente de un guardado.
@@ -447,6 +471,22 @@ pub fn ultima_copia(save: &Path, archivo: &str) -> Option<PathBuf> {
 mod pruebas {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn podar_deja_las_mas_nuevas() {
+        let dir = std::env::temp_dir().join(format!("rex_podar_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        for i in 0..5 {
+            fs::write(dir.join(format!("file1.rpgsave.{i:016}.bak")), b"x").unwrap();
+        }
+        fs::write(dir.join("file10.rpgsave.0000000000000000.bak"), b"x").unwrap();
+        podar(&dir, "file1.rpgsave", 2);
+        let mut q: Vec<String> = fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        q.sort();
+        assert_eq!(q, ["file1.rpgsave.0000000000000003.bak", "file1.rpgsave.0000000000000004.bak", "file10.rpgsave.0000000000000000.bak"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     fn guardado() -> Value {
         json!({

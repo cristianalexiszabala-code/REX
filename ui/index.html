@@ -70,14 +70,9 @@
             <div id="tarjetaOllama"><div class="esqueleto" style="width:60%"></div><div class="esqueleto"></div><div class="esqueleto" style="width:80%"></div></div>
           </div>
         </div>
-        <div class="tarjeta">
-          <h2>Qué hay en esta versión</h2>
-          <div class="pasos">
-            <div class="paso hecho"><b>1</b><span>Ventana nueva, 3 estilos y detector de motores</span></div>
-            <div class="paso"><b>2</b><span>Biblioteca de juegos y modo acelerador</span></div>
-            <div class="paso"><b>3</b><span>Traducción con Ollama, Gemini, Groq, Azure y sin IA</span></div>
-            <div class="paso"><b>4</b><span>Cheats por motor, mascota y modo que se adapta a ti</span></div>
-          </div>
+        <div class="tarjeta" id="iniNovedades">
+          <h2>Qué hay en esta versión <button class="boton sec mini" id="iniNovVer">Ver todas</button></h2>
+          <ul class="ini-nov" id="iniNovLista"><li class="ayuda">Las novedades salen de la versión publicada en GitHub.</li></ul>
         </div>
       </div>
 
@@ -153,7 +148,7 @@
             <h2>1 · Juego</h2>
             <div class="fila"><select class="entrada" id="trJuego"><option value="">Elige un juego…</option></select>
               <button class="boton sec" id="trCarpeta" title="Elegir otra carpeta">📁</button></div>
-            <div class="tr-info" id="trInfo"><p class="ayuda">Juegos RPG Maker MV y MZ, y AliceSoft (Evenicle y su saga, Rance…).</p></div>
+            <div class="tr-info" id="trInfo"><p class="ayuda">Elige un juego y REX te dice si lo puede traducir y con qué motor.</p></div>
             <button class="boton sec" id="trImportar" title="Catálogo .json del traductor AliceSoft de CAZU o de RuneTranslate">📥 Usar una traducción vieja (.json)</button>
 
             <h2 style="margin-top:18px">2 · Traductor</h2>
@@ -213,7 +208,7 @@
             <h2>1 · Juego</h2>
             <div class="fila"><select class="entrada" id="chJuego"><option value="">Elige un juego…</option></select>
               <button class="boton sec" id="chCarpeta" title="Elegir otra carpeta">📁</button></div>
-            <p class="ayuda" id="chMotor" style="margin:10px 0">REX detecta el motor y abre su paquete de cheats. Por ahora: RPG Maker MV y MZ, Planet Lust y Price for Freedom.</p>
+            <p class="ayuda" id="chMotor" style="margin:10px 0">REX detecta el motor y abre su paquete de cheats. Si el juego aún no tiene, te lo dice al elegirlo.</p>
             <h2 style="margin-top:14px">2 · Partida</h2>
             <div class="partidas" id="chPartidas"><p class="ayuda">Elige un juego para ver sus partidas guardadas.</p></div>
             <p class="ayuda aviso-cierra">⚠ Cierra el juego antes de guardar cambios. REX hace una copia de cada partida antes de tocarla.</p>
