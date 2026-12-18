@@ -88,7 +88,8 @@ pub fn detectar(raiz: &Path) -> Result<(String, PathBuf), String> {
     if hay("js/rpg_core.js") {
         return Ok(("rpgmaker-mv".into(), raiz.to_path_buf()));
     }
-    if hay("tyrano") || hay("data/system/Config.tjs") {
+    // Kirikiri (KAG) sin empaquetar también trae data/system/Config.tjs: Tyrano además tiene index.html.
+    if hay("tyrano") || (hay("data/system/Config.tjs") && hay_ci("index.html")) {
         return Ok(("tyrano".into(), raiz.to_path_buf()));
     }
     if hay_ci("rpg_rt.ldb") || hay_ci("rpg_rt.lmt") {
@@ -688,16 +689,30 @@ fn inyectar(html: &str, id: &str, motor: &str) -> String {
     // el motor lo carga main.js después, y SceneManager todavía no existía (error en v0.33.0).
     // Ahora van dentro de shim.js y se activan solos cuando el motor termina de cargar.
     let _ = es_rpg;
-    let pie = String::new();
+    let mut cab = cab;
+    if motor == "rpgmaker-2k" {
+        // EasyRPG guarda las partidas en una carpeta según ?game=. Sin eso, TODOS los juegos
+        // 2000/2003 compartían las mismas Save01.lsd. (Se cambia después de que shim.js leyó ?modo=.)
+        cab.push_str(&format!(r#"<script>history.replaceState(history.state,"",location.pathname+"?game={id}")</script>"#));
+    }
     let mut s = html.to_string();
-    match s.to_lowercase().find("<head>") {
-        Some(i) => s.insert_str(i + 6, &cab),
-        None => s.insert_str(0, &cab),
-    }
-    match s.to_lowercase().rfind("</body>") {
-        Some(i) => s.insert_str(i, &pie),
-        None => s.push_str(&pie),
-    }
+    // to_ascii_lowercase no cambia el largo (to_lowercase sí, con letras como «İ»).
+    let baja = s.to_ascii_lowercase();
+    let tras = |etiqueta: &str| {
+        let mut desde = 0;
+        while let Some(i) = baja[desde..].find(etiqueta).map(|i| i + desde) {
+            let sig = baja.as_bytes().get(i + etiqueta.len()).copied();
+            if matches!(sig, Some(b'>' | b' ' | b'\t' | b'\r' | b'\n')) {
+                return baja[i..].find('>').map(|f| i + f + 1);
+            }
+            desde = i + 1;
+        }
+        None
+    };
+    // Dentro de <head …>; si no hay, después de <html …> o del <!DOCTYPE>. Nunca antes del
+    // DOCTYPE: eso pone la página en "modo antiguo" y descuadra el juego.
+    let i = tras("<head").or_else(|| tras("<html")).or_else(|| tras("<!doctype")).unwrap_or(0);
+    s.insert_str(i, &cab);
     s
 }
 
@@ -782,7 +797,8 @@ fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<V
         return servir_archivo(&p, rel, req);
     }
     if let Some(m) = j.modulo.clone() {
-        if let Some(sub) = rel.strip_prefix("games/default/") {
+        let propia = format!("games/{}/", j.id);
+        if let Some(sub) = rel.strip_prefix("games/default/").or_else(|| rel.strip_prefix(propia.as_str())) {
             if sub == "index.json" {
                 let v = crate::easyrpg::indice(&j.web);
                 return respuesta(StatusCode::OK, tipo(sub), v.to_string().into_bytes());
@@ -825,14 +841,14 @@ fn servir_archivo(p: &Path, rel: &str, req: &Request<Vec<u8>>) -> Response<Vec<u
         .and_then(|v| {
             let (a, b) = v.split_once('-')?;
             let ini: u64 = a.parse().ok()?;
-            let fin: u64 = if b.is_empty() { (ini + 2 * 1024 * 1024).min(largo) - 1 } else { b.parse().ok()? };
+            let fin: u64 = if b.is_empty() { (ini + 2 * 1024 * 1024).min(largo).checked_sub(1)? } else { b.parse::<u64>().ok()?.min(largo.checked_sub(1)?) };
             (ini <= fin && fin < largo).then_some((ini, fin))
         });
     let mut b = Response::builder()
         .header(header::CONTENT_TYPE, tipo(rel))
         .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
         .header(header::ACCEPT_RANGES, "bytes")
-        .header(header::CACHE_CONTROL, "max-age=3600");
+        .header(header::CACHE_CONTROL, if tipo(rel).starts_with("text/") || tipo(rel).starts_with("application/json") { "no-cache" } else { "max-age=3600" });
     let cuerpo = match rango {
         Some((ini, fin)) => {
             let mut v = vec![0; (fin - ini + 1) as usize];
@@ -857,7 +873,7 @@ fn percent_decode(s: &str) -> String {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+            if let Some(v) = std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok()) {
                 out.push(v);
                 i += 3;
                 continue;
@@ -1002,5 +1018,34 @@ mod pruebas {
     #[test]
     fn decodifica_rutas() {
         assert_eq!(percent_decode("/a/img%20b/%C3%B1.png"), "/a/img b/ñ.png");
+        // Antes: panic al cortar «é» por la mitad.
+        assert_eq!(percent_decode("/a/%é.png"), "/a/%é.png");
+    }
+
+    #[test]
+    fn inyecta_sin_romper_doctype_ni_head_con_atributos() {
+        let h = inyectar("<!DOCTYPE html><html lang=\"ja\"><head lang=\"ja\"><title>İİ</title></head><body></body></html>", "abc", "html");
+        assert!(h.starts_with("<!DOCTYPE html><html lang=\"ja\"><head lang=\"ja\"><script src=\"/abc/__rex/shim.js\">"));
+        let h = inyectar("<!doctype html><header></header>", "abc", "html");
+        assert!(h.starts_with("<!doctype html><script"));
+    }
+
+    #[test]
+    fn easyrpg_partidas_por_juego() {
+        let h = inyectar("<html><head></head></html>", "f00", "rpgmaker-2k");
+        assert!(h.contains("?game=f00"));
+        assert!(h.find("shim.js").unwrap() < h.find("?game=").unwrap());
+        assert!(!inyectar("<html><head></head></html>", "f00", "rpgmaker-mv").contains("?game="));
+    }
+
+    #[test]
+    fn kirikiri_no_es_tyrano() {
+        let d = std::env::temp_dir().join(format!("rex_kag_{}", ahora()));
+        fs::create_dir_all(d.join("data/system")).unwrap();
+        fs::write(d.join("data/system/Config.tjs"), "").unwrap();
+        assert!(detectar(&d).map(|r| r.0 != "tyrano").unwrap_or(true));
+        fs::write(d.join("index.html"), "").unwrap();
+        assert_eq!(detectar(&d).unwrap().0, "tyrano");
+        let _ = fs::remove_dir_all(&d);
     }
 }
