@@ -16,6 +16,18 @@ pub struct EstadoMenu {
     motor: Option<&'static str>,
     instalado: bool,
     explica: String,
+    /// Solo RPG Maker con el menú puesto: si los cheats (velocidad, paredes, combates) se ponen solos al abrir el juego.
+    recordar: Option<bool>,
+}
+
+const CHEATS_JSON: &str = "REX_Menu_cheats.json";
+
+fn leer_recordados(plugins: &Path) -> Value {
+    std::fs::read_to_string(plugins.join(CHEATS_JSON))
+        .ok()
+        .and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok())
+        .filter(Value::is_object)
+        .unwrap_or_else(|| serde_json::json!({}))
 }
 
 enum Destino {
@@ -66,20 +78,27 @@ fn aviso_abierto(carpeta: &Path) -> &'static str {
 
 fn estado(carpeta: &Path) -> EstadoMenu {
     match destino(carpeta) {
-        Some(Destino::RpgMaker { plugins_js }) => EstadoMenu {
-            motor: Some("rpgmaker"),
-            instalado: plugins_js.parent().unwrap().join("plugins").join(format!("{NOMBRE}.js")).is_file(),
-            explica: "Tecla Insert o F7. Dinero, curar, subir nivel, objetos, variables (afecto, misiones), interruptores, velocidad x2/x3, atravesar paredes y quitar combates. El juego se pausa mientras está abierto.".into(),
-        },
+        Some(Destino::RpgMaker { plugins_js }) => {
+            let dir = plugins_js.parent().unwrap().join("plugins");
+            let instalado = dir.join(format!("{NOMBRE}.js")).is_file();
+            EstadoMenu {
+                motor: Some("rpgmaker"),
+                instalado,
+                recordar: instalado.then(|| leer_recordados(&dir)["recordar"] == true),
+                explica: "Tecla Insert o F7. Dinero, curar, subir nivel, objetos, variables (afecto, misiones), interruptores, velocidad x2/x3, atravesar paredes y quitar combates. El juego se pausa mientras está abierto.".into(),
+            }
+        }
         Some(Destino::RenPy { game }) => EstadoMenu {
             motor: Some("renpy"),
             instalado: game.join("zzz_rex_menu.rpy").is_file(),
             explica: "Lista con buscador de todas las variables del juego (afecto, dinero, días…) para subirlas o bajarlas, y activar o desactivar las de sí/no.".into(),
+            recordar: None,
         },
         None => EstadoMenu {
             motor: None,
             instalado: false,
             explica: "Este motor aún no tiene menú dentro del juego. Usa la pestaña Cheats para editar la partida guardada.".into(),
+            recordar: None,
         },
     }
 }
@@ -87,6 +106,29 @@ fn estado(carpeta: &Path) -> EstadoMenu {
 #[tauri::command]
 pub fn modmenu_estado(carpeta: String) -> EstadoMenu {
     estado(Path::new(&carpeta))
+}
+
+/// Interruptor de la ficha "Poner mis cheats al jugar": el menú lo lee al abrir el juego.
+/// Solo cambia `recordar`; los valores (velocidad, paredes, combates) los guarda el propio menú.
+#[tauri::command]
+pub fn modmenu_recordar(carpeta: String, recordar: bool) -> Result<String, String> {
+    let Some(Destino::RpgMaker { plugins_js }) = destino(Path::new(&carpeta)) else {
+        return Err("Recordar cheats solo está para RPG Maker MV/MZ por ahora".into());
+    };
+    let dir = plugins_js.parent().unwrap().join("plugins");
+    if !dir.join(format!("{NOMBRE}.js")).is_file() {
+        return Err("Primero instala el menú de trucos".into());
+    }
+    let mut v = leer_recordados(&dir);
+    v["recordar"] = Value::Bool(recordar);
+    let tmp = dir.join("REX_Menu_cheats.rextmp");
+    std::fs::write(&tmp, serde_json::to_vec_pretty(&v).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, dir.join(CHEATS_JSON)).map_err(|e| e.to_string())?;
+    Ok(if recordar {
+        "Listo: lo que actives en el menú (velocidad, paredes, combates) se pondrá solo al abrir el juego.".into()
+    } else {
+        "Listo: el juego empezará sin cheats puestos.".into()
+    })
 }
 
 pub fn modmenu_instalar_sync(carpeta: String) -> Result<String, String> {
@@ -128,6 +170,7 @@ pub fn modmenu_quitar_sync(carpeta: String) -> Result<String, String> {
             escribir_plugins(&plugins_js, &antes, &lista, &despues)?;
             let _ = std::fs::remove_file(plugins_js.parent().unwrap().join("plugins").join(format!("{NOMBRE}.js")));
             let _ = std::fs::remove_file(plugins_js.parent().unwrap().join("plugins").join("REX_Menu_tec.json"));
+            let _ = std::fs::remove_file(plugins_js.parent().unwrap().join("plugins").join(CHEATS_JSON));
             let _ = std::fs::remove_file(plugins_js.with_extension("js.rexbak"));
         }
         Destino::RenPy { game } => {
@@ -170,9 +213,16 @@ mod pruebas {
         let t = std::fs::read_to_string(d.join("js/plugins.js")).unwrap();
         assert!(t.contains("REX_Menu") && t.starts_with("// Generated") && t.trim_end().ends_with("];"));
         assert!(modmenu_estado(c.clone()).instalado);
+        assert_eq!(modmenu_estado(c.clone()).recordar, Some(false));
+        std::fs::write(d.join("js/plugins/REX_Menu_cheats.json"), r#"{"velocidad":3,"paredes":true}"#).unwrap();
+        modmenu_recordar(c.clone(), true).unwrap();
+        assert_eq!(modmenu_estado(c.clone()).recordar, Some(true));
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(d.join("js/plugins/REX_Menu_cheats.json")).unwrap()).unwrap();
+        assert_eq!(v["velocidad"], 3, "no debe borrar lo que guardó el menú");
         modmenu_quitar_sync(c.clone()).unwrap();
         assert_eq!(std::fs::read_to_string(d.join("js/plugins.js")).unwrap(), original);
         assert!(!d.join("js/plugins/REX_Menu.js").exists());
+        assert!(!d.join("js/plugins/REX_Menu_cheats.json").exists());
         let _ = std::fs::remove_dir_all(&d);
     }
 }

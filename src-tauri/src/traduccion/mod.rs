@@ -238,22 +238,71 @@ pub async fn traduccion_iniciar(
                     .state::<Control>()
                     .corriendo
                     .store(false, Ordering::SeqCst);
+                limpiar_barra(&self.0);
             }
         }
         let _g = Guardia(app2.clone());
         let r = trabajar(&app2, &carpeta, &cfg, &origen, &destino).await;
         if let Err(e) = r {
-            let _ = app2.emit(
-                "traduccion-progreso",
-                Progreso {
-                    mensaje: e,
-                    terminado: true,
-                    ..Default::default()
-                },
-            );
+            let p = Progreso {
+                mensaje: e,
+                terminado: true,
+                ..Default::default()
+            };
+            barra_tareas(&app2, &carpeta, &p);
+            let _ = app2.emit("traduccion-progreso", p);
         }
     });
     Ok(())
+}
+
+/// Barra de tareas de Windows: el icono de REX se llena mientras traduce. Al terminar, si REX
+/// no está delante (el usuario está jugando o en otra ventana), el icono parpadea y sale un
+/// aviso de Windows. Todo es local: no se envía nada a ningún sitio.
+fn barra_tareas(app: &AppHandle, carpeta: &str, p: &Progreso) {
+    use tauri::window::{ProgressBarState, ProgressBarStatus};
+    let Some(w) = app.get_webview_window("main") else { return };
+    if !p.terminado {
+        if p.total > 0 {
+            let pausa = app.state::<Control>().pausa.load(Ordering::SeqCst);
+            let _ = w.set_progress_bar(ProgressBarState {
+                status: Some(if pausa { ProgressBarStatus::Paused } else { ProgressBarStatus::Normal }),
+                progress: Some((p.hechas * 100 / p.total).min(100) as u64),
+            });
+        }
+        return;
+    }
+    limpiar_barra(app);
+    if w.is_focused().unwrap_or(true) {
+        return; // REX está delante: ya ve el aviso dentro de la app
+    }
+    let _ = w.request_user_attention(Some(tauri::UserAttentionType::Informational));
+    let juego = Path::new(carpeta)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "El juego".into());
+    let (titulo, cuerpo) = if p.total == 0 && p.hechas == 0 {
+        (format!("REX: {juego}"), p.mensaje.clone())
+    } else if p.fallidas > 0 {
+        (
+            format!("{juego} traducido con avisos"),
+            format!("{} de {} textos. Abre REX para ver los que fallaron.", p.hechas, p.total),
+        )
+    } else {
+        (format!("{juego} traducido"), "Listo para jugar. Ábrelo desde REX.".to_string())
+    };
+    use tauri_plugin_notification::NotificationExt;
+    let _ = app.notification().builder().title(titulo).body(cuerpo).show();
+}
+
+fn limpiar_barra(app: &AppHandle) {
+    use tauri::window::{ProgressBarState, ProgressBarStatus};
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.set_progress_bar(ProgressBarState {
+            status: Some(ProgressBarStatus::None),
+            progress: None,
+        });
+    }
 }
 
 async fn trabajar(
@@ -268,6 +317,7 @@ async fn trabajar(
     let control = app.state::<Control>();
     conectar_consola(app);
     traducir_juego(&juego, &mem, cfg, origen, destino, &control, |p| {
+        barra_tareas(app, carpeta, &p);
         let _ = app.emit("traduccion-progreso", p);
     })
     .await

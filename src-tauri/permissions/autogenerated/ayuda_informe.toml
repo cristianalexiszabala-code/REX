@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ayuda-informe"
+description = "Enables the ayuda_informe command without any pre-configured scope."
+commands.allow = ["ayuda_informe"]
+
+[[permission]]
+identifier = "deny-ayuda-informe"
+description = "Denies the ayuda_informe command without any pre-configured scope."
+commands.deny = ["ayuda_informe"]

@@ -61,7 +61,7 @@ struct Config {
 }
 
 /// "dueño/repositorio" de `ui/actualizar.json` (va dentro del .exe), o None si está apagado.
-fn repo(app: &AppHandle) -> Option<String> {
+pub(crate) fn repo(app: &AppHandle) -> Option<String> {
     let a = app.asset_resolver().get("actualizar.json".into())?;
     let c: Config = serde_json::from_slice(&a.bytes).ok()?;
     let r = c.repo.trim().to_string();
