@@ -103,7 +103,7 @@ const A = [
   { k: 'jg.portadaPropia', c: 'juegos', t: 'info', e: 'Imagen propia para un juego', html: '<p class="rxa-nota">En la biblioteca o en el inicio, pasa el cursor por una portada y pulsa el lápiz, o haz clic derecho, para poner la imagen que quieras.</p>' },
   { k: 'jg.forma', c: 'juegos', t: 'opciones', e: 'Forma de las portadas', def: 'vertical', ops: [['vertical', 'Vertical'], ['horizontal', 'Horizontal'], ['cuadrada', 'Cuadrada']] },
   { k: 'jg.tamano', c: 'juegos', t: 'deslizador', e: 'Tamaño de las portadas', def: 100, min: 70, max: 150, paso: 10, u: '%' },
-  { k: 'jg.orden', c: 'juegos', t: 'lista', e: 'Ordenar biblioteca por', def: 'reciente', ops: [['reciente', 'Jugado recientemente'], ['nombre', 'Nombre'], ['motor', 'Motor'], ['traduccion', 'Avance de traducción']] },
+  { k: 'jg.orden', c: 'juegos', t: 'lista', e: 'Ordenar biblioteca por', def: 'reciente', ops: [['reciente', 'Jugado recientemente'], ['nombre', 'Nombre'], ['motor', 'Motor'], ['tiempo', 'Más jugados']] },
   { k: 'jg.verMotor', c: 'juegos', t: 'interruptor', e: 'Mostrar el motor en la portada', def: true },
   { k: 'jg.acelerador', c: 'juegos', t: 'interruptor', e: 'Modo acelerador al abrir', d: 'Activa el acelerador por defecto en juegos nuevos.', def: false },
   // traducción
@@ -214,6 +214,9 @@ function tr(a, l) { const d = dic(l), x = d && d[a.k];
   const o = { e: a.e, d: a.d, ops: a.ops, txt: a.txt, html: a.html };
   if (x) { if (x[0]) o.e = x[0]; if (x[1] != null) o.d = x[1]; if (x[2] && a.ops) o.ops = a.ops.map((op, i) => Array.isArray(op) ? [op[0], x[2][i] || op[1]] : op); if (x[3]) o.txt = x[3]; if (x[4]) o.html = x[4]; }
   return o; }
+// Ajustes que aún no hacen nada: no se muestran hasta que funcionen (mejorador v0.36).
+const PENDIENTES = new Set('ui.barraTitulo fondo.segunJuego anim.chispas bt.vista son.hover voz.avisos voz.pais jg.portadaAuto jg.portadaPropia jg.forma jg.acelerador tr.idioma tr.motor tr.copia masc.tamano masc.consejos masc.fisica at.paleta at.modMenu at.ajustes at.perfil at.captura dt.estadisticas idioma.preguntar idioma.voz idioma.traducirA idioma.fecha idioma.temperatura idioma.numeros fondo.horario fondo.porPantalla anim.cursorEstela anim.confeti anim.parallax ini.consejos ini.estadisticas mon.activo mon.intervalo mon.overlay mon.posicion not.windows not.sonido not.noMolestar not.posicion not.actualizaciones ch.confirmar ch.copia ch.opacidad ch.tamano ch.posicion ch.pausar ch.favoritos acc.subtitulos acc.mando av.canal av.registro av.carpeta av.cache av.desarrollador av.inicioWindows av.bandeja ac.actualizar'.split(' '));
+A.forEach(a => { if (PENDIENTES.has(a.k)) a.oculto = true; });
 const DEF = {}; A.forEach(a => { if ('def' in a) DEF[a.k] = a.def; });
 const VISUALES = A.filter(a => a.vis).map(a => a.k);
 
@@ -267,6 +270,9 @@ function aplicar(v, ctx) {
   st.scrollBehavior = v['ui.desplazamiento'] ? 'smooth' : 'auto';
   Object.assign(h.dataset, { rxAvatar: v['ui.avatar'], rxHover: v['anim.hover'], rxFoco: v['acc.foco'] ? 'si' : 'no', rxEnlaces: v['acc.enlaces'] ? 'si' : 'no',
     rxScroll: v['ui.barraDesplazamiento'], rxCursor: v['acc.cursor'], rxReloj: v['ui.reloj'] ? 'si' : 'no', rxHora: v['idioma.hora'], rxIconos: v['ui.iconos'] });
+  api.v = v; // valores actuales: los leen integracion.js y app.js
+  if (v['jg.tamano'] && v['jg.tamano'] != 100) st.setProperty('--rx-portada', v['jg.tamano'] / 100); else st.removeProperty('--rx-portada');
+  h.dataset.rxMotor = v['jg.verMotor'] === false ? 'no' : 'si';
   h.lang = v['idioma.app'] || 'es';
   // Mantener sincronizado el módulo de idiomas de la app (traduce el resto de la interfaz).
   const RI = root.RexIdioma;
@@ -447,7 +453,7 @@ function montar(el, op) {
   raiz.innerHTML = `<nav class="rxa-lat"><h2>${U(L, 'titulo')} ${o.embebido ? '' : `<button class="rxa-cerrar" aria-label="${U(L, 'cerrar')}" data-rx-tip="${U(L, 'cerrarEsc')}"><svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2"><path d="M5 5l14 14M19 5L5 19"/></svg></button>`}</h2>
     <div class="rxa-bus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" placeholder="${U(L, 'buscar')}" aria-label="${U(L, 'buscar')}"></div>
     <span class="rxa-pil"></span>${CATS.map(([id, n, d]) => `<button class="rxa-cat" data-cat="${id}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${catNombre(L, id)}</button>`).join('')}</nav>
-    <div class="rxa-cont">${CATS.map(([id, n]) => `<section class="rxa-sec" data-sec="${id}"><h3>${catNombre(L, id)}<small data-rst="${id}">${U(L, 'restablecerSeccion')}</small></h3><div class="rxa-tarj">${A.filter(a => a.c === id).map(fila).join('')}</div></section>`).join('')}<p class="rxa-nada" hidden>${U(L, 'nada')}</p></div>`;
+    <div class="rxa-cont">${CATS.map(([id, n]) => `<section class="rxa-sec" data-sec="${id}"><h3>${catNombre(L, id)}<small data-rst="${id}">${U(L, 'restablecerSeccion')}</small></h3><div class="rxa-tarj">${A.filter(a => a.c === id && !a.oculto).map(fila).join('')}</div></section>`).join('')}<p class="rxa-nada" hidden>${U(L, 'nada')}</p></div>`;
   function fila(a0) {
     const a = Object.assign({}, a0, a2(a0)), ancha = a.t === 'fondos' || (a.t === 'info' && a.k !== 'ac.version');
     const busca = sinTilde([a.e, a.d, a0.e, a0.d, catNombre(L, a.c), catNombre('es', a.c)].filter(Boolean).join(' '));
@@ -519,11 +525,14 @@ function montar(el, op) {
   // acciones
   async function accion(n, btn) {
     if (o.acciones[n]) return o.acciones[n](v, btn);
+    if (n === 'novedades' && root.RexActualizaciones) { cerrar(); return root.RexActualizaciones.abrir(); }
     if (n === 'exportar') { const b = new Blob([JSON.stringify({ rex: 'ajustes', version: 1, valores: v }, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'REX_ajustes.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast(U(L, 'exportados')); }
     if (n === 'importar') { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = async () => { try { const d = JSON.parse(await i.files[0].text()); if (d.rex !== 'ajustes') throw 0; v = Object.assign({}, DEF, d.valores); A.forEach(a => pintarValor(a.k)); poner('_import', 1); toast(U(L, 'importados')); } catch (e) { toast(U(L, 'noEsArchivo')); } }; i.click(); }
     if (n === 'restablecer') { if (btn.dataset.seguro !== '1') { btn.dataset.seguro = '1'; const t0 = btn.textContent; btn.textContent = U(L, 'seguro'); setTimeout(() => { btn.dataset.seguro = ''; btn.textContent = t0; }, 3500); return; } v = Object.assign({}, DEF, { porFondo: {} }); A.forEach(a => pintarValor(a.k)); poner('_todo', 1); btn.dataset.seguro = ''; toast(U(L, 'todoRestablecido')); }
     if (n === 'fondoImagen' && o.fondo && o.fondo.imagen) { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = async () => { await o.fondo.imagen(i.files[0]); v['fondo.id'] = 'imagen'; pintarValor('fondo.id'); poner('fondo.id', 'imagen'); }; i.click(); }
   }
+  // Secciones que se quedaron sin ajustes visibles (PENDIENTES): fuera, también del menú lateral.
+  raiz.querySelectorAll('.rxa-sec').forEach(sec => { if (!sec.querySelector('.rxa-fila')) { raiz.querySelector(`.rxa-cat[data-cat="${sec.dataset.sec}"]`)?.remove(); sec.remove(); } });
   // navegación lateral con píldora animada
   const cont = raiz.querySelector('.rxa-cont'), pil = raiz.querySelector('.rxa-pil');
   function activar(id) {

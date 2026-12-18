@@ -635,3 +635,7 @@ body[data-avisos="arriba-der"] #avisos { bottom: auto; top: 24px; }
 :root:is([data-rx-calidad=baja],[data-rx-aceleracion=no],[data-rx-juego=si]) *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 :root:is([data-rx-calidad=baja],[data-rx-aceleracion=no],[data-rx-juego=si]) { --rx-panel: rgba(16,11,26,.9) !important; }
 :root:is([data-rx-calidad=baja],[data-rx-aceleracion=no],[data-rx-juego=si]) body { --panel: var(--panel-solid) !important; }
+/* Ajustes de Juegos (mejorador v0.36): tamaño de portadas y ocultar el motor */
+html[style*="--rx-portada"] .juegos { grid-template-columns: repeat(auto-fill, minmax(calc(190px * var(--rx-portada)), 1fr)); }
+html[data-rx-motor="no"] .juego:not(.jugando) .insignia { display: none; }
+.ini-nov { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 6px; }

@@ -18,7 +18,7 @@ function aviso(texto, color) {
   a.className = "aviso"; a.textContent = texto;
   if (color) a.style.borderLeftColor = color;
   $("#avisos").append(a);
-  setTimeout(() => { a.classList.add("sale"); setTimeout(() => a.remove(), 300); }, 3200);
+  setTimeout(() => { a.classList.add("sale"); setTimeout(() => a.remove(), 300); }, (+window.RexAjustes?.v?.["not.duracion"] || 3.2) * 1000);
 }
 
 /* ---------- navegación ---------- */
@@ -44,7 +44,7 @@ function aplicarPref() {
   $$(".tema[data-escena]").forEach(t => t.classList.toggle("activo", t.dataset.escena === PREF.escena));
   document.body.classList.toggle("escena", PREF.escena !== "estilo");
   $$("[data-pref]").forEach(s => s.classList.toggle("on", !!PREF[s.dataset.pref]));
-  $("#pildoraTema").textContent = "Tema: " + NOMBRE_TEMA[PREF.tema];
+  if (!window.pintarPildora?.()) $("#pildoraTema").textContent = "Tema: " + NOMBRE_TEMA[PREF.tema];
   requestAnimationFrame(() => { moverIndicador(); moverSegmento(); });
 }
 function tema(nombre) { PREF.tema = nombre; guardarPref(); aplicarPref(); }
@@ -162,7 +162,7 @@ function pintarBiblioteca() {
   llenarJuegosTr(); llenarJuegosCh();
   const q = $("#bibBuscar").value.toLowerCase();
   const lista = JUEGOS.filter(j => (j.nombre + " " + (j.motor || "")).toLowerCase().includes(q)).sort((a, b) =>
-    (b.favorito - a.favorito) || (orden === "nombre" ? a.nombre.localeCompare(b.nombre) :
+    (b.favorito - a.favorito) || (orden === "nombre" ? a.nombre.localeCompare(b.nombre) : orden === "motor" ? (a.motor || "~").localeCompare(b.motor || "~") || a.nombre.localeCompare(b.nombre) :
       orden === "tiempo" ? b.minutos_jugados - a.minutos_jugados : (b.ultima_vez || b.agregado) - (a.ultima_vez || a.agregado)));
   $("#numJuegos").hidden = !JUEGOS.length; $("#numJuegos").textContent = JUEGOS.length;
   $("#bibVacia").hidden = JUEGOS.length > 0;
@@ -761,8 +761,9 @@ function estrella5(x, y, r, ang = 0) {
 }
 function reloj() {
   const a = new Date();
-  $("#hora").textContent = a.toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
-  $("#fecha").textContent = a.toLocaleDateString("es", { weekday: "long", day: "numeric", month: "long" });
+  const l = document.documentElement.lang || "es";
+  $("#hora").textContent = a.toLocaleTimeString(l, { hour: "2-digit", minute: "2-digit" });
+  $("#fecha").textContent = a.toLocaleDateString(l, { weekday: "long", day: "numeric", month: "long" });
 }
 reloj(); setInterval(reloj, 10000);
 

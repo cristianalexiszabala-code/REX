@@ -57,6 +57,15 @@
     if (app?.perfil && id !== "propio") { app.perfil.prefs.fondo = idFondo(); app.guardar(); }
   }
   window.escena = elegirFondo;
+  // Píldora de arriba: el fondo que se ve ahora (antes decía el tema viejo). Clic = Ajustes.
+  window.pintarPildora = () => {
+    const p = $("#pildoraTema"); if (!p || !window.RexFondos) return false;
+    const id = window.RexAjustes?.v?.["fondo.id"] || (PREF.escena === "propio" ? "propio" : idFondo());
+    const f = RexFondos.lista.find(x => x.id === id);
+    p.textContent = "Fondo: " + (f ? f.nombre : id === "propio" || id === "imagen" ? "tu imagen" : id);
+    p.style.cursor = "pointer"; p.title = "Cambiar el fondo"; p.onclick = () => ir("ajustes");
+    return true;
+  };
   $$(".tema[data-escena]").forEach(t => (t.onclick = () => { elegirFondo(t.dataset.escena); aviso("Fondo: " + t.querySelector(".nombre").textContent.trim()); }));
   const temaViejo = window.tema;
   window.tema = n => { temaViejo(n); if (PREF.escena === "estilo") fondo?.cambiar(n); document.dispatchEvent(new Event("rex-tema-cambiado")); };
@@ -84,7 +93,7 @@
 
   /* Pausa: al minimizar, mientras juegas, o si la IA local traduce (comparte GPU con el juego). */
   let pausaIA = false;
-  const pausar = si => { if (!fondo) return; if (si) { fondo.pausar(); medio?.pause?.(); } else if (!jugando.size && PREF.fondo && PREF.anim) { if (PREF.escena === "propio" && medio) medio.play?.(); else fondo.reanudar(); } };
+  const pausar = si => { if (!fondo) return; const mj = window.RexAjustes?.v?.["rend.modoJuego"] || "pausar"; if (si && mj === "nada") return; if (si && mj === "lento") { fondo.fps?.(15); return; } if (!si) fondo.fps?.(+(window.RexAjustes?.v?.["rend.fps"]) || 60); if (si) { fondo.pausar(); medio?.pause?.(); } else if (!jugando.size && PREF.fondo && PREF.anim) { if (PREF.escena === "propio" && medio) medio.play?.(); else fondo.reanudar(); } };
   setInterval(() => { const ia = typeof trCorriendo !== "undefined" && trCorriendo && prov === "ollama"; if (ia !== pausaIA) { pausaIA = ia; pausar(ia); } }, 2000);
   if (TAURI?.window) { const w = TAURI.window.getCurrentWindow(); w.onResized(async () => { const m = await w.isMinimized(); pausar(m); m ? mochi?.pausar() : mochi?.reanudar(); }); }
 
@@ -119,7 +128,7 @@
     if (que === "juego-cerrado") { if (!jugando.size) { pausar(false); mochi?.reanudar(); } if (d.minutos) app?.registrar("minutos", d.minutos); }
     if (que === "traduccion-terminada") {
       app?.registrar("traduccion"); if (d.hechas) app?.registrar("textos", d.hechas);
-      app?.avisar(d.fallidas ? "Traducción terminada con avisos" : "Traducción terminada", { tipo: d.fallidas ? "aviso" : "ok", detalle: `${d.hechas} de ${d.total} textos`, dicho: d.fallidas ? "Terminé de traducir, pero algunas frases fallaron." : "Terminé de traducir." });
+      if (aj("tr.avisar", true)) app?.avisar(d.fallidas ? "Traducción terminada con avisos" : "Traducción terminada", { tipo: d.fallidas ? "aviso" : "ok", detalle: `${d.hechas} de ${d.total} textos`, dicho: d.fallidas ? "Terminé de traducir, pero algunas frases fallaron." : "Terminé de traducir." });
     }
     if (que === "cheat-guardado") { app?.registrar("cheat"); app?.registrar("guardado"); app?.avisar("Partida guardada", { tipo: "ok", detalle: `${d.cambios.length} cambio(s) · copia hecha`, voz: false }); }
   };
@@ -203,14 +212,16 @@
     const rp = 100 * s.ram_used_bytes / s.ram_total_bytes;
     monPoner("ram", rp, rp.toFixed(0) + " %", `${gb(s.ram_used_bytes)} de ${gb(s.ram_total_bytes)} GB`, 100, rp > 90);
     const t = s.temperatures.length ? Math.max(...s.temperatures.map(x => x.celsius)) : null;
-    monPoner("temp", t, t == null ? "n/d" : t.toFixed(0) + " °C", s.temperatures.map(x => x.label).join(", ") || "Windows no da este sensor", 105, t > 90);
+    const tMax = +aj("mon.alertaTemp", 90);
+    monPoner("temp", t, t == null ? "n/d" : t.toFixed(0) + " °C", s.temperatures.map(x => x.label).join(", ") || "Windows no da este sensor", 105, t > tMax);
+    if (t > tMax && Date.now() - (pintarMonitor.ult || 0) > 300000) { pintarMonitor.ult = Date.now(); aviso(`🌡 Temperatura alta: ${t.toFixed(0)} °C (tu límite es ${tMax} °C)`, "var(--bad)"); }
     $("#monNucleos").innerHTML = s.cpu_per_core.map((c, i) => `<i title="Hilo ${i + 1}: ${c.toFixed(0)} %" style="--v:${Math.min(100, c).toFixed(0)}%"></i>`).join("");
     const j = s.game;
     $("#monJuego").innerHTML = j ? `🎮 <b>Juego abierto</b> · CPU ${j.cpu_percent.toFixed(0)} % · RAM ${gb(j.ram_bytes)} GB${j.gpu_percent != null ? ` · GPU ${j.gpu_percent.toFixed(0)} %` : ""}`
       : "🎮 Abre un juego desde la Biblioteca para ver cuánto usa él solo.";
     $("#monBateria").textContent = s.battery ? (s.battery.plugged_in ? "🔌 Enchufado" : `🔋 ${s.battery.percent ?? "?"} %: con batería, la GPU rinde menos`) : "";
     const consejo = rp > 90 ? "La RAM está casi llena: cierra el navegador u otros programas antes de jugar."
-      : t > 90 ? "Temperatura alta: pon el portátil sobre una superficie dura y limpia sus rejillas."
+      : t > tMax ? "Temperatura alta: pon el portátil sobre una superficie dura y limpia sus rejillas."
       : g > 95 && s.cpu_percent < 50 ? "La GPU va al máximo: baja la resolución o usa reescalado (RSR o FSR) para ganar FPS."
       : s.cpu_percent > 90 ? "La CPU va al máximo: cierra programas en segundo plano." : "";
     $("#monConsejo").textContent = consejo ? "💡 " + consejo : "✓ Todo en orden.";
@@ -363,6 +374,8 @@
   function alCambiarAjuste(k, val) {
     if (k === "son.activos" && window.RexSonidos) { RexSonidos.activo = !!val; PREF.sonidos = !!val; guardarPref(); }
     else if (k === "son.volumen" && window.RexSonidos) RexSonidos.volumen = +val;
+    else if (k === "fondo.id") window.pintarPildora?.();
+    else if (k === "jg.orden") { const b = $(`#bibOrden button[data-o="${val}"]`); if (b) b.click(); else { orden = val; pintarBiblioteca(); } }
     else if (k === "masc.activa") { PREF.mascota = !!val; guardarPref(); aplicarPref(); }
     else if (k === "masc.personaje" && val) { PREF.mascotaTipo = val; guardarPref(); mochi?.setPersonaje(val); }
     else if (k.startsWith("voz.") && app?.perfil) { const c = k.slice(4); app.perfil.prefs.voz = Object.assign({}, app.perfil.prefs.voz, { [c]: val }); app.guardar(); }
@@ -371,6 +384,27 @@
     if (!window.RexAjustes) return;
     try { const v = await RexAjustes.cargar(app?.perfil?.id); RexAjustes.aplicar(v, { fondo }); } catch (e) { console.warn("ajustes", e); }
     try { await window.RexPortadas?.iniciar(); } catch (e) {}
+  }
+  // Ajustes «Ordenar biblioteca por» y «Al abrir REX, ir a» (mejorador v0.36).
+  function aj(k, d) { return window.RexAjustes?.v && k in RexAjustes.v ? RexAjustes.v[k] : d; }
+  function alArrancar() {
+    const o = aj("jg.orden", "reciente"), b = $(`#bibOrden button[data-o="${o}"]`);
+    if (b) b.click(); else { orden = o; pintarBiblioteca(); }
+    const a = aj("ini.abrirEn", "inicio"); if (a === "inicio") return;
+    ir("biblioteca");
+    if (a === "ultimo") { let n = 0; const abrir = () => { const u = JUEGOS.slice().sort((x, y) => (y.ultima_vez || 0) - (x.ultima_vez || 0))[0]; if (u) abrirDetalle(u.id); else if (++n < 10) setTimeout(abrir, 500); }; abrir(); }
+  }
+  // Tarjeta «Qué hay en esta versión» de Inicio: las notas reales de la versión instalada (antes era una lista fija).
+  async function novedadesInicio() {
+    const ul = $("#iniNovLista"); if (!ul) return;
+    $("#iniNovVer").onclick = () => window.RexActualizaciones?.abrir();
+    if (!TAURI) return;
+    try {
+      const r = await invoke("actualizacion_lista"), v = (r.versiones || []).find(x => x.es_actual);
+      const lineas = (v?.notas || "").split("\n").map(l => l.trim()).filter(l => /^[-*•]\s+/.test(l)).slice(0, 5).map(l => l.replace(/^[-*•]\s+/, "").replace(/\*\*|`/g, ""));
+      if (lineas.length) ul.innerHTML = lineas.map(l => `<li>${esc(l)}</li>`).join("");
+      if (v?.mas_nueva === false && (r.versiones || []).some(x => x.mas_nueva)) ul.insertAdjacentHTML("afterbegin", `<li><b>Hay una versión más nueva.</b> Pulsa «Ver todas».</li>`);
+    } catch (e) { /* sin internet: queda el texto de ayuda */ }
   }
   let ajustesAbiertos = false;
   async function abrirAjustes() {
@@ -530,7 +564,8 @@
     await iniciarAjustes();
     montarInicio();
     setTimeout(() => window.RexActualizar?.revisar({ version: VERSION, aviso }).catch(() => {}), 8000);
-    { const volver = sessionStorage.getItem("rex-pagina"); if (volver && volver !== "inicio" && document.getElementById("pag-" + volver)) ir(volver); }
+    { const volver = sessionStorage.getItem("rex-pagina"); if (volver && volver !== "inicio" && document.getElementById("pag-" + volver)) ir(volver); else alArrancar(); }
+    novedadesInicio(); window.pintarPildora?.();
     sessionStorage.setItem("rex-saludo", "1"); // un solo saludo por cada vez que se abre REX
   }
   $("#btnCentro").onclick = () => app?.abrirCentro();

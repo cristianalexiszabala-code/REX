@@ -56,7 +56,7 @@ I.en = {
   'jg.portadaAuto': ['Automatic covers', "Uses the game's logo or its Steam cover when online."],
   'jg.portadaPropia': ['Custom image for a game', '', null, null, '<p class="rxa-nota">In the library or on Home, hover a cover and click the pencil, or right-click, to set any image you want.</p>'],
   'jg.forma': ['Cover shape', '', ['Portrait', 'Landscape', 'Square']], 'jg.tamano': ['Cover size'],
-  'jg.orden': ['Sort library by', '', ['Recently played', 'Name', 'Engine', 'Translation progress']], 'jg.verMotor': ['Show the engine on the cover'],
+  'jg.orden': ['Sort library by', '', ['Recently played', 'Name', 'Engine', 'Most played']], 'jg.verMotor': ['Show the engine on the cover'],
   'jg.acelerador': ['Booster mode when opening', 'Turns the booster on by default for new games.'],
   'tr.idioma': ['Translate to', '', ['Spanish', 'English', 'Portuguese']], 'tr.motor': ['Translator', '', ['Local, offline', 'Local AI', 'Online']],
   'tr.copia': ['Back up before translating', 'A .bak of the original files is always kept.'], 'tr.avisar': ['Notify when done'],
