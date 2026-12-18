@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-streaming-cancelar-pin"
+description = "Enables the streaming_cancelar_pin command without any pre-configured scope."
+commands.allow = ["streaming_cancelar_pin"]
+
+[[permission]]
+identifier = "deny-streaming-cancelar-pin"
+description = "Denies the streaming_cancelar_pin command without any pre-configured scope."
+commands.deny = ["streaming_cancelar_pin"]

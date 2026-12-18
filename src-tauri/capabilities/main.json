@@ -21,6 +21,9 @@
     "allow-streaming-crear-cuenta",
     "allow-streaming-usar-cuenta",
     "allow-streaming-sincronizar",
+    "allow-streaming-pendientes",
+    "allow-streaming-pin-pc",
+    "allow-streaming-cancelar-pin",
     "allow-ui-traducir",
     "allow-seguridad-analizar",
     "allow-seguridad-defender",
@@ -88,7 +91,10 @@
     "allow-voz-decir",
     "allow-historial-listar",
     "allow-historial-deshacer",
-    "allow-que-falta"
+    "allow-que-falta",
+    "allow-consola-nucleos",
+    "allow-consola-bajar",
+    "allow-consola-jugar"
   ],
   "windows": [
     "main"
