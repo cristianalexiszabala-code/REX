@@ -70,7 +70,7 @@ fn fecha_de(m: &fs::Metadata) -> u64 {
         .unwrap_or(0)
 }
 
-#[tauri::command]
+#[tauri::command(async)] // fuera del hilo de la ventana: leer disco o procesos no la congela
 pub fn cheats_listar(carpeta: String) -> Result<ListaGuardados, String> {
     let (save, v) = match paquete(&carpeta)? {
         Paquete::RpgMaker(s, v) => (s, v),
@@ -318,7 +318,7 @@ pub fn cheats_ficha_guardar_sync(
 }
 
 /// Vuelve a poner la copia más reciente del guardado.
-#[tauri::command]
+#[tauri::command(async)] // fuera del hilo de la ventana: leer disco o procesos no la congela
 pub fn cheats_deshacer(app: tauri::AppHandle, carpeta: String, archivo: String) -> Result<String, String> {
     let save = match paquete(&carpeta)? {
         Paquete::RpgMaker(s, _) => s,

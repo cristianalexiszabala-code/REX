@@ -28,7 +28,7 @@ pub fn anotar(app: &AppHandle, n: Nueva) -> Option<String> {
 }
 
 /// Lista del historial, la más nueva primero. `carpeta`: solo de ese juego.
-#[tauri::command]
+#[tauri::command(async)] // fuera del hilo de la ventana: leer disco o procesos no la congela
 pub fn historial_listar(app: AppHandle, limite: Option<usize>, carpeta: Option<String>) -> Result<Vec<nucleo::Linea>, String> {
     let r = ruta(&app).ok_or("Sin carpeta de datos")?;
     Ok(nucleo::listar(&r, limite.unwrap_or(300), carpeta.as_deref()))

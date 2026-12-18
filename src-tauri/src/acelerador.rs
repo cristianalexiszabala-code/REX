@@ -461,6 +461,10 @@ async fn lanzar(
     diario.extend(crate::optimizar::tecnologias_al_jugar(&juego.tecnologias, &carpeta));
     let diario_inicio = diario.clone();
     crate::monitor::juego_abierto(&app, hijo.id());
+    // La voz (~410-480 MB) no hace falta mientras juegas: se suelta y vuelve sola al hablar.
+    crate::voz::soltar();
+    crate::traduccion::proveedores::soltar_local();
+    crate::webview_ram::poca_ram(&app, true);
 
     // Esperar a que el juego se cierre en otro hilo, y deshacer los cambios.
     std::thread::spawn(move || {
@@ -499,6 +503,9 @@ async fn lanzar(
         }
         if let Ok(mut a) = ABIERTOS.lock() {
             a.remove(&id);
+            if a.is_empty() {
+                crate::webview_ram::poca_ram(&app, false);
+            }
         }
         let estado = app.state::<Estado>();
         if let Ok(_g) = estado.0.lock() {

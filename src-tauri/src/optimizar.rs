@@ -341,7 +341,7 @@ pub async fn pc_optimizar(app: AppHandle, acciones: Vec<String>) -> Result<Vec<S
     Ok(hecho)
 }
 
-#[tauri::command]
+#[tauri::command(async)] // fuera del hilo de la ventana: leer disco o procesos no la congela
 pub fn pc_deshacer(app: AppHandle) -> Result<Vec<String>, String> {
     let ruta = antes_ruta(&app).ok_or("Sin carpeta de datos")?;
     let antes: Antes = serde_json::from_slice(&std::fs::read(&ruta).map_err(|_| "No hay cambios que deshacer")?).map_err(|e| e.to_string())?;

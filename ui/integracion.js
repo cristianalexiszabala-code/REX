@@ -497,7 +497,7 @@
     await RexCarga.mostrar({
       version: VERSION, fondos: fondo, fondo: ult?.fondo, minimo: minimoCarga,
       tareas: [
-        { texto: "Leyendo tu biblioteca", peso: 3, fn: async () => { if (TAURI) { const l = await invoke("biblioteca_listar"); if (Array.isArray(l)) { JUEGOS = l; window.pintarBiblioteca?.(); window.pintarInicio?.(); } } } },
+        { texto: "Leyendo tu biblioteca", peso: 3, fn: async () => { if (TAURI) await window.REX_cargaBib; } }, // app.js ya la está leyendo: no leerla dos veces
         { texto: "Revisando tu equipo", peso: 2, fn: async () => { if (TAURI) await invoke("herramientas_estado"); } },
         { texto: "Preparando la voz y los sonidos", peso: 1, fn: async () => { await estadoVoz(); } },
         { texto: "Despertando a la mascota", peso: 1, fn: async () => {} },

@@ -187,7 +187,16 @@ async function editor(j, op) {
   mostrar();
 }
 
-const api = { iniciar, aplicar, mejor, candidatos, generar, steam, poner, quitar, tiene, editor, alCambiar(f) { oyentes.add(f); return () => oyentes.delete(f); }, version: '1.0.0' };
+/* achica una portada ya guardada (data:...) a la medida de las tarjetas */
+async function mini(url) {
+  const img = new Image(); img.src = url; await img.decode();
+  const e = Math.min(1, 640 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas'); c.width = Math.round(img.width * e); c.height = Math.round(img.height * e);
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/webp', .85) || c.toDataURL('image/jpeg', .85);
+}
+
+const api = { mini, iniciar, aplicar, mejor, candidatos, generar, steam, poner, quitar, tiene, editor, alCambiar(f) { oyentes.add(f); return () => oyentes.delete(f); }, version: '1.0.0' };
 root.RexPortadas = api;
 if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);

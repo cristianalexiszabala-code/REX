@@ -11,6 +11,7 @@ mod acelerador;
 #[cfg(windows)]
 mod admin;
 mod biblioteca;
+mod webview_ram;
 mod cheats;
 mod conexiones;
 mod monitor;

@@ -283,7 +283,7 @@ fn limpiar_nombre(n: &str) -> String {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)] // fuera del hilo de la ventana: leer disco o procesos no la congela
 pub fn biblioteca_listar(
     app: AppHandle,
     estado: tauri::State<Estado>,
@@ -343,7 +343,7 @@ pub async fn biblioteca_escanear(app: AppHandle, carpeta: String) -> Result<Vec<
     Ok(agregados)
 }
 
-#[tauri::command]
+#[tauri::command(async)] // fuera del hilo de la ventana: leer disco o procesos no la congela
 pub fn biblioteca_quitar(
     app: AppHandle,
     estado: tauri::State<Estado>,
@@ -356,7 +356,7 @@ pub fn biblioteca_quitar(
 }
 
 /// Cambia favorito o el perfil del acelerador de un juego.
-#[tauri::command]
+#[tauri::command(async)] // fuera del hilo de la ventana: leer disco o procesos no la congela
 pub fn biblioteca_editar(
     app: AppHandle,
     estado: tauri::State<Estado>,
@@ -365,6 +365,9 @@ pub fn biblioteca_editar(
     acelerador: Option<String>,
     tecnologias: Option<Vec<String>>,
     portada: Option<String>,
+    // true = es la misma portada, solo más pequeña (la interfaz achica las automáticas
+    // gigantes): no la marca como elegida por el usuario.
+    miniatura: Option<bool>,
 ) -> Result<Juego, String> {
     let _g = estado.0.lock().map_err(|e| e.to_string())?;
     let mut juegos = leer(&app)?;
@@ -401,7 +404,9 @@ pub fn biblioteca_editar(
                 return Err("La imagen es muy grande (máximo unos 8 MB)".into());
             }
             j.portada = Some(p);
-            j.portada_propia = true;
+            if miniatura != Some(true) {
+                j.portada_propia = true;
+            }
         }
     }
     let copia = j.clone();
