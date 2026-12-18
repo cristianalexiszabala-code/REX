@@ -85,6 +85,7 @@ pub fn run() {
             puente_rex::streaming_aprobar_pin,
             puente_rex::streaming_estado,
             puente_rex::streaming_instalar,
+            puente_rex::streaming_instalar_mandos,
             puente_rex::streaming_crear_cuenta,
             puente_rex::streaming_usar_cuenta,
             puente_rex::streaming_sincronizar,

@@ -422,6 +422,11 @@ pub async fn streaming_instalar() -> Result<String, String> {
 }
 
 #[tauri::command]
+pub async fn streaming_instalar_mandos() -> Result<String, String> {
+    streaming::instalar_mandos().await
+}
+
+#[tauri::command]
 pub async fn streaming_crear_cuenta() -> Result<String, String> {
     streaming::crear_cuenta().await
 }

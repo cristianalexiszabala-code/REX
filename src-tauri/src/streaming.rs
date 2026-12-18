@@ -30,6 +30,18 @@ pub struct Estado {
     pub cuenta: bool,
     pub telefonos: Vec<String>,
     pub mensaje: String,
+    /// Windows: ViGEmBus instalado. Sin él, Sunshine no puede crear el mando virtual y el
+    /// control conectado al celular no llega al juego del PC (solo la pantalla táctil).
+    pub mandos: bool,
+}
+
+/// ¿Está el controlador ViGEmBus? Sunshine lo usa en Windows para los mandos de Moonlight.
+pub fn hay_vigem() -> bool {
+    if !cfg!(windows) {
+        return true; // en Linux Sunshine usa uinput, no hace falta nada.
+    }
+    let win = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    PathBuf::from(win).join(r"System32\drivers\ViGEmBus.sys").is_file()
 }
 
 pub fn exe() -> Option<PathBuf> {
@@ -106,7 +118,7 @@ async fn api(metodo: reqwest::Method, ruta: &str, cuerpo: Option<Value>, espera:
 const NO_EXISTE: &str = "Esta versión de Sunshine no tiene esa opción (actualiza Sunshine).";
 
 pub async fn estado() -> Estado {
-    let mut e = Estado { instalado: exe().is_some(), corriendo: corriendo(), ..Default::default() };
+    let mut e = Estado { instalado: exe().is_some(), corriendo: corriendo(), mandos: hay_vigem(), ..Default::default() };
     if !e.instalado {
         e.mensaje = "Falta Sunshine en el PC.".into();
         return e;
@@ -140,6 +152,23 @@ pub async fn instalar() -> Result<String, String> {
         Ok("Sunshine instalado.".into())
     } else {
         Err("No se pudo instalar Sunshine (¿cancelaste el permiso de Windows?).".into())
+    }
+}
+
+/// Instala ViGEmBus (mandos virtuales de Sunshine) con winget. Windows pide permiso.
+pub async fn instalar_mandos() -> Result<String, String> {
+    if hay_vigem() {
+        return Ok("Los mandos ya están listos.".into());
+    }
+    let r = tokio::process::Command::new("winget")
+        .args(["install", "--id", "ViGEm.ViGEmBus", "-e", "--silent", "--accept-source-agreements", "--accept-package-agreements"])
+        .status()
+        .await
+        .map_err(|_| "No encontré winget. Instala ViGEmBus desde github.com/nefarius/ViGEmBus/releases".to_string())?;
+    if r.success() && hay_vigem() {
+        Ok("Mandos listos. Reinicia Sunshine (o el PC) para que los use.".into())
+    } else {
+        Err("No se pudo instalar ViGEmBus (¿cancelaste el permiso de Windows?).".into())
     }
 }
 

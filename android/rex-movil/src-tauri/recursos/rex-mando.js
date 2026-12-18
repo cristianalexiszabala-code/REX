@@ -285,6 +285,8 @@ function vigilar() {
   // Con teclado o mando físico se esconden los botones (la pastilla queda para volver a mostrarlos).
   addEventListener("keydown", e => { if (!e.__rex && e.isTrusted && cfg.esconderFisico && !editando && !tecladoEl?.classList.contains("ver")) raiz.classList.add("oculto"); }, true);
   addEventListener("gamepadconnected", () => { if (cfg.esconderFisico) { raiz.classList.add("oculto"); aviso("Mando conectado: botones escondidos"); } });
+  // Al quitar el último mando vuelven los botones (antes quedaban escondidos hasta tocar la pantalla).
+  addEventListener("gamepaddisconnected", () => { if (!mandosFisicos().length && !editando) { despierto(); aviso("Mando desconectado"); } });
   addEventListener("pointerdown", e => { if (e.pointerType === "touch" && raiz.classList.contains("oculto") && !editando) despierto(); }, true);
   addEventListener("blur", soltarTodo); document.addEventListener("visibilitychange", () => document.hidden && soltarTodo());
   addEventListener("resize", () => { clearTimeout(vigilar.t); vigilar.t = setTimeout(dibujar, 150); });
@@ -451,6 +453,38 @@ root.RexMando = {
   importar(j) { try { const o = typeof j === "string" ? JSON.parse(j) : j; Object.assign(cfg, o); guardar(); if (raiz) { aplicarEstilo(); dibujar(); } return true; } catch (e) { return false; } },
   ESTILOS, TECLAS, version: "1.1.0"
 };
+/* ---------- mando físico (Bluetooth/USB) ---------- */
+// RPG Maker MV/MZ leen el mando solos. EasyRPG, mkxp-z, Tyrano y juegos HTML no siempre:
+// REX lee el mando (Gamepad API) y lo convierte en las mismas teclas que los botones táctiles.
+// Si el motor también lo lee, no pasa nada: la tecla y el botón cuentan como uno.
+const mandosFisicos = () => { try { return [...(navigator.getGamepads?.() || [])].filter(g => g && g.connected); } catch (e) { return []; } };
+const NATIVO = /rpgmaker-m[vz]/i.test(J.motor || "");
+const NOVELA = /tyrano|renpy|novela|kirikiri/i.test(J.motor || "");
+// Botones del mando estándar: 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 Select, 9 Start, 12-15 cruceta.
+const MAPA_MANDO = NOVELA
+  ? { 0: "ok", 1: "cancelar", 2: "ctrl", 3: "a", 4: "pagarriba", 5: "pagabajo", 7: "ctrl", 9: "cancelar", 12: "arriba", 13: "abajo", 14: "izquierda", 15: "derecha" }
+  : { 0: "ok", 1: "cancelar", 2: "shift", 3: "cancelar", 4: "pagarriba", 5: "pagabajo", 6: "q", 7: "w", 8: "espacio", 9: "cancelar", 12: "arriba", 13: "abajo", 14: "izquierda", 15: "derecha" };
+let antes = new Set(), girando = false;
+function leerMandos() {
+  const ahora = new Set();
+  for (const g of mandosFisicos()) {
+    g.buttons.forEach((b, i) => { const k = MAPA_MANDO[i]; if (k && (b.pressed || b.value > .5)) ahora.add(k); });
+    const [x = 0, y = 0] = g.axes;
+    if (y < -.5) ahora.add("arriba"); if (y > .5) ahora.add("abajo"); if (x < -.5) ahora.add("izquierda"); if (x > .5) ahora.add("derecha");
+  }
+  ahora.forEach(k => !antes.has(k) && bajar(k));
+  antes.forEach(k => !ahora.has(k) && subir(k));
+  antes = ahora;
+  if (mandosFisicos().length && !document.hidden) requestAnimationFrame(leerMandos);
+  else { antes.forEach(subir); antes = new Set(); girando = false; }
+}
+// Solo lee mientras hay un mando (sin mando no gasta nada). El navegador avisa al primer botón.
+function puenteMando() { if (NATIVO || girando || !mandosFisicos().length) return; girando = true; requestAnimationFrame(leerMandos); }
+if (!NATIVO && navigator.getGamepads) {
+  addEventListener("gamepadconnected", puenteMando);
+  document.addEventListener("visibilitychange", () => !document.hidden && puenteMando());
+}
+
 // La app de afuera (visor) puede mandar órdenes: {rex:true, op:'mando', accion:'editar'|'menu'|'siguiente'|'teclado'|'mostrar'|'ocultar'|'perfil', valor}
 addEventListener("message", e => { const d = e.data; if (!d || d.rex !== true || d.op !== "mando" || e.source !== parent || !d.accion) return; const f = root.RexMando[d.accion]; if (typeof f === "function") f(d.valor); });
 // Solo en pantallas táctiles (en el PC no sale), salvo que la app lo pida.

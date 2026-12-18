@@ -407,6 +407,7 @@ $("#btnVer").onclick = async () => {
   }
   const ya = s.telefonos?.length;
   hoja(`<h2>Jugar en el teléfono o la tele</h2>
+    ${s.mandos === false ? `<p class="ayuda">🎮 ¿Mando conectado al celular? Para que llegue al juego del PC: en el PC, REX › Teléfono › <b>Preparar mandos</b>.</p>` : ""}
     ${ya ? `<p>✅ Ya emparejado: ${esc(s.telefonos.join(", "))}</p>` : `
     <p class="ayuda"><b>1.</b> Instala <b>Moonlight</b> (gratis) con el botón de abajo.<br>
     <b>2.</b> Ábrelo: tu PC aparece solo. Tócalo y te muestra un <b>PIN de 4 números</b>.<br>

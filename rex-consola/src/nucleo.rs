@@ -13,7 +13,8 @@ struct Estado {
     alto: usize,
     nuevo: bool,
     sonido: Vec<i16>,
-    botones: u16,
+    /// Botones de cada jugador (puertos 0-3).
+    botones: [u16; 4],
     sistema: CString,
     guardados: CString,
 }
@@ -24,7 +25,7 @@ fn con<R>(f: impl FnOnce(&mut Estado) -> R) -> Option<R> {
     ESTADO.lock().ok()?.as_mut().map(f)
 }
 
-pub fn poner_botones(b: u16) { con(|e| e.botones = b); }
+pub fn poner_botones(puerto: usize, b: u16) { con(|e| if let Some(x) = e.botones.get_mut(puerto) { *x = b }); }
 pub fn sacar_sonido() -> Vec<i16> { con(|e| std::mem::take(&mut e.sonido)).unwrap_or_default() }
 pub fn cuadro() -> Option<(Vec<u32>, usize, usize)> {
     con(|e| if e.nuevo { e.nuevo = false; Some((e.imagen.clone(), e.ancho, e.alto)) } else { None }).flatten()
@@ -85,8 +86,12 @@ unsafe extern "C" fn sonido_lote(data: *const i16, cuadros: usize) -> usize {
 }
 unsafe extern "C" fn leer_mandos() {}
 unsafe extern "C" fn estado_mando(puerto: c_uint, disp: c_uint, _i: c_uint, id: c_uint) -> i16 {
-    if puerto != 0 || disp != lr::DEVICE_JOYPAD { return 0; }
-    con(|e| if id == 256 { e.botones as i16 } else if id < 16 { (e.botones >> id & 1) as i16 } else { 0 }).unwrap_or(0)
+    if puerto > 3 || disp != lr::DEVICE_JOYPAD { return 0; }
+    con(|e| {
+        let b = e.botones[puerto as usize];
+        if id == 256 { b as i16 } else if id < 16 { (b >> id & 1) as i16 } else { 0 }
+    })
+    .unwrap_or(0)
 }
 
 type F0 = unsafe extern "C" fn();
@@ -107,7 +112,7 @@ impl Nucleo {
         let cs = |p: &Path| CString::new(p.to_string_lossy().as_bytes()).unwrap_or_default();
         *ESTADO.lock().map_err(|e| e.to_string())? = Some(Estado {
             formato: 0, imagen: vec![], ancho: 0, alto: 0, nuevo: false, sonido: Vec::with_capacity(8192),
-            botones: 0, sistema: cs(sistema), guardados: cs(guardados),
+            botones: [0; 4], sistema: cs(sistema), guardados: cs(guardados),
         });
         let lib = unsafe { Library::new(ruta) }.map_err(|e| format!("no se pudo abrir el núcleo: {e}"))?;
         let mut n = Nucleo { lib, nombre: String::new(), pleno: false, _rom: vec![], _ruta: CString::default() };

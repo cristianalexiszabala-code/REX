@@ -18,6 +18,7 @@
     "allow-streaming-aprobar-pin",
     "allow-streaming-estado",
     "allow-streaming-instalar",
+    "allow-streaming-instalar-mandos",
     "allow-streaming-crear-cuenta",
     "allow-streaming-usar-cuenta",
     "allow-streaming-sincronizar",

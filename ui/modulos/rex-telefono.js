@@ -102,6 +102,7 @@
           ${e.instalado && e.corriendo && !e.cuenta ? '<button class="boton" data-s="cuenta">Conectar REX con Sunshine</button><button class="boton sec" data-s="mia">Ya tengo usuario de Sunshine</button>' : ""}
           ${e.cuenta ? '<button class="boton sec" data-s="juegos">Poner mis juegos en Moonlight</button>' : ""}
         </div>
+        ${e.instalado && !e.mandos ? '<p class="ayuda">🎮 Para que un mando conectado al celular funcione en el PC falta ViGEmBus (el mando virtual de Sunshine).</p><div class="fila"><button class="boton sec" data-s="mandos">Preparar mandos</button></div>' : ""}
         ${e.cuenta && e.corriendo ? pasosML(e) : ""}
         <div class="fila" id="rextMia" hidden><input id="rextU" placeholder="Usuario de Sunshine"><input id="rextC" type="password" placeholder="Contraseña"><button class="boton sec" data-s="guardarMia">Guardar</button></div>`;
     };
@@ -119,7 +120,7 @@
       try {
         if (accion === "mia") return (raiz.querySelector("#rextMia").hidden = false);
         caja.insertAdjacentHTML("afterbegin", "<p class='ayuda'>Trabajando…</p>");
-        const r = await inv({ instalar: "streaming_instalar", cuenta: "streaming_crear_cuenta", juegos: "streaming_sincronizar", guardarMia: "streaming_usar_cuenta" }[accion],
+        const r = await inv({ instalar: "streaming_instalar", mandos: "streaming_instalar_mandos", cuenta: "streaming_crear_cuenta", juegos: "streaming_sincronizar", guardarMia: "streaming_usar_cuenta" }[accion],
           accion === "guardarMia" ? { usuario: raiz.querySelector("#rextU").value, clave: raiz.querySelector("#rextC").value } : undefined);
         alert(r);
       } catch (x) {

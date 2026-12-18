@@ -16,7 +16,26 @@ use std::sync::LazyLock;
 static ATRIB: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?i)\[(glink|button|ptext|mtext|chara_new)\b[^\]]*?\b(text|jname)\s*=\s*"([^"]*)""#).unwrap()
 });
-static ETIQUETA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[[^\[\]]*\]").unwrap());
+/// Quita las etiquetas [..] respetando corchetes dentro (p. ej. [button x=&tf.x[1]]) y comillas.
+/// Con una expresión regular simple, "[button x=&tf.x[1] …]" dejaba restos con letras y la
+/// línea entera se mandaba a traducir (el juego se rompía). Igual que kag.rs del PC.
+fn sin_etiquetas(s: &str) -> String {
+    let (mut out, mut hondo, mut comilla) = (String::new(), 0u32, None);
+    for c in s.chars() {
+        if hondo == 0 {
+            if c == '[' { hondo = 1 } else { out.push(c) }
+        } else if let Some(q) = comilla {
+            if c == q { comilla = None }
+        } else if c == '"' || c == '\'' {
+            comilla = Some(c);
+        } else if c == '[' {
+            hondo += 1;
+        } else if c == ']' {
+            hondo -= 1;
+        }
+    }
+    out
+}
 
 /// data/scenario (también si el juego está en una subcarpeta).
 pub fn carpeta_scenario(juego: &Path) -> Option<PathBuf> {
@@ -77,7 +96,7 @@ fn partes(texto: &str) -> Vec<(usize, String, String)> {
                 }
             }
             // …salvo que, además de etiquetas, tenga texto (p. ej. "[font size=30]¡Hola![l]").
-            if t.starts_with('@') || !tiene_letras(&ETIQUETA.replace_all(t, "")) {
+            if t.starts_with('@') || !tiene_letras(&sin_etiquetas(t)) {
                 continue;
             }
         }
@@ -151,6 +170,12 @@ mod pruebas {
     use super::*;
 
     const KS: &str = "*start\n[cm]\n; comentario\n#akane\nHello there![l][r]\nHow are you?[p]\n[glink color=\"blue\" text=\"Go left\" target=*a]\n[chara_new name=\"akane\" jname=\"Akane\" storage=\"a.png\"]\n[iscript]\nf.x = \"no traducir\";\n[endscript]\n[font size=30]Big words[resetfont]\n@jump target=*b\n";
+
+    #[test]
+    fn corchetes_dentro_de_etiqueta() {
+        let v: Vec<_> = partes("[button x=&tf.x[1] graphic=\"a.png\" target=*b]\n[font color=\"[x]\"]Hi[l]\n").into_iter().map(|p| p.2).collect();
+        assert_eq!(v, ["[font color=\"[x]\"]Hi[l]"]);
+    }
 
     #[test]
     fn saca_lo_que_se_ve() {

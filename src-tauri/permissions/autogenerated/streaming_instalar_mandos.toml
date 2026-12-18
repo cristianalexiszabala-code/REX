@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-streaming-instalar-mandos"
+description = "Enables the streaming_instalar_mandos command without any pre-configured scope."
+commands.allow = ["streaming_instalar_mandos"]
+
+[[permission]]
+identifier = "deny-streaming-instalar-mandos"
+description = "Denies the streaming_instalar_mandos command without any pre-configured scope."
+commands.deny = ["streaming_instalar_mandos"]

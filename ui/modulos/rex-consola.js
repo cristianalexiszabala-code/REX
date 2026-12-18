@@ -8,7 +8,7 @@
   t.className = "tarjeta"; t.id = "rexConsola"; t.style.marginTop = "16px";
   t.innerHTML = `<h2>Consolas</h2>
     <p class="ayuda">Juega tus ROMs de consola (NES, SNES, Game Boy, GBA, Mega Drive, PS1, DS). REX no trae juegos ni BIOS: pones los tuyos.
-    Teclas: flechas, Z/X/A/S, Q/W, Enter = Start, F5 guardar, F9 cargar, Espacio = rápido, Esc = salir.</p>
+    Teclas: flechas, Z/X/A/S, Q/W, Enter = Start, F5 guardar, F9 cargar, Espacio = rápido, Esc = salir. 🎮 Mandos USB o Bluetooth: cada mando es un jugador (hasta 4), se pueden conectar con el juego abierto.</p>
     <div id="consolaLista" class="ayuda">Cargando…</div>
     <button class="btn" id="consolaJugar" style="margin-top:10px">Jugar una ROM…</button>`;
   pag.append(t);

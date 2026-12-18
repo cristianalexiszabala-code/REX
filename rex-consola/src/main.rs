@@ -45,7 +45,7 @@ fn correr() -> Result<(), String> {
     if let Some(cuadros) = std::env::var("REX_CONSOLA_PRUEBA").ok().and_then(|v| v.parse::<u32>().ok()) {
         let mut muestras = 0;
         for i in 0..cuadros {
-            nucleo::poner_botones(if i % 120 < 10 { 1 << 3 } else { 0 }); // pulsa Start de vez en cuando
+            nucleo::poner_botones(0, if i % 120 < 10 { 1 << 3 } else { 0 }); // pulsa Start de vez en cuando
             n.correr_cuadro();
             muestras += nucleo::sacar_sonido().len() / 2;
         }
@@ -73,13 +73,14 @@ fn correr() -> Result<(), String> {
     let cuadro = Duration::from_secs_f64(1.0 / av.timing.fps.clamp(10.0, 240.0));
     let mut siguiente = Instant::now();
     while ventana.is_open() && !ventana.is_key_down(Key::Escape) {
-        // Entrada: teclado + primer mando conectado.
-        let mut b = teclado(&ventana);
+        // Entrada: teclado = jugador 1; cada mando conectado = un jugador (hasta 4), en el orden
+        // en que se conectaron. Se puede enchufar o quitar un mando con el juego abierto.
+        let mut b = [teclado(&ventana), 0, 0, 0];
         if let Some(g) = mandos.as_mut() {
             while g.next_event().is_some() {}
-            if let Some((_, m)) = g.gamepads().next() { b |= mando(&m); }
+            for (i, (_, m)) in g.gamepads().take(4).enumerate() { b[i] |= mando(&m); }
         }
-        nucleo::poner_botones(b);
+        for (p, x) in b.into_iter().enumerate() { nucleo::poner_botones(p, x); }
         if ventana.is_key_pressed(Key::F5, KeyRepeat::No) { n.guardar_estado(&estado); }
         if ventana.is_key_pressed(Key::F9, KeyRepeat::No) { n.cargar_estado(&estado); }
         let rapido = ventana.is_key_down(Key::Space);
