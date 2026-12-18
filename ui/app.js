@@ -306,7 +306,8 @@ function elegirProv(p) {
   $("#campoModelo").hidden = ["azure", "local", "deepl", "google"].includes(p); $("#campoClave").hidden = !c.clave && p !== "libre";
   $("#campoModelo span").textContent = p === "libre" ? "Dirección del servidor" : "Modelo"; $("#campoRegion").hidden = p !== "azure";
   $("#trModelo").value = TR_PREF.modelos[p] || (p === "ollama" && OLLAMA_MODELOS[0]) || c.modelo;
-  $("#trModelos").innerHTML = (p === "ollama" ? OLLAMA_MODELOS : [c.modelo]).map(m => `<option value="${esc(m)}">`).join("");
+  $("#trModelos").innerHTML = (p === "ollama" ? [...OLLAMA_MODELOS, ...TRADUCTORES_LOCALES.filter(m => !OLLAMA_MODELOS.includes(m))] : [c.modelo]).map(m => `<option value="${esc(m)}">`).join("");
+  $("#ayudaTraductores").hidden = $("#campoHibrido").hidden = p !== "ollama";
   $("#trClave").value = CLAVES[p] || "";
   $("#lote").value = TR_PREF.lotes[p] || c.lote; $("#loteVal").textContent = $("#lote").value;
   llenarRespaldo();
@@ -338,13 +339,23 @@ $("#trClave").oninput = e => CLAVES[prov] = e.target.value.trim();
 $("#trOrigen").onchange = e => { TR_PREF.origen = e.target.value; guardarTrPref(); if (trCarpeta) analizarTraduccion(); };
 $("#trDestino").onchange = e => { TR_PREF.destino = e.target.value; guardarTrPref(); if (trCarpeta) analizarTraduccion(); };
 const idiomas = () => ({ origen: $("#trOrigen").value, destino: $("#trDestino").value });
+// Modelos de Ollama hechos solo para traducir (REX les habla con su propio formato).
+const TRADUCTORES_LOCALES = ["hf.co/tencent/Hy-MT3-1.8B-GGUF:Q4_K_M", "hf.co/tencent/Hy-MT3-7B-GGUF:Q4_K_M", "translategemma:4b", "translategemma:12b"];
+$("#trNube").innerHTML += Object.keys(PROV).filter(k => k !== "ollama").map(k => `<option value="${k}">${esc($(`#proveedores [data-p="${k}"]`)?.textContent || k)}</option>`).join("");
+$("#trNube").value = TR_PREF.nube || "";
+$("#trNube").onchange = e => { TR_PREF.nube = e.target.value; guardarTrPref(); };
 function configTr() {
   const c = PROV[prov];
   const modelo = $("#trModelo").value.trim() || c.modelo;
-  return { tipo: c.tipo, url: prov === "libre" ? modelo : c.url, modelo, clave: CLAVES[prov] || null,
+  const cfg = { tipo: c.tipo, url: prov === "libre" ? modelo : c.url, modelo, clave: CLAVES[prov] || null,
     region: $("#trRegion").value.trim() || null, lote: +$("#lote").value };
+  const n = prov === "ollama" && $("#trNube").value;
+  if (n && PROV[n]) cfg.nube = cfgDe(n);
+  return cfg;
 }
 function faltaClave() {
+  const n = prov === "ollama" && $("#trNube").value;
+  if (n && PROV[n]?.clave && !CLAVES[n]) { aviso("Para el modo híbrido falta la clave de " + $("#trNube").selectedOptions[0].textContent + ": elígelo arriba, pega la clave y vuelve a Ollama", "var(--warn)"); return true; }
   if (PROV[prov].clave && !CLAVES[prov]) { aviso("Pega la clave de la API de " + $("#proveedores .activo").textContent, "var(--warn)"); $("#trClave").focus(); return true; }
   return false;
 }

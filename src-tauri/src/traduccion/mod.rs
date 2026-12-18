@@ -13,6 +13,7 @@ pub mod pistas;
 pub mod proteccion;
 pub mod proveedores;
 pub mod rpgmaker;
+pub mod rpgviejo;
 
 use memoria::Memoria;
 use proveedores::{Config, Fallo};
@@ -106,6 +107,8 @@ pub enum Juego {
     Rpg(PathBuf),
     /// AliceSoft System 4 (Evenicle y su saga, Rance…): el .ain y sus fuentes.
     Alice(alicesoft::Juego),
+    /// RPG Maker XP, VX, VX Ace, 2000 y 2003 (con rvpacker-txt-rs-lib).
+    Viejo(rpgviejo::Juego),
 }
 
 fn juego_de(carpeta: &str) -> Result<Juego, String> {
@@ -115,24 +118,35 @@ fn juego_de(carpeta: &str) -> Result<Juego, String> {
     if let Some(j) = alicesoft::detectar(Path::new(carpeta)) {
         return Ok(Juego::Alice(j));
     }
-    Err("Por ahora REX traduce juegos RPG Maker MV/MZ y AliceSoft (Evenicle, Rance…). No encontré data/System.json ni un archivo .ain en esa carpeta.".into())
+    if let Some(j) = rpgviejo::detectar(Path::new(carpeta)) {
+        return Ok(Juego::Viejo(j));
+    }
+    if let Some(p) = rpgviejo::empaquetado(Path::new(carpeta)) {
+        return Err(format!("Este juego RPG Maker tiene sus datos empaquetados en «{p}». Desempaquétalo primero (por ejemplo con RPGMakerDecrypter) y vuelve a elegir la carpeta."));
+    }
+    Err("Por ahora REX traduce juegos RPG Maker (MV/MZ, VX Ace, VX, XP, 2000/2003) y AliceSoft (Evenicle, Rance…). No encontré los datos del juego en esa carpeta.".into())
 }
 
 /// Todas las líneas que se pueden traducir (con repetidas).
-fn lineas(j: &Juego) -> Result<Vec<String>, String> {
+fn lineas(j: &Juego, origen: &str) -> Result<Vec<String>, String> {
     Ok(match j {
         Juego::Rpg(data) => rpgmaker::extraer(data)?.into_iter().map(|l| l.texto).collect(),
         Juego::Alice(a) => a.textos()?.into_iter().filter(|t| alicesoft::traducible(t)).collect(),
+        Juego::Viejo(v) => v.textos(origen)?,
     })
 }
 
 /// Textos únicos del juego, sin repetir.
-fn textos_unicos(j: &Juego) -> Result<Vec<String>, String> {
+fn textos_unicos(j: &Juego, origen: &str) -> Result<Vec<String>, String> {
+    Ok(sin_repetir(lineas(j, origen)?))
+}
+
+fn sin_repetir(v: Vec<String>) -> Vec<String> {
     let mut vistos = std::collections::HashSet::new();
-    Ok(lineas(j)?
+    v
         .into_iter()
         .filter(|t| vistos.insert(t.clone()))
-        .collect())
+        .collect()
 }
 
 /// Glosario y contexto del juego (en AliceSoft solo el glosario del usuario).
@@ -141,7 +155,7 @@ fn pistas_de(j: &Juego, carpeta: &Path) -> pistas::DelJuego {
         Juego::Rpg(data) => rpgmaker::extraer(data)
             .map(|l| pistas::DelJuego::de_lineas(&l, carpeta))
             .unwrap_or_default(),
-        Juego::Alice(_) => pistas::DelJuego {
+        Juego::Alice(_) | Juego::Viejo(_) => pistas::DelJuego {
             usuario: pistas::de_usuario(carpeta),
             ..Default::default()
         },
@@ -159,6 +173,7 @@ fn hay_respaldo(j: &Juego) -> bool {
     match j {
         Juego::Rpg(data) => respaldo_de(data).is_dir(),
         Juego::Alice(a) => a.tiene_respaldo(),
+        Juego::Viejo(v) => v.tiene_respaldo(),
     }
 }
 
@@ -183,8 +198,8 @@ pub async fn traduccion_analizar(
     let mem = ruta_memoria(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let juego = juego_de(&carpeta)?;
-        let todas = lineas(&juego)?;
-        let unicas = textos_unicos(&juego)?;
+        let todas = lineas(&juego, &origen)?;
+        let unicas = sin_repetir(todas.clone());
         let m = Memoria::abrir(&mem)?;
         let ya = unicas
             .iter()
@@ -194,6 +209,7 @@ pub async fn traduccion_analizar(
             motor: match juego {
                 Juego::Rpg(_) => "RPG Maker",
                 Juego::Alice(_) => "AliceSoft",
+                Juego::Viejo(ref v) => rpgviejo::nombre(v.motor),
             },
             lineas: todas.len(),
             unicas: unicas.len(),
@@ -336,7 +352,7 @@ async fn traducir_juego(
     // Traductor actual: si falla sin remedio, se pasa al siguiente de la lista (respaldo).
     let mut n_cfg = 0;
     let mut cfg = cfgs.first().ok_or("Falta el traductor")?;
-    let unicas = textos_unicos(juego)?;
+    let unicas = textos_unicos(juego, origen)?;
     let mut p = Progreso {
         total: unicas.len(),
         ..Default::default()
@@ -411,6 +427,11 @@ async fn traducir_juego(
     let mut lote_actual = cfg.lote.clamp(1, 150);
     let mut buenos_seguidos = 0;
     let mut leves: u32 = 0;
+    // Modo híbrido: lo dudoso (ya falló una vez el revisor) va al proveedor de la nube.
+    let mut nube_ok = cfg.nube.is_some();
+    if let Some(n) = &cfg.nube {
+        consola(format!("Modo híbrido: lo dudoso se revisa con {}", n.nombre()));
+    }
 
     while !cola.is_empty() {
         if control.cancelar.load(Ordering::SeqCst) {
@@ -421,9 +442,21 @@ async fn traducir_juego(
             tokio::time::sleep(Duration::from_millis(300)).await;
         }
         // Armar el lote respetando el tope de caracteres.
+        let a_nube = nube_ok && cfg.nube.is_some() && cola.front().map(|(_, n)| *n >= 1).unwrap_or(false);
+        let usar: &Config = if a_nube { cfg.nube.as_deref().unwrap() } else { cfg };
         let mut lote: Vec<(String, u32)> = Vec::new();
         let mut caracteres = 0;
         while let Some((t, n)) = cola.front() {
+            if a_nube {
+                // Las dudosas van juntas a la nube (las reintentadas están al final de la cola).
+                let tam = t.len() + 12;
+                if *n == 0 || (!lote.is_empty() && (lote.len() >= usar.lote.clamp(1, 128) || caracteres + tam > usar.tope_caracteres())) {
+                    break;
+                }
+                caracteres += tam;
+                lote.push(cola.pop_front().unwrap());
+                continue;
+            }
             // Último intento: la línea va sola, sin otras que la confundan.
             if *n >= 2 && !lote.is_empty() {
                 break;
@@ -453,7 +486,7 @@ async fn traducir_juego(
         // Glosario y contexto: a la IA se le dan en el mensaje; a los demás, el glosario va como marcas.
         let mut extra = proveedores::Pistas::default();
         for (i, ((t, _), pr)) in lote.iter().zip(protegidos.iter_mut()).enumerate() {
-            if cfg.es_ia() {
+            if usar.es_ia() {
                 for (o, d) in glosario.para(t) {
                     extra.glosario.insert(o.into(), d.into());
                 }
@@ -480,7 +513,7 @@ async fn traducir_juego(
         let mut espera = 2;
         let respuesta = loop {
             let r = tokio::select! {
-                r = proveedores::traducir_con(&cliente, cfg, origen, destino, &pedido, &extra) => r,
+                r = proveedores::traducir_con(&cliente, usar, origen, destino, &pedido, &extra) => r,
                 _ = hasta_cancelar(control) => Err(Fallo::Grave("cancelado".into())),
             };
             match r {
@@ -510,6 +543,23 @@ async fn traducir_juego(
             Ok(r) => {
                 leves = 0;
                 r
+            }
+            Err(Fallo::Esperar(_)) if a_nube => {
+                consola(format!("⚠ La nube sigue limitando las peticiones; sigo solo con {}", cfg.nombre()));
+                nube_ok = false;
+                for x in lote {
+                    cola.push_back(x);
+                }
+                continue;
+            }
+            Err(Fallo::Grave(e)) if a_nube => {
+                // La nube falló (clave, cuota…): se sigue solo con el traductor principal.
+                consola(format!("⚠ La nube falló ({e}); sigo solo con {}", cfg.nombre()));
+                nube_ok = false;
+                for x in lote {
+                    cola.push_back(x);
+                }
+                continue;
             }
             Err(Fallo::Leve(e)) if leves < 5 || n_cfg + 1 >= cfgs.len() => {
                 // Fallo pasajero: esperar 1, 2, 4… s antes de seguir.
@@ -599,7 +649,7 @@ async fn traducir_juego(
                 }
             }
         }
-        mem.guardar_muchos(origen, destino, &buenas, &cfg.nombre())?;
+        mem.guardar_muchos(origen, destino, &buenas, &usar.nombre())?;
         if nuevo_termino {
             glosario = armar(&glos_auto);
         }
@@ -766,6 +816,20 @@ pub async fn traduccion_aplicar(
         match juego_de(&carpeta)? {
             Juego::Rpg(data) => aplicar_en(&data, &m, &origen, &destino),
             Juego::Alice(j) => aplicar_alicesoft(&j, &m, &origen, &destino),
+            Juego::Viejo(j) => {
+                let (n, aviso) = j.aplicar(&origen, &destino, &|t| m.buscar(&origen, &destino, t))?;
+                let mut msg = format!(
+                    "Listo: {n} textos escritos en el juego ({}). El original está guardado en «{}».",
+                    rpgviejo::nombre(j.motor),
+                    rpgviejo::CARPETA_RESPALDO
+                );
+                if let Some(a) = aviso {
+                    msg.push(' ');
+                    msg.push_str(&a);
+                }
+                consola(msg.clone());
+                Ok(msg)
+            }
         }
     })
     .await
@@ -845,6 +909,10 @@ pub async fn traduccion_deshacer(app: AppHandle, carpeta: String) -> Result<Stri
             Juego::Rpg(data) => data,
             Juego::Alice(j) => {
                 alicesoft::deshacer(&j)?;
+                return Ok("El juego volvió a su idioma original.".to_string());
+            }
+            Juego::Viejo(j) => {
+                j.deshacer()?;
                 return Ok("El juego volvió a su idioma original.".to_string());
             }
         };
@@ -956,6 +1024,7 @@ mod pruebas {
             clave: std::env::var("REX_CLAVE").ok(),
             region: None,
             lote: 12,
+            nube: None,
         };
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -985,6 +1054,72 @@ mod pruebas {
         println!("{}", fs::read_to_string(data.join("Map001.json")).unwrap());
         let _ = fs::remove_dir_all(&raiz);
     }
+
+    /// Ollama falso: «hy-mt» deja sin traducir lo que lleva «魔王» (dudoso);
+    /// cualquier otro modelo hace de nube y responde en JSON.
+    fn ollama_falso() -> String {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let dir = format!("http://{}", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for c in l.incoming().flatten() {
+                let mut c = c;
+                let mut buf = Vec::new();
+                let mut tmp = [0u8; 4096];
+                let cuerpo = loop {
+                    let n = c.read(&mut tmp).unwrap();
+                    buf.extend_from_slice(&tmp[..n]);
+                    let t = String::from_utf8_lossy(&buf).to_string();
+                    if let Some(i) = t.find("\r\n\r\n") {
+                        let largo: usize = t.lines().find_map(|x| x.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap())).unwrap_or(0);
+                        if buf.len() >= i + 4 + largo {
+                            break String::from_utf8(buf[i + 4..i + 4 + largo].to_vec()).unwrap();
+                        }
+                    }
+                };
+                let v: serde_json::Value = serde_json::from_str(&cuerpo).unwrap();
+                let pedido = v["messages"].as_array().unwrap().last().unwrap()["content"].as_str().unwrap().to_string();
+                let contenido = if v["model"].as_str().unwrap().to_lowercase().contains("hy-mt") {
+                    let texto = pedido.rsplit("\n\n").next().unwrap();
+                    if texto.contains("魔王") { texto.to_string() } else { "Hola, héroe.".to_string() }
+                } else {
+                    let l: serde_json::Value = serde_json::from_str(&pedido).unwrap();
+                    let t: serde_json::Map<String, serde_json::Value> = l["lines"].as_object().unwrap().iter()
+                        .map(|(k, _)| (k.clone(), "¡Llegó el rey demonio!".into())).collect();
+                    json!({"translations": t}).to_string()
+                };
+                let r = json!({"message": {"content": contenido}}).to_string();
+                let _ = write!(c, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{r}", r.len());
+            }
+        });
+        dir
+    }
+
+    #[test]
+    fn modo_hibrido_manda_lo_dudoso_a_la_nube() {
+        let raiz = std::env::temp_dir().join("rex_prueba_hibrido");
+        let _ = fs::remove_dir_all(&raiz);
+        let data = raiz.join("data");
+        fs::create_dir_all(&data).unwrap();
+        fs::write(data.join("System.json"), json!({"gameTitle": "勇者の旅"}).to_string()).unwrap();
+        fs::write(data.join("Map001.json"), json!({"displayName": "", "events": [null, {"pages": [{"list": [
+            {"code": 101, "parameters": ["", 0, 0, 2]},
+            {"code": 401, "parameters": ["こんにちは、勇者よ。"]},
+            {"code": 0, "parameters": []},
+            {"code": 101, "parameters": ["", 0, 0, 2]},
+            {"code": 401, "parameters": ["魔王が来たぞ！"]},
+            {"code": 0, "parameters": []}
+        ]}]}]}).to_string()).unwrap();
+        let m = Memoria::abrir(&raiz.join("m.sqlite")).unwrap();
+        let url = ollama_falso();
+        let nube = Config { tipo: "ollama".into(), url: url.clone(), modelo: "nube-falsa".into(), clave: None, region: None, lote: 10, nube: None };
+        let cfg = Config { tipo: "ollama".into(), url, modelo: "hf.co/tencent/Hy-MT3-1.8B-GGUF:Q4_K_M".into(), clave: None, region: None, lote: 10, nube: Some(Box::new(nube)) };
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(traducir_juego(&Juego::Rpg(data.clone()), &m, &[cfg], &pistas::DelJuego::default(), "ja", "es", &Control::default(), |_| {})).unwrap();
+        assert_eq!(m.buscar("ja", "es", "こんにちは、勇者よ。").as_deref(), Some("Hola, héroe."));
+        assert_eq!(m.buscar("ja", "es", "魔王が来たぞ！").as_deref(), Some("¡Llegó el rey demonio!"));
+        let _ = fs::remove_dir_all(&raiz);
+    }
 }
 
 /// Traduce textos de la propia interfaz de REX (para usarla en otros idiomas)
@@ -994,7 +1129,7 @@ pub async fn ui_traducir(textos: Vec<String>, destino: String) -> Result<Vec<Str
     if !["en", "pt", "fr", "de", "it", "ja", "ko", "zh"].contains(&destino.as_str()) {
         return Err("Idioma no disponible".into());
     }
-    let cfg = Config { tipo: "local".into(), url: String::new(), modelo: String::new(), clave: None, region: None, lote: 64 };
+    let cfg = Config { tipo: "local".into(), url: String::new(), modelo: String::new(), clave: None, region: None, lote: 64, nube: None };
     let mapa: BTreeMap<String, String> = textos.iter().enumerate().map(|(i, t)| (format!("{i:05}"), t.clone())).collect();
     let cliente = reqwest::Client::new();
     match proveedores::traducir(&cliente, &cfg, "es", &destino, &mapa).await {

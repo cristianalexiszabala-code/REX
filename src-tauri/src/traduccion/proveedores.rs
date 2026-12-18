@@ -26,6 +26,10 @@ pub struct Config {
     pub region: Option<String>,
     /// Frases por solicitud.
     pub lote: usize,
+    /// Modo híbrido: lo que el revisor de calidad marca como dudoso se manda a este otro
+    /// proveedor (normalmente uno de la nube). Si falla, se sigue solo con el principal.
+    #[serde(default)]
+    pub nube: Option<Box<Config>>,
 }
 
 impl Config {
@@ -38,7 +42,9 @@ impl Config {
     }
     /// ¿Es una IA que entiende instrucciones (glosario y contexto en el mensaje)?
     pub fn es_ia(&self) -> bool {
+        // Hy-MT3 y TranslateGemma solo traducen: el glosario les llega como marcas, no en el mensaje.
         matches!(self.tipo.as_str(), "ollama" | "openai" | "mistral" | "cerebras" | "openrouter")
+            && !(self.tipo == "ollama" && especial(&self.modelo).is_some())
     }
     /// Tope de caracteres por solicitud: en local el modelo tiene poco contexto.
     pub fn tope_caracteres(&self) -> usize {
@@ -136,6 +142,87 @@ pub enum Fallo {
 pub struct Pistas {
     pub glosario: BTreeMap<String, String>,
     pub contexto: BTreeMap<String, String>,
+}
+
+/// Modelos de Ollama hechos solo para traducir. No siguen órdenes en JSON:
+/// van frase por frase, con el formato de su ficha oficial.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Especial {
+    /// Tencent Hy-MT3 / Hy-MT2 (Apache-2.0). Ej.: hf.co/tencent/Hy-MT3-7B-GGUF:Q4_K_M
+    HyMt,
+    /// Google TranslateGemma (4b, 12b, 27b). Ej.: translategemma:4b
+    TranslateGemma,
+}
+
+pub fn especial(modelo: &str) -> Option<Especial> {
+    let m = modelo.to_lowercase();
+    if m.contains("hy-mt") || m.contains("hymt") || m.contains("hunyuan-mt") {
+        Some(Especial::HyMt)
+    } else if m.contains("translategemma") {
+        Some(Especial::TranslateGemma)
+    } else {
+        None
+    }
+}
+
+/// Nombre del idioma en chino (Hy-MT pide nombres chinos en sus órdenes chinas).
+fn nombre_chino(codigo: &str) -> Option<&'static str> {
+    Some(match codigo {
+        "zh" | "zh-Hans" => "简体中文",
+        "zh-Hant" => "繁体中文",
+        "en" => "英语",
+        "ja" => "日语",
+        "ko" => "韩语",
+        "es" => "西班牙语",
+        "pt" => "葡萄牙语",
+        "fr" => "法语",
+        "de" => "德语",
+        "ru" => "俄语",
+        "it" => "意大利语",
+        _ => return None,
+    })
+}
+
+/// La orden para un modelo especial, con el texto ya dentro.
+pub fn indicacion(e: Especial, origen: &str, destino: &str, texto: &str) -> String {
+    let marcas = texto.contains('⟦');
+    match e {
+        Especial::HyMt => {
+            let chino = origen.starts_with("zh") || destino.starts_with("zh");
+            match (chino, nombre_chino(destino), marcas) {
+                (true, Some(d), false) => {
+                    format!("将以下文本翻译为{d}，注意只需要输出翻译后的结果，不要额外解释：\n\n{texto}")
+                }
+                (true, Some(d), true) => format!("请将以下文本准确翻译为{d}。\n你必须在译文中保留等量的分隔符，绝对不可遗漏、转义或翻译该符号，并注意分隔符的位置。\n\n{texto}"),
+                (_, _, false) => format!(
+                    "Translate the following text into {}. Note that you should only output the translated result without any additional explanation:\n\n{texto}",
+                    nombre_idioma(destino)
+                ),
+                (_, _, true) => format!(
+                    "Please accurately translate the following text into {}.\nYou must retain the exact same number of delimiters in the translation. Strictly do not omit, escape, or translate these symbols, and pay close attention to their placement.\n\n{texto}",
+                    nombre_idioma(destino)
+                ),
+            }
+        }
+        Especial::TranslateGemma => {
+            let (o, d) = (nombre_idioma(origen), nombre_idioma(destino));
+            format!(
+                "You are a professional {o} ({origen}) to {d} ({destino}) translator. Your goal is to accurately convey the meaning and nuances of the original {o} text while adhering to {d} grammar, vocabulary, and cultural sensitivities.\nProduce only the {d} translation, without any additional explanations or commentary. Please translate the following {o} text into {d}:\n\n\n{texto}"
+            )
+        }
+    }
+}
+
+/// Opciones recomendadas por cada ficha oficial.
+fn opciones_especial(e: Especial, modelo: &str) -> Value {
+    match e {
+        Especial::HyMt if modelo.to_lowercase().contains("30b") => {
+            json!({"temperature": 0.7, "top_p": 1.0, "num_ctx": 8192, "num_predict": 1024})
+        }
+        Especial::HyMt => json!({"temperature": 0.7, "top_p": 0.6, "top_k": 20, "repeat_penalty": 1.05,
+            "num_ctx": 8192, "num_predict": 1024}),
+        Especial::TranslateGemma => json!({"temperature": 0.1, "num_ctx": 4096, "num_predict": 1024}),
+    }
 }
 
 fn instrucciones(origen: &str, destino: &str, pistas: &Pistas) -> String {
@@ -261,6 +348,26 @@ pub async fn traducir_con(
         }
     };
     match cfg.tipo.as_str() {
+        "ollama" if especial(&cfg.modelo).is_some() => {
+            let e = especial(&cfg.modelo).unwrap();
+            let url = format!("{}/api/chat", cfg.url.trim_end_matches('/'));
+            let mut salida = BTreeMap::new();
+            // Frase por frase: estos modelos traducen un texto por pedido.
+            for (id, texto) in lineas {
+                let cuerpo = json!({
+                    "model": cfg.modelo, "stream": false, "keep_alive": "30m",
+                    "options": opciones_especial(e, &cfg.modelo),
+                    "messages": [{"role": "user", "content": indicacion(e, origen, destino, texto)}]
+                });
+                let r = cliente.post(&url).json(&cuerpo).send().await.map_err(red)?;
+                let v = revisar(r).await?;
+                let t = v["message"]["content"].as_str().unwrap_or("").trim();
+                if !t.is_empty() {
+                    salida.insert(id.clone(), t.to_string());
+                }
+            }
+            Ok(salida)
+        }
         "ollama" => {
             // Esquema JSON: obliga a devolver exactamente estos id.
             let props: Map<String, Value> = lineas
@@ -922,8 +1029,21 @@ mod pruebas {
         (url, rx)
     }
 
+    #[test]
+    fn modelos_especiales() {
+        assert_eq!(especial("hf.co/tencent/Hy-MT3-7B-GGUF:Q4_K_M"), Some(Especial::HyMt));
+        assert_eq!(especial("translategemma:4b"), Some(Especial::TranslateGemma));
+        assert_eq!(especial("qwen3.5:4b"), None);
+        let h = indicacion(Especial::HyMt, "ja", "es", "こんにちは");
+        assert!(h.starts_with("Translate the following text into Spanish") && h.ends_with("\n\nこんにちは"));
+        assert!(indicacion(Especial::HyMt, "ja", "es", "⟦0⟧はい").contains("delimiters"));
+        assert!(indicacion(Especial::HyMt, "zh", "es", "你好").starts_with("将以下文本翻译为西班牙语"));
+        let g = indicacion(Especial::TranslateGemma, "en", "es", "Hi");
+        assert!(g.contains("English (en) to Spanish (Latin America) (es)") && g.ends_with(":\n\n\nHi"));
+    }
+
     fn cfg(tipo: &str, url: &str, clave: Option<&str>) -> Config {
-        Config { tipo: tipo.into(), url: url.into(), modelo: "m1".into(), clave: clave.map(Into::into), region: None, lote: 10 }
+        Config { tipo: tipo.into(), url: url.into(), modelo: "m1".into(), clave: clave.map(Into::into), region: None, lote: 10, nube: None }
     }
 
     fn correr(c: &Config, o: &str, d: &str, l: &BTreeMap<String, String>) -> Result<BTreeMap<String, String>, Fallo> {
