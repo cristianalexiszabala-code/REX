@@ -231,7 +231,7 @@ async function editarJuego(id, cambios) {
 // CAZU v0.36: cerrar las demás apps (menos REX, el juego y los lanzadores). REX avisa, tú decides.
 async function cerrarOtrasApps(intro, silencioso) {
   let apps = [];
-  try { apps = await invoke("apps_abiertas"); } catch (e) { if (!silencioso) aviso(String(e), "var(--bad)"); return; }
+  try { apps = (await invoke("apps_abiertas")) || []; } catch (e) { if (!silencioso) aviso(String(e), "var(--bad)"); return; }
   if (!apps.length) { if (!silencioso) aviso("No hay otras apps abiertas"); return; }
   const lista = apps.map(a => "• " + a.nombre).join("\n");
   if (!await confirm(`${intro}\n\n${lista}\n\nGuarda antes lo que estés haciendo: las apps con cambios sin guardar te preguntarán. REX, el juego, Steam y los otros lanzadores no se cierran.`)) return;
