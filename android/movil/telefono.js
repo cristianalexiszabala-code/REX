@@ -202,13 +202,20 @@
   }
   const alJuego = m => $("#juegoMarco").contentWindow?.postMessage(Object.assign({ rex: true }, m), origenJuego);
   let tBot;
-  function mostrarBotones() { const b = $("#visorBotones"); b.classList.add("ver"); clearTimeout(tBot); tBot = setTimeout(() => b.classList.remove("ver"), 2500); }
+  // El ⋯ se ilumina un momento al entrar y la lista se cierra sola si no la tocas.
+  function mostrarBotones(abrir) {
+    const b = $("#visorBotones"); b.classList.add("ver"); b.classList.toggle("abierto", !!abrir);
+    b.querySelector(".asa").setAttribute("aria-expanded", !!abrir);
+    clearTimeout(tBot); tBot = setTimeout(() => { b.classList.remove("ver", "abierto"); b.querySelector(".asa").setAttribute("aria-expanded", false); }, abrir ? 5000 : 2500);
+  }
   $("#visorBotones").addEventListener("click", async e => {
     const v = e.target.closest("[data-v]")?.dataset.v; if (!v) return;
-    mostrarBotones();
+    if (v === "abrir") return mostrarBotones(!$("#visorBotones").classList.contains("abierto"));
+    mostrarBotones(false);
     if (v === "menu") alJuego({ op: "menu" });
     if (v === "atras") alJuego({ op: "atras" });
-    if (v === "mando") alJuego({ op: "mando", accion: "editar" });
+    if (v === "mando") alJuego({ op: "mando", accion: "menu" });
+    if (v === "teclado") alJuego({ op: "mando", accion: "teclado" });
     if (v === "salir") { if (await confirm("¿Salir del juego? Guarda antes en el juego si no lo has hecho.")) history.back(); }
   });
   // Botón atrás de Android: primero intenta "cancelar" en el juego; si se pulsa dos veces seguidas, sale.

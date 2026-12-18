@@ -172,8 +172,25 @@ dialog.hoja .tarjeta { border-radius: var(--radius) var(--radius) 0 0; padding: 
 
 #visor { position: fixed; inset: 0; z-index: 20; background: #000; }
 #juegoMarco { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
-#visorBotones { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); display: flex; gap: 8px; opacity: .35; transition: opacity .2s; }
-#visorBotones:hover, #visorBotones:focus-within, #visorBotones.ver { opacity: 1; }
+/* Opciones del visor: un solo botón pequeño (⋯) en la esquina; al tocarlo se abre la lista. Así no tapa el juego. */
+#visorBotones { position: absolute; top: calc(6px + env(safe-area-inset-top)); left: calc(6px + env(safe-area-inset-left)); z-index: 2; }
+#visorBotones .asa { width: 34px; height: 34px; font-size: 18px; line-height: 1; opacity: .3; transition: opacity .25s, transform .15s, background .2s; backdrop-filter: blur(6px); }
+#visorBotones.ver .asa, #visorBotones.abierto .asa { opacity: 1; }
+#visorBotones.abierto .asa { background: var(--accent, #6d5dfc); border-color: transparent; }
+.visorMenu { position: absolute; top: 40px; left: 0; display: grid; gap: 4px; padding: 6px; min-width: 132px; border-radius: 16px;
+  background: rgba(14,10,24,.88); border: 1px solid #ffffff22; box-shadow: 0 12px 32px #0009; backdrop-filter: blur(10px);
+  opacity: 0; transform: translateY(-6px) scale(.96); transform-origin: top left; pointer-events: none; transition: opacity .18s, transform .18s; }
+#visorBotones.abierto .visorMenu { opacity: 1; transform: none; pointer-events: auto; }
+.visorMenu button { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 12px 0 8px; border: 0; border-radius: 10px;
+  background: none; color: #fff; font: 600 14px system-ui, sans-serif; text-align: left; cursor: pointer; touch-action: manipulation; }
+.visorMenu button i { width: 22px; font-style: normal; text-align: center; font-size: 16px; }
+.visorMenu button:active { background: #ffffff1f; }
+.visorMenu .peligro { color: #ff9a9a; }
+/* Celular acostado: la lista va en dos columnas para no bajar hasta el borde. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .visorMenu { grid-template-columns: 1fr 1fr; min-width: 250px; }
+  .visorMenu .peligro { grid-column: span 2; justify-content: center; }
+}
 .flot { width: 44px; height: 44px; border-radius: 50%; border: 1px solid #ffffff33; background: #000a; color: #fff; font-size: 18px; cursor: pointer; touch-action: manipulation; }
 .flot:active { transform: scale(.92); }
 body.jugando #fondo { display: none; }
