@@ -304,7 +304,7 @@ async function necesidades() {
   if (PC?.llave) try { s = await invoke("streaming_estado", {}, { tiempo: 8000 }); } catch {}
   const ml = !!s?.telefonos?.length || localStorage.getItem("rex.tengo.moonlight") === "1";
   return [
-    { id: "rex", ok: EN_APK ? true : null, t: "App REX en este teléfono", d: EN_APK ? "Ya la tienes." : "Opcional: el APK de REX (página de REX en GitHub, Releases) funciona también sin el PC.", b: EN_APK ? "" : "Descargar", url: RELEASES },
+    { id: "rex", ok: EN_APK ? true : null, t: "App REX en este teléfono", d: EN_APK ? "Ya la tienes." : EN_IOS ? "Opcional: en iPhone ya puedes usar esta página (Compartir › Agregar a inicio). La app de iPhone (.ipa en Releases, se instala con Sideloadly) suma juegos sin el PC." : "Opcional: el APK de REX (página de REX en GitHub, Releases) funciona también sin el PC.", b: EN_APK ? "" : "Descargar", url: RELEASES },
     { id: "pc", ok: !!PC?.llave, t: "REX en tu PC, conectado", d: "Abre REX en el PC › Ajustes › Teléfono › Encender, y escanea el QR o escribe el PIN.", b: PC?.llave ? "" : "Conectar", acc: () => mostrarConectar() },
     { id: "sun", ok: !!s?.cuenta, t: "Sunshine en el PC", d: s?.cuenta ? "Listo." : (s?.mensaje ? s.mensaje + " " : "") + "REX lo instala: en el PC, Ajustes › Teléfono › «Preparar el PC». Windows pedirá permiso.", b: "" },
     { id: "ml", ok: ml, t: "Moonlight en el teléfono o la tele", d: EN_IOS ? "Para ver y jugar en vivo los juegos del PC. Está en la App Store." : "Para ver y jugar en vivo los juegos del PC. Está en Google Play, también para Android TV.", b: ml ? "" : "Instalar", acc: abrirMoonlight, ya: !ml },
