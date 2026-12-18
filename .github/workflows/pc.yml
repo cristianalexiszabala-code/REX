@@ -1,4 +1,4 @@
-# Compila y prueba REX para PC en GitHub (Windows y Linux), sin el PC de Qol.
+# Compila y prueba REX para PC en GitHub (Windows, Linux y Mac de prueba), sin el PC de Qol.
 #
 # Cuándo corre:
 #   - Al subir cambios a main o a una rama claude/** : corre las pruebas y arma el .exe.
@@ -95,3 +95,28 @@ jobs:
           files: |
             src-tauri/target/release/bundle/appimage/*.AppImage
             src-tauri/target/release/bundle/deb/*.deb
+
+  # Mac: de prueba (REX está pensado para Windows; algunas funciones no existen en Mac).
+  # Si falla, no frena a Windows ni a Linux. Sale un .dmg sin firma (clic derecho › Abrir).
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Armar la app de Mac (.dmg)
+        run: npm run build -- --bundles dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: REX-mac
+          path: src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error

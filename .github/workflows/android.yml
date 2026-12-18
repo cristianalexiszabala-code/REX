@@ -19,6 +19,8 @@ name: Android
 on:
   push:
     tags: ["v*.*.*"]
+    branches: ["claude/**"]   # versión de prueba en Artifacts al cambiar el código del celular
+    paths: ["android/**", ".github/workflows/android.yml"]
   workflow_dispatch: {}
 
 concurrency:
