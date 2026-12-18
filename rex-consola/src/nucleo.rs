@@ -96,6 +96,7 @@ pub struct Nucleo {
     pleno: bool, // el núcleo quiere la ruta y no los datos
     _rom: Vec<u8>,
     _ruta: CString,
+    run: Option<F0>,
 }
 
 macro_rules! f { ($s:expr, $n:literal, $t:ty) => {
@@ -110,7 +111,7 @@ impl Nucleo {
             botones: 0, sistema: cs(sistema), guardados: cs(guardados),
         });
         let lib = unsafe { Library::new(ruta) }.map_err(|e| format!("no se pudo abrir el núcleo: {e}"))?;
-        let mut n = Nucleo { lib, nombre: String::new(), pleno: false, _rom: vec![], _ruta: CString::default() };
+        let mut n = Nucleo { lib, nombre: String::new(), pleno: false, _rom: vec![], _ruta: CString::default(), run: None };
         unsafe {
             f!(n, "retro_set_environment", unsafe extern "C" fn(lr::EnvironmentFn))(entorno);
             f!(n, "retro_set_video_refresh", unsafe extern "C" fn(lr::VideoRefreshFn))(video);
@@ -125,6 +126,7 @@ impl Nucleo {
                 n.nombre = CStr::from_ptr(info.library_name).to_string_lossy().into_owned();
             }
             n.pleno = info.need_fullpath;
+            n.run = Some(f!(n, "retro_run", F0));
         }
         Ok(n)
     }
@@ -151,7 +153,7 @@ impl Nucleo {
     }
 
     pub fn correr_cuadro(&self) {
-        if let Ok(r) = unsafe { self.lib.get::<F0>(b"retro_run\0") } { unsafe { r() } }
+        if let Some(r) = self.run { unsafe { r() } }
     }
 
     fn sram(&self) -> Option<&mut [u8]> {

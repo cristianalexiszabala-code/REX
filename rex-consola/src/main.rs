@@ -15,6 +15,10 @@ use std::time::{Duration, Instant};
 fn main() {
     if let Err(e) = correr() {
         eprintln!("REX Consola: {e}");
+        // La ventana no tiene consola: REX lee este archivo para mostrar el error.
+        if let Some(g) = arg_valor(&std::env::args().collect::<Vec<_>>(), "--guardados") {
+            let _ = std::fs::write(g.join("rex-consola-error.txt"), &e);
+        }
         std::process::exit(1);
     }
 }
@@ -67,7 +71,7 @@ fn correr() -> Result<(), String> {
     let mut ventana = Window::new(
         &format!("REX Consola — {nombre} ({})", n.nombre),
         w, h,
-        WindowOptions { resize: true, scale: Scale::X4, scale_mode: ScaleMode::AspectRatioStretch, ..Default::default() },
+        WindowOptions { resize: true, scale: if w > 400 { Scale::X2 } else { Scale::X4 }, scale_mode: ScaleMode::AspectRatioStretch, ..Default::default() },
     ).map_err(|e| e.to_string())?;
 
     let cuadro = Duration::from_secs_f64(1.0 / av.timing.fps.clamp(10.0, 240.0));

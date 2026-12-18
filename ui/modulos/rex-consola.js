@@ -1,39 +1,61 @@
 // REX · Copyright (C) 2026 CAZU · Licencia GPL-3.0-or-later (ver LICENSE).
-// REX Consola (prototipo v0.37): tarjeta en «Abrir juego» para bajar núcleos y jugar ROMs propias.
+// Página «Emuladores» (v0.37): consolas dentro de REX (REX Consola + núcleos libretro)
+// y emuladores aparte para PS2, PS3, PS4 y PS5 (PCSX2, RPCS3, shadPS4, Kyty).
 "use strict";
 (() => {
-  const pag = document.getElementById("pag-motores");
-  if (!pag) return;
-  const t = document.createElement("div");
-  t.className = "tarjeta"; t.id = "rexConsola"; t.style.marginTop = "16px";
-  t.innerHTML = `<h2>Consolas</h2>
-    <p class="ayuda">Juega tus ROMs de consola (NES, SNES, Game Boy, GBA, Mega Drive, PS1, DS). REX no trae juegos ni BIOS: pones los tuyos.
-    Teclas: flechas, Z/X/A/S, Q/W, Enter = Start, F5 guardar, F9 cargar, Espacio = rápido, Esc = salir.</p>
-    <div id="consolaLista" class="ayuda">Cargando…</div>
-    <button class="btn" id="consolaJugar" style="margin-top:10px">Jugar una ROM…</button>`;
-  pag.append(t);
+  const lista = document.getElementById("emuLista");
+  if (!lista) return;
+  const TECLAS = "Flechas, Z/X/A/S, Q/W, Enter = Start · F5 guardar, F9 cargar, Espacio = rápido, Esc = salir. El mando funciona solo.";
+  const tarjeta = (titulo, sub, cuerpo, botones) => `<div class="tarjeta"><h2>${esc(titulo)}</h2>
+    <p class="ayuda">${sub}</p>${cuerpo || ""}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${botones}</div></div>`;
 
   async function pintar() {
+    let html = "";
     try {
       const ns = await invoke("consola_nucleos");
-      $("#consolaLista").innerHTML = ns.map(n => `<div style="display:flex;gap:8px;align-items:center;margin:4px 0">
-        <span style="flex:1">${esc(n.consola)} <small>(.${n.extensiones.map(esc).join(", .")})${n.bios ? " · necesita BIOS" : ""}</small></span>
-        ${n.instalado ? "<small>✓ listo</small>" : `<button class="btn" data-bajar="${esc(n.id)}">Bajar</button>`}</div>`).join("");
-    } catch (e) { $("#consolaLista").textContent = String(e); }
+      for (const n of ns) {
+        html += tarjeta(n.consola,
+          `Dentro de REX · .${n.extensiones.map(esc).join(", .")}${n.bios ? " · necesita la BIOS de tu consola en la carpeta bios de REX" : ""}`,
+          "",
+          n.instalado ? `<button class="boton" data-jugar="${esc(n.id)}" data-ext="${esc(n.extensiones.join(","))}">Jugar…</button><small style="align-self:center">✓ listo</small>`
+                      : `<button class="boton sec" data-bajar="${esc(n.id)}">Bajar (unos MB)</button>`);
+      }
+      const es = await invoke("emuladores_lista");
+      for (const e of es) {
+        const inst = e.manual ? `<button class="boton sec" data-ubicar="${esc(e.id)}">Elegir su carpeta…</button>`
+                              : `<button class="boton sec" data-instalar="${esc(e.id)}">${e.instalado ? "Actualizar" : "Instalar"}</button>`;
+        html += tarjeta(`${e.consola} — ${e.nombre}`,
+          `Programa aparte, libre y gratis${e.version ? " · versión " + esc(e.version) : ""} · ${esc(e.necesita)}`,
+          "",
+          (e.instalado ? `<button class="boton" data-ext-jugar="${esc(e.id)}" data-ext="${esc(e.juegos.join(","))}">Jugar…</button><button class="boton sec" data-abrir="${esc(e.id)}">Abrir</button>` : "") + inst);
+      }
+      html += `<div class="tarjeta"><p class="ayuda">${TECLAS}</p></div>`;
+    } catch (err) { html = `<div class="tarjeta"><p class="ayuda">${esc(err)}</p></div>`; }
+    lista.innerHTML = html;
   }
-  t.addEventListener("click", async ev => {
-    const id = ev.target.dataset?.bajar;
-    if (!id) return;
-    ev.target.disabled = true; ev.target.textContent = "Bajando…";
-    try { await invoke("consola_bajar", { id }); aviso("Núcleo listo"); } catch (e) { aviso(String(e), "#f55"); }
+
+  const elegir = ext => TAURI.dialog.open({ title: "Elige el juego", filters: [{ name: "Juegos", extensions: ext.split(",") }] });
+  const ocupado = (b, t) => { b.disabled = true; b.textContent = t; };
+  lista.addEventListener("click", async ev => {
+    const b = ev.target.closest("button");
+    if (!b) return;
+    const d = b.dataset;
+    try {
+      if (d.bajar) { ocupado(b, "Bajando…"); await invoke("consola_bajar", { id: d.bajar }); aviso("Listo para jugar"); }
+      else if (d.jugar) { const rom = await elegir(d.ext); if (rom) await invoke("consola_jugar", { rom, nucleo: d.jugar }); return; }
+      else if (d.instalar) { ocupado(b, "Bajando de GitHub…"); const v = await invoke("emulador_instalar", { id: d.instalar }); aviso(`Instalado (${v})`); }
+      else if (d.ubicar) {
+        const c = await TAURI.dialog.open({ directory: true, title: "Carpeta del emulador" });
+        if (!c) return;
+        await invoke("emulador_ubicar", { id: d.ubicar, carpetaUsuario: c }); aviso("Listo");
+      }
+      else if (d.extJugar) { const j = await elegir(d.ext); if (j) await invoke("emulador_jugar", { id: d.extJugar, juego: j }); return; }
+      else if (d.abrir) { await invoke("emulador_jugar", { id: d.abrir, juego: null }); return; }
+    } catch (err) { aviso(String(err), "#f55"); }
     pintar();
   });
-  $("#consolaJugar").addEventListener("click", async () => {
-    try {
-      const rom = await TAURI.dialog.open({ title: "Elige la ROM", filters: [{ name: "ROMs de consola",
-        extensions: ["nes", "fds", "sfc", "smc", "gb", "gbc", "gba", "md", "gen", "smd", "sms", "gg", "cue", "chd", "pbp", "m3u", "nds"] }] });
-      if (rom) await invoke("consola_jugar", { rom, nucleo: null });
-    } catch (e) { aviso(String(e), "#f55"); }
-  });
+  // Se vuelve a pintar cada vez que se abre la página (estado al día).
+  const pag = document.getElementById("pag-emuladores");
+  new MutationObserver(() => { if (pag.classList.contains("visible")) pintar(); }).observe(pag, { attributes: true, attributeFilter: ["class"] });
   pintar();
 })();

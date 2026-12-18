@@ -14,6 +14,7 @@ mod biblioteca;
 mod cheats;
 mod conexiones;
 mod consola;
+mod emuladores;
 mod monitor;
 mod motores;
 mod optimizar;
@@ -158,6 +159,10 @@ pub fn run() {
             consola::consola_nucleos,
             consola::consola_bajar,
             consola::consola_jugar,
+            emuladores::emuladores_lista,
+            emuladores::emulador_instalar,
+            emuladores::emulador_jugar,
+            emuladores::emulador_ubicar,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar REX");

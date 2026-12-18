@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-emulador-jugar"
+description = "Enables the emulador_jugar command without any pre-configured scope."
+commands.allow = ["emulador_jugar"]
+
+[[permission]]
+identifier = "deny-emulador-jugar"
+description = "Denies the emulador_jugar command without any pre-configured scope."
+commands.deny = ["emulador_jugar"]

@@ -74,7 +74,7 @@ pub async fn consola_bajar(app: AppHandle, id: String) -> Result<(), String> {
 
 /// Abre la ROM del usuario. Si no se dice el núcleo, se elige por la extensión.
 #[tauri::command]
-pub fn consola_jugar(app: AppHandle, rom: String, nucleo: Option<String>) -> Result<(), String> {
+pub async fn consola_jugar(app: AppHandle, rom: String, nucleo: Option<String>) -> Result<(), String> {
     let ruta = PathBuf::from(&rom);
     let ext = ruta.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
     let id = match nucleo {
@@ -89,10 +89,23 @@ pub fn consola_jugar(app: AppHandle, rom: String, nucleo: Option<String>) -> Res
                app.path().resource_dir().ok().map(|d| d.join(nombre))]
         .into_iter().flatten().find(|p| p.exists())
         .ok_or("Falta rex-consola junto a REX")?;
-    std::process::Command::new(exe)
+    let guardados = carpeta(&app, "guardados")?;
+    let error = guardados.join("rex-consola-error.txt");
+    let _ = std::fs::remove_file(&error);
+    let mut hijo = std::process::Command::new(exe)
         .arg(&dll).arg(&ruta)
         .arg("--sistema").arg(carpeta(&app, "bios")?)       // el usuario pone aquí sus BIOS
-        .arg("--guardados").arg(carpeta(&app, "guardados")?)
+        .arg("--guardados").arg(&guardados)
         .spawn().map_err(|e| format!("No pude abrir REX Consola: {e}"))?;
+    // Si falla al arrancar (ROM mala, falta BIOS), se cierra enseguida: mostramos su error.
+    for _ in 0..15 {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        if let Ok(Some(s)) = hijo.try_wait() {
+            if !s.success() {
+                return Err(std::fs::read_to_string(&error).unwrap_or_else(|_| "REX Consola se cerró al arrancar".into()));
+            }
+            break;
+        }
+    }
     Ok(())
 }
