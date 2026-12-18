@@ -107,7 +107,7 @@ pub fn detectar(raiz: &Path) -> Result<(String, PathBuf), String> {
         return Ok((m.into(), raiz.to_path_buf()));
     }
     if hay("renpy") || hay("game/script.rpyc") {
-        return Err("Es Ren'Py: aún no corre dentro de REX en el teléfono (llegará como módulo aparte).".into());
+        return Err(RENPY.into());
     }
     if hay("index.html") {
         return Ok(("html".into(), raiz.to_path_buf()));
@@ -236,6 +236,38 @@ fn por_que_no_abre(f: Option<&mut fs::File>) -> String {
     "Este .exe es solo el lanzador del juego: no trae los datos. Comprime en .zip toda la carpeta del juego (donde está el .exe) y agrégala.".into()
 }
 
+const RENPY: &str = "Es un juego Ren'Py: todavía no corre dentro de REX en el teléfono. Juégalo desde tu PC con Moonlight (pestaña Jugar); la traducción sí se hace en REX del PC.";
+
+/// El .zip no trae ninguna señal de un juego que corra aquí: dice qué motor es, si se nota.
+fn sin_juego<R: std::io::Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>) -> String {
+    let nombres: Vec<String> = (0..zip.len())
+        .filter_map(|i| zip.by_index_raw(i).ok().and_then(|e| ruta_segura(&e)))
+        .map(|p| p.to_string_lossy().replace('\\', "/").to_lowercase())
+        .collect();
+    let hay = |f: &dyn Fn(&str) -> bool| nombres.iter().any(|n| f(n));
+    let fin = |n: &str, ext: &str| n.ends_with(ext);
+    if hay(&|n| n.starts_with("renpy/") || n.contains("/renpy/") || fin(n, ".rpa") || fin(n, ".rpyc") || fin(n, ".rpy")) {
+        return RENPY.into();
+    }
+    let otro = if hay(&|n| fin(n, ".xp3")) {
+        Some("Kirikiri (archivos .xp3)")
+    } else if hay(&|n| fin(n, ".wolf") || fin(n, "/data.wolf")) {
+        Some("Wolf RPG Editor")
+    } else if hay(&|n| fin(n, "unityplayer.dll") || fin(n, "globalgamemanagers")) {
+        Some("Unity")
+    } else if hay(&|n| fin(n, ".pck")) {
+        Some("Godot")
+    } else if hay(&|n| fin(n, "data.win")) {
+        Some("GameMaker")
+    } else {
+        None
+    };
+    match otro {
+        Some(m) => format!("Es un juego de {m}: ese motor no corre dentro de REX en el teléfono. Juégalo desde tu PC con Moonlight (pestaña Jugar)."),
+        None => "No encontré un juego dentro del .zip: falta index.html (MV, MZ, HTML), RPG_RT.ldb (2000/2003) o la carpeta Data con Game.ini (XP, VX, VX Ace). Comprime la carpeta COMPLETA del juego, no solo una parte.".into(),
+    }
+}
+
 /// Ruta de un archivo dentro del zip, sin salirse de la carpeta (nada de "..", "C:" ni "/").
 /// Los zips hechos en Windows japonés/chino guardan los nombres en Shift-JIS/GBK sin marcarlo;
 /// el lector los leería como CP437 y EasyRPG no encontraría "ChipSet\…". Se prueba en orden:
@@ -313,7 +345,24 @@ fn descomprimir(dir: &Path, archivo: fs::File, ruta: &str, emitir: impl Fn(Avanc
             }
         }
     }
-    let base = base.ok_or("No encontré un juego dentro del .zip (falta index.html)")?;
+    let Some(base) = base else {
+        // NW.js: el juego puede venir dentro de «package.nw», que es otro zip.
+        let nw = (0..zip.len()).find(|&i| {
+            zip.by_index_raw(i).ok().and_then(|e| ruta_segura(&e)).is_some_and(|p| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("package.nw")))
+        });
+        if let Some(i) = nw {
+            let tmp = dir.join(format!(".rex_package_{}.nw", std::process::id()));
+            {
+                let mut e = zip.by_index(i).map_err(error_zip)?;
+                let mut f = fs::File::create(&tmp).map_err(|e| format!("No hay espacio o permiso: {e}"))?;
+                std::io::copy(&mut e, &mut f).map_err(|x| error_zip(zip::result::ZipError::Io(x)))?;
+            }
+            let r = fs::File::open(&tmp).map_err(|e| e.to_string()).and_then(|f| descomprimir(dir, f, ruta, emitir));
+            let _ = fs::remove_file(&tmp);
+            return r;
+        }
+        return Err(sin_juego(&mut zip));
+    };
 
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     let id = format!("{:x}", nanos);
@@ -326,6 +375,9 @@ fn descomprimir(dir: &Path, archivo: fs::File, ruta: &str, emitir: impl Fn(Avanc
             let mut e = zip.by_index(i).map_err(error_zip)?;
             let Some(p) = ruta_segura(&e) else { continue };
             let Ok(rel) = p.strip_prefix(&base) else { continue };
+            // «Index.html» o «INDEX.HTML»: en Android las mayúsculas importan y el visor pide index.html.
+            let rel = if rel.file_name().is_some_and(|n| n.eq_ignore_ascii_case("index.html")) { rel.with_file_name("index.html") } else { rel.to_path_buf() };
+            let rel = rel.as_path();
             if rel.as_os_str().is_empty() || sobra(rel) {
                 continue;
             }
@@ -909,6 +961,41 @@ mod pruebas {
         fs::write(&solo, b"MZ\x90\x00 nada").unwrap();
         let e = descomprimir(&raiz.join("juegos"), fs::File::open(&solo).unwrap(), solo.to_str().unwrap(), |_| {}).unwrap_err();
         assert!(e.contains("lanzador"), "{e}");
+        let _ = fs::remove_dir_all(&raiz);
+    }
+
+    fn zip_con(archivos: &[(&str, &[u8])]) -> Vec<u8> {
+        use std::io::Write;
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (n, d) in archivos {
+            z.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(d).unwrap();
+        }
+        z.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn renpy_package_nw_e_index_con_mayusculas() {
+        let raiz = std::env::temp_dir().join(format!("rex_v036_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&raiz);
+        fs::create_dir_all(&raiz).unwrap();
+        let abrir = |nombre: &str, bytes: Vec<u8>| {
+            let zp = raiz.join(nombre);
+            fs::write(&zp, bytes).unwrap();
+            descomprimir(&raiz, fs::File::open(&zp).unwrap(), zp.to_str().unwrap(), |_| {})
+        };
+        // Ren'Py: antes decía «falta index.html».
+        let e = abrir("vn.zip", zip_con(&[("VN/VN.exe", b"MZ"), ("VN/renpy/main.py", b"#"), ("VN/game/script.rpyc", b"x")])).unwrap_err();
+        assert!(e.contains("Ren'Py"), "{e}");
+        let e = abrir("wolf.zip", zip_con(&[("W/Data.wolf", b"x")])).unwrap_err();
+        assert!(e.contains("Wolf"), "{e}");
+        // NW.js con el juego dentro de package.nw.
+        let nw = zip_con(&[("index.html", b"<html><head></head><body></body></html>"), ("js/rmmz_core.js", b"//"), ("data/System.json", br#"{"gameTitle":"Dentro"}"#)]);
+        let j = abrir("nw.zip", zip_con(&[("J/nw.exe", b"MZ"), ("J/package.nw", &nw)])).unwrap();
+        assert_eq!((j.motor.as_str(), j.nombre.as_str()), ("rpgmaker-mz", "Dentro"));
+        // «Index.html» con mayúscula se guarda como index.html.
+        let j = abrir("h.zip", zip_con(&[("H/Index.html", b"<html></html>")])).unwrap();
+        assert!(Path::new(&j.carpeta).join("index.html").is_file());
         let _ = fs::remove_dir_all(&raiz);
     }
 

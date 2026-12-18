@@ -1,11 +1,12 @@
 //! Protege los códigos del juego (\N[1], \C[3], <b>, {name}, %1…) cambiándolos por
 //! marcas cortas ⟦0⟧ ⟦1⟧ antes de enviar el texto a la IA, y los devuelve después.
+//! Ren'Py: {i}…{/i}, {color=#f00}, {w=0.5} y [nombre], [mc.name] también se protegen.
 
 use regex::Regex;
 use std::sync::LazyLock;
 
 pub static CODIGOS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\\[A-Za-z]+(?:\[[^\]]*\])?|\\[{}.|!<>^$\\]|<[^<>]{1,40}>|\{[A-Za-z_]\w*\}|%\d+|\[[A-Za-z_]\w*\]").unwrap()
+    Regex::new(r"\\[A-Za-z]+(?:\[[^\]]*\])?|\\[{}.|!<>^$\\]|<[^<>]{1,40}>|\{/?[A-Za-z_][^{}\n]{0,60}\}|%\d+|\[[A-Za-z_][^\[\]\n]{0,120}\]").unwrap()
 });
 static MARCA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"⟦(\d+)⟧").unwrap());
 

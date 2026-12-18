@@ -12,6 +12,7 @@ pub mod memoria;
 pub mod pistas;
 pub mod proteccion;
 pub mod proveedores;
+pub mod renpy;
 pub mod rpgmaker;
 pub mod rpgviejo;
 
@@ -109,6 +110,8 @@ pub enum Juego {
     Alice(alicesoft::Juego),
     /// RPG Maker XP, VX, VX Ace, 2000 y 2003 (con rvpacker-txt-rs-lib).
     Viejo(rpgviejo::Juego),
+    /// Ren'Py: la carpeta game/ (la traducción va aparte, sin tocar el juego).
+    RenPy(renpy::Juego),
 }
 
 fn juego_de(carpeta: &str) -> Result<Juego, String> {
@@ -124,7 +127,10 @@ fn juego_de(carpeta: &str) -> Result<Juego, String> {
     if let Some(p) = rpgviejo::empaquetado(Path::new(carpeta)) {
         return Err(format!("Este juego RPG Maker tiene sus datos empaquetados en «{p}». Desempaquétalo primero (por ejemplo con RPGMakerDecrypter) y vuelve a elegir la carpeta."));
     }
-    Err("Por ahora REX traduce juegos RPG Maker (MV/MZ, VX Ace, VX, XP, 2000/2003) y AliceSoft (Evenicle, Rance…). No encontré los datos del juego en esa carpeta.".into())
+    if let Some(j) = renpy::detectar(Path::new(carpeta)) {
+        return Ok(Juego::RenPy(j));
+    }
+    Err("Por ahora REX traduce juegos RPG Maker (MV/MZ, VX Ace, VX, XP, 2000/2003), Ren'Py y AliceSoft (Evenicle, Rance…). No encontré los datos del juego en esa carpeta.".into())
 }
 
 /// Todas las líneas que se pueden traducir (con repetidas).
@@ -133,6 +139,14 @@ fn lineas(j: &Juego, origen: &str) -> Result<Vec<String>, String> {
         Juego::Rpg(data) => rpgmaker::extraer(data)?.into_iter().map(|l| l.texto).collect(),
         Juego::Alice(a) => a.textos()?.into_iter().filter(|t| alicesoft::traducible(t)).collect(),
         Juego::Viejo(v) => v.textos(origen)?,
+        Juego::RenPy(r) => {
+            let t = r.textos()?;
+            if t.is_empty() {
+                r.instalar()?;
+                return Err("Este Ren'Py solo trae sus textos compilados. Ya le puse el lector de REX: abre el juego una vez hasta el menú principal, ciérralo y vuelve a elegirlo aquí.".into());
+            }
+            t
+        }
     })
 }
 
@@ -174,6 +188,7 @@ fn hay_respaldo(j: &Juego) -> bool {
         Juego::Rpg(data) => respaldo_de(data).is_dir(),
         Juego::Alice(a) => a.tiene_respaldo(),
         Juego::Viejo(v) => v.tiene_respaldo(),
+        Juego::RenPy(r) => r.traducido(),
     }
 }
 
@@ -210,6 +225,10 @@ pub async fn traduccion_analizar(
                 Juego::Rpg(_) => "RPG Maker",
                 Juego::Alice(_) => "AliceSoft",
                 Juego::Viejo(ref v) => rpgviejo::nombre(v.motor),
+                consola(msg.clone());
+                Ok(msg)
+            }
+                Juego::RenPy(_) => "Ren'Py",
             },
             lineas: todas.len(),
             unicas: unicas.len(),
@@ -880,6 +899,12 @@ pub async fn traduccion_aplicar(
                 consola(msg.clone());
                 Ok(msg)
             }
+            Juego::RenPy(j) => {
+                let n = j.aplicar(&|t| m.buscar(&origen, &destino, t))?;
+                let msg = format!("Listo: {n} textos traducidos. Abre (o reinicia) el juego para verlos. El juego no se modificó: «Deshacer» quita la traducción.");
+                consola(msg.clone());
+                Ok(msg)
+            }
         }
     })
     .await
@@ -962,6 +987,10 @@ pub async fn traduccion_deshacer(app: AppHandle, carpeta: String) -> Result<Stri
                 return Ok("El juego volvió a su idioma original.".to_string());
             }
             Juego::Viejo(j) => {
+                j.deshacer()?;
+                return Ok("El juego volvió a su idioma original.".to_string());
+            }
+            Juego::RenPy(j) => {
                 j.deshacer()?;
                 return Ok("El juego volvió a su idioma original.".to_string());
             }
