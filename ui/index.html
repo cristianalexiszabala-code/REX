@@ -99,7 +99,7 @@
       <!-- DETALLE DE JUEGO -->
       <div id="detalle" class="detalle" hidden>
         <div class="detalle-caja">
-          <button class="cerrar" id="detCerrar">✕</button>
+          <button class="cerrar" id="detCerrar" aria-label="Cerrar">✕</button>
           <div class="det-portada" id="detPortada"></div>
           <div class="det-info">
             <h2 id="detNombre"></h2>
@@ -158,7 +158,7 @@
           <div class="tarjeta">
             <h2>1 · Juego</h2>
             <div class="fila"><select class="entrada" id="trJuego"><option value="">Elige un juego…</option></select>
-              <button class="boton sec" id="trCarpeta" title="Elegir otra carpeta">📁</button></div>
+              <button class="boton sec" id="trCarpeta" title="Elegir otra carpeta" aria-label="Elegir otra carpeta">📁</button></div>
             <div class="tr-info" id="trInfo"><p class="ayuda">Elige un juego y REX te dice si lo puede traducir y con qué motor.</p></div>
             <button class="boton sec" id="trImportar" title="Catálogo .json del traductor AliceSoft de CAZU o de RuneTranslate">📥 Usar una traducción vieja (.json)</button>
 
@@ -194,6 +194,7 @@
             <div class="botones">
               <button class="boton" id="btnIniciar"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>Traducir</button>
               <button class="boton sec" id="btnPrueba" title="Traduce solo los primeros 200 textos (el comienzo del juego) para ver cómo queda antes de traducirlo todo">🧪 Probar con el comienzo</button>
+              <button class="boton sec" id="btnPrueba" title="Traduce solo los primeros 200 textos (el comienzo del juego) para ver cómo queda antes de traducirlo todo">🧪 Probar con el comienzo</button>
               <button class="boton sec" id="btnPausa" disabled>Pausar</button>
               <button class="boton sec" id="btnCancelar" disabled>Cancelar</button>
               <span class="separa"></span>
@@ -219,7 +220,7 @@
           <div class="tarjeta">
             <h2>1 · Juego</h2>
             <div class="fila"><select class="entrada" id="chJuego"><option value="">Elige un juego…</option></select>
-              <button class="boton sec" id="chCarpeta" title="Elegir otra carpeta">📁</button></div>
+              <button class="boton sec" id="chCarpeta" title="Elegir otra carpeta" aria-label="Elegir otra carpeta">📁</button></div>
             <p class="ayuda" id="chMotor" style="margin:10px 0">REX detecta el motor y abre su paquete de cheats. Si el juego aún no tiene, te lo dice al elegirlo.</p>
             <h2 style="margin-top:14px">2 · Partida</h2>
             <div class="partidas" id="chPartidas"><p class="ayuda">Elige un juego para ver sus partidas guardadas.</p></div>
@@ -376,16 +377,16 @@
           <div class="interruptor"><div>Voz de REX: Alex<small id="vozEstado">Voz natural que funciona sin internet. Hay que descargarla una vez (unos 350 MB).</small>
             <div class="barra-descarga" id="vozBarra" hidden><i></i></div></div>
             <div class="botones" style="gap:6px"><button class="boton sec mini2" id="vozBajar">⬇ Descargar</button><button class="boton sec mini2" id="vozProbar">🔊 Probar</button></div></div>
-          <div class="interruptor"><div>Modo adaptable<small>REX se ajusta solo: ahorra batería si el portátil está desenchufado, baja la calidad del fondo si va lento, atenúa todo de noche y la mascota te explica cada pantalla la primera vez.</small><small id="adaptEstado" style="color:var(--accent)"></small></div><button class="switch" data-pref="adaptable"></button></div>
-          <div class="interruptor"><div>Sonidos de la interfaz<small>Un clic suave en los botones y un tono al terminar.</small></div><button class="switch" data-pref="sonidos"></button></div>
-          <div class="interruptor"><div>Mascota<small>Camina por la ventana, da consejos y reacciona si la tocas o la arrastras.</small></div><button class="switch" data-pref="mascota"></button></div>
+          <div class="interruptor"><div>Modo adaptable<small>REX se ajusta solo: ahorra batería si el portátil está desenchufado, baja la calidad del fondo si va lento, atenúa todo de noche y la mascota te explica cada pantalla la primera vez.</small><small id="adaptEstado" style="color:var(--accent)"></small></div><button class="switch" role="switch" aria-label="Modo adaptable" data-pref="adaptable"></button></div>
+          <div class="interruptor"><div>Sonidos de la interfaz<small>Un clic suave en los botones y un tono al terminar.</small></div><button class="switch" role="switch" aria-label="Sonidos de la interfaz" data-pref="sonidos"></button></div>
+          <div class="interruptor"><div>Mascota<small>Camina por la ventana, da consejos y reacciona si la tocas o la arrastras.</small></div><button class="switch" role="switch" aria-label="Mascota" data-pref="mascota"></button></div>
           <div class="interruptor"><div>Elige tu mascota<small id="mascotaDesc">Mochi, Rexi, Nubi, Chad, Pánico o Sandío.</small></div>
             <select class="entrada mini-sel" id="mascotaSel"><option value="gato">🐱 Mochi</option><option value="chica">🎀 Rexi</option><option value="chibi">🎧 Nubi</option><option value="chad">🗿 Chad</option><option value="panico">😱 Pánico</option><option value="sandio">🍉 Sandío</option></select></div>
         </div>
         <div class="tarjeta">
           <h2>Preferencias</h2>
-          <div class="interruptor"><div>Animaciones<small>Apágalas si el equipo va lento mientras traduce.</small></div><button class="switch" data-pref="anim"></button></div>
-          <div class="interruptor"><div>Fondo animado<small>Estrellas y líneas de luz que se mueven despacio. Se pausa solo si la ventana está minimizada.</small></div><button class="switch" data-pref="fondo"></button></div>
+          <div class="interruptor"><div>Animaciones<small>Apágalas si el equipo va lento mientras traduce.</small></div><button class="switch" role="switch" aria-label="Animaciones" data-pref="anim"></button></div>
+          <div class="interruptor"><div>Fondo animado<small>Estrellas y líneas de luz que se mueven despacio. Se pausa solo si la ventana está minimizada.</small></div><button class="switch" role="switch" aria-label="Fondo animado" data-pref="fondo"></button></div>
         </div>
       </div>
     </section>

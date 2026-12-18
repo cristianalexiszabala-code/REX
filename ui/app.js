@@ -43,7 +43,7 @@ function aplicarPref() {
   $$(".tema[data-tema]").forEach(t => t.classList.toggle("activo", t.dataset.tema === PREF.tema));
   $$(".tema[data-escena]").forEach(t => t.classList.toggle("activo", t.dataset.escena === PREF.escena));
   document.body.classList.toggle("escena", PREF.escena !== "estilo");
-  $$("[data-pref]").forEach(s => s.classList.toggle("on", !!PREF[s.dataset.pref]));
+  $$("[data-pref]").forEach(s => { s.classList.toggle("on", !!PREF[s.dataset.pref]); s.setAttribute("aria-checked", String(!!PREF[s.dataset.pref])); });
   if (!window.pintarPildora?.()) $("#pildoraTema").textContent = "Tema: " + NOMBRE_TEMA[PREF.tema];
   requestAnimationFrame(() => { moverIndicador(); moverSegmento(); });
 }
