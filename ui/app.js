@@ -233,24 +233,28 @@ async function cerrarOtrasApps(intro, silencioso) {
   let apps = [];
   try { apps = (await invoke("apps_abiertas")) || []; } catch (e) { if (!silencioso) aviso(String(e), "var(--bad)"); return; }
   if (!apps.length) { if (!silencioso) aviso("No hay otras apps abiertas"); return; }
-  const lista = apps.map(a => "• " + a.nombre).join("\n");
-  if (!await confirm(`${intro}\n\n${lista}\n\nGuarda antes lo que estés haciendo: las apps con cambios sin guardar te preguntarán. REX, el juego, Steam y los otros lanzadores no se cierran.`)) return;
+  const ventanas = apps.filter(a => !a.fondo), fondo = apps.filter(a => a.fondo);
+  const lista = (ventanas.length ? "Apps abiertas:\n" + ventanas.map(a => "• " + a.nombre).join("\n") : "")
+    + (fondo.length ? (ventanas.length ? "\n\n" : "") + "En segundo plano (Windows no las necesita):\n" + [...new Set(fondo.map(a => a.titulo || a.nombre))].map(n => "• " + n).join("\n") : "");
+  if (!await confirm(`${intro}\n\n${lista}\n\nGuarda antes lo que estés haciendo: las apps con cambios sin guardar te preguntarán. REX, el juego, Windows, Steam y los otros lanzadores no se cierran.`)) return false;
   const r = await invoke("apps_cerrar", { pids: apps.flatMap(a => a.pids), forzar: false }).catch(e => (aviso(String(e), "var(--bad)"), null));
-  if (!r) return;
+  if (!r) return true;
   if (r.cerradas.length) aviso("✓ Cerradas: " + r.cerradas.join(", "));
   if (r.siguen.length && await confirm(`Siguen abiertas: ${r.siguen.map(a => a.nombre).join(", ")}.\n\nPuede que te estén preguntando si guardar, o que se hayan ido a la bandeja.\n¿Forzar el cierre? Lo que no hayas guardado en ellas se pierde.`)) {
     const f = await invoke("apps_cerrar", { pids: r.siguen.flatMap(a => a.pids), forzar: true }).catch(e => (aviso(String(e), "var(--bad)"), null));
     if (f?.cerradas.length) aviso("✓ Forzadas: " + f.cerradas.join(", "));
-    if (f?.siguen.length) aviso("No pude cerrar: " + f.siguen.map(a => a.nombre).join(", "), "var(--warn)");
+    if (f?.siguen.length) aviso("No pude cerrar: " + f.siguen.map(a => a.nombre).join(", ") + " (en Extremo se cierran con permiso de administrador)", "var(--warn)");
   }
+  return true;
 }
 window.cerrarOtrasApps = cerrarOtrasApps;
 async function jugar(id) {
   const j = JUEGOS.find(x => x.id === id);
-  if (j?.acelerador === "extremo" && !jugando.size) await cerrarOtrasApps("Modo Extremo: ¿cierro las demás apps para que el juego tenga toda la potencia?", true);
+  // v0.36: si aceptas, el ayudante de administrador cierra también los de segundo plano de Windows.
+  const cerrarFondo = j?.acelerador === "extremo" && !jugando.size && !!await cerrarOtrasApps("Modo Extremo: ¿cierro estas apps y programas de segundo plano para que toda la RAM y la potencia vayan al juego?", true);
   try {
     jugando.add(id); // antes de abrir: si el juego se cierra enseguida, el aviso de cierre no se pierde
-    const diario = await invoke("juego_lanzar", { id });
+    const diario = await invoke("juego_lanzar", { id, cerrarFondo });
     pintarBiblioteca();
     aviso(`▶ ${j.nombre} abierto (${j.acelerador})`);
     window.REX_EVENTO?.("juego-abierto", { juego: j });
