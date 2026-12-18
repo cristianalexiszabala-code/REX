@@ -18,6 +18,8 @@ pub mod renpy;
 pub mod rpgmaker;
 pub mod rpgviejo;
 pub mod xp3;
+pub mod unity;
+pub mod wolf;
 
 use memoria::Memoria;
 use proveedores::{Config, Fallo};
@@ -117,6 +119,10 @@ pub enum Juego {
     RenPy(renpy::Juego),
     /// Novelas con guiones KAG: TyranoScript (carpeta, package.nw o app.asar) y Kirikiri (.xp3).
     Novela(novelas::Juego),
+    /// Wolf RPG Editor: Data/ desempacada (mapas .mps y CommonEvent.dat).
+    Wolf(wolf::Juego),
+    /// Unity (Mono o IL2CPP): traducción en vivo con BepInEx + XUnity.AutoTranslator.
+    Unity(unity::Juego),
 }
 
 fn juego_de(carpeta: &str) -> Result<Juego, String> {
@@ -138,7 +144,13 @@ fn juego_de(carpeta: &str) -> Result<Juego, String> {
     if let Some(j) = novelas::detectar(Path::new(carpeta)) {
         return Ok(Juego::Novela(j));
     }
-    Err("Por ahora REX traduce juegos RPG Maker (MV/MZ, VX Ace, VX, XP, 2000/2003), Ren'Py, TyranoScript, Kirikiri y AliceSoft (Evenicle, Rance…). No encontré los datos del juego en esa carpeta.".into())
+    if let Some(j) = wolf::detectar(Path::new(carpeta)) {
+        return Ok(Juego::Wolf(j));
+    }
+    if let Some(j) = unity::detectar(Path::new(carpeta)) {
+        return Ok(Juego::Unity(j));
+    }
+    Err("Por ahora REX traduce juegos RPG Maker (MV/MZ, VX Ace, VX, XP, 2000/2003), Ren'Py, TyranoScript, Kirikiri, Wolf RPG, Unity y AliceSoft (Evenicle, Rance…). No encontré los datos del juego en esa carpeta.".into())
 }
 
 /// Todas las líneas que se pueden traducir (con repetidas).
@@ -156,6 +168,8 @@ fn lineas(j: &Juego, origen: &str) -> Result<Vec<String>, String> {
             t
         }
         Juego::Novela(n) => n.textos()?,
+        Juego::Wolf(w) => w.textos()?,
+        Juego::Unity(u) => u.textos()?,
     })
 }
 
@@ -178,7 +192,7 @@ fn pistas_de(j: &Juego, carpeta: &Path) -> pistas::DelJuego {
         Juego::Rpg(data) => rpgmaker::extraer(data)
             .map(|l| pistas::DelJuego::de_lineas(&l, carpeta))
             .unwrap_or_default(),
-        Juego::Alice(_) | Juego::Viejo(_) | Juego::RenPy(_) | Juego::Novela(_) => pistas::DelJuego {
+        Juego::Alice(_) | Juego::Viejo(_) | Juego::RenPy(_) | Juego::Novela(_) | Juego::Wolf(_) | Juego::Unity(_) => pistas::DelJuego {
             usuario: pistas::de_usuario(carpeta),
             ..Default::default()
         },
@@ -199,6 +213,8 @@ fn hay_respaldo(j: &Juego) -> bool {
         Juego::Viejo(v) => v.tiene_respaldo(),
         Juego::RenPy(r) => r.traducido(),
         Juego::Novela(n) => n.traducido(),
+        Juego::Wolf(w) => w.tiene_respaldo(),
+        Juego::Unity(u) => u.tiene_respaldo(),
     }
 }
 
@@ -223,6 +239,10 @@ pub async fn traduccion_analizar(
     let mem = ruta_memoria(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let juego = juego_de(&carpeta)?;
+        if let Juego::Unity(u) = &juego {
+            // Pone (o reapunta) el traductor en vivo con los idiomas elegidos.
+            u.preparar(&origen, &destino)?;
+        }
         let todas = lineas(&juego, &origen)?;
         let unicas = sin_repetir(todas.clone());
         let m = Memoria::abrir(&mem)?;
@@ -237,6 +257,8 @@ pub async fn traduccion_analizar(
                 Juego::Viejo(ref v) => rpgviejo::nombre(v.motor),
                 Juego::RenPy(_) => "Ren'Py",
                 Juego::Novela(ref n) => n.motor(),
+                Juego::Wolf(_) => "Wolf RPG",
+                Juego::Unity(_) => "Unity",
             },
             lineas: todas.len(),
             unicas: unicas.len(),
@@ -919,6 +941,21 @@ pub async fn traduccion_aplicar(
                 consola(msg.clone());
                 Ok(msg)
             }
+            Juego::Wolf(j) => {
+                let (n, malos) = j.aplicar(&|t| m.buscar(&origen, &destino, t))?;
+                let mut msg = format!("Listo: {n} textos escritos en el juego. El original está guardado en «{}».", wolf::CARPETA_RESPALDO);
+                if malos > 0 {
+                    msg.push_str(&format!(" {malos} texto(s) quedaron en el original porque traían letras que el juego no puede mostrar."));
+                }
+                consola(msg.clone());
+                Ok(msg)
+            }
+            Juego::Unity(j) => {
+                let n = j.aplicar(&|t| m.buscar(&origen, &destino, t), &destino)?;
+                let msg = format!("Listo: {n} textos traducidos. El juego ya sale traducido aunque REX esté cerrado; lo nuevo que aparezca se traduce en vivo si REX está abierto. «Deshacer» quita todo.");
+                consola(msg.clone());
+                Ok(msg)
+            }
         }
     })
     .await
@@ -1011,6 +1048,14 @@ pub async fn traduccion_deshacer(app: AppHandle, carpeta: String) -> Result<Stri
             Juego::Novela(j) => {
                 j.deshacer()?;
                 return Ok("El juego volvió a su idioma original.".to_string());
+            }
+            Juego::Wolf(j) => {
+                j.deshacer()?;
+                return Ok("El juego volvió a su idioma original.".to_string());
+            }
+            Juego::Unity(j) => {
+                j.deshacer()?;
+                return Ok("El juego volvió a como estaba: quité BepInEx, XUnity y la traducción.".to_string());
             }
         };
         let respaldo = respaldo_de(&data);
