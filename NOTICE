@@ -10,3 +10,8 @@ Se distribuye con la esperanza de que sea útil, pero SIN NINGUNA GARANTÍA.
 Partes de terceros (cada una con su propia licencia):
 - Tauri, sherpa-onnx, espeak-ng (voz, GPL) y las crates de Rust listadas en Cargo.lock.
 - OptiScaler, Magpie y Lossless Scaling se usan como programas externos; REX no los incluye.
+
+Fotos de los fondos (ui/fondos/), dominio público de la NASA salvo indicación:
+- montana.jpg (Montaña Mística, Nebulosa de Carina): NASA, ESA, M. Livio y el equipo del 20.º aniversario del Hubble (STScI).
+- cangrejo.jpg (Nebulosa del Cangrejo): NASA, ESA, J. Hester y A. Loll (Arizona State University).
+- jupiter.jpg (Júpiter, misión Juno): NASA/JPL-Caltech/SwRI/MSSS; imagen procesada por un ciudadano científico (autor por confirmar).
