@@ -526,7 +526,7 @@
         if (p.prefs.fps) PREF.fondoFps = p.prefs.fps;
         guardarPref(); aplicarPref();
         $("#fondoCalidad").value = PREF.fondoCal; $("#fondoFps").value = String(PREF.fondoFps);
-        const saludo = $("#pag-inicio h1 span"); if (saludo) saludo.textContent = (p.sesiones > 1 ? "Hola de nuevo, " : "¡Bienvenido, ") + p.nombre;
+        const saludo = $("#pag-inicio h1 span"); if (saludo) saludo.textContent = (p.sesiones > 1 ? "Hola de nuevo, " : ({ f: "Bienvenida, ", n: "Te damos la bienvenida, " }[p.saludo] || "Bienvenido, ")) + p.nombre;
       },
     });
     window.REX_APP = app;

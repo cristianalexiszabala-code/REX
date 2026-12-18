@@ -470,7 +470,7 @@ body.escena .deco { opacity: 0 !important; }
 #pag-traducir [hidden] { display: none !important; }
 .vacio-lineas { padding: 16px; text-align: center; }
 code.tag { font-size: 11px; padding: 1px 4px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 18%, transparent); }
-#proveedores { grid-template-columns: repeat(6, 1fr); }
+#proveedores { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); } /* v0.36: «DeepL» se salía de la caja */
 #trJuego { flex: 1; }
 #trCarpeta { flex: none; padding: 8px 14px; }
 #ayudaProv { margin: 8px 0 12px; }
