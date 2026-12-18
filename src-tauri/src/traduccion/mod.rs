@@ -169,7 +169,7 @@ fn pistas_de(j: &Juego, carpeta: &Path) -> pistas::DelJuego {
         Juego::Rpg(data) => rpgmaker::extraer(data)
             .map(|l| pistas::DelJuego::de_lineas(&l, carpeta))
             .unwrap_or_default(),
-        Juego::Alice(_) | Juego::Viejo(_) => pistas::DelJuego {
+        Juego::Alice(_) | Juego::Viejo(_) | Juego::RenPy(_) => pistas::DelJuego {
             usuario: pistas::de_usuario(carpeta),
             ..Default::default()
         },
@@ -225,9 +225,6 @@ pub async fn traduccion_analizar(
                 Juego::Rpg(_) => "RPG Maker",
                 Juego::Alice(_) => "AliceSoft",
                 Juego::Viejo(ref v) => rpgviejo::nombre(v.motor),
-                consola(msg.clone());
-                Ok(msg)
-            }
                 Juego::RenPy(_) => "Ren'Py",
             },
             lineas: todas.len(),
