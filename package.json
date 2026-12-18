@@ -6,7 +6,7 @@
   "license": "GPL-3.0-or-later",
   "scripts": {
     "dev": "tauri dev",
-    "build": "tauri build",
+    "build": "cargo build --release --manifest-path rex-consola/Cargo.toml && tauri build",
     "tauri": "tauri"
   },
   "devDependencies": {
