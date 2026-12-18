@@ -161,6 +161,63 @@
     });
   }
 
+  /* ---------------- ajustes de pantalla del juego (pedido de Qol) ----------------
+     Se guardan por juego (rex.vista.<id>) y el último usado queda como base para los nuevos. */
+  const VISTA_BASE = { ajuste: "encajar", zoom: 100, pos: "centro", nitido: false, orient: "horizontal", completa: true, encendida: true };
+  const vistaDe = id => {
+    let v = {}; try { v = JSON.parse(localStorage.getItem("rex.vista." + id) || localStorage.getItem("rex.vista") || "{}"); } catch {}
+    return Object.assign({}, VISTA_BASE, v);
+  };
+  const guardarVista = (id, v) => { const t = JSON.stringify(v); localStorage.setItem("rex.vista." + id, t); localStorage.setItem("rex.vista", t); };
+  let candado = null;
+  async function mantenerEncendida() { try { if (!candado && !document.hidden) { candado = await navigator.wakeLock.request("screen"); candado.onrelease = () => (candado = null); } } catch {} }
+  function soltarEncendida() { try { candado?.release(); } catch {} candado = null; }
+  async function ponerPantalla(v) {
+    try {
+      if (v.completa && !document.fullscreenElement) await document.documentElement.requestFullscreen?.({ navigationUI: "hide" });
+      if (!v.completa && document.fullscreenElement) await document.exitFullscreen();
+    } catch {}
+    try { v.orient === "auto" ? screen.orientation?.unlock?.() : await screen.orientation?.lock?.(v.orient === "vertical" ? "portrait" : "landscape"); } catch {}
+  }
+  function aplicarVista(v) {
+    const m = $("#juegoMarco");
+    // Tamaño y posición: se escala el marco entero (vale para todos los motores y los toques siguen bien).
+    m.style.transformOrigin = v.pos === "arriba" ? "50% 0" : "50% 50%";
+    m.style.transform = v.zoom === 100 ? "" : `scale(${v.zoom / 100})`;
+    $("#visor").classList.toggle("arriba", v.pos === "arriba");
+    // Estirar y píxeles nítidos los hace shim.js dentro del juego.
+    alJuego({ op: "vista", ajuste: v.ajuste, nitido: v.nitido });
+    ponerPantalla(v);
+    v.encendida ? mantenerEncendida() : soltarEncendida();
+  }
+  document.addEventListener("visibilitychange", () => { if (enJuego && !document.hidden && vistaDe(enJuego).encendida) mantenerEncendida(); });
+  function hojaPantalla() {
+    const id = enJuego; if (!id) return;
+    const v = vistaDe(id);
+    const op = (clave, valor, texto) => `<button class="b${v[clave] === valor ? " primario" : ""}" data-a="${clave}:${valor}">${texto}</button>`;
+    const sinLuz = !("wakeLock" in navigator);
+    hoja(`<h2>🖥 Pantalla del juego</h2>
+      <p class="ayuda">Se guarda para este juego. Los cambios se ven al momento.</p>
+      <h3>Forma</h3><div class="fila">${op("ajuste", "encajar", "Encajar (bordes negros)")}${op("ajuste", "estirar", "Estirar (llenar todo)")}</div>
+      <h3>Tamaño: ${v.zoom} %</h3><div class="fila"><button class="b" data-a="zoom:-10">➖</button><button class="b" data-a="zoom:0">100 %</button><button class="b" data-a="zoom:10">➕</button></div>
+      <h3>Posición</h3><div class="fila">${op("pos", "centro", "Centro")}${op("pos", "arriba", "Arriba (botones abajo)")}</div>
+      <h3>Girar</h3><div class="fila">${op("orient", "horizontal", "Horizontal")}${op("orient", "vertical", "Vertical")}${op("orient", "auto", "Sola")}</div>
+      <h3>Más</h3><div class="fila">${op("completa", !v.completa, v.completa ? "✓ Pantalla completa" : "Pantalla completa")}
+        ${op("nitido", !v.nitido, v.nitido ? "✓ Píxeles nítidos" : "Píxeles nítidos")}
+        ${sinLuz ? "" : op("encendida", !v.encendida, v.encendida ? "✓ No apagar pantalla" : "No apagar pantalla")}</div>
+      <div class="fila"><button class="b" data-a="teclado">⌨ Sacar teclado</button><button class="b" data-a="restablecer">↺ Restablecer</button></div>
+      <p class="ayuda">«Estirar» y «Píxeles nítidos» funcionan en RPG Maker MV/MZ y 2000/2003. «Tamaño» y «Posición» en todos.</p>`, a => {
+      if (a === "teclado") return alJuego({ op: "mando", accion: "teclado", valor: true });
+      if (a === "restablecer") Object.assign(v, VISTA_BASE);
+      else {
+        const [k, x] = a.split(":");
+        if (k === "zoom") v.zoom = x === "0" ? 100 : Math.max(50, Math.min(200, v.zoom + Number(x)));
+        else v[k] = x === "true" ? true : x === "false" ? false : x;
+      }
+      guardarVista(id, v); aplicarVista(v); hojaPantalla();
+    });
+  }
+
   /* ---------------- visor ---------------- */
   let enJuego = null, origenJuego = "";
   async function jugar(id) {
@@ -176,7 +233,7 @@
     // XP/VX/VX Ace necesita la página "aislada" (memoria compartida): se abre a pantalla completa,
     // fuera del visor. El botón atrás de Android o ✕ vuelve a REX.
     if (LOCALES.find(x => x.id === id && RGSS(x.motor))) {
-      try { await document.documentElement.requestFullscreen?.(); await screen.orientation?.lock?.("landscape"); } catch {}
+      await ponerPantalla(vistaDe(id));
       location.href = url + "?modo=" + modoDe(id);
       return;
     }
@@ -187,7 +244,7 @@
     $("#juegoMarco").src = url + "?modo=" + modoDe(id);
     $("#juegoMarco").focus();
     history.pushState({ juego: id }, "");
-    try { await document.documentElement.requestFullscreen?.(); await screen.orientation?.lock?.("landscape"); } catch {}
+    aplicarVista(vistaDe(id));
     mostrarBotones();
   }
   async function salir() {
@@ -196,6 +253,7 @@
     $("#visor").hidden = true; $("#app").hidden = false;
     document.body.classList.remove("jugando");
     enJuego = null;
+    soltarEncendida();
     try { screen.orientation?.unlock?.(); if (document.fullscreenElement) await document.exitFullscreen(); } catch {}
     inv("juego_cerrar").catch(() => {});
     cargar();
@@ -216,6 +274,7 @@
     if (v === "atras") alJuego({ op: "atras" });
     if (v === "mando") alJuego({ op: "mando", accion: "menu" });
     if (v === "teclado") alJuego({ op: "mando", accion: "teclado" });
+    if (v === "pantalla") hojaPantalla();
     if (v === "salir") { if (await confirm("¿Salir del juego? Guarda antes en el juego si no lo has hecho.")) history.back(); }
   });
   // Botón atrás de Android: primero intenta "cancelar" en el juego; si se pulsa dos veces seguidas, sale.
@@ -247,6 +306,7 @@
   $("#juegoMarco").addEventListener("load", () => {
     const c = localStorage.getItem("rex.mando");
     if (enJuego && c) setTimeout(() => alJuego({ op: "mando", accion: "importar", valor: c }), 300);
+    if (enJuego) setTimeout(() => enJuego && alJuego({ op: "vista", ...vistaDe(enJuego) }), 300);
   });
 
   /* ---------------- traducir en el teléfono ---------------- */
