@@ -1,6 +1,6 @@
 [package]
 name = "rex"
-version = "0.36.0"
+version = "0.37.0"
 description = "REX: traductor de juegos y editor de guardados"
 authors = ["CAZU"]
 license = "GPL-3.0-or-later"
@@ -26,14 +26,12 @@ base64 = "0.22"
 regex = "1"
 lz-str = "0.2"
 flate2 = "1"
-# Descomprimir BepInEx y XUnity.AutoTranslator para juegos de Unity.
-zip = { version = "2", default-features = false, features = ["deflate"] }
+# Zip: BepInEx y XUnity (Unity) y package.nw (TyranoScript con NW.js).
+zip = { version = "2.6", default-features = false, features = ["deflate"] }
 # Texto japonés (CP932) de los juegos de AliceSoft.
 encoding_rs = "0.8"
 # RPG Maker XP/VX/VX Ace/2000/2003: sacar y volver a meter los textos (WTFPL).
 rvpacker-txt-rs-lib = { version = "20", default-features = false }
-# Leer y rehacer package.nw (TyranoScript con NW.js). Ya venía dentro por otra dependencia.
-zip = { version = "2.6", default-features = false, features = ["deflate"] }
 # CAZU: en Windows va con "fast" (igual que antes). En Linux "lean-embed" no compila
 # (MOTORES no es Send), así que allí se usa gemmology (SIMD) + mmap sin lean-embed.
 fxtranslate = { version = "0.5", default-features = false, features = ["net", "threads", "gemmology", "mmap"] }

@@ -1,6 +1,6 @@
 [package]
 name = "rex-movil"
-version = "0.36.0"
+version = "0.37.0"
 description = "REX para Android: control de REX del PC (trucos, partidas, juegos, traducciones). Por CAZU."
 authors = ["CAZU"]
 license = "GPL-3.0-or-later"

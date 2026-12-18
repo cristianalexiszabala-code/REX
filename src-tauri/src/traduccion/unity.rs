@@ -400,7 +400,7 @@ async fn traducir_vivo(
         return (axum::http::StatusCode::OK, t);
     }
     // Sin la memoria: el traductor local (sin claves; la clave del usuario nunca se guarda).
-    let cfg = Config { tipo: "local".into(), url: String::new(), modelo: String::new(), clave: None, region: None, lote: 1 };
+    let cfg = Config { tipo: "local".into(), url: String::new(), modelo: String::new(), clave: None, region: None, lote: 1, nube: None };
     let lineas = BTreeMap::from([("0".to_string(), q.text.clone())]);
     match proveedores::traducir(&reqwest::Client::new(), &cfg, o, d, &lineas).await {
         Ok(r) => match r.get("0").filter(|t| !t.trim().is_empty()) {
