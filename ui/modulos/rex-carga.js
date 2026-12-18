@@ -102,7 +102,26 @@ function mostrar(op) {
   const total = o.tareas.reduce((s, t) => s + (t.peso || 1), 0) || 1;
   const t0 = performance.now();
   const avisos = [];
-  const correr = async () => {
+  // Las tareas corren a la vez (no dependen entre sí): la carga dura lo que la más lenta, no la suma.
+  // Para el orden antiguo, una por una: RexCarga.mostrar({ enSerie: true, ... }).
+  const correr = () => (o.enSerie ? enSerie() : aLaVez());
+  const aLaVez = async () => {
+    const parcial = o.tareas.map(() => 0), pend = o.tareas.map(t => t.texto), fallos = [];
+    const sube = () => { objetivo = Math.max(objetivo, o.tareas.reduce((s, t, i) => s + parcial[i] * (t.peso || 1), 0) / total); };
+    const muestra = () => { txt.textContent = pend.length ? pend[0] + (pend.length > 1 ? ' (+' + (pend.length - 1) + ')' : '') + '…' : 'Listo'; };
+    txt.classList.remove('rxc-error'); muestra();
+    await Promise.all(o.tareas.map(async (t, i) => {
+      try { await t.fn(f => { parcial[i] = Math.min(1, Math.max(0, f)); sube(); }); }
+      catch (e) { console.warn('[RexCarga] ' + t.texto, e); avisos.push({ tarea: t.texto, error: e }); if (t.critica) fallos.push(t); }
+      parcial[i] = 1; pend.splice(pend.indexOf(t.texto), 1); sube(); muestra();
+    }));
+    if (fallos.length) {
+      txt.textContent = 'No se pudo: ' + fallos[0].texto.toLowerCase(); txt.classList.add('rxc-error');
+      await new Promise(r => { const b = document.createElement('button'); b.className = 'rxc-btn'; b.textContent = 'Reintentar'; b.onclick = () => { b.remove(); r(); }; el.querySelector('.rxc-c').append(b); });
+      return aLaVez();
+    }
+  };
+  const enSerie = async () => {
     let hecho = 0;
     for (const t of o.tareas) {
       const peso = t.peso || 1;
@@ -114,7 +133,7 @@ function mostrar(op) {
         if (t.critica) {
           txt.textContent = 'No se pudo: ' + t.texto.toLowerCase(); txt.classList.add('rxc-error');
           await new Promise(r => { const b = document.createElement('button'); b.className = 'rxc-btn'; b.textContent = 'Reintentar'; b.onclick = () => { b.remove(); r(); }; el.querySelector('.rxc-c').append(b); });
-          return correr();
+          return enSerie();
         }
       }
       hecho += peso; objetivo = hecho / total;

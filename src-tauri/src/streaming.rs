@@ -4,7 +4,11 @@
 //! - instala Sunshine con winget (Windows pide permiso: REX avisa, el usuario decide);
 //! - guarda el usuario de la web de Sunshine en el Administrador de credenciales de Windows
 //!   (nunca en un archivo ni en la pantalla);
-//! - el PIN de Moonlight se escribe en la app REX del teléfono y REX se lo pasa a Sunshine;
+//! - el PIN de Moonlight se escribe en la pantalla Conectar del PC (o, como antes, en la app
+//!   REX del teléfono) y REX se lo pasa a Sunshine;
+//! - Sunshine nuevo (>= v2026.516) exige la cabecera Origin (CSRF) y (>= v2026.906) el
+//!   pairing_id del pedido de Moonlight (GET /api/pin): REX manda ambos y sigue sirviendo
+//!   con Sunshine viejo.
 //! - pone los juegos de la biblioteca de REX en la lista de Moonlight (con portada).
 //! Firmado: CAZU
 
@@ -14,6 +18,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 const WEB: &str = "https://localhost:47990";
+/// Sunshine >= v2026.516 rechaza los POST sin CSRF salvo que el Origin sea localhost.
+const ORIGEN: &str = "https://localhost:47990";
 const SERVICIO: &str = "REX-Sunshine";
 
 #[derive(Serialize, Default)]
@@ -54,10 +60,18 @@ fn guardar_cuenta(usuario: &str, clave: &str) -> Result<(), String> {
 
 /// Cliente solo para la web local de Sunshine (su certificado es propio, por eso se acepta aquí y solo aquí).
 /// Uno solo para toda la app (reutiliza conexiones; revisión v6, P9).
+fn cabeceras() -> reqwest::header::HeaderMap {
+    let mut h = reqwest::header::HeaderMap::new();
+    h.insert(reqwest::header::ORIGIN, reqwest::header::HeaderValue::from_static(ORIGEN));
+    h.insert(reqwest::header::REFERER, reqwest::header::HeaderValue::from_static("https://localhost:47990/"));
+    h
+}
+
 fn cliente() -> reqwest::Client {
     static C: std::sync::LazyLock<reqwest::Client> = std::sync::LazyLock::new(|| {
         reqwest::Client::builder()
             .danger_accept_invalid_certs(true)
+            .default_headers(cabeceras())
             .timeout(Duration::from_secs(10))
             .build()
             .expect("cliente http")
@@ -72,11 +86,24 @@ async fn api(metodo: reqwest::Method, ruta: &str, cuerpo: Option<Value>, espera:
         r = r.json(&b);
     }
     let r = r.send().await.map_err(|_| "Sunshine no responde. ¿Está abierto?".to_string())?;
-    if r.status() == reqwest::StatusCode::UNAUTHORIZED {
+    let st = r.status();
+    if st == reqwest::StatusCode::UNAUTHORIZED {
         return Err("La cuenta de Sunshine que tiene REX ya no sirve. Escríbela otra vez.".into());
     }
-    r.json().await.map_err(|e| e.to_string())
+    if st == reqwest::StatusCode::NOT_FOUND {
+        return Err(NO_EXISTE.into());
+    }
+    let v: Value = r.json().await.unwrap_or(Value::Null);
+    if !st.is_success() {
+        // Mostrar lo que dijo Sunshine (antes se perdía y solo salía "no aceptó").
+        let d = v["error"].as_str().or(v["message"].as_str()).unwrap_or("sin detalle");
+        return Err(format!("Sunshine respondió {}: {d}", st.as_u16()));
+    }
+    Ok(v)
 }
+
+/// Marca interna: la ruta no existe en este Sunshine (versión vieja).
+const NO_EXISTE: &str = "Esta versión de Sunshine no tiene esa opción (actualiza Sunshine).";
 
 pub async fn estado() -> Estado {
     let mut e = Estado { instalado: exe().is_some(), corriendo: corriendo(), ..Default::default() };
@@ -121,6 +148,7 @@ pub async fn tiene_cuenta_web() -> Result<bool, String> {
     let r = reqwest::Client::builder()
         .danger_accept_invalid_certs(true)
         .redirect(reqwest::redirect::Policy::none())
+        .default_headers(cabeceras())
         .timeout(Duration::from_secs(5))
         .build()
         .map_err(|e| e.to_string())?
@@ -172,18 +200,80 @@ pub async fn usar_cuenta(usuario: String, clave: String) -> Result<String, Strin
     Ok("Cuenta guardada.".into())
 }
 
+/// Un Moonlight que está esperando su PIN (solo Sunshine >= v2026.906 los lista).
+#[derive(Serialize, Clone)]
+pub struct Pendiente {
+    pub id: String,
+    pub nombre: String,
+    pub ip: String,
+}
+
+/// Pedidos de emparejamiento abiertos. `None` = Sunshine viejo (no sabe listarlos).
+pub async fn pendientes() -> Result<Option<Vec<Pendiente>>, String> {
+    match api(reqwest::Method::GET, "/api/pin", None, Duration::from_secs(5)).await {
+        Ok(v) => Ok(Some(
+            v["pairings"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|p| {
+                    Some(Pendiente {
+                        id: p["id"].as_str()?.to_string(),
+                        nombre: p["name"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(40).collect(),
+                        ip: p["address"].as_str().unwrap_or("").to_string(),
+                    })
+                })
+                .collect(),
+        )),
+        Err(e) if e == NO_EXISTE => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
 /// PIN que muestra Moonlight en el teléfono al agregar el PC.
-pub async fn pin(pin: String, nombre: String) -> Result<String, String> {
+/// `pedido`: pairing_id elegido en la pantalla Conectar; sin él, REX busca el pedido solo.
+pub async fn pin(pin: String, nombre: String, pedido: Option<String>) -> Result<String, String> {
     if pin.len() != 4 || !pin.chars().all(|c| c.is_ascii_digit()) {
         return Err("El PIN de Moonlight tiene 4 números.".into());
     }
-    let nombre: String = nombre.chars().filter(|c| !c.is_control()).take(40).collect();
-    let v = api(reqwest::Method::POST, "/api/pin", Some(json!({ "pin": pin, "name": nombre })), Duration::from_secs(40)).await?;
+    let mut nombre: String = nombre.chars().filter(|c| !c.is_control()).take(40).collect();
+    let cuerpo = match pendientes().await? {
+        // Sunshine viejo: como antes.
+        None => json!({ "pin": pin, "name": if nombre.trim().is_empty() { "Moonlight".into() } else { nombre } }),
+        Some(lista) => {
+            let elegido = match pedido.filter(|p| p.len() == 32 && p.chars().all(|c| c.is_ascii_hexdigit())) {
+                Some(id) => lista.into_iter().find(|p| p.id == id).ok_or("Ese pedido de Moonlight ya no está (caduca a los 5 minutos). En Moonlight toca tu PC otra vez.")?,
+                None => match lista.len() {
+                    0 => return Err("Moonlight todavía no pidió emparejar. En el celular abre Moonlight, toca tu PC y espera a que salgan 4 números.".into()),
+                    1 => lista.into_iter().next().unwrap(),
+                    _ => lista
+                        .iter()
+                        .find(|p| !nombre.is_empty() && p.nombre.eq_ignore_ascii_case(&nombre))
+                        .cloned()
+                        .ok_or("Hay varios Moonlight esperando. Elige cuál en la pantalla Conectar del PC.")?,
+                },
+            };
+            if nombre.trim().is_empty() {
+                nombre = if elegido.nombre.is_empty() { "Moonlight".into() } else { elegido.nombre.clone() };
+            }
+            json!({ "pairing_id": elegido.id, "pin": pin, "name": nombre })
+        }
+    };
+    let v = api(reqwest::Method::POST, "/api/pin", Some(cuerpo), Duration::from_secs(40)).await?;
     if v["status"].as_bool() == Some(true) || v["status"].as_str() == Some("true") {
         Ok("¡Emparejado! Ya puedes jugar desde Moonlight.".into())
     } else {
-        Err("Sunshine no aceptó el PIN. En Moonlight toca tu PC otra vez y escribe el PIN nuevo.".into())
+        Err("Sunshine no aceptó el PIN: revisa los 4 números. Si cerraste Moonlight, toca tu PC otra vez y escribe el PIN nuevo.".into())
     }
+}
+
+/// Cancela un pedido de Moonlight (Sunshine >= v2026.906).
+pub async fn cancelar(pedido: String) -> Result<String, String> {
+    if pedido.len() != 32 || !pedido.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("Pedido no válido.".into());
+    }
+    api(reqwest::Method::DELETE, "/api/pin", Some(json!({ "pairing_id": pedido })), Duration::from_secs(10)).await?;
+    Ok("Pedido cancelado.".into())
 }
 
 /// Pone en Moonlight los juegos de REX que aún no están (con su portada si es PNG).

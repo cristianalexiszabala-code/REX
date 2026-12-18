@@ -16,6 +16,12 @@
   .rext .pin{font:700 32px/1 ui-monospace,Consolas,monospace;letter-spacing:.25em;color:var(--accent,#9b6dff)}
   .rext small,.rext .ayuda{color:var(--muted,#a99cc4)}
   .rext .disp{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:10px;background:var(--bg2,#1b1029)}
+  .rext .pasos{margin:6px 0 10px;padding-left:22px;display:grid;gap:4px}
+  .rext .pasos li.ok{color:var(--muted,#a99cc4);text-decoration:line-through}
+  .rext .pinml{font:700 26px/1 ui-monospace,Consolas,monospace;letter-spacing:.4em;width:7.5em;text-align:center;padding:8px 10px;border-radius:12px}
+  .rext .espera{padding:8px 12px;border-radius:10px;background:var(--bg2,#1b1029);border:1px solid var(--accent,#9b6dff);animation:rextLuz 1.6s ease-in-out infinite alternate}
+  .rext .espera label{display:flex;gap:8px;align-items:center;cursor:pointer}
+  @keyframes rextLuz{to{box-shadow:0 0 14px var(--accent,#9b6dff)}}
   @keyframes rextIn{from{opacity:0;transform:translateY(6px)}}`;
 
   function montar(raiz) {
@@ -23,8 +29,11 @@
       const s = document.createElement("style"); s.id = "rext-css"; s.textContent = CSS; document.head.appendChild(s);
     }
     raiz.classList.add("rext");
+    let ipPC = "";
     const pintar = i => {
+      ipPC = i.ips?.[0] || ipPC;
       const previo = raiz.querySelector("#rextSol")?.innerHTML;
+      const pinPrevio = raiz.querySelector("#rextPinML")?.value || "";
       raiz.innerHTML = `
         <div class="fila"><b style="flex:1">Usar REX desde el teléfono o la tele</b>
           <button class="boton ${i.encendido ? "sec" : ""}" data-a="${i.encendido ? "apagar" : "encender"}">${i.encendido ? "Apagar" : "Encender"}</button></div>
@@ -52,6 +61,34 @@
           <button class="boton sec" data-olvidar="${d.desde}">Olvidar</button></div>`).join("") : '<p class="ayuda">Ninguno todavía.</p>'}
         ${i.dispositivos.length > 1 ? '<div class="fila"><button class="boton sec" data-a="todos">Olvidar todos (si perdiste un teléfono)</button></div>' : ""}`;
       if (previo) raiz.querySelector("#rextSol").innerHTML = previo;
+      const pm = raiz.querySelector("#rextPinML"); if (pm) pm.value = pinPrevio;
+    };
+    // Paso a paso de Moonlight: el PIN que sale en el celular se escribe AQUÍ, en el PC.
+    // (Al cambiar de app en el celular, Moonlight reinicia el PIN: escribirlo en el PC lo evita.)
+    const pasosML = e => `
+      <div id="rextML" style="margin-top:10px"><b>Emparejar Moonlight (una vez por celular o tele)</b>
+        <ol class="pasos">
+          <li class="${e.instalado ? "ok" : ""}">Sunshine instalado en este PC.</li>
+          <li class="${e.cuenta ? "ok" : ""}">REX conectado con Sunshine.</li>
+          <li>En el celular abre <b>Moonlight</b>. Si no ves este PC, toca <b>+</b> y escribe <b>${esc(ipPC || "la IP de este PC")}</b>.</li>
+          <li>Toca este PC en Moonlight: te mostrará <b>4 números</b>. No cierres Moonlight.</li>
+          <li>Escribe esos 4 números aquí:</li>
+        </ol>
+        <div id="rextPend"></div>
+        <div class="fila"><input id="rextPinML" class="pinml" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000" aria-label="PIN de Moonlight">
+          <button class="boton" data-s="pinML">Emparejar</button></div>
+        <p class="ayuda" id="rextMLres" aria-live="polite"></p></div>`;
+    const pintarPend = async () => {
+      const caja = raiz.querySelector("#rextPend"); if (!caja) return;
+      let l; try { l = await inv("streaming_pendientes"); } catch (x) { caja.innerHTML = ""; return; }
+      if (l === null) { caja.innerHTML = ""; return; } // Sunshine viejo: no sabe listarlos, igual funciona.
+      const elegido = caja.querySelector("input:checked")?.value;
+      const k = JSON.stringify(l) + elegido; if (caja.dataset.k === k) return; caja.dataset.k = k;
+      caja.innerHTML = l.length ? l.map((p, n) => `<div class="espera"><label><input type="radio" name="rextPed" value="${esc(p.id)}" ${(elegido ? elegido === p.id : n === 0) ? "checked" : ""} ${l.length === 1 ? "hidden" : ""}>
+          📱 Moonlight en <b>${esc(p.nombre || "un celular")}</b> <small>${esc(p.ip)}</small> está esperando el PIN
+          <button class="boton sec" data-cancelar="${esc(p.id)}" style="margin-left:auto">Cancelar</button></label></div>`).join("")
+        : '<p class="ayuda">Esperando a que Moonlight pida emparejar…</p>';
+      if (l.length) { const pm = raiz.querySelector("#rextPinML"); if (pm && document.activeElement !== pm && !pm.value) pm.focus(); }
     };
     const pintarSol = async () => {
       const caja = raiz.querySelector("#rextSol"); if (!caja) return;
@@ -64,10 +101,20 @@
           ${e.instalado && e.corriendo && !e.cuenta ? '<button class="boton" data-s="cuenta">Conectar REX con Sunshine</button><button class="boton sec" data-s="mia">Ya tengo usuario de Sunshine</button>' : ""}
           ${e.cuenta ? '<button class="boton sec" data-s="juegos">Poner mis juegos en Moonlight</button>' : ""}
         </div>
+        ${e.cuenta && e.corriendo ? pasosML(e) : ""}
         <div class="fila" id="rextMia" hidden><input id="rextU" placeholder="Usuario de Sunshine"><input id="rextC" type="password" placeholder="Contraseña"><button class="boton sec" data-s="guardarMia">Guardar</button></div>`;
     };
     const sol = async (accion) => {
       const caja = raiz.querySelector("#rextSol");
+      if (accion === "pinML") {
+        const pm = raiz.querySelector("#rextPinML"), res = raiz.querySelector("#rextMLres");
+        const pin = (pm.value || "").replace(/\D/g, "");
+        if (pin.length !== 4) { res.textContent = "Escribe los 4 números que muestra Moonlight."; pm.focus(); return; }
+        res.textContent = "Emparejando…";
+        try { const ok = await inv("streaming_pin_pc", { pin, pedido: raiz.querySelector("#rextPend input:checked")?.value || null }); await pintarSol(); const r2 = raiz.querySelector("#rextMLres"); if (r2) r2.textContent = "✅ " + ok; }
+        catch (x) { res.textContent = "⚠️ " + String(x); pm.select(); }
+        return;
+      }
       try {
         if (accion === "mia") return (raiz.querySelector("#rextMia").hidden = false);
         caja.insertAdjacentHTML("afterbegin", "<p class='ayuda'>Trabajando…</p>");
@@ -86,6 +133,7 @@
     raiz.onclick = async e => {
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.s) return sol(b.dataset.s);
+      if (b.dataset.cancelar) { e.preventDefault(); try { await inv("streaming_cancelar_pin", { pedido: b.dataset.cancelar }); } catch (x) { alert(String(x)); } return pintarPend(); }
       if (b.dataset.olvidar) return hacer("puente_olvidar", { desde: +b.dataset.olvidar });
       if (b.dataset.a === "todos" && !await confirm("¿Olvidar todos los teléfonos? Tendrán que emparejarse otra vez con el PIN.")) return;
       hacer({ encender: "puente_encender", apagar: "puente_apagar", pin: "puente_nuevo_pin", todos: "puente_olvidar_todos" }[b.dataset.a]);
@@ -93,6 +141,11 @@
     hacer("puente_estado").then(pintarSol);
     // Cuando un teléfono se empareja, el PIN cambia: refrescar cada tanto mientras se ve.
     const t = setInterval(() => raiz.isConnected ? (!document.hidden && hacer("puente_estado")) : clearInterval(t), 4000);
+    // Pedidos de Moonlight: se miran cada 2,5 s solo mientras el paso a paso está a la vista.
+    const t2 = setInterval(() => raiz.isConnected ? (!document.hidden && raiz.querySelector("#rextPend") && pintarPend()) : clearInterval(t2), 2500);
+    // Enter o el 4.º número envían solos; solo se aceptan números.
+    raiz.addEventListener("input", e => { if (e.target.id === "rextPinML") { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 4); if (e.target.value.length === 4) sol("pinML"); } });
+    raiz.addEventListener("keydown", e => { if (e.target.id === "rextPinML" && e.key === "Enter") sol("pinML"); });
   }
   // Un teléfono pide emparejar Moonlight: eso da pantalla, teclado y ratón del PC entero,
   // así que SIEMPRE se pregunta aquí (revisión v6, P2). Funciona con cualquier pantalla abierta.

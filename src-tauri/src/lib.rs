@@ -8,6 +8,8 @@
 //! - traduccion: traduce juegos con memoria, validación y copia original.
 
 mod acelerador;
+#[cfg(windows)]
+mod admin;
 mod biblioteca;
 mod cheats;
 mod conexiones;
@@ -27,6 +29,12 @@ mod streaming;
 mod traduccion;
 mod voz;
 
+/// CAZU v0.35: si REX se abrió como ayudante de administrador, hace su trabajo y devuelve el código de salida.
+#[cfg(windows)]
+pub fn ayudante_admin() -> Option<i32> {
+    admin::desde_args()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let b = tauri::Builder::default();
@@ -39,8 +47,25 @@ pub fn run() {
         .manage(traduccion::Control::default())
         .manage(memoria::EstadoMemoria::default())
         .manage(puente_rex::EstadoPuente::default())
+        // La ventana nace oculta (tauri.conf.json "visible": false) y se muestra cuando la página
+        // ya pintó: así no hay destello blanco al abrir REX.
+        .on_page_load(|w, p| {
+            if p.event() == tauri::webview::PageLoadEvent::Finished {
+                let _ = w.window().show();
+            }
+        })
         .setup(|app| {
+            // Seguro: si la página tardara o fallara, la ventana se muestra igual a los 4 s.
+            if let Some(v) = tauri::Manager::get_webview_window(app, "main") {
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(4));
+                    let _ = v.show();
+                });
+            }
             acelerador::recuperar(app.handle());
+            if let Ok(d) = tauri::Manager::path(app).app_data_dir() {
+                motores::usar_carpeta(d);
+            }
             // La voz (~480 MB) ya no se carga al abrir: se carga la primera vez que habla.
             memoria::iniciar_congelador(app.handle());
             Ok(())
@@ -58,6 +83,9 @@ pub fn run() {
             puente_rex::streaming_crear_cuenta,
             puente_rex::streaming_usar_cuenta,
             puente_rex::streaming_sincronizar,
+            puente_rex::streaming_pendientes,
+            puente_rex::streaming_pin_pc,
+            puente_rex::streaming_cancelar_pin,
             traduccion::ui_traducir,
             seguridad::seguridad_analizar,
             seguridad::seguridad_defender,
@@ -84,6 +112,7 @@ pub fn run() {
             memoria::mem_guiada_filtrar,
             memoria::mem_guiada_poner,
             motores::detectar_motor,
+            motores::motores_actualizar_reglas,
             conexiones::estado_ollama,
             biblioteca::biblioteca_listar,
             biblioteca::biblioteca_agregar,

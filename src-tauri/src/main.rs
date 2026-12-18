@@ -11,5 +11,10 @@ fn main() {
     {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     }
+    // CAZU v0.35: ayudante de administrador del perfil «Extremo» (ver admin.rs). Sin ventana.
+    #[cfg(windows)]
+    if let Some(c) = rex_lib::ayudante_admin() {
+        std::process::exit(c);
+    }
     rex_lib::run()
 }

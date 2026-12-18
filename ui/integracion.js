@@ -3,7 +3,7 @@
 // Carga después de app.js y usa sus funciones globales (PREF, aplicarPref, tema, jugando…).
 "use strict";
 (async () => {
-  const VERSION = "0.34.1";
+  const VERSION = "0.35.0";
   const NOVEDADES = [
     "Arreglado: al conectar el celular para jugar con Moonlight salía un error en vez de preguntarte",
     "Arreglado: los avisos de «¿Seguro?» (quitar juego, guardar partida, aplicar traducción…) ahora sí esperan tu respuesta",
@@ -90,10 +90,18 @@
 
   /* ---------- sonidos y mascota ---------- */
   if (window.RexSonidos) RexSonidos.enlazar(document);
+  let cargandoMascota = false;
   let extras = function () {
     $("#fondo").style.display = PREF.fondo ? "" : "none";
     if (fondo) { if (!PREF.fondo || !PREF.anim) pausar(true); else if (!pausaIA) pausar(false); }
     if (window.RexSonidos) RexSonidos.activo = !!PREF.sonidos;
+    // La mascota se carga solo si está activa (ahorra leer ~97 KB al abrir REX con la mascota apagada).
+    if (PREF.mascota && !window.RexMascota && !cargandoMascota) {
+      cargandoMascota = true;
+      const s = document.createElement("script"); s.src = "modulos/rex-mascota.js";
+      s.onload = () => extras(); s.onerror = () => { cargandoMascota = false; };
+      document.head.append(s);
+    }
     if (window.RexMascota) {
       if (PREF.mascota && !mochi) mochi = new RexMascota({ personaje: PREF.mascotaTipo, escala: 3, plataformas: ".tarjeta", zIndex: 50 });
       if (mochi) PREF.mascota ? mochi.mostrar() : mochi.ocultar();

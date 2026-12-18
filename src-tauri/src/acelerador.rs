@@ -7,9 +7,14 @@
 //!                + saca el modelo de Ollama de la memoria (libera GPU y RAM compartida)
 //!                + prioridad por encima de lo normal para el juego
 //!                + pausa la traducción en marcha (si la hay) mientras juegas.
-//! - maximo:      + plan de energía "Alto rendimiento" mientras juegas.
+//! - maximo:      + plan de energía "Alto rendimiento" mientras juegas. En portátiles nuevos
+//!                (Modern Standby) ese plan no existe: se usa el modo de energía
+//!                «Mejor rendimiento» de Windows 11 (ver `energia`). CAZU v0.35.
+//! - extremo:     + ayudante con permiso de administrador (aviso UAC, ver admin.rs): pausa
+//!                servicios pesados, libera la RAM en espera si falta y prioridad alta.
+//!                Solo desde el PC, nunca desde el teléfono.
 //!
-//! No toca servicios de Windows ni "limpia RAM": eso no acelera y puede romper cosas.
+//! Sin el perfil extremo no toca servicios de Windows ni la RAM.
 
 use crate::biblioteca::{self, ahora, Estado};
 use serde::Serialize;
@@ -37,7 +42,8 @@ pub struct FinDeJuego {
 static ABIERTOS: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
 /// Juegos en "máximo" y el plan de energía de antes. Solo el primero cambia el plan
 /// y solo el último lo devuelve.
-static MAXIMO: LazyLock<Mutex<(usize, Option<String>)>> = LazyLock::new(Default::default);
+/// (juegos, plan anterior, modo de energía anterior).
+static MAXIMO: LazyLock<Mutex<(usize, Option<String>, Option<String>)>> = LazyLock::new(Default::default);
 
 /// Archivo con el plan de energía a devolver: si REX se cierra a mitad de partida,
 /// al volver a abrirlo se restaura.
@@ -54,31 +60,41 @@ pub fn recuperar(app: &AppHandle) {
     let Ok(t) = std::fs::read_to_string(&ruta) else {
         return;
     };
-    if let Some(plan) = serde_json::from_str::<Value>(&t)
-        .ok()
-        .and_then(|v| v["plan_anterior"].as_str().map(String::from))
-    {
-        if powercfg(&["/setactive", &plan]).is_some() {
-            let _ = std::fs::remove_file(&ruta);
-        }
-    } else {
+    let v = serde_json::from_str::<Value>(&t).unwrap_or_default();
+    let mut ok = true;
+    if let Some(plan) = v["plan_anterior"].as_str() {
+        ok &= powercfg(&["/setactive", plan]).is_some();
+    }
+    if let Some(modo) = v["overlay_anterior"].as_str() {
+        ok &= energia::poner(modo);
+    }
+    if ok {
         let _ = std::fs::remove_file(&ruta);
     }
 }
 
-fn subir_a_maximo(app: &AppHandle) -> Option<bool> {
+/// Devuelve qué se cambió: "plan" (Alto rendimiento) o "modo" (modo de energía de Windows 11).
+fn subir_a_maximo(app: &AppHandle) -> Option<&'static str> {
     let mut m = MAXIMO.lock().ok()?;
     if m.0 == 0 {
-        let anterior = plan_activo()?;
-        if let Some(r) = pendiente(app) {
-            std::fs::write(r, json!({ "plan_anterior": anterior }).to_string()).ok()?;
+        let anterior = plan_activo();
+        if let (Some(a), Some(r)) = (&anterior, pendiente(app)) {
+            std::fs::write(r, json!({ "plan_anterior": a }).to_string()).ok()?;
         }
-        // SCHEME_MIN = alias de Windows para "Alto rendimiento"
-        powercfg(&["/setactive", "SCHEME_MIN"])?;
-        m.1 = Some(anterior);
+        // SCHEME_MIN = alias de Windows para "Alto rendimiento". En portátiles con
+        // Modern Standby no existe: entonces se sube el modo de energía (overlay).
+        if anterior.is_some() && powercfg(&["/setactive", "SCHEME_MIN"]).is_some() {
+            m.1 = anterior;
+        } else {
+            let modo = energia::subir()?;
+            if let Some(r) = pendiente(app) {
+                std::fs::write(r, json!({ "overlay_anterior": modo }).to_string()).ok()?;
+            }
+            m.2 = Some(modo);
+        }
     }
     m.0 += 1;
-    Some(true)
+    Some(if m.2.is_some() { "modo" } else { "plan" })
 }
 
 /// Devuelve true si este era el último juego en máximo y el plan volvió a la normalidad.
@@ -88,12 +104,92 @@ fn bajar_de_maximo(app: &AppHandle) -> Option<bool> {
     if m.0 > 0 {
         return Some(false);
     }
-    let plan = m.1.take()?;
-    powercfg(&["/setactive", &plan])?;
+    let (plan, modo) = (m.1.take(), m.2.take());
+    if plan.is_none() && modo.is_none() {
+        return None;
+    }
+    if let Some(p) = plan {
+        powercfg(&["/setactive", &p])?;
+    }
+    if let Some(o) = modo {
+        energia::poner(&o).then_some(())?;
+    }
     if let Some(r) = pendiente(app) {
         let _ = std::fs::remove_file(r);
     }
     Some(true)
+}
+
+/// CAZU v0.35: modo de energía de Windows 11 (el deslizador de Configuración > Energía).
+/// En portátiles nuevos es lo único que cambia el rendimiento: no hay plan «Alto rendimiento».
+/// Las funciones de powrprof.dll no vienen en las cabeceras, así que se cargan a mano.
+#[cfg(windows)]
+mod energia {
+    use windows_sys::core::GUID;
+    use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+
+    const MEJOR: &str = "ded574b5-45a0-4f42-8737-46345c09c238"; // «Mejor rendimiento»
+    type Leer = unsafe extern "system" fn(*mut GUID) -> u32;
+    type Poner = unsafe extern "system" fn(*const GUID) -> u32;
+
+    fn funcion(nombre: &[u8]) -> Option<unsafe extern "system" fn() -> isize> {
+        let dll: Vec<u16> = "powrprof.dll\0".encode_utf16().collect();
+        unsafe {
+            let h = LoadLibraryW(dll.as_ptr());
+            if h.is_null() {
+                return None;
+            }
+            GetProcAddress(h, nombre.as_ptr())
+        }
+    }
+    fn a_texto(g: &GUID) -> String {
+        let d = g.data4;
+        format!(
+            "{:08x}-{:04x}-{:04x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+            g.data1, g.data2, g.data3, d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]
+        )
+    }
+    fn de_texto(s: &str) -> Option<GUID> {
+        let h: String = s.chars().filter(|c| *c != '-').collect();
+        if h.len() != 32 {
+            return None;
+        }
+        let n = |i: usize, l: usize| u64::from_str_radix(h.get(i..i + l)?, 16).ok();
+        let mut data4 = [0u8; 8];
+        for (k, b) in data4.iter_mut().enumerate() {
+            *b = n(16 + 2 * k, 2)? as u8;
+        }
+        Some(GUID { data1: n(0, 8)? as u32, data2: n(8, 4)? as u16, data3: n(12, 4)? as u16, data4 })
+    }
+    pub fn actual() -> Option<String> {
+        let f: Leer = unsafe { std::mem::transmute(funcion(b"PowerGetEffectiveOverlayScheme\0")?) };
+        let mut g = GUID { data1: 0, data2: 0, data3: 0, data4: [0; 8] };
+        (unsafe { f(&mut g) } == 0).then(|| a_texto(&g))
+    }
+    pub fn poner(modo: &str) -> bool {
+        let (Some(g), Some(f)) = (de_texto(modo), funcion(b"PowerSetActiveOverlayScheme\0")) else { return false };
+        let f: Poner = unsafe { std::mem::transmute(f) };
+        unsafe { f(&g) == 0 }
+    }
+    /// Pone «Mejor rendimiento» y devuelve el modo de antes (para volver a él).
+    pub fn subir() -> Option<String> {
+        let antes = actual()?;
+        poner(MEJOR).then_some(antes)
+    }
+    #[cfg(test)]
+    #[test]
+    fn guid_ida_y_vuelta() {
+        assert_eq!(a_texto(&de_texto(MEJOR).unwrap()), MEJOR);
+    }
+}
+#[cfg(not(windows))]
+mod energia {
+    pub fn poner(_: &str) -> bool {
+        false
+    }
+    pub fn subir() -> Option<String> {
+        None
+    }
 }
 
 /// Descarga los modelos cargados en Ollama (keep_alive = 0). Devuelve sus nombres.
@@ -226,6 +322,15 @@ fn prioridad_alta(_: &std::process::Child) -> bool {
 /// Abre el juego con el perfil elegido. Avisa con el evento "juego-cerrado" al terminar.
 #[tauri::command]
 pub async fn juego_lanzar(app: AppHandle, id: String) -> Result<Vec<String>, String> {
+    lanzar_con(app, id, true).await
+}
+
+/// Desde el teléfono: igual, pero el perfil «extremo» no pide administrador (va como «máximo»).
+pub async fn juego_lanzar_movil(app: AppHandle, id: String) -> Result<Vec<String>, String> {
+    lanzar_con(app, id, false).await
+}
+
+async fn lanzar_con(app: AppHandle, id: String, admin_permitido: bool) -> Result<Vec<String>, String> {
     let juego = biblioteca::leer(&app)?
         .into_iter()
         .find(|j| j.id == id)
@@ -243,7 +348,7 @@ pub async fn juego_lanzar(app: AppHandle, id: String) -> Result<Vec<String>, Str
     {
         return Err("Ese juego ya está abierto".into());
     }
-    let r = lanzar(app, id.clone(), juego, exe).await;
+    let r = lanzar(app, id.clone(), juego, exe, admin_permitido).await;
     if r.is_err() {
         if let Ok(mut a) = ABIERTOS.lock() {
             a.remove(&id);
@@ -257,6 +362,7 @@ async fn lanzar(
     id: String,
     juego: biblioteca::Juego,
     exe: String,
+    admin_permitido: bool,
 ) -> Result<Vec<String>, String> {
     let perfil = juego.acelerador.as_str();
     let mut diario = vec![format!("Perfil del acelerador: {perfil}")];
@@ -281,9 +387,13 @@ async fn lanzar(
             ));
         }
     }
-    let en_maximo = perfil == "maximo" && subir_a_maximo(&app).is_some();
-    if perfil == "maximo" {
-        diario.push(if en_maximo {
+    let es_maximo = perfil == "maximo" || perfil == "extremo";
+    let cambio = if es_maximo { subir_a_maximo(&app) } else { None };
+    let en_maximo = cambio.is_some();
+    if es_maximo {
+        diario.push(if cambio == Some("modo") {
+            "Energía: modo «Mejor rendimiento» activado (tu equipo no tiene plan «Alto rendimiento»)".into()
+        } else if en_maximo {
             "Energía: plan «Alto rendimiento» activado".into()
         } else {
             if cfg!(target_os = "linux") {
@@ -344,6 +454,9 @@ async fn lanzar(
         } else {
             format!("Modo foco: {} en modo eficiencia mientras juegas", n.join(", "))
         });
+    }
+    if perfil == "extremo" {
+        diario.push(ayudante_admin(hijo.id(), admin_permitido).await);
     }
     diario.extend(crate::optimizar::tecnologias_al_jugar(&juego.tecnologias, &carpeta));
     let diario_inicio = diario.clone();
@@ -407,4 +520,27 @@ async fn lanzar(
         );
     });
     Ok(diario_inicio)
+}
+
+/// CAZU v0.35: perfil «extremo». Abre el ayudante de administrador (admin.rs) con el
+/// aviso UAC; él solo deshace todo al cerrarse el juego, aunque REX se cierre antes.
+async fn ayudante_admin(pid: u32, permitido: bool) -> String {
+    if !permitido {
+        return "Extremo: el permiso de administrador solo se pide desde el PC; este juego va en Máximo".into();
+    }
+    #[cfg(windows)]
+    {
+        let r = tauri::async_runtime::spawn_blocking(move || crate::admin::lanzar(pid))
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()));
+        match r {
+            Ok(()) => "Extremo (administrador): servicios pesados en pausa, RAM en espera liberada si hace falta y prioridad alta. Todo vuelve al cerrar el juego".into(),
+            Err(e) => format!("Extremo: {e}; este juego va en Máximo"),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = pid;
+        "Extremo: el ayudante de administrador solo existe en Windows; este juego va en Máximo".into()
+    }
 }

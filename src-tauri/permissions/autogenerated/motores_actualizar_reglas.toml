@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-motores-actualizar-reglas"
+description = "Enables the motores_actualizar_reglas command without any pre-configured scope."
+commands.allow = ["motores_actualizar_reglas"]
+
+[[permission]]
+identifier = "deny-motores-actualizar-reglas"
+description = "Denies the motores_actualizar_reglas command without any pre-configured scope."
+commands.deny = ["motores_actualizar_reglas"]

@@ -867,6 +867,7 @@ function montar(destino, nombre, opciones) {
     /* Modo juego: mientras corre un juego, el fondo se pausa (o baja a pocos FPS) para dejar la GPU libre. */
     modoJuego(activo, como) {
       if (activo === juego) return; juego = activo;
+      document.documentElement.dataset.rxJuego = activo ? 'si' : 'no'; // quita el vidrio esmerilado (estilos.css)
       if (activo) { if (como === 'lento') { fpsAntes = o.fpsMax; o.fpsMax = 10; } else { pausado = true; parar(); } }
       else { if (fpsAntes) { o.fpsMax = fpsAntes; fpsAntes = null; } pausado = false; arrancar(); }
     },

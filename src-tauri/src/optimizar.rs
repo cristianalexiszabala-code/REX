@@ -156,6 +156,15 @@ pub async fn pc_analizar(app: AppHandle) -> Result<Analisis, String> {
     if let Some(g) = gpus.iter().find(|g| g.hz_max > 0 && g.hz_actual > 0 && g.hz_actual + 5 < g.hz_max) {
         r.push(rev("mejorable", format!("Pantalla a {} Hz de {} Hz posibles", g.hz_actual, g.hz_max), "Sube la frecuencia de la pantalla al máximo para que el juego se vea más fluido.", None, Some("ms-settings:display-advanced")));
     }
+    // CAZU v0.35: cosas que solo se avisan. Cambian la seguridad o piden reiniciar: decide el usuario.
+    let dg = r"HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity";
+    if reg_leer(dg, "Enabled").is_some_and(|v| v.ends_with('1')) {
+        r.push(rev("info", "Integridad de memoria encendida", "Protege Windows contra drivers dañinos, pero en algunos juegos baja los FPS. Microsoft dice que se puede apagar para jugar y volver a encender después: Seguridad de Windows > Seguridad del dispositivo > Aislamiento del núcleo (pide reiniciar). REX no la toca: tú decides.", None, None));
+    }
+    if reg_leer(r"HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode").is_some_and(|v| v.ends_with('1')) {
+        r.push(rev("mejorable", "Programación de GPU acelerada por hardware: apagada", "La necesitan los cuadros generados (DLSS y otros) y suele dar menos retraso. Actívala en Configuración > Pantalla > Gráficos y reinicia el PC.", None, Some("ms-settings:display-advancedgraphics")));
+    }
+    r.push(rev("info", "Antivirus y juegos", "Si un juego da tirones al cargar, puedes añadir solo su carpeta a las exclusiones de Seguridad de Windows. Esa carpeta queda menos protegida; REX no lo hace solo.", None, None));
     r.push(rev("info", "No molestar al jugar", "Windows 11 puede silenciar las notificaciones mientras juegas. Revisa que «Activar No molestar automáticamente al jugar» esté encendido.", None, Some("ms-settings:notifications")));
 
     let amd = gpus.iter().any(|g| g.fabricante == "amd");
