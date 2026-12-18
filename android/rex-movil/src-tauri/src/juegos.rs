@@ -652,6 +652,8 @@ fn tipo(ruta: &str) -> &'static str {
         "js" => "text/javascript; charset=utf-8",
         "json" => "application/json; charset=utf-8",
         "css" => "text/css; charset=utf-8",
+        // Guiones de Tyrano y textos: así no quedan en caché tras traducir en el teléfono.
+        "ks" | "txt" | "csv" => "text/plain; charset=utf-8",
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
         "webp" => "image/webp",
