@@ -20,20 +20,26 @@ impl Sonido {
         let cola = Arc::new(Mutex::new(VecDeque::<i16>::with_capacity(32768)));
         let c2 = cola.clone();
         let mut ultimo = [0f32; 2];
-        let flujo = disp.build_output_stream(
-            &cfg.into(),
-            move |salida: &mut [f32], _| {
-                let mut q = c2.lock().unwrap();
-                for marco in salida.chunks_mut(canales) {
-                    if q.len() >= 2 {
-                        ultimo = [q.pop_front().unwrap() as f32 / 32768.0, q.pop_front().unwrap() as f32 / 32768.0];
-                    }
-                    for (i, s) in marco.iter_mut().enumerate() { *s = ultimo[i.min(1)]; }
+        let mut sacar = move |canales: usize, n: usize, poner: &mut dyn FnMut(usize, f32)| {
+            let mut q = c2.lock().unwrap();
+            for m in 0..n / canales {
+                if q.len() >= 2 {
+                    ultimo = [q.pop_front().unwrap() as f32 / 32768.0, q.pop_front().unwrap() as f32 / 32768.0];
                 }
-            },
-            |e| eprintln!("sonido: {e}"),
-            None,
-        ).ok()?;
+                for c in 0..canales { poner(m * canales + c, ultimo[c.min(1)]); }
+            }
+        };
+        let formato = cfg.sample_format();
+        let conf: cpal::StreamConfig = cfg.into();
+        // La mayoría de tarjetas usan f32; algunas en Windows piden i16.
+        let flujo = match formato {
+            cpal::SampleFormat::I16 => disp.build_output_stream(&conf,
+                move |s: &mut [i16], _| { let n = s.len(); sacar(canales, n, &mut |i, v| s[i] = (v * 32767.0) as i16) },
+                |e| eprintln!("sonido: {e}"), None),
+            _ => disp.build_output_stream(&conf,
+                move |s: &mut [f32], _| { let n = s.len(); sacar(canales, n, &mut |i, v| s[i] = v) },
+                |e| eprintln!("sonido: {e}"), None),
+        }.ok()?;
         flujo.play().ok()?;
         Some(Sonido { cola, razon: frecuencia_nucleo.max(8000.0) / frec, limite: (frec * 0.08) as usize * 2, _flujo: flujo })
     }

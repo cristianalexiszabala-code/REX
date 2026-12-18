@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-emulador-ubicar"
+description = "Enables the emulador_ubicar command without any pre-configured scope."
+commands.allow = ["emulador_ubicar"]
+
+[[permission]]
+identifier = "deny-emulador-ubicar"
+description = "Denies the emulador_ubicar command without any pre-configured scope."
+commands.deny = ["emulador_ubicar"]
