@@ -268,10 +268,12 @@ window.cerrarOtrasApps = cerrarOtrasApps;
 async function jugar(id) {
   const j = JUEGOS.find(x => x.id === id);
   // v0.36: si aceptas, el ayudante de administrador cierra también los de segundo plano de Windows.
-  const cerrarFondo = j?.acelerador === "extremo" && !jugando.size && !!await cerrarOtrasApps("Modo Extremo: ¿cierro estas apps y programas de segundo plano para que toda la RAM y la potencia vayan al juego?", true);
+  // v10 #1: lista con casillas (modulos/rex-cerrar.js); devuelve qué programas de fondo marcaste.
+  const elegido = j?.acelerador === "extremo" && !jugando.size ? await window.cerrarOtrasApps("Modo Extremo: marca lo que quieres cerrar para que la RAM y la potencia vayan al juego.", true, id) : null;
+  const cerrarFondo = !!elegido;
   try {
     jugando.add(id); // antes de abrir: si el juego se cierra enseguida, el aviso de cierre no se pierde
-    const diario = await invoke("juego_lanzar", { id, cerrarFondo });
+    const diario = await invoke("juego_lanzar", { id, cerrarFondo, fondoElegidos: elegido?.fondo ?? null, forzar: elegido?.forzar ?? null });
     pintarBiblioteca();
     aviso(`▶ ${j.nombre} abierto (${j.acelerador})`);
     window.REX_EVENTO?.("juego-abierto", { juego: j });

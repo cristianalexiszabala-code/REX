@@ -15,6 +15,7 @@ mod biblioteca;
 mod webview_ram;
 mod cheats;
 mod conexiones;
+mod descargas;
 mod consola;
 mod emuladores;
 mod monitor;
@@ -69,6 +70,7 @@ pub fn run() {
                 });
             }
             acelerador::recuperar(app.handle());
+            descargas::usar_app(app.handle());
             if let Ok(d) = tauri::Manager::path(app).app_data_dir() {
                 motores::usar_carpeta(d);
             }
@@ -176,6 +178,8 @@ pub fn run() {
             emuladores::emulador_instalar,
             emuladores::emulador_jugar,
             emuladores::emulador_ubicar,
+            descargas::descarga_cancelar,
+            descargas::descargas_en_curso,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar REX");

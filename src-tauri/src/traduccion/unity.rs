@@ -184,11 +184,8 @@ fn ini_poner(ini: &str, seccion: &str, clave: &str, valor: &str) -> String {
 fn bajar(url: &str) -> R<Vec<u8>> {
     let nombre = url.rsplit('/').next().unwrap_or(url);
     let esperada = HUELLAS.iter().find(|(n, _)| *n == nombre).map(|(_, h)| *h).ok_or_else(|| format!("{nombre} no está en la lista de descargas conocidas"))?;
-    let datos = tauri::async_runtime::block_on(async {
-        let c = reqwest::Client::builder().user_agent("REX").timeout(std::time::Duration::from_secs(600)).build().map_err(|e| e.to_string())?;
-        let r = c.get(url).send().await.and_then(|r| r.error_for_status()).map_err(|e| format!("No pude descargar {url}: {e}"))?;
-        r.bytes().await.map(|b| b.to_vec()).map_err(|e| e.to_string())
-    })?;
+    // v10 #4: con barra de progreso y Cancelar (descargas.rs).
+    let datos = tauri::async_runtime::block_on(crate::descargas::a_memoria(&format!("unity-{nombre}"), nombre, url))?;
     if crate::actualizador::sha256_hex(&datos) != esperada {
         return Err(format!("{nombre} no coincide con la huella conocida (descarga dañada o cambiada). No lo puse en el juego."));
     }

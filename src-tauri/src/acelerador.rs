@@ -322,16 +322,41 @@ fn prioridad_alta(_: &std::process::Child) -> bool {
 /// Abre el juego con el perfil elegido. Avisa con el evento "juego-cerrado" al terminar.
 #[tauri::command]
 /// `cerrar_fondo` (v0.36): el usuario aceptó cerrar los programas de segundo plano (Extremo).
-pub async fn juego_lanzar(app: AppHandle, id: String, cerrar_fondo: Option<bool>) -> Result<Vec<String>, String> {
-    lanzar_con(app, id, true, cerrar_fondo.unwrap_or(false)).await
+/// v10 #1: `fondo_elegidos` = .exe de segundo plano que el usuario marcó (si no llega, los de
+/// la lista menos Discord, mensajería, música y torrents); `forzar` = terminarlos si no cierran.
+pub async fn juego_lanzar(
+    app: AppHandle,
+    id: String,
+    cerrar_fondo: Option<bool>,
+    fondo_elegidos: Option<Vec<String>>,
+    forzar: Option<bool>,
+) -> Result<Vec<String>, String> {
+    let fondo = match (cerrar_fondo.unwrap_or(false), fondo_elegidos) {
+        (false, _) => vec![],
+        (true, Some(v)) => v,
+        (true, None) => crate::modo_juego::FONDO
+            .iter()
+            .map(|(e, _)| e.to_string())
+            .filter(|e| !crate::modo_juego::NO_POR_DEFECTO.contains(&e.as_str()))
+            .collect(),
+    };
+    lanzar_con(app, id, true, Fondo { exes: fondo, forzar: forzar.unwrap_or(false) }).await
+}
+
+/// Programas de segundo plano que cerrar para jugar (Extremo).
+#[derive(Default)]
+#[cfg_attr(not(windows), allow(dead_code))]
+struct Fondo {
+    exes: Vec<String>,
+    forzar: bool,
 }
 
 /// Desde el teléfono: igual, pero el perfil «extremo» no pide administrador (va como «máximo»).
 pub async fn juego_lanzar_movil(app: AppHandle, id: String) -> Result<Vec<String>, String> {
-    lanzar_con(app, id, false, false).await
+    lanzar_con(app, id, false, Fondo::default()).await
 }
 
-async fn lanzar_con(app: AppHandle, id: String, admin_permitido: bool, cerrar_fondo: bool) -> Result<Vec<String>, String> {
+async fn lanzar_con(app: AppHandle, id: String, admin_permitido: bool, cerrar_fondo: Fondo) -> Result<Vec<String>, String> {
     let juego = biblioteca::leer(&app)?
         .into_iter()
         .find(|j| j.id == id)
@@ -364,7 +389,7 @@ async fn lanzar(
     juego: biblioteca::Juego,
     exe: String,
     admin_permitido: bool,
-    cerrar_fondo: bool,
+    cerrar_fondo: Fondo,
 ) -> Result<Vec<String>, String> {
     let perfil = juego.acelerador.as_str();
     let mut diario = vec![format!("Perfil del acelerador: {perfil}")];
@@ -535,6 +560,11 @@ async fn lanzar(
             a.remove(&id);
             if a.is_empty() {
                 crate::webview_ram::poca_ram(&app, false);
+                // v10 #1: lo que cerraste para jugar (y pediste reabrir) vuelve a abrirse.
+                let n = crate::modo_juego::reabrir();
+                if !n.is_empty() {
+                    diario.push(format!("Volví a abrir: {}", n.join(", ")));
+                }
             }
         }
         let estado = app.state::<Estado>();
@@ -561,13 +591,13 @@ async fn lanzar(
 
 /// CAZU v0.35: perfil «extremo». Abre el ayudante de administrador (admin.rs) con el
 /// aviso UAC; él solo deshace todo al cerrarse el juego, aunque REX se cierre antes.
-async fn ayudante_admin(pid: u32, permitido: bool, fondo: bool) -> String {
+async fn ayudante_admin(pid: u32, permitido: bool, fondo: Fondo) -> String {
     if !permitido {
         return "Extremo: el permiso de administrador solo se pide desde el PC; este juego va en Máximo".into();
     }
     #[cfg(windows)]
     {
-        let r = tauri::async_runtime::spawn_blocking(move || crate::admin::lanzar(pid, fondo))
+        let r = tauri::async_runtime::spawn_blocking(move || crate::admin::lanzar(pid, &fondo.exes, fondo.forzar))
             .await
             .unwrap_or_else(|e| Err(e.to_string()));
         match r {

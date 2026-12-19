@@ -105,7 +105,9 @@
     "allow-emuladores-lista",
     "allow-emulador-instalar",
     "allow-emulador-jugar",
-    "allow-emulador-ubicar"
+    "allow-emulador-ubicar",
+    "allow-descarga-cancelar",
+    "allow-descargas-en-curso"
   ],
   "windows": [
     "main"

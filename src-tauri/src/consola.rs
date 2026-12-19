@@ -51,10 +51,7 @@ pub async fn consola_bajar(app: AppHandle, id: String) -> Result<(), String> {
     let dir = carpeta(&app, "nucleos")?;
     let so = if cfg!(windows) { "windows" } else { "linux" };
     let url = format!("https://buildbot.libretro.com/nightly/{so}/x86_64/latest/{}.zip", archivo(&id));
-    let datos = reqwest::Client::builder().user_agent("REX").build().map_err(|e| e.to_string())?
-        .get(&url).send().await.map_err(|e| e.to_string())?
-        .error_for_status().map_err(|e| e.to_string())?
-        .bytes().await.map_err(|e| e.to_string())?;
+    let datos = crate::descargas::a_memoria(&format!("nucleo-{id}"), &format!("núcleo {id}"), &url).await?; // v10 #4: con progreso
     // buildbot no publica huellas: al menos el zip debe traer solo el núcleo pedido y de un
     // tamaño razonable. Se abre dentro de REX (sin tar), así funciona igual en Windows 10.
     let dll = nucleo_del_zip(&datos, &archivo(&id))?;

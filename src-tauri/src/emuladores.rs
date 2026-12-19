@@ -147,17 +147,18 @@ pub async fn emulador_instalar(app: AppHandle, id: String) -> Result<String, Str
     let nuevo = dir.with_extension("nuevo");
     let _ = std::fs::remove_dir_all(&nuevo);
     std::fs::create_dir_all(&nuevo).map_err(|e| e.to_string())?;
-    let datos = c.get(url).send().await.map_err(|e| e.to_string())?
-        .error_for_status().map_err(|e| e.to_string())?
-        .bytes().await.map_err(|e| e.to_string())?;
+    // v10 #4: a disco por trozos, con barra de progreso y Cancelar (descargas.rs).
+    let arch = nuevo.join(&nombre);
+    let (_, hecha) = match crate::descargas::a_archivo(&format!("emulador-{}", e.id), e.nombre, url, &arch).await {
+        Ok(x) => x,
+        Err(m) => { let _ = std::fs::remove_dir_all(&nuevo); return Err(m); }
+    };
     if let Some(h) = &huella {
-        if crate::actualizador::sha256_hex(&datos) != *h {
+        if hecha != *h {
             let _ = std::fs::remove_dir_all(&nuevo);
             return Err(format!("La descarga de {nombre} no coincide con la huella de GitHub (dañada o cambiada). No la instalé."));
         }
     }
-    let arch = nuevo.join(&nombre);
-    std::fs::write(&arch, &datos).map_err(|e| e.to_string())?;
     if nombre.to_lowercase().ends_with(".appimage") {
         #[cfg(unix)]
         {
@@ -208,7 +209,10 @@ pub fn emulador_jugar(app: AppHandle, id: String, juego: Option<String>) -> Resu
     let exe = programa(&carpeta(&base(&app)?, e), e).ok_or("Primero instala el emulador")?;
     let mut c = std::process::Command::new(&exe);
     if let Some(dir) = exe.parent() { c.current_dir(dir); }
-    if let Some(j) = juego.filter(|j| !j.is_empty()) { c.args(e.args).arg(j); }
+    if let Some(j) = juego.filter(|j| !j.is_empty()) {
+        // v10 #8: un .pkg de PS3 no se arranca, se instala (luego el juego sale en la lista de RPCS3).
+        if e.id == "rpcs3" && j.to_lowercase().ends_with(".pkg") { c.arg("--installpkg").arg(j); } else { c.args(e.args).arg(j); }
+    }
     c.spawn().map_err(|e| format!("No pude abrir el emulador: {e}"))?;
     Ok(())
 }

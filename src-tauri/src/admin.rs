@@ -36,7 +36,7 @@ use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SH
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
 /// Lo único que el ayudante sabe hacer.
-pub const ACCIONES: &[&str] = &["servicios", "ram", "prioridad", "cpu", "fondo"];
+pub const ACCIONES: &[&str] = &["servicios", "ram", "prioridad", "cpu", "fondo", "forzar"];
 /// Ajustes de energía que se ponen a tope mientras juegas: (subgrupo, alias de powercfg, valor).
 /// v0.36 2ª tanda: + preferencia de energía 0 (todo rendimiento), turbo «agresivo» y sin
 /// ahorro de energía en PCI Express (la gráfica dedicada no se duerme entre cuadros).
@@ -66,23 +66,33 @@ fn w(s: &str) -> Vec<u16> {
 // ───────────── Lado de REX (sin administrador) ─────────────
 
 /// Abre el ayudante con el aviso UAC. No espera al juego: el ayudante lo vigila solo.
-/// `fondo`: el usuario aceptó cerrar los programas de segundo plano.
-pub fn lanzar(pid: u32, fondo: bool) -> Result<(), String> {
+/// `fondo`: programas de segundo plano (exe de modo_juego::FONDO) que el usuario marcó para
+/// cerrar; vacío = ninguno. `forzar`: si no se cierran por las buenas, terminarlos.
+pub fn lanzar(pid: u32, fondo: &[String], forzar: bool) -> Result<(), String> {
     if ACTIVO.swap(true, Ordering::SeqCst) {
         return Err("el ayudante ya está trabajando para otro juego".into());
     }
-    let r = abrir(pid, fondo);
+    let r = abrir(pid, fondo, forzar);
     if r.is_err() {
         ACTIVO.store(false, Ordering::SeqCst);
     }
     r
 }
 
-fn abrir(pid: u32, fondo: bool) -> Result<(), String> {
+fn abrir(pid: u32, fondo: &[String], forzar: bool) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let (verbo, archivo) = (w("runas"), w(&exe.to_string_lossy()));
-    let acciones: Vec<&str> = ACCIONES.iter().copied().filter(|a| fondo || *a != "fondo").collect();
-    let params = w(&format!("--rex-admin {pid} {}", acciones.join(",")));
+    // Los programas van como números de la lista FONDO (sin espacios ni rutas que inventar).
+    let elegidos: Vec<String> = crate::modo_juego::FONDO
+        .iter()
+        .enumerate()
+        .filter(|(_, (e, _))| fondo.iter().any(|f| f.eq_ignore_ascii_case(e)))
+        .map(|(i, _)| i.to_string())
+        .collect();
+    let hay = !elegidos.is_empty();
+    let acciones: Vec<&str> =
+        ACCIONES.iter().copied().filter(|a| match *a { "fondo" => hay, "forzar" => hay && forzar, _ => true }).collect();
+    let params = w(&format!("--rex-admin {pid} {} {}", acciones.join(","), if hay { elegidos.join(",") } else { "-".into() }));
     unsafe {
         let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
         info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
@@ -123,20 +133,74 @@ struct Antes {
     /// (plan de energía, [(ajuste, valor con cargador, valor con batería)])
     #[serde(default)]
     cpu: Option<(String, Vec<(String, u32, u32)>)>,
+    /// v10 #1: programas de segundo plano que el ayudante cerró (ruta del .exe), para abrirlos otra vez.
+    #[serde(default)]
+    reabrir: Vec<String>,
 }
 
-/// %ProgramData%\REX\admin_antes.json: lo que hay que devolver si el ayudante muere a mitad.
-fn ruta_antes() -> Option<PathBuf> {
-    let d = PathBuf::from(std::env::var_os("ProgramData")?).join("REX");
-    std::fs::create_dir_all(&d).ok()?;
-    Some(d.join("admin_antes.json"))
+// v10 #2: lo que hay que devolver si el ayudante muere a mitad ya no va en un archivo de
+// %ProgramData%\REX (cualquier usuario puede crear esa carpeta antes, o hacerla un enlace),
+// sino en el registro HKLM\SOFTWARE\CAZU\REX, donde solo los administradores escriben.
+const CLAVE: &str = r"SOFTWARE\CAZU\REX";
+const VALOR: &str = "admin_antes";
+
+fn guardar(a: &Antes) {
+    use windows_sys::Win32::System::Registry::{RegCloseKey, RegCreateKeyExW, RegSetValueExW, HKEY, HKEY_LOCAL_MACHINE, KEY_SET_VALUE, REG_SZ};
+    let datos: Vec<u16> = w(&serde_json::to_string(a).unwrap_or_default());
+    unsafe {
+        let mut k: HKEY = std::ptr::null_mut();
+        if RegCreateKeyExW(HKEY_LOCAL_MACHINE, w(CLAVE).as_ptr(), 0, std::ptr::null(), 0, KEY_SET_VALUE, std::ptr::null(), &mut k, std::ptr::null_mut()) == 0 {
+            RegSetValueExW(k, w(VALOR).as_ptr(), 0, REG_SZ, datos.as_ptr().cast(), (datos.len() * 2) as u32);
+            RegCloseKey(k);
+        }
+    }
+}
+
+fn cargar() -> Option<Antes> {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+    unsafe {
+        let mut n: u32 = 0;
+        let (clave, valor) = (w(CLAVE), w(VALOR));
+        if RegGetValueW(HKEY_LOCAL_MACHINE, clave.as_ptr(), valor.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), std::ptr::null_mut(), &mut n) != 0 {
+            return None;
+        }
+        let mut b = vec![0u16; (n as usize).div_ceil(2)];
+        if RegGetValueW(HKEY_LOCAL_MACHINE, clave.as_ptr(), valor.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), b.as_mut_ptr().cast(), &mut n) != 0 {
+            return None;
+        }
+        let t = String::from_utf16_lossy(&b[..(n as usize / 2).saturating_sub(1)]);
+        serde_json::from_str(&t).ok()
+    }
+}
+
+fn borrar() {
+    use windows_sys::Win32::System::Registry::{RegDeleteKeyValueW, HKEY_LOCAL_MACHINE};
+    unsafe {
+        RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, w(CLAVE).as_ptr(), w(VALOR).as_ptr());
+    }
+    // Versiones anteriores lo guardaban en %ProgramData%\REX: se devuelve una vez y se olvida,
+    // pero solo si la carpeta es de verdad una carpeta (no un enlace a otro sitio).
+    if let Some(d) = std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("REX")) {
+        if std::fs::symlink_metadata(&d).is_ok_and(|m| m.is_dir() && !es_enlace(&m)) {
+            let _ = std::fs::remove_file(d.join("admin_antes.json"));
+        }
+    }
+}
+
+fn es_enlace(m: &std::fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    m.file_type().is_symlink() || m.file_attributes() & 0x400 != 0 // FILE_ATTRIBUTE_REPARSE_POINT
 }
 
 fn trabajar(args: &[String]) -> Option<i32> {
     let pid: u32 = args.first()?.parse().ok()?;
     let acciones: Vec<&str> = args.get(1)?.split(',').filter(|x| ACCIONES.contains(x)).collect();
-    let ruta = ruta_antes()?;
-    volver(&ruta); // restos de una vez anterior que no terminó bien
+    // Programas elegidos: números de la lista FONDO (cualquier otra cosa se ignora).
+    let elegidos: Vec<&str> = args
+        .get(2)
+        .map(|t| t.split(',').filter_map(|i| crate::modo_juego::FONDO.get(i.parse::<usize>().ok()?).map(|f| f.0)).collect())
+        .unwrap_or_default();
+    volver(false); // restos de una vez anterior que no terminó bien (sin reabrir nada a destiempo)
     let juego = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
     if juego.is_null() {
         return Some(1); // el juego ya se cerró
@@ -155,12 +219,12 @@ fn trabajar(args: &[String]) -> Option<i32> {
                 antes.servicios.push(s.to_string());
             }
         }
-        cerrar_fondo(pid);
+        antes.reabrir = cerrar_fondo(pid, &elegidos, acciones.contains(&"forzar"));
     }
     if acciones.contains(&"cpu") {
         antes.cpu = cpu_a_tope();
     }
-    let _ = std::fs::write(&ruta, serde_json::to_vec(&antes).unwrap_or_default());
+    guardar(&antes);
     if acciones.contains(&"prioridad") {
         prioridad_alta(pid);
     }
@@ -178,14 +242,20 @@ fn trabajar(args: &[String]) -> Option<i32> {
         }
     }
     unsafe { CloseHandle(juego) };
-    volver(&ruta);
+    volver(true);
     Some(0)
 }
 
-/// Vuelve a iniciar los servicios que se pausaron y borra el archivo.
-fn volver(ruta: &PathBuf) {
-    let Ok(b) = std::fs::read(ruta) else { return };
-    let antes: Antes = serde_json::from_slice(&b).unwrap_or_default();
+/// Vuelve a iniciar los servicios que se pausaron y borra lo guardado. Con `reabrir`, abre
+/// otra vez los programas de segundo plano que se cerraron.
+fn volver(reabrir: bool) {
+    let viejo = std::env::var_os("ProgramData")
+        .map(|p| PathBuf::from(p).join("REX"))
+        .filter(|d| std::fs::symlink_metadata(d).is_ok_and(|m| m.is_dir() && !es_enlace(&m)))
+        .and_then(|d| std::fs::read(d.join("admin_antes.json")).ok())
+        .and_then(|b| serde_json::from_slice::<Antes>(&b).ok())
+        .map(|a| Antes { reabrir: vec![], ..a }); // de ese archivo nunca se abre nada
+    let Some(antes) = cargar().or(viejo) else { return };
     for s in antes.servicios.iter().filter(|s| SERVICIOS.contains(&s.as_str()) || SERVICIOS_FONDO.contains(&s.as_str())) {
         let _ = sc(&["start", s]);
     }
@@ -197,7 +267,17 @@ fn volver(ruta: &PathBuf) {
         }
         let _ = powercfg(&["/setactive", plan]);
     }
-    let _ = std::fs::remove_file(ruta);
+    if reabrir {
+        for exe in &antes.reabrir {
+            // Solo programas de la lista; se abren con explorer.exe para que vayan SIN
+            // administrador, como el usuario (el ayudante sí lo tiene).
+            let nombre = std::path::Path::new(exe).file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+            if crate::modo_juego::FONDO.iter().any(|(e, _)| *e == nombre) && std::path::Path::new(exe).is_file() {
+                let _ = Command::new("explorer.exe").arg(exe).creation_flags(SIN_VENTANA).spawn();
+            }
+        }
+    }
+    borrar();
 }
 
 fn powercfg(args: &[&str]) -> Option<String> {
@@ -272,28 +352,60 @@ fn prioridad_alta(pid: u32) -> bool {
     }
 }
 
-/// Cierra los programas de segundo plano de la lista de modo_juego::FONDO (de cualquier
-/// usuario, por eso aquí con administrador), menos los que tengan ventana abierta o sean el juego.
-fn cerrar_fondo(juego: u32) {
+/// Cierra los programas de segundo plano que el usuario marcó (solo de la lista
+/// modo_juego::FONDO, de cualquier usuario, por eso aquí con administrador), menos los que
+/// tengan ventana abierta o sean el juego. v10 #1: primero por las buenas (WM_CLOSE, como la
+/// X); a la fuerza solo con `forzar`. Devuelve la ruta de los que se cerraron.
+fn cerrar_fondo(juego: u32, elegidos: &[&str], forzar: bool) -> Vec<String> {
     use sysinfo::{ProcessesToUpdate, System};
     use windows_sys::Win32::System::Threading::{TerminateProcess, PROCESS_TERMINATE};
-    let Ok(mut sys) = System::new() else { return };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+    let Ok(mut sys) = System::new() else { return vec![] };
     sys.refresh_processes(ProcessesToUpdate::All, true);
     let con_ventana: std::collections::HashSet<String> =
         crate::modo_juego::apps_abiertas().into_iter().filter(|a| !a.es_fondo()).map(|a| a.exe()).collect();
+    let mut objetivo: Vec<(u32, String)> = Vec::new();
     for (pid, p) in sys.processes() {
         let exe = p.name().to_string_lossy().to_lowercase();
-        if pid.as_u32() == juego || con_ventana.contains(&exe) || !crate::modo_juego::FONDO.iter().any(|(e, _)| *e == exe) {
+        if pid.as_u32() == juego || con_ventana.contains(&exe) || !elegidos.contains(&exe.as_str()) {
             continue;
         }
-        unsafe {
-            let h = OpenProcess(PROCESS_TERMINATE, 0, pid.as_u32());
-            if !h.is_null() {
-                TerminateProcess(h, 1);
-                CloseHandle(h);
+        objetivo.push((pid.as_u32(), p.exe().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default()));
+    }
+    let pids: std::collections::HashSet<u32> = objetivo.iter().map(|(p, _)| *p).collect();
+    for h in crate::modo_juego::ventanas_de(&pids) {
+        unsafe { PostMessageW(h as _, WM_CLOSE, 0, 0) };
+    }
+    // Hasta 6 s para que se cierren solos.
+    let vivos = |sys: &mut System| -> Vec<u32> {
+        sys.refresh_processes(ProcessesToUpdate::All, true);
+        pids.iter().copied().filter(|p| sys.process(sysinfo::Pid::from_u32(*p)).is_some()).collect()
+    };
+    let mut quedan = vivos(&mut sys);
+    for _ in 0..12 {
+        if quedan.is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        quedan = vivos(&mut sys);
+    }
+    if forzar {
+        for p in &quedan {
+            unsafe {
+                let h = OpenProcess(PROCESS_TERMINATE, 0, *p);
+                if !h.is_null() {
+                    TerminateProcess(h, 1);
+                    CloseHandle(h);
+                }
             }
         }
+        quedan = vivos(&mut sys);
     }
+    let mut rutas: Vec<String> =
+        objetivo.into_iter().filter(|(p, r)| !quedan.contains(p) && !r.is_empty()).map(|(_, r)| r).collect();
+    rutas.sort();
+    rutas.dedup();
+    rutas
 }
 
 fn privilegio(nombre: &str) -> bool {

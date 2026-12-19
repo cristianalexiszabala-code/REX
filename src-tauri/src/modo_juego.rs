@@ -49,6 +49,13 @@ pub const FONDO: &[(&str, &str)] = &[
     ("grammarly.desktop.exe", "Grammarly"), ("searchapp.exe", "Búsqueda de Windows (se vuelve a abrir sola)"),
 ];
 
+/// v10 #1: estos NO vienen marcados para cerrar (llamadas de voz, mensajes, música y descargas
+/// a medias). El usuario puede marcarlos si quiere.
+pub const NO_POR_DEFECTO: &[&str] = &[
+    "discord.exe", "whatsapp.exe", "telegram.exe", "slack.exe", "zoom.exe", "teams.exe", "ms-teams.exe", "skype.exe",
+    "spotify.exe", "qbittorrent.exe", "utorrent.exe",
+];
+
 #[derive(Serialize, Clone)]
 pub struct App {
     nombre: String,
@@ -57,6 +64,8 @@ pub struct App {
     /// Programa de segundo plano (sin ventana): se cierra directamente, no hay nada que guardar.
     #[serde(default)]
     fondo: bool,
+    /// v10 #1: sale marcada en la lista de «qué cerrar» (Discord, torrents y mensajería no).
+    marcado: bool,
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -191,6 +200,49 @@ fn ventanas() -> Vec<(isize, u32, String)> {
     Vec::new()
 }
 
+fn marcar(nombre: &str) -> bool {
+    !NO_POR_DEFECTO.contains(&format!("{}.exe", nombre.to_lowercase()).as_str())
+}
+
+/// v10 #1: TODAS las ventanas principales (también las ocultas de la bandeja) de estos PIDs.
+#[cfg(windows)]
+pub fn ventanas_de(pids: &HashSet<u32>) -> Vec<isize> {
+    use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId};
+    unsafe extern "system" fn cada(h: HWND, l: LPARAM) -> BOOL {
+        let v = &mut *(l as *mut Vec<(isize, u32)>);
+        let mut pid = 0;
+        GetWindowThreadProcessId(h, &mut pid);
+        v.push((h as isize, pid));
+        1
+    }
+    let mut v: Vec<(isize, u32)> = Vec::new();
+    unsafe { EnumWindows(Some(cada), &mut v as *mut _ as LPARAM) };
+    v.into_iter().filter(|(_, p)| pids.contains(p)).map(|(h, _)| h).collect()
+}
+
+/// Rutas de los programas que se cerraron al empezar a jugar y que el usuario quiere
+/// que vuelvan a abrirse al terminar (v10 #1).
+static REABRIR: LazyLock<Mutex<Vec<std::path::PathBuf>>> = LazyLock::new(Default::default);
+
+/// Vuelve a abrir (sin administrador, como el usuario) lo que se cerró para jugar.
+pub fn reabrir() -> Vec<String> {
+    let v = REABRIR.lock().map(|mut r| std::mem::take(&mut *r)).unwrap_or_default();
+    let mut hechos = Vec::new();
+    for exe in v {
+        let mut c = std::process::Command::new(&exe);
+        if let Some(d) = exe.parent() {
+            c.current_dir(d);
+        }
+        if c.spawn().is_ok() {
+            hechos.push(exe.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+        }
+    }
+    hechos.sort();
+    hechos.dedup();
+    hechos
+}
+
 /// Apps que se pueden cerrar, agrupadas por programa. `excluir`: PIDs del juego.
 fn listar(excluir: &[u32]) -> Vec<App> {
     let Ok(mut sys) = System::new() else { return vec![] };
@@ -207,7 +259,7 @@ fn listar(excluir: &[u32]) -> Vec<App> {
             continue;
         }
         let nombre = exe.trim_end_matches(".exe").trim_end_matches(".EXE").to_string();
-        let a = por_nombre.entry(nombre.to_lowercase()).or_insert_with(|| App { nombre, titulo: titulo.clone(), pids: vec![], fondo: false });
+        let a = por_nombre.entry(nombre.to_lowercase()).or_insert_with(|| App { marcado: marcar(&nombre), nombre, titulo: titulo.clone(), pids: vec![], fondo: false });
         if !a.pids.contains(&pid) {
             a.pids.push(pid);
         }
@@ -222,7 +274,7 @@ fn listar(excluir: &[u32]) -> Vec<App> {
         if mios.contains(&pid) || excluir.contains(&pid) || con_ventana.contains(&tallo) {
             continue;
         }
-        let a = por_nombre.entry(tallo.clone()).or_insert_with(|| App { nombre: tallo, titulo: bonito.to_string(), pids: vec![], fondo: true });
+        let a = por_nombre.entry(tallo.clone()).or_insert_with(|| App { marcado: marcar(&tallo), nombre: tallo, titulo: bonito.to_string(), pids: vec![], fondo: true });
         a.pids.push(pid);
     }
     por_nombre.into_values().collect()
@@ -260,7 +312,8 @@ fn vivos(sys: &mut System, pids: &[(u32, String)]) -> Vec<(u32, String)> {
 /// Cierra las apps pedidas (solo PIDs de la última lista, nunca REX ni Windows).
 /// Sin `forzar`, como pulsar la X (preguntan si hay algo sin guardar); con `forzar`, las termina.
 #[tauri::command]
-pub async fn apps_cerrar(pids: Vec<u32>, forzar: bool) -> Result<Cierre, String> {
+/// `reabrir` (v10 #1): apuntar las que se cierren para abrirlas otra vez al terminar el juego.
+pub async fn apps_cerrar(pids: Vec<u32>, forzar: bool, reabrir: Option<bool>) -> Result<Cierre, String> {
     let mut sys = System::new().map_err(|e| e.to_string())?;
     sys.refresh_processes(ProcessesToUpdate::All, true);
     let mios = de_rex(&sys);
@@ -276,7 +329,13 @@ pub async fn apps_cerrar(pids: Vec<u32>, forzar: bool) -> Result<Cierre, String>
         return Ok(Cierre { cerradas: vec![], siguen: vec![] });
     }
     let set: HashSet<u32> = objetivo.iter().map(|(p, _)| *p).collect();
-    // Los de segundo plano no tienen ventana ni nada que guardar: se cierran directamente.
+    // Ruta de cada una, antes de cerrarlas (luego ya no se puede leer).
+    let rutas: HashMap<u32, std::path::PathBuf> = objetivo
+        .iter()
+        .filter_map(|(p, _)| Some((*p, sys.process(Pid::from_u32(*p))?.exe()?.to_path_buf())))
+        .collect();
+    // Los de segundo plano viven en la bandeja con ventanas ocultas: se les pide cerrar igual
+    // que con la X (v10 #1); solo se terminan a la fuerza si el usuario lo pide.
     let de_fondo: HashSet<u32> = set.iter().copied().filter(|p| conocidos.get(p).is_some_and(|c| c.1)).collect();
     #[cfg(not(windows))]
     let _ = (forzar, &set, &de_fondo);
@@ -285,13 +344,18 @@ pub async fn apps_cerrar(pids: Vec<u32>, forzar: bool) -> Result<Cierre, String>
         use windows_sys::Win32::Foundation::CloseHandle;
         use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
         use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
-        for (h, pid, _) in ventanas() {
-            if !forzar && set.contains(&pid) {
+        if !forzar {
+            for (h, pid, _) in ventanas() {
+                if set.contains(&pid) && !de_fondo.contains(&pid) {
+                    PostMessageW(h as _, WM_CLOSE, 0, 0);
+                }
+            }
+            for h in ventanas_de(&de_fondo) {
                 PostMessageW(h as _, WM_CLOSE, 0, 0);
             }
         }
         for p in &set {
-            if forzar || de_fondo.contains(p) {
+            if forzar {
                 let h = OpenProcess(PROCESS_TERMINATE, 0, *p);
                 if !h.is_null() {
                     TerminateProcess(h, 1);
@@ -311,7 +375,18 @@ pub async fn apps_cerrar(pids: Vec<u32>, forzar: bool) -> Result<Cierre, String>
     }
     let mut siguen: BTreeMap<String, App> = BTreeMap::new();
     for (p, n) in &quedan {
-        siguen.entry(n.clone()).or_insert_with(|| App { nombre: n.clone(), titulo: String::new(), pids: vec![], fondo: de_fondo.contains(p) }).pids.push(*p);
+        siguen.entry(n.clone()).or_insert_with(|| App { nombre: n.clone(), titulo: String::new(), pids: vec![], fondo: de_fondo.contains(p), marcado: true }).pids.push(*p);
+    }
+    if reabrir == Some(true) {
+        if let Ok(mut r) = REABRIR.lock() {
+            for (p, n) in &objetivo {
+                if !siguen.contains_key(n) {
+                    if let Some(x) = rutas.get(p).filter(|x| !r.contains(x)) {
+                        r.push(x.clone());
+                    }
+                }
+            }
+        }
     }
     let mut cerradas: Vec<String> = objetivo.iter().map(|(_, n)| n.clone()).filter(|n| !siguen.contains_key(n)).collect();
     cerradas.sort();
