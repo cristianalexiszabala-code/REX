@@ -5,6 +5,7 @@
 //! Firmado: CAZU
 
 mod abrir;
+mod capa;
 pub mod easyrpg;
 pub mod juegos;
 mod red;
@@ -34,6 +35,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             red::buscar_pc,
             abrir::abrir_app,
+            capa::capa_permiso,
+            capa::capa_pedir_permiso,
+            capa::capa_abrir,
+            capa::capa_cerrar,
             easyrpg::modulo_estado,
             easyrpg::modulo_bajar,
             rgss::juego_preparar_xp,
