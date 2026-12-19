@@ -66,6 +66,8 @@
   async function buscarActualizacion(aMano) {
     const ult = +localStorage.getItem("rex.act.ultima") || 0;
     if (!aMano && Date.now() - ult < 12 * 3600e3) return;
+    const btn = $("#btnBuscarAct");
+    if (aMano) { if (btn.disabled) return; btn.disabled = true; aviso("Buscando versión nueva…"); }
     try {
       const mia = await inv("plugin:app|version");
       const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(8000) });
@@ -84,9 +86,15 @@
       $("#actTitulo").textContent = `REX ${rel.tag_name} ya está lista (tienes ${mia})`;
       $("#actNotas").textContent = String(rel.body || "").replace(/[#*_`>]/g, "").trim().slice(0, 280);
       const t = $("#tarjetaActualizar"); t.hidden = false;
-      $("#btnActualizar").onclick = () => inv("plugin:opener|open_url", { url: apk.browser_download_url }).catch(e => aviso(String(e), true));
+      // Si no se puede abrir la descarga, abre la página de la versión; y si tampoco, dice el motivo.
+      $("#btnActualizar").onclick = () => { aviso("Abriendo la descarga en el navegador…");
+        inv("plugin:opener|open_url", { url: apk.browser_download_url })
+          .catch(() => inv("plugin:opener|open_url", { url: rel.html_url }))
+          .catch(e => aviso(`No pude abrir el navegador (${e}). Entra a github.com/cristianalexiszabala-code/REX/releases`, true)); };
+      if (aMano) t.scrollIntoView({ behavior: "smooth", block: "center" });
       $("#btnActLuego").onclick = () => { localStorage.setItem("rex.act.luego", rel.tag_name); t.hidden = true; };
-    } catch (e) { if (aMano) aviso("No pude revisar si hay versión nueva (¿hay internet?).", true); }
+    } catch (e) { if (aMano) aviso(`No pude revisar si hay versión nueva (${typeof e === "number" ? "GitHub respondió " + e : "¿hay internet?"}).`, true); }
+    finally { btn.disabled = false; }
   }
   R.buscarActualizacion = () => buscarActualizacion(true);
   $("#btnBuscarAct").onclick = () => buscarActualizacion(true);

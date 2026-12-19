@@ -346,7 +346,11 @@ const abrirMoonlight = () => {
     const url = "https://apps.apple.com/app/moonlight-game-streaming/id1000551566";
     return TAURI ? TAURI.core.invoke("plugin:opener|open_url", { url }).catch(() => {}) : (location.href = url);
   }
-  // Abre Moonlight si está instalado; si no, su página en la tienda.
+  // App Android: el WebView no entiende «intent://» (dejaba la app en blanco): Google Play con el abridor.
+  if (TAURI) return TAURI.core.invoke("plugin:opener|open_url", { url: "market://details?id=com.limelight" })
+    .catch(() => TAURI.core.invoke("plugin:opener|open_url", { url: "https://play.google.com/store/apps/details?id=com.limelight" }))
+    .catch(e => aviso("No pude abrir Google Play: " + e, true));
+  // Navegador: abre Moonlight si está instalado; si no, su página en la tienda.
   location.href = "intent://#Intent;package=com.limelight;S.browser_fallback_url=" +
     encodeURIComponent("https://play.google.com/store/apps/details?id=com.limelight") + ";end";
 };
@@ -358,7 +362,8 @@ const RELEASES = "https://github.com/cristianalexiszabala-code/REX/releases/late
 const abrirWeb = url => (TAURI ? TAURI.core.invoke("plugin:opener|open_url", { url }).catch(() => (location.href = url)) : window.open(url, "_blank", "noopener"));
 async function necesidades() {
   let s = null;
-  if (PC?.llave) try { s = await invoke("streaming_estado", {}, { tiempo: 8000 }); } catch {}
+  // Rápido: si el PC no está conectado ahora, no esperar (antes se quedaba hasta 8 s sin hacer nada).
+  if (PC?.llave && $("#pcNombre")?.classList.contains("ok")) try { s = await invoke("streaming_estado", {}, { tiempo: 2500 }); } catch {}
   const ml = !!s?.telefonos?.length || localStorage.getItem("rex.tengo.moonlight") === "1";
   return [
     { id: "rex", ok: EN_APK ? true : null, t: "App REX en este teléfono", d: EN_APK ? "Ya la tienes." : EN_IOS ? "Opcional: en iPhone ya puedes usar esta página (Compartir › Agregar a inicio). La app de iPhone (.ipa en Releases, se instala con Sideloadly) suma juegos sin el PC." : "Opcional: el APK de REX (página de REX en GitHub, Releases) funciona también sin el PC.", b: EN_APK ? "" : "Descargar", url: RELEASES },
