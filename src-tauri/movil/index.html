@@ -89,7 +89,7 @@
         <h2 id="tlJuego">—</h2>
         <div class="fila">
           <label>De<select id="tlOrigen"><option value="en">Inglés</option><option value="ja">Japonés</option><option value="zh">Chino</option><option value="ko">Coreano</option><option value="es">Español</option></select></label>
-          <label>A<select id="tlDestino"><option value="es">Español</option><option value="en">Inglés</option><option value="pt">Portugués</option></select></label>
+          <label>A<select id="tlDestino"><option value="es">Español</option><option value="en">Inglés</option><option value="pt">Portugués</option><option value="fr">Francés</option><option value="de">Alemán</option><option value="it">Italiano</option><option value="ru">Ruso</option><option value="uk">Ucraniano</option><option value="pl">Polaco</option><option value="nl">Neerlandés</option><option value="tr">Turco</option><option value="ar">Árabe</option><option value="id">Indonesio</option><option value="vi">Vietnamita</option><option value="th">Tailandés</option><option value="ja">Japonés</option><option value="ko">Coreano</option><option value="zh-Hans">Chino simplificado</option><option value="zh-Hant">Chino tradicional</option></select></label>
         </div>
         <p class="ayuda" id="tlAnalisis">Leyendo el juego…</p>
       </div>
@@ -100,6 +100,8 @@
         <label id="tlCampoModelo">Modelo<input id="tlModelo" autocomplete="off"></label>
         <label id="tlCampoClave">Clave de la API (solo se guarda mientras la app está abierta)<input id="tlClave" type="password" autocomplete="off"></label>
         <label id="tlCampoRegion" hidden>Región de Azure<input id="tlRegion" autocomplete="off" placeholder="eastus"></label>
+        <label>Si falla, seguir con<select id="tlRespaldo"><option value="">Nadie (detenerse)</option></select></label>
+        <p class="ayuda">Glosario: los nombres del juego se traducen siempre igual. Para fijar los tuyos, pon un rex_glosario.txt en la carpeta del juego (una línea «original = traducción»).</p>
         <button class="b" id="tlProbar">Probar</button>
       </div>
       <div class="tarjeta">
@@ -107,6 +109,7 @@
         <p class="ayuda" id="tlEstado">Listo para empezar.</p>
         <div class="fila">
           <button class="b primario" id="tlIniciar">Traducir</button>
+          <button class="b" id="tlPrueba" title="Traduce solo los primeros 200 textos para ver cómo queda">🧪 Probar</button>
           <button class="b" id="tlPausa" disabled>⏸</button>
           <button class="b peligro" id="tlCancelar" disabled>✕</button>
         </div>
