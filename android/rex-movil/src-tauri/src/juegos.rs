@@ -1099,6 +1099,30 @@ mod pruebas {
     }
 
     #[test]
+    fn renpy_sirve_motor_game_zip_y_archivos_a_pedido() {
+        let d = std::env::temp_dir().join(format!("rex_renpy_srv_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let (m, w) = (d.join("modulo"), d.join("juego"));
+        fs::create_dir_all(&m).unwrap();
+        fs::create_dir_all(w.join("game/images")).unwrap();
+        fs::create_dir_all(w.join(crate::renpy::CARPETA)).unwrap();
+        fs::write(m.join("index.html"), "<html><head></head><script>if (navigator.serviceWorker) {}</script></html>").unwrap();
+        fs::write(m.join("renpy.wasm"), b"\0asm").unwrap();
+        fs::write(crate::renpy::game_zip(&w), b"PK").unwrap();
+        fs::write(w.join("game/images/Fondo 1.png"), b"png").unwrap();
+        let j = JuegoLocal { id: "r".into(), nombre: "r".into(), motor: "renpy".into(), carpeta: w.to_string_lossy().into(), web: w.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None };
+        let a = Abierto::con_modulo(&j, m);
+        let pedir = |u: &str| atender(&a, &Request::builder().uri(u).body(vec![]).unwrap());
+        let h = String::from_utf8(pedir("http://rexjuego.localhost/r/index.html").into_body()).unwrap();
+        assert!(h.contains("__rex/shim.js") && h.contains("if (false)"), "{h}");
+        assert_eq!(pedir("http://rexjuego.localhost/r/renpy.wasm").into_body(), b"\0asm");
+        assert_eq!(pedir("http://rexjuego.localhost/r/game.zip").into_body(), b"PK");
+        assert_eq!(pedir("http://rexjuego.localhost/r/game/images/fondo%201.png").into_body(), b"png");
+        assert_eq!(pedir("http://rexjuego.localhost/r/game/nada.png").status(), StatusCode::NOT_FOUND);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn easyrpg_partidas_por_juego() {
         let h = inyectar("<html><head></head></html>", "f00", "rpgmaker-2k");
         assert!(h.contains("?game=f00"));

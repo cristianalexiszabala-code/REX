@@ -179,9 +179,10 @@ jobs:
           sha256sum mkxpz-web.zip
           gh release upload "$GITHUB_REF_NAME" "mkxpz-web.zip#mkxp-z web para RPG Maker XP/VX/VX Ace (lo baja REX en el teléfono)" --clobber
 
-      # Ren'Py en el teléfono: Ren'Py Web oficial (MIT; librerías LGPL/zlib). Tampoco va en el APK (~40 MB):
-      # la app baja renpy8-web.zip (juegos Ren'Py 8) o renpy7-web.zip (Ren'Py 6/7, Python 2).
-      # Se comprueba con el checksums.txt oficial de renpy.org; si 7 no está, se sigue solo con 8.
+      # Ren'Py en el teléfono: Ren'Py Web oficial (MIT; librerías LGPL/zlib). Tampoco va en el APK:
+      # renpy8-web.zip (juegos Ren'Py 8) y renpy7-web.zip (Ren'Py 6/7, Python 2), unos 25 MB cada uno.
+      # Cada uno = web/ del zip oficial + motor/ (main.py y renpy/ compilado, sacados del SDK de la misma
+      # versión con android/modulos/renpy/armar_motor.py). Todo comprobado con el checksums.txt de renpy.org.
       - name: Preparar Ren'Py Web para la Release
         if: startsWith(github.ref, 'refs/tags/')
         env:
@@ -191,20 +192,22 @@ jobs:
           mkdir -p renpyweb && cd renpyweb
           armar() {
             v="$1"; n="$2"; base="https://www.renpy.org/dl/$v"
-            curl -fsSL -o "sumas-$v.txt" "$base/checksums.txt" || return 1
-            curl -fsSL -o "renpy-$v-web.zip" "$base/renpy-$v-web.zip" || return 1
-            grep -E "^[0-9a-f]{64} +renpy-$v-web.zip$" "sumas-$v.txt" | head -1 | sha256sum -c - || return 1
+            curl -fsSL -o "sumas-$v.txt" "$base/checksums.txt"
+            for f in web sdk; do
+              curl -fsSL -o "renpy-$v-$f.zip" "$base/renpy-$v-$f.zip"
+              grep -E "^[0-9a-f]{64} +renpy-$v-$f.zip$" "sumas-$v.txt" | head -1 | sha256sum -c -
+            done
             rm -rf "x$n" "p$n" && mkdir "x$n" "p$n"
             unzip -q "renpy-$v-web.zip" -d "x$n"
-            raiz=$(dirname "$(find "x$n" -name renpy.wasm | head -1)")
-            test -f "$raiz/index.html" && test -f "$raiz/renpy.data" && test -f "$raiz/renpy.js" || return 1
+            raiz=$(dirname "$(find "x$n" -name index.html | head -1)")
             cp -r "$raiz"/. "p$n"/
-            rm -f "p$n"/hash.txt "p$n"/*.symbols "p$n"/*.map
-            printf "Ren'Py Web %s - https://www.renpy.org - MIT (librerias incluidas: LGPL/zlib/otras, ver https://www.renpy.org/doc/html/license.html).\nCodigo fuente: https://github.com/renpy/renpy y https://github.com/renpy/renpy-build\nEmpaquetado para REX por CAZU.\n" "$v" > "p$n"/LEEME.txt
-            curl -fsSL -o "p$n"/LICENSE-RenPy.txt https://raw.githubusercontent.com/renpy/renpy/master/LICENSE.txt || true
-            (cd "p$n" && zip -9 -r "../renpy$n-web.zip" .)
+            rm -f "p$n"/hash.txt "p$n"/*.symbols "p$n"/*.map "p$n"/htaccess.txt
+            python3 -I ../../modulos/renpy/armar_motor.py "renpy-$v-sdk.zip" "p$n/motor"
+            cp ../../modulos/renpy/LEEME.txt "p$n"/
+            echo "Ren'Py $v" >> "p$n"/LEEME.txt
+            (cd "p$n" && zip -9 -q -r "../renpy$n-web.zip" .)
             sha256sum "renpy$n-web.zip"
             gh release upload "$GITHUB_REF_NAME" "renpy$n-web.zip#Ren'Py Web $v (lo baja REX en el teléfono)" --clobber
           }
           armar 8.6.2 8
-          armar 7.8.7 7 || echo "::warning::Ren'Py 7 web no disponible: los juegos Ren'Py 6/7 no tendrán motor en el teléfono"
+          armar 7.8.7 7

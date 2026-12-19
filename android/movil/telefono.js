@@ -141,7 +141,7 @@
   function ofrecerRenpy(id, modulo) {
     const viejo = modulo === "renpy7";
     hoja(`<h2>Falta una pieza para este juego</h2>
-      <p class="ayuda">Los juegos Ren'Py corren con <b>Ren'Py Web</b>, el motor oficial para el navegador (gratis y libre)${viejo ? ", en su versión para juegos antiguos (Ren'Py 6 y 7)" : ""}. Se baja una sola vez, unos 40 MB, desde la página de REX en GitHub. Mejor con Wi-Fi.</p>
+      <p class="ayuda">Los juegos Ren'Py corren con <b>Ren'Py Web</b>, el motor oficial para el navegador (gratis y libre)${viejo ? ", en su versión para juegos antiguos (Ren'Py 6 y 7)" : ""}. Se baja una sola vez, unos 20 MB, desde la página de REX en GitHub. Mejor con Wi-Fi.</p>
       <p class="ayuda">Necesita un teléfono con 3 GB de RAM o más. Las imágenes y la música se cargan mientras juegas: la primera vez que aparecen pueden verse borrosas un instante.</p>
       <button class="b primario ancho" data-a="bajar">⬇ Bajar y jugar</button>`, async a => {
       if (a !== "bajar") return;

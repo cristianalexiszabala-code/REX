@@ -1,7 +1,8 @@
 //! Juegos Ren'Py en el teléfono con Ren'Py Web (el motor oficial compilado para el navegador, MIT).
 //!
-//! El motor (renpy.wasm + renpy.data, unos 40 MB) NO va dentro del APK: se baja una vez
-//! (`renpy8-web.zip` o `renpy7-web.zip` de la Release, los arma android.yml desde renpy.org).
+//! El motor (web/ oficial + motor/ con main.py y renpy/ compilado, 9-18 MB) NO va dentro del APK: se baja
+//! una vez (`renpy8-web.zip` o `renpy7-web.zip` de la Release, los arma android.yml desde renpy.org).
+//! Ren'Py Web lee el motor Python desde game.zip, así que `preparar` lo mete ahí junto al juego.
 //!
 //! Ren'Py Web mete todo `game.zip` en la memoria del navegador. Un juego de 1-3 GB no cabe en
 //! un teléfono, así que se prepara como lo hace el propio Ren'Py al exportar para la web:
@@ -226,8 +227,12 @@ pub struct Resumen {
     pub mb_zip: u64,
 }
 
-/// Prepara el juego para Ren'Py Web (solo la primera vez). `avance(hechos, total)`.
-pub fn preparar(web: &Path, mut avance: impl FnMut(u64, u64)) -> Result<Resumen, String> {
+/// Prepara el juego para Ren'Py Web (solo la primera vez). `motor` = carpeta motor/ del módulo
+/// (main.py y renpy/ en .pyc: Ren'Py Web los lee de game.zip, no vienen en renpy.data). `avance(hechos, total)`.
+pub fn preparar(web: &Path, motor: &Path, mut avance: impl FnMut(u64, u64)) -> Result<Resumen, String> {
+    if !motor.join("main.py").is_file() {
+        return Err("Al módulo de Ren'Py le faltan piezas: bórralo y vuelve a bajarlo.".into());
+    }
     let game = web.join("game");
     // 1) Los .rpa se sacan a game/ y se borran (es la copia de REX, no el juego del PC).
     let mut rpas = vec![];
@@ -270,7 +275,16 @@ pub fn preparar(web: &Path, mut avance: impl FnMut(u64, u64)) -> Result<Resumen,
     let guardar = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored).large_file(false);
     let comprimir = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     let mut remotos: BTreeMap<String, String> = BTreeMap::new();
+    let mut carpetas = std::collections::BTreeSet::new();
     let mut r = Resumen::default();
+    // El motor de Ren'Py (mismo número de versión que renpy.wasm).
+    let mut del_motor: Vec<(String, PathBuf)> = vec![];
+    recorrer(motor, motor, &mut |rel, p| del_motor.push((rel.to_string(), p.to_path_buf())));
+    for (rel, p) in del_motor {
+        z.start_file(rel, comprimir).map_err(|e| e.to_string())?;
+        let mut f = fs::File::open(p).map_err(|e| e.to_string())?;
+        std::io::copy(&mut f, &mut z).map_err(|e| format!("No hay espacio: {e}"))?;
+    }
     for (i, (rel, p, tam)) in todos.iter().enumerate() {
         let c = clase(rel, *tam);
         let meta = match c {
@@ -285,6 +299,15 @@ pub fn preparar(web: &Path, mut avance: impl FnMut(u64, u64)) -> Result<Resumen,
                 if c == Clase::Imagen {
                     z.start_file(format!("_placeholders/{rel}"), guardar).map_err(|e| e.to_string())?;
                     z.write_all(&PNG_1X1).map_err(|e| e.to_string())?;
+                }
+                // Ren'Py Web escribe lo que baja en game/<carpeta>/: la carpeta tiene que existir en el zip.
+                let mut carpeta = Path::new(rel.as_str()).parent();
+                while let Some(c) = carpeta.filter(|c| !c.as_os_str().is_empty()) {
+                    let n = format!("game/{}/", c.to_string_lossy().replace('\\', "/"));
+                    if carpetas.insert(n.clone()) {
+                        z.add_directory(n, guardar).map_err(|e| e.to_string())?;
+                    }
+                    carpeta = c.parent();
                 }
                 remotos.insert(rel.clone(), m);
                 r.a_pedido += 1;
@@ -342,9 +365,10 @@ pub async fn juego_preparar_renpy(app: AppHandle, id: String) -> Result<(), Stri
     if game_zip(&web).is_file() {
         return Ok(());
     }
+    let motor = crate::easyrpg::dir_de(&app, modulo_de(&web))?.join("motor");
     let a = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        preparar(&web, |hechos, total| {
+        preparar(&web, &motor, |hechos, total| {
             let _ = a.emit("renpy-avance", Avance { hechos, total });
         })
         .map(|_| ())
@@ -413,14 +437,18 @@ mod pruebas {
         fs::write(g.join("gui/boton.png"), PNG_1X1).unwrap();
         fs::write(g.join("audio/tema.ogg"), vec![0u8; (AUDIO_CORTO + 1) as usize]).unwrap();
         fs::write(g.join("audio/clic.ogg"), b"corto").unwrap();
-        let r = preparar(&d, |_, _| {}).unwrap();
+        let m = d.join("motor");
+        fs::create_dir_all(m.join("renpy")).unwrap();
+        fs::write(m.join("main.py"), b"#").unwrap();
+        fs::write(m.join("renpy/__init__.pyc"), b"x").unwrap();
+        let r = preparar(&d, &m, |_, _| {}).unwrap();
         assert!(!g.join("archive.rpa").exists(), "el .rpa se borra tras sacarlo");
         assert_eq!(fs::read(g.join("script.rpyc")).unwrap(), b"hola!");
         assert_eq!(fs::read(g.join("images/bg.png")).unwrap(), PNG_1X1);
         assert_eq!((r.en_zip, r.a_pedido), (3, 2));
         let mut z = zip::ZipArchive::new(fs::File::open(game_zip(&d)).unwrap()).unwrap();
         let nombres: Vec<String> = z.file_names().map(String::from).collect();
-        for n in ["game/script.rpyc", "game/gui/boton.png", "game/audio/clic.ogg", "_placeholders/images/bg.png", "game/renpyweb_remote_files.txt"] {
+        for n in ["main.py", "renpy/__init__.pyc", "game/script.rpyc", "game/gui/boton.png", "game/audio/clic.ogg", "_placeholders/images/bg.png", "game/images/", "game/renpyweb_remote_files.txt"] {
             assert!(nombres.contains(&n.to_string()), "falta {n}: {nombres:?}");
         }
         assert!(!nombres.iter().any(|n| n == "game/images/bg.png" || n == "game/audio/tema.ogg"));
