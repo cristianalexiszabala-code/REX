@@ -305,7 +305,7 @@
       $("#rsLossless") && ($("#rsLossless").onclick = () => invoke("herramienta_abrir", { cual: "lossless" }).catch(e => aviso(String(e), "var(--bad)")));
     } catch (e) { c.innerHTML = `<small class="ayuda">${esc(e)}</small>`; }
   }
-  if (TAURI) TAURI.event.listen("optiscaler-descarga", e => { const d = e.payload, b = $("#rsBarra i"); if (b && d.total) b.style.width = (100 * d.hechos / d.total).toFixed(0) + "%"; });
+  if (TAURI) TAURI.event.listen("optiscaler-descarga", e => { const d = e.payload, b = $("#rsBarra i"); if (b && d.total) { b.style.width = (100 * d.hechos / d.total).toFixed(0) + "%"; const o = $("#rsOpti"); if (o) o.textContent = d.fase === "bajando" ? `Descargando… ${Math.floor(100 * d.hechos / d.total)} %${RexTiempo.falta("opti", d.hechos, d.total)}` : "Instalando…"; } });
   /* Menú de trucos en vivo (Insert) en la ficha del juego. */
   async function pintarMenuVivo(j) {
     const c = $("#detMenuVivo"); if (!c) return;
@@ -517,7 +517,7 @@
   $("#vozProbar").onclick = () => app ? app.decir(`Hola${app.perfil ? ", " + app.perfil.nombre : ""}. Así suena la voz de REX.`) : null;
   if (TAURI) TAURI.event.listen("voz-descarga", e => {
     const d = e.payload;
-    if (d.fase === "bajando" && d.total) { $("#vozBarra i").style.width = (100 * d.hechos / d.total).toFixed(1) + "%"; $("#vozEstado").textContent = `Descargando la voz… ${(d.hechos / 1048576).toFixed(0)} de ${(d.total / 1048576).toFixed(0)} MB`; }
+    if (d.fase === "bajando" && d.total) { $("#vozBarra i").style.width = (100 * d.hechos / d.total).toFixed(1) + "%"; $("#vozEstado").textContent = `Descargando la voz… ${(d.hechos / 1048576).toFixed(0)} de ${(d.total / 1048576).toFixed(0)} MB${RexTiempo.falta("voz", d.hechos, d.total)}`; }
     if (d.fase === "descomprimiendo") $("#vozEstado").textContent = "Descomprimiendo…";
   });
   await estadoVoz();

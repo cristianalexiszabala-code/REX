@@ -537,7 +537,7 @@ if (TAURI) {
     if (d.listo) { caja.hidden = true; return; }
     caja.hidden = false;
     $("#dQue").textContent = "Descargando " + d.que;
-    $("#dCuanto").textContent = d.total ? `${mb(d.hechos)} de ${mb(d.total)} · ${Math.floor(d.hechos / d.total * 100)} %` : mb(d.hechos);
+    $("#dCuanto").textContent = d.total ? `${mb(d.hechos)} de ${mb(d.total)} · ${Math.floor(d.hechos / d.total * 100)} %${RexTiempo.falta("tr-" + d.que, d.hechos, d.total)}` : mb(d.hechos);
     $("#dBarra").style.width = d.total ? (d.hechos / d.total * 100) + "%" : "30%";
   });
 }
