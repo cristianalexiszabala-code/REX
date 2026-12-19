@@ -85,7 +85,9 @@ impl Value {
         }
     }
     /// Igualdad para búsquedas: exacta en enteros; en decimales, ±0.01 (los juegos
-    /// suelen mostrar 12.5 aunque en memoria haya 12.4999).
+    /// suelen mostrar 12.5 aunque en memoria haya 12.4999). Si se busca un número entero,
+    /// también vale el decimal que redondeado o truncado da ese número (12,7 → «12» o «13»),
+    /// como el modo «redondeado» de Cheat Engine.
     fn matches(self, other: Value) -> bool {
         match (self, other) {
             (Value::U8(a), Value::U8(b)) => a == b,
@@ -94,7 +96,7 @@ impl Value {
             (Value::I64(a), Value::I64(b)) => a == b,
             (a, b) => {
                 let (a, b) = (a.as_f64(), b.as_f64());
-                a.is_finite() && (a - b).abs() < 0.01
+                a.is_finite() && ((a - b).abs() < 0.01 || (b.fract() == 0.0 && (a.trunc() == b || a.round() == b)))
             }
         }
     }
@@ -152,6 +154,8 @@ pub struct Scanner {
     /// «Valor desconocido»: copia de la memoria (zona, bytes) hasta el primer filtro.
     /// Mientras exista, `hits` está vacío y cada valor alineado cuenta como resultado.
     pub foto: Option<Vec<(u64, Vec<u8>)>>,
+    /// true = se llegó al límite y no se miró toda la memoria (hay que filtrar con «Siguiente»).
+    pub recortado: bool,
 }
 
 /// Tope de la copia de memoria para «valor desconocido» (no llenar la RAM del PC).
@@ -169,7 +173,7 @@ impl Scanner {
         let regions = mem.regions();
         let total: u64 = regions.iter().map(|r| r.size).sum();
         let mut done = 0u64;
-        let mut s = Scanner { ty, hits: Vec::new(), max_hits: 2_000_000, foto: None };
+        let mut s = Scanner { ty, hits: Vec::new(), max_hits: 2_000_000, recortado: false, foto: None };
         let mut buf = vec![0u8; CHUNK];
         'outer: for r in regions {
             let mut off = 0u64;
@@ -193,6 +197,7 @@ impl Scanner {
                         if let Some(v) = Value::from_bytes(ty, &buf[i..i + size]).filter(|v| v.matches(target)) {
                             s.hits.push(Hit { addr: addr + i as u64, value: v });
                             if s.hits.len() >= s.max_hits {
+                                s.recortado = true;
                                 break 'outer;
                             }
                         }
@@ -237,7 +242,7 @@ impl Scanner {
                 progress(done.min(total), total);
             }
         }
-        Scanner { ty, hits: Vec::new(), max_hits: 2_000_000, foto: Some(foto) }
+        Scanner { ty, hits: Vec::new(), max_hits: 2_000_000, recortado: done >= MAX_FOTO, foto: Some(foto) }
     }
 
     /// Cuántos resultados hay (con «valor desconocido», todos los valores de la copia).
@@ -251,6 +256,7 @@ impl Scanner {
     /// Primer filtro tras «valor desconocido»: compara la copia con la memoria de ahora.
     fn filtrar_foto(&mut self, mem: &dyn Memory, filter: Filter) {
         let Some(foto) = self.foto.take() else { return };
+        self.recortado = false;
         let (ty, size) = (self.ty, self.ty.size());
         let mut out = Vec::new();
         let mut ahora = Vec::new();
@@ -274,6 +280,7 @@ impl Scanner {
                     if k {
                         out.push(Hit { addr: base + i as u64, value: n });
                         if out.len() >= self.max_hits {
+                            self.recortado = true;
                             break 'outer;
                         }
                     }
@@ -706,6 +713,13 @@ impl Memory for FakeMemory {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn decimal_redondeado() {
+        use super::Value;
+        assert!(Value::F32(12.7).matches(Value::F32(12.0)) && Value::F32(12.7).matches(Value::F32(13.0)));
+        assert!(!Value::F32(12.7).matches(Value::F32(11.0)) && !Value::F32(12.7).matches(Value::F32(12.5)));
+    }
+
     use super::*;
 
     fn put(m: &FakeMemory, addr: u64, v: Value) {

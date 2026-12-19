@@ -18,7 +18,7 @@ async function estado() {
 }
 
 function pintar(r) {
-  msg(r.total === 0 ? "No quedó nada. Haz una búsqueda nueva." : `${r.total.toLocaleString("es")} resultados${r.total > 60 ? " (muestro 60)" : ""}`, r.total ? "ok" : "mal");
+  msg(r.total === 0 ? "No quedó nada. Haz una búsqueda nueva." : r.recortado ? `Hay demasiados resultados (paré en ${r.total.toLocaleString("es")}): cambia el número en el juego y usa «Siguiente».` : `${r.total.toLocaleString("es")} resultados${r.total > 60 ? " (muestro 60)" : ""}`, r.total ? "ok" : "mal");
   const tipo = $("#tipo").value;
   $("#resultados").innerHTML = r.total > 400 ? '<div class="ayuda">Todavía hay muchos: cambia el número en el juego y vuelve a filtrar.</div>' :
     r.muestra.map(([d, v]) => `<div class="res" data-d="${esc(d)}"><span><code>${esc(d)}</code> = <b>${esc(v)}</b></span><input type="number" value="${esc(v)}"><button class="b" data-a="poner">Poner</button><button class="b" data-a="congelar" title="Lo mantiene fijo">❄</button></div>`).join("");

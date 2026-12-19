@@ -24,6 +24,23 @@ const AGENTE: &str = concat!("REX-actualizador/", env!("CARGO_PKG_VERSION"));
 const EVENTO: &str = "actualizacion-progreso";
 
 static BAJANDO: AtomicBool = AtomicBool::new(false);
+/// «Actualizar» se pulsó con un juego abierto o traduciendo: se instala al terminar.
+static AL_TERMINAR: AtomicBool = AtomicBool::new(false);
+
+fn ocupado(app: &AppHandle) -> bool {
+    use tauri::Manager;
+    crate::acelerador::hay_juego_abierto() || app.state::<crate::traduccion::Control>().corriendo.load(Ordering::SeqCst)
+}
+
+/// Se llama al cerrar un juego o al terminar una traducción.
+pub fn quizas_al_terminar(app: &AppHandle) {
+    if AL_TERMINAR.load(Ordering::SeqCst) && !ocupado(app) && AL_TERMINAR.swap(false, Ordering::SeqCst) {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = actualizacion_instalar(app).await;
+        });
+    }
+}
 /// (repositorio, lanzamiento) de la última versión nueva encontrada.
 static ENCONTRADA: Mutex<Option<(String, Lanzamiento)>> = Mutex::new(None);
 
@@ -192,6 +209,11 @@ pub async fn actualizacion_instalar(app: AppHandle) -> Result<(), String> {
         return Err("En Linux abrí la página de la versión nueva: baja el AppImage o el .deb".into());
     }
     #[allow(unreachable_code)]
+    // Instalar cierra REX: con un juego abierto o una traducción en marcha se deja para el final.
+    if ocupado(&app) {
+        AL_TERMINAR.store(true, Ordering::SeqCst);
+        return Err("Estás jugando o traduciendo: REX se actualizará solo cuando termines.".into());
+    }
     if BAJANDO.swap(true, Ordering::SeqCst) {
         return Err("La actualización ya se está descargando".into());
     }
@@ -288,6 +310,9 @@ async fn bajar_e_instalar(app: &AppHandle) -> Result<(), String> {
     if !portable {
         // /P = pasivo (solo barrita), /R = abrir REX al terminar, /UPDATE = modo actualización.
         cmd.args(["/P", "/R", "/UPDATE"]);
+    } else {
+        // El .exe nuevo espera a que este se cierre (ver lib.rs run, «un solo REX»).
+        cmd.arg("--rex-actualizado");
     }
     cmd.spawn()
         .map_err(|e| format!("No pude abrir el instalador: {e}"))?;
