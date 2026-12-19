@@ -141,6 +141,7 @@ pub fn run() {
             cheats::cheats_leer,
             cheats::cheats_guardar,
             cheats::cheats_deshacer,
+            cheats::juego_abierto_en,
             cheats::cheats_ficha,
             cheats::cheats_ficha_guardar,
             cheats::cheats_misiones,

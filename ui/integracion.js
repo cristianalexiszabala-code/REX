@@ -147,7 +147,7 @@
     monitor: "Aquí ves cuánto usan la CPU, la GPU y la RAM, y la temperatura. Si algo va al límite, te doy un consejo.",
     motores: "Elige la carpeta de un juego y te digo qué motor usa y qué puedo hacer con él.",
     traducir: "Elige un juego y un traductor. Abajo ves en vivo qué frase va traduciendo y cuánto falta.",
-    guardados: "Cierra el juego, elige una partida y cambia lo que quieras. Siempre hago una copia antes.",
+    guardados: "Elige una partida y cambia lo que quieras (si el juego está abierto, te aviso). Siempre hago una copia antes.",
     ajustes: "Aquí cambias el fondo, la voz, la mascota y cómo me comporto.",
   };
   const vistas = JSON.parse(localStorage.getItem("rex-vistas") || "{}");
@@ -331,7 +331,7 @@
         catch (x) { ev.target.checked = !ev.target.checked; aviso(String(x), "var(--bad)"); }
       });
       $("#mvBoton").onclick = async () => {
-        if (!e.instalado && !await confirm("REX añadirá su menú como un archivo aparte dentro del juego. Cierra el juego antes. Puedes quitarlo con un botón y el juego queda como estaba.\n\n¿Instalar?")) return;
+        if (!e.instalado && (!await confirm("¿Instalar el menú de trucos de REX?\n\nREX añadirá su menú como un archivo aparte dentro del juego. Puedes quitarlo con un botón y el juego queda como estaba.") || !await RexDialogo.juegoCerrado(j.carpeta))) return;
         try { aviso((e.instalado ? "↺ " : "✓ ") + await invoke(e.instalado ? "modmenu_quitar" : "modmenu_instalar", { carpeta: j.carpeta })); if (!e.instalado) aviso("🎮 Listo. Abre el juego y pulsa Insert para abrir el menú de trucos."); }
         catch (x) { aviso(String(x), "var(--bad)"); }
         pintarMenuVivo(j);

@@ -476,7 +476,7 @@ function avisoUnity(u, info) {
     + `<div class="botones" style="margin-top:10px"><button class="boton" id="trUnityPoner">Poner el traductor en el juego</button></div>`;
   $("#trUnityPoner").onclick = async () => {
     const extra = anti.length ? `\n\n⚠️ Trae ${anti.join(", ")}: con mods en línea puedes recibir un baneo.` : "";
-    if (!await confirm(`¿Poner BepInEx y XUnity en este juego?${extra}\n\nCierra el juego antes. «Deshacer» lo quita todo.`)) return;
+    if (!await confirm(`¿Poner BepInEx y XUnity en este juego?${extra}\n\n«Deshacer» lo quita todo.`) || !await RexDialogo.juegoCerrado(trCarpeta)) return;
     info.innerHTML = '<p class="ayuda">Bajando BepInEx y XUnity…</p>';
     analizarTraduccion(true);
   };
@@ -563,7 +563,7 @@ $("#trProbar").onclick = async () => {
   b.disabled = false; b.textContent = "Probar conexión";
 };
 $("#btnAplicar").onclick = async () => {
-  if (!await confirm("¿Escribir la traducción en el juego?\n\nCierra el juego antes. REX guarda una copia del original y puedes deshacerlo cuando quieras.")) return;
+  if (!await confirm("¿Escribir la traducción en el juego?\n\nREX guarda una copia del original y puedes deshacerlo cuando quieras.") || !await RexDialogo.juegoCerrado(trCarpeta)) return;
   try { const r = await invoke("traduccion_aplicar", { carpeta: trCarpeta, ...idiomas() }); aviso(r); $("#trMsg").textContent = r; analizarTraduccion(); }
   catch (e) { aviso(String(e), "var(--bad)"); }
 };
@@ -718,9 +718,11 @@ function pintarDiff() {
   $("#chDiff").innerHTML = pendientes().map(([t, a, b]) => `<div><span>${esc(t)}</span><s>${esc(a)}</s><b>→ ${esc(b)}</b></div>`).join("");
 }
 $("#chDescartar").onclick = () => { chEd = clonar(chOrig); pintarCheats(); $("#chDiff").hidden = true; };
+// Partida con el juego abierto: se puede, pero hay que recargarla desde la pantalla de título.
+const AB_PARTIDA = { texto: "Lo mejor es cerrarlo. Si guardas igual, vuelve a la pantalla de título y carga la partida para ver los cambios; si el juego guarda antes, se pierden (puedes repetirlos).", si: "Guardar igual" };
 $("#chGuardar").onclick = async () => {
   const p = pendientes(); if (!p.length) return;
-  if (!await confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nCierra el juego antes. REX hará una copia de la partida y podrás deshacerlo.`)) return;
+  if (!await confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nREX hará una copia de la partida y podrás deshacerlo.`) || !await RexDialogo.juegoCerrado(chCarpeta, AB_PARTIDA)) return;
   const cambios = {
     oro: chEd.oro !== chOrig.oro ? chEd.oro : null,
     objetos: chEd.objetos.filter((o, i) => o.cantidad !== chOrig.objetos[i].cantidad),
@@ -801,7 +803,7 @@ const fiDiff = () => $("#fiDiff").innerHTML = fiPendientes().map(([t, a, b]) => 
 $("#fiDescartar").onclick = () => { fiEd = clonar(fiOrig); $("#fiDiff").hidden = true; pintarFicha(); };
 $("#fiGuardar").onclick = async () => {
   const p = fiPendientes(); if (!p.length) return;
-  if (!await confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nCierra el juego antes. REX hará una copia y podrás deshacerlo.`)) return;
+  if (!await confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nREX hará una copia y podrás deshacerlo.`) || !await RexDialogo.juegoCerrado(chCarpeta, AB_PARTIDA)) return;
   try {
     const r = await invoke("cheats_ficha_guardar", { carpeta: chCarpeta, archivo: chArchivo, cambios: Object.fromEntries(p.map(x => [x[3], x[2]])) });
     aviso(`💾 Guardado: ${r.cambios.length} cambio(s). Copia: ${r.copia}`); if (r.aviso) aviso("⚠ " + r.aviso, "var(--warn, #f5b14c)"); window.REX_EVENTO?.("cheat-guardado", r); fiEd = fiOrig = null; await cargarPartidas(chArchivo);
