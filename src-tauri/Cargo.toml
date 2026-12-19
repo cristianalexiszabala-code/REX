@@ -15,6 +15,11 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 serde_json = "1"
 
+[features]
+# Traductor sin internet (fxtranslate). Encendido en PC; el celular comparte el código sin él.
+default = ["local"]
+local = []
+
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"

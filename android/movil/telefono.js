@@ -333,23 +333,38 @@
     $("#tlCampoModelo").hidden = !p.modelo; $("#tlModelo").value = PREF.modelos[k] || p.modelo;
     $("#tlCampoClave").hidden = !p.clave; $("#tlClave").value = CLAVES[k] || "";
     $("#tlCampoRegion").hidden = k !== "azure";
+    llenarRespaldo();
   }
   $("#tlProv").onchange = e => elegirProv(e.target.value);
   $("#tlClave").oninput = e => (CLAVES[PREF.prov] = e.target.value.trim());
   $("#tlModelo").onchange = e => { PREF.modelos[PREF.prov] = e.target.value.trim(); guardarPref(); };
   ["tlOrigen", "tlDestino"].forEach(i => ($("#" + i).onchange = e => { PREF[i === "tlOrigen" ? "origen" : "destino"] = e.target.value; guardarPref(); analizar(); }));
 
-  function cfg() {
-    const p = PROV[PREF.prov];
+  // Igual que en el PC: si el traductor principal falla, se sigue con el de respaldo.
+  function llenarRespaldo() {
+    const s = $("#tlRespaldo");
+    s.innerHTML = '<option value="">Nadie (detenerse)</option>' + Object.entries(PROV).filter(([k]) => k !== PREF.prov).map(([k, p]) => `<option value="${k}">${esc(p.n)}</option>`).join("");
+    s.value = PREF.respaldo && PREF.respaldo !== PREF.prov ? PREF.respaldo : "";
+  }
+  $("#tlRespaldo").onchange = e => { PREF.respaldo = e.target.value; guardarPref(); };
+  function respaldo() {
+    const r = $("#tlRespaldo").value;
+    if (!r) return null;
+    if (PROV[r].clave && !CLAVES[r]) throw "El respaldo no tiene clave: elígelo arriba, pega su clave y vuelve al principal.";
+    return [cfg(r)];
+  }
+  function cfg(k = PREF.prov) {
+    const p = PROV[k];
     let url = p.url;
-    if (PREF.prov === "pc") {
+    if (k === "pc") {
       const pc = JSON.parse(localStorage.getItem("rex.pc") || "null");
       if (!pc?.llave) throw "Primero conecta tu PC (pestaña Teléfono › Conectar con mi PC).";
       // La llave va como usuario:contraseña (sale en la cabecera, no en la ruta).
       url = pc.base.replace("://", "://rex:" + encodeURIComponent(pc.llave) + "@") + "/ollama";
     }
-    if (p.clave && !CLAVES[PREF.prov]) throw "Pega la clave de la API.";
-    return { tipo: p.tipo, url, modelo: $("#tlModelo").value.trim() || p.modelo, clave: CLAVES[PREF.prov] || null, region: $("#tlRegion").value.trim() || null, lote: p.lote };
+    if (p.clave && !CLAVES[k]) throw "Pega la clave de la API.";
+    const modelo = k === PREF.prov ? $("#tlModelo").value.trim() || p.modelo : PREF.modelos[k] || p.modelo;
+    return { tipo: p.tipo, url, modelo, clave: CLAVES[k] || null, region: $("#tlRegion").value.trim() || null, lote: p.lote };
   }
   const idiomas = () => ({ origen: PREF.origen, destino: PREF.destino });
 
@@ -371,14 +386,16 @@
     try { aviso("✓ Funciona: «" + (await inv("traduccion_probar", { cfg: cfg(), ...idiomas() })) + "»"); } catch (e) { aviso(String(e), true); }
   };
   function botones() {
-    $("#tlIniciar").disabled = corriendo; $("#tlPausa").disabled = $("#tlCancelar").disabled = !corriendo;
+    $("#tlIniciar").disabled = $("#tlPrueba").disabled = corriendo; $("#tlPausa").disabled = $("#tlCancelar").disabled = !corriendo;
     $("#tlAplicar").disabled = $("#tlDeshacer").disabled = corriendo;
     $("#tlPausa").textContent = pausa ? "▶" : "⏸";
   }
-  $("#tlIniciar").onclick = async () => {
-    try { await inv("traduccion_iniciar", { carpeta: tlJ.carpeta, cfg: cfg(), ...idiomas() }); corriendo = true; pausa = false; botones(); $("#tlEstado").textContent = "Empezando…"; }
+  const iniciar = async prueba => {
+    try { await inv("traduccion_iniciar", { carpeta: tlJ.carpeta, cfg: cfg(), respaldo: respaldo(), ...idiomas(), prueba: prueba || null }); corriendo = true; pausa = false; botones(); $("#tlEstado").textContent = "Empezando…"; }
     catch (e) { aviso(String(e), true); }
   };
+  $("#tlIniciar").onclick = () => iniciar();
+  $("#tlPrueba").onclick = () => iniciar(200);
   $("#tlPausa").onclick = () => { pausa = !pausa; inv("traduccion_pausar", { pausa }); botones(); };
   $("#tlCancelar").onclick = () => inv("traduccion_cancelar");
   $("#tlAplicar").onclick = async () => { try { aviso(await inv("traduccion_aplicar", { carpeta: tlJ.carpeta, ...idiomas() })); } catch (e) { aviso(String(e), true); } };

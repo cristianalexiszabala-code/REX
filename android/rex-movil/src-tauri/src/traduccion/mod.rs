@@ -1,20 +1,32 @@
-//! Traducción de juegos (copia del traductor de REX para PC; en Android sin el traductor "local").
+//! Traducción de juegos con el MISMO traductor de REX para PC (en Android sin el traductor "local").
+//! Proveedores, memoria, protección, revisor de calidad, glosario/contexto y el bucle de lotes
+//! se comparten con src-tauri/src/traduccion/ (#[path]): un arreglo allá llega aquí. · CAZU
 //! 1) Saca los textos del juego.  2) Busca cada uno en la memoria de traducción.
 //! 3) Envía los que faltan por lotes, valida LÍNEA POR LÍNEA y guarda las buenas al instante.
 //! 4) Reintenta solo las que fallan (máx. 2 veces, luego una por una).
 //! 5) "Aplicar" escribe el juego con copia de seguridad; "Deshacer" la restaura.
 
+#[path = "../../../../../src-tauri/src/traduccion/calidad.rs"]
+pub mod calidad;
+#[path = "../../../../../src-tauri/src/traduccion/filtro.rs"]
 pub mod filtro;
+#[path = "../../../../../src-tauri/src/traduccion/lotes.rs"]
+mod lotes;
+#[path = "../../../../../src-tauri/src/traduccion/memoria.rs"]
 pub mod memoria;
+#[path = "../../../../../src-tauri/src/traduccion/pistas.rs"]
+pub mod pistas;
+#[path = "../../../../../src-tauri/src/traduccion/proteccion.rs"]
 pub mod proteccion;
+#[path = "../../../../../src-tauri/src/traduccion/proveedores.rs"]
 pub mod proveedores;
+#[path = "../../../../../src-tauri/src/traduccion/rpgmaker.rs"]
 pub mod rpgmaker;
 pub mod tyrano;
 
 use memoria::Memoria;
-use proveedores::{Config, Fallo};
+use proveedores::Config;
 use serde::Serialize;
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,6 +38,8 @@ pub struct Control {
     pub cancelar: AtomicBool,
     pub pausa: AtomicBool,
     pub corriendo: AtomicBool,
+    /// Traducción de prueba: solo los primeros N textos del juego (0 = todos).
+    pub prueba: std::sync::atomic::AtomicUsize,
 }
 impl Default for Control {
     fn default() -> Self {
@@ -33,6 +47,7 @@ impl Default for Control {
             cancelar: AtomicBool::new(false),
             pausa: AtomicBool::new(false),
             corriendo: AtomicBool::new(false),
+            prueba: Default::default(),
         }
     }
 }
@@ -73,6 +88,7 @@ pub fn consola(texto: impl Into<String>) {
 }
 
 /// Avance de la descarga de un modelo (traductor sin IA).
+#[cfg_attr(not(feature = "local"), allow(dead_code))]
 pub fn descarga(que: &str, hechos: u64, total: Option<u64>, listo: bool) {
     if let Some(f) = SALIDA.lock().unwrap().clone() {
         f(
@@ -195,7 +211,17 @@ pub async fn traduccion_iniciar(
     cfg: Config,
     origen: String,
     destino: String,
+    // Traductores de respaldo, en orden, si el principal falla (igual que en el PC).
+    respaldo: Option<Vec<Config>>,
+    // Traducción de prueba: solo los primeros N textos.
+    prueba: Option<usize>,
 ) -> Result<(), String> {
+    let mut cfgs = vec![cfg];
+    for r in respaldo.unwrap_or_default() {
+        if !cfgs.iter().any(|c| c.nombre() == r.nombre()) {
+            cfgs.push(r);
+        }
+    }
     if origen == destino {
         return Err("El idioma de origen y el de destino son el mismo".into());
     }
@@ -205,6 +231,7 @@ pub async fn traduccion_iniciar(
     }
     control.cancelar.store(false, Ordering::SeqCst);
     control.pausa.store(false, Ordering::SeqCst);
+    control.prueba.store(prueba.unwrap_or(0), Ordering::SeqCst);
     let app2 = app.clone();
     tauri::async_runtime::spawn(async move {
         // Pase lo que pase (incluso un fallo inesperado), "corriendo" vuelve a false.
@@ -218,7 +245,7 @@ pub async fn traduccion_iniciar(
             }
         }
         let _g = Guardia(app2.clone());
-        let r = trabajar(&app2, &carpeta, &cfg, &origen, &destino).await;
+        let r = trabajar(&app2, &carpeta, &cfgs, &origen, &destino).await;
         if let Err(e) = r {
             let _ = app2.emit(
                 "traduccion-progreso",
@@ -236,7 +263,7 @@ pub async fn traduccion_iniciar(
 async fn trabajar(
     app: &AppHandle,
     carpeta: &str,
-    cfg: &Config,
+    cfgs: &[Config],
     origen: &str,
     destino: &str,
 ) -> Result<(), String> {
@@ -244,7 +271,9 @@ async fn trabajar(
     let mem = Memoria::abrir(&ruta_memoria(app)?)?;
     let control = app.state::<Control>();
     conectar_consola(app);
-    traducir_juego(&data, &mem, cfg, origen, destino, &control, |p| {
+    // Glosario (nombres del juego + rex_glosario.txt) y contexto (quién habla, menú…).
+    let ayuda = pistas::DelJuego::de_lineas(&extraer(&data)?, Path::new(carpeta));
+    traducir_juego(&data, &mem, cfgs, &ayuda, origen, destino, &control, |p| {
         let _ = app.emit("traduccion-progreso", p);
     })
     .await
@@ -269,252 +298,26 @@ async fn hasta_cancelar(control: &Control) {
     }
 }
 
-/// El corazón de la traducción, sin depender de la ventana (así se puede probar).
+fn cliente_para(cfg: &Config) -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(if cfg.tipo == "ollama" { 240 } else { 90 }))
+        .build()
+        .map_err(|e| e.to_string())
+}
+
+/// El corazón de la traducción: el mismo bucle del PC (lotes.rs).
+#[allow(clippy::too_many_arguments)]
 async fn traducir_juego(
     data: &Path,
     mem: &Memoria,
-    cfg: &Config,
+    cfgs: &[Config],
+    ayuda: &pistas::DelJuego,
     origen: &str,
     destino: &str,
     control: &Control,
     emitir: impl Fn(Progreso),
 ) -> Result<(), String> {
-    let unicas = textos_unicos(data)?;
-    let mut p = Progreso {
-        total: unicas.len(),
-        ..Default::default()
-    };
-    let pendientes: Vec<String> = unicas
-        .into_iter()
-        .filter(|t| mem.buscar(origen, destino, t).is_none())
-        .collect();
-    p.desde_memoria = p.total - pendientes.len();
-    p.hechas = p.desde_memoria;
-    p.mensaje = format!(
-        "{} textos ya estaban en la memoria; faltan {}",
-        p.desde_memoria,
-        pendientes.len()
-    );
-    consola(format!(
-        "Leí {} textos distintos del juego. {} ya estaban traducidos en la memoria; faltan {}.",
-        p.total,
-        p.desde_memoria,
-        pendientes.len()
-    ));
-    consola(format!(
-        "Traductor: {} · lotes de {} frases",
-        cfg.nombre(),
-        cfg.lote
-    ));
-    let mut n_lote = 0;
-    // Velocidad con media móvil de los últimos ~30 s (más estable que la media total).
-    let mut historial: std::collections::VecDeque<(Instant, usize)> =
-        std::collections::VecDeque::new();
-    emitir(p.clone());
-
-    let cliente = reqwest::Client::builder()
-        .timeout(Duration::from_secs(if cfg.tipo == "ollama" {
-            240
-        } else {
-            90
-        }))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let inicio = Instant::now();
-    let mut traducidas_ahora = 0usize;
-    // cola: (texto original, intentos)
-    let mut cola: std::collections::VecDeque<(String, u32)> =
-        pendientes.into_iter().map(|t| (t, 0)).collect();
-    let mut lote_actual = cfg.lote.clamp(1, 128);
-    let mut buenos_seguidos = 0;
-    let mut leves: u32 = 0;
-
-    while !cola.is_empty() {
-        if control.cancelar.load(Ordering::SeqCst) {
-            p.mensaje = "Cancelado. Lo traducido ya quedó guardado en la memoria.".into();
-            break;
-        }
-        while control.pausa.load(Ordering::SeqCst) && !control.cancelar.load(Ordering::SeqCst) {
-            tokio::time::sleep(Duration::from_millis(300)).await;
-        }
-        // Armar el lote respetando el tope de caracteres.
-        let mut lote: Vec<(String, u32)> = Vec::new();
-        let mut caracteres = 0;
-        while let Some((t, n)) = cola.front() {
-            // Último intento: la línea va sola, sin otras que la confundan.
-            if *n >= 2 && !lote.is_empty() {
-                break;
-            }
-            if *n >= 2 {
-                lote.push(cola.pop_front().unwrap());
-                break;
-            }
-            let tam = t.len() + 12;
-            if !lote.is_empty()
-                && (lote.len() >= lote_actual || caracteres + tam > cfg.tope_caracteres())
-            {
-                break;
-            }
-            caracteres += tam;
-            lote.push((t.clone(), *n));
-            cola.pop_front();
-        }
-        let protegidos: Vec<proteccion::Protegido> =
-            lote.iter().map(|(t, _)| proteccion::proteger(t)).collect();
-        let pedido: BTreeMap<String, String> = protegidos
-            .iter()
-            .enumerate()
-            .map(|(i, pr)| ((i + 1).to_string(), pr.texto.clone()))
-            .collect();
-
-        n_lote += 1;
-        let t_lote = Instant::now();
-        consola(format!(
-            "→ Lote {n_lote}: {} frase(s). «{}»",
-            lote.len(),
-            corto(&lote[0].0)
-        ));
-        let mut espera = 2;
-        let respuesta = loop {
-            let r = tokio::select! {
-                r = proveedores::traducir(&cliente, cfg, origen, destino, &pedido) => r,
-                _ = hasta_cancelar(control) => Err(Fallo::Grave("cancelado".into())),
-            };
-            match r {
-                // Más de 2 minutos de espera = cuota del día agotada: no tiene sentido esperar horas.
-                Err(Fallo::Esperar(s)) if espera <= 16 && s <= 120 => {
-                    let seg = if s > 0 { s.min(60) } else { espera };
-                    p.mensaje = format!("Límite de peticiones: espero {seg} s…");
-                    consola(format!("⏳ El proveedor pide esperar: {seg} s"));
-                    p.muestras.clear();
-                    emitir(p.clone());
-                    if dormir(control, seg).await {
-                        break Err(Fallo::Grave("cancelado".into()));
-                    }
-                    espera *= 2;
-                }
-                otro => break otro,
-            }
-        };
-        if control.cancelar.load(Ordering::SeqCst) {
-            p.mensaje = "Cancelado. Lo traducido ya quedó guardado en la memoria.".into();
-            for (t, _) in lote {
-                cola.push_front((t, 0));
-            }
-            break;
-        }
-        let respuesta = match respuesta {
-            Ok(r) => {
-                leves = 0;
-                r
-            }
-            Err(Fallo::Grave(e)) => {
-                consola(format!("✗ Error: {e}"));
-                p.mensaje = format!("Se detuvo: {e}. Lo ya traducido quedó guardado.");
-                break;
-            }
-            Err(Fallo::Esperar(_)) => {
-                p.mensaje = "El proveedor sigue limitando las peticiones (¿cuota diaria agotada?). Pausé; lo traducido quedó guardado.".into();
-                break;
-            }
-            Err(Fallo::Leve(e)) => {
-                // Fallo pasajero: esperar 1, 2, 4… s antes de seguir.
-                leves += 1;
-                p.mensaje = format!("Traduciendo… (reintento: {e})");
-                consola(format!(
-                    "↻ Fallo pasajero ({e}); reintento en {} s",
-                    1 << (leves - 1).min(4)
-                ));
-                if dormir(control, 1 << (leves - 1).min(4)).await {
-                    continue;
-                }
-                BTreeMap::new()
-            }
-        };
-
-        let mut fallos_lote = 0;
-        p.muestras.clear();
-        for (i, ((original, intentos), pr)) in lote.into_iter().zip(&protegidos).enumerate() {
-            let ok = respuesta
-                .get(&(i + 1).to_string())
-                .filter(|t| !t.trim().is_empty())
-                .ok_or("faltó en la respuesta".to_string())
-                .and_then(|t| proteccion::restaurar(t, &pr.codigos));
-            match ok {
-                Ok(t) => {
-                    mem.guardar(origen, destino, &original, &t, &cfg.nombre())?;
-                    p.hechas += 1;
-                    traducidas_ahora += 1;
-                    if p.muestras.len() < 6 {
-                        p.muestras.push((original, t));
-                    }
-                }
-                Err(_) if intentos < 3 => {
-                    fallos_lote += 1;
-                    p.reintentos += 1;
-                    cola.push_back((original, intentos + 1));
-                }
-                Err(_) => {
-                    fallos_lote += 1;
-                    p.fallidas += 1;
-                }
-            }
-        }
-        consola(if fallos_lote == 0 {
-            format!(
-                "✓ Lote {n_lote} listo en {:.1} s",
-                t_lote.elapsed().as_secs_f64()
-            )
-        } else {
-            format!("✓ Lote {n_lote} en {:.1} s · {fallos_lote} frase(s) vuelven a intentarse (faltó texto o un código)", t_lote.elapsed().as_secs_f64())
-        });
-        // Lote adaptable: baja si hubo fallos, sube un poco tras 5 lotes perfectos.
-        if fallos_lote > 0 {
-            lote_actual = (lote_actual / 2).max(1);
-            buenos_seguidos = 0;
-        } else {
-            buenos_seguidos += 1;
-            if buenos_seguidos >= 5 && lote_actual < cfg.lote.clamp(1, 128) * 2 {
-                lote_actual += 2;
-                buenos_seguidos = 0;
-            }
-        }
-        let ahora = Instant::now();
-        historial.push_back((ahora, traducidas_ahora));
-        while historial.len() > 2 && ahora.duration_since(historial[0].0).as_secs() > 30 {
-            historial.pop_front();
-        }
-        let (t0, n0) = if historial.len() > 1 {
-            historial[0]
-        } else {
-            (inicio, 0)
-        };
-        let seg = ahora.duration_since(t0).as_secs_f64().max(0.1);
-        p.frases_por_segundo = (traducidas_ahora - n0) as f64 / seg;
-        let faltan = p.total.saturating_sub(p.hechas + p.fallidas);
-        // El estimado solo se muestra cuando ya hay datos suficientes.
-        p.segundos_restantes = (traducidas_ahora >= 20 && p.frases_por_segundo > 0.0)
-            .then(|| (faltan as f64 / p.frases_por_segundo) as u64);
-        if fallos_lote == 0 {
-            p.mensaje = format!("Traduciendo… {} de {}", p.hechas, p.total);
-        }
-        emitir(p.clone());
-    }
-    p.terminado = true;
-    p.muestras.clear();
-    if p.mensaje.is_empty()
-        || p.mensaje.starts_with("Traduciendo")
-        || p.mensaje.starts_with("Límite")
-    {
-        p.mensaje = if p.fallidas > 0 {
-            format!("Terminado. {} líneas no se pudieron traducir bien y se quedan en el idioma original.", p.fallidas)
-        } else {
-            "¡Traducción terminada! Revisa y pulsa «Aplicar al juego».".into()
-        };
-    }
-    consola(p.mensaje.clone());
-    emitir(p);
-    Ok(())
+    lotes::traducir_textos(textos_unicos(data)?, mem, cfgs, ayuda, origen, destino, control, emitir).await
 }
 
 fn respaldo_de(data: &Path) -> PathBuf {
@@ -742,6 +545,7 @@ mod pruebas {
             clave: std::env::var("REX_CLAVE").ok(),
             region: None,
             lote: 12,
+            nube: None,
         };
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -751,7 +555,8 @@ mod pruebas {
         rt.block_on(traducir_juego(
             &data,
             &m,
-            &cfg,
+            &[cfg],
+            &pistas::DelJuego::default(),
             "en",
             "es",
             &Control::default(),

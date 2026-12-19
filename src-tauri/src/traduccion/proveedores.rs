@@ -648,6 +648,7 @@ pub async fn traducir_con(
                 })
                 .collect())
         }
+        #[cfg(feature = "local")]
         "local" => {
             let (o, d, l) = (origen.to_string(), destino.to_string(), lineas.clone());
             tauri::async_runtime::spawn_blocking(move || local::traducir(&o, &d, &l))
@@ -662,12 +663,17 @@ pub async fn traducir_con(
 /// y quedan en la caché del sistema. Las marcas ⟦n⟧ no pasan por el modelo: se traduce cada trozo
 /// de texto entre códigos y luego se vuelven a pegar en su sitio.
 /// Al jugar, el traductor sin IA suelta sus modelos (ver `local::soltar`).
+#[cfg_attr(not(feature = "local"), allow(dead_code))]
 pub fn soltar_local() {
+    #[cfg(feature = "local")]
     local::soltar();
 }
 
+/// Sin la función "local" (celular) solo quedan las piezas y el pulido, que usa Google.
+#[cfg_attr(not(feature = "local"), allow(dead_code, unused_imports))]
 mod local {
     use super::Fallo;
+    #[cfg(feature = "local")]
     use fxtranslate::{
         cache::Cache,
         engine::Translation,
@@ -680,19 +686,25 @@ mod local {
     /// CAZU (Linux): con el acelerador SIMD (gemmology) el motor guarda punteros de C y
     /// Rust no lo deja pasar entre hilos. Se envuelve en un Mutex: un solo hilo lo usa a
     /// la vez (él ya reparte el trabajo en varios núcleos por dentro), así es seguro.
+    #[cfg(feature = "local")]
     pub(super) struct Motor(Mutex<Translation>);
     // SAFETY: la memoria del motor no está atada a un hilo (se libera con free) y el
     // Mutex garantiza que nunca lo usen dos hilos al mismo tiempo.
+    #[cfg(feature = "local")]
     unsafe impl Send for Motor {}
+    #[cfg(feature = "local")]
     unsafe impl Sync for Motor {}
 
+    #[cfg(feature = "local")]
     static MOTORES: LazyLock<Mutex<HashMap<String, Arc<Motor>>>> =
         LazyLock::new(Default::default);
     static TROZOS: LazyLock<regex::Regex> =
         LazyLock::new(|| regex::Regex::new(r"⟦\d+⟧|\n").unwrap());
 
     /// Igual que la descarga normal, pero avisa a la pantalla de cuánto lleva.
+    #[cfg(feature = "local")]
     struct ConAvance(NetworkFetch);
+    #[cfg(feature = "local")]
     impl Fetch for ConAvance {
         fn get(&self, url: &str) -> Result<Vec<u8>, String> {
             self.0.get(url)
@@ -728,12 +740,14 @@ mod local {
 
     /// Suelta los modelos cargados (decenas de MB por par de idiomas). Si alguno se está
     /// usando, se libera al terminar; la próxima vez se cargan del disco en ~1 s.
+    #[cfg(feature = "local")]
     pub(crate) fn soltar() {
         if let Ok(mut m) = MOTORES.lock() {
             m.clear();
         }
     }
 
+    #[cfg(feature = "local")]
     fn motor(o: &str, d: &str) -> Result<Arc<Motor>, Fallo> {
         let clave = format!("{o}-{d}");
         if let Some(m) = MOTORES.lock().unwrap().get(&clave) {
@@ -818,6 +832,7 @@ mod local {
 
     /// Traduce muchos trozos de una vez (mucho más rápido que uno por uno).
     /// v0.36: sin repetidos y ordenados por largo, en bloques de largo parecido (menos relleno).
+    #[cfg(feature = "local")]
     fn en_lote(m: &Motor, trozos: &[&str]) -> Vec<String> {
         let mut unicos: Vec<&str> = trozos.to_vec();
         unicos.sort_by_key(|t| (t.chars().count(), *t));
@@ -903,6 +918,7 @@ mod local {
         t
     }
 
+    #[cfg(feature = "local")]
     pub fn traducir(
         o: &str,
         d: &str,
@@ -1199,6 +1215,7 @@ mod pruebas {
 /// (baja el modelo la primera vez). cargo test --release -- --ignored local_varios_hilos
 #[cfg(test)]
 mod pruebas_local {
+    #[cfg(feature = "local")]
     #[test]
     #[ignore]
     fn local_varios_hilos() {
