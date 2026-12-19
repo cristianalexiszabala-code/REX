@@ -57,5 +57,5 @@
   // Se vuelve a pintar cada vez que se abre la página (estado al día).
   const pag = document.getElementById("pag-emuladores");
   new MutationObserver(() => { if (pag.classList.contains("visible")) pintar(); }).observe(pag, { attributes: true, attributeFilter: ["class"] });
-  pintar();
+  addEventListener("DOMContentLoaded", pintar); // espera a app.js (invoke, esc)
 })();

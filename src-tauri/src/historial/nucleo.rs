@@ -157,8 +157,62 @@ fn recortar(ruta: &Path) {
     let _ = fs::copy(ruta, ruta.with_extension("jsonl.bak"));
     let resto: String = t.lines().skip(n - DEJAR_LINEAS).map(|l| format!("{l}\n")).collect();
     let tmp = ruta.with_extension("jsonl.tmp");
-    if fs::write(&tmp, resto).is_ok() {
-        let _ = fs::rename(&tmp, ruta);
+    if fs::write(&tmp, &resto).is_ok() && fs::rename(&tmp, ruta).is_ok() {
+        // v10 #6: las copias que solo salían en las líneas quitadas ya no se pueden usar: se borran.
+        let quedan: std::collections::HashSet<String> = resto
+            .lines()
+            .filter_map(|l| serde_json::from_str::<Entrada>(l).ok())
+            .flat_map(|e| copias_de(&e))
+            .collect();
+        for l in t.lines().take(n - DEJAR_LINEAS) {
+            for c in serde_json::from_str::<Entrada>(l).ok().map(|e| copias_de(&e)).unwrap_or_default() {
+                if !quedan.contains(&c) {
+                    borrar_copia(Path::new(&c));
+                }
+            }
+        }
+    }
+}
+
+fn copias_de(e: &Entrada) -> Vec<String> {
+    match &e.reversa {
+        Reversa::Archivos { copias } => copias.iter().map(|c| c.copia.clone()).collect(),
+        _ => vec![],
+    }
+}
+
+/// Borra una copia solo si de verdad es una copia del historial (…/rex_copias/historial/*.bak).
+fn borrar_copia(c: &Path) {
+    let es_copia = c.extension().is_some_and(|x| x == "bak")
+        && c.parent().is_some_and(|d| d.ends_with(Path::new("rex_copias").join("historial")));
+    if es_copia {
+        let _ = fs::remove_file(c);
+    }
+}
+
+/// Copias que se guardan como mucho por archivo; las más viejas se borran (v10 #6).
+const MAX_COPIAS: usize = 20;
+
+/// Deja solo las `MAX_COPIAS` copias más nuevas de `nombre` en `dir`.
+fn podar(dir: &Path, nombre: &str) {
+    let Ok(l) = fs::read_dir(dir) else { return };
+    let pre = format!("{nombre}.");
+    let mut v: Vec<PathBuf> = l
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
+                // nombre.<13 cifras de ms><3 cifras>.bak
+                n.strip_prefix(&pre).and_then(|r| r.strip_suffix(".bak")).is_some_and(|r| r.len() == 16 && r.bytes().all(|b| b.is_ascii_digit()))
+            })
+        })
+        .collect();
+    if v.len() <= MAX_COPIAS {
+        return;
+    }
+    v.sort();
+    for p in &v[..v.len() - MAX_COPIAS] {
+        borrar_copia(p);
     }
 }
 
@@ -281,6 +335,8 @@ pub fn copiar(archivo: &Path) -> Result<PathBuf, String> {
         match fs::OpenOptions::new().write(true).create_new(true).open(&destino) {
             Ok(mut f) => {
                 f.write_all(&datos).map_err(|e| format!("No pude hacer la copia: {e}"))?;
+                drop(f);
+                podar(&dir, &nombre);
                 return Ok(destino);
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
@@ -331,6 +387,18 @@ mod pruebas {
     use super::*;
     use std::fs;
     fn base(n: &str) -> std::path::PathBuf { let d = std::env::temp_dir().join(format!("rex_prueba_hi_{n}")); let _ = fs::remove_dir_all(&d); fs::create_dir_all(d.join("juego/save")).unwrap(); d }
+    #[test]
+    fn copias_con_tope_por_archivo() {
+        let d = base("tope");
+        let a = d.join("juego/save/file1.rpgsave");
+        fs::write(&a, b"x").unwrap();
+        for _ in 0..MAX_COPIAS + 5 {
+            copiar(&a).unwrap();
+        }
+        let n = fs::read_dir(d.join("juego/save/rex_copias/historial")).unwrap().count();
+        assert_eq!(n, MAX_COPIAS);
+    }
+
     #[test]
     fn deshacer_y_rehacer_archivos() {
         let d = base("arch"); let log = d.join("datos/historial.jsonl");

@@ -43,7 +43,7 @@ function aplicarPref() {
   $$(".tema[data-tema]").forEach(t => t.classList.toggle("activo", t.dataset.tema === PREF.tema));
   $$(".tema[data-escena]").forEach(t => t.classList.toggle("activo", t.dataset.escena === PREF.escena));
   document.body.classList.toggle("escena", PREF.escena !== "estilo");
-  $$("[data-pref]").forEach(s => s.classList.toggle("on", !!PREF[s.dataset.pref]));
+  $$("[data-pref]").forEach(s => { s.classList.toggle("on", !!PREF[s.dataset.pref]); s.setAttribute("aria-checked", String(!!PREF[s.dataset.pref])); });
   if (!window.pintarPildora?.()) $("#pildoraTema").textContent = "Tema: " + NOMBRE_TEMA[PREF.tema];
   requestAnimationFrame(() => { moverIndicador(); moverSegmento(); });
 }
@@ -122,7 +122,7 @@ async function analizar(carpeta) {
   setTimeout(() => $$("#resMotores [data-w]").forEach(b => b.style.width = b.dataset.w + "%"), 60);
   $$("#resMotores [data-ir2]").forEach(b => b.onclick = () => b.dataset.ir2 === "traducir" ? traducirJuego(carpeta) : b.dataset.ir2 === "guardados" ? cheatsJuego(carpeta) : ir(b.dataset.ir2));
   const motor = d.resultados[0].motor;
-  $("#pildoraJuego").textContent = `🎮 ${nombreJuego} · ${motor}`;
+  $("#pildoraJuego").textContent = $("#pildoraJuego").title = `🎮 ${nombreJuego} · ${motor}`;
   $("#heroeTitulo").textContent = nombreJuego;
   $("#heroeTexto").textContent = `${motor}. ${QUE_HACER[motor] || "Motor reconocido."}`;
   $("#heroePortada").textContent = nombreJuego.slice(0, 18);
@@ -268,10 +268,12 @@ window.cerrarOtrasApps = cerrarOtrasApps;
 async function jugar(id) {
   const j = JUEGOS.find(x => x.id === id);
   // v0.36: si aceptas, el ayudante de administrador cierra también los de segundo plano de Windows.
-  const cerrarFondo = j?.acelerador === "extremo" && !jugando.size && !!await cerrarOtrasApps("Modo Extremo: ¿cierro estas apps y programas de segundo plano para que toda la RAM y la potencia vayan al juego?", true);
+  // v10 #1: lista con casillas (modulos/rex-cerrar.js); devuelve qué programas de fondo marcaste.
+  const elegido = j?.acelerador === "extremo" && !jugando.size ? await window.cerrarOtrasApps("Modo Extremo: marca lo que quieres cerrar para que la RAM y la potencia vayan al juego.", true, id) : null;
+  const cerrarFondo = !!elegido;
   try {
     jugando.add(id); // antes de abrir: si el juego se cierra enseguida, el aviso de cierre no se pierde
-    const diario = await invoke("juego_lanzar", { id, cerrarFondo });
+    const diario = await invoke("juego_lanzar", { id, cerrarFondo, fondoElegidos: elegido?.fondo ?? null, forzar: elegido?.forzar ?? null });
     pintarBiblioteca();
     aviso(`▶ ${j.nombre} abierto (${j.acelerador})`);
     window.REX_EVENTO?.("juego-abierto", { juego: j });
@@ -448,23 +450,38 @@ function llenarJuegosTr() {
 $("#trJuego").onchange = e => { trCarpeta = e.target.value; TR_PREF.ultimo = trCarpeta; guardarTrPref(); analizarTraduccion(); };
 $("#trCarpeta").onclick = async () => { const c = await elegirCarpeta("Elige la carpeta del juego a traducir"); if (c) { trCarpeta = c; llenarJuegosTr(); analizarTraduccion(); } };
 function traducirJuego(carpeta) { trCarpeta = carpeta; TR_PREF.ultimo = carpeta; guardarTrPref(); llenarJuegosTr(); ir("traducir"); analizarTraduccion(); }
-async function analizarTraduccion() {
+async function analizarTraduccion(instalar) {
   const info = $("#trInfo"); $("#btnAplicar").disabled = $("#btnDeshacer").disabled = true;
   if (!trCarpeta) { info.innerHTML = '<p class="ayuda">Elige un juego de tu biblioteca o una carpeta.</p>'; return; }
   info.innerHTML = '<div class="esqueleto" style="width:70%"></div>';
   try {
-    const a = await invoke("traduccion_analizar", { carpeta: trCarpeta, ...idiomas() });
+    const a = await invoke("traduccion_analizar", { carpeta: trCarpeta, ...idiomas(), instalar: instalar === true });
+    if (a.unity) return avisoUnity(a.unity, info);
     const pct = a.unicas ? Math.round(a.ya_traducidas / a.unicas * 100) : 0;
     info.innerHTML = `<div class="chips"><span class="chip on">${esc(a.motor || "RPG Maker")}</span><span class="chip">${a.lineas.toLocaleString("es")} líneas</span><span class="chip">${a.unicas.toLocaleString("es")} textos únicos</span><span class="chip">${pct} % ya en memoria</span></div>`
       + (a.motor === "Ren'Py" ? `<p class="ayuda" style="margin-top:8px">Diálogos, opciones, botones y nombres. Los textos de pantallas que falten se anotan solos mientras juegas: vuelve a Analizar → Traducir → Aplicar.</p>` : "")
       + (a.motor === "Kirikiri" ? `<p class="ayuda" style="margin-top:8px">La traducción va en un parche aparte (patchN.xp3); los .xp3 del juego no se tocan.</p>` : "")
       + (a.motor === "AliceSoft" ? `<p class="ayuda" style="margin-top:8px">Se traducen los diálogos. Al aplicar, REX agrega á é í ó ú ñ ¿ ¡ a la letra del juego y guarda los originales en «REX_original».</p>` : "")
       + (a.motor === "Unity" ? `<p class="ayuda" style="margin-top:8px">REX puso BepInEx y XUnity en el juego: con REX abierto, lo que salga en pantalla se traduce en vivo. «Aplicar» lo deja traducido aunque REX esté cerrado; «Deshacer» quita todo.</p>` : "")
-      + (a.motor === "Wolf RPG" ? `<p class="ayuda" style="margin-top:8px">Se traducen mensajes y opciones de los mapas y eventos comunes. Los originales quedan en «REX_original/wolf».</p>` : "")
+      + (a.motor === "Wolf RPG" ? `<p class="ayuda" style="margin-top:8px">Se traducen mensajes y opciones de los mapas y eventos comunes. Los originales quedan en «REX_original/wolf». En juegos Wolf viejos (antes de la 3.0) las tildes y la ñ salen sin tilde porque el juego no las puede mostrar.</p>` : "")
       + (a.muestras.length ? `<p class="ayuda" style="margin-top:8px">Ejemplo: «${esc(a.muestras[0].slice(0, 90))}»</p>` : "");
     $("#btnAplicar").disabled = a.ya_traducidas === 0 || trCorriendo; $("#btnDeshacer").disabled = !a.respaldo;
     pintarProgreso({ total: a.unicas, hechas: a.ya_traducidas, desde_memoria: a.ya_traducidas, fallidas: 0, reintentos: 0 });
   } catch (e) { info.innerHTML = `<p class="ayuda" style="color:var(--warn)">${esc(e)}</p>`; }
+}
+// Unity: REX no pone nada en el juego hasta que el usuario lo acepta (y avisa si hay antitrampas).
+function avisoUnity(u, info) {
+  const anti = u.antitrampas || [];
+  info.innerHTML = `<div class="chips"><span class="chip on">Unity${u.il2cpp ? " (IL2CPP)" : " (Mono)"}</span></div>`
+    + `<p class="ayuda" style="margin-top:8px">Para traducir este juego, REX tiene que poner en su carpeta BepInEx y XUnity.AutoTranslator (programas libres que se cargan dentro del juego). Se bajan de GitHub con huella comprobada y «Deshacer» los quita.</p>`
+    + (anti.length ? `<p class="ayuda" style="margin-top:8px;color:var(--bad)">⚠️ Este juego trae antitrampas: ${anti.map(esc).join(", ")}. Si juegas en línea con mods puedes recibir un baneo. Úsalo solo sin conexión o en modo un jugador.</p>` : "")
+    + `<div class="botones" style="margin-top:10px"><button class="boton" id="trUnityPoner">Poner el traductor en el juego</button></div>`;
+  $("#trUnityPoner").onclick = async () => {
+    const extra = anti.length ? `\n\n⚠️ Trae ${anti.join(", ")}: con mods en línea puedes recibir un baneo.` : "";
+    if (!await confirm(`¿Poner BepInEx y XUnity en este juego?${extra}\n\nCierra el juego antes. «Deshacer» lo quita todo.`)) return;
+    info.innerHTML = '<p class="ayuda">Bajando BepInEx y XUnity…</p>';
+    analizarTraduccion(true);
+  };
 }
 const pintaTags = s => esc(s).replace(/(&lt;[^&]+&gt;|\\[A-Za-z]+(\[[^\]]*\])?|\{\w+\}|%\d+)/g, m => `<code class="tag">${m}</code>`);
 const duracion = s => s == null ? "—" : s < 60 ? s + " s" : s < 3600 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1).replace(".", ",") + " h";
@@ -481,7 +498,7 @@ function pintarProgreso(p) {
   $("#mEta").textContent = p.segundos_restantes == null ? (p.hechas > p.desde_memoria && !p.terminado ? "calculando…" : "—") : duracion(p.segundos_restantes);
 }
 function estadoBotones() {
-  $("#btnIniciar").disabled = trCorriendo; $("#btnPausa").disabled = $("#btnCancelar").disabled = !trCorriendo;
+  $("#btnIniciar").disabled = $("#btnPrueba").disabled = trCorriendo; $("#btnPausa").disabled = $("#btnCancelar").disabled = !trCorriendo;
   $("#btnPausa").textContent = trPausa ? "Seguir" : "Pausar"; $("#barra").classList.toggle("quieta", !trCorriendo || trPausa);
   $("#trJuego").disabled = $("#trCarpeta").disabled = trCorriendo;
   if (trCorriendo) $("#btnAplicar").disabled = $("#btnDeshacer").disabled = true;
@@ -526,15 +543,18 @@ if (TAURI) {
     $("#dBarra").style.width = d.total ? (d.hechos / d.total * 100) + "%" : "30%";
   });
 }
-$("#btnIniciar").onclick = async () => {
+// prueba = solo los primeros N textos (traducción de prueba); luego «Traducir» sigue sin repetir.
+async function iniciarTraduccion(prueba) {
   if (!trCarpeta) return aviso("Primero elige un juego", "var(--warn)");
   if (faltaClave()) return;
   const respaldo = respaldoTr(); if (respaldo === undefined) return;
   try {
-    await invoke("traduccion_iniciar", { carpeta: trCarpeta, cfg: configTr(), respaldo, ...idiomas() });
+    await invoke("traduccion_iniciar", { carpeta: trCarpeta, cfg: configTr(), respaldo, ...idiomas(), prueba: prueba || null });
     trCorriendo = true; trPausa = false; nLinea = 0; $("#lineas").innerHTML = ""; $("#trMsg").textContent = "Preparando…"; estadoBotones();
   } catch (e) { aviso(String(e), "var(--bad)"); }
-};
+}
+$("#btnIniciar").onclick = () => iniciarTraduccion();
+$("#btnPrueba").onclick = () => iniciarTraduccion(200);
 $("#btnPausa").onclick = () => { trPausa = !trPausa; invoke("traduccion_pausar", { pausa: trPausa }); estadoBotones(); $("#trMsg").textContent = trPausa ? "En pausa." : "Siguiendo…"; };
 $("#btnCancelar").onclick = () => { invoke("traduccion_cancelar"); $("#trMsg").textContent = "Cancelando al terminar el lote actual…"; };
 $("#trProbar").onclick = async () => {

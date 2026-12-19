@@ -137,19 +137,28 @@ pub async fn emulador_instalar(app: AppHandle, id: String) -> Result<String, Str
     let activos = v["assets"].as_array().cloned().unwrap_or_default();
     let nombres: Vec<String> = activos.iter().filter_map(|a| a["name"].as_str().map(String::from)).collect();
     let nombre = elegir(&nombres, pide).ok_or("No encontré la versión para tu sistema en GitHub")?.clone();
-    let url = activos.iter().find(|a| a["name"] == nombre.as_str())
-        .and_then(|a| a["browser_download_url"].as_str()).ok_or("Falta el enlace de descarga")?;
+    let activo = activos.iter().find(|a| a["name"] == nombre.as_str()).ok_or("Falta el enlace de descarga")?;
+    let url = activo["browser_download_url"].as_str().ok_or("Falta el enlace de descarga")?;
+    // Huella que publica GitHub para cada archivo: si no coincide, la descarga se tira.
+    let huella = activo["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).map(str::to_ascii_lowercase);
     if !url.starts_with("https://github.com/") { return Err("Enlace de descarga raro; no lo bajo".into()); }
 
     let dir = base(&app)?.join(e.id);
     let nuevo = dir.with_extension("nuevo");
     let _ = std::fs::remove_dir_all(&nuevo);
     std::fs::create_dir_all(&nuevo).map_err(|e| e.to_string())?;
-    let datos = c.get(url).send().await.map_err(|e| e.to_string())?
-        .error_for_status().map_err(|e| e.to_string())?
-        .bytes().await.map_err(|e| e.to_string())?;
+    // v10 #4: a disco por trozos, con barra de progreso y Cancelar (descargas.rs).
     let arch = nuevo.join(&nombre);
-    std::fs::write(&arch, &datos).map_err(|e| e.to_string())?;
+    let (_, hecha) = match crate::descargas::a_archivo(&format!("emulador-{}", e.id), e.nombre, url, &arch).await {
+        Ok(x) => x,
+        Err(m) => { let _ = std::fs::remove_dir_all(&nuevo); return Err(m); }
+    };
+    if let Some(h) = &huella {
+        if hecha != *h {
+            let _ = std::fs::remove_dir_all(&nuevo);
+            return Err(format!("La descarga de {nombre} no coincide con la huella de GitHub (dañada o cambiada). No la instalé."));
+        }
+    }
     if nombre.to_lowercase().ends_with(".appimage") {
         #[cfg(unix)]
         {
@@ -178,7 +187,7 @@ pub async fn emulador_instalar(app: AppHandle, id: String) -> Result<String, Str
     if dir.exists() { std::fs::rename(&dir, &bak).map_err(|e| e.to_string())?; }
     std::fs::rename(&nuevo, &dir).map_err(|e| e.to_string())?;
     let _ = std::fs::write(dir.join("rex_version.txt"), &etiqueta);
-    Ok(etiqueta)
+    Ok(if huella.is_some() { format!("{etiqueta} (huella comprobada)") } else { format!("{etiqueta} (GitHub no dio huella para comprobarla)") })
 }
 
 /// Usa un emulador que el usuario ya tiene (p. ej. Kyty o un PCSX2 propio).
@@ -200,7 +209,10 @@ pub fn emulador_jugar(app: AppHandle, id: String, juego: Option<String>) -> Resu
     let exe = programa(&carpeta(&base(&app)?, e), e).ok_or("Primero instala el emulador")?;
     let mut c = std::process::Command::new(&exe);
     if let Some(dir) = exe.parent() { c.current_dir(dir); }
-    if let Some(j) = juego.filter(|j| !j.is_empty()) { c.args(e.args).arg(j); }
+    if let Some(j) = juego.filter(|j| !j.is_empty()) {
+        // v10 #8: un .pkg de PS3 no se arranca, se instala (luego el juego sale en la lista de RPCS3).
+        if e.id == "rpcs3" && j.to_lowercase().ends_with(".pkg") { c.arg("--installpkg").arg(j); } else { c.args(e.args).arg(j); }
+    }
     c.spawn().map_err(|e| format!("No pude abrir el emulador: {e}"))?;
     Ok(())
 }

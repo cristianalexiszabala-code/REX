@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-descarga-cancelar"
+description = "Enables the descarga_cancelar command without any pre-configured scope."
+commands.allow = ["descarga_cancelar"]
+
+[[permission]]
+identifier = "deny-descarga-cancelar"
+description = "Denies the descarga_cancelar command without any pre-configured scope."
+commands.deny = ["descarga_cancelar"]

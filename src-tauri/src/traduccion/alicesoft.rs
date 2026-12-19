@@ -519,12 +519,7 @@ fn revisar_respaldo(j: &Juego) -> Result<(), String> {
 
 /// Escribe un archivo de forma segura: primero «.rex-tmp», luego reemplaza.
 fn escribir_seguro(destino: &Path, datos: &[u8]) -> Result<(), String> {
-    let tmp = destino.with_extension("rex-tmp");
-    fs::write(&tmp, datos).map_err(|e| format!("No pude escribir {}: {e}", tmp.display()))?;
-    fs::rename(&tmp, destino).map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("No pude reemplazar {} ({e}). ¿El juego está abierto? Ciérralo y prueba otra vez.", destino.display())
-    })
+    super::escribir_juego(destino, datos)
 }
 
 pub struct Resultado {

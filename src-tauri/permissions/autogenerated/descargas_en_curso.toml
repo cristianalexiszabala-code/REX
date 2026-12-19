@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-descargas-en-curso"
+description = "Enables the descargas_en_curso command without any pre-configured scope."
+commands.allow = ["descargas_en_curso"]
+
+[[permission]]
+identifier = "deny-descargas-en-curso"
+description = "Denies the descargas_en_curso command without any pre-configured scope."
+commands.deny = ["descargas_en_curso"]

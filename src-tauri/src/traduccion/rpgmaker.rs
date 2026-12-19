@@ -106,7 +106,8 @@ fn cierra_frase(t: &str) -> bool {
     let limpio = super::proteccion::CODIGOS.replace_all(t, "");
     let limpio = limpio.trim_end();
     let fin = limpio.chars().last();
-    ancho_visible(t) < 20
+    // Un renglón corto suele ser el final de la frase, salvo si acaba en coma (「、」): sigue abajo.
+    (ancho_visible(t) < 20 && !matches!(fin, Some('、' | ',' | '，')))
         || matches!(
             fin,
             None | Some(

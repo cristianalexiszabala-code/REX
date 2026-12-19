@@ -32,20 +32,38 @@ pub fn ayuda_informe(extra: String) -> String {
 
 /// Abre en el navegador un «issue» nuevo con el informe escrito. El usuario decide si lo envía.
 #[tauri::command]
-pub fn ayuda_abrir_github(app: AppHandle, texto: String) -> Result<(), String> {
+/// Devuelve true si el informe no cupo entero (la interfaz copia el completo al portapapeles).
+pub fn ayuda_abrir_github(app: AppHandle, texto: String) -> Result<bool, String> {
     let repo = crate::actualizador::repo(&app).unwrap_or_else(|| REPO_POR_DEFECTO.into());
-    // Las direcciones muy largas fallan en algunos navegadores: se corta el cuerpo.
-    let cuerpo: String = limpiar(&texto).chars().take(5000).collect();
+    let (cuerpo, cortado) = cuerpo_que_cabe(&limpiar(&texto), TOPE_URL);
     let url = format!(
         "https://github.com/{repo}/issues/new?title={}&body={}",
         codificar("Algo no funciona"),
-        codificar(&cuerpo)
+        cuerpo
     );
     #[cfg(windows)]
     let r = std::process::Command::new("explorer").arg(&url).spawn();
     #[cfg(not(windows))]
     let r = std::process::Command::new("xdg-open").arg(&url).spawn();
-    r.map(|_| ()).map_err(|e| format!("No pude abrir el navegador: {e}"))
+    r.map(|_| cortado).map_err(|e| format!("No pude abrir el navegador: {e}"))
+}
+
+/// GitHub rechaza direcciones de más de ~8 KB. Se mide el texto YA codificado (una tilde
+/// ocupa 6 letras: %C3%A1) y se corta por letras enteras.
+const TOPE_URL: usize = 6000;
+
+fn cuerpo_que_cabe(texto: &str, tope: usize) -> (String, bool) {
+    let mut out = String::new();
+    for c in texto.chars() {
+        let mut b = [0u8; 4];
+        let trozo = codificar(c.encode_utf8(&mut b));
+        if out.len() + trozo.len() > tope {
+            out.push_str(&codificar("\n…(informe recortado: el completo está copiado, pégalo aquí)"));
+            return (out, true);
+        }
+        out.push_str(&trozo);
+    }
+    (out, false)
 }
 
 fn codificar(t: &str) -> String {

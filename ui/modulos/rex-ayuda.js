@@ -71,7 +71,7 @@
       if (a === "cerrar") return cerrar();
       if (a === "copiar") { try { await navigator.clipboard.writeText(txt.value); avisoViejo?.("✓ Informe copiado"); } catch { txt.select(); document.execCommand("copy"); } }
       if (a === "guardar") { const l = document.createElement("a"); l.href = URL.createObjectURL(new Blob([txt.value], { type: "text/plain" })); l.download = "REX_informe.txt"; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 2000); }
-      if (a === "github") { try { await llamar("ayuda_abrir_github", { texto: txt.value }); } catch (x) { avisoViejo?.(String(x), "var(--bad)"); } }
+      if (a === "github") { try { if (await llamar("ayuda_abrir_github", { texto: txt.value })) { await navigator.clipboard.writeText(txt.value).catch(() => {}); avisoViejo?.("El informe era largo: copié el completo, pégalo en GitHub."); } } catch (x) { avisoViejo?.(String(x), "var(--bad)"); } }
     };
     caja.addEventListener("keydown", e => { if (e.key === "Escape") cerrar(); });
     armar();

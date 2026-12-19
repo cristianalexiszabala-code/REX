@@ -88,19 +88,26 @@ pub fn escribir(app: &AppHandle, juegos: &[Juego]) -> Result<(), String> {
 /// .exe que no son el juego (desinstaladores, reportes de error, etc.).
 const NO_JUEGO: &[&str] = &[
     "unins",
-    "crash",
     "unitycrashhandler",
     "notification_helper",
     "vc_redist",
     "dxsetup",
     "dxwebsetup",
-    "setup",
-    "config",
     "launcherpatcher",
-    "python",
-    "pythonw",
     "zsync",
 ];
+
+/// Nombres exactos (sin .exe) que no son el juego. Exactos para no perder «CrashBandicoot.exe»
+/// o «SetupWizardRPG.exe»: antes se descartaba todo lo que empezara por «crash»/«setup»/«config».
+const NO_JUEGO_EXACTO: &[&str] = &[
+    "crashreporter", "crashpad_handler", "crashhandler", "crashhandler64", "crashsender", "crashreportclient",
+    "setup", "config", "configtool", "python", "pythonw",
+];
+
+fn no_es_juego(nombre: &str) -> bool {
+    let raiz = nombre.rsplit_once('.').map_or(nombre, |(r, _)| r);
+    NO_JUEGO.iter().any(|n| nombre.starts_with(n)) || NO_JUEGO_EXACTO.contains(&raiz)
+}
 
 /// En Windows solo .exe. CAZU (Linux): también juegos nativos de Linux
 /// (.x86_64, .x86, .sh, .AppImage); los .exe se abren con Wine.
@@ -120,7 +127,7 @@ fn exes_de(dir: &Path, candidatos: &mut Vec<(u64, PathBuf)>) {
                 .file_name()
                 .map(|n| n.to_string_lossy().to_lowercase())
                 .unwrap_or_default();
-            if es_ejecutable(&nombre) && !NO_JUEGO.iter().any(|n| nombre.starts_with(n)) {
+            if es_ejecutable(&nombre) && !no_es_juego(&nombre) {
                 let tam = e.metadata().map(|m| m.len()).unwrap_or(0);
                 candidatos.push((tam, p));
             }
@@ -426,6 +433,12 @@ pub fn biblioteca_editar(
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn crash_bandicoot_si_es_juego() {
+        assert!(!no_es_juego("crashbandicoot.exe") && !no_es_juego("setupwizardrpg.exe"));
+        assert!(no_es_juego("crashreporter.exe") && no_es_juego("setup.exe") && no_es_juego("unins000.exe"));
+    }
 
     #[test]
     fn nombres_legibles() {

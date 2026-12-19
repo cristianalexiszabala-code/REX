@@ -174,7 +174,7 @@ impl Juego {
 
     /// Pone el traductor de REX en el juego (al abrirlo, escribe rex_textos.json).
     pub fn instalar(&self) -> Result<(), String> {
-        super::escribir_seguro(&self.game.join(ARCHIVO_RPY), SCRIPT).map_err(|e| format!("No pude escribir en la carpeta del juego: {e}"))?;
+        super::escribir_seguro(&self.game.join(ARCHIVO_RPY), SCRIPT).map_err(|e| format!("No pude escribir en la carpeta del juego: {}", super::por_que(&e)))?;
         // Un .rpyc viejo del traductor podría tener prioridad.
         let _ = fs::remove_file(self.game.join("zzz_rex_traductor.rpyc"));
         Ok(())
@@ -199,7 +199,7 @@ impl Juego {
             return Err("No hay textos traducidos en la memoria para este juego: primero pulsa Traducir.".into());
         }
         let json = serde_json::to_string(&mapa).map_err(|e| e.to_string())?;
-        super::escribir_seguro(&self.game.join(TRADUCCION), json).map_err(|e| format!("No pude escribir en la carpeta del juego: {e}"))?;
+        super::escribir_seguro(&self.game.join(TRADUCCION), json).map_err(|e| format!("No pude escribir en la carpeta del juego: {}", super::por_que(&e)))?;
         self.instalar()?;
         Ok(mapa.len())
     }

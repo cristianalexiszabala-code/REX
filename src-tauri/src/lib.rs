@@ -15,6 +15,7 @@ mod biblioteca;
 mod webview_ram;
 mod cheats;
 mod conexiones;
+mod descargas;
 mod consola;
 mod emuladores;
 mod monitor;
@@ -42,7 +43,19 @@ pub fn ayudante_admin() -> Option<i32> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let b = tauri::Builder::default();
+    // Versión portable recién actualizada: espera a que la vieja termine de cerrarse,
+    // si no, el candado de «un solo REX» la tomaría por un segundo REX.
+    if std::env::args().any(|a| a == "--rex-actualizado") {
+        std::thread::sleep(std::time::Duration::from_secs(3));
+    }
+    // Debe ser el primer plugin. Un segundo REX no arranca: muestra la ventana del primero.
+    let b = tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        if let Some(w) = tauri::Manager::get_webview_window(app, "main") {
+            let _ = w.show();
+            let _ = w.unminimize();
+            let _ = w.set_focus();
+        }
+    }));
     // CAZU (Linux): plugin para la tecla Insert global del menú de trucos.
     #[cfg(target_os = "linux")]
     let b = b.plugin(tauri_plugin_global_shortcut::Builder::new().build());
@@ -69,6 +82,7 @@ pub fn run() {
                 });
             }
             acelerador::recuperar(app.handle());
+            descargas::usar_app(app.handle());
             if let Ok(d) = tauri::Manager::path(app).app_data_dir() {
                 motores::usar_carpeta(d);
             }
@@ -176,6 +190,8 @@ pub fn run() {
             emuladores::emulador_instalar,
             emuladores::emulador_jugar,
             emuladores::emulador_ubicar,
+            descargas::descarga_cancelar,
+            descargas::descargas_en_curso,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar REX");

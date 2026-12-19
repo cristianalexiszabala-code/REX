@@ -40,6 +40,10 @@ pub struct FinDeJuego {
 
 /// Juegos abiertos ahora mismo (para no abrir dos veces el mismo).
 static ABIERTOS: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
+
+pub fn hay_juego_abierto() -> bool {
+    ABIERTOS.lock().map(|a| !a.is_empty()).unwrap_or(false)
+}
 /// Juegos en "máximo" y el plan de energía de antes. Solo el primero cambia el plan
 /// y solo el último lo devuelve.
 /// (juegos, plan anterior, modo de energía anterior).
@@ -322,16 +326,41 @@ fn prioridad_alta(_: &std::process::Child) -> bool {
 /// Abre el juego con el perfil elegido. Avisa con el evento "juego-cerrado" al terminar.
 #[tauri::command]
 /// `cerrar_fondo` (v0.36): el usuario aceptó cerrar los programas de segundo plano (Extremo).
-pub async fn juego_lanzar(app: AppHandle, id: String, cerrar_fondo: Option<bool>) -> Result<Vec<String>, String> {
-    lanzar_con(app, id, true, cerrar_fondo.unwrap_or(false)).await
+/// v10 #1: `fondo_elegidos` = .exe de segundo plano que el usuario marcó (si no llega, los de
+/// la lista menos Discord, mensajería, música y torrents); `forzar` = terminarlos si no cierran.
+pub async fn juego_lanzar(
+    app: AppHandle,
+    id: String,
+    cerrar_fondo: Option<bool>,
+    fondo_elegidos: Option<Vec<String>>,
+    forzar: Option<bool>,
+) -> Result<Vec<String>, String> {
+    let fondo = match (cerrar_fondo.unwrap_or(false), fondo_elegidos) {
+        (false, _) => vec![],
+        (true, Some(v)) => v,
+        (true, None) => crate::modo_juego::FONDO
+            .iter()
+            .map(|(e, _)| e.to_string())
+            .filter(|e| !crate::modo_juego::NO_POR_DEFECTO.contains(&e.as_str()))
+            .collect(),
+    };
+    lanzar_con(app, id, true, Fondo { exes: fondo, forzar: forzar.unwrap_or(false) }).await
+}
+
+/// Programas de segundo plano que cerrar para jugar (Extremo).
+#[derive(Default)]
+#[cfg_attr(not(windows), allow(dead_code))]
+struct Fondo {
+    exes: Vec<String>,
+    forzar: bool,
 }
 
 /// Desde el teléfono: igual, pero el perfil «extremo» no pide administrador (va como «máximo»).
 pub async fn juego_lanzar_movil(app: AppHandle, id: String) -> Result<Vec<String>, String> {
-    lanzar_con(app, id, false, false).await
+    lanzar_con(app, id, false, Fondo::default()).await
 }
 
-async fn lanzar_con(app: AppHandle, id: String, admin_permitido: bool, cerrar_fondo: bool) -> Result<Vec<String>, String> {
+async fn lanzar_con(app: AppHandle, id: String, admin_permitido: bool, cerrar_fondo: Fondo) -> Result<Vec<String>, String> {
     let juego = biblioteca::leer(&app)?
         .into_iter()
         .find(|j| j.id == id)
@@ -358,13 +387,32 @@ async fn lanzar_con(app: AppHandle, id: String, admin_permitido: bool, cerrar_fo
     r
 }
 
+/// Proceso (que no sea `salvo` ni REX) cuyo .exe está dentro de la carpeta del juego.
+fn pid_en_carpeta(carpeta: &Path, salvo: u32) -> Option<u32> {
+    let raiz = carpeta.canonicalize().ok()?;
+    let Ok(mut s) = sysinfo::System::new() else { return None };
+    s.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    let propio = std::process::id();
+    s.processes().iter().find_map(|(pid, p)| {
+        let n = pid.as_u32();
+        (n != propio && n != salvo && p.exe().and_then(|e| e.canonicalize().ok()).is_some_and(|e| e.starts_with(&raiz))).then_some(n)
+    })
+}
+
+fn proceso_vivo(pid: u32) -> bool {
+    let Ok(mut s) = sysinfo::System::new() else { return false };
+    let p = sysinfo::Pid::from_u32(pid);
+    s.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[p]), true);
+    s.process(p).is_some()
+}
+
 async fn lanzar(
     app: AppHandle,
     id: String,
     juego: biblioteca::Juego,
     exe: String,
     admin_permitido: bool,
-    cerrar_fondo: bool,
+    cerrar_fondo: Fondo,
 ) -> Result<Vec<String>, String> {
     let perfil = juego.acelerador.as_str();
     let mut diario = vec![format!("Perfil del acelerador: {perfil}")];
@@ -497,6 +545,26 @@ async fn lanzar(
     std::thread::spawn(move || {
         let inicio = Instant::now();
         let _ = hijo.wait();
+        // Muchos juegos abren otro proceso y cierran el primero (Unreal con su .exe pequeño,
+        // Steam con DRM, lanzadores con botón «Jugar»). Si se cerró muy pronto, se busca el
+        // proceso real dentro de la carpeta del juego y se espera a ese.
+        if inicio.elapsed() < Duration::from_secs(30) {
+            let propio = hijo.id();
+            let mut real = None;
+            for _ in 0..30 {
+                real = pid_en_carpeta(&carpeta, propio);
+                if real.is_some() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_secs(2));
+            }
+            if let Some(pid) = real {
+                crate::monitor::juego_abierto(&app, pid);
+                while proceso_vivo(pid) {
+                    std::thread::sleep(Duration::from_secs(2));
+                }
+            }
+        }
         let minutos = (inicio.elapsed().as_secs() + 30) / 60;
         let mut diario = diario;
         if let Some(r) = crate::monitor::juego_cerrado() {
@@ -535,6 +603,11 @@ async fn lanzar(
             a.remove(&id);
             if a.is_empty() {
                 crate::webview_ram::poca_ram(&app, false);
+                // v10 #1: lo que cerraste para jugar (y pediste reabrir) vuelve a abrirse.
+                let n = crate::modo_juego::reabrir();
+                if !n.is_empty() {
+                    diario.push(format!("Volví a abrir: {}", n.join(", ")));
+                }
             }
         }
         let estado = app.state::<Estado>();
@@ -555,19 +628,20 @@ async fn lanzar(
                 diario,
             },
         );
+        crate::actualizador::quizas_al_terminar(&app);
     });
     Ok(diario_inicio)
 }
 
 /// CAZU v0.35: perfil «extremo». Abre el ayudante de administrador (admin.rs) con el
 /// aviso UAC; él solo deshace todo al cerrarse el juego, aunque REX se cierre antes.
-async fn ayudante_admin(pid: u32, permitido: bool, fondo: bool) -> String {
+async fn ayudante_admin(pid: u32, permitido: bool, fondo: Fondo) -> String {
     if !permitido {
         return "Extremo: el permiso de administrador solo se pide desde el PC; este juego va en Máximo".into();
     }
     #[cfg(windows)]
     {
-        let r = tauri::async_runtime::spawn_blocking(move || crate::admin::lanzar(pid, fondo))
+        let r = tauri::async_runtime::spawn_blocking(move || crate::admin::lanzar(pid, &fondo.exes, fondo.forzar))
             .await
             .unwrap_or_else(|e| Err(e.to_string()));
         match r {

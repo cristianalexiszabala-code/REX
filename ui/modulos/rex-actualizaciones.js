@@ -6,7 +6,7 @@
 (() => {
   "use strict";
   const T = window.__TAURI__;
-  const inv = (c, a) => (window.rexInvoke || T.core.invoke)(c, a);
+  const inv = (c, a) => (window.rexInvoke || T?.core?.invoke || (() => Promise.reject("Modo demostración: abre REX con «npm run dev».")))(c, a);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   // Markdown sencillo de GitHub: **negrita**, `código` y títulos; todo se escapa antes.
   const md = t => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/^#{1,4}\s*(.+)$/gm, "<b>$1</b>").replace(/^```\w*$/gm, "");

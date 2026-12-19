@@ -109,10 +109,12 @@ pub fn mem_abrir(app: AppHandle, estado: tauri::State<EstadoMemoria>, pid: u32, 
 pub struct Resultado {
     total: usize,
     muestra: Vec<(String, f64)>,
+    /// Se llegó al tope de resultados sin mirar toda la memoria.
+    recortado: bool,
 }
 
 fn resumen(s: &Scanner) -> Resultado {
-    Resultado { total: s.hits.len(), muestra: s.hits.iter().take(60).map(|h: &Hit| (format!("{:X}", h.addr), numero(h.value))).collect() }
+    Resultado { total: s.hits.len(), muestra: s.hits.iter().take(60).map(|h: &Hit| (format!("{:X}", h.addr), numero(h.value))).collect(), recortado: s.recortado }
 }
 
 #[derive(Clone, Serialize)]

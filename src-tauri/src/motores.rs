@@ -175,7 +175,7 @@ pub struct Resultado {
     /// "casi seguro" (3 o más puntos) o "probable".
     pub certeza: String,
     pub pruebas: Vec<String>,
-    /// false = REX lo reconoce pero todavía no lo traduce ni tiene cheats para él.
+    /// false = REX lo reconoce pero todavía no lo traduce (los cheats de memoria sí sirven).
     pub soporte: bool,
 }
 
@@ -323,6 +323,24 @@ fn confirmar(
     }
 }
 
+/// Godot 4 suele meter el .pck dentro del .exe («Embed PCK»): entonces los últimos 4 bytes
+/// del .exe dicen «GDPC». Solo se miran los .exe de la carpeta principal (rápido).
+fn godot_embebido(rutas: &[String], reales: &[PathBuf]) -> Option<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    rutas.iter().zip(reales).filter(|(r, _)| !r.contains('/') && r.ends_with(".exe")).find_map(|(r, p)| {
+        let mut f = fs::File::open(p).ok()?;
+        f.seek(SeekFrom::End(-4)).ok()?;
+        let mut b = [0u8; 4];
+        f.read_exact(&mut b).ok()?;
+        (&b == b"GDPC").then(|| r.clone())
+    })
+}
+
+/// ¿REX traduce este motor? (Un solo sitio: lo mismo que sabe abrir traduccion::juego_de.)
+pub fn traduce(motor: &str) -> bool {
+    ["RPG Maker", "AliceSoft", "Ren'Py", "TyranoScript", "KiriKiri", "Wolf RPG", "Unity"].iter().any(|m| motor.starts_with(m))
+}
+
 // ---------- Capa 2: reglas de SteamDB ----------
 
 const STEAMDB_URL: &str =
@@ -465,6 +483,7 @@ fn sumar_steamdb(rutas: &[String], resultados: &mut Vec<Resultado>) -> Vec<Strin
         let motor = familia
             .map(str::to_string)
             .unwrap_or_else(|| bonito(&clave));
+        let soporte = traduce(&motor);
         resultados.push(Resultado {
             sigla: motor
                 .chars()
@@ -482,7 +501,7 @@ fn sumar_steamdb(rutas: &[String], resultados: &mut Vec<Resultado>) -> Vec<Strin
             }
             .into(),
             pruebas,
-            soporte: familia.is_some(),
+            soporte,
         });
     }
     anti
@@ -545,10 +564,15 @@ pub fn detectar(carpeta: &Path) -> Result<Deteccion, String> {
                 }
                 .into(),
                 pruebas,
-                soporte: *sigla != "RG",
+                soporte: traduce(motor),
             })
         })
         .collect();
+    if !resultados.iter().any(|r| r.motor == "Godot") {
+        if let Some(exe) = godot_embebido(&rutas, &reales) {
+            resultados.push(Resultado { motor: "Godot".into(), sigla: "GD".into(), puntos: 3, certeza: "casi seguro".into(), pruebas: vec![format!("{exe}: .pck dentro del .exe (GDPC)")], soporte: false });
+        }
+    }
     let antitrampas = sumar_steamdb(&rutas, &mut resultados);
     // Si ya se sabe qué tipo de Unity es, el "Unity" genérico sobra.
     if resultados.iter().any(|r| r.motor.starts_with("Unity (")) {
@@ -683,6 +707,9 @@ mod pruebas {
         assert_eq!(siglus.resultados[0].motor, "Siglus");
         let godot = detectar(&juego_con("godot", &[("Juego.pck", b"GDPC")])).unwrap();
         assert_eq!(godot.resultados[0].motor, "Godot");
+        let embebido = detectar(&juego_con("godot4", &[("Juego.exe", b"MZ....datos....GDPC")])).unwrap();
+        assert_eq!(embebido.resultados[0].motor, "Godot");
+        assert!(!embebido.resultados[0].soporte);
     }
 
     #[test]

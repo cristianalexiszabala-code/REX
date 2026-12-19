@@ -71,14 +71,16 @@ impl Value {
         }
     }
     /// Igualdad para búsquedas: exacta en enteros; en decimales, ±0.01 (los juegos
-    /// suelen mostrar 12.5 aunque en memoria haya 12.4999).
+    /// suelen mostrar 12.5 aunque en memoria haya 12.4999). Si se busca un número entero,
+    /// también vale el decimal que redondeado o truncado da ese número (12,7 → «12» o «13»),
+    /// como el modo «redondeado» de Cheat Engine.
     fn matches(self, other: Value) -> bool {
         match (self, other) {
             (Value::I32(a), Value::I32(b)) => a == b,
             (Value::I64(a), Value::I64(b)) => a == b,
             (a, b) => {
                 let (a, b) = (a.as_f64(), b.as_f64());
-                a.is_finite() && (a - b).abs() < 0.01
+                a.is_finite() && ((a - b).abs() < 0.01 || (b.fract() == 0.0 && (a.trunc() == b || a.round() == b)))
             }
         }
     }
@@ -133,6 +135,8 @@ pub struct Scanner {
     pub hits: Vec<Hit>,
     /// Límite de resultados para no llenar la RAM en la primera búsqueda.
     pub max_hits: usize,
+    /// true = se llegó al límite y no se miró toda la memoria (hay que filtrar con «Siguiente»).
+    pub recortado: bool,
 }
 
 const CHUNK: usize = 1 << 20; // 1 MiB, múltiplo de 8: ningún valor alineado cruza dos bloques
@@ -147,7 +151,7 @@ impl Scanner {
         let regions = mem.regions();
         let total: u64 = regions.iter().map(|r| r.size).sum();
         let mut done = 0u64;
-        let mut s = Scanner { ty, hits: Vec::new(), max_hits: 2_000_000 };
+        let mut s = Scanner { ty, hits: Vec::new(), max_hits: 2_000_000, recortado: false };
         let mut buf = vec![0u8; CHUNK];
         'outer: for r in regions {
             let mut off = 0u64;
@@ -171,6 +175,7 @@ impl Scanner {
                         if let Some(v) = Value::from_bytes(ty, &buf[i..i + size]).filter(|v| v.matches(target)) {
                             s.hits.push(Hit { addr: addr + i as u64, value: v });
                             if s.hits.len() >= s.max_hits {
+                                s.recortado = true;
                                 break 'outer;
                             }
                         }
@@ -604,6 +609,13 @@ impl Memory for FakeMemory {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn decimal_redondeado() {
+        use super::Value;
+        assert!(Value::F32(12.7).matches(Value::F32(12.0)) && Value::F32(12.7).matches(Value::F32(13.0)));
+        assert!(!Value::F32(12.7).matches(Value::F32(11.0)) && !Value::F32(12.7).matches(Value::F32(12.5)));
+    }
+
     use super::*;
 
     fn put(m: &FakeMemory, addr: u64, v: Value) {
