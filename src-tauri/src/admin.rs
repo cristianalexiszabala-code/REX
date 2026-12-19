@@ -36,7 +36,9 @@ use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SH
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
 /// Lo único que el ayudante sabe hacer.
-pub const ACCIONES: &[&str] = &["servicios", "ram", "prioridad", "cpu", "fondo", "forzar"];
+/// v0.39: «oc» = overclock suave de NVIDIA (perfil Potencia máxima, solo si el usuario lo marcó);
+/// «volver» = solo deshacer lo que quedó puesto (botón «Volver a fábrica ahora»).
+pub const ACCIONES: &[&str] = &["servicios", "ram", "prioridad", "cpu", "fondo", "forzar", "oc", "volver"];
 /// Ajustes de energía que se ponen a tope mientras juegas: (subgrupo, alias de powercfg, valor).
 /// v0.36 2ª tanda: + preferencia de energía 0 (todo rendimiento), turbo «agresivo» y sin
 /// ahorro de energía en PCI Express (la gráfica dedicada no se duerme entre cuadros).
@@ -68,20 +70,18 @@ fn w(s: &str) -> Vec<u16> {
 /// Abre el ayudante con el aviso UAC. No espera al juego: el ayudante lo vigila solo.
 /// `fondo`: programas de segundo plano (exe de modo_juego::FONDO) que el usuario marcó para
 /// cerrar; vacío = ninguno. `forzar`: si no se cierran por las buenas, terminarlos.
-pub fn lanzar(pid: u32, fondo: &[String], forzar: bool) -> Result<(), String> {
+pub fn lanzar(pid: u32, fondo: &[String], forzar: bool, oc: bool) -> Result<(), String> {
     if ACTIVO.swap(true, Ordering::SeqCst) {
         return Err("el ayudante ya está trabajando para otro juego".into());
     }
-    let r = abrir(pid, fondo, forzar);
+    let r = abrir(pid, fondo, forzar, oc);
     if r.is_err() {
         ACTIVO.store(false, Ordering::SeqCst);
     }
     r
 }
 
-fn abrir(pid: u32, fondo: &[String], forzar: bool) -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let (verbo, archivo) = (w("runas"), w(&exe.to_string_lossy()));
+fn abrir(pid: u32, fondo: &[String], forzar: bool, oc: bool) -> Result<(), String> {
     // Los programas van como números de la lista FONDO (sin espacios ni rutas que inventar).
     let elegidos: Vec<String> = crate::modo_juego::FONDO
         .iter()
@@ -91,8 +91,40 @@ fn abrir(pid: u32, fondo: &[String], forzar: bool) -> Result<(), String> {
         .collect();
     let hay = !elegidos.is_empty();
     let acciones: Vec<&str> =
-        ACCIONES.iter().copied().filter(|a| match *a { "fondo" => hay, "forzar" => hay && forzar, _ => true }).collect();
-    let params = w(&format!("--rex-admin {pid} {} {}", acciones.join(","), if hay { elegidos.join(",") } else { "-".into() }));
+        ACCIONES.iter().copied().filter(|a| match *a { "fondo" => hay, "forzar" => hay && forzar, "oc" => oc, "volver" => false, _ => true }).collect();
+    let h = ejecutar(&format!("--rex-admin {pid} {} {}", acciones.join(","), if hay { elegidos.join(",") } else { "-".into() }))?;
+    std::thread::spawn(move || {
+        if h != 0 {
+            unsafe {
+                WaitForSingleObject(h as HANDLE, INFINITE);
+                CloseHandle(h as HANDLE);
+            }
+        }
+        ACTIVO.store(false, Ordering::SeqCst);
+    });
+    Ok(())
+}
+
+/// v0.39: «Volver a fábrica ahora». Abre el ayudante solo para deshacer y espera a que acabe.
+pub fn volver_fabrica() -> Result<(), String> {
+    if ACTIVO.load(Ordering::SeqCst) {
+        return Err("Hay un juego abierto en Extremo: al cerrarlo, todo vuelve solo".into());
+    }
+    let h = ejecutar("--rex-admin 0 volver -")?;
+    if h != 0 {
+        unsafe {
+            WaitForSingleObject(h as HANDLE, 60_000);
+            CloseHandle(h as HANDLE);
+        }
+    }
+    Ok(())
+}
+
+/// Abre REX.exe como ayudante con el aviso UAC y devuelve el proceso (como número).
+fn ejecutar(parametros: &str) -> Result<usize, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let (verbo, archivo) = (w("runas"), w(&exe.to_string_lossy()));
+    let params = w(parametros);
     unsafe {
         let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
         info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
@@ -107,16 +139,8 @@ fn abrir(pid: u32, fondo: &[String], forzar: bool) -> Result<(), String> {
                 e => format!("Windows no dejó abrir el ayudante (error {e})"),
             });
         }
-        let h = info.hProcess as usize;
-        std::thread::spawn(move || {
-            if h != 0 {
-                WaitForSingleObject(h as HANDLE, INFINITE);
-                CloseHandle(h as HANDLE);
-            }
-            ACTIVO.store(false, Ordering::SeqCst);
-        });
+        Ok(info.hProcess as usize)
     }
-    Ok(())
 }
 
 // ───────────── Lado del ayudante (con administrador) ─────────────
@@ -136,6 +160,9 @@ struct Antes {
     /// v10 #1: programas de segundo plano que el ayudante cerró (ruta del .exe), para abrirlos otra vez.
     #[serde(default)]
     reabrir: Vec<String>,
+    /// v0.39: relojes y potencia de cada NVIDIA antes del overclock.
+    #[serde(default)]
+    oc: Vec<crate::potencia::nvidia::Antes>,
 }
 
 // v10 #2: lo que hay que devolver si el ayudante muere a mitad ya no va en un archivo de
@@ -201,7 +228,11 @@ fn trabajar(args: &[String]) -> Option<i32> {
         .map(|t| t.split(',').filter_map(|i| crate::modo_juego::FONDO.get(i.parse::<usize>().ok()?).map(|f| f.0)).collect())
         .unwrap_or_default();
     volver(false); // restos de una vez anterior que no terminó bien (sin reabrir nada a destiempo)
-    let juego = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
+    if acciones.contains(&"volver") {
+        return Some(0); // «Volver a fábrica ahora»: solo deshacer
+    }
+    let carpeta = carpeta_de(pid);
+    let mut juego = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
     if juego.is_null() {
         return Some(1); // el juego ya se cerró
     }
@@ -224,6 +255,21 @@ fn trabajar(args: &[String]) -> Option<i32> {
     if acciones.contains(&"cpu") {
         antes.cpu = cpu_a_tope();
     }
+    let mut informe = Vec::new();
+    // v0.39: overclock suave solo si el usuario lo marcó y el equipo cumple (torre o enchufado).
+    if acciones.contains(&"oc") {
+        match crate::potencia::equipo().oc_permitido() {
+            Ok(()) => {
+                // Lo demás queda guardado antes de tocar la gráfica.
+                guardar(&antes);
+                let (oc, texto) = crate::potencia::nvidia::subir();
+                antes.oc = oc;
+                informe.push(texto);
+            }
+            Err(e) => informe.push(format!("Overclock: no se puso. {e}")),
+        }
+        avisar(pid, &informe);
+    }
     guardar(&antes);
     if acciones.contains(&"prioridad") {
         prioridad_alta(pid);
@@ -232,13 +278,56 @@ fn trabajar(args: &[String]) -> Option<i32> {
     if ram {
         purgar_espera(); // una vez al empezar: el juego carga con toda la RAM libre
     }
+    let inicio = std::time::Instant::now();
+    let mut vueltas: u32 = 0;
+    let mut cambiado = false;
     loop {
-        if ram && poca_ram() {
+        // Cada 2 minutos mira la RAM; cada 10 s la temperatura si hay overclock.
+        if ram && vueltas % 12 == 0 && poca_ram() {
             purgar_espera();
         }
-        // Cada 2 minutos mira la RAM; termina en cuanto se cierra el juego.
-        if unsafe { WaitForSingleObject(juego, 120_000) } != WAIT_TIMEOUT {
-            break;
+        vueltas = vueltas.wrapping_add(1);
+        if !antes.oc.is_empty() {
+            let quitar = match crate::potencia::nvidia::vigilar() {
+                Err(()) => Some("el controlador de la gráfica se reinició".to_string()),
+                Ok(Some(t)) if t >= 85 => Some(format!("la gráfica llegó a {t} °C")),
+                _ => None,
+            };
+            if let Some(por_que) = quitar {
+                crate::potencia::nvidia::volver(&antes.oc);
+                antes.oc.clear();
+                guardar(&antes);
+                informe.push(format!("Overclock quitado a mitad de partida: {por_que}. Tu gráfica volvió a fábrica."));
+                avisar(pid, &informe);
+            }
+        }
+        if unsafe { WaitForSingleObject(juego, 10_000) } != WAIT_TIMEOUT {
+            // v0.39: juegos que se vuelven a abrir (Unreal, Steam con DRM, lanzadores): el
+            // primer proceso se cierra enseguida. Se sigue al proceso real de la misma carpeta
+            // en vez de deshacerlo todo a los pocos segundos.
+            let real = (!cambiado && inicio.elapsed() < std::time::Duration::from_secs(40))
+                .then_some(carpeta.as_deref())
+                .flatten()
+                .and_then(|c| {
+                    (0..30).find_map(|_| {
+                        let r = crate::acelerador::pid_en_carpeta(c, pid);
+                        if r.is_none() {
+                            std::thread::sleep(std::time::Duration::from_secs(2));
+                        }
+                        r
+                    })
+                });
+            let Some(nuevo) = real else { break };
+            let h = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, nuevo) };
+            if h.is_null() {
+                break;
+            }
+            unsafe { CloseHandle(juego) };
+            juego = h;
+            cambiado = true;
+            if acciones.contains(&"prioridad") {
+                prioridad_alta(nuevo);
+            }
         }
     }
     unsafe { CloseHandle(juego) };
@@ -259,6 +348,7 @@ fn volver(reabrir: bool) {
     for s in antes.servicios.iter().filter(|s| SERVICIOS.contains(&s.as_str()) || SERVICIOS_FONDO.contains(&s.as_str())) {
         let _ = sc(&["start", s]);
     }
+    crate::potencia::nvidia::volver(&antes.oc);
     if let Some((plan, ajustes)) = &antes.cpu {
         for (a, ac, dc) in ajustes {
             if let Some((sub, alias, _)) = ajuste(a) {
@@ -278,6 +368,55 @@ fn volver(reabrir: bool) {
         }
     }
     borrar();
+}
+
+/// Carpeta del .exe del juego (para seguirlo si se vuelve a abrir). Solo se lee del proceso,
+/// nunca de los argumentos: el ayudante no acepta rutas.
+fn carpeta_de(pid: u32) -> Option<PathBuf> {
+    use windows_sys::Win32::System::Threading::{QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let mut b = [0u16; 1024];
+        let mut n = b.len() as u32;
+        let ok = QueryFullProcessImageNameW(h, 0, b.as_mut_ptr(), &mut n) != 0;
+        CloseHandle(h);
+        ok.then(|| PathBuf::from(String::from_utf16_lossy(&b[..n as usize])))?.parent().map(PathBuf::from)
+    }
+}
+
+/// v0.39: lo que el ayudante hizo o tuvo que quitar, para el diario del juego
+/// (HKLM\SOFTWARE\CAZU\REX «admin_aviso» = "pid|texto"; REX solo lo lee).
+fn avisar(pid: u32, lineas: &[String]) {
+    use windows_sys::Win32::System::Registry::{RegCloseKey, RegCreateKeyExW, RegSetValueExW, HKEY, HKEY_LOCAL_MACHINE, KEY_SET_VALUE, REG_SZ};
+    let datos = w(&format!("{pid}|{}", lineas.join("\n")));
+    unsafe {
+        let mut k: HKEY = std::ptr::null_mut();
+        if RegCreateKeyExW(HKEY_LOCAL_MACHINE, w(CLAVE).as_ptr(), 0, std::ptr::null(), 0, KEY_SET_VALUE, std::ptr::null(), &mut k, std::ptr::null_mut()) == 0 {
+            RegSetValueExW(k, w("admin_aviso").as_ptr(), 0, REG_SZ, datos.as_ptr().cast(), (datos.len() * 2) as u32);
+            RegCloseKey(k);
+        }
+    }
+}
+
+/// Lado de REX (sin admin): lo que el ayudante avisó para el juego `pid`.
+pub fn aviso(pid: u32) -> Vec<String> {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+    let mut b = vec![0u16; 4096];
+    let mut n = (b.len() * 2) as u32;
+    let r = unsafe {
+        RegGetValueW(HKEY_LOCAL_MACHINE, w(CLAVE).as_ptr(), w("admin_aviso").as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), b.as_mut_ptr().cast(), &mut n)
+    };
+    if r != 0 {
+        return vec![];
+    }
+    let t = String::from_utf16_lossy(&b[..(n as usize / 2).saturating_sub(1)]);
+    match t.split_once('|') {
+        Some((p, texto)) if p == pid.to_string() => texto.split('\n').map(String::from).collect(),
+        _ => vec![],
+    }
 }
 
 fn powercfg(args: &[&str]) -> Option<String> {

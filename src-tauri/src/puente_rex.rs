@@ -112,8 +112,8 @@ async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String
         }
         // CAZU v0.35: desde el teléfono nunca se pide administrador (el perfil «extremo» va como «máximo»).
         "juego_lanzar" => j(acelerador::juego_lanzar_movil(app.clone(), a(&v, "id")?).await?),
-        "biblioteca_editar" if v["acelerador"].as_str() == Some("extremo") => {
-            return Err("El perfil Extremo (administrador) solo se elige desde el PC".into())
+        "biblioteca_editar" if matches!(v["acelerador"].as_str(), Some("extremo" | "potencia")) => {
+            return Err("Los perfiles Extremo y Potencia máxima (administrador) solo se eligen desde el PC".into())
         }
         "biblioteca_editar" => j(biblioteca::biblioteca_editar(
             app.clone(),

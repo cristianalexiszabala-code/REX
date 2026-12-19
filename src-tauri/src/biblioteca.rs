@@ -24,7 +24,7 @@ pub struct Juego {
     pub ultima_vez: Option<u64>,
     pub minutos_jugados: u64,
     pub favorito: bool,
-    /// normal | equilibrado | maximo | extremo
+    /// normal | equilibrado | maximo | extremo | potencia (v0.39, Potencia máxima)
     pub acelerador: String,
     /// Tecnologías que el jugador quiere usar con este juego (ver TECNOLOGIAS).
     #[serde(default)]
@@ -403,7 +403,7 @@ pub fn biblioteca_editar(
         j.nombre = n.to_string();
     }
     if let Some(a) = acelerador {
-        if !["normal", "equilibrado", "maximo", "extremo"].contains(&a.as_str()) {
+        if !["normal", "equilibrado", "maximo", "extremo", "potencia"].contains(&a.as_str()) {
             return Err("Perfil de acelerador desconocido".into());
         }
         j.acelerador = a;

@@ -311,16 +311,37 @@ fn plan_activo() -> Option<String> {
         .map(String::from)
 }
 
+/// v0.39: por número de proceso, para poder dársela también al proceso real de los juegos
+/// que se vuelven a abrir (Unreal, Steam con DRM).
 #[cfg(windows)]
-fn prioridad_alta(hijo: &std::process::Child) -> bool {
-    use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::System::Threading::{SetPriorityClass, ABOVE_NORMAL_PRIORITY_CLASS};
+fn prioridad_alta(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, SetPriorityClass, ABOVE_NORMAL_PRIORITY_CLASS, PROCESS_SET_INFORMATION};
     // "Por encima de lo normal" y no "alta": así no le quita CPU al audio ni a Windows.
-    unsafe { SetPriorityClass(hijo.as_raw_handle() as _, ABOVE_NORMAL_PRIORITY_CLASS) != 0 }
+    unsafe {
+        let h = OpenProcess(PROCESS_SET_INFORMATION, 0, pid);
+        if h.is_null() {
+            return false;
+        }
+        let ok = SetPriorityClass(h, ABOVE_NORMAL_PRIORITY_CLASS) != 0;
+        CloseHandle(h);
+        ok
+    }
 }
 #[cfg(not(windows))]
-fn prioridad_alta(_: &std::process::Child) -> bool {
+fn prioridad_alta(_: u32) -> bool {
     false
+}
+
+/// v0.39: núcleos rápidos para el juego (perfil Potencia máxima, si el usuario lo marcó).
+fn nucleos_rapidos(pid: u32) -> Option<usize> {
+    #[cfg(windows)]
+    return crate::potencia::nucleos::aplicar(pid);
+    #[cfg(not(windows))]
+    {
+        let _ = pid;
+        None
+    }
 }
 
 /// Abre el juego con el perfil elegido. Avisa con el evento "juego-cerrado" al terminar.
@@ -334,6 +355,7 @@ pub async fn juego_lanzar(
     cerrar_fondo: Option<bool>,
     fondo_elegidos: Option<Vec<String>>,
     forzar: Option<bool>,
+    extras: Option<Vec<String>>,
 ) -> Result<Vec<String>, String> {
     let fondo = match (cerrar_fondo.unwrap_or(false), fondo_elegidos) {
         (false, _) => vec![],
@@ -344,7 +366,10 @@ pub async fn juego_lanzar(
             .filter(|e| !crate::modo_juego::NO_POR_DEFECTO.contains(&e.as_str()))
             .collect(),
     };
-    lanzar_con(app, id, true, Fondo { exes: fondo, forzar: forzar.unwrap_or(false) }).await
+    let extras = extras.unwrap_or_default();
+    let marcado = |x: &str| extras.iter().any(|e| e == x);
+    let f = Fondo { exes: fondo, forzar: forzar.unwrap_or(false), oc: marcado("oc"), nucleos: marcado("nucleos") };
+    lanzar_con(app, id, true, f).await
 }
 
 /// Programas de segundo plano que cerrar para jugar (Extremo).
@@ -353,6 +378,9 @@ pub async fn juego_lanzar(
 struct Fondo {
     exes: Vec<String>,
     forzar: bool,
+    /// v0.39 (Potencia máxima): extras que el usuario marcó en el aviso.
+    oc: bool,
+    nucleos: bool,
 }
 
 /// Desde el teléfono: igual, pero el perfil «extremo» no pide administrador (va como «máximo»).
@@ -388,7 +416,7 @@ async fn lanzar_con(app: AppHandle, id: String, admin_permitido: bool, cerrar_fo
 }
 
 /// Proceso (que no sea `salvo` ni REX) cuyo .exe está dentro de la carpeta del juego.
-fn pid_en_carpeta(carpeta: &Path, salvo: u32) -> Option<u32> {
+pub(crate) fn pid_en_carpeta(carpeta: &Path, salvo: u32) -> Option<u32> {
     let raiz = carpeta.canonicalize().ok()?;
     let Ok(mut s) = sysinfo::System::new() else { return None };
     s.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
@@ -437,7 +465,10 @@ async fn lanzar(
             ));
         }
     }
-    let es_maximo = perfil == "maximo" || perfil == "extremo";
+    // v0.39: «potencia» = Extremo + los extras marcados (núcleos rápidos, overclock suave).
+    let es_extremo = perfil == "extremo" || perfil == "potencia";
+    let es_maximo = perfil == "maximo" || es_extremo;
+    let nucleos = perfil == "potencia" && cerrar_fondo.nucleos;
     let cambio = if es_maximo { subir_a_maximo(&app) } else { None };
     let en_maximo = cambio.is_some();
     if es_maximo {
@@ -498,7 +529,7 @@ async fn lanzar(
         }
     };
     if perfil != "normal" {
-        diario.push(if prioridad_alta(&hijo) {
+        diario.push(if prioridad_alta(hijo.id()) {
             "Prioridad del juego: por encima de lo normal".into()
         } else {
             if cfg!(target_os = "linux") {
@@ -522,7 +553,15 @@ async fn lanzar(
             format!("Modo foco: {} en modo eficiencia mientras juegas", n.join(", "))
         });
     }
-    if perfil == "extremo" {
+    if nucleos {
+        diario.push(match nucleos_rapidos(hijo.id()) {
+            Some(n) => format!("Núcleos rápidos: el juego usa primero {n} hilos rápidos del procesador"),
+            None => "Núcleos rápidos: Windows no dejó elegirlos (se deja como estaba)".into(),
+        });
+    }
+    let admin_pid = hijo.id();
+    let mut admin_usado = false;
+    if es_extremo {
         // CAZU v0.36: primero los programas de fondo sueltan la RAM que no usan (sin admin).
         let juego_pid = hijo.id();
         let (n, mb) = tauri::async_runtime::spawn_blocking(move || crate::modo_juego::liberar_ram(&[juego_pid]))
@@ -531,6 +570,7 @@ async fn lanzar(
         if n > 0 {
             diario.push(format!("RAM: {n} programas de fondo soltaron unos {mb} MB que no usaban"));
         }
+        admin_usado = admin_permitido && cfg!(windows);
         diario.push(ayudante_admin(juego_pid, admin_permitido, cerrar_fondo).await);
     }
     diario.extend(crate::optimizar::tecnologias_al_jugar(&juego.tecnologias, &carpeta));
@@ -560,6 +600,14 @@ async fn lanzar(
             }
             if let Some(pid) = real {
                 crate::monitor::juego_abierto(&app, pid);
+                // v0.39: lo que se le dio al primer proceso, también al juego de verdad.
+                if foco {
+                    prioridad_alta(pid);
+                    crate::foco::sin_ahorro(pid);
+                }
+                if nucleos {
+                    nucleos_rapidos(pid);
+                }
                 while proceso_vivo(pid) {
                     std::thread::sleep(Duration::from_secs(2));
                 }
@@ -574,6 +622,14 @@ async fn lanzar(
                 r.cpu_media, r.cpu_max, r.gpu_media, r.gpu_max, r.ram_max_gb
             ));
         }
+        #[cfg(windows)]
+        {
+            if admin_usado {
+                diario.extend(crate::admin::aviso(admin_pid));
+            }
+        }
+        #[cfg(not(windows))]
+        let _ = (admin_usado, admin_pid);
         if en_maximo {
             diario.push(match bajar_de_maximo(&app) {
                 Some(true) => "Energía: volví a tu plan de siempre".into(),
@@ -641,11 +697,15 @@ async fn ayudante_admin(pid: u32, permitido: bool, fondo: Fondo) -> String {
     }
     #[cfg(windows)]
     {
-        let r = tauri::async_runtime::spawn_blocking(move || crate::admin::lanzar(pid, &fondo.exes, fondo.forzar))
+        let oc = fondo.oc;
+        let r = tauri::async_runtime::spawn_blocking(move || crate::admin::lanzar(pid, &fondo.exes, fondo.forzar, oc))
             .await
             .unwrap_or_else(|e| Err(e.to_string()));
         match r {
-            Ok(()) => "Extremo (administrador): servicios pesados en pausa, RAM en espera liberada, procesador y gráfica a tope (turbo agresivo, sin ahorro en PCI Express) y prioridad alta de CPU y GPU. Todo vuelve al cerrar el juego".into(),
+            Ok(()) => format!(
+                "Extremo (administrador): servicios pesados en pausa, RAM en espera liberada, procesador y gráfica a tope (turbo agresivo, sin ahorro en PCI Express) y prioridad alta de CPU y GPU{}. Todo vuelve al cerrar el juego",
+                if oc { ", y overclock suave de la gráfica (se quita solo si se calienta)" } else { "" }
+            ),
             Err(e) => format!("Extremo: {e}; este juego va en Máximo"),
         }
     }
