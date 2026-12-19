@@ -166,8 +166,21 @@ const A = [
   // monitoreo
   { k: 'mon.activo', c: 'monitor', t: 'interruptor', e: 'Mostrar uso del PC en REX', d: 'CPU, RAM, GPU y temperaturas.', def: true },
   { k: 'mon.intervalo', c: 'monitor', t: 'opciones', e: 'Actualizar cada', def: 1, ops: [[0.5, '0,5 s'], [1, '1 s'], [2, '2 s'], [5, '5 s']] },
-  { k: 'mon.overlay', c: 'monitor', t: 'interruptor', e: 'Mini panel encima del juego', d: 'CPU, GPU y RAM en una esquina mientras juegas. En pantalla completa exclusiva no se ve: usa «ventana sin bordes».', def: false },
-  { k: 'mon.posicion', c: 'monitor', t: 'opciones', e: 'Esquina del mini panel', def: 'si', ops: [['si', '↖'], ['sd', '↗'], ['ii', '↙'], ['id', '↘']] },
+  { k: 'mon.overlay', c: 'monitor', t: 'interruptor', e: 'Mini panel encima del juego', d: 'FPS, CPU, GPU y más mientras juegas, como el de Steam. Es una ventanita nativa (sin navegador): casi no gasta. En pantalla completa exclusiva no se ve: usa «ventana sin bordes».', def: false },
+  { k: 'mon.posicion', c: 'monitor', t: 'opciones', e: 'Dónde va el mini panel', d: 'Esquinas, arriba o abajo al centro, o en un lado (en columna).', def: 'si', ops: [['si', '↖'], ['sc', '↑'], ['sd', '↗'], ['ci', '←'], ['cd', '→'], ['ii', '↙'], ['ic', '↓'], ['id', '↘']] },
+  { k: 'mon.tamano', c: 'monitor', t: 'opciones', e: 'Tamaño del mini panel', def: 1, ops: [[0.85, 'Pequeño'], [1, 'Normal'], [1.3, 'Grande']] },
+  { k: 'mon.opacidad', c: 'monitor', t: 'deslizador', e: 'Opacidad del mini panel', def: 85, min: 30, max: 100, paso: 5, u: '%' },
+  { k: 'mon.verFps', c: 'monitor', t: 'interruptor', e: 'Ver FPS', d: 'Cuadros por segundo reales, con PresentMon de Intel (gratis, 1 MB). Se baja de GitHub la primera vez y se comprueba su huella.', def: true },
+  { k: 'mon.verGen', c: 'monitor', t: 'interruptor', e: 'Ver cuadros generados (frame generation)', d: 'AMD AFMF e Intel XeSS-FG. Con DLSS-FG o Lossless Scaling ya van sumados en los FPS.', def: true },
+  { k: 'mon.verBajo', c: 'monitor', t: 'interruptor', e: 'Ver «1 % bajo»', d: 'Los FPS de los momentos más lentos: si es mucho menor que los FPS, el juego da tirones.', def: false },
+  { k: 'mon.verMs', c: 'monitor', t: 'interruptor', e: 'Ver tiempo por cuadro (ms)', def: false },
+  { k: 'mon.verCpu', c: 'monitor', t: 'interruptor', e: 'Ver uso del CPU', def: true },
+  { k: 'mon.verGpu', c: 'monitor', t: 'interruptor', e: 'Ver uso de la GPU', def: true },
+  { k: 'mon.verTemp', c: 'monitor', t: 'interruptor', e: 'Ver temperaturas', d: 'La de la GPU la da Windows. La del CPU solo si el equipo la comparte sin administrador; en muchos portátiles no se ve.', def: true },
+  { k: 'mon.verRam', c: 'monitor', t: 'interruptor', e: 'Ver RAM', def: true },
+  { k: 'mon.verVram', c: 'monitor', t: 'interruptor', e: 'Ver memoria de la GPU (VRAM)', def: false },
+  { k: 'mon.verBat', c: 'monitor', t: 'interruptor', e: 'Ver batería', def: false },
+  { k: 'mon.fpsPermiso', c: 'monitor', t: 'boton', e: 'Permiso para medir FPS', d: 'Windows solo deja medir FPS a administradores o al grupo «Usuarios del registro de rendimiento». Esto te añade a ese grupo: pide permiso una vez y luego hay que cerrar sesión y volver a entrar. Si el panel dice «sin permiso», usa esto.', txt: 'Dar permiso…', accion: 'fpsPermiso' },
   { k: 'mon.alertaTemp', c: 'monitor', t: 'deslizador', e: 'Avisar si la temperatura pasa de', def: 90, min: 60, max: 105, paso: 1, u: ' °C' },
   // notificaciones
   { k: 'not.windows', c: 'notif', t: 'interruptor', e: 'Notificaciones de Windows', d: 'Avisos en la esquina aunque REX esté minimizado.', def: true },
@@ -526,6 +539,7 @@ function montar(el, op) {
   // acciones
   async function accion(n, btn) {
     if (o.acciones[n]) return o.acciones[n](v, btn);
+    if (n === 'fpsPermiso') return root.RexEscritorio?.fpsPermiso(btn);
     if (n === 'problema') return window.RexAyuda?.abrir();
     if (n === 'novedades' && root.RexActualizaciones) { cerrar(); return root.RexActualizaciones.abrir(); }
     if (n === 'exportar') { const b = new Blob([JSON.stringify({ rex: 'ajustes', version: 1, valores: v }, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'REX_ajustes.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast(U(L, 'exportados')); }
