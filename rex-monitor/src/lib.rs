@@ -7,8 +7,15 @@
 //! - Temperaturas: lo que Windows exponga por `sysinfo` (puede venir vacío en portátiles AMD;
 //!   para la temperatura de la GPU AMD usar ADLX, ver el informe).
 //!
+//! - FPS y cuadros generados: `fps` (PresentMon de Intel, proceso aparte).
+//! - Mini panel encima del juego: `mini` (Win32/GDI nativo, sin WebView).
+//!
 //! Uso típico desde Tauri: crear un `Monitor` una vez, llamar `sample()` cada 1 s en un hilo
 //! y emitir el `Snapshot` al frontend con `app.emit("rex://monitor", &snap)`.
+
+pub mod fps;
+#[cfg(windows)]
+pub mod mini;
 
 use serde::Serialize;
 use sysinfo::{Components, Pid, ProcessesToUpdate, System};
@@ -33,6 +40,10 @@ pub struct Snapshot {
     /// Sensores de temperatura que Windows expone (°C). Puede estar vacío.
     pub temperatures: Vec<Temperature>,
     pub battery: Option<Battery>,
+    /// Temperatura de la GPU (la misma que el Administrador de tareas, sin administrador).
+    pub gpu_temp: Option<f32>,
+    /// FPS del juego si el mini panel los está midiendo (lo rellena REX, no `sample`).
+    pub fps: Option<fps::Fps>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
@@ -100,7 +111,10 @@ impl Monitor {
                 .filter_map(|c| {
                     c.temperature()
                         .filter(|t| t.is_finite() && *t > 0.0 && *t < 125.0)
-                        .map(|t| Temperature { label: c.label().to_string(), celsius: t })
+                        .map(|t| Temperature {
+                            label: c.label().to_string(),
+                            celsius: t,
+                        })
                 })
                 .collect(),
             battery: battery(),
@@ -120,9 +134,16 @@ impl Monitor {
                 let c = (decimas_k / 10.0 - 273.15) as f32;
                 if c > 0.0 && c < 125.0 {
                     let zona = nombre.rsplit('.').next().unwrap_or(&nombre).to_uppercase();
-                    snap.temperatures.push(Temperature { label: format!("Placa / CPU ({zona})"), celsius: c });
+                    snap.temperatures.push(Temperature {
+                        label: format!("Placa / CPU ({zona})"),
+                        celsius: c,
+                    });
                 }
             }
+        }
+        #[cfg(windows)]
+        {
+            snap.gpu_temp = win::gpu_temp();
         }
         if !engines.is_empty() {
             snap.gpu_percent = Some(gpu_usage(&engines, None));
@@ -137,7 +158,8 @@ impl Monitor {
 
         if let Some(pid) = game_pid {
             let p = Pid::from_u32(pid);
-            self.sys.refresh_processes(ProcessesToUpdate::Some(&[p]), true);
+            self.sys
+                .refresh_processes(ProcessesToUpdate::Some(&[p]), true);
             if let Some(proc_) = self.sys.process(p) {
                 let cores = self.sys.cpus().len().max(1) as f32;
                 snap.game = Some(GameUsage {
@@ -160,7 +182,9 @@ pub fn gpu_usage(engines: &[(String, f64)], pid: Option<u32>) -> f32 {
     use std::collections::HashMap;
     let mut by_type: HashMap<&str, f64> = HashMap::new();
     for (name, value) in engines {
-        let Some((p, engtype)) = parse_engine_instance(name) else { continue };
+        let Some((p, engtype)) = parse_engine_instance(name) else {
+            continue;
+        };
         if pid.is_some_and(|want| want != p) {
             continue;
         }
@@ -200,7 +224,12 @@ fn battery() -> Option<Battery> {
         let tipo = std::fs::read_to_string(d.join("type")).unwrap_or_default();
         match tipo.trim() {
             "Battery" if bat.is_none() => {
-                bat = Some(std::fs::read_to_string(d.join("capacity")).ok().and_then(|c| c.trim().parse::<u8>().ok()).filter(|p| *p <= 100));
+                bat = Some(
+                    std::fs::read_to_string(d.join("capacity"))
+                        .ok()
+                        .and_then(|c| c.trim().parse::<u8>().ok())
+                        .filter(|p| *p <= 100),
+                );
             }
             "Mains" | "USB" => {
                 if std::fs::read_to_string(d.join("online")).is_ok_and(|o| o.trim() == "1") {
@@ -213,7 +242,10 @@ fn battery() -> Option<Battery> {
         }
     }
     let percent = bat?;
-    Some(Battery { plugged_in: red.unwrap_or(false), percent })
+    Some(Battery {
+        plugged_in: red.unwrap_or(false),
+        percent,
+    })
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
@@ -227,13 +259,21 @@ fn battery() -> Option<Battery> {
 fn gpu_linux() -> (Option<f32>, Option<u64>, Option<u64>) {
     let mut uso: Option<f32> = None;
     let (mut vram, mut gtt) = (None, None);
-    for e in std::fs::read_dir("/sys/class/drm").into_iter().flatten().flatten() {
+    for e in std::fs::read_dir("/sys/class/drm")
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
         let n = e.file_name().to_string_lossy().to_string();
         if !n.starts_with("card") || n.contains('-') {
             continue;
         }
         let d = e.path().join("device");
-        let leer = |f: &str| std::fs::read_to_string(d.join(f)).ok().and_then(|t| t.trim().parse::<u64>().ok());
+        let leer = |f: &str| {
+            std::fs::read_to_string(d.join(f))
+                .ok()
+                .and_then(|t| t.trim().parse::<u64>().ok())
+        };
         if let Some(p) = leer("gpu_busy_percent") {
             uso = Some(uso.unwrap_or(0.0).max(p as f32));
         }
@@ -296,10 +336,19 @@ mod win {
                     }
                 };
                 // Opcional: si el equipo no tiene zonas térmicas, seguimos sin ellas.
-                let thermal = add(w!("\\Thermal Zone Information(*)\\High Precision Temperature")).ok();
+                let thermal = add(w!(
+                    "\\Thermal Zone Information(*)\\High Precision Temperature"
+                ))
+                .ok();
                 // Primera lectura: los contadores de porcentaje necesitan dos muestras.
                 let _ = PdhCollectQueryData(query);
-                Ok(Self { query, engine, dedicated, shared, thermal })
+                Ok(Self {
+                    query,
+                    engine,
+                    dedicated,
+                    shared,
+                    thermal,
+                })
             }
         }
 
@@ -307,12 +356,17 @@ mod win {
             unsafe {
                 check(PdhCollectQueryData(self.query))?;
                 let engines = read_array(self.engine)?;
-                let sum = |c| read_array(c).map(|v| v.iter().map(|(_, x)| x.max(0.0)).sum::<f64>() as u64);
+                let sum = |c| {
+                    read_array(c).map(|v| v.iter().map(|(_, x)| x.max(0.0)).sum::<f64>() as u64)
+                };
                 Ok(GpuSample {
                     engines,
                     dedicated_bytes: sum(self.dedicated).unwrap_or(0),
                     shared_bytes: sum(self.shared).unwrap_or(0),
-                    thermal: self.thermal.and_then(|c| read_array(c).ok()).unwrap_or_default(),
+                    thermal: self
+                        .thermal
+                        .and_then(|c| read_array(c).ok())
+                        .unwrap_or_default(),
                 })
             }
         }
@@ -326,6 +380,43 @@ mod win {
         }
     }
 
+    /// Temperatura de la GPU más caliente vía D3DKMT (WDDM 2.4+, Windows 10 1803+).
+    /// Las integradas suelen dar 0: se ignoran.
+    pub fn gpu_temp() -> Option<f32> {
+        use windows::Wdk::Graphics::Direct3D::*;
+        unsafe {
+            let mut lista = D3DKMT_ENUMADAPTERS2::default();
+            if D3DKMTEnumAdapters2(&mut lista).is_err() || lista.NumAdapters == 0 {
+                return None;
+            }
+            let mut ad = vec![D3DKMT_ADAPTERINFO::default(); lista.NumAdapters as usize];
+            lista.pAdapters = ad.as_mut_ptr();
+            if D3DKMTEnumAdapters2(&mut lista).is_err() {
+                return None;
+            }
+            let mut mejor: Option<f32> = None;
+            for a in &ad[..lista.NumAdapters as usize] {
+                let mut perf = D3DKMT_ADAPTER_PERFDATA::default();
+                let mut q = D3DKMT_QUERYADAPTERINFO {
+                    hAdapter: a.hAdapter,
+                    Type: KMTQAITYPE_ADAPTERPERFDATA,
+                    pPrivateDriverData: &mut perf as *mut _ as *mut _,
+                    PrivateDriverDataSize: std::mem::size_of::<D3DKMT_ADAPTER_PERFDATA>() as u32,
+                };
+                if D3DKMTQueryAdapterInfo(&mut q).is_ok() {
+                    let c = perf.Temperature as f32 / 10.0; // décimas de °C
+                    if c > 1.0 && c < 125.0 {
+                        mejor = Some(mejor.map_or(c, |m| m.max(c)));
+                    }
+                }
+                let _ = D3DKMTCloseAdapter(&D3DKMT_CLOSEADAPTER {
+                    hAdapter: a.hAdapter,
+                });
+            }
+            mejor
+        }
+    }
+
     fn check(status: u32) -> Result<(), u32> {
         if status == 0 { Ok(()) } else { Err(status) }
     }
@@ -333,14 +424,24 @@ mod win {
     unsafe fn read_array(counter: PDH_HCOUNTER) -> Result<Vec<(String, f64)>, u32> {
         let mut size = 0u32;
         let mut count = 0u32;
-        let st = unsafe { PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &mut size, &mut count, None) };
+        let st = unsafe {
+            PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &mut size, &mut count, None)
+        };
         if st != PDH_MORE_DATA {
             return if st == 0 { Ok(Vec::new()) } else { Err(st) };
         }
         // Buffer alineado a u64; PDH escribe primero los items y después los nombres.
         let mut buf = vec![0u64; (size as usize).div_ceil(8)];
         let items = buf.as_mut_ptr() as *mut PDH_FMT_COUNTERVALUE_ITEM_W;
-        check(unsafe { PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &mut size, &mut count, Some(items)) })?;
+        check(unsafe {
+            PdhGetFormattedCounterArrayW(
+                counter,
+                PDH_FMT_DOUBLE,
+                &mut size,
+                &mut count,
+                Some(items),
+            )
+        })?;
         let slice = unsafe { std::slice::from_raw_parts(items, count as usize) };
         Ok(slice
             .iter()
@@ -375,7 +476,11 @@ mod tests {
 
     #[test]
     fn ignora_nombres_raros_y_limita_a_100() {
-        let engines = vec![e("basura", 50.0), e("pid_1_x_engtype_3D", 80.0), e("pid_2_x_engtype_3D", 70.0)];
+        let engines = vec![
+            e("basura", 50.0),
+            e("pid_1_x_engtype_3D", 80.0),
+            e("pid_2_x_engtype_3D", 70.0),
+        ];
         assert_eq!(gpu_usage(&engines, None), 100.0);
     }
 

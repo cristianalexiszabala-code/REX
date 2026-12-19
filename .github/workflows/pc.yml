@@ -49,6 +49,29 @@ jobs:
       - name: Pruebas
         run: cargo test --locked
         working-directory: src-tauri
+      - name: Mini monitor nativo (RAM que gasta y captura)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $pm = "$env:RUNNER_TEMP\PresentMon.exe"
+          Invoke-WebRequest https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe -OutFile $pm
+          if ((Get-FileHash $pm).Hash -ne '809C339627136CB618B1C702A330045614D90BED42A9A4C74F0D817D8142845A') { throw 'PresentMon con otra huella' }
+          cargo build --release --example mini --manifest-path rex-monitor/Cargo.toml
+          $p = Start-Process rex-monitor\target\release\examples\mini.exe -ArgumentList '8', $pm -RedirectStandardOutput mini.txt -PassThru -NoNewWindow
+          Start-Sleep 10
+          Add-Type -AssemblyName System.Drawing
+          $bmp = New-Object System.Drawing.Bitmap 640, 120
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+          $bmp.Save("$PWD\mini.png")
+          $p.WaitForExit(20000) | Out-Null
+          Get-Content mini.txt
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: mini-monitor
+          path: |
+            mini.png
+            mini.txt
       - name: Armar el instalador (.exe)
         run: npm run build
       - uses: actions/upload-artifact@v4
