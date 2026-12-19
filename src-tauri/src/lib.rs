@@ -24,6 +24,7 @@ mod escritorio;
 mod monitor;
 mod motores;
 mod optimizar;
+mod potencia;
 mod foco;
 mod modo_juego;
 mod historial;
@@ -92,6 +93,7 @@ pub fn run() {
                 });
             }
             acelerador::recuperar(app.handle());
+            foco::recuperar(); // v0.39: modo eficiencia que quedó puesto si REX se cerró de golpe
             descargas::usar_app(app.handle());
             if let Ok(d) = tauri::Manager::path(app).app_data_dir() {
                 motores::usar_carpeta(d);
@@ -181,6 +183,8 @@ pub fn run() {
             cheats::cheats_misiones,
             monitor::monitor_visible,
             optimizar::pc_analizar,
+            potencia::potencia_revisar,
+            potencia::potencia_volver_fabrica,
             optimizar::pc_optimizar,
             modo_juego::ram_liberar,
             modo_juego::apps_abiertas,
