@@ -11,28 +11,101 @@
   const avisar = m => { try { parent.postMessage(Object.assign({ rex: true, id: J.id }, m), "*"); } catch {} };
   window.REX_AVISAR = avisar;
 
-  /* ---- require de mentira (solo lo mínimo que piden los plugins) ---- */
+  /* ---- Node/NW.js de mentira: lo que piden los plugins hechos para PC ----
+     Pedido de Qol: general, para que corran los juegos parecidos sin arreglos uno por uno.
+     - fs lee los archivos del juego de verdad (pedido síncrono al servidor de REX) y lo que el
+       juego escribe queda en el teléfono (localStorage); readdirSync no puede listar: [].
+     - path, os, child_process, Buffer, process y global con lo que suelen usar los plugins. */
+  const norm = p => {
+    const abs = String(p).startsWith("/"), out = [];
+    String(p).split("/").forEach(s => { if (s === "..") out.pop(); else if (s && s !== ".") out.push(s); });
+    return (abs ? "/" : "") + out.join("/") || (abs ? "/" : ".");
+  };
   const path = {
-    sep: "/",
-    join: (...p) => p.filter(Boolean).join("/").replace(/\/+/g, "/"),
-    dirname: p => String(p).replace(/\/[^/]*$/, "") || ".",
-    basename: (p, ext) => { let b = String(p).split("/").pop(); if (ext && b.endsWith(ext)) b = b.slice(0, -ext.length); return b; },
-    extname: p => (String(p).match(/\.[^./]*$/) || [""])[0],
-    resolve: (...p) => path.join(...p),
+    sep: "/", delimiter: ":",
+    normalize: norm,
+    join: (...p) => norm(p.filter(x => x !== "" && x != null).join("/")),
+    resolve: (...p) => { let r = ""; p.forEach(x => { x = String(x); r = x.startsWith("/") ? x : r + "/" + x; }); return norm("/" + r); },
+    dirname: p => { const s = String(p).replace(/\/+$/, ""); const i = s.lastIndexOf("/"); return i < 0 ? "." : i === 0 ? "/" : s.slice(0, i); },
+    basename: (p, ext) => { let b = String(p).replace(/\/+$/, "").split("/").pop(); if (ext && b.endsWith(ext)) b = b.slice(0, -ext.length); return b; },
+    extname: p => (String(p).split("/").pop().match(/.(\.[^.]*)$/) || ["", ""])[1],
+    isAbsolute: p => String(p).startsWith("/"),
+    relative: (a, b) => { const x = norm(a).split("/").filter(Boolean), y = norm(b).split("/").filter(Boolean); let i = 0; while (i < x.length && x[i] === y[i]) i++; return [...x.slice(i).map(() => ".."), ...y.slice(i)].join("/"); },
+    parse: p => { const base = path.basename(p), ext = path.extname(p); return { root: String(p).startsWith("/") ? "/" : "", dir: path.dirname(p), base, ext, name: base.slice(0, base.length - ext.length) }; },
+    format: o => (o.dir ? o.dir + "/" : "") + (o.base || (o.name || "") + (o.ext || "")),
   };
+  path.posix = path;
+  const texto = new TextDecoder();
+  // Un "Buffer" sencillo: Uint8Array con toString("utf8" | "base64" | "binary").
+  const buf = u8 => {
+    u8.toString = enc => {
+      if (enc === "base64") { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+      if (enc === "binary" || enc === "latin1") { let s = ""; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return s; }
+      return texto.decode(u8);
+    };
+    return u8;
+  };
+  const Buffer = {
+    from: (x, enc) => {
+      if (typeof x !== "string") return buf(new Uint8Array(x.buffer ? x.buffer.slice(x.byteOffset || 0, (x.byteOffset || 0) + x.byteLength) : x));
+      if (enc === "base64") { const b = atob(x); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return buf(u); }
+      return buf(new TextEncoder().encode(x));
+    },
+    alloc: n => buf(new Uint8Array(n)),
+    isBuffer: x => x instanceof Uint8Array,
+    concat: l => { const u = new Uint8Array(l.reduce((t, x) => t + x.length, 0)); let o = 0; l.forEach(x => { u.set(x, o); o += x.length; }); return buf(u); },
+    byteLength: s => new TextEncoder().encode(String(s)).length,
+  };
+  // Ruta de PC → dirección del juego (process.cwd() es "/", así "/data/x.json" = data/x.json del juego).
+  const url = p => new URL(String(p).replace(/\\/g, "/").replace(/^file:\/+/, "/").replace(/^\/+/, "").replace(/^(\.\/)+/, ""), location.href).href;
+  const CLAVE = "rex.fs." + (J.id || "") + ":";
+  const escrito = p => { try { return localStorage.getItem(CLAVE + norm(p)); } catch { return null; } };
+  const sinArchivo = p => Object.assign(new Error("ENOENT: no such file or directory, open '" + p + "'"), { code: "ENOENT", errno: -2, path: p });
+  const visto = new Map();
+  const leer = (p, enc) => {
+    enc = typeof enc === "object" && enc ? enc.encoding : enc;
+    const w = escrito(p);
+    if (w !== null) { const b = Buffer.from(w, "base64"); return enc ? b.toString(enc) : b; }
+    const x = new XMLHttpRequest();
+    x.open("GET", url(p), false);
+    x.overrideMimeType("text/plain; charset=x-user-defined");
+    try { x.send(); } catch { throw sinArchivo(p); }
+    if (x.status !== 200) { visto.set(url(p), false); throw sinArchivo(p); }
+    const s = x.responseText, u = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i) & 0xff;
+    return enc ? buf(u).toString(enc) : buf(u);
+  };
+  const existe = p => {
+    if (escrito(p) !== null) return true;
+    const u = url(p);
+    if (!visto.has(u)) { const x = new XMLHttpRequest(); x.open("HEAD", u, false); try { x.send(); visto.set(u, x.status === 200); } catch { visto.set(u, false); } }
+    return visto.get(u);
+  };
+  const escribir = (p, d) => { try { localStorage.setItem(CLAVE + norm(p), (typeof d === "string" ? Buffer.from(d) : Buffer.from(d)).toString("base64")); } catch {} };
+  const cb = f => (...a) => { const c = typeof a[a.length - 1] === "function" ? a.pop() : null; let r, e = null; try { r = f(...a); } catch (x) { e = x; } if (c) setTimeout(() => c(e, r)); };
+  const pr = f => (...a) => new Promise((ok, mal) => { try { ok(f(...a)); } catch (e) { mal(e); } });
+  const stat = p => { if (!existe(p)) throw sinArchivo(p); return { isDirectory: () => false, isFile: () => true, size: 0, mtime: new Date(), mtimeMs: Date.now() }; };
+  const quitar = p => { try { localStorage.removeItem(CLAVE + norm(p)); } catch {} };
   const fs = {
-    existsSync: () => false,
-    readFileSync: () => { throw new Error("REX: este plugin pide leer archivos con NW.js"); },
-    writeFileSync: () => {},
-    mkdirSync: () => {},
-    readdirSync: () => [],
-    unlinkSync: () => {},
-    statSync: () => ({ isDirectory: () => false, isFile: () => false }),
+    existsSync: existe, readFileSync: leer, writeFileSync: escribir, appendFileSync: (p, d) => escribir(p, (escrito(p) !== null ? leer(p, "utf8") : "") + d),
+    mkdirSync() {}, readdirSync: () => [], unlinkSync: quitar, rmSync: quitar, statSync: stat, lstatSync: stat, accessSync: p => { stat(p); },
+    copyFileSync: (a, b) => escribir(b, leer(a)), renameSync: (a, b) => { escribir(b, leer(a)); quitar(a); },
+    exists: (p, c) => setTimeout(() => c(existe(p))),
+    constants: { F_OK: 0, R_OK: 4, W_OK: 2, X_OK: 1 },
   };
-  const ventana = { on() {}, close() {}, maximize() {}, enterFullscreen() {}, leaveFullscreen() {}, showDevTools() {}, focus() {}, setAlwaysOnTop() {} };
-  const nwgui = { Window: { get: () => ventana }, App: { quit() { avisar({ op: "salir" }); }, argv: [] }, Shell: { openExternal() {} } };
+  ["readFile", "writeFile", "appendFile", "mkdir", "readdir", "unlink", "stat", "lstat", "access", "copyFile", "rename"].forEach(n => { fs[n] = cb(fs[n + "Sync"]); });
+  fs.promises = {};
+  ["readFile", "writeFile", "appendFile", "mkdir", "readdir", "unlink", "stat", "lstat", "access", "copyFile", "rename"].forEach(n => { fs.promises[n] = pr(fs[n + "Sync"]); });
+  const ventana = { on() {}, removeListener() {}, close() {}, maximize() {}, minimize() {}, restore() {}, enterFullscreen() {}, leaveFullscreen() {}, toggleFullscreen() {}, showDevTools() {}, focus() {}, setAlwaysOnTop() {}, resizeTo() {}, moveTo() {}, isFullscreen: false, width: innerWidth, height: innerHeight, title: document.title };
+  const nwgui = { Window: { get: () => ventana, open() { return ventana; } }, App: { quit() { avisar({ op: "salir" }); }, closeAllWindows() { avisar({ op: "salir" }); }, argv: [], dataPath: "/", manifest: {} }, Shell: { openExternal() {}, openItem() {}, showItemInFolder() {} }, Menu: function () { return { append() {}, createMacBuiltin() {} }; }, MenuItem: function () { return {}; }, Clipboard: { get: () => ({ get: () => "", set() {} }) }, Screen: { Init() {}, screens: [], on() {} } };
+  const os = { platform: () => "android", type: () => "Linux", release: () => "", arch: () => "arm64", homedir: () => "/", tmpdir: () => "/tmp", hostname: () => "telefono", EOL: "\n", cpus: () => [], totalmem: () => (navigator.deviceMemory || 4) * 1073741824, freemem: () => 1073741824, userInfo: () => ({ username: "jugador", homedir: "/" }), networkInterfaces: () => ({}) };
+  const evento = () => ({ on() { return this; }, once() { return this; }, kill() {}, stdout: { on() {} }, stderr: { on() {} } });
+  const child_process = { exec: cb(() => ""), execFile: cb(() => ""), execSync: () => "", spawn: evento, fork: evento };
+  const MODULOS = { fs, path, os, child_process, "nw.gui": nwgui, buffer: { Buffer }, util: { format: (...a) => a.join(" "), inspect: x => JSON.stringify(x), promisify: f => (...a) => new Promise((ok, mal) => f(...a, (e, r) => (e ? mal(e) : ok(r)))) }, events: function () { return evento(); } };
+  ["fs", "path", "os", "child_process", "buffer", "util", "events"].forEach(n => { MODULOS["node:" + n] = MODULOS[n]; });
+  MODULOS["fs/promises"] = MODULOS["node:fs/promises"] = fs.promises;
   window.require = function (m) {
-    const r = { fs, path, "nw.gui": nwgui, os: { platform: () => "android", homedir: () => "/" }, child_process: { exec() {} } }[m];
+    const r = MODULOS[m];
     if (r) return r;
     // Archivos (./x.js) y Electron: fallar como Node. Tyrano hace try{$=require("./tyrano/libs/jquery…")}
     // y con {} perdía jQuery: ningún juego Tyrano arrancaba.
@@ -41,13 +114,18 @@
     return {};
   };
   window.nw = undefined;
-  // Plugins de RPG Maker que leen process.platform/env/mainModule: «process is not defined» y pantalla
-  // negra. Se da un process de mentira SOLO en MV/MZ, y Utils.isNwjs() se fuerza a false más abajo
-  // (si no, el juego se creería NW.js). Tyrano no: con process + require se cree NW.js.
+  // process, global y Buffer SOLO en MV/MZ: Utils.isNwjs() se fuerza a false más abajo (si no, el juego
+  // se creería NW.js). Tyrano y HTML no: con process + require se creen NW.js.
   const esRPG = /^rpgmaker-m[vz]$/.test(J.motor || "");
-  if (esRPG && typeof window.process === "undefined") {
-    window.process = { platform: "android", env: {}, argv: [], versions: {}, execPath: "/", mainModule: { filename: "/index.html" },
-      cwd: () => "/", on() {}, once() {}, exit() { avisar({ op: "salir" }); }, nextTick: (f, ...a) => queueMicrotask(() => f(...a)) };
+  if (esRPG) {
+    if (typeof window.process === "undefined") {
+      window.process = { platform: "android", env: {}, argv: [], versions: { node: "18.0.0" }, version: "v18.0.0", arch: "arm64", pid: 1, execPath: "/", mainModule: { filename: "/index.html" },
+        cwd: () => "/", on() {}, once() {}, off() {}, removeListener() {}, emit() {}, exit() { avisar({ op: "salir" }); }, memoryUsage: () => ({ rss: 0, heapUsed: 0, heapTotal: 0 }),
+        hrtime: Object.assign(t => { const n = performance.now(), s = Math.floor(n / 1000), ns = Math.floor((n % 1000) * 1e6); return t ? [s - t[0], ns - t[1]] : [s, ns]; }, { bigint: () => BigInt(Math.floor(performance.now() * 1e6)) }),
+        nextTick: (f, ...a) => queueMicrotask(() => f(...a)) };
+    }
+    if (typeof window.global === "undefined") window.global = window;
+    if (typeof window.Buffer === "undefined") window.Buffer = Buffer;
   }
 
   /* ---- velocidad: Ahorro (30 FPS), Equilibrado (60, por defecto) o Máximo (sin límite) ----
