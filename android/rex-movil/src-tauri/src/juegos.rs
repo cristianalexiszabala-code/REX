@@ -756,6 +756,10 @@ fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<V
     let ruta = percent_decode(req.uri().path());
     let mut partes = ruta.trim_start_matches('/').splitn(2, '/');
     let (id, rel) = (partes.next().unwrap_or(""), partes.next().unwrap_or("index.html"));
+    // Seguridad: un juego no puede pedir «../» (ni %2e%2e) para leer archivos de REX fuera de su carpeta.
+    if rel.contains('\\') || rel.contains(':') || rel.split('/').any(|c| c == "..") {
+        return respuesta(StatusCode::FORBIDDEN, "text/plain", vec![]);
+    }
     let mut g = estado.0.lock().unwrap();
     let Some(j) = g.as_mut().filter(|j| j.id == id) else {
         return respuesta(StatusCode::NOT_FOUND, "text/plain", b"juego no abierto".to_vec());

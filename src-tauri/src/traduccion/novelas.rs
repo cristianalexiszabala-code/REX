@@ -551,7 +551,7 @@ const SUELTA: &str = "unencrypted";
 const EXTRAER: &str = "extract-unencrypted.txt";
 /// version.dll de KirikiriTools 1.7 (arcusmaximus, MIT). GitHub no publica su huella:
 /// esta es la del archivo bajado el 2026-12-19.
-const KIRIKIRI_DLL: (&str, &str) = (
+pub(crate) const KIRIKIRI_DLL: (&str, &str) = (
     "https://github.com/arcusmaximus/KirikiriTools/releases/download/1.7/version.dll",
     "52745037818beb55ef3c3006342658080b652f81fc652020780904ed2cf358d2",
 );

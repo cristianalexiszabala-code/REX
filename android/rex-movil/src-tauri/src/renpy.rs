@@ -113,11 +113,12 @@ pub fn indice_rpa(f: &mut fs::File) -> Result<Vec<(String, u64, u64, Vec<u8>)>, 
             continue;
         }
         let mut comp = vec![];
-        if f.seek(SeekFrom::Start(desde)).and_then(|_| f.read_to_end(&mut comp)).is_err() {
+        // Con tope: un candidato equivocado (3.2) o un .rpa dañado no llena la memoria del teléfono.
+        if f.seek(SeekFrom::Start(desde)).and_then(|_| (&mut *f).take(256 << 20).read_to_end(&mut comp)).is_err() {
             continue;
         }
         let mut crudo = vec![];
-        if flate2::read::ZlibDecoder::new(&comp[..]).read_to_end(&mut crudo).is_err() {
+        if flate2::read::ZlibDecoder::new(&comp[..]).take(512 << 20).read_to_end(&mut crudo).is_err() {
             continue;
         }
         let Ok(v) = serde_pickle::value_from_slice(&crudo, serde_pickle::DeOptions::new().replace_unresolved_globals()) else { continue };

@@ -75,6 +75,10 @@ const REGLAS_TEXTO: &[Regla] = &[
     Regla { nivel: "amarillo", ext: &["js"], buscar: &["child_process", "https.get(", ".exe"], que: "Plugin que baja un programa de internet y lo abre", porque: "Un plugin de RPG Maker normal no descarga ni abre programas." },
     Regla { nivel: "amarillo", ext: &["js"], buscar: &["eval(atob("], que: "Plugin con código escondido", porque: "Ejecuta texto codificado en base64: así se esconde código malicioso." },
     Regla { nivel: "amarillo", ext: &["js"], buscar: &["new function(", "atob("], que: "Plugin con código escondido", porque: "Crea código a partir de texto codificado." },
+    // Cualquier motor con scripts: PowerShell escondido que baja o ejecuta algo.
+    Regla { nivel: "rojo", ext: &["py", "rpy", "js"], buscar: &["powershell", "-enc"], que: "Script que abre PowerShell con una orden codificada", porque: "Un juego no necesita PowerShell; «-enc» esconde lo que hace. Es típico de malware." },
+    Regla { nivel: "rojo", ext: &["py", "rpy", "js"], buscar: &["powershell", "downloadstring"], que: "Script que abre PowerShell para bajar algo de internet", porque: "Así se instalan programas maliciosos sin que lo veas." },
+    Regla { nivel: "amarillo", ext: &["js"], buscar: &["child_process", "powershell"], que: "Plugin que abre PowerShell", porque: "Un plugin de RPG Maker normal no abre PowerShell." },
     Regla { nivel: "amarillo", ext: &["json"], buscar: &["node-remote"], que: "Configuración que deja a páginas de internet usar el PC", porque: "«node-remote» da a una web acceso a tus archivos a través del juego." },
 ];
 
@@ -88,6 +92,12 @@ fn mod_conocido(dir: &Path) -> Option<&'static str> {
     if hay("UE4SS-settings.ini") || hay("UE4SS.dll") || hay("ue4ss") { return Some("UE4SS"); }
     if fs::read_dir(dir).ok()?.flatten().any(|e| e.file_name().to_string_lossy().to_lowercase().starts_with("specialk")) { return Some("Special K"); }
     None
+}
+
+/// ¿Es una DLL que puso el propio REX (KirikiriTools, huella fija)? Entonces no se avisa.
+fn es_de_rex(p: &Path) -> bool {
+    fs::metadata(p).is_ok_and(|m| m.len() < 8 << 20)
+        && fs::read(p).is_ok_and(|b| Sha256::digest(&b).iter().map(|x| format!("{x:02x}")).collect::<String>() == crate::traduccion::novelas::KIRIKIRI_DLL.1)
 }
 
 fn ext_de(p: &Path) -> String {
@@ -162,6 +172,10 @@ pub fn analizar(carpeta: &Path, mut avance: impl FnMut(usize)) -> Informe {
                     }
                 }
             }
+            // Letras invisibles que dan la vuelta al nombre («foto‮gpj.exe» se ve como «fotoexe.jpg»).
+            if nombre.contains(['\u{202e}', '\u{202d}', '\u{200f}', '\u{2066}', '\u{2067}', '\u{2068}']) {
+                nuevo(&mut h, "rojo", "Nombre con letras invisibles que lo dan la vuelta", "Se usa para que un programa parezca una imagen o un documento.", rel(carpeta, &p));
+            }
             // Ren'Py: archivo .rpa que no empieza como uno de verdad.
             if ext == "rpa" {
                 let mut cab = [0u8; 7];
@@ -200,7 +214,7 @@ pub fn analizar(carpeta: &Path, mut avance: impl FnMut(usize)) -> Informe {
         if mod_conocido(d).is_some() || d.join("REX_Menu.js").exists() { continue; }
         for dll in DLL_PROXY {
             let p = d.join(dll);
-            if p.exists() {
+            if p.exists() && !es_de_rex(&p) {
                 nuevo(&mut h, "amarillo", &format!("«{dll}» junto al juego"), "Windows la carga en lugar de la del sistema. La usan algunos mods, pero también el malware para colarse.", rel(carpeta, &p));
             }
         }
@@ -385,6 +399,19 @@ mod pruebas {
         assert_eq!(i.hallazgos.iter().filter(|h| h.nivel == "rojo").count(), 2, "{:?}", i.hallazgos);
         // Solo avisa: los archivos siguen ahí.
         assert!(d.join("prueba.bat").exists() && d.join("foto.jpg.exe").exists());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn nombre_al_reves_y_powershell_escondido() {
+        let d = carpeta("rtlo");
+        fs::write(d.join("foto\u{202e}gpj.exe"), b"MZ").unwrap();
+        fs::write(d.join("inicio.py"), b"import os\nos.system('powershell -enc AAAA')").unwrap();
+        let i = analizar(&d, |_| {});
+        let ques: Vec<&str> = i.hallazgos.iter().map(|h| h.que.as_str()).collect();
+        assert!(ques.iter().any(|q| q.contains("letras invisibles")), "{ques:?}");
+        assert!(ques.iter().any(|q| q.contains("PowerShell")), "{ques:?}");
+        assert_eq!(i.nivel, "rojo");
         let _ = fs::remove_dir_all(&d);
     }
 
