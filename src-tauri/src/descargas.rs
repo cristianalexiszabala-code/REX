@@ -72,6 +72,8 @@ pub fn en_curso(id: &str) -> bool {
 /// Espacio libre en el disco de `ruta` (None si no se sabe).
 fn libre(ruta: &Path) -> Option<u64> {
     let ruta = ruta.canonicalize().ok()?;
+    // En Windows canonicalize da «\\?\D:\…», que no empieza por el punto de montaje «D:\».
+    let ruta = PathBuf::from(ruta.to_string_lossy().trim_start_matches(r"\\?\").to_string());
     let discos = sysinfo::Disks::new_with_refreshed_list().ok()?;
     discos
         .iter()
