@@ -47,6 +47,21 @@ pub fn ayudante_admin() -> Option<i32> {
     admin::desde_args()
 }
 
+/// `--jugar <id>` (lo pone REX en las apps de Moonlight): abre el juego con su perfil del
+/// acelerador, como «Abrir en el PC» del celular (sin pedir administrador). true si lo había.
+fn jugar_desde_args(app: &tauri::AppHandle, args: &[String]) -> bool {
+    let Some(id) = args.iter().position(|a| a == "--jugar").and_then(|i| args.get(i + 1)).cloned() else {
+        return false;
+    };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = acelerador::juego_lanzar_movil(app, id).await {
+            registro::anotar("aviso", &format!("--jugar: {e}"));
+        }
+    });
+    true
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Versión portable recién actualizada: espera a que la vieja termine de cerrarse,
@@ -55,7 +70,11 @@ pub fn run() {
         std::thread::sleep(std::time::Duration::from_secs(3));
     }
     // Debe ser el primer plugin. Un segundo REX no arranca: muestra la ventana del primero.
-    let b = tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    let b = tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+        // CAZU v0.38.3: Moonlight abre «REX --jugar <id>»: el juego pasa por el acelerador.
+        if jugar_desde_args(app, &args) {
+            return;
+        }
         if let Some(w) = tauri::Manager::get_webview_window(app, "main") {
             let _ = w.show();
             let _ = w.unminimize();
@@ -84,6 +103,8 @@ pub fn run() {
             if let Ok(d) = tauri::Manager::path(app).app_log_dir() {
                 registro::iniciar(d);
             }
+            let args: Vec<String> = std::env::args().collect();
+            jugar_desde_args(app.handle(), &args);
             // Seguro: si la página tardara o fallara, la ventana se muestra igual a los 4 s.
             if let Some(v) = tauri::Manager::get_webview_window(app, "main") {
                 std::thread::spawn(move || {

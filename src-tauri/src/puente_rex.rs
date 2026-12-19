@@ -516,7 +516,7 @@ pub async fn streaming_sincronizar(app: AppHandle) -> Result<String, String> {
             std::fs::write(&p, bytes).ok()?;
             Some(p)
         });
-        lista.push((g.nombre.clone(), exe, g.carpeta.clone(), portada));
+        lista.push((g.id.clone(), g.nombre.clone(), exe, g.carpeta.clone(), portada));
     }
     streaming::sincronizar(lista).await
 }

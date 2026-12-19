@@ -353,20 +353,30 @@ pub async fn cancelar(pedido: String) -> Result<String, String> {
 }
 
 /// Pone en Moonlight los juegos de REX que aún no están (con su portada si es PNG).
-/// `juegos`: (nombre, exe, carpeta, portada PNG en disco).
-pub async fn sincronizar(juegos: Vec<(String, String, String, Option<PathBuf>)>) -> Result<String, String> {
+/// `juegos`: (id, nombre, exe, carpeta, portada PNG en disco).
+/// CAZU v0.38.3: el juego se abre con «REX --jugar <id>» para que pase por el acelerador
+/// (modo rendimiento); las apps viejas que abrían el .exe directo se cambian.
+pub async fn sincronizar(juegos: Vec<(String, String, String, String, Option<PathBuf>)>) -> Result<String, String> {
     let actuales = api(reqwest::Method::GET, "/api/apps", None, Duration::from_secs(10)).await?;
-    let ya: std::collections::HashSet<String> =
-        actuales["apps"].as_array().into_iter().flatten().filter_map(|a| a["name"].as_str().map(|s| s.to_lowercase())).collect();
+    let ya: Vec<(String, String)> = actuales["apps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|a| Some((a["name"].as_str()?.to_lowercase(), a["cmd"].as_str().unwrap_or("").to_string())))
+        .collect();
+    let rex = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut n = 0;
-    for (nombre, exe, carpeta, portada) in juegos {
-        if ya.contains(&nombre.to_lowercase()) {
-            continue;
-        }
+    for (id, nombre, exe, carpeta, portada) in juegos {
+        let cmd = format!("\"{}\" --jugar {id}", rex.display());
+        let index = match ya.iter().position(|(n, _)| *n == nombre.to_lowercase()) {
+            Some(i) if ya[i].1 == format!("\"{exe}\"") => i as i64,
+            Some(_) => continue,
+            None => -1,
+        };
         let mut app = json!({
-            "name": nombre, "output": "", "index": -1,
+            "name": nombre, "output": "", "index": index,
             "exclude-global-prep-cmd": false, "elevated": false, "auto-detach": true, "wait-all": true,
-            "exit-timeout": 5, "prep-cmd": [], "detached": [], "cmd": format!("\"{exe}\""), "working-dir": carpeta,
+            "exit-timeout": 5, "prep-cmd": [], "detached": [], "cmd": cmd, "working-dir": carpeta,
         });
         if let Some(p) = portada {
             app["image-path"] = json!(p.to_string_lossy());
@@ -374,5 +384,5 @@ pub async fn sincronizar(juegos: Vec<(String, String, String, Option<PathBuf>)>)
         api(reqwest::Method::POST, "/api/apps", Some(app), Duration::from_secs(10)).await?;
         n += 1;
     }
-    Ok(if n == 0 { "Tus juegos ya estaban en Moonlight.".into() } else { format!("{n} juego(s) agregados a Moonlight.") })
+    Ok(if n == 0 { "Tus juegos ya estaban en Moonlight.".into() } else { format!("{n} juego(s) agregados o actualizados en Moonlight (ahora se abren con REX).") })
 }
