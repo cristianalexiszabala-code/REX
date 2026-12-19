@@ -4,6 +4,7 @@
 pub mod perfiles;
 pub mod misiones;
 pub mod rpgmaker;
+pub mod unity;
 
 use rpgmaker::{Cambios, Estado};
 use serde::Serialize;
@@ -24,13 +25,24 @@ pub struct ListaGuardados {
     /// "rpgmaker" (editor completo) o "ficha" (perfil de un juego concreto)
     tipo: String,
     motor: String,
+    /// "unity" si el juego es Unity: la interfaz ofrece también el menú de trucos en vivo.
+    familia: String,
     carpeta: String,
     guardados: Vec<Guardado>,
 }
 
 fn save_de(carpeta: &str) -> Result<(std::path::PathBuf, rpgmaker::Version), String> {
     rpgmaker::carpeta_save(Path::new(carpeta)).ok_or_else(|| {
-        "No encontré guardados de RPG Maker MV/MZ en este juego. Juega y guarda al menos una vez. (Los paquetes de otros motores llegan pronto.)".to_string()
+        let motor = crate::motores::detectar(Path::new(carpeta))
+            .ok()
+            .and_then(|d| d.resultados.into_iter().next())
+            .map(|r| r.motor);
+        match motor {
+            Some(m) if !m.starts_with("RPG Maker") => format!(
+                "Este juego es {m}. REX todavía no sabe editar sus guardados (hoy edita RPG Maker MV/MZ y Unity). Para cambiar dinero o vida mientras juegas, usa el menú de trucos en vivo."
+            ),
+            _ => "No encontré guardados de RPG Maker MV/MZ en este juego. Juega y guarda al menos una vez.".to_string(),
+        }
     })
 }
 
@@ -46,6 +58,7 @@ fn ruta_guardado(save: &Path, archivo: &str) -> Result<std::path::PathBuf, Strin
 enum Paquete {
     RpgMaker(std::path::PathBuf, rpgmaker::Version),
     Perfil(std::path::PathBuf, perfiles::Perfil),
+    Unity(unity::Juego),
 }
 
 fn paquete(carpeta: &str) -> Result<Paquete, String> {
@@ -58,6 +71,9 @@ fn paquete(carpeta: &str) -> Result<Paquete, String> {
             ));
         }
         return Ok(Paquete::Perfil(dir, p));
+    }
+    if let Some(j) = unity::detectar(Path::new(carpeta)) {
+        return Ok(Paquete::Unity(j));
     }
     save_de(carpeta).map(|(s, v)| Paquete::RpgMaker(s, v))
 }
@@ -74,6 +90,15 @@ fn fecha_de(m: &fs::Metadata) -> u64 {
 pub fn cheats_listar(carpeta: String) -> Result<ListaGuardados, String> {
     let (save, v) = match paquete(&carpeta)? {
         Paquete::RpgMaker(s, v) => (s, v),
+        Paquete::Unity(j) => {
+            return Ok(ListaGuardados {
+                tipo: "ficha".into(),
+                motor: format!("Unity · {}", j.producto),
+                familia: "unity".into(),
+                carpeta: j.donde(),
+                guardados: unity::listar(&j),
+            });
+        }
         Paquete::Perfil(dir, p) => {
             let mut guardados: Vec<Guardado> = fs::read_dir(&dir)
                 .map_err(|e| e.to_string())?
@@ -102,6 +127,7 @@ pub fn cheats_listar(carpeta: String) -> Result<ListaGuardados, String> {
             return Ok(ListaGuardados {
                 tipo: "ficha".into(),
                 motor: p.nombre().into(),
+                familia: if p == perfiles::Perfil::PriceForFreedom { "unity" } else { "otro" }.into(),
                 carpeta: dir.display().to_string(),
                 guardados,
             });
@@ -141,6 +167,7 @@ pub fn cheats_listar(carpeta: String) -> Result<ListaGuardados, String> {
     guardados.sort_by(|a, b| b.fecha.cmp(&a.fecha));
     Ok(ListaGuardados {
         tipo: "rpgmaker".into(),
+        familia: "rpgmaker".into(),
         motor: format!(
             "RPG Maker {}",
             if v == rpgmaker::Version::Mz {
@@ -293,12 +320,15 @@ fn reemplazar(tmp: &Path, ruta: &Path) -> Result<(), String> {
 fn perfil_de(carpeta: &str) -> Result<(std::path::PathBuf, perfiles::Perfil), String> {
     match paquete(carpeta)? {
         Paquete::Perfil(d, p) => Ok((d, p)),
-        _ => Err("Este juego usa el editor de RPG Maker".into()),
+        _ => Err("Este juego no tiene un perfil propio en REX".into()),
     }
 }
 
 /// Ficha del perfil de un juego concreto (Planet Lust, Price for Freedom…).
 pub fn cheats_ficha_sync(carpeta: String, archivo: String) -> Result<perfiles::Ficha, String> {
+    if let Paquete::Unity(j) = paquete(&carpeta)? {
+        return unity::ficha(&j, &archivo);
+    }
     let (dir, p) = perfil_de(&carpeta)?;
     let ruta = ruta_guardado(&dir, &archivo)?;
     perfiles::leer(p, &fs::read(&ruta).map_err(|e| e.to_string())?, dir.parent())
@@ -310,6 +340,17 @@ pub fn cheats_ficha_guardar_sync(
     archivo: String,
     cambios: std::collections::HashMap<String, f64>,
 ) -> Result<Resultado, String> {
+    if let Paquete::Unity(j) = paquete(&carpeta)? {
+        let (hecho, copia, ruta) = unity::guardar(&j, &archivo, &cambios)?;
+        if let Some(r) = &ruta {
+            anotar_cheat(&app, &carpeta, &archivo, r, &copia, &hecho);
+        }
+        return Ok(Resultado {
+            cambios: hecho,
+            copia: copia.file_name().unwrap().to_string_lossy().into_owned(),
+            aviso: aviso_juego(&carpeta),
+        });
+    }
     let (dir, p) = perfil_de(&carpeta)?;
     let ruta = ruta_guardado(&dir, &archivo)?;
     let bytes = fs::read(&ruta).map_err(|e| e.to_string())?;
@@ -335,6 +376,7 @@ pub fn cheats_deshacer(app: tauri::AppHandle, carpeta: String, archivo: String) 
     let save = match paquete(&carpeta)? {
         Paquete::RpgMaker(s, _) => s,
         Paquete::Perfil(d, _) => d,
+        Paquete::Unity(j) => return unity::deshacer(&j, &archivo),
     };
     let ruta = ruta_guardado(&save, &archivo)?;
     let c = rpgmaker::ultima_copia(&save, &archivo).ok_or("No hay copias de este guardado")?;
