@@ -41,6 +41,14 @@
     return {};
   };
   window.nw = undefined;
+  // Plugins de RPG Maker que leen process.platform/env/mainModule: «process is not defined» y pantalla
+  // negra. Se da un process de mentira SOLO en MV/MZ, y Utils.isNwjs() se fuerza a false más abajo
+  // (si no, el juego se creería NW.js). Tyrano no: con process + require se cree NW.js.
+  const esRPG = /^rpgmaker-m[vz]$/.test(J.motor || "");
+  if (esRPG && typeof window.process === "undefined") {
+    window.process = { platform: "android", env: {}, argv: [], versions: {}, execPath: "/", mainModule: { filename: "/index.html" },
+      cwd: () => "/", on() {}, once() {}, exit() { avisar({ op: "salir" }); }, nextTick: (f, ...a) => queueMicrotask(() => f(...a)) };
+  }
 
   /* ---- velocidad: Ahorro (30 FPS), Equilibrado (60, por defecto) o Máximo (sin límite) ----
      Los teléfonos de 90/120 Hz dibujan el juego hasta 2 veces más de lo que hace falta.
@@ -136,16 +144,17 @@
      MV pone sus scripts en index.html, pero MZ los carga desde main.js uno por uno.
      Escuchamos cada script que termina de cargar (antes que el propio juego) y
      enganchamos justo cuando aparecen StorageManager / SceneManager. */
-  let finListo = !window.REX_FIN, menuListo = !window.REX_MENU;
+  let finListo = !window.REX_FIN, menuListo = !window.REX_MENU, utilsListo = !esRPG;
   const correr = (f, que) => { try { f(); } catch (e) { avisar({ op: "error", texto: "REX " + que + ": " + (e && e.message || e) }); } };
   const revisar = () => {
     // Ojo: el navegador ya trae un "StorageManager" propio; el de RPG Maker tiene isLocalMode.
     if (!finListo && window.StorageManager && typeof window.StorageManager.isLocalMode === "function") { finListo = true; correr(window.REX_FIN, "partidas"); }
     if (!menuListo && window.SceneManager && window.Game_Player && document.body) { menuListo = true; correr(window.REX_MENU, "menú"); }
-    if (finListo && menuListo) document.removeEventListener("load", alCargar, true);
+    if (!utilsListo && window.Utils && typeof window.Utils.isNwjs === "function") { utilsListo = true; window.Utils.isNwjs = () => false; }
+    if (finListo && menuListo && utilsListo) document.removeEventListener("load", alCargar, true);
   };
   const alCargar = e => { if (e.target && e.target.tagName === "SCRIPT") revisar(); };
-  if (!finListo || !menuListo) {
+  if (!finListo || !menuListo || !utilsListo) {
     document.addEventListener("load", alCargar, true);
     addEventListener("load", revisar);
   }
