@@ -72,6 +72,12 @@ pub fn en_curso(id: &str) -> bool {
 /// Espacio libre en el disco de `ruta` (None si no se sabe).
 fn libre(ruta: &Path) -> Option<u64> {
     let ruta = ruta.canonicalize().ok()?;
+    // En Windows canonicalize da «\\?\C:\…» y los discos son «C:\»: sin quitarlo nunca coincide.
+    #[cfg(windows)]
+    let ruta = match ruta.to_string_lossy().strip_prefix(r"\\?\") {
+        Some(s) => std::path::PathBuf::from(s),
+        None => ruta.clone(),
+    };
     let discos = sysinfo::Disks::new_with_refreshed_list().ok()?;
     discos
         .iter()
