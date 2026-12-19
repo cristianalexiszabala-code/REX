@@ -9,6 +9,9 @@
   "use strict";
   const J = window.REX_JUEGO || {};
   const avisar = m => { try { parent.postMessage(Object.assign({ rex: true, id: J.id }, m), "*"); } catch {} };
+  // El juego no debe llenar el historial: si lo hace, «atrás» de Android se queda dentro del juego
+  // y nunca llega a REX (no se podía salir). pushState pasa a ser replaceState.
+  try { if (parent !== self) history.pushState = function (d, t, u) { return history.replaceState(d, t, u); }; } catch {}
   window.REX_AVISAR = avisar;
 
   /* ---- Node/NW.js de mentira: lo que piden los plugins hechos para PC ----

@@ -18,8 +18,22 @@ canvas{width:100%!important;height:100%!important;display:block;object-fit:conta
 (async () => {
   const $ = id => document.getElementById(id);
   const decir = (t, nota) => { $("texto").textContent = t; $("nota").textContent = nota || ""; $("estado").hidden = !t; };
-  const salir = () => { try { history.length > 1 ? history.back() : location.replace("about:blank"); } catch (e) {} };
-  $("salir").onclick = () => { if (confirm("¿Salir del juego? Guarda antes en el juego si no lo has hecho.")) salir(); };
+  // Vuelve a REX: atrás normal y, si no pasa nada en 0,7 s (juego colgado o sin historial), va directo
+  // a la dirección de REX que llega en ?volver=. Nunca a about:blank (dejaba la pantalla en blanco).
+  const volver = new URLSearchParams(location.search).get("volver");
+  const salir = () => {
+    try { if (history.length > 1) history.back(); } catch (e) {}
+    setTimeout(() => { if (volver && /^(https?|tauri):/.test(volver)) location.replace(volver); }, 700);
+  };
+  // Sin confirm() nativo (en el APK a veces no aparece y nunca sale): se toca ✕ dos veces.
+  let primerToque = 0;
+  $("salir").onclick = () => {
+    if (Date.now() - primerToque < 2500) return salir();
+    primerToque = Date.now();
+    $("salir").style.opacity = 1; $("salir").textContent = "¿Salir?";
+    $("salir").style.width = "auto"; $("salir").style.padding = "0 12px"; $("salir").style.borderRadius = "19px";
+    setTimeout(() => { if (Date.now() - primerToque >= 2500) { $("salir").removeAttribute("style"); $("salir").textContent = "✕"; } }, 2600);
+  };
   try {
     if (!self.crossOriginIsolated) throw new Error("este teléfono no deja usar memoria compartida (falta aislamiento COOP/COEP). Actualiza «Android System WebView» en Google Play.");
     const info = await fetch("__rex/xp.json").then(r => r.json()).catch(() => ({}));
