@@ -24,6 +24,10 @@ fn main() {
         "core:window:allow-hide",
         "core:window:allow-minimize",
         "core:window:allow-start-dragging",
+        // Mini monitor encima del juego (rex-escritorio.js) y aviso al irse a la bandeja.
+        "core:window:allow-destroy",
+        "core:webview:allow-create-webview-window",
+        "notification:default",
     ]
     .iter()
     .map(|s| s.to_string())
