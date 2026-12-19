@@ -376,6 +376,24 @@ function hoja(html, alElegir) {
 }
 
 /* ---------------- ver el juego (Sunshine en el PC + Moonlight aquí) ---------------- */
+// Mando táctil + burbuja de REX ENCIMA de Moonlight (servicio Kotlin RexCapa). Los botones van
+// por UDP directo al PC (mando.rs): ~120 veces por segundo, casi sin retraso.
+async function jugarConMando() {
+  const inv = (c, a) => TAURI.core.invoke(c, a);
+  if (!(await inv("capa_permiso").catch(() => false))) {
+    return hoja(`<h2>🎮 Mando de REX encima de Moonlight</h2>
+      <p class="ayuda">Para poner el mando y la burbuja ⚡ encima de Moonlight, Android pide un permiso: <b>«Mostrar sobre otras apps»</b>.</p>
+      <p class="ayuda">Toca el botón, busca <b>REX</b>, enciéndelo y vuelve aquí. REX solo lo usa para el mando.</p>
+      <button class="b primario ancho" data-a="permiso">Dar el permiso</button>`, a => { if (a === "permiso") inv("capa_pedir_permiso").catch(e => aviso(String(e), true)); });
+  }
+  let m;
+  try { m = await invoke("mando_abrir", {}); }
+  catch (e) { return aviso(String(e), true); }
+  try { await inv("capa_abrir", { base: PC.base, llave: PC.llave, puerto: m.puerto, clave: m.clave, salida: m.salida }); }
+  catch (e) { return aviso("No pude poner el mando: " + e, true); }
+  aviso(m.salida === "teclado" ? "🎮 Mando listo (el PC lo usa como teclado)" : "🎮 Mando listo");
+  abrirMoonlight();
+}
 const abrirMoonlight = () => {
   // iPhone: Moonlight está en la App Store (se abre con el abridor de Tauri o en Safari).
   if (EN_IOS) {
@@ -466,8 +484,10 @@ $("#btnVer").onclick = async () => {
     <b>4.</b> En el PC, REX te pide ese PIN solo: escríbelo allí y listo.</p>
     <p class="ayuda">¿Falla o pide el PIN otra vez? En el PC toca «No dejar», y en Moonlight toca el PC de nuevo.</p>`}
     <button class="b ${ya ? "primario" : ""} ancho" data-a="ml">${ya ? "▶ Abrir Moonlight y elegir juego" : "Abrir / instalar Moonlight"}</button>
+    ${ya && TAURI && !EN_IOS ? `<button class="b primario ancho" data-a="mando">🎮 Jugar con Moonlight + mando de REX</button>` : ""}
     <p class="ayuda">Tus juegos de REX aparecen en Moonlight con su portada. Truco: juega en la tele y deja el teléfono en <b>Trucos</b>.</p>`, async a => {
     if (a === "ml") abrirMoonlight();
+    if (a === "mando") jugarConMando();
   });
   // Copiar no cierra la hoja.
   const d = document.querySelector("dialog.hoja:last-of-type");

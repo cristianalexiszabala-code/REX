@@ -44,7 +44,16 @@ if ($t -notmatch 'android.hardware.camera.any') {
 if ($t -notmatch 'com.limelight') {
   $t = $t -replace '(<application)', "<queries><package android:name=`"com.limelight`" /></queries>`n    `$1"
 }
+# 5) Mando de REX encima de Moonlight (kotlin/RexCapa.kt): ventana superpuesta + servicio en primer plano.
+if ($t -notmatch 'SYSTEM_ALERT_WINDOW') {
+  $t = $t -replace '(<application)', "<uses-permission android:name=`"android.permission.SYSTEM_ALERT_WINDOW`" />`n    <uses-permission android:name=`"android.permission.FOREGROUND_SERVICE`" />`n    <uses-permission android:name=`"android.permission.FOREGROUND_SERVICE_SPECIAL_USE`" />`n    <uses-permission android:name=`"android.permission.VIBRATE`" />`n    `$1"
+}
+if ($t -notmatch 'RexCapa') {
+  $t = $t -replace '(</application>)', "    <service android:name=`"com.cazu.rex.movil.RexCapa`" android:exported=`"false`" android:foregroundServiceType=`"specialUse`">`n            <property android:name=`"android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE`" android:value=`"Mando tactil de REX encima de Moonlight`" />`n        </service>`n    `$1"
+}
 [IO.File]::WriteAllText($man, $t)
+$act = Get-ChildItem (Join-Path $gen "app/src/main/java") -Recurse -Filter MainActivity.kt | Select-Object -First 1
+Copy-Item (Join-Path $PSScriptRoot "kotlin/RexCapa.kt") (Join-Path $act.DirectoryName "RexCapa.kt") -Force
 
 $draw = Join-Path $gen "app/src/main/res/drawable"
 New-Item -ItemType Directory -Force $draw | Out-Null
