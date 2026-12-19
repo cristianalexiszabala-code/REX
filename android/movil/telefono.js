@@ -70,17 +70,22 @@
     if (aMano) { if (btn.disabled) return; btn.disabled = true; aviso("Buscando versión nueva…"); }
     try {
       const mia = await inv("plugin:app|version");
-      const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(8000) });
+      // Varias versiones, no solo «latest»: recién publicada, una versión pasa unos minutos sin el APK
+      // (GitHub lo está armando) y antes eso hacía decir «Tienes la última versión» aunque hubiera otra más nueva con APK.
+      const r = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=5`, { headers: { Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(8000) });
       if (!r.ok) throw r.status;
       localStorage.setItem("rex.act.ultima", Date.now()); // solo si GitHub respondió
-      const rel = await r.json();
       // iPhone: no se instala desde aquí (se re-firma con Sideloadly/AltStore); se abre la página de la versión.
       const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-      const apk = (rel.assets || []).find(a => (ios ? /\.ipa$/i : /\.apk$/i).test(a.name));
+      const tipo = ios ? /\.ipa$/i : /\.apk$/i;
+      const lista = (await r.json()).filter(x => !x.draft && !x.prerelease);
+      const rel = lista.find(x => (x.assets || []).some(a => tipo.test(a.name))) || {};
+      const armando = lista[0] && lista[0] !== rel && masNueva(lista[0].tag_name, mia) ? lista[0].tag_name : "";
+      const apk = (rel.assets || []).find(a => tipo.test(a.name));
       if (apk && ios) apk.browser_download_url = rel.html_url;
       const saltada = localStorage.getItem("rex.act.luego");
       if (!apk || !masNueva(rel.tag_name, mia) || (!aMano && saltada === rel.tag_name)) {
-        if (aMano) aviso(`Tienes la última versión (${mia}).`);
+        if (aMano) aviso(armando ? `REX ${armando} se está preparando en GitHub. Prueba otra vez en unos minutos.` : `Tienes la última versión (${mia}).`);
         return;
       }
       $("#actTitulo").textContent = `REX ${rel.tag_name} ya está lista (tienes ${mia})`;
