@@ -108,7 +108,7 @@ impl Juego {
             Juego::Tyrano(Tyrano::Carpeta { juego, .. }) => juego.join(RESPALDO).join("scenario").is_dir(),
             Juego::Tyrano(Tyrano::Nw(nw)) => nw.with_file_name(RESPALDO).join("package.nw").is_file(),
             Juego::Tyrano(Tyrano::Asar(a)) => a.with_file_name("app").join(MARCA).is_file(),
-            Juego::Kirikiri(k) => k.juego.join(MARCA).is_file(),
+            Juego::Kirikiri(k) => k.juego.join(MARCA).is_file() || k.juego.join(RESPALDO).join(KRKR).join(PUESTO).is_file(),
         }
     }
 
@@ -151,14 +151,7 @@ impl Juego {
             Juego::Tyrano(Tyrano::Asar(a)) => {
                 fs::remove_dir_all(a.with_file_name("app")).map_err(|e| format!("No pude borrar resources/app: {e} (¿el juego está abierto?)"))?;
             }
-            Juego::Kirikiri(k) => {
-                let nombre = fs::read_to_string(k.juego.join(MARCA)).unwrap_or_default();
-                let nombre = nombre.lines().next().unwrap_or("").trim();
-                if nombre.to_lowercase().starts_with("patch") && nombre.to_lowercase().ends_with(".xp3") {
-                    let _ = fs::remove_file(k.juego.join(nombre));
-                }
-                fs::remove_file(k.juego.join(MARCA)).map_err(|e| e.to_string())?;
-            }
+            Juego::Kirikiri(k) => k.deshacer()?,
         }
         Ok(())
     }
@@ -394,9 +387,10 @@ impl Kirikiri {
         v.into_iter().map(|x| x.1).collect()
     }
 
-    fn guiones(&self) -> Result<Vec<(String, String)>, String> {
-        let mut mapa: BTreeMap<String, String> = BTreeMap::new();
-        let (mut vistos, mut cifrados) = (0, 0);
+    /// Lee todos los guiones: de los .xp3 (en claro, «revueltos» FE FE o con XOR de un byte)
+    /// y de la carpeta «unencrypted» que llena la version.dll de KirikiriTools.
+    fn leer(&self) -> Lectura {
+        let mut l = Lectura::default();
         for a in self.archivos() {
             let Ok(mut x) = xp3::Xp3::abrir(&a) else { continue };
             for i in 0..x.entradas.len() {
@@ -404,46 +398,184 @@ impl Kirikiri {
                 if !es_ks(&nombre) {
                     continue;
                 }
-                vistos += 1;
+                l.vistos += 1;
                 let base = nombre.rsplit('/').next().unwrap_or(&nombre).to_string();
-                // Cifrado = no se pudo leer como texto. Texto que no parece guion no cuenta como cifrado.
-                match x.leer(i).ok().and_then(|b| kag::decodificar(&b)) {
-                    Some(t) if !x.entradas[i].cifrado => {
-                        if kag::parece_guion(&t) {
-                            mapa.insert(base, t);
-                        }
+                let crudo = x.leer(i).unwrap_or_default();
+                // La marca «protegido» del .xp3 no dice si está cifrado: manda si se puede leer.
+                match kag::decodificar(&crudo).filter(|t| kag::parece_guion(t)) {
+                    Some(t) => {
+                        l.mapa.insert(base, t);
                     }
-                    _ => cifrados += 1,
+                    None => match probar_xor(&crudo) {
+                        Some(t) => {
+                            l.xor += 1;
+                            l.mapa.insert(base, t);
+                        }
+                        None => l.cifrados += 1,
+                    },
                 }
             }
         }
-        if mapa.is_empty() {
-            return Err(if cifrados > 0 {
-                format!("Este Kirikiri tiene {cifrados} de sus {vistos} guiones cifrados: REX aún no puede leerlos (hace falta la llave del juego).")
+        let suelta = self.juego.join(SUELTA);
+        for rel in ks_de(&suelta) {
+            let res = self.juego.join(RESPALDO).join(KRKR).join(SUELTA).join(&rel);
+            let ruta = if res.is_file() { res } else { suelta.join(&rel) };
+            if let Some(t) = fs::read(&ruta).ok().and_then(|b| kag::decodificar(&b)).filter(|t| kag::parece_guion(t)) {
+                l.mapa.insert(format!("{SUELTA}/{rel}"), t);
+            }
+        }
+        l
+    }
+
+    fn guiones(&self) -> Result<Vec<(String, String)>, String> {
+        let l = self.leer();
+        if l.mapa.is_empty() {
+            return Err(if self.juego.join(EXTRAER).is_file() {
+                "Aún no hay guiones extraídos. Abre el juego y avanza un rato (cada escena que veas se guarda en la carpeta «unencrypted»), ciérralo y vuelve a Analizar.".into()
+            } else if l.cifrados > 0 {
+                format!("Este Kirikiri tiene {} de sus {} guiones cifrados con la llave del juego. Pulsa Analizar y acepta poner la herramienta de KirikiriTools.", l.cifrados, l.vistos)
             } else {
                 "No encontré guiones .ks dentro de los .xp3 de este juego (puede ser Kirikiri Z con guiones .scn, que REX aún no lee).".into()
             });
         }
-        Ok(mapa.into_iter().collect())
+        Ok(l.mapa.into_iter().collect())
+    }
+
+    /// ¿Hace falta la version.dll de KirikiriTools? Some(true) = además hay que extraer los
+    /// guiones jugando (cifrado que REX no sabe quitar). None = no hace falta o ya está.
+    pub fn necesita_ayuda(&self) -> Option<bool> {
+        let l = self.leer();
+        let sin_leer = l.mapa.is_empty() && l.cifrados > 0;
+        if l.xor == 0 && !sin_leer {
+            return None;
+        }
+        let dll = self.juego.join("version.dll").is_file();
+        let extraer = sin_leer && !self.juego.join(EXTRAER).is_file();
+        (!dll || extraer).then_some(sin_leer)
+    }
+
+    /// Pone la version.dll de KirikiriTools 1.7 (MIT, huella fija) y, si hace falta, el aviso
+    /// para extraer los guiones mientras se juega. Lo anota para que «Deshacer» lo quite.
+    pub fn poner_ayuda(&self, extraer: bool) -> Result<(), String> {
+        let dir = self.juego.join(RESPALDO).join(KRKR);
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let mut puesto = fs::read_to_string(dir.join(PUESTO)).unwrap_or_default();
+        let dll = self.juego.join("version.dll");
+        if !dll.is_file() {
+            use sha2::{Digest, Sha256};
+            let datos = tauri::async_runtime::block_on(crate::descargas::a_memoria("krkr-version-dll", "KirikiriTools", KIRIKIRI_DLL.0))?;
+            let huella: String = Sha256::digest(&datos).iter().map(|x| format!("{x:02x}")).collect();
+            if huella != KIRIKIRI_DLL.1 {
+                return Err("La descarga de KirikiriTools no coincide con la huella conocida (dañada o cambiada). No la usé.".into());
+            }
+            escribir(&dll, &datos)?;
+            puesto.push_str("version.dll\n");
+        }
+        if extraer && !self.juego.join(EXTRAER).is_file() {
+            escribir(&self.juego.join(EXTRAER), b"REX: extraer guiones mientras juegas\n")?;
+            puesto.push_str(EXTRAER);
+            puesto.push('\n');
+        }
+        escribir(&dir.join(PUESTO), puesto.as_bytes())
     }
 
     fn poner(&self, nuevos: Vec<(String, String)>) -> Result<(), String> {
-        let actual = fs::read_to_string(self.juego.join(MARCA)).unwrap_or_default().lines().next().unwrap_or("").trim().to_string();
-        let nombre = if actual.is_empty() {
-            // Kirikiri carga patch.xp3, patch2.xp3, patch3.xp3… seguidos: el siguiente libre.
-            if !self.juego.join("patch.xp3").exists() {
-                "patch.xp3".to_string()
-            } else {
-                (2..100).map(|i| format!("patch{i}.xp3")).find(|n| !self.juego.join(n).exists()).ok_or("Hay demasiados patchN.xp3")?
+        // Los guiones de «unencrypted» se cambian ahí mismo (con copia del extraído).
+        let (sueltos, nuevos): (Vec<_>, Vec<_>) = nuevos.into_iter().partition(|(n, _)| n.starts_with(&format!("{SUELTA}/")));
+        for (n, t) in sueltos {
+            let rel = &n[SUELTA.len() + 1..];
+            let (o, res) = (self.juego.join(SUELTA).join(rel), self.juego.join(RESPALDO).join(KRKR).join(SUELTA).join(rel));
+            if !res.is_file() {
+                fs::create_dir_all(res.parent().unwrap()).map_err(|e| e.to_string())?;
+                fs::copy(&o, &res).map_err(|e| format!("No pude guardar el original de {rel}: {e}"))?;
             }
-        } else {
+            escribir(&o, &kag::utf16_bom(&t))?;
+        }
+        let actual = fs::read_to_string(self.juego.join(MARCA)).unwrap_or_default().lines().next().unwrap_or("").trim().to_string();
+        let nombre = if nuevos.is_empty() || actual.to_lowercase().starts_with("patch") {
             actual
+        } else if !self.juego.join("patch.xp3").exists() {
+            // Kirikiri carga patch.xp3, patch2.xp3, patch3.xp3… seguidos: el siguiente libre.
+            "patch.xp3".to_string()
+        } else {
+            (2..100).map(|i| format!("patch{i}.xp3")).find(|n| !self.juego.join(n).exists()).ok_or("Hay demasiados patchN.xp3")?
         };
-        let archivos: Vec<(String, Vec<u8>)> = nuevos.into_iter().map(|(n, s)| (n, kag::utf16_bom(&s))).collect();
-        xp3::escribir(&self.juego.join(&nombre), &archivos)?;
+        if !nuevos.is_empty() {
+            let archivos: Vec<(String, Vec<u8>)> = nuevos.into_iter().map(|(n, s)| (n, kag::utf16_bom(&s))).collect();
+            // Con la version.dll puesta, huellas en 0 para que el juego no intente descifrarlos.
+            let huella = !self.juego.join("version.dll").is_file();
+            xp3::escribir_con(&self.juego.join(&nombre), &archivos, huella)?;
+        }
+        let nombre = if nombre.is_empty() { "-".to_string() } else { nombre };
         fs::write(self.juego.join(MARCA), format!("{nombre}\nParche de traducción creado por REX. Deshacer lo borra.\n"))
             .map_err(|e| format!("No pude escribir en la carpeta del juego: {e}"))
     }
+
+    fn deshacer(&self) -> Result<(), String> {
+        let nombre = fs::read_to_string(self.juego.join(MARCA)).unwrap_or_default();
+        let nombre = nombre.lines().next().unwrap_or("").trim();
+        if nombre.to_lowercase().starts_with("patch") && nombre.to_lowercase().ends_with(".xp3") {
+            let _ = fs::remove_file(self.juego.join(nombre));
+        }
+        let _ = fs::remove_file(self.juego.join(MARCA));
+        let dir = self.juego.join(RESPALDO).join(KRKR);
+        let res = dir.join(SUELTA);
+        for rel in ks_de(&res) {
+            fs::copy(res.join(&rel), self.juego.join(SUELTA).join(&rel)).map_err(|e| format!("No pude devolver {rel}: {e} (¿el juego está abierto?)"))?;
+        }
+        // Solo se quita lo que puso REX (la carpeta «unencrypted» extraída se deja).
+        for n in fs::read_to_string(dir.join(PUESTO)).unwrap_or_default().lines() {
+            if n == "version.dll" || n == EXTRAER {
+                fs::remove_file(self.juego.join(n)).map_err(|e| format!("No pude quitar {n}: {e} (¿el juego está abierto?)"))?;
+            }
+        }
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir(self.juego.join(RESPALDO));
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct Lectura {
+    mapa: BTreeMap<String, String>,
+    vistos: usize,
+    /// Guiones que no se pudieron leer.
+    cifrados: usize,
+    /// Guiones leídos quitando un XOR de un byte (el juego necesita la version.dll).
+    xor: usize,
+}
+
+const KRKR: &str = "kirikiri";
+const PUESTO: &str = "puesto_por_rex.txt";
+const SUELTA: &str = "unencrypted";
+const EXTRAER: &str = "extract-unencrypted.txt";
+/// version.dll de KirikiriTools 1.7 (arcusmaximus, MIT). GitHub no publica su huella:
+/// esta es la del archivo bajado el 2026-12-19.
+const KIRIKIRI_DLL: (&str, &str) = (
+    "https://github.com/arcusmaximus/KirikiriTools/releases/download/1.7/version.dll",
+    "52745037818beb55ef3c3006342658080b652f81fc652020780904ed2cf358d2",
+);
+
+/// Muchos Kirikiri cifran cada archivo con un XOR de un byte (cambia según el archivo).
+/// Se prueban los 255 y vale solo si sale un guion con etiquetas.
+fn probar_xor(crudo: &[u8]) -> Option<String> {
+    if crudo.len() < 16 {
+        return None;
+    }
+    let muestra = &crudo[..crudo.len().min(512)];
+    for k in 1..=255u8 {
+        let m: Vec<u8> = muestra.iter().map(|b| b ^ k).collect();
+        let bom = m.starts_with(&[0xFF, 0xFE]) || m.starts_with(&[0xFE, 0xFE]) || m.starts_with(&[0xEF, 0xBB, 0xBF]);
+        let raros = m.iter().filter(|&&c| c < 0x20 && !matches!(c, b'\n' | b'\r' | b'\t')).count();
+        if !bom && (raros * 20 > m.len() || !m.iter().any(|&c| matches!(c, b'[' | b'@' | b'*'))) {
+            continue;
+        }
+        let todo: Vec<u8> = crudo.iter().map(|b| b ^ k).collect();
+        if let Some(t) = kag::decodificar(&todo).filter(|t| kag::parece_guion(t) && t.contains('[') && t.contains(']')) {
+            return Some(t);
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -555,6 +687,54 @@ mod pruebas {
         assert!(!d.join("patch3.xp3").exists());
         j.deshacer().unwrap();
         assert!(!d.join("patch2.xp3").exists() && d.join("patch.xp3").exists());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn kirikiri_cifrado_con_xor() {
+        let d = tmp("krkr_xor");
+        let guion = kag::utf16_bom("*start\n「こんにちは」[p]\n");
+        let cifrado: Vec<u8> = guion.iter().map(|b| b ^ 0x5A).collect();
+        xp3::escribir(&d.join("data.xp3"), &[("scenario/first.ks".into(), cifrado)]).unwrap();
+        let Juego::Kirikiri(k) = detectar(&d).unwrap() else { panic!() };
+        assert_eq!(k.necesita_ayuda(), Some(false));
+        fs::write(d.join("version.dll"), b"MZ").unwrap(); // como si ya estuviera puesta
+        assert_eq!(k.necesita_ayuda(), None);
+        let j = detectar(&d).unwrap();
+        assert_eq!(j.textos().unwrap(), ["「こんにちは」[p]"]);
+        j.aplicar(&|_| Some("«Hola»[p]".into())).unwrap();
+        // Con version.dll el parche va con huellas en 0 (marca de Xp3Pack).
+        let b = fs::read(d.join("patch.xp3")).unwrap();
+        let i = b.windows(4).rposition(|w| w == b"adlr").unwrap();
+        assert_eq!(&b[i + 12..i + 16], &[0, 0, 0, 0]);
+        j.deshacer().unwrap();
+        assert!(!d.join("patch.xp3").exists() && d.join("version.dll").exists()); // no la puso REX
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn kirikiri_guiones_extraidos() {
+        let d = tmp("krkr_ext");
+        let basura: Vec<u8> = (0..400u32).map(|i| (i * 7919 % 251) as u8).collect();
+        xp3::escribir(&d.join("data.xp3"), &[("scenario/first.ks".into(), basura)]).unwrap();
+        let Juego::Kirikiri(k) = detectar(&d).unwrap() else { panic!() };
+        assert_eq!(k.necesita_ayuda(), Some(true));
+        fs::write(d.join("version.dll"), b"MZ").unwrap();
+        fs::write(d.join(EXTRAER), b"").unwrap();
+        fs::create_dir_all(d.join(RESPALDO).join(KRKR)).unwrap();
+        fs::write(d.join(RESPALDO).join(KRKR).join(PUESTO), format!("version.dll\n{EXTRAER}\n")).unwrap();
+        assert_eq!(k.necesita_ayuda(), None);
+        let j = detectar(&d).unwrap();
+        assert!(j.textos().unwrap_err().contains("avanza"));
+        fs::create_dir_all(d.join(SUELTA).join("scenario")).unwrap();
+        fs::write(d.join(SUELTA).join("scenario/first.ks"), kag::utf16_bom("*a\nGood morning[p]\n")).unwrap();
+        assert_eq!(j.textos().unwrap(), ["Good morning[p]"]);
+        j.aplicar(&|_| Some("Buenos días[p]".into())).unwrap();
+        assert!(kag::decodificar(&fs::read(d.join(SUELTA).join("scenario/first.ks")).unwrap()).unwrap().contains("Buenos días"));
+        assert_eq!(j.textos().unwrap(), ["Good morning[p]"]); // lee el original guardado
+        j.deshacer().unwrap();
+        assert!(kag::decodificar(&fs::read(d.join(SUELTA).join("scenario/first.ks")).unwrap()).unwrap().contains("Good morning"));
+        assert!(!d.join("version.dll").exists() && !d.join(EXTRAER).exists() && !d.join(RESPALDO).exists());
         let _ = fs::remove_dir_all(&d);
     }
 }

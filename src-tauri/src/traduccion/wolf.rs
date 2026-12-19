@@ -1,12 +1,17 @@
 //! Wolf RPG Editor (ウディタ): mensajes (código 101) y opciones (código 102) de los mapas
-//! (Data/MapData/*.mps) y de los eventos comunes (Data/BasicData/CommonEvent.dat).
-//! Necesita la carpeta Data/ desempacada: si el juego solo trae Data.wolf, se avisa.
+//! (Data/MapData/*.mps) y de los eventos comunes (Data/BasicData/CommonEvent.dat); textos
+//! puestos en variables (122) y textos en pantalla (150 tipo texto); y la base de datos
+//! (DataBase/CDataBase .project + .dat: nombres y descripciones de objetos, menús…).
+//! Los textos que los eventos comparan o usan como nombre (condiciones, DB por nombre…)
+//! no se tocan, para no romper la lógica del juego.
+//! Si el juego solo trae Data.wolf, REX lo desempaca con UberWolfCli (MIT) si el usuario acepta.
 //! Formato tomado de wolftrans (Elizagamedev) y wolfrpg-map-parser 0.6 (MIT, solo lectura);
 //! aquí se escribe a mano: solo se cambian las cadenas de esos dos comandos y el resto del
 //! archivo se copia tal cual, byte a byte. Si un archivo no se entiende entero, no se toca.
 //! Respaldo: <juego>/REX_original/wolf/ (siempre se traduce desde ahí).
 //! CAZU
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -14,6 +19,13 @@ use encoding_rs::SHIFT_JIS;
 
 pub const CARPETA_RESPALDO: &str = "REX_original";
 const SUB: &str = "wolf";
+/// Los .wolf apartados tras desempacar (y la lista de carpetas que creó UberWolf).
+const EMPACADO: &str = "wolf_empacado";
+/// UberWolfCli 0.6.4 (Sinflower, MIT): huella fija, la misma que publica GitHub.
+const UBERWOLF: (&str, &str) = (
+    "https://github.com/Sinflower/UberWolf/releases/download/v0.6.4/UberWolfCli.exe",
+    "0c9645733ae9544df11ee0c859a7f2cb51aa547d5d13f7935cb480bdab96fb3a",
+);
 
 pub struct Juego {
     /// Carpeta del juego (la que tiene Data/).
@@ -38,6 +50,8 @@ pub fn detectar(carpeta: &Path) -> Option<Juego> {
 struct Hueco {
     ini: usize,
     fin: usize,
+    /// Diálogo (101/102): siempre se traduce. Si no, solo si ningún evento usa ese texto.
+    dialogo: bool,
 }
 
 struct Lector<'a> {
@@ -79,10 +93,11 @@ impl<'a> Lector<'a> {
             return Err(format!("texto roto en el byte {ini}"));
         }
         self.p += n;
-        Ok(Hueco { ini, fin: self.p })
+        Ok(Hueco { ini, fin: self.p, dialogo: false })
     }
-    /// Lista de comandos de evento; guarda los textos de 101 y 102.
-    fn comandos(&mut self, huecos: &mut Vec<Hueco>) -> R<()> {
+    /// Lista de comandos de evento. En `huecos` van los textos que se ven (101, 102, 122 y
+    /// 150 de tipo texto); en `otros`, los que el juego usa como dato (para protegerlos).
+    fn comandos(&mut self, huecos: &mut Vec<Hueco>, otros: &mut Vec<Hueco>) -> R<()> {
         let n = self.int()?;
         if n > 1_000_000 {
             return Err("demasiados comandos".into());
@@ -93,13 +108,19 @@ impl<'a> Lector<'a> {
                 return Err(format!("comando sin código en el byte {}", self.p));
             }
             let cid = self.int()?;
-            self.saltar((argc as usize - 1) * 4)?;
+            let a0 = if argc > 1 { self.int()? } else { 0 };
+            self.saltar((argc as usize).saturating_sub(2) * 4)?;
             let _sangria = self.byte()?;
             let nc = self.byte()?;
             for i in 0..nc {
                 let h = self.cadena()?;
-                if (cid == 101 && i == 0) || cid == 102 {
-                    huecos.push(h);
+                match cid {
+                    101 | 102 if cid == 102 || i == 0 => huecos.push(Hueco { dialogo: true, ..h }),
+                    // 122 = poner texto en variable; 150 = imagen, tipo 2 = texto en pantalla.
+                    122 if i == 0 => huecos.push(h),
+                    150 if i == 0 && argc > 1 && (a0 >> 4) & 7 == 2 => huecos.push(h),
+                    103 | 106 => {} // comentarios y mensajes de depuración
+                    _ => otros.push(h),
                 }
             }
             match self.byte()? {
@@ -128,18 +149,38 @@ impl<'a> Lector<'a> {
 
 const FIRMA_MAPA: &[u8] = b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00WOLFM\x00\x00\x00\x00\x00";
 const FIRMA_COMUNES: &[u8] = b"\x00W\x00\x00OL\x00FC\x00";
+const FIRMA_BASE: &[u8] = b"\x00W\x00\x00OL\x00FM\x00";
+/// Bases de datos que se traducen (SysDatabase no: guarda fuentes y rutas del sistema).
+const BASES: [&str; 2] = ["DataBase", "CDataBase"];
+
+/// Huecos que se ven y huecos que el juego usa como dato.
+type Huecos = (Vec<Hueco>, Vec<Hueco>);
+
+/// Firma al inicio; en Wolf 3 con UTF-8 el byte `utf8` vale 0x55 en vez de 0.
+fn firma(l: &mut Lector, f: &[u8], utf8: usize) -> bool {
+    let ok = l.b.get(..f.len()).is_some_and(|x| x.iter().zip(f).enumerate().all(|(i, (a, b))| a == b || (i == utf8 && *a == 0x55)));
+    if ok {
+        l.p = f.len();
+    }
+    ok
+}
 
 /// Textos de un .mps.
-fn huecos_mapa(b: &[u8]) -> R<Vec<Hueco>> {
+fn huecos_mapa(b: &[u8]) -> R<Huecos> {
     let mut l = Lector { b, p: 0 };
-    l.esperar(FIRMA_MAPA).map_err(|_| "no es un mapa de Wolf (o está cifrado)".to_string())?;
+    if !firma(&mut l, FIRMA_MAPA, 16) {
+        return Err("no es un mapa de Wolf (o está cifrado)".into());
+    }
+    if b.get(20).is_some_and(|&v| v >= 0x65) {
+        return Err("mapa comprimido de Wolf 3.5 (REX aún no lo lee)".into());
+    }
     l.saltar(5)?;
     l.cadena()?;
     let _tileset = l.int()?;
     let (an, al) = (l.int()? as usize, l.int()? as usize);
     let _eventos = l.int()?;
     l.saltar(an.checked_mul(al).and_then(|x| x.checked_mul(12)).ok_or("mapa enorme")?)?;
-    let mut v = Vec::new();
+    let (mut v, mut o) = (Vec::new(), Vec::new());
     loop {
         match l.byte()? {
             0x6F => {
@@ -156,7 +197,7 @@ fn huecos_mapa(b: &[u8]) -> R<Vec<Hueco>> {
                             l.cadena()?; // gráfico
                             l.saltar(4 + 37 + 4 + 1 + 1)?;
                             l.ruta()?;
-                            l.comandos(&mut v)?;
+                            l.comandos(&mut v, &mut o)?;
                             l.esperar(&[3, 0, 0, 0])?;
                             l.saltar(3)?;
                             l.esperar(&[0x7A])?;
@@ -166,42 +207,45 @@ fn huecos_mapa(b: &[u8]) -> R<Vec<Hueco>> {
                     }
                 }
             }
-            0x66 => return Ok(v),
+            0x66 => return Ok((v, o)),
             x => return Err(format!("evento raro ({x:#x}) en el byte {}", l.p)),
         }
     }
 }
 
 /// Cabecera + nombre + comandos de un evento común que empieza en `p`.
-fn evento_comun(b: &[u8], p: usize, v: &mut Vec<Hueco>) -> R<usize> {
+fn evento_comun(b: &[u8], p: usize, v: &mut Vec<Hueco>, o: &mut Vec<Hueco>) -> R<usize> {
     let mut l = Lector { b, p };
     l.esperar(&[0x8E])?;
     l.saltar(4 + 1 + 4 + 4 + 1 + 1)?;
     l.cadena()?;
-    l.comandos(v)?;
+    l.comandos(v, o)?;
     Ok(l.p)
 }
 
 /// Textos de CommonEvent.dat. Solo se leen las listas de comandos: cada evento se busca por
 /// su marca 0x8E + número, y vale solo si sus comandos se leen enteros.
-fn huecos_comunes(b: &[u8]) -> R<Vec<Hueco>> {
+fn huecos_comunes(b: &[u8]) -> R<Huecos> {
     if b.first() != Some(&0) {
         return Err("CommonEvent.dat está cifrado".into());
     }
     let mut l = Lector { b, p: 0 };
-    l.esperar(FIRMA_COMUNES).map_err(|_| "no es un CommonEvent.dat de Wolf".to_string())?;
+    if !firma(&mut l, FIRMA_COMUNES, 6) {
+        return Err("no es un CommonEvent.dat de Wolf".into());
+    }
     l.saltar(1)?;
     let n = l.int()?;
-    let mut v = Vec::new();
+    let (mut v, mut o) = (Vec::new(), Vec::new());
     let mut p = l.p;
     for id in 0..n {
         let marca = [&[0x8E][..], &id.to_le_bytes()].concat();
         let mut hallado = None;
         let mut q = p;
         while let Some(i) = b[q..].windows(5).position(|w| w == marca.as_slice()) {
-            let mut tmp = Vec::new();
-            if let Ok(fin) = evento_comun(b, q + i, &mut tmp) {
+            let (mut tmp, mut tmo) = (Vec::new(), Vec::new());
+            if let Ok(fin) = evento_comun(b, q + i, &mut tmp, &mut tmo) {
                 v.extend(tmp);
+                o.extend(tmo);
                 hallado = Some(fin);
                 break;
             }
@@ -209,7 +253,7 @@ fn huecos_comunes(b: &[u8]) -> R<Vec<Hueco>> {
         }
         p = hallado.ok_or(format!("no encontré el evento común {id}"))?;
     }
-    Ok(v)
+    Ok((v, o))
 }
 
 /// Todos los archivos con textos (rutas relativas a la raíz del juego).
@@ -218,6 +262,13 @@ fn archivos(raiz: &Path) -> Vec<PathBuf> {
     let ce = Path::new("Data/BasicData/CommonEvent.dat");
     if raiz.join(ce).is_file() {
         v.push(ce.to_path_buf());
+    }
+    for base in BASES {
+        let (p, d) = (Path::new("Data/BasicData").join(format!("{base}.project")), Path::new("Data/BasicData").join(format!("{base}.dat")));
+        if raiz.join(&p).is_file() && raiz.join(&d).is_file() {
+            v.push(p);
+            v.push(d);
+        }
     }
     if let Ok(d) = fs::read_dir(raiz.join("Data/MapData")) {
         let mut m: Vec<PathBuf> = d
@@ -231,11 +282,107 @@ fn archivos(raiz: &Path) -> Vec<PathBuf> {
     v
 }
 
-fn huecos(rel: &Path, b: &[u8]) -> R<Vec<Hueco>> {
-    if rel.extension().is_some_and(|e| e.eq_ignore_ascii_case("dat")) {
-        huecos_comunes(b)
-    } else {
-        huecos_mapa(b)
+/// .project de una base de datos: (campos, datos) de cada tipo y los nombres de los datos.
+/// Formato según UberWolf (Database.hpp, MIT). Debe leerse entero o no se toca.
+fn proyecto(b: &[u8]) -> R<(Vec<(usize, usize)>, Vec<Hueco>)> {
+    let mut l = Lector { b, p: 0 };
+    let tope = |n: u32| if n > 100_000 { Err("cantidad absurda (¿cifrado?)".to_string()) } else { Ok(n as usize) };
+    let n = tope(l.int()?)?;
+    let (mut tipos, mut v) = (Vec::new(), Vec::new());
+    for _ in 0..n {
+        l.cadena()?; // nombre del tipo
+        let nf = tope(l.int()?)?;
+        for _ in 0..nf {
+            l.cadena()?;
+        }
+        let nd = tope(l.int()?)?;
+        for _ in 0..nd {
+            v.push(l.cadena()?);
+        }
+        l.cadena()?; // descripción
+        let lista = tope(l.int()?)?;
+        l.saltar(lista.max(nf))?;
+        for _ in 0..tope(l.int()?)? {
+            l.cadena()?;
+        }
+        for _ in 0..tope(l.int()?)? {
+            for _ in 0..tope(l.int()?)? {
+                l.cadena()?;
+            }
+        }
+        for _ in 0..tope(l.int()?)? {
+            let m = tope(l.int()?)?;
+            l.saltar(m * 4)?;
+        }
+        let m = tope(l.int()?)?;
+        l.saltar(m * 4)?;
+        tipos.push((nf, nd));
+    }
+    if l.p != b.len() {
+        return Err("el .project tiene datos de más".into());
+    }
+    Ok((tipos, v))
+}
+
+/// Valores de texto de un DataBase.dat / CDataBase.dat (necesita su .project).
+fn huecos_base(b: &[u8], tipos: &[(usize, usize)]) -> R<Huecos> {
+    if b.first() != Some(&0) {
+        return Err("base de datos cifrada".into());
+    }
+    let mut l = Lector { b, p: 0 };
+    if !firma(&mut l, FIRMA_BASE, 6) {
+        return Err("no es una base de datos de Wolf".into());
+    }
+    let ver = l.byte()?;
+    if ver == 0xC4 {
+        return Err("base de datos comprimida de Wolf 3.5 (REX aún no la lee)".into());
+    }
+    if l.int()? as usize != tipos.len() {
+        return Err("no coincide con su .project".into());
+    }
+    let (mut v, mut o) = (Vec::new(), Vec::new());
+    for &(nf, nd) in tipos {
+        l.esperar(&[0xFE, 0xFF, 0xFF, 0xFF])?;
+        let extra = l.int()?;
+        let campos = l.int()? as usize;
+        if campos > nf {
+            return Err("más campos que en el .project".into());
+        }
+        if extra == 0x1D4C0 {
+            o.push(l.cadena()?);
+        }
+        let mut textos = 0;
+        for _ in 0..campos {
+            if l.int()? >= 0x7D0 {
+                textos += 1;
+            }
+        }
+        let datos = (l.int()? as usize).min(nd);
+        for _ in 0..datos {
+            l.saltar((campos - textos) * 4)?;
+            for _ in 0..textos {
+                v.push(l.cadena()?);
+            }
+        }
+    }
+    if l.byte()? != ver || l.p != b.len() {
+        return Err("final de la base de datos inesperado".into());
+    }
+    Ok((v, o))
+}
+
+fn es_base(rel: &Path) -> bool {
+    rel.extension().is_some_and(|e| e.eq_ignore_ascii_case("dat"))
+        && rel.file_stem().is_some_and(|n| BASES.iter().any(|b| n.eq_ignore_ascii_case(b)))
+}
+
+fn huecos(rel: &Path, b: &[u8], proy: Option<&[u8]>) -> R<Huecos> {
+    let ext = rel.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    match ext.as_str() {
+        "project" => proyecto(b).map(|(_, v)| (v, Vec::new())),
+        "dat" if es_base(rel) => huecos_base(b, &proyecto(proy.ok_or("falta su .project")?)?.0),
+        "dat" => huecos_comunes(b),
+        _ => huecos_mapa(b),
     }
 }
 
@@ -265,18 +412,121 @@ fn traducible(t: &str) -> bool {
     t.chars().any(char::is_alphabetic) && !super::filtro::parece_codigo(t.trim())
 }
 
+/// Ruta o nombre de archivo («Picture/a.png», «se_01.ogg»): nunca se traduce.
+fn parece_archivo(t: &str) -> bool {
+    let t = t.trim();
+    let ext = t.rsplit_once('.').is_some_and(|(a, e)| !a.is_empty() && (2..=4).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric()));
+    !t.contains(' ') && (ext || t.contains('/') || t.contains('\\'))
+}
+
+/// ¿Se traduce este texto? Los diálogos siempre; lo demás, si no es archivo ni lo usa un evento.
+fn vale(h: &Hueco, t: &str, prot: &HashSet<String>) -> bool {
+    traducible(t) && (h.dialogo || (!parece_archivo(t) && !prot.contains(t)))
+}
+
+/// Un archivo leído: (huecos con su texto, textos que el juego usa como dato, ¿UTF-8?).
+type Leido = (Vec<(Hueco, String)>, Vec<String>, bool);
+
 /// Resultado de leer un archivo: textos y huecos (o por qué no se pudo).
-fn textos_de(b: &[u8], rel: &Path) -> R<(Vec<(Hueco, String)>, bool)> {
-    let hs = huecos(rel, b)?;
-    let utf8 = es_utf8(b, &hs);
-    Ok((hs.into_iter().map(|h| (h, leer(b, h, utf8))).collect(), utf8))
+fn textos_de(b: &[u8], rel: &Path, proy: Option<&[u8]>) -> R<Leido> {
+    let (hs, os) = huecos(rel, b, proy)?;
+    let todos: Vec<Hueco> = hs.iter().chain(&os).copied().collect();
+    // Marca de UTF-8 de Wolf 3 en la firma (0x55); si no hay firma, se adivina.
+    let ext = rel.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let marca = match ext.as_str() {
+        "dat" => b.get(6) == Some(&0x55),
+        "mps" => b.get(16) == Some(&0x55),
+        _ => false,
+    };
+    let utf8 = marca || es_utf8(b, &todos);
+    Ok((hs.into_iter().map(|h| (h, leer(b, h, utf8))).collect(), os.into_iter().map(|h| leer(b, h, utf8)).collect(), utf8))
 }
 
 impl Juego {
     fn data_suelta(&self) -> R<()> {
         if archivos(&self.raiz).is_empty() {
-            return Err("Este juego de Wolf RPG trae sus datos empacados (Data.wolf). REX necesita la carpeta Data/ suelta: desempácala con una herramienta como UberWolf o WolfDec, deja la carpeta Data/ junto al .exe, aparta Data.wolf y vuelve a elegir el juego.".into());
+            return Err("Este juego de Wolf RPG trae sus datos empacados (Data.wolf). Pulsa Analizar y acepta «Desempacar» para que REX lo haga con UberWolf.".into());
         }
+        Ok(())
+    }
+
+    /// Solo trae archivos .wolf, sin la carpeta Data/ suelta.
+    pub fn empacado(&self) -> bool {
+        archivos(&self.raiz).is_empty() && !self.paquetes().is_empty()
+    }
+
+    /// Los .wolf del juego (relativos a la raíz): Data.wolf o Data/*.wolf.
+    fn paquetes(&self) -> Vec<PathBuf> {
+        let mut v = Vec::new();
+        for dir in [PathBuf::new(), PathBuf::from("Data")] {
+            for e in fs::read_dir(self.raiz.join(&dir)).into_iter().flatten().flatten() {
+                if e.file_name().to_string_lossy().to_lowercase().ends_with(".wolf") && e.path().is_file() {
+                    v.push(dir.join(e.file_name()));
+                }
+            }
+        }
+        v.sort();
+        v
+    }
+
+    /// Carpetas en la raíz y en Data/ (para saber cuáles creó UberWolf).
+    fn carpetas(&self) -> HashSet<PathBuf> {
+        let mut v = HashSet::new();
+        for dir in [PathBuf::new(), PathBuf::from("Data")] {
+            for e in fs::read_dir(self.raiz.join(&dir)).into_iter().flatten().flatten() {
+                if e.path().is_dir() {
+                    v.insert(dir.join(e.file_name()));
+                }
+            }
+        }
+        v
+    }
+
+    /// Desempaca los .wolf con UberWolfCli (solo con permiso del usuario) y los aparta en
+    /// REX_original/wolf_empacado para que el juego use la carpeta Data/ suelta.
+    pub fn desempacar(&self) -> R<()> {
+        if !cfg!(windows) {
+            return Err("Desempacar Data.wolf solo funciona en Windows (UberWolf es un programa de Windows).".into());
+        }
+        use sha2::{Digest, Sha256};
+        let datos = tauri::async_runtime::block_on(crate::descargas::a_memoria("wolf-uberwolf", "UberWolfCli", UBERWOLF.0))?;
+        let huella: String = Sha256::digest(&datos).iter().map(|x| format!("{x:02x}")).collect();
+        if huella != UBERWOLF.1 {
+            return Err("La descarga de UberWolfCli no coincide con la huella conocida (dañada o cambiada). No la usé.".into());
+        }
+        let dir = std::env::temp_dir().join("rex_uberwolf");
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let exe = dir.join("UberWolfCli.exe");
+        fs::write(&exe, &datos).map_err(|e| format!("No pude guardar UberWolfCli: {e}"))?;
+        let antes = self.carpetas();
+        let objetivo = ["Game.exe", "GamePro.exe"].iter().map(|n| self.raiz.join(n)).find(|p| p.is_file()).unwrap_or_else(|| {
+            let d = self.raiz.join("Data");
+            if d.is_dir() { d } else { self.raiz.join("Data.wolf") }
+        });
+        super::consola("Wolf RPG: desempacando con UberWolf (puede tardar un poco)…");
+        let mut c = std::process::Command::new(&exe);
+        // -u: quita la protección de Wolf Pro; -x: descifra WolfX si lo hay.
+        c.arg("-u").arg("-x").arg(&objetivo).current_dir(&self.raiz);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            c.creation_flags(0x0800_0000);
+        }
+        let salida = c.output().map_err(|e| format!("No pude abrir UberWolfCli: {e}"))?;
+        let _ = fs::remove_file(&exe);
+        if archivos(&self.raiz).is_empty() {
+            let err = String::from_utf8_lossy(&salida.stderr);
+            return Err(format!("UberWolf no pudo desempacar este juego. {}", err.lines().last().unwrap_or("")));
+        }
+        let res = self.raiz.join(CARPETA_RESPALDO).join(EMPACADO);
+        for p in self.paquetes() {
+            let d = res.join(&p);
+            fs::create_dir_all(d.parent().unwrap()).map_err(|e| e.to_string())?;
+            fs::rename(self.raiz.join(&p), &d).map_err(|e| format!("No pude apartar {}: {e} (¿el juego está abierto?)", p.display()))?;
+        }
+        let nuevas: Vec<String> = self.carpetas().difference(&antes).map(|p| p.to_string_lossy().into_owned()).collect();
+        fs::write(res.join("creadas.txt"), nuevas.join("\n")).map_err(|e| e.to_string())?;
+        super::consola("Wolf RPG: listo, Data.wolf desempacado. El original quedó en «REX_original/wolf_empacado».");
         Ok(())
     }
 
@@ -285,7 +535,7 @@ impl Juego {
     }
 
     pub fn tiene_respaldo(&self) -> bool {
-        self.respaldo().is_dir()
+        self.respaldo().is_dir() || self.raiz.join(CARPETA_RESPALDO).join(EMPACADO).is_dir()
     }
 
     /// Lee el original (del respaldo si existe).
@@ -295,36 +545,44 @@ impl Juego {
         fs::read(&p).map_err(|e| format!("No pude leer {}: {e}", p.display()))
     }
 
-    /// Textos del juego en orden (con repetidos). Los archivos que no se entienden se saltan.
-    pub fn textos(&self) -> R<Vec<String>> {
+    /// Lee todos los archivos (del original). Devuelve los que se entienden y los textos
+    /// que los eventos usan como dato (esos no se traducen fuera de los diálogos).
+    fn cargar(&self) -> R<(Vec<(PathBuf, Vec<u8>, Leido)>, HashSet<String>)> {
         self.data_suelta()?;
-        let mut v = Vec::new();
-        let mut malos = Vec::new();
+        let (mut v, mut prot, mut malos) = (Vec::new(), HashSet::new(), Vec::new());
         for rel in archivos(&self.raiz) {
             let b = self.original(&rel)?;
-            match textos_de(&b, &rel) {
-                Ok((t, _)) => v.extend(t.into_iter().map(|(_, s)| s).filter(|s| traducible(s))),
+            let proy = if es_base(&rel) { Some(self.original(&rel.with_extension("project"))?) } else { None };
+            match textos_de(&b, &rel, proy.as_deref()) {
+                Ok(l) => {
+                    prot.extend(l.1.iter().cloned());
+                    v.push((rel, b, l));
+                }
                 Err(e) => malos.push(format!("{}: {e}", rel.display())),
             }
         }
         if !malos.is_empty() {
             super::consola(format!("Wolf RPG: no pude leer {} archivo(s), se dejan igual. {}", malos.len(), malos.join(" · ")));
         }
-        Ok(v)
+        Ok((v, prot))
+    }
+
+    /// Textos del juego en orden (con repetidos). Los archivos que no se entienden se saltan.
+    pub fn textos(&self) -> R<Vec<String>> {
+        let (v, prot) = self.cargar()?;
+        Ok(v.into_iter().flat_map(|(_, _, (t, _, _))| t).filter(|(h, s)| vale(h, s, &prot)).map(|(_, s)| s).collect())
     }
 
     /// Escribe las traducciones. Devuelve (textos escritos, textos que no cupieron).
     pub fn aplicar(&self, buscar: &dyn Fn(&str) -> Option<String>) -> R<(usize, usize)> {
-        self.data_suelta()?;
+        let (v, prot) = self.cargar()?;
         let (mut hechos, mut no_caben) = (0, 0);
-        for rel in archivos(&self.raiz) {
-            let b = self.original(&rel)?;
-            let Ok((ts, utf8)) = textos_de(&b, &rel) else { continue };
+        for (rel, b, (ts, _, utf8)) in v {
             let mut out = Vec::with_capacity(b.len() + b.len() / 4);
             let mut p = 0;
             let mut cambio = false;
             for (h, t) in ts {
-                if !traducible(&t) {
+                if !vale(&h, &t, &prot) {
                     continue;
                 }
                 let Some(tr) = buscar(&t).filter(|tr| tr != &t) else { continue };
@@ -359,7 +617,8 @@ impl Juego {
     /// Vuelve a poner los archivos originales y borra el respaldo.
     pub fn deshacer(&self) -> R<()> {
         let r = self.respaldo();
-        if !r.is_dir() {
+        let emp = self.raiz.join(CARPETA_RESPALDO).join(EMPACADO);
+        if !r.is_dir() && !emp.is_dir() {
             return Err("No hay copia original: este juego nunca se tradujo con REX.".into());
         }
         fn copiar(de: &Path, a: &Path) -> R<()> {
@@ -373,8 +632,20 @@ impl Juego {
             }
             Ok(())
         }
-        copiar(&r, &self.raiz)?;
-        let _ = fs::remove_dir_all(&r);
+        if r.is_dir() {
+            copiar(&r, &self.raiz)?;
+            let _ = fs::remove_dir_all(&r);
+        }
+        if emp.is_dir() {
+            // Vuelven los .wolf y se borran solo las carpetas que creó UberWolf.
+            let creadas = fs::read_to_string(emp.join("creadas.txt")).unwrap_or_default();
+            for c in creadas.lines().map(str::trim).filter(|c| !c.is_empty() && !c.contains("..")) {
+                let _ = fs::remove_dir_all(self.raiz.join(c));
+            }
+            let _ = fs::remove_file(emp.join("creadas.txt"));
+            copiar(&emp, &self.raiz)?;
+            let _ = fs::remove_dir_all(&emp);
+        }
         let _ = fs::remove_dir(self.raiz.join(CARPETA_RESPALDO));
         Ok(())
     }
@@ -403,10 +674,13 @@ mod tests {
         v.push(0);
     }
     fn comandos(v: &mut Vec<u8>, msj: &[u8]) {
-        v.extend(4u32.to_le_bytes());
+        v.extend(7u32.to_le_bytes());
         cmd(v, 101, &[], &[msj]);
         cmd(v, 102, &[2], &[b"Yes", b"No"]);
         cmd(v, 122, &[1, 2], &[b"save01.dat"]);
+        cmd(v, 112, &[0], &[b"Espada"]); // condición: «Espada» es dato
+        cmd(v, 122, &[1, 0], &[b"Sword of light"]);
+        cmd(v, 150, &[0x20, 1], &[b"Start game"]);
         // Mover evento (terminador 1 + ruta de un paso).
         v.push(2);
         v.extend(201u32.to_le_bytes());
@@ -454,15 +728,84 @@ mod tests {
         v
     }
 
+    fn proyecto_bd() -> Vec<u8> {
+        let mut v = 1u32.to_le_bytes().to_vec();
+        cad(&mut v, b"Items");
+        v.extend(3u32.to_le_bytes());
+        for n in [&b"Name"[..], b"Price", b"Desc"] {
+            cad(&mut v, n);
+        }
+        v.extend(2u32.to_le_bytes());
+        cad(&mut v, b"Potion");
+        cad(&mut v, b"Espada");
+        cad(&mut v, b"");
+        v.extend(4u32.to_le_bytes());
+        v.extend([0, 1, 0, 0]);
+        v.extend(3u32.to_le_bytes());
+        for _ in 0..3 {
+            cad(&mut v, b"");
+        }
+        v.extend(3u32.to_le_bytes());
+        for _ in 0..3 {
+            v.extend(0u32.to_le_bytes());
+        }
+        v.extend(3u32.to_le_bytes());
+        for _ in 0..3 {
+            v.extend(1u32.to_le_bytes());
+            v.extend(7u32.to_le_bytes());
+        }
+        v.extend(3u32.to_le_bytes());
+        v.extend([0u8; 12]);
+        v
+    }
+
+    fn datos_bd() -> Vec<u8> {
+        let mut v = FIRMA_BASE.to_vec();
+        v.push(0xC1);
+        v.extend(1u32.to_le_bytes());
+        v.extend([0xFE, 0xFF, 0xFF, 0xFF]);
+        v.extend(0u32.to_le_bytes());
+        v.extend(3u32.to_le_bytes());
+        for x in [0x7D0u32, 0x3E8, 0x7D1] {
+            v.extend(x.to_le_bytes());
+        }
+        v.extend(2u32.to_le_bytes());
+        v.extend(50u32.to_le_bytes());
+        cad(&mut v, b"Potion");
+        cad(&mut v, b"Heals 50 HP");
+        v.extend(100u32.to_le_bytes());
+        cad(&mut v, b"Espada");
+        cad(&mut v, b"icon/sw.png");
+        v.push(0xC1);
+        v
+    }
+
+    #[test]
+    fn lee_base_de_datos() {
+        let p = proyecto_bd();
+        let (t, _, _) = textos_de(&p, Path::new("Data/BasicData/DataBase.project"), None).unwrap();
+        assert_eq!(t.iter().map(|x| x.1.as_str()).collect::<Vec<_>>(), ["Potion", "Espada"]);
+        let d = datos_bd();
+        let (t, _, _) = textos_de(&d, Path::new("Data/BasicData/DataBase.dat"), Some(&p)).unwrap();
+        assert_eq!(t.iter().map(|x| x.1.as_str()).collect::<Vec<_>>(), ["Potion", "Heals 50 HP", "Espada", "icon/sw.png"]);
+        // Sin su .project, o con basura al final, no se toca.
+        assert!(textos_de(&d, Path::new("DataBase.dat"), None).is_err());
+        let mut mal = d.clone();
+        mal.push(0);
+        assert!(textos_de(&mal, Path::new("DataBase.dat"), Some(&p)).is_err());
+        assert!(parece_archivo("Picture/a.png") && parece_archivo("se_01.ogg") && !parece_archivo("Heals 50 HP") && !parece_archivo("Wait..."));
+    }
+
     #[test]
     fn lee_mapa_y_comunes() {
         let m = mapa();
-        let (t, utf8) = textos_de(&m, Path::new("Data/MapData/a.mps")).unwrap();
+        let (t, _, utf8) = textos_de(&m, Path::new("Data/MapData/a.mps"), None).unwrap();
         assert!(!utf8);
         let s: Vec<_> = t.into_iter().map(|x| x.1).collect();
-        assert_eq!(s, ["こんにちは\n元気？", "Yes", "No"]);
+        assert_eq!(s, ["こんにちは\n元気？", "Yes", "No", "save01.dat", "Sword of light", "Start game"]);
         let c = comunes();
-        let (t, utf8) = textos_de(&c, Path::new("Data/BasicData/CommonEvent.dat")).unwrap();
+        let (t, otros, utf8) = textos_de(&c, Path::new("Data/BasicData/CommonEvent.dat"), None).unwrap();
+        assert_eq!(otros, ["Espada"]);
         assert!(utf8);
         assert_eq!(t[0].1, "Hola, ¿qué tal?");
     }
@@ -475,18 +818,30 @@ mod tests {
         fs::create_dir_all(raiz.join("Data/BasicData")).unwrap();
         fs::write(raiz.join("Data/MapData/a.mps"), mapa()).unwrap();
         fs::write(raiz.join("Data/BasicData/CommonEvent.dat"), comunes()).unwrap();
+        fs::write(raiz.join("Data/BasicData/DataBase.project"), proyecto_bd()).unwrap();
+        fs::write(raiz.join("Data/BasicData/DataBase.dat"), datos_bd()).unwrap();
         let j = detectar(&raiz).unwrap();
-        assert_eq!(j.textos().unwrap().len(), 6);
+        let ts = j.textos().unwrap();
+        // 5 del mapa + 5 de comunes (save01.dat y Espada son datos) + Potion ×2 y Heals de la BD.
+        assert_eq!(ts.len(), 13, "{ts:?}");
+        assert!(!ts.iter().any(|t| t == "Espada" || t == "icon/sw.png" || t == "save01.dat"));
         let tr = |t: &str| match t {
             "こんにちは\n元気？" => Some("Hola\n¿Qué tal estás?".to_string()),
             "Yes" => Some("Sí".to_string()),
             "Hola, ¿qué tal?" => Some("Hello, how are you?".to_string()),
+            "Potion" => Some("Poción".to_string()),
+            "Heals 50 HP" => Some("Cura 50 PV".to_string()),
+            "Espada" => Some("Sword".to_string()),
             _ => None,
         };
         let (n, malos) = j.aplicar(&tr).unwrap();
-        assert_eq!((n, malos), (4, 0));
+        assert_eq!((n, malos), (7, 0));
+        let p = fs::read(raiz.join("Data/BasicData/DataBase.project")).unwrap();
+        let d = fs::read(raiz.join("Data/BasicData/DataBase.dat")).unwrap();
+        let (t, _, _) = textos_de(&d, Path::new("DataBase.dat"), Some(&p)).unwrap();
+        assert_eq!(t.iter().map(|x| x.1.as_str()).collect::<Vec<_>>(), ["Pocion", "Cura 50 PV", "Espada", "icon/sw.png"]);
         let b = fs::read(raiz.join("Data/MapData/a.mps")).unwrap();
-        let (t, _) = textos_de(&b, Path::new("a.mps")).unwrap();
+        let (t, _, _) = textos_de(&b, Path::new("a.mps"), None).unwrap();
         assert_eq!(t[0].1, "Hola\nQue tal estas?"); // Shift-JIS: sin tildes ni ¿
         assert!(b.windows(4).any(|w| w == b"\r\nQu"));
         let b = fs::read(raiz.join("Data/BasicData/CommonEvent.dat")).unwrap();
@@ -496,6 +851,7 @@ mod tests {
         j.deshacer().unwrap();
         assert_eq!(fs::read(raiz.join("Data/MapData/a.mps")).unwrap(), mapa());
         assert_eq!(fs::read(raiz.join("Data/BasicData/CommonEvent.dat")).unwrap(), comunes());
+        assert_eq!(fs::read(raiz.join("Data/BasicData/DataBase.dat")).unwrap(), datos_bd());
         let _ = fs::remove_dir_all(&raiz);
     }
 
