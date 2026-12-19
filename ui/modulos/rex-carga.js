@@ -158,7 +158,8 @@ function mostrar(op) {
       const peso = t.peso || 1;
       txt.textContent = t.texto + '…'; txt.classList.remove('rxc-error');
       const avance = f => { objetivo = Math.max(objetivo, (hecho + Math.min(1, Math.max(0, f)) * peso) / total); };
-      try { await t.fn(avance); }
+      // Ninguna tarea puede dejar la carga colgada: a los 6 s se sigue (lo que falte termina por detrás).
+      try { await Promise.race([t.fn(avance), new Promise(r => setTimeout(r, t.max || 6000))]); }
       catch (e) {
         console.warn('[RexCarga] ' + t.texto, e); avisos.push({ tarea: t.texto, error: e });
         if (t.critica) {
@@ -173,10 +174,12 @@ function mostrar(op) {
   return correr().then(async () => {
     txt.textContent = 'Listo'; objetivo = 1;
     const resta = o.minimo - (performance.now() - t0); if (resta > 0) await new Promise(r => setTimeout(r, resta));
-    await new Promise(r => setTimeout(r, 450));
+    await new Promise(r => setTimeout(r, 250));
     if (F && calidadAntes) F.calidad(calidadAntes);
     el.classList.add('fin'); clearInterval(tipT);
-    await new Promise(r => setTimeout(r, 700)); cancelAnimationFrame(raf); roC.disconnect(); el.remove();
+    // la carga se desvanece por detrás mientras ya empieza la intro (antes quedaba ~1 s de pantalla vacía)
+    setTimeout(() => { cancelAnimationFrame(raf); roC.disconnect(); el.remove(); }, 700);
+    await new Promise(r => setTimeout(r, 200));
     // si nadie muestra el saludo en unos segundos (p. ej. primera vez: pide el nombre), el fondo vuelve a la normalidad
     if (intro && BV.restaurarIntro) setTimeout(() => { if (!BV.activa() && BV.introActual && BV.introActual()) BV.restaurarIntro(); }, 3000);
     return { avisos, ms: Math.round(performance.now() - t0) };

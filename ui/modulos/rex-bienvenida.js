@@ -186,7 +186,9 @@ function cortina() {
   if (cortinaEl || !document.body) return;
   cssCortina(); document.documentElement.classList.add('rxb-oculta');
   cortinaEl = document.createElement('div'); cortinaEl.className = 'rxb-cortina'; document.body.append(cortinaEl);
-  cortinaTimer = setTimeout(quitarCortina, 20000);   // por si nadie llama a mostrar()
+  // por si nadie llama a mostrar(); pero no mientras siga la carga, el formulario del perfil o la intro
+  const plazo = () => { cortinaTimer = setTimeout(() => document.querySelector('.rxc:not(.fin),.rxp-capa,.rxb') ? plazo() : quitarCortina(), 20000); };
+  plazo();
 }
 function quitarCortina(suave) {
   clearTimeout(cortinaTimer); document.documentElement.classList.remove('rxb-oculta');
