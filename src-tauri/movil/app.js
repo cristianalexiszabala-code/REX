@@ -134,7 +134,7 @@ async function buscarPC() {
       lista.innerHTML = pcs.map(p => `<button class="b ancho" data-base="${esc(p.base)}">💻 ${esc(p.pc)} <small>${esc(p.base.replace("http://", ""))}</small></button>`).join("");
     } else {
       m.className = "msg mal";
-      m.textContent = `No encontré REX en tu Wi-Fi (tu teléfono es ${r.mi_ip}). Revisa: 1) en el PC, REX abierto y Ajustes › Teléfono encendido; 2) el PC y el teléfono en el mismo Wi-Fi, no en la red de invitados; 3) si tu router tiene "aislamiento de clientes" o "AP isolation", apágalo. También puedes escribir la dirección que sale en el PC.`;
+      m.textContent = `No encontré REX en tu Wi-Fi (tu teléfono es ${r.mi_ip}). Revisa: 1) en el PC, REX abierto y Ajustes › Teléfono encendido; 2) el PC y el teléfono en el mismo Wi-Fi, no en la red de invitados; 3) en Windows, la red del PC debe ser «Privada» (Configuración › Red e Internet › Wi-Fi › Tipo de perfil de red); si es «Pública», Windows bloquea al teléfono; 4) si tu router tiene "aislamiento de clientes" o "AP isolation", apágalo. También puedes escribir la dirección que sale en el PC.`;
     }
   } catch (e) { m.className = "msg mal"; m.textContent = "No pude buscar: " + e; }
   finally { b.disabled = false; }
@@ -414,27 +414,30 @@ $("#btnVer").onclick = async () => {
       <button class="b ancho" data-a="nec">📋 Ver todo lo que necesitas</button>`, a => { if (a === "nec") queNecesito(); });
   }
   const ya = s.telefonos?.length;
+  // La IP con la que este teléfono SÍ llega al PC: es la que hay que poner en Moonlight si no lo
+  // encuentra solo o falla (antes solo funcionaba «por la forma difícil», con la IP de Sunshine).
+  const ip = new URL(PC.base).hostname;
+  const cajaIP = `<div class="fila"><input id="ipML" readonly value="${esc(ip)}" aria-label="IP del PC" style="flex:1;font-weight:700"><button class="b" data-a="copiar">📋 Copiar</button></div>`;
   hoja(`<h2>Jugar en el teléfono o la tele</h2>
     ${s.mandos === false ? `<p class="ayuda">🎮 ¿Mando conectado al celular? Para que llegue al juego del PC: en el PC, REX › Teléfono › <b>Preparar mandos</b>.</p>` : ""}
-    ${ya ? `<p>✅ Ya emparejado: ${esc(s.telefonos.join(", "))}</p>` : `
+    ${ya ? `<p>✅ Ya emparejado: ${esc(s.telefonos.join(", "))}</p>
+    <p class="ayuda">Si Moonlight dice que el PC no está conectado, en Moonlight toca <b>＋</b> y escribe esta IP:</p>${cajaIP}` : `
     <p class="ayuda"><b>1.</b> Instala <b>Moonlight</b> (gratis) con el botón de abajo.<br>
-    <b>2.</b> Ábrelo: tu PC aparece solo. Tócalo y te muestra un <b>PIN de 4 números</b>.<br>
-    <b>3.</b> Vuelve aquí y escríbelo:</p>
-    <div class="fila"><input id="pinML" inputmode="numeric" maxlength="4" placeholder="0000" aria-label="PIN de Moonlight"><button class="b primario" data-a="pin">Emparejar</button></div>
-    <p class="msg" id="msgML"></p>`}
+    <b>2.</b> Ábrelo y toca <b>＋</b> (arriba a la derecha). Escribe esta IP y acepta:</p>${cajaIP}
+    <p class="ayuda"><b>3.</b> Toca tu PC en Moonlight: sale un <b>PIN de 4 números</b>. <b>No salgas de Moonlight.</b><br>
+    <b>4.</b> En el PC, REX te pide ese PIN solo: escríbelo allí y listo.</p>
+    <p class="ayuda">¿Falla o pide el PIN otra vez? En el PC toca «No dejar», y en Moonlight toca el PC de nuevo.</p>`}
     <button class="b ${ya ? "primario" : ""} ancho" data-a="ml">${ya ? "▶ Abrir Moonlight y elegir juego" : "Abrir / instalar Moonlight"}</button>
     <p class="ayuda">Tus juegos de REX aparecen en Moonlight con su portada. Truco: juega en la tele y deja el teléfono en <b>Trucos</b>.</p>`, async a => {
     if (a === "ml") abrirMoonlight();
   });
-  // El botón Emparejar no cierra la hoja: se ve el resultado ahí mismo.
+  // Copiar no cierra la hoja.
   const d = document.querySelector("dialog.hoja:last-of-type");
-  d?.querySelector('[data-a="pin"]')?.addEventListener("click", async e => {
+  d?.querySelector('[data-a="copiar"]')?.addEventListener("click", async e => {
     e.stopPropagation();
-    const m = d.querySelector("#msgML"); m.className = "msg"; m.textContent = "Enviando…";
-    // Por seguridad el PC pregunta antes: «¿Dejar que este teléfono vea y controle tu PC?».
-    esperaML = r => { m.textContent = r.texto; m.className = r.ok ? "msg ok" : "msg mal"; };
-    try { m.textContent = "⏳ " + await invoke("streaming_pedir_pin", { pin: d.querySelector("#pinML").value.trim(), nombre: nombreDispositivo() }); }
-    catch (err) { m.textContent = String(err); m.className = "msg mal"; esperaML = null; }
+    const c = d.querySelector("#ipML");
+    try { await navigator.clipboard.writeText(ip); } catch { c.select(); document.execCommand("copy"); }
+    aviso("✓ IP copiada: pégala en Moonlight");
   }, true);
 };
 

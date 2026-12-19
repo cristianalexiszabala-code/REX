@@ -38,7 +38,7 @@
         <div class="fila"><b style="flex:1">Usar REX desde el teléfono o la tele</b>
           <button class="boton sec" data-a="tutorial" title="Paso a paso para cada PC y celular">🧭 Tutorial</button>
           <button class="boton ${i.encendido ? "sec" : ""}" data-a="${i.encendido ? "apagar" : "encender"}">${i.encendido ? "Apagar" : "Encender"}</button></div>
-        <p class="ayuda">Solo funciona en el Wi-Fi de tu casa. Cada teléfono necesita el PIN una vez. REX nunca abre nada a internet.</p>
+        <p class="ayuda">Solo funciona en el Wi-Fi de tu casa. Cada teléfono necesita el PIN una vez. REX nunca abre nada a internet. Si el teléfono no encuentra el PC: en Windows la red debe ser <b>Privada</b> (Configuración › Red e Internet › Wi-Fi).</p>
         <p class="ayuda">⚠️ Úsalo solo en tu Wi-Fi de casa, no en Wi-Fi públicos o compartidos. El PIN cambia cada 5 minutos y un teléfono que no se usa en 30 días se olvida solo.</p>
         <details class="qr" style="display:block"><summary><b>📋 Qué tienes que descargar</b> <small>(todo gratis)</small></summary>
           <p class="ayuda" style="margin-top:6px"><b>En el teléfono o la tele:</b><br>
@@ -160,6 +160,61 @@
     const si = (await confirm(`«${n}» quiere jugar en Moonlight.\n\nEsto deja a ese teléfono VER y CONTROLAR tu PC (pantalla, teclado y ratón) mientras está conectado.\n\n¿Lo permites?`)) === true;
     try { alert(await inv("streaming_aprobar_pin", { si })); } catch (x) { if (si) alert(String(x)); }
   });
+
+  // Moonlight esperando el PIN: REX lo pide solo, en cualquier pantalla. Antes solo se veía en
+  // Ajustes › Teléfono, y desde la app del celular había que salir de Moonlight: Moonlight dejaba
+  // de esperar, Sunshine «aceptaba» y luego fallaba, y al reintentar el PIN ya no entraba.
+  const vistos = new Set();
+  let abiertoML = false, pausaML = 0;
+  function pedirPinML(p) {
+    return new Promise(listo => {
+      const f = document.createElement("div");
+      f.className = "rxd-fondo"; f.setAttribute("data-no-traducir", "");
+      f.innerHTML = `<div class="rxd-caja" role="dialog" aria-modal="true" aria-labelledby="rextMLt">
+        <h3 id="rextMLt">📱 Moonlight en «${esc(p.nombre || "un celular")}» quiere jugar</h3>
+        <p>Escribe aquí los 4 números que muestra Moonlight${p.ip ? ` (${esc(p.ip)})` : ""}. No salgas de Moonlight en el celular.\nEsto deja a ese celular ver y controlar este PC mientras juega.</p>
+        <input class="rextPinG" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000" aria-label="PIN de Moonlight"
+          style="font:700 26px/1 ui-monospace,Consolas,monospace;letter-spacing:.4em;width:7.5em;text-align:center;padding:8px 10px;border-radius:12px">
+        <p class="rextMsgG" aria-live="polite"></p>
+        <div class="rxd-bot"><button class="no">No dejar</button><button class="si">Emparejar</button></div></div>`;
+      const i = f.querySelector("input"), msg = f.querySelector(".rextMsgG"), si = f.querySelector(".si"), no = f.querySelector(".no");
+      let fin = false;
+      const cerrar = () => { fin = true; document.removeEventListener("keydown", tecla, true); f.remove(); listo(); };
+      const enviar = async () => {
+        const pin = i.value.replace(/\D/g, "");
+        if (pin.length !== 4) { msg.textContent = "Son 4 números."; return i.focus(); }
+        si.disabled = i.disabled = true; msg.textContent = "Emparejando…";
+        try { msg.textContent = "✅ " + await inv("streaming_pin_pc", { pin, pedido: p.id }); setTimeout(cerrar, 1800); }
+        catch (x) { msg.textContent = "⚠️ " + String(x); si.hidden = true; no.textContent = "Cerrar"; }
+      };
+      const tecla = e => { if (e.key === "Escape") { e.preventDefault(); no.click(); } };
+      i.addEventListener("input", () => { i.value = i.value.replace(/\D/g, "").slice(0, 4); if (i.value.length === 4) enviar(); });
+      i.addEventListener("keydown", e => { if (e.key === "Enter") enviar(); });
+      si.onclick = enviar;
+      // «No dejar» avisa a Moonlight al momento (si no, se queda esperando 5 minutos).
+      no.onclick = () => { if (!si.hidden && !si.disabled) inv("streaming_cancelar_pin", { pedido: p.id }).catch(() => {}); cerrar(); };
+      document.addEventListener("keydown", tecla, true);
+      document.body.appendChild(f); i.focus();
+      // Si Moonlight se cancela o caduca, la ventana se va sola.
+      const t = setInterval(async () => {
+        if (fin) return clearInterval(t);
+        if (si.disabled || si.hidden) return;
+        try { const l = await inv("streaming_pendientes"); if (l && !l.some(x => x.id === p.id)) { clearInterval(t); cerrar(); } } catch {}
+      }, 3000);
+    });
+  }
+  if (window.__TAURI__) setInterval(async () => {
+    if (abiertoML || document.hidden || Date.now() < pausaML) return;
+    const enPantalla = document.querySelector("#rextPend");
+    if (enPantalla && enPantalla.offsetParent) return; // Ajustes › Teléfono ya lo muestra
+    let l;
+    try { l = await inv("streaming_pendientes"); } catch { pausaML = Date.now() + 60000; return; } // sin Sunshine o sin cuenta
+    if (!l) { pausaML = Date.now() + 600000; return; } // Sunshine viejo: no sabe listarlos
+    const p = [...l].reverse().find(x => !vistos.has(x.id));
+    if (!p) return;
+    vistos.add(p.id); abiertoML = true;
+    try { await pedirPinML(p); } finally { abiertoML = false; }
+  }, 3000);
 
   // El teléfono no pierde la conexión al reiniciar REX: si el puente estaba encendido, se enciende solo.
   if (window.__TAURI__ && localStorage.getItem("rex.puente") === "1")

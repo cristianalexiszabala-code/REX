@@ -275,11 +275,12 @@ pub async fn pin(pin: String, nombre: String, pedido: Option<String>) -> Result<
                 None => match lista.len() {
                     0 => return Err("Moonlight todavía no pidió emparejar. En el celular abre Moonlight, toca tu PC y espera a que salgan 4 números.".into()),
                     1 => lista.into_iter().next().unwrap(),
-                    _ => lista
-                        .iter()
-                        .find(|p| !nombre.is_empty() && p.nombre.eq_ignore_ascii_case(&nombre))
-                        .cloned()
-                        .ok_or("Hay varios Moonlight esperando. Elige cuál en la pantalla Conectar del PC.")?,
+                    // Varios: el de ese nombre o, si no, el más nuevo (Sunshine los ordena del más viejo
+                    // al más nuevo). Antes daba error y el PIN «no entraba» al reintentar.
+                    _ => {
+                        let i = lista.iter().rposition(|p| !nombre.is_empty() && p.nombre.eq_ignore_ascii_case(&nombre)).unwrap_or(lista.len() - 1);
+                        lista.into_iter().nth(i).unwrap()
+                    }
                 },
             };
             if nombre.trim().is_empty() {
@@ -292,7 +293,7 @@ pub async fn pin(pin: String, nombre: String, pedido: Option<String>) -> Result<
     if v["status"].as_bool() == Some(true) || v["status"].as_str() == Some("true") {
         Ok("¡Emparejado! Ya puedes jugar desde Moonlight.".into())
     } else {
-        Err("Sunshine no aceptó el PIN: revisa los 4 números. Si cerraste Moonlight, toca tu PC otra vez y escribe el PIN nuevo.".into())
+        Err("No se emparejó: o los 4 números no eran esos, o Moonlight dejó de esperar (pasa si sales de Moonlight o tardas mucho). En Moonlight toca tu PC otra vez y escribe el PIN nuevo aquí en el PC, sin salir de Moonlight.".into())
     }
 }
 
