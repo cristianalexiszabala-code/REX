@@ -118,7 +118,7 @@ pub fn extraer(dir: &Path) -> Result<Vec<Linea>, String> {
         // Los .ks viejos en Shift-JIS se saltan (no se tocan) en vez de estropearlos.
         let Ok(texto) = fs::read_to_string(dir.join(&n)) else { continue };
         for (i, parte, t) in partes(texto.trim_start_matches('\u{feff}')) {
-            todo.push(Linea { archivo: n.clone(), puntero: format!("{i}:{parte}"), texto: t, resto: Vec::new(), ancho: 0, hablante: None });
+            todo.push(Linea { archivo: n.clone(), puntero: format!("{i}:{parte}"), texto: t, resto: Vec::new(), ancho: 0, hablante: None, cara: None });
         }
     }
     Ok(todo)

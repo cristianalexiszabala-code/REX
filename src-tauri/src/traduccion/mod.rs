@@ -4,6 +4,7 @@
 //! 4) Reintenta solo las que fallan (máx. 2 veces, luego una por una).
 //! 5) "Aplicar" escribe el juego con copia de seguridad; "Deshacer" la restaura.
 
+pub mod ajuste;
 pub mod alicesoft;
 pub mod alicesoft_fuente;
 pub mod calidad;
@@ -797,7 +798,7 @@ fn aplicar_en(data: &Path, m: &Memoria, origen: &str, destino: &str) -> Result<S
         total +=
             rpgmaker::reescribir(&destino_archivo, &nombre, &|t| m.buscar(origen, destino, t))?;
     }
-    let ajuste = match rpgmaker::poner_ajuste(data) {
+    let ajuste = match ajuste::poner_ajuste(data) {
         Ok(true) => " Puse el ajuste de texto: lo que no quepa en el cuadro pasa al renglón o a la caja siguiente.",
         _ => "",
     };
@@ -851,7 +852,7 @@ pub async fn traduccion_deshacer(app: AppHandle, carpeta: String) -> Result<Stri
         }
         revisar_respaldo(&respaldo)?;
         copiar_carpeta(&respaldo, &data)?;
-        rpgmaker::quitar_ajuste(&data);
+        ajuste::quitar_ajuste(&data);
         Ok("El juego volvió a su idioma original.".to_string())
     })
     .await

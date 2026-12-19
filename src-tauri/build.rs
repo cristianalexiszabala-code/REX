@@ -22,6 +22,10 @@ fn main() {
         "dialog:default",
         "store:default",
         "core:window:allow-hide",
+        // Mini monitor (ventana aparte) y avisos del sistema.
+        "core:window:allow-destroy",
+        "core:webview:allow-create-webview-window",
+        "notification:default",
         "core:window:allow-minimize",
         "core:window:allow-start-dragging",
     ]
