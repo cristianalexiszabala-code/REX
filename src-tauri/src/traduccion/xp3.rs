@@ -142,7 +142,14 @@ fn adler32(b: &[u8]) -> u32 {
 }
 
 /// Escribe un .xp3 (formato clásico, sin comprimir) con estos archivos.
+#[cfg(test)]
 pub fn escribir(ruta: &Path, archivos: &[(String, Vec<u8>)]) -> Result<(), String> {
+    escribir_con(ruta, archivos, true)
+}
+
+/// Igual, pero con las huellas (adlr) en 0: así lo marca Xp3Pack de KirikiriTools para que
+/// su version.dll no pase esos archivos por el descifrado del juego (juegos cifrados).
+pub fn escribir_con(ruta: &Path, archivos: &[(String, Vec<u8>)], huella: bool) -> Result<(), String> {
     let mut datos = Vec::new();
     let mut indice = Vec::new();
     let base = 11 + 8;
@@ -163,7 +170,7 @@ pub fn escribir(ruta: &Path, archivos: &[(String, Vec<u8>)]) -> Result<(), Strin
         segm.extend_from_slice(&pos.to_le_bytes());
         segm.extend_from_slice(&(b.len() as u64).to_le_bytes());
         segm.extend_from_slice(&(b.len() as u64).to_le_bytes());
-        let adlr = adler32(b).to_le_bytes();
+        let adlr = if huella { adler32(b) } else { 0 }.to_le_bytes();
         let mut file = Vec::new();
         for (id, c) in [(b"info", &info[..]), (b"segm", &segm[..]), (b"adlr", &adlr[..])] {
             file.extend_from_slice(id);

@@ -500,6 +500,7 @@ async function analizarTraduccion(instalar) {
   try {
     const a = await invoke("traduccion_analizar", { carpeta: trCarpeta, ...idiomas(), instalar: instalar === true });
     if (a.unity) return avisoUnity(a.unity, info);
+    if (a.permiso) return avisoPermiso(a, info);
     const fichaTr = JUEGOS.find(j => j.carpeta === trCarpeta)?.ficha;
     const pct = a.unicas ? Math.round(a.ya_traducidas / a.unicas * 100) : 0;
     info.innerHTML = `<div class="chips"><span class="chip on">${esc(a.motor || "RPG Maker")}</span><span class="chip">${a.lineas.toLocaleString("es")} líneas</span><span class="chip">${a.unicas.toLocaleString("es")} textos únicos</span><span class="chip">${pct} % ya en memoria</span></div>`
@@ -507,7 +508,7 @@ async function analizarTraduccion(instalar) {
       + (a.motor === "Kirikiri" ? `<p class="ayuda" style="margin-top:8px">La traducción va en un parche aparte (patchN.xp3); los .xp3 del juego no se tocan.</p>` : "")
       + (a.motor === "AliceSoft" ? `<p class="ayuda" style="margin-top:8px">Se traducen los diálogos. Al aplicar, REX agrega á é í ó ú ñ ¿ ¡ a la letra del juego y guarda los originales en «REX_original».</p>` : "")
       + (a.motor === "Unity" ? `<p class="ayuda" style="margin-top:8px">REX puso BepInEx y XUnity en el juego: con REX abierto, lo que salga en pantalla se traduce en vivo. «Aplicar» lo deja traducido aunque REX esté cerrado; «Deshacer» quita todo.</p>` : "")
-      + (a.motor === "Wolf RPG" ? `<p class="ayuda" style="margin-top:8px">Se traducen mensajes y opciones de los mapas y eventos comunes. Los originales quedan en «REX_original/wolf». En juegos Wolf viejos (antes de la 3.0) las tildes y la ñ salen sin tilde porque el juego no las puede mostrar.</p>` : "")
+      + (a.motor === "Wolf RPG" ? `<p class="ayuda" style="margin-top:8px">Se traducen mensajes, opciones, textos en pantalla y la base de datos (objetos, habilidades, menús). Lo que el juego usa como dato o nombre de archivo no se toca. Los originales quedan en «REX_original/wolf». En juegos Wolf viejos (antes de la 3.0) las tildes y la ñ salen sin tilde porque el juego no las puede mostrar.</p>` : "")
       + (fichaTr?.espanol ? `<p class="ayuda" style="margin-top:8px;color:var(--warn)">Según ${fichaTr.tienda === "gog" ? "GOG" : "Steam"}, este juego ya viene en español. Búscalo en sus opciones de idioma antes de gastar en traducirlo.</p>` : "")
       + (a.muestras.length ? `<p class="ayuda" style="margin-top:8px">Ejemplo: «${esc(a.muestras[0].slice(0, 90))}»</p>` : "");
     $("#btnAplicar").disabled = a.ya_traducidas === 0 || trCorriendo; $("#btnDeshacer").disabled = !a.respaldo;
@@ -525,6 +526,18 @@ function avisoUnity(u, info) {
     const extra = anti.length ? `\n\n⚠️ Trae ${anti.join(", ")}: con mods en línea puedes recibir un baneo.` : "";
     if (!await confirm(`¿Poner BepInEx y XUnity en este juego?${extra}\n\nCierra el juego antes. «Deshacer» lo quita todo.`)) return;
     info.innerHTML = '<p class="ayuda">Bajando BepInEx y XUnity…</p>';
+    analizarTraduccion(true);
+  };
+}
+// Wolf empacado o Kirikiri cifrado: REX pide permiso antes de poner una herramienta en el juego.
+function avisoPermiso(a, info) {
+  const p = a.permiso;
+  info.innerHTML = `<div class="chips"><span class="chip on">${esc(a.motor)}</span></div>`
+    + `<p class="ayuda" style="margin-top:8px">${esc(p.texto)}</p>`
+    + `<div class="botones" style="margin-top:10px"><button class="boton" id="trPermiso">${esc(p.boton)}</button></div>`;
+  $("#trPermiso").onclick = async () => {
+    if (!await confirm(p.pregunta)) return;
+    info.innerHTML = '<p class="ayuda">Preparando el juego…</p>';
     analizarTraduccion(true);
   };
 }

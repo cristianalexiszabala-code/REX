@@ -268,6 +268,20 @@ pub struct Analisis {
     muestras: Vec<String>,
     /// Unity sin el traductor puesto: REX no toca el juego hasta que el usuario lo acepte.
     unity: Option<UnityAviso>,
+    /// Wolf empacado o Kirikiri cifrado: REX necesita una herramienta y pide permiso antes.
+    permiso: Option<Permiso>,
+}
+
+#[derive(Serialize)]
+pub struct Permiso {
+    texto: &'static str,
+    boton: &'static str,
+    pregunta: &'static str,
+}
+
+/// Análisis que solo pide permiso (no se ha tocado nada).
+fn pedir(motor: &'static str, p: Permiso) -> Analisis {
+    Analisis { motor, lineas: 0, unicas: 0, ya_traducidas: 0, respaldo: false, muestras: vec![], unity: None, permiso: Some(p) }
 }
 
 #[derive(Serialize)]
@@ -301,10 +315,43 @@ pub async fn traduccion_analizar(
                     respaldo: false,
                     muestras: vec![],
                     unity: Some(UnityAviso { il2cpp: u.il2cpp, antitrampas }),
+                    permiso: None,
                 });
             }
             // Pone (o reapunta) el traductor en vivo con los idiomas elegidos.
             u.preparar(&origen, &destino)?;
+        }
+        if let Juego::Wolf(w) = &juego {
+            if w.empacado() {
+                if instalar != Some(true) {
+                    return Ok(pedir("Wolf RPG", Permiso {
+                        texto: "Este juego trae sus datos empacados (Data.wolf). Para traducirlo, REX lo desempaca con UberWolf (programa libre, se baja de GitHub con huella comprobada) y aparta los .wolf en «REX_original». «Deshacer» los devuelve.",
+                        boton: "Desempacar el juego",
+                        pregunta: "¿Desempacar este juego con UberWolf?\n\nCierra el juego antes. «Deshacer» lo deja como estaba.",
+                    }));
+                }
+                w.desempacar()?;
+            }
+        }
+        if let Juego::Novela(novelas::Juego::Kirikiri(k)) = &juego {
+            if let Some(extraer) = k.necesita_ayuda() {
+                if instalar != Some(true) {
+                    return Ok(pedir("Kirikiri", if extraer {
+                        Permiso {
+                            texto: "Los guiones de este juego están cifrados con su propia llave. REX puede poner version.dll de KirikiriTools (programa libre): al jugar, cada escena que veas se guarda descifrada en la carpeta «unencrypted» y REX la traduce. Así se traduce lo que ya jugaste; vuelve a Analizar después de avanzar.",
+                            boton: "Poner KirikiriTools",
+                            pregunta: "¿Poner version.dll de KirikiriTools en este juego?\n\nLuego abre el juego y avanza un rato. «Deshacer» la quita.",
+                        }
+                    } else {
+                        Permiso {
+                            texto: "REX pudo leer los guiones cifrados de este juego, pero para que el juego acepte la traducción hace falta version.dll de KirikiriTools (programa libre, se baja de GitHub con huella comprobada). «Deshacer» la quita.",
+                            boton: "Poner KirikiriTools",
+                            pregunta: "¿Poner version.dll de KirikiriTools en este juego?\n\nCierra el juego antes. «Deshacer» la quita.",
+                        }
+                    }));
+                }
+                k.poner_ayuda(extraer)?;
+            }
         }
         let todas = lineas(&juego, &origen)?;
         let unicas = sin_repetir(todas.clone());
@@ -334,6 +381,7 @@ pub async fn traduccion_analizar(
                 .cloned()
                 .collect(),
             unity: None,
+            permiso: None,
         })
     })
     .await
