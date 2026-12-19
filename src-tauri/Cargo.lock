@@ -3343,7 +3343,7 @@ dependencies = [
 
 [[package]]
 name = "rex"
-version = "0.38.0"
+version = "0.38.1"
 dependencies = [
  "axum",
  "base64 0.22.1",
