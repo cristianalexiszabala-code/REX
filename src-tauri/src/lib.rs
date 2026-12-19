@@ -18,6 +18,8 @@ mod conexiones;
 mod descargas;
 mod consola;
 mod emuladores;
+mod limpieza;
+mod tiendas;
 mod monitor;
 mod motores;
 mod optimizar;
@@ -189,6 +191,9 @@ pub fn run() {
             emuladores::emuladores_lista,
             emuladores::emulador_instalar,
             emuladores::emulador_jugar,
+            tiendas::tiendas_importar,
+            limpieza::limpieza_medir,
+            limpieza::limpieza_borrar,
             emuladores::emulador_ubicar,
             descargas::descarga_cancelar,
             descargas::descargas_en_curso,

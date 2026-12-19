@@ -2,7 +2,8 @@
 //! PS2 (PCSX2), PS3 (RPCS3) y PS4 (shadPS4): programas libres y gratuitos que REX baja de su
 //! GitHub oficial (última versión estable) y abre con el juego del usuario. REX no trae BIOS,
 //! firmware ni juegos. PS5: Kyty (InoriRus/Kyty, MIT) es muy experimental (solo homebrew de PS5 y
-//! juegos simples de PS4) y no publica descargas: el usuario elige la carpeta donde lo tiene.
+//! juegos simples de PS4); v0.38: se baja de su GitHub (v0.2.0, solo Windows) o se elige su carpeta.
+//! shadPS4 (SDL) no tiene ventana propia: se abre siempre con un juego (eboot.bin).
 //! Cuidado: casi todos los "emuladores de PS5" de internet son estafas o virus.
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -23,6 +24,10 @@ pub struct Externo {
     args: &'static [&'static str],
     pub necesita: &'static str,
     pub juegos: &'static [&'static str],
+    /// Aviso que la interfaz muestra y hace aceptar antes de instalar/jugar ("" = estable).
+    pub experimental: &'static str,
+    /// false = el programa no abre nada sin un juego (shadPS4 SDL).
+    pub abre_solo: bool,
 }
 
 pub const EXTERNOS: &[Externo] = &[
@@ -33,6 +38,7 @@ pub const EXTERNOS: &[Externo] = &[
         programas: &["pcsx2-qt", "pcsx2"], args: &["--"],
         necesita: "BIOS de tu PS2 (se pone en la carpeta bios de PCSX2 la primera vez que lo abres).",
         juegos: &["iso", "chd", "cso", "bin", "cue", "gz"],
+        experimental: "", abre_solo: true,
     },
     Externo {
         id: "rpcs3", consola: "PlayStation 3", nombre: "RPCS3",
@@ -41,22 +47,27 @@ pub const EXTERNOS: &[Externo] = &[
         programas: &["rpcs3"], args: &["--no-gui"],
         necesita: "Firmware oficial de PS3 (PS3UPDAT.PUP, gratis en la web de PlayStation): instálalo una vez desde RPCS3.",
         juegos: &["bin", "iso", "pkg"],
+        experimental: "", abre_solo: true,
     },
     Externo {
         id: "shadps4", consola: "PlayStation 4", nombre: "shadPS4 (experimental)",
         repo_win: "shadps4-emu/shadPS4", repo_linux: "shadps4-emu/shadPS4",
         pide_win: &["win64", ".zip"], pide_linux: &["linux", ".zip"],
         programas: &["shadps4", "shadPS4"], args: &["-g"],
-        necesita: "Juegos de tu PS4 ya volcados (carpeta con eboot.bin). Pocos juegos funcionan bien todavía.",
+        necesita: "Juegos de tu PS4 ya volcados (carpeta con eboot.bin): en «Jugar…» elige el eboot.bin. Necesita una tarjeta gráfica con Vulkan.",
         juegos: &["bin"],
+        experimental: "EXPERIMENTAL: shadPS4 está en desarrollo. Muchos juegos de PS4 no arrancan, se cierran o van lentos, y puede cambiar mucho entre versiones. Úsalo bajo tu propio riesgo; tus juegos no se tocan.",
+        abre_solo: false,
     },
     Externo {
         id: "kyty", consola: "PlayStation 5", nombre: "Kyty (muy experimental)",
-        repo_win: "", repo_linux: "",
-        pide_win: &[], pide_linux: &[],
-        programas: &["fc_script"], args: &[],
-        necesita: "Kyty no publica descargas: bájalo o compílalo desde github.com/InoriRus/Kyty y elige su carpeta. Solo corre homebrew de PS5. Ojo: otros \"emuladores de PS5\" son estafas o virus.",
-        juegos: &["lua"],
+        repo_win: "InoriRus/Kyty", repo_linux: "",
+        pide_win: &["kyty", ".zip"], pide_linux: &[],
+        programas: &["launcher"], args: &[],
+        necesita: "Solo Windows. Se abre su propia ventana: allí agregas la carpeta del juego y le das a Run. Ojo: otros \"emuladores de PS5\" que circulan por internet son estafas o virus.",
+        juegos: &[],
+        experimental: "MUY EXPERIMENTAL: Kyty solo corre homebrew de PS5 y algunos juegos simples de PS4, sin sonido ni videos, y no se actualiza desde 2022. Ningún juego comercial de PS5 funciona. Úsalo bajo tu propio riesgo.",
+        abre_solo: true,
     },
 ];
 
@@ -64,8 +75,12 @@ pub const EXTERNOS: &[Externo] = &[
 pub struct EstadoExterno {
     id: &'static str, consola: &'static str, nombre: &'static str,
     necesita: &'static str, juegos: &'static [&'static str],
+    experimental: &'static str, abre_solo: bool,
     instalado: bool, version: Option<String>, carpeta: String, manual: bool,
 }
+
+/// Repositorio de descargas para este sistema ("" = no hay).
+fn repo(e: &Externo) -> &'static str { if cfg!(windows) { e.repo_win } else { e.repo_linux } }
 
 fn base(app: &AppHandle) -> Result<PathBuf, String> {
     let d = app.path().app_data_dir().map_err(|e| e.to_string())?.join("emuladores");
@@ -114,9 +129,10 @@ pub fn emuladores_lista(app: AppHandle) -> Result<Vec<EstadoExterno>, String> {
         let d = carpeta(&b, e);
         EstadoExterno {
             id: e.id, consola: e.consola, nombre: e.nombre, necesita: e.necesita, juegos: e.juegos,
+            experimental: e.experimental, abre_solo: e.abre_solo,
             instalado: programa(&d, e).is_some(),
             version: std::fs::read_to_string(b.join(e.id).join("rex_version.txt")).ok(),
-            manual: e.repo_win.is_empty(),
+            manual: repo(e).is_empty(),
             carpeta: d.to_string_lossy().into_owned(),
         }
     }).collect())
@@ -126,8 +142,8 @@ pub fn emuladores_lista(app: AppHandle) -> Result<Vec<EstadoExterno>, String> {
 #[tauri::command]
 pub async fn emulador_instalar(app: AppHandle, id: String) -> Result<String, String> {
     let e = EXTERNOS.iter().find(|x| x.id == id).ok_or("Emulador desconocido")?;
-    if e.repo_win.is_empty() { return Err(format!("{} no publica descargas: elige su carpeta", e.nombre)); }
-    let (repo, pide) = if cfg!(windows) { (e.repo_win, e.pide_win) } else { (e.repo_linux, e.pide_linux) };
+    if repo(e).is_empty() { return Err(format!("{} no publica descargas para tu sistema: elige su carpeta", e.nombre)); }
+    let (repo, pide) = (repo(e), if cfg!(windows) { e.pide_win } else { e.pide_linux });
     let c = reqwest::Client::builder().user_agent("REX").build().map_err(|e| e.to_string())?;
     let v: serde_json::Value = c.get(format!("https://api.github.com/repos/{repo}/releases/latest"))
         .send().await.map_err(|e| e.to_string())?
@@ -231,5 +247,8 @@ mod pruebas {
         let h = s(&["shadps4-macos-sdl-0.21.0.zip", "shadps4-win64-sdl-0.21.0.zip", "shadps4-linux-sdl-0.21.0.zip"]);
         assert_eq!(elegir(&h, EXTERNOS[2].pide_win).unwrap(), "shadps4-win64-sdl-0.21.0.zip");
         assert!(elegir(&s(&["algo.txt"]), EXTERNOS[2].pide_win).is_none());
+        // Nombres reales comprobados el 2026-12-18 (v.0.21.0 y Kyty v0.2.0).
+        assert_eq!(elegir(&s(&["Kyty-v0.2.0.zip"]), EXTERNOS[3].pide_win).unwrap(), "Kyty-v0.2.0.zip");
+        assert!(EXTERNOS.iter().filter(|e| e.id == "shadps4" || e.id == "kyty").all(|e| !e.experimental.is_empty()));
     }
 }

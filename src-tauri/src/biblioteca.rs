@@ -32,6 +32,9 @@ pub struct Juego {
     /// true si la portada la eligió el jugador (no se cambia sola).
     #[serde(default)]
     pub portada_propia: bool,
+    /// De qué tienda vino (v0.38): "steam:<appid>", "gog:<id>" o "epic:<AppName>".
+    #[serde(default)]
+    pub tienda: Option<String>,
 }
 
 /// Tecnologías que se pueden marcar por juego.
@@ -231,7 +234,7 @@ fn buscar_portada(carpeta: &Path) -> Option<String> {
     None
 }
 
-fn crear_juego(carpeta: &Path) -> Result<Juego, String> {
+pub(crate) fn crear_juego(carpeta: &Path) -> Result<Juego, String> {
     let deteccion = motores::detectar(carpeta)?;
     let principal = deteccion.resultados.into_iter().next();
     let exe = buscar_exe(carpeta);
@@ -268,6 +271,7 @@ fn crear_juego(carpeta: &Path) -> Result<Juego, String> {
         acelerador: "equilibrado".into(),
         tecnologias: vec![],
         portada_propia: false,
+        tienda: None,
     })
 }
 
