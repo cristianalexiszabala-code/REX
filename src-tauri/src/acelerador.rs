@@ -40,6 +40,10 @@ pub struct FinDeJuego {
 
 /// Juegos abiertos ahora mismo (para no abrir dos veces el mismo).
 static ABIERTOS: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
+
+pub fn hay_juego_abierto() -> bool {
+    ABIERTOS.lock().map(|a| !a.is_empty()).unwrap_or(false)
+}
 /// Juegos en "máximo" y el plan de energía de antes. Solo el primero cambia el plan
 /// y solo el último lo devuelve.
 /// (juegos, plan anterior, modo de energía anterior).
@@ -383,6 +387,25 @@ async fn lanzar_con(app: AppHandle, id: String, admin_permitido: bool, cerrar_fo
     r
 }
 
+/// Proceso (que no sea `salvo` ni REX) cuyo .exe está dentro de la carpeta del juego.
+fn pid_en_carpeta(carpeta: &Path, salvo: u32) -> Option<u32> {
+    let raiz = carpeta.canonicalize().ok()?;
+    let Ok(mut s) = sysinfo::System::new() else { return None };
+    s.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    let propio = std::process::id();
+    s.processes().iter().find_map(|(pid, p)| {
+        let n = pid.as_u32();
+        (n != propio && n != salvo && p.exe().and_then(|e| e.canonicalize().ok()).is_some_and(|e| e.starts_with(&raiz))).then_some(n)
+    })
+}
+
+fn proceso_vivo(pid: u32) -> bool {
+    let Ok(mut s) = sysinfo::System::new() else { return false };
+    let p = sysinfo::Pid::from_u32(pid);
+    s.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[p]), true);
+    s.process(p).is_some()
+}
+
 async fn lanzar(
     app: AppHandle,
     id: String,
@@ -522,6 +545,26 @@ async fn lanzar(
     std::thread::spawn(move || {
         let inicio = Instant::now();
         let _ = hijo.wait();
+        // Muchos juegos abren otro proceso y cierran el primero (Unreal con su .exe pequeño,
+        // Steam con DRM, lanzadores con botón «Jugar»). Si se cerró muy pronto, se busca el
+        // proceso real dentro de la carpeta del juego y se espera a ese.
+        if inicio.elapsed() < Duration::from_secs(30) {
+            let propio = hijo.id();
+            let mut real = None;
+            for _ in 0..30 {
+                real = pid_en_carpeta(&carpeta, propio);
+                if real.is_some() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_secs(2));
+            }
+            if let Some(pid) = real {
+                crate::monitor::juego_abierto(&app, pid);
+                while proceso_vivo(pid) {
+                    std::thread::sleep(Duration::from_secs(2));
+                }
+            }
+        }
         let minutos = (inicio.elapsed().as_secs() + 30) / 60;
         let mut diario = diario;
         if let Some(r) = crate::monitor::juego_cerrado() {
@@ -585,6 +628,7 @@ async fn lanzar(
                 diario,
             },
         );
+        crate::actualizador::quizas_al_terminar(&app);
     });
     Ok(diario_inicio)
 }

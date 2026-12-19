@@ -402,6 +402,7 @@ pub async fn traduccion_iniciar(
                     .corriendo
                     .store(false, Ordering::SeqCst);
                 limpiar_barra(&self.0);
+                crate::actualizador::quizas_al_terminar(&self.0);
             }
         }
         let mut g = Guardia(app2.clone(), false);
@@ -455,6 +456,10 @@ fn barra_tareas(app: &AppHandle, carpeta: &str, p: &Progreso) {
     } else {
         (format!("{juego} traducido"), "Listo para jugar. Ábrelo desde REX.".to_string())
     };
+    // No molestar mientras juegas: con un juego abierto solo parpadea el icono.
+    if crate::acelerador::hay_juego_abierto() {
+        return;
+    }
     use tauri_plugin_notification::NotificationExt;
     let _ = app.notification().builder().title(titulo).body(cuerpo).show();
 }

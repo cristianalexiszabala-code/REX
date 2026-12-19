@@ -21,10 +21,15 @@
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button data-a="si" class="boton">${r.instalable ? "Actualizar ahora" : "Ver la descarga"}</button><button data-a="no" class="boton sec">Luego</button></div><small class="act-txt" style="opacity:.7"></small>`;
     document.body.append(c);
     const txt = c.querySelector(".act-txt");
-    root.__TAURI__.event.listen("actualizacion-progreso", e => { const p = e.payload || {}; txt.textContent = p.texto || (p.total ? `Bajando… ${Math.round(p.hechos / p.total * 100)} %` : "Bajando…"); });
-    c.querySelector('[data-a="no"]').onclick = () => c.remove();
+    // Un solo escuchador por aviso: se quita al cerrarlo (antes se sumaba uno cada vez).
+    const quitar = root.__TAURI__.event.listen("actualizacion-progreso", e => {
+      const p = e.payload || {};
+      txt.textContent = p.texto || (p.fase === "instalando" ? "Instalando… REX se cerrará y volverá a abrirse." : p.fase === "error" ? String(p.error || "Algo falló") : p.total ? `Bajando… ${Math.round(p.hechos / p.total * 100)} %` : "Bajando…");
+    });
+    const cerrar = () => { c.remove(); quitar.then(f => f()).catch(() => {}); };
+    c.querySelector('[data-a="no"]').onclick = cerrar;
     c.querySelector('[data-a="si"]').onclick = async () => {
-      try { if (r.instalable) { txt.textContent = "Preparando…"; await inv("actualizacion_instalar"); } else { await inv("actualizacion_pagina"); c.remove(); } }
+      try { if (r.instalable) { txt.textContent = "Preparando…"; await inv("actualizacion_instalar"); } else { await inv("actualizacion_pagina"); cerrar(); } }
       catch (e) { txt.textContent = String(e); }
     };
   }
