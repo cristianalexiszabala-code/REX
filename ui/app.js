@@ -122,7 +122,7 @@ async function analizar(carpeta) {
   setTimeout(() => $$("#resMotores [data-w]").forEach(b => b.style.width = b.dataset.w + "%"), 60);
   $$("#resMotores [data-ir2]").forEach(b => b.onclick = () => b.dataset.ir2 === "traducir" ? traducirJuego(carpeta) : b.dataset.ir2 === "guardados" ? cheatsJuego(carpeta) : ir(b.dataset.ir2));
   const motor = d.resultados[0].motor;
-  $("#pildoraJuego").textContent = `🎮 ${nombreJuego} · ${motor}`;
+  $("#pildoraJuego").textContent = $("#pildoraJuego").title = `🎮 ${nombreJuego} · ${motor}`;
   $("#heroeTitulo").textContent = nombreJuego;
   $("#heroeTexto").textContent = `${motor}. ${QUE_HACER[motor] || "Motor reconocido."}`;
   $("#heroePortada").textContent = nombreJuego.slice(0, 18);

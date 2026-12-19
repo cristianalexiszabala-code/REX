@@ -149,6 +149,7 @@
     traducir: "Elige un juego y un traductor. Abajo ves en vivo qué frase va traduciendo y cuánto falta.",
     guardados: "Cierra el juego, elige una partida y cambia lo que quieras. Siempre hago una copia antes.",
     ajustes: "Aquí cambias el fondo, la voz, la mascota y cómo me comporto.",
+    emuladores: "Elige una consola y abre tu juego. Yo no traigo juegos ni BIOS: usas los tuyos.",
   };
   const vistas = JSON.parse(localStorage.getItem("rex-vistas") || "{}");
   const irViejo = window.ir;
