@@ -461,6 +461,30 @@ pub async fn streaming_pendientes() -> Result<Option<Vec<streaming::Pendiente>>,
     streaming::pendientes().await
 }
 
+/// Firewall y red «Pública» de Windows: lo que suele dejar al teléfono sin llegar al PC.
+/// Se llama al abrir Ajustes › Teléfono (no en cada refresco: usa netsh y PowerShell).
+#[tauri::command]
+pub async fn puente_diagnostico() -> crate::red_pc::Diagnostico {
+    tauri::async_runtime::spawn_blocking(crate::red_pc::diagnostico).await.unwrap_or_default()
+}
+
+/// Pone la regla del Firewall para el puerto del teléfono (Windows pide permiso).
+#[tauri::command]
+pub async fn puente_permitir_firewall() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(|| crate::red_pc::permitir_firewall(PUERTO)).await.map_err(|e| e.to_string())?
+}
+
+/// Celulares/teles emparejados en Sunshine (para quitar los rotos o repetidos).
+#[tauri::command]
+pub async fn streaming_clientes() -> Result<Vec<streaming::Cliente>, String> {
+    streaming::clientes().await
+}
+
+#[tauri::command]
+pub async fn streaming_quitar_cliente(uuid: String) -> Result<String, String> {
+    streaming::quitar_cliente(uuid).await
+}
+
 /// PIN de Moonlight escrito en el PC: quien lo escribe está frente al PC, así que ya es el permiso.
 #[tauri::command]
 pub async fn streaming_pin_pc(pin: String, pedido: Option<String>) -> Result<String, String> {

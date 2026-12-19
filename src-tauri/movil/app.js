@@ -459,7 +459,7 @@ $("#btnVer").onclick = async () => {
   hoja(`<h2>Jugar en el teléfono o la tele</h2>
     ${s.mandos === false ? `<p class="ayuda">🎮 ¿Mando conectado al celular? Para que llegue al juego del PC: en el PC, REX › Teléfono › <b>Preparar mandos</b>.</p>` : ""}
     ${ya ? `<p>✅ Ya emparejado: ${esc(s.telefonos.join(", "))}</p>
-    <p class="ayuda">Si Moonlight dice que el PC no está conectado, en Moonlight toca <b>＋</b> y escribe esta IP:</p>${cajaIP}` : `
+    <p class="ayuda">Si Moonlight muestra tu PC con <b>candado</b> o dice «not authorized»: tócalo, sale un PIN y lo escribes en el PC (REX te lo pide solo). Si dice que el PC no está conectado, toca <b>＋</b> y escribe esta IP:</p>${cajaIP}` : `
     <p class="ayuda"><b>1.</b> Instala <b>Moonlight</b> (gratis) con el botón de abajo.<br>
     <b>2.</b> Ábrelo y toca <b>＋</b> (arriba a la derecha). Escribe esta IP y acepta:</p>${cajaIP}
     <p class="ayuda"><b>3.</b> Toca tu PC en Moonlight: sale un <b>PIN de 4 números</b>. <b>No salgas de Moonlight.</b><br>

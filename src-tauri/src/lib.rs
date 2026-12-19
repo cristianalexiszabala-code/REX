@@ -35,6 +35,7 @@ mod actualizador;
 mod seguridad;
 mod puente;
 mod puente_rex;
+mod red_pc;
 mod registro;
 mod streaming;
 mod traduccion;
@@ -105,6 +106,10 @@ pub fn run() {
             puente_rex::puente_encender,
             puente_rex::puente_apagar,
             puente_rex::puente_estado,
+            puente_rex::puente_diagnostico,
+            puente_rex::puente_permitir_firewall,
+            puente_rex::streaming_clientes,
+            puente_rex::streaming_quitar_cliente,
             puente_rex::puente_nuevo_pin,
             puente_rex::puente_olvidar,
             puente_rex::puente_olvidar_todos,

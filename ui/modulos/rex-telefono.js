@@ -29,7 +29,14 @@
       const s = document.createElement("style"); s.id = "rext-css"; s.textContent = CSS; document.head.appendChild(s);
     }
     raiz.classList.add("rext");
-    let ipPC = "", puertoPC = 47800;
+    let ipPC = "", puertoPC = 47800, diag = null;
+    // Firewall y red «Pública» de Windows: se revisa una vez al abrir (y tras arreglarlo).
+    const revisarRed = () => inv("puente_diagnostico").then(d => { diag = d; const c = raiz.querySelector("#rextDiag"); if (c) c.innerHTML = htmlDiag(); }).catch(() => {});
+    const htmlDiag = () => !diag ? "" : `
+      ${!diag.firewall ? `<p>⚠️ El <b>Firewall de Windows</b> puede no dejar entrar al teléfono (Sunshine trae su permiso; REX no).</p>
+        <div class="fila"><button class="boton" data-d="firewall">Permitir en el Firewall</button><small>Windows te pedirá permiso. Solo abre el puerto ${puertoPC} de REX.</small></div>` : ""}
+      ${diag.red_publica ? `<p>⚠️ Windows tiene tu Wi-Fi como red <b>Pública</b> y bloquea a los demás aparatos de la casa. Cámbiala a <b>Privada</b>: Configuración › Red e Internet › Wi-Fi (o Ethernet) › tu red › Tipo de perfil de red › Privada.</p>` : ""}`;
+    revisarRed();
     const pintar = i => {
       ipPC = i.ips?.[0] || ipPC; puertoPC = i.puerto || puertoPC;
       const previo = raiz.querySelector("#rextSol")?.innerHTML;
@@ -57,6 +64,7 @@
         <div class="qr" style="display:block" id="rextJugar"><b>Jugar cualquier juego del PC en el teléfono o la tele</b>
           <p class="ayuda">Con Sunshine (aquí) y Moonlight (en el teléfono), gratis y con muy poco retraso por el Wi-Fi.</p>
           <div id="rextSol"><small>Revisando…</small></div></div>
+        <div id="rextDiag">${htmlDiag()}</div>
         <div><small>Teléfonos emparejados</small></div>
         ${i.dispositivos.length ? i.dispositivos.map(d => `<div class="disp"><span>📱 ${esc(d.nombre)} <small>· desde ${fecha(d.desde)} · usado ${fecha(d.ultima_vez)}</small></span>
           <button class="boton sec" data-olvidar="${d.desde}">Olvidar</button></div>`).join("") : '<p class="ayuda">Ninguno todavía.</p>'}
@@ -95,7 +103,7 @@
       const caja = raiz.querySelector("#rextSol"); if (!caja) return;
       let e; try { e = await inv("streaming_estado"); } catch (x) { caja.textContent = String(x); return; }
       caja.innerHTML = `<p>${e.cuenta ? "✅" : "⚠️"} ${esc(e.mensaje)}</p>
-        ${e.telefonos?.length ? `<p class="ayuda">Emparejados con Moonlight: ${esc(e.telefonos.join(", "))}</p>` : ""}
+        <div id="rextClientes"></div>
         <div class="fila">
           ${!e.instalado ? '<button class="boton" data-s="instalar">Preparar el PC (instalar Sunshine)</button>' : ""}
           ${e.instalado && !e.corriendo ? '<p class="ayuda">Abre Sunshine (menú Inicio) y vuelve aquí.</p>' : ""}
@@ -105,6 +113,18 @@
         ${e.instalado && !e.mandos ? '<p class="ayuda">🎮 Para que un mando conectado al celular funcione en el PC falta ViGEmBus (el mando virtual de Sunshine).</p><div class="fila"><button class="boton sec" data-s="mandos">Preparar mandos</button></div>' : ""}
         ${e.cuenta && e.corriendo ? pasosML(e) : ""}
         <div class="fila" id="rextMia" hidden><input id="rextU" placeholder="Usuario de Sunshine"><input id="rextC" type="password" placeholder="Contraseña"><button class="boton sec" data-s="guardarMia">Guardar</button></div>`;
+      pintarClientes();
+    };
+    // Emparejados en Sunshine: quitar los rotos/repetidos arregla «The client is not authorized».
+    const pintarClientes = async () => {
+      const c = raiz.querySelector("#rextClientes"); if (!c) return;
+      let l; try { l = await inv("streaming_clientes"); } catch { c.innerHTML = ""; return; }
+      if (!l.length) { c.innerHTML = ""; return; }
+      const veces = n => l.filter(x => x.nombre.toLowerCase() === n.toLowerCase()).length;
+      c.innerHTML = `<p class="ayuda">Emparejados con Moonlight:</p>${l.map(x => `<div class="disp"><span>🎮 ${esc(x.nombre || "Moonlight")}
+          ${!x.activo ? ' <small style="color:var(--bad)">desactivado en Sunshine</small>' : veces(x.nombre) > 1 ? " <small>(repetido)</small>" : ""}</span>
+          <button class="boton sec" data-quitar="${esc(x.uuid)}">Quitar</button></div>`).join("")}
+        <p class="ayuda">¿Moonlight dice «The client is not authorized», sale tu PC repetido o con candado? Quita aquí ese celular y en Moonlight toca el PC con candado: REX te pedirá el PIN otra vez. En Moonlight puedes borrar las copias que giran (mantén presionado › Eliminar PC).</p>`;
     };
     const sol = async (accion) => {
       const caja = raiz.querySelector("#rextSol");
@@ -135,6 +155,8 @@
     raiz.onclick = async e => {
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.s) return sol(b.dataset.s);
+      if (b.dataset.quitar) { if (await confirm("¿Quitar este celular de Moonlight?\n\nTendrá que emparejarse otra vez con el PIN.")) { try { await inv("streaming_quitar_cliente", { uuid: b.dataset.quitar }); } catch (x) { alert(String(x)); } pintarClientes(); } return; }
+      if (b.dataset.d === "firewall") { b.disabled = true; try { alert(await inv("puente_permitir_firewall")); } catch (x) { alert(String(x)); } return revisarRed(); }
       if (b.dataset.cancelar) { e.preventDefault(); try { await inv("streaming_cancelar_pin", { pedido: b.dataset.cancelar }); } catch (x) { alert(String(x)); } return pintarPend(); }
       if (b.dataset.a === "tutorial") return window.RexTutorial?.abrir({ desde: "pc", ip: ipPC, puerto: puertoPC });
       if (b.dataset.olvidar) return hacer("puente_olvidar", { desde: +b.dataset.olvidar });

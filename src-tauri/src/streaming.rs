@@ -284,7 +284,15 @@ pub async fn pin(pin: String, nombre: String, pedido: Option<String>) -> Result<
                 },
             };
             if nombre.trim().is_empty() {
-                nombre = if elegido.nombre.is_empty() { "Moonlight".into() } else { elegido.nombre.clone() };
+                // Moonlight suele mandar el mismo nombre en todos los celulares («roth»): con la IP
+                // se distingue cuál es cuál en la lista de emparejados.
+                let generico = elegido.nombre.is_empty() || elegido.nombre.eq_ignore_ascii_case("roth");
+                let ip = elegido.ip.trim_start_matches("::ffff:");
+                nombre = match (generico, ip.is_empty()) {
+                    (false, _) => elegido.nombre.clone(),
+                    (true, false) => format!("Moonlight {ip}"),
+                    (true, true) => "Moonlight".into(),
+                };
             }
             json!({ "pairing_id": elegido.id, "pin": pin, "name": nombre })
         }
@@ -295,6 +303,44 @@ pub async fn pin(pin: String, nombre: String, pedido: Option<String>) -> Result<
     } else {
         Err("No se emparejó: o los 4 números no eran esos, o Moonlight dejó de esperar (pasa si sales de Moonlight o tardas mucho). En Moonlight toca tu PC otra vez y escribe el PIN nuevo aquí en el PC, sin salir de Moonlight.".into())
     }
+}
+
+#[derive(Serialize, Clone)]
+pub struct Cliente {
+    pub nombre: String,
+    pub uuid: String,
+    /// false = desactivado en Sunshine: Moonlight dice «The client is not authorized».
+    pub activo: bool,
+}
+
+/// Moonlight emparejados en Sunshine.
+pub async fn clientes() -> Result<Vec<Cliente>, String> {
+    let v = api(reqwest::Method::GET, "/api/clients/list", None, Duration::from_secs(5)).await?;
+    Ok(v["named_certs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|c| {
+            Some(Cliente {
+                nombre: c["name"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(40).collect(),
+                uuid: c["uuid"].as_str()?.to_string(),
+                activo: c["enabled"].as_bool().unwrap_or(true),
+            })
+        })
+        .collect())
+}
+
+fn uuid_valido(u: &str) -> bool {
+    !u.is_empty() && u.len() <= 64 && u.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+}
+
+/// Quita un Moonlight de Sunshine: tendrá que emparejarse otra vez con PIN.
+pub async fn quitar_cliente(uuid: String) -> Result<String, String> {
+    if !uuid_valido(&uuid) {
+        return Err("Cliente no válido.".into());
+    }
+    api(reqwest::Method::POST, "/api/clients/unpair", Some(json!({ "uuid": uuid })), Duration::from_secs(10)).await?;
+    Ok("Quitado. Ese celular tendrá que emparejarse otra vez (en Moonlight toca el PC).".into())
 }
 
 /// Cancela un pedido de Moonlight (Sunshine >= v2026.906).
