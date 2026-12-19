@@ -1,6 +1,6 @@
 [package]
 name = "rex"
-version = "0.37.0"
+version = "0.38.0"
 description = "REX: traductor de juegos y editor de guardados"
 authors = ["CAZU"]
 license = "GPL-3.0-or-later"
