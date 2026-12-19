@@ -84,8 +84,9 @@ const A = [
   // rendimiento
   { k: 'rend.calidad', c: 'rendimiento', t: 'opciones', e: 'Calidad del fondo', d: 'Automática se ajusta sola para ir fluida.', def: 'auto', ops: [['auto', 'Auto'], ['baja', 'Baja'], ['media', 'Media'], ['alta', 'Alta'], ['ultra', '4K']] },
   { k: 'rend.fps', c: 'rendimiento', t: 'opciones', e: 'FPS máximos', def: 60, ops: [[30, '30'], [60, '60'], [120, '120'], [144, '144']] },
-  { k: 'rend.fpsSinFoco', c: 'rendimiento', t: 'opciones', e: 'FPS con REX en segundo plano', def: 30, ops: [[0, 'Pausa'], [15, '15'], [30, '30'], [60, '60']] },
+  { k: 'rend.fpsSinFoco', c: 'rendimiento', t: 'opciones', e: 'FPS con REX en segundo plano', def: 15, ops: [[0, 'Pausa'], [15, '15'], [30, '30'], [60, '60']] },
   { k: 'rend.modoJuego', c: 'rendimiento', t: 'opciones', e: 'Mientras juegas', d: 'Deja la GPU libre para el juego.', def: 'pausar', ops: [['pausar', 'Pausar fondo'], ['lento', 'Fondo lento'], ['nada', 'No cambiar']] },
+  { k: 'rend.quieto', c: 'rendimiento', t: 'interruptor', e: 'Fondo quieto', d: 'Deja una imagen fija del mismo fondo: casi no gasta GPU.', def: false },
   { k: 'rend.verFps', c: 'rendimiento', t: 'interruptor', e: 'Mostrar contador de FPS', def: false },
   { k: 'rend.aceleracion', c: 'rendimiento', t: 'interruptor', e: 'Aceleración por GPU en menús', d: 'Desenfoques y sombras con la tarjeta gráfica.', def: true },
   // sonido y voz
@@ -297,6 +298,7 @@ function aplicar(v, ctx) {
     if (f.velocidad) f.velocidad(v['fondo.velocidad'] / 100);
     f.calidad(v['rend.calidad']); f.fps(+v['rend.fps']);
     if (f.fpsSinFoco) f.fpsSinFoco(+v['rend.fpsSinFoco'] || 1);
+    if (f.quieto) f.quieto(!!v['rend.quieto']);
   }
   fpsContador(v['rend.verFps'] && f);
 }

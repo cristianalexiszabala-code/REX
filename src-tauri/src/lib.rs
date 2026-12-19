@@ -92,6 +92,8 @@ pub fn run() {
                 });
             }
             acelerador::recuperar(app.handle());
+            // Juego a pantalla completa (aunque no lo abra REX): la interfaz pausa los fondos animados.
+            monitor::vigilar_pantalla_completa(app.handle());
             descargas::usar_app(app.handle());
             if let Ok(d) = tauri::Manager::path(app).app_data_dir() {
                 motores::usar_carpeta(d);

@@ -228,7 +228,7 @@ void main(){
  vec3 pos=ro,vel=rd;
  vec3 hv=cross(pos,vel);float h2=dot(hv,hv);
  vec3 col=vec3(0.);float tr=1.;
- int steps=int(mix(70.,170.,uQ));
+ int steps=int(mix(56.,170.,uQ*uQ));
  float k=mix(1.2,.7,uQ);
  bool hole=false;
  for(int i=0;i<170;i++){
@@ -811,7 +811,7 @@ const TINTES = { ojo: [1, .25, .2], agujero: [1, .7, .4], neon: [.4, .8, 1], pop
 const ease = x => x * x * (3 - 2 * x);
 
 function montar(destino, nombre, opciones) {
-  const o = Object.assign({ rutaImagenes: 'fondos/', calidad: 'auto', fpsMax: 60, fpsSinFoco: 30, velocidad: 1, transicion: 450, escucharEn: window }, opciones || {});
+  const o = Object.assign({ rutaImagenes: 'fondos/', calidad: 'auto', fpsMax: 60, fpsSinFoco: 15, velocidad: 1, transicion: 450, escucharEn: window }, opciones || {});
   let aj = Object.assign({}, AJUSTES_DEF, o.ajustes || {}); const ajFondo = Object.assign({}, o.ajustesPorFondo || {});
   const ajDe = id => Object.assign({}, aj, ajFondo[id] || {});
   let pendiente = null, previo = null, tFade = 1, tPrevio = 0; const clicPos = { x: 0, y: 0 }; let forzado = null;
@@ -831,9 +831,17 @@ function montar(destino, nombre, opciones) {
     const nada = () => {}; return { cambiar: nada, calidad: nada, fps: nada, pausar: nada, reanudar: nada, destruir: nada, info: () => ({ webgl2: false }) };
   }
 
+  /* v1.7: GPU integrada o débil (Radeon 780M, Intel UHD/Iris, render por software): en «auto» arranca
+     más ligera. «auto» nunca sube por encima de su escala inicial (antes subía hasta .85 aunque la GPU
+     fuera al 90 %, porque solo miraba si llegaba a los FPS) y va a 30 FPS como máximo. */
+  const infoGpu = gl.getExtension('WEBGL_debug_renderer_info');
+  const gpu = String((infoGpu && gl.getParameter(infoGpu.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER) || '');
+  const gpuDebil = /Radeon(\(TM\))?( \d{3}M)? Graphics|Vega \d* ?Graphics|Intel(?!.*\bArc\b)|Basic Render|SwiftShader|llvmpipe|Mali|Adreno/i.test(gpu);
+  const AUTO = gpuDebil ? .5 : .6;
+  let fijo = false; // «Fondo quieto»: dibuja un cuadro y para (casi 0 % de GPU)
   let actual = FONDOS[nombre] ? nombre : 'agujero';
   let progs = {}, buf = null, vao = null;
-  let modo = o.calidad, escala = CALIDADES[modo] || .7;
+  let modo = o.calidad, escala = CALIDADES[modo] || AUTO;
   let raf = 0, siguiente = 0, ultimo = 0, t = 0, pausado = false, oculto = document.hidden, enFoco = document.hasFocus();
   const reduce = root.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ms = { x: 0, y: 0, tx: 0, ty: 0, activo: 0, ultimoMov: -1e9, sacada: 0 };
@@ -887,7 +895,7 @@ function montar(destino, nombre, opciones) {
     let w = r.width * dpr * escala, h = r.height * dpr * escala;
     if (w * h > MAX_PIX) { const k = Math.sqrt(MAX_PIX / (w * h)); w *= k; h *= k; }
     w = Math.max(2, Math.round(w)); h = Math.max(2, Math.round(h));
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; if (fijo) arrancar(); } // cambiar el tamaño borra el cuadro
   }
   const ro = new ResizeObserver(redimensionar); ro.observe(canvas);
 
@@ -911,7 +919,10 @@ function montar(destino, nombre, opciones) {
 
   function frame(now) {
     raf = requestAnimationFrame(frame);
-    const intervalo = 1000 / (enFoco ? o.fpsMax : o.fpsSinFoco);
+    let fpsObj = enFoco ? o.fpsMax : o.fpsSinFoco;
+    if (modo === 'auto') fpsObj = Math.min(fpsObj, 30);
+    if (now - ms.ultimoMov > 20000 && tFade >= 1 && !forzado && !fijo) fpsObj = Math.min(fpsObj, 20);
+    const intervalo = 1000 / fpsObj;
     if (now < siguiente - 1) return;
     siguiente = Math.max(siguiente + intervalo, now - intervalo);
     const dtMs = ultimo ? now - ultimo : intervalo; ultimo = now;
@@ -925,7 +936,7 @@ function montar(destino, nombre, opciones) {
       const media = acum / nAcum; fpsMedido = 1000 / media; acum = 0; nAcum = 0; tEval = now;
       if (modo === 'auto' && enFoco) {
         if (media > intervalo * 1.22 && escala > .42) { escala = Math.max(.4, escala * .85); rachaBuena = 0; redimensionar(); }
-        else if (media < intervalo * 1.06) { if (++rachaBuena >= 4 && escala < .85) { escala = Math.min(.85, escala * 1.08); rachaBuena = 0; redimensionar(); } }
+        else if (media < intervalo * 1.06) { if (++rachaBuena >= 4 && escala < AUTO) { escala = Math.min(AUTO, escala * 1.08); rachaBuena = 0; redimensionar(); } }
         else rachaBuena = 0;
       }
     }
@@ -975,6 +986,7 @@ function montar(destino, nombre, opciones) {
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       dibujar(actual, ease(tFade), t); gl.disable(gl.BLEND);
     } else { gl.disable(gl.BLEND); dibujar(actual, 1, t); }
+    if (fijo && tFade >= 1 && !forzado) parar();
     function dibujar(id, alfa, tt) {
     let P;
     try { P = programa(id); } catch (err) { console.error('[RexFondos] ' + id + ':', err.message); parar(); return false; }
@@ -997,7 +1009,7 @@ function montar(destino, nombre, opciones) {
     gl.drawArrays(gl.TRIANGLES, 0, 3); return true;
     }
   }
-  function arrancar() { if (!raf && !pausado && !oculto) { ultimo = 0; siguiente = 0; raf = requestAnimationFrame(frame); } }
+  function arrancar() { if (!raf && !pausado && !oculto && !(juego && !fpsAntes)) { ultimo = 0; siguiente = 0; raf = requestAnimationFrame(frame); } }
   function parar() { if (raf) cancelAnimationFrame(raf); raf = 0; }
 
   initGL(); redimensionar(); arrancar();
@@ -1015,14 +1027,14 @@ function montar(destino, nombre, opciones) {
       if (FONDOS[n].propia && !tex) return; // sin imagen propia todavía
       // fundido cruzado real entre los dos fondos (sin pasar por negro)
       try { programa(n); } catch (e) { console.error('[RexFondos] ' + n + ':', e.message); return; }
-      previo = actual; tPrevio = t; actual = n; t = 0; clic = 99; tFade = 0;
+      previo = actual; tPrevio = t; actual = n; t = 0; clic = 99; tFade = 0; arrancar();
     },
-    calidad(q) { modo = q; if (CALIDADES[q]) escala = CALIDADES[q]; else if (q === 'auto') escala = .7; redimensionar(); },
+    calidad(q) { modo = q; if (CALIDADES[q]) escala = CALIDADES[q]; else if (q === 'auto') escala = AUTO; redimensionar(); },
     fps(n) { o.fpsMax = n; },
     fpsSinFoco(n) { o.fpsSinFoco = n; },
     velocidad(v) { if (v == null) return o.velocidad; o.velocidad = v; },
     /* v1.4: f.forzar(t => ({ blink, brillo, mx, my, clic, tono, sat, fin })) guía la animación (t en segundos desde la llamada). f.forzar(null) la quita. */
-    forzar(fn) { forzado = fn ? { fn, t0: performance.now() } : null; },
+    forzar(fn) { forzado = fn ? { fn, t0: performance.now() } : null; arrancar(); },
     actual() { return actual; },
     /* Ajustes visuales en vivo: f.ajustes({ brillo: 1.1 }) para todos, o f.ajustes({ grano: 0 }, 'pop') solo para un fondo.
        Sin argumentos devuelve los ajustes del fondo actual. f.ajustes(null, 'pop') quita los del fondo. */
@@ -1030,6 +1042,7 @@ function montar(destino, nombre, opciones) {
       if (cambios === undefined) return ajDe(actual);
       if (id) { if (cambios === null) delete ajFondo[id]; else ajFondo[id] = Object.assign({}, ajFondo[id] || {}, cambios); }
       else aj = Object.assign({}, aj, cambios);
+      arrancar(); // en «Fondo quieto» redibuja el cuadro con los ajustes nuevos
       return { todos: Object.assign({}, aj), porFondo: JSON.parse(JSON.stringify(ajFondo)) };
     },
     /* Carga una imagen propia (URL, File/Blob o <img>) y cambia al fondo 'imagen'.
@@ -1042,15 +1055,17 @@ function montar(destino, nombre, opciones) {
       else if (typeof fuente === 'string') { img = new Image(); img.crossOrigin = 'anonymous'; img.src = fuente; await img.decode(); }
       const max = gl.getParameter(gl.MAX_TEXTURE_SIZE), w = img.width, h = img.height;
       if (Math.max(w, h) > max) { const k = max / Math.max(w, h), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); img = c; }
-      subirImagen(img); if (actual === destino) { previo = null; tFade = 1; } else this.cambiar(destino);
+      subirImagen(img); if (actual === destino) { previo = null; tFade = 1; arrancar(); } else this.cambiar(destino);
     },
     /* Modo juego: mientras corre un juego, el fondo se pausa (o baja a pocos FPS) para dejar la GPU libre. */
     modoJuego(activo, como) {
       if (activo === juego) return; juego = activo;
       document.documentElement.dataset.rxJuego = activo ? 'si' : 'no'; // quita el vidrio esmerilado (estilos.css)
-      if (activo) { if (como === 'lento') { fpsAntes = o.fpsMax; o.fpsMax = 10; } else { pausado = true; parar(); } }
-      else { if (fpsAntes) { o.fpsMax = fpsAntes; fpsAntes = null; } pausado = false; arrancar(); }
+      if (activo) { if (como === 'lento') { fpsAntes = o.fpsMax; o.fpsMax = 10; } else parar(); }
+      else { if (fpsAntes) { o.fpsMax = fpsAntes; fpsAntes = null; } arrancar(); } // vuelve como estaba (si el usuario lo había pausado, sigue pausado)
     },
+    /* v1.7: imagen fija del fondo actual (sin animación). f.quieto(true|false); sin argumento dice si lo está. */
+    quieto(si) { if (si === undefined) return fijo; fijo = !!si; if (fijo) { previo = null; tFade = 1; if (t < 6) t = 6; } arrancar(); },
     pausar() { pausado = true; parar(); },
     reanudar() { pausado = false; arrancar(); },
     destruir() {
@@ -1061,7 +1076,7 @@ function montar(destino, nombre, opciones) {
       const ext = gl.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext();
       if (propio) canvas.remove();
     },
-    info() { return { juego, ajustes: ajDe(actual), fondo: actual, modo, escala: +escala.toFixed(2), ancho: canvas.width, alto: canvas.height, fps: Math.round(fpsMedido), pausado: pausado || oculto }; }
+    info() { return { juego, ajustes: ajDe(actual), fondo: actual, modo, escala: +escala.toFixed(2), ancho: canvas.width, alto: canvas.height, fps: Math.round(fpsMedido), pausado: pausado || oculto, quieto: fijo, gpu, gpuDebil }; }
   };
   // v1.5: si arranca con un fondo de foto (o de imagen propia), se muestra Galaxia mientras carga la foto
   if (FONDOS[actual].img || FONDOS[actual].propia) { const quiere = actual; actual = 'galaxia'; yo.cambiar(quiere); }
