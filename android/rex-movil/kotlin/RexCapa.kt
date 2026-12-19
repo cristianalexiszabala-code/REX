@@ -19,6 +19,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RectF
+import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -28,6 +29,7 @@ import android.provider.Settings
 import android.util.Base64
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -79,6 +81,13 @@ class RexCapa : Service() {
     private var burbuja: TextView? = null
     private var menu: LinearLayout? = null
     private val ui = Handler(Looper.getMainLooper())
+    // Mando real (Bluetooth/USB) en el celular: Moonlight ya lo manda al PC → el táctil se esconde solo.
+    private var porMandoReal = false
+    private val oyente = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(id: Int) = revisarMandoReal()
+        override fun onInputDeviceRemoved(id: Int) = revisarMandoReal()
+        override fun onInputDeviceChanged(id: Int) = revisarMandoReal()
+    }
     private val prefs by lazy { getSharedPreferences("rex_capa", MODE_PRIVATE) }
 
     override fun onBind(i: Intent?): IBinder? = null
@@ -99,13 +108,18 @@ class RexCapa : Service() {
         else Thread { abrirSesion() }.start()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         if (mando == null) ponerVentanas()
-        if (hilo == null) arrancarEnvio()
+        if (hilo == null) {
+            arrancarEnvio()
+            (getSystemService(INPUT_SERVICE) as InputManager).registerInputDeviceListener(oyente, ui)
+            revisarMandoReal()
+        }
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
         vivo = false
         hilo?.let { LockSupport.unpark(it) }
+        try { (getSystemService(INPUT_SERVICE) as InputManager).unregisterInputDeviceListener(oyente) } catch (_: Exception) {}
         quitarVentanas()
         super.onDestroy()
     }
@@ -170,6 +184,30 @@ class RexCapa : Service() {
     }
 
     private fun avisar(t: String) = ui.post { Toast.makeText(this, t, Toast.LENGTH_SHORT).show() }
+
+    private fun hayMandoReal() = InputDevice.getDeviceIds().any { id ->
+        val d = InputDevice.getDevice(id) ?: return@any false
+        !d.isVirtual && (d.sources and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD ||
+            d.sources and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK)
+    }
+
+    /** Mando real conectado: esconde el táctil y cierra el mando virtual del PC (no hay dos jugadores 1).
+     *  Al desconectarlo vuelve el táctil y pide sesión nueva. La burbuja ⚡ se queda siempre. */
+    private fun revisarMandoReal() {
+        val hay = hayMandoReal()
+        if (hay && !porMandoReal && mandoVisible) {
+            porMandoReal = true; ponerVisible(false)
+            clave = null; Thread { try { llamar("mando_cerrar", "{}") } catch (_: Exception) {} }.start()
+            avisar("🎮 Mando real conectado: uso ese (el táctil se esconde)")
+        } else if (!hay && porMandoReal) {
+            porMandoReal = false; ponerVisible(true)
+            Thread { abrirSesion() }.start()
+        }
+    }
+
+    private fun ponerVisible(si: Boolean) {
+        mandoVisible = si; mando?.visibility = if (si) View.VISIBLE else View.GONE; mando?.soltarTodo()
+    }
 
     // ---------------- envío UDP ----------------
     private fun arrancarEnvio() {
@@ -294,8 +332,10 @@ class RexCapa : Service() {
         })
         val v = mando
         opcion(if (mandoVisible) "🎮 Esconder mando (tocar Moonlight)" else "🎮 Mostrar mando") {
-            mandoVisible = !mandoVisible; v?.visibility = if (mandoVisible) View.VISIBLE else View.GONE
-            v?.soltarTodo(); cerrarMenu()
+            val mostrar = !mandoVisible
+            ponerVisible(mostrar); cerrarMenu()
+            // Lo mostró a mano con el mando real puesto: sesión nueva con el PC.
+            if (mostrar && porMandoReal) { porMandoReal = false; Thread { abrirSesion() }.start() }
         }
         opcion("➕ Mando más grande") { v?.let { it.escala = min(1.5f, it.escala + 0.1f); guardar(it) } }
         opcion("➖ Mando más pequeño") { v?.let { it.escala = max(0.6f, it.escala - 0.1f); guardar(it) } }
