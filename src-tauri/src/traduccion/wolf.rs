@@ -52,6 +52,8 @@ struct Hueco {
     fin: usize,
     /// Diálogo (101/102): siempre se traduce. Si no, solo si ningún evento usa ese texto.
     dialogo: bool,
+    /// Texto de un mensaje (101): se reparte al ancho del cuadro.
+    mensaje: bool,
 }
 
 struct Lector<'a> {
@@ -93,7 +95,7 @@ impl<'a> Lector<'a> {
             return Err(format!("texto roto en el byte {ini}"));
         }
         self.p += n;
-        Ok(Hueco { ini, fin: self.p, dialogo: false })
+        Ok(Hueco { ini, fin: self.p, dialogo: false, mensaje: false })
     }
     /// Lista de comandos de evento. En `huecos` van los textos que se ven (101, 102, 122 y
     /// 150 de tipo texto); en `otros`, los que el juego usa como dato (para protegerlos).
@@ -115,7 +117,7 @@ impl<'a> Lector<'a> {
             for i in 0..nc {
                 let h = self.cadena()?;
                 match cid {
-                    101 | 102 if cid == 102 || i == 0 => huecos.push(Hueco { dialogo: true, ..h }),
+                    101 | 102 if cid == 102 || i == 0 => huecos.push(Hueco { dialogo: true, mensaje: cid == 101, ..h }),
                     // 122 = poner texto en variable; 150 = imagen, tipo 2 = texto en pantalla.
                     122 if i == 0 => huecos.push(h),
                     150 if i == 0 && argc > 1 && (a0 >> 4) & 7 == 2 => huecos.push(h),
@@ -586,6 +588,13 @@ impl Juego {
                     continue;
                 }
                 let Some(tr) = buscar(&t).filter(|tr| tr != &t) else { continue };
+                // Wolf no parte los renglones solo: se reparten al ancho de los originales.
+                let tr = if h.mensaje {
+                    let ancho = t.lines().map(super::rpgmaker::ancho_visible).max().unwrap_or(0).clamp(36, 54);
+                    super::rpgmaker::reajustar(&tr, ancho).join("\n")
+                } else {
+                    tr
+                };
                 let crlf = b[h.ini + 4..h.fin - 1].windows(2).any(|w| w == b"\r\n");
                 let Some(nuevo) = escribir(&tr, crlf, utf8) else {
                     no_caben += 1;

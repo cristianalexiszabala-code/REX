@@ -1157,8 +1157,12 @@ fn aplicar_en(data: &Path, m: &Memoria, origen: &str, destino: &str) -> Result<S
         total +=
             rpgmaker::reescribir(&destino_archivo, &nombre, &|t| m.buscar(origen, destino, t))?;
     }
+    let ajuste = match rpgmaker::poner_ajuste(data) {
+        Ok(true) => " Puse el ajuste de texto: lo que no quepa en el cuadro pasa al renglón o a la caja siguiente.",
+        _ => "",
+    };
     Ok(format!(
-        "Listo: {total} textos escritos en el juego. El original está guardado en «{}».",
+        "Listo: {total} textos escritos en el juego. El original está guardado en «{}».{ajuste}",
         respaldo.file_name().unwrap().to_string_lossy()
     ))
 }
@@ -1207,6 +1211,7 @@ pub async fn traduccion_deshacer(app: AppHandle, carpeta: String) -> Result<Stri
         }
         revisar_respaldo(&respaldo)?;
         copiar_carpeta(&respaldo, &data)?;
+        rpgmaker::quitar_ajuste(&data);
         Ok("El juego volvió a su idioma original.".to_string())
     })
     .await

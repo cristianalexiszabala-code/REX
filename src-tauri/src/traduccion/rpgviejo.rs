@@ -244,11 +244,14 @@ impl Juego {
         let mut puestos = 0;
         for txt in txts(&dir)? {
             let c = fs::read_to_string(&txt).map_err(|e| e.to_string())?;
+            let nombre = txt.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+            let eventos = matches!(nombre.as_str(), "maps.txt" | "commonevents.txt" | "troops.txt");
             let mut nuevo = String::with_capacity(c.len() * 2);
             for l in c.lines() {
                 let linea = fuente_de(l)
                     .and_then(|src| {
                         let t = buscar(&src.replace(SALTO, "\n"))?;
+                        let t = if eventos && !l.starts_with(NOMBRE_VISIBLE) { self.ajustar(src, &t) } else { t };
                         // El separador no puede aparecer dentro del texto traducido.
                         let t = t.replace(SEP, "<# >").replace("\r", "").replace('\n', SALTO);
                         puestos += 1;
@@ -300,6 +303,33 @@ impl Juego {
         }
         let _ = fs::remove_dir_all(&dir);
         Ok((puestos, aviso))
+    }
+
+    /// Diálogo traducido repartido al ancho del cuadro de mensajes. Los renglones originales dicen
+    /// cuánto cabía (si eran largos, el cuadro no tenía cara). 2000/2003 no admite más de 4 renglones:
+    /// se ensancha un poco y, si aún sobra, lo último va en el cuarto renglón.
+    fn ajustar(&self, src: &str, t: &str) -> String {
+        // Letras por renglón: con cara y sin cara.
+        let (min, max) = match self.motor {
+            EngineType::XP => (42, 44),
+            EngineType::VX => (40, 50),
+            EngineType::VXAce => (34, 42),
+            _ => (36, 48),
+        };
+        let orig = src.split(SALTO).map(super::rpgmaker::ancho_visible).max().unwrap_or(0);
+        let mut ancho = orig.clamp(min, max);
+        loop {
+            let mut l = super::rpgmaker::reajustar(t, ancho);
+            if self.motor != EngineType::RM2K || l.len() <= 4 {
+                return l.join("\n");
+            }
+            if ancho >= max + 6 {
+                let resto = l.split_off(3).join(" ");
+                l.push(resto);
+                return l.join("\n");
+            }
+            ancho += 2;
+        }
     }
 
     /// Vuelve a poner los archivos originales.

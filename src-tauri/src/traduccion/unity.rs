@@ -290,6 +290,8 @@ impl Juego {
             ("Custom", "Url", format!("http://127.0.0.1:{PUERTO}/xunity/{}", clave())),
             ("Custom", "EnableShortDelay", "True".into()),
             ("Custom", "DisableSpamChecks", "True".into()),
+            // Que XUnity agrande o ajuste los cuadros cuando el texto traducido es más largo.
+            ("Behaviour", "EnableUIResizing", "True".into()),
         ] {
             ini = ini_poner(&ini, s, k, &val);
         }
