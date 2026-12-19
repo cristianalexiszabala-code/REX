@@ -34,9 +34,12 @@ async function pedir(ruta, cuerpo, opciones = {}) {
   }); } catch (e) {
     // Mensajes claros en vez de "Failed to fetch".
     if (e?.name === "AbortError" && opciones.signal) throw e;
+    // Cuenta como fallo de conexión: a los 3 seguidos busca el PC otra vez (si cambió de IP).
+    if (PC?.llave) fallo();
     throw e?.name === "TimeoutError" ? "El PC tardó mucho en responder. ¿REX sigue abierto en el PC?"
       : "No llego al PC. Revisa que el teléfono y el PC estén en el mismo Wi-Fi y que REX esté abierto.";
   }
+  fallos = 0;
   if (r.status === 401 && PC.llave) { olvidarPC("El PC ya no reconoce este teléfono. Vuelve a emparejar."); throw "sin permiso"; }
   let j;
   try { j = await r.json(); } catch { throw `El PC respondió algo raro (${r.status}). ¿REX del PC y del teléfono son la misma versión?`; }

@@ -12,7 +12,7 @@ const REPO_POR_DEFECTO: &str = "cristianalexiszabala-code/REX";
 
 /// Datos del sistema + lo que manda la interfaz (página, juego, últimos errores), ya limpio.
 #[tauri::command(async)]
-pub fn ayuda_informe(extra: String) -> String {
+pub fn ayuda_informe(extra: String, registro: Option<bool>) -> String {
     let mut s = String::from("## Informe de REX («Algo no funciona»)\n\n");
     s += &format!("- REX: {}\n", env!("CARGO_PKG_VERSION"));
     s += &format!(
@@ -27,6 +27,13 @@ pub fn ayuda_informe(extra: String) -> String {
     s += "\n";
     s += extra.trim();
     s += "\n";
+    // Últimas líneas de rex.log (errores de Rust, de la interfaz y cierres de golpe).
+    if registro.unwrap_or(true) {
+        let r = crate::registro::ultimas(60);
+        if !r.trim().is_empty() {
+            s += &format!("\n### Registro de REX (últimas líneas)\n```\n{}\n```\n", r.trim());
+        }
+    }
     limpiar(&s)
 }
 

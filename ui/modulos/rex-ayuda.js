@@ -8,10 +8,24 @@
   const llamar = (c, a) => T ? (window.rexInvoke || T.core.invoke)(c, a) : Promise.reject("Modo demostración");
   const errores = []; // los últimos 15, solo en memoria
   const hora = () => new Date().toLocaleTimeString("es", { hour12: false });
+  // Cada error también va a rex.log (registro.rs), sin repetir el mismo en menos de 1 minuto.
+  const vistos = new Map();
+  function aRegistro(texto, nivel = "ERROR") {
+    const t = String(texto).slice(0, 1500), ahora = Date.now();
+    if (ahora - (vistos.get(t) || 0) < 60000) return;
+    vistos.set(t, ahora); if (vistos.size > 200) vistos.clear();
+    T?.core.invoke("registro_anotar", { nivel, texto: t }).catch(() => {});
+  }
   function anotar(texto) {
     errores.push(`[${hora()}] ${String(texto).slice(0, 400)}`);
     if (errores.length > 15) errores.shift();
+    aRegistro(texto);
   }
+  // Comandos de Rust que fallan: quedan en el registro con su nombre.
+  window.rexEnvolver?.(async (cmd, args, opts, sig) => {
+    try { return await sig(cmd, args, opts); }
+    catch (e) { if (!String(cmd).startsWith("registro_")) aRegistro(`${cmd}: ${e?.message || e}`); throw e; }
+  });
   window.addEventListener("error", e => anotar("JS: " + (e.message || e.error)));
   window.addEventListener("unhandledrejection", e => anotar("Promesa: " + (e.reason?.message || e.reason)));
 
@@ -49,6 +63,7 @@
       <b style="font-size:17px">🛟 Algo no funciona</b>
       <small style="color:var(--muted)">REX armó este informe y quitó tu nombre, rutas, correos y claves. Revísalo y escribe qué pasó. <b>No se envía nada</b>: tú decides si lo copias, lo guardas o lo pegas en GitHub.</small>
       <label style="display:flex;gap:6px;align-items:center;color:var(--muted);font-size:13px"><input type="checkbox" id="ayConsola" checked> Incluir las últimas líneas de la consola de traducción</label>
+      <label style="display:flex;gap:6px;align-items:center;color:var(--muted);font-size:13px"><input type="checkbox" id="ayRegistro" checked> Incluir el registro de errores de REX (últimas 60 líneas, ya limpio)</label>
       <textarea id="ayTexto" spellcheck="false" style="flex:1;min-height:300px;resize:vertical;padding:10px;font:12px/1.45 ui-monospace,Consolas,monospace;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:var(--radius-sm)">Armando informe…</textarea>
       <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
         <button class="boton sec" data-ay="cerrar">Cerrar</button>
@@ -59,12 +74,12 @@
     document.body.append(caja);
     const txt = caja.querySelector("#ayTexto");
     const armar = async () => {
-      try { txt.value = await llamar("ayuda_informe", { extra: extra(caja.querySelector("#ayConsola").checked) }); }
+      try { txt.value = await llamar("ayuda_informe", { extra: extra(caja.querySelector("#ayConsola").checked), registro: caja.querySelector("#ayRegistro").checked }); }
       catch (e) { txt.value = "No pude leer los datos del sistema (" + e + ").\n\n" + extra(false); }
       // El cursor queda donde hay que escribir lo que pasó.
       const i = txt.value.indexOf("(escríbelo tú)\n\n"); if (i >= 0) { txt.focus(); txt.setSelectionRange(i + 16, i + 16); }
     };
-    caja.querySelector("#ayConsola").onchange = armar;
+    caja.querySelector("#ayConsola").onchange = caja.querySelector("#ayRegistro").onchange = armar;
     caja.onclick = async e => {
       if (e.target === caja) return cerrar();
       const a = e.target.closest("[data-ay]")?.dataset.ay; if (!a) return;
@@ -77,6 +92,12 @@
     armar();
   }
   function cerrar() { caja?.remove(); caja = null; }
+
+  // Si la vez anterior REX se cerró de golpe o por un error, se avisa una vez al abrir.
+  if (T) setTimeout(() => T.core.invoke("registro_cierre_anterior").then(m => {
+    if (!m) return;
+    window.aviso?.("✗ " + m + " Si vuelve a pasar, toca «¿Algo no funciona?» y envía el informe.", "var(--bad)");
+  }).catch(() => {}), 2500);
 
   window.RexAyuda = { abrir, anotar };
   if (typeof COMANDOS !== "undefined") COMANDOS.push(["Algo no funciona (informe para pedir ayuda)", abrir]);
