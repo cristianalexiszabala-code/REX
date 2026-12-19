@@ -38,6 +38,7 @@
     });
   }
 
+  root.RexPreguntar = preguntar; // también lo usan Emuladores y Limpieza
   /* ---------- anti-trampas antes de usar trucos ---------- */
   const CON_TRUCOS = { modmenu_instalar: a => a?.carpeta, optiscaler_instalar: a => a?.exe?.replace(/[\\/][^\\/]*$/, ""), menu_flotante: a => (a?.mostrar === false ? undefined : null) };
   const aceptados = new Set();

@@ -20,26 +20,41 @@
           n.instalado ? `<button class="boton" data-jugar="${esc(n.id)}" data-ext="${esc(n.extensiones.join(","))}">Jugar…</button><small style="align-self:center">✓ listo</small>`
                       : `<button class="boton sec" data-bajar="${esc(n.id)}">Bajar (unos MB)</button>`);
       }
-      const es = await invoke("emuladores_lista");
+      const es = datos = await invoke("emuladores_lista");
       for (const e of es) {
         const inst = e.manual ? `<button class="boton sec" data-ubicar="${esc(e.id)}">Elegir su carpeta…</button>`
-                              : `<button class="boton sec" data-instalar="${esc(e.id)}">${e.instalado ? "Actualizar" : "Instalar"}</button>`;
+                              : `<button class="boton sec" data-instalar="${esc(e.id)}">${e.instalado ? "Actualizar" : "Instalar"}</button>` +
+                                (e.instalado ? "" : `<button class="boton sec" data-ubicar="${esc(e.id)}">Ya lo tengo…</button>`);
+        const aviso = e.experimental ? `<p class="ayuda" style="border-left:3px solid #f5b400;padding:6px 10px;background:rgba(245,180,0,.12);border-radius:6px">⚠️ ${esc(e.experimental)}</p>` : "";
+        const jugar = !e.instalado ? "" :
+          (e.juegos.length ? `<button class="boton" data-ext-jugar="${esc(e.id)}" data-ext="${esc(e.juegos.join(","))}">Jugar…</button>` : "") +
+          (e.abre_solo ? `<button class="boton ${e.juegos.length ? "sec" : ""}" data-abrir="${esc(e.id)}">${e.juegos.length ? "Abrir" : "Abrir " + esc(e.nombre.split(" ")[0])}</button>` : "");
         html += tarjeta(`${e.consola} — ${e.nombre}`,
           `Programa aparte, libre y gratis${e.version ? " · versión " + esc(e.version) : ""} · ${esc(e.necesita)}`,
-          "",
-          (e.instalado ? `<button class="boton" data-ext-jugar="${esc(e.id)}" data-ext="${esc(e.juegos.join(","))}">Jugar…</button><button class="boton sec" data-abrir="${esc(e.id)}">Abrir</button>` : "") + inst);
+          aviso, jugar + inst);
       }
       html += `<div class="tarjeta"><p class="ayuda">${TECLAS}</p></div>`;
     } catch (err) { html = `<div class="tarjeta"><p class="ayuda">${esc(err)}</p></div>`; }
     lista.innerHTML = html;
   }
 
+  // Emuladores experimentales: el usuario acepta el aviso una vez (se recuerda en este equipo).
+  let datos = [];
+  async function aceptado(id) {
+    const e = datos.find(x => x.id === id);
+    if (!e?.experimental || localStorage.getItem("rex-emu-exp-" + id)) return true;
+    const ok = window.RexPreguntar ? await window.RexPreguntar(`${e.nombre}: experimental`, `<p>${esc(e.experimental)}</p>`, "Entiendo, usarlo", "Cancelar") : confirm(e.experimental);
+    if (ok) localStorage.setItem("rex-emu-exp-" + id, "1");
+    return ok;
+  }
   const elegir = ext => TAURI.dialog.open({ title: "Elige el juego", filters: [{ name: "Juegos", extensions: ext.split(",") }] });
   const ocupado = (b, t) => { b.disabled = true; b.textContent = t; };
   lista.addEventListener("click", async ev => {
     const b = ev.target.closest("button");
     if (!b) return;
     const d = b.dataset;
+    const emu = d.instalar || d.ubicar || d.extJugar || d.abrir;
+    if (emu && !(await aceptado(emu))) return;
     try {
       if (d.bajar) { ocupado(b, "Bajando…"); await invoke("consola_bajar", { id: d.bajar }); aviso("Listo para jugar"); }
       else if (d.jugar) { const rom = await elegir(d.ext); if (rom) await invoke("consola_jugar", { rom, nucleo: d.jugar }); return; }

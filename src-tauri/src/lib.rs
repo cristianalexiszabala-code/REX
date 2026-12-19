@@ -18,12 +18,15 @@ mod conexiones;
 mod descargas;
 mod consola;
 mod emuladores;
+mod limpieza;
+mod tiendas;
 mod monitor;
 mod motores;
 mod optimizar;
 mod foco;
 mod modo_juego;
 mod historial;
+mod identificar;
 mod que_falta;
 mod modmenu;
 mod memoria;
@@ -138,6 +141,10 @@ pub fn run() {
             motores::motores_actualizar_reglas,
             conexiones::estado_ollama,
             biblioteca::biblioteca_listar,
+            identificar::biblioteca_identificar,
+            identificar::biblioteca_tienda_abrir,
+            traduccion::traduccion_revisar,
+            traduccion::traduccion_reaplicar,
             biblioteca::biblioteca_agregar,
             biblioteca::biblioteca_escanear,
             biblioteca::biblioteca_quitar,
@@ -189,6 +196,9 @@ pub fn run() {
             emuladores::emuladores_lista,
             emuladores::emulador_instalar,
             emuladores::emulador_jugar,
+            tiendas::tiendas_importar,
+            limpieza::limpieza_medir,
+            limpieza::limpieza_borrar,
             emuladores::emulador_ubicar,
             descargas::descarga_cancelar,
             descargas::descargas_en_curso,

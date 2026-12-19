@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-biblioteca-tienda-abrir"
+description = "Enables the biblioteca_tienda_abrir command without any pre-configured scope."
+commands.allow = ["biblioteca_tienda_abrir"]
+
+[[permission]]
+identifier = "deny-biblioteca-tienda-abrir"
+description = "Denies the biblioteca_tienda_abrir command without any pre-configured scope."
+commands.deny = ["biblioteca_tienda_abrir"]

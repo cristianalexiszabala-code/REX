@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-traduccion-revisar"
+description = "Enables the traduccion_revisar command without any pre-configured scope."
+commands.allow = ["traduccion_revisar"]
+
+[[permission]]
+identifier = "deny-traduccion-revisar"
+description = "Denies the traduccion_revisar command without any pre-configured scope."
+commands.deny = ["traduccion_revisar"]
