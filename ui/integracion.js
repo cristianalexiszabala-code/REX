@@ -39,6 +39,8 @@
     window.REX_FONDO = true;
     $$("#fondo > *").forEach(e => (e.style.display = "none"));
     fondo = RexFondos.montar($("#fondo"), idFondo() === "propio" ? "agujero" : idFondo(), { calidad: PREF.fondoCal, fpsMax: +PREF.fondoFps });
+    if (fondo.info().gpuDebil) document.documentElement.dataset.rxGpu = "debil"; // modo ligero en «auto» (estilos.css, vidrio barato)
+    fondo.quieto?.(!!window.RexAjustes?.v?.["rend.quieto"]);
     const caja = $("#listaFondos");
     for (const f of RexFondos.lista)
       caja.insertAdjacentHTML("beforeend", `<button class="tema" data-escena="${f.id}" title="${esc(f.desc)}"><div class="muestra" style="background:#000 url(capturas/${f.id}.jpg) center/cover"></div><div class="nombre">${esc(f.nombre)}</div></button>`);
@@ -95,7 +97,17 @@
 
   /* Pausa: al minimizar, mientras juegas, o si la IA local traduce (comparte GPU con el juego). */
   let pausaIA = false;
-  const pausar = si => { if (!fondo) return; const mj = window.RexAjustes?.v?.["rend.modoJuego"] || "pausar"; if (si && mj === "nada") return; if (si && mj === "lento") { fondo.fps?.(15); return; } if (!si) fondo.fps?.(+(window.RexAjustes?.v?.["rend.fps"]) || 60); if (si) { fondo.pausar(); medio?.pause?.(); } else if (!jugando.size && PREF.fondo && PREF.anim) { if (PREF.escena === "propio" && medio) medio.play?.(); else fondo.reanudar(); } };
+  const pausar = si => { if (!fondo) return; if (si) { fondo.pausar(); medio?.pause?.(); } else if (PREF.fondo && PREF.anim) { if (PREF.escena === "propio" && medio) { if (!enJuego()) medio.play?.(); } else fondo.reanudar(); } };
+  /* Modo juego de los fondos (v0.38.3): con un juego abierto desde REX o cualquier programa a pantalla
+     completa, el fondo se para del todo (o va lento, según Ajustes) y se quitan los desenfoques. */
+  let pantallaCompleta = false;
+  const enJuego = () => jugando.size > 0 || pantallaCompleta;
+  const modoJuego = () => {
+    const si = enJuego(), mj = window.RexAjustes?.v?.["rend.modoJuego"] || "pausar";
+    if (mj !== "nada") fondo?.modoJuego?.(si, mj);
+    if (si) { mochi?.pausar(); if (mj !== "nada") medio?.pause?.(); } else { mochi?.reanudar(); if (PREF.fondo && PREF.anim && !pausaIA) medio?.play?.(); }
+  };
+  TAURI?.event?.listen?.("rex://pantalla-completa", e => { pantallaCompleta = !!e.payload; modoJuego(); });
   setInterval(() => { const ia = typeof trCorriendo !== "undefined" && trCorriendo && prov === "ollama"; if (ia !== pausaIA) { pausaIA = ia; pausar(ia); } }, 2000);
   if (TAURI?.window) { const w = TAURI.window.getCurrentWindow(); w.onResized(async () => { const m = await w.isMinimized(); pausar(m); m ? mochi?.pausar() : mochi?.reanudar(); }); }
 
@@ -126,8 +138,8 @@
 
   /* ---------- avisos de la app ---------- */
   window.REX_EVENTO = (que, d) => {
-    if (que === "juego-abierto") { pausar(true); mochi?.pausar(); app?.registrar("juego"); }
-    if (que === "juego-cerrado") { if (!jugando.size) { pausar(false); mochi?.reanudar(); } if (d.minutos) app?.registrar("minutos", d.minutos); }
+    if (que === "juego-abierto") { modoJuego(); app?.registrar("juego"); }
+    if (que === "juego-cerrado") { modoJuego(); if (d.minutos) app?.registrar("minutos", d.minutos); }
     if (que === "traduccion-terminada") {
       app?.registrar("traduccion"); if (d.hechas) app?.registrar("textos", d.hechas);
       if (aj("tr.avisar", true)) app?.avisar(d.fallidas ? "Traducción terminada con avisos" : "Traducción terminada", { tipo: d.fallidas ? "aviso" : "ok", detalle: `${d.hechas} de ${d.total} textos`, dicho: d.fallidas ? "Terminé de traducir, pero algunas frases fallaron." : "Terminé de traducir." });

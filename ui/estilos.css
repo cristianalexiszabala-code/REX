@@ -635,13 +635,13 @@ body[data-avisos="arriba-der"] #avisos { bottom: auto; top: 24px; }
 
 /* ---------- Vidrio barato ----------
    Cada panel con backdrop-filter se recalcula en cada cuadro del fondo animado (WebGL).
-   En calidad baja, sin aceleración o con data-rx-juego="si" se quita el desenfoque y el panel
+   En calidad baja, sin aceleración, con GPU débil en «auto» o con data-rx-juego="si" se quita el desenfoque y el panel
    se vuelve más opaco para que se siga leyendo bien. */
-:root:is([data-rx-calidad=baja],[data-rx-aceleracion=no],[data-rx-juego=si]) *,
-:root:is([data-rx-calidad=baja],[data-rx-aceleracion=no],[data-rx-juego=si]) *::before,
-:root:is([data-rx-calidad=baja],[data-rx-aceleracion=no],[data-rx-juego=si]) *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
-:root:is([data-rx-calidad=baja],[data-rx-aceleracion=no],[data-rx-juego=si]) { --rx-panel: rgba(16,11,26,.9) !important; }
-:root:is([data-rx-calidad=baja],[data-rx-aceleracion=no],[data-rx-juego=si]) body { --panel: var(--panel-solid) !important; }
+:root:is([data-rx-calidad=baja],[data-rx-aceleracion=no],[data-rx-juego=si],[data-rx-gpu=debil][data-rx-calidad=auto]) *,
+:root:is([data-rx-calidad=baja],[data-rx-aceleracion=no],[data-rx-juego=si],[data-rx-gpu=debil][data-rx-calidad=auto]) *::before,
+:root:is([data-rx-calidad=baja],[data-rx-aceleracion=no],[data-rx-juego=si],[data-rx-gpu=debil][data-rx-calidad=auto]) *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+:root:is([data-rx-calidad=baja],[data-rx-aceleracion=no],[data-rx-juego=si],[data-rx-gpu=debil][data-rx-calidad=auto]) { --rx-panel: rgba(16,11,26,.9) !important; }
+:root:is([data-rx-calidad=baja],[data-rx-aceleracion=no],[data-rx-juego=si],[data-rx-gpu=debil][data-rx-calidad=auto]) body { --panel: var(--panel-solid) !important; }
 /* Ajustes de Juegos (mejorador v0.36): tamaño de portadas y ocultar el motor */
 html[style*="--rx-portada"] .juegos { grid-template-columns: repeat(auto-fill, minmax(calc(190px * var(--rx-portada)), 1fr)); }
 html[data-rx-motor="no"] .juego:not(.jugando) .insignia { display: none; }

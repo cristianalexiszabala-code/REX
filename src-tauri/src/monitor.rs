@@ -103,3 +103,41 @@ pub fn juego_cerrado() -> Option<Resumen> {
     JUEGO.store(0, Ordering::Relaxed);
     sesion().lock().ok()?.take().filter(|r| r.muestras > 0)
 }
+
+/// Cada 2 s mira si otro programa está a pantalla completa (juego, video) y avisa a la
+/// interfaz con "rex://pantalla-completa" solo cuando cambia, para pausar los fondos
+/// animados aunque el juego no lo haya abierto REX. Si la ventana de delante es REX, no cuenta.
+pub fn vigilar_pantalla_completa(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut antes = false;
+        loop {
+            std::thread::sleep(Duration::from_secs(2));
+            let ahora = otro_a_pantalla_completa();
+            if ahora != antes {
+                antes = ahora;
+                let _ = app.emit("rex://pantalla-completa", ahora);
+            }
+        }
+    });
+}
+
+#[cfg(windows)]
+fn otro_a_pantalla_completa() -> bool {
+    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+    use windows_sys::Win32::UI::Shell::SHQueryUserNotificationState;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    let mut estado = 0;
+    // 2 = QUNS_BUSY (pantalla completa sin borde), 3 = QUNS_RUNNING_D3D_FULL_SCREEN, 4 = presentación.
+    if unsafe { SHQueryUserNotificationState(&mut estado) } != 0 || !(2..=4).contains(&estado) {
+        return false;
+    }
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut pid) };
+    pid != 0 && pid != unsafe { GetCurrentProcessId() }
+}
+
+#[cfg(not(windows))]
+fn otro_a_pantalla_completa() -> bool {
+    false
+}
