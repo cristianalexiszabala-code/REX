@@ -34,6 +34,9 @@
   window.require = function (m) {
     const r = { fs, path, "nw.gui": nwgui, os: { platform: () => "android", homedir: () => "/" }, child_process: { exec() {} } }[m];
     if (r) return r;
+    // Archivos (./x.js) y Electron: fallar como Node. Tyrano hace try{$=require("./tyrano/libs/jquery…")}
+    // y con {} perdía jQuery: ningún juego Tyrano arrancaba.
+    if (/^[./]|\.js$/i.test(m) || m === "electron") throw new Error("Cannot find module '" + m + "'");
     console.warn("[REX] un plugin pidió require('" + m + "'), que no existe en el teléfono");
     return {};
   };

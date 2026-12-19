@@ -820,8 +820,15 @@ fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<V
         drop(g);
         return servir_archivo(&p, rel, req);
     }
-    let Some(p) = j.buscar(rel) else {
-        return respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]);
+    // RPG Maker MV en el teléfono pide .m4a (Utils.isMobileDevice) y muchos juegos de PC solo traen
+    // .ogg: el juego se paraba al inicio con «Failed to load: audio/…m4a». Se sirve el otro formato.
+    let otro = otro_audio(rel);
+    let (p, rel) = match j.buscar(rel) {
+        Some(p) => (p, rel),
+        None => match otro.as_deref().and_then(|o| j.buscar(o).map(|p| (p, o))) {
+            Some(x) => x,
+            None => return respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]),
+        },
     };
     if rel.eq_ignore_ascii_case("index.html") {
         let html = fs::read_to_string(&p).unwrap_or_default();
@@ -829,6 +836,19 @@ fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<V
     }
     drop(g);
     servir_archivo(&p, rel, req)
+}
+
+/// El mismo audio en el otro formato de RPG Maker MV (m4a ↔ ogg, también cifrados).
+fn otro_audio(rel: &str) -> Option<String> {
+    let (base, ext) = rel.rsplit_once('.')?;
+    let o = match ext.to_ascii_lowercase().as_str() {
+        "m4a" => "ogg",
+        "ogg" => "m4a",
+        "rpgmvm" => "rpgmvo",
+        "rpgmvo" => "rpgmvm",
+        _ => return None,
+    };
+    Some(format!("{base}.{o}"))
 }
 
 /// Archivo con soporte de "Range" (los videos y algunos audios lo piden).
@@ -1048,6 +1068,21 @@ mod pruebas {
         assert!(detectar(&d).map(|r| r.0 != "tyrano").unwrap_or(true));
         fs::write(d.join("index.html"), "").unwrap();
         assert_eq!(detectar(&d).unwrap().0, "tyrano");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn mv_sin_m4a_usa_ogg() {
+        // RPG Maker MV en el teléfono pide .m4a; el juego de PC solo trae .ogg (antes: «Failed to load»).
+        let d = std::env::temp_dir().join(format!("rex_m4a_{}", ahora()));
+        fs::create_dir_all(d.join("audio/bgm")).unwrap();
+        fs::write(d.join("audio/bgm/Field1.ogg"), b"OggS").unwrap();
+        let j = JuegoLocal { id: "m".into(), nombre: "m".into(), motor: "rpgmaker-mv".into(), carpeta: d.to_string_lossy().into(), web: d.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None };
+        let e = Abierto::con(&j);
+        let pedir = |u: &str| atender(&e, &tauri::http::Request::builder().uri(u).body(Vec::new()).unwrap());
+        let r = pedir("http://x/m/audio/bgm/Field1.m4a");
+        assert_eq!((r.status(), r.body().as_slice()), (StatusCode::OK, b"OggS".as_slice()));
+        assert_eq!(pedir("http://x/m/audio/bgm/Nada.m4a").status(), StatusCode::NOT_FOUND);
         let _ = fs::remove_dir_all(&d);
     }
 }

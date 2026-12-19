@@ -49,6 +49,15 @@ canvas{width:100%!important;height:100%!important;display:block;object-fit:conta
       await new Promise(ok => { const ev = ["pointerdown", "keydown", "touchend"]; const f = () => { ev.forEach(e => removeEventListener(e, f, true)); ok(); }; ev.forEach(e => addEventListener(e, f, true)); });
     }
     decir("Arrancando el motor…", "La primera vez tarda un poco más.");
+    // mkxp-z avisa por consola y se cierra (pantalla negra sin aviso): lo mostramos.
+    // Lo más común: falta el RTP («File Audio/BGM/… not found»).
+    let falta = "";
+    ["log", "info", "warn", "error"].forEach(k => { const o = console[k].bind(console); console[k] = (...a) => {
+      o(...a);
+      const t = a.join(" "), m = t.match(/mkxp-z msgbox\]\s*(.*)/);
+      if (m) falta = m[1].trim();
+      if (/Game exited; terminating/.test(t) && falta) decir("El juego se cerró: " + falta, /not foun/i.test(falta) ? (info.rtp ? `Falta un archivo del RTP «${info.rtp}». Agrégalo con «🧩 Agregar RTP» (toca el juego en la lista) y vuelve a abrirlo. ` : "") + "Toca ✕ para volver." : "Toca ✕ para volver.");
+    }; });
     const saves = "/nostalgist/persistent/saves/" + (info.id || "juego"), states = "/nostalgist/persistent/states/" + (info.id || "juego");
     window.REX_JUEGO_XP = await Nostalgist.launch({
       core: { name: "mkxp-z", js: new URL("mkxp-z_libretro.js", location.href).href, wasm: new URL("mkxp-z_libretro.wasm", location.href).href },
@@ -58,7 +67,7 @@ canvas{width:100%!important;height:100%!important;display:block;object-fit:conta
       respondToGlobalEvents: true,
       retroarchConfig: {
         savefile_directory: saves, savestate_directory: states, system_directory: "/home/web_user/retroarch/userdata/system",
-        log_verbosity: false, video_vsync: true, rewind_enable: false, input_menu_toggle: "nul", input_exit_emulator: "nul",
+        log_verbosity: true, frontend_log_level: 3, libretro_log_level: 1, video_vsync: true, rewind_enable: false, input_menu_toggle: "nul", input_exit_emulator: "nul",
         // Las mismas teclas que mandan los botones táctiles de REX.
         input_player1_a: "enter", input_player1_b: "escape", input_player1_x: "shift", input_player1_y: "a",
         input_player1_l: "q", input_player1_r: "w", input_player1_start: "alt", input_player1_select: "s",

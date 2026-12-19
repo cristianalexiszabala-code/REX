@@ -167,14 +167,14 @@ jobs:
           cp package/dist/nostalgist.umd.js paquete/
           cp package/license paquete/LICENSE-Nostalgist.txt
           cat > sumas.txt <<'SUMAS'
-          a11c37254e375047eb67b0feb88c6a98102d4ef2d8a7bda227b5e43154e51448  paquete/mkxp-z_libretro.js
-          bb9b8ec2ae51638cfa3701abfc732d869874eedda62caa87d2ec8facd961c5b9  paquete/mkxp-z_libretro.wasm
+          1a47f8beb1a1a98f87bf35a80c195aff756bd8f596df2e96e8838175697684bb  paquete/mkxp-z_libretro.js
+          96a27a44b4785783734c44e1bebcf8d6e1597c17cb76cadb34c0819b475d2852  paquete/mkxp-z_libretro.wasm
           37ad8729399fa8164cf818932dc856c9cbcb243613866518d48020fe5025d9e1  paquete/nostalgist.umd.js
           SUMAS
           sed -i 's/^ *//' sumas.txt
           sha256sum -c sumas.txt
           curl -fsSL -o paquete/LICENSE-mkxp-z.txt https://raw.githubusercontent.com/mkxp-z/mkxp-z/dev/COPYING
-          cp ../android/modulos/mkxpz/index.html ../android/modulos/mkxpz/LEEME.txt paquete/
+          cp ../../modulos/mkxpz/index.html ../../modulos/mkxpz/LEEME.txt paquete/
           (cd paquete && zip -9 -r ../mkxpz-web.zip .)
           sha256sum mkxpz-web.zip
           gh release upload "$GITHUB_REF_NAME" "mkxpz-web.zip#mkxp-z web para RPG Maker XP/VX/VX Ace (lo baja REX en el teléfono)" --clobber
