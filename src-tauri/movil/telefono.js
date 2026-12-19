@@ -262,7 +262,7 @@
     // fuera del visor. El botón atrás de Android o ✕ vuelve a REX.
     if (LOCALES.find(x => x.id === id && RGSS(x.motor))) {
       await ponerPantalla(vistaDe(id));
-      location.href = url + "?modo=" + modoDe(id);
+      location.href = url + "?modo=" + modoDe(id) + "&volver=" + encodeURIComponent(location.href.split("#")[0]);
       return;
     }
     enJuego = id; origenJuego = new URL(url).origin;
@@ -275,15 +275,21 @@
     aplicarVista(vistaDe(id));
     mostrarBotones();
   }
+  let tragarAtras = false;
   async function salir() {
     if (!enJuego) return;
-    $("#juegoMarco").src = "about:blank"; // libera la memoria del juego al momento
+    // Se cambia el marco por uno nuevo: libera la memoria del juego al momento y borra el historial
+    // que el juego dejó dentro del marco (con él, «atrás» se quedaba dando vueltas dentro del juego).
+    const viejo = $("#juegoMarco"), nuevo = viejo.cloneNode(false);
+    nuevo.removeAttribute("src"); viejo.replaceWith(nuevo);
     $("#visor").hidden = true; $("#app").hidden = false;
     document.body.classList.remove("jugando");
     enJuego = null;
     soltarEncendida();
     try { screen.orientation?.unlock?.(); if (document.fullscreenElement) await document.exitFullscreen(); } catch {}
     inv("juego_cerrar").catch(() => {});
+    // Quita la entrada que puso jugar() sin que el «atrás» se lea como «atrás dentro del juego».
+    if (history.state?.juego) { tragarAtras = true; history.back(); setTimeout(() => (tragarAtras = false), 800); }
     cargar();
   }
   const alJuego = m => $("#juegoMarco").contentWindow?.postMessage(Object.assign({ rex: true }, m), origenJuego);
@@ -303,11 +309,15 @@
     if (v === "mando") alJuego({ op: "mando", accion: "menu" });
     if (v === "teclado") alJuego({ op: "mando", accion: "teclado" });
     if (v === "pantalla") hojaPantalla();
-    if (v === "salir") { if (await confirm("¿Salir del juego? Guarda antes en el juego si no lo has hecho.")) history.back(); }
+    // Antes: confirm() nativo (en el APK a veces no sale y devuelve «no») + history.back() (se leía como
+    // «atrás» del juego y pedía pulsar otra vez). Ahora pregunta con una hoja de REX y sale directo.
+    if (v === "salir") hoja(`<h2>¿Salir del juego?</h2><p class="ayuda">Guarda antes en el juego si no lo has hecho.</p>
+      <button class="b primario ancho" data-a="salir">🚪 Salir</button>`, a => a === "salir" && salir());
   });
   // Botón atrás de Android: primero intenta "cancelar" en el juego; si se pulsa dos veces seguidas, sale.
   let ultimoAtras = 0;
   addEventListener("popstate", () => {
+    if (tragarAtras) { tragarAtras = false; return; }
     if (!enJuego) return;
     if (Date.now() - ultimoAtras < 1500) return salir();
     ultimoAtras = Date.now();
@@ -325,17 +335,19 @@
       try { await inv("juego_guardar", { id: enJuego, archivo: d.archivo, datos: d.datos }); if (d.datos) aviso("💾 Partida guardada"); }
       catch (err) { aviso("No pude guardar: " + err, true); }
     }
-    if (d.op === "salir") history.back();
+    if (d.op === "salir") salir();
     if (d.op === "aviso") aviso(d.texto);
     if (d.op === "error") console.warn("[juego]", d.texto);
     // Los botones táctiles: se guardan aquí para que todos los juegos usen las mismas configuraciones.
     if (d.op === "mando" && d.cfg) try { localStorage.setItem("rex.mando", JSON.stringify(d.cfg)); } catch {}
   });
-  $("#juegoMarco").addEventListener("load", () => {
+  // En captura: el marco se cambia por uno nuevo al salir, así el aviso sigue valiendo.
+  document.addEventListener("load", e => {
+    if (e.target?.id !== "juegoMarco") return;
     const c = localStorage.getItem("rex.mando");
     if (enJuego && c) setTimeout(() => alJuego({ op: "mando", accion: "importar", valor: c }), 300);
     if (enJuego) setTimeout(() => enJuego && alJuego({ op: "vista", ...vistaDe(enJuego) }), 300);
-  });
+  }, true);
 
   /* ---------------- traducir en el teléfono ---------------- */
   // Mismos proveedores que REX del PC (menos el traductor sin internet, que gasta mucha RAM aquí).
