@@ -38,6 +38,8 @@ pub fn detectar(carpeta: &Path) -> Option<Juego> {
 struct Hueco {
     ini: usize,
     fin: usize,
+    /// Texto de un mensaje (101): se reparte al ancho del cuadro.
+    mensaje: bool,
 }
 
 struct Lector<'a> {
@@ -79,7 +81,7 @@ impl<'a> Lector<'a> {
             return Err(format!("texto roto en el byte {ini}"));
         }
         self.p += n;
-        Ok(Hueco { ini, fin: self.p })
+        Ok(Hueco { ini, fin: self.p, mensaje: false })
     }
     /// Lista de comandos de evento; guarda los textos de 101 y 102.
     fn comandos(&mut self, huecos: &mut Vec<Hueco>) -> R<()> {
@@ -99,7 +101,7 @@ impl<'a> Lector<'a> {
             for i in 0..nc {
                 let h = self.cadena()?;
                 if (cid == 101 && i == 0) || cid == 102 {
-                    huecos.push(h);
+                    huecos.push(Hueco { mensaje: cid == 101, ..h });
                 }
             }
             match self.byte()? {
@@ -328,6 +330,13 @@ impl Juego {
                     continue;
                 }
                 let Some(tr) = buscar(&t).filter(|tr| tr != &t) else { continue };
+                // Wolf no parte los renglones solo: se reparten al ancho de los originales.
+                let tr = if h.mensaje {
+                    let ancho = t.lines().map(super::rpgmaker::ancho_visible).max().unwrap_or(0).clamp(36, 54);
+                    super::rpgmaker::reajustar(&tr, ancho).join("\n")
+                } else {
+                    tr
+                };
                 let crlf = b[h.ini + 4..h.fin - 1].windows(2).any(|w| w == b"\r\n");
                 let Some(nuevo) = escribir(&tr, crlf, utf8) else {
                     no_caben += 1;

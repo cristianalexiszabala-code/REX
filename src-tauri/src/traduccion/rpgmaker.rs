@@ -16,6 +16,8 @@ pub struct Linea {
     pub ancho: usize,
     /// Quién habla en este cuadro (MZ, comando 101), para dar contexto a la IA.
     pub hablante: Option<String>,
+    /// Cuadro de mensaje (401): `Some(true)` si lleva cara, que quita sitio al texto.
+    pub cara: Option<bool>,
 }
 
 /// data/ (MZ) o www/data/ (MV), también si el juego está en una subcarpeta.
@@ -58,6 +60,7 @@ fn agregar(v: &mut Vec<Linea>, archivo: &str, puntero: String, valor: &Value) {
                 resto: Vec::new(),
                 ancho: 0,
                 hablante: None,
+                cara: None,
             });
         }
     }
@@ -67,6 +70,7 @@ fn agregar(v: &mut Vec<Linea>, archivo: &str, puntero: String, valor: &Value) {
 /// 402 (rama de opción), 101 (nombre de quien habla, en MZ).
 fn comandos(v: &mut Vec<Linea>, archivo: &str, base: &str, lista: &Value) {
     let mut hablante: Option<String> = None;
+    let mut cara = false;
     for (i, c) in lista.as_array().into_iter().flatten().enumerate() {
         let p = &c["parameters"];
         let b = format!("{base}/{i}/parameters");
@@ -84,7 +88,8 @@ fn comandos(v: &mut Vec<Linea>, archivo: &str, base: &str, lista: &Value) {
                     let t = c2["parameters"][0].as_str().unwrap_or("").to_string();
                     renglones.push((format!("{base}/{k}/parameters/0"), t));
                 }
-                dialogo(v, archivo, renglones, hablante.clone());
+                let caja = (codigo == Some(401)).then_some(cara);
+                dialogo(v, archivo, renglones, hablante.clone(), caja);
             }
             Some(102) => {
                 for (k, o) in p[0].as_array().into_iter().flatten().enumerate() {
@@ -93,6 +98,7 @@ fn comandos(v: &mut Vec<Linea>, archivo: &str, base: &str, lista: &Value) {
             }
             Some(402) => agregar(v, archivo, format!("{b}/1"), &p[1]),
             Some(101) => {
+                cara = p[0].as_str().is_some_and(|s| !s.trim().is_empty());
                 hablante = p[4].as_str().map(str::trim).filter(|n| !n.is_empty()).map(String::from);
                 agregar(v, archivo, format!("{b}/4"), &p[4]);
             }
@@ -122,13 +128,54 @@ fn ancha(c: char) -> bool {
     matches!(c as u32, 0x1100..=0x115F | 0x2E80..=0xA4CF | 0xAC00..=0xD7A3 | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFF60 | 0xFFE0..=0xFFE6)
 }
 
-/// Ancho en pantalla, sin contar los códigos (\C[1], \N[2]…).
+/// Ancho en pantalla, sin contar los códigos de color (\C[1]…).
+/// \N[2] y \P[1] se vuelven un nombre (unas 8 letras), \V[3] un número y \I[5] un icono.
 pub fn ancho_visible(t: &str) -> usize {
-    super::proteccion::CODIGOS
-        .replace_all(t, "")
-        .chars()
-        .map(|c| if ancha(c) { 2 } else { 1 })
-        .sum()
+    let extra: usize = super::proteccion::CODIGOS
+        .find_iter(t)
+        .map(|m| {
+            let c = m.as_str().as_bytes();
+            match (c.first(), c.get(1).map(u8::to_ascii_uppercase), c.get(2)) {
+                (Some(b'\\'), Some(b'N' | b'P'), Some(b'[')) => 8,
+                (Some(b'\\'), Some(b'V'), Some(b'[')) => 4,
+                (Some(b'\\'), Some(b'I'), Some(b'[')) => 3,
+                _ => 0,
+            }
+        })
+        .sum();
+    extra
+        + super::proteccion::CODIGOS
+            .replace_all(t, "")
+            .chars()
+            .map(|c| if ancha(c) { 2 } else { 1 })
+            .sum::<usize>()
+}
+
+/// Letras que caben en un renglón del cuadro de mensajes, sin cara y con cara.
+/// MV y MZ usan por defecto la letra M+ 1m, de ancho fijo: cada letra mide medio tamaño de fuente.
+/// Si el juego cambió la letra o el tamaño de pantalla, el plugin REX_Ajuste mide de verdad al jugar.
+pub struct Caja {
+    pub sin_cara: usize,
+    pub con_cara: usize,
+}
+
+pub fn caja(data: &Path) -> Caja {
+    let sys: Value = fs::read_to_string(data.join("System.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok())
+        .unwrap_or(Value::Null);
+    let adv = &sys["advanced"];
+    // MZ guarda el ancho y la letra en "advanced"; MV no (816 px, letra 28, cara de 168 px).
+    let (dentro, cara, letra) = if adv.is_object() {
+        let ui = adv["uiAreaWidth"].as_u64().unwrap_or(816) as usize;
+        (ui.saturating_sub(36), 160, adv["fontSize"].as_u64().unwrap_or(26) as usize)
+    } else {
+        (780, 168, 28)
+    };
+    let letra = (letra / 2).max(1);
+    // Una letra de margen por si acaso.
+    let cabe = |px: usize| (px / letra).saturating_sub(1).max(20);
+    Caja { sin_cara: cabe(dentro), con_cara: cabe(dentro.saturating_sub(cara)) }
 }
 
 /// Une dos trozos: sin espacio entre letras anchas, con espacio en lo demás.
@@ -143,7 +190,7 @@ fn unir(a: &str, b: &str) -> String {
 }
 
 /// Renglones de un cuadro de diálogo: las frases partidas en varios renglones se traducen juntas.
-fn dialogo(v: &mut Vec<Linea>, archivo: &str, renglones: Vec<(String, String)>, hablante: Option<String>) {
+fn dialogo(v: &mut Vec<Linea>, archivo: &str, renglones: Vec<(String, String)>, hablante: Option<String>, cara: Option<bool>) {
     let ancho = renglones.iter().map(|(_, t)| ancho_visible(t)).max().unwrap_or(0);
     let mut i = 0;
     while i < renglones.len() {
@@ -163,6 +210,7 @@ fn dialogo(v: &mut Vec<Linea>, archivo: &str, renglones: Vec<(String, String)>, 
                 resto: renglones[i + 1..=j].iter().map(|(p, _)| p.clone()).collect(),
                 ancho,
                 hablante: hablante.clone(),
+                cara,
             });
         }
         i = j + 1;
@@ -170,9 +218,38 @@ fn dialogo(v: &mut Vec<Linea>, archivo: &str, renglones: Vec<(String, String)>, 
 }
 
 /// Reparte un texto traducido en `n` renglones de unos `ancho` caracteres.
-/// Si no cabe, el último renglón lleva saltos de línea (RPG Maker los respeta).
+/// Si no cabe, el último renglón lleva saltos de línea: MV y MZ pasan solos a otra caja
+/// de mensaje cuando se llenan los 4 renglones.
 pub fn repartir(t: &str, n: usize, ancho: usize) -> Vec<String> {
-    let ancho = ancho.clamp(30, 70);
+    let mut lineas = envolver(t, ancho);
+    let n = n.max(1);
+    if lineas.len() > n {
+        let resto = lineas.split_off(n - 1).join("\n");
+        lineas.push(resto);
+    }
+    lineas.resize(n, String::new());
+    lineas
+}
+
+/// Vuelve a repartir un texto traducido en renglones de `ancho`: junta los renglones partidos a
+/// media frase y respeta los que terminan frase o son cortos (como el nombre de quien habla).
+pub fn reajustar(t: &str, ancho: usize) -> Vec<String> {
+    let mut bloques: Vec<String> = Vec::new();
+    let mut seguir = false;
+    for r in t.lines() {
+        match bloques.last_mut() {
+            Some(b) if seguir => *b = unir(b, r),
+            _ => bloques.push(r.to_string()),
+        }
+        seguir = !r.trim().is_empty() && !cierra_frase(r);
+    }
+    bloques.iter().flat_map(|b| envolver(b, ancho)).collect()
+}
+
+/// Parte un texto en renglones de `ancho` letras como mucho, sin cortar palabras
+/// (salvo las que no tienen espacios, como el japonés).
+pub fn envolver(t: &str, ancho: usize) -> Vec<String> {
+    let ancho = ancho.max(10);
     let mut lineas: Vec<String> = Vec::new();
     let mut actual = String::new();
     for palabra in t.split_whitespace() {
@@ -198,12 +275,6 @@ pub fn repartir(t: &str, n: usize, ancho: usize) -> Vec<String> {
         }
     }
     lineas.push(actual);
-    let n = n.max(1);
-    if lineas.len() > n {
-        let resto = lineas.split_off(n - 1).join("\n");
-        lineas.push(resto);
-    }
-    lineas.resize(n, String::new());
     lineas
 }
 
@@ -315,13 +386,16 @@ pub fn reescribir(
     let mut json: Value =
         serde_json::from_str(texto.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
     let lineas = extraer_archivo(nombre, &json);
+    let caja = caja(ruta.parent().unwrap_or(Path::new(".")));
     let mut n = 0;
     for l in lineas {
         if let Some(t) = buscar(&l.texto) {
-            let partes = if l.resto.is_empty() {
-                vec![t]
-            } else {
-                repartir(&t, l.resto.len() + 1, l.ancho)
+            let cuantos = l.resto.len() + 1;
+            let partes = match l.cara {
+                // Diálogo: al ancho real del cuadro, para que nada se salga por la derecha.
+                Some(c) => repartir(&t, cuantos, if c { caja.con_cara } else { caja.sin_cara }),
+                None if l.resto.is_empty() => vec![t],
+                None => repartir(&t, cuantos, l.ancho.clamp(30, 70)),
             };
             let punteros = std::iter::once(&l.puntero).chain(&l.resto);
             for (p, t) in punteros.zip(partes) {
@@ -342,6 +416,50 @@ pub fn reescribir(
         fs::rename(&tmp, ruta).map_err(|e| e.to_string())?;
     }
     Ok(n)
+}
+
+const AJUSTE: &str = "REX_Ajuste";
+const AJUSTE_JS: &str = include_str!("../../recursos/REX_Ajuste.js");
+
+/// js/plugins.js del juego: está al lado de data/.
+fn plugins_js(data: &Path) -> Option<PathBuf> {
+    let p = data.parent()?.join("js").join("plugins.js");
+    p.is_file().then_some(p)
+}
+
+/// Pone el plugin que mide el texto con la letra real del juego: parte los renglones largos
+/// y, en las ventanas de ayuda (descripciones), achica la letra si aun así no cabe.
+/// Devuelve `false` si el juego no tiene plugins.js (no pasa nada, ya se repartió al escribir).
+pub fn poner_ajuste(data: &Path) -> Result<bool, String> {
+    let Some(pj) = plugins_js(data) else { return Ok(false) };
+    let original = fs::read(&pj).map_err(|e| e.to_string())?;
+    let (antes, mut lista, despues) = crate::modmenu::leer_plugins(&pj)?;
+    let dir = pj.parent().unwrap().join("plugins");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    fs::write(dir.join(format!("{AJUSTE}.js")), AJUSTE_JS).map_err(|e| e.to_string())?;
+    lista.retain(|v| v["name"] != AJUSTE);
+    lista.push(serde_json::json!({ "name": AJUSTE, "status": true, "description": "REX: el texto traducido cabe en el cuadro", "parameters": {} }));
+    crate::modmenu::escribir_plugins(&pj, &antes, &lista, &despues)?;
+    // Si plugins.js no quedó legible el juego no arrancaría: se deja como estaba.
+    if crate::modmenu::leer_plugins(&pj).is_err() {
+        fs::write(&pj, original).map_err(|e| e.to_string())?;
+        let _ = fs::remove_file(dir.join(format!("{AJUSTE}.js")));
+        return Ok(false);
+    }
+    Ok(true)
+}
+
+/// Quita el plugin de ajuste (al deshacer la traducción).
+pub fn quitar_ajuste(data: &Path) {
+    let Some(pj) = plugins_js(data) else { return };
+    if let Ok((antes, mut lista, despues)) = crate::modmenu::leer_plugins(&pj) {
+        let n = lista.len();
+        lista.retain(|v| v["name"] != AJUSTE);
+        if lista.len() != n {
+            let _ = crate::modmenu::escribir_plugins(&pj, &antes, &lista, &despues);
+        }
+    }
+    let _ = fs::remove_file(pj.parent().unwrap().join("plugins").join(format!("{AJUSTE}.js")));
 }
 
 #[cfg(test)]
@@ -398,6 +516,36 @@ mod pruebas {
         assert!(r[1].contains('\n'));
         // Menos texto: renglones vacíos al final.
         assert_eq!(repartir("Hola.", 3, 40), ["Hola.", "", ""]);
+    }
+
+    #[test]
+    fn cabe_en_el_cuadro() {
+        // MV por defecto: 54 letras sin cara, 42 con cara.
+        let c = caja(Path::new("/no/existe"));
+        assert_eq!((c.sin_cara, c.con_cara), (54, 42));
+        // \N[1] cuenta como un nombre.
+        assert_eq!(ancho_visible("\\N[1]: hola"), 14);
+        // Un diálogo con cara se reparte a 42 letras; lo que pasa de 4 renglones sigue abajo.
+        let dir = std::env::temp_dir().join("rex_prueba_caja");
+        let _ = fs::create_dir_all(&dir);
+        let ev = json!({"events": [null, {"pages": [{"list": [
+            {"code": 101, "parameters": ["Actor1", 0, 0, 2]},
+            {"code": 401, "parameters": ["こんにちは。"]},
+            {"code": 0, "parameters": []}
+        ]}]}]});
+        let ruta = dir.join("Map001.json");
+        fs::write(&ruta, ev.to_string()).unwrap();
+        let largo = "Hola, viajero. Hace mucho que nadie pasaba por este pueblo tan pequeño y olvidado.";
+        reescribir(&ruta, "Map001.json", &|_| Some(largo.into())).unwrap();
+        let v: Value = serde_json::from_str(&fs::read_to_string(&ruta).unwrap()).unwrap();
+        let t = v.pointer("/events/1/pages/0/list/1/parameters/0").unwrap().as_str().unwrap();
+        assert!(t.lines().count() == 2 && t.lines().all(|l| ancho_visible(l) <= 42), "{t}");
+    }
+
+    #[test]
+    fn reajusta_sin_juntar_nombres() {
+        let r = reajustar("Alex\nNo sé si de verdad deberíamos\nseguir por aquí.", 40);
+        assert_eq!(r, ["Alex", "No sé si de verdad deberíamos seguir por", "aquí."]);
     }
 
     #[test]
