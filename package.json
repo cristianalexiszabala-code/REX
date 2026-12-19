@@ -1,7 +1,7 @@
 {
   "name": "rex",
   "private": true,
-  "version": "0.38.2",
+  "version": "0.38.3",
   "author": "CAZU",
   "license": "GPL-3.0-or-later",
   "scripts": {
