@@ -107,8 +107,9 @@ pub fn detectar(raiz: &Path) -> Result<(String, PathBuf), String> {
         let m = crate::rgss::motor(raiz).unwrap_or("rpgmaker-xp");
         return Ok((m.into(), raiz.to_path_buf()));
     }
-    if hay("renpy") || hay("game/script.rpyc") {
-        return Err(RENPY.into());
+    if crate::renpy::es_renpy(raiz) {
+        // Corre con Ren'Py Web (módulo aparte que se baja una vez).
+        return Ok(("renpy".into(), raiz.to_path_buf()));
     }
     if hay("index.html") {
         return Ok(("html".into(), raiz.to_path_buf()));
@@ -116,7 +117,7 @@ pub fn detectar(raiz: &Path) -> Result<(String, PathBuf), String> {
     if hay("www/index.html") {
         return Ok(("html".into(), raiz.join("www")));
     }
-    Err("No reconocí el juego. REX en el teléfono abre RPG Maker 2000/2003, XP, VX, VX Ace, MV y MZ, TyranoBuilder y juegos HTML.".into())
+    Err("No reconocí el juego. REX en el teléfono abre RPG Maker 2000/2003, XP, VX, VX Ace, MV y MZ, TyranoBuilder, Ren'Py y juegos HTML.".into())
 }
 
 fn nombre_de(raiz: &Path, web: &Path, respaldo: &str) -> String {
@@ -161,6 +162,8 @@ fn tam_carpeta(p: &Path) -> u64 {
 fn sobra(relativa: &Path) -> bool {
     let partes: Vec<String> = relativa.components().map(|c| c.as_os_str().to_string_lossy().to_lowercase()).collect();
     match partes.as_slice() {
+        // Ren'Py: lib/ trae Python para Windows/Linux/Mac (cientos de MB); en el teléfono va el de Ren'Py Web.
+        [primera, segunda, ..] if primera == "lib" && ["py2-", "py3-", "python", "windows-", "linux-", "darwin-", "mac-"].iter().any(|x| segunda.starts_with(x)) => true,
         [primera, ..] if partes.len() > 1 => matches!(primera.as_str(), "locales" | "swiftshader"),
         // EasyRPG lee RPG_RT.exe para saber si es 2000 o 2003 (y su fuente): se queda.
         [archivo] if archivo == "rpg_rt.exe" => false,
@@ -237,7 +240,7 @@ fn por_que_no_abre(f: Option<&mut fs::File>) -> String {
     "Este .exe es solo el lanzador del juego: no trae los datos. Comprime en .zip toda la carpeta del juego (donde está el .exe) y agrégala.".into()
 }
 
-const RENPY: &str = "Es un juego Ren'Py: todavía no corre dentro de REX en el teléfono. Juégalo desde tu PC con Moonlight (pestaña Jugar); la traducción sí se hace en REX del PC.";
+const RENPY: &str = "Parece un juego Ren'Py, pero falta su carpeta «game». Comprime en .zip la carpeta COMPLETA del juego (donde está el .exe) y agrégala.";
 
 /// El .zip no trae ninguna señal de un juego que corra aquí: dice qué motor es, si se nota.
 fn sin_juego<R: std::io::Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>) -> String {
@@ -330,15 +333,18 @@ fn descomprimir(dir: &Path, archivo: fs::File, ruta: &str, emitir: impl Fn(Avanc
         let Ok(e) = zip.by_index_raw(i) else { continue };
         let Some(p) = ruta_segura(&e) else { continue };
         let n = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        // Ren'Py: guiones o .rpa dentro de la carpeta game/ → el juego es la carpeta de arriba.
+        let renpy_game = (n.ends_with(".rpa") || n.ends_with(".rpyc") || n.ends_with(".rpy")) && p.parent().and_then(Path::file_name).is_some_and(|f| f.eq_ignore_ascii_case("game"));
         let datos_rgss = n.starts_with("scripts.r") && p.parent().and_then(Path::file_name).is_some_and(|f| f.eq_ignore_ascii_case("data"));
         if matches!(n.as_str(), "index.html" | "game.exe" | "game.ini" | "package.json" | "rpg_rt.ldb" | "rpg_rt.lmt")
             || n.ends_with(".rgssad")
             || n.ends_with(".rgss2a")
             || n.ends_with(".rgss3a")
             || datos_rgss
+            || renpy_game
         {
             let mut padre = p.parent().map(Path::to_path_buf).unwrap_or_default();
-            if datos_rgss || padre.file_name().is_some_and(|f| f.eq_ignore_ascii_case("www")) {
+            if datos_rgss || renpy_game || padre.file_name().is_some_and(|f| f.eq_ignore_ascii_case("www")) {
                 padre = padre.parent().map(Path::to_path_buf).unwrap_or_default();
             }
             if base.as_ref().is_none_or(|b| padre.components().count() < b.components().count()) {
@@ -501,6 +507,17 @@ pub fn juego_abrir(app: AppHandle, estado: tauri::State<'_, Abierto>, id: String
         let archivo_rtp = rtp.as_ref().map(|n| crate::rgss::dir_rtp(&app).map(|d| d.join(format!("{n}.mkxpz")))).transpose()?.filter(|p| p.is_file());
         servido.modulo = Some(m);
         servido.xp = Some(Xp { paquete, rtp, archivo_rtp });
+    }
+    if j.motor == "renpy" {
+        let m = crate::renpy::modulo_de(Path::new(&j.web));
+        let dir_m = crate::easyrpg::dir_de(&app, m)?;
+        if !crate::easyrpg::listo_de(&dir_m, m) {
+            return Err(format!("FALTA_RENPY:{}", m.nombre));
+        }
+        if !crate::renpy::game_zip(Path::new(&j.web)).is_file() {
+            return Err("PREPARAR_RENPY".into());
+        }
+        servido.modulo = Some(dir_m);
     }
     *estado.0.lock().unwrap() = Some(servido);
     Ok(format!("{}/{}/index.html", base_url(), j.id))
@@ -698,6 +715,10 @@ fn inyectar(html: &str, id: &str, motor: &str) -> String {
         cab.push_str(&format!(r#"<script>history.replaceState(history.state,"",location.pathname+"?game={id}")</script>"#));
     }
     let mut s = html.to_string();
+    if motor == "renpy" {
+        // Su service worker guardaría game.zip en caché entre juegos distintos: aquí no hace falta.
+        s = s.replacen("if (navigator.serviceWorker)", "if (false)", 1);
+    }
     // to_ascii_lowercase no cambia el largo (to_lowercase sí, con letras como «İ»).
     let baja = s.to_ascii_lowercase();
     let tras = |etiqueta: &str| {
@@ -767,6 +788,26 @@ fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<V
         _ => {}
     }
     let rel = if rel.is_empty() { "index.html" } else { rel };
+    // Ren'Py: el motor web en la raíz, game.zip preparado y game/… a pedido (imágenes, música, voces).
+    if let (Some(m), true) = (j.modulo.clone(), j.motor == "renpy") {
+        let p = if rel == "game.zip" {
+            crate::renpy::game_zip(&j.web)
+        } else if rel.starts_with("game/") {
+            let Some(p) = j.buscar(rel) else { return respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]) };
+            p
+        } else {
+            m.join(rel)
+        };
+        if !p.is_file() {
+            return respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]);
+        }
+        if rel == "index.html" {
+            let html = fs::read_to_string(&p).unwrap_or_default();
+            return respuesta(StatusCode::OK, tipo(rel), inyectar(&html, &j.id, &j.motor).into_bytes());
+        }
+        drop(g);
+        return servir_archivo(&p, rel, req);
+    }
     // RPG Maker 2000/2003: el reproductor EasyRPG en la raíz y el juego en games/default/.
     if let (Some(m), Some(x)) = (j.modulo.clone(), j.xp.as_ref()) {
         match rel {
@@ -1022,9 +1063,14 @@ mod pruebas {
             fs::write(&zp, bytes).unwrap();
             descomprimir(&raiz, fs::File::open(&zp).unwrap(), zp.to_str().unwrap(), |_| {})
         };
-        // Ren'Py: antes decía «falta index.html».
-        let e = abrir("vn.zip", zip_con(&[("VN/VN.exe", b"MZ"), ("VN/renpy/main.py", b"#"), ("VN/game/script.rpyc", b"x")])).unwrap_err();
-        assert!(e.contains("Ren'Py"), "{e}");
+        // Ren'Py: ahora se importa (corre con Ren'Py Web); lib/ con Python de Windows no se copia.
+        let j = abrir("vn.zip", zip_con(&[("VN/VN.exe", b"MZ"), ("VN/renpy/main.py", b"#"), ("VN/game/script.rpyc", b"x"), ("VN/lib/py3-windows-x86_64/python.exe", b"MZ")])).unwrap();
+        assert_eq!(j.motor, "renpy");
+        assert!(Path::new(&j.carpeta).join("game/script.rpyc").is_file());
+        assert!(!Path::new(&j.carpeta).join("lib").exists());
+        // Solo los .rpa (sin renpy/): también se reconoce.
+        let j = abrir("vn2.zip", zip_con(&[("X/game/archive.rpa", b"RPA-3.0 ")])).unwrap();
+        assert_eq!(j.motor, "renpy");
         let e = abrir("wolf.zip", zip_con(&[("W/Data.wolf", b"x")])).unwrap_err();
         assert!(e.contains("Wolf"), "{e}");
         // NW.js con el juego dentro de package.nw.

@@ -38,9 +38,24 @@ pub const MKXPZ: Modulo = Modulo {
     necesarios: &["mkxp-z_libretro.wasm", "mkxp-z_libretro.js", "nostalgist.umd.js", "index.html"],
     titulo: "Listo: ya puedes jugar RPG Maker XP, VX y VX Ace",
 };
+/// Ren'Py 8 (Python 3) y Ren'Py 7 (Python 2, también juegos 6.x): Ren'Py Web oficial (MIT). Unos 40 MB.
+pub const RENPY8: Modulo = Modulo {
+    nombre: "renpy8",
+    url: "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/renpy8-web.zip",
+    necesarios: &["renpy.wasm", "renpy.data", "renpy.js", "renpy-pre.js", "index.html"],
+    titulo: "Listo: ya puedes jugar Ren'Py",
+};
+pub const RENPY7: Modulo = Modulo {
+    nombre: "renpy7",
+    url: "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/renpy7-web.zip",
+    necesarios: &["renpy.wasm", "renpy.data", "renpy.js", "index.html"],
+    titulo: "Listo: ya puedes jugar Ren'Py (juegos antiguos)",
+};
 pub fn modulo(n: Option<&str>) -> &'static Modulo {
     match n {
         Some("mkxpz") => &MKXPZ,
+        Some("renpy8") => &RENPY8,
+        Some("renpy7") => &RENPY7,
         _ => &EASYRPG,
     }
 }

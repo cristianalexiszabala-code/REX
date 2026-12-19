@@ -34,6 +34,10 @@ tokio = { version = "1", features = ["time", "macros", "net"] }
 zip = { version = "2", default-features = false, features = ["deflate", "deflate64", "lzma", "bzip2", "zstd"] }
 # Nombres en Shift-JIS/GBK dentro de zips japoneses o chinos (RPG Maker 2000/2003).
 encoding_rs = "0.8"
+# Ren'Py: índice de los .rpa (pickle + zlib) y tamaño de imágenes sin abrirlas enteras.
+serde-pickle = "1"
+flate2 = "1"
+imagesize = "0.13"
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-barcode-scanner = "2"

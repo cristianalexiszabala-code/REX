@@ -7,6 +7,7 @@
 pub mod easyrpg;
 pub mod juegos;
 mod red;
+pub mod renpy;
 pub mod rgss;
 mod traduccion;
 
@@ -36,6 +37,7 @@ pub fn run() {
             rgss::juego_preparar_xp,
             rgss::rtp_importar,
             rgss::rtp_lista,
+            renpy::juego_preparar_renpy,
             juegos::juegos_lista,
             juegos::juego_importar,
             juegos::juego_borrar,
