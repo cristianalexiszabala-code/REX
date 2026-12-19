@@ -275,15 +275,24 @@ pub async fn pin(pin: String, nombre: String, pedido: Option<String>) -> Result<
                 None => match lista.len() {
                     0 => return Err("Moonlight todavía no pidió emparejar. En el celular abre Moonlight, toca tu PC y espera a que salgan 4 números.".into()),
                     1 => lista.into_iter().next().unwrap(),
-                    _ => lista
-                        .iter()
-                        .find(|p| !nombre.is_empty() && p.nombre.eq_ignore_ascii_case(&nombre))
-                        .cloned()
-                        .ok_or("Hay varios Moonlight esperando. Elige cuál en la pantalla Conectar del PC.")?,
+                    // Varios: el de ese nombre o, si no, el más nuevo (Sunshine los ordena del más viejo
+                    // al más nuevo). Antes daba error y el PIN «no entraba» al reintentar.
+                    _ => {
+                        let i = lista.iter().rposition(|p| !nombre.is_empty() && p.nombre.eq_ignore_ascii_case(&nombre)).unwrap_or(lista.len() - 1);
+                        lista.into_iter().nth(i).unwrap()
+                    }
                 },
             };
             if nombre.trim().is_empty() {
-                nombre = if elegido.nombre.is_empty() { "Moonlight".into() } else { elegido.nombre.clone() };
+                // Moonlight suele mandar el mismo nombre en todos los celulares («roth»): con la IP
+                // se distingue cuál es cuál en la lista de emparejados.
+                let generico = elegido.nombre.is_empty() || elegido.nombre.eq_ignore_ascii_case("roth");
+                let ip = elegido.ip.trim_start_matches("::ffff:");
+                nombre = match (generico, ip.is_empty()) {
+                    (false, _) => elegido.nombre.clone(),
+                    (true, false) => format!("Moonlight {ip}"),
+                    (true, true) => "Moonlight".into(),
+                };
             }
             json!({ "pairing_id": elegido.id, "pin": pin, "name": nombre })
         }
@@ -292,8 +301,46 @@ pub async fn pin(pin: String, nombre: String, pedido: Option<String>) -> Result<
     if v["status"].as_bool() == Some(true) || v["status"].as_str() == Some("true") {
         Ok("¡Emparejado! Ya puedes jugar desde Moonlight.".into())
     } else {
-        Err("Sunshine no aceptó el PIN: revisa los 4 números. Si cerraste Moonlight, toca tu PC otra vez y escribe el PIN nuevo.".into())
+        Err("No se emparejó: o los 4 números no eran esos, o Moonlight dejó de esperar (pasa si sales de Moonlight o tardas mucho). En Moonlight toca tu PC otra vez y escribe el PIN nuevo aquí en el PC, sin salir de Moonlight.".into())
     }
+}
+
+#[derive(Serialize, Clone)]
+pub struct Cliente {
+    pub nombre: String,
+    pub uuid: String,
+    /// false = desactivado en Sunshine: Moonlight dice «The client is not authorized».
+    pub activo: bool,
+}
+
+/// Moonlight emparejados en Sunshine.
+pub async fn clientes() -> Result<Vec<Cliente>, String> {
+    let v = api(reqwest::Method::GET, "/api/clients/list", None, Duration::from_secs(5)).await?;
+    Ok(v["named_certs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|c| {
+            Some(Cliente {
+                nombre: c["name"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(40).collect(),
+                uuid: c["uuid"].as_str()?.to_string(),
+                activo: c["enabled"].as_bool().unwrap_or(true),
+            })
+        })
+        .collect())
+}
+
+fn uuid_valido(u: &str) -> bool {
+    !u.is_empty() && u.len() <= 64 && u.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+}
+
+/// Quita un Moonlight de Sunshine: tendrá que emparejarse otra vez con PIN.
+pub async fn quitar_cliente(uuid: String) -> Result<String, String> {
+    if !uuid_valido(&uuid) {
+        return Err("Cliente no válido.".into());
+    }
+    api(reqwest::Method::POST, "/api/clients/unpair", Some(json!({ "uuid": uuid })), Duration::from_secs(10)).await?;
+    Ok("Quitado. Ese celular tendrá que emparejarse otra vez (en Moonlight toca el PC).".into())
 }
 
 /// Cancela un pedido de Moonlight (Sunshine >= v2026.906).

@@ -134,7 +134,7 @@ async function buscarPC() {
       lista.innerHTML = pcs.map(p => `<button class="b ancho" data-base="${esc(p.base)}">💻 ${esc(p.pc)} <small>${esc(p.base.replace("http://", ""))}</small></button>`).join("");
     } else {
       m.className = "msg mal";
-      m.textContent = `No encontré REX en tu Wi-Fi (tu teléfono es ${r.mi_ip}). Revisa: 1) en el PC, REX abierto y Ajustes › Teléfono encendido; 2) el PC y el teléfono en el mismo Wi-Fi, no en la red de invitados; 3) si tu router tiene "aislamiento de clientes" o "AP isolation", apágalo. También puedes escribir la dirección que sale en el PC.`;
+      m.textContent = `No encontré REX en tu Wi-Fi (tu teléfono es ${r.mi_ip}). Revisa: 1) en el PC, REX abierto y Ajustes › Teléfono encendido; 2) el PC y el teléfono en el mismo Wi-Fi, no en la red de invitados; 3) en Windows, la red del PC debe ser «Privada» (Configuración › Red e Internet › Wi-Fi › Tipo de perfil de red); si es «Pública», Windows bloquea al teléfono; 4) si tu router tiene "aislamiento de clientes" o "AP isolation", apágalo. También puedes escribir la dirección que sale en el PC.`;
     }
   } catch (e) { m.className = "msg mal"; m.textContent = "No pude buscar: " + e; }
   finally { b.disabled = false; }
@@ -145,31 +145,67 @@ $("#pcsEncontrados").addEventListener("click", e => {
   $("#dir").value = b.dataset.base; $("#pcsEncontrados").innerHTML = ""; $("#pin").focus();
 });
 
-$("#btnQR").onclick = async () => {
-  // v0.33.1: antes se abría la cámara sin pedir permiso y Android cerraba la app.
-  const B = "plugin:barcode-scanner|";
-  let permiso;
-  try {
-    permiso = (await TAURI.core.invoke(B + "check_permissions")).camera;
-    if (permiso !== "granted") permiso = (await TAURI.core.invoke(B + "request_permissions")).camera;
-  } catch { permiso = "error"; }
-  if (permiso !== "granted") {
-    aviso("REX necesita la cámara para leer el QR. Puedes escribir la dirección y el PIN a mano.", true);
-    if (permiso === "denied") TAURI.core.invoke(B + "open_app_settings").catch(() => {});
-    return;
+/* Leer el QR del PC con la cámara DENTRO de la página (getUserMedia + BarcodeDetector o jsQR).
+   Antes se usaba el lector nativo de Tauri y en varios celulares cerraba la app al abrir la cámara. */
+function cargarJsQR() {
+  if (window.jsQR) return Promise.resolve();
+  return new Promise((ok, mal) => { const s = document.createElement("script"); s.src = "jsqr.min.js"; s.onload = ok; s.onerror = mal; document.head.appendChild(s); });
+}
+async function leerQR() {
+  let flujo;
+  try { flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }); }
+  catch (e) {
+    throw /NotAllowed|Permission|denied/i.test(String(e?.name || e)) ? "sin permiso" : "sin cámara";
   }
-  const atras = () => TAURI.core.invoke(B + "cancel").catch(() => {});
-  document.addEventListener("backbutton", atras, { once: true });
+  const capa = document.createElement("div");
+  capa.style.cssText = "position:fixed;inset:0;z-index:99999;background:#000;display:grid;place-items:center";
+  capa.innerHTML = `<video playsinline muted style="width:100%;height:100%;object-fit:cover"></video>
+    <div style="position:absolute;width:64vmin;height:64vmin;border:3px solid #fff;border-radius:18px;box-shadow:0 0 0 100vmax rgba(0,0,0,.45)"></div>
+    <p style="position:absolute;top:18px;left:0;right:0;text-align:center;color:#fff;font:600 16px system-ui">Apunta al QR que sale en REX del PC</p>
+    <button class="b" style="position:absolute;bottom:28px">Cancelar</button>`;
+  document.body.appendChild(capa);
+  const video = capa.querySelector("video");
+  video.srcObject = flujo; await video.play().catch(() => {});
+  const detector = "BarcodeDetector" in window ? await BarcodeDetector.getSupportedFormats().then(f => f.includes("qr_code") ? new BarcodeDetector({ formats: ["qr_code"] }) : null).catch(() => null) : null;
+  if (!detector) await cargarJsQR().catch(() => {});
+  const lienzo = document.createElement("canvas"), ctx = lienzo.getContext("2d", { willReadFrequently: true });
+  return new Promise((listo, falla) => {
+    let fin = false;
+    const cerrar = () => { fin = true; flujo.getTracks().forEach(t => t.stop()); capa.remove(); document.removeEventListener("backbutton", cancelar); };
+    const cancelar = () => { cerrar(); falla("cancel"); };
+    capa.querySelector("button").onclick = cancelar;
+    document.addEventListener("backbutton", cancelar);
+    const mirar = async () => {
+      if (fin) return;
+      try {
+        if (video.readyState >= 2) {
+          let texto = null;
+          if (detector) texto = (await detector.detect(video))[0]?.rawValue;
+          else if (window.jsQR) {
+            const w = Math.min(640, video.videoWidth), h = Math.round(w * video.videoHeight / video.videoWidth);
+            lienzo.width = w; lienzo.height = h; ctx.drawImage(video, 0, 0, w, h);
+            texto = jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: "dontInvert" })?.data;
+          } else { cerrar(); return falla("sin lector"); }
+          if (texto) { cerrar(); return listo(texto); }
+        }
+      } catch {}
+      setTimeout(mirar, 180);
+    };
+    mirar();
+  });
+}
+
+$("#btnQR").onclick = async () => {
   try {
-    const r = await TAURI.core.invoke(B + "scan", { formats: ["QR_CODE"], windowed: false, cameraDirection: "back" });
-    const u = new URL(r.content);
+    const u = new URL(await leerQR());
     $("#dir").value = u.origin;
     $("#pin").value = new URLSearchParams(u.hash.slice(1)).get("pin") || "";
     emparejar();
   } catch (e) {
-    if (String(e).includes("cancel")) return;
-    aviso("No pude leer el QR. Escribe la dirección y el PIN que salen en el PC.", true);
-  } finally { document.removeEventListener("backbutton", atras); }
+    if (e === "cancel") return;
+    aviso(e === "sin permiso" ? "REX necesita la cámara para leer el QR (actívala en Ajustes › Apps › REX › Permisos). También puedes escribir la dirección y el PIN."
+      : "No pude leer el QR. Escribe la dirección y el PIN que salen en el PC.", true);
+  }
 };
 
 /* ---------------- avisos en vivo (SSE) ---------------- */
@@ -346,8 +382,10 @@ const abrirMoonlight = () => {
     const url = "https://apps.apple.com/app/moonlight-game-streaming/id1000551566";
     return TAURI ? TAURI.core.invoke("plugin:opener|open_url", { url }).catch(() => {}) : (location.href = url);
   }
-  // App Android: el WebView no entiende «intent://» (dejaba la app en blanco): Google Play con el abridor.
-  if (TAURI) return TAURI.core.invoke("plugin:opener|open_url", { url: "market://details?id=com.limelight" })
+  // App Android: el WebView no entiende «intent://» (dejaba la app en blanco). Abre Moonlight
+  // directo y, si no está instalado, su página en Google Play.
+  if (TAURI) return TAURI.core.invoke("abrir_app", { paquete: "com.limelight" }).catch(() => false)
+    .then(ok => ok || TAURI.core.invoke("plugin:opener|open_url", { url: "market://details?id=com.limelight" }))
     .catch(() => TAURI.core.invoke("plugin:opener|open_url", { url: "https://play.google.com/store/apps/details?id=com.limelight" }))
     .catch(e => aviso("No pude abrir Google Play: " + e, true));
   // Navegador: abre Moonlight si está instalado; si no, su página en la tienda.
@@ -414,27 +452,30 @@ $("#btnVer").onclick = async () => {
       <button class="b ancho" data-a="nec">📋 Ver todo lo que necesitas</button>`, a => { if (a === "nec") queNecesito(); });
   }
   const ya = s.telefonos?.length;
+  // La IP con la que este teléfono SÍ llega al PC: es la que hay que poner en Moonlight si no lo
+  // encuentra solo o falla (antes solo funcionaba «por la forma difícil», con la IP de Sunshine).
+  const ip = new URL(PC.base).hostname;
+  const cajaIP = `<div class="fila"><input id="ipML" readonly value="${esc(ip)}" aria-label="IP del PC" style="flex:1;font-weight:700"><button class="b" data-a="copiar">📋 Copiar</button></div>`;
   hoja(`<h2>Jugar en el teléfono o la tele</h2>
     ${s.mandos === false ? `<p class="ayuda">🎮 ¿Mando conectado al celular? Para que llegue al juego del PC: en el PC, REX › Teléfono › <b>Preparar mandos</b>.</p>` : ""}
-    ${ya ? `<p>✅ Ya emparejado: ${esc(s.telefonos.join(", "))}</p>` : `
+    ${ya ? `<p>✅ Ya emparejado: ${esc(s.telefonos.join(", "))}</p>
+    <p class="ayuda">Si Moonlight muestra tu PC con <b>candado</b> o dice «not authorized»: tócalo, sale un PIN y lo escribes en el PC (REX te lo pide solo). Si dice que el PC no está conectado, toca <b>＋</b> y escribe esta IP:</p>${cajaIP}` : `
     <p class="ayuda"><b>1.</b> Instala <b>Moonlight</b> (gratis) con el botón de abajo.<br>
-    <b>2.</b> Ábrelo: tu PC aparece solo. Tócalo y te muestra un <b>PIN de 4 números</b>.<br>
-    <b>3.</b> Vuelve aquí y escríbelo:</p>
-    <div class="fila"><input id="pinML" inputmode="numeric" maxlength="4" placeholder="0000" aria-label="PIN de Moonlight"><button class="b primario" data-a="pin">Emparejar</button></div>
-    <p class="msg" id="msgML"></p>`}
+    <b>2.</b> Ábrelo y toca <b>＋</b> (arriba a la derecha). Escribe esta IP y acepta:</p>${cajaIP}
+    <p class="ayuda"><b>3.</b> Toca tu PC en Moonlight: sale un <b>PIN de 4 números</b>. <b>No salgas de Moonlight.</b><br>
+    <b>4.</b> En el PC, REX te pide ese PIN solo: escríbelo allí y listo.</p>
+    <p class="ayuda">¿Falla o pide el PIN otra vez? En el PC toca «No dejar», y en Moonlight toca el PC de nuevo.</p>`}
     <button class="b ${ya ? "primario" : ""} ancho" data-a="ml">${ya ? "▶ Abrir Moonlight y elegir juego" : "Abrir / instalar Moonlight"}</button>
     <p class="ayuda">Tus juegos de REX aparecen en Moonlight con su portada. Truco: juega en la tele y deja el teléfono en <b>Trucos</b>.</p>`, async a => {
     if (a === "ml") abrirMoonlight();
   });
-  // El botón Emparejar no cierra la hoja: se ve el resultado ahí mismo.
+  // Copiar no cierra la hoja.
   const d = document.querySelector("dialog.hoja:last-of-type");
-  d?.querySelector('[data-a="pin"]')?.addEventListener("click", async e => {
+  d?.querySelector('[data-a="copiar"]')?.addEventListener("click", async e => {
     e.stopPropagation();
-    const m = d.querySelector("#msgML"); m.className = "msg"; m.textContent = "Enviando…";
-    // Por seguridad el PC pregunta antes: «¿Dejar que este teléfono vea y controle tu PC?».
-    esperaML = r => { m.textContent = r.texto; m.className = r.ok ? "msg ok" : "msg mal"; };
-    try { m.textContent = "⏳ " + await invoke("streaming_pedir_pin", { pin: d.querySelector("#pinML").value.trim(), nombre: nombreDispositivo() }); }
-    catch (err) { m.textContent = String(err); m.className = "msg mal"; esperaML = null; }
+    const c = d.querySelector("#ipML");
+    try { await navigator.clipboard.writeText(ip); } catch { c.select(); document.execCommand("copy"); }
+    aviso("✓ IP copiada: pégala en Moonlight");
   }, true);
 };
 

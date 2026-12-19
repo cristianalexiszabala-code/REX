@@ -248,20 +248,44 @@ fn reenviar(app: &AppHandle, p: &Arc<Puente>) {
     });
 }
 
-/// IPs de este PC en la red de casa (para el QR).
+/// IPs de este PC en la red de casa (para el QR y para escribir en Moonlight), la mejor primero.
+/// Antes se tomaba la de la ruta por defecto: con VPN, WSL/Hyper-V, VirtualBox o Radmin
+/// salía la IP de ese adaptador virtual y el teléfono no llegaba (solo servía la IP de Sunshine).
 fn ips_locales() -> Vec<String> {
-    // Truco sin dependencias: "conectar" un socket UDP no manda nada, solo elige la interfaz.
-    let mut v = vec![];
-    if let Ok(s) = std::net::UdpSocket::bind("0.0.0.0:0") {
-        if s.connect("192.168.1.1:9").is_ok() || s.connect("10.0.0.1:9").is_ok() {
-            if let Ok(a) = s.local_addr() {
-                if crate::puente::es_local(a.ip()) && !a.ip().is_loopback() {
-                    v.push(a.ip().to_string());
-                }
-            }
-        }
-    }
-    v
+    let mut v: Vec<(u8, std::net::Ipv4Addr)> = if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|i| !i.is_loopback() && i.is_oper_up())
+        .filter_map(|i| match i.addr {
+            if_addrs::IfAddr::V4(ref a) if a.ip.is_private() => Some((rango_ip(&i.name, i.is_p2p(), a.ip), a.ip)),
+            _ => None,
+        })
+        .collect();
+    v.sort();
+    v.dedup_by_key(|x| x.1);
+    v.into_iter().map(|(_, ip)| ip.to_string()).collect()
+}
+
+/// Menor = mejor. Wi-Fi/Ethernet de verdad primero; adaptadores virtuales y VPN al final.
+fn rango_ip(nombre: &str, p2p: bool, ip: std::net::Ipv4Addr) -> u8 {
+    let n = nombre.to_lowercase();
+    const VIRTUAL: [&str; 16] = ["vethernet", "virtualbox", "vmware", "vmnet", "wsl", "hyper-v", "docker", "vpn", "radmin", "hamachi", "zerotier", "tailscale", "wireguard", "tap", "tun", "loopback"];
+    let tipo = if p2p || VIRTUAL.iter().any(|x| n.contains(x)) {
+        2
+    } else if ["wlan", "eth", "en"].iter().any(|x| n.starts_with(x))
+        || ["wi-fi", "wifi", "ethernet", "inalámbrica", "área local", "local area"].iter().any(|x| n.contains(x))
+    {
+        0
+    } else {
+        1
+    };
+    let [a, b, ..] = ip.octets();
+    let red = match (a, b) {
+        (192, 168) => 0,
+        (10, _) => 1,
+        _ => 2,
+    };
+    tipo * 3 + red
 }
 
 #[derive(Serialize)]
@@ -437,6 +461,30 @@ pub async fn streaming_pendientes() -> Result<Option<Vec<streaming::Pendiente>>,
     streaming::pendientes().await
 }
 
+/// Firewall y red «Pública» de Windows: lo que suele dejar al teléfono sin llegar al PC.
+/// Se llama al abrir Ajustes › Teléfono (no en cada refresco: usa netsh y PowerShell).
+#[tauri::command]
+pub async fn puente_diagnostico() -> crate::red_pc::Diagnostico {
+    tauri::async_runtime::spawn_blocking(crate::red_pc::diagnostico).await.unwrap_or_default()
+}
+
+/// Pone la regla del Firewall para el puerto del teléfono (Windows pide permiso).
+#[tauri::command]
+pub async fn puente_permitir_firewall() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(|| crate::red_pc::permitir_firewall(PUERTO)).await.map_err(|e| e.to_string())?
+}
+
+/// Celulares/teles emparejados en Sunshine (para quitar los rotos o repetidos).
+#[tauri::command]
+pub async fn streaming_clientes() -> Result<Vec<streaming::Cliente>, String> {
+    streaming::clientes().await
+}
+
+#[tauri::command]
+pub async fn streaming_quitar_cliente(uuid: String) -> Result<String, String> {
+    streaming::quitar_cliente(uuid).await
+}
+
 /// PIN de Moonlight escrito en el PC: quien lo escribe está frente al PC, así que ya es el permiso.
 #[tauri::command]
 pub async fn streaming_pin_pc(pin: String, pedido: Option<String>) -> Result<String, String> {
@@ -514,4 +562,18 @@ fn carpeta_movil(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
         }
     }
     Ok(d)
+}
+
+#[cfg(test)]
+mod pruebas_ip {
+    use super::rango_ip;
+    #[test]
+    fn wifi_antes_que_adaptadores_virtuales() {
+        let wifi = rango_ip("Wi-Fi", false, "192.168.0.15".parse().unwrap());
+        assert!(wifi < rango_ip("vEthernet (WSL)", false, "172.20.48.1".parse().unwrap()));
+        assert!(wifi < rango_ip("VirtualBox Host-Only Network", false, "192.168.56.1".parse().unwrap()));
+        assert!(wifi < rango_ip("Radmin VPN", false, "10.0.0.5".parse().unwrap()));
+        assert!(wifi < rango_ip("Algo", true, "10.8.0.2".parse().unwrap()));
+        assert!(rango_ip("Ethernet", false, "10.0.0.20".parse().unwrap()) < rango_ip("vEthernet (Default Switch)", false, "192.168.1.9".parse().unwrap()));
+    }
 }

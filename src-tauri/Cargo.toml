@@ -50,6 +50,7 @@ tokio-stream = { version = "0.1", features = ["sync"] }
 tower-http = { version = "0.6", features = ["fs", "cors", "compression-gzip", "set-header"] }
 getrandom = "0.2"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+if-addrs = "0.16"
 # Cuenta de Sunshine en el Administrador de credenciales de Windows (nunca en archivos)
 keyring = { version = "3", features = ["windows-native"] }
 tauri-plugin-store = "2"

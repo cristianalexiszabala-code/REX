@@ -22,19 +22,49 @@ pub struct Busqueda {
     pub encontrados: Vec<PcEncontrado>,
 }
 
-/// La IP del teléfono en el Wi-Fi. "Conectar" un socket UDP no manda nada.
-fn mi_ip() -> Option<Ipv4Addr> {
-    let s = UdpSocket::bind("0.0.0.0:0").ok()?;
-    for destino in ["192.168.1.1:9", "10.0.0.1:9", "172.16.0.1:9"] {
-        if s.connect(destino).is_ok() {
-            if let Ok(SocketAddr::V4(a)) = s.local_addr() {
-                if a.ip().is_private() {
-                    return Some(*a.ip());
+/// IPs del teléfono en el Wi-Fi (la mejor primero). Antes se «conectaba» un socket UDP a
+/// 192.168.1.1/10.0.0.1: con datos móviles encendidos Android podía elegir la red del
+/// operador (10.x) y REX buscaba el PC en una red equivocada.
+fn mis_ips() -> Vec<Ipv4Addr> {
+    let mut v: Vec<(u8, Ipv4Addr)> = if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|i| !i.is_loopback() && !i.is_p2p())
+        .filter_map(|i| match i.addr {
+            if_addrs::IfAddr::V4(ref a) if a.ip.is_private() => Some((rango(&i.name), a.ip)),
+            _ => None,
+        })
+        .filter(|x| x.0 < 9)
+        .collect();
+    if v.is_empty() {
+        // Plan B (como antes) si el sistema no deja listar las redes.
+        if let Ok(s) = UdpSocket::bind("0.0.0.0:0") {
+            for destino in ["192.168.1.1:9", "192.168.0.1:9", "10.0.0.1:9", "172.16.0.1:9"] {
+                if let (Ok(()), Ok(SocketAddr::V4(a))) = (s.connect(destino), s.local_addr()) {
+                    if a.ip().is_private() {
+                        v.push((5, *a.ip()));
+                    }
                 }
             }
         }
     }
-    None
+    v.sort();
+    v.dedup_by_key(|x| x.1);
+    v.into_iter().map(|x| x.1).collect()
+}
+
+/// Menor = mejor: Wi-Fi, luego cable/zona Wi-Fi; 9 = datos móviles o VPN (no se buscan ahí).
+fn rango(nombre: &str) -> u8 {
+    let n = nombre.to_lowercase();
+    if ["rmnet", "ccmni", "pdp", "wwan", "tun", "ppp", "dummy", "clat", "v4-"].iter().any(|x| n.starts_with(x)) {
+        9
+    } else if n.starts_with("wlan") || n.starts_with("wifi") {
+        0
+    } else if n.starts_with("eth") || n.starts_with("ap") || n.starts_with("swlan") || n.starts_with("rndis") {
+        1
+    } else {
+        2
+    }
 }
 
 pub fn candidatos(ip: Ipv4Addr) -> Vec<Ipv4Addr> {
@@ -56,7 +86,8 @@ async fn probar(ip: Ipv4Addr, cliente: reqwest::Client) -> Option<PcEncontrado> 
 
 #[tauri::command]
 pub async fn buscar_pc() -> Result<Busqueda, String> {
-    let Some(ip) = mi_ip() else {
+    let ips = mis_ips();
+    let Some(&ip) = ips.first() else {
         return Ok(Busqueda { mi_ip: None, encontrados: vec![] });
     };
     let cliente = reqwest::Client::builder()
@@ -64,11 +95,14 @@ pub async fn buscar_pc() -> Result<Busqueda, String> {
         .timeout(Duration::from_millis(1500))
         .build()
         .map_err(|e| e.to_string())?;
-    let tareas: Vec<_> = candidatos(ip).into_iter().map(|c| tokio::spawn(probar(c, cliente.clone()))).collect();
+    // Hasta 2 redes (p. ej. Wi-Fi y cable/zona Wi-Fi): unos 500 intentos a la vez, ~2 s.
+    let tareas: Vec<_> = ips.iter().take(2).flat_map(|&i| candidatos(i)).map(|c| tokio::spawn(probar(c, cliente.clone()))).collect();
     let mut encontrados = vec![];
     for t in tareas {
         if let Ok(Some(p)) = t.await {
-            encontrados.push(p);
+            if !encontrados.iter().any(|e: &PcEncontrado| e.base == p.base) {
+                encontrados.push(p);
+            }
         }
     }
     Ok(Busqueda { mi_ip: Some(ip.to_string()), encontrados })
@@ -77,6 +111,14 @@ pub async fn buscar_pc() -> Result<Busqueda, String> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    #[test]
+    fn wifi_antes_que_datos_moviles() {
+        assert!(rango("wlan0") < rango("eth0"));
+        assert_eq!(rango("rmnet_data0"), 9);
+        assert_eq!(rango("ccmni1"), 9);
+        assert_eq!(rango("tun0"), 9);
+    }
+
     #[test]
     fn candidatos_de_la_red() {
         let c = candidatos(Ipv4Addr::new(192, 168, 1, 7));
