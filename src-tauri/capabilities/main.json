@@ -105,6 +105,9 @@
     "allow-emuladores-lista",
     "allow-emulador-instalar",
     "allow-emulador-jugar",
+    "allow-tiendas-importar",
+    "allow-limpieza-medir",
+    "allow-limpieza-borrar",
     "allow-emulador-ubicar",
     "allow-descarga-cancelar",
     "allow-descargas-en-curso"

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-limpieza-medir"
+description = "Enables the limpieza_medir command without any pre-configured scope."
+commands.allow = ["limpieza_medir"]
+
+[[permission]]
+identifier = "deny-limpieza-medir"
+description = "Denies the limpieza_medir command without any pre-configured scope."
+commands.deny = ["limpieza_medir"]
