@@ -11,6 +11,7 @@ pub mod filtro;
 pub mod kag;
 pub mod memoria;
 pub mod pistas;
+pub mod reaplicar;
 pub mod novelas;
 pub mod proteccion;
 pub mod proveedores;
@@ -138,6 +139,11 @@ fn ruta_memoria(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.join("memoria_traduccion.sqlite"))
+}
+
+/// Dónde se anotan los archivos que escribió cada traducción (ver reaplicar.rs).
+fn ruta_huellas(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(ruta_memoria(app)?.with_file_name("traduccion_huellas.json"))
 }
 
 /// Un juego que REX sabe traducir.
@@ -989,10 +995,12 @@ pub async fn traduccion_aplicar(
         return Err("Espera a que termine (o cancela) la traducción antes de aplicarla".into());
     }
     let mem = ruta_memoria(&app)?;
+    let huellas = ruta_huellas(&app)?;
     let (c, o, d) = (carpeta.clone(), origen.clone(), destino.clone());
     let m = tauri::async_runtime::spawn_blocking(move || {
         let m = Memoria::abrir(&mem)?;
-        match juego_de(&carpeta)? {
+        let antes = reaplicar::foto(Path::new(&carpeta));
+        let r: Result<String, String> = (|| match juego_de(&carpeta)? {
             Juego::Rpg(data) => aplicar_en(&data, &m, &origen, &destino),
             Juego::Alice(j) => aplicar_alicesoft(&j, &m, &origen, &destino),
             Juego::Viejo(j) => {
@@ -1036,7 +1044,11 @@ pub async fn traduccion_aplicar(
                 consola(msg.clone());
                 Ok(msg)
             }
+        })();
+        if r.is_ok() {
+            reaplicar::anotar(&huellas, &carpeta, &origen, &destino, &antes);
         }
+        r
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -1110,6 +1122,9 @@ pub async fn traduccion_deshacer(app: AppHandle, carpeta: String) -> Result<Stri
         return Err("Espera a que termine (o cancela) la traducción".into());
     }
     let c = carpeta.clone();
+    if let Ok(h) = ruta_huellas(&app) {
+        reaplicar::olvidar(&h, &carpeta);
+    }
     let m = tauri::async_runtime::spawn_blocking(move || {
         let data = match juego_de(&carpeta)? {
             Juego::Rpg(data) => data,
@@ -1159,6 +1174,42 @@ pub async fn traduccion_deshacer(app: AppHandle, carpeta: String) -> Result<Stri
         },
     );
     Ok(m)
+}
+
+/// Juegos (de la lista) cuya traducción fue pisada por una actualización.
+#[tauri::command(async)]
+pub fn traduccion_revisar(app: AppHandle, carpetas: Vec<String>) -> Result<Vec<reaplicar::Revision>, String> {
+    Ok(reaplicar::revisar(&ruta_huellas(&app)?, &carpetas))
+}
+
+/// El juego se actualizó: renueva las copias originales con los archivos nuevos y vuelve a
+/// aplicar la traducción con la memoria (gratis). Dice cuántos textos nuevos faltan.
+#[tauri::command]
+pub async fn traduccion_reaplicar(app: AppHandle, carpeta: String) -> Result<String, String> {
+    if app.state::<Control>().corriendo.load(Ordering::SeqCst) {
+        return Err("Espera a que termine (o cancela) la traducción".into());
+    }
+    let huellas = ruta_huellas(&app)?;
+    let h = reaplicar::huella(&huellas, &carpeta).ok_or("Este juego no tiene una traducción de REX anotada.")?;
+    let (c, h2) = (carpeta.clone(), h.clone());
+    let (renovados, nuevos) = tauri::async_runtime::spawn_blocking(move || reaplicar::renovar_respaldos(&c, &h2))
+        .await
+        .map_err(|e| e.to_string())??;
+    consola(format!("Actualización del juego: {renovados} archivo(s) original(es) renovado(s), {nuevos} nuevo(s)."));
+    let mut msg = traduccion_aplicar(app.clone(), carpeta.clone(), h.origen.clone(), h.destino.clone()).await?;
+    let mem = ruta_memoria(&app)?;
+    let faltan = tauri::async_runtime::spawn_blocking(move || -> Result<usize, String> {
+        let m = Memoria::abrir(&mem)?;
+        let j = juego_de(&carpeta)?;
+        Ok(textos_unicos(&j, &h.origen)?.iter().filter(|t| m.buscar(&h.origen, &h.destino, t).is_none()).count())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .unwrap_or(0);
+    if faltan > 0 {
+        msg.push_str(&format!(" La actualización trajo {faltan} texto(s) nuevo(s) sin traducir: usa «Traducir» para completarlos (lo ya traducido no se vuelve a pagar)."));
+    }
+    Ok(msg)
 }
 
 /// Mete en la memoria las traducciones de un catálogo viejo (CAZU AliceSoft Translator /

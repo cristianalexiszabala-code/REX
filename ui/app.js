@@ -158,6 +158,34 @@ async function cargarBiblioteca() {
   try { JUEGOS = await invoke("biblioteca_listar"); } catch (e) { JUEGOS = []; if (TAURI) aviso(String(e), "var(--bad)"); }
   pintarBiblioteca(); pintarInicio();
   setTimeout(achicarPortadas, 3000);
+  setTimeout(revisarJuegos, 1500);
+}
+/* v0.38: reconocer el juego en su tienda (Steam, GOG, DLsite) y avisar si una
+   actualización del juego borró la traducción. */
+let PERDIDAS = {}, identificando = false, avisoPerdidas = false;
+async function revisarJuegos() {
+  if (!TAURI) return;
+  try {
+    PERDIDAS = Object.fromEntries((await invoke("traduccion_revisar", { carpetas: JUEGOS.map(j => j.carpeta) })).map(r => [r.carpeta, r]));
+    const n = Object.keys(PERDIDAS).length;
+    if (n && !avisoPerdidas) { avisoPerdidas = true; aviso(n === 1 ? "Un juego se actualizó y perdió su traducción. Ábrelo en la Biblioteca para volver a ponerla." : `${n} juegos se actualizaron y perdieron su traducción. Ábrelos en la Biblioteca para volver a ponerla.`, "var(--warn)"); }
+    if (n) pintarBiblioteca();
+  } catch (e) {}
+  if (identificando) return;
+  identificando = true; let cambio = false;
+  const dia = 86400;
+  for (const j of [...JUEGOS]) {
+    const f = j.ficha;
+    if (f && (f.revisado > 0 || !f.tienda) && (f.tienda || Date.now() / 1000 - f.revisado < 30 * dia)) continue;
+    try { Object.assign(j, await invoke("biblioteca_identificar", { id: j.id })); cambio = true; } catch (e) {}
+  }
+  identificando = false;
+  if (cambio) { pintarBiblioteca(); pintarInicio(); }
+}
+async function reaplicarTraduccion(carpeta, boton) {
+  if (boton) { boton.disabled = true; boton.textContent = "Poniendo la traducción…"; }
+  try { aviso(await invoke("traduccion_reaplicar", { carpeta }), "var(--ok)"); delete PERDIDAS[carpeta]; pintarBiblioteca(); if (abierto) abrirDetalle(abierto); }
+  catch (e) { aviso(String(e), "var(--bad)"); if (boton) { boton.disabled = false; boton.textContent = "↻ Volver a poner la traducción"; } }
 }
 /* Las portadas automáticas se guardaban enteras (hasta 3 MB cada una dentro de biblioteca.json):
    se achican una vez a ~150 KB, así la biblioteca carga y se pinta mucho más rápido. */
@@ -188,6 +216,7 @@ function pintarBiblioteca() {
     <div class="juego ${jugando.has(j.id) ? "jugando" : ""}" data-id="${j.id}" tabindex="0" role="button" aria-label="${esc(j.nombre)}" style="animation-delay:${Math.min(i, 12) * .04}s">
       <div class="tapa" style="${tapa(j)}">${j.portada ? "" : esc(iniciales(j.nombre))}</div>
       <span class="insignia">${jugando.has(j.id) ? "● Jugando" : esc(j.motor || "Motor desconocido")}</span>
+      ${PERDIDAS[j.carpeta] && !jugando.has(j.id) ? '<span class="insignia perdida" title="Una actualización del juego quitó la traducción">⚠ Sin traducción</span>' : ""}
       ${j.favorito ? '<span class="fav">★</span>' : ""}
       <div class="pie"><b>${esc(j.nombre)}</b><small>${tiempo(j.minutos_jugados)}</small></div>
       <button class="jugar-rapido" data-jugar="${j.id}" title="Jugar">▶</button>
@@ -226,6 +255,20 @@ function abrirDetalle(id) {
   $("#detChips").innerHTML = [j.motor || "Motor desconocido", tiempo(j.minutos_jugados), j.favorito ? "★ Favorito" : "☆ Marcar favorito"]
     .map((t, i) => `<span class="chip ${i === 2 ? "on" : ""}" ${i === 2 ? 'data-fav style="cursor:pointer"' : ""}>${esc(t)}</span>`).join("");
   $("#detChips [data-fav]").onclick = () => editarJuego(id, { favorito: !j.favorito });
+  const f = j.ficha, tiendas = { steam: "Steam", gog: "GOG", dlsite: "DLsite" };
+  let extra = "";
+  if (f?.tienda) extra += `<span class="chip" ${f.url ? 'data-tienda style="cursor:pointer"' : ""} title="Reconocido por su número en la tienda${f.url ? ". Clic: abrir su página" : ""}">🏷 ${tiendas[f.tienda] || f.tienda} ${esc(f.id)}</span>`;
+  if (f?.espanol) extra += `<span class="chip on" title="La tienda dice que el juego ya viene en español: mira sus opciones antes de traducir">Español oficial</span>`;
+  $("#detChips").insertAdjacentHTML("beforeend", extra);
+  const bt = $("#detChips [data-tienda]"); if (bt) bt.onclick = () => invoke("biblioteca_tienda_abrir", { id }).catch(e => aviso(String(e), "var(--bad)"));
+  $("#detReaplicar")?.remove();
+  const perdida = PERDIDAS[j.carpeta];
+  if (perdida) {
+    $("#detChips").insertAdjacentHTML("afterend", `<div class="tarjeta" id="detReaplicar" style="margin-top:12px;padding:12px 14px;border-color:var(--warn)">
+      <p class="ayuda" style="margin:0 0 8px">⚠ El juego se actualizó y ${perdida.cambiados === 1 ? "un archivo traducido fue reemplazado" : `${perdida.cambiados} archivos traducidos fueron reemplazados`}. REX puede volver a ponerla (${esc(perdida.origen)} → ${esc(perdida.destino)}): lo ya traducido sale de la memoria, gratis.</p>
+      <button class="boton">↻ Volver a poner la traducción</button></div>`);
+    $("#detReaplicar button").onclick = e => reaplicarTraduccion(j.carpeta, e.currentTarget);
+  }
   $$("#detPerfiles button").forEach(b => { b.classList.toggle("activo", b.dataset.p === j.acelerador); b.onclick = () => editarJuego(id, { acelerador: b.dataset.p }); });
   $("#detJugar").disabled = jugando.has(id); $("#detJugar").textContent = jugando.has(id) ? "● Jugando…" : "▶ Jugar";
   $("#detDiario").hidden = true;
@@ -457,6 +500,7 @@ async function analizarTraduccion(instalar) {
   try {
     const a = await invoke("traduccion_analizar", { carpeta: trCarpeta, ...idiomas(), instalar: instalar === true });
     if (a.unity) return avisoUnity(a.unity, info);
+    const fichaTr = JUEGOS.find(j => j.carpeta === trCarpeta)?.ficha;
     const pct = a.unicas ? Math.round(a.ya_traducidas / a.unicas * 100) : 0;
     info.innerHTML = `<div class="chips"><span class="chip on">${esc(a.motor || "RPG Maker")}</span><span class="chip">${a.lineas.toLocaleString("es")} líneas</span><span class="chip">${a.unicas.toLocaleString("es")} textos únicos</span><span class="chip">${pct} % ya en memoria</span></div>`
       + (a.motor === "Ren'Py" ? `<p class="ayuda" style="margin-top:8px">Diálogos, opciones, botones y nombres. Los textos de pantallas que falten se anotan solos mientras juegas: vuelve a Analizar → Traducir → Aplicar.</p>` : "")
@@ -464,6 +508,7 @@ async function analizarTraduccion(instalar) {
       + (a.motor === "AliceSoft" ? `<p class="ayuda" style="margin-top:8px">Se traducen los diálogos. Al aplicar, REX agrega á é í ó ú ñ ¿ ¡ a la letra del juego y guarda los originales en «REX_original».</p>` : "")
       + (a.motor === "Unity" ? `<p class="ayuda" style="margin-top:8px">REX puso BepInEx y XUnity en el juego: con REX abierto, lo que salga en pantalla se traduce en vivo. «Aplicar» lo deja traducido aunque REX esté cerrado; «Deshacer» quita todo.</p>` : "")
       + (a.motor === "Wolf RPG" ? `<p class="ayuda" style="margin-top:8px">Se traducen mensajes y opciones de los mapas y eventos comunes. Los originales quedan en «REX_original/wolf». En juegos Wolf viejos (antes de la 3.0) las tildes y la ñ salen sin tilde porque el juego no las puede mostrar.</p>` : "")
+      + (fichaTr?.espanol ? `<p class="ayuda" style="margin-top:8px;color:var(--warn)">Según ${fichaTr.tienda === "gog" ? "GOG" : "Steam"}, este juego ya viene en español. Búscalo en sus opciones de idioma antes de gastar en traducirlo.</p>` : "")
       + (a.muestras.length ? `<p class="ayuda" style="margin-top:8px">Ejemplo: «${esc(a.muestras[0].slice(0, 90))}»</p>` : "");
     $("#btnAplicar").disabled = a.ya_traducidas === 0 || trCorriendo; $("#btnDeshacer").disabled = !a.respaldo;
     pintarProgreso({ total: a.unicas, hechas: a.ya_traducidas, desde_memoria: a.ya_traducidas, fallidas: 0, reintentos: 0 });

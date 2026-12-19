@@ -35,6 +35,9 @@ pub struct Juego {
     /// De qué tienda vino (v0.38): "steam:<appid>", "gog:<id>" o "epic:<AppName>".
     #[serde(default)]
     pub tienda: Option<String>,
+    /// Qué juego es según su tienda (nombre real, español oficial): ver identificar.rs.
+    #[serde(default)]
+    pub ficha: Option<crate::identificar::Ficha>,
 }
 
 /// Tecnologías que se pueden marcar por juego.
@@ -272,6 +275,7 @@ pub(crate) fn crear_juego(carpeta: &Path) -> Result<Juego, String> {
         tecnologias: vec![],
         portada_propia: false,
         tienda: None,
+        ficha: None,
     })
 }
 

@@ -26,6 +26,7 @@ mod optimizar;
 mod foco;
 mod modo_juego;
 mod historial;
+mod identificar;
 mod que_falta;
 mod modmenu;
 mod memoria;
@@ -140,6 +141,10 @@ pub fn run() {
             motores::motores_actualizar_reglas,
             conexiones::estado_ollama,
             biblioteca::biblioteca_listar,
+            identificar::biblioteca_identificar,
+            identificar::biblioteca_tienda_abrir,
+            traduccion::traduccion_revisar,
+            traduccion::traduccion_reaplicar,
             biblioteca::biblioteca_agregar,
             biblioteca::biblioteca_escanear,
             biblioteca::biblioteca_quitar,

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-biblioteca-identificar"
+description = "Enables the biblioteca_identificar command without any pre-configured scope."
+commands.allow = ["biblioteca_identificar"]
+
+[[permission]]
+identifier = "deny-biblioteca-identificar"
+description = "Denies the biblioteca_identificar command without any pre-configured scope."
+commands.deny = ["biblioteca_identificar"]

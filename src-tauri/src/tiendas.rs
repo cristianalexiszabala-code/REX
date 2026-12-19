@@ -56,7 +56,7 @@ fn vdf_textos(t: &str) -> Vec<String> {
 }
 
 /// Todos los valores de una clave (sin distinguir mayúsculas).
-fn vdf_valores(t: &str, clave: &str) -> Vec<String> {
+pub(crate) fn vdf_valores(t: &str, clave: &str) -> Vec<String> {
     let x = vdf_textos(t);
     x.windows(2).filter(|w| w[0].eq_ignore_ascii_case(clave)).map(|w| w[1].clone()).collect()
 }
