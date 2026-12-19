@@ -38,6 +38,12 @@ pub struct JuegoLocal {
     pub agregado: u64,
     #[serde(default)]
     pub ultima_vez: Option<u64>,
+    /// Nombre que trajo el juego, si el jugador le puso otro (para «Volver al nombre original»).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nombre_original: Option<String>,
+    /// Portada elegida por el jugador: imagen pequeña "data:image/jpeg;base64,…" (la achica la página).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub portada: Option<String>,
 }
 
 fn ahora() -> u64 {
@@ -430,6 +436,8 @@ fn descomprimir(dir: &Path, archivo: fs::File, ruta: &str, emitir: impl Fn(Avanc
         bytes: tam_carpeta(&destino),
         agregado: ahora(),
         ultima_vez: None,
+        nombre_original: None,
+        portada: None,
     };
     escribir_meta(dir, &j)?;
     emitir(Avance { hechos: total, total, fase: "listo" });
@@ -451,6 +459,86 @@ pub fn juegos_lista(app: AppHandle) -> Result<Vec<JuegoLocal>, String> {
         .collect();
     v.sort_by(|a: &JuegoLocal, b| b.ultima_vez.unwrap_or(b.agregado).cmp(&a.ultima_vez.unwrap_or(a.agregado)));
     Ok(v)
+}
+
+/// Cambia el nombre que se ve del juego. Vacío = vuelve al nombre original.
+#[tauri::command]
+pub fn juego_renombrar(app: AppHandle, id: String, nombre: String) -> Result<JuegoLocal, String> {
+    let dir = dir_juegos(&app)?;
+    let mut j = leer_meta(&dir, &id)?;
+    renombrar(&mut j, &nombre)?;
+    escribir_meta(&dir, &j)?;
+    Ok(j)
+}
+
+fn renombrar(j: &mut JuegoLocal, nombre: &str) -> Result<(), String> {
+    let n: String = nombre.trim().chars().filter(|c| !c.is_control()).take(80).collect();
+    if n.is_empty() {
+        if let Some(o) = j.nombre_original.take() {
+            j.nombre = o;
+        }
+        return Ok(());
+    }
+    if j.nombre_original.is_none() && n != j.nombre {
+        j.nombre_original = Some(std::mem::take(&mut j.nombre));
+    }
+    if j.nombre_original.as_deref() == Some(n.as_str()) {
+        j.nombre_original = None;
+    }
+    j.nombre = n;
+    Ok(())
+}
+
+/// Guarda (o quita, con None) la portada. Solo acepta imágenes pequeñas ya achicadas por la página.
+#[tauri::command]
+pub fn juego_portada(app: AppHandle, id: String, datos: Option<String>) -> Result<JuegoLocal, String> {
+    let dir = dir_juegos(&app)?;
+    let mut j = leer_meta(&dir, &id)?;
+    if let Some(d) = &datos {
+        let ok = (d.starts_with("data:image/jpeg;base64,") || d.starts_with("data:image/png;base64,") || d.starts_with("data:image/webp;base64,"))
+            && d.len() < 400_000
+            && d.bytes().skip(23).all(|b| b.is_ascii_alphanumeric() || b"+/=,;:".contains(&b));
+        if !ok {
+            return Err("Esa imagen no sirve como portada".into());
+        }
+    }
+    j.portada = datos;
+    escribir_meta(&dir, &j)?;
+    Ok(j)
+}
+
+/// Lee una imagen que el jugador eligió en la galería (content://) y la pasa tal cual a la página.
+#[tauri::command]
+pub async fn imagen_leer(app: AppHandle, ruta: String) -> Result<tauri::ipc::Response, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut v = Vec::new();
+        abrir_origen(&app, &ruta)?.take(25_000_000).read_to_end(&mut v).map_err(|e| e.to_string())?;
+        Ok(tauri::ipc::Response::new(v))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// El ícono que trae el propio juego (para ponerlo de portada sin que el jugador haga nada).
+#[tauri::command]
+pub fn juego_icono(app: AppHandle, id: String) -> Result<tauri::ipc::Response, String> {
+    let dir = dir_juegos(&app)?;
+    let j = leer_meta(&dir, &id)?;
+    let p = icono_de(Path::new(&j.carpeta), Path::new(&j.web)).ok_or("sin ícono")?;
+    Ok(tauri::ipc::Response::new(fs::read(p).map_err(|e| e.to_string())?))
+}
+
+fn icono_de(raiz: &Path, web: &Path) -> Option<PathBuf> {
+    let candidatos = [
+        web.join("icon/icon.png"),
+        raiz.join("icon/icon.png"),
+        raiz.join("game/gui/window_icon.png"),
+        raiz.join("game/gui/main_menu.png"),
+        web.join("tyrano/images/system/icon.png"),
+        raiz.join("icon.png"),
+        web.join("icon.png"),
+    ];
+    candidatos.into_iter().find(|p| p.metadata().map(|m| m.is_file() && m.len() > 64 && m.len() < 8_000_000).unwrap_or(false))
 }
 
 #[tauri::command]
@@ -953,6 +1041,20 @@ mod pruebas {
     use super::*;
 
     #[test]
+    fn renombrar_y_volver() {
+        let mut j = JuegoLocal { id: "a".into(), nombre: "Orig".into(), motor: "html".into(), carpeta: String::new(), web: String::new(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None };
+        renombrar(&mut j, "  Mi juego\n ").unwrap();
+        assert_eq!((j.nombre.as_str(), j.nombre_original.as_deref()), ("Mi juego", Some("Orig")));
+        renombrar(&mut j, "Otro").unwrap();
+        assert_eq!(j.nombre_original.as_deref(), Some("Orig"));
+        renombrar(&mut j, "").unwrap();
+        assert_eq!((j.nombre.as_str(), j.nombre_original), ("Orig", None));
+        // Un .json viejo (sin los campos nuevos) se sigue leyendo.
+        let v: JuegoLocal = serde_json::from_str(r#"{"id":"b","nombre":"x","motor":"html","carpeta":"","web":"","bytes":0,"agregado":0}"#).unwrap();
+        assert!(v.portada.is_none());
+    }
+
+    #[test]
     fn salta_archivos_de_windows() {
         assert!(sobra(Path::new("Game.exe")));
         assert!(sobra(Path::new("nw.dll")));
@@ -1110,7 +1212,7 @@ mod pruebas {
         fs::write(m.join("renpy.wasm"), b"\0asm").unwrap();
         fs::write(crate::renpy::game_zip(&w), b"PK").unwrap();
         fs::write(w.join("game/images/Fondo 1.png"), b"png").unwrap();
-        let j = JuegoLocal { id: "r".into(), nombre: "r".into(), motor: "renpy".into(), carpeta: w.to_string_lossy().into(), web: w.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None };
+        let j = JuegoLocal { id: "r".into(), nombre: "r".into(), motor: "renpy".into(), carpeta: w.to_string_lossy().into(), web: w.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None };
         let a = Abierto::con_modulo(&j, m);
         let pedir = |u: &str| atender(&a, &Request::builder().uri(u).body(vec![]).unwrap());
         let h = String::from_utf8(pedir("http://rexjuego.localhost/r/index.html").into_body()).unwrap();
@@ -1147,7 +1249,7 @@ mod pruebas {
         let d = std::env::temp_dir().join(format!("rex_m4a_{}", ahora()));
         fs::create_dir_all(d.join("audio/bgm")).unwrap();
         fs::write(d.join("audio/bgm/Field1.ogg"), b"OggS").unwrap();
-        let j = JuegoLocal { id: "m".into(), nombre: "m".into(), motor: "rpgmaker-mv".into(), carpeta: d.to_string_lossy().into(), web: d.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None };
+        let j = JuegoLocal { id: "m".into(), nombre: "m".into(), motor: "rpgmaker-mv".into(), carpeta: d.to_string_lossy().into(), web: d.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None };
         let e = Abierto::con(&j);
         let pedir = |u: &str| atender(&e, &tauri::http::Request::builder().uri(u).body(Vec::new()).unwrap());
         let r = pedir("http://x/m/audio/bgm/Field1.m4a");
