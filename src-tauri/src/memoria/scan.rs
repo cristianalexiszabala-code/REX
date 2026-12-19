@@ -14,6 +14,8 @@ use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum ValueType {
+    U8,
+    U16,
     I32,
     I64,
     F32,
@@ -23,6 +25,8 @@ pub enum ValueType {
 impl ValueType {
     pub fn size(self) -> usize {
         match self {
+            ValueType::U8 => 1,
+            ValueType::U16 => 2,
             ValueType::I32 | ValueType::F32 => 4,
             ValueType::I64 | ValueType::F64 => 8,
         }
@@ -31,6 +35,8 @@ impl ValueType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub enum Value {
+    U8(u8),
+    U16(u16),
     I32(i32),
     I64(i64),
     F32(f32),
@@ -40,6 +46,8 @@ pub enum Value {
 impl Value {
     pub fn ty(self) -> ValueType {
         match self {
+            Value::U8(_) => ValueType::U8,
+            Value::U16(_) => ValueType::U16,
             Value::I32(_) => ValueType::I32,
             Value::I64(_) => ValueType::I64,
             Value::F32(_) => ValueType::F32,
@@ -48,6 +56,8 @@ impl Value {
     }
     pub fn to_bytes(self) -> Vec<u8> {
         match self {
+            Value::U8(v) => vec![v],
+            Value::U16(v) => v.to_le_bytes().to_vec(),
             Value::I32(v) => v.to_le_bytes().to_vec(),
             Value::I64(v) => v.to_le_bytes().to_vec(),
             Value::F32(v) => v.to_le_bytes().to_vec(),
@@ -56,6 +66,8 @@ impl Value {
     }
     pub fn from_bytes(ty: ValueType, b: &[u8]) -> Option<Value> {
         Some(match ty {
+            ValueType::U8 => Value::U8(*b.first()?),
+            ValueType::U16 => Value::U16(u16::from_le_bytes(b.get(..2)?.try_into().ok()?)),
             ValueType::I32 => Value::I32(i32::from_le_bytes(b.get(..4)?.try_into().ok()?)),
             ValueType::I64 => Value::I64(i64::from_le_bytes(b.get(..8)?.try_into().ok()?)),
             ValueType::F32 => Value::F32(f32::from_le_bytes(b.get(..4)?.try_into().ok()?)),
@@ -64,6 +76,8 @@ impl Value {
     }
     fn as_f64(self) -> f64 {
         match self {
+            Value::U8(v) => v as f64,
+            Value::U16(v) => v as f64,
             Value::I32(v) => v as f64,
             Value::I64(v) => v as f64,
             Value::F32(v) => v as f64,
@@ -76,6 +90,8 @@ impl Value {
     /// como el modo «redondeado» de Cheat Engine.
     fn matches(self, other: Value) -> bool {
         match (self, other) {
+            (Value::U8(a), Value::U8(b)) => a == b,
+            (Value::U16(a), Value::U16(b)) => a == b,
             (Value::I32(a), Value::I32(b)) => a == b,
             (Value::I64(a), Value::I64(b)) => a == b,
             (a, b) => {
@@ -135,9 +151,15 @@ pub struct Scanner {
     pub hits: Vec<Hit>,
     /// Límite de resultados para no llenar la RAM en la primera búsqueda.
     pub max_hits: usize,
+    /// «Valor desconocido»: copia de la memoria (zona, bytes) hasta el primer filtro.
+    /// Mientras exista, `hits` está vacío y cada valor alineado cuenta como resultado.
+    pub foto: Option<Vec<(u64, Vec<u8>)>>,
     /// true = se llegó al límite y no se miró toda la memoria (hay que filtrar con «Siguiente»).
     pub recortado: bool,
 }
+
+/// Tope de la copia de memoria para «valor desconocido» (no llenar la RAM del PC).
+pub const MAX_FOTO: u64 = 1 << 30;
 
 const CHUNK: usize = 1 << 20; // 1 MiB, múltiplo de 8: ningún valor alineado cruza dos bloques
 const PAGINA: usize = 4096;
@@ -151,7 +173,7 @@ impl Scanner {
         let regions = mem.regions();
         let total: u64 = regions.iter().map(|r| r.size).sum();
         let mut done = 0u64;
-        let mut s = Scanner { ty, hits: Vec::new(), max_hits: 2_000_000, recortado: false };
+        let mut s = Scanner { ty, hits: Vec::new(), max_hits: 2_000_000, recortado: false, foto: None };
         let mut buf = vec![0u8; CHUNK];
         'outer: for r in regions {
             let mut off = 0u64;
@@ -191,6 +213,85 @@ impl Scanner {
         s
     }
 
+    /// Primera búsqueda sin número («valor desconocido»): guarda una copia de la memoria
+    /// escribible (hasta `MAX_FOTO`) para compararla luego con «subió/bajó/cambió».
+    pub fn first_scan_unknown(mem: &dyn Memory, ty: ValueType, mut progress: impl FnMut(u64, u64)) -> Scanner {
+        let regions = mem.regions();
+        let total: u64 = regions.iter().map(|r| r.size).sum::<u64>().min(MAX_FOTO);
+        let (mut done, mut foto) = (0u64, Vec::new());
+        'outer: for r in regions {
+            let mut off = 0u64;
+            while off < r.size {
+                if done >= MAX_FOTO {
+                    break 'outer;
+                }
+                let len = (r.size - off).min(CHUNK as u64) as usize;
+                let mut buf = vec![0u8; len];
+                if mem.read(r.base + off, &mut buf) {
+                    foto.push((r.base + off, buf));
+                } else {
+                    for p in (0..len).step_by(PAGINA) {
+                        let mut b = vec![0u8; PAGINA.min(len - p)];
+                        if mem.read(r.base + off + p as u64, &mut b) {
+                            foto.push((r.base + off + p as u64, b));
+                        }
+                    }
+                }
+                off += len as u64;
+                done += len as u64;
+                progress(done.min(total), total);
+            }
+        }
+        Scanner { ty, hits: Vec::new(), max_hits: 2_000_000, recortado: done >= MAX_FOTO, foto: Some(foto) }
+    }
+
+    /// Cuántos resultados hay (con «valor desconocido», todos los valores de la copia).
+    pub fn total(&self) -> usize {
+        match &self.foto {
+            Some(f) => f.iter().map(|(_, b)| b.len() / self.ty.size()).sum(),
+            None => self.hits.len(),
+        }
+    }
+
+    /// Primer filtro tras «valor desconocido»: compara la copia con la memoria de ahora.
+    fn filtrar_foto(&mut self, mem: &dyn Memory, filter: Filter) {
+        let Some(foto) = self.foto.take() else { return };
+        self.recortado = false;
+        let (ty, size) = (self.ty, self.ty.size());
+        let mut out = Vec::new();
+        let mut ahora = Vec::new();
+        'outer: for (base, viejo) in foto {
+            ahora.resize(viejo.len(), 0);
+            if !mem.read(base, &mut ahora) {
+                continue;
+            }
+            let mut i = 0;
+            while i + size <= viejo.len() {
+                if let (Some(a), Some(n)) = (Value::from_bytes(ty, &viejo[i..i + size]), Value::from_bytes(ty, &ahora[i..i + size])) {
+                    let (o, v) = (a.as_f64(), n.as_f64());
+                    let k = v.is_finite()
+                        && match filter {
+                            Filter::Exact(t) => n.matches(t),
+                            Filter::Increased => v > o,
+                            Filter::Decreased => v < o,
+                            Filter::Changed => !n.matches(a),
+                            Filter::Unchanged => n.matches(a),
+                        };
+                    if k {
+                        out.push(Hit { addr: base + i as u64, value: n });
+                        if out.len() >= self.max_hits {
+                            self.recortado = true;
+                            break 'outer;
+                        }
+                    }
+                }
+                i += size;
+            }
+        }
+        out.shrink_to_fit();
+        self.hits = out;
+    }
+
     /// Búsqueda siguiente: filtra los resultados anteriores.
     ///
     /// Optimizado: antes se hacía una lectura del proceso (`ReadProcessMemory`) por cada
@@ -199,6 +300,9 @@ impl Scanner {
     /// seguidos, y solo si un bloque falla se lee uno por uno.
     pub fn next_scan(&mut self, mem: &dyn Memory, filter: Filter) {
         const BLOQUE: u64 = 64 * 1024;
+        if self.foto.is_some() {
+            return self.filtrar_foto(mem, filter);
+        }
         let ty = self.ty;
         let size = ty.size();
         if !self.hits.windows(2).all(|w| w[0].addr < w[1].addr) {
@@ -645,6 +749,30 @@ mod tests {
         assert_eq!(s.hits.len(), 1);
         assert!(write_value(&m, dinero, Value::I32(999_999)));
         assert_eq!(read_value(&m, dinero, ValueType::I32), Some(Value::I32(999_999)));
+    }
+
+    #[test]
+    fn valor_desconocido_de_un_byte() {
+        let base = 0x2000_0000u64;
+        let m = FakeMemory::new(base, CHUNK + 32);
+        let vida = base + CHUNK as u64 + 7; // sin alinear a 4: 1 byte cae en cualquier sitio
+        put(&m, vida, Value::U8(80));
+        put(&m, base + 3, Value::U8(80));
+        let mut s = Scanner::first_scan_unknown(&m, ValueType::U8, |_, _| {});
+        assert_eq!(s.total(), CHUNK + 32);
+        put(&m, vida, Value::U8(65)); // le pegan al jugador
+        s.next_scan(&m, Filter::Decreased);
+        assert!(s.foto.is_none());
+        assert_eq!(s.hits.len(), 1);
+        assert_eq!(s.hits[0].addr, vida);
+        put(&m, vida, Value::U8(70)); // se cura
+        s.next_scan(&m, Filter::Increased);
+        assert_eq!(s.total(), 1);
+        let mut t = Scanner::first_scan(&m, Value::U16(70), |_, _| {}); // 2 bytes: 70 y el 0 de al lado
+        assert!(t.hits.is_empty() || t.hits.iter().all(|h| h.addr % 2 == 0));
+        put(&m, base + 100, Value::U16(4000));
+        t = Scanner::first_scan(&m, Value::U16(4000), |_, _| {});
+        assert_eq!(t.hits.len(), 1);
     }
 
     /// Memoria con una página "rota": leerla (o un bloque que la incluya) falla.

@@ -147,7 +147,7 @@
     monitor: "Aquí ves cuánto usan la CPU, la GPU y la RAM, y la temperatura. Si algo va al límite, te doy un consejo.",
     motores: "Elige la carpeta de un juego y te digo qué motor usa y qué puedo hacer con él.",
     traducir: "Elige un juego y un traductor. Abajo ves en vivo qué frase va traduciendo y cuánto falta.",
-    guardados: "Cierra el juego, elige una partida y cambia lo que quieras. Siempre hago una copia antes.",
+    guardados: "Elige una partida y cambia lo que quieras (si el juego está abierto, te aviso). Siempre hago una copia antes.",
     ajustes: "Aquí cambias el fondo, la voz, la mascota y cómo me comporto.",
     emuladores: "Elige una consola y abre tu juego. Yo no traigo juegos ni BIOS: usas los tuyos.",
   };
@@ -306,7 +306,7 @@
       $("#rsLossless") && ($("#rsLossless").onclick = () => invoke("herramienta_abrir", { cual: "lossless" }).catch(e => aviso(String(e), "var(--bad)")));
     } catch (e) { c.innerHTML = `<small class="ayuda">${esc(e)}</small>`; }
   }
-  if (TAURI) TAURI.event.listen("optiscaler-descarga", e => { const d = e.payload, b = $("#rsBarra i"); if (b && d.total) b.style.width = (100 * d.hechos / d.total).toFixed(0) + "%"; });
+  if (TAURI) TAURI.event.listen("optiscaler-descarga", e => { const d = e.payload, b = $("#rsBarra i"); if (b && d.total) { b.style.width = (100 * d.hechos / d.total).toFixed(0) + "%"; const o = $("#rsOpti"); if (o) o.textContent = d.fase === "bajando" ? `Descargando… ${Math.floor(100 * d.hechos / d.total)} %${RexTiempo.falta("opti", d.hechos, d.total)}` : "Instalando…"; } });
   /* Menú de trucos en vivo (Insert) en la ficha del juego. */
   async function pintarMenuVivo(j) {
     const c = $("#detMenuVivo"); if (!c) return;
@@ -332,7 +332,7 @@
         catch (x) { ev.target.checked = !ev.target.checked; aviso(String(x), "var(--bad)"); }
       });
       $("#mvBoton").onclick = async () => {
-        if (!e.instalado && !await confirm("REX añadirá su menú como un archivo aparte dentro del juego. Cierra el juego antes. Puedes quitarlo con un botón y el juego queda como estaba.\n\n¿Instalar?")) return;
+        if (!e.instalado && (!await confirm("¿Instalar el menú de trucos de REX?\n\nREX añadirá su menú como un archivo aparte dentro del juego. Puedes quitarlo con un botón y el juego queda como estaba.") || !await RexDialogo.juegoCerrado(j.carpeta))) return;
         try { aviso((e.instalado ? "↺ " : "✓ ") + await invoke(e.instalado ? "modmenu_quitar" : "modmenu_instalar", { carpeta: j.carpeta })); if (!e.instalado) aviso("🎮 Listo. Abre el juego y pulsa Insert para abrir el menú de trucos."); }
         catch (x) { aviso(String(x), "var(--bad)"); }
         pintarMenuVivo(j);
@@ -383,6 +383,7 @@
   }
   /* Ajustes completos (12 secciones), por perfil. */
   function alCambiarAjuste(k, val) {
+    window.RexEscritorio?.cambio(k, val);
     if (k === "son.activos" && window.RexSonidos) { RexSonidos.activo = !!val; PREF.sonidos = !!val; guardarPref(); }
     else if (k === "son.volumen" && window.RexSonidos) RexSonidos.volumen = +val;
     else if (k === "fondo.id") window.pintarPildora?.();
@@ -393,7 +394,7 @@
   }
   async function iniciarAjustes() {
     if (!window.RexAjustes) return;
-    try { const v = await RexAjustes.cargar(app?.perfil?.id); RexAjustes.aplicar(v, { fondo }); } catch (e) { console.warn("ajustes", e); }
+    try { const v = await RexAjustes.cargar(app?.perfil?.id); RexAjustes.aplicar(v, { fondo }); window.RexEscritorio?.iniciar(v); } catch (e) { console.warn("ajustes", e); }
     try { await window.RexPortadas?.iniciar(); } catch (e) {}
   }
   // Ajustes «Ordenar biblioteca por» y «Al abrir REX, ir a» (mejorador v0.36).
@@ -425,7 +426,7 @@
     catch (e) { ajustesAbiertos = false; aviso?.("No pude abrir los ajustes: " + e); }
   }
   $("#ajustesTodos")?.addEventListener("click", abrirAjustes);
-  addEventListener("keydown", e => { if (e.ctrlKey && e.key === ",") { e.preventDefault(); abrirAjustes(); } });
+  addEventListener("keydown", e => { if (window.RexEscritorio ? RexEscritorio.es(e, "at.ajustes") : e.ctrlKey && e.key === ",") { e.preventDefault(); abrirAjustes(); } });
 
   /* Inicio nuevo: saludo con avatar, «Seguir jugando» y recientes. */
   let inicioVivo = null;
@@ -518,7 +519,7 @@
   $("#vozProbar").onclick = () => app ? app.decir(`Hola${app.perfil ? ", " + app.perfil.nombre : ""}. Así suena la voz de REX.`) : null;
   if (TAURI) TAURI.event.listen("voz-descarga", e => {
     const d = e.payload;
-    if (d.fase === "bajando" && d.total) { $("#vozBarra i").style.width = (100 * d.hechos / d.total).toFixed(1) + "%"; $("#vozEstado").textContent = `Descargando la voz… ${(d.hechos / 1048576).toFixed(0)} de ${(d.total / 1048576).toFixed(0)} MB`; }
+    if (d.fase === "bajando" && d.total) { $("#vozBarra i").style.width = (100 * d.hechos / d.total).toFixed(1) + "%"; $("#vozEstado").textContent = `Descargando la voz… ${(d.hechos / 1048576).toFixed(0)} de ${(d.total / 1048576).toFixed(0)} MB${RexTiempo.falta("voz", d.hechos, d.total)}`; }
     if (d.fase === "descomprimiendo") $("#vozEstado").textContent = "Descomprimiendo…";
   });
   await estadoVoz();

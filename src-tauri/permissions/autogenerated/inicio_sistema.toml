@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-inicio-sistema"
+description = "Enables the inicio_sistema command without any pre-configured scope."
+commands.allow = ["inicio_sistema"]
+
+[[permission]]
+identifier = "deny-inicio-sistema"
+description = "Denies the inicio_sistema command without any pre-configured scope."
+commands.deny = ["inicio_sistema"]

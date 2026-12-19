@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "monitor-mini",
+  "description": "Mini panel del monitor encima del juego: solo escucha el monitor y puede moverse",
+  "windows": ["monitor-mini"],
+  "permissions": [
+    "core:event:default",
+    "core:window:allow-start-dragging",
+    "allow-monitor-visible"
+  ]
+}

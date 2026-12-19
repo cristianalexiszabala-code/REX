@@ -200,6 +200,18 @@ pub fn juego_abierto(carpeta: &Path) -> bool {
     })
 }
 
+/// Para la interfaz: ¿hay un programa abierto desde la carpeta del juego? (si es www/data/…, mira la de arriba)
+#[tauri::command(async)] // leer procesos fuera del hilo de la ventana
+pub fn juego_abierto_en(carpeta: String) -> bool {
+    let p = Path::new(&carpeta);
+    let sub = p.file_name().and_then(|n| n.to_str()).map(|n| n.to_lowercase());
+    let raiz = match (sub.as_deref(), p.parent()) {
+        (Some("www" | "data" | "game" | "resources" | "app" | "save"), Some(arriba)) => arriba,
+        _ => p,
+    };
+    juego_abierto(raiz)
+}
+
 fn aviso_juego(carpeta: &str) -> Option<String> {
     juego_abierto(Path::new(carpeta)).then(|| {
         "El juego está abierto: vuelve a la pantalla de título y carga la partida para ver los cambios. Si el juego guarda antes, los cambios se pierden (puedes repetirlos).".to_string()

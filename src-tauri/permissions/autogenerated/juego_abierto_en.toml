@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-juego-abierto-en"
+description = "Enables the juego_abierto_en command without any pre-configured scope."
+commands.allow = ["juego_abierto_en"]
+
+[[permission]]
+identifier = "deny-juego-abierto-en"
+description = "Denies the juego_abierto_en command without any pre-configured scope."
+commands.deny = ["juego_abierto_en"]

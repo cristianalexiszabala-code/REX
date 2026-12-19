@@ -35,6 +35,8 @@ pub struct EstadoMemoria {
 
 fn tipo(t: &str) -> Result<ValueType, String> {
     Ok(match t {
+        "u8" | "byte" => ValueType::U8,
+        "u16" | "entero2" => ValueType::U16,
         "i32" | "entero" => ValueType::I32,
         "i64" | "entero8" => ValueType::I64,
         "f32" | "decimal" => ValueType::F32,
@@ -45,6 +47,8 @@ fn tipo(t: &str) -> Result<ValueType, String> {
 
 fn valor(t: ValueType, v: f64) -> Value {
     match t {
+        ValueType::U8 => Value::U8(v as u8),
+        ValueType::U16 => Value::U16(v as u16),
         ValueType::I32 => Value::I32(v as i32),
         ValueType::I64 => Value::I64(v as i64),
         ValueType::F32 => Value::F32(v as f32),
@@ -54,6 +58,8 @@ fn valor(t: ValueType, v: f64) -> Value {
 
 fn numero(v: Value) -> f64 {
     match v {
+        Value::U8(x) => x as f64,
+        Value::U16(x) => x as f64,
         Value::I32(x) => x as f64,
         Value::I64(x) => x as f64,
         Value::F32(x) => x as f64,
@@ -114,7 +120,7 @@ pub struct Resultado {
 }
 
 fn resumen(s: &Scanner) -> Resultado {
-    Resultado { total: s.hits.len(), muestra: s.hits.iter().take(60).map(|h: &Hit| (format!("{:X}", h.addr), numero(h.value))).collect(), recortado: s.recortado }
+    Resultado { total: s.total(), muestra: s.hits.iter().take(60).map(|h: &Hit| (format!("{:X}", h.addr), numero(h.value))).collect(), recortado: s.recortado }
 }
 
 #[derive(Clone, Serialize)]
@@ -125,7 +131,8 @@ struct Avance {
 
 /// Primera búsqueda (en un hilo aparte: puede tardar unos segundos).
 #[tauri::command]
-pub async fn mem_buscar(app: AppHandle, valor_buscado: f64, tipo_valor: String) -> Result<Resultado, String> {
+/// `valor_buscado` = None → «valor desconocido» (se compara después con subió/bajó/cambió).
+pub async fn mem_buscar(app: AppHandle, valor_buscado: Option<f64>, tipo_valor: String) -> Result<Resultado, String> {
     let t = tipo(&tipo_valor)?;
     #[cfg(any(windows, target_os = "linux"))]
     {
@@ -137,12 +144,16 @@ pub async fn mem_buscar(app: AppHandle, valor_buscado: f64, tipo_valor: String) 
         let app2 = app.clone();
         let sc = tauri::async_runtime::spawn_blocking(move || {
             let mut ultimo = 0u64;
-            Scanner::first_scan(proc.as_ref() as &dyn Memory, valor(t, valor_buscado), |h, tot| {
+            let mut avance = |h: u64, tot: u64| {
                 if h - ultimo > tot / 50 || h == tot {
                     ultimo = h;
                     let _ = app2.emit("mem-avance", Avance { hechos: h, total: tot });
                 }
-            })
+            };
+            match valor_buscado {
+                Some(v) => Scanner::first_scan(proc.as_ref() as &dyn Memory, valor(t, v), &mut avance),
+                None => Scanner::first_scan_unknown(proc.as_ref() as &dyn Memory, t, &mut avance),
+            }
         })
         .await
         .map_err(|e| e.to_string())?;
