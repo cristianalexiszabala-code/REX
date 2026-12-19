@@ -111,6 +111,7 @@
           ${e.cuenta ? '<button class="boton sec" data-s="juegos">Poner mis juegos en Moonlight</button>' : ""}
         </div>
         ${e.instalado && !e.mandos ? '<p class="ayuda">🎮 Para que un mando conectado al celular funcione en el PC falta ViGEmBus (el mando virtual de Sunshine).</p><div class="fila"><button class="boton sec" data-s="mandos">Preparar mandos</button></div>' : ""}
+        <label class="fila"><input type="checkbox" id="rextMandoCel" ${localStorage.getItem("rex.mandoCel") === "1" ? "checked" : ""}> 🎮 Dejar que el celular mande botones (mando de REX encima de Moonlight). Solo desde teléfonos emparejados y en el Wi-Fi de tu casa.</label>
         ${e.cuenta && e.corriendo ? pasosML(e) : ""}
         <div class="fila" id="rextMia" hidden><input id="rextU" placeholder="Usuario de Sunshine"><input id="rextC" type="password" placeholder="Contraseña"><button class="boton sec" data-s="guardarMia">Guardar</button></div>`;
       pintarClientes();
@@ -172,6 +173,12 @@
     // Pedidos de Moonlight: se miran cada 2,5 s solo mientras el paso a paso está a la vista.
     const t2 = setInterval(() => raiz.isConnected ? (!document.hidden && raiz.querySelector("#rextPend") && pintarPend()) : clearInterval(t2), 2500);
     // Enter o el 4.º número envían solos; solo se aceptan números.
+    raiz.addEventListener("change", e => {
+      if (e.target.id !== "rextMandoCel") return;
+      const si = e.target.checked;
+      si ? localStorage.setItem("rex.mandoCel", "1") : localStorage.removeItem("rex.mandoCel");
+      inv("mando_permitir", { si }).catch(x => window.RexAyuda?.anotar("Mando del celular: " + x));
+    });
     raiz.addEventListener("input", e => { if (e.target.id === "rextPinML") { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 4); if (e.target.value.length === 4) sol("pinML"); } });
     raiz.addEventListener("keydown", e => { if (e.target.id === "rextPinML" && e.key === "Enter") sol("pinML"); });
   }
@@ -241,6 +248,8 @@
   // El teléfono no pierde la conexión al reiniciar REX: si el puente estaba encendido, se enciende solo.
   if (window.__TAURI__ && localStorage.getItem("rex.puente") === "1")
     setTimeout(() => inv("puente_encender").catch(e => window.RexAyuda?.anotar("Puente del teléfono: " + e)), 3000);
+
+  if (window.__TAURI__ && localStorage.getItem("rex.mandoCel") === "1") inv("mando_permitir", { si: true }).catch(() => {});
 
   window.RexTelefono = { montar };
 })();

@@ -33,6 +33,7 @@ mod modmenu;
 mod memoria;
 mod actualizador;
 mod seguridad;
+mod mando;
 mod puente;
 mod puente_rex;
 mod red_pc;
@@ -141,6 +142,8 @@ pub fn run() {
             puente_rex::streaming_crear_cuenta,
             puente_rex::streaming_usar_cuenta,
             puente_rex::streaming_sincronizar,
+            mando::mando_permitir,
+            mando::mando_permitido,
             puente_rex::streaming_pendientes,
             puente_rex::streaming_pin_pc,
             puente_rex::streaming_cancelar_pin,

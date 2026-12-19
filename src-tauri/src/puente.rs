@@ -72,6 +72,9 @@ pub const PERMITIDOS: &[&str] = &[
     "mem_trucos",
     "mem_trucos_guardar",
     // editores de guardados
+    // mando del celular encima de Moonlight (mando.rs; el PC tiene que permitirlo)
+    "mando_abrir",
+    "mando_cerrar",
     "cheats_listar",
     "cheats_leer",
     "cheats_guardar",
@@ -474,7 +477,11 @@ async fn llamar(
     if !PERMITIDOS.contains(&cmd.as_str()) {
         return error(StatusCode::FORBIDDEN, "Eso no se puede pedir desde el teléfono");
     }
-    let args = cuerpo.map(|Json(v)| v).unwrap_or(json!({}));
+    let mut args = cuerpo.map(|Json(v)| v).unwrap_or(json!({}));
+    // La IP del teléfono la pone el puente (el mando solo acepta paquetes de esa IP).
+    if let Some(o) = args.as_object_mut() {
+        o.insert("__ip".into(), json!(ip.ip().to_string()));
+    }
     match (p.despacho)(cmd.clone(), args).await {
         Ok(v) => Json(json!({ "ok": v })).into_response(),
         Err(e) => {
