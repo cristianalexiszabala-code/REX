@@ -1,0 +1,4 @@
+Módulo de REX para juegos Ren'Py en el teléfono.
+- Ren'Py Web y el motor Ren'Py (carpeta motor/): licencia MIT, con librerías LGPL, zlib y otras.
+  https://www.renpy.org/doc/html/license.html  Código: https://github.com/renpy/renpy y https://github.com/renpy/renpy-build
+- Empaquetado para REX por CAZU (sin cambios en el motor).

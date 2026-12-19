@@ -178,3 +178,36 @@ jobs:
           (cd paquete && zip -9 -r ../mkxpz-web.zip .)
           sha256sum mkxpz-web.zip
           gh release upload "$GITHUB_REF_NAME" "mkxpz-web.zip#mkxp-z web para RPG Maker XP/VX/VX Ace (lo baja REX en el teléfono)" --clobber
+
+      # Ren'Py en el teléfono: Ren'Py Web oficial (MIT; librerías LGPL/zlib). Tampoco va en el APK:
+      # renpy8-web.zip (juegos Ren'Py 8) y renpy7-web.zip (Ren'Py 6/7, Python 2), unos 25 MB cada uno.
+      # Cada uno = web/ del zip oficial + motor/ (main.py y renpy/ compilado, sacados del SDK de la misma
+      # versión con android/modulos/renpy/armar_motor.py). Todo comprobado con el checksums.txt de renpy.org.
+      - name: Preparar Ren'Py Web para la Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p renpyweb && cd renpyweb
+          armar() {
+            v="$1"; n="$2"; base="https://www.renpy.org/dl/$v"
+            curl -fsSL -o "sumas-$v.txt" "$base/checksums.txt"
+            for f in web sdk; do
+              curl -fsSL -o "renpy-$v-$f.zip" "$base/renpy-$v-$f.zip"
+              grep -E "^[0-9a-f]{64} +renpy-$v-$f.zip$" "sumas-$v.txt" | head -1 | sha256sum -c -
+            done
+            rm -rf "x$n" "p$n" && mkdir "x$n" "p$n"
+            unzip -q "renpy-$v-web.zip" -d "x$n"
+            raiz=$(dirname "$(find "x$n" -name index.html | head -1)")
+            cp -r "$raiz"/. "p$n"/
+            rm -f "p$n"/hash.txt "p$n"/*.symbols "p$n"/*.map "p$n"/htaccess.txt
+            python3 -I ../../modulos/renpy/armar_motor.py "renpy-$v-sdk.zip" "p$n/motor"
+            cp ../../modulos/renpy/LEEME.txt "p$n"/
+            echo "Ren'Py $v" >> "p$n"/LEEME.txt
+            (cd "p$n" && zip -9 -q -r "../renpy$n-web.zip" .)
+            sha256sum "renpy$n-web.zip"
+            gh release upload "$GITHUB_REF_NAME" "renpy$n-web.zip#Ren'Py Web $v (lo baja REX en el teléfono)" --clobber
+          }
+          armar 8.6.2 8
+          armar 7.8.7 7
