@@ -4,9 +4,9 @@
 //! Es el mismo REX.exe abierto con `--rex-admin <pid> <acciones>` y el aviso UAC de Windows.
 //! Vive mientras vive el juego y, al cerrarse este, lo deja todo como estaba (aunque REX
 //! se haya cerrado antes). Solo hace lo de esta lista fija:
-//! - servicios: pausa Windows Search, SysMain y Optimización de distribución. Se PARAN, no se
+//! - servicios: pausa Windows Search y Optimización de distribución. Se PARAN, no se
 //!   desactivan: al terminar se vuelven a iniciar, y si el PC se reinicia vuelven solos.
-//! - ram: vacía la lista de espera de la RAM solo cuando queda poca libre (al empezar y cada 2 min).
+//! - ram: vacía la lista de espera de la RAM solo cuando queda poca libre (se mira cada 2 min).
 //! - prioridad: prioridad «Alta» para el juego (nunca «Tiempo real», que congela el PC).
 //! - cpu (v0.36): el procesador no baja de velocidad ni aparca núcleos mientras juegas
 //!   (estado mínimo 100 % y núcleos mínimos 100 % en el plan activo). Se devuelve al cerrar.
@@ -54,7 +54,9 @@ const SERVICIOS_FONDO: &[&str] = &[
     "gupdate", "gupdatem", "AdobeARMservice", "ClickToRunSvc",
 ];
 /// Servicios que se pausan mientras juegas (si estaban encendidos).
-const SERVICIOS: &[&str] = &["WSearch", "SysMain", "DoSvc"];
+// SysMain ya no se para: sin él las apps abren más lento y al volver a encenderse
+// trabaja el disco varios minutos. Se sigue aceptando al volver (por si quedó de una versión vieja).
+const SERVICIOS: &[&str] = &["WSearch", "DoSvc"];
 const SIN_VENTANA: u32 = 0x0800_0000;
 /// Hay un ayudante trabajando (uno a la vez, para que no se pisen).
 static ACTIVO: AtomicBool = AtomicBool::new(false);
@@ -229,9 +231,8 @@ fn trabajar(args: &[String]) -> Option<i32> {
         prioridad_alta(pid);
     }
     let ram = acciones.contains(&"ram") && privilegio("SeProfileSingleProcessPrivilege");
-    if ram {
-        purgar_espera(); // una vez al empezar: el juego carga con toda la RAM libre
-    }
+    // Ya no se purga la caché al empezar: borraba también los archivos que el juego acababa de
+    // leer y lo que Windows tenía listo para abrir apps rápido. Solo si de verdad falta RAM.
     loop {
         if ram && poca_ram() {
             purgar_espera();
@@ -256,7 +257,7 @@ fn volver(reabrir: bool) {
         .and_then(|b| serde_json::from_slice::<Antes>(&b).ok())
         .map(|a| Antes { reabrir: vec![], ..a }); // de ese archivo nunca se abre nada
     let Some(antes) = cargar().or(viejo) else { return };
-    for s in antes.servicios.iter().filter(|s| SERVICIOS.contains(&s.as_str()) || SERVICIOS_FONDO.contains(&s.as_str())) {
+    for s in antes.servicios.iter().filter(|s| s.as_str() == "SysMain" || SERVICIOS.contains(&s.as_str()) || SERVICIOS_FONDO.contains(&s.as_str())) {
         let _ = sc(&["start", s]);
     }
     if let Some((plan, ajustes)) = &antes.cpu {
@@ -376,7 +377,7 @@ fn cerrar_fondo(juego: u32, elegidos: &[&str], forzar: bool) -> Vec<String> {
     for h in crate::modo_juego::ventanas_de(&pids) {
         unsafe { PostMessageW(h as _, WM_CLOSE, 0, 0) };
     }
-    // Hasta 6 s para que se cierren solos.
+    // Hasta 3 s para que se cierren solos (los de la bandeja casi nunca lo hacen con WM_CLOSE).
     let vivos = |sys: &mut System| -> Vec<u32> {
         sys.refresh_processes(ProcessesToUpdate::All, true);
         pids.iter().copied().filter(|p| sys.process(sysinfo::Pid::from_u32(*p)).is_some()).collect()
@@ -386,7 +387,7 @@ fn cerrar_fondo(juego: u32, elegidos: &[&str], forzar: bool) -> Vec<String> {
         if quedan.is_empty() {
             break;
         }
-        std::thread::sleep(std::time::Duration::from_millis(500));
+        std::thread::sleep(std::time::Duration::from_millis(250));
         quedan = vivos(&mut sys);
     }
     if forzar {
