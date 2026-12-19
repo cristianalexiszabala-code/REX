@@ -443,8 +443,8 @@ function mostrar(op) {
   const tecla = e => { if ([' ', 'Escape', 'Enter'].includes(e.key)) { e.preventDefault(); salir(); } };
   addEventListener('keydown', tecla); c.addEventListener('click', salir);
   activa = { salir }; terminado.then(() => { if (activa && activa.salir === salir) activa = null; });
-  // termina sola: cuando pasó el mínimo y la voz acabó (máximo 11 s)
-  Promise.all([new Promise(r => setTimeout(r, minimo)), Promise.race([vozFin.then(() => new Promise(r => setTimeout(r, 300))), new Promise(r => setTimeout(r, minimo + 2500))])]).then(salir);
+  // termina sola: cuando pasó el mínimo y la voz acabó (como mucho 1,2 s más que la animación)
+  Promise.all([new Promise(r => setTimeout(r, minimo)), Promise.race([vozFin.then(() => new Promise(r => setTimeout(r, 300))), new Promise(r => setTimeout(r, minimo + 1200))])]).then(salir);
   raf = requestAnimationFrame(frame);
   empieza.terminado = terminado;
   return empieza;

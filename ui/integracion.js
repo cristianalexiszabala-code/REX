@@ -538,7 +538,7 @@
     window.RexLogoSonido?.reproducir();
     // La animación completa solo la primera vez del día o tras actualizar; el resto, corta.
     const marcaCarga = new Date().toISOString().slice(0, 10) + "|" + VERSION;
-    let minimoCarga = 800;
+    let minimoCarga = 400;
     try { if (localStorage.getItem("rex-carga-vista") !== marcaCarga) { minimoCarga = 1500; localStorage.setItem("rex-carga-vista", marcaCarga); } } catch (_) {}
     await RexCarga.mostrar({
       version: VERSION, fondos: fondo, fondo: ult?.fondo, minimo: minimoCarga,
@@ -551,7 +551,7 @@
         // así la bienvenida no da el tirón de la primera vez.
         { texto: "Preparando la pantalla", peso: 2, fn: async () => {
           try { await document.fonts?.ready; } catch (e) {}
-          await new Promise(ok => { let n = 0; const paso = () => (++n >= 45 ? ok() : requestAnimationFrame(paso)); requestAnimationFrame(paso); });
+          await new Promise(ok => { let n = 0; const t0 = performance.now(); const paso = () => (++n >= 45 || performance.now() - t0 > 700 ? ok() : requestAnimationFrame(paso)); requestAnimationFrame(paso); }); // gráfica débil: no esperar más de 0,7 s
         } },
       ],
     });

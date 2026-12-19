@@ -561,7 +561,7 @@ async fn lanzar(
             if let Some(pid) = real {
                 crate::monitor::juego_abierto(&app, pid);
                 while proceso_vivo(pid) {
-                    std::thread::sleep(Duration::from_secs(2));
+                    std::thread::sleep(Duration::from_secs(1));
                 }
             }
         }

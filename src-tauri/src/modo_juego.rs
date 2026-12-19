@@ -364,10 +364,12 @@ pub async fn apps_cerrar(pids: Vec<u32>, forzar: bool, reabrir: Option<bool>) ->
             }
         }
     }
-    // Hasta 8 s para que cierren (o pregunten «¿Guardar cambios?»).
+    // Hasta 4 s para que cierren (o pregunten «¿Guardar cambios?»); a la fuerza, 2 s.
+    // Antes eran 8 s y otros 8 al forzar: abrir un juego en Extremo tardaba hasta 16 s.
     let mut quedan = objetivo.clone();
-    for _ in 0..16 {
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    let vueltas = if forzar { 8 } else { 16 };
+    for _ in 0..vueltas {
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
         quedan = vivos(&mut sys, &objetivo);
         if quedan.is_empty() {
             break;
