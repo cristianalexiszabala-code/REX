@@ -55,6 +55,15 @@ $("#buscar").onclick = async () => {
   try { pintar(await invoke("mem_buscar", { valorBuscado: +v, tipoValor: $("#tipo").value })); } catch (e) { msg(String(e), "mal"); }
   $("#buscar").disabled = false; $("#barra").style.width = "0";
 };
+$("#buscarDesc").onclick = async () => {
+  $("#buscarDesc").disabled = true; msg("Guardando cómo está la memoria ahora… (unos segundos)");
+  try {
+    const r = await invoke("mem_buscar", { valorBuscado: null, tipoValor: $("#tipo").value });
+    $("#resultados").innerHTML = "";
+    msg(`Listo: REX recuerda ${r.total.toLocaleString("es")} valores. Ahora haz que suba o baje en el juego y pulsa «Subió» o «Bajó».`, "ok");
+  } catch (e) { msg(String(e), "mal"); }
+  $("#buscarDesc").disabled = false; $("#barra").style.width = "0";
+};
 document.querySelectorAll("[data-f]").forEach(b => b.onclick = async () => {
   const f = b.dataset.f, v = $("#valor").value;
   if (f === "exacto" && v === "") return msg("Escribe el valor nuevo arriba", "mal");

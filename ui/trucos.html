@@ -116,8 +116,9 @@
       <h3>2 · O busca un número que veas en el juego (cualquier motor)</h3>
       <div class="fila">
         <input id="valor" type="number" placeholder="Ej.: 500">
-        <select id="tipo"><option value="i32">Entero</option><option value="f32">Decimal</option><option value="i64">Entero grande</option><option value="f64">Decimal doble</option></select>
+        <select id="tipo"><option value="i32">Entero</option><option value="f32">Decimal</option><option value="i64">Entero grande</option><option value="f64">Decimal doble</option><option value="u16">2 bytes (juegos viejos)</option><option value="u8">1 byte (vida, nivel, emuladores)</option></select>
         <button class="b p" id="buscar">Buscar</button>
+        <button class="b" id="buscarDesc" title="Para barras de vida o cosas sin número: REX recuerda todo y luego filtras con Subió/Bajó">No sé el número</button>
       </div>
       <div class="barra"><i id="barra"></i></div>
       <div class="fila">
@@ -127,7 +128,7 @@
         <button class="b" data-f="cambio">Cambió</button>
         <button class="b" data-f="igual">Igual</button>
       </div>
-      <div class="ayuda">Cambia el número en el juego (gasta o gana algo), escribe el valor nuevo y pulsa «Ahora vale…». Repite hasta que queden pocos resultados.</div>
+      <div class="ayuda">Cambia el número en el juego (gasta o gana algo), escribe el valor nuevo y pulsa «Ahora vale…». Repite hasta que queden pocos resultados.<br>¿No ves el número (una barra de vida, por ejemplo)? Pulsa «No sé el número», haz que suba o baje en el juego y pulsa «Subió» o «Bajó». Repite.</div>
       <div class="msg" id="msg"></div>
     </section>
 
