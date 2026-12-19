@@ -22,10 +22,56 @@
     try { LOCALES = await inv("juegos_lista"); } catch (e) { return aviso(String(e), true); }
     $("#locales").innerHTML = LOCALES.length ? LOCALES.map(j => `
       <div class="local" data-id="${esc(j.id)}" role="button" tabindex="0">
-        <span class="ico">${esc(j.nombre.slice(0, 2).toUpperCase())}</span>
+        <span class="ico">${j.portada ? `<img src="${esc(j.portada)}" alt="">` : esc(j.nombre.slice(0, 2).toUpperCase())}</span>
         <span><b>${esc(j.nombre)}</b><small>${esc(MOTOR[j.motor] || j.motor)} · ${mb(j.bytes)}</small></span>
         <button class="jugar" data-jugar="${esc(j.id)}" aria-label="Jugar">▶</button>
       </div>`).join("") : '<p class="ayuda" style="text-align:center">Aún no hay juegos en el teléfono.</p>';
+    iconosSolos();
+  }
+
+  /* ---------------- nombre y portada (los elige el jugador) ---------------- */
+  // Achica cualquier imagen a un cuadrado de 256 px (recorta el centro) para guardarla junto al juego.
+  async function achicar(bytes) {
+    const bmp = await createImageBitmap(new Blob([bytes]));
+    const L = 256, c = document.createElement("canvas"); c.width = c.height = L;
+    const lado = Math.min(bmp.width, bmp.height);
+    c.getContext("2d").drawImage(bmp, (bmp.width - lado) / 2, (bmp.height - lado) / 2, lado, lado, 0, 0, L, L);
+    bmp.close?.();
+    let d = c.toDataURL("image/webp", 0.85);
+    if (!d.startsWith("data:image/webp")) d = c.toDataURL("image/jpeg", 0.85);
+    return d;
+  }
+  // Si el juego trae su propio ícono, se pone solo (una vez; si el jugador lo quita, no vuelve).
+  async function iconosSolos() {
+    let cambio = false;
+    for (const j of LOCALES.filter(j => !j.portada && !localStorage.getItem("rex.ico." + j.id))) {
+      localStorage.setItem("rex.ico." + j.id, "1");
+      try { await inv("juego_portada", { id: j.id, datos: await achicar(await inv("juego_icono", { id: j.id })) }); cambio = true; } catch { }
+    }
+    if (cambio) cargar();
+  }
+  async function elegirPortada(j) {
+    let ruta;
+    try { ruta = await inv("plugin:dialog|open", { options: { multiple: false, directory: false, filters: [{ name: "Imagen", extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp"] }] } }); }
+    catch (e) { return aviso(String(e), true); }
+    if (!ruta) return;
+    try {
+      const datos = await achicar(await inv("imagen_leer", { ruta: typeof ruta === "string" ? ruta : ruta.path }));
+      await inv("juego_portada", { id: j.id, datos }); aviso("Portada lista"); cargar();
+    } catch (e) { aviso("No pude usar esa imagen: " + String(e), true); }
+  }
+  function cambiarNombre(j) {
+    let nuevo = j.nombre;
+    hoja(`<h2>Cambiar nombre</h2>
+      <input id="nuevoNombre" maxlength="80" value="${esc(j.nombre)}" style="width:100%;font-size:16px;padding:12px;border-radius:12px">
+      <button class="b primario ancho" data-a="guardar">Guardar</button>
+      ${j.nombre_original ? `<button class="b ancho" data-a="original">↩ Volver a «${esc(j.nombre_original)}»</button>` : ""}`, async a => {
+      if (a !== "guardar" && a !== "original") return;
+      try { await inv("juego_renombrar", { id: j.id, nombre: a === "original" ? "" : nuevo }); aviso("Nombre cambiado"); cargar(); }
+      catch (e) { aviso(String(e), true); }
+    });
+    const i = $("#nuevoNombre"); i.oninput = () => nuevo = i.value; i.focus(); i.select();
+    i.onkeydown = e => { if (e.key === "Enter") i.closest("dialog").querySelector('[data-a="guardar"]').click(); };
   }
   $("#locales").addEventListener("click", e => {
     const jg = e.target.closest("[data-jugar]");
@@ -42,6 +88,7 @@
     hoja(`<h2>${esc(j.nombre)}</h2><small>${esc(MOTOR[j.motor] || j.motor)} · ${mb(j.bytes)}</small>
       <button class="b primario ancho" data-a="jugar">▶ Jugar</button>
       ${rpg ? '<button class="b ancho" data-a="traducir">🌐 Traducir</button>' : '<p class="ayuda">La traducción en el teléfono es para RPG Maker MV/MZ y TyranoBuilder por ahora.</p>'}
+      <div class="fila"><button class="b" data-a="nombre">✏️ Nombre</button><button class="b" data-a="portada">🖼 Portada</button>${j.portada ? '<button class="b" data-a="sinportada">Quitar portada</button>' : ""}</div>
       <small>Velocidad (se nota en batería y calor)</small>
       <div class="fila">${Object.entries(MODOS).map(([k, n]) => `<button class="b${modoDe(j.id) === k ? " primario" : ""}" data-a="modo-${k}">${n}</button>`).join("")}</div>
       ${RGSS(j.motor) ? '<button class="b ancho" data-a="rtp">🧩 Agregar RTP (si el juego lo pide)</button>' : ""}
@@ -50,6 +97,9 @@
       if (a === "jugar") jugar(j.id);
       if (a === "traducir") abrirTraductor(j);
       if (a === "rtp") agregarRTP();
+      if (a === "nombre") cambiarNombre(j);
+      if (a === "portada") elegirPortada(j);
+      if (a === "sinportada") { try { await inv("juego_portada", { id: j.id, datos: null }); cargar(); } catch (e) { aviso(String(e), true); } }
       if (a === "borrar" && await confirm(`¿Borrar «${j.nombre}» del teléfono? Sus partidas guardadas también se borran.`)) {
         try { await inv("juego_borrar", { id: j.id }); aviso("Borrado"); cargar(); } catch (e) { aviso(String(e), true); }
       }
