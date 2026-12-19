@@ -39,6 +39,11 @@ encoding_rs = "0.8"
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-barcode-scanner = "2"
 
+# Abrir Moonlight directo (abrir.rs): pedir a Android el intent de inicio del paquete.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-context = "0.1"
+
 # App pequeña y rápida: optimizar al máximo y quitar símbolos.
 [profile.release]
 opt-level = "s"

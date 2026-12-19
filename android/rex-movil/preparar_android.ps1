@@ -40,6 +40,10 @@ if ($t -notmatch 'android.permission.CAMERA') {
 if ($t -notmatch 'android.hardware.camera.any') {
   $t = $t -replace '(<application)', "<uses-feature android:name=`"android.hardware.camera.any`" android:required=`"false`" tools:replace=`"android:required`" />`n    `$1"
 }
+# 4) Android 11+ esconde las demás apps: para abrir Moonlight directo hay que nombrarla.
+if ($t -notmatch 'com.limelight') {
+  $t = $t -replace '(<application)', "<queries><package android:name=`"com.limelight`" /></queries>`n    `$1"
+}
 [IO.File]::WriteAllText($man, $t)
 
 $draw = Join-Path $gen "app/src/main/res/drawable"
