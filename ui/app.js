@@ -866,7 +866,7 @@ $("#abrirPaleta").onclick = abrirPaleta;
 $("#paleta").onclick = e => { if (e.target.id === "paleta") cerrarPaleta(); };
 $("#paletaTxt").oninput = pintarPaleta;
 document.addEventListener("keydown", e => {
-  if (e.ctrlKey && e.key.toLowerCase() === "k") { e.preventDefault(); abrirPaleta(); }
+  if (window.RexEscritorio ? RexEscritorio.es(e, "at.paleta") : e.ctrlKey && e.key.toLowerCase() === "k") { e.preventDefault(); abrirPaleta(); }
   if (e.ctrlKey && !e.shiftKey && !e.altKey && /^[1-9]$/.test(e.key)) { const b = $$("#menu .nav-item")[+e.key - 1]; if (b) { e.preventDefault(); b.click(); } }
   if (!$("#paleta").classList.contains("abierta")) return;
   if (e.key === "Escape") cerrarPaleta();

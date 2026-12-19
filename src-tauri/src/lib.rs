@@ -17,6 +17,7 @@ mod cheats;
 mod conexiones;
 mod consola;
 mod emuladores;
+mod escritorio;
 mod monitor;
 mod motores;
 mod optimizar;
@@ -154,6 +155,8 @@ pub fn run() {
             cheats::cheats_guardar,
             cheats::cheats_deshacer,
             cheats::juego_abierto_en,
+            escritorio::bandeja,
+            escritorio::inicio_sistema,
             cheats::cheats_ficha,
             cheats::cheats_ficha_guardar,
             cheats::cheats_misiones,

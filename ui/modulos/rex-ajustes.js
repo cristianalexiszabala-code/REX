@@ -166,7 +166,7 @@ const A = [
   // monitoreo
   { k: 'mon.activo', c: 'monitor', t: 'interruptor', e: 'Mostrar uso del PC en REX', d: 'CPU, RAM, GPU y temperaturas.', def: true },
   { k: 'mon.intervalo', c: 'monitor', t: 'opciones', e: 'Actualizar cada', def: 1, ops: [[0.5, '0,5 s'], [1, '1 s'], [2, '2 s'], [5, '5 s']] },
-  { k: 'mon.overlay', c: 'monitor', t: 'interruptor', e: 'Mini panel encima del juego', d: 'FPS, CPU y GPU en una esquina mientras juegas.', def: false },
+  { k: 'mon.overlay', c: 'monitor', t: 'interruptor', e: 'Mini panel encima del juego', d: 'CPU, GPU y RAM en una esquina mientras juegas. En pantalla completa exclusiva no se ve: usa «ventana sin bordes».', def: false },
   { k: 'mon.posicion', c: 'monitor', t: 'opciones', e: 'Esquina del mini panel', def: 'si', ops: [['si', '↖'], ['sd', '↗'], ['ii', '↙'], ['id', '↘']] },
   { k: 'mon.alertaTemp', c: 'monitor', t: 'deslizador', e: 'Avisar si la temperatura pasa de', def: 90, min: 60, max: 105, paso: 1, u: ' °C' },
   // notificaciones
@@ -198,7 +198,7 @@ const A = [
   { k: 'av.carpeta', c: 'avanzado', t: 'boton', e: 'Carpeta de datos de REX', txt: 'Abrir carpeta', accion: 'abrirDatos' },
   { k: 'av.cache', c: 'avanzado', t: 'boton', e: 'Limpiar caché', d: 'Borra portadas descargadas y archivos temporales. No toca tus datos.', txt: 'Limpiar', accion: 'limpiarCache' },
   { k: 'av.desarrollador', c: 'avanzado', t: 'interruptor', e: 'Modo desarrollador', d: 'Muestra herramientas y detalles técnicos.', def: false },
-  { k: 'av.inicioWindows', c: 'avanzado', t: 'interruptor', e: 'Abrir REX al encender el PC', def: false },
+  { k: 'av.inicioWindows', c: 'avanzado', t: 'interruptor', e: 'Abrir REX al encender el PC', d: 'Puedes quitarlo aquí o en el Administrador de tareas → Inicio.', def: false },
   { k: 'av.bandeja', c: 'avanzado', t: 'interruptor', e: 'Al cerrar, dejar REX junto al reloj', d: 'Sigue funcionando en segundo plano.', def: false },
   // acerca
   { k: 'ac.version', c: 'acerca', t: 'info', e: 'Versión', html: '<p class="rxa-nota" data-rxa-version></p>' },
@@ -216,7 +216,7 @@ function tr(a, l) { const d = dic(l), x = d && d[a.k];
   if (x) { if (x[0]) o.e = x[0]; if (x[1] != null) o.d = x[1]; if (x[2] && a.ops) o.ops = a.ops.map((op, i) => Array.isArray(op) ? [op[0], x[2][i] || op[1]] : op); if (x[3]) o.txt = x[3]; if (x[4]) o.html = x[4]; }
   return o; }
 // Ajustes que aún no hacen nada: no se muestran hasta que funcionen (mejorador v0.36).
-const PENDIENTES = new Set('ui.barraTitulo fondo.segunJuego anim.chispas bt.vista son.hover voz.avisos voz.pais jg.portadaAuto jg.portadaPropia jg.forma jg.acelerador tr.idioma tr.motor tr.copia masc.tamano masc.consejos masc.fisica at.paleta at.modMenu at.ajustes at.perfil at.captura dt.estadisticas idioma.preguntar idioma.voz idioma.traducirA idioma.fecha idioma.temperatura idioma.numeros fondo.horario fondo.porPantalla anim.cursorEstela anim.confeti anim.parallax ini.consejos ini.estadisticas mon.activo mon.intervalo mon.overlay mon.posicion not.windows not.sonido not.noMolestar not.posicion not.actualizaciones ch.confirmar ch.copia ch.opacidad ch.tamano ch.posicion ch.pausar ch.favoritos acc.subtitulos acc.mando av.canal av.registro av.carpeta av.cache av.desarrollador av.inicioWindows av.bandeja ac.actualizar'.split(' '));
+const PENDIENTES = new Set('ui.barraTitulo fondo.segunJuego anim.chispas bt.vista son.hover voz.avisos voz.pais jg.portadaAuto jg.portadaPropia jg.forma jg.acelerador tr.idioma tr.motor tr.copia masc.tamano masc.consejos masc.fisica at.modMenu at.captura dt.estadisticas idioma.preguntar idioma.voz idioma.traducirA idioma.fecha idioma.temperatura idioma.numeros fondo.horario fondo.porPantalla anim.cursorEstela anim.confeti anim.parallax ini.consejos ini.estadisticas mon.activo mon.intervalo not.windows not.sonido not.noMolestar not.posicion not.actualizaciones ch.confirmar ch.copia ch.opacidad ch.tamano ch.posicion ch.pausar ch.favoritos acc.subtitulos acc.mando av.canal av.registro av.carpeta av.cache av.desarrollador ac.actualizar'.split(' '));
 A.forEach(a => { if (PENDIENTES.has(a.k)) a.oculto = true; });
 const DEF = {}; A.forEach(a => { if ('def' in a) DEF[a.k] = a.def; });
 const VISUALES = A.filter(a => a.vis).map(a => a.k);

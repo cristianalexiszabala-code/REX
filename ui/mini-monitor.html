@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- REX · Copyright (C) 2026 CAZU · Licencia GPL-3.0-or-later. Mini panel del monitor encima del juego. -->
+<html lang="es"><head><meta charset="utf-8"><title>REX mini monitor</title>
+<style>
+html,body{margin:0;background:transparent;overflow:hidden;user-select:none;cursor:default}
+#p{display:flex;gap:10px;align-items:center;margin:4px;padding:6px 10px;border-radius:10px;background:rgba(10,7,18,.72);border:1px solid rgba(255,255,255,.14);color:#f3eefe;font:600 12px/1.2 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+b{color:#b99cff;font-weight:700;margin-right:3px}.alto{color:#ff8a9a}
+</style></head><body>
+<div id="p" data-tauri-drag-region><span><b>CPU</b><i id="cpu">–</i></span><span><b>GPU</b><i id="gpu">–</i></span><span><b>RAM</b><i id="ram">–</i></span><span id="tw" hidden><b>°C</b><i id="temp">–</i></span></div>
+<script>
+const T = window.__TAURI__, $ = id => document.getElementById(id);
+const pon = (id, v, alto) => { const e = $(id); e.textContent = v; e.classList.toggle("alto", !!alto); };
+T.core.invoke("monitor_visible", { si: true }).catch(() => {});
+T.event.listen("rex://monitor", ({ payload: s }) => {
+  const g = s.game, cpu = g ? g.cpu_percent : s.cpu_percent, gpu = g?.gpu_percent ?? s.gpu_percent;
+  pon("cpu", cpu.toFixed(0) + "%", cpu > 90);
+  pon("gpu", gpu == null ? "n/d" : gpu.toFixed(0) + "%", gpu > 95);
+  pon("ram", (s.ram_used_bytes / 2 ** 30).toFixed(1) + " GB", s.ram_used_bytes / s.ram_total_bytes > .9);
+  const t = Math.max(...(s.temperatures || []).map(x => x.celsius ?? x.c ?? -1));
+  $("tw").hidden = !(t > 0); if (t > 0) pon("temp", t.toFixed(0), t > 85);
+});
+</script></body></html>

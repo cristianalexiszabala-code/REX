@@ -382,6 +382,7 @@
   }
   /* Ajustes completos (12 secciones), por perfil. */
   function alCambiarAjuste(k, val) {
+    window.RexEscritorio?.cambio(k, val);
     if (k === "son.activos" && window.RexSonidos) { RexSonidos.activo = !!val; PREF.sonidos = !!val; guardarPref(); }
     else if (k === "son.volumen" && window.RexSonidos) RexSonidos.volumen = +val;
     else if (k === "fondo.id") window.pintarPildora?.();
@@ -392,7 +393,7 @@
   }
   async function iniciarAjustes() {
     if (!window.RexAjustes) return;
-    try { const v = await RexAjustes.cargar(app?.perfil?.id); RexAjustes.aplicar(v, { fondo }); } catch (e) { console.warn("ajustes", e); }
+    try { const v = await RexAjustes.cargar(app?.perfil?.id); RexAjustes.aplicar(v, { fondo }); window.RexEscritorio?.iniciar(v); } catch (e) { console.warn("ajustes", e); }
     try { await window.RexPortadas?.iniciar(); } catch (e) {}
   }
   // Ajustes «Ordenar biblioteca por» y «Al abrir REX, ir a» (mejorador v0.36).
@@ -424,7 +425,7 @@
     catch (e) { ajustesAbiertos = false; aviso?.("No pude abrir los ajustes: " + e); }
   }
   $("#ajustesTodos")?.addEventListener("click", abrirAjustes);
-  addEventListener("keydown", e => { if (e.ctrlKey && e.key === ",") { e.preventDefault(); abrirAjustes(); } });
+  addEventListener("keydown", e => { if (window.RexEscritorio ? RexEscritorio.es(e, "at.ajustes") : e.ctrlKey && e.key === ",") { e.preventDefault(); abrirAjustes(); } });
 
   /* Inicio nuevo: saludo con avatar, «Seguir jugando» y recientes. */
   let inicioVivo = null;
