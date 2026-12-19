@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>REX · Descargar para Windows</title>
-<meta name="description" content="REX traduce tus juegos, edita partidas guardadas y trae cheats y mejoras para cada motor. Descarga gratis para Windows 10 y 11.">
+<meta name="description" content="REX traduce tus juegos, edita partidas guardadas y trae cheats y mejoras para cada motor. Descarga gratis para Windows, Linux, Mac, Android e iPhone.">
 <meta property="og:title" content="REX · Traductor y herramientas para tus juegos"><meta property="og:image" content="https://cristianalexiszabala-code.github.io/REX/img/sidebar@2x.png">
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <style>
@@ -200,7 +200,7 @@ html,body{overflow-x:clip}
 <script>
 /* ====== CONFIGURACIÓN: cambia esto al subir a GitHub ====== */
 const REPO = 'cristianalexiszabala-code/REX';            // dueño/repositorio en GitHub
-const VERSION_RESPALDO = '0.31.0';      // se usa si no se puede leer la API de GitHub
+const VERSION_RESPALDO = '0.38.0';      // se usa si no se puede leer la API de GitHub
 /* ========================================================== */
 const T = {
 es:{prog_t:'Programas que REX usa',prog_s:'Todos son gratis. REX te avisa y los instala solo cuando eliges la función que los necesita.',prog:[['🪟','Microsoft Edge WebView2','Windows','Muestra la interfaz de REX. Ya viene en Windows 11 y casi todos los Windows 10; si falta, el instalador lo pone.','https://developer.microsoft.com/microsoft-edge/webview2/'],['🦙','Ollama (opcional)','PC','Para traducir con IA en tu propio PC, sin internet. Si no lo tienes, puedes traducir con servicios en línea.','https://ollama.com'],['☀️','Sunshine','PC','Para jugar en el celular: transmite el juego desde tu PC. Lo hace LizardByte, es libre (GPL-3.0).','https://app.lizardbyte.dev/Sunshine/'],['🌙','Moonlight','Celular o TV','Recibe el juego en tu Android o Android TV. Proyecto libre (GPL-3.0), REX lo conecta con Sunshine.','https://moonlight-stream.org']],vit_t:'Así se ve REX',vit_s:'Una app que da gusto abrir: rápida, animada y en tu idioma.',cif1:'fondos animados',cif2:'ajustes para dejarla a tu gusto',cif3:'idiomas',cif4:'pesa REX instalado',nav_pasos:'Cómo instalar',nav_inst:'El instalador',nav_func:'Qué hace',nav_ayuda:'Ayuda',titulo:'Tus juegos, <span>en tu idioma</span> y a tu manera',lead:'REX traduce tus juegos, edita partidas guardadas y trae cheats y mejoras para cada motor. Gratis y fácil.',bajar:'Descargar para Windows',meta1:'✓ Windows 10 y 11 (64 bits)',meta2:'✓ No necesitas instalar nada más',meta3:'✓ Español, English y más',offline:'Instalador sin internet',todas:'Todas las versiones',no_windows:'Parece que no estás en Windows. REX por ahora es solo para Windows 10 y 11; descárgalo desde tu PC.',
@@ -265,11 +265,13 @@ $('.idi').addEventListener('change',e=>{L=e.target.value; localStorage.setItem('
 async function release(){
   try{ const r=await fetch(`https://api.github.com/repos/${REPO}/releases/latest`); if(!r.ok) throw 0; rel=await r.json(); }catch(e){ rel=null; } info();
 }
-/* plataformas: Windows (.exe), Linux (.AppImage / .deb) y Android (.apk) */
-const UA=navigator.userAgent, SO=/Android/i.test(UA)?'android':/Linux|X11|CrOS/i.test(UA)?'linux':'windows';
+/* plataformas: Windows (.exe), Linux (.AppImage / .deb), Mac (.dmg), Android (.apk) e iPhone (.ipa) */
+const UA=navigator.userAgent, SO=/Android/i.test(UA)?'android':/iPhone|iPad|iPod/i.test(UA)||(/Macintosh/i.test(UA)&&navigator.maxTouchPoints>1)?'ios':/Macintosh|Mac OS X/i.test(UA)?'mac':/Linux|X11|CrOS/i.test(UA)?'linux':'windows';
 const PLAT={windows:{n:'Windows',re:/\.exe$/i,meta:{es:'✓ Windows 10 y 11 (64 bits)',en:'✓ Windows 10 & 11 (64-bit)'}},
  linux:{n:'Linux',re:/\.AppImage$/i,re2:/\.deb$/i,meta:{es:'✓ Ubuntu, Mint, Fedora y más (64 bits)',en:'✓ Ubuntu, Mint, Fedora and more (64-bit)'}},
- android:{n:'Android',re:/\.apk$/i,meta:{es:'✓ Android 8 o superior, liviano en RAM',en:'✓ Android 8 or newer, light on RAM'}}};
+ mac:{n:'Mac',re:/\.dmg$/i,meta:{es:'✓ macOS (de prueba, sin firma: clic derecho › Abrir)',en:'✓ macOS (preview, unsigned: right-click › Open)'}},
+ android:{n:'Android',re:/\.apk$/i,meta:{es:'✓ Android 8 o superior, liviano en RAM',en:'✓ Android 8 or newer, light on RAM'}},
+ ios:{n:'iPhone',re:/\.ipa$/i,meta:{es:'✓ iPhone y iPad (de prueba, se instala con Sideloadly)',en:'✓ iPhone & iPad (preview, install with Sideloadly)'}}};
 const PRONTO={es:'pronto',en:'soon',pt:'em breve',fr:'bientôt',de:'bald'};
 function asset(re){ if(!rel||!re) return null; const xs=(rel.assets||[]).filter(a=>re.test(a.name)); return xs.find(a=>/setup/i.test(a.name)&&!/offline/i.test(a.name))||xs[0]||null; }
 function info(){

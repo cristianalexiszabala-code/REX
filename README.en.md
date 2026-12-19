@@ -4,9 +4,10 @@
 
 <br>
 
-<a href="https://cristianalexiszabala-code.github.io/REX/"><img src="https://img.shields.io/badge/Download-for%20Windows-a855f7?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>
+<a href="https://cristianalexiszabala-code.github.io/REX/"><img src="https://img.shields.io/badge/Download-free-a855f7?style=for-the-badge&logo=github&logoColor=white" alt="Download for free"></a>
 <a href="https://github.com/cristianalexiszabala-code/REX/releases"><img src="https://img.shields.io/github/v/release/cristianalexiszabala-code/REX?style=for-the-badge&color=ec4899&include_prereleases" alt="Version"></a>
-<img src="https://img.shields.io/badge/Windows-10%20%7C%2011-38bdf8?style=for-the-badge" alt="Windows 10 and 11">
+<img src="https://img.shields.io/badge/Windows%20%C2%B7%20Linux%20%C2%B7%20Mac%20%C2%B7%20Android%20%C2%B7%20iPhone-38bdf8?style=for-the-badge" alt="Windows, Linux, Mac, Android and iPhone">
+<img src="https://img.shields.io/badge/license-GPL--3.0-22c55e?style=for-the-badge" alt="GPL-3.0 license">
 <img src="https://img.shields.io/badge/Made%20in-Colombia%20%E2%9A%A1-facc15?style=for-the-badge" alt="Made in Colombia">
 
 [Español](README.md) · **English**
@@ -15,7 +16,7 @@
 
 ---
 
-**REX** is a Windows app that **translates your games**, **edits your save files** and brings **cheats and tweaks for each game engine**. All in one window, with animated backgrounds, a profile for every player and an interface anyone can use.
+**REX** is a free, open-source app for **Windows** (also Linux, Mac, Android and iPhone) that **translates your games**, **edits your save files** and brings **cheats and tweaks for each game engine**. All in one window, with animated backgrounds, a profile for every player and an interface anyone can use.
 
 <div align="center">
 <img src=".github/assets/promo.gif" alt="REX video" width="88%">
@@ -28,10 +29,25 @@
 |---|---|
 | 🌐 **Translates your games** | Brings game text to your language with local AI on your PC or online providers. Keeps a translation memory and **always makes a backup**. |
 | 💾 **Edits saves** | Change money, items, experience and more. A `.bak` is created before anything changes. |
-| ⚡ **Cheats per engine** | REX detects the engine (RPG Maker, Unity, Ren'Py, Godot, Unreal, GameMaker, Wolf RPG, KiriKiri…) and loads its cheat pack. |
-| 📚 **Your library** | All your games in one place, with covers, "Continue playing" and translation progress. |
+| ⚡ **Cheats per engine** | REX detects the engine (RPG Maker, Unity, Ren'Py, Godot, Unreal, GameMaker, Wolf RPG, KiriKiri, TyranoBuilder, AliceSoft…) and loads its cheat pack. Finds values even when you don't know the number (went up / went down). |
+| 📚 **Your library** | All your games in one place, with covers, "Continue playing" and translation progress. **Imports your Steam, GOG and Epic games** and recognizes each one. |
+| 🎮 **Consoles** | Play console games with emulators REX installs for you (libretro cores, RPCS3 and more). |
+| 📱 **On your phone and TV** | The Android app controls REX from the couch, streams your PC games to your phone (Moonlight) and translates there with the same translator as the PC. |
+| 🚀 **Game mode** | Frees memory and closes what you choose while you play, with a mini monitor over the game. |
 | 🎨 **Your style** | Animated backgrounds, three styles (Neon, Pop, Soft), pixel mascots and 140+ settings. |
 | 👥 **A profile per person** | Name, background, welcome voice, stats and achievements for each player. |
+
+## 🆕 What's new in v0.38
+
+- **Translations that fit:** translated text no longer overflows the text box (RPG Maker MV/MZ, 2000/2003 and Wolf).
+- **Full Wolf RPG** and **encrypted Kirikiri** support. If the game updates, REX re-applies the translation.
+- **Steam, GOG and Epic:** import your library; REX recognizes each game (name, cover, and whether it already has Spanish).
+- **More comfortable:** REX-styled dialogs, single instance, tray icon, custom shortcuts and a mini monitor over the game.
+- **Safer:** asks before installing Unity mods, warns about anti-cheat and checks the fingerprint of every download.
+- **Phone:** same translator as the PC (glossary, 19 languages); RPG Maker and Tyrano games now start.
+- **When something breaks:** REX keeps a log (`rex.log`) that is attached when you press "Something's wrong".
+
+All versions on [Releases](https://github.com/cristianalexiszabala-code/REX/releases).
 
 ## 📸 Screenshots
 
@@ -51,9 +67,11 @@ Go to the **[download page](https://cristianalexiszabala-code.github.io/REX/)** 
 
 | System | File | How |
 |---|---|---|
-| 🪟 **Windows 10 / 11** (64-bit) | `REX_vX.Y.Z.exe` | Open it, done. |
+| 🪟 **Windows 10 / 11** (64-bit) | `REX_X.Y.Z_x64-setup.exe` | Open it, done. |
 | 🐧 **Linux** (64-bit) | `.AppImage` or `.deb` | AppImage: make it executable and run it. `.deb`: Ubuntu, Mint, Debian. |
 | 🤖 **Android 8+** and Android TV | `REX-android.apk` | Install it and allow "unknown sources". Light on RAM. |
+| 🍎 **Mac** (preview) | `.dmg` | Unsigned: right-click › **Open**. Some features are Windows-only. |
+| 📱 **iPhone / iPad** (preview) | `REX-iphone-sinfirma.ipa` | Unsigned: install with [Sideloadly](https://sideloadly.io) or AltStore. |
 
 **Requirements:** about 200 MB free and internet the first time. No Rust, Python or anything else needed.
 
@@ -80,8 +98,11 @@ Sunshine and Moonlight are other people's open source projects: REX only downloa
 - [x] Installer in 5 languages
 - [ ] Faster offline translator
 - [ ] Live mod menu with <kbd>Insert</kbd>
-- [ ] Per-game booster mode and CPU/GPU/temperature monitor
-- [ ] Phone app
+- [x] In-game monitor and game mode
+- [x] Android, Android TV and iPhone app
+- [x] Linux and Mac
+- [x] Library with Steam, GOG and Epic
+- [ ] Per-game booster mode
 
 ## 💬 Feedback
 

@@ -130,3 +130,8 @@ jobs:
           name: REX-mac
           path: src-tauri/target/release/bundle/dmg/*.dmg
           if-no-files-found: error
+      - name: Subir a la Release (solo etiquetas)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: src-tauri/target/release/bundle/dmg/*.dmg
