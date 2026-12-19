@@ -309,14 +309,54 @@ impl Puente {
             .await
             .map_err(|e| format!("No pude abrir el puerto {PUERTO}: {e}"))?;
         let dir = oyente.local_addr().map_err(|e| e.to_string())?;
-        let (tx, rx) = oneshot::channel();
+        let (tx, rx) = oneshot::channel::<()>();
         *self.apagar.lock().unwrap() = Some(tx);
+        // «Apagar» llega una sola vez; un watch deja que cada vuelta del bucle lo escuche.
+        let (parar_tx, mut parar) = tokio::sync::watch::channel(false);
         tokio::spawn(async move {
-            let _ = axum::serve(oyente, app.into_make_service_with_connect_info::<SocketAddr>())
-                .with_graceful_shutdown(async {
-                    let _ = rx.await;
-                })
-                .await;
+            let _ = rx.await;
+            let _ = parar_tx.send(true);
+        });
+        // Si el servidor se cae (error de red, Wi-Fi que se va y vuelve), se levanta solo
+        // en el mismo puerto: el teléfono se reconecta sin tocar nada en el PC.
+        tokio::spawn(async move {
+            let mut oyente = Some(oyente);
+            let mut espera = 1u64;
+            loop {
+                let o = match oyente.take() {
+                    Some(o) => o,
+                    None => match tokio::net::TcpListener::bind(("0.0.0.0", PUERTO)).await {
+                        Ok(o) => {
+                            crate::registro::anotar("INFO", "Puente del teléfono levantado de nuevo");
+                            espera = 1;
+                            o
+                        }
+                        Err(e) => {
+                            crate::registro::anotar("ERROR", &format!("Puente del teléfono: no pude reabrir el puerto {PUERTO}: {e}"));
+                            tokio::select! {
+                                _ = parar.wait_for(|v| *v) => break,
+                                _ = tokio::time::sleep(Duration::from_secs(espera)) => {}
+                            }
+                            espera = (espera * 2).min(30);
+                            continue;
+                        }
+                    },
+                };
+                let mut p2 = parar.clone();
+                let r = axum::serve(o, app.clone().into_make_service_with_connect_info::<SocketAddr>())
+                    .with_graceful_shutdown(async move {
+                        let _ = p2.wait_for(|v| *v).await;
+                    })
+                    .await;
+                if *parar.borrow() {
+                    break;
+                }
+                crate::registro::anotar("ERROR", &format!("Puente del teléfono se cayó ({r:?}); lo levanto otra vez"));
+                tokio::select! {
+                    _ = parar.wait_for(|v| *v) => break,
+                    _ = tokio::time::sleep(Duration::from_secs(1)) => {}
+                }
+            }
         });
         Ok(dir)
     }
@@ -435,9 +475,12 @@ async fn llamar(
         return error(StatusCode::FORBIDDEN, "Eso no se puede pedir desde el teléfono");
     }
     let args = cuerpo.map(|Json(v)| v).unwrap_or(json!({}));
-    match (p.despacho)(cmd, args).await {
+    match (p.despacho)(cmd.clone(), args).await {
         Ok(v) => Json(json!({ "ok": v })).into_response(),
-        Err(e) => Json(json!({ "error": e })).into_response(),
+        Err(e) => {
+            crate::registro::anotar("ERROR", &format!("[teléfono] {cmd}: {e}"));
+            Json(json!({ "error": e })).into_response()
+        }
     }
 }
 

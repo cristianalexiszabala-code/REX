@@ -31,6 +31,7 @@ mod actualizador;
 mod seguridad;
 mod puente;
 mod puente_rex;
+mod registro;
 mod streaming;
 mod traduccion;
 mod voz;
@@ -74,6 +75,10 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            // Registro de errores (rex.log) y captura de cierres; lo primero, para anotar todo lo demás.
+            if let Ok(d) = tauri::Manager::path(app).app_log_dir() {
+                registro::iniciar(d);
+            }
             // Seguro: si la página tardara o fallara, la ventana se muestra igual a los 4 s.
             if let Some(v) = tauri::Manager::get_webview_window(app, "main") {
                 std::thread::spawn(move || {
@@ -177,6 +182,8 @@ pub fn run() {
             modmenu::modmenu_recordar,
             ayuda::ayuda_informe,
             ayuda::ayuda_abrir_github,
+            registro::registro_anotar,
+            registro::registro_cierre_anterior,
             voz::voz_estado,
             voz::voz_descargar,
             voz::voz_decir,
@@ -193,6 +200,11 @@ pub fn run() {
             descargas::descarga_cancelar,
             descargas::descargas_en_curso,
         ])
-        .run(tauri::generate_context!())
-        .expect("no se pudo iniciar REX");
+        .build(tauri::generate_context!())
+        .expect("no se pudo iniciar REX")
+        .run(|_, e| {
+            if let tauri::RunEvent::Exit = e {
+                registro::cerrar_bien();
+            }
+        });
 }

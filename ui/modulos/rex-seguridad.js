@@ -15,6 +15,7 @@
   const envolturas = [];
   const llamar = (cmd, args, opts) => envolturas.reduceRight((sig, f) => (c, a, o) => f(c, a, o, sig), inv0)(cmd, args, opts);
   root.rexInvoke = llamar;
+  root.rexEnvolver = f => envolturas.push(f); // otros módulos (rex-ayuda: registro de errores)
   const LS = "rex-seguridad";
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const tr = s => root.RexIdioma?.t ? root.RexIdioma.t(s) : s;

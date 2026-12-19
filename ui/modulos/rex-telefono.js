@@ -139,6 +139,9 @@
       if (b.dataset.a === "tutorial") return window.RexTutorial?.abrir({ desde: "pc", ip: ipPC, puerto: puertoPC });
       if (b.dataset.olvidar) return hacer("puente_olvidar", { desde: +b.dataset.olvidar });
       if (b.dataset.a === "todos" && !await confirm("¿Olvidar todos los teléfonos? Tendrán que emparejarse otra vez con el PIN.")) return;
+      // REX recuerda si el puente quedó encendido y lo vuelve a encender al abrirse.
+      if (b.dataset.a === "encender") localStorage.setItem("rex.puente", "1");
+      if (b.dataset.a === "apagar") localStorage.removeItem("rex.puente");
       hacer({ encender: "puente_encender", apagar: "puente_apagar", pin: "puente_nuevo_pin", todos: "puente_olvidar_todos" }[b.dataset.a]);
     };
     hacer("puente_estado").then(pintarSol);
@@ -157,6 +160,10 @@
     const si = (await confirm(`«${n}» quiere jugar en Moonlight.\n\nEsto deja a ese teléfono VER y CONTROLAR tu PC (pantalla, teclado y ratón) mientras está conectado.\n\n¿Lo permites?`)) === true;
     try { alert(await inv("streaming_aprobar_pin", { si })); } catch (x) { if (si) alert(String(x)); }
   });
+
+  // El teléfono no pierde la conexión al reiniciar REX: si el puente estaba encendido, se enciende solo.
+  if (window.__TAURI__ && localStorage.getItem("rex.puente") === "1")
+    setTimeout(() => inv("puente_encender").catch(e => window.RexAyuda?.anotar("Puente del teléfono: " + e)), 3000);
 
   window.RexTelefono = { montar };
 })();
