@@ -76,11 +76,7 @@ pub fn run() {
         if jugar_desde_args(app, &args) {
             return;
         }
-        if let Some(w) = tauri::Manager::get_webview_window(app, "main") {
-            let _ = w.show();
-            let _ = w.unminimize();
-            let _ = w.set_focus();
-        }
+        escritorio::mostrar(app);
     }));
     // CAZU (Linux): plugin para la tecla Insert global del menú de trucos.
     #[cfg(target_os = "linux")]
@@ -95,7 +91,7 @@ pub fn run() {
         // La ventana nace oculta (tauri.conf.json "visible": false) y se muestra cuando la página
         // ya pintó: así no hay destello blanco al abrir REX.
         .on_page_load(|w, p| {
-            if p.event() == tauri::webview::PageLoadEvent::Finished {
+            if p.event() == tauri::webview::PageLoadEvent::Finished && !escritorio::escondido() {
                 let _ = w.window().show();
             }
         })
@@ -106,11 +102,14 @@ pub fn run() {
             }
             let args: Vec<String> = std::env::args().collect();
             jugar_desde_args(app.handle(), &args);
+            escritorio::esconder_si_toca(app.handle(), &args);
             // Seguro: si la página tardara o fallara, la ventana se muestra igual a los 4 s.
             if let Some(v) = tauri::Manager::get_webview_window(app, "main") {
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_secs(4));
-                    let _ = v.show();
+                    if !escritorio::escondido() {
+                        let _ = v.show();
+                    }
                 });
             }
             acelerador::recuperar(app.handle());
@@ -181,6 +180,7 @@ pub fn run() {
             identificar::biblioteca_identificar,
             identificar::biblioteca_tienda_abrir,
             traduccion::traduccion_revisar,
+            traduccion::traduccion_anotadas,
             traduccion::traduccion_reaplicar,
             biblioteca::biblioteca_agregar,
             biblioteca::biblioteca_escanear,
@@ -201,6 +201,8 @@ pub fn run() {
             cheats::cheats_deshacer,
             cheats::juego_abierto_en,
             escritorio::bandeja,
+            escritorio::bandeja_menu,
+            escritorio::arranque_oculto,
             escritorio::inicio_sistema,
             escritorio::ajustes_nucleo,
             escritorio::abrir_datos,

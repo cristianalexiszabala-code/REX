@@ -2,9 +2,32 @@
 //! Ajustes de escritorio: abrir REX al encender el PC y dejarlo junto al reloj (bandeja).
 //! El cierre a la bandeja lo hace la interfaz (onCloseRequested → ocultar la ventana).
 
-use tauri::{AppHandle, Manager};
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{AppHandle, Emitter, Manager};
 
-fn mostrar(app: &AppHandle) {
+/// REX se abrió con el PC y sigue escondido junto al reloj (`--oculto`).
+static ESCONDIDO: AtomicBool = AtomicBool::new(false);
+
+/// `--oculto` (lo pone «Abrir REX al encender el PC»): deja el icono junto al reloj y no muestra la ventana.
+pub fn esconder_si_toca(app: &AppHandle, args: &[String]) {
+    if args.iter().any(|a| a == "--oculto") {
+        // Sin icono no habría cómo abrirla: entonces se muestra como siempre.
+        ESCONDIDO.store(bandeja(app.clone(), true).is_ok(), Ordering::Relaxed);
+    }
+}
+
+pub fn escondido() -> bool {
+    ESCONDIDO.load(Ordering::Relaxed)
+}
+
+/// Lo pregunta la interfaz al cargar: escondido entra sin animaciones, saludo ni sonido.
+#[tauri::command]
+pub fn arranque_oculto() -> bool {
+    escondido()
+}
+
+pub fn mostrar(app: &AppHandle) {
+    ESCONDIDO.store(false, Ordering::Relaxed);
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
@@ -12,17 +35,17 @@ fn mostrar(app: &AppHandle) {
     }
 }
 
-static AVISOS_WINDOWS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+static AVISOS_WINDOWS: AtomicBool = AtomicBool::new(true);
 
 /// ¿Ajustes › Notificaciones deja mandar avisos de Windows?
 pub fn avisos_windows() -> bool {
-    AVISOS_WINDOWS.load(std::sync::atomic::Ordering::Relaxed)
+    AVISOS_WINDOWS.load(Ordering::Relaxed)
 }
 
 /// Opciones de Ajustes que usa el núcleo: avisos de Windows y cada cuánto mide el monitor.
 #[tauri::command]
 pub fn ajustes_nucleo(avisos_windows: bool, monitor_ms: u64) {
-    AVISOS_WINDOWS.store(avisos_windows, std::sync::atomic::Ordering::Relaxed);
+    AVISOS_WINDOWS.store(avisos_windows, Ordering::Relaxed);
     crate::monitor::intervalo(monitor_ms);
 }
 
@@ -41,11 +64,11 @@ pub fn abrir_datos(app: AppHandle) -> Result<(), String> {
 pub fn bandeja(app: AppHandle, activar: bool) -> Result<(), String> {
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-    if !activar {
-        let _ = app.remove_tray_by_id("rex");
-        return Ok(());
+    // Se esconde en vez de quitarse: al volver a crearlo, cada clic del menú contaría doble.
+    if let Some(t) = app.tray_by_id("rex") {
+        return t.set_visible(activar).map_err(|e| e.to_string());
     }
-    if app.tray_by_id("rex").is_some() {
+    if !activar {
         return Ok(());
     }
     let e = |x: tauri::Error| x.to_string();
@@ -59,7 +82,10 @@ pub fn bandeja(app: AppHandle, activar: bool) -> Result<(), String> {
         .on_menu_event(|app, ev| match ev.id().as_ref() {
             "rex-abrir" => mostrar(app),
             "rex-salir" => app.exit(0),
-            _ => {}
+            // Juegos, modo y celular: los atiende la interfaz (rex-escritorio.js).
+            id => {
+                let _ = app.emit("bandeja", id);
+            }
         })
         .on_tray_icon_event(|t, ev| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
@@ -73,11 +99,59 @@ pub fn bandeja(app: AppHandle, activar: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// Abrir REX al encender el PC. `activar=None` solo dice cómo está.
+#[derive(serde::Deserialize)]
+pub struct Opcion {
+    id: String,
+    texto: String,
+    #[serde(default)]
+    marcada: bool,
+}
+
+/// Lo que muestra el menú junto al reloj, ya en el idioma de REX.
+#[derive(serde::Deserialize)]
+pub struct MenuBandeja {
+    abrir: String,
+    salir: String,
+    juegos: Vec<Opcion>,
+    modo: String,
+    modos: Vec<Opcion>,
+    celular: Opcion,
+}
+
+/// Pone al día el menú junto al reloj. Sin icono no hace nada.
+/// Sin `async`: los menús se crean en el hilo principal.
+#[tauri::command]
+pub fn bandeja_menu(app: AppHandle, menu: MenuBandeja) -> Result<(), String> {
+    use tauri::menu::{CheckMenuItemBuilder, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+    let Some(icono) = app.tray_by_id("rex") else {
+        return Ok(());
+    };
+    let e = |x: tauri::Error| x.to_string();
+    // «&» en un menú de Windows marca la letra de atajo: se escribe doble.
+    let limpio = |t: &str| t.replace('&', "&&");
+    let marca = |o: &Opcion| CheckMenuItemBuilder::with_id(&o.id, limpio(&o.texto)).checked(o.marcada).build(&app).map_err(e);
+    let mut m = MenuBuilder::new(&app).text("rex-abrir", limpio(&menu.abrir)).separator();
+    for j in &menu.juegos {
+        m = m.item(&MenuItemBuilder::with_id(&j.id, limpio(&j.texto)).build(&app).map_err(e)?);
+    }
+    if !menu.juegos.is_empty() {
+        m = m.separator();
+    }
+    let mut modos = SubmenuBuilder::new(&app, limpio(&menu.modo));
+    for o in &menu.modos {
+        modos = modos.item(&marca(o)?);
+    }
+    let modos = modos.build().map_err(e)?;
+    let celular = marca(&menu.celular)?;
+    let m = m.item(&modos).item(&celular).separator().text("rex-salir", limpio(&menu.salir)).build().map_err(e)?;
+    icono.set_menu(Some(m)).map_err(e)
+}
+
+/// Abrir REX al encender el PC. `activar=None` solo dice cómo está. `oculto`: empieza junto al reloj.
 #[tauri::command(async)]
-pub fn inicio_sistema(activar: Option<bool>) -> Result<bool, String> {
+pub fn inicio_sistema(activar: Option<bool>, oculto: Option<bool>) -> Result<bool, String> {
     let exe = std::env::var("APPIMAGE").map(std::path::PathBuf::from).or_else(|_| std::env::current_exe()).map_err(|e| e.to_string())?;
-    sistema::poner(&exe, activar)
+    sistema::poner(&exe, activar, if oculto == Some(true) { " --oculto" } else { "" })
 }
 
 #[cfg(windows)]
@@ -89,10 +163,10 @@ mod sistema {
     fn reg(args: &[&str]) -> bool {
         Command::new("reg").args(args).creation_flags(SIN_VENTANA).output().map(|o| o.status.success()).unwrap_or(false)
     }
-    pub fn poner(exe: &std::path::Path, activar: Option<bool>) -> Result<bool, String> {
+    pub fn poner(exe: &std::path::Path, activar: Option<bool>, extra: &str) -> Result<bool, String> {
         match activar {
             Some(true) => {
-                let v = format!("\"{}\"", exe.display());
+                let v = format!("\"{}\"{extra}", exe.display());
                 if !reg(&["add", CLAVE, "/v", "REX", "/t", "REG_SZ", "/d", &v, "/f"]) {
                     return Err("Windows no dejó añadir REX al inicio".into());
                 }
@@ -109,7 +183,7 @@ mod sistema {
 #[cfg(not(windows))]
 mod sistema {
     // Linux (y otros escritorios XDG): ~/.config/autostart/rex.desktop
-    pub fn poner(exe: &std::path::Path, activar: Option<bool>) -> Result<bool, String> {
+    pub fn poner(exe: &std::path::Path, activar: Option<bool>, extra: &str) -> Result<bool, String> {
         let base = std::env::var_os("XDG_CONFIG_HOME")
             .map(std::path::PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join(".config")))
@@ -118,7 +192,7 @@ mod sistema {
         match activar {
             Some(true) => {
                 std::fs::create_dir_all(f.parent().unwrap()).map_err(|e| e.to_string())?;
-                let txt = format!("[Desktop Entry]\nType=Application\nName=REX\nExec=\"{}\"\nX-GNOME-Autostart-enabled=true\n", exe.display());
+                let txt = format!("[Desktop Entry]\nType=Application\nName=REX\nExec=\"{}\"{extra}\nX-GNOME-Autostart-enabled=true\n", exe.display());
                 std::fs::write(&f, txt).map_err(|e| e.to_string())?;
             }
             Some(false) => {

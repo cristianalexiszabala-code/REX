@@ -4,7 +4,7 @@ const A = (root.RexAjustesIdiomas = root.RexAjustesIdiomas || {}), P = (root.Rex
 P.ko = { noche: "좋은 저녁이에요", dia: "좋은 아침이에요", tarde: "좋은 오후예요", min: "{n}분 전", h: "{n}시간 전", ayer: "어제", dias: "{n}일 전", seguir: "이어서 플레이", jugado: "{t} 플레이함", traducido: "번역 완료", traduccion: "{n}% 번역됨", cheats: "치트 {n}개 준비됨", jugar: "플레이", seguirTrad: "번역 계속하기", cheatsB: "치트", recientes: "최근 게임", sub: "게임 폴더를 열면 REX가 무엇을 할 수 있는지 알려 줘요.", abrir: "게임 열기",
   v: { biblioteca: ["라이브러리가 비어 있어요", "게임 폴더를 열면 REX가 엔진, 번역할 수 있는 것, 쓸 수 있는 치트를 찾아 줘요."], cheats: ["아직 치트가 없어요", "게임을 열면 REX가 그 엔진의 치트 팩을 불러와요."], traducciones: ["아직 번역한 게 없어요", "게임을 고르면 REX가 로컬 AI나 원하는 번역기로 번역해 줘요."], busqueda: ["찾지 못했어요", "다른 단어로 찾아보거나 철자를 확인해 보세요."], error: ["문제가 생겼어요", "파일은 안전해요. REX는 아무것도 바꾸지 않았어요. 다시 시도해 보세요."] } };
 A.ko = {
-  _ui: { titulo: "설정", buscar: "설정 검색…", restablecerSeccion: "이 섹션 초기화", nada: "그 이름의 설정을 찾지 못했어요.", porDefecto: "기본값으로 되돌리기", pulsaCambiar: "클릭해서 변경", pulsaCombinacion: "키 조합을 누르세요…", cerrar: "설정 닫기", cerrarEsc: "닫기 (Esc)", seccionRestablecida: "섹션을 초기화했어요", exportados: "설정을 내보냈어요", importados: "설정을 가져왔어요", noEsArchivo: "REX 설정 파일이 아니에요", seguro: "정말요? 한 번 더 클릭", todoRestablecido: "모두 처음 상태로 돌아갔어요", yaSeUsa: "{t}는 이미 \"{e}\"에 쓰이고 있어요", automatico: "자동", otroColor: "다른 색", version: "설정" },
+  _ui: { verTodos: "모든 설정 보기", verBasicos: "기본만 보기", bdAbrir: "REX 열기", bdSalir: "REX 종료", bdJugar: "{j} 플레이", bdModo: "REX 모드", bdCelular: "휴대폰 연결", titulo: "설정", buscar: "설정 검색…", restablecerSeccion: "이 섹션 초기화", nada: "그 이름의 설정을 찾지 못했어요.", porDefecto: "기본값으로 되돌리기", pulsaCambiar: "클릭해서 변경", pulsaCombinacion: "키 조합을 누르세요…", cerrar: "설정 닫기", cerrarEsc: "닫기 (Esc)", seccionRestablecida: "섹션을 초기화했어요", exportados: "설정을 내보냈어요", importados: "설정을 가져왔어요", noEsArchivo: "REX 설정 파일이 아니에요", seguro: "정말요? 한 번 더 클릭", todoRestablecido: "모두 처음 상태로 돌아갔어요", yaSeUsa: "{t}는 이미 \"{e}\"에 쓰이고 있어요", automatico: "자동", otroColor: "다른 색", version: "설정" },
   _cats: { idioma: "언어 및 지역", apariencia: "모양", fondo: "움직이는 배경", animaciones: "애니메이션", inicio: "홈 화면", botones: "버튼", rendimiento: "성능", monitor: "PC 모니터링", notif: "알림", sonido: "소리 및 음성", juegos: "게임 및 커버", traduccion: "번역", cheats: "치트 및 모드 메뉴", mascota: "마스코트", atajos: "단축키", acces: "접근성", datos: "개인정보 및 데이터", avanzado: "고급", acerca: "REX 정보" },
   "ui.acento": ["강조 색", "자동은 지금 배경의 색을 사용해요."], "ui.tema": ["패널", "배경 위 패널의 어두운 정도.", ["밝게", "어둡게", "아주 어둡게"]],
   "ui.transparencia": ["패널 투명도", "패널 너머로 배경이 보이는 정도."], "ui.desenfoque": ["유리 흐림"], "ui.esquinas": ["둥근 모서리"], "ui.texto": ["글자 크기"],
@@ -40,6 +40,9 @@ A.ko = {
   "ch.posicion": ["모드 메뉴 위치", "", ["왼쪽", "가운데", "오른쪽"]], "ch.pausar": ["모드 메뉴를 열면 게임 일시정지"], "ch.favoritos": ["즐겨찾는 치트를 먼저 표시"],
   "masc.reacciones": ["일어나는 일에 반응하기", "성공하면 기뻐하고, 실패하면 걱정하고, 게임 후 맞아 줍니다."],
   "masc.apartarse": ["방해하지 않기", "버튼을 가리면 비켜나거나 투명해집니다."],
+  "ini.paraTi": ["「추천」 줄", "지금 게임으로 할 수 있는 일을 보여 줍니다."],
+  "ui.modo": ["REX 모드", "배경, 애니메이션, 흐림, 마스코트를 한 번에 바꿉니다. 가벼움은 느린 PC용입니다.", ["예쁘게", "균형", "가벼움"]],
+  "av.inicioOculto": ["시계 옆에 숨겨서 시작", "PC를 켤 때 창을 열지 않습니다. 필요할 때 아이콘을 클릭하세요."],
   "anim.arranque": ["REX를 열 때", "바로 들어가기는 로딩 화면, 인사, 소리를 건너뜁니다.", ["보통", "바로"]],
   "av.arranque": ["여는 데 걸리는 시간", "이 PC에서 최근 REX를 연 시간입니다."],
   "jg.acelerador": ["새 게임은 최대 가속", "추가한 게임은 최대 프로필로 시작합니다."],

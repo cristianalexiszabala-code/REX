@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-puente-diagnostico"
+description = "Enables the puente_diagnostico command without any pre-configured scope."
+commands.allow = ["puente_diagnostico"]
+
+[[permission]]
+identifier = "deny-puente-diagnostico"
+description = "Denies the puente_diagnostico command without any pre-configured scope."
+commands.deny = ["puente_diagnostico"]

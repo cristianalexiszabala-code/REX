@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-monitor-fps-permiso"
+description = "Enables the monitor_fps_permiso command without any pre-configured scope."
+commands.allow = ["monitor_fps_permiso"]
+
+[[permission]]
+identifier = "deny-monitor-fps-permiso"
+description = "Denies the monitor_fps_permiso command without any pre-configured scope."
+commands.deny = ["monitor_fps_permiso"]

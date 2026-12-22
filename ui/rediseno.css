@@ -28,7 +28,7 @@ h2 { font-size: 18px; }
 /* agregar juegos */
 .menu-mas { position: relative; }
 .menu-mas summary { list-style: none; } .menu-mas summary::-webkit-details-marker { display: none; }
-.menu-mas > div { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: min(320px, 80vw); padding: 8px; display: grid; gap: 2px; background: var(--panel-solid); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 20px 60px rgba(0, 0, 0, .55); animation: deslizar .16s ease-out; }
+.menu-mas > div { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: min(320px, 80vw); padding: 8px; display: grid; gap: 2px; background: var(--panel-solid); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 20px 60px rgba(0, 0, 0, .55); animation: deslizar var(--rx-t1) ease-out; }
 .menu-mas > div button { display: grid; gap: 2px; text-align: left; padding: 11px 13px; border: 0; border-radius: var(--radius-sm); background: none; cursor: pointer; }
 .menu-mas > div button:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .menu-mas small { color: var(--muted); font-size: 13px; }
@@ -37,7 +37,7 @@ h2 { font-size: 18px; }
 
 /* cabecera del juego */
 .detalle, .cab-juego { position: relative; inset: auto; }
-.cab-juego { z-index: 1; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px 26px; padding: 24px; margin-bottom: 18px; background: var(--panel-solid); border: 1px solid var(--line); border-radius: calc(var(--radius) + 4px); animation: deslizar .3s cubic-bezier(.2, .8, .2, 1) both; }
+.cab-juego { z-index: 1; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px 26px; padding: 24px; margin-bottom: 18px; background: var(--panel-solid); border: 1px solid var(--line); border-radius: calc(var(--radius) + 4px); animation: deslizar var(--rx-t2) cubic-bezier(.2, .8, .2, 1) both; }
 .cab-juego[hidden], body:not(.con-juego) .cab-juego { display: none; }
 .cj-luz { position: absolute; inset: -60px; z-index: -1; background-size: cover; background-position: center; filter: blur(46px) saturate(1.2); opacity: .55; -webkit-mask: linear-gradient(90deg, transparent 15%, #000 80%); mask: linear-gradient(90deg, transparent 15%, #000 80%); }
 [data-theme="suave"] .cj-luz { opacity: .3; }
@@ -49,7 +49,7 @@ h2 { font-size: 18px; }
 .cj-tapa .portada-btns .boton { width: 100%; padding-inline: 6px; font-size: 12.5px; }
 .cab-juego .cj-pest { grid-column: 1 / -1; margin: 0; }
 .cj-pest { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; width: fit-content; max-width: 100%; padding: 5px; margin-bottom: 18px; background: color-mix(in srgb, var(--panel-solid) 88%, transparent); border: 1px solid var(--line); border-radius: calc(var(--radius-sm) + 4px); }
-.cj-pest button { flex: none; min-height: 40px; padding: 0 16px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); font-weight: 650; cursor: pointer; transition: background .16s, color .16s; }
+.cj-pest button { flex: none; min-height: 40px; padding: 0 16px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); font-weight: 650; cursor: pointer; transition: background var(--rx-t1), color var(--rx-t1); }
 .cj-pest button:hover { color: var(--text); }
 .cj-pest button[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
 body.con-juego :is(#pag-traducir, #pag-guardados) > h1, body.con-juego .solo-suelto { display: none; }
@@ -65,7 +65,7 @@ body.con-juego :is(#pag-traducir, #pag-guardados) > h1, body.con-juego .solo-sue
 
 /* traducir */
 .modos { display: grid; gap: 8px; margin-bottom: 10px; }
-.modos button { display: grid; gap: 2px; text-align: left; padding: 11px 14px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); background: none; cursor: pointer; transition: border-color .16s, background .16s; }
+.modos button { display: grid; gap: 2px; text-align: left; padding: 11px 14px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); background: none; cursor: pointer; transition: border-color var(--rx-t1), background var(--rx-t1); }
 .modos small { color: var(--muted); font-size: 13px; }
 .modos button:hover { border-color: var(--accent); }
 .modos button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, transparent); }
@@ -101,3 +101,8 @@ body.con-juego :is(#pag-traducir, #pag-guardados) > h1, body.con-juego .solo-sue
 [data-theme] .nav-item.activo .contador { background: rgba(0, 0, 0, .45); color: #fff; }
 .act-seg { background: var(--panel-solid); }
 @media (max-width: 1100px) { #pag-rendimiento .perfiles { grid-template-columns: 1fr 1fr; } }
+/* «Para ti» y estado del juego (rex-paraTi.js) */
+#rptInicio { margin-bottom: 18px; }
+body[data-theme="suave"] #rptInicio { color: #f3f0f8; --text: #f3f0f8; --muted: #c9c2d6; }
+.cj-info .rpt-estado { margin: 0; }
+.juego-corto .rpt-estado { display: none !important; }
