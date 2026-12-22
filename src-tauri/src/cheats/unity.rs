@@ -281,10 +281,12 @@ fn abrir(bytes: &[u8]) -> Result<Abierto, &'static str> {
                 return Ok(Abierto { capas, enc, doc: Doc::Json { v, bonito: t.contains('\n'), lineas: false } });
             }
             let lineas: Result<Vec<Value>, _> = t.lines().filter(|l| !l.trim().is_empty()).map(serde_json::from_str::<Value>).collect();
-            return match lineas {
-                Ok(l) if l.len() > 1 => Ok(Abierto { capas, enc, doc: Doc::Json { v: Value::Array(l), bonito: false, lineas: true } }),
-                _ => Err("texto"),
-            };
+            match lineas {
+                Ok(l) if l.len() > 1 => return Ok(Abierto { capas, enc, doc: Doc::Json { v: Value::Array(l), bonito: false, lineas: true } }),
+                // Un .ini empieza con [sección]: se mira abajo.
+                _ if !t.starts_with('[') || !INI_LINEA.is_match(t) => return Err("texto"),
+                _ => {}
+            }
         }
         if t.len() > 3 && (t[..3].eq_ignore_ascii_case("%7B") || t[..3].eq_ignore_ascii_case("%5B")) {
             b = js_unescape(t).ok_or("texto")?.into_bytes();
