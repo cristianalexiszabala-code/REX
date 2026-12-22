@@ -36,6 +36,10 @@ pub struct GpuAmd {
     pub oc_manual: bool,
     pub oc_auto: bool,
     pub potencia_manual: bool,
+    pub boost: bool,
+    /// Globales (no dependen de la gráfica): se repiten en cada una.
+    pub afmf: bool,
+    pub rsr: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -55,6 +59,15 @@ pub struct OpcionesAmd {
     pub undervolt: bool,
     /// Overclock +5 %: quien llama ya comprobó torre/portátil bueno y permiso.
     pub overclock: bool,
+    /// Radeon Boost: baja la resolución solo mientras mueves la cámara.
+    #[serde(default)]
+    pub boost: bool,
+    /// AMD Fluid Motion Frames: el controlador inventa un cuadro entre cada dos.
+    #[serde(default)]
+    pub afmf: bool,
+    /// Radeon Super Resolution: reescala si el juego va a pantalla completa con menos resolución.
+    #[serde(default)]
+    pub rsr: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -72,6 +85,13 @@ struct Previo {
     frtc: Option<(bool, i32)>,
     chill: Option<(bool, i32, i32)>,
     anti_lag: Option<bool>,
+    #[serde(default)]
+    boost: Option<bool>,
+    /// Globales: solo se guardan en la primera gráfica.
+    #[serde(default)]
+    afmf: Option<bool>,
+    #[serde(default)]
+    rsr: Option<bool>,
 }
 
 /// +5 % sin salir del rango del driver ni del paso.
@@ -141,6 +161,12 @@ pub fn hz_pantalla() -> Option<i32> {
 /// Límite de FPS para la pantalla: 3 menos que su tasa (141 en 144 Hz), 60 si no se sabe.
 pub fn fps_para_pantalla() -> i32 {
     hz_pantalla().filter(|h| *h > 30).map_or(60, |h| (h - 3).max(30))
+}
+
+/// Con Fluid Motion Frames el controlador dobla los cuadros: el juego se topa a la mitad
+/// de la pantalla (ej. 72 en 144 Hz) para que el doble no la pase.
+pub fn fps_para_pantalla_afmf() -> i32 {
+    (fps_para_pantalla() / 2).max(30)
 }
 
 #[cfg(windows)]
@@ -245,6 +271,11 @@ mod win {
         unsafe fn set_bool(&self, i: usize, v: bool) -> bool {
             bien(m!(self.0, i; u8 = v as u8))
         }
+        unsafe fn obtener(&self, i: usize) -> Option<I> {
+            let mut p = null_mut();
+            let r = m!(self.0, i; *mut *mut c_void = &mut p);
+            I::ok(p, r)
+        }
         /// Métodos `Servicio::GetX(gpu, **out)`.
         unsafe fn de_gpu(&self, i: usize, gpu: &I) -> Option<I> {
             let mut p = null_mut();
@@ -282,6 +313,11 @@ mod win {
     const S3D_ANTILAG: usize = 3;
     const S3D_CHILL: usize = 4;
     const S3D_FRTC: usize = 9;
+    const S3D_BOOST: usize = 5;
+    const S3D_RSR: usize = 14; // sin gráfica: es global
+    const S3D1_AFMF: usize = 17; // en IADLX3DSettingsServices1
+    const BO_SET: usize = 7;
+    const RS_SET: usize = 5; // RSR y AFMF: IsSupported 3, IsEnabled 4, SetEnabled 5
     // Comunes a AntiLag/Chill/FRTC: IsSupported 3, IsEnabled 4.
     const X_SUP: usize = 3;
     const X_ON: usize = 4;
@@ -296,6 +332,13 @@ mod win {
     const FR_GET: usize = 6;
     const FR_SET: usize = 7;
     const FR_SET_FPS: usize = 8;
+
+    unsafe fn rsr(s3: &I) -> Option<I> {
+        s3.obtener(S3D_RSR).filter(|x| x.bool_(X_SUP))
+    }
+    unsafe fn afmf(s3: &I) -> Option<I> {
+        s3.qi("IADLX3DSettingsServices1")?.obtener(S3D1_AFMF).filter(|x| x.bool_(X_SUP))
+    }
 
     // Oyente vacío para el ajuste automático (AMD lo pide; no esperamos nada).
     #[repr(C)]
@@ -396,6 +439,9 @@ mod win {
                 r.limitador_fps = s3.de_gpu(S3D_FRTC, g).map_or(false, |x| x.bool_(X_SUP));
                 r.chill = s3.de_gpu(S3D_CHILL, g).map_or(false, |x| x.bool_(X_SUP));
                 r.anti_lag = s3.de_gpu(S3D_ANTILAG, g).map_or(false, |x| x.bool_(X_SUP));
+                r.boost = s3.de_gpu(S3D_BOOST, g).map_or(false, |x| x.bool_(X_SUP));
+                r.afmf = afmf(&s3).is_some();
+                r.rsr = rsr(&s3).is_some();
             }
             if let Some(ts) = a.servicio(SYS_TUNING) {
                 r.de_fabrica = sup(&ts, TS_AT_FACTORY, g);
@@ -467,6 +513,13 @@ mod win {
                     if let Some(x) = s3.de_gpu(S3D_ANTILAG, g).filter(|x| x.bool_(X_SUP)) {
                         p.anti_lag = Some(x.bool_(X_ON));
                     }
+                    if let Some(x) = s3.de_gpu(S3D_BOOST, g).filter(|x| x.bool_(X_SUP)) {
+                        p.boost = Some(x.bool_(X_ON));
+                    }
+                    if previos.is_empty() {
+                        p.afmf = afmf(s3).map(|x| x.bool_(X_ON));
+                        p.rsr = rsr(s3).map(|x| x.bool_(X_ON));
+                    }
                 }
                 previos.push(p);
             }
@@ -497,6 +550,9 @@ mod win {
                         }
                     }
                 }
+                if op.boost {
+                    activar(&s3, p.boost, &mut inf, n, "Radeon Boost", |s3| s3.de_gpu(S3D_BOOST, g), BO_SET);
+                }
                 if quiere_tuning {
                     match &ts {
                         None => inf.omitido.push(format!("{n}: sin ajuste de GPU")),
@@ -507,8 +563,28 @@ mod win {
                     }
                 }
             }
+            // Globales (una sola vez).
+            let p0 = &previos[0];
+            if op.afmf {
+                activar(&s3, p0.afmf, &mut inf, "AMD", "Fluid Motion Frames", |s3| afmf(s3), RS_SET);
+            }
+            if op.rsr {
+                activar(&s3, p0.rsr, &mut inf, "AMD", "Radeon Super Resolution", |s3| rsr(s3), RS_SET);
+            }
         }
         inf
+    }
+
+    /// Enciende un ajuste de sí/no que estaba apagado (si ya estaba encendido, lo deja).
+    unsafe fn activar(s3: &Option<I>, antes: Option<bool>, inf: &mut Informe, n: &str, que: &str, coger: impl Fn(&I) -> Option<I>, set: usize) {
+        match (s3, antes) {
+            (None, _) | (_, None) => inf.omitido.push(format!("{n}: no tiene {que}")),
+            (_, Some(true)) => inf.omitido.push(format!("{n}: {que} ya estaba activo")),
+            (Some(s3), Some(false)) => {
+                let ok = coger(s3).map_or(false, |x| x.set_bool(set, true));
+                empujar(inf, ok, format!("{n}: {que} activado"), format!("{n}: el controlador no dejó activar {que}"));
+            }
+        }
     }
 
     fn empujar(inf: &mut Informe, ok: bool, si: String, no: String) {
@@ -624,6 +700,15 @@ mod win {
                     if let (Some(on), Some(x)) = (p.anti_lag, s3.de_gpu(S3D_ANTILAG, &g)) {
                         if x.bool_(X_ON) != on { x.set_bool(AL_SET, on); }
                     }
+                    if let (Some(on), Some(x)) = (p.boost, s3.de_gpu(S3D_BOOST, &g)) {
+                        if x.bool_(X_ON) != on { x.set_bool(BO_SET, on); }
+                    }
+                    if let (Some(on), Some(x)) = (p.afmf, afmf(s3)) {
+                        if x.bool_(X_ON) != on { x.set_bool(RS_SET, on); }
+                    }
+                    if let (Some(on), Some(x)) = (p.rsr, rsr(s3)) {
+                        if x.bool_(X_ON) != on { x.set_bool(RS_SET, on); }
+                    }
                 }
                 if p.tuning_tocado {
                     let ok = ts.as_ref().map_or(false, |ts| bien(m!(ts.0, TS_RESET; *mut c_void = g.0)));
@@ -656,7 +741,7 @@ mod pruebas {
     #[test]
     fn respaldo_ida_y_vuelta() {
         let d = std::env::temp_dir().join("rex_amd_prueba/respaldo.json");
-        let p = vec![Previo { nombre: "RX".into(), tuning_tocado: true, frtc: Some((false, 60)), chill: None, anti_lag: Some(false) }];
+        let p = vec![Previo { nombre: "RX".into(), tuning_tocado: true, frtc: Some((false, 60)), chill: None, anti_lag: Some(false), ..Default::default() }];
         assert!(guardar_respaldo(&d, &p));
         let l = leer_respaldo(&d).unwrap();
         assert_eq!(l[0].nombre, "RX");
