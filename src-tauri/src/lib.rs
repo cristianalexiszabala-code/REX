@@ -199,6 +199,8 @@ pub fn run() {
             cheats::cheats_leer,
             cheats::cheats_guardar,
             cheats::cheats_deshacer,
+            cheats::copia::partidas_ver,
+            cheats::copia::partidas_copiar,
             cheats::juego_abierto_en,
             escritorio::bandeja,
             escritorio::bandeja_menu,

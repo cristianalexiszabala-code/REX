@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-partidas-copiar"
+description = "Enables the partidas_copiar command without any pre-configured scope."
+commands.allow = ["partidas_copiar"]
+
+[[permission]]
+identifier = "deny-partidas-copiar"
+description = "Denies the partidas_copiar command without any pre-configured scope."
+commands.deny = ["partidas_copiar"]

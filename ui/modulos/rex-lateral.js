@@ -38,6 +38,7 @@
   const MODO = { normal: "Normal", equilibrado: "Equilibrado", maximo: "Máximo", extremo: "Extremo" };
   function resumen() {
     const j = juego(), c = $("#cjResumen"); if (!j || !c) return;
+    window.RexPreparar?.pintar(j);
     const trad = trCorriendo && trCarpeta === j.carpeta ? `${tr("Traduciendo")}: ${$("#pct").textContent}` : PERDIDAS[j.carpeta] ? tr("Una actualización del juego la quitó") : tr("Pasa sus textos a tu idioma");
     const filas = [
       ["traducir", "Traducción", trad, "Abrir"],

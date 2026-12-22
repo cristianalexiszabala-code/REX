@@ -106,3 +106,9 @@ body.con-juego :is(#pag-traducir, #pag-guardados) > h1, body.con-juego .solo-sue
 body[data-theme="suave"] #rptInicio { color: #f3f0f8; --text: #f3f0f8; --muted: #c9c2d6; }
 .cj-info .rpt-estado { margin: 0; }
 .juego-corto .rpt-estado { display: none !important; }
+/* «Preparar este juego» (rex-preparar.js) */
+.prep-cab { display: flex; gap: 14px 24px; align-items: center; justify-content: space-between; flex-wrap: wrap; } .prep-cab > div { flex: 1 1 320px; } .prep-cab .ayuda { margin: 0; }
+#prepCaja > .ayuda { margin-bottom: 6px; } #prepCaja > .botones { margin-top: 14px; } #prepCaja .etiqueta { white-space: nowrap; background-color: color-mix(in srgb, var(--accent) 16%, transparent); }
+#prepCaja .etiqueta.e-ok { background: color-mix(in srgb, var(--ok) 20%, transparent); } #prepCaja .etiqueta.e-warn { background: color-mix(in srgb, var(--warn) 20%, transparent); }
+.prep-no > :is(span, div) { opacity: .7; } .cj-fila small.prep-ojo { display: block; margin-top: 3px; color: var(--warn); }
+.prep-ir { border: 0; padding: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }

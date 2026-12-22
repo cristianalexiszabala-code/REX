@@ -85,6 +85,8 @@
     "allow-cheats-leer",
     "allow-cheats-guardar",
     "allow-cheats-deshacer",
+    "allow-partidas-ver",
+    "allow-partidas-copiar",
     "allow-juego-abierto-en",
     "allow-bandeja",
     "allow-bandeja-menu",

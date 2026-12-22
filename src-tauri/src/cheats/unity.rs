@@ -620,11 +620,19 @@ fn ms() -> u128 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
 }
 
-fn guardar_prefs(j: &Juego, cambios: &HashMap<String, f64>) -> Result<(Vec<String>, PathBuf), String> {
-    let prefs = prefs_utiles(j);
+/// ¿Este juego guarda algo útil en el registro de Windows?
+pub fn hay_prefs(j: &Juego) -> bool {
+    j.dir_copias_prefs().is_some() && !prefs_utiles(j).is_empty()
+}
+
+/// Copia de todo lo del juego en el registro («Deshacer último» la vuelve a poner).
+pub fn copiar_prefs(j: &Juego) -> Result<PathBuf, String> {
+    copiar_prefs_de(j, &prefs_utiles(j))
+}
+
+fn copiar_prefs_de(j: &Juego, prefs: &[(String, u32, Vec<u8>)]) -> Result<PathBuf, String> {
     let dir = j.dir_copias_prefs().ok_or("No sé dónde dejar la copia de seguridad")?.join("rex_copias");
     fs::create_dir_all(&dir).map_err(|e| format!("No pude hacer la copia de seguridad: {e}"))?;
-    // Copia de todo lo del juego en el registro, antes de tocar nada.
     let copia_json: Vec<Value> = prefs
         .iter()
         .map(|(n, t, d)| serde_json::json!({"n": n, "t": t, "d": base64::engine::general_purpose::STANDARD.encode(d)}))
@@ -633,6 +641,13 @@ fn guardar_prefs(j: &Juego, cambios: &HashMap<String, f64>) -> Result<(Vec<Strin
     fs::write(&copia, serde_json::to_vec_pretty(&copia_json).unwrap_or_default())
         .map_err(|e| format!("No pude hacer la copia de seguridad: {e}"))?;
     rpgmaker::podar(&dir, PREFS, rpgmaker::COPIAS_MAX);
+    Ok(copia)
+}
+
+fn guardar_prefs(j: &Juego, cambios: &HashMap<String, f64>) -> Result<(Vec<String>, PathBuf), String> {
+    let prefs = prefs_utiles(j);
+    // Copia de todo lo del juego en el registro, antes de tocar nada.
+    let copia = copiar_prefs_de(j, &prefs)?;
     // Agrupa por valor del registro.
     let mut por_valor: HashMap<&str, Vec<(&str, f64)>> = HashMap::new();
     for (k, n) in cambios {

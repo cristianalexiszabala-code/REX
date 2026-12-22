@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-partidas-ver"
+description = "Enables the partidas_ver command without any pre-configured scope."
+commands.allow = ["partidas_ver"]
+
+[[permission]]
+identifier = "deny-partidas-ver"
+description = "Denies the partidas_ver command without any pre-configured scope."
+commands.deny = ["partidas_ver"]
