@@ -8,6 +8,12 @@
 
 #[path = "../../../src-tauri/src/puente.rs"]
 mod puente;
+/// puente.rs anota en el registro de REX; aquí basta con la terminal.
+mod registro {
+    pub fn anotar(nivel: &str, texto: &str) {
+        println!("[{nivel}] {texto}");
+    }
+}
 
 use base64::Engine;
 use puente::{Despacho, Puente, PUERTO};
