@@ -131,6 +131,33 @@
     if (typeof window.Buffer === "undefined") window.Buffer = Buffer;
   }
 
+  /* ---- Tyrano: partidas ----
+     En el teléfono van a localStorage, que es el MISMO para todos los juegos (dos juegos con el
+     projectID de fábrica se pisaban). Al entrar se ponen las de este juego y las nuevas salen a su
+     carpeta como «<clave>.sav», igual que en el PC. */
+  if (J.motor === "tyrano") {
+    const es = k => /_(sf|tyrano_data|tyrano_quick_save|tyrano_auto_save)$/.test(k);
+    const mias = () => Object.keys(localStorage).filter(es);
+    const enDisco = Object.assign({}, window.REX_PARTIDAS);
+    try {
+      const de = localStorage.getItem("rex.tyrano.de");
+      if (de && de !== J.id) mias().forEach(k => localStorage.removeItem(k));
+      if (de) for (const a in enDisco) localStorage.setItem(a.slice(0, -4), enDisco[a]);
+      else for (const a in enDisco) if (localStorage.getItem(a.slice(0, -4)) === null) localStorage.setItem(a.slice(0, -4), enDisco[a]);
+      localStorage.setItem("rex.tyrano.de", J.id);
+    } catch {}
+    const sacar = () => { try { for (const k of mias()) {
+      let v = localStorage.getItem(k);
+      // «webstorage_compress» guarda comprimido; en el PC va sin comprimir (Tyrano lee los dos).
+      if (v && !/^[\x20-\x7e]*$/.test(v)) v = window.LZString?.decompress(v) || "";
+      if (!v || enDisco[k + ".sav"] === v) continue;
+      enDisco[k + ".sav"] = v; avisar({ op: "guardar", archivo: k + ".sav", datos: v, callado: !/_(tyrano_data|quick_save)$/.test(k) });
+    } } catch {} };
+    setInterval(sacar, 3000);
+    document.addEventListener("visibilitychange", sacar);
+    window.REX_SACAR_PARTIDAS = sacar;
+  }
+
   /* ---- velocidad: Ahorro (30 FPS), Equilibrado (60, por defecto) o Máximo (sin límite) ----
      Los teléfonos de 90/120 Hz dibujan el juego hasta 2 veces más de lo que hace falta.
      RPG Maker MV/MZ y EasyRPG miden el tiempo, así que el juego va a la misma velocidad:
@@ -213,6 +240,7 @@
       try { window.Howler?.mute?.(true); } catch {}
       document.querySelectorAll("audio,video").forEach(m => { if (!m.paused) { m.dataset.rexPausa = "1"; m.pause(); } });
     }
+    if (d.op === "sacar") Promise.resolve(window.REX_SACAR_PARTIDAS?.()).then(() => avisar({ op: "sacadas" }));
     if (d.op === "vista") vista(d);
     if (d.op === "seguir") {
       despertar();
@@ -239,6 +267,8 @@
     document.addEventListener("load", alCargar, true);
     addEventListener("load", revisar);
   }
+
+  try { const t = sessionStorage.getItem("rex.aviso"); if (t) { sessionStorage.removeItem("rex.aviso"); avisar({ op: "aviso", texto: t }); } } catch {}
 
   /* ---- errores visibles para REX (sin cerrar el juego) ---- */
   addEventListener("error", e => avisar({ op: "error", texto: String(e.message || e.error || "error").slice(0, 300) }));

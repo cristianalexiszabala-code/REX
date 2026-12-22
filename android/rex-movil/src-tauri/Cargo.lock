@@ -2940,6 +2940,7 @@ dependencies = [
 name = "rex-movil"
 version = "0.38.3"
 dependencies = [
+ "base64 0.22.1",
  "encoding_rs",
  "flate2",
  "if-addrs",

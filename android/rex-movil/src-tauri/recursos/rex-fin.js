@@ -32,6 +32,10 @@
     SM.removeWebStorage = id => quitar(nombre(id));
     // Las copias "bak" de MV usan localStorage: se dejan ahí (REX ya guarda .bak en disco).
     SM.backupExists = () => false;
+    // Fuera de NW.js, MV esconde las partidas si el título no es idéntico (pasa al venir del PC o al
+    // traducir el nombre del juego). Aquí cada juego ya tiene su propia carpeta: valen todas.
+    const DM = window.DataManager;
+    if (DM && typeof DM.isThisGameFile === "function") DM.isThisGameFile = function (id) { const g = this.loadGlobalInfo(); return !!(g && g[id]); };
   }
   avisar({ op: "listo", motor: esMZ ? "mz" : "mv" });
 })();

@@ -12,6 +12,7 @@ pub mod enlace;
 pub mod intercambio;
 pub mod juegos;
 mod red;
+pub mod partidas_web;
 pub mod renpy;
 pub mod rgss;
 mod traduccion;
