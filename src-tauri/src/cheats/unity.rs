@@ -4,6 +4,8 @@
 //! Edita números y casillas sí/no de: JSON (también Easy Save 3 sin cifrar, con gzip o base64),
 //! XML sencillo (<Oro>100</Oro>) y PlayerPrefs (números y textos con JSON dentro).
 //! Lo cifrado o binario no se toca y se explica por qué. Siempre copia .bak antes de escribir.
+//! v0.39: el mismo editor sirve a otros motores (otros.rs): Godot, GameMaker, TyranoScript…
+//! y entiende también .ini / ConfigFile (key=valor), JSON por líneas y el escape() de Tyrano.
 
 use super::perfiles::{Campo, Ficha, Seccion};
 use super::{fecha_de, rpgmaker, Guardado};
@@ -26,6 +28,11 @@ pub struct Juego {
     pub producto: String,
     /// ("ll", LocalLow\empresa\juego) y, si existe, ("jg", carpeta de partidas junto al juego).
     pub raices: Vec<(&'static str, PathBuf)>,
+    /// Nombre del motor para la interfaz ("Unity", "Godot"…) y su familia (paquetes.rs).
+    pub motor: String,
+    pub familia: &'static str,
+    /// Solo archivos con esta extensión y sin bajar a subcarpetas (Tyrano guarda junto al .exe).
+    pub solo_ext: Option<&'static str>,
 }
 
 impl Juego {
@@ -87,7 +94,7 @@ pub fn detectar(carpeta: &Path) -> Option<Juego> {
     }) {
         raices.push(("jg", s));
     }
-    Some(Juego { empresa, producto, raices })
+    Some(Juego { empresa, producto, raices, motor: "Unity".into(), familia: "unity", solo_ext: None })
 }
 
 fn saltar_dir(n: &str) -> bool {
@@ -104,7 +111,7 @@ fn saltar_archivo(n: &str) -> bool {
     ) || n == "output_log.txt"
 }
 
-fn caminar(base: &Path, dir: &Path, prof: usize, out: &mut Vec<PathBuf>) {
+fn caminar(base: &Path, dir: &Path, prof: usize, solo: Option<&str>, out: &mut Vec<PathBuf>) {
     let Ok(d) = fs::read_dir(dir) else { return };
     for e in d.flatten() {
         if out.len() >= 300 {
@@ -113,9 +120,11 @@ fn caminar(base: &Path, dir: &Path, prof: usize, out: &mut Vec<PathBuf>) {
         let p = e.path();
         let n = e.file_name().to_string_lossy().to_string();
         if p.is_dir() {
-            if prof < 3 && !saltar_dir(&n) {
-                caminar(base, &p, prof + 1, out);
+            if solo.is_none() && prof < 3 && !saltar_dir(&n) {
+                caminar(base, &p, prof + 1, solo, out);
             }
+        } else if solo.is_some_and(|x| !n.to_lowercase().ends_with(x)) {
+            continue;
         } else if !saltar_archivo(&n) && e.metadata().is_ok_and(|m| m.len() > 0 && m.len() <= MAX_ARCHIVO) {
             out.push(p);
         }
@@ -127,13 +136,13 @@ pub fn listar(j: &Juego) -> Vec<Guardado> {
     let mut v = Vec::new();
     for (etq, raiz) in &j.raices {
         let mut archivos = Vec::new();
-        caminar(raiz, raiz, 0, &mut archivos);
+        caminar(raiz, raiz, 0, j.solo_ext, &mut archivos);
         for p in archivos {
             let Ok(rel) = p.strip_prefix(raiz) else { continue };
             let rel = rel.to_string_lossy().replace('\\', "/");
             let Ok(m) = p.metadata() else { continue };
             let tipo = fs::read(&p).map(|b| clasificar(&b, &rel).0).unwrap_or("ilegible");
-            let editable = matches!(tipo, "JSON" | "JSON comprimido" | "JSON en base64" | "Easy Save 3" | "XML");
+            let editable = matches!(tipo, "JSON" | "JSON comprimido" | "JSON en base64" | "Easy Save 3" | "XML" | "INI" | "JSON por líneas" | "Tyrano");
             let sin_ext = rel.rsplit_once('.').map(|x| x.0.to_string()).unwrap_or(rel.clone());
             v.push(Guardado {
                 titulo: format!("{} · {}{}", sin_ext.replace('_', " "), tipo, if editable { "" } else { " (no editable)" }),
@@ -188,12 +197,17 @@ enum Enc {
 enum Capa {
     Gzip,
     Base64(Enc),
+    /// escape() de JavaScript (partidas .sav de TyranoScript).
+    Url,
 }
 
 #[derive(Debug)]
 enum Doc {
-    Json { v: Value, bonito: bool },
+    /// lineas: un JSON por línea (Godot: store_line(JSON.stringify(...))); v es entonces una lista.
+    Json { v: Value, bonito: bool, lineas: bool },
     Xml(String),
+    /// .ini de GameMaker o ConfigFile de Godot: líneas clave=número.
+    Ini(String),
 }
 
 #[derive(Debug)]
@@ -263,12 +277,25 @@ fn abrir(bytes: &[u8]) -> Result<Abierto, &'static str> {
         };
         let t = texto.trim();
         if t.starts_with('{') || t.starts_with('[') {
-            return serde_json::from_str::<Value>(t)
-                .map(|v| Abierto { capas: capas.clone(), enc, doc: Doc::Json { v, bonito: t.contains('\n') } })
-                .map_err(|_| "texto");
+            if let Ok(v) = serde_json::from_str::<Value>(t) {
+                return Ok(Abierto { capas, enc, doc: Doc::Json { v, bonito: t.contains('\n'), lineas: false } });
+            }
+            let lineas: Result<Vec<Value>, _> = t.lines().filter(|l| !l.trim().is_empty()).map(serde_json::from_str::<Value>).collect();
+            return match lineas {
+                Ok(l) if l.len() > 1 => Ok(Abierto { capas, enc, doc: Doc::Json { v: Value::Array(l), bonito: false, lineas: true } }),
+                _ => Err("texto"),
+            };
+        }
+        if t.len() > 3 && (t[..3].eq_ignore_ascii_case("%7B") || t[..3].eq_ignore_ascii_case("%5B")) {
+            b = js_unescape(t).ok_or("texto")?.into_bytes();
+            capas.push(Capa::Url);
+            continue;
         }
         if t.starts_with('<') && XML_HOJA.is_match(t) {
             return Ok(Abierto { capas, enc, doc: Doc::Xml(texto) });
+        }
+        if !t.starts_with('<') && INI_LINEA.is_match(t) {
+            return Ok(Abierto { capas, enc, doc: Doc::Ini(texto) });
         }
         if es_base64(t) {
             match base64::engine::general_purpose::STANDARD.decode(t) {
@@ -287,14 +314,18 @@ fn abrir(bytes: &[u8]) -> Result<Abierto, &'static str> {
 
 fn cerrar(a: &Abierto) -> Result<Vec<u8>, String> {
     let texto = match &a.doc {
-        Doc::Json { v, bonito: true } => serde_json::to_string_pretty(v).map_err(|e| e.to_string())?,
-        Doc::Json { v, bonito: false } => serde_json::to_string(v).map_err(|e| e.to_string())?,
-        Doc::Xml(s) => s.clone(),
+        Doc::Json { v: Value::Array(l), lineas: true, .. } => {
+            l.iter().map(|x| serde_json::to_string(x).map(|t| t + "\n")).collect::<Result<String, _>>().map_err(|e| e.to_string())?
+        }
+        Doc::Json { v, bonito: true, .. } => serde_json::to_string_pretty(v).map_err(|e| e.to_string())?,
+        Doc::Json { v, .. } => serde_json::to_string(v).map_err(|e| e.to_string())?,
+        Doc::Xml(s) | Doc::Ini(s) => s.clone(),
     };
     let mut b = bytes_de(&texto, a.enc);
     for c in a.capas.iter().rev() {
         b = match c {
             Capa::Base64(e) => bytes_de(&base64::engine::general_purpose::STANDARD.encode(&b), *e),
+            Capa::Url => js_escape(&String::from_utf8(b).map_err(|e| e.to_string())?).into_bytes(),
             Capa::Gzip => {
                 let mut z = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
                 z.write_all(&b).map_err(|e| e.to_string())?;
@@ -321,6 +352,9 @@ fn clasificar(b: &[u8], nombre: &str) -> (&'static str, bool) {
     match abrir(b) {
         Ok(a) => match a.doc {
             Doc::Xml(_) => ("XML", true),
+            Doc::Ini(_) => ("INI", true),
+            Doc::Json { .. } if a.capas.contains(&Capa::Url) => ("Tyrano", true),
+            Doc::Json { lineas: true, .. } => ("JSON por líneas", true),
             Doc::Json { .. } if es3 => ("Easy Save 3", true),
             Doc::Json { .. } if a.capas.contains(&Capa::Gzip) => ("JSON comprimido", true),
             Doc::Json { .. } if !a.capas.is_empty() => ("JSON en base64", true),
@@ -536,6 +570,104 @@ fn aplicar_xml(s: &str, cambios: &HashMap<String, f64>) -> Result<(String, Vec<S
     Ok((out, hecho))
 }
 
+// ───────── .ini / ConfigFile ─────────
+
+/// clave = número (GameMaker lo pone entre comillas: oro="120.000000").
+static INI_LINEA: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?m)^[ \t]*([^=;#\[\]\r\n]+?)[ \t]*=[ \t]*"?(-?\d+(?:\.\d+)?|true|false)"?[ \t]*\r?$"#).unwrap());
+static INI_SECCION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^[ \t]*\[([^\]\r\n]+)\][ \t]*\r?$").unwrap());
+
+/// (índice, «sección › clave», valor) de cada línea con número o sí/no.
+fn hojas_ini(s: &str) -> Vec<(usize, String, String)> {
+    let secciones: Vec<(usize, String)> = INI_SECCION.captures_iter(s).map(|c| (c.get(0).unwrap().start(), c[1].trim().to_string())).collect();
+    INI_LINEA
+        .captures_iter(s)
+        .enumerate()
+        .map(|(i, c)| {
+            let pos = c.get(0).unwrap().start();
+            let sec = secciones.iter().rev().find(|x| x.0 < pos).map(|x| x.1.as_str());
+            let k = c[1].trim().trim_matches('"');
+            (i, sec.map_or(k.to_string(), |x| format!("{x} › {k}")), c[2].to_string())
+        })
+        .collect()
+}
+
+fn seccion_ini(s: &str) -> Vec<Seccion> {
+    let campos = hojas_ini(s)
+        .into_iter()
+        .take(MAX_CAMPOS)
+        .map(|(i, nombre, val)| {
+            let si_no = val == "true" || val == "false";
+            let valor = if si_no { (val == "true") as u8 as f64 } else { val.parse().unwrap_or(0.0) };
+            // GameMaker guarda todo como decimal (120.000000) aunque sea entero.
+            let entero = si_no || !val.contains('.') || val.trim_end_matches('0').ends_with('.');
+            a_campo(&Hoja { clave: format!("i:{i}"), partes: vec![nombre], valor, entero, si_no }, "", 0)
+        })
+        .collect();
+    vec![Seccion { titulo: "Valores".into(), explica: EXPLICA.into(), campos }]
+}
+
+fn aplicar_ini(s: &str, cambios: &HashMap<String, f64>) -> Result<(String, Vec<String>), String> {
+    let mut quiero: HashMap<usize, f64> = HashMap::new();
+    for (k, n) in cambios {
+        quiero.insert(k.strip_prefix("i:").and_then(|x| x.parse().ok()).ok_or("Cambio no válido")?, *n);
+    }
+    let (mut out, mut ultimo, mut hecho) = (String::with_capacity(s.len()), 0, Vec::new());
+    for (i, c) in INI_LINEA.captures_iter(s).enumerate() {
+        let Some(n) = quiero.get(&i) else { continue };
+        let m = c.get(2).unwrap();
+        let viejo = m.as_str();
+        let nuevo = if viejo == "true" || viejo == "false" {
+            (*n != 0.0).to_string()
+        } else if let Some((_, dec)) = viejo.split_once('.') {
+            format!("{:.*}", dec.len(), n) // mismo número de decimales que tenía
+        } else {
+            (n.round() as i64).to_string()
+        };
+        if nuevo != viejo {
+            hecho.push(format!("{}: {viejo} → {nuevo}", c[1].trim()));
+        }
+        out.push_str(&s[ultimo..m.start()]);
+        out.push_str(&nuevo);
+        ultimo = m.end();
+    }
+    out.push_str(&s[ultimo..]);
+    Ok((out, hecho))
+}
+
+// ───────── escape() de JavaScript (Tyrano) ─────────
+
+fn js_escape(s: &str) -> String {
+    let mut o = String::with_capacity(s.len() * 2);
+    for u in s.encode_utf16() {
+        match u {
+            0x30..=0x39 | 0x41..=0x5A | 0x61..=0x7A => o.push(u as u8 as char),
+            _ if b"@*_+-./".contains(&(u as u8)) && u < 0x80 => o.push(u as u8 as char),
+            0..=0xFF => o.push_str(&format!("%{u:02X}")),
+            _ => o.push_str(&format!("%u{u:04X}")),
+        }
+    }
+    o
+}
+
+fn js_unescape(s: &str) -> Option<String> {
+    let b = s.as_bytes();
+    let (mut i, mut u) = (0, Vec::with_capacity(s.len()));
+    while i < b.len() {
+        if b[i] == b'%' && b.get(i + 1) == Some(&b'u') {
+            u.push(u16::from_str_radix(s.get(i + 2..i + 6)?, 16).ok()?);
+            i += 6;
+        } else if b[i] == b'%' {
+            u.push(u16::from_str_radix(s.get(i + 1..i + 3)?, 16).ok()?);
+            i += 3;
+        } else {
+            u.push(b[i] as u16);
+            i += 1;
+        }
+    }
+    String::from_utf16(&u).ok()
+}
+
 // ───────── PlayerPrefs (registro) ─────────
 
 const REG_BINARY: u32 = 3;
@@ -719,11 +851,12 @@ pub fn ficha(j: &Juego, archivo: &str) -> Result<Ficha, String> {
     let secciones = match &a.doc {
         Doc::Json { v, .. } => secciones_json(v, "", "Valores"),
         Doc::Xml(s) => seccion_xml(s),
+        Doc::Ini(s) => seccion_ini(s),
     };
     if secciones.iter().all(|s| s.campos.is_empty()) {
         return Err(format!("En «{nombre}» no hay números que se puedan cambiar."));
     }
-    Ok(Ficha { perfil: format!("Unity · {} ({nombre})", j.producto), secciones })
+    Ok(Ficha { perfil: format!("{} · {} ({nombre})", j.motor, j.producto), secciones })
 }
 
 /// Guarda los cambios. Devuelve lo hecho, la copia y la ruta del archivo (None si es el registro).
@@ -743,6 +876,11 @@ pub fn guardar(j: &Juego, archivo: &str, cambios: &HashMap<String, f64>) -> Resu
             *s = nuevo;
             h
         }
+        Doc::Ini(s) => {
+            let (nuevo, h) = aplicar_ini(s, cambios)?;
+            *s = nuevo;
+            h
+        }
     };
     if hecho.is_empty() {
         return Err("No hay cambios que guardar".into());
@@ -751,7 +889,7 @@ pub fn guardar(j: &Juego, archivo: &str, cambios: &HashMap<String, f64>) -> Resu
     // Comprobar que se vuelve a leer igual antes de tocar el guardado.
     let ok = match (abrir(&bytes), &a.doc) {
         (Ok(Abierto { doc: Doc::Json { v: b, .. }, .. }), Doc::Json { v, .. }) => &b == v,
-        (Ok(Abierto { doc: Doc::Xml(b), .. }), Doc::Xml(s)) => &b == s,
+        (Ok(Abierto { doc: Doc::Xml(b), .. }), Doc::Xml(s)) | (Ok(Abierto { doc: Doc::Ini(b), .. }), Doc::Ini(s)) => &b == s,
         _ => false,
     };
     if !ok {
@@ -847,6 +985,35 @@ mod reg {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn ini_tyrano_y_lineas() {
+        // GameMaker: decimales con comillas, y se conservan
+        let ini = "[jugador]\r\noro=\"120.000000\"\r\nnivel=3\r\nnombre=\"Ana\"\r\n";
+        let a = abrir(ini.as_bytes()).unwrap();
+        let Doc::Ini(s) = &a.doc else { panic!() };
+        let c = &seccion_ini(s)[0].campos;
+        assert_eq!(c.len(), 2);
+        assert_eq!((c[0].nombre.as_str(), c[0].valor, c[0].entero), ("jugador › oro", 120.0, true));
+        let (n, h) = aplicar_ini(s, &HashMap::from([("i:0".to_string(), 9999.0)])).unwrap();
+        assert_eq!(n, ini.replace("120.000000", "9999.000000"));
+        assert_eq!(h.len(), 1);
+        // Tyrano: escape(JSON) con japonés
+        let orig = r#"{"f":{"oro":5,"名前":"ユキ"}}"#;
+        let sav = js_escape(orig);
+        assert!(sav.starts_with("%7B%22f%22") && sav.contains("%u540D"));
+        let mut a = abrir(sav.as_bytes()).unwrap();
+        assert_eq!(a.capas, vec![Capa::Url]);
+        let Doc::Json { v, .. } = &mut a.doc else { panic!() };
+        aplicar_json(v, &[("/f/oro", 500.0)]).unwrap();
+        let b = String::from_utf8(cerrar(&a).unwrap()).unwrap();
+        assert_eq!(js_unescape(&b).unwrap(), orig.replace(":5", ":500"));
+        // Godot: un JSON por línea
+        let gd = "{\"oro\":10}\n{\"vida\":3.5}\n";
+        let a = abrir(gd.as_bytes()).unwrap();
+        assert!(matches!(a.doc, Doc::Json { lineas: true, .. }));
+        assert_eq!(cerrar(&a).unwrap(), gd.as_bytes());
+    }
 
     #[test]
     fn json_es3_gzip_base64_ida_y_vuelta() {

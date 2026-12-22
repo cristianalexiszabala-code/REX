@@ -659,8 +659,9 @@ async function cargarPartidas(elegir) {
   try {
     const l = await invoke("cheats_listar", { carpeta: chCarpeta });
     chPaquete = l.tipo;
-    $("#chMotor").innerHTML = `<span class="etiqueta e-ok">${esc(l.motor)}</span> ${l.familia === "unity" && l.motor.startsWith("Unity") ? "editor de guardados Unity" : l.tipo === "ficha" ? "perfil del juego listo" : "paquete de cheats listo"}<br><small>${esc(l.carpeta)}</small>`
-      + (l.familia === "unity" ? `<br><button class="boton sec mini2" id="chUnityVivo" style="margin-top:6px" title="Cheats de Unity por memoria: buscar campos del juego, dinero, vida…">🎮 Cheats Unity en vivo</button>` : "");
+    $("#chMotor").innerHTML = `<span class="etiqueta e-ok">${esc(l.motor)}</span> ${l.familia && !["otro", "rpgmv"].includes(l.familia) && l.tipo === "ficha" ? "editor de guardados " + esc(l.motor.split(" · ")[0]) : l.tipo === "ficha" ? "perfil del juego listo" : "paquete de cheats listo"}<br><small>${esc(l.carpeta)}</small>`
+      + (l.familia === "unity" ? `<br><button class="boton sec mini2" id="chUnityVivo" style="margin-top:6px" title="Cheats de Unity por memoria: buscar campos del juego, dinero, vida…">🎮 Cheats Unity en vivo</button>`
+        : l.familia && l.familia !== "otro" && l.familia !== "rpgmv" ? `<br><button class="boton sec mini2" id="chUnityVivo" style="margin-top:6px" title="Cheats por memoria con el juego abierto: dinero, vida…">🎮 Cheats en vivo</button>` : "");
     if ($("#chUnityVivo")) $("#chUnityVivo").onclick = () => window.abrirTrucosMemoria?.();
     caja.innerHTML = l.guardados.map((g, i) => `<button class="partida" data-a="${esc(g.archivo)}" style="animation-delay:${i * .04}s">
       <b>${esc(g.titulo)}</b><small>${fechaCorta(g.fecha)} · ${(g.tam / 1024).toFixed(0)} KB${g.copias ? " · tiene copias" : ""}</small></button>`).join("")

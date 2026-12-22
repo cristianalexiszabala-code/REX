@@ -5,6 +5,7 @@ pub mod perfiles;
 pub mod misiones;
 pub mod rpgmaker;
 pub mod unity;
+pub mod otros;
 
 use rpgmaker::{Cambios, Estado};
 use serde::Serialize;
@@ -39,7 +40,7 @@ fn save_de(carpeta: &str) -> Result<(std::path::PathBuf, rpgmaker::Version), Str
             .map(|r| r.motor);
         match motor {
             Some(m) if !m.starts_with("RPG Maker") => format!(
-                "Este juego es {m}. REX todavía no sabe editar sus guardados (hoy edita RPG Maker MV/MZ y Unity). Para cambiar dinero o vida mientras juegas, usa el menú de trucos en vivo."
+                "Este juego es {m}. REX no encontró partidas que sepa editar. Para cambiar dinero o vida mientras juegas, usa el menú de trucos en vivo."
             ),
             _ => "No encontré guardados de RPG Maker MV/MZ en este juego. Juega y guarda al menos una vez.".to_string(),
         }
@@ -75,7 +76,18 @@ fn paquete(carpeta: &str) -> Result<Paquete, String> {
     if let Some(j) = unity::detectar(Path::new(carpeta)) {
         return Ok(Paquete::Unity(j));
     }
-    save_de(carpeta).map(|(s, v)| Paquete::RpgMaker(s, v))
+    match save_de(carpeta) {
+        Ok((s, v)) => Ok(Paquete::RpgMaker(s, v)),
+        // Otros motores (Godot, GameMaker, Tyrano, Unreal…): mismo editor genérico que Unity.
+        Err(e) => match otros::detectar(Path::new(carpeta)) {
+            Some(j) if !j.raices.is_empty() => Ok(Paquete::Unity(j)),
+            Some(j) => Err(format!(
+                "Reconozco {}, pero no encuentro sus partidas (miré la carpeta del juego, AppData y Mis juegos). Juega y guarda una vez, o usa el menú de trucos en vivo.",
+                j.motor
+            )),
+            None => Err(e),
+        },
+    }
 }
 
 fn fecha_de(m: &fs::Metadata) -> u64 {
@@ -93,8 +105,8 @@ pub fn cheats_listar(carpeta: String) -> Result<ListaGuardados, String> {
         Paquete::Unity(j) => {
             return Ok(ListaGuardados {
                 tipo: "ficha".into(),
-                motor: format!("Unity · {}", j.producto),
-                familia: "unity".into(),
+                motor: format!("{} · {}", j.motor, j.producto),
+                familia: j.familia.into(),
                 carpeta: j.donde(),
                 guardados: unity::listar(&j),
             });
