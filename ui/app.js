@@ -784,7 +784,8 @@ $("#chDescartar").onclick = () => { chEd = clonar(chOrig); pintarCheats(); $("#c
 const AB_PARTIDA = { texto: "Lo mejor es cerrarlo. Si guardas igual, vuelve a la pantalla de título y carga la partida para ver los cambios; si el juego guarda antes, se pierden (puedes repetirlos).", si: "Guardar igual" };
 $("#chGuardar").onclick = async () => {
   const p = pendientes(); if (!p.length) return;
-  if (!await confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nREX hará una copia de la partida y podrás deshacerlo.`) || !await RexDialogo.juegoCerrado(chCarpeta, AB_PARTIDA)) return;
+  if (window.RexAjustes?.v?.["ch.confirmar"] !== false && !await confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nREX hará una copia de la partida y podrás deshacerlo.`)) return;
+  if (!await RexDialogo.juegoCerrado(chCarpeta, AB_PARTIDA)) return;
   const cambios = {
     oro: chEd.oro !== chOrig.oro ? chEd.oro : null,
     objetos: chEd.objetos.filter((o, i) => o.cantidad !== chOrig.objetos[i].cantidad),
@@ -865,7 +866,8 @@ const fiDiff = () => $("#fiDiff").innerHTML = fiPendientes().map(([t, a, b]) => 
 $("#fiDescartar").onclick = () => { fiEd = clonar(fiOrig); $("#fiDiff").hidden = true; pintarFicha(); };
 $("#fiGuardar").onclick = async () => {
   const p = fiPendientes(); if (!p.length) return;
-  if (!await confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nREX hará una copia y podrás deshacerlo.`) || !await RexDialogo.juegoCerrado(chCarpeta, AB_PARTIDA)) return;
+  if (window.RexAjustes?.v?.["ch.confirmar"] !== false && !await confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nREX hará una copia y podrás deshacerlo.`)) return;
+  if (!await RexDialogo.juegoCerrado(chCarpeta, AB_PARTIDA)) return;
   try {
     const r = await invoke("cheats_ficha_guardar", { carpeta: chCarpeta, archivo: chArchivo, cambios: Object.fromEntries(p.map(x => [x[3], x[2]])) });
     aviso(`💾 Guardado: ${r.cambios.length} cambio(s). Copia: ${r.copia}`); if (r.aviso) aviso("⚠ " + r.aviso, "var(--warn, #f5b14c)"); window.REX_EVENTO?.("cheat-guardado", r); fiEd = fiOrig = null; await cargarPartidas(chArchivo);

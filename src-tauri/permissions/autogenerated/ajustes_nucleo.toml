@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ajustes-nucleo"
+description = "Enables the ajustes_nucleo command without any pre-configured scope."
+commands.allow = ["ajustes_nucleo"]
+
+[[permission]]
+identifier = "deny-ajustes-nucleo"
+description = "Denies the ajustes_nucleo command without any pre-configured scope."
+commands.deny = ["ajustes_nucleo"]

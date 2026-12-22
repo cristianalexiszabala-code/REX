@@ -202,6 +202,8 @@ pub fn run() {
             cheats::juego_abierto_en,
             escritorio::bandeja,
             escritorio::inicio_sistema,
+            escritorio::ajustes_nucleo,
+            escritorio::abrir_datos,
             cheats::cheats_ficha,
             cheats::cheats_ficha_guardar,
             cheats::cheats_misiones,

@@ -163,6 +163,7 @@ const Voz = {
   },
   async decir(texto, cfg, motorExterno) {
     if (!cfg || !cfg.activa) return;
+    root.RexVivos?.subtitulo(texto);
     if (motorExterno && cfg.motor !== 'windows') { try { return await motorExterno(texto, cfg); } catch (e) { console.warn('[RexPerfiles] motor de voz externo falló', e); } }
     if (!this.disponible()) return;
     speechSynthesis.cancel();
@@ -353,7 +354,7 @@ async function iniciar(op) {
     for (const [id, titulo, desc, cumple] of LOGROS) if (!p.logros[id] && cumple(p)) {
       p.logros[id] = Date.now();
       if (!callado && p.id === activo?.id) {
-        toast('Logro: ' + titulo, desc, '#fbbf24', 'logro');
+        toast('Logro: ' + titulo, desc, '#fbbf24', 'logro'); root.dispatchEvent(new Event('rex:logro'));
         if (root.RexSonidos && p.prefs.sonidos) RexSonidos.logro();
         const P = habla(p); if (p.prefs.avisos) Voz.decir((P ? azar(P.logro) + ' ' : '') + 'Logro desbloqueado: ' + titulo, vozDe(p), o.motorVoz);
       }

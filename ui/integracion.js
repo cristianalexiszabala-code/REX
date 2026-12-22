@@ -64,7 +64,7 @@
   // Píldora de arriba: el fondo que se ve ahora (antes decía el tema viejo). Clic = Ajustes.
   window.pintarPildora = () => {
     const p = $("#pildoraTema"); if (!p || !window.RexFondos) return false;
-    const id = window.RexAjustes?.v?.["fondo.id"] || (PREF.escena === "propio" ? "propio" : idFondo());
+    const id = window.RexVivos?.fondoAuto() || window.RexAjustes?.v?.["fondo.id"] || (PREF.escena === "propio" ? "propio" : idFondo());
     const f = RexFondos.lista.find(x => x.id === id);
     p.textContent = "Fondo: " + (f ? f.nombre : id === "propio" || id === "imagen" ? "tu imagen" : id);
     p.style.cursor = "pointer"; p.title = "Cambiar el fondo"; p.onclick = () => ir("ajustes");
@@ -149,12 +149,17 @@
   /* ---------- avisos de la app ---------- */
   // La mascota se preocupa con cualquier aviso de error (color --bad).
   const avisoViejo = window.aviso;
-  window.aviso = (texto, color) => { avisoViejo(texto, color); if (/--bad/.test(color || "")) mochi?.reaccionar("mal"); };
+  window.aviso = (texto, color) => {
+    if (window.RexVivos?.guardarAviso(() => avisoViejo(texto, color))) return;
+    avisoViejo(texto, color); window.RexVivos?.avisoWindows(texto);
+    if (/--bad/.test(color || "")) mochi?.reaccionar("mal");
+  };
   window.REX_EVENTO = (que, d) => {
     if (que === "juego-abierto") { if (mochi && PREF.mascota) { despedida = performance.now() + 2200; mochi.reaccionar("adios"); } modoJuego(); app?.registrar("juego"); }
-    if (que === "juego-cerrado") { modoJuego(); mochi?.reaccionar("hola"); if (d.minutos) app?.registrar("minutos", d.minutos); }
+    if (que === "juego-cerrado") { modoJuego(); mochi?.reaccionar("hola"); window.RexVivos?.soltarAvisos(); if (d.minutos) app?.registrar("minutos", d.minutos); }
     if (que === "traduccion-terminada") {
       mochi?.reaccionar(d.fallidas ? "mal" : "bien", d.fallidas ? "Terminé, pero algunas frases fallaron." : "¡Traducción lista! Ya puedes jugar.");
+      if (!d.fallidas && d.hechas) window.RexVivos?.confeti();
       app?.registrar("traduccion"); if (d.hechas) app?.registrar("textos", d.hechas);
       if (aj("tr.avisar", true)) app?.avisar(d.fallidas ? "Traducción terminada con avisos" : "Traducción terminada", { tipo: d.fallidas ? "aviso" : "ok", detalle: `${d.hechas} de ${d.total} textos`, dicho: d.fallidas ? "Terminé de traducir, pero algunas frases fallaron." : "Terminé de traducir." });
     }
@@ -242,8 +247,9 @@
     monPoner("ram", rp, rp.toFixed(0) + " %", `${gb(s.ram_used_bytes)} de ${gb(s.ram_total_bytes)} GB`, 100, rp > 90);
     const t = s.temperatures.length ? Math.max(...s.temperatures.map(x => x.celsius)) : null;
     const tMax = +aj("mon.alertaTemp", 90);
-    monPoner("temp", t, t == null ? "n/d" : t.toFixed(0) + " °C", s.temperatures.map(x => x.label).join(", ") || "Windows no da este sensor", 105, t > tMax);
-    if (t > tMax && Date.now() - (pintarMonitor.ult || 0) > 300000) { pintarMonitor.ult = Date.now(); aviso(`🌡 Temperatura alta: ${t.toFixed(0)} °C (tu límite es ${tMax} °C)`, "var(--bad)"); }
+    const enF = aj("idioma.temperatura", "c") === "f", grados = c => enF ? (c * 9 / 5 + 32).toFixed(0) + " °F" : c.toFixed(0) + " °C";
+    monPoner("temp", t, t == null ? "n/d" : grados(t), s.temperatures.map(x => x.label).join(", ") || "Windows no da este sensor", 105, t > tMax);
+    if (t > tMax && Date.now() - (pintarMonitor.ult || 0) > 300000) { pintarMonitor.ult = Date.now(); aviso(`🌡 Temperatura alta: ${grados(t)} (tu límite es ${grados(tMax)})`, "var(--bad)"); }
     $("#monNucleos").innerHTML = s.cpu_per_core.map((c, i) => `<i title="Hilo ${i + 1}: ${c.toFixed(0)} %" style="--v:${Math.min(100, c).toFixed(0)}%"></i>`).join("");
     const j = s.game;
     $("#monJuego").innerHTML = j ? `🎮 <b>Juego abierto</b> · CPU ${j.cpu_percent.toFixed(0)} % · RAM ${gb(j.ram_bytes)} GB${j.gpu_percent != null ? ` · GPU ${j.gpu_percent.toFixed(0)} %` : ""}`
@@ -410,6 +416,7 @@
   /* Ajustes completos (12 secciones), por perfil. */
   function alCambiarAjuste(k, val) {
     window.RexEscritorio?.cambio(k, val);
+    window.RexVivos?.cambio(k, val);
     if (k === "son.activos" && window.RexSonidos) { RexSonidos.activo = !!val; PREF.sonidos = !!val; guardarPref(); }
     else if (k === "son.volumen" && window.RexSonidos) RexSonidos.volumen = +val;
     else if (k === "fondo.id") window.pintarPildora?.();
@@ -417,6 +424,11 @@
     else if (k === "masc.activa") { PREF.mascota = !!val; guardarPref(); aplicarPref(); }
     else if (k === "masc.personaje" && val) { PREF.mascotaTipo = val; guardarPref(); mochi?.setPersonaje(val); }
     else if (k.startsWith("masc.") || k[0] === "_") ajustarMascota(); // «_» = sección restablecida o ajustes importados
+    else if (k === "not.duracion") { PREF.avisosSeg = +val; guardarPref(); }
+    else if (k === "not.sonido") { PREF.avisosSonido = !!val; guardarPref(); if (val) RexSonidos?.aviso?.(); }
+    else if (k === "not.posicion") { PREF.avisosPos = { sd: "arriba-der", ic: "abajo-centro" }[val] || "abajo-der"; guardarPref(); document.body.dataset.avisos = PREF.avisosPos; aviso("Aquí saldrán los avisos"); }
+    else if (k === "tr.idioma") { const s = $("#trDestino"); s.value = val; s.dispatchEvent(new Event("change")); }
+    else if ((k === "voz.avisos" || k === "voz.pais") && app?.perfil) { app.perfil.prefs[k === "voz.avisos" ? "avisos" : "modismos"] = !!val; app.guardar(); }
     else if (k.startsWith("voz.") && app?.perfil) { const c = k.slice(4); app.perfil.prefs.voz = Object.assign({}, app.perfil.prefs.voz, { [c]: val }); app.guardar(); }
   }
   async function iniciarAjustes() {
@@ -449,7 +461,11 @@
   async function abrirAjustes() {
     if (!window.RexAjustes || ajustesAbiertos) return;
     ajustesAbiertos = true;
-    try { await RexAjustes.abrir({ perfilId: app?.perfil?.id, fondo, version: VERSION, alCambiar: alCambiarAjuste, alCerrar: () => (ajustesAbiertos = false) }); }
+    // Estos también se cambian en otras pantallas: mostrar lo que hay de verdad.
+    const valores = await RexAjustes.cargar(app?.perfil?.id), p = app?.perfil?.prefs, m = $("#trDestino").value;
+    if (p) { valores["voz.avisos"] = !!p.avisos; valores["voz.pais"] = !!p.modismos; }
+    if (RexAjustes.catalogo.find(a => a.k === "tr.idioma").ops.some(x => x[0] === m)) valores["tr.idioma"] = m;
+    try { await RexAjustes.abrir({ valores, perfilId: app?.perfil?.id, fondo, version: VERSION, alCambiar: alCambiarAjuste, alCerrar: () => (ajustesAbiertos = false) }); }
     catch (e) { ajustesAbiertos = false; aviso?.("No pude abrir los ajustes: " + e); }
   }
   $("#ajustesTodos")?.addEventListener("click", abrirAjustes);
@@ -604,9 +620,18 @@
       },
     });
     window.REX_APP = app;
+    { const avisar = app.avisar, registrar = app.registrar;
+      app.avisar = (t, op) => { if (!window.RexVivos?.guardarAviso(() => avisar(t, { ...op, voz: false }))) avisar(t, op); };
+      app.registrar = (...a) => { if (aj("dt.estadisticas", true)) return registrar(...a); }; }
     await iniciarAjustes();
+    if (window.RexVivos) {
+      RexVivos.iniciar({ fondo, base: () => window.RexAjustes?.v?.["fondo.id"] || (PREF.escena === "propio" ? "propio" : idFondo()), jugando: () => jugando.size > 0, juegos: () => JUEGOS });
+      const irV = window.ir; window.ir = (pag, ...r) => { RexVivos.enPantalla(pag); return irV(pag, ...r); };
+      $$(".nav-item").forEach(b => (b.onclick = () => ir(b.dataset.pag))); $$("[data-ir]").forEach(b => (b.onclick = () => ir(b.dataset.ir)));
+      const detV = window.abrirDetalle; window.abrirDetalle = id => { detV(id); RexVivos.enJuego(JUEGOS.find(j => j.id === id)); };
+    }
     montarInicio();
-    setTimeout(() => window.RexActualizar?.revisar({ version: VERSION, aviso }).catch(() => {}), 8000);
+    if (aj("not.actualizaciones", true)) setTimeout(() => window.RexActualizar?.revisar({ version: VERSION, aviso }).catch(() => {}), 8000);
     { const volver = sessionStorage.getItem("rex-pagina"); if (volver && volver !== "inicio" && document.getElementById("pag-" + volver)) ir(volver); else alArrancar(); }
     novedadesInicio(); window.pintarPildora?.();
     if (primeraCarga) try { // «Cuánto tarda en abrir» (Ajustes › Avanzado): hasta terminar la carga, sin contar perfiles ni PIN

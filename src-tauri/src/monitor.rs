@@ -4,12 +4,14 @@
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
 static VISIBLE: AtomicBool = AtomicBool::new(false);
+/// Cada cuánto mide, en ms (Ajustes › Monitor).
+static CADA_MS: AtomicU64 = AtomicU64::new(1000);
 static JUEGO: AtomicU32 = AtomicU32::new(0);
 static ARRANCADO: AtomicBool = AtomicBool::new(false);
 static SESION: OnceLock<Mutex<Option<Resumen>>> = OnceLock::new();
@@ -79,7 +81,7 @@ pub fn arrancar(app: &AppHandle) {
         let mut medidor: Option<rex_monitor::fps::Medidor> = None;
         let mut sin_permiso_pid = 0u32; // no reintentar con el mismo juego
         loop {
-            std::thread::sleep(Duration::from_secs(1));
+            std::thread::sleep(Duration::from_millis(CADA_MS.load(Ordering::Relaxed)));
             vuelta = vuelta.wrapping_add(1);
             let pid = JUEGO.load(Ordering::Relaxed);
             let mini = MINI.lock().ok().and_then(|g| g.clone());
@@ -117,7 +119,7 @@ pub fn arrancar(app: &AppHandle) {
             }
             // Jugando con la pantalla Monitor cerrada, basta medir cada 3 s para el resumen:
             // leer los contadores de GPU y temperaturas cada segundo le quita CPU al juego.
-            if !visible && vuelta % 3 != 0 {
+            if !visible && !u64::from(vuelta).is_multiple_of((3000 / CADA_MS.load(Ordering::Relaxed)).max(1)) {
                 continue;
             }
             let mut s = m.sample((pid != 0).then_some(pid));
@@ -136,6 +138,11 @@ pub fn arrancar(app: &AppHandle) {
             }
         }
     });
+}
+
+/// Cambia cada cuánto mide el monitor (entre 0,5 y 5 s).
+pub fn intervalo(ms: u64) {
+    CADA_MS.store(ms.clamp(500, 5000), Ordering::Relaxed);
 }
 
 /// La interfaz avisa si la pantalla Monitor está a la vista.

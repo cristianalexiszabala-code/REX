@@ -102,7 +102,7 @@ function mostrar(op) {
   const tam = () => { cv.width = cv.clientWidth * dpr; cv.height = cv.clientHeight * dpr; };
   tam(); const roC = new ResizeObserver(tam); roC.observe(cv);
   function chispas(x, vel) {
-    if (reduce) return;
+    if (reduce || (BV && BV.config.chispas === false)) return;
     const n = Math.min(4, vel * 400 + .3);
     for (let i = 0; i < n; i++) if (Math.random() < n - i) parts.push({ x, y: 40, vx: -Math.random() * 1.6 - .2, vy: (Math.random() - .7) * 1.8, v: 1, r: Math.random() * 1.6 + .6 });
     cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, cv.width, cv.height); cx.globalCompositeOperation = 'lighter';

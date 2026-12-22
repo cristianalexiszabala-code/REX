@@ -513,7 +513,7 @@ fn barra_tareas(app: &AppHandle, carpeta: &str, p: &Progreso) {
         (format!("{juego} traducido"), "Listo para jugar. Ábrelo desde REX.".to_string())
     };
     // No molestar mientras juegas: con un juego abierto solo parpadea el icono.
-    if crate::acelerador::hay_juego_abierto() {
+    if crate::acelerador::hay_juego_abierto() || !crate::escritorio::avisos_windows() {
         return;
     }
     use tauri_plugin_notification::NotificationExt;
