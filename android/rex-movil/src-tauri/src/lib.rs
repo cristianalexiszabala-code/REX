@@ -8,6 +8,7 @@ mod abrir;
 mod capa;
 pub mod easyrpg;
 pub mod juegos;
+mod actualizar;
 mod red;
 pub mod renpy;
 pub mod rgss;
@@ -34,6 +35,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             red::buscar_pc,
+            actualizar::actualizacion_releases,
             abrir::abrir_app,
             capa::capa_permiso,
             capa::capa_pedir_permiso,
