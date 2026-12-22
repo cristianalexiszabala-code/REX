@@ -81,6 +81,8 @@
     "allow-juego-abierto-en",
     "allow-bandeja",
     "allow-inicio-sistema",
+    "allow-ajustes-nucleo",
+    "allow-abrir-datos",
     "allow-cheats-ficha",
     "allow-cheats-ficha-guardar",
     "allow-cheats-misiones",

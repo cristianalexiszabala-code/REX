@@ -40,7 +40,6 @@ const A = [
   { k: 'ui.texto', c: 'apariencia', t: 'deslizador', e: 'Tamaño del texto', def: 100, min: 85, max: 130, paso: 5, u: '%' },
   { k: 'ui.densidad', c: 'apariencia', t: 'opciones', e: 'Densidad', d: 'Espacio entre elementos.', def: 'normal', ops: [['compacta', 'Compacta'], ['normal', 'Normal'], ['amplia', 'Amplia']] },
   { k: 'ui.fuente', c: 'apariencia', t: 'lista', e: 'Letra', def: 'sistema', ops: [['sistema', 'Segoe UI (Windows)'], ['redondeada', 'Redondeada'], ['mono', 'Monoespaciada'], ['serif', 'Con serifa']] },
-  { k: 'ui.barraTitulo', c: 'apariencia', t: 'interruptor', e: 'Barra de ventana propia', d: 'La barra de arriba con minimizar, maximizar y cerrar al estilo de REX.', def: true },
   { k: 'ui.contraste', c: 'apariencia', t: 'interruptor', e: 'Alto contraste', d: 'Textos más blancos y bordes más marcados.', def: false },
   // fondo
   { k: 'fondo.id', c: 'fondo', t: 'fondos', e: 'Fondo', def: '' },
@@ -58,7 +57,7 @@ const A = [
   { k: 'fondo.vineta', c: 'fondo', t: 'deslizador', e: 'Viñeta (bordes oscuros)', def: 12, min: 0, max: 80, paso: 2, u: '%', vis: 1 },
   { k: 'fondo.grano', c: 'fondo', t: 'deslizador', e: 'Grano de película', def: 100, min: 0, max: 400, paso: 25, u: '%', vis: 1 },
   { k: 'fondo.fundido', c: 'fondo', t: 'deslizador', e: 'Fundido al cambiar de fondo', def: 700, min: 0, max: 2000, paso: 100, u: ' ms' },
-  { k: 'fondo.segunJuego', c: 'fondo', t: 'interruptor', e: 'Fondo según el juego', d: 'Al elegir un juego, REX pone un fondo que combine con él.', def: true },
+  { k: 'fondo.porJuego', c: 'fondo', t: 'interruptor', e: 'Fondo según el juego', d: 'Al elegir un juego, REX pone un fondo que combine con él.', def: false },
   { k: 'fondo.oscurecer', c: 'fondo', t: 'deslizador', e: 'Oscurecer detrás de los menús', d: 'Ayuda a leer mejor sobre fondos muy brillantes.', def: 0, min: 0, max: 70, paso: 5, u: '%' },
   // animaciones
   { k: 'anim.activas', c: 'animaciones', t: 'interruptor', e: 'Animaciones', d: 'Apágalas para que todo cambie al instante.', def: true },
@@ -72,6 +71,7 @@ const A = [
   { k: 'anim.onda', c: 'animaciones', t: 'interruptor', e: 'Onda al pulsar botones', def: true },
   { k: 'anim.chispas', c: 'animaciones', t: 'interruptor', e: 'Chispas en la pantalla de carga', def: true },
   { k: 'anim.intro', c: 'animaciones', t: 'opciones', e: 'Intro de bienvenida', def: 'completa', ops: [['completa', 'Completa'], ['corta', 'Corta'], ['nunca', 'No mostrar']] },
+  { k: 'anim.arranque', c: 'animaciones', t: 'opciones', e: 'Al abrir REX', d: 'Directo entra sin pantalla de carga, saludo ni sonido.', def: 'normal', ops: [['normal', 'Normal'], ['directo', 'Directo']] },
   { k: 'anim.introSalida', c: 'animaciones', t: 'opciones', e: 'Cómo se va el saludo', d: 'La pantalla negra se hunde, se disuelve o se abre como un portal hacia el Inicio.', def: 'hundir', ops: [['hundir', 'Se hunde'], ['disolver', 'Se disuelve'], ['portal', 'Portal']] },
   { k: 'anim.reducir', c: 'animaciones', t: 'opciones', e: 'Reducir movimiento', d: 'Sistema sigue lo que tengas en Windows.', def: 'sistema', ops: [['sistema', 'Sistema'], ['si', 'Sí'], ['no', 'No']] },
   // botones
@@ -100,45 +100,38 @@ const A = [
   { k: 'voz.avisos', c: 'sonido', t: 'interruptor', e: 'Avisos con voz', d: 'REX dice en voz alta cuando termina una traducción o un parche.', def: true },
   { k: 'voz.pais', c: 'sonido', t: 'interruptor', e: 'Hablar como en mi país', def: true },
   // juegos y portadas
-  { k: 'jg.portadaAuto', c: 'juegos', t: 'interruptor', e: 'Portadas automáticas', d: 'Usa el logo del juego o su portada de Steam si hay internet.', def: true },
-  { k: 'jg.portadaPropia', c: 'juegos', t: 'info', e: 'Imagen propia para un juego', html: '<p class="rxa-nota">En la biblioteca o en el inicio, pasa el cursor por una portada y pulsa el lápiz, o haz clic derecho, para poner la imagen que quieras.</p>' },
+  { k: 'jg.portadaPropia', c: 'juegos', t: 'info', e: 'Imagen propia para un juego', html: '<p class="rxa-nota">Abre un juego en la Biblioteca y pulsa «Cambiar portada» para poner la imagen que quieras.</p>' },
   { k: 'jg.forma', c: 'juegos', t: 'opciones', e: 'Forma de las portadas', def: 'vertical', ops: [['vertical', 'Vertical'], ['horizontal', 'Horizontal'], ['cuadrada', 'Cuadrada']] },
   { k: 'jg.tamano', c: 'juegos', t: 'deslizador', e: 'Tamaño de las portadas', def: 100, min: 70, max: 150, paso: 10, u: '%' },
   { k: 'jg.orden', c: 'juegos', t: 'lista', e: 'Ordenar biblioteca por', def: 'reciente', ops: [['reciente', 'Jugado recientemente'], ['nombre', 'Nombre'], ['motor', 'Motor'], ['tiempo', 'Más jugados']] },
   { k: 'jg.verMotor', c: 'juegos', t: 'interruptor', e: 'Mostrar el motor en la portada', def: true },
-  { k: 'jg.acelerador', c: 'juegos', t: 'interruptor', e: 'Modo acelerador al abrir', d: 'Activa el acelerador por defecto en juegos nuevos.', def: false },
+  { k: 'jg.acelerador', c: 'juegos', t: 'interruptor', e: 'Acelerador al Máximo en juegos nuevos', d: 'Los juegos que agregues empiezan con el perfil Máximo.', def: false },
   // traducción
   { k: 'tr.idioma', c: 'traduccion', t: 'lista', e: 'Traducir al', def: 'es', ops: [['es', 'Español'], ['en', 'Inglés'], ['pt', 'Portugués']] },
-  { k: 'tr.motor', c: 'traduccion', t: 'lista', e: 'Traductor', def: 'local', ops: [['local', 'Local sin internet'], ['ia', 'IA local'], ['online', 'En línea']] },
-  { k: 'tr.copia', c: 'traduccion', t: 'interruptor', e: 'Hacer copia antes de traducir', d: 'Siempre se guarda un .bak de los archivos originales.', def: true },
   { k: 'tr.avisar', c: 'traduccion', t: 'interruptor', e: 'Avisar al terminar', def: true },
   // mascota
   { k: 'masc.activa', c: 'mascota', t: 'interruptor', e: 'Mostrar mascota', def: true },
   { k: 'masc.personaje', c: 'mascota', t: 'lista', e: 'Personaje', def: 'gato', ops: [['gato', 'Mochi (gato)'], ['chica', 'Rexi'], ['chibi', 'Nubi'], ['chad', 'Chad'], ['panico', 'Pánico'], ['sandio', 'Sandío']] },
   { k: 'masc.tamano', c: 'mascota', t: 'deslizador', e: 'Tamaño', def: 3, min: 2, max: 5, paso: 1, u: '×' },
   { k: 'masc.consejos', c: 'mascota', t: 'deslizador', e: 'Consejos cada', def: 240, min: 60, max: 900, paso: 30, u: ' s' },
+  { k: 'masc.reacciones', c: 'mascota', t: 'interruptor', e: 'Reaccionar a lo que pasa', d: 'Celebra, se preocupa si algo falla y te saluda al volver de un juego.', def: true },
+  { k: 'masc.apartarse', c: 'mascota', t: 'interruptor', e: 'Apartarse de los botones', d: 'Si tapa un botón, camina a otro lado o se vuelve transparente.', def: true },
   { k: 'masc.fisica', c: 'mascota', t: 'interruptor', e: 'Física al arrastrarla', def: true },
   // atajos
   { k: 'at.paleta', c: 'atajos', t: 'tecla', e: 'Buscar comandos', def: 'Ctrl+K' },
   { k: 'at.modMenu', c: 'atajos', t: 'tecla', e: 'Abrir mod menu en el juego', def: 'Insert' },
   { k: 'at.ajustes', c: 'atajos', t: 'tecla', e: 'Abrir ajustes', def: 'Ctrl+,' },
   { k: 'at.perfil', c: 'atajos', t: 'tecla', e: 'Cambiar de perfil', def: 'Ctrl+Shift+P' },
-  { k: 'at.captura', c: 'atajos', t: 'tecla', e: 'Traducir lo que hay en pantalla', def: 'Ctrl+Shift+T' },
   // datos
   { k: 'dt.exportar', c: 'datos', t: 'boton', e: 'Exportar ajustes', d: 'Guarda tus ajustes en un archivo para pasarlos a otro PC.', txt: 'Exportar', accion: 'exportar' },
   { k: 'dt.importar', c: 'datos', t: 'boton', e: 'Importar ajustes', txt: 'Importar…', accion: 'importar' },
   { k: 'dt.restablecer', c: 'datos', t: 'boton', e: 'Restablecer todos los ajustes', d: 'No borra tu perfil, tus juegos ni tus traducciones.', txt: 'Restablecer…', accion: 'restablecer', peligro: true },
-  { k: 'dt.estadisticas', c: 'datos', t: 'interruptor', e: 'Guardar estadísticas de juego', d: 'Solo en este PC. Nada sale de tu computador.', def: true },
+  { k: 'dt.estadisticas', c: 'datos', t: 'interruptor', e: 'Contar logros y totales', d: 'Solo en este PC. Nada sale de tu computador.', def: true },
 
   // idioma y región
   { k: 'idioma.app', c: 'idioma', t: 'lista', e: 'Idioma de REX', d: 'Menús, avisos y textos de la app.', def: 'es', ops: [['es', 'Español'], ['en', 'English'], ['pt', 'Português'], ['fr', 'Français'], ['de', 'Deutsch'], ['it', 'Italiano'], ['ja', '日本語'], ['ko', '한국어'], ['zh', '中文']] },
-  { k: 'idioma.preguntar', c: 'idioma', t: 'interruptor', e: 'Preguntar el idioma a cada perfil nuevo', d: 'Al crear un perfil, REX pregunta "¿Qué idioma hablas?".', def: true },
-  { k: 'idioma.voz', c: 'idioma', t: 'lista', e: 'Idioma de la voz', def: 'igual', ops: [['igual', 'El mismo de REX'], ['es', 'Español'], ['en', 'English'], ['pt', 'Português']] },
-  { k: 'idioma.traducirA', c: 'idioma', t: 'lista', e: 'Idioma al que traduzco tus juegos', def: 'igual', ops: [['igual', 'El mismo de REX'], ['es', 'Español'], ['en', 'English'], ['pt', 'Português'], ['fr', 'Français'], ['de', 'Deutsch']] },
   { k: 'idioma.hora', c: 'idioma', t: 'opciones', e: 'Formato de hora', def: '12', ops: [['12', '3:45 p. m.'], ['24', '15:45']] },
-  { k: 'idioma.fecha', c: 'idioma', t: 'opciones', e: 'Formato de fecha', def: 'dmy', ops: [['dmy', '15/12/2026'], ['mdy', '12/15/2026'], ['ymd', '2026-12-15']] },
-  { k: 'idioma.temperatura', c: 'idioma', t: 'opciones', e: 'Temperatura', def: 'c', ops: [['c', '°C'], ['f', '°F']] },
-  { k: 'idioma.numeros', c: 'idioma', t: 'opciones', e: 'Separador de miles', def: 'punto', ops: [['punto', '1.250'], ['coma', '1,250'], ['espacio', '1 250']] },
+  { k: 'idioma.temperatura', c: 'idioma', t: 'opciones', e: 'Temperatura', d: 'En la pantalla Monitor.', def: 'c', ops: [['c', '°C'], ['f', '°F']] },
   // apariencia (más)
   { k: 'ui.sombras', c: 'apariencia', t: 'deslizador', e: 'Sombras', d: 'Profundidad de las tarjetas y ventanas.', def: 100, min: 0, max: 200, paso: 10, u: '%' },
   { k: 'ui.bordes', c: 'apariencia', t: 'deslizador', e: 'Bordes de los paneles', def: 100, min: 0, max: 250, paso: 10, u: '%' },
@@ -148,14 +141,13 @@ const A = [
   { k: 'ui.desplazamiento', c: 'apariencia', t: 'interruptor', e: 'Desplazamiento suave', def: true },
   { k: 'ui.barraDesplazamiento', c: 'apariencia', t: 'opciones', e: 'Barras de desplazamiento', def: 'finas', ops: [['finas', 'Finas'], ['normales', 'Normales'], ['ocultas', 'Ocultas']] },
   // fondo (más)
-  { k: 'fondo.horario', c: 'fondo', t: 'interruptor', e: 'Cambiar el fondo según la hora', d: 'Uno más claro de día y uno más oscuro de noche.', def: false },
+  { k: 'fondo.horario', c: 'fondo', t: 'interruptor', e: 'Cambiar el fondo según la hora', d: 'Océano de día y Galaxia de noche.', def: false },
   { k: 'fondo.porPantalla', c: 'fondo', t: 'interruptor', e: 'Un fondo distinto en cada pantalla', d: 'Inicio, biblioteca, cheats y traducciones con su propio fondo.', def: false },
   { k: 'fondo.desenfoqueMenus', c: 'fondo', t: 'deslizador', e: 'Desenfocar el fondo al abrir menús', def: 0, min: 0, max: 20, paso: 1, u: ' px' },
   // animaciones (más)
   { k: 'anim.hover', c: 'animaciones', t: 'opciones', e: 'Efecto al pasar el cursor', def: 'levantar', ops: [['levantar', 'Levantar'], ['brillar', 'Brillar'], ['crecer', 'Crecer'], ['nada', 'Nada']] },
   { k: 'anim.cursorEstela', c: 'animaciones', t: 'interruptor', e: 'Estela de luz detrás del cursor', def: false },
   { k: 'anim.confeti', c: 'animaciones', t: 'interruptor', e: 'Confeti al terminar una traducción o un logro', def: true },
-  { k: 'anim.parallax', c: 'animaciones', t: 'deslizador', e: 'Profundidad (paralaje) de la interfaz', d: 'Los paneles se mueven un poco con el cursor, encima del fondo.', def: 0, min: 0, max: 100, paso: 10, u: '%' },
   // inicio
   { k: 'ini.abrirEn', c: 'inicio', t: 'opciones', e: 'Al abrir REX, ir a', def: 'inicio', ops: [['inicio', 'Inicio'], ['biblioteca', 'Biblioteca'], ['ultimo', 'Último juego']] },
   { k: 'ini.saludo', c: 'inicio', t: 'interruptor', e: 'Saludo según la hora', d: '"Buenos días", "Buenas tardes"…', def: true },
@@ -165,7 +157,6 @@ const A = [
   { k: 'ini.estadisticas', c: 'inicio', t: 'interruptor', e: 'Resumen de la semana', d: 'Horas jugadas, líneas traducidas y logros.', def: true },
   { k: 'ini.banner', c: 'inicio', t: 'interruptor', e: 'Banner del juego detrás de "Seguir jugando"', def: true },
   // monitoreo
-  { k: 'mon.activo', c: 'monitor', t: 'interruptor', e: 'Mostrar uso del PC en REX', d: 'CPU, RAM, GPU y temperaturas.', def: true },
   { k: 'mon.intervalo', c: 'monitor', t: 'opciones', e: 'Actualizar cada', def: 1, ops: [[0.5, '0,5 s'], [1, '1 s'], [2, '2 s'], [5, '5 s']] },
   { k: 'mon.overlay', c: 'monitor', t: 'interruptor', e: 'Mini panel encima del juego', d: 'FPS, CPU, GPU y más mientras juegas, como el de Steam. Es una ventanita nativa (sin navegador): casi no gasta. En pantalla completa exclusiva no se ve: usa «ventana sin bordes».', def: false },
   { k: 'mon.posicion', c: 'monitor', t: 'opciones', e: 'Dónde va el mini panel', d: 'Esquinas, arriba o abajo al centro, o en un lado (en columna).', def: 'si', ops: [['si', '↖'], ['sc', '↑'], ['sd', '↗'], ['ci', '←'], ['cd', '→'], ['ii', '↙'], ['ic', '↓'], ['id', '↘']] },
@@ -192,7 +183,6 @@ const A = [
   { k: 'not.actualizaciones', c: 'notif', t: 'interruptor', e: 'Avisar de versiones nuevas de REX', def: true },
   // cheats
   { k: 'ch.confirmar', c: 'cheats', t: 'interruptor', e: 'Confirmar antes de aplicar un cheat', def: true },
-  { k: 'ch.copia', c: 'cheats', t: 'interruptor', e: 'Copia .bak antes de editar una partida', d: 'Siempre recomendado.', def: true },
   { k: 'ch.opacidad', c: 'cheats', t: 'deslizador', e: 'Transparencia del mod menu', def: 85, min: 40, max: 100, paso: 5, u: '%' },
   { k: 'ch.tamano', c: 'cheats', t: 'deslizador', e: 'Tamaño del mod menu', def: 100, min: 70, max: 150, paso: 10, u: '%' },
   { k: 'ch.posicion', c: 'cheats', t: 'opciones', e: 'Posición del mod menu', def: 'izq', ops: [['izq', 'Izquierda'], ['centro', 'Centro'], ['der', 'Derecha']] },
@@ -207,16 +197,13 @@ const A = [
   { k: 'acc.tooltips', c: 'acces', t: 'deslizador', e: 'Espera antes de mostrar ayudas', def: 350, min: 0, max: 1500, paso: 50, u: ' ms' },
   { k: 'acc.mando', c: 'acces', t: 'interruptor', e: 'Usar REX con mando', d: 'Moverse con la cruceta y aceptar con A.', def: true },
   // avanzado
-  { k: 'av.canal', c: 'avanzado', t: 'opciones', e: 'Canal de actualizaciones', def: 'estable', ops: [['estable', 'Estable'], ['beta', 'Beta']] },
-  { k: 'av.registro', c: 'avanzado', t: 'opciones', e: 'Registro de errores', d: 'Ayuda a encontrar fallos. Se guarda solo en tu PC.', def: 'normal', ops: [['no', 'Apagado'], ['normal', 'Normal'], ['detallado', 'Detallado']] },
   { k: 'av.carpeta', c: 'avanzado', t: 'boton', e: 'Carpeta de datos de REX', txt: 'Abrir carpeta', accion: 'abrirDatos' },
-  { k: 'av.cache', c: 'avanzado', t: 'boton', e: 'Limpiar caché', d: 'Borra portadas descargadas y archivos temporales. No toca tus datos.', txt: 'Limpiar', accion: 'limpiarCache' },
-  { k: 'av.desarrollador', c: 'avanzado', t: 'interruptor', e: 'Modo desarrollador', d: 'Muestra herramientas y detalles técnicos.', def: false },
+  { k: 'av.arranque', c: 'avanzado', t: 'info', e: 'Cuánto tarda en abrir', d: 'Las últimas veces que abriste REX en este equipo.', html: '<p class="rxa-nota" data-rxa-arranque></p>' },
+  { k: 'av.cache', c: 'avanzado', t: 'boton', e: 'Limpieza de REX', d: 'Mira cuánto ocupa lo que REX guarda y elige qué borrar.', txt: 'Ver', accion: 'limpiarCache' },
   { k: 'av.inicioWindows', c: 'avanzado', t: 'interruptor', e: 'Abrir REX al encender el PC', d: 'Puedes quitarlo aquí o en el Administrador de tareas → Inicio.', def: false },
   { k: 'av.bandeja', c: 'avanzado', t: 'interruptor', e: 'Al cerrar, dejar REX junto al reloj', d: 'Sigue funcionando en segundo plano.', def: false },
   // acerca
   { k: 'ac.version', c: 'acerca', t: 'info', e: 'Versión', html: '<p class="rxa-nota" data-rxa-version></p>' },
-  { k: 'ac.actualizar', c: 'acerca', t: 'interruptor', e: 'Buscar actualizaciones al iniciar', def: true },
   { k: 'ac.novedades', c: 'acerca', t: 'boton', e: 'Novedades de esta versión', txt: 'Ver novedades', accion: 'novedades' },
   { k: 'ac.problema', c: 'acerca', t: 'boton', e: 'Algo no funciona', d: 'Arma un informe para pedir ayuda, sin tu nombre ni claves. Lo ves antes y no se envía solo.', txt: 'Armar informe', accion: 'problema' }
 ];
@@ -230,7 +217,7 @@ function tr(a, l) { const d = dic(l), x = d && d[a.k];
   if (x) { if (x[0]) o.e = x[0]; if (x[1] != null) o.d = x[1]; if (x[2] && a.ops) o.ops = a.ops.map((op, i) => Array.isArray(op) ? [op[0], x[2][i] || op[1]] : op); if (x[3]) o.txt = x[3]; if (x[4]) o.html = x[4]; }
   return o; }
 // Ajustes que aún no hacen nada: no se muestran hasta que funcionen (mejorador v0.36).
-const PENDIENTES = new Set('ui.barraTitulo fondo.segunJuego anim.chispas bt.vista son.hover voz.avisos voz.pais jg.portadaAuto jg.portadaPropia jg.forma jg.acelerador tr.idioma tr.motor tr.copia masc.tamano masc.consejos masc.fisica at.modMenu at.captura dt.estadisticas idioma.preguntar idioma.voz idioma.traducirA idioma.fecha idioma.temperatura idioma.numeros fondo.horario fondo.porPantalla anim.cursorEstela anim.confeti anim.parallax ini.consejos ini.estadisticas mon.activo mon.intervalo not.windows not.sonido not.noMolestar not.posicion not.actualizaciones ch.confirmar ch.copia ch.opacidad ch.tamano ch.posicion ch.pausar ch.favoritos acc.subtitulos acc.mando av.canal av.registro av.carpeta av.cache av.desarrollador ac.actualizar'.split(' '));
+const PENDIENTES = new Set('at.modMenu ini.consejos ini.estadisticas ch.opacidad ch.tamano ch.posicion ch.pausar ch.favoritos acc.mando'.split(' '));
 A.forEach(a => { if (PENDIENTES.has(a.k)) a.oculto = true; });
 const DEF = {}; A.forEach(a => { if ('def' in a) DEF[a.k] = a.def; });
 const VISUALES = A.filter(a => a.vis).map(a => a.k);
@@ -294,7 +281,7 @@ function aplicar(v, ctx) {
   if (RI && RI.actual !== h.lang) { if (RI.IDIOMAS && !RI.IDIOMAS.some(x => x[0] === h.lang)) RI.IDIOMAS.push([h.lang, h.lang, '']); RI.poner(h.lang); }
   daltonismo(v['acc.daltonismo']);
   // Bienvenida (rex-bienvenida.js): se guarda aparte para la próxima vez que abra REX, antes de cargar los ajustes.
-  const bv = { duracion: v['anim.intro'] === 'corta' ? 'corta' : 'completa', salida: v['anim.introSalida'] || 'hundir', mostrar: v['anim.intro'] !== 'nunca' };
+  const bv = { duracion: v['anim.intro'] === 'corta' ? 'corta' : 'completa', salida: v['anim.introSalida'] || 'hundir', mostrar: v['anim.intro'] !== 'nunca' && v['anim.arranque'] !== 'directo', directo: v['anim.arranque'] === 'directo', chispas: v['anim.chispas'] !== false };
   if (root.RexBienvenida) Object.assign(root.RexBienvenida.config, { duracion: bv.duracion, salida: bv.salida });
   try { localStorage.setItem('rex.bienvenida', JSON.stringify(bv)); } catch (e) {}
   if (root.RexInicio && root.RexInicio.config) Object.assign(root.RexInicio.config, { saludo: !!v['ini.saludo'], seguir: !!v['ini.seguir'], recientes: +v['ini.recientes'], banner: !!v['ini.banner'] });
@@ -305,7 +292,7 @@ function aplicar(v, ctx) {
     magnetico: v['anim.magnetico'] / 100, onda: !!v['anim.onda'], entrada: !!v['anim.entrada'], velocidad: v['anim.velocidad'] / 100 });
   const f = c.fondo;
   if (f && f.ajustes) {
-    if (v['fondo.id'] && f.info && f.info().fondo !== v['fondo.id'] && v['fondo.id'] !== 'imagen') f.cambiar(v['fondo.id']);
+    if (v['fondo.id'] && f.info && f.info().fondo !== v['fondo.id'] && v['fondo.id'] !== 'imagen' && !root.RexVivos?.fondoAuto()) f.cambiar(v['fondo.id']);
     f.ajustes(Object.assign(aFondo(v), { fundido: v['fondo.fundido'] }));
     Object.keys(v.porFondo || {}).forEach(id => f.ajustes(aFondo(Object.assign({}, v, v.porFondo[id])), id));
     if (f.velocidad) f.velocidad(v['fondo.velocidad'] / 100);
@@ -456,6 +443,14 @@ function moverPildora(seg, animar) {
   Object.assign(i.style, nuevo);
 }
 
+// Tiempos de arranque que guarda integracion.js («rex.arranque»: [{ v, ms, lento }], el más nuevo al final).
+function textoArranque() {
+  let l = []; try { l = JSON.parse(localStorage.getItem('rex.arranque') || '[]'); } catch (e) {}
+  if (!l.length) return '—';
+  const s = ms => (ms / 1000).toFixed(1).replace('.', ',') + ' s', u = l[l.length - 1];
+  return `${s(u.ms)} · ⌀ ${s(l.reduce((t, x) => t + x.ms, 0) / l.length)} (${l.length})` + (u.lento ? ` · ${u.lento[0]}: ${s(u.lento[1])}` : '');
+}
+
 /* ---------- pantalla ---------- */
 function montar(el, op) {
   css();
@@ -480,6 +475,7 @@ function montar(el, op) {
   function valorVisible(k) { if (k === 'fondo.id') return idF(); const pf = v['fondo.soloEste'] && VISUALES.includes(k) && v.porFondo[idF()]; return pf && k in pf ? pf[k] : v[k]; }
   (o.embebido ? el : document.body).append(raiz);
   const ver = raiz.querySelector('[data-rxa-version]'); if (ver) ver.textContent = 'REX ' + (o.version || '') + ' · ' + U(L, 'version') + ' ' + api.version;
+  const arr = raiz.querySelector('[data-rxa-arranque]'); if (arr) arr.textContent = textoArranque();
   if (!o.embebido && !o._sinEntrada) { raiz.classList.add('ent'); setTimeout(() => raiz.classList.remove('ent'), 700); }
 
   function marcar() {
@@ -542,6 +538,8 @@ function montar(el, op) {
   async function accion(n, btn) {
     if (o.acciones[n]) return o.acciones[n](v, btn);
     if (n === 'fpsPermiso') return root.RexEscritorio?.fpsPermiso(btn);
+    if (n === 'abrirDatos') return (root.rexInvoke || root.__TAURI__?.core.invoke)?.('abrir_datos').catch(e => toast(String(e)));
+    if (n === 'limpiarCache') { cerrar(); return root.RexLimpieza?.abrir(); }
     if (n === 'problema') return window.RexAyuda?.abrir();
     if (n === 'novedades' && root.RexActualizaciones) { cerrar(); return root.RexActualizaciones.abrir(); }
     if (n === 'exportar') { const b = new Blob([JSON.stringify({ rex: 'ajustes', version: 1, valores: v }, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'REX_ajustes.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast(U(L, 'exportados')); }

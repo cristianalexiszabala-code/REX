@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-abrir-datos"
+description = "Enables the abrir_datos command without any pre-configured scope."
+commands.allow = ["abrir_datos"]
+
+[[permission]]
+identifier = "deny-abrir-datos"
+description = "Denies the abrir_datos command without any pre-configured scope."
+commands.deny = ["abrir_datos"]

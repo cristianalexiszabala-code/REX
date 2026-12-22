@@ -12,6 +12,29 @@ fn mostrar(app: &AppHandle) {
     }
 }
 
+static AVISOS_WINDOWS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// ¿Ajustes › Notificaciones deja mandar avisos de Windows?
+pub fn avisos_windows() -> bool {
+    AVISOS_WINDOWS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Opciones de Ajustes que usa el núcleo: avisos de Windows y cada cuánto mide el monitor.
+#[tauri::command]
+pub fn ajustes_nucleo(avisos_windows: bool, monitor_ms: u64) {
+    AVISOS_WINDOWS.store(avisos_windows, std::sync::atomic::Ordering::Relaxed);
+    crate::monitor::intervalo(monitor_ms);
+}
+
+/// Abre la carpeta de datos de REX en el explorador de archivos.
+#[tauri::command]
+pub fn abrir_datos(app: AppHandle) -> Result<(), String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let programa = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    std::process::Command::new(programa).arg(dir).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// Icono junto al reloj con «Abrir REX» y «Salir». `activar=false` lo quita.
 /// Sin `async`: Tauri lo corre en el hilo principal, que es donde se crean los iconos.
 #[tauri::command]
