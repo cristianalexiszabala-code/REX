@@ -43,7 +43,7 @@ rvpacker-txt-rs-lib = { version = "20", default-features = false }
 # (MOTORES no es Send), así que allí se usa gemmology (SIMD) + mmap sin lean-embed.
 fxtranslate = { version = "0.5", default-features = false, features = ["net", "threads", "gemmology", "mmap"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
-tokio = { version = "1", features = ["time", "macros", "net", "sync", "rt-multi-thread", "process"] }
+tokio = { version = "1", features = ["time", "macros", "net", "sync", "rt-multi-thread", "process", "fs"] }
 # Puente con el teléfono (REX para Android)
 axum = "0.8"
 tokio-stream = { version = "0.1", features = ["sync"] }

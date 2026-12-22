@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mando-permitir"
+description = "Enables the mando_permitir command without any pre-configured scope."
+commands.allow = ["mando_permitir"]
+
+[[permission]]
+identifier = "deny-mando-permitir"
+description = "Denies the mando_permitir command without any pre-configured scope."
+commands.deny = ["mando_permitir"]

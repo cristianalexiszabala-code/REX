@@ -28,6 +28,8 @@ mod foco;
 mod modo_juego;
 mod historial;
 mod identificar;
+mod intercambio;
+mod intercambio_pc;
 mod que_falta;
 mod modmenu;
 mod memoria;
@@ -135,6 +137,8 @@ pub fn run() {
             puente_rex::streaming_clientes,
             puente_rex::streaming_quitar_cliente,
             puente_rex::puente_nuevo_pin,
+            intercambio_pc::puente_juego_responder,
+            intercambio_pc::puente_ofrecer_juego,
             puente_rex::puente_olvidar,
             puente_rex::puente_olvidar_todos,
             puente_rex::streaming_aprobar_pin,

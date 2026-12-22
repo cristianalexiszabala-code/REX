@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-monitor-fps-estado"
+description = "Enables the monitor_fps_estado command without any pre-configured scope."
+commands.allow = ["monitor_fps_estado"]
+
+[[permission]]
+identifier = "deny-monitor-fps-estado"
+description = "Denies the monitor_fps_estado command without any pre-configured scope."
+commands.deny = ["monitor_fps_estado"]

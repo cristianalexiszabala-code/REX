@@ -19,7 +19,7 @@
 
 use axum::{
     body::Body,
-    extract::{ConnectInfo, Path, Query, State},
+    extract::{ConnectInfo, DefaultBodyLimit, Path, Query, State},
     http::{header, HeaderMap, HeaderValue, Method, StatusCode},
     response::{
         sse::{Event, KeepAlive, Sse},
@@ -92,6 +92,11 @@ pub const PERMITIDOS: &[&str] = &[
     "streaming_estado",
     // Solo PIDE emparejar Moonlight: el PC pregunta antes (revisión v6, P2).
     "streaming_pedir_pin",
+    // juegos y partidas entre PC y celular (intercambio_pc.rs). Recibir un juego se pregunta en el PC.
+    "inter_info",
+    "inter_partidas",
+    "inter_recibir_pedir",
+    "inter_recibir_fin",
 ];
 
 /// Tiempos de seguridad.
@@ -235,6 +240,11 @@ impl Puente {
         let _ = self.eventos.send((nombre.to_string(), datos));
     }
 
+    /// Cuántos teléfonos están escuchando avisos ahora mismo.
+    pub fn escuchando(&self) -> usize {
+        self.eventos.receiver_count()
+    }
+
     pub fn dispositivos(&self) -> Vec<Dispositivo> {
         self.dispositivos.lock().unwrap().clone()
     }
@@ -300,6 +310,9 @@ impl Puente {
             .route("/api/emparejar", post(emparejar))
             .route("/api/llamar/{cmd}", post(llamar))
             .route("/api/portada/{id}", get(portada))
+            .route("/api/juego/{id}/archivo", get(archivo_juego))
+            .route("/api/partida/{id}", get(partida_leer).post(partida_poner).layer(DefaultBodyLimit::max(65 << 20)))
+            .route("/api/recibir/{token}", post(recibir).layer(DefaultBodyLimit::max(TROZO_MAX)))
             .route("/api/boleto", post(boleto))
             .route("/api/eventos", get(eventos))
             .route("/ollama/{*resto}", post(ollama).get(ollama))
@@ -528,6 +541,126 @@ async fn portada(
         .header(header::ETAG, etag)
         .body(Body::from(bytes))
         .unwrap()
+}
+
+/* ---------- juegos y partidas (v0.39) ---------- */
+
+/// Cada trozo de un juego que llega del celular (así, si se corta, se retoma desde el último).
+const TROZO_MAX: usize = 9 << 20;
+
+type Params = Query<HashMap<String, String>>;
+
+/// Manda un archivo con soporte de «seguir donde quedó» (Range).
+async fn mandar_archivo(p: &Arc<Puente>, cmd: &str, id: String, q: &HashMap<String, String>, h: HeaderMap) -> Response {
+    let r = q.get("r").cloned().unwrap_or_default();
+    let ruta = match (p.despacho)(cmd.into(), json!({ "id": id, "r": r })).await {
+        Ok(v) => v.as_str().unwrap_or("").to_string(),
+        Err(e) => return error(StatusCode::NOT_FOUND, &e),
+    };
+    let mut req = axum::http::Request::new(Body::empty());
+    if let Some(x) = h.get(header::RANGE) {
+        req.headers_mut().insert(header::RANGE, x.clone());
+    }
+    match tower_http::services::ServeFile::new_with_mime(&ruta, &"application/octet-stream".parse().unwrap()).try_call(req).await {
+        Ok(mut r) => {
+            // Nunca como página: el celular lo guarda, no lo abre.
+            r.headers_mut().insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+            r.headers_mut().insert(header::CONTENT_DISPOSITION, HeaderValue::from_static("attachment"));
+            r.into_response()
+        }
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+    }
+}
+
+async fn archivo_juego(State(p): Estado, ConnectInfo(ip): ConnectInfo<SocketAddr>, Path(id): Path<String>, Query(q): Params, h: HeaderMap) -> Response {
+    solo_local!(ip);
+    if !p.autorizado(llave_de(&h).as_deref()) {
+        return error(StatusCode::UNAUTHORIZED, "Este teléfono no está emparejado");
+    }
+    mandar_archivo(&p, "inter_ruta", id, &q, h).await
+}
+
+async fn partida_leer(State(p): Estado, ConnectInfo(ip): ConnectInfo<SocketAddr>, Path(id): Path<String>, Query(q): Params, h: HeaderMap) -> Response {
+    solo_local!(ip);
+    if !p.autorizado(llave_de(&h).as_deref()) {
+        return error(StatusCode::UNAUTHORIZED, "Este teléfono no está emparejado");
+    }
+    mandar_archivo(&p, "inter_partida_ruta", id, &q, h).await
+}
+
+async fn partida_poner(
+    State(p): Estado,
+    ConnectInfo(ip): ConnectInfo<SocketAddr>,
+    Path(id): Path<String>,
+    Query(q): Params,
+    h: HeaderMap,
+    cuerpo: axum::body::Bytes,
+) -> Response {
+    solo_local!(ip);
+    if !p.autorizado(llave_de(&h).as_deref()) {
+        return error(StatusCode::UNAUTHORIZED, "Este teléfono no está emparejado");
+    }
+    let n: String = azar(8).iter().map(|b| format!("{b:02x}")).collect();
+    let tmp = std::env::temp_dir().join(format!("rex_partida_{n}"));
+    if let Err(e) = tokio::fs::write(&tmp, &cuerpo).await {
+        return error(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
+    }
+    let m: u64 = q.get("m").and_then(|x| x.parse().ok()).unwrap_or(0);
+    let r = (p.despacho)("inter_partida_poner".into(), json!({ "id": id, "r": q.get("r"), "m": m, "tmp": tmp })).await;
+    let _ = tokio::fs::remove_file(&tmp).await;
+    match r {
+        Ok(v) => Json(json!({ "ok": v })).into_response(),
+        Err(e) => Json(json!({ "error": e })).into_response(),
+    }
+}
+
+/// Un trozo de un archivo de un juego que manda el celular: ?r=ruta&desde=0&total=…&m=fecha.
+/// Se escribe en «archivo.parte» y toma su nombre cuando está completo.
+async fn recibir(
+    State(p): Estado,
+    ConnectInfo(ip): ConnectInfo<SocketAddr>,
+    Path(token): Path<String>,
+    Query(q): Params,
+    h: HeaderMap,
+    cuerpo: axum::body::Bytes,
+) -> Response {
+    solo_local!(ip);
+    if !p.autorizado(llave_de(&h).as_deref()) {
+        return error(StatusCode::UNAUTHORIZED, "Este teléfono no está emparejado");
+    }
+    let num = |k: &str| q.get(k).and_then(|x| x.parse::<u64>().ok()).unwrap_or(0);
+    let (desde, total, m) = (num("desde"), num("total"), num("m"));
+    let ruta = match (p.despacho)("inter_recibir_ruta".into(), json!({ "token": token, "r": q.get("r") })).await {
+        Ok(v) => PathBuf::from(v.as_str().unwrap_or("")),
+        Err(e) => return Json(json!({ "error": e })).into_response(),
+    };
+    let r = tokio::task::spawn_blocking(move || -> Result<(), String> {
+        use std::io::Write;
+        let mut n = ruta.file_name().unwrap_or_default().to_os_string();
+        n.push(".parte");
+        let parte = ruta.with_file_name(n);
+        let espacio = |e: std::io::Error| format!("El PC no pudo guardar el archivo (¿sin espacio?): {e}");
+        let mut f = std::fs::OpenOptions::new().create(true).append(desde > 0).write(true).truncate(desde == 0).open(&parte).map_err(espacio)?;
+        let hay = f.metadata().map(|m| m.len()).unwrap_or(0);
+        if hay != desde || desde + cuerpo.len() as u64 > total {
+            return Err("SIGUE_DESDE_CERO".into());
+        }
+        f.write_all(&cuerpo).map_err(espacio)?;
+        if desde + cuerpo.len() as u64 == total {
+            if m > 0 {
+                let _ = f.set_modified(std::time::UNIX_EPOCH + Duration::from_millis(m));
+            }
+            drop(f);
+            std::fs::rename(&parte, &ruta).map_err(espacio)?;
+        }
+        Ok(())
+    })
+    .await
+    .unwrap_or_else(|e| Err(e.to_string()));
+    match r {
+        Ok(()) => Json(json!({ "ok": true })).into_response(),
+        Err(e) => Json(json!({ "error": e })).into_response(),
+    }
 }
 
 /// Boleto de un solo uso (60 s) para abrir los avisos en vivo sin poner la llave en la URL.

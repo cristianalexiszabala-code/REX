@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-puente-juego-responder"
+description = "Enables the puente_juego_responder command without any pre-configured scope."
+commands.allow = ["puente_juego_responder"]
+
+[[permission]]
+identifier = "deny-puente-juego-responder"
+description = "Denies the puente_juego_responder command without any pre-configured scope."
+commands.deny = ["puente_juego_responder"]

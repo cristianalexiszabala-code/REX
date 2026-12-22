@@ -1,0 +1,473 @@
+//! Pasar juegos y partidas entre el PC y el celular (v0.39). Este archivo lo usan los DOS:
+//! REX del PC (intercambio_pc.rs) y la app del celular (android/rex-movil, enlace.rs, con #[path]).
+//! Aquí solo hay reglas y archivos: qué se copia, dónde guarda cada motor y cómo se escribe una
+//! partida sin perder la anterior. Nada de red.
+//! Firmado: CAZU
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::fs;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Archivo {
+    /// Ruta relativa con «/».
+    pub r: String,
+    pub b: u64,
+    /// Última modificación (ms desde 1970).
+    pub m: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Partida {
+    pub r: String,
+    pub b: u64,
+    pub m: u64,
+    /// Firma del contenido (crc32 y tamaño): dice si cambió, no es de seguridad.
+    pub h: String,
+}
+
+pub fn ms(m: &fs::Metadata) -> u64 {
+    m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+pub fn poner_fecha(p: &Path, m: u64) {
+    if m > 0 {
+        if let Ok(f) = fs::OpenOptions::new().write(true).open(p) {
+            let _ = f.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_millis(m));
+        }
+    }
+}
+
+pub fn firma(b: &[u8]) -> String {
+    let mut c = flate2::Crc::new();
+    c.update(b);
+    format!("{:08x}-{}", c.sum(), b.len())
+}
+
+/// Ruta relativa segura en Windows y en Android: sin «..», unidades, nombres reservados ni flujos.
+pub fn ruta_ok(r: &str) -> bool {
+    !r.is_empty()
+        && r.len() < 1000
+        && r.split('/').all(|p| {
+            let base = p.split('.').next().unwrap_or("").trim_end().to_ascii_lowercase();
+            let reservado = matches!(base.as_str(), "con" | "prn" | "aux" | "nul")
+                || (base.len() == 4 && (base.starts_with("com") || base.starts_with("lpt")) && base.ends_with(|c: char| c.is_ascii_digit()));
+            !p.is_empty()
+                && p != "."
+                && p != ".."
+                && !p.ends_with(['.', ' '])
+                && !p.contains(|c: char| c.is_control() || matches!(c, '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+                && !reservado
+        })
+}
+
+/// Archivos de NW.js/Python para Windows que no sirven en Android (solo junto al .exe).
+pub fn sobra(relativa: &Path) -> bool {
+    let partes: Vec<String> = relativa.components().map(|c| c.as_os_str().to_string_lossy().to_lowercase()).collect();
+    match partes.as_slice() {
+        // Ren'Py: lib/ trae Python para Windows/Linux/Mac (cientos de MB); en el teléfono va el de Ren'Py Web.
+        [primera, segunda, ..] if primera == "lib" && ["py2-", "py3-", "python", "windows-", "linux-", "darwin-", "mac-"].iter().any(|x| segunda.starts_with(x)) => true,
+        [primera, ..] if partes.len() > 1 => matches!(primera.as_str(), "locales" | "swiftshader"),
+        // EasyRPG lee RPG_RT.exe para saber si es 2000 o 2003 (y su fuente): se queda.
+        [archivo] if archivo == "rpg_rt.exe" => false,
+        [archivo] => {
+            let ext = archivo.rsplit('.').next().unwrap_or("");
+            matches!(ext, "exe" | "dll" | "pak" | "bin" | "nexe")
+                || archivo == "icudtl.dat"
+                || archivo == "credits.html"
+        }
+        _ => false,
+    }
+}
+
+/// Programas de Windows: el PC nunca los recibe del celular (la única excepción es RPG_RT.exe,
+/// que ES el juego en RPG Maker 2000/2003, y se avisa en la pregunta).
+pub fn es_programa(r: &str) -> bool {
+    let baja = r.to_ascii_lowercase();
+    if baja == "rpg_rt.exe" {
+        return false;
+    }
+    matches!(
+        baja.rsplit('.').next().unwrap_or(""),
+        "exe" | "dll" | "com" | "scr" | "msi" | "msix" | "bat" | "cmd" | "ps1" | "psm1" | "vbs" | "vbe" | "jse" | "wsf" | "wsh" | "hta" | "lnk" | "url" | "reg" | "cpl" | "sys" | "node" | "pif" | "jar" | "scf" | "inf" | "ocx"
+    )
+}
+
+/// Cosas de REX o del celular que no son parte del juego.
+fn de_rex(r: &str) -> bool {
+    let b = r.to_ascii_lowercase();
+    b.split('/').any(|p| p == "rex_copias" || p == ".rex_renpy" || p.starts_with(".rex")) || b.ends_with(".rextmp") || b.ends_with(".parte") || b.ends_with("save.bak")
+}
+
+/// Motor (con los mismos nombres que usa el celular) y la carpeta web dentro del juego ("" o "www").
+pub fn motor(raiz: &Path) -> Option<(&'static str, &'static str)> {
+    let hay = |p: &str| raiz.join(p).exists();
+    let lista = |d: PathBuf| -> Vec<String> { fs::read_dir(d).map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().to_lowercase()).collect()).unwrap_or_default() };
+    let arriba = lista(raiz.to_path_buf());
+    let datos = lista(raiz.join("Data"));
+    let ext = |e: &str| arriba.iter().chain(&datos).any(|n| n.ends_with(e));
+    if hay("js/rmmz_core.js") {
+        return Some(("rpgmaker-mz", ""));
+    }
+    if hay("www/js/rpg_core.js") {
+        return Some(("rpgmaker-mv", "www"));
+    }
+    if hay("js/rpg_core.js") {
+        return Some(("rpgmaker-mv", ""));
+    }
+    if hay("tyrano") && hay("index.html") {
+        return Some(("tyrano", ""));
+    }
+    if arriba.iter().any(|n| n == "rpg_rt.ldb") {
+        return Some(("rpgmaker-2k", ""));
+    }
+    if ext(".rgss3a") || ext(".rvdata2") {
+        return Some(("rpgmaker-vxace", ""));
+    }
+    if ext(".rgss2a") || ext(".rvdata") {
+        return Some(("rpgmaker-vx", ""));
+    }
+    if ext(".rgssad") || ext(".rxdata") {
+        return Some(("rpgmaker-xp", ""));
+    }
+    if hay("game") && (hay("renpy") || lista(raiz.join("game")).iter().any(|n| n.ends_with(".rpa") || n.ends_with(".rpyc"))) {
+        return Some(("renpy", ""));
+    }
+    if hay("index.html") {
+        return Some(("html", ""));
+    }
+    hay("www/index.html").then_some(("html", "www"))
+}
+
+fn recorrer(base: &Path, d: &Path, f: &mut dyn FnMut(String, &Path, &fs::Metadata)) {
+    let Ok(rd) = fs::read_dir(d) else { return };
+    let mut v: Vec<_> = rd.flatten().collect();
+    v.sort_by_key(|e| e.file_name());
+    for e in v {
+        // Sin seguir enlaces: no se sale de la carpeta del juego.
+        let Ok(t) = e.file_type() else { continue };
+        let p = e.path();
+        if t.is_dir() {
+            recorrer(base, &p, f);
+        } else if t.is_file() {
+            if let (Ok(r), Ok(m)) = (p.strip_prefix(base), e.metadata()) {
+                f(r.to_string_lossy().replace('\\', "/"), &p, &m);
+            }
+        }
+    }
+}
+
+/// ¿Este archivo del juego viaja al otro equipo? (las partidas van aparte, con su propia lógica)
+pub fn viaja(motor: &str, web: &str, r: &str) -> bool {
+    let en_web = if web.is_empty() { Some(r) } else { r.strip_prefix(web).and_then(|x| x.strip_prefix('/')) };
+    ruta_ok(r) && !sobra(Path::new(r)) && !es_programa(r) && !de_rex(r) && !en_web.is_some_and(|x| es_partida(motor, x) || es_global(x) || es_config(x))
+}
+
+/// Archivos del juego que se copian al otro equipo.
+pub fn listar_juego(raiz: &Path, motor: &str, web: &str) -> Vec<Archivo> {
+    let mut v = vec![];
+    recorrer(raiz, raiz, &mut |r, _, m| {
+        if viaja(motor, web, &r) {
+            v.push(Archivo { r, b: m.len(), m: ms(m) });
+        }
+    });
+    v
+}
+
+/* ---------- partidas ---------- */
+
+fn es_config(r: &str) -> bool {
+    matches!(r.to_ascii_lowercase().as_str(), "save/config.rpgsave" | "save/config.rmmzsave")
+}
+
+/// Índice de partidas de MV/MZ: se mezcla casilla por casilla, nunca se pisa entero.
+pub fn es_global(r: &str) -> bool {
+    matches!(r, "save/global.rpgsave" | "save/global.rmmzsave")
+}
+
+/// ¿Es una partida de este motor? `r` es relativa a la carpeta web del juego.
+pub fn es_partida(motor: &str, r: &str) -> bool {
+    if !ruta_ok(r) {
+        return false;
+    }
+    let baja = r.to_ascii_lowercase();
+    let arriba = !r.contains('/');
+    match motor {
+        "rpgmaker-mv" | "rpgmaker-mz" => {
+            let ext = if motor.ends_with("mv") { ".rpgsave" } else { ".rmmzsave" };
+            r.strip_prefix("save/").is_some_and(|n| !n.contains('/') && !n.starts_with('.') && n.ends_with(ext)) && !es_global(r) && !es_config(r)
+        }
+        "rpgmaker-2k" => arriba && baja.len() == 10 && baja.starts_with("save") && baja.ends_with(".lsd") && baja[4..6].bytes().all(|c| c.is_ascii_digit()),
+        "rpgmaker-xp" | "rpgmaker-vx" | "rpgmaker-vxace" => {
+            let ext = match motor {
+                "rpgmaker-xp" => ".rxdata",
+                "rpgmaker-vx" => ".rvdata",
+                _ => ".rvdata2",
+            };
+            arriba && baja.starts_with("save") && baja.ends_with(ext)
+        }
+        "renpy" => r.strip_prefix("game/saves/").is_some_and(|n| !n.contains('/') && n.ends_with(".save")),
+        "tyrano" => arriba && baja.ends_with(".sav"),
+        _ => false,
+    }
+}
+
+/// Carpeta (relativa a la web) donde ese motor deja sus partidas.
+pub fn carpeta_partidas(motor: &str) -> Option<&'static str> {
+    match motor {
+        "rpgmaker-mv" | "rpgmaker-mz" => Some("save/"),
+        "renpy" => Some("game/saves/"),
+        "rpgmaker-2k" | "rpgmaker-xp" | "rpgmaker-vx" | "rpgmaker-vxace" | "tyrano" => Some(""),
+        _ => None,
+    }
+}
+
+pub fn partidas(web: &Path, motor: &str) -> Vec<Partida> {
+    let Some(c) = carpeta_partidas(motor) else { return vec![] };
+    let mut v: Vec<Partida> = fs::read_dir(web.join(c))
+        .map(|d| {
+            d.flatten()
+                .filter_map(|e| {
+                    let r = format!("{c}{}", e.file_name().to_string_lossy());
+                    if !e.file_type().ok()?.is_file() || !es_partida(motor, &r) {
+                        return None;
+                    }
+                    let m = e.metadata().ok()?;
+                    let b = fs::read(e.path()).ok()?;
+                    Some(Partida { r, b: b.len() as u64, m: ms(&m), h: firma(&b) })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    v.sort_by(|a, b| a.r.cmp(&b.r));
+    v
+}
+
+/// Tope de una partida (las de Ren'Py con capturas pesan 1-5 MB).
+pub const PARTIDA_MAX: usize = 64 << 20;
+
+/// Escribe una partida: copia de la anterior en rex_copias/, archivo temporal y cambio de nombre.
+/// Devuelve la firma de lo que quedó escrito.
+pub fn poner_partida(web: &Path, motor: &str, r: &str, datos: &[u8], fecha: u64) -> Result<String, String> {
+    if !es_partida(motor, r) && !(es_global(r) && motor.starts_with("rpgmaker-m")) {
+        return Err("Ese archivo no es una partida de este juego".into());
+    }
+    if datos.is_empty() || datos.len() > PARTIDA_MAX {
+        return Err("La partida llegó vacía o es demasiado grande".into());
+    }
+    // Windows no distingue mayúsculas y Android sí: si ya está «save01.lsd», se escribe sobre esa.
+    let mut p = web.join(r);
+    let dir = p.parent().ok_or("Ruta no válida")?.to_path_buf();
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    if !p.exists() {
+        let nombre = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        if let Some(e) = fs::read_dir(&dir).ok().and_then(|d| d.flatten().find(|e| e.file_name().to_string_lossy().to_lowercase() == nombre)) {
+            p = e.path();
+        }
+    }
+    let anterior = fs::read(&p).ok();
+    let propio;
+    let datos = if motor == "tyrano" {
+        propio = con_llave_tyrano(datos, anterior.as_deref());
+        &propio[..]
+    } else {
+        datos
+    };
+    if let Some(a) = &anterior {
+        if a == datos {
+            return Ok(firma(datos));
+        }
+        copia(&dir, &p, a)?;
+    }
+    let tmp = p.with_extension("rextmp");
+    fs::write(&tmp, datos).map_err(|e| format!("No pude escribir la partida: {e}"))?;
+    poner_fecha(&tmp, fecha);
+    if let Err(e) = fs::rename(&tmp, &p) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("No pude escribir la partida (¿el juego está abierto?): {e}"));
+    }
+    Ok(firma(datos))
+}
+
+/// Mismo sitio y nombre que las copias de los trucos (cheats/rpgmaker.rs): «Deshacer último» las encuentra.
+fn copia(dir: &Path, p: &Path, datos: &[u8]) -> Result<(), String> {
+    let d = dir.join("rex_copias");
+    fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    let nombre = p.file_name().unwrap_or_default().to_string_lossy().to_string();
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    fs::write(d.join(format!("{nombre}.{t:013}000.bak")), datos).map_err(|e| format!("No pude hacer la copia de seguridad: {e}"))?;
+    // Las 30 más nuevas (el nombre lleva la hora).
+    let pre = format!("{nombre}.");
+    let mut v: Vec<PathBuf> = fs::read_dir(&d).map(|x| x.flatten().map(|e| e.path()).filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&pre))).collect()).unwrap_or_default();
+    v.sort();
+    for viejo in v.iter().take(v.len().saturating_sub(30)) {
+        let _ = fs::remove_file(viejo);
+    }
+    Ok(())
+}
+
+/// Tyrano en el PC mira que la partida lleve la llave de ESE equipo ("hash"); si no, avisa que está
+/// alterada y no arranca. Se conserva la llave de la partida que ya había.
+fn con_llave_tyrano(nuevo: &[u8], anterior: Option<&[u8]>) -> Vec<u8> {
+    const M: &str = "%22hash%22%3A%22";
+    let busca = |t: &str| {
+        let i = t.rfind(M)? + M.len();
+        let f = t[i..].find("%22")? + i;
+        t[i..f].bytes().all(|c| c.is_ascii_alphanumeric()).then_some((i, f))
+    };
+    let (Ok(n), Some(Ok(a))) = (std::str::from_utf8(nuevo), anterior.map(std::str::from_utf8)) else { return nuevo.to_vec() };
+    match (busca(n), busca(a)) {
+        (Some((i, f)), Some((x, y))) => format!("{}{}{}", &n[..i], &a[x..y], &n[f..]).into_bytes(),
+        _ => nuevo.to_vec(),
+    }
+}
+
+/// Copia en `destino` las casillas `cuales` del índice de MV/MZ de `origen`.
+pub fn mezclar_global(destino: &mut Value, origen: &Value, cuales: &[usize]) {
+    if !destino.is_array() {
+        *destino = Value::Array(vec![]);
+    }
+    let d = destino.as_array_mut().unwrap();
+    for &i in cuales {
+        let Some(x) = origen.get(i).filter(|x| !x.is_null()) else { continue };
+        if d.len() <= i {
+            d.resize(i + 1, Value::Null);
+        }
+        d[i] = x.clone();
+    }
+}
+
+/// Casilla de «save/file3.rpgsave» → 3.
+pub fn casilla(r: &str) -> Option<usize> {
+    r.strip_prefix("save/file")?.split('.').next()?.parse().ok().filter(|n| *n < 10_000)
+}
+
+/* ---------- comparar los dos lados ---------- */
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Estado {
+    Igual,
+    /// Está más avanzada en el PC.
+    Traer,
+    /// Está más avanzada en el celular.
+    Llevar,
+    /// Cambió en los dos desde la última vez.
+    Choque,
+}
+
+/// `base` = firmas (celular, PC) de la última vez que quedaron iguales.
+pub fn comparar(cel: Option<&str>, pc: Option<&str>, base: Option<&(String, String)>) -> Estado {
+    match (cel, pc) {
+        (Some(c), Some(p)) if c == p => Estado::Igual,
+        (Some(c), Some(p)) => match base {
+            Some((bc, bp)) if bc == c && bp == p => Estado::Igual,
+            Some((bc, _)) if bc == c => Estado::Traer,
+            Some((_, bp)) if bp == p => Estado::Llevar,
+            _ => Estado::Choque,
+        },
+        (None, Some(_)) => Estado::Traer,
+        (Some(_), None) => Estado::Llevar,
+        (None, None) => Estado::Igual,
+    }
+}
+
+/// Para emparejar por nombre: «Price for Freedom!» = «price_for freedom».
+#[allow(dead_code)]
+pub fn nombre_simple(n: &str) -> String {
+    n.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// Lee hasta `max` bytes de un archivo.
+#[allow(dead_code)]
+pub fn leer_tope(p: &Path, max: usize) -> Result<Vec<u8>, String> {
+    let mut v = vec![];
+    fs::File::open(p).map_err(|e| e.to_string())?.take(max as u64).read_to_end(&mut v).map_err(|e| e.to_string())?;
+    Ok(v)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn tmp(n: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rex_inter_{n}_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+    fn pon(d: &Path, r: &str, b: &[u8]) {
+        let p = d.join(r);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, b).unwrap();
+    }
+
+    #[test]
+    fn rutas_peligrosas() {
+        for r in ["../x", "a/../b", "C:/x", "a\\b", "", "/a", "a//b", "con", "a/NUL.txt", "x.", "a:b", "com1.png"] {
+            assert!(!ruta_ok(r), "{r}");
+        }
+        for r in ["www/data/Map001.json", "img/キャラ/ñ.png", "consola/x.png", "a.b/c"] {
+            assert!(ruta_ok(r), "{r}");
+        }
+        assert!(es_programa("www/js/x.BAT") && es_programa("Game.exe") && !es_programa("RPG_RT.exe") && !es_programa("js/main.js"));
+        assert!(es_programa("sub/rpg_rt.exe"));
+    }
+
+    #[test]
+    fn lista_solo_el_juego() {
+        let d = tmp("lista");
+        for r in ["Game.exe", "nw.dll", "locales/es.pak", "package.json", "www/index.html", "www/js/rpg_core.js", "www/save/file1.rpgsave", "www/save/config.rpgsave", "www/save/rex_copias/x.bak", "www/data/Save.json"] {
+            pon(&d, r, b"x");
+        }
+        assert_eq!(motor(&d), Some(("rpgmaker-mv", "www")));
+        let l: Vec<String> = listar_juego(&d, "rpgmaker-mv", "www").into_iter().map(|a| a.r).collect();
+        assert_eq!(l, ["package.json", "www/data/Save.json", "www/index.html", "www/js/rpg_core.js"]);
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn reconoce_partidas() {
+        assert!(es_partida("rpgmaker-mv", "save/file1.rpgsave") && !es_partida("rpgmaker-mv", "save/global.rpgsave") && !es_partida("rpgmaker-mv", "save/../x.rpgsave"));
+        assert!(es_partida("rpgmaker-2k", "Save01.lsd") && !es_partida("rpgmaker-2k", "SaveAB.lsd") && !es_partida("rpgmaker-2k", "Savé1.lsd"));
+        assert!(es_partida("rpgmaker-vxace", "Save01.rvdata2") && !es_partida("rpgmaker-vxace", "Data/Save.rvdata2"));
+        assert!(es_partida("renpy", "game/saves/1-1-LT1.save") && !es_partida("renpy", "game/saves/persistent"));
+        assert!(es_partida("tyrano", "juego_tyrano_data.sav") && !es_partida("html", "x.sav"));
+        assert_eq!(casilla("save/file12.rmmzsave"), Some(12));
+    }
+
+    #[test]
+    fn escribe_con_copia_y_respeta_mayusculas() {
+        let d = tmp("poner");
+        pon(&d, "save01.lsd", b"vieja");
+        poner_partida(&d, "rpgmaker-2k", "Save01.lsd", b"nueva", 1_700_000_000_000).unwrap();
+        assert_eq!(fs::read(d.join("save01.lsd")).unwrap(), b"nueva");
+        assert_eq!(fs::read_dir(d.join("rex_copias")).unwrap().count(), 1);
+        assert_eq!(partidas(&d, "rpgmaker-2k")[0].m, 1_700_000_000_000);
+        assert!(poner_partida(&d, "rpgmaker-2k", "../x.lsd", b"a", 0).is_err());
+        assert!(poner_partida(&d, "rpgmaker-2k", "Save02.lsd", b"", 0).is_err());
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn tyrano_conserva_la_llave_del_equipo() {
+        let n = con_llave_tyrano(b"%7B%22data%22%3A1%2C%22hash%22%3A%22CEL%22%7D", Some(b"%7B%22hash%22%3A%22PC1%22%7D"));
+        assert_eq!(n, b"%7B%22data%22%3A1%2C%22hash%22%3A%22PC1%22%7D");
+        assert_eq!(con_llave_tyrano(b"x", None), b"x");
+    }
+
+    #[test]
+    fn compara_y_mezcla() {
+        let b = ("a".to_string(), "a".to_string());
+        assert_eq!(comparar(Some("a"), Some("b"), Some(&b)), Estado::Traer);
+        assert_eq!(comparar(Some("b"), Some("a"), Some(&b)), Estado::Llevar);
+        assert_eq!(comparar(Some("b"), Some("c"), Some(&b)), Estado::Choque);
+        assert_eq!(comparar(Some("b"), Some("c"), None), Estado::Choque);
+        assert_eq!(comparar(Some("a"), None, None), Estado::Llevar);
+        let mut g = serde_json::json!([null, {"t": 1}]);
+        mezclar_global(&mut g, &serde_json::json!([null, {"t": 9}, null, {"t": 3}]), &[3]);
+        assert_eq!(g, serde_json::json!([null, {"t": 1}, null, {"t": 3}]));
+    }
+}
