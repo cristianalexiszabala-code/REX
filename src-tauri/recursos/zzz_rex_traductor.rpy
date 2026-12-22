@@ -17,6 +17,10 @@ init 999 python:
     import renpy.character as _rex_char
     import renpy.store as _rex_store
     try:
+        from ast import literal_eval as _rex_literal
+    except Exception:
+        _rex_literal = None
+    try:
         _rex_cadena = basestring
     except NameError:
         _rex_cadena = str
@@ -34,12 +38,19 @@ init 999 python:
                 continue
             textos = []
             if isinstance(nodo, _rex_ast.Say):
+                # "Quien" "texto": el nombre escrito tal cual también se ve en pantalla.
+                quien = getattr(nodo, "who", None)
+                if isinstance(quien, _rex_cadena) and quien[:1] in ("'", '"') and _rex_literal:
+                    try:
+                        textos.append(_rex_literal(quien))
+                    except Exception:
+                        pass
                 textos.append(nodo.what)
             elif isinstance(nodo, _rex_ast.Menu):
                 for item in nodo.items:
                     textos.append(item[0])
             for t in textos:
-                if t and t not in vistos:
+                if isinstance(t, _rex_cadena) and t and t not in vistos:
                     vistos.add(t)
                     lista.append(t)
         # Nombres de los personajes (Character("Nombre")).

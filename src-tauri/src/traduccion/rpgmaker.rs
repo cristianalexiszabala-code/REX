@@ -46,6 +46,11 @@ pub fn traducible(s: &str) -> bool {
     t.chars().any(|c| c.is_alphabetic()) && !solo_etiqueta && !super::filtro::parece_codigo(t)
 }
 
+/// Nombres de argumento de plugin (MZ, comando 357) que suelen ser texto en pantalla.
+static ARG_TEXTO: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(r"(?i)^(?:text|texto|message|msg|title|subtitle|caption|description|desc|help|label|choice\d*|line\d*|question|answer)$").unwrap()
+});
+
 fn esc(p: &str) -> String {
     p.replace('~', "~0").replace('/', "~1")
 }
@@ -97,6 +102,16 @@ fn comandos(v: &mut Vec<Linea>, archivo: &str, base: &str, lista: &Value) {
                 }
             }
             Some(402) => agregar(v, archivo, format!("{b}/1"), &p[1]),
+            // Cambiar nombre (320), apodo (324) y perfil (325) de un personaje.
+            Some(320) | Some(324) | Some(325) => agregar(v, archivo, format!("{b}/1"), &p[1]),
+            // MZ: comando de plugin con argumentos de texto que se ven (texto, mensaje, título…).
+            Some(357) => {
+                for (k, val) in p[3].as_object().into_iter().flatten() {
+                    if ARG_TEXTO.is_match(k) {
+                        agregar(v, archivo, format!("{b}/3/{}", esc(k)), val);
+                    }
+                }
+            }
             Some(101) => {
                 cara = p[0].as_str().is_some_and(|s| !s.trim().is_empty());
                 hablante = p[4].as_str().map(str::trim).filter(|n| !n.is_empty()).map(String::from);
@@ -305,6 +320,7 @@ pub fn extraer_archivo(nombre: &str, json: &Value) -> Vec<Linea> {
         }
     } else if nombre == "System.json" {
         agregar(&mut v, nombre, "/gameTitle".into(), &json["gameTitle"]);
+        agregar(&mut v, nombre, "/currencyUnit".into(), &json["currencyUnit"]);
         for lista in [
             "elements",
             "skillTypes",
@@ -422,6 +438,19 @@ pub fn reescribir(
 mod pruebas {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn nombres_y_comandos_de_plugin() {
+        let ev = json!([null, {"list": [
+            {"code": 320, "parameters": [1, "Harold the Brave"]},
+            {"code": 357, "parameters": ["Quest", "Add", "", {"title": "Find the lost ring", "questId": "q_ring01", "picture": "Actor1"}]},
+            {"code": 0, "parameters": []}
+        ]}]);
+        let v = extraer_archivo("CommonEvents.json", &ev);
+        let textos: Vec<&str> = v.iter().map(|l| l.texto.as_str()).collect();
+        assert_eq!(textos, ["Harold the Brave", "Find the lost ring"]);
+        assert_eq!(v[1].puntero, "/1/list/1/parameters/3/title");
+    }
 
     #[test]
     fn saca_dialogos_y_opciones() {
