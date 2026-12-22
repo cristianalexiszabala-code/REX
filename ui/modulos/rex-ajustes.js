@@ -112,7 +112,7 @@ const A = [
   // mascota
   { k: 'masc.activa', c: 'mascota', t: 'interruptor', e: 'Mostrar mascota', def: true },
   { k: 'masc.personaje', c: 'mascota', t: 'lista', e: 'Personaje', def: 'gato', ops: [['gato', 'Mochi (gato)'], ['chica', 'Rexi'], ['chibi', 'Nubi'], ['chad', 'Chad'], ['panico', 'Pánico'], ['sandio', 'Sandío'], ['dogo', 'Dogo'], ['popo', 'Popo'], ['banano', 'Bananín'], ['capi', 'Capi'], ['moai', 'Moái'], ['pato', 'Cuac'], ['tibu', 'Tibu'], ['huesos', 'Huesos'], ['alza', 'Don Alza'], ['dino', 'Rexito']] },
-  { k: 'masc.estilo', c: 'mascota', t: 'lista', e: 'Estilo del dibujo', def: 'hd', ops: [['hd', 'Alta definición'], ['pixel', 'Pixel clásico']] },
+  { k: 'masc.estilo', c: 'mascota', t: 'lista', e: 'Estilo del dibujo', def: 'hd', ops: [['hd', 'Alta definición'], ['pixelhd', 'Pixel art detallado'], ['pixel', 'Pixel clásico']] },
   { k: 'masc.tamano', c: 'mascota', t: 'deslizador', e: 'Tamaño', def: 3, min: 2, max: 5, paso: 1, u: '×' },
   { k: 'masc.consejos', c: 'mascota', t: 'deslizador', e: 'Consejos cada', def: 240, min: 60, max: 900, paso: 30, u: ' s' },
   { k: 'masc.reacciones', c: 'mascota', t: 'interruptor', e: 'Reaccionar a lo que pasa', d: 'Celebra, se preocupa si algo falla y te saluda al volver de un juego.', def: true },

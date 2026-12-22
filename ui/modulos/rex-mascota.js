@@ -1004,7 +1004,7 @@
     S.fijos = Object.assign({ o: '#241a33', k: '#241a33' }, V.fijos || FIJOS, F.fijos);
     S.frases = F.frases || V.frases; S.consejos = F.consejos || V.consejos; S.vars = V.vars || {}; S.kIgualO = V.kIgualO;
   }
-  // estilo 'hd' (por defecto) o 'pixel' (los dibujos clásicos; las nuevas se pixelan solas)
+  // estilo 'hd' (por defecto), 'pixelhd' (pixel art detallado) o 'pixel' (los 6 dibujos clásicos; las demás usan el detallado)
   const ficha = (id, estilo) => (estilo === 'pixel' && PERSONAJES[id]) || HD[id] || PERSONAJES[id] || HD.gato || PERSONAJES.gato;
   const existe = (id) => !!(PERSONAJES[id] || HD[id]);
 
@@ -1121,7 +1121,9 @@
       this._set('sorpresa', 0.6); this._particula('estrella', 0, 4, 'rexm-est'); this._render(true);
       this._emitir('personaje', { personaje: nombre });
     }
-    /** 'hd' o 'pixel'. */
+    /** Pixeles de pantalla que ocupa cada pixel del estilo detallado. */
+    _q() { return Math.max(this.p > 1 ? 2 : 1, Math.round(this.p / 1.5)); }
+    /** 'hd', 'pixelhd' o 'pixel'. */
     setEstilo(e) {
       if (e === this.o.estilo) return;
       this.o.estilo = e; this._Sant = this.S; this.S = null; this.setPersonaje(this.o.personaje);
@@ -1232,10 +1234,10 @@
       const clave = nombre + '|' + f + '|' + (ojos || '') + '|' + rubor + '|' + mira;
       let fr = this._cache.get(clave);
       if (!fr && this.S.hd) {
-        const S = this.S, pix = this.o.estilo === 'pixel', k = pix ? 1 : this.p, c = document.createElement('canvas');
-        c.width = S.W * k; c.height = S.H * k; const cx = c.getContext('2d'); cx.scale(k, k);
-        VIVOS.dibujar(cx, S, nombre, f / S.poses[nombre].n, this.pal, { ojos, rubor, mira });
-        if (pix) { const d = cx.getImageData(0, 0, c.width, c.height); for (let i = 3; i < d.data.length; i += 4) d.data[i] = d.data[i] > 110 ? 255 : 0; cx.putImageData(d, 0, 0); }
+        const S = this.S, pinta = (cx) => VIVOS.dibujar(cx, S, nombre, f / S.poses[nombre].n, this.pal, { ojos, rubor, mira });
+        let c;
+        if (this.o.estilo === 'hd') { c = document.createElement('canvas'); c.width = S.W * this.p; c.height = S.H * this.p; const cx = c.getContext('2d'); cx.scale(this.p, this.p); pinta(cx); }
+        else c = VIVOS.pixelar(S.W, S.H, this.p / this._q(), pinta);
         fr = { c, minx: S.caja[0], miny: S.caja[1], maxx: S.caja[2], maxy: S.caja[3] };
         // tope de memoria (~12 MB): se tira el cuadro más viejo y se redibuja si vuelve a hacer falta
         if (this._cache.size >= Math.max(24, 12e6 / (c.width * c.height * 4))) this._cache.delete(this._cache.keys().next().value);
@@ -1260,7 +1262,8 @@
     }
     _imgParticula(nombre) {
       if (this._pcache[nombre]) return this._pcache[nombre];
-      if (this.S.hd && this.o.estilo !== 'pixel') {
+      if (this.S.hd && this.o.estilo !== 'hd') return (this._pcache[nombre] = { url: VIVOS.pixelar(10, 10, this.p / this._q(), (cx) => VIVOS.particula(cx, nombre, this.pal)).toDataURL(), w: 10, h: 10 });
+      if (this.S.hd) {
         const c = document.createElement('canvas'), k = this.p; c.width = c.height = 10 * k; const cx = c.getContext('2d'); cx.scale(k, k);
         if (VIVOS.particula(cx, nombre, this.pal)) return (this._pcache[nombre] = { url: c.toDataURL(), w: 10, h: 10 });
       }
@@ -1677,11 +1680,11 @@
       return mov / this.u;
     }
     _dibujarCadenas(c) {
-      const P = this.p;
+      const det = this.S.hd && this.o.estilo !== 'hd', P = det ? this._q() : this.p, z = this.p / P; // z = pixeles de dibujo por unidad
       for (const k of this.cad) {
         if (!k.pts) continue;
         const loc = k.pts.map((q) => this._mundoALocal(q.x, q.y));
-        if (this.S.hd && this.o.estilo !== 'pixel') {
+        if (this.S.hd && !det) {
           c.lineCap = 'round';
           for (const pase of [0, 1, 2]) for (let i = 0; i < loc.length - 1; i++) {
             const g = k.c.grosor[i] || 2; c.lineWidth = (pase === 0 ? g + 1.5 : pase === 1 ? g : g * 0.3) * P;
@@ -1691,8 +1694,8 @@
           continue;
         }
         for (const pase of [0, 1]) for (let i = 0; i < loc.length - 1; i++) {
-          const [x0, y0] = loc[i], [x1, y1] = loc[i + 1], pasos = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2));
-          const gr = k.c.grosor[i] || 2, r = pase ? gr : gr + 2;
+          const [x0, y0] = loc[i].map((v) => v * z), [x1, y1] = loc[i + 1].map((v) => v * z), pasos = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2));
+          const gr = det ? Math.round((k.c.grosor[i] || 2) * z) : k.c.grosor[i] || 2, r = pase ? gr : gr + 2;
           c.fillStyle = pase ? ((i >= loc.length - 3 || i % 3 === 2) ? this.pal.H : this.pal.h) : this.pal.o;
           for (let st = 0; st <= pasos; st++) {
             const x = x0 + (x1 - x0) * st / pasos, y = y0 + (y1 - y0) * st / pasos;
@@ -1727,7 +1730,7 @@
         this._cadSucia = false;
         const c = this.ctx; c.imageSmoothingEnabled = false; c.clearRect(0, 0, this.canvas.width, this.canvas.height);
         this._dibujarCadenas(c);
-        c.drawImage(F.c, 0, 0, this.canvas.width, this.canvas.height);
+        if (this.S.hd && this.o.estilo !== 'hd') c.drawImage(F.c, 0, 0, F.c.width * this._q(), F.c.height * this._q()); else c.drawImage(F.c, 0, 0, this.canvas.width, this.canvas.height);
       }
       if (forzar || clave !== this._ultClave) {
         this._ultClave = clave;

@@ -46,7 +46,7 @@
   }
   const lunar = (x, y, r, color, ry) => { c.fillStyle = color; c.fill(el(x, y, r, ry || r)); };
   const con = (x, y, rot, fn, sx = 1, sy = 1) => { c.save(); c.translate(x, y); c.rotate(rot); c.scale(sx, sy); fn(); c.restore(); };
-  const texto = (t, x, y, tam, color) => { c.font = `900 ${tam}px system-ui,"Segoe UI",sans-serif`; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 1.6; c.strokeStyle = pal.o; c.strokeText(t, x, y); c.fillStyle = color; c.fillText(t, x, y); };
+  const texto = (t, x, y, tam, color) => { c.font = `900 ${tam}px system-ui,"Segoe UI",sans-serif`; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = tam < 6 ? 1.2 : 1.6; c.strokeStyle = pal.o; c.strokeText(t, x, y); c.fillStyle = color; c.fillText(t, x, y); };
 
   // ───────────── 2. CARA ─────────────
   function ojos(P, x, y, o = {}) {
@@ -132,6 +132,10 @@
     if (P.n === 'trabajar') { pinta(rr(CX - 8, PIE - 9.5, 16, 9, 1.2), '#8d92a8'); pinta(el(CX, PIE - 5, 1.3), pal.a || '#8b5cf6', { borde: 0 }); c.globalAlpha = 0.5 + 0.3 * P.s; lunar(CX, PIE - 10.4, 6, 'rgba(150,215,255,.5)', 0.8); c.globalAlpha = 1; }
   }
 
+  const nota = (x, y, col, doble) => { const q = doble ? [-2, 2.4] : [0]; for (const w of [LW * 2, 0]) { const t = w ? pal.o : col; if (doble) trazo([[x - 0.6, y - 5.6], [x + 3.8, y - 6.4]], t, 1.7 + w); for (const d of q) { trazo([[x + d + 1.4, y], [x + d + 1.4, y - 5.4]], t, 1 + w); lunar(x + d, y, 1.7 + w / 2, t, 1.4 + w / 2); } if (!doble) trazo([[x + 1.4, y - 5.4], [x + 3.4, y - 3.6]], t, 1.2 + w); } };
+  const notas = (P, x = 38, y = 16) => { for (const i of [0, 0.5]) { const f = (P.t + i) % 1; c.globalAlpha = sin(f * PI); nota(x + sin(f * 6 + i) * 2 + i * 3, y - f * 12, i ? '#ff9ecb' : '#c9b3ff', i); } c.globalAlpha = 1; };
+  const charco = (P, y = PIE - 3) => { pinta(el(CX, y + 1, 21, 3.6), '#5cc4ee', { s: 0, b: 0 }); for (const i of [0, 0.5]) { const f = (P.t + i) % 1; c.globalAlpha = 1 - f; c.strokeStyle = '#d9f5ff'; c.lineWidth = 0.6; c.beginPath(); c.ellipse(CX, y + 1, 9 + f * 10, 1.4 + f * 1.8, 0, 0, TAU); c.stroke(); } c.globalAlpha = 1; };
+
   // ───────────── 4. ESQUELETOS ─────────────
   function brazo(x, y, l, a, F) {
     const x1 = x + l * sin(a[0]) * F.L1, y1 = y + cos(a[0]) * F.L1, g = a[0] + a[1], L2 = F.L2 * (a[2] || 1), x2 = x1 + l * sin(g) * L2, y2 = y1 + cos(g) * L2;
@@ -165,8 +169,8 @@
   }
   // cuatro patas, mirando a la derecha
   function cuadrupedo(P, F) {
-    const alza = { saludar: [0, 2.2 + 0.4 * P.s2], consejo: [0, 2.0 + 0.15 * P.s2], celebrar: [2.2, 2.4], feliz: [1.2, 1.5], bailar: [max(0, P.s) * 1.6, max(0, -P.s) * 1.6], lamer: [0, 2.5 + 0.15 * P.s2], colgando: [0.3, 0.5], cayendo: [1, 1.4], preocupado: [0, 2.3] }[P.n] || [0, 0];
-    const parado = P.sent || ['saludar', 'consejo', 'lamer', 'celebrar', 'bailar', 'preocupado', 'ronronear'].includes(P.n);
+    const alza = { saludar: [0, 2.2 + 0.4 * P.s2], consejo: [0, 2.0 + 0.15 * P.s2], celebrar: [2.2, 2.4], feliz: [1.2, 1.5], bailar: [max(0, P.s) * 1.6, max(0, -P.s) * 1.6], lamer: [0, 2.5 + 0.15 * P.s2], colgando: [0.3, 0.5], cayendo: [1, 1.4], preocupado: [0, 2.3], amasar: [0.35 + max(0, P.s2) * 0.6, 0.35 + max(0, -P.s2) * 0.6], bonk: [0, 2.2 - 0.9 * (P.golpe || 0)] }[P.n] || [0, 0];
+    const parado = P.sent || ['saludar', 'consejo', 'lamer', 'celebrar', 'bailar', 'preocupado', 'ronronear', 'amasar', 'bonk'].includes(P.n);
     const g = F.gp, by = P.by, cola = F.cola;
     if (P.n === 'dormir') { // hecho bolita
       const r = P.s * 0.4; cola && cola(9, PIE - 5, P, 1);
@@ -226,7 +230,7 @@
       pinta(el(0, 2.6, 1.6), '#ffd166', { s: 0.6 }); trazo([[-0.7, 3.1], [0.7, 3.1]], pal.o, 0.4);
     },
   });
-  def('gato', { nombre: 'Mochi', dibuja: (P) => cuadrupedo(P, fMochi()), extras: ['lamer', 'bailar'], poses: { lamer: { n: 16, fps: 12 } }, pos: { lamer: (P) => { P.ojos = 'felices'; P.ic = 0.12 + 0.06 * P.s2; } }, caja: [6, 14, 42, 50] });
+  def('gato', { nombre: 'Mochi', dibuja: (P) => cuadrupedo(P, fMochi()), extras: ['lamer', 'amasar', 'acechar', 'bailar'], poses: { lamer: { n: 16, fps: 12 }, amasar: { n: 12, fps: 10 }, acechar: { n: 16, fps: 12 } }, pos: { amasar: (P) => { P.ojos = 'felices'; P.rub = 1; P.hy = 0.5 * abs(P.s2); }, acechar: (P) => { P.by = 3.4; P.pi = [-2, 0]; P.pd = [2, 0]; P.hy = 3; P.inc = 0.05 * P.s2; P.mx = 0.4; P.boca = 'plana'; }, enojado: (P) => { P.sy = 1.3; P.hy = 2; },  lamer: (P) => { P.ojos = 'felices'; P.ic = 0.12 + 0.06 * P.s2; } }, caja: [6, 14, 42, 50] });
 
   const labios = (P, y) => boca(P, 0.3, y, 2.4, '#8d3a52');
   // Rexi: chica con hoodie de REX, falda y botas
@@ -247,7 +251,10 @@
     },
     delante: (P) => { if (P.n === 'corazon') con(0, -8, 0, () => pinta(ruta((p) => { p.moveTo(0, 3); p.bezierCurveTo(-6, -1, -3, -5, 0, -2); p.bezierCurveTo(3, -5, 6, -1, 0, 3); }), '#ff5c8a', { s: 0.6 }), 1 + 0.15 * P.s2, 1 + 0.15 * P.s2); },
   });
-  def('chica', { nombre: 'Rexi', cadenas: [{ ancla: ancla('chica', -7, -18, [12, -12.4]), n: 9, largo: 1.9, grosor: [3, 4.4, 5, 5, 4.6, 4, 3.4, 2.6, 1.6], reposo: [-0.75, 1] }], dibuja: (P) => bipedo(P, fRexi()), extras: ['bailar', 'corazon'], poses: { corazon: { n: 12, fps: 12 } }, pos: { corazon: (P) => { P.bi = P.bd = [0.8, -2]; P.ojos = 'felices'; P.boca = 'feliz'; P.rub = 1; P.ic = 0.1 * P.s; } } });
+  def('chica', { encima: (P) => { if (P.n === 'cantar') { con(15.4 + P.hx, 24.6 + P.by, 0.5, () => { trazo([[0, 0], [0, 6]], pal.o, 2.8); trazo([[0, 0], [0, 6]], '#6b6880', 1.4); pinta(el(0, -1.6, 2.2), '#c9cbd6', { s: 0.6 }); }); notas(P, 39, 18); } }, nombre: 'Rexi', cadenas: [{ ancla: ancla('chica', -7, -18, [12, -12.4]), n: 9, largo: 1.9, grosor: [3, 4.4, 5, 5, 4.6, 4, 3.4, 2.6, 1.6], reposo: [-0.75, 1] }], dibuja: (P) => bipedo(P, fRexi()), extras: ['bailar', 'corazon', 'cantar'], poses: { corazon: { n: 12, fps: 12 }, cantar: { n: 16, fps: 12 } }, pos: {
+    cantar: (P) => { P.bi = [0.7, 1.95]; P.bd = [2.1 + 0.4 * P.s, 0.3]; P.ojos = P.t < 0.5 ? 'felices' : 'abiertos'; P.boca = P.s2 > 0 ? 'feliz' : 'o'; P.ic = 0.1 * P.s; P.hx = P.s * 0.6; },
+    bailar: (P) => { const a = P.s > 0; P.bi = a ? [2.75, 0.1] : [0.9, -1.7]; P.bd = a ? [0.9, -1.7] : [2.75, 0.1]; P.pi = [a ? -2 : 0, 0]; P.pd = [a ? 0 : 2, 0]; P.inc = 0.08 * P.s; P.ic = -0.12 * P.s; },
+    caminar: (P) => { P.by = -abs(P.s) * 2; P.ic = 0.07 * P.s; }, corazon: (P) => { P.bi = P.bd = [0.8, -2]; P.ojos = 'felices'; P.boca = 'feliz'; P.rub = 1; P.ic = 0.1 * P.s; } } });
 
   // Nubi: tímida, pelo blanco, audífonos y hoodie enorme
   const fNubi = () => ({
@@ -271,8 +278,12 @@
   });
   def('chibi', { nombre: 'Nubi', timida: true,
     cadenas: [[-1, 11], [1, 11]].map(([l, x]) => ({ ancla: ancla('chibi', l * x, -6, [7.5, -11]), n: 8, largo: 1.6, grosor: [4, 4.4, 4, 3.8, 3.2, 2.8, 2, 1.2], reposo: [l * 0.12, 1], rigidez: 0.05 }))
-      .concat({ ancla: ancla('chibi', 0, -20.5, [7.5, -11]), n: 4, largo: 1.6, grosor: [1.8, 1.6, 1.2, 0.8], reposo: [0.7, -1], rigidez: 0.3, gravedad: 0.15, amort: 0.86 }), dibuja: (P) => bipedo(P, fNubi()), extras: ['jugar', 'bailar'], poses: { timida: { n: 10, fps: 12 }, jugar: { n: 10, fps: 10 } }, caja: [8, 8, 40, 50],
-    pos: { quieto: (P) => { P.boca = 'normal'; P.ic += 0.03 * P.s; }, timida: (P) => { P.bi = P.bd = [0.9, 2.35]; P.ojos = 'apretados'; P.boca = 'onda'; P.rub = 3; P.hx = 0.4 * P.s2; P.hy = 1; }, jugar: (P) => { P.sent = 1; P.bi = [0.5, -1.2 + 0.1 * P.s2]; P.bd = [0.5, -1.2 - 0.1 * P.s2]; P.mv = 1; P.hy = 0.6; P.boca = 'o'; } } });
+      .concat({ ancla: ancla('chibi', 0, -20.5, [7.5, -11]), n: 4, largo: 1.6, grosor: [1.8, 1.6, 1.2, 0.8], reposo: [0.7, -1], rigidez: 0.3, gravedad: 0.15, amort: 0.86 }), dibuja: (P) => bipedo(P, fNubi()), encima: (P) => P.n === 'musica' && notas(P, 40, 14), extras: ['jugar', 'musica', 'bailar'], poses: { musica: { n: 12, fps: 14 }, timida: { n: 10, fps: 12 }, jugar: { n: 10, fps: 10 } }, caja: [8, 8, 40, 50],
+    pos: { quieto: (P) => { P.boca = 'normal'; P.ic += 0.03 * P.s; },
+      musica: (P) => { P.bi = P.bd = [1.75, 1.35]; P.ojos = 'felices'; P.hy = abs(P.s) * 1.8; P.ic = 0.1 * P.s; P.by = -abs(P.k) * 0.8; },
+      caminar: (P) => { P.pi = [P.pi[0] * 0.55, P.pi[1] * 0.6]; P.pd = [P.pd[0] * 0.55, P.pd[1] * 0.6]; P.bi = P.bd = [0.55, -1.5]; P.mv = 1; P.hy = 0.6; P.rub = 1; },
+      bailar: (P) => { P.bi = [0.6 + 0.25 * P.s, 0.3]; P.bd = [0.6 - 0.25 * P.s, 0.3]; P.inc = 0.08 * P.s; P.ic = 0.1 * P.s; P.by = -abs(P.s); P.pi = P.pd = [0, 0]; P.rub = 2; P.ojos = 'dormidos'; P.boca = 'normal'; },
+      saludar: (P) => { P.bd = [1.3, 1.4 + 0.3 * P.s2]; P.rub = 2; P.boca = 'normal'; }, timida: (P) => { P.bi = P.bd = [0.9, 2.35]; P.ojos = 'apretados'; P.boca = 'onda'; P.rub = 3; P.hx = 0.4 * P.s2; P.hy = 1; }, jugar: (P) => { P.sent = 1; P.bi = [0.5, -1.2 + 0.1 * P.s2]; P.bd = [0.5, -1.2 - 0.1 * P.s2]; P.mv = 1; P.hy = 0.6; P.boca = 'o'; } } });
 
   // Chad: en blanco y negro, mandíbula cuadrada y cero prisa
   const fChad = () => ({
@@ -304,7 +315,12 @@
       c.translate(-3, 0); tubo([[8, PIE - 3], [22, y + 3]], 5.4, F.cPier); pinta(el(7, PIE - 2.6, 2.2, 2.8), F.cPie); tubo([[31, y + 0.5], [33 - k, y + 5], [32, PIE - 1.6]], 4.6, F.cManga, false);
       pinta(blob([19, y + 6], [18, y - 1], [30, y - 5], [36, y - 1], [34, y + 5]), F.cManga, { s: 1.6 }); pinta(el(33, PIE - 1.4, 2.8, 1.7), F.cManga, { s: 0.4 }); con(37.5, y - 1, 0.25, () => F.cabeza(P), 0.92, 0.92);
     },
-    pos: { quieto: (P) => { P.bi = [0.3, -1.75, 1.5]; P.bd = [0.12, -1.75, 1.5]; }, sentado: (P) => { P.bi = [0.3, -1.75, 1.5]; P.bd = [0.12, -1.75, 1.5]; }, flex: (P) => { const e = 0.12 * P.s2; P.bi = P.bd = [1.62, 1.75 + e]; P.sx = 1 + 0.03 * P.s2; P.ceja = 1; }, aura: (P) => { P.bi = [0.3, -1.75, 1.5]; P.bd = [0.12, -1.75, 1.5]; P.by = -1.5 - P.s; P.hy = 0; }, pesas: (P) => { P.bi = [0.2, 0.2 + (1 + P.s) * 1.15]; P.bd = [0.2, 0.2 + (1 - P.s) * 1.15]; P.boca = 'plana'; }, consejo: (P) => { P.ceja = 1; }, sorpresa: (P) => { P.ceja = 1; P.ojos = 'abiertos'; }, ronronear: (P) => { P.rub = 0; P.bi = P.bd = [1.62, 1.8]; } } });
+    pos: { caminar: (P) => { P.bi = [0.75 + 0.2 * P.s, -0.35]; P.bd = [0.75 - 0.2 * P.s, -0.35]; P.inc = 0.07 * P.s; P.by = -abs(P.s) * 0.8; P.ojos = 'serios'; },
+      bailar: (P) => { P.bi = P.bd = [0.55, -0.2]; P.sx = 1 + 0.05 * P.s2; P.sy = 1 - 0.03 * P.s2; P.inc = 0; P.hx = 0; P.by = 0; P.ic = 0.05 * P.s; P.pi = P.pd = [0, 0]; P.ojos = 'abiertos'; P.ceja = P.s2 > 0; },
+      dormir: (P) => { P.sent = 0; P.hy = 1 + 0.4 * P.s; P.boca = 'plana'; P.bi = [0.3, -1.75, 1.5]; P.bd = [0.12, -1.75, 1.5]; },
+      celebrar: (P) => { P.by = 0; P.bd = [2.85, 0.1 * P.s2]; P.bi = [0.9, -1.7]; P.ojos = 'abiertos'; P.ceja = 1; P.rub = 0; P.pi = P.pd = [0, 0]; },
+      saludar: (P) => { P.bd = [1.9, 1.9]; P.bi = [0.9, -1.7]; P.ojos = 'abiertos'; P.ceja = P.t > 0.5; P.ic = 0.08 * P.s; },
+      quieto: (P) => { P.bi = [0.3, -1.75, 1.5]; P.bd = [0.12, -1.75, 1.5]; }, sentado: (P) => { P.bi = [0.3, -1.75, 1.5]; P.bd = [0.12, -1.75, 1.5]; }, flex: (P) => { const e = 0.12 * P.s2; P.bi = P.bd = [1.62, 1.75 + e]; P.sx = 1 + 0.03 * P.s2; P.ceja = 1; }, aura: (P) => { P.bi = [0.3, -1.75, 1.5]; P.bd = [0.12, -1.75, 1.5]; P.by = -1.5 - P.s; P.hy = 0; }, pesas: (P) => { P.bi = [0.2, 0.2 + (1 + P.s) * 1.15]; P.bd = [0.2, 0.2 + (1 - P.s) * 1.15]; P.boca = 'plana'; }, consejo: (P) => { P.ceja = 1; }, sorpresa: (P) => { P.ceja = 1; P.ojos = 'abiertos'; }, ronronear: (P) => { P.rub = 0; P.bi = P.bd = [1.62, 1.8]; } } });
 
   // frijolitos: Pánico y Sandío
   const fFrijol = (sandia) => ({
@@ -327,11 +343,12 @@
       });
     },
   });
-  def('panico', { nombre: 'Pánico', clic: 'shock', extras: ['correr', 'bailar'], poses: { shock: { n: 10, fps: 14 }, correr: { n: 8, fps: 14 } }, dibuja: (P) => bipedo(P, fFrijol(0)), caja: [9, 12, 39, 50],
-    pos: { shock: (P) => { P.bi = P.bd = [1.9, 1.35]; P.ojos = 'sorpresa'; P.boca = 'grito'; P.hx = 0.7 * P.s2; P.sy = 1.05 + 0.03 * P.s2; }, quieto: (P) => { P.hx = 0.2 * P.s2; }, correr: (P) => { Object.assign(P, postura('caminar', P.t)); P.n = 'correr'; P.bi = [2.5 + 0.4 * P.s2, 0.3]; P.bd = [2.5 - 0.4 * P.s2, 0.3]; P.ojos = 'sorpresa'; P.boca = 'grito'; } } });
-  def('sandio', { nombre: 'Sandío', clic: 'zoom', extras: ['comer', 'bailar'], poses: { zoom: { n: 8, fps: 8 }, comer: { n: 12, fps: 10 } }, caja: [9, 12, 39, 50],
-    dibuja: (P) => { bipedo(P, fFrijol(1)); if (P.n === 'comer') con(CX + 1, PIE - 13 + P.s2, 0.1 * P.s, () => { const r = ruta((p) => { p.moveTo(-6, 0); p.arc(0, 0, 6, PI, 0, true); p.closePath(); }); pinta(r, '#ff5a6e'); trazo([[-5.4, 0.6], [-3.6, 4.6], [0, 5.4]], '#3fae4a', 1.2); trazo([[0, 5.4], [3.6, 4.6], [5.4, 0.6]], '#3fae4a', 1.2); for (const x of [-2.6, 0, 2.6]) lunar(x, 2, 0.45, pal.o, 0.8); }); },
-    pos: { comer: (P) => { P.bi = P.bd = [0.7, -1.7]; P.boca = P.s2 > 0 ? 'o' : 'normal'; }, zoom: (P) => { P.boca = 'normal'; }, ronronear: (P) => { P.boca = 'normal'; } } });
+  def('panico', { nombre: 'Pánico', clic: 'shock', extras: ['correr', 'bolsa', 'bailar'], encima: (P) => { if (P.n !== 'bolsa') return; const g = 1 + 0.35 * P.s; con(CX, PIE - 17, 0, () => { pinta(blob([-3.4, -1], [3.4, -1], [6 * g, 5], [4.4 * g, 11 * g], [-4.4 * g, 11 * g], [-6 * g, 5]), '#c99a62'); trazo([[-1, 2], [-1.6, 8]], '#9a6d3b', 0.6); trazo([[2, 2], [2.6, 7]], '#9a6d3b', 0.6); }); },
+    poses: { bolsa: { n: 14, fps: 9 }, shock: { n: 10, fps: 14 }, correr: { n: 8, fps: 14 } }, dibuja: (P) => bipedo(P, fFrijol(0)), caja: [9, 12, 39, 50],
+    pos: { shock: (P) => { P.bi = P.bd = [1.9, 1.35]; P.ojos = 'sorpresa'; P.boca = 'grito'; P.hx = 0.7 * P.s2; P.sy = 1.05 + 0.03 * P.s2; }, quieto: (P) => { P.hx = 0.2 * P.s2; }, bolsa: (P) => { P.bi = P.bd = [0.7, -1.5]; P.ojos = 'sorpresa'; P.boca = 'o'; P.sy = 1 - 0.03 * P.s; P.sx = 1 + 0.02 * P.s; }, caminar: (P) => { P.bi = P.bd = [0.8, 2 + 0.2 * P.s2]; P.boca = 'onda'; P.mx = P.s * 0.8; }, bailar: (P) => { P.inc = 0; P.ic = 0; P.hx = 0.5 * P.s2; P.bi = [2 + 0.7 * P.s, 0.6]; P.bd = [2 - 0.7 * P.s, 0.6]; P.ojos = 'abiertos'; P.boca = 'onda'; }, correr: (P) => { Object.assign(P, postura('caminar', P.t)); P.n = 'correr'; P.bi = [2.5 + 0.4 * P.s2, 0.3]; P.bd = [2.5 - 0.4 * P.s2, 0.3]; P.ojos = 'sorpresa'; P.boca = 'grito'; } } });
+  def('sandio', { nombre: 'Sandío', clic: 'zoom', extras: ['comer', 'rodar', 'bailar'], poses: { rodar: { n: 18, fps: 14 }, zoom: { n: 8, fps: 8 }, comer: { n: 12, fps: 10 } }, caja: [9, 12, 39, 50],
+    dibuja: (P) => { if (P.n === 'rodar') con(CX, PIE - 15, P.t * TAU, () => { c.translate(-CX, 15 - PIE); bipedo(P, fFrijol(1)); }, 0.86, 0.86); else bipedo(P, fFrijol(1)); if (P.n === 'comer') con(CX + 1, PIE - 13 + P.s2, 0.1 * P.s, () => { const r = ruta((p) => { p.moveTo(-6, 0); p.arc(0, 0, 6, PI, 0, true); p.closePath(); }); pinta(r, '#ff5a6e'); trazo([[-5.4, 0.6], [-3.6, 4.6], [0, 5.4]], '#3fae4a', 1.2); trazo([[0, 5.4], [3.6, 4.6], [5.4, 0.6]], '#3fae4a', 1.2); for (const x of [-2.6, 0, 2.6]) lunar(x, 2, 0.45, pal.o, 0.8); }); },
+    pos: { comer: (P) => { P.bi = P.bd = [0.7, -1.7]; P.boca = P.s2 > 0 ? 'o' : 'normal'; }, rodar: (P) => { P.bi = P.bd = [0.4, -0.6]; P.boca = 'feliz'; }, bailar: (P) => { P.bi = P.bd = [0.5, -1.6]; P.inc = 0.14 * P.s; P.ic = 0.2 * P.s; P.by = 0; P.boca = 'normal'; P.pi = P.pd = [0, 0]; }, caminar: (P) => { P.bi = P.bd = [0.35, 0.1]; P.inc = 0.09 * P.s; }, zoom: (P) => { P.boca = 'normal'; }, ronronear: (P) => { P.boca = 'normal'; } } });
 
   // ── nuevas: memes ──
   // Dogo: shiba normal que al tocarlo se pone musculoso
@@ -341,20 +358,24 @@
     dentro(h, () => { c.fillStyle = pal.l; c.fill(blob([-15, -8], [-7, -8.6], [-3, -7], [0, -9.4], [3, -7], [7, -8.6], [15, -8], [12, 6], [-12, 6])); lunar(-4.6, -13.6, 1.7, pal.l, 1); lunar(4.6, -13.6, 1.7, pal.l, 1); });
     ojos(P, 4.9, -9.4, { r: 1.7, ry: 1.9, rubor: 1 }); pinta(blob([-2.6, -7], [2.6, -7], [0, -3]), '#2a1b2e', { s: 0, b: 0.4 }); boca(P.boca === 'normal' ? { boca: 'gato' } : P, 0, -3.4, 3);
   };
-  def('dogo', { nombre: 'Dogo', clic: 'musculoso', extras: ['wow', 'bailar'], poses: { musculoso: { n: 14, fps: 12 }, wow: { n: 16, fps: 10 } }, caja: [6, 12, 42, 50],
+  def('dogo', { nombre: 'Dogo', clic: 'musculoso', extras: ['wow', 'bonk', 'bailar'], poses: { bonk: { n: 14, fps: 14 }, musculoso: { n: 14, fps: 12 }, wow: { n: 16, fps: 10 } }, caja: [6, 12, 42, 50],
     variantes: { shiba: { f: '#e9a85b', s: '#bd7836', l: '#fff3e0' }, negro: { f: '#4a4350', s: '#2f2a35', l: '#f3d9b8' }, crema: { f: '#f2dcb6', s: '#cfa97a', l: '#fffaf0' } },
     frases: { clic: ['MUCHO MÚSCULO', 'Dogo fuerte.', 'Wow.', 'Muy guau.'], caricia: ['Muy cariño. Wow.', 'Tal mimo.'], enojo: ['Muy enojo.'], mareo: ['Mucha vuelta…', 'Wow… no.'], despertar: ['Muy sueño.', '¿Qué? ¿Croquetas?'], agarrar: ['Muy alto. Mucho miedo.', 'Wow, vuelo.'] },
     consejos: ['Mucho guardado. Tal copia. Wow.', 'Muy agua. Toma.', 'Tanto juego, poco sueño.'],
     dibuja: (P) => {
+      if (P.n === 'bonk') c.translate(-4, 0);
       if (P.n === 'musculoso') return bipedo(P, { pier: 9, sep: 4.4, gp: 5, cPier: pal.f, cPie: pal.l, hom: [-14, 10], L1: 6, L2: 6.4, gb: 5.8, cManga: pal.f, cMano: pal.l, mano: 3, cuello: -16.4, brazosBajoCabeza: 1, cabeza: (Q) => con(0, 0, 0, () => caraDogo(Q), 0.72, 0.72),
         cuerpo: () => { const t = blob([-12, -18], [12, -18], [13.4, -11], [6.4, -3], [6, 2], [-6, 2], [-6.4, -3], [-13.4, -11]); pinta(t, pal.f, { s: 1.8 }); dentro(t, () => { lunar(0, -5, 6, pal.l, 9); }); trazo([[-9, -10.6], [-4.4, -7.6], [0, -10.4]], pal.s, 1); trazo([[0, -10.4], [4.4, -7.6], [9, -10.6]], pal.s, 1); trazo([[0, -15], [0, 0]], pal.s, 0.7); for (const y of [-5, -2.4]) trazo([[-3.4, y], [3.4, y]], pal.s, 0.6); } });
       cuadrupedo(P, { alto: 9, cuello: 10, gp: 4.6, c: pal.f, cPata: pal.l, panza: pal.l, cola: (x, y, Q, s) => { x -= s ? 1 : 0; const k = Q.k * 1.2; pinta(el(x - 1.5 + k, y - (s ? 7 : 8), 5, 5), pal.f); trazo([[x + 1 + k, y - (s ? 5 : 6)], [x - 3 + k, y - (s ? 4 : 5)], [x - 3 + k, y - (s ? 8 : 9)]], pal.l, 1.8); }, cabeza: caraDogo });
-      if (P.n === 'wow') [['wow', 9, 10, '#ff5c8a'], ['muy REX', 35, 6, '#4cc9f0'], ['tal juego', 12, 20, '#7ee787']].forEach((q, i) => { c.globalAlpha = max(0, sin(((P.t + i / 3) % 1) * PI)); texto(q[0], q[1], q[2] , 4.6, q[3]); c.globalAlpha = 1; });
+      if (P.n === 'bonk') { const g = P.golpe; con(35 - g * 0.5, 31 + g * 7, -0.35 + g * 1.75, () => { pinta(blob([-1.1, 4], [1.1, 4], [1.2, -4], [2.6, -14], [0, -18], [-2.6, -14], [-1.2, -4]), '#d79a55', { s: 0.8 }); trazo([[-1, 2.4], [1, 1.6]], '#7a4a25', 0.7); }, 0.85, 0.85); if (g > 0.8) texto('BONK', 34, 5, 7.4, '#ffd166'); }
+      if (P.n === 'wow') [['WOW', 9, 12, '#ff5c8a'], ['MUY REX', 33, 1, '#4cc9f0'], ['TAL', 9, 20, '#7ee787']].forEach((q, i) => { c.globalAlpha = max(0, sin(((P.t + i / 3) % 1) * PI)); texto(q[0], q[1], q[2], 6, q[3]); c.globalAlpha = 1; });
     },
-    pos: { musculoso: (P) => { P.bi = P.bd = [1.6, 1.7 + 0.12 * P.s2]; P.sx = 1 + 0.03 * P.s2; P.ojos = 'serios'; P.boca = 'plana'; }, wow: (P) => { P.n = 'wow'; P.ic = 0.1 * P.s; } } });
+    pos: { bonk: (P) => { P.golpe = P.t < 0.35 ? 0 : P.t < 0.5 ? (P.t - 0.35) / 0.15 : P.t < 0.8 ? 1 : (1 - P.t) / 0.2; P.ojos = 'serios'; P.boca = 'plana'; P.hy = P.golpe; P.ic = 0.08 * P.golpe; }, dormir: (P) => { P.ojos = 'dormidos'; }, musculoso: (P) => { P.bi = P.bd = [1.6, 1.7 + 0.12 * P.s2]; P.sx = 1 + 0.03 * P.s2; P.ojos = 'serios'; P.boca = 'plana'; }, wow: (P) => { P.n = 'wow'; P.ic = 0.1 * P.s; } } });
 
   // Popo: el gato que abre la bocota
-  def('popo', { nombre: 'Popo', clic: 'pop', extras: ['pop', 'bailar'], poses: { pop: { n: 4, fps: 10 } }, caja: [8, 10, 40, 50],
+  def('popo', { nombre: 'Popo', clic: 'pop', extras: ['bongos', 'pop', 'bailar'], poses: { pop: { n: 4, fps: 10 }, bongos: { n: 8, fps: 14 } }, caja: [8, 10, 40, 50],
+    pos: { bongos: (P) => { P.sent = 1; P.bi = [1.1 + 0.5 * P.s, -0.9]; P.bd = [1.1 - 0.5 * P.s, -0.9]; P.ic = 0.05 * P.s; P.boca = P.s > 0.3 ? 'o' : 'normal'; }, bailar: (P) => { P.boca = P.s2 > 0 ? 'grito' : 'normal'; P.ojos = 'abiertos'; }, celebrar: (P) => { P.boca = P.s2 > 0 ? 'grito' : 'feliz'; }, dormir: (P) => { P.boca = P.s > 0.4 ? 'grito' : 'normal'; } },
+    encima: (P) => { if (P.n !== 'bongos') return; for (const l of [-1, 1]) { const x = CX + l * 7, h = l * P.s > 0.3 ? 0.7 : 0; pinta(blob([x - 7, PIE - 9 + h], [x + 7, PIE - 9 + h], [x + 5, PIE + 0.6], [x - 5, PIE + 0.6]), '#c0482f'); pinta(el(x, PIE - 7.6 + h, 6, 2), '#f6ead2', { s: 0.5 }); pinta(el(x + l * 0.6, PIE - (l * P.s > 0 ? 8 : 12.5), 2.4, 1.9), pal.s, { s: 0.5 }); } notas(P, 40, 20); },
     variantes: { siames: { f: '#efe6da', s: '#7a6a62', l: '#fffaf2' }, gris: { f: '#aab2c0', s: '#5e6675', l: '#eef2f8' }, naranja: { f: '#f4a259', s: '#b9612a', l: '#fff1dc' } },
     frases: { clic: ['POP', 'POP POP', 'P O P', '¡Pop!'], caricia: ['pop… ♥', 'Prrr-pop'], enojo: ['¡¡POP!!'], mareo: ['p…o…p'], despertar: ['¿pop?', '*bosteza* pop'], agarrar: ['¡POOOP!', '¡Pop! ¡Bájame!'] },
     consejos: ['Pop: guarda la partida.', 'Pop pop: descansa los ojos.', 'Pop: toma agua.'],
@@ -369,11 +390,11 @@
       } }) });
 
   // Bananín: gato disfrazado de banana que llora
-  def('banano', { nombre: 'Bananín', clic: 'llorar', extras: ['bailar', 'llorar'], poses: { llorar: { n: 12, fps: 12 } }, caja: [11, 6, 37, 50],
+  def('banano', { nombre: 'Bananín', clic: 'llorar', extras: ['bailar', 'llorar', 'resbalar'], poses: { llorar: { n: 12, fps: 12 }, resbalar: { n: 20, fps: 12 } }, caja: [11, 6, 37, 50],
     variantes: { madura: { f: '#ffd93b', s: '#d9a514', l: '#fff3a8', g: '#f0ede8' }, verde: { f: '#b6d94c', s: '#7fa32a', l: '#e6f5ae', g: '#f4a259' }, pasada: { f: '#d9a441', s: '#7a4f1e', l: '#f0d08a', g: '#6f7a8f' } },
     frases: { clic: ['¡BUAAA!', '*llora en banana*', 'Snif…', '¿Por qué soy fruta?'], caricia: ['Snif… gracias', 'Ya no lloro… tanto'], enojo: ['¡BUAAAA!'], mareo: ['Me hice batido…'], despertar: ['¿Ya maduré?', 'Snif… buenos días'], agarrar: ['¡No me peles!', '¡BUAAA!'] },
     consejos: ['Snif… haz copia del guardado…', 'Come fruta. Pero a mí no.', 'Si algo falla, llora un poquito y reintenta.'],
-    dibuja: (P) => bipedo(P, { pier: 4.5, sep: 3.6, gp: 3.6, cPier: pal.g, cPie: pal.g, hom: [-11, 9], L1: 3.8, L2: 3.6, gb: 3.2, cManga: pal.g, cMano: pal.g, mano: 1.9,
+    dibuja: (P) => { const e = P.caida || 0; c.translate(17 * e, PIE * 0.2 * e); c.scale(1 - 0.2 * e, 1 - 0.2 * e); bipedo(P, { pier: 4.5, sep: 3.6, gp: 3.6, cPier: pal.g, cPie: pal.g, hom: [-11, 9], L1: 3.8, L2: 3.6, gb: 3.2, cManga: pal.g, cMano: pal.g, mano: 1.9,
       cuerpo: (Q) => {
         const o = Q.s * 0.5; pinta(blob([-1, -38], [3 + o, -44], [6 + o, -42], [5, -36]), pal.s); const b = blob([-10, 3.4], [-13, -14], [-8, -32], [2, -41], [7, -36], [10.4, -24], [12.6, -10], [8, 3.4]); pinta(b, pal.f, { s: 2, b: 0.9 });
         dentro(b, () => { trazo([[-7, 2], [-9, -18], [0, -36]], pal.s, 0.7); trazo([[8.6, 2], [10.4, -18], [3.6, -36]], pal.s, 0.7); for (const q of [[-5, -3, 0.9], [6, -5, 0.7], [3, -31, 0.7], [-3, 0, 0.5]]) lunar(q[0], q[1], q[2], pal.s, q[2] * 1.5); });
@@ -382,8 +403,10 @@
           ojos(Q, 4, -19.4, { cx: 0.4, r: 1.9, ry: 2.3, iris: '#7ba7c9', rubor: 1 }); pinta(blob([-1, -17.2], [1.8, -17.2], [0.4, -15.2]), '#ff8fab', { s: 0, borde: 0 }); boca(Q.boca === 'normal' ? { boca: 'triste' } : Q, 0.4, -14, ll ? 3.4 : 2.4);
           if (ll) for (const l of [-1, 1]) { trazo([[0.4 + l * 4.4, -17.4], [0.4 + l * 5.6, -14], [0.4 + l * 5.8, -10]], '#7fd0ff', 1.9); for (const i of [0, 0.5]) { const f = (Q.t * 2 + i) % 1; lunar(0.4 + l * (6 + f * 6), -14 + f * f * 13, 0.9, '#7fd0ff', 1.2); } }
         });
-      } }),
-    pos: { quieto: (P) => { P.ojos = 'tristes'; }, caminar: (P) => { P.ojos = 'tristes'; }, llorar: (P) => { P.ojos = 'apretados'; P.boca = 'grito'; P.hy = 0.5 * P.s2; P.bi = P.bd = [0.7, 0.9 + 0.3 * P.s2]; } } });
+      } }); },
+    encima: (P) => { if (P.n === 'resbalar' && P.t > 0.15) con(39, PIE, 0, () => { pinta(blob([-1, -4], [1, -4], [6, 0.4], [1, -0.8], [0, 0.6], [-1, -0.8], [-6, 0.4]), '#ffd93b', { s: 0.6 }); }); },
+    pos: { resbalar: (P) => { const e = P.t < 0.25 ? P.t * 4 : P.t < 0.8 ? 1 : (1 - P.t) * 5; P.caida = e; P.inc = -1.35 * e; P.by = -6.5 * e - 7 * sin(min(1, P.t * 4) * PI); P.bi = P.bd = [2.2, 0.3]; P.pi = P.pd = [9 * e, -6 * e]; P.ojos = P.t < 0.25 ? 'sorpresa' : 'mareados'; P.boca = P.t < 0.25 ? 'grito' : 'onda'; },
+      bailar: (P) => { P.inc = 0.18 * P.s; P.bi = [1.5, 1.5 * P.s2]; P.bd = [1.5, -1.5 * P.s2]; P.ojos = 'tristes'; P.boca = 'triste'; }, quieto: (P) => { P.ojos = 'tristes'; }, caminar: (P) => { P.ojos = 'tristes'; P.hy = 1; P.bi = P.bd = [0.15, 0.1]; }, llorar: (P) => { P.ojos = 'apretados'; P.boca = 'grito'; P.hy = 0.5 * P.s2; P.bi = P.bd = [0.7, 0.9 + 0.3 * P.s2]; } } });
 
   // Capi: capibara zen con mandarina en la cabeza
   const caraCapi = (P) => {
@@ -394,7 +417,9 @@
     if (P.n === 'relax') { for (const x of [-9.4, -0.6]) pinta(rr(x, -11.8, 6.8, 4, 1.4), '#15131c', { s: 0 }); trazo([[-3, -11], [0, -11]], pal.o, 1.2); const b = P.t * 7; trazo([[-8.6 + b * 0.6, -11], [-9.2 + b * 0.6, -8.8]], '#fff', 0.7); }
     con(-2 + P.s * 0.3, -21, -P.ic * 1.5, () => { pinta(el(0, 0, 4.4, 4), '#ff9a2e'); for (const q of [[-1.6, 1], [1.2, 1.7], [0.4, -0.6]]) lunar(q[0], q[1], 0.3, '#d9730f'); pinta(blob([0, -3.6], [2.4, -7], [5, -5], [2, -3.2]), '#5fb84a', { s: 0.4 }); });
   };
-  def('capi', { nombre: 'Capi', clic: 'relax', extras: ['bano', 'relax'], sinEnojo: true, poses: { relax: { n: 14, fps: 10 }, bano: { n: 20, fps: 8 } }, caja: [5, 14, 44, 50],
+  def('capi', { nombre: 'Capi', clic: 'relax', extras: ['bano', 'relax', 'mascar'], sinEnojo: true,
+    encima: (P) => { if (P.n === 'mascar') con(44.4, 30.6 + P.hy, 0.3 + 0.15 * P.s2, () => { for (const a of [-0.3, 0.1, 0.5]) trazo([[0, 0], [2, 1 + a * 4], [3.6, 3 + a * 6]], a > 0.4 ? '#3f8a35' : '#6cc257', 1.1); }); },
+    poses: { mascar: { n: 10, fps: 9 }, relax: { n: 14, fps: 10 }, bano: { n: 20, fps: 8 } }, caja: [5, 14, 44, 50],
     variantes: { cafe: { f: '#b98352', s: '#86572f', l: '#d9ac7c' }, oscura: { f: '#8a6248', s: '#5c3d2a', l: '#b58a6c' }, dorada: { f: '#d9a860', s: '#a67433', l: '#f3d49b' } },
     frases: { clic: ['Todo bien.', 'Ok, llego.', 'Tranqui.', 'Paz.'], caricia: ['Paz total.', 'Mmm… sí.'], enojo: ['No me altero.'], mareo: ['Gira… y está bien.'], despertar: ['Sigo zen.', 'Dormí 14 horas. Poquito.'], agarrar: ['Ok.', 'Volando voy.'] },
     consejos: ['Respira. Guarda. Sigue.', 'Un baño caliente lo arregla todo.', 'Sin afán: haz copia primero.'],
@@ -402,10 +427,10 @@
       if (P.n === 'bano') { con(CX - 2, PIE - 13 + P.s * 0.6, 0, () => caraCapi(P)); const t = blob([2, PIE - 15], [46, PIE - 15], [42, PIE + 0.6], [6, PIE + 0.6]); pinta(el(CX, PIE - 12.6, 19, 3), '#8fdcf5', { s: 0, b: 0 }); con(CX - 2, PIE - 13 + P.s * 0.6, 0, () => dentro(rr(-20, -40, 40, 40, 1), () => caraCapi(P))); pinta(rr(4.6, PIE - 12, 38.8, 12, 3), '#a56b3c'); dentro(t, () => { for (let x = 9; x < 44; x += 5.6) trazo([[x, PIE - 12], [x, PIE]], '#7a4a25', 0.7); }); trazo([[5, PIE - 4], [43, PIE - 4]], '#d8b26a', 1.4); for (let i = 0; i < 3; i++) { const f = (P.t + i / 3) % 1; c.globalAlpha = 0.6 * sin(f * PI); trazo([[8 + i * 15, PIE - 17 - f * 10], [10 + i * 15 + P.s, PIE - 20 - f * 10], [8 + i * 15, PIE - 23 - f * 10]], '#fff', 1.2); } c.globalAlpha = 1; return; }
       cuadrupedo(P, { alto: 7, cuello: 8, gp: 4.6, c: pal.f, cPata: pal.s, panza: pal.l, cabeza: caraCapi, lomo: (Q, x, y) => { for (const i of [-1, 0, 1]) trazo([[x + i * 4.4, y], [x + i * 4.4 + 1.6, y + 0.7]], pal.s, 0.7); } });
     },
-    pos: { bano: (P) => { P.ojos = 'dormidos'; }, relax: (P) => { P.boca = 'normal'; P.ic = 0.04 * P.s2; }, cayendo: (P) => { P.ojos = 'abiertos'; P.boca = 'normal'; }, colgando: (P) => { P.ojos = 'abiertos'; P.boca = 'normal'; }, sorpresa: (P) => { P.ojos = 'abiertos'; P.boca = 'normal'; } } });
+    pos: { mascar: (P) => { P.boca = P.s > 0 ? 'o' : 'normal'; P.hy = 0.5 * P.s; }, bailar: (P) => { P.by = 0; P.inc = 0; P.hx = 0; P.ic = 0.12 * P.s; P.hy = abs(P.s); P.ojos = 'dormidos'; P.boca = 'normal'; }, celebrar: (P) => { P.by = 0; P.ojos = 'felices'; P.boca = 'normal'; }, bano: (P) => { P.ojos = 'dormidos'; }, relax: (P) => { P.boca = 'normal'; P.ic = 0.04 * P.s2; }, cayendo: (P) => { P.ojos = 'abiertos'; P.boca = 'normal'; }, colgando: (P) => { P.ojos = 'abiertos'; P.boca = 'normal'; }, sorpresa: (P) => { P.ojos = 'abiertos'; P.boca = 'normal'; } } });
 
   // Moái: la piedra que juzga
-  def('moai', { nombre: 'Moái', clic: 'sospecha', extras: ['girar', 'bailar'], sinEnojo: true, poses: { sospecha: { n: 14, fps: 14 }, girar: { n: 14, fps: 14 } }, caja: [12, 9, 36, 50],
+  def('moai', { nombre: 'Moái', clic: 'sospecha', extras: ['girar', 'hundirse', 'bailar'], sinEnojo: true, poses: { hundirse: { n: 24, fps: 10 }, sospecha: { n: 14, fps: 14 }, girar: { n: 14, fps: 14 } }, caja: [12, 9, 36, 50],
     variantes: { piedra: { f: '#9a9fa8', s: '#6b707c', l: '#c5c9d1' }, musgo: { f: '#8c9a80', s: '#5f6e57', l: '#b9c6ab' }, oro: { f: '#e8bf4a', s: '#a97f1c', l: '#fff0ad' } },
     frases: { clic: ['🗿', '…', 'Hmm.', 'Interesante.', '*boom*'], caricia: ['…🗿', 'Tibio.'], enojo: ['🗿🗿🗿'], mareo: ['La piedra rueda.'], despertar: ['Siempre estuve despierto.', '🗿'], agarrar: ['Peso 14 toneladas.', '…'] },
     consejos: ['Las piedras guardan. Tú también.', '🗿 Haz copia.', 'Llevo mil años aquí. Tú descansa.'],
@@ -426,10 +451,10 @@
       }, P.sx * (abs(gi) < 0.12 ? 0.12 : abs(gi)), P.sy);
       if (P.n === 'sospecha' && P.t < 0.5) { c.globalAlpha = 1 - P.t * 2; c.strokeStyle = '#fff'; c.lineWidth = 0.8; for (const r of [14, 19]) { c.beginPath(); c.arc(CX, 26, r + P.t * 12, 0, TAU); c.stroke(); } c.globalAlpha = 1; }
     },
-    pos: { sospecha: (P) => { const e = max(0, 1 - P.t * 3); P.sx = P.sy = 1 + 0.1 * e; P.hx = 0.4 * sin(P.t * 60) * e; }, caminar: (P) => { P.by = -abs(P.s) * 2; }, sentado: (P) => { P.sy = 1; } } });
+    pos: { hundirse: (P) => { const e = P.t < 0.3 ? P.t / 0.3 : P.t < 0.6 ? 1 : P.t < 0.75 ? 0.62 : (1 - P.t) * 2.48; P.by = 46 * e; P.hx = P.t > 0.6 && P.t < 0.75 ? 1.6 * P.s2 : 0; P.ceja = 1; }, bailar: (P) => { P.by = -abs(P.s2) * 3; P.inc = 0.16 * P.s; P.ic = 0; P.ojos = 'abiertos'; P.boca = 'normal'; }, celebrar: (P) => { P.ojos = 'abiertos'; P.boca = 'normal'; }, sospecha: (P) => { const e = max(0, 1 - P.t * 3); P.sx = P.sy = 1 + 0.1 * e; P.hx = 0.4 * sin(P.t * 60) * e; }, caminar: (P) => { P.by = -abs(P.s) * 2; }, sentado: (P) => { P.sy = 1; } } });
 
   // Cuac: pato adorable con cuchillo (de mantequilla)
-  def('pato', { nombre: 'Cuac', clic: 'cuchillo', extras: ['bailar', 'graznar'], poses: { cuchillo: { n: 12, fps: 12 }, graznar: { n: 8, fps: 10 } }, caja: [8, 14, 42, 50],
+  def('pato', { nombre: 'Cuac', clic: 'cuchillo', extras: ['nadar', 'bailar', 'graznar', 'cuchillo'], agua: 'nadar', encima: (P) => { if (P.n === 'nadar') { charco(P, PIE - 5); for (const i of [-1, 1]) trazo([[CX + i * 9 - 3, PIE - 6.4], [CX + i * 9, PIE - 7.6], [CX + i * 9 + 3, PIE - 6.4]], '#d9f5ff', 0.7); } }, poses: { nadar: { n: 16, fps: 9 }, cuchillo: { n: 12, fps: 12 }, graznar: { n: 8, fps: 10 } }, caja: [8, 14, 42, 50],
     variantes: { blanco: { f: '#fbfaf5', s: '#cfcabd', l: '#ffffff' }, amarillo: { f: '#ffdf4f', s: '#d9ab1f', l: '#fff3ae' }, negro: { f: '#4b4a5c', s: '#2f2e3b', l: '#7a7990' } },
     frases: { clic: ['CUAC.', 'Dame pan.', '¿Tienes uvas?', 'Tengo un cuchillo.'], caricia: ['cuac ♥', 'Te perdono la vida.'], enojo: ['¡CUAC CUAC CUAC!'], mareo: ['cu…ac…'], despertar: ['¿Quién fue?', '¡CUAC!'], agarrar: ['¡SUELTA O CUAC!', '¡CUAAAC!'] },
     consejos: ['Haz copia del guardado. O cuac.', 'Paz. Pero ten la mantequilla lista.', 'Estírate como un pato: así.'],
@@ -444,11 +469,11 @@
         ojos(Q, 4.4, -8.6, { cx: 1, r: 1.6, ry: 2, rubor: 1 }); const ab = /feliz|grito|^o$/.test(Q.boca) || Q.n === 'graznar' && Q.s > 0; if (ab) pinta(blob([-1, -4], [9, -4.4], [8, 0.6], [0, 0.4]), '#d9601a', { s: 0 }); pinta(blob([-3, -4.6], [2, -8], [13, -4.8], [8, -2.4], [0, -2]), '#ff9a2e', { s: 0.7 }); lunar(3, -5.2, 0.4, '#b4560e'); lunar(5, -5.2, 0.4, '#b4560e');
       }),
       delante: (Q) => { if (Q.n !== 'cuchillo') return; con(14.5, -7, 0.35 + 0.18 * Q.s2, () => { pinta(blob([-1.6, 3], [1.6, 3], [1.4, -1], [-1.4, -1]), '#7a4a25', { s: 0.4 }); pinta(ruta((p) => { p.moveTo(-1.5, -1); p.lineTo(-1.5, -12); p.quadraticCurveTo(2.4, -9.6, 1.7, -1); p.closePath(); }), '#dfe6ee', { s: 0.8 }); const f = Q.t % 0.5 * 2; lunar(-0.4, -2.6 - f * 7, 0.7 * sin(f * PI), '#fff', 1.6); }); con(10.4, -4.6, -0.5 + 0.1 * Q.s2, () => pinta(blob([-3, -2.6], [3, -2.4], [6, 1], [0, 3], [-4, 1.6]), pal.f, { s: 0.7 })); } }),
-    pos: { cuchillo: (P) => { P.ojos = 'serios'; P.bi = [1.1, 0]; P.boca = 'plana'; }, graznar: (P) => { P.bi = [1.6 + P.s * 0.5, 0]; P.ojos = 'apretados'; P.hy = -abs(P.s); } } });
+    pos: { nadar: (P) => { P.sent = 1; P.by = 0.8 * P.s; P.inc = 0.04 * P.k; P.ojos = P.t < 0.5 ? 'felices' : 'abiertos'; }, caminar: (P) => { P.inc = 0.16 * P.s; P.ic = -0.12 * P.s; P.bi = [0.3, 0]; }, bailar: (P) => { P.bi = [1.3 + P.s2, 0]; P.inc = 0.15 * P.s; P.hx = 2 * P.s2; }, enojado: (P) => { P.bi = [1.8 + 0.4 * P.s2, 0]; P.boca = 'grito'; }, cuchillo: (P) => { P.ojos = 'serios'; P.bi = [1.1, 0]; P.boca = 'plana'; }, graznar: (P) => { P.bi = [1.6 + P.s * 0.5, 0]; P.ojos = 'apretados'; P.hy = -abs(P.s); } } });
 
   // Tibu: tiburón con tenis
   const tenis = (x, y, l = 1, rot = 0) => con(x, y, rot, () => { pinta(blob([-3, -4], [0.6, -4.6], [2.6, -2.8], [5, -1.8], [4.8, 0], [-3.2, 0]), pal.a, { s: 0.5 }); pinta(rr(-3.2, -1.1, 8.2, 1.4, 0.7), '#fff', { s: 0.4 }); trazo([[0.4, -3.2], [1.8, -2.6]], '#fff', 0.5); trazo([[1.4, -3.8], [2.7, -2.9]], '#fff', 0.5); });
-  def('tibu', { nombre: 'Tibu', clic: 'correr', extras: ['bailar', 'correr'], poses: { correr: { n: 8, fps: 16 } }, caja: [6, 10, 42, 50],
+  def('tibu', { nombre: 'Tibu', clic: 'correr', extras: ['aleta', 'bailar', 'correr'], agua: 'aleta', encima: (P) => P.n === 'aleta' && charco(P, PIE - 4), poses: { aleta: { n: 28, fps: 11 }, correr: { n: 8, fps: 16 } }, caja: [6, 10, 42, 50],
     variantes: { azul: { f: '#6d9fd1', s: '#46709c', l: '#f2f7fb' }, gris: { f: '#8c97a6', s: '#5f6a79', l: '#eef1f5' }, rosa: { f: '#f29bc0', s: '#bd6189', l: '#fff0f6' } },
     frases: { clic: ['¡Tenis nuevos!', '¡A correr!', 'Chomp chomp.', 'No nado: troto.'], caricia: ['Soy un pez bueno.', 'Chomp… ♥'], enojo: ['¡No me pises los tenis!'], mareo: ['Agua… necesito agua…'], despertar: ['¿Marea alta?', 'Soñé con atún.'], agarrar: ['¡Mis tenis!', '¡Al agua no!'] },
     consejos: ['Amárrate los tenis y haz copia.', 'Corre un rato: tus piernas lo piden.', 'Hidrátate como pez.'],
@@ -461,15 +486,15 @@
         con(Q.hx * 0.6, Q.hy * 0.6, 0, () => { ojos(Q, 3.8, -23, { cx: 7, r: 1.7, ry: 2.1, rubor: 0 }); trazo([[15, -23.6], [15.8, -23]], pal.s, 0.8);
           const ab = /feliz|grito|^o$/.test(Q.boca), m = ab ? blob([-0.6, -16.4], [8, -17.6], [16.6, -18.6], [12, -8.4], [4, -9]) : blob([-0.6, -16], [8, -15.6], [16, -18.4], [11, -12], [4, -12.4]); pinta(m, '#6b1f35', { s: 0, b: 0 }); dentro(m, () => { if (ab) lunar(8, -9.6, 4, '#ff7d95', 2); for (let i = 0; i < 6; i++) { const x = 0.6 + i * 2.5; pinta(poli([x, -17.6 - i * 0.12], [x + 2.5, -17.8 - i * 0.12], [x + 1.2, ab ? -13.2 : -13.6]), '#fff', { borde: 0, s: 0, b: 0 }); } }); });
       } }),
-    pos: { correr: (P) => { Object.assign(P, postura('caminar', P.t)); P.n = 'correr'; P.pi = P.pi.map((v) => v * 1.7); P.pd = P.pd.map((v) => v * 1.7); P.inc = 0.12; P.boca = 'feliz'; } } });
+    pos: { aleta: (P) => { const sal = P.t > 0.72 ? sin((P.t - 0.72) / 0.28 * PI) : 0; P.sent = 1; P.by = 25 - 21 * sal; P.hx = 0; P.inc = 0.08 * sin(P.t * TAU * 3) * (1 - sal); P.boca = sal > 0.3 ? 'grito' : 'normal'; }, bailar: (P) => { P.pi = [3 * P.s2, -max(0, P.s2) * 3]; P.pd = [-3 * P.s2, -max(0, -P.s2) * 3]; P.inc = 0.1 * P.s; }, correr: (P) => { Object.assign(P, postura('caminar', P.t)); P.n = 'correr'; P.pi = P.pi.map((v) => v * 1.7); P.pd = P.pd.map((v) => v * 1.7); P.inc = 0.12; P.boca = 'feliz'; } } });
 
   // Huesos: esqueleto bailarín
-  def('huesos', { nombre: 'Huesos', clic: 'desarmar', extras: ['bailar', 'trompeta', 'bailar'], poses: { desarmar: { n: 16, fps: 12 }, trompeta: { n: 12, fps: 12 } }, caja: [12, 8, 36, 50],
+  def('huesos', { nombre: 'Huesos', clic: 'desarmar', extras: ['bailar', 'trompeta', 'xilofono'], encima: (P) => (P.n === 'trompeta' || P.n === 'xilofono') && notas(P, P.n === 'trompeta' ? 40 : 10, 16), poses: { xilofono: { n: 12, fps: 14 }, bailar: { n: 16, fps: 16 }, desarmar: { n: 16, fps: 12 }, trompeta: { n: 12, fps: 12 } }, caja: [12, 8, 36, 50],
     variantes: { hueso: { f: '#f6f1e4', s: '#c9bfa6', l: '#fff' }, fantasma: { f: '#b9f5dc', s: '#6fc4a4', l: '#eafff6' }, oro: { f: '#ffdf7a', s: '#c4972c', l: '#fff5cf' } },
     frases: { clic: ['¡Doot doot!', 'Se me cayó algo.', 'Estoy en los huesos.', '¡Clac clac!'], caricia: ['Me llega al hueso ♥', 'Clac… ♥'], enojo: ['¡Tengo un hueso contigo!'], mareo: ['Se me mueve todo…'], despertar: ['¡Resucité!', '¿Ya es Halloween?'], agarrar: ['¡Que me desarmo!', '¡Cuidado, soy frágil!'] },
     consejos: ['Toma leche, por el calcio.', 'Yo no hice copia y mírame.', 'Endereza esa espalda.'],
     dibuja: (P) => {
-      bipedo(P, { pier: 12, sep: 2.8, gp: 1.9, cPier: pal.f, cPie: pal.f, hom: [-12.6, 5.6], L1: 5.4, L2: 5.4, gb: 1.8, cManga: pal.f, cMano: pal.f, mano: 1.8, cuello: -14.6, brazosBajoCabeza: 1,
+      bipedo(P, { pier: 12, sep: 2.8, gp: 1.9, cPier: pal.f, cPie: pal.f, hom: [-12.6, 5.6], L1: 5.4, L2: 5.4, gb: 1.8, cManga: pal.f, cMano: pal.f, mano: 1.8, enMano: P.n === 'xilofono' ? (x, y, l) => { if (l > 0) { trazo([[x, y], [x - 5, y - 3 - P.s2 * 2]], '#d79a55', 1); pinta(el(x - 5, y - 3 - P.s2 * 2, 1.3), '#ff5c8a', { s: 0.3, b: 0 }); } } : null, cuello: -14.6, brazosBajoCabeza: 1,
         cuerpo: () => { trazo([[0, -15], [0, 0]], pal.o, 3.4); trazo([[0, -15], [0, 0]], pal.f, 1.9); pinta(blob([-5, -1.6], [0, -3], [5, -1.6], [3, 2.6], [0, 0.8], [-3, 2.6]), pal.f, { s: 0.6 }); for (const q of [[-12.4, 5.6], [-9.7, 5.2], [-7, 4.2]]) { trazo([[-q[1], q[0]], [0, q[0] + 2.4], [q[1], q[0]]], pal.o, 3); } for (const q of [[-12.4, 5.6], [-9.7, 5.2], [-7, 4.2]]) trazo([[-q[1], q[0]], [0, q[0] + 2.4], [q[1], q[0]]], pal.f, 1.6); },
         cabeza: (Q) => {
           const sal = Q.n === 'desarmar' ? sin(Q.t * PI) : 0; 
@@ -481,10 +506,10 @@
         },
         delante: (Q) => { if (Q.n === 'trompeta') con(1, -16 + 0.4 * Q.s2, -0.12 + 0.08 * Q.s, () => { tubo([[0, 0], [12, 0]], 1.5, '#ffc93c'); pinta(blob([11, -1], [17.5, -5], [17.5, 5], [11, 1]), '#ffc93c', { s: 0.8 }); pinta(rr(4, -0.6, 6, 4, 1.6), 'rgba(0,0,0,0)', { s: 0, b: 0, bc: '#d99a12' }); for (const x of [5, 7, 9]) trazo([[x, -0.6], [x, -2.6]], '#d99a12', 0.9); }); } });
     },
-    pos: { trompeta: (P) => { P.bi = [1.1, -2.6 + 0.1 * P.s2]; P.bd = [1.2, 1.2]; P.inc = -0.06 + 0.05 * P.s; P.boca = 'o'; P.ojos = 'felices'; }, desarmar: (P) => { P.bi = P.bd = [2.2 + 0.3 * P.s2, 0.5]; P.boca = 'feliz'; }, sorpresa: (P) => { P.boca = 'feliz'; } } });
+    pos: { xilofono: (P) => { P.bi = [0.9, -1.7]; P.bd = [0.7, -1.1 + 0.25 * P.s2]; P.ojos = 'felices'; P.ic = 0.1 * P.s; P.boca = 'feliz'; }, bailar: (P) => { const a = P.s > 0 ? 1 : -1; P.bi = a > 0 ? [1.6, 1.55] : [1.6, -1.55]; P.bd = a > 0 ? [1.6, -1.55] : [1.6, 1.55]; P.pi = [a > 0 ? -3 : 0, a > 0 ? -2.4 : 0]; P.pd = [a > 0 ? 0 : 3, a > 0 ? 0 : -2.4]; P.inc = 0; P.hx = a * 1.4; P.ic = a * 0.14; P.ojos = 'abiertos'; }, trompeta: (P) => { P.bi = [1.1, -2.6 + 0.1 * P.s2]; P.bd = [1.2, 1.2]; P.inc = -0.06 + 0.05 * P.s; P.boca = 'o'; P.ojos = 'felices'; }, desarmar: (P) => { P.bi = P.bd = [2.2 + 0.3 * P.s2, 0.5]; P.boca = 'feliz'; }, sorpresa: (P) => { P.boca = 'feliz'; } } });
 
   // Don Alza: maniquí inversionista
-  def('alza', { nombre: 'Don Alza', clic: 'subir', extras: ['subir', 'bajar'], poses: { subir: { n: 16, fps: 12 }, bajar: { n: 16, fps: 12 } }, caja: [12, 8, 36, 50],
+  def('alza', { nombre: 'Don Alza', clic: 'subir', extras: ['subir', 'bajar', 'dinero'], encima: (P) => { if (P.n === 'dinero') for (let i = 0; i < 8; i++) { const f = (P.t + i * 0.29) % 1; con(4 + (i * 13) % 41 + sin(f * TAU + i) * 2, -3 + f * 52, sin(f * TAU * 1.5 + i) * 0.7, () => { pinta(rr(-3, -1.6, 6, 3.2, 0.5), '#6fce7a', { s: 0.4, b: 0 }); lunar(0, 0, 0.9, '#2f7a42'); }); } }, poses: { dinero: { n: 20, fps: 12 }, subir: { n: 16, fps: 12 }, bajar: { n: 16, fps: 12 } }, caja: [12, 8, 36, 50],
     variantes: { clasico: { f: '#e9d3c0', s: '#b7967d', T: '#33406b' }, gris: { f: '#d5d9e0', s: '#9198a6', T: '#2c2f3a' }, dorado: { f: '#ffd97a', s: '#c4952b', T: '#4a2f5e' } },
     frases: { clic: ['¡A la luna!', 'Compra caro, vende barato.', 'Negocio redondo.', 'Es una inversión.'], caricia: ['Sube la confianza.', 'Mis acciones te quieren.'], enojo: ['¡Vendo todo!'], mareo: ['El mercado está volátil…'], despertar: ['¿Abrió la bolsa?', '¿Cuánto perdí?'], agarrar: ['¡Vamos en alza!', '¡Al alza! Literal.'] },
     consejos: ['Invierte en copias de seguridad.', 'Diversifica: guarda en dos ranuras.', 'Descansar también es rentable.'],
@@ -498,10 +523,10 @@
           if (Q.ojos !== 'abiertos') ojos(Q, 3.4, -10, { cx: 1, r: 1.3, ry: 1.4 }); if (Q.boca === 'normal') trazo([[-0.6, -3.2], [1.4, -2.9], [3.4, -3.5]], pal.s, 0.9); else boca(Q, 1.4, -3.4, 2.4);
         } });
     },
-    pos: { quieto: (P) => { P.bi = [0.3, -1.75, 1.5]; P.bd = [0.12, -1.75, 1.5]; }, subir: (P) => { P.bi = [0.3, -1.75, 1.5]; P.bd = [0.12, -1.75, 1.5]; P.by = -abs(P.s); }, bajar: (P) => { P.bi = P.bd = [1.2, 1.75]; P.ojos = 'tristes'; P.boca = 'triste'; P.hy = 0.6; } } });
+    pos: { dinero: (P) => { P.bi = [2.1 + 0.2 * P.s2, 0.4]; P.bd = [2.1 - 0.2 * P.s2, 0.4]; P.boca = 'feliz'; }, caminar: (P) => { P.bi = [0.15 + 0.5 * max(0, P.s), 0]; P.bd = [0.15 + 0.5 * max(0, -P.s), 0]; P.by = 0; P.inc = 0.06 * P.s; P.ic = 0; }, bailar: (P) => { const a = P.s > 0; P.bi = a ? [1.6, 1.55] : [1.6, -1.55]; P.bd = a ? [1.6, 1.55] : [1.6, -1.55]; P.by = 0; P.inc = 0; P.hx = 0; P.ic = a ? 0.12 : -0.12; P.ojos = 'abiertos'; P.boca = 'normal'; P.pi = P.pd = [0, 0]; }, quieto: (P) => { P.bi = [0.3, -1.75, 1.5]; P.bd = [0.12, -1.75, 1.5]; }, subir: (P) => { P.bi = [0.3, -1.75, 1.5]; P.bd = [0.12, -1.75, 1.5]; P.by = -abs(P.s); }, bajar: (P) => { P.bi = P.bd = [1.2, 1.75]; P.ojos = 'tristes'; P.boca = 'triste'; P.hy = 0.6; } } });
 
   // Rexito: el dinosaurio de la casa
-  def('dino', { nombre: 'Rexito', clic: 'rugir', extras: ['bailar', 'alcanzar'], poses: { rugir: { n: 14, fps: 14 }, alcanzar: { n: 14, fps: 10 } }, caja: [5, 8, 42, 50],
+  def('dino', { nombre: 'Rexito', clic: 'rugir', extras: ['pisar', 'bailar', 'alcanzar'], encima: (P) => { if (P.n !== 'pisar') return; const f = P.t % 0.5 * 2, x = P.t < 0.5 ? 15 : 34; if (f > 0.45) { const g = (f - 0.45) / 0.55; c.globalAlpha = 1 - g; for (const l of [-1, 1]) for (const q of [0, 3]) lunar(x + l * (5 + g * 6 + q * 0.6), PIE - 1.6 - g * 2 - q * 0.6, 2.1 - q * 0.3, '#d9cdb8'); c.globalAlpha = 1; if (f < 0.8) texto('¡BUM!', x < CX ? 11 : 37, 3, 6, '#ffd166'); } }, poses: { pisar: { n: 16, fps: 12 }, rugir: { n: 14, fps: 14 }, alcanzar: { n: 14, fps: 10 } }, caja: [5, 8, 42, 50],
     variantes: { verde: { f: '#6fce7a', s: '#3f9152', l: '#e6f8c9' }, violeta: { f: '#a583f5', s: '#6d4bc4', l: '#efe6ff' }, naranja: { f: '#ff9f5a', s: '#c9652a', l: '#ffeccf' } },
     frases: { clic: ['¡RAWR!', '¡Soy el REX de REX!', '¡Grrr! …¿asusté?', 'Rawr significa hola.'], caricia: ['Rawr… ♥', 'Rasca ahí, yo no llego.'], enojo: ['¡¡RAAAWR!!'], mareo: ['Veo meteoritos…'], despertar: ['¿Ya pasó el meteorito?', '*bosteza* rawr'], agarrar: ['¡No alcanzo a agarrarme!', '¡Rawr! ¡Bájame!'] },
     consejos: ['No te extingas: haz copia.', 'Aplaudiría, pero… mis brazos.', 'Toma agua. Rawr.'],
@@ -518,13 +543,13 @@
         ojos(Q, 4, -12.4, { cx: 2.6, r: 2, ry: 2.6, rubor: 1 });
       },
     }),
-    pos: { rugir: (P) => { P.ojos = 'apretados'; P.boca = 'grito'; P.ic = -0.18; P.hx = 0.5 * P.s2; P.bi = P.bd = [1.5 + 0.3 * P.s2, 0.6]; }, alcanzar: (P) => { P.inc = 0.12; P.bi = P.bd = [1.6 + 0.5 * P.s2, 0.8]; P.ojos = P.t < 0.6 ? 'apretados' : 'tristes'; P.boca = 'onda'; }, enojado: (P) => { P.bi = P.bd = [1.2, 0.8]; } } });
+    pos: { pisar: (P) => { const f = P.t % 0.5 * 2, a = f < 0.45 ? -7 * sin(f / 0.45 * PI) : 0, i = P.t < 0.5, z = f >= 0.45 && f < 0.65 ? 1 : 0; P.pi = [0, i ? a : 0]; P.pd = [0, i ? 0 : a]; P.inc = (i ? 0.1 : -0.1) * (a / -7); P.by = z * 0.9; P.ojos = 'enojados'; P.boca = z ? 'grito' : 'plana'; }, caminar: (P) => { P.bi = P.bd = [0.7, -0.6 + 0.3 * P.s2]; P.ic = 0.08 * P.s; }, bailar: (P) => { P.bi = [1.2 + 0.9 * P.s2, 0.5]; P.bd = [1.2 - 0.9 * P.s2, 0.5]; P.inc = 0.12 * P.s; }, rugir: (P) => { P.ojos = 'apretados'; P.boca = 'grito'; P.ic = -0.18; P.hx = 0.5 * P.s2; P.bi = P.bd = [1.5 + 0.3 * P.s2, 0.6]; }, alcanzar: (P) => { P.inc = 0.12; P.bi = P.bd = [1.6 + 0.5 * P.s2, 0.8]; P.ojos = P.t < 0.6 ? 'apretados' : 'tristes'; P.boca = 'onda'; }, enojado: (P) => { P.bi = P.bd = [1.2, 0.8]; } } });
 
   // ───────────── 6. PARTÍCULAS SUAVES ─────────────
   const PART = {
     corazon: () => pinta(ruta((p) => { p.moveTo(5, 8.6); p.bezierCurveTo(-1.4, 4, 2, 0.6, 5, 3.4); p.bezierCurveTo(8, 0.6, 11.4, 4, 5, 8.6); }), '#ff5c8a', { s: 0.7 }),
     estrella: () => { const e = []; for (let i = 0; i < 10; i++) { const a = i * PI / 5 - PI / 2, r = i % 2 ? 1.8 : 4; e.push([5 + cos(a) * r, 5 + sin(a) * r]); } pinta(poli(...e), '#ffd166', { s: 0.6 }); },
-    zeta: () => texto('Z', 5, 8, 7.6, '#cfe6ff'), exclamacion: () => texto('!', 5, 8.6, 9.4, '#ffd166'), nota: () => texto('♪', 5, 8.4, 9.4, '#c9b3ff'),
+    zeta: () => texto('Z', 5, 8, 7.6, '#cfe6ff'), exclamacion: () => texto('!', 5, 8.6, 9.4, '#ffd166'), nota: () => nota(4, 8, '#c9b3ff'),
     sudor: () => pinta(ruta((p) => { p.moveTo(5, 1.4); p.quadraticCurveTo(8.8, 7.6, 5, 8.6); p.quadraticCurveTo(1.2, 7.6, 5, 1.4); }), '#8fd6ff', { s: 0.6 }),
     vapor: () => { for (const q of [[3.6, 6, 2], [6.2, 5.2, 2.2], [5, 3.4, 1.6]]) lunar(q[0], q[1], q[2], 'rgba(255,255,255,.75)'); },
     brillo: () => pinta(ruta((p) => { p.moveTo(5, 0.8); p.quadraticCurveTo(5.4, 4.6, 9.2, 5); p.quadraticCurveTo(5.4, 5.4, 5, 9.2); p.quadraticCurveTo(4.6, 5.4, 0.8, 5); p.quadraticCurveTo(4.6, 4.6, 5, 0.8); }), '#fff7d1', { borde: 0, s: 0 }),
@@ -539,7 +564,26 @@
       c = ctx; pal = paleta; const P = postura(nombre, t);
       if (ficha.pos && ficha.pos[nombre]) ficha.pos[nombre](P);
       if (o.ojos) P.ojos = o.ojos; if (o.mira) P.mv = o.mira; if (o.rubor) P.rub = max(P.rub, o.rubor);
-      c.save(); c.translate(0, AIRE); c.save(); ficha.dibuja(P); c.restore(); adornos(P); c.restore();
+      c.save(); c.translate(0, AIRE); c.save(); if (ficha.agua === nombre) { c.beginPath(); c.rect(-9, -20, 66, PIE + 17); c.clip(); } ficha.dibuja(P); c.restore(); if (ficha.encima) { c.save(); ficha.encima(P); c.restore(); } adornos(P); c.restore();
+    },
+    // Pixel art detallado: se dibuja 4 veces más grande y cada pixel se queda con el color que más pesa en su
+    // cuadrito (el contorno pesa más). Así salen bordes limpios y colores planos, sin difuminados.
+    pixelar(ancho, alto, k, dibujo) {
+      const M = 4, w = Math.ceil(ancho * k), h = Math.ceil(alto * k), g = document.createElement('canvas'); g.width = w * M; g.height = h * M;
+      const x = g.getContext('2d', { willReadFrequently: true }); x.scale(k * M, k * M); dibujo(x);
+      const a = x.getImageData(0, 0, w * M, h * M).data, s = document.createElement('canvas'); s.width = w; s.height = h; const sx = s.getContext('2d'), o = sx.createImageData(w, h), q = o.data;
+      const clave = new Int32Array(16), peso = new Float32Array(16), pos = new Int32Array(16);
+      for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
+        let n = 0, vacio = 0;
+        for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+          const p = ((py * M + j) * w * M + px * M + i) * 4, al = a[p + 3]; if (al < 120) { vacio++; continue; }
+          const id = (a[p] >> 4) << 8 | (a[p + 1] >> 4) << 4 | a[p + 2] >> 4, osc = a[p] + a[p + 1] + a[p + 2] < 170 ? 1.5 : 1; let z = 0; while (z < n && clave[z] !== id) z++;
+          if (z === n) { clave[n] = id; peso[n] = 0; pos[n++] = p; } peso[z] += osc;
+        }
+        if (vacio > 8 || !n) continue; let b = 0; for (let z = 1; z < n; z++) if (peso[z] > peso[b]) b = z;
+        const t = (py * w + px) * 4; q[t] = a[pos[b]]; q[t + 1] = a[pos[b] + 1]; q[t + 2] = a[pos[b] + 2]; q[t + 3] = 255;
+      }
+      sx.putImageData(o, 0, 0); return s;
     },
     particula(ctx, nombre, paleta) { if (!PART[nombre]) return false; c = ctx; pal = paleta; c.save(); PART[nombre](); c.restore(); return true; },
   };
