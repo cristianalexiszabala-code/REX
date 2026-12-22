@@ -172,7 +172,7 @@ pub fn analizar(carpeta: &Path, mut avance: impl FnMut(usize)) -> Informe {
                     }
                 }
             }
-            // Letras invisibles que dan la vuelta al nombre («foto‮gpj.exe» se ve como «fotoexe.jpg»).
+            // Letras invisibles que dan la vuelta al nombre (un programa .exe se ve como .jpg).
             if nombre.contains(['\u{202e}', '\u{202d}', '\u{200f}', '\u{2066}', '\u{2067}', '\u{2068}']) {
                 nuevo(&mut h, "rojo", "Nombre con letras invisibles que lo dan la vuelta", "Se usa para que un programa parezca una imagen o un documento.", rel(carpeta, &p));
             }
