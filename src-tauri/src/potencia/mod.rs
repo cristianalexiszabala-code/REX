@@ -17,6 +17,7 @@
 
 #[cfg(windows)]
 pub mod nvidia;
+pub mod amd;
 
 use serde::Serialize;
 
@@ -43,6 +44,8 @@ pub struct Equipo {
     pub nucleos_total: usize,
     /// "hibrido" (Intel P+E), "x3d" (Ryzen con 3D V-Cache en un CCD) o "".
     pub cpu: &'static str,
+    /// Radeon vistas por ADLX (amd.rs).
+    pub amd: amd::EstadoAmd,
 }
 
 impl Equipo {
@@ -64,7 +67,7 @@ pub fn equipo() -> Equipo {
     {
         let (torre, enchufado) = energia_equipo();
         let (rapidos, total, cpu) = nucleos::rapidos().map(|r| (r.ids.len(), r.total, r.tipo)).unwrap_or((0, 0, ""));
-        Equipo { torre, enchufado, nvidia: nvidia::nombre(), nucleos_rapidos: rapidos, nucleos_total: total, cpu }
+        Equipo { torre, enchufado, nvidia: nvidia::nombre(), nucleos_rapidos: rapidos, nucleos_total: total, cpu, amd: amd::estado(std::path::Path::new("")) }
     }
     #[cfg(not(windows))]
     Equipo::default()
@@ -136,8 +139,57 @@ fn revisar(e: &Equipo) -> Vec<Extra> {
             detalle: por_que,
         },
     };
-    vec![nucleos, oc]
+    let mut v = vec![nucleos, oc];
+    v.extend(revisar_amd(e));
+    v
 }
+
+/// Extras de Radeon (ADLX). Solo aparecen si hay gráfica AMD con ADLX.
+fn revisar_amd(e: &Equipo) -> Vec<Extra> {
+    let g = &e.amd.gpus;
+    if !e.amd.disponible || g.is_empty() {
+        return vec![];
+    }
+    let nombres = g.iter().map(|x| x.nombre.as_str()).collect::<Vec<_>>().join(", ");
+    let ext = |id, nombre, que_hace, disponible: bool, si: String, no: &str| Extra {
+        id, nombre, que_hace, disponible, detalle: if disponible { si } else { no.into() },
+    };
+    let propio = !g.iter().any(|x| x.de_fabrica);
+    let oc = g.iter().find(|x| x.dedicada && (x.oc_manual || x.oc_auto));
+    let oc_motivo = if oc.is_none() {
+        Err("Necesita una Radeon dedicada. En gráficas integradas (como la Radeon 780M) no sirve: comparte la potencia con el procesador y solo calienta.")
+    } else if !e.torre && e.enchufado != Some(true) {
+        Err("Tu portátil está con batería: enchúfalo para que REX pueda subir la gráfica.")
+    } else if propio {
+        Err("Ya tienes tu propio ajuste de gráfica en AMD Adrenalin: REX no lo pisa.")
+    } else {
+        Ok(())
+    };
+    vec![
+        ext("amd_fps", "Límite de FPS de AMD",
+            "Topa los FPS justo debajo de la tasa de tu pantalla (ej. 141 en 144 Hz). Menos calor y menos tirones. Se quita al cerrar el juego.",
+            g.iter().any(|x| x.limitador_fps || x.chill),
+            format!("{nombres}: con el limitador del controlador de AMD."), "Tu controlador de AMD no tiene limitador de FPS."),
+        ext("amd_antilag", "AMD Anti-Lag",
+            "Baja el retraso entre lo que haces y lo que ves. Se quita al cerrar el juego.",
+            g.iter().any(|x| x.anti_lag),
+            format!("{nombres}."), "Tu gráfica AMD no tiene Anti-Lag."),
+        ext("amd_uv", "Undervolt automático de AMD",
+            "AMD baja un poco el voltaje: menos calor y el reloj se mantiene alto más tiempo. En portátiles rinde más que el overclock. Si marcas también el overclock, se usa el overclock.",
+            g.iter().any(|x| x.undervolt_auto && x.de_fabrica),
+            format!("{nombres}: lo hace AMD con sus propios valores y vuelve a fábrica al cerrar el juego."),
+            if propio { "Ya tienes tu propio ajuste de gráfica en AMD Adrenalin: REX no lo pisa." } else { "Tu gráfica AMD no tiene undervolt automático." }),
+        match (oc_motivo, oc) {
+            (Ok(()), Some(x)) => ext("amd_oc", "Overclock suave de la Radeon (+5 %)",
+                "Sube un 5 % el reloj máximo de la gráfica y un 5 % su límite de potencia, sin salir de lo que permite AMD. Pide tu permiso y vuelve a fábrica al cerrar el juego.",
+                true, format!("{}{}.", x.nombre, if e.torre { " en PC de escritorio" } else { " en portátil enchufado" }), ""),
+            (Err(m), _) => ext("amd_oc", "Overclock suave de la Radeon (+5 %)",
+                "Sube un 5 % el reloj y la potencia de la gráfica mientras juegas.", false, String::new(), m),
+            (Ok(()), None) => unreachable!("oc_motivo es Err si no hay Radeon dedicada"),
+        },
+    ]
+}
+
 
 /// «Volver a fábrica ahora»: abre el ayudante de administrador solo para deshacer lo que
 /// quedó puesto (overclock, servicios, energía) si REX o el PC se cerraron a mitad de partida.

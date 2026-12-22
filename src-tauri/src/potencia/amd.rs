@@ -131,7 +131,17 @@ pub fn restaurar(respaldo: &Path) -> Informe {
 }
 
 #[cfg(windows)]
-pub use win::{aplicar, estado, restaurar};
+pub use win::{aplicar, estado, hz_pantalla, restaurar};
+
+#[cfg(not(windows))]
+pub fn hz_pantalla() -> Option<i32> {
+    None
+}
+
+/// Límite de FPS para la pantalla: 3 menos que su tasa (141 en 144 Hz), 60 si no se sabe.
+pub fn fps_para_pantalla() -> i32 {
+    hz_pantalla().filter(|h| *h > 30).map_or(60, |h| (h - 3).max(30))
+}
 
 #[cfg(windows)]
 mod win {
@@ -156,6 +166,29 @@ mod win {
         fn LoadLibraryW(n: *const u16) -> *mut c_void;
         fn GetProcAddress(m: *mut c_void, n: *const u8) -> *mut c_void;
         fn FreeLibrary(m: *mut c_void) -> i32;
+    }
+
+    #[link(name = "gdi32")]
+    extern "system" {
+        fn GetDeviceCaps(hdc: *mut c_void, i: i32) -> i32;
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetDC(h: *mut c_void) -> *mut c_void;
+        fn ReleaseDC(h: *mut c_void, hdc: *mut c_void) -> i32;
+    }
+
+    /// Tasa de refresco de la pantalla principal (VREFRESH = 116).
+    pub fn hz_pantalla() -> Option<i32> {
+        unsafe {
+            let dc = GetDC(null_mut());
+            if dc.is_null() {
+                return None;
+            }
+            let hz = GetDeviceCaps(dc, 116);
+            ReleaseDC(null_mut(), dc);
+            (hz > 1).then_some(hz)
+        }
     }
 
     unsafe fn ranura(obj: *mut c_void, i: usize) -> *const c_void {

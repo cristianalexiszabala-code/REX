@@ -60,6 +60,10 @@ fn pendiente(app: &AppHandle) -> Option<PathBuf> {
 
 /// Al abrir REX: si quedó un plan de energía cambiado de una sesión anterior, devolverlo.
 pub fn recuperar(app: &AppHandle) {
+    // v0.39: si REX se cerró con la Radeon ajustada, volverla a como estaba.
+    if let Some(r) = amd_respaldo(app) {
+        crate::potencia::amd::recuperar(&r);
+    }
     let Some(ruta) = pendiente(app) else { return };
     let Ok(t) = std::fs::read_to_string(&ruta) else {
         return;
@@ -368,7 +372,13 @@ pub async fn juego_lanzar(
     };
     let extras = extras.unwrap_or_default();
     let marcado = |x: &str| extras.iter().any(|e| e == x);
-    let f = Fondo { exes: fondo, forzar: forzar.unwrap_or(false), oc: marcado("oc"), nucleos: marcado("nucleos") };
+    let amd = crate::potencia::amd::OpcionesAmd {
+        limitar_fps: marcado("amd_fps").then(crate::potencia::amd::fps_para_pantalla),
+        anti_lag: marcado("amd_antilag"),
+        undervolt: marcado("amd_uv"),
+        overclock: marcado("amd_oc"),
+    };
+    let f = Fondo { exes: fondo, forzar: forzar.unwrap_or(false), oc: marcado("oc"), nucleos: marcado("nucleos"), amd };
     lanzar_con(app, id, true, f).await
 }
 
@@ -381,6 +391,13 @@ struct Fondo {
     /// v0.39 (Potencia máxima): extras que el usuario marcó en el aviso.
     oc: bool,
     nucleos: bool,
+    /// v0.39: extras de Radeon (amd.rs, ADLX, sin admin).
+    amd: crate::potencia::amd::OpcionesAmd,
+}
+
+/// Respaldo de lo que REX cambió en la Radeon (para deshacerlo).
+fn amd_respaldo(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.path().app_data_dir().ok().map(|d| d.join("amd_respaldo.json"))
 }
 
 /// Desde el teléfono: igual, pero el perfil «extremo» no pide administrador (va como «máximo»).
@@ -469,6 +486,9 @@ async fn lanzar(
     let es_extremo = perfil == "extremo" || perfil == "potencia";
     let es_maximo = perfil == "maximo" || es_extremo;
     let nucleos = perfil == "potencia" && cerrar_fondo.nucleos;
+    let amd_op = cerrar_fondo.amd.clone();
+    let amd_quiere = perfil == "potencia"
+        && (amd_op.limitar_fps.is_some() || amd_op.anti_lag || amd_op.undervolt || amd_op.overclock);
     let cambio = if es_maximo { subir_a_maximo(&app) } else { None };
     let en_maximo = cambio.is_some();
     if es_maximo {
@@ -559,6 +579,22 @@ async fn lanzar(
             None => "Núcleos rápidos: Windows no dejó elegirlos (se deja como estaba)".into(),
         });
     }
+    // v0.39: Radeon (ADLX). Si otro juego ya la tiene ajustada, no se toca dos veces.
+    let mut amd_puesto = false;
+    if amd_quiere {
+        match amd_respaldo(&app) {
+            Some(r) if r.exists() => diario.push("Radeon: ya está ajustada por otro juego abierto".into()),
+            Some(r) => {
+                let inf = tauri::async_runtime::spawn_blocking(move || crate::potencia::amd::aplicar(&amd_op, &r))
+                    .await
+                    .unwrap_or_default();
+                amd_puesto = !inf.hecho.is_empty();
+                diario.extend(inf.hecho.into_iter().map(|t| format!("Radeon: {t}")));
+                diario.extend(inf.omitido.into_iter().map(|t| format!("Radeon (no se hizo): {t}")));
+            }
+            None => diario.push("Radeon: no hay carpeta de datos para el respaldo; no se toca".into()),
+        }
+    }
     let admin_pid = hijo.id();
     let mut admin_usado = false;
     if es_extremo {
@@ -630,6 +666,13 @@ async fn lanzar(
         }
         #[cfg(not(windows))]
         let _ = (admin_usado, admin_pid);
+        if amd_puesto {
+            if let Some(r) = amd_respaldo(&app) {
+                let inf = crate::potencia::amd::restaurar(&r);
+                diario.extend(inf.hecho.into_iter().map(|t| format!("Radeon: {t}")));
+                diario.extend(inf.omitido.into_iter().map(|t| format!("Radeon: {t}")));
+            }
+        }
         if en_maximo {
             diario.push(match bajar_de_maximo(&app) {
                 Some(true) => "Energía: volví a tu plan de siempre".into(),
