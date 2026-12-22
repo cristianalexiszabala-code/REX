@@ -7,11 +7,15 @@
 mod abrir;
 mod capa;
 pub mod easyrpg;
+pub mod enlace;
+#[path = "../../../../src-tauri/src/intercambio.rs"]
+pub mod intercambio;
 pub mod juegos;
 mod red;
 pub mod renpy;
 pub mod rgss;
 mod traduccion;
+pub mod trucos;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -55,6 +59,17 @@ pub fn run() {
             juegos::juego_abrir,
             juegos::juego_cerrar,
             juegos::juego_guardar,
+            enlace::juego_traer,
+            enlace::juego_llevar,
+            enlace::juego_enlazar,
+            enlace::partidas_comparar,
+            enlace::partidas_al_dia,
+            enlace::transferencia_cancelar,
+            enlace::transferencia_limpiar,
+            trucos::trucos_listar,
+            trucos::trucos_leer,
+            trucos::trucos_guardar,
+            trucos::trucos_deshacer,
             traduccion::traduccion_analizar,
             traduccion::traduccion_probar,
             traduccion::traduccion_iniciar,

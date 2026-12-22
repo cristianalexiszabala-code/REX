@@ -24,7 +24,7 @@ const MENU: &str = include_str!("../recursos/REX_Menu.js");
 /// Botones táctiles configurables (hechos por el hilo de diseño).
 const MANDO: &str = include_str!("../recursos/rex-mando.js");
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct JuegoLocal {
     pub id: String,
     pub nombre: String,
@@ -44,13 +44,16 @@ pub struct JuegoLocal {
     /// Portada elegida por el jugador: imagen pequeña "data:image/jpeg;base64,…" (la achica la página).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub portada: Option<String>,
+    /// El mismo juego en la biblioteca del PC (para pasar partidas): ver enlace.rs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pc: Option<crate::enlace::Enlace>,
 }
 
-fn ahora() -> u64 {
+pub(crate) fn ahora() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-fn dir_juegos<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+pub(crate) fn dir_juegos<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     let d = app.path().app_data_dir().map_err(|e| e.to_string())?.join("juegos");
     fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     Ok(d)
@@ -60,7 +63,7 @@ fn meta(dir: &Path, id: &str) -> PathBuf {
     dir.join(format!("{id}.json"))
 }
 
-fn leer_meta(dir: &Path, id: &str) -> Result<JuegoLocal, String> {
+pub(crate) fn leer_meta(dir: &Path, id: &str) -> Result<JuegoLocal, String> {
     if !id.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Err("Juego no válido".into());
     }
@@ -68,7 +71,7 @@ fn leer_meta(dir: &Path, id: &str) -> Result<JuegoLocal, String> {
     serde_json::from_slice(&b).map_err(|e| e.to_string())
 }
 
-fn escribir_meta(dir: &Path, j: &JuegoLocal) -> Result<(), String> {
+pub(crate) fn escribir_meta(dir: &Path, j: &JuegoLocal) -> Result<(), String> {
     let p = meta(dir, &j.id);
     let tmp = p.with_extension("tmp");
     fs::write(&tmp, serde_json::to_vec_pretty(j).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
@@ -126,7 +129,7 @@ pub fn detectar(raiz: &Path) -> Result<(String, PathBuf), String> {
     Err("No reconocí el juego. REX en el teléfono abre RPG Maker 2000/2003, XP, VX, VX Ace, MV y MZ, TyranoBuilder, Ren'Py y juegos HTML.".into())
 }
 
-fn nombre_de(raiz: &Path, web: &Path, respaldo: &str) -> String {
+pub(crate) fn nombre_de(raiz: &Path, web: &Path, respaldo: &str) -> String {
     for p in [web.join("data/System.json"), raiz.join("data/System.json")] {
         if let Ok(t) = fs::read_to_string(&p) {
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(t.trim_start_matches('\u{feff}')) {
@@ -146,7 +149,7 @@ fn nombre_de(raiz: &Path, web: &Path, respaldo: &str) -> String {
     respaldo.to_string()
 }
 
-fn tam_carpeta(p: &Path) -> u64 {
+pub(crate) fn tam_carpeta(p: &Path) -> u64 {
     let mut t = 0;
     if let Ok(d) = fs::read_dir(p) {
         for e in d.flatten() {
@@ -164,24 +167,7 @@ fn tam_carpeta(p: &Path) -> u64 {
 /* Importar un .zip                                                   */
 /* ------------------------------------------------------------------ */
 
-/// Archivos de NW.js para Windows que no sirven en Android (solo junto al .exe).
-fn sobra(relativa: &Path) -> bool {
-    let partes: Vec<String> = relativa.components().map(|c| c.as_os_str().to_string_lossy().to_lowercase()).collect();
-    match partes.as_slice() {
-        // Ren'Py: lib/ trae Python para Windows/Linux/Mac (cientos de MB); en el teléfono va el de Ren'Py Web.
-        [primera, segunda, ..] if primera == "lib" && ["py2-", "py3-", "python", "windows-", "linux-", "darwin-", "mac-"].iter().any(|x| segunda.starts_with(x)) => true,
-        [primera, ..] if partes.len() > 1 => matches!(primera.as_str(), "locales" | "swiftshader"),
-        // EasyRPG lee RPG_RT.exe para saber si es 2000 o 2003 (y su fuente): se queda.
-        [archivo] if archivo == "rpg_rt.exe" => false,
-        [archivo] => {
-            let ext = archivo.rsplit('.').next().unwrap_or("");
-            matches!(ext, "exe" | "dll" | "pak" | "bin" | "nexe")
-                || archivo == "icudtl.dat"
-                || archivo == "credits.html"
-        }
-        _ => false,
-    }
-}
+use crate::intercambio::sobra;
 
 #[derive(Serialize, Clone)]
 struct Avance {
@@ -438,6 +424,7 @@ fn descomprimir(dir: &Path, archivo: fs::File, ruta: &str, emitir: impl Fn(Avanc
         ultima_vez: None,
         nombre_original: None,
         portada: None,
+        pc: None,
     };
     escribir_meta(dir, &j)?;
     emitir(Avance { hechos: total, total, fase: "listo" });
@@ -1046,7 +1033,7 @@ mod pruebas {
 
     #[test]
     fn renombrar_y_volver() {
-        let mut j = JuegoLocal { id: "a".into(), nombre: "Orig".into(), motor: "html".into(), carpeta: String::new(), web: String::new(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None };
+        let mut j = JuegoLocal { id: "a".into(), nombre: "Orig".into(), motor: "html".into(), carpeta: String::new(), web: String::new(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, pc: None };
         renombrar(&mut j, "  Mi juego\n ").unwrap();
         assert_eq!((j.nombre.as_str(), j.nombre_original.as_deref()), ("Mi juego", Some("Orig")));
         renombrar(&mut j, "Otro").unwrap();
@@ -1216,7 +1203,7 @@ mod pruebas {
         fs::write(m.join("renpy.wasm"), b"\0asm").unwrap();
         fs::write(crate::renpy::game_zip(&w), b"PK").unwrap();
         fs::write(w.join("game/images/Fondo 1.png"), b"png").unwrap();
-        let j = JuegoLocal { id: "r".into(), nombre: "r".into(), motor: "renpy".into(), carpeta: w.to_string_lossy().into(), web: w.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None };
+        let j = JuegoLocal { id: "r".into(), nombre: "r".into(), motor: "renpy".into(), carpeta: w.to_string_lossy().into(), web: w.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, pc: None };
         let a = Abierto::con_modulo(&j, m);
         let pedir = |u: &str| atender(&a, &Request::builder().uri(u).body(vec![]).unwrap());
         let h = String::from_utf8(pedir("http://rexjuego.localhost/r/index.html").into_body()).unwrap();
@@ -1253,7 +1240,7 @@ mod pruebas {
         let d = std::env::temp_dir().join(format!("rex_m4a_{}", ahora()));
         fs::create_dir_all(d.join("audio/bgm")).unwrap();
         fs::write(d.join("audio/bgm/Field1.ogg"), b"OggS").unwrap();
-        let j = JuegoLocal { id: "m".into(), nombre: "m".into(), motor: "rpgmaker-mv".into(), carpeta: d.to_string_lossy().into(), web: d.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None };
+        let j = JuegoLocal { id: "m".into(), nombre: "m".into(), motor: "rpgmaker-mv".into(), carpeta: d.to_string_lossy().into(), web: d.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, pc: None };
         let e = Abierto::con(&j);
         let pedir = |u: &str| atender(&e, &tauri::http::Request::builder().uri(u).body(Vec::new()).unwrap());
         let r = pedir("http://x/m/audio/bgm/Field1.m4a");
