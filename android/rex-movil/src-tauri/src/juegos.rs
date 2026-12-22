@@ -203,6 +203,11 @@ fn importar_zip<R: Runtime>(app: &AppHandle<R>, ruta: &str) -> Result<JuegoLocal
         std::io::copy(&mut origen, &mut f).map_err(|e| e.to_string())?;
         fs::File::open(&temporal).map_err(|e| e.to_string())?
     };
+    let mut archivo = archivo;
+    if let Some(r) = crate::descargado::importar(app, &dir, &mut archivo, ruta) {
+        let _ = fs::remove_file(&temporal);
+        return r;
+    }
     let r = descomprimir(&dir, archivo, ruta, |a| {
         let _ = app.emit("importar-avance", a);
     });

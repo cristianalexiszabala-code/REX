@@ -1,4 +1,5 @@
-//! Trucos en las partidas guardadas DENTRO del celular (RPG Maker MV/MZ), sin el PC.
+//! Trucos en las partidas guardadas DENTRO del celular, sin el PC: RPG Maker MV/MZ (editor completo)
+//! y 2000/2003/XP/VX/VX Ace (dinero y, en 2000/2003, vida, magia y objetos).
 //! El lector y las copias son los mismos del PC (cheats/rpgmaker.rs). Las respuestas tienen la misma
 //! forma que las del PC: la pantalla «Partidas» de app.js sirve para los dos.
 //! Firmado: CAZU
@@ -6,6 +7,9 @@
 #[path = "../../../../src-tauri/src/cheats/rpgmaker.rs"]
 #[allow(dead_code)]
 pub mod rpgmaker;
+
+#[path = "../../../../src-tauri/src/cheats/rpg_viejos.rs"]
+pub mod rpg_viejos;
 
 use crate::juegos;
 use rpgmaker::{Cambios, Version};
@@ -17,7 +21,7 @@ use tauri::AppHandle;
 fn save_de(app: &AppHandle, id: &str) -> Result<(PathBuf, Version), String> {
     let j = juegos::buscar_juego(app, id)?;
     if !matches!(j.motor.as_str(), "rpgmaker-mv" | "rpgmaker-mz") {
-        return Err("En el teléfono REX edita partidas de RPG Maker MV y MZ por ahora.".into());
+        return Err("REX todavía no sabe editar las partidas de este motor en el teléfono.".into());
     }
     rpgmaker::carpeta_save(Path::new(&j.web)).ok_or_else(|| "Todavía no hay partidas. Juega y guarda una vez.".into())
 }
@@ -48,8 +52,41 @@ fn listar(save: &Path, v: Version) -> Vec<Value> {
     l.into_iter().map(|x| x.1).collect()
 }
 
+/// Carpeta de las partidas si es un RPG Maker viejo (guardan junto al juego).
+fn viejo(app: &AppHandle, id: &str) -> Result<Option<PathBuf>, String> {
+    let j = juegos::buscar_juego(app, id)?;
+    Ok(matches!(j.motor.as_str(), "rpgmaker-2k" | "rpgmaker-xp" | "rpgmaker-vx" | "rpgmaker-vxace").then(|| PathBuf::from(j.web)))
+}
+
+#[tauri::command(async)]
+pub fn trucos_ficha(app: AppHandle, id: String, archivo: String) -> Result<Value, String> {
+    let w = viejo(&app, &id)?.ok_or("Este juego no usa ese editor")?;
+    rpg_viejos::ficha(&fs::read(ruta(&w, &archivo)?).map_err(|e| e.to_string())?, &w)
+}
+
+#[tauri::command(async)]
+pub fn trucos_ficha_guardar(app: AppHandle, id: String, archivo: String, cambios: std::collections::HashMap<String, f64>) -> Result<Value, String> {
+    let w = viejo(&app, &id)?.ok_or("Este juego no usa ese editor")?;
+    let p = ruta(&w, &archivo)?;
+    if !rpg_viejos::es_partida(&archivo) {
+        return Err("Eso no es una partida".into());
+    }
+    let (b, hecho) = rpg_viejos::aplicar(&fs::read(&p).map_err(|e| e.to_string())?, &cambios)?;
+    let copia = rpgmaker::copia(&w, &p)?;
+    let tmp = p.with_extension("rextmp");
+    fs::write(&tmp, b).and_then(|_| fs::rename(&tmp, &p)).map_err(|e| e.to_string())?;
+    Ok(json!({ "cambios": hecho, "copia": copia.file_name().unwrap_or_default().to_string_lossy() }))
+}
+
 #[tauri::command(async)]
 pub fn trucos_listar(app: AppHandle, id: String) -> Result<Value, String> {
+    if let Some(w) = viejo(&app, &id)? {
+        let motor = juegos::buscar_juego(&app, &id)?.motor;
+        let mut l = crate::intercambio::partidas(&w, &motor);
+        l.sort_by_key(|p| std::cmp::Reverse(p.m));
+        let g: Vec<Value> = l.into_iter().map(|p| json!({ "archivo": p.r, "titulo": p.r.split('.').next(), "fecha": p.m / 1000, "tam": p.b, "copias": rpgmaker::ultima_copia(&w, &p.r).is_some() })).collect();
+        return Ok(json!({ "tipo": "ficha", "guardados": g }));
+    }
     let (s, v) = save_de(&app, &id)?;
     Ok(json!({ "tipo": "rpgmaker", "guardados": listar(&s, v) }))
 }
@@ -87,7 +124,10 @@ pub fn trucos_guardar(app: AppHandle, id: String, archivo: String, cambios: Camb
 
 #[tauri::command(async)]
 pub fn trucos_deshacer(app: AppHandle, id: String, archivo: String) -> Result<String, String> {
-    let (s, _) = save_de(&app, &id)?;
+    let s = match viejo(&app, &id)? {
+        Some(w) => w,
+        None => save_de(&app, &id)?.0,
+    };
     let p = ruta(&s, &archivo)?;
     let c = rpgmaker::ultima_copia(&s, &archivo).ok_or("No hay copias de esta partida")?;
     fs::copy(&c, &p).map_err(|e| e.to_string())?;
