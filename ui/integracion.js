@@ -174,8 +174,8 @@
 
   /* ---------- modo adaptable: REX se ajusta a cómo y dónde lo usas ---------- */
   const AYUDA_PAGINA = {
-    biblioteca: "Aquí están tus juegos. Pulsa uno para jugar con el acelerador, traducirlo o abrir sus cheats.",
-    monitor: "Aquí ves cuánto usan la CPU, la GPU y la RAM, y la temperatura. Si algo va al límite, te doy un consejo.",
+    biblioteca: "Aquí están tus juegos. Pulsa uno para jugar con el acelerador, traducirlo o abrir sus trucos.",
+    monitor: "En Mi PC ves cuánto usan la CPU, la GPU y la RAM, y la temperatura. Si algo va al límite, te doy un consejo.",
     motores: "Elige la carpeta de un juego y te digo qué motor usa y qué puedo hacer con él.",
     traducir: "Elige un juego y un traductor. Abajo ves en vivo qué frase va traduciendo y cuánto falta.",
     guardados: "Elige una partida y cambia lo que quieras (si el juego está abierto, te aviso). Siempre hago una copia antes.",
@@ -253,7 +253,7 @@
     $("#monNucleos").innerHTML = s.cpu_per_core.map((c, i) => `<i title="Hilo ${i + 1}: ${c.toFixed(0)} %" style="--v:${Math.min(100, c).toFixed(0)}%"></i>`).join("");
     const j = s.game;
     $("#monJuego").innerHTML = j ? `🎮 <b>Juego abierto</b> · CPU ${j.cpu_percent.toFixed(0)} % · RAM ${gb(j.ram_bytes)} GB${j.gpu_percent != null ? ` · GPU ${j.gpu_percent.toFixed(0)} %` : ""}`
-      : "🎮 Abre un juego desde la Biblioteca para ver cuánto usa él solo.";
+      : "🎮 Abre un juego desde Juegos para ver cuánto usa él solo.";
     $("#monBateria").textContent = s.battery ? (s.battery.plugged_in ? "🔌 Enchufado" : `🔋 ${s.battery.percent ?? "?"} %: con batería, la GPU rinde menos`) : "";
     const consejo = rp > 90 ? "La RAM está casi llena: cierra el navegador u otros programas antes de jugar."
       : t > tMax ? "Temperatura alta: pon el portátil sobre una superficie dura y limpia sus rejillas."
@@ -483,8 +483,8 @@
       recientes: js.slice(0, 8).map(forma),
       acciones: {
         seguir: j => j && jugar(j.id),
-        traducir: () => ir("traducir"),
-        cheats: () => ir("guardados"),
+        traducir: j => (j ? traducirJuego(j.carpeta) : ir("traducir")),
+        cheats: j => (j ? cheatsJuego(j.carpeta) : ir("guardados")),
         abrir: j => (j ? abrirDetalle(j.id) : ir("motores")),
       },
     };
@@ -683,7 +683,7 @@
     actual: () => ({ carpeta: chCarpeta, archivo: chArchivo, paquete: chPaquete }),
   });
   if (window.RexHistorial) RexHistorial.conectar({
-    invoke: inv, listen: escuchar, aviso, comandos: COMANDOS, menu: true,
+    invoke: inv, listen: escuchar, aviso, comandos: COMANDOS,
     juegos: () => JUEGOS,
     // Después de deshacer, refresca lo que esté abierto (partidas de Cheats y la biblioteca).
     alDeshacer: () => { try { if (chCarpeta) cargarPartidas(chArchivo); } catch (_) {} },

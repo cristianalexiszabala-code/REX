@@ -33,19 +33,20 @@
 
   function fecha(s) { try { return s ? new Date(s).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : ""; } catch (_) { return ""; } }
 
-  async function abrir() {
-    if (document.querySelector(".rxa-capa")) return;
+  async function abrir(en) {
+    en = en instanceof Element ? en : null; // dentro de la página Actividad en vez de una ventana
+    if (!en && document.querySelector(".rxa-capa:not(.en-pagina)")) return;
     if (!document.getElementById("rxa-css")) { const st = document.createElement("style"); st.id = "rxa-css"; st.textContent = CSS; document.head.append(st); }
-    const capa = document.createElement("div"); capa.className = "rxa-capa";
+    const capa = document.createElement("div"); capa.className = "rxa-capa" + (en ? " en-pagina" : "");
     capa.innerHTML = `<div class="rxa" role="dialog" aria-modal="true" aria-labelledby="rxa-t">
       <div class="rxa-cab"><h2 id="rxa-t">🆕 ${esc(tr("Actualizaciones"))}</h2><button class="rxa-x" aria-label="${esc(tr("Cerrar"))}">✕</button></div>
       <div class="rxa-cuerpo"><p class="rxa-nota">${esc(tr("Actualizar solo cambia el programa. Tus perfiles, ajustes, biblioteca y partidas se quedan como están."))}</p><div class="rxa-lista">…</div></div></div>`;
     const cerrar = () => { capa.remove(); document.removeEventListener("keydown", tecla); };
-    const tecla = e => { if (e.key === "Escape") cerrar(); };
-    capa.addEventListener("click", e => { if (e.target === capa) cerrar(); });
+    const tecla = e => { if (e.key === "Escape" && !en) cerrar(); };
+    capa.addEventListener("click", e => { if (e.target === capa && !en) cerrar(); });
     capa.querySelector(".rxa-x").onclick = cerrar;
     document.addEventListener("keydown", tecla);
-    document.body.append(capa);
+    (en || document.body).append(capa);
     const lista = capa.querySelector(".rxa-lista");
     try {
       const r = await inv("actualizacion_lista");
@@ -68,12 +69,6 @@
   }
 
   function conectar() {
-    const aj = document.querySelector('#menu .nav-item[data-pag="ajustes"]');
-    if (aj && !document.getElementById("navActualizaciones")) {
-      const b = document.createElement("button"); b.className = "nav-item"; b.id = "navActualizaciones"; b.type = "button";
-      b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M12 8v5l3 2"/></svg>${esc(tr("Actualizaciones"))}`;
-      b.onclick = abrir; aj.before(b);
-    }
     try { if (typeof COMANDOS !== "undefined" && Array.isArray(COMANDOS)) COMANDOS.push(["Actualizaciones: ver qué trae cada versión", abrir]); } catch (_) {}
   }
 

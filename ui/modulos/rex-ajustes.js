@@ -100,7 +100,7 @@ const A = [
   { k: 'voz.avisos', c: 'sonido', t: 'interruptor', e: 'Avisos con voz', d: 'REX dice en voz alta cuando termina una traducción o un parche.', def: true },
   { k: 'voz.pais', c: 'sonido', t: 'interruptor', e: 'Hablar como en mi país', def: true },
   // juegos y portadas
-  { k: 'jg.portadaPropia', c: 'juegos', t: 'info', e: 'Imagen propia para un juego', html: '<p class="rxa-nota">Abre un juego en la Biblioteca y pulsa «Cambiar portada» para poner la imagen que quieras.</p>' },
+  { k: 'jg.portadaPropia', c: 'juegos', t: 'info', e: 'Imagen propia para un juego', html: '<p class="rxa-nota">Abre un juego en Juegos y pulsa «Cambiar portada» para poner la imagen que quieras.</p>' },
   { k: 'jg.forma', c: 'juegos', t: 'opciones', e: 'Forma de las portadas', def: 'vertical', ops: [['vertical', 'Vertical'], ['horizontal', 'Horizontal'], ['cuadrada', 'Cuadrada']] },
   { k: 'jg.tamano', c: 'juegos', t: 'deslizador', e: 'Tamaño de las portadas', def: 100, min: 70, max: 150, paso: 10, u: '%' },
   { k: 'jg.orden', c: 'juegos', t: 'lista', e: 'Ordenar biblioteca por', def: 'reciente', ops: [['reciente', 'Jugado recientemente'], ['nombre', 'Nombre'], ['motor', 'Motor'], ['tiempo', 'Más jugados']] },
@@ -131,7 +131,7 @@ const A = [
   // idioma y región
   { k: 'idioma.app', c: 'idioma', t: 'lista', e: 'Idioma de REX', d: 'Menús, avisos y textos de la app.', def: 'es', ops: [['es', 'Español'], ['en', 'English'], ['pt', 'Português'], ['fr', 'Français'], ['de', 'Deutsch'], ['it', 'Italiano'], ['ja', '日本語'], ['ko', '한국어'], ['zh', '中文']] },
   { k: 'idioma.hora', c: 'idioma', t: 'opciones', e: 'Formato de hora', def: '12', ops: [['12', '3:45 p. m.'], ['24', '15:45']] },
-  { k: 'idioma.temperatura', c: 'idioma', t: 'opciones', e: 'Temperatura', d: 'En la pantalla Monitor.', def: 'c', ops: [['c', '°C'], ['f', '°F']] },
+  { k: 'idioma.temperatura', c: 'idioma', t: 'opciones', e: 'Temperatura', d: 'En la pantalla Mi PC.', def: 'c', ops: [['c', '°C'], ['f', '°F']] },
   // apariencia (más)
   { k: 'ui.sombras', c: 'apariencia', t: 'deslizador', e: 'Sombras', d: 'Profundidad de las tarjetas y ventanas.', def: 100, min: 0, max: 200, paso: 10, u: '%' },
   { k: 'ui.bordes', c: 'apariencia', t: 'deslizador', e: 'Bordes de los paneles', def: 100, min: 0, max: 250, paso: 10, u: '%' },
@@ -149,7 +149,7 @@ const A = [
   { k: 'anim.cursorEstela', c: 'animaciones', t: 'interruptor', e: 'Estela de luz detrás del cursor', def: false },
   { k: 'anim.confeti', c: 'animaciones', t: 'interruptor', e: 'Confeti al terminar una traducción o un logro', def: true },
   // inicio
-  { k: 'ini.abrirEn', c: 'inicio', t: 'opciones', e: 'Al abrir REX, ir a', def: 'inicio', ops: [['inicio', 'Inicio'], ['biblioteca', 'Biblioteca'], ['ultimo', 'Último juego']] },
+  { k: 'ini.abrirEn', c: 'inicio', t: 'opciones', e: 'Al abrir REX, ir a', def: 'inicio', ops: [['inicio', 'Inicio'], ['biblioteca', 'Juegos'], ['ultimo', 'Último juego']] },
   { k: 'ini.saludo', c: 'inicio', t: 'interruptor', e: 'Saludo según la hora', d: '"Buenos días", "Buenas tardes"…', def: true },
   { k: 'ini.seguir', c: 'inicio', t: 'interruptor', e: 'Tarjeta "Seguir jugando"', def: true },
   { k: 'ini.recientes', c: 'inicio', t: 'deslizador', e: 'Juegos recientes que se muestran', def: 8, min: 0, max: 20, paso: 1, u: '' },

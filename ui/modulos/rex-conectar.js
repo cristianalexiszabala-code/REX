@@ -14,6 +14,7 @@
   .rxc2 p.ayuda{margin:0 0 14px;opacity:.75;font-size:14px}`;
 
   function abrir() {
+    if (document.getElementById("pag-celular") && window.ir) return window.ir("celular");
     if (document.querySelector(".rxc2-capa")) return;
     if (!document.getElementById("rxc2-css")) { const st = document.createElement("style"); st.id = "rxc2-css"; st.textContent = CSS; document.head.append(st); }
     const capa = document.createElement("div"); capa.className = "rxc2-capa";

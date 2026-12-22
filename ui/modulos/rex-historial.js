@@ -70,17 +70,18 @@ function crearPanel(op) {
     <div class="rhi-filtros" role="toolbar"></div>
     <div class="rhi-lista" aria-live="polite"></div>
     <div class="rhi-pie">${tr('REX guarda una copia antes de cada cambio. «Deshacer» también guarda cómo está ahora, así nada se pierde.')}</div></div>`;
-  document.body.append(capa);
+  if (op.en) capa.classList.add('en-pagina');
+  (op.en || document.body).append(capa);
   const $ = s => capa.querySelector(s);
   const nombreJuego = e => {
     const j = (op.juegos && op.juegos() || []).find(j => j.carpeta && e.carpeta && (e.carpeta === j.carpeta || e.carpeta.startsWith(j.carpeta + '\\') || e.carpeta.startsWith(j.carpeta + '/')));
     return j ? j.nombre : (e.juego || '');
   };
   function cerrar() { capa.remove(); document.removeEventListener('keydown', tecla); est.quitar && est.quitar(); op.alCerrar && op.alCerrar(); }
-  function tecla(e) { if (e.key === 'Escape') { if (est.conf) { est.conf = null; pintar(); } else cerrar(); } }
+  function tecla(e) { if (e.key === 'Escape') { if (est.conf) { est.conf = null; pintar(); } else if (!op.en) cerrar(); } }
   document.addEventListener('keydown', tecla);
   $('.rhi-x').onclick = cerrar;
-  capa.onclick = e => { if (e.target === capa) cerrar(); };
+  capa.onclick = e => { if (e.target === capa && !op.en) cerrar(); };
 
   async function cargar() {
     try {
@@ -142,7 +143,7 @@ function crearPanel(op) {
     Promise.resolve(op.listen('historial-nuevo', ev => { if (ev && ev.payload && ev.payload.id) est.nuevos.add(ev.payload.id); if (!est.ocupado) cargar(); }))
       .then(f => { est.quitar = f; }).catch(() => {});
   }
-  $('.rhi-x').focus();
+  if (!op.en) $('.rhi-x').focus();
   $('.rhi-lista').innerHTML = '<div class="rhi-vacio">…</div>';
   cargar();
   return { cerrar, recargar: cargar };
@@ -151,6 +152,7 @@ function crearPanel(op) {
 let abierto = null;
 function abrir(op) {
   if (!op || !op.invoke) throw new Error('RexHistorial.abrir necesita { invoke }');
+  if (op.en) return crearPanel(op);
   if (abierto) abierto.cerrar();
   root.RexSonidos && root.RexSonidos.abrir && root.RexSonidos.abrir();
   abierto = crearPanel(Object.assign({}, op, { alCerrar: () => { abierto = null; } }));
@@ -160,6 +162,7 @@ function abrir(op) {
 /** Comando en Ctrl+K y (con menu: true) un botón «Historial» en el menú lateral, antes de Ajustes. */
 function conectar(op) {
   if (!op || !op.invoke) return;
+  root.RexHistorial.op = op;
   const ir = carpeta => abrir(Object.assign({}, op, { carpeta }));
   const cmds = op.comandos;
   if (Array.isArray(cmds) && !cmds.some(c => c[0] === 'Lo que REX cambió (historial)')) cmds.push(['Lo que REX cambió (historial)', () => ir()]);

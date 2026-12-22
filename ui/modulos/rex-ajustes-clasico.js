@@ -83,7 +83,7 @@
     ${fila("Alto contraste", "Texto y bordes más marcados", sw("contraste"))}
     ${fila("Cursor grande", "", sw("cursorGrande"))}
   </div>
-  <div class="tarjeta aj-extra" style="margin-bottom:18px"><h2>🎮 Biblioteca y juegos</h2>
+  <div class="tarjeta aj-extra" style="margin-bottom:18px"><h2>🎮 Juegos</h2>
     ${fila("Tamaño de las portadas", "", sel("portadas", [["pequena", "Pequeñas"], ["mediana", "Medianas"], ["grande", "Grandes"]]))}
     ${fila("Orden al abrir", "", sel("ordenInicial", [["reciente", "Recientes"], ["nombre", "A–Z"], ["tiempo", "Más jugados"]]))}
     ${fila("Mostrar tiempo jugado", "", sw("verTiempo"))}
@@ -99,7 +99,7 @@
     ${fila("Pedir confirmación antes de guardar cambios", "REX siempre hace copia (.bak) antes", sw("cheatsConfirmar"))}
   </div>
   <div class="tarjeta aj-extra" style="margin-bottom:18px"><h2>🔔 Inicio y avisos</h2>
-    ${fila("Al abrir REX, ir a", "", sel("paginaInicio", [["inicio", "Inicio"], ["biblioteca", "Biblioteca"], ["ultima", "Donde lo dejé"]]))}
+    ${fila("Al abrir REX, ir a", "", sel("paginaInicio", [["inicio", "Inicio"], ["biblioteca", "Juegos"], ["ultima", "Donde lo dejé"]]))}
     ${fila("Mostrar reloj en Inicio", "", sw("reloj"))}
     ${fila("Duración de los avisos", "", rango("avisosSeg", 2, 10, 0.5, " s"))}
     ${fila("Posición de los avisos", "", sel("avisosPos", [["abajo-der", "Abajo a la derecha"], ["abajo-izq", "Abajo a la izquierda"], ["arriba-der", "Arriba a la derecha"]]))}

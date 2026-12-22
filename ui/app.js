@@ -27,8 +27,10 @@ function moverIndicador() {
   if (act) $(".nav-indicador").style.transform = `translateY(${act.offsetTop}px)`;
 }
 function ir(pag) {
+  pag = window.RexLateral?.destino(pag) ?? pag;
   $$(".nav-item").forEach(b => b.classList.toggle("activo", b.dataset.pag === pag));
   $$(".pagina").forEach(p => p.classList.toggle("visible", p.id === "pag-" + pag));
+  window.RexLateral?.alCambiar(pag);
   moverIndicador();
   requestAnimationFrame(moverSegmento);
 }
@@ -168,7 +170,7 @@ async function revisarJuegos() {
   try {
     PERDIDAS = Object.fromEntries((await invoke("traduccion_revisar", { carpetas: JUEGOS.map(j => j.carpeta) })).map(r => [r.carpeta, r]));
     const n = Object.keys(PERDIDAS).length;
-    if (n && !avisoPerdidas) { avisoPerdidas = true; aviso(n === 1 ? "Un juego se actualizó y perdió su traducción. Ábrelo en la Biblioteca para volver a ponerla." : `${n} juegos se actualizaron y perdieron su traducción. Ábrelos en la Biblioteca para volver a ponerla.`, "var(--warn)"); }
+    if (n && !avisoPerdidas) { avisoPerdidas = true; aviso(n === 1 ? "Un juego se actualizó y perdió su traducción. Ábrelo en Juegos para volver a ponerla." : `${n} juegos se actualizaron y perdieron su traducción. Ábrelos en la Biblioteca para volver a ponerla.`, "var(--warn)"); }
     if (n) pintarBiblioteca();
   } catch (e) {}
   if (identificando) return;
@@ -273,11 +275,10 @@ function abrirDetalle(id) {
   $("#detJugar").disabled = jugando.has(id); $("#detJugar").textContent = jugando.has(id) ? "● Jugando…" : "▶ Jugar";
   $("#detDiario").hidden = true;
   $("#detalle").hidden = false;
+  window.RexLateral?.abierto(j);
 }
 const cerrarDetalle = () => { $("#detalle").hidden = true; abierto = null; };
 $("#detCerrar").onclick = cerrarDetalle;
-$("#detalle").onclick = e => { if (e.target.id === "detalle") cerrarDetalle(); };
-document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#detalle").hidden) cerrarDetalle(); });
 window.editarJuego = editarJuego;
 async function editarJuego(id, cambios) {
   try {
@@ -351,8 +352,6 @@ $("#detQuitar").onclick = async () => {
   try { await invoke("biblioteca_quitar", { id: j.id }); cerrarDetalle(); aviso("Quitado de la biblioteca"); cargarBiblioteca(); }
   catch (e) { aviso(String(e), "var(--bad)"); }
 };
-$("#detTraducir").onclick = () => { const j = JUEGOS.find(x => x.id === abierto); cerrarDetalle(); if (j) traducirJuego(j.carpeta); else ir("traducir"); };
-$("#detCheats").onclick = () => { const j = JUEGOS.find(x => x.id === abierto); cerrarDetalle(); if (j) cheatsJuego(j.carpeta); else ir("guardados"); };
 async function elegirCarpeta(titulo) {
   if (!TAURI) { aviso("Modo demostración: abre REX con «npm run dev».", "var(--warn)"); return null; }
   return TAURI.dialog.open({ directory: true, title: titulo });
@@ -421,7 +420,7 @@ function moverMarca(caja) {
 }
 function moverSegmento() { $$(".segmentos").forEach(moverMarca); }
 function elegirProv(p) {
-  prov = p; TR_PREF.prov = p; guardarTrPref();
+  prov = p; TR_PREF.prov = p; guardarTrPref(); window.RexLateral?.modo(p);
   const c = PROV[p];
   $$("#proveedores button").forEach(x => x.classList.toggle("activo", x.dataset.p === p)); moverSegmento();
   $("#ayudaProv").textContent = c.ayuda;
@@ -911,7 +910,7 @@ $("#fiDeshacer").onclick = async () => {
 };
 
 /* ---------- paleta Ctrl+K ---------- */
-const COMANDOS = [["Ir a Inicio", () => ir("inicio")], ["Biblioteca de juegos", () => ir("biblioteca")],
+const COMANDOS = [["Ir a Inicio", () => ir("inicio")], ["Juegos", () => ir("biblioteca")],
   ["Agregar juego a la biblioteca", () => { ir("biblioteca"); $("#bibAgregar").click(); }], ["Buscar juegos en una carpeta", () => { ir("biblioteca"); $("#bibEscanear").click(); }], ["Abrir juego (elegir carpeta)", () => { ir("motores"); $("#zona").click(); }],
   ["Comprobar Ollama", () => { ir("inicio"); comprobarOllama(); }], ["Traducir", () => ir("traducir")], ["Guardados y cheats", () => ir("guardados")],
   ["Estilo Neón", () => tema("neon")], ["Estilo Pop", () => tema("pop")], ["Estilo Suave", () => tema("suave")],
