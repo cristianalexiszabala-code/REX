@@ -1,0 +1,1001 @@
+# Puntaje aproximado en juegos (GTX 1050 Ti = 100). Datos de especificaciones: Jr23xd23/gpu-database (Apache-2.0, Hugging Face). Modelo y anclajes: REX/CAZU.
+24eu mobile	14	0	2025
+a10 pcie	508	24.0	2021
+a100x	632	80.0	2021
+a10g	512	24.0	2021
+a10m	398	20.0	2022
+a16 pcie	112	16.0	2021
+a2	113	16.0	2021
+a2 pcie	113	16.0	2021
+a30 pcie	334	24.0	2021
+a30x	352	24.0	2021
+a40 pcie	605	48.0	2020
+a800 pcie 40 gb	589	40.0	2022
+a800 pcie 80 gb	615	80.0	2022
+a800 sxm4 80 gb	622	80.0	2022
+aerobox	43	8.0	2020
+arc	85	0	2023
+arc 112eu mobile	64	0	2023
+arc 128eu mobile	76	0	2023
+arc 130t mobile	67	0	2025
+arc 130v mobile	72	0	2024
+arc 140t mobile	79	0	2025
+arc 140v mobile	83	0	2024
+arc 24eu	18	0	2024
+arc 32eu	22	0	2024
+arc 48eu mobile	26	0	2023
+arc 64eu	38	0	2024
+arc 64eu mobile	36	0	2023
+arc a310	47	4.0	2022
+arc a350	59	4.0	2022
+arc a350m	59	4.0	2022
+arc a370m	71	4.0	2022
+arc a380	82	6.0	2022
+arc a380m	80	6.0	2023
+arc a530m	68	8.0	2023
+arc a550m	123	8.0	2022
+arc a570m	86	8.0	2023
+arc a580	236	8.0	2023
+arc a730m	170	12.0	2022
+arc a750	280	8.0	2022
+arc a770	300	16.0	2022
+arc a770m	236	16.0	2022
+arc b570	329	10.0	2025
+arc b580	340	12.0	2024
+arc pro a30m	74	4.0	2022
+arc pro a40	71	6.0	2022
+arc pro a50	92	6.0	2022
+arc pro a60	165	12.0	2023
+arc pro a60m	86	8.0	2023
+arc pro b50	162	16.0	2025
+arc pro b60	196	24.0	2025
+arctic sound 1t	322	16.0	2021
+arctic sound 2t	385	16.0	2021
+arctic sound m	405	16.0	2022
+atari vcs 400	15	4.0	2020
+atari vcs 800	15	8.0	2020
+b200	742	90.0	2024
+cmp 100hx 210	360	16.0	2020
+cmp 170hx 10 gb	199	10.0	2021
+cmp 170hx 8 gb	199	8.0	2021
+cmp 30hx	189	6.0	2021
+cmp 40hx	262	8.0	2021
+cmp 50hx	347	10.0	2021
+cmp 70hx	249	8.0	2021
+cmp 90hx	424	10.0	2021
+gb10	273	128.0	2025
+geforce 710a	10	1.0	2014
+geforce 805a	12	1.0	2014
+geforce 810a	12	1.0	2014
+geforce 810m	15	2.0	2015
+geforce 820m	15	2.0	2015
+geforce 825m	20	1.0	2014
+geforce 830a	23	2.0	2014
+geforce 830m	23	2.0	2014
+geforce 840a	27	2.0	2014
+geforce 840m	27	2.0	2014
+geforce 845m	34	2.0	2015
+geforce 910m	15	2.0	2015
+geforce 920a	21	1.0	2015
+geforce 920m	21	2.0	2015
+geforce 920mx	16	2.0	2016
+geforce 930a	23	2.0	2015
+geforce 930m	15	2.0	2015
+geforce 930mx	20	2.0	2016
+geforce 940a	27	1.0	2015
+geforce 940m	30	2.0	2015
+geforce 940mx	25	1.0	2016
+geforce 945a	28	1.0	2015
+geforce 945m	23	1.0	2016
+geforce gt 1010	26	2.0	2021
+geforce gt 1010 ddr4	20	2.0	2021
+geforce gt 1030	39	2.0	2017
+geforce gt 1030 ddr4	30	2.0	2018
+geforce gt 1030 gk107	23	2.0	2018
+geforce gt 630 oem	9	1.0	2012
+geforce gt 630 rev 2	16	2.0	2013
+geforce gt 630 rev 2 pcie x8	16	2.0	2013
+geforce gt 635 oem	17	1.0	2013
+geforce gt 640	17	2.0	2012
+geforce gt 640 oem	15	2.0	2012
+geforce gt 640 rev 2	22	1.0	2013
+geforce gt 640m	15	2.0	2012
+geforce gt 640m le	13	1.0	2012
+geforce gt 640m mac edition	16	0.5	2013
+geforce gt 645m	16	2.0	2012
+geforce gt 650m	19	1.0	2012
+geforce gt 650m mac edition	18	0.5	2012
+geforce gt 710 oem	8	1.0	2015
+geforce gt 710 pcie x1	9	1.0	2014
+geforce gt 720	17	2.0	2014
+geforce gt 720 oem	10	1.0	2017
+geforce gt 720m	8	2.0	2013
+geforce gt 730 oem	18	1.0	2015
+geforce gt 730a	14	1.0	2014
+geforce gt 730m	14	2.0	2014
+geforce gt 735m	15	2.0	2013
+geforce gt 740	22	1.0	2014
+geforce gt 740 oem	23	1.0	2015
+geforce gt 740a	17	2.0	2013
+geforce gt 740m	17	2.0	2013
+geforce gt 745a	17	2.0	2013
+geforce gt 745m	19	2.0	2013
+geforce gt 750m	21	2.0	2013
+geforce gt 750m mac edition	21	1.0	2013
+geforce gt 755m	23	2.0	2013
+geforce gt 755m mac edition	24	1.0	2013
+geforce gtx 1050	73	2.0	2016
+geforce gtx 1050 3 gb	72	3.0	2018
+geforce gtx 1050 mobile	61	2.0	2017
+geforce gtx 1050 mobile 3 gb	69	3.0	2019
+geforce gtx 1050 ti	100	4.0	2016
+geforce gtx 1050 ti mobile	87	2.0	2017
+geforce gtx 1060 3 gb	140	3.0	2016
+geforce gtx 1060 3 gb gp104	140	3.0	2016
+geforce gtx 1060 5 gb	135	5.0	2017
+geforce gtx 1060 6 gb	150	6.0	2016
+geforce gtx 1060 6 gb 9gbps	152	6.0	2017
+geforce gtx 1060 6 gb gddr5x	148	6.0	2018
+geforce gtx 1060 6 gb gp104	148	6.0	2018
+geforce gtx 1060 6 gb rev 2	148	6.0	2018
+geforce gtx 1060 mobile	145	6.0	2016
+geforce gtx 1070	195	8.0	2016
+geforce gtx 1070 gddr5x	207	8.0	2018
+geforce gtx 1070 mobile	210	8.0	2016
+geforce gtx 1070 ti	233	8.0	2017
+geforce gtx 1080	240	8.0	2016
+geforce gtx 1080 11gbps	260	8.0	2017
+geforce gtx 1080 mobile	255	8.0	2016
+geforce gtx 1080 ti	310	11.0	2017
+geforce gtx 1630	64	4.0	2022
+geforce gtx 1650	110	4.0	2019
+geforce gtx 1650 gddr6	109	4.0	2020
+geforce gtx 1650 mobile	112	4.0	2020
+geforce gtx 1650 super	139	4.0	2019
+geforce gtx 1650 ti mobile	110	4.0	2020
+geforce gtx 1650 tu106	109	4.0	2020
+geforce gtx 1650 tu116	109	4.0	2020
+geforce gtx 1660	169	6.0	2019
+geforce gtx 1660 super	190	6.0	2019
+geforce gtx 1660 ti	190	6.0	2019
+geforce gtx 1660 ti mobile	175	6.0	2019
+geforce gtx 645 oem	25	1.0	2013
+geforce gtx 650	23	1.0	2013
+geforce gtx 650 ti	37	1.0	2012
+geforce gtx 650 ti boost	45	2.0	2013
+geforce gtx 650 ti oem	37	2.0	2013
+geforce gtx 660	50	2.0	2012
+geforce gtx 660 oem	58	2.0	2012
+geforce gtx 660 rev 2	54	2.0	2014
+geforce gtx 660 ti	67	2.0	2012
+geforce gtx 660m	21	2.0	2012
+geforce gtx 660m mac edition	21	0.5	2013
+geforce gtx 670	71	2.0	2012
+geforce gtx 670mx	30	3.0	2012
+geforce gtx 675mx	36	2.0	2012
+geforce gtx 675mx mac edition	42	1.0	2013
+geforce gtx 680	85	2.0	2012
+geforce gtx 680 mac edition	85	2.0	2013
+geforce gtx 680m	53	4.0	2012
+geforce gtx 680mx mac edition	46	2.0	2012
+geforce gtx 690	82	2.0	2012
+geforce gtx 745 oem	28	4.0	2014
+geforce gtx 750	42	1.0	2014
+geforce gtx 750 gm206	49	2.0	2015
+geforce gtx 750 ti	55	2.0	2014
+geforce gtx 760	66	2.0	2013
+geforce gtx 760 oem	77	2.0	2016
+geforce gtx 760 oem rebrand	58	1.5	2013
+geforce gtx 760 ti oem	71	2.0	2013
+geforce gtx 760 ti oem rebrand	71	2.0	2013
+geforce gtx 760 x2	68	2.0	2013
+geforce gtx 760a	29	1.0	2014
+geforce gtx 760m	29	2.0	2013
+geforce gtx 765m	33	2.0	2013
+geforce gtx 770	89	2.0	2013
+geforce gtx 770m	40	3.0	2013
+geforce gtx 775m mac edition	58	2.0	2013
+geforce gtx 780	112	3.0	2013
+geforce gtx 780 6 gb	112	6.0	2013
+geforce gtx 780 rev 2	112	3.0	2013
+geforce gtx 780 ti	141	3.0	2013
+geforce gtx 780m	65	4.0	2013
+geforce gtx 780m mac edition	64	4.0	2013
+geforce gtx 850a	36	2.0	2014
+geforce gtx 850m	36	2.0	2014
+geforce gtx 860m	45	2.0	2014
+geforce gtx 860m oem	50	2.0	2015
+geforce gtx 870m	64	3.0	2014
+geforce gtx 880m	78	8.0	2014
+geforce gtx 950	61	2.0	2015
+geforce gtx 950 low power	62	2.0	2016
+geforce gtx 950 oem	68	4.0	2016
+geforce gtx 950a	40	2.0	2015
+geforce gtx 950m	43	4.0	2015
+geforce gtx 950m mac edition	39	2.0	2015
+geforce gtx 960	75	2.0	2015
+geforce gtx 960 oem	72	4.0	2015
+geforce gtx 960a	50	2.0	2015
+geforce gtx 960m	50	4.0	2015
+geforce gtx 965m	65	2.0	2016
+geforce gtx 965m 4 gb	65	4.0	2015
+geforce gtx 970	115	4.0	2014
+geforce gtx 970m	83	6.0	2014
+geforce gtx 980	146	4.0	2014
+geforce gtx 980 mobile	139	8.0	2015
+geforce gtx 980 ti	190	6.0	2015
+geforce gtx 980m	111	8.0	2014
+geforce gtx 980mx	125	8.0	2016
+geforce gtx titan	123	6.0	2013
+geforce gtx titan black	147	6.0	2014
+geforce gtx titan x	201	12.0	2015
+geforce gtx titan z	135	6.0	2014
+geforce mx110	20	2.0	2017
+geforce mx130	28	2.0	2017
+geforce mx150	40	2.0	2017
+geforce mx150 gp107	40	2.0	2019
+geforce mx230	33	2.0	2019
+geforce mx250	41	2.0	2019
+geforce mx330	41	2.0	2020
+geforce mx350	36	2.0	2020
+geforce mx450 12w	60	2.0	2020
+geforce mx450 30 5w 10gbps	91	2.0	2020
+geforce mx450 30 5w 8gbps	73	2.0	2020
+geforce mx550	61	2.0	2021
+geforce mx570	76	2.0	2021
+geforce mx570 a	76	2.0	2021
+geforce rtx 2050 mobile	96	4.0	2021
+geforce rtx 2060	220	6.0	2019
+geforce rtx 2060 12 gb	221	12.0	2021
+geforce rtx 2060 mobile	180	6.0	2019
+geforce rtx 2060 mobile refresh	189	6.0	2019
+geforce rtx 2060 super	255	8.0	2019
+geforce rtx 2060 super mobile	240	8.0	2019
+geforce rtx 2060 tu104	210	6.0	2020
+geforce rtx 2070	259	8.0	2018
+geforce rtx 2070 mobile	235	8.0	2019
+geforce rtx 2070 mobile refresh	226	8.0	2020
+geforce rtx 2070 super	300	8.0	2019
+geforce rtx 2070 super mobile	246	8.0	2020
+geforce rtx 2080	305	8.0	2018
+geforce rtx 2080 mobile	288	8.0	2019
+geforce rtx 2080 super	334	8.0	2019
+geforce rtx 2080 super mobile	290	8.0	2020
+geforce rtx 2080 ti	400	11.0	2018
+geforce rtx 3050 4 gb	140	4.0	2022
+geforce rtx 3050 6 gb	126	6.0	2024
+geforce rtx 3050 8 gb	175	8.0	2022
+geforce rtx 3050 8 gb ga107	164	8.0	2022
+geforce rtx 3050 a mobile	92	4.0	2024
+geforce rtx 3050 mobile	144	4.0	2021
+geforce rtx 3050 mobile refresh 4 gb	101	4.0	2022
+geforce rtx 3050 mobile refresh 6 gb	119	6.0	2022
+geforce rtx 3050 oem	154	8.0	2022
+geforce rtx 3050 ti mobile	77	4.0	2021
+geforce rtx 3060 12 gb	270	12.0	2021
+geforce rtx 3060 12 gb ga104	263	12.0	2021
+geforce rtx 3060 3840sp	255	6.0	2021
+geforce rtx 3060 8 gb	223	8.0	2022
+geforce rtx 3060 8 gb ga104	243	8.0	2022
+geforce rtx 3060 mobile	207	6.0	2021
+geforce rtx 3060 ti	325	8.0	2020
+geforce rtx 3060 ti ga103	325	8.0	2022
+geforce rtx 3060 ti gddr6x	346	8.0	2022
+geforce rtx 3070	400	8.0	2020
+geforce rtx 3070 mobile	328	8.0	2021
+geforce rtx 3070 ti	431	8.0	2021
+geforce rtx 3070 ti 8 gb ga102	431	8.0	2022
+geforce rtx 3070 ti mobile	353	8.0	2022
+geforce rtx 3070 tim	331	8.0	2022
+geforce rtx 3080	520	10.0	2020
+geforce rtx 3080 12 gb	549	12.0	2022
+geforce rtx 3080 mobile	426	8.0	2021
+geforce rtx 3080 ti	602	12.0	2021
+geforce rtx 3080 ti 20 gb	580	20.0	2022
+geforce rtx 3080 ti mobile	494	16.0	2022
+geforce rtx 3090	580	24.0	2020
+geforce rtx 3090 ti	680	24.0	2022
+geforce rtx 4010	61	4.0	2024
+geforce rtx 4050 mobile	130	6.0	2023
+geforce rtx 4060	300	8.0	2023
+geforce rtx 4060 ad106	255	8.0	2024
+geforce rtx 4060 mobile	246	8.0	2023
+geforce rtx 4060 ti 16 gb	314	16.0	2023
+geforce rtx 4060 ti 8 gb	314	8.0	2023
+geforce rtx 4060 ti ad104	314	8.0	2024
+geforce rtx 4070	460	12.0	2023
+geforce rtx 4070 ad103	438	12.0	2024
+geforce rtx 4070 gddr6	433	12.0	2024
+geforce rtx 4070 mobile	377	8.0	2023
+geforce rtx 4070 super	516	12.0	2024
+geforce rtx 4070 ti	558	12.0	2023
+geforce rtx 4070 ti super	653	16.0	2024
+geforce rtx 4070 ti super ad102	653	16.0	2024
+geforce rtx 4080	720	16.0	2022
+geforce rtx 4080 mobile	590	12.0	2023
+geforce rtx 4080 super	732	16.0	2024
+geforce rtx 4090	900	24.0	2022
+geforce rtx 4090 d	981	24.0	2023
+geforce rtx 4090 mobile	738	16.0	2023
+geforce rtx 5050	211	8.0	2025
+geforce rtx 5050 mobile	173	8.0	2025
+geforce rtx 5060	305	8.0	2025
+geforce rtx 5060 mobile	250	8.0	2025
+geforce rtx 5060 ti 16 gb	342	16.0	2025
+geforce rtx 5060 ti 8 gb	342	8.0	2025
+geforce rtx 5070	540	12.0	2025
+geforce rtx 5070 mobile	443	8.0	2025
+geforce rtx 5070 ti	649	16.0	2025
+geforce rtx 5070 ti mobile	532	12.0	2025
+geforce rtx 5080	764	16.0	2025
+geforce rtx 5080 mobile	626	16.0	2025
+geforce rtx 5090	1150	32.0	2025
+geforce rtx 5090 d	1183	32.0	2025
+geforce rtx 5090 d v2	1129	24.0	2025
+geforce rtx 5090 mobile	943	24.0	2025
+gma 600	2	0	2010
+grid a100a	306	32.0	2020
+grid a100b	234	48.0	2020
+grid k1	9	4.0	2013
+grid k100	9	0.2	2013
+grid k120q	10	0.5	2014
+grid k140q	10	1.0	2013
+grid k160q	10	1.0	2013
+grid k180q	10	1.0	2013
+grid k2	62	4.0	2013
+grid k200	48	0.2	2013
+grid k220q	48	0.5	2014
+grid k240q	48	1.0	2013
+grid k260q	48	2.0	2013
+grid k280q	48	4.0	2013
+grid k340	22	1.0	2013
+grid k500	62	4.0	2014
+grid k520	62	4.0	2013
+grid k520q	62	4.0	2014
+grid k540q	62	4.0	2014
+grid k560q	62	4.0	2014
+grid m10 8q	55	8.0	2016
+grid m3 3020	55	4.0	2016
+grid m40	35	8.0	2016
+grid m6 8q	78	8.0	2015
+grid m60 1q	133	1.0	2015
+grid m60 2q	133	2.0	2015
+grid m60 4a	133	4.0	2015
+grid m60 8q	133	8.0	2015
+grid rtx t10 2	310	2.0	2020
+grid rtx t10 4	310	4.0	2020
+h3c xg310	49	8.0	2020
+hd 10eu	5	0	2013
+hd 10eu mobile	5	0	2013
+hd 12eu	4	0	2010
+hd 12eu mobile	6	0	2015
+hd 16eu mobile	4	0	2010
+hd 2000	4	0	2011
+hd 3000	8	0	2011
+hd 3000 mobile	7	0	2011
+hd 32eu mobile	2	0	2013
+hd 400 mobile	5	0	2015
+hd 4000	6	0	2012
+hd 4000 mobile	7	0	2012
+hd 405 mobile	5	0	2015
+hd 4200 mobile	8	0	2013
+hd 4400	10	0	2013
+hd 4400 mobile	9	0	2013
+hd 4600	10	0	2013
+hd 4600 mobile	10	0	2013
+hd 500 mobile	5	0	2015
+hd 5000 mobile	16	0	2013
+hd 505 mobile	7	0	2016
+hd 510	7	0	2015
+hd 510 mobile	7	0	2015
+hd 515 mobile	9	0	2015
+hd 520	11	0	2015
+hd 520 mobile	10	0	2015
+hd 530	11	0	2015
+hd 530 mobile	11	0	2015
+hd 5300 mobile	9	0	2014
+hd 5500 mobile	10	0	2014
+hd 5600 mobile	12	0	2014
+hd 6000 mobile	19	0	2014
+hd 610	7	0	2016
+hd 610 mobile	6	0	2016
+hd 615 mobile	10	0	2016
+hd 620	13	0	2016
+hd 620 mobile	11	0	2016
+hd 630	11	0	2016
+hd 630 mobile	11	0	2016
+hd 6eu	4	0	2012
+hd 6eu mobile	3	0	2012
+hd p3000	9	0	2011
+hd p4000	7	0	2012
+hd p4600	11	0	2013
+hd p4700	11	0	2013
+hd p530	11	0	2015
+hd p5700	11	0	2014
+hd p630 mobile	12	0	2016
+iris 5100 mobile	17	0	2013
+iris 540 mobile	20	0	2015
+iris 550 mobile	20	0	2015
+iris 6100 mobile	20	0	2014
+iris plus 640 mobile	21	0	2017
+iris plus 645 mobile	20	0	2019
+iris plus 650 mobile	22	0	2017
+iris plus 655 mobile	20	0	2018
+iris plus g4 48eu mobile	22	0	2019
+iris plus g7 64eu mobile	26	0	2020
+iris pro 5200	18	0	2013
+iris pro 5200 mobile	18	0	2013
+iris pro 580 mobile	26	0	2015
+iris pro 6200	21	0	2014
+iris pro 6200 mobile	21	0	2014
+iris pro p555	20	0	2015
+iris pro p580	27	0	2015
+iris pro p580 mobile	28	0	2015
+iris pro p6300	16	0	2014
+iris xe	40	0	2020
+iris xe 80eu mobile	56	0	2023
+iris xe 96eu mobile	60	0	2023
+iris xe g4 48eu mobile	26	0	2020
+iris xe g7 80eu mobile	39	0	2020
+iris xe g7 96eu mobile	46	0	2020
+iris xe max	63	4.0	2020
+jetson agx orin 32 gb	63	32.0	2023
+jetson agx orin 64 gb	95	64.0	2023
+jetson agx xavier 16 gb	39	16.0	2018
+jetson agx xavier 32 gb	39	32.0	2018
+jetson nano	14	4.0	2019
+jetson orin nano 4 gb	18	4.0	2023
+jetson orin nano 8 gb	31	8.0	2023
+jetson orin nano super	45	8.0	2024
+jetson orin nx 16 gb	41	16.0	2023
+jetson orin nx 8 gb	36	8.0	2023
+jetson t4000	110	64.0	2025
+jetson t5000	175	128.0	2025
+jetson tk1	12	2.0	2014
+jetson tx1	21	4.0	2015
+jetson tx2	29	8.0	2016
+jetson xavier nx 16 gb	28	16.0	2020
+jetson xavier nx 8 gb	28	8.0	2020
+l20	814	48.0	2023
+l4	406	24.0	2023
+l40	1059	48.0	2022
+l40 cnx	1055	24.0	2022
+l40g	1055	24.0	2022
+l40s	1067	48.0	2022
+mx150	28	2	2017
+mx250	30	2	2019
+mx350	35	2	2020
+mx450	60	2	2020
+mx550	65	2	2022
+nvs 510	9	2.0	2012
+nvs 810	29	2.0	2015
+p102 100	318	5.0	2018
+p102 101	296	10.0	2018
+p104 100	221	4.0	2017
+p104 101	239	4.0	2018
+p106 090	105	3.0	2017
+p106 100	148	6.0	2017
+p106m	86	4.0	2019
+pg506 207	334	24.0	2021
+pg506 217	334	24.0	2021
+pg506 232	334	24.0	2021
+pg506 242	334	24.0	2021
+playstation 4	62	8.0	2013
+playstation 4 pro	101	8.0	2016
+playstation 4 slim	62	8.0	2016
+playstation 5	314	16.0	2022
+playstation 5 pro	444	16.0	2024
+radeon 128sp	28	0	2022
+radeon 320sp mobile	26	0	2020
+radeon 384sp	33	0	2021
+radeon 384sp mobile	31	0	2021
+radeon 448sp	39	0	2021
+radeon 448sp mobile	43	0	2022
+radeon 512sp	43	0	2021
+radeon 512sp mobile	50	0	2022
+radeon 520 mobile ddr3	20	2.0	2017
+radeon 520 mobile gddr5	20	2.0	2017
+radeon 520 oem	20	2.0	2017
+radeon 530 mobile ddr3	22	2.0	2017
+radeon 530 mobile gddr5	19	2.0	2017
+radeon 530x mobile	22	2.0	2017
+radeon 535 mobile	21	2.0	2017
+radeon 540	28	1.0	2017
+radeon 540 mobile	33	2.0	2019
+radeon 540x mobile	35	2.0	2019
+radeon 550	39	2.0	2017
+radeon 550x	45	2.0	2019
+radeon 550x 640sp	38	4.0	2018
+radeon 550x mobile	39	2.0	2018
+radeon 610 mobile	20	2.0	2019
+radeon 610m	23	0	2023
+radeon 620 mobile	20	2.0	2019
+radeon 625 mobile	22	2.0	2019
+radeon 625 oem	21	2.0	2019
+radeon 630 mobile	38	2.0	2019
+radeon 660m	70	0	2022
+radeon 680m	95	0	2023
+radeon 740m	47	0	2024
+radeon 760m	85	0	2023
+radeon 780m	110	0	2024
+radeon 8040s	100	0	2025
+radeon 8050s	174	0	2025
+radeon 8060s	200	0	2025
+radeon 860m	49	0	2025
+radeon 880m	72	0	2024
+radeon 890m	140	0	2024
+radeon ai pro 9600d	432	32.0	2025
+radeon ai pro r9700	727	32.0	2025
+radeon ai pro r9700s	727	32.0	2025
+radeon e8860	26	2.0	2014
+radeon e8870 mxm	43	4.0	2015
+radeon e8870 pcie	43	4.0	2015
+radeon e8950	100	8.0	2015
+radeon e9171 mcm	38	4.0	2017
+radeon e9172 mxm	38	2.0	2017
+radeon e9173 pcie	38	2.0	2017
+radeon e9174 mxm	44	4.0	2017
+radeon e9175 pcie	44	4.0	2017
+radeon e9260 mxm	54	4.0	2016
+radeon e9260 pcie	59	4.0	2016
+radeon e9390 pcie	103	8.0	2019
+radeon e9550 mxm	130	8.0	2016
+radeon e9560 pcie	138	8.0	2019
+radeon hd 7730	20	1.0	2013
+radeon hd 7730m	20	2.0	2012
+radeon hd 7750	28	1.0	2012
+radeon hd 7750m	20	1.0	2012
+radeon hd 7770 ghz edition	37	1.0	2012
+radeon hd 7770m	24	1.0	2012
+radeon hd 7790	47	1.0	2013
+radeon hd 7850	60	2.0	2012
+radeon hd 7850m	27	2.0	2012
+radeon hd 7870 ghz edition	76	2.0	2012
+radeon hd 7870 xt	85	2.0	2012
+radeon hd 7870m	31	2.0	2012
+radeon hd 7950	82	3.0	2012
+radeon hd 7950 boost	92	3.0	2012
+radeon hd 7950 mac edition	82	3.0	2013
+radeon hd 7950 monica bios 1	85	3.0	2012
+radeon hd 7950 monica bios 2	54	3.0	2012
+radeon hd 7950m	55	2.0	2012
+radeon hd 7970	100	3.0	2012
+radeon hd 7970 ghz edition	113	3.0	2012
+radeon hd 7970 x2	100	3.0	2012
+radeon hd 7970m	67	2.0	2012
+radeon hd 7970m x2	67	2.0	2012
+radeon hd 7990	109	3.0	2013
+radeon hd 8180 igp	3	0	2013
+radeon hd 8210 igp	4	0	2014
+radeon hd 8210e	4	0	2013
+radeon hd 8240 mobile igp	5	0	2013
+radeon hd 8250 igp	5	0	2013
+radeon hd 8280 igp	5	0	2013
+radeon hd 8280 mobile igp	5	0	2013
+radeon hd 8280e	5	0	2013
+radeon hd 8330 mobile igp	6	0	2013
+radeon hd 8330e	6	0	2013
+radeon hd 8400 igp	7	0	2013
+radeon hd 8400 mobile igp	7	0	2013
+radeon hd 8400e	7	0	2013
+radeon hd 8530m	12	1.0	2014
+radeon hd 8550m	14	1.0	2014
+radeon hd 8570 oem	16	2.0	2013
+radeon hd 8570a	14	1.0	2013
+radeon hd 8570m	14	1.0	2013
+radeon hd 8590m	16	1.0	2013
+radeon hd 8670 oem	25	2.0	2013
+radeon hd 8670a	12	1.0	2013
+radeon hd 8670m	15	1.0	2013
+radeon hd 8690m	18	2.0	2013
+radeon hd 8730 oem	20	1.0	2013
+radeon hd 8730a	15	1.0	2013
+radeon hd 8730m	15	2.0	2013
+radeon hd 8740 oem	28	1.0	2013
+radeon hd 8750a	12	1.0	2013
+radeon hd 8750m	17	1.0	2013
+radeon hd 8760 oem	37	2.0	2013
+radeon hd 8770 oem	49	1.0	2013
+radeon hd 8770m	20	2.0	2013
+radeon hd 8790m	21	2.0	2013
+radeon hd 8830m	22	2.0	2013
+radeon hd 8850m	25	2.0	2013
+radeon hd 8860 oem	74	2.0	2013
+radeon hd 8870 oem	76	2.0	2013
+radeon hd 8870m	31	2.0	2013
+radeon hd 8950 oem	92	3.0	2013
+radeon hd 8950m	45	2.0	2013
+radeon hd 8970 oem	100	3.0	2013
+radeon hd 8970m	70	4.0	2013
+radeon hd 8990 oem	109	3.0	2013
+radeon pro v620	555	32.0	2021
+radeon pro v710	389	28.0	2024
+radeon pro w6300	93	2.0	2022
+radeon pro w6400	118	4.0	2022
+radeon pro w6600	270	8.0	2021
+radeon pro w6800	485	32.0	2021
+radeon pro w7500	190	8.0	2023
+radeon pro w7600	278	8.0	2023
+radeon pro w7700	465	16.0	2023
+radeon pro w7800	598	32.0	2023
+radeon pro w7800 48 gb	649	48.0	2023
+radeon pro w7900	805	48.0	2023
+radeon pro w7900d	734	48.0	2025
+radeon r1e mobile	4	0	2016
+radeon r2 mobile	7	0	2016
+radeon r2e mobile	7	0	2016
+radeon r3 mobile	7	0	2016
+radeon r3e mobile	4	0	2015
+radeon r4 mobile	11	0	2016
+radeon r4e mobile	10	0	2016
+radeon r5	20	0	2017
+radeon r5 240 oem	14	2.0	2013
+radeon r5 330 oem	14	2.0	2015
+radeon r5 340 oem	17	1.0	2015
+radeon r5 340x oem	16	2.0	2015
+radeon r5 430 oem	17	2.0	2016
+radeon r5 435 oem	17	2.0	2016
+radeon r5 a230	17	4.0	2014
+radeon r5 a240	16	1.0	2014
+radeon r5 a255	22	1.0	2014
+radeon r5 a320	14	1.0	2015
+radeon r5 a330	16	2.0	2015
+radeon r5 a335	16	2.0	2015
+radeon r5 m230	13	2.0	2014
+radeon r5 m230 rebrand	17	1.0	2014
+radeon r5 m240	16	1.0	2014
+radeon r5 m240 rebrand	13	1.0	2014
+radeon r5 m255	19	2.0	2014
+radeon r5 m315	17	2.0	2015
+radeon r5 m320	17	4.0	2015
+radeon r5 m330	20	2.0	2015
+radeon r5 m335	16	2.0	2015
+radeon r5 m420	17	4.0	2016
+radeon r5 m430	17	4.0	2016
+radeon r5 m435	20	2.0	2016
+radeon r5 m445	19	4.0	2016
+radeon r5 m465	18	4.0	2016
+radeon r5 mobile	16	0	2016
+radeon r5e mobile	13	0	2016
+radeon r6 m255dx	20	0	2014
+radeon r6 m335dx	22	0	2015
+radeon r6 m340dx	22	0	2015
+radeon r6 m435dx	22	0	2016
+radeon r6 mobile	16	0	2015
+radeon r6e mobile	17	0	2016
+radeon r7	19	0	2014
+radeon r7 240	16	2.0	2013
+radeon r7 240 oem	15	2.0	2013
+radeon r7 250	25	1.0	2013
+radeon r7 250 oem	21	2.0	2013
+radeon r7 250e	28	1.0	2013
+radeon r7 250x	36	1.0	2014
+radeon r7 250xe	33	1.0	2014
+radeon r7 260	43	2.0	2013
+radeon r7 260x	51	2.0	2013
+radeon r7 265	66	2.0	2014
+radeon r7 265x oem	74	2.0	2014
+radeon r7 340 oem	19	2.0	2015
+radeon r7 350	28	2.0	2016
+radeon r7 350 640sp	35	2.0	2019
+radeon r7 350 fake card	21	2.0	2015
+radeon r7 350 oem	25	2.0	2015
+radeon r7 350x oem	21	4.0	2015
+radeon r7 360	45	2.0	2015
+radeon r7 360 896sp	51	2.0	2015
+radeon r7 360e	45	2.0	2015
+radeon r7 370	69	2.0	2015
+radeon r7 430 oem	16	2.0	2016
+radeon r7 435 oem	15	2.0	2016
+radeon r7 450 oem	32	2.0	2016
+radeon r7 a260	22	1.0	2014
+radeon r7 a265	17	2.0	2014
+radeon r7 a360	17	2.0	2015
+radeon r7 m260	17	2.0	2014
+radeon r7 m260dx	17	0	2014
+radeon r7 m260x	18	1.0	2015
+radeon r7 m265	17	2.0	2014
+radeon r7 m265dx	17	0	2014
+radeon r7 m270	17	2.0	2014
+radeon r7 m270dx	17	0	2014
+radeon r7 m340	13	1.0	2015
+radeon r7 m350	18	4.0	2015
+radeon r7 m350 2gb	20	2.0	2015
+radeon r7 m360	19	2.0	2015
+radeon r7 m365x	20	1.0	2015
+radeon r7 m370	22	2.0	2015
+radeon r7 m380	30	4.0	2015
+radeon r7 m440	18	4.0	2016
+radeon r7 m445	18	4.0	2016
+radeon r7 m460	21	2.0	2016
+radeon r7 m465	21	2.0	2016
+radeon r7 m465x	32	2.0	2016
+radeon r7 mobile	19	0	2015
+radeon r7e mobile	15	0	2016
+radeon r8 m350dx	22	0	2015
+radeon r8 m365dx	24	0	2015
+radeon r8 m435dx	22	0	2016
+radeon r8 m445dx	20	0	2016
+radeon r8 m535dx	18	0	2017
+radeon r9 255 oem	32	2.0	2013
+radeon r9 270 1024sp	64	2.0	2015
+radeon r9 280	93	3.0	2014
+radeon r9 285	86	2.0	2014
+radeon r9 290x2	163	4.0	2014
+radeon r9 295x2	163	4.0	2014
+radeon r9 360 oem	46	2.0	2015
+radeon r9 370	77	2.0	2015
+radeon r9 370 1024sp	69	2.0	2015
+radeon r9 370x	80	2.0	2015
+radeon r9 380	90	2.0	2015
+radeon r9 380 oem	86	4.0	2015
+radeon r9 380x	97	4.0	2015
+radeon r9 390	159	8.0	2015
+radeon r9 390 x2	155	8.0	2015
+radeon r9 390x	173	8.0	2015
+radeon r9 a375	38	2.0	2015
+radeon r9 fury	199	4.0	2015
+radeon r9 fury x	221	4.0	2015
+radeon r9 m265x	25	2.0	2014
+radeon r9 m270x	43	2.0	2015
+radeon r9 m275	34	2.0	2014
+radeon r9 m275x	35	2.0	2014
+radeon r9 m280x	46	4.0	2015
+radeon r9 m290x	70	4.0	2014
+radeon r9 m290x mac edition	68	2.0	2014
+radeon r9 m295x	75	4.0	2014
+radeon r9 m295x mac edition	86	4.0	2014
+radeon r9 m360	32	4.0	2015
+radeon r9 m365x	35	4.0	2015
+radeon r9 m370x mac edition	31	2.0	2015
+radeon r9 m375	32	2.0	2015
+radeon r9 m375x	38	2.0	2015
+radeon r9 m380	43	4.0	2015
+radeon r9 m380 mac edition	45	2.0	2015
+radeon r9 m385	45	4.0	2015
+radeon r9 m385x	48	4.0	2015
+radeon r9 m390 mac edition	67	2.0	2015
+radeon r9 m390x	75	4.0	2015
+radeon r9 m395 mac edition	80	2.0	2015
+radeon r9 m395x	75	8.0	2015
+radeon r9 m395x mac edition	91	4.0	2015
+radeon r9 m470	42	2.0	2016
+radeon r9 m470x	48	4.0	2016
+radeon r9 m485x	75	8.0	2016
+radeon r9 nano	213	4.0	2015
+radeon rx 455 oem	46	2.0	2016
+radeon rx 460	59	2.0	2016
+radeon rx 460 1024sp	64	2.0	2017
+radeon rx 460 mobile	55	4.0	2016
+radeon rx 470	126	4.0	2016
+radeon rx 470 mobile	116	8.0	2016
+radeon rx 470d	118	4.0	2016
+radeon rx 480	144	8.0	2016
+radeon rx 480 mobile	127	8.0	2016
+radeon rx 5300 oem	133	3.0	2020
+radeon rx 5300 xt oem	135	4.0	2019
+radeon rx 5300m	120	3.0	2019
+radeon rx 540 mobile	34	2.0	2017
+radeon rx 540x mobile	38	2.0	2018
+radeon rx 550	44	2.0	2017
+radeon rx 550 512sp	40	2.0	2017
+radeon rx 550 640sp	44	2.0	2017
+radeon rx 550 mobile	44	2.0	2017
+radeon rx 5500 oem	155	4.0	2019
+radeon rx 5500 xt	155	4.0	2019
+radeon rx 5500m	141	4.0	2019
+radeon rx 550x	43	4.0	2018
+radeon rx 550x 640sp	44	2.0	2018
+radeon rx 550x mobile	41	2.0	2018
+radeon rx 560	67	4.0	2017
+radeon rx 560 896sp	58	4.0	2017
+radeon rx 560 mobile	55	4.0	2017
+radeon rx 560 xt	121	4.0	2019
+radeon rx 5600 oem	211	6.0	2020
+radeon rx 5600 xt	250	6.0	2020
+radeon rx 5600m	131	6.0	2020
+radeon rx 560d	57	4.0	2017
+radeon rx 560dx	57	4.0	2018
+radeon rx 560x	67	4.0	2018
+radeon rx 560x mobile	55	4.0	2019
+radeon rx 570	135	4.0	2017
+radeon rx 570 mobile	126	8.0	2017
+radeon rx 5700	265	8.0	2019
+radeon rx 5700 xt	300	8.0	2019
+radeon rx 5700 xt 50th anniversary	312	8.0	2019
+radeon rx 5700m	257	8.0	2020
+radeon rx 570x	131	8.0	2018
+radeon rx 580	155	8.0	2017
+radeon rx 580 2048sp	134	4.0	2018
+radeon rx 580 mobile	127	8.0	2017
+radeon rx 580 oem	144	8.0	2016
+radeon rx 580g	150	8.0	2018
+radeon rx 580x	151	8.0	2018
+radeon rx 580x mobile	144	8.0	2018
+radeon rx 590	169	8.0	2018
+radeon rx 590 gme	158	8.0	2020
+radeon rx 640 mobile	42	2.0	2019
+radeon rx 640 oem	52	4.0	2020
+radeon rx 6400	118	4.0	2022
+radeon rx 6450m	115	4.0	2023
+radeon rx 6500 xt	163	4.0	2022
+radeon rx 6500m	131	4.0	2022
+radeon rx 6550m	149	4.0	2023
+radeon rx 6550s	131	4.0	2023
+radeon rx 6600	270	8.0	2021
+radeon rx 6600 le	263	8.0	2023
+radeon rx 6600 xt	298	8.0	2021
+radeon rx 6600m	186	8.0	2021
+radeon rx 6600s	184	4.0	2022
+radeon rx 6650 xt	307	8.0	2022
+radeon rx 6650m	214	8.0	2022
+radeon rx 6650m xt	229	8.0	2022
+radeon rx 6700	316	10.0	2021
+radeon rx 6700 xt	380	12.0	2021
+radeon rx 6700m	210	10.0	2021
+radeon rx 6700s	184	8.0	2022
+radeon rx 6750 gre 10 gb	316	10.0	2023
+radeon rx 6750 gre 12 gb	369	12.0	2023
+radeon rx 6750 xt	371	12.0	2022
+radeon rx 6800	448	16.0	2020
+radeon rx 6800 xt	560	16.0	2020
+radeon rx 6800m	221	12.0	2021
+radeon rx 6800s	204	8.0	2022
+radeon rx 6850m xt	269	12.0	2022
+radeon rx 6900 xt	595	16.0	2020
+radeon rx 6950 xt	622	16.0	2022
+radeon rx 7400	248	8.0	2025
+radeon rx 7600	300	8.0	2023
+radeon rx 7600 xt	307	16.0	2024
+radeon rx 7600m	204	8.0	2023
+radeon rx 7600m xt	223	8.0	2023
+radeon rx 7600s	190	8.0	2023
+radeon rx 7650 gre	301	8.0	2025
+radeon rx 7700	431	16.0	2025
+radeon rx 7700 xt	458	12.0	2023
+radeon rx 7700s	225	8.0	2023
+radeon rx 7800 xt	560	16.0	2023
+radeon rx 7800m	329	12.0	2024
+radeon rx 7900 gre	622	16.0	2023
+radeon rx 7900 xt	735	20.0	2022
+radeon rx 7900 xtx	820	24.0	2022
+radeon rx 7900m	406	16.0	2023
+radeon rx 9060	356	8.0	2025
+radeon rx 9060 xt 16 gb	395	16.0	2025
+radeon rx 9060 xt 8 gb	395	8.0	2025
+radeon rx 9070	621	16.0	2025
+radeon rx 9070 gre	528	12.0	2025
+radeon rx 9070 gre 16 gb	560	16.0	2025
+radeon rx 9070 xt	800	16.0	2025
+radeon rx vega 10 mobile	37	0	2017
+radeon rx vega 11	41	0	2019
+radeon rx vega 11 mobile	41	0	2019
+radeon rx vega 56	281	8.0	2017
+radeon rx vega 56 mobile	255	8.0	2018
+radeon rx vega 64	324	8.0	2017
+radeon rx vega 64 limited edition	324	8.0	2017
+radeon rx vega 64 liquid cooling	346	8.0	2017
+radeon rx vega m gh	98	4.0	2018
+radeon rx vega m gl	64	4.0	2018
+radeon vega 10 mobile	37	0	2019
+radeon vega 11	41	0	2019
+radeon vega 3	14	0	2019
+radeon vega 3 mobile	13	0	2020
+radeon vega 6	30	0	2020
+radeon vega 6 mobile	27	0	2019
+radeon vega 7	40	0	2020
+radeon vega 8	35	0	2019
+radeon vega 8 mobile	31	0	2019
+radeon vega 9 mobile	35	0	2019
+radeon vega frontier edition	333	16.0	2017
+radeon vega frontier edition watercooled	333	16.0	2017
+radeon vii	370	16.0	2019
+rtx 1000 mobile ada generation	145	6.0	2024
+rtx 2000 ada generation	196	16.0	2024
+rtx 2000 mobile ada generation	165	8.0	2023
+rtx 3000 mobile ada generation	186	8.0	2023
+rtx 3500 mobile ada generation	198	12.0	2023
+rtx 4000 ada generation	377	20.0	2023
+rtx 4000 mobile ada generation	271	12.0	2023
+rtx 4000 sff ada generation	275	20.0	2023
+rtx 4500 ada generation	536	24.0	2023
+rtx 500 mobile ada generation	115	4.0	2024
+rtx 5000 ada generation	858	32.0	2023
+rtx 5000 mobile ada generation	416	16.0	2023
+rtx 5880 ada generation	929	48.0	2024
+rtx 6000 ada generation	1081	48.0	2022
+rtx 6000d	1149	84.0	2025
+rtx a1000	129	8.0	2024
+rtx a1000 mobile	106	4.0	2022
+rtx a1000 mobile 6 gb	96	6.0	2022
+rtx a2000	163	6.0	2021
+rtx a2000 12 gb	163	12.0	2021
+rtx a2000 mobile	134	4.0	2021
+rtx a2000 mobile 8 gb	125	8.0	2021
+rtx a3000 mobile	197	6.0	2021
+rtx a3000 mobile 12 gb	235	12.0	2022
+rtx a4 mobile	106	4.0	2021
+rtx a400	61	4.0	2024
+rtx a4000	366	16.0	2021
+rtx a4000 mobile	326	8.0	2021
+rtx a4000h	366	16.0	2021
+rtx a4500	445	20.0	2021
+rtx a4500 mobile	365	16.0	2022
+rtx a500	128	4.0	2021
+rtx a500 mobile	109	4.0	2022
+rtx a5000	504	24.0	2021
+rtx a5000 12q	504	12.0	2021
+rtx a5000 8q	504	8.0	2021
+rtx a5000 mobile	413	16.0	2021
+rtx a5500	555	24.0	2022
+rtx a5500 mobile	455	16.0	2022
+rtx a6000	634	48.0	2020
+rtx pro 2000 blackwell	267	16.0	2025
+rtx pro 4000 blackwell	532	24.0	2025
+rtx pro 4000 blackwell sff	365	24.0	2025
+rtx pro 4500 blackwell	710	32.0	2025
+rtx pro 5000 72 gb blackwell	941	72.0	2025
+rtx pro 5000 blackwell	941	48.0	2025
+rtx pro 6000 blackwell	1326	96.0	2025
+rtx pro 6000 blackwell server	1326	96.0	2025
+ryzen ai z2 extreme	135	16.0	2025
+ryzen z1	38	16.0	2023
+ryzen z1 extreme	106	16.0	2023
+ryzen z2	126	16.0	2025
+ryzen z2 a	56	16.0	2025
+ryzen z2 extreme	118	16.0	2025
+ryzen z2 go	128	16.0	2025
+steam deck	62	16.0	2022
+steam deck oled	62	16.0	2023
+switch 16nm	15	4.0	2019
+switch 2	73	12.0	2025
+switch 20nm	15	4.0	2017
+t1000	95	4.0	2021
+t1000 8 gb	95	8.0	2021
+t400	44	2.0	2021
+t400 4 gb	44	4.0	2021
+t500 mobile	80	4.0	2020
+t550 mobile	104	4.0	2022
+t600	77	4.0	2021
+t600 mobile	74	4.0	2021
+titan rtx	481	24.0	2018
+titan v	380	12.0	2017
+titan v ceo edition	439	32.0	2018
+titan x pascal	335	12.0	2016
+titan xp	366	12.0	2017
+uhd	14	0	2019
+uhd 16eu	11	0	2021
+uhd 16eu mobile	13	0	2022
+uhd 24eu mobile	18	0	2022
+uhd 32eu mobile	22	0	2021
+uhd 48eu mobile	31	0	2022
+uhd 600 mobile	5	0	2017
+uhd 605 mobile	8	0	2017
+uhd 610	7	0	2020
+uhd 610 mobile	6	0	2018
+uhd 615 mobile	10	0	2018
+uhd 617 mobile	12	0	2018
+uhd 620	14	0	2017
+uhd 620 mobile	11	0	2018
+uhd 630	16	0	2017
+uhd 630 mobile	13	0	2018
+uhd 64eu mobile	42	0	2023
+uhd 710	17	0	2022
+uhd 710 mobile	14	0	2023
+uhd 730	23	0	2023
+uhd 750	22	0	2021
+uhd 770	28	0	2022
+uhd 770 mobile	29	0	2023
+uhd g1 32eu mobile	16	0	2019
+uhd g4 48eu mobile	12	0	2020
+uhd g7 64eu mobile	14	0	2020
+uhd p630	13	0	2020
+uhd p630 mobile	14	0	2020
+uhd p750	33	0	2021
+xbox one s	38	8.0	2016
+xbox one x	142	12.0	2017
+xbox s	125	8.0	2020
+xbox x	336	10.0	2020
+xbox x 6nm	336	10.0	2024
+xe dg1	56	4.0	2020
+zhongshan subor z	111	8.0	2018
