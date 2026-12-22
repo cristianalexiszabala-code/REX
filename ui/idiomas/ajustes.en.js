@@ -2,7 +2,7 @@
 (function (root) {
 const I = (root.RexAjustesIdiomas = root.RexAjustesIdiomas || {});
 I.en = {
-  _ui: { titulo: 'Settings', buscar: 'Search a setting…', restablecerSeccion: 'Reset section', nada: "I couldn't find any setting with that name.", porDefecto: 'Back to default', pulsaCambiar: 'Click to change', pulsaCombinacion: 'Press the key combination…', cerrar: 'Close settings', cerrarEsc: 'Close (Esc)', seccionRestablecida: 'Section reset', exportados: 'Settings exported', importados: 'Settings imported', noEsArchivo: "That file isn't a REX settings file", seguro: 'Sure? Click again', todoRestablecido: 'Everything is back to default', yaSeUsa: '{t} is already used by "{e}"', automatico: 'Automatic', otroColor: 'Other color', version: 'Settings' },
+  _ui: { verTodos: "Show all settings", verBasicos: "Show only the basics", bdAbrir: "Open REX", bdSalir: "Quit REX", bdJugar: "Play {j}", bdModo: "REX mode", bdCelular: "Phone connection", titulo: 'Settings', buscar: 'Search a setting…', restablecerSeccion: 'Reset section', nada: "I couldn't find any setting with that name.", porDefecto: 'Back to default', pulsaCambiar: 'Click to change', pulsaCombinacion: 'Press the key combination…', cerrar: 'Close settings', cerrarEsc: 'Close (Esc)', seccionRestablecida: 'Section reset', exportados: 'Settings exported', importados: 'Settings imported', noEsArchivo: "That file isn't a REX settings file", seguro: 'Sure? Click again', todoRestablecido: 'Everything is back to default', yaSeUsa: '{t} is already used by "{e}"', automatico: 'Automatic', otroColor: 'Other color', version: 'Settings' },
   _cats: { idioma: 'Language & region', apariencia: 'Appearance', fondo: 'Animated background', animaciones: 'Animations', inicio: 'Home screen', botones: 'Buttons', rendimiento: 'Performance', monitor: 'PC monitoring', notif: 'Notifications', sonido: 'Sound & voice', juegos: 'Games & covers', traduccion: 'Translation', cheats: 'Cheats & mod menu', mascota: 'Mascot', atajos: 'Shortcuts', acces: 'Accessibility', datos: 'Privacy & data', avanzado: 'Advanced', acerca: 'About REX' },
   'ui.acento': ['Accent color', 'Automatic uses the color of your current background.'],
   'ui.tema': ['Panels', 'How dark panels look over the background.', ['Light', 'Dark', 'Very dark']],
@@ -72,6 +72,8 @@ I.en = {
   "masc.reacciones": ["React to what happens", "Celebrates, worries when something fails and greets you after a game."],
   "masc.apartarse": ["Stay out of the way", "If it covers a button, it walks away or turns see-through."],
   "ini.paraTi": ["\"For you\" row", "What you can do now with your games."],
+  "ui.modo": ["REX mode", "Changes background, animations, blur and pet in one tap. Light is for slow PCs.", ["Pretty", "Balanced", "Light"]],
+  "av.inicioOculto": ["Start hidden next to the clock", "When the PC turns on, REX doesn't open its window: click its icon when you want it."],
   "anim.arranque": ["When REX opens", "Direct skips the loading screen, greeting and sound.", ["Normal", "Direct"]],
   "av.arranque": ["How long it takes to open", "The last times you opened REX on this PC."],
   "jg.acelerador": ["Maximum boost for new games", "Games you add start with the Maximum profile."],

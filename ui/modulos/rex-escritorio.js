@@ -7,7 +7,7 @@
 (function (root) {
   "use strict";
   const T = root.__TAURI__, inv = (c, a) => (root.rexInvoke || T.core.invoke)(c, a);
-  let v = {}, quitarCierre = null, mini = null;
+  let v = {}, quitarCierre = null, mini = null, oculto = false; // oculto: REX se abrió con el PC, junto al reloj
   const aviso = (m, c) => (root.aviso ? root.aviso(m, c) : console.warn(m));
 
   /* ---------- atajos ---------- */
@@ -24,6 +24,7 @@
   async function bandeja(si) {
     if (!T) return;
     try { await inv("bandeja", { activar: !!si }); } catch (x) { aviso("No pude poner REX junto al reloj: " + x, "var(--bad)"); return; }
+    if (si) menu(true);
     if (si && !quitarCierre) {
       const w = T.window.getCurrentWindow();
       quitarCierre = await w.onCloseRequested(async ev => {
@@ -36,10 +37,44 @@
     } else if (!si && quitarCierre) { quitarCierre(); quitarCierre = null; }
   }
 
+  // Menú junto al reloj: últimos 3 juegos, modo de REX y conexión con el celular.
+  let menuPuesto = "";
+  async function menu(forzar) {
+    if (!T || !root.RexAjustes?.texto || !(oculto || v["av.bandeja"])) return;
+    const t = root.RexAjustes.texto, juegos = typeof JUEGOS !== "undefined" ? JUEGOS : []; // eslint-disable-line no-undef
+    const cel = await inv("puente_estado").then(i => !!i.encendido, () => false), modo = root.RexAjustes.modoDe(root.RexAjustes.v || {});
+    const m = {
+      abrir: t("bdAbrir"), salir: t("bdSalir"), modo: t("bdModo"),
+      juegos: juegos.filter(j => j.ultima_vez).sort((a, b) => b.ultima_vez - a.ultima_vez).slice(0, 3).map(j => ({ id: "jugar:" + j.id, texto: t("bdJugar").replace("{j}", () => j.nombre.slice(0, 40)) })),
+      modos: root.RexAjustes.nombresModo().map(([id, texto]) => ({ id: "modo:" + id, texto, marcada: id === modo })),
+      celular: { id: "celular", texto: t("bdCelular"), marcada: cel },
+    }, s = JSON.stringify(m);
+    if (s === menuPuesto && !forzar) return;
+    try { await inv("bandeja_menu", { menu: m }); menuPuesto = s; } catch (x) { console.warn("menú junto al reloj:", x); }
+  }
+  async function alMenu(id) {
+    const [q, ...r] = String(id).split(":"), val = r.join(":");
+    try {
+      if (q === "jugar") {
+        // Extremo pregunta qué cerrar: hace falta ver la ventana.
+        const j = JUEGOS.find(x => String(x.id) === val); // eslint-disable-line no-undef
+        if (!j) return;
+        if (j.acelerador === "extremo") { const w = T.window.getCurrentWindow(); await w.show(); await w.setFocus(); }
+        await jugar(j.id); // eslint-disable-line no-undef
+      } else if (q === "modo") root.RexModo?.(val);
+      else if (q === "celular") { const i = await inv("puente_estado"); await inv(i.encendido ? "puente_apagar" : "puente_encender"); }
+    } catch (x) { aviso(String(x), "var(--bad)"); }
+    menu(true); // el sistema ya cambió la marca al hacer clic: dejarla como está de verdad
+  }
+  if (T?.event) {
+    T.event.listen("bandeja", e => alMenu(e.payload));
+    addEventListener("blur", () => menu()); addEventListener("rex:idioma", () => menu());
+  }
+
   /* ---------- abrir al encender el PC ---------- */
   async function inicio(si) {
     if (!T) return;
-    try { await inv("inicio_sistema", { activar: si }); } catch (x) { aviso(String(x), "var(--bad)"); }
+    try { await inv("inicio_sistema", { activar: si, oculto: v["av.inicioOculto"] !== false }); } catch (x) { aviso(String(x), "var(--bad)"); }
   }
 
   /* ---------- mini monitor encima del juego ---------- */
@@ -102,6 +137,8 @@
     v[k] = val;
     if (k === "av.bandeja") bandeja(val);
     else if (k === "av.inicioWindows") inicio(!!val);
+    else if (k === "av.inicioOculto") { if (v["av.inicioWindows"]) inicio(true); }
+    else if (k === "ui.modo") menu();
     else if (k.startsWith("mon.")) {
       if (!WIN && mini && k === "mon.posicion") cerrarMini(); // se vuelve a abrir en la esquina nueva
       if (WIN && ultimo !== "null") nativo(cfgMini()); // el panel nativo cambia al momento
@@ -110,10 +147,11 @@
   }
   async function iniciar(valores) {
     v = valores || {};
-    if (v["av.bandeja"]) bandeja(true);
+    if (T) oculto = await inv("arranque_oculto").catch(() => false);
+    if (v["av.bandeja"]) bandeja(true); else menu();
     prepararFps();
     // El interruptor muestra lo que de verdad hay en el sistema (pudo cambiarse fuera de REX).
-    if (T) try { const real = await inv("inicio_sistema", { activar: null }); if (real !== !!v["av.inicioWindows"]) root.RexAjustes?.v && (root.RexAjustes.v["av.inicioWindows"] = real); } catch (x) {}
+    if (T) try { const real = await inv("inicio_sistema", { activar: null, oculto: null }); if (real !== !!v["av.inicioWindows"]) root.RexAjustes?.v && (root.RexAjustes.v["av.inicioWindows"] = real); } catch (x) {}
   }
   root.RexEscritorio = { iniciar, cambio, es, combo, fpsPermiso };
 })(window);

@@ -32,6 +32,7 @@ const CATS = [
 // t: interruptor | deslizador | opciones (segmentado) | lista (desplegable) | color | fondos | tecla | boton | info
 const A = [
   // apariencia
+  { k: 'ui.modo', c: 'apariencia', t: 'opciones', e: 'Modo de REX', d: 'Cambia de un toque fondo, animaciones, desenfoque y mascota. Liviano es para equipos lentos.', def: 'equilibrado', ops: [['bonito', 'Bonito'], ['equilibrado', 'Equilibrado'], ['liviano', 'Liviano']] },
   { k: 'ui.acento', c: 'apariencia', t: 'color', e: 'Color de acento', d: 'Automático usa el color del fondo que tengas puesto.', def: 'auto', ops: ['auto', '#ff7a3d', '#ff4fa0', '#a970ff', '#3d8bff', '#28d3ff', '#3ddc84', '#ffd23d', '#ff4d4d'] },
   { k: 'ui.tema', c: 'apariencia', t: 'opciones', e: 'Paneles', d: 'Qué tan oscuros se ven los paneles sobre el fondo.', def: 'oscuro', ops: [['claro', 'Claros'], ['oscuro', 'Oscuros'], ['negro', 'Muy oscuros']] },
   { k: 'ui.transparencia', c: 'apariencia', t: 'deslizador', e: 'Transparencia de paneles', d: 'Cuánto se ve el fondo a través de los paneles.', def: 45, min: 0, max: 90, paso: 5, u: '%' },
@@ -201,6 +202,7 @@ const A = [
   { k: 'av.arranque', c: 'avanzado', t: 'info', e: 'Cuánto tarda en abrir', d: 'Las últimas veces que abriste REX en este equipo.', html: '<p class="rxa-nota" data-rxa-arranque></p>' },
   { k: 'av.cache', c: 'avanzado', t: 'boton', e: 'Limpieza de REX', d: 'Mira cuánto ocupa lo que REX guarda y elige qué borrar.', txt: 'Ver', accion: 'limpiarCache' },
   { k: 'av.inicioWindows', c: 'avanzado', t: 'interruptor', e: 'Abrir REX al encender el PC', d: 'Puedes quitarlo aquí o en el Administrador de tareas → Inicio.', def: false },
+  { k: 'av.inicioOculto', c: 'avanzado', t: 'interruptor', e: 'Empezar escondido junto al reloj', d: 'Al encender el PC, REX no abre la ventana: la pides con un clic en su icono.', def: true },
   { k: 'av.bandeja', c: 'avanzado', t: 'interruptor', e: 'Al cerrar, dejar REX junto al reloj', d: 'Sigue funcionando en segundo plano.', def: false },
   // acerca
   { k: 'ac.version', c: 'acerca', t: 'info', e: 'Versión', html: '<p class="rxa-nota" data-rxa-version></p>' },
@@ -208,7 +210,7 @@ const A = [
   { k: 'ac.problema', c: 'acerca', t: 'boton', e: 'Algo no funciona', d: 'Arma un informe para pedir ayuda, sin tu nombre ni claves. Lo ves antes y no se envía solo.', txt: 'Armar informe', accion: 'problema' }
 ];
 /* ---------- idiomas ---------- */
-const UI_ES = { titulo: 'Ajustes', buscar: 'Buscar un ajuste…', restablecerSeccion: 'Restablecer sección', nada: 'No encontré ningún ajuste con ese nombre.', porDefecto: 'Volver al valor por defecto', pulsaCambiar: 'Pulsa para cambiar', pulsaCombinacion: 'Pulsa la combinación…', cerrar: 'Cerrar ajustes', cerrarEsc: 'Cerrar (Esc)', seccionRestablecida: 'Sección restablecida', exportados: 'Ajustes exportados', importados: 'Ajustes importados', noEsArchivo: 'Ese archivo no es de ajustes de REX', seguro: '¿Seguro? Pulsa otra vez', todoRestablecido: 'Todo volvió a como venía', yaSeUsa: '{t} ya se usa en "{e}"', automatico: 'Automático', otroColor: 'Otro color', version: 'Ajustes' };
+const UI_ES = { verTodos: 'Ver todos los ajustes', verBasicos: 'Ver solo lo básico', bdAbrir: 'Abrir REX', bdSalir: 'Salir de REX', bdJugar: 'Jugar {j}', bdModo: 'Modo de REX', bdCelular: 'Conexión con el celular', titulo: 'Ajustes', buscar: 'Buscar un ajuste…', restablecerSeccion: 'Restablecer sección', nada: 'No encontré ningún ajuste con ese nombre.', porDefecto: 'Volver al valor por defecto', pulsaCambiar: 'Pulsa para cambiar', pulsaCombinacion: 'Pulsa la combinación…', cerrar: 'Cerrar ajustes', cerrarEsc: 'Cerrar (Esc)', seccionRestablecida: 'Sección restablecida', exportados: 'Ajustes exportados', importados: 'Ajustes importados', noEsArchivo: 'Ese archivo no es de ajustes de REX', seguro: '¿Seguro? Pulsa otra vez', todoRestablecido: 'Todo volvió a como venía', yaSeUsa: '{t} ya se usa en "{e}"', automatico: 'Automático', otroColor: 'Otro color', version: 'Ajustes' };
 function dic(l) { const I = root.RexAjustesIdiomas || {}; return l === 'es' ? null : (I[l] || I.en || null); }
 function U(l, k) { const d = dic(l); return (d && d._ui && d._ui[k]) || UI_ES[k]; }
 function catNombre(l, id) { const d = dic(l); return (d && d._cats && d._cats[id]) || (CATS.find(c => c[0] === id) || [])[1]; }
@@ -220,6 +222,14 @@ function tr(a, l) { const d = dic(l), x = d && d[a.k];
 const PENDIENTES = new Set('at.modMenu ch.opacidad ch.tamano ch.posicion ch.pausar ch.favoritos acc.mando'.split(' '));
 A.forEach(a => { if (PENDIENTES.has(a.k)) a.oculto = true; });
 const DEF = {}; A.forEach(a => { if ('def' in a) DEF[a.k] = a.def; });
+// Modos de un toque: «Equilibrado» son los valores de fábrica de estas claves.
+const M_BONITO = { 'rend.calidad': 'alta', 'rend.fps': 60, 'rend.fpsSinFoco': 15, 'rend.quieto': false, 'rend.aceleracion': true, 'ui.desenfoque': 24, 'ui.sombras': 130, 'anim.entrada': true, 'anim.chispas': true, 'anim.reflejo': true, 'anim.inclinacion': 120, 'anim.magnetico': 100, 'anim.cursorEstela': true, 'bt.borde': true, 'masc.activa': true };
+const M_LIVIANO = { 'rend.calidad': 'baja', 'rend.fps': 30, 'rend.fpsSinFoco': 0, 'rend.quieto': true, 'rend.aceleracion': false, 'ui.desenfoque': 0, 'ui.sombras': 40, 'anim.entrada': false, 'anim.chispas': false, 'anim.reflejo': false, 'anim.inclinacion': 0, 'anim.magnetico': 0, 'anim.cursorEstela': false, 'bt.borde': false, 'masc.activa': false };
+const MODOS = { bonito: M_BONITO, equilibrado: Object.fromEntries(Object.keys(M_BONITO).map(k => [k, DEF[k]])), liviano: M_LIVIANO };
+// ¿Qué modo coincide con estos valores? '' = lo personalizaste. La mascota no cuenta: quitarla no cambia de modo.
+const modoDe = v => Object.keys(MODOS).find(m => Object.keys(MODOS[m]).every(k => k === 'masc.activa' || String(v[k]) === String(MODOS[m][k]))) || '';
+// Lo que se ve en la vista básica; el resto sale con «Ver todos los ajustes» o al buscar.
+const BASICOS = new Set('idioma.app ui.modo ui.acento ui.tema ui.texto fondo.id anim.velocidad anim.arranque ini.abrirEn ini.paraTi rend.modoJuego mon.overlay not.windows not.noMolestar son.activos voz.activa jg.forma tr.idioma masc.activa masc.personaje acc.daltonismo av.inicioWindows av.bandeja ac.version ac.novedades ac.problema'.split(' '));
 const VISUALES = A.filter(a => a.vis).map(a => a.k);
 
 /* ---------- guardar y cargar ---------- */
@@ -324,6 +334,9 @@ const CSS = `
 :root{--rx-acento:#ff7a3d;--rx-panel:rgba(16,11,26,.55);--rx-blur:18px;--rx-radio:1;--rx-texto:1;--rx-vel:1;--rx-resplandor:1;--rx-oscuro:0}
 [data-rx-anim=no] *,[data-rx-anim=no] *::before,[data-rx-anim=no] *::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important}
 .rxa{position:fixed;inset:var(--rx-barra,0) 0 0 0;z-index:80;display:grid;grid-template-columns:260px minmax(0,1fr);font-family:var(--rx-fuente,"Segoe UI Variable","Segoe UI",system-ui,sans-serif);font-size:calc(15px * var(--rx-texto));color:#f5f1ff;background:rgba(6,4,10,calc(.35 + var(--rx-oscuro) * .5));backdrop-filter:blur(6px)}
+/* sin desenfoque (modo liviano o jugando), lo de atrás no puede cruzarse con las letras */
+:root:is([data-rx-calidad=baja],[data-rx-aceleracion=no],[data-rx-juego=si],[data-rx-gpu=debil][data-rx-calidad=auto]) .rxa:not(.emb){background:rgba(10,7,18,.96)}
+.rxa.simple:not(.buscando) [data-rst]{display:none}
 .rxa.emb{position:relative;inset:auto;height:100%;background:none;backdrop-filter:none}
 .rxa *{box-sizing:border-box;min-width:0}
 .rxa-lat{overflow-x:hidden;padding:22px 14px;display:flex;flex-direction:column;gap:4px;background:var(--rx-panel);backdrop-filter:blur(var(--rx-blur)) saturate(1.3);border-right:1px solid rgba(255,255,255,.08);position:relative;overflow-y:auto}
@@ -348,7 +361,7 @@ const CSS = `
 .rxa-fila{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:center;padding:16px 20px;border-top:1px solid rgba(255,255,255,.06);transition:background .2s}
 .rxa-fila:first-child{border-top:0}.rxa-fila:hover{background:rgba(255,255,255,.03)}
 .rxa-fila.ancha{grid-template-columns:1fr}
-.rxa-fila.oculta{display:none}.rxa-fila.dest{animation:rxaDest 1.4s ease}
+.rxa-fila.oculta,.rxa.simple:not(.buscando) .avz{display:none}.rxa-fila.dest{animation:rxaDest 1.4s ease}
 @keyframes rxaDest{0%,40%{background:color-mix(in srgb,var(--rx-acento) 22%,transparent)}}
 .rxa-et{font-weight:600;display:flex;align-items:center;gap:8px}.rxa-de{opacity:.62;font-size:.88em;margin-top:3px}
 .rxa-rst{border:0;background:none;color:var(--rx-acento);cursor:pointer;font:inherit;font-size:.85em;padding:2px 6px;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .2s}
@@ -437,7 +450,7 @@ function control(a, val, L) {
   return '';
 }
 function moverPildora(seg, animar) {
-  const b = seg.querySelector('[aria-pressed=true]'), i = seg.querySelector('i'); if (!b || !i) return;
+  const b = seg.querySelector('[aria-pressed=true]'), i = seg.querySelector('i'); if (i) i.style.opacity = b ? 1 : 0; if (!b || !i) return;
   const nuevo = { left: b.offsetLeft + 'px', top: b.offsetTop + 'px', width: b.offsetWidth + 'px', height: b.offsetHeight + 'px' };
   if (animar && i.animate && i.style.left) i.animate([{ left: i.style.left, top: i.style.top, width: i.style.width, height: i.style.height }, nuevo], { duration: 420, easing: 'cubic-bezier(.34,1.56,.64,1)' });
   Object.assign(i.style, nuevo);
@@ -457,19 +470,20 @@ function montar(el, op) {
   const o = Object.assign({ perfilId: null, fondo: null, version: '', categoria: 'idioma', alCambiar: null, acciones: {} }, op || {});
   let v = Object.assign({}, DEF, o.valores || {}, { porFondo: (o.valores && o.valores.porFondo) || {} });
   if (root.RexIdioma && !(o.valores && o.valores['idioma.app'])) v['idioma.app'] = root.RexIdioma.actual || v['idioma.app'];
+  v['ui.modo'] = modoDe(v);
   const idF = () => v['fondo.id'] || (o.fondo && o.fondo.info ? o.fondo.info().fondo : '');
   const L = v['idioma.app'] || 'es'; const a2 = a => tr(a, L);
   const raiz = document.createElement('div'); raiz.className = 'rxa' + (o.embebido ? ' emb' : ''); raiz.setAttribute('data-no-traducir', '');
   raiz.setAttribute('role', 'dialog'); raiz.setAttribute('aria-label', U(L, 'titulo')); raiz.lang = L;
   raiz.innerHTML = `<nav class="rxa-lat"><h2>${U(L, 'titulo')} ${o.embebido ? '' : `<button class="rxa-cerrar" aria-label="${U(L, 'cerrar')}" data-rx-tip="${U(L, 'cerrarEsc')}"><svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2"><path d="M5 5l14 14M19 5L5 19"/></svg></button>`}</h2>
     <div class="rxa-bus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" placeholder="${U(L, 'buscar')}" aria-label="${U(L, 'buscar')}"></div>
-    <span class="rxa-pil"></span>${CATS.map(([id, n, d]) => `<button class="rxa-cat" data-cat="${id}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${catNombre(L, id)}</button>`).join('')}</nav>
+    <span class="rxa-pil"></span>${CATS.map(([id, n, d]) => `<button class="rxa-cat" data-cat="${id}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${catNombre(L, id)}</button>`).join('')}<button class="rxa-bt rxa-todos" style="margin:12px 4px 0;font-size:.9em"></button></nav>
     <div class="rxa-cont">${CATS.map(([id, n]) => `<section class="rxa-sec" data-sec="${id}"><h3>${catNombre(L, id)}<small data-rst="${id}">${U(L, 'restablecerSeccion')}</small></h3><div class="rxa-tarj">${A.filter(a => a.c === id && !a.oculto).map(fila).join('')}</div></section>`).join('')}<p class="rxa-nada" hidden>${U(L, 'nada')}</p></div>`;
   function fila(a0) {
     const a = Object.assign({}, a0, a2(a0)), ancha = a.t === 'fondos' || (a.t === 'info' && a.k !== 'ac.version');
     const busca = sinTilde([a.e, a.d, a0.e, a0.d, catNombre(L, a.c), catNombre('es', a.c)].filter(Boolean).join(' '));
-    return `<div class="rxa-fila${ancha ? ' ancha' : ''}" data-fila="${a.k}" data-busca="${esc(busca)}">
-      <div><div class="rxa-et">${esc(a.e)}${'def' in a && a.k !== 'fondo.id' ? `<button class="rxa-rst" data-rk="${a.k}" aria-label="${U(L, 'porDefecto')}" data-rx-tip="${U(L, 'porDefecto')}">↺</button>` : ''}</div>${a.d ? `<div class="rxa-de">${esc(a.d)}</div>` : ''}</div>
+    return `<div class="rxa-fila${ancha ? ' ancha' : ''}${BASICOS.has(a.k) ? '' : ' avz'}" data-fila="${a.k}" data-busca="${esc(busca)}">
+      <div><div class="rxa-et">${esc(a.e)}${'def' in a && a.k !== 'fondo.id' && a.k !== 'ui.modo' ? `<button class="rxa-rst" data-rk="${a.k}" aria-label="${U(L, 'porDefecto')}" data-rx-tip="${U(L, 'porDefecto')}">↺</button>` : ''}</div>${a.d ? `<div class="rxa-de">${esc(a.d)}</div>` : ''}</div>
       ${control(a, valorVisible(a.k), L)}</div>`;
   }
   function valorVisible(k) { if (k === 'fondo.id') return idF(); const pf = v['fondo.soloEste'] && VISUALES.includes(k) && v.porFondo[idF()]; return pf && k in pf ? pf[k] : v[k]; }
@@ -477,6 +491,18 @@ function montar(el, op) {
   const ver = raiz.querySelector('[data-rxa-version]'); if (ver) ver.textContent = 'REX ' + (o.version || '') + ' · ' + U(L, 'version') + ' ' + api.version;
   const arr = raiz.querySelector('[data-rxa-arranque]'); if (arr) arr.textContent = textoArranque();
   if (!o.embebido && !o._sinEntrada) { raiz.classList.add('ent'); setTimeout(() => raiz.classList.remove('ent'), 700); }
+
+  /* vista básica o completa */
+  raiz.querySelectorAll('.rxa-sec').forEach(x => { if (!x.querySelector('.rxa-fila:not(.avz)')) { x.classList.add('avz'); raiz.querySelector(`.rxa-cat[data-cat="${x.dataset.sec}"]`)?.classList.add('avz'); } });
+  const bTodos = raiz.querySelector('.rxa-todos');
+  function vista(todo, guardarla) {
+    raiz.classList.toggle('simple', !todo); bTodos.textContent = U(L, todo ? 'verBasicos' : 'verTodos');
+    if (guardarla) try { localStorage.setItem('rex.ajustes.todos', todo ? '1' : ''); } catch (e) {}
+    raiz.querySelectorAll('.rxa-seg').forEach(x => moverPildora(x));
+  }
+  let verTodo = false; try { verTodo = localStorage.getItem('rex.ajustes.todos') === '1'; } catch (e) {}
+  vista(verTodo);
+  bTodos.addEventListener('click', () => { const t = raiz.classList.contains('simple'); vista(t, true); const c = raiz.querySelector('.rxa-cat[aria-current=true]'); if (c && !c.offsetParent) irA(CATS[0][0]); else if (c) activar(c.dataset.cat); });
 
   function marcar() {
     A.forEach(a => { if (!('def' in a) || a.k === 'fondo.id') return; const f = raiz.querySelector(`[data-fila="${a.k}"]`); if (f) f.classList.toggle('cambiado', String(valorVisible(a.k)) !== String(a.def)); });
@@ -491,14 +517,23 @@ function montar(el, op) {
   }
   function rellenar(i) { const a = A.find(x => x.k === i.dataset.k); i.style.setProperty('--p', ((i.value - i.min) / (i.max - i.min) * 100) + '%'); i.nextElementSibling.textContent = i.value + (a.u || ''); }
   let tGuardar = 0;
+  function ponerModo(m) {
+    if (!MODOS[m]) return;
+    const cambian = Object.keys(MODOS[m]).filter(k => String(v[k]) !== String(MODOS[m][k]));
+    Object.assign(v, MODOS[m], { 'ui.modo': m }); cambian.forEach(pintarValor); pintarValor('ui.modo');
+    aplicar(v, { fondo: o.fondo }); marcar(); guardar(o.perfilId, v);
+    if (o.alCambiar) { cambian.forEach(k => o.alCambiar(k, v[k], v)); o.alCambiar('ui.modo', m, v); }
+  }
   function poner(k, val) {
     const a = A.find(x => x.k === k);
     if (a && a.t === 'deslizador') val = +val;
     if (a && a.t === 'opciones' && typeof a.def === 'number') val = +val;
+    if (k === 'ui.modo') return ponerModo(val);
     if (k[0] === '_') { /* solo refrescar */ }
     else if (v['fondo.soloEste'] && VISUALES.includes(k)) { const id = idF(); v.porFondo[id] = Object.assign({}, v.porFondo[id] || {}, { [k]: val }); }
     else v[k] = val;
     if (k === 'fondo.id' || k === 'fondo.soloEste') VISUALES.forEach(pintarValor);
+    if (v['ui.modo'] !== modoDe(v)) { v['ui.modo'] = modoDe(v); pintarValor('ui.modo'); }
     aplicar(v, { fondo: o.fondo }); marcar();
     if (o.alCambiar) o.alCambiar(k, val, v);
     if (k === 'idioma.app' || k === '_import' || k === '_todo') { guardar(o.perfilId, v); if ((v['idioma.app'] || 'es') !== L) return rehacer(); }
@@ -558,13 +593,13 @@ function montar(el, op) {
     if (pil.style.top && pil.animate) pil.animate([{ top: pil.style.top, height: pil.style.height }, n], { duration: 450, easing: 'cubic-bezier(.34,1.56,.64,1)' });
     Object.assign(pil.style, n);
   }
-  function irA(id) { const s = raiz.querySelector(`[data-sec="${id}"]`); if (s) { cont.scrollTo({ top: s.offsetTop - 20, behavior: 'smooth' }); activar(id); } }
+  function irA(id) { const s = raiz.querySelector(`[data-sec="${id}"]`); if (s) { if (s.classList.contains('avz') && raiz.classList.contains('simple')) vista(true); cont.scrollTo({ top: s.offsetTop - 20, behavior: 'smooth' }); activar(id); } }
   const io = new IntersectionObserver(es => { const vis = es.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]; if (vis) activar(vis.target.dataset.sec); }, { root: cont, rootMargin: '0px 0px -60% 0px' });
   raiz.querySelectorAll('.rxa-sec').forEach(s => io.observe(s));
   // buscador
   const bus = raiz.querySelector('.rxa-bus input');
   bus.addEventListener('input', () => {
-    const q = sinTilde(bus.value.trim()); let hay = 0;
+    const q = sinTilde(bus.value.trim()); let hay = 0; raiz.classList.toggle('buscando', !!q);
     raiz.querySelectorAll('.rxa-fila').forEach(f => { const ok = !q || f.dataset.busca.includes(q); f.classList.toggle('oculta', !ok); if (ok) hay++; });
     raiz.querySelectorAll('.rxa-sec').forEach(s => s.hidden = !s.querySelector('.rxa-fila:not(.oculta)'));
     raiz.querySelector('.rxa-nada').hidden = !!hay;
@@ -586,12 +621,21 @@ function montar(el, op) {
   if (root.RexEfectos) { root.RexEfectos.tooltips && !root.__rxTips && (root.__rxTips = 1, root.RexEfectos.tooltips(document.body)); }
   if (root.RexBotones) root.RexBotones.activar(raiz);
   aplicar(v, { fondo: o.fondo }); marcar();
-  const api2 = { el: raiz, cerrar, valores: () => JSON.parse(JSON.stringify(v)), ir: irA, poner(k, val) { if (k in v || k in DEF) { v[k] = val; pintarValor(k); poner(k, val); } } };
+  const api2 = { el: raiz, cerrar, valores: () => JSON.parse(JSON.stringify(v)), ir: irA, poner(k, val) { if (k === 'ui.modo') return ponerModo(val); if (k in v || k in DEF) { v[k] = val; pintarValor(k); poner(k, val); } } };
   return api2;
 }
 async function abrir(op) { const o = Object.assign({}, op || {}); if (!o.valores) o.valores = await cargar(o.perfilId); return montar(null, o); }
 
-const api = { abrir, montar, cargar, guardar, aplicar, DEF, catalogo: A, categorias: CATS.map(c => ({ id: c[0], nombre: c[1] })), version: '1.1.0' };
+// Cambiar de modo con el panel cerrado (menú junto al reloj): devuelve las claves que cambiaron.
+async function modo(m, perfilId, ctx) {
+  if (!MODOS[m]) return [];
+  const v = await cargar(perfilId), cambian = Object.keys(MODOS[m]).filter(k => String(v[k]) !== String(MODOS[m][k]));
+  Object.assign(v, MODOS[m], { 'ui.modo': m }); aplicar(v, ctx); await guardar(perfilId, v);
+  return cambian.concat('ui.modo');
+}
+const idiomaHoy = () => (api.v && api.v['idioma.app']) || 'es';
+const nombresModo = () => tr(A.find(a => a.k === 'ui.modo'), idiomaHoy()).ops;
+const api = { modo, modoDe, nombresModo, texto: k => U(idiomaHoy(), k), abrir, montar, cargar, guardar, aplicar, DEF, catalogo: A, categorias: CATS.map(c => ({ id: c[0], nombre: c[1] })), version: '1.1.0' };
 root.RexAjustes = api;
 if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);

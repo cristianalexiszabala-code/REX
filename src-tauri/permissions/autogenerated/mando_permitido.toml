@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mando-permitido"
+description = "Enables the mando_permitido command without any pre-configured scope."
+commands.allow = ["mando_permitido"]
+
+[[permission]]
+identifier = "deny-mando-permitido"
+description = "Denies the mando_permitido command without any pre-configured scope."
+commands.deny = ["mando_permitido"]

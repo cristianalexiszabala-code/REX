@@ -4,7 +4,7 @@ const A = (root.RexAjustesIdiomas = root.RexAjustesIdiomas || {}), P = (root.Rex
 P.zh = { noche: "晚上好", dia: "早上好", tarde: "下午好", min: "{n} 分钟前", h: "{n} 小时前", ayer: "昨天", dias: "{n} 天前", seguir: "继续游戏", jugado: "{t}玩过", traducido: "已全部翻译", traduccion: "已翻译 {n}%", cheats: "{n} 个作弊可用", jugar: "开始游戏", seguirTrad: "继续翻译", cheatsB: "作弊", recientes: "最近游玩", sub: "打开一个游戏文件夹，REX 会告诉你能做什么。", abrir: "打开游戏",
   v: { biblioteca: ["你的游戏库是空的", "打开一个游戏文件夹，REX 会识别引擎、可翻译的内容和可用的作弊。"], cheats: ["还没有作弊", "打开游戏后，REX 会加载该引擎的作弊包。"], traducciones: ["还没有翻译", "选择一个游戏，REX 会用本地 AI 或你喜欢的翻译器来翻译。"], busqueda: ["没有找到", "换个词试试，或检查一下拼写。"], error: ["出了点问题", "你的文件没事：REX 什么都没改。可以再试一次。"] } };
 A.zh = {
-  _ui: { titulo: "设置", buscar: "搜索设置…", restablecerSeccion: "重置本节", nada: "没有找到这个名字的设置。", porDefecto: "恢复默认", pulsaCambiar: "点击修改", pulsaCombinacion: "请按下组合键…", cerrar: "关闭设置", cerrarEsc: "关闭 (Esc)", seccionRestablecida: "本节已重置", exportados: "设置已导出", importados: "设置已导入", noEsArchivo: "这不是 REX 的设置文件", seguro: "确定吗？再点一次", todoRestablecido: "全部已恢复默认", yaSeUsa: "{t} 已被“{e}”使用", automatico: "自动", otroColor: "其他颜色", version: "设置" },
+  _ui: { verTodos: "显示全部设置", verBasicos: "只显示常用设置", bdAbrir: "打开 REX", bdSalir: "退出 REX", bdJugar: "玩 {j}", bdModo: "REX 模式", bdCelular: "手机连接", titulo: "设置", buscar: "搜索设置…", restablecerSeccion: "重置本节", nada: "没有找到这个名字的设置。", porDefecto: "恢复默认", pulsaCambiar: "点击修改", pulsaCombinacion: "请按下组合键…", cerrar: "关闭设置", cerrarEsc: "关闭 (Esc)", seccionRestablecida: "本节已重置", exportados: "设置已导出", importados: "设置已导入", noEsArchivo: "这不是 REX 的设置文件", seguro: "确定吗？再点一次", todoRestablecido: "全部已恢复默认", yaSeUsa: "{t} 已被“{e}”使用", automatico: "自动", otroColor: "其他颜色", version: "设置" },
   _cats: { idioma: "语言和地区", apariencia: "外观", fondo: "动态背景", animaciones: "动画", inicio: "主页", botones: "按钮", rendimiento: "性能", monitor: "电脑监控", notif: "通知", sonido: "声音和语音", juegos: "游戏和封面", traduccion: "翻译", cheats: "作弊和模组菜单", mascota: "吉祥物", atajos: "快捷键", acces: "辅助功能", datos: "隐私和数据", avanzado: "高级", acerca: "关于 REX" },
   "ui.acento": ["强调色", "自动会使用当前背景的颜色。"], "ui.tema": ["面板", "面板在背景上的深浅。", ["浅色", "深色", "很深"]],
   "ui.transparencia": ["面板透明度", "透过面板能看到多少背景。"], "ui.desenfoque": ["玻璃模糊"], "ui.esquinas": ["圆角"], "ui.texto": ["文字大小"],
@@ -41,6 +41,8 @@ A.zh = {
   "masc.reacciones": ["对发生的事作出反应", "成功时庆祝，出错时担心，游戏结束后迎接你。"],
   "masc.apartarse": ["不挡路", "挡住按钮时会走开或变透明。"],
   "ini.paraTi": ["「为你推荐」栏", "现在可以用你的游戏做什么。"],
+  "ui.modo": ["REX 模式", "一键更改背景、动画、模糊和宠物。轻量适合较慢的电脑。", ["精美", "均衡", "轻量"]],
+  "av.inicioOculto": ["启动时隐藏在时钟旁", "开机时 REX 不打开窗口，需要时点击图标即可。"],
   "anim.arranque": ["打开 REX 时", "“直接”会跳过加载画面、问候和声音。", ["正常", "直接"]],
   "av.arranque": ["打开所需时间", "最近几次在这台电脑上打开 REX 的时间。"],
   "jg.acelerador": ["新游戏使用最大加速", "新添加的游戏从“最大”配置开始。"],

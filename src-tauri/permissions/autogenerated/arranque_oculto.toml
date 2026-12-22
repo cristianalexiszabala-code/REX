@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-arranque-oculto"
+description = "Enables the arranque_oculto command without any pre-configured scope."
+commands.allow = ["arranque_oculto"]
+
+[[permission]]
+identifier = "deny-arranque-oculto"
+description = "Denies the arranque_oculto command without any pre-configured scope."
+commands.deny = ["arranque_oculto"]

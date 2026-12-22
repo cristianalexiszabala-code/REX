@@ -433,6 +433,13 @@
     else if ((k === "voz.avisos" || k === "voz.pais") && app?.perfil) { app.perfil.prefs[k === "voz.avisos" ? "avisos" : "modismos"] = !!val; app.guardar(); }
     else if (k.startsWith("voz.") && app?.perfil) { const c = k.slice(4); app.perfil.prefs.voz = Object.assign({}, app.perfil.prefs.voz, { [c]: val }); app.guardar(); }
   }
+  // Modo de un toque desde fuera de Ajustes (menú junto al reloj).
+  window.RexModo = async m => {
+    if (!window.RexAjustes) return;
+    if (panelAjustes?.el.isConnected) return panelAjustes.poner("ui.modo", m);
+    const cambian = await RexAjustes.modo(m, app?.perfil?.id, { fondo });
+    cambian.forEach(k => alCambiarAjuste(k, RexAjustes.v[k]));
+  };
   async function iniciarAjustes() {
     if (!window.RexAjustes) return;
     try { const v = await RexAjustes.cargar(app?.perfil?.id); RexAjustes.aplicar(v, { fondo }); ajustarMascota(); window.RexEscritorio?.iniciar(v); } catch (e) { console.warn("ajustes", e); }
@@ -459,7 +466,7 @@
       if (v?.mas_nueva === false && (r.versiones || []).some(x => x.mas_nueva)) ul.insertAdjacentHTML("afterbegin", `<li><b>Hay una versión más nueva.</b> Pulsa «Ver todas».</li>`);
     } catch (e) { /* sin internet: queda el texto de ayuda */ }
   }
-  let ajustesAbiertos = false;
+  let ajustesAbiertos = false, panelAjustes = null;
   async function abrirAjustes() {
     if (!window.RexAjustes || ajustesAbiertos) return;
     ajustesAbiertos = true;
@@ -467,7 +474,7 @@
     const valores = await RexAjustes.cargar(app?.perfil?.id), p = app?.perfil?.prefs, m = $("#trDestino").value;
     if (p) { valores["voz.avisos"] = !!p.avisos; valores["voz.pais"] = !!p.modismos; }
     if (RexAjustes.catalogo.find(a => a.k === "tr.idioma").ops.some(x => x[0] === m)) valores["tr.idioma"] = m;
-    try { await RexAjustes.abrir({ valores, perfilId: app?.perfil?.id, fondo, version: VERSION, alCambiar: alCambiarAjuste, alCerrar: () => (ajustesAbiertos = false) }); }
+    try { panelAjustes = await RexAjustes.abrir({ valores, perfilId: app?.perfil?.id, fondo, version: VERSION, alCambiar: alCambiarAjuste, alCerrar: () => (ajustesAbiertos = false) }); }
     catch (e) { ajustesAbiertos = false; aviso?.("No pude abrir los ajustes: " + e); }
   }
   $("#ajustesTodos")?.addEventListener("click", abrirAjustes);
@@ -578,7 +585,8 @@
 
   /* ---------- pantalla de carga (solo al abrir REX, no al recargar) ---------- */
   const primeraCarga = sessionStorage.getItem("rex-saludo") !== "1";
-  const directo = !!window.RexBienvenida?.config?.directo; // Ajustes › «Al abrir REX»: sin carga, saludo ni sonido
+  const oculto = !!TAURI && await invoke("arranque_oculto").catch(() => false); // se abrió con el PC, junto al reloj
+  const directo = oculto || !!window.RexBienvenida?.config?.directo; // Ajustes › «Al abrir REX»: sin carga, saludo ni sonido
   let carga = null;
   if (window.RexCarga && primeraCarga && !directo) {
     const ult = window.RexPerfiles?.ultimoPerfil ? await RexPerfiles.ultimoPerfil().catch(() => null) : null;
@@ -609,7 +617,7 @@
   /* ---------- perfiles (al final: muestra la intro encima de todo) ---------- */
   if (window.RexPerfiles) {
     app = await RexPerfiles.iniciar({
-      sinIntro: sessionStorage.getItem("rex-saludo") === "1",
+      sinIntro: oculto || sessionStorage.getItem("rex-saludo") === "1",
       version: VERSION, novedades: NOVEDADES, fondos: fondo, motorVoz, fondoInicial: idFondo() === "propio" ? "agujero" : idFondo(),
       alCambiar: p => {
         const f = p.prefs.fondo;
