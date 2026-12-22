@@ -508,7 +508,12 @@ async fn portada(
     let Some(datos) = v.as_str() else { return StatusCode::NOT_FOUND.into_response() };
     // data:image/png;base64,....
     let Some((cab, b64)) = datos.split_once(",") else { return StatusCode::NOT_FOUND.into_response() };
-    let tipo = cab.trim_start_matches("data:").trim_end_matches(";base64").to_string();
+    let tipo = cab.trim_start_matches("data:").trim_end_matches(";base64").to_ascii_lowercase();
+    // Solo fotos: un SVG o HTML servido desde el puente podría ejecutar código en la web del
+    // teléfono (mismo origen) y leer su llave.
+    if !matches!(tipo.as_str(), "image/png" | "image/jpeg" | "image/jpg" | "image/webp" | "image/gif" | "image/avif" | "image/bmp") {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(b64) else {
         return StatusCode::NOT_FOUND.into_response();
     };
@@ -519,6 +524,7 @@ async fn portada(
     Response::builder()
         .header(header::CONTENT_TYPE, tipo)
         .header(header::CACHE_CONTROL, "private, max-age=86400")
+        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
         .header(header::ETAG, etag)
         .body(Body::from(bytes))
         .unwrap()

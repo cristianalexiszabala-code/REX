@@ -49,8 +49,16 @@ mod win {
 
     /// Pone la regla con netsh como administrador (aviso UAC de Windows) y espera.
     pub fn permitir(puerto: u16) -> Result<(), String> {
+        // Solo direcciones de casa (las mismas que acepta puente::es_local) y solo para el .exe
+        // de REX: con IPv6 pública el puerto no queda abierto a internet ni a otros programas.
+        let programa = std::env::current_exe()
+            .ok()
+            .map(|p| p.to_string_lossy().into_owned())
+            .filter(|p| !p.contains('"'))
+            .map(|p| format!(" program=\"{p}\""))
+            .unwrap_or_default();
         let params = w(&format!(
-            "advfirewall firewall add rule name=\"{REGLA}\" dir=in action=allow protocol=TCP localport={puerto} profile=private,public"
+            "advfirewall firewall add rule name=\"{REGLA}\" dir=in action=allow protocol=TCP localport={puerto} remoteip=localsubnet,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,fc00::/7,fe80::/10 profile=private,public{programa}"
         ));
         let (verbo, archivo) = (w("runas"), w("netsh.exe"));
         unsafe {
