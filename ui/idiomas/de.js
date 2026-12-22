@@ -41,6 +41,7 @@ A.de = {
   "masc.reacciones": ["Auf Ereignisse reagieren", "Feiert, sorgt sich bei Fehlern und begrüßt dich nach einem Spiel."],
   "masc.apartarse": ["Nicht im Weg stehen", "Verdeckt es eine Schaltfläche, geht es weg oder wird durchsichtig."],
   "ini.paraTi": ["Reihe „Für dich“", "Was du jetzt mit deinen Spielen tun kannst."],
+  "rend.autoBajar": ["Effekte senken, wenn REX langsam ist", "Entfernt Unschärfe und Schatten, bis du REX schließt, und sagt dir Bescheid."],
   "ui.modo": ["REX-Modus", "Ändert Hintergrund, Animationen, Unschärfe und Maskottchen auf einmal. Leicht ist für langsame PCs.", ["Schön", "Ausgewogen", "Leicht"]],
   "av.inicioOculto": ["Versteckt neben der Uhr starten", "Beim Einschalten öffnet REX kein Fenster: Klick auf das Symbol, wenn du es brauchst."],
   "anim.arranque": ["Beim Öffnen von REX", "Direkt überspringt Ladebildschirm, Begrüßung und Ton.", ["Normal", "Direkt"]],
@@ -53,7 +54,7 @@ A.de = {
   "masc.activa": ["Maskottchen zeigen"], "masc.personaje": ["Figur", "", ["Mochi (Katze)", "Rexi", "Nubi", "Chad", "Panik", "Melone"]], "masc.tamano": ["Größe"], "masc.consejos": ["Tipps alle"], "masc.fisica": ["Physik beim Ziehen"],
   "at.paleta": ["Befehle suchen"], "at.modMenu": ["Mod-Menü im Spiel öffnen"], "at.ajustes": ["Einstellungen öffnen"], "at.perfil": ["Profil wechseln"], "at.captura": ["Bildschirminhalt übersetzen"],
   "acc.daltonismo": ["Hilfe bei Farbenblindheit", "", ["Aus", "Protanopie (Rot)", "Deuteranopie (Grün)", "Tritanopie (Blau)", "Graustufen"]], "acc.cursor": ["Cursorgröße", "", ["Normal", "Groß", "Riesig"]],
-  "acc.foco": ["Ausgewähltes Element stark hervorheben", "Nützlich mit Tastatur oder Controller."], "acc.subtitulos": ["Untertitel, wenn REX spricht"], "acc.enlaces": ["Links unterstreichen"], "acc.tooltips": ["Verzögerung vor Tooltips"], "acc.mando": ["REX mit Controller nutzen", "Mit dem Steuerkreuz bewegen, mit A bestätigen."],
+  "acc.foco": ["Ausgewähltes Element stark hervorheben", "Nützlich mit Tastatur oder Controller."], "acc.subtitulos": ["Untertitel, wenn REX spricht"], "acc.enlaces": ["Links unterstreichen"], "acc.tooltips": ["Verzögerung vor Tooltips"], "acc.mando": ["REX mit Gamepad nutzen", "Steuerkreuz bewegt, A bestätigt, B zurück, LB/RB wechseln den Bildschirm."],
   "dt.exportar": ["Einstellungen exportieren", "Speichert deine Einstellungen in einer Datei für einen anderen PC.", null, "Exportieren"], "dt.importar": ["Einstellungen importieren", "", null, "Importieren…"], "dt.restablecer": ["Alle Einstellungen zurücksetzen", "Löscht weder Profil noch Spiele oder Übersetzungen.", null, "Zurücksetzen…"],
  
   "av.canal": ["Update-Kanal", "", ["Stabil", "Beta"]], "av.registro": ["Fehlerprotokoll", "Hilft, Fehler zu finden. Bleibt nur auf deinem PC.", ["Aus", "Normal", "Ausführlich"]], "av.carpeta": ["REX-Datenordner", "", null, "Ordner öffnen"],

@@ -41,6 +41,7 @@ A.zh = {
   "masc.reacciones": ["对发生的事作出反应", "成功时庆祝，出错时担心，游戏结束后迎接你。"],
   "masc.apartarse": ["不挡路", "挡住按钮时会走开或变透明。"],
   "ini.paraTi": ["「为你推荐」栏", "现在可以用你的游戏做什么。"],
+  "rend.autoBajar": ["REX 变慢时降低特效", "在关闭 REX 前去掉模糊和阴影，并通知你。"],
   "ui.modo": ["REX 模式", "一键更改背景、动画、模糊和宠物。轻量适合较慢的电脑。", ["精美", "均衡", "轻量"]],
   "av.inicioOculto": ["启动时隐藏在时钟旁", "开机时 REX 不打开窗口，需要时点击图标即可。"],
   "anim.arranque": ["打开 REX 时", "“直接”会跳过加载画面、问候和声音。", ["正常", "直接"]],
@@ -53,7 +54,7 @@ A.zh = {
   "masc.activa": ["显示吉祥物"], "masc.personaje": ["角色", "", ["Mochi（猫）", "Rexi", "Nubi", "Chad", "惊慌", "西瓜"]], "masc.tamano": ["大小"], "masc.consejos": ["提示间隔"], "masc.fisica": ["拖动时的物理效果"],
   "at.paleta": ["搜索命令"], "at.modMenu": ["在游戏中打开模组菜单"], "at.ajustes": ["打开设置"], "at.perfil": ["切换档案"], "at.captura": ["翻译屏幕上的文字"],
   "acc.daltonismo": ["色盲辅助", "", ["关闭", "红色盲", "绿色盲", "蓝色盲", "灰度"]], "acc.cursor": ["鼠标指针大小", "", ["标准", "大", "特大"]],
-  "acc.foco": ["突出显示选中项", "使用键盘或手柄时很有用。"], "acc.subtitulos": ["REX 说话时显示字幕"], "acc.enlaces": ["链接加下划线"], "acc.tooltips": ["提示出现前的等待"], "acc.mando": ["用手柄操作 REX", "用方向键移动，按 A 确认。"],
+  "acc.foco": ["突出显示选中项", "使用键盘或手柄时很有用。"], "acc.subtitulos": ["REX 说话时显示字幕"], "acc.enlaces": ["链接加下划线"], "acc.tooltips": ["提示出现前的等待"], "acc.mando": ["用手柄操作 REX", "方向键移动，A 确认，B 返回，LB/RB 切换页面。"],
   "dt.exportar": ["导出设置", "把设置保存为文件，带到另一台电脑。", null, "导出"], "dt.importar": ["导入设置", "", null, "导入…"], "dt.restablecer": ["重置全部设置", "不会删除你的档案、游戏和翻译。", null, "重置…"],
  
   "av.canal": ["更新渠道", "", ["稳定版", "测试版"]], "av.registro": ["错误日志", "帮助查找问题，只保存在你的电脑上。", ["关闭", "标准", "详细"]], "av.carpeta": ["REX 数据文件夹", "", null, "打开文件夹"],

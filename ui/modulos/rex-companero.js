@@ -1,0 +1,166 @@
+// REX · Copyright (C) 2026 CAZU · Licencia GPL-3.0-or-later (ver LICENSE).
+// La mascota como compañera: menú con clic derecho, consejos sobre tus juegos con un botón
+// para hacerlo, y amistad (niveles y gorros) que sale de lo que ya cuenta tu perfil.
+// integracion.js llama a RexCompanero.iniciar({ mochi, stats, ajustar }) cuando existe la mascota.
+(function (root) {
+  "use strict";
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const juegos = () => (typeof JUEGOS !== "undefined" ? JUEGOS : []); // eslint-disable-line no-undef
+  let o = null, m = null, gorroEl = null;
+
+  const st = document.createElement("style"); st.textContent = `
+.rcm{position:fixed;z-index:88;width:264px;max-height:calc(100vh - 16px);overflow:auto;padding:8px;border-radius:var(--radius,16px);background:var(--panel-solid,#231735);border:1px solid var(--line,rgba(255,255,255,.14));box-shadow:0 18px 50px rgba(0,0,0,.45);animation:rcmE var(--rx-t1,.15s) ease-out}
+.rcm button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+.rcm>button{display:block;width:100%;text-align:left;padding:9px 10px;border-radius:10px;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rcm>button:is(:hover,:focus-visible),.rcm-f button:is(:hover,:focus-visible){background:color-mix(in srgb,var(--accent,#9b6dff) 22%,transparent);outline:none}
+.rcm hr{border:0;border-top:1px solid var(--line,rgba(255,255,255,.12));margin:6px 4px}
+.rcm h4{margin:8px 10px 4px;font-size:12px;font-weight:600;color:var(--muted,#a99cc4)}
+.rcm-f{display:flex;flex-wrap:wrap;gap:6px;padding:2px 8px 6px}
+.rcm-f button{padding:5px 10px;border-radius:99px;font-size:12.5px;border:1px solid var(--line,rgba(255,255,255,.16))}
+.rcm-f button[aria-checked=true]{background:var(--accent,#9b6dff);color:var(--on-accent,#fff);border-color:transparent}
+.rcm-f button:disabled{opacity:.45;cursor:default;background:none}
+.rcm-a{padding:8px 10px}.rcm-a b{display:block;font-size:14px}.rcm-a small{color:var(--muted,#a99cc4)}
+.rcm-a i{display:block;height:6px;margin:6px 0 4px;border-radius:9px;background:rgba(127,127,127,.25);overflow:hidden}
+.rcm-a i::after{content:"";display:block;height:100%;width:var(--p,0%);border-radius:9px;background:var(--accent,#9b6dff)}
+.rexm-burbuja .rcm-b{display:block;margin:7px auto 0;padding:4px 12px;border-radius:99px;border:0;font:inherit;cursor:pointer;pointer-events:auto;background:var(--accent,#9b6dff);color:var(--on-accent,#fff)}
+.rcm-g{position:absolute;pointer-events:none;image-rendering:pixelated;transform:translateX(-50%)}
+@keyframes rcmE{from{opacity:0;transform:scale(.95)}}@media (prefers-reduced-motion:reduce){.rcm{animation:none}}`;
+  document.head.append(st);
+
+  /* ---------- amistad ---------- */
+  // Sale de los totales del perfil: no hay que guardar nada aparte y nunca baja.
+  const NIVELES = [0, 30, 90, 200, 400, 700, 1100, 1700];
+  const puntos = () => { const s = o?.stats?.() || {}; return Math.round((s.minutos || 0) / 10 + (s.juegos || 0) * 3 + (s.traducciones || 0) * 20 + (s.cheats || 0) * 2); };
+  const nivel = p => NIVELES.filter(x => p >= x).length;
+  // Gorros en pixeles: cada letra es un color, «.» es transparente. [nombre, nivel, filas, colores]
+  const GORROS = {
+    fiesta: ["Fiesta", 2, ["....y....", "....y....", "...ppp...", "...pcp...", "..ppppp..", "..cppcp..", ".ppppppp.", ".wwwwwww."], { y: "#ffd23d", p: "#ff4fa0", c: "#28d3ff", w: "#ffffff" }],
+    flor: ["Flor", 3, ["..p.p..", ".ppppp.", "..pyp..", ".ppppp.", "..pgp..", "...g..."], { p: "#ff8ac4", y: "#ffd23d", g: "#3ddc97" }],
+    gorra: ["Gorra", 4, ["...rrrrr...", "..rrwwrrr..", ".rrrwwrrrr.", ".rrrrrrrrr.", ".ddddddddddd"], { r: "#ff3b30", w: "#ffffff", d: "#b3241c" }],
+    mago: ["Mago", 5, ["......v...", ".....vv...", "....vvv...", "....vyv...", "...vvvvv..", "...vvvyv..", "..vyvvvvv.", "ddddddddddd"], { v: "#6a4dff", y: "#ffd23d", d: "#3f2bb0" }],
+    corona: ["Corona", 7, ["y...y...y", "yy.yyy.yy", "yyyyyyyyy", "yryybyyry", "ooooooooo"], { y: "#ffd23d", o: "#e09b1c", r: "#ff3b30", b: "#28d3ff" }],
+  };
+  const CLAVE = "rex.gorro";
+  let puesto = ""; try { puesto = localStorage.getItem(CLAVE) || ""; } catch (e) {}
+  const gorroActual = () => (GORROS[puesto] && nivel(puntos()) >= GORROS[puesto][1] ? puesto : "");
+
+  function pintarGorro() {
+    gorroEl?.remove(); gorroEl = null;
+    const g = GORROS[gorroActual()]; if (!g || !m) return;
+    const filas = g[2], W = Math.max(...filas.map(f => f.length));
+    gorroEl = document.createElement("canvas"); gorroEl.className = "rcm-g"; gorroEl.width = W; gorroEl.height = filas.length;
+    const c = gorroEl.getContext("2d");
+    filas.forEach((f, y) => [...f].forEach((l, x) => { if (g[3][l]) { c.fillStyle = g[3][l]; c.fillRect(x, y, 1, 1); } }));
+    m.cuerpoEl.append(gorroEl); medidas.clear(); colocarGorro();
+  }
+  // La cabeza está donde el dibujo es más alto: se mide una vez por pose y por tamaño.
+  const medidas = new Map();
+  function cabeza() {
+    const k = m._ultClave + "|" + m.personaje + "|" + m.canvas.width;
+    if (medidas.has(k)) return medidas.get(k);
+    const p = m.p, W = Math.round(m.canvas.width / p), H = Math.round(m.canvas.height / p), t = document.createElement("canvas");
+    t.width = W; t.height = H; const c = t.getContext("2d", { willReadFrequently: true });
+    c.imageSmoothingEnabled = false; c.drawImage(m.canvas, 0, 0, W, H);
+    const d = c.getImageData(0, 0, W, H).data; let y0 = -1, a = W, b = 0;
+    for (let y = 0; y < H && (y0 < 0 || y < y0 + 5); y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 128) { if (y0 < 0) y0 = y; a = Math.min(a, x); b = Math.max(b, x); }
+    const r = y0 < 0 ? null : { x: (a + b + 1) / 2 / W, y: y0 / H };
+    if (medidas.size > 200) medidas.clear();
+    if (m._ultClave) medidas.set(k, r);
+    return r;
+  }
+  function colocarGorro() {
+    if (!gorroEl) return;
+    const r = cabeza(), u = m.u; gorroEl.hidden = !r; if (!r) return;
+    const x = m.dir < 0 ? 1 - r.x : r.x;
+    Object.assign(gorroEl.style, { width: gorroEl.width * u + "px", height: gorroEl.height * u + "px", left: x * m.cw + "px", top: r.y * m.ch - (gorroEl.height - 4) * u + "px" });
+  }
+
+  /* ---------- consejos sobre lo tuyo ---------- */
+  let turno = 0;
+  function consejo() {
+    const l = root.RexParaTi?.ideas?.() || [];
+    if (!l.length) return false;
+    const x = l[turno++ % l.length];
+    hablar(`${x.j.nombre}: ${x.texto.charAt(0).toLowerCase() + x.texto.slice(1)}`, x.boton, x.hacer);
+    return true;
+  }
+  function hablar(texto, boton, hacer) {
+    m._original.darConsejo(texto);
+    const b = document.createElement("button"); b.className = "rcm-b"; b.textContent = boton;
+    b.onclick = e => { e.stopPropagation(); m.burbuja.classList.remove("rexm-ver"); hacer(); };
+    m.burbuja.append(b); m._posBurbuja();
+    clearTimeout(m._tb); m._tb = setTimeout(() => m.burbuja.classList.remove("rexm-ver"), 10000); // da tiempo de pulsarlo
+  }
+
+  /* ---------- menú con clic derecho ---------- */
+  let menu = null, antes = null;
+  function cerrar() { if (!menu) return; menu.remove(); menu = null; removeEventListener("pointerdown", fuera, true); removeEventListener("keydown", tecla, true); antes?.focus?.(); }
+  const fuera = e => { if (!menu.contains(e.target)) cerrar(); };
+  function tecla(e) {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return cerrar(); }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault(); const l = [...menu.querySelectorAll("button:not(:disabled)")], i = l.indexOf(document.activeElement);
+    l[(i + (e.key === "ArrowDown" ? 1 : l.length - 1)) % l.length].focus();
+  }
+  function abrir(x, y) {
+    cerrar(); antes = document.activeElement;
+    const u = juegos().filter(j => j.ultima_vez).sort((a, b) => b.ultima_vez - a.ultima_vez)[0];
+    const p = puntos(), n = nivel(p), a = NIVELES[n - 1], s = NIVELES[n], g = gorroActual();
+    const pers = root.RexAjustes?.catalogo.find(c => c.k === "masc.personaje")?.ops || [];
+    const dormida = m.estado === "dormir";
+    menu = document.createElement("div"); menu.className = "rcm"; menu.setAttribute("role", "menu"); menu.setAttribute("aria-label", "Menú de la mascota");
+    menu.innerHTML = `<div class="rcm-a" style="--p:${s ? Math.round((p - a) / (s - a) * 100) : 100}%"><b>Amistad: nivel ${n}</b><i></i><small>${s ? "Sube cuando juegas o traduces." : "Nivel máximo. ¡Gracias!"}</small></div><hr>
+      ${u ? `<button role="menuitem" data-a="jugar">▶ Jugar <span data-no-traducir>${esc(u.nombre)}</span></button>` : ""}
+      <button role="menuitem" data-a="traducir">Traducir un juego</button>
+      <button role="menuitem" data-a="consejo">Dame un consejo</button>
+      ${n >= 3 ? `<button role="menuitem" data-a="truco">Haz un truco</button>` : ""}
+      <button role="menuitem" data-a="dormir">${dormida ? "Despierta" : "Duerme un rato"}</button><hr>
+      <h4>Personaje</h4><div class="rcm-f">${pers.map(([v, t]) => `<button role="menuitemradio" aria-checked="${v === m.personaje}" data-p="${esc(v)}" data-no-traducir>${esc(t)}</button>`).join("")}</div>
+      <h4>Gorro</h4><div class="rcm-f"><button role="menuitemradio" aria-checked="${!g}" data-g="">Ninguno</button>${Object.entries(GORROS).map(([k, x]) => n >= x[1] ? `<button role="menuitemradio" aria-checked="${g === k}" data-g="${k}">${x[0]}</button>` : `<button disabled>🔒 Nivel ${x[1]}</button>`).join("")}</div><hr>
+      <button role="menuitem" data-a="esconder">Esconder la mascota</button>`;
+    document.body.append(menu);
+    const r = menu.getBoundingClientRect();
+    menu.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + "px"; menu.style.top = Math.max(8, Math.min(y - r.height, innerHeight - r.height - 8)) + "px";
+    menu.querySelector("button:not(:disabled)")?.focus({ preventScroll: true });
+    menu.onclick = e => {
+      const b = e.target.closest("button"); if (!b) return;
+      const d = b.dataset; cerrar();
+      if ("g" in d) { puesto = d.g; try { localStorage.setItem(CLAVE, puesto); } catch (x) {} pintarGorro(); }
+      else if (d.p) o.ajustar({ "masc.personaje": d.p });
+      else if (d.a === "jugar") root.jugar(u.id);
+      else if (d.a === "traducir") root.ir("traducir");
+      else if (d.a === "consejo") consejo() || m._original.darConsejo();
+      else if (d.a === "truco") m.animar ? m.animar("bailar", 4) : m.reaccionar("bien", "¡Tarán!");
+      else if (d.a === "dormir") dormida ? m.despertar() : m.dormir();
+      else if (d.a === "esconder") { o.ajustar({ "masc.activa": false }); root.aviso("La escondí. Vuelve desde Ajustes, en Mascota."); }
+    };
+    addEventListener("pointerdown", fuera, true); addEventListener("keydown", tecla, true);
+  }
+
+  // Tras sumar algo al perfil: ¿subió de nivel?
+  let ultimo = 0;
+  function revisarNivel() {
+    const n = nivel(puntos()), antesN = ultimo; ultimo = n;
+    if (!antesN || n <= antesN || !m?.visible) return;
+    const g = Object.entries(GORROS).find(([, x]) => x[1] > antesN && x[1] <= n);
+    setTimeout(() => {
+      root.RexVivos?.confeti();
+      if (g) hablar(`¡Amistad nivel ${n}! Gané un gorro: ${g[1][0]}.`, "Ponérselo", () => { puesto = g[0]; try { localStorage.setItem(CLAVE, puesto); } catch (e) {} pintarGorro(); });
+      else m._original.darConsejo(`¡Amistad nivel ${n}! Me gusta jugar contigo.`);
+    }, 4500); // después de la reacción normal
+  }
+
+  function iniciar(op) {
+    if (o || !op.mochi) return;
+    o = op; m = op.mochi;
+    m._original = { darConsejo: m.darConsejo.bind(m) };
+    // Dos de cada tres consejos sueltos hablan de tus juegos; el resto son los de siempre.
+    m.darConsejo = t => { if (t || Math.random() > .67 || !consejo()) m._original.darConsejo(t); };
+    const render = m._render.bind(m); m._render = f => { render(f); colocarGorro(); };
+    m.toque.addEventListener("contextmenu", e => { e.preventDefault(); e.stopPropagation(); abrir(e.clientX, e.clientY); });
+    perfil();
+  }
+  // Al entrar o cambiar de perfil: su nivel y su gorro, sin celebrar nada.
+  function perfil() { if (!o) return; ultimo = o.stats?.() ? nivel(puntos()) : 0; pintarGorro(); }
+  root.RexCompanero = { iniciar, perfil, abrir, consejo, revisarNivel, nivel: () => nivel(puntos()), GORROS };
+})(window);

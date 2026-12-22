@@ -151,5 +151,5 @@
     T?.event?.listen("traduccion-progreso", e => { if (!e.payload.terminado && !enCurso && typeof trCarpeta !== "undefined") enCurso = trCarpeta; });
     root.pintarBiblioteca(); pintar(); setTimeout(buscarTraducidas, 2500);
   }
-  root.RexParaTi = { iniciar, evento, soltar, pintar, _enCurso: c => (enCurso = c) };
+  root.RexParaTi = { ideas, iniciar, evento, soltar, pintar, _enCurso: c => (enCurso = c) };
 })(window);

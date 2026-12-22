@@ -158,8 +158,12 @@ function tapa(j) {
 const iniciales = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join("").toUpperCase();
 const tiempo = m => m < 1 ? "sin jugar" : m < 60 ? `${m} min jugados` : `${(m / 60).toFixed(1).replace(".", ",")} h jugadas`;
 async function cargarBiblioteca() {
+  // Mientras se lee el disco, los juegos de la última vez (sin portadas pegadas: pesan demasiado).
+  const cache = !JUEGOS.length && TAURI && localStorage.getItem("rex.bib");
+  if (cache) try { JUEGOS = JSON.parse(cache); pintarBiblioteca(); pintarInicio(); } catch (e) { JUEGOS = []; }
   try { JUEGOS = await invoke("biblioteca_listar"); } catch (e) { JUEGOS = []; if (TAURI) aviso(String(e), "var(--bad)"); }
   pintarBiblioteca(); pintarInicio();
+  if (TAURI) try { localStorage.setItem("rex.bib", JSON.stringify(JUEGOS.map(j => /^data:/.test(j.portada || "") ? { ...j, portada: null } : j))); } catch (e) { localStorage.removeItem("rex.bib"); }
   setTimeout(achicarPortadas, 3000);
   setTimeout(revisarJuegos, 1500);
 }

@@ -41,6 +41,7 @@ A.pt = {
   "masc.reacciones": ["Reagir ao que acontece", "Comemora, se preocupa se algo falha e te recebe ao voltar de um jogo."],
   "masc.apartarse": ["Não atrapalhar", "Se cobrir um botão, anda para outro lado ou fica transparente."],
   "ini.paraTi": ["Linha «Para você»", "O que você pode fazer agora com seus jogos."],
+  "rend.autoBajar": ["Reduzir efeitos se o REX ficar lento", "Tira desfoques e sombras até você fechar o REX, e avisa."],
   "ui.modo": ["Modo do REX", "Muda de uma vez fundo, animações, desfoque e mascote. Leve é para PCs lentos.", ["Bonito", "Equilibrado", "Leve"]],
   "av.inicioOculto": ["Começar escondido perto do relógio", "Ao ligar o PC, o REX não abre a janela: clique no ícone quando quiser."],
   "anim.arranque": ["Ao abrir o REX", "Direto entra sem tela de carregamento, saudação nem som.", ["Normal", "Direto"]],
@@ -53,7 +54,7 @@ A.pt = {
   "masc.activa": ["Mostrar mascote"], "masc.personaje": ["Personagem", "", ["Mochi (gato)", "Rexi", "Nubi", "Chad", "Pânico", "Melancia"]], "masc.tamano": ["Tamanho"], "masc.consejos": ["Dicas a cada"], "masc.fisica": ["Física ao arrastar"],
   "at.paleta": ["Buscar comandos"], "at.modMenu": ["Abrir o mod menu no jogo"], "at.ajustes": ["Abrir ajustes"], "at.perfil": ["Trocar de perfil"], "at.captura": ["Traduzir o que está na tela"],
   "acc.daltonismo": ["Ajuda para daltonismo", "", ["Desativada", "Protanopia (vermelho)", "Deuteranopia (verde)", "Tritanopia (azul)", "Escala de cinza"]], "acc.cursor": ["Tamanho do cursor", "", ["Normal", "Grande", "Enorme"]],
-  "acc.foco": ["Destacar forte o item selecionado", "Útil com teclado ou controle."], "acc.subtitulos": ["Legendas quando o REX fala"], "acc.enlaces": ["Sublinhar links"], "acc.tooltips": ["Espera antes de mostrar dicas"], "acc.mando": ["Usar o REX com controle", "Mover com o direcional e confirmar com A."],
+  "acc.foco": ["Destacar forte o item selecionado", "Útil com teclado ou controle."], "acc.subtitulos": ["Legendas quando o REX fala"], "acc.enlaces": ["Sublinhar links"], "acc.tooltips": ["Espera antes de mostrar dicas"], "acc.mando": ["Usar o REX com controle", "Direcional para mover, A confirma, B volta e LB/RB trocam de tela."],
   "dt.exportar": ["Exportar ajustes", "Salva seus ajustes num arquivo para levar a outro PC.", null, "Exportar"], "dt.importar": ["Importar ajustes", "", null, "Importar…"], "dt.restablecer": ["Restaurar todos os ajustes", "Não apaga seu perfil, jogos nem traduções.", null, "Restaurar…"],
  
   "av.canal": ["Canal de atualizações", "", ["Estável", "Beta"]], "av.registro": ["Registro de erros", "Ajuda a achar falhas. Fica só no seu PC.", ["Desligado", "Normal", "Detalhado"]], "av.carpeta": ["Pasta de dados do REX", "", null, "Abrir pasta"],

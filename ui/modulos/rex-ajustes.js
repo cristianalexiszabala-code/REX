@@ -88,6 +88,7 @@ const A = [
   { k: 'rend.fpsSinFoco', c: 'rendimiento', t: 'opciones', e: 'FPS con REX en segundo plano', def: 15, ops: [[0, 'Pausa'], [15, '15'], [30, '30'], [60, '60']] },
   { k: 'rend.modoJuego', c: 'rendimiento', t: 'opciones', e: 'Mientras juegas', d: 'Deja la GPU libre para el juego.', def: 'pausar', ops: [['pausar', 'Pausar fondo'], ['lento', 'Fondo lento'], ['nada', 'No cambiar']] },
   { k: 'rend.quieto', c: 'rendimiento', t: 'interruptor', e: 'Fondo quieto', d: 'Deja una imagen fija del mismo fondo: casi no gasta GPU.', def: false },
+  { k: 'rend.autoBajar', c: 'rendimiento', t: 'interruptor', e: 'Bajar efectos si REX va lento', d: 'Quita desenfoques y sombras hasta que cierres REX, y te avisa.', def: true },
   { k: 'rend.verFps', c: 'rendimiento', t: 'interruptor', e: 'Mostrar contador de FPS', def: false },
   { k: 'rend.aceleracion', c: 'rendimiento', t: 'interruptor', e: 'Aceleración por GPU en menús', d: 'Desenfoques y sombras con la tarjeta gráfica.', def: true },
   // sonido y voz
@@ -196,7 +197,7 @@ const A = [
   { k: 'acc.subtitulos', c: 'acces', t: 'interruptor', e: 'Subtítulos cuando REX habla', def: true },
   { k: 'acc.enlaces', c: 'acces', t: 'interruptor', e: 'Subrayar los enlaces', def: false },
   { k: 'acc.tooltips', c: 'acces', t: 'deslizador', e: 'Espera antes de mostrar ayudas', def: 350, min: 0, max: 1500, paso: 50, u: ' ms' },
-  { k: 'acc.mando', c: 'acces', t: 'interruptor', e: 'Usar REX con mando', d: 'Moverse con la cruceta y aceptar con A.', def: true },
+  { k: 'acc.mando', c: 'acces', t: 'interruptor', e: 'Usar REX con mando', d: 'Cruceta para moverte, A acepta, B vuelve y LB/RB cambian de pantalla.', def: true },
   // avanzado
   { k: 'av.carpeta', c: 'avanzado', t: 'boton', e: 'Carpeta de datos de REX', txt: 'Abrir carpeta', accion: 'abrirDatos' },
   { k: 'av.arranque', c: 'avanzado', t: 'info', e: 'Cuánto tarda en abrir', d: 'Las últimas veces que abriste REX en este equipo.', html: '<p class="rxa-nota" data-rxa-arranque></p>' },
@@ -219,7 +220,7 @@ function tr(a, l) { const d = dic(l), x = d && d[a.k];
   if (x) { if (x[0]) o.e = x[0]; if (x[1] != null) o.d = x[1]; if (x[2] && a.ops) o.ops = a.ops.map((op, i) => Array.isArray(op) ? [op[0], x[2][i] || op[1]] : op); if (x[3]) o.txt = x[3]; if (x[4]) o.html = x[4]; }
   return o; }
 // Ajustes que aún no hacen nada: no se muestran hasta que funcionen (mejorador v0.36).
-const PENDIENTES = new Set('at.modMenu ch.opacidad ch.tamano ch.posicion ch.pausar ch.favoritos acc.mando'.split(' '));
+const PENDIENTES = new Set('at.modMenu ch.opacidad ch.tamano ch.posicion ch.pausar ch.favoritos'.split(' '));
 A.forEach(a => { if (PENDIENTES.has(a.k)) a.oculto = true; });
 const DEF = {}; A.forEach(a => { if ('def' in a) DEF[a.k] = a.def; });
 // Modos de un toque: «Equilibrado» son los valores de fábrica de estas claves.
@@ -229,7 +230,7 @@ const MODOS = { bonito: M_BONITO, equilibrado: Object.fromEntries(Object.keys(M_
 // ¿Qué modo coincide con estos valores? '' = lo personalizaste. La mascota no cuenta: quitarla no cambia de modo.
 const modoDe = v => Object.keys(MODOS).find(m => Object.keys(MODOS[m]).every(k => k === 'masc.activa' || String(v[k]) === String(MODOS[m][k]))) || '';
 // Lo que se ve en la vista básica; el resto sale con «Ver todos los ajustes» o al buscar.
-const BASICOS = new Set('idioma.app ui.modo ui.acento ui.tema ui.texto fondo.id anim.velocidad anim.arranque ini.abrirEn ini.paraTi rend.modoJuego mon.overlay not.windows not.noMolestar son.activos voz.activa jg.forma tr.idioma masc.activa masc.personaje acc.daltonismo av.inicioWindows av.bandeja ac.version ac.novedades ac.problema'.split(' '));
+const BASICOS = new Set('idioma.app ui.modo ui.acento ui.tema ui.texto fondo.id anim.velocidad anim.arranque ini.abrirEn ini.paraTi rend.modoJuego mon.overlay not.windows not.noMolestar son.activos voz.activa jg.forma tr.idioma masc.activa masc.personaje acc.daltonismo acc.mando av.inicioWindows av.bandeja ac.version ac.novedades ac.problema'.split(' '));
 const VISUALES = A.filter(a => a.vis).map(a => a.k);
 
 /* ---------- guardar y cargar ---------- */
@@ -626,16 +627,16 @@ function montar(el, op) {
 }
 async function abrir(op) { const o = Object.assign({}, op || {}); if (!o.valores) o.valores = await cargar(o.perfilId); return montar(null, o); }
 
-// Cambiar de modo con el panel cerrado (menú junto al reloj): devuelve las claves que cambiaron.
-async function modo(m, perfilId, ctx) {
-  if (!MODOS[m]) return [];
-  const v = await cargar(perfilId), cambian = Object.keys(MODOS[m]).filter(k => String(v[k]) !== String(MODOS[m][k]));
-  Object.assign(v, MODOS[m], { 'ui.modo': m }); aplicar(v, ctx); await guardar(perfilId, v);
-  return cambian.concat('ui.modo');
+// Cambiar ajustes con el panel cerrado (menú junto al reloj, menú de la mascota): devuelve las claves que cambiaron.
+const modo = (m, perfilId, ctx) => MODOS[m] ? cambiar(Object.assign({}, MODOS[m], { 'ui.modo': m }), perfilId, ctx) : [];
+async function cambiar(nuevos, perfilId, ctx) {
+  const v = await cargar(perfilId), cambian = Object.keys(nuevos).filter(k => String(v[k]) !== String(nuevos[k]));
+  Object.assign(v, nuevos); aplicar(v, ctx); await guardar(perfilId, v);
+  return cambian;
 }
 const idiomaHoy = () => (api.v && api.v['idioma.app']) || 'es';
 const nombresModo = () => tr(A.find(a => a.k === 'ui.modo'), idiomaHoy()).ops;
-const api = { modo, modoDe, nombresModo, texto: k => U(idiomaHoy(), k), abrir, montar, cargar, guardar, aplicar, DEF, catalogo: A, categorias: CATS.map(c => ({ id: c[0], nombre: c[1] })), version: '1.1.0' };
+const api = { modo, cambiar, modoDe, nombresModo, texto: k => U(idiomaHoy(), k), abrir, montar, cargar, guardar, aplicar, DEF, catalogo: A, categorias: CATS.map(c => ({ id: c[0], nombre: c[1] })), version: '1.1.0' };
 root.RexAjustes = api;
 if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);

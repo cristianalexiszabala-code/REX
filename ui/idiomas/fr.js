@@ -41,6 +41,7 @@ A.fr = {
   "masc.reacciones": ["Réagir à ce qui se passe", "Elle fête les réussites, s'inquiète en cas d'erreur et vous accueille après un jeu."],
   "masc.apartarse": ["Ne pas gêner", "Si elle cache un bouton, elle s'écarte ou devient transparente."],
   "ini.paraTi": ["Ligne « Pour toi »", "Ce que tu peux faire maintenant avec tes jeux."],
+  "rend.autoBajar": ["Réduire les effets si REX est lent", "Retire flous et ombres jusqu'à la fermeture de REX, et te prévient."],
   "ui.modo": ["Mode de REX", "Change d'un coup le fond, les animations, le flou et la mascotte. Léger est pour les PC lents.", ["Beau", "Équilibré", "Léger"]],
   "av.inicioOculto": ["Démarrer caché près de l'horloge", "À l'allumage du PC, REX n'ouvre pas sa fenêtre : clique sur son icône quand tu le veux."],
   "anim.arranque": ["À l'ouverture de REX", "Direct passe l'écran de chargement, l'accueil et le son.", ["Normal", "Direct"]],
@@ -53,7 +54,7 @@ A.fr = {
   "masc.activa": ["Afficher la mascotte"], "masc.personaje": ["Personnage", "", ["Mochi (chat)", "Rexi", "Nubi", "Chad", "Panique", "Pastèque"]], "masc.tamano": ["Taille"], "masc.consejos": ["Conseils toutes les"], "masc.fisica": ["Physique quand on la déplace"],
   "at.paleta": ["Rechercher des commandes"], "at.modMenu": ["Ouvrir le mod menu en jeu"], "at.ajustes": ["Ouvrir les réglages"], "at.perfil": ["Changer de profil"], "at.captura": ["Traduire ce qui est à l'écran"],
   "acc.daltonismo": ["Aide au daltonisme", "", ["Désactivée", "Protanopie (rouge)", "Deutéranopie (vert)", "Tritanopie (bleu)", "Niveaux de gris"]], "acc.cursor": ["Taille du curseur", "", ["Normale", "Grande", "Énorme"]],
-  "acc.foco": ["Mettre en évidence l'élément sélectionné", "Utile au clavier ou à la manette."], "acc.subtitulos": ["Sous-titres quand REX parle"], "acc.enlaces": ["Souligner les liens"], "acc.tooltips": ["Délai avant les infobulles"], "acc.mando": ["Utiliser REX à la manette", "Se déplacer avec la croix et valider avec A."],
+  "acc.foco": ["Mettre en évidence l'élément sélectionné", "Utile au clavier ou à la manette."], "acc.subtitulos": ["Sous-titres quand REX parle"], "acc.enlaces": ["Souligner les liens"], "acc.tooltips": ["Délai avant les infobulles"], "acc.mando": ["Utiliser REX à la manette", "Croix pour bouger, A valide, B revient et LB/RB changent d'écran."],
   "dt.exportar": ["Exporter les réglages", "Enregistre vos réglages dans un fichier pour un autre PC.", null, "Exporter"], "dt.importar": ["Importer des réglages", "", null, "Importer…"], "dt.restablecer": ["Réinitialiser tous les réglages", "N'efface ni votre profil, ni vos jeux, ni vos traductions.", null, "Réinitialiser…"],
  
   "av.canal": ["Canal de mises à jour", "", ["Stable", "Bêta"]], "av.registro": ["Journal d'erreurs", "Aide à trouver les bugs. Stocké uniquement sur votre PC.", ["Désactivé", "Normal", "Détaillé"]], "av.carpeta": ["Dossier de données de REX", "", null, "Ouvrir le dossier"],
