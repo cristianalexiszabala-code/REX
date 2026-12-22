@@ -1235,10 +1235,10 @@
       let fr = this._cache.get(clave);
       if (!fr && this.S.hd) {
         const S = this.S, pinta = (cx) => VIVOS.dibujar(cx, S, nombre, f / S.poses[nombre].n, this.pal, { ojos, rubor, mira });
-        let c;
-        if (this.o.estilo === 'hd') { c = document.createElement('canvas'); c.width = S.W * this.p; c.height = S.H * this.p; const cx = c.getContext('2d'); cx.scale(this.p, this.p); pinta(cx); }
-        else c = VIVOS.pixelar(S.W, S.H, this.p / this._q(), pinta);
-        fr = { c, minx: S.caja[0], miny: S.caja[1], maxx: S.caja[2], maxy: S.caja[3] };
+        let c, tope;
+        if (this.o.estilo === 'hd') { c = document.createElement('canvas'); c.width = S.W * this.p; c.height = S.H * this.p; const cx = c.getContext('2d'); cx.scale(this.p, this.p); tope = pinta(cx); }
+        else { c = VIVOS.pixelar(S.W, S.H, this.p / this._q(), pinta); tope = c.dato; }
+        fr = { c, tope, minx: S.caja[0], miny: S.caja[1], maxx: S.caja[2], maxy: S.caja[3] };
         // tope de memoria (~12 MB): se tira el cuadro más viejo y se redibuja si vuelve a hacer falta
         if (this._cache.size >= Math.max(24, 12e6 / (c.width * c.height * 4))) this._cache.delete(this._cache.keys().next().value);
         this._cache.set(clave, fr);
@@ -1725,6 +1725,7 @@
       const mira = dy < -70 ? -1 : dy > 70 ? 1 : 0; // sigue el cursor con los ojos
       const clave = nom + fr + pestañeo + this.p + '|' + rub + mira;
       const F = this._frame(nom, fr, pestañeo, rub, mira);
+      this._tope = this.S.hd ? F.tope : undefined;
       const cadMueve = this.cad.length && (this._movCad > 0.05 || this._cadSucia);
       if (forzar || clave !== this._ultClave || cadMueve) {
         this._cadSucia = false;
@@ -1750,6 +1751,8 @@
       Object.assign(this.sombra.style, { width: w + 'px', left: (this.x + this.cw / 2 - w / 2) + 'px', top: (suelo - 4) + 'px', opacity: a });
       if (this.burbuja.classList.contains('rexm-ver')) this._posBurbuja();
     }
+    /** Dónde va un gorro: { x, y } de 0 a 1 en el lienzo y ang en radianes; null = cabeza escondida; undefined = dibujo clásico (hay que medirlo). */
+    corona() { const t = this._tope; return t ? { x: t.x / this.S.W, y: t.y / this.S.H, ang: t.ang } : t; }
     /** Filas vacías encima de la cabeza (las HD dejan aire para saltar). */
     _cima() { return this.S.hd ? this.S.caja[1] - 3 : 0; }
     _posBurbuja() {

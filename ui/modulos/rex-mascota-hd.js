@@ -48,6 +48,10 @@
   const con = (x, y, rot, fn, sx = 1, sy = 1) => { c.save(); c.translate(x, y); c.rotate(rot); c.scale(sx, sy); fn(); c.restore(); };
   const texto = (t, x, y, tam, color) => { c.font = `900 ${tam}px system-ui,"Segoe UI",sans-serif`; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = tam < 6 ? 1.2 : 1.6; c.strokeStyle = pal.o; c.strokeText(t, x, y); c.fillStyle = color; c.fillText(t, x, y); };
 
+  // apunta dónde va un gorro (coronilla e inclinación), lo lea quien lo lea con corona()
+  let base = 1, alto = null;
+  const tope = (x, y) => { const m = c.getTransform(); alto = { x: (m.a * x + m.c * y + m.e) / base, y: (m.b * x + m.d * y + m.f) / base, ang: Math.atan2(m.b, m.a) }; };
+
   // ───────────── 2. CARA ─────────────
   function ojos(P, x, y, o = {}) {
     const r = o.r || 2, ry = o.ry || r * 1.25, tinta = o.tinta || pal.o, tipo = P.ojos;
@@ -218,7 +222,7 @@
     alto: 9, cuello: 10.5, gp: 4.2, c: pal.f, cPata: pal.l, panza: pal.l,
     cola: (x, y, P, s) => { const k = P.k * 3, q = [[x, y], [x - 9, y - 1 + (s ? 3 : 0)], [x - 5 + k * 0.7, y - 15 + P.s]]; tubo(q, 4, pal.f); trazo([[q[2][0] - 0.8, q[2][1] + 3.4], q[2]], pal.s, 3.4); },
     lomo: (P, x, y) => { for (const i of [-1, 0, 1]) trazo([[x + i * 4, y - 2.6], [x + i * 4 + 0.7, y + 0.6 - abs(i)]], pal.s, 1.7); },
-    cabeza: (P) => {
+    cabeza: (P) => { tope(0, -19.5);
       const bf = P.k * 0.6; tubo([[-6, -0.6], [-11, 1.5 + bf], [-13, 5 + bf]], 2.6, pal.A);
       orejaGato(-6.5, -1, pal.f); orejaGato(6.5, 1, pal.f);
       const h = blob([-12.5, -2], [-12, -17], [0, -19.5], [12, -17], [12.5, -2], [0, 1.6]);
@@ -242,7 +246,7 @@
       const t = blob([-5, -13.6], [5, -13.6], [6.2, -2.4], [0, -1.6], [-6.2, -2.4]); pinta(t, pal.a); dentro(t, () => { c.fillStyle = pal.A; c.fillRect(-8, -3.8, 16, 3); });
       trazo([[0, -12], [0, -4]], pal.A, 0.6); trazo([[2.4, -9.6], [1, -7.2], [2.6, -7.4], [1.2, -5]], '#fff', 0.7, false); trazo([[-1.4, -11.5], [-1.6, -8.6]], '#fff', 0.5); trazo([[1.4, -11.5], [1.6, -9.9]], '#fff', 0.5);
     },
-    cabeza: (P) => {
+    cabeza: (P) => { tope(0, -20.4);
       pinta(blob([-9.4, -9], [-8.6, -16], [8.6, -16], [9.4, -9], [6.4, -0.6], [0, 1.4], [-6.4, -0.6]), pal.c);
       ojos(P, 4.2, -5.6, { r: 2.1, ry: 2.9, iris: pal.e, blanco: 1, pestana: 1, rubor: 1 }); labios(P, -1.6);
       const fl = ruta((p) => { p.moveTo(-10.6, -3); p.bezierCurveTo(-13, -24, 13, -24, 10.6, -3); p.quadraticCurveTo(9.4, -6, 8.6, -9.6); p.quadraticCurveTo(6.4, -8.4, 5.4, -11.6); p.quadraticCurveTo(3, -8, 0.6, -11.8); p.quadraticCurveTo(-2.4, -7.6, -4.6, -11.6); p.quadraticCurveTo(-6.4, -8, -8.6, -9.4); p.quadraticCurveTo(-9.6, -6, -10.6, -3); p.closePath(); });
@@ -264,7 +268,7 @@
       const t = blob([-5.6, -13], [5.6, -13], [9.6, 1.4], [0, 2.4], [-9.6, 1.4]); pinta(t, pal.v); dentro(t, () => { c.fillStyle = pal.V; c.fillRect(-12, -0.4, 24, 4); });
       trazo([[-4, -1.8], [-3, -5], [3, -5], [4, -1.8]], pal.V, 0.8, false); trazo([[-1.6, -10], [-1.8, -6.8]], '#fff', 0.55); trazo([[1.6, -10], [1.8, -7.8]], '#fff', 0.55);
     },
-    cabeza: (P) => {
+    cabeza: (P) => { tope(0, -20.8);
       pinta(blob([-10.4, -9], [-9.6, -17], [9.6, -17], [10.4, -9], [7, -0.6], [0, 1.2], [-7, -0.6]), pal.c);
       ojos(P, 4.6, -5.6, { r: 2.3, ry: 3, iris: pal.e, blanco: 1, pestana: 1, rubor: 1 }); labios(P, -1.4);
       if (P.rub > 1) for (const l of [-1, 1]) for (const i of [0, 1.1]) trazo([[l * 7 + i, -2.4], [l * 7 + i - 0.6, -1.2]], '#ff5a7a', 0.4);
@@ -295,7 +299,7 @@
       const g = pal.s; dentro(t, () => { trazo([[-8.6, -11.6], [-4, -9], [0, -11.2]], g, 1); trazo([[0, -11.2], [4, -9], [8.6, -11.6]], g, 1); trazo([[0, -16.6], [0, -2]], g, 0.8); for (const y of [-7.6, -5.2, -2.9]) for (const l of [-1, 1]) trazo([[l * 0.9, y], [l * 4, y - 0.3]], g, 0.7); lunar(-4.6, -13.8, 2.8, 'rgba(255,255,255,.28)', 1.6); lunar(4.4, -13.8, 2.6, 'rgba(255,255,255,.18)', 1.5); });
       trazo([[-5.6, -1.6], [5.6, -1.6]], '#0e0f13', 1.4); lunar(0, -1.6, 0.9, '#d8d8de'); pinta(rr(-3.2, -21, 6.4, 5, 1.4), pal.c, { b: 0 });
     },
-    cabeza: (P) => {
+    cabeza: (P) => { tope(0.5, -15.4);
       const h = ruta((p) => { p.moveTo(-6.2, -12); p.lineTo(-6.4, -4); p.lineTo(-4.6, 0.6); p.lineTo(-1.8, 2.6); p.lineTo(3.4, 2.6); p.lineTo(6.2, 0.2); p.lineTo(6.8, -5); p.lineTo(6.4, -12); p.closePath(); });
       pinta(el(-6.6, -5, 1.3, 1.9), pal.c, { b: 0 }); pinta(h, pal.c);
       dentro(h, () => { c.fillStyle = pal.B; c.beginPath(); c.moveTo(-7, -7); c.lineTo(-5, -6); c.lineTo(-4, -2.4); c.lineTo(-1.6, -2.2); c.quadraticCurveTo(1, -3, 3.6, -2.2); c.lineTo(5, -3); c.lineTo(7, -6); c.lineTo(7, 4); c.lineTo(-7, 4); c.fill(); trazo([[-4.4, -4], [-3, -2.9]], pal.s, 0.6); });
@@ -325,7 +329,7 @@
   // frijolitos: Pánico y Sandío
   const fFrijol = (sandia) => ({
     pier: 5, sep: 4, gp: 3.6, cPier: pal.F, cPie: '#4a3a2a', hom: [-9, 9], L1: 4.6, L2: 5, gb: 3.4, cManga: pal.f, cMano: pal.f, mano: 2.1,
-    cuerpo: (P) => {
+    cuerpo: (P) => { tope(sandia ? 0 : 0, sandia ? -33 : -31.4);
       const b = blob([-12.6, -4], [-13, -25], [0, -34], [13, -25], [12.6, -4], [0, 4.4]); pinta(b, pal.f, { s: 2, b: 0.9 });
       dentro(b, () => { const r = blob([-16, -7.6], [0, -5.6], [16, -7.6], [16, 6], [-16, 6]); c.fillStyle = pal.T; c.fill(r); c.fillStyle = 'rgba(45,10,70,.14)'; c.fill(blob([4, -7], [16, -9], [16, 6], [2, 6])); trazo([[-12, -7.2], [0, -5], [12, -7.2]], pal.U, 0.8); c.fillStyle = pal.F; c.fillRect(-16, 0.6, 32, 5); });
       con(P.hx, P.hy, P.ic * 0.5, () => {
@@ -352,7 +356,7 @@
 
   // ── nuevas: memes ──
   // Dogo: shiba normal que al tocarlo se pone musculoso
-  const caraDogo = (P) => {
+  const caraDogo = (P) => { tope(0, -19.6);
     for (const l of [-1, 1]) { pinta(blob([l * 4, -15], [l * 9.6, -27], [l * 12, -12]), pal.f, { s: 0.7 }); lunar(l * 8.8, -17.6, 1.3, '#f3b7a5', 2.4); }
     const h = blob([-13.4, -3], [-11.6, -18], [0, -20], [11.6, -18], [13.4, -3], [0, 2.6]); pinta(h, pal.f);
     dentro(h, () => { c.fillStyle = pal.l; c.fill(blob([-15, -8], [-7, -8.6], [-3, -7], [0, -9.4], [3, -7], [7, -8.6], [15, -8], [12, 6], [-12, 6])); lunar(-4.6, -13.6, 1.7, pal.l, 1); lunar(4.6, -13.6, 1.7, pal.l, 1); });
@@ -381,7 +385,7 @@
     consejos: ['Pop: guarda la partida.', 'Pop pop: descansa los ojos.', 'Pop: toma agua.'],
     dibuja: (P) => bipedo(P, { pier: 4.5, sep: 4, gp: 4, cPier: pal.f, cPie: pal.s, hom: [-8, 5.4], L1: 3.6, L2: 3.6, gb: 3.4, cManga: pal.f, cMano: pal.s, mano: 2, cuello: -8.6, brazosBajoCabeza: 1,
       detras: (Q) => tubo([[5, -2], [15, -1], [14 + Q.k * 2, -12]], 3.2, pal.s), cuerpo: () => { const b = blob([-6, -11], [6, -11], [8.6, 2], [0, 3.4], [-8.6, 2]); pinta(b, pal.f); dentro(b, () => lunar(0, -2, 4.4, pal.l, 5)); },
-      cabeza: (Q) => {
+      cabeza: (Q) => { tope(0, -20.8);
         orejaGato(-8, -1, pal.s); orejaGato(8, 1, pal.s); const h = blob([-14.6, -2], [-14, -19], [0, -21.5], [14, -19], [14.6, -2], [0, 3]); pinta(h, pal.f);
         dentro(h, () => { c.globalAlpha = 0.3; lunar(0, -5, 8.4, pal.s, 7.4); c.globalAlpha = 1; }); const g = Q.n === 'pop' && Q.t < 0.5 || Q.boca === 'grito';
         ojos(Q, 7, -11.4, { r: 2.1, ry: 2.3, iris: '#6cc7ff', rubor: 1 }); bigotes(-6, 7.4); pinta(blob([-1.6, -8.8], [1.6, -8.8], [0, -6.4]), '#e88a9b', { s: 0, borde: 0 });
@@ -395,7 +399,7 @@
     frases: { clic: ['¡BUAAA!', '*llora en banana*', 'Snif…', '¿Por qué soy fruta?'], caricia: ['Snif… gracias', 'Ya no lloro… tanto'], enojo: ['¡BUAAAA!'], mareo: ['Me hice batido…'], despertar: ['¿Ya maduré?', 'Snif… buenos días'], agarrar: ['¡No me peles!', '¡BUAAA!'] },
     consejos: ['Snif… haz copia del guardado…', 'Come fruta. Pero a mí no.', 'Si algo falla, llora un poquito y reintenta.'],
     dibuja: (P) => { const e = P.caida || 0; c.translate(17 * e, PIE * 0.2 * e); c.scale(1 - 0.2 * e, 1 - 0.2 * e); bipedo(P, { pier: 4.5, sep: 3.6, gp: 3.6, cPier: pal.g, cPie: pal.g, hom: [-11, 9], L1: 3.8, L2: 3.6, gb: 3.2, cManga: pal.g, cMano: pal.g, mano: 1.9,
-      cuerpo: (Q) => {
+      cuerpo: (Q) => { tope(3, -39.5);
         const o = Q.s * 0.5; pinta(blob([-1, -38], [3 + o, -44], [6 + o, -42], [5, -36]), pal.s); const b = blob([-10, 3.4], [-13, -14], [-8, -32], [2, -41], [7, -36], [10.4, -24], [12.6, -10], [8, 3.4]); pinta(b, pal.f, { s: 2, b: 0.9 });
         dentro(b, () => { trazo([[-7, 2], [-9, -18], [0, -36]], pal.s, 0.7); trazo([[8.6, 2], [10.4, -18], [3.6, -36]], pal.s, 0.7); for (const q of [[-5, -3, 0.9], [6, -5, 0.7], [3, -31, 0.7], [-3, 0, 0.5]]) lunar(q[0], q[1], q[2], pal.s, q[2] * 1.5); });
         con(Q.hx * 0.5, Q.hy * 0.5, 0, () => {
@@ -409,7 +413,7 @@
       bailar: (P) => { P.inc = 0.18 * P.s; P.bi = [1.5, 1.5 * P.s2]; P.bd = [1.5, -1.5 * P.s2]; P.ojos = 'tristes'; P.boca = 'triste'; }, quieto: (P) => { P.ojos = 'tristes'; }, caminar: (P) => { P.ojos = 'tristes'; P.hy = 1; P.bi = P.bd = [0.15, 0.1]; }, llorar: (P) => { P.ojos = 'apretados'; P.boca = 'grito'; P.hy = 0.5 * P.s2; P.bi = P.bd = [0.7, 0.9 + 0.3 * P.s2]; } } });
 
   // Capi: capibara zen con mandarina en la cabeza
-  const caraCapi = (P) => {
+  const caraCapi = (P) => { tope(-2, -24.4);
     for (const x of [-7.5, 3]) pinta(el(x, -15.4, 2.4, 2.6), pal.s, { s: 0.4 });
     const h = blob([-11, -1], [-12, -16], [0, -17.6], [9, -15], [13.4, -11], [13.6, 0], [4, 2.8]); pinta(h, pal.f); dentro(h, () => { c.globalAlpha = 0.75; c.fillStyle = pal.s; c.fill(blob([5, -11.6], [15, -13], [16, 2], [7, 1], [4.4, -5])); c.globalAlpha = 1; });
     for (const x of [8.4, 11.4]) lunar(x, -8.4, 0.7, pal.o, 1); const Q = Object.assign({}, P, { ojos: P.ojos === 'abiertos' ? 'serios' : P.ojos });
@@ -437,7 +441,7 @@
     dibuja: (P) => {
       const gi = P.n === 'girar' ? cos(P.t * TAU) : 1, cara = P.n !== 'girar' || gi > 0;
       const brincos = P.n === 'caminar' ? P.s * 0.1 : P.inc;
-      con(CX, PIE + P.by, brincos + P.ic * 0.3, () => {
+      con(CX, PIE + P.by, brincos + P.ic * 0.3, () => { tope(0, -40);
         const h = ruta((p) => { p.moveTo(-9, 0); p.lineTo(-9.6, -9); p.lineTo(-11, -20); p.lineTo(-10, -36); p.quadraticCurveTo(-8.6, -40, 0, -40); p.quadraticCurveTo(8.6, -40, 10, -36); p.lineTo(11.4, -20); p.lineTo(10.4, -9); p.lineTo(9.6, 0); p.closePath(); });
         for (const l of [-1, 1]) pinta(rr(l * 11 - 1.6, -28, 3.2, 13, 1.4), pal.s, { s: 0.6 }); pinta(h, pal.f, { s: 2.6, b: 1.1 });
         dentro(h, () => {
@@ -464,7 +468,7 @@
         pinta(blob([-10, -9], [-17, -15 + Q.k], [-14, -5], [-8, -2]), pal.f, { s: 0.7 }); const b = blob([-13, -3], [-11, -13], [2, -16], [11, -13], [12, 0], [0, 3.6]); pinta(b, pal.f, { s: 1.8 });
         const al = min(1.9, max(0, Q.bi[0] - 0.3)); con(-3, -9, al * 0.75, () => { pinta(blob([-1, -4], [4, -3], [3, 3.6], [-9, 4], [-10, -0.6]), pal.f, { s: 0.9 }); trazo([[-7, 1.4], [-3, 2.2]], pal.s, 0.7); });
       },
-      cabeza: (Q) => con(4, 0, 0, () => {
+      cabeza: (Q) => con(4, 0, 0, () => { tope(0, -17.6);
         const h = blob([-9.6, 1], [-10, -15], [0, -19], [10, -15], [9.6, 1], [0, 4]); pinta(h, pal.f); trazo([[-1, -16.6], [-3, -20.6], [-0.6, -21 + Q.s * 0.5]], pal.o, 1.2);
         ojos(Q, 4.4, -8.6, { cx: 1, r: 1.6, ry: 2, rubor: 1 }); const ab = /feliz|grito|^o$/.test(Q.boca) || Q.n === 'graznar' && Q.s > 0; if (ab) pinta(blob([-1, -4], [9, -4.4], [8, 0.6], [0, 0.4]), '#d9601a', { s: 0 }); pinta(blob([-3, -4.6], [2, -8], [13, -4.8], [8, -2.4], [0, -2]), '#ff9a2e', { s: 0.7 }); lunar(3, -5.2, 0.4, '#b4560e'); lunar(5, -5.2, 0.4, '#b4560e');
       }),
@@ -479,7 +483,7 @@
     consejos: ['Amárrate los tenis y haz copia.', 'Corre un rato: tus piernas lo piden.', 'Hidrátate como pez.'],
     dibuja: (P) => bipedo(P, { pier: 9, sep: 4.4, gp: 3, cPier: pal.f, hom: [-12, 11], pie: (x, y, l, Q) => tenis(x, y, l, Q.n === 'correr' ? 0.15 : 0), pieSent: (x, y) => tenis(x, y),
       detras: (Q) => { const k = Q.k * 2; tubo([[-9, -8], [-14, -9], [-16, -13]], 4, pal.f); pinta(blob([-13, -12], [-22 - k * 0.3, -24 + k], [-17, -14], [-21, -5 + k], [-14, -8]), pal.f); pinta(blob([-7, -28], [-9, -42], [5, -30]), pal.f); },
-      cuerpo: (Q) => {
+      cuerpo: (Q) => { tope(2, -31);
         const b = blob([-13, 1], [-14, -18], [-5, -33], [7, -33], [20, -21], [15, -9], [12, 2], [0, 5]); pinta(b, pal.f, { s: 1.9 }); dentro(b, () => { c.fillStyle = pal.l; c.fill(blob([-8, 6], [-6, -9], [6, -14], [22, -19], [18, 6])); });
         for (const i of [0, 1, 2]) trazo([[-6 + i * 2, -18], [-7.4 + i * 2, -15], [-6 + i * 2, -12.4]], pal.s, 0.8);
         const an = min(2, Q.bi[0]); con(-4, -9, 0.4 - an * 0.9, () => pinta(blob([-1, -2], [2.6, -1], [-2, 9], [-7, 10]), pal.f, { s: 0.8 })); con(10, -8, -0.4 + min(2, Q.bd[0]) * -0.5, () => pinta(blob([-2, -2], [2, -2], [6, 8], [2, 8]), pal.f, { s: 0.8 }));
@@ -498,7 +502,7 @@
         cuerpo: () => { trazo([[0, -15], [0, 0]], pal.o, 3.4); trazo([[0, -15], [0, 0]], pal.f, 1.9); pinta(blob([-5, -1.6], [0, -3], [5, -1.6], [3, 2.6], [0, 0.8], [-3, 2.6]), pal.f, { s: 0.6 }); for (const q of [[-12.4, 5.6], [-9.7, 5.2], [-7, 4.2]]) { trazo([[-q[1], q[0]], [0, q[0] + 2.4], [q[1], q[0]]], pal.o, 3); } for (const q of [[-12.4, 5.6], [-9.7, 5.2], [-7, 4.2]]) trazo([[-q[1], q[0]], [0, q[0] + 2.4], [q[1], q[0]]], pal.f, 1.6); },
         cabeza: (Q) => {
           const sal = Q.n === 'desarmar' ? sin(Q.t * PI) : 0; 
-          con(sal * 3, -sal * 6 - 8, Q.n === 'desarmar' ? Q.t * TAU : 0, () => con(0, 8, 0, () => {
+          con(sal * 3, -sal * 6 - 8, Q.n === 'desarmar' ? Q.t * TAU : 0, () => con(0, 8, 0, () => { tope(0, -22.4);
             const ab = /feliz|grito|^o$/.test(Q.boca) ? 2 : 0.4; pinta(rr(-5, -3.6 + ab, 10, 4.4, 1.8), pal.f, { s: 0.8 }); const k = blob([-11, -8], [-10, -21], [0, -23], [10, -21], [11, -8], [6, -1.6], [-6, -1.6]); pinta(k, pal.f, { s: 1.7 });
             if (/felices|parpadeo|dormidos|apretados|mareados/.test(Q.ojos)) ojos(Q, 4.6, -9.6, { r: 2.2 }); else for (const l of [-1, 1]) { const g = Q.ojos === 'sorpresa' ? 1.25 : 1; lunar(l * 4.6, -9.6, 3 * g, '#1a1424', 3.3 * g); lunar(l * 4.6 + 0.6, -9.4 + (Q.mv || 0) * 0.7, 0.95, '#8ff7ff'); }
             pinta(poli([0, -6.6], [1.3, -4.2], [-1.3, -4.2]), '#1a1424', { borde: 0, s: 0, b: 0 }); for (const x of [-3, -1, 1, 3]) trazo([[x, -2.8], [x, -1.3]], pal.o, 0.5); trazo([[-4.4, -2.1], [4.4, -2.1]], pal.o, 0.4); trazo([[5, -17.6], [7, -15.6], [6.2, -13.8]], pal.s, 0.5, false);
@@ -517,7 +521,7 @@
       if (/subir|bajar/.test(P.n)) { const up = P.n === 'subir', p = min(1, P.t * 1.6), col = up ? '#35d07f' : '#ff4d5e'; const q = [[3, 34], [12, 25], [18, 29], [30, 13], [35, 17], [45, 4]].map((a) => (up ? a : [a[0], 38 - a[1]])); c.globalAlpha = 0.25; for (const y of [8, 17, 26, 35]) trazo([[2, y], [46, y]], '#fff', 0.4); c.globalAlpha = 1; const n = p * 5, r = [q[0]]; for (let i = 1; i <= 5; i++) { if (n >= i) r.push(q[i]); else { const f = n - i + 1; r.push([q[i - 1][0] + (q[i][0] - q[i - 1][0]) * f, q[i - 1][1] + (q[i][1] - q[i - 1][1]) * f]); break; } } trazo(r, pal.o, 4, false); trazo(r, col, 2.5, false); const a = r[r.length - 1], b = r[r.length - 2], g = Math.atan2(a[1] - b[1], a[0] - b[0]); con(a[0], a[1], g, () => pinta(poli([2.6, 0], [-3, -3.6], [-3, 3.6]), col, { s: 0 })); }
       bipedo(P, { pier: 11, sep: 3, gp: 4, cPier: pal.T, cPie: '#1d1a24', hom: [-13, 7.4], L1: 5.4, L2: 5.4, gb: 4, cManga: pal.T, cMano: pal.f, mano: 2.1, cuello: -14, brazosBajoCabeza: 1,
         cuerpo: () => { const t = blob([-8, -16.6], [8, -16.6], [8.6, -6], [7.4, 2], [-7.4, 2], [-8.6, -6]); pinta(t, pal.T, { s: 1.5 }); pinta(poli([-3.4, -15], [3.4, -15], [0, -5.4]), '#fff', { borde: 0, s: 0.4, b: 0 }); pinta(poli([-1.1, -14], [1.1, -14], [0.7, -12.4], [1.6, -7.4], [0, -5.2], [-1.6, -7.4], [-0.7, -12.4]), '#e0474c', { s: 0.4, borde: 0 }); trazo([[-4, -15], [-0.4, -4.8]], 'rgba(0,0,0,.4)', 0.7); trazo([[4, -15], [0.4, -4.8]], 'rgba(0,0,0,.4)', 0.7); lunar(0, -2.6, 0.6, '#ffd166'); trazo([[3.8, -9.4], [6, -9.8]], '#fff', 0.8); },
-        cabeza: (Q) => {
+        cabeza: (Q) => { tope(0, -22);
           pinta(rr(-2.4, -2.4, 4.8, 4, 1), pal.f, { b: 0 }); const h = blob([-8.6, -9], [-7.6, -21], [0, -23], [7.6, -21], [8.8, -9], [5, 0.6], [-4.4, 0.6]); pinta(h, pal.f, { s: 2, b: 1.2 });
           dentro(h, () => { lunar(-3.2, -17.4, 2.2, 'rgba(255,255,255,.45)', 1.5); for (const l of [-1, 1]) lunar(1 + l * 3.4, -10, 2.2, 'rgba(70,30,30,.2)', 1.6); }); pinta(blob([0.2, -12], [2, -12], [3.4, -6], [-0.4, -6]), pal.f, { s: 0.6, borde: 0 }); trazo([[2.4, -10], [3.2, -6.4], [0.8, -5.8]], pal.s, 0.7);
           if (Q.ojos !== 'abiertos') ojos(Q, 3.4, -10, { cx: 1, r: 1.3, ry: 1.4 }); if (Q.boca === 'normal') trazo([[-0.6, -3.2], [1.4, -2.9], [3.4, -3.5]], pal.s, 0.9); else boca(Q, 1.4, -3.4, 2.4);
@@ -534,7 +538,7 @@
       pie: (x, y) => { pinta(blob([x - 3, y - 4], [x + 2, y - 4], [x + 5, y - 1.4], [x + 4, y + 0.2], [x - 3.2, y + 0.2]), pal.f, { s: 0.7 }); for (const i of [1.2, 2.8, 4.2]) lunar(x + i, y - 0.6, 0.6, '#fff'); }, pieSent: (x, y) => { pinta(el(x + 0.6, y - 2.6, 3, 2.8), pal.f, { s: 0.7 }); for (const i of [-1.2, 0.4, 2]) lunar(x + i, y - 0.8, 0.6, '#fff'); },
       detras: (Q) => { const k = Q.k * 1.8; pinta(blob([-3, -13], [-13, -5], [-23, -9 + k], [-19, 0 + k * 0.5], [-7, 4], [3, 3]), pal.f); for (const q of [[-9, -8.4, 2], [-13.6, -6.8, 1.7]]) pinta(poli([q[0] - q[2], q[1] + 1.4], [q[0] - 0.6, q[1] - q[2] * 1.5], [q[0] + q[2], q[1]]), pal.s, { s: 0 }); },
       cuerpo: () => { const b = blob([-9, -17], [6, -18], [10.6, -6], [8, 4], [-8, 4.4], [-11.6, -5]); pinta(b, pal.f, { s: 1.6 }); dentro(b, () => { lunar(4, -4, 6.6, pal.l, 9); for (const y of [-8, -4.6, -1.2]) trazo([[-1.4, y], [4, y + 1], [9.6, y]], pal.s + '66', 0.6); }); },
-      cabeza: (Q) => {
+      cabeza: (Q) => { tope(-1, -19.6);
         for (const q of [[-9.6, -8, -1.2], [-8.6, -14.6, -0.8], [-3.6, -19.4, -0.2]]) con(q[0], q[1], q[2], () => pinta(poli([-2.6, 1], [0, -4], [2.6, 1]), pal.s, { s: 0.4 }));
         const ab = Q.n === 'rugir' ? 4.6 : Q.boca === 'grito' ? 3.6 : Q.boca === 'feliz' ? 2.4 : 0;
         pinta(blob([-6, -5], [6, -5 + ab * 0.3], [15, -4.6 + ab], [12, 1 + ab], [0, 2.4 + ab * 0.6], [-7, 1]), pal.f, { s: 0.9 }); if (ab) { const m = poli([0, -5], [14, -5.6], [12.6, -3.4 + ab], [1, -3 + ab * 0.6]); pinta(m, '#6b1f35', { s: 0, b: 0 }); dentro(m, () => lunar(7, -1.6 + ab, 4.6, '#ff7d95', 1.9)); }
@@ -561,16 +565,17 @@
     FICHAS,
     // dibuja un cuadro; t = 0..1 dentro de la animación
     dibujar(ctx, ficha, nombre, t, paleta, o = {}) {
-      c = ctx; pal = paleta; const P = postura(nombre, t);
+      c = ctx; pal = paleta; alto = null; base = ctx.getTransform().a; const P = postura(nombre, t);
       if (ficha.pos && ficha.pos[nombre]) ficha.pos[nombre](P);
       if (o.ojos) P.ojos = o.ojos; if (o.mira) P.mv = o.mira; if (o.rubor) P.rub = max(P.rub, o.rubor);
       c.save(); c.translate(0, AIRE); c.save(); if (ficha.agua === nombre) { c.beginPath(); c.rect(-9, -20, 66, PIE + 17); c.clip(); } ficha.dibuja(P); c.restore(); if (ficha.encima) { c.save(); ficha.encima(P); c.restore(); } adornos(P); c.restore();
+      return alto && alto.y < PIE + AIRE - 5 ? alto : null; // null = la cabeza no se ve (bajo el agua o el piso)
     },
     // Pixel art detallado: se dibuja 4 veces más grande y cada pixel se queda con el color que más pesa en su
     // cuadrito (el contorno pesa más). Así salen bordes limpios y colores planos, sin difuminados.
     pixelar(ancho, alto, k, dibujo) {
       const M = 4, w = Math.ceil(ancho * k), h = Math.ceil(alto * k), g = document.createElement('canvas'); g.width = w * M; g.height = h * M;
-      const x = g.getContext('2d', { willReadFrequently: true }); x.scale(k * M, k * M); dibujo(x);
+      const x = g.getContext('2d', { willReadFrequently: true }); x.scale(k * M, k * M); const dato = dibujo(x);
       const a = x.getImageData(0, 0, w * M, h * M).data, s = document.createElement('canvas'); s.width = w; s.height = h; const sx = s.getContext('2d'), o = sx.createImageData(w, h), q = o.data;
       const clave = new Int32Array(16), peso = new Float32Array(16), pos = new Int32Array(16);
       for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
@@ -583,7 +588,7 @@
         if (vacio > 8 || !n) continue; let b = 0; for (let z = 1; z < n; z++) if (peso[z] > peso[b]) b = z;
         const t = (py * w + px) * 4; q[t] = a[pos[b]]; q[t + 1] = a[pos[b] + 1]; q[t + 2] = a[pos[b] + 2]; q[t + 3] = 255;
       }
-      sx.putImageData(o, 0, 0); return s;
+      sx.putImageData(o, 0, 0); s.dato = dato; return s;
     },
     particula(ctx, nombre, paleta) { if (!PART[nombre]) return false; c = ctx; pal = paleta; c.save(); PART[nombre](); c.restore(); return true; },
   };
