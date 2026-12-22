@@ -688,7 +688,8 @@ async fn eventos(
         Ok::<_, Infallible>(Event::default().event(nombre).data(datos.to_string()))
     });
     Sse::new(flujo)
-        .keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
+        // Con nombre (no un comentario): la página lo ve y sabe que la conexión sigue viva.
+        .keep_alive(KeepAlive::new().interval(Duration::from_secs(10)).event(Event::default().event("latido").data("1")))
         .into_response()
 }
 

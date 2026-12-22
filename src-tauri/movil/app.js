@@ -24,7 +24,17 @@ function base(dir) {
   return u.origin;
 }
 
+// Un corte de Wi-Fi de un segundo no debe dar error: lo que solo lee se pide otra vez solo.
+const SOLO_LEE = /^\/api\/hola$|_(listar|leer|estado|lista|ficha|trucos|comparar)$/;
 async function pedir(ruta, cuerpo, opciones = {}) {
+  try { return await pedirUna(ruta, cuerpo, opciones); }
+  catch (e) {
+    if (!e?.red || opciones.tiempo || opciones.signal || !SOLO_LEE.test(ruta)) throw e?.red || e;
+    await new Promise(r => setTimeout(r, 700));
+    try { return await pedirUna(ruta, cuerpo, opciones); } catch (e2) { throw e2?.red || e2; }
+  }
+}
+async function pedirUna(ruta, cuerpo, opciones) {
   let r;
   try { r = await fetch(PC.base + ruta, {
     method: cuerpo === undefined ? "GET" : "POST",
@@ -37,7 +47,7 @@ async function pedir(ruta, cuerpo, opciones = {}) {
     // Cuenta como fallo de conexión: a los 3 seguidos busca el PC otra vez (si cambió de IP).
     if (PC?.llave) fallo();
     throw e?.name === "TimeoutError" ? "El PC tardó mucho en responder. ¿REX sigue abierto en el PC?"
-      : "No llego al PC. Revisa que el teléfono y el PC estén en el mismo Wi-Fi y que REX esté abierto.";
+      : { red: "No llego al PC. Revisa que el teléfono y el PC estén en el mismo Wi-Fi y que REX esté abierto." };
   }
   fallos = 0;
   if (r.status === 401 && PC.llave) { olvidarPC("El PC ya no reconoce este teléfono. Vuelve a emparejar."); throw "sin permiso"; }
@@ -210,20 +220,32 @@ $("#btnQR").onclick = async () => {
 
 /* ---------------- avisos en vivo (SSE) ---------------- */
 let esperaML = null;
-let fuente = null, reintento = 1000;
+let fuente = null, reintento = 1000, tReintento = 0, tVivo = 0, intento = 0;
+// Un solo reintento pendiente a la vez (antes se acumulaban y abrían varias conexiones).
+// Con un poco de azar: si se fue el router, no vuelven todos los equipos en el mismo segundo.
+function reintentar() {
+  clearTimeout(tReintento);
+  tReintento = setTimeout(() => PC && !document.hidden && abrirEventos(), reintento * (.8 + Math.random() * .4));
+  reintento = Math.min(reintento * 2, 15000);
+}
+// El PC late cada 10 s. Si calla 25 s, la conexión está muerta aunque Android diga que sigue abierta
+// (pasa al dormir el Wi-Fi o cambiar de router): se abre otra. Un PC viejo no late: no se vigila.
+let late = false;
+function latido() { clearTimeout(tVivo); tVivo = setTimeout(() => { if (!PC || document.hidden || !fuente) return; estadoPC(false); cerrarEventos(); fallo(); reintento = 1000; abrirEventos(); }, 25000); }
 function abrirEventos() {
-  cerrarEventos();
+  cerrarEventos(); clearTimeout(tReintento);
+  const este = ++intento;
   // La llave nunca va en la URL: se pide un boleto de un solo uso (dura 60 s).
   const pc = PC;
   pedir("/api/boleto", {}).then(({ boleto }) => {
-    if (PC !== pc || fuente) return;
+    if (PC !== pc || este !== intento || document.hidden) return;
     fuente = new EventSource(PC.base + "/api/eventos?boleto=" + encodeURIComponent(boleto));
     conectarEventos();
-  }).catch(() => { fallo(); setTimeout(() => PC && !document.hidden && abrirEventos(), (reintento = Math.min(reintento * 2, 15000))); });
+  }).catch(() => { if (este === intento) reintentar(); });
 }
 /* Si el PC cambió de dirección (el router le dio otra IP), la app lo vuelve a encontrar sola. */
 let fallos = 0, buscando = false;
-function fallo() { if (++fallos === 3) reencontrarPC(); }
+function fallo() { if (++fallos % 6 === 3) reencontrarPC(); }
 async function reencontrarPC(avisar) {
   if (!TAURI || buscando || !PC?.nombre) return false;
   buscando = true;
@@ -271,10 +293,10 @@ $("#pcNombre").addEventListener("click", probarConexion);
 function conectarEventos() {
   fuente.onopen = () => { reintento = 1000; fallos = 0; estadoPC(true); };
   fuente.onerror = () => {
-    estadoPC(false); cerrarEventos(); fallo();
-    setTimeout(() => PC && !document.hidden && abrirEventos(), (reintento = Math.min(reintento * 2, 15000)));
+    estadoPC(false); cerrarEventos(); fallo(); reintentar();
   };
-  const en = (n, f) => fuente.addEventListener(n, e => { try { f(JSON.parse(e.data)); } catch {} });
+  const en = (n, f) => fuente.addEventListener(n, e => { if (late || n === "latido") latido(); try { f(JSON.parse(e.data)); } catch {} });
+  en("latido", () => (late = true));
   en("traduccion-progreso", pintarTraduccion);
   en("rex://monitor", pintarMonitor);
   en("mem-avance", a => progresoMem(a.total ? a.hechos / a.total : 0));
@@ -284,7 +306,7 @@ function conectarEventos() {
   en("pc-ofrece-juego", j => window.REX_ENLACE?.ofrecido(j));
   en("moonlight-resultado", r => { if (esperaML) esperaML(r); else aviso(r.texto, !r.ok); esperaML = null; });
 }
-function cerrarEventos() { fuente?.close(); fuente = null; }
+function cerrarEventos() { clearTimeout(tVivo); fuente?.close(); fuente = null; }
 function estadoPC(ok) {
   const c = $("#pcNombre"); c.textContent = PC?.nombre || "PC"; c.className = "chip " + (ok ? "ok" : "mal");
 }
