@@ -256,6 +256,7 @@
       $("#optAplicar").textContent = `⚡ Optimizar ahora (${auto.length} ${auto.length === 1 ? "cambio" : "cambios"})`;
       $("#optDeshacer").hidden = !a.hay_cambios_para_deshacer;
       $("#optTec").innerHTML = a.tecnologias.map(t => `<div class="opt-tec ${t.disponible ? "" : "no"}"><b>${t.disponible ? "✓" : "✗"} ${esc(t.nombre)}</b><small>${esc(t.que_hace)}</small><small class="como">${esc(t.como)}</small></div>`).join("");
+      window.RexReescalado?.pintar($("#optHerr"), a.gpus);
     } catch (e) { caja.innerHTML = `<p class="ayuda">No pude revisar el equipo: ${esc(e)}</p>`; }
   }
   $("#optRevisar").onclick = analizarPC;
@@ -301,8 +302,8 @@
         pintarReescalado(j);
       });
       $("#rsQuitar") && ($("#rsQuitar").onclick = async () => { try { aviso("↺ " + await invoke("optiscaler_quitar", { exe: j.exe })); } catch (e) { aviso(String(e), "var(--bad)"); } pintarReescalado(j); });
-      $("#rsMagpie").onclick = () => h.magpie ? invoke("herramienta_abrir", { cual: "magpie" }).then(() => aviso("Magpie abierto: en el juego pulsa Alt+Mayús+A")).catch(e => aviso(String(e), "var(--bad)"))
-        : aviso("Magpie es gratis: descárgalo de github.com/Blinue/Magpie y vuelve a abrir esta ficha");
+      $("#rsMagpie").onclick = () => h.magpie ? invoke("herramienta_abrir", { cual: "magpie" }).then(() => aviso("Magpie abierto. Si lo marcas abajo en «Tecnologías», REX lo activa solo al jugar")).catch(e => aviso(String(e), "var(--bad)"))
+        : RexReescalado.elegir("magpie", j).then(ok => ok && pintarReescalado(j));
       $("#rsLossless") && ($("#rsLossless").onclick = () => invoke("herramienta_abrir", { cual: "lossless" }).catch(e => aviso(String(e), "var(--bad)")));
     } catch (e) { c.innerHTML = `<small class="ayuda">${esc(e)}</small>`; }
   }
@@ -359,9 +360,16 @@
     c.innerHTML = `<b>⚙ Tecnologías para este juego</b> <small class="ayuda">se aplican al pulsar Jugar</small>
       <div class="tec-lista">${TEC.map(([id, n, d, req]) => { const ok = req === "todas" || esAmd !== false;
         return `<button class="tec-chip ${activas.has(id) ? "on" : ""}" data-tec="${id}" ${ok ? "" : "disabled"} title="${esc(ok ? d : "Necesita una gráfica AMD")}"><span>${activas.has(id) ? "✓" : "+"}</span>${esc(n)}</button>`; }).join("")}</div>
-      <p class="ayuda" style="margin-top:6px">REX abre Magpie o Lossless Scaling contigo; las de AMD se activan en Adrenalin (Alt+R) y REX te lo recuerda al jugar. Si el juego tiene el menú de trucos, las verás también allí con Insert.</p>`;
-    $$("#detTec [data-tec]").forEach(b => (b.onclick = () => {
-      const t = b.dataset.tec; activas.has(t) ? activas.delete(t) : activas.add(t);
+      <p class="ayuda" style="margin-top:6px">REX abre Magpie y lo activa solo sobre el juego (ponlo en ventana); Lossless Scaling lo abre y tú pulsas su atajo; las de AMD se activan en Adrenalin (Alt+R) y REX te lo recuerda al jugar. Si el juego tiene el menú de trucos, las verás también allí con Insert.</p>`;
+    $$("#detTec [data-tec]").forEach(b => (b.onclick = async () => {
+      const t = b.dataset.tec;
+      if (!activas.has(t)) {
+        b.disabled = true; const ok = await RexReescalado.elegir(t, j).catch(() => false); b.disabled = false;
+        if (!ok) return;
+        // Los dos escalan la misma ventana: solo uno a la vez.
+        if (t === "magpie") activas.delete("lossless"); if (t === "lossless") activas.delete("magpie");
+      }
+      activas.has(t) ? activas.delete(t) : activas.add(t);
       editarJuego(j.id, { tecnologias: [...activas] });
     }));
   }

@@ -610,6 +610,9 @@ async fn lanzar(
         diario.push(ayudante_admin(juego_pid, admin_permitido, cerrar_fondo).await);
     }
     diario.extend(crate::optimizar::tecnologias_al_jugar(&juego.tecnologias, &carpeta));
+    if juego.tecnologias.iter().any(|t| t == "magpie") && !juego.tecnologias.iter().any(|t| t == "lossless") {
+        crate::reescalado::magpie_al_jugar(&app, hijo.id(), &carpeta);
+    }
     let diario_inicio = diario.clone();
     crate::monitor::juego_abierto(&app, hijo.id());
     // La voz (~410-480 MB) no hace falta mientras juegas: se suelta y vuelve sola al hablar.

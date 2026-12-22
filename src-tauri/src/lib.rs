@@ -37,6 +37,7 @@ mod seguridad;
 mod puente;
 mod puente_rex;
 mod red_pc;
+mod reescalado;
 mod registro;
 mod streaming;
 mod traduccion;
@@ -84,6 +85,9 @@ pub fn run() {
             // Registro de errores (rex.log) y captura de cierres; lo primero, para anotar todo lo demás.
             if let Ok(d) = tauri::Manager::path(app).app_log_dir() {
                 registro::iniciar(d);
+            }
+            if let Ok(d) = tauri::Manager::path(app).app_data_dir() {
+                reescalado::iniciar(d);
             }
             // Seguro: si la página tardara o fallara, la ventana se muestra igual a los 4 s.
             if let Some(v) = tauri::Manager::get_webview_window(app, "main") {
@@ -196,6 +200,10 @@ pub fn run() {
             optimizar::optiscaler_quitar,
             optimizar::herramientas_estado,
             optimizar::herramienta_abrir,
+            reescalado::reescalado_herramientas,
+            reescalado::reescalado_pagina,
+            reescalado::reescalado_instalar,
+            reescalado::reescalado_ubicar,
             modmenu::modmenu_estado,
             modmenu::modmenu_instalar,
             modmenu::modmenu_quitar,

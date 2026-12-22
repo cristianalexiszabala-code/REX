@@ -72,7 +72,7 @@ tokio = { version = "1", features = ["time", "rt"] }
 webview2-com = "0.39"
 windows-core = "0.62"
 fxtranslate = { version = "0.5", features = ["fast"] }
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_Memory", "Win32_System_Diagnostics_Debug", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader", "Win32_Security", "Win32_System_SystemInformation", "Win32_System_Power", "Win32_UI_Shell", "Win32_System_Registry", "Win32_System_ProcessStatus", "Win32_Graphics_Dwm"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_Memory", "Win32_System_Diagnostics_Debug", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader", "Win32_Security", "Win32_System_SystemInformation", "Win32_System_Power", "Win32_UI_Shell", "Win32_System_Registry", "Win32_System_ProcessStatus", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi"] }
 
 # CAZU (Linux): tecla Insert global para el menú de trucos.
 [target.'cfg(target_os = "linux")'.dependencies]
