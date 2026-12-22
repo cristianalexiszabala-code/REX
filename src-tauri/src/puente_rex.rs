@@ -86,6 +86,9 @@ fn pedir_pin_moonlight(app: &AppHandle, v: &Value) -> Result<String, String> {
 
 /// Ejecuta en el PC lo que pide el teléfono (solo lo de puente::PERMITIDOS llega aquí).
 async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String> {
+    if cmd.starts_with("inter_") {
+        return crate::intercambio_pc::ejecutar(&app, &cmd, &v).await.unwrap_or_else(|| Err("Comando desconocido".into()));
+    }
     match cmd.as_str() {
         "biblioteca_listar" => {
             let lista = biblioteca::biblioteca_listar(app.clone(), app.state())?;
@@ -359,6 +362,7 @@ fn crear(app: &AppHandle) -> Result<Arc<Puente>, String> {
         despacho,
     );
     reenviar(app, &p);
+    crate::intercambio_pc::limpiar_temporales();
     Ok(p)
 }
 

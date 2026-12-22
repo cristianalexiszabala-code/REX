@@ -86,6 +86,7 @@ label { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
 #barra b { font-size: 18px; }
 #vistas { position: relative; overflow: hidden; }
 .vista { position: absolute; inset: 0; overflow-y: auto; padding: 4px 14px 24px; display: grid; gap: 12px; align-content: start;
+  grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; /* sin esto, al faltar alto se aplastan las tarjetas con overflow:hidden */
   opacity: 0; transform: translate3d(0, 10px, 0); pointer-events: none; visibility: hidden;
   transition: opacity .22s ease, transform .22s ease, visibility 0s .22s; -webkit-overflow-scrolling: touch; }
 .vista.activa { opacity: 1; transform: none; pointer-events: auto; visibility: visible; transition: opacity .22s ease, transform .22s ease; }
@@ -163,12 +164,12 @@ dialog.hoja .tarjeta { border-radius: var(--radius) var(--radius) 0 0; padding: 
 
 /* ---------- juegos en el teléfono ---------- */
 #pestanas:has(.solo-apk:not([hidden])) { grid-template-columns: repeat(6, 1fr); }
-.local { display: grid; grid-template-columns: 56px 1fr auto; gap: 12px; align-items: center; padding: 12px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); text-align: left; cursor: pointer; width: 100%; }
+.local { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); text-align: left; cursor: pointer; width: 100%; }
 .local .ico { width: 56px; height: 56px; border-radius: 14px; display: grid; place-items: center; font-weight: 800; font-size: 18px; color: #fff;
   background: linear-gradient(135deg, var(--accent), var(--accent2)); }
 .local .ico { overflow: hidden; }
 .local .ico img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.local b { display: block; font-size: 15px; } .local small { color: var(--muted); font-size: 12px; }
+.local b { display: block; font-size: 15px; overflow-wrap: anywhere; } .local small { color: var(--muted); font-size: 12px; }
 .local .jugar { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; font-size: 18px; border: 0; }
 .fila label { flex: 1 1 120px; }
 
@@ -176,11 +177,11 @@ dialog.hoja .tarjeta { border-radius: var(--radius) var(--radius) 0 0; padding: 
 #juegoMarco { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
 /* Opciones del visor: un solo botón pequeño (⋯) en la esquina; al tocarlo se abre la lista. Así no tapa el juego. */
 #visorBotones { position: absolute; top: calc(6px + env(safe-area-inset-top)); left: calc(6px + env(safe-area-inset-left)); z-index: 2; }
-#visorBotones .asa { width: 34px; height: 34px; font-size: 18px; line-height: 1; opacity: .3; transition: opacity .25s, transform .15s, background .2s; backdrop-filter: blur(6px); }
+#visorBotones .asa { width: 34px; height: 34px; font-size: 18px; line-height: 1; opacity: .3; transition: opacity .25s, transform .15s, background .2s; }
 #visorBotones.ver .asa, #visorBotones.abierto .asa { opacity: 1; }
 #visorBotones.abierto .asa { background: var(--accent, #6d5dfc); border-color: transparent; }
 .visorMenu { position: absolute; top: 40px; left: 0; display: grid; gap: 4px; padding: 6px; min-width: 132px; border-radius: 16px;
-  background: rgba(14,10,24,.88); border: 1px solid #ffffff22; box-shadow: 0 12px 32px #0009; backdrop-filter: blur(10px);
+  background: rgba(14,10,24,.96); border: 1px solid #ffffff22; box-shadow: 0 12px 32px #0009;
   opacity: 0; transform: translateY(-6px) scale(.96); transform-origin: top left; pointer-events: none; transition: opacity .18s, transform .18s; }
 #visorBotones.abierto .visorMenu { opacity: 1; transform: none; pointer-events: auto; }
 .visorMenu button { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 12px 0 8px; border: 0; border-radius: 10px;
@@ -196,6 +197,7 @@ dialog.hoja .tarjeta { border-radius: var(--radius) var(--radius) 0 0; padding: 
 .flot { width: 44px; height: 44px; border-radius: 50%; border: 1px solid #ffffff33; background: #000a; color: #fff; font-size: 18px; cursor: pointer; touch-action: manipulation; }
 .flot:active { transform: scale(.92); }
 body.jugando #fondo { display: none; }
+body.jugando #app { content-visibility: hidden; } /* mientras se juega no se dibuja REX detrás */
 /* Ajustes de pantalla del juego (🖥 en el visor) */
 .hoja h3 { font-size: 13px; margin: 12px 0 6px; opacity: .75; font-weight: 600; }
 #juegoMarco { transition: transform .2s; }

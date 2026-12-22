@@ -38,6 +38,7 @@ encoding_rs = "0.8"
 # Ren'Py: índice de los .rpa (pickle + zlib) y tamaño de imágenes sin abrirlas enteras.
 serde-pickle = "1"
 flate2 = "1"
+lz-str = "0.2"
 imagesize = "0.13"
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]

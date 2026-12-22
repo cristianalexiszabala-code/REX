@@ -57,7 +57,8 @@ pub fn empaquetar(raiz: &Path, destino: &Path, mut avance: impl FnMut(u64, u64))
                     let n = r.to_string_lossy().replace('\\', "/");
                     let baja = n.to_lowercase();
                     // Lo de Windows no sirve aquí.
-                    if baja.ends_with(".exe") || baja.ends_with(".dll") {
+                    // Ni las partidas: van en su sitio (rex-partidas.js), aquí se verían como del juego.
+                    if baja.ends_with(".exe") || baja.ends_with(".dll") || baja.starts_with("rex_copias/") || ["rpgmaker-xp", "rpgmaker-vx", "rpgmaker-vxace"].iter().any(|m| crate::intercambio::es_partida(m, &n)) {
                         continue;
                     }
                     v.push((n, p.clone(), e.metadata().map(|m| m.len()).unwrap_or(0)));

@@ -40,25 +40,32 @@ pub fn apk_estado() -> Result<String, String> {
     puente::estado()
 }
 
-/// Junta el juego instalado en `cache/rex_envio/<paquete>.apks` y devuelve la ruta.
+/// Junta el juego instalado en un solo archivo y lo manda al PC (allí se pregunta antes).
 #[tauri::command]
-pub async fn apk_empacar(app: tauri::AppHandle, paquete: String) -> Result<String, String> {
+pub async fn apk_enviar(app: tauri::AppHandle, pc: crate::enlace::Pc, paquete: String) -> Result<Value, String> {
     use tauri::Manager;
     if !paquete_valido(&paquete) {
         return Err("App no válida".into());
     }
     let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("rex_envio");
-    aparte(move || {
+    let raiz = dir.clone();
+    let (nombre, archivo) = aparte(move || {
         let v: Value = serde_json::from_str(&puente::texto("archivos", Some(&paquete))?).map_err(|e| e.to_string())?;
         let rutas: Vec<String> = v["rutas"].as_array().into_iter().flatten().filter_map(|r| r.as_str().map(String::from)).collect();
         // Solo queda la última copia: los juegos pesan mucho.
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let destino = dir.join(format!("{paquete}.apks"));
-        empacar(&rutas, &paquete, v["nombre"].as_str().unwrap_or(&paquete), &destino)?;
-        Ok(destino.to_string_lossy().into_owned())
+        let r = format!("{paquete}.apks");
+        let nombre = v["nombre"].as_str().unwrap_or(&paquete).to_string();
+        empacar(&rutas, &paquete, &nombre, &dir.join(&r))?;
+        let b = std::fs::metadata(dir.join(&r)).map_err(|e| e.to_string())?.len();
+        let m = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+        Ok((nombre, crate::intercambio::Archivo { r, b, m }))
     })
-    .await
+    .await?;
+    let r = crate::enlace::llevar_carpeta(&app, &pc, &raiz, &nombre, "apk", vec![archivo]).await;
+    let _ = std::fs::remove_dir_all(&raiz);
+    r
 }
 
 /// .apks = zip sin comprimir con cada .apk y un rex.json con el nombre.
