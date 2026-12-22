@@ -201,3 +201,33 @@ body.jugando #app { content-visibility: hidden; } /* mientras se juega no se dib
 /* Ajustes de pantalla del juego (🖥 en el visor) */
 .hoja h3 { font-size: 13px; margin: 12px 0 6px; opacity: .75; font-weight: 600; }
 #juegoMarco { transition: transform .2s; }
+/* Pasar juegos entre PC y teléfono, y carpeta del juego (enlace.js) */
+dialog.hoja .tarjeta { max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; }
+.dos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dos .b { padding-inline: 8px; }
+#pase { position: fixed; z-index: 8; left: 12px; right: 12px; bottom: calc(var(--pest) + 24px + env(safe-area-inset-bottom)); max-width: 520px; margin: auto;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 10px 12px; border-radius: var(--radius); background: rgba(16,10,26,.97); border: 1px solid var(--line); }
+#pase[hidden] { display: none; }
+#pase b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#pase small { grid-row: 2; color: var(--muted); font-size: 12px; }
+#pase .b { grid-area: 1 / 2 / 3; min-height: 44px; min-width: 44px; padding: 0; }
+#pase .barraProg { grid-column: 1 / -1; margin-top: 6px; }
+body.con-pase #aviso { bottom: calc(var(--pest) + 104px + env(safe-area-inset-bottom)); }
+body.con-pase .vista { padding-bottom: 96px; }
+.filas { max-height: 46dvh; overflow-y: auto; }
+.fila-p { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 10px 12px; border-radius: 12px; background: var(--panel2); }
+.fila-p b, .archivo b { overflow-wrap: anywhere; font-size: 14px; }
+.fila-p small, .archivo small { color: var(--muted); font-size: 12px; }
+.hoja .filas small, .tipos small { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.fila-p small:last-child { grid-column: 1 / -1; }
+.fila-p.choque small:nth-child(2) { color: var(--bad); }
+.fila-p.igual small:nth-child(2) { color: var(--ok); }
+.archivo { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 48px; padding: 8px 10px; text-align: left; border: 0; border-radius: 12px; background: var(--panel2); color: inherit; font: inherit; }
+.tipos { display: grid; gap: 6px; }
+.tipos div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; font-size: 14px; }
+.tipos i { grid-row: 2; grid-column: 1 / -1; height: 5px; border-radius: 9px; background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 / calc(var(--p) * 100%) 100%, var(--bg2); }
+.tipos small { color: var(--muted); }
+.previa { display: block; max-width: 100%; max-height: 40dvh; margin: 0 auto; border-radius: 12px; background: repeating-conic-gradient(#0004 0 25%, #fff2 0 50%) 0 0 / 20px 20px; image-rendering: pixelated; }
+#editorTexto { width: 100%; height: 48dvh; font: 13px/1.5 ui-monospace, monospace; padding: 10px; border-radius: 12px; background: var(--bg2); color: inherit; border: 1px solid var(--line); resize: none; }
+.marca { display: flex; gap: 10px; align-items: center; min-height: 44px; }
+.marca input { width: 22px; height: 22px; accent-color: var(--accent); }

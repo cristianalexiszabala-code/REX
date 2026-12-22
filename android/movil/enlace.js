@@ -1,0 +1,267 @@
+// REX móvil · pasar juegos y partidas entre el PC y el celular, y mirar o cambiar la carpeta del juego.
+// Solo en la app (en el navegador no hay juegos guardados). Los comandos están en enlace.rs y carpeta.rs.
+// Firmado: CAZU
+"use strict";
+(() => {
+  const R = window.REX;
+  if (!R?.TAURI) return;
+  const { $, esc, aviso, hoja } = R;
+  const T = R.TAURI;
+  const inv = (c, a) => T.core.invoke(c, a);
+  const mb = b => b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : b > 1e6 ? Math.round(b / 1e6) + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB";
+  // «save/file3.rmmzsave» → «Partida 3»; lo que no tenga número queda con su nombre.
+  const partida = r => { const n = r.split("/").pop(), m = n.match(/^(?:file|save)0*(\d+)\./i); return m ? "Partida " + m[1] : n; };
+  const cuando = m => m ? new Date(m).toLocaleString("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "no está";
+  const pc = () => { const p = R.pc(); return p?.llave ? { base: p.base, llave: p.llave } : null; };
+  const nombrePC = () => esc(R.pc()?.nombre || "el PC");
+  const local = id => R.locales().find(j => j.id === id);
+
+  // Pregunta con una hoja de REX (el confirm() del sistema a veces no sale en Android).
+  // Devuelve la opción tocada, o null si se cierra.
+  function preguntar(titulo, texto, botones) {
+    return new Promise(listo => {
+      hoja(`<h2>${titulo}</h2>${texto ? `<p class="ayuda">${texto}</p>` : ""}${botones.map(([a, t, c]) => `<button class="b ancho ${c || ""}" data-a="${a}">${t}</button>`).join("")}`, listo);
+      [...document.querySelectorAll("dialog.hoja")].pop().addEventListener("close", () => setTimeout(() => listo(null), 0));
+    });
+  }
+  function hayPC() {
+    if (pc()) return true;
+    preguntar("Falta conectar el PC", "Abre REX en el PC, enciende el teléfono en Ajustes › Teléfono y empareja con el PIN.", [["ir", "Conectar con mi PC", "primario"]]).then(a => a && R.mostrarConectar());
+    return false;
+  }
+
+  /* ---------------- barra de avance (se queda arriba de las pestañas) ---------------- */
+  const caja = document.createElement("div");
+  caja.id = "pase"; caja.hidden = true; caja.setAttribute("role", "status");
+  caja.innerHTML = `<b></b><small></small><button class="b" aria-label="Cancelar el envío">✕</button><div class="barraProg"><i></i></div>`;
+  document.body.appendChild(caja);
+  caja.querySelector("button").onclick = () => { caja.querySelector("small").textContent = "Cancelando…"; inv("transferencia_cancelar"); };
+  let muestra = null;
+  T.event.listen("traer-avance", ({ payload: a }) => {
+    if (caja.hidden) return;
+    const s = caja.querySelector("small"), ahora = performance.now();
+    if (a.espera) return s.textContent = "Acepta el juego en la pantalla del PC…";
+    caja.style.setProperty("--p", a.total ? a.hechos / a.total : 0);
+    if (!muestra || a.hechos < muestra.b) muestra = { t: ahora, b: a.hechos, v: 0 };
+    if (ahora - muestra.t > 1500) {
+      const v = (a.hechos - muestra.b) / ((ahora - muestra.t) / 1000);
+      muestra = { t: ahora, b: a.hechos, v: muestra.v ? muestra.v * .6 + v * .4 : v };
+    }
+    const falta = muestra.v > 0 ? (a.total - a.hechos) / muestra.v : 0;
+    s.textContent = `${mb(a.hechos)} de ${mb(a.total)}${muestra.v ? ` · ${(muestra.v / 1e6).toFixed(1)} MB/s · ${falta < 60 ? "menos de 1 min" : Math.ceil(falta / 60) + " min"}` : ""}`;
+  });
+  async function pasando(titulo, fn) {
+    if (!caja.hidden) return aviso("Ya se está pasando un juego. Espera a que termine.", true);
+    let luz = null;
+    const encender = async () => { try { if (!document.hidden) luz = await navigator.wakeLock.request("screen"); } catch {} };
+    document.addEventListener("visibilitychange", encender); encender();
+    caja.querySelector("b").textContent = titulo; caja.querySelector("small").textContent = "Preparando…";
+    caja.style.setProperty("--p", 0); muestra = null; caja.hidden = false; document.body.classList.add("con-pase");
+    try { return await fn(); }
+    catch (e) { aviso(String(e), true); }
+    finally {
+      caja.hidden = true; document.body.classList.remove("con-pase");
+      document.removeEventListener("visibilitychange", encender); luz?.release?.().catch(() => {});
+    }
+  }
+
+  /* ---------------- juegos ---------------- */
+  async function traer(id, nombre) {
+    if (!hayPC()) return;
+    const ya = R.locales().find(j => j.pc?.id === id);
+    if (ya) {
+      const a = await preguntar(`«${esc(nombre)}» ya está en el teléfono`, "Al actualizar, tus partidas del teléfono no se tocan.",
+        [["partidas", "🔄 Solo las partidas", "primario"], ...(ya.motor === "renpy" ? [] : [["archivos", "⬇ Actualizar los archivos del juego"]])]);
+      if (a === "partidas") return partidas(ya);
+      if (a !== "archivos") return;
+    }
+    const j = await pasando(`📲 ${nombre}`, () => inv("juego_traer", { pc: pc(), id, local: ya?.id || null }));
+    if (!j) return;
+    await portada(j, id);
+    await R.recargar();
+    if (!ya) await alDia(j.id, "traer", true);
+    if (await preguntar(`✓ «${esc(j.nombre)}» está en el teléfono`, "Sus partidas se ponen al día solas antes y después de jugar, cuando el PC esté encendido.", [["jugar", "▶ Jugar ahora", "primario"]]) === "jugar") R.jugar(j.id);
+  }
+  async function portada(j, id) {
+    if (j.portada) return;
+    try {
+      const r = await fetch(`${pc().base}/api/portada/${encodeURIComponent(id)}`, { headers: { Authorization: "Bearer " + pc().llave } });
+      if (r.ok) await inv("juego_portada", { id: j.id, datos: await R.achicar(await r.arrayBuffer()) });
+    } catch {}
+  }
+  async function llevar(j) {
+    if (!hayPC()) return;
+    if (await preguntar(`Enviar «${esc(j.nombre)}» a ${nombrePC()}`, `${mb(j.bytes)}. El PC te preguntará si lo aceptas y lo guardará en Documentos › REX › Juegos del celular.`, [["si", "💻 Enviar", "primario"]]) !== "si") return;
+    const r = await pasando(`💻 ${j.nombre}`, () => inv("juego_llevar", { pc: pc(), id: j.id }));
+    if (!r) return;
+    await R.recargar();
+    await alDia(j.id, "llevar", true);
+    preguntar(`✓ «${esc(r.nombre || j.nombre)}» ya está en el PC`, r.aviso ? esc(r.aviso) : "Quedó en su biblioteca, con tus partidas.", []);
+  }
+
+  /* ---------------- partidas ---------------- */
+  // callado = no molestar si no hubo cambios o el PC está apagado (se usa al entrar y salir del juego).
+  async function alDia(id, solo, callado, choque) {
+    if (!pc()) return null;
+    try {
+      const r = await inv("partidas_al_dia", { pc: pc(), id, solo: solo || null, choque: choque || null });
+      const t = [r.traidas && `${r.traidas} del PC`, r.llevadas && `${r.llevadas} al PC`].filter(Boolean).join(" y ");
+      if (t) aviso("🔄 Partidas al día: " + t);
+      else if (r.abierto) aviso("El juego está abierto en el PC: ciérralo para enviarle tus partidas.", true);
+      else if (!callado && !r.choques.length) aviso("✓ Las partidas ya están iguales");
+      R.recargar();
+      return r;
+    } catch (e) { if (!callado) aviso(String(e), true); return null; }
+  }
+  async function resolver(id, choques) {
+    const que = await preguntar("La misma partida avanzó en los dos lados", `${choques.map(r => esc(partida(r))).join(", ")}<br>¿Cuál quieres conservar? De la otra queda una copia en la carpeta rex_copias.`,
+      [["nueva", "🕒 La más reciente", "primario"], ["pc", "💻 La del PC"], ["celular", "📱 La del teléfono"]]);
+    return que ? alDia(id, null, false, que) : null;
+  }
+  const conLimite = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
+  // Antes de jugar: trae lo nuevo del PC. Si el PC está apagado no se espera más de 4 s.
+  async function antes(id) {
+    const j = local(id); if (!j?.pc?.auto || !pc()) return;
+    const vivo = await conLimite(R.pedir("/api/hola", undefined, { tiempo: 1500 }).then(() => true, () => false), 1600);
+    if (!vivo) return;
+    aviso("Mirando tus partidas del PC…");
+    const r = await conLimite(alDia(id, "traer", true), 8000);
+    if (r?.choques.length) await resolver(id, r.choques);
+  }
+  async function despues(id) {
+    if (!local(id)?.pc?.auto) return;
+    const r = await alDia(id, null, true);
+    if (r?.choques.length) resolver(id, r.choques);
+  }
+  const ESTADO = { igual: "✓ iguales", traer: "⬇ nueva en el PC", llevar: "⬆ nueva en el teléfono", choque: "⚠ cambió en los dos" };
+  async function partidas(j) {
+    if (!hayPC()) return;
+    j = local(j.id) || j;
+    if (!j.pc) return unir(j);
+    let c;
+    aviso("Comparando las partidas…");
+    try { c = await inv("partidas_comparar", { pc: pc(), id: j.id }); } catch (e) {
+      const a = await preguntar("No pude comparar", esc(e), [["unir", "🔗 Elegir otro juego del PC"], ["otra", "↻ Probar otra vez", "primario"]]);
+      if (a === "unir") unir(j); if (a === "otra") partidas(j);
+      return;
+    }
+    const hay = e => c.filas.some(f => f.estado === e);
+    hoja(`<h2>🔄 Partidas con el PC</h2><p class="ayuda">Unido con «${esc(j.pc.nombre)}» de ${nombrePC()}.${c.abierto ? " <b>El juego está abierto en el PC.</b>" : ""}</p>
+      <div class="lista filas">${c.filas.map(f => `<div class="fila-p ${f.estado}"><b>${esc(partida(f.r))}</b><small>${ESTADO[f.estado]}</small><small>📱 ${cuando(f.cel)} · 💻 ${cuando(f.pc)}</small></div>`).join("") || '<p class="ayuda">Aún no hay partidas en ninguno de los dos.</p>'}</div>
+      ${c.filas.length ? '<button class="b primario ancho" data-a="todo">🔄 Poner al día</button>' : ""}
+      <div class="fila">${hay("traer") ? '<button class="b" data-a="traer">⬇ Solo traer</button>' : ""}${hay("llevar") ? '<button class="b" data-a="llevar">⬆ Solo llevar</button>' : ""}
+      <button class="b" data-a="auto">${j.pc.auto ? "✓ Al día solas" : "Al día solas: no"}</button><button class="b" data-a="unir">🔗 Cambiar</button></div>`, async a => {
+      if (a === "unir") return unir(j);
+      if (a === "auto") {
+        try { await inv("juego_enlazar", { id: j.id, pcId: null, nombre: null, auto: !j.pc.auto }); await R.recargar(); partidas(j); } catch (e) { aviso(String(e), true); }
+        return;
+      }
+      const r = await alDia(j.id, a === "todo" ? null : a);
+      if (r?.choques.length) resolver(j.id, r.choques);
+    });
+  }
+  const llano = s => String(s).toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
+  async function unir(j) {
+    let l;
+    try { l = await R.invoke("biblioteca_listar"); } catch (e) { return aviso(String(e), true); }
+    const n = llano(j.nombre), parecido = x => { const m = llano(x.nombre); return m === n ? 2 : m && n && (m.includes(n) || n.includes(m)) ? 1 : 0; };
+    l = l.map(x => [parecido(x), x]).sort((a, b) => b[0] - a[0] || a[1].nombre.localeCompare(b[1].nombre));
+    hoja(`<h2>¿Cuál es en el PC?</h2><p class="ayuda">Une «${esc(j.nombre)}» con el mismo juego del PC para compartir las partidas.</p>
+      <div class="lista filas">${l.map(([p, x]) => `<button class="b ancho" data-a="u:${esc(x.id)}">${p ? "⭐ " : ""}${esc(x.nombre)}</button>`).join("") || '<p class="ayuda">No hay juegos en la biblioteca del PC.</p>'}</div>
+      ${j.pc ? '<button class="b peligro ancho" data-a="u:">Separar del PC</button>' : '<button class="b ancho" data-a="enviar">💻 No está: enviarlo al PC</button>'}`, async a => {
+      if (a === "enviar") return llevar(j);
+      const id = a.slice(2), x = l.find(y => y[1].id === id)?.[1];
+      try { await inv("juego_enlazar", { id: j.id, pcId: id, nombre: x?.nombre || "", auto: true }); await R.recargar(); id ? partidas(j) : aviso("Separado del PC"); }
+      catch (e) { aviso(String(e), true); }
+    });
+  }
+
+  /* ---------------- carpeta del juego: mirar y cambiar ---------------- */
+  const TIPO = { imagen: "🖼 Imágenes", audio: "🎵 Música y sonidos", video: "🎬 Videos", texto: "📝 Textos y datos", cifrado: "🔒 Cifrados", otro: "📦 Otros" };
+  const ICONO = { carpeta: "📁", imagen: "🖼", audio: "🎵", video: "🎬", texto: "📝", cifrado: "🔒" };
+  async function carpeta(j) {
+    aviso("Mirando la carpeta…");
+    let c; try { c = await inv("carpeta_analizar", { id: j.id }); } catch (e) { return aviso(String(e), true); }
+    hoja(`<h2>📁 ${esc(j.nombre)}</h2><p class="ayuda">${c.archivos} archivos · ${mb(c.bytes)}</p>
+      <div class="tipos">${c.tipos.sort((a, b) => b.b - a.b).map(t => `<div><span>${TIPO[t.t] || esc(t.t)}</span><i style="--p:${c.bytes ? t.b / c.bytes : 0}"></i><small>${t.n} · ${mb(t.b)}</small></div>`).join("")}</div>
+      ${c.notas.map(n => `<p class="ayuda">${n.ok ? "✅" : "⚠️"} ${esc(n.t)}</p>`).join("")}
+      ${c.ajustes ? '<button class="b primario ancho" data-a="ajustes">🎚 Ajustes del juego (experiencia, oro…)</button>' : ""}
+      <button class="b ancho" data-a="ver">📂 Ver y cambiar archivos</button>`, a => a === "ajustes" ? ajustes(j) : explorar(j, ""));
+  }
+  async function explorar(j, r) {
+    let l; try { l = await inv("carpeta_listar", { id: j.id, r }); } catch (e) { return aviso(String(e), true); }
+    const MAX = 300;
+    hoja(`<h2>📂 ${esc(r.split("/").pop() || j.nombre)}</h2><p class="ayuda">${esc(r || "Toca una carpeta, una imagen o un texto.")}</p>
+      ${r ? '<button class="b ancho" data-a="subir">↩ Subir una carpeta</button>' : ""}
+      <div class="lista filas">${l.slice(0, MAX).map((x, i) => `<button class="archivo" data-a="f:${i}"><span>${ICONO[x.t] || "📄"}</span><b>${esc(x.n)}</b><small>${x.cambiado ? "✏️ cambiado · " : ""}${x.t === "carpeta" ? "" : mb(x.b)}</small></button>`).join("") || '<p class="ayuda">Vacía.</p>'}</div>
+      ${l.length > MAX ? `<p class="ayuda">Se muestran ${MAX} de ${l.length}.</p>` : ""}`, a => {
+      if (a === "subir") return explorar(j, r.split("/").slice(0, -1).join("/"));
+      const x = l[+a.slice(2)];
+      if (x.t === "carpeta") return explorar(j, x.r);
+      if (x.t === "imagen" || x.t === "texto") return abrir(j, x, r);
+      aviso("Ese archivo no se puede abrir aquí."); explorar(j, r);
+    });
+  }
+  async function abrir(j, x, r) {
+    let f; try { f = await inv("archivo_leer", { id: j.id, r: x.r }); } catch (e) { aviso(String(e), true); return explorar(j, r); }
+    const img = f.tipo === "imagen";
+    let texto = f.texto;
+    hoja(`<h2>${img ? "🖼" : "📝"} ${esc(x.n)}</h2>
+      ${img ? `<img class="previa" src="${esc(f.datos)}" alt=""><p class="ayuda">${esc(f.medida || "")} · Usa otra imagen del mismo tamaño para que no se vea corrida.</p><button class="b primario ancho" data-a="cambiar">🔁 Cambiar por otra imagen</button>`
+        : `<textarea id="editorTexto" spellcheck="false" ${f.editable ? "" : "readonly"}></textarea>${f.editable ? '<button class="b primario ancho" data-a="guardar">💾 Guardar</button>' : '<p class="ayuda">Este texto se puede leer, pero no guardar: usa una codificación antigua y se dañaría.</p>'}`}
+      <div class="fila">${x.cambiado ? '<button class="b" data-a="original">↩ Volver al original</button>' : ""}<button class="b" data-a="volver">Volver a la carpeta</button></div>`, async a => {
+      try {
+        if (a === "guardar") aviso(await inv("archivo_guardar", { id: j.id, r: x.r, texto }));
+        if (a === "original") aviso(await inv("archivo_original", { id: j.id, r: x.r }));
+        if (a === "cambiar") {
+          const datos = await elegirImagen(f.medida, x.n);
+          if (datos) aviso(await inv("archivo_imagen", { id: j.id, r: x.r, datos }));
+        }
+      } catch (e) {
+        aviso(String(e), true);
+        if (a === "guardar") return abrirCon(j, x, r, texto); // no perder lo escrito
+      }
+      explorar(j, r);
+    });
+    const t = $("#editorTexto"); if (t) { t.value = texto; t.oninput = () => (texto = t.value); }
+  }
+  async function abrirCon(j, x, r, texto) { await abrir(j, x, r); const t = $("#editorTexto"); if (t) { t.value = texto; t.dispatchEvent(new Event("input")); } }
+  // La imagen nueva se ajusta al tamaño y formato de la que reemplaza: el juego recorta por píxeles.
+  async function elegirImagen(medida, nombre) {
+    const ruta = await inv("plugin:dialog|open", { options: { multiple: false, directory: false, filters: [{ name: "Imagen", extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp"] }] } });
+    if (!ruta) return null;
+    const bmp = await createImageBitmap(new Blob([await inv("imagen_leer", { ruta: typeof ruta === "string" ? ruta : ruta.path })]));
+    const [w, h] = (medida || "").split("×").map(n => parseInt(n, 10));
+    const c = document.createElement("canvas"); c.width = w || bmp.width; c.height = h || bmp.height;
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height); bmp.close?.();
+    const mime = /\.jpe?g$/i.test(nombre) ? "image/jpeg" : /\.webp$/i.test(nombre) ? "image/webp" : "image/png";
+    return c.toDataURL(mime, .95);
+  }
+  async function ajustes(j) {
+    let a; try { a = await inv("ajustes_leer", { id: j.id }); } catch (e) { return aviso(String(e), true); }
+    const grupo = (k, t) => `<h3>${t}</h3><div class="fila">${[1, 2, 5, 10].map(n => `<button class="b${a[k] === n ? " primario" : ""}" data-k="${k}" data-n="${n}">${n === 1 ? "Normal" : "×" + n}</button>`).join("")}</div>`;
+    const si = (k, t) => `<label class="marca"><input type="checkbox" data-k="${k}" ${a[k] ? "checked" : ""}> ${t}</label>`;
+    hoja(`<h2>🎚 Ajustes del juego</h2><p class="ayuda">Cambian los datos del juego, no tus partidas. Con «Normal» todo vuelve a como venía.</p>
+      ${grupo("exp", "Experiencia al ganar")}${grupo("oro", "Oro al ganar")}
+      ${si("tiendas_gratis", "Tiendas gratis")}${si("enemigos_debiles", "Enemigos con la mitad de vida")}
+      <button class="b primario ancho" data-a="poner">✓ Poner en el juego</button>`, async x => {
+      if (x !== "poner") return;
+      try { aviso(await inv("ajustes_poner", { id: j.id, ajustes: a })); } catch (e) { aviso(String(e), true); }
+    });
+    const d = [...document.querySelectorAll("dialog.hoja")].pop();
+    d.addEventListener("click", e => {
+      const b = e.target.closest("[data-n]"); if (!b) return;
+      a[b.dataset.k] = +b.dataset.n;
+      b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("primario", x === b));
+    });
+    d.addEventListener("change", e => e.target.type === "checkbox" && (a[e.target.dataset.k] = e.target.checked));
+  }
+
+  // «Enviar al celular» desde el PC.
+  async function ofrecido(j) {
+    if (document.body.classList.contains("jugando")) return aviso(`El PC quiere enviarte «${j.nombre}». Sal del juego y búscalo en Juegos.`);
+    if (await preguntar("El PC te envía un juego", `«${esc(j.nombre)}» se copiará a este teléfono.`, [["si", "📲 Recibir", "primario"]]) === "si") traer(j.id, j.nombre);
+  }
+
+  window.REX_ENLACE = { traer, llevar, partidas, carpeta, antes, despues, ofrecido };
+})();

@@ -281,6 +281,7 @@ function conectarEventos() {
   en("mem-cerrado", () => { aviso("El juego se cerró"); estadoMem(); });
   en("juego-cerrado", () => { cargarJuegos(); estadoMem(); });
   en("juego-abierto", () => estadoMem());
+  en("pc-ofrece-juego", j => window.REX_ENLACE?.ofrecido(j));
   en("moonlight-resultado", r => { if (esperaML) esperaML(r); else aviso(r.texto, !r.ok); esperaML = null; });
 }
 function cerrarEventos() { fuente?.close(); fuente = null; }
@@ -352,11 +353,13 @@ function menuJuego(j) {
   hoja(`<h2>${esc(j.nombre)}</h2>
     <button class="b primario ancho" data-a="jugar">▶ Abrir en el PC</button>
     <button class="b ancho" data-a="partidas">💾 Editar partidas</button>
+    ${window.REX_ENLACE ? '<button class="b ancho" data-a="traer">📲 Pasar al teléfono</button>' : ""}
     <button class="b ancho" data-a="fav">${j.favorito ? "★ Quitar de favoritos" : "☆ Favorito"}</button>`, async a => {
     if (a === "jugar") {
       try { await invoke("juego_lanzar", { id: j.id }, { tiempo: 60000 }); aviso("Abriendo en el PC…"); $("#ahoraNombre").textContent = j.nombre; }
       catch (e) { aviso(String(e), true); }
     } else if (a === "partidas") { abrirPartidas(j); ir("guardados"); }
+    else if (a === "traer") window.REX_ENLACE.traer(j.id, j.nombre);
     else if (a === "fav") { await invoke("biblioteca_editar", { id: j.id, favorito: !j.favorito, acelerador: null, tecnologias: null, portada: null }).catch(e => aviso(String(e), true)); cargarJuegos(); }
   });
 }
@@ -572,10 +575,12 @@ function pintarTrucos() {
 
 /* ---------------- partidas (editor de guardados) ---------------- */
 let gJ = null, gTipo = "", gArchivo = "", gOrig = null;
+// Los juegos del teléfono (j.local) se editan aquí mismo, sin PC: mismos comandos con otro nombre.
+const editar = (c, a) => gJ.local ? TAURI.core.invoke("trucos_" + c, { id: gJ.id, ...a }) : invoke("cheats_" + c, { id: gJ.id, carpeta: gJ.carpeta, ...a });
 async function abrirPartidas(j) {
   gJ = j; $("#gJuego").textContent = j.nombre; $("#gEditor").innerHTML = ""; $("#gPie").hidden = true;
   try {
-    const l = await invoke("cheats_listar", { id: j.id, carpeta: j.carpeta });
+    const l = await editar("listar");
     gTipo = l.tipo;
     const s = $("#gPartidas"); s.hidden = !l.guardados.length;
     s.innerHTML = l.guardados.map(g => `<option value="${esc(g.archivo)}">${esc(g.titulo || g.archivo)} · ${new Date(g.fecha * 1000).toLocaleString("es")}</option>`).join("");
@@ -596,12 +601,12 @@ async function leerPartida(archivo) {
   gArchivo = archivo; $("#gEditor").innerHTML = '<p class="ayuda">Leyendo…</p>';
   try {
     if (gTipo === "ficha") {
-      const f = await invoke("cheats_ficha", { id: gJ.id, carpeta: gJ.carpeta, archivo });
+      const f = await editar("ficha", { archivo });
       gOrig = f;
       $("#gEditor").innerHTML = f.secciones.map(s => `<div class="tarjeta"><small>${esc(s.titulo)}</small>${s.explica ? `<p class="ayuda">${esc(s.explica)}</p>` : ""}
         ${s.campos.map(c => campoHTML(c.clave, c.nombre, c.valor, c.min, c.max, c.entero)).join("")}</div>`).join("");
     } else {
-      const e = await invoke("cheats_leer", { id: gJ.id, carpeta: gJ.carpeta, archivo });
+      const e = await editar("leer", { archivo });
       gOrig = e;
       const rel = new Set(e.relaciones);
       $("#gEditor").innerHTML =
@@ -629,7 +634,7 @@ $("#gGuardar").onclick = async () => {
   if (!cambiados.length) return aviso("No cambiaste nada");
   try {
     let r;
-    if (gTipo === "ficha") r = await invoke("cheats_ficha_guardar", { id: gJ.id, carpeta: gJ.carpeta, archivo: gArchivo, cambios: Object.fromEntries(cambiados) });
+    if (gTipo === "ficha") r = await editar("ficha_guardar", { archivo: gArchivo, cambios: Object.fromEntries(cambiados) });
     else {
       const c = { oro: null, objetos: [], personajes: [], variables: [], interruptores: [] };
       const pers = {};
@@ -641,14 +646,14 @@ $("#gGuardar").onclick = async () => {
         else if (p[0] === "o") c.objetos.push({ tipo: p[1], id: +p[2], cantidad: v });
       }
       c.personajes = Object.values(pers);
-      r = await invoke("cheats_guardar", { id: gJ.id, carpeta: gJ.carpeta, archivo: gArchivo, cambios: c });
+      r = await editar("guardar", { archivo: gArchivo, cambios: c });
     }
     aviso("✓ Guardado. Copia: " + r.copia);
     leerPartida(gArchivo);
   } catch (e) { aviso(String(e), true); }
 };
 $("#gDeshacer").onclick = async () => {
-  try { aviso(await invoke("cheats_deshacer", { id: gJ.id, carpeta: gJ.carpeta, archivo: gArchivo })); leerPartida(gArchivo); } catch (e) { aviso(String(e), true); }
+  try { aviso(await editar("deshacer", { archivo: gArchivo })); leerPartida(gArchivo); } catch (e) { aviso(String(e), true); }
 };
 
 /* ---------------- traducción en vivo ---------------- */
@@ -709,5 +714,5 @@ function entrar() {
   $("#pestanas button").focus();
 }
 if ("serviceWorker" in navigator && !EN_APK && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
-window.REX = { $, $$, esc, ir, aviso, hoja, invoke, queNecesito, EN_APK, TAURI, entrarLocal, mostrarConectar, hayPC: () => !!PC?.llave };
+window.REX = { $, $$, esc, ir, aviso, hoja, invoke, queNecesito, EN_APK, TAURI, entrarLocal, mostrarConectar, abrirPartidas, pedir, pc: () => PC, hayPC: () => !!PC?.llave };
 if (PC?.llave) entrar(); else if (EN_APK) entrarLocal(); else mostrarConectar();
