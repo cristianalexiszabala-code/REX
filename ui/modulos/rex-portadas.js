@@ -71,12 +71,12 @@ async function aplicar(el, j, op) {
   el.dataset.rxpJuego = clave(j, o.tipo);
   const c = await mejor(j, o.tipo, o);
   if (el.dataset.rxpJuego !== clave(j, o.tipo)) return c;
-  const pos = c.pos ? `${c.pos.x}% ${c.pos.y}%` : 'center', tam = c.pos && c.pos.z > 1 ? `${c.pos.z * 100}%` : 'cover';
+  const pos = c.pos ? `${c.pos.x}% ${c.pos.y}%` : c.tipo === 'generada' ? 'center bottom' : 'center', tam = c.pos && c.pos.z > 1 ? `${c.pos.z * 100}%` : 'cover';
   const somb = o.sombra && c.tipo !== 'generada';
   el.style.backgroundImage = (somb ? 'linear-gradient(180deg,transparent 50%,rgba(0,0,0,.7)),' : '') + `url("${c.url.replace(/"/g, '%22')}")`;
   el.style.backgroundSize = somb ? `cover, ${tam}` : tam;
   el.style.backgroundPosition = somb ? `center, ${pos}` : pos; el.dataset.rxpTipo = c.tipo;
-  el.classList.add('rxp-lista');
+  el.classList.add('rxp-puesta');
   el.querySelectorAll('.rxp-txt').forEach(t => t.hidden = true);
   if (o.editable && !el.querySelector('.rxp-lapiz')) {
     css(); const b = document.createElement('button'); b.className = 'rxp-lapiz'; b.setAttribute('aria-label', 'Cambiar imagen'); b.dataset.rxTip = 'Cambiar imagen';
@@ -110,7 +110,7 @@ const CSS = `
 .rxp-lapiz{position:absolute;top:8px;right:8px;width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(10,8,16,.6);backdrop-filter:blur(8px);color:#fff;cursor:pointer;display:grid;place-items:center;opacity:0;scale:.7;transition:opacity .2s,scale .35s cubic-bezier(.34,1.56,.64,1);z-index:3}
 .rxp-lapiz svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
 :hover>.rxp-lapiz,.rxp-lapiz:focus-visible{opacity:1;scale:1}
-.rxp-lista{animation:rxpAp .5s ease}@keyframes rxpAp{from{filter:brightness(1.6) blur(6px)}}
+.rxp-puesta{animation:rxpAp .5s ease}@keyframes rxpAp{from{filter:brightness(1.6) blur(6px)}}
 .rxp-ed{position:fixed;inset:0;z-index:110;display:grid;place-items:center;background:rgba(4,3,8,.6);backdrop-filter:blur(8px);font-family:var(--rx-fuente,"Segoe UI Variable","Segoe UI",system-ui,sans-serif);color:#f5f1ff;animation:rxpF .25s ease}
 @keyframes rxpF{from{opacity:0}}
 .rxp-caja{width:min(860px,94vw);max-height:92vh;overflow:auto;display:grid;grid-template-columns:auto minmax(0,1fr);gap:26px;padding:26px;border-radius:24px;background:rgba(18,12,30,.92);border:1px solid rgba(255,255,255,.12);box-shadow:0 30px 80px rgba(0,0,0,.6);animation:rxpC .45s cubic-bezier(.34,1.56,.64,1)}
@@ -124,14 +124,14 @@ const CSS = `
 .rxp-tabs button{border:0;background:none;color:inherit;font:inherit;padding:7px 14px;border-radius:9px;cursor:pointer;opacity:.7}
 .rxp-tabs button[aria-pressed=true]{opacity:1;background:var(--rx-acento,#ff7a3d);font-weight:600}
 .rxp-acc{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 18px}
-.rxp-acc button,.rxp-pie button{font:inherit;font-weight:600;color:inherit;padding:10px 16px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);cursor:pointer}
+.rxp-acc button,.rxp-caja .rxp-pie button{font:inherit;font-weight:600;color:inherit;padding:10px 16px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);cursor:pointer}
 .rxp-zoom{display:flex;align-items:center;gap:12px;margin-bottom:8px}.rxp-zoom input{flex:1;accent-color:var(--rx-acento,#ff7a3d)}
-.rxp-pie{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
-.rxp-pie .p{background:linear-gradient(135deg,var(--rx-acento,#ff7a3d),#ff2d78);border:0;color:#fff}
+.rxp-caja .rxp-pie{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+.rxp-caja .rxp-pie .p{background:linear-gradient(135deg,var(--rx-acento,#ff7a3d),#ff2d78);border:0;color:#fff}
 .rxp-src{font-size:13px;opacity:.6;margin-top:6px}
 @media(max-width:640px){.rxp-caja{grid-template-columns:1fr}.rxp-vis{width:200px;margin:auto}}
 `;
-function css() { if (!document.getElementById('rxp-css')) { const s = document.createElement('style'); s.id = 'rxp-css'; s.textContent = CSS; document.head.append(s); } }
+function css() { if (!document.getElementById('rxport-css')) { const s = document.createElement('style'); s.id = 'rxport-css'; s.textContent = CSS; document.head.append(s); } }
 const NOMBRE_TIPO = { propia: 'Imagen tuya', auto: 'Automática (del juego)', steam: 'Automática (Steam)', generada: 'Generada por REX' };
 
 async function editor(j, op) {

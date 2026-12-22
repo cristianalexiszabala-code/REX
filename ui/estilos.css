@@ -80,6 +80,7 @@ button, input, select { font: inherit; color: inherit; }
 /* ================= ESTRUCTURA ================= */
 .app { position: relative; z-index: 1; display: grid; grid-template-columns: 236px 1fr; height: 100%; }
 .lateral {
+  isolation: isolate; /* sin desenfoque (GPU débil) el menú se pintaba encima de la ficha del juego */
   display: flex; flex-direction: column; gap: 6px; padding: 22px 14px;
   background: var(--panel); backdrop-filter: var(--blur); border-right: 1px solid var(--line);
 }
@@ -144,6 +145,7 @@ h1 { font: 800 28px var(--font-title); margin: 6px 0 4px; letter-spacing: -.3px;
 [data-theme="pop"] h1 { font-style: italic; text-transform: uppercase; }
 [data-theme="pop"] h1 span { background: #ffee00; color: #000; padding: 0 10px; display: inline-block; transform: skewX(-8deg); }
 .sub { color: var(--muted); margin-bottom: 22px; }
+.pagina > h1:has(+ .rejilla) { margin-bottom: 18px; } /* pantallas sin subtítulo: que el título no quede pegado a la tarjeta */
 h2 { font: 700 15px var(--font-title); margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
 
 .rejilla { display: grid; gap: 18px; }
@@ -285,7 +287,8 @@ code.tag { font: 12px "Cascadia Mono", Consolas, monospace; padding: 0 4px; bord
 
 /* ajustes */
 .temas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-.tema { border-radius: var(--radius); border: 2px solid var(--line); overflow: hidden; cursor: pointer; transition: transform .18s, border-color .18s; background: none; padding: 0; text-align: left; }
+.tema { border-radius: var(--radius); border: 2px solid var(--line); overflow: hidden; cursor: pointer; transition: transform .18s, border-color .18s; background: none; padding: 0; text-align: left; display: flex; flex-direction: column; }
+.tema > * { width: 100%; }
 .tema:hover { transform: translateY(-3px); }
 .tema.activo { border-color: var(--accent); box-shadow: var(--glow); }
 .tema .muestra { height: 96px; position: relative; }
@@ -329,6 +332,7 @@ html.rxb-oculta .rexm-capa, body:has(> .rxb, > .rxc, > .rxb-cortina) .rexm-capa 
 
 /* sin animaciones */
 body.sin-anim *, body.sin-anim *::before, body.sin-anim *::after { animation: none !important; transition: none !important; }
+body.sin-anim .rxfx-in { opacity: 1 !important; transform: none !important; filter: none !important; } /* si no, el Inicio quedaba en blanco al apagar las animaciones */
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 
 /* ===== añadidos de la app ===== */
@@ -351,6 +355,8 @@ body.sin-anim *, body.sin-anim *::before, body.sin-anim *::after { animation: no
 .ruta { font: 12px "Cascadia Mono", Consolas, monospace; color: var(--muted); word-break: break-all; margin-bottom: 6px; }
 /* ===== ideas de las capturas de Qol ===== */
 .cabecera-inicio { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+#pag-biblioteca .cabecera-inicio { flex-wrap: wrap; gap: 4px 20px; margin-bottom: 18px; }
+#pag-biblioteca .cabecera-inicio .sub { margin-bottom: 10px; }
 .reloj { text-align: right; line-height: 1; }
 .reloj b { display: block; font: 200 64px var(--font-title); letter-spacing: 2px; font-variant-numeric: tabular-nums; }
 .reloj small { color: var(--muted); font-size: 13px; }
@@ -369,6 +375,9 @@ body.sin-anim *, body.sin-anim *::before, body.sin-anim *::after { animation: no
 [data-theme="suave"] .heroe { color: var(--text); }
 /* Suave + fondo (cielo nocturno): títulos y subtítulos que van directo sobre el fondo, en claro para que se lean */
 [data-theme="suave"]:has(#fondo:not([style*="none"])) :is(.pagina > h1, .pagina > .sub, .cabecera-inicio h1, .cabecera-inicio .sub) { color: #f6f0fa; text-shadow: 0 1px 6px #0008; }
+/* Suave: botones, buscador, filtros y reloj que van sobre el fondo, con su propio papel para que se lean */
+[data-theme="suave"] :is(.cabecera-inicio .boton.sec, .filtros .entrada, .filtros .segmentos) { background: var(--panel-solid); }
+[data-theme="suave"]:has(#fondo:not([style*="none"])) :is(.reloj b, .reloj small, .vacio-bib > *) { color: #f6f0fa; text-shadow: 0 1px 6px #0008; }
 /* Pop: pincelada amarilla */
 [data-theme="pop"] .deco-pop .franja { border-radius: 40% 8% 60% 10%; filter: drop-shadow(0 0 0 #ffee00); clip-path: polygon(0 20%, 100% 0, 100% 80%, 96% 86%, 90% 78%, 0 100%); }
 .heroe { padding-right: 190px; }
@@ -436,7 +445,7 @@ body.escena .deco { opacity: 0 !important; }
 .juego .pie small { font-size: 11px; opacity: .8; }
 .juego .insignia { position: absolute; top: 10px; left: 10px; z-index: 1; font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 99px;
   background: rgba(0,0,0,.6); color: #fff; backdrop-filter: blur(6px); }
-.juego .fav { position: absolute; top: 8px; right: 10px; z-index: 1; font-size: 18px; filter: drop-shadow(0 2px 4px #000); }
+.juego .fav { position: absolute; top: 8px; right: 10px; z-index: 1; font-size: 18px; color: #ffd166; filter: drop-shadow(0 2px 4px #000); }
 .juego .jugar-rapido { position: absolute; right: 12px; bottom: 12px; z-index: 2; width: 42px; height: 42px; border-radius: 50%; border: 0;
   background: var(--accent); color: var(--on-accent); font-size: 16px; cursor: pointer; opacity: 0; transform: scale(.7); transition: .2s; box-shadow: var(--glow); }
 .juego:hover .jugar-rapido { opacity: 1; transform: scale(1); }
@@ -459,8 +468,8 @@ body.escena .deco { opacity: 0 !important; }
 .det-info h3 { font: 700 13px var(--font-title); color: var(--muted); text-transform: uppercase; letter-spacing: .6px; margin: 18px 0 8px; }
 .cerrar { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: none; cursor: pointer; }
 .cerrar:hover { background: var(--line); }
-.perfiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.perfiles button { text-align: left; padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: none; cursor: pointer; transition: .15s; }
+.perfiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.perfiles button { display: flex; flex-direction: column; text-align: left; padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: none; cursor: pointer; transition: .15s; }
 .perfiles button small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 4px; line-height: 1.35; }
 .perfiles button:hover { border-color: var(--accent); }
 .perfiles button.activo { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: var(--glow); }
@@ -485,7 +494,7 @@ code.tag { font-size: 11px; padding: 1px 4px; border-radius: 4px; background: co
 .descarga .cab { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 13px; }
 .descarga .barra { margin-bottom: 6px; }
 .descarga i { transition: width .2s; }
-.consola-cab { display: flex; align-items: center; margin: 16px 0 6px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.consola-cab { display: flex; align-items: center; justify-content: space-between; margin: 16px 0 6px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
 .consola { height: 170px; overflow: auto; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--line);
   background: color-mix(in srgb, #000 55%, transparent); font: 12px/1.55 ui-monospace, "Cascadia Mono", Consolas, monospace; color: #cfd3dc; }
 .c-linea { white-space: pre-wrap; word-break: break-word; animation: aparecer .25s ease-out; }
@@ -502,7 +511,7 @@ code.tag { font-size: 11px; padding: 1px 4px; border-radius: 4px; background: co
 .partida.activo { border-color: var(--accent); box-shadow: var(--glow); }
 .partida b { display: block; } .partida small { color: var(--muted); font-size: 12px; }
 .aviso-cierra { margin-top: 14px; font-size: 12px; }
-.ch-vacio { display: grid; place-items: center; min-height: 320px; text-align: center; color: var(--muted); }
+.ch-vacio { display: grid; place-items: center; place-content: center; gap: 14px; min-height: 320px; text-align: center; color: var(--muted); }
 .ch-icono { font-size: 54px; animation: flotar 4s ease-in-out infinite; }
 @keyframes flotar { 50% { transform: translateY(-8px); } }
 .oro-fila { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; }
@@ -648,7 +657,9 @@ html[data-rx-motor="no"] .juego:not(.jugando) .insignia { display: none; }
 .ini-nov { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 6px; }
 /* Biblioteca (mejorador v0.36): filtro por motor, foco con teclado, renombrar */
 .bib-motores { margin: 0 0 14px; flex-wrap: wrap; }
-.bib-motores .chip { cursor: pointer; border: 0; font: inherit; }
+.bib-motores .chip { cursor: pointer; font: inherit; font-size: 12.5px; padding: 5px 12px; background: var(--panel-solid); transition: border-color .15s, color .15s; }
+.bib-motores .chip:hover { border-color: var(--accent); color: var(--text); }
+.bib-motores .chip.on { background: var(--accent); color: var(--on-accent); }
 .bib-motores .chip small { opacity: .6; margin-left: 4px; }
 #detNombre.editando { outline: 2px dashed var(--j1, #ff7a3d); outline-offset: 4px; border-radius: 6px; cursor: text; }
 :focus-visible { outline: 2px solid var(--j1, #ff7a3d); outline-offset: 3px; }

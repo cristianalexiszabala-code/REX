@@ -233,7 +233,7 @@ function crear(caja) {
     }
     g.globalCompositeOperation = "source-over";
     // etiquetas de las capas
-    g.font = "10.5px system-ui,sans-serif"; g.fillStyle = "rgba(255,255,255,.42)"; g.textAlign = "center";
+    g.font = "10.5px system-ui,sans-serif"; g.fillStyle = document.body.dataset.theme === "suave" ? "rgba(65,54,74,.75)" : "rgba(255,255,255,.6)"; g.textAlign = "center";
     [["Juego", 0], ["IA", 2], ["", 3], ["Tu idioma", 4]].forEach(([txt, ci]) => { if (!txt) return; const xs = nodos.filter(n => n.capa === ci); if (!xs.length) return;
       const x = ci === 2 ? (xs[0].bx + nodos.find(n => n.capa === 3).bx) / 2 : xs[0].bx; g.fillText(txt, x, 18); });
     const m = nodos.find(n => n.c.id === "memoria"); if (m) { g.fillText("Memoria (atajo)", W * .48, m.by + 18); }
