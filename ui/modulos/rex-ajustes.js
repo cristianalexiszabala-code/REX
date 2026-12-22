@@ -153,8 +153,8 @@ const A = [
   { k: 'ini.saludo', c: 'inicio', t: 'interruptor', e: 'Saludo según la hora', d: '"Buenos días", "Buenas tardes"…', def: true },
   { k: 'ini.seguir', c: 'inicio', t: 'interruptor', e: 'Tarjeta "Seguir jugando"', def: true },
   { k: 'ini.recientes', c: 'inicio', t: 'deslizador', e: 'Juegos recientes que se muestran', def: 8, min: 0, max: 20, paso: 1, u: '' },
-  { k: 'ini.consejos', c: 'inicio', t: 'interruptor', e: 'Consejo del día', def: true },
-  { k: 'ini.estadisticas', c: 'inicio', t: 'interruptor', e: 'Resumen de la semana', d: 'Horas jugadas, líneas traducidas y logros.', def: true },
+  { k: 'ini.paraTi', c: 'inicio', t: 'interruptor', e: 'Fila «Para ti»', d: 'Lo que puedes hacer ahora con tus juegos.', def: true },
+  { k: 'ini.estadisticas', c: 'inicio', t: 'interruptor', e: 'Resumen de la semana', d: 'Horas jugadas y textos traducidos. Sale cuando hay algo que contar.', def: true },
   { k: 'ini.banner', c: 'inicio', t: 'interruptor', e: 'Banner del juego detrás de "Seguir jugando"', def: true },
   // monitoreo
   { k: 'mon.intervalo', c: 'monitor', t: 'opciones', e: 'Actualizar cada', def: 1, ops: [[0.5, '0,5 s'], [1, '1 s'], [2, '2 s'], [5, '5 s']] },
@@ -217,7 +217,7 @@ function tr(a, l) { const d = dic(l), x = d && d[a.k];
   if (x) { if (x[0]) o.e = x[0]; if (x[1] != null) o.d = x[1]; if (x[2] && a.ops) o.ops = a.ops.map((op, i) => Array.isArray(op) ? [op[0], x[2][i] || op[1]] : op); if (x[3]) o.txt = x[3]; if (x[4]) o.html = x[4]; }
   return o; }
 // Ajustes que aún no hacen nada: no se muestran hasta que funcionen (mejorador v0.36).
-const PENDIENTES = new Set('at.modMenu ini.consejos ini.estadisticas ch.opacidad ch.tamano ch.posicion ch.pausar ch.favoritos acc.mando'.split(' '));
+const PENDIENTES = new Set('at.modMenu ch.opacidad ch.tamano ch.posicion ch.pausar ch.favoritos acc.mando'.split(' '));
 A.forEach(a => { if (PENDIENTES.has(a.k)) a.oculto = true; });
 const DEF = {}; A.forEach(a => { if ('def' in a) DEF[a.k] = a.def; });
 const VISUALES = A.filter(a => a.vis).map(a => a.k);

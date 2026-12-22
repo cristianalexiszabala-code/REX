@@ -140,6 +140,7 @@ if (TAURI) {
   ev.listen("tauri://drag-drop", e => {
     zona.classList.remove("encima");
     const ruta = e.payload.paths && e.payload.paths[0];
+    if (e.payload.paths?.length > 1 && window.RexParaTi) return RexParaTi.soltar(e.payload.paths);
     if (ruta) { ir("motores"); analizar(ruta); }
   });
 }

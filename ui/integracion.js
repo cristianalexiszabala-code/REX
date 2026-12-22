@@ -155,6 +155,7 @@
     if (/--bad/.test(color || "")) mochi?.reaccionar("mal");
   };
   window.REX_EVENTO = (que, d) => {
+    window.RexParaTi?.evento(que, d);
     if (que === "juego-abierto") { if (mochi && PREF.mascota) { despedida = performance.now() + 2200; mochi.reaccionar("adios"); } modoJuego(); app?.registrar("juego"); }
     if (que === "juego-cerrado") { modoJuego(); mochi?.reaccionar("hola"); window.RexVivos?.soltarAvisos(); if (d.minutos) app?.registrar("minutos", d.minutos); }
     if (que === "traduccion-terminada") {
@@ -417,6 +418,7 @@
   function alCambiarAjuste(k, val) {
     window.RexEscritorio?.cambio(k, val);
     window.RexVivos?.cambio(k, val);
+    if (k.startsWith("ini.") || k[0] === "_") window.RexParaTi?.pintar();
     if (k === "son.activos" && window.RexSonidos) { RexSonidos.activo = !!val; PREF.sonidos = !!val; guardarPref(); }
     else if (k === "son.volumen" && window.RexSonidos) RexSonidos.volumen = +val;
     else if (k === "fondo.id") window.pintarPildora?.();
@@ -630,6 +632,7 @@
       $$(".nav-item").forEach(b => (b.onclick = () => ir(b.dataset.pag))); $$("[data-ir]").forEach(b => (b.onclick = () => ir(b.dataset.ir)));
       const detV = window.abrirDetalle; window.abrirDetalle = id => { detV(id); RexVivos.enJuego(JUEGOS.find(j => j.id === id)); };
     }
+    window.RexParaTi?.iniciar();
     montarInicio();
     if (aj("not.actualizaciones", true)) setTimeout(() => window.RexActualizar?.revisar({ version: VERSION, aviso }).catch(() => {}), 8000);
     { const volver = sessionStorage.getItem("rex-pagina"); if (volver && volver !== "inicio" && document.getElementById("pag-" + volver)) ir(volver); else alArrancar(); }

@@ -876,6 +876,13 @@ pub fn traduccion_revisar(app: AppHandle, carpetas: Vec<String>) -> Result<Vec<r
     Ok(reaplicar::revisar(&ruta_huellas(&app)?, &carpetas))
 }
 
+/// De estas carpetas, cuáles tienen una traducción puesta por REX.
+#[tauri::command(async)]
+pub fn traduccion_anotadas(app: AppHandle, carpetas: Vec<String>) -> Result<Vec<String>, String> {
+    let huellas = ruta_huellas(&app)?;
+    Ok(carpetas.into_iter().filter(|c| reaplicar::huella(&huellas, c).is_some()).collect())
+}
+
 /// El juego se actualizó: renueva las copias originales con los archivos nuevos y vuelve a
 /// aplicar la traducción con la memoria (gratis). Dice cuántos textos nuevos faltan.
 #[tauri::command]

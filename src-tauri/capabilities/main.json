@@ -60,6 +60,7 @@
     "allow-biblioteca-identificar",
     "allow-biblioteca-tienda-abrir",
     "allow-traduccion-revisar",
+    "allow-traduccion-anotadas",
     "allow-traduccion-reaplicar",
     "allow-biblioteca-agregar",
     "allow-biblioteca-escanear",

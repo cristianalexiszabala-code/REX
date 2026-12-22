@@ -40,6 +40,7 @@ A.it = {
   "ch.posicion": ["Posizione del mod menu", "", ["Sinistra", "Centro", "Destra"]], "ch.pausar": ["Metti in pausa il gioco all'apertura del mod menu"], "ch.favoritos": ["Mostra prima i miei trucchi preferiti"],
   "masc.reacciones": ["Reagire a ciò che succede", "Festeggia, si preoccupa se qualcosa fallisce e ti accoglie dopo un gioco."],
   "masc.apartarse": ["Non intralciare", "Se copre un pulsante, si sposta o diventa trasparente."],
+  "ini.paraTi": ["Riga «Per te»", "Cosa puoi fare ora con i tuoi giochi."],
   "anim.arranque": ["All'apertura di REX", "Diretto salta caricamento, saluto e suono.", ["Normale", "Diretto"]],
   "av.arranque": ["Quanto impiega ad aprirsi", "Le ultime volte che hai aperto REX su questo PC."],
   "jg.acelerador": ["Acceleratore al massimo per i nuovi giochi", "I giochi aggiunti partono con il profilo Massimo."],

@@ -40,6 +40,7 @@ A.pt = {
   "ch.posicion": ["Posição do mod menu", "", ["Esquerda", "Centro", "Direita"]], "ch.pausar": ["Pausar o jogo ao abrir o mod menu"], "ch.favoritos": ["Mostrar primeiro meus cheats favoritos"],
   "masc.reacciones": ["Reagir ao que acontece", "Comemora, se preocupa se algo falha e te recebe ao voltar de um jogo."],
   "masc.apartarse": ["Não atrapalhar", "Se cobrir um botão, anda para outro lado ou fica transparente."],
+  "ini.paraTi": ["Linha «Para você»", "O que você pode fazer agora com seus jogos."],
   "anim.arranque": ["Ao abrir o REX", "Direto entra sem tela de carregamento, saudação nem som.", ["Normal", "Direto"]],
   "av.arranque": ["Quanto demora para abrir", "As últimas vezes que você abriu o REX neste PC."],
   "jg.acelerador": ["Acelerador no Máximo em jogos novos", "Os jogos que você adicionar começam com o perfil Máximo."],

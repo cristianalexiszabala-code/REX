@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-traduccion-anotadas"
+description = "Enables the traduccion_anotadas command without any pre-configured scope."
+commands.allow = ["traduccion_anotadas"]
+
+[[permission]]
+identifier = "deny-traduccion-anotadas"
+description = "Denies the traduccion_anotadas command without any pre-configured scope."
+commands.deny = ["traduccion_anotadas"]

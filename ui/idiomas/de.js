@@ -40,6 +40,7 @@ A.de = {
   "ch.posicion": ["Position des Mod-Menüs", "", ["Links", "Mitte", "Rechts"]], "ch.pausar": ["Spiel beim Öffnen des Mod-Menüs pausieren"], "ch.favoritos": ["Meine Lieblings-Cheats zuerst zeigen"],
   "masc.reacciones": ["Auf Ereignisse reagieren", "Feiert, sorgt sich bei Fehlern und begrüßt dich nach einem Spiel."],
   "masc.apartarse": ["Nicht im Weg stehen", "Verdeckt es eine Schaltfläche, geht es weg oder wird durchsichtig."],
+  "ini.paraTi": ["Reihe „Für dich“", "Was du jetzt mit deinen Spielen tun kannst."],
   "anim.arranque": ["Beim Öffnen von REX", "Direkt überspringt Ladebildschirm, Begrüßung und Ton.", ["Normal", "Direkt"]],
   "av.arranque": ["Startdauer", "Die letzten Starts von REX auf diesem PC."],
   "jg.acelerador": ["Maximaler Beschleuniger für neue Spiele", "Hinzugefügte Spiele beginnen mit dem Profil Maximum."],

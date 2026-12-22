@@ -71,6 +71,7 @@ I.en = {
   'ch.tamano': ['Mod menu size'], 'ch.posicion': ['Mod menu position', '', ['Left', 'Center', 'Right']], 'ch.pausar': ['Pause the game when the mod menu opens'], 'ch.favoritos': ['Show my favorite cheats first'],
   "masc.reacciones": ["React to what happens", "Celebrates, worries when something fails and greets you after a game."],
   "masc.apartarse": ["Stay out of the way", "If it covers a button, it walks away or turns see-through."],
+  "ini.paraTi": ["\"For you\" row", "What you can do now with your games."],
   "anim.arranque": ["When REX opens", "Direct skips the loading screen, greeting and sound.", ["Normal", "Direct"]],
   "av.arranque": ["How long it takes to open", "The last times you opened REX on this PC."],
   "jg.acelerador": ["Maximum boost for new games", "Games you add start with the Maximum profile."],

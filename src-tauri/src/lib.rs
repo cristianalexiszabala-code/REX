@@ -181,6 +181,7 @@ pub fn run() {
             identificar::biblioteca_identificar,
             identificar::biblioteca_tienda_abrir,
             traduccion::traduccion_revisar,
+            traduccion::traduccion_anotadas,
             traduccion::traduccion_reaplicar,
             biblioteca::biblioteca_agregar,
             biblioteca::biblioteca_escanear,
