@@ -5,6 +5,7 @@
 //! Firmado: CAZU
 
 mod abrir;
+mod apk;
 mod capa;
 pub mod easyrpg;
 pub mod juegos;
@@ -36,6 +37,11 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             red::buscar_pc,
             abrir::abrir_app,
+            apk::apk_lista,
+            apk::apk_abrir,
+            apk::apk_instalar,
+            apk::apk_estado,
+            apk::apk_empacar,
             capa::capa_permiso,
             capa::capa_pedir_permiso,
             capa::capa_abrir,

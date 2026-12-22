@@ -7,9 +7,11 @@
 //! - cheats: editores de guardados por motor, con copia de seguridad.
 //! - traduccion: traduce juegos con memoria, validación y copia original.
 
+
 mod acelerador;
 #[cfg(windows)]
 mod admin;
+mod apk_pc;
 mod ayuda;
 mod biblioteca;
 mod webview_ram;
@@ -246,6 +248,13 @@ pub fn run() {
             limpieza::limpieza_medir,
             limpieza::limpieza_borrar,
             emuladores::emulador_ubicar,
+            apk_pc::apk_pc_estado,
+            apk_pc::apk_pc_agregar,
+            apk_pc::apk_pc_quitar,
+            apk_pc::apk_pc_jugar,
+            apk_pc::apk_pc_ubicar,
+            apk_pc::apk_pc_web,
+            apk_pc::apk_pc_cable,
             descargas::descarga_cancelar,
             descargas::descargas_en_curso,
         ])

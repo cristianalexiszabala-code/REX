@@ -69,7 +69,22 @@ pub const EXTERNOS: &[Externo] = &[
         experimental: "MUY EXPERIMENTAL: Kyty solo corre homebrew de PS5 y algunos juegos simples de PS4, sin sonido ni videos, y no se actualiza desde 2022. Ningún juego comercial de PS5 funciona. Úsalo bajo tu propio riesgo.",
         abre_solo: true,
     },
+    // No es un emulador: muestra y controla el celular Android por cable (apk_pc.rs). La interfaz lo pinta aparte.
+    Externo {
+        id: "scrcpy", consola: "Android", nombre: "scrcpy",
+        repo_win: "Genymobile/scrcpy", repo_linux: "Genymobile/scrcpy",
+        pide_win: &["scrcpy-win64", ".zip"], pide_linux: &["scrcpy-linux-x86_64", ".tar.gz"],
+        programas: &["scrcpy"], args: &[],
+        necesita: "Cable USB y la «Depuración USB» encendida en el celular.",
+        juegos: &[], experimental: "", abre_solo: true,
+    },
 ];
+
+/// Programa instalado de un emulador o herramienta de la lista.
+pub(crate) fn ruta_programa(app: &AppHandle, id: &str) -> Option<PathBuf> {
+    let e = EXTERNOS.iter().find(|x| x.id == id)?;
+    programa(&carpeta(&base(app).ok()?, e), e)
+}
 
 #[derive(Serialize)]
 pub struct EstadoExterno {

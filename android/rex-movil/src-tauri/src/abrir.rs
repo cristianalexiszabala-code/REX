@@ -11,12 +11,17 @@ pub fn abrir_app(paquete: String) -> Result<bool, String> {
     if !PERMITIDOS.contains(&paquete.as_str()) {
         return Err("App no permitida".into());
     }
+    abrir(&paquete)
+}
+
+pub(crate) fn abrir(paquete: &str) -> Result<bool, String> {
     #[cfg(target_os = "android")]
     {
-        android::abrir(&paquete)
+        android::abrir(paquete)
     }
     #[cfg(not(target_os = "android"))]
     {
+        let _ = paquete;
         Ok(false)
     }
 }

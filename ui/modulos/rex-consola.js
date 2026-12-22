@@ -22,6 +22,7 @@
       }
       const es = datos = await invoke("emuladores_lista");
       for (const e of es) {
+        if (e.id === "scrcpy") continue; // va en «Juegos de Android» (rex-apk.js)
         const inst = e.manual ? `<button class="boton sec" data-ubicar="${esc(e.id)}">Elegir su carpeta…</button>`
                               : `<button class="boton sec" data-instalar="${esc(e.id)}">${e.instalado ? "Actualizar" : "Instalar"}</button>` +
                                 (e.instalado ? "" : `<button class="boton sec" data-ubicar="${esc(e.id)}">Ya lo tengo…</button>`);
