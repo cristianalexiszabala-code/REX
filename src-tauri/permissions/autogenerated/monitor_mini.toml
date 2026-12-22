@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-monitor-mini"
+description = "Enables the monitor_mini command without any pre-configured scope."
+commands.allow = ["monitor_mini"]
+
+[[permission]]
+identifier = "deny-monitor-mini"
+description = "Denies the monitor_mini command without any pre-configured scope."
+commands.deny = ["monitor_mini"]

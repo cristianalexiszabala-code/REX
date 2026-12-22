@@ -37,7 +37,7 @@ const CSS = `
 .rxi-anillo circle{fill:none;stroke-width:6}
 .rxi-anillo text{fill:#fff;font:700 15px "Segoe UI",sans-serif;text-anchor:middle;dominant-baseline:central}
 .rxi-rec h3{margin:0 0 12px;font-size:18px}
-.rxi-fila{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
+.rxi-fila{display:flex;align-items:flex-start;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
 .rxi-mini{flex:none;width:130px;scroll-snap-align:start;font:inherit;color:inherit;text-align:left;background:none;border:0;padding:0;cursor:pointer}
 .rxi-mini i{display:flex;align-items:flex-end;aspect-ratio:3/4;border-radius:14px;padding:10px;font-style:normal;font-weight:700;background:linear-gradient(160deg,var(--j1),var(--j2));background-size:cover;transition:transform .2s,box-shadow .2s}
 .rxi-mini:hover i{transform:translateY(-4px);box-shadow:0 14px 30px rgba(0,0,0,.4)}

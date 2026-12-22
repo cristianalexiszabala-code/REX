@@ -4,7 +4,7 @@ const A = (root.RexAjustesIdiomas = root.RexAjustesIdiomas || {}), P = (root.Rex
 P.ja = { noche: "こんばんは", dia: "おはようございます", tarde: "こんにちは", min: "{n}分前", h: "{n}時間前", ayer: "昨日", dias: "{n}日前", seguir: "続きをプレイ", jugado: "{t}にプレイ", traducido: "翻訳完了", traduccion: "{n}% 翻訳済み", cheats: "チート {n} 件", jugar: "プレイ", seguirTrad: "翻訳を続ける", cheatsB: "チート", recientes: "最近のゲーム", sub: "ゲームのフォルダーを開くと、REX が何ができるかを教えてくれます。", abrir: "ゲームを開く",
   v: { biblioteca: ["ライブラリは空です", "ゲームのフォルダーを開くと、REX がエンジン、翻訳できる内容、使えるチートを検出します。"], cheats: ["チートはまだありません", "ゲームを開くと、REX がそのエンジン用のチートパックを読み込みます。"], traducciones: ["まだ翻訳はありません", "ゲームを選ぶと、ローカル AI またはお好みの翻訳ツールで REX が翻訳します。"], busqueda: ["見つかりませんでした", "別の言葉で試すか、つづりを確認してください。"], error: ["問題が発生しました", "ファイルは無事です。REX は何も変更していません。もう一度お試しください。"] } };
 A.ja = {
-  _ui: { titulo: "設定", buscar: "設定を検索…", restablecerSeccion: "このセクションをリセット", nada: "その名前の設定は見つかりませんでした。", porDefecto: "初期値に戻す", pulsaCambiar: "クリックして変更", pulsaCombinacion: "キーの組み合わせを押してください…", cerrar: "設定を閉じる", cerrarEsc: "閉じる (Esc)", seccionRestablecida: "セクションをリセットしました", exportados: "設定を書き出しました", importados: "設定を読み込みました", noEsArchivo: "このファイルは REX の設定ではありません", seguro: "よろしいですか？もう一度クリック", todoRestablecido: "すべて初期状態に戻しました", yaSeUsa: "{t} はすでに「{e}」で使われています", automatico: "自動", otroColor: "ほかの色", version: "設定" },
+  _ui: { verTodos: "すべての設定を表示", verBasicos: "基本だけ表示", bdAbrir: "REXを開く", bdSalir: "REXを終了", bdJugar: "{j} をプレイ", bdModo: "REXのモード", bdCelular: "スマホとの接続", titulo: "設定", buscar: "設定を検索…", restablecerSeccion: "このセクションをリセット", nada: "その名前の設定は見つかりませんでした。", porDefecto: "初期値に戻す", pulsaCambiar: "クリックして変更", pulsaCombinacion: "キーの組み合わせを押してください…", cerrar: "設定を閉じる", cerrarEsc: "閉じる (Esc)", seccionRestablecida: "セクションをリセットしました", exportados: "設定を書き出しました", importados: "設定を読み込みました", noEsArchivo: "このファイルは REX の設定ではありません", seguro: "よろしいですか？もう一度クリック", todoRestablecido: "すべて初期状態に戻しました", yaSeUsa: "{t} はすでに「{e}」で使われています", automatico: "自動", otroColor: "ほかの色", version: "設定" },
   _cats: { idioma: "言語と地域", apariencia: "外観", fondo: "アニメーション背景", animaciones: "アニメーション", inicio: "ホーム画面", botones: "ボタン", rendimiento: "パフォーマンス", monitor: "PC モニター", notif: "通知", sonido: "サウンドと音声", juegos: "ゲームとカバー", traduccion: "翻訳", cheats: "チートと MOD メニュー", mascota: "マスコット", atajos: "ショートカット", acces: "アクセシビリティ", datos: "プライバシーとデータ", avanzado: "詳細設定", acerca: "REX について" },
   "ui.acento": ["アクセントカラー", "自動にすると、今の背景の色を使います。"], "ui.tema": ["パネル", "背景の上のパネルの暗さ。", ["明るい", "暗い", "とても暗い"]],
   "ui.transparencia": ["パネルの透明度", "パネル越しに背景がどれだけ見えるか。"], "ui.desenfoque": ["ガラスのぼかし"], "ui.esquinas": ["角の丸み"], "ui.texto": ["文字の大きさ"],
@@ -40,6 +40,10 @@ A.ja = {
   "ch.posicion": ["MOD メニューの位置", "", ["左", "中央", "右"]], "ch.pausar": ["MOD メニューを開いたらゲームを一時停止"], "ch.favoritos": ["お気に入りのチートを先に表示"],
   "masc.reacciones": ["出来事に反応する", "成功を喜び、失敗を心配し、ゲーム後に迎えてくれます。"],
   "masc.apartarse": ["じゃまをしない", "ボタンに重なると移動するか半透明になります。"],
+  "ini.paraTi": ["「おすすめ」の列", "ゲームで今できることを表示します。"],
+  "rend.autoBajar": ["REXが遅いとき効果を減らす", "REXを閉じるまで、ぼかしと影を消してお知らせします。"],
+  "ui.modo": ["REXのモード", "背景、アニメーション、ぼかし、マスコットを一度に変更します。「軽量」は遅いPC向けです。", ["きれい", "バランス", "軽量"]],
+  "av.inicioOculto": ["時計の横に隠れて起動", "PC起動時にウィンドウを開きません。必要なときにアイコンをクリックします。"],
   "anim.arranque": ["REX を開くとき", "「直接」は読み込み画面・あいさつ・音を省きます。", ["通常", "直接"]],
   "av.arranque": ["起動にかかる時間", "この PC での最近の起動時間です。"],
   "jg.acelerador": ["新しいゲームは最大ブースト", "追加したゲームは「最大」プロファイルで始まります。"],
@@ -50,7 +54,7 @@ A.ja = {
   "masc.activa": ["マスコットを表示"], "masc.personaje": ["キャラクター", "", ["Mochi（ネコ）", "Rexi", "Nubi", "Chad", "パニック", "スイカ"]], "masc.tamano": ["大きさ"], "masc.consejos": ["ヒントの間隔"], "masc.fisica": ["ドラッグ時の物理"],
   "at.paleta": ["コマンドを検索"], "at.modMenu": ["ゲーム内で MOD メニューを開く"], "at.ajustes": ["設定を開く"], "at.perfil": ["プロフィールを切り替え"], "at.captura": ["画面の文字を翻訳"],
   "acc.daltonismo": ["色覚サポート", "", ["オフ", "1 型（赤）", "2 型（緑）", "3 型（青）", "グレースケール"]], "acc.cursor": ["カーソルの大きさ", "", ["標準", "大", "特大"]],
-  "acc.foco": ["選択中の項目を強調", "キーボードやコントローラーで便利です。"], "acc.subtitulos": ["REX が話すときに字幕"], "acc.enlaces": ["リンクに下線"], "acc.tooltips": ["ヒント表示までの待ち時間"], "acc.mando": ["コントローラーで REX を使う", "十字キーで移動、A で決定。"],
+  "acc.foco": ["選択中の項目を強調", "キーボードやコントローラーで便利です。"], "acc.subtitulos": ["REX が話すときに字幕"], "acc.enlaces": ["リンクに下線"], "acc.tooltips": ["ヒント表示までの待ち時間"], "acc.mando": ["ゲームパッドでREXを使う", "十字キーで移動、Aで決定、Bで戻る、LB/RBで画面切替。"],
   "dt.exportar": ["設定を書き出す", "設定をファイルに保存して別の PC に移せます。", null, "書き出す"], "dt.importar": ["設定を読み込む", "", null, "読み込む…"], "dt.restablecer": ["すべての設定をリセット", "プロフィール、ゲーム、翻訳は消えません。", null, "リセット…"],
  
   "av.canal": ["アップデートチャンネル", "", ["安定版", "ベータ"]], "av.registro": ["エラーログ", "不具合の調査に役立ちます。PC 内にだけ保存。", ["オフ", "標準", "詳細"]], "av.carpeta": ["REX のデータフォルダー", "", null, "フォルダーを開く"],

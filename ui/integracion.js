@@ -138,6 +138,7 @@
     }
     if (window.RexMascota) {
       if (PREF.mascota && !mochi) mochi = new RexMascota({ personaje: PREF.mascotaTipo, escala: 3, plataformas: ".tarjeta", zIndex: 50 });
+      if (mochi) window.RexCompanero?.iniciar({ mochi, stats: () => app?.perfil?.stats, ajustar: x => window.RexAjustar(x) });
       ajustarMascota();
       if (mochi) PREF.mascota ? mochi.mostrar() : mochi.ocultar();
     }
@@ -157,6 +158,7 @@
     if (/--bad/.test(color || "")) mochi?.reaccionar("mal");
   };
   window.REX_EVENTO = (que, d) => {
+    window.RexParaTi?.evento(que, d);
     if (que === "juego-abierto") { if (mochi && PREF.mascota) { despedida = performance.now() + 2200; mochi.reaccionar("adios"); } modoJuego(); app?.registrar("juego"); }
     if (que === "juego-cerrado") { modoJuego(); mochi?.reaccionar("hola"); window.RexVivos?.soltarAvisos(); if (d.minutos) app?.registrar("minutos", d.minutos); }
     if (que === "traduccion-terminada") {
@@ -176,8 +178,8 @@
 
   /* ---------- modo adaptable: REX se ajusta a cómo y dónde lo usas ---------- */
   const AYUDA_PAGINA = {
-    biblioteca: "Aquí están tus juegos. Pulsa uno para jugar con el acelerador, traducirlo o abrir sus cheats.",
-    monitor: "Aquí ves cuánto usan la CPU, la GPU y la RAM, y la temperatura. Si algo va al límite, te doy un consejo.",
+    biblioteca: "Aquí están tus juegos. Pulsa uno para jugar con el acelerador, traducirlo o abrir sus trucos.",
+    monitor: "En Mi PC ves cuánto usan la CPU, la GPU y la RAM, y la temperatura. Si algo va al límite, te doy un consejo.",
     motores: "Elige la carpeta de un juego y te digo qué motor usa y qué puedo hacer con él.",
     traducir: "Elige un juego y un traductor. Abajo ves en vivo qué frase va traduciendo y cuánto falta.",
     guardados: "Elige una partida y cambia lo que quieras (si el juego está abierto, te aviso). Siempre hago una copia antes.",
@@ -255,7 +257,7 @@
     $("#monNucleos").innerHTML = s.cpu_per_core.map((c, i) => `<i title="Hilo ${i + 1}: ${c.toFixed(0)} %" style="--v:${Math.min(100, c).toFixed(0)}%"></i>`).join("");
     const j = s.game;
     $("#monJuego").innerHTML = j ? `🎮 <b>Juego abierto</b> · CPU ${j.cpu_percent.toFixed(0)} % · RAM ${gb(j.ram_bytes)} GB${j.gpu_percent != null ? ` · GPU ${j.gpu_percent.toFixed(0)} %` : ""}`
-      : "🎮 Abre un juego desde la Biblioteca para ver cuánto usa él solo.";
+      : "🎮 Abre un juego desde Juegos para ver cuánto usa él solo.";
     $("#monBateria").textContent = s.battery ? (s.battery.plugged_in ? "🔌 Enchufado" : `🔋 ${s.battery.percent ?? "?"} %: con batería, la GPU rinde menos`) : "";
     const consejo = rp > 90 ? "La RAM está casi llena: cierra el navegador u otros programas antes de jugar."
       : t > tMax ? "Temperatura alta: pon el portátil sobre una superficie dura y limpia sus rejillas."
@@ -419,6 +421,8 @@
   function alCambiarAjuste(k, val) {
     window.RexEscritorio?.cambio(k, val);
     window.RexVivos?.cambio(k, val);
+    window.RexFluido?.cambio(k);
+    if (k.startsWith("ini.") || k[0] === "_") window.RexParaTi?.pintar();
     if (k === "son.activos" && window.RexSonidos) { RexSonidos.activo = !!val; PREF.sonidos = !!val; guardarPref(); }
     else if (k === "son.volumen" && window.RexSonidos) RexSonidos.volumen = +val;
     else if (k === "fondo.id") window.pintarPildora?.();
@@ -433,6 +437,17 @@
     else if ((k === "voz.avisos" || k === "voz.pais") && app?.perfil) { app.perfil.prefs[k === "voz.avisos" ? "avisos" : "modismos"] = !!val; app.guardar(); }
     else if (k.startsWith("voz.") && app?.perfil) { const c = k.slice(4); app.perfil.prefs.voz = Object.assign({}, app.perfil.prefs.voz, { [c]: val }); app.guardar(); }
   }
+  // Cambiar ajustes desde fuera del panel: modo (menú junto al reloj) o claves sueltas (menú de la mascota).
+  window.RexAjustar = async nuevos => {
+    if (panelAjustes?.el.isConnected) return Object.entries(nuevos).forEach(([k, x]) => panelAjustes.poner(k, x));
+    (await RexAjustes.cambiar(nuevos, app?.perfil?.id, { fondo })).forEach(k => alCambiarAjuste(k, nuevos[k]));
+  };
+  window.RexModo = async m => {
+    if (!window.RexAjustes) return;
+    if (panelAjustes?.el.isConnected) return panelAjustes.poner("ui.modo", m);
+    const cambian = await RexAjustes.modo(m, app?.perfil?.id, { fondo });
+    cambian.forEach(k => alCambiarAjuste(k, RexAjustes.v[k]));
+  };
   async function iniciarAjustes() {
     if (!window.RexAjustes) return;
     try { const v = await RexAjustes.cargar(app?.perfil?.id); RexAjustes.aplicar(v, { fondo }); ajustarMascota(); window.RexEscritorio?.iniciar(v); } catch (e) { console.warn("ajustes", e); }
@@ -459,7 +474,7 @@
       if (v?.mas_nueva === false && (r.versiones || []).some(x => x.mas_nueva)) ul.insertAdjacentHTML("afterbegin", `<li><b>Hay una versión más nueva.</b> Pulsa «Ver todas».</li>`);
     } catch (e) { /* sin internet: queda el texto de ayuda */ }
   }
-  let ajustesAbiertos = false;
+  let ajustesAbiertos = false, panelAjustes = null;
   async function abrirAjustes() {
     if (!window.RexAjustes || ajustesAbiertos) return;
     ajustesAbiertos = true;
@@ -467,7 +482,7 @@
     const valores = await RexAjustes.cargar(app?.perfil?.id), p = app?.perfil?.prefs, m = $("#trDestino").value;
     if (p) { valores["voz.avisos"] = !!p.avisos; valores["voz.pais"] = !!p.modismos; }
     if (RexAjustes.catalogo.find(a => a.k === "tr.idioma").ops.some(x => x[0] === m)) valores["tr.idioma"] = m;
-    try { await RexAjustes.abrir({ valores, perfilId: app?.perfil?.id, fondo, version: VERSION, alCambiar: alCambiarAjuste, alCerrar: () => (ajustesAbiertos = false) }); }
+    try { panelAjustes = await RexAjustes.abrir({ valores, perfilId: app?.perfil?.id, fondo, version: VERSION, alCambiar: alCambiarAjuste, alCerrar: () => (ajustesAbiertos = false) }); }
     catch (e) { ajustesAbiertos = false; aviso?.("No pude abrir los ajustes: " + e); }
   }
   $("#ajustesTodos")?.addEventListener("click", abrirAjustes);
@@ -485,8 +500,8 @@
       recientes: js.slice(0, 8).map(forma),
       acciones: {
         seguir: j => j && jugar(j.id),
-        traducir: () => ir("traducir"),
-        cheats: () => ir("guardados"),
+        traducir: j => (j ? traducirJuego(j.carpeta) : ir("traducir")),
+        cheats: j => (j ? cheatsJuego(j.carpeta) : ir("guardados")),
         abrir: j => (j ? abrirDetalle(j.id) : ir("motores")),
       },
     };
@@ -578,7 +593,8 @@
 
   /* ---------- pantalla de carga (solo al abrir REX, no al recargar) ---------- */
   const primeraCarga = sessionStorage.getItem("rex-saludo") !== "1";
-  const directo = !!window.RexBienvenida?.config?.directo; // Ajustes › «Al abrir REX»: sin carga, saludo ni sonido
+  const oculto = !!TAURI && await invoke("arranque_oculto").catch(() => false); // se abrió con el PC, junto al reloj
+  const directo = oculto || !!window.RexBienvenida?.config?.directo; // Ajustes › «Al abrir REX»: sin carga, saludo ni sonido
   let carga = null;
   if (window.RexCarga && primeraCarga && !directo) {
     const ult = window.RexPerfiles?.ultimoPerfil ? await RexPerfiles.ultimoPerfil().catch(() => null) : null;
@@ -609,14 +625,14 @@
   /* ---------- perfiles (al final: muestra la intro encima de todo) ---------- */
   if (window.RexPerfiles) {
     app = await RexPerfiles.iniciar({
-      sinIntro: sessionStorage.getItem("rex-saludo") === "1",
+      sinIntro: oculto || sessionStorage.getItem("rex-saludo") === "1",
       version: VERSION, novedades: NOVEDADES, fondos: fondo, motorVoz, fondoInicial: idFondo() === "propio" ? "agujero" : idFondo(),
       alCambiar: p => {
         const f = p.prefs.fondo;
         if (f && PREF.escena !== "propio") { PREF.escena = f === PREF.tema ? "estilo" : f; }
         if (p.prefs.calidad) PREF.fondoCal = p.prefs.calidad;
         if (p.prefs.fps) PREF.fondoFps = p.prefs.fps;
-        guardarPref(); aplicarPref();
+        guardarPref(); aplicarPref(); window.RexCompanero?.perfil();
         $("#fondoCalidad").value = PREF.fondoCal; $("#fondoFps").value = String(PREF.fondoFps);
         const saludo = $("#pag-inicio h1 span"); if (saludo) saludo.textContent = (p.sesiones > 1 ? "Hola de nuevo, " : ({ f: "Bienvenida, ", n: "Te damos la bienvenida, " }[p.saludo] || "Bienvenido, ")) + p.nombre;
       },
@@ -624,7 +640,8 @@
     window.REX_APP = app;
     { const avisar = app.avisar, registrar = app.registrar;
       app.avisar = (t, op) => { if (!window.RexVivos?.guardarAviso(() => avisar(t, { ...op, voz: false }))) avisar(t, op); };
-      app.registrar = (...a) => { if (aj("dt.estadisticas", true)) return registrar(...a); }; }
+      app.registrar = (...a) => { if (aj("dt.estadisticas", true)) return registrar(...a).then(() => window.RexCompanero?.revisarNivel()); }; }
+    window.RexCompanero?.perfil();
     await iniciarAjustes();
     if (window.RexVivos) {
       RexVivos.iniciar({ fondo, base: () => window.RexAjustes?.v?.["fondo.id"] || (PREF.escena === "propio" ? "propio" : idFondo()), jugando: () => jugando.size > 0, juegos: () => JUEGOS });
@@ -632,6 +649,9 @@
       $$(".nav-item").forEach(b => (b.onclick = () => ir(b.dataset.pag))); $$("[data-ir]").forEach(b => (b.onclick = () => ir(b.dataset.ir)));
       const detV = window.abrirDetalle; window.abrirDetalle = id => { detV(id); RexVivos.enJuego(JUEGOS.find(j => j.id === id)); };
     }
+    window.RexParaTi?.iniciar();
+    window.RexFluido?.iniciar({ fondo, jugando: () => jugando.size > 0 }); // después de Para ti: mide las portadas ya vestidas
+    window.RexMando?.iniciar({ jugando: () => jugando.size > 0 });
     montarInicio();
     if (aj("not.actualizaciones", true)) setTimeout(() => window.RexActualizar?.revisar({ version: VERSION, aviso }).catch(() => {}), 8000);
     { const volver = sessionStorage.getItem("rex-pagina"); if (volver && volver !== "inicio" && document.getElementById("pag-" + volver)) ir(volver); else alArrancar(); }
@@ -685,7 +705,7 @@
     actual: () => ({ carpeta: chCarpeta, archivo: chArchivo, paquete: chPaquete }),
   });
   if (window.RexHistorial) RexHistorial.conectar({
-    invoke: inv, listen: escuchar, aviso, comandos: COMANDOS, menu: true,
+    invoke: inv, listen: escuchar, aviso, comandos: COMANDOS,
     juegos: () => JUEGOS,
     // Después de deshacer, refresca lo que esté abierto (partidas de Cheats y la biblioteca).
     alDeshacer: () => { try { if (chCarpeta) cargarPartidas(chArchivo); } catch (_) {} },

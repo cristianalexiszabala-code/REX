@@ -130,6 +130,7 @@ async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String
             a(&v, "portada")?,
             a(&v, "nombre")?,
             None,
+            a(&v, "progreso")?,
         )?),
 
         // Del teléfono solo se ven y se abren juegos de la biblioteca (P1).
