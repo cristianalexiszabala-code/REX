@@ -68,7 +68,7 @@ fn steam_no_juego(appid: &str, nombre: &str) -> bool {
     IDS.contains(&appid) || n.starts_with("proton") || n.starts_with("steam linux runtime") || n.contains("redistributable") || n.starts_with("steamvr")
 }
 
-fn steam_raices() -> Vec<PathBuf> {
+pub fn steam_raices() -> Vec<PathBuf> {
     let mut v = Vec::new();
     #[cfg(windows)]
     if let Some(p) = reg_valor(r"HKCU\Software\Valve\Steam", "SteamPath") { v.push(PathBuf::from(p.replace('/', "\\"))); }

@@ -157,6 +157,7 @@
   };
   window.REX_EVENTO = (que, d) => {
     window.RexParaTi?.evento(que, d);
+    window.RexAvance?.evento(que, d);
     if (que === "juego-abierto") { if (mochi && PREF.mascota) { despedida = performance.now() + 2200; mochi.reaccionar("adios"); } modoJuego(); app?.registrar("juego"); }
     if (que === "juego-cerrado") { modoJuego(); mochi?.reaccionar("hola"); window.RexVivos?.soltarAvisos(); if (d.minutos) app?.registrar("minutos", d.minutos); }
     if (que === "traduccion-terminada") {
@@ -648,6 +649,7 @@
       const detV = window.abrirDetalle; window.abrirDetalle = id => { detV(id); RexVivos.enJuego(JUEGOS.find(j => j.id === id)); };
     }
     window.RexParaTi?.iniciar();
+    window.RexAvance?.iniciar();
     window.RexFluido?.iniciar({ fondo, jugando: () => jugando.size > 0 }); // después de Para ti: mide las portadas ya vestidas
     window.RexMando?.iniciar({ jugando: () => jugando.size > 0 });
     montarInicio();

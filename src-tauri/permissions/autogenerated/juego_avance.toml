@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-juego-avance"
+description = "Enables the juego_avance command without any pre-configured scope."
+commands.allow = ["juego_avance"]
+
+[[permission]]
+identifier = "deny-juego-avance"
+description = "Denies the juego_avance command without any pre-configured scope."
+commands.deny = ["juego_avance"]

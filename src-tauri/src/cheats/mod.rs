@@ -1,6 +1,7 @@
 //! Cheats por motor. REX detecta el motor y usa el paquete de ese motor.
 //! Por ahora: guardados de RPG Maker MV y MZ. Siempre con copia de seguridad antes de escribir.
 
+pub mod avance;
 pub mod perfiles;
 pub mod misiones;
 pub mod rpgmaker;

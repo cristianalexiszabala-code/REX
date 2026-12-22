@@ -240,6 +240,7 @@ pub fn run() {
             historial::historial_listar,
             historial::historial_deshacer,
             que_falta::que_falta,
+            cheats::avance::juego_avance,
             consola::consola_nucleos,
             consola::consola_bajar,
             consola::consola_jugar,
