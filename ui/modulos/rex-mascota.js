@@ -1012,6 +1012,9 @@
 .rexm-cuerpo canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
 .rexm-toque{position:absolute;pointer-events:auto;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 .rexm-capa.rexm-oculta .rexm-toque{pointer-events:none}
+.rexm-gato{transition:opacity .25s ease}
+.rexm-fantasma .rexm-gato{opacity:.3}
+.rexm-fantasma .rexm-toque{pointer-events:none}
 .rexm-arrastrando .rexm-toque{cursor:grabbing}
 .rexm-sombra{position:absolute;height:6px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.35),rgba(0,0,0,0));pointer-events:none}
 .rexm-burbuja{position:absolute;left:0;top:0;max-width:220px;padding:7px 10px;font:600 12px/1.35 var(--rex-mascota-fuente,system-ui,"Segoe UI",sans-serif);
@@ -1031,6 +1034,14 @@
 
   const azar = (a) => a[Math.floor(Math.random() * a.length)];
   const lim = (v, a, b) => Math.max(a, Math.min(b, v));
+  const REACCIONES = {
+    bien: ['¡Lo logramos!', '¡Quedó listo!', '¡Buen trabajo!'],
+    mal: ['Uy, algo falló. Mira el aviso.', 'Eso no salió bien. Lee el aviso y prueba otra vez.'],
+    adios: ['¡Que te diviertas!', '¡A jugar! Aquí te espero.', '¡Suerte!'],
+    hola: ['¡Volviste! ¿Cómo te fue?', '¡Hola otra vez!', '¡Qué bueno verte!'],
+  };
+  // Cosas que la mascota no debe tapar
+  const NO_TAPAR = 'button,a[href],input,select,textarea,summary,[role=button],[role=switch],[role=slider],[role=dialog],[aria-modal=true]';
   const RAPIDOS = new Set(['caminar', 'cayendo', 'feliz', 'agarrado', 'aterrizar', 'enojado', 'sorpresa', 'timida', 'zoom', 'shock']);
 
   const Base = (typeof EventTarget !== 'undefined') ? EventTarget : class {};
@@ -1042,6 +1053,7 @@
         escala: 3, nombre: 'Mochi', pelaje: 'tema', plataformas: '[data-rex-plataforma]',
         zIndex: 50, guardar: true, claveGuardado: 'rex-mascota', visible: true,
         margenInferior: 0, hablar: true, dormirTras: 60, personaje: 'gato', consejos: CONSEJOS, cadaConsejo: 240,
+        fisica: true, reacciones: true, apartarse: true,
       }, opciones);
       this._cache = new Map();
       this._cargar();
@@ -1095,7 +1107,32 @@
       this._emitir('personaje', { personaje: nombre });
     }
     get personaje() { return this.o.personaje; }
-    setEscala(e) { this.esc = this.o.escala = Math.max(1, e); this._cache.clear(); this._ajustarTam(); this._guardar(); this._render(true); }
+    setEscala(e) {
+      e = Math.max(1, e); if (e === this.esc) return;
+      const pie = this._pieY();
+      this.esc = this.o.escala = e; this._cache.clear(); this._ajustarTam();
+      this.y = pie - this.S.PIE * this.u; this.x = lim(this.x, 0, Math.max(0, global.innerWidth - this.cw)); // los pies quedan donde estaban
+      this._guardar(); this._render(true);
+    }
+    /** Ajustes en vivo: { cadaConsejo (s), fisica, reacciones, apartarse }. */
+    configurar(c) { Object.assign(this.o, c); if (!this.o.apartarse) this._fantasma(false); }
+    /** Reacción a algo de la app: 'bien' | 'mal' | 'adios' | 'hola'. Con texto fijo si se pasa. */
+    reaccionar(que, texto) {
+      if (!this.o.reacciones || !this.o.visible || this._arrastre || !REACCIONES[que]) return;
+      if (que === 'mal' && performance.now() - (this._ultMal || -1e9) < 8000) return; // varios errores seguidos = una sola reacción
+      if (que === 'mal') this._ultMal = performance.now();
+      this._interaccion(); this._aDormir = false; this._ultConsejo = performance.now();
+      const enSuelo = !['cayendo', 'agarrado', 'mareado', 'feliz'].includes(this.estado);
+      if (que === 'mal') {
+        if (enSuelo) this._set(this.S.poses.shock ? 'shock' : 'sorpresa', 1.4);
+        this._particula('sudor', 10, 2); this._particula('exclamacion', -8, -2);
+      } else {
+        if (enSuelo && !this._reducido) { this._set('feliz'); this.vy = -lim(420 * this.esc / 3, 260, 700); }
+        this._particula('corazon', 8, 0);
+        if (que === 'bien') { this._particula('brillo', -12, 8); this._particula('brillo', 14, 8); }
+      }
+      if (this.o.hablar) this.decir(texto || azar(REACCIONES[que]), 3600);
+    }
     actualizarTema() { this._leerTema(); }
     dormir() { this._set('dormir'); }
     despertar() { if (this.estado === 'dormir') this._despertar(); }
@@ -1319,6 +1356,7 @@
       const p = this._pt; let vx = 0, vy = 0;
       if (p.length >= 2) { const a = p[0], b = p[p.length - 1]; const dt = Math.max(16, b.t - a.t) / 1000; vx = (b.x - a.x) / dt; vy = (b.y - a.y) / dt; }
       if (p.length && performance.now() - p[p.length - 1].t > 120) { vx = 0; vy = 0; }
+      if (!this.o.fisica) vx = vy = 0; // sin física: se queda donde la sueltas y solo baja
       this.vx = lim(vx, -2600, 2600); this.vy = lim(vy, -2600, 2600);
       this._lanzado = Math.hypot(this.vx, this.vy) > 1300; this._recienSoltado = true;
       this._set('cayendo'); this._emitir('soltar', { vx: this.vx, vy: this.vy });
@@ -1341,6 +1379,7 @@
       if (r < 0.52) {
         const [a, b] = this._rangoX();
         let dest = a + Math.random() * (b - a);
+        for (let i = 0; i < 4 && this.o.apartarse && this._tapa(dest); i++) dest = a + Math.random() * (b - a);
         if (this.soporte && Math.random() < 0.18) dest = Math.random() < 0.5 ? a - 60 : b + 60; // a veces salta de la plataforma
         this.destino = dest; this.dir = dest > this.x ? 1 : -1;
         return this._set('caminar');
@@ -1348,6 +1387,31 @@
       if (r < 0.75) return this._set('sentado', 4 + Math.random() * 6);
       if (r < 0.83) return this._set('estirarse', 1.6);
       return this._set('quieto', 2 + Math.random() * 3);
+    }
+    // ── No estorbar ──
+    /** ¿Estando en x taparía un botón u otro control? */
+    _tapa(x) {
+      const t = this.toque, w = parseFloat(t.style.width) || this.cw * 0.6, h = parseFloat(t.style.height) || this.ch * 0.8;
+      const izq = x + (this.cw - w) / 2, arr = this._pieY() - h;
+      for (const fx of [0.15, 0.5, 0.85]) for (const fy of [0.15, 0.5, 0.9]) {
+        const el = document.elementsFromPoint(izq + w * fx, arr + h * fy).find((e) => !this.capa.contains(e));
+        if (el && el.closest(NO_TAPAR)) return true;
+      }
+      return false;
+    }
+    _fantasma(si) { if (this._esFantasma !== si) { this._esFantasma = si; this.capa.classList.toggle('rexm-fantasma', si); } }
+    /** Cada segundo, si está quieta encima de un control: camina al hueco más cercano o, si no hay, deja pasar los clics. */
+    _noEstorbar() {
+      if (['agarrado', 'cayendo', 'feliz', 'aterrizar', 'mareado'].includes(this.estado)) return this._fantasma(false);
+      if (!this._tapa(this.x)) return this._fantasma(false);
+      this._fantasma(true);
+      if (this.estado === 'caminar' || this._reducido || performance.now() - (this._ultHueco || -1e9) < 5000) return;
+      this._ultHueco = performance.now();
+      const [a, b] = this._rangoX(), paso = this.cw * 0.7;
+      for (let d = paso; d < b - a; d += paso) for (const x of [this.x + d, this.x - d]) {
+        if (x < a || x > b || this._tapa(x)) continue;
+        this.destino = x; this.dir = x > this.x ? 1 : -1; this._aDormir = false; return this._set('caminar');
+      }
     }
     _rangoX() {
       const ancho = global.innerWidth;
@@ -1512,6 +1576,7 @@
       if (this._filtro !== borroso) { this._filtro = borroso; this.canvas.style.filter = borroso; }
       if (this.estado === 'feliz' || this.estado === 'cayendo') { const st = lim(Math.abs(this.vy) / 2500, 0, 0.12); this.sy = Math.max(this.sy, 1 + st); this.sx = Math.min(this.sx, 1 - st * 0.6); }
       this._limitar();
+      if (this.o.apartarse && this.t - (this._tEstorbo || 0) > 1) { this._tEstorbo = this.t; this._noEstorbar(); }
       this._movCad = this._simCadenas(dt);
       // consejos periódicos cuando está tranquila
       if (this.o.cadaConsejo > 0 && ['quieto', 'sentado'].includes(this.estado) && !this._aDormir &&

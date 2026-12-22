@@ -100,12 +100,15 @@
   const pausar = si => { if (!fondo) return; if (si) { fondo.pausar(); medio?.pause?.(); } else if (PREF.fondo && PREF.anim) { if (PREF.escena === "propio" && medio) { if (!enJuego()) medio.play?.(); } else fondo.reanudar(); } };
   /* Modo juego de los fondos (v0.38.3): con un juego abierto desde REX o cualquier programa a pantalla
      completa, el fondo se para del todo (o va lento, según Ajustes) y se quitan los desenfoques. */
-  let pantallaCompleta = false;
+  let pantallaCompleta = false, despedida = 0;
   const enJuego = () => jugando.size > 0 || pantallaCompleta;
   const modoJuego = () => {
     const si = enJuego(), mj = window.RexAjustes?.v?.["rend.modoJuego"] || "pausar";
     if (mj !== "nada") fondo?.modoJuego?.(si, mj);
-    if (si) { mochi?.pausar(); if (mj !== "nada") medio?.pause?.(); } else { mochi?.reanudar(); if (PREF.fondo && PREF.anim && !pausaIA) medio?.play?.(); }
+    // La mascota alcanza a despedirse antes de quedarse quieta.
+    const falta = despedida - performance.now();
+    if (si && falta > 0) setTimeout(modoJuego, falta + 50);
+    if (si) { if (falta <= 0) mochi?.pausar(); if (mj !== "nada") medio?.pause?.(); } else { mochi?.reanudar(); if (PREF.fondo && PREF.anim && !pausaIA) medio?.play?.(); }
   };
   TAURI?.event?.listen?.("rex://pantalla-completa", e => { pantallaCompleta = !!e.payload; modoJuego(); });
   setInterval(() => { const ia = typeof trCorriendo !== "undefined" && trCorriendo && prov === "ollama"; if (ia !== pausaIA) { pausaIA = ia; pausar(ia); } }, 2000);
@@ -114,6 +117,12 @@
   /* ---------- sonidos y mascota ---------- */
   if (window.RexSonidos) RexSonidos.enlazar(document);
   let cargandoMascota = false;
+  // Ajustes › Mascota: tamaño, consejos, física, reacciones y apartarse.
+  const ajustarMascota = () => {
+    const v = window.RexAjustes?.v; if (!mochi || !v) return;
+    mochi.setEscala(+v["masc.tamano"] || 3);
+    mochi.configurar({ cadaConsejo: +v["masc.consejos"] || 240, fisica: v["masc.fisica"] !== false, reacciones: v["masc.reacciones"] !== false, apartarse: v["masc.apartarse"] !== false });
+  };
   let extras = function () {
     $("#fondo").style.display = PREF.fondo ? "" : "none";
     if (fondo) { if (!PREF.fondo || !PREF.anim) pausar(true); else if (!pausaIA) pausar(false); }
@@ -127,6 +136,7 @@
     }
     if (window.RexMascota) {
       if (PREF.mascota && !mochi) mochi = new RexMascota({ personaje: PREF.mascotaTipo, escala: 3, plataformas: ".tarjeta", zIndex: 50 });
+      ajustarMascota();
       if (mochi) PREF.mascota ? mochi.mostrar() : mochi.ocultar();
     }
   }
@@ -137,14 +147,18 @@
   aplicarPref();
 
   /* ---------- avisos de la app ---------- */
+  // La mascota se preocupa con cualquier aviso de error (color --bad).
+  const avisoViejo = window.aviso;
+  window.aviso = (texto, color) => { avisoViejo(texto, color); if (/--bad/.test(color || "")) mochi?.reaccionar("mal"); };
   window.REX_EVENTO = (que, d) => {
-    if (que === "juego-abierto") { modoJuego(); app?.registrar("juego"); }
-    if (que === "juego-cerrado") { modoJuego(); if (d.minutos) app?.registrar("minutos", d.minutos); }
+    if (que === "juego-abierto") { if (mochi && PREF.mascota) { despedida = performance.now() + 2200; mochi.reaccionar("adios"); } modoJuego(); app?.registrar("juego"); }
+    if (que === "juego-cerrado") { modoJuego(); mochi?.reaccionar("hola"); if (d.minutos) app?.registrar("minutos", d.minutos); }
     if (que === "traduccion-terminada") {
+      mochi?.reaccionar(d.fallidas ? "mal" : "bien", d.fallidas ? "Terminé, pero algunas frases fallaron." : "¡Traducción lista! Ya puedes jugar.");
       app?.registrar("traduccion"); if (d.hechas) app?.registrar("textos", d.hechas);
       if (aj("tr.avisar", true)) app?.avisar(d.fallidas ? "Traducción terminada con avisos" : "Traducción terminada", { tipo: d.fallidas ? "aviso" : "ok", detalle: `${d.hechas} de ${d.total} textos`, dicho: d.fallidas ? "Terminé de traducir, pero algunas frases fallaron." : "Terminé de traducir." });
     }
-    if (que === "cheat-guardado") { app?.registrar("cheat"); app?.registrar("guardado"); app?.avisar("Partida guardada", { tipo: "ok", detalle: `${d.cambios.length} cambio(s) · copia hecha`, voz: false }); }
+    if (que === "cheat-guardado") { mochi?.reaccionar("bien"); app?.registrar("cheat"); app?.registrar("guardado"); app?.avisar("Partida guardada", { tipo: "ok", detalle: `${d.cambios.length} cambio(s) · copia hecha`, voz: false }); }
   };
 
   /* ---------- Ctrl+K ---------- */
@@ -402,11 +416,12 @@
     else if (k === "jg.orden") { const b = $(`#bibOrden button[data-o="${val}"]`); if (b) b.click(); else { orden = val; pintarBiblioteca(); } }
     else if (k === "masc.activa") { PREF.mascota = !!val; guardarPref(); aplicarPref(); }
     else if (k === "masc.personaje" && val) { PREF.mascotaTipo = val; guardarPref(); mochi?.setPersonaje(val); }
+    else if (k.startsWith("masc.") || k[0] === "_") ajustarMascota(); // «_» = sección restablecida o ajustes importados
     else if (k.startsWith("voz.") && app?.perfil) { const c = k.slice(4); app.perfil.prefs.voz = Object.assign({}, app.perfil.prefs.voz, { [c]: val }); app.guardar(); }
   }
   async function iniciarAjustes() {
     if (!window.RexAjustes) return;
-    try { const v = await RexAjustes.cargar(app?.perfil?.id); RexAjustes.aplicar(v, { fondo }); window.RexEscritorio?.iniciar(v); } catch (e) { console.warn("ajustes", e); }
+    try { const v = await RexAjustes.cargar(app?.perfil?.id); RexAjustes.aplicar(v, { fondo }); ajustarMascota(); window.RexEscritorio?.iniciar(v); } catch (e) { console.warn("ajustes", e); }
     try { await window.RexPortadas?.iniciar(); } catch (e) {}
   }
   // Ajustes «Ordenar biblioteca por» y «Al abrir REX, ir a» (mejorador v0.36).
@@ -545,14 +560,16 @@
 
   /* ---------- pantalla de carga (solo al abrir REX, no al recargar) ---------- */
   const primeraCarga = sessionStorage.getItem("rex-saludo") !== "1";
-  if (window.RexCarga && primeraCarga) {
+  const directo = !!window.RexBienvenida?.config?.directo; // Ajustes › «Al abrir REX»: sin carga, saludo ni sonido
+  let carga = null;
+  if (window.RexCarga && primeraCarga && !directo) {
     const ult = window.RexPerfiles?.ultimoPerfil ? await RexPerfiles.ultimoPerfil().catch(() => null) : null;
     window.RexLogoSonido?.reproducir();
     // La animación completa solo la primera vez del día o tras actualizar; el resto, corta.
     const marcaCarga = new Date().toISOString().slice(0, 10) + "|" + VERSION;
     let minimoCarga = 400;
     try { if (localStorage.getItem("rex-carga-vista") !== marcaCarga) { minimoCarga = 1500; localStorage.setItem("rex-carga-vista", marcaCarga); } } catch (_) {}
-    await RexCarga.mostrar({
+    carga = await RexCarga.mostrar({
       version: VERSION, fondos: fondo, fondo: ult?.fondo, minimo: minimoCarga,
       tareas: [
         { texto: "Leyendo tu biblioteca", peso: 3, fn: async () => { if (TAURI) await window.REX_cargaBib; } }, // app.js ya la está leyendo: no leerla dos veces
@@ -568,6 +585,8 @@
       ],
     });
   }
+
+  const finCarga = Math.round(performance.now());
 
   /* ---------- perfiles (al final: muestra la intro encima de todo) ---------- */
   if (window.RexPerfiles) {
@@ -590,6 +609,11 @@
     setTimeout(() => window.RexActualizar?.revisar({ version: VERSION, aviso }).catch(() => {}), 8000);
     { const volver = sessionStorage.getItem("rex-pagina"); if (volver && volver !== "inicio" && document.getElementById("pag-" + volver)) ir(volver); else alArrancar(); }
     novedadesInicio(); window.pintarPildora?.();
+    if (primeraCarga) try { // «Cuánto tarda en abrir» (Ajustes › Avanzado): hasta terminar la carga, sin contar perfiles ni PIN
+      const l = JSON.parse(localStorage.getItem("rex.arranque") || "[]"), len = carga?.tiempos?.slice().sort((a, b) => b.ms - a.ms)[0];
+      l.push({ v: VERSION, ms: finCarga, lento: len ? [len.tarea, len.ms] : null });
+      localStorage.setItem("rex.arranque", JSON.stringify(l.slice(-10)));
+    } catch (e) {}
     sessionStorage.setItem("rex-saludo", "1"); // un solo saludo por cada vez que se abre REX
   }
   $("#btnCentro").onclick = () => app?.abrirCentro();

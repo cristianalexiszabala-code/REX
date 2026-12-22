@@ -72,6 +72,7 @@ const A = [
   { k: 'anim.onda', c: 'animaciones', t: 'interruptor', e: 'Onda al pulsar botones', def: true },
   { k: 'anim.chispas', c: 'animaciones', t: 'interruptor', e: 'Chispas en la pantalla de carga', def: true },
   { k: 'anim.intro', c: 'animaciones', t: 'opciones', e: 'Intro de bienvenida', def: 'completa', ops: [['completa', 'Completa'], ['corta', 'Corta'], ['nunca', 'No mostrar']] },
+  { k: 'anim.arranque', c: 'animaciones', t: 'opciones', e: 'Al abrir REX', d: 'Directo entra sin pantalla de carga, saludo ni sonido.', def: 'normal', ops: [['normal', 'Normal'], ['directo', 'Directo']] },
   { k: 'anim.introSalida', c: 'animaciones', t: 'opciones', e: 'Cómo se va el saludo', d: 'La pantalla negra se hunde, se disuelve o se abre como un portal hacia el Inicio.', def: 'hundir', ops: [['hundir', 'Se hunde'], ['disolver', 'Se disuelve'], ['portal', 'Portal']] },
   { k: 'anim.reducir', c: 'animaciones', t: 'opciones', e: 'Reducir movimiento', d: 'Sistema sigue lo que tengas en Windows.', def: 'sistema', ops: [['sistema', 'Sistema'], ['si', 'Sí'], ['no', 'No']] },
   // botones
@@ -117,6 +118,8 @@ const A = [
   { k: 'masc.personaje', c: 'mascota', t: 'lista', e: 'Personaje', def: 'gato', ops: [['gato', 'Mochi (gato)'], ['chica', 'Rexi'], ['chibi', 'Nubi'], ['chad', 'Chad'], ['panico', 'Pánico'], ['sandio', 'Sandío']] },
   { k: 'masc.tamano', c: 'mascota', t: 'deslizador', e: 'Tamaño', def: 3, min: 2, max: 5, paso: 1, u: '×' },
   { k: 'masc.consejos', c: 'mascota', t: 'deslizador', e: 'Consejos cada', def: 240, min: 60, max: 900, paso: 30, u: ' s' },
+  { k: 'masc.reacciones', c: 'mascota', t: 'interruptor', e: 'Reaccionar a lo que pasa', d: 'Celebra, se preocupa si algo falla y te saluda al volver de un juego.', def: true },
+  { k: 'masc.apartarse', c: 'mascota', t: 'interruptor', e: 'Apartarse de los botones', d: 'Si tapa un botón, camina a otro lado o se vuelve transparente.', def: true },
   { k: 'masc.fisica', c: 'mascota', t: 'interruptor', e: 'Física al arrastrarla', def: true },
   // atajos
   { k: 'at.paleta', c: 'atajos', t: 'tecla', e: 'Buscar comandos', def: 'Ctrl+K' },
@@ -210,6 +213,7 @@ const A = [
   { k: 'av.canal', c: 'avanzado', t: 'opciones', e: 'Canal de actualizaciones', def: 'estable', ops: [['estable', 'Estable'], ['beta', 'Beta']] },
   { k: 'av.registro', c: 'avanzado', t: 'opciones', e: 'Registro de errores', d: 'Ayuda a encontrar fallos. Se guarda solo en tu PC.', def: 'normal', ops: [['no', 'Apagado'], ['normal', 'Normal'], ['detallado', 'Detallado']] },
   { k: 'av.carpeta', c: 'avanzado', t: 'boton', e: 'Carpeta de datos de REX', txt: 'Abrir carpeta', accion: 'abrirDatos' },
+  { k: 'av.arranque', c: 'avanzado', t: 'info', e: 'Cuánto tarda en abrir', d: 'Las últimas veces que abriste REX en este equipo.', html: '<p class="rxa-nota" data-rxa-arranque></p>' },
   { k: 'av.cache', c: 'avanzado', t: 'boton', e: 'Limpiar caché', d: 'Borra portadas descargadas y archivos temporales. No toca tus datos.', txt: 'Limpiar', accion: 'limpiarCache' },
   { k: 'av.desarrollador', c: 'avanzado', t: 'interruptor', e: 'Modo desarrollador', d: 'Muestra herramientas y detalles técnicos.', def: false },
   { k: 'av.inicioWindows', c: 'avanzado', t: 'interruptor', e: 'Abrir REX al encender el PC', d: 'Puedes quitarlo aquí o en el Administrador de tareas → Inicio.', def: false },
@@ -230,7 +234,7 @@ function tr(a, l) { const d = dic(l), x = d && d[a.k];
   if (x) { if (x[0]) o.e = x[0]; if (x[1] != null) o.d = x[1]; if (x[2] && a.ops) o.ops = a.ops.map((op, i) => Array.isArray(op) ? [op[0], x[2][i] || op[1]] : op); if (x[3]) o.txt = x[3]; if (x[4]) o.html = x[4]; }
   return o; }
 // Ajustes que aún no hacen nada: no se muestran hasta que funcionen (mejorador v0.36).
-const PENDIENTES = new Set('ui.barraTitulo fondo.segunJuego anim.chispas bt.vista son.hover voz.avisos voz.pais jg.portadaAuto jg.portadaPropia jg.forma jg.acelerador tr.idioma tr.motor tr.copia masc.tamano masc.consejos masc.fisica at.modMenu at.captura dt.estadisticas idioma.preguntar idioma.voz idioma.traducirA idioma.fecha idioma.temperatura idioma.numeros fondo.horario fondo.porPantalla anim.cursorEstela anim.confeti anim.parallax ini.consejos ini.estadisticas mon.activo mon.intervalo not.windows not.sonido not.noMolestar not.posicion not.actualizaciones ch.confirmar ch.copia ch.opacidad ch.tamano ch.posicion ch.pausar ch.favoritos acc.subtitulos acc.mando av.canal av.registro av.carpeta av.cache av.desarrollador ac.actualizar'.split(' '));
+const PENDIENTES = new Set('ui.barraTitulo fondo.segunJuego anim.chispas bt.vista son.hover voz.avisos voz.pais jg.portadaAuto jg.portadaPropia jg.forma jg.acelerador tr.idioma tr.motor tr.copia at.modMenu at.captura dt.estadisticas idioma.preguntar idioma.voz idioma.traducirA idioma.fecha idioma.temperatura idioma.numeros fondo.horario fondo.porPantalla anim.cursorEstela anim.confeti anim.parallax ini.consejos ini.estadisticas mon.activo mon.intervalo not.windows not.sonido not.noMolestar not.posicion not.actualizaciones ch.confirmar ch.copia ch.opacidad ch.tamano ch.posicion ch.pausar ch.favoritos acc.subtitulos acc.mando av.canal av.registro av.carpeta av.cache av.desarrollador ac.actualizar'.split(' '));
 A.forEach(a => { if (PENDIENTES.has(a.k)) a.oculto = true; });
 const DEF = {}; A.forEach(a => { if ('def' in a) DEF[a.k] = a.def; });
 const VISUALES = A.filter(a => a.vis).map(a => a.k);
@@ -294,7 +298,7 @@ function aplicar(v, ctx) {
   if (RI && RI.actual !== h.lang) { if (RI.IDIOMAS && !RI.IDIOMAS.some(x => x[0] === h.lang)) RI.IDIOMAS.push([h.lang, h.lang, '']); RI.poner(h.lang); }
   daltonismo(v['acc.daltonismo']);
   // Bienvenida (rex-bienvenida.js): se guarda aparte para la próxima vez que abra REX, antes de cargar los ajustes.
-  const bv = { duracion: v['anim.intro'] === 'corta' ? 'corta' : 'completa', salida: v['anim.introSalida'] || 'hundir', mostrar: v['anim.intro'] !== 'nunca' };
+  const bv = { duracion: v['anim.intro'] === 'corta' ? 'corta' : 'completa', salida: v['anim.introSalida'] || 'hundir', mostrar: v['anim.intro'] !== 'nunca' && v['anim.arranque'] !== 'directo', directo: v['anim.arranque'] === 'directo' };
   if (root.RexBienvenida) Object.assign(root.RexBienvenida.config, { duracion: bv.duracion, salida: bv.salida });
   try { localStorage.setItem('rex.bienvenida', JSON.stringify(bv)); } catch (e) {}
   if (root.RexInicio && root.RexInicio.config) Object.assign(root.RexInicio.config, { saludo: !!v['ini.saludo'], seguir: !!v['ini.seguir'], recientes: +v['ini.recientes'], banner: !!v['ini.banner'] });
@@ -456,6 +460,14 @@ function moverPildora(seg, animar) {
   Object.assign(i.style, nuevo);
 }
 
+// Tiempos de arranque que guarda integracion.js («rex.arranque»: [{ v, ms, lento }], el más nuevo al final).
+function textoArranque() {
+  let l = []; try { l = JSON.parse(localStorage.getItem('rex.arranque') || '[]'); } catch (e) {}
+  if (!l.length) return '—';
+  const s = ms => (ms / 1000).toFixed(1).replace('.', ',') + ' s', u = l[l.length - 1];
+  return `${s(u.ms)} · ⌀ ${s(l.reduce((t, x) => t + x.ms, 0) / l.length)} (${l.length})` + (u.lento ? ` · ${u.lento[0]}: ${s(u.lento[1])}` : '');
+}
+
 /* ---------- pantalla ---------- */
 function montar(el, op) {
   css();
@@ -480,6 +492,7 @@ function montar(el, op) {
   function valorVisible(k) { if (k === 'fondo.id') return idF(); const pf = v['fondo.soloEste'] && VISUALES.includes(k) && v.porFondo[idF()]; return pf && k in pf ? pf[k] : v[k]; }
   (o.embebido ? el : document.body).append(raiz);
   const ver = raiz.querySelector('[data-rxa-version]'); if (ver) ver.textContent = 'REX ' + (o.version || '') + ' · ' + U(L, 'version') + ' ' + api.version;
+  const arr = raiz.querySelector('[data-rxa-arranque]'); if (arr) arr.textContent = textoArranque();
   if (!o.embebido && !o._sinEntrada) { raiz.classList.add('ent'); setTimeout(() => raiz.classList.remove('ent'), 700); }
 
   function marcar() {
