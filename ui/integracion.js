@@ -120,6 +120,7 @@
   // Ajustes › Mascota: tamaño, consejos, física, reacciones y apartarse.
   const ajustarMascota = () => {
     const v = window.RexAjustes?.v; if (!mochi || !v) return;
+    mochi.setEstilo(v["masc.estilo"] || "hd");
     mochi.setEscala(+v["masc.tamano"] || 3);
     mochi.configurar({ cadaConsejo: +v["masc.consejos"] || 240, fisica: v["masc.fisica"] !== false, reacciones: v["masc.reacciones"] !== false, apartarse: v["masc.apartarse"] !== false });
   };
@@ -130,9 +131,10 @@
     // La mascota se carga solo si está activa (ahorra leer ~97 KB al abrir REX con la mascota apagada).
     if (PREF.mascota && !window.RexMascota && !cargandoMascota) {
       cargandoMascota = true;
-      const s = document.createElement("script"); s.src = "modulos/rex-mascota.js";
-      s.onload = () => extras(); s.onerror = () => { cargandoMascota = false; };
-      document.head.append(s);
+      // Primero los dibujos HD (si fallan, quedan los clásicos en pixel) y luego el módulo.
+      const cargar = (src, bien, mal) => { const s = document.createElement("script"); s.src = src; s.onload = bien; s.onerror = mal; document.head.append(s); };
+      const modulo = () => cargar("modulos/rex-mascota.js", () => extras(), () => { cargandoMascota = false; });
+      cargar("modulos/rex-mascota-hd.js", modulo, modulo);
     }
     if (window.RexMascota) {
       if (PREF.mascota && !mochi) mochi = new RexMascota({ personaje: PREF.mascotaTipo, escala: 3, plataformas: ".tarjeta", zIndex: 50 });
@@ -422,7 +424,7 @@
     else if (k === "fondo.id") window.pintarPildora?.();
     else if (k === "jg.orden") { const b = $(`#bibOrden button[data-o="${val}"]`); if (b) b.click(); else { orden = val; pintarBiblioteca(); } }
     else if (k === "masc.activa") { PREF.mascota = !!val; guardarPref(); aplicarPref(); }
-    else if (k === "masc.personaje" && val) { PREF.mascotaTipo = val; guardarPref(); mochi?.setPersonaje(val); }
+    else if (k === "masc.personaje" && val) { PREF.mascotaTipo = val; guardarPref(); mochi?.setPersonaje(val); $("#mascotaSel").value = val; }
     else if (k.startsWith("masc.") || k[0] === "_") ajustarMascota(); // «_» = sección restablecida o ajustes importados
     else if (k === "not.duracion") { PREF.avisosSeg = +val; guardarPref(); }
     else if (k === "not.sonido") { PREF.avisosSonido = !!val; guardarPref(); if (val) RexSonidos?.aviso?.(); }
