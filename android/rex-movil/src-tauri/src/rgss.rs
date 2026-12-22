@@ -27,6 +27,9 @@ pub fn motor(raiz: &Path) -> Option<&'static str> {
     }
 }
 
+/// Título fijo con el que mkxp-z guarda las partidas (carpeta «REX-»).
+pub const TITULO: &str = "REX";
+
 pub fn es_rgss(motor: &str) -> bool {
     matches!(motor, "rpgmaker-xp" | "rpgmaker-vx" | "rpgmaker-vxace")
 }
@@ -58,7 +61,7 @@ pub fn empaquetar(raiz: &Path, destino: &Path, mut avance: impl FnMut(u64, u64))
                     let baja = n.to_lowercase();
                     // Lo de Windows no sirve aquí.
                     // Ni las partidas: van en su sitio (rex-partidas.js), aquí se verían como del juego.
-                    if baja.ends_with(".exe") || baja.ends_with(".dll") || baja.starts_with("rex_copias/") || ["rpgmaker-xp", "rpgmaker-vx", "rpgmaker-vxace"].iter().any(|m| crate::intercambio::es_partida(m, &n)) {
+                    if baja.ends_with(".exe") || baja.ends_with(".dll") || baja.starts_with("rex_copias/") || baja.starts_with(".rex") || ["rpgmaker-xp", "rpgmaker-vx", "rpgmaker-vxace"].iter().any(|m| crate::intercambio::es_partida(m, &n)) {
                         continue;
                     }
                     v.push((n, p.clone(), e.metadata().map(|m| m.len()).unwrap_or(0)));
@@ -67,6 +70,7 @@ pub fn empaquetar(raiz: &Path, destino: &Path, mut avance: impl FnMut(u64, u64))
         }
     }
     recorrer(raiz, raiz, &mut lista);
+    let propio = lista.iter().any(|x| x.0.eq_ignore_ascii_case("mkxp.json"));
     let total: u64 = lista.iter().map(|x| x.2).sum();
     if let Some(p) = destino.parent() {
         fs::create_dir_all(p).map_err(|e| e.to_string())?;
@@ -74,6 +78,12 @@ pub fn empaquetar(raiz: &Path, destino: &Path, mut avance: impl FnMut(u64, u64))
     let tmp = destino.with_extension("part");
     let mut z = zip::ZipWriter::new(fs::File::create(&tmp).map_err(|e| e.to_string())?);
     let op = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored).large_file(total > u32::MAX as u64);
+    if !propio {
+        // mkxp-z nombra la carpeta de partidas con el título; con acentos o japonés sale un nombre
+        // imposible de adivinar. Con este título fijo REX sabe dónde están (partidas_web.rs).
+        z.start_file("mkxp.json", op).map_err(|e| e.to_string())?;
+        std::io::Write::write_all(&mut z, format!("{{\"windowTitle\":\"{TITULO}\"}}").as_bytes()).map_err(|e| e.to_string())?;
+    }
     let mut hechos = 0;
     for (n, p, largo) in lista {
         z.start_file(n, op).map_err(|e| e.to_string())?;
@@ -149,7 +159,7 @@ pub fn dir_rtp<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
 }
 
 pub fn cache_juego<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<PathBuf, String> {
-    Ok(app.path().app_cache_dir().map_err(|e| e.to_string())?.join("mkxpz").join(format!("{id}.mkxpz")))
+    Ok(app.path().app_cache_dir().map_err(|e| e.to_string())?.join("mkxpz").join(format!("{id}-2.mkxpz")))
 }
 
 #[derive(serde::Serialize, Clone)]
@@ -231,7 +241,7 @@ mod pruebas {
         let z = d.join("j.mkxpz");
         empaquetar(&d.join("juego"), &z, |_, _| {}).unwrap();
         let mut a = zip::ZipArchive::new(fs::File::open(&z).unwrap()).unwrap();
-        assert_eq!(a.len(), 2);
+        assert_eq!(a.len(), 3); // con mkxp.json
         assert_eq!(a.by_name("Graphics/a.png").unwrap().compression(), zip::CompressionMethod::Stored);
         // RTP de XP dentro de otra carpeta.
         let rz = d.join("rtp.zip");

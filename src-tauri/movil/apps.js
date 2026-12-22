@@ -107,18 +107,10 @@
 
   /* ---------------- mandar al PC ---------------- */
   async function alPC(a) {
-    if (!R.hayPC()) return R.mostrarConectar();
-    const { base, llave } = JSON.parse(localStorage.getItem("rex.pc") || "{}");
-    msg(`Preparando «${a.nombre}»…`);
-    const fuera = await R.TAURI.event.listen("traer-avance", e => {
-      const p = e.payload;
-      msg(p.espera ? "Acepta el juego en la ventana de REX del PC" : `Mandando «${a.nombre}»… ${Math.round(100 * p.hechos / (p.total || 1))} %`);
-    });
-    try {
-      await inv("apk_enviar", { pc: { base, llave }, paquete: a.paquete });
-      msg(`✓ «${a.nombre}» está en el PC: REX › Emuladores › Juegos de Android`, "ok");
-    } catch (e) { msg(String(e), "mal"); }
-    finally { fuera(); }
+    const E = window.REX_ENLACE;
+    if (!E.hayPC()) return;
+    const r = await E.pasando(`💻 ${a.nombre}`, () => inv("apk_enviar", { pc: E.pc(), paquete: a.paquete }));
+    if (r) msg(`✓ «${a.nombre}» está en el PC: REX › Emuladores › Juegos de Android`, "ok");
   }
   pintar();
 })();

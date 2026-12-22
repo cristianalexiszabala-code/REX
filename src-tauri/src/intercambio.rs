@@ -176,6 +176,14 @@ pub fn listar_juego(raiz: &Path, motor: &str, web: &str) -> Vec<Archivo> {
     v
 }
 
+/// Todos los archivos de una carpeta.
+#[allow(dead_code)]
+pub fn listar_todo(raiz: &Path) -> Vec<Archivo> {
+    let mut v = vec![];
+    recorrer(raiz, raiz, &mut |r, _, m| v.push(Archivo { r, b: m.len(), m: ms(m) }));
+    v
+}
+
 /* ---------- partidas ---------- */
 
 fn es_config(r: &str) -> bool {

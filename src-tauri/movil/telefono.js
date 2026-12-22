@@ -88,6 +88,8 @@
     hoja(`<h2>${esc(j.nombre)}</h2><small>${esc(MOTOR[j.motor] || j.motor)} · ${mb(j.bytes)}</small>
       <button class="b primario ancho" data-a="jugar">▶ Jugar</button>
       ${j.motor === "unity" ? '<button class="b ancho" data-a="guia">❔ Cómo se juega con GameNative</button>' : rpg ? '<button class="b ancho" data-a="traducir">🌐 Traducir</button>' : '<p class="ayuda">La traducción en el teléfono es para RPG Maker MV/MZ y TyranoBuilder por ahora.</p>'}
+      ${j.motor === "unity" ? "" : `<div class="dos"><button class="b" data-a="partidas">🔄 Partidas con el PC</button><button class="b" data-a="llevar">💻 Enviar al PC</button>
+        <button class="b" data-a="trucos">⚡ Trucos</button><button class="b" data-a="carpeta">📁 Carpeta y ajustes</button></div>`}
       <div class="fila"><button class="b" data-a="nombre">✏️ Nombre</button><button class="b" data-a="portada">🖼 Portada</button>${j.portada ? '<button class="b" data-a="sinportada">Quitar portada</button>' : ""}</div>
       ${j.motor === "unity" ? "" : `<small>Velocidad (se nota en batería y calor)</small>
       <div class="fila">${Object.entries(MODOS).map(([k, n]) => `<button class="b${modoDe(j.id) === k ? " primario" : ""}" data-a="modo-${k}">${n}</button>`).join("")}</div>`}
@@ -98,6 +100,10 @@
       if (a === "traducir") abrirTraductor(j);
       if (a === "guia") guiaUnity(j);
       if (a === "rtp") agregarRTP();
+      if (a === "partidas") window.REX_ENLACE.partidas(j);
+      if (a === "llevar") window.REX_ENLACE.llevar(j);
+      if (a === "carpeta") window.REX_ENLACE.carpeta(j);
+      if (a === "trucos") { R.abrirPartidas({ ...j, local: true }); ir("guardados"); }
       if (a === "nombre") cambiarNombre(j);
       if (a === "portada") elegirPortada(j);
       if (a === "sinportada") { try { await inv("juego_portada", { id: j.id, datos: null }); cargar(); } catch (e) { aviso(String(e), true); } }
@@ -162,7 +168,7 @@
   });
   $("#btnImportar").onclick = async () => {
     let ruta;
-    try { ruta = await inv("plugin:dialog|open", { options: { multiple: false, directory: false, filters: [] } }); }  // .zip o .exe (Android no filtra bien por .exe; REX revisa el archivo)
+    try { ruta = await inv("plugin:dialog|open", { options: { multiple: false, directory: false, filters: [] } }); }  // .zip, .7z o .exe (Android no filtra bien por .exe; REX revisa el archivo)
     catch (e) { return aviso(String(e), true); }
     if (!ruta) return;
     importar(typeof ruta === "string" ? ruta : ruta.path);
@@ -352,7 +358,13 @@
 
   /* ---------------- visor ---------------- */
   let enJuego = null, origenJuego = "";
+  let abriendo = false;
   async function jugar(id) {
+    if (abriendo || enJuego) return; // tocar ▶ dos veces mientras se miran las partidas del PC
+    abriendo = true;
+    try { await window.REX_ENLACE?.antes(id); await abrirJuego(id); } finally { abriendo = false; }
+  }
+  async function abrirJuego(id) {
     let url;
     try { url = await inv("juego_abrir", { id }); }
     catch (e) {
@@ -369,6 +381,7 @@
     // fuera del visor. El botón atrás de Android o ✕ vuelve a REX.
     if (LOCALES.find(x => x.id === id && RGSS(x.motor))) {
       await ponerPantalla(vistaDe(id));
+      localStorage.setItem("rex.jugado", id); // al volver, REX se carga de nuevo: ahí se pasan las partidas
       location.href = url + "?modo=" + modoDe(id) + "&volver=" + encodeURIComponent(location.href.split("#")[0]);
       return;
     }
@@ -382,9 +395,14 @@
     aplicarVista(vistaDe(id));
     mostrarBotones();
   }
-  let tragarAtras = false;
+  let tragarAtras = false, saliendo = false, alSacar = null;
   async function salir() {
-    if (!enJuego) return;
+    if (!enJuego || saliendo) return;
+    saliendo = true;
+    // Se le pide al juego que entregue lo último que guardó (2 s como mucho si no contesta).
+    await new Promise(r => { alSacar = r; alJuego({ op: "sacar" }); setTimeout(r, 2000); });
+    alSacar = null; saliendo = false;
+    const jugado = enJuego;
     // Se cambia el marco por uno nuevo: libera la memoria del juego al momento y borra el historial
     // que el juego dejó dentro del marco (con él, «atrás» se quedaba dando vueltas dentro del juego).
     const viejo = $("#juegoMarco"), nuevo = viejo.cloneNode(false);
@@ -394,7 +412,7 @@
     enJuego = null;
     soltarEncendida();
     try { screen.orientation?.unlock?.(); if (document.fullscreenElement) await document.exitFullscreen(); } catch {}
-    inv("juego_cerrar").catch(() => {});
+    inv("juego_cerrar").catch(() => {}).then(() => window.REX_ENLACE?.despues(jugado));
     // Quita la entrada que puso jugar() sin que el «atrás» se lea como «atrás dentro del juego».
     if (history.state?.juego) { tragarAtras = true; history.back(); setTimeout(() => (tragarAtras = false), 800); }
     cargar();
@@ -439,9 +457,11 @@
     const d = e.data;
     if (!enJuego || e.origin !== origenJuego || !d || d.rex !== true) return;
     if (d.op === "guardar") {
-      try { await inv("juego_guardar", { id: enJuego, archivo: d.archivo, datos: d.datos }); if (d.datos) aviso("💾 Partida guardada"); }
+      try { await inv("juego_guardar", { id: enJuego, archivo: d.archivo, datos: d.datos }); if (d.datos && !d.callado) aviso("💾 Partida guardada"); }
       catch (err) { aviso("No pude guardar: " + err, true); }
     }
+    if (d.op === "partida") aviso("💾 Partida guardada");
+    if (d.op === "sacadas") alSacar?.();
     if (d.op === "salir") salir();
     if (d.op === "aviso") aviso(d.texto);
     if (d.op === "error") console.warn("[juego]", d.texto);
@@ -560,5 +580,10 @@
   });
 
   window.REX_EVENTO = (tipo, v) => { if (tipo === "vista" && v === "telefono") cargar(); };
-  cargar(); botones();
+  Object.assign(R, { locales: () => LOCALES, recargar: cargar, jugar, achicar });
+  cargar().then(() => {
+    const id = localStorage.getItem("rex.jugado"); if (!id) return;
+    localStorage.removeItem("rex.jugado"); window.REX_ENLACE?.despues(id);
+  });
+  botones();
 })();

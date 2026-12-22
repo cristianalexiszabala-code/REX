@@ -102,6 +102,8 @@ pub const PERMITIDOS: &[&str] = &[
 /// Tiempos de seguridad.
 const PIN_DURA: Duration = Duration::from_secs(5 * 60);
 const LLAVE_DURA_DIAS: u64 = 30;
+/// Aviso interno: cierra los avisos en vivo al apagar (no se manda a nadie).
+const FIN: &str = "__fin";
 const BOLETO_DURA: Duration = Duration::from_secs(60);
 
 /// Quien de verdad ejecuta los comandos (REX en el PC, o el simulador).
@@ -380,6 +382,8 @@ impl Puente {
     pub fn apagar(&self) {
         if let Some(tx) = self.apagar.lock().unwrap().take() {
             let _ = tx.send(());
+            // Los avisos en vivo no terminan nunca: sin esto, un teléfono seguía conectado con el puente apagado.
+            let _ = self.eventos.send((FIN.to_string(), Value::Null));
         }
     }
 
@@ -684,11 +688,12 @@ async fn eventos(
         return error(StatusCode::UNAUTHORIZED, "Este teléfono no está emparejado");
     }
     let rx = BroadcastStream::new(p.eventos.subscribe());
-    let flujo = rx.filter_map(|m| m.ok()).map(|(nombre, datos)| {
+    let flujo = rx.filter_map(|m| m.ok()).take_while(|(n, _)| n != FIN).map(|(nombre, datos)| {
         Ok::<_, Infallible>(Event::default().event(nombre).data(datos.to_string()))
     });
     Sse::new(flujo)
-        .keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
+        // Con nombre (no un comentario): la página lo ve y sabe que la conexión sigue viva.
+        .keep_alive(KeepAlive::new().interval(Duration::from_secs(10)).event(Event::default().event("latido").data("1")))
         .into_response()
 }
 

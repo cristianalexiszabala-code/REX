@@ -7,12 +7,15 @@
 mod abrir;
 mod apk;
 mod capa;
+mod carpeta;
+mod descargado;
 pub mod easyrpg;
 pub mod enlace;
 #[path = "../../../../src-tauri/src/intercambio.rs"]
 pub mod intercambio;
 pub mod juegos;
 mod red;
+pub mod partidas_web;
 pub mod renpy;
 pub mod rgss;
 mod traduccion;
@@ -74,6 +77,16 @@ pub fn run() {
             enlace::partidas_al_dia,
             enlace::transferencia_cancelar,
             enlace::transferencia_limpiar,
+            carpeta::carpeta_analizar,
+            carpeta::carpeta_listar,
+            carpeta::archivo_leer,
+            carpeta::archivo_guardar,
+            carpeta::archivo_imagen,
+            carpeta::archivo_original,
+            carpeta::ajustes_leer,
+            carpeta::ajustes_poner,
+            trucos::trucos_ficha,
+            trucos::trucos_ficha_guardar,
             trucos::trucos_listar,
             trucos::trucos_leer,
             trucos::trucos_guardar,

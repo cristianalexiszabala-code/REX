@@ -21,6 +21,8 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 const SHIM: &str = include_str!("../recursos/rex-shim.js");
 const FIN: &str = include_str!("../recursos/rex-fin.js");
 const MENU: &str = include_str!("../recursos/REX_Menu.js");
+const PARTIDAS: &str = include_str!("../recursos/rex-partidas.js");
+const ENTRAR: &str = include_str!("../recursos/entrar.html");
 /// Botones táctiles configurables (hechos por el hilo de diseño).
 const MANDO: &str = include_str!("../recursos/rex-mando.js");
 
@@ -201,6 +203,11 @@ fn importar_zip<R: Runtime>(app: &AppHandle<R>, ruta: &str, unity: bool) -> Resu
         std::io::copy(&mut origen, &mut f).map_err(|e| e.to_string())?;
         fs::File::open(&temporal).map_err(|e| e.to_string())?
     };
+    let mut archivo = archivo;
+    if let Some(r) = crate::descargado::importar(app, &dir, &mut archivo, ruta) {
+        let _ = fs::remove_file(&temporal);
+        return r;
+    }
     let r = descomprimir_en(&dir, crate::unity::carpeta_publica().as_deref(), unity, archivo, ruta, |a| {
         let _ = app.emit("importar-avance", a);
     });
@@ -630,7 +637,9 @@ pub fn juego_abrir(app: AppHandle, estado: tauri::State<'_, Abierto>, id: String
         servido.modulo = Some(dir_m);
     }
     *estado.0.lock().unwrap() = Some(servido);
-    Ok(format!("{}/{}/index.html", base_url(), j.id))
+    // Los motores que guardan dentro del navegador pasan antes por entrar.html (pone al día las partidas).
+    let pagina = if matches!(j.motor.as_str(), "rpgmaker-2k" | "renpy") { "__rex/entrar.html" } else { "index.html" };
+    Ok(format!("{}/{}/{pagina}", base_url(), j.id))
 }
 
 /// Suelta el juego (libera su índice de memoria).
@@ -643,6 +652,12 @@ pub fn juego_cerrar(estado: tauri::State<'_, Abierto>) {
 #[tauri::command]
 pub fn juego_guardar(app: AppHandle, id: String, archivo: String, datos: Option<String>) -> Result<(), String> {
     let j = leer_meta(&dir_juegos(&app)?, &id)?;
+    if j.motor == "tyrano" {
+        return match datos {
+            Some(d) => crate::intercambio::poner_partida(Path::new(&j.web), "tyrano", &archivo, d.as_bytes(), 0).map(|_| ()),
+            None => Ok(()),
+        };
+    }
     let valido = archivo.len() < 64
         && archivo.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
         && (archivo.ends_with(".rpgsave") || archivo.ends_with(".rmmzsave"))
@@ -697,13 +712,15 @@ pub struct JuegoServido {
     modulo: Option<PathBuf>,
     /// RPG Maker XP/VX/VX Ace (mkxp-z): el juego empaquetado y su RTP.
     xp: Option<Xp>,
+    /// Partida que está llegando por trozos desde rex-partidas.js.
+    llegando: Vec<u8>,
     /// nombre en minúsculas → ruta real (se llena la primera vez que un archivo no aparece).
     indice: Option<HashMap<String, PathBuf>>,
 }
 
 impl JuegoServido {
     fn nuevo(j: &JuegoLocal) -> Self {
-        Self { id: j.id.clone(), web: PathBuf::from(&j.web), motor: j.motor.clone(), modulo: None, xp: None, indice: None }
+        Self { id: j.id.clone(), web: PathBuf::from(&j.web), motor: j.motor.clone(), modulo: None, xp: None, llegando: vec![], indice: None }
     }
 
     /// Windows no distingue mayúsculas y Android sí: muchos juegos piden "Actor1.png" y el archivo es "actor1.png".
@@ -734,6 +751,14 @@ impl JuegoServido {
 
     fn partidas(&self) -> serde_json::Value {
         let mut m = serde_json::Map::new();
+        if self.motor == "tyrano" {
+            for p in crate::intercambio::partidas(&self.web, "tyrano") {
+                if let Ok(t) = fs::read_to_string(self.web.join(&p.r)) {
+                    m.insert(p.r, t.into());
+                }
+            }
+            return m.into();
+        }
         if let Ok(rd) = fs::read_dir(self.web.join("save")) {
             for e in rd.flatten() {
                 let n = e.file_name().to_string_lossy().to_string();
@@ -889,8 +914,28 @@ fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<V
             } else {
                 String::new()
             };
-            let datos = format!("window.REX_JUEGO={};window.REX_PARTIDAS={};\n{extra}{SHIM}", serde_json::json!({"id": j.id, "motor": j.motor}), j.partidas());
+            let datos = format!("window.REX_JUEGO={};window.REX_PARTIDAS={};\n{extra}{SHIM}\n{PARTIDAS}\nREXPartidas.vigilar();", crate::partidas_web::datos(&j.id, &j.motor, &j.web), j.partidas());
             return respuesta(StatusCode::OK, tipo("x.js"), datos.into_bytes());
+        }
+        "__rex/entrar.html" => return respuesta(StatusCode::OK, tipo("x.html"), ENTRAR.as_bytes().to_vec()),
+        "__rex/datos.js" => return respuesta(StatusCode::OK, tipo("x.js"), format!("window.REX_JUEGO={};", crate::partidas_web::datos(&j.id, &j.motor, &j.web)).into_bytes()),
+        "__rex/partidas.js" => return respuesta(StatusCode::OK, tipo("x.js"), PARTIDAS.as_bytes().to_vec()),
+        "__rex/partidas.json" => {
+            let v = serde_json::to_vec(&crate::partidas_web::guardado(&j.web, &j.motor)).unwrap_or_default();
+            return respuesta(StatusCode::OK, tipo("x.json"), v);
+        }
+        x if x.starts_with("__rex/partida/") => {
+            let r = &x["__rex/partida/".len()..];
+            return match crate::partidas_web::leer(&j.web, &j.motor, r) {
+                Some(b) => respuesta(StatusCode::OK, tipo("x.bin"), b),
+                None => respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]),
+            };
+        }
+        x if x.starts_with("__rex/poner/") => {
+            return match crate::partidas_web::poner(&x["__rex/poner/".len()..], &mut j.llegando, &j.web, &j.motor) {
+                Ok(()) => respuesta(StatusCode::OK, "text/plain", vec![]),
+                Err(e) => respuesta(StatusCode::BAD_REQUEST, "text/plain; charset=utf-8", e.into_bytes()),
+            };
         }
         "__rex/mando.js" => return respuesta(StatusCode::OK, tipo("x.js"), MANDO.as_bytes().to_vec()),
         "__rex/fin.js" => return respuesta(StatusCode::OK, tipo("x.js"), FIN.as_bytes().to_vec()),
@@ -947,8 +992,9 @@ fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<V
             return respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]);
         }
         if rel == "index.html" {
-            let html = fs::read_to_string(&p).unwrap_or_default();
-            return respuesta(StatusCode::OK, tipo(rel), inyectar(&html, &j.id, &j.motor).into_bytes());
+            // La página va dentro de REX (no la del módulo ya bajado): así se arregla sin bajar 45 MB otra vez.
+            let html = include_str!("../../../modulos/mkxpz/index.html");
+            return respuesta(StatusCode::OK, tipo(rel), inyectar(html, &j.id, &j.motor).into_bytes());
         }
         drop(g);
         return servir_archivo(&p, rel, req);

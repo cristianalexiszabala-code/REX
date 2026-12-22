@@ -21,6 +21,11 @@ fn main() {
             let archivo_rtp = a.next().map(std::path::PathBuf::from);
             Abierto::con_xp(&j, m.into(), rex_movil_lib::juegos::Xp { paquete, rtp, archivo_rtp })
         }
+        Some(m) if j.motor == "renpy" => {
+            let web = std::path::Path::new(&j.web);
+            rex_movil_lib::renpy::preparar(web, &std::path::Path::new(&m).join("motor"), |_, _| {}).unwrap();
+            Abierto::con_modulo(&j, m.into())
+        }
         Some(m) => Abierto::con_modulo(&j, m.into()),
         None => Abierto::con(&j),
     };

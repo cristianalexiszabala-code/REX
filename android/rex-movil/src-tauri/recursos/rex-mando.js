@@ -87,6 +87,7 @@ const CSS = `
   box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 4px 14px rgba(0,0,0,.35);transition:transform .08s,box-shadow .12s,background .12s,opacity .35s}
 .rxmd-b.pildora{border-radius:999px}.rxmd-b.cuadro{border-radius:28%}
 .rxmd-b.on{transform:translate(-50%,-50%) scale(.9);background:color-mix(in srgb,var(--c1) 55%,transparent);box-shadow:var(--brillo),inset 0 0 12px rgba(255,255,255,.25)}
+.rxmd-b.fija{outline:2px solid var(--c1);outline-offset:3px}
 /* cruceta */
 .rxmd-cruz{position:absolute}
 .rxmd-cruz i{position:absolute;background:var(--fondo);border:2px solid var(--borde);box-shadow:inset 0 2px 0 rgba(255,255,255,.1),0 4px 14px rgba(0,0,0,.3);transition:background .1s,box-shadow .1s}
@@ -230,21 +231,35 @@ function dibujar() {
     else { el = h("div", "rxmd-c rxmd-b " + (c.forma || "circulo"), esc(c.txt || "")); el.style.fontSize = Math.round(s * (c.forma === "pildora" ? .26 : .34)) + "px"; }
     const ancho = s * k;
     el.style.width = ancho + "px"; el.style.height = s + "px"; el.style.left = x + "%"; el.style.top = c.y + "%";
-    el.dataset.id = c.id; c._el = el; capa.append(el);
-    conectar(el, c);
+    el.dataset.id = c.id; c._el = el;
+    let zona = null;
+    if (cfg.flotante && !editando && c.tipo !== "boton" && !capa.querySelector(".rxmd-zona")) {
+      zona = h("div", "rxmd-zona"); zona.style.cssText = `position:absolute;pointer-events:auto;touch-action:none;width:44%;height:62%;bottom:0;${x < 50 ? "left" : "right"}:0`;
+      capa.prepend(zona); // debajo de los botones
+    }
+    capa.append(el);
+    conectar(el, c, zona);
   });
 }
 
 /* ---------- toques (varios dedos a la vez) ---------- */
 const DIR = { u: "arriba", d: "abajo", l: "izquierda", r: "derecha" };
-function direcciones(dx, dy, zonaMuerta) {
+// Los RPG caminan en 4 direcciones: una diagonal sin querer hace que el personaje gire a tirones.
+const cuatro = () => cfg.dir4 ?? /^rpgmaker/i.test(J.motor || "");
+function direcciones(dx, dy, zonaMuerta, antes) {
   const r = Math.hypot(dx, dy); if (r < zonaMuerta) return [];
+  if (cuatro()) {
+    // Cerca de la diagonal se queda con el eje que ya tenía: así no salta de uno a otro.
+    const enY = antes?.some(k => k === "arriba" || k === "abajo"), enX = antes?.length && !enY;
+    const vertical = Math.abs(dy) * (enX ? .75 : enY ? 1.33 : 1) > Math.abs(dx);
+    return [vertical ? (dy < 0 ? "arriba" : "abajo") : (dx < 0 ? "izquierda" : "derecha")];
+  }
   const a = Math.atan2(dy, dx) * 180 / Math.PI, out = [];   // 8 direcciones
   if (a > -157.5 && a < -22.5) out.push("arriba"); if (a > 22.5 && a < 157.5) out.push("abajo");
   if (a > 112.5 || a < -112.5) out.push("izquierda"); if (a > -67.5 && a < 67.5) out.push("derecha");
   return out;
 }
-function conectar(el, c) {
+function conectar(el, c, zona) {
   const activos = new Map();   // pointerId -> teclas
   const poner = (id, teclas) => {
     const antes = activos.get(id) || [];
@@ -258,21 +273,41 @@ function conectar(el, c) {
   };
   const leer = e => {
     const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, dx = e.clientX - cx, dy = e.clientY - cy;
-    if (c.tipo === "cruceta") return direcciones(dx, dy, r.width * .12);
+    if (c.tipo === "cruceta") return direcciones(dx, dy, r.width * .12, activos.get(e.pointerId));
     if (c.tipo === "palanca") {
       const max = r.width * .32, d = Math.min(1, Math.hypot(dx, dy) / max), a = Math.atan2(dy, dx);
       el.querySelector("u").style.transform = `translate(${Math.cos(a) * d * max}px,${Math.sin(a) * d * max}px)`;
-      return direcciones(dx, dy, r.width * .14);
+      return direcciones(dx, dy, r.width * .14, activos.get(e.pointerId));
     }
     return [c.k];
   };
+  // Turbo: pulsa y suelta sola (pasar diálogos, pelear). Fijo: un toque la deja pulsada, otro la suelta.
+  let turbo = 0, fija = false;
+  const pararTurbo = () => { clearInterval(turbo); turbo = 0; };
   el.addEventListener("pointerdown", e => {
     if (editando) return empezarArrastre(e, c, el);
     e.preventDefault(); el.setPointerCapture?.(e.pointerId); despierto();
+    if (c.modo === "fijo" && c.tipo === "boton") { fija = !fija; poner("fija", fija ? [c.k] : []); el.classList.toggle("fija", fija); return vibrar(fija ? 18 : 8); }
     poner(e.pointerId, leer(e));
+    if (c.modo === "turbo" && c.tipo === "boton" && !turbo) turbo = setInterval(() => {
+      if (!el.isConnected || document.hidden || !activos.get(e.pointerId)?.length) return pararTurbo();
+      tecla(c.k, "keyup"); setTimeout(() => presionadas.has(c.k) && tecla(c.k, "keydown"), 60);
+    }, 140);
   });
+  if (zona) {
+    // Palanca flotante: aparece centrada donde cae el dedo y vuelve a su sitio al soltar.
+    zona.addEventListener("pointerdown", e => {
+      if (activos.size) return;
+      e.preventDefault(); zona.setPointerCapture?.(e.pointerId); despierto();
+      const r = raiz.getBoundingClientRect(); el.style.left = e.clientX - r.left + "px"; el.style.top = e.clientY - r.top + "px";
+      poner(e.pointerId, []);
+    });
+    zona.addEventListener("pointermove", e => activos.has(e.pointerId) && poner(e.pointerId, leer(e)));
+    ["pointerup", "pointercancel", "lostpointercapture"].forEach(t => zona.addEventListener(t, e => { if (!activos.has(e.pointerId)) return; fin(e); el.style.left = casa[0]; el.style.top = casa[1]; }));
+  }
+  const casa = [el.style.left, el.style.top];
   el.addEventListener("pointermove", e => { if (editando || !activos.has(e.pointerId)) return; if (c.tipo !== "boton") poner(e.pointerId, leer(e)); });
-  const fin = e => { if (!activos.has(e.pointerId)) return; poner(e.pointerId, []); activos.delete(e.pointerId); pintar();
+  const fin = e => { if (!activos.has(e.pointerId)) return; poner(e.pointerId, []); activos.delete(e.pointerId); pararTurbo(); pintar();
     if (c.tipo === "palanca") el.querySelector("u").style.transform = ""; };
   ["pointerup", "pointercancel", "lostpointercapture"].forEach(t => el.addEventListener(t, fin));
   el.addEventListener("contextmenu", e => e.preventDefault());
@@ -313,6 +348,8 @@ function abrirMenu() {
       <div class="rxmd-estilos">${ESTILOS.map(([id, n]) => `<button data-est="${id}" aria-pressed="${id === cfg.estilo}" style="--m:${MUESTRA[id][0]};--mb:${MUESTRA[id][1]}"><i></i>${n}</button>`).join("")}</div>
       <label>Transparencia <input type="range" min="15" max="100" value="${Math.round(cfg.opacidad * 100)}" data-r="op"></label>
       <label>Tamaño de todo <input type="range" min="60" max="160" value="${Math.round(cfg.escala * 100)}" data-r="esc"></label>
+      <label>Solo 4 direcciones (camina derecho) <input type="checkbox" data-c="dir4" ${cuatro() ? "checked" : ""}></label>
+      <label>Cruceta donde pongas el dedo <input type="checkbox" data-c="flotante" ${cfg.flotante ? "checked" : ""}></label>
       <label>Vibrar al tocar <input type="checkbox" data-c="vibrar" ${cfg.vibrar ? "checked" : ""}></label>
       <label>Aclarar si no los tocas <input type="checkbox" data-c="aclarar" ${cfg.aclarar ? "checked" : ""}></label>
       <label>Esconder con mando o teclado físico <input type="checkbox" data-c="esconderFisico" ${cfg.esconderFisico ? "checked" : ""}></label>
@@ -326,7 +363,7 @@ function abrirMenu() {
     else if (m) { cerrarMenu(); if (m.dataset.m === "editar") editar(); else if (m.dataset.m === "tec") teclado(); else { raiz.classList.toggle("oculto"); } }
   });
   menuEl.addEventListener("input", e => { const r = e.target.dataset.r; if (r === "op") { cfg.opacidad = e.target.value / 100; aplicarEstilo(); } if (r === "esc") { cfg.escala = e.target.value / 100; dibujar(); } guardar(); });
-  menuEl.addEventListener("change", e => { const k = e.target.dataset.c; if (k) { cfg[k] = e.target.checked; guardar(); if (k === "zurdo") dibujar(); despierto(); } });
+  menuEl.addEventListener("change", e => { const k = e.target.dataset.c; if (k) { cfg[k] = e.target.checked; guardar(); if (k === "zurdo" || k === "flotante") dibujar(); despierto(); } });
 }
 
 /* ---------- editar ---------- */
@@ -389,7 +426,8 @@ function seleccionar(c) {
     <label>Tamaño <input type="range" min="32" max="230" value="${c.t}" data-p="t"></label>
     ${esBoton ? `<div class="fila"><input type="text" maxlength="8" value="${esc(c.txt)}" data-p="txt" placeholder="Texto" style="width:90px">
       <select data-p="k">${Object.keys(NOMBRE_TECLA).filter(k => !["arriba", "abajo", "izquierda", "derecha"].includes(k)).map(k => `<option value="${k}" ${k === c.k ? "selected" : ""}>${NOMBRE_TECLA[k]}</option>`).join("")}</select></div>
-      <div class="fila">${["circulo", "pildora", "cuadro"].map(f => `<button data-f="${f}" aria-pressed="${c.forma === f}">${{ circulo: "● Redondo", pildora: "▬ Alargado", cuadro: "■ Cuadrado" }[f]}</button>`).join("")}</div>`
+      <div class="fila">${["circulo", "pildora", "cuadro"].map(f => `<button data-f="${f}" aria-pressed="${c.forma === f}">${{ circulo: "● Redondo", pildora: "▬ Alargado", cuadro: "■ Cuadrado" }[f]}</button>`).join("")}</div>
+      <div class="fila">${[["", "Normal"], ["fijo", "Queda pulsado"], ["turbo", "Turbo"]].map(([k, n]) => `<button data-modo="${k}" aria-pressed="${(c.modo || "") === k}">${n}</button>`).join("")}</div>`
       : `<div class="fila"><button data-cambio>${c.tipo === "cruceta" ? "Cambiar a palanca" : "Cambiar a cruceta"}</button></div>`}
     <div class="fila"><button data-borrar style="color:#ff8a8a">Quitar</button></div>`;
   raiz.append(propEd);
@@ -398,6 +436,8 @@ function seleccionar(c) {
   propEd.addEventListener("click", e => {
     const f = e.target.closest("[data-f]");
     if (f) { c.forma = f.dataset.f; redibujarUno(c); seleccionar(c); }
+    const m = e.target.closest("[data-modo]");
+    if (m) { c.modo = m.dataset.modo; seleccionar(c); }
     if (e.target.closest("[data-cambio]")) { c.tipo = c.tipo === "cruceta" ? "palanca" : "cruceta"; redibujarUno(c); seleccionar(c); }
     if (e.target.closest("[data-borrar]")) { const l = perfil(); l.splice(l.indexOf(c), 1); dibujar(); seleccionar(null); }
   });
@@ -451,7 +491,7 @@ root.RexMando = {
   perfiles: () => Object.keys(cfg.perfiles), estilo(id) { montar(); if (id) { cfg.estilo = id; aplicarEstilo(); guardar(); } return cfg.estilo; },
   exportar: () => JSON.stringify(cfg, (k, v) => k === "_el" ? undefined : v),
   importar(j) { try { const o = typeof j === "string" ? JSON.parse(j) : j; Object.assign(cfg, o); guardar(); if (raiz) { aplicarEstilo(); dibujar(); } return true; } catch (e) { return false; } },
-  ESTILOS, TECLAS, version: "1.1.0"
+  ESTILOS, TECLAS, version: "1.2.0"
 };
 /* ---------- mando físico (Bluetooth/USB) ---------- */
 // RPG Maker MV/MZ leen el mando solos. EasyRPG, mkxp-z, Tyrano y juegos HTML no siempre:

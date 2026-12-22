@@ -190,6 +190,36 @@
     try { alert(await inv("streaming_aprobar_pin", { si })); } catch (x) { if (si) alert(String(x)); }
   });
 
+  // Un celular quiere mandar un juego: SIEMPRE se pregunta. Si nadie contesta en 90 s, la ventana se va sola.
+  const peso = b => b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(b / 1e6)) + " MB";
+  let cerrarPide = null;
+  window.__TAURI__?.event?.listen("puente-pide-juego", ({ payload: p }) => {
+    cerrarPide?.();
+    const f = document.createElement("div");
+    f.className = "rxd-fondo"; f.setAttribute("data-no-traducir", "");
+    f.innerHTML = `<div class="rxd-caja" role="dialog" aria-modal="true" aria-labelledby="rextJt">
+      <h3 id="rextJt">📱 Tu celular quiere enviarte «${esc(p.nombre)}»</h3>
+      <p>${peso(p.bytes)}. Se guardará en:\n${esc(p.carpeta)}</p>
+      <div class="rxd-bot"><button class="no">No</button><button class="si">Recibir</button></div></div>`;
+    const cerrar = cerrarPide = () => { cerrarPide = null; document.removeEventListener("keydown", tecla, true); f.remove(); };
+    const di = si => { inv("puente_juego_responder", { turno: p.turno, si }).catch(() => {}); cerrar(); };
+    const tecla = e => { if (e.key === "Escape") { e.preventDefault(); di(false); } };
+    f.querySelector(".no").onclick = () => di(false); f.querySelector(".si").onclick = () => di(true);
+    document.addEventListener("keydown", tecla, true);
+    document.body.appendChild(f); f.querySelector(".si").focus();
+  });
+  window.__TAURI__?.event?.listen("puente-pide-juego-fin", () => cerrarPide?.());
+  window.__TAURI__?.event?.listen("puente-llego-juego", ({ payload: p }) => {
+    window.cargarBiblioteca?.();
+    window.aviso?.(`📱 «${p.nombre}» llegó del celular y ya está en tu biblioteca`);
+    if (p.aviso) alert(p.aviso);
+  });
+  // Botón «Enviar al celular» de la ficha del juego.
+  async function enviar(id) {
+    try { alert("📲 " + await inv("puente_ofrecer_juego", { id })); } catch (e) { alert(String(e)); }
+  }
+  document.addEventListener("click", e => { if (e.target.closest("#detCelular") && typeof abierto !== "undefined" && abierto) enviar(abierto); });
+
   // Moonlight esperando el PIN: REX lo pide solo, en cualquier pantalla. Antes solo se veía en
   // Ajustes › Teléfono, y desde la app del celular había que salir de Moonlight: Moonlight dejaba
   // de esperar, Sunshine «aceptaba» y luego fallaba, y al reintentar el PIN ya no entraba.
@@ -251,5 +281,5 @@
 
   if (window.__TAURI__ && localStorage.getItem("rex.mandoCel") === "1") inv("mando_permitir", { si: true }).catch(() => {});
 
-  window.RexTelefono = { montar };
+  window.RexTelefono = { montar, enviar };
 })();
