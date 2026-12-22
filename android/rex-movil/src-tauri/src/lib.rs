@@ -12,6 +12,7 @@ mod red;
 pub mod renpy;
 pub mod rgss;
 mod traduccion;
+mod unity;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -55,6 +56,7 @@ pub fn run() {
             juegos::juego_abrir,
             juegos::juego_cerrar,
             juegos::juego_guardar,
+            unity::unity_telefono,
             traduccion::traduccion_analizar,
             traduccion::traduccion_probar,
             traduccion::traduccion_iniciar,
