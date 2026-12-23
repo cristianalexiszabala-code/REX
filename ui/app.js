@@ -27,8 +27,10 @@ function moverIndicador() {
   if (act) $(".nav-indicador").style.transform = `translateY(${act.offsetTop}px)`;
 }
 function ir(pag) {
+  pag = window.RexLateral?.destino(pag) ?? pag;
   $$(".nav-item").forEach(b => b.classList.toggle("activo", b.dataset.pag === pag));
   $$(".pagina").forEach(p => p.classList.toggle("visible", p.id === "pag-" + pag));
+  window.RexLateral?.alCambiar(pag);
   moverIndicador();
   requestAnimationFrame(moverSegmento);
 }
@@ -140,6 +142,7 @@ if (TAURI) {
   ev.listen("tauri://drag-drop", e => {
     zona.classList.remove("encima");
     const ruta = e.payload.paths && e.payload.paths[0];
+    if (e.payload.paths?.length > 1 && window.RexParaTi) return RexParaTi.soltar(e.payload.paths);
     if (ruta) { ir("motores"); analizar(ruta); }
   });
 }
@@ -155,8 +158,12 @@ function tapa(j) {
 const iniciales = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join("").toUpperCase();
 const tiempo = m => m < 1 ? "sin jugar" : m < 60 ? `${m} min jugados` : `${(m / 60).toFixed(1).replace(".", ",")} h jugadas`;
 async function cargarBiblioteca() {
+  // Mientras se lee el disco, los juegos de la última vez (sin portadas pegadas: pesan demasiado).
+  const cache = !JUEGOS.length && TAURI && localStorage.getItem("rex.bib");
+  if (cache) try { JUEGOS = JSON.parse(cache); pintarBiblioteca(); pintarInicio(); } catch (e) { JUEGOS = []; }
   try { JUEGOS = await invoke("biblioteca_listar"); } catch (e) { JUEGOS = []; if (TAURI) aviso(String(e), "var(--bad)"); }
   pintarBiblioteca(); pintarInicio();
+  if (TAURI) try { localStorage.setItem("rex.bib", JSON.stringify(JUEGOS.map(j => /^data:/.test(j.portada || "") ? { ...j, portada: null } : j))); } catch (e) { localStorage.removeItem("rex.bib"); }
   setTimeout(achicarPortadas, 3000);
   setTimeout(revisarJuegos, 1500);
 }
@@ -168,7 +175,7 @@ async function revisarJuegos() {
   try {
     PERDIDAS = Object.fromEntries((await invoke("traduccion_revisar", { carpetas: JUEGOS.map(j => j.carpeta) })).map(r => [r.carpeta, r]));
     const n = Object.keys(PERDIDAS).length;
-    if (n && !avisoPerdidas) { avisoPerdidas = true; aviso(n === 1 ? "Un juego se actualizó y perdió su traducción. Ábrelo en la Biblioteca para volver a ponerla." : `${n} juegos se actualizaron y perdieron su traducción. Ábrelos en la Biblioteca para volver a ponerla.`, "var(--warn)"); }
+    if (n && !avisoPerdidas) { avisoPerdidas = true; aviso(n === 1 ? "Un juego se actualizó y perdió su traducción. Ábrelo en Juegos para volver a ponerla." : `${n} juegos se actualizaron y perdieron su traducción. Ábrelos en la Biblioteca para volver a ponerla.`, "var(--warn)"); }
     if (n) pintarBiblioteca();
   } catch (e) {}
   if (identificando) return;
@@ -273,11 +280,10 @@ function abrirDetalle(id) {
   $("#detJugar").disabled = jugando.has(id); $("#detJugar").textContent = jugando.has(id) ? "● Jugando…" : "▶ Jugar";
   $("#detDiario").hidden = true;
   $("#detalle").hidden = false;
+  window.RexLateral?.abierto(j);
 }
 const cerrarDetalle = () => { $("#detalle").hidden = true; abierto = null; };
 $("#detCerrar").onclick = cerrarDetalle;
-$("#detalle").onclick = e => { if (e.target.id === "detalle") cerrarDetalle(); };
-document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#detalle").hidden) cerrarDetalle(); });
 window.editarJuego = editarJuego;
 async function editarJuego(id, cambios) {
   try {
@@ -312,11 +318,15 @@ async function jugar(id) {
   const j = JUEGOS.find(x => x.id === id);
   // v0.36: si aceptas, el ayudante de administrador cierra también los de segundo plano de Windows.
   // v10 #1: lista con casillas (modulos/rex-cerrar.js); devuelve qué programas de fondo marcaste.
-  const elegido = j?.acelerador === "extremo" && !jugando.size ? await window.cerrarOtrasApps("Modo Extremo: marca lo que quieres cerrar para que la RAM y la potencia vayan al juego.", true, id) : null;
+  // v0.39: Potencia máxima = Extremo + extras que el usuario marca (modulos/rex-potencia.js).
+  const extremo = j?.acelerador === "extremo" || j?.acelerador === "potencia";
+  const extras = j?.acelerador === "potencia" ? await window.elegirPotencia?.(id) : null;
+  if (j?.acelerador === "potencia" && !extras) return; // canceló
+  const elegido = extremo && !jugando.size ? await window.cerrarOtrasApps("Modo Extremo: marca lo que quieres cerrar para que la RAM y la potencia vayan al juego.", true, id) : null;
   const cerrarFondo = !!elegido;
   try {
     jugando.add(id); // antes de abrir: si el juego se cierra enseguida, el aviso de cierre no se pierde
-    const diario = await invoke("juego_lanzar", { id, cerrarFondo, fondoElegidos: elegido?.fondo ?? null, forzar: elegido?.forzar ?? null });
+    const diario = await invoke("juego_lanzar", { id, cerrarFondo, fondoElegidos: elegido?.fondo ?? null, forzar: elegido?.forzar ?? null, extras });
     pintarBiblioteca();
     aviso(`▶ ${j.nombre} abierto (${j.acelerador})`);
     window.REX_EVENTO?.("juego-abierto", { juego: j });
@@ -351,8 +361,6 @@ $("#detQuitar").onclick = async () => {
   try { await invoke("biblioteca_quitar", { id: j.id }); cerrarDetalle(); aviso("Quitado de la biblioteca"); cargarBiblioteca(); }
   catch (e) { aviso(String(e), "var(--bad)"); }
 };
-$("#detTraducir").onclick = () => { const j = JUEGOS.find(x => x.id === abierto); cerrarDetalle(); if (j) traducirJuego(j.carpeta); else ir("traducir"); };
-$("#detCheats").onclick = () => { const j = JUEGOS.find(x => x.id === abierto); cerrarDetalle(); if (j) cheatsJuego(j.carpeta); else ir("guardados"); };
 async function elegirCarpeta(titulo) {
   if (!TAURI) { aviso("Modo demostración: abre REX con «npm run dev».", "var(--warn)"); return null; }
   return TAURI.dialog.open({ directory: true, title: titulo });
@@ -421,7 +429,7 @@ function moverMarca(caja) {
 }
 function moverSegmento() { $$(".segmentos").forEach(moverMarca); }
 function elegirProv(p) {
-  prov = p; TR_PREF.prov = p; guardarTrPref();
+  prov = p; TR_PREF.prov = p; guardarTrPref(); window.RexLateral?.modo(p);
   const c = PROV[p];
   $$("#proveedores button").forEach(x => x.classList.toggle("activo", x.dataset.p === p)); moverSegmento();
   $("#ayudaProv").textContent = c.ayuda;
@@ -659,8 +667,9 @@ async function cargarPartidas(elegir) {
   try {
     const l = await invoke("cheats_listar", { carpeta: chCarpeta });
     chPaquete = l.tipo;
-    $("#chMotor").innerHTML = `<span class="etiqueta e-ok">${esc(l.motor)}</span> ${l.familia === "unity" && l.motor.startsWith("Unity") ? "editor de guardados Unity" : l.tipo === "ficha" ? "perfil del juego listo" : "paquete de cheats listo"}<br><small>${esc(l.carpeta)}</small>`
-      + (l.familia === "unity" ? `<br><button class="boton sec mini2" id="chUnityVivo" style="margin-top:6px" title="Cheats de Unity por memoria: buscar campos del juego, dinero, vida…">🎮 Cheats Unity en vivo</button>` : "");
+    $("#chMotor").innerHTML = `<span class="etiqueta e-ok">${esc(l.motor)}</span> ${l.familia && !["otro", "rpgmv"].includes(l.familia) && l.tipo === "ficha" ? "editor de guardados " + esc(l.motor.split(" · ")[0]) : l.tipo === "ficha" ? "perfil del juego listo" : "paquete de cheats listo"}<br><small>${esc(l.carpeta)}</small>`
+      + (l.familia === "unity" ? `<br><button class="boton sec mini2" id="chUnityVivo" style="margin-top:6px" title="Cheats de Unity por memoria: buscar campos del juego, dinero, vida…">🎮 Cheats Unity en vivo</button>`
+        : l.familia && l.familia !== "otro" && l.familia !== "rpgmv" ? `<br><button class="boton sec mini2" id="chUnityVivo" style="margin-top:6px" title="Cheats por memoria con el juego abierto: dinero, vida…">🎮 Cheats en vivo</button>` : "");
     if ($("#chUnityVivo")) $("#chUnityVivo").onclick = () => window.abrirTrucosMemoria?.();
     caja.innerHTML = l.guardados.map((g, i) => `<button class="partida" data-a="${esc(g.archivo)}" style="animation-delay:${i * .04}s">
       <b>${esc(g.titulo)}</b><small>${fechaCorta(g.fecha)} · ${(g.tam / 1024).toFixed(0)} KB${g.copias ? " · tiene copias" : ""}</small></button>`).join("")
@@ -784,7 +793,8 @@ $("#chDescartar").onclick = () => { chEd = clonar(chOrig); pintarCheats(); $("#c
 const AB_PARTIDA = { texto: "Lo mejor es cerrarlo. Si guardas igual, vuelve a la pantalla de título y carga la partida para ver los cambios; si el juego guarda antes, se pierden (puedes repetirlos).", si: "Guardar igual" };
 $("#chGuardar").onclick = async () => {
   const p = pendientes(); if (!p.length) return;
-  if (!await confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nREX hará una copia de la partida y podrás deshacerlo.`) || !await RexDialogo.juegoCerrado(chCarpeta, AB_PARTIDA)) return;
+  if (window.RexAjustes?.v?.["ch.confirmar"] !== false && !await confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nREX hará una copia de la partida y podrás deshacerlo.`)) return;
+  if (!await RexDialogo.juegoCerrado(chCarpeta, AB_PARTIDA)) return;
   const cambios = {
     oro: chEd.oro !== chOrig.oro ? chEd.oro : null,
     objetos: chEd.objetos.filter((o, i) => o.cantidad !== chOrig.objetos[i].cantidad),
@@ -865,7 +875,8 @@ const fiDiff = () => $("#fiDiff").innerHTML = fiPendientes().map(([t, a, b]) => 
 $("#fiDescartar").onclick = () => { fiEd = clonar(fiOrig); $("#fiDiff").hidden = true; pintarFicha(); };
 $("#fiGuardar").onclick = async () => {
   const p = fiPendientes(); if (!p.length) return;
-  if (!await confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nREX hará una copia y podrás deshacerlo.`) || !await RexDialogo.juegoCerrado(chCarpeta, AB_PARTIDA)) return;
+  if (window.RexAjustes?.v?.["ch.confirmar"] !== false && !await confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nREX hará una copia y podrás deshacerlo.`)) return;
+  if (!await RexDialogo.juegoCerrado(chCarpeta, AB_PARTIDA)) return;
   try {
     const r = await invoke("cheats_ficha_guardar", { carpeta: chCarpeta, archivo: chArchivo, cambios: Object.fromEntries(p.map(x => [x[3], x[2]])) });
     aviso(`💾 Guardado: ${r.cambios.length} cambio(s). Copia: ${r.copia}`); if (r.aviso) aviso("⚠ " + r.aviso, "var(--warn, #f5b14c)"); window.REX_EVENTO?.("cheat-guardado", r); fiEd = fiOrig = null; await cargarPartidas(chArchivo);
@@ -909,7 +920,7 @@ $("#fiDeshacer").onclick = async () => {
 };
 
 /* ---------- paleta Ctrl+K ---------- */
-const COMANDOS = [["Ir a Inicio", () => ir("inicio")], ["Biblioteca de juegos", () => ir("biblioteca")],
+const COMANDOS = [["Ir a Inicio", () => ir("inicio")], ["Juegos", () => ir("biblioteca")],
   ["Agregar juego a la biblioteca", () => { ir("biblioteca"); $("#bibAgregar").click(); }], ["Buscar juegos en una carpeta", () => { ir("biblioteca"); $("#bibEscanear").click(); }], ["Abrir juego (elegir carpeta)", () => { ir("motores"); $("#zona").click(); }],
   ["Comprobar Ollama", () => { ir("inicio"); comprobarOllama(); }], ["Traducir", () => ir("traducir")], ["Guardados y cheats", () => ir("guardados")],
   ["Estilo Neón", () => tema("neon")], ["Estilo Pop", () => tema("pop")], ["Estilo Suave", () => tema("suave")],

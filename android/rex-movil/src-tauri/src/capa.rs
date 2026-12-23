@@ -71,7 +71,7 @@ pub fn capa_cerrar() -> Result<(), String> {
 }
 
 #[cfg(target_os = "android")]
-mod android {
+pub(crate) mod android {
     use jni::objects::{JObject, JValue};
     use jni::{JNIEnv, JavaVM};
 

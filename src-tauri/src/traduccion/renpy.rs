@@ -40,17 +40,35 @@ pub fn detectar(carpeta: &Path) -> Option<Juego> {
     (game.is_dir() && (raiz.join("renpy").is_dir() || tiene_scripts(&game))).then_some(Juego { game })
 }
 
+/// Cadena de Ren'Py entre comillas dobles o simples (con escapes).
+macro_rules! cadena {
+    () => {
+        r#"("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')"#
+    };
+}
 static DECIR: LazyLock<Regex> = LazyLock::new(|| {
-    // [quien] "texto" [with x] [id x]   ·   "Quien" "texto"
-    Regex::new(r#"^(?:([A-Za-z_][\w.]*)\s+(?:[A-Za-z_][\w.]*\s+)*|"[^"\\]*"\s+)?"((?:[^"\\]|\\.)*)"\s*(?:(?:with|id)\s+[\w.()]+\s*)*$"#).unwrap()
+    // [quien] "texto" [(args)] [with x] [id x]   ·   "Quien" "texto"   (comillas dobles o simples)
+    Regex::new(concat!(r#"^(?:([A-Za-z_][\w.]*)\s+(?:[A-Za-z_][\w.]*\s+)*|("[^"\\]*"|'[^'\\]*')\s+)?"#, cadena!(), r#"\s*(?:\([^()]*\)\s*)?(?:(?:with|id)\s+[\w.()]+\s*|nointeract\s*)*$"#)).unwrap()
 });
-/// Textos de pantallas: text/textbutton/label/tooltip "…", _("…") y Character("Nombre").
+/// Textos de pantallas: text/textbutton/label/tooltip "…", _("…"), __("…"), _p("…"),
+/// renpy.notify("…") y Character("Nombre").
 static PANTALLA: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"^(?:text|textbutton|label|tooltip)\s+(?:_\(\s*)?"((?:[^"\\]|\\.)*)"|_\(\s*"((?:[^"\\]|\\.)*)"\s*\)|Character\(\s*(?:_\(\s*)?"((?:[^"\\]|\\.)*)""#).unwrap()
+    Regex::new(concat!(
+        r#"^(?:text|textbutton|label|tooltip)\s+(?:_\(\s*)?"#, cadena!(),
+        r#"|_p?\(\s*"#, cadena!(), r#"\s*\)"#,
+        r#"|(?:Character|renpy\.notify)\(\s*(?:_\(\s*)?"#, cadena!()
+    ))
+    .unwrap()
 });
 /// [variable] y {etiqueta}: si solo hay eso, no hay nada que traducir.
 static SUSTITUCION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[[^\[\]]*\]|\{[^{}]*\}").unwrap());
-static OPCION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^"((?:[^"\\]|\\.)*)"\s*(?:if\s+.+)?:\s*$"#).unwrap());
+static OPCION: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(concat!("^", cadena!(), r#"\s*(?:\([^()]*\)\s*)?(?:if\s+.+)?:\s*$"#)).unwrap());
+
+/// Quita las comillas de una cadena capturada por cadena!().
+fn sin_comillas(q: &str) -> &str {
+    q.get(1..q.len().saturating_sub(1)).unwrap_or("")
+}
 /// Primeras palabras que no son quien habla (audio, imágenes, pantallas…).
 const NO_HABLA: &[&str] = &[
     "play", "queue", "voice", "stop", "sound", "music", "show", "scene", "hide", "image", "define", "default", "jump", "call",
@@ -100,7 +118,7 @@ pub fn textos_rpy(fuente: &str) -> Vec<String> {
         }
         let pantalla: Vec<String> = PANTALLA
             .captures_iter(t)
-            .filter_map(|c| c.get(1).or(c.get(2)).or(c.get(3)).map(|m| sin_escapes(m.as_str())))
+            .filter_map(|c| c.get(1).or(c.get(2)).or(c.get(3)).map(|m| sin_escapes(sin_comillas(m.as_str()))))
             .filter(|s| se_traduce(s))
             .collect();
         if !pantalla.is_empty() || t.starts_with('$') {
@@ -108,12 +126,19 @@ pub fn textos_rpy(fuente: &str) -> Vec<String> {
             continue;
         }
         let crudo = if let Some(c) = OPCION.captures(t) {
-            c[1].to_string()
+            sin_comillas(&c[1]).to_string()
         } else if let Some(c) = DECIR.captures(t) {
             if c.get(1).is_some_and(|q| NO_HABLA.contains(&q.as_str())) {
                 continue;
             }
-            c[2].to_string()
+            // "Quien" "texto": el nombre también se ve en pantalla.
+            if let Some(q) = c.get(2) {
+                let n = sin_escapes(sin_comillas(q.as_str()));
+                if se_traduce(&n) {
+                    v.push(n);
+                }
+            }
+            sin_comillas(&c[3]).to_string()
         } else {
             continue;
         };
@@ -158,8 +183,19 @@ impl Juego {
         if volcado.is_file() {
             let t = fs::read_to_string(&volcado).map_err(|e| e.to_string())?;
             let v: Vec<String> = serde_json::from_str(t.trim_start_matches('\u{feff}')).map_err(|e| format!("{TEXTOS} dañado: {e}"))?;
-            return Ok(v.into_iter().filter(|s| se_traduce(s)).collect());
+            let mut v: Vec<String> = v.into_iter().filter(|s| se_traduce(s)).collect();
+            // El volcado solo trae diálogos, opciones y nombres: las pantallas, botones y
+            // _("…") de los .rpy (si el juego los trae) se suman para no esperar a jugarlas.
+            let vistos: HashSet<String> = v.iter().cloned().collect();
+            let extra: Vec<String> = self.de_rpy().into_iter().filter(|s| !vistos.contains(s)).collect();
+            v.extend(extra);
+            return Ok(v);
         }
+        Ok(self.de_rpy())
+    }
+
+    /// Textos sacados de los .rpy del juego (vacío si solo trae .rpyc/.rpa).
+    fn de_rpy(&self) -> Vec<String> {
         let mut archivos = Vec::new();
         rpy_del_juego(&self.game, &mut archivos);
         archivos.sort();
@@ -169,7 +205,7 @@ impl Juego {
                 v.extend(textos_rpy(String::from_utf8_lossy(&b).trim_start_matches('\u{feff}')));
             }
         }
-        Ok(v)
+        v
     }
 
     /// Pone el traductor de REX en el juego (al abrirlo, escribe rex_textos.json).
@@ -243,6 +279,10 @@ label start:
             pass
     textbutton "Start" action Start()
     text "[score]"
+    e 'Single quoted line.'
+    e "With arguments." (multiple=2)
+    $ renpy.notify(_("Game saved"))
+    textbutton _p("Load") action ShowMenu("load")
 "#;
         let t = textos_rpy(rpy);
         assert_eq!(
@@ -253,10 +293,15 @@ label start:
                 "Hello, {i}world{/i}! I'm [player_name].",
                 "It was a quiet night... really.",
                 "Line with \"quotes\"\nand a break.",
+                "Mysterious Man",
                 "Who are you?",
                 "Go left",
                 "Go right",
                 "Start",
+                "Single quoted line.",
+                "With arguments.",
+                "Game saved",
+                "Load",
             ]
         );
     }
@@ -283,12 +328,12 @@ label start:
         assert!(j.traducido() && raiz.join("game/zzz_rex_traductor.rpy").is_file());
         let m: BTreeMap<String, String> = serde_json::from_str(&fs::read_to_string(raiz.join("game/rex_traduccion.json")).unwrap()).unwrap();
         assert_eq!(m["Hi there."], "Hola.");
-        // Lo que vuelca el juego manda sobre los .rpy.
-        fs::write(raiz.join("game/rex_textos.json"), r#"["Desde el juego.", "x.png"]"#).unwrap();
-        assert_eq!(j.textos().unwrap(), vec!["Desde el juego."]);
+        // Lo que vuelca el juego va primero; los .rpy suman lo que falte (sin repetir).
+        fs::write(raiz.join("game/rex_textos.json"), r#"["Desde el juego.", "x.png", "Bye now."]"#).unwrap();
+        assert_eq!(j.textos().unwrap(), vec!["Desde el juego.", "Bye now.", "Hi there."]);
         // Y lo que anotó de sus pantallas al jugar.
         fs::write(raiz.join("game/rex_pantallas.txt"), "\"New Game\"\n\"[hp]\"\nroto\n").unwrap();
-        assert_eq!(j.textos().unwrap(), vec!["Desde el juego.", "New Game"]);
+        assert_eq!(j.textos().unwrap(), vec!["Desde el juego.", "Bye now.", "Hi there.", "New Game"]);
         j.deshacer().unwrap();
         assert!(!j.traducido() && !raiz.join("game/zzz_rex_traductor.rpy").exists());
         assert!(raiz.join("game/script.rpy").is_file());

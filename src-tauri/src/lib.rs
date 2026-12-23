@@ -7,9 +7,11 @@
 //! - cheats: editores de guardados por motor, con copia de seguridad.
 //! - traduccion: traduce juegos con memoria, validación y copia original.
 
+
 mod acelerador;
 #[cfg(windows)]
 mod admin;
+mod apk_pc;
 mod ayuda;
 mod biblioteca;
 mod webview_ram;
@@ -24,6 +26,7 @@ mod escritorio;
 mod monitor;
 mod motores;
 mod optimizar;
+mod potencia;
 mod foco;
 mod modo_juego;
 mod historial;
@@ -39,7 +42,9 @@ mod mando;
 mod puente;
 mod puente_rex;
 mod red_pc;
+mod reescalado;
 mod registro;
+mod rendimiento;
 mod streaming;
 mod traduccion;
 mod voz;
@@ -78,11 +83,7 @@ pub fn run() {
         if jugar_desde_args(app, &args) {
             return;
         }
-        if let Some(w) = tauri::Manager::get_webview_window(app, "main") {
-            let _ = w.show();
-            let _ = w.unminimize();
-            let _ = w.set_focus();
-        }
+        escritorio::mostrar(app);
     }));
     // CAZU (Linux): plugin para la tecla Insert global del menú de trucos.
     #[cfg(target_os = "linux")]
@@ -97,7 +98,7 @@ pub fn run() {
         // La ventana nace oculta (tauri.conf.json "visible": false) y se muestra cuando la página
         // ya pintó: así no hay destello blanco al abrir REX.
         .on_page_load(|w, p| {
-            if p.event() == tauri::webview::PageLoadEvent::Finished {
+            if p.event() == tauri::webview::PageLoadEvent::Finished && !escritorio::escondido() {
                 let _ = w.window().show();
             }
         })
@@ -108,16 +109,23 @@ pub fn run() {
             }
             let args: Vec<String> = std::env::args().collect();
             jugar_desde_args(app.handle(), &args);
+            escritorio::esconder_si_toca(app.handle(), &args);
+            if let Ok(d) = tauri::Manager::path(app).app_data_dir() {
+                reescalado::iniciar(d);
+            }
             // Seguro: si la página tardara o fallara, la ventana se muestra igual a los 4 s.
             if let Some(v) = tauri::Manager::get_webview_window(app, "main") {
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_secs(4));
-                    let _ = v.show();
+                    if !escritorio::escondido() {
+                        let _ = v.show();
+                    }
                 });
             }
             acelerador::recuperar(app.handle());
             // Juego a pantalla completa (aunque no lo abra REX): la interfaz pausa los fondos animados.
             monitor::vigilar_pantalla_completa(app.handle());
+            foco::recuperar(); // v0.39: modo eficiencia que quedó puesto si REX se cerró de golpe
             descargas::usar_app(app.handle());
             if let Ok(d) = tauri::Manager::path(app).app_data_dir() {
                 motores::usar_carpeta(d);
@@ -187,6 +195,7 @@ pub fn run() {
             identificar::biblioteca_identificar,
             identificar::biblioteca_tienda_abrir,
             traduccion::traduccion_revisar,
+            traduccion::traduccion_anotadas,
             traduccion::traduccion_reaplicar,
             biblioteca::biblioteca_agregar,
             biblioteca::biblioteca_escanear,
@@ -205,9 +214,15 @@ pub fn run() {
             cheats::cheats_leer,
             cheats::cheats_guardar,
             cheats::cheats_deshacer,
+            cheats::copia::partidas_ver,
+            cheats::copia::partidas_copiar,
             cheats::juego_abierto_en,
             escritorio::bandeja,
+            escritorio::bandeja_menu,
+            escritorio::arranque_oculto,
             escritorio::inicio_sistema,
+            escritorio::ajustes_nucleo,
+            escritorio::abrir_datos,
             cheats::cheats_ficha,
             cheats::cheats_ficha_guardar,
             cheats::cheats_misiones,
@@ -217,6 +232,8 @@ pub fn run() {
             monitor::monitor_fps_preparar,
             monitor::monitor_fps_permiso,
             optimizar::pc_analizar,
+            potencia::potencia_revisar,
+            potencia::potencia_volver_fabrica,
             optimizar::pc_optimizar,
             modo_juego::ram_liberar,
             modo_juego::apps_abiertas,
@@ -228,6 +245,10 @@ pub fn run() {
             optimizar::optiscaler_quitar,
             optimizar::herramientas_estado,
             optimizar::herramienta_abrir,
+            reescalado::reescalado_herramientas,
+            reescalado::reescalado_pagina,
+            reescalado::reescalado_instalar,
+            reescalado::reescalado_ubicar,
             modmenu::modmenu_estado,
             modmenu::modmenu_instalar,
             modmenu::modmenu_quitar,
@@ -242,6 +263,7 @@ pub fn run() {
             historial::historial_listar,
             historial::historial_deshacer,
             que_falta::que_falta,
+            cheats::avance::juego_avance,
             consola::consola_nucleos,
             consola::consola_bajar,
             consola::consola_jugar,
@@ -250,8 +272,19 @@ pub fn run() {
             emuladores::emulador_jugar,
             tiendas::tiendas_importar,
             limpieza::limpieza_medir,
+            rendimiento::rendimiento_pc,
+            rendimiento::rendimiento_biblioteca,
+            rendimiento::rendimiento_buscar,
+            rendimiento::rendimiento_sugerencias,
             limpieza::limpieza_borrar,
             emuladores::emulador_ubicar,
+            apk_pc::apk_pc_estado,
+            apk_pc::apk_pc_agregar,
+            apk_pc::apk_pc_quitar,
+            apk_pc::apk_pc_jugar,
+            apk_pc::apk_pc_ubicar,
+            apk_pc::apk_pc_web,
+            apk_pc::apk_pc_cable,
             descargas::descarga_cancelar,
             descargas::descargas_en_curso,
         ])

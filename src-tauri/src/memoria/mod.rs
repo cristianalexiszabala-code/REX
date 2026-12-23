@@ -704,28 +704,37 @@ pub struct MotorInfo {
     /// Otros motores que también encajan (p. ej. NW.js además de RPG Maker MZ).
     otros: Vec<String>,
     paquete: paquetes::Paquete,
+    /// Antitrampas o modo en línea: solo se avisa.
+    aviso: String,
 }
 
 /// Motor de un juego a partir de su .exe: detector completo (motores.rs) en la carpeta del
 /// .exe y, si no sale nada, hasta 3 carpetas arriba (Unreal pone el .exe en Binaries/Win64).
 /// Godot con el .pck metido dentro del .exe se reconoce por "GDPC" al final del archivo.
-pub fn motor_de_exe(exe: &std::path::Path) -> (String, String, Vec<String>) {
+/// El último valor son los antitrampas encontrados (de cualquier carpeta revisada).
+pub fn motor_de_exe(exe: &std::path::Path) -> (String, String, Vec<String>, Vec<String>) {
     let mut dir = exe.parent();
+    let mut anti = Vec::new();
     for _ in 0..4 {
         let Some(d) = dir else { break };
         if let Ok(det) = crate::motores::detectar(d) {
+            for a in det.antitrampas {
+                if !anti.contains(&a) {
+                    anti.push(a);
+                }
+            }
             let mut res = det.resultados.into_iter();
             if let Some(p) = res.next() {
-                return (p.motor, p.certeza, res.map(|r| r.motor).collect());
+                return (p.motor, p.certeza, res.map(|r| r.motor).collect(), anti);
             }
         }
         dir = d.parent();
     }
     if godot_embebido(exe) {
-        return ("Godot".into(), "casi seguro".into(), vec![]);
+        return ("Godot".into(), "casi seguro".into(), vec![], anti);
     }
     let m = exe.parent().map_or("Desconocido", guiada::motor_de_carpeta);
-    (m.into(), String::new(), vec![])
+    (m.into(), String::new(), vec![], anti)
 }
 
 fn godot_embebido(exe: &std::path::Path) -> bool {
@@ -745,16 +754,17 @@ pub async fn mem_motor(estado: tauri::State<'_, EstadoMemoria>) -> Result<MotorI
         s.refresh_processes(ProcessesToUpdate::Some(&[Pid::from_u32(pid)]), true);
         exe = s.process(Pid::from_u32(pid)).and_then(|p| p.exe()).map(|e| e.to_path_buf());
     }
-    let (motor, certeza, otros) = match exe {
+    let (motor, certeza, otros, anti) = match exe {
         Some(e) => tauri::async_runtime::spawn_blocking(move || motor_de_exe(&e)).await.map_err(|e| e.to_string())?,
-        None => ("Desconocido".into(), String::new(), vec![]),
+        None => ("Desconocido".into(), String::new(), vec![], vec![]),
     };
+    let aviso = paquetes::aviso(&motor, &anti);
     let paquete = paquetes::paquete(&motor);
     let consejo = match guiada::consejo(&motor) {
         c if paquete.familia == "otro" || paquete.familia == "unity" => c.to_string(),
         _ => paquete.resumen.to_string(),
     };
-    Ok(MotorInfo { motor, consejo, certeza, otros, paquete })
+    Ok(MotorInfo { motor, consejo, certeza, otros, paquete, aviso })
 }
 
 #[derive(Serialize)]

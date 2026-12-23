@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-rendimiento-pc"
+description = "Enables the rendimiento_pc command without any pre-configured scope."
+commands.allow = ["rendimiento_pc"]
+
+[[permission]]
+identifier = "deny-rendimiento-pc"
+description = "Denies the rendimiento_pc command without any pre-configured scope."
+commands.deny = ["rendimiento_pc"]

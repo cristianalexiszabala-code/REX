@@ -15,11 +15,18 @@
 .rxd-bot button.si{background:var(--accent,#9b6dff);border-color:transparent;color:#fff;font-weight:600}
 .rxd-bot button.si.peligro{background:var(--bad,#ff6b81)}
 .rxd-bot button:focus-visible{outline:2px solid var(--accent2,#ff5fd2);outline-offset:2px}
+.rxd-fuera{position:fixed;inset:0;z-index:99990;display:grid;place-items:center;background:rgba(6,4,12,.55);pointer-events:none;animation:rxdF var(--rx-t1,.15s) ease reverse both}.rxd-fuera .rxd-caja{animation:rxdC var(--rx-t1,.15s) ease reverse both}
 @keyframes rxdF{from{opacity:0}}@keyframes rxdC{from{opacity:0;transform:translateY(10px) scale(.97)}}
 @media (prefers-reduced-motion:reduce){.rxd-fondo,.rxd-caja{animation:none}}`;
   document.head.appendChild(css);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const PELIGRO = /olvidar|borrar|quitar|descartar|forzar|controlar/i;
+
+  // Se va con una animación corta; mientras tanto ya no recibe clics ni cuenta para el lector de pantalla.
+  function irse(f) {
+    if (document.documentElement.dataset.rxAnim === "no" || matchMedia("(prefers-reduced-motion: reduce)").matches) return f.remove();
+    f.className = "rxd-fuera"; f.inert = true; setTimeout(() => f.remove(), 150);
+  }
 
   // {titulo, texto, si, no (null = sin botón cancelar), peligro} → Promise<boolean>
   function preguntar(o) {
@@ -30,7 +37,7 @@
       f.innerHTML = `<div class="rxd-caja" role="${o.no === null ? "alertdialog" : "dialog"}" aria-modal="true" aria-labelledby="rxdT">
         <h3 id="rxdT">${esc(o.titulo)}</h3>${o.texto ? `<p>${esc(o.texto)}</p>` : ""}
         <div class="rxd-bot">${o.no === null ? "" : `<button class="no">${esc(o.no || "Cancelar")}</button>`}<button class="si${o.peligro ? " peligro" : ""}">${esc(o.si || "Aceptar")}</button></div></div>`;
-      const fin = v => { document.removeEventListener("keydown", tecla, true); f.remove(); antes?.focus?.(); listo(v); };
+      const fin = v => { document.removeEventListener("keydown", tecla, true); irse(f); antes?.focus?.(); listo(v); };
       const tecla = e => {
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fin(false); }
         else if (e.key === "Enter" && e.target.tagName !== "BUTTON") { e.preventDefault(); fin(true); }

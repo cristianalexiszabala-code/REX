@@ -9,10 +9,13 @@ use std::path::{Path, PathBuf};
 const PLUGIN_JS: &str = include_str!("../recursos/REX_Menu.js");
 const MENU_RPY: &str = include_str!("../recursos/zzz_rex_menu.rpy");
 const NOMBRE: &str = "REX_Menu";
+const MENU_TYRANO: &str = include_str!("../recursos/REX_Menu_tyrano.js");
+const TYRANO_JS: &str = "REX_Menu_tyrano.js";
+const TYRANO_LINEA: &str = "<script src=\"./data/others/REX_Menu_tyrano.js\"></script><!--REX-->";
 
 #[derive(Serialize)]
 pub struct EstadoMenu {
-    /// "rpgmaker", "renpy" o null si este motor aún no tiene menú.
+    /// "rpgmaker", "renpy", "tyrano" o null si este motor aún no tiene menú.
     motor: Option<&'static str>,
     instalado: bool,
     explica: String,
@@ -33,6 +36,8 @@ fn leer_recordados(plugins: &Path) -> Value {
 enum Destino {
     RpgMaker { plugins_js: PathBuf },
     RenPy { game: PathBuf },
+    /// TyranoScript con archivos sueltos: index.html + tyrano/ + data/.
+    Tyrano { raiz: PathBuf },
 }
 
 fn destino(carpeta: &Path) -> Option<Destino> {
@@ -50,8 +55,17 @@ fn destino(carpeta: &Path) -> Option<Destino> {
                 n.ends_with(".rpa") || n.ends_with(".rpyc") || n.ends_with(".rpy")
             })
         });
-    es_renpy.then_some(Destino::RenPy { game })
+    if es_renpy {
+        return Some(Destino::RenPy { game });
+    }
+    for raiz in [carpeta.to_path_buf(), carpeta.join("resources").join("app")] {
+        if raiz.join("index.html").is_file() && raiz.join("tyrano").is_dir() && raiz.join("data").join("scenario").is_dir() {
+            return Some(Destino::Tyrano { raiz });
+        }
+    }
+    None
 }
+
 
 /// plugins.js es `var $plugins =\n[ ... ];` : se lee y escribe solo la lista.
 pub(crate) fn leer_plugins(p: &Path) -> Result<(String, Vec<Value>, String), String> {
@@ -92,6 +106,12 @@ fn estado(carpeta: &Path) -> EstadoMenu {
             motor: Some("renpy"),
             instalado: game.join("zzz_rex_menu.rpy").is_file(),
             explica: "Lista con buscador de todas las variables del juego (afecto, dinero, días…) para subirlas o bajarlas, y activar o desactivar las de sí/no.".into(),
+            recordar: None,
+        },
+        Some(Destino::Tyrano { raiz }) => EstadoMenu {
+            motor: Some("tyrano"),
+            instalado: std::fs::read_to_string(raiz.join("index.html")).is_ok_and(|t| t.contains(TYRANO_LINEA)),
+            explica: "Tecla Insert o F7. Lista con buscador de las variables de la partida y del sistema (afecto, dinero, rutas…) para subirlas, bajarlas o activarlas.".into(),
             recordar: None,
         },
         None => EstadoMenu {
@@ -159,6 +179,26 @@ pub fn modmenu_instalar_sync(carpeta: String) -> Result<String, String> {
             let _ = std::fs::remove_file(game.join("zzz_rex_menu.rpyc"));
             Ok(format!("Menú instalado. Abre el juego y pulsa Insert o F7 (la primera vez tarda un poco más en abrir).{}", aviso_abierto(Path::new(&carpeta))))
         }
+        Destino::Tyrano { raiz } => {
+            let html = raiz.join("index.html");
+            let t = std::fs::read_to_string(&html).map_err(|e| e.to_string())?;
+            let fin = t.rfind("</body>").ok_or("No encuentro dónde poner el menú en index.html")?;
+            let bak = html.with_extension("html.rexbak");
+            if !bak.exists() {
+                std::fs::copy(&html, &bak).map_err(|e| e.to_string())?;
+            }
+            let otros = raiz.join("data").join("others");
+            std::fs::create_dir_all(&otros).map_err(|e| e.to_string())?;
+            std::fs::write(otros.join(TYRANO_JS), MENU_TYRANO).map_err(|e| e.to_string())?;
+            if t.contains(TYRANO_LINEA) {
+                return Ok("El menú ya estaba instalado. Abre el juego y pulsa Insert (o F7).".into());
+            }
+            let nuevo = format!("{}{TYRANO_LINEA}\n{}", &t[..fin], &t[fin..]);
+            let tmp = html.with_extension("html.rextmp");
+            std::fs::write(&tmp, nuevo).map_err(|e| e.to_string())?;
+            std::fs::rename(&tmp, &html).map_err(|e| e.to_string())?;
+            Ok(format!("Menú instalado. Abre el juego y pulsa Insert (o F7).{}", aviso_abierto(Path::new(&carpeta))))
+        }
     }
 }
 
@@ -178,6 +218,15 @@ pub fn modmenu_quitar_sync(carpeta: String) -> Result<String, String> {
                 let _ = std::fs::remove_file(game.join(f));
             }
         }
+        Destino::Tyrano { raiz } => {
+            let html = raiz.join("index.html");
+            let t = std::fs::read_to_string(&html).map_err(|e| e.to_string())?;
+            if t.contains(TYRANO_LINEA) {
+                std::fs::write(&html, t.replace(&format!("{TYRANO_LINEA}\n"), "").replace(TYRANO_LINEA, "")).map_err(|e| e.to_string())?;
+            }
+            let _ = std::fs::remove_file(raiz.join("data").join("others").join(TYRANO_JS));
+            let _ = std::fs::remove_file(html.with_extension("html.rexbak"));
+        }
     }
     Ok("Menú quitado; el juego quedó como estaba.".into())
 }
@@ -190,15 +239,38 @@ mod pruebas {
     /// nada de sintaxis moderna, o el juego se cierra al arrancar.
     #[test]
     fn plugin_en_javascript_antiguo() {
-        let codigo: String = PLUGIN_JS
+        for js in [PLUGIN_JS, MENU_TYRANO] {
+        let codigo: String = js
             .lines()
             .map(|l| l.split(" // ").next().unwrap_or(""))
             .filter(|l| !l.trim_start().starts_with("//") && !l.trim_start().starts_with('*'))
             .collect::<Vec<_>>()
             .join("\n");
         for prohibido in ["?.", "??", "=>", "let ", "const ", "catch {", "flatMap", "`", "class ", "async ", "await ", "...", "inset:", "min("] {
-            assert!(!codigo.contains(prohibido), "REX_Menu.js usa «{prohibido}», que rompe juegos MV viejos");
+            assert!(!codigo.contains(prohibido), "El menú usa «{prohibido}», que rompe juegos con NW.js viejo");
         }
+        }
+    }
+
+    #[test]
+    fn instalar_y_quitar_en_tyrano() {
+        let d = std::env::temp_dir().join("rex_prueba_modmenu_tyrano");
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("tyrano")).unwrap();
+        std::fs::create_dir_all(d.join("data/scenario")).unwrap();
+        let original = "<html>\n<body>\n  <div id=\"tyrano_base\"></div>\n</body>\n</html>\n";
+        std::fs::write(d.join("index.html"), original).unwrap();
+        let c = d.to_string_lossy().to_string();
+        assert_eq!(modmenu_estado(c.clone()).motor, Some("tyrano"));
+        modmenu_instalar_sync(c.clone()).unwrap();
+        assert!(modmenu_estado(c.clone()).instalado);
+        assert!(d.join("data/others/REX_Menu_tyrano.js").is_file());
+        modmenu_instalar_sync(c.clone()).unwrap();
+        assert_eq!(std::fs::read_to_string(d.join("index.html")).unwrap().matches("REX_Menu_tyrano").count(), 1);
+        modmenu_quitar_sync(c.clone()).unwrap();
+        assert_eq!(std::fs::read_to_string(d.join("index.html")).unwrap(), original);
+        assert!(!d.join("data/others/REX_Menu_tyrano.js").exists());
+        let _ = std::fs::remove_dir_all(&d);
     }
     #[test]
     fn instalar_y_quitar_en_rpgmaker() {

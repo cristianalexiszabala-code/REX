@@ -299,5 +299,5 @@
     if (await preguntar("El PC te envía un juego", `«${esc(j.nombre)}» se copiará a este teléfono.`, [["si", "📲 Recibir", "primario"]]) === "si") traer(j.id, j.nombre);
   }
 
-  window.REX_ENLACE = { traer, llevar, partidas, carpeta, antes, despues, ofrecido };
+  window.REX_ENLACE = { traer, llevar, partidas, carpeta, antes, despues, ofrecido, hayPC, pasando, pc };
 })();

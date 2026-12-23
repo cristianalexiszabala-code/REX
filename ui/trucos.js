@@ -188,6 +188,7 @@ async function gMotor() {
     $("#secUnity").hidden = m.paquete.familia !== "unity";
     $("#mTitulo").textContent = `🎮 Cheats para ${m.motor}`;
     $("#mResumen").textContent = m.paquete.resumen + (m.otros.length ? ` También encaja: ${m.otros.join(", ")}.` : "");
+    if (m.aviso) $("#mResumen").insertAdjacentHTML("afterbegin", `<b style="color:var(--bad,#f66);display:block;margin-bottom:4px">${esc(m.aviso)}</b>`);
     $("#mTrucos").innerHTML = m.paquete.trucos.map((t, i) => `<button class="b chip" data-i="${i}" title="${esc(t.tipo === "menu" ? "Tecla " + t.dato : t.nombre)}">${esc(t.icono)} ${esc(t.nombre)}</button>`).join("");
     $("#mTrucos").querySelectorAll("[data-i]").forEach(b => b.onclick = () => mUsar(m.paquete.trucos[+b.dataset.i]));
   } catch (e) { $("#mTitulo").textContent = "🎮 Motor sin reconocer"; $("#mResumen").textContent = "Usa el asistente: REX prueba todas las formas."; }

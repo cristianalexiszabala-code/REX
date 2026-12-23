@@ -16,7 +16,7 @@
 
   /* ---------------- lista ---------------- */
   let LOCALES = [];
-  const MOTOR = { "rpgmaker-mz": "RPG Maker MZ", "rpgmaker-mv": "RPG Maker MV", "rpgmaker-2k": "RPG Maker 2000/2003", "rpgmaker-xp": "RPG Maker XP", "rpgmaker-vx": "RPG Maker VX", "rpgmaker-vxace": "RPG Maker VX Ace", tyrano: "TyranoBuilder", renpy: "Ren'Py", html: "HTML" };
+  const MOTOR = { "rpgmaker-mz": "RPG Maker MZ", "rpgmaker-mv": "RPG Maker MV", "rpgmaker-2k": "RPG Maker 2000/2003", "rpgmaker-xp": "RPG Maker XP", "rpgmaker-vx": "RPG Maker VX", "rpgmaker-vxace": "RPG Maker VX Ace", tyrano: "TyranoBuilder", renpy: "Ren'Py", html: "HTML", unity: "Unity (Windows)" };
   const mb = b => (b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB");
   async function cargar() {
     try { LOCALES = await inv("juegos_lista"); } catch (e) { return aviso(String(e), true); }
@@ -87,17 +87,18 @@
     const rpg = j.motor === "rpgmaker-mv" || j.motor === "rpgmaker-mz" || j.motor === "tyrano";
     hoja(`<h2>${esc(j.nombre)}</h2><small>${esc(MOTOR[j.motor] || j.motor)} · ${mb(j.bytes)}</small>
       <button class="b primario ancho" data-a="jugar">▶ Jugar</button>
-      ${rpg ? '<button class="b ancho" data-a="traducir">🌐 Traducir</button>' : '<p class="ayuda">La traducción en el teléfono es para RPG Maker MV/MZ y TyranoBuilder por ahora.</p>'}
-      <div class="dos"><button class="b" data-a="partidas">🔄 Partidas con el PC</button><button class="b" data-a="llevar">💻 Enviar al PC</button>
-        <button class="b" data-a="trucos">⚡ Trucos</button><button class="b" data-a="carpeta">📁 Carpeta y ajustes</button></div>
+      ${j.motor === "unity" ? '<button class="b ancho" data-a="guia">❔ Cómo se juega con GameNative</button>' : rpg ? '<button class="b ancho" data-a="traducir">🌐 Traducir</button>' : '<p class="ayuda">La traducción en el teléfono es para RPG Maker MV/MZ y TyranoBuilder por ahora.</p>'}
+      ${j.motor === "unity" ? "" : `<div class="dos"><button class="b" data-a="partidas">🔄 Partidas con el PC</button><button class="b" data-a="llevar">💻 Enviar al PC</button>
+        <button class="b" data-a="trucos">⚡ Trucos</button><button class="b" data-a="carpeta">📁 Carpeta y ajustes</button></div>`}
       <div class="fila"><button class="b" data-a="nombre">✏️ Nombre</button><button class="b" data-a="portada">🖼 Portada</button>${j.portada ? '<button class="b" data-a="sinportada">Quitar portada</button>' : ""}</div>
-      <small>Velocidad (se nota en batería y calor)</small>
-      <div class="fila">${Object.entries(MODOS).map(([k, n]) => `<button class="b${modoDe(j.id) === k ? " primario" : ""}" data-a="modo-${k}">${n}</button>`).join("")}</div>
+      ${j.motor === "unity" ? "" : `<small>Velocidad (se nota en batería y calor)</small>
+      <div class="fila">${Object.entries(MODOS).map(([k, n]) => `<button class="b${modoDe(j.id) === k ? " primario" : ""}" data-a="modo-${k}">${n}</button>`).join("")}</div>`}
       ${RGSS(j.motor) ? '<button class="b ancho" data-a="rtp">🧩 Agregar RTP (si el juego lo pide)</button>' : ""}
       <button class="b peligro ancho" data-a="borrar">🗑 Borrar del teléfono</button>`, async a => {
       if (a.startsWith("modo-")) { localStorage.setItem("rex.modo." + j.id, a.slice(5)); aviso("Velocidad: " + MODOS[a.slice(5)]); return opciones(j); }
       if (a === "jugar") jugar(j.id);
       if (a === "traducir") abrirTraductor(j);
+      if (a === "guia") guiaUnity(j);
       if (a === "rtp") agregarRTP();
       if (a === "partidas") window.REX_ENLACE.partidas(j);
       if (a === "llevar") window.REX_ENLACE.llevar(j);
@@ -106,7 +107,7 @@
       if (a === "nombre") cambiarNombre(j);
       if (a === "portada") elegirPortada(j);
       if (a === "sinportada") { try { await inv("juego_portada", { id: j.id, datos: null }); cargar(); } catch (e) { aviso(String(e), true); } }
-      if (a === "borrar" && await confirm(`¿Borrar «${j.nombre}» del teléfono? Sus partidas guardadas también se borran.`)) {
+      if (a === "borrar" && await confirm(`¿Borrar «${j.nombre}» del teléfono? ${j.motor === "unity" ? "Se borra su carpeta de Descargas/REX; quítalo también en GameNative." : "Sus partidas guardadas también se borran."}`)) {
         try { await inv("juego_borrar", { id: j.id }); aviso("Borrado"); cargar(); } catch (e) { aviso(String(e), true); }
       }
     });
@@ -128,13 +129,17 @@
       const mia = await inv("plugin:app|version");
       // Varias versiones, no solo «latest»: recién publicada, una versión pasa unos minutos sin el APK
       // (GitHub lo está armando) y antes eso hacía decir «Tienes la última versión» aunque hubiera otra más nueva con APK.
-      const r = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=5`, { headers: { Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(8000) });
-      if (!r.ok) throw r.status;
+      // Desde Rust (más tiempo y plan B por github.com): el fetch de aquí daba «time out» en algunos teléfonos.
+      const datos = await inv("actualizacion_releases").catch(async e1 => {
+        const r = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=5`, { headers: { Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(15000) }).catch(() => { throw e1; });
+        if (!r.ok) throw r.status;
+        return r.json();
+      });
       localStorage.setItem("rex.act.ultima", Date.now()); // solo si GitHub respondió
       // iPhone: no se instala desde aquí (se re-firma con Sideloadly/AltStore); se abre la página de la versión.
       const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
       const tipo = ios ? /\.ipa$/i : /\.apk$/i;
-      const lista = (await r.json()).filter(x => !x.draft && !x.prerelease);
+      const lista = (datos || []).filter(x => !x.draft && !x.prerelease);
       const rel = lista.find(x => (x.assets || []).some(a => tipo.test(a.name))) || {};
       const armando = lista[0] && lista[0] !== rel && masNueva(lista[0].tag_name, mia) ? lista[0].tag_name : "";
       const apk = (rel.assets || []).find(a => tipo.test(a.name));
@@ -154,7 +159,7 @@
           .catch(e => aviso(`No pude abrir el navegador (${e}). Entra a github.com/cristianalexiszabala-code/REX/releases`, true)); };
       if (aMano) t.scrollIntoView({ behavior: "smooth", block: "center" });
       $("#btnActLuego").onclick = () => { localStorage.setItem("rex.act.luego", rel.tag_name); t.hidden = true; };
-    } catch (e) { if (aMano) aviso(`No pude revisar si hay versión nueva (${typeof e === "number" ? "GitHub respondió " + e : "¿hay internet?"}).`, true); }
+    } catch (e) { if (aMano) aviso(`No pude revisar si hay versión nueva (${typeof e === "number" ? "GitHub respondió " + e : String(e).slice(0, 160) || "¿hay internet?"}).`, true); }
     finally { btn.disabled = false; }
   }
   R.buscarActualizacion = () => buscarActualizacion(true);
@@ -170,15 +175,70 @@
     try { ruta = await inv("plugin:dialog|open", { options: { multiple: false, directory: false, filters: [] } }); }  // .zip, .7z o .exe (Android no filtra bien por .exe; REX revisa el archivo)
     catch (e) { return aviso(String(e), true); }
     if (!ruta) return;
-    const m = $("#impMsg"); m.className = "msg"; m.textContent = "Descomprimiendo… (los archivos de Windows que no sirven aquí se saltan)";
+    importar(typeof ruta === "string" ? ruta : ruta.path);
+  };
+  async function importar(ruta, unity = false) {
+    const m = $("#impMsg"); m.className = "msg"; m.textContent = unity ? "Preparando el juego en Descargas/REX… (los grandes tardan varios minutos)" : "Descomprimiendo… (los archivos de Windows que no sirven aquí se saltan)";
     $("#btnImportar").disabled = true;
     try {
-      const j = await inv("juego_importar", { ruta: typeof ruta === "string" ? ruta : ruta.path });
+      const j = await inv("juego_importar", { ruta, unity });
       m.className = "msg ok"; m.textContent = `✓ «${j.nombre}» listo (${mb(j.bytes)})`;
       cargar();
-    } catch (e) { m.className = "msg mal"; m.textContent = String(e); }
+      if (unity) guiaUnity(j);
+    } catch (e) {
+      if (String(e) === "ES_UNITY") { m.textContent = ""; return ofrecerUnity(ruta); }
+      m.className = "msg mal"; m.textContent = String(e);
+    }
     finally { $("#btnImportar").disabled = false; $("#impProg").hidden = true; }
-  };
+  }
+
+  /* ---------------- Unity de Windows: GameNative (Wine + Box64, app aparte) o Moonlight ---------------- */
+  // Cálculo orientativo con la RAM y la GPU; el juego manda. 0 = no, 1 = justo, 2 = bien.
+  async function aguantaUnity() {
+    const t = await inv("unity_telefono").catch(() => ({ ram_mb: 0, arm64: true }));
+    let gpu = "";
+    try {
+      const gl = document.createElement("canvas").getContext("webgl"), x = gl.getExtension("WEBGL_debug_renderer_info");
+      gpu = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); gl.getExtension("WEBGL_lose_context")?.loseContext();
+    } catch {}
+    const adreno = +(gpu.match(/Adreno\D*(\d{3})/i)?.[1] || 0), ram = t.ram_mb / 1024;
+    // Android reporta menos RAM de la que dice la caja: 8 GB salen como ~7,3 y 6 GB como ~5,5.
+    const nivel = !t.arm64 || ram < 5 ? 0 : adreno >= 640 && ram >= 7 ? 2 : 1;
+    return { nivel, datos: `${ram ? ram.toFixed(1) + " GB de RAM" : "RAM desconocida"} · ${gpu || "gráfica desconocida"}` };
+  }
+  async function ofrecerUnity(ruta) {
+    const { nivel, datos } = await aguantaUnity();
+    const dice = ["🔴 Este teléfono se queda corto: casi seguro no arranca o va muy lento. Mejor desde el PC.",
+      "🟡 Puede servir con juegos 2D y novelas; los 3D irán lentos o no abrirán.",
+      "🟢 Buen teléfono para esto: 2D y muchos 3D ligeros deberían andar."][nivel];
+    const aqui = `<button class="b ${nivel === 2 ? "primario " : ""}ancho" data-a="aqui">📱 Preparar en este teléfono (experimental)</button>`;
+    const pc = `<button class="b ${nivel === 2 ? "" : "primario "}ancho" data-a="pc">📺 Jugarlo desde el PC con Moonlight</button>`;
+    hoja(`<h2>Es un juego Unity de Windows</h2>
+      <p class="ayuda">${dice}<br><small>${esc(datos)}</small></p>
+      <p class="ayuda">En el teléfono corre con <b>GameNative</b>, una app aparte, gratis y libre. REX deja el juego listo en <b>Descargas/REX</b>. Necesitas espacio libre para el juego completo, además del .zip.</p>
+      ${nivel === 2 ? aqui + pc : pc + aqui}`, a => {
+      if (a === "aqui") importar(ruta, true);
+      if (a === "pc") { if (!R.hayPC()) return R.mostrarConectar(); R.ir("jugar"); $("#btnVer").click(); }
+    });
+  }
+  async function abrirGameNative() {
+    try {
+      if (await inv("abrir_app", { paquete: "app.gamenative" })) return;
+      aviso("Baja el .apk de GameNative e instálalo");
+      await inv("plugin:opener|open_url", { url: "https://github.com/utkarshdalal/GameNative/releases" });
+    } catch (e) { aviso("No pude abrir GameNative: " + e, true); }
+  }
+  function guiaUnity(j) {
+    hoja(`<h2>🎮 ${esc(j.nombre)}</h2>
+      <p class="ayuda"><b>1.</b> Abre GameNative (si no lo tienes, REX te lleva a su descarga) y toca <b>Skip login</b>.<br>
+      <b>2.</b> Toca <b>Add Game</b> y elige esta carpeta:<br><b>${esc(j.carpeta.replace("/storage/emulated/0/Download", "Descargas").replaceAll("/", " › "))}</b><br>
+      <b>3.</b> Toca el juego y dale jugar. La primera vez tarda porque baja sus piezas.</p>
+      <p class="ayuda">¿No abre? En los ajustes del juego, cambia el modo de Box64 a <b>Stability</b>. Las partidas quedan dentro de GameNative: REX no las puede leer ni ponerles trucos.</p>
+      <button class="b primario ancho" data-a="abrir">▶ Abrir GameNative</button>`, a => {
+      if (a !== "abrir") return;
+      localStorage.setItem("rex.unity." + j.id, "1"); abrirGameNative();
+    });
+  }
 
   /* ---------------- RPG Maker XP / VX / VX Ace (mkxp-z), se baja una sola vez ---------------- */
   const RGSS = m => m === "rpgmaker-xp" || m === "rpgmaker-vx" || m === "rpgmaker-vxace";
@@ -318,6 +378,7 @@
       if (m === "PREPARAR_XP") return prepararXP(id);
       if (m.startsWith("FALTA_RENPY:")) return ofrecerRenpy(id, m.slice(12));
       if (m === "PREPARAR_RENPY") return prepararRenpy(id);
+      if (m === "ABRIR_UNITY") return localStorage.getItem("rex.unity." + id) ? abrirGameNative() : guiaUnity(LOCALES.find(x => x.id === id));
       return aviso(m, true);
     }
     // XP/VX/VX Ace necesita la página "aislada" (memoria compartida): se abre a pantalla completa,
@@ -328,7 +389,7 @@
       location.href = url + "?modo=" + modoDe(id) + "&volver=" + encodeURIComponent(location.href.split("#")[0]);
       return;
     }
-    enJuego = id; origenJuego = new URL(url).origin;
+    enJuego = id; origenJuego = new URL(url).origin; diag = { errores: [], faltan: [], fallo: null, desde: Date.now() };
     // El fondo animado y la app se detienen mientras juegas (menos batería y RAM).
     document.body.classList.add("jugando");
     $("#visor").hidden = false; $("#app").hidden = true;
@@ -377,11 +438,63 @@
     if (v === "mando") alJuego({ op: "mando", accion: "menu" });
     if (v === "teclado") alJuego({ op: "mando", accion: "teclado" });
     if (v === "pantalla") hojaPantalla();
+    if (v === "informe") hojaInforme();
     // Antes: confirm() nativo (en el APK a veces no sale y devuelve «no») + history.back() (se leía como
     // «atrás» del juego y pedía pulsar otra vez). Ahora pregunta con una hoja de REX y sale directo.
     if (v === "salir") hoja(`<h2>¿Salir del juego?</h2><p class="ayuda">Guarda antes en el juego si no lo has hecho.</p>
       <button class="b primario ancho" data-a="salir">🚪 Salir</button>`, a => a === "salir" && salir());
   });
+  /* ---------------- «el juego no carga»: motivo, qué hacer y copiar informe ----------------
+     (pedido de Qol: que REX diga por qué y deje mandar el informe). Lo llena shim.js con op error/falta/fallo. */
+  let diag = { errores: [], faltan: [], fallo: null, desde: 0 };
+  function motivo() {
+    const f = diag.fallo, t = [f?.nombre, f?.texto, f?.pila, ...diag.errores.map(e => e.texto)].join(" ");
+    const plugin = (t.match(/js\/plugins\/([^/:?\s)]+)\.js/) || [])[1];
+    if (/Failed to load|LoadError/i.test(t) && /data\//.test(t)) return ["Falta un archivo de datos del juego (" + esc((t.match(/data\/[^\s"']+/) || [""])[0]) + ").", "El .zip está incompleto. Vuelve a comprimir la carpeta COMPLETA del juego (la que tiene www o data) y agrégalo otra vez."];
+    if (/out of memory|allocation failed|Array buffer allocation|memory access out of bounds/i.test(t)) return ["Al celular se le acabó la memoria.", "Cierra las otras apps y vuelve a abrirlo. En ⋯ › Pantalla baja el tamaño. Los juegos muy grandes pueden no caber."];
+    if (/WebGL|Failed to initialize graphics|context lost|CONTEXT_LOST/i.test(t)) return ["El celular no pudo arrancar los gráficos del juego.", "Actualiza «Android System WebView» en Google Play, cierra otras apps y vuelve a abrirlo."];
+    if (/process|Cannot find module|require|nw\.|NW\.js/.test(t)) return ["Un plugin del juego está hecho solo para PC" + (plugin ? " (" + esc(plugin) + ")" : "") + ".", "Copia el informe y mándalo para que REX lo cubra."];
+    if (plugin) return ["Falló el plugin «" + esc(plugin) + "» del juego.", "Copia el informe y mándalo. A veces se arregla apagando ese plugin en js/plugins.js de la carpeta del juego."];
+    if (f) return ["El juego encontró un error y se detuvo.", "Copia el informe y mándalo para revisarlo."];
+    if (diag.faltan.length) return ["Faltan " + diag.faltan.length + " archivos, pero el juego sigue.", "Si ves imágenes vacías o silencio, el .zip está incompleto: comprime la carpeta COMPLETA del juego."];
+    if (diag.errores.length) return ["El juego avisó " + diag.errores.length + " errores, pero sigue.", "Si algo no funciona, copia el informe y mándalo."];
+    return ["No hay errores registrados en este juego.", "Si se queda en negro, espera unos segundos más y vuelve a mirar aquí."];
+  }
+  async function informe() {
+    const j = LOCALES.find(x => x.id === enJuego) || {};
+    let ver = "?", servidor = [];
+    try { ver = await inv("plugin:app|version"); } catch {}
+    try { servidor = await (await fetch(origenJuego + "/" + enJuego + "/__rex/faltan.json")).json(); } catch {}
+    const faltan = [...new Set([...diag.faltan.map(f => f.que + ": " + f.url.replace(origenJuego, "")), ...servidor.map(f => "pedido: " + f)])];
+    const [m, q] = motivo();
+    return [
+      "INFORME DE REX (celular)", "REX " + ver + " · " + new Date().toISOString(),
+      "Juego: " + (j.nombre || enJuego) + " · " + (j.motor || "?") + " · " + Math.round((j.bytes || 0) / 1048576) + " MB",
+      "Celular: " + navigator.userAgent, "Pantalla: " + screen.width + "x" + screen.height + " · RAM: " + (navigator.deviceMemory || "?") + " GB",
+      "Abierto hace: " + Math.round((Date.now() - diag.desde) / 1000) + " s",
+      "Motivo: " + m.replace(/<[^>]+>/g, ""), "Qué hacer: " + q,
+      diag.fallo ? "\nERROR QUE PARÓ EL JUEGO:\n" + diag.fallo.nombre + ": " + diag.fallo.texto + "\n" + diag.fallo.pila : "",
+      diag.errores.length ? "\nERRORES (" + diag.errores.length + "):\n" + diag.errores.map(e => "- " + e.texto + (e.donde ? " @ " + e.donde : "") + (e.pila ? "\n  " + e.pila.split("\n").slice(0, 4).join("\n  ") : "")).join("\n") : "",
+      faltan.length ? "\nARCHIVOS QUE FALTAN (" + faltan.length + "):\n" + faltan.map(f => "- " + f).join("\n") : "",
+    ].filter(Boolean).join("\n");
+  }
+  async function copiar(t) {
+    try { await navigator.clipboard.writeText(t); return true; } catch {}
+    const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch {} a.remove(); return ok;
+  }
+  function hojaInforme() {
+    if (!enJuego) return;
+    const [m, q] = motivo();
+    hoja(`<h2>${diag.fallo ? "⚠ El juego no pudo seguir" : "🩺 Informe del juego"}</h2>
+      <p><b>${m}</b></p><p class="ayuda">${esc(q)}</p>
+      ${diag.fallo ? `<p class="ayuda"><code>${esc((diag.fallo.nombre + ": " + diag.fallo.texto).slice(0, 200))}</code></p>` : ""}
+      <button class="b primario ancho" data-a="copiar">📋 Copiar informe</button>
+      ${diag.fallo ? '<button class="b ancho" data-a="salir">🚪 Salir del juego</button>' : ""}`, async a => {
+      if (a === "salir") return salir();
+      if (a === "copiar") aviso(await copiar(await informe()) ? "📋 Informe copiado: pégalo en el chat" : "No pude copiar el informe", false);
+    });
+  }
   // Botón atrás de Android: primero intenta "cancelar" en el juego; si se pulsa dos veces seguidas, sale.
   let ultimoAtras = 0;
   addEventListener("popstate", () => {
@@ -407,7 +520,9 @@
     if (d.op === "sacadas") alSacar?.();
     if (d.op === "salir") salir();
     if (d.op === "aviso") aviso(d.texto);
-    if (d.op === "error") console.warn("[juego]", d.texto);
+    if (d.op === "error") { console.warn("[juego]", d.texto); if (diag.errores.length < 30) diag.errores.push(d); }
+    if (d.op === "falta" && diag.faltan.length < 60 && !diag.faltan.some(f => f.url === d.url)) diag.faltan.push(d);
+    if (d.op === "fallo" && !diag.fallo) { diag.fallo = d; hojaInforme(); }
     // Los botones táctiles: se guardan aquí para que todos los juegos usen las mismas configuraciones.
     if (d.op === "mando" && d.cfg) try { localStorage.setItem("rex.mando", JSON.stringify(d.cfg)); } catch {}
   });

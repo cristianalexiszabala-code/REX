@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-rendimiento-buscar"
+description = "Enables the rendimiento_buscar command without any pre-configured scope."
+commands.allow = ["rendimiento_buscar"]
+
+[[permission]]
+identifier = "deny-rendimiento-buscar"
+description = "Denies the rendimiento_buscar command without any pre-configured scope."
+commands.deny = ["rendimiento_buscar"]

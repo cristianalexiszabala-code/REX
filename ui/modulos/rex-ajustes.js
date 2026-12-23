@@ -32,6 +32,7 @@ const CATS = [
 // t: interruptor | deslizador | opciones (segmentado) | lista (desplegable) | color | fondos | tecla | boton | info
 const A = [
   // apariencia
+  { k: 'ui.modo', c: 'apariencia', t: 'opciones', e: 'Modo de REX', d: 'Cambia de un toque fondo, animaciones, desenfoque y mascota. Liviano es para equipos lentos.', def: 'equilibrado', ops: [['bonito', 'Bonito'], ['equilibrado', 'Equilibrado'], ['liviano', 'Liviano']] },
   { k: 'ui.acento', c: 'apariencia', t: 'color', e: 'Color de acento', d: 'Automático usa el color del fondo que tengas puesto.', def: 'auto', ops: ['auto', '#ff7a3d', '#ff4fa0', '#a970ff', '#3d8bff', '#28d3ff', '#3ddc84', '#ffd23d', '#ff4d4d'] },
   { k: 'ui.tema', c: 'apariencia', t: 'opciones', e: 'Paneles', d: 'Qué tan oscuros se ven los paneles sobre el fondo.', def: 'oscuro', ops: [['claro', 'Claros'], ['oscuro', 'Oscuros'], ['negro', 'Muy oscuros']] },
   { k: 'ui.transparencia', c: 'apariencia', t: 'deslizador', e: 'Transparencia de paneles', d: 'Cuánto se ve el fondo a través de los paneles.', def: 45, min: 0, max: 90, paso: 5, u: '%' },
@@ -40,7 +41,6 @@ const A = [
   { k: 'ui.texto', c: 'apariencia', t: 'deslizador', e: 'Tamaño del texto', def: 100, min: 85, max: 130, paso: 5, u: '%' },
   { k: 'ui.densidad', c: 'apariencia', t: 'opciones', e: 'Densidad', d: 'Espacio entre elementos.', def: 'normal', ops: [['compacta', 'Compacta'], ['normal', 'Normal'], ['amplia', 'Amplia']] },
   { k: 'ui.fuente', c: 'apariencia', t: 'lista', e: 'Letra', def: 'sistema', ops: [['sistema', 'Segoe UI (Windows)'], ['redondeada', 'Redondeada'], ['mono', 'Monoespaciada'], ['serif', 'Con serifa']] },
-  { k: 'ui.barraTitulo', c: 'apariencia', t: 'interruptor', e: 'Barra de ventana propia', d: 'La barra de arriba con minimizar, maximizar y cerrar al estilo de REX.', def: true },
   { k: 'ui.contraste', c: 'apariencia', t: 'interruptor', e: 'Alto contraste', d: 'Textos más blancos y bordes más marcados.', def: false },
   // fondo
   { k: 'fondo.id', c: 'fondo', t: 'fondos', e: 'Fondo', def: '' },
@@ -58,7 +58,7 @@ const A = [
   { k: 'fondo.vineta', c: 'fondo', t: 'deslizador', e: 'Viñeta (bordes oscuros)', def: 12, min: 0, max: 80, paso: 2, u: '%', vis: 1 },
   { k: 'fondo.grano', c: 'fondo', t: 'deslizador', e: 'Grano de película', def: 100, min: 0, max: 400, paso: 25, u: '%', vis: 1 },
   { k: 'fondo.fundido', c: 'fondo', t: 'deslizador', e: 'Fundido al cambiar de fondo', def: 700, min: 0, max: 2000, paso: 100, u: ' ms' },
-  { k: 'fondo.segunJuego', c: 'fondo', t: 'interruptor', e: 'Fondo según el juego', d: 'Al elegir un juego, REX pone un fondo que combine con él.', def: true },
+  { k: 'fondo.porJuego', c: 'fondo', t: 'interruptor', e: 'Fondo según el juego', d: 'Al elegir un juego, REX pone un fondo que combine con él.', def: false },
   { k: 'fondo.oscurecer', c: 'fondo', t: 'deslizador', e: 'Oscurecer detrás de los menús', d: 'Ayuda a leer mejor sobre fondos muy brillantes.', def: 0, min: 0, max: 70, paso: 5, u: '%' },
   // animaciones
   { k: 'anim.activas', c: 'animaciones', t: 'interruptor', e: 'Animaciones', d: 'Apágalas para que todo cambie al instante.', def: true },
@@ -72,6 +72,7 @@ const A = [
   { k: 'anim.onda', c: 'animaciones', t: 'interruptor', e: 'Onda al pulsar botones', def: true },
   { k: 'anim.chispas', c: 'animaciones', t: 'interruptor', e: 'Chispas en la pantalla de carga', def: true },
   { k: 'anim.intro', c: 'animaciones', t: 'opciones', e: 'Intro de bienvenida', def: 'completa', ops: [['completa', 'Completa'], ['corta', 'Corta'], ['nunca', 'No mostrar']] },
+  { k: 'anim.arranque', c: 'animaciones', t: 'opciones', e: 'Al abrir REX', d: 'Directo entra sin pantalla de carga, saludo ni sonido.', def: 'normal', ops: [['normal', 'Normal'], ['directo', 'Directo']] },
   { k: 'anim.introSalida', c: 'animaciones', t: 'opciones', e: 'Cómo se va el saludo', d: 'La pantalla negra se hunde, se disuelve o se abre como un portal hacia el Inicio.', def: 'hundir', ops: [['hundir', 'Se hunde'], ['disolver', 'Se disuelve'], ['portal', 'Portal']] },
   { k: 'anim.reducir', c: 'animaciones', t: 'opciones', e: 'Reducir movimiento', d: 'Sistema sigue lo que tengas en Windows.', def: 'sistema', ops: [['sistema', 'Sistema'], ['si', 'Sí'], ['no', 'No']] },
   // botones
@@ -87,6 +88,7 @@ const A = [
   { k: 'rend.fpsSinFoco', c: 'rendimiento', t: 'opciones', e: 'FPS con REX en segundo plano', def: 15, ops: [[0, 'Pausa'], [15, '15'], [30, '30'], [60, '60']] },
   { k: 'rend.modoJuego', c: 'rendimiento', t: 'opciones', e: 'Mientras juegas', d: 'Deja la GPU libre para el juego.', def: 'pausar', ops: [['pausar', 'Pausar fondo'], ['lento', 'Fondo lento'], ['nada', 'No cambiar']] },
   { k: 'rend.quieto', c: 'rendimiento', t: 'interruptor', e: 'Fondo quieto', d: 'Deja una imagen fija del mismo fondo: casi no gasta GPU.', def: false },
+  { k: 'rend.autoBajar', c: 'rendimiento', t: 'interruptor', e: 'Bajar efectos si REX va lento', d: 'Quita desenfoques y sombras hasta que cierres REX, y te avisa.', def: true },
   { k: 'rend.verFps', c: 'rendimiento', t: 'interruptor', e: 'Mostrar contador de FPS', def: false },
   { k: 'rend.aceleracion', c: 'rendimiento', t: 'interruptor', e: 'Aceleración por GPU en menús', d: 'Desenfoques y sombras con la tarjeta gráfica.', def: true },
   // sonido y voz
@@ -100,45 +102,39 @@ const A = [
   { k: 'voz.avisos', c: 'sonido', t: 'interruptor', e: 'Avisos con voz', d: 'REX dice en voz alta cuando termina una traducción o un parche.', def: true },
   { k: 'voz.pais', c: 'sonido', t: 'interruptor', e: 'Hablar como en mi país', def: true },
   // juegos y portadas
-  { k: 'jg.portadaAuto', c: 'juegos', t: 'interruptor', e: 'Portadas automáticas', d: 'Usa el logo del juego o su portada de Steam si hay internet.', def: true },
-  { k: 'jg.portadaPropia', c: 'juegos', t: 'info', e: 'Imagen propia para un juego', html: '<p class="rxa-nota">En la biblioteca o en el inicio, pasa el cursor por una portada y pulsa el lápiz, o haz clic derecho, para poner la imagen que quieras.</p>' },
+  { k: 'jg.portadaPropia', c: 'juegos', t: 'info', e: 'Imagen propia para un juego', html: '<p class="rxa-nota">Abre un juego en Juegos y pulsa «Cambiar portada» para poner la imagen que quieras.</p>' },
   { k: 'jg.forma', c: 'juegos', t: 'opciones', e: 'Forma de las portadas', def: 'vertical', ops: [['vertical', 'Vertical'], ['horizontal', 'Horizontal'], ['cuadrada', 'Cuadrada']] },
   { k: 'jg.tamano', c: 'juegos', t: 'deslizador', e: 'Tamaño de las portadas', def: 100, min: 70, max: 150, paso: 10, u: '%' },
   { k: 'jg.orden', c: 'juegos', t: 'lista', e: 'Ordenar biblioteca por', def: 'reciente', ops: [['reciente', 'Jugado recientemente'], ['nombre', 'Nombre'], ['motor', 'Motor'], ['tiempo', 'Más jugados']] },
   { k: 'jg.verMotor', c: 'juegos', t: 'interruptor', e: 'Mostrar el motor en la portada', def: true },
-  { k: 'jg.acelerador', c: 'juegos', t: 'interruptor', e: 'Modo acelerador al abrir', d: 'Activa el acelerador por defecto en juegos nuevos.', def: false },
+  { k: 'jg.acelerador', c: 'juegos', t: 'interruptor', e: 'Acelerador al Máximo en juegos nuevos', d: 'Los juegos que agregues empiezan con el perfil Máximo.', def: false },
   // traducción
   { k: 'tr.idioma', c: 'traduccion', t: 'lista', e: 'Traducir al', def: 'es', ops: [['es', 'Español'], ['en', 'Inglés'], ['pt', 'Portugués']] },
-  { k: 'tr.motor', c: 'traduccion', t: 'lista', e: 'Traductor', def: 'local', ops: [['local', 'Local sin internet'], ['ia', 'IA local'], ['online', 'En línea']] },
-  { k: 'tr.copia', c: 'traduccion', t: 'interruptor', e: 'Hacer copia antes de traducir', d: 'Siempre se guarda un .bak de los archivos originales.', def: true },
   { k: 'tr.avisar', c: 'traduccion', t: 'interruptor', e: 'Avisar al terminar', def: true },
   // mascota
   { k: 'masc.activa', c: 'mascota', t: 'interruptor', e: 'Mostrar mascota', def: true },
-  { k: 'masc.personaje', c: 'mascota', t: 'lista', e: 'Personaje', def: 'gato', ops: [['gato', 'Mochi (gato)'], ['chica', 'Rexi'], ['chibi', 'Nubi'], ['chad', 'Chad'], ['panico', 'Pánico'], ['sandio', 'Sandío']] },
+  { k: 'masc.personaje', c: 'mascota', t: 'lista', e: 'Personaje', def: 'gato', ops: [['gato', 'Mochi (gato)'], ['chica', 'Rexi'], ['chibi', 'Nubi'], ['chad', 'Chad'], ['panico', 'Pánico'], ['sandio', 'Sandío'], ['dogo', 'Dogo'], ['popo', 'Popo'], ['banano', 'Bananín'], ['capi', 'Capi'], ['moai', 'Moái'], ['pato', 'Cuac'], ['tibu', 'Tibu'], ['huesos', 'Huesos'], ['alza', 'Don Alza'], ['dino', 'Rexito']] },
+  { k: 'masc.estilo', c: 'mascota', t: 'lista', e: 'Estilo del dibujo', def: 'hd', ops: [['hd', 'Alta definición'], ['pixelhd', 'Pixel art detallado'], ['pixel', 'Pixel clásico']] },
   { k: 'masc.tamano', c: 'mascota', t: 'deslizador', e: 'Tamaño', def: 3, min: 2, max: 5, paso: 1, u: '×' },
   { k: 'masc.consejos', c: 'mascota', t: 'deslizador', e: 'Consejos cada', def: 240, min: 60, max: 900, paso: 30, u: ' s' },
+  { k: 'masc.reacciones', c: 'mascota', t: 'interruptor', e: 'Reaccionar a lo que pasa', d: 'Celebra, se preocupa si algo falla y te saluda al volver de un juego.', def: true },
+  { k: 'masc.apartarse', c: 'mascota', t: 'interruptor', e: 'Apartarse de los botones', d: 'Si tapa un botón, camina a otro lado o se vuelve transparente.', def: true },
   { k: 'masc.fisica', c: 'mascota', t: 'interruptor', e: 'Física al arrastrarla', def: true },
   // atajos
   { k: 'at.paleta', c: 'atajos', t: 'tecla', e: 'Buscar comandos', def: 'Ctrl+K' },
   { k: 'at.modMenu', c: 'atajos', t: 'tecla', e: 'Abrir mod menu en el juego', def: 'Insert' },
   { k: 'at.ajustes', c: 'atajos', t: 'tecla', e: 'Abrir ajustes', def: 'Ctrl+,' },
   { k: 'at.perfil', c: 'atajos', t: 'tecla', e: 'Cambiar de perfil', def: 'Ctrl+Shift+P' },
-  { k: 'at.captura', c: 'atajos', t: 'tecla', e: 'Traducir lo que hay en pantalla', def: 'Ctrl+Shift+T' },
   // datos
   { k: 'dt.exportar', c: 'datos', t: 'boton', e: 'Exportar ajustes', d: 'Guarda tus ajustes en un archivo para pasarlos a otro PC.', txt: 'Exportar', accion: 'exportar' },
   { k: 'dt.importar', c: 'datos', t: 'boton', e: 'Importar ajustes', txt: 'Importar…', accion: 'importar' },
   { k: 'dt.restablecer', c: 'datos', t: 'boton', e: 'Restablecer todos los ajustes', d: 'No borra tu perfil, tus juegos ni tus traducciones.', txt: 'Restablecer…', accion: 'restablecer', peligro: true },
-  { k: 'dt.estadisticas', c: 'datos', t: 'interruptor', e: 'Guardar estadísticas de juego', d: 'Solo en este PC. Nada sale de tu computador.', def: true },
+  { k: 'dt.estadisticas', c: 'datos', t: 'interruptor', e: 'Contar logros y totales', d: 'Solo en este PC. Nada sale de tu computador.', def: true },
 
   // idioma y región
   { k: 'idioma.app', c: 'idioma', t: 'lista', e: 'Idioma de REX', d: 'Menús, avisos y textos de la app.', def: 'es', ops: [['es', 'Español'], ['en', 'English'], ['pt', 'Português'], ['fr', 'Français'], ['de', 'Deutsch'], ['it', 'Italiano'], ['ja', '日本語'], ['ko', '한국어'], ['zh', '中文']] },
-  { k: 'idioma.preguntar', c: 'idioma', t: 'interruptor', e: 'Preguntar el idioma a cada perfil nuevo', d: 'Al crear un perfil, REX pregunta "¿Qué idioma hablas?".', def: true },
-  { k: 'idioma.voz', c: 'idioma', t: 'lista', e: 'Idioma de la voz', def: 'igual', ops: [['igual', 'El mismo de REX'], ['es', 'Español'], ['en', 'English'], ['pt', 'Português']] },
-  { k: 'idioma.traducirA', c: 'idioma', t: 'lista', e: 'Idioma al que traduzco tus juegos', def: 'igual', ops: [['igual', 'El mismo de REX'], ['es', 'Español'], ['en', 'English'], ['pt', 'Português'], ['fr', 'Français'], ['de', 'Deutsch']] },
   { k: 'idioma.hora', c: 'idioma', t: 'opciones', e: 'Formato de hora', def: '12', ops: [['12', '3:45 p. m.'], ['24', '15:45']] },
-  { k: 'idioma.fecha', c: 'idioma', t: 'opciones', e: 'Formato de fecha', def: 'dmy', ops: [['dmy', '15/12/2026'], ['mdy', '12/15/2026'], ['ymd', '2026-12-15']] },
-  { k: 'idioma.temperatura', c: 'idioma', t: 'opciones', e: 'Temperatura', def: 'c', ops: [['c', '°C'], ['f', '°F']] },
-  { k: 'idioma.numeros', c: 'idioma', t: 'opciones', e: 'Separador de miles', def: 'punto', ops: [['punto', '1.250'], ['coma', '1,250'], ['espacio', '1 250']] },
+  { k: 'idioma.temperatura', c: 'idioma', t: 'opciones', e: 'Temperatura', d: 'En la pantalla Mi PC.', def: 'c', ops: [['c', '°C'], ['f', '°F']] },
   // apariencia (más)
   { k: 'ui.sombras', c: 'apariencia', t: 'deslizador', e: 'Sombras', d: 'Profundidad de las tarjetas y ventanas.', def: 100, min: 0, max: 200, paso: 10, u: '%' },
   { k: 'ui.bordes', c: 'apariencia', t: 'deslizador', e: 'Bordes de los paneles', def: 100, min: 0, max: 250, paso: 10, u: '%' },
@@ -148,24 +144,22 @@ const A = [
   { k: 'ui.desplazamiento', c: 'apariencia', t: 'interruptor', e: 'Desplazamiento suave', def: true },
   { k: 'ui.barraDesplazamiento', c: 'apariencia', t: 'opciones', e: 'Barras de desplazamiento', def: 'finas', ops: [['finas', 'Finas'], ['normales', 'Normales'], ['ocultas', 'Ocultas']] },
   // fondo (más)
-  { k: 'fondo.horario', c: 'fondo', t: 'interruptor', e: 'Cambiar el fondo según la hora', d: 'Uno más claro de día y uno más oscuro de noche.', def: false },
+  { k: 'fondo.horario', c: 'fondo', t: 'interruptor', e: 'Cambiar el fondo según la hora', d: 'Océano de día y Galaxia de noche.', def: false },
   { k: 'fondo.porPantalla', c: 'fondo', t: 'interruptor', e: 'Un fondo distinto en cada pantalla', d: 'Inicio, biblioteca, cheats y traducciones con su propio fondo.', def: false },
   { k: 'fondo.desenfoqueMenus', c: 'fondo', t: 'deslizador', e: 'Desenfocar el fondo al abrir menús', def: 0, min: 0, max: 20, paso: 1, u: ' px' },
   // animaciones (más)
   { k: 'anim.hover', c: 'animaciones', t: 'opciones', e: 'Efecto al pasar el cursor', def: 'levantar', ops: [['levantar', 'Levantar'], ['brillar', 'Brillar'], ['crecer', 'Crecer'], ['nada', 'Nada']] },
   { k: 'anim.cursorEstela', c: 'animaciones', t: 'interruptor', e: 'Estela de luz detrás del cursor', def: false },
   { k: 'anim.confeti', c: 'animaciones', t: 'interruptor', e: 'Confeti al terminar una traducción o un logro', def: true },
-  { k: 'anim.parallax', c: 'animaciones', t: 'deslizador', e: 'Profundidad (paralaje) de la interfaz', d: 'Los paneles se mueven un poco con el cursor, encima del fondo.', def: 0, min: 0, max: 100, paso: 10, u: '%' },
   // inicio
-  { k: 'ini.abrirEn', c: 'inicio', t: 'opciones', e: 'Al abrir REX, ir a', def: 'inicio', ops: [['inicio', 'Inicio'], ['biblioteca', 'Biblioteca'], ['ultimo', 'Último juego']] },
+  { k: 'ini.abrirEn', c: 'inicio', t: 'opciones', e: 'Al abrir REX, ir a', def: 'inicio', ops: [['inicio', 'Inicio'], ['biblioteca', 'Juegos'], ['ultimo', 'Último juego']] },
   { k: 'ini.saludo', c: 'inicio', t: 'interruptor', e: 'Saludo según la hora', d: '"Buenos días", "Buenas tardes"…', def: true },
   { k: 'ini.seguir', c: 'inicio', t: 'interruptor', e: 'Tarjeta "Seguir jugando"', def: true },
   { k: 'ini.recientes', c: 'inicio', t: 'deslizador', e: 'Juegos recientes que se muestran', def: 8, min: 0, max: 20, paso: 1, u: '' },
-  { k: 'ini.consejos', c: 'inicio', t: 'interruptor', e: 'Consejo del día', def: true },
-  { k: 'ini.estadisticas', c: 'inicio', t: 'interruptor', e: 'Resumen de la semana', d: 'Horas jugadas, líneas traducidas y logros.', def: true },
+  { k: 'ini.paraTi', c: 'inicio', t: 'interruptor', e: 'Fila «Para ti»', d: 'Lo que puedes hacer ahora con tus juegos.', def: true },
+  { k: 'ini.estadisticas', c: 'inicio', t: 'interruptor', e: 'Resumen de la semana', d: 'Horas jugadas y textos traducidos. Sale cuando hay algo que contar.', def: true },
   { k: 'ini.banner', c: 'inicio', t: 'interruptor', e: 'Banner del juego detrás de "Seguir jugando"', def: true },
   // monitoreo
-  { k: 'mon.activo', c: 'monitor', t: 'interruptor', e: 'Mostrar uso del PC en REX', d: 'CPU, RAM, GPU y temperaturas.', def: true },
   { k: 'mon.intervalo', c: 'monitor', t: 'opciones', e: 'Actualizar cada', def: 1, ops: [[0.5, '0,5 s'], [1, '1 s'], [2, '2 s'], [5, '5 s']] },
   { k: 'mon.overlay', c: 'monitor', t: 'interruptor', e: 'Mini panel encima del juego', d: 'FPS, CPU, GPU y más mientras juegas, como el de Steam. Es una ventanita nativa (sin navegador): casi no gasta. En pantalla completa exclusiva no se ve: usa «ventana sin bordes».', def: false },
   { k: 'mon.posicion', c: 'monitor', t: 'opciones', e: 'Dónde va el mini panel', d: 'Esquinas, arriba o abajo al centro, o en un lado (en columna).', def: 'si', ops: [['si', '↖'], ['sc', '↑'], ['sd', '↗'], ['ci', '←'], ['cd', '→'], ['ii', '↙'], ['ic', '↓'], ['id', '↘']] },
@@ -192,7 +186,6 @@ const A = [
   { k: 'not.actualizaciones', c: 'notif', t: 'interruptor', e: 'Avisar de versiones nuevas de REX', def: true },
   // cheats
   { k: 'ch.confirmar', c: 'cheats', t: 'interruptor', e: 'Confirmar antes de aplicar un cheat', def: true },
-  { k: 'ch.copia', c: 'cheats', t: 'interruptor', e: 'Copia .bak antes de editar una partida', d: 'Siempre recomendado.', def: true },
   { k: 'ch.opacidad', c: 'cheats', t: 'deslizador', e: 'Transparencia del mod menu', def: 85, min: 40, max: 100, paso: 5, u: '%' },
   { k: 'ch.tamano', c: 'cheats', t: 'deslizador', e: 'Tamaño del mod menu', def: 100, min: 70, max: 150, paso: 10, u: '%' },
   { k: 'ch.posicion', c: 'cheats', t: 'opciones', e: 'Posición del mod menu', def: 'izq', ops: [['izq', 'Izquierda'], ['centro', 'Centro'], ['der', 'Derecha']] },
@@ -205,23 +198,21 @@ const A = [
   { k: 'acc.subtitulos', c: 'acces', t: 'interruptor', e: 'Subtítulos cuando REX habla', def: true },
   { k: 'acc.enlaces', c: 'acces', t: 'interruptor', e: 'Subrayar los enlaces', def: false },
   { k: 'acc.tooltips', c: 'acces', t: 'deslizador', e: 'Espera antes de mostrar ayudas', def: 350, min: 0, max: 1500, paso: 50, u: ' ms' },
-  { k: 'acc.mando', c: 'acces', t: 'interruptor', e: 'Usar REX con mando', d: 'Moverse con la cruceta y aceptar con A.', def: true },
+  { k: 'acc.mando', c: 'acces', t: 'interruptor', e: 'Usar REX con mando', d: 'Cruceta para moverte, A acepta, B vuelve y LB/RB cambian de pantalla.', def: true },
   // avanzado
-  { k: 'av.canal', c: 'avanzado', t: 'opciones', e: 'Canal de actualizaciones', def: 'estable', ops: [['estable', 'Estable'], ['beta', 'Beta']] },
-  { k: 'av.registro', c: 'avanzado', t: 'opciones', e: 'Registro de errores', d: 'Ayuda a encontrar fallos. Se guarda solo en tu PC.', def: 'normal', ops: [['no', 'Apagado'], ['normal', 'Normal'], ['detallado', 'Detallado']] },
   { k: 'av.carpeta', c: 'avanzado', t: 'boton', e: 'Carpeta de datos de REX', txt: 'Abrir carpeta', accion: 'abrirDatos' },
-  { k: 'av.cache', c: 'avanzado', t: 'boton', e: 'Limpiar caché', d: 'Borra portadas descargadas y archivos temporales. No toca tus datos.', txt: 'Limpiar', accion: 'limpiarCache' },
-  { k: 'av.desarrollador', c: 'avanzado', t: 'interruptor', e: 'Modo desarrollador', d: 'Muestra herramientas y detalles técnicos.', def: false },
+  { k: 'av.arranque', c: 'avanzado', t: 'info', e: 'Cuánto tarda en abrir', d: 'Las últimas veces que abriste REX en este equipo.', html: '<p class="rxa-nota" data-rxa-arranque></p>' },
+  { k: 'av.cache', c: 'avanzado', t: 'boton', e: 'Limpieza de REX', d: 'Mira cuánto ocupa lo que REX guarda y elige qué borrar.', txt: 'Ver', accion: 'limpiarCache' },
   { k: 'av.inicioWindows', c: 'avanzado', t: 'interruptor', e: 'Abrir REX al encender el PC', d: 'Puedes quitarlo aquí o en el Administrador de tareas → Inicio.', def: false },
+  { k: 'av.inicioOculto', c: 'avanzado', t: 'interruptor', e: 'Empezar escondido junto al reloj', d: 'Al encender el PC, REX no abre la ventana: la pides con un clic en su icono.', def: true },
   { k: 'av.bandeja', c: 'avanzado', t: 'interruptor', e: 'Al cerrar, dejar REX junto al reloj', d: 'Sigue funcionando en segundo plano.', def: false },
   // acerca
   { k: 'ac.version', c: 'acerca', t: 'info', e: 'Versión', html: '<p class="rxa-nota" data-rxa-version></p>' },
-  { k: 'ac.actualizar', c: 'acerca', t: 'interruptor', e: 'Buscar actualizaciones al iniciar', def: true },
   { k: 'ac.novedades', c: 'acerca', t: 'boton', e: 'Novedades de esta versión', txt: 'Ver novedades', accion: 'novedades' },
   { k: 'ac.problema', c: 'acerca', t: 'boton', e: 'Algo no funciona', d: 'Arma un informe para pedir ayuda, sin tu nombre ni claves. Lo ves antes y no se envía solo.', txt: 'Armar informe', accion: 'problema' }
 ];
 /* ---------- idiomas ---------- */
-const UI_ES = { titulo: 'Ajustes', buscar: 'Buscar un ajuste…', restablecerSeccion: 'Restablecer sección', nada: 'No encontré ningún ajuste con ese nombre.', porDefecto: 'Volver al valor por defecto', pulsaCambiar: 'Pulsa para cambiar', pulsaCombinacion: 'Pulsa la combinación…', cerrar: 'Cerrar ajustes', cerrarEsc: 'Cerrar (Esc)', seccionRestablecida: 'Sección restablecida', exportados: 'Ajustes exportados', importados: 'Ajustes importados', noEsArchivo: 'Ese archivo no es de ajustes de REX', seguro: '¿Seguro? Pulsa otra vez', todoRestablecido: 'Todo volvió a como venía', yaSeUsa: '{t} ya se usa en "{e}"', automatico: 'Automático', otroColor: 'Otro color', version: 'Ajustes' };
+const UI_ES = { verTodos: 'Ver todos los ajustes', verBasicos: 'Ver solo lo básico', bdAbrir: 'Abrir REX', bdSalir: 'Salir de REX', bdJugar: 'Jugar {j}', bdModo: 'Modo de REX', bdCelular: 'Conexión con el celular', titulo: 'Ajustes', buscar: 'Buscar un ajuste…', restablecerSeccion: 'Restablecer sección', nada: 'No encontré ningún ajuste con ese nombre.', porDefecto: 'Volver al valor por defecto', pulsaCambiar: 'Pulsa para cambiar', pulsaCombinacion: 'Pulsa la combinación…', cerrar: 'Cerrar ajustes', cerrarEsc: 'Cerrar (Esc)', seccionRestablecida: 'Sección restablecida', exportados: 'Ajustes exportados', importados: 'Ajustes importados', noEsArchivo: 'Ese archivo no es de ajustes de REX', seguro: '¿Seguro? Pulsa otra vez', todoRestablecido: 'Todo volvió a como venía', yaSeUsa: '{t} ya se usa en "{e}"', automatico: 'Automático', otroColor: 'Otro color', version: 'Ajustes' };
 function dic(l) { const I = root.RexAjustesIdiomas || {}; return l === 'es' ? null : (I[l] || I.en || null); }
 function U(l, k) { const d = dic(l); return (d && d._ui && d._ui[k]) || UI_ES[k]; }
 function catNombre(l, id) { const d = dic(l); return (d && d._cats && d._cats[id]) || (CATS.find(c => c[0] === id) || [])[1]; }
@@ -230,9 +221,17 @@ function tr(a, l) { const d = dic(l), x = d && d[a.k];
   if (x) { if (x[0]) o.e = x[0]; if (x[1] != null) o.d = x[1]; if (x[2] && a.ops) o.ops = a.ops.map((op, i) => Array.isArray(op) ? [op[0], x[2][i] || op[1]] : op); if (x[3]) o.txt = x[3]; if (x[4]) o.html = x[4]; }
   return o; }
 // Ajustes que aún no hacen nada: no se muestran hasta que funcionen (mejorador v0.36).
-const PENDIENTES = new Set('ui.barraTitulo fondo.segunJuego anim.chispas bt.vista son.hover voz.avisos voz.pais jg.portadaAuto jg.portadaPropia jg.forma jg.acelerador tr.idioma tr.motor tr.copia masc.tamano masc.consejos masc.fisica at.modMenu at.captura dt.estadisticas idioma.preguntar idioma.voz idioma.traducirA idioma.fecha idioma.temperatura idioma.numeros fondo.horario fondo.porPantalla anim.cursorEstela anim.confeti anim.parallax ini.consejos ini.estadisticas mon.activo mon.intervalo not.windows not.sonido not.noMolestar not.posicion not.actualizaciones ch.confirmar ch.copia ch.opacidad ch.tamano ch.posicion ch.pausar ch.favoritos acc.subtitulos acc.mando av.canal av.registro av.carpeta av.cache av.desarrollador ac.actualizar'.split(' '));
+const PENDIENTES = new Set('at.modMenu ch.opacidad ch.tamano ch.posicion ch.pausar ch.favoritos'.split(' '));
 A.forEach(a => { if (PENDIENTES.has(a.k)) a.oculto = true; });
 const DEF = {}; A.forEach(a => { if ('def' in a) DEF[a.k] = a.def; });
+// Modos de un toque: «Equilibrado» son los valores de fábrica de estas claves.
+const M_BONITO = { 'rend.calidad': 'alta', 'rend.fps': 60, 'rend.fpsSinFoco': 15, 'rend.quieto': false, 'rend.aceleracion': true, 'ui.desenfoque': 24, 'ui.sombras': 130, 'anim.entrada': true, 'anim.chispas': true, 'anim.reflejo': true, 'anim.inclinacion': 120, 'anim.magnetico': 100, 'anim.cursorEstela': true, 'bt.borde': true, 'masc.activa': true };
+const M_LIVIANO = { 'rend.calidad': 'baja', 'rend.fps': 30, 'rend.fpsSinFoco': 0, 'rend.quieto': true, 'rend.aceleracion': false, 'ui.desenfoque': 0, 'ui.sombras': 40, 'anim.entrada': false, 'anim.chispas': false, 'anim.reflejo': false, 'anim.inclinacion': 0, 'anim.magnetico': 0, 'anim.cursorEstela': false, 'bt.borde': false, 'masc.activa': false };
+const MODOS = { bonito: M_BONITO, equilibrado: Object.fromEntries(Object.keys(M_BONITO).map(k => [k, DEF[k]])), liviano: M_LIVIANO };
+// ¿Qué modo coincide con estos valores? '' = lo personalizaste. La mascota no cuenta: quitarla no cambia de modo.
+const modoDe = v => Object.keys(MODOS).find(m => Object.keys(MODOS[m]).every(k => k === 'masc.activa' || String(v[k]) === String(MODOS[m][k]))) || '';
+// Lo que se ve en la vista básica; el resto sale con «Ver todos los ajustes» o al buscar.
+const BASICOS = new Set('idioma.app ui.modo ui.acento ui.tema ui.texto fondo.id anim.velocidad anim.arranque ini.abrirEn ini.paraTi rend.modoJuego mon.overlay not.windows not.noMolestar son.activos voz.activa jg.forma tr.idioma masc.activa masc.personaje acc.daltonismo acc.mando av.inicioWindows av.bandeja ac.version ac.novedades ac.problema'.split(' '));
 const VISUALES = A.filter(a => a.vis).map(a => a.k);
 
 /* ---------- guardar y cargar ---------- */
@@ -294,7 +293,7 @@ function aplicar(v, ctx) {
   if (RI && RI.actual !== h.lang) { if (RI.IDIOMAS && !RI.IDIOMAS.some(x => x[0] === h.lang)) RI.IDIOMAS.push([h.lang, h.lang, '']); RI.poner(h.lang); }
   daltonismo(v['acc.daltonismo']);
   // Bienvenida (rex-bienvenida.js): se guarda aparte para la próxima vez que abra REX, antes de cargar los ajustes.
-  const bv = { duracion: v['anim.intro'] === 'corta' ? 'corta' : 'completa', salida: v['anim.introSalida'] || 'hundir', mostrar: v['anim.intro'] !== 'nunca' };
+  const bv = { duracion: v['anim.intro'] === 'corta' ? 'corta' : 'completa', salida: v['anim.introSalida'] || 'hundir', mostrar: v['anim.intro'] !== 'nunca' && v['anim.arranque'] !== 'directo', directo: v['anim.arranque'] === 'directo', chispas: v['anim.chispas'] !== false };
   if (root.RexBienvenida) Object.assign(root.RexBienvenida.config, { duracion: bv.duracion, salida: bv.salida });
   try { localStorage.setItem('rex.bienvenida', JSON.stringify(bv)); } catch (e) {}
   if (root.RexInicio && root.RexInicio.config) Object.assign(root.RexInicio.config, { saludo: !!v['ini.saludo'], seguir: !!v['ini.seguir'], recientes: +v['ini.recientes'], banner: !!v['ini.banner'] });
@@ -305,7 +304,7 @@ function aplicar(v, ctx) {
     magnetico: v['anim.magnetico'] / 100, onda: !!v['anim.onda'], entrada: !!v['anim.entrada'], velocidad: v['anim.velocidad'] / 100 });
   const f = c.fondo;
   if (f && f.ajustes) {
-    if (v['fondo.id'] && f.info && f.info().fondo !== v['fondo.id'] && v['fondo.id'] !== 'imagen') f.cambiar(v['fondo.id']);
+    if (v['fondo.id'] && f.info && f.info().fondo !== v['fondo.id'] && v['fondo.id'] !== 'imagen' && !root.RexVivos?.fondoAuto()) f.cambiar(v['fondo.id']);
     f.ajustes(Object.assign(aFondo(v), { fundido: v['fondo.fundido'] }));
     Object.keys(v.porFondo || {}).forEach(id => f.ajustes(aFondo(Object.assign({}, v, v.porFondo[id])), id));
     if (f.velocidad) f.velocidad(v['fondo.velocidad'] / 100);
@@ -337,6 +336,9 @@ const CSS = `
 :root{--rx-acento:#ff7a3d;--rx-panel:rgba(16,11,26,.55);--rx-blur:18px;--rx-radio:1;--rx-texto:1;--rx-vel:1;--rx-resplandor:1;--rx-oscuro:0}
 [data-rx-anim=no] *,[data-rx-anim=no] *::before,[data-rx-anim=no] *::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important}
 .rxa{position:fixed;inset:var(--rx-barra,0) 0 0 0;z-index:80;display:grid;grid-template-columns:260px minmax(0,1fr);font-family:var(--rx-fuente,"Segoe UI Variable","Segoe UI",system-ui,sans-serif);font-size:calc(15px * var(--rx-texto));color:#f5f1ff;background:rgba(6,4,10,calc(.35 + var(--rx-oscuro) * .5));backdrop-filter:blur(6px)}
+/* sin desenfoque (modo liviano o jugando), lo de atrás no puede cruzarse con las letras */
+:root:is([data-rx-calidad=baja],[data-rx-aceleracion=no],[data-rx-juego=si],[data-rx-gpu=debil][data-rx-calidad=auto]) .rxa:not(.emb){background:rgba(10,7,18,.96)}
+.rxa.simple:not(.buscando) [data-rst]{display:none}
 .rxa.emb{position:relative;inset:auto;height:100%;background:none;backdrop-filter:none}
 .rxa *{box-sizing:border-box;min-width:0}
 .rxa-lat{overflow-x:hidden;padding:22px 14px;display:flex;flex-direction:column;gap:4px;background:var(--rx-panel);backdrop-filter:blur(var(--rx-blur)) saturate(1.3);border-right:1px solid rgba(255,255,255,.08);position:relative;overflow-y:auto}
@@ -361,7 +363,7 @@ const CSS = `
 .rxa-fila{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:center;padding:16px 20px;border-top:1px solid rgba(255,255,255,.06);transition:background .2s}
 .rxa-fila:first-child{border-top:0}.rxa-fila:hover{background:rgba(255,255,255,.03)}
 .rxa-fila.ancha{grid-template-columns:1fr}
-.rxa-fila.oculta{display:none}.rxa-fila.dest{animation:rxaDest 1.4s ease}
+.rxa-fila.oculta,.rxa.simple:not(.buscando) .avz{display:none}.rxa-fila.dest{animation:rxaDest 1.4s ease}
 @keyframes rxaDest{0%,40%{background:color-mix(in srgb,var(--rx-acento) 22%,transparent)}}
 .rxa-et{font-weight:600;display:flex;align-items:center;gap:8px}.rxa-de{opacity:.62;font-size:.88em;margin-top:3px}
 .rxa-rst{border:0;background:none;color:var(--rx-acento);cursor:pointer;font:inherit;font-size:.85em;padding:2px 6px;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .2s}
@@ -450,10 +452,18 @@ function control(a, val, L) {
   return '';
 }
 function moverPildora(seg, animar) {
-  const b = seg.querySelector('[aria-pressed=true]'), i = seg.querySelector('i'); if (!b || !i) return;
+  const b = seg.querySelector('[aria-pressed=true]'), i = seg.querySelector('i'); if (i) i.style.opacity = b ? 1 : 0; if (!b || !i) return;
   const nuevo = { left: b.offsetLeft + 'px', top: b.offsetTop + 'px', width: b.offsetWidth + 'px', height: b.offsetHeight + 'px' };
   if (animar && i.animate && i.style.left) i.animate([{ left: i.style.left, top: i.style.top, width: i.style.width, height: i.style.height }, nuevo], { duration: 420, easing: 'cubic-bezier(.34,1.56,.64,1)' });
   Object.assign(i.style, nuevo);
+}
+
+// Tiempos de arranque que guarda integracion.js («rex.arranque»: [{ v, ms, lento }], el más nuevo al final).
+function textoArranque() {
+  let l = []; try { l = JSON.parse(localStorage.getItem('rex.arranque') || '[]'); } catch (e) {}
+  if (!l.length) return '—';
+  const s = ms => (ms / 1000).toFixed(1).replace('.', ',') + ' s', u = l[l.length - 1];
+  return `${s(u.ms)} · ⌀ ${s(l.reduce((t, x) => t + x.ms, 0) / l.length)} (${l.length})` + (u.lento ? ` · ${u.lento[0]}: ${s(u.lento[1])}` : '');
 }
 
 /* ---------- pantalla ---------- */
@@ -462,25 +472,39 @@ function montar(el, op) {
   const o = Object.assign({ perfilId: null, fondo: null, version: '', categoria: 'idioma', alCambiar: null, acciones: {} }, op || {});
   let v = Object.assign({}, DEF, o.valores || {}, { porFondo: (o.valores && o.valores.porFondo) || {} });
   if (root.RexIdioma && !(o.valores && o.valores['idioma.app'])) v['idioma.app'] = root.RexIdioma.actual || v['idioma.app'];
+  v['ui.modo'] = modoDe(v);
   const idF = () => v['fondo.id'] || (o.fondo && o.fondo.info ? o.fondo.info().fondo : '');
   const L = v['idioma.app'] || 'es'; const a2 = a => tr(a, L);
   const raiz = document.createElement('div'); raiz.className = 'rxa' + (o.embebido ? ' emb' : ''); raiz.setAttribute('data-no-traducir', '');
   raiz.setAttribute('role', 'dialog'); raiz.setAttribute('aria-label', U(L, 'titulo')); raiz.lang = L;
   raiz.innerHTML = `<nav class="rxa-lat"><h2>${U(L, 'titulo')} ${o.embebido ? '' : `<button class="rxa-cerrar" aria-label="${U(L, 'cerrar')}" data-rx-tip="${U(L, 'cerrarEsc')}"><svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2"><path d="M5 5l14 14M19 5L5 19"/></svg></button>`}</h2>
     <div class="rxa-bus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" placeholder="${U(L, 'buscar')}" aria-label="${U(L, 'buscar')}"></div>
-    <span class="rxa-pil"></span>${CATS.map(([id, n, d]) => `<button class="rxa-cat" data-cat="${id}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${catNombre(L, id)}</button>`).join('')}</nav>
+    <span class="rxa-pil"></span>${CATS.map(([id, n, d]) => `<button class="rxa-cat" data-cat="${id}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${catNombre(L, id)}</button>`).join('')}<button class="rxa-bt rxa-todos" style="margin:12px 4px 0;font-size:.9em"></button></nav>
     <div class="rxa-cont">${CATS.map(([id, n]) => `<section class="rxa-sec" data-sec="${id}"><h3>${catNombre(L, id)}<small data-rst="${id}">${U(L, 'restablecerSeccion')}</small></h3><div class="rxa-tarj">${A.filter(a => a.c === id && !a.oculto).map(fila).join('')}</div></section>`).join('')}<p class="rxa-nada" hidden>${U(L, 'nada')}</p></div>`;
   function fila(a0) {
     const a = Object.assign({}, a0, a2(a0)), ancha = a.t === 'fondos' || (a.t === 'info' && a.k !== 'ac.version');
     const busca = sinTilde([a.e, a.d, a0.e, a0.d, catNombre(L, a.c), catNombre('es', a.c)].filter(Boolean).join(' '));
-    return `<div class="rxa-fila${ancha ? ' ancha' : ''}" data-fila="${a.k}" data-busca="${esc(busca)}">
-      <div><div class="rxa-et">${esc(a.e)}${'def' in a && a.k !== 'fondo.id' ? `<button class="rxa-rst" data-rk="${a.k}" aria-label="${U(L, 'porDefecto')}" data-rx-tip="${U(L, 'porDefecto')}">↺</button>` : ''}</div>${a.d ? `<div class="rxa-de">${esc(a.d)}</div>` : ''}</div>
+    return `<div class="rxa-fila${ancha ? ' ancha' : ''}${BASICOS.has(a.k) ? '' : ' avz'}" data-fila="${a.k}" data-busca="${esc(busca)}">
+      <div><div class="rxa-et">${esc(a.e)}${'def' in a && a.k !== 'fondo.id' && a.k !== 'ui.modo' ? `<button class="rxa-rst" data-rk="${a.k}" aria-label="${U(L, 'porDefecto')}" data-rx-tip="${U(L, 'porDefecto')}">↺</button>` : ''}</div>${a.d ? `<div class="rxa-de">${esc(a.d)}</div>` : ''}</div>
       ${control(a, valorVisible(a.k), L)}</div>`;
   }
   function valorVisible(k) { if (k === 'fondo.id') return idF(); const pf = v['fondo.soloEste'] && VISUALES.includes(k) && v.porFondo[idF()]; return pf && k in pf ? pf[k] : v[k]; }
   (o.embebido ? el : document.body).append(raiz);
   const ver = raiz.querySelector('[data-rxa-version]'); if (ver) ver.textContent = 'REX ' + (o.version || '') + ' · ' + U(L, 'version') + ' ' + api.version;
+  const arr = raiz.querySelector('[data-rxa-arranque]'); if (arr) arr.textContent = textoArranque();
   if (!o.embebido && !o._sinEntrada) { raiz.classList.add('ent'); setTimeout(() => raiz.classList.remove('ent'), 700); }
+
+  /* vista básica o completa */
+  raiz.querySelectorAll('.rxa-sec').forEach(x => { if (!x.querySelector('.rxa-fila:not(.avz)')) { x.classList.add('avz'); raiz.querySelector(`.rxa-cat[data-cat="${x.dataset.sec}"]`)?.classList.add('avz'); } });
+  const bTodos = raiz.querySelector('.rxa-todos');
+  function vista(todo, guardarla) {
+    raiz.classList.toggle('simple', !todo); bTodos.textContent = U(L, todo ? 'verBasicos' : 'verTodos');
+    if (guardarla) try { localStorage.setItem('rex.ajustes.todos', todo ? '1' : ''); } catch (e) {}
+    raiz.querySelectorAll('.rxa-seg').forEach(x => moverPildora(x));
+  }
+  let verTodo = false; try { verTodo = localStorage.getItem('rex.ajustes.todos') === '1'; } catch (e) {}
+  vista(verTodo);
+  bTodos.addEventListener('click', () => { const t = raiz.classList.contains('simple'); vista(t, true); const c = raiz.querySelector('.rxa-cat[aria-current=true]'); if (c && !c.offsetParent) irA(CATS[0][0]); else if (c) activar(c.dataset.cat); });
 
   function marcar() {
     A.forEach(a => { if (!('def' in a) || a.k === 'fondo.id') return; const f = raiz.querySelector(`[data-fila="${a.k}"]`); if (f) f.classList.toggle('cambiado', String(valorVisible(a.k)) !== String(a.def)); });
@@ -495,14 +519,23 @@ function montar(el, op) {
   }
   function rellenar(i) { const a = A.find(x => x.k === i.dataset.k); i.style.setProperty('--p', ((i.value - i.min) / (i.max - i.min) * 100) + '%'); i.nextElementSibling.textContent = i.value + (a.u || ''); }
   let tGuardar = 0;
+  function ponerModo(m) {
+    if (!MODOS[m]) return;
+    const cambian = Object.keys(MODOS[m]).filter(k => String(v[k]) !== String(MODOS[m][k]));
+    Object.assign(v, MODOS[m], { 'ui.modo': m }); cambian.forEach(pintarValor); pintarValor('ui.modo');
+    aplicar(v, { fondo: o.fondo }); marcar(); guardar(o.perfilId, v);
+    if (o.alCambiar) { cambian.forEach(k => o.alCambiar(k, v[k], v)); o.alCambiar('ui.modo', m, v); }
+  }
   function poner(k, val) {
     const a = A.find(x => x.k === k);
     if (a && a.t === 'deslizador') val = +val;
     if (a && a.t === 'opciones' && typeof a.def === 'number') val = +val;
+    if (k === 'ui.modo') return ponerModo(val);
     if (k[0] === '_') { /* solo refrescar */ }
     else if (v['fondo.soloEste'] && VISUALES.includes(k)) { const id = idF(); v.porFondo[id] = Object.assign({}, v.porFondo[id] || {}, { [k]: val }); }
     else v[k] = val;
     if (k === 'fondo.id' || k === 'fondo.soloEste') VISUALES.forEach(pintarValor);
+    if (v['ui.modo'] !== modoDe(v)) { v['ui.modo'] = modoDe(v); pintarValor('ui.modo'); }
     aplicar(v, { fondo: o.fondo }); marcar();
     if (o.alCambiar) o.alCambiar(k, val, v);
     if (k === 'idioma.app' || k === '_import' || k === '_todo') { guardar(o.perfilId, v); if ((v['idioma.app'] || 'es') !== L) return rehacer(); }
@@ -542,6 +575,8 @@ function montar(el, op) {
   async function accion(n, btn) {
     if (o.acciones[n]) return o.acciones[n](v, btn);
     if (n === 'fpsPermiso') return root.RexEscritorio?.fpsPermiso(btn);
+    if (n === 'abrirDatos') return (root.rexInvoke || root.__TAURI__?.core.invoke)?.('abrir_datos').catch(e => toast(String(e)));
+    if (n === 'limpiarCache') { cerrar(); return root.RexLimpieza?.abrir(); }
     if (n === 'problema') return window.RexAyuda?.abrir();
     if (n === 'novedades' && root.RexActualizaciones) { cerrar(); return root.RexActualizaciones.abrir(); }
     if (n === 'exportar') { const b = new Blob([JSON.stringify({ rex: 'ajustes', version: 1, valores: v }, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'REX_ajustes.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast(U(L, 'exportados')); }
@@ -560,13 +595,13 @@ function montar(el, op) {
     if (pil.style.top && pil.animate) pil.animate([{ top: pil.style.top, height: pil.style.height }, n], { duration: 450, easing: 'cubic-bezier(.34,1.56,.64,1)' });
     Object.assign(pil.style, n);
   }
-  function irA(id) { const s = raiz.querySelector(`[data-sec="${id}"]`); if (s) { cont.scrollTo({ top: s.offsetTop - 20, behavior: 'smooth' }); activar(id); } }
+  function irA(id) { const s = raiz.querySelector(`[data-sec="${id}"]`); if (s) { if (s.classList.contains('avz') && raiz.classList.contains('simple')) vista(true); cont.scrollTo({ top: s.offsetTop - 20, behavior: 'smooth' }); activar(id); } }
   const io = new IntersectionObserver(es => { const vis = es.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]; if (vis) activar(vis.target.dataset.sec); }, { root: cont, rootMargin: '0px 0px -60% 0px' });
   raiz.querySelectorAll('.rxa-sec').forEach(s => io.observe(s));
   // buscador
   const bus = raiz.querySelector('.rxa-bus input');
   bus.addEventListener('input', () => {
-    const q = sinTilde(bus.value.trim()); let hay = 0;
+    const q = sinTilde(bus.value.trim()); let hay = 0; raiz.classList.toggle('buscando', !!q);
     raiz.querySelectorAll('.rxa-fila').forEach(f => { const ok = !q || f.dataset.busca.includes(q); f.classList.toggle('oculta', !ok); if (ok) hay++; });
     raiz.querySelectorAll('.rxa-sec').forEach(s => s.hidden = !s.querySelector('.rxa-fila:not(.oculta)'));
     raiz.querySelector('.rxa-nada').hidden = !!hay;
@@ -588,12 +623,21 @@ function montar(el, op) {
   if (root.RexEfectos) { root.RexEfectos.tooltips && !root.__rxTips && (root.__rxTips = 1, root.RexEfectos.tooltips(document.body)); }
   if (root.RexBotones) root.RexBotones.activar(raiz);
   aplicar(v, { fondo: o.fondo }); marcar();
-  const api2 = { el: raiz, cerrar, valores: () => JSON.parse(JSON.stringify(v)), ir: irA, poner(k, val) { if (k in v || k in DEF) { v[k] = val; pintarValor(k); poner(k, val); } } };
+  const api2 = { el: raiz, cerrar, valores: () => JSON.parse(JSON.stringify(v)), ir: irA, poner(k, val) { if (k === 'ui.modo') return ponerModo(val); if (k in v || k in DEF) { v[k] = val; pintarValor(k); poner(k, val); } } };
   return api2;
 }
 async function abrir(op) { const o = Object.assign({}, op || {}); if (!o.valores) o.valores = await cargar(o.perfilId); return montar(null, o); }
 
-const api = { abrir, montar, cargar, guardar, aplicar, DEF, catalogo: A, categorias: CATS.map(c => ({ id: c[0], nombre: c[1] })), version: '1.1.0' };
+// Cambiar ajustes con el panel cerrado (menú junto al reloj, menú de la mascota): devuelve las claves que cambiaron.
+const modo = (m, perfilId, ctx) => MODOS[m] ? cambiar(Object.assign({}, MODOS[m], { 'ui.modo': m }), perfilId, ctx) : [];
+async function cambiar(nuevos, perfilId, ctx) {
+  const v = await cargar(perfilId), cambian = Object.keys(nuevos).filter(k => String(v[k]) !== String(nuevos[k]));
+  Object.assign(v, nuevos); aplicar(v, ctx); await guardar(perfilId, v);
+  return cambian;
+}
+const idiomaHoy = () => (api.v && api.v['idioma.app']) || 'es';
+const nombresModo = () => tr(A.find(a => a.k === 'ui.modo'), idiomaHoy()).ops;
+const api = { modo, cambiar, modoDe, nombresModo, texto: k => U(idiomaHoy(), k), abrir, montar, cargar, guardar, aplicar, DEF, catalogo: A, categorias: CATS.map(c => ({ id: c[0], nombre: c[1] })), version: '1.1.0' };
 root.RexAjustes = api;
 if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);

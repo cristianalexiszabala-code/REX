@@ -102,7 +102,7 @@ function mostrar(op) {
   const tam = () => { cv.width = cv.clientWidth * dpr; cv.height = cv.clientHeight * dpr; };
   tam(); const roC = new ResizeObserver(tam); roC.observe(cv);
   function chispas(x, vel) {
-    if (reduce) return;
+    if (reduce || (BV && BV.config.chispas === false)) return;
     const n = Math.min(4, vel * 400 + .3);
     for (let i = 0; i < n; i++) if (Math.random() < n - i) parts.push({ x, y: 40, vx: -Math.random() * 1.6 - .2, vy: (Math.random() - .7) * 1.8, v: 1, r: Math.random() * 1.6 + .6 });
     cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, cv.width, cv.height); cx.globalCompositeOperation = 'lighter';
@@ -132,20 +132,33 @@ function mostrar(op) {
     raf = requestAnimationFrame(anima); })();
   const total = o.tareas.reduce((s, t) => s + (t.peso || 1), 0) || 1;
   const t0 = performance.now();
-  const avisos = [];
+  const avisos = [], tiempos = [];
   // Las tareas corren a la vez (no dependen entre sí): la carga dura lo que la más lenta, no la suma.
   // Para el orden antiguo, una por una: RexCarga.mostrar({ enSerie: true, ... }).
   const correr = () => (o.enSerie ? enSerie() : aLaVez());
   const aLaVez = async () => {
-    const parcial = o.tareas.map(() => 0), pend = o.tareas.map(t => t.texto), fallos = [];
+    const parcial = o.tareas.map(() => 0), tCorre = performance.now(), pend = o.tareas.map(t => t.texto), fallos = [];
     const sube = () => { objetivo = Math.max(objetivo, o.tareas.reduce((s, t, i) => s + parcial[i] * (t.peso || 1), 0) / total); };
     const muestra = () => { txt.textContent = pend.length ? pend[0] + (pend.length > 1 ? ' (+' + (pend.length - 1) + ')' : '') + '…' : 'Listo'; };
     txt.classList.remove('rxc-error'); muestra();
+    // «Entrar igual»: si la carga pasa de 2,5 s, se puede entrar ya; lo que falte termina por detrás.
+    let entrarYa, boton = null;
+    const entrar = new Promise(r => (entrarYa = r));
+    const tBoton = setTimeout(() => { boton = document.createElement('button'); boton.className = 'rxc-btn'; boton.textContent = 'Entrar igual'; boton.onclick = entrarYa; el.querySelector('.rxc-c').append(boton); }, 2500);
     await Promise.all(o.tareas.map(async (t, i) => {
-      try { await t.fn(f => { parcial[i] = Math.min(1, Math.max(0, f)); sube(); }); }
+      // Ninguna tarea puede dejar la carga colgada: a los 4 s se sigue.
+      let reloj = 0;
+      const limite = new Promise(r => (reloj = setTimeout(() => r('tarde'), t.max || 4000)));
+      const trabajo = (async () => t.fn(f => { parcial[i] = Math.min(1, Math.max(0, f)); sube(); }))();
+      let tarde = false;
+      try { tarde = !!(await Promise.race([trabajo, limite, entrar.then(() => 'tarde')])); }
       catch (e) { console.warn('[RexCarga] ' + t.texto, e); avisos.push({ tarea: t.texto, error: e }); if (t.critica) fallos.push(t); }
+      clearTimeout(reloj);
+      if (tarde) { avisos.push({ tarea: t.texto, tarde: true }); trabajo.catch(e => console.warn('[RexCarga] ' + t.texto, e)); }
+      tiempos.push({ tarea: t.texto, ms: Math.round(performance.now() - tCorre), tarde });
       parcial[i] = 1; pend.splice(pend.indexOf(t.texto), 1); sube(); muestra();
     }));
+    clearTimeout(tBoton); boton?.remove();
     if (fallos.length) {
       txt.textContent = 'No se pudo: ' + fallos[0].texto.toLowerCase(); txt.classList.add('rxc-error');
       await new Promise(r => { const b = document.createElement('button'); b.className = 'rxc-btn'; b.textContent = 'Reintentar'; b.onclick = () => { b.remove(); r(); }; el.querySelector('.rxc-c').append(b); });
@@ -182,7 +195,7 @@ function mostrar(op) {
     await new Promise(r => setTimeout(r, 200));
     // si nadie muestra el saludo en unos segundos (p. ej. primera vez: pide el nombre), el fondo vuelve a la normalidad
     if (intro && BV.restaurarIntro) setTimeout(() => { if (!BV.activa() && BV.introActual && BV.introActual()) BV.restaurarIntro(); }, 3000);
-    return { avisos, ms: Math.round(performance.now() - t0) };
+    return { avisos, tiempos, ms: Math.round(performance.now() - t0) };
   });
 }
 root.RexCarga = { mostrar, TIPS };

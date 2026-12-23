@@ -2965,7 +2965,7 @@ dependencies = [
 
 [[package]]
 name = "rex-movil"
-version = "0.38.3"
+version = "0.39.0"
 dependencies = [
  "base64 0.22.1",
  "encoding_rs",

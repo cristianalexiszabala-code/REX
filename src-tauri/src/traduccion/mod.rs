@@ -191,6 +191,10 @@ fn juego_de(carpeta: &str) -> Result<Juego, String> {
     if let Some(j) = unity::detectar(Path::new(carpeta)) {
         return Ok(Juego::Unity(j));
     }
+    // Si REX reconoce el motor, lo dice (así no parece un error de la carpeta).
+    if let Some(m) = crate::motores::detectar(Path::new(carpeta)).ok().and_then(|d| d.resultados.into_iter().next().filter(|r| !r.soporte)) {
+        return Err(format!("Este juego es de {} ({}). REX ya reconoce ese motor, pero todavía no sabe traducirlo. Por ahora REX traduce RPG Maker (MV/MZ, VX Ace, VX, XP, 2000/2003), Ren'Py, TyranoScript, Kirikiri, Wolf RPG, Unity y AliceSoft.", m.motor, m.certeza));
+    }
     Err("Por ahora REX traduce juegos RPG Maker (MV/MZ, VX Ace, VX, XP, 2000/2003), Ren'Py, TyranoScript, Kirikiri, Wolf RPG, Unity y AliceSoft (Evenicle, Rance…). No encontré los datos del juego en esa carpeta.".into())
 }
 
@@ -513,7 +517,7 @@ fn barra_tareas(app: &AppHandle, carpeta: &str, p: &Progreso) {
         (format!("{juego} traducido"), "Listo para jugar. Ábrelo desde REX.".to_string())
     };
     // No molestar mientras juegas: con un juego abierto solo parpadea el icono.
-    if crate::acelerador::hay_juego_abierto() {
+    if crate::acelerador::hay_juego_abierto() || !crate::escritorio::avisos_windows() {
         return;
     }
     use tauri_plugin_notification::NotificationExt;
@@ -874,6 +878,13 @@ pub async fn traduccion_deshacer(app: AppHandle, carpeta: String) -> Result<Stri
 #[tauri::command(async)]
 pub fn traduccion_revisar(app: AppHandle, carpetas: Vec<String>) -> Result<Vec<reaplicar::Revision>, String> {
     Ok(reaplicar::revisar(&ruta_huellas(&app)?, &carpetas))
+}
+
+/// De estas carpetas, cuáles tienen una traducción puesta por REX.
+#[tauri::command(async)]
+pub fn traduccion_anotadas(app: AppHandle, carpetas: Vec<String>) -> Result<Vec<String>, String> {
+    let huellas = ruta_huellas(&app)?;
+    Ok(carpetas.into_iter().filter(|c| reaplicar::huella(&huellas, c).is_some()).collect())
 }
 
 /// El juego se actualizó: renueva las copias originales con los archivos nuevos y vuelve a

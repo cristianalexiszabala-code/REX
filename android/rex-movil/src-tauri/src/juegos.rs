@@ -190,7 +190,7 @@ pub(crate) fn abrir_origen<R: Runtime>(app: &AppHandle<R>, ruta: &str) -> Result
     fs::File::open(ruta).map_err(|e| format!("No pude abrir el archivo: {e}"))
 }
 
-fn importar_zip<R: Runtime>(app: &AppHandle<R>, ruta: &str) -> Result<JuegoLocal, String> {
+fn importar_zip<R: Runtime>(app: &AppHandle<R>, ruta: &str, unity: bool) -> Result<JuegoLocal, String> {
     let dir = dir_juegos(app)?;
     let mut origen = abrir_origen(app, ruta)?;
     // Algunos proveedores de archivos no dejan saltar dentro del archivo: en ese caso se copia primero.
@@ -208,7 +208,7 @@ fn importar_zip<R: Runtime>(app: &AppHandle<R>, ruta: &str) -> Result<JuegoLocal
         let _ = fs::remove_file(&temporal);
         return r;
     }
-    let r = descomprimir(&dir, archivo, ruta, |a| {
+    let r = descomprimir_en(&dir, crate::unity::carpeta_publica().as_deref(), unity, archivo, ruta, |a| {
         let _ = app.emit("importar-avance", a);
     });
     let _ = fs::remove_file(&temporal);
@@ -316,7 +316,14 @@ fn error_zip(e: zip::result::ZipError) -> String {
     }
 }
 
+#[cfg(test)]
 fn descomprimir(dir: &Path, archivo: fs::File, ruta: &str, emitir: impl Fn(Avance)) -> Result<JuegoLocal, String> {
+    descomprimir_en(dir, None, false, archivo, ruta, emitir)
+}
+
+/// `publica` = carpeta que GameNative puede leer (None donde no se puede: iPhone, PC).
+/// `con_unity` = el jugador ya aceptó preparar un juego Unity; si no, se avisa con ES_UNITY.
+fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo: fs::File, ruta: &str, emitir: impl Fn(Avance)) -> Result<JuegoLocal, String> {
     // Sirve con .zip y con .exe que llevan el juego dentro como zip (NW.js "pegado" al
     // .exe, o autoextraíbles en zip): el lector de zip encuentra el comienzo solo.
     let mut copia = archivo.try_clone().ok();
@@ -324,6 +331,18 @@ fn descomprimir(dir: &Path, archivo: fs::File, ruta: &str, emitir: impl Fn(Avanc
         Ok(z) => z,
         Err(_) => return Err(por_que_no_abre(copia.as_mut())),
     };
+
+    // Unity de Windows va primero: su .exe puede llamarse Game.exe, como los de RPG Maker.
+    let rutas: Vec<PathBuf> = (0..zip.len()).filter_map(|i| zip.by_index_raw(i).ok().and_then(|e| ruta_segura(&e))).collect();
+    let unity = crate::unity::en_zip(&rutas);
+    if unity.is_some() {
+        if publica.is_none() {
+            return Err(sin_juego(&mut zip));
+        }
+        if !con_unity {
+            return Err("ES_UNITY".into());
+        }
+    }
 
     // La carpeta del juego dentro del zip: la menos profunda que tenga una señal de juego
     // (las mismas que mira `detectar`, también XP/VX sin Game.exe y RPG Maker 2000 sin .ldb).
@@ -351,7 +370,7 @@ fn descomprimir(dir: &Path, archivo: fs::File, ruta: &str, emitir: impl Fn(Avanc
             }
         }
     }
-    let Some(base) = base else {
+    let Some(base) = unity.as_ref().map(|u| u.base.clone()).or(base) else {
         // NW.js: el juego puede venir dentro de «package.nw», que es otro zip.
         let nw = (0..zip.len()).find(|&i| {
             zip.by_index_raw(i).ok().and_then(|e| ruta_segura(&e)).is_some_and(|p| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("package.nw")))
@@ -363,7 +382,7 @@ fn descomprimir(dir: &Path, archivo: fs::File, ruta: &str, emitir: impl Fn(Avanc
                 let mut f = fs::File::create(&tmp).map_err(|e| format!("No hay espacio o permiso: {e}"))?;
                 std::io::copy(&mut e, &mut f).map_err(|x| error_zip(zip::result::ZipError::Io(x)))?;
             }
-            let r = fs::File::open(&tmp).map_err(|e| e.to_string()).and_then(|f| descomprimir(dir, f, ruta, emitir));
+            let r = fs::File::open(&tmp).map_err(|e| e.to_string()).and_then(|f| descomprimir_en(dir, publica, con_unity, f, ruta, emitir));
             let _ = fs::remove_file(&tmp);
             return r;
         }
@@ -372,7 +391,10 @@ fn descomprimir(dir: &Path, archivo: fs::File, ruta: &str, emitir: impl Fn(Avanc
 
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     let id = format!("{:x}", nanos);
-    let destino = dir.join(&id);
+    let destino = match (&unity, publica) {
+        (Some(u), Some(p)) => crate::unity::crear_destino(p, &u.nombre)?,
+        _ => dir.join(&id),
+    };
     fs::create_dir_all(&destino).map_err(|e| e.to_string())?;
     let total = zip.len();
     let mut ultimo = std::time::Instant::now();
@@ -384,7 +406,7 @@ fn descomprimir(dir: &Path, archivo: fs::File, ruta: &str, emitir: impl Fn(Avanc
             // «Index.html» o «INDEX.HTML»: en Android las mayúsculas importan y el visor pide index.html.
             let rel = if rel.file_name().is_some_and(|n| n.eq_ignore_ascii_case("index.html")) { rel.with_file_name("index.html") } else { rel.to_path_buf() };
             let rel = rel.as_path();
-            if rel.as_os_str().is_empty() || sobra(rel) {
+            if rel.as_os_str().is_empty() || (unity.is_none() && sobra(rel)) {
                 continue;
             }
             let fin = destino.join(rel);
@@ -408,7 +430,7 @@ fn descomprimir(dir: &Path, archivo: fs::File, ruta: &str, emitir: impl Fn(Avanc
         let _ = fs::remove_dir_all(&destino);
         return Err(e);
     }
-    let (motor, web) = match detectar(&destino) {
+    let (motor, web) = match if unity.is_some() { Ok(("unity".into(), destino.clone())) } else { detectar(&destino) } {
         Ok(x) => x,
         Err(e) => {
             let _ = fs::remove_dir_all(&destino);
@@ -420,6 +442,7 @@ fn descomprimir(dir: &Path, archivo: fs::File, ruta: &str, emitir: impl Fn(Avanc
         .map(|s| s.to_string_lossy().to_string())
         .filter(|s| !s.starts_with("content:") && !s.is_empty() && !s.chars().all(|c| c.is_ascii_digit()))
         .unwrap_or_else(|| "Juego".into());
+    let respaldo = unity.map(|u| u.nombre).unwrap_or(respaldo);
     let j = JuegoLocal {
         id,
         nombre: nombre_de(&destino, &web, &respaldo),
@@ -536,8 +559,8 @@ fn icono_de(raiz: &Path, web: &Path) -> Option<PathBuf> {
 }
 
 #[tauri::command]
-pub async fn juego_importar(app: AppHandle, ruta: String) -> Result<JuegoLocal, String> {
-    tauri::async_runtime::spawn_blocking(move || importar_zip(&app, &ruta))
+pub async fn juego_importar(app: AppHandle, ruta: String, unity: Option<bool>) -> Result<JuegoLocal, String> {
+    tauri::async_runtime::spawn_blocking(move || importar_zip(&app, &ruta, unity.unwrap_or(false)))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -552,7 +575,15 @@ pub async fn juego_borrar(app: AppHandle, estado: tauri::State<'_, Abierto>, id:
         let _ = fs::remove_file(p);
     }
     let c = PathBuf::from(j.carpeta);
-    tauri::async_runtime::spawn_blocking(move || fs::remove_dir_all(c)).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
+    let r = tauri::async_runtime::spawn_blocking(move || fs::remove_dir_all(c)).await.map_err(|e| e.to_string())?;
+    if j.motor == "unity" {
+        // Android no deja borrar lo que GameNative haya creado ahí, ni una carpeta que ya no está.
+        return match r {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err("Quité el juego de REX, pero quedaron archivos en Descargas/REX: bórralos con la app Archivos.".into()),
+            _ => Ok(()),
+        };
+    }
+    r.map_err(|e| e.to_string())
 }
 
 /// Datos guardados de un juego importado.
@@ -567,6 +598,10 @@ pub fn juego_abrir(app: AppHandle, estado: tauri::State<'_, Abierto>, id: String
     let mut j = leer_meta(&dir, &id)?;
     j.ultima_vez = Some(ahora());
     escribir_meta(&dir, &j)?;
+    if j.motor == "unity" {
+        // No corre en el visor: la interfaz abre GameNative.
+        return Err("ABRIR_UNITY".into());
+    }
     let mut servido = JuegoServido::nuevo(&j);
     if j.motor == "rpgmaker-2k" {
         let m = crate::easyrpg::dir_modulo(&app)?;
@@ -681,11 +716,13 @@ pub struct JuegoServido {
     llegando: Vec<u8>,
     /// nombre en minúsculas → ruta real (se llena la primera vez que un archivo no aparece).
     indice: Option<HashMap<String, PathBuf>>,
+    /// Archivos que el juego pidió y no existen (para el informe de «el juego no carga»).
+    faltan: Vec<String>,
 }
 
 impl JuegoServido {
     fn nuevo(j: &JuegoLocal) -> Self {
-        Self { id: j.id.clone(), web: PathBuf::from(&j.web), motor: j.motor.clone(), modulo: None, xp: None, llegando: vec![], indice: None }
+        Self { id: j.id.clone(), web: PathBuf::from(&j.web), motor: j.motor.clone(), modulo: None, xp: None, llegando: vec![], indice: None, faltan: vec![] }
     }
 
     /// Windows no distingue mayúsculas y Android sí: muchos juegos piden "Actor1.png" y el archivo es "actor1.png".
@@ -841,7 +878,19 @@ fn inyectar(html: &str, id: &str, motor: &str) -> String {
 
 pub fn atender(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let aislar = estado.0.lock().unwrap().as_ref().is_some_and(|j| j.xp.is_some());
+    let ruta = percent_decode(req.uri().path());
+    let rel = ruta.trim_start_matches('/').split_once('/').map(|x| x.1).unwrap_or("");
+    if let Some(r) = diagnostico(estado, rel, req.uri().query().unwrap_or("")) {
+        return r;
+    }
     let mut r = atender_sin_cabeceras(estado, req);
+    if r.status() == StatusCode::NOT_FOUND && !rel.starts_with("__rex/") {
+        if let Some(j) = estado.0.lock().unwrap().as_mut() {
+            if j.faltan.len() < 100 && !j.faltan.iter().any(|f| f == rel) {
+                j.faltan.push(rel.to_string());
+            }
+        }
+    }
     if aislar {
         // mkxp-z usa memoria compartida (hilos): el navegador solo la da con la página "aislada".
         let h = r.headers_mut();
@@ -850,6 +899,40 @@ pub fn atender(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         h.insert("Cross-Origin-Resource-Policy", header::HeaderValue::from_static("same-origin"));
     }
     r
+}
+
+/// Ayudas para juegos hechos para PC: «__rex/faltan.json» (archivos pedidos que no existen) y
+/// «__rex/ls?d=carpeta» (fs.readdirSync del shim: nombres de una carpeta del juego).
+fn diagnostico(estado: &Abierto, rel: &str, consulta: &str) -> Option<Response<Vec<u8>>> {
+    let g = estado.0.lock().unwrap();
+    let j = g.as_ref()?;
+    match rel {
+        "__rex/faltan.json" => Some(respuesta(StatusCode::OK, tipo("x.json"), serde_json::to_vec(&j.faltan).unwrap_or_default())),
+        "__rex/ls" => {
+            let d = consulta.split('&').find_map(|p| p.strip_prefix("d=")).map(percent_decode).unwrap_or_default();
+            let d = d.trim_matches('/');
+            if d.split('/').any(|p| p == "..") {
+                return Some(respuesta(StatusCode::FORBIDDEN, "text/plain", vec![]));
+            }
+            // Igual que buscar(): si la carpeta no está con esas mayúsculas, se busca sin distinguirlas.
+            let mut dir = j.web.clone();
+            for parte in d.split('/').filter(|p| !p.is_empty()) {
+                let directa = dir.join(parte);
+                dir = if directa.is_dir() {
+                    directa
+                } else {
+                    fs::read_dir(&dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case(parte))?.path()
+                };
+            }
+            let lista: Vec<serde_json::Value> = fs::read_dir(&dir)
+                .ok()?
+                .flatten()
+                .map(|e| serde_json::json!({"n": e.file_name().to_string_lossy(), "d": e.path().is_dir()}))
+                .collect();
+            Some(respuesta(StatusCode::OK, tipo("x.json"), serde_json::to_vec(&lista).unwrap_or_default()))
+        }
+        _ => None,
+    }
 }
 
 fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
@@ -1149,6 +1232,26 @@ mod pruebas {
         let mut s = JuegoServido::nuevo(&j);
         assert!(s.buscar("img/faces/actor1.PNG").is_some());
         assert!(s.buscar("img/faces/nada.png").is_none());
+        let _ = fs::remove_dir_all(&raiz);
+    }
+
+    #[test]
+    fn unity_completo_en_la_carpeta_publica() {
+        let raiz = std::env::temp_dir().join(format!("rex_unity_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&raiz);
+        let (dir, publica, zp) = (raiz.join("juegos"), raiz.join("Download/REX"), raiz.join("123.zip"));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(&zp, zip_con(&[("P/Game.exe", b"MZ"), ("P/UnityPlayer.dll", b"x"), ("P/Game_Data/globalgamemanagers", b"x"), ("P/Game_Data/Managed/a.dll", b"x"), ("../malo.txt", b"x")])).unwrap();
+        let probar = |p: Option<&Path>, si| descomprimir_en(&dir, p, si, fs::File::open(&zp).unwrap(), "123.zip", |_| {});
+        assert!(probar(None, true).unwrap_err().contains("Unity"));
+        assert_eq!(probar(Some(&publica), false).unwrap_err(), "ES_UNITY");
+        assert!(!publica.exists());
+        let j = probar(Some(&publica), true).unwrap();
+        assert_eq!((j.motor.as_str(), j.nombre.as_str()), ("unity", "Game"));
+        let c = publica.join("Game");
+        assert_eq!(Path::new(&j.carpeta), c);
+        assert!(c.join("Game.exe").is_file() && c.join("UnityPlayer.dll").is_file() && c.join("Game_Data/Managed/a.dll").is_file());
+        assert!(!raiz.join("Download/malo.txt").exists() && !publica.join("malo.txt").exists());
         let _ = fs::remove_dir_all(&raiz);
     }
 

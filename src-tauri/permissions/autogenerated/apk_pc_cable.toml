@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-apk-pc-cable"
+description = "Enables the apk_pc_cable command without any pre-configured scope."
+commands.allow = ["apk_pc_cable"]
+
+[[permission]]
+identifier = "deny-apk-pc-cable"
+description = "Denies the apk_pc_cable command without any pre-configured scope."
+commands.deny = ["apk_pc_cable"]

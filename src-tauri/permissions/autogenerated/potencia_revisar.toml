@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-potencia-revisar"
+description = "Enables the potencia_revisar command without any pre-configured scope."
+commands.allow = ["potencia_revisar"]
+
+[[permission]]
+identifier = "deny-potencia-revisar"
+description = "Denies the potencia_revisar command without any pre-configured scope."
+commands.deny = ["potencia_revisar"]

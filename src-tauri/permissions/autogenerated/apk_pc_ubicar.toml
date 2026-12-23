@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-apk-pc-ubicar"
+description = "Enables the apk_pc_ubicar command without any pre-configured scope."
+commands.allow = ["apk_pc_ubicar"]
+
+[[permission]]
+identifier = "deny-apk-pc-ubicar"
+description = "Denies the apk_pc_ubicar command without any pre-configured scope."
+commands.deny = ["apk_pc_ubicar"]

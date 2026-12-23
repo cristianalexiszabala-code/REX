@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reescalado-herramientas"
+description = "Enables the reescalado_herramientas command without any pre-configured scope."
+commands.allow = ["reescalado_herramientas"]
+
+[[permission]]
+identifier = "deny-reescalado-herramientas"
+description = "Denies the reescalado_herramientas command without any pre-configured scope."
+commands.deny = ["reescalado_herramientas"]

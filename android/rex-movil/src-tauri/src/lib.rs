@@ -5,6 +5,7 @@
 //! Firmado: CAZU
 
 mod abrir;
+mod apk;
 mod capa;
 mod carpeta;
 mod descargado;
@@ -13,11 +14,13 @@ pub mod enlace;
 #[path = "../../../../src-tauri/src/intercambio.rs"]
 pub mod intercambio;
 pub mod juegos;
+mod actualizar;
 mod red;
 pub mod partidas_web;
 pub mod renpy;
 pub mod rgss;
 mod traduccion;
+mod unity;
 pub mod trucos;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -43,9 +46,15 @@ pub fn run() {
             red::buscar_pc,
             red::camino_al_pc,
             red::despertar_pc,
-            abrir::abrir_app,
             abrir::app_instalada,
             abrir::moonlight_directo,
+            actualizar::actualizacion_releases,
+            abrir::abrir_app,
+            apk::apk_lista,
+            apk::apk_abrir,
+            apk::apk_instalar,
+            apk::apk_estado,
+            apk::apk_enviar,
             capa::capa_permiso,
             capa::capa_pedir_permiso,
             capa::capa_abrir,
@@ -66,6 +75,7 @@ pub fn run() {
             juegos::juego_abrir,
             juegos::juego_cerrar,
             juegos::juego_guardar,
+            unity::unity_telefono,
             enlace::juego_traer,
             enlace::juego_llevar,
             enlace::juego_enlazar,

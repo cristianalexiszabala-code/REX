@@ -201,6 +201,10 @@ body.jugando #app { content-visibility: hidden; } /* mientras se juega no se dib
 /* Ajustes de pantalla del juego (🖥 en el visor) */
 .hoja h3 { font-size: 13px; margin: 12px 0 6px; opacity: .75; font-weight: 600; }
 #juegoMarco { transition: transform .2s; }
+/* Elegir juegos de Android (apps.js) */
+#appsElegir { max-height: 50vh; overflow: auto; margin: 10px 0; }
+#appsElegir input, .appsTodas input { width: 24px; height: 24px; }
+.appsTodas { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
 /* Pasar juegos entre PC y teléfono, y carpeta del juego (enlace.js) */
 dialog.hoja .tarjeta { max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; }
 .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

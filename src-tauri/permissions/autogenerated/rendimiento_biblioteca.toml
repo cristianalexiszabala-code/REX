@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-rendimiento-biblioteca"
+description = "Enables the rendimiento_biblioteca command without any pre-configured scope."
+commands.allow = ["rendimiento_biblioteca"]
+
+[[permission]]
+identifier = "deny-rendimiento-biblioteca"
+description = "Denies the rendimiento_biblioteca command without any pre-configured scope."
+commands.deny = ["rendimiento_biblioteca"]

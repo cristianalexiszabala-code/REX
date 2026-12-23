@@ -120,8 +120,8 @@ async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String
             crate::mando::abrir(ip, &v)
         }
         "mando_cerrar" => Ok(crate::mando::cerrar()),
-        "biblioteca_editar" if v["acelerador"].as_str() == Some("extremo") => {
-            return Err("El perfil Extremo (administrador) solo se elige desde el PC".into())
+        "biblioteca_editar" if matches!(v["acelerador"].as_str(), Some("extremo" | "potencia")) => {
+            return Err("Los perfiles Extremo y Potencia máxima (administrador) solo se eligen desde el PC".into())
         }
         "biblioteca_editar" => j(biblioteca::biblioteca_editar(
             app.clone(),
@@ -133,6 +133,7 @@ async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String
             a(&v, "portada")?,
             a(&v, "nombre")?,
             None,
+            a(&v, "progreso")?,
         )?),
 
         // Del teléfono solo se ven y se abren juegos de la biblioteca (P1).
@@ -587,6 +588,7 @@ const MOVIL: &[(&str, &[u8])] = &[
     ("app.css", include_bytes!("../movil/app.css")),
     ("telefono.js", include_bytes!("../movil/telefono.js")),
     ("verpc.js", include_bytes!("../movil/verpc.js")),
+    ("apps.js", include_bytes!("../movil/apps.js")),
     ("enlace.js", include_bytes!("../movil/enlace.js")),
     ("rex-tutorial.js", include_bytes!("../movil/rex-tutorial.js")),
     ("sw.js", include_bytes!("../movil/sw.js")),

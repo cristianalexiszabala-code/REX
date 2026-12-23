@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-rendimiento-sugerencias"
+description = "Enables the rendimiento_sugerencias command without any pre-configured scope."
+commands.allow = ["rendimiento_sugerencias"]
+
+[[permission]]
+identifier = "deny-rendimiento-sugerencias"
+description = "Denies the rendimiento_sugerencias command without any pre-configured scope."
+commands.deny = ["rendimiento_sugerencias"]

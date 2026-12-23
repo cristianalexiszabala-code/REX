@@ -24,7 +24,7 @@ pub struct Juego {
     pub ultima_vez: Option<u64>,
     pub minutos_jugados: u64,
     pub favorito: bool,
-    /// normal | equilibrado | maximo | extremo
+    /// normal | equilibrado | maximo | extremo | potencia (v0.39, Potencia máxima)
     pub acelerador: String,
     /// Tecnologías que el jugador quiere usar con este juego (ver TECNOLOGIAS).
     #[serde(default)]
@@ -38,7 +38,12 @@ pub struct Juego {
     /// Qué juego es según su tienda (nombre real, español oficial): ver identificar.rs.
     #[serde(default)]
     pub ficha: Option<crate::identificar::Ficha>,
+    /// Cómo va el jugador: "" (sin marcar) o uno de PROGRESOS.
+    #[serde(default)]
+    pub progreso: String,
 }
+
+pub const PROGRESOS: &[&str] = &["", "porjugar", "jugando", "pausa", "terminado"];
 
 /// Tecnologías que se pueden marcar por juego.
 pub const TECNOLOGIAS: &[&str] = &["magpie", "lossless", "optiscaler", "rsr", "afmf", "hypr", "antilag", "chill"];
@@ -276,6 +281,7 @@ pub(crate) fn crear_juego(carpeta: &Path) -> Result<Juego, String> {
         portada_propia: false,
         tienda: None,
         ficha: None,
+        progreso: String::new(),
     })
 }
 
@@ -384,6 +390,7 @@ pub fn biblioteca_editar(
     // true = es la misma portada, solo más pequeña (la interfaz achica las automáticas
     // gigantes): no la marca como elegida por el usuario.
     miniatura: Option<bool>,
+    progreso: Option<String>,
 ) -> Result<Juego, String> {
     let _g = estado.0.lock().unwrap_or_else(|e| e.into_inner());
     let mut juegos = leer(&app)?;
@@ -403,10 +410,16 @@ pub fn biblioteca_editar(
         j.nombre = n.to_string();
     }
     if let Some(a) = acelerador {
-        if !["normal", "equilibrado", "maximo", "extremo"].contains(&a.as_str()) {
+        if !["normal", "equilibrado", "maximo", "extremo", "potencia"].contains(&a.as_str()) {
             return Err("Perfil de acelerador desconocido".into());
         }
         j.acelerador = a;
+    }
+    if let Some(p) = progreso {
+        if !PROGRESOS.contains(&p.as_str()) {
+            return Err("Estado del juego desconocido".into());
+        }
+        j.progreso = p;
     }
     if let Some(t) = tecnologias {
         if let Some(x) = t.iter().find(|x| !TECNOLOGIAS.contains(&x.as_str())) {

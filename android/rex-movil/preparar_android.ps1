@@ -40,9 +40,9 @@ if ($t -notmatch 'android.permission.CAMERA') {
 if ($t -notmatch 'android.hardware.camera.any') {
   $t = $t -replace '(<application)', "<uses-feature android:name=`"android.hardware.camera.any`" android:required=`"false`" tools:replace=`"android:required`" />`n    `$1"
 }
-# 4) Android 11+ esconde las demás apps: para abrir Moonlight directo hay que nombrarla.
+# 4) Android 11+ esconde las demás apps: para abrir Moonlight o GameNative directo hay que nombrarlas.
 if ($t -notmatch 'com.limelight') {
-  $t = $t -replace '(<application)', "<queries><package android:name=`"com.limelight`" /></queries>`n    `$1"
+  $t = $t -replace '(<application)', "<queries><package android:name=`"com.limelight`" /><package android:name=`"app.gamenative`" /></queries>`n    `$1"
 }
 # 5) Mando de REX encima de Moonlight (kotlin/RexCapa.kt): ventana superpuesta + servicio en primer plano.
 if ($t -notmatch 'SYSTEM_ALERT_WINDOW') {
@@ -51,9 +51,17 @@ if ($t -notmatch 'SYSTEM_ALERT_WINDOW') {
 if ($t -notmatch 'RexCapa') {
   $t = $t -replace '(</application>)', "    <service android:name=`"com.cazu.rex.movil.RexCapa`" android:exported=`"false`" android:foregroundServiceType=`"specialUse`">`n            <property android:name=`"android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE`" android:value=`"Mando tactil de REX encima de Moonlight`" />`n        </service>`n    `$1"
 }
+# 6) Juegos Android (kotlin/RexApps.kt): ver las apps que se pueden abrir e instalar un .apk elegido.
+if ($t -notmatch 'REQUEST_INSTALL_PACKAGES') {
+  $t = $t -replace '(<application)', "<uses-permission android:name=`"android.permission.REQUEST_INSTALL_PACKAGES`" />`n    `$1"
+  $t = $t -replace '</queries>', '<intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent></queries>'
+}
 [IO.File]::WriteAllText($man, $t)
+# Rust llama a RexApps por su nombre: que el optimizador no la borre ni la renombre.
+[IO.File]::WriteAllText((Join-Path $gen "app/rex-apps.pro"), "-keep class com.cazu.rex.movil.RexApps { *; }`n")
 $act = Get-ChildItem (Join-Path $gen "app/src/main/java") -Recurse -Filter MainActivity.kt | Select-Object -First 1
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexCapa.kt") (Join-Path $act.DirectoryName "RexCapa.kt") -Force
+Copy-Item (Join-Path $PSScriptRoot "kotlin/RexApps.kt") (Join-Path $act.DirectoryName "RexApps.kt") -Force
 
 $draw = Join-Path $gen "app/src/main/res/drawable"
 New-Item -ItemType Directory -Force $draw | Out-Null

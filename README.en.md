@@ -37,15 +37,15 @@
 | 🎨 **Your style** | Animated backgrounds, three styles (Neon, Pop, Soft), pixel mascots and 140+ settings. |
 | 👥 **A profile per person** | Name, background, welcome voice, stats and achievements for each player. |
 
-## 🆕 What's new in v0.38
+## 🆕 What's new in v0.39
 
-- **Translations that fit:** translated text no longer overflows the text box (RPG Maker MV/MZ, 2000/2003 and Wolf).
-- **Full Wolf RPG** and **encrypted Kirikiri** support. If the game updates, REX re-applies the translation.
-- **Steam, GOG and Epic:** import your library; REX recognizes each game (name, cover, and whether it already has Spanish).
-- **More comfortable:** REX-styled dialogs, single instance, tray icon, custom shortcuts and a mini monitor over the game.
-- **Safer:** asks before installing Unity mods, warns about anti-cheat and checks the fingerprint of every download.
-- **Phone:** same translator as the PC (glossary, 19 languages); RPG Maker and Tyrano games now start.
-- **When something breaks:** REX keeps a log (`rex.log`) that is attached when you press "Something's wrong".
+- **New design:** a side menu with 7 sections and a page for every game, including your progress.
+- **Prepare this game:** backs up your save and sets up cheats, performance and translation in one go.
+- **16 high-definition mascots**, 10 of them new, with animations and hats.
+- **More performance:** PC score, estimated FPS, "Maximum power" for NVIDIA and Radeon, and upscaling with Magpie.
+- **More cheats and translation:** saves from Godot, GameMaker, Unreal and Tyrano; more text in Ren'Py and RPG Maker.
+- **PC ↔ phone:** send games and saves both ways.
+- **Phone:** Android games, PC Unity games through GameNative (experimental) and a report when a game won't load.
 
 All versions on [Releases](https://github.com/cristianalexiszabala-code/REX/releases).
 

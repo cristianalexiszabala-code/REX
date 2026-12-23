@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "REX en el teléfono: elegir el juego, avisos en vivo y abrir la descarga de la versión nueva (solo desde las Releases de REX). También la página de Moonlight en Google Play o la App Store. Nada más.",
+  "description": "REX en el teléfono: elegir el juego, avisos en vivo y abrir la descarga de la versión nueva (solo desde las Releases de REX). También la página de Moonlight en Google Play o la App Store, y la descarga de GameNative. Nada más.",
   "windows": [
     "main"
   ],
@@ -13,6 +13,9 @@
       "allow": [
         {
           "url": "https://github.com/cristianalexiszabala-code/REX/releases/*"
+        },
+        {
+          "url": "https://github.com/utkarshdalal/GameNative/releases"
         },
         {
           "url": "https://apps.apple.com/*"

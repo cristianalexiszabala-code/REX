@@ -68,7 +68,7 @@ fn steam_no_juego(appid: &str, nombre: &str) -> bool {
     IDS.contains(&appid) || n.starts_with("proton") || n.starts_with("steam linux runtime") || n.contains("redistributable") || n.starts_with("steamvr")
 }
 
-fn steam_raices() -> Vec<PathBuf> {
+pub fn steam_raices() -> Vec<PathBuf> {
     let mut v = Vec::new();
     #[cfg(windows)]
     if let Some(p) = reg_valor(r"HKCU\Software\Valve\Steam", "SteamPath") { v.push(PathBuf::from(p.replace('/', "\\"))); }
@@ -79,6 +79,17 @@ fn steam_raices() -> Vec<PathBuf> {
         for p in [".steam/steam", ".local/share/Steam", ".var/app/com.valvesoftware.Steam/.local/share/Steam"] { v.push(h.join(p)); }
     }
     v
+}
+
+/// Carpeta de un programa instalado con Steam, en cualquiera de sus bibliotecas.
+pub fn steam_programa(dir: &str) -> Option<PathBuf> {
+    steam_raices().into_iter().find_map(|raiz| {
+        let t = fs::read_to_string(raiz.join("steamapps").join("libraryfolders.vdf")).unwrap_or_default();
+        std::iter::once(raiz)
+            .chain(vdf_valores(&t, "path").into_iter().map(PathBuf::from))
+            .map(|l| l.join("steamapps").join("common").join(dir))
+            .find(|d| d.is_dir())
+    })
 }
 
 /// Juegos de Steam a partir de su carpeta principal (la que tiene steamapps/).

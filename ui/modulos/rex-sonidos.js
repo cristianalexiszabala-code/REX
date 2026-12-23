@@ -26,6 +26,8 @@ Object.assign(S, {
   cerrar: () => tono(700, .12, { vol: .08, f2: 420 }),
   ok: () => { tono(660, .12, { vol: .12 }); tono(990, .2, { vol: .1, cuando: .08 }); },
   error: () => { tono(220, .16, { tipo: 'square', vol: .05 }); tono(180, .22, { tipo: 'square', vol: .05, cuando: .12 }); },
+  aviso: () => tono(880, .14, { vol: .06, f2: 1175 }),
+  tocar(n) { if (typeof S[n] === 'function') S[n](); },
   logro: () => [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tono(f, .35, { tipo: 'triangle', vol: .11, cuando: i * .09 })),
   enlazar(raiz) {
     (raiz || document).addEventListener('pointerdown', e => { if (e.target.closest('button,[role=button],a,.rxp-chip')) S.clic(); }, true);

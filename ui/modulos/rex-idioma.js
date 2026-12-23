@@ -13,6 +13,7 @@
   ];
   // Lo principal, hecho a mano para que suene natural.
   const EN = {
+    "Juegos": "Games", "Consolas": "Consoles", "Celular": "Phone", "Mi PC": "My PC", "Actividad": "Activity", "Resumen": "Overview", "Trucos y partidas": "Cheats and saves", "Rendimiento": "Performance", "‹ Juegos": "‹ Games", "🎮 Juegos": "🎮 Games", "＋ Agregar juegos": "＋ Add games", "Traducción": "Translation", "Cambios": "Changes", "Versiones de REX": "REX versions", "En tu PC": "On your PC", "En la nube": "In the cloud", "Opciones avanzadas": "Advanced options", "Abrir": "Open", "Ver": "View", "Cambiar": "Change", "Modo": "Mode", "Traduciendo": "Translating", "falta": "left", "Todo se puede deshacer": "Everything can be undone", "Lo que REX cambió aquí": "What REX changed here", "Pasa sus textos a tu idioma": "Puts its text in your language", "Dinero, vida, objetos y más": "Money, health, items and more", "Juega o usa los trucos desde el teléfono": "Play or use cheats from your phone", "Una actualización del juego la quitó": "A game update removed it",
     "Inicio": "Home", "Biblioteca": "Library", "Abrir juego": "Open game", "Traducir": "Translate", "Guardados": "Saves",
     "Monitor": "Monitor", "Ajustes": "Settings", "Cheats": "Cheats", "Estilo": "Style", "Fondo": "Background", "Mascota": "Mascot",
     "traductor de juegos": "game translator", "Hola de nuevo": "Welcome back", "Recientes": "Recent", "Más jugados": "Most played",

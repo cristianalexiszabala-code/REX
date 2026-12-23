@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-apk-pc-agregar"
+description = "Enables the apk_pc_agregar command without any pre-configured scope."
+commands.allow = ["apk_pc_agregar"]
+
+[[permission]]
+identifier = "deny-apk-pc-agregar"
+description = "Denies the apk_pc_agregar command without any pre-configured scope."
+commands.deny = ["apk_pc_agregar"]
