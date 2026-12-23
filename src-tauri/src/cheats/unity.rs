@@ -784,12 +784,8 @@ pub fn copiar_prefs(j: &Juego) -> Result<PathBuf, String> {
 fn copiar_prefs_de(j: &Juego, prefs: &[(String, u32, Vec<u8>)]) -> Result<PathBuf, String> {
     let dir = j.dir_copias_prefs().ok_or("No sé dónde dejar la copia de seguridad")?.join("rex_copias");
     fs::create_dir_all(&dir).map_err(|e| format!("No pude hacer la copia de seguridad: {e}"))?;
-    let copia_json: Vec<Value> = prefs
-        .iter()
-        .map(|(n, t, d)| serde_json::json!({"n": n, "t": t, "d": base64::engine::general_purpose::STANDARD.encode(d)}))
-        .collect();
     let copia = dir.join(format!("{PREFS}.{:016}.bak", ms()));
-    fs::write(&copia, serde_json::to_vec_pretty(&copia_json).unwrap_or_default())
+    fs::write(&copia, serde_json::to_vec_pretty(&prefs_a_json(prefs)).unwrap_or_default())
         .map_err(|e| format!("No pude hacer la copia de seguridad: {e}"))?;
     rpgmaker::podar(&dir, PREFS, rpgmaker::COPIAS_MAX);
     Ok(copia)
@@ -859,16 +855,31 @@ fn guardar_prefs(j: &Juego, cambios: &HashMap<String, f64>) -> Result<(Vec<Strin
     Ok((hecho, copia))
 }
 
-fn deshacer_prefs(j: &Juego) -> Result<String, String> {
-    let dir = j.dir_copias_prefs().ok_or("No hay copias")?;
-    let c = rpgmaker::ultima_copia(&dir, PREFS).ok_or("No hay copias de los PlayerPrefs")?;
-    let lista: Vec<Value> = serde_json::from_slice(&fs::read(&c).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+fn prefs_a_json(prefs: &[(String, u32, Vec<u8>)]) -> Vec<Value> {
+    prefs.iter().map(|(n, t, d)| serde_json::json!({"n": n, "t": t, "d": base64::engine::general_purpose::STANDARD.encode(d)})).collect()
+}
+
+/// Lo que el juego guarda en el registro, para las partidas con nombre.
+pub fn sacar_prefs(j: &Juego) -> Vec<Value> {
+    prefs_a_json(&prefs_utiles(j))
+}
+
+/// Vuelve a escribir en el registro lo que dio `sacar_prefs`.
+pub fn poner_prefs(j: &Juego, lista: &[Value]) -> Result<(), String> {
     let clave = j.clave_registro();
-    for x in &lista {
+    for x in lista {
         let (Some(n), Some(t), Some(d)) = (x["n"].as_str(), x["t"].as_u64(), x["d"].as_str()) else { continue };
         let d = base64::engine::general_purpose::STANDARD.decode(d).map_err(|e| e.to_string())?;
         reg::poner(&clave, n, t as u32, &d)?;
     }
+    Ok(())
+}
+
+fn deshacer_prefs(j: &Juego) -> Result<String, String> {
+    let dir = j.dir_copias_prefs().ok_or("No hay copias")?;
+    let c = rpgmaker::ultima_copia(&dir, PREFS).ok_or("No hay copias de los PlayerPrefs")?;
+    let lista: Vec<Value> = serde_json::from_slice(&fs::read(&c).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    poner_prefs(j, &lista)?;
     fs::remove_file(&c).map_err(|e| e.to_string())?;
     Ok("Los PlayerPrefs volvieron a como estaban antes del último cambio.".into())
 }

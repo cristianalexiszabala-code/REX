@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-imagen-guardar"
+description = "Enables the imagen_guardar command without any pre-configured scope."
+commands.allow = ["imagen_guardar"]
+
+[[permission]]
+identifier = "deny-imagen-guardar"
+description = "Denies the imagen_guardar command without any pre-configured scope."
+commands.deny = ["imagen_guardar"]

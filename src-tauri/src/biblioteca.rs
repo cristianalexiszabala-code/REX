@@ -46,7 +46,7 @@ pub struct Juego {
 pub const PROGRESOS: &[&str] = &["", "porjugar", "jugando", "pausa", "terminado"];
 
 /// Tecnologías que se pueden marcar por juego.
-pub const TECNOLOGIAS: &[&str] = &["magpie", "lossless", "optiscaler", "rsr", "afmf", "hypr", "antilag", "chill"];
+pub const TECNOLOGIAS: &[&str] = &["magpie", "lossless", "optiscaler", "rsr", "afmf", "hypr", "antilag", "chill", crate::herramientas::japones::MARCA];
 
 /// Candado para que dos acciones no escriban el archivo a la vez.
 pub struct Estado(pub Mutex<()>);

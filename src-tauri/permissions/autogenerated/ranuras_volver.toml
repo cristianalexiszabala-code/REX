@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ranuras-volver"
+description = "Enables the ranuras_volver command without any pre-configured scope."
+commands.allow = ["ranuras_volver"]
+
+[[permission]]
+identifier = "deny-ranuras-volver"
+description = "Denies the ranuras_volver command without any pre-configured scope."
+commands.deny = ["ranuras_volver"]

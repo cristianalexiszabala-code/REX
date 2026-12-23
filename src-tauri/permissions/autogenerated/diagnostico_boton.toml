@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-diagnostico-boton"
+description = "Enables the diagnostico_boton command without any pre-configured scope."
+commands.allow = ["diagnostico_boton"]
+
+[[permission]]
+identifier = "deny-diagnostico-boton"
+description = "Denies the diagnostico_boton command without any pre-configured scope."
+commands.deny = ["diagnostico_boton"]

@@ -29,6 +29,7 @@ mod optimizar;
 mod potencia;
 mod foco;
 mod modo_juego;
+mod herramientas;
 mod historial;
 mod identificar;
 mod intercambio;
@@ -216,6 +217,27 @@ pub fn run() {
             cheats::cheats_deshacer,
             cheats::copia::partidas_ver,
             cheats::copia::partidas_copiar,
+            herramientas::imagen_guardar,
+            herramientas::crono::crono_abrir,
+            herramientas::crono::crono_accion,
+            herramientas::crono::crono_cerrar,
+            herramientas::limite::limite_poner,
+            herramientas::japones::japones_estado,
+            herramientas::japones::japones_preparar,
+            herramientas::espacio::espacio_juegos,
+            herramientas::mudanza::juego_mover,
+            herramientas::mudanza::mudanza_cancelar,
+            herramientas::mudanza::mudanza_lista,
+            herramientas::mudanza::mudanza_borrar_vieja,
+            herramientas::mudanza::mudanza_volver,
+            herramientas::ranuras::ranuras_ver,
+            herramientas::ranuras::ranuras_guardar,
+            herramientas::ranuras::ranuras_volver,
+            herramientas::ranuras::ranuras_borrar,
+            herramientas::diagnostico::diagnostico_juego,
+            herramientas::diagnostico::diagnostico_boton,
+            monitor::medidor_empezar,
+            monitor::medidor_cancelar,
             cheats::juego_abierto_en,
             escritorio::bandeja,
             escritorio::bandeja_menu,

@@ -60,7 +60,7 @@ fn genericas(carpeta: &Path) -> Vec<PathBuf> {
     v
 }
 
-fn buscar(carpeta: &str) -> (Vec<PathBuf>, Option<unity::Juego>) {
+pub(crate) fn buscar(carpeta: &str) -> (Vec<PathBuf>, Option<unity::Juego>) {
     let paq = paquete(carpeta).ok();
     let mut v = Vec::new();
     if let Some(Paquete::RpgMaker(save, _)) = &paq {

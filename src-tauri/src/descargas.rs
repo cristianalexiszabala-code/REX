@@ -70,7 +70,7 @@ pub fn en_curso(id: &str) -> bool {
 }
 
 /// Espacio libre en el disco de `ruta` (None si no se sabe).
-fn libre(ruta: &Path) -> Option<u64> {
+pub fn libre(ruta: &Path) -> Option<u64> {
     let ruta = ruta.canonicalize().ok()?;
     // En Windows canonicalize da «\\?\C:\…» y los discos son «C:\»: sin quitarlo nunca coincide.
     #[cfg(windows)]

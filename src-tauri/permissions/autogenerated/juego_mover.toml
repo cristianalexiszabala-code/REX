@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-juego-mover"
+description = "Enables the juego_mover command without any pre-configured scope."
+commands.allow = ["juego_mover"]
+
+[[permission]]
+identifier = "deny-juego-mover"
+description = "Denies the juego_mover command without any pre-configured scope."
+commands.deny = ["juego_mover"]
