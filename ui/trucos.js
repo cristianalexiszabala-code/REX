@@ -14,7 +14,11 @@ async function procesos() {
 async function estado() {
   const e = await invoke("mem_estado");
   $("#juego").textContent = e.conectado ? e.nombre : "sin juego";
-  if (e.conectado && juego !== e.nombre) { juego = e.nombre; await cargarGuardados(); gMotor(); }
+  if (e.conectado && juego !== e.nombre) {
+    juego = e.nombre; await cargarGuardados(); gMotor();
+    // Recién conectado no hay nada fijo todavía, aunque la otra vez lo estuviera.
+    if (!e.congelados) { guardados.forEach(t => { if (t.congelar) t.suelto = true; }); pintarGuardados(); }
+  }
 }
 
 function pintar(r) {
@@ -71,7 +75,12 @@ document.querySelectorAll("[data-f]").forEach(b => b.onclick = async () => {
 });
 $("#ocultar").onclick = () => invoke("menu_flotante", { mostrar: false });
 T.event.listen("mem-avance", e => { $("#barra").style.width = (e.payload.hechos / Math.max(1, e.payload.total) * 100) + "%"; });
-T.event.listen("mem-cerrado", () => { msg("El juego se cerró.", "mal"); estado(); });
+T.event.listen("mem-cerrado", () => {
+  msg("El juego se cerró.", "mal");
+  // Lo encontrado ya no vale: al abrirlo otra vez los datos están en otro sitio de la memoria.
+  juego = uAuto = ""; uValores = []; $("#uLista").innerHTML = $("#resultados").innerHTML = "";
+  gPaso = 0; gRes = null; gMostrar(); procesos(); estado();
+});
 T.event.listen("mem-soltado", e => {
   msg(`Dejé de congelar ${(e.payload || []).length} valor(es): el juego movió ese dato en memoria. Búscalo otra vez.`, "mal");
   // Los trucos fijados ya no están fijos: se marcan para buscarlos otra vez.

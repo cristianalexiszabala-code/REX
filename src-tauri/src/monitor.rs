@@ -9,7 +9,9 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
-static VISIBLE: AtomicBool = AtomicBool::new(false);
+/// Quién está mirando el monitor: 1 = la app del PC, 2 = el teléfono. Van por separado para que
+/// uno no se lo apague al otro.
+static VISIBLE: AtomicU8 = AtomicU8::new(0);
 /// Cada cuánto mide, en ms (Ajustes › Monitor).
 static CADA_MS: AtomicU64 = AtomicU64::new(1000);
 static JUEGO: AtomicU32 = AtomicU32::new(0);
@@ -303,7 +305,7 @@ pub fn arrancar(app: &AppHandle) {
                     }
                 }
             }
-            let visible = VISIBLE.load(Ordering::Relaxed) || mini.is_some() || (midiendo && pid != 0);
+            let visible = VISIBLE.load(Ordering::Relaxed) != 0 || mini.is_some() || (midiendo && pid != 0);
             if !visible && pid == 0 {
                 continue;
             }
@@ -329,7 +331,7 @@ pub fn arrancar(app: &AppHandle) {
                     g.get_or_insert_with(Resumen::default).sumar(&s);
                 }
             }
-            if VISIBLE.load(Ordering::Relaxed) {
+            if VISIBLE.load(Ordering::Relaxed) != 0 {
                 let _ = app.emit("rex://monitor", &s);
             }
         }
@@ -344,8 +346,21 @@ pub fn intervalo(ms: u64) {
 /// La interfaz avisa si la pantalla Monitor está a la vista.
 #[tauri::command]
 pub fn monitor_visible(app: AppHandle, si: bool) {
-    arrancar(&app);
-    VISIBLE.store(si, Ordering::Relaxed);
+    mirando(&app, 1, si);
+}
+
+/// Lo mismo, pedido por el teléfono (puente).
+pub fn visible_telefono(app: &AppHandle, si: bool) {
+    mirando(app, 2, si);
+}
+
+fn mirando(app: &AppHandle, quien: u8, si: bool) {
+    arrancar(app);
+    if si {
+        VISIBLE.fetch_or(quien, Ordering::Relaxed);
+    } else {
+        VISIBLE.fetch_and(!quien, Ordering::Relaxed);
+    }
 }
 
 /// El acelerador avisa del juego abierto (para medir su uso) y lo quita al cerrarse.

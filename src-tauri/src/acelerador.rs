@@ -633,6 +633,7 @@ async fn lanzar(
     }
     let diario_inicio = diario.clone();
     crate::monitor::juego_abierto(&app, hijo.id());
+    let _ = app.emit("juego-abierto", serde_json::json!({ "nombre": juego.nombre })); // para el teléfono
     // La voz (~410-480 MB) no hace falta mientras juegas: se suelta y vuelve sola al hablar.
     crate::voz::soltar();
     crate::traduccion::proveedores::soltar_local();

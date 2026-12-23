@@ -92,6 +92,8 @@ pub struct EstadoExterno {
     necesita: &'static str, juegos: &'static [&'static str],
     experimental: &'static str, abre_solo: bool,
     instalado: bool, version: Option<String>, carpeta: String, manual: bool,
+    /// true = es el que el usuario ya tenía (carpeta suya, REX no la toca).
+    propio: bool,
 }
 
 /// Repositorio de descargas para este sistema ("" = no hay).
@@ -114,10 +116,11 @@ fn carpeta(b: &Path, e: &Externo) -> PathBuf {
 fn programa(dir: &Path, e: &Externo) -> Option<PathBuf> {
     let mut pila = vec![(dir.to_path_buf(), 0)];
     while let Some((d, n)) = pila.pop() {
-        for f in std::fs::read_dir(&d).ok()?.flatten() {
+        // Una carpeta que no se puede leer no impide mirar las demás.
+        for f in std::fs::read_dir(&d).into_iter().flatten().flatten() {
             let p = f.path();
             if p.is_dir() { if n < 3 { pila.push((p, n + 1)); } continue; }
-            let nombre = p.file_name()?.to_string_lossy().to_lowercase();
+            let nombre = f.file_name().to_string_lossy().to_lowercase();
             let ok = e.programas.iter().any(|x| {
                 let x = x.to_lowercase();
                 if cfg!(windows) { nombre == format!("{x}.exe") } else { nombre == x || (nombre.starts_with(&x) && nombre.ends_with(".appimage")) }
@@ -137,7 +140,7 @@ pub fn elegir<'a>(nombres: &'a [String], pide: &[&str]) -> Option<&'a String> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)] // recorre carpetas: fuera del hilo de la ventana
 pub fn emuladores_lista(app: AppHandle) -> Result<Vec<EstadoExterno>, String> {
     let b = base(&app)?;
     Ok(EXTERNOS.iter().map(|e| {
@@ -148,6 +151,7 @@ pub fn emuladores_lista(app: AppHandle) -> Result<Vec<EstadoExterno>, String> {
             instalado: programa(&d, e).is_some(),
             version: std::fs::read_to_string(b.join(e.id).join("rex_version.txt")).ok(),
             manual: repo(e).is_empty(),
+            propio: d != b.join(e.id),
             carpeta: d.to_string_lossy().into_owned(),
         }
     }).collect())
@@ -229,6 +233,13 @@ pub async fn emulador_instalar(app: AppHandle, id: String) -> Result<String, Str
             use std::os::unix::fs::PermissionsExt;
             let _ = std::fs::set_permissions(&arch, std::fs::Permissions::from_mode(0o755));
         }
+    } else if nombre.to_lowercase().ends_with(".7z") {
+        // El tar de Windows 10 no abre .7z (PCSX2 y RPCS3 vienen así): se abre dentro de REX.
+        let (a, n) = (arch.clone(), nuevo.clone());
+        let r = tauri::async_runtime::spawn_blocking(move || sevenz_rust2::decompress_file(&a, &n).map_err(|e| e.to_string()))
+            .await.map_err(|e| e.to_string()).and_then(|r| r);
+        let _ = std::fs::remove_file(&arch);
+        if let Err(m) = r { let _ = std::fs::remove_dir_all(&nuevo); return Err(format!("No pude descomprimir {nombre}: {m}")); }
     } else {
         let mut t = std::process::Command::new("tar");
         t.arg("-xf").arg(&arch).arg("-C").arg(&nuevo);

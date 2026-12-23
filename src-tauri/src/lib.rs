@@ -321,6 +321,7 @@ pub fn run() {
             cheats::avance::juego_avance,
             consola::consola_nucleos,
             consola::consola_bajar,
+            consola::consola_bios,
             consola::consola_jugar,
             fondo_escritorio::fondo_escritorio_poner,
             fondo_escritorio::fondo_escritorio_quitar,

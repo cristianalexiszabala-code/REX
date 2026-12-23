@@ -676,37 +676,55 @@ function llenarJuegosCh() {
     + (chCarpeta && !JUEGOS.some(j => j.carpeta === chCarpeta) ? `<option value="${esc(chCarpeta)}">${esc(chCarpeta.split(/[\\/]/).pop())}</option>` : "");
   sel.value = chCarpeta;
 }
-function cheatsJuego(carpeta) { chCarpeta = carpeta; llenarJuegosCh(); ir("guardados"); cargarPartidas(); }
-$("#chJuego").onchange = e => { chCarpeta = e.target.value; cargarPartidas(); };
-$("#chCarpeta").onclick = async () => { const c = await elegirCarpeta("Elige la carpeta del juego"); if (c) { chCarpeta = c; llenarJuegosCh(); cargarPartidas(); } };
+/** Pasa a otro juego; si hay cambios sin guardar, pregunta antes de perderlos. */
+async function chCambiar(carpeta) {
+  const ok = await chSoltar();
+  if (ok) { chCarpeta = carpeta; chArchivo = ""; }
+  llenarJuegosCh();
+  if (ok) cargarPartidas();
+}
+const chSoltar = async () => !(pendientes().length || fiPendientes().length) || await confirm("Tienes cambios sin guardar en otra partida. ¿Descartarlos?");
+function cheatsJuego(carpeta) { ir("guardados"); return chCambiar(carpeta); }
+$("#chJuego").onchange = e => chCambiar(e.target.value);
+$("#chCarpeta").onclick = async () => { const c = await elegirCarpeta("Elige la carpeta del juego"); if (c) chCambiar(c); };
 const fechaCorta = s => new Date(s * 1000).toLocaleString("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+let chTurno = 0; // si llega tarde la respuesta de otro juego o de otra partida, no se pinta
 async function cargarPartidas(elegir) {
-  const caja = $("#chPartidas"); chMostrar(null);
+  const caja = $("#chPartidas"), turno = ++chTurno; chMostrar(null); $("#chMotor").textContent = "";
   if (!chCarpeta) { caja.innerHTML = '<p class="ayuda">Elige un juego para ver sus partidas guardadas.</p>'; return; }
   caja.innerHTML = '<div class="esqueleto"></div><div class="esqueleto" style="width:70%"></div>';
   try {
     const l = await invoke("cheats_listar", { carpeta: chCarpeta });
+    if (turno !== chTurno) return;
     chPaquete = l.tipo;
     $("#chMotor").innerHTML = `<span class="etiqueta e-ok">${esc(l.motor)}</span> ${l.familia && !["otro", "rpgmv"].includes(l.familia) && l.tipo === "ficha" ? "editor de guardados " + esc(l.motor.split(" · ")[0]) : l.tipo === "ficha" ? "perfil del juego listo" : "paquete de cheats listo"}<br><small>${esc(l.carpeta)}</small>`
       + (l.familia === "unity" ? `<br><button class="boton sec mini2" id="chUnityVivo" style="margin-top:6px" title="Cheats de Unity por memoria: buscar campos del juego, dinero, vida…">🎮 Cheats Unity en vivo</button>`
         : l.familia && l.familia !== "otro" && l.familia !== "rpgmv" ? `<br><button class="boton sec mini2" id="chUnityVivo" style="margin-top:6px" title="Cheats por memoria con el juego abierto: dinero, vida…">🎮 Cheats en vivo</button>` : "");
     if ($("#chUnityVivo")) $("#chUnityVivo").onclick = () => window.abrirTrucosMemoria?.();
-    caja.innerHTML = l.guardados.map((g, i) => `<button class="partida" data-a="${esc(g.archivo)}" style="animation-delay:${i * .04}s">
+    caja.innerHTML = l.guardados.map((g, i) => `<button class="partida" data-a="${esc(g.archivo)}"${g.copias ? " data-copias" : ""} style="animation-delay:${i * .04}s">
       <b>${esc(g.titulo)}</b><small>${fechaCorta(g.fecha)} · ${(g.tam / 1024).toFixed(0)} KB${g.copias ? " · tiene copias" : ""}</small></button>`).join("")
       || `<p class="ayuda">No hay partidas guardadas todavía.${l.familia === "unity" ? " Juega y guarda una vez, o usa «🎮 Cheats Unity en vivo» con el juego abierto." : ""}</p>`;
     $$(".partida", caja).forEach(b => b.onclick = () => abrirPartida(b.dataset.a));
     if (elegir) abrirPartida(elegir);
-  } catch (e) { $("#chMotor").textContent = ""; caja.innerHTML = `<p class="ayuda" style="color:var(--warn)">${esc(e)}</p>`; }
+  } catch (e) { if (turno !== chTurno) return; caja.innerHTML = `<p class="ayuda" style="color:var(--warn)">${esc(e)}</p>`; }
 }
 async function abrirPartida(archivo) {
-  if ((pendientes().length || fiPendientes().length) && !await confirm("Tienes cambios sin guardar en otra partida. ¿Descartarlos?")) return;
+  if (!await chSoltar()) return;
+  const turno = ++chTurno;
   $$(".partida").forEach(b => b.classList.toggle("activo", b.dataset.a === archivo));
-  if (chPaquete === "ficha") return abrirFicha(archivo);
+  if (chPaquete === "ficha") return abrirFicha(archivo, turno);
   try {
     const e = await invoke("cheats_leer", { carpeta: chCarpeta, archivo });
+    if (turno !== chTurno) return;
     chArchivo = archivo; chMostrar(e);
-    $("#chDeshacer").disabled = !$(`.partida[data-a="${CSS.escape(archivo)}"] small`)?.textContent.includes("copias");
-  } catch (e) { aviso(String(e), "var(--bad)"); }
+    $("#chDeshacer").disabled = !chHayCopias(archivo);
+  } catch (e) { if (turno === chTurno) { chMostrar(null); aviso(String(e), "var(--bad)"); } }
+}
+const chHayCopias = archivo => $(`.partida[data-a="${CSS.escape(archivo)}"]`)?.hasAttribute("data-copias");
+/** Un clic doble no guarda ni deshace dos veces: el botón espera a que termine. */
+function chUnaVez(sel, hacer) {
+  let en = false;
+  $(sel).onclick = async () => { if (en) return; en = true; try { await hacer(); } finally { en = false; } };
 }
 function chMostrar(e) {
   chOrig = e; chEd = e && clonar(e); fiOrig = fiEd = null; $("#chFicha").hidden = true;
@@ -728,7 +746,7 @@ function pintarObjetos() {
   const lista = chEd.objetos.map((o, i) => [o, i]).filter(([o]) => o.tipo === chTipo && (o.nombre || "#" + o.id).toLowerCase().includes(q));
   $("#chObjetos").innerHTML = lista.slice(0, 300).map(([o, i]) => filaNum("o" + i, o.nombre || `#${o.id}`, o.cantidad, chOrig.objetos[i].cantidad,
     `<button class="mini-b" data-max="${i}" title="Poner 99">99</button>`)).join("") || '<p class="ayuda">Nada por aquí.</p>';
-  $$("#chObjetos input").forEach(inp => inp.onchange = () => { chEd.objetos[+inp.dataset.k.slice(1)].cantidad = Math.max(0, Math.min(9999, +inp.value || 0)); pintarObjetos(); actualizarPend(); });
+  $$("#chObjetos input").forEach(inp => inp.onchange = () => { chEd.objetos[+inp.dataset.k.slice(1)].cantidad = Math.max(0, Math.min(9999, Math.round(+inp.value || 0))); pintarObjetos(); actualizarPend(); });
   $$("#chObjetos [data-max]").forEach(b => b.onclick = () => { chEd.objetos[+b.dataset.max].cantidad = 99; pintarObjetos(); actualizarPend(); });
 }
 const nombreHab = id => (chEd.habilidades_bd.find(h => h[0] === id) || [0, `Habilidad #${id}`])[1];
@@ -740,7 +758,7 @@ function pintarGrupo() {
         || '<small class="ayuda">Sin habilidades</small>'}
         ${opciones ? `<select class="entrada mini-sel" data-agrega="${i}"><option value="">＋ Enseñar habilidad…</option>${opciones}</select>` : ""}</div></div>`).join("")
     || '<p class="ayuda">No hay personajes en el grupo.</p>';
-  $$("#chGrupo input").forEach(inp => inp.onchange = () => { chEd.personajes[+inp.dataset.k.slice(1)].nivel = Math.max(1, Math.min(99, +inp.value || 1)); pintarGrupo(); actualizarPend(); });
+  $$("#chGrupo input").forEach(inp => inp.onchange = () => { chEd.personajes[+inp.dataset.k.slice(1)].nivel = Math.max(1, Math.min(99, Math.round(+inp.value || 1))); pintarGrupo(); actualizarPend(); });
   $$("#chGrupo [data-quita]").forEach(b => b.onclick = () => { const [i, h] = b.dataset.quita.split(":").map(Number); const p = chEd.personajes[i]; p.habilidades = p.habilidades.filter(x => x !== h); pintarGrupo(); actualizarPend(); });
   $$("#chGrupo [data-agrega]").forEach(sel => sel.onchange = () => { const p = chEd.personajes[+sel.dataset.agrega], h = +sel.value; if (h && !p.habilidades.includes(h)) p.habilidades.push(h); pintarGrupo(); actualizarPend(); });
 }
@@ -775,13 +793,14 @@ function pintarCheats() {
   pintarObjetos(); pintarGrupo(); pintarAmor(); pintarMundo(); actualizarPend();
 }
 $("#chBuscaObj").oninput = pintarObjetos; $("#chBuscaMundo").oninput = pintarMundo;
-$("#chOro").onchange = e => { chEd.oro = Math.max(0, Math.min(99999999, Math.round(+e.target.value || 0))); pintarCheats(); };
+const chOroTope = () => Math.max(99999999, chOrig.oro); // si el juego ya deja tener más, no se baja
+$("#chOro").onchange = e => { chEd.oro = Math.max(0, Math.min(chOroTope(), Math.round(+e.target.value || 0))); pintarCheats(); };
 $$("[data-oro]").forEach(b => b.onclick = () => {
-  const v = b.dataset.oro; chEd.oro = Math.min(99999999, v[0] === "+" ? chEd.oro + +v.slice(1) : v[0] === "*" ? chEd.oro * +v.slice(1) : +v); pintarCheats();
+  const v = b.dataset.oro; chEd.oro = Math.min(chOroTope(), v[0] === "+" ? chEd.oro + +v.slice(1) : v[0] === "*" ? chEd.oro * +v.slice(1) : +v); pintarCheats();
 });
-$("#chTodo99").onclick = () => { chEd.objetos.forEach(o => { if (o.tipo === chTipo && o.cantidad > 0) o.cantidad = 99; }); pintarCheats(); };
+$("#chTodo99").onclick = () => { chEd.objetos.forEach(o => { if (o.tipo === chTipo && o.cantidad > 0) o.cantidad = Math.max(99, o.cantidad); }); pintarCheats(); };
 $("#chTodos1").onclick = () => { chEd.objetos.forEach(o => { if (o.tipo === chTipo && o.cantidad === 0 && o.nombre) o.cantidad = 1; }); pintarCheats(); };
-$("#chNivel99").onclick = () => { chEd.personajes.forEach(p => p.nivel = 99); pintarCheats(); };
+$("#chNivel99").onclick = () => { chEd.personajes.forEach(p => p.nivel = Math.max(99, p.nivel)); pintarCheats(); };
 /** Lista de cambios: [texto, antes, después] y el objeto para Rust. */
 function pendientes() {
   if (!chEd) return [];
@@ -811,7 +830,7 @@ function pintarDiff() {
 $("#chDescartar").onclick = () => { chEd = clonar(chOrig); pintarCheats(); $("#chDiff").hidden = true; };
 // Partida con el juego abierto: se puede, pero hay que recargarla desde la pantalla de título.
 const AB_PARTIDA = { texto: "Lo mejor es cerrarlo. Si guardas igual, vuelve a la pantalla de título y carga la partida para ver los cambios; si el juego guarda antes, se pierden (puedes repetirlos).", si: "Guardar igual" };
-$("#chGuardar").onclick = async () => {
+chUnaVez("#chGuardar", async () => {
   const p = pendientes(); if (!p.length) return;
   if (window.RexAjustes?.v?.["ch.confirmar"] !== false && !await confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nREX hará una copia de la partida y podrás deshacerlo.`)) return;
   if (!await RexDialogo.juegoCerrado(chCarpeta, AB_PARTIDA)) return;
@@ -830,26 +849,27 @@ $("#chGuardar").onclick = async () => {
     window.REX_EVENTO?.("cheat-guardado", r);
     chEd = chOrig = null; await cargarPartidas(chArchivo);
   } catch (e) { aviso(String(e), "var(--bad)"); }
-};
-$("#chDeshacer").onclick = async () => {
+});
+chUnaVez("#chDeshacer", async () => {
   if (!await confirm("¿Volver la partida a como estaba antes del último cambio de REX?")) return;
   try { aviso(await invoke("cheats_deshacer", { carpeta: chCarpeta, archivo: chArchivo })); chEd = chOrig = null; await cargarPartidas(chArchivo); }
   catch (e) { aviso(String(e), "var(--bad)"); }
-};
+});
 
 /* perfiles de juegos concretos (Planet Lust, Price for Freedom…): ficha genérica */
 let fiOrig = null, fiEd = null, fiSec = 0;
-async function abrirFicha(archivo) {
+async function abrirFicha(archivo, turno) {
   try {
     const f = await invoke("cheats_ficha", { carpeta: chCarpeta, archivo });
+    if (turno !== chTurno) return;
     chArchivo = archivo; chMostrar(null);
     fiOrig = f; fiEd = clonar(f); fiSec = 0;
     $("#chVacio").hidden = true; $("#chFicha").hidden = false; $("#fiDiff").hidden = true;
     $("#fiExplica").innerHTML = `🎮 <b>${esc(f.perfil)}</b>: cambia los números que quieras. Lo cambiado se marca en color y no se escribe nada hasta que pulses «Guardar cambios». Pasa el ratón por cada sección para leer qué hace.`;
     $("#fiMisBarra").hidden = !/price for freedom/i.test(f.perfil); $("#fiMis").hidden = true; $("#fiSeccion").hidden = false; $("#fiMisiones").textContent = "📜 Mis misiones";
-    $("#fiDeshacer").disabled = !$(`.partida[data-a="${CSS.escape(archivo)}"] small`)?.textContent.includes("copias");
+    $("#fiDeshacer").disabled = !chHayCopias(archivo);
     pintarFicha();
-  } catch (e) { aviso(String(e), "var(--bad)"); }
+  } catch (e) { if (turno === chTurno) { chMostrar(null); aviso(String(e), "var(--bad)"); } }
 }
 function pintarFicha() {
   $("#fiPestanas").innerHTML = fiEd.secciones.map((s, i) => `<button class="pestana ${i === fiSec ? "activo" : ""}" data-s="${i}">${esc(s.titulo)}</button>`).join("");
@@ -860,6 +880,8 @@ function pintarFicha() {
     <div class="botones" style="margin-bottom:10px"><input class="entrada" id="fiBusca" placeholder="Buscar…" style="flex:1">
       ${/^Unity ·/.test(fiOrig.perfil) ? "" : '<button class="boton sec mini2" id="fiMax">Todo al máximo</button>'}<button class="boton sec mini2" id="fiRest">Restaurar sección</button></div>
     <div class="ch-lista" id="fiCampos"></div>`;
+  // «⭐ Lo más común» repite datos de otras pestañas: se mantienen iguales.
+  const igualar = cs => { const v = new Map(cs.map(c => [c.clave, c.valor])); fiEd.secciones.forEach(s2 => s2.campos.forEach(c2 => { if (v.has(c2.clave)) c2.valor = v.get(c2.clave); })); };
   const pintarCampos = () => {
     const q = ($("#fiBusca").value || "").toLowerCase();
     $("#fiCampos").innerHTML = s.campos.map((c, i) => [c, i]).filter(([c]) => c.nombre.toLowerCase().includes(q)).map(([c, i]) => {
@@ -871,14 +893,12 @@ function pintarFicha() {
     $$("#fiCampos input").forEach(inp => inp.onchange = () => {
       const c = s.campos[+inp.dataset.i]; let v = +inp.value; if (!isFinite(v)) v = c.valor;
       c.valor = Math.max(c.min, Math.min(c.max, c.entero ? Math.round(v) : v));
-      // «⭐ Lo más común» repite datos de otras pestañas: se mantienen iguales.
-      fiEd.secciones.forEach(s2 => s2.campos.forEach(c2 => { if (c2.clave === c.clave) c2.valor = c.valor; }));
-      pintarCampos(); fiActualizar();
+      igualar([c]); pintarCampos(); fiActualizar();
     });
   };
   $("#fiBusca").oninput = pintarCampos;
-  if ($("#fiMax")) $("#fiMax").onclick = () => { s.campos.forEach(c => c.valor = c.max); pintarCampos(); fiActualizar(); };
-  $("#fiRest").onclick = () => { s.campos.forEach((c, i) => c.valor = o.campos[i].valor); pintarCampos(); fiActualizar(); };
+  if ($("#fiMax")) $("#fiMax").onclick = () => { s.campos.forEach(c => c.valor = Math.max(c.max, c.valor)); igualar(s.campos); pintarCampos(); fiActualizar(); };
+  $("#fiRest").onclick = () => { s.campos.forEach((c, i) => c.valor = o.campos[i].valor); igualar(s.campos); pintarCampos(); fiActualizar(); };
   pintarCampos(); fiActualizar();
 }
 function fiPendientes() {
@@ -897,7 +917,7 @@ function fiActualizar() {
 }
 const fiDiff = () => $("#fiDiff").innerHTML = fiPendientes().map(([t, a, b]) => `<div><span>${esc(t)}</span><s>${a}</s><b>→ ${b}</b></div>`).join("");
 $("#fiDescartar").onclick = () => { fiEd = clonar(fiOrig); $("#fiDiff").hidden = true; pintarFicha(); };
-$("#fiGuardar").onclick = async () => {
+chUnaVez("#fiGuardar", async () => {
   const p = fiPendientes(); if (!p.length) return;
   if (window.RexAjustes?.v?.["ch.confirmar"] !== false && !await confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nREX hará una copia y podrás deshacerlo.`)) return;
   if (!await RexDialogo.juegoCerrado(chCarpeta, AB_PARTIDA)) return;
@@ -905,7 +925,7 @@ $("#fiGuardar").onclick = async () => {
     const r = await invoke("cheats_ficha_guardar", { carpeta: chCarpeta, archivo: chArchivo, cambios: Object.fromEntries(p.map(x => [x[3], x[2]])) });
     aviso(`💾 Guardado: ${r.cambios.length} cambio(s). Copia: ${r.copia}`); if (r.aviso) aviso("⚠ " + r.aviso, "var(--warn, #f5b14c)"); window.REX_EVENTO?.("cheat-guardado", r); fiEd = fiOrig = null; await cargarPartidas(chArchivo);
   } catch (e) { aviso(String(e), "var(--bad)"); }
-};
+});
 /* Misiones (Price for Freedom): hechas, en curso y qué falta para empezar las demás. Solo lee la partida. */
 let misInforme = null, misFiltro = "llevo", misInternas = false;
 $("#fiMisiones").onclick = async () => {
@@ -937,11 +957,11 @@ function pintarMisiones() {
   $$("#fiMis [data-f]").forEach(b => b.onclick = () => { misFiltro = b.dataset.f; pintarMisiones(); });
   $("#misInt").onchange = e => { misInternas = e.target.checked; pintarMisiones(); };
 }
-$("#fiDeshacer").onclick = async () => {
+chUnaVez("#fiDeshacer", async () => {
   if (!await confirm("¿Volver la partida a como estaba antes del último cambio de REX?")) return;
   try { aviso(await invoke("cheats_deshacer", { carpeta: chCarpeta, archivo: chArchivo })); fiEd = fiOrig = null; await cargarPartidas(chArchivo); }
   catch (e) { aviso(String(e), "var(--bad)"); }
-};
+});
 
 /* ---------- paleta Ctrl+K ---------- */
 const COMANDOS = [["Ir a Inicio", () => ir("inicio")], ["Juegos", () => ir("biblioteca")],

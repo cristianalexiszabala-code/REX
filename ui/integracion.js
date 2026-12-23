@@ -270,7 +270,7 @@
     const tMax = +aj("mon.alertaTemp", 90);
     const enF = aj("idioma.temperatura", "c") === "f", grados = c => enF ? (c * 9 / 5 + 32).toFixed(0) + " °F" : c.toFixed(0) + " °C";
     monPoner("temp", t, t == null ? "n/d" : grados(t), s.temperatures.map(x => x.label).join(", ") || "Windows no da este sensor", 105, t > tMax);
-    if (t > tMax && Date.now() - (pintarMonitor.ult || 0) > 300000) { pintarMonitor.ult = Date.now(); aviso(`🌡 Temperatura alta: ${grados(t)} (tu límite es ${grados(tMax)})`, "var(--bad)"); }
+    if (t > tMax && Date.now() - (pintarMonitor.ult || 0) > 300000) { pintarMonitor.ult = Date.now(); aviso(`🌡 Temperatura alta: ${grados(t)} (tu límite es ${grados(tMax)})`, "var(--warn)"); }
     $("#monNucleos").innerHTML = s.cpu_per_core.map((c, i) => `<i title="Hilo ${i + 1}: ${c.toFixed(0)} %" style="--v:${Math.min(100, c).toFixed(0)}%"></i>`).join("");
     const j = s.game;
     $("#monJuego").innerHTML = j ? `🎮 <b>Juego abierto</b> · CPU ${j.cpu_percent.toFixed(0)} % · RAM ${gb(j.ram_bytes)} GB${j.gpu_percent != null ? ` · GPU ${j.gpu_percent.toFixed(0)} %` : ""}`
@@ -314,12 +314,13 @@
   }
   $("#optRevisar").onclick = analizarPC;
   $("#optAplicar").onclick = async () => {
+    $("#optAplicar").disabled = true;
     try { const h = await invoke("pc_optimizar", { acciones: $("#optAplicar").dataset.acc.split(",") }); h.forEach(x => aviso("✓ " + x)); app?.avisar("PC optimizado", { tipo: "ok", detalle: `${h.length} cambio(s)`, dicho: "Listo, dejé tu PC listo para jugar." }); }
     catch (e) { aviso(String(e), "var(--bad)"); }
-    analizarPC();
+    $("#optAplicar").disabled = false; analizarPC();
   };
   // CAZU v0.36: liberar RAM y cerrar las demás apps (modo_juego.rs).
-  $("#optRam").onclick = async () => { try { aviso("✓ " + await invoke("ram_liberar")); } catch (e) { aviso(String(e), "var(--bad)"); } };
+  $("#optRam").onclick = async () => { const b = $("#optRam"); b.disabled = true; try { aviso("✓ " + await invoke("ram_liberar")); } catch (e) { aviso(String(e), "var(--bad)"); } b.disabled = false; };
   $("#optCerrar").onclick = () => window.cerrarOtrasApps?.("¿Cierro estas apps para que tus juegos tengan toda la potencia?");
   $("#optDeshacer").onclick = async () => {
     if (!await confirm("¿Volver los ajustes de Windows a como estaban antes de optimizar?")) return;

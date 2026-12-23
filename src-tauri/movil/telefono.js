@@ -652,8 +652,12 @@
     $("#tlPausa").textContent = pausa ? "▶" : "⏸";
   }
   const iniciar = async prueba => {
-    try { await inv("traduccion_iniciar", { carpeta: tlJ.carpeta, cfg: cfg(), respaldo: respaldo(), ...idiomas(), prueba: prueba || null }); corriendo = true; pausa = false; botones(); $("#tlEstado").textContent = "Empezando…"; }
-    catch (e) { aviso(String(e), true); }
+    // Se marca antes de pedirlo: si es corta, puede terminar antes de que conteste.
+    try {
+      const c = { carpeta: tlJ.carpeta, cfg: cfg(), respaldo: respaldo(), ...idiomas(), prueba: prueba || null };
+      corriendo = true; pausa = false; botones(); $("#tlEstado").textContent = "Empezando…";
+      await inv("traduccion_iniciar", c);
+    } catch (e) { corriendo = false; botones(); $("#tlEstado").textContent = "Listo para empezar."; aviso(String(e), true); }
   };
   $("#tlIniciar").onclick = () => iniciar();
   $("#tlPrueba").onclick = () => iniciar(200);
@@ -667,6 +671,7 @@
     const min = p.segundos_restantes != null ? ` · faltan ~${Math.ceil(p.segundos_restantes / 60)} min` : "";
     $("#tlEstado").textContent = `${Math.floor(pct * 100)} % · ${p.hechas.toLocaleString("es")} de ${p.total.toLocaleString("es")}${min}. ${p.mensaje || ""}`;
     if (p.muestras?.length) $("#tlMuestras").innerHTML = p.muestras.slice(-4).map(([o, t]) => `<div class="res" style="grid-template-columns:1fr"><code>${esc(o)}</code><span>${esc(t)}</span></div>`).join("");
+    if (!p.terminado && !corriendo) { corriendo = true; botones(); } // REX se volvió a cargar a mitad de la traducción
     if (p.terminado) {
       corriendo = false; botones();
       if (p.hechas > 0) aviso("Traducción lista. Toca «Poner en el juego».");

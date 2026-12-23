@@ -182,6 +182,7 @@
     "allow-juego-avance",
     "allow-consola-nucleos",
     "allow-consola-bajar",
+    "allow-consola-bios",
     "allow-consola-jugar",
     "allow-fondo-escritorio-poner",
     "allow-fondo-escritorio-quitar",

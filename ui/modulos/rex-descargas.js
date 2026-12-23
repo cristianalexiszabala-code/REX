@@ -17,7 +17,8 @@
   }
   function fila(id, nombre) {
     let f = filas.get(id);
-    if (f) return f;
+    if (f && !f.dataset.fin) return f;
+    f?.remove(); // la de antes ya terminó o se canceló: empieza una nueva
     f = document.createElement("div");
     f.style.cssText = "background:var(--panel-solid,#222);border:1px solid var(--line,#444);border-radius:12px;padding:10px 12px;font-size:.9em";
     f.innerHTML = `<div style="display:flex;justify-content:space-between;gap:8px"><b class="n"></b><button class="boton" style="padding:2px 10px">Cancelar</button></div>
@@ -29,8 +30,9 @@
     filas.set(id, f);
     return f;
   }
-  function quitar(id, ms) {
-    setTimeout(() => { filas.get(id)?.remove(); filas.delete(id); }, ms);
+  function quitar(id, f, ms) {
+    f.dataset.fin = "1";
+    setTimeout(() => { f.remove(); if (filas.get(id) === f) filas.delete(id); }, ms);
   }
   T.event.listen("descarga", e => {
     const { id, nombre, hechos, total, fase } = e.payload || {};
@@ -45,7 +47,7 @@
       b.style.width = fase === "lista" ? "100%" : b.style.width;
       if (fase !== "lista") b.style.background = "var(--bad,#f66)";
       t.textContent = fase === "lista" ? "✓ Descargado" : fase === "cancelada" ? "Cancelada" : "Falló (mira el aviso)";
-      quitar(id, fase === "lista" ? 2500 : 5000);
+      quitar(id, f, fase === "lista" ? 2500 : 5000);
     }
   });
 })();

@@ -48,7 +48,7 @@
     document.addEventListener("keydown", tecla, true);
     f.addEventListener("mousedown", e => { if (e.target === f) v.cerrar(); });
     f.querySelectorAll("[data-cerrar]").forEach(b => b.onclick = v.cerrar);
-    document.body.append(f);
+    document.body.append(f); f.querySelector("button")?.focus();
     v.decir = (t, tipo) => { const m = v.q(".msg"); m.hidden = !t; m.className = "msg " + (tipo || ""); m.textContent = t || ""; };
     // Mientras trabaja no se puede cerrar ni pulsar dos veces.
     v.haciendo = async (t, fn) => {

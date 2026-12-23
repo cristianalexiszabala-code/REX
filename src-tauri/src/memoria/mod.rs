@@ -386,8 +386,10 @@ fn alternar(app: &AppHandle, mostrar: Option<bool>) -> Result<(), String> {
 /// Hilo que vuelve a escribir los valores congelados cada 100 ms.
 pub fn iniciar_congelador(app: &AppHandle) {
     let app = app.clone();
+    let mut vueltas = 0u32;
     std::thread::spawn(move || loop {
         std::thread::sleep(std::time::Duration::from_millis(100));
+        vueltas = vueltas.wrapping_add(1);
         let e = app.state::<EstadoMemoria>();
         #[cfg(any(windows, target_os = "linux"))]
         {
@@ -396,7 +398,8 @@ pub fn iniciar_congelador(app: &AppHandle) {
                 None => continue,
             };
             let mut c = e.congelados.lock().unwrap_or_else(|e| e.into_inner());
-            if c.entries.is_empty() {
+            // Sin nada fijo también hay que notar que el juego se cerró: basta mirarlo cada segundo.
+            if c.entries.is_empty() && vueltas % 10 != 0 {
                 continue;
             }
             if !proc.vivo() {
@@ -414,7 +417,7 @@ pub fn iniciar_congelador(app: &AppHandle) {
             }
         }
         #[cfg(not(any(windows, target_os = "linux")))]
-        let _ = &e;
+        let _ = (&e, vueltas);
     });
 }
 
