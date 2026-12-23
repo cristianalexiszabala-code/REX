@@ -64,6 +64,9 @@ sysinfo = "0.40"
 # Parches de traducción para compartir (el mismo código que lleva el .exe genérico).
 rex-parche-nucleo = { path = "../rex-parche/nucleo" }
 sha2 = "0.10"
+# Partidas de GTA V (cifradas) y carpeta Documentos de verdad (puede estar en OneDrive). Ya venían con zip y Tauri.
+aes = "0.8"
+dirs = "6"
 # Lee solo la tabla de importaciones de los .exe/.dll (análisis de reescalado).
 object = { version = "0.41", default-features = false, features = ["read_core", "pe", "std"] }
 

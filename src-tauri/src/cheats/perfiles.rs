@@ -56,6 +56,9 @@ pub enum Perfil {
     PlanetLust,
     PriceForFreedom,
     Forestia,
+    /// Modo historia (ver gtav.rs). Legacy y Enhanced guardan en carpetas distintas.
+    GtaV,
+    GtaVEnhanced,
 }
 
 impl Perfil {
@@ -64,6 +67,8 @@ impl Perfil {
             Perfil::PlanetLust => "Planet Lust",
             Perfil::PriceForFreedom => "Price for Freedom",
             Perfil::Forestia => "Forestia",
+            Perfil::GtaV => "GTA V (modo historia)",
+            Perfil::GtaVEnhanced => "GTA V Enhanced (modo historia)",
         }
     }
     /// ¿Este archivo es una partida de este perfil?
@@ -73,7 +78,11 @@ impl Perfil {
             Perfil::PlanetLust => n.ends_with(".bin") && n.starts_with("planet_lust"),
             Perfil::PriceForFreedom => n.ends_with(".jpg"),
             Perfil::Forestia => n.starts_with("file") && n.ends_with(".rmmzsave"),
+            Perfil::GtaV | Perfil::GtaVEnhanced => super::gtav::es_partida(nombre),
         }
+    }
+    pub fn es_gtav(self) -> bool {
+        matches!(self, Perfil::GtaV | Perfil::GtaVEnhanced)
     }
 }
 
@@ -82,6 +91,11 @@ pub fn detectar(carpeta: &Path) -> Option<(Perfil, PathBuf)> {
     if forestia::es_forestia(carpeta) {
         let base = if carpeta.join("www/js").is_dir() { carpeta.join("www") } else { carpeta.to_path_buf() };
         return Some((Perfil::Forestia, base.join("save")));
+    }
+    for (exe, p) in [(super::gtav::EXE_ENHANCED, Perfil::GtaVEnhanced), (super::gtav::EXE, Perfil::GtaV)] {
+        if carpeta.join(exe).is_file() {
+            return Some((p, super::gtav::carpeta_partidas(p == Perfil::GtaVEnhanced)?));
+        }
     }
     let mut nombres = vec![carpeta
         .to_string_lossy()
@@ -118,6 +132,7 @@ pub fn leer(p: Perfil, bytes: &[u8], juego: Option<&Path>) -> Result<Ficha, Stri
         Perfil::Forestia => forestia::ficha(bytes, juego),
         Perfil::PlanetLust => pl::ficha(&pl::decodificar(bytes)?),
         Perfil::PriceForFreedom => pff::ficha(&pff::Guardado::leer(bytes)?),
+        Perfil::GtaV | Perfil::GtaVEnhanced => super::gtav::ficha(bytes, juego.ok_or("Falta la carpeta del juego")?, p.nombre()),
     }
 }
 
@@ -135,6 +150,7 @@ pub fn aplicar(
 ) -> Result<(Vec<u8>, Vec<String>), String> {
     match p {
         Perfil::Forestia => forestia::aplicar(bytes, cambios, juego),
+        Perfil::GtaV | Perfil::GtaVEnhanced => super::gtav::aplicar(bytes, cambios, juego.ok_or("Falta la carpeta del juego")?),
         Perfil::PlanetLust => {
             let (texto, hecho) = pl::aplicar(&pl::decodificar(bytes)?, cambios)?;
             let nuevo = pl::codificar(&texto);
