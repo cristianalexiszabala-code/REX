@@ -2,6 +2,7 @@
 //! Por ahora: guardados de RPG Maker MV y MZ. Siempre con copia de seguridad antes de escribir.
 
 pub mod copia;
+pub mod avance;
 pub mod perfiles;
 pub mod misiones;
 pub mod rpgmaker;

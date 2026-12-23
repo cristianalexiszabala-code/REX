@@ -14,7 +14,7 @@
 
   const css = document.createElement("style");
   css.textContent = `
-.rpt-ins{position:absolute;left:10px;bottom:54px;z-index:1;font-size:11px;font-weight:700;padding:3px 8px;border-radius:99px;background:rgba(0,0,0,.62);color:#fff}
+.rpt-ins{display:block;width:max-content;margin-bottom:5px;font-size:11px;font-weight:700;padding:3px 8px;border-radius:99px;background:rgba(0,0,0,.62);color:#fff}
 .juego[data-progreso=terminado] .rpt-ins{background:var(--ok,#34d399);color:#04210f}
 .rpt-estado{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.rpt-estado button,.rpt-filtro button{cursor:pointer;font:inherit;font-size:12px;padding:5px 11px;background:var(--panel-solid,#1d1530)}.rpt-estado .on,.rpt-filtro .on{background:var(--accent,#9b6dff);color:var(--on-accent,#fff)}
 .rpt-filtro{margin:8px 0 14px}
@@ -62,7 +62,7 @@
     document.querySelectorAll("#juegos .juego").forEach(c => {
       const j = juegos().find(x => x.id === c.dataset.id), e = ESTADOS.find(x => x[0] === j?.progreso);
       c.dataset.progreso = j?.progreso || ""; c.hidden = !!filtro && j?.progreso !== filtro; c.style.display = c.hidden ? "none" : "";
-      if (e) c.insertAdjacentHTML("beforeend", `<span class="rpt-ins">${e[2]} ${e[1]}</span>`);
+      if (e) c.querySelector(".pie").insertAdjacentHTML("afterbegin", `<span class="rpt-ins">${e[2]} ${e[1]}</span>`);
     });
   }
 

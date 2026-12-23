@@ -122,6 +122,23 @@ fn caminar(base: &Path, dir: &Path, prof: usize, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// Cuándo se guardó la última partida, por el nombre del archivo (sin leerlos: puede haber miles).
+pub fn ultima_partida(j: &Juego) -> Option<u64> {
+    const PISTAS: &[&str] = &["save", "slot", "partida", "guardad", "progress", ".es3"];
+    const NO: &[&str] = &["setting", "config", "option", ".log", ".bak"];
+    let mut v = Vec::new();
+    for (_, raiz) in &j.raices {
+        caminar(raiz, raiz, 0, &mut v);
+    }
+    v.iter()
+        .filter(|p| {
+            let n = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+            PISTAS.iter().any(|x| n.contains(x)) && !NO.iter().any(|x| n.contains(x))
+        })
+        .filter_map(|p| Some(super::fecha_de(&p.metadata().ok()?)))
+        .max()
+}
+
 /// Partidas: archivos de las raíces + PlayerPrefs si hay algo útil en el registro.
 pub fn listar(j: &Juego) -> Vec<Guardado> {
     let mut v = Vec::new();
