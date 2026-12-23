@@ -46,10 +46,27 @@ pub struct Estado {
     pub rt: u8,
 }
 
+/// Archivo que recuerda la casilla (v0.41: antes solo la recordaba la página y a veces
+/// el PC decía que estaba apagada aunque se viera marcada).
+fn archivo(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
+    use tauri::Manager;
+    app.path().app_data_dir().ok().map(|d| d.join("mando_celular.txt"))
+}
+
+/// Al abrir REX: vuelve a poner la casilla como estaba.
+pub fn cargar(app: &tauri::AppHandle) {
+    let si = archivo(app).and_then(|f| std::fs::read_to_string(f).ok()).is_some_and(|t| t.trim() == "1");
+    PERMITIDO.store(si, Ordering::SeqCst);
+}
+
 /// Lo enciende o apaga el PC (panel Teléfono). Al apagar se corta la sesión abierta.
 #[tauri::command]
-pub fn mando_permitir(si: bool) {
+pub fn mando_permitir(app: tauri::AppHandle, si: bool) {
     PERMITIDO.store(si, Ordering::SeqCst);
+    if let Some(f) = archivo(&app) {
+        let _ = std::fs::create_dir_all(f.parent().unwrap_or(&f));
+        let _ = std::fs::write(f, if si { "1" } else { "0" });
+    }
     if !si {
         if let Some(h) = SESION.lock().unwrap().take() {
             h.store(true, Ordering::SeqCst);
