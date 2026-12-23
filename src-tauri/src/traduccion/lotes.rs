@@ -136,11 +136,17 @@ pub(super) async fn traducir_textos(
     // Empieza con 2 y sube de a uno; si el proveedor pide calma (429), baja a la mitad.
     let mut vuelo: JoinSet<(Envio, Resultado)> = JoinSet::new();
     let mut a_la_vez = cfg.paralelo().min(2);
+    // Lo máximo que aguantó el proveedor; se vuelve a probar uno más cada 20 lotes buenos.
+    let mut techo = cfg.paralelo();
+    let mut sin_limite = 0;
     let mut no_antes = Instant::now();
     let mut espera = 2;
     let mut nombres_en_vuelo = 0usize;
     if cfg.paralelo() > 1 {
         consola(format!("Mando hasta {} lotes a la vez.", cfg.paralelo()));
+        if cfg.tipo == "ollama" {
+            consola("Consejo: si tu gráfica tiene memoria de sobra, pon la variable de Windows OLLAMA_NUM_PARALLEL en 3 y reinicia Ollama: así atiende varios lotes de verdad a la vez.");
+        }
     }
 
     loop {
@@ -266,7 +272,11 @@ pub(super) async fn traducir_textos(
                 if Instant::now() >= no_antes {
                     espera = 2;
                     if con_cfg == n_cfg {
-                        a_la_vez = (a_la_vez + 1).min(cfg.paralelo());
+                        sin_limite += 1;
+                        if sin_limite % 20 == 0 {
+                            techo = (techo + 1).min(cfg.paralelo());
+                        }
+                        a_la_vez = (a_la_vez + 1).min(techo);
                     }
                 }
                 r
@@ -284,7 +294,9 @@ pub(super) async fn traducir_textos(
                     let seg = if s > 0 { s.min(60) } else { espera };
                     no_antes = Instant::now() + Duration::from_secs(seg);
                     espera *= 2;
+                    techo = (a_la_vez - 1).max(1);
                     a_la_vez = (a_la_vez / 2).max(1);
+                    sin_limite = 0;
                     p.mensaje = format!("Límite de peticiones: espero {seg} s…");
                     consola(format!("⏳ El proveedor pide esperar: {seg} s. Sigo con {a_la_vez} lote(s) a la vez."));
                     p.muestras.clear();
@@ -308,12 +320,17 @@ pub(super) async fn traducir_textos(
                 continue;
             }
             Err(Fallo::Leve(e)) if leves < 5 || n_cfg + 1 >= cfgs.len() => {
+                // Si varios lotes se caen a la vez (se fue la red), cuenta como un solo fallo.
+                if Instant::now() < no_antes {
+                    devolver(&mut cola, lote);
+                    continue;
+                }
                 // Fallo pasajero: esperar 1, 2, 4… s antes de seguir.
                 leves += 1;
                 let seg = 1 << (leves - 1).min(4);
                 p.mensaje = format!("Traduciendo… (reintento: {e})");
                 consola(format!("↻ Fallo pasajero ({e}); reintento en {seg} s"));
-                no_antes = no_antes.max(Instant::now() + Duration::from_secs(seg));
+                no_antes = Instant::now() + Duration::from_secs(seg);
                 emitir(p.clone());
                 if leves > 30 {
                     p.mensaje = format!("Se detuvo: {e}. Lo ya traducido quedó guardado.");
@@ -339,6 +356,8 @@ pub(super) async fn traducir_textos(
                     espera = 2;
                     no_antes = Instant::now();
                     a_la_vez = cfg.paralelo().min(2);
+                    techo = cfg.paralelo();
+                    sin_limite = 0;
                     nube_ok = cfg.nube.is_some();
                     consola(format!("⇄ Sigo con el traductor de respaldo: {}", cfg.nombre()));
                     p.mensaje = format!("{e}. Sigo con {}…", cfg.nombre());

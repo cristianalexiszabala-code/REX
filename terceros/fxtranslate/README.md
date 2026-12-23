@@ -1,3 +1,9 @@
+> **Copia modificada para REX (CAZU).** Basada en fxtranslate 0.5.1 de Greg Tatum (MPL-2.0,
+> https://github.com/gregtatum/translations). Cambios: `src/gemm_x86.rs` (nuevo: núcleo int8 en Rust
+> puro para AVX-512 VNNI, AVX-VNNI y AVX2), y sus enganches en `build.rs`, `src/gemm.rs` y `src/ops.rs`.
+> Probar: `cargo test --no-default-features --features gemmology,lean-embed --test gemm_parity`
+> (con `FXT_NIVEL=avx2` o `avxvnni` para las rutas de procesadores más viejos).
+
 # fxtranslate - An embeddable CPU-optimized translation engine running Firefox models
 
 [Firefox uses high quality](https://support.mozilla.org/en-US/kb/website-translation), lightweight, CPU-only [translation models](https://mozilla.github.io/translations/firefox-models/) with a focus for on-device translations. This project is a Rust rewrite of the translations engine using the same [gemmology](https://github.com/mozilla/gemmology) matrix math library as Firefox. The `fxtranslate` crate is the underlying library, but there is also the [fxtranslate-cli](https://crates.io/crates/fxtranslate-cli) tool, which is a batteries-included command line tool that lets you download the Firefox models, and run them through either an interactive terminal, or through piping through stdout.
