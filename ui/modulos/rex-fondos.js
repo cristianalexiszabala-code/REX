@@ -783,7 +783,7 @@ void main(){
 
 const FONDOS = {
   ojo:     { nombre: 'Ojo',          src: OJO,     suavizado: 9,   desc: 'Ojo gigante de hilos de luz roja. El iris sigue el cursor y parpadea.' },
-  agujero: { nombre: 'Agujero negro', src: AGUJERO, suavizado: 1.6, desc: 'Disco de acreción cálido con lente gravitacional. Paralaje con el cursor.' },
+  agujero: { nombre: 'Agujero negro', src: AGUJERO, pesado: true, suavizado: 1.6, desc: 'Disco de acreción cálido con lente gravitacional. Paralaje con el cursor.' },
   neon:    { nombre: 'Neón',         src: NEON,    suavizado: 3.5, desc: 'Cintas de luz que se curvan hacia el cursor.' },
   pop:     { nombre: 'Pop',          src: POP,     suavizado: 2.5, desc: 'Negro, amarillo y rosa con semitono. Lupa con el cursor, anillo al hacer clic.' },
   suave:   { nombre: 'Suave',        src: SUAVE,   suavizado: 1.8, desc: 'Cielo nocturno pastel con estrellas en paralaje y luz suave en el cursor.' },
@@ -802,10 +802,13 @@ const FONDOS = {
   imagenCalma: { nombre: 'Mi imagen · calma', src: CALMA, propia: true, suavizado: 2, desc: 'Tu imagen con viento suave, pétalos y rayos de luz.', oculto: true }
 };
 const ESTILOS_IMAGEN = { suave: 'imagen', fuego: 'imagenFuego', calma: 'imagenCalma' };
-const CALIDADES = { baja: .5, media: .7, alta: .85, ultra: 1 };
+/* v1.8: medido en una Radeon 780M: todos los fondos menos el agujero cuestan ~0,6 ms por cuadro a tamaño real (antes 0,3 a la mitad),
+   así que se dibujan directo. El agujero («pesado») cuesta 5 ms: se dibuja a escala y se juntan cuadros (1,6 ms). */
+const CALIDADES = { baja: .5, media: .75, alta: 1, ultra: 1 };
+const CALIDADES_PESADO = { baja: .5, media: .6, alta: .8, ultra: 1 };
 const MAX_PIX = 3840 * 2160;
 const VS = '#version 300 es\nin vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
-/* v1.8 · nitidez: el fondo se dibuja con pocos píxeles (escala) pero en cada cuadro se corren medio píxel, y este paso
+/* v1.8 · nitidez del agujero: se dibuja con pocos píxeles (escala) pero en cada cuadro se corren medio píxel, y este paso
    junta los últimos cuadros a la resolución real de la pantalla. Lo que se mueve rápido usa solo el cuadro nuevo. */
 const FS_JUNTAR = `#version 300 es
 precision highp float;
@@ -858,17 +861,18 @@ function montar(destino, nombre, opciones) {
     const nada = () => {}; return { cambiar: nada, calidad: nada, fps: nada, pausar: nada, reanudar: nada, destruir: nada, info: () => ({ webgl2: false }) };
   }
 
-  /* v1.7: GPU integrada o débil (Radeon 780M, Intel UHD/Iris, render por software): en «auto» arranca
-     más ligera. «auto» nunca sube por encima de su escala inicial (antes subía hasta .85 aunque la GPU
-     fuera al 90 %, porque solo miraba si llegaba a los FPS) y va a 30 FPS como máximo. */
+  /* v1.7: GPU integrada o débil (Radeon 780M, Intel UHD/Iris, render por software): en «auto» el
+     agujero arranca más ligero. «auto» va a 30 FPS como máximo y solo baja la escala si la GPU no da. */
   const infoGpu = gl.getExtension('WEBGL_debug_renderer_info');
   const gpu = String((infoGpu && gl.getParameter(infoGpu.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER) || '');
   const gpuDebil = /Radeon(\(TM\))?( \d{3}M)? Graphics|Vega \d* ?Graphics|Intel(?!.*\bArc\b)|Basic Render|SwiftShader|llvmpipe|Mali|Adreno/i.test(gpu);
-  const AUTO = gpuDebil ? .5 : .6;
   let fijo = false; // «Fondo quieto»: dibuja un cuadro y para (casi 0 % de GPU)
   let actual = FONDOS[nombre] ? nombre : 'agujero';
   let progs = {}, buf = null, vao = null;
-  let modo = o.calidad, escala = CALIDADES[modo] || AUTO;
+  let modo = o.calidad, rachaMala = 0, noSubir = 0;
+  const tope = () => { const p = FONDOS[actual].pesado; return modo === 'auto' ? (p ? (gpuDebil ? .5 : .6) : 1) : (p ? CALIDADES_PESADO : CALIDADES)[modo] || 1; };
+  const juntar = () => !!FONDOS[actual].pesado && modo !== 'baja'; // «baja» es siempre lo más ligero, sin el paso extra
+  let escala = tope();
   let raf = 0, siguiente = 0, ultimo = 0, t = 0, pausado = false, oculto = document.hidden, enFoco = document.hasFocus();
   const reduce = root.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ms = { x: 0, y: 0, tx: 0, ty: 0, activo: 0, ultimoMov: -1e9, sacada: 0 };
@@ -924,6 +928,7 @@ function montar(destino, nombre, opciones) {
     if (W * H > MAX_PIX) { const k = Math.sqrt(MAX_PIX / (W * H)); W *= k; H *= k; }
     W = Math.max(2, Math.round(W)); H = Math.max(2, Math.round(H));
     w = Math.max(2, Math.round(W * escala)); h = Math.max(2, Math.round(H * escala));
+    if (!juntar() && !fijo) { W = w; H = h; }
     if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; if (fijo) arrancar(); } // cambiar el tamaño borra el cuadro
   }
   function lienzo(a, l) {
@@ -979,8 +984,9 @@ function montar(destino, nombre, opciones) {
     if (now - tEval > 1000) {
       const media = acum / nAcum; fpsMedido = 1000 / media; acum = 0; nAcum = 0; tEval = now;
       if (modo === 'auto' && enFoco) {
-        if (media > intervalo * 1.22 && escala > .42) { escala = Math.max(.4, escala * .85); rachaBuena = 0; redimensionar(); }
-        else if (media < intervalo * 1.06) { if (++rachaBuena >= 4 && escala < AUTO) { escala = Math.min(AUTO, escala * 1.08); rachaBuena = 0; redimensionar(); } }
+        // baja solo si va lento dos segundos seguidos (un tirón suelto la dejaba borrosa) y tarda un minuto en volver a subir
+        if (media > intervalo * 1.22) { rachaBuena = 0; if (++rachaMala >= 2 && escala > .42) { escala = Math.max(.4, escala * .85); rachaMala = 0; noSubir = now + 60000; redimensionar(); } }
+        else if (media < intervalo * 1.06) { rachaMala = 0; if (++rachaBuena >= 4 && now > noSubir && escala < tope()) { escala = Math.min(tope(), escala * 1.08); rachaBuena = 0; redimensionar(); } }
         else rachaBuena = 0;
       }
     }
@@ -1024,8 +1030,8 @@ function montar(destino, nombre, opciones) {
       if (f.clic) { clic = 0; clicPos.x = f.cx || 0; clicPos.y = f.cy || 0; }
     }
     const asp = W / H;
-    // «Fondo quieto» y 4K dibujan directo a tamaño real; lo demás, con pocos píxeles y juntando cuadros
-    const directo = escala >= .99 || (fijo && tFade >= 1 && !forzado);
+    // solo el agujero junta cuadros; con «Fondo quieto» o 4K también va directo
+    const directo = !juntar() || escala >= .99 || (fijo && tFade >= 1 && !forzado);
     let jx = 0, jy = 0;
     if (directo) { soltarNitidez(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); }
     else {
@@ -1068,7 +1074,7 @@ function montar(destino, nombre, opciones) {
     gl.uniform1f(P.u.uTime, tt);
     gl.uniform2f(P.u.uMouse, ms.x, ms.y);
     gl.uniform1f(P.u.uBlink, bl);
-    gl.uniform1f(P.u.uQ, Math.max(0, Math.min(1, (escala - .4) / .6)));
+    gl.uniform1f(P.u.uQ, Math.max(0, Math.min(1, ((fijo ? 1 : escala) - .4) / .6)));
     gl.uniform1f(P.u.uClick, clic);
     gl.uniform1f(P.u.uPupil, 1 + .05 * Math.sin(t * .6) - .2 * Math.exp(-clic * 2.5) - .06 * ms.activo);
     gl.uniform1f(P.u.uActive, ms.activo);
@@ -1099,9 +1105,9 @@ function montar(destino, nombre, opciones) {
       if (FONDOS[n].propia && !tex) return; // sin imagen propia todavía
       // fundido cruzado real entre los dos fondos (sin pasar por negro)
       try { programa(n); } catch (e) { console.error('[RexFondos] ' + n + ':', e.message); return; }
-      previo = actual; tPrevio = t; actual = n; t = 0; clic = 99; tFade = 0; arrancar();
+      previo = actual; tPrevio = t; actual = n; t = 0; clic = 99; tFade = 0; escala = tope(); redimensionar(); arrancar();
     },
-    calidad(q) { modo = q; if (CALIDADES[q]) escala = CALIDADES[q]; else if (q === 'auto') escala = AUTO; redimensionar(); },
+    calidad(q) { if (q === modo) return; modo = q; escala = tope(); redimensionar(); },
     fps(n) { o.fpsMax = n; },
     fpsSinFoco(n) { o.fpsSinFoco = n; },
     velocidad(v) { if (v == null) return o.velocidad; o.velocidad = v; },
@@ -1137,7 +1143,7 @@ function montar(destino, nombre, opciones) {
       else { if (fpsAntes) { o.fpsMax = fpsAntes; fpsAntes = null; } arrancar(); } // vuelve como estaba (si el usuario lo había pausado, sigue pausado)
     },
     /* v1.7: imagen fija del fondo actual (sin animación). f.quieto(true|false); sin argumento dice si lo está. */
-    quieto(si) { if (si === undefined) return fijo; fijo = !!si; if (fijo) { previo = null; tFade = 1; if (t < 6) t = 6; } arrancar(); },
+    quieto(si) { if (si === undefined) return fijo; fijo = !!si; if (fijo) { previo = null; tFade = 1; if (t < 6) t = 6; } redimensionar(); arrancar(); },
     pausar() { pausado = true; parar(); },
     reanudar() { pausado = false; arrancar(); },
     destruir() {
