@@ -106,11 +106,12 @@ pub fn colgar(s: &Sitio, p: &Pantalla) -> Option<HWND> {
         // En el escritorio nuevo (24H2) solo se ven los hijos con WS_EX_LAYERED.
         let capa = if s.iconos.is_some() { WS_EX_LAYERED } else { 0 };
         let var: u32 = std::env::var("REX_FONDO_VAR").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+        let directa = var & 16 != 0;
         let h = CreateWindowExW(
             capa | if var & 1 != 0 { 0 } else { WS_EX_TRANSPARENT } | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
-            w(CLASE_FONDO).as_ptr(), w("REX fondo").as_ptr(), WS_POPUP,
+            w(CLASE_FONDO).as_ptr(), w("REX fondo").as_ptr(), if directa { WS_CHILD | WS_CLIPSIBLINGS } else { WS_POPUP },
             p.rect.left, p.rect.top, ancho(&p.rect), alto(&p.rect),
-            null_mut(), null_mut(), GetModuleHandleW(null()), null(),
+            if directa { s.padre } else { null_mut() }, null_mut(), GetModuleHandleW(null()), null(),
         );
         if h.is_null() {
             return None;
@@ -118,8 +119,10 @@ pub fn colgar(s: &Sitio, p: &Pantalla) -> Option<HWND> {
         if capa != 0 {
             SetLayeredWindowAttributes(h, 0, 255, LWA_ALPHA);
         }
+        if !directa {
         SetWindowLongPtrW(h, GWL_STYLE, (WS_CHILD | WS_CLIPSIBLINGS) as isize);
         SetParent(h, s.padre);
+        }
         if GetAncestor(h, GA_PARENT) != s.padre {
             DestroyWindow(h);
             return None;

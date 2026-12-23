@@ -54,19 +54,9 @@ Copy-Item -Recurse $configs "$sal\cfg"
 if ($env:VARIANTES) {
   Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll", SetLastError = true)] public static extern bool GetLayeredWindowAttributes(IntPtr h, out uint k, out byte a, out uint f); [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr d, uint f); [DllImport("dwmapi.dll")] public static extern int DwmFlush();  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint f); [DllImport("user32.dll")] public static extern bool RedrawWindow(IntPtr h, IntPtr r, IntPtr g, uint f);'
   $nada = [NullString]::Value
-  $d = "$sal\cfg\pop"; Poner $d; Start-Sleep 5
-  $pm = [X.U]::FindWindowEx(0, 0, 'Progman', $nada); $dv = [X.U]::FindWindowEx($pm, 0, 'SHELLDLL_DefView', $nada); $ww = [X.U]::FindWindowEx($pm, 0, 'WorkerW', $nada); $rx = [X.U]::FindWindowEx($pm, 0, 'RexFondoVentana', $nada)
-  $k = 0; $a = 0; $f = 0; $ok = [X.V]::GetLayeredWindowAttributes($rx, [ref]$k, [ref]$a, [ref]$f); Write-Host "VARIANTE atributos rex $rx ok $ok alfa $a flags $f"
-  $ok = [X.V]::GetLayeredWindowAttributes($dv, [ref]$k, [ref]$a, [ref]$f); Write-Host "VARIANTE atributos iconos ok $ok alfa $a flags $f"
-  function Prueba($n) { Start-Sleep 2; Write-Host "VARIANTE $n dif $(Dif $antes (Foto $n))" }
-  Prueba 'normal'
-  [X.V]::ShowWindow($dv, 0) | Out-Null; Prueba 'sin_iconos'
-  [X.V]::ShowWindow($ww, 0) | Out-Null; Prueba 'sin_iconos_ni_worker'
-  [X.V]::ShowWindow($dv, 8) | Out-Null; Prueba 'sin_worker'
-  [X.V]::ShowWindow($ww, 8) | Out-Null; Prueba 'todo_otra_vez'
-  Get-Process dwm | % { Write-Host "VARIANTE dwm $($_.Id) $($_.WorkingSet64)" }
-  Get-CimInstance Win32_VideoController | % { Write-Host "VARIANTE video $($_.Name) $($_.DriverVersion)" }
-  Start-Process explorer 'ms-settings:'; exit 0 }
+  Write-Host "VARIANTE manifiesto $([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe)).Contains('8e0f7a12-bfb3'))"
+  foreach ($v in $env:VARIANTES.Split(' ')) { $env:REX_FONDO_VAR = $v; $d = "$sal\cfg\pop"; Copy-Item "$configs\pop\config.json" $d -Force; Poner $d; Start-Sleep 5; Write-Host "VARIANTE $v dif $(Dif $antes (Foto "v$v")) $(Get-Content "$d\error.txt" -ErrorAction Ignore)"; Arbol; Quitar $d; Start-Sleep 2 }
+  exit 0 }
 foreach ($d in Get-ChildItem "$sal\cfg" -Directory) {
   $n = $d.Name; Poner $d.FullName; Start-Sleep 5
   $e = Estado $d.FullName
