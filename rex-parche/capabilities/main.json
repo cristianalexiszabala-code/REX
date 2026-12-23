@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "La única ventana del parche",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

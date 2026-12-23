@@ -1387,8 +1387,6 @@ dependencies = [
 [[package]]
 name = "fxtranslate"
 version = "0.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6685923b31c98917c0033e92a0a8f37bda5a7dfb8b55a6bf75e43f9bca044da8"
 dependencies = [
  "cc",
  "dirs 6.0.0",
@@ -3353,7 +3351,7 @@ dependencies = [
 
 [[package]]
 name = "rex"
-version = "0.40.0"
+version = "0.41.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -3369,6 +3367,7 @@ dependencies = [
  "regex",
  "reqwest 0.12.28",
  "rex-monitor",
+ "rex-parche-nucleo",
  "rusqlite",
  "rvpacker-txt-rs-lib",
  "serde",
@@ -3401,6 +3400,17 @@ dependencies = [
  "serde_json",
  "sysinfo",
  "windows 0.101.0",
+]
+
+[[package]]
+name = "rex-parche-nucleo"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "memmap2",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]

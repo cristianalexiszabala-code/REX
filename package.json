@@ -1,12 +1,12 @@
 {
   "name": "rex",
   "private": true,
-  "version": "0.40.0",
+  "version": "0.41.0",
   "author": "CAZU",
   "license": "GPL-3.0-or-later",
   "scripts": {
     "dev": "tauri dev",
-    "build": "cargo build --release --manifest-path rex-consola/Cargo.toml && tauri build",
+    "build": "cargo build --release --manifest-path rex-consola/Cargo.toml && cargo build --release --manifest-path rex-parche/Cargo.toml && tauri build",
     "tauri": "tauri"
   },
   "devDependencies": {

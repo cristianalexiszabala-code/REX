@@ -33,7 +33,7 @@ html[data-rx-portada=cuadrada] :is(.juego .tapa,.rxi-mini i){aspect-ratio:1}
 
   /* ---------- confeti ---------- */
   function confeti() {
-    if (!aj("anim.confeti", true) || sinAnim() || document.hidden || o?.jugando()) return;
+    if (!aj("anim.confeti", true) || (document.querySelector("#pag-sala.visible, #pag-casita.visible") ? document.documentElement.dataset.rxMov === "no" : sinAnim()) || document.hidden || o?.jugando()) return;
     const [c, g] = lienzo(), W = innerWidth, H = innerHeight;
     const col = [getComputedStyle(document.documentElement).getPropertyValue("--rx-acento").trim() || "#ff7a3d", "#ffd23d", "#28d3ff", "#3ddc97", "#ff4fb8"];
     const p = Array.from({ length: 90 }, (_, i) => { const izq = i % 2; return { x: izq ? 0 : W, y: H * .75, vx: (izq ? 1 : -1) * (250 + Math.random() * 650), vy: -500 - Math.random() * 650, r: Math.random() * 6, vr: (Math.random() - .5) * 14, w: 6 + Math.random() * 6, c: col[i % col.length] }; });
@@ -145,5 +145,5 @@ html[data-rx-portada=cuadrada] :is(.juego .tapa,.rxi-mini i){aspect-ratio:1}
     };
   }
 
-  root.RexVivos = { iniciar, cambio, confeti, subtitulo, guardarAviso, soltarAvisos, avisoWindows, fondoAuto, enPantalla, enJuego, silencio };
+  root.RexVivos = { iniciar, jugando: () => !!o?.jugando(), cambio, confeti, subtitulo, guardarAviso, soltarAvisos, avisoWindows, fondoAuto, enPantalla, enJuego, silencio };
 })(window);

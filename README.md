@@ -38,7 +38,21 @@
 | 👥 **Un perfil por persona** | Cada jugador tiene su nombre, su fondo, su voz de bienvenida, sus estadísticas y sus logros. |
 | 🌍 **En tu idioma** | La app viene en español e inglés, y el instalador te deja elegir el idioma desde el primer paso. |
 
-## 🆕 Novedades de la v0.40
+## 🆕 Novedades de la v0.41
+
+- **Traductor sin IA más rápido:** en Windows, hasta 10 veces más frases por segundo que en la v0.40.
+- **Con IA en la nube:** REX manda varios pedidos a la vez y baja el ritmo solo si el servicio lo pide.
+- **Traducir en 4 pasos:** un solo botón te dice qué sigue.
+- **Parches para compartir:** guarda tu traducción con tu nombre como `.exe` o `.rexparche`. Quien lo reciba no necesita REX.
+- **Más textos:** plugins de RPG Maker y más partes de Ren'Py.
+- **Aviso al cerrar** si hay algo en marcha, y la versión de cada juego en su ficha.
+- **Aviso de actualización:** al abrir, REX pregunta si quieres actualizar cuando hay una versión nueva, y queda a la vista en Inicio y en el menú. También avisa en el celular.
+- **Arreglado:** las ruletas de las cajas y de la Sala ahora giran, y las actividades se ven animadas.
+- **Tutoriales** más grandes y claros, en el PC y en el celular.
+- **Celular:** con el mando encima de Moonlight puedes volver a tocar la pantalla y elegir tus botones. Además, la pantalla se gira sola al jugar.
+- **Arreglado:** al actualizar un emulador se conservan sus partidas y ajustes.
+
+## Novedades de la v0.40
 
 - **Casita de mascotas:** cada una con su casa, 8 mascotas nuevas, cajas que se ganan usando REX, misiones y 36 logros.
 - **Mods en cada juego:** agrégalos, ordénalos, apágalos y vuelve al original cuando quieras.

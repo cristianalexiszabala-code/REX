@@ -58,7 +58,7 @@ A.ja = {
   "dt.exportar": ["設定を書き出す", "設定をファイルに保存して別の PC に移せます。", null, "書き出す"], "dt.importar": ["設定を読み込む", "", null, "読み込む…"], "dt.restablecer": ["すべての設定をリセット", "プロフィール、ゲーム、翻訳は消えません。", null, "リセット…"],
  
   "av.canal": ["アップデートチャンネル", "", ["安定版", "ベータ"]], "av.registro": ["エラーログ", "不具合の調査に役立ちます。PC 内にだけ保存。", ["オフ", "標準", "詳細"]], "av.carpeta": ["REX のデータフォルダー", "", null, "フォルダーを開く"],
-  "av.desarrollador": ["開発者モード", "ツールと技術的な情報を表示します。"], "av.inicioWindows": ["PC 起動時に REX を開く"], "av.bandeja": ["閉じたら時計の横に REX を残す", "バックグラウンドで動き続けます。"],
+  "av.desarrollador": ["開発者モード", "ツールと技術的な情報を表示します。"], "av.inicioWindows": ["PC 起動時に REX を開く"], "av.preguntarCerrar": ["REX を閉じる前に確認する", "翻訳・ダウンロード・ゲームの実行中は必ず確認します。"], "av.bandeja": ["閉じたら時計の横に REX を残す", "バックグラウンドで動き続けます。"],
   "idioma.app": ["REX の言語", "メニュー、通知、アプリの文章。"], "idioma.preguntar": ["新しいプロフィールごとに言語を聞く", "プロフィール作成時に「何語を話しますか？」と聞きます。"],
   "idioma.voz": ["音声の言語", "", ["REX と同じ", "Español", "English", "Português"]], "idioma.traducirA": ["ゲームの翻訳先の言語", "", ["REX と同じ", "Español", "English", "Português", "Français", "Deutsch"]],
   "idioma.hora": ["時刻の形式", "", ["午後 3:45", "15:45"]], "idioma.fecha": ["日付の形式"], "idioma.temperatura": ["温度"], "idioma.numeros": ["桁区切り"],

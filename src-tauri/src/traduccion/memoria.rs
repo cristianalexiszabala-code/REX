@@ -33,6 +33,19 @@ impl Memoria {
             .flatten()
     }
 
+    /// Con qué se tradujo un texto («gemini:modelo», «deepl», «local»…).
+    pub fn quien(&self, o: &str, d: &str, texto: &str) -> Option<String> {
+        self.0
+            .lock()
+            .ok()?
+            .prepare_cached("SELECT proveedor FROM tm WHERE origen=?1 AND destino=?2 AND texto=?3")
+            .ok()?
+            .query_row(params![o, d, texto], |r| r.get(0))
+            .optional()
+            .ok()
+            .flatten()
+    }
+
     pub fn guardar(
         &self,
         o: &str,

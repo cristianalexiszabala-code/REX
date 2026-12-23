@@ -1,6 +1,6 @@
 [package]
 name = "rex-movil"
-version = "0.40.0"
+version = "0.41.0"
 description = "REX para Android: control de REX del PC (trucos, partidas, juegos, traducciones). Por CAZU."
 authors = ["CAZU"]
 license = "GPL-3.0-or-later"
@@ -32,7 +32,7 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 if-addrs = "0.16"
 regex = "1"
 rusqlite = { version = "0.32", features = ["bundled"] }
-tokio = { version = "1", features = ["time", "macros", "net"] }
+tokio = { version = "1", features = ["time", "macros", "net", "rt"] }
 # Más compresiones (zips hechos con 7-Zip/WinRAR en modo Deflate64, LZMA, BZip2 o Zstd).
 zip = { version = "2", default-features = false, features = ["deflate", "deflate64", "lzma", "bzip2", "zstd"] }
 # Nombres en Shift-JIS/GBK dentro de zips japoneses o chinos (RPG Maker 2000/2003).

@@ -53,6 +53,7 @@ mod rendimiento;
 mod rockstar;
 mod streaming;
 mod traduccion;
+mod version_juego;
 mod voz;
 
 /// CAZU v0.35: si REX se abrió como ayudante de administrador, hace su trabajo y devuelve el código de salida.
@@ -108,11 +109,17 @@ pub fn run() {
                 let _ = w.window().show();
             }
         })
+        .on_window_event(|w, e| {
+            if let (tauri::WindowEvent::CloseRequested { .. }, "main") = (e, w.label()) {
+                escritorio::cierre_pedido(tauri::Manager::app_handle(w));
+            }
+        })
         .setup(|app| {
             // Registro de errores (rex.log) y captura de cierres; lo primero, para anotar todo lo demás.
             if let Ok(d) = tauri::Manager::path(app).app_log_dir() {
                 registro::iniciar(d);
             }
+            mando::cargar(app.handle());
             let args: Vec<String> = std::env::args().collect();
             jugar_desde_args(app.handle(), &args);
             escritorio::esconder_si_toca(app.handle(), &args);
@@ -199,6 +206,12 @@ pub fn run() {
             conexiones::estado_ollama,
             biblioteca::biblioteca_listar,
             identificar::biblioteca_identificar,
+            version_juego::juego_version,
+            traduccion::parche::parche_preparar,
+            traduccion::parche::parche_crear,
+            traduccion::parche::parche_abrir,
+            traduccion::parche::parche_aplicar,
+            traduccion::parche::parche_quitar,
             identificar::biblioteca_tienda_abrir,
             traduccion::traduccion_revisar,
             traduccion::traduccion_anotadas,
@@ -250,6 +263,9 @@ pub fn run() {
             escritorio::bandeja,
             escritorio::bandeja_menu,
             escritorio::arranque_oculto,
+            escritorio::cierre_visto,
+            escritorio::rex_salir,
+            escritorio::abrir_clave,
             escritorio::inicio_sistema,
             escritorio::ajustes_nucleo,
             escritorio::abrir_datos,

@@ -58,7 +58,7 @@ A.zh = {
   "dt.exportar": ["导出设置", "把设置保存为文件，带到另一台电脑。", null, "导出"], "dt.importar": ["导入设置", "", null, "导入…"], "dt.restablecer": ["重置全部设置", "不会删除你的档案、游戏和翻译。", null, "重置…"],
  
   "av.canal": ["更新渠道", "", ["稳定版", "测试版"]], "av.registro": ["错误日志", "帮助查找问题，只保存在你的电脑上。", ["关闭", "标准", "详细"]], "av.carpeta": ["REX 数据文件夹", "", null, "打开文件夹"],
-  "av.desarrollador": ["开发者模式", "显示工具和技术细节。"], "av.inicioWindows": ["开机时打开 REX"], "av.bandeja": ["关闭时把 REX 留在时钟旁", "继续在后台运行。"],
+  "av.desarrollador": ["开发者模式", "显示工具和技术细节。"], "av.inicioWindows": ["开机时打开 REX"], "av.preguntarCerrar": ["关闭 REX 前先询问", "有翻译、下载或游戏正在进行时,一定会询问。"], "av.bandeja": ["关闭时把 REX 留在时钟旁", "继续在后台运行。"],
   "idioma.app": ["REX 语言", "菜单、提醒和应用文字。"], "idioma.preguntar": ["为每个新档案询问语言", "创建档案时，REX 会问“你说什么语言？”。"],
   "idioma.voz": ["语音语言", "", ["与 REX 相同", "Español", "English", "Português"]], "idioma.traducirA": ["把游戏翻译成的语言", "", ["与 REX 相同", "Español", "English", "Português", "Français", "Deutsch"]],
   "idioma.hora": ["时间格式", "", ["下午 3:45", "15:45"]], "idioma.fecha": ["日期格式"], "idioma.temperatura": ["温度"], "idioma.numeros": ["千位分隔符"],

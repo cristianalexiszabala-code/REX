@@ -3,8 +3,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const AJUSTE: &str = "REX_Ajuste";
+pub(super) const AJUSTE: &str = "REX_Ajuste";
 const AJUSTE_JS: &str = include_str!("../../recursos/REX_Ajuste.js");
+
+/// Lo que se suma a plugins.js (también lo usa el parche para compartir).
+pub(super) fn entrada() -> serde_json::Value {
+    serde_json::json!({ "name": AJUSTE, "status": true, "description": "REX: el texto traducido cabe en el cuadro", "parameters": {} })
+}
 
 /// js/plugins.js del juego: está al lado de data/.
 fn plugins_js(data: &Path) -> Option<PathBuf> {
@@ -23,7 +28,7 @@ pub fn poner_ajuste(data: &Path) -> Result<bool, String> {
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     fs::write(dir.join(format!("{AJUSTE}.js")), AJUSTE_JS).map_err(|e| e.to_string())?;
     lista.retain(|v| v["name"] != AJUSTE);
-    lista.push(serde_json::json!({ "name": AJUSTE, "status": true, "description": "REX: el texto traducido cabe en el cuadro", "parameters": {} }));
+    lista.push(entrada());
     crate::plugins_js::escribir_plugins(&pj, &antes, &lista, &despues)?;
     // Si plugins.js no quedó legible el juego no arrancaría: se deja como estaba.
     if crate::plugins_js::leer_plugins(&pj).is_err() {

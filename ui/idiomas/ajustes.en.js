@@ -91,7 +91,7 @@ I.en = {
   'dt.restablecer': ['Reset all settings', "Doesn't delete your profile, games or translations.", null, 'Reset…'],
   'av.canal': ['Update channel', '', ['Stable', 'Beta']], 'av.registro': ['Error log', 'Helps find bugs. Stored only on your PC.', ['Off', 'Normal', 'Detailed']],
   'av.carpeta': ['REX data folder', '', null, 'Open folder'],
-  'av.desarrollador': ['Developer mode', 'Shows tools and technical details.'], 'av.inicioWindows': ['Open REX when the PC starts'], 'av.bandeja': ['On close, keep REX next to the clock', 'Keeps running in the background.'],
+  'av.desarrollador': ['Developer mode', 'Shows tools and technical details.'], 'av.inicioWindows': ['Open REX when the PC starts'], 'av.preguntarCerrar': ["Ask before closing REX", "If something is running (a translation, a download, a game), it always asks."], 'av.bandeja': ['On close, keep REX next to the clock', 'Keeps running in the background.'],
   'idioma.app': ['REX language', 'Menus, alerts and app texts.'], 'idioma.preguntar': ['Ask each new profile for their language', 'When creating a profile, REX asks "What language do you speak?".'],
   'idioma.voz': ['Voice language', '', ['Same as REX', 'Español', 'English', 'Português']], 'idioma.traducirA': ['Language I translate your games to', '', ['Same as REX', 'Español', 'English', 'Português', 'Français', 'Deutsch']],
   'idioma.hora': ['Time format', '', ['3:45 PM', '15:45']], 'idioma.fecha': ['Date format'], 'idioma.temperatura': ['Temperature'], 'idioma.numeros': ['Thousands separator'],

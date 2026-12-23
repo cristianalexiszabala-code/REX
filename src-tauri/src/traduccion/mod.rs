@@ -13,7 +13,9 @@ pub mod gustos;
 pub mod kag;
 pub mod lotes;
 pub mod memoria;
+pub mod parche;
 pub mod pistas;
+pub mod plugins_texto;
 pub mod reaplicar;
 pub mod novelas;
 pub mod proteccion;
@@ -24,6 +26,8 @@ pub mod rpgviejo;
 pub mod xp3;
 pub mod unity;
 pub mod wolf;
+#[cfg(test)]
+mod pruebas_lotes;
 
 use memoria::Memoria;
 use proveedores::{Config, Fallo};
@@ -33,7 +37,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex as StdMutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
 /// Escritura segura de archivos del juego: escribe «<nombre>.rex-tmp» y luego lo renombra encima.
@@ -206,7 +210,11 @@ fn juego_de(carpeta: &str) -> Result<Juego, String> {
 /// Todas las líneas que se pueden traducir (con repetidas).
 fn lineas(j: &Juego, origen: &str) -> Result<Vec<String>, String> {
     Ok(match j {
-        Juego::Rpg(data) => rpgmaker::extraer(data)?.into_iter().map(|l| l.texto).collect(),
+        Juego::Rpg(data) => {
+            let mut v: Vec<String> = rpgmaker::extraer(data)?.into_iter().map(|l| l.texto).collect();
+            v.extend(plugins_texto::textos(data));
+            v
+        }
         Juego::Alice(a) => a.textos()?.into_iter().filter(|t| alicesoft::traducible(t)).collect(),
         Juego::Viejo(v) => v.textos(origen)?,
         Juego::RenPy(r) => {
@@ -558,25 +566,6 @@ async fn trabajar(
     .await
 }
 
-/// Duerme en trozos cortos para que Cancelar responda enseguida. Devuelve true si se canceló.
-async fn dormir(control: &Control, segundos: u64) -> bool {
-    let fin = Instant::now() + Duration::from_secs(segundos);
-    while Instant::now() < fin {
-        if control.cancelar.load(Ordering::SeqCst) {
-            return true;
-        }
-        tokio::time::sleep(Duration::from_millis(250)).await;
-    }
-    control.cancelar.load(Ordering::SeqCst)
-}
-
-/// Se completa cuando el usuario pulsa Cancelar (para cortar una petición en curso).
-async fn hasta_cancelar(control: &Control) {
-    while !control.cancelar.load(Ordering::SeqCst) {
-        tokio::time::sleep(Duration::from_millis(250)).await;
-    }
-}
-
 /// El corazón de la traducción (en lotes.rs, compartido con el celular).
 #[allow(clippy::too_many_arguments)]
 async fn traducir_juego(
@@ -807,6 +796,11 @@ fn aplicar_en(data: &Path, m: &Memoria, origen: &str, destino: &str) -> Result<S
         total +=
             rpgmaker::reescribir(&destino_archivo, &nombre, &|t| m.buscar(origen, destino, t))?;
     }
+    // Lo de los plugins es un extra: si no se puede, el resto de la traducción queda bien.
+    match plugins_texto::aplicar(data, &|t| m.buscar(origen, destino, t)) {
+        Ok(n) => total += n,
+        Err(e) => consola(format!("⚠ No pude traducir los textos de los plugins: {e}")),
+    }
     let ajuste = match ajuste::poner_ajuste(data) {
         Ok(true) => " Puse el ajuste de texto: lo que no quepa en el cuadro pasa al renglón o a la caja siguiente.",
         _ => "",
@@ -862,6 +856,7 @@ pub async fn traduccion_deshacer(app: AppHandle, carpeta: String) -> Result<Stri
         revisar_respaldo(&respaldo)?;
         copiar_carpeta(&respaldo, &data)?;
         ajuste::quitar_ajuste(&data);
+        plugins_texto::deshacer(&data)?;
         Ok("El juego volvió a su idioma original.".to_string())
     })
     .await
@@ -1117,7 +1112,7 @@ pub async fn ui_traducir(textos: Vec<String>, destino: String) -> Result<Vec<Str
     let cliente = reqwest::Client::new();
     match proveedores::traducir(&cliente, &cfg, "es", &destino, &mapa).await {
         Ok(r) => Ok((0..textos.len()).map(|i| r.get(&format!("{i:05}")).cloned().unwrap_or_else(|| textos[i].clone())).collect()),
-        Err(Fallo::Grave(e)) | Err(Fallo::Leve(e)) => Err(e),
+        Err(Fallo::Grave(e) | Fallo::Leve(e) | Fallo::Rota(e)) => Err(e),
         Err(_) => Err("El traductor está ocupado; inténtalo en un momento".into()),
     }
 }

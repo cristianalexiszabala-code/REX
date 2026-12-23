@@ -37,7 +37,21 @@
 | 🎨 **Your style** | Animated backgrounds, three styles (Neon, Pop, Soft), pixel mascots and 140+ settings. |
 | 👥 **A profile per person** | Name, background, welcome voice, stats and achievements for each player. |
 
-## 🆕 What's new in v0.40
+## 🆕 What's new in v0.41
+
+- **Faster translation without AI:** on Windows, up to 10 times more lines per second than v0.40.
+- **With cloud AI:** REX sends several requests at once and slows down by itself if the service asks for it.
+- **Translate in 4 steps:** a single button tells you what comes next.
+- **Patches to share:** save your translation with your name as an `.exe` or `.rexparche`. Whoever gets it doesn't need REX.
+- **More text:** RPG Maker plugins and more parts of Ren'Py.
+- **Warning on close** if something is running, and each game's version on its page.
+- **Update notice:** when you open REX it asks if you want to update when there is a new version, and it stays visible on Home and in the menu. The phone app tells you too.
+- **Fixed:** the wheels in the boxes and the Lounge now spin, and activities are animated.
+- **Tutorials** are bigger and clearer, on PC and phone.
+- **Phone:** with the gamepad over Moonlight you can go back to touching the screen and choose your buttons. The screen also rotates by itself when you play.
+- **Fixed:** updating an emulator keeps its saves and settings.
+
+## What's new in v0.40
 
 - **Mascot house:** every mascot has its own home, plus 8 new mascots, boxes you earn by using REX, missions and 36 achievements.
 - **Mods for every game:** add them, sort them, switch them off and go back to the original whenever you like.

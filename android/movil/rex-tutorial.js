@@ -11,7 +11,7 @@
   const adivinarCel = () => /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "ios" : /Android TV|AFT|BRAVIA|GoogleTV/i.test(ua) ? "tv" : "android";
 
   const PCS = { win: "🪟 Windows", linux: "🐧 Linux", mac: "🍎 Mac" };
-  const CELS = { android: "🤖 Android", ios: " iPhone / iPad", tv: "📺 Android TV" };
+  const CELS = { android: "🤖 Android", ios: "🍏 iPhone / iPad", tv: "📺 Android TV" };
   const QUES = { control: "🎛️ Usar REX desde el celular", jugar: "🎮 Jugar los juegos del PC en el celular", llevar: "📦 Llevar un juego al celular" };
   const QUE_D = {
     control: "Trucos, partidas, biblioteca y traducciones del PC desde el celular (PIN de 6 números).",
@@ -91,30 +91,68 @@
     return { d: "ok", t: "¡Listo!", h: `<details class="rxtu-falla"><summary>¿Algo no funciona?</summary><ul>${comun.map(x => `<li>${x}</li>`).join("")}</ul></details>` };
   }
 
+  // Clases con prefijo a propósito: .paso, .chip, .lista y .pie ya existen en la app del PC y en la del celular, y aplastaban la guía.
   const CSS = `
-  .rxtu-capa{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:rgba(6,3,14,.62);backdrop-filter:blur(6px);animation:rxtuIn .2s ease}
-  .rxtu{width:min(560px,94vw);max-height:90vh;overflow:auto;padding:18px 18px 14px;border-radius:var(--radius,18px);background:linear-gradient(var(--panel,#22163a),var(--panel,#22163a)),#140b22;color:var(--text,#f3eefe);border:1px solid var(--line,#ffffff22);box-shadow:0 20px 60px #0008;font:15px/1.45 var(--font,system-ui,"Segoe UI",Roboto,sans-serif)}
-  .rxtu h2{margin:0;font-size:19px;flex:1} .rxtu h3{margin:12px 0 6px;font-size:13px;color:var(--muted,#a99cc4);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
-  .rxtu .cab{display:flex;align-items:center;gap:8px;margin-bottom:6px}
-  .rxtu button{font:inherit;cursor:pointer;color:inherit}
-  .rxtu .x{background:none;border:0;font-size:20px;padding:4px 8px;opacity:.7}
-  .rxtu .chips{display:flex;flex-wrap:wrap;gap:6px}
-  .rxtu .chip{padding:8px 12px;border-radius:999px;border:1px solid var(--line,#ffffff33);background:var(--bg2,#1b1029);transition:transform .12s,background .15s}
-  .rxtu .chip:active{transform:scale(.96)} .rxtu .chip[aria-pressed=true]{background:var(--accent,#9b6dff);border-color:transparent;color:#fff}
-  .rxtu .que{display:block;width:100%;text-align:left;border-radius:14px;margin:4px 0} .rxtu .que small{display:block;opacity:.75}
-  .rxtu .barra{height:6px;border-radius:9px;background:var(--bg2,#1b1029);overflow:hidden;margin:6px 0 12px} .rxtu .barra i{display:block;height:100%;background:linear-gradient(90deg,var(--accent,#9b6dff),var(--accent2,#ff5fd2));transition:width .3s}
-  .rxtu .paso{animation:rxtuPaso .25s ease} .rxtu .paso p{margin:8px 0}
-  .rxtu .donde{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--bg2,#1b1029);border:1px solid var(--line,#ffffff33)}
-  .rxtu .donde.pc{color:#6ec3ff} .rxtu .donde.cel{color:#59d99d} .rxtu .donde.ok{color:var(--accent2,#ff5fd2)}
-  .rxtu .aviso{border-left:3px solid var(--warn,#ffc15e);padding-left:10px}
-  .rxtu code{font:13px ui-monospace,Consolas,monospace;background:var(--bg2,#1b1029);padding:1px 5px;border-radius:6px;user-select:all}
-  .rxtu .pie{display:flex;gap:8px;justify-content:space-between;margin-top:14px}
-  .rxtu .bt{padding:10px 16px;border-radius:12px;border:1px solid var(--line,#ffffff33);background:var(--bg2,#1b1029)} .rxtu .bt.pri{background:var(--accent,#9b6dff);border-color:transparent;color:#fff}
-  .rxtu .bt:disabled{opacity:.35;cursor:default}
-  .rxtu .lista{margin:6px 0 0;padding-left:20px;font-size:13px;color:var(--muted,#a99cc4)} .rxtu .lista li.ya{text-decoration:line-through} .rxtu .lista li.aqui{color:var(--text,#fff);font-weight:600}
-  .rxtu-falla summary{cursor:pointer;font-weight:600} .rxtu-falla ul{padding-left:20px;margin:6px 0}
+  .rxtu-capa{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:20px;background:rgba(6,3,14,.72);backdrop-filter:blur(6px);animation:rxtuIn .2s ease}
+  .rxtu{--rxs:color-mix(in srgb,var(--text,#f3eefe) 7%,transparent);box-sizing:border-box;width:min(1000px,100%);height:min(680px,100%);display:flex;flex-direction:column;overflow:hidden;border-radius:24px;background:linear-gradient(var(--panel-solid,var(--panel,#22163a)) 0 0),var(--bg,#140b22);color:var(--text,#f3eefe);border:1px solid var(--line,#ffffff22);box-shadow:0 24px 70px #0009;font:17px/1.6 var(--font,system-ui,"Segoe UI",Roboto,sans-serif)}
+  .rxtu *{box-sizing:border-box}
+  .rxtu button{font:inherit;color:inherit;cursor:pointer;text-align:left}
+  .rxtu button:focus-visible{outline:3px solid var(--accent,#9b6dff);outline-offset:3px}
+  .rxtu-cab{flex:none;display:flex;align-items:center;gap:12px;padding:18px 18px 16px 28px;border-bottom:1px solid var(--line,#ffffff22)}
+  .rxtu-cab h2{flex:1;display:block;margin:0;font-size:22px;line-height:1.25;font-weight:700}
+  .rxtu .rxtu-x{flex:none;width:44px;height:44px;padding:0;border:0;border-radius:12px;background:var(--rxs);font-size:18px;text-align:center}
+  .rxtu-cuerpo{flex:1;min-height:0;display:flex;flex-direction:column}
+  .rxtu-zona{flex:1;min-height:0;overflow:auto;padding:24px 28px}
+  .rxtu-eleg{display:grid;grid-template-columns:1fr 1fr;gap:24px 28px;align-content:start}
+  .rxtu-gr{min-width:0} .rxtu-gr.todo{grid-column:1/-1}
+  .rxtu-gr h3{margin:0 0 10px;font-size:17px;line-height:1.3;font-weight:700;letter-spacing:0;text-transform:none;color:inherit}
+  .rxtu-ops{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px}
+  .rxtu .rxtu-op{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:88px;padding:12px 8px;border-radius:16px;border:2px solid transparent;background:var(--rxs);font-size:16px;font-weight:600;line-height:1.3;text-align:center;transition:background .15s,border-color .15s}
+  .rxtu-op i{font-style:normal;font-size:28px;line-height:1.2}
+  .rxtu .rxtu-op.que{align-items:flex-start;justify-content:flex-start;padding:16px;text-align:left}
+  .rxtu-op small{display:block;font-size:15px;font-weight:400;line-height:1.45;color:var(--muted,#a99cc4)}
+  .rxtu .rxtu-op.rxtu-f{flex-direction:row;gap:12px;min-height:60px} .rxtu-op.rxtu-f i{font-size:24px}
+  .rxtu .rxtu-op[aria-pressed=true]{border-color:var(--accent,#9b6dff);background:color-mix(in srgb,var(--accent,#9b6dff) 24%,transparent)}
+  .rxtu-op[aria-pressed=true] small{color:inherit}
+  .rxtu-guia{flex:1;min-height:0;display:grid;grid-template-columns:290px minmax(0,1fr)}
+  .rxtu-lado{overflow:auto;padding:20px 14px;border-right:1px solid var(--line,#ffffff22);background:var(--rxs)}
+  .rxtu-lado ol{display:grid;gap:4px;margin:0;padding:0;list-style:none}
+  .rxtu .rxtu-ir{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:8px 10px;border:0;border-radius:12px;background:none;font-size:15px;line-height:1.3;color:var(--muted,#a99cc4)}
+  .rxtu .rxtu-ir:hover{background:var(--rxs)}
+  .rxtu-ir b{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--rxs);font-size:14px}
+  .rxtu .rxtu-ir.ya{color:var(--text,#f3eefe)} .rxtu-ir.ya b{background:color-mix(in srgb,var(--ok,#59d99d) 30%,transparent)}
+  .rxtu .rxtu-ir.aqui{color:var(--text,#f3eefe);font-weight:700;background:color-mix(in srgb,var(--accent,#9b6dff) 24%,transparent)} .rxtu-ir.aqui b{background:var(--accent,#9b6dff);color:var(--on-accent,#fff)}
+  .rxtu-paso{max-width:600px;margin:0 auto;animation:rxtuPaso .25s ease}
+  .rxtu-dib{display:block;width:min(330px,100%);height:auto;margin:0 auto 18px;color:var(--muted,#a99cc4)}
+  .rxtu-dib g{opacity:.4} .rxtu-dib g.on{opacity:1;color:var(--accent,#9b6dff)} .rxtu-dib g.on .lleno{fill:color-mix(in srgb,var(--accent,#9b6dff) 28%,transparent)}
+  .rxtu-num{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:15px;color:var(--muted,#a99cc4)}
+  .rxtu-donde{padding:4px 14px;border-radius:999px;background:color-mix(in srgb,var(--accent,#9b6dff) 24%,transparent);color:var(--text,#f3eefe);font-weight:700}
+  .rxtu-paso h2{display:block;margin:12px 0 10px;font-size:28px;line-height:1.2;font-weight:700}
+  .rxtu-txt{font-size:18px;line-height:1.65;overflow-wrap:break-word} .rxtu-txt small{font-size:15px;color:var(--muted,#a99cc4)}
+  .rxtu-txt.rxtu-av{padding:14px 18px;border-radius:14px;background:color-mix(in srgb,var(--warn,#ffc15e) 14%,transparent)}
+  .rxtu-txt code{font:15px ui-monospace,Consolas,monospace;background:var(--rxs);padding:3px 8px;border-radius:7px;user-select:all;overflow-wrap:anywhere}
+  .rxtu-falla summary{cursor:pointer;font-weight:700;padding:8px 0} .rxtu-falla ul{display:grid;gap:10px;margin:6px 0 0;padding-left:22px;list-style:disc}
+  .rxtu-barra{flex:none;display:none;height:5px;background:var(--rxs)} .rxtu-barra i{display:block;height:100%;background:var(--accent,#9b6dff);transition:width .3s}
+  .rxtu-pie{flex:none;display:flex;gap:12px;justify-content:space-between;padding:16px 28px;border-top:1px solid var(--line,#ffffff22)}
+  .rxtu .rxtu-bt{min-height:50px;padding:10px 24px;border-radius:14px;border:0;background:var(--rxs);font-size:17px;font-weight:600;text-align:center} .rxtu .rxtu-bt.pri{margin-left:auto;min-width:180px;background:var(--accent,#9b6dff);color:var(--on-accent,#fff)}
   @keyframes rxtuIn{from{opacity:0}} @keyframes rxtuPaso{from{opacity:0;transform:translateX(14px)}}
-  @media (prefers-reduced-motion:reduce){.rxtu-capa,.rxtu .paso{animation:none}}`;
+  @media (max-width:760px){
+    .rxtu-capa{padding:0} .rxtu{width:100%;height:100%;border:0;border-radius:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+    .rxtu-cab{padding:12px 12px 12px 20px} .rxtu-cab h2{font-size:20px} .rxtu-zona{padding:20px} .rxtu-pie{padding:12px 20px}
+    .rxtu-eleg{grid-template-columns:minmax(0,1fr)} .rxtu-ops.alto{grid-auto-flow:row}
+    .rxtu-guia{display:flex} .rxtu-lado{display:none} .rxtu-barra{display:block} .rxtu-dib{width:min(250px,80%)} .rxtu-paso h2{font-size:25px}
+    .rxtu-pie .rxtu-bt.pri{flex:1;min-width:0}
+  }
+  @media (max-height:520px){
+    .rxtu-capa{padding:0} .rxtu{width:100%;height:100%;border:0;border-radius:0} .rxtu-cab{padding:6px 12px 6px 20px} .rxtu-cab h2{font-size:18px} .rxtu-dib{display:none} .rxtu-zona{padding:14px 20px} .rxtu-pie{padding:8px 20px} .rxtu .rxtu-bt{min-height:44px;padding:6px 20px} .rxtu-lado{padding:10px}
+  }
+  @media (prefers-reduced-motion:reduce){.rxtu-capa,.rxtu-paso{animation:none}}`;
+
+  // Dibujo de cada paso: el aparato donde hay que hacer algo se enciende.
+  const dibujo = (o, d) => `<svg class="rxtu-dib" viewBox="0 0 330 130" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <g class="${d !== "cel" ? "on" : ""}"><rect class="lleno" x="12" y="12" width="136" height="84" rx="10"/><path d="M80 96v20M50 118h60"/>${d === "ok" ? `<path d="m62 55 13 13 25-27"/>` : `<path d="M34 34h40M34 50h64M34 66h28"/>`}</g>
+    <g class="${d === "ok" ? "on" : ""}"><path d="M170 64h44" stroke-dasharray="1 14"/></g>
+    <g class="${d !== "pc" ? "on" : ""}">${o.cel === "tv" ? `<rect class="lleno" x="232" y="26" width="90" height="62" rx="8"/><path d="M256 104h42"/>${d === "ok" ? `<path d="m264 57 9 9 17-18"/>` : ""}` : `<rect class="lleno" x="242" y="8" width="64" height="112" rx="13"/><path d="M267 105h14"/>${d === "ok" ? `<path d="m261 56 9 9 17-18"/>` : `<path d="M258 32h32M258 48h20"/>`}`}</g></svg>`;
 
   function abrir(op = {}) {
     if (document.querySelector(".rxtu-capa")) return;
@@ -123,25 +161,25 @@
     const o = { desde: op.desde || "pc", ip: op.ip || "", puerto: op.puerto || 47800, pc: g.pc || (op.desde === "pc" ? adivinarPC() : "win"), cel: g.cel || (op.desde === "cel" ? adivinarCel() : "android"), que: g.que || "control" };
     let n = -1, lista = [];
     const capa = document.createElement("div"); capa.className = "rxtu-capa";
-    capa.innerHTML = `<div class="rxtu" role="dialog" aria-modal="true" aria-labelledby="rxtu-t"><div class="cab"><h2 id="rxtu-t">🧭 Tutorial: conectar PC y celular</h2><button class="x" data-a="x" aria-label="Cerrar">✕</button></div><div class="cuerpo"></div></div>`;
-    const cuerpo = capa.querySelector(".cuerpo");
-    const chips = (k, m) => `<div class="chips">${Object.entries(m).map(([v, t]) => `<button class="chip" data-k="${k}" data-v="${v}" aria-pressed="${o[k] === v}">${t}</button>`).join("")}</div>`;
+    capa.innerHTML = `<div class="rxtu" role="dialog" aria-modal="true" aria-labelledby="rxtu-t"><div class="rxtu-cab"><h2 id="rxtu-t">Conectar PC y celular</h2><button class="rxtu-x" data-a="x" aria-label="Cerrar">✕</button></div><div class="rxtu-cuerpo"></div></div>`;
+    const cuerpo = capa.querySelector(".rxtu-cuerpo");
+    const ops = (k, m, clase = "", desc) => `<div class="rxtu-ops${clase ? " alto" : ""}">${Object.entries(m).map(([v, t]) => { const [ic, ...tx] = t.split(" "); return `<button class="rxtu-op ${clase}" data-k="${k}" data-v="${v}" aria-pressed="${o[k] === v}"><i aria-hidden="true">${ic}</i><span>${tx.join(" ")}</span>${desc ? `<small>${desc[v]}</small>` : ""}</button>`; }).join("")}</div>`;
     const pintar = () => {
       if (n < 0) {
-        cuerpo.innerHTML = `<h3>Tu computador</h3>${chips("pc", PCS)}<h3>Tu celular o tele</h3>${chips("cel", CELS)}
-          <h3>¿Qué quieres hacer?</h3>${Object.entries(QUES).map(([v, t]) => `<button class="chip que" data-k="que" data-v="${v}" aria-pressed="${o.que === v}">${t}<small>${QUE_D[v]}</small></button>`).join("")}
-          <h3>¿Dónde estás ahora?</h3>${chips("desde", { pc: "💻 Empiezo en el PC", cel: "📱 Empiezo en el celular" })}
-          <div class="pie"><span></span><button class="bt pri" data-a="sig">Empezar →</button></div>`;
+        cuerpo.innerHTML = `<div class="rxtu-zona rxtu-eleg"><div class="rxtu-gr"><h3>Tu computador</h3>${ops("pc", PCS)}</div><div class="rxtu-gr"><h3>Tu celular o tele</h3>${ops("cel", CELS)}</div>
+          <div class="rxtu-gr todo"><h3>¿Qué quieres hacer?</h3>${ops("que", QUES, "que", QUE_D)}</div>
+          <div class="rxtu-gr todo"><h3>¿Dónde estás ahora?</h3>${ops("desde", { pc: "💻 Empiezo en el PC", cel: "📱 Empiezo en el celular" }, "rxtu-f")}</div></div>
+          <div class="rxtu-pie"><button class="rxtu-bt pri" data-a="sig">Empezar</button></div>`;
         return;
       }
-      const p = lista[n], donde = { pc: o.pc === "mac" ? "💻 En el Mac" : "💻 En el PC", cel: o.cel === "tv" ? "📺 En la tele" : "📱 En el celular", ok: "✅ Fin" }[p.d];
-      cuerpo.innerHTML = `<small>${PCS[o.pc]} ⇄ ${CELS[o.cel]} · ${QUES[o.que]}</small>
-        <div class="barra"><i style="width:${((n + 1) / lista.length) * 100}%"></i></div>
-        <div class="paso"><span class="donde ${p.d}">${donde}</span> <small>Paso ${n + 1} de ${lista.length}</small>
-          <h2 style="margin-top:8px">${esc(p.t)}</h2><p class="${p.aviso ? "aviso" : ""}">${p.h}</p></div>
-        <ol class="lista">${lista.map((x, i) => `<li class="${i < n ? "ya" : i === n ? "aqui" : ""}">${esc(x.t)}</li>`).join("")}</ol>
-        <div class="pie"><button class="bt" data-a="ant">← ${n ? "Anterior" : "Cambiar"}</button><button class="bt pri" data-a="${n === lista.length - 1 ? "x" : "sig"}">${n === lista.length - 1 ? "Terminar ✓" : "Siguiente →"}</button></div>`;
-      cuerpo.querySelector(".pri")?.focus();
+      const p = lista[n], ult = n === lista.length - 1, donde = { pc: o.pc === "mac" ? "En el Mac" : "En el PC", cel: o.cel === "tv" ? "En la tele" : "En el celular", ok: "Terminaste" }[p.d];
+      cuerpo.innerHTML = `<div class="rxtu-barra"><i style="width:${((n + 1) / lista.length) * 100}%"></i></div>
+        <div class="rxtu-guia"><nav class="rxtu-lado" aria-label="Pasos"><ol>${lista.map((x, i) => `<li><button class="rxtu-ir ${i < n ? "ya" : i === n ? "aqui" : ""}" data-i="${i}"${i === n ? ' aria-current="step"' : ""}><b>${i < n ? "✓" : i + 1}</b><span>${esc(x.t)}</span></button></li>`).join("")}</ol></nav>
+        <div class="rxtu-zona"><div class="rxtu-paso">${dibujo(o, p.d)}<div class="rxtu-num"><span class="rxtu-donde">${donde}</span><span>Paso ${n + 1} de ${lista.length}</span></div>
+          <h2>${esc(p.t)}</h2><div class="rxtu-txt${p.aviso ? " rxtu-av" : ""}">${p.h}</div></div></div></div>
+        <div class="rxtu-pie"><button class="rxtu-bt" data-a="ant">${n ? "Anterior" : "Cambiar"}</button><button class="rxtu-bt pri" data-a="${ult ? "x" : "sig"}">${ult ? "Terminar" : "Siguiente"}</button></div>`;
+      cuerpo.querySelector(".pri").focus();
+      const lado = cuerpo.querySelector(".rxtu-lado"), aqui = lado.querySelector(".aqui"); lado.scrollTop = aqui.offsetTop - lado.clientHeight / 2;
     };
     const cerrar = () => { capa.remove(); document.removeEventListener("keydown", tecla, true); op.alCerrar?.(); };
     const tecla = e => {
@@ -152,14 +190,15 @@
     capa.addEventListener("click", e => {
       if (e.target === capa) return cerrar();
       const b = e.target.closest("button"); if (!b) return;
-      if (b.dataset.k) { o[b.dataset.k] = b.dataset.v; try { localStorage.setItem("rex.tutorial", JSON.stringify({ pc: o.pc, cel: o.cel, que: o.que })); } catch (_) {} return pintar(); }
+      if (b.dataset.k) { o[b.dataset.k] = b.dataset.v; try { localStorage.setItem("rex.tutorial", JSON.stringify({ pc: o.pc, cel: o.cel, que: o.que })); } catch (_) {} const y = cuerpo.firstChild.scrollTop; pintar(); cuerpo.firstChild.scrollTop = y; return cuerpo.querySelector(`[data-k="${b.dataset.k}"][aria-pressed=true]`).focus({ preventScroll: true }); }
+      if (b.dataset.i) { n = +b.dataset.i; return pintar(); }
       if (b.dataset.a === "x") return cerrar();
       if (b.dataset.a === "sig") { if (n < 0) lista = pasos(o); n++; }
       if (b.dataset.a === "ant") n--;
       pintar();
     });
     document.addEventListener("keydown", tecla, true);
-    document.body.append(capa); pintar();
+    document.body.append(capa); pintar(); capa.querySelector(".pri").focus({ preventScroll: true });
   }
 
   // Cualquier botón con data-rex-tutorial="pc|cel" lo abre (así el celular no toca app.js).

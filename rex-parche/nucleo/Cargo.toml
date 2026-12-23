@@ -1,0 +1,14 @@
+[package]
+name = "rex-parche-nucleo"
+version = "0.1.0"
+authors = ["CAZU"]
+license = "GPL-3.0-or-later"
+edition = "2021"
+description = "Parches de traducción de REX: crear, comprobar, aplicar y quitar"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+flate2 = "1"
+sha2 = "0.10"
+memmap2 = "0.9"

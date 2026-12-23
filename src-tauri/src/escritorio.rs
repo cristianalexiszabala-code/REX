@@ -1,8 +1,8 @@
 // REX · Copyright (C) 2026 CAZU · Licencia GPL-3.0-or-later (ver LICENSE).
 //! Ajustes de escritorio: abrir REX al encender el PC y dejarlo junto al reloj (bandeja).
-//! El cierre a la bandeja lo hace la interfaz (onCloseRequested → ocultar la ventana).
+//! El cierre lo decide la interfaz (rex-escritorio.js, onCloseRequested): pregunta o queda en la bandeja.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use tauri::{AppHandle, Emitter, Manager};
 
 /// REX se abrió con el PC y sigue escondido junto al reloj (`--oculto`).
@@ -33,6 +33,49 @@ pub fn mostrar(app: &AppHandle) {
         let _ = w.unminimize();
         let _ = w.set_focus();
     }
+}
+
+/// Veces que se pidió cerrar sin que la interfaz contestara.
+static SIN_RESPUESTA: AtomicU8 = AtomicU8::new(0);
+
+/// La X, Alt+F4 o «Salir» junto al reloj. La interfaz pregunta y contesta con `cierre_visto`;
+/// si se quedó pegada, a la tercera vez REX se cierra igual para no dejar una ventana imposible de cerrar.
+pub fn cierre_pedido(app: &AppHandle) {
+    if SIN_RESPUESTA.fetch_add(1, Ordering::Relaxed) >= 2 {
+        app.exit(0);
+    }
+}
+
+#[tauri::command]
+pub fn cierre_visto() {
+    SIN_RESPUESTA.store(0, Ordering::Relaxed);
+}
+
+/// Cierra REX del todo (ya preguntó la interfaz).
+#[tauri::command]
+pub fn rex_salir(app: AppHandle) {
+    app.exit(0);
+}
+
+/// Abre la página donde se saca la clave de cada traductor. Solo estas direcciones.
+#[tauri::command(async)]
+pub fn abrir_clave(servicio: String) -> Result<(), String> {
+    let url = match servicio.as_str() {
+        "gemini" => "https://aistudio.google.com/apikey",
+        "groq" => "https://console.groq.com/keys",
+        "chatgpt" => "https://platform.openai.com/api-keys",
+        "deepseek" => "https://platform.deepseek.com/api_keys",
+        "azure" => "https://portal.azure.com/",
+        "deepl" => "https://www.deepl.com/your-account/keys",
+        "google" => "https://console.cloud.google.com/apis/credentials",
+        "mistral" => "https://console.mistral.ai/api-keys",
+        "cerebras" => "https://cloud.cerebras.ai/",
+        "openrouter" => "https://openrouter.ai/settings/keys",
+        "ollama" => "https://ollama.com/download",
+        _ => return Err("No conozco ese traductor".into()),
+    };
+    let programa = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    std::process::Command::new(programa).arg(url).spawn().map(|_| ()).map_err(|e| format!("No pude abrir el navegador: {e}"))
 }
 
 static AVISOS_WINDOWS: AtomicBool = AtomicBool::new(true);
@@ -81,7 +124,10 @@ pub fn bandeja(app: AppHandle, activar: bool) -> Result<(), String> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, ev| match ev.id().as_ref() {
             "rex-abrir" => mostrar(app),
-            "rex-salir" => app.exit(0),
+            "rex-salir" => {
+                cierre_pedido(app);
+                let _ = app.emit("bandeja", "salir");
+            }
             // Juegos, modo y celular: los atiende la interfaz (rex-escritorio.js).
             id => {
                 let _ = app.emit("bandeja", id);

@@ -13,7 +13,7 @@
   const juegos = () => (typeof JUEGOS !== "undefined" ? JUEGOS : []);
   const juego = id => juegos().find(j => j.id === id);
   const lengua = () => document.documentElement.lang || "es";
-  const sinAnim = () => document.body.classList.contains("sin-anim");
+  const sinAnim = () => document.documentElement.dataset.rxMov === "no";
   const mezclar = l => { l = l.slice(); for (let i = l.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [l[i], l[k]] = [l[k], l[i]]; } return l; };
   const horas = m => m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h${Math.round(m % 60) ? ` ${Math.round(m % 60)} min` : ""}`;
   const dia = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;

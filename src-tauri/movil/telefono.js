@@ -114,15 +114,25 @@
   }
 
   /* ---------------- actualizar (cuando el usuario quiera) ----------------
-     Mira las Releases de GitHub como mucho cada 12 h. Si hay un REX-android.apk más nuevo,
-     muestra una tarjeta; «Actualizar» abre la descarga en el navegador y Android lo instala
+     Mira las Releases de GitHub al abrir REX (y al volver, como mucho cada hora). Si hay un REX-android.apk
+     más nuevo, pregunta una vez por apertura y deja la tarjeta y un punto en «Teléfono»; «Actualizar» abre la descarga en el navegador y Android lo instala
      encima (misma firma: se conservan juegos y partidas). Nunca se instala solo. */
   const REPO = "cristianalexiszabala-code/REX";
   const num = v => String(v).replace(/^v/, "").split(/[.-]/).slice(0, 3).map(n => parseInt(n, 10) || 0);
   const masNueva = (a, b) => { const x = num(a), y = num(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+  let actUltima = 0, actPreguntada = "";
+  // La ventana espera a que no haya juego ni otra ventana abierta.
+  function preguntarActualizar(rel, mia, conNotas) {
+    if (!conNotas && actPreguntada === rel.tag_name) return;
+    if (document.hidden || enJuego || document.querySelector("dialog[open]")) return conNotas ? undefined : setTimeout(() => preguntarActualizar(rel, mia), 2000);
+    actPreguntada = rel.tag_name;
+    const notas = String(rel.body || "").replace(/[#*_`>]/g, "").trim() || "Esta versión no trae notas.";
+    hoja(`<h2>¿Quieres actualizar REX?</h2><p class="ayuda">Hay una nueva versión: <b>${esc(rel.tag_name)}</b>. Tienes la ${esc(mia)}. Tus juegos y partidas se quedan como están.</p>
+      <details class="actNov"${conNotas ? " open" : ""}><summary class="b ancho">Ver novedades</summary><div class="ayuda">${esc(notas)}</div></details>
+      <button class="b primario ancho" data-a="si">⬇ Actualizar</button>`, a => { if (a === "si") $("#btnActualizar").click(); });
+  }
   async function buscarActualizacion(aMano) {
-    const ult = +localStorage.getItem("rex.act.ultima") || 0;
-    if (!aMano && Date.now() - ult < 12 * 3600e3) return;
+    if (!aMano && Date.now() - actUltima < 3600e3) return;
     const btn = $("#btnBuscarAct");
     if (aMano) { if (btn.disabled) return; btn.disabled = true; aviso("Buscando versión nueva…"); }
     try {
@@ -135,7 +145,7 @@
         if (!r.ok) throw r.status;
         return r.json();
       });
-      localStorage.setItem("rex.act.ultima", Date.now()); // solo si GitHub respondió
+      actUltima = Date.now(); // solo si GitHub respondió
       // iPhone: no se instala desde aquí (se re-firma con Sideloadly/AltStore); se abre la página de la versión.
       const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
       const tipo = ios ? /\.ipa$/i : /\.apk$/i;
@@ -144,27 +154,28 @@
       const armando = lista[0] && lista[0] !== rel && masNueva(lista[0].tag_name, mia) ? lista[0].tag_name : "";
       const apk = (rel.assets || []).find(a => tipo.test(a.name));
       if (apk && ios) apk.browser_download_url = rel.html_url;
-      const saltada = localStorage.getItem("rex.act.luego");
-      if (!apk || !masNueva(rel.tag_name, mia) || (!aMano && saltada === rel.tag_name)) {
+      if (!apk || !masNueva(rel.tag_name, mia)) {
         if (aMano) aviso(armando ? `REX ${armando} se está preparando en GitHub. Prueba otra vez en unos minutos.` : `Tienes la última versión (${mia}).`);
         return;
       }
       $("#actTitulo").textContent = `REX ${rel.tag_name} ya está lista (tienes ${mia})`;
       $("#actNotas").textContent = String(rel.body || "").replace(/[#*_`>]/g, "").trim().slice(0, 280);
-      const t = $("#tarjetaActualizar"); t.hidden = false;
+      $("#tarjetaActualizar").hidden = false; $('#pestanas [data-ir="telefono"]').classList.add("hayAct");
       // Si no se puede abrir la descarga, abre la página de la versión; y si tampoco, dice el motivo.
       $("#btnActualizar").onclick = () => { aviso("Abriendo la descarga en el navegador…");
         inv("plugin:opener|open_url", { url: apk.browser_download_url })
           .catch(() => inv("plugin:opener|open_url", { url: rel.html_url }))
           .catch(e => aviso(`No pude abrir el navegador (${e}). Entra a github.com/cristianalexiszabala-code/REX/releases`, true)); };
-      if (aMano) t.scrollIntoView({ behavior: "smooth", block: "center" });
-      $("#btnActLuego").onclick = () => { localStorage.setItem("rex.act.luego", rel.tag_name); t.hidden = true; };
+      $("#btnActNov").onclick = () => preguntarActualizar(rel, mia, true);
+      if (aMano) actPreguntada = "";
+      preguntarActualizar(rel, mia);
     } catch (e) { if (aMano) aviso(`No pude revisar si hay versión nueva (${typeof e === "number" ? "GitHub respondió " + e : String(e).slice(0, 160) || "¿hay internet?"}).`, true); }
     finally { btn.disabled = false; }
   }
   R.buscarActualizacion = () => buscarActualizacion(true);
   $("#btnBuscarAct").onclick = () => buscarActualizacion(true);
   setTimeout(() => buscarActualizacion(false), 2500);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && !enJuego) buscarActualizacion(false); });
 
   /* ---------------- importar ---------------- */
   escuchar("importar-avance", a => {
@@ -326,9 +337,13 @@
   const VISTA_BASE = { ajuste: "encajar", zoom: 100, pos: "centro", nitido: false, orient: "horizontal", completa: true, encendida: true };
   const vistaDe = id => {
     let v = {}; try { v = JSON.parse(localStorage.getItem("rex.vista." + id) || localStorage.getItem("rex.vista") || "{}"); } catch {}
-    return Object.assign({}, VISTA_BASE, v);
+    // v0.41: hacia dónde girar es del jugador, no de cada juego (rex.girar).
+    return Object.assign({}, VISTA_BASE, v, localStorage.getItem("rex.girar") ? { orient: localStorage.getItem("rex.girar") } : {});
   };
-  const guardarVista = (id, v) => { const t = JSON.stringify(v); localStorage.setItem("rex.vista." + id, t); localStorage.setItem("rex.vista", t); };
+  const guardarVista = (id, v) => { const t = JSON.stringify(v); localStorage.setItem("rex.vista." + id, t); localStorage.setItem("rex.vista", t); localStorage.setItem("rex.girar", v.orient); };
+  // El WebView de Android no deja screen.orientation.lock: lo gira la app (capa.rs pantalla_girar).
+  const girar = modo => inv("pantalla_girar", { modo }).catch(() => (modo === "auto" ? screen.orientation?.unlock?.() :
+    screen.orientation?.lock?.(modo === "vertical" ? "portrait" : modo === "izquierda" ? "landscape-primary" : modo === "derecha" ? "landscape-secondary" : "landscape"))?.catch?.(() => {}));
   let candado = null;
   async function mantenerEncendida() { try { if (!candado && !document.hidden) { candado = await navigator.wakeLock.request("screen"); candado.onrelease = () => (candado = null); } } catch {} }
   function soltarEncendida() { try { candado?.release(); } catch {} candado = null; }
@@ -337,7 +352,7 @@
       if (v.completa && !document.fullscreenElement) await document.documentElement.requestFullscreen?.({ navigationUI: "hide" });
       if (!v.completa && document.fullscreenElement) await document.exitFullscreen();
     } catch {}
-    try { v.orient === "auto" ? screen.orientation?.unlock?.() : await screen.orientation?.lock?.(v.orient === "vertical" ? "portrait" : "landscape"); } catch {}
+    try { await girar(v.orient); } catch {}
   }
   function aplicarVista(v) {
     const m = $("#juegoMarco");
@@ -361,7 +376,8 @@
       <h3>Forma</h3><div class="fila">${op("ajuste", "encajar", "Encajar (bordes negros)")}${op("ajuste", "estirar", "Estirar (llenar todo)")}</div>
       <h3>Tamaño: ${v.zoom} %</h3><div class="fila"><button class="b" data-a="zoom:-10">➖</button><button class="b" data-a="zoom:0">100 %</button><button class="b" data-a="zoom:10">➕</button></div>
       <h3>Posición</h3><div class="fila">${op("pos", "centro", "Centro")}${op("pos", "arriba", "Arriba (botones abajo)")}</div>
-      <h3>Girar</h3><div class="fila">${op("orient", "horizontal", "Horizontal")}${op("orient", "vertical", "Vertical")}${op("orient", "auto", "Sola")}</div>
+      <h3>Girar (para todos los juegos)</h3><div class="fila">${op("orient", "horizontal", "↔ Horizontal")}${op("orient", "izquierda", "⟲ Fija a la izquierda")}${op("orient", "derecha", "⟳ Fija a la derecha")}</div>
+      <div class="fila">${op("orient", "vertical", "↕ Vertical")}${op("orient", "auto", "Como esté el teléfono")}</div>
       <h3>Más</h3><div class="fila">${op("completa", !v.completa, v.completa ? "✓ Pantalla completa" : "Pantalla completa")}
         ${op("nitido", !v.nitido, v.nitido ? "✓ Píxeles nítidos" : "Píxeles nítidos")}
         ${sinLuz ? "" : op("encendida", !v.encendida, v.encendida ? "✓ No apagar pantalla" : "No apagar pantalla")}</div>
@@ -435,7 +451,7 @@
     document.body.classList.remove("jugando");
     enJuego = null;
     soltarEncendida();
-    try { screen.orientation?.unlock?.(); if (document.fullscreenElement) await document.exitFullscreen(); } catch {}
+    try { girar("auto"); screen.orientation?.unlock?.(); if (document.fullscreenElement) await document.exitFullscreen(); } catch {}
     inv("juego_cerrar").catch(() => {}).then(() => window.REX_ENLACE?.despues(jugado));
     // Quita la entrada que puso jugar() sin que el «atrás» se lea como «atrás dentro del juego».
     if (history.state?.juego) { tragarAtras = true; history.back(); setTimeout(() => (tragarAtras = false), 800); }

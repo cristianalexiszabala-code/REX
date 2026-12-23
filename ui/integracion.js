@@ -3,7 +3,7 @@
 // Carga después de app.js y usa sus funciones globales (PREF, aplicarPref, tema, jugando…).
 "use strict";
 (async () => {
-  const VERSION = "0.40.0";
+  const VERSION = "0.41.0";
   const NOVEDADES = [
     "Arreglado: al conectar el celular para jugar con Moonlight salía un error en vez de preguntarte",
     "Arreglado: los avisos de «¿Seguro?» (quitar juego, guardar partida, aplicar traducción…) ahora sí esperan tu respuesta",
@@ -169,6 +169,7 @@
     window.RexParaTi?.evento(que, d);
     window.RexAvance?.evento(que, d);
     window.RexSala?.evento(que, d);
+    window.RexGuia?.evento(que, d);
     if (que === "juego-abierto") { if (mochi && PREF.mascota) { despedida = performance.now() + 2200; mochi.reaccionar("adios"); } modoJuego(); window.RexPremios?.juegoAbierto(d.juego); app?.registrar("juego"); }
     if (que === "juego-cerrado") { window.RexPremios?.juegoAbierto(d.juego); modoJuego(); mochi?.reaccionar("hola"); window.RexVivos?.soltarAvisos(); if (d.minutos) app?.registrar("minutos", d.minutos); }
     if (que === "traduccion-terminada") {
@@ -684,7 +685,7 @@
     window.RexFluido?.iniciar({ fondo, jugando: () => jugando.size > 0 }); // después de Para ti: mide las portadas ya vestidas
     window.RexMando?.iniciar({ jugando: () => jugando.size > 0 });
     montarInicio();
-    if (aj("not.actualizaciones", true)) setTimeout(() => window.RexActualizar?.revisar({ version: VERSION, aviso }).catch(() => {}), 8000);
+    if (TAURI) setTimeout(() => window.RexActualizar?.vigilar(), 2500);
     { const volver = sessionStorage.getItem("rex-pagina"); if (volver && volver !== "inicio" && document.getElementById("pag-" + volver)) ir(volver); else alArrancar(); }
     novedadesInicio(); window.pintarPildora?.();
     if (primeraCarga) try { // «Cuánto tarda en abrir» (Ajustes › Avanzado): hasta terminar la carga, sin contar perfiles ni PIN

@@ -60,8 +60,8 @@
       </div>`).join("");
       lista.querySelectorAll("[data-ver]").forEach(b => b.onclick = () => inv("actualizacion_pagina", { version: b.dataset.ver }).catch(e => window.aviso?.(String(e))));
       lista.querySelectorAll("[data-buscar]").forEach(b => b.onclick = async () => {
-        localStorage.removeItem("rex-act-dia"); cerrar();
-        const r = window.RexActualizar?.revisar ? await RexActualizar.revisar({ forzar: true }) : null; if (!r || r.estado !== "nueva") await inv("actualizacion_pagina");
+        if (!en) cerrar();
+        const r = window.RexActualizar?.revisar ? await RexActualizar.revisar({ forzar: true, ya: true }) : null; if (!r || r.estado !== "nueva") await inv("actualizacion_pagina");
       });
     } catch (e) {
       lista.innerHTML = `<p style="color:#fca5a5">${esc(tr("No pude consultar GitHub. Revisa tu internet."))}<br><small>${esc(e)}</small></p>`;
@@ -72,6 +72,6 @@
     try { if (typeof COMANDOS !== "undefined" && Array.isArray(COMANDOS)) COMANDOS.push(["Actualizaciones: ver qué trae cada versión", abrir]); } catch (_) {}
   }
 
-  window.RexActualizaciones = { abrir, conectar };
+  window.RexActualizaciones = { abrir, conectar, md };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", conectar); else setTimeout(conectar, 0);
 })();

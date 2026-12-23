@@ -70,6 +70,30 @@ pub fn capa_cerrar() -> Result<(), String> {
     }
 }
 
+/// v0.41 (pedido de Qol): girar la pantalla al jugar sin tocar nada. El WebView no deja usar
+/// screen.orientation.lock, así que se le pide a la Activity. modo: horizontal (gira sola entre
+/// los dos lados), izquierda, derecha, vertical o auto (como esté el teléfono).
+#[tauri::command]
+pub fn pantalla_girar(modo: String) -> Result<(), String> {
+    // Valores de ActivityInfo.SCREEN_ORIENTATION_*.
+    let v = match modo.as_str() {
+        "horizontal" => 6, // SENSOR_LANDSCAPE
+        "izquierda" => 0,  // LANDSCAPE: el puerto de carga queda a la derecha
+        "derecha" => 8,    // REVERSE_LANDSCAPE: el puerto de carga queda a la izquierda
+        "vertical" => 7,   // SENSOR_PORTRAIT
+        _ => -1,           // UNSPECIFIED
+    };
+    #[cfg(target_os = "android")]
+    {
+        android::con_env(|env, act| env.call_method(act, "setRequestedOrientation", "(I)V", &[jni::objects::JValue::Int(v)]).map(|_| ()))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = v;
+        Err("Solo en Android".into())
+    }
+}
+
 #[cfg(target_os = "android")]
 pub(crate) mod android {
     use jni::objects::{JObject, JValue};

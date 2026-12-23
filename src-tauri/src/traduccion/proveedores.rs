@@ -46,13 +46,26 @@ impl Config {
         matches!(self.tipo.as_str(), "ollama" | "openai" | "mistral" | "cerebras" | "openrouter")
             && !(self.tipo == "ollama" && especial(&self.modelo).is_some())
     }
+    /// Pedidos a la vez como mucho (lotes.rs baja solo si el proveedor pide calma).
+    pub fn paralelo(&self) -> usize {
+        match self.tipo.as_str() {
+            // Ya usa varios núcleos por dentro.
+            "local" => 1,
+            // Ollama atiende los que pueda y pone el resto en fila: así nunca queda esperando.
+            "ollama" => 3,
+            "libre" => 2,
+            "deepl" => 3,
+            "azure" => 4,
+            _ => 6,
+        }
+    }
     /// Tope de caracteres por solicitud: en local el modelo tiene poco contexto.
     pub fn tope_caracteres(&self) -> usize {
         match self.tipo.as_str() {
             "ollama" => 1600,
             "azure" | "deepl" | "google" => 9000,
             "libre" => 5000,
-            "local" => 16000,
+            "local" => 120_000,
             // v0.36: hasta 150 frases por envío en las IA de la nube.
             _ => 12000,
         }
@@ -89,6 +102,12 @@ pub fn nombre_idioma(codigo: &str) -> &str {
 fn sin_temperatura(modelo: &str) -> bool {
     let m = modelo.rsplit('/').next().unwrap_or(modelo).to_lowercase();
     m.starts_with("gpt-5") || (m.starts_with('o') && m[1..].starts_with(|c: char| c.is_ascii_digit()))
+}
+
+/// Modelos que «piensan» antes de responder y aceptan bajar el esfuerzo.
+fn piensa(modelo: &str) -> bool {
+    let m = modelo.rsplit('/').next().unwrap_or(modelo).to_lowercase();
+    (sin_temperatura(modelo) && !m.contains("chat") && !m.contains("pro")) || m.starts_with("gpt-oss")
 }
 
 /// Dirección base de los proveedores compatibles con OpenAI que REX conoce.
@@ -139,8 +158,10 @@ pub enum Fallo {
     Esperar(u64),
     /// Error que no se arregla reintentando (clave mala, modelo no existe…).
     Grave(String),
-    /// Respuesta rara o incompleta: se puede reintentar.
+    /// Fallo pasajero (red, servidor caído): se puede reintentar.
     Leve(String),
+    /// Respondió, pero sin nada que sirva: se reintenta con menos texto.
+    Rota(String),
 }
 
 /// Pistas para la IA (v0.36): glosario fijo del juego y contexto por id de línea.
@@ -260,19 +281,31 @@ fn mensaje(lineas: &BTreeMap<String, String>, pistas: &Pistas) -> String {
     m.to_string()
 }
 
+static PAR: std::sync::LazyLock<regex::Regex> =
+    std::sync::LazyLock::new(|| regex::Regex::new(r#""(\d+)"\s*:\s*("(?:[^"\\]|\\.)*")"#).unwrap());
+
 fn leer_traducciones(contenido: &str) -> Result<BTreeMap<String, String>, Fallo> {
     let limpio = contenido
         .trim()
         .trim_start_matches("```json")
         .trim_start_matches("```")
         .trim_end_matches("```");
-    let v: Value = serde_json::from_str(limpio)
-        .map_err(|_| Fallo::Leve("la IA no respondió JSON válido".into()))?;
+    let v: Value = match serde_json::from_str(limpio) {
+        Ok(v) => v,
+        Err(_) => {
+            // Respuesta cortada o con una coma de más: se rescatan las líneas que llegaron enteras.
+            let buenas: BTreeMap<String, String> = PAR
+                .captures_iter(limpio)
+                .filter_map(|c| Some((c[1].to_string(), serde_json::from_str::<String>(&c[2]).ok()?)))
+                .collect();
+            return if buenas.is_empty() { Err(Fallo::Rota("la IA no respondió JSON válido".into())) } else { Ok(buenas) };
+        }
+    };
     let obj = v
         .get("translations")
         .unwrap_or(&v)
         .as_object()
-        .ok_or(Fallo::Leve("faltan las traducciones".into()))?;
+        .ok_or(Fallo::Rota("faltan las traducciones".into()))?;
     Ok(obj
         .iter()
         .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string())))
@@ -418,6 +451,14 @@ pub async fn traducir_con(
             if sin_temperatura(&cfg.modelo) {
                 cuerpo.as_object_mut().map(|o| o.remove("temperature"));
             }
+            // Traducir no necesita pensar largo: con esfuerzo bajo responde mucho antes.
+            if piensa(&cfg.modelo) {
+                if cfg.tipo == "openrouter" {
+                    cuerpo["reasoning"] = json!({"effort": "low"});
+                } else {
+                    cuerpo["reasoning_effort"] = json!("low");
+                }
+            }
             let mut pedido = cliente
                 .post(format!("{base}/chat/completions"))
                 .bearer_auth(clave);
@@ -425,8 +466,16 @@ pub async fn traducir_con(
                 // Opcional: así REX aparece con su nombre en el panel de OpenRouter.
                 pedido = pedido.header("X-Title", "REX");
             }
+            let otra = pedido.try_clone();
             let r = pedido.json(&cuerpo).send().await.map_err(red)?;
-            let v = revisar(r).await?;
+            let v = match (revisar(r).await, otra) {
+                // Algún modelo no acepta bajar el esfuerzo: se repite sin esa opción.
+                (Err(Fallo::Grave(e)), Some(otra)) if piensa(&cfg.modelo) && e.contains("reasoning") => {
+                    cuerpo.as_object_mut().map(|o| (o.remove("reasoning"), o.remove("reasoning_effort")));
+                    revisar(otra.json(&cuerpo).send().await.map_err(red)?).await?
+                }
+                (r, _) => r?,
+            };
             leer_traducciones(v["choices"][0]["message"]["content"].as_str().unwrap_or(""))
         }
         "azure" => {
@@ -683,17 +732,25 @@ mod local {
     use std::collections::{BTreeMap, HashMap};
     use std::sync::{Arc, LazyLock, Mutex};
 
-    /// CAZU (Linux): con el acelerador SIMD (gemmology) el motor guarda punteros de C y
-    /// Rust no lo deja pasar entre hilos. Se envuelve en un Mutex: un solo hilo lo usa a
-    /// la vez (él ya reparte el trabajo en varios núcleos por dentro), así es seguro.
+    /// El motor solo se lee al traducir (cada hilo tiene su propia memoria de trabajo), así que
+    /// varios hilos lo comparten sin turnarse.
     #[cfg(feature = "local")]
-    pub(super) struct Motor(Mutex<Translation>);
-    // SAFETY: la memoria del motor no está atada a un hilo (se libera con free) y el
-    // Mutex garantiza que nunca lo usen dos hilos al mismo tiempo.
+    pub(super) struct Motor {
+        t: Translation,
+        hilos: usize,
+    }
     #[cfg(feature = "local")]
-    unsafe impl Send for Motor {}
-    #[cfg(feature = "local")]
-    unsafe impl Sync for Motor {}
+    impl Motor {
+        fn traducir(&self, bloque: &[&str]) -> Vec<String> {
+            match &self.t {
+                Translation::Direct(e) => e.translate_batch(bloque),
+                Translation::Pivot { first, second, .. } => {
+                    let medio = first.translate_batch(bloque);
+                    second.translate_batch(&medio.iter().map(String::as_str).collect::<Vec<_>>())
+                }
+            }
+        }
+    }
 
     #[cfg(feature = "local")]
     static MOTORES: LazyLock<Mutex<HashMap<String, Arc<Motor>>>> =
@@ -750,6 +807,9 @@ mod local {
     #[cfg(feature = "local")]
     fn motor(o: &str, d: &str) -> Result<Arc<Motor>, Fallo> {
         let clave = format!("{o}-{d}");
+        // Uno a la vez: dos pedidos juntos no bajan ni cargan el mismo modelo dos veces.
+        static CARGANDO: Mutex<()> = Mutex::new(());
+        let _turno = CARGANDO.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(m) = MOTORES.lock().unwrap().get(&clave) {
             return Ok(m.clone());
         }
@@ -765,25 +825,13 @@ mod local {
         // Varios núcleos a la vez; se dejan libres algunos para Windows y la ventana.
         let hilos = std::thread::available_parallelism()
             // v0.36: 3 de cada 4 núcleos (antes la mitad, máx. 6).
-            .map(|n| (n.get() * 3 / 4).clamp(1, 12))
+            .map(|n| (n.get() * 3 / 4).clamp(1, 16))
             .unwrap_or(2);
-        let m = match m {
-            Translation::Direct(e) => Translation::Direct(e.with_threads(hilos)),
-            Translation::Pivot {
-                pivot,
-                first,
-                second,
-            } => Translation::Pivot {
-                pivot,
-                first: first.with_threads(hilos),
-                second: second.with_threads(hilos),
-            },
-        };
         crate::traduccion::consola(format!(
             "Traductor sin IA listo en {:.1} s · usa {hilos} núcleos",
             inicio.elapsed().as_secs_f64()
         ));
-        let m = Arc::new(Motor(Mutex::new(m)));
+        let m = Arc::new(Motor { t: m, hilos });
         MOTORES.lock().unwrap().insert(clave, m.clone());
         Ok(m)
     }
@@ -827,28 +875,31 @@ mod local {
         })
     }
 
-    /// Trozos por bloque: el bloque espera al trozo más largo, así que se agrupan por largo.
-    const BLOQUE: usize = 32;
+    /// Frases por bloque: cada bloque espera a su frase más larga, así que se agrupan por largo.
+    const BLOQUE: usize = 16;
 
-    /// Traduce muchos trozos de una vez (mucho más rápido que uno por uno).
-    /// v0.36: sin repetidos y ordenados por largo, en bloques de largo parecido (menos relleno).
+    /// Traduce muchos trozos de una vez, sin repetidos y ordenados por largo. Cada núcleo toma
+    /// el siguiente bloque apenas termina el suyo (antes todos esperaban al más lento).
     #[cfg(feature = "local")]
     fn en_lote(m: &Motor, trozos: &[&str]) -> Vec<String> {
         let mut unicos: Vec<&str> = trozos.to_vec();
         unicos.sort_by_key(|t| (t.chars().count(), *t));
         unicos.dedup();
-        let m = m.0.lock().unwrap_or_else(|e| e.into_inner());
-        let mut hechos: HashMap<&str, String> = HashMap::with_capacity(unicos.len());
-        for bloque in unicos.chunks(BLOQUE) {
-            let r = match &*m {
-                Translation::Direct(e) => e.translate_batch(bloque),
-                Translation::Pivot { first, second, .. } => {
-                    let medio = first.translate_batch(bloque);
-                    second.translate_batch(&medio.iter().map(String::as_str).collect::<Vec<_>>())
-                }
-            };
-            hechos.extend(bloque.iter().copied().zip(r));
-        }
+        // Los largos primero, para que al final no quede un núcleo solo con el más pesado.
+        let bloques: Vec<&[&str]> = unicos.chunks(BLOQUE).rev().collect();
+        let siguiente = std::sync::atomic::AtomicUsize::new(0);
+        let hechos: Mutex<HashMap<&str, String>> = Mutex::new(HashMap::with_capacity(unicos.len()));
+        std::thread::scope(|s| {
+            for _ in 0..m.hilos.min(bloques.len()) {
+                s.spawn(|| loop {
+                    let i = siguiente.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(bloque) = bloques.get(i) else { break };
+                    let r = m.traducir(bloque);
+                    hechos.lock().unwrap_or_else(|e| e.into_inner()).extend(bloque.iter().copied().zip(r));
+                });
+            }
+        });
+        let hechos = hechos.into_inner().unwrap_or_else(|e| e.into_inner());
         trozos.iter().map(|t| hechos.get(t).cloned().unwrap_or_default()).collect()
     }
 
@@ -1000,7 +1051,7 @@ pub async fn probar(cfg: &Config, origen: &str, destino: &str) -> Result<String,
             .cloned()
             .ok_or("respondió sin la traducción".into()),
         Err(Fallo::Esperar(_)) => Err("límite de peticiones alcanzado; espera un minuto".into()),
-        Err(Fallo::Grave(e)) | Err(Fallo::Leve(e)) => Err(e),
+        Err(Fallo::Grave(e) | Fallo::Leve(e) | Fallo::Rota(e)) => Err(e),
     }
 }
 
@@ -1019,6 +1070,8 @@ mod pruebas {
             .unwrap();
         assert_eq!(b["1"], "Hola");
         assert!(leer_traducciones("no es json").is_err());
+        let c = leer_traducciones(r#"{"translations":{"1":"Dijo \"hola\"","2":"Adiós","3":"Se cor"#).ok().unwrap();
+        assert_eq!((c.len(), c["1"].as_str()), (2, "Dijo \"hola\""));
     }
 
     #[test]
