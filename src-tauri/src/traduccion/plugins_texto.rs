@@ -130,7 +130,7 @@ mod pruebas {
         assert_eq!(l[0]["parameters"]["Help Text"], "ES «Press OK to continue»");
         assert_eq!(l[0]["parameters"]["Text Color"], "dark red one");
         let q: Vec<String> = serde_json::from_str(l[0]["parameters"]["Quest List Text"].as_str().unwrap()).unwrap();
-        assert_eq!(serde_json::from_str::<Value>(&q[0]).unwrap(), json!({"Title": "ES «Find the ring»", "Icon File": "my ring file"}));
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&q[0]).unwrap(), json!({"Title": "ES «Find the ring»", "Icon File": "my ring file"}));
         deshacer(&data).unwrap();
         assert_eq!(fs::read_to_string(&pj).unwrap(), antes);
         assert!(!raiz.join("js").join(ANOTADO).exists());
