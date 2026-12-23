@@ -18,14 +18,25 @@ use std::path::{Path, PathBuf};
 use encoding_rs::SHIFT_JIS;
 
 pub const CARPETA_RESPALDO: &str = "REX_original";
-const SUB: &str = "wolf";
+pub(super) const SUB: &str = "wolf";
 /// Los .wolf apartados tras desempacar (y la lista de carpetas que creó UberWolf).
-const EMPACADO: &str = "wolf_empacado";
+pub(super) const EMPACADO: &str = "wolf_empacado";
 /// UberWolfCli 0.6.4 (Sinflower, MIT): huella fija, la misma que publica GitHub.
 const UBERWOLF: (&str, &str) = (
     "https://github.com/Sinflower/UberWolf/releases/download/v0.6.4/UberWolfCli.exe",
     "0c9645733ae9544df11ee0c859a7f2cb51aa547d5d13f7935cb480bdab96fb3a",
 );
+
+/// Baja UberWolfCli y comprueba su huella (también va dentro de los parches de juegos empacados).
+pub(super) fn bajar_uberwolf() -> R<Vec<u8>> {
+    use sha2::{Digest, Sha256};
+    let datos = tauri::async_runtime::block_on(crate::descargas::a_memoria("wolf-uberwolf", "UberWolfCli", UBERWOLF.0))?;
+    let huella: String = Sha256::digest(&datos).iter().map(|x| format!("{x:02x}")).collect();
+    if huella != UBERWOLF.1 {
+        return Err("La descarga de UberWolfCli no coincide con la huella conocida (dañada o cambiada). No la usé.".into());
+    }
+    Ok(datos)
+}
 
 pub struct Juego {
     /// Carpeta del juego (la que tiene Data/).
@@ -490,12 +501,7 @@ impl Juego {
         if !cfg!(windows) {
             return Err("Desempacar Data.wolf solo funciona en Windows (UberWolf es un programa de Windows).".into());
         }
-        use sha2::{Digest, Sha256};
-        let datos = tauri::async_runtime::block_on(crate::descargas::a_memoria("wolf-uberwolf", "UberWolfCli", UBERWOLF.0))?;
-        let huella: String = Sha256::digest(&datos).iter().map(|x| format!("{x:02x}")).collect();
-        if huella != UBERWOLF.1 {
-            return Err("La descarga de UberWolfCli no coincide con la huella conocida (dañada o cambiada). No la usé.".into());
-        }
+        let datos = bajar_uberwolf()?;
         let dir = std::env::temp_dir().join("rex_uberwolf");
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let exe = dir.join("UberWolfCli.exe");

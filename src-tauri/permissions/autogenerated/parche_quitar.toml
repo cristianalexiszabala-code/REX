@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-parche-quitar"
+description = "Enables the parche_quitar command without any pre-configured scope."
+commands.allow = ["parche_quitar"]
+
+[[permission]]
+identifier = "deny-parche-quitar"
+description = "Denies the parche_quitar command without any pre-configured scope."
+commands.deny = ["parche_quitar"]
