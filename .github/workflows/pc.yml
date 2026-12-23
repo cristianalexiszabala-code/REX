@@ -45,6 +45,13 @@ jobs:
             rex-consola
             rex-fondo
             rex-parche
+      # La caché no guarda las librerías de la voz (target/sherpa-onnx-prebuilt): sin esto, al cambiar
+      # Cargo.lock no las vuelve a bajar y falla «could not find sherpa-onnx-c-api».
+      - name: Volver a bajar las librerías de la voz
+        run: |
+          cargo clean -p sherpa-onnx-sys
+          cargo clean --release -p sherpa-onnx-sys
+        working-directory: src-tauri
       - run: npm ci
       - name: Armar rex-consola (va dentro del instalador; las pruebas lo necesitan)
         run: cargo build --release --manifest-path rex-consola/Cargo.toml
@@ -122,6 +129,13 @@ jobs:
           workspaces: |
             src-tauri
             rex-consola
+      # La caché no guarda las librerías de la voz (target/sherpa-onnx-prebuilt): sin esto, al cambiar
+      # Cargo.lock no las vuelve a bajar y falla «could not find sherpa-onnx-c-api».
+      - name: Volver a bajar las librerías de la voz
+        run: |
+          cargo clean -p sherpa-onnx-sys
+          cargo clean --release -p sherpa-onnx-sys
+        working-directory: src-tauri
       - run: npm ci
       - name: Armar rex-consola (va dentro del instalador; las pruebas lo necesitan)
         run: cargo build --release --manifest-path rex-consola/Cargo.toml
@@ -165,6 +179,13 @@ jobs:
           workspaces: |
             src-tauri
             rex-consola
+      # La caché no guarda las librerías de la voz (target/sherpa-onnx-prebuilt): sin esto, al cambiar
+      # Cargo.lock no las vuelve a bajar y falla «could not find sherpa-onnx-c-api».
+      - name: Volver a bajar las librerías de la voz
+        run: |
+          cargo clean -p sherpa-onnx-sys
+          cargo clean --release -p sherpa-onnx-sys
+        working-directory: src-tauri
       - run: npm ci
       - name: Armar la app de Mac (.dmg)
         run: npm run build -- --bundles dmg
