@@ -127,6 +127,9 @@ body[data-fondo] #pin { font-size: 26px; border-radius: 16px; min-height: 58px; 
 @media (prefers-reduced-motion: reduce) { #rxmFondo .img { animation: none !important; } }
 .rxm-hoja .tarjeta, dialog.hoja .tarjeta { background: rgba(16,10,26,.97) !important; }
 
+/* La barra de guardar flota sobre los campos: sin transparencia, para que se lea. */
+body[data-fondo] .pie .b:not(.primario) { background: #221a30; }
+
 /* ---------- revisión v7 ---------- */
 /* D5: letra oscura en los botones principales (los acentos son claros; con blanco el contraste era 1,8:1). */
 :root:not([data-theme="suave"]) .b.primario, body[data-fondo] .b.primario { color: #160b22; text-shadow: none; }
