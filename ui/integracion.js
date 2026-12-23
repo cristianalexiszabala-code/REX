@@ -685,7 +685,7 @@
     window.RexFluido?.iniciar({ fondo, jugando: () => jugando.size > 0 }); // después de Para ti: mide las portadas ya vestidas
     window.RexMando?.iniciar({ jugando: () => jugando.size > 0 });
     montarInicio();
-    if (aj("not.actualizaciones", true)) setTimeout(() => window.RexActualizar?.revisar({ version: VERSION, aviso }).catch(() => {}), 8000);
+    if (TAURI) setTimeout(() => window.RexActualizar?.vigilar(), 2500);
     { const volver = sessionStorage.getItem("rex-pagina"); if (volver && volver !== "inicio" && document.getElementById("pag-" + volver)) ir(volver); else alArrancar(); }
     novedadesInicio(); window.pintarPildora?.();
     if (primeraCarga) try { // «Cuánto tarda en abrir» (Ajustes › Avanzado): hasta terminar la carga, sin contar perfiles ni PIN

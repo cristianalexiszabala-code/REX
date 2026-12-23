@@ -145,5 +145,5 @@ html[data-rx-portada=cuadrada] :is(.juego .tapa,.rxi-mini i){aspect-ratio:1}
     };
   }
 
-  root.RexVivos = { iniciar, cambio, confeti, subtitulo, guardarAviso, soltarAvisos, avisoWindows, fondoAuto, enPantalla, enJuego, silencio };
+  root.RexVivos = { iniciar, jugando: () => !!o?.jugando(), cambio, confeti, subtitulo, guardarAviso, soltarAvisos, avisoWindows, fondoAuto, enPantalla, enJuego, silencio };
 })(window);

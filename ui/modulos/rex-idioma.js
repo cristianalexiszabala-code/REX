@@ -57,6 +57,8 @@
     "Buenos días": "Good morning", "Buenas tardes": "Good afternoon", "Buenas noches": "Good evening", "Seguir jugando": "Continue playing",
     "Seguir traduciendo": "Continue translating", "🧠 Menú externo por memoria": "🧠 External memory menu",
     // v0.36: menú lateral y primera vez (el traductor local aún no está descargado cuando se crea el perfil).
+    "¿Quieres actualizar REX?": "Do you want to update REX?", "Hay una nueva versión:": "There is a new version:", "Tienes la": "You have", "Tus juegos, partidas y ajustes se quedan como están.": "Your games, saves and settings stay as they are.",
+    "Ahora no": "Not now", "Ocultar": "Hide", "Ver novedades": "What's new", "Ocultar novedades": "Hide what's new", "Actualizar": "Update", "Actualizar REX": "Update REX", "Ver la descarga": "See the download", "Actualización lista:": "Update ready:", "Preparando…": "Getting ready…",
     "Historial": "History", "Actualizaciones": "Updates", "Conectar con Android": "Connect with Android", "Cerrar": "Close", "Ollama no conectado": "Ollama not connected",
     "Hola, soy REX": "Hi, I'm REX", "Nuevo perfil": "New profile", "¿Cómo te llamo? Lo uso para saludarte cada vez que abras la app.": "What should I call you? I use it to greet you every time you open the app.",
     "Nombre": "Name", "Tu nombre o apodo": "Your name or nickname", "¿Cómo te saludo?": "How should I greet you?", "Bienvenido": "Welcome (male)", "Bienvenida": "Welcome (female)",
