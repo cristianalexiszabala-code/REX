@@ -22,15 +22,45 @@ pub struct JuegoApk {
     pub bytes: u64,
     /// Solo trae código para ARM: el emulador lo traduce (más lento, y algunos no abren).
     pub solo_arm: bool,
+    /// Por qué puede no abrir en un emulador: «licencia» o el nombre del anti-trampas.
+    #[serde(default)]
+    pub avisos: Vec<String>,
+    /// Versión de esta revisión (los juegos guardados antes se revisan al jugar).
+    #[serde(default)]
+    pub revisado: u8,
 }
 
-fn carpeta(app: &AppHandle) -> Result<PathBuf, String> {
+/// Protecciones conocidas por su biblioteca. REX solo avisa: no las toca.
+const PROTECCIONES: &[(&str, &str)] = &[
+    ("libpairipcore.so", "licencia"),
+    ("libtersafe.so", "ACE de Tencent"), ("libtersafe2.so", "ACE de Tencent"), ("libtprt.so", "ACE de Tencent"), ("libanogs.so", "ACE de Tencent"),
+    ("libnethtprotect.so", "NetEase Protect"),
+    ("libxigncode.so", "XIGNCODE3"),
+    ("libngpscv.so", "nProtect AppGuard"), ("libcompatible.so", "nProtect AppGuard"),
+    ("libcovault-appsec.so", "AppSealing"),
+];
+
+fn avisos_de(nombres: &[String], manifiesto: &[u8]) -> Vec<String> {
+    let mut v: Vec<String> = vec![];
+    let mut suma = |a: &str| if !v.iter().any(|x| x == a) { v.push(a.into()) };
+    // Permiso con el que un juego pregunta a Google Play si se compró (en UTF-8 o UTF-16).
+    let permiso = b"com.android.vending.CHECK_LICENSE";
+    let ancho: Vec<u8> = permiso.iter().flat_map(|c| [*c, 0]).collect();
+    if manifiesto.windows(permiso.len()).any(|w| w == permiso) || manifiesto.windows(ancho.len()).any(|w| w == ancho) { suma("licencia"); }
+    for n in nombres {
+        let corto = n.rsplit('/').next().unwrap_or(n).to_lowercase();
+        if let Some(p) = PROTECCIONES.iter().find(|p| p.0 == corto) { suma(p.1); }
+    }
+    v
+}
+
+pub(crate) fn carpeta(app: &AppHandle) -> Result<PathBuf, String> {
     let d = app.path().app_data_dir().map_err(|e| e.to_string())?.join("juegos_android");
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     Ok(d)
 }
 
-fn paquete_valido(p: &str) -> bool {
+pub(crate) fn paquete_valido(p: &str) -> bool {
     p.contains('.') && !p.contains("..") && p.len() < 200 && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_')
 }
 
@@ -65,6 +95,7 @@ pub fn analizar(p: &Path) -> Result<JuegoApk, String> {
     let mut z = abrir_zip(p)?;
     let mut nombre = p.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let mut arq = arquitecturas(z.file_names());
+    let mut nombres: Vec<String> = z.file_names().map(String::from).collect();
     let manifiesto = if let Some(m) = leer(&mut z, "AndroidManifest.xml", 8 << 20) {
         m
     } else {
@@ -83,13 +114,21 @@ pub fn analizar(p: &Path) -> Result<JuegoApk, String> {
             let mut b = abrir_zip(&tmp)?;
             let (a, x) = arquitecturas(b.file_names());
             arq = (arq.0 || a, arq.1 || x);
+            nombres.extend(b.file_names().map(String::from));
             leer(&mut b, "AndroidManifest.xml", 8 << 20).ok_or(MALO.to_string())
         })();
         let _ = std::fs::remove_file(&tmp);
         r?
     };
     let paquete = paquete_de(&manifiesto).filter(|p| paquete_valido(p)).ok_or("No pude leer qué juego es: el archivo está dañado o protegido")?;
-    Ok(JuegoApk { archivo: String::new(), solo_arm: arq.0 && !arq.1, paquete, nombre, bytes })
+    // En los juegos por partes, las bibliotecas van en la parte del procesador.
+    for n in partes(&z).into_iter().filter(|n| n.contains("config.arm") || n.contains("config.x86")) {
+        let tmp = std::env::temp_dir().join(format!("rex_apk_p_{}_{bytes}.apk", std::process::id()));
+        let copiado = z.by_name(&n).ok().and_then(|mut e| std::io::copy(&mut e, &mut std::fs::File::create(&tmp).ok()?).ok());
+        if let (Some(_), Ok(p)) = (copiado, abrir_zip(&tmp)) { nombres.extend(p.file_names().map(String::from)); }
+        let _ = std::fs::remove_file(&tmp);
+    }
+    Ok(JuegoApk { archivo: String::new(), solo_arm: arq.0 && !arq.1, avisos: avisos_de(&nombres, &manifiesto), revisado: 1, paquete, nombre, bytes })
 }
 
 /// `package` del AndroidManifest.xml binario (AXML).
@@ -310,9 +349,14 @@ fn jugar(app: &AppHandle, id: &str, paquete: &str) -> Result<(), String> {
         instalar(&adb, &serie, &archivo, &j.paquete)?;
         let _ = std::fs::write(&marca, sello);
     }
+    di("Preparando las teclas…");
+    let teclas = crate::emuladores::ruta_programa(app, "scrcpy").ok_or("Falta scrcpy".to_string())
+        .and_then(|s| crate::apk_teclas::iniciar(app, &dir, &adb, &serie, Some(j.paquete.clone()), &s));
     di(&format!("Abriendo «{}»…", j.nombre));
     let r = correr(&mut Command::new(&adb), &["-s", &serie, "shell", "monkey", "-p", &j.paquete, "-c", "android.intent.category.LAUNCHER", "1"], 30);
     if r.as_ref().map_or_else(|e| e, |t| t).contains("No activities found") || r.is_err() { return Err("Quedó instalado, pero no pude abrirlo: ábrelo desde el emulador.".into()); }
+    // El juego abre igual: sin teclas se juega con el ratón.
+    if let Err(t) = teclas { di(&format!("El juego abrió, pero sin teclas ({t}). Puedes jugar con el ratón.")); }
     Ok(())
 }
 
@@ -364,7 +408,7 @@ fn cable(app: &AppHandle) -> Result<(), String> {
     let casa = exe.parent().ok_or("FALTA_SCRCPY")?.to_path_buf();
     let adb = casa.join(if cfg!(windows) { "adb.exe" } else { "adb" });
     let adb = if adb.is_file() { adb } else { PathBuf::from("adb") };
-    let l = celulares(&correr(&mut Command::new(adb), &["devices"], 20).map_err(|e| format!("No pude buscar el celular: {e}"))?);
+    let l = celulares(&correr(&mut Command::new(&adb), &["devices"], 20).map_err(|e| format!("No pude buscar el celular: {e}"))?);
     let Some((serie, _)) = l.iter().find(|x| x.1 == "device") else {
         return Err(if l.is_empty() {
             "No veo el celular. Conéctalo con un cable USB de datos y enciende la «Depuración USB»: Ajustes › Acerca del teléfono, toca 7 veces «Número de compilación»; luego Ajustes › Opciones de desarrollador › Depuración USB.".into()
@@ -377,6 +421,7 @@ fn cable(app: &AppHandle) -> Result<(), String> {
         c.creation_flags(0x0800_0000);
     }
     c.current_dir(&casa).args(["-s", serie, "--stay-awake", "--window-title", "REX · tu celular"]).spawn().map_err(|e| format!("No pude abrir scrcpy: {e}"))?;
+    if let Err(t) = crate::apk_teclas::iniciar(app, &carpeta(app)?, &adb, serie, None, &exe) { let _ = app.emit("apk-pc", format!("Tu celular está en pantalla, pero sin teclas ({t}). Usa el ratón.")); }
     Ok(())
 }
 
@@ -411,8 +456,24 @@ pub fn apk_pc_quitar(app: AppHandle, paquete: String) -> Result<(), String> {
     let j = listar(&d).into_iter().find(|j| j.paquete == paquete).ok_or("Ese juego ya no está")?;
     std::fs::remove_file(d.join(&j.archivo)).map_err(|e| e.to_string())?;
     let _ = std::fs::remove_file(d.join(format!("{paquete}.json")));
+    let _ = std::fs::remove_file(d.join(format!("{paquete}.teclas")));
     for e in EMUS { let _ = std::fs::remove_file(d.join(format!("{paquete}.{}.ok", e.id))); }
     Ok(())
+}
+
+/// Avisos de un juego antes de abrirlo (revisa los que se guardaron con una versión vieja).
+#[tauri::command]
+pub async fn apk_pc_revisar(app: AppHandle, paquete: String) -> Result<Vec<String>, String> {
+    aparte(move || {
+        let d = carpeta(&app)?;
+        let mut j = listar(&d).into_iter().find(|j| j.paquete == paquete).ok_or("Ese juego ya no está en REX")?;
+        if j.revisado == 0 {
+            let n = analizar(&d.join(&j.archivo))?;
+            (j.avisos, j.revisado) = (n.avisos, n.revisado);
+            let _ = std::fs::write(d.join(format!("{paquete}.json")), serde_json::to_vec(&j).unwrap_or_default());
+        }
+        Ok(j.avisos)
+    }).await
 }
 
 #[tauri::command]
@@ -430,8 +491,9 @@ pub fn apk_pc_ubicar(app: AppHandle, emulador: String, carpeta_usuario: String) 
 /// Abre la página oficial de un emulador (solo las de la lista).
 #[tauri::command]
 pub fn apk_pc_web(emulador: String) -> Result<(), String> {
-    let e = EMUS.iter().find(|e| e.id == emulador).ok_or("Emulador desconocido")?;
-    let (p, a): (&str, &[&str]) = if cfg!(windows) { ("rundll32", &["url.dll,FileProtocolHandler", e.web]) } else { ("xdg-open", &[e.web]) };
+    // El programa oficial de Google para jugar en el PC lo comprado en Play.
+    let web = if emulador == "google" { "https://play.google.com/googleplaygames" } else { EMUS.iter().find(|e| e.id == emulador).ok_or("Emulador desconocido")?.web };
+    let (p, a): (&str, &[&str]) = if cfg!(windows) { ("rundll32", &["url.dll,FileProtocolHandler", web]) } else { ("xdg-open", &[web]) };
     Command::new(p).args(a).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
@@ -501,6 +563,13 @@ mod pruebas {
         assert_eq!(listar(&casa), vec![k]);
         assert!(!casa.join("com.a.b.apk").exists());
         assert_eq!(partes(&abrir_zip(&apks).unwrap()).len(), 2);
+        assert!(j.avisos.is_empty());
+        // Protecciones: en la parte del procesador y en el manifiesto.
+        let (parte, prot) = (d.join("p.apk"), d.join("prot.apks"));
+        zip_en(&parte, &[("lib/arm64-v8a/libpairipcore.so", b"x"), ("lib/arm64-v8a/libtersafe.so", b"x")]);
+        zip_en(&prot, &[("base.apk", &std::fs::read(&apk).unwrap()), ("split_config.arm64_v8a.apk", &std::fs::read(&parte).unwrap())]);
+        assert_eq!(analizar(&prot).unwrap().avisos, ["licencia", "ACE de Tencent"]);
+        assert_eq!(avisos_de(&[], b"..com.android.vending.CHECK_LICENSE.."), ["licencia"]);
         assert!(guardar(&casa, &malo).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
