@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- REX · Copyright (C) 2026 CAZU · GPL-3.0-or-later -->
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>REX</title><link rel="stylesheet" href="estilo.css"></head>
+<body>
+<header><img src="logo.png" alt=""><div><b>REX</b><small data-t="lema"></small></div></header>
+<main>
+  <section class="tarjeta" id="ficha" hidden>
+    <p class="idiomas" id="idiomas"></p>
+    <h1 id="juego"></h1>
+    <dl id="datos"></dl>
+    <p class="notas" id="notas" hidden></p>
+  </section>
+  <section class="tarjeta" id="vacio" hidden>
+    <h1 data-t="vacio"></h1><p class="suave" data-t="vacioTxt"></p>
+    <button id="abrir" data-t="abrir"></button>
+  </section>
+  <section class="tarjeta" id="paso" hidden>
+    <h2 data-t="carpeta"></h2>
+    <div class="fila"><div class="ruta" id="ruta"></div><button class="sec" id="elegir" data-t="elegir"></button></div>
+    <div class="aviso" id="aviso" role="status" aria-live="polite" hidden></div>
+    <div class="barra" id="barra" hidden><i></i></div>
+    <div class="botones"><button id="aplicar" disabled></button><button class="sec" id="admin" data-t="admin" hidden></button><button class="sec" id="quitar" data-t="quitar" hidden></button></div>
+    <p class="suave" id="programas" data-t="programas" hidden></p>
+  </section>
+</main>
+<footer id="pie"></footer>
+<script src="parche.js"></script>
+</body></html>

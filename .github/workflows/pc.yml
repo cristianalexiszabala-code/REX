@@ -43,9 +43,24 @@ jobs:
           workspaces: |
             src-tauri
             rex-consola
+            rex-parche
       - run: npm ci
       - name: Armar rex-consola (va dentro del instalador; las pruebas lo necesitan)
         run: cargo build --release --manifest-path rex-consola/Cargo.toml
+      - name: Armar y probar el parche genérico (.exe que se comparte)
+        shell: pwsh
+        run: |
+          cargo test --manifest-path rex-parche/nucleo/Cargo.toml
+          if ($LASTEXITCODE) { exit 1 }
+          cargo build --release --manifest-path rex-parche/Cargo.toml
+          if ($LASTEXITCODE) { exit 1 }
+          ./pruebas/parche/probar.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: parche-prueba
+          path: parche-prueba/
       - name: Pruebas
         run: cargo test --locked
         working-directory: src-tauri
@@ -107,6 +122,8 @@ jobs:
       - run: npm ci
       - name: Armar rex-consola (va dentro del instalador; las pruebas lo necesitan)
         run: cargo build --release --manifest-path rex-consola/Cargo.toml
+      - name: Pruebas del parche para compartir
+        run: cargo test --manifest-path rex-parche/nucleo/Cargo.toml
       - name: Pruebas
         run: cargo test --locked
         working-directory: src-tauri

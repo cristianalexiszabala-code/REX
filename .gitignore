@@ -2,6 +2,7 @@ node_modules/
 target/
 target-test/
 src-tauri/gen/
+rex-parche/gen/
 *.bak*
 *.rexbak
 .env*

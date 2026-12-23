@@ -61,6 +61,8 @@ sherpa-onnx = "=1.13.8"
 # Monitor de CPU, RAM, GPU y temperaturas (sysinfo MIT + contadores PDH de Windows)
 rex-monitor = { path = "../rex-monitor" }
 sysinfo = "0.40"
+# Parches de traducción para compartir (el mismo código que lleva el .exe genérico).
+rex-parche-nucleo = { path = "../rex-parche/nucleo" }
 sha2 = "0.10"
 # Lee solo la tabla de importaciones de los .exe/.dll (análisis de reescalado).
 object = { version = "0.41", default-features = false, features = ["read_core", "pe", "std"] }

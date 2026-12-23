@@ -13,6 +13,7 @@ pub mod gustos;
 pub mod kag;
 pub mod lotes;
 pub mod memoria;
+pub mod parche;
 pub mod pistas;
 pub mod reaplicar;
 pub mod novelas;

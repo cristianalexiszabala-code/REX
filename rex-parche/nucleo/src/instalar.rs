@@ -132,6 +132,8 @@ pub fn comprobar(f: &Ficha, juego: &Path, avance: &dyn Fn(usize, usize)) -> R<Re
                     alguno |= hay(r).is_some();
                     if v.encaja(juego, ins.as_ref(), r, h)? { rev.encajan += 1; }
                 }
+                // Kirikiri carga patch.xp3, patch2.xp3…: si ya hay otro con ese nombre es del juego, no se pisa.
+                None if a.ruta.to_lowercase().ends_with(".xp3") && hay(&a.ruta).is_some_and(|p| !coincide(&p, &a.despues)) => {}
                 None => rev.encajan += 1,
             }
         }

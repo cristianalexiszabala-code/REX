@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-parche-aplicar"
+description = "Enables the parche_aplicar command without any pre-configured scope."
+commands.allow = ["parche_aplicar"]
+
+[[permission]]
+identifier = "deny-parche-aplicar"
+description = "Denies the parche_aplicar command without any pre-configured scope."
+commands.deny = ["parche_aplicar"]

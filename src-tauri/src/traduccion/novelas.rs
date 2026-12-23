@@ -12,8 +12,8 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-const MARCA: &str = "rex_traduccion.txt";
-const RESPALDO: &str = "REX_original";
+pub(super) const MARCA: &str = "rex_traduccion.txt";
+pub(super) const RESPALDO: &str = "REX_original";
 type Buscar<'a> = &'a dyn Fn(&str) -> Option<String>;
 
 pub enum Juego {
@@ -547,9 +547,9 @@ struct Lectura {
     xor: usize,
 }
 
-const KRKR: &str = "kirikiri";
-const PUESTO: &str = "puesto_por_rex.txt";
-const SUELTA: &str = "unencrypted";
+pub(super) const KRKR: &str = "kirikiri";
+pub(super) const PUESTO: &str = "puesto_por_rex.txt";
+pub(super) const SUELTA: &str = "unencrypted";
 const EXTRAER: &str = "extract-unencrypted.txt";
 /// version.dll de KirikiriTools 1.7 (arcusmaximus, MIT). GitHub no publica su huella:
 /// esta es la del archivo bajado el 2026-12-19.

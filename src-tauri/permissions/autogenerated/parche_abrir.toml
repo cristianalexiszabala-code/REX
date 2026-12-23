@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-parche-abrir"
+description = "Enables the parche_abrir command without any pre-configured scope."
+commands.allow = ["parche_abrir"]
+
+[[permission]]
+identifier = "deny-parche-abrir"
+description = "Denies the parche_abrir command without any pre-configured scope."
+commands.deny = ["parche_abrir"]
