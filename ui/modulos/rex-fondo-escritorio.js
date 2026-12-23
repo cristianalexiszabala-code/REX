@@ -16,7 +16,7 @@
     media: ["Equilibrado", "Hasta 15 %", { escala: 1, fps: 24, tope_gpu: 15 }],
     alta: ["Más fluido", "Hasta 30 %", { escala: 1, fps: 60, tope_gpu: 30 }],
   };
-  const TIEMPO = { h1: ["1 hora", 3600], h4: ["4 horas", 14400], apagar: ["Hasta apagarlo", 0], siempre: ["Siempre", 0] };
+  const TIEMPO = { h1: ["1 hora", 3600], h4: ["4 horas", 14400], apagar: ["Hasta apagar el PC", 0], siempre: ["Siempre", 0] };
 
   const css = document.createElement("style");
   css.textContent = `

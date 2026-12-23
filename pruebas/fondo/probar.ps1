@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $sal | Out-Null
 $exe = (Resolve-Path $exe).Path; $configs = (Resolve-Path $configs).Path; $sal = (Resolve-Path $sal).Path
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-Add-Type -Namespace X -Name U -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string n); [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n); [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, int[] r); [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr h); [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr h, IntPtr d); [DllImport("gdi32.dll")] public static extern bool BitBlt(IntPtr d, int x, int y, int w, int h, IntPtr s, int a, int b, uint r);'
+Add-Type -Namespace X -Name U -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string n); [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n); [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, int[] r); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr h); [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr h, IntPtr d); [DllImport("gdi32.dll")] public static extern bool BitBlt(IntPtr d, int x, int y, int w, int h, IntPtr s, int a, int b, uint r);'
 $fallos = @(); $tabla = @()
 function Falla($t) { Write-Host "FALLA: $t"; $script:fallos += $t }
 function Foto($n) {
@@ -47,7 +47,7 @@ function Arbol { foreach ($c in 'Progman', 'WorkerW') { $h = [X.U]::FindWindowEx
   $h = [X.U]::FindWindowEx(0, $h, $c, [NullString]::Value) } } }
 function EnRun { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction Ignore).'REX fondo del escritorio' }
 
-(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 3
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 3; [X.U]::PostMessage([X.U]::FindWindowEx(0, 0, "#32770", "System Properties"), 0x10, 0, 0) | Out-Null; Start-Sleep 1 # aviso que a veces trae el PC de GitHub
 $antes = Foto 'antes'
 Copy-Item -Recurse $configs "$sal\cfg"
 
