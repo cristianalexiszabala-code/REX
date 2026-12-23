@@ -1103,7 +1103,9 @@ function sugerir(info) {
   for (const k in POR_MOTOR) if (i.motor && i.motor.toLowerCase().includes(k.toLowerCase())) return POR_MOTOR[k];
   return 'agujero';
 }
-const api = { montar, lista, sugerir, AJUSTES_DEF, estilosImagen: Object.keys(ESTILOS_IMAGEN), version: '1.5.0' };
+/* Para dibujar un fondo fuera de REX (rex-fondo, el del escritorio): su shader completo y sus datos. */
+function fuente(id) { const F = FONDOS[id]; return F ? { glsl: HEAD + F.src, img: F.img || null, tinte: TINTES[id] || [1, 1, 1], suavizado: F.suavizado } : null; }
+const api = { fuente, montar, lista, sugerir, AJUSTES_DEF, estilosImagen: Object.keys(ESTILOS_IMAGEN), version: '1.5.0' };
 if (typeof module === 'object' && module.exports) module.exports = api;
 root.RexFondos = api;
 })(typeof window !== 'undefined' ? window : this);

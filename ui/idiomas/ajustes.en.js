@@ -13,7 +13,7 @@ I.en = {
   'ui.barraTitulo': ['Custom window bar', 'The top bar with minimize, maximize and close in REX style.'],
   'ui.contraste': ['High contrast', 'Whiter text and stronger borders.'],
   'fondo.id': ['Background'],
-  'fondo.imagen': ['Use my own image', 'Set your own picture as background, with soft parallax.', null, 'Choose image…'],
+  "fondo.escritorio": ["Put it on the Windows desktop", "Behind your icons, even with REX closed. You choose how and for how long.", null, "Choose how…"], 'fondo.imagen': ['Use my own image', 'Set your own picture as background, with soft parallax.', null, 'Choose image…'],
   'fondo.soloEste': ['Settings only for this background', 'When on, the changes below are saved only for the current background.'],
   'fondo.velocidad': ['Motion speed'], 'fondo.cursor': ['Cursor reaction', 'How much the background follows the mouse.'],
   'fondo.deriva': ['Motion when idle', 'The camera sways slowly so the background stays alive.'],

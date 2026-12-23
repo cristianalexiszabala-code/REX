@@ -10,7 +10,7 @@ A.zh = {
   "ui.transparencia": ["面板透明度", "透过面板能看到多少背景。"], "ui.desenfoque": ["玻璃模糊"], "ui.esquinas": ["圆角"], "ui.texto": ["文字大小"],
   "ui.densidad": ["密度", "元素之间的间距。", ["紧凑", "标准", "宽松"]], "ui.fuente": ["字体", "", ["Segoe UI (Windows)", "圆体", "等宽", "衬线"]],
   "ui.barraTitulo": ["REX 窗口栏", "带最小化、最大化和关闭的 REX 风格顶栏。"], "ui.contraste": ["高对比度", "文字更白，边框更清晰。"],
-  "fondo.id": ["背景"], "fondo.imagen": ["使用我的图片", "把你自己的图片设为背景，带柔和视差。", null, "选择图片…"],
+  "fondo.id": ["背景"], "fondo.escritorio": ["放到 Windows 桌面", "显示在图标后面，关闭 REX 也可以。方式和时间由你选择。", null, "选择方式…"], "fondo.imagen": ["使用我的图片", "把你自己的图片设为背景，带柔和视差。", null, "选择图片…"],
   "fondo.soloEste": ["仅对此背景生效", "开启后，下面的修改只保存到当前背景。"], "fondo.velocidad": ["运动速度"], "fondo.cursor": ["跟随鼠标", "背景跟随鼠标的程度。"],
   "fondo.deriva": ["空闲时的运动", "镜头会缓缓摆动，让背景保持生动。"], "fondo.ondaClic": ["点击时的光波"], "fondo.luzCursor": ["鼠标下的光"], "fondo.brillo": ["亮度"], "fondo.contraste": ["对比度"],
   "fondo.saturacion": ["饱和度", "0% 会变成黑白。"], "fondo.tono": ["色调", "旋转背景的所有颜色。"], "fondo.vineta": ["暗角"], "fondo.grano": ["胶片颗粒"], "fondo.fundido": ["切换背景时的淡入淡出"],

@@ -10,7 +10,7 @@ A.ko = {
   "ui.transparencia": ["패널 투명도", "패널 너머로 배경이 보이는 정도."], "ui.desenfoque": ["유리 흐림"], "ui.esquinas": ["둥근 모서리"], "ui.texto": ["글자 크기"],
   "ui.densidad": ["밀도", "요소 사이 간격.", ["촘촘하게", "보통", "넉넉하게"]], "ui.fuente": ["글꼴", "", ["Segoe UI (Windows)", "둥근체", "고정폭", "명조체"]],
   "ui.barraTitulo": ["REX 창 막대", "최소화·최대화·닫기가 있는 REX 스타일 상단 막대."], "ui.contraste": ["고대비", "더 하얀 글자와 더 뚜렷한 테두리."],
-  "fondo.id": ["배경"], "fondo.imagen": ["내 이미지 사용", "원하는 이미지를 부드러운 시차 효과와 함께 배경으로 써요.", null, "이미지 선택…"],
+  "fondo.id": ["배경"], "fondo.escritorio": ["Windows 바탕 화면에 놓기", "REX를 닫아도 아이콘 뒤에 보여요. 방식과 시간은 직접 골라요.", null, "선택…"], "fondo.imagen": ["내 이미지 사용", "원하는 이미지를 부드러운 시차 효과와 함께 배경으로 써요.", null, "이미지 선택…"],
   "fondo.soloEste": ["이 배경에만 적용", "켜면 아래 변경 사항이 지금 배경에만 저장돼요."], "fondo.velocidad": ["움직임 속도"], "fondo.cursor": ["커서 반응", "배경이 마우스를 따라가는 정도."],
   "fondo.deriva": ["가만히 있을 때 움직임", "카메라가 천천히 흔들려 배경이 계속 살아 있어요."], "fondo.ondaClic": ["클릭할 때 빛의 물결"], "fondo.luzCursor": ["커서 아래 빛"], "fondo.brillo": ["밝기"], "fondo.contraste": ["대비"],
   "fondo.saturacion": ["채도", "0%면 흑백이 돼요."], "fondo.tono": ["색조", "배경의 모든 색을 돌려요."], "fondo.vineta": ["비네트 (가장자리 어둡게)"], "fondo.grano": ["필름 그레인"], "fondo.fundido": ["배경 전환 시 크로스페이드"],

@@ -10,7 +10,7 @@ A.ja = {
   "ui.transparencia": ["パネルの透明度", "パネル越しに背景がどれだけ見えるか。"], "ui.desenfoque": ["ガラスのぼかし"], "ui.esquinas": ["角の丸み"], "ui.texto": ["文字の大きさ"],
   "ui.densidad": ["密度", "要素どうしの間隔。", ["コンパクト", "標準", "ゆったり"]], "ui.fuente": ["フォント", "", ["Segoe UI (Windows)", "丸ゴシック", "等幅", "明朝"]],
   "ui.barraTitulo": ["REX のウィンドウバー", "最小化・最大化・閉じるが付いた REX スタイルの上部バー。"], "ui.contraste": ["ハイコントラスト", "文字をより白く、枠線をはっきりさせます。"],
-  "fondo.id": ["背景"], "fondo.imagen": ["自分の画像を使う", "好きな画像をやわらかな視差つきで背景にします。", null, "画像を選ぶ…"],
+  "fondo.id": ["背景"], "fondo.escritorio": ["Windowsのデスクトップに表示", "REXを閉じてもアイコンの後ろで動きます。表示方法と時間は自分で選べます。", null, "選ぶ…"], "fondo.imagen": ["自分の画像を使う", "好きな画像をやわらかな視差つきで背景にします。", null, "画像を選ぶ…"],
   "fondo.soloEste": ["この背景だけの設定", "オンにすると、下の変更は今の背景にだけ保存されます。"], "fondo.velocidad": ["動きの速さ"], "fondo.cursor": ["カーソルへの反応", "背景がマウスをどれだけ追うか。"],
   "fondo.deriva": ["放置中の動き", "カメラがゆっくり揺れて背景が止まりません。"], "fondo.ondaClic": ["クリック時の光の波"], "fondo.luzCursor": ["カーソルの下の光"], "fondo.brillo": ["明るさ"], "fondo.contraste": ["コントラスト"],
   "fondo.saturacion": ["彩度", "0% で白黒になります。"], "fondo.tono": ["色相", "背景の色をすべて回転させます。"], "fondo.vineta": ["ビネット（周辺を暗く）"], "fondo.grano": ["フィルムグレイン"], "fondo.fundido": ["背景切り替え時のクロスフェード"],
