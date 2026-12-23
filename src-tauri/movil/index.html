@@ -128,10 +128,11 @@
         <small>Jugando en el PC</small>
         <h2 id="ahoraNombre">Ningún juego abierto</h2>
         <div class="fila">
-          <button class="b primario" id="btnVer">📺 Ver el juego aquí</button>
+          <button class="b primario" id="btnVer">📺 Jugar aquí</button>
+          <button class="b" id="btnComprobar">🩺 Comprobar</button>
           <button class="b" data-ir="trucos">⚡ Trucos</button>
         </div>
-        <p class="ayuda" id="ayudaVer">El juego se ve en el teléfono o la tele con Moonlight (gratis). REX te ayuda a dejarlo listo. <a href="#" id="lnkNecesito">¿Qué necesito?</a></p>
+        <p class="ayuda" id="ayudaVer">El PC hace el trabajo y te envía la imagen por tu Wi-Fi. La primera vez REX te guía. ¿Algo falla? Toca «Comprobar». <a href="#" id="lnkNecesito">¿Qué necesito?</a></p>
       </div>
       <div class="tarjeta" id="tarjetaNecesitas" hidden>
         <div class="fila"><b style="flex:1">📋 Lo que necesitas descargar</b><button class="b" id="btnNecesitasCerrar" title="Ocultar">✕</button></div>
@@ -252,6 +253,7 @@
 
 <div id="aviso" role="status" aria-live="polite"></div>
 <script src="app.js" defer></script>
+<script src="verpc.js" defer></script>
 <script src="telefono.js" defer></script>
 <script src="enlace.js" defer></script>
 <script src="rex-movil-diseno.js" defer></script>

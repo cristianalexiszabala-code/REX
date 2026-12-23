@@ -90,6 +90,9 @@ pub const PERMITIDOS: &[&str] = &[
     // monitor y streaming
     "monitor_visible",
     "streaming_estado",
+    "streaming_revisar",
+    "streaming_pedir_preparar",
+    "streaming_espera_pin",
     // Solo PIDE emparejar Moonlight: el PC pregunta antes (revisión v6, P2).
     "streaming_pedir_pin",
     // juegos y partidas entre PC y celular (intercambio_pc.rs). Recibir un juego se pregunta en el PC.

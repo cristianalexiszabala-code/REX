@@ -41,7 +41,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             red::buscar_pc,
+            red::camino_al_pc,
+            red::despertar_pc,
             abrir::abrir_app,
+            abrir::app_instalada,
+            abrir::moonlight_directo,
             capa::capa_permiso,
             capa::capa_pedir_permiso,
             capa::capa_abrir,

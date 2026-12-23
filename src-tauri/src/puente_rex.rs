@@ -218,9 +218,42 @@ async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String
         "modmenu_estado" => j(modmenu::modmenu_estado(a(&v, "carpeta")?)),
         "monitor_visible" => j(monitor::monitor_visible(app.clone(), a(&v, "si")?)),
         "streaming_estado" => j(streaming::estado().await),
+        "streaming_revisar" => Ok(revisar_streaming().await),
+        // Solo abren una ventana en el PC: allí el usuario decide y Windows pide sus permisos.
+        "streaming_pedir_preparar" => {
+            mostrar_ventana(&app);
+            j(tauri::Emitter::emit(&app, "puente-pide-preparar", json!({})).map_err(|e| e.to_string())?)
+        }
+        "streaming_espera_pin" => {
+            mostrar_ventana(&app);
+            j(tauri::Emitter::emit(&app, "puente-espera-pin", json!({})).map_err(|e| e.to_string())?)
+        }
         "streaming_pedir_pin" => j(pedir_pin_moonlight(&app, &v)?),
         _ => Err("Comando desconocido".into()),
     }
+}
+
+/// Trae la ventana de REX al frente: el usuario acaba de pedir algo desde su celular y se contesta aquí.
+pub fn mostrar_ventana(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
+/// Todo lo que hace falta para jugar en el celular, en una sola respuesta (para «Comprobar y arreglar»).
+async fn revisar_streaming() -> Value {
+    let red = tauri::async_runtime::spawn_blocking(crate::red_pc::diagnostico);
+    let (estado, uuid, escritorio, red) = tokio::join!(streaming::estado(), streaming::identidad(), streaming::escritorio(), red);
+    let red = red.unwrap_or_default();
+    let mut v = json!(estado);
+    v["uuid"] = json!(uuid);
+    v["escritorio"] = json!(escritorio);
+    v["red_publica"] = json!(red.red_publica);
+    v["firewall"] = json!(red.firewall);
+    v["mac"] = json!(red.mac);
+    v
 }
 
 /// Reenvía al teléfono los mismos avisos en vivo que ve la app del PC.
@@ -483,6 +516,17 @@ pub async fn puente_permitir_firewall() -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(|| crate::red_pc::permitir_firewall(PUERTO)).await.map_err(|e| e.to_string())?
 }
 
+/// «Pública» → «Privada» (solo si el usuario dijo que es la red de su casa; Windows pide permiso).
+#[tauri::command]
+pub async fn puente_red_privada() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(crate::red_pc::red_privada).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn streaming_arrancar() -> Result<String, String> {
+    streaming::arrancar().await
+}
+
 /// Celulares/teles emparejados en Sunshine (para quitar los rotos o repetidos).
 #[tauri::command]
 pub async fn streaming_clientes() -> Result<Vec<streaming::Cliente>, String> {
@@ -496,8 +540,13 @@ pub async fn streaming_quitar_cliente(uuid: String) -> Result<String, String> {
 
 /// PIN de Moonlight escrito en el PC: quien lo escribe está frente al PC, así que ya es el permiso.
 #[tauri::command]
-pub async fn streaming_pin_pc(pin: String, pedido: Option<String>) -> Result<String, String> {
-    streaming::pin(pin, String::new(), pedido).await
+pub async fn streaming_pin_pc(estado: tauri::State<'_, EstadoPuente>, pin: String, pedido: Option<String>) -> Result<String, String> {
+    let r = streaming::pin(pin, String::new(), pedido).await?;
+    // El celular que espera en «Jugar aquí» sigue solo al paso siguiente.
+    if let Some(p) = estado.0.lock().unwrap().clone() {
+        p.avisar("moonlight-emparejado", json!({}));
+    }
+    Ok(r)
 }
 
 #[tauri::command]
@@ -537,6 +586,7 @@ const MOVIL: &[(&str, &[u8])] = &[
     ("app.js", include_bytes!("../movil/app.js")),
     ("app.css", include_bytes!("../movil/app.css")),
     ("telefono.js", include_bytes!("../movil/telefono.js")),
+    ("verpc.js", include_bytes!("../movil/verpc.js")),
     ("enlace.js", include_bytes!("../movil/enlace.js")),
     ("rex-tutorial.js", include_bytes!("../movil/rex-tutorial.js")),
     ("sw.js", include_bytes!("../movil/sw.js")),

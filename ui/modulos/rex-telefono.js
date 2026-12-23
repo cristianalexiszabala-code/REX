@@ -52,7 +52,7 @@
           • <b>App REX</b> (archivo REX-android.apk de la página de REX en GitHub, sección Releases). O sin instalar nada: abre en el navegador del teléfono la dirección de abajo.<br>
           • <b>Moonlight</b> (Google Play, también en Android TV) para ver y jugar en vivo los juegos del PC.<br>
           <b>En este PC:</b><br>
-          • <b>Sunshine</b>: REX lo instala con el botón «Preparar el PC». Windows pedirá permiso.<br>
+          • <b>Sunshine</b>: REX lo instala con el botón «Dejar este PC listo». Windows pedirá permiso.<br>
           • Opcional: <b>Ollama</b> (ollama.com) si quieres traducir en el teléfono gratis usando la IA del PC.<br>
           • Los juegos de RPG Maker 2000/2003 en el teléfono usan <b>EasyRPG</b>: la app lo baja sola la primera vez (unos MB).</p></details>
         ${i.encendido ? `
@@ -105,9 +105,7 @@
       caja.innerHTML = `<p>${e.cuenta ? "✅" : "⚠️"} ${esc(e.mensaje)}</p>
         <div id="rextClientes"></div>
         <div class="fila">
-          ${!e.instalado ? '<button class="boton" data-s="instalar">Preparar el PC (instalar Sunshine)</button>' : ""}
-          ${e.instalado && !e.corriendo ? '<p class="ayuda">Abre Sunshine (menú Inicio) y vuelve aquí.</p>' : ""}
-          ${e.instalado && e.corriendo && !e.cuenta ? '<button class="boton" data-s="cuenta">Conectar REX con Sunshine</button><button class="boton sec" data-s="mia">Ya tengo usuario de Sunshine</button>' : ""}
+          <button class="boton ${e.cuenta ? "sec" : ""}" data-s="preparar">${e.cuenta ? "Comprobar este PC" : "Dejar este PC listo (un solo botón)"}</button>
           ${e.cuenta ? '<button class="boton sec" data-s="juegos">Poner mis juegos en Moonlight</button>' : ""}
         </div>
         ${e.instalado && !e.mandos ? '<p class="ayuda">🎮 Para que un mando conectado al celular funcione en el PC falta ViGEmBus (el mando virtual de Sunshine).</p><div class="fila"><button class="boton sec" data-s="mandos">Preparar mandos</button></div>' : ""}
@@ -129,6 +127,7 @@
     };
     const sol = async (accion) => {
       const caja = raiz.querySelector("#rextSol");
+      if (accion === "preparar") return preparar();
       if (accion === "pinML") {
         const pm = raiz.querySelector("#rextPinML"), res = raiz.querySelector("#rextMLres");
         const pin = (pm.value || "").replace(/\D/g, "");
@@ -167,6 +166,7 @@
       if (b.dataset.a === "apagar") localStorage.removeItem("rex.puente");
       hacer({ encender: "puente_encender", apagar: "puente_apagar", pin: "puente_nuevo_pin", todos: "puente_olvidar_todos" }[b.dataset.a]);
     };
+    pintarAjustes = () => raiz.isConnected && (pintarSol(), revisarRed());
     hacer("puente_estado").then(pintarSol);
     // Cuando un teléfono se empareja, el PIN cambia: refrescar cada tanto mientras se ve.
     const t = setInterval(() => raiz.isConnected ? (!document.hidden && hacer("puente_estado")) : clearInterval(t), 4000);
@@ -220,6 +220,79 @@
   }
   document.addEventListener("click", e => { if (e.target.closest("#detCelular") && typeof abierto !== "undefined" && abierto) enviar(abierto); });
 
+  /* ---------- Dejar listo el PC para jugar en el celular: un solo botón ---------- */
+  // Hace solo lo que falta, en orden. Windows pide sus permisos; REX dice antes qué va a cambiar.
+  let preparando = false;
+  async function preparar() {
+    if (preparando) return; preparando = true;
+    const f = document.createElement("div");
+    f.className = "rxd-fondo"; f.setAttribute("data-no-traducir", "");
+    f.innerHTML = `<div class="rxd-caja" role="dialog" aria-modal="true" aria-labelledby="rextPt">
+      <h3 id="rextPt">📺 Jugar los juegos de este PC en el celular</h3>
+      <p class="rextPi">Revisando qué falta…</p><ul class="rextPl" style="list-style:none;padding:0;margin:8px 0;display:grid;gap:8px" aria-live="polite"></ul>
+      <div class="rextPc" hidden style="display:grid;gap:8px"><p>Ya tenías Sunshine con tu propia cuenta. Escríbela una vez (REX la guarda en Windows, no la cambia):</p>
+        <input class="u" placeholder="Usuario de Sunshine"><input class="c" type="password" placeholder="Contraseña"></div>
+      <div class="rxd-bot"><button class="no">Cerrar</button><button class="si" hidden>Dejar todo listo</button></div></div>`;
+    document.body.appendChild(f);
+    const $ = s => f.querySelector(s), si = $(".si"), no = $(".no"), info = $(".rextPi"), lista = $(".rextPl"), cta = $(".rextPc");
+    cta.style.display = "none";
+    let trabajando = false, casa = true;
+    const cerrar = () => { if (trabajando) return; preparando = false; document.removeEventListener("keydown", tecla, true); f.remove(); };
+    const tecla = e => { if (e.key === "Escape") { e.preventDefault(); cerrar(); } };
+    document.addEventListener("keydown", tecla, true); no.onclick = cerrar;
+    const revisar = async () => {
+      const [e, d] = await Promise.all([inv("streaming_estado"), inv("puente_diagnostico").catch(() => ({ firewall: true }))]);
+      return [
+        { t: "Dejar entrar al celular en el Firewall de Windows", ok: d.firewall, hacer: () => inv("puente_permitir_firewall") },
+        ...(d.red_publica ? [{ t: "Poner tu Wi-Fi como red «Privada»", ok: false, casa: 1, hacer: () => inv("puente_red_privada") }] : []),
+        { t: "Instalar Sunshine (gratis, envía la imagen al celular)", ok: e.instalado, hacer: () => inv("streaming_instalar") },
+        { t: "Encender Sunshine", ok: e.corriendo, hacer: () => inv("streaming_arrancar") },
+        { t: "Conectar REX con Sunshine", ok: e.cuenta, cuenta: 1, hacer: () => inv("streaming_crear_cuenta") },
+        { t: "Poner tus juegos en la lista del celular", ok: null, opcional: 1, hacer: () => inv("streaming_sincronizar") },
+        ...(e.instalado && e.mandos ? [] : [{ t: "Mandos: que el control del celular sirva en el PC", ok: null, opcional: 1, hacer: () => inv("streaming_instalar_mandos") }]),
+      ];
+    };
+    let pasos = [];
+    const pinta = () => {
+      lista.innerHTML = pasos.map(p => `<li>${p.en ? "⏳" : p.ok ? "✅" : p.error ? (p.opcional ? "⚠️" : "❌") : "▫️"} ${esc(p.t)}${p.casa && !p.ok ? `<br><label><input type="checkbox" class="casa" ${casa ? "checked" : ""}> Sí, estoy en el Wi-Fi de mi casa</label>` : ""}${p.error ? `<br><small>${esc(p.error)}</small>` : ""}</li>`).join("");
+      const c = lista.querySelector(".casa"); if (c) c.onchange = () => (casa = c.checked);
+    };
+    const faltan = () => pasos.some(p => !p.ok && !p.opcional && !(p.casa && !casa));
+    const listo = () => {
+      info.textContent = "✅ El PC está listo. Sigue en tu celular: REX › «Jugar aquí» te lleva paso a paso. Cuando Moonlight muestre 4 números, REX te los pide en esta pantalla.";
+      si.hidden = true; pausaML = 0; pintarAjustes?.();
+    };
+    try { pasos = await revisar(); } catch (e) { info.textContent = String(e); return; }
+    pinta();
+    if (!faltan()) { listo(); si.hidden = false; si.textContent = "Actualizar mis juegos"; }
+    else { info.textContent = "REX hace lo que falta. Windows puede pedirte permiso varias veces: di que sí."; si.hidden = false; }
+    si.focus();
+    si.onclick = async () => {
+      trabajando = true; si.disabled = no.disabled = true;
+      for (const p of pasos) {
+        if (p.ok || (p.casa && !casa)) continue;
+        p.en = true; p.error = ""; pinta();
+        try {
+          if (p.cuenta && $(".u").value) await inv("streaming_usar_cuenta", { usuario: $(".u").value, clave: $(".c").value });
+          else await p.hacer();
+          p.ok = true;
+        } catch (e) {
+          p.error = String(e);
+          if (p.cuenta && /ya tiene una cuenta/.test(p.error)) { cta.hidden = false; cta.style.display = "grid"; p.error = "Escribe tu cuenta abajo y toca «Seguir»."; }
+        }
+        p.en = false; pinta();
+        if (p.error && !p.opcional) break; // lo siguiente depende de este paso
+      }
+      $(".c").value = ""; trabajando = false; si.disabled = no.disabled = false;
+      if (faltan()) { info.textContent = "Falta un paso. Corrígelo y toca «Seguir»."; si.textContent = "Seguir"; } else { cta.style.display = "none"; listo(); no.textContent = "Listo"; }
+    };
+  }
+  let pintarAjustes = null;
+  window.__TAURI__?.event?.listen("puente-pide-preparar", preparar);
+  // El celular está en el paso del PIN: se mira más seguido durante 5 minutos, aunque REX esté minimizado.
+  window.__TAURI__?.event?.listen("puente-espera-pin", () => { pausaML = 0; esperaPin = Date.now() + 300000; });
+  let esperaPin = 0;
+
   // Moonlight esperando el PIN: REX lo pide solo, en cualquier pantalla. Antes solo se veía en
   // Ajustes › Teléfono, y desde la app del celular había que salir de Moonlight: Moonlight dejaba
   // de esperar, Sunshine «aceptaba» y luego fallaba, y al reintentar el PIN ya no entraba.
@@ -263,11 +336,11 @@
     });
   }
   if (window.__TAURI__) setInterval(async () => {
-    if (abiertoML || document.hidden || Date.now() < pausaML) return;
+    if (abiertoML || (document.hidden && Date.now() > esperaPin) || Date.now() < pausaML) return;
     const enPantalla = document.querySelector("#rextPend");
     if (enPantalla && enPantalla.offsetParent) return; // Ajustes › Teléfono ya lo muestra
     let l;
-    try { l = await inv("streaming_pendientes"); } catch { pausaML = Date.now() + 60000; return; } // sin Sunshine o sin cuenta
+    try { l = await inv("streaming_pendientes"); } catch { pausaML = Date.now() + (Date.now() < esperaPin ? 3000 : 60000); return; } // sin Sunshine o sin cuenta
     if (!l) { pausaML = Date.now() + 600000; return; } // Sunshine viejo: no sabe listarlos
     const p = [...l].reverse().find(x => !vistos.has(x.id));
     if (!p) return;
@@ -281,5 +354,5 @@
 
   if (window.__TAURI__ && localStorage.getItem("rex.mandoCel") === "1") inv("mando_permitir", { si: true }).catch(() => {});
 
-  window.RexTelefono = { montar, enviar };
+  window.RexTelefono = { montar, enviar, preparar };
 })();

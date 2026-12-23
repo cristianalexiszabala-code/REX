@@ -46,8 +46,7 @@
 
     if (que === "jugar") {
       if (pc === "win") {
-        P.push({ d: "pc", t: "Prepara el PC (Sunshine)", h: "En REX: <b>Inicio › 📱 Conectar con Android</b>, sección «Jugar cualquier juego del PC», toca <b>Preparar el PC (instalar Sunshine)</b>. Windows pide permiso: acepta. Si REX lo dice, abre <b>Sunshine</b> desde el menú Inicio." });
-        P.push({ d: "pc", t: "Conecta REX con Sunshine", h: "Toca <b>Conectar REX con Sunshine</b> (crea el usuario solo). Si ya tenías usuario, toca <b>Ya tengo usuario de Sunshine</b> y escríbelo. Opcional: <b>Poner mis juegos en Moonlight</b> para que salgan en la lista." });
+        P.push({ d: "pc", t: "Deja listo el PC (un solo botón)", h: "En REX: <b>Ajustes › Teléfono</b>, sección «Jugar cualquier juego del PC», toca <b>Dejar este PC listo</b>. REX instala y conecta <b>Sunshine</b>, abre el Firewall y pone tus juegos en la lista. Windows pide permiso: acepta. También puedes pedirlo desde el celular con <b>📺 Jugar aquí</b>." });
       } else if (pc === "linux") {
         P.push({ d: "pc", t: "Instala Sunshine", h: "En Linux REX no lo instala solo. Usa <b>Flatpak</b> (Flathub: «Sunshine», <code>flatpak install flathub dev.lizardbyte.app.Sunshine</code>) o el .deb/AppImage de <b>github.com/LizardByte/Sunshine › Releases</b>. Ábrelo y entra a <b>https://localhost:47990</b> para crear usuario y contraseña. Si el mando o el ratón no responden, sigue su guía de permisos (uinput)." });
         P.push({ d: "pc", t: "Conecta REX con Sunshine", h: "En REX: <b>📱 Conectar con Android › Ya tengo usuario de Sunshine</b>, escribe el usuario y la contraseña. Opcional: <b>Poner mis juegos en Moonlight</b>." });
@@ -55,13 +54,13 @@
         P.push({ d: "pc", t: "Instala Sunshine en el Mac (experimental)", aviso: 1, h: "REX aún no tiene versión para Mac, pero Sunshine sí (en prueba; puede fallar en macOS nuevos). En <b>Terminal</b>: <code>brew tap LizardByte/homebrew</code> y <code>brew install sunshine</code>, luego escribe <code>sunshine</code> para abrirlo." });
         P.push({ d: "pc", t: "Dale permisos y crea usuario", h: "<b>Ajustes del Sistema › Privacidad y seguridad</b>: permite a Sunshine en <b>Grabación de pantalla</b> y <b>Accesibilidad</b>. Abre <b>https://localhost:47990</b> en Safari y crea usuario y contraseña." });
       }
-      C.push({ d: "cel", t: "Instala Moonlight", h: `En ${tienda} busca <b>«Moonlight Game Streaming»</b> (gratis) e instálalo.${ios ? "" : " Si usas la app REX, el botón <b>📺 Ver el juego aquí</b> te lleva."}` });
+      C.push({ d: "cel", t: "Instala Moonlight", h: `En ${tienda} busca <b>«Moonlight Game Streaming»</b> (gratis) e instálalo.${ios ? "" : " Si usas la app REX, el botón <b>📺 Jugar aquí</b> te lleva."}` });
       C.push(wifi);
       C.push({ d: "cel", t: "Busca el PC en Moonlight", h: `Abre Moonlight: tu ${mac ? "Mac" : "PC"} debería aparecer solo. Si no, toca <b>+</b> y escribe ${ipTxt}.` });
       C.push({ d: "cel", t: "Pide emparejar", h: "Toca el PC en Moonlight: te mostrará <b>4 números</b>. <b>No cierres Moonlight ni cambies de app</b>: si lo haces, el número cambia." });
       const pin = mac
         ? { d: "pc", t: "Escribe los 4 números en el Mac", h: "En el Mac abre <b>https://localhost:47990 › PIN</b>, escribe los 4 números y un nombre para el celular, y toca <b>Enviar</b>." }
-        : { d: "pc", t: "Escribe los 4 números en el PC", h: "En REX, en la misma pantalla <b>Conectar con Android</b>, aparece «Moonlight en … está esperando el PIN». Escribe los 4 números (se envía solo con el 4.º) y verás <b>¡Emparejado!</b>.<br><small>Otra forma: desde la app REX del celular, <b>📺 Ver el juego aquí</b>, y en el PC aceptas el aviso.</small>" };
+        : { d: "pc", t: "Escribe los 4 números en el PC", h: "En REX, en la misma pantalla <b>Conectar con Android</b>, aparece «Moonlight en … está esperando el PIN». Escribe los 4 números (se envía solo con el 4.º) y verás <b>¡Emparejado!</b>.<br><small>Otra forma: desde la app REX del celular, <b>📺 Jugar aquí</b>, y en el PC aceptas el aviso.</small>" };
       const jugar = { d: "cel", t: "¡A jugar!", h: `Toca el PC en Moonlight y elige <b>Desktop</b>${mac ? "" : " o uno de tus juegos"}. Consejos: Wi-Fi de <b>5 GHz</b>, el PC por cable si puedes, y un mando Bluetooth${tv ? " en la tele" : ""} se usa como en el PC.` };
       return o.desde === "cel" ? [C[0], C[1], ...P, C[2], C[3], pin, jugar, fin(o)] : [...P, ...C, pin, jugar, fin(o)];
     }

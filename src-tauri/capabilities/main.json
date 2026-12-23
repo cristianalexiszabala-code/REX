@@ -26,6 +26,8 @@
     "allow-puente-olvidar-todos",
     "allow-streaming-aprobar-pin",
     "allow-streaming-estado",
+    "allow-streaming-arrancar",
+    "allow-puente-red-privada",
     "allow-streaming-instalar",
     "allow-streaming-instalar-mandos",
     "allow-streaming-crear-cuenta",

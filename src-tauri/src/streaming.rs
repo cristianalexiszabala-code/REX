@@ -138,6 +138,74 @@ pub async fn estado() -> Estado {
     e
 }
 
+/// Enciende Sunshine y espera a que conteste (Windows pide permiso solo si estaba apagado).
+pub async fn arrancar() -> Result<String, String> {
+    exe().ok_or("Falta Sunshine en el PC.")?;
+    // Recién instalado tarda unos segundos en abrir: primero se le da tiempo.
+    for _ in 0..8 {
+        if corriendo() {
+            return Ok("Sunshine está encendido.".into());
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    tokio::task::spawn_blocking(crate::red_pc::arrancar_sunshine).await.map_err(|e| e.to_string())??;
+    for _ in 0..20 {
+        if corriendo() {
+            return Ok("Sunshine está encendido.".into());
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    Err("Sunshine no terminó de abrir. Reinicia el PC y prueba otra vez.".into())
+}
+
+fn etiqueta(xml: &str, n: &str) -> Option<String> {
+    let v = xml.split_once(&format!("<{n}>"))?.1.split_once(&format!("</{n}>"))?.0.trim();
+    (!v.is_empty()).then(|| v.to_string())
+}
+
+/// Identidad de este PC para Moonlight: con ella el teléfono abre el juego directo, sin buscar el PC.
+pub async fn identidad() -> Option<String> {
+    let t = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(3))
+        .build()
+        .ok()?
+        .get("http://127.0.0.1:47989/serverinfo?uniqueid=0123456789ABCDEF")
+        .send()
+        .await
+        .ok()?
+        .text()
+        .await
+        .ok()?;
+    etiqueta(&t, "uniqueid").filter(|u| u.len() == 36 && uuid_valido(u))
+}
+
+/// Nombre de la entrada «escritorio» en Moonlight (la que no abre ningún programa).
+pub async fn escritorio() -> Option<String> {
+    let v = api(reqwest::Method::GET, "/api/apps", None, Duration::from_secs(5)).await.ok()?;
+    nombre_escritorio(&v)
+}
+
+fn nombre_escritorio(v: &Value) -> Option<String> {
+    let vacia = |a: &Value| a["cmd"].as_str().unwrap_or("").is_empty() && a["detached"].as_array().is_none_or(|d| d.is_empty());
+    let l: Vec<&Value> = v["apps"].as_array()?.iter().filter(|a| vacia(a)).collect();
+    l.iter().find(|a| a["name"] == "Desktop").or(l.first()).and_then(|a| a["name"].as_str()).map(String::from)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    #[test]
+    fn lee_identidad_y_escritorio() {
+        let x = "<root status_code=\"200\"><hostname>PC</hostname><uniqueid>5E0F2C1A-1111-2222-3333-444455556666</uniqueid><mac/></root>";
+        assert_eq!(etiqueta(x, "uniqueid").unwrap().len(), 36);
+        assert_eq!(etiqueta(x, "falta"), None);
+        let a = json!({ "apps": [{ "name": "Steam", "detached": ["steam://open"] }, { "name": "Juego", "cmd": "x.exe" }, { "name": "Desktop" }] });
+        assert_eq!(nombre_escritorio(&a).as_deref(), Some("Desktop"));
+        assert_eq!(nombre_escritorio(&json!({ "apps": [{ "name": "Juego", "cmd": "x.exe" }] })), None);
+    }
+}
+
 /// Instala Sunshine con winget. Windows muestra su aviso de permisos.
 pub async fn instalar() -> Result<String, String> {
     if exe().is_some() {

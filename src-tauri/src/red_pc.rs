@@ -13,6 +13,8 @@ pub struct Diagnostico {
     /// true = Windows tiene la red como «Pública» (bloquea casi todo lo que entra).
     pub red_publica: bool,
     pub es_windows: bool,
+    /// Dirección física del equipo: con ella el teléfono puede despertar el PC (Wake-on-LAN).
+    pub mac: Option<String>,
 }
 
 #[cfg(windows)]
@@ -38,29 +40,20 @@ mod win {
             .output()
             .map(|o| o.status.success())
             .unwrap_or(true); // si no se puede saber, no asustar
-        let red_publica = Command::new("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-Command", "(Get-NetConnectionProfile | Where-Object IPv4Connectivity -ne 'Disconnected').NetworkCategory"])
+        let salida = Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", "(Get-NetConnectionProfile | Where-Object IPv4Connectivity -ne 'Disconnected').NetworkCategory; 'mac=' + (Get-NetIPConfiguration | Where-Object IPv4DefaultGateway | Select-Object -First 1).NetAdapter.MacAddress"])
             .creation_flags(SIN_VENTANA)
             .output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).lines().any(|l| l.trim().eq_ignore_ascii_case("Public")))
-            .unwrap_or(false);
-        Diagnostico { firewall, red_publica, es_windows: true }
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+            .unwrap_or_default();
+        let red_publica = salida.lines().any(|l| l.trim().eq_ignore_ascii_case("Public"));
+        let mac = salida.lines().find_map(|l| l.trim().strip_prefix("mac=")).filter(|m| m.len() == 17).map(String::from);
+        Diagnostico { firewall, red_publica, es_windows: true, mac }
     }
 
-    /// Pone la regla con netsh como administrador (aviso UAC de Windows) y espera.
-    pub fn permitir(puerto: u16) -> Result<(), String> {
-        // Solo direcciones de casa (las mismas que acepta puente::es_local) y solo para el .exe
-        // de REX: con IPv6 pública el puerto no queda abierto a internet ni a otros programas.
-        let programa = std::env::current_exe()
-            .ok()
-            .map(|p| p.to_string_lossy().into_owned())
-            .filter(|p| !p.contains('"'))
-            .map(|p| format!(" program=\"{p}\""))
-            .unwrap_or_default();
-        let params = w(&format!(
-            "advfirewall firewall add rule name=\"{REGLA}\" dir=in action=allow protocol=TCP localport={puerto} remoteip=localsubnet,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,fc00::/7,fe80::/10 profile=private,public{programa}"
-        ));
-        let (verbo, archivo) = (w("runas"), w("netsh.exe"));
+    /// Ejecuta un programa como administrador (aviso UAC de Windows) y espera. Devuelve su código.
+    fn elevado(archivo: &str, params: &str) -> Result<u32, String> {
+        let (verbo, archivo, params) = (w("runas"), w(archivo), w(params));
         unsafe {
             let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
             info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
@@ -72,7 +65,7 @@ mod win {
             if ShellExecuteExW(&mut info) == 0 {
                 return Err(match GetLastError() {
                     1223 => "No diste el permiso de Windows.".into(),
-                    e => format!("Windows no dejó cambiar el Firewall (error {e})."),
+                    e => format!("Windows no dejó hacer el cambio (error {e})."),
                 });
             }
             let h = info.hProcess as HANDLE;
@@ -80,11 +73,41 @@ mod win {
             let mut codigo = 1u32;
             GetExitCodeProcess(h, &mut codigo);
             CloseHandle(h);
-            if codigo == 0 {
-                Ok(())
-            } else {
-                Err(format!("netsh no pudo poner la regla (código {codigo})."))
-            }
+            Ok(codigo)
+        }
+    }
+
+    /// Pone la regla con netsh como administrador.
+    pub fn permitir(puerto: u16) -> Result<(), String> {
+        // Solo direcciones de casa (las mismas que acepta puente::es_local) y solo para el .exe
+        // de REX: con IPv6 pública el puerto no queda abierto a internet ni a otros programas.
+        let programa = std::env::current_exe()
+            .ok()
+            .map(|p| p.to_string_lossy().into_owned())
+            .filter(|p| !p.contains('"'))
+            .map(|p| format!(" program=\"{p}\""))
+            .unwrap_or_default();
+        match elevado("netsh.exe", &format!(
+            "advfirewall firewall add rule name=\"{REGLA}\" dir=in action=allow protocol=TCP localport={puerto} remoteip=localsubnet,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,fc00::/7,fe80::/10 profile=private,public{programa}"
+        ))? {
+            0 => Ok(()),
+            c => Err(format!("netsh no pudo poner la regla (código {c}).")),
+        }
+    }
+
+    /// Cambia de «Pública» a «Privada» las redes conectadas ahora (el usuario confirmó que es su casa).
+    pub fn red_privada() -> Result<(), String> {
+        match elevado("powershell.exe", "-NoProfile -NonInteractive -Command \"$ErrorActionPreference='Stop'; Get-NetConnectionProfile | Where-Object NetworkCategory -eq 'Public' | Set-NetConnectionProfile -NetworkCategory Private\"")? {
+            0 => Ok(()),
+            _ => Err("Windows no cambió la red. Hazlo a mano: Configuración › Red e Internet › tu Wi-Fi › Red privada.".into()),
+        }
+    }
+
+    /// Enciende (o reinicia, si está trabado) el servicio de Sunshine.
+    pub fn arrancar_sunshine() -> Result<(), String> {
+        match elevado("powershell.exe", "-NoProfile -NonInteractive -Command \"$ErrorActionPreference='Stop'; Restart-Service SunshineService -Force\"")? {
+            0 => Ok(()),
+            _ => Err("No pude encender Sunshine. Ábrelo desde el menú Inicio.".into()),
         }
     }
 }
@@ -93,7 +116,7 @@ pub fn diagnostico() -> Diagnostico {
     #[cfg(windows)]
     return win::diagnostico();
     #[cfg(not(windows))]
-    Diagnostico { firewall: true, red_publica: false, es_windows: false }
+    Diagnostico { firewall: true, ..Default::default() }
 }
 
 pub fn permitir_firewall(puerto: u16) -> Result<String, String> {
@@ -107,4 +130,17 @@ pub fn permitir_firewall(puerto: u16) -> Result<String, String> {
         let _ = puerto;
         Ok("En este sistema no hace falta.".into())
     }
+}
+
+pub fn red_privada() -> Result<String, String> {
+    #[cfg(windows)]
+    win::red_privada()?;
+    Ok("Tu red ya es «Privada».".into())
+}
+
+pub fn arrancar_sunshine() -> Result<(), String> {
+    #[cfg(windows)]
+    return win::arrancar_sunshine();
+    #[cfg(not(windows))]
+    Err("Abre Sunshine en este equipo.".into())
 }

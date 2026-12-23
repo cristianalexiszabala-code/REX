@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-puente-red-privada"
+description = "Enables the puente_red_privada command without any pre-configured scope."
+commands.allow = ["puente_red_privada"]
+
+[[permission]]
+identifier = "deny-puente-red-privada"
+description = "Denies the puente_red_privada command without any pre-configured scope."
+commands.deny = ["puente_red_privada"]

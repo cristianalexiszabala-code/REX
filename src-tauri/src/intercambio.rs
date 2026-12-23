@@ -352,6 +352,87 @@ pub fn casilla(r: &str) -> Option<usize> {
     r.strip_prefix("save/file")?.split('.').next()?.parse().ok().filter(|n| *n < 10_000)
 }
 
+/* ---------- ¿son la misma versión del juego? ---------- */
+
+/// Lo que cambia entre versiones de un juego y NO cambia al traducirlo: cuántos mapas, variables,
+/// objetos… hay. Con eso se avisa antes de pasar una partida entre copias bajadas por separado.
+#[derive(Serialize, serde::Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Huella {
+    /// Versión escrita por el autor, si el motor la guarda (Ren'Py).
+    #[serde(default)]
+    pub version: Option<String>,
+    #[serde(default)]
+    pub partes: std::collections::BTreeMap<String, u64>,
+}
+
+pub fn huella(raiz: &Path, web: &Path, motor: &str) -> Huella {
+    let mut h = Huella::default();
+    let json = |r: &str| -> Option<serde_json::Value> {
+        let b = fs::read(raiz.join(r)).or_else(|_| fs::read(web.join(r))).ok()?;
+        serde_json::from_slice(b.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&b)).ok()
+    };
+    let contar = |d: &Path, ini: &str, fines: &[&str]| -> u64 {
+        fs::read_dir(d).map_or(0, |l| {
+            l.flatten()
+                .filter(|e| {
+                    let n = e.file_name().to_string_lossy().to_lowercase();
+                    // «map001»: el número descarta mapinfos y copias.
+                    n.strip_prefix(ini).is_some_and(|r| ini.is_empty() || r.starts_with(|c: char| c.is_ascii_digit())) && fines.iter().any(|f| n.ends_with(f))
+                })
+                .count() as u64
+        })
+    };
+    let mut poner = |k: &str, n: u64| {
+        if n > 0 {
+            h.partes.insert(k.into(), n);
+        }
+    };
+    match motor {
+        "rpgmaker-mv" | "rpgmaker-mz" => {
+            let largo = |v: &serde_json::Value| v.as_array().map_or(0, |a| a.len() as u64);
+            if let Some(s) = json("data/System.json") {
+                poner("variables", largo(&s["variables"]));
+                poner("interruptores", largo(&s["switches"]));
+            }
+            for (k, r) in [("personajes", "Actors"), ("objetos", "Items"), ("armas", "Weapons"), ("armaduras", "Armors"), ("habilidades", "Skills")] {
+                poner(k, json(&format!("data/{r}.json")).as_ref().map_or(0, largo));
+            }
+            poner("mapas", contar(&web.join("data"), "map", &[".json"]));
+        }
+        "rpgmaker-2k" => poner("mapas", contar(web, "map", &[".lmu"])),
+        "rpgmaker-xp" | "rpgmaker-vx" | "rpgmaker-vxace" => {
+            poner("mapas", contar(&web.join("Data"), "map", &[".rxdata", ".rvdata", ".rvdata2"]));
+            // Empaquetado: solo se puede comparar el tamaño del paquete.
+            for a in fs::read_dir(web).into_iter().flatten().flatten() {
+                let n = a.file_name().to_string_lossy().to_lowercase();
+                if n.ends_with(".rgssad") || n.ends_with(".rgss2a") || n.ends_with(".rgss3a") {
+                    poner("tamaño de los datos", a.metadata().map_or(0, |m| m.len()));
+                }
+            }
+        }
+        "tyrano" => poner("escenas", contar(&web.join("data/scenario"), "", &[".ks"])),
+        "renpy" => h.version = json("game/cache/build_info.json").and_then(|v| v["version"].as_str().map(|s| s.trim().to_string())).filter(|s| !s.is_empty()),
+        _ => {}
+    }
+    h
+}
+
+/// En qué se diferencian (vacío = iguales, o no se puede saber). `aqui` = teléfono, `alla` = PC.
+pub fn diferencias(aqui: &Huella, alla: &Huella) -> Vec<String> {
+    let mut d = vec![];
+    if let (Some(a), Some(b)) = (&aqui.version, &alla.version) {
+        if a != b {
+            d.push(format!("versión {a} en el teléfono y {b} en el PC"));
+        }
+    }
+    for (k, a) in &aqui.partes {
+        if let Some(b) = alla.partes.get(k).filter(|b| *b != a) {
+            d.push(if k.starts_with("tama") { "los datos del juego no pesan lo mismo".into() } else { format!("{k}: {a} en el teléfono y {b} en el PC") });
+        }
+    }
+    d
+}
+
 /* ---------- comparar los dos lados ---------- */
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq)]
@@ -410,6 +491,26 @@ mod pruebas {
         let p = d.join(r);
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         fs::write(p, b).unwrap();
+    }
+
+    #[test]
+    fn avisa_si_las_versiones_no_son_iguales() {
+        let d = std::env::temp_dir().join(format!("rex_huella_{}", std::process::id()));
+        let hacer = |n: &str, vars: usize, mapas: usize, titulo: &str| {
+            let r = d.join(n);
+            fs::create_dir_all(r.join("data")).unwrap();
+            fs::write(r.join("data/System.json"), serde_json::json!({ "gameTitle": titulo, "variables": vec![""; vars] }).to_string()).unwrap();
+            fs::write(r.join("data/MapInfos.json"), "[]").unwrap();
+            for i in 1..=mapas {
+                fs::write(r.join(format!("data/Map{i:03}.json")), titulo).unwrap();
+            }
+            huella(&r, &r, "rpgmaker-mz")
+        };
+        let (a, traducido, nueva) = (hacer("a", 20, 3, "Hero"), hacer("b", 20, 3, "Héroe"), hacer("c", 25, 4, "Hero"));
+        assert!(diferencias(&a, &traducido).is_empty());
+        assert_eq!(diferencias(&a, &nueva), ["mapas: 3 en el teléfono y 4 en el PC", "variables: 20 en el teléfono y 25 en el PC"]);
+        assert!(diferencias(&a, &Huella::default()).is_empty());
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

@@ -289,7 +289,7 @@ async function probarConexion() {
     if (a === "probar") probarConexion();
   });
 }
-$("#pcNombre").addEventListener("click", probarConexion);
+$("#pcNombre").addEventListener("click", () => window.REX_VER ? window.REX_VER.comprobar() : probarConexion());
 function conectarEventos() {
   fuente.onopen = () => { reintento = 1000; fallos = 0; estadoPC(true); };
   fuente.onerror = () => {
@@ -373,14 +373,16 @@ document.addEventListener("click", e => {
 
 function menuJuego(j) {
   hoja(`<h2>${esc(j.nombre)}</h2>
-    <button class="b primario ancho" data-a="jugar">▶ Abrir en el PC</button>
+    <button class="b primario ancho" data-a="ver">📱 Jugar aquí (el PC envía la imagen)</button>
+    <button class="b ancho" data-a="jugar">▶ Abrir en el PC</button>
     <button class="b ancho" data-a="partidas">💾 Editar partidas</button>
-    ${window.REX_ENLACE ? '<button class="b ancho" data-a="traer">📲 Pasar al teléfono</button>' : ""}
+    ${window.REX_ENLACE ? '<button class="b ancho" data-a="traer">📲 Pasar juego o partidas al teléfono</button>' : ""}
     <button class="b ancho" data-a="fav">${j.favorito ? "★ Quitar de favoritos" : "☆ Favorito"}</button>`, async a => {
     if (a === "jugar") {
       try { await invoke("juego_lanzar", { id: j.id }, { tiempo: 60000 }); aviso("Abriendo en el PC…"); $("#ahoraNombre").textContent = j.nombre; }
       catch (e) { aviso(String(e), true); }
-    } else if (a === "partidas") { abrirPartidas(j); ir("guardados"); }
+    } else if (a === "ver") window.REX_VER.jugar(j);
+    else if (a === "partidas") { abrirPartidas(j); ir("guardados"); }
     else if (a === "traer") window.REX_ENLACE.traer(j.id, j.nombre);
     else if (a === "fav") { await invoke("biblioteca_editar", { id: j.id, favorito: !j.favorito, acelerador: null, tecnologias: null, portada: null }).catch(e => aviso(String(e), true)); cargarJuegos(); }
   });
@@ -403,7 +405,7 @@ function hoja(html, alElegir) {
 /* ---------------- ver el juego (Sunshine en el PC + Moonlight aquí) ---------------- */
 // Mando táctil + burbuja de REX ENCIMA de Moonlight (servicio Kotlin RexCapa). Los botones van
 // por UDP directo al PC (mando.rs): ~120 veces por segundo, casi sin retraso.
-async function jugarConMando() {
+async function jugarConMando(abrir = abrirMoonlight) {
   const inv = (c, a) => TAURI.core.invoke(c, a);
   if (!(await inv("capa_permiso").catch(() => false))) {
     return hoja(`<h2>🎮 Mando de REX encima de Moonlight</h2>
@@ -417,7 +419,7 @@ async function jugarConMando() {
   try { await inv("capa_abrir", { base: PC.base, llave: PC.llave, puerto: m.puerto, clave: m.clave, salida: m.salida }); }
   catch (e) { return aviso("No pude poner el mando: " + e, true); }
   aviso(m.salida === "teclado" ? "🎮 Mando listo (el PC lo usa como teclado)" : "🎮 Mando listo");
-  abrirMoonlight();
+  abrir();
 }
 const abrirMoonlight = () => {
   // iPhone: Moonlight está en la App Store (se abre con el abridor de Tauri o en Safari).
@@ -449,7 +451,7 @@ async function necesidades() {
   return [
     { id: "rex", ok: EN_APK ? true : null, t: "App REX en este teléfono", d: EN_APK ? "Ya la tienes." : EN_IOS ? "Opcional: en iPhone ya puedes usar esta página (Compartir › Agregar a inicio). La app de iPhone (.ipa en Releases, se instala con Sideloadly) suma juegos sin el PC." : "Opcional: el APK de REX (página de REX en GitHub, Releases) funciona también sin el PC.", b: EN_APK ? "" : "Descargar", url: RELEASES },
     { id: "pc", ok: !!PC?.llave, t: "REX en tu PC, conectado", d: "Abre REX en el PC › Ajustes › Teléfono › Encender, y escanea el QR o escribe el PIN.", b: PC?.llave ? "" : "Conectar", acc: () => mostrarConectar() },
-    { id: "sun", ok: !!s?.cuenta, t: "Sunshine en el PC", d: s?.cuenta ? "Listo." : (s?.mensaje ? s.mensaje + " " : "") + "REX lo instala: en el PC, Ajustes › Teléfono › «Preparar el PC». Windows pedirá permiso.", b: "" },
+    { id: "sun", ok: !!s?.cuenta, t: "Sunshine en el PC", d: s?.cuenta ? "Listo." : (s?.mensaje ? s.mensaje + " " : "") + "REX lo instala: toca «Preparar» y acepta en la pantalla del PC.", b: s?.cuenta || !PC?.llave ? "" : "Preparar", acc: () => window.REX_VER.jugar() },
     { id: "ml", ok: ml, t: "Moonlight en el teléfono o la tele", d: EN_IOS ? "Para ver y jugar en vivo los juegos del PC. Está en la App Store." : "Para ver y jugar en vivo los juegos del PC. Está en Google Play, también para Android TV.", b: ml ? "" : "Instalar", acc: abrirMoonlight, ya: !ml },
     { id: "ollama", ok: null, t: "Ollama en el PC (opcional)", d: "Solo si quieres traducir en el teléfono gratis con la IA de tu PC. Se baja de ollama.com.", b: "" },
     { id: "erpg", ok: null, t: "EasyRPG (automático)", d: "Para juegos de RPG Maker 2000/2003 en el teléfono. La app lo baja sola la primera vez que abres uno.", b: "" },
@@ -484,45 +486,8 @@ $("#btnNecesitasCerrar")?.addEventListener("click", () => { localStorage.setItem
 $("#lnkNecesito")?.addEventListener("click", e => { e.preventDefault(); queNecesito(); });
 $("#btnNecesito")?.addEventListener("click", queNecesito);
 
-$("#btnVer").onclick = async () => {
-  let s = null;
-  try { s = await invoke("streaming_estado", {}, { tiempo: 8000 }); } catch {}
-  if (!s?.instalado || !s?.cuenta) {
-    return hoja(`<h2>Jugar en el teléfono o la tele</h2>
-      <p class="ayuda">Así juegas <b>cualquier</b> juego del PC aquí, con imagen y sonido en vivo y muy poco retraso por el Wi-Fi de tu casa.</p>
-      <p>⚠️ ${esc(s?.mensaje || "Falta preparar tu PC.")}</p>
-      <p class="ayuda">En el PC: REX › Ajustes › Teléfono › <b>Preparar el PC</b> (instala Sunshine, gratis). Solo una vez.</p>
-      <button class="b ancho" data-a="nec">📋 Ver todo lo que necesitas</button>`, a => { if (a === "nec") queNecesito(); });
-  }
-  const ya = s.telefonos?.length;
-  // La IP con la que este teléfono SÍ llega al PC: es la que hay que poner en Moonlight si no lo
-  // encuentra solo o falla (antes solo funcionaba «por la forma difícil», con la IP de Sunshine).
-  const ip = new URL(PC.base).hostname;
-  const cajaIP = `<div class="fila"><input id="ipML" readonly value="${esc(ip)}" aria-label="IP del PC" style="flex:1;font-weight:700"><button class="b" data-a="copiar">📋 Copiar</button></div>`;
-  hoja(`<h2>Jugar en el teléfono o la tele</h2>
-    ${s.mandos === false ? `<p class="ayuda">🎮 ¿Mando conectado al celular? Para que llegue al juego del PC: en el PC, REX › Teléfono › <b>Preparar mandos</b>.</p>` : ""}
-    ${ya ? `<p>✅ Ya emparejado: ${esc(s.telefonos.join(", "))}</p>
-    <p class="ayuda">Si Moonlight muestra tu PC con <b>candado</b> o dice «not authorized»: tócalo, sale un PIN y lo escribes en el PC (REX te lo pide solo). Si dice que el PC no está conectado, toca <b>＋</b> y escribe esta IP:</p>${cajaIP}` : `
-    <p class="ayuda"><b>1.</b> Instala <b>Moonlight</b> (gratis) con el botón de abajo.<br>
-    <b>2.</b> Ábrelo y toca <b>＋</b> (arriba a la derecha). Escribe esta IP y acepta:</p>${cajaIP}
-    <p class="ayuda"><b>3.</b> Toca tu PC en Moonlight: sale un <b>PIN de 4 números</b>. <b>No salgas de Moonlight.</b><br>
-    <b>4.</b> En el PC, REX te pide ese PIN solo: escríbelo allí y listo.</p>
-    <p class="ayuda">¿Falla o pide el PIN otra vez? En el PC toca «No dejar», y en Moonlight toca el PC de nuevo.</p>`}
-    <button class="b ${ya ? "primario" : ""} ancho" data-a="ml">${ya ? "▶ Abrir Moonlight y elegir juego" : "Abrir / instalar Moonlight"}</button>
-    ${ya && TAURI && !EN_IOS ? `<button class="b primario ancho" data-a="mando">🎮 Jugar con Moonlight + mando de REX</button>` : ""}
-    <p class="ayuda">Tus juegos de REX aparecen en Moonlight con su portada. Truco: juega en la tele y deja el teléfono en <b>Trucos</b>.</p>`, async a => {
-    if (a === "ml") abrirMoonlight();
-    if (a === "mando") jugarConMando();
-  });
-  // Copiar no cierra la hoja.
-  const d = document.querySelector("dialog.hoja:last-of-type");
-  d?.querySelector('[data-a="copiar"]')?.addEventListener("click", async e => {
-    e.stopPropagation();
-    const c = d.querySelector("#ipML");
-    try { await navigator.clipboard.writeText(ip); } catch { c.select(); document.execCommand("copy"); }
-    aviso("✓ IP copiada: pégala en Moonlight");
-  }, true);
-};
+$("#btnVer").onclick = () => window.REX_VER.jugar();
+$("#btnComprobar").onclick = () => window.REX_VER.comprobar();
 
 /* ---------------- trucos en vivo (memoria) ---------------- */
 let memJuego = "", misTrucos = [];
@@ -736,5 +701,5 @@ function entrar() {
   $("#pestanas button").focus();
 }
 if ("serviceWorker" in navigator && !EN_APK && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
-window.REX = { $, $$, esc, ir, aviso, hoja, invoke, queNecesito, EN_APK, TAURI, entrarLocal, mostrarConectar, abrirPartidas, pedir, pc: () => PC, hayPC: () => !!PC?.llave };
+window.REX = { $, $$, esc, ir, aviso, hoja, invoke, queNecesito, EN_APK, TAURI, entrarLocal, mostrarConectar, abrirPartidas, pedir, reencontrarPC, abrirMoonlight, jugarConMando, estadoPC, EN_IOS, pc: () => PC, hayPC: () => !!PC?.llave };
 if (PC?.llave) entrar(); else if (EN_APK) entrarLocal(); else mostrarConectar();

@@ -120,7 +120,7 @@ fn partidas(app: &AppHandle, v: &Value) -> Result<Value, String> {
         }
     }
     let global = ["save/global.rpgsave", "save/global.rmmzsave"].into_iter().find(|r| web.join(r).is_file());
-    Ok(json!({ "nombre": g.nombre, "motor": motor, "abierto": crate::cheats::juego_abierto(&raiz), "partidas": inter::partidas(&web, motor), "global": global }))
+    Ok(json!({ "nombre": g.nombre, "motor": motor, "abierto": crate::cheats::juego_abierto(&raiz), "partidas": inter::partidas(&web, motor), "global": global, "huella": inter::huella(&raiz, &web, motor) }))
 }
 
 fn partida_ruta(app: &AppHandle, v: &Value) -> Result<Value, String> {
@@ -194,6 +194,7 @@ async fn recibir_pedir(app: AppHandle, v: Value) -> Result<Value, String> {
         *g = Some((turno, tx));
     }
     let destino = carpeta_llegada(&app)?;
+    puente_rex::mostrar_ventana(&app);
     let _ = app.emit("puente-pide-juego", json!({ "turno": turno.to_string(), "nombre": nombre, "bytes": bytes, "carpeta": destino.join(&nombre), "programa": motor == "rpgmaker-2k" }));
     let si = matches!(tokio::time::timeout(Duration::from_secs(90), rx).await, Ok(Ok(true)));
     PREGUNTA.lock().unwrap().take_if(|(t, _)| *t == turno);

@@ -30,6 +30,9 @@ pub struct Enlace {
     /// partida → firmas (celular, PC) de la última vez que quedaron iguales.
     #[serde(default)]
     pub base: HashMap<String, (String, String)>,
+    /// Diferencias de versión que el usuario ya aceptó (si cambian, se vuelve a preguntar).
+    #[serde(default)]
+    pub acepta: Vec<String>,
 }
 
 /// Cómo llegar al PC (lo guarda la página al emparejar).
@@ -319,7 +322,7 @@ pub async fn juego_traer(app: AppHandle, estado: tauri::State<'_, juegos::Abiert
         }
         j.bytes = juegos::tam_carpeta(&destino);
         let base = j.pc.take().filter(|e| e.id == id);
-        j.pc = Some(base.unwrap_or(Enlace { id, nombre, auto: true, base: HashMap::new() }));
+        j.pc = Some(base.unwrap_or(Enlace { id, nombre, auto: true, base: HashMap::new(), acepta: vec![] }));
         juegos::escribir_meta(&dir, &j)?;
         return Ok(j);
     }
@@ -341,7 +344,7 @@ pub async fn juego_traer(app: AppHandle, estado: tauri::State<'_, juegos::Abiert
         web: web.to_string_lossy().trim_end_matches('/').into(),
         bytes: total,
         agregado: juegos::ahora(),
-        pc: Some(Enlace { id, nombre, auto: true, base: HashMap::new() }),
+        pc: Some(Enlace { id, nombre, auto: true, base: HashMap::new(), acepta: vec![] }),
         ..Default::default()
     };
     juegos::escribir_meta(&dir, &j)?;
@@ -431,7 +434,7 @@ pub async fn juego_llevar(app: AppHandle, pc: Pc, id: String) -> Result<Value, S
     let r = llevar_carpeta(&app, &pc, &raiz, &j.nombre, &j.motor, lista).await?;
     // Se vuelve a leer: pudo cambiar (nombre, portada) mientras se enviaba.
     let mut j = juegos::leer_meta(&dir, &id)?;
-    j.pc = Some(Enlace { id: r["id"].as_str().unwrap_or("").into(), nombre: r["nombre"].as_str().unwrap_or("").into(), auto: true, base: HashMap::new() });
+    j.pc = Some(Enlace { id: r["id"].as_str().unwrap_or("").into(), nombre: r["nombre"].as_str().unwrap_or("").into(), auto: true, base: HashMap::new(), acepta: vec![] });
     juegos::escribir_meta(&dir, &j)?;
     Ok(r)
 }
@@ -443,7 +446,7 @@ pub fn juego_enlazar(app: AppHandle, id: String, pc_id: Option<String>, nombre: 
     let mut j = juegos::leer_meta(&dir, &id)?;
     if let Some(p) = pc_id {
         // `auto` empieza apagado al unir a mano: la primera vez se ve qué va a cambiar.
-        j.pc = (!p.is_empty()).then(|| Enlace { id: p, nombre: nombre.unwrap_or_default(), auto: false, base: HashMap::new() });
+        j.pc = (!p.is_empty()).then(|| Enlace { id: p, nombre: nombre.unwrap_or_default(), auto: false, base: HashMap::new(), acepta: vec![] });
     }
     if let (Some(a), Some(e)) = (auto, j.pc.as_mut()) {
         e.auto = a;
@@ -466,6 +469,8 @@ struct Lados {
     cel: HashMap<String, Partida>,
     pc: HashMap<String, Partida>,
     abierto: bool,
+    /// En qué no coinciden las dos copias del juego y el usuario aún no aceptó.
+    distinto: Vec<String>,
     global_pc: Option<String>,
 }
 
@@ -477,7 +482,10 @@ async fn mirar(pc: &Pc, j: &JuegoLocal) -> Result<(Lados, Vec<Fila>), String> {
     }
     let lado = |l: Vec<Partida>| l.into_iter().map(|p| (p.r.clone(), p)).collect::<HashMap<_, _>>();
     let remotas: Vec<Partida> = serde_json::from_value(v["partidas"].clone()).map_err(|_| "El PC mandó una lista que no entiendo".to_string())?;
+    let alla: inter::Huella = serde_json::from_value(v["huella"].clone()).unwrap_or_default();
+    let distinto = inter::diferencias(&inter::huella(Path::new(&j.carpeta), Path::new(&j.web), &j.motor), &alla);
     let l = Lados {
+        distinto: if distinto == e.acepta { vec![] } else { distinto },
         cel: lado(inter::partidas(Path::new(&j.web), &j.motor)),
         // Windows no distingue mayúsculas; aquí sí: se usa el nombre tal como viene.
         pc: lado(remotas.into_iter().filter(|p| inter::es_partida(&j.motor, &p.r)).collect()),
@@ -502,7 +510,7 @@ async fn mirar(pc: &Pc, j: &JuegoLocal) -> Result<(Lados, Vec<Fila>), String> {
 pub async fn partidas_comparar(app: AppHandle, pc: Pc, id: String) -> Result<Value, String> {
     let j = juegos::leer_meta(&juegos::dir_juegos(&app)?, &id)?;
     let (l, filas) = mirar(&pc, &j).await?;
-    Ok(json!({ "abierto": l.abierto, "filas": filas }))
+    Ok(json!({ "abierto": l.abierto, "filas": filas, "distinto": l.distinto }))
 }
 
 async fn leer_del_pc(pc: &Pc, id: &str, r: &str) -> Result<Vec<u8>, Fallo> {
@@ -522,11 +530,16 @@ async fn poner_en_pc(pc: &Pc, id: &str, r: &str, m: u64, b: Vec<u8>) -> Result<S
 /// Pone al día las partidas. `solo`: "traer" (del PC), "llevar" (al PC) o nada (las dos).
 /// `choque`: qué hacer si la misma partida avanzó en los dos: "pc", "celular", "nueva" o nada (se deja y se avisa).
 #[tauri::command]
-pub async fn partidas_al_dia(app: AppHandle, pc: Pc, id: String, solo: Option<String>, choque: Option<String>) -> Result<Value, String> {
+pub async fn partidas_al_dia(app: AppHandle, pc: Pc, id: String, solo: Option<String>, choque: Option<String>, versiones: Option<bool>) -> Result<Value, String> {
     let dir = juegos::dir_juegos(&app)?;
     let j = juegos::leer_meta(&dir, &id)?;
     CANCELAR.store(false, Ordering::SeqCst);
     let (l, filas) = mirar(&pc, &j).await?;
+    // Copias de versiones distintas: no se toca nada hasta que el usuario lo acepte.
+    let hay_que_pasar = filas.iter().any(|f| f.estado != Estado::Igual);
+    if !l.distinto.is_empty() && hay_que_pasar && versiones != Some(true) {
+        return Ok(json!({ "traidas": 0, "llevadas": 0, "choques": [], "abierto": false, "distinto": l.distinto }));
+    }
     let web = PathBuf::from(&j.web);
     let e = j.pc.clone().ok_or("Primero une este juego con el del PC")?;
     let mut base = e.base.clone();
@@ -573,6 +586,9 @@ pub async fn partidas_al_dia(app: AppHandle, pc: Pc, id: String, solo: Option<St
     let mut j = juegos::leer_meta(&dir, &id)?;
     if let Some(x) = j.pc.as_mut().filter(|x| x.id == e.id) {
         x.base = base;
+        if !l.distinto.is_empty() && versiones == Some(true) {
+            x.acepta = l.distinto.clone();
+        }
         juegos::escribir_meta(&dir, &j)?;
     }
     resultado?;

@@ -108,9 +108,65 @@ pub async fn buscar_pc() -> Result<Busqueda, String> {
     Ok(Busqueda { mi_ip: Some(ip.to_string()), encontrados })
 }
 
+/// Qué contesta un puerto del PC: "abierto", "cerrado" (el PC está encendido, pero ese programa no)
+/// o "mudo" (nadie contesta: apagado, otra red o el Firewall).
+async fn puerto(ip: IpAddr, p: u16) -> &'static str {
+    match tokio::time::timeout(Duration::from_millis(2500), tokio::net::TcpStream::connect(SocketAddr::new(ip, p))).await {
+        Ok(Ok(_)) => "abierto",
+        Ok(Err(e)) if e.kind() == std::io::ErrorKind::ConnectionRefused => "cerrado",
+        _ => "mudo",
+    }
+}
+
+#[derive(Serialize)]
+pub struct Camino {
+    mi_ip: Option<String>,
+    /// El teléfono y el PC están en la misma red de casa (mismos tres primeros números).
+    misma_red: bool,
+    rex: &'static str,
+    /// Sunshine (47989), el que manda la imagen.
+    sunshine: &'static str,
+}
+
+/// Mira el camino hasta el PC, puerto por puerto (para «Comprobar y arreglar»).
+#[tauri::command]
+pub async fn camino_al_pc(host: String) -> Result<Camino, String> {
+    let ip: IpAddr = host.parse().map_err(|_| "Esa dirección no es una IP".to_string())?;
+    let mias = mis_ips();
+    let misma_red = match ip {
+        IpAddr::V4(v) => v.is_loopback() || mias.iter().any(|m| m.octets()[..3] == v.octets()[..3]),
+        _ => true,
+    };
+    let (rex, sunshine) = tokio::join!(puerto(ip, PUERTO), puerto(ip, 47989));
+    Ok(Camino { mi_ip: mias.first().map(|i| i.to_string()), misma_red, rex, sunshine })
+}
+
+fn paquete_magico(mac: &str) -> Option<Vec<u8>> {
+    let m: Vec<u8> = mac.split(['-', ':']).map(|x| u8::from_str_radix(x, 16)).collect::<Result<_, _>>().ok()?;
+    (m.len() == 6).then(|| [vec![0xff; 6], m.repeat(16)].concat())
+}
+
+/// Despierta el PC dormido (Wake-on-LAN). No hay respuesta: solo se sabe si el PC aparece después.
+#[tauri::command]
+pub fn despertar_pc(mac: String) -> Result<(), String> {
+    let p = paquete_magico(&mac).ok_or("No sé la dirección del PC todavía. Conéctalo una vez encendido.")?;
+    let s = UdpSocket::bind("0.0.0.0:0").and_then(|s| s.set_broadcast(true).map(|_| s)).map_err(|e| e.to_string())?;
+    let mut destinos = vec![Ipv4Addr::BROADCAST];
+    destinos.extend(mis_ips().iter().map(|i| Ipv4Addr::new(i.octets()[0], i.octets()[1], i.octets()[2], 255)));
+    // Unos equipos escuchan en el 9 y otros en el 7.
+    let n = destinos.iter().flat_map(|d| [(*d, 9u16), (*d, 7)]).filter(|d| s.send_to(&p, d).is_ok()).count();
+    (n > 0).then_some(()).ok_or("El teléfono no está en un Wi-Fi.".into())
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    #[test]
+    fn paquete_para_despertar() {
+        let p = paquete_magico("0A-1b-2C-3D-4E-5F").unwrap();
+        assert_eq!((p.len(), p[0], p[6], p[101]), (102, 0xff, 0x0a, 0x5f));
+        assert!(paquete_magico("").is_none() && paquete_magico("zz-1b-2C-3D-4E-5F").is_none());
+    }
     #[test]
     fn wifi_antes_que_datos_moviles() {
         assert!(rango("wlan0") < rango("eth0"));

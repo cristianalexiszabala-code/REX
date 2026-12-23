@@ -143,6 +143,8 @@ pub fn run() {
             puente_rex::puente_olvidar_todos,
             puente_rex::streaming_aprobar_pin,
             puente_rex::streaming_estado,
+            puente_rex::streaming_arrancar,
+            puente_rex::puente_red_privada,
             puente_rex::streaming_instalar,
             puente_rex::streaming_instalar_mandos,
             puente_rex::streaming_crear_cuenta,

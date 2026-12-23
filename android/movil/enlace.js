@@ -66,9 +66,28 @@
   }
 
   /* ---------------- juegos ---------------- */
+  const APK = "¿Juegas la versión Android oficial (el APK)? Android encierra sus partidas dentro de esa app y REX no puede leerlas. Para compartirlas, juega dentro de REX la versión de PC del juego.";
+  // «Solo las partidas»: el jugador ya bajó el juego por su cuenta en el teléfono.
+  function soloPartidas(id, nombre) {
+    const n = llano(nombre), l = R.locales().filter(j => !j.pc).map(j => [llano(j.nombre) === n ? 2 : llano(j.nombre).includes(n) || n.includes(llano(j.nombre)) ? 1 : 0, j]).sort((a, b) => b[0] - a[0]);
+    hoja(`<h2>¿Cuál es en este teléfono?</h2><p class="ayuda">Elige tu copia de «${esc(nombre)}». Puede venir de otra descarga: REX revisa que las partidas sirvan antes de pasarlas.</p>
+      <div class="lista filas">${l.map(([p, j]) => `<button class="b ancho" data-a="u:${esc(j.id)}">${p ? "⭐ " : ""}${esc(j.nombre)}</button>`).join("") || '<p class="ayuda">No tienes juegos sin unir en el teléfono. Agrégalo en la pestaña Teléfono (.zip, .7z o .exe) y vuelve aquí.</p>'}</div>
+      <p class="ayuda">${APK}</p>`, async a => {
+      const j = local(a.slice(2)); if (!j) return;
+      try { await inv("juego_enlazar", { id: j.id, pcId: id, nombre, auto: true }); await R.recargar(); partidas(j); } catch (e) { aviso(String(e), true); }
+    });
+  }
   async function traer(id, nombre) {
     if (!hayPC()) return;
     const ya = R.locales().find(j => j.pc?.id === id);
+    let conPartidas = true;
+    if (!ya) {
+      const a = await preguntar("¿Qué quieres pasar al teléfono?", `«${esc(nombre)}»`,
+        [["todo", "📦 El juego y mis partidas", "primario"], ["juego", "🎮 Solo el juego (empezar de cero)"], ["partidas", "💾 Solo mis partidas (ya tengo el juego aquí)"]]);
+      if (!a) return;
+      if (a === "partidas") return soloPartidas(id, nombre);
+      conPartidas = a === "todo";
+    }
     if (ya) {
       const a = await preguntar(`«${esc(nombre)}» ya está en el teléfono`, "Al actualizar, tus partidas del teléfono no se tocan.",
         [["partidas", "🔄 Solo las partidas", "primario"], ...(ya.motor === "renpy" ? [] : [["archivos", "⬇ Actualizar los archivos del juego"]])]);
@@ -79,8 +98,9 @@
     if (!j) return;
     await portada(j, id);
     await R.recargar();
-    if (!ya) await alDia(j.id, "traer", true);
-    if (await preguntar(`✓ «${esc(j.nombre)}» está en el teléfono`, "Sus partidas se ponen al día solas antes y después de jugar, cuando el PC esté encendido.", [["jugar", "▶ Jugar ahora", "primario"]]) === "jugar") R.jugar(j.id);
+    if (!ya && conPartidas) await alDia(j.id, "traer", true);
+    if (!ya && !conPartidas) await inv("juego_enlazar", { id: j.id, pcId: null, nombre: null, auto: false }).catch(() => {});
+    if (await preguntar(`✓ «${esc(j.nombre)}» está en el teléfono`, !conPartidas && !ya ? "Tus partidas del PC no se tocaron. Si algún día las quieres aquí: toca el juego › «Partidas con el PC»." : "Sus partidas se ponen al día solas antes y después de jugar, cuando el PC esté encendido.", [["jugar", "▶ Jugar ahora", "primario"]]) === "jugar") R.jugar(j.id);
   }
   async function portada(j, id) {
     if (j.portada) return;
@@ -91,7 +111,10 @@
   }
   async function llevar(j) {
     if (!hayPC()) return;
-    if (await preguntar(`Enviar «${esc(j.nombre)}» a ${nombrePC()}`, `${mb(j.bytes)}. El PC te preguntará si lo aceptas y lo guardará en Documentos › REX › Juegos del celular.`, [["si", "💻 Enviar", "primario"]]) !== "si") return;
+    const que = await preguntar(`¿Qué quieres enviar a ${nombrePC()}?`, `«${esc(j.nombre)}». El juego pesa ${mb(j.bytes)}: el PC te preguntará si lo aceptas y lo guardará en Documentos › REX › Juegos del celular.`,
+      [["todo", "📦 El juego y mis partidas", "primario"], ["partidas", "💾 Solo mis partidas (el juego ya está en el PC)"]]);
+    if (que === "partidas") return j.pc ? partidas(j) : unir(j);
+    if (!que) return;
     const r = await pasando(`💻 ${j.nombre}`, () => inv("juego_llevar", { pc: pc(), id: j.id }));
     if (!r) return;
     await R.recargar();
@@ -101,10 +124,16 @@
 
   /* ---------------- partidas ---------------- */
   // callado = no molestar si no hubo cambios o el PC está apagado (se usa al entrar y salir del juego).
-  async function alDia(id, solo, callado, choque) {
+  async function alDia(id, solo, callado, choque, versiones) {
     if (!pc()) return null;
     try {
-      const r = await inv("partidas_al_dia", { pc: pc(), id, solo: solo || null, choque: choque || null });
+      const r = await inv("partidas_al_dia", { pc: pc(), id, solo: solo || null, choque: choque || null, versiones: !!versiones });
+      if (r.distinto?.length) {
+        if (await versionesDistintas(r.distinto)) return alDia(id, solo, callado, choque, true);
+        // Dijo que no: que no vuelva a preguntar cada vez que juegue.
+        if (local(id)?.pc?.auto) { await inv("juego_enlazar", { id, pcId: null, nombre: null, auto: false }); await R.recargar(); aviso("No se pasó nada. Puedes hacerlo a mano en «Partidas con el PC»."); }
+        return r;
+      }
       const t = [r.traidas && `${r.traidas} del PC`, r.llevadas && `${r.llevadas} al PC`].filter(Boolean).join(" y ");
       if (t) aviso("🔄 Partidas al día: " + t);
       else if (r.abierto) aviso("El juego está abierto en el PC: ciérralo para enviarle tus partidas.", true);
@@ -113,12 +142,17 @@
       return r;
     } catch (e) { if (!callado) aviso(String(e), true); return null; }
   }
+  async function versionesDistintas(d) {
+    return await preguntar("Tus dos copias del juego no son la misma versión", `${d.map(esc).join("<br>")}<br><br>Pasar una partida a una versión <b>más nueva</b> casi siempre funciona. A una más vieja puede fallar o perder cosas. De lo que se reemplace queda copia en la carpeta rex_copias.`,
+      [["si", "Pasar las partidas igual"], ["no", "No pasar nada", "primario"]]) === "si";
+  }
   async function resolver(id, choques) {
     const que = await preguntar("La misma partida avanzó en los dos lados", `${choques.map(r => esc(partida(r))).join(", ")}<br>¿Cuál quieres conservar? De la otra queda una copia en la carpeta rex_copias.`,
       [["nueva", "🕒 La más reciente", "primario"], ["pc", "💻 La del PC"], ["celular", "📱 La del teléfono"]]);
     return que ? alDia(id, null, false, que) : null;
   }
-  const conLimite = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
+  // El límite no cuenta mientras hay una pregunta en pantalla.
+  const conLimite = (p, ms) => Promise.race([p, new Promise(r => { const t = setInterval(() => { if (!document.querySelector("dialog.hoja[open]")) { clearInterval(t); r(null); } }, ms); })]);
   // Antes de jugar: trae lo nuevo del PC. Si el PC está apagado no se espera más de 4 s.
   async function antes(id) {
     const j = local(id); if (!j?.pc?.auto || !pc()) return;
@@ -147,6 +181,7 @@
     }
     const hay = e => c.filas.some(f => f.estado === e);
     hoja(`<h2>🔄 Partidas con el PC</h2><p class="ayuda">Unido con «${esc(j.pc.nombre)}» de ${nombrePC()}.${c.abierto ? " <b>El juego está abierto en el PC.</b>" : ""}</p>
+      ${c.distinto?.length ? `<p class="ayuda">⚠️ Las dos copias no son la misma versión: ${c.distinto.map(esc).join("; ")}. REX te pregunta antes de pasar algo.</p>` : ""}
       <div class="lista filas">${c.filas.map(f => `<div class="fila-p ${f.estado}"><b>${esc(partida(f.r))}</b><small>${ESTADO[f.estado]}</small><small>📱 ${cuando(f.cel)} · 💻 ${cuando(f.pc)}</small></div>`).join("") || '<p class="ayuda">Aún no hay partidas en ninguno de los dos.</p>'}</div>
       ${c.filas.length ? '<button class="b primario ancho" data-a="todo">🔄 Poner al día</button>' : ""}
       <div class="fila">${hay("traer") ? '<button class="b" data-a="traer">⬇ Solo traer</button>' : ""}${hay("llevar") ? '<button class="b" data-a="llevar">⬆ Solo llevar</button>' : ""}
@@ -166,9 +201,10 @@
     try { l = await R.invoke("biblioteca_listar"); } catch (e) { return aviso(String(e), true); }
     const n = llano(j.nombre), parecido = x => { const m = llano(x.nombre); return m === n ? 2 : m && n && (m.includes(n) || n.includes(m)) ? 1 : 0; };
     l = l.map(x => [parecido(x), x]).sort((a, b) => b[0] - a[0] || a[1].nombre.localeCompare(b[1].nombre));
-    hoja(`<h2>¿Cuál es en el PC?</h2><p class="ayuda">Une «${esc(j.nombre)}» con el mismo juego del PC para compartir las partidas.</p>
+    hoja(`<h2>¿Cuál es en el PC?</h2><p class="ayuda">Une «${esc(j.nombre)}» con el mismo juego del PC para compartir las partidas. Sirve aunque bajaras cada uno por separado: tiene que ser el mismo juego y el mismo motor.</p>
       <div class="lista filas">${l.map(([p, x]) => `<button class="b ancho" data-a="u:${esc(x.id)}">${p ? "⭐ " : ""}${esc(x.nombre)}</button>`).join("") || '<p class="ayuda">No hay juegos en la biblioteca del PC.</p>'}</div>
-      ${j.pc ? '<button class="b peligro ancho" data-a="u:">Separar del PC</button>' : '<button class="b ancho" data-a="enviar">💻 No está: enviarlo al PC</button>'}`, async a => {
+      ${j.pc ? '<button class="b peligro ancho" data-a="u:">Separar del PC</button>' : '<button class="b ancho" data-a="enviar">💻 No está: enviarlo al PC</button>'}
+      <p class="ayuda">${APK}</p>`, async a => {
       if (a === "enviar") return llevar(j);
       const id = a.slice(2), x = l.find(y => y[1].id === id)?.[1];
       try { await inv("juego_enlazar", { id: j.id, pcId: id, nombre: x?.nombre || "", auto: true }); await R.recargar(); id ? partidas(j) : aviso("Separado del PC"); }
