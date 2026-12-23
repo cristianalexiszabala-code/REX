@@ -39,28 +39,65 @@ fn basicos() -> Vec<Truco> {
     vec![guiado("💰", "Dinero", "Dinero"), guiado("❤", "Vida", "Vida"), guiado("⚡", "Energía / maná", "Energía"), guiado("🎒", "Objetos", "Objeto"), guiado("⭐", "Experiencia", "Experiencia")]
 }
 
+/// Familias por palabras del nombre del motor (motores.rs, reglas de SteamDB o guiada).
+/// Son datos: para reconocer un motor más basta añadir su palabra en la familia que toca.
+/// El orden importa: lo más concreto va antes (Tyrano antes que NW.js, Artemis antes que entero).
+const FAMILIAS: &[(&str, &[&str])] = &[
+    ("unity", &["unity"]),
+    ("godot", &["godot"]),
+    ("gamemaker", &["gamemaker", "game maker"]),
+    ("unreal", &["unreal"]),
+    ("renpy", &["ren'py", "renpy"]),
+    ("tyrano", &["tyrano"]),
+    ("rpgmv", &["rpg maker mv", "rpg maker mz", "nw.js", "electron"]),
+    ("entero", &["rpg maker 2000", "rpg maker 2003"]),
+    ("rpgvx", &["rpg maker xp", "rpg maker vx"]),
+    // JavaScript en el navegador (V8): como MV/MZ, enteros pequeños ×2 o decimales dobles.
+    ("html5", &["construct", "phaser", "gdevelop", "babylon", "visual novel maker", "pixi", "html5", "choicescript", "sakanagl", "playfirst"]),
+    // C# y .NET: enteros y decimales de 4 bytes, a veces dobles.
+    ("dotnet", &["xna", "fna", "monogame", "stride", "flatredball", "bakin", "smilegamebuilder", "smile game builder", "flexi"]),
+    // Lua: casi todo son decimales dobles (Lua 5.3+ también enteros de 8 bytes).
+    ("lua", &["love2d", "löve", "love", "defold", "solar2d", "corona", "gideros", "pico8", "artemis"]),
+    // Flash/AIR y Haxe: enteros de 4 bytes o decimales dobles.
+    ("flash", &["adobe air", "flash", "lime", "openfl", "hashlink", "haxe", "stencyl"]),
+    ("python", &["pygame", "panda3d"]),
+    ("java", &["jmonkey", "libgdx", "java"]),
+    // Motores que guardan casi todo como enteros de 4 bytes.
+    ("entero", &[
+        "wolf", "alicesoft", "system 4", "srpg", "kirikiri", "siglus", "bgi", "ethornell", "catsystem",
+        "nscripter", "yu-ris", "qlie", "lightvn", "bkengine", "adventuregamestudio", "adventure game studio", "wintermute", "clickteam", "agi",
+        "visionaire", "danmakufu", "iriszoom", "kmy", "ifaction", "001gamecreator",
+    ]),
+    // Motores 3D nativos (C/C++): enteros y decimales de 4 bytes.
+    ("nativo", &[
+        "rage", "source", "cryengine", "lumberyard", "idtech", "id tech", "frostbite", "re engine", "re_engine", "redengine", "snowdrop", "anvil",
+        "clausewitz", "glacier", "dunia", "4a engine", "4a_engine", "chrome", "diesel", "divinity", "essence", "iw engine", "iw_engine", "realvirtuality",
+        "serious", "torque", "ogre", "irrlicht", "unigine", "x-ray", "warscape", "telltale", "katana", "kex", "build", "gzdoom", "goldsource", "lithtech",
+        "nitrous", "prism3d", "giants", "asura", "bitsquid", "stingray", "phyre", "eclipse", "s2 engine", "neox", "haemimont", "infernal",
+        "zouna", "ubiart", "vision", "c4 engine", "fps creator", "gamegur", "3d gamestudio", "blitz", "coppercube", "xors3d", "shiva", "cobra", "geo-mod",
+        "novalogic", "buddha", "argon", "alpha engine", "rayne", "glyphx", "falcoengine", "enginex", "fase", "fbn", "gamebox", "liquid", "silk",
+        "marmalade", "popcap", "appgamekit", "cocos", "blender", "virtools", "fusion",
+    ]),
+];
+
 /// Familia a partir del nombre que dan motores.rs o guiada::motor_de_carpeta.
 pub fn familia(motor: &str) -> &'static str {
     let m = motor.to_lowercase();
-    let tiene = |t: &str| m.contains(t);
-    if tiene("unity") {
-        "unity"
-    } else if tiene("godot") {
-        "godot"
-    } else if tiene("gamemaker") || tiene("game maker") {
-        "gamemaker"
-    } else if tiene("unreal") {
-        "unreal"
-    } else if tiene("ren'py") || tiene("renpy") {
-        "renpy"
-    } else if tiene("rpg maker mv") || tiene("rpg maker mz") || tiene("nw.js") || tiene("electron") {
-        "rpgmv"
-    } else if tiene("rpg maker xp") || tiene("rpg maker vx") {
-        "rpgvx"
-    } else if tiene("rpg maker 2000") || tiene("rpg maker 2003") || tiene("wolf") || tiene("alicesoft") || tiene("system 4") {
-        "entero"
+    FAMILIAS.iter().find(|(_, claves)| claves.iter().any(|c| m.contains(c))).map_or("otro", |(f, _)| f)
+}
+
+/// Aviso para juegos con conexión o antitrampas: REX solo avisa, el usuario decide.
+pub fn aviso(motor: &str, antitrampas: &[String]) -> String {
+    let m = motor.to_lowercase();
+    if !antitrampas.is_empty() {
+        format!(
+            "⚠ Este juego trae antitrampas ({}). Úsalo solo sin conexión y en modo de un jugador: en línea pueden suspender tu cuenta. REX no lo esquiva.",
+            antitrampas.join(", ")
+        )
+    } else if m.contains("gta v") || m.contains("red dead redemption 2") || m.contains("rage") {
+        "⚠ Los juegos de Rockstar tienen modo en línea con antitrampas. Usa cheats solo en la historia y sin conexión.".into()
     } else {
-        "otro"
+        String::new()
     }
 }
 
@@ -118,10 +155,24 @@ pub fn paquete(motor: &str) -> Paquete {
             Molde::Libre,
         ),
         "rpgvx" => ("rpgvx", "RPG Maker XP/VX/VX Ace: números de Ruby. REX ya busca solo esos.", basicos(), vec![Ruby], Molde::Libre),
+        "tyrano" => (
+            "tyrano",
+            "TyranoScript: novela visual en JavaScript. Usa el menú de REX dentro del juego (variables con buscador) o la búsqueda de números.",
+            vec![Truco { icono: "📋", nombre: "Menú dentro del juego (Insert o F7)", tipo: "menu", dato: "Insert" }, guiado("💰", "Dinero / puntos", "Dinero"), guiado("💗", "Afecto / relación", "Otro")],
+            vec![JsPequeno, JsPequeno64, DecimalDoble],
+            Molde::Libre,
+        ),
+        "html5" => ("html5", "Juego HTML5 (JavaScript): REX busca solo números de JavaScript.", basicos(), vec![JsPequeno, JsPequeno64, DecimalDoble], Molde::Libre),
+        "dotnet" => ("dotnet", "Juego en C#/.NET: enteros y decimales de 4 bytes. REX busca solo esos.", basicos(), vec![Entero, Decimal, DecimalDoble], Molde::Libre),
+        "lua" => ("lua", "Juego en Lua: casi todo son decimales dobles. REX busca solo esos.", basicos(), vec![DecimalDoble, EnteroGrande], Molde::Libre),
+        "flash" => ("flash", "Juego Flash/AIR o Haxe: enteros o decimales dobles. REX busca solo esos.", basicos(), vec![Entero, DecimalDoble], Molde::Libre),
+        "python" => ("python", "Juego en Python: los enteros pequeños se ven como enteros de 4 bytes. REX busca esos y decimales dobles.", basicos(), vec![Entero, DecimalDoble], Molde::Libre),
+        "java" => ("java", "Juego en Java: enteros y decimales de 4 u 8 bytes.", basicos(), vec![Entero, Decimal, DecimalDoble], Molde::Libre),
+        "nativo" => ("nativo", "Motor 3D nativo: casi todo son enteros o decimales de 4 bytes. REX busca solo esos.", basicos(), vec![Entero, Decimal], Molde::Libre),
         "entero" => ("entero", "Este motor guarda casi todo como enteros: REX busca solo esos.", basicos(), vec![Entero], Molde::Libre),
-        _ => ("otro", "Motor sin paquete propio: REX prueba todas las formas.", basicos(), todas.clone(), Molde::Libre),
+        _ => ("otro", "REX prueba todas las formas de guardar números, sirve con cualquier juego.", basicos(), todas.clone(), Molde::Libre),
     };
-    if familia != "renpy" && familia != "unity" {
+    if !matches!(familia, "renpy" | "unity" | "tyrano") {
         trucos.push(guiado("✏", "Otro número", "Otro"));
     }
     Paquete { familia, resumen, trucos, formas, molde }
@@ -141,5 +192,15 @@ mod pruebas {
         assert_eq!(paquete("Ren'Py").familia, "renpy");
         assert_eq!(paquete("AliceSoft (System 4)").formas, vec![Codif::Entero]);
         assert_eq!(paquete("Desconocido").formas.len(), Codif::TODAS.len());
+        // motores de SteamDB y novelas visuales ya tienen familia
+        for (m, f) in [
+            ("TyranoScript", "tyrano"), ("NW.js / Electron", "rpgmv"), ("Love2D", "lua"), ("Artemis", "lua"), ("MonoGame", "dotnet"), ("XNA", "dotnet"),
+            ("Construct", "html5"), ("Adobe AIR", "flash"), ("PyGame", "python"), ("KiriKiri", "entero"), ("SRPG Studio", "entero"),
+            ("RAGE (Rockstar) · GTA V", "nativo"), ("Source2", "nativo"), ("RE Engine", "nativo"), ("CryEngine", "nativo"), ("RPG Maker 2000/2003", "entero"), ("RPGMaker", "otro"),
+        ] {
+            assert_eq!(familia(m), f, "{m}");
+        }
+        assert!(aviso("Unity (Mono)", &["EasyAntiCheat".into()]).contains("EasyAntiCheat"));
+        assert!(aviso("Godot", &[]).is_empty());
     }
 }
