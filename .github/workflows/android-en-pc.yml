@@ -1,0 +1,28 @@
+# Prueba de verdad de «Juegos de Android en el PC»: arranca el Android que instala REX.
+# Firmado: CAZU
+name: Android en el PC (prueba)
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/android-en-pc.yml", "src-tauri/src/apk_pc*", "src-tauri/pruebas/android/**"]
+  workflow_dispatch: {}
+jobs:
+  sondeo:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          B=https://dl.google.com/android/repository
+          curl -sfO $B/repository2-3.xml; curl -sf -o gp.xml $B/sys-img/google_apis_playstore/sys-img2-3.xml; curl -sf -o ga.xml $B/sys-img/google_apis/sys-img2-3.xml
+          cat > /tmp/l.py <<'P'
+          import re,sys
+          for f,pat in (("repository2-3.xml",r'^(emulator|platform-tools)$'),("gp.xml",r'x86_64'),("ga.xml",r'x86_64')):
+              t=open(f).read()
+              for m in re.finditer(r'<remotePackage path="([^"]+)">(.*?)</remotePackage>',t,re.S):
+                  if not re.search(pat,m[1]): continue
+                  print(f,m[1],re.findall(r'<(major|minor|micro)>(\d+)',m[2])[:3],re.findall(r'channelRef ref="([^"]+)',m[2]),re.findall(r'uses-license ref="([^"]+)',m[2]))
+                  for a in re.findall(r'<archive>(.*?)</archive>',m[2],re.S): print('   ',re.findall(r'<(size|url|host-os|host-arch)>([^<]+)',a),re.findall(r'<checksum[^>]*>[^<]+',a))
+          t=open("repository2-3.xml").read(); print(t[:600]); print(re.search(r'<license id="android-sdk-license".*?</license>',t,re.S)[0][:900])
+          P
+          python3 /tmp/l.py
