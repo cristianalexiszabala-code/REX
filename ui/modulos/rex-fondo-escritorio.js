@@ -16,7 +16,7 @@
     media: ["Equilibrado", "Hasta 15 %", { escala: 1, fps: 24, tope_gpu: 15 }],
     alta: ["Más fluido", "Hasta 30 %", { escala: 1, fps: 60, tope_gpu: 30 }],
   };
-  const TIEMPO = { h1: ["1 hora", 3600], h4: ["4 horas", 14400], apagar: ["Hasta que apague el PC", 0], siempre: ["Siempre", 0] };
+  const TIEMPO = { h1: ["1 hora", 3600], h4: ["4 horas", 14400], apagar: ["Hasta apagarlo", 0], siempre: ["Siempre", 0] };
 
   const css = document.createElement("style");
   css.textContent = `
@@ -35,6 +35,7 @@
 .rfe-fondos span{display:block;padding:5px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rfe-ya{padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius-sm,10px);font-size:14px;line-height:1.5}
 .rfe-ya small{display:block;color:var(--muted);font-size:12.5px}
+.rfe-cas{display:flex;flex-wrap:wrap;gap:0 22px}
 .rfe [hidden]{display:none!important}`;
   document.head.appendChild(css);
 
@@ -95,7 +96,7 @@
       <h4>${esc(tr("Por cuánto tiempo"))}</h4>
       ${opciones("tiempo", TIEMPO, o.tiempo)}
       <p class="siempre" style="margin:8px 0 0;font-size:12.5px">${esc(tr("«Siempre» lo abre al encender el PC. Lo quitas aquí o con clic en su icono junto al reloj."))}</p>
-      <div class="solo-vivo">
+      <div class="solo-vivo rfe-cas">
         <label class="rxd-cas"><input type="checkbox" name="raton"${o.raton ? " checked" : ""}> ${esc(tr("Que se mueva con el ratón"))}</label>
         <label class="rxd-cas"><input type="checkbox" name="bateria"${o.bateria ? " checked" : ""}> ${esc(tr("Pararlo cuando el portátil esté sin cargador"))}</label>
       </div>

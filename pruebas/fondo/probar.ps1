@@ -5,12 +5,16 @@ $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $sal | Out-Null
 $exe = (Resolve-Path $exe).Path; $configs = (Resolve-Path $configs).Path; $sal = (Resolve-Path $sal).Path
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type -Namespace X -Name U -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string n); [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n); [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, int[] r); [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr h); [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr h, IntPtr d); [DllImport("gdi32.dll")] public static extern bool BitBlt(IntPtr d, int x, int y, int w, int h, IntPtr s, int a, int b, uint r);'
 $fallos = @(); $tabla = @()
 function Falla($t) { Write-Host "FALLA: $t"; $script:fallos += $t }
 function Foto($n) {
   $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
   $b = New-Object System.Drawing.Bitmap $r.Width, $r.Height
-  [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size, [System.Drawing.CopyPixelOperation]'SourceCopy, CaptureBlt')
+  # Con CAPTUREBLT (0x40CC0020): sin él pueden faltar las ventanas por capas, como la del fondo.
+  $g = [System.Drawing.Graphics]::FromImage($b); $m = $g.GetHdc(); $s = [X.U]::GetDC(0)
+  [X.U]::BitBlt($m, 0, 0, $r.Width, $r.Height, $s, 0, 0, 0x40CC0020) | Out-Null
+  [X.U]::ReleaseDC(0, $s) | Out-Null; $g.ReleaseHdc($m)
   if ($n) {
     $b.Save("$sal\$n.png")
     # Miniatura en el registro, para revisarla sin bajar nada.
@@ -43,7 +47,7 @@ $antes = Foto 'antes'
 Copy-Item -Recurse $configs "$sal\cfg"
 
 foreach ($d in Get-ChildItem "$sal\cfg" -Directory) {
-  $n = $d.Name; Poner $d.FullName; Start-Sleep 8
+  $n = $d.Name; Poner $d.FullName; Start-Sleep 5
   $e = Estado $d.FullName
   if (!$e) { Falla "$n no arrancó: $(Get-Content "$($d.FullName)\error.txt" -Raw -ErrorAction Ignore)"; continue }
   $dif = Dif $antes (Foto $n)
@@ -52,7 +56,6 @@ foreach ($d in Get-ChildItem "$sal\cfg" -Directory) {
 }
 $gpu = $e.gpu
 # Árbol del escritorio, para entender un fallo.
-Add-Type -Namespace X -Name U -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string n); [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n); [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, int[] r);'
 foreach ($c in 'Progman', 'WorkerW') { $h = [X.U]::FindWindowEx(0, 0, $c, $null); while ($h -ne 0) {
   $l = @(, @($h, '')); $k = [X.U]::FindWindowEx($h, 0, $null, $null); while ($k -ne 0) { $l += , @($k, '  '); $k = [X.U]::FindWindowEx($h, $k, $null, $null) }
   foreach ($x in $l) { $s = New-Object Text.StringBuilder 64; [X.U]::GetClassName($x[0], $s, 64) | Out-Null; $r = New-Object int[] 4; [X.U]::GetWindowRect($x[0], $r) | Out-Null
