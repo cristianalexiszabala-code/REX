@@ -165,7 +165,22 @@ fn revisar_amd(e: &Equipo) -> Vec<Extra> {
     } else {
         Ok(())
     };
-    vec![
+    let integrada = g.iter().any(|x| !x.dedicada);
+    let mut v = vec![
+        ext("amd_boost", "Radeon Boost",
+            "Mientras mueves la cámara rápido, el controlador baja un poco la resolución y la sube al quedarte quieto. Gana de 10 a 30 % de FPS en movimiento, pero solo en los juegos que AMD tiene en su lista (unos 70, como Cyberpunk, Fortnite o Call of Duty); en los demás no hace nada. Se quita al cerrar el juego.",
+            g.iter().any(|x| x.boost),
+            format!("{nombres}."), "Tu gráfica AMD no tiene Radeon Boost."),
+        ext("amd_afmf", "AMD Fluid Motion Frames (cuadros extra)",
+            "El controlador inventa un cuadro entre cada dos: el juego se ve casi el doble de fluido. No hace que el juego responda más rápido (añade un poco de retraso) y funciona mejor si el juego ya pasa de 50 FPS; con menos de 30 se notan fallos en la imagen. Si marcas también el límite de FPS, el juego se topa a la mitad de tu pantalla. Se quita al cerrar el juego.",
+            g.iter().any(|x| x.afmf),
+            "Tu controlador lo tiene. Es lo que más se nota en una gráfica integrada.".into(),
+            "Tu gráfica o tu controlador no tienen Fluid Motion Frames (pide Radeon RX 6000 o 700M en adelante y el controlador al día)."),
+        ext("amd_rsr", "Radeon Super Resolution",
+            "Reescalado del controlador: si pones el juego en pantalla completa con una resolución más baja (por ejemplo 1600×900 en una pantalla de 1080p), el controlador lo agranda con nitidez. Gana de 30 a 70 % de FPS a cambio de una imagen un poco más suave. No sirve en ventana: para eso está Magpie. Se quita al cerrar el juego.",
+            g.iter().any(|x| x.rsr),
+            "Tu controlador lo tiene. Baja la resolución dentro del juego para que actúe.".into(),
+            "Tu gráfica o tu controlador no tienen Radeon Super Resolution."),
         ext("amd_fps", "Límite de FPS de AMD",
             "Topa los FPS justo debajo de la tasa de tu pantalla (ej. 141 en 144 Hz). Menos calor y menos tirones. Se quita al cerrar el juego.",
             g.iter().any(|x| x.limitador_fps || x.chill),
@@ -187,7 +202,16 @@ fn revisar_amd(e: &Equipo) -> Vec<Extra> {
                 "Sube un 5 % el reloj y la potencia de la gráfica mientras juegas.", false, String::new(), m),
             (Ok(()), None) => unreachable!("oc_motivo es Err si no hay Radeon dedicada"),
         },
-    ]
+    ];
+    if integrada {
+        // Solo consejo: cambiar la memoria de la integrada pide reiniciar, y la regla es
+        // que todo vuelva a como estaba al cerrar el juego.
+        v.push(ext("amd_vgm", "Más memoria para la gráfica integrada",
+            "Darle más RAM a la gráfica integrada ayuda en juegos que piden mucha memoria de video.",
+            false, String::new(),
+            "REX no lo cambia solo porque pide reiniciar el PC. Si quieres, hazlo tú: AMD Software › Rendimiento › Ajuste › Memoria gráfica variable (si aparece), o en la BIOS (UMA Frame Buffer). Con 16 GB de RAM, 4 GB para la gráfica es un buen punto."));
+    }
+    v
 }
 
 

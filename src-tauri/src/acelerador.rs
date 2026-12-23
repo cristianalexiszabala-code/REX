@@ -373,10 +373,19 @@ pub async fn juego_lanzar(
     let extras = extras.unwrap_or_default();
     let marcado = |x: &str| extras.iter().any(|e| e == x);
     let amd = crate::potencia::amd::OpcionesAmd {
-        limitar_fps: marcado("amd_fps").then(crate::potencia::amd::fps_para_pantalla),
+        limitar_fps: marcado("amd_fps").then(|| {
+            if marcado("amd_afmf") {
+                crate::potencia::amd::fps_para_pantalla_afmf()
+            } else {
+                crate::potencia::amd::fps_para_pantalla()
+            }
+        }),
         anti_lag: marcado("amd_antilag"),
         undervolt: marcado("amd_uv"),
         overclock: marcado("amd_oc"),
+        boost: marcado("amd_boost"),
+        afmf: marcado("amd_afmf"),
+        rsr: marcado("amd_rsr"),
     };
     let f = Fondo { exes: fondo, forzar: forzar.unwrap_or(false), oc: marcado("oc"), nucleos: marcado("nucleos"), amd };
     lanzar_con(app, id, true, f).await
@@ -488,7 +497,13 @@ async fn lanzar(
     let nucleos = perfil == "potencia" && cerrar_fondo.nucleos;
     let amd_op = cerrar_fondo.amd.clone();
     let amd_quiere = perfil == "potencia"
-        && (amd_op.limitar_fps.is_some() || amd_op.anti_lag || amd_op.undervolt || amd_op.overclock);
+        && (amd_op.limitar_fps.is_some()
+            || amd_op.anti_lag
+            || amd_op.undervolt
+            || amd_op.overclock
+            || amd_op.boost
+            || amd_op.afmf
+            || amd_op.rsr);
     let cambio = if es_maximo { subir_a_maximo(&app) } else { None };
     let en_maximo = cambio.is_some();
     if es_maximo {
