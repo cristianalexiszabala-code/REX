@@ -78,6 +78,7 @@
   const oyentes = new Set();
   let tGuardar = 0;
   function cambio() { clearTimeout(tGuardar); tGuardar = setTimeout(() => con?.guardar(), 400); oyentes.forEach(f => f()); }
+  root.addEventListener?.("pagehide", () => { if (tGuardar) con?.guardar(); }); // cerrar REX justo después de ganar algo no lo pierde
   const VACIO = () => ({ h: 0, cajas: { comun: 0, rara: 0, epica: 0 }, abiertas: 0, sinEpico: 0, tengo: {}, carino: {}, casa: {}, act: {}, dia: null, racha: { n: 0, mejor: 0, ult: "", com: "", pagada: 0 },
     huevo: { min: 0, n: 0 }, jefe: null, reto: null, cromos: {}, titulo: "", gorro: "", miGorro: null, pintura: {}, brillos: {}, cobrados: {} });
   /** Estado del perfil activo, con el día, la semana y el mes al corriente. */
@@ -297,6 +298,7 @@
       if (cat) { const i = cat.ops.findIndex(x => x[0] === k); if (si && i < 0) cat.ops.push([k, o.nombre]); if (!si && i >= 0) cat.ops.splice(i, 1); }
       if (sel) { const op = sel.querySelector(`option[value="${k}"]`); if (si && !op) sel.append(new Option("🎁 " + o.nombre, k)); if (!si && op) op.remove(); }
     }
+    if (sel && [...sel.options].some(x => x.value === personaje())) sel.value = personaje();
   }
   /** Al entrar o cambiar de perfil. */
   function entrar() {

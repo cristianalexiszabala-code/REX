@@ -39,7 +39,8 @@
     }
     if (t === "masc") return mascota(a, b || "quieto", .1, e / 50);
     if (t === "casa") return D.lienzo(72, 76, e / 76, g => { g.translate(36, 72); D.fachada(a, { oro: P.nivelCarino(a) >= 5 }); });
-    if (t === "caja") return D.lienzo(56, 52, e / 56, g => { g.translate(28, 48); D.cajaPremio(a, +b || 0); });
+    if (t === "caja" && b) return D.lienzo(96, 84, e / 96, g => { g.translate(48, 80); D.cajaPremio(a, +b); }); // abierta: la tapa necesita aire
+    if (t === "caja") return D.lienzo(56, 52, e / 56, g => { g.translate(28, 48); D.cajaPremio(a); });
     if (t === "jefe") { const c = D.jefe(a, .25, 1.5); c.style.imageRendering = "pixelated"; return c; }
     if (t === "huevo") return D.lienzo(46, 50, e / 50, g => { g.translate(23, 45); D.huevo(+a); });
     if (t === "gorro") { const g = root.RexCompanero.dibujoGorro(a); if (g) g.style.imageRendering = "pixelated"; return g; }
@@ -159,7 +160,7 @@
       b.ondblclick = voltear; b.oncontextmenu = ev => { ev.preventDefault(); quitar(); };
       let tTecla = 0; b.onkeydown = ev => {
         const m = { ArrowLeft: [-3, 0], ArrowRight: [3, 0], ArrowUp: [0, -3], ArrowDown: [0, 3] }[ev.key];
-        if (m) { ev.preventDefault(); q.x += m[0]; q.y += m[1]; coloca(); clearTimeout(tTecla); tTecla = setTimeout(cambio, 600); } else if (ev.key.toLowerCase() === "f") voltear(); else if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); quitar(); s.focus(); }
+        if (m) { ev.preventDefault(); q.x += m[0]; q.y += m[1]; coloca(); guardar(); clearTimeout(tTecla); tTecla = setTimeout(() => P.evento("decorar", 1), 600); } else if (ev.key.toLowerCase() === "f") voltear(); else if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); quitar(); s.focus(); }
       };
     }
     vive(s, k, g, e, pon);
@@ -231,7 +232,7 @@
     v.innerHTML = `<div class="cas-abre">${dib("caja|" + tipo, 200, 186, "tiembla")}</div><div class="cas-rul" hidden><div class="cas-cinta">${cartas.map(carta).join("")}</div><b class="cas-aguja"></b></div><button class="boton sec" data-saltar>${esc(tr("Saltar"))}</button>`;
     vestir(v); const saltar = v.querySelector("[data-saltar]"); saltar.focus(); saltar.onclick = revelar; root.RexSonidos?.abrir();
     setTimeout(() => {
-      if (fin) return; const a = $(".cas-abre", v), z = $(".cas-rul", v), cinta = $(".cas-cinta", v); a.innerHTML = dib(`caja|${tipo}|1`, 200, 186); vestir(a); z.hidden = false; v.classList.add("gira");
+      if (fin) return; const a = $(".cas-abre", v), z = $(".cas-rul", v), cinta = $(".cas-cinta", v); a.innerHTML = dib(`caja|${tipo}|1`, 343, 300, "abierta"); vestir(a); z.hidden = false; v.classList.add("gira");
       const paso = cinta.children[1].offsetLeft - cinta.children[0].offsetLeft, final = cinta.children[34].offsetLeft + cinta.children[34].offsetWidth / 2 - z.clientWidth / 2 + (Math.random() - .5) * paso * .6, t0 = performance.now(), dura = 5200; let ult = -1;
       tick = requestAnimationFrame(function f(t) {
         const u = Math.min(1, (t - t0) / dura), x = final * (1 - Math.pow(1 - u, 4)); cinta.style.transform = `translateX(${-x}px)`; const n = Math.floor((x + z.clientWidth / 2) / paso); if (n !== ult) { ult = n; root.RexSonidos?.hover(); }
@@ -245,7 +246,7 @@
     const e = P.estado(), r = P.racha(), j = P.JEFES.find(x => x.id === e.jefe.id), listo = e.huevo.min >= P.HUEVO, rt = e.reto, hechas = e.dia.mis.filter(m => m.n >= P.mision(m.id)?.meta).length;
     const dias = Array.from({ length: 14 }, (_, i) => i + 1 + Math.floor(Math.max(0, r.n - 1) / 14) * 14);
     const faltan = (7 - (new Date().getDay() + 6) % 7);
-    c.innerHTML = `<div class="tarjeta cas-hoy"><h2>${esc(tr("Misiones de hoy"))} <small>${hechas} / ${e.dia.mis.length}</small></h2>${e.dia.mis.map(m => { const x = P.mision(m.id); if (!x) return ""; const ok = m.n >= x.meta; return `<div class="cas-mis ${ok ? "ok" : ""}"><b>${ok ? "✓" : ""}</b><div><span>${esc(tr(x.t))}</span>${barra(m.n, x.meta, `${num(m.n)} / ${num(x.meta)}`)}</div><em>${ok ? esc(tr("Ganado")) : `15 ${HUELLA}`}</em></div>`; }).join("")}
+    c.innerHTML = `<div class="tarjeta cas-hoy"><h2>${esc(tr("Misiones de hoy"))} <small>${hechas} / ${e.dia.mis.length}</small></h2>${e.dia.mis.map(m => { const x = P.mision(m.id); if (!x) return ""; const ok = m.n >= x.meta; return `<div class="cas-mis ${ok ? "ok" : ""}"><b>${ok ? "✓" : ""}</b><div><span>${esc(tr(x.t))}</span>${barra(m.n, x.meta, `${num(Math.min(m.n, x.meta))} / ${num(x.meta)}`)}</div><em>${ok ? esc(tr("Ganado")) : `15 ${HUELLA}`}</em></div>`; }).join("")}
         <p class="cas-extra">${dib("caja|comun", 30)} ${esc(tr(e.dia.todas ? "Cumpliste las tres: ganaste una caja común." : "Cumple las tres y gana una caja común. Mañana hay otras."))}</p></div>
       <div class="tarjeta cas-jefe"><h2>${esc(tr("Jefe de la semana"))}</h2><div class="cas-jf ${e.jefe.hp <= 0 ? "ko" : ""}">${dib("jefe|" + j.id, 150)}<div><b>${esc(tr(j.nombre))}</b><p>«${esc(tr(e.jefe.hp > 0 ? j.dice : "Me rindo… hasta la próxima."))}»</p>
         <div class="cas-vida"><i style="width:${e.jefe.hp / e.jefe.max * 100}%"></i></div><small>${num(Math.ceil(e.jefe.hp))} / ${num(e.jefe.max)} ${esc(tr("de vida"))}</small>
@@ -272,7 +273,7 @@
   /* ================= ÁLBUM ================= */
   function vAlbum(c) {
     const l = P.cromos();
-    c.innerHTML = l.length ? `<div class="cas-album">${l.map((x, i) => { const m = root.RexAvance?.de?.(x.id)?.medidas?.[0], p = m ? Math.floor(m.hechas / m.total * 100) : null, b = p >= 100 ? "arco" : p >= 75 || x.min >= 3000 ? "oro" : p >= 40 || x.min >= 900 ? "plata" : "base"; return `<article class="cas-cromo b-${b}" tabindex="0" data-no-traducir><div class="cas-tapa" style="${x.juego && typeof tapa === "function" ? esc(tapa(x.juego)) : "background:linear-gradient(150deg,#6a4bd1,#e85aa8)"}">${x.juego?.portada ? "" : `<b>${esc((x.nombre || "?").slice(0, 2).toUpperCase())}</b>`}</div><i class="cas-bri"></i><footer><b>${esc(x.nombre)}</b><small>${(x.min / 60).toFixed(1)} h${p == null ? "" : ` · ${p} %`}</small><em>N.º ${l.length - i}</em></footer></article>`; }).join("")}</div>` // eslint-disable-line no-undef
+    c.innerHTML = l.length ? `<p class="ayuda cas-guia">${esc(tr("Cada juego terminado es un cromo. El marco mejora con las horas y con lo que completes: plata, oro y arcoíris."))}</p><div class="cas-album">${l.map((x, i) => { const m = root.RexAvance?.de?.(x.id)?.medidas?.[0], p = m ? Math.floor(m.hechas / m.total * 100) : null, b = p >= 100 ? "arco" : p >= 75 || x.min >= 3000 ? "oro" : p >= 40 || x.min >= 900 ? "plata" : "base"; return `<article class="cas-cromo b-${b}" tabindex="0" data-no-traducir><div class="cas-tapa" style="${x.juego && typeof tapa === "function" ? esc(tapa(x.juego)) : "background:linear-gradient(150deg,#6a4bd1,#e85aa8)"}">${x.juego?.portada ? "" : `<b>${esc((x.nombre || "?").slice(0, 2).toUpperCase())}</b>`}</div><i class="cas-bri"></i><footer><b>${esc(x.nombre)}</b><small>${(x.min / 60).toFixed(1)} h${p == null ? "" : ` · ${p} %`}</small><em>N.º ${l.length - i}</em></footer></article>`; }).join("")}</div>` // eslint-disable-line no-undef
       : `<div class="tarjeta cas-vacio">${dib("caja|comun", 110)}<h2>${esc(tr("Tu álbum está esperando"))}</h2><p class="ayuda">${esc(tr("Marca un juego como terminado en su página y se vuelve un cromo con tus horas. Cada cromo nuevo da 40 huellas."))}</p><button class="boton" data-j>${esc(tr("Ver mis juegos"))}</button></div>`;
     const b = $("[data-j]", c); c.onclick = b ? e => e.target.closest("[data-j]") && root.ir("biblioteca") : null;
     if (!quieto()) $$(".cas-cromo", c).forEach(k => { k.onpointermove = e => { const r = k.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height; k.style.setProperty("--x", x * 100 + "%"); k.style.setProperty("--y", y * 100 + "%"); k.style.transform = `perspective(700px) rotateY(${(x - .5) * 18}deg) rotateX(${(.5 - y) * 18}deg)`; }; k.onpointerleave = () => { k.style.transform = ""; }; });

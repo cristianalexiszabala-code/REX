@@ -104,3 +104,6 @@ body.en-casita .rexm-capa { visibility: hidden; }
 @media (max-width: 760px) { .cas-cajas { grid-template-columns: 1fr; } }
 .sin-anim :is(.bota canvas, .cas-jf .cas-dib, .cas-huevo .listo, .cobra .cas-med, .cas-rayos) { animation: none; }
 @media (prefers-reduced-motion: reduce) { :is(.bota canvas, .cas-jf .cas-dib, .cas-huevo .listo, .cobra .cas-med, .cas-rayos, .cas-gana) { animation: none !important; } }
+.cas-pil b { margin-left: 5px; } .cas-guia { margin: 0 2px 14px; text-shadow: 0 1px 6px rgba(0, 0, 0, .7); } #casita .tarjeta > .ayuda + .cas-chips, .cas-dias + small, .cas-dias + p { margin-top: 10px; }
+.cas-abre .abierta { margin-top: -114px; }
+[data-theme="suave"]:has(#fondo:not([style*="none"])) #casita :is(.cas-quien > b, .cas-nota, .cas-guia) { color: #f6f0fa; text-shadow: 0 1px 6px #0008; }

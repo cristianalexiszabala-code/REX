@@ -287,7 +287,8 @@ const CSS = `
 .rxp-x{position:absolute;top:14px;right:14px;width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:inherit;font-size:20px;cursor:pointer}
 .rxp-aviso{font-size:13px;opacity:.65;margin-top:10px}
 @media(max-width:720px){.rxp-centro{grid-template-columns:1fr}.rxp-lista{border-right:0;border-bottom:1px solid rgba(255,255,255,.1);max-height:220px}}
-.rxp-toasts{position:fixed;right:18px;bottom:18px;z-index:90;display:flex;flex-direction:column;gap:10px;align-items:flex-end;pointer-events:none;font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;color:#f5f1ff}
+.rxp-toasts{position:fixed;right:18px;top:74px;z-index:90;display:flex;flex-direction:column;gap:10px;align-items:flex-end;pointer-events:none;font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;color:#f5f1ff}
+body[data-avisos="arriba-der"] .rxp-toasts{top:auto;bottom:18px}
 .rxp-toast{display:flex;gap:12px;align-items:center;max-width:380px;padding:12px 16px;border-radius:16px;background:rgba(16,11,26,.75);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.14);box-shadow:0 14px 40px rgba(0,0,0,.4);animation:rxpToast .45s cubic-bezier(.2,.8,.2,1) both}
 .rxp-toast i{width:10px;height:10px;border-radius:50%;flex:none;background:var(--t);box-shadow:0 0 12px var(--t)}
 .rxp-toast.logro{border-color:rgba(255,215,120,.5);background:linear-gradient(110deg,rgba(40,28,8,.85),rgba(16,11,26,.85) 40%,rgba(60,40,10,.85) 50%,rgba(16,11,26,.85) 60%);background-size:300% 100%;animation:rxpToast .45s cubic-bezier(.2,.8,.2,1) both,rxpBrillo 2.4s .4s ease-in-out 2}
