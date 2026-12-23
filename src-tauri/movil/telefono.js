@@ -129,13 +129,17 @@
       const mia = await inv("plugin:app|version");
       // Varias versiones, no solo «latest»: recién publicada, una versión pasa unos minutos sin el APK
       // (GitHub lo está armando) y antes eso hacía decir «Tienes la última versión» aunque hubiera otra más nueva con APK.
-      const r = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=5`, { headers: { Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(8000) });
-      if (!r.ok) throw r.status;
+      // Desde Rust (más tiempo y plan B por github.com): el fetch de aquí daba «time out» en algunos teléfonos.
+      const datos = await inv("actualizacion_releases").catch(async e1 => {
+        const r = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=5`, { headers: { Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(15000) }).catch(() => { throw e1; });
+        if (!r.ok) throw r.status;
+        return r.json();
+      });
       localStorage.setItem("rex.act.ultima", Date.now()); // solo si GitHub respondió
       // iPhone: no se instala desde aquí (se re-firma con Sideloadly/AltStore); se abre la página de la versión.
       const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
       const tipo = ios ? /\.ipa$/i : /\.apk$/i;
-      const lista = (await r.json()).filter(x => !x.draft && !x.prerelease);
+      const lista = (datos || []).filter(x => !x.draft && !x.prerelease);
       const rel = lista.find(x => (x.assets || []).some(a => tipo.test(a.name))) || {};
       const armando = lista[0] && lista[0] !== rel && masNueva(lista[0].tag_name, mia) ? lista[0].tag_name : "";
       const apk = (rel.assets || []).find(a => tipo.test(a.name));
@@ -155,7 +159,7 @@
           .catch(e => aviso(`No pude abrir el navegador (${e}). Entra a github.com/cristianalexiszabala-code/REX/releases`, true)); };
       if (aMano) t.scrollIntoView({ behavior: "smooth", block: "center" });
       $("#btnActLuego").onclick = () => { localStorage.setItem("rex.act.luego", rel.tag_name); t.hidden = true; };
-    } catch (e) { if (aMano) aviso(`No pude revisar si hay versión nueva (${typeof e === "number" ? "GitHub respondió " + e : "¿hay internet?"}).`, true); }
+    } catch (e) { if (aMano) aviso(`No pude revisar si hay versión nueva (${typeof e === "number" ? "GitHub respondió " + e : String(e).slice(0, 160) || "¿hay internet?"}).`, true); }
     finally { btn.disabled = false; }
   }
   R.buscarActualizacion = () => buscarActualizacion(true);

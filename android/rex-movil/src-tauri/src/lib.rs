@@ -14,6 +14,7 @@ pub mod enlace;
 #[path = "../../../../src-tauri/src/intercambio.rs"]
 pub mod intercambio;
 pub mod juegos;
+mod actualizar;
 mod red;
 pub mod partidas_web;
 pub mod renpy;
@@ -43,6 +44,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             red::buscar_pc,
+            actualizar::actualizacion_releases,
             abrir::abrir_app,
             apk::apk_lista,
             apk::apk_abrir,
