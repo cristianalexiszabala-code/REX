@@ -1,0 +1,330 @@
+" + m.group(0) + "
+n".join(lines) + "n
+empty
+#fffc
+vertical
+#aaac
+hide
+#000
+quick_button_text
+_finaleimage
+We've already seen how to define a Character in Ren'Py. But I want to go into a bit more detail as to what a Character is.
+Here are couple of additional characters.
+Each statement creates a Character object, and gives it a single argument, a name. If the name is None, no name is displayed.
+This can be followed by named arguments that set properties of the character. A named argument is a property name, an equals sign, and a value.
+Multiple arguments should be separated with commas, like they are here. Let's see those characters in action.
+I can shout!
+And I can speak in a whisper.
+This example shows how the name Character is a bit of a misnomer. Here, we have multiple Characters in use, but you see it as me speaking.
+It's best to think of a Character as repesenting a name and style, rather than a single person.
+There are a lot of properties that can be given to Characters, most of them prefixed styles.
+If you leave a prefix out, the style customizes the name of the speaker.
+There are quite a few different properties that can be set this way. Here are some of the most useful.
+The window_background property sets the image that's used for the background of the textbox, which should be the same size as the default in gui/textbox.png.
+If it's set to None, the textbox has no background window.
+The who_color and what_color properties set the color of the character's name and dialogue text, respectively.
+The colors are strings containing rgb hex codes, the same sort of colors understood by a web browser.
+Similarly, the who_font and what_font properties set the font used by the different kinds of text.
+Setting the who_bold, what_italic, and what_size properties makes the name bold, and the dialogue text italic at a size of 20 pixels.
+Of course, the what_bold, who_italic and who_size properties also exist, even if they're not used here.
+The what_outlines property puts an outline around the text.
+It's a little complicated since it takes a list with a tuple in it, with the tuple being four things in parenthesis, and the list the square brackets around them.
+The first number is the size of the outline, in pixels. That's followed by a string giving the hex-code of the color of the outline, and the x and y offsets.
+When the outline size is 0 and the offsets are given, what_outlines can also act as a drop-shadow behind the text.
+The what_xalign and what_textalign properties control the alignment of text, with 0.0 being left, 0.5 being center, and 1.0 being right.
+The what_xalign property controls where all the text itself is placed within the textbox, while what_textalign controls where rows of text are placed relative to each other.
+Generally you'll want to to set them both what_xalign and what_textalign to the same value.
+Setting what_layout to 'subtitle' puts Ren'Py in subtitle mode, which tries to even out the length of every line of text in a block.
+These properties can be combined to achieve many different effects.
+This example hides the background and shows dialogue centered and outlined, as if the game is being subtitled.
+There are two interesting non-style properties, what_prefix and what_suffix. These can put text at the start and end of a line of dialogue.
+By using kind, you can copy properties from one character to another, changing only what you need to.
+Like this! Finally I get some more dialogue around here.
+The last thing you have to know is that there's a special character, narrator, that speaks narration. Got it?
+I think I do.
+logo base
+Ren'Py has the concept of a displayable, which is something like an image that can be shown and hidden.
+The image statement is used to give an image name to a displayable. The easy way is to simply give an image filename.
+But that's not the only thing that an image can refer to. When the string doesn't have a dot in it, Ren'Py interprets that as a reference to a second image.
+The string can also contain a color code, consisting of hexadecimal digits, just like the colors used by web browsers.
+Three or six digit colors are opaque, containing red, green, and blue values. The four and eight digit versions append alpha, allowing translucent colors.
+The Transform displayable takes a displayable and can apply transform properties to it.
+Notice how, since it takes a displayable, it can take another image. In fact, it can take any displayable defined here.
+There's a more complete form of Solid, that can take style properties. This lets us change the size of the Solid, where normally it fills the screen.
+The Text displayable lets Ren'Py treat text as if it was an image.
+This means that we can apply other displayables, like Transform, to Text in the same way we do to images.
+The Composite displayable lets us group multiple displayables together into a single one, from bottom to top.
+Some displayables are often used to customize the Ren'Py interface, with the Frame displayable being one of them. The frame displayable takes another displayable, and the size of the left, top, right, and bottom borders.
+The Frame displayable expands or shrinks to fit the area available to it. It does this by scaling the center in two dimensions and the sides in one, while keeping the corners the same size.
+A Frame can also tile sections of the displayable supplied to it, rather than scaling.
+Frames might look a little weird in the abstract, but when used with a texture, you can see how we create scalable interface components.
+These are just the simplest displayables, the ones you'll use directly the most often.
+You can even write custom displayables for minigames, if you're proficient at Python. But for many visual novels, these will be all you'll need.
+bg pong field
+You may want to mix Ren'Py with other forms of gameplay. There are a couple of ways to do this.
+The first is with the screen system, which can be used to display data and create button and menu based interfaces.
+Screens will work for many simulation-style games and RPGs.
+That makes it possible to create all kinds of minigames. Would you like to play some pong?
+I win!
+You won! Congratulations.
+Would you like to play again?
+Here's the source code for the minigame. It's very complex, and assumes you understand Python well.
+I won't go over it in detail here. You can read more about it in the Creator-Defined Displayable documentation.
+Minigames can spice up your visual novel, but be careful – not every visual novel player wants to be good at arcade games.
+Part of the reason Ren'Py works well is that it's meant for certain types of games, like visual novels and life simulations.
+The further afield you get from those games, the more you'll find yourself fighting Ren'Py. At some point, it makes sense to consider other engines.
+And that's fine with us. We'll always be here for you when you're making visual novels.
+#c8ffff
+When you create a new project, Ren'Py will automatically create a GUI - a Graphical User Interface - for it.
+It defines the look of both in-game interface, like this text box, and out-of-game interface like the main and game menus.
+The default GUI is meant to be nice enough for a simple project. With a few small changes, it's what you're seeing in this game.
+The GUI is also meant to be easy for an intermediate creator to customize. Customizing the GUI consists of changing the image files in the gui directory, and changing variables in gui.rpy.
+At the same time, even when customized, the default GUI might be too recognizable for an extremely polished game. That's why we've made it easy to totally replace.
+We've put an extensive guide to customizing the GUI on the Ren'Py website. So if you want to learn more, visit the GUI customization guide.
+Ren'Py has a powerful style system that controls what displayables look like.
+While the default GUI uses variables to provide styles with sensible defaults, if you're replacing the GUI or creating your own screens, you'll need to learn about styles yourself.
+What would you like to know about styles?
+Styles let a displayable look different from game to game, or even inside the same game.
+Both of these buttons use the same displayables. But since different styles have been applied, the buttons look different from each other.
+Styles are a combination of information from four different places.
+my_text
+#c0ffc0
+The first place Ren'Py can get style information from is part of a screen. Each displayable created by a screen can take a style name and style properties.
+#c04040
+#ff0000
+When a screen displayable contains text, style properties prefixed with text_ apply to that text.
+The next is as part of a displayable created in an image statement. Style properties are just arguments to the displayable.
+Style properties can also be given as arguments when defining a character.
+Arguments beginning with who_ are style properties applied to the character's name, while those beginning with what_ are applied to the character's dialogue.
+Style properties that don't have a prefix are also applied to the character's name.
+#c0c0ff
+A style property can inherit from a parent. If a style property is not given in a style, it comes from the parent of that style.
+For example, blue_text inherits from text, which in turn inherits from default. The default style defines all properties, so it doesn't inherit from anything.
+The parent can be explicitly changed by giving the style statement an 'is' clause. In this case, we're explictly setting the style to the parent of text.
+Each displayable has a default style name. By default, it's usually the lower-case displayable name, like 'text' for Text, or 'button' for buttons.
+For example, a text displayable with a style_prefix of 'help' will be given the style 'help_text'.
+Lastly, when a displayable is a button, or inside a button, it can take style prefixes.
+The prefixes idle_, hover_, and insensitive_ are used when the button is unfocused, focused, and unfocusable.
+These can be preceded by selected_ to change how the button looks when it represents a selected value or screen.
+#c0c0c0
+#ffffff
+#303030
+#e0e080
+#ffffc0
+styled
+This screen shows the style prefixes in action. You can click on a button to select it, or click outside to advance.
+Those are the basics of styles. If GUI customization isn't enough for you, styles let you customize just about everything in Ren'Py.
+The first group of style properties that we'll go over are the general style properties. These work with every displayable, or at least many different ones.
+Every displayable takes the position properties, which control where it can be placed on screen. Since I've already mentioned them, I won't repeat them here.
+The xmaximum and ymaximum properties set the maximum width and height of the displayable, respectively. This will cause Ren'Py to shrink things, if possible.
+Sometimes, the shrunken size will be smaller than the size given by xmaximum and ymaximum.
+Similarly, the xminimum and yminimum properties set the minimum width and height. If the displayable is smaller, Ren'Py will try to make it bigger.
+The xsize and ysize properties set the minimum and maximum size to the same value, fixing the size.
+These only works for displayables than can be resized. Some displayables, like images, can't be made bigger or smaller.
+The area property takes a tuple - a parenthesis bounded list of four items. The first two give the position, and the second two the size.
+Finally, the alt property changes the text used by self-voicing for the hearing impaired.
+The text style properties apply to text and input displayables.
+Text displayables can be created implicitly or explicitly. For example, a textbutton creates a text displayable with a style ending in button_text.
+These can also be set in gui.rpy by changing or defining variables with names like gui.button_text_size.
+The bold style property makes the text bold. This can be done using an algorithm, rather than a different version of the font.
+The color property changes the color of the text. It takes hex color codes, just like everything else in Ren'Py.
+The first_indent style property determines how far the first line is indented.
+DejaVuSans-Bold.ttf
+The font style property changes the font the text uses. Ren'Py takes TrueType and OpenType fonts, and you'll have to include the font file as part of your visual novel.
+The size property changes the size of the text.
+The italic property makes the text italic. Again, this is better done with a font, but for short amounts of text Ren'Py can do it for you.
+The justify property makes the text justified, lining all but the last line up on the left and the right side.
+The kerning property kerns the text. When it's negative, characters are closer together. When positive, characters are farther apart.
+The line_leading and line_spacing properties put spacing before each line, and between lines, respectively.
+The outlines property puts outlines around text. This takes a list of tuples, which is a bit complicated.
+But if you ignore the brackets and parenthesis, you have the width of the outline, the color, and then horizontal and vertical offsets.
+The rest_indent property controls the indentation of lines after the first one.
+The underline property underlines the text.
+Those are the most common text style properties, but not the only ones. Here are a few more that you might need in special circumstances.
+By default, text in Ren'Py is antialiased, to smooth the edges. The antialias property can turn that off, and make the text a little more jagged.
+The adjust_spacing property is a very subtle one, that only matters when a player resizes the window. When True, characters will be shifted a bit so the Text has the same relative spacing.
+When False, the text won't jump around as much. But it can be a little wider or narrower based on screen size.
+nobreak
+The layout property has a few special values that control where lines are broken. The 'nobreak' value disables line breaks entirely, making the text wider.
+subtitle
+When the layout property is set to 'subtitle', the line breaking algorithm is changed to try to make all lines even in length, as subtitles usually are.
+The strikethrough property draws a line through the text. It seems pretty unlikely you'd want to use this one.
+The vertical style property places text in a vertical layout. It's meant for Asian languages with special fonts.
+And those are the text style properties. There might be a lot of them, but we want to give you a lot of control over how you present text to your players.
+#0004
+example_button_text
+#404040
+#4040c0
+Next up, we have the window and button style properties. These apply to windows like the text window at the bottom of this screen and frames like the ones we show examples in.
+These properties also apply to buttons, in-game and out-of-game. To Ren'Py, a button is a window you can click.
+We also center the two buttons, using the xalign position property.
+We've also customized the style of the button's text, using this style. It centers the text and makes it change color when hovered.
+Without any padding around the text, the button looks odd. Ren'Py has padding properties that add space inside the button's background.
+More commonly used are the xpadding and ypadding style properties, which add the same padding to the left and right, or the top and bottom, respectively.
+The margin style properties work the same way, except they add space outside the background. The full set exists: left_margin, right_margin, top_margin, bottom_margin, xmargin, and ymargin.
+example
+The size_group style property takes a string. Ren'Py will make sure that all the windows or buttons with the same size_group string are the same size.
+Alternatively, the xfill and yfill style properties make a button take up all available space in the horizontal or vertical directions.
+check_foreground.png
+check_selected_foreground.png
+The foreground property gives a displayable that is placed on top of the contents and background of the window or button.
+One way to use it is to provide extra decorations to a button that's serving as a checkbox. Another would be to use it with a Frame to provide a glossy shine that overlays the button's contents.
+pong_beep.opus
+pong_boop.opus
+There are also a few style properties that only apply to buttons. The hover_sound and activate_sound properties play sound files when a button is focused and activated, respectively.
+Finally, the focus_mask property applies to partially transparent buttons. When it's set to True, only areas of the button that aren't transparent cause a button to focus.
+To demonstrate styles, let me first show two of the images we'll be using. This is the image we're using for parts of the bar that are empty.
+And here's what we use for parts of the bar that are full.
+The left_bar and right_bar style properties, and their hover variants, give displayables for the left and right side of the bar. By default, the value is shown on the left.
+Also by default, both the left and right displayables are rendered at the full width of the bar, and then cropped to the appropriate size.
+We give the bar the ysize property to set how tall it is. We could also give it xsize to choose how wide, but here it's limited by the width of the frame it's in.
+When the bar_invert style property is True, the bar value is displayed on the right side of the bar. The left_bar and right_bar displayables might also need to be swapped.
+The bar_resizing style property causes the bar images to be resized to represent the value, rather than being rendered at full size and cropped.
+bar thumb idle.png
+bar thumb hover.png
+Here, we use it with the base_bar style property, which sets both bar images to the same displayable.
+The left_gutter and right_gutter properties set a gutter on the left or right size of the bar. The gutter is space the bar can't be dragged into, that can be used for borders.
+The bar_vertical style property displays a vertically oriented bar. All of the other properties change names - left_bar becomes top_bar, while right_bar becomes bottom_bar.
+Finally, there's one style we can't show here, and it's unscrollable. It controls what happens when a scrollbar can't be moved at all.
+By default, it's shown. But if unscrollable is 'insensitive', the bar becomes insensitive. If it's 'hide', the bar is hidden, but still takes up space.
+That's it for the bar properties. By using them, a creator can customize bars, scrollbars, and sliders.
+#fff2
+DejaVuSans.ttf
+The hbox displayable is used to lay its children out horizontally. By default, there's no spacing between children, so they run together.
+Similarly, the vbox displayable is used to lay its children out vertically. Both support style properties that control placement.
+To make the size of the box displayable obvious, I'll add a highlight to the box itself, and not the frame containing it.
+Boxes support the xfill and yfill style properties. These properties make a box expand to fill the available space, rather than the space of the largest child.
+The spacing style property takes a value in pixels, and adds that much spacing between each child of the box.
+The first_spacing style property is similar, but it only adds space between the first and second children. This is useful when the first child is a title that needs different spacing.
+The box_reverse style property reverses the order of entries in the box.
+We'll switch back to a horizontal box for our next example.
+The box_wrap style property fills the box with children until it's full, then starts again on the next line.
+Grids bring with them two more style properties. The xspacing and yspacing properties control spacing in the horizontal and vertical directions, respectively.
+Lastly, we have the fixed layout. The fixed layout usually expands to fill all space, and shows its children from back to front.
+But of course, we have some style properties that can change that.
+When the xfit style property is True, the fixed lays out all its children as if it was full size, and then shrinks in width to fit them. The yfit style works the same way, but in height.
+The order_reverse style property changes the order in which the children are shown. Instead of back-to-front, they're displayed front-to-back.
+Sometimes it's hard to figure out what style is being used for a particular displayable. The displayable inspector can help with that.
+To use it, place the mouse over a portion of the Ren'Py user interface, and hit shift+I. That's I for inspector.
+Ren'Py will pop up a list of displayables the mouse is over. Next to each is the name of the style that displayable uses.
+You can click on the name of the style to see where it gets its properties from.
+By default, the inspector only shows interface elements like screens, and not images. Type shift+alt+I if you'd like to see images as well.
+You can try the inspector right now, by hovering this text and hitting shift+I.
+You just clicked to jump to a label.
+Sometimes, when showing text, we'll want to change the way some of the text is displayed.
+For example, we might want to have text that is bold, italic, struckthrough, or underlined.
+That's what text tags are for.
+Text tags are contained in braces, like the  tag above. When a text tag takes a closing tag, the closing tag begins with a slash, like  does.
+We've already seen the b, i, s, and u tags, but there are lot more than those. I'll show you the rest of them.
+The a text tag can link to a website or jump to a label.
+The alpha text tag makes text translucent.
+The color text tag changes the color of the text.
+The cps text tag makes text type itself out slowly, even if slow text is off.
+The cps tag can also be relative to the default speed, doubling or halving it.
+The font tag changes the font, for example to DejaVuSans-Bold.ttf.
+Sometimes, changing to a bold font looks better than using the  tag.
+The k tag changes kerning. It can space the letters of a word closer together or farther apart.
+The size tag changes the size of text. It can make text bigger or smaller, or set it to a fixed size.
+The space tag  adds horizontal space in text.The vspace tag adds vertical space between lines.
+There are a few text tags that only makes sense in dialogue.
+The p tag breaks a paragraph,and waits for the player to click.
+If it is given a number as an argument,it waits that many seconds.
+The w tag also waits for a click, except it doesn't break lines, the way p does.
+The nw tag causes Ren'Py to continue past slow text,
+to the next statement.
+To break a line without pausing,none can write n. ' and " include quotes in the text.
+The interpolation feature takes a variable name in square brackets, and inserts it into text.
+For example, this displays the .
+When the variable name is followed by !q, special characters are quoted. This displays the raw , including the italics tags.
+When the variable name is followed by !t, it is translated to . It could be something else in a different language.
+Finally, certain characters are special. [[, {{, and  need to be doubled if included in text. The %% character should be doubled if used in dialogue.
+spotlight.png
+Ren'Py ships with a large number of built-in transitions, and also includes classes that let you define your own.
+What kind of transitions would you like demonstrated?
+Okay, I can tell you about simple transitions. We call them simple because they don't take much in the way of configuration.
+But don't let that get you down, since they're the transitions you'll probably use the most in a game.
+The 'dissolve' transition is probably the most useful, blending one scene into another.
+The 'Dissolve' function lets you create your own dissolves, taking a different amount of time.
+The 'fade' transition fades to black, and then fades back in to the new scene.
+If you're going to stay at a black screen, you'll probably want to use 'dissolve' rather than 'fade'.
+You can use 'Fade' to define your own fades. By changing the timing and the color faded to, you can use this for special effects, like flashbulbs.
+The 'pixellate' transition pixellates out the old scene, switches to the new scene, and then unpixellates that.
+You can use 'Pixellate' to change the details of the pixellation.
+Motions can also be used as transitions.
+......
+Hey! Pay attention.
+I was about to demonstrate 'vpunch'... well, I guess I just did.
+We can also shake the screen horizontally, with 'hpunch'. These were defined using the 'Move' function.
+There's also the 'move' transition, which is confusingly enough defined using the 'MoveTransition' function.
+The 'move' transition finds images that have changed placement, and slides them to their new place. It's an easy way to get motion in your game.
+That's it for the simple transitions.
+Perhaps the most flexible kind of transition is the ImageDissolve, which lets you use an image to control a dissolve.
+This lets us specify very complex transitions, fairly simply. Let's try some, and then I'll show you how they work.
+There are two ImageDissolve transitions built into Ren'Py.
+The 'blinds' transition opens and closes what looks like vertical blinds.
+The 'squares' transition uses these squares to show things.
+I'm not sure why anyone would want to use it, but it was used in some translated games, so we added it.
+The most interesting transitions aren't in the standard library.
+These ones require an image the size of the screen, and so we couldn't include them as the size of the screen can change from game to game.
+We can hide things with a 'circleirisin'...
+... and show them again with a 'circleirisout'.
+The 'circlewipe' transitions changes screens using a circular wipe effect.
+The 'dream' transition does this weird wavy dissolve, and does it relatively slowly.
+The 'teleport' transition reveals the new scene one line at a time.
+This is the background picture used with the circleirisout transition.
+When we use an ImageDissolve, the white will dissolve in first, followed by progressively darker colors. Let's try it.
+If we give ImageDissolve the 'reverse' parameter, black areas will dissolve in first.
+This lets circleirisin and circleirisout use the same image.
+The teleport transition uses a different image, one that dissolves things in one line at a time.
+A dissolve only seems to affect parts of the scene that have changed...
+... which is how we apply the teleport effect to a single character.
+The CropMove transition class provides a wide range of transition effects. It's not used very much in practice, though.
+I'll stand offscreen, so you can see some of its modes. I'll read out the mode name after each transition.
+We first have wiperight...
+...followed by wipeleft...
+...wipeup...
+...and wipedown.
+Next, the slides.
+Slideright...
+...slideleft...
+...slideup...
+and slidedown.
+Slideawayright...
+...slideawayleft...
+...slideawayup...
+and slideawaydown.
+There's irisout...
+... and irisin.
+It's enough to make you feel a bit dizzy.
+The PushMove transitions use the new scene to push the old one out. Let's take a look.
+There's pushright...
+...pushleft...
+...pushdown...
+... and pushup. And that's it the for the PushMove-based transitions.
+The most common MoveTransition is move, which slides around images that have changed position on the screen.
+Just like that.
+There are also the moveout and movein transitions.
+The moveout transitions (moveoutleft, moveoutright, moveouttop, and moveoutbottom) slide hidden images off the appropriate side of the screen.
+The movein transitions (moveinleft, moveinright, moveintop, and moveinbottom) slide in new images.
+Let's see them all in action.
+That's it for the moveins and moveouts.
+Finally, there are the zoomin and zoomout transitions, which show and hide things using a zoom.
+And that's all there is.
+The AlphaDissolve transition lets you use one displayable to combine two others. Click, and I'll show you an example.
+The AlphaDissolve displayable takes a control displayable, usually an ATL transform.
+To be useful, the control displayable should be partially transparent.
+During an AlphaDissolve, the old screen is used to fill the transparent areas of the image, while the new screen fills the opaque areas.
+For our spotlight example, the old screen is this all-black image.
+The new screen is me just standing here.
+By combining them using AlphaDissolve, we can build a complicated effect out of simpler parts.
+japanese-strict
+Ren'Py includes support for translating your game into languages other than the one it was originally written in.
+This includes the translation of every string in the game, including dialogue, menu choice, and interface strings, and of images and other assets.
+While Ren'Py can find dialogue and menu choice strings for you, you'll have to indicate which other strings need translation.
+For example, here is how we define a character and her name.
+To mark Lucy's name as translatable, we surround it by parentheses preceded by a single underscore.
+Notice how we don't translate the reddish color that we use for her name. That stays the same for all languages.
+Once that's done, you can generate the translation files. That's done by going to the launcher, and clicking translate.
+After you type in the name of the language you'll be translating to, choosing Generate Translations will scan your game and create translation files.
+The files will be generated in game/tl/language, where language is the name of the language you typed in.
+You'll need to edit those files to include translations for everything in your game.

@@ -1,0 +1,11 @@
+[package]
+name="bench"
+version="0.1.0"
+edition="2021"
+[features]
+lean=["fxtranslate/lean-embed"]
+[dependencies]
+fxtranslate={version="0.5",default-features=false,features=["net","threads","gemmology","mmap"]}
+[profile.release]
+[patch.crates-io]
+fxtranslate={path="../../terceros/fxtranslate"}
