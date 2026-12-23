@@ -137,7 +137,7 @@ pub fn ultima_partida(j: &Juego) -> Option<u64> {
     const NO: &[&str] = &["setting", "config", "option", ".log", ".bak"];
     let mut v = Vec::new();
     for (_, raiz) in &j.raices {
-        caminar(raiz, raiz, 0, &mut v);
+        caminar(raiz, raiz, 0, j.solo_ext, &mut v);
     }
     v.iter()
         .filter(|p| {
