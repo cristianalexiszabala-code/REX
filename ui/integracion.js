@@ -55,6 +55,8 @@
     // v0.36: cómo se anima tu imagen (suave, fuego o calma)
     const selAnim = $("#fondoAnim"); if (selAnim) { selAnim.value = PREF.fondoAnim || "suave"; selAnim.onchange = () => { PREF.fondoAnim = selAnim.value; guardarPref(); if (PREF.escena === "propio") fondo.imagen(null, PREF.fondoAnim); }; }
   }
+  // Lo usa rex-fondo-escritorio.js para llevar el fondo de ahora al escritorio de Windows.
+  window.REX_FONDO_DATOS = { fondo: () => fondo, propio: () => leerArchivo("fondo-propio") };
   function elegirFondo(id) {
     PREF.escena = id; guardarPref(); aplicarPref();
     if (!fondo) return;
@@ -187,7 +189,7 @@
 
   /* ---------- Ctrl+K ---------- */
   if (typeof COMANDOS !== "undefined") {
-    COMANDOS.push(["Centro de cuentas", () => app?.abrirCentro()], ["Cambiar de perfil", () => app?.cambiarPerfil()], ["Ver la intro", () => app?.verIntro()]);
+    COMANDOS.push(["Ver solo el fondo", () => window.RexSoloFondo?.entrar()], ["Centro de cuentas", () => app?.abrirCentro()], ["Cambiar de perfil", () => app?.cambiarPerfil()], ["Ver la intro", () => app?.verIntro()]);
     for (const f of window.RexFondos?.lista || []) if (!COMANDOS.some(c => c[0] === "Fondo: " + f.nombre)) COMANDOS.push(["Fondo: " + f.nombre, () => elegirFondo(f.id)]);
   }
 

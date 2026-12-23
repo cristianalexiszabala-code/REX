@@ -25,6 +25,7 @@ mod emuladores;
 mod limpieza;
 mod tiendas;
 mod escritorio;
+mod fondo_escritorio;
 mod monitor;
 mod motores;
 mod optimizar;
@@ -321,6 +322,9 @@ pub fn run() {
             consola::consola_nucleos,
             consola::consola_bajar,
             consola::consola_jugar,
+            fondo_escritorio::fondo_escritorio_poner,
+            fondo_escritorio::fondo_escritorio_quitar,
+            fondo_escritorio::fondo_escritorio_estado,
             emuladores::emuladores_lista,
             emuladores::emulador_instalar,
             emuladores::emulador_jugar,

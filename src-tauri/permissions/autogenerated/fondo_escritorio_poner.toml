@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-fondo-escritorio-poner"
+description = "Enables the fondo_escritorio_poner command without any pre-configured scope."
+commands.allow = ["fondo_escritorio_poner"]
+
+[[permission]]
+identifier = "deny-fondo-escritorio-poner"
+description = "Denies the fondo_escritorio_poner command without any pre-configured scope."
+commands.deny = ["fondo_escritorio_poner"]
