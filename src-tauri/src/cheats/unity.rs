@@ -764,7 +764,7 @@ fn ficha_prefs(j: &Juego) -> Result<Ficha, String> {
     if secciones.is_empty() {
         return Err("En los PlayerPrefs de este juego no hay números que se puedan cambiar.".into());
     }
-    Ok(Ficha { perfil: format!("Unity · {} (PlayerPrefs)", j.producto), secciones })
+    Ok(Ficha { perfil: format!("Unity · {} (PlayerPrefs)", j.producto), secciones: con_comunes(secciones) })
 }
 
 fn ms() -> u128 {
@@ -873,6 +873,32 @@ fn deshacer_prefs(j: &Juego) -> Result<String, String> {
     Ok("Los PlayerPrefs volvieron a como estaban antes del último cambio.".into())
 }
 
+/// Pone delante una pestaña «⭐ Lo más común» con dinero, vida, nivel… en palabras sencillas,
+/// para no tener que buscar entre cientos de números. Son los mismos datos (misma clave).
+fn con_comunes(mut secciones: Vec<Seccion>) -> Vec<Seccion> {
+    let comunes: Vec<Campo> = secciones
+        .iter()
+        .flat_map(|s| &s.campos)
+        .filter_map(|c| {
+            let ultimo = c.nombre.rsplit(" › ").next().unwrap_or(&c.nombre);
+            let (icono, sencillo) = crate::memoria::paquetes::categoria(ultimo)?;
+            Some(Campo { nombre: format!("{icono} {sencillo} · {}", c.nombre), ..c.clone() })
+        })
+        .take(80)
+        .collect();
+    if !comunes.is_empty() && secciones.iter().map(|s| s.campos.len()).sum::<usize>() > comunes.len() {
+        secciones.insert(
+            0,
+            Seccion {
+                titulo: "⭐ Lo más común".into(),
+                explica: "Lo que REX reconoce por su nombre: dinero, vida, nivel, experiencia… Cambia el número y pulsa «Guardar cambios». REX guarda una copia antes y puedes volver atrás con «Deshacer».".into(),
+                campos: comunes,
+            },
+        );
+    }
+    secciones
+}
+
 // ───────── lo que usa mod.rs ─────────
 
 pub fn ficha(j: &Juego, archivo: &str) -> Result<Ficha, String> {
@@ -890,7 +916,7 @@ pub fn ficha(j: &Juego, archivo: &str) -> Result<Ficha, String> {
     if secciones.iter().all(|s| s.campos.is_empty()) {
         return Err(format!("En «{nombre}» no hay números que se puedan cambiar."));
     }
-    Ok(Ficha { perfil: format!("{} · {} ({nombre})", j.motor, j.producto), secciones })
+    Ok(Ficha { perfil: format!("{} · {} ({nombre})", j.motor, j.producto), secciones: con_comunes(secciones) })
 }
 
 /// Guarda los cambios. Devuelve lo hecho, la copia y la ruta del archivo (None si es el registro).
