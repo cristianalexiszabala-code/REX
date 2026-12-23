@@ -86,5 +86,5 @@
     const ad = root.abrirDetalle; root.abrirDetalle = id => { ad(id); pintar(id); poner(id); };
     vestir(); setTimeout(todos, 6000);
   }
-  root.RexAvance = { iniciar, evento, pintar, leer: poner };
+  root.RexAvance = { de: id => datos[id], iniciar, evento, pintar, leer: poner };
 })(window);

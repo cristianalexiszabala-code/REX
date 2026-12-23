@@ -130,3 +130,7 @@ body[data-theme="suave"] #rptInicio { color: #f3f0f8; --text: #f3f0f8; --muted: 
 .mods-prog { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 11px 0; border-top: 1px solid var(--line); } .mods-prog .boton { flex: none; } .mods-prog .etiqueta { white-space: nowrap; }
 .mods-ajenos { margin: 6px 0 0; overflow-wrap: anywhere; }
 .mods-prog:first-of-type { margin-top: 12px; }
+
+/* Estilo de la mascota: 2D, pixel art o clásico, con su dibujo */
+.masc-estilo { display: flex; flex-wrap: wrap; gap: 8px; flex: none; } .masc-estilo button { font: inherit; font-size: 13px; color: inherit; min-width: 78px; padding: 8px 10px; border-radius: 12px; border: 2px solid var(--line); background: none; cursor: pointer; display: grid; justify-items: center; gap: 5px; }
+.masc-estilo i { display: grid; place-items: center; min-height: 44px; } .masc-estilo button:hover { background: color-mix(in srgb, var(--text) 7%, transparent); } .masc-estilo [aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); font-weight: 600; }
