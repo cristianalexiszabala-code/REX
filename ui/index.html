@@ -199,6 +199,19 @@
       <!-- TRADUCIR -->
       <div class="pagina" id="pag-traducir">
         <h1><span>Traducir</span></h1>
+        <div class="tarjeta tr-guia" id="trGuia">
+          <ol class="tr-pasos" id="trPasos"></ol>
+          <div class="tr-ahora"><h2 id="trAhora" aria-live="polite"></h2><p class="ayuda" id="trAhoraTxt"></p></div>
+          <div class="botones">
+              <span class="tr-propios" id="trPropios"></span>
+              <button class="boton" id="btnIniciar"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>Traducir</button>
+              <button class="boton sec" id="btnPrueba" title="Traduce solo los primeros 200 textos (el comienzo del juego) para ver cómo queda antes de traducirlo todo">🧪 Probar con el comienzo</button>
+              <button class="boton sec" id="btnPausa" disabled>Pausar</button>
+              <button class="boton sec" id="btnCancelar" disabled>Cancelar</button>
+              <button class="boton" id="btnAplicar" disabled>✓ Aplicar al juego</button>
+              <button class="boton sec" id="btnDeshacer" disabled>↺ Deshacer</button>
+          </div>
+        </div>
         <div class="rejilla r-3-1">
           <div class="tarjeta">
             <h2 class="solo-suelto">Juego</h2>
@@ -207,11 +220,11 @@
             <div class="tr-info" id="trInfo"><p class="ayuda">Elige un juego y REX te dice si lo puede traducir y con qué motor.</p></div>
 
             <h2 style="margin-top:18px">Cómo traducir</h2>
-            <div class="modos" id="trModos"><button data-m="ollama"><b>En tu PC</b><small>Gratis y privado. Más lento.</small></button><button data-m="nube"><b>En la nube</b><small>Rápido. Casi todos piden tu clave.</small></button><button data-m="local"><b>Sin IA</b><small>Lo más rápido, menos natural.</small></button></div>
+            <div class="modos" id="trModos"><button data-m="ollama"><b>En tu PC</b><em hidden>Recomendado</em><small>Gratis y privado. Más lento.</small></button><button data-m="nube"><b>En la nube</b><em hidden>Recomendado</em><small>Rápido. Casi todos piden tu clave.</small></button><button data-m="local"><b>Sin IA</b><em hidden>Recomendado</em><small>Lo más rápido, menos natural.</small></button></div>
             <div class="segmentos" id="proveedores"><div class="marca"></div><button class="activo" data-p="ollama">Ollama</button><button data-p="gemini">Gemini</button><button data-p="groq">Groq</button><button data-p="chatgpt">ChatGPT</button><button data-p="deepseek">DeepSeek</button><button data-p="azure">Azure</button><button data-p="deepl">DeepL</button><button data-p="google">Google</button><button data-p="libre" title="LibreTranslate">Libre</button><button data-p="mistral">Mistral</button><button data-p="cerebras">Cerebras</button><button data-p="openrouter">OpenRouter</button><button data-p="local">Sin IA</button></div>
             <p class="ayuda" id="ayudaProv"></p>
             <label class="campo" id="campoModelo"><span>Modelo</span><input class="entrada" id="trModelo" list="trModelos" spellcheck="false"><datalist id="trModelos"></datalist></label>
-            <label class="campo" id="campoClave"><span>Clave de la API <small class="ayuda">(solo se guarda en memoria mientras REX está abierto)</small></span><input class="entrada" id="trClave" type="password" autocomplete="off" spellcheck="false" placeholder="Pega tu clave aquí"></label>
+            <label class="campo" id="campoClave"><span>Clave de la API <small class="ayuda">(solo se guarda en memoria mientras REX está abierto)</small></span><input class="entrada" id="trClave" type="password" autocomplete="off" spellcheck="false" placeholder="Pega tu clave aquí"><a href="#" class="ayuda tr-clave" id="trClaveIr">Conseguir la clave ↗</a></label>
             <label class="campo" id="campoRegion"><span>Región de Azure</span><input class="entrada" id="trRegion" placeholder="eastus" spellcheck="false"></label>
             <div class="fila"><label class="campo"><span>De</span><select class="entrada" id="trOrigen"><option value="en">Inglés</option><option value="ja">Japonés</option><option value="zh">Chino</option><option value="ko">Coreano</option><option value="ru">Ruso</option><option value="fr">Francés</option><option value="de">Alemán</option><option value="pt">Portugués</option><option value="it">Italiano</option><option value="es">Español</option></select></label>
               <label class="campo"><span>A</span><select class="entrada" id="trDestino"><option value="es">Español</option><option value="en">Inglés</option><option value="pt">Portugués</option><option value="fr">Francés</option><option value="de">Alemán</option><option value="it">Italiano</option><option value="ru">Ruso</option><option value="uk">Ucraniano</option><option value="pl">Polaco</option><option value="nl">Neerlandés</option><option value="tr">Turco</option><option value="ar">Árabe</option><option value="id">Indonesio</option><option value="vi">Vietnamita</option><option value="th">Tailandés</option><option value="ja">Japonés</option><option value="ko">Coreano</option><option value="zh-Hans">Chino simplificado</option><option value="zh-Hant">Chino tradicional</option></select></label></div>
@@ -230,24 +243,15 @@
               <div class="anillo"><svg width="112" height="112"><circle class="fondo-a" cx="56" cy="56" r="46"/><circle class="valor-a" id="anillo" cx="56" cy="56" r="46" stroke-dasharray="289" stroke-dashoffset="289"/></svg><b id="pct">0 %</b></div>
               <div class="metricas">
                 <div><small>Traducidas</small><b id="mTrad">0</b></div>
-                <div><small>Frases/s</small><b id="mVel">—</b></div>
+                <div title="Cuántas frases traduce por segundo"><small>Frases/s</small><b id="mVel">—</b></div>
                 <div><small>Restante</small><b id="mEta">—</b></div>
-                <div><small>Desde memoria</small><b id="mMem">0</b></div>
-                <div><small>Reintentos</small><b id="mDiv">0</b></div>
-                <div><small>Fallidas</small><b id="mFal">0</b></div>
+                <div title="Frases que REX ya había traducido antes: no se vuelven a pedir"><small>Ya las tenía</small><b id="mMem">0</b></div>
+                <div title="Veces que REX volvió a pedir una frase porque llegó mal"><small>Reintentos</small><b id="mDiv">0</b></div>
+                <div title="Frases que no salieron bien y quedan en el idioma original"><small>Fallidas</small><b id="mFal">0</b></div>
               </div>
             </div>
             <div class="barra quieta" id="barra"><i></i></div>
-            <p class="ayuda tr-msg" id="trMsg">Elige un juego y un traductor, y pulsa «Traducir».</p>
-            <div class="botones">
-              <button class="boton" id="btnIniciar"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>Traducir</button>
-              <button class="boton sec" id="btnPrueba" title="Traduce solo los primeros 200 textos (el comienzo del juego) para ver cómo queda antes de traducirlo todo">🧪 Probar con el comienzo</button>
-              <button class="boton sec" id="btnPausa" disabled>Pausar</button>
-              <button class="boton sec" id="btnCancelar" disabled>Cancelar</button>
-              <span class="separa"></span>
-              <button class="boton" id="btnAplicar" disabled>✓ Aplicar al juego</button>
-              <button class="boton sec" id="btnDeshacer" disabled>↺ Deshacer</button>
-            </div>
+            <p class="ayuda tr-msg" id="trMsg">Aquí verás cómo va la traducción.</p>
             <div class="descarga" id="trDescarga" hidden>
               <div class="cab"><span>⬇ <b id="dQue">Descargando el modelo</b></span><b id="dCuanto">0 MB</b></div>
               <div class="barra"><i id="dBarra"></i></div>
@@ -487,6 +491,7 @@
 <script src="modulos/rex-escritorio.js"></script>
 <script src="modulos/rex-vivos.js"></script>
 <script src="modulos/rex-lateral.js"></script>
+<script src="modulos/rex-guia.js"></script>
 <script src="modulos/rex-preparar.js"></script>
 <script src="modulos/rex-mods.js"></script>
 <script src="modulos/rex-paraTi.js"></script>

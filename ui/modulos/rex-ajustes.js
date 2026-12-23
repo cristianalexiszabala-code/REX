@@ -207,6 +207,7 @@ const A = [
   { k: 'av.cache', c: 'avanzado', t: 'boton', e: 'Limpieza de REX', d: 'Mira cuánto ocupa lo que REX guarda y elige qué borrar.', txt: 'Ver', accion: 'limpiarCache' },
   { k: 'av.inicioWindows', c: 'avanzado', t: 'interruptor', e: 'Abrir REX al encender el PC', d: 'Puedes quitarlo aquí o en el Administrador de tareas → Inicio.', def: false },
   { k: 'av.inicioOculto', c: 'avanzado', t: 'interruptor', e: 'Empezar escondido junto al reloj', d: 'Al encender el PC, REX no abre la ventana: la pides con un clic en su icono.', def: true },
+  { k: 'av.preguntarCerrar', c: 'avanzado', t: 'interruptor', e: 'Preguntar antes de cerrar REX', d: 'Si hay algo en marcha (una traducción, una descarga, un juego), pregunta siempre.', def: true },
   { k: 'av.bandeja', c: 'avanzado', t: 'interruptor', e: 'Al cerrar, dejar REX junto al reloj', d: 'Sigue funcionando en segundo plano.', def: false },
   // acerca
   { k: 'ac.version', c: 'acerca', t: 'info', e: 'Versión', html: '<p class="rxa-nota" data-rxa-version></p>' },
@@ -233,7 +234,7 @@ const MODOS = { bonito: M_BONITO, equilibrado: Object.fromEntries(Object.keys(M_
 // ¿Qué modo coincide con estos valores? '' = lo personalizaste. La mascota no cuenta: quitarla no cambia de modo.
 const modoDe = v => Object.keys(MODOS).find(m => Object.keys(MODOS[m]).every(k => k === 'masc.activa' || String(v[k]) === String(MODOS[m][k]))) || '';
 // Lo que se ve en la vista básica; el resto sale con «Ver todos los ajustes» o al buscar.
-const BASICOS = new Set('idioma.app ui.modo ui.acento ui.tema ui.texto fondo.id anim.velocidad anim.arranque ini.abrirEn ini.paraTi rend.modoJuego mon.overlay not.windows not.noMolestar son.activos voz.activa jg.forma tr.idioma masc.activa masc.personaje masc.estilo ini.preguntas ini.tutorial acc.daltonismo acc.mando av.inicioWindows av.bandeja ac.version ac.novedades ac.problema'.split(' '));
+const BASICOS = new Set('idioma.app ui.modo ui.acento ui.tema ui.texto fondo.id anim.velocidad anim.arranque ini.abrirEn ini.paraTi rend.modoJuego mon.overlay not.windows not.noMolestar son.activos voz.activa jg.forma tr.idioma masc.activa masc.personaje masc.estilo ini.preguntas ini.tutorial acc.daltonismo acc.mando av.inicioWindows av.preguntarCerrar av.bandeja ac.version ac.novedades ac.problema'.split(' '));
 const VISUALES = A.filter(a => a.vis).map(a => a.k);
 
 /* ---------- guardar y cargar ---------- */

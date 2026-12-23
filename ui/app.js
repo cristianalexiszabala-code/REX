@@ -63,6 +63,7 @@ async function comprobarOllama() {
   let e;
   try { e = await invoke("estado_ollama"); }
   catch (err) { e = { conectado: false, error: String(err) }; }
+  OLLAMA = e; setTimeout(() => window.RexGuia?.ollama());
   if (!e.conectado) {
     pie.innerHTML = '<span class="punto rojo"></span>Ollama no conectado';
     caja.innerHTML = `<p class="ayuda">${esc(e.error || "Sin respuesta")}</p><p class="ayuda" style="margin-top:8px">Mientras tanto puedes traducir con Gemini, Groq o Azure.</p>`;
@@ -268,6 +269,12 @@ function abrirDetalle(id) {
   if (f?.tienda) extra += `<span class="chip" ${f.url ? 'data-tienda style="cursor:pointer"' : ""} title="Reconocido por su número en la tienda${f.url ? ". Clic: abrir su página" : ""}">🏷 ${tiendas[f.tienda] || f.tienda} ${esc(f.id)}</span>`;
   if (f?.espanol) extra += `<span class="chip on" title="La tienda dice que el juego ya viene en español: mira sus opciones antes de traducir">Español oficial</span>`;
   $("#detChips").insertAdjacentHTML("beforeend", extra);
+  invoke("juego_version", { carpeta: j.carpeta }).then(v => {
+    if (abierto !== id) return;
+    const de = { juego: "Lo dice el propio juego", titulo: "Sale en el título del juego", carpeta: "Sale en el nombre de su carpeta", exe: "Sale en su .exe", steam: "Número de compilación de Steam: el juego no dice otra versión" };
+    $("#detVersion")?.remove();
+    $("#detChips").insertAdjacentHTML("beforeend", `<span class="chip" id="detVersion" title="${v ? de[v.de] : "Ni el juego ni su carpeta dicen qué versión es"}">${v ? "Versión " + esc(v.version) : "Versión desconocida"}</span>`);
+  }, () => {});
   const bt = $("#detChips [data-tienda]"); if (bt) bt.onclick = () => invoke("biblioteca_tienda_abrir", { id }).catch(e => aviso(String(e), "var(--bad)"));
   $("#detReaplicar")?.remove();
   const perdida = PERDIDAS[j.carpeta];
@@ -419,7 +426,7 @@ const PROV = {
   local: { tipo: "local", url: "", modelo: "", lote: 100, clave: false,
     ayuda: "Firefox Translations dentro de REX: gratis, sin internet y muy rápido. La primera vez baja el modelo del idioma (unos 30 a 60 MB). Traduce algo peor que una IA: úsalo para menús o borradores." },
 };
-let OLLAMA_MODELOS = [], prov = "ollama", trCarpeta = "", trCorriendo = false, trPausa = false;
+let OLLAMA_MODELOS = [], OLLAMA = null, prov = "ollama", trCarpeta = "", trCorriendo = false, trPausa = false;
 const CLAVES = {}; // solo en memoria: nunca se guardan en disco
 const TR_PREF = Object.assign({ prov: "ollama", origen: "en", destino: "es", modelos: {}, lotes: {} }, JSON.parse(localStorage.getItem("rex-trad") || "{}"));
 const guardarTrPref = () => localStorage.setItem("rex-trad", JSON.stringify(TR_PREF));
@@ -441,7 +448,7 @@ function elegirProv(p) {
   $("#ayudaTraductores").hidden = $("#campoHibrido").hidden = p !== "ollama";
   $("#trClave").value = CLAVES[p] || "";
   $("#lote").value = TR_PREF.lotes[p] || c.lote; $("#loteVal").textContent = $("#lote").value;
-  llenarRespaldo();
+  llenarRespaldo(); window.RexGuia?.pintar();
 }
 // v0.36: traductor de respaldo si el principal falla (clave mala, cuota agotada, sin conexión).
 function cfgDe(p) {
@@ -502,12 +509,17 @@ function llenarJuegosTr() {
 $("#trJuego").onchange = e => { trCarpeta = e.target.value; TR_PREF.ultimo = trCarpeta; guardarTrPref(); analizarTraduccion(); };
 $("#trCarpeta").onclick = async () => { const c = await elegirCarpeta("Elige la carpeta del juego a traducir"); if (c) { trCarpeta = c; llenarJuegosTr(); analizarTraduccion(); } };
 function traducirJuego(carpeta) { trCarpeta = carpeta; TR_PREF.ultimo = carpeta; guardarTrPref(); llenarJuegosTr(); ir("traducir"); analizarTraduccion(); }
+let nAnalisis = 0; // solo vale el último: si cambias rápido de juego, el anterior no pisa la pantalla
 async function analizarTraduccion(instalar) {
+  const mio = ++nAnalisis, guia = a => window.RexGuia?.analisis(a);
   const info = $("#trInfo"); $("#btnAplicar").disabled = $("#btnDeshacer").disabled = true;
-  if (!trCarpeta) { info.innerHTML = '<p class="ayuda">Elige un juego de tu biblioteca o una carpeta.</p>'; return; }
+  if (!trCarpeta) { info.innerHTML = '<p class="ayuda">Elige un juego de tu biblioteca o una carpeta.</p>'; return guia({}); }
+  guia({ cargando: true });
   info.innerHTML = '<div class="esqueleto" style="width:70%"></div>';
   try {
     const a = await invoke("traduccion_analizar", { carpeta: trCarpeta, ...idiomas(), instalar: instalar === true });
+    if (mio !== nAnalisis) return;
+    guia(a); if (mio !== nAnalisis) return;
     if (a.unity) return avisoUnity(a.unity, info);
     if (a.permiso) return avisoPermiso(a, info);
     const fichaTr = JUEGOS.find(j => j.carpeta === trCarpeta)?.ficha;
@@ -522,7 +534,7 @@ async function analizarTraduccion(instalar) {
       + (a.muestras.length ? `<p class="ayuda" style="margin-top:8px">Ejemplo: «${esc(a.muestras[0].slice(0, 90))}»</p>` : "");
     $("#btnAplicar").disabled = a.ya_traducidas === 0 || trCorriendo; $("#btnDeshacer").disabled = !a.respaldo;
     pintarProgreso({ total: a.unicas, hechas: a.ya_traducidas, desde_memoria: a.ya_traducidas, fallidas: 0, reintentos: 0 });
-  } catch (e) { info.innerHTML = `<p class="ayuda" style="color:var(--warn)">${esc(e)}</p>`; }
+  } catch (e) { if (mio !== nAnalisis) return; info.innerHTML = `<p class="ayuda" style="color:var(--warn)">${esc(e)}</p>`; guia({ error: String(e) }); }
 }
 // Unity: REX no pone nada en el juego hasta que el usuario lo acepta (y avisa si hay antitrampas).
 function avisoUnity(u, info) {
@@ -569,6 +581,7 @@ function estadoBotones() {
   $("#btnPausa").textContent = trPausa ? "Seguir" : "Pausar"; $("#barra").classList.toggle("quieta", !trCorriendo || trPausa);
   $("#trJuego").disabled = $("#trCarpeta").disabled = trCorriendo;
   if (trCorriendo) $("#btnAplicar").disabled = $("#btnDeshacer").disabled = true;
+  window.RexGuia?.pintar();
 }
 if (TAURI) TAURI.event.listen("traduccion-progreso", e => {
   const p = e.payload;
@@ -644,7 +657,7 @@ $("#trImportar").onclick = async () => {
 };
 $("#btnDeshacer").onclick = async () => {
   if (!await confirm("¿Devolver el juego a su idioma original?")) return;
-  try { const r = await invoke("traduccion_deshacer", { carpeta: trCarpeta }); aviso(r); $("#trMsg").textContent = r; analizarTraduccion(); }
+  try { const carpeta = trCarpeta, r = await invoke("traduccion_deshacer", { carpeta }); window.REX_EVENTO?.("traduccion-quitada", { carpeta }); aviso(r); $("#trMsg").textContent = r; analizarTraduccion(); }
   catch (e) { aviso(String(e), "var(--bad)"); }
 };
 

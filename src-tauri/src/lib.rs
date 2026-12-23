@@ -109,6 +109,11 @@ pub fn run() {
                 let _ = w.window().show();
             }
         })
+        .on_window_event(|w, e| {
+            if let (tauri::WindowEvent::CloseRequested { .. }, "main") = (e, w.label()) {
+                escritorio::cierre_pedido(tauri::Manager::app_handle(w));
+            }
+        })
         .setup(|app| {
             // Registro de errores (rex.log) y captura de cierres; lo primero, para anotar todo lo demás.
             if let Ok(d) = tauri::Manager::path(app).app_log_dir() {
@@ -252,6 +257,9 @@ pub fn run() {
             escritorio::bandeja,
             escritorio::bandeja_menu,
             escritorio::arranque_oculto,
+            escritorio::cierre_visto,
+            escritorio::rex_salir,
+            escritorio::abrir_clave,
             escritorio::inicio_sistema,
             escritorio::ajustes_nucleo,
             escritorio::abrir_datos,

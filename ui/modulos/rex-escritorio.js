@@ -7,7 +7,7 @@
 (function (root) {
   "use strict";
   const T = root.__TAURI__, inv = (c, a) => (root.rexInvoke || T.core.invoke)(c, a);
-  let v = {}, quitarCierre = null, mini = null, oculto = false; // oculto: REX se abrió con el PC, junto al reloj
+  let v = {}, mini = null, oculto = false; // oculto: REX se abrió con el PC, junto al reloj
   const aviso = (m, c) => (root.aviso ? root.aviso(m, c) : console.warn(m));
 
   /* ---------- atajos ---------- */
@@ -25,17 +25,52 @@
     if (!T) return;
     try { await inv("bandeja", { activar: !!si }); } catch (x) { aviso("No pude poner REX junto al reloj: " + x, "var(--bad)"); return; }
     if (si) menu(true);
-    if (si && !quitarCierre) {
-      const w = T.window.getCurrentWindow();
-      quitarCierre = await w.onCloseRequested(async ev => {
-        ev.preventDefault(); await w.hide();
-        if (!sessionStorage.getItem("rex.bandejaAvisada")) {
-          sessionStorage.setItem("rex.bandejaAvisada", "1");
-          try { const n = T.notification; if (n && await n.isPermissionGranted()) n.sendNotification({ title: "REX sigue aquí", body: "Está junto al reloj. Clic en el icono para abrirlo, o clic derecho → Salir." }); } catch (x) {}
-        }
-      });
-    } else if (!si && quitarCierre) { quitarCierre(); quitarCierre = null; }
   }
+  async function esconder() {
+    await T.window.getCurrentWindow().hide();
+    if (sessionStorage.getItem("rex.bandejaAvisada")) return;
+    sessionStorage.setItem("rex.bandejaAvisada", "1");
+    try { const n = T.notification; if (n && await n.isPermissionGranted()) n.sendNotification({ title: "REX sigue aquí", body: "Está junto al reloj. Clic en el icono para abrirlo, o clic derecho → Salir." }); } catch (x) {}
+  }
+
+  /* ---------- cerrar REX ---------- */
+  // Lo que se corta o se pierde al cerrar ahora mismo.
+  async function enMarcha() {
+    const l = [];
+    /* eslint-disable no-undef */
+    try { if (trCorriendo) l.push(`Se está traduciendo un juego (${document.getElementById("pct").textContent}). Lo ya traducido queda guardado y podrás seguir después.`); } catch (x) {}
+    try { if (pendientes().length || fiPendientes().length) l.push("Cambiaste una partida y no la has guardado: esos cambios se pierden."); } catch (x) {}
+    /* eslint-enable no-undef */
+    if (jugandoAlgo()) l.push("Tienes un juego abierto: REX dejará de contar el tiempo y los trucos en vivo se apagan.");
+    if ((await inv("descargas_en_curso").catch(() => [])).length) l.push("Hay una descarga a medias.");
+    return l;
+  }
+  const t = x => (root.RexIdioma?.t ? RexIdioma.t(x) : x); // eslint-disable-line no-undef
+  let preguntando = false;
+  async function salir(pedido) { // pedido: «Salir» junto al reloj. Ya es a propósito: solo pregunta si hay algo en marcha.
+    if (preguntando) return;
+    preguntando = true;
+    try {
+      const l = await enMarcha();
+      if (l.length || (!pedido && v["av.preguntarCerrar"] !== false)) {
+        if (pedido) { const w = T.window.getCurrentWindow(); await w.show(); await w.setFocus(); }
+        const o = { titulo: t("¿Seguro que quieres cerrar REX?"), texto: l.length ? t("Ahora mismo:") + "\n" + l.map(x => "• " + t(x)).join("\n") : "", si: t("Cerrar REX"), no: t("Seguir en REX"), otro: t("Dejarlo junto al reloj"), foco: "no", peligro: true, casilla: l.length ? "" : t("No volver a preguntar si no hay nada en marcha") };
+        const r = await root.RexDialogo.preguntar(o);
+        if (!r) return;
+        if (o.marcada) await root.RexAjustar?.({ "av.preguntarCerrar": false });
+        if (r === "otro") { oculto = true; await inv("bandeja", { activar: true }); menu(true); return await esconder(); }
+      }
+      // Lo que cada módulo guarda al irse la página (monedas, última pantalla…).
+      dispatchEvent(new Event("beforeunload")); dispatchEvent(new Event("pagehide"));
+      await new Promise(ok => setTimeout(ok, 150));
+      await inv("rex_salir");
+    } catch (x) { aviso(String(x), "var(--bad)"); } finally { preguntando = false; }
+  }
+  // Cubre la X, Alt+F4 y «Cerrar ventana» en la barra de tareas.
+  T?.window?.getCurrentWindow().onCloseRequested(async ev => {
+    ev.preventDefault(); inv("cierre_visto").catch(() => {});
+    if (v["av.bandeja"]) await esconder(); else await salir();
+  });
 
   // Menú junto al reloj: últimos 3 juegos, modo de REX y conexión con el celular.
   let menuPuesto = "";
@@ -53,6 +88,7 @@
     try { await inv("bandeja_menu", { menu: m }); menuPuesto = s; } catch (x) { console.warn("menú junto al reloj:", x); }
   }
   async function alMenu(id) {
+    if (id === "salir") { inv("cierre_visto").catch(() => {}); return salir(true); }
     const [q, ...r] = String(id).split(":"), val = r.join(":");
     try {
       if (q === "jugar") {

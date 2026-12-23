@@ -69,6 +69,18 @@ body.con-juego :is(#pag-traducir, #pag-guardados) > h1, body.con-juego .solo-sue
 .modos small { color: var(--muted); font-size: 13px; }
 .modos button:hover { border-color: var(--accent); }
 .modos button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.modos button { position: relative; } .modos em { position: absolute; top: 9px; right: 10px; padding: 2px 8px; border-radius: 99px; font: 650 11px var(--font, inherit); background: var(--accent); color: var(--on-accent); }
+.tr-guia { margin-bottom: 18px; }
+.tr-pasos { list-style: none; margin: 0 0 18px; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.tr-pasos button { width: 100%; display: flex; gap: 10px; align-items: center; padding: 10px 2px 0; border: 0; border-top: 3px solid var(--line); background: none; color: var(--muted); text-align: left; cursor: pointer; transition: border-color var(--rx-t2), color var(--rx-t2); }
+.tr-pasos i { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; border: 1.5px solid currentColor; font: 700 13px var(--font-title); }
+.tr-pasos span { min-width: 0; } .tr-pasos b { display: block; font-size: 14.5px; }
+.tr-pasos small { display: block; min-height: 1.35em; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-pasos .hecho button { border-color: var(--accent); } .tr-pasos .ahora button { border-color: var(--accent); color: var(--text); }
+.tr-pasos .ahora i, .tr-pasos .hecho i { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.tr-ahora h2 { margin: 0 0 4px; font-size: 21px; } .tr-ahora p { margin: 0 0 14px; max-width: 75ch; font-size: 14.5px; }
+.tr-propios { display: contents; } .tr-propios .boton { order: -1; }
+.tr-clave { display: inline-block; margin-top: 6px; color: var(--accent); }
 #proveedores[hidden], #proveedores :is([data-p="ollama"], [data-p="local"]) { display: none; }
 .avanz { margin-top: 12px; border-top: 1px solid var(--line); }
 .avanz summary { cursor: pointer; padding: 12px 0; font-weight: 650; color: var(--muted); } .avanz summary:hover { color: var(--text); }

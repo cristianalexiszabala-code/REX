@@ -169,6 +169,7 @@
     window.RexParaTi?.evento(que, d);
     window.RexAvance?.evento(que, d);
     window.RexSala?.evento(que, d);
+    window.RexGuia?.evento(que, d);
     if (que === "juego-abierto") { if (mochi && PREF.mascota) { despedida = performance.now() + 2200; mochi.reaccionar("adios"); } modoJuego(); window.RexPremios?.juegoAbierto(d.juego); app?.registrar("juego"); }
     if (que === "juego-cerrado") { window.RexPremios?.juegoAbierto(d.juego); modoJuego(); mochi?.reaccionar("hola"); window.RexVivos?.soltarAvisos(); if (d.minutos) app?.registrar("minutos", d.minutos); }
     if (que === "traduccion-terminada") {

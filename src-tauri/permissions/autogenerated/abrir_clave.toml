@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-abrir-clave"
+description = "Enables the abrir_clave command without any pre-configured scope."
+commands.allow = ["abrir_clave"]
+
+[[permission]]
+identifier = "deny-abrir-clave"
+description = "Denies the abrir_clave command without any pre-configured scope."
+commands.deny = ["abrir_clave"]

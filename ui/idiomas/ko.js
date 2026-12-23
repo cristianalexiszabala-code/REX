@@ -58,7 +58,7 @@ A.ko = {
   "dt.exportar": ["설정 내보내기", "설정을 파일로 저장해 다른 PC로 옮겨요.", null, "내보내기"], "dt.importar": ["설정 가져오기", "", null, "가져오기…"], "dt.restablecer": ["모든 설정 초기화", "프로필, 게임, 번역은 지워지지 않아요.", null, "초기화…"],
  
   "av.canal": ["업데이트 채널", "", ["안정", "베타"]], "av.registro": ["오류 기록", "버그를 찾는 데 도움이 돼요. PC에만 저장돼요.", ["끔", "보통", "자세히"]], "av.carpeta": ["REX 데이터 폴더", "", null, "폴더 열기"],
-  "av.desarrollador": ["개발자 모드", "도구와 기술 정보를 보여 줘요."], "av.inicioWindows": ["PC를 켜면 REX 열기"], "av.bandeja": ["닫으면 시계 옆에 REX 두기", "백그라운드에서 계속 실행돼요."],
+  "av.desarrollador": ["개발자 모드", "도구와 기술 정보를 보여 줘요."], "av.inicioWindows": ["PC를 켜면 REX 열기"], "av.preguntarCerrar": ["REX를 닫기 전에 물어보기", "번역, 다운로드, 게임이 진행 중이면 항상 물어봐요."], "av.bandeja": ["닫으면 시계 옆에 REX 두기", "백그라운드에서 계속 실행돼요."],
   "idioma.app": ["REX 언어", "메뉴, 알림, 앱의 글자."], "idioma.preguntar": ["새 프로필마다 언어 묻기", "프로필을 만들 때 \"어떤 언어를 쓰세요?\"라고 물어요."],
   "idioma.voz": ["음성 언어", "", ["REX와 같게", "Español", "English", "Português"]], "idioma.traducirA": ["게임을 번역할 언어", "", ["REX와 같게", "Español", "English", "Português", "Français", "Deutsch"]],
   "idioma.hora": ["시간 형식", "", ["오후 3:45", "15:45"]], "idioma.fecha": ["날짜 형식"], "idioma.temperatura": ["온도"], "idioma.numeros": ["천 단위 구분 기호"],

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-rex-salir"
+description = "Enables the rex_salir command without any pre-configured scope."
+commands.allow = ["rex_salir"]
+
+[[permission]]
+identifier = "deny-rex-salir"
+description = "Denies the rex_salir command without any pre-configured scope."
+commands.deny = ["rex_salir"]
