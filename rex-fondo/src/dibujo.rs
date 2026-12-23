@@ -142,10 +142,29 @@ impl Dibujo {
                 self.lienzo = Some(lienzo(&self.gl, w, h)?);
                 self.foto_otra_vez();
             }
+            self.pintar(self.lienzo.as_ref().map(|l| l.fbo), w, h, escala, q);
+        }
+        Ok(())
+    }
+
+    /// Una sola pantalla a resolución completa: directo en la ventana, sin copia de por medio.
+    pub fn directo(&mut self, dc: HDC, w: i32, h: i32, q: &Cuadro) -> Result<(), String> {
+        unsafe {
+            if wglMakeCurrent(dc, self.rc) == 0 {
+                return Err("La ventana del escritorio ya no existe".into());
+            }
+            self.pintar(None, w, h, 1.0, q);
+            SwapBuffers(dc);
+        }
+        Ok(())
+    }
+
+    fn pintar(&mut self, donde: Option<glow::Framebuffer>, w: i32, h: i32, escala: f32, q: &Cuadro) {
+        unsafe {
             let gl = &self.gl;
             let medir = !self.reloj_en_uso;
             if medir { gl.begin_query(glow::TIME_ELAPSED, self.reloj) }
-            gl.bind_framebuffer(glow::FRAMEBUFFER, self.lienzo.as_ref().map(|l| l.fbo));
+            gl.bind_framebuffer(glow::FRAMEBUFFER, donde);
             gl.viewport(0, 0, w, h);
             let u = |n: &str| gl.get_uniform_location(self.prog, n);
             gl.uniform_2_f32(u("uRes").as_ref(), w as f32, h as f32);
@@ -162,7 +181,6 @@ impl Dibujo {
                 self.reloj_en_uso = true;
             }
         }
-        Ok(())
     }
 
     /// Crear un lienzo deja otra textura puesta: se vuelve a poner la foto.

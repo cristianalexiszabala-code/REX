@@ -1,4 +1,4 @@
-# Mide cuánta RAM y gráfica gasta rex-fondo en un PC de verdad (alrededor de un minuto y medio).
+# Mide cuánta RAM y gráfica gasta rex-fondo en un PC de verdad (unos dos minutos).
 # Minimiza las ventanas para que el fondo se vea, y al final lo quita y las devuelve.
 # Uso: node configs.js CONFIGS; medir.ps1 EXE CONFIGS
 param($exe, $configs)
@@ -18,7 +18,7 @@ function Medir($n, $d) { # gráfica según Windows (lo mismo que el Administrado
   $p.Refresh(); $cpu = ($p.CPU - $c) / ((Get-Date) - $t).TotalSeconds / [Environment]::ProcessorCount * 100
   $r = (Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "IDProcess=$($p.Id)").WorkingSetPrivate / 1MB
   $e = Estado $d
-  $script:filas += [pscustomobject]@{ prueba = $n; ram_mb = [Math]::Round($r, 1); ram_total_mb = $e.ram_mb; grafica_windows = [Math]::Round($uso, 1); grafica_rex = [Math]::Round($e.uso_gpu, 1); ms = [Math]::Round($e.ms, 2); fps = [Math]::Round($e.fps, 1); escala = $e.escala; cpu = [Math]::Round($cpu, 2); por = $e.por; elevado = $e.elevado; pausa = $e.pausa; gpu = $e.gpu }
+  $script:filas += [pscustomobject]@{ prueba = $n; ram_mb = [Math]::Round($r, 1); ram_total_mb = $e.ram_mb; reservada_mb = $e.reservada_mb; grafica_windows = [Math]::Round($uso, 1); grafica_rex = [Math]::Round($e.uso_gpu, 1); ms = [Math]::Round($e.ms, 2); fps = [Math]::Round($e.fps, 1); escala = $e.escala; cpu = [Math]::Round($cpu, 2); por = $e.por; elevado = $e.elevado; pausa = $e.pausa; gpu = $e.gpu }
 }
 try {
   foreach ($x in 'agujero media', 'agujero ahorro', 'agujero alta', 'neon media', 'pop media', 'montana media', 'ojo media', 'galaxia quieto') {
@@ -26,7 +26,7 @@ try {
     $c = Get-Content "$d\config.json" -Raw | ConvertFrom-Json
     if ($q -eq 'quieto') { $c | Add-Member -Force quieto $true } else { $c.escala, $c.fps, $c.tope_gpu = $cal[$q] }
     [IO.File]::WriteAllText("$d\config.json", ($c | ConvertTo-Json -Compress))
-    Start-Process $exe -ArgumentList '--carpeta', "`"$d`""; Start-Sleep 5; Medir $x $d
+    Start-Process $exe -ArgumentList '--carpeta', "`"$d`""; Start-Sleep 10; Medir $x $d
   }
 } finally {
   Start-Process $exe -ArgumentList '--quitar', '--carpeta', "`"$d`"" -Wait; $sh.UndoMinimizeALL()

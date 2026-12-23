@@ -26,7 +26,7 @@ pub struct Config {
     /// Parte de la resolución a la que se dibuja (1 = toda).
     pub escala: f32,
     pub fps: f32,
-    /// Tope de gráfica en %. Si se pasa, baja solo la nitidez y luego los cuadros.
+    /// Tope de gráfica en %, como lo cuenta el Administrador de tareas. Si se pasa, baja solo cuadros y nitidez.
     pub tope_gpu: f32,
     /// Con batería se queda quieto.
     pub pausa_bateria: bool,
@@ -69,19 +69,25 @@ impl Config {
     }
 }
 
-/// Baja la nitidez y, si no alcanza, los cuadros por segundo para no pasar del tope de gráfica.
-/// `ms` = lo que tarda la gráfica en un cuadro. Devuelve (escala, fps) nuevos.
-pub fn ajustar(ms: f32, escala: f32, fps: f32, c: &Config) -> (f32, f32) {
-    let uso = ms * fps / 10.0; // % del tiempo que la gráfica trabaja para el fondo
-    let piso = c.escala.min(0.5);
-    if uso > c.tope_gpu * 1.1 {
-        let k = (c.tope_gpu / uso).max(0.3);
-        let nueva = (escala * k.sqrt()).max(piso);
-        // Lo que no se pudo ganar bajando la nitidez se gana con menos cuadros.
-        let resto = k / (nueva / escala).powi(2);
-        (nueva, if resto < 0.97 { (fps * resto).max(8.0) } else { fps })
-    } else if uso < c.tope_gpu * 0.6 {
-        if fps < c.fps { (escala, (fps * 1.15).min(c.fps)) } else { ((escala * 1.06).min(c.escala), fps) }
+/// Ajusta para no pasar del tope de gráfica: primero menos cuadros (hasta 15), luego menos nitidez
+/// y al final aún menos cuadros. `uso` = % de gráfica de ahora. Devuelve (escala, fps) nuevos.
+pub fn ajustar(uso: f32, escala: f32, fps: f32, c: &Config) -> (f32, f32) {
+    let (piso, fluido) = (c.escala.min(0.5), c.fps.min(15.0));
+    if uso > c.tope_gpu * 1.05 {
+        let mut falta = c.tope_gpu * 0.95 / uso;
+        let f = (fps * falta).max(fluido.min(fps));
+        falta /= f / fps;
+        let e = (escala * falta.min(1.0).sqrt()).max(piso);
+        falta /= (e / escala).powi(2);
+        (e, if falta < 0.99 { (f * falta).max(5.0) } else { f })
+    } else if uso < c.tope_gpu * 0.75 {
+        if fps < fluido {
+            (escala, (fps * 1.1).min(fluido))
+        } else if escala < c.escala {
+            ((escala * 1.05).min(c.escala), fps)
+        } else {
+            (escala, (fps * 1.1).min(c.fps))
+        }
     } else {
         (escala, fps)
     }
@@ -103,22 +109,28 @@ pub fn recorte(w: i32, h: i32, aw: i32, ah: i32) -> (i32, i32, i32, i32) {
 mod pruebas {
     use super::*;
 
+    /// Gasto simulado: `ms` del dibujo a tamaño completo más `fijo` ms por mostrar cada cuadro.
+    fn asentar(ms: f32, fijo: f32, c: &Config) -> (f32, f32, f32) {
+        let uso = |e: f32, f: f32| (ms * e * e + fijo) * f / 10.0;
+        let (mut e, mut f) = (c.escala, c.fps);
+        for _ in 0..80 {
+            (e, f) = ajustar(uso(e, f), e, f, c);
+        }
+        (e, f, uso(e, f))
+    }
+
     #[test]
     fn el_tope_se_respeta() {
-        let c = Config::default(); // 24 fps, escala .8, tope 20 %
-        let (mut e, mut f) = (c.escala, c.fps);
-        // Gráfica floja: 40 ms por cuadro a escala 1.
-        for _ in 0..40 {
-            (e, f) = ajustar(40.0 * e * e, e, f, &c);
-        }
-        assert!(40.0 * e * e * f / 10.0 <= c.tope_gpu * 1.11, "escala {e} fps {f}");
-        assert!(e >= 0.5 && f >= 8.0);
+        let c = Config { escala: 1.0, fps: 24.0, tope_gpu: 15.0, ..Default::default() };
+        // Gráfica floja: baja todo, pero no se pasa.
+        let (e, f, uso) = asentar(40.0, 3.0, &c);
+        assert!(uso <= c.tope_gpu * 1.05 && e >= 0.5 && f >= 5.0, "{e} {f} {uso}");
+        // Un poco justo: se queda nítido y pierde cuadros.
+        let (e, f, uso) = asentar(5.0, 3.0, &c);
+        assert!(uso <= c.tope_gpu * 1.05 && e == 1.0 && f >= 15.0, "{e} {f} {uso}");
         // Gráfica buena: se queda en lo pedido.
-        let (mut e, mut f) = (0.5, 8.0);
-        for _ in 0..60 {
-            (e, f) = ajustar(2.0 * e * e, e, f, &c);
-        }
-        assert_eq!((e, f), (c.escala, c.fps));
+        assert_eq!(asentar(1.0, 1.0, &c).0, 1.0);
+        assert_eq!(asentar(1.0, 1.0, &c).1, 24.0);
     }
 
     #[test]

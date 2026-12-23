@@ -16,6 +16,8 @@ mod dibujo;
 #[cfg(windows)]
 mod escritorio;
 #[cfg(windows)]
+mod gasto;
+#[cfg(windows)]
 mod programa;
 
 #[cfg(windows)]

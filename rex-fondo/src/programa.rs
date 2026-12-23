@@ -2,6 +2,7 @@
 use crate::config::{Config, ahora, ajustar, recorte};
 use crate::dibujo::{Cuadro, Dibujo, cabecera, preparar};
 use crate::escritorio::*;
+use crate::gasto::Gasto;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
@@ -414,6 +415,7 @@ fn vivo(c: &Config, carpeta: &Path, ctl: HWND) -> Result<(), String> {
     let reloj = reloj_fino();
     let mut vida = Vida::nueva();
     let (mut escala, mut fps, mut ms) = (c.escala, c.fps, 0.0f32);
+    let (mut gasto, mut uso) = (Gasto::nuevo(), 0.0f32);
     let mut tapada = tapadas(&e.pantallas);
     let (mut miro, mut reviso, mut ajusto) = (Instant::now(), Instant::now(), Instant::now());
     let mut bateria = c.pausa_bateria && con_bateria();
@@ -456,8 +458,7 @@ fn vivo(c: &Config, carpeta: &Path, ctl: HWND) -> Result<(), String> {
         let parado = toca.is_empty();
         if avisos(|a| std::mem::take(&mut a.estado)) {
             let porque = if ciego { "pantalla bloqueada" } else if pausado { "en pausa" } else if bateria { "con batería" } else if parado { "tapado por otra ventana" } else { "" };
-            let uso = if parado { 0.0 } else { ms * fps / 10.0 };
-            escribir_estado(carpeta, serde_json::json!({ "fondo": c.fondo, "gpu": d.gpu, "ms": ms, "uso_gpu": uso, "fps": if parado { 0.0 } else { fps }, "escala": escala,
+            escribir_estado(carpeta, serde_json::json!({ "fondo": c.fondo, "gpu": d.gpu, "ms": ms, "uso_gpu": if parado { 0.0 } else { uso }, "fps": if parado { 0.0 } else { fps }, "escala": escala,
                 "pausa": porque, "por": if gdi { "gdi" } else { "gl" }, "cuadros": cuadros, "elevado": e.sitio.iconos.is_some() }));
         }
         if parado {
@@ -469,12 +470,24 @@ fn vivo(c: &Config, carpeta: &Path, ctl: HWND) -> Result<(), String> {
             antes = Instant::now();
             continue;
         }
-        dormido = false;
+        if std::mem::take(&mut dormido) {
+            gasto.reiniciar(); // el rato parado no cuenta
+            ajusto = ini;
+        }
         vida.avanzar(antes.elapsed().as_secs_f32().min(0.1), c, &e.pantallas);
         antes = ini;
         let p0 = e.pantallas[toca[0]].rect;
-        d.dibujar(ancho(&p0), alto(&p0), escala, &vida.q)?;
-        for &i in &toca {
+        // Mientras se comprueba si se ve hace falta el lienzo.
+        let directo = toca.len() == 1 && escala >= 1.0 && !gdi && comprobar.is_none();
+        if directo {
+            match d.directo(e.laminas[toca[0]].dc, ancho(&p0), alto(&p0), &vida.q) {
+                Ok(()) => e.laminas[toca[0]].pintada = true,
+                Err(_) => avisos(|a| a.recolocar = true),
+            }
+        } else {
+            d.dibujar(ancho(&p0), alto(&p0), escala, &vida.q)?;
+        }
+        for &i in toca.iter().filter(|_| !directo) {
             let r = e.pantallas[i].rect;
             match d.mostrar(e.laminas[i].dc, ancho(&r), alto(&r), gdi) {
                 Ok(()) => e.laminas[i].pintada = true,
@@ -487,7 +500,9 @@ fn vivo(c: &Config, carpeta: &Path, ctl: HWND) -> Result<(), String> {
         }
         if cuadros > 20 && ajusto.elapsed() > Duration::from_millis(1500) {
             ajusto = ini;
-            (escala, fps) = ajustar(ms, escala, fps, c);
+            // Si Windows no da la cifra, al menos lo que tarda el dibujo.
+            uso = gasto.uso().unwrap_or(ms * fps / 10.0);
+            (escala, fps) = ajustar(uso, escala, fps, c);
         }
         if cuadros == 30 {
             soltar_ram(); // lo que usó el driver para arrancar
