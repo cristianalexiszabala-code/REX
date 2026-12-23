@@ -82,7 +82,7 @@ I.en = {
   "fondo.horario": ["Change the background by time of day", "Ocean by day and Galaxy at night."],
   "av.cache": ["REX cleanup", "See how much space REX uses and choose what to delete.", null, "View"],
   "jg.portadaPropia": ["Your own image for a game", "", null, null, "<p class=\"rxa-nota\">Open a game in the Library and press “Cambiar portada” to use the image you want.</p>"],
-  'masc.activa': ['Show mascot'], 'masc.personaje': ['Character', '', ['Mochi (cat)', 'Rexi', 'Nubi', 'Chad', 'Panic', 'Melon', 'Doggo', 'Poppo', 'Nanners', 'Capy', 'Moai', 'Quack', 'Sharky', 'Bones', 'Mr. Up', 'Little Rex']], 'masc.estilo': ['Drawing style', '', ['High definition', 'Detailed pixel art', 'Classic pixel']], 'masc.tamano': ['Size'], 'masc.consejos': ['Tips every'], 'masc.fisica': ['Physics when dragging'],
+  'masc.activa': ['Show mascot'], 'masc.personaje': ['Character', '', ['Mochi (cat)', 'Rexi', 'Nubi', 'Chad', 'Panic', 'Melon', 'Doggo', 'Poppo', 'Nanners', 'Capy', 'Moai', 'Quack', 'Sharky', 'Bones', 'Mr. Up', 'Little Rex']], 'masc.estilo': ['Drawing style', 'Classic is the original pixel drawing: only the first 6 have it.', ['2D', 'Pixel art', 'Classic pixel']], 'masc.tamano': ['Size'], 'masc.consejos': ['Tips every'], 'masc.fisica': ['Physics when dragging'],
   'at.paleta': ['Search commands'], 'at.modMenu': ['Open in-game mod menu'], 'at.ajustes': ['Open settings'], 'at.perfil': ['Switch profile'], 'at.captura': ["Translate what's on screen"],
   'acc.daltonismo': ['Color blindness aid', '', ['Off', 'Protanopia (red)', 'Deuteranopia (green)', 'Tritanopia (blue)', 'Grayscale']],
   'acc.cursor': ['Cursor size', '', ['Normal', 'Large', 'Huge']], 'acc.foco': ['Strongly highlight the selected item', 'Useful with keyboard or gamepad.'],

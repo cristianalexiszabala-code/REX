@@ -114,7 +114,7 @@ const A = [
   // mascota
   { k: 'masc.activa', c: 'mascota', t: 'interruptor', e: 'Mostrar mascota', def: true },
   { k: 'masc.personaje', c: 'mascota', t: 'lista', e: 'Personaje', def: 'gato', ops: [['gato', 'Mochi (gato)'], ['chica', 'Rexi'], ['chibi', 'Nubi'], ['chad', 'Chad'], ['panico', 'Pánico'], ['sandio', 'Sandío'], ['dogo', 'Dogo'], ['popo', 'Popo'], ['banano', 'Bananín'], ['capi', 'Capi'], ['moai', 'Moái'], ['pato', 'Cuac'], ['tibu', 'Tibu'], ['huesos', 'Huesos'], ['alza', 'Don Alza'], ['dino', 'Rexito']] },
-  { k: 'masc.estilo', c: 'mascota', t: 'lista', e: 'Estilo del dibujo', def: 'hd', ops: [['hd', 'Alta definición'], ['pixelhd', 'Pixel art detallado'], ['pixel', 'Pixel clásico']] },
+  { k: 'masc.estilo', c: 'mascota', t: 'opciones', e: 'Estilo del dibujo', d: 'El clásico es el pixel de siempre: solo lo tienen las 6 primeras.', def: 'hd', muestra: true, ops: [['hd', '2D'], ['pixelhd', 'Pixel art'], ['pixel', 'Pixel clásico']] },
   { k: 'masc.tamano', c: 'mascota', t: 'deslizador', e: 'Tamaño', def: 3, min: 2, max: 5, paso: 1, u: '×' },
   { k: 'masc.consejos', c: 'mascota', t: 'deslizador', e: 'Consejos cada', def: 240, min: 60, max: 900, paso: 30, u: ' s' },
   { k: 'masc.reacciones', c: 'mascota', t: 'interruptor', e: 'Reaccionar a lo que pasa', d: 'Celebra, se preocupa si algo falla y te saluda al volver de un juego.', def: true },
@@ -231,7 +231,7 @@ const MODOS = { bonito: M_BONITO, equilibrado: Object.fromEntries(Object.keys(M_
 // ¿Qué modo coincide con estos valores? '' = lo personalizaste. La mascota no cuenta: quitarla no cambia de modo.
 const modoDe = v => Object.keys(MODOS).find(m => Object.keys(MODOS[m]).every(k => k === 'masc.activa' || String(v[k]) === String(MODOS[m][k]))) || '';
 // Lo que se ve en la vista básica; el resto sale con «Ver todos los ajustes» o al buscar.
-const BASICOS = new Set('idioma.app ui.modo ui.acento ui.tema ui.texto fondo.id anim.velocidad anim.arranque ini.abrirEn ini.paraTi rend.modoJuego mon.overlay not.windows not.noMolestar son.activos voz.activa jg.forma tr.idioma masc.activa masc.personaje acc.daltonismo acc.mando av.inicioWindows av.bandeja ac.version ac.novedades ac.problema'.split(' '));
+const BASICOS = new Set('idioma.app ui.modo ui.acento ui.tema ui.texto fondo.id anim.velocidad anim.arranque ini.abrirEn ini.paraTi rend.modoJuego mon.overlay not.windows not.noMolestar son.activos voz.activa jg.forma tr.idioma masc.activa masc.personaje masc.estilo acc.daltonismo acc.mando av.inicioWindows av.bandeja ac.version ac.novedades ac.problema'.split(' '));
 const VISUALES = A.filter(a => a.vis).map(a => a.k);
 
 /* ---------- guardar y cargar ---------- */
@@ -262,6 +262,8 @@ function aplicar(v, ctx) {
   const c = ctx || {}, h = document.documentElement, st = h.style;
   const fActual = v['fondo.id'] || (c.fondo && c.fondo.info && c.fondo.info().fondo) || '';
   const acento = v['ui.acento'] === 'auto' ? (ACENTOS[fActual] || '#ff7a3d') : v['ui.acento'];
+  const rgb = (/^#([0-9a-f]{6})$/i.exec(acento) || [, 'ff7a3d'])[1].match(/../g).map(x => (x = parseInt(x, 16) / 255) <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4);
+  st.setProperty('--rx-sobre', .2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2] > .19 ? '#0b0714' : '#fff'); // letra que se lee sobre el acento
   st.setProperty('--rx-acento', acento); st.setProperty('--j1', acento);
   st.setProperty('--j2', `color-mix(in srgb, ${acento} 55%, #ff2d78)`);
   const base = { claro: '40,32,58', oscuro: '16,11,26', negro: '4,3,8' }[v['ui.tema']] || '16,11,26';
@@ -335,10 +337,12 @@ function fpsContador(f) {
 const CSS = `
 :root{--rx-acento:#ff7a3d;--rx-panel:rgba(16,11,26,.55);--rx-blur:18px;--rx-radio:1;--rx-texto:1;--rx-vel:1;--rx-resplandor:1;--rx-oscuro:0}
 [data-rx-anim=no] *,[data-rx-anim=no] *::before,[data-rx-anim=no] *::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important}
-.rxa{position:fixed;inset:var(--rx-barra,0) 0 0 0;z-index:80;display:grid;grid-template-columns:260px minmax(0,1fr);font-family:var(--rx-fuente,"Segoe UI Variable","Segoe UI",system-ui,sans-serif);font-size:calc(15px * var(--rx-texto));color:#f5f1ff;background:rgba(6,4,10,calc(.35 + var(--rx-oscuro) * .5));backdrop-filter:blur(6px)}
+.rxa{position:fixed;inset:var(--rx-barra,0) 0 0 0;z-index:80;display:grid;grid-template-columns:260px minmax(0,1fr);font-family:var(--rx-fuente,"Segoe UI Variable","Segoe UI",system-ui,sans-serif);font-size:calc(15px * var(--rx-texto));color:#f5f1ff;background:rgba(6,4,10,calc(.5 + var(--rx-oscuro) * .4));backdrop-filter:blur(6px)}
 /* sin desenfoque (modo liviano o jugando), lo de atrás no puede cruzarse con las letras */
 :root:is([data-rx-calidad=baja],[data-rx-aceleracion=no],[data-rx-juego=si],[data-rx-gpu=debil][data-rx-calidad=auto]) .rxa:not(.emb){background:rgba(10,7,18,.96)}
 .rxa.simple:not(.buscando) [data-rst]{display:none}
+/* con Ajustes abierto, la pantalla de atrás se esconde: solo se ve el fondo animado */
+body:has(>.rxa:not(.sal)) :is(.lateral,.principal,.rexm-capa){visibility:hidden}
 .rxa.emb{position:relative;inset:auto;height:100%;background:none;backdrop-filter:none}
 .rxa *{box-sizing:border-box;min-width:0}
 .rxa-lat{overflow-x:hidden;padding:22px 14px;display:flex;flex-direction:column;gap:4px;background:var(--rx-panel);backdrop-filter:blur(var(--rx-blur)) saturate(1.3);border-right:1px solid rgba(255,255,255,.08);position:relative;overflow-y:auto}
@@ -384,8 +388,9 @@ const CSS = `
 /* segmentado con píldora que se desliza */
 .rxa-seg{position:relative;display:inline-flex;padding:4px;border-radius:calc(12px * var(--rx-radio));background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.1);flex-wrap:wrap}
 .rxa-seg button{position:relative;z-index:1;border:0;background:none;color:inherit;font:inherit;font-size:.9em;padding:7px 13px;border-radius:calc(9px * var(--rx-radio));cursor:pointer;opacity:.7;transition:opacity .2s,color .2s}
-.rxa-seg button[aria-pressed=true]{opacity:1;font-weight:600}
-.rxa-seg i{position:absolute;z-index:0;border-radius:calc(9px * var(--rx-radio));background:color-mix(in srgb,var(--rx-acento) 75%,#000);box-shadow:0 4px 14px color-mix(in srgb,var(--rx-acento) 40%,transparent)}
+.rxa-seg button[aria-pressed=true]{opacity:1;font-weight:600;color:var(--rx-sobre,#fff)}
+.rxa-mu{display:grid;place-items:center;height:52px;margin-bottom:5px;border-radius:9px;background:#1b1230}
+.rxa-seg>i{position:absolute;z-index:0;border-radius:calc(9px * var(--rx-radio));background:var(--rx-acento);box-shadow:0 3px 10px color-mix(in srgb,var(--rx-acento) 25%,transparent)}
 .rxa-sel{font:inherit;color:inherit;padding:9px 34px 9px 12px;border-radius:calc(12px * var(--rx-radio));border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.28) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='white' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 12px center;-webkit-appearance:none;appearance:none;cursor:pointer}
 .rxa-sel option{background:#160f22}
 .rxa-col{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
@@ -441,7 +446,7 @@ function control(a, val, L) {
   switch (a.t) {
     case 'interruptor': return `<button class="rxa-sw" role="switch" aria-checked="${!!val}" aria-label="${esc(a.e)}" data-k="${a.k}"></button>`;
     case 'deslizador': return `<div class="rxa-sl"><input type="range" min="${a.min}" max="${a.max}" step="${a.paso}" value="${val}" aria-label="${esc(a.e)}" data-k="${a.k}"><output>${val}${a.u || ''}</output></div>`;
-    case 'opciones': return `<div class="rxa-seg" role="group" aria-label="${esc(a.e)}" data-k="${a.k}"><i></i>${a.ops.map(([v, t]) => `<button data-v="${esc(v)}" aria-pressed="${String(v) === String(val)}">${esc(t)}</button>`).join('')}</div>`;
+    case 'opciones': return `<div class="rxa-seg" role="group" aria-label="${esc(a.e)}" data-k="${a.k}"><i></i>${a.ops.map(([v, t]) => `<button data-v="${esc(v)}" aria-pressed="${String(v) === String(val)}">${a.muestra ? `<i class="rxa-mu" data-rx-muestra="${esc(v)}"></i>` : ''}${esc(t)}</button>`).join('')}</div>`;
     case 'lista': return `<select class="rxa-sel" aria-label="${esc(a.e)}" data-k="${a.k}">${a.ops.map(([v, t]) => `<option value="${esc(v)}"${String(v) === String(val) ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
     case 'color': return `<div class="rxa-col" role="group" aria-label="${esc(a.e)}" data-k="${a.k}">${a.ops.map(c => c === 'auto' ? `<button class="auto" data-v="auto" aria-pressed="${val === 'auto'}" data-rx-tip="${U(L, 'automatico')}" aria-label="${U(L, 'automatico')}"></button>` : `<button style="--c:${c}" data-v="${c}" aria-pressed="${val === c}" aria-label="${c}"></button>`).join('')}<label data-rx-tip="${U(L, 'otroColor')}">+<input type="color" value="${/^#/.test(val) ? val : '#ff7a3d'}"></label></div>`;
     case 'fondos': return `<div class="rxa-fon" data-k="${a.k}">${FONDOS_L.map(([id, n, g]) => { const [x, y] = g.split(','); return `<button data-v="${id}" style="--a:${x};--b:${y}" aria-pressed="${val === id}"><span>${n}</span></button>`; }).join('')}</div>`;
@@ -503,6 +508,7 @@ function montar(el, op) {
     raiz.querySelectorAll('.rxa-seg').forEach(x => moverPildora(x));
   }
   let verTodo = false; try { verTodo = localStorage.getItem('rex.ajustes.todos') === '1'; } catch (e) {}
+  const muestras = () => root.RexMascota?.muestras(raiz, v['masc.personaje']); muestras();
   vista(verTodo);
   bTodos.addEventListener('click', () => { const t = raiz.classList.contains('simple'); vista(t, true); const c = raiz.querySelector('.rxa-cat[aria-current=true]'); if (c && !c.offsetParent) irA(CATS[0][0]); else if (c) activar(c.dataset.cat); });
 
@@ -539,6 +545,7 @@ function montar(el, op) {
     aplicar(v, { fondo: o.fondo }); marcar();
     if (o.alCambiar) o.alCambiar(k, val, v);
     if (k === 'idioma.app' || k === '_import' || k === '_todo') { guardar(o.perfilId, v); if ((v['idioma.app'] || 'es') !== L) return rehacer(); }
+    if (k === 'masc.personaje') muestras();
     clearTimeout(tGuardar); tGuardar = setTimeout(() => guardar(o.perfilId, v), 300);
   }
 
