@@ -94,7 +94,7 @@
   function pintar() { const a = dentro; dentro = null; a?.salir?.(); portada(); }
   function portada() {
     const c = $("#salaCuerpo"); if (!c) return;
-    c.innerHTML = GRUPOS.map(([g, n]) => { const l = ACT.filter(a => a.grupo === g); return l.length ? `<h2 class="rs-grupo">${n}</h2><div class="rs-rejilla">${l.map(a => {
+    c.innerHTML = GRUPOS.map(([g, n]) => { const l = ACT.filter(a => a.grupo === g && a.montar); return l.length ? `<h2 class="rs-grupo">${n}</h2><div class="rs-rejilla">${l.map(a => {
       const v = a.vivo?.() || ""; return `<button class="tarjeta flota rs-act" data-act="${a.id}"><span class="rs-ic"><svg viewBox="0 0 24 24"><path d="${a.icono}"/></svg></span><b>${a.nombre}</b><small>${a.texto}</small>${v ? `<em>${v}</em>` : ""}</button>`; }).join("")}</div>` : ""; }).join("");
     $$("[data-act]", c).forEach(b => (b.onclick = () => abrir(b.dataset.act)));
   }

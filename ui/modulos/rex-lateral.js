@@ -57,7 +57,7 @@
   }
 
   /* ---------- cambio de pantalla ---------- */
-  function destino(pag) { return (pag === "juego" || pag === "rendimiento") && !juego() ? "biblioteca" : pag; }
+  function destino(pag) { return ["juego", "rendimiento", "herramientas"].includes(pag) && !juego() ? "biblioteca" : pag; }
   function alCambiar(pag) {
     const antes = ahora; ahora = pag;
     $("#bibMas").open = false;
@@ -75,6 +75,8 @@
     if (pag === "celular") celular();
     if (pag === "actividad") actividad();
     if (pag === "sala") window.RexSala?.pintar();
+    if (pag === "herramientas") window.RexHerramientas?.pintar(juego());
+    if (pag === "monitor") { window.RexHerramientas?.montarPC(); window.RexHerramientas?.limite(); }
     if (pag === "ajustes") secciones();
     if (antes !== pag) $(".contenido").scrollTop = 0;
   }
@@ -87,7 +89,7 @@
   new MutationObserver(() => {
     if (!$("#detalle").hidden) return;
     document.body.classList.remove("con-juego");
-    if (ahora === "juego" || ahora === "rendimiento") ir("biblioteca");
+    if (["juego", "rendimiento", "herramientas"].includes(ahora)) ir("biblioteca");
   }).observe($("#detalle"), { attributes: true, attributeFilter: ["hidden"] });
   $("#detCerrar").onclick = () => ir("biblioteca");
 
