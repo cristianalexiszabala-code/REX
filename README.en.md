@@ -49,6 +49,7 @@
 - **Fixed:** the wheels in the boxes and the Lounge now spin, and activities are animated.
 - **Tutorials** are bigger and clearer, on PC and phone.
 - **Phone:** with the gamepad over Moonlight you can go back to touching the screen and choose your buttons. The screen also rotates by itself when you play.
+- **Fixed:** updating an emulator keeps its saves and settings.
 
 ## What's new in v0.40
 

@@ -50,6 +50,7 @@
 - **Arreglado:** las ruletas de las cajas y de la Sala ahora giran, y las actividades se ven animadas.
 - **Tutoriales** más grandes y claros, en el PC y en el celular.
 - **Celular:** con el mando encima de Moonlight puedes volver a tocar la pantalla y elegir tus botones. Además, la pantalla se gira sola al jugar.
+- **Arreglado:** al actualizar un emulador se conservan sus partidas y ajustes.
 
 ## Novedades de la v0.40
 

@@ -153,6 +153,39 @@ pub fn emuladores_lista(app: AppHandle) -> Result<Vec<EstadoExterno>, String> {
     }).collect())
 }
 
+/// Pasa a `a` todo lo de `de` que `a` no tiene (nunca pisa nada). Así, al actualizar, siguen las
+/// partidas, el firmware y los ajustes de los emuladores que lo guardan en su propia carpeta (RPCS3).
+fn conservar(de: &Path, a: &Path) -> std::io::Result<()> {
+    for f in std::fs::read_dir(de)?.flatten() {
+        if f.file_name() == "rex_ruta.txt" || f.file_name() == "rex_version.txt" { continue; }
+        let destino = a.join(f.file_name());
+        // Sin seguir enlaces: uno a una carpeta se mueve tal cual.
+        if !destino.exists() { std::fs::rename(f.path(), &destino)?; }
+        else if f.file_type()?.is_dir() && destino.is_dir() { conservar(&f.path(), &destino)?; }
+    }
+    Ok(())
+}
+
+/// Cambia la versión vieja por la nueva sin perder lo del usuario. Si algo falla, todo queda como estaba.
+fn cambiar(dir: &Path, nuevo: &Path, nombre: &str) -> Result<(), String> {
+    let bak = dir.with_extension("bak");
+    let ocupado = |e: std::io::Error| format!("No pude cambiar {nombre} por la versión nueva: ciérralo si está abierto y prueba otra vez. ({e})");
+    if bak.exists() {
+        // Hasta la v0.41 las partidas de RPCS3 se quedaban en la copia vieja: se rescatan antes de quitarla.
+        if dir.is_dir() { conservar(&bak, dir).map_err(ocupado)?; } else { std::fs::rename(&bak, dir).map_err(ocupado)?; }
+        let _ = std::fs::remove_dir_all(&bak);
+    }
+    if dir.exists() { std::fs::rename(dir, &bak).map_err(ocupado)?; }
+    if let Err(e) = std::fs::rename(nuevo, dir) {
+        let _ = std::fs::rename(&bak, dir);
+        return Err(ocupado(e));
+    }
+    if bak.exists() {
+        conservar(&bak, dir).map_err(|e| format!("{nombre} quedó actualizado, pero no pude pasar todas tus partidas y ajustes. Siguen en {} ({e})", bak.display()))?;
+    }
+    Ok(())
+}
+
 /// Baja la última versión estable desde el GitHub oficial del emulador (o la actualiza).
 #[tauri::command]
 pub async fn emulador_instalar(app: AppHandle, id: String) -> Result<String, String> {
@@ -212,11 +245,7 @@ pub async fn emulador_instalar(app: AppHandle, id: String) -> Result<String, Str
         let _ = std::fs::remove_dir_all(&nuevo);
         return Err(format!("Bajé {nombre} pero no encontré el programa dentro"));
     }
-    // Cambio seguro: la versión vieja queda como .bak hasta que la nueva está lista.
-    let bak = dir.with_extension("bak");
-    let _ = std::fs::remove_dir_all(&bak);
-    if dir.exists() { std::fs::rename(&dir, &bak).map_err(|e| e.to_string())?; }
-    std::fs::rename(&nuevo, &dir).map_err(|e| e.to_string())?;
+    if let Err(m) = cambiar(&dir, &nuevo, e.nombre) { let _ = std::fs::remove_dir_all(&nuevo); return Err(m); }
     let _ = std::fs::write(dir.join("rex_version.txt"), &etiqueta);
     Ok(if huella.is_some() { format!("{etiqueta} (huella comprobada)") } else { format!("{etiqueta} (GitHub no dio huella para comprobarla)") })
 }
@@ -251,6 +280,20 @@ pub fn emulador_jugar(app: AppHandle, id: String, juego: Option<String>) -> Resu
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    #[test]
+    fn actualizar_no_pierde_partidas() {
+        let b = std::env::temp_dir().join(format!("rex_emu_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&b);
+        let poner = |p: &str, t: &str| { let p = b.join(p); std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(p, t).unwrap(); };
+        let leer = |p: &str| std::fs::read_to_string(b.join(p)).unwrap_or_default();
+        poner("rpcs3/rpcs3.exe", "viejo"); poner("rpcs3/dev_hdd0/home/partida", "nivel 9"); poner("rpcs3/data/ajustes", "míos");
+        poner("rpcs3.bak/dev_hdd0/home/otra", "perdida"); poner("rpcs3.bak/rpcs3.exe", "más viejo");
+        poner("rpcs3.nuevo/rpcs3.exe", "nuevo"); poner("rpcs3.nuevo/data/base", "nueva");
+        cambiar(&b.join("rpcs3"), &b.join("rpcs3.nuevo"), "RPCS3").unwrap();
+        assert_eq!([leer("rpcs3/rpcs3.exe"), leer("rpcs3/dev_hdd0/home/partida"), leer("rpcs3/dev_hdd0/home/otra"), leer("rpcs3/data/ajustes"), leer("rpcs3/data/base")],
+            ["nuevo", "nivel 9", "perdida", "míos", "nueva"]);
+        let _ = std::fs::remove_dir_all(&b);
+    }
     #[test]
     fn elige_bien() {
         let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
