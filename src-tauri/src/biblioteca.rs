@@ -169,7 +169,9 @@ fn buscar_exe(carpeta: &Path) -> Option<String> {
             .unwrap_or_default();
         let preferido =
             n == "game" || carpeta_nombre.starts_with(&n) || n.starts_with(&carpeta_nombre);
-        (!preferido, u64::MAX - tam)
+        // En Linux, lo que corre solo (.sh, .x86_64) va antes que el .exe, que pide Wine.
+        let ajeno = cfg!(target_os = "linux") && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe"));
+        (!preferido, ajeno, u64::MAX - tam)
     });
     candidatos
         .first()
