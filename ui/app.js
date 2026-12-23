@@ -508,7 +508,11 @@ function llenarJuegosTr() {
 }
 $("#trJuego").onchange = e => { trCarpeta = e.target.value; TR_PREF.ultimo = trCarpeta; guardarTrPref(); analizarTraduccion(); };
 $("#trCarpeta").onclick = async () => { const c = await elegirCarpeta("Elige la carpeta del juego a traducir"); if (c) { trCarpeta = c; llenarJuegosTr(); analizarTraduccion(); } };
-function traducirJuego(carpeta) { trCarpeta = carpeta; TR_PREF.ultimo = carpeta; guardarTrPref(); llenarJuegosTr(); ir("traducir"); analizarTraduccion(); }
+function traducirJuego(carpeta) {
+  // A mitad de una traducción no se cambia de juego: el avance quedaría apuntado al que no es.
+  if (trCorriendo) return trCarpeta === carpeta ? ir("traducir") : aviso("REX está traduciendo otro juego. Espera a que termine o cancélalo.", "var(--warn)");
+  trCarpeta = carpeta; TR_PREF.ultimo = carpeta; guardarTrPref(); llenarJuegosTr(); ir("traducir"); analizarTraduccion();
+}
 let nAnalisis = 0; // solo vale el último: si cambias rápido de juego, el anterior no pisa la pantalla
 async function analizarTraduccion(instalar) {
   const mio = ++nAnalisis, guia = a => window.RexGuia?.analisis(a);
@@ -523,7 +527,7 @@ async function analizarTraduccion(instalar) {
     if (a.unity) return avisoUnity(a.unity, info);
     if (a.permiso) return avisoPermiso(a, info);
     const fichaTr = JUEGOS.find(j => j.carpeta === trCarpeta)?.ficha;
-    const pct = a.unicas ? Math.round(a.ya_traducidas / a.unicas * 100) : 0;
+    const pct = a.unicas ? Math.floor(a.ya_traducidas / a.unicas * 100) : 0;
     info.innerHTML = `<div class="chips"><span class="chip on">${esc(a.motor || "RPG Maker")}</span><span class="chip">${a.lineas.toLocaleString("es")} líneas</span><span class="chip">${a.unicas.toLocaleString("es")} textos únicos</span><span class="chip">${pct} % ya en memoria</span></div>`
       + (a.motor === "Ren'Py" ? `<p class="ayuda" style="margin-top:8px">Diálogos, opciones, botones y nombres. Los textos de pantallas que falten se anotan solos mientras juegas: vuelve a Analizar → Traducir → Aplicar.</p>` : "")
       + (a.motor === "Kirikiri" ? `<p class="ayuda" style="margin-top:8px">La traducción va en un parche aparte (patchN.xp3); los .xp3 del juego no se tocan.</p>` : "")
@@ -628,10 +632,12 @@ async function iniciarTraduccion(prueba) {
   if (!trCarpeta) return aviso("Primero elige un juego", "var(--warn)");
   if (faltaClave()) return;
   const respaldo = respaldoTr(); if (respaldo === undefined) return;
+  // Se marca antes de pedirlo: si todo está en memoria, el aviso de «terminado» puede llegar primero.
+  if (trCorriendo) return;
+  trCorriendo = true; trPausa = false; nLinea = 0; $("#lineas").innerHTML = ""; $("#trMsg").textContent = "Preparando…"; estadoBotones();
   try {
     await invoke("traduccion_iniciar", { carpeta: trCarpeta, cfg: configTr(), respaldo, ...idiomas(), prueba: prueba || null });
-    trCorriendo = true; trPausa = false; nLinea = 0; $("#lineas").innerHTML = ""; $("#trMsg").textContent = "Preparando…"; estadoBotones();
-  } catch (e) { aviso(String(e), "var(--bad)"); }
+  } catch (e) { trCorriendo = false; $("#trMsg").textContent = ""; estadoBotones(); $("#btnAplicar").disabled = $("#btnDeshacer").disabled = false; aviso(String(e), "var(--bad)"); }
 }
 $("#btnIniciar").onclick = () => iniciarTraduccion();
 $("#btnPrueba").onclick = () => iniciarTraduccion(200);
