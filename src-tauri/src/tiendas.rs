@@ -1,4 +1,4 @@
-//! Importar a la Biblioteca los juegos instalados con Steam, GOG y Epic (v0.38) — CAZU — GPL-3.0-or-later
+//! Importar a la Biblioteca los juegos instalados con Steam, GOG, Epic (v0.38) y Rockstar (v0.40, rockstar.rs) — CAZU — GPL-3.0-or-later
 //! Solo LEE lo que cada tienda deja en el disco (no se conecta a nada ni pide cuentas):
 //! - Steam: libraryfolders.vdf (todas las bibliotecas) + appmanifest_*.acf (nombre e installdir).
 //!   Portada: la imagen que Steam ya guardó en appcache/librarycache.
@@ -19,7 +19,7 @@ pub struct Instalado {
     pub carpeta: PathBuf,
     pub exe: Option<PathBuf>,
     pub portada: Option<PathBuf>,
-    /// "steam:<appid>", "gog:<id>", "epic:<AppName>" (se guarda en Juego.tienda).
+    /// "steam:<appid>", "gog:<id>", "epic:<AppName>", "rockstar:<título>" (se guarda en Juego.tienda).
     pub id: Option<String>,
 }
 
@@ -30,6 +30,9 @@ pub struct Resultado {
     steam: usize,
     gog: usize,
     epic: usize,
+    rockstar: usize,
+    /// ¿Está el Rockstar Games Launcher? (aunque no tenga juegos)
+    launcher_rockstar: bool,
     /// Juegos que la tienda dice tener pero que REX no pudo leer como juego.
     saltados: Vec<String>,
 }
@@ -146,14 +149,14 @@ fn steam_portada(raiz: &Path, appid: &str) -> Option<PathBuf> {
 /* ---------- GOG y Epic ---------- */
 
 #[cfg(windows)]
-fn reg(args: &[&str]) -> Option<String> {
+pub(crate) fn reg(args: &[&str]) -> Option<String> {
     use std::os::windows::process::CommandExt;
     let o = std::process::Command::new("reg").args(args).creation_flags(0x0800_0000).output().ok()?;
     o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
 }
 
 #[cfg(windows)]
-fn reg_valor(clave: &str, valor: &str) -> Option<String> {
+pub(crate) fn reg_valor(clave: &str, valor: &str) -> Option<String> {
     reg_bloques(&reg(&["query", clave, "/v", valor])?).into_iter().next()?.1.into_iter().find(|(k, _)| k.eq_ignore_ascii_case(valor)).map(|x| x.1)
 }
 
@@ -267,15 +270,16 @@ fn a_juego(i: &Instalado) -> Result<Juego, String> {
     Ok(j)
 }
 
-/// Busca los juegos de Steam, GOG y Epic y añade a la biblioteca los que falten.
+/// Busca los juegos de Steam, GOG, Epic y Rockstar y añade a la biblioteca los que falten.
 #[tauri::command]
 pub async fn tiendas_importar(app: AppHandle) -> Result<Resultado, String> {
-    let (instalados, cuenta) = tauri::async_runtime::spawn_blocking(|| {
+    let (instalados, cuenta, launcher_rockstar) = tauri::async_runtime::spawn_blocking(|| {
         let mut s = Vec::new();
         for r in steam_raices() { if r.join("steamapps").is_dir() { s = steam_en(&r); if !s.is_empty() { break; } } }
         let (g, e) = (gog(), epic());
-        let cuenta = (s.len(), g.len(), e.len());
-        (s.into_iter().chain(g).chain(e).collect::<Vec<_>>(), cuenta)
+        let (r, launcher) = crate::rockstar::instalados();
+        let cuenta = (s.len(), g.len(), e.len(), r.len());
+        (s.into_iter().chain(g).chain(e).chain(r).collect::<Vec<_>>(), cuenta, launcher)
     }).await.map_err(|e| e.to_string())?;
 
     let ya: Vec<String> = {
@@ -304,7 +308,7 @@ pub async fn tiendas_importar(app: AppHandle) -> Result<Resultado, String> {
         agregados.push(j);
     }
     if !agregados.is_empty() { biblioteca::escribir(&app, &lista)?; }
-    Ok(Resultado { agregados, steam: cuenta.0, gog: cuenta.1, epic: cuenta.2, saltados })
+    Ok(Resultado { agregados, steam: cuenta.0, gog: cuenta.1, epic: cuenta.2, rockstar: cuenta.3, launcher_rockstar, saltados })
 }
 
 #[cfg(test)]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mods-ver"
+description = "Enables the mods_ver command without any pre-configured scope."
+commands.allow = ["mods_ver"]
+
+[[permission]]
+identifier = "deny-mods-ver"
+description = "Denies the mods_ver command without any pre-configured scope."
+commands.deny = ["mods_ver"]

@@ -32,7 +32,7 @@ pub struct Juego {
     /// true si la portada la eligió el jugador (no se cambia sola).
     #[serde(default)]
     pub portada_propia: bool,
-    /// De qué tienda vino (v0.38): "steam:<appid>", "gog:<id>" o "epic:<AppName>".
+    /// De qué tienda vino (v0.38): "steam:<appid>", "gog:<id>", "epic:<AppName>" o "rockstar:<título>".
     #[serde(default)]
     pub tienda: Option<String>,
     /// Qué juego es según su tienda (nombre real, español oficial): ver identificar.rs.
@@ -147,6 +147,9 @@ fn exes_de(dir: &Path, candidatos: &mut Vec<(u64, PathBuf)>) {
 }
 
 fn buscar_exe(carpeta: &Path) -> Option<String> {
+    if let Some(p) = crate::rockstar::exe_de(carpeta) {
+        return Some(p.to_string_lossy().into_owned());
+    }
     let mut candidatos: Vec<(u64, PathBuf)> = Vec::new();
     exes_de(carpeta, &mut candidatos);
     if candidatos.is_empty() {

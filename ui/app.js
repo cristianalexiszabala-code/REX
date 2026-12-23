@@ -141,6 +141,7 @@ if (TAURI) {
   ev.listen("tauri://drag-leave", () => zona.classList.remove("encima"));
   ev.listen("tauri://drag-drop", e => {
     zona.classList.remove("encima");
+    if (e.payload.paths?.length && window.RexMods?.soltar(e.payload.paths)) return;
     const ruta = e.payload.paths && e.payload.paths[0];
     if (e.payload.paths?.length > 1 && window.RexParaTi) return RexParaTi.soltar(e.payload.paths);
     if (ruta) { ir("motores"); analizar(ruta); }
@@ -262,7 +263,7 @@ function abrirDetalle(id) {
   $("#detChips").innerHTML = [j.motor || "Motor desconocido", tiempo(j.minutos_jugados), j.favorito ? "★ Favorito" : "☆ Marcar favorito"]
     .map((t, i) => `<span class="chip ${i === 2 ? "on" : ""}" ${i === 2 ? 'data-fav style="cursor:pointer"' : ""}>${esc(t)}</span>`).join("");
   $("#detChips [data-fav]").onclick = () => editarJuego(id, { favorito: !j.favorito });
-  const f = j.ficha, tiendas = { steam: "Steam", gog: "GOG", dlsite: "DLsite" };
+  const f = j.ficha, tiendas = { steam: "Steam", gog: "GOG", dlsite: "DLsite", rockstar: "Rockstar" };
   let extra = "";
   if (f?.tienda) extra += `<span class="chip" ${f.url ? 'data-tienda style="cursor:pointer"' : ""} title="Reconocido por su número en la tienda${f.url ? ". Clic: abrir su página" : ""}">🏷 ${tiendas[f.tienda] || f.tienda} ${esc(f.id)}</span>`;
   if (f?.espanol) extra += `<span class="chip on" title="La tienda dice que el juego ya viene en español: mira sus opciones antes de traducir">Español oficial</span>`;

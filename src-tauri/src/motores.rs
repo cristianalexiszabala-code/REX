@@ -122,12 +122,20 @@ const REGLAS: &[(&str, &str, &[(&str, u32)])] = &[
             ("gta5_enhanced.exe", 3),
             ("playgtav.exe", 3),
             ("rdr2.exe", 3),
+            ("rdr.exe", 2),
             ("gtaiv.exe", 3),
             ("maxpayne3.exe", 3),
             // Suposición hasta ver el GTA VI de PC real.
             ("gta6*.exe", 2),
         ],
     ),
+    // Los GTA clásicos y Bully no usan RAGE.
+    (
+        "RenderWare (Rockstar)",
+        "RW",
+        &[("gta3.exe", 3), ("gta-vc.exe", 3), ("gta_sa.exe", 3), ("gta-sa.exe", 3), ("bully.exe", 3), ("models/gta3.img", 2)],
+    ),
+    ("L.A. Noire (Team Bondi)", "LN", &[("lanoire.exe", 3)]),
     ("GameMaker", "GM", &[("data.win", 3)]),
     ("Godot", "GD", &[("*.pck", 2)]),
     ("KiriKiri", "KR", &[("*.xp3", 3)]),
@@ -319,7 +327,9 @@ fn confirmar(
                 .into_iter()
                 .find_map(|(r, b)| Some((r, version_rpf(b)?)))
             {
-                *nombre = format!("RAGE (Rockstar) · {}", juego_rage(v));
+                // Las dos ediciones de GTA V usan RPF7: se distinguen por el .exe.
+                let enhanced = v == b'7' && rutas.iter().any(|r| r.ends_with("gta5_enhanced.exe"));
+                *nombre = format!("RAGE (Rockstar) · {}", if enhanced { "GTA V Enhanced" } else { juego_rage(v) });
                 pruebas.push(format!("{r}: cabecera RPF{}", v as char));
                 return 3;
             }
@@ -716,6 +726,9 @@ mod pruebas {
             d.resultados[0].motor,
             "RAGE (Rockstar) · versión nueva (¿GTA VI?)"
         );
+        let d = detectar(&juego_con("gta5e", &[("GTA5_Enhanced.exe", b""), ("x64a.rpf", b"7FPR")])).unwrap();
+        assert_eq!(d.resultados[0].motor, "RAGE (Rockstar) · GTA V Enhanced");
+        assert_eq!(primero("gtasa", &["gta_sa.exe", "models/gta3.img"]).as_deref(), Some("RenderWare (Rockstar)"));
         // Un .rpf que no es de Rockstar no basta.
         assert_eq!(primero("rpf_falso", &["algo.rpf"]), None);
     }
