@@ -11,6 +11,8 @@ const { crearMV, crearMZ } = require('./muestras/rpgmv.js');
 const [BAJADAS, MUESTRAS] = process.argv.slice(2).map(p => path.resolve(p)), WIN = process.platform === 'win32';
 const F = require('./fuentes.json');
 fs.mkdirSync(BAJADAS, { recursive: true }); fs.mkdirSync(MUESTRAS, { recursive: true });
+// El tar de Windows abre .zip; el que trae Git, no.
+const TAR = 'C:\\Windows\\System32\\tar.exe';
 const corre = (c, a, o = {}) => execFileSync(c, a, { stdio: ['ignore', 'ignore', 'inherit'], ...o });
 
 /** Baja (una sola vez), comprueba la huella y descomprime. Devuelve la carpeta. */
@@ -20,7 +22,7 @@ function traer({ url, sha256 }, carpeta) {
   const h = crypto.createHash('sha256').update(fs.readFileSync(zip)).digest('hex');
   if (!sha256) console.log(`  (${carpeta}: huella sin fijar en fuentes.json: ${h})`);
   else if (h !== sha256) { fs.rmSync(zip); throw Error(`la descarga no es la esperada (${h})`); }
-  if (!fs.existsSync(dir)) { fs.mkdirSync(dir); WIN ? corre('tar', ['-xf', zip, '-C', dir]) : corre('unzip', ['-q', zip, '-d', dir]); }
+  if (!fs.existsSync(dir)) { fs.mkdirSync(dir); WIN ? corre(TAR, ['-xf', zip, '-C', dir]) : corre('unzip', ['-q', zip, '-d', dir]); }
   return dir;
 }
 /** Si el zip trae una sola carpeta, entra en ella. */
@@ -39,7 +41,7 @@ const armar = {
     const sal = path.join(BAJADAS, 'renpy_salida'); fs.rmSync(sal, { recursive: true, force: true });
     r('launcher', 'distribute', 'the_question', '--package', 'pc', '--destination', sal);
     const zip = fs.readdirSync(sal).find(f => f.endsWith('.zip'));
-    WIN ? corre('tar', ['-xf', path.join(sal, zip), '-C', sal]) : corre('unzip', ['-q', path.join(sal, zip), '-d', sal]);
+    WIN ? corre(TAR, ['-xf', path.join(sal, zip), '-C', sal]) : corre('unzip', ['-q', path.join(sal, zip), '-d', sal]);
     fs.cpSync(path.join(sal, fs.readdirSync(sal).find(f => !f.endsWith('.zip'))), dir, { recursive: true });
     fs.copyFileSync(path.join(__dirname, 'muestras/testigo_rex.rpy'), path.join(dir, 'game/testigo_rex.rpy'));
     r(dir, 'compile');

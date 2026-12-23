@@ -43,10 +43,13 @@ jobs:
             src-tauri
             rex-consola
       - run: npm ci
+      # Igual que el REX de siempre, pero su ventana se deja manejar por la prueba (puerto 9333).
       - name: Compilar REX
+        shell: bash
         run: |
+          node -e "const w=require('./src-tauri/tauri.conf.json').app.windows;w[0].additionalBrowserArgs+=' --remote-debugging-port=9333 --remote-allow-origins=*';require('fs').writeFileSync('prueba.conf.json',JSON.stringify({app:{windows:w}}))"
           cargo build --release --manifest-path rex-consola/Cargo.toml
-          npx tauri build --no-bundle
+          npx tauri build --no-bundle --config prueba.conf.json
       - uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/bajadas/*.zip

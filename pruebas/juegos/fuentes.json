@@ -1,6 +1,6 @@
 {
   "corescript": { "url": "https://github.com/rpgtkoolmv/corescript", "commit": "182e31449707ba7e406db0485c44c2a9d11e2dcd" },
-  "nwjs": { "url": "https://dl.nwjs.io/v0.29.4/nwjs-v0.29.4-win-x64.zip", "sha256": "" },
+  "nwjs": { "url": "https://dl.nwjs.io/v0.29.4/nwjs-v0.29.4-win-x64.zip", "sha256": "806cb45519af60b184ce3a4e0f573b4d64e43d9758e552787a965ac18b821b1b" },
   "renpy": { "url": "https://www.renpy.org/dl/8.6.2/renpy-8.6.2-sdk.zip", "sha256": "a740bb9c3268ebf9d78ea5f121c63ea6bcdfd7bd4ff6e5b139b8a8dbc56b6e97" },
   "unity": { "url": "https://downloads.sourceforge.net/project/daggerfall-unity.mirror/v1.1.1/dfu_windows_64bit-v1.1.1.zip", "sha256": "a2584d57e7d9b0ba3cdde9b75b0db2a818b5327af657b2833c03759148fe557e" }
 }

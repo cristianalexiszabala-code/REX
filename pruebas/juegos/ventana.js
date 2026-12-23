@@ -1,19 +1,23 @@
 // Habla con la ventana de REX ya compilado: llama a sus comandos igual que lo hacen los botones.
 // Windows: WebView2 con puerto de depuración. Linux: tauri-driver + WebKitWebDriver. CAZU
-const { spawn } = require('child_process'), fs = require('fs');
+const { spawn, execFileSync } = require('child_process'), fs = require('fs');
 const S = ms => new Promise(r => setTimeout(r, ms));
 const WIN = process.platform === 'win32';
 
 async function abrirWindows(exe, registro) {
   const puerto = 9333;
   const p = spawn(exe, [], { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${puerto} --remote-allow-origins=*` }, stdio: ['ignore', registro, registro] });
-  let url;
+  let url, vio = '';
   for (let i = 0; i < 120 && !url; i++) {
     await S(500);
     if (p.exitCode !== null) throw Error('REX se cerró al abrir (código ' + p.exitCode + ')');
-    try { url = (await (await fetch(`http://127.0.0.1:${puerto}/json`)).json()).find(t => t.type === 'page' && /tauri|index/.test(t.url))?.webSocketDebuggerUrl; } catch { /* aún no */ }
+    try { const l = await (await fetch(`http://127.0.0.1:${puerto}/json`)).json(); vio = JSON.stringify(l.map(t => [t.type, t.url])); url = l.find(t => t.type === 'page' && /tauri|index/.test(t.url))?.webSocketDebuggerUrl; } catch (e) { vio = String(e.cause?.code || e.message); }
   }
-  if (!url) throw Error('La ventana de REX no abrió en 60 segundos');
+  if (!url) {
+    // Pistas para el registro de GitHub: ¿arrancó WebView2?, ¿con qué opciones?
+    try { console.log(execFileSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' OR Name='rex.exe'" | ForEach-Object { $_.CommandLine.Substring(0, [Math]::Min(700, $_.CommandLine.Length)) }; Get-Content "$env:LOCALAPPDATA\\com.*rex*\\logs\\rex.log" -Tail 20`], { encoding: 'utf8' })); } catch { /* sin pistas */ }
+    throw Error('La ventana de REX no abrió en 60 segundos (' + vio + ')');
+  }
   const ws = new WebSocket(url), espera = new Map(); let n = 0;
   await new Promise((ok, mal) => { ws.onopen = ok; ws.onerror = () => mal(Error('no pude hablar con la ventana de REX')); });
   ws.onmessage = m => { const d = JSON.parse(m.data); const e = espera.get(d.id); if (e) { espera.delete(d.id); d.error ? e[1](Error(d.error.message)) : e[0](d.result); } };
