@@ -213,6 +213,7 @@ const A = [
   // acerca
   { k: 'ac.version', c: 'acerca', t: 'info', e: 'Versión', html: '<p class="rxa-nota" data-rxa-version></p>' },
   { k: 'ac.novedades', c: 'acerca', t: 'boton', e: 'Novedades de esta versión', txt: 'Ver novedades', accion: 'novedades' },
+  { k: 'ac.creditos', c: 'acerca', t: 'info', e: 'Fotos de los fondos', html: '<p class="rxa-nota" style="user-select:text">Cangrejo: NASA, ESA and Allison Loll/Jeff Hester (Arizona State University). Acknowledgement: Davide De Martin (ESA/Hubble) · CC BY 4.0 · reducida, color ajustado y animada.<br>Júpiter: Enhanced image by Kevin M. Gill (CC BY) based on images provided courtesy of NASA/JPL-Caltech/SwRI/MSSS · recortada, reducida y animada.<br>Montaña Mística: NASA, ESA, M. Livio and the Hubble 20th Anniversary Team (STScI) · animada.</p>' },
   { k: 'ac.problema', c: 'acerca', t: 'boton', e: 'Algo no funciona', d: 'Arma un informe para pedir ayuda, sin tu nombre ni claves. Lo ves antes y no se envía solo.', txt: 'Armar informe', accion: 'problema' }
 ];
 /* ---------- idiomas ---------- */
