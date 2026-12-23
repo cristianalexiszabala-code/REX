@@ -332,9 +332,10 @@ html.rxb-oculta .rexm-capa, body:has(> .rxb, > .rxc, > .rxb-cortina) .rexm-capa 
 #paleta li.sel, #paleta li:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--text); }
 
 /* sin animaciones */
-body.sin-anim *, body.sin-anim *::before, body.sin-anim *::after { animation: none !important; transition: none !important; }
+/* data-rx-mov lo pone rex-ajustes.js: la Sala y la Casita se mueven aunque Windows tenga apagadas las animaciones */
+body.sin-anim *:not(:where([data-rx-mov=todo] *, [data-rx-mov=juegos] :is(#pag-sala, #pag-casita) *, [data-rx-mov=juegos] :is(.cas-velo, .cas-velo *, .rs-flota))), body.sin-anim *:not(:where([data-rx-mov=todo] *, [data-rx-mov=juegos] :is(#pag-sala, #pag-casita) *, [data-rx-mov=juegos] :is(.cas-velo, .cas-velo *, .rs-flota)))::before, body.sin-anim *:not(:where([data-rx-mov=todo] *, [data-rx-mov=juegos] :is(#pag-sala, #pag-casita) *, [data-rx-mov=juegos] :is(.cas-velo, .cas-velo *, .rs-flota)))::after { animation: none !important; transition: none !important; }
 body.sin-anim .rxfx-in { opacity: 1 !important; transform: none !important; filter: none !important; } /* si no, el Inicio quedaba en blanco al apagar las animaciones */
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+@media (prefers-reduced-motion: reduce) { *:not(:where([data-rx-mov=todo] *, [data-rx-mov=juegos] :is(#pag-sala, #pag-casita) *, [data-rx-mov=juegos] :is(.cas-velo, .cas-velo *, .rs-flota))), *:not(:where([data-rx-mov=todo] *, [data-rx-mov=juegos] :is(#pag-sala, #pag-casita) *, [data-rx-mov=juegos] :is(.cas-velo, .cas-velo *, .rs-flota)))::before, *:not(:where([data-rx-mov=todo] *, [data-rx-mov=juegos] :is(#pag-sala, #pag-casita) *, [data-rx-mov=juegos] :is(.cas-velo, .cas-velo *, .rs-flota)))::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 
 /* ===== añadidos de la app ===== */
 .punto.gris { background: var(--muted); animation: none; }
