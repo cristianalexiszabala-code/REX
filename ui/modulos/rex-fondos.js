@@ -707,7 +707,7 @@ void main(){
  float rr=sqrt(r2);c+=vec3(.55,.7,1.)*exp(-max(rr-1.,0.)*14.)*.22*smoothstep(1.25,1.,rr)*smoothstep(-.6,.6,-s.y+.3);
  if(r2<1.){
   float zz=sqrt(1.-r2);
-  vec2 q=vec2(.5125+s.x*.408,.5146-s.y*.4237);
+  vec2 q=vec2(.5+s.x*.4635,.5-s.y*.4455);
   float lat=asin(clamp(s.y,-1.,1.));
   float vel=sin(lat*11.)*.6+sin(lat*23.+1.)*.25;
   vec2 dir=vec2(vel*.012*zz,0.)+rizo(q*6.,t*.015)*.0025*zz;
