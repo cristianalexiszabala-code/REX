@@ -97,7 +97,7 @@
       ...pierde.map(c => `<small class="prep-ojo">«${esc(c.gana)}» ${E("le gana en")} ${c.cuantos === 1 ? esc(c.ejemplo) : `${c.cuantos} ${E("archivos")}`}. ${E("Súbelo si prefieres este.")}</small>`)].join("");
     return `<li class="mods-fila ${m.activo && v.puestos ? "" : "mods-off"}">
       <div class="mods-orden"><button data-sube="${i}" aria-label="${E("Subir")} ${esc(m.nombre)}" ${i === 0 ? "disabled" : dis()}>${ico("M6 15l6-6 6 6")}</button><button data-baja="${i}" aria-label="${E("Bajar")} ${esc(m.nombre)}" ${i === n - 1 ? "disabled" : dis()}>${ico("M6 9l6 6 6-6")}</button></div>
-      <div class="mods-txt"><b>${esc(m.nombre)}</b><small>${m.archivos === 1 ? E("1 archivo") : `${m.archivos} ${E("archivos")}`} · ${peso(m.bytes)} · ${esc(tr(m.donde))}</small>${choque}${m.ojo.map(o => `<small class="prep-ojo">⚠ ${esc(tr(o))}</small>`).join("")}</div>
+      <div class="mods-txt"><b>${esc(m.nombre)}</b><small>${m.archivos === 1 ? E("1 archivo") : `${m.archivos} ${E("archivos")}`} · ${peso(m.bytes)} · ${m.donde === "carpeta del juego" ? E(m.donde) : `${E("carpeta")} «${esc(m.donde)}»`}</small>${choque}${m.ojo.map(o => `<small class="prep-ojo">⚠ ${esc(tr(o))}</small>`).join("")}</div>
       <button class="mods-quitar" data-borrar="${i}" aria-label="${E("Borrar")} ${esc(m.nombre)}" title="${E("Borrar")}" ${dis()}>${ico("M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5")}</button>
       ${sw(m.activo, m.nombre, `data-si="${i}"`)}</li>`;
   }

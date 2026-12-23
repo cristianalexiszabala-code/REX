@@ -129,3 +129,4 @@ body[data-theme="suave"] #rptInicio { color: #f3f0f8; --text: #f3f0f8; --muted: 
 #modsPanel .botones { margin-top: 16px; } #modsPanel .botones + .ayuda { margin: 8px 0 0; }
 .mods-prog { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 11px 0; border-top: 1px solid var(--line); } .mods-prog .boton { flex: none; } .mods-prog .etiqueta { white-space: nowrap; }
 .mods-ajenos { margin: 6px 0 0; overflow-wrap: anywhere; }
+.mods-prog:first-of-type { margin-top: 12px; }
