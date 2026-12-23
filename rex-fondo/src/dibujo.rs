@@ -115,6 +115,9 @@ impl Dibujo {
         unsafe {
             gl.use_program(Some(p));
             let u = |n: &str| gl.get_uniform_location(p, n);
+            // rex-fondos.js 1.8: se dibuja directo, sin juntar cuadros.
+            gl.uniform_4_f32(u("uFC").as_ref(), 0.0, 0.0, 1.0, 1.0);
+            gl.uniform_1_f32(u("uFw").as_ref(), 1.0);
             gl.uniform_1_f32(u("uClick").as_ref(), 99.0);
             gl.uniform_2_f32(u("uClickPos").as_ref(), 0.0, 0.0);
             gl.uniform_1_f32(u("uFade").as_ref(), 1.0);
@@ -145,15 +148,7 @@ impl Dibujo {
             gl.bind_framebuffer(glow::FRAMEBUFFER, self.lienzo.as_ref().map(|l| l.fbo));
             gl.viewport(0, 0, w, h);
             let u = |n: &str| gl.get_uniform_location(self.prog, n);
-            // rex-fondos.js 1.8: uRes es la pantalla real, y uFC/uFw dicen a qué parte se dibuja.
-            let fc = u("uFC");
-            if fc.is_some() {
-                gl.uniform_2_f32(u("uRes").as_ref(), ancho as f32, alto as f32);
-                gl.uniform_4_f32(fc.as_ref(), 0.0, 0.0, ancho as f32 / w as f32, alto as f32 / h as f32);
-                gl.uniform_1_f32(u("uFw").as_ref(), escala);
-            } else {
-                gl.uniform_2_f32(u("uRes").as_ref(), w as f32, h as f32);
-            }
+            gl.uniform_2_f32(u("uRes").as_ref(), w as f32, h as f32);
             gl.uniform_1_f32(u("uTime").as_ref(), q.t);
             gl.uniform_2_f32(u("uMouse").as_ref(), q.raton[0], q.raton[1]);
             gl.uniform_1_f32(u("uBlink").as_ref(), q.parpadeo);

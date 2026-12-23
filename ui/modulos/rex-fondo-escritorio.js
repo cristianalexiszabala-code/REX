@@ -10,9 +10,9 @@
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const GUARDA = "rex.fondoEscritorio";
 
-  // Tope de gráfica: rex-fondo lo mide y baja solo la nitidez o los cuadros para no pasarse.
+  // Todos se dibujan a la resolución de la pantalla. Tope de gráfica: rex-fondo lo mide y baja solo la nitidez o los cuadros para no pasarse.
   const CALIDAD = {
-    ahorro: ["Ahorro", "Hasta 8 % de la gráfica", { escala: .7, fps: 15, tope_gpu: 8 }],
+    ahorro: ["Ahorro", "Hasta 8 % de la gráfica", { escala: 1, fps: 15, tope_gpu: 8 }],
     media: ["Equilibrado", "Hasta 15 %", { escala: 1, fps: 24, tope_gpu: 15 }],
     alta: ["Más fluido", "Hasta 30 %", { escala: 1, fps: 60, tope_gpu: 30 }],
   };
