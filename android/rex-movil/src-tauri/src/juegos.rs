@@ -716,11 +716,13 @@ pub struct JuegoServido {
     llegando: Vec<u8>,
     /// nombre en minúsculas → ruta real (se llena la primera vez que un archivo no aparece).
     indice: Option<HashMap<String, PathBuf>>,
+    /// Archivos que el juego pidió y no existen (para el informe de «el juego no carga»).
+    faltan: Vec<String>,
 }
 
 impl JuegoServido {
     fn nuevo(j: &JuegoLocal) -> Self {
-        Self { id: j.id.clone(), web: PathBuf::from(&j.web), motor: j.motor.clone(), modulo: None, xp: None, llegando: vec![], indice: None }
+        Self { id: j.id.clone(), web: PathBuf::from(&j.web), motor: j.motor.clone(), modulo: None, xp: None, llegando: vec![], indice: None, faltan: vec![] }
     }
 
     /// Windows no distingue mayúsculas y Android sí: muchos juegos piden "Actor1.png" y el archivo es "actor1.png".
@@ -876,7 +878,19 @@ fn inyectar(html: &str, id: &str, motor: &str) -> String {
 
 pub fn atender(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let aislar = estado.0.lock().unwrap().as_ref().is_some_and(|j| j.xp.is_some());
+    let ruta = percent_decode(req.uri().path());
+    let rel = ruta.trim_start_matches('/').split_once('/').map(|x| x.1).unwrap_or("");
+    if let Some(r) = diagnostico(estado, rel, req.uri().query().unwrap_or("")) {
+        return r;
+    }
     let mut r = atender_sin_cabeceras(estado, req);
+    if r.status() == StatusCode::NOT_FOUND && !rel.starts_with("__rex/") {
+        if let Some(j) = estado.0.lock().unwrap().as_mut() {
+            if j.faltan.len() < 100 && !j.faltan.iter().any(|f| f == rel) {
+                j.faltan.push(rel.to_string());
+            }
+        }
+    }
     if aislar {
         // mkxp-z usa memoria compartida (hilos): el navegador solo la da con la página "aislada".
         let h = r.headers_mut();
@@ -885,6 +899,40 @@ pub fn atender(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         h.insert("Cross-Origin-Resource-Policy", header::HeaderValue::from_static("same-origin"));
     }
     r
+}
+
+/// Ayudas para juegos hechos para PC: «__rex/faltan.json» (archivos pedidos que no existen) y
+/// «__rex/ls?d=carpeta» (fs.readdirSync del shim: nombres de una carpeta del juego).
+fn diagnostico(estado: &Abierto, rel: &str, consulta: &str) -> Option<Response<Vec<u8>>> {
+    let g = estado.0.lock().unwrap();
+    let j = g.as_ref()?;
+    match rel {
+        "__rex/faltan.json" => Some(respuesta(StatusCode::OK, tipo("x.json"), serde_json::to_vec(&j.faltan).unwrap_or_default())),
+        "__rex/ls" => {
+            let d = consulta.split('&').find_map(|p| p.strip_prefix("d=")).map(percent_decode).unwrap_or_default();
+            let d = d.trim_matches('/');
+            if d.split('/').any(|p| p == "..") {
+                return Some(respuesta(StatusCode::FORBIDDEN, "text/plain", vec![]));
+            }
+            // Igual que buscar(): si la carpeta no está con esas mayúsculas, se busca sin distinguirlas.
+            let mut dir = j.web.clone();
+            for parte in d.split('/').filter(|p| !p.is_empty()) {
+                let directa = dir.join(parte);
+                dir = if directa.is_dir() {
+                    directa
+                } else {
+                    fs::read_dir(&dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case(parte))?.path()
+                };
+            }
+            let lista: Vec<serde_json::Value> = fs::read_dir(&dir)
+                .ok()?
+                .flatten()
+                .map(|e| serde_json::json!({"n": e.file_name().to_string_lossy(), "d": e.path().is_dir()}))
+                .collect();
+            Some(respuesta(StatusCode::OK, tipo("x.json"), serde_json::to_vec(&lista).unwrap_or_default()))
+        }
+        _ => None,
+    }
 }
 
 fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
