@@ -69,10 +69,10 @@ impl Config {
     }
 }
 
-/// Ajusta para no pasar del tope de gráfica: primero menos cuadros (hasta 15), luego menos nitidez
+/// Ajusta para no pasar del tope de gráfica: primero menos cuadros (hasta el 60 % de lo pedido, nunca menos de 15), luego menos nitidez
 /// y al final aún menos cuadros. `uso` = % de gráfica de ahora. Devuelve (escala, fps) nuevos.
 pub fn ajustar(uso: f32, escala: f32, fps: f32, c: &Config) -> (f32, f32) {
-    let (piso, fluido) = (c.escala.min(0.5), c.fps.min(15.0));
+    let (piso, fluido) = (c.escala.min(0.5), (c.fps * 0.6).max(c.fps.min(15.0)));
     if uso > c.tope_gpu * 1.05 {
         let mut falta = c.tope_gpu * 0.95 / uso;
         let f = (fps * falta).max(fluido.min(fps));
@@ -128,6 +128,9 @@ mod pruebas {
         // Un poco justo: se queda nítido y pierde cuadros.
         let (e, f, uso) = asentar(5.0, 3.0, &c);
         assert!(uso <= c.tope_gpu * 1.05 && e == 1.0 && f >= 15.0, "{e} {f} {uso}");
+        // «Más fluido» sigue siendo fluido: antes baja la nitidez que los 36 cuadros.
+        let (e, f, uso) = asentar(16.0, 3.0, &Config { fps: 60.0, tope_gpu: 30.0, ..c.clone() });
+        assert!(uso <= 31.5 && f >= 36.0 && e >= 0.5, "{e} {f} {uso}");
         // Gráfica buena: se queda en lo pedido.
         assert_eq!(asentar(1.0, 1.0, &c).0, 1.0);
         assert_eq!(asentar(1.0, 1.0, &c).1, 24.0);
