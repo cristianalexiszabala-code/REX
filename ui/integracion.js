@@ -650,7 +650,7 @@
         if (p.prefs.fps) PREF.fondoFps = p.prefs.fps;
         guardarPref(); aplicarPref();
         // Con REX ya abierto: cada perfil trae sus propios ajustes, y si es nuevo, lo que contestó en las preguntas.
-        if (app) iniciarAjustes().then(() => { const v = window.RexAjustes?.v || {}; for (const k of ["masc.activa", "masc.personaje"]) if (k in v) alCambiarAjuste(k, v[k]); window.RexPremios?.entrar(); return window.RexPreguntas?.aplicarPendiente(); });
+        if (app) iniciarAjustes().then(() => { const v = window.RexAjustes?.v || {}; for (const k of ["masc.activa", "masc.personaje"]) if (k in v) alCambiarAjuste(k, v[k]); window.RexPremios?.entrar(); return window.RexPreguntas?.aplicarPendiente(); }).then(nuevo => nuevo && window.RexRecorrido?.abrir());
         window.RexCompanero?.perfil();
         $("#fondoCalidad").value = PREF.fondoCal; $("#fondoFps").value = String(PREF.fondoFps);
         const saludo = $("#pag-inicio h1 span"); if (saludo) saludo.textContent = (p.sesiones > 1 ? "Hola de nuevo, " : ({ f: "Bienvenida, ", n: "Te damos la bienvenida, " }[p.saludo] || "Bienvenido, ")) + p.nombre;
@@ -663,7 +663,7 @@
     await iniciarAjustes();
     // La mascota se podía cambiar sin tocar los ajustes del perfil: se igualan para no perder la que se usa.
     if (window.RexAjustes?.v && !window.RexPreguntas?.pendiente) await RexAjustes.cambiar({ "masc.personaje": PREF.mascotaTipo || "gato", "masc.activa": !!PREF.mascota }, app?.perfil?.id, { fondo });
-    await window.RexPreguntas?.aplicarPendiente();
+    const nuevo = await window.RexPreguntas?.aplicarPendiente();
     window.RexPremios?.conectar({ perfil: () => app.perfil, guardar: app.guardar, revisarLogros: app.revisarLogros, mochi: () => (PREF.mascota ? mochi : null), personaje: () => PREF.mascotaTipo || "gato", ponerPersonaje: k => alCambiarAjuste("masc.personaje", k),
       ajustar: x => window.RexAjustar(x), avisar: (t, d) => { if (!window.RexVivos?.guardarAviso(() => aviso(`🎁 ${t}${d ? ": " + d : ""}`))) aviso(`🎁 ${t}${d ? ": " + d : ""}`); } });
     window.RexCompanero?.perfil();
@@ -687,6 +687,7 @@
       localStorage.setItem("rex.arranque", JSON.stringify(l.slice(-10)));
     } catch (e) {}
     sessionStorage.setItem("rex-saludo", "1"); // un solo saludo por cada vez que se abre REX
+    if (nuevo) window.RexRecorrido?.abrir(); // usuario nuevo: tutorial corto
   }
   $("#btnCentro").onclick = () => app?.abrirCentro();
   $("#btnCambiarPerfil").onclick = () => app?.cambiarPerfil();

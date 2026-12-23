@@ -120,7 +120,7 @@
   root.RexPreguntas = {
     PASOS, inicial, aplicar, abrir, pintarPaso, pendiente: null,
     /** Lo contestado al crear el perfil: se guarda cuando REX ya terminó de abrir. */
-    async aplicarPendiente() { const e = this.pendiente; if (!e) return; this.pendiente = null; await aplicar(e); },
+    async aplicarPendiente() { const e = this.pendiente; if (!e) return false; this.pendiente = null; await aplicar(e); return true; },
   };
   addEventListener("load", () => { if (typeof COMANDOS !== "undefined") COMANDOS.push(["Preguntas del inicio", abrir]); });
 })(window);

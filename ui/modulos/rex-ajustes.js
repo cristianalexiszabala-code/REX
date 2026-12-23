@@ -127,6 +127,7 @@ const A = [
   { k: 'at.perfil', c: 'atajos', t: 'tecla', e: 'Cambiar de perfil', def: 'Ctrl+Shift+P' },
   // datos
   { k: 'ini.preguntas', c: 'apariencia', t: 'boton', e: 'Preguntas del inicio', d: 'Mascota, 2D o pixel art, diseño, idioma de tus juegos y sonidos, de una vez.', txt: 'Hacer las preguntas', accion: 'preguntas' },
+  { k: 'ini.tutorial', c: 'apariencia', t: 'boton', e: 'Tutorial de REX', d: 'Un minuto para conocer lo mejor de REX.', txt: 'Ver el tutorial', accion: 'tutorial' },
   { k: 'dt.exportar', c: 'datos', t: 'boton', e: 'Exportar ajustes', d: 'Guarda tus ajustes en un archivo para pasarlos a otro PC.', txt: 'Exportar', accion: 'exportar' },
   { k: 'dt.importar', c: 'datos', t: 'boton', e: 'Importar ajustes', txt: 'Importar…', accion: 'importar' },
   { k: 'dt.restablecer', c: 'datos', t: 'boton', e: 'Restablecer todos los ajustes', d: 'No borra tu perfil, tus juegos ni tus traducciones.', txt: 'Restablecer…', accion: 'restablecer', peligro: true },
@@ -232,7 +233,7 @@ const MODOS = { bonito: M_BONITO, equilibrado: Object.fromEntries(Object.keys(M_
 // ¿Qué modo coincide con estos valores? '' = lo personalizaste. La mascota no cuenta: quitarla no cambia de modo.
 const modoDe = v => Object.keys(MODOS).find(m => Object.keys(MODOS[m]).every(k => k === 'masc.activa' || String(v[k]) === String(MODOS[m][k]))) || '';
 // Lo que se ve en la vista básica; el resto sale con «Ver todos los ajustes» o al buscar.
-const BASICOS = new Set('idioma.app ui.modo ui.acento ui.tema ui.texto fondo.id anim.velocidad anim.arranque ini.abrirEn ini.paraTi rend.modoJuego mon.overlay not.windows not.noMolestar son.activos voz.activa jg.forma tr.idioma masc.activa masc.personaje masc.estilo ini.preguntas acc.daltonismo acc.mando av.inicioWindows av.bandeja ac.version ac.novedades ac.problema'.split(' '));
+const BASICOS = new Set('idioma.app ui.modo ui.acento ui.tema ui.texto fondo.id anim.velocidad anim.arranque ini.abrirEn ini.paraTi rend.modoJuego mon.overlay not.windows not.noMolestar son.activos voz.activa jg.forma tr.idioma masc.activa masc.personaje masc.estilo ini.preguntas ini.tutorial acc.daltonismo acc.mando av.inicioWindows av.bandeja ac.version ac.novedades ac.problema'.split(' '));
 const VISUALES = A.filter(a => a.vis).map(a => a.k);
 
 /* ---------- guardar y cargar ---------- */
@@ -583,6 +584,7 @@ function montar(el, op) {
   async function accion(n, btn) {
     if (o.acciones[n]) return o.acciones[n](v, btn);
     if (n === 'fpsPermiso') return root.RexEscritorio?.fpsPermiso(btn);
+    if (n === 'tutorial') return root.RexRecorrido?.abrir();
     if (n === 'preguntas') return root.RexPreguntas?.abrir();
     if (n === 'abrirDatos') return (root.rexInvoke || root.__TAURI__?.core.invoke)?.('abrir_datos').catch(e => toast(String(e)));
     if (n === 'limpiarCache') { cerrar(); return root.RexLimpieza?.abrir(); }
