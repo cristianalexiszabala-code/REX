@@ -287,7 +287,8 @@ const CSS = `
 .rxp-x{position:absolute;top:14px;right:14px;width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:inherit;font-size:20px;cursor:pointer}
 .rxp-aviso{font-size:13px;opacity:.65;margin-top:10px}
 @media(max-width:720px){.rxp-centro{grid-template-columns:1fr}.rxp-lista{border-right:0;border-bottom:1px solid rgba(255,255,255,.1);max-height:220px}}
-.rxp-toasts{position:fixed;right:18px;bottom:18px;z-index:90;display:flex;flex-direction:column;gap:10px;align-items:flex-end;pointer-events:none;font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;color:#f5f1ff}
+.rxp-toasts{position:fixed;right:18px;top:74px;z-index:90;display:flex;flex-direction:column;gap:10px;align-items:flex-end;pointer-events:none;font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;color:#f5f1ff}
+body[data-avisos="arriba-der"] .rxp-toasts{top:auto;bottom:18px}
 .rxp-toast{display:flex;gap:12px;align-items:center;max-width:380px;padding:12px 16px;border-radius:16px;background:rgba(16,11,26,.75);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.14);box-shadow:0 14px 40px rgba(0,0,0,.4);animation:rxpToast .45s cubic-bezier(.2,.8,.2,1) both}
 .rxp-toast i{width:10px;height:10px;border-radius:50%;flex:none;background:var(--t);box-shadow:0 0 12px var(--t)}
 .rxp-toast.logro{border-color:rgba(255,215,120,.5);background:linear-gradient(110deg,rgba(40,28,8,.85),rgba(16,11,26,.85) 40%,rgba(60,40,10,.85) 50%,rgba(16,11,26,.85) 60%);background-size:300% 100%;animation:rxpToast .45s cubic-bezier(.2,.8,.2,1) both,rxpBrillo 2.4s .4s ease-in-out 2}
@@ -350,8 +351,9 @@ async function iniciar(op) {
       Voz.decir((mul ? azar(mul) + ' ' : '') + (x.dicho || texto), vozDe(activo), o.motorVoz);
     }
   }
+  const listaLogros = () => root.RexPremios?.logros || LOGROS;
   async function revisarLogros(p, callado) {
-    for (const [id, titulo, desc, cumple] of LOGROS) if (!p.logros[id] && cumple(p)) {
+    for (const [id, titulo, desc, cumple] of listaLogros()) if (!p.logros[id] && cumple(p)) {
       p.logros[id] = Date.now();
       if (!callado && p.id === activo?.id) {
         toast('Logro: ' + titulo, desc, '#fbbf24', 'logro'); root.dispatchEvent(new Event('rex:logro'));
@@ -363,7 +365,7 @@ async function iniciar(op) {
   async function registrar(evento, n) {
     if (!activo) return; const k = { juego: 'juegos', traduccion: 'traducciones', textos: 'textos', cheat: 'cheats', guardado: 'guardados', minutos: 'minutos' }[evento] || evento;
     if (!(k in activo.stats)) return;
-    activo.stats[k] += n == null ? 1 : n; await revisarLogros(activo); await guardar();
+    activo.stats[k] += n == null ? 1 : n; root.RexPremios?.registro(k, n == null ? 1 : n); await revisarLogros(activo); await guardar();
   }
 
   /* --- PIN opcional --- */
@@ -417,13 +419,14 @@ async function iniciar(op) {
     return new Promise(resolve => {
       const c = capa();
       let paso = 0;
+      const PREG = root.RexPreguntas?.PASOS || [], elegido = root.RexPreguntas?.inicial(); // mascota, 2D o pixel art y gustos: rex-preguntas.js
       const p = perfilNuevo('');
       p.prefs.fondo = o.fondoInicial;
       const card = h('div', { class: 'rxp-vidrio rxp-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Crear perfil' });
       c.append(card);
       function dibuja() {
         card.replaceChildren();
-        card.append(h('div', { class: 'rxp-pasos' }, [0, 1, 2, 3].map(i => h('i', { class: i <= paso ? 'on' : '' }))));
+        card.append(h('div', { class: 'rxp-pasos' }, Array.from({ length: 4 + PREG.length }, (_, i) => i).map(i => h('i', { class: i <= paso ? 'on' : '' }))));
         if (paso === 0) {
           const inp = h('input', { class: 'rxp-in', id: 'rxp-nom', maxlength: 24, autocomplete: 'off', placeholder: 'Tu nombre o apodo', value: p.nombre });
           const sig = h('button', { class: 'rxp-btn', disabled: !p.nombre.trim() }, 'Continuar');
@@ -450,14 +453,16 @@ async function iniciar(op) {
               onclick: () => { p.prefs.fondo = f.id; if (F) F.cambiar(f.id); dibuja(); }
             }, h('span', { class: 'rxp-dot', style: `--a:${(ACENTO[f.id] || ACENTO.agujero)[0]};--b:${(ACENTO[f.id] || ACENTO.agujero)[1]}` }), f.nombre))),
             h('div', { class: 'rxp-fila', style: 'margin-top:26px' }, h('button', { class: 'rxp-btn', onclick: () => { paso = 3; dibuja(); } }, 'Continuar'), h('button', { class: 'rxp-btn2', onclick: () => { paso = 1; dibuja(); } }, 'Atrás')));
+        } else if (paso < 3 + PREG.length) {
+          root.RexPreguntas.pintarPaso(card, PREG[paso - 3], elegido, dibuja, [h('button', { class: 'rxp-btn', onclick: () => { paso++; dibuja(); } }, 'Continuar'), h('button', { class: 'rxp-btn2', onclick: () => { paso--; dibuja(); } }, 'Atrás')], [...card.childNodes]);
         } else {
           const sw = h('input', { type: 'checkbox', checked: p.prefs.voz.activa, onchange: e => { p.prefs.voz.activa = e.target.checked; } });
           card.append(h('h1', null, 'Voz de bienvenida'), h('p', null, 'REX puede decir tu nombre en voz alta al abrir. Usa las voces en español de Windows, sin internet.'),
             h('label', { class: 'rxp-sw' }, sw, 'Saludarme con voz'),
             h('div', { class: 'rxp-fila', style: 'margin-top:14px' }, h('button', { class: 'rxp-btn2', onclick: () => { const P = habla(p); Voz.decir(P ? `${P.p[0]} ${p.nombre.trim()}. ${P.p[2] || P.p[1]}` : `${SALUDOS[p.saludo]}, ${p.nombre.trim()}.`, Object.assign(vozDe(p), { activa: true }), o.motorVoz); } }, 'Probar la voz')),
             h('div', { class: 'rxp-fila', style: 'margin-top:26px' },
-              h('button', { class: 'rxp-btn', onclick: async () => { p.nombre = p.nombre.trim(); datos.perfiles.push(p); datos.ultimo = p.id; await guardar(); await cerrar(c); resolve(p); } }, 'Empezar'),
-              h('button', { class: 'rxp-btn2', onclick: () => { paso = 2; dibuja(); } }, 'Atrás')));
+              h('button', { class: 'rxp-btn', onclick: async () => { p.nombre = p.nombre.trim(); if (elegido) { root.RexPreguntas.pendiente = elegido; p.prefs.sonidos = !!elegido['son.activos']; } datos.perfiles.push(p); datos.ultimo = p.id; await guardar(); await cerrar(c); resolve(p); } }, 'Empezar'),
+              h('button', { class: 'rxp-btn2', onclick: () => { paso = 2 + PREG.length; dibuja(); } }, 'Atrás')));
         }
       }
       dibuja();
@@ -629,12 +634,12 @@ async function iniciar(op) {
           const nom = h('input', { class: 'rxp-in', id: 'rxp-cn', maxlength: 24, value: p.nombre });
           nom.addEventListener('change', set(() => { if (nom.value.trim()) p.nombre = nom.value.trim(); dibuja(); }));
           der.append(
-            h('div', { class: 'rxp-cab' }, avatar(p, 72), h('div', null, h('h2', { style: 'margin:0' }, p.nombre),
+            h('div', { class: 'rxp-cab' }, avatar(p, 72), h('div', null, h('h2', { style: 'margin:0' }, p.nombre), root.RexPremios?.titulo(p) ? h('small', { style: 'opacity:.8' }, root.RexPremios.titulo(p)) : null,
               h('div', { class: 'rxp-stats' }, h('span', null, `${p.sesiones} sesiones`), h('span', null, 'Creado el ' + new Date(p.creado).toLocaleDateString('es-CO')), h('span', null, 'Último acceso ' + haceCuanto(p.ultimoAcceso))))),
             h('div', { class: 'rxp-num' }, [['juegos', 'Juegos'], ['traducciones', 'Traducciones'], ['textos', 'Textos traducidos'], ['cheats', 'Cheats usados'], ['guardados', 'Guardados editados'], ['minutos', 'Horas jugadas']]
               .map(([k, t]) => h('div', null, h('b', null, k === 'minutos' ? (p.stats.minutos / 60).toFixed(1) : p.stats[k].toLocaleString('es-CO')), h('small', null, t)))),
-            h('label', { class: 'rxp-lbl' }, `Logros (${Object.keys(p.logros).length} de ${LOGROS.length})`),
-            h('div', { class: 'rxp-logros' }, LOGROS.map(([id, t, d]) => h('span', { class: 'rxp-logro' + (p.logros[id] ? ' si' : ''), title: d }, t))),
+            h('label', { class: 'rxp-lbl' }, `Logros (${listaLogros().filter(l => p.logros[l[0]]).length} de ${listaLogros().length})`),
+            h('div', { class: 'rxp-logros' }, listaLogros().map(([id, t, d]) => h('span', { class: 'rxp-logro' + (p.logros[id] ? ' si' : ''), title: d }, t))),
             h('div', { class: 'rxp-grid' },
               h('div', null, h('label', { class: 'rxp-lbl', for: 'rxp-cn' }, 'Nombre'), nom),
               h('div', null, h('label', { class: 'rxp-lbl' }, 'País'), h('select', { class: 'rxp-sel', onchange: set(e => { p.pais = e.target.value; dibuja(); }) },
@@ -719,8 +724,8 @@ async function iniciar(op) {
     decir: t => activo && Voz.decir(t, activo.prefs.voz, o.motorVoz),
     avisar,          // avisar('Traducción terminada', { tipo: 'ok', detalle: '1.240 textos' })
     registrar,       // registrar('textos', 1240) · registrar('cheat') · registrar('juego') · registrar('minutos', 35)
-    get logros() { return LOGROS.map(([id, titulo, desc]) => ({ id, titulo, desc, cuando: activo?.logros[id] || null })); },
-    guardar,
+    get logros() { return listaLogros().map(([id, titulo, desc]) => ({ id, titulo, desc, cuando: activo?.logros[id] || null })); },
+    guardar, revisarLogros: () => activo && revisarLogros(activo).then(guardar),
     async borrarTodo() { datos = vacio(); await guardar(); }
   };
 }

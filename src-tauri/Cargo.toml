@@ -1,6 +1,6 @@
 [package]
 name = "rex"
-version = "0.39.0"
+version = "0.40.0"
 description = "REX: traductor de juegos y editor de guardados"
 authors = ["CAZU"]
 license = "GPL-3.0-or-later"
@@ -19,6 +19,8 @@ serde_json = "1"
 # Traductor sin internet (fxtranslate). Encendido en PC; el celular comparte el código sin él.
 default = ["local"]
 local = []
+# Solo lo enciende la app del celular, que comparte estos módulos.
+movil = []
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }

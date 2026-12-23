@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mudanza-cancelar"
+description = "Enables the mudanza_cancelar command without any pre-configured scope."
+commands.allow = ["mudanza_cancelar"]
+
+[[permission]]
+identifier = "deny-mudanza-cancelar"
+description = "Denies the mudanza_cancelar command without any pre-configured scope."
+commands.deny = ["mudanza_cancelar"]

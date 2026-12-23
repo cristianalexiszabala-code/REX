@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-apk-pc-revisar"
+description = "Enables the apk_pc_revisar command without any pre-configured scope."
+commands.allow = ["apk_pc_revisar"]
+
+[[permission]]
+identifier = "deny-apk-pc-revisar"
+description = "Denies the apk_pc_revisar command without any pre-configured scope."
+commands.deny = ["apk_pc_revisar"]

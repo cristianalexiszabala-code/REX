@@ -18,15 +18,15 @@ fn plugins_js(data: &Path) -> Option<PathBuf> {
 pub fn poner_ajuste(data: &Path) -> Result<bool, String> {
     let Some(pj) = plugins_js(data) else { return Ok(false) };
     let original = fs::read(&pj).map_err(|e| e.to_string())?;
-    let (antes, mut lista, despues) = crate::modmenu::leer_plugins(&pj)?;
+    let (antes, mut lista, despues) = crate::plugins_js::leer_plugins(&pj)?;
     let dir = pj.parent().unwrap().join("plugins");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     fs::write(dir.join(format!("{AJUSTE}.js")), AJUSTE_JS).map_err(|e| e.to_string())?;
     lista.retain(|v| v["name"] != AJUSTE);
     lista.push(serde_json::json!({ "name": AJUSTE, "status": true, "description": "REX: el texto traducido cabe en el cuadro", "parameters": {} }));
-    crate::modmenu::escribir_plugins(&pj, &antes, &lista, &despues)?;
+    crate::plugins_js::escribir_plugins(&pj, &antes, &lista, &despues)?;
     // Si plugins.js no quedó legible el juego no arrancaría: se deja como estaba.
-    if crate::modmenu::leer_plugins(&pj).is_err() {
+    if crate::plugins_js::leer_plugins(&pj).is_err() {
         fs::write(&pj, original).map_err(|e| e.to_string())?;
         let _ = fs::remove_file(dir.join(format!("{AJUSTE}.js")));
         return Ok(false);
@@ -37,11 +37,11 @@ pub fn poner_ajuste(data: &Path) -> Result<bool, String> {
 /// Quita el plugin de ajuste (al deshacer la traducción).
 pub fn quitar_ajuste(data: &Path) {
     let Some(pj) = plugins_js(data) else { return };
-    if let Ok((antes, mut lista, despues)) = crate::modmenu::leer_plugins(&pj) {
+    if let Ok((antes, mut lista, despues)) = crate::plugins_js::leer_plugins(&pj) {
         let n = lista.len();
         lista.retain(|v| v["name"] != AJUSTE);
         if lista.len() != n {
-            let _ = crate::modmenu::escribir_plugins(&pj, &antes, &lista, &despues);
+            let _ = crate::plugins_js::escribir_plugins(&pj, &antes, &lista, &despues);
         }
     }
     let _ = fs::remove_file(pj.parent().unwrap().join("plugins").join(format!("{AJUSTE}.js")));

@@ -24,7 +24,7 @@ const CSS = `
 .rhi-e:hover{background:rgba(255,255,255,.08)}
 .rhi-e .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:19px;background:rgba(255,255,255,.08)}
 .rhi-e[data-t=cheat] .ic{background:rgba(251,191,36,.16)}.rhi-e[data-t=traduccion] .ic{background:rgba(56,189,248,.16)}
-.rhi-e[data-t=pc] .ic{background:rgba(52,211,153,.16)}.rhi-e[data-t=modmenu] .ic,.rhi-e[data-t=optiscaler] .ic{background:rgba(244,114,182,.16)}
+.rhi-e[data-t=pc] .ic{background:rgba(52,211,153,.16)}.rhi-e[data-t=modmenu] .ic,.rhi-e[data-t=mods] .ic,.rhi-e[data-t=optiscaler] .ic{background:rgba(244,114,182,.16)}
 .rhi-e b{display:block;font-size:15px;line-height:1.3}.rhi-e small{display:block;font-size:13px;opacity:.62;margin-top:2px}
 .rhi-e.deshecha b{text-decoration:line-through;text-decoration-color:rgba(255,255,255,.35)}.rhi-e.deshecha{opacity:.62}
 .rhi-pill{display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:99px;margin:5px 4px 0 0;background:rgba(255,255,255,.1)}
@@ -44,7 +44,7 @@ const CSS = `
 @keyframes rhiN{0%{box-shadow:0 0 0 2px #f0abfc}100%{box-shadow:0 0 0 2px transparent}}
 @media(prefers-reduced-motion:reduce){.rhi-capa,.rhi,.rhi-e,.rhi-conf,.rhi-nuevo{animation:none}.rhi-e.trabajando::after{animation:none}}
 `;
-const ICONOS = { cheat: '🎮', traduccion: '🌐', pc: '⚙️', modmenu: '🧩', optiscaler: '✨', otro: '📝' };
+const ICONOS = { cheat: '🎮', traduccion: '🌐', pc: '⚙️', modmenu: '🧩', optiscaler: '✨', mods: '🧱', otro: '📝' };
 const FILTROS = [['todo', 'Todo'], ['cheat', 'Partidas'], ['traduccion', 'Traducciones'], ['pc', 'Mi PC'], ['mods', 'Mods']];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const tr = s => (root.RexIdioma && root.RexIdioma.t) ? root.RexIdioma.t(s) : s;
@@ -57,7 +57,7 @@ function dia(s) {
   if (dif === 0) return tr('Hoy'); if (dif === 1) return tr('Ayer');
   return d.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'short' });
 }
-const encaja = (f, t) => f === 'todo' || f === t || (f === 'mods' && (t === 'modmenu' || t === 'optiscaler'));
+const encaja = (f, t) => f === 'todo' || f === t || (f === 'mods' && (t === 'modmenu' || t === 'mods' || t === 'optiscaler'));
 // Las líneas "idiomas:" y "acciones:" son internas (para poder rehacer).
 const visibles = d => (d || []).filter(x => !/^(idiomas|acciones):/.test(x));
 

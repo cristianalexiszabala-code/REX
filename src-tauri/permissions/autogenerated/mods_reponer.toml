@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mods-reponer"
+description = "Enables the mods_reponer command without any pre-configured scope."
+commands.allow = ["mods_reponer"]
+
+[[permission]]
+identifier = "deny-mods-reponer"
+description = "Denies the mods_reponer command without any pre-configured scope."
+commands.deny = ["mods_reponer"]

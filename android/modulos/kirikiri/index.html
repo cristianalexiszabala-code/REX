@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>REX · Kirikiri</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+#marco{position:fixed;inset:0;display:grid;place-items:center}
+canvas{display:block;outline:none}
+#estado{position:fixed;inset:0;display:grid;place-items:center;color:#e9e0ff;font:16px system-ui,sans-serif;text-align:center;padding:24px;background:radial-gradient(circle at 50% 40%,#2a1f6b,#07050d 70%);z-index:5}
+#estado[hidden]{display:none}#estado b{display:block;font-size:22px;margin-bottom:8px}#estado small{display:block;opacity:.7;margin-top:10px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}</style>
+</head><body>
+<div id="marco"><canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas></div>
+<div id="estado"><div><b>Novela visual Kirikiri</b><span id="texto">Cargando el juego…</span><small id="nota"></small></div></div>
+<script src="rex/perezoso.js"></script>
+<script>
+// REX en el teléfono · juegos Kirikiri/KAG con Kirikiri SDL2 (MIT) compilado para el navegador.
+// Firmado: CAZU
+(async () => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const decir = (t, nota) => { $("texto").textContent = t; $("nota").textContent = nota || ""; $("estado").hidden = !t; };
+  const JUEGO = "/juego";
+  REXDosDedos($("canvas"));
+
+  window.REXPreguntar = t => confirm(t);
+  // Lo último que dijo el motor: sirve para el aviso y para «Informe».
+  const dicho = [];
+  const anotar = t => { dicho.push(String(t)); if (dicho.length > 60) dicho.shift(); };
+  const fallo = t => decir("El juego no pudo seguir", String(t).slice(0, 600) + "\n\nVuelve con ⋯ › Salir.");
+  window.REX_INFORME = () => dicho.join("\n");
+
+  try {
+    const info = await (await fetch("__rex/kirikiri.json", { cache: "no-store" })).json(); // { archivos: [{r, b}], inicio }
+    if (!navigator.userActivation?.hasBeenActive) {
+      decir("Toca la pantalla para empezar");
+      await new Promise(ok => { const ev = ["pointerdown", "keydown", "touchend"], f = () => { ev.forEach(e => removeEventListener(e, f, true)); ok(); }; ev.forEach(e => addEventListener(e, f, true)); });
+    }
+    decir("Arrancando el motor…", "La primera vez tarda un poco más.");
+    await new Promise((ok, mal) => { const s = document.createElement("script"); s.src = "krkrsdl2.js"; s.onload = ok; s.onerror = () => mal(new Error("falta el motor Kirikiri")); document.head.append(s); });
+    const capas = await Promise.all(["PolyfillInitialize.tjs", "MenuItem_stub.tjs", "KAGParser.tjs", "font.ttf", "antes.tjs", "tras/yesnodialog.tjs"].map(async n => {
+      const r = await fetch("rex/" + n); if (!r.ok) throw new Error("falta rex/" + n);
+      return [n, new Uint8Array(await r.arrayBuffer())];
+    }));
+    // KAG enseña sus errores con una ventana del sistema: aquí se dice en la página.
+    window.alert = t => { anotar(t); fallo(t); };
+    // El puente TJS ↔ JavaScript busca el motor en window.Module.
+    const M = window.Module = {
+      canvas: $("canvas"), noInitialRun: true,
+      // Como en el PC: el .exe y «savedata» están en la carpeta del juego.
+      arguments: ["-nosel", "-datapath=" + JUEGO + "/savedata", "-gclim=48", JUEGO + "/" + info.inicio],
+      print: t => { console.log(t); anotar(t); },
+      printErr: t => { console.warn(t); anotar(t); },
+      onAbort: t => fallo(t),
+    };
+    const m = await instantiate_krkrsdl2_module(M), FS = m.FS;
+    window.REX_KRKR = m;
+    FS.mkdirTree("/rex/tras");
+    for (const [n, u] of capas) FS.writeFile("/rex/" + n, u);
+    REXPerezoso(FS, JUEGO, info.archivos);
+    await window.REXPartidas?.entrarFS(FS, JUEGO);
+    window.REXPartidas?.vigilarFS(FS, JUEGO, { dir: JUEGO + "/savedata", pre: "savedata/" });
+    decir("");
+    m.callMain(M.arguments);
+    $("canvas").focus();
+  } catch (e) {
+    console.error(e);
+    fallo(e && e.message || e);
+  }
+})();
+</script>
+</body></html>

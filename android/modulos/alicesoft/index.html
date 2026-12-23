@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>REX · AliceSoft</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+#marco{position:fixed;inset:0;display:grid;place-items:center}
+canvas{display:block;outline:none;width:min(100vw,calc(100vh*var(--r,1.3333)))!important;height:min(100vh,calc(100vw/var(--r,1.3333)))!important}
+#estado{position:fixed;inset:0;display:grid;place-items:center;color:#e9e0ff;font:16px system-ui,sans-serif;text-align:center;padding:24px;background:radial-gradient(circle at 50% 40%,#2a1f6b,#07050d 70%);z-index:5}
+#estado[hidden]{display:none}#estado b{display:block;font-size:22px;margin-bottom:8px}#estado small{display:block;opacity:.7;margin-top:10px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}</style>
+</head><body>
+<div id="marco"><canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas></div>
+<div id="estado"><div><b>Juego de AliceSoft</b><span id="texto">Cargando el juego…</span><small id="nota"></small></div></div>
+<script src="rex/perezoso.js"></script>
+<script>
+// REX en el teléfono · juegos System 4 de AliceSoft con xsystem4 (GPL-2.0+) compilado para el navegador.
+// Firmado: CAZU
+(async () => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const decir = (t, nota) => { $("texto").textContent = t; $("nota").textContent = nota || ""; $("estado").hidden = !t; };
+  const JUEGO = "/juego";
+
+  REXDosDedos($("canvas"));
+
+  // Lo último que dijo el motor: sirve para el aviso y para «Informe».
+  const dicho = [];
+  const anotar = t => { dicho.push(String(t)); if (dicho.length > 60) dicho.shift(); };
+  let roto = false;
+  const fallo = t => { if (roto) return; roto = true; anotar(t); decir("El juego no pudo seguir", String(t).replace(/^\*ERROR\*\([^)]*\): /, "").slice(0, 600) + "\n\nVuelve con ⋯ › Salir."); };
+  window.REXFallo = fallo;
+  window.REXPreguntar = t => confirm(t);
+  window.REX_INFORME = () => dicho.join("\n");
+
+  try {
+    const info = await (await fetch("__rex/alicesoft.json", { cache: "no-store" })).json(); // { archivos: [{r, b}], ini }
+    if (!navigator.userActivation?.hasBeenActive) {
+      decir("Toca la pantalla para empezar");
+      await new Promise(ok => { const ev = ["pointerdown", "keydown", "touchend"], f = () => { ev.forEach(e => removeEventListener(e, f, true)); ok(); }; ev.forEach(e => addEventListener(e, f, true)); });
+    }
+    decir("Arrancando el motor…", "La primera vez tarda un poco más.");
+    await new Promise((ok, mal) => { const s = document.createElement("script"); s.src = "xsystem4.js"; s.onload = ok; s.onerror = () => mal(new Error("falta el motor de AliceSoft")); document.head.append(s); });
+    const letra = "/rex/fonts/VL-Gothic-Regular.ttf";
+    const m = await motorAlice({
+      canvas: $("canvas"), noInitialRun: true,
+      print: t => { console.log(t); anotar(t); },
+      printErr: t => { console.warn(t); anotar(t); },
+      onAbort: t => fallo(t),
+      onExit: () => roto || decir("El juego se cerró", "Vuelve con ⋯ › Salir."),
+    }), FS = m.FS;
+    REXPerezoso(FS, JUEGO, info.archivos);
+    FS.mkdirTree(JUEGO + "/SaveData");
+    await window.REXPartidas?.entrarFS(FS, JUEGO);
+    window.REXPartidas?.vigilarFS(FS, JUEGO, { dir: JUEGO + "/SaveData", pre: "SaveData/", hondo: true });
+    // El juego se ve entero y con su forma; a los lados quedan los botones de REX.
+    const ini = String.fromCharCode(...FS.readFile(JUEGO + "/" + info.ini)), medida = (n, x) => +(ini.match(new RegExp("^\\s*" + n + "\\s*=\\s*(\\d+)", "m")) || [])[1] || x;
+    document.documentElement.style.setProperty("--r", medida("ViewWidth", 800) / medida("ViewHeight", 600));
+    decir("");
+    // Los textos y las partidas usan el mismo formato que en el PC.
+    m.callMain(["--font-gothic=" + letra, "--font-mincho=" + letra, "--save-format=rsm", "--save-folder=" + JUEGO + "/SaveData", JUEGO + "/" + info.ini]);
+    $("canvas").focus();
+  } catch (e) {
+    console.error(e);
+    fallo(e && e.message || e);
+  }
+})();
+</script>
+</body></html>

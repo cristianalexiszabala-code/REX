@@ -12,6 +12,8 @@ mod acelerador;
 #[cfg(windows)]
 mod admin;
 mod apk_pc;
+mod apk_teclas;
+mod teclas_nucleo;
 mod ayuda;
 mod biblioteca;
 mod webview_ram;
@@ -29,12 +31,15 @@ mod optimizar;
 mod potencia;
 mod foco;
 mod modo_juego;
+mod herramientas;
 mod historial;
 mod identificar;
 mod intercambio;
 mod intercambio_pc;
 mod que_falta;
 mod modmenu;
+mod mods;
+mod plugins_js;
 mod memoria;
 mod actualizador;
 mod seguridad;
@@ -45,6 +50,7 @@ mod red_pc;
 mod reescalado;
 mod registro;
 mod rendimiento;
+mod rockstar;
 mod streaming;
 mod traduccion;
 mod voz;
@@ -216,6 +222,30 @@ pub fn run() {
             cheats::cheats_deshacer,
             cheats::copia::partidas_ver,
             cheats::copia::partidas_copiar,
+            herramientas::imagen_guardar,
+            traduccion::gustos::gustos_frases,
+            traduccion::gustos::gustos_otra,
+            traduccion::gustos::gustos_elegir,
+            herramientas::crono::crono_abrir,
+            herramientas::crono::crono_accion,
+            herramientas::crono::crono_cerrar,
+            herramientas::limite::limite_poner,
+            herramientas::japones::japones_estado,
+            herramientas::japones::japones_preparar,
+            herramientas::espacio::espacio_juegos,
+            herramientas::mudanza::juego_mover,
+            herramientas::mudanza::mudanza_cancelar,
+            herramientas::mudanza::mudanza_lista,
+            herramientas::mudanza::mudanza_borrar_vieja,
+            herramientas::mudanza::mudanza_volver,
+            herramientas::ranuras::ranuras_ver,
+            herramientas::ranuras::ranuras_guardar,
+            herramientas::ranuras::ranuras_volver,
+            herramientas::ranuras::ranuras_borrar,
+            herramientas::diagnostico::diagnostico_juego,
+            herramientas::diagnostico::diagnostico_boton,
+            monitor::medidor_empezar,
+            monitor::medidor_cancelar,
             cheats::juego_abierto_en,
             escritorio::bandeja,
             escritorio::bandeja_menu,
@@ -253,6 +283,14 @@ pub fn run() {
             modmenu::modmenu_instalar,
             modmenu::modmenu_quitar,
             modmenu::modmenu_recordar,
+            mods::mods_ver,
+            mods::mods_agregar,
+            mods::mods_activar,
+            mods::mods_todos,
+            mods::mods_ordenar,
+            mods::mods_reponer,
+            mods::mods_borrar,
+            mods::mods_pagina,
             ayuda::ayuda_informe,
             ayuda::ayuda_abrir_github,
             registro::registro_anotar,
@@ -282,6 +320,12 @@ pub fn run() {
             apk_pc::apk_pc_agregar,
             apk_pc::apk_pc_quitar,
             apk_pc::apk_pc_jugar,
+            apk_pc::apk_pc_revisar,
+            apk_teclas::apk_teclas_ahora,
+            apk_teclas::apk_teclas_leer,
+            apk_teclas::apk_teclas_plantilla,
+            apk_teclas::apk_teclas_foto,
+            apk_teclas::apk_teclas_guardar,
             apk_pc::apk_pc_ubicar,
             apk_pc::apk_pc_web,
             apk_pc::apk_pc_cable,
@@ -292,6 +336,7 @@ pub fn run() {
         .expect("no se pudo iniciar REX")
         .run(|_, e| {
             if let tauri::RunEvent::Exit = e {
+                apk_teclas::terminar();
                 registro::cerrar_bien();
             }
         });

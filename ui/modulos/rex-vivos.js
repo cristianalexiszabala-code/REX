@@ -96,7 +96,8 @@ html[data-rx-portada=cuadrada] :is(.juego .tapa,.rxi-mini i){aspect-ratio:1}
   }
 
   /* ---------- fondo por juego, por pantalla o por hora ---------- */
-  const POR_PANTALLA = { biblioteca: "galaxia", motores: "quasar", traducir: "aurora", guardados: "neon", emuladores: "retro", monitor: "oceano" };
+  const POR_PANTALLA = { biblioteca: "galaxia", motores: "quasar", traducir: "aurora", guardados: "neon", emuladores: "retro", monitor: "oceano", celular: "pop", sala: "jupiter", actividad: "agujero" };
+  const DE_JUEGO = ["juego", "traducir", "guardados", "rendimiento", "herramientas"]; // cambiar de pestaña no suelta el fondo del juego
   let pantalla = "inicio", juego = null;
   /** Fondo que manda ahora, o null si es el que eligió el usuario. */
   function fondoAuto() {
@@ -110,7 +111,7 @@ html[data-rx-portada=cuadrada] :is(.juego .tapa,.rxi-mini i){aspect-ratio:1}
     const base = o?.base(); if (!o?.fondo || !base || base === "propio" || base === "imagen") return;
     const id = fondoAuto() || base; if (o.fondo.info().fondo !== id) { o.fondo.cambiar(id); root.pintarPildora?.(); }
   }
-  function enPantalla(pag) { pantalla = pag; juego = null; pintarFondo(); }
+  function enPantalla(pag) { pantalla = pag; if (!DE_JUEGO.includes(pag)) juego = null; pintarFondo(); }
   function enJuego(j) { juego = j || null; pintarFondo(); }
 
   /* ---------- opciones que viven en el núcleo ---------- */

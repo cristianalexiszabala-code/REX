@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-gustos-elegir"
+description = "Enables the gustos_elegir command without any pre-configured scope."
+commands.allow = ["gustos_elegir"]
+
+[[permission]]
+identifier = "deny-gustos-elegir"
+description = "Denies the gustos_elegir command without any pre-configured scope."
+commands.deny = ["gustos_elegir"]

@@ -32,7 +32,7 @@ pub struct Juego {
     /// true si la portada la eligió el jugador (no se cambia sola).
     #[serde(default)]
     pub portada_propia: bool,
-    /// De qué tienda vino (v0.38): "steam:<appid>", "gog:<id>" o "epic:<AppName>".
+    /// De qué tienda vino (v0.38): "steam:<appid>", "gog:<id>", "epic:<AppName>" o "rockstar:<título>".
     #[serde(default)]
     pub tienda: Option<String>,
     /// Qué juego es según su tienda (nombre real, español oficial): ver identificar.rs.
@@ -46,7 +46,7 @@ pub struct Juego {
 pub const PROGRESOS: &[&str] = &["", "porjugar", "jugando", "pausa", "terminado"];
 
 /// Tecnologías que se pueden marcar por juego.
-pub const TECNOLOGIAS: &[&str] = &["magpie", "lossless", "optiscaler", "rsr", "afmf", "hypr", "antilag", "chill"];
+pub const TECNOLOGIAS: &[&str] = &["magpie", "lossless", "optiscaler", "rsr", "afmf", "hypr", "antilag", "chill", crate::herramientas::japones::MARCA];
 
 /// Candado para que dos acciones no escriban el archivo a la vez.
 pub struct Estado(pub Mutex<()>);
@@ -147,6 +147,9 @@ fn exes_de(dir: &Path, candidatos: &mut Vec<(u64, PathBuf)>) {
 }
 
 fn buscar_exe(carpeta: &Path) -> Option<String> {
+    if let Some(p) = crate::rockstar::exe_de(carpeta) {
+        return Some(p.to_string_lossy().into_owned());
+    }
     let mut candidatos: Vec<(u64, PathBuf)> = Vec::new();
     exes_de(carpeta, &mut candidatos);
     if candidatos.is_empty() {
@@ -169,7 +172,9 @@ fn buscar_exe(carpeta: &Path) -> Option<String> {
             .unwrap_or_default();
         let preferido =
             n == "game" || carpeta_nombre.starts_with(&n) || n.starts_with(&carpeta_nombre);
-        (!preferido, u64::MAX - tam)
+        // En Linux, lo que corre solo (.sh, .x86_64) va antes que el .exe, que pide Wine.
+        let ajeno = cfg!(target_os = "linux") && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe"));
+        (!preferido, ajeno, u64::MAX - tam)
     });
     candidatos
         .first()

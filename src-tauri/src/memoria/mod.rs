@@ -565,6 +565,8 @@ pub struct ValorUnity {
     direccion: String,
     tipo: String,
     valor: f64,
+    /// Nombre en palabras sencillas ("💰 Dinero") o vacío si no es de los comunes.
+    sencillo: String,
 }
 
 #[derive(Serialize)]
@@ -675,11 +677,20 @@ pub async fn unity_explorar(app: AppHandle, nombres: Option<Vec<String>>, clase:
                             direccion: format!("{:X}", o + c.offset as u64),
                             tipo: tipo.into(),
                             valor: v,
+                            sencillo: paquetes::categoria(&c.nombre).map(|(i, n)| format!("{i} {n}")).unwrap_or_default(),
                         });
                     }
                 }
             }
-            valores.sort_by(|a, b| (&a.clase, &a.etiqueta, &a.objeto, &a.campo).cmp(&(&b.clase, &b.etiqueta, &b.objeto, &b.campo)));
+            // Primero lo que se entiende (dinero, vida…), y dentro, lo del jugador.
+            let jugador = |v: &ValorUnity| {
+                let t = format!("{} {}", v.clase, v.etiqueta).to_lowercase();
+                !["player", "hero", "main", "jugador", "protag"].iter().any(|k| t.contains(k))
+            };
+            valores.sort_by(|a, b| {
+                (a.sencillo.is_empty(), &a.sencillo, jugador(a), &a.clase, &a.etiqueta, &a.objeto, &a.campo)
+                    .cmp(&(b.sencillo.is_empty(), &b.sencillo, jugador(b), &b.clase, &b.etiqueta, &b.objeto, &b.campo))
+            });
             valores.truncate(2000);
             Ok(ResultadoUnity { motor, campos: campos.len(), objetos: objs.values().map(|v| v.len()).sum(), valores })
         })

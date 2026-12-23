@@ -33,24 +33,43 @@
   const puntos = () => { const s = o?.stats?.() || {}; return Math.round((s.minutos || 0) / 10 + (s.juegos || 0) * 3 + (s.traducciones || 0) * 20 + (s.cheats || 0) * 2); };
   const nivel = p => NIVELES.filter(x => p >= x).length;
   // Gorros en pixeles: cada letra es un color, «.» es transparente. [nombre, nivel, filas, colores]
+  // Sin nivel = se gana en las cajas o venciendo al jefe de la semana (rex-premios.js, objeto «g.nombre»).
   const GORROS = {
     fiesta: ["Fiesta", 2, ["....y....", "....y....", "...ppp...", "...pcp...", "..ppppp..", "..cppcp..", ".ppppppp.", ".wwwwwww."], { y: "#ffd23d", p: "#ff4fa0", c: "#28d3ff", w: "#ffffff" }],
     flor: ["Flor", 3, ["..p.p..", ".ppppp.", "..pyp..", ".ppppp.", "..pgp..", "...g..."], { p: "#ff8ac4", y: "#ffd23d", g: "#3ddc97" }],
     gorra: ["Gorra", 4, ["...rrrrr...", "..rrwwrrr..", ".rrrwwrrrr.", ".rrrrrrrrr.", ".ddddddddddd"], { r: "#ff3b30", w: "#ffffff", d: "#b3241c" }],
     mago: ["Mago", 5, ["......v...", ".....vv...", "....vvv...", "....vyv...", "...vvvvv..", "...vvvyv..", "..vyvvvvv.", "ddddddddddd"], { v: "#6a4dff", y: "#ffd23d", d: "#3f2bb0" }],
     corona: ["Corona", 7, ["y...y...y", "yy.yyy.yy", "yyyyyyyyy", "yryybyyry", "ooooooooo"], { y: "#ffd23d", o: "#e09b1c", r: "#ff3b30", b: "#28d3ff" }],
+    chef: ["Chef", 0, ["..www.www..", ".wwwwwwwww.", ".wwwwwwwww.", "..wwwwwww..", "..wgwgwgw..", "..wgwgwgw..", "..ggggggg.."], { w: "#ffffff", g: "#d3d8e6" }],
+    vaquero: ["Vaquero", 0, ["....c.c....", "...ccccc...", "...ccccc...", "...rrrrr...", "c..ccccc..c", "ccccccccccc", ".ddddddddd."], { c: "#a5642f", r: "#ffcf5a", d: "#7a4426" }],
+    conejo: ["Orejas de conejo", 0, [".ww...ww.", "wwww.wwww", "wpw...wpw", "wpw...wpw", "wpw...wpw", "wpw...wpw", ".ww...ww.", "..wwwww.."], { w: "#fdf7ff", p: "#ff9ecb" }],
+    vikingo: ["Vikingo", 0, ["w.........w", "ww.......ww", "ww..ggg..ww", ".wwgggggww.", "...ggggg...", "..ggggggg..", "..yyyyyyy.."], { w: "#fff3d6", g: "#9aa2b5", y: "#ffcf5a" }],
+    pirata: ["Pirata", 0, ["....kkk....", "..kkkkkkk..", ".kkkwkwkkk.", "kkkkkwkkkkk", "kkkkwwwkkkk", "yyyyyyyyyyy"], { k: "#2b2636", w: "#ffffff", y: "#ffcf5a" }],
+    aureola: ["Aureola", 0, ["..yyyyy..", ".y.....y.", "..yyyyy..", ".........", "........."], { y: "#ffe27a" }],
+    limo: ["Baba real", 0, ["..y.y.y..", "..yyyyy..", ".ggggggg.", "gghgggggg", "ggggggggg", "g.gg.gg.g", "g..g..g.."], { y: "#ffd23d", g: "#59d07a", h: "#c9ffd6" }],
+    bug: ["Antenas", 0, ["p.......p", ".k.....k.", ".k.....k.", "..k...k..", "..vvvvv..", ".vvyvyvv."], { p: "#ff5c8a", k: "#4a3080", v: "#8a5cf0", y: "#ffd23d" }],
+    lag: ["Caracola", 0, ["...ooo...", "..obbbo..", ".oboooo..", ".obobboo.", ".obooobo.", "..obbbo..", ".ccccccc."], { o: "#ff7a4d", b: "#a8361c", c: "#f0c27a" }],
+    mimico: ["Tapa de cofre", 0, ["..bbbbbbb..", ".bybbbbbyb.", "bbybwbwbybb", "bbybbbbbybb", "yyyyyyyyyyy", "w.w.w.w.w.w"], { b: "#bd7a3d", y: "#ffcf5a", w: "#ffffff" }],
+    calabaza: ["Calabaza", 0, ["....gg...", "....g....", "..ooooo..", ".ooyoyoo.", "ooooooooo", "ooyyyyyoo", ".ooooooo."], { g: "#4f9447", o: "#ff8a2e", y: "#fff0a0" }],
+    ojo: ["Tercer ojo", 0, ["...vvv...", ".vvvvvvv.", "vvwwwwwvv", "vwwrkrwwv", "vvwwwwwvv", ".vvvvvvv."], { v: "#a05cb5", w: "#fbf4ff", r: "#ff5c3d", k: "#241a33" }],
   };
+  // «mio» es el gorro que dibuja el usuario en la casita.
+  const gorro = k => { const e = root.RexPremios?.estado(); return k === "mio" ? (e?.miGorro ? ["Tu gorro", 0, e.miGorro.filas, e.miGorro.col] : null) : GORROS[k]; };
+  const libre = k => { const g = gorro(k); return !!g && (k === "mio" || (g[1] ? nivel(puntos()) >= g[1] : !!root.RexPremios?.tiene("g." + k))); };
   const CLAVE = "rex.gorro";
-  let puesto = ""; try { puesto = localStorage.getItem(CLAVE) || ""; } catch (e) {}
-  const gorroActual = () => (GORROS[puesto] && nivel(puntos()) >= GORROS[puesto][1] ? puesto : "");
+  // Cada perfil guarda el suyo (perfil.premios.gorro); localStorage solo queda para cuando no hay perfil.
+  const puesto = () => { const e = root.RexPremios?.estado(); if (e) return e.gorro; try { return localStorage.getItem(CLAVE) || ""; } catch (x) { return ""; } };
+  function ponerGorro(k) { const e = root.RexPremios?.estado(); if (e) { e.gorro = k; root.RexPremios.cambio(); } else try { localStorage.setItem(CLAVE, k); } catch (x) {} pintarGorro(); }
+  const gorroActual = () => { const k = puesto(); return k && libre(k) ? k : ""; };
+  function dibujoGorro(k) {
+    const g = gorro(k); if (!g) return null; const filas = g[2], c = document.createElement("canvas"); c.width = Math.max(...filas.map(f => f.length)); c.height = filas.length;
+    const x2 = c.getContext("2d"); filas.forEach((f, y) => [...f].forEach((l, x) => { if (g[3][l]) { x2.fillStyle = g[3][l]; x2.fillRect(x, y, 1, 1); } })); return c;
+  }
 
   function pintarGorro() {
     gorroEl?.remove(); gorroEl = null;
-    const g = GORROS[gorroActual()]; if (!g || !m) return;
-    const filas = g[2], W = Math.max(...filas.map(f => f.length));
-    gorroEl = document.createElement("canvas"); gorroEl.className = "rcm-g"; gorroEl.width = W; gorroEl.height = filas.length;
-    const c = gorroEl.getContext("2d");
-    filas.forEach((f, y) => [...f].forEach((l, x) => { if (g[3][l]) { c.fillStyle = g[3][l]; c.fillRect(x, y, 1, 1); } }));
+    if (!m || !(gorroEl = dibujoGorro(gorroActual()))) return;
+    gorroEl.className = "rcm-g";
     m.cuerpoEl.append(gorroEl); medidas.clear(); colocarGorro();
   }
   // La cabeza está donde el dibujo es más alto: se mide una vez por pose y por tamaño.
@@ -103,6 +122,7 @@
     e.preventDefault(); const l = [...menu.querySelectorAll("button:not(:disabled)")], i = l.indexOf(document.activeElement);
     l[(i + (e.key === "ArrowDown" ? 1 : l.length - 1)) % l.length].focus();
   }
+  const ESTILOS = [["hd", "2D"], ["pixelhd", "Pixel art"], ["pixel", "Pixel clásico"]];
   function abrir(x, y) {
     cerrar(); antes = document.activeElement;
     const u = juegos().filter(j => j.ultima_vez).sort((a, b) => b.ultima_vez - a.ultima_vez)[0];
@@ -113,11 +133,13 @@
     menu.innerHTML = `<div class="rcm-a" style="--p:${s ? Math.round((p - a) / (s - a) * 100) : 100}%"><b>Amistad: nivel ${n}</b><i></i><small>${s ? "Sube cuando juegas o traduces." : "Nivel máximo. ¡Gracias!"}</small></div><hr>
       ${u ? `<button role="menuitem" data-a="jugar">▶ Jugar <span data-no-traducir>${esc(u.nombre)}</span></button>` : ""}
       <button role="menuitem" data-a="traducir">Traducir un juego</button>
+      <button role="menuitem" data-a="casita">Ir a su casita</button>
       <button role="menuitem" data-a="consejo">Dame un consejo</button>
       ${n >= 3 ? `<button role="menuitem" data-a="truco">Haz un truco</button>` : ""}
       <button role="menuitem" data-a="dormir">${dormida ? "Despierta" : "Duerme un rato"}</button><hr>
       <h4>Personaje</h4><div class="rcm-f">${pers.map(([v, t]) => `<button role="menuitemradio" aria-checked="${v === m.personaje}" data-p="${esc(v)}" data-no-traducir>${esc(t)}</button>`).join("")}</div>
-      <h4>Gorro</h4><div class="rcm-f"><button role="menuitemradio" aria-checked="${!g}" data-g="">Ninguno</button>${Object.entries(GORROS).map(([k, x]) => n >= x[1] ? `<button role="menuitemradio" aria-checked="${g === k}" data-g="${k}">${x[0]}</button>` : `<button disabled>🔒 Nivel ${x[1]}</button>`).join("")}</div><hr>
+      <h4>Dibujo</h4><div class="rcm-f">${ESTILOS.map(([v, t]) => `<button role="menuitemradio" aria-checked="${v === (root.RexAjustes?.v?.["masc.estilo"] || "hd")}" data-e="${v}">${t}</button>`).join("")}</div>
+      <h4>Gorro</h4><div class="rcm-f"><button role="menuitemradio" aria-checked="${!g}" data-g="">Ninguno</button>${[...Object.keys(GORROS), "mio"].map(k => [k, gorro(k)]).map(([k, x]) => libre(k) ? `<button role="menuitemradio" aria-checked="${g === k}" data-g="${k}">${x[0]}</button>` : x?.[1] ? `<button disabled>🔒 Nivel ${x[1]}</button>` : "").join("")}</div><hr>
       <button role="menuitem" data-a="esconder">Esconder la mascota</button>`;
     document.body.append(menu);
     const r = menu.getBoundingClientRect();
@@ -126,7 +148,9 @@
     menu.onclick = e => {
       const b = e.target.closest("button"); if (!b) return;
       const d = b.dataset; cerrar();
-      if ("g" in d) { puesto = d.g; try { localStorage.setItem(CLAVE, puesto); } catch (x) {} pintarGorro(); }
+      if ("g" in d) ponerGorro(d.g);
+      else if (d.a === "casita") root.ir("casita");
+      else if (d.e) o.ajustar({ "masc.estilo": d.e });
       else if (d.p) o.ajustar({ "masc.personaje": d.p });
       else if (d.a === "jugar") root.jugar(u.id);
       else if (d.a === "traducir") root.ir("traducir");
@@ -146,7 +170,7 @@
     const g = Object.entries(GORROS).find(([, x]) => x[1] > antesN && x[1] <= n);
     setTimeout(() => {
       root.RexVivos?.confeti();
-      if (g) hablar(`¡Amistad nivel ${n}! Gané un gorro: ${g[1][0]}.`, "Ponérselo", () => { puesto = g[0]; try { localStorage.setItem(CLAVE, puesto); } catch (e) {} pintarGorro(); });
+      if (g) hablar(`¡Amistad nivel ${n}! Gané un gorro: ${g[1][0]}.`, "Ponérselo", () => ponerGorro(g[0]));
       else m._original.darConsejo(`¡Amistad nivel ${n}! Me gusta jugar contigo.`);
     }, 4500); // después de la reacción normal
   }
@@ -159,9 +183,10 @@
     m.darConsejo = t => { if (t || Math.random() > .67 || !consejo()) m._original.darConsejo(t); };
     const render = m._render.bind(m); m._render = f => { render(f); colocarGorro(); };
     m.toque.addEventListener("contextmenu", e => { e.preventDefault(); e.stopPropagation(); abrir(e.clientX, e.clientY); });
+    m.addEventListener("caricia", () => root.RexPremios?.evento("caricia", 1));
     perfil();
   }
   // Al entrar o cambiar de perfil: su nivel y su gorro, sin celebrar nada.
   function perfil() { if (!o) return; ultimo = o.stats?.() ? nivel(puntos()) : 0; pintarGorro(); }
-  root.RexCompanero = { iniciar, perfil, abrir, consejo, revisarNivel, nivel: () => nivel(puntos()), GORROS };
+  root.RexCompanero = { iniciar, perfil, abrir, consejo, revisarNivel, nivel: () => nivel(puntos()), GORROS, gorro, libre, gorroActual, ponerGorro, dibujoGorro, pintarGorro };
 })(window);

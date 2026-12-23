@@ -159,9 +159,10 @@ jobs:
         run: |
           set -e
           mkdir -p mkxpz/paquete && cd mkxpz
-          base=https://white-axe.github.io/mkxp-z-libretro-emscripten/nostalgist-knight-blade-howling-of-kerberos
-          curl -fsSL -o paquete/mkxp-z_libretro.js "$base/mkxp-z_libretro.js"
-          curl -fsSL -o paquete/mkxp-z_libretro.wasm "$base/mkxp-z_libretro.wasm"
+          # El origen (white-axe.github.io) cambió sus archivos el 2026-12-23 y paró la v0.39.0: se usa la copia
+          # ya comprobada de nuestra Release v0.38.2. Las sumas de abajo siguen siendo las mismas.
+          curl -fsSL -o anterior.zip "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.38.2/mkxpz-web.zip"
+          unzip -q -j anterior.zip mkxp-z_libretro.js mkxp-z_libretro.wasm -d paquete
           curl -fsSL -o nostalgist.tgz https://registry.npmjs.org/nostalgist/-/nostalgist-0.23.0.tgz
           tar xzf nostalgist.tgz
           cp package/dist/nostalgist.umd.js paquete/

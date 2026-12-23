@@ -76,6 +76,10 @@
   $r("#rendBuscarBtn").onclick = buscar;
   $r("#rendBuscar").onkeydown = ev => { if (ev.key === "Enter") buscar(); };
 
+  TAURI?.event?.listen("rendimiento-avance", ev => {
+    const b = t.querySelector("button:disabled"); if (b && ev.payload.total) b.textContent = `Calculando ${ev.payload.van + 1} de ${ev.payload.total}…`;
+  });
+
   // Mide solo cuando la tarjeta se ve (no gasta nada al abrir REX).
   let medido = false;
   new IntersectionObserver(es => { if (!medido && es.some(x => x.isIntersecting)) { medido = true; medir(false); } }).observe(t);

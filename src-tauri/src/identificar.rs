@@ -30,7 +30,7 @@ pub struct Ficha {
 /// "steam:123" (lo que deja el importador de tiendas) -> ("steam", "123").
 fn de_tienda(t: &str) -> Option<(String, String)> {
     let (a, b) = t.split_once(':')?;
-    matches!(a, "steam" | "gog").then(|| (a.to_string(), b.to_string()))
+    matches!(a, "steam" | "gog" | "rockstar").then(|| (a.to_string(), b.to_string()))
 }
 
 /// Código de DLsite (RJ/VJ/BJ + 6 u 8 cifras) en la ruta del juego.
@@ -142,6 +142,10 @@ fn tiene_espanol(idiomas: &str) -> bool {
 pub async fn consultar(mut f: Ficha) -> Result<(Ficha, Option<String>), String> {
     let c = cliente()?;
     let mut portada = None;
+    // El Launcher de Rockstar no publica fichas: el nombre y la portada salen de Steam.
+    let propia = crate::rockstar::steam_de(&f.id).filter(|_| f.tienda == "rockstar").map(|n| {
+        (std::mem::replace(&mut f.tienda, "steam".into()), std::mem::replace(&mut f.id, n.into()))
+    });
     match f.tienda.as_str() {
         "steam" => {
             let v = json(&c, &format!("https://store.steampowered.com/api/appdetails?appids={}&l=spanish", f.id)).await?;
@@ -182,6 +186,9 @@ pub async fn consultar(mut f: Ficha) -> Result<(Ficha, Option<String>), String> 
             }
         }
         _ => return Ok((f, None)),
+    }
+    if let Some((t, i)) = propia {
+        (f.tienda, f.id) = (t, i);
     }
     f.revisado = biblioteca::ahora();
     Ok((f, portada))

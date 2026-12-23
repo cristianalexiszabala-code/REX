@@ -6,7 +6,7 @@
   const aj = (k, d) => (root.RexAjustes?.v && k in root.RexAjustes.v ? root.RexAjustes.v[k] : d);
   const H = document.documentElement;
   const SEL = 'button,a[href],select,input:not([type=hidden]):not([type=file]),textarea,summary,[tabindex="0"],[role=switch],[role=button]';
-  let o = null, raf = 0, previo = [], repetir = null;
+  let o = null, callado = false, raf = 0, previo = [], repetir = null;
 
   const st = document.createElement("style"); st.textContent = `
 [data-rx-mando] :focus{outline:3px solid var(--rx-acento,var(--accent,#9b6dff))!important;outline-offset:3px!important}
@@ -102,11 +102,11 @@
   const conectados = () => [...(navigator.getGamepads?.() || [])].filter(g => g?.connected);
   function bucle() {
     raf = 0; const l = conectados(); if (!l.length) return;
-    if (document.hasFocus() && !o.jugando() && aj("acc.mando", true)) leer(l.find(g => g.buttons.some(b => b.pressed)) || l.sort((a, b) => b.timestamp - a.timestamp)[0]);
+    if (!callado && document.hasFocus() && !o.jugando() && aj("acc.mando", true)) leer(l.find(g => g.buttons.some(b => b.pressed)) || l.sort((a, b) => b.timestamp - a.timestamp)[0]);
     else previo = l[0].buttons.map(() => true); // al volver a REX, soltar antes de contar
     raf = requestAnimationFrame(bucle);
   }
   const arrancar = () => { if (!raf) raf = requestAnimationFrame(bucle); };
   function iniciar(op) { o = op; addEventListener("gamepadconnected", arrancar); arrancar(); }
-  root.RexMando = { iniciar, mover, aceptar, volver, pantalla };
+  root.RexMando = { callar: si => (callado = si), iniciar, mover, aceptar, volver, pantalla };
 })(window);

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ranuras-ver"
+description = "Enables the ranuras_ver command without any pre-configured scope."
+commands.allow = ["ranuras_ver"]
+
+[[permission]]
+identifier = "deny-ranuras-ver"
+description = "Denies the ranuras_ver command without any pre-configured scope."
+commands.deny = ["ranuras_ver"]

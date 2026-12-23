@@ -550,6 +550,9 @@ async fn lanzar(
             return Err(e);
         }
     };
+    if juego.tecnologias.iter().any(|t| t == crate::herramientas::japones::MARCA) {
+        diario.push(crate::herramientas::japones::vestir(&app, &exe, &mut cmd).map_or_else(|e| format!("Modo japonés: no se pudo usar. {e}"), String::from));
+    }
     let mut hijo = match cmd.current_dir(&carpeta).spawn() {
         Ok(h) => h,
         Err(e) => {
@@ -645,7 +648,17 @@ async fn lanzar(
         if inicio.elapsed() < Duration::from_secs(30) {
             let propio = hijo.id();
             let mut real = None;
-            for _ in 0..30 {
+            // Si duró poco (lanzador, Steam con DRM), hasta 1 minuto; si ya llevaba un rato, lo
+            // más seguro es que lo cerraste tú: 10 s, para poder volver a abrirlo enseguida.
+            // El Launcher de Rockstar tarda más: se conecta y a veces se actualiza antes de abrir el juego.
+            let vueltas = if crate::rockstar::exe_de(&carpeta).is_some() {
+                120
+            } else if inicio.elapsed() < Duration::from_secs(8) {
+                30
+            } else {
+                5
+            };
+            for _ in 0..vueltas {
                 real = pid_en_carpeta(&carpeta, propio);
                 if real.is_some() {
                     break;

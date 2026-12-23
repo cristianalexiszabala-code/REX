@@ -1,0 +1,7 @@
+Módulo de REX para novelas visuales Kirikiri / KAG en el teléfono.
+- Kirikiri SDL2: licencia MIT. https://github.com/krkrsdl2/krkrsdl2 (con los cambios de android/modulos/kirikiri/parches.py)
+  Lleva dentro SDL2 (zlib), libvorbis (BSD), Opus (BSD), FreeType, libjpeg-turbo, libpng y Oniguruma.
+- rex/ (KAGParser, MenuItem, PolyfillInitialize): KAG3, (C) 2001-2009 W.Dee y colaboradores, de libre uso y distribución.
+  https://github.com/krkrsdl2/kag3
+- rex/font.ttf: Ume Gothic O5, de libre uso. https://osdn.net/projects/ume-font/
+- Empaquetado para REX por CAZU.

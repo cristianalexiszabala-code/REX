@@ -141,6 +141,7 @@ if (TAURI) {
   ev.listen("tauri://drag-leave", () => zona.classList.remove("encima"));
   ev.listen("tauri://drag-drop", e => {
     zona.classList.remove("encima");
+    if (e.payload.paths?.length && window.RexMods?.soltar(e.payload.paths)) return;
     const ruta = e.payload.paths && e.payload.paths[0];
     if (e.payload.paths?.length > 1 && window.RexParaTi) return RexParaTi.soltar(e.payload.paths);
     if (ruta) { ir("motores"); analizar(ruta); }
@@ -262,7 +263,7 @@ function abrirDetalle(id) {
   $("#detChips").innerHTML = [j.motor || "Motor desconocido", tiempo(j.minutos_jugados), j.favorito ? "★ Favorito" : "☆ Marcar favorito"]
     .map((t, i) => `<span class="chip ${i === 2 ? "on" : ""}" ${i === 2 ? 'data-fav style="cursor:pointer"' : ""}>${esc(t)}</span>`).join("");
   $("#detChips [data-fav]").onclick = () => editarJuego(id, { favorito: !j.favorito });
-  const f = j.ficha, tiendas = { steam: "Steam", gog: "GOG", dlsite: "DLsite" };
+  const f = j.ficha, tiendas = { steam: "Steam", gog: "GOG", dlsite: "DLsite", rockstar: "Rockstar" };
   let extra = "";
   if (f?.tienda) extra += `<span class="chip" ${f.url ? 'data-tienda style="cursor:pointer"' : ""} title="Reconocido por su número en la tienda${f.url ? ". Clic: abrir su página" : ""}">🏷 ${tiendas[f.tienda] || f.tienda} ${esc(f.id)}</span>`;
   if (f?.espanol) extra += `<span class="chip on" title="La tienda dice que el juego ya viene en español: mira sus opciones antes de traducir">Español oficial</span>`;
@@ -632,7 +633,7 @@ $("#trProbar").onclick = async () => {
 };
 $("#btnAplicar").onclick = async () => {
   if (!await confirm("¿Escribir la traducción en el juego?\n\nREX guarda una copia del original y puedes deshacerlo cuando quieras.") || !await RexDialogo.juegoCerrado(trCarpeta)) return;
-  try { const r = await invoke("traduccion_aplicar", { carpeta: trCarpeta, ...idiomas() }); aviso(r); $("#trMsg").textContent = r; analizarTraduccion(); }
+  try { const carpeta = trCarpeta, r = await invoke("traduccion_aplicar", { carpeta, ...idiomas() }); aviso(r); $("#trMsg").textContent = r; analizarTraduccion(); window.REX_EVENTO?.("traduccion-aplicada", { carpeta }); }
   catch (e) { aviso(String(e), "var(--bad)"); }
 };
 $("#trImportar").onclick = async () => {
@@ -850,7 +851,10 @@ function pintarFicha() {
     }).join("") || '<p class="ayuda">Nada por aquí.</p>';
     $$("#fiCampos input").forEach(inp => inp.onchange = () => {
       const c = s.campos[+inp.dataset.i]; let v = +inp.value; if (!isFinite(v)) v = c.valor;
-      c.valor = Math.max(c.min, Math.min(c.max, c.entero ? Math.round(v) : v)); pintarCampos(); fiActualizar();
+      c.valor = Math.max(c.min, Math.min(c.max, c.entero ? Math.round(v) : v));
+      // «⭐ Lo más común» repite datos de otras pestañas: se mantienen iguales.
+      fiEd.secciones.forEach(s2 => s2.campos.forEach(c2 => { if (c2.clave === c.clave) c2.valor = c.valor; }));
+      pintarCampos(); fiActualizar();
     });
   };
   $("#fiBusca").oninput = pintarCampos;
@@ -861,7 +865,8 @@ function pintarFicha() {
 function fiPendientes() {
   if (!fiEd) return [];
   const v = [];
-  fiEd.secciones.forEach((s, si) => s.campos.forEach((c, i) => { const a = fiOrig.secciones[si].campos[i].valor; if (c.valor !== a) v.push([`${s.titulo} · ${c.nombre}`, a, c.valor, c.clave]); }));
+  const vistos = new Set();
+  fiEd.secciones.forEach((s, si) => s.campos.forEach((c, i) => { const a = fiOrig.secciones[si].campos[i].valor; if (c.valor !== a && !vistos.has(c.clave)) { vistos.add(c.clave); v.push([`${s.titulo} · ${c.nombre}`, a, c.valor, c.clave]); } }));
   return v;
 }
 function fiActualizar() {
@@ -924,7 +929,7 @@ const COMANDOS = [["Ir a Inicio", () => ir("inicio")], ["Juegos", () => ir("bibl
   ["Agregar juego a la biblioteca", () => { ir("biblioteca"); $("#bibAgregar").click(); }], ["Buscar juegos en una carpeta", () => { ir("biblioteca"); $("#bibEscanear").click(); }], ["Abrir juego (elegir carpeta)", () => { ir("motores"); $("#zona").click(); }],
   ["Comprobar Ollama", () => { ir("inicio"); comprobarOllama(); }], ["Traducir", () => ir("traducir")], ["Guardados y cheats", () => ir("guardados")],
   ["Estilo Neón", () => tema("neon")], ["Estilo Pop", () => tema("pop")], ["Estilo Suave", () => tema("suave")],
-  ["Fondo: Ojo de luz", () => escena("ojo")], ["Fondo: Agujero negro", () => escena("agujero")], ["Fondo del estilo", () => escena("estilo")], ["Ajustes", () => ir("ajustes")]];
+  ["Fondo: Ojo de luz", () => escena("ojo")], ["Fondo: Agujero negro", () => escena("agujero")], ["Fondo del estilo", () => escena("estilo")], ["Ajustes", () => ir("ajustes")], ["Sala: ruleta, plan, listas y juegos", () => ir("sala")]];
 let pSel = 0, filtrados = COMANDOS;
 function pintarPaleta() {
   const q = $("#paletaTxt").value.toLowerCase();

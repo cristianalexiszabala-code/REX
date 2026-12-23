@@ -178,6 +178,56 @@ pub fn paquete(motor: &str) -> Paquete {
     Paquete { familia, resumen, trucos, formas, molde }
 }
 
+/// Qué es un dato por su nombre, en palabras sencillas: "goldAmount" → ("💰", "Dinero").
+/// Lo usan los cheats de Unity en vivo y el editor de partidas. Datos, no código:
+/// para reconocer más nombres basta añadir palabras aquí.
+const CATEGORIAS: &[(&str, &str, &[&str], &[&str])] = &[
+    // (icono, nombre, palabras que pueden ir dentro del nombre, palabras que deben ir sueltas)
+    ("💰", "Dinero", &["money", "gold", "coin", "cash", "currency", "credit", "dinero", "moneda", "funds", "wallet", "diamond", "zeny", "rupee"], &["oro", "gem", "gems", "crystals"]),
+    ("❤", "Vida", &["health", "hitpoint", "vida", "salud"], &["hp", "life", "lives", "vidas"]),
+    ("⚡", "Energía / maná", &["stamina", "energy", "energia", "aguante"], &["mana", "mp", "sp", "ep"]),
+    ("⭐", "Experiencia", &["experience", "experiencia"], &["exp", "xp"]),
+    ("📈", "Nivel", &["nivel"], &["level", "lvl", "lv"]),
+    ("🧩", "Puntos de habilidad", &["skillpoint", "perkpoint", "attributepoint", "statpoint", "talentpoint", "abilitypoint"], &[]),
+    ("🔫", "Munición", &["ammo", "bullet", "municion", "balas"], &["rounds", "clip"]),
+    ("💗", "Afecto / relación", &["affection", "relationship", "corruption", "affinity", "afecto"], &["love", "lust", "amor", "trust"]),
+];
+
+/// Palabras de un nombre: "m_maxHealth" → ["m", "max", "health"].
+fn palabras(n: &str) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    let mut prev_min = false;
+    for c in n.chars() {
+        if !c.is_alphanumeric() {
+            prev_min = false;
+            if !cur.is_empty() {
+                v.push(std::mem::take(&mut cur));
+            }
+            continue;
+        }
+        if c.is_uppercase() && prev_min && !cur.is_empty() {
+            v.push(std::mem::take(&mut cur));
+        }
+        prev_min = c.is_lowercase() || c.is_ascii_digit();
+        cur.extend(c.to_lowercase());
+    }
+    if !cur.is_empty() {
+        v.push(cur);
+    }
+    v
+}
+
+/// (icono, nombre sencillo) de un dato, o None si no es de los comunes. Si es un máximo
+/// ("maxHealth"), el nombre lo dice: «Vida (máximo)».
+pub fn categoria(nombre: &str) -> Option<(&'static str, String)> {
+    let p = palabras(nombre);
+    let junto: String = p.concat();
+    let (icono, etiqueta, ..) = CATEGORIAS.iter().find(|(_, _, dentro, sueltas)| dentro.iter().any(|d| junto.contains(d)) || p.iter().any(|w| sueltas.contains(&w.as_str())))?;
+    let maximo = p.iter().any(|w| w == "max" || w == "maximum" || w == "maxima" || w == "maximo");
+    Some((icono, if maximo { format!("{etiqueta} (máximo)") } else { etiqueta.to_string() }))
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -202,5 +252,20 @@ mod pruebas {
         }
         assert!(aviso("Unity (Mono)", &["EasyAntiCheat".into()]).contains("EasyAntiCheat"));
         assert!(aviso("Godot", &[]).is_empty());
+    }
+
+    #[test]
+    fn nombres_sencillos() {
+        assert_eq!(categoria("m_goldAmount"), Some(("💰", "Dinero".into())));
+        assert_eq!(categoria("<MaxHealth>k__BackingField"), Some(("❤", "Vida (máximo)".into())));
+        assert_eq!(categoria("currentHP"), Some(("❤", "Vida".into())));
+        assert_eq!(categoria("skillPoints"), Some(("🧩", "Puntos de habilidad".into())));
+        assert_eq!(categoria("playerLevel"), Some(("📈", "Nivel".into())));
+        // "mp" o "hp" dentro de otra palabra no cuentan
+        assert_eq!(categoria("jumpHeight"), None);
+        assert_eq!(categoria("temperature"), None);
+        assert_eq!(categoria("shopKeeper"), None);
+        assert_eq!(categoria("managementTab"), None);
+        assert_eq!(categoria("coronation"), None);
     }
 }

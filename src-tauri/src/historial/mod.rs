@@ -79,6 +79,7 @@ fn tipo_static(t: &str) -> &'static str {
         "pc" => "pc",
         "modmenu" => "modmenu",
         "optiscaler" => "optiscaler",
+        "mods" => "mods",
         _ => "otro",
     }
 }
@@ -125,6 +126,10 @@ async fn ejecutar(app: &AppHandle, r: &std::path::Path, e: &nucleo::Entrada) -> 
             }
             let hecho = crate::optimizar::pc_optimizar(app.clone(), acciones).await?;
             (hecho.join(" · "), Reversa::PcVolver)
+        }
+        Reversa::Mods { carpeta, antes } => {
+            let (m, ahora) = crate::mods::volver(app, carpeta.clone(), antes).await?;
+            (m, Reversa::Mods { carpeta, antes: ahora })
         }
         Reversa::MenuQuitar { carpeta } => {
             let c = carpeta.clone();

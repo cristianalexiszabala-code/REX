@@ -38,15 +38,16 @@
 | 👥 **Un perfil por persona** | Cada jugador tiene su nombre, su fondo, su voz de bienvenida, sus estadísticas y sus logros. |
 | 🌍 **En tu idioma** | La app viene en español e inglés, y el instalador te deja elegir el idioma desde el primer paso. |
 
-## 🆕 Novedades de la v0.39
+## 🆕 Novedades de la v0.40
 
-- **Diseño nuevo:** menú al lado con 7 secciones y una página para cada juego, con su avance.
-- **Preparar este juego:** copia la partida, y pone trucos, rendimiento y traducción de una vez.
-- **16 mascotas en alta definición**, 10 de ellas nuevas, con animaciones y gorros.
-- **Más rendimiento:** puntaje de tu PC, FPS aproximados, «Potencia máxima» para NVIDIA y Radeon, y reescalado con Magpie.
-- **Más trucos y traducción:** partidas de Godot, GameMaker, Unreal y Tyrano; más textos en Ren'Py y RPG Maker.
-- **PC ↔ celular:** pasa juegos y partidas en los dos sentidos.
-- **Celular:** juegos Android, juegos Unity de PC con GameNative (experimental) y un informe cuando un juego no carga.
+- **Casita de mascotas:** cada una con su casa, 8 mascotas nuevas, cajas que se ganan usando REX, misiones y 36 logros.
+- **Mods en cada juego:** agrégalos, ordénalos, apágalos y vuelve al original cuando quieras.
+- **Rockstar:** REX reconoce su Launcher y sus juegos.
+- **Sala:** ruleta para elegir qué jugar, torneo de portadas, diario y juegos rápidos.
+- **Herramientas por juego:** ¿por qué no abre?, partidas con nombre, cronómetro, modo japonés y mover de disco.
+- **Trucos de Unity más fáciles:** REX busca solo el dinero, la vida y el nivel.
+- **Juegos de Android en el PC** con teclas y ratón automáticos.
+- **Celular:** novelas Kirikiri y juegos de AliceSoft, y traducir más motores allí mismo.
 
 Todas las versiones en [Releases](https://github.com/cristianalexiszabala-code/REX/releases).
 

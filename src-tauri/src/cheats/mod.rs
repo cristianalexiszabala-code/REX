@@ -6,6 +6,7 @@ pub mod avance;
 pub mod perfiles;
 pub mod misiones;
 pub mod rpgmaker;
+pub mod rpg_viejos;
 pub mod unity;
 pub mod otros;
 
@@ -49,6 +50,14 @@ fn save_de(carpeta: &str) -> Result<(std::path::PathBuf, rpgmaker::Version), Str
     })
 }
 
+/// Como ruta_guardado, pero la carpeta es la del juego: solo deja tocar SaveNN.*.
+fn ruta_vieja(dir: &Path, archivo: &str) -> Result<std::path::PathBuf, String> {
+    if !rpg_viejos::es_partida(archivo) {
+        return Err("Nombre de guardado no válido".into());
+    }
+    ruta_guardado(dir, archivo)
+}
+
 fn ruta_guardado(save: &Path, archivo: &str) -> Result<std::path::PathBuf, String> {
     // Solo un nombre de archivo, nunca rutas: así no se puede salir de la carpeta save.
     // «:» también: en Windows «C:x» cambia de unidad y «x:flujo» escribe en un flujo oculto.
@@ -63,6 +72,8 @@ enum Paquete {
     RpgMaker(std::path::PathBuf, rpgmaker::Version),
     Perfil(std::path::PathBuf, perfiles::Perfil),
     Unity(unity::Juego),
+    /// RPG Maker 2000/2003, XP, VX y VX Ace: SaveNN.* junto al juego (carpeta y motor).
+    Viejo(std::path::PathBuf, String),
 }
 
 fn paquete(carpeta: &str) -> Result<Paquete, String> {
@@ -81,6 +92,10 @@ fn paquete(carpeta: &str) -> Result<Paquete, String> {
     }
     match save_de(carpeta) {
         Ok((s, v)) => Ok(Paquete::RpgMaker(s, v)),
+        Err(_) if !partidas_viejas(Path::new(carpeta)).is_empty() => {
+            let motor = crate::motores::detectar(Path::new(carpeta)).ok().and_then(|d| d.resultados.into_iter().next());
+            Ok(Paquete::Viejo(carpeta.into(), motor.map_or("RPG Maker".into(), |r| r.motor)))
+        }
         // Otros motores (Godot, GameMaker, Tyrano, Unreal…): mismo editor genérico que Unity.
         Err(e) => match otros::detectar(Path::new(carpeta)) {
             Some(j) if !j.raices.is_empty() => Ok(Paquete::Unity(j)),
@@ -91,6 +106,18 @@ fn paquete(carpeta: &str) -> Result<Paquete, String> {
             None => Err(e),
         },
     }
+}
+
+/// Partidas de RPG Maker 2000/2003, XP, VX y VX Ace: SaveNN.* en la carpeta del juego.
+fn partidas_viejas(dir: &Path) -> Vec<String> {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().is_file())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| rpg_viejos::es_partida(n))
+        .collect()
 }
 
 fn fecha_de(m: &fs::Metadata) -> u64 {
@@ -113,6 +140,18 @@ pub fn cheats_listar(carpeta: String) -> Result<ListaGuardados, String> {
                 carpeta: j.donde(),
                 guardados: unity::listar(&j),
             });
+        }
+        Paquete::Viejo(dir, motor) => {
+            let mut guardados: Vec<Guardado> = partidas_viejas(&dir)
+                .into_iter()
+                .filter_map(|n| {
+                    let m = dir.join(&n).metadata().ok()?;
+                    let num = n.split('.').next()?[4..].trim_start_matches('0').to_string();
+                    Some(Guardado { titulo: format!("Partida {num}"), copias: rpgmaker::ultima_copia(&dir, &n).is_some(), fecha: fecha_de(&m), tam: m.len(), archivo: n })
+                })
+                .collect();
+            guardados.sort_by(|a, b| b.fecha.cmp(&a.fecha));
+            return Ok(ListaGuardados { tipo: "ficha".into(), motor, familia: "rpgvx".into(), carpeta: dir.display().to_string(), guardados });
         }
         Paquete::Perfil(dir, p) => {
             let mut guardados: Vec<Guardado> = fs::read_dir(&dir)
@@ -344,6 +383,23 @@ pub fn cheats_ficha_sync(carpeta: String, archivo: String) -> Result<perfiles::F
     if let Paquete::Unity(j) = paquete(&carpeta)? {
         return unity::ficha(&j, &archivo);
     }
+    if let Paquete::Viejo(dir, _) = paquete(&carpeta)? {
+        let v = rpg_viejos::ficha(&fs::read(ruta_vieja(&dir, &archivo)?).map_err(|e| e.to_string())?, &dir)?;
+        let t = |v: &serde_json::Value| v.as_str().unwrap_or("").to_string();
+        let secciones = v["secciones"].as_array().into_iter().flatten().map(|s| perfiles::Seccion {
+            titulo: t(&s["titulo"]),
+            explica: t(&s["explica"]),
+            campos: s["campos"].as_array().into_iter().flatten().map(|c| perfiles::Campo {
+                clave: t(&c["clave"]),
+                nombre: t(&c["nombre"]),
+                valor: c["valor"].as_f64().unwrap_or(0.0),
+                min: 0.0,
+                max: c["max"].as_f64().unwrap_or(0.0),
+                entero: true,
+            }).collect(),
+        }).collect();
+        return Ok(perfiles::Ficha { perfil: "rpgviejo".into(), secciones });
+    }
     let (dir, p) = perfil_de(&carpeta)?;
     let ruta = ruta_guardado(&dir, &archivo)?;
     perfiles::leer(p, &fs::read(&ruta).map_err(|e| e.to_string())?, dir.parent())
@@ -366,10 +422,17 @@ pub fn cheats_ficha_guardar_sync(
             aviso: aviso_juego(&carpeta),
         });
     }
-    let (dir, p) = perfil_de(&carpeta)?;
-    let ruta = ruta_guardado(&dir, &archivo)?;
-    let bytes = fs::read(&ruta).map_err(|e| e.to_string())?;
-    let (nuevo, hecho) = perfiles::aplicar(p, &bytes, &cambios, dir.parent())?;
+    let (dir, ruta, nuevo, hecho) = if let Paquete::Viejo(dir, _) = paquete(&carpeta)? {
+        let ruta = ruta_vieja(&dir, &archivo)?;
+        let (nuevo, hecho) = rpg_viejos::aplicar(&fs::read(&ruta).map_err(|e| e.to_string())?, &cambios)?;
+        (dir, ruta, nuevo, hecho)
+    } else {
+        let (dir, p) = perfil_de(&carpeta)?;
+        let ruta = ruta_guardado(&dir, &archivo)?;
+        let bytes = fs::read(&ruta).map_err(|e| e.to_string())?;
+        let (nuevo, hecho) = perfiles::aplicar(p, &bytes, &cambios, dir.parent())?;
+        (dir, ruta, nuevo, hecho)
+    };
     if hecho.is_empty() {
         return Err("No hay cambios que guardar".into());
     }
@@ -391,6 +454,7 @@ pub fn cheats_deshacer(app: tauri::AppHandle, carpeta: String, archivo: String) 
     let save = match paquete(&carpeta)? {
         Paquete::RpgMaker(s, _) => s,
         Paquete::Perfil(d, _) => d,
+        Paquete::Viejo(d, _) => ruta_vieja(&d, &archivo).map(|_| d)?,
         Paquete::Unity(j) => return unity::deshacer(&j, &archivo),
     };
     let ruta = ruta_guardado(&save, &archivo)?;

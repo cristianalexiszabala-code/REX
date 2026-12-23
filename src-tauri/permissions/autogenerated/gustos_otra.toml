@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-gustos-otra"
+description = "Enables the gustos_otra command without any pre-configured scope."
+commands.allow = ["gustos_otra"]
+
+[[permission]]
+identifier = "deny-gustos-otra"
+description = "Denies the gustos_otra command without any pre-configured scope."
+commands.deny = ["gustos_otra"]

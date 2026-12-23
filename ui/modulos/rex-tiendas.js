@@ -1,5 +1,5 @@
 // REX · Copyright (C) 2026 CAZU · Licencia GPL-3.0-or-later (ver LICENSE).
-// v0.38: «Importar de Steam, GOG y Epic» en la Biblioteca y «Limpieza de REX» en Ajustes.
+// v0.38: «Importar de Steam, GOG, Epic y Rockstar» en la Biblioteca y «Limpieza de REX» en Ajustes.
 "use strict";
 (() => {
   const preguntar = (t, h, si) => window.RexPreguntar ? window.RexPreguntar(t, h, si, "Cancelar") : Promise.resolve(confirm(t));
@@ -12,8 +12,8 @@
     bt.disabled = true; bt.textContent = "Buscando juegos…";
     try {
       const r = await invoke("tiendas_importar");
-      const vistos = [r.steam && `Steam ${r.steam}`, r.gog && `GOG ${r.gog}`, r.epic && `Epic ${r.epic}`].filter(Boolean).join(", ");
-      if (!vistos) aviso("No encontré Steam, GOG ni Epic con juegos instalados en este equipo");
+      const vistos = [r.steam && `Steam ${r.steam}`, r.gog && `GOG ${r.gog}`, r.epic && `Epic ${r.epic}`, r.rockstar && `Rockstar ${r.rockstar}`].filter(Boolean).join(", ");
+      if (!vistos) aviso(r.launcher_rockstar ? "Tienes el Launcher de Rockstar, pero sin juegos instalados. Tampoco vi juegos de Steam, GOG ni Epic" : "No encontré juegos instalados de Steam, GOG, Epic ni Rockstar en este equipo");
       else aviso(r.agregados.length ? `${r.agregados.length} juego(s) nuevo(s) en tu biblioteca (${vistos})` : `Ya tenías todos (${vistos})`);
       if (r.saltados.length) console.warn("REX tiendas: no pude leer", r.saltados);
       if (typeof cargarBiblioteca === "function") await cargarBiblioteca();
