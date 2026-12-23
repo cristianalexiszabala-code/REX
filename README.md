@@ -46,7 +46,7 @@
 - **Parches para compartir:** guarda tu traducción con tu nombre como `.exe` o `.rexparche`. Quien lo reciba no necesita REX.
 - **Más textos:** plugins de RPG Maker y más partes de Ren'Py.
 - **Aviso al cerrar** si hay algo en marcha, y la versión de cada juego en su ficha.
-- **Aviso de actualización:** al abrir, REX pregunta si quieres actualizar cuando hay una versión nueva, y queda a la vista en Inicio y en el menú.
+- **Aviso de actualización:** al abrir, REX pregunta si quieres actualizar cuando hay una versión nueva, y queda a la vista en Inicio y en el menú. También avisa en el celular.
 
 ## Novedades de la v0.40
 

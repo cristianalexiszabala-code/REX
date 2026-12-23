@@ -45,7 +45,7 @@
 - **Patches to share:** save your translation with your name as an `.exe` or `.rexparche`. Whoever gets it doesn't need REX.
 - **More text:** RPG Maker plugins and more parts of Ren'Py.
 - **Warning on close** if something is running, and each game's version on its page.
-- **Update notice:** when you open REX it asks if you want to update when there is a new version, and it stays visible on Home and in the menu.
+- **Update notice:** when you open REX it asks if you want to update when there is a new version, and it stays visible on Home and in the menu. The phone app tells you too.
 
 ## What's new in v0.40
 
