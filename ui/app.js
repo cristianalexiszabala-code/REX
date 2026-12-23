@@ -924,7 +924,7 @@ const COMANDOS = [["Ir a Inicio", () => ir("inicio")], ["Juegos", () => ir("bibl
   ["Agregar juego a la biblioteca", () => { ir("biblioteca"); $("#bibAgregar").click(); }], ["Buscar juegos en una carpeta", () => { ir("biblioteca"); $("#bibEscanear").click(); }], ["Abrir juego (elegir carpeta)", () => { ir("motores"); $("#zona").click(); }],
   ["Comprobar Ollama", () => { ir("inicio"); comprobarOllama(); }], ["Traducir", () => ir("traducir")], ["Guardados y cheats", () => ir("guardados")],
   ["Estilo Neón", () => tema("neon")], ["Estilo Pop", () => tema("pop")], ["Estilo Suave", () => tema("suave")],
-  ["Fondo: Ojo de luz", () => escena("ojo")], ["Fondo: Agujero negro", () => escena("agujero")], ["Fondo del estilo", () => escena("estilo")], ["Ajustes", () => ir("ajustes")]];
+  ["Fondo: Ojo de luz", () => escena("ojo")], ["Fondo: Agujero negro", () => escena("agujero")], ["Fondo del estilo", () => escena("estilo")], ["Ajustes", () => ir("ajustes")], ["Sala: ruleta, plan, listas y juegos", () => ir("sala")]];
 let pSel = 0, filtrados = COMANDOS;
 function pintarPaleta() {
   const q = $("#paletaTxt").value.toLowerCase();

@@ -160,6 +160,7 @@
   window.REX_EVENTO = (que, d) => {
     window.RexParaTi?.evento(que, d);
     window.RexAvance?.evento(que, d);
+    window.RexSala?.evento(que, d);
     if (que === "juego-abierto") { if (mochi && PREF.mascota) { despedida = performance.now() + 2200; mochi.reaccionar("adios"); } modoJuego(); app?.registrar("juego"); }
     if (que === "juego-cerrado") { modoJuego(); mochi?.reaccionar("hola"); window.RexVivos?.soltarAvisos(); if (d.minutos) app?.registrar("minutos", d.minutos); }
     if (que === "traduccion-terminada") {

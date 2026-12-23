@@ -40,7 +40,7 @@
     try {
       Object.assign(j, await inv("biblioteca_editar", { id: j.id, progreso: j.progreso === e ? "" : e }));
       root.pintarBiblioteca(); pintarDetalle(j.id); pintar();
-      if (j.progreso === "terminado") root.RexVivos?.confeti();
+      if (j.progreso === "terminado") { root.RexVivos?.confeti(); root.RexSala?.evento("juego-terminado", { juego: j }); }
     } catch (x) { root.aviso(String(x), "var(--bad)"); }
   }
   function pintarDetalle(id) {
@@ -111,6 +111,7 @@
     const vivos = juegos().filter(j => j.progreso !== "terminado" && !jugando.has(j.id));
     for (const j of vivos) if (typeof PERDIDAS !== "undefined" && PERDIDAS[j.carpeta]) pon(j, "Una actualización quitó la traducción.", "Volver a ponerla", () => root.abrirDetalle(j.id));
     for (const j of vivos) if (j.progreso === "jugando" && j.ultima_vez && ya - j.ultima_vez > 14 * 86400) pon(j, "Hace más de dos semanas que no lo abres.", "Retomarlo", () => root.jugar(j.id));
+    const sig = root.RexSala?.siguiente(); if (sig && vivos.includes(sig)) pon(sig, "Es el siguiente de tu plan.", "Jugar", () => root.jugar(sig.id));
     const nuevos = vivos.filter(j => !j.ultima_vez).sort((a, b) => b.agregado - a.agregado);
     if (traducidas) for (const j of nuevos) if (!j.ficha?.espanol && typeof QUE_HACER !== "undefined" && QUE_HACER[j.motor] && !traducidas.has(j.carpeta)) { pon(j, "Es nuevo y REX puede traducirlo.", "Traducir", () => root.traducirJuego(j.carpeta)); break; }
     for (const j of nuevos) pon(j, traducidas?.has(j.carpeta) ? "Ya está traducido y no lo has estrenado." : "Todavía no lo has estrenado.", "Jugar", () => root.jugar(j.id));

@@ -8,6 +8,7 @@
 <link rel="icon" href="logo/icono_128.png">
 <link rel="stylesheet" href="estilos.css">
 <link rel="stylesheet" href="rediseno.css">
+<link rel="stylesheet" href="sala.css">
 </head>
 <body data-theme="neon">
 
@@ -36,6 +37,7 @@
       <button class="nav-item" data-pag="emuladores"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 11v3m-1.5-1.5h3"/><circle cx="16" cy="11.5" r=".8"/><circle cx="18" cy="13.5" r=".8"/></svg>Consolas</button>
       <button class="nav-item" data-pag="celular"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>Celular</button>
       <button class="nav-item" data-pag="monitor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 4h18v12H3zM8 21h8M12 16v5"/></svg>Mi PC</button>
+      <button class="nav-item" data-pag="sala"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01" stroke-width="2.6" stroke-linecap="round"/></svg>Sala</button>
       <span class="nav-hueco"></span>
       <button class="nav-item" data-pag="actividad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>Actividad</button>
       <button class="nav-item" data-pag="ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M4.2 4.2l2.1 2.1m11.4 11.4 2.1 2.1M2 12h3m14 0h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Ajustes</button>
@@ -149,6 +151,7 @@
       </div>
 
       <!-- ACTIVIDAD -->
+      <div class="pagina" id="pag-sala"><h1>Sala</h1><p class="sub">Cosas para hacer con tus juegos: elegir, competir y guardar recuerdos.</p><div id="salaCuerpo"></div></div>
       <div class="pagina" id="pag-actividad">
         <h1><span>Actividad</span></h1>
         <p class="sub">Lo que REX cambió en tus juegos y en tu PC, y lo que trajo cada versión.</p>
@@ -468,6 +471,7 @@
 <script src="modulos/rex-lateral.js"></script>
 <script src="modulos/rex-preparar.js"></script>
 <script src="modulos/rex-paraTi.js"></script>
+<script src="modulos/rex-sala.js"></script>
 <script src="modulos/rex-avance.js"></script>
 <script src="modulos/rex-companero.js"></script>
 <script src="modulos/rex-errores.js"></script>

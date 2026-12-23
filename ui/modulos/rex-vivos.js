@@ -96,7 +96,7 @@ html[data-rx-portada=cuadrada] :is(.juego .tapa,.rxi-mini i){aspect-ratio:1}
   }
 
   /* ---------- fondo por juego, por pantalla o por hora ---------- */
-  const POR_PANTALLA = { biblioteca: "galaxia", motores: "quasar", traducir: "aurora", guardados: "neon", emuladores: "retro", monitor: "oceano", celular: "pop", actividad: "agujero" };
+  const POR_PANTALLA = { biblioteca: "galaxia", motores: "quasar", traducir: "aurora", guardados: "neon", emuladores: "retro", monitor: "oceano", celular: "pop", sala: "jupiter", actividad: "agujero" };
   const DE_JUEGO = ["juego", "traducir", "guardados", "rendimiento", "herramientas"]; // cambiar de pestaña no suelta el fondo del juego
   let pantalla = "inicio", juego = null;
   /** Fondo que manda ahora, o null si es el que eligió el usuario. */

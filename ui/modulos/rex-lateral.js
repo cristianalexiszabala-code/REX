@@ -1,5 +1,5 @@
 // REX · Copyright (C) 2026 CAZU · Licencia GPL-3.0-or-later (ver LICENSE).
-// Diseño «menú al lado»: 7 secciones y una página por juego con pestañas (Resumen, Traducir, Trucos y partidas, Rendimiento).
+// Diseño «menú al lado»: 8 secciones y una página por juego con pestañas (Resumen, Traducir, Trucos y partidas, Rendimiento).
 // app.js avisa: ir() llama a destino() y alCambiar(); abrirDetalle() llama a abierto(); elegirProv() llama a modo().
 // Otro módulo puede sumar una pestaña: RexLateral.pestana({ pag, nombre }) con su <div class="pagina" id="pag-…">.
 (() => {
@@ -74,6 +74,7 @@
     if (pag === "juego") resumen();
     if (pag === "celular") celular();
     if (pag === "actividad") actividad();
+    if (pag === "sala") window.RexSala?.pintar();
     if (pag === "ajustes") secciones();
     if (antes !== pag) $(".contenido").scrollTop = 0;
   }
