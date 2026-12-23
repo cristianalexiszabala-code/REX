@@ -44,6 +44,9 @@ lz-str = "0.2"
 # Juegos descargados en .7z (Apache-2.0).
 sevenz-rust2 = { version = "0.30", default-features = false, features = ["bzip2", "deflate", "ppmd"] }
 base64 = "0.22"
+# Traducir en el teléfono: textos de RPG Maker XP/VX/VX Ace/2000/2003 y huella de las copias (AliceSoft).
+rvpacker-txt-rs-lib = { version = "20", default-features = false }
+sha2 = "0.10"
 imagesize = "0.13"
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]

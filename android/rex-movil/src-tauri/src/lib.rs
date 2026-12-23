@@ -17,7 +17,10 @@ pub mod juegos;
 mod actualizar;
 mod red;
 pub mod partidas_web;
+pub mod alicesoft;
 pub mod kirikiri;
+#[path = "../../../../src-tauri/src/plugins_js.rs"]
+mod plugins_js;
 pub mod renpy;
 pub mod rgss;
 mod traduccion;

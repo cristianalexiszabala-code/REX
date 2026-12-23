@@ -302,6 +302,7 @@ fn nombre_motor(m: &str) -> &'static str {
         "rpgmaker-vxace" => "RPG Maker VX Ace",
         "rpgmaker-2k" => "RPG Maker 2000/2003",
         "renpy" => "Ren'Py de la misma versión",
+        "alicesoft" => "AliceSoft (con su .exe original)",
         "kirikiri" => "Kirikiri (con su .exe original)",
         _ => "RPG Maker MV/MZ",
     }

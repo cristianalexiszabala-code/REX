@@ -4,28 +4,34 @@ name: Motores del celular
 on:
   push:
     branches: [main, "claude/**"]
-    paths: ["android/modulos/kirikiri/**", ".github/workflows/modulos.yml"]
+    paths: ["android/modulos/**", ".github/workflows/modulos.yml"]
     tags: ["v*"]
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
-  kirikiri:
+  motor:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { motor: kirikiri, nombre: "Kirikiri web" }
+          - { motor: alicesoft, nombre: "AliceSoft web" }
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
-      - name: Compilar Kirikiri para el navegador
-        run: bash android/modulos/kirikiri/armar.sh "$RUNNER_TEMP/kirikiri" kirikiri-web.zip
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build flex bison
+      - name: Compilar para el navegador
+        run: bash "android/modulos/${{ matrix.motor }}/armar.sh" "$RUNNER_TEMP/motor" "${{ matrix.motor }}-web.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: kirikiri-web
-          path: kirikiri-web.zip
+          name: ${{ matrix.motor }}-web
+          path: ${{ matrix.motor }}-web.zip
       - name: Subirlo a la Release
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "REX $GITHUB_REF_NAME" --notes "REX $GITHUB_REF_NAME" || true
-          gh release upload "$GITHUB_REF_NAME" "kirikiri-web.zip#Kirikiri web (lo baja REX en el teléfono)" --clobber
+          gh release upload "$GITHUB_REF_NAME" "${{ matrix.motor }}-web.zip#${{ matrix.nombre }} (lo baja REX en el teléfono)" --clobber

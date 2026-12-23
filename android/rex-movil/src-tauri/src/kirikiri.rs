@@ -56,15 +56,19 @@ pub const CIFRADO: &str = "Este juego Kirikiri trae sus archivos cifrados con un
 
 /// Lo que ve el motor en /juego: todo menos las partidas (van aparte) y lo de REX.
 pub fn datos(raiz: &Path) -> Value {
-    let archivos: Vec<Value> = crate::intercambio::listar_todo(raiz)
+    json!({ "archivos": archivos(raiz), "inicio": inicio(raiz).unwrap_or_default() })
+}
+
+/// Archivos del juego para el motor (también los de AliceSoft): sin partidas, programas ni cosas de REX.
+pub fn archivos(raiz: &Path) -> Vec<Value> {
+    crate::intercambio::listar_todo(raiz)
         .into_iter()
         .filter(|a| {
             let b = a.r.to_lowercase();
             !b.starts_with("savedata/") && !b.starts_with("rex_") && !b.split('/').any(|p| p.starts_with(".rex")) && !b.ends_with(".exe") && !b.ends_with(".dll")
         })
         .map(|a| json!({ "r": a.r, "b": a.b }))
-        .collect();
-    json!({ "archivos": archivos, "inicio": inicio(raiz).unwrap_or_default() })
+        .collect()
 }
 
 /// Bytes `ini-fin` de un archivo con un 0 delante: el navegador los lee como texto y, si el trozo
@@ -81,10 +85,14 @@ pub fn trozo(p: &Path, rango: &str) -> Option<Vec<u8>> {
     Some(v)
 }
 
+/// Lectura por trozos y toque de dos dedos, comunes a los motores compilados.
+pub const PEREZOSO: &str = include_str!("../../../modulos/comun/perezoso.js");
+
 /// Archivos de la capa de REX que van dentro de la app (así se arreglan sin bajar el módulo otra vez).
 pub fn propio(rel: &str) -> Option<&'static str> {
     Some(match rel {
         "index.html" => include_str!("../../../modulos/kirikiri/index.html"),
+        "rex/perezoso.js" => PEREZOSO,
         "rex/antes.tjs" => include_str!("../../../modulos/kirikiri/rex/antes.tjs"),
         "rex/tras/yesnodialog.tjs" => include_str!("../../../modulos/kirikiri/rex/tras/yesnodialog.tjs"),
         _ => return None,

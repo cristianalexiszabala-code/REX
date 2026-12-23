@@ -122,6 +122,13 @@ pub fn detectar(raiz: &Path) -> Result<(String, PathBuf), String> {
         // Corre con Ren'Py Web (módulo aparte que se baja una vez).
         return Ok(("renpy".into(), raiz.to_path_buf()));
     }
+    if crate::alicesoft::ini(raiz).is_some() {
+        // Corre con xsystem4 (módulo aparte que se baja una vez).
+        if let Some(m) = crate::alicesoft::no_corre(raiz) {
+            return Err(m);
+        }
+        return Ok((crate::alicesoft::MOTOR.into(), raiz.to_path_buf()));
+    }
     if crate::kirikiri::inicio(raiz).is_some() {
         // Corre con Kirikiri SDL2 (módulo aparte que se baja una vez).
         if crate::kirikiri::cifrado(raiz) {
@@ -135,7 +142,7 @@ pub fn detectar(raiz: &Path) -> Result<(String, PathBuf), String> {
     if hay("www/index.html") {
         return Ok(("html".into(), raiz.join("www")));
     }
-    Err("No reconocí el juego. REX en el teléfono abre RPG Maker 2000/2003, XP, VX, VX Ace, MV y MZ, TyranoBuilder, Ren'Py, Kirikiri y juegos HTML.".into())
+    Err("No reconocí el juego. REX en el teléfono abre RPG Maker 2000/2003, XP, VX, VX Ace, MV y MZ, TyranoBuilder, Ren'Py, Kirikiri, AliceSoft y juegos HTML.".into())
 }
 
 pub(crate) fn nombre_de(raiz: &Path, web: &Path, respaldo: &str) -> String {
@@ -369,6 +376,8 @@ fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo:
             || renpy_game
             || n.ends_with(".xp3")
             || n == "startup.tjs"
+            || n == "system40.ini"
+            || n == "alicestart.ini"
         {
             let mut padre = p.parent().map(Path::to_path_buf).unwrap_or_default();
             if datos_rgss || renpy_game || krkr_suelto || padre.file_name().is_some_and(|f| f.eq_ignore_ascii_case("www")) {
@@ -649,6 +658,13 @@ pub fn juego_abrir(app: AppHandle, estado: tauri::State<'_, Abierto>, id: String
         let m = crate::easyrpg::dir_de(&app, &crate::easyrpg::KIRIKIRI)?;
         if !crate::easyrpg::listo_de(&m, &crate::easyrpg::KIRIKIRI) {
             return Err("FALTA_KIRIKIRI".into());
+        }
+        servido.modulo = Some(m);
+    }
+    if j.motor == crate::alicesoft::MOTOR {
+        let m = crate::easyrpg::dir_de(&app, &crate::easyrpg::ALICESOFT)?;
+        if !crate::easyrpg::listo_de(&m, &crate::easyrpg::ALICESOFT) {
+            return Err("FALTA_ALICESOFT".into());
         }
         servido.modulo = Some(m);
     }
@@ -1031,12 +1047,16 @@ fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<V
         drop(g);
         return servir_archivo(&p, rel, req);
     }
-    // Kirikiri: la página y la capa de REX van en la app, el motor en el módulo y el juego en juego/… por trozos.
-    if let (Some(m), true) = (j.modulo.clone(), j.motor == crate::kirikiri::MOTOR) {
+    // Kirikiri y AliceSoft: la página y la capa de REX van en la app, el motor en el módulo y el juego en juego/… por trozos.
+    if let (Some(m), true) = (j.modulo.clone(), j.motor == crate::kirikiri::MOTOR || j.motor == crate::alicesoft::MOTOR) {
+        let alice = j.motor == crate::alicesoft::MOTOR;
         if rel == "__rex/kirikiri.json" {
             return respuesta(StatusCode::OK, tipo("x.json"), crate::kirikiri::datos(&j.web).to_string().into_bytes());
         }
-        if let Some(t) = crate::kirikiri::propio(rel) {
+        if rel == "__rex/alicesoft.json" {
+            return respuesta(StatusCode::OK, tipo("x.json"), crate::alicesoft::datos(&j.web).to_string().into_bytes());
+        }
+        if let Some(t) = if alice { crate::alicesoft::propio(rel) } else { crate::kirikiri::propio(rel) } {
             let t = if rel == "index.html" { inyectar(t, &j.id, &j.motor) } else { t.into() };
             return respuesta(StatusCode::OK, tipo(rel), t.into_bytes());
         }

@@ -125,7 +125,7 @@ window.REXPartidas = (() => {
         const saves = propio ? propio.dir : base + "/mkxp-z/Saves";
         try { FS.stat(saves); } catch { return; } // el motor aún no la crea
         await pasar(FS, saves, async p => {
-          if (propio && (p.slice(saves.length + 1).includes("/") || /\.(log|exe|dll)$/i.test(p))) return;
+          if (propio && (!propio.hondo && p.slice(saves.length + 1).includes("/") || /\.(log|exe|dll)$/i.test(p))) return;
           const u8 = FS.readFile(p), h = firma(u8);
           if (!u8.length || firmas.get(p) === h) return;
           // <saves>/<título>/Save01.rvdata2 → Save01.rvdata2

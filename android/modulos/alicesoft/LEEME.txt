@@ -1,0 +1,7 @@
+Módulo de REX para juegos de AliceSoft (System 4) en el teléfono.
+- xsystem4 y libsys4: GPL-2.0 o posterior, (C) Nunuhara Cabbage y colaboradores.
+  https://github.com/nunuhara/xsystem4 (con los cambios de android/modulos/alicesoft/ en el código de REX)
+  Lleva dentro SDL2 (zlib), libvorbis (BSD), FreeType, libjpeg-turbo, libwebp, libpng, zlib, cglm y plmpeg.
+- Letra VL Gothic: licencia propia, incluida (LICENSE-VL-Gothic.txt).
+- Código fuente completo para armarlo: android/modulos/alicesoft/armar.sh, https://github.com/cristianalexiszabala-code/REX
+- Empaquetado para REX por CAZU.

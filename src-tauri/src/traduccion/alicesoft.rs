@@ -185,6 +185,11 @@ impl Ain {
         Err("No encontré los mensajes del juego dentro del .ain".into())
     }
 
+    /// Versión del .ain (sección VERS): dice qué generación del motor necesita.
+    pub fn version(&self) -> i32 {
+        i32_en(&self.plano, 4).unwrap_or(0)
+    }
+
     /// Mensajes como texto (para traducir).
     pub fn textos(&self) -> Vec<String> {
         self.mensajes.iter().map(|m| decodificar(m)).collect()
