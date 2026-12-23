@@ -20,9 +20,23 @@ static IDENT: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
+/// Cuatro palabras seguidas de solo letras, o dos trozos con japonés/chino/coreano.
+static FRASE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?:^|\s)[^\W\d_]+(?:['’][^\W\d_]+)?[,;:)]?(?:\s+[(]?[^\W\d_]+(?:['’][^\W\d_]+)?[,;:)]?){3,}|[\p{Hiragana}\p{Katakana}]{2,}[^=(){};$]*;?$").unwrap()
+});
+static FUERTE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"=>|\(\)|\bfunction\s*\(|\bthis\.|\$game[A-Z]|\bvar\s+\w+\s*=|==|!=|&&|\|\||\bwindow\.|\bdocument\.|\w\s=\s\w.*;|\.\w+\(").unwrap()
+});
+
 /// ¿Parece código, ruta o nombre interno (y por tanto NO se debe traducir)?
 pub fn parece_codigo(s: &str) -> bool {
     let t = s.trim();
+    // Una frase de verdad ("Abre notas.txt", "¿Vienes si (y solo si) gano?;") puede llevar
+    // signos sueltos de código: solo se descarta si trae código claro.
+    let ruta = t.contains(['/', '\\']) && RUTA.is_match(t);
+    if !ruta && FRASE.is_match(t) && !WEB.is_match(t) && !FUERTE.is_match(t) {
+        return false;
+    }
     RUTA.is_match(t)
         || WEB.is_match(t)
         || CODIGO.is_match(t)
@@ -47,6 +61,8 @@ mod pruebas {
             "C:\\Juegos\\x",
             "BGM_Battle01",
             "Map001.json",
+            "img/pictures/my big blue sky picture.png",
+            "if (a == b) then do the thing;",
         ] {
             assert!(parece_codigo(no), "debería ser código: {no}");
         }
@@ -61,6 +77,10 @@ mod pruebas {
             "¿Guardar partida?",
             "Restores 500 HP to one ally.",
             "You found 5 potions!",
+            "I'll go if (and only if) you come too.",
+            "Open the old file called notes.txt",
+            "So that is what happened;",
+            "ファイルを開いてください;",
         ] {
             assert!(!parece_codigo(si), "debería ser texto: {si}");
         }

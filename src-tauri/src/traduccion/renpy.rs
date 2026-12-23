@@ -54,14 +54,16 @@ static DECIR: LazyLock<Regex> = LazyLock::new(|| {
 /// renpy.notify("…") y Character("Nombre").
 static PANTALLA: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
-        r#"^(?:text|textbutton|label|tooltip)\s+(?:_\(\s*)?"#, cadena!(),
+        r#"^(?:text|textbutton|label|tooltip|show\s+text)\s+(?:_\(\s*)?"#, cadena!(),
         r#"|_p?\(\s*"#, cadena!(), r#"\s*\)"#,
-        r#"|(?:Character|renpy\.notify)\(\s*(?:_\(\s*)?"#, cadena!()
+        r#"|(?:Character\(|renpy\.(?:notify|input)\(|renpy\.say\(\s*\w+\s*,)\s*(?:_\(\s*)?"#, cadena!()
     ))
     .unwrap()
 });
 /// [variable] y {etiqueta}: si solo hay eso, no hay nada que traducir.
 static SUSTITUCION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[[^\[\]]*\]|\{[^{}]*\}").unwrap());
+/// [quien] """ al empezar un monólogo.
+static TRIPLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^(?:([A-Za-z_][\w.]*)\s+)?("""|''')"#).unwrap());
 static OPCION: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(concat!("^", cadena!(), r#"\s*(?:\([^()]*\)\s*)?(?:if\s+.+)?:\s*$"#)).unwrap());
 
@@ -111,8 +113,34 @@ fn se_traduce(s: &str) -> bool {
 /// Textos de diálogo, opciones, pantallas y nombres de personajes de un .rpy.
 pub fn textos_rpy(fuente: &str) -> Vec<String> {
     let mut v = Vec::new();
+    // Monólogos entre comillas triples: cada párrafo es un diálogo aparte, como en Ren'Py.
+    let mut triple: Option<(&str, String)> = None;
     for l in fuente.lines() {
         let t = l.trim();
+        let abre = triple.is_none().then(|| TRIPLE.captures(t)).flatten();
+        if let Some(c) = &abre {
+            triple = Some((if c[2].starts_with('"') { "\"\"\"" } else { "'''" }, String::new()));
+        }
+        if let Some((fin, parrafo)) = &mut triple {
+            let cuerpo = abre.map_or(t, |c| &t[c[0].len()..]);
+            let (cuerpo, cierra) = cuerpo.split_once(*fin).map_or((cuerpo, false), |(a, _)| (a, true));
+            if !cuerpo.trim().is_empty() {
+                if !parrafo.is_empty() {
+                    parrafo.push(' ');
+                }
+                parrafo.push_str(cuerpo.trim());
+            }
+            if cierra || cuerpo.trim().is_empty() {
+                let s = sin_escapes(&std::mem::take(parrafo));
+                if se_traduce(&s) {
+                    v.push(s);
+                }
+            }
+            if cierra {
+                triple = None;
+            }
+            continue;
+        }
         if t.is_empty() || t.starts_with('#') {
             continue;
         }
@@ -258,6 +286,12 @@ impl Juego {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn monologos_y_mas_pantallas() {
+        let rpy = "e \"\"\"\n    First part of\n    the speech.\n\n    Second one.\"\"\"\n    show text \"Chapter one\"\n    $ n = renpy.input(\"Your name?\")\n    $ renpy.say(e, \"Hi there\")\n    e \"Bye.\"\n";
+        assert_eq!(textos_rpy(rpy), ["First part of the speech.", "Second one.", "Chapter one", "Your name?", "Hi there", "Bye."]);
+    }
 
     #[test]
     fn lee_dialogos_y_opciones() {

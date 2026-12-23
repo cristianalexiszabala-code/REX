@@ -51,6 +51,22 @@ static ARG_TEXTO: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|
     regex::Regex::new(r"(?i)^(?:text|texto|message|msg|title|subtitle|caption|description|desc|help|label|choice\d*|line\d*|question|answer)$").unwrap()
 });
 
+/// Texto que con seguridad es para leer: varias palabras, o escrito en japonés/chino/coreano.
+pub fn frase(s: &str) -> bool {
+    traducible(s) && (s.trim().contains(' ') || s.chars().any(|c| ancha(c) && c.is_alphabetic()))
+}
+
+/// Archivos de datos que ponen los plugins (Quests.json, Books.json…): solo campos con nombre
+/// de texto («title», «description»…) y que parecen una frase.
+fn datos_de_plugin(v: &mut Vec<Linea>, archivo: &str, puntero: &str, clave: &str, valor: &Value) {
+    match valor {
+        Value::String(s) if ARG_TEXTO.is_match(clave) && frase(s) => agregar(v, archivo, puntero.into(), valor),
+        Value::Array(a) => a.iter().enumerate().for_each(|(i, x)| datos_de_plugin(v, archivo, &format!("{puntero}/{i}"), clave, x)),
+        Value::Object(o) => o.iter().for_each(|(k, x)| datos_de_plugin(v, archivo, &format!("{puntero}/{}", esc(k)), k, x)),
+        _ => {}
+    }
+}
+
 fn esc(p: &str) -> String {
     p.replace('~', "~0").replace('/', "~1")
 }
@@ -369,6 +385,8 @@ pub fn extraer_archivo(nombre: &str, json: &Value) -> Vec<Linea> {
                 );
             }
         }
+    } else if !matches!(nombre, "MapInfos.json" | "Animations.json" | "Tilesets.json") {
+        datos_de_plugin(&mut v, nombre, "", "", json);
     }
     v
 }
@@ -531,6 +549,15 @@ mod pruebas {
     fn reajusta_sin_juntar_nombres() {
         let r = reajustar("Alex\nNo sé si de verdad deberíamos\nseguir por aquí.", 40);
         assert_eq!(r, ["Alex", "No sé si de verdad deberíamos seguir por", "aquí."]);
+    }
+
+    #[test]
+    fn datos_de_plugins_en_data() {
+        let q = json!({"quests": [{"id": "ring01", "title": "Find the ring", "text": ["It is near the lake.", "ring"], "icon": "ring big icon"}]});
+        let v = extraer_archivo("Quests.json", &q);
+        let t: Vec<&str> = v.iter().map(|l| l.puntero.as_str()).collect();
+        assert_eq!(t, ["/quests/0/title", "/quests/0/text/0"]);
+        assert!(extraer_archivo("MapInfos.json", &json!([null, {"title": "Dark forest map"}])).is_empty());
     }
 
     #[test]

@@ -48,7 +48,7 @@ pub async fn gustos_otra(cfg: proveedores::Config, origen: String, destino: Stri
     match proveedores::traducir(&cliente, &cfg, &origen, &destino, &l).await {
         Ok(m) => Ok((0..textos.len()).map(|i| m.get(&i.to_string()).map(|t| t.trim().to_string()).filter(|t| sirve(t))).collect()),
         Err(proveedores::Fallo::Esperar(_)) => Err("Ese traductor llegó a su límite. Espera un minuto.".into()),
-        Err(proveedores::Fallo::Grave(e)) | Err(proveedores::Fallo::Leve(e)) => Err(e),
+        Err(proveedores::Fallo::Grave(e) | proveedores::Fallo::Leve(e) | proveedores::Fallo::Rota(e)) => Err(e),
     }
 }
 
