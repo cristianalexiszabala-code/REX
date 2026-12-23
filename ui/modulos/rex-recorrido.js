@@ -20,15 +20,16 @@
 .rxr{position:fixed;inset:0;z-index:70}
 .rxr-luz{position:absolute;border-radius:14px;box-shadow:0 0 0 3px var(--accent),0 0 0 9999px rgba(6,3,14,.66);transition:left .3s,top .3s,width .3s,height .3s;pointer-events:none}
 .rxr-luz.sin{box-shadow:0 0 0 9999px rgba(6,3,14,.66)}
-.rxr-carta{position:absolute;width:min(430px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;padding:22px;border-radius:var(--radius,18px);background:var(--panel-solid,#1b1029);color:var(--text);border:1px solid var(--line);box-shadow:0 24px 60px rgba(0,0,0,.5);transition:top .3s,left .3s}
-.rxr-cab{display:flex;gap:14px;align-items:center}.rxr-cab h2{margin:2px 0 0;font-size:21px;line-height:1.2}.rxr-cab small{color:var(--muted)}
-.rxr-dib{flex:none;width:76px;height:76px;display:grid;place-items:center;position:relative;border-radius:16px;background:color-mix(in srgb,var(--accent) 18%,transparent)}
-.rxr-dib b{position:absolute;right:-6px;bottom:-6px;font-size:24px}
-.rxr-carta p{margin:14px 0 0;line-height:1.5}
-.rxr-ver{margin-top:14px}
-.rxr-puntos{display:flex;gap:5px;margin:16px 0}.rxr-puntos i{flex:1;height:4px;border-radius:4px;background:color-mix(in srgb,var(--text) 16%,transparent)}.rxr-puntos .on{background:var(--accent)}
-.rxr-pie{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.rxr-pie .fin{margin-left:auto}
-.rxr-saltar{font:inherit;font-size:14px;color:var(--muted);background:none;border:0;padding:8px 4px;cursor:pointer}.rxr-saltar:hover{color:var(--text)}
+.rxr-carta{position:absolute;width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;padding:32px;border-radius:var(--radius,18px);background:var(--panel-solid,#1b1029);color:var(--text);border:1px solid var(--line);box-shadow:0 24px 60px rgba(0,0,0,.5);transition:top .3s,left .3s}
+.rxr-cab{display:flex;gap:22px;align-items:center}.rxr-cab h2{margin:4px 0 0;font-size:27px;line-height:1.2}.rxr-cab small{font-size:15px;color:var(--muted)}
+.rxr-dib{flex:none;width:116px;height:116px;display:grid;place-items:center;position:relative;border-radius:16px;background:color-mix(in srgb,var(--accent) 18%,transparent)}
+.rxr-dib b{position:absolute;right:-6px;bottom:-6px;font-size:34px}
+.rxr-carta p{margin:22px 0 0;font-size:18px;line-height:1.6}
+.rxr-carta .boton{min-height:48px;padding:10px 22px;font-size:16px}
+.rxr-ver{margin-top:20px}
+.rxr-puntos{display:flex;gap:5px;margin:26px 0}.rxr-puntos i{flex:1;height:5px;border-radius:4px;background:color-mix(in srgb,var(--text) 16%,transparent)}.rxr-puntos .on{background:var(--accent)}
+.rxr-pie{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.rxr-pie .fin{margin-left:auto}
+.rxr-saltar{font:inherit;font-size:16px;color:var(--muted);background:none;border:0;padding:8px 4px;cursor:pointer}.rxr-saltar:hover{color:var(--text)}
 .sin-anim .rxr :is(.rxr-luz,.rxr-carta){transition:none}@media (prefers-reduced-motion:reduce){.rxr-luz,.rxr-carta{transition:none}}`;
 
   function abrir() {
@@ -51,7 +52,7 @@
       carta.innerHTML = `<div class="rxr-cab"><span class="rxr-dib" aria-hidden="true"><i></i><b>${p.icono}</b></span><div><small>${n + 1} / ${PASOS.length}</small><h2 id="rxr-t">${esc(p.t)}</h2></div></div><p>${esc(p.d)}</p>${p.boton ? `<button class="boton sec rxr-ver" data-a="ver">${esc(p.boton[0])} →</button>` : ""}
         <div class="rxr-puntos" aria-hidden="true">${PASOS.map((_, i) => `<i class="${i <= n ? "on" : ""}"></i>`).join("")}</div>
         <div class="rxr-pie">${ult ? "" : `<button class="rxr-saltar" data-a="x">Saltar tutorial</button>`}${n ? `<button class="boton sec" data-a="ant">Atrás</button>` : ""}<button class="boton fin" data-a="${ult ? "x" : "sig"}">${ult ? "Empezar a usar REX" : "Siguiente"}</button></div>`;
-      try { const v = root.RexAjustes?.v || {}; carta.querySelector(".rxr-dib i").append(root.RexMascota.muestra(v["masc.personaje"] || "gato", v["masc.estilo"] || "hd", 66)); } catch (_) { /* sin mascota queda el icono */ }
+      try { const v = root.RexAjustes?.v || {}; carta.querySelector(".rxr-dib i").append(root.RexMascota.muestra(v["masc.personaje"] || "gato", v["masc.estilo"] || "hd", 102)); } catch (_) { /* sin mascota queda el icono */ }
       ubicar(); carta.querySelector(".fin").focus({ preventScroll: true });
     }
     const mover = d => { const q = n + d; if (q >= 0 && q < PASOS.length) { n = q; pintar(); } };

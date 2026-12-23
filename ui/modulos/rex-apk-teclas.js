@@ -18,8 +18,11 @@
 .rxk button.pal{border-radius:50%;padding:0;background:rgba(155,109,255,.35)}
 .rxk button.mira{border-style:dashed}
 .rxk-ay{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
-.rxk-pasos{display:grid;gap:10px;margin:12px 0;padding:0;list-style:none}
-.rxk-pasos li{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center}
+.rxs-caja:has(.rxk-pasos){width:min(820px,94vw);padding:32px;gap:20px;font-size:17px}.rxs-caja:has(.rxk-pasos) h3{font-size:26px;line-height:1.2}.rxs-caja:has(.rxk-pasos) .boton{min-height:50px;padding:10px 32px;font-size:17px}
+.rxk-pasos{display:grid;gap:10px;margin:0 0 20px;padding:0;list-style:none}
+.rxk-pasos li{display:grid;grid-template-columns:230px 1fr;gap:22px;align-items:center;min-height:72px;padding:12px 18px;border-radius:14px;background:color-mix(in srgb,var(--text,#f3eefe) 6%,transparent);line-height:1.5}
+.rxk-pasos li>span:first-child{display:flex;gap:7px}.rxk-pasos .rxk-t{min-width:46px;height:46px;padding:0 13px;border-radius:10px;border-bottom-width:4px;font-size:17px;background:var(--panel-solid,#231735)}
+@media (max-width:640px){.rxk-pasos li{grid-template-columns:1fr;gap:8px}}
 .rxk-t{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 8px;border-radius:8px;border:1px solid var(--line,rgba(255,255,255,.2));border-bottom-width:3px;font-weight:700;font-size:13px}`;
   document.head.append(css);
 
@@ -47,9 +50,9 @@
     await elegir("Juegos de Android: cómo se juega", `<ul class="rxk-pasos">
       <li><span>${t("W")} ${t("A")} ${t("S")} ${t("D")}</span><span>Mueven al personaje.</span></li>
       <li><span>${t("Espacio")} ${t("E")} ${t("Q")}</span><span>Aprietan los botones del juego. El ratón también sirve para tocar.</span></li>
-      <li>${t("Tab")}<span>Apuntar con el ratón: mover la cámara y clic para disparar. Tab otra vez para salir.</span></li>
-      <li>${t("F8")}<span>Buscar los botones otra vez, si cambió la pantalla.</span></li>
-      <li>${t("F9")}<span>Pausar las teclas.</span></li></ul>
+      <li><span>${t("Tab")}</span><span>Apuntar con el ratón: mover la cámara y clic para disparar. Tab otra vez para salir.</span></li>
+      <li><span>${t("F8")}</span><span>Buscar los botones otra vez, si cambió la pantalla.</span></li>
+      <li><span>${t("F9")}</span><span>Pausar las teclas.</span></li></ul>
       <p>REX pone las teclas solo cuando ve los controles dibujados en el juego. Si alguna no te gusta, entra en «Teclas» y muévela.</p>`, [["ok", "Entendido"]]);
   }
 
