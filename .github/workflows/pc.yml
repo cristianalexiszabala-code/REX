@@ -44,10 +44,12 @@ jobs:
             src-tauri
             rex-consola
             rex-parche
-      # La caché no guarda las librerías de la voz (target/sherpa-onnx-prebuilt): sin esto, al cambiar
-      # Cargo.lock no las vuelve a bajar y falla «could not find sherpa-onnx-c-api».
+      # La caché deja vacía la carpeta de las librerías de la voz: el instalador de sherpa la ve, cree que
+      # ya están y falla «could not find sherpa-onnx-c-api». Se borra para que las baje otra vez.
       - name: Volver a bajar las librerías de la voz
+        shell: bash
         run: |
+          find target -type d -name sherpa-onnx-prebuilt -prune -exec rm -rf {} + || true
           cargo clean -p sherpa-onnx-sys
           cargo clean --release -p sherpa-onnx-sys
         working-directory: src-tauri
@@ -126,10 +128,12 @@ jobs:
           workspaces: |
             src-tauri
             rex-consola
-      # La caché no guarda las librerías de la voz (target/sherpa-onnx-prebuilt): sin esto, al cambiar
-      # Cargo.lock no las vuelve a bajar y falla «could not find sherpa-onnx-c-api».
+      # La caché deja vacía la carpeta de las librerías de la voz: el instalador de sherpa la ve, cree que
+      # ya están y falla «could not find sherpa-onnx-c-api». Se borra para que las baje otra vez.
       - name: Volver a bajar las librerías de la voz
+        shell: bash
         run: |
+          find target -type d -name sherpa-onnx-prebuilt -prune -exec rm -rf {} + || true
           cargo clean -p sherpa-onnx-sys
           cargo clean --release -p sherpa-onnx-sys
         working-directory: src-tauri
@@ -176,10 +180,12 @@ jobs:
           workspaces: |
             src-tauri
             rex-consola
-      # La caché no guarda las librerías de la voz (target/sherpa-onnx-prebuilt): sin esto, al cambiar
-      # Cargo.lock no las vuelve a bajar y falla «could not find sherpa-onnx-c-api».
+      # La caché deja vacía la carpeta de las librerías de la voz: el instalador de sherpa la ve, cree que
+      # ya están y falla «could not find sherpa-onnx-c-api». Se borra para que las baje otra vez.
       - name: Volver a bajar las librerías de la voz
+        shell: bash
         run: |
+          find target -type d -name sherpa-onnx-prebuilt -prune -exec rm -rf {} + || true
           cargo clean -p sherpa-onnx-sys
           cargo clean --release -p sherpa-onnx-sys
         working-directory: src-tauri
