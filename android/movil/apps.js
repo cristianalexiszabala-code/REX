@@ -110,7 +110,7 @@
     const E = window.REX_ENLACE;
     if (!E.hayPC()) return;
     const r = await E.pasando(`💻 ${a.nombre}`, () => inv("apk_enviar", { pc: E.pc(), paquete: a.paquete }));
-    if (r) msg(`✓ «${a.nombre}» está en el PC: REX › Emuladores › Juegos de Android`, "ok");
+    if (r) msg(`✓ «${a.nombre}» está en el PC: REX › Consolas › Juegos de Android`, "ok");
   }
   pintar();
 })();
