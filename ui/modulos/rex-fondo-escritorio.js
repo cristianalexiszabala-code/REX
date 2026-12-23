@@ -12,15 +12,15 @@
 
   // Tope de gráfica: rex-fondo lo mide y baja solo la nitidez o los cuadros para no pasarse.
   const CALIDAD = {
-    ahorro: ["Ahorro", "Hasta 10 % de la gráfica", { escala: .6, fps: 15, tope_gpu: 10 }],
-    media: ["Equilibrado", "Hasta 20 %", { escala: .8, fps: 24, tope_gpu: 20 }],
-    alta: ["Nítido", "Hasta 35 %", { escala: 1, fps: 30, tope_gpu: 35 }],
+    ahorro: ["Ahorro", "Hasta 8 % de la gráfica", { escala: .7, fps: 15, tope_gpu: 8 }],
+    media: ["Equilibrado", "Hasta 15 %", { escala: 1, fps: 24, tope_gpu: 15 }],
+    alta: ["Más fluido", "Hasta 30 %", { escala: 1, fps: 60, tope_gpu: 30 }],
   };
   const TIEMPO = { h1: ["1 hora", 3600], h4: ["4 horas", 14400], apagar: ["Hasta que apague el PC", 0], siempre: ["Siempre", 0] };
 
   const css = document.createElement("style");
   css.textContent = `
-.rfe .rxd-caja{width:min(560px,calc(100vw - 40px))}
+.rfe .rxd-caja{width:min(660px,calc(100vw - 40px))}
 .rfe h4{margin:16px 0 8px;font-size:13px;font-weight:600}
 .rfe-ops{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
 .rfe-ops label{position:relative;display:block;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-sm,10px);cursor:pointer;font-size:14px;line-height:1.3}
@@ -29,7 +29,7 @@
 .rfe-ops label:hover{border-color:var(--accent)}
 .rfe-ops label:has(:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,transparent)}
 .rfe-ops label:has(:focus-visible){outline:2px solid var(--accent2);outline-offset:2px}
-.rfe-fondos{grid-template-columns:repeat(auto-fill,minmax(92px,1fr));max-height:212px;overflow:auto;padding:2px}
+.rfe-fondos{grid-template-columns:repeat(auto-fill,minmax(78px,1fr));max-height:190px;overflow:auto;padding:2px}
 .rfe-fondos label{padding:0;overflow:hidden;font-size:12px}
 .rfe-fondos i{display:block;height:52px;background:#000 center/cover}
 .rfe-fondos span{display:block;padding:5px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -134,7 +134,7 @@
       } catch (x) { ocupado(si); root.aviso(tr("No pude ponerlo:") + " " + x, "var(--bad)"); }
     };
     document.addEventListener("keydown", tecla, true);
-    document.body.appendChild(f); ver(); si.focus();
+    document.body.appendChild(f); ver(); si.focus({ preventScroll: true });
     f.querySelector("[name=fondo]:checked")?.closest("label").scrollIntoView({ block: "nearest" });
     if (puesto) vivo = setInterval(async () => { const e = await inv("fondo_escritorio_estado").catch(() => null); if (e && f.isConnected) f.querySelector(".gasto").textContent = gasto(e); }, 3000);
   }

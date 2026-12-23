@@ -10,8 +10,13 @@ function Falla($t) { Write-Host "FALLA: $t"; $script:fallos += $t }
 function Foto($n) {
   $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
   $b = New-Object System.Drawing.Bitmap $r.Width, $r.Height
-  [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size)
-  if ($n) { $b.Save("$sal\$n.png") }
+  [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size, [System.Drawing.CopyPixelOperation]'SourceCopy, CaptureBlt')
+  if ($n) {
+    $b.Save("$sal\$n.png")
+    # Miniatura en el registro, para revisarla sin bajar nada.
+    $m = New-Object System.Drawing.Bitmap $b, 480, ([int](480 * $b.Height / $b.Width)); $s = New-Object IO.MemoryStream
+    $m.Save($s, [System.Drawing.Imaging.ImageFormat]::Jpeg); Write-Host "FOTO $n $([Convert]::ToBase64String($s.ToArray()))"
+  }
   $b
 }
 function Dif($a, $b) { # diferencia media por canal en una rejilla, sin la barra de tareas
@@ -46,6 +51,13 @@ foreach ($d in Get-ChildItem "$sal\cfg" -Directory) {
   $tabla += [pscustomobject]@{ fondo = $n; ram = $e.ram_mb; reservada = $e.reservada_mb; por = $e.por; cuadros = $e.cuadros; escala = $e.escala; ms = [Math]::Round($e.ms, 1); dif = $dif; elevado = $e.elevado; pausa = $e.pausa }
 }
 $gpu = $e.gpu
+# Árbol del escritorio, para entender un fallo.
+Add-Type -Namespace X -Name U -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string n); [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n); [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, int[] r);'
+foreach ($c in 'Progman', 'WorkerW') { $h = [X.U]::FindWindowEx(0, 0, $c, $null); while ($h -ne 0) {
+  $l = @(, @($h, '')); $k = [X.U]::FindWindowEx($h, 0, $null, $null); while ($k -ne 0) { $l += , @($k, '  '); $k = [X.U]::FindWindowEx($h, $k, $null, $null) }
+  foreach ($x in $l) { $s = New-Object Text.StringBuilder 64; [X.U]::GetClassName($x[0], $s, 64) | Out-Null; $r = New-Object int[] 4; [X.U]::GetWindowRect($x[0], $r) | Out-Null
+    Write-Host ("ARBOL {0}{1} estilo {2:x} ex {3:x} rect {4}" -f $x[1], $s, [X.U]::GetWindowLong($x[0], -16), [X.U]::GetWindowLong($x[0], -20), ($r -join ',')) }
+  $h = [X.U]::FindWindowEx(0, $h, $c, $null) } }
 
 # Con otra ventana encima se para, y sigue al quitarla.
 $d = "$sal\cfg\agujero"

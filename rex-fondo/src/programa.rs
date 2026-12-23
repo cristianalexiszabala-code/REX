@@ -226,6 +226,8 @@ impl Drop for Escena {
         for l in &self.laminas {
             unsafe { DestroyWindow(l.h) };
         }
+        // En el escritorio clásico lo dibujado se queda pegado: se le pide que pinte otra vez el fondo de Windows.
+        unsafe { RedrawWindow(self.sitio.padre, null(), null_mut(), RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW) };
     }
 }
 
@@ -507,19 +509,18 @@ fn se_ve(d: &mut Dibujo, r: &RECT) -> Result<bool, String> {
     std::thread::sleep(Duration::from_millis(60));
     let (aw, ah) = (ancho(r), alto(r));
     let px = d.leer(aw, ah)?;
-    let dc = unsafe { GetDC(null_mut()) };
+    let ve = capturar(r);
     let (mut n, mut mal) = (0, 0);
     for j in 1..10 {
         for i in 1..16 {
             let (x, y) = (aw * i / 16, ah * j / 10);
-            let Some(v) = color_escritorio(dc, r.left + x, r.top + y) else { continue };
+            if !es_escritorio(r.left + x, r.top + y) { continue }
             let k = (((ah - 1 - y) * aw + x) * 4) as usize;
-            let dif: i32 = (0..3).map(|a| (px[k + 2 - a] as i32 - v[a] as i32).abs()).sum();
+            let dif: i32 = (k..k + 3).map(|a| (px[a] as i32 - ve[a] as i32).abs()).sum();
             n += 1;
             if dif > 60 { mal += 1 }
         }
     }
-    unsafe { ReleaseDC(null_mut(), dc) };
     // Con pocos huecos a la vista no se puede saber: se deja como está.
     Ok(n < 12 || mal * 2 < n)
 }

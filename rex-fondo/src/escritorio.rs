@@ -197,16 +197,33 @@ pub fn tapadas(p: &[Pantalla]) -> Vec<bool> {
     d.r
 }
 
-/// Color que se ve de verdad en un punto, solo si ahí está el escritorio a la vista.
-pub fn color_escritorio(dc: HDC, x: i32, y: i32) -> Option<[u8; 3]> {
+/// ¿En ese punto está el escritorio a la vista (sin ventanas encima)?
+pub fn es_escritorio(x: i32, y: i32) -> bool {
     unsafe {
         let raiz = GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT);
         let mut n = [0u16; 16];
         let k = GetClassNameW(raiz, n.as_mut_ptr(), 16) as usize;
-        if !matches!(String::from_utf16_lossy(&n[..k]).as_str(), "Progman" | "WorkerW") {
-            return None;
-        }
-        let c = GetPixel(dc, x, y);
-        (c != CLR_INVALID).then_some([c as u8, (c >> 8) as u8, (c >> 16) as u8])
+        matches!(String::from_utf16_lossy(&n[..k]).as_str(), "Progman" | "WorkerW")
     }
+}
+
+/// Lo que se ve de verdad en una pantalla, en BGRA y de abajo hacia arriba.
+/// CAPTUREBLT: sin él, Windows puede dejar fuera las ventanas por capas, como la del fondo.
+pub fn capturar(r: &RECT) -> Vec<u8> {
+    let (w, h) = (ancho(r), alto(r));
+    let mut v = vec![0u8; (w * h * 4) as usize];
+    unsafe {
+        let dc = GetDC(null_mut());
+        let mem = CreateCompatibleDC(dc);
+        let b = CreateCompatibleBitmap(dc, w, h);
+        let antes = SelectObject(mem, b);
+        BitBlt(mem, 0, 0, w, h, dc, r.left, r.top, SRCCOPY | CAPTUREBLT);
+        SelectObject(mem, antes);
+        let mut cab = crate::dibujo::cabecera(w, h);
+        GetDIBits(mem, b, 0, h as u32, v.as_mut_ptr() as _, &mut cab, DIB_RGB_COLORS);
+        DeleteObject(b);
+        DeleteDC(mem);
+        ReleaseDC(null_mut(), dc);
+    }
+    v
 }
