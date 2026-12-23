@@ -191,10 +191,15 @@ const BOLSAS: [(&str, &str); 3] = [
     ("armadura", "_armors"),
 ];
 
+/// Entero aunque el juego lo guarde con decimales (algunos plugins dejan 120.5 de oro).
+fn entero(v: &Value) -> Option<i64> {
+    v.as_i64().or_else(|| v.as_f64().map(|f| f as i64))
+}
+
 pub fn leer_estado(g: &Value, n: &Nombres) -> Estado {
     let party = &g["party"];
     let mut e = Estado {
-        oro: party["_gold"].as_i64().unwrap_or(0),
+        oro: entero(&party["_gold"]).unwrap_or(0),
         ..Default::default()
     };
     for (tipo, campo) in BOLSAS {
@@ -206,7 +211,7 @@ pub fn leer_estado(g: &Value, n: &Nombres) -> Estado {
         // Todos los de la base de datos con nombre, aunque tengas 0 (así puedes darte cualquiera).
         let bolsa = &party[campo];
         for (id, nombre) in lista.iter().enumerate().skip(1) {
-            let cant = bolsa[id.to_string()].as_i64().unwrap_or(0);
+            let cant = entero(&bolsa[id.to_string()]).unwrap_or(0);
             if !nombre.trim().is_empty() || cant > 0 {
                 e.objetos.push(Objeto {
                     tipo: tipo.into(),
@@ -218,7 +223,7 @@ pub fn leer_estado(g: &Value, n: &Nombres) -> Estado {
         }
         if lista.is_empty() {
             for (k, v) in bolsa.as_object().into_iter().flatten() {
-                if let (Ok(id), Some(c)) = (k.parse(), v.as_i64()) {
+                if let (Ok(id), Some(c)) = (k.parse(), entero(v)) {
                     e.objetos.push(Objeto {
                         tipo: tipo.into(),
                         id,
@@ -325,7 +330,8 @@ fn poner_en(datos: &mut Value, id: usize, valor: Value) {
 pub fn aplicar(g: &mut Value, c: &Cambios) -> Vec<String> {
     let mut hecho = Vec::new();
     if let Some(oro) = c.oro {
-        let oro = oro.clamp(0, 99_999_999);
+        // Si el juego ya deja tener más del tope normal, no se baja.
+        let oro = oro.clamp(0, entero(&g["party"]["_gold"]).unwrap_or(0).max(99_999_999));
         hecho.push(format!("Oro: {} → {oro}", g["party"]["_gold"]));
         g["party"]["_gold"] = oro.into();
     }
@@ -384,11 +390,13 @@ pub fn aplicar(g: &mut Value, c: &Cambios) -> Vec<String> {
                     h.len()
                 ));
             }
-            hecho.push(format!(
-                "{}: nivel {}",
-                a["_name"].as_str().unwrap_or("personaje"),
-                a["_level"]
-            ));
+            if p.nivel > 0 {
+                hecho.push(format!(
+                    "{}: nivel {}",
+                    a["_name"].as_str().unwrap_or("personaje"),
+                    a["_level"]
+                ));
+            }
         }
     }
     for v in &c.variables {
@@ -400,6 +408,44 @@ pub fn aplicar(g: &mut Value, c: &Cambios) -> Vec<String> {
         hecho.push(format!("Interruptor {}: {}", s.id, s.valor));
     }
     hecho
+}
+
+/// Experiencia que pide el juego para un nivel (Game_Actor.expForLevel, igual en MV y MZ).
+fn exp_de_nivel(p: &[f64; 4], nivel: i64) -> i64 {
+    let n = nivel as f64;
+    let [basis, extra, a, b] = *p;
+    (basis * (n - 1.0).powf(0.9 + a / 250.0) * n * (n + 1.0) / (6.0 + n * n / 50.0 / b) + (n - 1.0) * extra).round() as i64
+}
+
+/// Pone la experiencia que toca al nivel nuevo. Sin esto el juego devuelve al personaje a su
+/// nivel de antes en cuanto gana experiencia. `save` es la carpeta de partidas.
+pub fn ajustar_exp(g: &mut Value, c: &Cambios, save: &Path) {
+    if c.personajes.iter().all(|p| p.nivel <= 0) {
+        return;
+    }
+    let clases: Value = save
+        .parent()
+        .and_then(|p| fs::read_to_string(p.join("data").join("Classes.json")).ok())
+        .and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok())
+        .unwrap_or_default();
+    for p in c.personajes.iter().filter(|p| p.nivel > 0) {
+        let Some(a) = arr_mut(&mut g["actors"]["_data"]).and_then(|a| a.get_mut(p.indice)) else { continue };
+        let (Some(clase), Some(nivel)) = (a["_classId"].as_u64(), a["_level"].as_i64()) else { continue };
+        let n: Vec<f64> = clases[clase as usize]["expParams"].as_array().into_iter().flatten().filter_map(Value::as_f64).collect();
+        let Ok(curva) = <[f64; 4]>::try_from(n) else { continue };
+        if curva[3] != 0.0 && a["_exp"].is_object() {
+            a["_exp"][clase.to_string()] = exp_de_nivel(&curva, nivel).into();
+        }
+    }
+}
+
+/// ¿`nombre` es una copia de `archivo` («archivo.<hora>.bak»)? «save.dat.123.bak» no es copia de «save».
+fn es_copia_de(nombre: &str, archivo: &str) -> bool {
+    nombre
+        .strip_prefix(archivo)
+        .and_then(|r| r.strip_prefix('.'))
+        .and_then(|r| r.strip_suffix(".bak"))
+        .is_some_and(|h| !h.is_empty() && h.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// Copia con fecha antes de tocar nada. Devuelve la ruta de la copia.
@@ -434,12 +480,11 @@ pub const COPIAS_MAX: usize = 30;
 
 /// Deja solo las `max` copias más nuevas de `archivo` en `dir` (los nombres llevan la hora, así que ordenar = por fecha).
 pub fn podar(dir: &Path, archivo: &str, max: usize) {
-    let pre = format!("{archivo}.");
     let mut v: Vec<PathBuf> = match fs::read_dir(dir) {
         Ok(d) => d
             .flatten()
             .map(|e| e.path())
-            .filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "bak") && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&pre)))
+            .filter(|p| p.is_file() && p.file_name().is_some_and(|n| es_copia_de(&n.to_string_lossy(), archivo)))
             .collect(),
         Err(_) => return,
     };
@@ -460,7 +505,7 @@ pub fn ultima_copia(save: &Path, archivo: &str) -> Option<PathBuf> {
         .map(|e| e.path())
         .filter(|p| {
             p.file_name()
-                .is_some_and(|n| n.to_string_lossy().starts_with(&format!("{archivo}.")))
+                .is_some_and(|n| es_copia_de(&n.to_string_lossy(), archivo))
         })
         .collect();
     v.sort();
@@ -486,6 +531,33 @@ mod pruebas {
         q.sort();
         assert_eq!(q, ["file1.rpgsave.0000000000000003.bak", "file1.rpgsave.0000000000000004.bak", "file10.rpgsave.0000000000000000.bak"]);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn la_copia_no_se_confunde_de_archivo() {
+        assert!(es_copia_de("save.0000000000000003.bak", "save"));
+        assert!(!es_copia_de("save.dat.0000000000000003.bak", "save"));
+        assert!(!es_copia_de("file10.rpgsave.0000000000000003.bak", "file1.rpgsave"));
+    }
+
+    #[test]
+    fn el_nivel_lleva_su_experiencia() {
+        let d = std::env::temp_dir().join(format!("rex_exp_{}", std::process::id()));
+        fs::create_dir_all(d.join("data")).unwrap();
+        fs::write(d.join("data/Classes.json"), r#"[null,{"id":1,"expParams":[30,20,30,30]}]"#).unwrap();
+        let mut g = guardado();
+        g["actors"]["_data"]["@a"][1]["_classId"] = 1.into();
+        g["actors"]["_data"]["@a"][1]["_exp"] = json!({"1": 200});
+        let c = Cambios {
+            personajes: vec![Personaje { indice: 1, nombre: String::new(), nivel: 50, hp: 0, mp: -1, habilidades: None }],
+            ..Default::default()
+        };
+        assert_eq!(aplicar(&mut g, &c), ["Alice: nivel 50"]);
+        ajustar_exp(&mut g, &c, &d.join("save"));
+        // Los números salen de la fórmula del propio motor, ejecutada en JavaScript.
+        assert_eq!(exp_de_nivel(&[30.0, 20.0, 30.0, 30.0], 2), 50);
+        assert_eq!(g["actors"]["_data"]["@a"][1]["_exp"]["1"], 529492);
+        let _ = fs::remove_dir_all(&d);
     }
 
     fn guardado() -> Value {

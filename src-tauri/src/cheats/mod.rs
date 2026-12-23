@@ -311,6 +311,7 @@ pub fn cheats_guardar_sync(
     let mut g = rpgmaker::decodificar(&fs::read(&ruta).map_err(|e| e.to_string())?, v)?;
     let copia = rpgmaker::copia(&save, &ruta)?;
     let hecho = rpgmaker::aplicar(&mut g, &cambios);
+    rpgmaker::ajustar_exp(&mut g, &cambios, &save);
     if hecho.is_empty() {
         let _ = fs::remove_file(&copia);
         return Err("No hay cambios que guardar".into());
@@ -321,7 +322,7 @@ pub fn cheats_guardar_sync(
         return Err("La comprobación final falló; no se tocó el guardado".into());
     }
     let tmp = ruta.with_extension("rextmp");
-    fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+    escribir_tmp(&tmp, &bytes)?;
     reemplazar(&tmp, &ruta)?;
     anotar_cheat(&app, &carpeta, &archivo, &ruta, &copia, &hecho);
     Ok(Resultado {
@@ -353,6 +354,14 @@ fn anotar_cheat(app: &tauri::AppHandle, carpeta: &str, archivo: &str, ruta: &Pat
             },
         },
     );
+}
+
+/// Escribe el temporal; si no se puede (disco lleno, carpeta protegida) no deja restos.
+fn escribir_tmp(tmp: &Path, bytes: &[u8]) -> Result<(), String> {
+    fs::write(tmp, bytes).map_err(|e| {
+        let _ = fs::remove_file(tmp);
+        format!("No pude escribir junto a la partida: puede faltar espacio o permiso en esa carpeta. Tu partida no se tocó. ({e})")
+    })
 }
 
 /// Cambia el archivo temporal por el guardado. En Windows falla si el juego tiene el
@@ -438,7 +447,7 @@ pub fn cheats_ficha_guardar_sync(
     }
     let copia = rpgmaker::copia(&dir, &ruta)?;
     let tmp = ruta.with_extension("rextmp");
-    fs::write(&tmp, nuevo).map_err(|e| e.to_string())?;
+    escribir_tmp(&tmp, &nuevo)?;
     reemplazar(&tmp, &ruta)?;
     anotar_cheat(&app, &carpeta, &archivo, &ruta, &copia, &hecho);
     Ok(Resultado {
@@ -448,6 +457,15 @@ pub fn cheats_ficha_guardar_sync(
     })
 }
 
+/// Pone la copia en su sitio y la quita de la lista. Igual que al guardar: primero al lado y
+/// luego se cambia, así nunca queda una partida a medias.
+fn volver_a_copia(copia: &Path, ruta: &Path) -> Result<(), String> {
+    let tmp = ruta.with_extension("rextmp");
+    escribir_tmp(&tmp, &fs::read(copia).map_err(|e| e.to_string())?)?;
+    reemplazar(&tmp, ruta)?;
+    fs::remove_file(copia).map_err(|e| e.to_string())
+}
+
 /// Vuelve a poner la copia más reciente del guardado.
 #[tauri::command(async)] // fuera del hilo de la ventana: leer disco o procesos no la congela
 pub fn cheats_deshacer(app: tauri::AppHandle, carpeta: String, archivo: String) -> Result<String, String> {
@@ -455,10 +473,13 @@ pub fn cheats_deshacer(app: tauri::AppHandle, carpeta: String, archivo: String) 
         Paquete::RpgMaker(s, _) => s,
         Paquete::Perfil(d, _) => d,
         Paquete::Viejo(d, _) => ruta_vieja(&d, &archivo).map(|_| d)?,
-        Paquete::Unity(j) => return unity::deshacer(&j, &archivo),
+        Paquete::Unity(j) if archivo == unity::PREFS => return unity::deshacer_prefs(&j),
+        Paquete::Unity(j) => unity::ruta(&j, &archivo)?.parent().ok_or("Ruta no válida")?.to_path_buf(),
     };
-    let ruta = ruta_guardado(&save, &archivo)?;
-    let c = rpgmaker::ultima_copia(&save, &archivo).ok_or("No hay copias de este guardado")?;
+    // En Unity y otros motores el nombre trae su carpeta («ll/partidas/uno.json»).
+    let nombre = archivo.rsplit('/').next().unwrap_or(&archivo);
+    let ruta = ruta_guardado(&save, nombre)?;
+    let c = rpgmaker::ultima_copia(&save, nombre).ok_or("No hay copias de este guardado")?;
     // Historial: copia de lo actual en rex_copias/historial (no afecta a «Deshacer último»).
     if let Ok(actual) = crate::historial::nucleo::copiar(&ruta) {
         crate::historial::anotar(
@@ -477,8 +498,7 @@ pub fn cheats_deshacer(app: tauri::AppHandle, carpeta: String, archivo: String) 
             },
         );
     }
-    fs::copy(&c, &ruta).map_err(|e| e.to_string())?;
-    fs::remove_file(&c).map_err(|e| e.to_string())?;
+    volver_a_copia(&c, &ruta)?;
     Ok("El guardado volvió a como estaba antes del último cambio.".into())
 }
 
