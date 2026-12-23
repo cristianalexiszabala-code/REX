@@ -81,6 +81,17 @@ pub fn steam_raices() -> Vec<PathBuf> {
     v
 }
 
+/// Carpeta de un programa instalado con Steam, en cualquiera de sus bibliotecas.
+pub fn steam_programa(dir: &str) -> Option<PathBuf> {
+    steam_raices().into_iter().find_map(|raiz| {
+        let t = fs::read_to_string(raiz.join("steamapps").join("libraryfolders.vdf")).unwrap_or_default();
+        std::iter::once(raiz)
+            .chain(vdf_valores(&t, "path").into_iter().map(PathBuf::from))
+            .map(|l| l.join("steamapps").join("common").join(dir))
+            .find(|d| d.is_dir())
+    })
+}
+
 /// Juegos de Steam a partir de su carpeta principal (la que tiene steamapps/).
 pub fn steam_en(raiz: &Path) -> Vec<Instalado> {
     let mut libs = vec![raiz.to_path_buf()];

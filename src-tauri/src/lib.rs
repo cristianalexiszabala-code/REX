@@ -24,6 +24,7 @@ mod escritorio;
 mod monitor;
 mod motores;
 mod optimizar;
+mod potencia;
 mod foco;
 mod modo_juego;
 mod historial;
@@ -37,6 +38,7 @@ mod mando;
 mod puente;
 mod puente_rex;
 mod red_pc;
+mod reescalado;
 mod registro;
 mod streaming;
 mod traduccion;
@@ -103,6 +105,9 @@ pub fn run() {
             let args: Vec<String> = std::env::args().collect();
             jugar_desde_args(app.handle(), &args);
             escritorio::esconder_si_toca(app.handle(), &args);
+            if let Ok(d) = tauri::Manager::path(app).app_data_dir() {
+                reescalado::iniciar(d);
+            }
             // Seguro: si la página tardara o fallara, la ventana se muestra igual a los 4 s.
             if let Some(v) = tauri::Manager::get_webview_window(app, "main") {
                 std::thread::spawn(move || {
@@ -115,6 +120,7 @@ pub fn run() {
             acelerador::recuperar(app.handle());
             // Juego a pantalla completa (aunque no lo abra REX): la interfaz pausa los fondos animados.
             monitor::vigilar_pantalla_completa(app.handle());
+            foco::recuperar(); // v0.39: modo eficiencia que quedó puesto si REX se cerró de golpe
             descargas::usar_app(app.handle());
             if let Ok(d) = tauri::Manager::path(app).app_data_dir() {
                 motores::usar_carpeta(d);
@@ -217,6 +223,8 @@ pub fn run() {
             monitor::monitor_fps_preparar,
             monitor::monitor_fps_permiso,
             optimizar::pc_analizar,
+            potencia::potencia_revisar,
+            potencia::potencia_volver_fabrica,
             optimizar::pc_optimizar,
             modo_juego::ram_liberar,
             modo_juego::apps_abiertas,
@@ -228,6 +236,10 @@ pub fn run() {
             optimizar::optiscaler_quitar,
             optimizar::herramientas_estado,
             optimizar::herramienta_abrir,
+            reescalado::reescalado_herramientas,
+            reescalado::reescalado_pagina,
+            reescalado::reescalado_instalar,
+            reescalado::reescalado_ubicar,
             modmenu::modmenu_estado,
             modmenu::modmenu_instalar,
             modmenu::modmenu_quitar,

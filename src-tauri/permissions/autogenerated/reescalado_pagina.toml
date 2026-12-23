@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reescalado-pagina"
+description = "Enables the reescalado_pagina command without any pre-configured scope."
+commands.allow = ["reescalado_pagina"]
+
+[[permission]]
+identifier = "deny-reescalado-pagina"
+description = "Denies the reescalado_pagina command without any pre-configured scope."
+commands.deny = ["reescalado_pagina"]

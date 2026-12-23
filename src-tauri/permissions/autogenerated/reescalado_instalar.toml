@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reescalado-instalar"
+description = "Enables the reescalado_instalar command without any pre-configured scope."
+commands.allow = ["reescalado_instalar"]
+
+[[permission]]
+identifier = "deny-reescalado-instalar"
+description = "Denies the reescalado_instalar command without any pre-configured scope."
+commands.deny = ["reescalado_instalar"]

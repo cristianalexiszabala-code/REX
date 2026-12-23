@@ -178,7 +178,7 @@ pub async fn pc_analizar(app: AppHandle) -> Result<Analisis, String> {
         Tecnologia { id: "xess", nombre: "XeSS", disponible: true, que_hace: "Reescalado de Intel; también funciona en AMD y NVIDIA.", como: if intel { "Úsalo en las opciones del juego si lo trae.".into() } else { "Úsalo si el juego lo trae, o cámbialo por DLSS con OptiScaler.".into() } },
         Tecnologia { id: "fsr", nombre: "FSR 3.1 con OptiScaler", disponible: true, que_hace: "En juegos que traen DLSS, XeSS o FSR 2+, los cambia por FSR 3.1 y añade cuadros generados.", como: "Ábrelo desde la ficha del juego en la Biblioteca: REX detecta si se puede y lo instala con copia.".into() },
         Tecnologia { id: "fsr4", nombre: "FSR 4", disponible: false, que_hace: "El reescalado con IA más nuevo de AMD.", como: "Aún no llega a las gráficas integradas RDNA 3 como la 780M; REX lo ofrecerá cuando el driver lo traiga.".into() },
-        Tecnologia { id: "magpie", nombre: "Magpie", disponible: true, que_hace: "Pone a pantalla completa juegos en ventana (RPG Maker, novelas visuales) con FSR 1 o escalado de píxel perfecto.", como: "Instálalo (gratis) y REX lo abre con el juego; pulsa Alt+Mayús+A dentro del juego.".into() },
+        Tecnologia { id: "magpie", nombre: "Magpie", disponible: true, que_hace: "Pone a pantalla completa juegos en ventana (RPG Maker, novelas visuales) con FSR 1 o escalado de píxel perfecto.", como: "Instálalo (gratis) desde aquí y REX lo activa solo sobre el juego.".into() },
         Tecnologia { id: "lossless", nombre: "Lossless Scaling", disponible: true, que_hace: "Reescalado y cuadros generados en cualquier ventana.", como: "Es de pago en Steam; si lo tienes, REX lo abre junto al juego.".into() },
     ];
     let hay = antes_ruta(&app).is_some_and(|p| p.exists());
@@ -764,29 +764,11 @@ pub fn optiscaler_quitar_sync(exe: String) -> Result<String, String> {
 /* ---------------- Magpie y Lossless Scaling ---------------- */
 
 pub fn buscar_magpie() -> Option<PathBuf> {
-    if cfg!(target_os = "linux") {
-        return None; // CAZU: Magpie es solo de Windows (en Linux: Gamescope).
-    }
-    let mut c: Vec<PathBuf> = Vec::new();
-    for v in ["LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"] {
-        if let Ok(b) = std::env::var(v) {
-            c.push(PathBuf::from(&b).join("Magpie").join("Magpie.exe"));
-            c.push(PathBuf::from(&b).join("Programs").join("Magpie").join("Magpie.exe"));
-        }
-    }
-    if let Ok(h) = std::env::var("USERPROFILE") {
-        c.push(PathBuf::from(&h).join("scoop").join("apps").join("magpie").join("current").join("Magpie.exe"));
-    }
-    c.into_iter().find(|p| p.is_file())
+    crate::reescalado::buscar("magpie")
 }
 
 pub fn buscar_lossless() -> Option<PathBuf> {
-    if cfg!(target_os = "linux") {
-        return None; // CAZU: en Linux se usa con lsfg-vk desde Steam, no se abre el .exe.
-    }
-    let base = std::env::var("ProgramFiles(x86)").ok()?;
-    let p = PathBuf::from(base).join(r"Steam\steamapps\common\Lossless Scaling\LosslessScaling.exe");
-    p.is_file().then_some(p)
+    crate::reescalado::buscar("lossless")
 }
 
 #[derive(Serialize)]
@@ -803,11 +785,10 @@ pub fn herramientas_estado() -> Herramientas {
 #[tauri::command]
 pub fn herramienta_abrir(cual: String) -> Result<(), String> {
     let p = match cual.as_str() {
-        "magpie" => buscar_magpie().ok_or("No encuentro Magpie. Instálalo desde github.com/Blinue/Magpie")?,
-        "lossless" => buscar_lossless().ok_or("No encuentro Lossless Scaling (Steam)")?,
+        "magpie" | "lossless" | "adrenalin" | "nvidia" => crate::reescalado::buscar(&cual).ok_or("No la encuentro instalada")?,
         _ => return Err("Herramienta desconocida".into()),
     };
-    Command::new(p).spawn().map(|_| ()).map_err(|e| e.to_string())
+    crate::reescalado::abrir(&cual, &p, false).map_err(|e| e.to_string())
 }
 
 /* ---------------- tecnologías elegidas por juego ---------------- */
@@ -838,8 +819,8 @@ pub fn tecnologias_al_jugar(lista: &[String], carpeta: &Path) -> Vec<String> {
                 let nombre = nombre_tecnologia(t);
                 d.push(match ruta {
                     Some(r) if is_running(&r) => format!("{nombre}: ya estaba abierto"),
-                    Some(r) => match Command::new(&r).spawn() {
-                        Ok(_) => format!("{nombre}: abierto{}", if t == "magpie" { " (en el juego pulsa Alt+Mayús+A)" } else { "" }),
+                    Some(r) => match crate::reescalado::abrir(t, &r, true) {
+                        Ok(_) => format!("{nombre}: abierto{}", if t == "magpie" { "; se activa solo cuando el juego esté delante" } else { "" }),
                         Err(e) => format!("{nombre}: no se pudo abrir ({e})"),
                     },
                     None => format!("{nombre}: no está instalado"),
@@ -852,6 +833,9 @@ pub fn tecnologias_al_jugar(lista: &[String], carpeta: &Path) -> Vec<String> {
             }
             otro => d.push(format!("{}: actívalo en AMD Adrenalin (Alt+R) si no lo tienes en el perfil del juego", nombre_tecnologia(otro))),
         }
+    }
+    if lista.iter().any(|t| t == "magpie") && lista.iter().any(|t| t == "lossless") {
+        d.push("Magpie y Lossless Scaling a la vez se estorban: deja solo uno en la ficha del juego".into());
     }
     // Para el menú de trucos de RPG Maker: qué tecnologías tiene y dónde están los programas.
     for base in [carpeta.to_path_buf(), carpeta.join("www")] {

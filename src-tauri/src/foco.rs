@@ -104,7 +104,40 @@ pub fn activar(juego_pid: u32) -> Vec<String> {
             }
         }
     }
+    guardar(&est.1);
     nombres
+}
+
+/// v0.39: los programas en modo eficiencia quedan anotados por si REX se cierra de golpe;
+/// al abrir REX otra vez, `recuperar` los devuelve a la normalidad.
+fn archivo() -> std::path::PathBuf {
+    std::env::temp_dir().join("rex_foco_pendiente.json")
+}
+fn guardar(pids: &HashSet<u32>) {
+    if pids.is_empty() {
+        let _ = std::fs::remove_file(archivo());
+    } else if let Ok(t) = serde_json::to_string(pids) {
+        let _ = std::fs::write(archivo(), t);
+    }
+}
+
+/// Al abrir REX: si quedaron programas en modo eficiencia de una sesión anterior, quitárselo
+/// (solo a los de la lista; a cualquier otro proceso no se le toca).
+pub fn recuperar() {
+    let Ok(t) = std::fs::read_to_string(archivo()) else { return };
+    let pids: Vec<u32> = serde_json::from_str(&t).unwrap_or_default();
+    if let Ok(mut sys) = System::new() {
+        sys.refresh_processes(ProcessesToUpdate::All, true);
+        for pid in pids {
+            let lista = sys
+                .process(sysinfo::Pid::from_u32(pid))
+                .is_some_and(|p| LISTA.contains(&p.name().to_string_lossy().to_lowercase().as_str()));
+            if lista {
+                eficiencia(pid, false);
+            }
+        }
+    }
+    let _ = std::fs::remove_file(archivo());
 }
 
 /// Al cerrar el juego: si ya no queda ninguno en foco, todo vuelve a la normalidad.
@@ -115,6 +148,7 @@ pub fn desactivar() -> usize {
         return 0;
     }
     let pids: Vec<u32> = est.1.drain().collect();
+    guardar(&est.1);
     pids.into_iter().filter(|&p| eficiencia(p, false)).count()
 }
 

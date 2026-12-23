@@ -117,8 +117,8 @@ async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String
             crate::mando::abrir(ip, &v)
         }
         "mando_cerrar" => Ok(crate::mando::cerrar()),
-        "biblioteca_editar" if v["acelerador"].as_str() == Some("extremo") => {
-            return Err("El perfil Extremo (administrador) solo se elige desde el PC".into())
+        "biblioteca_editar" if matches!(v["acelerador"].as_str(), Some("extremo" | "potencia")) => {
+            return Err("Los perfiles Extremo y Potencia máxima (administrador) solo se eligen desde el PC".into())
         }
         "biblioteca_editar" => j(biblioteca::biblioteca_editar(
             app.clone(),
