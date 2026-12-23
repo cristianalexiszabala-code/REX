@@ -49,7 +49,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex as StdMutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
 /// Escritura segura de archivos del juego: escribe «<nombre>.rex-tmp» y luego lo renombra encima.
@@ -367,25 +367,6 @@ async fn trabajar(
         let _ = app.emit("traduccion-progreso", p);
     })
     .await
-}
-
-/// Duerme en trozos cortos para que Cancelar responda enseguida. Devuelve true si se canceló.
-async fn dormir(control: &Control, segundos: u64) -> bool {
-    let fin = Instant::now() + Duration::from_secs(segundos);
-    while Instant::now() < fin {
-        if control.cancelar.load(Ordering::SeqCst) {
-            return true;
-        }
-        tokio::time::sleep(Duration::from_millis(250)).await;
-    }
-    control.cancelar.load(Ordering::SeqCst)
-}
-
-/// Se completa cuando el usuario pulsa Cancelar (para cortar una petición en curso).
-async fn hasta_cancelar(control: &Control) {
-    while !control.cancelar.load(Ordering::SeqCst) {
-        tokio::time::sleep(Duration::from_millis(250)).await;
-    }
 }
 
 fn cliente_para(cfg: &Config) -> Result<reqwest::Client, String> {

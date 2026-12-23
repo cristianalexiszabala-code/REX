@@ -1387,8 +1387,6 @@ dependencies = [
 [[package]]
 name = "fxtranslate"
 version = "0.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6685923b31c98917c0033e92a0a8f37bda5a7dfb8b55a6bf75e43f9bca044da8"
 dependencies = [
  "cc",
  "dirs 6.0.0",

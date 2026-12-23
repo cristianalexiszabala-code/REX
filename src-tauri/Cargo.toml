@@ -41,9 +41,9 @@ zip = { version = "2.6", default-features = false, features = ["deflate"] }
 encoding_rs = "0.8"
 # RPG Maker XP/VX/VX Ace/2000/2003: sacar y volver a meter los textos (WTFPL).
 rvpacker-txt-rs-lib = { version = "20", default-features = false }
-# CAZU: en Windows va con "fast" (igual que antes). En Linux "lean-embed" no compila
-# (MOTORES no es Send), así que allí se usa gemmology (SIMD) + mmap sin lean-embed.
-fxtranslate = { version = "0.5", default-features = false, features = ["net", "threads", "gemmology", "mmap"] }
+# Copia propia en terceros/fxtranslate (ver [patch.crates-io]): núcleo rápido en Rust puro
+# para cualquier procesador x86, sin C++ (con el compilador de Windows el original va lento).
+fxtranslate = { version = "0.5", default-features = false, features = ["net", "threads", "fast"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 tokio = { version = "1", features = ["time", "macros", "net", "sync", "rt-multi-thread", "process", "fs"] }
 # Puente con el teléfono (REX para Android)
@@ -75,7 +75,6 @@ tokio = { version = "1", features = ["time", "rt"] }
 # WebView2 que use poca RAM mientras juegas (webview_ram.rs).
 webview2-com = "0.39"
 windows-core = "0.62"
-fxtranslate = { version = "0.5", features = ["fast"] }
 # Mando de Xbox virtual para los botones del celular (ViGEmBus, MIT). Ver mando.rs.
 vigem-client = "0.1"
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_Memory", "Win32_System_Diagnostics_Debug", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader", "Win32_Security", "Win32_System_SystemInformation", "Win32_System_Power", "Win32_UI_Shell", "Win32_System_Registry", "Win32_System_ProcessStatus", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi"] }
@@ -89,3 +88,10 @@ opt-level = 3
 lto = true
 codegen-units = 1
 strip = true
+
+# El traductor sin IA va lento sin optimizar, también en las pruebas.
+[profile.dev.package.fxtranslate]
+opt-level = 3
+
+[patch.crates-io]
+fxtranslate = { path = "../terceros/fxtranslate" }
