@@ -38,15 +38,15 @@
 | 👥 **Un perfil por persona** | Cada jugador tiene su nombre, su fondo, su voz de bienvenida, sus estadísticas y sus logros. |
 | 🌍 **En tu idioma** | La app viene en español e inglés, y el instalador te deja elegir el idioma desde el primer paso. |
 
-## 🆕 Novedades de la v0.38
+## 🆕 Novedades de la v0.39
 
-- **Traducción que cabe:** el texto traducido ya no se sale del cuadro (RPG Maker MV/MZ, 2000/2003 y Wolf).
-- **Wolf RPG completo** y **Kirikiri cifrado**. Si el juego se actualiza, REX vuelve a poner la traducción.
-- **Steam, GOG y Epic:** importa tu biblioteca y reconoce cada juego (nombre, portada y si ya viene en español).
-- **Más cómodo:** avisos con el estilo de REX, un solo REX abierto, icono junto al reloj, atajos a tu gusto y mini monitor encima del juego.
-- **Más seguro:** pregunta antes de poner mods en Unity, avisa de antitrampas y comprueba la huella de cada descarga.
-- **Celular:** el mismo traductor del PC (glosario, 19 idiomas) y juegos de RPG Maker y Tyrano que ahora sí arrancan.
-- **Si algo falla:** REX guarda un registro (`rex.log`) que se adjunta solo al pulsar «Algo no funciona».
+- **Diseño nuevo:** menú al lado con 7 secciones y una página para cada juego, con su avance.
+- **Preparar este juego:** copia la partida, y pone trucos, rendimiento y traducción de una vez.
+- **16 mascotas en alta definición**, 10 de ellas nuevas, con animaciones y gorros.
+- **Más rendimiento:** puntaje de tu PC, FPS aproximados, «Potencia máxima» para NVIDIA y Radeon, y reescalado con Magpie.
+- **Más trucos y traducción:** partidas de Godot, GameMaker, Unreal y Tyrano; más textos en Ren'Py y RPG Maker.
+- **PC ↔ celular:** pasa juegos y partidas en los dos sentidos.
+- **Celular:** juegos Android, juegos Unity de PC con GameNative (experimental) y un informe cuando un juego no carga.
 
 Todas las versiones en [Releases](https://github.com/cristianalexiszabala-code/REX/releases).
 
