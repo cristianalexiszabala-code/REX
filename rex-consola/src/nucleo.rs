@@ -15,6 +15,9 @@ struct Estado {
     sonido: Vec<i16>,
     /// Botones de cada jugador (puertos 0-3).
     botones: [u16; 4],
+    /// Lápiz (DS): dónde está y si toca.
+    puntero: Option<(i16, i16)>,
+    toca: bool,
     sistema: CString,
     guardados: CString,
 }
@@ -26,6 +29,7 @@ fn con<R>(f: impl FnOnce(&mut Estado) -> R) -> Option<R> {
 }
 
 pub fn poner_botones(puerto: usize, b: u16) { con(|e| if let Some(x) = e.botones.get_mut(puerto) { *x = b }); }
+pub fn poner_puntero(p: Option<(i16, i16)>, toca: bool) { con(|e| { e.puntero = p; e.toca = toca; }); }
 pub fn sacar_sonido() -> Vec<i16> { con(|e| std::mem::take(&mut e.sonido)).unwrap_or_default() }
 pub fn cuadro() -> Option<(Vec<u32>, usize, usize)> {
     con(|e| if e.nuevo { e.nuevo = false; Some((e.imagen.clone(), e.ancho, e.alto)) } else { None }).flatten()
@@ -86,6 +90,15 @@ unsafe extern "C" fn sonido_lote(data: *const i16, cuadros: usize) -> usize {
 }
 unsafe extern "C" fn leer_mandos() {}
 unsafe extern "C" fn estado_mando(puerto: c_uint, disp: c_uint, _i: c_uint, id: c_uint) -> i16 {
+    if puerto == 0 && disp == lr::DEVICE_POINTER {
+        // id: 0 = X, 1 = Y, 2 = toca, 3 = cuántos dedos
+        return con(|e| match (id, e.puntero) {
+            (0, Some(p)) => p.0,
+            (1, Some(p)) => p.1,
+            (2 | 3, Some(_)) => e.toca as i16,
+            _ => 0,
+        }).unwrap_or(0);
+    }
     if puerto > 3 || disp != lr::DEVICE_JOYPAD { return 0; }
     con(|e| {
         let b = e.botones[puerto as usize];
@@ -102,6 +115,8 @@ pub struct Nucleo {
     _rom: Vec<u8>,
     _ruta: CString,
     run: Option<F0>,
+    /// Lo último que se leyó o guardó de la partida del cartucho.
+    sram_puesta: std::cell::RefCell<Vec<u8>>,
 }
 
 macro_rules! f { ($s:expr, $n:literal, $t:ty) => {
@@ -113,10 +128,10 @@ impl Nucleo {
         let cs = |p: &Path| CString::new(p.to_string_lossy().as_bytes()).unwrap_or_default();
         *ESTADO.lock().map_err(|e| e.to_string())? = Some(Estado {
             formato: 0, imagen: vec![], ancho: 0, alto: 0, nuevo: false, sonido: Vec::with_capacity(8192),
-            botones: [0; 4], sistema: cs(sistema), guardados: cs(guardados),
+            botones: [0; 4], puntero: None, toca: false, sistema: cs(sistema), guardados: cs(guardados),
         });
         let lib = unsafe { Library::new(ruta) }.map_err(|e| format!("no se pudo abrir el núcleo: {e}"))?;
-        let mut n = Nucleo { lib, nombre: String::new(), pleno: false, _rom: vec![], _ruta: CString::default(), run: None };
+        let mut n = Nucleo { lib, nombre: String::new(), pleno: false, _rom: vec![], _ruta: CString::default(), run: None, sram_puesta: Default::default() };
         unsafe {
             f!(n, "retro_set_environment", unsafe extern "C" fn(lr::EnvironmentFn))(entorno);
             f!(n, "retro_set_video_refresh", unsafe extern "C" fn(lr::VideoRefreshFn))(video);
@@ -170,9 +185,14 @@ impl Nucleo {
     }
     pub fn cargar_sram(&self, p: &Path) {
         if let (Some(m), Ok(d)) = (self.sram(), std::fs::read(p)) { let n = m.len().min(d.len()); m[..n].copy_from_slice(&d[..n]); }
+        if let Some(m) = self.sram() { *self.sram_puesta.borrow_mut() = m.to_vec(); }
     }
     pub fn guardar_sram(&self, p: &Path) {
-        if let Some(m) = self.sram() { let _ = std::fs::write(p, m); }
+        let Some(m) = self.sram() else { return };
+        // Solo si cambió, y primero al lado: así nunca queda una partida a medias.
+        if p.exists() && self.sram_puesta.borrow().as_slice() == &*m { return; }
+        let tmp = p.with_extension("srm.tmp");
+        if std::fs::write(&tmp, &*m).and_then(|_| std::fs::rename(&tmp, p)).is_ok() { *self.sram_puesta.borrow_mut() = m.to_vec(); }
     }
 
     pub fn guardar_estado(&self, p: &Path) {

@@ -320,6 +320,7 @@ pub fn run() {
             cheats::avance::juego_avance,
             consola::consola_nucleos,
             consola::consola_bajar,
+            consola::consola_bios,
             consola::consola_jugar,
             emuladores::emuladores_lista,
             emuladores::emulador_instalar,

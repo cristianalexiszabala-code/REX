@@ -420,24 +420,26 @@ pub async fn cancelar(pedido: String) -> Result<String, String> {
     Ok("Pedido cancelado.".into())
 }
 
+/// (nombre en minúsculas, comando) de cada entrada de Moonlight, en el orden de Sunshine.
+async fn lista_apps() -> Result<Vec<(String, String)>, String> {
+    let v = api(reqwest::Method::GET, "/api/apps", None, Duration::from_secs(10)).await?;
+    // Sin saltarse ninguna: la posición es la que se manda para cambiarla.
+    Ok(v["apps"].as_array().into_iter().flatten().map(|a| (a["name"].as_str().unwrap_or("").to_lowercase(), a["cmd"].as_str().unwrap_or("").to_string())).collect())
+}
+
 /// Pone en Moonlight los juegos de REX que aún no están (con su portada si es PNG).
 /// `juegos`: (id, nombre, exe, carpeta, portada PNG en disco).
 /// CAZU v0.38.3: el juego se abre con «REX --jugar <id>» para que pase por el acelerador
 /// (modo rendimiento); las apps viejas que abrían el .exe directo se cambian.
 pub async fn sincronizar(juegos: Vec<(String, String, String, String, Option<PathBuf>)>) -> Result<String, String> {
-    let actuales = api(reqwest::Method::GET, "/api/apps", None, Duration::from_secs(10)).await?;
-    let ya: Vec<(String, String)> = actuales["apps"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|a| Some((a["name"].as_str()?.to_lowercase(), a["cmd"].as_str().unwrap_or("").to_string())))
-        .collect();
+    let mut ya = lista_apps().await?;
     let rex = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut n = 0;
     for (id, nombre, exe, carpeta, portada) in juegos {
         let cmd = format!("\"{}\" --jugar {id}", rex.display());
         let index = match ya.iter().position(|(n, _)| *n == nombre.to_lowercase()) {
-            Some(i) if ya[i].1 == format!("\"{exe}\"") => i as i64,
+            // La que abría el .exe directo, o la de un REX que ahora está en otra carpeta.
+            Some(i) if ya[i].1 == format!("\"{exe}\"") || (ya[i].1 != cmd && ya[i].1.ends_with(&format!("\" --jugar {id}"))) => i as i64,
             Some(_) => continue,
             None => -1,
         };
@@ -451,6 +453,8 @@ pub async fn sincronizar(juegos: Vec<(String, String, String, String, Option<Pat
         }
         api(reqwest::Method::POST, "/api/apps", Some(app), Duration::from_secs(10)).await?;
         n += 1;
+        // Sunshine puede reordenar la lista al guardar: con posiciones viejas se cambiaría otro juego.
+        ya = lista_apps().await?;
     }
     Ok(if n == 0 { "Tus juegos ya estaban en Moonlight.".into() } else { format!("{n} juego(s) agregados o actualizados en Moonlight (ahora se abren con REX).") })
 }

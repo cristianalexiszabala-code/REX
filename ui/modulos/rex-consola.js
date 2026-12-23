@@ -5,26 +5,29 @@
 (() => {
   const lista = document.getElementById("emuLista");
   if (!lista) return;
-  const TECLAS = "Flechas, Z/X/A/S, Q/W, Enter = Start · F5 guardar, F9 cargar, Espacio = rápido, Esc = salir. Mandos USB o Bluetooth: cada uno es un jugador (hasta 4), se pueden conectar con el juego abierto.";
+  const TECLAS = "Flechas, Z/X/A/S, Q/W, Enter = Start · F5 guardar, F9 cargar, Espacio = rápido, Esc = salir. En Nintendo DS el ratón es el lápiz. Mandos USB o Bluetooth: cada uno es un jugador (hasta 4), se pueden conectar con el juego abierto.";
   const tarjeta = (titulo, sub, cuerpo, botones) => `<div class="tarjeta"><h2>${esc(titulo)}</h2>
     <p class="ayuda">${sub}</p>${cuerpo || ""}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${botones}</div></div>`;
 
+  let turno = 0;
   async function pintar() {
     let html = "";
+    const mio = ++turno;
     try {
+      const bajando = new Set(await invoke("descargas_en_curso").catch(() => []));
       const ns = await invoke("consola_nucleos");
       for (const n of ns) {
         html += tarjeta(n.consola,
           `Dentro de REX · .${n.extensiones.map(esc).join(", .")}${n.bios ? " · necesita la BIOS de tu consola en la carpeta bios de REX" : ""}`,
           "",
-          n.instalado ? `<button class="boton" data-jugar="${esc(n.id)}" data-ext="${esc(n.extensiones.join(","))}">Jugar…</button><small style="align-self:center">✓ listo</small>`
-                      : `<button class="boton sec" data-bajar="${esc(n.id)}">Bajar (unos MB)</button>`);
+          n.instalado ? `<button class="boton" data-jugar="${esc(n.id)}" data-ext="${esc(n.extensiones.join(","))}">Jugar…</button><small style="align-self:center">✓ listo</small>` + (n.bios ? '<button class="boton sec" data-bios="1">Carpeta de BIOS</button>' : "")
+                      : bajando.has("nucleo-" + n.id) ? '<button class="boton sec" disabled>Bajando…</button>' : `<button class="boton sec" data-bajar="${esc(n.id)}">Bajar (unos MB)</button>`);
       }
       const es = datos = await invoke("emuladores_lista");
       for (const e of es) {
         if (e.id === "scrcpy") continue; // va en «Juegos de Android» (rex-apk.js)
-        const inst = e.manual ? `<button class="boton sec" data-ubicar="${esc(e.id)}">Elegir su carpeta…</button>`
-                              : `<button class="boton sec" data-instalar="${esc(e.id)}">${e.instalado ? "Actualizar" : "Instalar"}</button>` +
+        const inst = bajando.has("emulador-" + e.id) ? '<button class="boton sec" disabled>Bajando de GitHub…</button>' : e.manual ? `<button class="boton sec" data-ubicar="${esc(e.id)}">Elegir su carpeta…</button>`
+                              : `<button class="boton sec" data-instalar="${esc(e.id)}">${e.propio ? "Usar el de REX" : e.instalado ? "Actualizar" : "Instalar"}</button>` +
                                 (e.instalado ? "" : `<button class="boton sec" data-ubicar="${esc(e.id)}">Ya lo tengo…</button>`);
         const aviso = e.experimental ? `<p class="ayuda" style="border-left:3px solid #f5b400;padding:6px 10px;background:rgba(245,180,0,.12);border-radius:6px">⚠️ ${esc(e.experimental)}</p>` : "";
         const jugar = !e.instalado ? "" :
@@ -36,7 +39,7 @@
       }
       html += `<div class="tarjeta"><p class="ayuda">${TECLAS}</p></div>`;
     } catch (err) { html = `<div class="tarjeta"><p class="ayuda">${esc(err)}</p></div>`; }
-    lista.innerHTML = html;
+    if (mio === turno) lista.innerHTML = html;
   }
 
   // Emuladores experimentales: el usuario acepta el aviso una vez (se recuerda en este equipo).
@@ -58,7 +61,8 @@
     if (emu && !(await aceptado(emu))) return;
     try {
       if (d.bajar) { ocupado(b, "Bajando…"); await invoke("consola_bajar", { id: d.bajar }); aviso("Listo para jugar"); }
-      else if (d.jugar) { const rom = await elegir(d.ext); if (rom) await invoke("consola_jugar", { rom, nucleo: d.jugar }); return; }
+      else if (d.jugar) { const rom = await elegir(d.ext); if (rom) { b.disabled = true; try { await invoke("consola_jugar", { rom, nucleo: d.jugar }); } finally { b.disabled = false; } } return; }
+      else if (d.bios) { await invoke("consola_bios"); return; }
       else if (d.instalar) { ocupado(b, "Bajando de GitHub…"); const v = await invoke("emulador_instalar", { id: d.instalar }); aviso(`Instalado (${v})`); }
       else if (d.ubicar) {
         const c = await TAURI.dialog.open({ directory: true, title: "Carpeta del emulador" });

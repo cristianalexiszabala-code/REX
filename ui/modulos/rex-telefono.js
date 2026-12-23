@@ -10,24 +10,25 @@
 
   const CSS = `
   .rext{display:grid;gap:14px} .rext [hidden]{display:none!important}
-  .rext .fila{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .rext .fila{display:flex;gap:10px;flex-wrap:wrap;align-items:center} .rext .fila>*{flex:0 1 auto} .rext #rextSol>*+*{margin-top:10px}
+  .rext input:not([type=checkbox]):not([type=radio]),.rextPinG,.rextPc input{background:var(--bg2,#1b1029);color:var(--text,#f3eefe);border:1px solid var(--line,#ffffff22);border-radius:var(--radius-sm,10px);padding:8px 10px;font:inherit}
   .rext .qr{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center;padding:14px;border-radius:var(--radius,16px);background:var(--panel,#231735);border:1px solid var(--line,#ffffff22);animation:rextIn .3s ease}
   .rext .qr svg{width:180px;height:180px;border-radius:12px;display:block}
   .rext .pin{font:700 32px/1 ui-monospace,Consolas,monospace;letter-spacing:.25em;color:var(--accent,#9b6dff)}
   .rext small,.rext .ayuda{color:var(--muted,#a99cc4)}
   .rext .disp{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:10px;background:var(--bg2,#1b1029)}
-  .rext .pasos{margin:6px 0 10px;padding-left:22px;display:grid;gap:4px}
+  .rext .pasos{margin:6px 0 10px;padding-left:22px;display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
   .rext .pasos li.ok{color:var(--muted,#a99cc4);text-decoration:line-through}
-  .rext .pinml{font:700 26px/1 ui-monospace,Consolas,monospace;letter-spacing:.4em;width:7.5em;text-align:center;padding:8px 10px;border-radius:12px}
+  .rext input.pinml{font:700 26px/1 ui-monospace,Consolas,monospace;letter-spacing:.4em;width:7.5em;text-align:center;padding:8px 10px;border-radius:12px}
   .rext .espera{padding:8px 12px;border-radius:10px;background:var(--bg2,#1b1029);border:1px solid var(--accent,#9b6dff);animation:rextLuz 1.6s ease-in-out infinite alternate}
   .rext .espera label{display:flex;gap:8px;align-items:center;cursor:pointer}
   @keyframes rextLuz{to{box-shadow:0 0 14px var(--accent,#9b6dff)}}
   @keyframes rextIn{from{opacity:0;transform:translateY(6px)}}`;
 
+  // Se pone ya: también lo usan las ventanas de este módulo (PIN de Moonlight, dejar listo el PC).
+  { const s = document.createElement("style"); s.id = "rext-css"; s.textContent = CSS; document.head.appendChild(s); }
+
   function montar(raiz) {
-    if (!document.getElementById("rext-css")) {
-      const s = document.createElement("style"); s.id = "rext-css"; s.textContent = CSS; document.head.appendChild(s);
-    }
     raiz.classList.add("rext");
     let ipPC = "", puertoPC = 47800, diag = null;
     // Firewall y red «Pública» de Windows: se revisa una vez al abrir (y tras arreglarlo).
@@ -39,8 +40,10 @@
     revisarRed();
     const pintar = i => {
       ipPC = i.ips?.[0] || ipPC; puertoPC = i.puerto || puertoPC;
-      const previo = raiz.querySelector("#rextSol")?.innerHTML;
-      const pinPrevio = raiz.querySelector("#rextPinML")?.value || "";
+      // Se repinta al cambiar el PIN o al usarse un teléfono: lo de Sunshine se conserva tal cual,
+      // con lo que se esté escribiendo, y el desplegable sigue abierto si lo estaba.
+      const sol = raiz.querySelector("#rextSol"), foco = sol?.contains(document.activeElement) ? document.activeElement : null;
+      const abierto = raiz.querySelector("details")?.open;
       raiz.innerHTML = `
         <div class="fila"><b style="flex:1">Usar REX desde el teléfono o la tele</b>
           <button class="boton sec" data-a="tutorial" title="Paso a paso para cada PC y celular">🧭 Tutorial</button>
@@ -69,8 +72,8 @@
         ${i.dispositivos.length ? i.dispositivos.map(d => `<div class="disp"><span>📱 ${esc(d.nombre)} <small>· desde ${fecha(d.desde)} · usado ${fecha(d.ultima_vez)}</small></span>
           <button class="boton sec" data-olvidar="${d.desde}">Olvidar</button></div>`).join("") : '<p class="ayuda">Ninguno todavía.</p>'}
         ${i.dispositivos.length > 1 ? '<div class="fila"><button class="boton sec" data-a="todos">Olvidar todos (si perdiste un teléfono)</button></div>' : ""}`;
-      if (previo) raiz.querySelector("#rextSol").innerHTML = previo;
-      const pm = raiz.querySelector("#rextPinML"); if (pm) pm.value = pinPrevio;
+      if (sol) { raiz.querySelector("#rextSol").replaceWith(sol); foco?.focus(); }
+      if (abierto) raiz.querySelector("details").open = true;
     };
     // Paso a paso de Moonlight: el PIN que sale en el celular se escribe AQUÍ, en el PC.
     // (Al cambiar de app en el celular, Moonlight reinicia el PIN: escribirlo en el PC lo evita.)
@@ -126,7 +129,9 @@
           <button class="boton sec" data-quitar="${esc(x.uuid)}">Quitar</button></div>`).join("")}
         <p class="ayuda">¿Moonlight dice «The client is not authorized», sale tu PC repetido o con candado? Quita aquí ese celular y en Moonlight toca el PC con candado: REX te pedirá el PIN otra vez. En Moonlight puedes borrar las copias que giran (mantén presionado › Eliminar PC).</p>`;
     };
-    const sol = async (accion) => {
+    let trabajando = false; // un clic doble (o Enter tras el 4.º número) no hace lo mismo dos veces
+    const sol = async a => { if (trabajando) return; trabajando = true; try { await solHacer(a); } finally { trabajando = false; } };
+    const solHacer = async (accion) => {
       const caja = raiz.querySelector("#rextSol");
       if (accion === "preparar") return preparar();
       if (accion === "pinML") {
@@ -152,7 +157,8 @@
       pintarSol();
     };
     let ultimo = "";
-    const hacer = async (c, a) => { try { const i = await inv(c, a); const k = JSON.stringify(i); if (k !== ultimo) { ultimo = k; pintar(i); } } catch (e) { raiz.insertAdjacentHTML("beforeend", `<p style="color:var(--bad)">${esc(e)}</p>`); } };
+    const hacer = async (c, a) => { try { const i = await inv(c, a); const k = JSON.stringify(i); raiz.querySelector(".rextErr")?.remove(); if (k !== ultimo) { ultimo = k; pintar(i); } }
+      catch (e) { raiz.querySelector(".rextErr")?.remove(); raiz.insertAdjacentHTML("beforeend", `<p class="rextErr" style="color:var(--bad)">${esc(e)}</p>`); } };
     raiz.onclick = async e => {
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.s) return sol(b.dataset.s);
@@ -177,7 +183,7 @@
     raiz.addEventListener("change", e => {
       if (e.target.id !== "rextMandoCel") return;
       const si = e.target.checked;
-      inv("mando_permitir", { si }).catch(x => window.RexAyuda?.anotar("Mando del celular: " + x));
+      inv("mando_permitir", { si }).catch(x => { e.target.checked = !si; window.RexAyuda?.anotar("Mando del celular: " + x); window.aviso?.(String(x), "var(--bad)"); });
     });
     raiz.addEventListener("input", e => { if (e.target.id === "rextPinML") { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 4); if (e.target.value.length === 4) sol("pinML"); } });
     raiz.addEventListener("keydown", e => { if (e.target.id === "rextPinML" && e.key === "Enter") sol("pinML"); });
