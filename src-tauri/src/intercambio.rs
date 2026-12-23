@@ -135,6 +135,12 @@ pub fn motor(raiz: &Path) -> Option<(&'static str, &'static str)> {
     if hay("game") && (hay("renpy") || lista(raiz.join("game")).iter().any(|n| n.ends_with(".rpa") || n.ends_with(".rpyc"))) {
         return Some(("renpy", ""));
     }
+    if arriba.iter().any(|n| n == "system40.ini" || n == "alicestart.ini") {
+        return Some(("alicesoft", ""));
+    }
+    if ext(".xp3") || arriba.iter().any(|n| n == "startup.tjs") || hay("data/startup.tjs") {
+        return Some(("kirikiri", ""));
+    }
     if hay("index.html") {
         return Some(("html", ""));
     }
@@ -218,6 +224,10 @@ pub fn es_partida(motor: &str, r: &str) -> bool {
         }
         "renpy" => r.strip_prefix("game/saves/").is_some_and(|n| !n.contains('/') && n.ends_with(".save")),
         "tyrano" => arriba && baja.ends_with(".sav"),
+        // KAG: savedata/data1.kdt, datasc.ksd… (cada juego pone sus nombres).
+        "kirikiri" => r.strip_prefix("savedata/").is_some_and(|n| !n.contains('/') && !n.starts_with('.') && !n.ends_with(".log")) && !es_programa(r),
+        // AliceSoft: SaveData/ entera (cada juego pone sus nombres, algunos con subcarpetas).
+        "alicesoft" => baja.starts_with("savedata/") && !baja.contains("rex_copias/") && !baja.ends_with(".log") && !baja.ends_with('/') && !es_programa(r),
         _ => false,
     }
 }
@@ -227,6 +237,8 @@ pub fn carpeta_partidas(motor: &str) -> Option<&'static str> {
     match motor {
         "rpgmaker-mv" | "rpgmaker-mz" => Some("save/"),
         "renpy" => Some("game/saves/"),
+        "kirikiri" => Some("savedata/"),
+        "alicesoft" => Some("SaveData/"),
         "rpgmaker-2k" | "rpgmaker-xp" | "rpgmaker-vx" | "rpgmaker-vxace" | "tyrano" => Some(""),
         _ => None,
     }
@@ -543,6 +555,7 @@ mod pruebas {
         assert!(es_partida("rpgmaker-2k", "Save01.lsd") && !es_partida("rpgmaker-2k", "SaveAB.lsd") && !es_partida("rpgmaker-2k", "Savé1.lsd"));
         assert!(es_partida("rpgmaker-vxace", "Save01.rvdata2") && !es_partida("rpgmaker-vxace", "Data/Save.rvdata2"));
         assert!(es_partida("renpy", "game/saves/1-1-LT1.save") && !es_partida("renpy", "game/saves/persistent"));
+        assert!(es_partida("kirikiri", "savedata/data1.kdt") && !es_partida("kirikiri", "savedata/x.exe") && !es_partida("kirikiri", "data.xp3"));
         assert!(es_partida("tyrano", "juego_tyrano_data.sav") && !es_partida("html", "x.sav"));
         assert_eq!(casilla("save/file12.rmmzsave"), Some(12));
     }

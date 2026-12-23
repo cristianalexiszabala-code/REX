@@ -16,7 +16,7 @@
 
   /* ---------------- lista ---------------- */
   let LOCALES = [];
-  const MOTOR = { "rpgmaker-mz": "RPG Maker MZ", "rpgmaker-mv": "RPG Maker MV", "rpgmaker-2k": "RPG Maker 2000/2003", "rpgmaker-xp": "RPG Maker XP", "rpgmaker-vx": "RPG Maker VX", "rpgmaker-vxace": "RPG Maker VX Ace", tyrano: "TyranoBuilder", renpy: "Ren'Py", html: "HTML", unity: "Unity (Windows)" };
+  const MOTOR = { "rpgmaker-mz": "RPG Maker MZ", "rpgmaker-mv": "RPG Maker MV", "rpgmaker-2k": "RPG Maker 2000/2003", "rpgmaker-xp": "RPG Maker XP", "rpgmaker-vx": "RPG Maker VX", "rpgmaker-vxace": "RPG Maker VX Ace", tyrano: "TyranoBuilder", renpy: "Ren'Py", kirikiri: "Kirikiri", alicesoft: "AliceSoft", html: "HTML", unity: "Unity (Windows)" };
   const mb = b => (b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB");
   async function cargar() {
     try { LOCALES = await inv("juegos_lista"); } catch (e) { return aviso(String(e), true); }
@@ -84,10 +84,10 @@
   const MODOS = { ahorro: "🔋 Ahorro", equilibrado: "⚖️ Equilibrado", maximo: "🚀 Máximo" };
   const modoDe = id => localStorage.getItem("rex.modo." + id) || (navigator.deviceMemory && navigator.deviceMemory <= 2 ? "ahorro" : "equilibrado");
   function opciones(j) {
-    const rpg = j.motor === "rpgmaker-mv" || j.motor === "rpgmaker-mz" || j.motor === "tyrano";
+    const rpg = /^(rpgmaker-|tyrano|kirikiri|alicesoft)/.test(j.motor);
     hoja(`<h2>${esc(j.nombre)}</h2><small>${esc(MOTOR[j.motor] || j.motor)} · ${mb(j.bytes)}</small>
       <button class="b primario ancho" data-a="jugar">▶ Jugar</button>
-      ${j.motor === "unity" ? '<button class="b ancho" data-a="guia">❔ Cómo se juega con GameNative</button>' : rpg ? '<button class="b ancho" data-a="traducir">🌐 Traducir</button>' : '<p class="ayuda">La traducción en el teléfono es para RPG Maker MV/MZ y TyranoBuilder por ahora.</p>'}
+      ${j.motor === "unity" ? '<button class="b ancho" data-a="guia">❔ Cómo se juega con GameNative</button>' : rpg ? '<button class="b ancho" data-a="traducir">🌐 Traducir</button>' : '<p class="ayuda">La traducción en el teléfono es para RPG Maker, TyranoBuilder, Kirikiri y AliceSoft. Si tradujiste el juego en el PC, pásalo ya traducido.</p>'}
       ${j.motor === "unity" ? "" : `<div class="dos"><button class="b" data-a="partidas">🔄 Partidas con el PC</button><button class="b" data-a="llevar">💻 Enviar al PC</button>
         <button class="b" data-a="trucos">⚡ Trucos</button><button class="b" data-a="carpeta">📁 Carpeta y ajustes</button></div>`}
       <div class="fila"><button class="b" data-a="nombre">✏️ Nombre</button><button class="b" data-a="portada">🖼 Portada</button>${j.portada ? '<button class="b" data-a="sinportada">Quitar portada</button>' : ""}</div>
@@ -269,6 +269,24 @@
       try { aviso("✓ " + await conAvance("Bajando Ren'Py Web…", "modulo-avance", () => inv("modulo_bajar", { modulo }))); jugar(id); } catch {}
     });
   }
+  function ofrecerKirikiri(id) {
+    hoja(`<h2>Falta una pieza para este juego</h2>
+      <p class="ayuda">Las novelas visuales Kirikiri corren con <b>Kirikiri SDL2</b> (gratis y libre). Se baja una sola vez, unos 5 MB, desde la página de REX en GitHub.</p>
+      <p class="ayuda">Toca para avanzar y con <b>dos dedos</b> abres el menú del juego (el clic derecho del PC). Los videos de Windows (.wmv, .mpg) no se ven en el teléfono.</p>
+      <button class="b primario ancho" data-a="bajar">⬇ Bajar y jugar</button>`, async a => {
+      if (a !== "bajar") return;
+      try { aviso("✓ " + await conAvance("Bajando Kirikiri…", "modulo-avance", () => inv("modulo_bajar", { modulo: "kirikiri" }))); jugar(id); } catch {}
+    });
+  }
+  function ofrecerAlice(id) {
+    hoja(`<h2>Falta una pieza para este juego</h2>
+      <p class="ayuda">Los juegos de AliceSoft (Evenicle, Rance 01, 02, VI…) corren con <b>xsystem4</b> (gratis y libre). Se baja una sola vez, unos 5 MB, desde la página de REX en GitHub.</p>
+      <p class="ayuda">Toca para avanzar, <b>deja el dedo quieto</b> para pasar texto rápido y con <b>dos dedos</b> haces clic derecho. Rance 03, Rance X y los más nuevos todavía no corren.</p>
+      <button class="b primario ancho" data-a="bajar">⬇ Bajar y jugar</button>`, async a => {
+      if (a !== "bajar") return;
+      try { aviso("✓ " + await conAvance("Bajando xsystem4…", "modulo-avance", () => inv("modulo_bajar", { modulo: "alicesoft" }))); jugar(id); } catch {}
+    });
+  }
   async function prepararRenpy(id) {
     try { await conAvance("Preparando el juego (solo la primera vez, puede tardar unos minutos)…", "renpy-avance", () => inv("juego_preparar_renpy", { id })); jugar(id); } catch {}
   }
@@ -378,6 +396,8 @@
       if (m === "PREPARAR_XP") return prepararXP(id);
       if (m.startsWith("FALTA_RENPY:")) return ofrecerRenpy(id, m.slice(12));
       if (m === "PREPARAR_RENPY") return prepararRenpy(id);
+      if (m === "FALTA_KIRIKIRI") return ofrecerKirikiri(id);
+      if (m === "FALTA_ALICESOFT") return ofrecerAlice(id);
       if (m === "ABRIR_UNITY") return localStorage.getItem("rex.unity." + id) ? abrirGameNative() : guiaUnity(LOCALES.find(x => x.id === id));
       return aviso(m, true);
     }

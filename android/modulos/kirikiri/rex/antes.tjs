@@ -1,0 +1,5 @@
+// REX en el teléfono · corre antes que startup.tjs: pone lo que Kirikiri Z/SDL2 ya no trae
+// (menús, KAGParser, fuente japonesa) para que los juegos de PC abran sin cambiarles nada.
+// Firmado: CAZU
+global.KirikiriPolyfillRoot = "file://./rex/";
+Scripts.execStorage("file://./rex/PolyfillInitialize.tjs");

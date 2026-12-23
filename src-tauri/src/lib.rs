@@ -38,6 +38,7 @@ mod intercambio_pc;
 mod que_falta;
 mod modmenu;
 mod mods;
+mod plugins_js;
 mod memoria;
 mod actualizador;
 mod seguridad;

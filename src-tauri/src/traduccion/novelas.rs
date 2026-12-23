@@ -454,8 +454,10 @@ impl Kirikiri {
         (!dll || extraer).then_some(sin_leer)
     }
 
+    /// Solo en el PC (en el teléfono no hay .dll que valga).
     /// Pone la version.dll de KirikiriTools 1.7 (MIT, huella fija) y, si hace falta, el aviso
     /// para extraer los guiones mientras se juega. Lo anota para que «Deshacer» lo quite.
+    #[cfg(not(feature = "movil"))]
     pub fn poner_ayuda(&self, extraer: bool) -> Result<(), String> {
         let dir = self.juego.join(RESPALDO).join(KRKR);
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
