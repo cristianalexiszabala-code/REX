@@ -46,10 +46,19 @@
     if (t === "gorro") { const g = root.RexCompanero.dibujoGorro(a); if (g) g.style.imageRendering = "pixelated"; return g; }
   }
   function vestir(r = caja) { $$("[data-dib]", r).forEach(i => { try { const w = parseFloat(i.style.width), h = parseFloat(i.style.height), c = dibujar(i.dataset.dib, w, h); if (c) i.replaceChildren(encajar(c, w, h)); } catch (e) { console.warn("casita", i.dataset.dib, e); } i.removeAttribute("data-dib"); }); }
+  const pixel = () => (root.RexAjustes?.v?.["masc.estilo"] || "hd") !== "hd";
+  const cuadros = new Map(); // pixel art: cada cuadro se calcula una vez
+  function enPixel(F, k, pose, t, pal) {
+    const n = F.poses[pose].n, f = Math.floor((t % 1 + 1) % 1 * n), id = [k, pose, f, JSON.stringify(pal)].join("|");
+    if (!cuadros.has(id)) { if (cuadros.size > 160) cuadros.clear(); cuadros.set(id, HD.pixelar(F.W, F.H, 1.5, g => HD.dibujar(g, F, pose, f / n, pal))); }
+    return cuadros.get(id);
+  }
   function mascota(k, pose, t, e, c = document.createElement("canvas"), gorro = false) {
+    const px = pixel(); if (px) e = 1.5; c.style.imageRendering = px ? "pixelated" : "";
     const F = HD.FICHAS[k], W = Math.ceil(F.W * e), H = Math.ceil(F.H * e); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
     const g = c.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.scale(e, e);
-    const tope = HD.dibujar(g, F, F.poses[pose] ? pose : "quieto", t, c._pal || paleta(k));
+    const ps = F.poses[pose] ? pose : "quieto", pal = c._pal || paleta(k); let tope;
+    if (px) { const q = enPixel(F, k, ps, t, pal); g.imageSmoothingEnabled = false; g.drawImage(q, 0, 0, q.width / e, q.height / e); tope = q.dato; } else tope = HD.dibujar(g, F, ps, t, pal);
     if (gorro && tope) { const z = root.RexCompanero.dibujoGorro(gorro); if (z) { g.save(); g.translate(tope.x, tope.y); g.rotate(tope.ang || 0); g.imageSmoothingEnabled = false; g.scale(1.33, 1.33); g.drawImage(z, -z.width / 2, 2 - z.height); g.restore(); } }
     return c;
   }
@@ -65,11 +74,12 @@
     $(".cas-top").innerHTML = `<div class="cas-quien"><b data-no-traducir>${esc(P.perfil().nombre)}</b>${t ? `<span>${esc(t)}</span>` : ""}</div>
       <span class="cas-pil" title="${esc(tr("Huellas: se ganan jugando y usando REX"))}">${HUELLA}<b>${num(e.h)}</b> ${esc(tr("huellas"))}</span>
       <span class="cas-pil" title="${esc(tr("Días seguidos jugando o traduciendo"))}">🔥 <b>${r.n}</b> ${esc(tr(r.n === 1 ? "día" : "días"))}</span>`;
+    const px = pixel(); $(".cas-top").insertAdjacentHTML("beforeend", `<span class="cas-estilo" role="group" aria-label="${esc(tr("Estilo del dibujo"))}">${[["hd", "2D"], ["pixelhd", "Pixel art"]].map(([v, n]) => `<button data-e="${v}" aria-pressed="${px === (v !== "hd")}">${n}</button>`).join("")}</span>`);
     $(".cas-tabs").innerHTML = Object.entries(VISTAS).map(([k, n]) => `<button role="tab" aria-selected="${k === ver}" data-v="${k}">${esc(tr(n))}${av[k] ? `<em>${av[k]}</em>` : ""}</button>`).join("");
   }
   function contador() { const e = P.estado(), c = document.getElementById("casCont"); if (!e || !c) return; const n = totalCajas(e) + P.porCobrar().length + (e.huevo.min >= P.HUEVO ? 1 : 0); c.hidden = !n; c.textContent = n; }
   function pintar() {
-    parar?.(); parar = null; cabecera(); const c = $(".cas-cuerpo"); c.className = "cas-cuerpo v-" + ver;
+    parar?.(); parar = null; D.pixel = pixel(); cabecera(); const c = $(".cas-cuerpo"); c.className = "cas-cuerpo v-" + ver;
     ({ casa: vCasa, cajas: vCajas, misiones: vMisiones, album: vAlbum, logros: vLogros, pintar: vPintar })[ver](c); vestir();
   }
   const ir = v => { ver = v; pintar(); };
@@ -78,6 +88,7 @@
     if (!P.estado()) { caja.innerHTML = `<div class="tarjeta"><p class="ayuda">${esc(tr("Entra con tu perfil para ver la casita."))}</p></div>`; return; }
     if (!$(".cas-cuerpo")) {
       caja.innerHTML = `<div class="cas-top"></div><div class="cj-pest cas-tabs" role="tablist"></div><div class="cas-cuerpo"><div class="tarjeta"><div class="esqueleto" style="width:60%"></div><div class="esqueleto"></div></div></div>`;
+      $(".cas-top").onclick = e => { const b = e.target.closest("[data-e]"); if (b && b.getAttribute("aria-pressed") !== "true") root.RexAjustar({ "masc.estilo": b.dataset.e }); };
       $(".cas-tabs").onclick = e => { const b = e.target.closest("[data-v]"); if (b) ir(b.dataset.v); };
     }
     try { await cargar(); } catch (e) { $(".cas-cuerpo").innerHTML = `<div class="tarjeta"><p class="ayuda">${esc(tr("No pude cargar los dibujos de la casita. Sal y vuelve a entrar."))}</p></div>`; return; }
@@ -352,5 +363,5 @@
   }
   if (typeof COMANDOS !== "undefined") COMANDOS.push(["Casita de las mascotas", () => root.ir("casita")], ["Abrir cajas", () => { ver = "cajas"; root.ir("casita"); if (dentro && D) pintar(); }], ["Misiones de hoy", () => { ver = "misiones"; root.ir("casita"); if (dentro && D) pintar(); }]); // eslint-disable-line no-undef
   let tTam = 0; addEventListener("resize", () => { clearTimeout(tTam); tTam = setTimeout(() => { if (dentro && D && ver === "casa" && $(".cas-esc")) { parar?.(); cuarto(); } }, 250); });
-  root.RexCasita = { ir: v => { ver = VISTAS[v] ? v : "casa"; root.ir("casita"); if (dentro && D) pintar(); } };
+  root.RexCasita = { estilo: () => { if (dentro && D && P.estado() && $(".cas-top b") && D.pixel !== pixel()) pintar(); }, ir: v => { ver = VISTAS[v] ? v : "casa"; root.ir("casita"); if (dentro && D) pintar(); } };
 })(window);

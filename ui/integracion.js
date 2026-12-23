@@ -146,7 +146,7 @@
   const aplicarViejo = window.aplicarPref;
   window.aplicarPref = () => { aplicarViejo(); extras(); };
   $("#mascotaSel").value = PREF.mascotaTipo;
-  $("#mascotaSel").onchange = e => { PREF.mascotaTipo = e.target.value; guardarPref(); if (mochi) mochi.setPersonaje(PREF.mascotaTipo); else { PREF.mascota = true; guardarPref(); aplicarPref(); } };
+  $("#mascotaSel").onchange = e => window.RexAjustar({ "masc.personaje": e.target.value, "masc.activa": true });
   aplicarPref();
 
   /* ---------- avisos de la app ---------- */
@@ -438,7 +438,7 @@
     else if (k === "jg.orden") { const b = $(`#bibOrden button[data-o="${val}"]`); if (b) b.click(); else { orden = val; pintarBiblioteca(); } }
     else if (k === "masc.activa") { PREF.mascota = !!val; guardarPref(); aplicarPref(); }
     else if (k === "masc.personaje" && val) { PREF.mascotaTipo = val; guardarPref(); mochi?.setPersonaje(val); $("#mascotaSel").value = val; }
-    else if (k.startsWith("masc.") || k[0] === "_") ajustarMascota(); // «_» = sección restablecida o ajustes importados
+    else if (k.startsWith("masc.") || k[0] === "_") { ajustarMascota(); if (k !== "masc.tamano") window.RexCasita?.estilo(); } // «_» = sección restablecida o ajustes importados
     else if (k === "not.duracion") { PREF.avisosSeg = +val; guardarPref(); }
     else if (k === "not.sonido") { PREF.avisosSonido = !!val; guardarPref(); if (val) RexSonidos?.aviso?.(); }
     else if (k === "not.posicion") { PREF.avisosPos = { sd: "arriba-der", ic: "abajo-centro" }[val] || "abajo-der"; guardarPref(); document.body.dataset.avisos = PREF.avisosPos; aviso("Aquí saldrán los avisos"); }
@@ -641,7 +641,10 @@
         if (f && PREF.escena !== "propio") { PREF.escena = f === PREF.tema ? "estilo" : f; }
         if (p.prefs.calidad) PREF.fondoCal = p.prefs.calidad;
         if (p.prefs.fps) PREF.fondoFps = p.prefs.fps;
-        guardarPref(); aplicarPref(); window.RexPremios?.entrar(); window.RexCompanero?.perfil();
+        guardarPref(); aplicarPref();
+        // Con REX ya abierto: cada perfil trae sus propios ajustes, y si es nuevo, lo que contestó en las preguntas.
+        if (app) iniciarAjustes().then(() => { const v = window.RexAjustes?.v || {}; for (const k of ["masc.activa", "masc.personaje"]) if (k in v) alCambiarAjuste(k, v[k]); window.RexPremios?.entrar(); return window.RexPreguntas?.aplicarPendiente(); });
+        window.RexCompanero?.perfil();
         $("#fondoCalidad").value = PREF.fondoCal; $("#fondoFps").value = String(PREF.fondoFps);
         const saludo = $("#pag-inicio h1 span"); if (saludo) saludo.textContent = (p.sesiones > 1 ? "Hola de nuevo, " : ({ f: "Bienvenida, ", n: "Te damos la bienvenida, " }[p.saludo] || "Bienvenido, ")) + p.nombre;
       },
@@ -651,6 +654,9 @@
       app.avisar = (t, op) => { if (!window.RexVivos?.guardarAviso(() => avisar(t, { ...op, voz: false }))) avisar(t, op); };
       app.registrar = (...a) => { if (aj("dt.estadisticas", true)) return registrar(...a).then(() => window.RexCompanero?.revisarNivel()); }; }
     await iniciarAjustes();
+    // La mascota se podía cambiar sin tocar los ajustes del perfil: se igualan para no perder la que se usa.
+    if (window.RexAjustes?.v && !window.RexPreguntas?.pendiente) await RexAjustes.cambiar({ "masc.personaje": PREF.mascotaTipo || "gato", "masc.activa": !!PREF.mascota }, app?.perfil?.id, { fondo });
+    await window.RexPreguntas?.aplicarPendiente();
     window.RexPremios?.conectar({ perfil: () => app.perfil, guardar: app.guardar, revisarLogros: app.revisarLogros, mochi: () => (PREF.mascota ? mochi : null), personaje: () => PREF.mascotaTipo || "gato", ponerPersonaje: k => alCambiarAjuste("masc.personaje", k),
       ajustar: x => window.RexAjustar(x), avisar: (t, d) => { if (!window.RexVivos?.guardarAviso(() => aviso(`🎁 ${t}${d ? ": " + d : ""}`))) aviso(`🎁 ${t}${d ? ": " + d : ""}`); } });
     window.RexCompanero?.perfil();

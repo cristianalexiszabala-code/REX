@@ -122,6 +122,7 @@
     e.preventDefault(); const l = [...menu.querySelectorAll("button:not(:disabled)")], i = l.indexOf(document.activeElement);
     l[(i + (e.key === "ArrowDown" ? 1 : l.length - 1)) % l.length].focus();
   }
+  const ESTILOS = [["hd", "2D"], ["pixelhd", "Pixel art"], ["pixel", "Pixel clásico"]];
   function abrir(x, y) {
     cerrar(); antes = document.activeElement;
     const u = juegos().filter(j => j.ultima_vez).sort((a, b) => b.ultima_vez - a.ultima_vez)[0];
@@ -137,6 +138,7 @@
       ${n >= 3 ? `<button role="menuitem" data-a="truco">Haz un truco</button>` : ""}
       <button role="menuitem" data-a="dormir">${dormida ? "Despierta" : "Duerme un rato"}</button><hr>
       <h4>Personaje</h4><div class="rcm-f">${pers.map(([v, t]) => `<button role="menuitemradio" aria-checked="${v === m.personaje}" data-p="${esc(v)}" data-no-traducir>${esc(t)}</button>`).join("")}</div>
+      <h4>Dibujo</h4><div class="rcm-f">${ESTILOS.map(([v, t]) => `<button role="menuitemradio" aria-checked="${v === (root.RexAjustes?.v?.["masc.estilo"] || "hd")}" data-e="${v}">${t}</button>`).join("")}</div>
       <h4>Gorro</h4><div class="rcm-f"><button role="menuitemradio" aria-checked="${!g}" data-g="">Ninguno</button>${[...Object.keys(GORROS), "mio"].map(k => [k, gorro(k)]).map(([k, x]) => libre(k) ? `<button role="menuitemradio" aria-checked="${g === k}" data-g="${k}">${x[0]}</button>` : x?.[1] ? `<button disabled>🔒 Nivel ${x[1]}</button>` : "").join("")}</div><hr>
       <button role="menuitem" data-a="esconder">Esconder la mascota</button>`;
     document.body.append(menu);
@@ -148,6 +150,7 @@
       const d = b.dataset; cerrar();
       if ("g" in d) ponerGorro(d.g);
       else if (d.a === "casita") root.ir("casita");
+      else if (d.e) o.ajustar({ "masc.estilo": d.e });
       else if (d.p) o.ajustar({ "masc.personaje": d.p });
       else if (d.a === "jugar") root.jugar(u.id);
       else if (d.a === "traducir") root.ir("traducir");

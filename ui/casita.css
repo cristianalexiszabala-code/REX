@@ -107,3 +107,4 @@ body.en-casita .rexm-capa { visibility: hidden; }
 .cas-pil b { margin-left: 5px; } .cas-guia { margin: 0 2px 14px; text-shadow: 0 1px 6px rgba(0, 0, 0, .7); } #casita .tarjeta > .ayuda + .cas-chips, .cas-dias + small, .cas-dias + p { margin-top: 10px; }
 .cas-abre .abierta { margin-top: -114px; }
 [data-theme="suave"]:has(#fondo:not([style*="none"])) #casita :is(.cas-quien > b, .cas-nota, .cas-guia) { color: #f6f0fa; text-shadow: 0 1px 6px #0008; }
+.cas-estilo { display: inline-flex; padding: 3px; border-radius: 99px; background: var(--panel-solid); border: 1px solid var(--line); } .cas-estilo button { font: inherit; font-size: 13px; color: inherit; background: none; border: 0; border-radius: 99px; padding: 5px 12px; cursor: pointer; } .cas-estilo [aria-pressed="true"] { background: var(--accent); color: var(--on-accent, #fff); }

@@ -373,7 +373,7 @@ async function iniciar(op) {
   function dialogoPin(titulo, sub) {
     return new Promise(resolve => {
       const c = capa();
-      const casillas = [0, 1, 2, 3].map(i => h('input', { inputmode: 'numeric', maxlength: 1, 'aria-label': 'Dígito ' + (i + 1), autocomplete: 'off', type: 'password' }));
+      const casillas = Array.from({ length: 4 + PREG.length }, (_, i) => i).map(i => h('input', { inputmode: 'numeric', maxlength: 1, 'aria-label': 'Dígito ' + (i + 1), autocomplete: 'off', type: 'password' }));
       const err = h('div', { class: 'rxp-err', role: 'alert' });
       const card = h('div', { class: 'rxp-vidrio rxp-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': titulo, style: 'width:min(420px,100%);text-align:center' },
         h('h1', { style: 'font-size:28px' }, titulo), h('p', null, sub), h('div', { class: 'rxp-pin' }, casillas), err,
@@ -419,6 +419,7 @@ async function iniciar(op) {
     return new Promise(resolve => {
       const c = capa();
       let paso = 0;
+      const PREG = root.RexPreguntas?.PASOS || [], elegido = root.RexPreguntas?.inicial(); // mascota, 2D o pixel art y gustos: rex-preguntas.js
       const p = perfilNuevo('');
       p.prefs.fondo = o.fondoInicial;
       const card = h('div', { class: 'rxp-vidrio rxp-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Crear perfil' });
@@ -452,14 +453,16 @@ async function iniciar(op) {
               onclick: () => { p.prefs.fondo = f.id; if (F) F.cambiar(f.id); dibuja(); }
             }, h('span', { class: 'rxp-dot', style: `--a:${(ACENTO[f.id] || ACENTO.agujero)[0]};--b:${(ACENTO[f.id] || ACENTO.agujero)[1]}` }), f.nombre))),
             h('div', { class: 'rxp-fila', style: 'margin-top:26px' }, h('button', { class: 'rxp-btn', onclick: () => { paso = 3; dibuja(); } }, 'Continuar'), h('button', { class: 'rxp-btn2', onclick: () => { paso = 1; dibuja(); } }, 'Atrás')));
+        } else if (paso < 3 + PREG.length) {
+          root.RexPreguntas.pintarPaso(card, PREG[paso - 3], elegido, dibuja, [h('button', { class: 'rxp-btn', onclick: () => { paso++; dibuja(); } }, 'Continuar'), h('button', { class: 'rxp-btn2', onclick: () => { paso--; dibuja(); } }, 'Atrás')], [...card.childNodes]);
         } else {
           const sw = h('input', { type: 'checkbox', checked: p.prefs.voz.activa, onchange: e => { p.prefs.voz.activa = e.target.checked; } });
           card.append(h('h1', null, 'Voz de bienvenida'), h('p', null, 'REX puede decir tu nombre en voz alta al abrir. Usa las voces en español de Windows, sin internet.'),
             h('label', { class: 'rxp-sw' }, sw, 'Saludarme con voz'),
             h('div', { class: 'rxp-fila', style: 'margin-top:14px' }, h('button', { class: 'rxp-btn2', onclick: () => { const P = habla(p); Voz.decir(P ? `${P.p[0]} ${p.nombre.trim()}. ${P.p[2] || P.p[1]}` : `${SALUDOS[p.saludo]}, ${p.nombre.trim()}.`, Object.assign(vozDe(p), { activa: true }), o.motorVoz); } }, 'Probar la voz')),
             h('div', { class: 'rxp-fila', style: 'margin-top:26px' },
-              h('button', { class: 'rxp-btn', onclick: async () => { p.nombre = p.nombre.trim(); datos.perfiles.push(p); datos.ultimo = p.id; await guardar(); await cerrar(c); resolve(p); } }, 'Empezar'),
-              h('button', { class: 'rxp-btn2', onclick: () => { paso = 2; dibuja(); } }, 'Atrás')));
+              h('button', { class: 'rxp-btn', onclick: async () => { p.nombre = p.nombre.trim(); if (elegido) { root.RexPreguntas.pendiente = elegido; p.prefs.sonidos = !!elegido['son.activos']; } datos.perfiles.push(p); datos.ultimo = p.id; await guardar(); await cerrar(c); resolve(p); } }, 'Empezar'),
+              h('button', { class: 'rxp-btn2', onclick: () => { paso = 2 + PREG.length; dibuja(); } }, 'Atrás')));
         }
       }
       dibuja();

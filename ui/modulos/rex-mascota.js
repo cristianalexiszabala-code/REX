@@ -1801,6 +1801,12 @@
     if (ac) { pal.a = ac; pal.A = oscurecer(ac, 0.68); }
     return { base, variantes: S.variantes, pal: Object.assign(pal, global.RexPremios?.colores(id, base)) };
   };
+  /** Muestra del dibujo pixel clásico (solo las 6 primeras). */
+  RexMascota.clasico = (id) => {
+    const S = PERSONAJES[id]; if (!S) return null; const base = S.variantes[S.porDefecto], pal = Object.assign({}, S.fijos, base, global.RexPremios?.colores(id, base));
+    if (S.kIgualO) pal.k = pal.o; const g = S.pose('quieto', 0, undefined, { rubor: 0 }), c = document.createElement('canvas'); c.width = S.W; c.height = S.H; const x = c.getContext('2d');
+    g.forEach((f, y) => { for (let i = 0; i < S.W; i++) if (f[i]) { x.fillStyle = pal[f[i]] || '#f0f'; x.fillRect(i, y, 1, 1); } }); return c;
+  };
   RexMascota._sprites = { pose, poseChad, posePanico, poseSandio, poseChibi, poseChica, particula, PERSONAJES, PELAJES, FIJOS };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = RexMascota;

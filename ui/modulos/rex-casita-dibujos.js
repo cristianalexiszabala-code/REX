@@ -238,7 +238,10 @@
   const huella = (x, y, k, e = 1) => { lunar(x, y, 2.4 * e, k, 2 * e); for (const [d, a] of [[-2.9, -2.4], [-1, -3.8], [1, -3.8], [2.9, -2.4]]) lunar(x + d * e, y + a * e, .95 * e, k, 1.15 * e); };
 
   /* ---------- entrada ---------- */
-  const lienzo = (w, h, k, fn) => { const c = document.createElement("canvas"); c.width = Math.ceil(w * k); c.height = Math.ceil(h * k); const g = c.getContext("2d"); g.scale(k, k); B.lienzo(g, {}, () => fn(g)); return c; };
+  // En pixel art cada pixel ocupa unos 2 de pantalla, igual que la mascota.
+  const lienzo = (w, h, k, fn) => {
+    if (root.RexCasitaDibujos.pixel) { const c = HD.pixelar(w, h, Math.max(.8, Math.min(1.5, k / Math.min(2, root.devicePixelRatio || 1) / 1.6)), g => { B.lienzo(g, {}, () => fn(g)); }); c.style.imageRendering = "pixelated"; return c; }
+    const c = document.createElement("canvas"); c.width = Math.ceil(w * k); c.height = Math.ceil(h * k); const g = c.getContext("2d"); g.scale(k, k); B.lienzo(g, {}, () => fn(g)); return c; };
   function retrato(k, paleta, g) { // cuadro con la cara de su dueña
     caja(-13, -14, 26, 28, "#ffcf5a", 1.6); const p = rr(-10.4, -11.4, 20.8, 22.8, .8); pinta(p, PROPIO[k].f, { s: 0, b: 0 }); const F = HD.FICHAS[k];
     g.save(); g.clip(p); lunar(0, 4, 11, "rgba(255,255,255,.35)"); if (F) { // la coronilla queda siempre a la misma altura del cuadro
@@ -260,7 +263,7 @@
     const o = objeto(id, paleta); if (!o) return null; const m = 6, w = o.w + m * 2, h = o.h + m * 2, d = o.donde || donde, y = d === "piso" ? m + o.h : h / 2;
     const c = lienzo(w, h, e, g => { g.translate(w / 2, y); o.f(g); }); return { c, w, h, pie: y, donde: d };
   }
-  root.RexCasitaDibujos = { W, H, PISO, PROPIO, objeto, dibujo, lienzo, cuarto, fachada, huevo, cajaPremio, huella, COL_CAJA,
+  root.RexCasitaDibujos = { pixel: false, W, H, PISO, PROPIO, objeto, dibujo, lienzo, cuarto, fachada, huevo, cajaPremio, huella, COL_CAJA,
     papel: id => TIPOS_PAPEL[id], muestra: (id, e) => lienzo(48, 48, e, g => { g.beginPath(); g.roundRect(3, 3, 42, 42, 6); g.clip(); if (id.startsWith("p.")) { g.scale(.6, .6); pared(TIPOS_PAPEL[id]); } else { g.scale(.95, .95); g.translate(-60, -PISO + 2); suelo(TIPOS_SUELO[id]); } }),
     jefe: (id, t, k) => HD.pixelar(48, 48, k, g => B.lienzo(g, {}, () => JEFE[id](t))) };
 })(window);
