@@ -52,7 +52,7 @@ A.ko = {
   "av.cache": ["REX 정리", "REX가 차지하는 용량을 보고 지울 것을 고르세요.", null, "보기"],
   "jg.portadaPropia": ["게임에 내 이미지 쓰기", "", null, null, "<p class=\"rxa-nota\">라이브러리에서 게임을 열고 “Cambiar portada”를 눌러 원하는 이미지를 넣으세요.</p>"],
   "masc.activa": ["마스코트 표시"], "masc.personaje": ["캐릭터", "", ["Mochi (고양이)", "Rexi", "Nubi", "Chad", "패닉", "수박"]], "masc.tamano": ["크기"], "masc.consejos": ["팁 간격"], "masc.fisica": ["끌 때 물리 효과"],
-  "at.paleta": ["명령 검색"], "at.modMenu": ["게임 안에서 모드 메뉴 열기"], "at.ajustes": ["설정 열기"], "at.perfil": ["프로필 바꾸기"], "at.captura": ["화면의 글자 번역"],
+  "at.paleta": ["명령 검색"], "at.modMenu": ["게임 안에서 모드 메뉴 열기"], "at.fondo": ["배경만 보기"], "at.ajustes": ["설정 열기"], "at.perfil": ["프로필 바꾸기"], "at.captura": ["화면의 글자 번역"],
   "acc.daltonismo": ["색각 보조", "", ["끔", "적색약", "녹색약", "청색약", "회색조"]], "acc.cursor": ["커서 크기", "", ["보통", "크게", "아주 크게"]],
   "acc.foco": ["선택한 항목 강하게 표시", "키보드나 컨트롤러를 쓸 때 편해요."], "acc.subtitulos": ["REX가 말할 때 자막"], "acc.enlaces": ["링크에 밑줄"], "acc.tooltips": ["도움말 표시 전 대기"], "acc.mando": ["게임패드로 REX 사용", "십자키로 이동, A 확인, B 뒤로, LB/RB로 화면 전환."],
   "dt.exportar": ["설정 내보내기", "설정을 파일로 저장해 다른 PC로 옮겨요.", null, "내보내기"], "dt.importar": ["설정 가져오기", "", null, "가져오기…"], "dt.restablecer": ["모든 설정 초기화", "프로필, 게임, 번역은 지워지지 않아요.", null, "초기화…"],

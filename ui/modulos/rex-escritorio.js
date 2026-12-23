@@ -12,7 +12,7 @@
 
   /* ---------- atajos ---------- */
   const combo = e => [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.key.length === 1 ? e.key.toUpperCase() : e.key].filter(Boolean).join("+");
-  const DEF = { "at.paleta": "Ctrl+K", "at.ajustes": "Ctrl+,", "at.perfil": "Ctrl+Shift+P" };
+  const DEF = { "at.paleta": "Ctrl+K", "at.ajustes": "Ctrl+,", "at.perfil": "Ctrl+Shift+P", "at.fondo": "F9" };
   // ¿Esta tecla es el atajo «k»? (lo usan app.js e integracion.js en vez de la tecla fija)
   const es = (e, k) => combo(e) === (v[k] || DEF[k]);
   addEventListener("keydown", e => {
@@ -190,5 +190,5 @@
     // El interruptor muestra lo que de verdad hay en el sistema (pudo cambiarse fuera de REX).
     if (T) try { const real = await inv("inicio_sistema", { activar: null, oculto: null }); if (real !== !!v["av.inicioWindows"]) root.RexAjustes?.v && (root.RexAjustes.v["av.inicioWindows"] = real); } catch (x) {}
   }
-  root.RexEscritorio = { iniciar, cambio, es, combo, fpsPermiso };
+  root.RexEscritorio = { tecla: k => v[k] || DEF[k], iniciar, cambio, es, combo, fpsPermiso };
 })(window);

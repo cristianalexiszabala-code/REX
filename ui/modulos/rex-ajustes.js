@@ -124,6 +124,7 @@ const A = [
   { k: 'at.paleta', c: 'atajos', t: 'tecla', e: 'Buscar comandos', def: 'Ctrl+K' },
   { k: 'at.modMenu', c: 'atajos', t: 'tecla', e: 'Abrir mod menu en el juego', def: 'Insert' },
   { k: 'at.ajustes', c: 'atajos', t: 'tecla', e: 'Abrir ajustes', def: 'Ctrl+,' },
+  { k: 'at.fondo', c: 'atajos', t: 'tecla', e: 'Ver solo el fondo', def: 'F9' },
   { k: 'at.perfil', c: 'atajos', t: 'tecla', e: 'Cambiar de perfil', def: 'Ctrl+Shift+P' },
   // datos
   { k: 'ini.preguntas', c: 'apariencia', t: 'boton', e: 'Preguntas del inicio', d: 'Mascota, 2D o pixel art, diseño, idioma de tus juegos y sonidos, de una vez.', txt: 'Hacer las preguntas', accion: 'preguntas' },
