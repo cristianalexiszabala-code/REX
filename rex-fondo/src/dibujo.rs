@@ -50,7 +50,7 @@ fn formato(dc: HDC) -> bool {
     }
 }
 
-/// Deja lista una ventana para recibir el dibujo. Devuelve su DC (la clase usa CS_OWNDC).
+/// Deja lista una ventana para recibir el dibujo. Devuelve su DC, que se guarda mientras viva la ventana.
 pub fn preparar(h: HWND) -> Option<HDC> {
     let dc = unsafe { GetDC(h) };
     (!dc.is_null() && formato(dc)).then_some(dc)

@@ -191,11 +191,11 @@ fn icono(h: HWND, que: u32) {
     }
 }
 
-fn clase(nombre: &str, f: WNDPROC) {
+fn clase(nombre: &str, f: WNDPROC, estilo: WNDCLASS_STYLES) {
     let n = w(nombre);
     unsafe {
         let c = WNDCLASSW {
-            style: CS_OWNDC, lpfnWndProc: f, cbClsExtra: 0, cbWndExtra: 0, hInstance: GetModuleHandleW(null()),
+            style: estilo, lpfnWndProc: f, cbClsExtra: 0, cbWndExtra: 0, hInstance: GetModuleHandleW(null()),
             hIcon: null_mut(), hCursor: LoadCursorW(null_mut(), IDC_ARROW), hbrBackground: null_mut(),
             lpszMenuName: null(), lpszClassName: n.as_ptr(),
         };
@@ -326,8 +326,8 @@ pub fn poner(carpeta: &Path) -> Result<(), String> {
     parar(); // el anterior, si había
     let _ = std::fs::remove_file(carpeta.join("error.txt"));
     aflojar();
-    clase(CLASE_CONTROL, Some(control));
-    clase(CLASE_FONDO, Some(lamina));
+    clase(CLASE_CONTROL, Some(control), CS_OWNDC);
+    clase(CLASE_FONDO, Some(lamina), 0); // con CS_OWNDC no se vería: Windows no lo admite junto a WS_EX_LAYERED
     let ctl = unsafe {
         CreateWindowExW(WS_EX_TOOLWINDOW, w(CLASE_CONTROL).as_ptr(), w("REX fondo").as_ptr(), WS_POPUP, 0, 0, 1, 1,
             null_mut(), null_mut(), GetModuleHandleW(null()), null())
