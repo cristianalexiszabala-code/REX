@@ -651,7 +651,7 @@
       app.avisar = (t, op) => { if (!window.RexVivos?.guardarAviso(() => avisar(t, { ...op, voz: false }))) avisar(t, op); };
       app.registrar = (...a) => { if (aj("dt.estadisticas", true)) return registrar(...a).then(() => window.RexCompanero?.revisarNivel()); }; }
     await iniciarAjustes();
-    window.RexPremios?.conectar({ perfil: () => app.perfil, guardar: app.guardar, revisarLogros: app.revisarLogros, mochi: () => (PREF.mascota ? mochi : null), personaje: () => PREF.mascotaTipo || "gato",
+    window.RexPremios?.conectar({ perfil: () => app.perfil, guardar: app.guardar, revisarLogros: app.revisarLogros, mochi: () => (PREF.mascota ? mochi : null), personaje: () => PREF.mascotaTipo || "gato", ponerPersonaje: k => alCambiarAjuste("masc.personaje", k),
       ajustar: x => window.RexAjustar(x), avisar: (t, d) => { if (!window.RexVivos?.guardarAviso(() => aviso(`🎁 ${t}${d ? ": " + d : ""}`))) aviso(`🎁 ${t}${d ? ": " + d : ""}`); } });
     window.RexCompanero?.perfil();
     if (window.RexVivos) {

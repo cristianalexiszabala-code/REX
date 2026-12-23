@@ -303,7 +303,10 @@
   /** Al entrar o cambiar de perfil. */
   function entrar() {
     if (!estado()) return; sincronizar(); cromos();
-    if (!tieneMascota(personaje())) con?.ajustar?.({ "masc.personaje": "gato" }); // otro perfil no la ha ganado
+    if (!tieneMascota(personaje())) { // otro perfil no la ha ganado: sale la que este perfil tenía elegida
+      const suya = root.RexAjustes?.v?.["masc.personaje"], k = suya && tieneMascota(suya) ? suya : "gato";
+      con?.ajustar?.({ "masc.personaje": k }); con?.ponerPersonaje?.(k); // el ajuste puede ser ya ese y no avisar
+    }
     con?.mochi?.()?.actualizarTema(); cambio();
   }
   function conectar(op) { con = op; entrar(); }
