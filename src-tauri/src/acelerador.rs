@@ -645,7 +645,10 @@ async fn lanzar(
         if inicio.elapsed() < Duration::from_secs(30) {
             let propio = hijo.id();
             let mut real = None;
-            for _ in 0..30 {
+            // Si duró poco (lanzador, Steam con DRM), hasta 1 minuto; si ya llevaba un rato, lo
+            // más seguro es que lo cerraste tú: 10 s, para poder volver a abrirlo enseguida.
+            let vueltas = if inicio.elapsed() < Duration::from_secs(8) { 30 } else { 5 };
+            for _ in 0..vueltas {
                 real = pid_en_carpeta(&carpeta, propio);
                 if real.is_some() {
                     break;
