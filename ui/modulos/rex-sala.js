@@ -28,7 +28,7 @@
   }
   // Premio como mucho una vez al día por actividad. Sin la casita instalada no pasa nada.
   function premio(cual, huellas, motivo) {
-    root.RexPremios?.evento?.(cual, 1);
+    root.RexPremios?.evento?.(cual, 1); evento("actividad", { cual });
     const p = leer("premios", {}), hoy = dia();
     if (p[cual] === hoy) return;
     p[cual] = hoy; poner("premios", p);
@@ -106,6 +106,10 @@
     $("[data-volver]", c).onclick = () => { pintar(); $(`[data-act="${id}"]`)?.focus(); };
     $(".contenido").scrollTop = 0; a.montar($(".rs-act-cuerpo", c), dato);
   }
+
+  // Al irse a otra página se apaga la actividad (relojes, teclas); al volver sale la portada.
+  if ($("#pag-sala")) new MutationObserver(() => { if (dentro && !$("#pag-sala").classList.contains("visible")) { const a = dentro; dentro = null; a.salir?.(); } }).observe($("#pag-sala"), { attributes: true, attributeFilter: ["class"] });
+  const repintar = id => { if (dentro?.id === id) abrir(id); }; // si se está viendo, se vuelve a montar
 
   /* ---------- 1. ruleta ---------- */
   const viejo = j => !j.ultima_vez || Date.now() / 1000 - j.ultima_vez > 30 * 86400;
@@ -231,7 +235,7 @@
         this.salir();
         el.innerHTML = `<div class="tarjeta rs-final"><h2>${titulo}</h2>${cara(j, "grande")}<h3 data-no-traducir>${esc(j.nombre)}</h3><div class="botones rs-centro"><button class="boton" data-j>▶ Jugar</button><button class="boton sec" data-p>Ponerlo en mi plan</button><button class="boton sec" data-o>Otra vez</button></div></div>`;
         $("[data-j]", el).onclick = () => root.jugar(j.id); $("[data-p]", el).onclick = () => alPlan(j); $("[data-o]", el).onclick = inicio;
-        root.RexVivos?.confeti(); premio("duelo", 5, "Escogiste a qué jugar");
+        root.RexVivos?.confeti(); premio("elegir", 5, "Escogiste a qué jugar");
       };
       function torneo() {
         const n = juegos().length >= 16 ? 16 : juegos().length >= 8 ? 8 : juegos().length >= 4 ? 4 : 2;
@@ -378,5 +382,5 @@
     if (que === "juego-cerrado" && d.juego && d.minutos >= 3 && !leer("sinPregunta", false)) preguntarDiario(d.juego, d.minutos);
   }
 
-  root.RexSala = { sumar, pintar, abrir, evento, leer, poner, premio, alPlan, siguiente, u: { $, $$, esc, tr, inv, juegos, juego, cara, pocos, escoger, chips, horas, dia, mezclar, imagen, dibujarPortada, guardarImagen, flotante, sinAnim, lengua } };
+  root.RexSala = { sumar, pintar, abrir, repintar, evento, leer, poner, premio, alPlan, siguiente, u: { $, $$, esc, tr, inv, juegos, juego, cara, pocos, escoger, chips, horas, dia, mezclar, imagen, dibujarPortada, guardarImagen, flotante, sinAnim, lengua } };
 })(window);

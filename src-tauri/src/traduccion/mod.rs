@@ -9,6 +9,7 @@ pub mod alicesoft;
 pub mod alicesoft_fuente;
 pub mod calidad;
 pub mod filtro;
+pub mod gustos;
 pub mod kag;
 pub mod lotes;
 pub mod memoria;

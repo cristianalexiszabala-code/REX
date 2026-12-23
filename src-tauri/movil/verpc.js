@@ -46,7 +46,8 @@
       <p class="ayuda">${d.visto ? "" : "La primera vez Moonlight muestra una lista: toca <b>Desktop</b>. Después REX entra directo. "}Mejor con Wi-Fi de 5 GHz y el PC por cable.</p>
       <button class="b primario ancho" data-a="ver">▶ Jugar (mando o tocar la pantalla)</button>
       ${ANDROID ? '<button class="b ancho" data-a="botones">🎮 Jugar con botones en la pantalla</button>' : ""}
-      <button class="b ancho" data-a="comprobar">🩺 ¿No se ve? Comprobar y arreglar</button>`, a => a === "comprobar" ? comprobar() : empezar(j, a === "botones"));
+      <button class="b ancho" data-a="comprobar">🩺 ¿No se ve? Comprobar y arreglar</button>
+      <button class="b ancho" data-a="wifi">📶 Medir mi Wi-Fi</button>`, a => a === "wifi" ? medirWifi() : a === "comprobar" ? comprobar() : empezar(j, a === "botones"));
   }
 
   /* ---------------- asistente: solo el paso que falta ---------------- */
@@ -122,6 +123,7 @@
     const v = ventana(async (a, b) => {
       if (a === "otra") return revisarTodo();
       if (a === "jugar") { v.d.close(); return jugar(); }
+      if (a === "wifi") { v.d.close(); return medirWifi(); }
       if (a === "emparejar") { v.d.close(); return R.mostrarConectar(); }
       if (a === "moonlight") return R.abrirMoonlight();
       if (a === "olvidar") { anotar({ emparejado: false, visto: false }); v.d.close(); return jugar(); }
@@ -139,7 +141,7 @@
     const boton = (a, t) => `<button class="b" data-a="${a}">${t}</button>`;
     const pinta = () => v.pinta(`<h2>🩺 Comprobar y arreglar</h2><p class="ayuda">${esc(R.pc()?.nombre || "PC")} · ${esc((R.pc()?.base || "").replace("http://", ""))}</p>
       ${filas.map(f => `<div class="revisa"><span>${f.ok === true ? "✅" : f.ok === false ? "❌" : "⚠️"}</span><div><b>${f.t}</b>${f.d ? `<p class="ayuda">${f.d}</p>` : ""}${f.b || ""}</div></div>`).join("")}
-      ${fin ? `<div class="dos">${boton("otra", "↻ Probar otra vez")}${filas.some(f => f.ok === false) ? "" : boton("jugar", "📺 Jugar aquí")}</div>` : '<p class="ayuda">Comprobando…</p>'}`);
+      ${fin ? `<div class="dos">${boton("otra", "↻ Probar otra vez")}${filas.some(f => f.ok === false) ? "" : boton("jugar", "📺 Jugar aquí")}</div>${boton("wifi", "📶 Medir mi Wi-Fi")}` : '<p class="ayuda">Comprobando…</p>'}`);
     const fila = (ok, t, d, b) => { filas.push({ ok, t, d: ok === true ? "" : d, b: ok === true ? "" : b }); pinta(); return ok; };
     const vivo = () => R.pedir("/api/hola", undefined, { tiempo: 3000 }).catch(() => null);
     const camino = () => TAURI ? inv("camino_al_pc", { host: new URL(R.pc().base).hostname }).catch(() => null) : Promise.resolve(null);
@@ -177,5 +179,39 @@
     }
     revisarTodo();
   }
-  window.REX_VER = { jugar, comprobar, revisar };
+  /* ---------------- ¿qué calidad aguanta el Wi-Fi? ---------------- */
+  // Lo que pide Moonlight según la calidad. Se cuenta con la mitad de lo medido: el Wi-Fi sube y baja.
+  const NIVELES = [["720p a 30 FPS", 5], ["720p a 60 FPS", 10], ["1080p a 60 FPS", 20], ["1440p a 60 FPS", 40]];
+  function consejo({ mbps, temblor, perdidos }) {
+    let n = NIVELES.length - 1; while (n >= 0 && mbps / 2 < NIVELES[n][1]) n--;
+    const salta = temblor > 15 || perdidos > 1;
+    return { n: salta ? n - 1 : n, salta };
+  }
+  async function medirWifi() {
+    if (!R.hayPC()) return R.mostrarConectar();
+    const corte = new AbortController(), v = ventana(a => { v.d.close(); a === "otra" ? medirWifi() : jugar(); });
+    v.d.addEventListener("close", () => corte.abort());
+    const pinta = (p, t) => v.pinta(`<h2>📶 Medir mi Wi-Fi</h2><p>${t}</p><progress max="100" value="${p}" style="width:100%"></progress><p class="ayuda">Ponte donde sueles jugar. Son unos 8 segundos.</p>`);
+    try {
+      const ms = []; let perdidos = 0;
+      for (let i = 0; i < 20 && v.abierta(); i++) { pinta(i * 2, "Midiendo cuánto tarda en contestar…"); const t = performance.now(); try { await R.pedir("/api/hola", undefined, { tiempo: 1500 }); ms.push(performance.now() - t); } catch { if (++perdidos > 4) throw "El PC no contesta bien. Usa «Comprobar y arreglar»."; } }
+      if (!v.abierta()) return;
+      const orden = [...ms].sort((a, b) => a - b), medio = orden[orden.length >> 1], temblor = ms.slice(1).reduce((a, x, i) => a + Math.abs(x - ms[i]), 0) / Math.max(1, ms.length - 1);
+      const r = await fetch(R.pc().base + "/api/medir", { headers: { Authorization: "Bearer " + R.pc().llave }, signal: corte.signal, cache: "no-store" });
+      if (r.status === 404) throw "El REX de tu PC es más viejo y no sabe medir. Actualízalo.";
+      if (!r.ok || !r.body) throw "El PC no dejó hacer la prueba. Empareja otra vez.";
+      const lee = r.body.getReader(), t0 = performance.now(); let total = 0, desde = 0, ya = 0;
+      for (;;) {
+        const { done, value } = await lee.read(); const t = performance.now() - t0; if (done) break;
+        if (t < 800) desde = t; else ya += value.length; // el primer tramo no cuenta: la conexión todavía está acelerando
+        total += value.length; pinta(40 + Math.min(58, t / 5000 * 58), "Midiendo la velocidad…"); if (t > 5000) break;
+      }
+      const dura = performance.now() - t0; lee.cancel().catch(() => {});
+      const mbps = ya > 0 && dura - desde > 300 ? ya * 8 / (dura - desde) / 1000 : total * 8 / dura / 1000, d = { mbps, ms: medio, temblor, perdidos }, c = consejo(d);
+      invoke("wifi_medido", d).catch(() => {});
+      v.pinta(`<h2>📶 Tu Wi-Fi</h2><div class="revisa"><span>${c.n >= 2 ? "✅" : c.n >= 0 ? "⚠️" : "❌"}</span><div><b>${Math.round(mbps)} Mbps, ${Math.round(medio)} ms</b><p class="ayuda">${c.n < 0 ? "Está muy justo para jugar lo del PC." : `En Moonlight pon <b>${NIVELES[c.n][0]}</b> y <b>${NIVELES[c.n][1]} Mbps</b>.`}${c.salta ? " La señal va a saltos, por eso te digo un escalón más bajo." : ""}</p></div></div>
+        <p class="ayuda">${c.n >= 3 ? "Va sobrado." : "Para mejorar: acércate al router, usa el Wi-Fi de 5 GHz y conecta el PC por cable."} En Moonlight se cambia en la rueda de Ajustes, arriba.</p><div class="dos"><button class="b" data-a="otra">↻ Medir otra vez</button><button class="b primario" data-a="jugar">📺 Jugar aquí</button></div>`);
+    } catch (e) { if (v.abierta()) { v.d.close(); aviso(String(e?.message || e), true); } }
+  }
+  window.REX_VER = { medirWifi, consejo, jugar, comprobar, revisar };
 })();

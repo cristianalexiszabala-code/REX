@@ -14,6 +14,9 @@ pub struct Limite {
     pub hasta: Option<u64>,
     /// Cada cuántos minutos proponer un descanso. 0 = no.
     pub descanso: u64,
+    /// Qué decir al llegar la hora (el turno de un maratón). None = lo de siempre.
+    #[serde(default)]
+    pub texto: Option<String>,
 }
 
 #[derive(Default)]
@@ -42,7 +45,7 @@ impl Estado {
             if ahora >= h {
                 if ahora - self.ultimo >= 10 * MIN {
                     self.ultimo = ahora;
-                    return Some(("hora", "Ya es hora de parar. Guarda tu partida.".into()));
+                    return Some(("hora", self.cfg.texto.clone().unwrap_or_else(|| "Ya es hora de parar. Guarda tu partida.".into())));
                 }
                 return None;
             }
@@ -75,7 +78,7 @@ mod pruebas {
     #[test]
     fn avisa_una_vez_cada_cosa() {
         let t0 = 1_000_000_000;
-        let mut e = Estado { cfg: Limite { hasta: Some(t0 + 90 * MIN), descanso: 45 }, desde: t0, ..Default::default() };
+        let mut e = Estado { cfg: Limite { hasta: Some(t0 + 90 * MIN), descanso: 45, texto: None }, desde: t0, ..Default::default() };
         let mut dichos = Vec::new();
         for m in 0..=105 {
             if let Some((t, _)) = e.toca(t0 + m * MIN) {

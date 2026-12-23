@@ -234,7 +234,9 @@
   let abiertoDesde = 0;
   function ponerLimite() {
     if (!T) return; const g = { ...LIM, ...S.leer("limite", {}) };
-    inv("limite_poner", { cfg: g.on && jugando.size ? { hasta: cuandoParar(g, new Date(), hoyJugado(), abiertoDesde || Date.now()), descanso: +g.descanso || 0 } : null }).catch(e => console.warn("límite", e));
+    let c = g.on ? { hasta: cuandoParar(g, new Date(), hoyJugado(), abiertoDesde || Date.now()), descanso: +g.descanso || 0 } : null;
+    const m = S.turno?.(); if (m && (!c?.hasta || m.hasta < c.hasta)) c = { descanso: c?.descanso || 0, ...m }; // el turno del maratón
+    inv("limite_poner", { cfg: jugando.size ? c : null }).catch(e => console.warn("límite", e));
   }
 
   /* ---------- espacio ---------- */
@@ -311,5 +313,5 @@
   oir("limite-aviso", p => { root.aviso(p.texto, "var(--warn)"); root.RexVivos?.avisoWindows?.(p.texto); });
   oir("espacio-avance", ([i, n]) => { const c = $("#rh-espacio .rh-c"), p = c && $("[data-av]", c); if (p) { p.textContent = `${tr("Midiendo")} ${i} / ${n}`; $(".barra i", c).style.width = `${i / n * 100}%`; } });
   root.RexLateral?.pestana({ pag: "herramientas", nombre: "Herramientas" });
-  root.RexHerramientas = { pintar, montarPC, limite: () => $("#rh-limite") && limite(), cuandoParar, veredicto };
+  root.RexHerramientas = { pintar, montarPC, ponerLimite, limite: () => $("#rh-limite") && limite(), cuandoParar, veredicto };
 })(window);

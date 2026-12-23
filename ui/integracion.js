@@ -20,6 +20,7 @@
 
   /* ---------- fondos ---------- */
   let fondo = null, medio = null, app = null, mochi = null;
+  window.REX_MASCOTA = () => mochi; // la usa el juego «Atrapa palabras»
   const idFondo = () => (PREF.escena === "estilo" ? PREF.tema : PREF.escena);
   function quitarMedio() { if (medio) { medio.remove(); medio = null; } }
   async function ponerPropio(archivo) {
