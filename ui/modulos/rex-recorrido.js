@@ -9,9 +9,11 @@
     { pag: "biblioteca", icono: "🎮", t: "Empieza por tus juegos", d: "Agrega la carpeta de un juego y REX te dice con qué está hecho y qué puedes hacer con él. Cada juego tiene su propia página." },
     { pag: "biblioteca", icono: "🌎", t: "Traduce tus juegos", d: "Abre un juego y entra en Traducir. Funciona en tu PC sin internet o en la nube, y ves cada frase mientras se traduce. Los archivos originales quedan guardados." },
     { pag: "biblioteca", icono: "⚡", t: "Trucos y partidas", d: "En la página de cada juego puedes cambiar dinero, objetos o niveles de tus partidas. REX siempre hace una copia antes." },
+    { pag: "biblioteca", icono: "🧩", t: "Mods y herramientas", d: "En la página de cada juego puedes poner mods, apagarlos y volver al original. En Herramientas ves por qué un juego no abre." },
     { pag: "celular", icono: "📱", t: "Tus juegos en el celular", d: "Pasa juegos y partidas del PC al celular y del celular al PC, o juega en el celular lo que corre en tu PC.", boton: ["Conectar mi celular", () => root.RexTutorial?.abrir({ desde: "pc" })] },
     { pag: "emuladores", icono: "🤖", t: "Android y consolas en tu PC", d: "Abre juegos de Android en el PC, o los que ya tienes en tu celular. Aquí también están los emuladores de consolas.", boton: ["Ver juegos de Android", () => root.ir("emuladores")] },
     { pag: "monitor", icono: "🚀", t: "Que tu PC rinda más", d: "Mira cuánto usa tu PC y déjalo listo para jugar con un botón. Todo se puede deshacer." },
+    { pag: "sala", icono: "🎲", t: "¿No sabes qué jugar?", d: "La Sala elige por ti con una ruleta y tiene retos, un torneo de portadas y un diario de lo que juegas." },
     { pag: "casita", icono: "🏠", t: "Tu mascota tiene casa", d: "Juega, traduce y cumple misiones para ganar cajas con mascotas, muebles y gorros.", boton: ["Ver mis cajas", () => root.RexCasita?.ir("cajas")] },
   ];
   const CSS = `

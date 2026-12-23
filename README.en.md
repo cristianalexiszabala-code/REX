@@ -37,15 +37,16 @@
 | 🎨 **Your style** | Animated backgrounds, three styles (Neon, Pop, Soft), pixel mascots and 140+ settings. |
 | 👥 **A profile per person** | Name, background, welcome voice, stats and achievements for each player. |
 
-## 🆕 What's new in v0.39
+## 🆕 What's new in v0.40
 
-- **New design:** a side menu with 7 sections and a page for every game, including your progress.
-- **Prepare this game:** backs up your save and sets up cheats, performance and translation in one go.
-- **16 high-definition mascots**, 10 of them new, with animations and hats.
-- **More performance:** PC score, estimated FPS, "Maximum power" for NVIDIA and Radeon, and upscaling with Magpie.
-- **More cheats and translation:** saves from Godot, GameMaker, Unreal and Tyrano; more text in Ren'Py and RPG Maker.
-- **PC ↔ phone:** send games and saves both ways.
-- **Phone:** Android games, PC Unity games through GameNative (experimental) and a report when a game won't load.
+- **Mascot house:** every mascot has its own home, plus 8 new mascots, boxes you earn by using REX, missions and 36 achievements.
+- **Mods for every game:** add them, sort them, switch them off and go back to the original whenever you like.
+- **Rockstar:** REX recognises its Launcher and its games.
+- **Lounge:** a wheel to pick what to play, a cover tournament, a diary and quick games.
+- **Tools for every game:** why won't it open?, named saves, split timer, Japanese mode and moving to another drive.
+- **Easier Unity cheats:** REX finds money, health and level by itself.
+- **Android games on your PC** with automatic keys and mouse.
+- **Phone:** Kirikiri visual novels and AliceSoft games, and more engines translated on the phone itself.
 
 All versions on [Releases](https://github.com/cristianalexiszabala-code/REX/releases).
 
