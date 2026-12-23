@@ -27,12 +27,14 @@ pub(super) async fn traducir_textos(
     let mut n_cfg = 0;
     let mut cfg = cfgs.first().ok_or("Falta el traductor")?;
     let prueba = control.prueba.load(Ordering::SeqCst);
-    if prueba > 0 && unicas.len() > prueba {
+    let es_prueba = prueba > 0 && unicas.len() > prueba;
+    if es_prueba {
         unicas.truncate(prueba);
         consola(format!("Traducción de prueba: solo los primeros {prueba} textos del juego. Aplica y mira cómo queda; luego «Traducir» sigue con el resto sin repetir lo hecho."));
     }
     let mut p = Progreso {
         total: unicas.len(),
+        prueba: es_prueba,
         ..Default::default()
     };
     let pendientes: Vec<String> = unicas
@@ -113,7 +115,7 @@ pub(super) async fn traducir_textos(
 
     while !cola.is_empty() {
         if control.cancelar.load(Ordering::SeqCst) {
-            p.mensaje = "Cancelado. Lo traducido ya quedó guardado en la memoria.".into();
+            p.mensaje = "Cancelado. Lo traducido ya quedó guardado en la memoria.".into(); p.cancelado = true;
             break;
         }
         while control.pausa.load(Ordering::SeqCst) && !control.cancelar.load(Ordering::SeqCst) {
@@ -211,7 +213,7 @@ pub(super) async fn traducir_textos(
             }
         };
         if control.cancelar.load(Ordering::SeqCst) {
-            p.mensaje = "Cancelado. Lo traducido ya quedó guardado en la memoria.".into();
+            p.mensaje = "Cancelado. Lo traducido ya quedó guardado en la memoria.".into(); p.cancelado = true;
             for (t, _) in lote {
                 cola.push_front((t, 0));
             }
@@ -380,7 +382,7 @@ pub(super) async fn traducir_textos(
         p.mensaje = if p.fallidas > 0 {
             format!("Terminado. {} líneas no se pudieron traducir bien y se quedan en el idioma original.", p.fallidas)
         } else {
-            "¡Traducción terminada! Revisa y pulsa «Aplicar al juego».".into()
+            if p.prueba { "¡Prueba lista! Pulsa «Aplicar al juego» y mira cómo queda.".into() } else { "¡Traducción terminada! Revisa y pulsa «Aplicar al juego».".into() }
         };
     }
     consola(p.mensaje.clone());

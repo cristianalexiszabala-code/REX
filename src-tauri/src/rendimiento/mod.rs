@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::process::Command;
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 static TABLA: LazyLock<TablaGpu> = LazyLock::new(|| TablaGpu::cargar(include_str!("../../recursos/gpus.tsv")));
 static PC: Mutex<Option<Pc>> = Mutex::new(None);
@@ -189,18 +189,20 @@ fn cliente() -> Result<reqwest::Client, String> {
 
 async fn steam(c: &reqwest::Client, appid: &str) -> Result<Guardado, String> {
     let url = format!("https://store.steampowered.com/api/appdetails?appids={appid}&l=english");
-    let v: serde_json::Value = c.get(&url).send().await.map_err(|e| format!("Sin conexión con Steam: {e}"))?.json().await.map_err(|e| e.to_string())?;
+    let v: serde_json::Value = c.get(&url).send().await.and_then(|r| r.error_for_status()).map_err(|e| format!("Sin conexión con Steam: {e}"))?.json().await.map_err(|e| e.to_string())?;
+    // Con muchas consultas seguidas Steam contesta «null»: no es que el juego no tenga datos.
+    if v[appid]["success"].is_null() { return Err("Steam no contestó".into()); }
     let d = &v[appid]["data"];
     let req = &d["pc_requirements"];
     let leer = |k: &str| req[k].as_str().and_then(|h| calculo::leer_requisito(h, &TABLA));
     Ok(Guardado { nombre: d["name"].as_str().unwrap_or("").to_string(), min: leer("minimum"), rec: leer("recommended"), t: biblioteca::ahora() })
 }
 
-/// Busca en Steam por nombre: [(appid, nombre)].
-async fn buscar_steam(c: &reqwest::Client, nombre: &str) -> Vec<(String, String)> {
-    let Ok(r) = c.get("https://store.steampowered.com/api/storesearch/").query(&[("term", nombre), ("l", "english"), ("cc", "US")]).send().await else { return vec![] };
-    let v: serde_json::Value = r.json().await.unwrap_or_default();
-    v["items"].as_array().map(|a| a.iter().filter_map(|i| Some((i["id"].as_u64()?.to_string(), i["name"].as_str()?.to_string()))).collect()).unwrap_or_default()
+/// Busca en Steam por nombre: [(appid, nombre)]. None = Steam no contestó.
+async fn buscar_steam(c: &reqwest::Client, nombre: &str) -> Option<Vec<(String, String)>> {
+    let Ok(r) = c.get("https://store.steampowered.com/api/storesearch/").query(&[("term", nombre), ("l", "english"), ("cc", "US")]).send().await else { return None };
+    let v: serde_json::Value = r.error_for_status().ok()?.json().await.ok()?;
+    v["items"].as_array().map(|a| a.iter().filter_map(|i| Some((i["id"].as_u64()?.to_string(), i["name"].as_str()?.to_string()))).collect())
 }
 
 fn simple(s: &str) -> String {
@@ -220,7 +222,7 @@ fn ligero(pc: &Equipo) -> Estimacion {
 async fn fila(app: &AppHandle, c: &reqwest::Client, cache: &mut HashMap<String, Guardado>, eq: &Equipo, id: String, nombre: String, appid: Option<String>) -> Fila {
     let mut g = None;
     if let Some(a) = &appid {
-        let vigente = cache.get(a).filter(|x| biblioteca::ahora().saturating_sub(x.t) < 30 * 86_400).cloned();
+        let vigente = cache.get(a).filter(|x| !x.nombre.is_empty() && biblioteca::ahora().saturating_sub(x.t) < 30 * 86_400).cloned();
         g = match vigente {
             Some(x) => Some(x),
             None => match steam(c, a).await {
@@ -234,6 +236,11 @@ async fn fila(app: &AppHandle, c: &reqwest::Client, cache: &mut HashMap<String, 
     Fila { id, nombre, fuente: if est.is_some() { "steam" } else { "sin_datos" }, appid, estimacion: est, minimos: g.as_ref().and_then(|x| x.min.clone()), recomendados: g.and_then(|x| x.rec) }
 }
 
+/// Cuántos juegos van, para que la espera se vea.
+fn avance(app: &AppHandle, van: usize, total: usize) {
+    let _ = app.emit("rendimiento-avance", serde_json::json!({ "van": van, "total": total }));
+}
+
 /// FPS aproximados de cada juego de la biblioteca.
 #[tauri::command]
 pub async fn rendimiento_biblioteca(app: AppHandle) -> Result<Vec<Fila>, String> {
@@ -242,7 +249,9 @@ pub async fn rendimiento_biblioteca(app: AppHandle) -> Result<Vec<Fila>, String>
     let c = cliente()?;
     let mut cache = leer_cache(&app);
     let mut out = Vec::new();
-    for j in juegos {
+    let total = juegos.len();
+    for (i, j) in juegos.into_iter().enumerate() {
+        avance(&app, i, total);
         let mut appid = j.tienda.as_deref().and_then(|t| t.strip_prefix("steam:")).map(str::to_string)
             .or(j.ficha.as_ref().filter(|f| f.tienda == "steam" && !f.id.is_empty()).map(|f| f.id.clone()));
         if appid.is_none() {
@@ -254,8 +263,19 @@ pub async fn rendimiento_biblioteca(app: AppHandle) -> Result<Vec<Fila>, String>
             continue;
         }
         if appid.is_none() {
-            // Último intento: buscarlo en Steam por su nombre exacto.
-            appid = buscar_steam(&c, &j.nombre).await.into_iter().find(|(_, n)| simple(n) == simple(&j.nombre)).map(|x| x.0);
+            // Último intento: buscarlo en Steam por su nombre exacto (y recordar la respuesta 30 días; 3 si no salió).
+            let k = format!("nombre:{}", simple(&j.nombre));
+            appid = match cache.get(&k).filter(|x| biblioteca::ahora().saturating_sub(x.t) < if x.nombre.is_empty() { 3 } else { 30 } * 86_400) {
+                Some(x) => Some(x.nombre.clone()).filter(|n| !n.is_empty()),
+                None => {
+                    let hallado = buscar_steam(&c, &j.nombre).await.map(|l| l.into_iter().find(|(_, n)| simple(n) == simple(&j.nombre)).map(|x| x.0));
+                    if let Some(h) = &hallado {
+                        cache.insert(k, Guardado { nombre: h.clone().unwrap_or_default(), t: biblioteca::ahora(), ..Default::default() });
+                        guardar_cache(&app, &cache);
+                    }
+                    hallado.flatten()
+                }
+            };
         }
         let mut f = fila(&app, &c, &mut cache, &eq, j.id, j.nombre, appid).await;
         if f.estimacion.is_none() && j.motor.as_deref().is_some_and(motor_ligero) {
@@ -274,7 +294,7 @@ pub async fn rendimiento_buscar(app: AppHandle, nombre: String) -> Result<Vec<Fi
     if nombre.len() < 2 { return Err("Escribe el nombre del juego".into()); }
     let eq = pc().await?.equipo;
     let c = cliente()?;
-    let hallados = buscar_steam(&c, nombre).await;
+    let hallados = buscar_steam(&c, nombre).await.unwrap_or_default();
     if hallados.is_empty() { return Err("No encontré ese juego en Steam (o no hay internet)".into()); }
     let mut cache = leer_cache(&app);
     let mut out = Vec::new();
@@ -298,7 +318,8 @@ pub async fn rendimiento_sugerencias(app: AppHandle) -> Result<Vec<Fila>, String
     let c = cliente()?;
     let mut cache = leer_cache(&app);
     let mut out = Vec::new();
-    for id in SUGERENCIAS {
+    for (i, id) in SUGERENCIAS.iter().enumerate() {
+        avance(&app, i, SUGERENCIAS.len());
         let f = fila(&app, &c, &mut cache, &eq, format!("steam:{id}"), String::new(), Some(id.to_string())).await;
         if f.estimacion.is_some() && !f.nombre.is_empty() { out.push(f); }
     }

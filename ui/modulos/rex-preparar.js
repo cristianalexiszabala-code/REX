@@ -122,7 +122,7 @@
     const f = EST.get(t.id)?.filas.find(x => x.o.id === "traduccion"), fin = (r, m) => { if (f) { f.hecho = r; f.mensaje = m; } repintar(t.id); };
     if (!p.total || !p.hechas || p.hechas + p.fallidas < p.total) return fin("mal", `${p.mensaje || tr("Se detuvo.")} ${tr("Lo traducido quedó guardado: sigue desde Traducir.")}`);
     if (!await RexDialogo.juegoCerrado(t.carpeta)) return fin("mal", tr("Traducido, pero sin poner en el juego. Ciérralo y pulsa «Aplicar» en Traducir."));
-    try { const m = await invoke("traduccion_aplicar", { carpeta: t.carpeta, ...t.idiomas }); aviso(m); fin("bien", m); if (trCarpeta === t.carpeta) analizarTraduccion(); }
+    try { const m = await invoke("traduccion_aplicar", { carpeta: t.carpeta, ...t.idiomas }); aviso(m); fin("bien", m); if (trCarpeta === t.carpeta) analizarTraduccion(); window.REX_EVENTO?.("traduccion-aplicada", { carpeta: t.carpeta }); }
     catch (e) { aviso(String(e), "var(--bad)"); fin("mal", String(e)); }
   }
   if (TAURI) TAURI.event.listen("traduccion-progreso", e => { if (e.payload.terminado) alTerminar(e.payload); });
@@ -206,5 +206,5 @@
     caja.querySelectorAll("[data-ir]").forEach(x => (x.onclick = () => RexLateral.abrirPestana(x.dataset.ir)));
     if (clave) caja.querySelector(clave)?.focus();
   }
-  window.RexPreparar = { sumar, pintar };
+  window.RexPreparar = { sumar, pintar, aplica: carpeta => traduciendo?.carpeta === carpeta };
 })();

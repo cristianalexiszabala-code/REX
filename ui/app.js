@@ -632,7 +632,7 @@ $("#trProbar").onclick = async () => {
 };
 $("#btnAplicar").onclick = async () => {
   if (!await confirm("¿Escribir la traducción en el juego?\n\nREX guarda una copia del original y puedes deshacerlo cuando quieras.") || !await RexDialogo.juegoCerrado(trCarpeta)) return;
-  try { const r = await invoke("traduccion_aplicar", { carpeta: trCarpeta, ...idiomas() }); aviso(r); $("#trMsg").textContent = r; analizarTraduccion(); }
+  try { const carpeta = trCarpeta, r = await invoke("traduccion_aplicar", { carpeta, ...idiomas() }); aviso(r); $("#trMsg").textContent = r; analizarTraduccion(); window.REX_EVENTO?.("traduccion-aplicada", { carpeta }); }
   catch (e) { aviso(String(e), "var(--bad)"); }
 };
 $("#trImportar").onclick = async () => {

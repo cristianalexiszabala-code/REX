@@ -163,9 +163,13 @@
     if (que === "juego-abierto") { if (mochi && PREF.mascota) { despedida = performance.now() + 2200; mochi.reaccionar("adios"); } modoJuego(); app?.registrar("juego"); }
     if (que === "juego-cerrado") { modoJuego(); mochi?.reaccionar("hola"); window.RexVivos?.soltarAvisos(); if (d.minutos) app?.registrar("minutos", d.minutos); }
     if (que === "traduccion-terminada") {
-      mochi?.reaccionar(d.fallidas ? "mal" : "bien", d.fallidas ? "Terminé, pero algunas frases fallaron." : "¡Traducción lista! Ya puedes jugar.");
-      if (!d.fallidas && d.hechas) window.RexVivos?.confeti();
-      app?.registrar("traduccion"); if (d.hechas) app?.registrar("textos", d.hechas);
+      // Solo cuenta como traducción la que llegó al final con textos nuevos; los de la memoria ya se contaron antes.
+      const nuevas = Math.max(0, d.hechas - (d.desde_memoria || 0)), completa = !d.cancelado && !d.prueba && d.total > 0 && d.hechas + d.fallidas >= d.total;
+      if (nuevas) app?.registrar("textos", nuevas);
+      if (!completa) { if (d.prueba && !d.cancelado) mochi?.reaccionar("bien", "¡Prueba lista! Ponla en el juego y mira cómo queda."); return; }
+      mochi?.reaccionar(d.fallidas ? "mal" : "bien", d.fallidas ? "Terminé, pero algunas frases fallaron." : "¡Traducción lista!");
+      if (!d.fallidas && nuevas) window.RexVivos?.confeti();
+      if (nuevas) app?.registrar("traduccion");
       if (aj("tr.avisar", true)) app?.avisar(d.fallidas ? "Traducción terminada con avisos" : "Traducción terminada", { tipo: d.fallidas ? "aviso" : "ok", detalle: `${d.hechas} de ${d.total} textos`, dicho: d.fallidas ? "Terminé de traducir, pero algunas frases fallaron." : "Terminé de traducir." });
     }
     if (que === "cheat-guardado") { mochi?.reaccionar("bien"); app?.registrar("cheat"); app?.registrar("guardado"); app?.avisar("Partida guardada", { tipo: "ok", detalle: `${d.cambios.length} cambio(s) · copia hecha`, voz: false }); }
@@ -641,7 +645,7 @@
         if (f && PREF.escena !== "propio") { PREF.escena = f === PREF.tema ? "estilo" : f; }
         if (p.prefs.calidad) PREF.fondoCal = p.prefs.calidad;
         if (p.prefs.fps) PREF.fondoFps = p.prefs.fps;
-        guardarPref(); aplicarPref(); window.RexCompanero?.perfil();
+        guardarPref(); aplicarPref(); window.RexCompanero?.perfil(); window.RexParaTi?.pintar();
         $("#fondoCalidad").value = PREF.fondoCal; $("#fondoFps").value = String(PREF.fondoFps);
         const saludo = $("#pag-inicio h1 span"); if (saludo) saludo.textContent = (p.sesiones > 1 ? "Hola de nuevo, " : ({ f: "Bienvenida, ", n: "Te damos la bienvenida, " }[p.saludo] || "Bienvenido, ")) + p.nombre;
       },
