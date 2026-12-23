@@ -1,5 +1,5 @@
 // Convierte el resultado de probar.js en un informe para leer sin saber de programación. CAZU
-const PASOS = { reconocer: 'Lo reconoce', abrir: 'Abre y cierra', traducir: 'Traduce', partida: 'Cambia la partida', menu: 'Pone el menú de trucos', dentro: 'Se ve bien al jugar', deshacer: 'Deshacer deja todo igual' };
+const PASOS = { reconocer: 'Lo reconoce', abrir: 'Abre y cierra', traducir: 'Traduce', partida: 'Cambia la partida', menu: 'Pone el menú de trucos', dentro: 'Los cambios salen en el juego', deshacer: 'Deshacer deja todo igual' };
 const DIB = { bien: '✅', mal: '❌', no: '➖' };
 module.exports = D => {
   const malos = D.resultados.flatMap(r => r.pasos.filter(p => p.estado === 'mal').map(p => ({ r, p })));

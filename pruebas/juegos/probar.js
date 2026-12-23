@@ -190,7 +190,7 @@ function pantalla(f) {
         fs.renameSync(orig.ruta, orig.ruta + '.aparte');
       }
       let v; try { v = await mirar('traducido', J.unity ? 100 : 90); } finally { if (fs.existsSync(orig.ruta + '.aparte')) { fs.rmSync(orig.ruta, { force: true }); fs.renameSync(orig.ruta + '.aparte', orig.ruta); } }
-      if (J.unity) return 'El juego abre con la traducción puesta (ver la foto).';
+      if (J.unity) return { no: 'El juego abre y sigue andando con la traducción puesta, pero no se pudo comprobar que el texto traducido salga en pantalla.' };
       const d = de(v, 'dialogo'), sin = d.filter(x => !plano(x).includes(falso.MARCA.trim()));
       exige(d.length && !sin.length, `Salieron sin traducir ${sin.length} de ${d.length} diálogos: «${plano(sin[0])}».`);
       const roto = d.findIndex((x, i) => plano(x) !== plano(falso.traducir(orig.dialogos[i])));
@@ -198,7 +198,7 @@ function pantalla(f) {
       const o = de(v, 'opciones').flat().filter(x => !x.startsWith(falso.MARCA));
       exige(!o.length, `Una opción salió sin traducir: «${o[0]}».`);
       if (menu) exige(de(v, 'menu')[0] === true, 'El menú de trucos no abrió dentro del juego.');
-      return `Los ${d.length} diálogos y las opciones salen traducidos, con tildes y ñ${cheat ? '; el dinero cambiado aparece en la partida' : ''}${menu ? '; el menú de trucos abre' : ''}.`;
+      return `${mirar === sinVentana ? 'Revisado sin ventana (con Ruby, no con el juego de verdad): ' : ''}Los ${d.length} diálogos y las opciones salen traducidos, con tildes y ñ${cheat ? '; el dinero cambiado aparece en la partida' : ''}${menu ? '; el menú de trucos abre' : ''}.`;
     });
 
     // ---- deshacer ----
