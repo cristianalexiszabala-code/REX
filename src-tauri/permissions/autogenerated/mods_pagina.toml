@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mods-pagina"
+description = "Enables the mods_pagina command without any pre-configured scope."
+commands.allow = ["mods_pagina"]
+
+[[permission]]
+identifier = "deny-mods-pagina"
+description = "Denies the mods_pagina command without any pre-configured scope."
+commands.deny = ["mods_pagina"]

@@ -112,3 +112,20 @@ body[data-theme="suave"] #rptInicio { color: #f3f0f8; --text: #f3f0f8; --muted: 
 #prepCaja .etiqueta.e-ok { background: color-mix(in srgb, var(--ok) 20%, transparent); } #prepCaja .etiqueta.e-warn { background: color-mix(in srgb, var(--warn) 20%, transparent); }
 .prep-no > :is(span, div) { opacity: .7; } .cj-fila small.prep-ojo { display: block; margin-top: 3px; color: var(--warn); }
 .prep-ir { border: 0; padding: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+/* Mods de cada juego (rex-mods.js) */
+#modsPanel { display: grid; gap: 18px; }
+.mods-cab { display: flex; gap: 14px 28px; align-items: center; justify-content: space-between; flex-wrap: wrap; } .mods-cab > div:first-child { flex: 1 1 320px; } .mods-cab .ayuda { margin: 0; }
+.mods-todo { display: flex; gap: 14px; align-items: center; } .mods-todo b, .mods-todo small { display: block; } .mods-todo small { color: var(--muted); font-size: 13px; }
+.mods-aviso { margin: 14px 0 0; padding: 11px 14px; border-radius: var(--radius-sm); font-size: 13.5px; line-height: 1.5; background: color-mix(in srgb, var(--warn) 13%, transparent); }
+.mods-act { display: flex; gap: 14px; align-items: center; justify-content: space-between; }
+.mods-lista { list-style: none; margin: 14px 0 0; padding: 0; }
+.mods-fila { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.mods-txt b, .mods-txt small, .mods-prog b, .mods-prog small { display: block; } .mods-txt b { font-size: 16px; overflow-wrap: anywhere; } .mods-txt small, .mods-prog small { color: var(--muted); font-size: 13.5px; overflow-wrap: anywhere; }
+#modsPanel small.prep-ojo { color: var(--warn); margin-top: 3px; } .mods-off .mods-txt { opacity: .6; }
+.mods-orden { display: grid; } .mods-orden button, .mods-quitar { width: 32px; height: 26px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; } .mods-quitar { height: 36px; width: 36px; }
+.mods-orden button:hover:enabled, .mods-quitar:hover:enabled { color: var(--text); background: color-mix(in srgb, var(--accent) 16%, transparent); } .mods-orden button:disabled { opacity: .25; cursor: default; }
+.mods-orden svg, .mods-quitar svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.mods-vacio { margin-top: 16px; } .mods-vacio p { margin: 4px 0 0; color: var(--muted); max-width: 68ch; line-height: 1.55; }
+#modsPanel .botones { margin-top: 16px; } #modsPanel .botones + .ayuda { margin: 8px 0 0; }
+.mods-prog { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 11px 0; border-top: 1px solid var(--line); } .mods-prog .boton { flex: none; } .mods-prog .etiqueta { white-space: nowrap; }
+.mods-ajenos { margin: 6px 0 0; overflow-wrap: anywhere; }

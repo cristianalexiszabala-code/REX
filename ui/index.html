@@ -86,7 +86,7 @@
           <details class="menu-mas" id="bibMas"><summary class="boton">＋ Agregar juegos</summary><div>
             <button id="bibAgregar"><b>Elegir la carpeta de un juego</b><small>Se guarda en tus juegos.</small></button>
             <button id="bibEscanear"><b>Buscar en una carpeta</b><small>REX encuentra todos los que haya.</small></button>
-            <button id="bibTiendas"><b>Traer de Steam, GOG y Epic</b><small>Los que ya tienes instalados.</small></button>
+            <button id="bibTiendas"><b>Traer de Steam, GOG, Epic y Rockstar</b><small>Los que ya tienes instalados.</small></button>
             <button data-ir="motores"><b>Revisar sin agregar</b><small>Mira qué motor usa y qué se puede hacer.</small></button></div></details>
         </div>
         <div class="filtros">
@@ -125,6 +125,9 @@
         <div class="tarjeta" id="prepCaja" aria-live="polite"></div>
         <div class="tarjeta"><h2>Qué tiene este juego</h2><div id="cjResumen"></div></div>
       </div>
+
+      <!-- MODS DEL JUEGO (v0.40, rex-mods.js) -->
+      <div class="pagina" id="pag-mods"><div id="modsPanel" aria-live="polite"></div></div>
 
       <!-- RENDIMIENTO DEL JUEGO -->
       <div class="pagina" id="pag-rendimiento">
@@ -467,6 +470,7 @@
 <script src="modulos/rex-vivos.js"></script>
 <script src="modulos/rex-lateral.js"></script>
 <script src="modulos/rex-preparar.js"></script>
+<script src="modulos/rex-mods.js"></script>
 <script src="modulos/rex-paraTi.js"></script>
 <script src="modulos/rex-avance.js"></script>
 <script src="modulos/rex-companero.js"></script>

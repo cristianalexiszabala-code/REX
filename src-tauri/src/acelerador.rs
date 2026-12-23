@@ -645,7 +645,8 @@ async fn lanzar(
         if inicio.elapsed() < Duration::from_secs(30) {
             let propio = hijo.id();
             let mut real = None;
-            for _ in 0..30 {
+            // El Launcher de Rockstar tarda más: se conecta y a veces se actualiza antes de abrir el juego.
+            for _ in 0..if crate::rockstar::exe_de(&carpeta).is_some() { 120 } else { 30 } {
                 real = pid_en_carpeta(&carpeta, propio);
                 if real.is_some() {
                     break;

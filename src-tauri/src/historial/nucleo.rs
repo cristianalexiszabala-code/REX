@@ -44,6 +44,8 @@ pub enum Reversa {
     MenuPoner { carpeta: String },
     OptiQuitar { exe: String },
     OptiPoner { exe: String },
+    /// Mods del juego (v0.40): volver a los que estaban encendidos y a su orden.
+    Mods { carpeta: String, antes: crate::mods::nucleo::Foto },
     /// No se puede deshacer (solo queda anotado).
     Ninguna,
 }
@@ -53,7 +55,7 @@ pub struct Entrada {
     pub id: String,
     /// Segundos desde 1970.
     pub fecha: u64,
-    /// cheat | traduccion | pc | modmenu | optiscaler | otro
+    /// cheat | traduccion | pc | modmenu | optiscaler | mods | otro
     pub tipo: String,
     /// Carpeta del juego (vacía para cambios del PC).
     #[serde(default)]

@@ -1,5 +1,5 @@
 // REX · Copyright (C) 2026 CAZU · Licencia GPL-3.0-or-later (ver LICENSE).
-// Diseño «menú al lado»: 7 secciones y una página por juego con pestañas (Resumen, Traducir, Trucos y partidas, Rendimiento).
+// Diseño «menú al lado»: 7 secciones y una página por juego con pestañas (Resumen, Traducir, Trucos y partidas, Mods, Rendimiento).
 // app.js avisa: ir() llama a destino() y alCambiar(); abrirDetalle() llama a abierto(); elegirProv() llama a modo().
 // Otro módulo puede sumar una pestaña: RexLateral.pestana({ pag, nombre }) con su <div class="pagina" id="pag-…">.
 (() => {
@@ -7,7 +7,7 @@
   const tr = s => (window.RexIdioma?.t ? RexIdioma.t(s) : s);
   const PEST = [
     { pag: "juego", nombre: "Resumen" }, { pag: "traducir", nombre: "Traducir" },
-    { pag: "guardados", nombre: "Trucos y partidas" }, { pag: "rendimiento", nombre: "Rendimiento" },
+    { pag: "guardados", nombre: "Trucos y partidas" }, { pag: "mods", nombre: "Mods" }, { pag: "rendimiento", nombre: "Rendimiento" },
   ];
   const deJuego = pag => PEST.some(p => p.pag === pag);
   const juego = () => JUEGOS.find(j => j.id === abierto);
@@ -33,6 +33,7 @@
   /* ---------- resumen ---------- */
   const IC = {
     traducir: "M4 5h9M8 3v2m3 0c-1 5-4 8-7 9m2-5c1 2 3 4 6 5M13 20l4-9 4 9m-7-2h6", guardados: "M5 3h11l3 3v15H5zM8 3v5h7V3M8 21v-7h8v7",
+    mods: "M10 4h4v3a2 2 0 1 0 4 0h3v5h-3a2 2 0 1 0 0 4h3v5H4v-5h2a2 2 0 1 0 0-4H4V7h6z",
     rendimiento: "M13 2L4 14h7l-1 8 9-12h-7z", celular: "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2", historial: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2",
   };
   const MODO = { normal: "Normal", equilibrado: "Equilibrado", maximo: "Máximo", extremo: "Extremo" };
@@ -43,6 +44,7 @@
     const filas = [
       ["traducir", "Traducción", trad, "Abrir"],
       ["guardados", "Trucos y partidas", tr("Dinero, vida, objetos y más"), "Abrir"],
+      ["mods", "Mods", tr("Agrégalos, ordénalos y quítalos sin perder nada"), "Abrir"],
       ["rendimiento", "Rendimiento", `${tr("Modo")} ${tr(MODO[j.acelerador] || "Normal")}`, "Cambiar"],
       ["celular", "Celular", tr("Juega o usa los trucos desde el teléfono"), "Abrir"],
       ["historial", "Lo que REX cambió aquí", tr("Todo se puede deshacer"), "Ver"],
@@ -57,7 +59,7 @@
   }
 
   /* ---------- cambio de pantalla ---------- */
-  function destino(pag) { return (pag === "juego" || pag === "rendimiento") && !juego() ? "biblioteca" : pag; }
+  function destino(pag) { return (pag === "juego" || pag === "rendimiento" || pag === "mods") && !juego() ? "biblioteca" : pag; }
   function alCambiar(pag) {
     const antes = ahora; ahora = pag;
     $("#bibMas").open = false;
@@ -72,6 +74,7 @@
     if (deJuego(pag) || pag === "motores") $('.nav-item[data-pag="biblioteca"]').classList.add("activo");
     pintarPestanas();
     if (pag === "juego") resumen();
+    if (pag === "mods") window.RexMods?.abrir(juego());
     if (pag === "celular") celular();
     if (pag === "actividad") actividad();
     if (pag === "ajustes") secciones();
@@ -81,12 +84,12 @@
   function abiertoJuego(j) {
     $("#cjLuz").style.cssText = tapa(j);
     if (callado) return;
-    if (!deJuego(ahora) || !document.body.classList.contains("con-juego")) ir("juego"); else if (ahora === "juego") resumen();
+    if (!deJuego(ahora) || !document.body.classList.contains("con-juego")) ir("juego"); else if (ahora === "juego") resumen(); else if (ahora === "mods") window.RexMods?.abrir(j);
   }
   new MutationObserver(() => {
     if (!$("#detalle").hidden) return;
     document.body.classList.remove("con-juego");
-    if (ahora === "juego" || ahora === "rendimiento") ir("biblioteca");
+    if (ahora === "juego" || ahora === "rendimiento" || ahora === "mods") ir("biblioteca");
   }).observe($("#detalle"), { attributes: true, attributeFilter: ["hidden"] });
   $("#detCerrar").onclick = () => ir("biblioteca");
 

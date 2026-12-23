@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mods-agregar"
+description = "Enables the mods_agregar command without any pre-configured scope."
+commands.allow = ["mods_agregar"]
+
+[[permission]]
+identifier = "deny-mods-agregar"
+description = "Denies the mods_agregar command without any pre-configured scope."
+commands.deny = ["mods_agregar"]

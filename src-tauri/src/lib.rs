@@ -35,6 +35,7 @@ mod intercambio;
 mod intercambio_pc;
 mod que_falta;
 mod modmenu;
+mod mods;
 mod memoria;
 mod actualizador;
 mod seguridad;
@@ -45,6 +46,7 @@ mod red_pc;
 mod reescalado;
 mod registro;
 mod rendimiento;
+mod rockstar;
 mod streaming;
 mod traduccion;
 mod voz;
@@ -253,6 +255,14 @@ pub fn run() {
             modmenu::modmenu_instalar,
             modmenu::modmenu_quitar,
             modmenu::modmenu_recordar,
+            mods::mods_ver,
+            mods::mods_agregar,
+            mods::mods_activar,
+            mods::mods_todos,
+            mods::mods_ordenar,
+            mods::mods_reponer,
+            mods::mods_borrar,
+            mods::mods_pagina,
             ayuda::ayuda_informe,
             ayuda::ayuda_abrir_github,
             registro::registro_anotar,
