@@ -63,6 +63,7 @@ pub fn run() {
             capa::capa_pedir_permiso,
             capa::capa_abrir,
             capa::capa_cerrar,
+            capa::pantalla_girar,
             easyrpg::modulo_estado,
             easyrpg::modulo_bajar,
             rgss::juego_preparar_xp,
