@@ -43,10 +43,13 @@ jobs:
           workspaces: |
             src-tauri
             rex-consola
+            rex-fondo
             rex-parche
       - run: npm ci
       - name: Armar rex-consola (va dentro del instalador; las pruebas lo necesitan)
         run: cargo build --release --manifest-path rex-consola/Cargo.toml
+      - name: Armar rex-fondo (los fondos en el escritorio)
+        run: cargo build --release --locked --manifest-path rex-fondo/Cargo.toml
       - name: Armar y probar el parche genérico (.exe que se comparte)
         shell: pwsh
         run: |

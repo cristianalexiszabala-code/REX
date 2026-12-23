@@ -216,8 +216,16 @@ function pantalla(f) {
     });
     await rex.orden('biblioteca_quitar', { id: ficha.id }).catch(() => {});
   }
+  // Fondo del escritorio: botón → REX → rex-fondo. GitHub no tiene gráfica, así que allí lo correcto es que lo explique.
+  const fondo = !WIN ? '' : await rex.js(`const o = { fondo: 'montana', como: 'vivo', calidad: 'media', tiempo: 'h1', raton: true, bateria: false };
+    try { await __TAURI__.core.invoke('fondo_escritorio_poner', await RexFondoEscritorio.armar(o)); }
+    catch (e) { return /OpenGL/.test(e) ? '' : 'no se pudo poner: ' + e; }
+    const e = await __TAURI__.core.invoke('fondo_escritorio_estado'); await __TAURI__.core.invoke('fondo_escritorio_quitar');
+    return !e ? 'se puso, pero no contesta' : await __TAURI__.core.invoke('fondo_escritorio_estado') ? 'no se quitó' : '';`).catch(e => e.message);
+  console.log('Fondo del escritorio:', fondo || 'bien');
   await rex.foto(path.join(SALIDA, 'rex.png')).catch(() => {});
   const errores = await rex.js('return window.__err').catch(() => []);
+  if (fondo) errores.push('Fondo del escritorio: ' + fondo);
   const vivo = rex.vivo();
   await rex.cerrar(); t.servidor.close();
   const D = { version, sistema: WIN ? 'Windows' : 'Linux', fecha: new Date().toISOString(), minutos: Math.round((Date.now() - inicio) / 60000), vivo, errores, resultados };
@@ -225,5 +233,5 @@ function pantalla(f) {
   const md = informe(D); fs.writeFileSync(path.join(SALIDA, 'informe.md'), md);
   console.log('\n' + md);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
-  process.exit(!vivo || resultados.some(r => r.pasos.some(p => p.estado === 'mal')) ? 1 : 0);
+  process.exit(!vivo || fondo || resultados.some(r => r.pasos.some(p => p.estado === 'mal')) ? 1 : 0);
 })().catch(e => { console.error('✗ La prueba no pudo seguir:', e.message); process.exit(1); });

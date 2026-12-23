@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-fondo-escritorio-estado"
+description = "Enables the fondo_escritorio_estado command without any pre-configured scope."
+commands.allow = ["fondo_escritorio_estado"]
+
+[[permission]]
+identifier = "deny-fondo-escritorio-estado"
+description = "Denies the fondo_escritorio_estado command without any pre-configured scope."
+commands.deny = ["fondo_escritorio_estado"]
