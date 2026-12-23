@@ -1026,8 +1026,7 @@
 .rexm-toque{position:absolute;pointer-events:auto;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 .rexm-capa.rexm-oculta .rexm-toque{pointer-events:none}
 .rexm-gato{transition:opacity .25s ease}
-.rexm-fantasma .rexm-gato{opacity:.3}
-.rexm-fantasma .rexm-toque{pointer-events:none}
+.rexm-fantasma .rexm-gato{opacity:.45}
 .rexm-arrastrando .rexm-toque{cursor:grabbing}
 .rexm-sombra{position:absolute;height:6px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.35),rgba(0,0,0,0));pointer-events:none}
 .rexm-burbuja{position:absolute;left:0;top:0;max-width:220px;padding:7px 10px;font:600 12px/1.35 var(--rex-mascota-fuente,system-ui,"Segoe UI",sans-serif);
@@ -1313,7 +1312,7 @@
         const pr = this._presion; this._presion = null;
         if (!pr) return;
         if (this._arrastre) this._soltar();
-        else if (performance.now() - pr.t < 600) this._clic();
+        else if (performance.now() - pr.t < 600 && !(this._esFantasma && this._pasarClic(e))) this._clic();
       };
       const sobre = () => { this._hover = true; };
       const fuera = () => { this._hover = false; };
@@ -1395,7 +1394,7 @@
       this._emitir('agarrar');
     }
     _soltar() {
-      this._arrastre = false; this.capa.classList.remove('rexm-arrastrando');
+      this._arrastre = false; this.capa.classList.remove('rexm-arrastrando'); this._ultHueco = this._tEstorbo = 0; // si cae sobre botones, se corre enseguida
       const p = this._pt; let vx = 0, vy = 0;
       if (p.length >= 2) { const a = p[0], b = p[p.length - 1]; const dt = Math.max(16, b.t - a.t) / 1000; vx = (b.x - a.x) / dt; vy = (b.y - a.y) / dt; }
       if (p.length && performance.now() - p[p.length - 1].t > 120) { vx = 0; vy = 0; }
@@ -1433,9 +1432,9 @@
     }
     // ── No estorbar ──
     /** ¿Estando en x taparía un botón u otro control? */
-    _tapa(x) {
+    _tapa(x, pie = this._pieY()) {
       const t = this.toque, w = parseFloat(t.style.width) || this.cw * 0.6, h = parseFloat(t.style.height) || this.ch * 0.8;
-      const izq = x + (this.cw - w) / 2, arr = this._pieY() - h;
+      const izq = x + (this.cw - w) / 2, arr = pie - h;
       for (const fx of [0.15, 0.5, 0.85]) for (const fy of [0.15, 0.5, 0.9]) {
         const el = document.elementsFromPoint(izq + w * fx, arr + h * fy).find((e) => !this.capa.contains(e));
         if (el && el.closest(NO_TAPAR)) return true;
@@ -1443,18 +1442,37 @@
       return false;
     }
     _fantasma(si) { if (this._esFantasma !== si) { this._esFantasma = si; this.capa.classList.toggle('rexm-fantasma', si); } }
-    /** Cada segundo, si está quieta encima de un control: camina al hueco más cercano o, si no hay, deja pasar los clics. */
+    /** Cada segundo, si está encima de un control: camina al hueco más cercano; si en ese piso no hay, salta a otro. Siempre se puede agarrar. */
     _noEstorbar() {
       if (['agarrado', 'cayendo', 'feliz', 'aterrizar', 'mareado'].includes(this.estado)) return this._fantasma(false);
       if (!this._tapa(this.x)) return this._fantasma(false);
       this._fantasma(true);
-      if (this.estado === 'caminar' || this._reducido || performance.now() - (this._ultHueco || -1e9) < 5000) return;
+      if (this.estado === 'caminar' || performance.now() - (this._ultHueco || -1e9) < 5000) return;
       this._ultHueco = performance.now();
-      const [a, b] = this._rangoX(), paso = this.cw * 0.7;
-      for (let d = paso; d < b - a; d += paso) for (const x of [this.x + d, this.x - d]) {
+      const [a, b] = this._rangoX(), paso = this.cw * 0.5;
+      if (!this._reducido) for (let d = paso; d < Math.min(b - a, this.cw * 5); d += paso) for (const x of [this.x + d, this.x - d]) {
         if (x < a || x > b || this._tapa(x)) continue;
         this.destino = x; this.dir = x > this.x ? 1 : -1; this._aDormir = false; return this._set('caminar');
       }
+      this._saltarAHueco();
+    }
+    /** Busca el sitio libre más cercano en el piso o sobre cualquier tarjeta y aparece ahí. */
+    _saltarAHueco() {
+      const alto = this.S.PIE * this.u, max = Math.max(0, global.innerWidth - this.cw), pisos = [[null, this._suelo(), 0, max]]; let mejor = null;
+      if (this.o.plataformas) document.querySelectorAll(this.o.plataformas).forEach((el) => {
+        const r = el.getBoundingClientRect(); if (r.width > this.cw && r.top > alto * 0.8 && r.top < this._suelo()) pisos.push([el, r.top, lim(r.left, 0, max), lim(r.right - this.cw, 0, max)]);
+      });
+      for (const [el, pie, a, b] of pisos) for (let x = a; x <= b; x += this.cw * 0.5) {
+        const d = Math.hypot(x - this.x, pie - this._pieY()); if ((!mejor || d < mejor.d) && !this._tapa(x, pie)) mejor = { el, pie, x, d };
+      }
+      if (!mejor) return; // pantalla llena de botones: se queda transparente y el clic pasa al botón
+      this.soporte = mejor.el; this.x = mejor.x; this.y = mejor.pie - alto; this.vx = this.vy = 0; this._aDormir = false;
+      this._fantasma(false); this._set('aterrizar', 0.3); this._particula('estrella', 0, 4, 'rexm-est');
+    }
+    /** Clic sobre la mascota transparente: era para el botón de abajo. */
+    _pasarClic(e) {
+      const el = document.elementsFromPoint(e.clientX, e.clientY).find((q) => !this.capa.contains(q))?.closest(NO_TAPAR); if (!el) return false;
+      el.focus?.({ preventScroll: true }); if (el.tagName === 'SELECT') { try { el.showPicker(); } catch (_) {} } else el.click(); return true;
     }
     _rangoX() {
       const ancho = global.innerWidth;
@@ -1801,12 +1819,19 @@
     if (ac) { pal.a = ac; pal.A = oscurecer(ac, 0.68); }
     return { base, variantes: S.variantes, pal: Object.assign(pal, global.RexPremios?.colores(id, base)) };
   };
-  /** Muestra del dibujo pixel clásico (solo las 6 primeras). */
-  RexMascota.clasico = (id) => {
-    const S = PERSONAJES[id]; if (!S) return null; const base = S.variantes[S.porDefecto], pal = Object.assign({}, S.fijos, base, global.RexPremios?.colores(id, base));
-    if (S.kIgualO) pal.k = pal.o; const g = S.pose('quieto', 0, undefined, { rubor: 0 }), c = document.createElement('canvas'); c.width = S.W; c.height = S.H; const x = c.getContext('2d');
-    g.forEach((f, y) => { for (let i = 0; i < S.W; i++) if (f[i]) { x.fillStyle = pal[f[i]] || '#f0f'; x.fillRect(i, y, 1, 1); } }); return c;
+  /** Muestra quieta de una mascota en 2D ('hd'), pixel art ('pixelhd') o pixel clásico ('pixel', solo las 6 primeras). */
+  RexMascota.muestra = (id, estilo, lado) => {
+    const S = ficha(id, estilo), base = S.variantes[S.porDefecto], pal = S.hd ? RexMascota.paleta(id).pal : Object.assign({}, S.fijos, base, global.RexPremios?.colores(id, base)), c0 = document.createElement('canvas'); let c = c0;
+    if (S.hd && estilo === 'hd') { const e = lado * Math.min(2, global.devicePixelRatio || 1) / Math.max(S.W, S.H); c.width = S.W * e; c.height = S.H * e; const x = c.getContext('2d'); x.scale(e, e); VIVOS.dibujar(x, S, 'quieto', .1, pal); }
+    else if (S.hd) c = VIVOS.pixelar(S.W, S.H, 1, (x) => VIVOS.dibujar(x, S, 'quieto', .1, pal));
+    else {
+      if (S.kIgualO) pal.k = pal.o; const g = S.pose('quieto', 0, undefined, { rubor: 0 }), x = c.getContext('2d'); c.width = S.W; c.height = S.H;
+      for (let y = 0; y < S.H; y++) for (let i = 0; i < S.W; i++) if (g[y][i]) { x.fillStyle = pal[g[y][i]] || '#f0f'; x.fillRect(i, y, 1, 1); }
+    }
+    const e = lado / Math.max(c.width, c.height); c.style.cssText = `display:block;width:${c.width * e}px;height:${c.height * e}px` + (S.hd && estilo === 'hd' ? '' : ';image-rendering:pixelated'); return c;
   };
+  /** Rellena los huecos <i data-rx-muestra="estilo"> con el dibujo de esa mascota. */
+  RexMascota.muestras = (raiz, id) => raiz.querySelectorAll('[data-rx-muestra]').forEach((i) => { try { i.replaceChildren(RexMascota.muestra(id, i.dataset.rxMuestra, +i.dataset.lado || 44)); } catch (e) { console.warn('muestra', e); } });
   RexMascota._sprites = { pose, poseChad, posePanico, poseSandio, poseChibi, poseChica, particula, PERSONAJES, PELAJES, FIJOS };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = RexMascota;

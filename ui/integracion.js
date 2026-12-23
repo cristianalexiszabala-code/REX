@@ -122,8 +122,15 @@
     const v = window.RexAjustes?.v; if (!mochi || !v) return;
     mochi.setEstilo(v["masc.estilo"] || "hd");
     mochi.setEscala(+v["masc.tamano"] || 3);
+    pintarEstilo();
     mochi.configurar({ cadaConsejo: +v["masc.consejos"] || 240, fisica: v["masc.fisica"] !== false, reacciones: v["masc.reacciones"] !== false, apartarse: v["masc.apartarse"] !== false });
   };
+  // Ajustes › Perfil, voz y mascota: el mismo ajuste masc.estilo, con el dibujo de la mascota elegida.
+  function pintarEstilo() {
+    const c = $("#mascotaEstilo"), hoy = window.RexAjustes?.v?.["masc.estilo"] || "hd"; if (!c) return;
+    c.querySelectorAll("[data-v]").forEach(b => { b.setAttribute("aria-pressed", b.dataset.v === hoy); b.onclick = () => window.RexAjustar({ "masc.estilo": b.dataset.v }); });
+    window.RexMascota?.muestras(c, PREF.mascotaTipo || "gato");
+  }
   let extras = function () {
     $("#fondo").style.display = PREF.fondo ? "" : "none";
     if (fondo) { if (!PREF.fondo || !PREF.anim) pausar(true); else if (!pausaIA) pausar(false); }
@@ -437,7 +444,7 @@
     else if (k === "fondo.id") window.pintarPildora?.();
     else if (k === "jg.orden") { const b = $(`#bibOrden button[data-o="${val}"]`); if (b) b.click(); else { orden = val; pintarBiblioteca(); } }
     else if (k === "masc.activa") { PREF.mascota = !!val; guardarPref(); aplicarPref(); }
-    else if (k === "masc.personaje" && val) { PREF.mascotaTipo = val; guardarPref(); mochi?.setPersonaje(val); $("#mascotaSel").value = val; }
+    else if (k === "masc.personaje" && val) { PREF.mascotaTipo = val; guardarPref(); mochi?.setPersonaje(val); $("#mascotaSel").value = val; pintarEstilo(); }
     else if (k.startsWith("masc.") || k[0] === "_") { ajustarMascota(); if (k !== "masc.tamano") window.RexCasita?.estilo(); } // «_» = sección restablecida o ajustes importados
     else if (k === "not.duracion") { PREF.avisosSeg = +val; guardarPref(); }
     else if (k === "not.sonido") { PREF.avisosSonido = !!val; guardarPref(); if (val) RexSonidos?.aviso?.(); }

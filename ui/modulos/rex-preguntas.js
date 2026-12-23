@@ -24,12 +24,7 @@
   function muestra(k, estilo, lado) {
     const caja = n("i", { class: "rxq-dib", style: `width:${lado}px;height:${lado}px`, "aria-hidden": "true" });
     cargar().then(() => {
-      const HD = root.REX_MASCOTAS_HD, F = HD.FICHAS[k], pal = root.RexMascota.paleta(k).pal, d = Math.min(2, root.devicePixelRatio || 1);
-      const pinta = g => HD.dibujar(g, F, "quieto", .1, pal); let c;
-      if (estilo === "hd") { const e = lado * d / Math.max(F.W, F.H); c = n("canvas"); c.width = F.W * e; c.height = F.H * e; const g = c.getContext("2d"); g.scale(e, e); pinta(g); }
-      else c = estilo === "pixel" && root.RexMascota.clasico?.(k) || HD.pixelar(F.W, F.H, 1, pinta);
-      if (estilo !== "hd") c.style.imageRendering = "pixelated";
-      const e = lado / Math.max(c.width, c.height); c.style.width = c.width * e + "px"; c.style.height = c.height * e + "px"; caja.replaceChildren(c);
+      caja.replaceChildren(root.RexMascota.muestra(k, estilo, lado));
     }).catch(() => { caja.textContent = "🐾"; });
     return caja;
   }
@@ -109,7 +104,8 @@
 
   document.head.append(n("style", {}, `
 .rxp-card.rxq{width:min(640px,100%);max-height:calc(100vh - 32px);overflow:auto}
-.rxq-capa{background:rgba(8,6,14,.78);backdrop-filter:blur(10px)}
+.rxq-capa .rxq{background:#120c1d}
+.rxp-capa.rxq-capa{z-index:90;background:rgba(8,6,14,.78);backdrop-filter:blur(10px)}
 .rxq-dib{display:grid;place-items:center;font-style:normal;pointer-events:none}.rxq-dib canvas{display:block}
 .rxq-estilos{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 .rxq-estilo,.rxq-uno{font:inherit;color:inherit;cursor:pointer;display:grid;justify-items:center;gap:6px;background:rgba(255,255,255,.06);border:2px solid transparent;border-radius:16px;transition:background .2s}
