@@ -68,6 +68,7 @@
     "allow-estado-ollama",
     "allow-biblioteca-listar",
     "allow-biblioteca-identificar",
+    "allow-juego-version",
     "allow-biblioteca-tienda-abrir",
     "allow-traduccion-revisar",
     "allow-traduccion-anotadas",

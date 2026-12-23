@@ -146,7 +146,7 @@ fn exes_de(dir: &Path, candidatos: &mut Vec<(u64, PathBuf)>) {
     }
 }
 
-fn buscar_exe(carpeta: &Path) -> Option<String> {
+pub(crate) fn buscar_exe(carpeta: &Path) -> Option<String> {
     if let Some(p) = crate::rockstar::exe_de(carpeta) {
         return Some(p.to_string_lossy().into_owned());
     }

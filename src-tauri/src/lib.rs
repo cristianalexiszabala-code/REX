@@ -53,6 +53,7 @@ mod rendimiento;
 mod rockstar;
 mod streaming;
 mod traduccion;
+mod version_juego;
 mod voz;
 
 /// CAZU v0.35: si REX se abrió como ayudante de administrador, hace su trabajo y devuelve el código de salida.
@@ -199,6 +200,7 @@ pub fn run() {
             conexiones::estado_ollama,
             biblioteca::biblioteca_listar,
             identificar::biblioteca_identificar,
+            version_juego::juego_version,
             identificar::biblioteca_tienda_abrir,
             traduccion::traduccion_revisar,
             traduccion::traduccion_anotadas,
