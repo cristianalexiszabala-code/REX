@@ -12,6 +12,8 @@ mod acelerador;
 #[cfg(windows)]
 mod admin;
 mod apk_pc;
+mod apk_teclas;
+mod teclas_nucleo;
 mod ayuda;
 mod biblioteca;
 mod webview_ram;
@@ -292,6 +294,12 @@ pub fn run() {
             apk_pc::apk_pc_agregar,
             apk_pc::apk_pc_quitar,
             apk_pc::apk_pc_jugar,
+            apk_pc::apk_pc_revisar,
+            apk_teclas::apk_teclas_ahora,
+            apk_teclas::apk_teclas_leer,
+            apk_teclas::apk_teclas_plantilla,
+            apk_teclas::apk_teclas_foto,
+            apk_teclas::apk_teclas_guardar,
             apk_pc::apk_pc_ubicar,
             apk_pc::apk_pc_web,
             apk_pc::apk_pc_cable,
@@ -302,6 +310,7 @@ pub fn run() {
         .expect("no se pudo iniciar REX")
         .run(|_, e| {
             if let tauri::RunEvent::Exit = e {
+                apk_teclas::terminar();
                 registro::cerrar_bien();
             }
         });

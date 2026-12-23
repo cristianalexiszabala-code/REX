@@ -1,0 +1,31 @@
+# Prueba de verdad de las teclas para juegos de Android (teclas_nucleo.rs) con un Android emulado.
+# Firmado: CAZU
+name: Android en el PC (prueba)
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/android-en-pc.yml", "src-tauri/src/teclas_nucleo.rs", "src-tauri/pruebas/android/**"]
+  workflow_dispatch: {}
+jobs:
+  teclas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          curl -sf https://dl.google.com/android/repository/repository2-3.xml | grep -A12 'solely' | head -30 || true
+          curl -sf https://dl.google.com/android/repository/sys-img/google_apis_playstore/sys-img2-3.xml | grep -A60 'license id="android-sdk-arm-dbt-license"' | cut -c1-900 | head -70 || true
+          (cd src-tauri/pruebas/android && cargo build -q)
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_4
+          script: src-tauri/pruebas/android/probar.sh
+      - if: always()
+        run: base64 -w0 /tmp/j/pantalla.png | head -c 400000 || true

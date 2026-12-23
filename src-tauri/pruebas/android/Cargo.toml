@@ -1,0 +1,10 @@
+# Prueba con un Android de verdad (la corre .github/workflows/android-en-pc.yml). No va en REX.
+[package]
+name = "prueba-android"
+version = "0.0.0"
+edition = "2021"
+[workspace]
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+[profile.dev]
+opt-level = 2
