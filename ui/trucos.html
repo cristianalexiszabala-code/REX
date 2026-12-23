@@ -94,7 +94,8 @@
     </section>
 
     <section id="secUnity" hidden>
-      <h3>⚡ Juego Unity: encontrar los datos solo</h3>
+      <h3>⚡ Juego Unity: dinero, vida y más</h3>
+      <div class="ayuda">Ten la partida cargada (no el menú principal). REX busca solo y te muestra lo que entiende.</div>
       <div class="fila">
         <input id="uNombres" placeholder="Vacío = dinero, vida, experiencia… o escribe: money, experience">
         <button class="b p" id="uBuscar">Buscar</button>
@@ -104,7 +105,7 @@
         <option value="DealDamageMultiplier">Price for Freedom · 💥 Daño (multiplicador, en combate)</option>
         <option value="experience money">Price for Freedom · ⭐ Experiencia y 💰 dinero</option>
       </select></div>
-      <div class="fila"><input id="uFiltro" placeholder="Filtrar por nombre (ej.: MainCharacter, money)"></div>
+      <div class="fila"><input id="uFiltro" placeholder="Filtrar (ej.: dinero, vida, MainCharacter)" style="flex:1"><label class="ayuda"><input type="checkbox" id="uTodo"> Ver todo</label></div>
       <div class="barra"><i id="uBarra"></i></div>
       <div class="msg" id="uMsg"></div>
       <div class="lista" id="uLista"></div>

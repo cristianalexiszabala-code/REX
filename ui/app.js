@@ -851,7 +851,10 @@ function pintarFicha() {
     }).join("") || '<p class="ayuda">Nada por aquí.</p>';
     $$("#fiCampos input").forEach(inp => inp.onchange = () => {
       const c = s.campos[+inp.dataset.i]; let v = +inp.value; if (!isFinite(v)) v = c.valor;
-      c.valor = Math.max(c.min, Math.min(c.max, c.entero ? Math.round(v) : v)); pintarCampos(); fiActualizar();
+      c.valor = Math.max(c.min, Math.min(c.max, c.entero ? Math.round(v) : v));
+      // «⭐ Lo más común» repite datos de otras pestañas: se mantienen iguales.
+      fiEd.secciones.forEach(s2 => s2.campos.forEach(c2 => { if (c2.clave === c.clave) c2.valor = c.valor; }));
+      pintarCampos(); fiActualizar();
     });
   };
   $("#fiBusca").oninput = pintarCampos;
@@ -862,7 +865,8 @@ function pintarFicha() {
 function fiPendientes() {
   if (!fiEd) return [];
   const v = [];
-  fiEd.secciones.forEach((s, si) => s.campos.forEach((c, i) => { const a = fiOrig.secciones[si].campos[i].valor; if (c.valor !== a) v.push([`${s.titulo} · ${c.nombre}`, a, c.valor, c.clave]); }));
+  const vistos = new Set();
+  fiEd.secciones.forEach((s, si) => s.campos.forEach((c, i) => { const a = fiOrig.secciones[si].campos[i].valor; if (c.valor !== a && !vistos.has(c.clave)) { vistos.add(c.clave); v.push([`${s.titulo} · ${c.nombre}`, a, c.valor, c.clave]); } }));
   return v;
 }
 function fiActualizar() {
