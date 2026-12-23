@@ -78,6 +78,8 @@ class RexCapa : Service() {
     // ---- ventanas ----
     private lateinit var wm: WindowManager
     private var mando: VistaMando? = null
+    private var mandoLp: WindowManager.LayoutParams? = null
+    private var mandoPuesto = false
     private var burbuja: TextView? = null
     private var menu: LinearLayout? = null
     private val ui = Handler(Looper.getMainLooper())
@@ -205,8 +207,24 @@ class RexCapa : Service() {
         }
     }
 
+    /** v0.41: esconder ya no es solo «invisible». Android 12+ no deja pasar los toques a
+     *  Moonlight por una ventana superpuesta aunque esté vacía: se QUITA la ventana del mando
+     *  y se vuelve a poner. La burbuja cambia a 🎮 y un toque en ella devuelve el mando. */
     private fun ponerVisible(si: Boolean) {
-        mandoVisible = si; mando?.visibility = if (si) View.VISIBLE else View.GONE; mando?.soltarTodo()
+        mandoVisible = si
+        val v = mando ?: return
+        v.soltarTodo()
+        try {
+            if (si && !mandoPuesto) { wm.addView(v, mandoLp); mandoPuesto = true }
+            if (!si && mandoPuesto) { wm.removeView(v); mandoPuesto = false }
+        } catch (_: Exception) {}
+        burbuja?.text = if (si) "⚡" else "🎮"
+    }
+
+    /** Botón 👆 del mando y opción del menú: tocar la pantalla de Moonlight (elegir juego, menús). */
+    fun modoTocar() {
+        cerrarMenu(); ponerVisible(false)
+        avisar("👆 Ya puedes tocar la pantalla. Toca 🎮 para volver al mando")
     }
 
     // ---------------- envío UDP ----------------
@@ -280,7 +298,8 @@ class RexCapa : Service() {
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, PixelFormat.TRANSLUCENT)
         if (Build.VERSION.SDK_INT >= 28)
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        wm.addView(v, lp); mando = v
+        mando = v; mandoLp = lp
+        v.ocultos = prefs.getStringSet("ocultos", emptySet())!!.toSet()
 
         // Burbuja ⚡ que se arrastra; un toque abre el menú.
         val d = resources.displayMetrics.density
@@ -308,11 +327,19 @@ class RexCapa : Service() {
                     if (hypot(e.rawX - ox, e.rawY - oy) > 12 * d) movio = true
                     if (movio) { bp.x = sx + (e.rawX - ox).toInt(); bp.y = sy + (e.rawY - oy).toInt(); wm.updateViewLayout(bb, bp) }
                 }
-                MotionEvent.ACTION_UP -> if (movio) prefs.edit().putInt("bx", bp.x).putInt("by", bp.y).apply() else alternarMenu(bp)
+                MotionEvent.ACTION_UP -> when {
+                    movio -> prefs.edit().putInt("bx", bp.x).putInt("by", bp.y).apply()
+                    // En modo «tocar la pantalla» un toque devuelve el mando directo.
+                    !mandoVisible && !porMandoReal -> { cerrarMenu(); ponerVisible(true) }
+                    else -> alternarMenu(bp)
+                }
             }
             true
         }
         wm.addView(bb, bp); burbuja = bb
+        // Empieza dejando tocar la pantalla: primero se elige el juego en Moonlight.
+        ponerVisible(false)
+        avisar("Elige el juego en Moonlight y luego toca 🎮 para poner el mando")
     }
 
     private fun alternarMenu(bp: WindowManager.LayoutParams) {
@@ -331,12 +358,13 @@ class RexCapa : Service() {
             setOnClickListener { f() }
         })
         val v = mando
-        opcion(if (mandoVisible) "🎮 Esconder mando (tocar Moonlight)" else "🎮 Mostrar mando") {
-            val mostrar = !mandoVisible
-            ponerVisible(mostrar); cerrarMenu()
+        if (mandoVisible) opcion("👆 Tocar la pantalla (elegir juego, menús)") { modoTocar() }
+        else opcion("🎮 Volver al mando de REX") {
+            ponerVisible(true); cerrarMenu()
             // Lo mostró a mano con el mando real puesto: sesión nueva con el PC.
-            if (mostrar && porMandoReal) { porMandoReal = false; Thread { abrirSesion() }.start() }
+            if (porMandoReal) { porMandoReal = false; Thread { abrirSesion() }.start() }
         }
+        opcion("⚙ Elegir qué botones se ven") { cerrarMenu(); elegirBotones(bp) }
         opcion("➕ Mando más grande") { v?.let { it.escala = min(1.5f, it.escala + 0.1f); guardar(it) } }
         opcion("➖ Mando más pequeño") { v?.let { it.escala = max(0.6f, it.escala - 0.1f); guardar(it) } }
         opcion("👁 Más / menos transparente") { v?.let { it.opacidad = if (it.opacidad > 0.3f) it.opacidad - 0.15f else 0.85f; guardar(it) } }
@@ -357,7 +385,40 @@ class RexCapa : Service() {
         wm.addView(m, mp); menu = m
     }
 
-    private fun cerrarMenu() { menu?.let { wm.removeView(it) }; menu = null }
+    private fun cerrarMenu() { menu?.let { try { wm.removeView(it) } catch (_: Exception) {} }; menu = null }
+
+    /** v0.41: cada jugador elige qué grupos de botones quiere (se guarda en el celular). */
+    private fun elegirBotones(bp: WindowManager.LayoutParams) {
+        val d = resources.displayMetrics.density
+        val ocultos = prefs.getStringSet("ocultos", emptySet())!!.toMutableSet()
+        val m = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((12 * d).toInt(), (10 * d).toInt(), (12 * d).toInt(), (10 * d).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 14 * d; setColor(Color.argb(240, 20, 18, 34)); setStroke((1 * d).toInt(), Color.parseColor("#7C5CFF"))
+            }
+        }
+        m.addView(TextView(this).apply { text = "Botones que quieres ver"; textSize = 16f; setTextColor(Color.WHITE); setPadding(0, 0, 0, (6 * d).toInt()) })
+        for ((g, t) in VistaMando.GRUPOS) m.addView(TextView(this).apply {
+            fun pinta() { text = (if (g in ocultos) "⬜  " else "✅  ") + t }
+            pinta(); textSize = 15f; setTextColor(Color.WHITE)
+            setPadding((4 * d).toInt(), (9 * d).toInt(), (4 * d).toInt(), (9 * d).toInt())
+            setOnClickListener {
+                if (!ocultos.remove(g)) ocultos.add(g)
+                pinta(); prefs.edit().putStringSet("ocultos", ocultos.toSet()).apply()
+                mando?.let { v -> v.ocultos = ocultos.toSet(); v.soltarTodo(); v.invalidate() }
+            }
+        })
+        m.addView(TextView(this).apply {
+            text = "✓ Listo"; textSize = 15f; setTextColor(Color.parseColor("#22D3EE")); gravity = Gravity.CENTER
+            setPadding(0, (10 * d).toInt(), 0, (4 * d).toInt()); setOnClickListener { cerrarMenu() }
+        })
+        val mp = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, tipo(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT).apply {
+            gravity = Gravity.TOP or Gravity.START; x = bp.x + (52 * d).toInt(); y = max(0, bp.y - (60 * d).toInt())
+        }
+        wm.addView(m, mp); menu = m
+    }
 
     private fun guardar(v: VistaMando) {
         prefs.edit().putFloat("escala", v.escala).putFloat("opacidad", v.opacidad).apply(); v.rehacer()
@@ -365,8 +426,8 @@ class RexCapa : Service() {
 
     private fun quitarVentanas() {
         if (!::wm.isInitialized) return
-        for (w in listOf<View?>(menu, burbuja, mando)) try { if (w != null) wm.removeView(w) } catch (_: Exception) {}
-        menu = null; burbuja = null; mando = null
+        for (w in listOf<View?>(menu, burbuja, if (mandoPuesto) mando else null)) try { if (w != null) wm.removeView(w) } catch (_: Exception) {}
+        menu = null; burbuja = null; mando = null; mandoPuesto = false
     }
 
     private fun cerrarTodo() {
@@ -382,6 +443,18 @@ class RexCapa : Service() {
 class VistaMando(private val capa: RexCapa) : View(capa) {
     var escala = 1f
     var opacidad = 0.55f
+    /** Grupos que el jugador escondió (⚙ Elegir qué botones se ven). */
+    var ocultos: Set<String> = emptySet()
+
+    companion object {
+        val GRUPOS = listOf("cruz" to "Cruz (flechas)", "palo0" to "Joystick izquierdo", "palo1" to "Joystick derecho",
+            "abxy" to "A B X Y", "lbrb" to "LB y RB", "ltrt" to "LT y RT", "menu" to "⧉ y ☰ (menú)", "l3r3" to "L3 y R3")
+        private fun grupo(n: String) = when (n) {
+            "▲", "▼", "◀", "▶" -> "cruz"; "A", "B", "X", "Y" -> "abxy"; "LB", "RB" -> "lbrb"; "LT", "RT" -> "ltrt"
+            "⧉", "☰" -> "menu"; "L3", "R3" -> "l3r3"; else -> ""
+        }
+    }
+    private fun visible(c: Control) = (if (c.palo >= 0) "palo${c.palo}" else grupo(c.nombre)) !in ocultos
 
     private class Control(val nombre: String, val bit: Int, var x: Float = 0f, var y: Float = 0f, var r: Float = 0f,
                           val palo: Int = -1, val gatillo: Int = -1, val ancho: Boolean = false)
@@ -394,6 +467,7 @@ class VistaMando(private val capa: RexCapa) : View(capa) {
         Control("LB", RexCapa.LB, ancho = true), Control("RB", RexCapa.RB, ancho = true),
         Control("LT", 0, gatillo = 0, ancho = true), Control("RT", 0, gatillo = 1, ancho = true),
         Control("⧉", RexCapa.BACK), Control("☰", RexCapa.START), Control("L3", RexCapa.L3), Control("R3", RexCapa.R3),
+        Control("👆", 0),   // v0.41: dejar de mandar botones y tocar la pantalla de Moonlight
     )
     private val dedo = HashMap<Int, Control>()          // id del dedo → control
     private val palo = Array(2) { FloatArray(2) }       // -1..1
@@ -418,14 +492,15 @@ class VistaMando(private val capa: RexCapa) : View(capa) {
         p("RT", w - 1.8f * u, 0.9f * u, 0.55f * u); p("RB", w - 1.8f * u, 2.2f * u, 0.55f * u)
         p("⧉", w / 2 - 1.3f * u, h - 0.8f * u, 0.45f * u); p("☰", w / 2 + 1.3f * u, h - 0.8f * u, 0.45f * u)
         p("L3", 4.9f * u, h - 4.3f * u, 0.42f * u); p("R3", w - 7.6f * u, h - 3.4f * u, 0.42f * u)
+        p("👆", w / 2, 0.8f * u, 0.5f * u)
         letra.textSize = 0.5f * u
         invalidate()
     }
 
     private fun bajo(x: Float, y: Float): Control? {
         // Los palos agarran desde un poco más lejos (más fácil de acertar sin mirar).
-        ctr.firstOrNull { it.palo >= 0 && hypot(x - it.x, y - it.y) < it.r * 1.6f }?.let { return it }
-        return ctr.filter { it.palo < 0 }.minByOrNull { hypot(x - it.x, y - it.y) / it.r }
+        ctr.firstOrNull { it.palo >= 0 && visible(it) && hypot(x - it.x, y - it.y) < it.r * 1.6f }?.let { return it }
+        return ctr.filter { it.palo < 0 && visible(it) }.minByOrNull { hypot(x - it.x, y - it.y) / it.r }
             ?.takeIf { hypot(x - it.x, y - it.y) < it.r * (if (it.ancho) 1.6f else 1.3f) }
     }
 
@@ -435,7 +510,9 @@ class VistaMando(private val capa: RexCapa) : View(capa) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = e.actionIndex
-                bajo(e.getX(i), e.getY(i))?.let { dedo[e.getPointerId(i)] = it; mover(it, e.getX(i), e.getY(i)) }
+                val c = bajo(e.getX(i), e.getY(i))
+                if (c?.nombre == "👆") { soltarTodo(); capa.modoTocar(); return true }
+                c?.let { dedo[e.getPointerId(i)] = it; mover(it, e.getX(i), e.getY(i)) }
             }
             MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount) {
                 val id = e.getPointerId(i); val c = dedo[id]; val x = e.getX(i); val y = e.getY(i)
@@ -445,7 +522,7 @@ class VistaMando(private val capa: RexCapa) : View(capa) {
                 } else {
                     // Deslizar de un botón a otro (útil en peleas y en la cruz).
                     val n = bajo(x, y)
-                    if (n == null || n.palo >= 0) dedo.remove(id) else dedo[id] = n
+                    if (n == null || n.palo >= 0 || n.nombre == "👆") dedo.remove(id) else dedo[id] = n
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> dedo.remove(e.getPointerId(e.actionIndex))?.let { if (it.palo >= 0) centrar(it) }
@@ -482,7 +559,7 @@ class VistaMando(private val capa: RexCapa) : View(capa) {
         val a = (opacidad * 255).toInt()
         val activos = dedo.values.toSet()
         for (c in ctr) {
-            if (c.r == 0f) continue
+            if (c.r == 0f || !visible(c)) continue
             val on = c in activos
             val col = colores[c.nombre] ?: 0xFFB9A8FF.toInt()
             if (c.palo >= 0) {

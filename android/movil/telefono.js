@@ -337,9 +337,13 @@
   const VISTA_BASE = { ajuste: "encajar", zoom: 100, pos: "centro", nitido: false, orient: "horizontal", completa: true, encendida: true };
   const vistaDe = id => {
     let v = {}; try { v = JSON.parse(localStorage.getItem("rex.vista." + id) || localStorage.getItem("rex.vista") || "{}"); } catch {}
-    return Object.assign({}, VISTA_BASE, v);
+    // v0.41: hacia dónde girar es del jugador, no de cada juego (rex.girar).
+    return Object.assign({}, VISTA_BASE, v, localStorage.getItem("rex.girar") ? { orient: localStorage.getItem("rex.girar") } : {});
   };
-  const guardarVista = (id, v) => { const t = JSON.stringify(v); localStorage.setItem("rex.vista." + id, t); localStorage.setItem("rex.vista", t); };
+  const guardarVista = (id, v) => { const t = JSON.stringify(v); localStorage.setItem("rex.vista." + id, t); localStorage.setItem("rex.vista", t); localStorage.setItem("rex.girar", v.orient); };
+  // El WebView de Android no deja screen.orientation.lock: lo gira la app (capa.rs pantalla_girar).
+  const girar = modo => inv("pantalla_girar", { modo }).catch(() => (modo === "auto" ? screen.orientation?.unlock?.() :
+    screen.orientation?.lock?.(modo === "vertical" ? "portrait" : modo === "izquierda" ? "landscape-primary" : modo === "derecha" ? "landscape-secondary" : "landscape"))?.catch?.(() => {}));
   let candado = null;
   async function mantenerEncendida() { try { if (!candado && !document.hidden) { candado = await navigator.wakeLock.request("screen"); candado.onrelease = () => (candado = null); } } catch {} }
   function soltarEncendida() { try { candado?.release(); } catch {} candado = null; }
@@ -348,7 +352,7 @@
       if (v.completa && !document.fullscreenElement) await document.documentElement.requestFullscreen?.({ navigationUI: "hide" });
       if (!v.completa && document.fullscreenElement) await document.exitFullscreen();
     } catch {}
-    try { v.orient === "auto" ? screen.orientation?.unlock?.() : await screen.orientation?.lock?.(v.orient === "vertical" ? "portrait" : "landscape"); } catch {}
+    try { await girar(v.orient); } catch {}
   }
   function aplicarVista(v) {
     const m = $("#juegoMarco");
@@ -372,7 +376,8 @@
       <h3>Forma</h3><div class="fila">${op("ajuste", "encajar", "Encajar (bordes negros)")}${op("ajuste", "estirar", "Estirar (llenar todo)")}</div>
       <h3>Tamaño: ${v.zoom} %</h3><div class="fila"><button class="b" data-a="zoom:-10">➖</button><button class="b" data-a="zoom:0">100 %</button><button class="b" data-a="zoom:10">➕</button></div>
       <h3>Posición</h3><div class="fila">${op("pos", "centro", "Centro")}${op("pos", "arriba", "Arriba (botones abajo)")}</div>
-      <h3>Girar</h3><div class="fila">${op("orient", "horizontal", "Horizontal")}${op("orient", "vertical", "Vertical")}${op("orient", "auto", "Sola")}</div>
+      <h3>Girar (para todos los juegos)</h3><div class="fila">${op("orient", "horizontal", "↔ Horizontal")}${op("orient", "izquierda", "⟲ Fija a la izquierda")}${op("orient", "derecha", "⟳ Fija a la derecha")}</div>
+      <div class="fila">${op("orient", "vertical", "↕ Vertical")}${op("orient", "auto", "Como esté el teléfono")}</div>
       <h3>Más</h3><div class="fila">${op("completa", !v.completa, v.completa ? "✓ Pantalla completa" : "Pantalla completa")}
         ${op("nitido", !v.nitido, v.nitido ? "✓ Píxeles nítidos" : "Píxeles nítidos")}
         ${sinLuz ? "" : op("encendida", !v.encendida, v.encendida ? "✓ No apagar pantalla" : "No apagar pantalla")}</div>
@@ -446,7 +451,7 @@
     document.body.classList.remove("jugando");
     enJuego = null;
     soltarEncendida();
-    try { screen.orientation?.unlock?.(); if (document.fullscreenElement) await document.exitFullscreen(); } catch {}
+    try { girar("auto"); screen.orientation?.unlock?.(); if (document.fullscreenElement) await document.exitFullscreen(); } catch {}
     inv("juego_cerrar").catch(() => {}).then(() => window.REX_ENLACE?.despues(jugado));
     // Quita la entrada que puso jugar() sin que el «atrás» se lea como «atrás dentro del juego».
     if (history.state?.juego) { tragarAtras = true; history.back(); setTimeout(() => (tragarAtras = false), 800); }

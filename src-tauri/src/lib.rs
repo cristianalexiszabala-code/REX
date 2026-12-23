@@ -119,6 +119,7 @@ pub fn run() {
             if let Ok(d) = tauri::Manager::path(app).app_log_dir() {
                 registro::iniciar(d);
             }
+            mando::cargar(app.handle());
             let args: Vec<String> = std::env::args().collect();
             jugar_desde_args(app.handle(), &args);
             escritorio::esconder_si_toca(app.handle(), &args);
