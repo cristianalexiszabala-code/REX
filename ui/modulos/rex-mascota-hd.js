@@ -563,6 +563,9 @@
   // ───────────── 7. ENTRADA ─────────────
   global.REX_MASCOTAS_HD = {
     FICHAS,
+    // los mismos pinceles, para las mascotas de premio y los objetos de la casita
+    pinceles: { get c() { return c; }, get pal() { return pal; }, W, H, PIE, CX, AIRE, LW, ruta, el, rr, poli, blob, pinta, dentro, trazo, tubo, lunar, con, texto, tope, ojos, boca, nota, notas, charco, bipedo, cuadrupedo, def,
+      lienzo(ctx, paleta, fn) { const a = c, b = pal; c = ctx; pal = Object.assign({ o: '#241a33', a: '#8b5cf6', A: '#5b3aa8' }, paleta); c.save(); try { fn(); } finally { c.restore(); c = a; pal = b; } } },
     // dibuja un cuadro; t = 0..1 dentro de la animación
     dibujar(ctx, ficha, nombre, t, paleta, o = {}) {
       c = ctx; pal = paleta; alto = null; base = ctx.getTransform().a; const P = postura(nombre, t);
