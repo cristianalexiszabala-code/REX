@@ -46,6 +46,7 @@ jobs:
           $d = "$env:RUNNER_TEMP\exe"; New-Item -ItemType Directory $d | Out-Null
           Copy-Item rex-fondo\target\release\rex-fondo.exe $d
           Copy-Item "${{ steps.msys.outputs.msys2-location }}\mingw64\bin\*.dll" $d
+          $env:VARIANTES = '0 1 2 3 4 5 8 11'
           $env:GALLIUM_DRIVER = 'llvmpipe'
           node pruebas/fondo/configs.js "$env:RUNNER_TEMP\cfg"
           ./pruebas/fondo/probar.ps1 "$d\rex-fondo.exe" "$env:RUNNER_TEMP\cfg" "$env:RUNNER_TEMP\sal"

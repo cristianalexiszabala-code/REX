@@ -52,7 +52,7 @@ A.zh = {
   "av.cache": ["REX 清理", "查看 REX 占用的空间并选择要删除的内容。", null, "查看"],
   "jg.portadaPropia": ["为游戏使用自己的图片", "", null, null, "<p class=\"rxa-nota\">在游戏库中打开游戏，点击“Cambiar portada”即可设置图片。</p>"],
   "masc.activa": ["显示吉祥物"], "masc.personaje": ["角色", "", ["Mochi（猫）", "Rexi", "Nubi", "Chad", "惊慌", "西瓜"]], "masc.tamano": ["大小"], "masc.consejos": ["提示间隔"], "masc.fisica": ["拖动时的物理效果"],
-  "at.paleta": ["搜索命令"], "at.modMenu": ["在游戏中打开模组菜单"], "at.ajustes": ["打开设置"], "at.perfil": ["切换档案"], "at.captura": ["翻译屏幕上的文字"],
+  "at.paleta": ["搜索命令"], "at.modMenu": ["在游戏中打开模组菜单"], "at.fondo": ["仅显示背景"], "at.ajustes": ["打开设置"], "at.perfil": ["切换档案"], "at.captura": ["翻译屏幕上的文字"],
   "acc.daltonismo": ["色盲辅助", "", ["关闭", "红色盲", "绿色盲", "蓝色盲", "灰度"]], "acc.cursor": ["鼠标指针大小", "", ["标准", "大", "特大"]],
   "acc.foco": ["突出显示选中项", "使用键盘或手柄时很有用。"], "acc.subtitulos": ["REX 说话时显示字幕"], "acc.enlaces": ["链接加下划线"], "acc.tooltips": ["提示出现前的等待"], "acc.mando": ["用手柄操作 REX", "方向键移动，A 确认，B 返回，LB/RB 切换页面。"],
   "dt.exportar": ["导出设置", "把设置保存为文件，带到另一台电脑。", null, "导出"], "dt.importar": ["导入设置", "", null, "导入…"], "dt.restablecer": ["重置全部设置", "不会删除你的档案、游戏和翻译。", null, "重置…"],

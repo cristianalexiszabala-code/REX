@@ -189,7 +189,7 @@
 
   /* ---------- Ctrl+K ---------- */
   if (typeof COMANDOS !== "undefined") {
-    COMANDOS.push(["Centro de cuentas", () => app?.abrirCentro()], ["Cambiar de perfil", () => app?.cambiarPerfil()], ["Ver la intro", () => app?.verIntro()]);
+    COMANDOS.push(["Ver solo el fondo", () => window.RexSoloFondo?.entrar()], ["Centro de cuentas", () => app?.abrirCentro()], ["Cambiar de perfil", () => app?.cambiarPerfil()], ["Ver la intro", () => app?.verIntro()]);
     for (const f of window.RexFondos?.lista || []) if (!COMANDOS.some(c => c[0] === "Fondo: " + f.nombre)) COMANDOS.push(["Fondo: " + f.nombre, () => elegirFondo(f.id)]);
   }
 

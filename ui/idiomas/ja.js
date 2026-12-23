@@ -52,7 +52,7 @@ A.ja = {
   "av.cache": ["REX の掃除", "REX の使用容量を見て、消すものを選べます。", null, "見る"],
   "jg.portadaPropia": ["ゲームに自分の画像を使う", "", null, null, "<p class=\"rxa-nota\">ライブラリでゲームを開き、「Cambiar portada」を押すと好きな画像を設定できます。</p>"],
   "masc.activa": ["マスコットを表示"], "masc.personaje": ["キャラクター", "", ["Mochi（ネコ）", "Rexi", "Nubi", "Chad", "パニック", "スイカ"]], "masc.tamano": ["大きさ"], "masc.consejos": ["ヒントの間隔"], "masc.fisica": ["ドラッグ時の物理"],
-  "at.paleta": ["コマンドを検索"], "at.modMenu": ["ゲーム内で MOD メニューを開く"], "at.ajustes": ["設定を開く"], "at.perfil": ["プロフィールを切り替え"], "at.captura": ["画面の文字を翻訳"],
+  "at.paleta": ["コマンドを検索"], "at.modMenu": ["ゲーム内で MOD メニューを開く"], "at.fondo": ["背景だけを表示"], "at.ajustes": ["設定を開く"], "at.perfil": ["プロフィールを切り替え"], "at.captura": ["画面の文字を翻訳"],
   "acc.daltonismo": ["色覚サポート", "", ["オフ", "1 型（赤）", "2 型（緑）", "3 型（青）", "グレースケール"]], "acc.cursor": ["カーソルの大きさ", "", ["標準", "大", "特大"]],
   "acc.foco": ["選択中の項目を強調", "キーボードやコントローラーで便利です。"], "acc.subtitulos": ["REX が話すときに字幕"], "acc.enlaces": ["リンクに下線"], "acc.tooltips": ["ヒント表示までの待ち時間"], "acc.mando": ["ゲームパッドでREXを使う", "十字キーで移動、Aで決定、Bで戻る、LB/RBで画面切替。"],
   "dt.exportar": ["設定を書き出す", "設定をファイルに保存して別の PC に移せます。", null, "書き出す"], "dt.importar": ["設定を読み込む", "", null, "読み込む…"], "dt.restablecer": ["すべての設定をリセット", "プロフィール、ゲーム、翻訳は消えません。", null, "リセット…"],

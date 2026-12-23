@@ -227,7 +227,10 @@ impl Drop for Escena {
             unsafe { DestroyWindow(l.h) };
         }
         // En el escritorio clásico lo dibujado se queda pegado: se le pide que pinte otra vez el fondo de Windows.
-        unsafe { RedrawWindow(self.sitio.padre, null(), null_mut(), RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW) };
+        // No cambia cuál es ni cómo está puesto.
+        if self.sitio.iconos.is_none() {
+            unsafe { SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, null_mut(), 0) };
+        }
     }
 }
 

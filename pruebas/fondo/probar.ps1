@@ -40,12 +40,18 @@ function Vivos { @(Get-Process rex-fondo -ErrorAction Ignore).Count }
 function Poner($d) { Start-Process $exe -ArgumentList '--carpeta', $d }
 function Quitar($d) { Start-Process $exe -ArgumentList '--quitar', '--carpeta', $d -Wait }
 function Cambiar($d, $h) { $c = Get-Content "$d\config.json" -Raw | ConvertFrom-Json; $h.GetEnumerator() | % { $c | Add-Member -Force $_.Key $_.Value }; $c | ConvertTo-Json -Compress | Set-Content "$d\config.json" }
+function Arbol { foreach ($c in 'Progman', 'WorkerW') { $h = [X.U]::FindWindowEx(0, 0, $c, [NullString]::Value); while ($h -ne 0) {
+  $l = @(, @($h, '')); $k = [X.U]::FindWindowEx($h, 0, [NullString]::Value, [NullString]::Value); while ($k -ne 0) { $l += , @($k, '  '); $k = [X.U]::FindWindowEx($h, $k, [NullString]::Value, [NullString]::Value) }
+  foreach ($x in $l) { $s = New-Object Text.StringBuilder 64; [X.U]::GetClassName($x[0], $s, 64) | Out-Null; $r = New-Object int[] 4; [X.U]::GetWindowRect($x[0], $r) | Out-Null
+    Write-Host ("ARBOL {0}{1} estilo {2:x} ex {3:x} rect {4}" -f $x[1], $s, [X.U]::GetWindowLong($x[0], -16), [X.U]::GetWindowLong($x[0], -20), ($r -join ',')) }
+  $h = [X.U]::FindWindowEx(0, $h, $c, [NullString]::Value) } } }
 function EnRun { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').'REX fondo del escritorio' }
 
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 3
 $antes = Foto 'antes'
 Copy-Item -Recurse $configs "$sal\cfg"
 
+if ($env:VARIANTES) { foreach ($v in $env:VARIANTES.Split(' ')) { $env:REX_FONDO_VAR = $v; $d = "$sal\cfg\pop"; Copy-Item "$configs\pop\config.json" $d -Force; Poner $d; Start-Sleep 4; Write-Host "VARIANTE $v dif $(Dif $antes (Foto "v$v")) $(Estado $d | ConvertTo-Json -Compress)"; Arbol; Quitar $d; Start-Sleep 2; Write-Host "VARIANTE $v quitado $(Dif $antes (Foto))" }; exit 0 }
 foreach ($d in Get-ChildItem "$sal\cfg" -Directory) {
   $n = $d.Name; Poner $d.FullName; Start-Sleep 5
   $e = Estado $d.FullName
@@ -56,11 +62,7 @@ foreach ($d in Get-ChildItem "$sal\cfg" -Directory) {
 }
 $gpu = $e.gpu
 # Árbol del escritorio, para entender un fallo.
-foreach ($c in 'Progman', 'WorkerW') { $h = [X.U]::FindWindowEx(0, 0, $c, $null); while ($h -ne 0) {
-  $l = @(, @($h, '')); $k = [X.U]::FindWindowEx($h, 0, $null, $null); while ($k -ne 0) { $l += , @($k, '  '); $k = [X.U]::FindWindowEx($h, $k, $null, $null) }
-  foreach ($x in $l) { $s = New-Object Text.StringBuilder 64; [X.U]::GetClassName($x[0], $s, 64) | Out-Null; $r = New-Object int[] 4; [X.U]::GetWindowRect($x[0], $r) | Out-Null
-    Write-Host ("ARBOL {0}{1} estilo {2:x} ex {3:x} rect {4}" -f $x[1], $s, [X.U]::GetWindowLong($x[0], -16), [X.U]::GetWindowLong($x[0], -20), ($r -join ',')) }
-  $h = [X.U]::FindWindowEx(0, $h, $c, $null) } }
+Arbol
 
 # Con otra ventana encima se para, y sigue al quitarla.
 $d = "$sal\cfg\agujero"

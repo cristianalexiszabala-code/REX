@@ -65,6 +65,9 @@ pub fn sitio() -> Option<Sitio> {
             let iconos = FindWindowExW(progman, null_mut(), def.as_ptr(), null());
             let elevado = GetWindowLongPtrW(progman, GWL_EXSTYLE) as u32 & WS_EX_NOREDIRECTIONBITMAP != 0;
             if !iconos.is_null() && elevado {
+                if std::env::var("REX_FONDO_VAR").ok().and_then(|v| v.parse::<u32>().ok()).unwrap_or(0) & 4 != 0 {
+                    return Some(Sitio { padre: FindWindowExW(progman, null_mut(), obrero.as_ptr(), null()), iconos: None });
+                }
                 return Some(Sitio { padre: progman, iconos: Some(iconos) });
             }
             // Windows 10 y 11 hasta 23H2: el WorkerW que va detrás del que tiene los iconos.
@@ -78,6 +81,7 @@ pub fn sitio() -> Option<Sitio> {
         };
         // El mensaje 0x052C le pide al Explorador separar los iconos del fondo; una vez basta.
         if let Some(s) = buscar()
+            && std::env::var("REX_FONDO_VAR").ok().and_then(|v| v.parse::<u32>().ok()).unwrap_or(0) & 8 == 0
             && (s.iconos.is_none() || !FindWindowExW(progman, null_mut(), obrero.as_ptr(), null()).is_null())
         {
             return Some(s);
@@ -101,8 +105,9 @@ pub fn colgar(s: &Sitio, p: &Pantalla) -> Option<HWND> {
         // Se crea suelta e invisible, y ya con su estilo se cuelga del escritorio.
         // En el escritorio nuevo (24H2) solo se ven los hijos con WS_EX_LAYERED.
         let capa = if s.iconos.is_some() { WS_EX_LAYERED } else { 0 };
+        let var: u32 = std::env::var("REX_FONDO_VAR").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
         let h = CreateWindowExW(
-            capa | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+            capa | if var & 1 != 0 { 0 } else { WS_EX_TRANSPARENT } | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
             w(CLASE_FONDO).as_ptr(), w("REX fondo").as_ptr(), WS_POPUP,
             p.rect.left, p.rect.top, ancho(&p.rect), alto(&p.rect),
             null_mut(), null_mut(), GetModuleHandleW(null()), null(),
@@ -119,6 +124,7 @@ pub fn colgar(s: &Sitio, p: &Pantalla) -> Option<HWND> {
             DestroyWindow(h);
             return None;
         }
+        if var & 2 != 0 { SetLayeredWindowAttributes(h, 0, 255, LWA_ALPHA); }
         acomodar(h, s, p);
         Some(h)
     }
