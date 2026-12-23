@@ -47,6 +47,7 @@
 - **Warning on close** if something is running, and each game's version on its page.
 - **Update notice:** when you open REX it asks if you want to update when there is a new version, and it stays visible on Home and in the menu. The phone app tells you too.
 - **Fixed:** the wheels in the boxes and the Lounge now spin, and activities are animated.
+- **Tutorials** are bigger and clearer, on PC and phone.
 
 ## What's new in v0.40
 
