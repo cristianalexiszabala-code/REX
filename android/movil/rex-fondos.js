@@ -641,7 +641,7 @@ const FONDOS = {
   imagen:  { nombre: 'Mi imagen',    src: IMAGEN,  suavizado: 2.5, desc: 'Tu propia imagen con paralaje suave y luz en el cursor.', oculto: true },
   retro:   { nombre: 'Retro',        src: RETRO,   suavizado: 2.2, desc: 'Atardecer synthwave con sol rayado y cuadrícula. El cursor mueve la cámara.' }
 };
-const CALIDADES = { baja: .5, media: .7, alta: .85, ultra: 1 };
+const CALIDADES = { movil: .3, baja: .5, media: .7, alta: .85, ultra: 1 };
 const MAX_PIX = 3840 * 2160;
 const VS = '#version 300 es\nin vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
 const UNIS = ['uRes','uTime','uMouse','uBlink','uQ','uClick','uPupil','uActive','uOff','uTex','uTexRes','uAj','uAj2','uClickPos','uFade','uTinte'];

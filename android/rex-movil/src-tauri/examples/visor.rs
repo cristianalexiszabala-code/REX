@@ -9,7 +9,7 @@ fn main() {
     let mut a = std::env::args().skip(1);
     let carpeta = a.next().expect("falta la carpeta");
     let motor = a.next().unwrap_or_else(|| "rpgmaker-mv".into());
-    let j = JuegoLocal { id: "prueba".into(), nombre: "Prueba".into(), motor, carpeta: carpeta.clone(), web: carpeta, bytes: 0, agregado: 0, ultima_vez: None };
+    let j = JuegoLocal { id: "prueba".into(), nombre: "Prueba".into(), motor, carpeta: carpeta.clone(), web: carpeta, bytes: 0, agregado: 0, ..Default::default() };
     // Tercer argumento opcional: carpeta del reproductor EasyRPG (juegos 2000/2003).
     // XP/VX/VX Ace: tercer argumento = carpeta de mkxp-z; cuarto (opcional) = RTP .mkxpz.
     let estado = match a.next() {
@@ -20,6 +20,11 @@ fn main() {
             let rtp = rex_movil_lib::rgss::rtp_del_juego(std::path::Path::new(&j.web));
             let archivo_rtp = a.next().map(std::path::PathBuf::from);
             Abierto::con_xp(&j, m.into(), rex_movil_lib::juegos::Xp { paquete, rtp, archivo_rtp })
+        }
+        Some(m) if j.motor == "renpy" => {
+            let web = std::path::Path::new(&j.web);
+            rex_movil_lib::renpy::preparar(web, &std::path::Path::new(&m).join("motor"), |_, _| {}).unwrap();
+            Abierto::con_modulo(&j, m.into())
         }
         Some(m) => Abierto::con_modulo(&j, m.into()),
         None => Abierto::con(&j),

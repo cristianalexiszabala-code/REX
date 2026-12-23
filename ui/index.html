@@ -110,6 +110,7 @@
           <div class="chips" id="detChips"></div>
           <div class="botones"><button class="boton grande" id="detJugar">▶ Jugar</button>
             <button class="boton sec" id="detRenombrar" title="Cambia el nombre que se ve en REX (no toca archivos)">✏ Renombrar</button>
+            <button class="boton sec" id="detCelular" title="Copia el juego y sus partidas a tu celular con REX">📲 Enviar al celular</button>
             <button class="boton sec" id="detCarpeta" title="Abre la carpeta del juego en el Explorador">📂 Abrir carpeta</button>
             <button class="boton sec peligro-sec" id="detQuitar" title="Quitar de la biblioteca (no borra el juego)">Quitar</button></div>
           <p class="ruta" id="detRuta"></p>
@@ -175,6 +176,7 @@
       <div class="pagina" id="pag-emuladores">
         <h1><span>Consolas</span></h1>
         <p class="sub">Elige la consola. REX no trae juegos, BIOS ni firmware: usas los tuyos.</p>
+        <div id="apkLista"></div>
         <div class="rejilla r-2" id="emuLista"><div class="tarjeta"><p class="ayuda">Cargando…</p></div></div>
       </div>
 
@@ -449,6 +451,7 @@
 <script src="modulos/rex-que-falta.js"></script>
 <script src="modulos/rex-historial.js"></script>
 <script src="modulos/rex-consola.js"></script>
+<script src="modulos/rex-apk.js"></script>
 <script src="modulos/rex-tiendas.js"></script>
   <script src="app.js"></script>
   <script src="modulos/rex-cerrar.js"></script>

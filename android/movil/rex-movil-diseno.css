@@ -18,15 +18,16 @@ body[data-fondo] { --panel: rgba(22,14,36,.72); --panel2: rgba(255,255,255,.08);
 /* ---------- fondo ---------- */
 #rxmFondo { position: fixed; inset: 0; z-index: -2; pointer-events: none; overflow: hidden; background: #07040c; }
 #rxmFondo .img { position: absolute; inset: -6%; background: center/cover no-repeat; opacity: 0; transition: opacity .8s ease;
-  transform: scale(1.02); will-change: transform; }
+  transform: scale(1.02); }
 #rxmFondo .img.lista { opacity: 1; }
-body.rxm-mov #rxmFondo .img { animation: rxmDeriva 38s ease-in-out infinite alternate; }
+body.rxm-deriva #rxmFondo .img { will-change: transform; animation: rxmDeriva 38s ease-in-out infinite alternate; }
 @keyframes rxmDeriva { 0% { transform: translate3d(-2%, -1.5%, 0) scale(1.04); } 100% { transform: translate3d(2%, 1.5%, 0) scale(1.1); } }
 #rxmFondo canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
 #rxmFondo::after { content: ""; position: absolute; inset: 0;   /* velo para que se lea todo */
   background: linear-gradient(180deg, rgba(6,3,12,.55) 0%, rgba(6,3,12,.25) 30%, rgba(6,3,12,.55) 70%, rgba(6,3,12,.92) 100%); }
 body[data-fondo]:not(.rxm-simple) #fondo { display: none; }
 body.rxm-simple #rxmFondo { display: none; }
+body.rxm-simple #fondo { animation: none; will-change: auto; }
 body.jugando #rxmFondo { display: none; }
 
 /* ---------- tarjetas ---------- */
@@ -69,7 +70,7 @@ body[data-fondo] #pestanas button.activa svg { stroke: var(--accent2); transform
 body[data-fondo] #aviso { bottom: calc(var(--pest) + 30px + env(safe-area-inset-bottom)); background: rgba(16,10,26,.92); }
 
 /* ---------- vistas: entrada con resorte ---------- */
-body.rxm-mov .vista.activa > * { animation: rxmSube .45s cubic-bezier(.2,.9,.25,1.15) both; }
+body.rxm-mov .vista.activa > * { animation: rxmSube .45s cubic-bezier(.2,.9,.25,1.15) backwards; }
 body.rxm-mov .vista.activa > *:nth-child(2) { animation-delay: .04s; } body.rxm-mov .vista.activa > *:nth-child(3) { animation-delay: .08s; }
 body.rxm-mov .vista.activa > *:nth-child(4) { animation-delay: .12s; } body.rxm-mov .vista.activa > *:nth-child(n+5) { animation-delay: .16s; }
 @keyframes rxmSube { from { opacity: 0; transform: translate3d(0, 14px, 0); } }
@@ -88,9 +89,7 @@ body[data-fondo] #filtroJuegos { border-radius: 16px; padding-left: 42px; backgr
 /* juegos dentro del teléfono */
 body[data-fondo] .local { border-radius: 20px; background: var(--panel); border-color: var(--line); box-shadow: 0 8px 22px rgba(0,0,0,.25); }
 body[data-fondo] .local .ico { background: linear-gradient(140deg, var(--j1, var(--accent)), var(--j2, var(--accent2))); box-shadow: 0 6px 16px rgba(0,0,0,.3); }
-body[data-fondo] .local .jugar { background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); }
-body.rxm-mov .local .jugar { animation: rxmLatido 2.6s ease-out infinite; }
-@keyframes rxmLatido { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 12px transparent; } }
+body[data-fondo] .local .jugar { background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 22%, transparent); }
 
 /* ---------- monitor del PC: anillos ---------- */
 body[data-fondo] .monitor { gap: 8px; }
@@ -106,7 +105,7 @@ body[data-fondo] .barraProg i { background: linear-gradient(90deg, var(--accent)
 body[data-fondo] #conectar { gap: 16px; }
 body[data-fondo] #conectar .logo img { width: 88px; height: 88px; border-radius: 22px; }
 body.rxm-mov #conectar .logo img { animation: rxmRespira 3.2s ease-in-out infinite; }
-@keyframes rxmRespira { 50% { filter: drop-shadow(0 0 26px color-mix(in srgb, var(--accent) 80%, transparent)); transform: translateY(-3px); } }
+@keyframes rxmRespira { 50% { transform: translateY(-3px); } }
 body[data-fondo] #conectar h1 { font-size: 44px; font-weight: 900; letter-spacing: .08em; background: linear-gradient(120deg, #fff, var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 body[data-fondo] #pin { font-size: 26px; border-radius: 16px; min-height: 58px; }
 .rxm-pasos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }

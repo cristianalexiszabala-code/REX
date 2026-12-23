@@ -24,7 +24,17 @@ function base(dir) {
   return u.origin;
 }
 
+// Un corte de Wi-Fi de un segundo no debe dar error: lo que solo lee se pide otra vez solo.
+const SOLO_LEE = /^\/api\/hola$|_(listar|leer|estado|lista|ficha|trucos|comparar)$/;
 async function pedir(ruta, cuerpo, opciones = {}) {
+  try { return await pedirUna(ruta, cuerpo, opciones); }
+  catch (e) {
+    if (!e?.red || opciones.tiempo || opciones.signal || !SOLO_LEE.test(ruta)) throw e?.red || e;
+    await new Promise(r => setTimeout(r, 700));
+    try { return await pedirUna(ruta, cuerpo, opciones); } catch (e2) { throw e2?.red || e2; }
+  }
+}
+async function pedirUna(ruta, cuerpo, opciones) {
   let r;
   try { r = await fetch(PC.base + ruta, {
     method: cuerpo === undefined ? "GET" : "POST",
@@ -37,7 +47,7 @@ async function pedir(ruta, cuerpo, opciones = {}) {
     // Cuenta como fallo de conexión: a los 3 seguidos busca el PC otra vez (si cambió de IP).
     if (PC?.llave) fallo();
     throw e?.name === "TimeoutError" ? "El PC tardó mucho en responder. ¿REX sigue abierto en el PC?"
-      : "No llego al PC. Revisa que el teléfono y el PC estén en el mismo Wi-Fi y que REX esté abierto.";
+      : { red: "No llego al PC. Revisa que el teléfono y el PC estén en el mismo Wi-Fi y que REX esté abierto." };
   }
   fallos = 0;
   if (r.status === 401 && PC.llave) { olvidarPC("El PC ya no reconoce este teléfono. Vuelve a emparejar."); throw "sin permiso"; }
@@ -210,20 +220,32 @@ $("#btnQR").onclick = async () => {
 
 /* ---------------- avisos en vivo (SSE) ---------------- */
 let esperaML = null;
-let fuente = null, reintento = 1000;
+let fuente = null, reintento = 1000, tReintento = 0, tVivo = 0, intento = 0;
+// Un solo reintento pendiente a la vez (antes se acumulaban y abrían varias conexiones).
+// Con un poco de azar: si se fue el router, no vuelven todos los equipos en el mismo segundo.
+function reintentar() {
+  clearTimeout(tReintento);
+  tReintento = setTimeout(() => PC && !document.hidden && abrirEventos(), reintento * (.8 + Math.random() * .4));
+  reintento = Math.min(reintento * 2, 15000);
+}
+// El PC late cada 10 s. Si calla 25 s, la conexión está muerta aunque Android diga que sigue abierta
+// (pasa al dormir el Wi-Fi o cambiar de router): se abre otra. Un PC viejo no late: no se vigila.
+let late = false;
+function latido() { clearTimeout(tVivo); tVivo = setTimeout(() => { if (!PC || document.hidden || !fuente) return; estadoPC(false); cerrarEventos(); fallo(); reintento = 1000; abrirEventos(); }, 25000); }
 function abrirEventos() {
-  cerrarEventos();
+  cerrarEventos(); clearTimeout(tReintento);
+  const este = ++intento;
   // La llave nunca va en la URL: se pide un boleto de un solo uso (dura 60 s).
   const pc = PC;
   pedir("/api/boleto", {}).then(({ boleto }) => {
-    if (PC !== pc || fuente) return;
+    if (PC !== pc || este !== intento || document.hidden) return;
     fuente = new EventSource(PC.base + "/api/eventos?boleto=" + encodeURIComponent(boleto));
     conectarEventos();
-  }).catch(() => { fallo(); setTimeout(() => PC && !document.hidden && abrirEventos(), (reintento = Math.min(reintento * 2, 15000))); });
+  }).catch(() => { if (este === intento) reintentar(); });
 }
 /* Si el PC cambió de dirección (el router le dio otra IP), la app lo vuelve a encontrar sola. */
 let fallos = 0, buscando = false;
-function fallo() { if (++fallos === 3) reencontrarPC(); }
+function fallo() { if (++fallos % 6 === 3) reencontrarPC(); }
 async function reencontrarPC(avisar) {
   if (!TAURI || buscando || !PC?.nombre) return false;
   buscando = true;
@@ -271,19 +293,20 @@ $("#pcNombre").addEventListener("click", probarConexion);
 function conectarEventos() {
   fuente.onopen = () => { reintento = 1000; fallos = 0; estadoPC(true); };
   fuente.onerror = () => {
-    estadoPC(false); cerrarEventos(); fallo();
-    setTimeout(() => PC && !document.hidden && abrirEventos(), (reintento = Math.min(reintento * 2, 15000)));
+    estadoPC(false); cerrarEventos(); fallo(); reintentar();
   };
-  const en = (n, f) => fuente.addEventListener(n, e => { try { f(JSON.parse(e.data)); } catch {} });
+  const en = (n, f) => fuente.addEventListener(n, e => { if (late || n === "latido") latido(); try { f(JSON.parse(e.data)); } catch {} });
+  en("latido", () => (late = true));
   en("traduccion-progreso", pintarTraduccion);
   en("rex://monitor", pintarMonitor);
   en("mem-avance", a => progresoMem(a.total ? a.hechos / a.total : 0));
   en("mem-cerrado", () => { aviso("El juego se cerró"); estadoMem(); });
   en("juego-cerrado", () => { cargarJuegos(); estadoMem(); });
   en("juego-abierto", () => estadoMem());
+  en("pc-ofrece-juego", j => window.REX_ENLACE?.ofrecido(j));
   en("moonlight-resultado", r => { if (esperaML) esperaML(r); else aviso(r.texto, !r.ok); esperaML = null; });
 }
-function cerrarEventos() { fuente?.close(); fuente = null; }
+function cerrarEventos() { clearTimeout(tVivo); fuente?.close(); fuente = null; }
 function estadoPC(ok) {
   const c = $("#pcNombre"); c.textContent = PC?.nombre || "PC"; c.className = "chip " + (ok ? "ok" : "mal");
 }
@@ -352,11 +375,13 @@ function menuJuego(j) {
   hoja(`<h2>${esc(j.nombre)}</h2>
     <button class="b primario ancho" data-a="jugar">▶ Abrir en el PC</button>
     <button class="b ancho" data-a="partidas">💾 Editar partidas</button>
+    ${window.REX_ENLACE ? '<button class="b ancho" data-a="traer">📲 Pasar al teléfono</button>' : ""}
     <button class="b ancho" data-a="fav">${j.favorito ? "★ Quitar de favoritos" : "☆ Favorito"}</button>`, async a => {
     if (a === "jugar") {
       try { await invoke("juego_lanzar", { id: j.id }, { tiempo: 60000 }); aviso("Abriendo en el PC…"); $("#ahoraNombre").textContent = j.nombre; }
       catch (e) { aviso(String(e), true); }
     } else if (a === "partidas") { abrirPartidas(j); ir("guardados"); }
+    else if (a === "traer") window.REX_ENLACE.traer(j.id, j.nombre);
     else if (a === "fav") { await invoke("biblioteca_editar", { id: j.id, favorito: !j.favorito, acelerador: null, tecnologias: null, portada: null }).catch(e => aviso(String(e), true)); cargarJuegos(); }
   });
 }
@@ -572,10 +597,12 @@ function pintarTrucos() {
 
 /* ---------------- partidas (editor de guardados) ---------------- */
 let gJ = null, gTipo = "", gArchivo = "", gOrig = null;
+// Los juegos del teléfono (j.local) se editan aquí mismo, sin PC: mismos comandos con otro nombre.
+const editar = (c, a) => gJ.local ? TAURI.core.invoke("trucos_" + c, { id: gJ.id, ...a }) : invoke("cheats_" + c, { id: gJ.id, carpeta: gJ.carpeta, ...a });
 async function abrirPartidas(j) {
   gJ = j; $("#gJuego").textContent = j.nombre; $("#gEditor").innerHTML = ""; $("#gPie").hidden = true;
   try {
-    const l = await invoke("cheats_listar", { id: j.id, carpeta: j.carpeta });
+    const l = await editar("listar");
     gTipo = l.tipo;
     const s = $("#gPartidas"); s.hidden = !l.guardados.length;
     s.innerHTML = l.guardados.map(g => `<option value="${esc(g.archivo)}">${esc(g.titulo || g.archivo)} · ${new Date(g.fecha * 1000).toLocaleString("es")}</option>`).join("");
@@ -596,12 +623,12 @@ async function leerPartida(archivo) {
   gArchivo = archivo; $("#gEditor").innerHTML = '<p class="ayuda">Leyendo…</p>';
   try {
     if (gTipo === "ficha") {
-      const f = await invoke("cheats_ficha", { id: gJ.id, carpeta: gJ.carpeta, archivo });
+      const f = await editar("ficha", { archivo });
       gOrig = f;
       $("#gEditor").innerHTML = f.secciones.map(s => `<div class="tarjeta"><small>${esc(s.titulo)}</small>${s.explica ? `<p class="ayuda">${esc(s.explica)}</p>` : ""}
         ${s.campos.map(c => campoHTML(c.clave, c.nombre, c.valor, c.min, c.max, c.entero)).join("")}</div>`).join("");
     } else {
-      const e = await invoke("cheats_leer", { id: gJ.id, carpeta: gJ.carpeta, archivo });
+      const e = await editar("leer", { archivo });
       gOrig = e;
       const rel = new Set(e.relaciones);
       $("#gEditor").innerHTML =
@@ -629,7 +656,7 @@ $("#gGuardar").onclick = async () => {
   if (!cambiados.length) return aviso("No cambiaste nada");
   try {
     let r;
-    if (gTipo === "ficha") r = await invoke("cheats_ficha_guardar", { id: gJ.id, carpeta: gJ.carpeta, archivo: gArchivo, cambios: Object.fromEntries(cambiados) });
+    if (gTipo === "ficha") r = await editar("ficha_guardar", { archivo: gArchivo, cambios: Object.fromEntries(cambiados) });
     else {
       const c = { oro: null, objetos: [], personajes: [], variables: [], interruptores: [] };
       const pers = {};
@@ -641,14 +668,14 @@ $("#gGuardar").onclick = async () => {
         else if (p[0] === "o") c.objetos.push({ tipo: p[1], id: +p[2], cantidad: v });
       }
       c.personajes = Object.values(pers);
-      r = await invoke("cheats_guardar", { id: gJ.id, carpeta: gJ.carpeta, archivo: gArchivo, cambios: c });
+      r = await editar("guardar", { archivo: gArchivo, cambios: c });
     }
     aviso("✓ Guardado. Copia: " + r.copia);
     leerPartida(gArchivo);
   } catch (e) { aviso(String(e), true); }
 };
 $("#gDeshacer").onclick = async () => {
-  try { aviso(await invoke("cheats_deshacer", { id: gJ.id, carpeta: gJ.carpeta, archivo: gArchivo })); leerPartida(gArchivo); } catch (e) { aviso(String(e), true); }
+  try { aviso(await editar("deshacer", { archivo: gArchivo })); leerPartida(gArchivo); } catch (e) { aviso(String(e), true); }
 };
 
 /* ---------------- traducción en vivo ---------------- */
@@ -709,5 +736,5 @@ function entrar() {
   $("#pestanas button").focus();
 }
 if ("serviceWorker" in navigator && !EN_APK && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
-window.REX = { $, $$, esc, ir, aviso, hoja, invoke, queNecesito, EN_APK, TAURI, entrarLocal, mostrarConectar, hayPC: () => !!PC?.llave };
+window.REX = { $, $$, esc, ir, aviso, hoja, invoke, queNecesito, EN_APK, TAURI, entrarLocal, mostrarConectar, abrirPartidas, pedir, pc: () => PC, hayPC: () => !!PC?.llave };
 if (PC?.llave) entrar(); else if (EN_APK) entrarLocal(); else mostrarConectar();

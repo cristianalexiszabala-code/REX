@@ -1,0 +1,12 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;height:100%;background:#000;color:#aaa;font:15px system-ui;display:grid;place-items:center}</style>
+<script src="datos.js"></script><script src="partidas.js"></script></head><body>Preparando tus partidas…
+<script>
+(async () => {
+  let t;
+  // Nunca deja el juego sin abrir: si algo falla o tarda, entra igual.
+  try { t = await Promise.race([REXPartidas.entrar(), new Promise(ok => setTimeout(ok, 8000))]); } catch (e) { console.warn("[REX] partidas:", e); }
+  if (t) try { sessionStorage.setItem("rex.aviso", t); } catch (e) {}
+  location.replace("../index.html" + location.search);
+})();
+</script></body></html>

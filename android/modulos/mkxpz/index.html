@@ -72,7 +72,6 @@ canvas{width:100%!important;height:100%!important;display:block;object-fit:conta
       if (m) falta = m[1].trim();
       if (/Game exited; terminating/.test(t) && falta) decir("El juego se cerró: " + falta, /not foun/i.test(falta) ? (info.rtp ? `Falta un archivo del RTP «${info.rtp}». Agrégalo con «🧩 Agregar RTP» (toca el juego en la lista) y vuelve a abrirlo. ` : "") + "Toca ✕ para volver." : "Toca ✕ para volver.");
     }; });
-    const saves = "/nostalgist/persistent/saves/" + (info.id || "juego"), states = "/nostalgist/persistent/states/" + (info.id || "juego");
     window.REX_JUEGO_XP = await Nostalgist.launch({
       core: { name: "mkxp-z", js: new URL("mkxp-z_libretro.js", location.href).href, wasm: new URL("mkxp-z_libretro.wasm", location.href).href },
       rom: { fileName: "juego.mkxpz", fileContent: datos },
@@ -80,7 +79,7 @@ canvas{width:100%!important;height:100%!important;display:block;object-fit:conta
       element: $("lienzo"),
       respondToGlobalEvents: true,
       retroarchConfig: {
-        savefile_directory: saves, savestate_directory: states, system_directory: "/home/web_user/retroarch/userdata/system",
+        system_directory: "/home/web_user/retroarch/userdata/system",
         log_verbosity: true, frontend_log_level: 3, libretro_log_level: 1, video_vsync: true, rewind_enable: false, input_menu_toggle: "nul", input_exit_emulator: "nul",
         // Las mismas teclas que mandan los botones táctiles de REX.
         input_player1_a: "enter", input_player1_b: "escape", input_player1_x: "shift", input_player1_y: "a",
@@ -90,12 +89,10 @@ canvas{width:100%!important;height:100%!important;display:block;object-fit:conta
       beforeLaunch: async n => {
         const FS = n.getEmscriptenFS(), sis = "/home/web_user/retroarch/userdata/system";
         if (rtp) { FS.mkdirTree(sis + "/mkxp-z/RTP"); FS.rename(sis + "/RTP.mkxpz", sis + "/mkxp-z/RTP/" + info.rtp + ".mkxpz"); }
-        if (FS.filesystems && FS.filesystems.IDBFS) {
-          FS.mkdirTree(saves); FS.mkdirTree(states);
-          FS.mount(FS.filesystems.IDBFS, { autoPersist: true }, saves);
-          FS.mount(FS.filesystems.IDBFS, { autoPersist: true }, states);
-          await new Promise((ok, mal) => FS.syncfs(true, e => (e ? mal(e) : ok())));
-        }
+        // El motor guarda en retroarch/saves/mkxp-z, que solo vive en la memoria: las partidas se perdían
+        // al salir. REX pone aquí las del juego y va sacando las nuevas a su carpeta (rex-partidas.js).
+        await REXPartidas.entrarFS(FS, "/home/web_user/retroarch/saves/mkxp-z");
+        REXPartidas.vigilarFS(FS, "/home/web_user/retroarch/saves/mkxp-z");
       },
     });
     decir("");

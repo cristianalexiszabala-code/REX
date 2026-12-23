@@ -7,9 +7,11 @@
 //! - cheats: editores de guardados por motor, con copia de seguridad.
 //! - traduccion: traduce juegos con memoria, validación y copia original.
 
+
 mod acelerador;
 #[cfg(windows)]
 mod admin;
+mod apk_pc;
 mod ayuda;
 mod biblioteca;
 mod webview_ram;
@@ -29,6 +31,8 @@ mod foco;
 mod modo_juego;
 mod historial;
 mod identificar;
+mod intercambio;
+mod intercambio_pc;
 mod que_falta;
 mod modmenu;
 mod memoria;
@@ -141,6 +145,8 @@ pub fn run() {
             puente_rex::streaming_clientes,
             puente_rex::streaming_quitar_cliente,
             puente_rex::puente_nuevo_pin,
+            intercambio_pc::puente_juego_responder,
+            intercambio_pc::puente_ofrecer_juego,
             puente_rex::puente_olvidar,
             puente_rex::puente_olvidar_todos,
             puente_rex::streaming_aprobar_pin,
@@ -270,6 +276,13 @@ pub fn run() {
             rendimiento::rendimiento_sugerencias,
             limpieza::limpieza_borrar,
             emuladores::emulador_ubicar,
+            apk_pc::apk_pc_estado,
+            apk_pc::apk_pc_agregar,
+            apk_pc::apk_pc_quitar,
+            apk_pc::apk_pc_jugar,
+            apk_pc::apk_pc_ubicar,
+            apk_pc::apk_pc_web,
+            apk_pc::apk_pc_cable,
             descargas::descarga_cancelar,
             descargas::descargas_en_curso,
         ])

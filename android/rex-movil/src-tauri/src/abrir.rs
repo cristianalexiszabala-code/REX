@@ -1,22 +1,27 @@
-//! Abrir otra app del teléfono (Moonlight) directo, sin pasar por la tienda.
+//! Abrir otra app del teléfono (Moonlight, GameNative) directo, sin pasar por la tienda.
 //! El WebView no entiende «intent://» y Moonlight no tiene enlace propio: se pide a Android
 //! el «intent de inicio» del paquete. Solo paquetes de la lista (nada que venga de la web).
 //! Firmado: CAZU
 
-const PERMITIDOS: [&str; 1] = ["com.limelight"];
+const PERMITIDOS: [&str; 2] = ["com.limelight", "app.gamenative"];
 
-/// true = se abrió; false = no está instalada (la página abre Google Play).
+/// true = se abrió; false = no está instalada (la página abre su descarga).
 #[tauri::command]
 pub fn abrir_app(paquete: String) -> Result<bool, String> {
     if !PERMITIDOS.contains(&paquete.as_str()) {
         return Err("App no permitida".into());
     }
+    abrir(&paquete)
+}
+
+pub(crate) fn abrir(paquete: &str) -> Result<bool, String> {
     #[cfg(target_os = "android")]
     {
-        android::abrir(&paquete)
+        android::abrir(paquete)
     }
     #[cfg(not(target_os = "android"))]
     {
+        let _ = paquete;
         Ok(false)
     }
 }

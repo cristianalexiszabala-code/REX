@@ -35,7 +35,7 @@
   async function ponerVivo(id) {
     try {
       await cargarScript(base + "rex-fondos.js");
-      if (!vivo) { vivo = RexFondos.montar(capa, id, { calidad: "baja", fpsMax: 30, fpsSinFoco: 0 }); vivo.calidad("baja"); }
+      if (!vivo) { vivo = RexFondos.montar(capa, id, { calidad: "movil", fpsMax: 30, fpsSinFoco: 0 }); vivo.calidad("movil"); }
       else vivo.cambiar(id);
       if (img) { img.remove(); img = null; }
     } catch (e) { cfg.modo = "imagen"; aplicar(); }
@@ -47,10 +47,32 @@
     b.dataset.fondo = cfg.fondo;
     b.classList.toggle("rxm-simple", cfg.modo === "simple");
     b.classList.toggle("rxm-mov", !!cfg.movimiento);
+    b.classList.toggle("rxm-deriva", !!cfg.movimiento && RAM >= 6);   // mover el fondo entero redibuja la pantalla sin parar
     b.classList.toggle("rxm-cristal", !!cfg.cristal);
     if (cfg.modo === "vivo" && !POCA_RAM) ponerVivo(cfg.fondo);
     else { quitarVivo(); if (cfg.modo === "imagen") ponerImagen(cfg.fondo); }
+    clearTimeout(tMedir); if (!cfg.manual) tMedir = setTimeout(medir, 3000);
     const tc = $('meta[name="theme-color"]'); if (tc) tc.content = "#07040c";
+  }
+
+  /* ---------- si va lento, REX quita efectos solo (uno por vez, del más pesado al más leve) ----------
+   * No toca nada si el usuario ya eligió en la hoja de estilo (cfg.manual). */
+  let tMedir = 0;
+  function medir() {
+    const dif = []; let antes = 0;
+    const paso = t => {
+      if (document.hidden || document.body.classList.contains("jugando")) { tMedir = setTimeout(medir, 5000); return; }
+      if (antes) dif.push(t - antes); antes = t;
+      if (dif.length < 40) return void requestAnimationFrame(paso);
+      if (dif.sort((a, b) => a - b)[20] < 28) return;           // 36 FPS o más: se queda como está
+      if (cfg.manual) return;
+      if (cfg.modo === "vivo") cfg.modo = "imagen";
+      else if (cfg.cristal) cfg.cristal = false;
+      else if (cfg.movimiento) cfg.movimiento = false;
+      else return;
+      guardar(); aplicar(); window.REX?.aviso?.("REX iba lento: quité un efecto para que vaya más fluido");
+    };
+    requestAnimationFrame(paso);
   }
 
   // Al jugar o con la app en segundo plano, el fondo animado se para (RAM y batería para el juego).
@@ -120,10 +142,10 @@
       else if (m && !m.disabled) cfg.modo = m.dataset.m;
       else if (e.target.value === "ok" || e.target === d) return d.close();
       else return;
-      guardar(); aplicar(); pinta(); if (navigator.vibrate) navigator.vibrate(6);
+      cfg.manual = true; guardar(); aplicar(); pinta(); if (navigator.vibrate) navigator.vibrate(6);
     });
-    d.querySelector("#rxmMov").onchange = e => { cfg.movimiento = e.target.checked; guardar(); aplicar(); };
-    d.querySelector("#rxmCri").onchange = e => { cfg.cristal = e.target.checked; guardar(); aplicar(); };
+    d.querySelector("#rxmMov").onchange = e => { cfg.movimiento = e.target.checked; cfg.manual = true; guardar(); aplicar(); };
+    d.querySelector("#rxmCri").onchange = e => { cfg.cristal = e.target.checked; cfg.manual = true; guardar(); aplicar(); };
     d.addEventListener("close", () => d.remove());
     pinta(); d.showModal();
   }

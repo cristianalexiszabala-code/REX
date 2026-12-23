@@ -9,6 +9,8 @@ use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter, Manager};
 
 const URL: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2";
+/// Huella sha256 del archivo oficial (349 886 476 bytes): si no coincide, no se descomprime.
+const HUELLA: &str = "60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4";
 const CARPETA: &str = "kokoro-multi-lang-v1_0";
 const ARCHIVOS: &[&str] = &["model.onnx", "voices.bin", "tokens.txt", "espeak-ng-data", "dict", "lexicon-us-en.txt", "lexicon-zh.txt"];
 
@@ -98,8 +100,10 @@ async fn descargar(app: &AppHandle) -> Result<(), String> {
     let total = resp.content_length();
     let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
     let (mut hechos, mut ultimo) = (0u64, 0u64);
+    let mut suma = <sha2::Sha256 as sha2::Digest>::new();
     while let Some(trozo) = resp.chunk().await.map_err(|e| format!("La descarga se cortó: {e}"))? {
         std::io::Write::write_all(&mut f, &trozo).map_err(|e| e.to_string())?;
+        sha2::Digest::update(&mut suma, &trozo);
         hechos += trozo.len() as u64;
         if hechos - ultimo > 2 << 20 {
             ultimo = hechos;
@@ -109,6 +113,11 @@ async fn descargar(app: &AppHandle) -> Result<(), String> {
     drop(f);
     if total.is_some_and(|t| t != hechos) {
         return Err("La descarga quedó incompleta; inténtalo de nuevo".into());
+    }
+    let huella: String = sha2::Digest::finalize(suma).iter().map(|x| format!("{x:02x}")).collect();
+    if huella != HUELLA {
+        let _ = std::fs::remove_file(&tmp);
+        return Err("La voz descargada no coincide con la huella conocida (dañada o cambiada). No la usé.".into());
     }
     let _ = app.emit("voz-descarga", Avance { hechos, total, fase: "descomprimiendo", error: None });
     let (b, t) = (base.clone(), tmp.clone());

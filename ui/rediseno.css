@@ -93,7 +93,7 @@ body.con-juego :is(#pag-traducir, #pag-guardados) > h1, body.con-juego .solo-sue
 .cj-info #detCerrar { margin: 0; }
 /* en las demás pestañas la cabecera se encoge para dejar sitio al trabajo */
 .juego-corto .cab-juego { padding: 16px 20px; gap: 14px 20px; }
-.juego-corto .cab-juego :is(.ruta, .chips, .portada-btns, #detRenombrar, #detCarpeta, #detQuitar) { display: none; }
+.juego-corto .cab-juego :is(.ruta, .chips, .portada-btns, #detRenombrar, #detCelular, #detCarpeta, #detQuitar) { display: none; }
 .juego-corto .cj-info { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; justify-items: start; }
 .juego-corto .cj-info h1 { font-size: 24px; } .juego-corto .cj-info .botones { margin: 0; }
 .juego-corto .cj-tapa { width: 52px; } .juego-corto .cj-tapa .det-portada { font-size: 15px; }

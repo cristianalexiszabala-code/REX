@@ -5,13 +5,22 @@
 //! Firmado: CAZU
 
 mod abrir;
+mod apk;
 mod capa;
+mod carpeta;
+mod descargado;
 pub mod easyrpg;
+pub mod enlace;
+#[path = "../../../../src-tauri/src/intercambio.rs"]
+pub mod intercambio;
 pub mod juegos;
 mod red;
+pub mod partidas_web;
 pub mod renpy;
 pub mod rgss;
 mod traduccion;
+mod unity;
+pub mod trucos;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -35,6 +44,11 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             red::buscar_pc,
             abrir::abrir_app,
+            apk::apk_lista,
+            apk::apk_abrir,
+            apk::apk_instalar,
+            apk::apk_estado,
+            apk::apk_enviar,
             capa::capa_permiso,
             capa::capa_pedir_permiso,
             capa::capa_abrir,
@@ -55,6 +69,28 @@ pub fn run() {
             juegos::juego_abrir,
             juegos::juego_cerrar,
             juegos::juego_guardar,
+            unity::unity_telefono,
+            enlace::juego_traer,
+            enlace::juego_llevar,
+            enlace::juego_enlazar,
+            enlace::partidas_comparar,
+            enlace::partidas_al_dia,
+            enlace::transferencia_cancelar,
+            enlace::transferencia_limpiar,
+            carpeta::carpeta_analizar,
+            carpeta::carpeta_listar,
+            carpeta::archivo_leer,
+            carpeta::archivo_guardar,
+            carpeta::archivo_imagen,
+            carpeta::archivo_original,
+            carpeta::ajustes_leer,
+            carpeta::ajustes_poner,
+            trucos::trucos_ficha,
+            trucos::trucos_ficha_guardar,
+            trucos::trucos_listar,
+            trucos::trucos_leer,
+            trucos::trucos_guardar,
+            trucos::trucos_deshacer,
             traduccion::traduccion_analizar,
             traduccion::traduccion_probar,
             traduccion::traduccion_iniciar,

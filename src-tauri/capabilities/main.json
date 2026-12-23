@@ -20,6 +20,8 @@
     "allow-streaming-clientes",
     "allow-streaming-quitar-cliente",
     "allow-puente-nuevo-pin",
+    "allow-puente-juego-responder",
+    "allow-puente-ofrecer-juego",
     "allow-puente-olvidar",
     "allow-puente-olvidar-todos",
     "allow-streaming-aprobar-pin",

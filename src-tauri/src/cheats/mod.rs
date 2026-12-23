@@ -51,7 +51,8 @@ fn save_de(carpeta: &str) -> Result<(std::path::PathBuf, rpgmaker::Version), Str
 
 fn ruta_guardado(save: &Path, archivo: &str) -> Result<std::path::PathBuf, String> {
     // Solo un nombre de archivo, nunca rutas: así no se puede salir de la carpeta save.
-    if archivo.contains(['/', '\\']) || archivo.contains("..") {
+    // «:» también: en Windows «C:x» cambia de unidad y «x:flujo» escribe en un flujo oculto.
+    if archivo.contains(['/', '\\', ':']) || archivo.contains("..") {
         return Err("Nombre de guardado no válido".into());
     }
     Ok(save.join(archivo))
