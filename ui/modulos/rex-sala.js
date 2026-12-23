@@ -89,9 +89,9 @@
 
   /* ---------- la página ---------- */
   const ACT = [], GRUPOS = [["elegir", "¿A qué juego?"], ["jugar", "Un rato de juego"], ["tuyo", "Lo tuyo"]];
-  let dentro = null;
+  let dentro = null, pedida = null;
   function sumar(a) { ACT.push(a); }
-  function pintar() { const a = dentro; dentro = null; a?.salir?.(); portada(); }
+  function pintar() { if (pedida) { const p = pedida; pedida = null; return abrir(...p); } const a = dentro; dentro = null; a?.salir?.(); portada(); }
   function portada() {
     const c = $("#salaCuerpo"); if (!c) return;
     c.innerHTML = GRUPOS.map(([g, n]) => { const l = ACT.filter(a => a.grupo === g && a.montar); return l.length ? `<h2 class="rs-grupo">${n}</h2><div class="rs-rejilla">${l.map(a => {
@@ -100,7 +100,8 @@
   }
   function abrir(id, dato) {
     const a = ACT.find(x => x.id === id), c = $("#salaCuerpo"); if (!a || !c) return;
-    if (!$("#pag-sala").classList.contains("visible")) root.ir("sala");
+    // El cambio de pantalla termina un momento después y llama a pintar(): la actividad se abre ahí.
+    if (!$("#pag-sala").classList.contains("visible")) { pedida = [id, dato]; return root.ir("sala"); }
     dentro?.salir?.(); dentro = a;
     c.innerHTML = `<div class="rs-cab"><button class="boton sec" data-volver>← Sala</button><div><h2>${a.nombre}</h2><p class="ayuda">${a.texto}</p></div></div><div class="rs-act-cuerpo"></div>`;
     $("[data-volver]", c).onclick = () => { pintar(); $(`[data-act="${id}"]`)?.focus(); };
@@ -188,7 +189,7 @@
               <div class="botones">${i ? "" : `<button class="boton" data-a="jugar">▶ Jugar</button>`}<button class="boton sec" data-a="listo">Lo terminé</button><button class="boton sec" data-a="sube" aria-label="Subir" ${i ? "" : "disabled"}>↑</button><button class="boton sec" data-a="baja" aria-label="Bajar" ${i < l.length - 1 ? "" : "disabled"}>↓</button><button class="boton sec" data-a="quita" aria-label="Quitar del plan">✕</button></div></div>`; }).join("") || "<p>Tu plan está vacío. Agrega el juego que quieres terminar primero.</p>"}</div>
           <div class="botones rs-arriba"><button class="boton" data-mas ${l.length >= TOPE ? "disabled" : ""}>+ Agregar un juego</button><button class="boton sec" data-auto ${l.length >= TOPE ? "disabled" : ""}>Llenarlo con mis pendientes</button></div>`;
       };
-      el.onchange = e => { const m = e.target.closest("[data-meta]"); if (!m) return; const l = plan(); l[+m.closest("[data-i]").dataset.i].meta = m.value; poner("plan", l); pinta(); };
+      el.onchange = e => { const m = e.target.closest("[data-meta]"); if (!m || !m.checkValidity()) return; /* a medio escribir (año 0002) */ const l = plan(); l[+m.closest("[data-i]").dataset.i].meta = m.value; poner("plan", l); pinta(); };
       el.onclick = async e => {
         if (e.target.closest("[data-mas]")) { const ya = new Set(plan().map(p => p.id)), j = await escoger("¿Qué juego quieres terminar?", juegos().filter(x => !ya.has(x.id) && estado(x) !== "terminado")); if (j && alPlan(j)) pinta(); return; }
         if (e.target.closest("[data-auto]")) { // primero lo empezado, luego lo que lleva más tiempo esperando
@@ -281,7 +282,7 @@
       if (pocos(el, 2)) return;
       let elegido = null;
       const L = () => { const d = leer("lista", {}), f = d.filas || {}; return { titulo: d.titulo || "", filas: Object.fromEntries(FILAS.map(([k]) => [k, (f[k] || []).filter(juego)])) }; };
-      const mover = (id, fila, antes) => { const d = L(); for (const k in d.filas) d.filas[k] = d.filas[k].filter(x => x !== id); if (fila !== "-") { const f = d.filas[fila], i = antes ? f.indexOf(antes) : -1; i < 0 ? f.push(id) : f.splice(i, 0, id); } poner("lista", d); elegido = null; pinta(); };
+      const mover = (id, fila, antes) => { if (id === antes) return; const d = L(); for (const k in d.filas) d.filas[k] = d.filas[k].filter(x => x !== id); if (fila !== "-") { const f = d.filas[fila], i = antes ? f.indexOf(antes) : -1; i < 0 ? f.push(id) : f.splice(i, 0, id); } poner("lista", d); elegido = null; pinta(); };
       const ficha = id => { const j = juego(id); return `<button class="rs-ficha ${elegido === id ? "on" : ""}" draggable="true" data-id="${esc(id)}" title="${esc(j.nombre)}" aria-label="${esc(j.nombre)}" aria-pressed="${elegido === id}">${cara(j)}</button>`; };
       const pinta = () => {
         const d = L(), puestos = new Set(Object.values(d.filas).flat());

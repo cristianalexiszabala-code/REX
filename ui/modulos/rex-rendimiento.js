@@ -19,7 +19,7 @@
       <button class="boton sec" id="rendMedir">🔄 Medir otra vez</button>
     </div>
     <div style="display:flex;gap:8px;margin-top:12px">
-      <input id="rendBuscar" placeholder="¿Me corre…? Escribe un juego de Steam" style="flex:1">
+      <input class="entrada" id="rendBuscar" placeholder="¿Me corre…? Escribe un juego de Steam" style="flex:1">
       <button class="boton sec" id="rendBuscarBtn">Buscar</button>
     </div>
     <div id="rendLista" style="margin-top:10px"></div>

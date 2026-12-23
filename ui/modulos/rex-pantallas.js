@@ -30,7 +30,7 @@ const CSS = `
 .rxi-bts{display:flex;flex-wrap:wrap;gap:10px}
 .rxi-b{font:inherit;font-weight:600;border-radius:14px;padding:12px 20px;min-height:46px;cursor:pointer;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;transition:transform .15s,background .2s,box-shadow .2s}
 .rxi-b:hover{background:rgba(255,255,255,.12)}.rxi-b:active{transform:scale(.97)}
-.rxi-b.p{background:linear-gradient(135deg,var(--j1),var(--j2));border:0;color:#fff;box-shadow:0 10px 30px color-mix(in srgb,var(--j2) 40%,transparent)}
+.rxi-b.p{background:linear-gradient(135deg,var(--j1),var(--j2));border:0;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6);box-shadow:0 10px 30px color-mix(in srgb,var(--j2) 40%,transparent)}
 .rxi-b:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .rxi-port{width:150px;aspect-ratio:3/4;border-radius:18px;background:linear-gradient(160deg,var(--j1),var(--j2));display:flex;align-items:flex-end;padding:14px;font-weight:700;font-size:18px;rotate:4deg;box-shadow:0 20px 50px rgba(0,0,0,.45);background-size:cover;background-position:center;position:relative}
 .rxi-anillo{position:absolute;top:-14px;left:-14px;width:62px;height:62px}

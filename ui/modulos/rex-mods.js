@@ -14,6 +14,7 @@
     if (j?.id !== juego.id) { v = null; j = juego; }
     if (!TAURI) { caja.innerHTML = `<div class="tarjeta"><h2>Mods</h2><p class="ayuda">${E("Modo demostración: abre REX con «npm run dev».")}</p></div>`; return; }
     if (!ocupado) await cargar();
+    else if (!v) caja.innerHTML = `<div class="tarjeta"><h2>Mods</h2><p class="ayuda">${E("Espera a que termine el mod anterior.")}</p></div>`;
   }
   async function cargar() {
     const yo = ++turno, id = j.id;

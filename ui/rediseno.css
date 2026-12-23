@@ -7,7 +7,7 @@ body { font-size: 15px; }
 h1 { font-size: clamp(28px, 3vw, 38px); }
 h2 { font-size: 18px; }
 .sub { font-size: 15px; margin-top: 6px; }
-[data-theme="neon"] :is(.pagina > h1, .pagina > .sub, .cabecera-inicio h1, .cabecera-inicio .sub) { text-shadow: 0 0 14px #0c0716, 0 0 5px #0c0716, 0 1px 2px #0c0716; }
+:is([data-theme="neon"], [data-theme="pop"]) :is(.pagina > h1, .pagina > .sub, .cabecera-inicio h1, .cabecera-inicio .sub) { text-shadow: 0 0 14px #0c0716, 0 0 5px #0c0716, 0 1px 2px #0c0716; }
 [data-theme="neon"] .pagina > .sub, [data-theme="neon"] .cabecera-inicio .sub { color: #e6def5; }
 [data-theme="neon"] .boton.sec { background: rgba(255, 255, 255, .06); }
 [data-theme="neon"] .cabecera-inicio .boton.sec { background: var(--panel-solid); }
@@ -48,7 +48,7 @@ h2 { font-size: 18px; }
 .cj-tapa { width: 138px; } .cj-tapa .det-portada { font-size: 32px; border-radius: var(--radius-sm); }
 .cj-tapa .portada-btns .boton { width: 100%; padding-inline: 6px; font-size: 12.5px; }
 .cab-juego .cj-pest { grid-column: 1 / -1; margin: 0; }
-.cj-pest { display: flex; gap: 6px; flex-wrap: wrap; width: fit-content; max-width: 100%; padding: 5px; margin-bottom: 18px; background: color-mix(in srgb, var(--panel-solid) 88%, transparent); border: 1px solid var(--line); border-radius: calc(var(--radius-sm) + 4px); }
+.cj-pest { display: flex; gap: 6px; flex-wrap: wrap; width: fit-content; max-width: 100%; padding: 5px; margin-bottom: 18px; background: var(--panel-solid); border: 1px solid var(--line); border-radius: calc(var(--radius-sm) + 4px); }
 .cj-pest button { flex: none; min-height: 40px; padding: 0 16px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); font-weight: 650; cursor: pointer; transition: background var(--rx-t1), color var(--rx-t1); }
 .cj-pest button:hover { color: var(--text); }
 .cj-pest button[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
@@ -129,7 +129,7 @@ body[data-theme="suave"] #rptInicio { color: #f3f0f8; --text: #f3f0f8; --muted: 
 .mods-cab { display: flex; gap: 14px 28px; align-items: center; justify-content: space-between; flex-wrap: wrap; } .mods-cab > div:first-child { flex: 1 1 320px; } .mods-cab .ayuda { margin: 0; }
 .mods-todo { display: flex; gap: 14px; align-items: center; } .mods-todo b, .mods-todo small { display: block; } .mods-todo small { color: var(--muted); font-size: 13px; }
 .mods-aviso { margin: 14px 0 0; padding: 11px 14px; border-radius: var(--radius-sm); font-size: 13.5px; line-height: 1.5; background: color-mix(in srgb, var(--warn) 13%, transparent); }
-.mods-act { display: flex; gap: 14px; align-items: center; justify-content: space-between; }
+.mods-act { display: flex; gap: 14px; align-items: center; justify-content: space-between; } .mods-act .boton { flex: none; }
 .mods-lista { list-style: none; margin: 14px 0 0; padding: 0; }
 .mods-fila { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
 .mods-txt b, .mods-txt small, .mods-prog b, .mods-prog small { display: block; } .mods-txt b { font-size: 16px; overflow-wrap: anywhere; } .mods-txt small, .mods-prog small { color: var(--muted); font-size: 13.5px; overflow-wrap: anywhere; }

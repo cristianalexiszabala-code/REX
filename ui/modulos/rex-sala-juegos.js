@@ -44,7 +44,7 @@
             if (hecho || k >= ops.length) return; hecho = true; cancelAnimationFrame(raf); const q = Math.min(1, (performance.now() - t0) / DURA), si = ops[k]?.id === j.id, gana = si ? 100 + Math.round((1 - q) * 9) * 100 : 0; puntos += gana; aciertos += si;
             dibujar(1); $$("[data-k]", el).forEach((b, i) => { b.disabled = true; if (ops[i].id === j.id) b.classList.add("bien"); else if (i === k) b.classList.add("mal"); });
             if (!im) { $("canvas", el).replaceWith(Object.assign(document.createElement("div"), { innerHTML: cara(j, "grande") })); }
-            n++; $("[data-fin]", el).innerHTML = `<h3>${si ? `¡Sí! +${gana}` : k < 0 ? "Se acabó el tiempo" : "No era ese"}</h3><button class="boton">${n < cola.length ? "Siguiente" : "Ver resultado"}</button>`; const b = $("[data-fin] button", el); b.focus(); b.onclick = () => n < cola.length ? ronda() : final();
+            n++; $("[data-fin]", el).innerHTML = `<h3>${si ? `¡Sí! +${gana}` : k < 0 ? "Se acabó el tiempo" : "No era ese"}</h3><button class="boton">${n < cola.length ? "Siguiente" : "Ver resultado"}</button>`; const b = $("[data-fin] button", el); b.focus(); b.onclick = () => { b.disabled = true; n < cola.length ? ronda() : final(); };
           };
           $$("[data-k]", el).forEach(b => (b.onclick = () => elegir(+b.dataset.k))); raf = requestAnimationFrame(paso);
         };
@@ -68,9 +68,10 @@
     montar(el) {
       let raf = 0, vivo = true; const pul = {}, W = 720, H = 420;
       const baja = e => { if (["ArrowLeft", "ArrowRight", "a", "d", "A", "D"].includes(e.key) && !e.target.matches("input,textarea,select")) { pul[e.key.toLowerCase()] = e.type === "keydown"; e.preventDefault(); } };
-      document.addEventListener("keydown", baja); document.addEventListener("keyup", baja);
+      const suelta = () => { for (const k in pul) pul[k] = false; };
+      document.addEventListener("keydown", baja); document.addEventListener("keyup", baja); addEventListener("blur", suelta);
       document.body.classList.add("rs-jugando");
-      this.salir = () => { document.body.classList.remove("rs-jugando"); vivo = false; cancelAnimationFrame(raf); root.RexMando?.callar?.(false); document.removeEventListener("keydown", baja); document.removeEventListener("keyup", baja); };
+      this.salir = () => { document.body.classList.remove("rs-jugando"); vivo = false; cancelAnimationFrame(raf); root.RexMando?.callar?.(false); document.removeEventListener("keydown", baja); document.removeEventListener("keyup", baja); removeEventListener("blur", suelta); };
       el.innerHTML = `<div class="tarjeta rs-atrapa"><div class="rs-mes"><b data-p>0</b><span data-tr></span><b data-v>♥♥♥</b></div><canvas width="${W}" height="${H}"></canvas><p class="ayuda">Muévete con el ratón, las flechas o el mando. Letras: 10 puntos. Estrellas: 50. Los bichos quitan una vida.</p><div class="botones rs-centro"><button class="boton grande" data-ya>Jugar</button></div></div>`;
       const c = $("canvas", el), g = c.getContext("2d"), color = getComputedStyle(document.body).getPropertyValue("--accent").trim() || "#a27bff"; let x = W / 2, meta = null, cosas, puntos, vidas, t0, previo, sale, cae = 0, golpe = -9, gusto = -9, dir = 1;
       c.onpointermove = e => { const r = c.getBoundingClientRect(); meta = (e.clientX - r.left) / r.width * W; };
@@ -106,7 +107,7 @@
         const b = $("[data-ya]", el); b.hidden = false; b.textContent = "Otra vez"; g.fillStyle = "rgba(10,6,20,.72)"; g.fillRect(0, 0, W, H); g.fillStyle = "#fff"; g.textAlign = "center"; g.font = '800 42px "Segoe UI",system-ui'; g.fillText(num(puntos), W / 2, H / 2 - 20); g.font = '600 20px "Segoe UI",system-ui'; g.fillText(tr(nuevo ? "¡Nuevo récord!" : "Tu récord:") + (nuevo ? "" : " " + num(r)), W / 2, H / 2 + 24);
         if (puntos >= 200) S.premio("minijuego", 10, "Jugaste con tu mascota");
       };
-      $("[data-ya]", el).onclick = e => { e.target.hidden = true; e.target.blur(); root.RexMando?.callar?.(true); cosas = []; puntos = 0; vidas = 3; $("[data-p]", el).textContent = "0"; $("[data-v]", el).textContent = "♥♥♥"; previo = t0 = performance.now() / 1000; sale = t0 + .4; golpe = gusto = -9; raf = requestAnimationFrame(paso); };
+      $("[data-ya]", el).onclick = e => { e.target.hidden = true; c.scrollIntoView({ block: "nearest" }); e.target.blur(); root.RexMando?.callar?.(true); cosas = []; puntos = 0; vidas = 3; $("[data-p]", el).textContent = "0"; $("[data-v]", el).textContent = "♥♥♥"; previo = t0 = performance.now() / 1000; sale = t0 + .4; golpe = gusto = -9; raf = requestAnimationFrame(paso); };
       cosas = []; pinta(0);
     },
   });
@@ -228,10 +229,12 @@
         } catch (e) { if (vivo) { inicio(); mal(e); } }
       };
       const jugarlo = (j, con, l, L) => {
-        let i = 0, otra = 0, cambios = 0; const paso = () => {
+        let i = 0, otra = 0, cambios = 0, espera = false; const paso = () => {
+          espera = false;
           if (i >= l.length) return final(); const x = l[i], voltea = Math.random() < .5, v = voltea ? [x.b, x.a] : [x.a, x.b];
           el.innerHTML = `<p class="rs-marca">${i + 1} de ${l.length}</p><div class="tarjeta rs-frase"><small>En el juego</small><p data-no-traducir>${esc(x.t)}</p></div><div class="rs-versiones">${v.map((s, k) => `<button class="tarjeta flota" data-k="${k}" data-no-traducir>${esc(s)}</button>`).join("")}</div><div class="botones rs-centro rs-arriba"><button class="boton sec" data-igual>Me da igual</button></div>`;
           const sigue = async k => {
+            if (espera) return; espera = true;
             const nueva = k != null && (k === 0) === voltea; i++; const g2 = S.leer("gustosVistas", {}); g2[j.id] = [...(g2[j.id] || []), x.t].slice(-400); S.poner("gustosVistas", g2);
             if (nueva) { otra++; try { await inv("gustos_elegir", { ...L, texto: x.t, traduccion: x.b }); cambios++; } catch (e) { mal(e); } } else if (k == null) otra += .5; if (vivo) paso();
           };
