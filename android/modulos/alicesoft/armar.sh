@@ -5,6 +5,7 @@
 set -euo pipefail
 aqui="$(cd "$(dirname "$0")" && pwd)"; trabajo="$1"; salida="$(realpath -m "$2")"
 EMSDK=3.1.24
+export CMAKE_POLICY_VERSION_MINIMUM=3.5 # CMake 4 ya no acepta los guiones de este Emscripten sin esto
 traer() { mkdir -p "$3" && git -C "$3" init -q && git -C "$3" fetch -q --depth 1 "https://github.com/$1" "$2" && git -C "$3" checkout -q FETCH_HEAD; }
 mkdir -p "$trabajo" && cd "$trabajo"
 [ -d emsdk ] || git clone -q --depth 1 https://github.com/emscripten-core/emsdk
