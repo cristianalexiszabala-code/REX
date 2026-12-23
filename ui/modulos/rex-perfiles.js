@@ -373,7 +373,7 @@ async function iniciar(op) {
   function dialogoPin(titulo, sub) {
     return new Promise(resolve => {
       const c = capa();
-      const casillas = Array.from({ length: 4 + PREG.length }, (_, i) => i).map(i => h('input', { inputmode: 'numeric', maxlength: 1, 'aria-label': 'Dígito ' + (i + 1), autocomplete: 'off', type: 'password' }));
+      const casillas = [0, 1, 2, 3].map(i => h('input', { inputmode: 'numeric', maxlength: 1, 'aria-label': 'Dígito ' + (i + 1), autocomplete: 'off', type: 'password' }));
       const err = h('div', { class: 'rxp-err', role: 'alert' });
       const card = h('div', { class: 'rxp-vidrio rxp-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': titulo, style: 'width:min(420px,100%);text-align:center' },
         h('h1', { style: 'font-size:28px' }, titulo), h('p', null, sub), h('div', { class: 'rxp-pin' }, casillas), err,
@@ -426,7 +426,7 @@ async function iniciar(op) {
       c.append(card);
       function dibuja() {
         card.replaceChildren();
-        card.append(h('div', { class: 'rxp-pasos' }, [0, 1, 2, 3].map(i => h('i', { class: i <= paso ? 'on' : '' }))));
+        card.append(h('div', { class: 'rxp-pasos' }, Array.from({ length: 4 + PREG.length }, (_, i) => i).map(i => h('i', { class: i <= paso ? 'on' : '' }))));
         if (paso === 0) {
           const inp = h('input', { class: 'rxp-in', id: 'rxp-nom', maxlength: 24, autocomplete: 'off', placeholder: 'Tu nombre o apodo', value: p.nombre });
           const sig = h('button', { class: 'rxp-btn', disabled: !p.nombre.trim() }, 'Continuar');
