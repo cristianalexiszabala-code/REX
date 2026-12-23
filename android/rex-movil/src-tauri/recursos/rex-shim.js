@@ -78,20 +78,39 @@
     for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i) & 0xff;
     return enc ? buf(u).toString(enc) : buf(u);
   };
-  const existe = p => {
+  const hayArchivo = p => {
     if (escrito(p) !== null) return true;
     const u = url(p);
     if (!visto.has(u)) { const x = new XMLHttpRequest(); x.open("HEAD", u, false); try { x.send(); visto.set(u, x.status === 200); } catch { visto.set(u, false); } }
     return visto.get(u);
   };
+  // Carpetas: REX las lista en «__rex/ls?d=…» (galerías, bancos de imágenes y otros plugins que recorren carpetas).
+  const carpetas = new Map();
+  const listar = p => {
+    const d = norm(String(p).replace(/\\/g, "/").replace(/^file:\/+/, "/").replace(/^\/+/, "")).replace(/^\.$/, "");
+    if (!carpetas.has(d)) {
+      const x = new XMLHttpRequest(); x.open("GET", "/" + J.id + "/__rex/ls?d=" + encodeURIComponent(d), false);
+      try { x.send(); carpetas.set(d, x.status === 200 ? JSON.parse(x.responseText) : null); } catch { carpetas.set(d, null); }
+    }
+    return carpetas.get(d);
+  };
+  const existe = p => hayArchivo(p) || !!listar(p);
   const escribir = (p, d) => { try { localStorage.setItem(CLAVE + norm(p), (typeof d === "string" ? Buffer.from(d) : Buffer.from(d)).toString("base64")); } catch {} };
   const cb = f => (...a) => { const c = typeof a[a.length - 1] === "function" ? a.pop() : null; let r, e = null; try { r = f(...a); } catch (x) { e = x; } if (c) setTimeout(() => c(e, r)); };
   const pr = f => (...a) => new Promise((ok, mal) => { try { ok(f(...a)); } catch (e) { mal(e); } });
-  const stat = p => { if (!existe(p)) throw sinArchivo(p); return { isDirectory: () => false, isFile: () => true, size: 0, mtime: new Date(), mtimeMs: Date.now() }; };
+  const stat = p => {
+    const dir = !hayArchivo(p) && !!listar(p);
+    if (!dir && !hayArchivo(p)) throw sinArchivo(p);
+    return { isDirectory: () => dir, isFile: () => !dir, isSymbolicLink: () => false, size: 0, mtime: new Date(), mtimeMs: Date.now() };
+  };
+  const leerCarpeta = (p, o) => {
+    const l = listar(p); if (!l) throw sinArchivo(p);
+    return o && o.withFileTypes ? l.map(e => ({ name: e.n, isDirectory: () => e.d, isFile: () => !e.d })) : l.map(e => e.n);
+  };
   const quitar = p => { try { localStorage.removeItem(CLAVE + norm(p)); } catch {} };
   const fs = {
     existsSync: existe, readFileSync: leer, writeFileSync: escribir, appendFileSync: (p, d) => escribir(p, (escrito(p) !== null ? leer(p, "utf8") : "") + d),
-    mkdirSync() {}, readdirSync: () => [], unlinkSync: quitar, rmSync: quitar, statSync: stat, lstatSync: stat, accessSync: p => { stat(p); },
+    mkdirSync() {}, readdirSync: leerCarpeta, unlinkSync: quitar, rmSync: quitar, statSync: stat, lstatSync: stat, accessSync: p => { stat(p); },
     copyFileSync: (a, b) => escribir(b, leer(a)), renameSync: (a, b) => { escribir(b, leer(a)); quitar(a); },
     exists: (p, c) => setTimeout(() => c(existe(p))),
     constants: { F_OK: 0, R_OK: 4, W_OK: 2, X_OK: 1 },
@@ -253,17 +272,47 @@
      MV pone sus scripts en index.html, pero MZ los carga desde main.js uno por uno.
      Escuchamos cada script que termina de cargar (antes que el propio juego) y
      enganchamos justo cuando aparecen StorageManager / SceneManager. */
-  let finListo = !window.REX_FIN, menuListo = !window.REX_MENU, utilsListo = !esRPG;
+  let finListo = !window.REX_FIN, menuListo = !window.REX_MENU, utilsListo = !esRPG, toleranteListo = !esRPG;
+  /* ---- MV/MZ tolerante: un archivo que falta ya no para el juego ----
+     Juegos de PC «sin archivos no usados», plugins que faltan o fuentes raras daban «Failed to load» y
+     pantalla negra. Ahora: imagen que falta = transparente, sonido que falta = silencio, plugin o
+     fuente que falta = se salta. Todo queda en el informe (op «falta»). Los datos (data/*.json) sí paran. */
+  const PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  const falta = (que, u) => avisar({ op: "falta", que, url: String(u || "").slice(0, 200) });
+  const tolerante = () => {
+    const B = window.Bitmap.prototype, onErr = B._onError;
+    B._onError = function () {
+      const img = this._image;
+      if (img && img.src !== PIXEL) { falta("imagen", this._url || this.url || img.src); img.src = PIXEL; return; }
+      return onErr.apply(this, arguments);
+    };
+    const A = window.AudioManager, sinError = w => { falta("sonido", w && w.url); if (w) { w._hasError = false; w._isError = false; } };
+    if (typeof A.checkWebAudioError === "function") A.checkWebAudioError = w => { if (w && w.isError()) sinError(w); };
+    if (typeof A.throwLoadError === "function") A.throwLoadError = sinError;
+    const P = window.PluginManager;
+    if (typeof P.throwLoadError === "function") P.throwLoadError = u => falta("plugin", u);
+    else P.checkErrors = function () { const u = this._errorUrls && this._errorUrls.shift(); if (u) falta("plugin", u); };
+    if (window.FontManager && typeof FontManager.throwLoadError === "function") FontManager.throwLoadError = f => { falta("fuente", f); FontManager._states[f] = "loaded"; };
+    if (window.EffectManager && typeof EffectManager.throwLoadError === "function") EffectManager.throwLoadError = u => { falta("efecto", u); EffectManager._errorUrls = []; };
+    // El error que SÍ para el juego: REX lo muestra con el motivo y «Copiar informe».
+    const G = window.Graphics, pe = G.printError;
+    if (typeof pe === "function") G.printError = function (nombre, mensaje, err) {
+      const e = err || (nombre && nombre.stack ? nombre : null);
+      avisar({ op: "fallo", nombre: String(nombre && nombre.name || nombre || ""), texto: String(mensaje || ""), pila: String(e && e.stack || "").slice(0, 1500) });
+      return pe.apply(this, arguments);
+    };
+  };
   const correr = (f, que) => { try { f(); } catch (e) { avisar({ op: "error", texto: "REX " + que + ": " + (e && e.message || e) }); } };
   const revisar = () => {
     // Ojo: el navegador ya trae un "StorageManager" propio; el de RPG Maker tiene isLocalMode.
     if (!finListo && window.StorageManager && typeof window.StorageManager.isLocalMode === "function") { finListo = true; correr(window.REX_FIN, "partidas"); }
     if (!menuListo && window.SceneManager && window.Game_Player && document.body) { menuListo = true; correr(window.REX_MENU, "menú"); }
     if (!utilsListo && window.Utils && typeof window.Utils.isNwjs === "function") { utilsListo = true; window.Utils.isNwjs = () => false; }
-    if (finListo && menuListo && utilsListo) document.removeEventListener("load", alCargar, true);
+    if (!toleranteListo && window.ImageManager && window.AudioManager && window.PluginManager && window.Bitmap && window.Graphics) { toleranteListo = true; correr(tolerante, "tolerante"); }
+    if (finListo && menuListo && utilsListo && toleranteListo) document.removeEventListener("load", alCargar, true);
   };
   const alCargar = e => { if (e.target && e.target.tagName === "SCRIPT") revisar(); };
-  if (!finListo || !menuListo || !utilsListo) {
+  if (!finListo || !menuListo || !utilsListo || !toleranteListo) {
     document.addEventListener("load", alCargar, true);
     addEventListener("load", revisar);
   }
@@ -271,5 +320,10 @@
   try { const t = sessionStorage.getItem("rex.aviso"); if (t) { sessionStorage.removeItem("rex.aviso"); avisar({ op: "aviso", texto: t }); } } catch {}
 
   /* ---- errores visibles para REX (sin cerrar el juego) ---- */
-  addEventListener("error", e => avisar({ op: "error", texto: String(e.message || e.error || "error").slice(0, 300) }));
+  addEventListener("error", e => {
+    // Un archivo que no cargó (<img>, <script>, <audio>) llega aquí sin mensaje.
+    if (e.target && e.target !== window) return falta("archivo", e.target.src || e.target.href);
+    avisar({ op: "error", texto: String(e.message || e.error || "error").slice(0, 300), donde: String(e.filename || "").replace(location.origin, "") + ":" + (e.lineno || 0), pila: String(e.error && e.error.stack || "").slice(0, 1500) });
+  }, true);
+  addEventListener("unhandledrejection", e => { const r = e.reason; avisar({ op: "error", texto: "(promesa) " + String(r && r.message || r).slice(0, 300), pila: String(r && r.stack || "").slice(0, 1500) }); });
 })();

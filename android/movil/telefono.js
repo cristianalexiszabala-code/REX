@@ -328,7 +328,7 @@
       location.href = url + "?modo=" + modoDe(id) + "&volver=" + encodeURIComponent(location.href.split("#")[0]);
       return;
     }
-    enJuego = id; origenJuego = new URL(url).origin;
+    enJuego = id; origenJuego = new URL(url).origin; diag = { errores: [], faltan: [], fallo: null, desde: Date.now() };
     // El fondo animado y la app se detienen mientras juegas (menos batería y RAM).
     document.body.classList.add("jugando");
     $("#visor").hidden = false; $("#app").hidden = true;
@@ -377,11 +377,63 @@
     if (v === "mando") alJuego({ op: "mando", accion: "menu" });
     if (v === "teclado") alJuego({ op: "mando", accion: "teclado" });
     if (v === "pantalla") hojaPantalla();
+    if (v === "informe") hojaInforme();
     // Antes: confirm() nativo (en el APK a veces no sale y devuelve «no») + history.back() (se leía como
     // «atrás» del juego y pedía pulsar otra vez). Ahora pregunta con una hoja de REX y sale directo.
     if (v === "salir") hoja(`<h2>¿Salir del juego?</h2><p class="ayuda">Guarda antes en el juego si no lo has hecho.</p>
       <button class="b primario ancho" data-a="salir">🚪 Salir</button>`, a => a === "salir" && salir());
   });
+  /* ---------------- «el juego no carga»: motivo, qué hacer y copiar informe ----------------
+     (pedido de Qol: que REX diga por qué y deje mandar el informe). Lo llena shim.js con op error/falta/fallo. */
+  let diag = { errores: [], faltan: [], fallo: null, desde: 0 };
+  function motivo() {
+    const f = diag.fallo, t = [f?.nombre, f?.texto, f?.pila, ...diag.errores.map(e => e.texto)].join(" ");
+    const plugin = (t.match(/js\/plugins\/([^/:?\s)]+)\.js/) || [])[1];
+    if (/Failed to load|LoadError/i.test(t) && /data\//.test(t)) return ["Falta un archivo de datos del juego (" + esc((t.match(/data\/[^\s"']+/) || [""])[0]) + ").", "El .zip está incompleto. Vuelve a comprimir la carpeta COMPLETA del juego (la que tiene www o data) y agrégalo otra vez."];
+    if (/out of memory|allocation failed|Array buffer allocation|memory access out of bounds/i.test(t)) return ["Al celular se le acabó la memoria.", "Cierra las otras apps y vuelve a abrirlo. En ⋯ › Pantalla baja el tamaño. Los juegos muy grandes pueden no caber."];
+    if (/WebGL|Failed to initialize graphics|context lost|CONTEXT_LOST/i.test(t)) return ["El celular no pudo arrancar los gráficos del juego.", "Actualiza «Android System WebView» en Google Play, cierra otras apps y vuelve a abrirlo."];
+    if (/process|Cannot find module|require|nw\.|NW\.js/.test(t)) return ["Un plugin del juego está hecho solo para PC" + (plugin ? " (" + esc(plugin) + ")" : "") + ".", "Copia el informe y mándalo para que REX lo cubra."];
+    if (plugin) return ["Falló el plugin «" + esc(plugin) + "» del juego.", "Copia el informe y mándalo. A veces se arregla apagando ese plugin en js/plugins.js de la carpeta del juego."];
+    if (f) return ["El juego encontró un error y se detuvo.", "Copia el informe y mándalo para revisarlo."];
+    if (diag.faltan.length) return ["Faltan " + diag.faltan.length + " archivos, pero el juego sigue.", "Si ves imágenes vacías o silencio, el .zip está incompleto: comprime la carpeta COMPLETA del juego."];
+    if (diag.errores.length) return ["El juego avisó " + diag.errores.length + " errores, pero sigue.", "Si algo no funciona, copia el informe y mándalo."];
+    return ["No hay errores registrados en este juego.", "Si se queda en negro, espera unos segundos más y vuelve a mirar aquí."];
+  }
+  async function informe() {
+    const j = LOCALES.find(x => x.id === enJuego) || {};
+    let ver = "?", servidor = [];
+    try { ver = await inv("plugin:app|version"); } catch {}
+    try { servidor = await (await fetch(origenJuego + "/" + enJuego + "/__rex/faltan.json")).json(); } catch {}
+    const faltan = [...new Set([...diag.faltan.map(f => f.que + ": " + f.url.replace(origenJuego, "")), ...servidor.map(f => "pedido: " + f)])];
+    const [m, q] = motivo();
+    return [
+      "INFORME DE REX (celular)", "REX " + ver + " · " + new Date().toISOString(),
+      "Juego: " + (j.nombre || enJuego) + " · " + (j.motor || "?") + " · " + Math.round((j.bytes || 0) / 1048576) + " MB",
+      "Celular: " + navigator.userAgent, "Pantalla: " + screen.width + "x" + screen.height + " · RAM: " + (navigator.deviceMemory || "?") + " GB",
+      "Abierto hace: " + Math.round((Date.now() - diag.desde) / 1000) + " s",
+      "Motivo: " + m.replace(/<[^>]+>/g, ""), "Qué hacer: " + q,
+      diag.fallo ? "\nERROR QUE PARÓ EL JUEGO:\n" + diag.fallo.nombre + ": " + diag.fallo.texto + "\n" + diag.fallo.pila : "",
+      diag.errores.length ? "\nERRORES (" + diag.errores.length + "):\n" + diag.errores.map(e => "- " + e.texto + (e.donde ? " @ " + e.donde : "") + (e.pila ? "\n  " + e.pila.split("\n").slice(0, 4).join("\n  ") : "")).join("\n") : "",
+      faltan.length ? "\nARCHIVOS QUE FALTAN (" + faltan.length + "):\n" + faltan.map(f => "- " + f).join("\n") : "",
+    ].filter(Boolean).join("\n");
+  }
+  async function copiar(t) {
+    try { await navigator.clipboard.writeText(t); return true; } catch {}
+    const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch {} a.remove(); return ok;
+  }
+  function hojaInforme() {
+    if (!enJuego) return;
+    const [m, q] = motivo();
+    hoja(`<h2>${diag.fallo ? "⚠ El juego no pudo seguir" : "🩺 Informe del juego"}</h2>
+      <p><b>${m}</b></p><p class="ayuda">${esc(q)}</p>
+      ${diag.fallo ? `<p class="ayuda"><code>${esc((diag.fallo.nombre + ": " + diag.fallo.texto).slice(0, 200))}</code></p>` : ""}
+      <button class="b primario ancho" data-a="copiar">📋 Copiar informe</button>
+      ${diag.fallo ? '<button class="b ancho" data-a="salir">🚪 Salir del juego</button>' : ""}`, async a => {
+      if (a === "salir") return salir();
+      if (a === "copiar") aviso(await copiar(await informe()) ? "📋 Informe copiado: pégalo en el chat" : "No pude copiar el informe", false);
+    });
+  }
   // Botón atrás de Android: primero intenta "cancelar" en el juego; si se pulsa dos veces seguidas, sale.
   let ultimoAtras = 0;
   addEventListener("popstate", () => {
@@ -407,7 +459,9 @@
     if (d.op === "sacadas") alSacar?.();
     if (d.op === "salir") salir();
     if (d.op === "aviso") aviso(d.texto);
-    if (d.op === "error") console.warn("[juego]", d.texto);
+    if (d.op === "error") { console.warn("[juego]", d.texto); if (diag.errores.length < 30) diag.errores.push(d); }
+    if (d.op === "falta" && diag.faltan.length < 60 && !diag.faltan.some(f => f.url === d.url)) diag.faltan.push(d);
+    if (d.op === "fallo" && !diag.fallo) { diag.fallo = d; hojaInforme(); }
     // Los botones táctiles: se guardan aquí para que todos los juegos usen las mismas configuraciones.
     if (d.op === "mando" && d.cfg) try { localStorage.setItem("rex.mando", JSON.stringify(d.cfg)); } catch {}
   });
