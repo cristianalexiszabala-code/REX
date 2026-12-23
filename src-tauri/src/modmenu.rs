@@ -77,7 +77,8 @@ pub(crate) fn leer_plugins(p: &Path) -> Result<(String, Vec<Value>, String), Str
 pub(crate) fn escribir_plugins(p: &Path, antes: &str, lista: &[Value], despues: &str) -> Result<(), String> {
     let cuerpo = lista.iter().map(|v| serde_json::to_string(v).unwrap()).collect::<Vec<_>>().join(",\n");
     let tmp = p.with_extension("js.rextmp");
-    std::fs::write(&tmp, format!("{antes}[\n{cuerpo}\n]{despues}")).map_err(|e| e.to_string())?;
+    let salto = if lista.is_empty() { "" } else { "\n" };
+    std::fs::write(&tmp, format!("{antes}[\n{cuerpo}{salto}]{despues}")).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, p).map_err(|e| e.to_string())
 }
 

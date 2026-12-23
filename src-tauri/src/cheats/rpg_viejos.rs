@@ -1,6 +1,6 @@
 //! Partidas de RPG Maker 2000/2003 (SaveNN.lsd) y XP/VX/VX Ace (SaveNN.rxdata/.rvdata/.rvdata2):
 //! leer y cambiar dinero, vida, magia y objetos sin tocar nada más del archivo.
-//! Hoy lo usa la app del celular (android/rex-movil, trucos.rs); no depende de nada del PC.
+//! Lo usan el PC (cheats/mod.rs) y la app del celular (android/rex-movil, trucos.rs).
 //! - 2000/2003: formato LCF (trozos «número, largo, datos»), ids de liblcf (MIT).
 //! - XP/VX/Ace: Marshal de Ruby. No lleva largos por fuera, así que cambiar un número es
 //!   reemplazar sus bytes.
