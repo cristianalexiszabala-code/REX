@@ -37,7 +37,17 @@
 | 🎨 **Your style** | Animated backgrounds, three styles (Neon, Pop, Soft), pixel mascots and 140+ settings. |
 | 👥 **A profile per person** | Name, background, welcome voice, stats and achievements for each player. |
 
-## 🆕 What's new in v0.41
+## 🆕 What's new in v0.42
+
+- **Sharp backgrounds:** drawn at your screen's real resolution, with larger photos of the Crab Nebula and Jupiter.
+- **See only the background:** press F9 and the interface hides. Come back with F9 or Esc.
+- **Background on the Windows desktop:** a small separate program keeps it there even with REX closed. You choose how it looks and for how long.
+- **Your saves go with you:** the welcome tour and Home explain how to move them between PC and phone.
+- **Saves and cheats:** the level you set in RPG Maker stays, and REX warns you before losing changes.
+- **Consoles:** the Nintendo DS can be touched with the mouse and games save by themselves.
+- **Many fixes** in the Lounge, Mods, Tools, My PC, the Soft style and the phone app.
+
+## What's new in v0.41
 
 - **Faster translation without AI:** on Windows, up to 10 times more lines per second than v0.40.
 - **With cloud AI:** REX sends several requests at once and slows down by itself if the service asks for it.
