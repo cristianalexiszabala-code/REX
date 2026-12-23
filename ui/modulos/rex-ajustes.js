@@ -282,7 +282,10 @@ function aplicar(v, ctx) {
   h.dataset.rxCalidad = v['rend.calidad']; h.dataset.rxAceleracion = v['rend.aceleracion'] ? 'si' : 'no';
   h.dataset.rxDensidad = v['ui.densidad']; h.dataset.rxBotones = v['bt.estilo']; h.dataset.rxForma = v['bt.forma'];
   h.dataset.rxBorde = v['bt.borde'] ? 'si' : 'no'; h.dataset.rxDestello = v['bt.destello'] ? 'si' : 'no';
-  h.dataset.rxAnim = v['anim.activas'] ? 'si' : 'no'; h.dataset.rxContraste = v['ui.contraste'] ? 'si' : 'no';
+  h.dataset.rxAnim = v['anim.activas'] ? 'si' : 'no';
+  // Lo que se eligió en REX, sin mirar Windows: 'no' = quieto, 'todo' = ignora Windows, 'juegos' = Sala y Casita se mueven aunque Windows tenga apagadas sus animaciones.
+  h.dataset.rxMov = !v['anim.activas'] || v['anim.reducir'] === 'si' ? 'no' : v['anim.reducir'] === 'no' ? 'todo' : 'juegos';
+  h.dataset.rxContraste = v['ui.contraste'] ? 'si' : 'no';
   h.dataset.rxReflejo = v['anim.reflejo'] ? 'si' : 'no'; h.dataset.rxTransicion = v['anim.transicion'];
   st.setProperty('--rx-sombra', v['ui.sombras'] / 100); st.setProperty('--rx-borde', v['ui.bordes'] / 100);
   st.setProperty('--rx-blur-menu', v['fondo.desenfoqueMenus'] + 'px');

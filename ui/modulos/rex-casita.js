@@ -7,7 +7,7 @@
   const $ = (s, r = caja) => r.querySelector(s), $$ = (s, r = caja) => [...r.querySelectorAll(s)];
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const tr = s => (root.RexIdioma?.t ? root.RexIdioma.t(s) : s), num = n => Math.floor(n).toLocaleString(root.RexIdioma?.actual || "es");
-  const quieto = () => document.body.classList.contains("sin-anim") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const quieto = () => document.documentElement.dataset.rxMov === "no"; // lo elegido en REX; lo de Windows no apaga la casita
   const dpr = () => Math.min(2, root.devicePixelRatio || 1);
   const TODAS = "gato chica chibi chad panico sandio dogo popo banano capi moai pato tibu huesos alza dino rana pingu fantasma ajolote pulpo robot dragon kitsu".split(" ");
   const PROPIOS = { cama: "Su cama", juguete: "Su juguete", retrato: "Su retrato", tesoro: "Su tesoro" };
@@ -240,10 +240,10 @@
     // 40 cartas al azar con las probabilidades de esta caja; la 35 es la ganada.
     const todos = Object.values(P.OBJETOS).filter(x => x.caja), prob = P.CAJAS[tipo].prob, azar = () => { let n = Math.random() * 100, q = "comun"; for (const x in prob) if ((n -= prob[x]) < 0) { q = x; break; } const l = todos.filter(x => x.rareza === q); return l[Math.floor(Math.random() * l.length)]; };
     const cartas = Array.from({ length: 40 }, (_, i) => (i === 34 ? gana : azar()));
-    v.innerHTML = `<div class="cas-abre">${dib("caja|" + tipo, 200, 186, "tiembla")}</div><div class="cas-rul" hidden><div class="cas-cinta">${cartas.map(carta).join("")}</div><b class="cas-aguja"></b></div><button class="boton sec" data-saltar>${esc(tr("Saltar"))}</button>`;
-    vestir(v); const saltar = v.querySelector("[data-saltar]"); saltar.focus(); saltar.onclick = revelar; root.RexSonidos?.abrir();
+    v.innerHTML = `<div class="cas-abre">${dib("caja|" + tipo, 200, 186, "tiembla")}</div><div class="cas-rul" hidden><div class="cas-cinta">${cartas.map(carta).join("")}</div><b class="cas-aguja"></b></div><button class="boton sec" data-saltar style="visibility:hidden">${esc(tr("Saltar"))}</button>`;
+    vestir(v); const saltar = v.querySelector("[data-saltar]"); saltar.onclick = revelar; v.tabIndex = -1; v.focus(); root.RexSonidos?.abrir();
     setTimeout(() => {
-      if (fin) return; const a = $(".cas-abre", v), z = $(".cas-rul", v), cinta = $(".cas-cinta", v); a.innerHTML = dib(`caja|${tipo}|1`, 343, 300, "abierta"); vestir(a); z.hidden = false; v.classList.add("gira");
+      if (fin) return; const a = $(".cas-abre", v), z = $(".cas-rul", v), cinta = $(".cas-cinta", v); a.innerHTML = dib(`caja|${tipo}|1`, 343, 300, "abierta"); vestir(a); z.hidden = false; v.classList.add("gira"); saltar.style.visibility = ""; saltar.focus(); // sale aquí para que un doble clic en «Abrir» no se la salte
       const paso = cinta.children[1].offsetLeft - cinta.children[0].offsetLeft, final = cinta.children[34].offsetLeft + cinta.children[34].offsetWidth / 2 - z.clientWidth / 2 + (Math.random() - .5) * paso * .6, t0 = performance.now(), dura = 5200; let ult = -1;
       tick = requestAnimationFrame(function f(t) {
         const u = Math.min(1, (t - t0) / dura), x = final * (1 - Math.pow(1 - u, 4)); cinta.style.transform = `translateX(${-x}px)`; const n = Math.floor((x + z.clientWidth / 2) / paso); if (n !== ult) { ult = n; root.RexSonidos?.hover(); }

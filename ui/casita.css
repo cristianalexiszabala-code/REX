@@ -51,7 +51,7 @@ body.en-casita .rexm-capa { visibility: hidden; }
 .cas-cajas .boton { width: 100%; } .bota canvas { animation: casBota 2.4s ease-in-out infinite; } .cas-nota { margin: 16px 2px 0; }
 .cas-col { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; } .cas-col > div { display: grid; justify-items: center; gap: 5px; padding: 10px 4px 8px; text-align: center; border-radius: var(--radius-sm); border-bottom: 3px solid var(--q); background: linear-gradient(transparent 30%, color-mix(in srgb, var(--q) 20%, transparent)); } .cas-col .falta { border-bottom-color: color-mix(in srgb, var(--q) 45%, transparent); background: color-mix(in srgb, var(--text) 5%, transparent); }
 .cas-velo { position: fixed; inset: 0; z-index: 95; display: grid; place-content: center; justify-items: center; gap: 26px; padding: 20px; background: radial-gradient(circle at 50% 42%, rgba(60, 34, 110, .94), rgba(10, 5, 20, .97)); color: #fff; animation: casEntra .25s; overflow: hidden; }
-.tiembla canvas { animation: casTiembla .32s linear infinite; } .cas-abre { height: 190px; }
+.tiembla canvas { animation: casTiembla .32s linear infinite; } .cas-abre { height: 190px; } .cas-velo:focus { outline: none; }
 .cas-rul { position: relative; width: min(94vw, 900px); overflow: hidden; padding: 12px 0; border-block: 2px solid rgba(255, 255, 255, .2); background: rgba(0, 0, 0, .28); -webkit-mask: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); } .cas-rul[hidden] { display: none; }
 .cas-cinta { display: flex; gap: 10px; width: max-content; will-change: transform; } .cas-carta { width: 124px; height: 142px; display: grid; place-items: center; align-content: center; gap: 9px; border-radius: 14px; border-bottom: 5px solid var(--q); background: linear-gradient(#2b2145, color-mix(in srgb, var(--q) 38%, #2b2145)); } .cas-carta small { font-size: 12.5px; text-align: center; color: #fff; }
 .cas-carta.esa { outline: 3px solid #fff; outline-offset: -3px; } .cas-aguja { position: absolute; inset: 0 auto 0 50%; width: 4px; margin-left: -2px; background: #ffd166; box-shadow: 0 0 14px #ffd166; }
@@ -102,8 +102,7 @@ body.en-casita .rexm-capa { visibility: hidden; }
 @keyframes casGira { to { transform: rotate(360deg); } }
 @media (max-width: 1080px) { .cas-fila, .v-pintar .cas-fila, .v-misiones { grid-template-columns: minmax(0, 1fr); } .cas-form { grid-template-columns: 1fr; } }
 @media (max-width: 760px) { .cas-cajas { grid-template-columns: 1fr; } }
-.sin-anim :is(.bota canvas, .cas-jf .cas-dib, .cas-huevo .listo, .cobra .cas-med, .cas-rayos) { animation: none; }
-@media (prefers-reduced-motion: reduce) { :is(.bota canvas, .cas-jf .cas-dib, .cas-huevo .listo, .cobra .cas-med, .cas-rayos, .cas-gana) { animation: none !important; } }
+[data-rx-mov=no] :is(.bota canvas, .tiembla canvas, .cas-jf .cas-dib, .cas-huevo .listo, .cobra .cas-med, .cas-rayos, .cas-gana) { animation: none !important; }
 .cas-pil b { margin-left: 5px; } .cas-guia { margin: 0 2px 14px; text-shadow: 0 1px 6px rgba(0, 0, 0, .7); } #casita .tarjeta > .ayuda + .cas-chips, .cas-dias + small, .cas-dias + p { margin-top: 10px; }
 .cas-abre .abierta { margin-top: -114px; }
 [data-theme="suave"]:has(#fondo:not([style*="none"])) #casita :is(.cas-quien > b, .cas-nota, .cas-guia) { color: #f6f0fa; text-shadow: 0 1px 6px #0008; }
