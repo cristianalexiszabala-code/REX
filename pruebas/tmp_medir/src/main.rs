@@ -1,3 +1,6 @@
+#[cfg(feature="mi")]
+#[global_allocator]
+static A: mimalloc::MiMalloc = mimalloc::MiMalloc;
 use fxtranslate::{engine::Engine,shortlist::Shortlist};
 use std::{time::Instant,sync::{Arc,Mutex,atomic::{AtomicUsize,Ordering::*}}};
 fn cargar(p:&str,sl:bool,h:usize)->Engine{

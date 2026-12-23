@@ -172,6 +172,8 @@ mod imp {
     // threads (feature `threads`) without duplicating the packed weights. Not
     // `Send`: ownership/drop should stay on the thread that created it.
     unsafe impl Sync for PreparedB {}
+    // CAZU (REX): la memoria es de malloc/free, no está atada a un hilo.
+    unsafe impl Send for PreparedB {}
 }
 
 /// Pure-Rust wasm SIMD128 int8 kernel (`core::arch::wasm32`). A third `PreparedB`

@@ -17,15 +17,10 @@ jobs:
           E=$B/en-es/retrain_hr_fix_names_CUAEXUHoQum_cFqh-ZAryw/exported; J=$B/ja-en/cjk_icu_base_U4VUAW3STh-bF0Sr-dX69g/exported
           curl -s $E/model.enes.intgemm.alphas.bin.gz | gunzip > m/enes.bin; curl -s $E/vocab.enes.spm.gz | gunzip > m/enes.spm
           curl -s $J/model.jaen.intgemm.alphas.bin.gz | gunzip > m/jaen.bin; curl -s $J/vocab.jaen.spm.gz | gunzip > m/jaen.spm
-      - name: Antes
+      - name: Sin y con mimalloc
         run: |
-          cp Cargo.toml nuevo.toml; cp viejo.toml Cargo.toml
-          cargo build --release --features lean 2>&1 | tail -4
-          ./target/release/bench.exe enes en.txt v,0,3
-          ./target/release/bench.exe jaen ja.txt v,0,3
-      - name: Despues
-        run: |
-          cp nuevo.toml Cargo.toml
-          cargo build --release --features lean 2>&1 | tail -4
-          for n in x avxvnni avx2; do FXT_NIVEL=$n ./target/release/bench.exe enes en.txt v,0,3 n,0,3,2000,16 n,0,4,2000,16; done
+          for f in lean lean,mi; do
+          cargo build --release --features $f 2>&1 | tail -1
+          for n in x avx2; do for v in 1 2; do FXT_NIVEL=$n ./target/release/bench.exe enes en.txt n,0,1,2000,16 n,0,3,2000,16 n,0,4,2000,16; done; done
           ./target/release/bench.exe jaen ja.txt n,0,3,2000,16
+          done
