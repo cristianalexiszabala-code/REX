@@ -47,6 +47,7 @@
 - **Más textos:** plugins de RPG Maker y más partes de Ren'Py.
 - **Aviso al cerrar** si hay algo en marcha, y la versión de cada juego en su ficha.
 - **Aviso de actualización:** al abrir, REX pregunta si quieres actualizar cuando hay una versión nueva, y queda a la vista en Inicio y en el menú. También avisa en el celular.
+- **Arreglado:** las ruletas de las cajas y de la Sala ahora giran, y las actividades se ven animadas.
 
 ## Novedades de la v0.40
 
