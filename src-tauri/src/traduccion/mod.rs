@@ -191,6 +191,10 @@ fn juego_de(carpeta: &str) -> Result<Juego, String> {
     if let Some(j) = unity::detectar(Path::new(carpeta)) {
         return Ok(Juego::Unity(j));
     }
+    // Si REX reconoce el motor, lo dice (así no parece un error de la carpeta).
+    if let Some(m) = crate::motores::detectar(Path::new(carpeta)).ok().and_then(|d| d.resultados.into_iter().next().filter(|r| !r.soporte)) {
+        return Err(format!("Este juego es de {} ({}). REX ya reconoce ese motor, pero todavía no sabe traducirlo. Por ahora REX traduce RPG Maker (MV/MZ, VX Ace, VX, XP, 2000/2003), Ren'Py, TyranoScript, Kirikiri, Wolf RPG, Unity y AliceSoft.", m.motor, m.certeza));
+    }
     Err("Por ahora REX traduce juegos RPG Maker (MV/MZ, VX Ace, VX, XP, 2000/2003), Ren'Py, TyranoScript, Kirikiri, Wolf RPG, Unity y AliceSoft (Evenicle, Rance…). No encontré los datos del juego en esa carpeta.".into())
 }
 

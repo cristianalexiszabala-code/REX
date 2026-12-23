@@ -78,6 +78,15 @@ const REGLAS: &[(&str, &str, &[(&str, u32)])] = &[
             ("*il2cpp_data/metadata/global-metadata.dat", 3),
         ],
     ),
+    // Naninovel (novelas en Unity): XUnity también lo traduce. Pesa más que «Unity (Mono)».
+    (
+        "Unity (Naninovel)",
+        "U",
+        &[
+            ("*_data/managed/elringus.naninovel.runtime.dll", 3),
+            ("*_data/managed/assembly-csharp.dll", 1),
+        ],
+    ),
     (
         "Unity (Mono)",
         "U",
@@ -155,11 +164,18 @@ const REGLAS: &[(&str, &str, &[(&str, u32)])] = &[
     (
         "NScripter",
         "NS",
-        &[("nscript.dat", 3), ("arc.nsa", 3), ("0.txt", 1)],
+        &[("nscript.dat", 3), ("*.nsa", 3), ("*.ns2", 3), ("0.txt", 1), ("00.txt", 1)],
     ),
     ("Yu-Ris", "YR", &[("*.ypf", 3)]),
     ("QLIE", "QL", &[("gamedata/*.pack", 3)]),
     ("SRPG Studio", "SR", &[("data.dts", 3)]),
+    // Más motores japoneses de novelas (firmas de nombre de GARbro; REX los reconoce, aún no los traduce).
+    ("AdvHD (WillPlus)", "AH", &[("advhd.exe", 3), ("*.ws2", 3), ("rio.arc", 2)]),
+    ("Majiro", "MJ", &[("*.mjo", 3), ("scenario.arc", 1), ("majiro.cfg", 2)]),
+    ("Softpal", "SP", &[("pal.dll", 3), ("data.pac", 1)]),
+    ("Malie", "ML", &[("malie.ini", 3), ("*.mls", 2)]),
+    ("EntisGLS", "EG", &[("*.noa", 2)]),
+    ("LiveMaker", "LM", &[("*.lsb", 3)]),
     (
         "NW.js / Electron",
         "JS",
@@ -654,6 +670,14 @@ mod pruebas {
             primero("renpy", &["renpy/main.py", "game/archive.rpa"]).as_deref(),
             Some("Ren'Py")
         );
+        assert_eq!(
+            primero("nani", &["UnityPlayer.dll", "Juego_Data/Managed/Assembly-CSharp.dll", "Juego_Data/Managed/Elringus.Naninovel.Runtime.dll"]).as_deref(),
+            Some("Unity (Naninovel)")
+        );
+        assert!(traduce("Unity (Naninovel)"));
+        assert_eq!(primero("advhd", &["AdvHD.exe", "Rio.arc"]).as_deref(), Some("AdvHD (WillPlus)"));
+        assert_eq!(primero("pal", &["PAL.dll", "data.pac"]).as_deref(), Some("Softpal"));
+        assert!(!traduce("Softpal"));
         assert_eq!(primero("vacio", &["leeme.txt"]), None);
     }
 
