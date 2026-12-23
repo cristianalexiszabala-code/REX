@@ -45,7 +45,7 @@ function Arbol { foreach ($c in 'Progman', 'WorkerW') { $h = [X.U]::FindWindowEx
   foreach ($x in $l) { $s = New-Object Text.StringBuilder 64; [X.U]::GetClassName($x[0], $s, 64) | Out-Null; $r = New-Object int[] 4; [X.U]::GetWindowRect($x[0], $r) | Out-Null
     Write-Host ("ARBOL {0}{1} estilo {2:x} ex {3:x} rect {4}" -f $x[1], $s, [X.U]::GetWindowLong($x[0], -16), [X.U]::GetWindowLong($x[0], -20), ($r -join ',')) }
   $h = [X.U]::FindWindowEx(0, $h, $c, [NullString]::Value) } } }
-function EnRun { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').'REX fondo del escritorio' }
+function EnRun { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction Ignore).'REX fondo del escritorio' }
 
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 3
 $antes = Foto 'antes'

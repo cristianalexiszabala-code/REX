@@ -90,7 +90,8 @@ pub fn pedir_estado() -> Result<(), String> {
 fn arranque(si: bool) {
     unsafe {
         let mut k: HKEY = null_mut();
-        if RegOpenKeyExW(HKEY_CURRENT_USER, w(RUN).as_ptr(), 0, KEY_SET_VALUE, &mut k) != 0 {
+        // En un Windows recién instalado la clave «Run» puede no existir: se crea.
+        if RegCreateKeyExW(HKEY_CURRENT_USER, w(RUN).as_ptr(), 0, null(), 0, KEY_SET_VALUE, null(), &mut k, null_mut()) != 0 {
             return;
         }
         let n = w(NOMBRE_RUN);
