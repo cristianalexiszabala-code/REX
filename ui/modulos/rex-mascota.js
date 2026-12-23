@@ -1228,6 +1228,7 @@
       }
       const ac = v('--rex-mascota-bufanda') || v('--rex-acento');
       if (ac) { pal.a = ac; pal.A = oscurecer(ac, 0.68); }
+      Object.assign(pal, global.RexPremios?.colores(this.o.personaje, V[this.o.pelaje] || V[S.porDefecto])); // «Pinta tu mascota»
       this.pal = pal; this._cache.clear(); this._ultClave = null; this._pcache = {};
     }
     _frame(nombre, f, ojos, rubor = 0, mira = 0) {
@@ -1793,6 +1794,13 @@
   RexMascota.HD = HD;
   RexMascota.PELAJES = Object.keys(PELAJES).concat('tema');
   RexMascota.variantes = (personaje = 'gato') => Object.keys(ficha(personaje).variantes).concat('tema');
+  /** Paleta HD de una mascota para dibujarla fuera de la ventana (casita): base = colores de fábrica que se pueden cambiar. */
+  RexMascota.paleta = (id) => {
+    const S = ficha(id, 'hd'), base = S.variantes[S.porDefecto], cs = getComputedStyle(document.documentElement);
+    const ac = cs.getPropertyValue('--rex-mascota-bufanda').trim() || cs.getPropertyValue('--rex-acento').trim(), pal = Object.assign({}, S.fijos, base);
+    if (ac) { pal.a = ac; pal.A = oscurecer(ac, 0.68); }
+    return { base, variantes: S.variantes, pal: Object.assign(pal, global.RexPremios?.colores(id, base)) };
+  };
   RexMascota._sprites = { pose, poseChad, posePanico, poseSandio, poseChibi, poseChica, particula, PERSONAJES, PELAJES, FIJOS };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = RexMascota;

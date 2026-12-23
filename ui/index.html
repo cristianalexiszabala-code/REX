@@ -8,6 +8,7 @@
 <link rel="icon" href="logo/icono_128.png">
 <link rel="stylesheet" href="estilos.css">
 <link rel="stylesheet" href="rediseno.css">
+<link rel="stylesheet" href="casita.css">
 </head>
 <body data-theme="neon">
 
@@ -37,6 +38,7 @@
       <button class="nav-item" data-pag="celular"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>Celular</button>
       <button class="nav-item" data-pag="monitor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 4h18v12H3zM8 21h8M12 16v5"/></svg>Mi PC</button>
       <span class="nav-hueco"></span>
+      <button class="nav-item" data-pag="casita"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11l9-8 9 8M5.5 9.5V21h13V9.5"/><path d="M12 18.4c-2.6-1.7-3.4-2.9-3.4-4a1.7 1.7 0 0 1 3.4-.6 1.7 1.7 0 0 1 3.4.6c0 1.1-.8 2.3-3.4 4z"/></svg>Casita<span class="contador" id="casCont" hidden></span></button>
       <button class="nav-item" data-pag="actividad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>Actividad</button>
       <button class="nav-item" data-pag="ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M4.2 4.2l2.1 2.1m11.4 11.4 2.1 2.1M2 12h3m14 0h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Ajustes</button>
     </nav>
@@ -146,6 +148,13 @@
         <h1><span>Celular</span></h1>
         <p class="sub">Escanea el QR con el teléfono, los dos en el mismo Wi-Fi. Desde ahí ves tus juegos, usas los trucos y juegas lo que corre en el PC.</p>
         <div class="tarjeta" id="celPanel"></div>
+      </div>
+
+      <!-- CASITA (v0.40): la llena rex-casita.js al entrar -->
+      <div class="pagina" id="pag-casita">
+        <h1><span>Casita</span></h1>
+        <p class="sub">La casa de tus mascotas y todo lo que ganas jugando y usando REX.</p>
+        <div id="casita"></div>
       </div>
 
       <!-- ACTIVIDAD -->
@@ -445,6 +454,7 @@
   <script src="modulos/rex-pantallas.js"></script>
   <script src="modulos/rex-ajustes.js"></script>
   <script src="modulos/rex-bienvenida.js"></script>
+  <script src="modulos/rex-premios.js"></script>
   <script src="modulos/rex-perfiles.js"></script>
 <!-- rex-mascota.js (97 KB) se carga solo si la mascota está activa: ver integracion.js "mascota" -->
 <script src="modulos/rex-seguridad.js"></script>
@@ -470,6 +480,7 @@
 <script src="modulos/rex-paraTi.js"></script>
 <script src="modulos/rex-avance.js"></script>
 <script src="modulos/rex-companero.js"></script>
+<script src="modulos/rex-casita.js"></script>
 <script src="modulos/rex-errores.js"></script>
 <script src="modulos/rex-fluido.js"></script>
 <script src="modulos/rex-mando.js"></script>

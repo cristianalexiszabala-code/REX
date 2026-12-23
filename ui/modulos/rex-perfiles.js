@@ -350,8 +350,9 @@ async function iniciar(op) {
       Voz.decir((mul ? azar(mul) + ' ' : '') + (x.dicho || texto), vozDe(activo), o.motorVoz);
     }
   }
+  const listaLogros = () => root.RexPremios?.logros || LOGROS;
   async function revisarLogros(p, callado) {
-    for (const [id, titulo, desc, cumple] of LOGROS) if (!p.logros[id] && cumple(p)) {
+    for (const [id, titulo, desc, cumple] of listaLogros()) if (!p.logros[id] && cumple(p)) {
       p.logros[id] = Date.now();
       if (!callado && p.id === activo?.id) {
         toast('Logro: ' + titulo, desc, '#fbbf24', 'logro'); root.dispatchEvent(new Event('rex:logro'));
@@ -363,7 +364,7 @@ async function iniciar(op) {
   async function registrar(evento, n) {
     if (!activo) return; const k = { juego: 'juegos', traduccion: 'traducciones', textos: 'textos', cheat: 'cheats', guardado: 'guardados', minutos: 'minutos' }[evento] || evento;
     if (!(k in activo.stats)) return;
-    activo.stats[k] += n == null ? 1 : n; await revisarLogros(activo); await guardar();
+    activo.stats[k] += n == null ? 1 : n; root.RexPremios?.registro(k, n == null ? 1 : n); await revisarLogros(activo); await guardar();
   }
 
   /* --- PIN opcional --- */
@@ -629,12 +630,12 @@ async function iniciar(op) {
           const nom = h('input', { class: 'rxp-in', id: 'rxp-cn', maxlength: 24, value: p.nombre });
           nom.addEventListener('change', set(() => { if (nom.value.trim()) p.nombre = nom.value.trim(); dibuja(); }));
           der.append(
-            h('div', { class: 'rxp-cab' }, avatar(p, 72), h('div', null, h('h2', { style: 'margin:0' }, p.nombre),
+            h('div', { class: 'rxp-cab' }, avatar(p, 72), h('div', null, h('h2', { style: 'margin:0' }, p.nombre), root.RexPremios?.titulo(p) ? h('small', { style: 'opacity:.8' }, root.RexPremios.titulo(p)) : null,
               h('div', { class: 'rxp-stats' }, h('span', null, `${p.sesiones} sesiones`), h('span', null, 'Creado el ' + new Date(p.creado).toLocaleDateString('es-CO')), h('span', null, 'Último acceso ' + haceCuanto(p.ultimoAcceso))))),
             h('div', { class: 'rxp-num' }, [['juegos', 'Juegos'], ['traducciones', 'Traducciones'], ['textos', 'Textos traducidos'], ['cheats', 'Cheats usados'], ['guardados', 'Guardados editados'], ['minutos', 'Horas jugadas']]
               .map(([k, t]) => h('div', null, h('b', null, k === 'minutos' ? (p.stats.minutos / 60).toFixed(1) : p.stats[k].toLocaleString('es-CO')), h('small', null, t)))),
-            h('label', { class: 'rxp-lbl' }, `Logros (${Object.keys(p.logros).length} de ${LOGROS.length})`),
-            h('div', { class: 'rxp-logros' }, LOGROS.map(([id, t, d]) => h('span', { class: 'rxp-logro' + (p.logros[id] ? ' si' : ''), title: d }, t))),
+            h('label', { class: 'rxp-lbl' }, `Logros (${listaLogros().filter(l => p.logros[l[0]]).length} de ${listaLogros().length})`),
+            h('div', { class: 'rxp-logros' }, listaLogros().map(([id, t, d]) => h('span', { class: 'rxp-logro' + (p.logros[id] ? ' si' : ''), title: d }, t))),
             h('div', { class: 'rxp-grid' },
               h('div', null, h('label', { class: 'rxp-lbl', for: 'rxp-cn' }, 'Nombre'), nom),
               h('div', null, h('label', { class: 'rxp-lbl' }, 'País'), h('select', { class: 'rxp-sel', onchange: set(e => { p.pais = e.target.value; dibuja(); }) },
@@ -719,8 +720,8 @@ async function iniciar(op) {
     decir: t => activo && Voz.decir(t, activo.prefs.voz, o.motorVoz),
     avisar,          // avisar('Traducción terminada', { tipo: 'ok', detalle: '1.240 textos' })
     registrar,       // registrar('textos', 1240) · registrar('cheat') · registrar('juego') · registrar('minutos', 35)
-    get logros() { return LOGROS.map(([id, titulo, desc]) => ({ id, titulo, desc, cuando: activo?.logros[id] || null })); },
-    guardar,
+    get logros() { return listaLogros().map(([id, titulo, desc]) => ({ id, titulo, desc, cuando: activo?.logros[id] || null })); },
+    guardar, revisarLogros: () => activo && revisarLogros(activo).then(guardar),
     async borrarTodo() { datos = vacio(); await guardar(); }
   };
 }
