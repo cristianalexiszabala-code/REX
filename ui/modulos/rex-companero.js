@@ -56,6 +56,7 @@
   // La cabeza está donde el dibujo es más alto: se mide una vez por pose y por tamaño.
   const medidas = new Map();
   function cabeza() {
+    const hd = m.corona?.(); if (hd !== undefined) return hd; // las HD ya saben dónde tienen la cabeza
     const k = m._ultClave + "|" + m.personaje + "|" + m.canvas.width;
     if (medidas.has(k)) return medidas.get(k);
     const p = m.p, W = Math.round(m.canvas.width / p), H = Math.round(m.canvas.height / p), t = document.createElement("canvas");
@@ -72,7 +73,7 @@
     if (!gorroEl) return;
     const r = cabeza(), u = m.u; gorroEl.hidden = !r; if (!r) return;
     const x = m.dir < 0 ? 1 - r.x : r.x;
-    Object.assign(gorroEl.style, { width: gorroEl.width * u + "px", height: gorroEl.height * u + "px", left: x * m.cw + "px", top: r.y * m.ch - (gorroEl.height - 4) * u + "px" });
+    Object.assign(gorroEl.style, { width: gorroEl.width * u + "px", height: gorroEl.height * u + "px", left: x * m.cw + "px", top: r.y * m.ch - (gorroEl.height - (r.ang == null ? 4 : 2)) * u + "px", transformOrigin: `0 calc(100% - ${2 * u}px)`, rotate: (r.ang || 0) * (m.dir < 0 ? -1 : 1) + "rad" });
   }
 
   /* ---------- consejos sobre lo tuyo ---------- */
