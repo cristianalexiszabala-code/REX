@@ -1,28 +1,31 @@
-# Prueba de verdad de «Juegos de Android en el PC»: arranca el Android que instala REX.
+# Prueba de verdad de las teclas para juegos de Android (teclas_nucleo.rs) con un Android emulado.
 # Firmado: CAZU
 name: Android en el PC (prueba)
 on:
   push:
     branches: ["claude/**"]
-    paths: [".github/workflows/android-en-pc.yml", "src-tauri/src/apk_pc*", "src-tauri/pruebas/android/**"]
+    paths: [".github/workflows/android-en-pc.yml", "src-tauri/src/teclas_nucleo.rs", "src-tauri/pruebas/android/**"]
   workflow_dispatch: {}
 jobs:
-  sondeo:
-    runs-on: ubuntu-22.04
+  teclas:
+    runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - run: |
-          B=https://dl.google.com/android/repository
-          curl -sfO $B/repository2-3.xml; curl -sf -o gp.xml $B/sys-img/google_apis_playstore/sys-img2-3.xml; curl -sf -o ga.xml $B/sys-img/google_apis/sys-img2-3.xml
-          cat > /tmp/l.py <<'P'
-          import re,sys
-          for f,pat in (("repository2-3.xml",r'^(emulator|platform-tools)$'),("gp.xml",r'x86_64'),("ga.xml",r'x86_64')):
-              t=open(f).read()
-              for m in re.finditer(r'<remotePackage path="([^"]+)">(.*?)</remotePackage>',t,re.S):
-                  if not re.search(pat,m[1]): continue
-                  print(f,m[1],re.findall(r'<(major|minor|micro)>(\d+)',m[2])[:3],re.findall(r'channelRef ref="([^"]+)',m[2]),re.findall(r'uses-license ref="([^"]+)',m[2]))
-                  for a in re.findall(r'<archive>(.*?)</archive>',m[2],re.S): print('   ',re.findall(r'<(size|url|host-os|host-arch)>([^<]+)',a),re.findall(r'<checksum[^>]*>[^<]+',a))
-          t=open("repository2-3.xml").read(); print(t[:600]); print(re.search(r'<license id="android-sdk-license".*?</license>',t,re.S)[0][:900])
-          P
-          python3 /tmp/l.py
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          curl -sf https://dl.google.com/android/repository/repository2-3.xml | grep -A12 'solely' | head -30 || true
+          curl -sf https://dl.google.com/android/repository/sys-img/google_apis_playstore/sys-img2-3.xml | grep -A60 'license id="android-sdk-arm-dbt-license"' | cut -c1-900 | head -70 || true
+          (cd src-tauri/pruebas/android && cargo build -q)
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_4
+          script: src-tauri/pruebas/android/probar.sh
+      - if: always()
+        run: base64 -w0 /tmp/j/pantalla.png | head -c 400000 || true
