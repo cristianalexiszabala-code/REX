@@ -40,6 +40,7 @@ mod puente_rex;
 mod red_pc;
 mod reescalado;
 mod registro;
+mod rendimiento;
 mod streaming;
 mod traduccion;
 mod voz;
@@ -263,6 +264,10 @@ pub fn run() {
             emuladores::emulador_jugar,
             tiendas::tiendas_importar,
             limpieza::limpieza_medir,
+            rendimiento::rendimiento_pc,
+            rendimiento::rendimiento_biblioteca,
+            rendimiento::rendimiento_buscar,
+            rendimiento::rendimiento_sugerencias,
             limpieza::limpieza_borrar,
             emuladores::emulador_ubicar,
             descargas::descarga_cancelar,
