@@ -223,6 +223,7 @@ function pantalla(f) {
   const D = { version, sistema: WIN ? 'Windows' : 'Linux', fecha: new Date().toISOString(), minutos: Math.round((Date.now() - inicio) / 60000), vivo, errores, resultados };
   fs.writeFileSync(path.join(SALIDA, 'informe.json'), JSON.stringify(D, null, 1));
   const md = informe(D); fs.writeFileSync(path.join(SALIDA, 'informe.md'), md);
+  console.log('\n' + md);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
   process.exit(!vivo || resultados.some(r => r.pasos.some(p => p.estado === 'mal')) ? 1 : 0);
 })().catch(e => { console.error('✗ La prueba no pudo seguir:', e.message); process.exit(1); });
