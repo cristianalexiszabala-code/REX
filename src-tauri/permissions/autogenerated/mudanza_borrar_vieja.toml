@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mudanza-borrar-vieja"
+description = "Enables the mudanza_borrar_vieja command without any pre-configured scope."
+commands.allow = ["mudanza_borrar_vieja"]
+
+[[permission]]
+identifier = "deny-mudanza-borrar-vieja"
+description = "Denies the mudanza_borrar_vieja command without any pre-configured scope."
+commands.deny = ["mudanza_borrar_vieja"]

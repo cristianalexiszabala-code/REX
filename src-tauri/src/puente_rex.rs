@@ -229,6 +229,12 @@ async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String
             mostrar_ventana(&app);
             j(tauri::Emitter::emit(&app, "puente-espera-pin", json!({})).map_err(|e| e.to_string())?)
         }
+        "wifi_medido" => {
+            // Solo números: lo que mande el teléfono se muestra en la pantalla del PC.
+            let n = |k: &str| v.get(k).and_then(|x| x.as_f64()).filter(|x| x.is_finite() && *x >= 0.0).unwrap_or(0.0);
+            let d = json!({ "mbps": n("mbps"), "ms": n("ms"), "temblor": n("temblor"), "perdidos": n("perdidos") });
+            j(tauri::Emitter::emit(&app, "wifi-medido", d).map_err(|e| e.to_string())?)
+        }
         "streaming_pedir_pin" => j(pedir_pin_moonlight(&app, &v)?),
         _ => Err("Comando desconocido".into()),
     }

@@ -9,6 +9,7 @@ pub mod alicesoft;
 pub mod alicesoft_fuente;
 pub mod calidad;
 pub mod filtro;
+pub mod gustos;
 pub mod kag;
 pub mod lotes;
 pub mod memoria;
@@ -96,6 +97,10 @@ pub struct Progreso {
     muestras: Vec<(String, String)>,
     mensaje: String,
     terminado: bool,
+    /// El usuario la canceló: no está completa.
+    cancelado: bool,
+    /// Fue una prueba con el comienzo del juego.
+    prueba: bool,
 }
 
 /// "Consola" en vivo: líneas de lo que va pasando y avance de descargas.
@@ -498,8 +503,8 @@ fn barra_tareas(app: &AppHandle, carpeta: &str, p: &Progreso) {
         return;
     }
     limpiar_barra(app);
-    if w.is_focused().unwrap_or(true) {
-        return; // REX está delante: ya ve el aviso dentro de la app
+    if p.cancelado || w.is_focused().unwrap_or(true) {
+        return; // la canceló el usuario, o REX está delante: ya ve el aviso dentro de la app
     }
     let _ = w.request_user_attention(Some(tauri::UserAttentionType::Informational));
     let juego = Path::new(carpeta)
@@ -514,7 +519,7 @@ fn barra_tareas(app: &AppHandle, carpeta: &str, p: &Progreso) {
             format!("{} de {} textos. Abre REX para ver los que fallaron.", p.hechas, p.total),
         )
     } else {
-        (format!("{juego} traducido"), "Listo para jugar. Ábrelo desde REX.".to_string())
+        (format!("{juego}: {}", if p.prueba { "prueba lista" } else { "traducción lista" }), "Abre REX para ponerla en el juego.".to_string())
     };
     // No molestar mientras juegas: con un juego abierto solo parpadea el icono.
     if crate::acelerador::hay_juego_abierto() || !crate::escritorio::avisos_windows() {

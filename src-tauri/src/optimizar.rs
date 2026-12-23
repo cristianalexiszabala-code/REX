@@ -831,6 +831,7 @@ pub fn tecnologias_al_jugar(lista: &[String], carpeta: &Path) -> Vec<String> {
                     || carpeta.join(MANIFIESTO).is_file();
                 d.push(if instalado { "FSR 3.1 (OptiScaler): activo; su menú va con la tecla Inicio".into() } else { "FSR 3.1 (OptiScaler): aún no está instalado en este juego (ficha del juego > Inyectar FSR)".into() });
             }
+            crate::herramientas::japones::MARCA => {} // se pone al abrir (acelerador.rs)
             otro => d.push(format!("{}: actívalo en AMD Adrenalin (Alt+R) si no lo tienes en el perfil del juego", nombre_tecnologia(otro))),
         }
     }

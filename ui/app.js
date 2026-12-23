@@ -633,7 +633,7 @@ $("#trProbar").onclick = async () => {
 };
 $("#btnAplicar").onclick = async () => {
   if (!await confirm("¿Escribir la traducción en el juego?\n\nREX guarda una copia del original y puedes deshacerlo cuando quieras.") || !await RexDialogo.juegoCerrado(trCarpeta)) return;
-  try { const r = await invoke("traduccion_aplicar", { carpeta: trCarpeta, ...idiomas() }); aviso(r); $("#trMsg").textContent = r; analizarTraduccion(); }
+  try { const carpeta = trCarpeta, r = await invoke("traduccion_aplicar", { carpeta, ...idiomas() }); aviso(r); $("#trMsg").textContent = r; analizarTraduccion(); window.REX_EVENTO?.("traduccion-aplicada", { carpeta }); }
   catch (e) { aviso(String(e), "var(--bad)"); }
 };
 $("#trImportar").onclick = async () => {
@@ -929,7 +929,7 @@ const COMANDOS = [["Ir a Inicio", () => ir("inicio")], ["Juegos", () => ir("bibl
   ["Agregar juego a la biblioteca", () => { ir("biblioteca"); $("#bibAgregar").click(); }], ["Buscar juegos en una carpeta", () => { ir("biblioteca"); $("#bibEscanear").click(); }], ["Abrir juego (elegir carpeta)", () => { ir("motores"); $("#zona").click(); }],
   ["Comprobar Ollama", () => { ir("inicio"); comprobarOllama(); }], ["Traducir", () => ir("traducir")], ["Guardados y cheats", () => ir("guardados")],
   ["Estilo Neón", () => tema("neon")], ["Estilo Pop", () => tema("pop")], ["Estilo Suave", () => tema("suave")],
-  ["Fondo: Ojo de luz", () => escena("ojo")], ["Fondo: Agujero negro", () => escena("agujero")], ["Fondo del estilo", () => escena("estilo")], ["Ajustes", () => ir("ajustes")]];
+  ["Fondo: Ojo de luz", () => escena("ojo")], ["Fondo: Agujero negro", () => escena("agujero")], ["Fondo del estilo", () => escena("estilo")], ["Ajustes", () => ir("ajustes")], ["Sala: ruleta, plan, listas y juegos", () => ir("sala")]];
 let pSel = 0, filtrados = COMANDOS;
 function pintarPaleta() {
   const q = $("#paletaTxt").value.toLowerCase();

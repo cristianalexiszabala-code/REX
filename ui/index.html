@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="estilos.css">
 <link rel="stylesheet" href="rediseno.css">
 <link rel="stylesheet" href="casita.css">
+<link rel="stylesheet" href="sala.css">
 </head>
 <body data-theme="neon">
 
@@ -37,6 +38,7 @@
       <button class="nav-item" data-pag="emuladores"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 11v3m-1.5-1.5h3"/><circle cx="16" cy="11.5" r=".8"/><circle cx="18" cy="13.5" r=".8"/></svg>Consolas</button>
       <button class="nav-item" data-pag="celular"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>Celular</button>
       <button class="nav-item" data-pag="monitor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 4h18v12H3zM8 21h8M12 16v5"/></svg>Mi PC</button>
+      <button class="nav-item" data-pag="sala"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01" stroke-width="2.6" stroke-linecap="round"/></svg>Sala</button>
       <span class="nav-hueco"></span>
       <button class="nav-item" data-pag="casita"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11l9-8 9 8M5.5 9.5V21h13V9.5"/><path d="M12 18.4c-2.6-1.7-3.4-2.9-3.4-4a1.7 1.7 0 0 1 3.4-.6 1.7 1.7 0 0 1 3.4.6c0 1.1-.8 2.3-3.4 4z"/></svg>Casita<span class="contador" id="casCont" hidden></span></button>
       <button class="nav-item" data-pag="actividad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>Actividad</button>
@@ -130,6 +132,7 @@
 
       <!-- MODS DEL JUEGO (v0.40, rex-mods.js) -->
       <div class="pagina" id="pag-mods"><div id="modsPanel" aria-live="polite"></div></div>
+      <div class="pagina" id="pag-herramientas"></div>
 
       <!-- RENDIMIENTO DEL JUEGO -->
       <div class="pagina" id="pag-rendimiento">
@@ -161,6 +164,7 @@
       </div>
 
       <!-- ACTIVIDAD -->
+      <div class="pagina" id="pag-sala"><h1>Sala</h1><p class="sub">Cosas para hacer con tus juegos: elegir, competir y guardar recuerdos.</p><div id="salaCuerpo"></div></div>
       <div class="pagina" id="pag-actividad">
         <h1><span>Actividad</span></h1>
         <p class="sub">Lo que REX cambió en tus juegos y en tu PC, y lo que trajo cada versión.</p>
@@ -486,6 +490,10 @@
 <script src="modulos/rex-preparar.js"></script>
 <script src="modulos/rex-mods.js"></script>
 <script src="modulos/rex-paraTi.js"></script>
+<script src="modulos/rex-sala.js"></script>
+<script src="modulos/rex-herramientas.js"></script>
+<script src="modulos/rex-sala-juegos.js"></script>
+<script src="modulos/rex-taller.js"></script>
 <script src="modulos/rex-avance.js"></script>
 <script src="modulos/rex-companero.js"></script>
 <script src="modulos/rex-casita.js"></script>

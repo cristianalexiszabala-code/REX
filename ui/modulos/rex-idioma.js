@@ -62,6 +62,9 @@
     "Se ve detrás de la app y en tu intro. Puedes cambiarlo cuando quieras.": "It shows behind the app and in your intro. You can change it anytime.",
     "Ojo": "Eye", "Agujero negro": "Black hole", "Neón": "Neon", "Suave": "Soft", "Galaxia": "Galaxy", "Océano": "Ocean", "Voz de bienvenida": "Welcome voice",
     "REX puede decir tu nombre en voz alta al abrir. Usa las voces en español del sistema, sin internet.": "REX can say your name out loud when it opens. It uses the system's Spanish voices, offline.",
+    "Tu avance": "Your progress", "Logros de Steam": "Steam achievements", "Misiones": "Quests", "Cofres y tesoros": "Chests and treasure", "Nivel": "Level", "Vas por": "You are at",
+    "Tiempo en tu partida": "Time in your save", "Jugado desde REX": "Played from REX", "Última partida guardada": "Last save", "Lo abriste": "You opened it",
+    "Este juego no guarda un total que REX pueda leer, así que no hay porcentaje.": "This game doesn't keep a total REX can read, so there is no percentage.", "Todavía no hay nada que contar. Juega y guarda una partida.": "Nothing to show yet. Play and save a game.",
     "Saludarme con voz": "Greet me out loud", "Probar la voz": "Try the voice", "¿Quién va a jugar?": "Who's playing?",
   };
   const DIC = { en: EN };

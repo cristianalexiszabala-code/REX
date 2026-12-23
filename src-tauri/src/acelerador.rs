@@ -550,6 +550,9 @@ async fn lanzar(
             return Err(e);
         }
     };
+    if juego.tecnologias.iter().any(|t| t == crate::herramientas::japones::MARCA) {
+        diario.push(crate::herramientas::japones::vestir(&app, &exe, &mut cmd).map_or_else(|e| format!("Modo japonés: no se pudo usar. {e}"), String::from));
+    }
     let mut hijo = match cmd.current_dir(&carpeta).spawn() {
         Ok(h) => h,
         Err(e) => {

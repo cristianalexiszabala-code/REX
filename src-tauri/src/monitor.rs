@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
 static VISIBLE: AtomicBool = AtomicBool::new(false);
@@ -47,6 +47,187 @@ pub struct Resumen {
     pub juego_ram_max_gb: f32,
 }
 
+/// Un mensaje de REX encima del juego (cronómetro, límite de tiempo, medidor). Se ve aunque el
+/// mini panel esté apagado. Con pantalla completa exclusiva Windows no deja mostrar nada encima.
+struct Encima {
+    clave: &'static str,
+    etiqueta: String,
+    valor: String,
+    alto: bool,
+    hasta: Option<Instant>,
+}
+static ENCIMA: Mutex<Vec<Encima>> = Mutex::new(Vec::new());
+/// Lo último que midió el mini panel, para volver a pintarlo junto a los mensajes.
+#[cfg(windows)]
+static PANEL: Mutex<Vec<rex_monitor::mini::Trozo>> = Mutex::new(Vec::new());
+
+pub fn encima(clave: &'static str, etiqueta: &str, valor: &str, alto: bool, segundos: Option<u64>) {
+    if let Ok(mut v) = ENCIMA.lock() {
+        let e = Encima { clave, etiqueta: etiqueta.into(), valor: valor.into(), alto, hasta: segundos.map(|s| Instant::now() + Duration::from_secs(s)) };
+        match v.iter_mut().find(|x| x.clave == clave) {
+            Some(x) => *x = e,
+            None => v.push(e),
+        }
+    }
+    repintar();
+}
+
+pub fn sin_encima(clave: &str) {
+    if let Ok(mut v) = ENCIMA.lock() {
+        v.retain(|x| x.clave != clave);
+    }
+    repintar();
+}
+
+/// Quita los mensajes que ya caducaron. Devuelve true si cambió algo.
+fn caducar(v: &mut Vec<Encima>) -> bool {
+    let n = v.len();
+    let ya = Instant::now();
+    v.retain(|x| x.hasta.is_none_or(|h| h > ya));
+    v.len() != n
+}
+
+#[cfg(windows)]
+fn repintar() {
+    use rex_monitor::mini::{self, Trozo};
+    let Ok(mut v) = ENCIMA.lock() else { return };
+    caducar(&mut v);
+    let con_panel = MINI.lock().is_ok_and(|m| m.is_some());
+    if !con_panel {
+        if v.is_empty() {
+            return mini::ocultar();
+        }
+        mini::mostrar(mini::Config { pos: "sc".into(), escala: 1.15, opacidad: 88 });
+    }
+    let mut t = if con_panel { PANEL.lock().map(|p| p.clone()).unwrap_or_default() } else { Vec::new() };
+    t.extend(v.iter().map(|x| Trozo { etiqueta: x.etiqueta.clone(), valor: x.valor.clone(), alto: x.alto }));
+    mini::poner(t);
+}
+/// Fuera de Windows no hay panel nativo: la interfaz recibe los mismos avisos por eventos.
+#[cfg(not(windows))]
+fn repintar() {
+    if let Ok(v) = ENCIMA.lock() {
+        let _ = v.iter().map(|x| (&x.etiqueta, &x.valor, x.alto)).count();
+    }
+}
+
+/* ---------------- medidor «antes y después» ---------------- */
+
+struct Medicion {
+    etiqueta: String,
+    espera: Duration,
+    dura: Duration,
+    /// Cuándo empezó la cuenta (al ver el juego abierto).
+    desde: Option<Instant>,
+    r: Medida,
+    fps: Vec<f32>,
+}
+
+/// Lo que midió, listo para comparar con otra vez.
+#[derive(Serialize, Clone, Default, Debug)]
+pub struct Medida {
+    etiqueta: String,
+    segundos: u32,
+    completa: bool,
+    /// 0 = no se pudieron medir los FPS (falta el permiso o PresentMon).
+    fps: f32,
+    fps_min: f32,
+    /// Media del 1 % de cuadros más lentos.
+    bajo1: f32,
+    /// Segundos en los que los cuadros lentos bajaron de la mitad de lo normal.
+    tirones: u32,
+    cpu: f32,
+    gpu: f32,
+    temp: Option<f32>,
+    ram_gb: f32,
+}
+
+static MEDIR: Mutex<Option<Medicion>> = Mutex::new(None);
+
+impl Medicion {
+    fn sumar(&mut self, s: &rex_monitor::Snapshot) {
+        let n = self.r.segundos as f32;
+        let media = |a: f32, b: f32| (a * n + b) / (n + 1.0);
+        self.r.cpu = media(self.r.cpu, s.cpu_percent);
+        self.r.gpu = media(self.r.gpu, s.gpu_percent.unwrap_or(0.0));
+        self.r.ram_gb = self.r.ram_gb.max(s.ram_used_bytes as f32 / 1_073_741_824.0);
+        if let Some(t) = s.temperatures.iter().map(|t| t.celsius).chain(s.gpu_temp).reduce(f32::max) {
+            self.r.temp = Some(self.r.temp.map_or(t, |x| x.max(t)));
+        }
+        if let Some(f) = s.fps.filter(|f| f.fps > 0.0) {
+            let k = self.fps.len() as f32;
+            self.r.bajo1 = (self.r.bajo1 * k + f.bajo1) / (k + 1.0);
+            self.r.tirones += u32::from(f.bajo1 > 0.0 && f.bajo1 < f.fps * 0.5);
+            self.fps.push(f.fps);
+        }
+        self.r.segundos += 1;
+    }
+    fn cerrar(mut self, completa: bool) -> Medida {
+        self.r.completa = completa;
+        if !self.fps.is_empty() {
+            self.r.fps = self.fps.iter().sum::<f32>() / self.fps.len() as f32;
+            self.r.fps_min = self.fps.iter().copied().fold(f32::MAX, f32::min);
+        }
+        self.r.etiqueta = self.etiqueta;
+        self.r
+    }
+}
+
+/// Mide el juego que está abierto, o el próximo que se abra. Al acabar manda «medidor-listo».
+#[tauri::command]
+pub fn medidor_empezar(app: AppHandle, etiqueta: String, espera: u64, segundos: u64) {
+    arrancar(&app);
+    if let Ok(mut m) = MEDIR.lock() {
+        *m = Some(Medicion {
+            etiqueta,
+            espera: Duration::from_secs(espera.min(600)),
+            dura: Duration::from_secs(segundos.clamp(10, 600)),
+            desde: None,
+            r: Medida::default(),
+            fps: Vec::new(),
+        });
+    }
+}
+
+#[tauri::command]
+pub fn medidor_cancelar() {
+    if let Ok(mut m) = MEDIR.lock() {
+        *m = None;
+    }
+    sin_encima("medidor");
+}
+
+/// Una vuelta del medidor. `s` = lo que se acaba de leer (None si el juego se cerró).
+fn medir(app: &AppHandle, s: Option<&rex_monitor::Snapshot>) {
+    let Ok(mut g) = MEDIR.lock() else { return };
+    let Some(m) = g.as_mut() else { return };
+    let Some(s) = s else {
+        if m.desde.is_some() {
+            let r = g.take().map(|m| m.cerrar(false));
+            drop(g);
+            sin_encima("medidor");
+            let _ = app.emit("medidor-listo", r);
+        }
+        return;
+    };
+    let va = m.desde.get_or_insert_with(Instant::now).elapsed();
+    if va < m.espera {
+        let falta = (m.espera - va).as_secs() + 1;
+        drop(g);
+        return encima("medidor", "REX", &format!("Empiezo a medir en {falta} s"), false, None);
+    }
+    if va < m.espera + m.dura {
+        m.sumar(s);
+        let falta = (m.espera + m.dura - va).as_secs() + 1;
+        drop(g);
+        return encima("medidor", "REX", &format!("Midiendo, quedan {falta} s"), false, None);
+    }
+    let r = g.take().map(|m| m.cerrar(true));
+    drop(g);
+    encima("medidor", "REX", "Medición lista", false, Some(8));
+    let _ = app.emit("medidor-listo", r);
+}
+
 impl Resumen {
     fn sumar(&mut self, s: &rex_monitor::Snapshot) {
         let n = self.muestras as f32;
@@ -85,8 +266,17 @@ pub fn arrancar(app: &AppHandle) {
             vuelta = vuelta.wrapping_add(1);
             let pid = JUEGO.load(Ordering::Relaxed);
             let mini = MINI.lock().ok().and_then(|g| g.clone());
+            if ENCIMA.lock().is_ok_and(|mut v| caducar(&mut v)) {
+                repintar();
+            }
+            let midiendo = MEDIR.lock().is_ok_and(|m| m.is_some());
+            if pid != 0 {
+                crate::herramientas::limite::tic(&app);
+            } else if midiendo {
+                medir(&app, None);
+            }
             // FPS: PresentMon solo vive mientras hay juego y el mini panel los pide.
-            let quiere_fps = pid != 0 && mini.as_ref().is_some_and(|c| c.datos.iter().any(|d| matches!(d.as_str(), "fps" | "gen" | "bajo" | "ms")));
+            let quiere_fps = pid != 0 && (midiendo || mini.as_ref().is_some_and(|c| c.datos.iter().any(|d| matches!(d.as_str(), "fps" | "gen" | "bajo" | "ms"))));
             if !quiere_fps || medidor.as_ref().is_some_and(|x| x.pid != pid) {
                 medidor = None;
             }
@@ -113,7 +303,7 @@ pub fn arrancar(app: &AppHandle) {
                     }
                 }
             }
-            let visible = VISIBLE.load(Ordering::Relaxed) || mini.is_some();
+            let visible = VISIBLE.load(Ordering::Relaxed) || mini.is_some() || (midiendo && pid != 0);
             if !visible && pid == 0 {
                 continue;
             }
@@ -126,7 +316,13 @@ pub fn arrancar(app: &AppHandle) {
             s.fps = fps;
             #[cfg(windows)]
             if let Some(c) = &mini {
-                rex_monitor::mini::poner(trozos(&s, &c.datos));
+                if let Ok(mut p) = PANEL.lock() {
+                    *p = trozos(&s, &c.datos);
+                }
+                repintar();
+            }
+            if midiendo && pid != 0 {
+                medir(&app, Some(&s));
             }
             if pid != 0 {
                 if let Ok(mut g) = sesion().lock() {

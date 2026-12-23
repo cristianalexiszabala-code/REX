@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-crono-cerrar"
+description = "Enables the crono_cerrar command without any pre-configured scope."
+commands.allow = ["crono_cerrar"]
+
+[[permission]]
+identifier = "deny-crono-cerrar"
+description = "Denies the crono_cerrar command without any pre-configured scope."
+commands.deny = ["crono_cerrar"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-limite-poner"
+description = "Enables the limite_poner command without any pre-configured scope."
+commands.allow = ["limite_poner"]
+
+[[permission]]
+identifier = "deny-limite-poner"
+description = "Denies the limite_poner command without any pre-configured scope."
+commands.deny = ["limite_poner"]

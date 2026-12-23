@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-crono-abrir"
+description = "Enables the crono_abrir command without any pre-configured scope."
+commands.allow = ["crono_abrir"]
+
+[[permission]]
+identifier = "deny-crono-abrir"
+description = "Denies the crono_abrir command without any pre-configured scope."
+commands.deny = ["crono_abrir"]

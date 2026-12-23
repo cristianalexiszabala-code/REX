@@ -159,6 +159,10 @@ pub struct Progreso {
     muestras: Vec<(String, String)>,
     mensaje: String,
     terminado: bool,
+    /// El usuario la canceló: no está completa.
+    cancelado: bool,
+    /// Fue una prueba con el comienzo del juego.
+    prueba: bool,
 }
 
 /// "Consola" en vivo: líneas de lo que va pasando y avance de descargas.

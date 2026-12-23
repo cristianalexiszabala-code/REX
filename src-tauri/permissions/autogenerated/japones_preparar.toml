@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-japones-preparar"
+description = "Enables the japones_preparar command without any pre-configured scope."
+commands.allow = ["japones_preparar"]
+
+[[permission]]
+identifier = "deny-japones-preparar"
+description = "Denies the japones_preparar command without any pre-configured scope."
+commands.deny = ["japones_preparar"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ranuras-borrar"
+description = "Enables the ranuras_borrar command without any pre-configured scope."
+commands.allow = ["ranuras_borrar"]
+
+[[permission]]
+identifier = "deny-ranuras-borrar"
+description = "Denies the ranuras_borrar command without any pre-configured scope."
+commands.deny = ["ranuras_borrar"]

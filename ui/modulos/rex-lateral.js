@@ -1,5 +1,5 @@
 // REX · Copyright (C) 2026 CAZU · Licencia GPL-3.0-or-later (ver LICENSE).
-// Diseño «menú al lado»: 7 secciones y una página por juego con pestañas (Resumen, Traducir, Trucos y partidas, Mods, Rendimiento).
+// Diseño «menú al lado»: 9 secciones y una página por juego con pestañas (Resumen, Traducir, Trucos y partidas, Mods, Rendimiento, Herramientas).
 // app.js avisa: ir() llama a destino() y alCambiar(); abrirDetalle() llama a abierto(); elegirProv() llama a modo().
 // Otro módulo puede sumar una pestaña: RexLateral.pestana({ pag, nombre }) con su <div class="pagina" id="pag-…">.
 (() => {
@@ -59,7 +59,7 @@
   }
 
   /* ---------- cambio de pantalla ---------- */
-  function destino(pag) { return (pag === "juego" || pag === "rendimiento" || pag === "mods") && !juego() ? "biblioteca" : pag; }
+  function destino(pag) { return ["juego", "rendimiento", "mods", "herramientas"].includes(pag) && !juego() ? "biblioteca" : pag; }
   function alCambiar(pag) {
     const antes = ahora; ahora = pag;
     $("#bibMas").open = false;
@@ -77,6 +77,9 @@
     if (pag === "mods") window.RexMods?.abrir(juego());
     if (pag === "celular") celular();
     if (pag === "actividad") actividad();
+    if (pag === "sala") window.RexSala?.pintar();
+    if (pag === "herramientas") window.RexHerramientas?.pintar(juego());
+    if (pag === "monitor") { window.RexHerramientas?.montarPC(); window.RexHerramientas?.limite(); }
     if (pag === "ajustes") secciones();
     if (antes !== pag) $(".contenido").scrollTop = 0;
   }
@@ -89,7 +92,7 @@
   new MutationObserver(() => {
     if (!$("#detalle").hidden) return;
     document.body.classList.remove("con-juego");
-    if (ahora === "juego" || ahora === "rendimiento" || ahora === "mods") ir("biblioteca");
+    if (["juego", "rendimiento", "mods", "herramientas"].includes(ahora)) ir("biblioteca");
   }).observe($("#detalle"), { attributes: true, attributeFilter: ["hidden"] });
   $("#detCerrar").onclick = () => ir("biblioteca");
 

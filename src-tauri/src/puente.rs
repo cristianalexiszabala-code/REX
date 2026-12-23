@@ -93,6 +93,8 @@ pub const PERMITIDOS: &[&str] = &[
     "streaming_revisar",
     "streaming_pedir_preparar",
     "streaming_espera_pin",
+    // Prueba de Wi-Fi: el teléfono mide y el PC muestra el resultado.
+    "wifi_medido",
     // Solo PIDE emparejar Moonlight: el PC pregunta antes (revisión v6, P2).
     "streaming_pedir_pin",
     // juegos y partidas entre PC y celular (intercambio_pc.rs). Recibir un juego se pregunta en el PC.
@@ -315,6 +317,7 @@ impl Puente {
             .route("/api/emparejar", post(emparejar))
             .route("/api/llamar/{cmd}", post(llamar))
             .route("/api/portada/{id}", get(portada))
+            .route("/api/medir", get(medir_red))
             .route("/api/juego/{id}/archivo", get(archivo_juego))
             .route("/api/partida/{id}", get(partida_leer).post(partida_poner).layer(DefaultBodyLimit::max(65 << 20)))
             .route("/api/recibir/{token}", post(recibir).layer(DefaultBodyLimit::max(TROZO_MAX)))
@@ -577,6 +580,19 @@ async fn mandar_archivo(p: &Arc<Puente>, cmd: &str, id: String, q: &HashMap<Stri
         }
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
     }
+}
+
+/// Prueba de Wi-Fi: manda datos al azar (hasta 200 MB) hasta que el teléfono corta. Sin comprimir,
+/// para que la cuenta sea de verdad.
+async fn medir_red(State(p): Estado, ConnectInfo(ip): ConnectInfo<SocketAddr>, h: HeaderMap) -> Response {
+    solo_local!(ip);
+    if !p.autorizado(llave_de(&h).as_deref()) {
+        return error(StatusCode::UNAUTHORIZED, "Este teléfono no está emparejado");
+    }
+    let trozo = axum::body::Bytes::from(azar(256 << 10));
+    let datos = tokio_stream::iter((0..800).map(move |_| Ok::<_, std::io::Error>(trozo.clone())));
+    let cab = [(header::CONTENT_TYPE, "application/octet-stream"), (header::CONTENT_ENCODING, "identity"), (header::CACHE_CONTROL, "no-store")];
+    (cab, axum::body::Body::from_stream(datos)).into_response()
 }
 
 async fn archivo_juego(State(p): Estado, ConnectInfo(ip): ConnectInfo<SocketAddr>, Path(id): Path<String>, Query(q): Params, h: HeaderMap) -> Response {

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-crono-accion"
+description = "Enables the crono_accion command without any pre-configured scope."
+commands.allow = ["crono_accion"]
+
+[[permission]]
+identifier = "deny-crono-accion"
+description = "Denies the crono_accion command without any pre-configured scope."
+commands.deny = ["crono_accion"]

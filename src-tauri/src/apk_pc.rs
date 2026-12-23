@@ -293,6 +293,32 @@ fn bluestacks(conf: &str) -> Option<(String, u16, bool)> {
     Some((inst, puerto, val("bst.enable_adb_access").as_deref() == Some("1")))
 }
 
+/// De qué emulador es un programa, por su ruta o nombre.
+fn familia(exe: &str) -> Option<&'static str> {
+    let x = exe.to_lowercase();
+    if x.contains("bluestacks") || x.contains("hd-player") { Some("bluestacks") }
+    else if x.contains("mumu") || x.contains("nemu") { Some("mumu") }
+    else if x.contains("ldplayer") || x.contains("ld9box") || x.contains("ldvbox") || x.contains("dnplayer") { Some("ldplayer") }
+    else { None }
+}
+
+/// PID que escucha en ese puerto, según `netstat -ano`.
+fn pid_del_puerto(netstat: &str, puerto: u16) -> Option<u32> {
+    let fin = format!(":{puerto}");
+    netstat.lines().map(|l| l.split_whitespace().collect::<Vec<_>>())
+        .find(|p| p.len() >= 5 && p[0] == "TCP" && p[1].ends_with(&fin) && (p[2] == "0.0.0.0:0" || p[2] == "[::]:0"))
+        .and_then(|p| p.last()?.parse().ok())
+}
+
+/// Emulador que tiene ahora mismo ese puerto (LDPlayer y BlueStacks usan los dos el 5555).
+fn dueno(puerto: u16) -> Option<&'static str> {
+    let pid = sysinfo::Pid::from_u32(pid_del_puerto(&correr(&mut Command::new("netstat"), &["-ano", "-p", "TCP"], 10).ok()?, puerto)?);
+    let mut s = sysinfo::System::new().ok()?;
+    s.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
+    let p = s.process(pid)?;
+    p.exe().and_then(|e| familia(&e.to_string_lossy())).or_else(|| familia(&p.name().to_string_lossy()))
+}
+
 fn motivo(t: &str) -> String {
     let m = |c: &str| t.contains(c);
     if m("NO_MATCHING_ABIS") { "Este juego es solo para procesadores de celular (ARM) y este emulador no los traduce. Prueba con otro emulador o juega por cable.".into() }
@@ -320,6 +346,10 @@ fn jugar(app: &AppHandle, id: &str, paquete: &str) -> Result<(), String> {
             args = vec!["--instance".into(), inst];
             puertos = vec![puerto];
         }
+    }
+    if let Some(otro) = puertos.iter().filter_map(|p| dueno(*p)).find(|d| *d != e.id) {
+        let otro = EMUS.iter().find(|x| x.id == otro).map_or(otro, |x| x.nombre);
+        return Err(format!("{otro} está abierto y ocupa la misma conexión que {}. Ciérralo y vuelve a probar.", e.nombre));
     }
     let conectar = || puertos.iter().map(|p| format!("127.0.0.1:{p}")).find(|s| {
         correr(&mut Command::new(&adb), &["connect", s], 8).is_ok_and(|t| t.contains("connected to"))
@@ -506,6 +536,16 @@ pub async fn apk_pc_cable(app: AppHandle) -> Result<(), String> {
 mod pruebas {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn quien_tiene_el_puerto() {
+        let n = "  Proto  Local\r\n  TCP    127.0.0.1:5555   127.0.0.1:50100  ESTABLISHED  9\r\n  TCP    127.0.0.1:5555   0.0.0.0:0   LISTENING  4321\r\n  TCP    127.0.0.1:15555   0.0.0.0:0   LISTENING  7\r\n";
+        assert_eq!(pid_del_puerto(n, 5555), Some(4321));
+        assert_eq!(pid_del_puerto(n, 555), None);
+        assert_eq!(familia(r"C:\Program Files\BlueStacks_nxt\HD-Player.exe"), Some("bluestacks"));
+        assert_eq!(familia(r"C:\Program Files\ldplayer9box\Ld9BoxHeadless.exe"), Some("ldplayer"));
+        assert_eq!(familia(r"C:\Windows\System32\svchost.exe"), None);
+    }
 
     /// AXML mínimo: <manifest package="…"> con textos UTF-8 o UTF-16.
     fn axml(paquete: &str, utf8: bool) -> Vec<u8> {
