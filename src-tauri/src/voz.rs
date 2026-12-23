@@ -92,6 +92,12 @@ pub async fn voz_descargar(app: AppHandle) -> Result<(), String> {
     r
 }
 
+/// Abre un .tar.bz2 dentro de REX: el tar.exe de Windows 10 no siempre sabe.
+fn abrir_bz2(arch: &Path, donde: &Path) -> std::io::Result<()> {
+    let f = std::io::BufReader::new(std::fs::File::open(arch)?);
+    tar::Archive::new(bzip2::read::MultiBzDecoder::new(f)).unpack(donde)
+}
+
 async fn descargar(app: &AppHandle) -> Result<(), String> {
     let base = datos(app)?.join("modelos");
     std::fs::create_dir_all(&base).map_err(|e| e.to_string())?;
@@ -122,17 +128,10 @@ async fn descargar(app: &AppHandle) -> Result<(), String> {
     let _ = app.emit("voz-descarga", Avance { hechos, total, fase: "descomprimiendo", error: None });
     let (b, t) = (base.clone(), tmp.clone());
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
-        // tar.exe viene con Windows 10/11 y entiende .tar.bz2
-        let mut c = std::process::Command::new("tar");
-        c.arg("-xjf").arg(&t).arg("-C").arg(&b);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            c.creation_flags(0x0800_0000);
-        }
-        let s = c.status().map_err(|e| format!("No pude descomprimir: {e}"))?;
+        let r = abrir_bz2(&t, &b);
         let _ = std::fs::remove_file(&t);
-        if !s.success() || !completo(&b.join(CARPETA)) {
+        r.map_err(|e| format!("No pude descomprimir la voz: {e}"))?;
+        if !completo(&b.join(CARPETA)) {
             return Err("La voz se descargó pero no se pudo descomprimir".into());
         }
         Ok(())
@@ -267,5 +266,24 @@ mod pruebas {
         assert_eq!(&b[..4], b"RIFF");
         assert_eq!(b.len(), 44 + 6);
         assert_eq!(i16::from_le_bytes([b[46], b[47]]), 32767);
+    }
+}
+
+#[cfg(test)]
+mod pruebas_bz2 {
+    #[test]
+    fn abre_tar_bz2() {
+        let d = std::env::temp_dir().join(format!("rex_bz2_{}", std::process::id()));
+        std::fs::create_dir_all(d.join("fuera")).unwrap();
+        let datos = vec![7u8; 300_000];
+        let mut c = tar::Header::new_gnu();
+        c.set_size(datos.len() as u64);
+        c.set_mode(0o644);
+        let mut t = tar::Builder::new(bzip2::write::BzEncoder::new(std::fs::File::create(d.join("a.tar.bz2")).unwrap(), bzip2::Compression::fast()));
+        t.append_data(&mut c, "voz/model.onnx", &datos[..]).unwrap();
+        t.into_inner().unwrap().finish().unwrap();
+        super::abrir_bz2(&d.join("a.tar.bz2"), &d.join("fuera")).unwrap();
+        assert_eq!(std::fs::read(d.join("fuera/voz/model.onnx")).unwrap(), datos);
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

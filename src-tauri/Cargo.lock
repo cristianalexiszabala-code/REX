@@ -3361,6 +3361,7 @@ version = "0.41.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "bzip2 0.5.2",
  "encoding_rs",
  "flate2",
  "fxtranslate",
@@ -3382,6 +3383,7 @@ dependencies = [
  "sha2 0.10.9",
  "sherpa-onnx",
  "sysinfo",
+ "tar",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

@@ -6,7 +6,7 @@
   const pag = document.getElementById("pag-monitor");
   if (!pag || typeof invoke !== "function") return;
   const e = s => (typeof esc === "function" ? esc(s) : String(s ?? ""));
-  const COLOR = { sobrado: "var(--ok, #4ade80)", bien: "var(--ok, #4ade80)", justo: "#fbbf24", no: "var(--bad, #f55)" };
+  const COLOR = { sobrado: "var(--ok, #4ade80)", bien: "var(--ok, #4ade80)", justo: "var(--warn, #fbbf24)", no: "var(--bad, #f55)" };
   const TEXTO = { sobrado: "Va sobrado", bien: "Va bien", justo: "Va justo", no: "No le alcanza" };
 
   const t = document.createElement("div");
@@ -52,7 +52,7 @@
     lista.innerHTML = filas.map(f => {
       const est = f.estimacion;
       const req = [f.minimos && `Mínimo: ${f.minimos.gpu_texto || f.minimos.cpu_texto}`, f.recomendados && `Recomendado: ${f.recomendados.gpu_texto || f.recomendados.cpu_texto}`].filter(Boolean).join(" · ");
-      return `<div style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid rgba(255,255,255,.08)">
+      return `<div style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line, rgba(255,255,255,.08))">
         <span style="width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none;background:${est ? COLOR[est.nivel] : "#888"}"></span>
         <div style="flex:1"><b>${e(f.nombre)}</b> ${est ? `· <span style="color:${COLOR[est.nivel]}">${TEXTO[est.nivel]}</span> · ${fps(est)}${est.calidad !== "—" ? ` · calidad sugerida: <b>${est.calidad}</b>` : ""}` : `· <small class="ayuda">sin datos de requisitos</small>`}
         ${est && est.avisos.length ? `<br><small>${est.avisos.map(e).join(" ")}</small>` : ""}
@@ -61,12 +61,13 @@
   }
 
   async function correr(boton, cmd, args, vacio, filtro) {
+    if (t.querySelector("[data-calc]")) return; // una consulta a la vez: comparten la lista
     const txt = boton.textContent;
-    boton.disabled = true; boton.textContent = "Calculando…";
+    boton.disabled = true; boton.dataset.calc = ""; boton.textContent = "Calculando…";
     lista.innerHTML = `<p class="ayuda">Leyendo requisitos de Steam (la primera vez tarda un poco; luego los recuerdo 30 días)…</p>`;
     try { let f = await invoke(cmd, args); if (filtro) f = f.filter(filtro); pintar(f, vacio); }
     catch (x) { lista.innerHTML = `<p class="ayuda">${e(x)}</p>`; }
-    boton.disabled = false; boton.textContent = txt;
+    boton.disabled = false; delete boton.dataset.calc; boton.textContent = txt;
   }
 
   $r("#rendMedir").onclick = () => medir(true);
@@ -77,7 +78,7 @@
   $r("#rendBuscar").onkeydown = ev => { if (ev.key === "Enter") buscar(); };
 
   TAURI?.event?.listen("rendimiento-avance", ev => {
-    const b = t.querySelector("button:disabled"); if (b && ev.payload.total) b.textContent = `Calculando ${ev.payload.van + 1} de ${ev.payload.total}…`;
+    const b = t.querySelector("[data-calc]"); if (b && ev.payload.total) b.textContent = `Calculando ${ev.payload.van + 1} de ${ev.payload.total}…`;
   });
 
   // Mide solo cuando la tarjeta se ve (no gasta nada al abrir REX).
