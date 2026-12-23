@@ -116,18 +116,21 @@ window.REXPartidas = (() => {
       }
     } catch (e) { console.warn("[REX] partidas:", e); }
   }
-  function vigilarFS(FS, base) {
+  // Kirikiri: { dir: "<juego>/savedata", pre: "savedata/" } → savedata/data1.kdt
+  function vigilarFS(FS, base, propio) {
     let ocupado = false;
     const mirar = async () => {
       if (ocupado) return; ocupado = true;
       try {
-        const saves = base + "/mkxp-z/Saves";
+        const saves = propio ? propio.dir : base + "/mkxp-z/Saves";
         try { FS.stat(saves); } catch { return; } // el motor aún no la crea
         await pasar(FS, saves, async p => {
+          if (propio && (p.slice(saves.length + 1).includes("/") || /\.(log|exe|dll)$/i.test(p))) return;
           const u8 = FS.readFile(p), h = firma(u8);
           if (!u8.length || firmas.get(p) === h) return;
           // <saves>/<título>/Save01.rvdata2 → Save01.rvdata2
-          await sacar(p.slice(saves.length + 1).split("/").slice(1).join("/"), u8, Date.now());
+          const rel = p.slice(saves.length + 1);
+          await sacar(propio ? propio.pre + rel : rel.split("/").slice(1).join("/"), u8, Date.now());
           firmas.set(p, h);
         });
       } catch (e) { console.warn("[REX] partidas:", e); } finally { ocupado = false; }

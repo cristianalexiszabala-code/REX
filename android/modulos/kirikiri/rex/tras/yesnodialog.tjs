@@ -1,0 +1,6 @@
+// REX en el teléfono · la ventana «¿Sí o no?» de KAG se queda esperando y en el navegador
+// eso no se puede: la pregunta la hace el propio teléfono. Firmado: CAZU
+function askYesNo(message, caption = "")
+{
+	return !!KirikiriEmscriptenInterface.evalJS("REXPreguntar")(string message);
+}

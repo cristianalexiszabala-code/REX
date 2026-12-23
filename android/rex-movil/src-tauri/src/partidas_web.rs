@@ -15,6 +15,10 @@ pub fn idb(motor: &str, id: &str, web: &Path) -> Option<Value> {
         // mkxp-z no usa base de datos: solo la carpeta (rex-partidas.js, entrarFS).
         return Some(json!({ "sub": format!("/mkxp-z/Saves/{}", carpeta_mkxp(&if web.join("mkxp.json").is_file() { titulo_ini(web) } else { crate::rgss::TITULO.into() })) }));
     }
+    if motor == crate::kirikiri::MOTOR {
+        // Kirikiri guarda en <juego>/savedata, igual que en el PC (rex-partidas.js, entrarFS/vigilarFS).
+        return Some(json!({ "sub": "" }));
+    }
     let (bd, sub, patron) = match motor {
         "rpgmaker-2k" => (format!("/easyrpg/{id}/Save"), Some(String::new()), r"^save\d\d\.lsd$"),
         "renpy" => ("/home/web_user/.renpy".into(), carpeta_renpy(web).map(|c| format!("/{c}")), r"\.save$"),

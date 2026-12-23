@@ -12,6 +12,13 @@ pub mod calidad;
 pub mod filtro;
 #[path = "../../../../../src-tauri/src/traduccion/lotes.rs"]
 mod lotes;
+#[path = "../../../../../src-tauri/src/traduccion/kag.rs"]
+pub mod kag;
+#[path = "../../../../../src-tauri/src/traduccion/xp3.rs"]
+pub mod xp3;
+#[path = "../../../../../src-tauri/src/traduccion/novelas.rs"]
+#[allow(dead_code)]
+pub mod novelas;
 #[path = "../../../../../src-tauri/src/traduccion/memoria.rs"]
 pub mod memoria;
 #[path = "../../../../../src-tauri/src/traduccion/pistas.rs"]

@@ -51,11 +51,19 @@ pub const RENPY7: Modulo = Modulo {
     necesarios: &["index.wasm", "index.js", "pyapp.data", "index.html", "motor/main.py"],
     titulo: "Listo: ya puedes jugar Ren'Py (juegos antiguos)",
 };
+/// Kirikiri/KAG: Kirikiri SDL2 (MIT) con la capa de compatibilidad de su KAG3 y la fuente Ume. Unos 5 MB.
+pub const KIRIKIRI: Modulo = Modulo {
+    nombre: "kirikiri",
+    url: "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/kirikiri-web.zip",
+    necesarios: &["krkrsdl2.wasm", "krkrsdl2.js", "rex/KAGParser.tjs", "rex/PolyfillInitialize.tjs", "rex/MenuItem_stub.tjs", "rex/font.ttf"],
+    titulo: "Listo: ya puedes jugar novelas Kirikiri",
+};
 pub fn modulo(n: Option<&str>) -> &'static Modulo {
     match n {
         Some("mkxpz") => &MKXPZ,
         Some("renpy8") => &RENPY8,
         Some("renpy7") => &RENPY7,
+        Some("kirikiri") => &KIRIKIRI,
         _ => &EASYRPG,
     }
 }

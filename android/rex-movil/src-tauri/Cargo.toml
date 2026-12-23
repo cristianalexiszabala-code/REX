@@ -14,7 +14,9 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [features]
-default = []
+default = ["movil"]
+# Módulos compartidos con el PC: deja fuera lo que solo tiene sentido en Windows.
+movil = []
 # Traductor sin internet (Firefox Translations). Apagado en Android: pesa y gasta RAM.
 local = []
 

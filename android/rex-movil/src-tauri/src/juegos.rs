@@ -122,13 +122,20 @@ pub fn detectar(raiz: &Path) -> Result<(String, PathBuf), String> {
         // Corre con Ren'Py Web (módulo aparte que se baja una vez).
         return Ok(("renpy".into(), raiz.to_path_buf()));
     }
+    if crate::kirikiri::inicio(raiz).is_some() {
+        // Corre con Kirikiri SDL2 (módulo aparte que se baja una vez).
+        if crate::kirikiri::cifrado(raiz) {
+            return Err(crate::kirikiri::CIFRADO.into());
+        }
+        return Ok((crate::kirikiri::MOTOR.into(), raiz.to_path_buf()));
+    }
     if hay("index.html") {
         return Ok(("html".into(), raiz.to_path_buf()));
     }
     if hay("www/index.html") {
         return Ok(("html".into(), raiz.join("www")));
     }
-    Err("No reconocí el juego. REX en el teléfono abre RPG Maker 2000/2003, XP, VX, VX Ace, MV y MZ, TyranoBuilder, Ren'Py y juegos HTML.".into())
+    Err("No reconocí el juego. REX en el teléfono abre RPG Maker 2000/2003, XP, VX, VX Ace, MV y MZ, TyranoBuilder, Ren'Py, Kirikiri y juegos HTML.".into())
 }
 
 pub(crate) fn nombre_de(raiz: &Path, web: &Path, respaldo: &str) -> String {
@@ -252,9 +259,7 @@ fn sin_juego<R: std::io::Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>) -> 
     if hay(&|n| n.starts_with("renpy/") || n.contains("/renpy/") || fin(n, ".rpa") || fin(n, ".rpyc") || fin(n, ".rpy")) {
         return RENPY.into();
     }
-    let otro = if hay(&|n| fin(n, ".xp3")) {
-        Some("Kirikiri (archivos .xp3)")
-    } else if hay(&|n| fin(n, ".wolf") || fin(n, "/data.wolf")) {
+    let otro = if hay(&|n| fin(n, ".wolf") || fin(n, "/data.wolf")) {
         Some("Wolf RPG Editor")
     } else if hay(&|n| fin(n, "unityplayer.dll") || fin(n, "globalgamemanagers")) {
         Some("Unity")
@@ -354,15 +359,19 @@ fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo:
         // Ren'Py: guiones o .rpa dentro de la carpeta game/ → el juego es la carpeta de arriba.
         let renpy_game = (n.ends_with(".rpa") || n.ends_with(".rpyc") || n.ends_with(".rpy")) && p.parent().and_then(Path::file_name).is_some_and(|f| f.eq_ignore_ascii_case("game"));
         let datos_rgss = n.starts_with("scripts.r") && p.parent().and_then(Path::file_name).is_some_and(|f| f.eq_ignore_ascii_case("data"));
+        // Kirikiri: los .xp3 van junto al .exe; sin empaquetar, startup.tjs está en data/.
+        let krkr_suelto = n == "startup.tjs" && p.parent().and_then(Path::file_name).is_some_and(|f| f.eq_ignore_ascii_case("data"));
         if matches!(n.as_str(), "index.html" | "game.exe" | "game.ini" | "package.json" | "rpg_rt.ldb" | "rpg_rt.lmt")
             || n.ends_with(".rgssad")
             || n.ends_with(".rgss2a")
             || n.ends_with(".rgss3a")
             || datos_rgss
             || renpy_game
+            || n.ends_with(".xp3")
+            || n == "startup.tjs"
         {
             let mut padre = p.parent().map(Path::to_path_buf).unwrap_or_default();
-            if datos_rgss || renpy_game || padre.file_name().is_some_and(|f| f.eq_ignore_ascii_case("www")) {
+            if datos_rgss || renpy_game || krkr_suelto || padre.file_name().is_some_and(|f| f.eq_ignore_ascii_case("www")) {
                 padre = padre.parent().map(Path::to_path_buf).unwrap_or_default();
             }
             if base.as_ref().is_none_or(|b| padre.components().count() < b.components().count()) {
@@ -635,6 +644,13 @@ pub fn juego_abrir(app: AppHandle, estado: tauri::State<'_, Abierto>, id: String
             return Err("PREPARAR_RENPY".into());
         }
         servido.modulo = Some(dir_m);
+    }
+    if j.motor == crate::kirikiri::MOTOR {
+        let m = crate::easyrpg::dir_de(&app, &crate::easyrpg::KIRIKIRI)?;
+        if !crate::easyrpg::listo_de(&m, &crate::easyrpg::KIRIKIRI) {
+            return Err("FALTA_KIRIKIRI".into());
+        }
+        servido.modulo = Some(m);
     }
     *estado.0.lock().unwrap() = Some(servido);
     // Los motores que guardan dentro del navegador pasan antes por entrar.html (pone al día las partidas).
@@ -1015,6 +1031,29 @@ fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<V
         drop(g);
         return servir_archivo(&p, rel, req);
     }
+    // Kirikiri: la página y la capa de REX van en la app, el motor en el módulo y el juego en juego/… por trozos.
+    if let (Some(m), true) = (j.modulo.clone(), j.motor == crate::kirikiri::MOTOR) {
+        if rel == "__rex/kirikiri.json" {
+            return respuesta(StatusCode::OK, tipo("x.json"), crate::kirikiri::datos(&j.web).to_string().into_bytes());
+        }
+        if let Some(t) = crate::kirikiri::propio(rel) {
+            let t = if rel == "index.html" { inyectar(t, &j.id, &j.motor) } else { t.into() };
+            return respuesta(StatusCode::OK, tipo(rel), t.into_bytes());
+        }
+        let p = match rel.strip_prefix("juego/") {
+            Some(r) => j.buscar(r),
+            None => Some(m.join(rel)).filter(|p| p.is_file()),
+        };
+        let Some(p) = p else { return respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]) };
+        drop(g);
+        return match req.uri().query().and_then(|q| q.strip_prefix("r=")) {
+            Some(r) => match crate::kirikiri::trozo(&p, r) {
+                Some(v) => respuesta(StatusCode::OK, "application/octet-stream", v),
+                None => respuesta(StatusCode::RANGE_NOT_SATISFIABLE, "text/plain", vec![]),
+            },
+            None => servir_archivo(&p, rel, req),
+        };
+    }
     // RPG Maker 2000/2003: el reproductor EasyRPG en la raíz y el juego en games/default/.
     if let (Some(m), Some(x)) = (j.modulo.clone(), j.xp.as_ref()) {
         match rel {
@@ -1378,6 +1417,8 @@ mod pruebas {
         fs::create_dir_all(d.join("data/system")).unwrap();
         fs::write(d.join("data/system/Config.tjs"), "").unwrap();
         assert!(detectar(&d).map(|r| r.0 != "tyrano").unwrap_or(true));
+        fs::write(d.join("data/startup.tjs"), "").unwrap();
+        assert_eq!(detectar(&d).unwrap().0, "kirikiri");
         fs::write(d.join("index.html"), "").unwrap();
         assert_eq!(detectar(&d).unwrap().0, "tyrano");
         let _ = fs::remove_dir_all(&d);

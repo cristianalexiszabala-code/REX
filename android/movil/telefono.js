@@ -16,7 +16,7 @@
 
   /* ---------------- lista ---------------- */
   let LOCALES = [];
-  const MOTOR = { "rpgmaker-mz": "RPG Maker MZ", "rpgmaker-mv": "RPG Maker MV", "rpgmaker-2k": "RPG Maker 2000/2003", "rpgmaker-xp": "RPG Maker XP", "rpgmaker-vx": "RPG Maker VX", "rpgmaker-vxace": "RPG Maker VX Ace", tyrano: "TyranoBuilder", renpy: "Ren'Py", html: "HTML", unity: "Unity (Windows)" };
+  const MOTOR = { "rpgmaker-mz": "RPG Maker MZ", "rpgmaker-mv": "RPG Maker MV", "rpgmaker-2k": "RPG Maker 2000/2003", "rpgmaker-xp": "RPG Maker XP", "rpgmaker-vx": "RPG Maker VX", "rpgmaker-vxace": "RPG Maker VX Ace", tyrano: "TyranoBuilder", renpy: "Ren'Py", kirikiri: "Kirikiri", html: "HTML", unity: "Unity (Windows)" };
   const mb = b => (b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB");
   async function cargar() {
     try { LOCALES = await inv("juegos_lista"); } catch (e) { return aviso(String(e), true); }
@@ -269,6 +269,15 @@
       try { aviso("✓ " + await conAvance("Bajando Ren'Py Web…", "modulo-avance", () => inv("modulo_bajar", { modulo }))); jugar(id); } catch {}
     });
   }
+  function ofrecerKirikiri(id) {
+    hoja(`<h2>Falta una pieza para este juego</h2>
+      <p class="ayuda">Las novelas visuales Kirikiri corren con <b>Kirikiri SDL2</b> (gratis y libre). Se baja una sola vez, unos 5 MB, desde la página de REX en GitHub.</p>
+      <p class="ayuda">Toca para avanzar y con <b>dos dedos</b> abres el menú del juego (el clic derecho del PC). Los videos de Windows (.wmv, .mpg) no se ven en el teléfono.</p>
+      <button class="b primario ancho" data-a="bajar">⬇ Bajar y jugar</button>`, async a => {
+      if (a !== "bajar") return;
+      try { aviso("✓ " + await conAvance("Bajando Kirikiri…", "modulo-avance", () => inv("modulo_bajar", { modulo: "kirikiri" }))); jugar(id); } catch {}
+    });
+  }
   async function prepararRenpy(id) {
     try { await conAvance("Preparando el juego (solo la primera vez, puede tardar unos minutos)…", "renpy-avance", () => inv("juego_preparar_renpy", { id })); jugar(id); } catch {}
   }
@@ -378,6 +387,7 @@
       if (m === "PREPARAR_XP") return prepararXP(id);
       if (m.startsWith("FALTA_RENPY:")) return ofrecerRenpy(id, m.slice(12));
       if (m === "PREPARAR_RENPY") return prepararRenpy(id);
+      if (m === "FALTA_KIRIKIRI") return ofrecerKirikiri(id);
       if (m === "ABRIR_UNITY") return localStorage.getItem("rex.unity." + id) ? abrirGameNative() : guiaUnity(LOCALES.find(x => x.id === id));
       return aviso(m, true);
     }

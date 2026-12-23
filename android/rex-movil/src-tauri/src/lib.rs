@@ -17,6 +17,7 @@ pub mod juegos;
 mod actualizar;
 mod red;
 pub mod partidas_web;
+pub mod kirikiri;
 pub mod renpy;
 pub mod rgss;
 mod traduccion;
