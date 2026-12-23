@@ -30,6 +30,7 @@
   const nombreJuego = c => (typeof JUEGOS !== "undefined" && JUEGOS.find(j => j.carpeta === c)?.nombre) || c.split(/[\\/]/).filter(Boolean).pop() || "";
   const tam = b => b < 1e6 ? Math.max(1, Math.round(b / 1024)) + " KB" : (b / 1048576).toFixed(1).replace(".", ",") + " MB";
 
+  let enCurso = 0; // para no cerrar REX a mitad de un parche
   function ventana(html, titulo) {
     const antes = document.activeElement, f = document.createElement("div");
     f.className = "rxd-fondo";
@@ -52,10 +53,10 @@
     // Mientras trabaja no se puede cerrar ni pulsar dos veces.
     v.haciendo = async (t, fn) => {
       if (v.ocupado) return;
-      v.ocupado = true; v.decir(t);
+      v.ocupado = true; enCurso++; v.decir(t);
       const bs = [...f.querySelectorAll("button")].filter(b => !b.disabled); bs.forEach(b => b.disabled = true);
       let un; try { un = await T?.event.listen("parche-avance", e => { const [n, x] = e.payload; if (x > 60) v.decir(`${t} ${Math.round(n * 100 / x)} %`); }); } catch { /* sin avance */ }
-      try { return await fn(); } catch (e) { v.decir(String(e), "mal"); } finally { un?.(); bs.forEach(b => b.disabled = false); v.ocupado = false; }
+      try { return await fn(); } catch (e) { v.decir(String(e), "mal"); } finally { un?.(); bs.forEach(b => b.disabled = false); v.ocupado = false; enCurso--; }
     };
     return v;
   }
@@ -169,12 +170,12 @@
     caja.className = "rpa-panel"; caja.id = "rpaPanel";
     caja.innerHTML = `<h2>Compartir la traducción</h2><p class="ayuda">Crea un parche con tu nombre para que otros traduzcan su juego sin tener REX, o pon el que te pasaron.</p>
       <div class="botones"><button class="boton sec" id="btnParche">Crear parche</button><button class="boton sec" id="btnParcheAbrir">Abrir un parche</button></div>`;
-    const b = document.getElementById("btnAplicar")?.closest(".botones");
-    if (b) b.after(caja); else document.getElementById("pag-traducir")?.append(caja);
+    const b = document.getElementById("trMsg");
+    if (b) b.parentElement.append(caja); else document.getElementById("pag-traducir")?.append(caja);
     caja.querySelector("#btnParche").onclick = crear;
     caja.querySelector("#btnParcheAbrir").onclick = () => abrir();
   }
   poner();
   if (typeof COMANDOS !== "undefined" && Array.isArray(COMANDOS)) COMANDOS.push(["Crear parche de traducción para compartir", crear], ["Abrir un parche de traducción", () => abrir()]);
-  root.RexParche = { crear, abrir, version: "1.0" };
+  root.RexParche = { crear, abrir, ocupado: () => enCurso > 0, version: "1.0" };
 })(window);

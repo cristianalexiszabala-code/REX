@@ -12,6 +12,7 @@ pub mod contenedor;
 pub mod crear;
 pub mod delta;
 pub mod instalar;
+pub mod plugin;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -100,7 +101,16 @@ impl Archivo {
 
 /// Plugin que se suma a js/plugins.js (RPG Maker MV/MZ) sin pisar los demás.
 #[derive(Serialize, Deserialize, Clone, Debug)]
-pub struct Plugin { pub ruta: String, pub nombre: String, pub entrada: serde_json::Value }
+pub struct Plugin {
+    pub ruta: String,
+    pub nombre: String,
+    pub entrada: serde_json::Value,
+    /// Textos de los demás plugins (menús, misiones…): se cambian uno a uno, sin llevar plugins.js entero.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub textos: Vec<TextoPlugin>,
+}
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct TextoPlugin { pub plugin: String, pub ruta: String, pub original: String, pub nuevo: String }
 
 /// Wolf RPG empacado: hay que desempacarlo en el PC de quien pone el parche.
 #[derive(Serialize, Deserialize, Clone, Debug)]

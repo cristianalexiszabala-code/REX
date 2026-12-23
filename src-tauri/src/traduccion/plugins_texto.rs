@@ -2,8 +2,7 @@
 //! que no están en data/. Solo parámetros cuyo nombre dice que se ven y que parecen una frase.
 //! Lo cambiado se anota en js/rex_plugins_original.json, y con eso «Deshacer» lo devuelve sin
 //! tocar los demás plugins (ni los que pone REX).
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use rex_parche_nucleo::{plugin::recorrer, TextoPlugin as Cambio};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -17,14 +16,6 @@ static NO_SE_VE: LazyLock<regex::Regex> = LazyLock::new(|| {
     regex::Regex::new(r"(?i)file|image|img|picture|font|symbol|switch|variable|sound|\bse\b|bgm|folder|path|script|code|eval|tag|\bkey|class|colou?r|align|position|style|size|width|height|speed|mode|type|plugin|ファイル|画像|フォント|シンボル|スイッチ|変数|タグ|色|揃え|位置|サイズ|幅|速度|スクリプト").unwrap()
 });
 
-#[derive(Serialize, Deserialize)]
-struct Cambio {
-    plugin: String,
-    ruta: String,
-    original: String,
-    nuevo: String,
-}
-
 fn plugins_js(data: &Path) -> Option<PathBuf> {
     let p = data.parent()?.join("js").join("plugins.js");
     p.is_file().then_some(p)
@@ -35,33 +26,6 @@ fn visible(clave: &str, s: &str) -> bool {
         && !NO_SE_VE.is_match(clave)
         && super::rpgmaker::frase(s)
         && !s.contains(['{', '}', '=', '$', ';'])
-}
-
-/// Recorre un parámetro. Los de tipo lista o estructura vienen como JSON dentro de un texto.
-fn recorrer(v: &mut Value, clave: &str, ruta: &str, f: &mut dyn FnMut(&str, &str, &str) -> Option<String>) -> bool {
-    match v {
-        Value::String(s) => {
-            if s.starts_with(['[', '{', '"']) {
-                if let Ok(mut dentro) = serde_json::from_str::<Value>(s) {
-                    if recorrer(&mut dentro, clave, ruta, f) {
-                        *s = dentro.to_string();
-                        return true;
-                    }
-                    return false;
-                }
-            }
-            match f(clave, ruta, s) {
-                Some(t) if &t != s => {
-                    *s = t;
-                    true
-                }
-                _ => false,
-            }
-        }
-        Value::Array(a) => a.iter_mut().enumerate().fold(false, |c, (i, x)| recorrer(x, clave, &format!("{ruta}/{i}"), f) | c),
-        Value::Object(o) => o.iter_mut().fold(false, |c, (k, x)| recorrer(x, k, &format!("{ruta}/{k}"), f) | c),
-        _ => false,
-    }
 }
 
 /// Textos visibles de los plugins encendidos. Vacío si no hay plugins.js o no se entiende.
@@ -83,7 +47,7 @@ pub fn textos(data: &Path) -> Vec<String> {
     v
 }
 
-fn leer_anotado(data: &Path) -> Vec<Cambio> {
+pub(super) fn leer_anotado(data: &Path) -> Vec<Cambio> {
     plugins_js(data)
         .and_then(|p| fs::read_to_string(p.with_file_name(ANOTADO)).ok())
         .and_then(|t| serde_json::from_str(&t).ok())

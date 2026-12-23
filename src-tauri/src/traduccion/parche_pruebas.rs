@@ -31,10 +31,11 @@ fn rpg_maker_queda_igual_en_el_pc_del_amigo() {
         pon(d.join(q).join("Game.exe"), "MZ");
         pon(w.join("data/System.json"), json!({"gameTitle": "The Lost Forest", "terms": {"commands": ["Fight"]}}).to_string());
         pon(w.join("data/Map001.json"), json!({"displayName": "Dark Forest", "events": []}).to_string());
-        pon(w.join("js/plugins.js"), "var $plugins =\n[\n{\"name\":\"A\",\"status\":true,\"description\":\"\",\"parameters\":{}}\n];\n");
+        pon(w.join("js/plugins.js"), "var $plugins =\n[\n{\"name\":\"A\",\"status\":true,\"description\":\"\",\"parameters\":{\"Help Text\":\"Open the old door\"}}\n];\n");
     }
     let m = Memoria::abrir(&d.join("m.sqlite")).unwrap();
     m.guardar("en", "es", "Dark Forest", "Bosque Oscuro", "deepl").unwrap();
+    m.guardar("en", "es", "Open the old door", "Abre la puerta vieja", "deepl").unwrap();
     assert_eq!(m.quien("en", "es", "Dark Forest").and_then(|p| bonito(&p)).as_deref(), Some("DeepL"));
     let antes = foto(&d.join("amigo"));
     let data = super::super::rpgmaker::carpeta_data(&d.join("mio")).unwrap();
@@ -46,6 +47,7 @@ fn rpg_maker_queda_igual_en_el_pc_del_amigo() {
     let (_, a, _) = crate::plugins_js::leer_plugins(&d.join("amigo/www/js/plugins.js")).unwrap();
     let (_, b, _) = crate::plugins_js::leer_plugins(&d.join("mio/www/js/plugins.js")).unwrap();
     assert_eq!(a, b);
+    assert_eq!(a[0]["parameters"]["Help Text"], "Abre la puerta vieja");
     quitar(&d.join("amigo")).unwrap();
     assert_eq!(foto(&d.join("amigo")), antes);
 }

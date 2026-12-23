@@ -41,6 +41,7 @@
     try { if (trCorriendo) l.push(`Se está traduciendo un juego (${document.getElementById("pct").textContent}). Lo ya traducido queda guardado y podrás seguir después.`); } catch (x) {}
     try { if (pendientes().length || fiPendientes().length) l.push("Cambiaste una partida y no la has guardado: esos cambios se pierden."); } catch (x) {}
     /* eslint-enable no-undef */
+    if (root.RexParche?.ocupado()) l.push("REX está creando o poniendo un parche de traducción.");
     if (jugandoAlgo()) l.push("Tienes un juego abierto: REX dejará de contar el tiempo y los trucos en vivo se apagan.");
     if ((await inv("descargas_en_curso").catch(() => [])).length) l.push("Hay una descarga a medias.");
     return l;

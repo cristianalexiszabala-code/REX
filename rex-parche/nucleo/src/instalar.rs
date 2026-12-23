@@ -3,7 +3,7 @@
 //! 2. Los originales no se borran: pasan a REX_parche/original.
 //! 3. Lo que se va a hacer se anota antes: si se va la luz a mitad, al abrir otra vez se deja como estaba.
 use crate::contenedor::Parche;
-use crate::{coincide, delta, disco, fallo, huella, sitio, Datos, Fallo, Ficha, Huella, Plugin, CARPETA, R};
+use crate::{coincide, delta, disco, fallo, huella, plugin, sitio, Datos, Fallo, Ficha, Huella, Plugin, CARPETA, R};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::{self, File};
@@ -199,7 +199,7 @@ fn volver(juego: &Path, i: &Instalado) -> R<Vec<String>> {
         } else {
             // Una actualización o un mod lo cambió después: devolver el viejo lo rompería.
             if let Some(pl) = i.plugin.as_ref().filter(|pl| pl.ruta == x.ruta) {
-                if let Some(t) = fs::read_to_string(&p).ok().and_then(|t| plugin_quitar(&t, &pl.nombre)) { fs::write(&p, t).map_err(disco(&x.ruta))?; }
+                if let Some(t) = fs::read_to_string(&p).ok().and_then(|t| plugin::quitar(&t, pl)) { fs::write(&p, t).map_err(disco(&x.ruta))?; }
             }
             dejados.push(x.ruta.clone());
         }
@@ -236,27 +236,6 @@ pub fn recuperar(juego: &Path) -> R<bool> {
         None if dir(juego).join("nuevo").is_dir() => { let _ = fs::remove_dir_all(dir(juego)); Ok(true) }
         _ => Ok(false),
     }
-}
-
-fn plugin_lista(t: &str) -> Option<(usize, usize, Vec<serde_json::Value>)> {
-    let (i, f) = (t.find('[')?, t.rfind(']')?);
-    Some((i, f, serde_json::from_str(t.get(i..=f)?).ok()?))
-}
-fn plugin_poner(t: &str, p: &Plugin) -> Option<String> {
-    let (_, f, l) = plugin_lista(t)?;
-    if l.iter().any(|v| v["name"] == p.nombre.as_str()) { return None; }
-    let antes = t[..f].trim_end();
-    let coma = if l.is_empty() { "" } else { "," };
-    let n = format!("{antes}{coma}\n{}\n{}", serde_json::to_string(&p.entrada).ok()?, &t[f..]);
-    plugin_lista(&n).filter(|x| x.2.len() == l.len() + 1).map(|_| n)
-}
-fn plugin_quitar(t: &str, nombre: &str) -> Option<String> {
-    let (i, f, mut l) = plugin_lista(t)?;
-    let n = l.len();
-    l.retain(|v| v["name"] != nombre);
-    if l.len() == n { return None; }
-    let cuerpo = l.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(",\n");
-    Some(format!("{}[\n{cuerpo}\n{}", &t[..i], &t[f..]))
 }
 
 /// Desempaca Wolf RPG con el UberWolfCli del parche (solo si es exactamente el conocido).
@@ -343,7 +322,7 @@ fn aplicar_con(p: &Parche, juego: &Path, parcial: bool, avance: &dyn Fn(usize, u
         if let Some(pl) = &f.plugin {
             let real = sitio(juego, &pl.ruta)?;
             // Si no se entiende plugins.js no se toca: la traducción funciona igual, solo sin el ajuste fino.
-            if let Some(t) = fs::read_to_string(&real).ok().and_then(|t| plugin_poner(&t, pl)) {
+            if let Some(t) = fs::read_to_string(&real).ok().and_then(|t| plugin::poner(&t, pl)) {
                 let n = d.join("nuevo").join(&pl.ruta);
                 fs::create_dir_all(n.parent().unwrap()).and_then(|_| fs::write(&n, t)).map_err(disco(&pl.ruta))?;
                 listos.push(Puesto { ruta: pl.ruta.clone(), antes: true, despues: huella(&n).map_err(disco(&pl.ruta))? });

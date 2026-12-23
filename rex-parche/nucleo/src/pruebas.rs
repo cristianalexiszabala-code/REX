@@ -42,7 +42,7 @@ fn preparar(c: &Casa) -> Parche {
         anclas: crate::crear::anclas(&c.d("original"), &Default::default()),
         restos: vec!["www/cache_rex/".into(), "www/save/".into()],
         parcial: true,
-        plugin: Some(Plugin { ruta: "www/js/plugins.js".into(), nombre: "REX_Ajuste".into(), entrada: serde_json::json!({"name":"REX_Ajuste","status":true}) }),
+        plugin: Some(Plugin { ruta: "www/js/plugins.js".into(), nombre: "REX_Ajuste".into(), entrada: serde_json::json!({"name":"REX_Ajuste","status":true}), textos: vec![] }),
         ..Default::default()
     };
     crear(r, None, &c.d("p.rexparche"), NADA).unwrap();
@@ -64,7 +64,7 @@ fn aplica_y_quita_sin_dejar_rastro() {
     assert_eq!(aplicar(&p, &j, false, NADA).unwrap(), 3);
     assert_eq!(c.lee("amigo/www/data/Map001.json"), c.lee("traducido/www/data/Map001.json"));
     assert_eq!(c.lee("amigo/www/fuentes/es/letra.ttf"), "ñ");
-    assert_eq!(plugin_lista(&c.lee("amigo/www/js/plugins.js")).unwrap().2.len(), 2);
+    assert_eq!(plugin::lista(&c.lee("amigo/www/js/plugins.js")).unwrap().2.len(), 2);
     assert!(!c.hay("amigo/REX_parche/nuevo"));
     let r = comprobar(&p.ficha, &j, NADA).unwrap();
     assert_eq!((r.estado, r.puesto.unwrap().autor.as_str()), (Estado::Puesto, "Qol"));
@@ -133,7 +133,7 @@ fn una_actualizacion_o_un_mod_posterior_se_respetan() {
     c.pon("amigo/www/js/plugins.js", otro);
     assert_eq!(quitar(&j).unwrap().len(), 2);
     assert_eq!(c.lee("amigo/www/data/Map001.json"), "actualizado");
-    let l = plugin_lista(&c.lee("amigo/www/js/plugins.js")).unwrap().2;
+    let l = plugin::lista(&c.lee("amigo/www/js/plugins.js")).unwrap().2;
     assert_eq!((l.len(), l[0]["name"].as_str()), (1, Some("B")), "sale el plugin de REX y queda lo del mod");
 }
 
@@ -222,4 +222,22 @@ fn archivos_sacados_de_otro_y_wolf_empacado() {
     assert_eq!(comprobar(&p.ficha, &j, NADA).unwrap().estado, Estado::Puesto);
     quitar(&j).unwrap();
     assert!(c.hay("w/Data.wolf") && !c.hay("w/Data") && !c.hay("w/REX_parche"));
+}
+
+#[test]
+fn textos_de_plugins() {
+    let js = "var $plugins =\n[\n{\"name\":\"A\",\"status\":true,\"parameters\":{\"Help Text\":\"Open the door\",\"Otro\":\"Open the door\"}}\n];\n";
+    let pl = Plugin {
+        ruta: "js/plugins.js".into(), nombre: "REX_Ajuste".into(), entrada: serde_json::json!({"name":"REX_Ajuste"}),
+        textos: vec![crate::TextoPlugin { plugin: "A".into(), ruta: "/Help Text".into(), original: "Open the door".into(), nuevo: "Abre la puerta".into() }],
+    };
+    let t = plugin::poner(js, &pl).unwrap();
+    assert!(t.contains("\"Help Text\":\"Abre la puerta\",\"Otro\":\"Open the door\"") && t.contains("REX_Ajuste"));
+    // Alguien sumó un mod después: se quita solo lo nuestro.
+    let con_mod = t.replace("\n];", ",\n{\"name\":\"Mod\"}\n];");
+    let q = plugin::quitar(&con_mod, &pl).unwrap();
+    assert!(q.contains("Mod") && !q.contains("REX_Ajuste") && !q.contains("Abre"));
+    // Otro juego u otra versión: solo se suma el ajuste.
+    let otro = js.replace("Open the door", "Close it");
+    assert!(plugin::poner(&otro, &pl).unwrap().contains("Close it"));
 }

@@ -1,7 +1,7 @@
 //! Parches de traducción para compartir (v0.41) — CAZU
 //! Junta lo que la traducción cambió en el juego (cada motor lo deja en un sitio) y se lo pasa a
 //! rex-parche-nucleo, que hace el .exe genérico o el .rexparche. También pone y quita parches de otros.
-use super::{ajuste, juego_de, memoria::Memoria, novelas, reaplicar, respaldo_de, rpgviejo, ruta_huellas, ruta_memoria, textos_unicos, unity, wolf, Control, Juego};
+use super::{ajuste, juego_de, memoria::Memoria, novelas, plugins_texto, reaplicar, respaldo_de, rpgviejo, ruta_huellas, ruta_memoria, textos_unicos, unity, wolf, Control, Juego};
 use rex_parche_nucleo::{contenedor, crear::{self, Cambio, Receta}, instalar, segura, Datos, Plugin};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashSet};
@@ -54,7 +54,7 @@ fn receta(j: &Juego, carpeta: &Path, tmp: &Path) -> R<(PathBuf, Receta)> {
             let js = rel(&raiz, &padre.join("js"));
             if let Some(c) = nuevo(&raiz, &format!("{js}/plugins/{}.js", ajuste::AJUSTE)) {
                 r.cambios.push(c);
-                r.plugin = Some(Plugin { ruta: format!("{js}/plugins.js"), nombre: ajuste::AJUSTE.into(), entrada: ajuste::entrada() });
+                r.plugin = Some(Plugin { ruta: format!("{js}/plugins.js"), nombre: ajuste::AJUSTE.into(), entrada: ajuste::entrada(), textos: plugins_texto::leer_anotado(data) });
             }
         }
         Juego::Alice(a) => {
