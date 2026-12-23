@@ -375,7 +375,7 @@ body.sin-anim .rxfx-in { opacity: 1 !important; transform: none !important; filt
   background: #6e5a7e; box-shadow: 14px 0 0 -1.5px #fbfaf7, 14px 0 0 0 #6e5a7e, 28px 0 0 -1.5px #fbfaf7, 28px 0 0 0 #6e5a7e; }
 [data-theme="suave"] .heroe { color: var(--text); }
 /* Suave + fondo (cielo nocturno): títulos y subtítulos que van directo sobre el fondo, en claro para que se lean */
-[data-theme="suave"]:has(#fondo:not([style*="none"])) :is(.pagina > h1, .pagina > .sub, .cabecera-inicio h1, .cabecera-inicio .sub) { color: #f6f0fa; text-shadow: 0 1px 6px #0008; }
+[data-theme="suave"]:has(#fondo:not([style*="none"])) :is(.pagina > h1, .pagina > .sub, .rs-grupo, .cabecera-inicio h1, .cabecera-inicio .sub) { color: #f6f0fa; text-shadow: 0 1px 6px #0008; }
 /* Suave: botones, buscador, filtros y reloj que van sobre el fondo, con su propio papel para que se lean */
 [data-theme="suave"] :is(.cabecera-inicio .boton.sec, .filtros .entrada, .filtros .segmentos) { background: var(--panel-solid); }
 [data-theme="suave"]:has(#fondo:not([style*="none"])) :is(.reloj b, .reloj small, .vacio-bib > *) { color: #f6f0fa; text-shadow: 0 1px 6px #0008; }

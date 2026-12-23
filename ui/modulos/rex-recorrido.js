@@ -63,6 +63,7 @@
     };
     carta.onclick = e => { const a = e.target.closest("button")?.dataset.a; if (a === "x") cerrar(); else if (a === "ver") cerrar(PASOS[n].boton[1]); else if (a) mover(a === "sig" ? 1 : -1); };
     addEventListener("keydown", tecla, true); addEventListener("resize", ubicar); document.body.append(capa); pintar();
+    for (const t of [400, 1200, 2500]) setTimeout(() => capa.isConnected && ubicar(), t); // la bienvenida aún mueve el menú al salir
   }
   root.RexRecorrido = { abrir, PASOS };
   if (typeof COMANDOS !== "undefined") COMANDOS.push(["Tutorial de REX", abrir]);
