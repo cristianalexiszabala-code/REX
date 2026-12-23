@@ -245,3 +245,10 @@ body.con-pase .vista { padding-bottom: 96px; }
 .ip { user-select: all; -webkit-user-select: all; }
 .revisa { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 4px; }
 .revisa p { margin: 2px 0 6px; }
+
+/* versión nueva: novedades en la ventana y punto en «Teléfono» */
+.actNov summary { list-style: none; display: grid; place-items: center; } .actNov summary::-webkit-details-marker { display: none; }
+.actNov div { white-space: pre-line; overflow-wrap: anywhere; max-height: 38dvh; overflow-y: auto; margin-top: 10px; }
+#pestanas .hayAct svg { overflow: visible; }
+#pestanas .hayAct::before { content: ""; position: absolute; top: 9px; left: calc(50% + 10px); width: 9px; height: 9px; border-radius: 50%; background: var(--accent2); }
+@media (min-width: 900px) { #pestanas .hayAct::before { left: 34px; top: 12px; } }
