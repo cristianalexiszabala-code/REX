@@ -54,6 +54,7 @@
 
   Var RexBoton
   Var RexCancelar
+  Var RexPartidas ; 1 = conservar las copias de partidas al borrar los datos
 
   Function un.RexPregunta
     GetDlgItem $RexBoton $HWNDPARENT 1
@@ -102,11 +103,38 @@
       MessageBox MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2 "$(rexBorrar)" /SD IDYES IDYES +2
         StrCpy $DeleteAppDataCheckboxState 0
     ${EndIf}
+    ; Las copias de partidas (Partidas con nombre y Cofre) no se borran sin preguntar aparte: se apartan
+    ; aqui y vuelven a su sitio en POSTUNINSTALL, cuando Tauri ya borro el resto.
+    ${If} $DeleteAppDataCheckboxState = 1
+      StrCpy $RexPartidas 0
+      ${If} ${FileExists} "$APPDATA\${BUNDLEID}\partidas\*.*"
+      ${OrIf} ${FileExists} "$APPDATA\${BUNDLEID}\cofre\*.*"
+        StrCpy $RexPartidas 1
+        ${If} $PassiveMode <> 1
+          MessageBox MB_YESNO|MB_ICONQUESTION "$(rexPartidas)" /SD IDYES IDYES +2
+            StrCpy $RexPartidas 0
+        ${EndIf}
+      ${EndIf}
+      ${If} $RexPartidas = 1
+        CreateDirectory "$APPDATA\${BUNDLEID}.partidas"
+        Rename "$APPDATA\${BUNDLEID}\partidas" "$APPDATA\${BUNDLEID}.partidas\partidas"
+        Rename "$APPDATA\${BUNDLEID}\cofre" "$APPDATA\${BUNDLEID}.partidas\cofre"
+      ${EndIf}
+    ${EndIf}
     IfFileExists "$INSTDIR\rex-fondo.exe" 0 +2
       ExecWait '"$INSTDIR\rex-fondo.exe" --quitar'
     DetailPrint "$(rexVolver)"
     ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --rex-desinstalar'
     ; Instaladores que REX bajo para actualizarse.
     RMDir /r "$TEMP\REX-actualizacion"
+  ${EndIf}
+!macroend
+
+!macro NSIS_HOOK_POSTUNINSTALL
+  ${If} ${FileExists} "$APPDATA\${BUNDLEID}.partidas\*.*"
+    CreateDirectory "$APPDATA\${BUNDLEID}"
+    Rename "$APPDATA\${BUNDLEID}.partidas\partidas" "$APPDATA\${BUNDLEID}\partidas"
+    Rename "$APPDATA\${BUNDLEID}.partidas\cofre" "$APPDATA\${BUNDLEID}\cofre"
+    RMDir "$APPDATA\${BUNDLEID}.partidas" ; solo si quedo vacia
   ${EndIf}
 !macroend

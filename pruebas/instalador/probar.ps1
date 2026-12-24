@@ -121,13 +121,26 @@ Ver 'ya no arranca con Windows' (-not (Get-ItemProperty $run).REX)
 Ver 'no quedan accesos directos' (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\REX.lnk") -and -not (Test-Path "$([Environment]::GetFolderPath('Programs'))\REX.lnk"))
 
 '--- 6. Desinstalar borrando los datos'
+New-Item -ItemType Directory -Force "$datos\partidas", "$datos\cofre" | Out-Null; Set-Content "$datos\partidas\a.txt" 'a'; Set-Content "$datos\cofre\b.txt" 'b'
 Set-ItemProperty $clave Idioma '1034' # el PC de GitHub está en inglés
 Terminar (Start-Process $Nuevo -ArgumentList '/P' -PassThru)
 Start-Process "$app\uninstall.exe"
 [V]::Pulsar((Ventana '¿Quieres desinstalar REX?'), 1)
 $h = Ventana 'Borrar también'; [V]::SendMessage((Control $h 'Borrar también'), 0xF1, 1, 0) | Out-Null; [V]::Pulsar($h, 1)
 [V]::Pulsar((Ventana 'no se puede deshacer'), 6)
+$h = Ventana 'Quieres conservarlas'; Foto '11-partidas' $h; [V]::Pulsar($h, 6)
 [V]::Pulsar((Ventana 'Completado'), 1); SinVentanas
-Ver 'los datos se borraron' (-not (Test-Path $datos))
+Ver 'los datos se borraron' (-not (Test-Path "$datos\biblioteca.json"))
+Ver 'las copias de partidas siguen' ((Test-Path "$datos\partidas\a.txt") -and (Test-Path "$datos\cofre\b.txt") -and -not (Test-Path "$datos.partidas"))
+
+'--- 7. Borrar también las copias de partidas'
+Terminar (Start-Process $Nuevo -ArgumentList '/P' -PassThru)
+Start-Process "$app\uninstall.exe"
+[V]::Pulsar((Ventana '¿Quieres desinstalar REX?'), 1)
+$h = Ventana 'Borrar también'; [V]::SendMessage((Control $h 'Borrar también'), 0xF1, 1, 0) | Out-Null; [V]::Pulsar($h, 1)
+[V]::Pulsar((Ventana 'no se puede deshacer'), 6)
+[V]::Pulsar((Ventana 'Quieres conservarlas'), 7)
+[V]::Pulsar((Ventana 'Completado'), 1); SinVentanas
+Ver 'no quedó nada' (-not (Test-Path $datos))
 
 if ($script:mal) { throw "$script:mal comprobaciones mal" }

@@ -45,6 +45,13 @@ jobs:
             rex-consola
             rex-fondo
             rex-parche
+      # rust-cache no guarda la librería de voz que baja sherpa, pero sí la marca de «ya compilado»:
+      # sin esto, enlazar falla con «could not find native static library sherpa-onnx-c-api».
+      - name: Volver a bajar la librería de voz
+        shell: bash
+        run: |
+          cargo clean -p sherpa-onnx-sys --manifest-path src-tauri/Cargo.toml
+          cargo clean -p sherpa-onnx-sys --release --manifest-path src-tauri/Cargo.toml
       - run: npm ci
       - name: Armar rex-consola (va dentro del instalador; las pruebas lo necesitan)
         run: cargo build --release --manifest-path rex-consola/Cargo.toml
@@ -125,6 +132,13 @@ jobs:
           workspaces: |
             src-tauri
             rex-consola
+      # rust-cache no guarda la librería de voz que baja sherpa, pero sí la marca de «ya compilado»:
+      # sin esto, enlazar falla con «could not find native static library sherpa-onnx-c-api».
+      - name: Volver a bajar la librería de voz
+        shell: bash
+        run: |
+          cargo clean -p sherpa-onnx-sys --manifest-path src-tauri/Cargo.toml
+          cargo clean -p sherpa-onnx-sys --release --manifest-path src-tauri/Cargo.toml
       - run: npm ci
       - name: Armar rex-consola (va dentro del instalador; las pruebas lo necesitan)
         run: cargo build --release --manifest-path rex-consola/Cargo.toml
@@ -168,6 +182,13 @@ jobs:
           workspaces: |
             src-tauri
             rex-consola
+      # rust-cache no guarda la librería de voz que baja sherpa, pero sí la marca de «ya compilado»:
+      # sin esto, enlazar falla con «could not find native static library sherpa-onnx-c-api».
+      - name: Volver a bajar la librería de voz
+        shell: bash
+        run: |
+          cargo clean -p sherpa-onnx-sys --manifest-path src-tauri/Cargo.toml
+          cargo clean -p sherpa-onnx-sys --release --manifest-path src-tauri/Cargo.toml
       - run: npm ci
       - name: Armar la app de Mac (.dmg)
         run: npm run build -- --bundles dmg
