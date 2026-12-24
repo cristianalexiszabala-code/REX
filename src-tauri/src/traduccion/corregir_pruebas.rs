@@ -59,6 +59,27 @@ fn mv_aplica_corrige_y_deshace() {
     let _ = fs::remove_dir_all(&raiz);
 }
 
+/// Corregir, que REX lo guarde al abrirse, y luego «Volver a como estaba» dentro del juego.
+#[test]
+fn volver_a_como_estaba_tambien_en_la_memoria() {
+    let raiz = base("volver");
+    mv(&raiz);
+    fs::create_dir_all(raiz.join("www/js/plugins")).unwrap();
+    let f = raiz.join("www/js/plugins").join(HECHAS);
+    let m = Memoria::abrir(&raiz.join("m.sqlite")).unwrap();
+    m.guardar("en", "es", "Hi", "Hola", "local").unwrap();
+    for (o, a) in [("Hi", "Hola"), ("Bye", "Bye")] {
+        correccion(&f, o, a, "Mía");
+        importar(&raiz, &m).unwrap();
+        assert_eq!(m.buscar("en", "es", o).as_deref(), Some("Mía"));
+        correccion(&f, o, a, a);
+        importar(&raiz, &m).unwrap();
+    }
+    assert_eq!(m.buscar("en", "es", "Hi").as_deref(), Some("Hola"));
+    assert_eq!(m.buscar("en", "es", "Bye"), None);
+    let _ = fs::remove_dir_all(&raiz);
+}
+
 #[test]
 fn danado_no_falla_ni_se_borra() {
     let raiz = base("danado");
@@ -115,5 +136,3 @@ fn al_dia_no_instala_y_la_tecla_no_parece_actualizacion() {
     let _ = fs::remove_file(&huellas);
     let _ = fs::remove_dir_all(&raiz);
 }
-
-

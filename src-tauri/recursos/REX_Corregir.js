@@ -50,7 +50,7 @@
     var lista = datos && datos.lista;
     for (var i = 0; lista && i < lista.length; i++) {
       var c = lista[i];
-      if (c && typeof c.a === "string" && typeof c.t === "string" && c.t) { vivo[clave(c.a)] = c.t; cuantas++; }
+      if (c && typeof c.a === "string" && typeof c.t === "string" && c.t && c.t !== c.a) { vivo[clave(c.a)] = c.t; cuantas++; }
     }
   }
   cargarVivo(leerJson(HECHAS));
@@ -190,7 +190,7 @@
     }
     return no;
   }
-  // t = null: quitar la corrección.
+  // t = null: volver a como estaba. Se anota (t = a) por si REX ya había guardado la corrección en su memoria.
   function escribir(f, t) {
     var destino = path.join(carpeta, HECHAS), previo = leerJson(HECHAS);
     if (!previo && fs.existsSync(destino)) fs.writeFileSync(destino + ".bak", fs.readFileSync(destino));
@@ -198,7 +198,7 @@
     for (var i = 0; i < lista.length; i++) {
       if (f.os.indexOf(lista[i].o) < 0 && clave(lista[i].a) !== k) v.push(lista[i]);
     }
-    if (t !== null) for (var j = 0; j < f.os.length; j++) v.push({ o: f.os[j], a: f.a, t: t });
+    for (var j = 0; j < f.os.length; j++) v.push({ o: f.os[j], a: f.a, t: t === null ? f.a : t });
     var datos = { origen: st.origen, destino: st.destino, lista: v };
     fs.writeFileSync(destino + ".tmp", JSON.stringify(datos, null, 1));
     fs.renameSync(destino + ".tmp", destino);
@@ -292,7 +292,7 @@
       cuerpo.appendChild(nuevo("p", "nota", tx("Deja como están los códigos como \\C[2] o \\N[1].", "Keep codes such as \\C[2] or \\N[1] as they are.")));
       for (var i = 0; i < filas.length; i++) cuerpo.appendChild(fila(filas[i]));
     } else {
-      cuerpo.appendChild(nuevo("p", "nota", hay ? tx("No veo ninguna frase de la traducción en pantalla.", "I can't see any translated line on screen.") : tx("Falta la lista de frases: pulsa «Poner en el juego» en REX.", "The line list is missing: apply the translation again in REX.")));
+      cuerpo.appendChild(nuevo("p", "nota", hay ? tx("No veo ninguna frase de la traducción en pantalla.", "I can't see any translated line on screen.") : tx("Falta la lista de frases: pulsa «Aplicar al juego» en REX.", "The line list is missing: apply the translation again in REX.")));
     }
     caja.appendChild(cab); caja.appendChild(cuerpo); p.appendChild(caja);
     // Que el juego no reciba los clics ni los toques del panel.

@@ -70,6 +70,16 @@ impl Memoria {
             .map_err(|e| e.to_string())
     }
 
+    /// Quita una corrección a mano: la frase vuelve a estar sin traducir.
+    pub fn olvidar_manual(&self, o: &str, d: &str, texto: &str) -> Result<(), String> {
+        self.0
+            .lock()
+            .map_err(|e| e.to_string())?
+            .execute("DELETE FROM tm WHERE origen=?1 AND destino=?2 AND texto=?3 AND proveedor='manual'", params![o, d, texto])
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
     /// Guarda muchas traducciones de una vez (en una sola transacción: miles por segundo).
     pub fn guardar_muchos(
         &self,

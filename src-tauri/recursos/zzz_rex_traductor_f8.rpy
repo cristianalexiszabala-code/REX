@@ -71,7 +71,7 @@ init 999 python:
             i += 1
         return (etiquetas, sorted(variables))
 
-    # t = None: quitar la corrección.
+    # t = None: volver a como estaba. Se anota (t = a) por si REX ya la había guardado en su memoria.
     def _rex_f8_guardar(o, t):
         ruta = _rex_os.path.join(config.gamedir, "rex_correcciones.json")
         previo = _rex_f8_leer("rex_correcciones.json")
@@ -80,8 +80,7 @@ init 999 python:
             _rex_f8_mover(ruta, ruta + ".bak")
         lista = [c for c in (previo or {}).get("lista", []) if c.get("o") != o]
         a = _REX_F8_BASE.get(o, o)
-        if t is not None:
-            lista.append({"o": o, "a": a, "t": t})
+        lista.append({"o": o, "a": a, "t": a if t is None else t})
         datos = {"origen": _REX_F8_DATOS.get("origen", ""), "destino": _REX_F8_DATOS.get("destino", ""), "lista": lista}
         f = open(ruta + ".tmp", "wb")
         try:

@@ -270,6 +270,11 @@ pub fn importar(carpeta: &Path, m: &Memoria) -> Option<Importado> {
         .iter()
         .filter_map(|c| Some((texto(&c["o"])?, texto(&c["t"])?)))
         .collect();
+    // «Volver a como estaba» en una frase sin traducir: se olvida la corrección y sigue pendiente.
+    let (olvidar, pares): (Vec<_>, Vec<_>) = pares.into_iter().partition(|(o, t)| o == t && v["lista"].as_array().is_some_and(|l| l.iter().any(|c| c["o"] == o.as_str() && c["a"] == t.as_str())));
+    for (o, _) in &olvidar {
+        m.olvidar_manual(&origen, &destino, o).ok()?;
+    }
     let cuantas = m.guardar_muchos(&origen, &destino, &pares, "manual").ok()?;
     Some(Importado { ruta, contenido, cuantas })
 }

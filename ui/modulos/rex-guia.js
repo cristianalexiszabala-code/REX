@@ -38,7 +38,7 @@
     if (!quedan && A.respaldo && !nueva) {
       // Corrector de frases dentro del juego: true = puesto, false = traducido antes de que existiera.
       const tecla = A.tecla_corregir || "F8";
-      const corregir = A.corregir === true ? ` Si una frase suena rara, pulsa ${tecla} dentro del juego y corrígela.` : A.corregir === false ? ` Para corregir frases jugando con ${tecla}, pulsa otra vez «Poner en el juego».` : "";
+      const corregir = A.corregir === true ? ` Si una frase suena rara, pulsa ${tecla} dentro del juego y corrígela.` : A.corregir === false ? ` Para corregir frases jugando con ${tecla}, pulsa otra vez «Aplicar al juego».` : "";
       return { paso: 5, titulo: "Listo: el juego ya está traducido", detalle: "Ábrelo y juega. Si algo no te gusta, «Deshacer» lo deja como estaba." + corregir, a: jugar, b: window.RexParche && { t: "Compartir la traducción", f: () => window.RexParche.crear() }, ver: A.corregir === false ? ["#btnAplicar", ...deshacer] : deshacer };
     }
     if (!quedan) return { paso: 4, titulo: "Solo falta ponerla en el juego", detalle: "La traducción está lista. REX guarda una copia del original antes de escribir.", ver: ["#btnAplicar", ...deshacer] };

@@ -48,7 +48,7 @@
     var lista = datos && datos.lista;
     for (var i = 0; lista && i < lista.length; i++) {
       var c = lista[i];
-      if (!c || typeof c.a !== "string" || typeof c.t !== "string") continue;
+      if (!c || typeof c.a !== "string" || typeof c.t !== "string" || c.t === c.a) continue;
       lineas[clave(c.a)] = c.t;
       var a = trozos(c.a), t = trozos(c.t);
       for (var j = 0; j < a.length && j < t.length; j++) if (a[j] !== t[j]) vivo[clave(a[j])] = recortar(t[j]);
@@ -115,13 +115,13 @@
   }
 
   /* ---------- guardar ---------- */
-  // t = null: quitar la corrección.
+  // t = null: volver a como estaba. Se anota (t = a) por si REX ya había guardado la corrección en su memoria.
   function escribir(f, t) {
     var destino = path.join(carpeta, HECHAS), previo = leerJson(HECHAS);
     if (!previo && fs.existsSync(destino)) fs.writeFileSync(destino + ".bak", fs.readFileSync(destino));
     var lista = (previo && previo.lista) || [], v = [];
     for (var i = 0; i < lista.length; i++) if (f.os.indexOf(lista[i].o) < 0 && clave(lista[i].a) !== clave(f.a)) v.push(lista[i]);
-    if (t !== null) for (var j = 0; j < f.os.length; j++) v.push({ o: f.os[j], a: f.a, t: t });
+    for (var j = 0; j < f.os.length; j++) v.push({ o: f.os[j], a: f.a, t: t === null ? f.a : t });
     var datos = { origen: st.origen, destino: st.destino, lista: v };
     fs.writeFileSync(destino + ".tmp", JSON.stringify(datos, null, 1));
     fs.renameSync(destino + ".tmp", destino);
@@ -184,7 +184,7 @@
     return c;
   }
   function abrir() {
-    if (st.panel || !document.body || document.getElementById("rexm")) return;
+    if (st.panel || !document.body || document.getElementById("rexMenuTyrano")) return;
     var hay = st.mapa || cargarMapa();
     var p = nuevo("div"); p.id = "rexc";
     var css = nuevo("style", "", CSS), caja = nuevo("div", "caja"), cab = nuevo("header"), cuerpo = nuevo("div", "cuerpo");
