@@ -33,13 +33,18 @@ mod win {
         s.encode_utf16().chain([0]).collect()
     }
 
-    pub fn diagnostico() -> Diagnostico {
-        let firewall = Command::new("netsh")
+    /// ¿Está la regla de REX en el Firewall? `None` = no se pudo saber.
+    pub fn regla() -> Option<bool> {
+        Command::new("netsh")
             .args(["advfirewall", "firewall", "show", "rule", &format!("name={REGLA}")])
             .creation_flags(SIN_VENTANA)
             .output()
+            .ok()
             .map(|o| o.status.success())
-            .unwrap_or(true); // si no se puede saber, no asustar
+    }
+
+    pub fn diagnostico() -> Diagnostico {
+        let firewall = regla().unwrap_or(true); // si no se puede saber, no asustar
         let salida = Command::new("powershell")
             .args(["-NoProfile", "-NonInteractive", "-Command", "(Get-NetConnectionProfile | Where-Object IPv4Connectivity -ne 'Disconnected').NetworkCategory; 'mac=' + (Get-NetIPConfiguration | Where-Object IPv4DefaultGateway | Select-Object -First 1).NetAdapter.MacAddress"])
             .creation_flags(SIN_VENTANA)
@@ -110,6 +115,11 @@ mod win {
             _ => Err("No pude encender Sunshine. Ábrelo desde el menú Inicio.".into()),
         }
     }
+}
+
+#[cfg(windows)]
+pub fn hay_regla() -> bool {
+    win::regla() == Some(true)
 }
 
 pub fn diagnostico() -> Diagnostico {

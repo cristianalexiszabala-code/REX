@@ -612,7 +612,10 @@
 
   /* ---------- idioma: se pregunta la primera vez ---------- */
   if (window.RexIdioma) {
-    if (RexIdioma.primeraVez()) await RexIdioma.elegir();
+    if (RexIdioma.primeraVez()) {
+      const l = TAURI && await invoke("idioma_instalador").catch(() => null); // ya lo eligió al instalar
+      if (l) RexIdioma.poner(l, true); else await RexIdioma.elegir();
+    }
     const pintarIdiomas = () => { const c = $("#idiomas"); if (!c) return; c.innerHTML = RexIdioma.IDIOMAS.map(([id, n, f]) => `<button class="boton ${id === RexIdioma.actual ? "" : "sec"}" data-l="${id}">${f} ${n}</button>`).join(""); c.querySelectorAll("[data-l]").forEach(b => (b.onclick = () => { RexIdioma.poner(b.dataset.l); pintarIdiomas(); if (b.dataset.l !== "es") aviso("🌐 Traduciendo REX… la primera vez tarda un poco"); })); };
     pintarIdiomas();
   }

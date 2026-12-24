@@ -19,6 +19,7 @@ mod biblioteca;
 mod webview_ram;
 mod cheats;
 mod conexiones;
+mod desinstalar;
 mod descargas;
 mod consola;
 mod emuladores;
@@ -57,10 +58,10 @@ mod traduccion;
 mod version_juego;
 mod voz;
 
-/// CAZU v0.35: si REX se abrió como ayudante de administrador, hace su trabajo y devuelve el código de salida.
+/// CAZU v0.35: si REX se abrió como ayudante de administrador (o desde el desinstalador), hace su trabajo y devuelve el código de salida.
 #[cfg(windows)]
 pub fn ayudante_admin() -> Option<i32> {
-    admin::desde_args()
+    desinstalar::desde_args().or_else(admin::desde_args)
 }
 
 /// `--jugar <id>` (lo pone REX en las apps de Moonlight): abre el juego con su perfil del
@@ -264,6 +265,7 @@ pub fn run() {
             escritorio::bandeja,
             escritorio::bandeja_menu,
             escritorio::arranque_oculto,
+            desinstalar::idioma_instalador,
             escritorio::cierre_visto,
             escritorio::rex_salir,
             escritorio::abrir_clave,

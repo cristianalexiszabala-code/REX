@@ -22,7 +22,7 @@ fn comando(prog: &str, args: &[&str]) -> Option<String> {
 }
 
 /// Lee un valor del registro del usuario (HKCU) con reg.exe.
-fn reg_leer(clave: &str, valor: &str) -> Option<String> {
+pub fn reg_leer(clave: &str, valor: &str) -> Option<String> {
     let s = comando("reg", &["query", clave, "/v", valor])?;
     let l = s.lines().find(|l| l.trim_start().starts_with(valor))?;
     let partes: Vec<&str> = l.split_whitespace().collect();
@@ -370,7 +370,24 @@ pub async fn pc_optimizar(app: AppHandle, acciones: Vec<String>) -> Result<Vec<S
 #[tauri::command(async)] // fuera del hilo de la ventana: leer disco o procesos no la congela
 pub fn pc_deshacer(app: AppHandle) -> Result<Vec<String>, String> {
     let ruta = antes_ruta(&app).ok_or("Sin carpeta de datos")?;
-    let antes = leer_antes(&std::fs::read(&ruta).map_err(|_| "No hay cambios que deshacer")?).ok_or("No pude leer los ajustes guardados")?;
+    let (hecho, acciones) = deshacer_en(&ruta)?;
+    crate::historial::anotar(
+        &app,
+        crate::historial::Nueva {
+            tipo: "pc",
+            carpeta: String::new(),
+            resumen: "Ajustes de Windows: como estaban".into(),
+            detalles: hecho.clone(),
+            reversa: crate::historial::Reversa::PcPoner { acciones },
+        },
+    );
+    Ok(hecho)
+}
+
+/// Devuelve los ajustes de Windows guardados en `ruta` y la borra: (qué se hizo, acciones).
+/// También la usa el desinstalador (desinstalar.rs).
+pub fn deshacer_en(ruta: &Path) -> Result<(Vec<String>, Vec<String>), String> {
+    let antes = leer_antes(&std::fs::read(ruta).map_err(|_| "No hay cambios que deshacer")?).ok_or("No pude leer los ajustes guardados")?;
     let mut hecho = Vec::new();
     let volver = |clave: &str, valor: &str, tipo: &str, v: &Option<String>| match v {
         Some(x) => {
@@ -392,7 +409,7 @@ pub fn pc_deshacer(app: AppHandle) -> Result<Vec<String>, String> {
     if hecho.len() < antes.ventana.is_some() as usize + antes.dvr.is_some() as usize {
         return Err("Windows no me dejó devolver todos los ajustes. Guardé cómo estaban: prueba otra vez.".into());
     }
-    let _ = std::fs::remove_file(&ruta);
+    let _ = std::fs::remove_file(ruta);
     let mut acciones = Vec::new();
     if antes.ventana.is_some() {
         acciones.push("ventana".to_string());
@@ -400,17 +417,7 @@ pub fn pc_deshacer(app: AppHandle) -> Result<Vec<String>, String> {
     if antes.dvr.is_some() {
         acciones.push("dvr".to_string());
     }
-    crate::historial::anotar(
-        &app,
-        crate::historial::Nueva {
-            tipo: "pc",
-            carpeta: String::new(),
-            resumen: "Ajustes de Windows: como estaban".into(),
-            detalles: hecho.clone(),
-            reversa: crate::historial::Reversa::PcPoner { acciones },
-        },
-    );
-    Ok(hecho)
+    Ok((hecho, acciones))
 }
 
 /// Abre una página de Configuración de Windows (solo ms-settings:).

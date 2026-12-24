@@ -37,8 +37,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
 /// Lo único que el ayudante sabe hacer.
 /// v0.39: «oc» = overclock suave de NVIDIA (perfil Potencia máxima, solo si el usuario lo marcó);
-/// «volver» = solo deshacer lo que quedó puesto (botón «Volver a fábrica ahora»).
-pub const ACCIONES: &[&str] = &["servicios", "ram", "prioridad", "cpu", "fondo", "forzar", "oc", "volver"];
+/// «volver» = solo deshacer lo que quedó puesto (botón «Volver a fábrica ahora»);
+/// «desinstalar» = lo mismo y además quita la regla del Firewall de REX y su clave de HKLM.
+pub const ACCIONES: &[&str] = &["servicios", "ram", "prioridad", "cpu", "fondo", "forzar", "oc", "volver", "desinstalar"];
 /// Ajustes de energía que se ponen a tope mientras juegas: (subgrupo, alias de powercfg, valor).
 /// v0.36 2ª tanda: + preferencia de energía 0 (todo rendimiento), turbo «agresivo» y sin
 /// ahorro de energía en PCI Express (la gráfica dedicada no se duerme entre cuadros).
@@ -93,7 +94,7 @@ fn abrir(pid: u32, fondo: &[String], forzar: bool, oc: bool) -> Result<(), Strin
         .collect();
     let hay = !elegidos.is_empty();
     let acciones: Vec<&str> =
-        ACCIONES.iter().copied().filter(|a| match *a { "fondo" => hay, "forzar" => hay && forzar, "oc" => oc, "volver" => false, _ => true }).collect();
+        ACCIONES.iter().copied().filter(|a| match *a { "fondo" => hay, "forzar" => hay && forzar, "oc" => oc, "volver" | "desinstalar" => false, _ => true }).collect();
     let h = ejecutar(&format!("--rex-admin {pid} {} {}", acciones.join(","), if hay { elegidos.join(",") } else { "-".into() }))?;
     std::thread::spawn(move || {
         if h != 0 {
@@ -120,6 +121,19 @@ pub fn volver_fabrica() -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Al desinstalar: pide permiso solo si hay algo que quitar que lo necesite. Espera a que acabe.
+pub fn al_desinstalar() {
+    if cargar().is_none() && !crate::red_pc::hay_regla() {
+        return;
+    }
+    if let Ok(h @ 1..) = ejecutar("--rex-admin 0 desinstalar -") {
+        unsafe {
+            WaitForSingleObject(h as HANDLE, 60_000);
+            CloseHandle(h as HANDLE);
+        }
+    }
 }
 
 /// Abre REX.exe como ayudante con el aviso UAC y devuelve el proceso (como número).
@@ -230,6 +244,17 @@ fn trabajar(args: &[String]) -> Option<i32> {
         .map(|t| t.split(',').filter_map(|i| crate::modo_juego::FONDO.get(i.parse::<usize>().ok()?).map(|f| f.0)).collect())
         .unwrap_or_default();
     volver(false); // restos de una vez anterior que no terminó bien (sin reabrir nada a destiempo)
+    if acciones.contains(&"desinstalar") {
+        let _ = Command::new("netsh.exe")
+            .args(["advfirewall", "firewall", "delete", "rule", &format!("name={}", crate::red_pc::REGLA)])
+            .creation_flags(SIN_VENTANA)
+            .output();
+        unsafe {
+            use windows_sys::Win32::System::Registry::{RegDeleteKeyW, HKEY_LOCAL_MACHINE};
+            RegDeleteKeyW(HKEY_LOCAL_MACHINE, w(CLAVE).as_ptr());
+        }
+        return Some(0);
+    }
     if acciones.contains(&"volver") {
         return Some(0); // «Volver a fábrica ahora»: solo deshacer
     }
