@@ -223,9 +223,12 @@ function pantalla(f) {
     const e = await __TAURI__.core.invoke('fondo_escritorio_estado'); await __TAURI__.core.invoke('fondo_escritorio_quitar');
     return !e ? 'se puso, pero no contesta' : await __TAURI__.core.invoke('fondo_escritorio_estado') ? 'no se quitó' : '';`).catch(e => e.message);
   console.log('Fondo del escritorio:', fondo || 'bien');
+  const enPantalla = !WIN ? '' : await require('./pantalla.js')(rex, t, n => pantalla(path.join(SALIDA, n + '.png'))).catch(e => e.message);
+  console.log('Traducir la pantalla:', enPantalla || 'bien');
   await rex.foto(path.join(SALIDA, 'rex.png')).catch(() => {});
   const errores = await rex.js('return window.__err').catch(() => []);
   if (fondo) errores.push('Fondo del escritorio: ' + fondo);
+  if (enPantalla) errores.push('Traducir la pantalla: ' + enPantalla);
   const vivo = rex.vivo();
   await rex.cerrar(); t.servidor.close();
   const D = { version, sistema: WIN ? 'Windows' : 'Linux', fecha: new Date().toISOString(), minutos: Math.round((Date.now() - inicio) / 60000), vivo, errores, resultados };
@@ -233,5 +236,5 @@ function pantalla(f) {
   const md = informe(D); fs.writeFileSync(path.join(SALIDA, 'informe.md'), md);
   console.log('\n' + md);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
-  process.exit(!vivo || fondo || resultados.some(r => r.pasos.some(p => p.estado === 'mal')) ? 1 : 0);
+  process.exit(!vivo || fondo || enPantalla || resultados.some(r => r.pasos.some(p => p.estado === 'mal')) ? 1 : 0);
 })().catch(e => { console.error('✗ La prueba no pudo seguir:', e.message); process.exit(1); });

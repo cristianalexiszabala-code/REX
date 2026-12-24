@@ -59,6 +59,8 @@ jobs:
           }
           Add-Type -AssemblyName System.Drawing
           Get-ChildItem $sal -Filter *.bmp | ForEach-Object { $b = [Drawing.Image]::FromFile($_.FullName); $b.Save(($_.FullName -replace 'bmp$', 'png')); $b.Dispose() }
+          # Las fotos también en el registro: «FOTO nombre base64».
+          Get-ChildItem $sal -Filter *_carteles.png | ForEach-Object { "FOTO $($_.Name) $([Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)))" }
           exit $mal
       - uses: actions/upload-artifact@v4
         if: always()

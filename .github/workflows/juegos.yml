@@ -11,7 +11,7 @@ name: Juegos
 on:
   push:
     branches: [main, "claude/**"]
-    paths: ["package.json", "pruebas/juegos/**", ".github/workflows/juegos.yml"]
+    paths: ["package.json", "pruebas/juegos/**", "src-tauri/src/pantalla.rs", ".github/workflows/juegos.yml"]
   workflow_dispatch: {}
 
 concurrency:
@@ -63,6 +63,10 @@ jobs:
           key: juegos-${{ hashFiles('pruebas/juegos/fuentes.json') }}
       - name: Preparar los juegos de muestra
         run: node pruebas/juegos/preparar.js "$env:RUNNER_TEMP/bajadas" "$env:RUNNER_TEMP/muestras"
+      - name: Lector de inglés de Windows (para «Traducir la pantalla»)
+        continue-on-error: true
+        shell: powershell
+        run: Add-WindowsCapability -Online -Name 'Language.OCR~~~en-US~0.0.1.0'
       - name: Probar REX con los juegos
         timeout-minutes: 30
         run: node pruebas/juegos/probar.js src-tauri/target/release/rex.exe "$env:RUNNER_TEMP/muestras" "$env:RUNNER_TEMP/salida"
