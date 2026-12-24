@@ -1,0 +1,69 @@
+# Prueba rex-pantalla de verdad en Windows: captura una ventana, lee su texto con el lector de Windows,
+# pone los carteles encima, mira que no salgan en la captura y prueba los atajos.
+# Firmado: CAZU
+name: Texto en pantalla
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["rex-pantalla/**", "pruebas/pantalla/**", ".github/workflows/pantalla.yml"]
+  workflow_dispatch: {}
+
+concurrency:
+  group: pantalla-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    # Uno por idioma, a la vez: bajar el lector de japonés tarda unos 15 minutos y el de inglés, segundos.
+    strategy:
+      fail-fast: false
+      matrix:
+        idioma: [en-US, ja-JP]
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rex-pantalla
+      - run: cargo test --locked
+        working-directory: rex-pantalla
+      - run: cargo build --release --locked --example prueba
+        working-directory: rex-pantalla
+      - name: Poner el lector de ${{ matrix.idioma }}
+        continue-on-error: true
+        shell: powershell
+        run: |
+          Measure-Command { Add-WindowsCapability -Online -Name "Language.OCR~~~${{ matrix.idioma }}~0.0.1.0" | Out-Host } | ForEach-Object { "Instalado en $($_.TotalSeconds) s" }
+      - name: Probar
+        shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          $sal = "$env:RUNNER_TEMP\sal"; New-Item -ItemType Directory $sal | Out-Null
+          $mal = 0
+          $casos = @(
+            @('en', 'The demon king has awakened again, and nobody in the village believes me.', 'demon king'),
+            @('ja', '魔王がまた目を覚ました。村の人は誰も信じてくれない。', '魔王')
+          )
+          foreach ($c in $casos | Where-Object { '${{ matrix.idioma }}'.StartsWith($_[0]) }) {
+            $w = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'pruebas\pantalla\ventana.ps1', '-Titulo', "Juego$($c[0])", '-Texto', "`"$($c[1])`""
+            Start-Sleep 6
+            & rex-pantalla\target\release\examples\prueba.exe "Juego$($c[0])" $c[0] $c[2] $sal
+            if ($LASTEXITCODE) { $mal++; "::error::falló $($c[0])" }
+            Stop-Process -Id $w.Id -Force
+          }
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem $sal -Filter *.bmp | ForEach-Object { $b = [Drawing.Image]::FromFile($_.FullName); $b.Save(($_.FullName -replace 'bmp$', 'png')); $b.Dispose() }
+          # Las fotos también en el registro: «FOTO nombre base64».
+          Get-ChildItem $sal -Filter *_carteles.png | ForEach-Object { "FOTO $($_.Name) $([Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)))" }
+          exit $mal
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pantalla-${{ matrix.idioma }}
+          path: ${{ runner.temp }}/sal/*.png

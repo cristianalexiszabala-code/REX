@@ -223,7 +223,11 @@
     "allow-apk-pc-web",
     "allow-apk-pc-cable",
     "allow-descarga-cancelar",
-    "allow-descargas-en-curso"
+    "allow-descargas-en-curso",
+    "allow-pantalla-estado",
+    "allow-pantalla-encender",
+    "allow-pantalla-apagar",
+    "allow-pantalla-instalar-idioma"
   ],
   "windows": [
     "main"

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pantalla-encender"
+description = "Enables the pantalla_encender command without any pre-configured scope."
+commands.allow = ["pantalla_encender"]
+
+[[permission]]
+identifier = "deny-pantalla-encender"
+description = "Denies the pantalla_encender command without any pre-configured scope."
+commands.deny = ["pantalla_encender"]

@@ -146,7 +146,7 @@ fn corto(t: &str) -> String {
     }
 }
 
-fn ruta_memoria(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn ruta_memoria(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.join("memoria_traduccion.sqlite"))
