@@ -231,7 +231,8 @@ class RexCapa : Service() {
                 cerrarMenu()   // si quedara abierto, el mando nuevo lo taparía
                 wm.addView(v, mandoLp); mandoPuesto = true
                 // La burbuja tiene que quedar ENCIMA del mando: si no, el mando se traga sus toques.
-                burbuja?.let { wm.removeView(it); wm.addView(it, burbujaLp) }
+                // Con post: esto suele correr dentro del toque de la propia burbuja, y quitarla ahí mismo es delicado.
+                ui.post { burbuja?.let { if (mandoPuesto) try { wm.removeViewImmediate(it); wm.addView(it, burbujaLp) } catch (_: Exception) {} } }
             }
             if (!si && mandoPuesto) { wm.removeView(v); mandoPuesto = false }
         } catch (_: Exception) {}
