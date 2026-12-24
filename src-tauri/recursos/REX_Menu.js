@@ -41,6 +41,9 @@
         // (si no, una transición podía ejecutarse dos veces y colgar el juego).
         for (var i = 1; i < st.velocidad; i++) {
           if (cambiandoEscena() || !this._scene) break;
+          // Leer las teclas también en cada vuelta: si no, una pulsación contaba dos o tres
+          // veces (el cursor saltaba opciones y «Aceptar» confirmaba lo siguiente sin querer).
+          if (typeof this.updateInputData === "function") this.updateInputData();
           original.call(this);
         }
       };
@@ -133,7 +136,7 @@
       h += "</div>";
       h += '<div class="fila"><span>🧱 Atravesar paredes</span>' + siNo(st.paredes, { a: "paredes" }) + "</div>";
       h += '<div class="fila"><span>⚔ Combates aleatorios</span>' + siNo(st.encuentros, { a: "encuentros" }) + "</div>";
-      if (nodo) h += '<div class="fila"><span>📌 Recordar velocidad, paredes y combates al abrir el juego</span>' + siNo(st.recordar, { a: "recordar" }) + "</div>";
+      if (nodo && carpetaPlugins()) h += '<div class="fila"><span>📌 Recordar velocidad, paredes y combates al abrir el juego</span>' + siNo(st.recordar, { a: "recordar" }) + "</div>";
       return h;
     },
     objetos: function () {
@@ -172,7 +175,7 @@
     var filas = [];
     for (var id = 1; id < nombres.length && filas.length < MAX_FILAS; id++) {
       var n = nombres[id] || "";
-      if (!n || (st.filtro && String(n).toLowerCase().indexOf(st.filtro) < 0 && String(id) !== st.filtro)) continue;
+      if ((!n && String(id) !== st.filtro) || (st.filtro && String(n).toLowerCase().indexOf(st.filtro) < 0 && String(id) !== st.filtro)) continue;
       if (tipo === "variables") filas.push('<div class="fila"><span><small>#' + id + "</small>" + esc(n) + '</span><input data-var="' + id + '" value="' + esc($gameVariables.value(id)) + '"></div>');
       else filas.push('<div class="fila"><span><small>#' + id + "</small>" + esc(n) + "</span>" + siNo($gameSwitches.value(id), { sw: id }) + "</div>");
     }

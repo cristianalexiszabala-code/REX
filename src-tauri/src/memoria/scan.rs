@@ -262,11 +262,17 @@ impl Scanner {
         let mut ahora = Vec::new();
         'outer: for (base, viejo) in foto {
             ahora.resize(viejo.len(), 0);
-            if !mem.read(base, &mut ahora) {
-                continue;
-            }
+            // Igual que en la primera búsqueda: una página liberada no debe perder el bloque entero.
+            let entero = mem.read(base, &mut ahora);
             let mut i = 0;
             while i + size <= viejo.len() {
+                if !entero && i % PAGINA == 0 {
+                    let fin = (i + PAGINA).min(viejo.len());
+                    if !mem.read(base + i as u64, &mut ahora[i..fin]) {
+                        i = fin;
+                        continue;
+                    }
+                }
                 if let (Some(a), Some(n)) = (Value::from_bytes(ty, &viejo[i..i + size]), Value::from_bytes(ty, &ahora[i..i + size])) {
                     let (o, v) = (a.as_f64(), n.as_f64());
                     let k = v.is_finite()
