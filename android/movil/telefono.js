@@ -82,7 +82,7 @@
 
   // Ahorro = 30 FPS · Equilibrado = 60 FPS (por defecto) · Máximo = lo que dé la pantalla.
   const MODOS = { ahorro: "🔋 Ahorro", equilibrado: "⚖️ Equilibrado", maximo: "🚀 Máximo" };
-  const modoDe = id => localStorage.getItem("rex.modo." + id) || (navigator.deviceMemory && navigator.deviceMemory <= 2 ? "ahorro" : "equilibrado");
+  const modoDe = id => localStorage.getItem("rex.modo." + id) || (localStorage.getItem("rex.ahorro") || (navigator.deviceMemory && navigator.deviceMemory <= 2) ? "ahorro" : "equilibrado");
   function opciones(j) {
     const rpg = /^(rpgmaker-|tyrano|kirikiri|alicesoft)/.test(j.motor);
     hoja(`<h2>${esc(j.nombre)}</h2><small>${esc(MOTOR[j.motor] || j.motor)} · ${mb(j.bytes)}</small>
@@ -422,7 +422,7 @@
     if (LOCALES.find(x => x.id === id && RGSS(x.motor))) {
       await ponerPantalla(vistaDe(id));
       localStorage.setItem("rex.jugado", id); // al volver, REX se carga de nuevo: ahí se pasan las partidas
-      location.href = url + "?modo=" + modoDe(id) + "&volver=" + encodeURIComponent(location.href.split("#")[0]);
+      location.href = url + "?modo=" + modoDe(id) + mandoUrl() + "&volver=" + encodeURIComponent(location.href.split("#")[0]);
       return;
     }
     enJuego = id; origenJuego = new URL(url).origin; diag = { errores: [], faltan: [], fallo: null, desde: Date.now() };
@@ -435,6 +435,8 @@
     aplicarVista(vistaDe(id));
     mostrarBotones();
   }
+  // En XP/VX no hay mensajes con el juego: el tamaño de los botones y la vibración elegidos en Ajustes van en la dirección.
+  const mandoUrl = () => { try { const c = JSON.parse(localStorage.getItem("rex.mando") || "{}"); return c.sello ? "&mando=" + encodeURIComponent(JSON.stringify({ escala: c.escala || 1, vibrar: c.vibrar !== false, sello: c.sello })) : ""; } catch { return ""; } };
   let tragarAtras = false, saliendo = false, alSacar = null;
   async function salir() {
     if (!enJuego || saliendo) return;

@@ -1,0 +1,117 @@
+/* REX móvil · textos principales en 8 idiomas, hechos a mano. Una línea por texto:
+ * español | en | pt | fr | de | it | ja | ko | zh. Lo que no está aquí lo traduce el PC (si está conectado)
+ * con su traductor local y queda guardado en el teléfono. Se carga solo si no se usa español. Firmado: CAZU */
+(function () {
+  "use strict";
+  const L = ["en", "pt", "fr", "de", "it", "ja", "ko", "zh"], D = (window.RexIdiomaDic = Object.fromEntries(L.map(l => [l, {}])));
+  `Jugar|Play|Jogar|Jouer|Spielen|Gioca|プレイ|플레이|游玩
+Trucos|Cheats|Truques|Triches|Cheats|Trucchi|チート|치트|作弊
+Juegos|Games|Jogos|Jeux|Spiele|Giochi|ゲーム|게임|游戏
+Partidas|Saves|Saves|Parties|Spielstände|Salvataggi|セーブ|세이브|存档
+Traducir|Translate|Traduzir|Traduire|Übersetzen|Traduci|翻訳|번역|翻译
+Teléfono|Phone|Celular|Téléphone|Handy|Telefono|スマホ|휴대폰|手机
+Traducir aquí|Translate here|Traduzir aqui|Traduire ici|Hier übersetzen|Traduci qui|ここで翻訳|여기서 번역|在此翻译
+Controla REX de tu PC desde aquí: trucos, guardados, juegos y traducciones.|Control REX on your PC from here: cheats, saves, games and translations.|Controle o REX do seu PC daqui: truques, saves, jogos e traduções.|Contrôlez REX sur votre PC d'ici : triches, sauvegardes, jeux et traductions.|Steuere REX auf deinem PC von hier: Cheats, Spielstände, Spiele und Übersetzungen.|Controlla REX del tuo PC da qui: trucchi, salvataggi, giochi e traduzioni.|PC の REX をここから操作：チート、セーブ、ゲーム、翻訳。|PC의 REX를 여기서 조작하세요: 치트, 세이브, 게임, 번역.|在这里控制电脑上的 REX：作弊、存档、游戏和翻译。
+Dirección del PC|PC address|Endereço do PC|Adresse du PC|PC-Adresse|Indirizzo del PC|PC のアドレス|PC 주소|电脑地址
+Buscar mi PC en el Wi-Fi|Find my PC on Wi-Fi|Procurar meu PC no Wi-Fi|Chercher mon PC sur le Wi-Fi|Meinen PC im WLAN suchen|Cerca il mio PC sul Wi-Fi|Wi-Fi で PC を探す|Wi-Fi에서 내 PC 찾기|在 Wi-Fi 中查找我的电脑
+Escanear QR|Scan QR|Ler QR|Scanner le QR|QR scannen|Scansiona QR|QR を読み取る|QR 스캔|扫描二维码
+PIN (lo ves en REX del PC › Ajustes › Teléfono)|PIN (shown in REX on the PC › Settings › Phone)|PIN (aparece no REX do PC › Ajustes › Celular)|PIN (visible dans REX sur le PC › Réglages › Téléphone)|PIN (steht in REX am PC › Einstellungen › Handy)|PIN (lo vedi in REX sul PC › Impostazioni › Telefono)|PIN（PC の REX › 設定 › スマホ に表示）|PIN (PC의 REX › 설정 › 휴대폰에 표시)|PIN（见电脑端 REX › 设置 › 手机）
+Conectar|Connect|Conectar|Connecter|Verbinden|Connetti|接続|연결|连接
+Conectando…|Connecting…|Conectando…|Connexion…|Verbinde…|Connessione…|接続中…|연결 중…|正在连接…
+Tutorial: cómo conectar paso a paso|Tutorial: how to connect step by step|Tutorial: como conectar passo a passo|Tutoriel : se connecter pas à pas|Anleitung: Schritt für Schritt verbinden|Tutorial: come connettersi passo dopo passo|チュートリアル：接続の手順|튜토리얼: 단계별 연결 방법|教程：逐步连接
+Usar solo el teléfono|Use only the phone|Usar só o celular|Utiliser seulement le téléphone|Nur das Handy verwenden|Usa solo il telefono|スマホだけで使う|휴대폰만 사용|仅使用手机
+Solo funciona en la red de tu casa. Tu PC y este equipo (teléfono o tele) deben estar en el mismo Wi-Fi.|It only works on your home network. Your PC and this device (phone or TV) must be on the same Wi-Fi.|Só funciona na rede da sua casa. O PC e este aparelho (celular ou TV) devem estar no mesmo Wi-Fi.|Fonctionne uniquement sur votre réseau domestique. Le PC et cet appareil (téléphone ou télé) doivent être sur le même Wi-Fi.|Funktioniert nur in deinem Heimnetz. PC und dieses Gerät (Handy oder TV) müssen im selben WLAN sein.|Funziona solo nella rete di casa. Il PC e questo dispositivo (telefono o TV) devono essere sullo stesso Wi-Fi.|自宅のネットワークでのみ使えます。PC とこの端末（スマホやテレビ）を同じ Wi-Fi に接続してください。|집 네트워크에서만 작동합니다. PC와 이 기기(휴대폰 또는 TV)가 같은 Wi-Fi에 있어야 합니다.|仅在家庭网络中可用。电脑和本设备（手机或电视）必须在同一个 Wi-Fi 中。
+Abre REX en el PC|Open REX on the PC|Abra o REX no PC|Ouvrez REX sur le PC|Öffne REX am PC|Apri REX sul PC|PC で REX を開く|PC에서 REX 열기|在电脑上打开 REX
+Ajustes › Teléfono|Settings › Phone|Ajustes › Celular|Réglages › Téléphone|Einstellungen › Handy|Impostazioni › Telefono|設定 › スマホ|설정 › 휴대폰|设置 › 手机
+Escanea el QR o pon el PIN|Scan the QR or enter the PIN|Leia o QR ou digite o PIN|Scannez le QR ou saisissez le PIN|QR scannen oder PIN eingeben|Scansiona il QR o inserisci il PIN|QR を読み取るか PIN を入力|QR을 스캔하거나 PIN 입력|扫描二维码或输入 PIN
+Versión nueva|New version|Nova versão|Nouvelle version|Neue Version|Nuova versione|新しいバージョン|새 버전|新版本
+Hay una versión nueva de REX|There is a new version of REX|Há uma nova versão do REX|Une nouvelle version de REX est disponible|Es gibt eine neue REX-Version|C'è una nuova versione di REX|REX の新しいバージョンがあります|REX 새 버전이 있습니다|REX 有新版本
+Actualizar|Update|Atualizar|Mettre à jour|Aktualisieren|Aggiorna|更新|업데이트|更新
+Ver novedades|See what's new|Ver novidades|Voir les nouveautés|Neuigkeiten ansehen|Vedi novità|更新内容を見る|새로운 기능 보기|查看新内容
+En este teléfono|On this phone|Neste celular|Sur ce téléphone|Auf diesem Handy|Su questo telefono|このスマホで|이 휴대폰에서|在这部手机上
+Juega y traduce sin el PC|Play and translate without the PC|Jogue e traduza sem o PC|Jouez et traduisez sans le PC|Spielen und übersetzen ohne PC|Gioca e traduci senza il PC|PC なしでプレイ・翻訳|PC 없이 플레이하고 번역하기|无需电脑即可游玩和翻译
+Agregar juego (.zip, .7z o .exe)|Add game (.zip, .7z or .exe)|Adicionar jogo (.zip, .7z ou .exe)|Ajouter un jeu (.zip, .7z ou .exe)|Spiel hinzufügen (.zip, .7z oder .exe)|Aggiungi gioco (.zip, .7z o .exe)|ゲームを追加（.zip、.7z、.exe）|게임 추가 (.zip, .7z 또는 .exe)|添加游戏（.zip、.7z 或 .exe）
+Aún no hay juegos en el teléfono.|No games on the phone yet.|Ainda não há jogos no celular.|Pas encore de jeux sur le téléphone.|Noch keine Spiele auf dem Handy.|Ancora nessun gioco sul telefono.|スマホにはまだゲームがありません。|휴대폰에 아직 게임이 없습니다.|手机上还没有游戏。
+Tu PC|Your PC|Seu PC|Votre PC|Dein PC|Il tuo PC|あなたの PC|내 PC|你的电脑
+Pasa tus partidas del PC al celular y del celular al PC, y sigue donde ibas. También usas sus trucos y traducciones desde aquí.|Move your saves between PC and phone and carry on where you left off. You can also use its cheats and translations from here.|Passe seus saves entre o PC e o celular e continue de onde parou. Também dá para usar os truques e traduções daqui.|Transférez vos parties entre le PC et le téléphone et reprenez où vous en étiez. Ses triches et traductions sont aussi accessibles d'ici.|Übertrage Spielstände zwischen PC und Handy und mach da weiter, wo du warst. Auch Cheats und Übersetzungen nutzt du von hier.|Sposta i salvataggi tra PC e telefono e riprendi da dove eri. Da qui usi anche i suoi trucchi e le traduzioni.|PC とスマホの間でセーブを移し、続きから遊べます。チートや翻訳もここから使えます。|PC와 휴대폰 사이에 세이브를 옮겨 이어서 하세요. 치트와 번역도 여기서 쓸 수 있습니다.|在电脑和手机之间传输存档，继续之前的进度。也可以在这里使用作弊和翻译。
+Conectar con mi PC|Connect to my PC|Conectar ao meu PC|Connecter à mon PC|Mit meinem PC verbinden|Connetti al mio PC|PC に接続|내 PC에 연결|连接我的电脑
+Qué necesito descargar|What I need to download|O que preciso baixar|Ce que je dois télécharger|Was ich herunterladen muss|Cosa devo scaricare|必要なダウンロード|다운로드할 것|我需要下载什么
+Tutorial: conectar con PC o Mac|Tutorial: connect to PC or Mac|Tutorial: conectar ao PC ou Mac|Tutoriel : connecter au PC ou au Mac|Anleitung: mit PC oder Mac verbinden|Tutorial: connetti a PC o Mac|チュートリアル：PC や Mac に接続|튜토리얼: PC 또는 Mac 연결|教程：连接电脑或 Mac
+Buscar versión nueva de REX|Check for a new version of REX|Procurar nova versão do REX|Chercher une nouvelle version de REX|Nach neuer REX-Version suchen|Cerca una nuova versione di REX|REX の新しいバージョンを確認|REX 새 버전 확인|检查 REX 新版本
+Traducir en el teléfono|Translate on the phone|Traduzir no celular|Traduire sur le téléphone|Auf dem Handy übersetzen|Traduci sul telefono|スマホで翻訳|휴대폰에서 번역|在手机上翻译
+Traductor|Translator|Tradutor|Traducteur|Übersetzer|Traduttore|翻訳エンジン|번역기|翻译器
+Modelo|Model|Modelo|Modèle|Modell|Modello|モデル|모델|模型
+Si falla, seguir con|If it fails, continue with|Se falhar, seguir com|En cas d'échec, continuer avec|Bei Fehler weiter mit|Se fallisce, continua con|失敗したら次を使う|실패하면 이어서|失败时改用
+Nadie (detenerse)|Nobody (stop)|Ninguém (parar)|Personne (arrêter)|Niemandem (anhalten)|Nessuno (fermati)|なし（停止）|없음 (중지)|无（停止）
+Probar|Test|Testar|Tester|Testen|Prova|テスト|테스트|测试
+Listo para empezar.|Ready to start.|Pronto para começar.|Prêt à commencer.|Bereit zum Start.|Pronto per iniziare.|開始できます。|시작할 준비가 됐습니다.|准备开始。
+Poner en el juego|Put it in the game|Colocar no jogo|Mettre dans le jeu|Ins Spiel einsetzen|Metti nel gioco|ゲームに適用|게임에 적용|应用到游戏
+Volver al original|Back to the original|Voltar ao original|Revenir à l'original|Zum Original zurück|Torna all'originale|元に戻す|원본으로 되돌리기|恢复原文
+Volver|Back|Voltar|Retour|Zurück|Indietro|戻る|뒤로|返回
+Jugando en el PC|Playing on the PC|Jogando no PC|En jeu sur le PC|Läuft am PC|In gioco sul PC|PC でプレイ中|PC에서 플레이 중|正在电脑上游玩
+Ningún juego abierto|No game open|Nenhum jogo aberto|Aucun jeu ouvert|Kein Spiel geöffnet|Nessun gioco aperto|開いているゲームはありません|열린 게임 없음|没有打开的游戏
+Jugar aquí|Play here|Jogar aqui|Jouer ici|Hier spielen|Gioca qui|ここでプレイ|여기서 플레이|在此游玩
+Comprobar|Check|Verificar|Vérifier|Prüfen|Controlla|確認|확인|检查
+¿Qué necesito?|What do I need?|Do que preciso?|De quoi ai-je besoin ?|Was brauche ich?|Cosa mi serve?|何が必要？|무엇이 필요한가요?|我需要什么？
+Lo que necesitas descargar|What you need to download|O que você precisa baixar|Ce qu'il faut télécharger|Was du herunterladen musst|Cosa devi scaricare|必要なダウンロード|다운로드해야 할 것|你需要下载的内容
+Seguir jugando|Keep playing|Continuar jogando|Continuer à jouer|Weiterspielen|Continua a giocare|続きをプレイ|이어서 플레이|继续游玩
+Aún no has jugado nada con REX.|You haven't played anything with REX yet.|Você ainda não jogou nada com o REX.|Vous n'avez encore rien joué avec REX.|Du hast mit REX noch nichts gespielt.|Non hai ancora giocato a nulla con REX.|REX でまだ何もプレイしていません。|아직 REX로 플레이한 게임이 없습니다.|你还没有用 REX 玩过游戏。
+Trucos en vivo|Live cheats|Truques ao vivo|Triches en direct|Live-Cheats|Trucchi dal vivo|リアルタイムチート|실시간 치트|实时作弊
+Elige el juego abierto|Choose the open game|Escolha o jogo aberto|Choisissez le jeu ouvert|Wähle das geöffnete Spiel|Scegli il gioco aperto|開いているゲームを選択|열린 게임 선택|选择已打开的游戏
+Usar|Use|Usar|Utiliser|Verwenden|Usa|使う|사용|使用
+Soltar juego|Release game|Soltar jogo|Libérer le jeu|Spiel trennen|Rilascia gioco|ゲームを解除|게임 연결 해제|断开游戏
+Número|Number|Número|Nombre|Zahl|Numero|数値|숫자|数字
+Buscar|Search|Buscar|Chercher|Suchen|Cerca|検索|검색|搜索
+Filtrar|Filter|Filtrar|Filtrer|Filtern|Filtra|絞り込み|필터|筛选
+Subió|Went up|Subiu|A augmenté|Gestiegen|Aumentato|増えた|증가|增加了
+Bajó|Went down|Caiu|A diminué|Gesunken|Diminuito|減った|감소|减少了
+Igual|Same|Igual|Identique|Gleich|Uguale|同じ|같음|相同
+Tus trucos de este juego|Your cheats for this game|Seus truques deste jogo|Vos triches pour ce jeu|Deine Cheats für dieses Spiel|I tuoi trucchi per questo gioco|このゲームのチート|이 게임의 내 치트|此游戏的作弊
+Buscar juego…|Search game…|Buscar jogo…|Chercher un jeu…|Spiel suchen…|Cerca gioco…|ゲームを検索…|게임 검색…|搜索游戏…
+No hay juegos. Agrégalos en REX del PC.|No games. Add them in REX on the PC.|Não há jogos. Adicione no REX do PC.|Aucun jeu. Ajoutez-les dans REX sur le PC.|Keine Spiele. Füge sie in REX am PC hinzu.|Nessun gioco. Aggiungili in REX sul PC.|ゲームがありません。PC の REX で追加してください。|게임이 없습니다. PC의 REX에서 추가하세요.|没有游戏。请在电脑端 REX 中添加。
+Editar partida guardada|Edit saved game|Editar save|Modifier une sauvegarde|Spielstand bearbeiten|Modifica salvataggio|セーブデータを編集|세이브 편집|编辑存档
+Elige un juego en la Biblioteca|Choose a game in the Library|Escolha um jogo na Biblioteca|Choisissez un jeu dans la bibliothèque|Wähle ein Spiel in der Bibliothek|Scegli un gioco nella Libreria|ライブラリでゲームを選択|라이브러리에서 게임 선택|在游戏库中选择游戏
+REX hace una copia antes de cambiar nada. Cierra la partida en el juego antes de guardar.|REX makes a backup before changing anything. Close the save in the game before saving.|O REX faz uma cópia antes de mudar algo. Feche o save no jogo antes de salvar.|REX fait une copie avant tout changement. Fermez la partie dans le jeu avant d'enregistrer.|REX legt vor jeder Änderung eine Kopie an. Schließe den Spielstand im Spiel, bevor du speicherst.|REX fa una copia prima di cambiare qualcosa. Chiudi la partita nel gioco prima di salvare.|変更前に必ずバックアップを作ります。保存する前にゲーム側のデータを閉じてください。|REX는 변경 전에 백업을 만듭니다. 저장하기 전에 게임에서 세이브를 닫으세요.|REX 在更改前会先备份。保存前请在游戏中关闭该存档。
+Deshacer último|Undo last|Desfazer último|Annuler le dernier|Letztes rückgängig|Annulla ultimo|直前を元に戻す|마지막 작업 취소|撤销上一次
+Guardar cambios|Save changes|Salvar alterações|Enregistrer|Änderungen speichern|Salva modifiche|変更を保存|변경 사항 저장|保存更改
+Traducción en el PC|Translation on the PC|Tradução no PC|Traduction sur le PC|Übersetzung am PC|Traduzione sul PC|PC での翻訳|PC에서 번역|电脑端翻译
+Nada traduciéndose ahora|Nothing translating now|Nada sendo traduzido agora|Aucune traduction en cours|Gerade keine Übersetzung|Nessuna traduzione in corso|現在翻訳中のものはありません|번역 중인 항목 없음|当前没有翻译任务
+Empieza una traducción en REX del PC y aquí verás cómo va.|Start a translation in REX on the PC and follow it here.|Comece uma tradução no REX do PC e acompanhe aqui.|Lancez une traduction dans REX sur le PC et suivez-la ici.|Starte eine Übersetzung in REX am PC und verfolge sie hier.|Avvia una traduzione in REX sul PC e seguila qui.|PC の REX で翻訳を始めると、ここで進み具合が見られます。|PC의 REX에서 번역을 시작하면 여기서 진행 상황을 볼 수 있습니다.|在电脑端 REX 开始翻译后，可在此查看进度。
+Pausar|Pause|Pausar|Pause|Pause|Pausa|一時停止|일시정지|暂停
+Cancelar|Cancel|Cancelar|Annuler|Abbrechen|Annulla|キャンセル|취소|取消
+Últimas frases|Latest lines|Últimas frases|Dernières phrases|Letzte Sätze|Ultime frasi|最近の文|최근 문장|最近的句子
+Botones|Buttons|Botões|Boutons|Tasten|Pulsanti|ボタン|버튼|按键
+Teclado|Keyboard|Teclado|Clavier|Tastatur|Tastiera|キーボード|키보드|键盘
+Pantalla|Screen|Tela|Écran|Bildschirm|Schermo|画面|화면|屏幕
+Informe|Report|Relatório|Rapport|Bericht|Rapporto|レポート|보고서|报告
+Atrás|Back|Voltar|Retour|Zurück|Indietro|戻る|뒤로|返回
+Salir|Exit|Sair|Quitter|Beenden|Esci|終了|나가기|退出
+Listo|Done|Pronto|OK|Fertig|Fatto|完了|완료|完成
+Editar partidas|Edit saves|Editar saves|Modifier les parties|Spielstände bearbeiten|Modifica salvataggi|セーブを編集|세이브 편집|编辑存档
+Abrir en el PC|Open on the PC|Abrir no PC|Ouvrir sur le PC|Am PC öffnen|Apri sul PC|PC で開く|PC에서 열기|在电脑上打开
+Pasar juego o partidas al teléfono|Send game or saves to the phone|Passar jogo ou saves ao celular|Envoyer le jeu ou les parties au téléphone|Spiel oder Spielstände aufs Handy übertragen|Passa gioco o salvataggi al telefono|ゲームやセーブをスマホへ送る|게임이나 세이브를 휴대폰으로 보내기|将游戏或存档传到手机
+Partidas con el PC|Saves with the PC|Saves com o PC|Parties avec le PC|Spielstände mit dem PC|Salvataggi con il PC|PC とセーブ同期|PC와 세이브 주고받기|与电脑同步存档
+Enviar al PC|Send to PC|Enviar ao PC|Envoyer au PC|An PC senden|Invia al PC|PC へ送る|PC로 보내기|发送到电脑
+Carpeta y ajustes|Folder and settings|Pasta e ajustes|Dossier et réglages|Ordner und Einstellungen|Cartella e impostazioni|フォルダーと設定|폴더와 설정|文件夹和设置
+Nombre|Name|Nome|Nom|Name|Nome|名前|이름|名称
+Portada|Cover|Capa|Jaquette|Cover|Copertina|カバー|표지|封面
+Quitar portada|Remove cover|Remover capa|Retirer la jaquette|Cover entfernen|Rimuovi copertina|カバーを外す|표지 제거|移除封面
+Borrar del teléfono|Delete from phone|Apagar do celular|Supprimer du téléphone|Vom Handy löschen|Elimina dal telefono|スマホから削除|휴대폰에서 삭제|从手机删除
+Ajustes|Settings|Ajustes|Réglages|Einstellungen|Impostazioni|設定|설정|设置
+Ajustes de REX|REX settings|Ajustes do REX|Réglages de REX|REX-Einstellungen|Impostazioni di REX|REX の設定|REX 설정|REX 设置
+Fondo y estilo|Background and style|Fundo e estilo|Fond et style|Hintergrund und Stil|Sfondo e stile|背景とスタイル|배경과 스타일|背景和样式
+Idioma|Language|Idioma|Langue|Sprache|Lingua|言語|언어|语言
+Tamaño de letra|Text size|Tamanho do texto|Taille du texte|Schriftgröße|Dimensione del testo|文字の大きさ|글자 크기|字体大小
+Botones del juego|Game buttons|Botões do jogo|Boutons du jeu|Spieltasten|Pulsanti del gioco|ゲームのボタン|게임 버튼|游戏按键
+Tamaño de los botones al jugar|Button size while playing|Tamanho dos botões ao jogar|Taille des boutons en jeu|Größe der Tasten beim Spielen|Dimensione dei pulsanti in gioco|プレイ中のボタンの大きさ|플레이 중 버튼 크기|游玩时的按键大小
+Vibrar al tocar|Vibrate on touch|Vibrar ao tocar|Vibrer au toucher|Beim Tippen vibrieren|Vibra al tocco|タッチで振動|터치 시 진동|触摸时振动
+Ahorro de batería|Battery saver|Economia de bateria|Économie de batterie|Energiesparen|Risparmio batteria|バッテリー節約|배터리 절약|省电
+Fondo quieto, sin efectos ni mascota, y los juegos empiezan en modo Ahorro.|Still background, no effects or pet, and games start in Saver mode.|Fundo parado, sem efeitos nem mascote, e os jogos começam no modo Economia.|Fond fixe, sans effets ni mascotte, et les jeux démarrent en mode Économie.|Ruhiger Hintergrund, keine Effekte oder Maskottchen, Spiele starten im Sparmodus.|Sfondo fermo, senza effetti né mascotte, e i giochi partono in modalità Risparmio.|背景は静止、効果とマスコットなし。ゲームは節約モードで始まります。|배경 고정, 효과와 마스코트 없음, 게임은 절약 모드로 시작합니다.|静态背景，无特效和宠物，游戏以省电模式启动。
+Mascota|Pet|Mascote|Mascotte|Maskottchen|Mascotte|マスコット|마스코트|宠物
+Pequeña, abajo. Se esconde mientras juegas.|Small, at the bottom. Hides while you play.|Pequena, embaixo. Some enquanto você joga.|Petite, en bas. Elle se cache pendant que vous jouez.|Klein, unten. Versteckt sich beim Spielen.|Piccola, in basso. Si nasconde mentre giochi.|画面下に小さく表示。プレイ中は隠れます。|아래쪽에 작게 표시되고 플레이 중에는 숨습니다.|显示在底部的小宠物，游玩时会隐藏。
+Personaje|Character|Personagem|Personnage|Figur|Personaggio|キャラクター|캐릭터|角色
+Igual que en el PC|Same as on the PC|Igual ao PC|Comme sur le PC|Wie am PC|Come sul PC|PC と同じにする|PC와 똑같이|与电脑相同
+Copia el idioma, el color, el fondo y la mascota de tu PC al conectarse.|Copies the language, color, background and pet from your PC when it connects.|Copia o idioma, a cor, o fundo e o mascote do seu PC ao conectar.|Copie la langue, la couleur, le fond et la mascotte de votre PC à la connexion.|Übernimmt beim Verbinden Sprache, Farbe, Hintergrund und Maskottchen vom PC.|Copia lingua, colore, sfondo e mascotte dal PC quando si connette.|接続時に PC の言語、色、背景、マスコットをコピーします。|연결할 때 PC의 언어, 색, 배경, 마스코트를 복사합니다.|连接时复制电脑的语言、颜色、背景和宠物。
+Listo: el teléfono se ve como tu PC|Done: the phone now looks like your PC|Pronto: o celular ficou como o seu PC|C'est fait : le téléphone ressemble à votre PC|Fertig: Das Handy sieht jetzt aus wie dein PC|Fatto: il telefono ora è come il tuo PC|完了：スマホが PC と同じ見た目になりました|완료: 휴대폰이 PC와 같아졌습니다|完成：手机已与电脑一致
+Se copiará cuando te conectes al PC|It will copy when you connect to the PC|Será copiado quando você conectar ao PC|La copie se fera à la connexion au PC|Wird beim Verbinden mit dem PC übernommen|Verrà copiato quando ti connetti al PC|PC に接続したときにコピーします|PC에 연결하면 복사됩니다|连接电脑后将会复制`.split("\n").forEach(r => { const c = r.split("|"); L.forEach((l, i) => { D[l][c[0].trim()] = c[i + 1]; }); });
+})();

@@ -151,6 +151,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            puente_rex::movil_aspecto,
             puente_rex::puente_encender,
             puente_rex::puente_apagar,
             puente_rex::puente_estado,
@@ -297,6 +298,7 @@ pub fn run() {
             reescalado::reescalado_pagina,
             reescalado::reescalado_instalar,
             reescalado::reescalado_ubicar,
+            modmenu::modmenu_ajustes,
             modmenu::modmenu_estado,
             modmenu::modmenu_instalar,
             modmenu::modmenu_quitar,

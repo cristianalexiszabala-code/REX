@@ -123,7 +123,7 @@ const A = [
   { k: 'masc.fisica', c: 'mascota', t: 'interruptor', e: 'Física al arrastrarla', def: true },
   // atajos
   { k: 'at.paleta', c: 'atajos', t: 'tecla', e: 'Buscar comandos', def: 'Ctrl+K' },
-  { k: 'at.modMenu', c: 'atajos', t: 'tecla', e: 'Abrir mod menu en el juego', def: 'Insert' },
+  { k: 'at.modMenu', c: 'atajos', t: 'tecla', e: 'Abrir mod menu en el juego', d: 'F7 también lo abre siempre.', def: 'Insert' },
   { k: 'at.ajustes', c: 'atajos', t: 'tecla', e: 'Abrir ajustes', def: 'Ctrl+,' },
   { k: 'at.fondo', c: 'atajos', t: 'tecla', e: 'Ver solo el fondo', def: 'F9' },
   { k: 'at.perfil', c: 'atajos', t: 'tecla', e: 'Cambiar de perfil', def: 'Ctrl+Shift+P' },
@@ -190,11 +190,11 @@ const A = [
   { k: 'not.actualizaciones', c: 'notif', t: 'interruptor', e: 'Avisar de versiones nuevas de REX', def: true },
   // cheats
   { k: 'ch.confirmar', c: 'cheats', t: 'interruptor', e: 'Confirmar antes de aplicar un cheat', def: true },
-  { k: 'ch.opacidad', c: 'cheats', t: 'deslizador', e: 'Transparencia del mod menu', def: 85, min: 40, max: 100, paso: 5, u: '%' },
+  { k: 'ch.opacidad', c: 'cheats', t: 'deslizador', e: 'Opacidad del mod menu', d: 'Más bajo deja ver el juego detrás.', def: 95, min: 40, max: 100, paso: 5, u: '%' },
   { k: 'ch.tamano', c: 'cheats', t: 'deslizador', e: 'Tamaño del mod menu', def: 100, min: 70, max: 150, paso: 10, u: '%' },
-  { k: 'ch.posicion', c: 'cheats', t: 'opciones', e: 'Posición del mod menu', def: 'izq', ops: [['izq', 'Izquierda'], ['centro', 'Centro'], ['der', 'Derecha']] },
-  { k: 'ch.pausar', c: 'cheats', t: 'interruptor', e: 'Pausar el juego al abrir el mod menu', def: false },
-  { k: 'ch.favoritos', c: 'cheats', t: 'interruptor', e: 'Mostrar primero mis cheats favoritos', def: true },
+  { k: 'ch.posicion', c: 'cheats', t: 'opciones', e: 'Posición del mod menu', def: 'centro', ops: [['izq', 'Izquierda'], ['centro', 'Centro'], ['der', 'Derecha']] },
+  { k: 'ch.pausa', c: 'cheats', t: 'interruptor', e: 'Pausar el juego al abrir el mod menu', d: 'En RPG Maker MV y MZ. Las novelas visuales ya esperan solas.', def: true },
+  { k: 'ch.favoritos', c: 'cheats', t: 'interruptor', e: 'Mostrar primero mis cheats favoritos', d: 'Los que marcas con ★ dentro del mod menu.', def: true },
   // accesibilidad
   { k: 'acc.daltonismo', c: 'acces', t: 'lista', e: 'Ayuda para daltonismo', def: 'no', ops: [['no', 'Desactivada'], ['protanopia', 'Protanopía (rojo)'], ['deuteranopia', 'Deuteranopía (verde)'], ['tritanopia', 'Tritanopía (azul)'], ['grises', 'Escala de grises']] },
   { k: 'acc.cursor', c: 'acces', t: 'opciones', e: 'Tamaño del cursor', def: 'normal', ops: [['normal', 'Normal'], ['grande', 'Grande'], ['enorme', 'Enorme']] },
@@ -226,9 +226,6 @@ function tr(a, l) { const d = dic(l), x = d && d[a.k];
   const o = { e: a.e, d: a.d, ops: a.ops, txt: a.txt, html: a.html };
   if (x) { if (x[0]) o.e = x[0]; if (x[1] != null) o.d = x[1]; if (x[2] && a.ops) o.ops = a.ops.map((op, i) => Array.isArray(op) ? [op[0], x[2][i] || op[1]] : op); if (x[3]) o.txt = x[3]; if (x[4]) o.html = x[4]; }
   return o; }
-// Ajustes que aún no hacen nada: no se muestran hasta que funcionen (mejorador v0.36).
-const PENDIENTES = new Set('at.modMenu ch.opacidad ch.tamano ch.posicion ch.pausar ch.favoritos'.split(' '));
-A.forEach(a => { if (PENDIENTES.has(a.k)) a.oculto = true; });
 const DEF = {}; A.forEach(a => { if ('def' in a) DEF[a.k] = a.def; });
 // Modos de un toque: «Equilibrado» son los valores de fábrica de estas claves.
 const M_BONITO = { 'rend.calidad': 'alta', 'rend.fps': 60, 'rend.fpsSinFoco': 15, 'rend.quieto': false, 'rend.aceleracion': true, 'ui.desenfoque': 24, 'ui.sombras': 130, 'anim.entrada': true, 'anim.chispas': true, 'anim.reflejo': true, 'anim.inclinacion': 120, 'anim.magnetico': 100, 'anim.cursorEstela': true, 'bt.borde': true, 'masc.activa': true };
@@ -246,6 +243,8 @@ async function cargar(perfilId) {
   const id = 'rex.ajustes.' + (perfilId || 'general'); let v = null;
   const s = await store(); if (s) v = await s.get(id);
   if (!v) try { v = JSON.parse(localStorage.getItem(id) || 'null'); } catch (e) { v = null; }
+  // Antes estos dos se guardaban con valores que no hacían nada: que empiecen en los de fábrica.
+  if (v && !('ch.pausa' in v)) { delete v['ch.opacidad']; delete v['ch.posicion']; }
   const r = Object.assign({}, DEF, v || {}, { porFondo: (v && v.porFondo) || {} });
   // Si la app trae RexIdioma (rex-idioma.js) y aquí aún no se eligió idioma, manda el de RexIdioma.
   if (root.RexIdioma && !(v && v['idioma.app'])) r['idioma.app'] = root.RexIdioma.actual || r['idioma.app'];

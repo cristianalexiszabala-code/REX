@@ -93,9 +93,9 @@
   new MutationObserver(() => { if (visible()) pintar(); }).observe(pag, { attributes: true, attributeFilter: ["class"] });
   addEventListener("DOMContentLoaded", () => {
     if (visible()) pintar();
-    TAURI.event?.listen("apk-pc", e => decir(e.payload));
+    TAURI?.event?.listen("apk-pc", e => decir(e.payload));
     // El celular mandó un juego de Android (intercambio_pc.rs): entra solo a esta lista.
-    TAURI.event?.listen("puente-llego-apk", async e => {
+    TAURI?.event?.listen("puente-llego-apk", async e => {
       try { const j = await invoke("apk_pc_agregar", { ruta: e.payload.ruta }); aviso(`«${j.nombre}» llegó del celular: está en Consolas`); }
       catch (err) { aviso(String(err), "#f55"); }
       if (visible()) pintar();

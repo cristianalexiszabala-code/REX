@@ -253,3 +253,10 @@ body.con-pase .vista { padding-bottom: 96px; }
 #pestanas .hayAct svg { overflow: visible; }
 #pestanas .hayAct::before { content: ""; position: absolute; top: 9px; left: calc(50% + 10px); width: 9px; height: 9px; border-radius: 50%; background: var(--accent2); }
 @media (min-width: 900px) { #pestanas .hayAct::before { left: 34px; top: 12px; } }
+
+/* Ajustes de REX en el celular (rex-movil-ajustes.js) */
+#vistas > .vista, dialog.hoja > .tarjeta { zoom: var(--rxa-letra, 1); }
+dialog.hoja > .tarjeta { max-height: calc(92dvh / var(--rxa-letra, 1)); }
+.rxa-r { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: 14px; color: var(--text); }
+.rxa-r input { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); } .rxa-r output { color: var(--muted); }
+dialog.hoja .rxm-sw select { width: auto; max-width: 55%; min-height: 40px; }

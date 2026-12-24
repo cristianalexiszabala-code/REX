@@ -562,6 +562,7 @@ async fn lanzar(
     if juego.tecnologias.iter().any(|t| t == crate::herramientas::japones::MARCA) {
         diario.push(crate::herramientas::japones::vestir(&app, &exe, &mut cmd).map_or_else(|e| format!("Modo japonés: no se pudo usar. {e}"), String::from));
     }
+    crate::modmenu::poner_al_dia(&carpeta); // si el juego estaba en un disco desconectado al cambiar los ajustes
     let mut hijo = match cmd.current_dir(&carpeta).spawn() {
         Ok(h) => h,
         Err(e) => {

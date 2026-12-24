@@ -790,7 +790,7 @@ mod pff {
                     if (antes - quiero).abs() < 0.5 {
                         None
                     } else {
-                        pj["experience"] = Value::from(exp);
+                        pj["experience"] = if es_entero(&pj["experience"]) { Value::from(exp.round() as i64) } else { Value::from(exp) };
                         // Repara partidas tocadas por versiones viejas de REX: deja el total como lo calcula el juego.
                         if pj.get("skillLevelPointsSpent").is_some() {
                             pj["skillLevelPointsSpent"] = Value::from(gast.round() as i64);
