@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cofre-borrar"
+description = "Enables the cofre_borrar command without any pre-configured scope."
+commands.allow = ["cofre_borrar"]
+
+[[permission]]
+identifier = "deny-cofre-borrar"
+description = "Denies the cofre_borrar command without any pre-configured scope."
+commands.deny = ["cofre_borrar"]

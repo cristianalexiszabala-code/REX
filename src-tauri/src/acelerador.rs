@@ -751,6 +751,7 @@ async fn lanzar(
                 let _ = biblioteca::escribir(&app, &juegos);
             }
         }
+        crate::cofre::al_cerrar(&app, &id);
         let _ = app.emit(
             "juego-cerrado",
             FinDeJuego {

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cofre-ver"
+description = "Enables the cofre_ver command without any pre-configured scope."
+commands.allow = ["cofre_ver"]
+
+[[permission]]
+identifier = "deny-cofre-ver"
+description = "Denies the cofre_ver command without any pre-configured scope."
+commands.deny = ["cofre_ver"]

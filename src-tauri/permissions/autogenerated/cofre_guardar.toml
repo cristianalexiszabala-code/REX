@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cofre-guardar"
+description = "Enables the cofre_guardar command without any pre-configured scope."
+commands.allow = ["cofre_guardar"]
+
+[[permission]]
+identifier = "deny-cofre-guardar"
+description = "Denies the cofre_guardar command without any pre-configured scope."
+commands.deny = ["cofre_guardar"]
