@@ -260,7 +260,8 @@ impl Scanner {
         let (ty, size) = (self.ty, self.ty.size());
         let mut out = Vec::new();
         let mut ahora = Vec::new();
-        'outer: for (base, viejo) in foto {
+        'outer: for (base, viejo) in &foto {
+            let base = *base;
             ahora.resize(viejo.len(), 0);
             // Igual que en la primera búsqueda: una página liberada no debe perder el bloque entero.
             let entero = mem.read(base, &mut ahora);
@@ -293,6 +294,11 @@ impl Scanner {
                 }
                 i += size;
             }
+        }
+        // Si no quedó ninguno, la foto sigue valiendo para volver a filtrar.
+        if out.is_empty() {
+            self.foto = Some(foto);
+            return;
         }
         out.shrink_to_fit();
         self.hits = out;

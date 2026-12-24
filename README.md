@@ -40,6 +40,9 @@
 
 ## 🆕 Novedades de la v0.44
 
+- **Traducción en más motores:** traduce juegos de Godot 3 y 4 sin cambiar sus archivos, abre juegos guardados en un solo paquete (RPG Maker cifrado, NW.js y Enigma) y lee Wolf RPG 3.5. En RPG Maker encuentra más textos: nombres, menús, guiones y plugins.
+- **Trucos en muchos más juegos:** REX abre y cambia partidas de RPG Maker XP, VX, VX Ace, 2000 y 2003, Ren'Py, Unreal, Godot y juegos .NET, siempre con copia. En vivo encuentra también barras sin número y comprueba que el cambio se quedó.
+- **Menú de Insert mejorado (RPG Maker MV/MZ, Ren'Py y Tyrano):** muestra lo más común y qué acaba de cambiar, y puedes escribir el número, fijarlo, deshacer y guardar. En RPG Maker también cambias nivel, atributos y habilidades. En Ren'Py los cambios ya no se pierden al cargar.
 - **Traducir lo que sale en pantalla:** REX lee el texto de casi cualquier juego y pone la traducción encima. **Alt+T** traduce, **Alt+Y** lo hace solo y **Alt+Z** elige la zona. El juego debe estar en ventana o sin bordes.
 - **Corregir la traducción jugando:** pulsa **F8** y arregla la frase ahí mismo (RPG Maker MV/MZ, Ren'Py y TyranoScript).
 - **Buscar escribiendo:** en Ctrl+K escribe «más dinero» o «va lento» y REX te lleva al lugar.

@@ -91,5 +91,9 @@ root.RexIdioma?.sumar("en", {
   "¿Preparar este juego para traducirlo?\n\nCierra el juego antes. REX lo abrirá un momento sin ventana para leer sus textos.": "Prepare this game for translation?\n\nClose the game first. REX will open it for a moment without a window to read its text.",
   "Diálogos": "Dialogue",
   "Objetos y habilidades": "Items and skills",
+  // Trucos: barra, paso atrás y partida
+  "Es una barra, no veo el número": "It's a bar, I can't see the number", "Paso atrás": "Step back", "Como estaba": "As it was", "Cambió": "Changed",
+  "Buscar por nombre o por número…": "Search by name or number…", "Lo que acaba de cambiar": "What just changed",
+  "Todavía no cambiaste nada": "You haven't changed anything yet", "Puse lo que había antes ✓": "I put back what was there ✓",
 });
 })(window);
