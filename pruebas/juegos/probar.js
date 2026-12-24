@@ -70,14 +70,14 @@ function pantalla(f) {
     const exige = (c, m) => { if (!c) throw Error(m); };
     let ficha;
     /** Abre el juego desde REX, espera a que el testigo diga «listo», toma una foto y lo cierra. */
-    const jugar = async (nombre, segundos = 90) => {
+    const jugar = async (nombre, segundos = 240) => { // acaba en cuanto el testigo dice «listo»: el tope solo cuenta si el equipo de GitHub va lento
       fs.rmSync(testigo, { force: true });
       for (let i = 0; ; i++) {
         try { await rex.orden('juego_lanzar', { id: ficha.id }); break; }
         catch (e) { if (!/ya está abierto/.test(e.message) || i > 75) throw e; await S(1000); }
       }
       const t0 = Date.now(); let f = false, calmado = false;
-      const cuanto = q => J.unity && console.log(`  ${q}: ${Math.round((Date.now() - t0) / 1000)} s`);
+      const cuanto = q => console.log(`  ${q}: ${Math.round((Date.now() - t0) / 1000)} s`);
       while (Date.now() - t0 < segundos * 1000) {
         await S(500);
         const v = visto();
@@ -94,10 +94,10 @@ function pantalla(f) {
       for (const p of vivo) try { WIN ? execFileSync('taskkill', ['/PID', p], { stdio: 'ignore' }) : process.kill(+p, 'SIGTERM'); } catch { /* ya */ }
       for (const t1 = Date.now(); Date.now() - t1 < 5000 && procesos(dir).length;) await S(500); // por reloj: cada consulta puede tardar mucho
       for (const p of procesos(dir)) try { WIN ? execFileSync('taskkill', ['/F', '/T', '/PID', p], { stdio: 'ignore' }) : process.kill(+p, 'SIGKILL'); } catch { /* ya */ }
-      await S(1000); cuanto('Unity cerrado');
+      await S(1000); cuanto(nombre + ', cerrado');
       exige(vivo.length, 'El juego se cerró solo.' + (de(v, 'error')[0] ? ' Dijo: ' + de(v, 'error')[0] : ''));
       exige(abierto, 'El juego estaba abierto y REX no se dio cuenta.');
-      if (!J.unity) { exige(!de(v, 'error').length, 'El juego dio un error: ' + de(v, 'error')[0]); exige(de(v, 'listo').length, 'El juego abrió, pero no llegó a mostrar la historia.'); }
+      if (!J.unity) { exige(!de(v, 'error').length, 'El juego dio un error: ' + de(v, 'error')[0]); exige(de(v, 'listo').length, 'El juego abrió, pero no llegó a mostrar la historia. Se quedó en: ' + (v.map(x => x.que).join(' › ') || 'nada') + '.'); }
       return v;
     };
 
@@ -127,7 +127,7 @@ function pantalla(f) {
       if (solo) { const v = sinVentana(); mirar = sinVentana; orig.dialogos = de(v, 'dialogo'); orig.opciones = de(v, 'opciones'); return { no: 'No hay un Game.exe libre para esta prueba; lo demás se revisa corriendo la historia sin ventana.' }; }
       if (!WIN && !/\.sh$/.test(ficha.exe || '')) return { no: 'Este juego solo abre en Windows.' };
       exige(ficha.exe, 'REX no encontró con qué abrirlo.');
-      const v = await jugar('original', J.unity ? 150 : 90);
+      const v = await jugar('original', J.unity ? 150 : 240);
       orig.dialogos = de(v, 'dialogo'); orig.opciones = de(v, 'opciones'); orig.oro = de(v, 'estado')[0]?.oro;
       return J.unity ? 'Abre desde REX y se cierra bien.' : `Abre, se juega solo (${orig.dialogos.length} diálogos) y se cierra bien.`;
     }); else R.pasos.push({ paso: 'abrir', estado: 'no', nota: 'No se abre: ' + J.porque + '.' });
@@ -194,7 +194,7 @@ function pantalla(f) {
         exige(de(v, 'estado')[0]?.oro === ORO, `En el juego el dinero salió ${de(v, 'estado')[0]?.oro} y debía ser ${ORO}.`);
         fs.renameSync(orig.ruta, orig.ruta + '.aparte');
       }
-      let v; try { v = await mirar('traducido', J.unity ? 100 : 90); } finally { if (fs.existsSync(orig.ruta + '.aparte')) { fs.rmSync(orig.ruta, { force: true }); fs.renameSync(orig.ruta + '.aparte', orig.ruta); } }
+      let v; try { v = await mirar('traducido', J.unity ? 100 : 240); } finally { if (fs.existsSync(orig.ruta + '.aparte')) { fs.rmSync(orig.ruta, { force: true }); fs.renameSync(orig.ruta + '.aparte', orig.ruta); } }
       if (J.unity) return { no: 'El juego abre y sigue andando con la traducción puesta, pero no se pudo comprobar que el texto traducido salga en pantalla.' };
       const d = de(v, 'dialogo'), sin = d.filter(x => !plano(x).includes(falso.MARCA.trim()));
       exige(d.length && !sin.length, `Salieron sin traducir ${sin.length} de ${d.length} diálogos: «${plano(sin[0])}».`);
