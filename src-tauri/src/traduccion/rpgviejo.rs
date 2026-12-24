@@ -2,8 +2,10 @@
 //! La librería saca los textos a archivos .txt («Original<#>Traducción») y luego
 //! reconstruye los archivos del juego con lo que pongamos después del <#>.
 //! Siempre se lee del ORIGINAL (la copia en REX_original), así aplicar dos veces no mezcla idiomas.
-//! No se tocan los Scripts: traducir código rompe el juego.
+//! De los guiones (Scripts) solo cambian los textos de menús conocidos (ver guiones.rs).
 
+use super::guiones;
+use super::rpgmaker::{self, Linea};
 use encoding_rs::Encoding;
 use rvpacker_txt_rs_lib::{EngineType, FileFlags, Mode, Processor};
 use std::fs;
@@ -213,22 +215,43 @@ impl Juego {
         Err(format!("No pude leer los textos del juego: {ultimo}"))
     }
 
+    /// El Scripts de XP/VX/Ace dentro de `carpeta`.
+    fn guion(&self, carpeta: &Path) -> Option<PathBuf> {
+        let n = match self.motor {
+            EngineType::VXAce => "Scripts.rvdata2",
+            EngineType::VX => "Scripts.rvdata",
+            EngineType::XP => "Scripts.rxdata",
+            _ => return None,
+        };
+        existe_sin_mayus(carpeta, n)
+    }
+
     /// Todos los textos traducibles (con repetidos), en el orden de los archivos.
+    #[allow(dead_code)] // lo usa el celular
     pub fn textos(&self, origen: &str) -> Result<Vec<String>, String> {
+        Ok(self.lineas(origen)?.into_iter().map(|l| l.texto).collect())
+    }
+
+    /// Los textos con su contexto (quién habla, qué es), para el glosario y la pantalla.
+    pub fn lineas(&self, origen: &str) -> Result<Vec<Linea>, String> {
         let (dir, _) = self.sacar(origen)?;
         let mut v = Vec::new();
         for txt in txts(&dir)? {
             let c = fs::read_to_string(&txt).map_err(|e| e.to_string())?;
-            for l in c.lines() {
-                if let Some(src) = fuente_de(l) {
-                    let t = src.replace(SALTO, "\n");
-                    if super::rpgmaker::traducible(&t) {
-                        v.push(t);
-                    }
-                }
-            }
+            let nombre = txt.file_stem().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+            lineas_de(&nombre, &c, &mut v);
         }
         let _ = fs::remove_dir_all(&dir);
+        if let Some(p) = self.guion(&self.fuente()) {
+            match fs::read(&p).ok().and_then(|b| guiones::textos(&b)) {
+                Some(t) => v.extend(t.into_iter().map(|t| {
+                    let mut l = linea("Scripts", String::new(), t);
+                    l.seccion = "Guiones";
+                    l
+                })),
+                None => super::consola("⚠ No entiendo el archivo de guiones: los menús escritos ahí se quedan como están."),
+            }
+        }
         Ok(v)
     }
 
@@ -302,6 +325,19 @@ impl Juego {
             }
         }
         let _ = fs::remove_dir_all(&dir);
+        // Los menús de los guiones: siempre desde el original. Si algo no encaja, no se toca.
+        if let (Some(de), Some(a)) = (self.guion(&self.fuente()), self.guion(&self.data)) {
+            let original = fs::read(&de).map_err(|e| e.to_string())?;
+            match guiones::traducir(&original, buscar) {
+                Ok((nuevo, n)) => {
+                    if fs::read(&a).ok().as_ref() != Some(&nuevo) {
+                        super::escribir_seguro(&a, nuevo).map_err(|e| e.to_string())?;
+                    }
+                    puestos += n;
+                }
+                Err(e) => super::consola(format!("⚠ Los menús escritos en los guiones se quedan como están: {e}.")),
+            }
+        }
         Ok((puestos, aviso))
     }
 
@@ -344,6 +380,62 @@ impl Juego {
             }
         }
         Ok(())
+    }
+}
+
+fn linea(archivo: &str, puntero: String, texto: String) -> Linea {
+    Linea { archivo: archivo.into(), puntero, texto, resto: Vec::new(), ancho: 0, hablante: None, cara: None, trozo: None, seccion: "" }
+}
+
+/// Las líneas de un .txt de rvpacker, puestas como las de MV/MZ para que sirvan las mismas pistas.
+fn lineas_de(txt: &str, contenido: &str, v: &mut Vec<Linea>) {
+    let (archivo, seccion) = match txt {
+        "actors" => ("Actors.json", "Objetos y habilidades"),
+        "classes" => ("Classes.json", "Objetos y habilidades"),
+        "items" => ("Items.json", "Objetos y habilidades"),
+        "weapons" => ("Weapons.json", "Objetos y habilidades"),
+        "armors" => ("Armors.json", "Objetos y habilidades"),
+        "skills" => ("Skills.json", "Objetos y habilidades"),
+        "states" => ("States.json", "Objetos y habilidades"),
+        "enemies" => ("Enemies.json", "Objetos y habilidades"),
+        "system" => ("System.json", "Menús"),
+        "maps" => ("Map.json", "Diálogos"),
+        "commonevents" => ("CommonEvents.json", "Diálogos"),
+        "troops" => ("Troops.json", "Diálogos"),
+        _ => ("", "Otros"),
+    };
+    let (mut id, mut nombre, mut n) = ("", "", 0usize);
+    for l in contenido.lines() {
+        if let Some((etiqueta, valor)) = l.strip_prefix(COMENTARIO).and_then(|x| x.split_once(SEP)) {
+            match etiqueta {
+                "ID" => (id, nombre) = (valor, ""),
+                "NAME" => nombre = valor,
+                _ => {}
+            }
+        }
+        let Some(src) = fuente_de(l) else { continue };
+        let t = src.replace(SALTO, "\n");
+        if !rpgmaker::traducible(&t) {
+            continue;
+        }
+        n += 1;
+        let mut x = if l.starts_with(NOMBRE_VISIBLE) {
+            linea(archivo, "/displayName".into(), t)
+        } else if seccion == "Diálogos" {
+            let mut x = linea(archivo, format!("/{id}/list/{n}/parameters/0"), t);
+            // «【Nombre】», «Nombre:» o «\n<Nombre>» en el primer renglón: es quien habla.
+            let primero = x.texto.lines().next().unwrap_or("");
+            x.hablante = rpgmaker::caja_nombre(primero)
+                .map(|c| c.0)
+                .or_else(|| rpgmaker::nombre_solo(primero).filter(|_| x.texto.contains('\n')))
+                .map(String::from);
+            x
+        } else {
+            let campo = if t == nombre { "name" } else { "description" };
+            linea(archivo, format!("/{id}/{campo}"), t)
+        };
+        x.seccion = seccion;
+        v.push(x);
     }
 }
 
@@ -438,6 +530,40 @@ mod pruebas {
     #[test]
     fn rm2k() {
         probar("RM2K", EngineType::RM2K, "en");
+    }
+
+    #[test]
+    fn glosario_y_quien_habla() {
+        let mut v = Vec::new();
+        lineas_de("actors", "<!>ID<#>1\n<!>NAME<#>Harold\nHarold<#>\nA brave knight.<#>\n", &mut v);
+        lineas_de("maps", "<!>ID<#>1\n【Alice】\\#Good morning to you.<#>\nFine, thank you.<#>\n", &mut v);
+        let p = super::super::pistas::DelJuego::de_lineas(&v, Path::new("/no/existe"));
+        assert_eq!(p.terminos, ["Harold", "Alice"]);
+        assert_eq!(p.contexto["A brave knight."], "character description");
+        assert_eq!(p.contexto["【Alice】\nGood morning to you."], "dialogue; speaker: Alice");
+        assert!(p.contexto["Fine, thank you."].contains("previous line"));
+    }
+
+    #[test]
+    fn guiones_se_aplican_y_se_deshacen() {
+        let raiz = std::env::temp_dir().join(format!("rex_guion_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&raiz);
+        let data = raiz.join("Data");
+        fs::create_dir_all(&data).unwrap();
+        fs::write(data.join("System.rvdata2"), b"x").unwrap();
+        let original = guiones::pruebas::armar(&[("Vocab", "module Vocab\n  Attack = \"Attack\"\nend\n")], true);
+        fs::write(data.join("Scripts.rvdata2"), &original).unwrap();
+        let j = detectar(&raiz).unwrap();
+        j.crear_respaldo().unwrap();
+        // Lo que hace aplicar: desde la copia al juego.
+        let de = j.guion(&j.fuente()).unwrap();
+        let (nuevo, n) = guiones::traducir(&fs::read(de).unwrap(), &|_| Some("Atacar".into())).unwrap();
+        assert_eq!(n, 1);
+        fs::write(j.guion(&j.data).unwrap(), &nuevo).unwrap();
+        assert_eq!(guiones::textos(&nuevo).unwrap(), ["Atacar"]);
+        j.deshacer().unwrap();
+        assert_eq!(fs::read(data.join("Scripts.rvdata2")).unwrap(), original);
+        let _ = fs::remove_dir_all(&raiz);
     }
 
     #[test]

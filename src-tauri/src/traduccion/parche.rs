@@ -1,7 +1,7 @@
 //! Parches de traducción para compartir (v0.41) — CAZU
 //! Junta lo que la traducción cambió en el juego (cada motor lo deja en un sitio) y se lo pasa a
 //! rex-parche-nucleo, que hace el .exe genérico o el .rexparche. También pone y quita parches de otros.
-use super::{ajuste, juego_de, memoria::Memoria, novelas, plugins_texto, reaplicar, respaldo_de, rpgviejo, ruta_huellas, ruta_memoria, textos_unicos, unity, wolf, Control, Juego};
+use super::{ajuste, godot, juego_de, memoria::Memoria, novelas, plugins_texto, reaplicar, respaldo_de, rpgviejo, ruta_huellas, ruta_memoria, textos_unicos, unity, wolf, Control, Juego};
 use rex_parche_nucleo::{contenedor, crear::{self, Cambio, Receta}, instalar, segura, Datos, Plugin};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashSet};
@@ -94,6 +94,7 @@ fn receta(j: &Juego, carpeta: &Path, tmp: &Path) -> R<(PathBuf, Receta)> {
             }
         }
         Juego::Unity(u) => { raiz = u.raiz.clone(); de_unity(&raiz, tmp, &mut r)?; }
+        Juego::Godot(g) => { raiz = g.raiz.clone(); r.cambios = g.para_parche(tmp)?; r.restos = vec![godot::TEXTOS.into()]; }
     }
     if let Some(p) = rex_parche_nucleo::empaquetado::original(&raiz) {
         r.paquete = Some(p);
@@ -200,6 +201,7 @@ fn motor(j: &Juego) -> String {
         Juego::RenPy(_) => "Ren'Py",
         Juego::Novela(n) => n.motor(),
         Juego::Wolf(_) => "Wolf RPG Editor",
+        Juego::Godot(g) => if g.version == 3 { "Godot 3" } else { "Godot 4" },
         Juego::Unity(u) => if u.il2cpp { "Unity (IL2CPP)" } else { "Unity (Mono)" },
     }.into()
 }

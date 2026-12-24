@@ -18,3 +18,7 @@ Fotos de los fondos (ui/fondos/), dominio público de la NASA salvo indicación:
   NASA, ESA and Allison Loll/Jeff Hester (Arizona State University). Acknowledgement: Davide De Martin (ESA/Hubble)
 - jupiter.jpg (Júpiter, misión Juno), https://science.nasa.gov/photojournal/jupiter-marble/ (PIA22946), CC BY, recortada y reducida:
   Enhanced image by Kevin M. Gill (CC-BY) based on images provided courtesy of NASA/JPL-Caltech/SwRI/MSSS
+
+Enigma Virtual Box: el lector de paquetes (rex-parche/nucleo/src/enigma.rs) sigue el formato
+documentado por evbunpack (https://github.com/mos9527/evbunpack), Apache License 2.0. Sus dos
+muestras de prueba están en rex-parche/nucleo/muestras/.

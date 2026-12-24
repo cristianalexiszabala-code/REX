@@ -50,10 +50,6 @@ func _ready():
 					idiomas.push_front(x)
 				else:
 					idiomas.append(x)
-	if OS.get_environment("REX_LEER") != "":
-		_leer_todo()
-		OS.kill(OS.get_process_id())
-		return
 	var antes = _json(base.plus_file("rex_textos.json"))
 	if antes is Dictionary:
 		for t in antes.get("textos", []):
@@ -62,6 +58,10 @@ func _ready():
 		for k in c:
 			if not claves.has(k):
 				claves[k] = c[k]
+	if OS.get_environment("REX_LEER") != "":
+		_leer_todo()
+		OS.kill(OS.get_process_id())
+		return
 	idioma.locale = destino
 	for o in textos:
 		_poner(o, textos[o])
@@ -235,7 +235,7 @@ func _falta(o):
 		cola.append(o)
 
 func _pedir(h, o):
-	if h.request("%s?from=%s&to=%s&text=%s" % [url, origen, destino, o.percent_encode()]) == OK:
+	if h.request(url + o.percent_encode()) == OK:
 		var r = yield(h, "request_completed")
 		if r[0] == HTTPRequest.RESULT_SUCCESS and r[1] == 200:
 			_llega(o, r[3].get_string_from_utf8(), true)
@@ -287,7 +287,13 @@ func _leer_todo():
 				if m != "":
 					claves[str(k)] = m
 					nuevos[m] = true
+	var hechos = 0
 	for r in rutas:
+		# Se va guardando: si un archivo raro cierra el juego, lo leído hasta ahí sirve.
+		hechos += 1
+		if hechos % 100 == 0:
+			sucio = true
+			_guardar()
 		match r.get_extension().to_lower():
 			"tscn", "scn":
 				_de_escena(ResourceLoader.load(r, "", true))

@@ -84,14 +84,14 @@ $("#refrescarOllama").onclick = comprobarOllama;
 const QUE_HACER = {
   "RPG Maker MZ": "Traducción de textos JSON y edición de guardados.", "RPG Maker MV": "Traducción de textos JSON y edición de guardados.",
   "AliceSoft": "Traducción integrada (Evenicle y su saga, Rance…), con acentos en la letra del juego.", "Unity": "Editor de guardados si el juego está soportado (ej. Price for Freedom).",
-  "Unity (IL2CPP)": "Editor de guardados si el juego está soportado (ej. Price for Freedom).", "Unity (Mono)": "Traducción en vivo con XUnity.AutoTranslator (más adelante).",
-  "Godot": "Traducción de textos .csv/.po/.translation y guardados (con GDRE Tools).",
+  "Unity (IL2CPP)": "Editor de guardados si el juego está soportado (ej. Price for Freedom).", "Unity (Mono)": "Traducción en vivo con XUnity.AutoTranslator, y editor de guardados si el juego está soportado.",
+  "Godot": "Traducción de menús y diálogos sin tocar el archivo del juego (Godot 3 y 4), y trucos en partidas.",
   "KiriKiri": "Novela visual: traducción de los guiones .ks de los .xp3 (va en un patchN.xp3 aparte; los cifrados aún no).",
   "Siglus": "Novela visual: traducción con msg-tool.", "Artemis": "Novela visual: traducción con msg-tool.",
   "BGI / Ethornell": "Novela visual: traducción con msg-tool.", "CatSystem2": "Novela visual: traducción con msg-tool.",
   "NScripter": "Novela visual: traducción del script nscript.", "Yu-Ris": "Novela visual: traducción con msg-tool.",
   "QLIE": "Novela visual: traducción con msg-tool.",
-  "Ren'Py": "Novela visual: traducción de diálogos, menús, botones y nombres sin tocar el original, y editor de guardados.", "TyranoScript": "Novela visual: traducción de los guiones .ks (carpeta, package.nw o app.asar).", "Wolf RPG": "Guardados con RPG Save Editor.",
+  "Ren'Py": "Novela visual: traducción de diálogos, menús, botones y nombres sin tocar el original, y editor de guardados.", "TyranoScript": "Novela visual: traducción de los guiones .ks (carpeta, package.nw o app.asar).", "Wolf RPG": "Traducción de mapas, eventos y base de datos (también 3.5), y guardados con RPG Save Editor.",
 };
 async function analizar(carpeta) {
   const r = $("#resMotores");
@@ -530,10 +530,13 @@ async function analizarTraduccion(instalar) {
     const fichaTr = JUEGOS.find(j => j.carpeta === trCarpeta)?.ficha;
     const pct = a.unicas ? Math.floor(a.ya_traducidas / a.unicas * 100) : 0;
     info.innerHTML = `<div class="chips"><span class="chip on">${esc(a.motor || "RPG Maker")}</span><span class="chip">${a.lineas.toLocaleString("es")} líneas</span><span class="chip">${a.unicas.toLocaleString("es")} textos únicos</span><span class="chip">${pct} % ya en memoria</span></div>`
+      + (a.partes?.length ? `<p class="ayuda" style="margin-top:6px">${a.partes.map(([n, c]) => `${n}: ${c.toLocaleString("es")}`).join(" · ")}</p>` : "")
+      + (a.saltados?.length ? `<details class="ayuda" style="margin-top:6px"><summary>No pude leer ${a.saltados.length} archivo(s). Ver</summary>${a.saltados.map(esc).join(", ")}</details>` : "")
       + (a.motor === "Ren'Py" ? `<p class="ayuda" style="margin-top:8px">Diálogos, opciones, botones y nombres. Los textos de pantallas que falten se anotan solos mientras juegas: vuelve a Analizar → Traducir → Aplicar.</p>` : "")
       + (a.motor === "Kirikiri" ? `<p class="ayuda" style="margin-top:8px">La traducción va en un parche aparte (patchN.xp3); los .xp3 del juego no se tocan.</p>` : "")
       + (a.motor === "AliceSoft" ? `<p class="ayuda" style="margin-top:8px">Se traducen los diálogos. Al aplicar, REX agrega á é í ó ú ñ ¿ ¡ a la letra del juego y guarda los originales en «REX_original».</p>` : "")
       + (a.motor === "Unity" ? `<p class="ayuda" style="margin-top:8px">REX puso BepInEx y XUnity en el juego: con REX abierto, lo que salga en pantalla se traduce en vivo. «Aplicar» lo deja traducido aunque REX esté cerrado; «Deshacer» quita todo.</p>` : "")
+      + (a.motor === "Godot" ? `<p class="ayuda" style="margin-top:8px">REX leyó los textos del juego sin cambiar sus archivos. Si al jugar sale algo más, se anota solo, y con REX abierto se traduce en el momento.</p>` : "")
       + (a.motor === "Wolf RPG" ? `<p class="ayuda" style="margin-top:8px">Se traducen mensajes, opciones, textos en pantalla y la base de datos (objetos, habilidades, menús). Lo que el juego usa como dato o nombre de archivo no se toca. Los originales quedan en «REX_original/wolf». En juegos Wolf viejos (antes de la 3.0) las tildes y la ñ salen sin tilde porque el juego no las puede mostrar.</p>` : "")
       + (fichaTr?.espanol ? `<p class="ayuda" style="margin-top:8px;color:var(--warn)">Según ${fichaTr.tienda === "gog" ? "GOG" : "Steam"}, este juego ya viene en español. Búscalo en sus opciones de idioma antes de gastar en traducirlo.</p>` : "")
       + (a.muestras.length ? `<p class="ayuda" style="margin-top:8px">Ejemplo: «${esc(a.muestras[0].slice(0, 90))}»</p>` : "");

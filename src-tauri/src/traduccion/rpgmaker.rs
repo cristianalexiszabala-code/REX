@@ -1,9 +1,30 @@
 //! Textos de RPG Maker MV y MZ (archivos JSON de la carpeta data).
 //! Saca cada texto con su "dirección" (puntero JSON) para poder volver a escribirlo.
 
+use super::literales::{self, Ficha};
+use regex::Regex;
 use serde_json::Value;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
+
+/// Solo una parte del texto de esa dirección se traduce.
+#[derive(Clone, Debug)]
+pub enum Trozo {
+    Rango {
+        ini: usize,
+        fin: usize,
+        /// Va entre estas comillas en un script: hay que escaparlo.
+        comilla: Option<char>,
+        /// La traducción no puede llevar saltos (etiqueta de una línea, comando de plugin).
+        una_linea: bool,
+        /// Si el juego compara este texto en algún sitio, no se traduce.
+        protegible: bool,
+    },
+    /// Un valor dentro de un JSON escrito como texto (argumentos de plugin de MZ).
+    Json(String),
+}
 
 #[allow(dead_code)]
 pub struct Linea {
@@ -18,28 +39,64 @@ pub struct Linea {
     pub hablante: Option<String>,
     /// Cuadro de mensaje (401): `Some(true)` si lleva cara, que quita sitio al texto.
     pub cara: Option<bool>,
+    pub trozo: Option<Trozo>,
+    /// Para contar qué se encontró: «Diálogos», «Menús»…
+    pub seccion: &'static str,
 }
 
-/// data/ (MZ) o www/data/ (MV), también si el juego está en una subcarpeta.
-pub fn carpeta_data(juego: &Path) -> Option<PathBuf> {
-    let mut bases = vec![juego.to_path_buf()];
-    if let Ok(rd) = fs::read_dir(juego) {
-        bases.extend(rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()));
+impl Linea {
+    fn nueva(archivo: &str, puntero: String, texto: String) -> Self {
+        Linea { archivo: archivo.into(), puntero, texto, resto: Vec::new(), ancho: 0, hablante: None, cara: None, trozo: None, seccion: "" }
     }
-    for b in bases {
-        for d in ["data", "www/data"] {
-            let p = b.join(d);
-            if p.join("System.json").is_file() {
-                return Some(p);
+}
+
+/// Orden en que se muestran las secciones.
+#[allow(dead_code)] // el celular no muestra el desglose
+pub const SECCIONES: [&str; 7] = ["Diálogos", "Opciones", "Objetos y habilidades", "Menús", "Plugins", "Guiones", "Otros"];
+
+/// No tienen datos del juego o son enormes: ni se buscan ahí.
+fn saltar_carpeta(n: &str) -> bool {
+    matches!(n, "node_modules" | "img" | "audio" | "save" | "locales" | "rex_original") || n.ends_with("_original_rex")
+}
+
+/// Las entradas de una carpeta: (nombre en minúsculas, ruta).
+fn dentro(p: &Path) -> Vec<(String, PathBuf)> {
+    fs::read_dir(p).into_iter().flatten().flatten().map(|e| (e.file_name().to_string_lossy().to_lowercase(), e.path())).collect()
+}
+
+fn hijo(p: &Path, nombre: &str) -> Option<PathBuf> {
+    dentro(p).into_iter().find(|(n, _)| n == nombre).map(|x| x.1)
+}
+
+/// data/ (MZ) o www/data/ (MV), también hasta tres subcarpetas más adentro (gana la más cercana).
+pub fn carpeta_data(juego: &Path) -> Option<PathBuf> {
+    let con_sistema = |p: PathBuf| hijo(&p, "system.json").is_some_and(|s| s.is_file()).then_some(p);
+    let mut nivel = vec![juego.to_path_buf()];
+    for hondo in 0..=3 {
+        let mut siguiente = Vec::new();
+        for b in &nivel {
+            let entradas = dentro(b);
+            let de = |n: &str| entradas.iter().find(|x| x.0 == n).map(|x| x.1.clone());
+            if let Some(d) = de("data").and_then(con_sistema) {
+                return Some(d);
+            }
+            if let Some(d) = de("www").and_then(|w| hijo(&w, "data")).and_then(con_sistema) {
+                return Some(d);
+            }
+            if hondo < 3 {
+                siguiente.extend(entradas.into_iter().filter(|(n, p)| !saltar_carpeta(n) && p.is_dir()).map(|x| x.1));
             }
         }
+        siguiente.sort();
+        nivel = siguiente;
     }
     None
 }
 
 /// ¿Vale la pena traducir? Tiene letras, no es solo una etiqueta y no parece código ni una ruta.
-/// Además, solo se leen campos que se ven en pantalla (nombres, descripciones, menús y diálogos):
-/// nunca notas, scripts (355/356), comandos de plugin, nombres de imágenes o sonidos.
+/// Además, solo se leen campos que se ven en pantalla (nombres, descripciones, menús y diálogos);
+/// de notas, scripts y comandos de plugin, solo las partes conocidas que se ven. Nunca nombres de
+/// imágenes o sonidos.
 pub fn traducible(s: &str) -> bool {
     let t = s.trim();
     let solo_etiqueta = t.starts_with('<') && t.ends_with('>') && !t.contains(' ');
@@ -54,6 +111,18 @@ static ARG_TEXTO: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|
 /// Texto que con seguridad es para leer: varias palabras, o escrito en japonés/chino/coreano.
 pub fn frase(s: &str) -> bool {
     traducible(s) && (s.trim().contains(' ') || s.chars().any(|c| ancha(c) && c.is_alphabetic()))
+}
+
+static SE_VE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)text|message|\bmsg|title|label|caption|desc|help|vocab|command ?name|menu ?name|display ?name|テキスト|メッセージ|表示名|表示名称|説明|タイトル|ヘルプ|用語|文言").unwrap()
+});
+static NO_SE_VE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)file|image|img|picture|font|symbol|switch|variable|sound|\bse\b|bgm|folder|path|script|code|eval|tag|\bkey|class|colou?r|align|position|style|size|width|height|speed|mode|type|plugin|ファイル|画像|フォント|シンボル|スイッチ|変数|タグ|色|揃え|位置|サイズ|幅|速度|スクリプト").unwrap()
+});
+
+/// ¿Este parámetro de plugin se ve en pantalla? (por el nombre y por lo que trae)
+pub(super) fn visible(clave: &str, s: &str) -> bool {
+    SE_VE.is_match(clave) && !NO_SE_VE.is_match(clave) && frase(s) && !s.contains(['{', '}', '=', '$', ';'])
 }
 
 /// Archivos de datos que ponen los plugins (Quests.json, Books.json…): solo campos con nombre
@@ -74,17 +143,193 @@ fn esc(p: &str) -> String {
 fn agregar(v: &mut Vec<Linea>, archivo: &str, puntero: String, valor: &Value) {
     if let Some(s) = valor.as_str() {
         if traducible(s) {
-            v.push(Linea {
-                archivo: archivo.into(),
-                puntero,
-                texto: s.into(),
-                resto: Vec::new(),
-                ancho: 0,
-                hablante: None,
-                cara: None,
-            });
+            v.push(Linea::nueva(archivo, puntero, s.into()));
         }
     }
+}
+
+/// Un trozo `ini..fin` de la cadena que hay en `puntero`.
+fn agregar_rango(v: &mut Vec<Linea>, archivo: &str, puntero: String, texto: &str, ini: usize, fin: usize, comilla: Option<char>, una_linea: bool, protegible: bool) {
+    if traducible(texto) {
+        let mut l = Linea::nueva(archivo, puntero, texto.into());
+        l.trozo = Some(Trozo::Rango { ini, fin, comilla, una_linea, protegible });
+        v.push(l);
+    }
+}
+
+// ---------- scripts (355/655 y 122) ----------
+
+/// Fin del paréntesis (o corchete) que se abre en `i`.
+fn pareja(f: &[Ficha], i: usize) -> Option<usize> {
+    let mut hondo = 0;
+    for (k, x) in f.iter().enumerate().skip(i) {
+        if x.es("(") || x.es("[") || x.es("{") {
+            hondo += 1;
+        } else if x.es(")") || x.es("]") || x.es("}") {
+            hondo -= 1;
+            if hondo == 0 {
+                return Some(k);
+            }
+        }
+    }
+    None
+}
+
+/// Textos de las llamadas conocidas: (ficha de la cadena, ¿protegible?).
+fn llamadas(f: &[Ficha]) -> Vec<(usize, bool)> {
+    let es = |k: usize, s: &str| f.get(k).is_some_and(|x| x.es(s));
+    let entera = |k: usize, fines: &[&str]| matches!(f.get(k), Some(Ficha::Cadena { valor: Some(_), .. })) && fines.iter().any(|s| es(k + 1, s));
+    let mut v = Vec::new();
+    for i in 0..f.len() {
+        if !es(i + 1, ".") {
+            continue;
+        }
+        if es(i, "$gameMessage") && es(i + 3, "(") {
+            if (es(i + 2, "add") || es(i + 2, "setSpeakerName")) && entera(i + 4, &[")", ","]) {
+                v.push((i + 4, false));
+            } else if es(i + 2, "setChoices") && es(i + 4, "[") {
+                let Some(fin) = pareja(f, i + 4) else { continue };
+                v.extend((i + 5..fin).filter(|&k| (es(k - 1, "[") || es(k - 1, ",")) && entera(k, &[",", "]"])).map(|k| (k, false)));
+            }
+        } else if es(i, "$gameActors") && es(i + 2, "actor") && es(i + 3, "(") {
+            let Some(p) = pareja(f, i + 3) else { continue };
+            if es(p + 1, ".") && ["setName", "setNickname", "setProfile"].iter().any(|m| es(p + 2, m)) && es(p + 3, "(") && entera(p + 4, &[")"]) {
+                v.push((p + 4, false));
+            }
+        } else if es(i, "$gameVariables") && es(i + 2, "setValue") && es(i + 3, "(") {
+            let mut hondo = 0;
+            for k in i + 4..f.len() {
+                if es(k, "(") || es(k, "[") {
+                    hondo += 1;
+                } else if es(k, ")") || es(k, "]") {
+                    hondo -= 1;
+                } else if es(k, ",") && hondo == 0 {
+                    if entera(k + 1, &[")"]) {
+                        v.push((k + 1, true));
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    v
+}
+
+/// Un script repartido en renglones (comandos 355 y 655): `renglones` = (puntero, código).
+fn script(v: &mut Vec<Linea>, archivo: &str, renglones: &[(String, String)]) {
+    let todo = renglones.iter().map(|r| r.1.as_str()).collect::<Vec<_>>().join("\n");
+    let Some(f) = literales::fichas(&todo, false) else { return };
+    for (k, protegible) in llamadas(&f) {
+        let Ficha::Cadena { ini, fin, comilla, valor: Some(t) } = &f[k] else { continue };
+        let mut base = 0;
+        for (puntero, r) in renglones {
+            if *ini >= base && *fin <= base + r.len() {
+                agregar_rango(v, archivo, puntero.clone(), t, ini - base, fin - base, Some(*comilla), false, protegible);
+                break;
+            }
+            base += r.len() + 1;
+        }
+    }
+}
+
+/// Operando «script» de cambiar variable (122) que es solo un texto.
+fn variable(v: &mut Vec<Linea>, archivo: &str, puntero: String, codigo: &str) {
+    let Some(f) = literales::fichas(codigo, false) else { return };
+    let solo = f.len() == 1 || (f.len() == 2 && f[1].es(";"));
+    if let Some(Ficha::Cadena { ini, fin, comilla, valor: Some(t) }) = f.first().filter(|_| solo) {
+        if frase(t) {
+            agregar_rango(v, archivo, puntero, t, *ini, *fin, Some(*comilla), false, true);
+        }
+    }
+}
+
+// ---------- comandos de plugin ----------
+
+/// Comandos de plugin de MV (356) que muestran texto: (nombre, ¿acaba en un número de tamaño?).
+const COMANDOS_MV: &[(&str, bool)] = &[("D_TEXT", true), ("GabText", false)];
+
+fn comando_mv(v: &mut Vec<Linea>, archivo: &str, puntero: String, s: &str) {
+    let Some((nombre, resto)) = s.split_once(' ') else { return };
+    let Some(&(_, numero)) = COMANDOS_MV.iter().find(|c| c.0 == nombre) else { return };
+    let mut texto = resto.trim();
+    if numero {
+        if let Some((antes, n)) = texto.rsplit_once(' ') {
+            if n.parse::<u32>().is_ok() {
+                texto = antes.trim_end();
+            }
+        }
+    }
+    let ini = nombre.len() + 1 + (resto.len() - resto.trim_start().len());
+    agregar_rango(v, archivo, puntero, texto, ini, ini + texto.len(), None, true, false);
+}
+
+/// Argumentos de un comando de MZ (357). Los que son listas o fichas vienen como JSON en un texto.
+fn argumento_mz(v: &mut Vec<Linea>, archivo: &str, puntero: String, clave: &str, val: &Value) {
+    let json = val.as_str().filter(|s| s.starts_with(['[', '{', '"'])).and_then(|s| serde_json::from_str::<Value>(s).ok());
+    match json {
+        Some(mut dentro) => {
+            rex_parche_nucleo::plugin::recorrer(&mut dentro, clave, "", &mut |k, ruta, s| {
+                if visible(k, s) {
+                    let mut l = Linea::nueva(archivo, puntero.clone(), s.into());
+                    l.trozo = Some(Trozo::Json(ruta.into()));
+                    v.push(l);
+                }
+                None
+            });
+        }
+        None if ARG_TEXTO.is_match(clave) => agregar(v, archivo, puntero, val),
+        None => {}
+    }
+}
+
+// ---------- notas ----------
+
+/// Etiquetas de nota cuyo contenido se ve en pantalla (plugins conocidos).
+static NOTAS: LazyLock<Vec<(Regex, bool)>> = LazyLock::new(|| {
+    let bloque = |t: &str| (Regex::new(&format!(r"(?is)<{t}>(.*?)</{t}>")).unwrap(), false);
+    vec![
+        bloque("Help Description"),
+        bloque("Extended Description"),
+        bloque("Description"),
+        (Regex::new(r"(?i)<(?:description|desc|SGDescription|SG説明):([^<>\n]*)>").unwrap(), true),
+    ]
+});
+
+fn nota(v: &mut Vec<Linea>, archivo: &str, puntero: String, valor: &Value) {
+    let Some(s) = valor.as_str() else { return };
+    for (re, una_linea) in NOTAS.iter() {
+        for c in re.captures_iter(s) {
+            let m = c.get(1).unwrap();
+            let t = m.as_str().trim();
+            let ini = m.start() + (m.as_str().len() - m.as_str().trim_start().len());
+            agregar_rango(v, archivo, puntero.clone(), t, ini, ini + t.len(), None, *una_linea, false);
+        }
+    }
+}
+
+// ---------- quién habla ----------
+
+/// `\n<Nombre>` (Yanfly y parecidos) al principio del cuadro.
+static CAJA_NOMBRE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^\\n[clrs]?<([^<>]*)>").unwrap());
+/// «【Nombre】» o «Nombre:» solos en el primer renglón.
+static NOMBRE_SOLO: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\s*(?:【([^【】]{1,24})】|([^:：。.!?！？\\]{1,20})[:：])\s*$").unwrap());
+
+fn es_nombre(n: &str) -> bool {
+    super::proteccion::CODIGOS.replace_all(n, "").chars().any(|c| c.is_alphabetic())
+}
+
+/// El nombre escrito solo en un renglón, si lo es.
+pub fn nombre_solo(r: &str) -> Option<&str> {
+    let c = NOMBRE_SOLO.captures(r)?;
+    Some(c.get(1).or_else(|| c.get(2))?.as_str().trim()).filter(|n| es_nombre(n))
+}
+
+/// El nombre de `\n<Nombre>` al principio: (nombre, dónde empieza, dónde acaba, dónde sigue el texto).
+pub fn caja_nombre(r: &str) -> Option<(&str, usize, usize, usize)> {
+    let c = CAJA_NOMBRE.captures(r)?;
+    let n = c.get(1)?;
+    Some((n.as_str(), n.start(), n.end(), c.get(0)?.end()))
 }
 
 /// Comandos de evento con texto: 401 (diálogo), 405 (texto que sube), 102 (opciones),
@@ -93,6 +338,8 @@ fn comandos(v: &mut Vec<Linea>, archivo: &str, base: &str, lista: &Value) {
     let mut hablante: Option<String> = None;
     let mut cara = false;
     for (i, c) in lista.as_array().into_iter().flatten().enumerate() {
+        let antes = v.len();
+        let mut seccion = "Otros";
         let p = &c["parameters"];
         let b = format!("{base}/{i}/parameters");
         let codigo = c["code"].as_i64();
@@ -110,30 +357,59 @@ fn comandos(v: &mut Vec<Linea>, archivo: &str, base: &str, lista: &Value) {
                     renglones.push((format!("{base}/{k}/parameters/0"), t));
                 }
                 let caja = (codigo == Some(401)).then_some(cara);
+                seccion = "Diálogos";
                 dialogo(v, archivo, renglones, hablante.clone(), caja);
             }
             Some(102) => {
+                seccion = "Opciones";
                 for (k, o) in p[0].as_array().into_iter().flatten().enumerate() {
                     agregar(v, archivo, format!("{b}/0/{k}"), o);
                 }
             }
-            Some(402) => agregar(v, archivo, format!("{b}/1"), &p[1]),
+            Some(402) => {
+                seccion = "Opciones";
+                agregar(v, archivo, format!("{b}/1"), &p[1]);
+            }
             // Cambiar nombre (320), apodo (324) y perfil (325) de un personaje.
             Some(320) | Some(324) | Some(325) => agregar(v, archivo, format!("{b}/1"), &p[1]),
+            Some(355) => {
+                seccion = "Guiones";
+                let renglones: Vec<(String, String)> = lista
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .enumerate()
+                    .skip(i)
+                    .take_while(|(k, c2)| *k == i || c2["code"] == 655)
+                    .map(|(k, c2)| (format!("{base}/{k}/parameters/0"), c2["parameters"][0].as_str().unwrap_or("").to_string()))
+                    .collect();
+                script(v, archivo, &renglones);
+            }
+            Some(122) if p[3] == 4 => {
+                seccion = "Guiones";
+                variable(v, archivo, format!("{b}/4"), p[4].as_str().unwrap_or(""));
+            }
+            Some(356) => {
+                seccion = "Plugins";
+                comando_mv(v, archivo, format!("{b}/0"), p[0].as_str().unwrap_or(""));
+            }
             // MZ: comando de plugin con argumentos de texto que se ven (texto, mensaje, título…).
             Some(357) => {
+                seccion = "Plugins";
                 for (k, val) in p[3].as_object().into_iter().flatten() {
-                    if ARG_TEXTO.is_match(k) {
-                        agregar(v, archivo, format!("{b}/3/{}", esc(k)), val);
-                    }
+                    argumento_mz(v, archivo, format!("{b}/3/{}", esc(k)), k, val);
                 }
             }
             Some(101) => {
+                seccion = "Diálogos";
                 cara = p[0].as_str().is_some_and(|s| !s.trim().is_empty());
                 hablante = p[4].as_str().map(str::trim).filter(|n| !n.is_empty()).map(String::from);
                 agregar(v, archivo, format!("{b}/4"), &p[4]);
             }
             _ => {}
+        }
+        for l in &mut v[antes..] {
+            l.seccion = seccion;
         }
     }
 }
@@ -221,7 +497,25 @@ fn unir(a: &str, b: &str) -> String {
 }
 
 /// Renglones de un cuadro de diálogo: las frases partidas en varios renglones se traducen juntas.
-fn dialogo(v: &mut Vec<Linea>, archivo: &str, renglones: Vec<(String, String)>, hablante: Option<String>, cara: Option<bool>) {
+fn dialogo(v: &mut Vec<Linea>, archivo: &str, mut renglones: Vec<(String, String)>, mut hablante: Option<String>, cara: Option<bool>) {
+    // El nombre en `\n<…>` es un texto aparte; el diálogo es lo que sigue.
+    let mut quitado = None;
+    if cara.is_some() {
+        let primero = renglones.first().map(|r| r.1.clone()).unwrap_or_default();
+        if let Some((n, ini, fin, sigue)) = caja_nombre(&primero) {
+            if es_nombre(n) {
+                agregar_rango(v, archivo, renglones[0].0.clone(), n, ini, fin, None, true, false);
+                if let Some(l) = v.last_mut().filter(|l| l.texto == n) {
+                    l.hablante = Some(n.into());
+                }
+                hablante = Some(n.into());
+            }
+            quitado = Some((sigue, primero.len()));
+            renglones[0].1 = primero[sigue..].to_string();
+        } else if let Some(n) = nombre_solo(&primero).filter(|_| renglones.len() > 1) {
+            hablante.get_or_insert_with(|| n.into());
+        }
+    }
     let ancho = renglones.iter().map(|(_, t)| ancho_visible(t)).max().unwrap_or(0);
     let mut i = 0;
     while i < renglones.len() {
@@ -234,15 +528,15 @@ fn dialogo(v: &mut Vec<Linea>, archivo: &str, renglones: Vec<(String, String)>, 
         }
         let texto = renglones[i..=j].iter().fold(String::new(), |a, (_, t)| unir(&a, t));
         if traducible(&texto) {
-            v.push(Linea {
-                archivo: archivo.into(),
-                puntero: renglones[i].0.clone(),
-                texto: if i == j { renglones[i].1.clone() } else { texto },
-                resto: renglones[i + 1..=j].iter().map(|(p, _)| p.clone()).collect(),
-                ancho,
-                hablante: hablante.clone(),
-                cara,
-            });
+            let mut l = Linea::nueva(archivo, renglones[i].0.clone(), if i == j { renglones[i].1.clone() } else { texto });
+            l.resto = renglones[i + 1..=j].iter().map(|(p, _)| p.clone()).collect();
+            l.ancho = ancho;
+            l.hablante = hablante.clone();
+            l.cara = cara;
+            if let Some((ini, fin)) = quitado.filter(|_| i == 0) {
+                l.trozo = Some(Trozo::Rango { ini, fin, comilla: None, una_linea: false, protegible: false });
+            }
+            v.push(l);
         }
         i = j + 1;
     }
@@ -333,6 +627,7 @@ pub fn extraer_archivo(nombre: &str, json: &Value) -> Vec<Linea> {
             for c in campos.iter() {
                 agregar(&mut v, nombre, format!("/{i}/{c}"), &obj[*c]);
             }
+            nota(&mut v, nombre, format!("/{i}/note"), &obj["note"]);
         }
     } else if nombre == "System.json" {
         agregar(&mut v, nombre, "/gameTitle".into(), &json["gameTitle"]);
@@ -388,41 +683,215 @@ pub fn extraer_archivo(nombre: &str, json: &Value) -> Vec<Linea> {
     } else if !matches!(nombre, "MapInfos.json" | "Animations.json" | "Tilesets.json") {
         datos_de_plugin(&mut v, nombre, "", "", json);
     }
+    let seccion = if CAMPOS_BD.iter().any(|(n, _)| *n == nombre) {
+        "Objetos y habilidades"
+    } else if nombre == "System.json" {
+        "Menús"
+    } else if nombre.starts_with("Map") || matches!(nombre, "CommonEvents.json" | "Troops.json") {
+        "Otros"
+    } else {
+        "Plugins"
+    };
+    for l in v.iter_mut().filter(|l| l.seccion.is_empty()) {
+        l.seccion = seccion;
+    }
     v
+}
+
+fn nombres_json(data: &Path) -> Result<Vec<String>, String> {
+    let mut v: Vec<String> = fs::read_dir(data)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".json") && n != "rex_respaldo.json")
+        .collect();
+    v.sort();
+    Ok(v)
+}
+
+fn leer_json(ruta: &Path) -> Result<Value, String> {
+    let t = fs::read_to_string(ruta).map_err(|e| e.to_string())?;
+    serde_json::from_str(t.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())
+}
+
+/// Textos que los scripts y las condiciones del juego comparan: traducirlos rompería el juego.
+/// Se reúnen una vez, de todos los mapas, eventos comunes y tropas.
+pub fn comparados(data: &Path) -> HashSet<String> {
+    fn listas(v: &Value, f: &mut dyn FnMut(&Vec<Value>)) {
+        match v {
+            Value::Array(a) => a.iter().for_each(|x| listas(x, f)),
+            Value::Object(o) => o.iter().for_each(|(k, x)| match x.as_array() {
+                Some(a) if k == "list" => f(a),
+                _ => listas(x, f),
+            }),
+            _ => {}
+        }
+    }
+    let mut v = HashSet::new();
+    for n in nombres_json(data).unwrap_or_default() {
+        if !(n.starts_with("Map") || n == "CommonEvents.json" || n == "Troops.json") {
+            continue;
+        }
+        let Ok(json) = leer_json(&data.join(&n)) else { continue };
+        listas(&json, &mut |lista| {
+            let mut guion = String::new();
+            let mirar = |codigo: &str, v: &mut HashSet<String>, todo: bool| {
+                let Some(f) = literales::fichas(codigo, false) else { return };
+                literales::comparados(&f, v);
+                // En una condición, cualquier texto cuenta como comparado.
+                if todo {
+                    v.extend(f.into_iter().filter_map(|x| match x {
+                        Ficha::Cadena { valor, .. } => valor,
+                        _ => None,
+                    }));
+                }
+            };
+            for c in lista {
+                let p = &c["parameters"];
+                let texto = |i: usize| p[i].as_str().unwrap_or("");
+                if c["code"] != 655 && !guion.is_empty() {
+                    mirar(&std::mem::take(&mut guion), &mut v, false);
+                }
+                match c["code"].as_i64() {
+                    Some(355 | 655) => {
+                        guion.push_str(texto(0));
+                        guion.push('\n');
+                    }
+                    Some(111) if p[0] == 12 => mirar(texto(1), &mut v, true),
+                    Some(122) if p[3] == 4 => mirar(texto(4), &mut v, false),
+                    _ => {}
+                }
+            }
+            if !guion.is_empty() {
+                mirar(&guion, &mut v, false);
+            }
+        });
+    }
+    v
+}
+
+fn protegida(l: &Linea, comparados: &HashSet<String>) -> bool {
+    matches!(l.trozo, Some(Trozo::Rango { protegible: true, .. })) && comparados.contains(&l.texto)
+}
+
+/// Archivos que ya se avisó que no se pueden leer (para decirlo una sola vez).
+static AVISADOS: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(Default::default);
+
+/// Todos los textos del juego y los archivos que no se pudieron leer.
+pub fn extraer_todo(data: &Path) -> Result<(Vec<Linea>, Vec<String>), String> {
+    let mut todo = Vec::new();
+    let mut saltados = Vec::new();
+    let mut leidos = 0;
+    let mut ultimo = String::new();
+    for n in nombres_json(data)? {
+        match leer_json(&data.join(&n)) {
+            Ok(json) => {
+                leidos += 1;
+                todo.extend(extraer_archivo(&n, &json));
+            }
+            Err(e) => {
+                ultimo = format!("{n}: {e}");
+                if AVISADOS.lock().unwrap().insert(data.join(&n)) {
+                    super::consola(format!("⚠ Me salté «{n}»: no es un JSON que se pueda leer."));
+                }
+                saltados.push(n);
+            }
+        }
+    }
+    if leidos == 0 && !saltados.is_empty() {
+        return Err(format!("No pude leer los datos del juego ({ultimo})"));
+    }
+    let comparados = comparados(data);
+    todo.retain(|l| !protegida(l, &comparados));
+    Ok((todo, saltados))
 }
 
 /// Todos los textos del juego.
 pub fn extraer(data: &Path) -> Result<Vec<Linea>, String> {
-    let mut todo = Vec::new();
-    let mut nombres: Vec<String> = fs::read_dir(data)
-        .map_err(|e| e.to_string())?
-        .flatten()
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| n.ends_with(".json"))
-        .collect();
-    nombres.sort();
-    for n in nombres {
-        let texto = fs::read_to_string(data.join(&n)).map_err(|e| format!("{n}: {e}"))?;
-        let json: Value = serde_json::from_str(texto.trim_start_matches('\u{feff}'))
-            .map_err(|e| format!("{n} no es JSON válido: {e}"))?;
-        todo.extend(extraer_archivo(&n, &json));
-    }
-    Ok(todo)
+    Ok(extraer_todo(data)?.0)
 }
 
-/// Escribe las traducciones en un archivo. `buscar` devuelve la traducción de un texto.
+/// Pone los cambios de una misma dirección. Devuelve cuántos.
+fn cambiar(valor: &mut Value, cambios: Vec<(Option<Trozo>, String)>) -> usize {
+    let mut n = 0;
+    let mut rangos = Vec::new();
+    let mut dentro: HashMap<String, String> = HashMap::new();
+    for (trozo, t) in cambios {
+        match trozo {
+            None => {
+                *valor = Value::String(t);
+                n += 1;
+            }
+            Some(Trozo::Rango { ini, fin, comilla, una_linea, .. }) => rangos.push((ini, fin, comilla, una_linea, t)),
+            Some(Trozo::Json(ruta)) => {
+                dentro.insert(ruta, t);
+            }
+        }
+    }
+    let Some(s) = valor.as_str() else { return n };
+    let mut s = s.to_string();
+    // De derecha a izquierda, para que los de antes no se muevan.
+    rangos.sort_by_key(|r| std::cmp::Reverse(r.0));
+    for (ini, fin, comilla, una_linea, mut t) in rangos {
+        if s.get(ini..fin).is_none() {
+            continue;
+        }
+        if una_linea {
+            t = t.replace('\r', "").replace('\n', " ");
+        }
+        if let Some(q) = comilla {
+            t = literales::escapar(&t, q, false);
+        }
+        // Un «>» nuevo cerraría antes de tiempo la etiqueta o la caja del nombre.
+        if una_linea && s[fin..].starts_with('>') && t.contains(['<', '>']) {
+            continue;
+        }
+        s.replace_range(ini..fin, &t);
+        n += 1;
+    }
+    if !dentro.is_empty() {
+        if let Ok(mut json) = serde_json::from_str::<Value>(&s) {
+            let mut puestos = 0;
+            rex_parche_nucleo::plugin::recorrer(&mut json, "", "", &mut |_, ruta, _| {
+                let t = dentro.get(ruta).cloned();
+                puestos += usize::from(t.is_some());
+                t
+            });
+            if puestos > 0 {
+                s = json.to_string();
+                n += puestos;
+            }
+        }
+    }
+    *valor = Value::String(s);
+    n
+}
+
+/// Escribe las traducciones en un archivo. `buscar` devuelve la traducción de un texto;
+/// `comparados` son los textos que no se pueden tocar (ver `comparados`).
 pub fn reescribir(
     ruta: &Path,
     nombre: &str,
+    comparados: &HashSet<String>,
     buscar: &dyn Fn(&str) -> Option<String>,
 ) -> Result<usize, String> {
-    let texto = fs::read_to_string(ruta).map_err(|e| e.to_string())?;
-    let mut json: Value =
-        serde_json::from_str(texto.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
+    // Un archivo que no se entiende (plugins con comentarios, vacíos…) se queda como está.
+    let Ok(mut json) = leer_json(ruta) else { return Ok(0) };
     let lineas = extraer_archivo(nombre, &json);
     let caja = caja(ruta.parent().unwrap_or(Path::new(".")));
-    let mut n = 0;
+    let mut cambios: Vec<(String, Vec<(Option<Trozo>, String)>)> = Vec::new();
+    let mut donde: HashMap<String, usize> = HashMap::new();
+    let mut anotar = |p: String, trozo: Option<Trozo>, t: String| {
+        let i = *donde.entry(p.clone()).or_insert_with(|| {
+            cambios.push((p, Vec::new()));
+            cambios.len() - 1
+        });
+        cambios[i].1.push((trozo, t));
+    };
     for l in lineas {
+        if protegida(&l, comparados) {
+            continue;
+        }
         if let Some(t) = buscar(&l.texto) {
             let cuantos = l.resto.len() + 1;
             let partes = match l.cara {
@@ -431,13 +900,16 @@ pub fn reescribir(
                 None if l.resto.is_empty() => vec![t],
                 None => repartir(&t, cuantos, l.ancho.clamp(30, 70)),
             };
-            let punteros = std::iter::once(&l.puntero).chain(&l.resto);
-            for (p, t) in punteros.zip(partes) {
-                if let Some(v) = json.pointer_mut(p) {
-                    *v = Value::String(t);
-                    n += 1;
-                }
+            let mut trozo = l.trozo;
+            for (p, t) in std::iter::once(l.puntero).chain(l.resto).zip(partes) {
+                anotar(p, trozo.take(), t);
             }
+        }
+    }
+    let mut n = 0;
+    for (p, c) in cambios {
+        if let Some(v) = json.pointer_mut(&p) {
+            n += cambiar(v, c);
         }
     }
     if n > 0 {
@@ -539,7 +1011,7 @@ mod pruebas {
         let ruta = dir.join("Map001.json");
         fs::write(&ruta, ev.to_string()).unwrap();
         let largo = "Hola, viajero. Hace mucho que nadie pasaba por este pueblo tan pequeño y olvidado.";
-        reescribir(&ruta, "Map001.json", &|_| Some(largo.into())).unwrap();
+        reescribir(&ruta, "Map001.json", &Default::default(), &|_| Some(largo.into())).unwrap();
         let v: Value = serde_json::from_str(&fs::read_to_string(&ruta).unwrap()).unwrap();
         let t = v.pointer("/events/1/pages/0/list/1/parameters/0").unwrap().as_str().unwrap();
         assert!(t.lines().count() == 2 && t.lines().all(|l| ancho_visible(l) <= 42), "{t}");
@@ -566,3 +1038,7 @@ mod pruebas {
         assert_eq!(extraer_archivo("Items.json", &items).len(), 2);
     }
 }
+
+#[cfg(test)]
+#[path = "rpgmaker_pruebas.rs"]
+mod mas;
