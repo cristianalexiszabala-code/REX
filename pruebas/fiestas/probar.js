@@ -14,15 +14,28 @@ const TABLA = [
   // Velitas: del país, por encima de la Navidad
   ['2026-12-06', 'CO', 'navidad'], ['2026-12-07', 'CO', 'velitas'], ['2026-12-08', 'CO', 'velitas'], ['2026-12-09', 'CO', 'navidad'], ['2026-12-07', 'XX', 'navidad'], ['2026-12-07', 'US', 'navidad'],
   // Carnaval: de sábado a martes antes de Ceniza
-  ...[['2026-02-13', ''], ['2026-02-14', 'barranquilla'], ['2026-02-17', 'barranquilla'], ['2026-02-18', ''], ['2027-02-05', ''], ['2027-02-06', 'barranquilla'], ['2027-02-09', 'barranquilla'], ['2027-02-10', ''], ['2028-02-26', 'barranquilla'], ['2028-02-29', 'barranquilla'], ['2028-03-01', '']].map(([f, q]) => [f, 'CO', q]),
+  ...[['2026-02-13', 'valentin'], ['2026-02-14', 'barranquilla'], ['2026-02-17', 'barranquilla'], ['2026-02-18', ''], ['2027-02-05', ''], ['2027-02-06', 'barranquilla'], ['2027-02-09', 'barranquilla'], ['2027-02-10', 'valentin'], ['2028-02-26', 'barranquilla'], ['2028-02-29', 'barranquilla'], ['2028-03-01', '']].map(([f, q]) => [f, 'CO', q]),
   // 20 de julio
   ...[2026, 2027, 2028].flatMap(a => [[`${a}-07-16`, 'CO', ''], [`${a}-07-17`, 'CO', 'indep-co'], [`${a}-07-20`, 'CO', 'indep-co'], [`${a}-07-21`, 'CO', '']]),
   // Amor y Amistad: tercer sábado de septiembre (19 en 2026, 18 en 2027, 16 en 2028)
   ...[['2026-09-13', ''], ['2026-09-14', 'amor-co'], ['2026-09-20', 'amor-co'], ['2026-09-21', ''], ['2027-09-12', ''], ['2027-09-13', 'amor-co'], ['2027-09-19', 'amor-co'], ['2027-09-20', ''], ['2028-09-10', ''], ['2028-09-11', 'amor-co'], ['2028-09-17', 'amor-co'], ['2028-09-18', '']].map(([f, q]) => [f, 'CO', q]),
   ['2026-09-19', 'XX', ''], ['2026-07-20', '', ''],
+  // Mundiales: para todos, con o sin país
+  ...['CO', 'XX', 'PE'].flatMap(p => [['2026-02-09', p, ''], ['2026-02-10', p, 'valentin'], ['2026-10-23', p, ''], ['2026-10-24', p, 'halloween'], ['2026-10-31', p, 'halloween'], ['2026-11-01', p, '']]),
+  ['2026-02-14', 'CO', 'barranquilla'], ['2026-02-14', 'VE', 'carnaval-ve'], ['2026-02-14', 'AR', 'valentin'],
+  // Estados Unidos (cuarto jueves de noviembre: 26 en 2026, 25 en 2027, 23 en 2028)
+  ...[2026, 2027, 2028].flatMap(a => [[`${a}-07-01`, 'US', 'indep-us'], [`${a}-07-04`, 'US', 'indep-us'], [`${a}-07-05`, 'US', ''], [`${a}-06-30`, 'US', '']]),
+  ...[['2026-11-22', ''], ['2026-11-23', 'gracias-us'], ['2026-11-29', 'gracias-us'], ['2026-11-30', ''], ['2027-11-22', 'gracias-us'], ['2027-11-28', 'gracias-us'], ['2027-11-29', ''], ['2028-11-20', 'gracias-us'], ['2028-11-26', 'gracias-us'], ['2028-11-27', '']].map(([f, q]) => [f, 'US', q]),
+  // Venezuela, Perú y Argentina
+  ...[2026, 2027, 2028].flatMap(a => [[`${a}-07-01`, 'VE', ''], [`${a}-07-02`, 'VE', 'indep-ve'], [`${a}-07-05`, 'VE', 'indep-ve'], [`${a}-07-06`, 'VE', ''],
+    [`${a}-06-19`, 'PE', ''], [`${a}-06-20`, 'PE', 'inti'], [`${a}-06-24`, 'PE', 'inti'], [`${a}-06-25`, 'PE', ''], [`${a}-07-24`, 'PE', ''], [`${a}-07-25`, 'PE', 'patrias-pe'], [`${a}-07-29`, 'PE', 'patrias-pe'], [`${a}-07-30`, 'PE', ''],
+    [`${a}-05-21`, 'AR', ''], [`${a}-05-22`, 'AR', 'mayo-ar'], [`${a}-05-25`, 'AR', 'mayo-ar'], [`${a}-05-26`, 'AR', ''], [`${a}-07-05`, 'AR', ''], [`${a}-07-06`, 'AR', 'indep-ar'], [`${a}-07-09`, 'AR', 'indep-ar'], [`${a}-07-10`, 'AR', '']]),
 ];
-const ACENTOS = { navidad: '#d62f33', anio: '#e2ac27', velitas: '#f0a020', barranquilla: '#ffcf00', 'indep-co': '#fcd116', 'amor-co': '#c2266a' };
-const DIAS = { anio: '2026-12-31', velitas: '2026-12-07', barranquilla: '2027-02-07', 'indep-co': '2027-07-19', 'amor-co': '2027-09-18' };
+const ACENTOS = { navidad: '#d62f33', anio: '#e2ac27', velitas: '#f0a020', barranquilla: '#ffcf00', 'indep-co': '#fcd116', 'amor-co': '#c2266a',
+  valentin: '#c81e4a', halloween: '#ff8a1f', 'indep-us': '#c1272d', 'gracias-us': '#e07b22', 'carnaval-ve': '#8a3ffc', 'indep-ve': '#ffcc00', inti: '#f2b01e', 'patrias-pe': '#c8102e', 'mayo-ar': '#74acdf' };
+const DIAS = { anio: '2026-12-31', velitas: '2026-12-07', barranquilla: '2027-02-07', 'indep-co': '2027-07-19', 'amor-co': '2027-09-18',
+  valentin: '2027-02-12', halloween: '2027-10-30', 'indep-us': '2027-07-04', 'gracias-us': '2027-11-25', 'carnaval-ve': '2027-02-07', 'indep-ve': '2027-07-03', inti: '2027-06-24', 'patrias-pe': '2027-07-28', 'mayo-ar': '2027-05-25', 'indep-ar': '2027-07-09' };
+const PAIS = { 'indep-us': 'US', 'gracias-us': 'US', 'carnaval-ve': 'VE', 'indep-ve': 'VE', inti: 'PE', 'patrias-pe': 'PE', 'mayo-ar': 'AR', 'indep-ar': 'AR' };
 
 const poner = (p, f, pais) => p.evaluate(([f, pais]) => { localStorage.setItem('rex.navidad.fecha', f); const q = window.RexPremios?.perfil?.(); if (q && pais !== undefined) q.pais = pais; window.RexNavidad.aplicar(); }, [f, pais]);
 const estado = p => p.evaluate(() => ({ id: window.RexFiestas.activa()?.id || '', rxn: document.body.classList.contains('rxn'), rxf: document.body.classList.contains('rxf'),
@@ -70,7 +83,7 @@ async function pc(nav) {
 
   // Cada fiesta: saludo, contraste, gorro, sin desborde, pausa
   for (const [id, f] of Object.entries(DIAS)) {
-    await poner(p, f, 'CO'); await ir(p, 'inicio');
+    await poner(p, f, PAIS[id] || 'CO'); await ir(p, 'inicio');
     const e = await estado(p); assert.strictEqual(e.id, id); assert(e.gorro && e.gorro !== 'papa', id + ' sin gorro: ' + e.gorro);
     assert(await p.evaluate(() => window.RexCompanero.dibujoGorro(window.RexCompanero.gorroActual()) !== null), id + ' el gorro no se dibuja');
     assert.strictEqual(await p.locator('#pag-inicio .rxf-saludo:visible').count(), 1, id + ' sin saludo');
@@ -112,13 +125,17 @@ async function pc(nav) {
   assert.strictEqual(await p.locator('.rxf-velo').count(), 1, 'más de una ventana'); await foto(p, 'pc-regalo-velitas');
   await p.locator('.rxf-botones button', { hasText: 'Ponérselo' }).click();
   assert.strictEqual((await estado(p)).gorro, 'vela'); assert.strictEqual(await p.locator('.rxf-regalo').count(), 0);
-  await p.waitForTimeout(900); await p.reload(); await p.waitForTimeout(2500); await p.keyboard.press('Escape'); await ir(p, 'inicio'); await poner(p, '2026-12-07', 'CO');
+  await p.waitForTimeout(900); await p.reload(); await p.waitForFunction(() => window.RexPremios?.estado()); await p.waitForTimeout(2500); await p.keyboard.press('Escape'); await ir(p, 'inicio'); await poner(p, '2026-12-07', 'CO');
   assert.strictEqual(await p.locator('.rxf-regalo').count(), 0, 'se cobra otra vez al recargar');
   // Año Nuevo: 31 dic y 1 ene son el mismo regalo; al año siguiente ya tiene las cosas y van huellas
   await poner(p, '2026-12-31', 'CO'); await p.evaluate(() => window.RexFiestas.cobrar());
   await poner(p, '2027-01-01', 'CO'); assert.strictEqual(await p.evaluate(() => window.RexFiestas.cobrar()), null, 'dos regalos de Año Nuevo');
   await poner(p, '2027-12-07', 'CO'); const otra = await p.evaluate(() => window.RexFiestas.cobrar());
   assert.deepStrictEqual([otra.objetos, otra.huellas], [[], 120]);
+  // Cada fiesta regala cosas que existen y se dibujan
+  await poner(p, '2027-09-18', 'CO'); await p.evaluate(() => window.RexCasita.cargar());
+  assert.deepStrictEqual(await p.evaluate(() => window.RexFiestas.FIESTAS.flatMap(f => f.regalo.objetos).filter(id => { const o = window.RexPremios.OBJETOS[id];
+    return !o || !(id.startsWith('g.') ? window.RexCompanero.dibujoGorro(id.slice(2)) : window.RexCasitaDibujos.dibujo(id, o.tipo, 3)); })), [], 'regalos sin dibujo');
   // Lo que falta dice en qué fiesta se regala y no cuenta para «Casa llena»
   assert(await p.evaluate(() => Object.values(window.RexPremios.OBJETOS).filter(o => o.fiesta).every(o => !o.caja)), 'un regalo sale de las cajas');
   await poner(p, '2027-09-18', 'CO'); await p.evaluate(() => window.RexFiestas.abrirRegalo()); await foto(p, 'pc-regalo-amor'); await p.keyboard.press('Escape');
@@ -129,7 +146,7 @@ async function pc(nav) {
   assert(await p.locator('[data-fila="fie.modo"]').isVisible() && await p.locator('[data-fila="fie.pais"]').isVisible(), 'Ajustes no encuentra Fiestas');
   await foto(p, 'pc-ajustes');
   await ir(p, 'inicio'); await p.setViewportSize({ width: 1024, height: 640 });
-  for (const f of Object.values(DIAS)) { await poner(p, f, 'CO'); assert.deepStrictEqual(await desborde(p), [false, false, false, false], f + ' a 1024x640'); }
+  for (const [id, f] of Object.entries(DIAS)) { await poner(p, f, PAIS[id] || 'CO'); assert.deepStrictEqual(await desborde(p), [false, false, false, false], f + ' a 1024x640'); }
   await foto(p, 'pc-1024');
   assert.deepStrictEqual(errores, [], 'errores en la consola (PC)');
 }

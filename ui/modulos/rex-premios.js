@@ -53,6 +53,16 @@
   fiesta("barranquilla", "g.marimonda:Marimonda", "mascara:Máscara de Carnaval", "pared");
   fiesta("indep-co", "g.vueltiao:Sombrero vueltiao", "bandera-co:Bandera de Colombia", "pared");
   fiesta("amor-co", "g.corazones:Diadema de corazones");
+  fiesta("valentin", "g.mono:Moño de corazón", "cojin:Cojín corazón", "piso");
+  fiesta("halloween", "g.bruja:Sombrero de bruja", "calabazota:Calabaza encendida", "piso");
+  fiesta("indep-us", "g.barras:Sombrero de barras y estrellas");
+  fiesta("gracias-us", "g.peregrino:Sombrero de peregrino");
+  fiesta("carnaval-ve", "g.antifaz:Antifaz con plumas");
+  fiesta("indep-ve", "g.llanero:Sombrero llanero");
+  fiesta("inti", "g.inca:Corona del Inca", "solinca:Sol inca", "pared");
+  fiesta("patrias-pe", "g.chullo:Chullo");
+  fiesta("mayo-ar", "g.galera:Galera con escarapela");
+  fiesta("indep-ar", "g.boina:Boina con escarapela");
 
   // Color especial para tu mascota: [nombre, oscuro, medio, claro]. Sale de los huevos.
   const BRILLOS = {
