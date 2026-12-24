@@ -10,6 +10,7 @@ pub mod rpgmaker;
 pub mod rpg_viejos;
 pub mod unity;
 pub mod otros;
+pub mod gtav;
 
 use rpgmaker::{Cambios, Estado};
 use serde::Serialize;
@@ -190,6 +191,7 @@ pub fn cheats_listar(carpeta: String) -> Result<ListaGuardados, String> {
                         .map(|x| x.0)
                         .unwrap_or(&n)
                         .replace('_', " ");
+                    let titulo = if p.es_gtav() { gtav::titulo(&e.path()).unwrap_or(titulo) } else { titulo };
                     Some(Guardado {
                         titulo,
                         copias: rpgmaker::ultima_copia(&dir, &n).is_some(),
@@ -409,6 +411,11 @@ fn perfil_de(carpeta: &str) -> Result<(std::path::PathBuf, perfiles::Perfil), St
     }
 }
 
+/// Carpeta del juego para el perfil: casi todos guardan dentro de ella; GTA V guarda en Documentos.
+fn carpeta_para<'a>(p: perfiles::Perfil, carpeta: &'a str, dir: &'a Path) -> Option<&'a Path> {
+    if p.es_gtav() { Some(Path::new(carpeta)) } else { dir.parent() }
+}
+
 /// Ficha del perfil de un juego concreto (Planet Lust, Price for Freedom…).
 pub fn cheats_ficha_sync(carpeta: String, archivo: String) -> Result<perfiles::Ficha, String> {
     if let Paquete::Unity(j) = paquete(&carpeta)? {
@@ -436,7 +443,7 @@ pub fn cheats_ficha_sync(carpeta: String, archivo: String) -> Result<perfiles::F
     }
     let (dir, p) = perfil_de(&carpeta)?;
     let ruta = ruta_guardado(&dir, &archivo)?;
-    perfiles::leer(p, &fs::read(&ruta).map_err(|e| e.to_string())?, dir.parent())
+    perfiles::leer(p, &fs::read(&ruta).map_err(|e| e.to_string())?, carpeta_para(p, &carpeta, &dir))
 }
 
 pub fn cheats_ficha_guardar_sync(
@@ -468,7 +475,7 @@ pub fn cheats_ficha_guardar_sync(
         let (dir, p) = perfil_de(&carpeta)?;
         let ruta = ruta_guardado(&dir, &archivo)?;
         let bytes = fs::read(&ruta).map_err(|e| e.to_string())?;
-        let (nuevo, hecho) = perfiles::aplicar(p, &bytes, &cambios, dir.parent())?;
+        let (nuevo, hecho) = perfiles::aplicar(p, &bytes, &cambios, carpeta_para(p, &carpeta, &dir))?;
         (dir, ruta, nuevo, hecho)
     };
     if hecho.is_empty() {
