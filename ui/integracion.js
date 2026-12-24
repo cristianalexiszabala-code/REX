@@ -109,6 +109,7 @@
   const enJuego = () => jugando.size > 0 || pantallaCompleta;
   const modoJuego = () => {
     const si = enJuego(), mj = window.RexAjustes?.v?.["rend.modoJuego"] || "pausar";
+    window.RexNavidad?.juego(si);
     if (mj !== "nada") fondo?.modoJuego?.(si, mj);
     // La mascota alcanza a despedirse antes de quedarse quieta.
     const falta = despedida - performance.now();

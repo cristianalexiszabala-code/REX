@@ -99,5 +99,6 @@ root.RexIdioma?.sumar("en", {
   "Cambias el archivo de tu partida, con copia por si acaso. Guarda en el juego, sal a la pantalla de título, cambia lo que quieras y carga la partida.": "Change your save file, with a backup just in case. Save in the game, go to the title screen, change what you want and load the save.",
   "También puedes pulsar 1 o 2. Puedes usar uno y después el otro.": "You can also press 1 or 2. You can use one and then the other.",
   "Todavía no cambiaste nada": "You haven't changed anything yet", "Puse lo que había antes ✓": "I put back what was there ✓",
+  "¡Feliz Navidad!": "Merry Christmas!", "¡Feliz Año Nuevo!": "Happy New Year!", "¡Felices fiestas!": "Happy holidays!", "Papá Noel": "Santa",
 });
 })(window);

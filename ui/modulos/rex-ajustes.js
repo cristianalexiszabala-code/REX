@@ -340,6 +340,7 @@ function aplicar(v, ctx) {
   }
   fpsContador(v['rend.verFps'] && f);
   root.RexColores?.aplicar(v);       // colores y esquinas de toda la app
+  root.RexNavidad?.aplicar(v);       // decoración de Navidad (sus colores van después)
   root.RexAjustesClasico?.aPref(v); // texto, densidad, avisos, portadas…
 }
 /* filtros de color para daltonismo (matrices de simulación/corrección suaves) */

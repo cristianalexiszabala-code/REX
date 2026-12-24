@@ -628,6 +628,7 @@ const MOVIL: &[(&str, &[u8])] = &[
     ("rex-fondos.js", include_bytes!("../movil/rex-fondos.js")),
     // Ajustes, idiomas y mascota del celular. Las dos últimas son copias de ui/modulos (lo comprueba una prueba).
     ("rex-movil-ajustes.js", include_bytes!("../movil/rex-movil-ajustes.js")),
+    ("rex-navidad.js", include_bytes!("../movil/rex-navidad.js")),
     ("rex-movil-idiomas.js", include_bytes!("../movil/rex-movil-idiomas.js")),
     ("rex-idioma.js", include_bytes!("../movil/rex-idioma.js")),
     ("rex-mascota.js", include_bytes!("../movil/rex-mascota.js")),
@@ -672,7 +673,7 @@ mod pruebas_ip {
         for (n, _) in MOVIL {
             assert!(leer(&format!("src-tauri/movil/{n}")) == leer(&format!("android/movil/{n}")), "distinto: movil/{n}");
         }
-        for n in ["rex-idioma.js", "rex-mascota.js"] {
+        for n in ["rex-idioma.js", "rex-mascota.js", "rex-navidad.js"] {
             assert!(leer(&format!("ui/modulos/{n}")) == leer(&format!("android/movil/{n}")), "distinto: ui/modulos/{n}");
         }
     }
