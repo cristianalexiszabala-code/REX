@@ -25,6 +25,36 @@ init 999 python:
     except NameError:
         _rex_cadena = str
 
+    # Para el corrector (F8, zzz_rex_traductor_f8.rpy): los originales vistos hace poco.
+    # deque: Ren'Py no los guarda en la partida ni los deshace al retroceder.
+    from collections import deque as _rex_cola
+    _REX_VISTOS = _rex_cola(maxlen=40)
+    _REX_VISTOS_PANTALLA = _rex_cola(maxlen=40)
+    _REX_F8_ABIERTO = _rex_cola()
+
+    # Ren'Py pasa por el filtro también las frases que aún no salen (las adelanta):
+    # solo cuenta la del paso que se está ejecutando.
+    def _rex_es_de_ahora(texto):
+        try:
+            nodo = _rex_game.script.lookup(_rex_game.context().current)
+        except Exception:
+            return True
+        if isinstance(nodo, _rex_ast.Say):
+            return nodo.what == texto
+        if isinstance(nodo, _rex_ast.Menu):
+            return any(i[0] == texto for i in nodo.items)
+        return True
+
+    def _rex_visto(cola, texto):
+        try:
+            if _REX_F8_ABIERTO or renpy.predicting() or (cola is _REX_VISTOS and not _rex_es_de_ahora(texto)):
+                return
+            if texto in cola:
+                cola.remove(texto)
+            cola.append(texto)
+        except Exception:
+            pass
+
     def _rex_ruta(nombre):
         return _rex_os.path.join(config.gamedir, nombre)
 
@@ -84,6 +114,7 @@ init 999 python:
             _rex_filtro_previo = config.say_menu_text_filter
 
             def _rex_filtro(texto):
+                _rex_visto(_REX_VISTOS, texto)
                 try:
                     texto = _REX_TR.get(texto, texto)
                 except Exception:
@@ -118,8 +149,13 @@ init 999 python:
             pass
 
     def _rex_reemplazar(texto):
+        # Con el corrector abierto se muestran los originales: no se traducen ni se anotan.
+        if _REX_F8_ABIERTO:
+            return texto
         try:
             nuevo = _REX_TR.get(texto)
+            if nuevo is not None:
+                _rex_visto(_REX_VISTOS_PANTALLA, texto)
             if nuevo is None:
                 _rex_anotar(texto)
             else:
