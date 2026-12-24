@@ -45,6 +45,7 @@ const A = [
   // fondo
   { k: 'fondo.id', c: 'fondo', t: 'fondos', e: 'Fondo', def: '' },
   { k: 'fondo.imagen', c: 'fondo', t: 'boton', e: 'Usar una imagen mía', d: 'Pon tu propia imagen como fondo, con paralaje suave.', txt: 'Elegir imagen…', accion: 'fondoImagen' },
+  { k: 'fondo.escritorio', c: 'fondo', t: 'boton', e: 'Ponerlo en el escritorio de Windows', d: 'Detrás de tus iconos, aunque cierres REX. Tú eliges cómo y por cuánto tiempo.', txt: 'Elegir cómo…', accion: 'fondoEscritorio' },
   { k: 'fondo.soloEste', c: 'fondo', t: 'interruptor', e: 'Ajustes solo para este fondo', d: 'Si está activo, los cambios de abajo se guardan solo para el fondo actual.', def: false },
   { k: 'fondo.velocidad', c: 'fondo', t: 'deslizador', e: 'Velocidad del movimiento', def: 100, min: 25, max: 200, paso: 5, u: '%' },
   { k: 'fondo.cursor', c: 'fondo', t: 'deslizador', e: 'Reacción al cursor', d: 'Cuánto sigue el fondo al ratón.', def: 100, min: 0, max: 150, paso: 5, u: '%', vis: 1 },
@@ -124,6 +125,7 @@ const A = [
   { k: 'at.paleta', c: 'atajos', t: 'tecla', e: 'Buscar comandos', def: 'Ctrl+K' },
   { k: 'at.modMenu', c: 'atajos', t: 'tecla', e: 'Abrir mod menu en el juego', def: 'Insert' },
   { k: 'at.ajustes', c: 'atajos', t: 'tecla', e: 'Abrir ajustes', def: 'Ctrl+,' },
+  { k: 'at.fondo', c: 'atajos', t: 'tecla', e: 'Ver solo el fondo', def: 'F9' },
   { k: 'at.perfil', c: 'atajos', t: 'tecla', e: 'Cambiar de perfil', def: 'Ctrl+Shift+P' },
   // datos
   { k: 'ini.preguntas', c: 'apariencia', t: 'boton', e: 'Preguntas del inicio', d: 'Mascota, 2D o pixel art, diseño, idioma de tus juegos y sonidos, de una vez.', txt: 'Hacer las preguntas', accion: 'preguntas' },
@@ -212,6 +214,7 @@ const A = [
   // acerca
   { k: 'ac.version', c: 'acerca', t: 'info', e: 'Versión', html: '<p class="rxa-nota" data-rxa-version></p>' },
   { k: 'ac.novedades', c: 'acerca', t: 'boton', e: 'Novedades de esta versión', txt: 'Ver novedades', accion: 'novedades' },
+  { k: 'ac.creditos', c: 'acerca', t: 'info', e: 'Fotos de los fondos', html: '<p class="rxa-nota" style="user-select:text">Cangrejo: NASA, ESA and Allison Loll/Jeff Hester (Arizona State University). Acknowledgement: Davide De Martin (ESA/Hubble) · CC BY 4.0 · reducida, color ajustado y animada.<br>Júpiter: Enhanced image by Kevin M. Gill (CC BY) based on images provided courtesy of NASA/JPL-Caltech/SwRI/MSSS · recortada, reducida y animada.<br>Montaña Mística: NASA, ESA, M. Livio and the Hubble 20th Anniversary Team (STScI) · animada.</p>' },
   { k: 'ac.problema', c: 'acerca', t: 'boton', e: 'Algo no funciona', d: 'Arma un informe para pedir ayuda, sin tu nombre ni claves. Lo ves antes y no se envía solo.', txt: 'Armar informe', accion: 'problema' }
 ];
 /* ---------- idiomas ---------- */
@@ -597,6 +600,7 @@ function montar(el, op) {
     if (n === 'exportar') { const b = new Blob([JSON.stringify({ rex: 'ajustes', version: 1, valores: v }, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'REX_ajustes.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast(U(L, 'exportados')); }
     if (n === 'importar') { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = async () => { try { const d = JSON.parse(await i.files[0].text()); if (d.rex !== 'ajustes') throw 0; v = Object.assign({}, DEF, d.valores); A.forEach(a => pintarValor(a.k)); poner('_import', 1); toast(U(L, 'importados')); } catch (e) { toast(U(L, 'noEsArchivo')); } }; i.click(); }
     if (n === 'restablecer') { if (btn.dataset.seguro !== '1') { btn.dataset.seguro = '1'; const t0 = btn.textContent; btn.textContent = U(L, 'seguro'); setTimeout(() => { btn.dataset.seguro = ''; btn.textContent = t0; }, 3500); return; } v = Object.assign({}, DEF, { porFondo: {} }); A.forEach(a => pintarValor(a.k)); poner('_todo', 1); btn.dataset.seguro = ''; toast(U(L, 'todoRestablecido')); }
+    if (n === 'fondoEscritorio') { cerrar(); return root.RexFondoEscritorio?.abrir(); }
     if (n === 'fondoImagen' && o.fondo && o.fondo.imagen) { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = async () => { await o.fondo.imagen(i.files[0]); v['fondo.id'] = 'imagen'; pintarValor('fondo.id'); poner('fondo.id', 'imagen'); }; i.click(); }
   }
   // Secciones que se quedaron sin ajustes visibles (PENDIENTES): fuera, también del menú lateral.

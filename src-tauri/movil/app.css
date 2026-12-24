@@ -47,6 +47,7 @@ h3 { margin: 18px 4px 8px; }
 .fila { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .fila > input, .fila > select { flex: 1 1 140px; }
 .ayuda, .nota, .sub { color: var(--muted); font-size: 13px; }
+.ayuda a { color: var(--accent2); }
 .chip { margin-left: auto; font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--panel2); color: var(--muted); max-width: 45vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip.ok::before { content: "●"; color: var(--ok); margin-right: 6px; }
 .chip.mal::before { content: "●"; color: var(--bad); margin-right: 6px; }

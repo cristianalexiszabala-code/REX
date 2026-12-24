@@ -10,7 +10,8 @@
     { pag: "biblioteca", icono: "🌎", t: "Traduce tus juegos", d: "Abre un juego y entra en Traducir. Funciona en tu PC sin internet o en la nube, y ves cada frase mientras se traduce. Los archivos originales quedan guardados." },
     { pag: "biblioteca", icono: "⚡", t: "Trucos y partidas", d: "En la página de cada juego puedes cambiar dinero, objetos o niveles de tus partidas. REX siempre hace una copia antes." },
     { pag: "biblioteca", icono: "🧩", t: "Mods y herramientas", d: "En la página de cada juego puedes poner mods, apagarlos y volver al original. En Herramientas ves por qué un juego no abre." },
-    { pag: "celular", icono: "📱", t: "Tus juegos en el celular", d: "Pasa juegos y partidas del PC al celular y del celular al PC, o juega en el celular lo que corre en tu PC.", boton: ["Conectar mi celular", () => root.RexTutorial?.abrir({ desde: "pc" })] },
+    { pag: "celular", icono: "📱", t: "Tus juegos en el celular", d: "Copia un juego del PC al celular o del celular al PC, o juega en el celular lo que corre en tu PC.", boton: ["Conectar mi celular", () => root.RexTutorial?.abrir({ desde: "pc" })] },
+    { pag: "celular", icono: "💾", t: "Tus partidas van contigo", d: "Las partidas pasan del PC al celular y del celular al PC, y sigues donde ibas. En la app del celular, toca el juego y elige «Partidas con el PC»." },
     { pag: "emuladores", icono: "🤖", t: "Android y consolas en tu PC", d: "Abre juegos de Android en el PC, o los que ya tienes en tu celular. Aquí también están los emuladores de consolas.", boton: ["Ver juegos de Android", () => root.ir("emuladores")] },
     { pag: "monitor", icono: "🚀", t: "Que tu PC rinda más", d: "Mira cuánto usa tu PC y déjalo listo para jugar con un botón. Todo se puede deshacer." },
     { pag: "sala", icono: "🎲", t: "¿No sabes qué jugar?", d: "La Sala elige por ti con una ruleta y tiene retos, un torneo de portadas y un diario de lo que juegas." },
@@ -65,6 +66,13 @@
     carta.onclick = e => { const a = e.target.closest("button")?.dataset.a; if (a === "x") cerrar(); else if (a === "ver") cerrar(PASOS[n].boton[1]); else if (a) mover(a === "sig" ? 1 : -1); };
     addEventListener("keydown", tecla, true); addEventListener("resize", ubicar); document.body.append(capa); pintar();
     for (const t of [400, 1200, 2500]) setTimeout(() => capa.isConnected && ubicar(), t); // la bienvenida aún mueve el menú al salir
+  }
+  // Inicio: que se sepa que las partidas pasan entre PC y celular (se puede quitar con ✕).
+  const ini = document.getElementById("iniPartidas");
+  if (ini && !localStorage.getItem("rex-ini-partidas")) {
+    ini.hidden = false;
+    ini.querySelector("[data-a=ver]").onclick = () => root.ir("celular");
+    ini.querySelector("[data-a=x]").onclick = () => { ini.hidden = true; localStorage.setItem("rex-ini-partidas", "1"); };
   }
   root.RexRecorrido = { abrir, PASOS };
   if (typeof COMANDOS !== "undefined") COMANDOS.push(["Tutorial de REX", abrir]);

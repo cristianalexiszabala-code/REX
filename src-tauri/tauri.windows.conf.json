@@ -1,7 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
+    "windows": { "nsis": { "installerHooks": "./instalador.nsh" } },
     "resources": { "../rex-consola/target/release/rex-consola.exe": "rex-consola.exe",
+                   "../rex-fondo/target/release/rex-fondo.exe": "rex-fondo.exe",
                    "../rex-parche/target/release/rex-parche.exe": "rex-parche.exe" }
   }
 }

@@ -20,6 +20,7 @@
 
   /* ================= en cada juego ================= */
   let actual = null; // id del juego pintado
+  let alMover = null; // se pidió «Mover» desde Espacio: al pintar ese juego, bajar hasta ahí
   function pintar(j) {
     const p = $("#pag-herramientas"); if (!j || !p) return;
     actual = j.id;
@@ -31,6 +32,8 @@
       + tarjeta("mover", "Mover a otro disco", "REX copia el juego, comprueba cada archivo y deja un enlace, así no se pierde nada de lo configurado.");
     doctor(j); ranuras(j); medidor(j); crono(j); japones(j); mover(j);
     (root.RexSala.extras || []).forEach(f => f(p, j));
+    if (alMover === j.id) setTimeout(() => $("#rh-mover")?.scrollIntoView({ block: "center" }), 350);
+    alMover = null;
   }
   const donde = (id, j) => actual === j.id ? $(`#rh-${id} .rh-c`) : null; // si ya se cambió de juego, no pintar encima
 
@@ -257,7 +260,7 @@
     c.onclick = e => {
       const o = e.target.closest("[data-o]"), a = e.target.closest("[data-a]"); if (o) { orden = o.dataset.o; espacio(); } if (!a) return;
       const j = juego(a.closest("[data-id]").dataset.id);
-      if (a.dataset.a === "abrir") inv("seguridad_mostrar", { carpeta: j.carpeta, ruta: "." }).catch(mal); else { root.abrirDetalle(j.id); root.RexLateral.abrirPestana("herramientas"); requestAnimationFrame(() => $("#rh-mover")?.scrollIntoView({ block: "center" })); }
+      if (a.dataset.a === "abrir") inv("seguridad_mostrar", { carpeta: j.carpeta, ruta: "." }).catch(mal); else { alMover = j.id; root.abrirDetalle(j.id); root.RexLateral.abrirPestana("herramientas"); }
     };
   }
   async function medirEspacio() {
@@ -280,7 +283,7 @@
     const color = getComputedStyle(document.body).getPropertyValue("--accent").trim() || "#a27bff";
     const vuelta = () => {
       if (!probando || !c.isConnected) return; requestAnimationFrame(vuelta);
-      if (!$("#pag-monitor").classList.contains("visible")) return;
+      if (!$("#pag-monitor").classList.contains("visible")) return $("[data-fin]", c).click(); // al salir de la página, el mando vuelve a mover REX
       const l = [...navigator.getGamepads()].filter(g => g?.connected), g = l.find(x => x.index === idx) || l.find(x => x.buttons.some(b => b.pressed)) || l[0], pad = $(".rh-pad", c);
       pad.hidden = !g; if (!g) return void ($("[data-n]", c).textContent = tr("Conecta el mando y pulsa cualquier botón."));
       idx = g.index; const nom = g.id.replace(/\s*\((?:STANDARD|Vendor).*$/i, "").trim() || "Mando"; if ($("[data-n]", c).textContent !== nom) $("[data-n]", c).textContent = nom;

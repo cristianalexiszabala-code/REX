@@ -1,0 +1,62 @@
+# Prueba el programa que pone los fondos de REX en el escritorio (rex-fondo) en los dos tipos de
+# escritorio de Windows: el clásico (Windows 10 / 11 23H2) y el nuevo (11 24H2 en adelante).
+# GitHub no tiene gráfica: se dibuja con Mesa (procesador), así que aquí solo valen la RAM y las fotos.
+# Firmado: CAZU
+name: Fondo del escritorio
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["rex-fondo/**", "pruebas/fondo/**", "ui/modulos/rex-fondos.js", ".github/workflows/fondo.yml"]
+  workflow_dispatch: {}
+
+concurrency:
+  group: fondo-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rex-fondo
+      - run: cargo test --locked
+        working-directory: rex-fondo
+      - run: cargo build --release --locked
+        working-directory: rex-fondo
+      - uses: msys2/setup-msys2@v2
+        id: msys
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-mesa
+      - name: Probar
+        shell: pwsh
+        run: |
+          $d = "$env:RUNNER_TEMP\exe"; New-Item -ItemType Directory $d | Out-Null
+          Copy-Item rex-fondo\target\release\rex-fondo.exe $d
+          Copy-Item "${{ steps.msys.outputs.msys2-location }}\mingw64\bin\*.dll" $d
+          $env:GALLIUM_DRIVER = 'llvmpipe'
+          node pruebas/fondo/configs.js "$env:RUNNER_TEMP\cfg"
+          ./pruebas/fondo/probar.ps1 "$d\rex-fondo.exe" "$env:RUNNER_TEMP\cfg" "$env:RUNNER_TEMP\sal"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fondo-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/sal/*.png
+            ${{ runner.temp }}/sal/informe.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rex-fondo-${{ matrix.os }}
+          path: rex-fondo/target/release/rex-fondo.exe

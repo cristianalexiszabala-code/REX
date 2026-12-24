@@ -276,17 +276,42 @@ mod linux_pc {
 }
 
 /// Valores anteriores, para deshacer.
+/// Fuera: None = REX no lo tocó. Dentro: None = el valor no existía (al deshacer se borra).
 #[derive(Serialize, Deserialize, Default)]
 struct Antes {
+    #[serde(default)]
+    v: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "tocado")]
     ventana: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "tocado")]
     dvr: Option<Option<String>>,
+}
+
+/// Sin esto, serde lee `null` como «no lo tocó» y deshacer no hacía nada.
+fn tocado<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<String>>, D::Error> {
+    Option::<String>::deserialize(d).map(Some)
+}
+
+fn leer_antes(b: &[u8]) -> Option<Antes> {
+    let mut a: Antes = serde_json::from_slice(b).ok()?;
+    // Hasta la v0.41 se escribían siempre los dos: `null` en «dvr» era «no lo tocó» (solo se apaga
+    // si estaba encendido) y en «ventana» solo es seguro que no existía si no hubo otro cambio.
+    if a.v < 2 {
+        if a.dvr == Some(None) {
+            a.dvr = None;
+        } else if a.ventana == Some(None) {
+            a.ventana = None;
+        }
+        a.v = 2;
+    }
+    Some(a)
 }
 
 #[tauri::command]
 pub async fn pc_optimizar(app: AppHandle, acciones: Vec<String>) -> Result<Vec<String>, String> {
     let pedidas: Vec<String> = acciones.iter().filter(|a| *a == "ventana" || *a == "dvr").cloned().collect();
     let ruta = antes_ruta(&app).ok_or("Sin carpeta de datos")?;
-    let mut antes: Antes = std::fs::read(&ruta).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let mut antes: Antes = std::fs::read(&ruta).ok().and_then(|b| leer_antes(&b)).unwrap_or_default();
     let mut hecho = Vec::new();
     for a in acciones {
         match a.as_str() {
@@ -321,6 +346,7 @@ pub async fn pc_optimizar(app: AppHandle, acciones: Vec<String>) -> Result<Vec<S
         }
     }
     if antes.ventana.is_some() || antes.dvr.is_some() {
+        antes.v = 2;
         let _ = std::fs::create_dir_all(ruta.parent().unwrap());
         std::fs::write(&ruta, serde_json::to_vec(&antes).unwrap()).map_err(|e| e.to_string())?;
     }
@@ -344,14 +370,14 @@ pub async fn pc_optimizar(app: AppHandle, acciones: Vec<String>) -> Result<Vec<S
 #[tauri::command(async)] // fuera del hilo de la ventana: leer disco o procesos no la congela
 pub fn pc_deshacer(app: AppHandle) -> Result<Vec<String>, String> {
     let ruta = antes_ruta(&app).ok_or("Sin carpeta de datos")?;
-    let antes: Antes = serde_json::from_slice(&std::fs::read(&ruta).map_err(|_| "No hay cambios que deshacer")?).map_err(|e| e.to_string())?;
+    let antes = leer_antes(&std::fs::read(&ruta).map_err(|_| "No hay cambios que deshacer")?).ok_or("No pude leer los ajustes guardados")?;
     let mut hecho = Vec::new();
     let volver = |clave: &str, valor: &str, tipo: &str, v: &Option<String>| match v {
         Some(x) => {
             let dato = if tipo == "REG_DWORD" { x.trim_start_matches("0x").parse::<u32>().map(|n| n.to_string()).unwrap_or_else(|_| u32::from_str_radix(x.trim_start_matches("0x"), 16).unwrap_or(0).to_string()) } else { x.clone() };
             reg_poner(clave, valor, tipo, &dato)
         }
-        None => reg_borrar(clave, valor),
+        None => reg_borrar(clave, valor) || reg_leer(clave, valor).is_none(),
     };
     if let Some(v) = &antes.ventana {
         if volver(DX, "DirectXUserGlobalSettings", "REG_SZ", v) {
@@ -362,6 +388,9 @@ pub fn pc_deshacer(app: AppHandle) -> Result<Vec<String>, String> {
         if volver(DVR, "GameDVR_Enabled", "REG_DWORD", v) {
             hecho.push("Grabación en segundo plano: como estaba".into());
         }
+    }
+    if hecho.len() < antes.ventana.is_some() as usize + antes.dvr.is_some() as usize {
+        return Err("Windows no me dejó devolver todos los ajustes. Guardé cómo estaban: prueba otra vez.".into());
     }
     let _ = std::fs::remove_file(&ruta);
     let mut acciones = Vec::new();
@@ -661,7 +690,9 @@ async fn bajar_optiscaler(app: &AppHandle) -> Result<(PathBuf, String), String> 
         return Err("El archivo de OptiScaler no es el que REX conoce (la huella no coincide); no lo instalo por seguridad.".into());
     }
     let _ = app.emit("optiscaler-descarga", AvanceOpti { hechos, total, fase: "descomprimiendo" });
-    let ok = comando("tar", &["-xf", &arch.to_string_lossy(), "-C", &dir.to_string_lossy()]).is_some();
+    // Dentro de REX: el tar de Windows 10 no abre .7z.
+    let (a, d) = (arch.clone(), dir.clone());
+    let ok = tauri::async_runtime::spawn_blocking(move || sevenz_rust2::decompress_file(&a, &d).is_ok()).await.unwrap_or(false);
     let _ = std::fs::remove_file(&arch);
     if !ok || !dir.join("OptiScaler.dll").exists() {
         let _ = std::fs::remove_dir_all(&dir);
@@ -867,6 +898,17 @@ mod pruebas {
         for g in gpus() { println!("GPU {} {} rtx={} {}/{} Hz", g.nombre, g.fabricante, g.rtx, g.hz_actual, g.hz_max); }
         println!("ventana={:?} dvr={:?} modo={:?}", reg_leer(DX, "DirectXUserGlobalSettings"), reg_leer(DVR, "GameDVR_Enabled"), reg_leer(BAR, "AutoGameModeEnabled"));
         println!("magpie={:?} lossless={:?}", buscar_magpie(), buscar_lossless());
+    }
+    #[test]
+    fn deshacer_recuerda_lo_que_no_existia() {
+        let nuevo = Antes { v: 2, ventana: Some(None), dvr: None };
+        let l = leer_antes(&serde_json::to_vec(&nuevo).unwrap()).unwrap();
+        assert_eq!((l.ventana, l.dvr), (Some(None), None));
+        // Archivos de versiones anteriores.
+        let l = leer_antes(br#"{"ventana":null,"dvr":null}"#).unwrap();
+        assert_eq!((l.ventana, l.dvr), (Some(None), None));
+        let l = leer_antes(br#"{"ventana":null,"dvr":"0x1"}"#).unwrap();
+        assert_eq!((l.ventana, l.dvr), (None, Some(Some("0x1".into()))));
     }
     #[test]
     fn detecta_api_y_reescaladores() {

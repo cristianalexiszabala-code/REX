@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-potencia-pendiente"
+description = "Enables the potencia_pendiente command without any pre-configured scope."
+commands.allow = ["potencia_pendiente"]
+
+[[permission]]
+identifier = "deny-potencia-pendiente"
+description = "Denies the potencia_pendiente command without any pre-configured scope."
+commands.deny = ["potencia_pendiente"]

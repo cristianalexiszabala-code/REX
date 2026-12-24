@@ -25,6 +25,7 @@ mod emuladores;
 mod limpieza;
 mod tiendas;
 mod escritorio;
+mod fondo_escritorio;
 mod monitor;
 mod motores;
 mod optimizar;
@@ -280,6 +281,7 @@ pub fn run() {
             optimizar::pc_analizar,
             potencia::potencia_revisar,
             potencia::potencia_volver_fabrica,
+            potencia::potencia_pendiente,
             optimizar::pc_optimizar,
             modo_juego::ram_liberar,
             modo_juego::apps_abiertas,
@@ -320,7 +322,11 @@ pub fn run() {
             cheats::avance::juego_avance,
             consola::consola_nucleos,
             consola::consola_bajar,
+            consola::consola_bios,
             consola::consola_jugar,
+            fondo_escritorio::fondo_escritorio_poner,
+            fondo_escritorio::fondo_escritorio_quitar,
+            fondo_escritorio::fondo_escritorio_estado,
             emuladores::emuladores_lista,
             emuladores::emulador_instalar,
             emuladores::emulador_jugar,

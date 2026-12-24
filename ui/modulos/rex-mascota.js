@@ -1034,7 +1034,7 @@
   border:2px solid var(--rex-mascota-burbuja-borde,var(--rex-acento,#8b5cf6));border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.35);
   opacity:0;transform:translate(-50%,-100%) scale(.85);transform-origin:50% 100%;transition:opacity .18s ease,transform .18s cubic-bezier(.3,1.6,.5,1);pointer-events:none;white-space:pre-line}
 .rexm-burbuja.rexm-ver{opacity:1;transform:translate(-50%,-100%) scale(1)}
-.rexm-burbuja::after{content:"";position:absolute;left:50%;bottom:-8px;margin-left:-6px;border:6px solid transparent;border-top-color:var(--rex-mascota-burbuja-borde,var(--rex-acento,#8b5cf6))}
+.rexm-burbuja::after{content:"";position:absolute;left:50%;bottom:-8px;margin-left:calc(var(--rexm-pico,0px) - 6px);border:6px solid transparent;border-top-color:var(--rex-mascota-burbuja-borde,var(--rex-acento,#8b5cf6))}
 .rexm-p{position:absolute;image-rendering:pixelated;pointer-events:none;animation:rexm-sube 1.3s ease-out forwards}
 .rexm-p.rexm-z{animation:rexm-zeta 2.2s ease-out forwards}
 .rexm-p.rexm-est{animation:rexm-orbita .9s linear forwards}
@@ -1165,7 +1165,7 @@
     decir(texto, ms = 3200) {
       if (!this.o.visible) return;
       this.burbuja.textContent = texto; this.burbuja.classList.add('rexm-ver');
-      this._posBurbuja(); clearTimeout(this._tb);
+      this._ladoBurbuja(); clearTimeout(this._tb);
       this._tb = setTimeout(() => this.burbuja.classList.remove('rexm-ver'), ms);
       this._emitir('decir', { texto });
     }
@@ -1774,8 +1774,23 @@
     corona() { const t = this._tope; return t ? { x: t.x / this.S.W, y: t.y / this.S.H, ang: t.ang } : t; }
     /** Filas vacías encima de la cabeza (las HD dejan aire para saltar). */
     _cima() { return this.S.hd ? this.S.caja[1] - 3 : 0; }
+    /** El globo sale encima; si ahí taparía un botón, se corre al lado que esté libre. */
+    _ladoBurbuja() {
+      const b = this.burbuja, an = b.offsetWidth, al = b.offsetHeight, tapa = () => {
+        const x = parseFloat(b.style.left) - an / 2, y = parseFloat(b.style.top) - al;
+        for (const fx of [0.05, 0.35, 0.65, 0.95]) for (const fy of [0.1, 0.5, 0.95]) {
+          const el = document.elementsFromPoint(x + an * fx, y + al * fy).find((e) => !this.capa.contains(e));
+          if (el && el.closest(NO_TAPAR)) return true;
+        }
+        return false;
+      };
+      const lado = an / 2 + this.cw * 0.35;
+      for (const dx of [0, lado, -lado, lado * 1.6, -lado * 1.6]) { this._dxB = dx; this._posBurbuja(); if (!tapa()) return; }
+      this._dxB = 0; this._posBurbuja();
+    }
     _posBurbuja() {
-      const bx = lim(this.x + this.cw / 2, 120, global.innerWidth - 120);
+      const cx = this.x + this.cw / 2, bx = lim(cx + (this._dxB || 0), 120, global.innerWidth - 120), m = this.burbuja.offsetWidth / 2 - 14;
+      this.burbuja.style.setProperty('--rexm-pico', lim(cx - bx, -m, m) + 'px');
       const by = Math.max(this.y + (2 + this._cima()) * this.u, 60);
       this.burbuja.style.left = bx + 'px'; this.burbuja.style.top = by + 'px';
     }

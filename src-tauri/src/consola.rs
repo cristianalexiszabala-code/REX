@@ -44,6 +44,14 @@ pub fn consola_nucleos(app: AppHandle) -> Result<Vec<Nucleo>, String> {
     }).collect())
 }
 
+/// Abre la carpeta donde van las BIOS del usuario.
+#[tauri::command]
+pub fn consola_bios(app: AppHandle) -> Result<(), String> {
+    let d = carpeta(&app, "bios")?;
+    let programa = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    std::process::Command::new(programa).arg(d).spawn().map(|_| ()).map_err(|e| format!("No pude abrir la carpeta: {e}"))
+}
+
 /// Baja un núcleo de la fuente oficial (unos MB) y lo descomprime con tar (viene en Windows 10/11).
 #[tauri::command]
 pub async fn consola_bajar(app: AppHandle, id: String) -> Result<(), String> {

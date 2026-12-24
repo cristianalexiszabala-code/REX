@@ -13,8 +13,8 @@
   header b { flex: 1; }
   header small { opacity: .6; font-size: 12px; }
   header button { background: none; border: 0; color: inherit; font-size: 18px; cursor: pointer; opacity: .7; }
-  main { flex: 1; overflow: auto; padding: 12px; display: grid; gap: 12px; align-content: start; }
-  section { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); border-radius: 12px; padding: 10px; display: grid; gap: 8px; }
+  main { flex: 1; overflow: auto; padding: 12px; display: grid; gap: 12px; align-content: start; grid-template-columns: minmax(0, 1fr); }
+  section { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); border-radius: 12px; padding: 10px; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
   h3 { margin: 0; font-size: 13px; opacity: .75; font-weight: 600; }
   .fila { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   input, select { font: inherit; color: inherit; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.15); border-radius: 9px; padding: 7px 9px; min-width: 0; }
@@ -23,10 +23,11 @@
   button.b:hover { background: rgba(255,255,255,.15); }
   button.p { background: linear-gradient(135deg, var(--a), var(--b)); color: #1a0f28; border: 0; }
   button:disabled { opacity: .45; cursor: default; }
-  .lista { display: grid; gap: 4px; max-height: 230px; overflow: auto; }
-  .res { display: grid; grid-template-columns: 1fr 80px auto auto; gap: 6px; align-items: center; font-variant-numeric: tabular-nums; }
+  .lista { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; max-height: 230px; overflow: auto; }
+  .res { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-variant-numeric: tabular-nums; }
   .res code { opacity: .6; font-size: 12px; }
-  .res input { width: 100%; }
+  .res > span:first-child { flex: 1 1 130px; min-width: 0; overflow-wrap: anywhere; }
+  .res input { flex: 0 1 90px; }
   .barra { height: 5px; border-radius: 5px; background: rgba(255,255,255,.1); overflow: hidden; }
   .barra i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--a), var(--b)); transition: width .2s; }
   .msg { font-size: 13px; opacity: .85; min-height: 1.2em; }

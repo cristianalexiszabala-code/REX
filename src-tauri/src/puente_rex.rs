@@ -217,7 +217,7 @@ async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String
         "traduccion_cancelar" => j(traduccion::traduccion_cancelar(app.state())),
 
         "modmenu_estado" => j(modmenu::modmenu_estado(a(&v, "carpeta")?)),
-        "monitor_visible" => j(monitor::monitor_visible(app.clone(), a(&v, "si")?)),
+        "monitor_visible" => j(monitor::visible_telefono(&app, a(&v, "si")?)),
         "streaming_estado" => j(streaming::estado().await),
         "streaming_revisar" => Ok(revisar_streaming().await),
         // Solo abren una ventana en el PC: allí el usuario decide y Windows pide sus permisos.
@@ -269,6 +269,7 @@ fn reenviar(app: &AppHandle, p: &Arc<Puente>) {
         "traduccion-progreso",
         "mem-avance",
         "mem-cerrado",
+        "juego-abierto",
         "juego-cerrado",
     ] {
         let p = p.clone();
