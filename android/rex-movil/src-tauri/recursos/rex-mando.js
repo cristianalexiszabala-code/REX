@@ -63,7 +63,7 @@ const MOTOR_PERFIL = m => /tyrano|renpy|novela|kirikiri/i.test(m || "") ? "Novel
 
 const LS = "rex.mando";
 const J = root.REX_JUEGO || {};
-let cfg = { perfiles: JSON.parse(JSON.stringify(PERFILES_BASE)), porJuego: {}, estilo: "", opacidad: .55, escala: 1, vibrar: true, aclarar: true, esconderFisico: true, zurdo: false };
+let cfg = { perfiles: JSON.parse(JSON.stringify(PERFILES_BASE)), porJuego: {}, estilo: "", opacidad: .55, escala: 1, vibrar: true, aclarar: true, esconderFisico: true, zurdo: false, cerrados: {} };
 try { const g = JSON.parse(localStorage.getItem(LS) || "null"); if (g) cfg = Object.assign(cfg, g, { perfiles: Object.assign({}, cfg.perfiles, g.perfiles || {}) }); } catch (e) {}
 // Lo elegido en Ajustes de la app, una sola vez por cambio (después manda lo que se toque aquí).
 try { const m = JSON.parse(new URLSearchParams(location.search).get("mando") || "null"); if (m && m.sello !== cfg.sello) { Object.assign(cfg, { escala: Math.max(.6, Math.min(1.6, +m.escala || 1)), vibrar: m.vibrar !== false, sello: m.sello }); localStorage.setItem(LS, JSON.stringify(cfg)); } } catch (e) {}
@@ -81,6 +81,7 @@ const CSS = `
   --c1:#a77bff;--c2:#3de1ff;--fondo:rgba(14,10,24,.42);--borde:rgba(255,255,255,.35);--texto:#fff;--brillo:0 0 14px var(--c1);--op:.55;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .rxmd.oculto .rxmd-c{opacity:0!important;pointer-events:none!important;transform:translate(-50%,-50%) scale(.8)}
+.rxmd.cerrado .rxmd-c,.rxmd.cerrado .rxmd-zona{display:none}
 .rxmd-c{position:absolute;pointer-events:auto;transform:translate(-50%,-50%);opacity:var(--op);transition:opacity .35s,transform .2s;touch-action:none;color:var(--texto)}
 .rxmd.quieto .rxmd-c{opacity:calc(var(--op) * .55)}
 .rxmd-c.on,.rxmd-c:active{opacity:calc(var(--op) + .3)!important}
@@ -186,11 +187,19 @@ function montar() {
     if (b.dataset.p === "menu") abrirMenu(); else if (b.dataset.p === "sig") siguiente(); else teclado(); });
   // Dentro del visor de REX (iframe) el botón ⋯ del visor ya tiene estas opciones.
   if (root.parent !== root && J.id) raiz.classList.add("en-visor");
-  aplicarEstilo(); dibujar(); vigilar();
+  aplicarEstilo(); aplicarCerrado(); dibujar(); vigilar();
 }
 // El juego cambia de tamaño su lienzo al cargar o al girar: si cambian las franjas, se recolocan los botones.
 function vigilarZona() { if (raiz && !editando && W() > H()) { const b = bandas(), f = b ? b.izq + "," + b.der : ""; if (f !== vigilarZona.firma) dibujar(); } }
 function aplicarEstilo() { raiz.dataset.estilo = cfg.estilo; raiz.style.setProperty("--op", cfg.opacidad); }
+// «Cerrar botones» dura: ningún toque los devuelve y se recuerda por juego.
+const cerrado = () => !!cfg.cerrados?.[clave];
+function aplicarCerrado() { raiz.classList.toggle("cerrado", cerrado() && !editando); }
+function cerrarBotones(si) {
+  if (cerrado() !== si) { cfg.cerrados = Object.assign({}, cfg.cerrados, { [clave]: si }); if (!si) delete cfg.cerrados[clave]; guardar(); }
+  if (si) soltarTodo(); else despierto();
+  aplicarCerrado();
+}
 const W = () => raiz.clientWidth, H = () => raiz.clientHeight;
 const escalaPantalla = () => Math.max(.7, Math.min(1.35, Math.min(W(), H()) / 400)) * cfg.escala;
 
@@ -212,6 +221,7 @@ function dibujar() {
   // Cada lado (izquierda / derecha) se mueve en grupo a su franja, encogido igual (hasta 60 %), sin que se pisen.
   const grupo = {};
   if (bd) perfil().forEach(c => {
+    if (c.oculto) return;
     const x = (cfg.zurdo ? 100 - c.x : c.x) * w / 100, a = c.t * sp * (c.forma === "pildora" ? 1.7 : 1), lado = x < w / 2 ? "izq" : "der";
     const g = grupo[lado] || (grupo[lado] = { min: Infinity, max: -Infinity });
     g.min = Math.min(g.min, x - a / 2); g.max = Math.max(g.max, x + a / 2);
@@ -222,6 +232,7 @@ function dibujar() {
     g.f = f; g.c = (g.min + g.max) / 2; g.dest = lado === "izq" ? franja / 2 : w - franja / 2;
   }
   perfil().forEach(c => {
+    if (c.oculto && !editando) return;
     let s = Math.round(c.t * sp), x = cfg.zurdo ? 100 - c.x : c.x;
     const k = c.forma === "pildora" ? 1.7 : 1, g = bd && grupo[x < 50 ? "izq" : "der"];
     if (g) { s = Math.round(s * g.f); x = (g.dest + (x * w / 100 - g.c) * g.f) / w * 100; }
@@ -345,7 +356,9 @@ function abrirMenu() {
   const pinta = () => {
     menuEl.innerHTML = `<h4>Configuración de botones</h4>
       <div class="fila">${Object.keys(cfg.perfiles).map(n => `<button data-perfil="${esc(n)}" aria-pressed="${n === nombrePerfil}">${esc(n)}</button>`).join("")}</div>
-      <div class="fila"><button class="si" data-m="editar">✎ Editar botones</button><button data-m="tec">⌨ Teclado</button><button data-m="ocultar">${raiz.classList.contains("oculto") ? "Mostrar" : "Esconder"}</button></div>
+      <div class="fila"><button class="si" data-m="editar">✎ Editar botones</button><button data-m="tec">⌨ Teclado</button><button data-m="cerrar">${cerrado() || raiz.classList.contains("oculto") ? "Mostrar botones" : "✖ Cerrar botones"}</button></div>
+      <h4>Botones que se ven</h4>
+      <div class="fila">${perfil().map(c => `<label><input type="checkbox" data-ver="${esc(c.id)}" ${c.oculto ? "" : "checked"}> ${esc(c.tipo === "cruceta" ? "Cruceta" : c.tipo === "palanca" ? "Palanca" : c.txt || c.k)}</label>`).join("")}</div>
       <h4>Estilo</h4>
       <div class="rxmd-estilos">${ESTILOS.map(([id, n]) => `<button data-est="${id}" aria-pressed="${id === cfg.estilo}" style="--m:${MUESTRA[id][0]};--mb:${MUESTRA[id][1]}"><i></i>${n}</button>`).join("")}</div>
       <label>Transparencia <input type="range" min="15" max="100" value="${Math.round(cfg.opacidad * 100)}" data-r="op"></label>
@@ -362,16 +375,20 @@ function abrirMenu() {
     const p = e.target.closest("[data-perfil]"), s = e.target.closest("[data-est]"), m = e.target.closest("[data-m]");
     if (p) { usarPerfil(p.dataset.perfil); pinta(); }
     else if (s) { cfg.estilo = s.dataset.est; aplicarEstilo(); guardar(); pinta(); }
-    else if (m) { cerrarMenu(); if (m.dataset.m === "editar") editar(); else if (m.dataset.m === "tec") teclado(); else { raiz.classList.toggle("oculto"); } }
+    else if (m) { cerrarMenu(); if (m.dataset.m === "editar") editar(); else if (m.dataset.m === "tec") teclado();
+      else if (cerrado() || raiz.classList.contains("oculto")) cerrarBotones(false);
+      else { cerrarBotones(true); aviso("Botones cerrados. Vuelven en ⋯ › Botones"); } }
   });
   menuEl.addEventListener("input", e => { const r = e.target.dataset.r; if (r === "op") { cfg.opacidad = e.target.value / 100; aplicarEstilo(); } if (r === "esc") { cfg.escala = e.target.value / 100; dibujar(); } guardar(); });
-  menuEl.addEventListener("change", e => { const k = e.target.dataset.c; if (k) { cfg[k] = e.target.checked; guardar(); if (k === "zurdo" || k === "flotante") dibujar(); despierto(); } });
+  menuEl.addEventListener("change", e => { const k = e.target.dataset.c, v = e.target.dataset.ver;
+    if (v) { const c = perfil().find(x => x.id === v); if (c) { if (e.target.checked) delete c.oculto; else c.oculto = true; guardar(); dibujar(); } }
+    if (k) { cfg[k] = e.target.checked; guardar(); if (k === "zurdo" || k === "flotante") dibujar(); despierto(); } });
 }
 
 /* ---------- editar ---------- */
 let barraEd, propEd;
 function editar() {
-  if (editando) return terminar(); editando = true; soltarTodo(); cerrarMenu(); raiz.classList.remove("oculto", "quieto"); raiz.classList.add("editando");
+  if (editando) return terminar(); cerrarBotones(false); editando = true; soltarTodo(); cerrarMenu(); raiz.classList.remove("oculto", "quieto"); raiz.classList.add("editando");
   dibujar(); // al editar se ven en su sitio real (sin meterlos en las franjas)
   // al editar se trabaja sobre una copia: "Cancelar" deja todo como estaba
   const copia = JSON.parse(JSON.stringify(perfil(), (k, v) => k === "_el" ? undefined : v));
@@ -488,11 +505,11 @@ function escribir(k, especial) {
 
 /* ---------- API ---------- */
 root.RexMando = {
-  mostrar() { montar(); raiz.classList.remove("oculto"); despierto(); }, ocultar() { montar(); raiz.classList.add("oculto"); },
+  mostrar() { montar(); cerrarBotones(false); }, ocultar() { montar(); raiz.classList.add("oculto"); },
   editar() { montar(); editar(); }, menu() { montar(); abrirMenu(); }, siguiente() { montar(); siguiente(); }, teclado(v) { montar(); teclado(v); }, perfil(n) { montar(); if (n) usarPerfil(n); return nombrePerfil; },
   perfiles: () => Object.keys(cfg.perfiles), estilo(id) { montar(); if (id) { cfg.estilo = id; aplicarEstilo(); guardar(); } return cfg.estilo; },
   exportar: () => JSON.stringify(cfg, (k, v) => k === "_el" ? undefined : v),
-  importar(j) { try { const o = typeof j === "string" ? JSON.parse(j) : j; Object.assign(cfg, o); guardar(); if (raiz) { aplicarEstilo(); dibujar(); } return true; } catch (e) { return false; } },
+  importar(j) { try { const o = typeof j === "string" ? JSON.parse(j) : j; Object.assign(cfg, o); guardar(); if (raiz) { aplicarEstilo(); aplicarCerrado(); dibujar(); } return true; } catch (e) { return false; } },
   ESTILOS, TECLAS, version: "1.2.0"
 };
 /* ---------- mando físico (Bluetooth/USB) ---------- */

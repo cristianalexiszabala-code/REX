@@ -428,7 +428,7 @@ async function jugarConMando(abrir = abrirMoonlight) {
   catch (e) { return aviso(String(e), true); }
   try { await inv("capa_abrir", { base: PC.base, llave: PC.llave, puerto: m.puerto, clave: m.clave, salida: m.salida }); }
   catch (e) { return aviso("No pude poner el mando: " + e, true); }
-  aviso(m.salida === "teclado" ? "🎮 Mando listo (el PC lo usa como teclado)" : "🎮 Mando listo");
+  aviso(m.salida === "teclado" ? "🎮 Mando listo (como teclado). Si no camina: ⚙ › WASD" : "🎮 Mando listo");
   abrir();
 }
 const abrirMoonlight = () => {
