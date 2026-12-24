@@ -264,7 +264,7 @@ pub fn ficha(archivo: &[u8], juego: &Path, nombre: &str) -> Result<Ficha, String
         perfil: nombre.into(),
         secciones: vec![Seccion {
             titulo: "💵 Dinero".into(),
-            explica: "Dinero de cada personaje en el modo historia. Cierra GTA V antes de guardar y luego carga esta misma partida desde «Cargar partida». Si el juego vuelve a mostrar el dinero de antes, apaga la copia en la nube de las partidas en el Launcher de Rockstar (o en Steam) y repite el cambio. GTA Online no se toca: ese dinero está en los servidores de Rockstar y cambiarlo es motivo de baneo.".into(),
+            explica: "🧪 Función nueva, sin probar aún con todas las versiones del juego: empieza por una partida que no te importe. Dinero de cada personaje en el modo historia. Cierra GTA V antes de guardar y luego carga esta misma partida desde «Cargar partida». Si el juego vuelve a mostrar el dinero de antes, apaga la copia en la nube de las partidas en el Launcher de Rockstar (o en Steam) y repite el cambio. GTA Online no se toca: ese dinero está en los servidores de Rockstar y cambiarlo es motivo de baneo.".into(),
             campos,
         }],
     })
