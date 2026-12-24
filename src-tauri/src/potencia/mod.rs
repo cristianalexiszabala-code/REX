@@ -218,16 +218,34 @@ fn revisar_amd(e: &Equipo) -> Vec<Extra> {
 /// «Volver a fábrica ahora»: abre el ayudante de administrador solo para deshacer lo que
 /// quedó puesto (overclock, servicios, energía) si REX o el PC se cerraron a mitad de partida.
 #[tauri::command]
-pub async fn potencia_volver_fabrica() -> Result<String, String> {
+pub async fn potencia_volver_fabrica(app: tauri::AppHandle) -> Result<String, String> {
     #[cfg(windows)]
     {
-        tauri::async_runtime::spawn_blocking(crate::admin::volver_fabrica)
-            .await
-            .map_err(|e| e.to_string())??;
+        if crate::acelerador::hay_juego_abierto() {
+            return Err("Hay un juego abierto: al cerrarlo, todo vuelve solo".into());
+        }
+        tauri::async_runtime::spawn_blocking(move || {
+            crate::acelerador::recuperar(&app); // Radeon y plan de energía (sin administrador)
+            crate::admin::volver_fabrica()
+        })
+        .await
+        .map_err(|e| e.to_string())??;
         Ok("Listo: la gráfica, la energía y los servicios quedaron como estaban antes de jugar.".into())
     }
     #[cfg(not(windows))]
-    Err("Esto solo existe en Windows".into())
+    {
+        let _ = app;
+        Err("Esto solo existe en Windows".into())
+    }
+}
+
+/// Quedaron ajustes de administrador de una partida que no terminó bien (apagón).
+#[tauri::command]
+pub async fn potencia_pendiente() -> bool {
+    #[cfg(windows)]
+    return !crate::acelerador::hay_juego_abierto() && crate::admin::pendiente();
+    #[cfg(not(windows))]
+    false
 }
 
 /// Núcleos rápidos con CPU sets (Windows 10+). Solo para el proceso del juego, sin admin.

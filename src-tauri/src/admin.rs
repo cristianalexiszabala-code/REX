@@ -73,7 +73,7 @@ fn w(s: &str) -> Vec<u16> {
 /// `fondo`: programas de segundo plano (exe de modo_juego::FONDO) que el usuario marcó para
 /// cerrar; vacío = ninguno. `forzar`: si no se cierran por las buenas, terminarlos.
 pub fn lanzar(pid: u32, fondo: &[String], forzar: bool, oc: bool) -> Result<(), String> {
-    if ACTIVO.swap(true, Ordering::SeqCst) {
+    if en_marcha() || ACTIVO.swap(true, Ordering::SeqCst) {
         return Err("el ayudante ya está trabajando para otro juego".into());
     }
     let r = abrir(pid, fondo, forzar, oc);
@@ -109,7 +109,7 @@ fn abrir(pid: u32, fondo: &[String], forzar: bool, oc: bool) -> Result<(), Strin
 
 /// v0.39: «Volver a fábrica ahora». Abre el ayudante solo para deshacer y espera a que acabe.
 pub fn volver_fabrica() -> Result<(), String> {
-    if ACTIVO.load(Ordering::SeqCst) {
+    if ACTIVO.load(Ordering::SeqCst) || en_marcha() {
         return Err("Hay un juego abierto en Extremo: al cerrarlo, todo vuelve solo".into());
     }
     let h = ejecutar("--rex-admin 0 volver -")?;
@@ -120,6 +120,26 @@ pub fn volver_fabrica() -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Marca con nombre que existe mientras vive un ayudante: así REX lo sabe aunque lo haya
+/// abierto un REX anterior (que se cerró con el juego en marcha).
+const MARCA: &str = r"Local\CAZU-REX-admin";
+fn en_marcha() -> bool {
+    use windows_sys::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
+    unsafe {
+        let h = OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, 0, w(MARCA).as_ptr());
+        if h.is_null() {
+            return GetLastError() == 5; // existe, pero es del administrador
+        }
+        CloseHandle(h);
+        true
+    }
+}
+
+/// Quedó algo sin devolver (el PC se apagó a mitad de partida) y ningún ayudante lo cuida.
+pub fn pendiente() -> bool {
+    !en_marcha() && cargar().is_some()
 }
 
 /// Abre REX.exe como ayudante con el aviso UAC y devuelve el proceso (como número).
@@ -229,6 +249,8 @@ fn trabajar(args: &[String]) -> Option<i32> {
         .get(2)
         .map(|t| t.split(',').filter_map(|i| crate::modo_juego::FONDO.get(i.parse::<usize>().ok()?).map(|f| f.0)).collect())
         .unwrap_or_default();
+    // Se suelta sola al terminar el ayudante.
+    unsafe { windows_sys::Win32::System::Threading::CreateMutexW(std::ptr::null(), 0, w(MARCA).as_ptr()) };
     volver(false); // restos de una vez anterior que no terminó bien (sin reabrir nada a destiempo)
     if acciones.contains(&"volver") {
         return Some(0); // «Volver a fábrica ahora»: solo deshacer
@@ -240,22 +262,17 @@ fn trabajar(args: &[String]) -> Option<i32> {
     }
     let mut antes = Antes::default();
     if acciones.contains(&"servicios") {
-        for s in SERVICIOS {
-            if corriendo(s) && sc(&["stop", s]).is_some() {
-                antes.servicios.push(s.to_string());
-            }
-        }
+        parar(SERVICIOS, &mut antes);
     }
     if acciones.contains(&"fondo") {
-        for s in SERVICIOS_FONDO {
-            if corriendo(s) && sc(&["stop", s]).is_some() {
-                antes.servicios.push(s.to_string());
-            }
-        }
+        parar(SERVICIOS_FONDO, &mut antes);
         antes.reabrir = cerrar_fondo(pid, &elegidos, acciones.contains(&"forzar"));
     }
     if acciones.contains(&"cpu") {
-        antes.cpu = cpu_a_tope();
+        // Lo de antes queda guardado ANTES de cambiarlo, por si el PC se apaga a mitad.
+        antes.cpu = cpu_actual();
+        guardar(&antes);
+        cpu_a_tope(&antes);
     }
     let mut informe = Vec::new();
     // v0.39: overclock suave solo si el usuario lo marcó y el equipo cumple (torre o enchufado).
@@ -336,6 +353,19 @@ fn trabajar(args: &[String]) -> Option<i32> {
     Some(0)
 }
 
+/// Pausa los servicios que estén encendidos y anota cada uno antes de tocarlo.
+fn parar(lista: &[&str], antes: &mut Antes) {
+    for s in lista {
+        if corriendo(s) {
+            antes.servicios.push(s.to_string());
+            guardar(antes);
+            if sc(&["stop", s]).is_none() {
+                antes.servicios.pop();
+            }
+        }
+    }
+}
+
 /// Vuelve a iniciar los servicios que se pausaron y borra lo guardado. Con `reabrir`, abre
 /// otra vez los programas de segundo plano que se cerraron.
 fn volver(reabrir: bool) {
@@ -356,7 +386,12 @@ fn volver(reabrir: bool) {
                 poner_cpu(plan, sub, alias, *ac, *dc);
             }
         }
-        let _ = powercfg(&["/setactive", plan]);
+        // Para que Windows lea los valores hay que activar otra vez el plan, pero solo si sigue
+        // siendo el activo: REX ya pudo volver a tu plan de siempre, y esto lo dejaba para
+        // siempre en «Alto rendimiento».
+        if plan_activo().as_deref() == Some(plan) {
+            let _ = powercfg(&["/setactive", plan]);
+        }
     }
     if reabrir {
         for exe in &antes.reabrir {
@@ -445,20 +480,28 @@ fn ajuste(clave: &str) -> Option<&'static (&'static str, &'static str, u32)> {
     let (sub, alias) = clave.split_once('/').unwrap_or(("SUB_PROCESSOR", clave));
     CPU.iter().find(|(s, a, _)| *s == sub && *a == alias)
 }
-/// Pone los ajustes de energía a tope en el plan activo y devuelve lo de antes.
-fn cpu_a_tope() -> Option<(String, Vec<(String, u32, u32)>)> {
+fn plan_activo() -> Option<String> {
     let texto = powercfg(&["/getactivescheme"])?;
-    let plan = texto.split_whitespace().find(|p| p.len() == 36 && p.matches('-').count() == 4)?.to_string();
-    let mut hecho = Vec::new();
-    for (sub, a, v) in CPU {
-        if let Some((ac, dc)) = valor_cpu(&plan, sub, a) {
-            if poner_cpu(&plan, sub, a, *v, *v) {
-                hecho.push((format!("{sub}/{a}"), ac, dc));
-            }
+    texto.split_whitespace().find(|p| p.len() == 36 && p.matches('-').count() == 4).map(String::from)
+}
+/// El plan activo y lo que vale ahora cada ajuste de energía de la lista.
+fn cpu_actual() -> Option<(String, Vec<(String, u32, u32)>)> {
+    let plan = plan_activo()?;
+    let v: Vec<_> = CPU
+        .iter()
+        .filter_map(|(sub, a, _)| valor_cpu(&plan, sub, a).map(|(ac, dc)| (format!("{sub}/{a}"), ac, dc)))
+        .collect();
+    (!v.is_empty()).then_some((plan, v))
+}
+/// Pone a tope los ajustes que se pudieron leer.
+fn cpu_a_tope(antes: &Antes) {
+    let Some((plan, ajustes)) = &antes.cpu else { return };
+    for (clave, _, _) in ajustes {
+        if let Some((sub, a, v)) = ajuste(clave) {
+            poner_cpu(plan, sub, a, *v, *v);
         }
     }
-    let _ = powercfg(&["/setactive", &plan]); // aplica los valores nuevos
-    (!hecho.is_empty()).then_some((plan, hecho))
+    let _ = powercfg(&["/setactive", plan]); // aplica los valores nuevos
 }
 
 fn sc(args: &[&str]) -> Option<String> {
