@@ -530,6 +530,8 @@ async function analizarTraduccion(instalar) {
     const fichaTr = JUEGOS.find(j => j.carpeta === trCarpeta)?.ficha;
     const pct = a.unicas ? Math.floor(a.ya_traducidas / a.unicas * 100) : 0;
     info.innerHTML = `<div class="chips"><span class="chip on">${esc(a.motor || "RPG Maker")}</span><span class="chip">${a.lineas.toLocaleString("es")} líneas</span><span class="chip">${a.unicas.toLocaleString("es")} textos únicos</span><span class="chip">${pct} % ya en memoria</span></div>`
+      + (a.partes?.length ? `<p class="ayuda" style="margin-top:6px">${a.partes.map(([n, c]) => `${n}: ${c.toLocaleString("es")}`).join(" · ")}</p>` : "")
+      + (a.saltados?.length ? `<details class="ayuda" style="margin-top:6px"><summary>No pude leer ${a.saltados.length} archivo(s). Ver</summary>${a.saltados.map(esc).join(", ")}</details>` : "")
       + (a.motor === "Ren'Py" ? `<p class="ayuda" style="margin-top:8px">Diálogos, opciones, botones y nombres. Los textos de pantallas que falten se anotan solos mientras juegas: vuelve a Analizar → Traducir → Aplicar.</p>` : "")
       + (a.motor === "Kirikiri" ? `<p class="ayuda" style="margin-top:8px">La traducción va en un parche aparte (patchN.xp3); los .xp3 del juego no se tocan.</p>` : "")
       + (a.motor === "AliceSoft" ? `<p class="ayuda" style="margin-top:8px">Se traducen los diálogos. Al aplicar, REX agrega á é í ó ú ñ ¿ ¡ a la letra del juego y guarda los originales en «REX_original».</p>` : "")

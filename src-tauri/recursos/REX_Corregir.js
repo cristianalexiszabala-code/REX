@@ -62,11 +62,14 @@
       var hasta = i + MAX_RENGLONES;
       if (hasta > renglones.length) hasta = renglones.length;
       var hallado = false;
+      // La caja de nombre (\n<Nombre>) no es parte de la frase: se aparta y se vuelve a poner.
+      var caja = /^\\n[clrs]?<([^<>]*)>/i.exec(renglones[i]), pre = caja ? caja[0] : "", nombre = caja ? caja[1] : "";
+      var primero = renglones[i].slice(pre.length);
       for (var j = hasta; j > i && !hallado; j--) {
-        var k = clave(renglones.slice(i, j).join(""));
-        if (k && propia(dic, k)) { salida.push({ valor: dic[k] }); i = j; hallado = true; }
+        var k = clave([primero].concat(renglones.slice(i + 1, j)).join(""));
+        if (k && propia(dic, k)) { salida.push({ valor: dic[k], pre: pre, nombre: nombre }); i = j; hallado = true; }
       }
-      if (!hallado) { salida.push({ renglon: renglones[i] }); i++; }
+      if (!hallado) { salida.push({ renglon: renglones[i], nombre: nombre }); i++; }
     }
     return salida;
   }
@@ -75,8 +78,10 @@
     try {
       var partes = segmentar(texto, vivo), hubo = false, v = [];
       for (var i = 0; i < partes.length; i++) {
-        if (partes[i].valor !== undefined) { hubo = true; v.push(partes[i].valor); }
-        else v.push(partes[i].renglon);
+        var p = partes[i], t = p.valor !== undefined ? (p.pre || "") + p.valor : p.renglon;
+        if (p.valor !== undefined) hubo = true;
+        if (p.nombre && propia(vivo, clave(p.nombre))) { t = t.replace("<" + p.nombre + ">", function () { return "<" + vivo[clave(p.nombre)] + ">"; }); hubo = true; }
+        v.push(t);
       }
       return hubo ? v.join("\n") : texto;
     } catch (e) { log(e); return texto; }
@@ -162,8 +167,10 @@
       if (!texto) return;
       var partes = segmentar(texto, st.mapa);
       for (var i = 0; i < partes.length && filas.length < MAX_FILAS; i++) {
-        var f = partes[i].valor;
-        if (f && !propia(vistas, clave(f.a))) { vistas[clave(f.a)] = 1; filas.push(f); }
+        var n = partes[i].nombre;
+        [n && propia(st.mapa, clave(n)) ? st.mapa[clave(n)] : null, partes[i].valor].forEach(function (f) {
+          if (f && !propia(vistas, clave(f.a))) { vistas[clave(f.a)] = 1; filas.push(f); }
+        });
       }
     }
     try { sumar(($gameMessage && $gameMessage.hasText() && st.mensaje) || st.mensaje); } catch (e) { log(e); }

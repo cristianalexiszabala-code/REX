@@ -11,7 +11,9 @@ pub mod calidad;
 pub mod corregir;
 pub mod filtro;
 pub mod gustos;
+pub mod guiones;
 pub mod kag;
+pub mod literales;
 pub mod lotes;
 pub mod memoria;
 pub mod parche;
@@ -210,14 +212,31 @@ fn juego_de(carpeta: &str) -> Result<Juego, String> {
 
 /// Todas las líneas que se pueden traducir (con repetidas).
 fn lineas(j: &Juego, origen: &str) -> Result<Vec<String>, String> {
-    Ok(match j {
+    Ok(lineas_y_partes(j, origen)?.0)
+}
+
+/// Las líneas, cuántas hay de cada clase (RPG Maker) y los archivos que no se pudieron leer.
+#[allow(clippy::type_complexity)]
+fn lineas_y_partes(j: &Juego, origen: &str) -> Result<(Vec<String>, Vec<(String, usize)>, Vec<String>), String> {
+    let mut secciones: Vec<&'static str> = Vec::new();
+    let mut saltados = Vec::new();
+    let textos = match j {
         Juego::Rpg(data) => {
-            let mut v: Vec<String> = rpgmaker::extraer(data)?.into_iter().map(|l| l.texto).collect();
-            v.extend(plugins_texto::textos(data));
+            let (l, s) = rpgmaker::extraer_todo(data)?;
+            saltados = s;
+            secciones = l.iter().map(|l| l.seccion).collect();
+            let mut v: Vec<String> = l.into_iter().map(|l| l.texto).collect();
+            let plugins = plugins_texto::textos(data);
+            secciones.resize(secciones.len() + plugins.len(), "Plugins");
+            v.extend(plugins);
             v
         }
+        Juego::Viejo(v) => {
+            let l = v.lineas(origen)?;
+            secciones = l.iter().map(|l| l.seccion).collect();
+            l.into_iter().map(|l| l.texto).collect()
+        }
         Juego::Alice(a) => a.textos()?.into_iter().filter(|t| alicesoft::traducible(t)).collect(),
-        Juego::Viejo(v) => v.textos(origen)?,
         Juego::RenPy(r) => {
             let t = r.textos()?;
             if t.is_empty() {
@@ -229,7 +248,13 @@ fn lineas(j: &Juego, origen: &str) -> Result<Vec<String>, String> {
         Juego::Novela(n) => n.textos()?,
         Juego::Wolf(w) => w.textos()?,
         Juego::Unity(u) => u.textos()?,
-    })
+    };
+    let partes = rpgmaker::SECCIONES
+        .iter()
+        .map(|s| (s.to_string(), secciones.iter().filter(|x| *x == s).count()))
+        .filter(|x| x.1 > 0)
+        .collect();
+    Ok((textos, partes, saltados))
 }
 
 /// Textos únicos del juego, sin repetir.
@@ -246,12 +271,16 @@ fn sin_repetir(v: Vec<String>) -> Vec<String> {
 }
 
 /// Glosario y contexto del juego (en AliceSoft solo el glosario del usuario).
-fn pistas_de(j: &Juego, carpeta: &Path) -> pistas::DelJuego {
+fn pistas_de(j: &Juego, carpeta: &Path, origen: &str) -> pistas::DelJuego {
     match j {
         Juego::Rpg(data) => rpgmaker::extraer(data)
             .map(|l| pistas::DelJuego::de_lineas(&l, carpeta))
             .unwrap_or_default(),
-        Juego::Alice(_) | Juego::Viejo(_) | Juego::RenPy(_) | Juego::Novela(_) | Juego::Wolf(_) | Juego::Unity(_) => pistas::DelJuego {
+        Juego::Viejo(v) => v
+            .lineas(origen)
+            .map(|l| pistas::DelJuego::de_lineas(&l, carpeta))
+            .unwrap_or_default(),
+        Juego::Alice(_) | Juego::RenPy(_) | Juego::Novela(_) | Juego::Wolf(_) | Juego::Unity(_) => pistas::DelJuego {
             usuario: pistas::de_usuario(carpeta),
             ..Default::default()
         },
@@ -293,6 +322,10 @@ pub struct Analisis {
     /// Corrector de frases: None = motor sin él; false = traducido sin corrector; true = puesto.
     corregir: Option<bool>,
     tecla_corregir: &'static str,
+    /// Cuántos textos de cada clase (RPG Maker; vacío en los demás motores).
+    partes: Vec<(String, usize)>,
+    /// Archivos de datos que no se pudieron leer.
+    saltados: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -304,7 +337,7 @@ pub struct Permiso {
 
 /// Análisis que solo pide permiso (no se ha tocado nada).
 fn pedir(motor: &'static str, p: Permiso) -> Analisis {
-    Analisis { motor, lineas: 0, unicas: 0, ya_traducidas: 0, respaldo: false, muestras: vec![], unity: None, permiso: Some(p), corregir: None, tecla_corregir: "" }
+    Analisis { motor, lineas: 0, unicas: 0, ya_traducidas: 0, respaldo: false, muestras: vec![], unity: None, permiso: Some(p), corregir: None, tecla_corregir: "", partes: vec![], saltados: vec![] }
 }
 
 #[derive(Serialize)]
@@ -341,6 +374,8 @@ pub async fn traduccion_analizar(
                     permiso: None,
                     corregir: None,
                     tecla_corregir: "",
+                    partes: vec![],
+                    saltados: vec![],
                 });
             }
             // Pone (o reapunta) el traductor en vivo con los idiomas elegidos.
@@ -378,7 +413,7 @@ pub async fn traduccion_analizar(
                 k.poner_ayuda(extraer)?;
             }
         }
-        let todas = lineas(&juego, &origen)?;
+        let (todas, partes, saltados) = lineas_y_partes(&juego, &origen)?;
         let unicas = sin_repetir(todas.clone());
         let m = Memoria::abrir(&mem)?;
         // Por si corregiste jugando con REX cerrado.
@@ -412,6 +447,8 @@ pub async fn traduccion_analizar(
                 .collect(),
             unity: None,
             permiso: None,
+            partes,
+            saltados,
         })
     })
     .await
@@ -569,7 +606,7 @@ async fn trabajar(
     let mem = Memoria::abrir(&ruta_memoria(app)?)?;
     let control = app.state::<Control>();
     conectar_consola(app);
-    let ayuda = pistas_de(&juego, Path::new(carpeta));
+    let ayuda = pistas_de(&juego, Path::new(carpeta), origen);
     traducir_juego(&juego, &mem, cfgs, &ayuda, origen, destino, &control, |p| {
         barra_tareas(app, carpeta, &p);
         let _ = app.emit("traduccion-progreso", p);
@@ -812,6 +849,7 @@ fn aplicar_en(data: &Path, m: &Memoria, origen: &str, destino: &str) -> Result<S
     let anotador = corregir::Anotador::default();
     let buscar = |t: &str| anotador.buscar(t, &|t| m.buscar(origen, destino, t));
     // Siempre se traduce desde el ORIGINAL, así aplicar dos veces no mezcla idiomas.
+    let comparados = rpgmaker::comparados(&respaldo);
     for e in fs::read_dir(&respaldo)
         .map_err(|e| e.to_string())?
         .flatten()
@@ -822,7 +860,7 @@ fn aplicar_en(data: &Path, m: &Memoria, origen: &str, destino: &str) -> Result<S
         }
         let destino_archivo = data.join(&nombre);
         fs::copy(e.path(), &destino_archivo).map_err(|e| e.to_string())?;
-        total += rpgmaker::reescribir(&destino_archivo, &nombre, &buscar)?;
+        total += rpgmaker::reescribir(&destino_archivo, &nombre, &comparados, &buscar)?;
     }
     // Lo de los plugins es un extra: si no se puede, el resto de la traducción queda bien.
     match plugins_texto::aplicar(data, &buscar) {

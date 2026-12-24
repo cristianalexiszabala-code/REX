@@ -14,6 +14,10 @@ pub mod calidad;
 pub mod filtro;
 #[path = "../../../../../src-tauri/src/traduccion/lotes.rs"]
 mod lotes;
+#[path = "../../../../../src-tauri/src/traduccion/guiones.rs"]
+pub mod guiones;
+#[path = "../../../../../src-tauri/src/traduccion/literales.rs"]
+pub mod literales;
 #[path = "../../../../../src-tauri/src/traduccion/kag.rs"]
 pub mod kag;
 #[path = "../../../../../src-tauri/src/traduccion/xp3.rs"]
@@ -361,6 +365,7 @@ async fn trabajar(
     // Glosario (nombres del juego + rex_glosario.txt) y contexto (quién habla, menú…).
     let ayuda = match &juego {
         Juego::Datos(d) => pistas::DelJuego::de_lineas(&extraer(d)?, Path::new(carpeta)),
+        Juego::Viejo(v) => pistas::DelJuego::de_lineas(&v.lineas(origen)?, Path::new(carpeta)),
         _ => pistas::DelJuego { usuario: pistas::de_usuario(Path::new(carpeta)), ..Default::default() },
     };
     traducir_juego(&juego, &mem, cfgs, &ayuda, origen, destino, &control, |p| {
@@ -555,6 +560,7 @@ fn aplicar_en(data: &Path, m: &Memoria, origen: &str, destino: &str) -> Result<S
     crear_respaldo(data)?;
     let mut total = 0;
     // Siempre se traduce desde el ORIGINAL, así aplicar dos veces no mezcla idiomas.
+    let comparados = rpgmaker::comparados(&respaldo);
     for e in fs::read_dir(&respaldo)
         .map_err(|e| e.to_string())?
         .flatten()
@@ -568,7 +574,7 @@ fn aplicar_en(data: &Path, m: &Memoria, origen: &str, destino: &str) -> Result<S
         total += if tyrano::es_scenario(data) {
             tyrano::reescribir(&destino_archivo, &nombre, &|t| m.buscar(origen, destino, t))?
         } else {
-            rpgmaker::reescribir(&destino_archivo, &nombre, &|t| m.buscar(origen, destino, t))?
+            rpgmaker::reescribir(&destino_archivo, &nombre, &comparados, &|t| m.buscar(origen, destino, t))?
         };
     }
     let ajuste = match !tyrano::es_scenario(data) && ajuste::poner_ajuste(data).unwrap_or(false) {
