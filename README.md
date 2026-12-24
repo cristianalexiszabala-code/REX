@@ -38,7 +38,17 @@
 | 👥 **Un perfil por persona** | Cada jugador tiene su nombre, su fondo, su voz de bienvenida, sus estadísticas y sus logros. |
 | 🌍 **En tu idioma** | La app viene en español e inglés, y el instalador te deja elegir el idioma desde el primer paso. |
 
-## 🆕 Novedades de la v0.43
+## 🆕 Novedades de la v0.44
+
+- **Traducir lo que sale en pantalla:** REX lee el texto de casi cualquier juego y pone la traducción encima. **Alt+T** traduce, **Alt+Y** lo hace solo y **Alt+Z** elige la zona. El juego debe estar en ventana o sin bordes.
+- **Corregir la traducción jugando:** pulsa **F8** y arregla la frase ahí mismo (RPG Maker MV/MZ, Ren'Py y TyranoScript).
+- **Buscar escribiendo:** en Ctrl+K escribe «más dinero» o «va lento» y REX te lleva al lugar.
+- **Ajustes por módulos:** todos a la vista, y un módulo nuevo de colores.
+- **Comienzo en 3 pasos** y un botón principal en cada juego.
+- **Mando del celular:** cruceta nueva, botón para cerrarlo, y tú eliges qué botones salen y dónde.
+- **Arreglo:** algunos cambios en Ajustes no quedaban guardados.
+
+## Novedades de la v0.43
 
 - **Trucos más fáciles:** en los juegos Unity buscas por nombre (dinero, vida, nivel…) y puedes cambiar la partida guardada sin cerrar el juego.
 - **Menú de trucos a tu gusto:** tecla, tamaño, posición, opacidad, pausa y favoritos.

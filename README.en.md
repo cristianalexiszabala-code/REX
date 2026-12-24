@@ -37,7 +37,17 @@
 | 🎨 **Your style** | Animated backgrounds, three styles (Neon, Pop, Soft), pixel mascots and 140+ settings. |
 | 👥 **A profile per person** | Name, background, welcome voice, stats and achievements for each player. |
 
-## 🆕 What's new in v0.43
+## 🆕 What's new in v0.44
+
+- **Translate what's on screen:** REX reads the text of almost any game and puts the translation on top. **Alt+T** translates, **Alt+Y** does it by itself and **Alt+Z** picks the area. The game must be windowed or borderless.
+- **Fix the translation while playing:** press **F8** and correct the line right there (RPG Maker MV/MZ, Ren'Py and TyranoScript).
+- **Search by typing:** in Ctrl+K write "more money" or "it's slow" and REX takes you there.
+- **Settings in modules:** everything in view, plus a new colors module.
+- **3-step start** and one main button for each game.
+- **Phone controller:** new D-pad, a button to close it, and you choose which buttons show and where.
+- **Fix:** some changes in Settings were not being saved.
+
+## What's new in v0.43
 
 - **Easier cheats:** in Unity games you search by name (money, health, level…), and you can change the saved game without closing it.
 - **Cheat menu your way:** key, size, position, opacity, pause and favorites.

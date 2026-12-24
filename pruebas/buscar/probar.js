@@ -7,17 +7,17 @@ const capturas = process.argv[2];
 // frase → destino que debe salir primero
 const FRASES = {
   es: { 'más dinero': 'dinero', 'quiero mas plata': 'dinero', 'dinreo': 'dinero', 'hacerme rico': 'dinero', 'diner': 'dinero', 'conseguir objetos': 'objetos', 'subir nivel': 'nivel', 'vida infinita': 'vida', 'god mode': 'vida',
-    'va lento': 'juego-lento', 'el juego se traba': 'juego-lento', 'tiene tirones': 'juego-lento', 'quiero verlo en español': 'traducir', 'trduccion': 'traducir', 'traduc': 'traducir', 'quitar parche': 'quitar-trad', 'traducir sin api': 'sin-ia',
+    'va lento': 'juego-lento', 'el juego se traba': 'juego-lento', 'tiene tirones': 'juego-lento', 'quiero verlo en español': 'traducir', 'trduccion': 'traducir', 'traduc': 'traducir', 'quitar parche': 'quitar-trad', 'traducir sin api': 'sin-ia', 'traducir la pantalla': 'pantalla', 'ocr': 'pantalla', 'corregir traduccion': 'corregir', 'frase mal traducida': 'corregir', 'f8': 'corregir',
     'se calienta mucho': 'temperatura', 'vaciar ram': 'ram', 'cerrar chrome': 'cerrar-apps', 'no arranca': 'no-abre', 'disco lleno': 'espacio', 'conectar el celu': 'celular', 'instalar mods': 'mods', 'letra pequeña': 'letra',
     'silenciar': 'sonido', 'cambiar los colores': 'colores', 'wallpaper': 'fondo', 'estoy aburrido': 'que-jugar', 'cambiar la carátula': 'portada', 'se borró la partida': 'recuperar', 'importar de steam': 'tiendas',
     'necesito plata para comprar armas': 'dinero', 'como hago para que el juego vaya mas rapido': 'juego-lento', 'no quiero notificaciones': 'avisos', 'esconder mascota': 'mascota', 'el juego no sirve': 'no-abre', 'desinstalar juego': 'quitar-juego',
     'clave de gemini': 'clave-ia', 'donde estan mis partidas': 'mis-partidas', 'recuperar mi partida': 'recuperar', 'gastar menos bateria': 'aj:rend.adaptable', 'ver fps': 'fps', 'teclas': 'atajos' },
-  en: { 'more money': 'dinero', 'game is slow': 'juego-lento', 'translate game': 'traducir', 'connect phone': 'celular', 'free disk space': 'espacio' },
+  en: { 'more money': 'dinero', 'translate screen': 'pantalla', 'fix translation': 'corregir', 'game is slow': 'juego-lento', 'translate game': 'traducir', 'connect phone': 'celular', 'free disk space': 'espacio' },
   pt: { 'mais dinheiro': 'dinero', 'jogo travando': 'juego-lento', 'traduzir jogo': 'traducir', 'conectar celular': 'celular', 'letra maior': 'letra' },
   fr: { "plus d'argent": 'dinero', 'le jeu rame': 'juego-lento', 'traduire le jeu': 'traducir', 'connecter le téléphone': 'celular', 'couper le son': 'sonido' },
   de: { 'mehr geld': 'dinero', 'spiel ruckelt': 'juego-lento', 'spiel übersetzen': 'traducir', 'handy verbinden': 'celular', 'festplatte voll': 'espacio' },
   it: { 'più soldi': 'dinero', 'gioco scatta': 'juego-lento', 'tradurre il gioco': 'traducir', 'collegare telefono': 'celular', 'schermo nero': 'no-abre' },
-  ja: { 'お金を増やしたい': 'dinero', 'ゲームが重い': 'juego-lento', 'ゲーム翻訳': 'traducir', 'スマホ接続': 'celular', '文字を大きく': 'letra' },
+  ja: { '画面翻訳': 'pantalla', '誤訳': 'corregir', 'お金を増やしたい': 'dinero', 'ゲームが重い': 'juego-lento', 'ゲーム翻訳': 'traducir', 'スマホ接続': 'celular', '文字を大きく': 'letra' },
   ko: { '돈 늘리기': 'dinero', '게임이 느려': 'juego-lento', '게임 번역': 'traducir', '휴대폰 연결': 'celular', '소리 끄기': 'sonido' },
   zh: { '我想要更多金钱': 'dinero', '游戏很卡': 'juego-lento', '翻译游戏': 'traducir', '连接手机': 'celular', '打不开': 'no-abre' },
 };
@@ -47,6 +47,7 @@ async function abrir(nav, errores, { juegos = JUEGOS, partidas = 1, tipo = 'rpgm
     const lista = Array.from({ length: partidas }, (_, i) => ({ archivo: 'file' + (i + 1), titulo: 'Partida ' + (i + 1), fecha: 1700000000, tam: 2048, copias: false }));
     const R = {
       biblioteca_listar: () => juegos,
+      pantalla_estado: () => ({ disponible: true, encendido: false, lectores: ['en', 'es'] }),
       cheats_listar: () => ({ tipo, motor: tipo === 'ficha' ? 'Unity · perfil' : 'RPG Maker MV', familia: tipo === 'ficha' ? 'unity' : 'rpgmv', guardados: lista }),
       cheats_leer: () => ({ oro: 100, objetos: [{ id: 1, tipo: 'objeto', nombre: 'Poción', cantidad: 1 }], personajes: [{ indice: 1, nombre: 'Ana', nivel: 3, habilidades: [] }], habilidades_bd: [], variables: [], interruptores: [], relaciones: [], amor: [] }),
       cheats_ficha: () => ({ perfil: 'Unity · prueba', secciones: [{ titulo: 'Otros', explica: '', campos: [{ nombre: 'Día', clave: 'd', valor: 1, min: 0, max: 9, entero: true }] }, { titulo: 'Cartera', explica: '', campos: [{ nombre: 'Dinero', clave: 'm', valor: 5, min: 0, max: 999, entero: true }] }] }),
