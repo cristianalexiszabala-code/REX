@@ -32,16 +32,18 @@
     }
     return una[b.length];
   }
-  function calidad(q, v) {
+  // ultima: es la palabra que se está escribiendo. En las demás, dos o tres letras no son el principio de otra («no» no es «novia»).
+  function calidad(q, v, ultima) {
     if (q === v) return 1;
-    if (q.length >= 2 && v.startsWith(q)) return .85;
+    if (q.length >= (ultima ? 2 : 4) && v.startsWith(q)) return .85;
     let p = 0; while (p < q.length && q[p] === v[p]) p++;
     return p >= 4 && q.length - p <= 3 && v.length - p <= 3 ? .75 : 0;
   }
   // Para cada palabra escrita: qué palabras del índice se le parecen y cuánto.
-  function parecidas(q, vocab) {
+  function parecidas(q, vocab, ultima, exacta) {
     const m = new Map(); let mejor = 0;
-    for (const v of vocab) { const c = calidad(q, v); if (c) { m.set(v, c); if (c > mejor) mejor = c; } }
+    if (exacta) return vocab.includes(q) ? m.set(q, 1) : m;
+    for (const v of vocab) { const c = calidad(q, v, ultima); if (c) { m.set(v, c); if (c > mejor) mejor = c; } }
     const max = q.length >= 8 ? 2 : q.length >= 5 ? 1 : 0;
     if (mejor < .75 && max) for (const v of vocab) {
       // También a medio escribir: se compara con el principio de la palabra.
@@ -111,12 +113,12 @@
   function aTraducir(j, sel) {
     // Con otro juego a medio traducir, REX avisa y no hay nada que señalar.
     if (trCorriendo && trCarpeta !== j.carpeta) return traducirJuego(j.carpeta);
-    aPestana(j, "traducir", [sel, "#trGuia"]);
+    aPestana(j, "traducir", [].concat(sel, "#trGuia"));
   }
   function aFicha(j, sel) { abrirDetalle(j.id); ir("juego"); destacar(sel); }
 
   /* ---------- trucos: las partidas tardan en llegar ---------- */
-  const CAMPOS = { dinero: /dinero|money|monedas|coins?|oro\b|gold|zeny|cr[eé]ditos?|gil\b|cash/i, objetos: /objeto|item|arma|weapon|armadura|armor/i, nivel: /nivel|level|exp/i, vida: /vida|salud|health|\bhp\b/i, amor: /amor|relaci|afecto|love|affection/i };
+  const CAMPOS = { dinero: /dinero|money|monedas|\bcoins?|\boro\b|gold|zeny|cr[eé]ditos?|\bgil\b|cash/i, objetos: /objeto|\bitem|\barma|weapon|armor/i, nivel: /nivel|level|\bexp/i, vida: /vida|salud|health|\bhp\b/i, amor: /\bamor|relaci|afecto|love|affection/i };
   let olvidar = null;
   async function aTrucos(j, op) {
     ++turno; olvidar?.();
@@ -197,6 +199,9 @@
     dest("celular", "Conectar el celular", ["Celular"], aPagina("celular", "#celPanel")),
     juegoD("enviar-cel", "Pasar un juego al celular", [B], j => { abrirDetalle(j.id); ir("juego"); alLlegar("juego", () => { q1("#detMas").open = true; destacar("#detCelular"); }); }),
     dest("consolas", "Juegos de consola (emuladores)", ["Consolas"], aPagina("emuladores", ["#pag-emuladores > *", "#pag-emuladores"])),
+    juegoD("quitar-juego", "Quitar un juego de la lista", [B], j => { abrirDetalle(j.id); ir("juego"); alLlegar("juego", () => { q1("#detMas").open = true; destacar("#detQuitar"); }); }),
+    juegoD("mis-partidas", "Ver mis partidas guardadas", [G], j => aPestana(j, "guardados", "#chPartidas")),
+    juegoD("clave-ia", "Poner la clave de una IA", ["Traducir"], j => aTraducir(j, ["#campoClave", "#trModos"])),
     dest("mando", "Usar o probar el mando", [PC], aPagina("monitor", "#rh-mando")),
     aj("fondo", "Cambiar el fondo", "fondo.id", "Fondo animado"),
     aj("colores", "Cambiar los colores", "col.paleta", "Colores"),
@@ -205,6 +210,7 @@
     aj("voz", "Voz de REX", "voz.activa", "Sonido y voz"),
     aj("mascota", "Quitar o cambiar la mascota", "masc.activa", "Mascota"),
     aj("avisos", "Quitar los avisos", "not.windows", "Notificaciones"),
+    aj("atajos", "Cambiar las teclas rápidas", "at.modMenu", "Atajos"),
     aj("perfil", "Cambiar de perfil", "perfil.cuenta", "Perfil"),
     dest("que-jugar", "No sé qué jugar", ["Sala"], aPagina("sala", ["#pag-sala > *", "#pag-sala"]), { si: () => !!root.RexSala }),
     dest("error", "Algo no funciona", ["Ayuda"], () => root.RexAyuda.abrir(), { si: () => !!root.RexAyuda }),
@@ -230,7 +236,7 @@
       const W = new Map(), P = [];
       const poner = (texto, peso) => { const n = norm(texto); if (!n) return; if (peso === 3) P.push(n); for (const w of palabras(n)) if (!(W.get(w) >= peso)) W.set(w, peso); };
       desc.forEach(s => poner(s, 1)); titulos.forEach(s => poner(s, 3)); frases.forEach(s => poner(s, 3));
-      items.push({ ...x, W, P, n: items.length });
+      items.push({ ...x, W, P, T: titulos.map(norm), n: items.length });
     };
     const enLenguas = t => lenguas.map(x => (x === "es" ? t : D.textos[x]?.[t])).filter(Boolean);
     const sinonimos = id => lenguas.flatMap(x => (D.syn[id]?.[x] || "").split("|"));
@@ -270,8 +276,10 @@
     return indice;
   }
 
-  function puntuar(I, qn, qw) {
-    const par = qw.map(q => parecidas(q, I.vocab));
+  function puntuar(I, qn, qw, exacta) {
+    const par = qw.map((q, i) => parecidas(q, I.vocab, i === qw.length - 1, exacta));
+    // Lo que REX no conoce («necesito X para Y») no cuenta en contra: solo se mira lo que sí entendió.
+    const conocidas = par.filter(m => [...m.values()].some(c => c > .7)).length || 1;
     const junto = CJK.test(qn) ? qn.replace(/ /g, "") : "";
     const out = [];
     for (const it of I.items) {
@@ -281,8 +289,9 @@
         for (const [w, p] of it.W) { const c = m.get(w); if (c) { const v = c * p * I.idf.get(w); if (v > mejor) { mejor = v; peso = p; } } }
         if (mejor) { suma += mejor; halladas++; cuales.push(qw[i]); if (peso === 3) fuerte = true; }
       });
-      let pts = halladas / qw.length >= .5 ? suma * halladas / qw.length : 0, bono = 0;
+      let pts = halladas / conocidas >= .3 ? suma * Math.min(1, halladas / conocidas) : 0, bono = 0;
       if (pts) for (const p of it.P) { if (p === qn) { bono = 8; break; } if (qn.length >= 3 && (" " + p).includes(" " + qn)) bono = 3; }
+      if (pts && bono < 5 && qn.length >= 2 && it.T.some(t => t.startsWith(qn))) bono = 5;
       // japonés, chino y coreano no separan bien las palabras: se busca un sinónimo dentro de lo escrito y al revés
       if (junto) for (const p of it.P) {
         if (!CJK.test(p)) continue;
@@ -290,7 +299,7 @@
         const dentro = s.length >= corto && junto.includes(s), fuera = junto.length >= corto && s.includes(junto);
         if (dentro || fuera) { const v = 6 + 8 * Math.min(s.length, junto.length) / Math.max(s.length, junto.length); if (v > bono) bono = v; fuerte = true; }
       }
-      pts += bono;
+      pts = (pts + bono) * (it.orden ? .8 : 1); // un destino dice mejor lo que se quiere que un ajuste suelto
       if (pts) out.push({ it, pts, flojo: fuerte ? 0 : 1, cuales });
     }
     return out.sort((a, b) => a.flojo - b.flojo || b.pts - a.pts || a.it.orden - b.it.orden || a.it.n - b.it.n);
@@ -328,7 +337,7 @@
     let mejores = [], cuantas = 0, suyas = [];
     for (const j of recientes()) {
       const n = norm(j.nombre), ws = palabras(n);
-      let usa = todas.filter(w => w.length >= 4 && ws.some(x => x.startsWith(w)));
+      let usa = todas.filter(w => (w.length >= 4 && ws.some(x => x.startsWith(w))) || (w.length === 3 && !I.vacias.has(w) && ws.includes(w)));
       if (qn.length >= 2 && (n === qn || n.startsWith(qn))) usa = todas;
       if (!usa.length || usa.length < cuantas) continue;
       if (usa.length > cuantas) { mejores = []; cuantas = usa.length; suyas = usa; }
@@ -340,8 +349,8 @@
       fijo = mejores[0];
       res = puntuar(I, resto.join(" "), resto);
       const ya = new Set(res.map(r => r.it.id));
-      res.push(...puntuar(I, qn, qw).filter(r => !ya.has(r.it.id) && r.cuales.some(w => suyas.includes(w))));
-    } else res = puntuar(I, qn, qw);
+      res.push(...puntuar(I, qn, qw, true).filter(r => !ya.has(r.it.id) && r.cuales.some(w => suyas.includes(w))));
+    } else res = puntuar(I, qn, qw, !!mejores.length); // con el nombre de un juego, sin adivinar erratas
 
     const out = mejores.length && !resto.length ? mejores.slice(0, 3).map(abrirJuego) : [];
     let varios = true;

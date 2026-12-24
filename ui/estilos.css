@@ -337,7 +337,7 @@ html.rxb-oculta .rexm-capa, body:has(> .rxb, > .rxc, > .rxb-cortina) .rexm-capa 
 #paleta li i { font-style: normal; }
 #paletaNada { padding: 14px 20px 0; color: var(--muted); }
 /* a dónde te llevó el buscador */
-.rxq-dest { outline: 3px solid var(--accent) !important; outline-offset: 3px; }
+.rxq-dest { outline: 3px solid var(--accent) !important; outline-offset: -3px; }
 
 /* sin animaciones */
 /* data-rx-mov lo pone rex-ajustes.js: la Sala y la Casita se mueven aunque Windows tenga apagadas las animaciones */

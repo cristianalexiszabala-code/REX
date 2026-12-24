@@ -9,7 +9,9 @@ const FRASES = {
   es: { 'más dinero': 'dinero', 'quiero mas plata': 'dinero', 'dinreo': 'dinero', 'hacerme rico': 'dinero', 'diner': 'dinero', 'conseguir objetos': 'objetos', 'subir nivel': 'nivel', 'vida infinita': 'vida', 'god mode': 'vida',
     'va lento': 'juego-lento', 'el juego se traba': 'juego-lento', 'tiene tirones': 'juego-lento', 'quiero verlo en español': 'traducir', 'trduccion': 'traducir', 'traduc': 'traducir', 'quitar parche': 'quitar-trad', 'traducir sin api': 'sin-ia',
     'se calienta mucho': 'temperatura', 'vaciar ram': 'ram', 'cerrar chrome': 'cerrar-apps', 'no arranca': 'no-abre', 'disco lleno': 'espacio', 'conectar el celu': 'celular', 'instalar mods': 'mods', 'letra pequeña': 'letra',
-    'silenciar': 'sonido', 'cambiar los colores': 'colores', 'wallpaper': 'fondo', 'estoy aburrido': 'que-jugar', 'cambiar la carátula': 'portada', 'se borró la partida': 'recuperar', 'importar de steam': 'tiendas' },
+    'silenciar': 'sonido', 'cambiar los colores': 'colores', 'wallpaper': 'fondo', 'estoy aburrido': 'que-jugar', 'cambiar la carátula': 'portada', 'se borró la partida': 'recuperar', 'importar de steam': 'tiendas',
+    'necesito plata para comprar armas': 'dinero', 'como hago para que el juego vaya mas rapido': 'juego-lento', 'no quiero notificaciones': 'avisos', 'esconder mascota': 'mascota', 'el juego no sirve': 'no-abre', 'desinstalar juego': 'quitar-juego',
+    'clave de gemini': 'clave-ia', 'donde estan mis partidas': 'mis-partidas', 'recuperar mi partida': 'recuperar', 'gastar menos bateria': 'aj:rend.adaptable', 'ver fps': 'fps', 'teclas': 'atajos' },
   en: { 'more money': 'dinero', 'game is slow': 'juego-lento', 'translate game': 'traducir', 'connect phone': 'celular', 'free disk space': 'espacio' },
   pt: { 'mais dinheiro': 'dinero', 'jogo travando': 'juego-lento', 'traduzir jogo': 'traducir', 'conectar celular': 'celular', 'letra maior': 'letra' },
   fr: { "plus d'argent": 'dinero', 'le jeu rame': 'juego-lento', 'traduire le jeu': 'traducir', 'connecter le téléphone': 'celular', 'couper le son': 'sonido' },
@@ -87,6 +89,8 @@ const foto = async (p, n) => { if (capturas) { await p.waitForTimeout(350); awai
   console.log('motor: ' + Object.values(FRASES).reduce((n, c) => n + Object.keys(c).length, 0) + ' frases y ' + NADA.length + ' sin sentido');
   const nombres = await p.evaluate(() => ({ solo: RexBuscar.buscar('stardew')[0], frase: RexBuscar.buscar('dinero en planet lust')[0], generico: RexBuscar.buscar('más dinero').filter(r => r.id === 'dinero').length }));
   assert.strictEqual(nombres.solo.id, 'juego:a'); assert.strictEqual(nombres.frase.id, 'dinero'); assert.strictEqual(nombres.frase.juego, 'Planet Lust'); assert.strictEqual(nombres.generico, 3);
+  // un nombre de tres letras también cuenta, y el de un juego no se confunde con erratas de otra cosa
+  assert.deepStrictEqual(await p.evaluate(() => { const a = JUEGOS; JUEGOS = [...a, { id: 'g', nombre: 'GTA V', carpeta: 'g' }]; const r = [RexBuscar.buscar('gta dinero')[0].juego, RexBuscar.buscar('stardew').length]; JUEGOS = a; return r; }), ['GTA V', 1]);
 
   // 2: en la página
   await escribir(p, ''); await foto(p, '1-caja-vacia-neon');
