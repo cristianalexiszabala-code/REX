@@ -8,6 +8,11 @@ use std::sync::Mutex;
 /// El Mutex permite usarla desde la tarea de traducción (que cambia de hilo).
 pub struct Memoria(Mutex<Connection>);
 
+/// Lo corregido a mano («manual») solo lo cambia otra corrección a mano.
+const GUARDAR: &str = "INSERT INTO tm VALUES(?1,?2,?3,?4,?5,strftime('%s','now')) \
+    ON CONFLICT(origen,destino,texto) DO UPDATE SET traduccion=excluded.traduccion, proveedor=excluded.proveedor, fecha=excluded.fecha \
+    WHERE tm.proveedor<>'manual' OR excluded.proveedor='manual'";
+
 impl Memoria {
     pub fn abrir(ruta: &Path) -> Result<Self, String> {
         let c = Connection::open(ruta).map_err(|e| e.to_string())?;
@@ -58,7 +63,7 @@ impl Memoria {
             .lock()
             .map_err(|e| e.to_string())?
             .execute(
-                "INSERT OR REPLACE INTO tm VALUES(?1,?2,?3,?4,?5,strftime('%s','now'))",
+                GUARDAR,
                 params![o, d, texto, traduccion, proveedor],
             )
             .map(|_| ())
@@ -77,7 +82,7 @@ impl Memoria {
         let tx = c.transaction().map_err(|e| e.to_string())?;
         {
             let mut st = tx
-                .prepare("INSERT OR REPLACE INTO tm VALUES(?1,?2,?3,?4,?5,strftime('%s','now'))")
+                .prepare(GUARDAR)
                 .map_err(|e| e.to_string())?;
             for (t, tr) in pares {
                 st.execute(params![o, d, t, tr, proveedor]).map_err(|e| e.to_string())?;

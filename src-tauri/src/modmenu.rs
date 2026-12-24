@@ -109,6 +109,8 @@ fn archivo_menu(d: &Destino, a: &AjustesMenu) -> (PathBuf, String) {
 /// Pone al día el menú de un juego que ya lo tiene: ajustes nuevos o menú más nuevo.
 /// Nunca lo instala donde no estaba. Devuelve si cambió algo.
 pub fn poner_al_dia(carpeta: &Path) -> bool {
+    // El corrector de frases (F8) depende de la tecla del menú.
+    crate::traduccion::corregir::poner_al_dia(carpeta);
     let Some(d) = destino(carpeta) else { return false };
     let (f, t) = archivo_menu(&d, &ajustes());
     // Sin archivo no hay menú: no se toca el juego.
@@ -153,7 +155,7 @@ pub async fn modmenu_ajustes(app: tauri::AppHandle, tecla: String, opacidad: u16
             }
         });
     }
-    Ok(mala.then(|| "Esa tecla estorbaría dentro de los juegos, así que el menú sigue con Insert. Prueba con F8 o con Ctrl y una letra.".into()))
+    Ok(mala.then(|| "Esa tecla estorbaría dentro de los juegos, así que el menú sigue con Insert. Prueba con F9 o con Ctrl y una letra.".into()))
 }
 
 #[derive(Serialize)]
@@ -375,7 +377,7 @@ mod pruebas {
     /// nada de sintaxis moderna, o el juego se cierra al arrancar.
     #[test]
     fn plugin_en_javascript_antiguo() {
-        for js in [PLUGIN_JS, MENU_TYRANO] {
+        for js in [PLUGIN_JS, MENU_TYRANO, include_str!("../recursos/REX_Corregir.js"), include_str!("../recursos/REX_Corregir_tyrano.js")] {
         let codigo: String = js
             .lines()
             .map(|l| l.split(" // ").next().unwrap_or(""))

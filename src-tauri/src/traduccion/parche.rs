@@ -77,7 +77,7 @@ fn receta(j: &Juego, carpeta: &Path, tmp: &Path) -> R<(PathBuf, Receta)> {
             // Los crea el propio lector al jugar; el .rpyc seguiría traduciendo aunque se borre el .rpy.
             r.restos = ["zzz_rex_traductor.rpyc", "rex_textos.json", "rex_pantallas.txt"].iter().map(|n| format!("{g}/{n}")).collect();
         }
-        Juego::Novela(n) => novela(n, &raiz, &mut r),
+        Juego::Novela(n) => novela(n, &raiz, tmp, &mut r),
         Juego::Wolf(w) => {
             raiz = w.raiz.clone();
             let res = raiz.join(wolf::CARPETA_RESPALDO);
@@ -101,7 +101,7 @@ fn receta(j: &Juego, carpeta: &Path, tmp: &Path) -> R<(PathBuf, Receta)> {
     Ok((raiz, r))
 }
 
-fn novela(n: &novelas::Juego, raiz: &Path, r: &mut Receta) {
+fn novela(n: &novelas::Juego, raiz: &Path, tmp: &Path, r: &mut Receta) {
     use novelas::{Tyrano, KRKR, MARCA, PUESTO, RESPALDO, SUELTA};
     match n {
         novelas::Juego::Tyrano(Tyrano::Carpeta { scenario, juego }) => {
@@ -118,9 +118,18 @@ fn novela(n: &novelas::Juego, raiz: &Path, r: &mut Receta) {
             if !app.join(MARCA).is_file() { return; }
             let suelto = a.with_file_name("app.asar.unpacked");
             for n in todos(&app) {
+                // El corrector de frases (F8) no va en el parche.
+                if n.rsplit('/').next().is_some_and(|f| f.starts_with("REX_Corre")) { continue; }
                 let u = suelto.join(&n);
                 let de = if u.is_file() { u } else { a.clone() };
-                r.cambios.push(Cambio { ruta: rel(raiz, &app.join(&n)), nuevo: app.join(&n), original: None, base: Some((rel(raiz, &de), de)) });
+                let mut nuevo = app.join(&n);
+                if n == "index.html" {
+                    if let Ok(t) = fs::read_to_string(&nuevo) {
+                        let limpio = tmp.join("index.html");
+                        if t.contains(super::corregir::TYRANO_LINEA) && fs::write(&limpio, super::corregir::sin_linea(&t)).is_ok() { nuevo = limpio; }
+                    }
+                }
+                r.cambios.push(Cambio { ruta: rel(raiz, &app.join(&n)), nuevo, original: None, base: Some((rel(raiz, &de), de)) });
             }
         }
         novelas::Juego::Kirikiri(k) => {
@@ -170,6 +179,7 @@ fn bonito(p: &str) -> Option<String> {
     let (tipo, modelo) = p.split_once(':').unwrap_or((p, ""));
     let n = match tipo {
         "" | "glosario" | "x" => return None,
+        "manual" => "Corregida a mano",
         "ollama" => "Ollama", "openai" => "IA compatible con OpenAI", "mistral" => "Mistral", "cerebras" => "Cerebras", "openrouter" => "OpenRouter",
         "azure" => "Azure", "deepl" => "DeepL", "google" => "Google", "libre" => "LibreTranslate", "local" => "REX sin IA",
         "catalogo" => "Traducción importada", "unity-vivo" => "REX en vivo", t => t,
@@ -220,10 +230,18 @@ pub struct Propuesta {
     exe: bool,
 }
 
+/// Si hay frases corregidas jugando que aún no están en los datos, se aplica primero (si no, el parche saldría sin ellas).
+async fn con_correcciones(app: &AppHandle, carpeta: &str, origen: &str, destino: &str) -> R<()> {
+    if super::corregir::archivo(Path::new(carpeta)).is_none() { return Ok(()); }
+    let (o, d) = reaplicar::huella(&ruta_huellas(app)?, carpeta).map(|h| (h.origen, h.destino)).unwrap_or((origen.into(), destino.into()));
+    super::traduccion_aplicar(app.clone(), carpeta.into(), o, d).await.map(|_| ())
+}
+
 /// Rellena la ficha con lo que REX ya sabe, para que el usuario solo la revise.
 #[tauri::command]
 pub async fn parche_preparar(app: AppHandle, carpeta: String, origen: String, destino: String) -> R<Propuesta> {
     libre(&app)?;
+    con_correcciones(&app, &carpeta, &origen, &destino).await?;
     let (mem, huellas, exe) = (ruta_memoria(&app)?, ruta_huellas(&app)?, generico(&app).is_some());
     aparte(move || {
         let tmp = Tmp::nuevo()?;
@@ -260,6 +278,7 @@ pub async fn parche_crear(app: AppHandle, carpeta: String, original: Option<Stri
     let salida = PathBuf::from(salida);
     let exe = salida.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe"));
     let gen = if exe { Some(generico(&app).ok_or("Este REX no trae el programa del parche. Guárdalo como .rexparche.")?) } else { None };
+    if original.is_none() { con_correcciones(&app, &carpeta, &datos.origen, &datos.destino).await?; }
     aparte(move || {
         let tmp = Tmp::nuevo()?;
         let c = PathBuf::from(&carpeta);
