@@ -181,17 +181,88 @@ pub fn paquete(motor: &str) -> Paquete {
 /// Qué es un dato por su nombre, en palabras sencillas: "goldAmount" → ("💰", "Dinero").
 /// Lo usan los cheats de Unity en vivo y el editor de partidas. Datos, no código:
 /// para reconocer más nombres basta añadir palabras aquí.
+/// Van en varios idiomas (los programadores nombran sus datos en el suyo) y sin tildes:
+/// `palabras` las quita antes de comparar. El orden importa: gana la primera que encaja.
 const CATEGORIAS: &[(&str, &str, &[&str], &[&str])] = &[
     // (icono, nombre, palabras que pueden ir dentro del nombre, palabras que deben ir sueltas)
-    ("💰", "Dinero", &["money", "gold", "coin", "cash", "currency", "credit", "dinero", "moneda", "funds", "wallet", "diamond", "zeny", "rupee"], &["oro", "gem", "gems", "crystals"]),
-    ("❤", "Vida", &["health", "hitpoint", "vida", "salud"], &["hp", "life", "lives", "vidas"]),
-    ("⚡", "Energía / maná", &["stamina", "energy", "energia", "aguante"], &["mana", "mp", "sp", "ep"]),
-    ("⭐", "Experiencia", &["experience", "experiencia"], &["exp", "xp"]),
-    ("📈", "Nivel", &["nivel"], &["level", "lvl", "lv"]),
-    ("🧩", "Puntos de habilidad", &["skillpoint", "perkpoint", "attributepoint", "statpoint", "talentpoint", "abilitypoint"], &[]),
-    ("🔫", "Munición", &["ammo", "bullet", "municion", "balas"], &["rounds", "clip"]),
-    ("💗", "Afecto / relación", &["affection", "relationship", "corruption", "affinity", "afecto"], &["love", "lust", "amor", "trust"]),
+    (
+        "💰", "Dinero",
+        &["money", "gold", "coin", "cash", "currency", "credit", "dinero", "moneda", "funds", "wallet", "diamond", "zeny", "rupee",
+          "dinheiro", "moeda", "argent", "geld", "munzen", "denaro", "soldi", "okane", "shojikin", "jinbi", "dengi", "zoloto",
+          "деньги", "золото", "монет", "お金", "所持金", "金币", "金錢", "金钱", "골드"],
+        &["oro", "ouro", "gem", "gems", "crystals", "plata", "金", "돈"],
+    ),
+    (
+        "❤", "Vida",
+        &["health", "hitpoint", "vida", "salud", "tairyoku", "shengming", "zdorov", "здоров", "体力", "生命", "血量", "체력"],
+        &["hp", "life", "lives", "vidas", "saude", "vie", "sante", "leben", "vita", "жизнь"],
+    ),
+    (
+        "⚡", "Energía / maná",
+        &["stamina", "energy", "energia", "aguante", "マナ", "魔力", "마나"],
+        &["mana", "mp", "sp", "ep", "energie", "мана", "энергия"],
+    ),
+    (
+        "⭐", "Experiencia",
+        &["experience", "experiencia", "erfahrung", "esperienza", "keikenchi", "jingyan", "経験値", "经验", "경험치"],
+        &["exp", "xp", "опыт"],
+    ),
+    ("📈", "Nivel", &["nivel", "niveau", "livello", "dengji", "уровень", "レベル", "等级", "等級", "레벨"], &["level", "lvl", "lv", "stufe", "uroven"]),
+    (
+        "🧩", "Puntos de habilidad",
+        &["skillpoint", "perkpoint", "attributepoint", "statpoint", "talentpoint", "abilitypoint", "puntosdehabilidad", "puntoshabilidad"],
+        &[],
+    ),
+    ("🔫", "Munición", &["ammo", "bullet", "municion", "balas", "municao", "munition", "patron", "弾薬", "弹药"], &["rounds", "clip"]),
+    (
+        "🗡", "Ataque / daño",
+        &["attack", "damage", "ataque", "attaque", "angriff", "attacco", "schaden", "kougeki", "gongji", "атака", "урон", "攻撃", "攻击", "공격"],
+        &["atk", "dmg", "dano", "power", "poder", "potencia", "degats"],
+    ),
+    (
+        "🛡", "Defensa",
+        &["defense", "defence", "defensa", "defesa", "verteidigung", "difesa", "armadura", "защита", "防御", "방어"],
+        &["armor", "armour", "def", "shield", "escudo"],
+    ),
+    ("⚔", "Armas", &["weapon", "waffe", "оружие", "武器", "무기"], &["arma", "armas", "arme", "armes", "armi", "sword", "espada"]),
+    (
+        "💪", "Fuerza y atributos",
+        &["strength", "agility", "dexterity", "intelligence", "charisma", "fuerza", "destreza", "agilidad", "inteligencia", "carisma", "сила"],
+        &["str", "dex", "agi", "luck", "suerte"],
+    ),
+    ("👟", "Velocidad", &["movespeed", "walkspeed", "runspeed", "movementspeed", "playerspeed", "velocidad", "velocidade"], &[]),
+    ("🎒", "Objetos", &["itemcount", "itemamount", "quantity", "stackcount", "stacksize", "cantidad", "quantidade", "数量"], &["qty", "potions", "pociones"]),
+    ("💗", "Afecto / relación", &["affection", "relationship", "corruption", "affinity", "afecto", "好感"], &["love", "lust", "amor", "trust"]),
 ];
+
+/// Sitio de la categoría en la lista (por su icono): lo que más se busca va primero.
+pub fn orden(icono: &str) -> usize {
+    CATEGORIAS.iter().position(|c| c.0 == icono).unwrap_or(CATEGORIAS.len())
+}
+
+/// ¿El nombre habla de otra cosa (un precio, un color, un temporizador…) y no del dato del
+/// jugador? «goldCost» lleva «gold», pero no es tu dinero. Solo baja en la lista.
+pub fn es_ruido(nombre: &str) -> bool {
+    const RUIDO: &[&str] = &[
+        "cost", "price", "timer", "time", "delay", "duration", "color", "colour", "alpha", "width", "height", "size", "offset", "position", "rate", "chance",
+        "threshold", "regen", "anim", "animation", "sound", "volume", "effect", "ui", "bar", "text", "label", "icon", "index", "id", "hash", "radius", "range",
+        "min", "bonus", "multiplier", "modifier", "scale", "precio", "coste", "tiempo", "last", "previous", "old", "displayed", "required", "need", "needed", "spent",
+    ];
+    palabras(nombre).iter().any(|w| RUIDO.contains(&w.as_str()))
+}
+
+fn sin_tilde(c: char) -> char {
+    match c {
+        'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
+        'é' | 'è' | 'ê' | 'ë' => 'e',
+        'í' | 'ì' | 'î' | 'ï' => 'i',
+        'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+        'ú' | 'ù' | 'û' | 'ü' => 'u',
+        'ñ' => 'n',
+        'ç' => 'c',
+        x => x,
+    }
+}
 
 /// Palabras de un nombre: "m_maxHealth" → ["m", "max", "health"].
 fn palabras(n: &str) -> Vec<String> {
@@ -210,7 +281,7 @@ fn palabras(n: &str) -> Vec<String> {
             v.push(std::mem::take(&mut cur));
         }
         prev_min = c.is_lowercase() || c.is_ascii_digit();
-        cur.extend(c.to_lowercase());
+        cur.extend(c.to_lowercase().map(sin_tilde));
     }
     if !cur.is_empty() {
         v.push(cur);
@@ -267,5 +338,20 @@ mod pruebas {
         assert_eq!(categoria("shopKeeper"), None);
         assert_eq!(categoria("managementTab"), None);
         assert_eq!(categoria("coronation"), None);
+        assert_eq!(categoria("transform"), None);
+        assert_eq!(categoria("alarma"), None);
+    }
+
+    #[test]
+    fn nombres_en_varios_idiomas() {
+        for (n, c) in [
+            ("dinheiroAtual", "Dinero"), ("所持金", "Dinero"), ("Geld", "Dinero"), ("монеты", "Dinero"), ("saúde", "Vida"), ("vie", "Vida"), ("生命值", "Vida"),
+            ("Nível", "Nivel"), ("経験値", "Experiencia"), ("attackPower", "Ataque / daño"), ("poder", "Ataque / daño"), ("daño", "Ataque / daño"),
+            ("Défense", "Defensa"), ("armas", "Armas"), ("fuerza", "Fuerza y atributos"), ("itemCount", "Objetos"),
+        ] {
+            assert_eq!(categoria(n).map(|x| x.1).as_deref(), Some(c), "{n}");
+        }
+        assert!(es_ruido("goldCost") && es_ruido("healthBarWidth"));
+        assert!(!es_ruido("currentHealth") && !es_ruido("m_gold"));
     }
 }

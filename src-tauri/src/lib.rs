@@ -201,6 +201,7 @@ pub fn run() {
             memoria::menu_flotante,
             memoria::unity_explorar,
             memoria::mem_motor,
+            memoria::mem_carpeta,
             memoria::mem_guiada_buscar,
             memoria::mem_guiada_filtrar,
             memoria::mem_guiada_poner,

@@ -18,8 +18,9 @@ async function procesos() {
 async function estado() {
   const e = await invoke("mem_estado");
   $("#juego").textContent = e.conectado ? e.nombre : "sin juego";
+  $("#secJuego").classList.toggle("conectado", !!e.conectado);
   if (e.conectado && juego !== e.nombre) {
-    juego = e.nombre; await cargarGuardados(); gMotor();
+    juego = e.nombre; await cargarGuardados(); gMotor(); rexPartida.conectado();
     // Recién conectado no hay nada fijo todavía, aunque la otra vez lo estuviera.
     if (!e.congelados) { guardados.forEach(t => { if (t.congelar) t.suelto = true; }); pintarGuardados(); }
   }
@@ -55,7 +56,9 @@ function pintarGuardados() {
 $("#refrescar").onclick = procesos;
 $("#conectar").onclick = async () => {
   const o = $("#procesos").selectedOptions[0]; if (!o) return;
-  try { msg(await invoke("mem_abrir", { pid: +o.value, nombre: o.dataset.n }) + `. Pulsa ${teclaMenu()} en el juego para mostrar u ocultar este menú.`, "ok"); await estado(); } catch (e) { msg(String(e), "mal"); }
+  // El aviso va junto al botón: el de «Modo avanzado» suele estar cerrado y no se veía.
+  const cm = (t, c) => { $("#cMsg").textContent = t; $("#cMsg").className = "msg " + c; };
+  try { cm(await invoke("mem_abrir", { pid: +o.value, nombre: o.dataset.n }) + `. Pulsa ${teclaMenu()} en el juego para mostrar u ocultar este menú.`, "ok"); juego = uAuto = ""; uValores = []; uGrupos(); uPintar(); await estado(); } catch (e) { cm(String(e), "mal"); }
 };
 $("#buscar").onclick = async () => {
   const v = $("#valor").value; if (v === "") return msg("Escribe el número que ves en el juego", "mal");
@@ -80,9 +83,9 @@ document.querySelectorAll("[data-f]").forEach(b => b.onclick = async () => {
 $("#ocultar").onclick = () => invoke("menu_flotante", { mostrar: false });
 T.event.listen("mem-avance", e => { $("#barra").style.width = (e.payload.hechos / Math.max(1, e.payload.total) * 100) + "%"; });
 T.event.listen("mem-cerrado", () => {
-  msg("El juego se cerró.", "mal");
+  $("#cMsg").textContent = "El juego se cerró."; $("#cMsg").className = "msg mal";
   // Lo encontrado ya no vale: al abrirlo otra vez los datos están en otro sitio de la memoria.
-  juego = uAuto = ""; uValores = []; $("#uLista").innerHTML = $("#resultados").innerHTML = "";
+  juego = uAuto = ""; uValores = []; uGrupos(); $("#uLista").innerHTML = $("#resultados").innerHTML = "";
   gPaso = 0; gRes = null; gMostrar(); procesos(); estado();
 });
 T.event.listen("mem-soltado", e => {
@@ -96,16 +99,26 @@ $("#valor").addEventListener("keydown", e => { if (e.key === "Enter") $("#buscar
 /* ---------- Unity: encontrar los datos solo ---------- */
 let uValores = [], uAuto = "";
 function uMsg(t, tipo) { const m = $("#uMsg"); m.textContent = t; m.className = "msg " + (tipo || ""); }
+let uGrupo = "";
+/** «❤ Vida (máximo)» y «❤ Vida» van en el mismo grupo: el del icono. */
+const uIcono = v => v.sencillo.split(" ")[0];
+function uGrupos() {
+  const g = new Map();
+  uValores.forEach(v => { if (v.sencillo) { const i = uIcono(v); g.set(i, g.get(i) || v.sencillo.replace(" (máximo)", "")); } });
+  if (!g.has(uGrupo)) uGrupo = g.keys().next().value || "";
+  $("#uGrupos").innerHTML = [...g].map(([i, n]) => `<button class="b chip${i === uGrupo ? " activo" : ""}" data-g="${esc(i)}">${esc(n)}</button>`).join("");
+  $("#uGrupos").querySelectorAll("button").forEach(b => b.onclick = () => { uGrupo = b.dataset.g; $("#uTodo").checked = false; uGrupos(); uPintar(); });
+}
 function uPintar() {
-  const f = $("#uFiltro").value.trim().toLowerCase();
-  // Sin filtro se ven primero los datos que REX entiende (💰 Dinero, ❤ Vida…); el resto, con «Ver todo».
-  const todos = $("#uTodo").checked || f;
-  const l = uValores.filter(v => (todos || v.sencillo) && (!f || `${v.sencillo} ${v.clase} ${v.etiqueta} ${v.campo}`.toLowerCase().includes(f))).slice(0, 150);
-  const tope = v => /^(❤|⚡)/.test(v.sencillo) ? 9999 : /^(📈)/.test(v.sencillo) ? 99 : 999999;
+  const f = $("#uFiltro").value.trim().toLowerCase(), num = f !== "" && isFinite(f) ? +f : null, todos = $("#uTodo").checked;
+  // Un número busca entre lo encontrado el dato que ahora vale eso; un texto, por nombre.
+  const l = uValores.filter(v => (todos || (v.sencillo && (f && num === null || uIcono(v) === uGrupo)))
+    && (!f || (num !== null ? Math.abs(v.valor - num) < 1 : `${v.sencillo} ${v.clase} ${v.etiqueta} ${v.campo}`.toLowerCase().includes(f)))).slice(0, 150);
+  const tope = v => /^(❤|⚡|🗡|🛡)/.test(v.sencillo) ? 9999 : /^(📈|💪|🎒|⚔|💗)/.test(v.sencillo) ? 99 : /^👟/.test(v.sencillo) ? 15 : 999999;
   $("#uLista").innerHTML = l.map(v => `<div class="res" data-d="${esc(v.direccion)}" data-t="${esc(v.tipo)}" data-n="${esc(v.sencillo || v.campo)}" data-o="${esc(v.valor)}" data-m="${tope(v)}">
     <span title="${esc(v.clase)} · ${esc(v.campo)} @ ${esc(v.objeto)}">${v.sencillo ? `<b>${esc(v.sencillo)}</b> <small>${esc(v.etiqueta || v.campo)}</small>` : `${v.etiqueta ? `<b>${esc(v.etiqueta)}</b> · ` : `<code>${esc(v.clase)}</code> · `}${esc(v.campo)}`}</span>
     <input type="number" step="any" value="${esc(v.valor)}"><button class="b" data-a="poner">Poner</button><button class="b" data-a="max" title="Pone un número alto">⬆ Mucho</button><button class="b" data-a="congelar" title="Lo mantiene fijo aunque el juego lo cambie">❄ Fijar</button><button class="b" data-a="atras" title="Vuelve al número que tenía cuando REX lo encontró">↺</button></div>`).join("")
-    || `<div class="ayuda">${uValores.length ? "Nada con ese filtro. Marca «Ver todo» o escribe otra palabra." : ""}</div>`;
+    || `<div class="ayuda">${uValores.length ? "Nada con ese filtro. Prueba otro grupo, o cambia algo en el juego y pulsa «↻ Buscar»." : ""}</div>`;
   $("#uLista").querySelectorAll(".res").forEach(r => r.querySelectorAll("button").forEach(b => b.onclick = async () => {
     const inp = r.querySelector("input"), a = b.dataset.a;
     if (a === "max") inp.value = Math.max(+r.dataset.m, +inp.value);
@@ -116,21 +129,22 @@ function uPintar() {
 }
 $("#uBuscar").onclick = async () => {
   const nombres = $("#uNombres").value.split(/[,\s]+/).map(s => s.trim()).filter(Boolean);
-  $("#uBuscar").disabled = true; uMsg("Buscando en el juego… (10-30 segundos)");
+  $("#uBuscar").disabled = true; uMsg("Buscando en el juego… (menos de un minuto)");
   try {
     const r = await invoke("unity_explorar", { nombres: nombres.length ? nombres : null, clase: null });
-    uValores = r.valores;
+    uValores = r.valores; $("#uFiltro").value = ""; $("#uTodo").checked = nombres.length > 0; uGrupos();
     const n = r.valores.filter(v => v.sencillo).length;
-    uMsg(n ? `Listo: encontré ${n} datos que se entienden (dinero, vida…). Cambia el número y pulsa «Poner», o «⬆ Mucho». Si el juego lo devuelve a como estaba, pulsa «❄ Fijar».`
-      : `Encontré ${r.campos} datos, pero ninguno se llama como dinero o vida. Marca «Ver todo» o usa el asistente de abajo con el número que ves.`, n ? "ok" : ""); uPintar();
+    uMsg(n ? "Listo. Toca un grupo, cambia el número y pulsa «Poner», o «⬆ Mucho». Si el juego lo devuelve a como estaba, pulsa «❄ Fijar»."
+      : "Los datos de este juego no tienen nombres que REX entienda. Búscalo por su número, o usa «💾 Partida guardada».", n ? "ok" : ""); uPintar();
   } catch (e) { uMsg(String(e), "mal"); }
   $("#uBuscar").disabled = false; $("#uBarra").style.width = "0";
 };
 $("#uFiltro").oninput = uPintar;
+$("#uNumero").onclick = () => { $("#secFacil").hidden = false; $("#secFacil").scrollIntoView({ behavior: "smooth" }); };
+$("#uNombres").addEventListener("keydown", e => { if (e.key === "Enter") $("#uBuscar").click(); });
 $("#uTodo").onchange = uPintar;
 $("#uPreset").onchange = () => { const v = $("#uPreset").value; if (!v) return; $("#uNombres").value = v.replace(/ /g, ", "); $("#uPreset").value = ""; $("#uBuscar").click(); };
 T.event.listen("unity-avance", e => { $("#uBarra").style.width = (e.payload.hechos / Math.max(1, e.payload.total) * 100) + "%"; uMsg(e.payload.paso + "…"); });
-procesos(); estado();
 /* ---------- Asistente fácil: búsqueda guiada en cualquier motor ---------- */
 const PISTAS = {
   Dinero: ["el dinero (oro, monedas…)", "Compra o vende algo barato"],
@@ -149,7 +163,11 @@ function gMostrar() {
   if (!gQue) { $("#gPaso").innerHTML = "¿Qué quieres cambiar? Toca una opción."; return; }
   if (gPaso === 0) {
     $("#gPaso").innerHTML = `<b>Paso 1.</b> Mira en el juego ${esc(que)} y escribe el número exacto que ves.`;
-    $("#gSeguir").textContent = "Buscar"; $("#gNum").value = ""; $("#gNum").focus(); return;
+    $("#gSeguir").textContent = "Buscar"; $("#gNum").value = ""; $("#gNum").focus();
+    // Si REX sabe leer la partida guardada, ya sabe el número: el jugador solo confirma.
+    const de = rexPartida.valorDe(gQue);
+    if (de) { $("#gNum").value = de.valor; $("#gPaso").innerHTML = `<b>Paso 1.</b> En tu última partida guardada, ${esc(de.nombre)} vale <b>${esc(de.valor)}</b>. ¿Es lo que ves ahora en el juego? Pulsa «Buscar». Si no, escribe el número que ves.`; }
+    return;
   }
   const n = gRes.total;
   if (n > 12) {
@@ -201,16 +219,17 @@ $("#gGuardar").onclick = async () => {
 /* ---------- Cheats por motor: REX reconoce el motor y muestra su paquete ---------- */
 let gMotorNombre = "";
 async function gMotor() {
-  gMotorNombre = ""; $("#secMotor").hidden = false; $("#mTitulo").textContent = "🎮 Reconociendo el motor…";
+  gMotorNombre = ""; $("#secMotor").hidden = false; $("#secUnity").hidden = true; $("#secFacil").hidden = false; $("#mTitulo").textContent = "🎮 Reconociendo el motor…";
   $("#mResumen").textContent = "Mirando los archivos del juego. Mientras tanto puedes usar el asistente de abajo."; $("#mTrucos").innerHTML = "";
   try {
     const m = await invoke("mem_motor"); gMotorNombre = m.motor;
     const seguro = m.certeza ? ` (${esc(m.certeza)})` : "";
     $("#gMotor").innerHTML = `🎮 Motor: <b>${esc(m.motor)}</b>${seguro}. ${esc(m.consejo)}`;
-    $("#secUnity").hidden = m.paquete.familia !== "unity";
+    const esUnity = m.paquete.familia === "unity";
+    $("#secUnity").hidden = !esUnity; $("#secFacil").hidden = esUnity;
     // Unity: buscar los datos solo, sin que haya que pulsar nada (una vez por juego).
     if (m.paquete.familia === "unity" && uAuto !== juego) { uAuto = juego; $("#uNombres").value = ""; $("#uBuscar").click(); }
-    $("#mTitulo").textContent = `🎮 Cheats para ${m.motor}`;
+    $("#mTitulo").textContent = `🎮 ${m.motor}`; $("#mTrucos").hidden = esUnity;
     $("#mResumen").textContent = m.paquete.resumen + (m.otros.length ? ` También encaja: ${m.otros.join(", ")}.` : "");
     if (m.aviso) $("#mResumen").insertAdjacentHTML("afterbegin", `<b style="color:var(--bad,#f66);display:block;margin-bottom:4px">${esc(m.aviso)}</b>`);
     $("#mTrucos").innerHTML = m.paquete.trucos.map((t, i) => `<button class="b chip" data-i="${i}" title="${esc(t.tipo === "menu" ? "Tecla " + t.dato : t.nombre)}">${esc(t.icono)} ${esc(t.nombre)}</button>`).join("");
@@ -224,3 +243,4 @@ function mUsar(t) {
 }
 T.event.listen("mem-avance", e => { $("#gBarra").style.width = (e.payload.hechos / Math.max(1, e.payload.total) * 100) + "%"; });
 gMostrar();
+procesos(); estado();

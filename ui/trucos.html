@@ -22,6 +22,7 @@
   button.b { font: inherit; font-weight: 600; color: #fff; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.08); border-radius: 9px; padding: 7px 11px; cursor: pointer; }
   button.b:hover { background: rgba(255,255,255,.15); }
   button.p { background: linear-gradient(135deg, var(--a), var(--b)); color: #1a0f28; border: 0; }
+  button.p:hover, .chip.activo:hover { background: linear-gradient(135deg, var(--a), var(--b)); filter: brightness(1.1); }
   button:disabled { opacity: .45; cursor: default; }
   .lista { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; max-height: 230px; overflow: auto; }
   .res { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-variant-numeric: tabular-nums; }
@@ -42,6 +43,16 @@
   details.avanzado > summary { cursor: pointer; opacity: .7; font-size: 13px; padding: 4px 2px; }
   details.avanzado[open] > section { margin-top: 12px; }
   [hidden] { display: none !important; }
+  #secJuego.conectado .ayuda { display: none; }
+  .modos { display: flex; gap: 6px; padding: 8px 12px 0; }
+  .modos button { flex: 1; padding: 9px 6px; }
+  .modo { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+  .lista.alta { max-height: 340px; }
+  .pasos { margin: 0; padding-left: 20px; line-height: 1.55; font-size: 13px; }
+  .pasos b { color: var(--a); }
+  .res.cambiada { background: rgba(201,182,255,.14); border-radius: 8px; padding: 4px 6px; }
+  .res input[type=checkbox] { flex: 0 0 auto; width: 18px; height: 18px; }
+  .avisa { font-size: 13px; line-height: 1.4; padding: 8px 10px; border-radius: 9px; background: rgba(255,200,90,.12); border: 1px solid rgba(255,200,90,.35); }
   .ok { color: #7dffb0; } .mal { color: #ffb3b3; }
 </style>
 </head>
@@ -54,12 +65,42 @@
     <span class="tecla" title="Muestra u oculta esta ventana encima del juego">Insert</span>
     <button id="ocultar" title="Ocultar (vuelve con Insert)">✕</button>
   </header>
+  <nav class="modos">
+    <button class="b chip activo" id="modoBtnVivo" title="Cambia los datos mientras juegas, al momento">⚡ En vivo</button>
+    <button class="b chip" id="modoBtnPartida" title="Cambia tu partida guardada sin cerrar el juego">💾 Partida guardada</button>
+  </nav>
   <main>
     <section id="secJuego">
-      <h3>1 · Elige el juego (debe estar abierto, en ventana o sin bordes)</h3>
+      <h3>Elige el juego (debe estar abierto, en ventana o sin bordes)</h3>
       <div class="fila"><select id="procesos" style="flex:1"></select><button class="b" id="refrescar">↻</button><button class="b p" id="conectar">Conectar</button></div>
-      <div class="ayuda">Solo juegos de un jugador. REX no inyecta nada: lee y cambia números en la memoria del juego. Guarda la partida antes, por si acaso.</div>
+      <div class="ayuda">Solo juegos de un jugador. REX no mete nada en el juego. Guarda la partida antes, por si acaso.</div>
+      <div class="msg" id="cMsg"></div>
     </section>
+
+    <div class="modo" id="modoPartida" hidden>
+      <section>
+        <h3>💾 Cambia tu partida sin cerrar el juego</h3>
+        <ol class="pasos">
+          <li><b>Guarda</b> la partida dentro del juego.</li>
+          <li><b>Sal al menú principal</b> del juego (no lo cierres).</li>
+          <li>Cambia aquí lo que quieras y pulsa <b>Guardar cambios</b>.</li>
+          <li><b>Carga</b> esa partida en el juego. ¡Listo!</li>
+        </ol>
+        <div class="fila"><select id="pPartidas" style="flex:1"></select><button class="b" id="pRefrescar" title="Volver a leer las partidas">↻</button></div>
+        <div class="msg" id="pMsg"></div>
+        <div class="avisa" id="pAviso" hidden></div>
+      </section>
+      <section id="pEditor" hidden>
+        <div class="fila"><select id="pSeccion" style="flex:1"></select></div>
+        <div class="ayuda" id="pExplica"></div>
+        <input id="pBusca" placeholder="Buscar por nombre…">
+        <div class="lista alta" id="pLista"></div>
+        <div class="fila"><button class="b p" id="pGuardar" disabled>Guardar cambios</button><button class="b" id="pDescartar" disabled>Descartar</button><button class="b" id="pDeshacer" title="Vuelve a poner la partida como estaba antes del último cambio">↺ Deshacer último</button></div>
+        <button class="b" id="pRepetir" hidden>🔁 Repetir mis últimos cambios en esta partida</button>
+      </section>
+    </div>
+
+    <div class="modo" id="modoVivo">
 
     <section id="secMotor" hidden>
       <h3 id="mTitulo">🎮 Cheats para este motor</h3>
@@ -67,8 +108,28 @@
       <div class="fila" id="mTrucos"></div>
     </section>
 
+    <section id="secUnity" hidden>
+      <h3>✨ Lo que REX encontró en tu juego</h3>
+      <div class="ayuda">Entra en tu partida (no te quedes en el menú principal). REX busca solo el dinero, la vida, el ataque y más, aunque el juego esté en otro idioma. No tienes que buscar números.</div>
+      <div class="fila" id="uGrupos"></div>
+      <div class="fila"><input id="uFiltro" placeholder="¿Varios? Pon el número que ves"><button class="b p" id="uBuscar" title="Búscalo otra vez, por ejemplo al cargar otra partida">↻ Buscar</button></div>
+      <div class="barra"><i id="uBarra"></i></div>
+      <div class="msg" id="uMsg"></div>
+      <div class="lista alta" id="uLista"></div>
+      <button class="b" id="uNumero">🔎 No está lo que busco: buscarlo por su número</button>
+      <details><summary class="ayuda">Más opciones</summary>
+        <div class="fila" style="margin-top:8px"><input id="uNombres" placeholder="Nombre exacto del dato, ej.: money, experience"><label class="ayuda"><input type="checkbox" id="uTodo"> Ver todo</label></div>
+        <div class="fila" style="margin-top:8px"><select id="uPreset" style="flex:1">
+          <option value="">Atajos…</option>
+          <option value="DealDamageMultiplier">Price for Freedom · 💥 Daño (multiplicador, en combate)</option>
+          <option value="experience money">Price for Freedom · ⭐ Experiencia y 💰 dinero</option>
+        </select></div>
+        <div class="ayuda" style="margin-top:8px">💥 Daño en Price for Freedom: entra en un combate, usa el atajo, busca tu personaje (MainCharacter), pon 3 (= triple de daño) y pulsa ❄ para que el juego no lo reinicie.</div>
+      </details>
+    </section>
+
     <section id="secFacil">
-      <h3>✨ Asistente fácil (cualquier juego)</h3>
+      <h3>🔎 Buscar por el número que ves</h3>
       <div class="ayuda" id="gMotor">Conecta un juego para empezar.</div>
       <div class="fila" id="gQue">
         <button class="b chip" data-q="Dinero">💰 Dinero</button><button class="b chip" data-q="Vida">❤ Vida</button><button class="b chip" data-q="Energía">⚡ Energía / maná</button>
@@ -94,28 +155,9 @@
       </div>
     </section>
 
-    <section id="secUnity" hidden>
-      <h3>⚡ Juego Unity: dinero, vida y más</h3>
-      <div class="ayuda">Ten la partida cargada (no el menú principal). REX busca solo y te muestra lo que entiende.</div>
-      <div class="fila">
-        <input id="uNombres" placeholder="Vacío = dinero, vida, experiencia… o escribe: money, experience">
-        <button class="b p" id="uBuscar">Buscar</button>
-      </div>
-      <div class="fila"><select id="uPreset" style="flex:1">
-        <option value="">Atajos…</option>
-        <option value="DealDamageMultiplier">Price for Freedom · 💥 Daño (multiplicador, en combate)</option>
-        <option value="experience money">Price for Freedom · ⭐ Experiencia y 💰 dinero</option>
-      </select></div>
-      <div class="fila"><input id="uFiltro" placeholder="Filtrar (ej.: dinero, vida, MainCharacter)" style="flex:1"><label class="ayuda"><input type="checkbox" id="uTodo"> Ver todo</label></div>
-      <div class="barra"><i id="uBarra"></i></div>
-      <div class="msg" id="uMsg"></div>
-      <div class="lista" id="uLista"></div>
-      <div class="ayuda">💥 Daño en Price for Freedom: entra en un combate, usa el atajo, busca tu personaje (MainCharacter), pon 3 (= triple de daño) y pulsa ❄ para que el juego no lo reinicie.<br>REX lee los nombres de los datos del juego (como un modder) y encuentra los objetos vivos: no hace falta buscar números. Ten la partida cargada. Si el valor se resetea, usa ❄.</div>
-    </section>
-
     <details class="avanzado"><summary>Modo avanzado (como Cheat Engine)</summary>
     <section>
-      <h3>2 · O busca un número que veas en el juego (cualquier motor)</h3>
+      <h3>Busca un número que veas en el juego (cualquier motor)</h3>
       <div class="fila">
         <input id="valor" type="number" placeholder="Ej.: 500">
         <select id="tipo"><option value="i32">Entero</option><option value="f32">Decimal</option><option value="i64">Entero grande</option><option value="f64">Decimal doble</option><option value="u16">2 bytes (juegos viejos)</option><option value="u8">1 byte (vida, nivel, emuladores)</option></select>
@@ -135,7 +177,7 @@
     </section>
 
     <section>
-      <h3>3 · Resultados</h3>
+      <h3>Resultados</h3>
       <div class="fila"><input id="nombreTruco" placeholder="Nombre para guardarlo (opcional), ej.: Dinero"></div>
       <div class="lista" id="resultados"></div>
     </section>
@@ -146,8 +188,10 @@
       <h3>Trucos guardados de este juego</h3>
       <div class="lista" id="guardados"><div class="ayuda">Conecta un juego para ver sus trucos guardados.</div></div>
     </section>
+    </div>
   </main>
 </div>
+<script src="trucos-partida.js"></script>
 <script src="trucos.js"></script>
 </body>
 </html>
