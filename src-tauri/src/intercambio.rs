@@ -246,6 +246,19 @@ pub fn carpeta_partidas(motor: &str) -> Option<&'static str> {
 
 pub fn partidas(web: &Path, motor: &str) -> Vec<Partida> {
     let Some(c) = carpeta_partidas(motor) else { return vec![] };
+    if motor == "alicesoft" {
+        // Algunos juegos guardan en subcarpetas de SaveData/: sin esto ni viajaban ni se avisaba.
+        let mut v = vec![];
+        recorrer(web, &web.join(c), &mut |r, p, m| {
+            if es_partida(motor, &r) {
+                if let Ok(b) = fs::read(p) {
+                    v.push(Partida { r, b: b.len() as u64, m: ms(m), h: firma(&b) });
+                }
+            }
+        });
+        v.sort_by(|a: &Partida, b| a.r.cmp(&b.r));
+        return v;
+    }
     let mut v: Vec<Partida> = fs::read_dir(web.join(c))
         .map(|d| {
             d.flatten()

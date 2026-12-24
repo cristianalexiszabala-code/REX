@@ -283,6 +283,7 @@ pub fn run() {
             optimizar::pc_analizar,
             potencia::potencia_revisar,
             potencia::potencia_volver_fabrica,
+            potencia::potencia_pendiente,
             optimizar::pc_optimizar,
             modo_juego::ram_liberar,
             modo_juego::apps_abiertas,

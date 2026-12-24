@@ -45,14 +45,9 @@ jobs:
             rex-consola
             rex-fondo
             rex-parche
-      # rust-cache vacía target/sherpa-onnx-prebuilt pero deja las carpetas, y sherpa cree que ya la bajó:
-      # sin esto, enlazar falla con «could not find native static library sherpa-onnx-c-api».
-      - name: Volver a bajar la librería de voz
+      - name: Quitar restos de sherpa-onnx de la caché (llega sin sus librerías y no compila)
         shell: bash
-        run: |
-          rm -rf src-tauri/target/sherpa-onnx-prebuilt
-          cargo clean -p sherpa-onnx-sys --manifest-path src-tauri/Cargo.toml
-          cargo clean -p sherpa-onnx-sys --release --manifest-path src-tauri/Cargo.toml
+        run: rm -rf src-tauri/target/sherpa-onnx-prebuilt src-tauri/target/*/{build,.fingerprint}/sherpa-onnx-sys-*
       - run: npm ci
       - name: Armar rex-consola (va dentro del instalador; las pruebas lo necesitan)
         run: cargo build --release --manifest-path rex-consola/Cargo.toml
@@ -133,14 +128,9 @@ jobs:
           workspaces: |
             src-tauri
             rex-consola
-      # rust-cache vacía target/sherpa-onnx-prebuilt pero deja las carpetas, y sherpa cree que ya la bajó:
-      # sin esto, enlazar falla con «could not find native static library sherpa-onnx-c-api».
-      - name: Volver a bajar la librería de voz
+      - name: Quitar restos de sherpa-onnx de la caché (llega sin sus librerías y no compila)
         shell: bash
-        run: |
-          rm -rf src-tauri/target/sherpa-onnx-prebuilt
-          cargo clean -p sherpa-onnx-sys --manifest-path src-tauri/Cargo.toml
-          cargo clean -p sherpa-onnx-sys --release --manifest-path src-tauri/Cargo.toml
+        run: rm -rf src-tauri/target/sherpa-onnx-prebuilt src-tauri/target/*/{build,.fingerprint}/sherpa-onnx-sys-*
       - run: npm ci
       - name: Armar rex-consola (va dentro del instalador; las pruebas lo necesitan)
         run: cargo build --release --manifest-path rex-consola/Cargo.toml
@@ -184,14 +174,9 @@ jobs:
           workspaces: |
             src-tauri
             rex-consola
-      # rust-cache vacía target/sherpa-onnx-prebuilt pero deja las carpetas, y sherpa cree que ya la bajó:
-      # sin esto, enlazar falla con «could not find native static library sherpa-onnx-c-api».
-      - name: Volver a bajar la librería de voz
+      - name: Quitar restos de sherpa-onnx de la caché (llega sin sus librerías y no compila)
         shell: bash
-        run: |
-          rm -rf src-tauri/target/sherpa-onnx-prebuilt
-          cargo clean -p sherpa-onnx-sys --manifest-path src-tauri/Cargo.toml
-          cargo clean -p sherpa-onnx-sys --release --manifest-path src-tauri/Cargo.toml
+        run: rm -rf src-tauri/target/sherpa-onnx-prebuilt src-tauri/target/*/{build,.fingerprint}/sherpa-onnx-sys-*
       - run: npm ci
       - name: Armar la app de Mac (.dmg)
         run: npm run build -- --bundles dmg

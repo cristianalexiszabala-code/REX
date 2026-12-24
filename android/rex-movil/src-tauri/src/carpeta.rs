@@ -303,6 +303,16 @@ pub fn ajustes_poner(app: AppHandle, estado: tauri::State<'_, Abierto>, id: Stri
     Ok("Listo. Se nota la próxima vez que abras el juego.".into())
 }
 
+/// Tras traer otra vez el juego del PC sus datos llegan de fábrica: se vuelve a poner lo elegido
+/// (antes la pantalla decía «experiencia x5» y el juego ya no la tenía).
+pub(crate) fn reponer_ajustes(web: &Path) {
+    let a = leer_ajustes(web).ajustes;
+    if a != Ajustes::default() {
+        let _ = fs::remove_file(web.join(AJUSTES));
+        let _ = poner_ajustes(web, a);
+    }
+}
+
 fn poner_ajustes(web: &Path, a: Ajustes) -> Result<(), String> {
     let a = Ajustes { exp: a.exp.clamp(1.0, 100.0), oro: a.oro.clamp(1.0, 100.0), ..a };
     let mut g = leer_ajustes(web);
