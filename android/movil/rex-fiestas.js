@@ -43,6 +43,9 @@
   // Banderín colgado del cordón en x = 20 + i*40.
   const banderin = (i, franjas, extra = "") => { const x = 20 + i * 40, y = 8; return franjas.map((c, k) => { const n = franjas.length, a = y + 20 * k / n, b = y + 20 * (k + 1) / n, an = t => 12 * (1 - (t - y) / 20); return `<path d="M${x - an(a)} ${a}H${x + an(a)}L${x + an(b)} ${b}H${x - an(b)}Z" fill="${c}"/>`; }).join("") + extra + `<path d="M${x - 12} 8H${x + 12}" stroke="#fff" stroke-width="1" opacity=".6"/>`; };
 
+  // Bandera colgante: rectangular, para que se vean todas las franjas (en triángulo la de abajo se pierde).
+  const bandera = (i, franjas, extra = "") => { const x = 20 + i * 40, h = 18 / franjas.length; return franjas.map((c, k) => `<rect x="${x - 11}" y="${9 + h * k}" width="22" height="${h + .3}" fill="${c}"/>`).join("") + extra + `<path d="M${x - 12} 8.5H${x + 12}" stroke="#fff" stroke-width="1.2" opacity=".7"/>`; };
+
   // Cosas repartidas siempre igual (sin azar de verdad), lejos de los bordes para que el mosaico no se note.
   function reparto(lado, n, cosa, op, semilla) {
     let s = semilla; const az = () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -91,7 +94,7 @@
     }),
     Object.assign(F("indep-co", "20 de julio", "🇨🇴", ["CO"], fijo(7, 17, 7, 20), "¡Viva Colombia!", "#fcd116", "#6b9bff", "#0b0714"), {
       gorro: "vueltiao", regalo: { objetos: ["g.vueltiao", "bandera-co"], caja: "comun" }, caen: () => confeti(["#fcd116", "#fcd116", "#2f66d6", "#e0203a"]),
-      guirnalda: () => guirnalda(i => banderin(i, ["#fcd116", "#fcd116", "#1c4fb8", "#ce1126"]), i => "#ffe27a", "#8a7a3a"),
+      guirnalda: () => guirnalda(i => bandera(i, ["#fcd116", "#fcd116", "#1c4fb8", "#ce1126"]), i => "#ffe27a", "#8a7a3a"),
       figura: () => { const paja = "M32 16C43 16 46 26 47 46C38 50 26 50 17 46C18 26 21 16 32 16Z";
         return figura(`<defs>${grad("rxs-p", "#f7e8c0", "#d3b47a")}<clipPath id="rxs-k"><path d="${paja}"/></clipPath></defs>${sombra}<ellipse cx="32" cy="50" rx="31" ry="13" fill="url(#rxs-p)"/><ellipse cx="32" cy="50" rx="27" ry="10.5" fill="none" stroke="#2b2420" stroke-width="3" stroke-dasharray="3 2.4"/><ellipse cx="32" cy="48.5" rx="21" ry="7.6" fill="none" stroke="#2b2420" stroke-width="1.6"/><path d="${paja}" fill="url(#rxs-p)"/><g clip-path="url(#rxs-k)" fill="none" stroke="#2b2420"><path d="M10 22Q32 27 54 22" stroke-width="3" stroke-dasharray="3 2"/><path d="M10 29Q32 34 54 29" stroke-width="1.4"/><path d="M10 35Q32 41 54 35" stroke="#fcd116" stroke-width="4"/><path d="M10 39Q32 45 54 39" stroke="#1c4fb8" stroke-width="3"/><path d="M10 42Q32 48 54 42" stroke="#ce1126" stroke-width="3"/></g><path d="M32 16v10M24 18q2 4 4 8M40 18q-2 4-4 8" stroke="#2b2420" stroke-width="1" fill="none"/><g class="rxf-a">${estrella(8, 22, 4, "#fcd116")}</g><g class="rxf-b">${estrella(56, 16, 3.4, "#fff")}</g>`); },
     }),
@@ -339,7 +342,7 @@ body.rxf.jugando :is(.rxf-capa,.rxf-cae){display:none}
 
   const AJ = root.RexAjustes;
   if (PC && AJ) {
-    AJ.sumarAjuste({ k: "fie.modo", c: "apariencia", t: "opciones", e: "Fiestas", d: "REX se decora solo en las fiestas mundiales y las de tu país. También puedes dejar una puesta.", def: "auto", ops: [["auto", "Según la fecha"], ["no", "Ninguna"], ...FIESTAS.map(f => [f.id, f.nombre])] });
-    AJ.sumarAjuste({ k: "fie.pais", c: "apariencia", t: "opciones", e: "País de las fiestas", d: "De qué país son las fiestas que celebra REX.", def: "perfil", ops: [["perfil", "El de mi perfil"], ["mundo", "Solo mundiales"], ...PAISES] });
+    AJ.sumarAjuste({ k: "fie.modo", c: "apariencia", t: "lista", e: "Fiestas", d: "REX se decora solo en las fiestas mundiales y las de tu país. También puedes dejar una puesta.", def: "auto", ops: [["auto", "Según la fecha"], ["no", "Ninguna"], ...FIESTAS.map(f => [f.id, f.nombre])] });
+    AJ.sumarAjuste({ k: "fie.pais", c: "apariencia", t: "lista", e: "País de las fiestas", d: "De qué país son las fiestas que celebra REX.", def: "perfil", ops: [["perfil", "El de mi perfil"], ["mundo", "Solo mundiales"], ...PAISES] });
   }
 })(window);

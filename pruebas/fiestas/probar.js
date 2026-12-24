@@ -61,7 +61,12 @@ async function pc(nav) {
   }
   // Cambiar el país del perfil cambia la decoración
   await poner(p, '2026-12-07', 'XX'); assert.strictEqual((await estado(p)).id, 'navidad');
-  await p.evaluate(() => { window.RexPremios.perfil().pais = 'CO'; window.RexPremios.cambio(); }); assert.strictEqual((await estado(p)).id, 'velitas');
+  // …con el selector de verdad del centro de cuentas
+  const elegirPais = async k => { await p.evaluate(() => document.querySelector('#btnCentro').click()); const sel = p.locator('.rxp-centro select.rxp-sel').filter({ has: p.locator('option[value="CO"]') });
+    await sel.selectOption(k); await p.waitForTimeout(900); const e = await estado(p); await p.keyboard.press('Escape'); await p.waitForTimeout(600); return e; };
+  assert.strictEqual((await elegirPais('CO')).id, 'velitas', 'elegir Colombia en el centro de cuentas no cambia nada');
+  assert.strictEqual((await elegirPais('XX')).id, 'navidad');
+  await elegirPais('CO');
 
   // Cada fiesta: saludo, contraste, gorro, sin desborde, pausa
   for (const [id, f] of Object.entries(DIAS)) {
