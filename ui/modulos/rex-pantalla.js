@@ -37,7 +37,7 @@
     const falta = !estado.lectores.includes(P.origen), i = IDIOMAS.find(x => x[0] === P.origen);
     $("[data-falta]", t).hidden = !falta;
     $("[data-falta-txt]", t).textContent = tr(`A tu Windows le falta leer ${i ? i[2] : P.origen}. Se instala gratis de Microsoft y pide permiso de administrador.`);
-    const b = $("[data-instalar]", t); b.disabled = instalando; b.textContent = tr(instalando ? "Instalando… puede tardar unos minutos" : "Instalar");
+    const b = $("[data-instalar]", t); b.disabled = instalando; b.textContent = tr(instalando ? "Instalando… puede tardar hasta 15 minutos" : "Instalar");
     const arriba = P.con === "arriba", p = arriba ? root.configTr() : null;
     $("[data-arriba]", t).hidden = !arriba;
     $("[data-pago]", t).hidden = !p || ["local", "ollama", "libre"].includes(p.tipo);

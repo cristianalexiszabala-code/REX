@@ -18,6 +18,11 @@ permissions:
 
 jobs:
   windows:
+    # Uno por idioma, a la vez: bajar el lector de japonés tarda unos 15 minutos y el de inglés, segundos.
+    strategy:
+      fail-fast: false
+      matrix:
+        idioma: [en-US, ja-JP]
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -30,13 +35,11 @@ jobs:
         working-directory: rex-pantalla
       - run: cargo build --release --locked --example prueba
         working-directory: rex-pantalla
-      - name: Poner el lector de japonés e inglés
+      - name: Poner el lector de ${{ matrix.idioma }}
         continue-on-error: true
         shell: powershell
         run: |
-          foreach ($i in 'en-US', 'ja-JP') {
-            Measure-Command { Add-WindowsCapability -Online -Name "Language.OCR~~~$i~0.0.1.0" | Out-Host } | ForEach-Object { "$i en $($_.TotalSeconds) s" }
-          }
+          Measure-Command { Add-WindowsCapability -Online -Name "Language.OCR~~~${{ matrix.idioma }}~0.0.1.0" | Out-Host } | ForEach-Object { "Instalado en $($_.TotalSeconds) s" }
       - name: Probar
         shell: pwsh
         run: |
@@ -47,7 +50,7 @@ jobs:
             @('en', 'The demon king has awakened again, and nobody in the village believes me.', 'demon king'),
             @('ja', '魔王がまた目を覚ました。村の人は誰も信じてくれない。', '魔王')
           )
-          foreach ($c in $casos) {
+          foreach ($c in $casos | Where-Object { '${{ matrix.idioma }}'.StartsWith($_[0]) }) {
             $w = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'pruebas\pantalla\ventana.ps1', '-Titulo', "Juego$($c[0])", '-Texto', "`"$($c[1])`""
             Start-Sleep 6
             & rex-pantalla\target\release\examples\prueba.exe "Juego$($c[0])" $c[0] $c[2] $sal
@@ -60,5 +63,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pantalla
+          name: pantalla-${{ matrix.idioma }}
           path: ${{ runner.temp }}/sal/*.png
