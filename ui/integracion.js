@@ -448,7 +448,9 @@
     $("#ptAuto") && ($("#ptAuto").onclick = () => editarJuego(j.id, { portada: "" }));
   }
   /* Ajustes completos (12 secciones), por perfil. */
+  const sinPerfil = {}; // lo que se cambia antes de saber de quién es la sesión
   function alCambiarAjuste(k, val) {
+    if (!app && k[0] !== "_") sinPerfil[k] = val;
     window.RexEscritorio?.cambio(k, val);
     window.RexVivos?.cambio(k, val);
     window.RexFluido?.cambio(k);
@@ -478,12 +480,15 @@
     else if (k.startsWith("voz.") && app?.perfil) { const c = k.slice(4); app.perfil.prefs.voz = Object.assign({}, app.perfil.prefs.voz, { [c]: val }); app.guardar(); }
   }
   // Cambiar ajustes desde fuera del panel: modo (menú junto al reloj) o claves sueltas (menú de la mascota).
+  const esperarPanel = async () => { while (montandoAjustes) await new Promise(r => setTimeout(r, 20)); }; // el panel ya leyó: que no pise el cambio
   window.RexAjustar = async nuevos => {
+    await esperarPanel();
     if (panelAjustes?.el.isConnected) return Object.entries(nuevos).forEach(([k, x]) => panelAjustes.poner(k, x));
     (await RexAjustes.cambiar(nuevos, app?.perfil?.id, { fondo, fijos: { "fondo.id": idAjuste() } })).forEach(k => alCambiarAjuste(k, nuevos[k]));
   };
   window.RexModo = async m => {
     if (!window.RexAjustes) return;
+    await esperarPanel();
     if (panelAjustes?.el.isConnected) return panelAjustes.poner("ui.modo", m);
     const cambian = await RexAjustes.modo(m, app?.perfil?.id, { fondo, fijos: { "fondo.id": idAjuste() } }); // el fondo puede haber cambiado fuera de Ajustes
     cambian.forEach(k => alCambiarAjuste(k, RexAjustes.v[k]));
@@ -710,7 +715,11 @@
     { const avisar = app.avisar, registrar = app.registrar;
       app.avisar = (t, op) => { if (!window.RexVivos?.guardarAviso(() => avisar(t, { ...op, voz: false }))) avisar(t, op); };
       app.registrar = (...a) => { if (aj("dt.estadisticas", true)) return registrar(...a).then(() => window.RexCompanero?.revisarNivel()); }; }
+    // Si Ajustes se abrió antes de saber el perfil, estaba guardando en «general»: se vuelve a abrir con el perfil y lo que se cambió.
+    await esperarPanel(); const abiertoAntes = !!panelAjustes; salirAjustes();
     await iniciarAjustes();
+    if (Object.keys(sinPerfil).length) (await RexAjustes.cambiar(sinPerfil, app?.perfil?.id, { fondo, fijos: { "fondo.id": idAjuste() } })).forEach(k => alCambiarAjuste(k, sinPerfil[k]));
+    if (abiertoAntes && enAjustes()) await entrarAjustes();
     // La mascota se podía cambiar sin tocar los ajustes del perfil: se igualan para no perder la que se usa.
     if (window.RexAjustes?.v && !window.RexPreguntas?.pendiente) await RexAjustes.cambiar({ "masc.personaje": PREF.mascotaTipo || "gato", "masc.activa": !!PREF.mascota }, app?.perfil?.id, { fondo });
     await window.RexPreguntas?.aplicarPendiente();

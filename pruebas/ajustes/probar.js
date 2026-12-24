@@ -9,7 +9,7 @@ const NUEVOS = ['ui.texto', 'ui.contraste', 'ui.densidad', 'ui.esquinas', 'ui.tr
   'voz.descarga', 'ui.diseno', 'col.estilo', 'col.paleta', 'col.acento2', 'col.panel', 'col.texto', 'col.vista', 'perfil.cuenta'];
 const capturas = process.argv[2];
 
-async function abrir(nav, errores, pref) {
+async function nuevaPagina(nav, errores, pref) {
   const ctx = await nav.newContext({ viewport: { width: 1280, height: 800 } });
   await ctx.addInitScript(pref => {
     if (sessionStorage.getItem('puesto')) return; sessionStorage.setItem('puesto', '1');
@@ -21,6 +21,10 @@ async function abrir(nav, errores, pref) {
   p.on('pageerror', e => errores.push(String(e)));
   p.on('console', m => m.type() === 'error' && !/ERR_FILE_NOT_FOUND|Failed to load resource/.test(m.text()) && errores.push(m.text()));
   await p.goto(URL_); await p.waitForTimeout(1200);
+  return p;
+}
+async function abrir(nav, errores, pref) {
+  const p = await nuevaPagina(nav, errores, pref);
   // El comienzo de 3 pasos: en cada paso se pulsa el botón del pie («Continuar», «Ahora no», «Empezar»).
   const apodo = p.locator('.rxp-capa input[placeholder*=apodo], .rxp-capa #rx3p-nom');
   if (await apodo.count()) await apodo.first().fill('Prueba');
@@ -125,6 +129,24 @@ const valor = (p, k) => p.evaluate(k => window.RexAjustes.v[k], k);
   await q.reload(); await q.waitForTimeout(2500);
   const despues = await q.evaluate(async () => (await window.RexAjustes.cargar(window.REX_APP?.perfil?.id))['ui.texto']);
   assert.strictEqual(despues, 100, 'la migración pisó un cambio nuevo');
+
+  // 6: lo que se cambia antes de entrar al perfil no se pierde, y dos cambios a la vez no se pisan
+  const n = await nuevaPagina(nav, errores);
+  assert(await n.evaluate(() => !window.REX_APP), 'el perfil entró antes de tiempo');
+  await n.evaluate(() => window.ir('ajustes')); await n.waitForSelector('#ajPanel .rxa-mod');
+  await n.evaluate(() => window.RexAjustar({ 'ui.texto': 120 }));
+  await n.locator('.rxp-capa input').first().fill('Prueba');
+  for (let i = 0; i < 40 && !await n.evaluate(() => !!window.REX_APP); i++) {
+    await n.evaluate(() => { const c = document.querySelector('.rxp-capa'); if (!c) return; if (!c.querySelector('[data-meta][aria-pressed="true"]')) c.querySelector('[data-meta]')?.click(); (c.querySelector('.rx3p-pie .rxp-btn') || c.querySelector('.rxp-btn'))?.click(); });
+    await n.waitForTimeout(400);
+  }
+  assert(await n.evaluate(() => !!window.REX_APP?.perfil?.id), 'no entró al perfil');
+  await n.waitForTimeout(1500);
+  const guardado = k => n.evaluate(async k => (await window.RexAjustes.cargar(window.REX_APP.perfil.id))[k], k);
+  assert.strictEqual(await guardado('ui.texto'), 120, 'se perdió lo cambiado antes de entrar al perfil');
+  await n.evaluate(() => window.ir('inicio')); await n.waitForTimeout(600);
+  await n.evaluate(() => Promise.all([window.RexAjustar({ 'ui.texto': 110 }), window.RexAjustar({ 'ui.densidad': 'compacta' })]));
+  assert.deepStrictEqual([await guardado('ui.texto'), await guardado('ui.densidad')], [110, 'compacta'], 'un cambio pisó al otro');
 
   assert.deepStrictEqual(errores, [], 'errores en la consola');
   console.log('OK', vistas.length, 'ajustes visibles');

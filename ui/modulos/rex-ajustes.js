@@ -250,7 +250,11 @@ const VISUALES = A.filter(a => a.vis).map(a => a.k);
 
 /* ---------- guardar y cargar ---------- */
 async function store() { try { const S = root.__TAURI__ && root.__TAURI__.store; return S ? await S.load('ajustes.json', { autoSave: true }) : null; } catch (e) { return null; } }
-async function cargar(perfilId) {
+// Leer y guardar van en fila: si dos cambios llegan a la vez, el segundo parte de lo que dejó el primero y no lo pisa.
+let fila = Promise.resolve();
+const enFila = f => { const r = fila.then(f); fila = r.catch(() => {}); return r; };
+const cargar = perfilId => enFila(() => leer(perfilId)), guardar = (perfilId, valores) => enFila(() => escribir(perfilId, valores));
+async function leer(perfilId) {
   const id = 'rex.ajustes.' + (perfilId || 'general'); let v = null;
   const s = await store(); if (s) v = await s.get(id);
   if (!v) try { v = JSON.parse(localStorage.getItem(id) || 'null'); } catch (e) { v = null; }
@@ -262,7 +266,7 @@ async function cargar(perfilId) {
   root.RexAjustesClasico?.migrar(r); // lo que se guardaba en la pantalla vieja pasa una sola vez
   return r;
 }
-async function guardar(perfilId, valores) {
+async function escribir(perfilId, valores) {
   const id = 'rex.ajustes.' + (perfilId || 'general');
   const s = await store(); if (s) { await s.set(id, valores); return; }
   try { localStorage.setItem(id, JSON.stringify(valores)); } catch (e) {}
@@ -579,7 +583,8 @@ function montar(el, op) {
     if (o.alCambiar) o.alCambiar(k, val, v);
     if (k === 'idioma.app' || k === '_import' || k === '_todo') { guardar(o.perfilId, v); if ((v['idioma.app'] || 'es') !== L) return rehacer(); }
     if (k === 'masc.personaje') muestras();
-    clearTimeout(tGuardar); tGuardar = setTimeout(() => guardar(o.perfilId, v), 300);
+    clearTimeout(tGuardar); // solo los deslizadores esperan: lo demás se guarda ya, por si se cierra REX enseguida
+    if (a && a.t === 'deslizador') tGuardar = setTimeout(() => guardar(o.perfilId, v), 300); else guardar(o.perfilId, v);
   }
 
   raiz.querySelectorAll('.rxa-sl input').forEach(i => { rellenar(i); i.addEventListener('input', () => { rellenar(i); poner(i.dataset.k, i.value); }); });
@@ -681,11 +686,11 @@ async function abrir(op) { const o = Object.assign({}, op || {}); if (!o.valores
 
 // Cambiar ajustes con el panel cerrado (menú junto al reloj, menú de la mascota): devuelve las claves que cambiaron.
 const modo = (m, perfilId, ctx) => MODOS[m] ? cambiar(Object.assign({}, MODOS[m], { 'ui.modo': m }), perfilId, ctx) : [];
-async function cambiar(nuevos, perfilId, ctx) {
-  const v = await cargar(perfilId), cambian = Object.keys(nuevos).filter(k => String(v[k]) !== String(nuevos[k]));
-  Object.assign(v, ctx && ctx.fijos, nuevos); aplicar(v, ctx); await guardar(perfilId, v);
+const cambiar = (nuevos, perfilId, ctx) => enFila(async () => {
+  const v = await leer(perfilId), cambian = Object.keys(nuevos).filter(k => String(v[k]) !== String(nuevos[k]));
+  Object.assign(v, ctx && ctx.fijos, nuevos); aplicar(v, ctx); await escribir(perfilId, v);
   return cambian;
-}
+});
 const idiomaHoy = () => (api.v && api.v['idioma.app']) || 'es';
 const nombresModo = () => tr(A.find(a => a.k === 'ui.modo'), idiomaHoy()).ops;
 function sumarModulo(m) { const x = MODULOS.find(y => y.id === m.id); if (x) Object.assign(x, m, { tarjetas: [...new Set([...(x.tarjetas || []), ...(m.tarjetas || [])])] }); else MODULOS.push(Object.assign({ grupo: 'rex', nombre: m.id, frase: '', icono: '' }, m)); if (!x) categorias.push({ id: m.id, nombre: m.nombre }); }
