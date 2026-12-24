@@ -2,6 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
     "publisher": "CAZU",
+    "copyright": "© 2026 CAZU",
     "homepage": "https://github.com/cristianalexiszabala-code/REX",
     "windows": { "nsis": {
       "installerHooks": "./instalador.nsh",

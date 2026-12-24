@@ -18,7 +18,7 @@ const datos = {
   version, version_with_build: version + ".0", install_mode: "currentUser", license: "", installer_icon: de(n.installerIcon),
   sidebar_image: de(n.sidebarImage), header_image: de(n.headerImage), uninstaller_icon: de(n.uninstallerIcon),
   uninstaller_header_image: de(n.uninstallerHeaderImage), main_binary_name: "REX", main_binary_path: path.join(falsos, "REX.exe"),
-  bundle_id: "com.cazu.rex", copyright: "", out_file: salida, arch: "x64", allow_downgrades: true, install_webview2_mode: "skip",
+  bundle_id: "com.cazu.rex", copyright: b.copyright, out_file: salida, arch: "x64", allow_downgrades: true, install_webview2_mode: "skip",
   display_language_selector: n.displayLanguageSelector, estimated_size: 40000, languages: n.languages, resources: recursos,
   language_files: n.languages.map(l => {
     const f = path.join(obra, l + ".nsh");

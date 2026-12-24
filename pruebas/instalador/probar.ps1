@@ -80,7 +80,7 @@ $p = Start-Process $Nuevo -PassThru
 [V]::Pulsar((Ventana 'Elige tu idioma'), 1)
 [V]::Pulsar((Ventana 'Vamos a instalar REX'), 1)
 $h = Ventana 'Instalar encima'; Foto '6-ya-instalado' $h
-Ver 'viene marcado «Instalar encima»' (Marcado (Control $h 'Instalar encima'))
+Ver 'viene marcado «Instalar encima»' (Marcado (Control $h 'Instalar encima y conservar'))
 [V]::Pulsar($h, 1)
 [V]::Pulsar((Ventana 'se guardan aparte'), 1)
 [V]::Pulsar((Ventana 'Completado'), 1)
@@ -121,6 +121,7 @@ Ver 'ya no arranca con Windows' (-not (Get-ItemProperty $run).REX)
 Ver 'no quedan accesos directos' (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\REX.lnk") -and -not (Test-Path "$([Environment]::GetFolderPath('Programs'))\REX.lnk"))
 
 '--- 6. Desinstalar borrando los datos'
+Set-ItemProperty $clave Idioma '1034' # el PC de GitHub está en inglés
 Terminar (Start-Process $Nuevo -ArgumentList '/P' -PassThru)
 Start-Process "$app\uninstall.exe"
 [V]::Pulsar((Ventana '¿Quieres desinstalar REX?'), 1)
