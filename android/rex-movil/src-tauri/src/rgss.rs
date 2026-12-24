@@ -43,7 +43,10 @@ pub fn rtp_del_juego(raiz: &Path) -> Option<String> {
         let (k, v) = l.split_once('=')?;
         let k = k.trim().to_ascii_lowercase();
         let v = v.trim();
-        (matches!(k.as_str(), "rtp" | "rtp1" | "rtp2" | "rtp3") && !v.is_empty() && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == ' ')).then(|| v.to_string())
+        (matches!(k.as_str(), "rtp" | "rtp1" | "rtp2" | "rtp3") && !v.is_empty() && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == ' ')).then(|| {
+            // Algunos escriben «RpgVxAce»: en Android las mayúsculas importan para encontrar el RTP agregado.
+            ["Standard", "RPGVX", "RPGVXAce"].iter().find(|x| x.eq_ignore_ascii_case(v)).map_or_else(|| v.to_string(), |x| x.to_string())
+        })
     })
 }
 

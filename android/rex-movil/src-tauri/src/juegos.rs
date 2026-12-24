@@ -20,7 +20,19 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 const SHIM: &str = include_str!("../recursos/rex-shim.js");
 const FIN: &str = include_str!("../recursos/rex-fin.js");
-const MENU: &str = include_str!("../recursos/REX_Menu.js");
+/// El mismo menú del PC (antes había aquí una copia vieja sin sus arreglos).
+const MENU: &str = include_str!("../../../../src-tauri/recursos/REX_Menu.js");
+/// Lo que cambia en el teléfono: no hay tecla Insert (se abre con el botón ⚡) ni programas de Windows.
+const MENU_MOVIL: [(&str, &str); 5] = [
+    ("  function cerrar() {", "  window.REXMenu = function () { if (st.abierto) cerrar(); else abrir(); };\n  function cerrar() {"),
+    (", [\"tecnologias\", \"Tecnologías\"]]", "]"),
+    ("<small>' + esc(NOMBRE_TECLA) + ' para cerrar</small>", ""),
+    ("REX: pulsa <b", "REX: toca <b"),
+    (">' + esc(TECLA.n) + '</b> o <b style=\"background:#fff;color:#2a1f6b;border-radius:5px;padding:1px 7px;margin:0 3px\">F7</b> para", ">⚡</b> para"),
+];
+fn menu_movil() -> String {
+    MENU_MOVIL.iter().fold(MENU.to_string(), |m, (a, b)| m.replacen(a, b, 1))
+}
 const PARTIDAS: &str = include_str!("../recursos/rex-partidas.js");
 const ENTRAR: &str = include_str!("../recursos/entrar.html");
 /// Botones táctiles configurables (hechos por el hilo de diseño).
@@ -601,7 +613,8 @@ pub async fn juego_borrar(app: AppHandle, estado: tauri::State<'_, Abierto>, id:
             _ => Ok(()),
         };
     }
-    r.map_err(|e| e.to_string())
+    // Si la carpeta ya no estaba, el juego quedó borrado igual.
+    r.or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e.to_string()) })
 }
 
 /// Datos guardados de un juego importado.
@@ -986,11 +999,9 @@ fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<V
         "__rex/shim.js" => {
             let extra = if matches!(j.motor.as_str(), "rpgmaker-mv" | "rpgmaker-mz") {
                 // Igual que el menú Insert del PC, más una forma de abrirlo con el botón flotante.
-                let m = MENU.replacen("  function cerrar()", "  window.REXMenu = () => (st.abierto ? cerrar() : abrir());\n  function cerrar()", 1)
-                    // En el teléfono no hay tecla Insert: se abre con el botón ⚡.
-                    .replacen(">Insert</b> para abrir", ">⚡</b> para abrir", 1)
-                    .replacen("REX: pulsa <b", "REX: toca <b", 1);
-                format!("window.REX_FIN=function(){{\n{FIN}\n}};\nwindow.REX_MENU=function(){{\n{m}\n}};\n")
+                let m = menu_movil();
+                // El menú no se carga dos veces si ya ve REX_MENU: aquí ese nombre es esta misma función.
+                format!("window.REX_FIN=function(){{\n{FIN}\n}};\nwindow.REX_MENU=function(){{\nwindow.REX_MENU=null;\n{m}\n}};\n")
             } else {
                 String::new()
             };
@@ -1021,8 +1032,7 @@ fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<V
         "__rex/fin.js" => return respuesta(StatusCode::OK, tipo("x.js"), FIN.as_bytes().to_vec()),
         "__rex/menu.js" => {
             // Igual que el menú Insert del PC, más una forma de abrirlo con el botón flotante.
-            let m = MENU.replacen("  function cerrar()", "  window.REXMenu = () => (st.abierto ? cerrar() : abrir());\n  function cerrar()", 1);
-            return respuesta(StatusCode::OK, tipo("x.js"), m.into_bytes());
+            return respuesta(StatusCode::OK, tipo("x.js"), menu_movil().into_bytes());
         }
         _ => {}
     }
@@ -1218,6 +1228,18 @@ fn percent_decode(s: &str) -> String {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn el_menu_del_pc_encaja_en_el_celular() {
+        for (a, _) in MENU_MOVIL {
+            assert_eq!(MENU.matches(a).count(), 1, "cambió en REX_Menu.js: {a}");
+        }
+        let m = menu_movil();
+        assert!(m.contains("window.REXMenu = ") && !m.contains("F7</b>"));
+        if let Some(p) = std::env::var_os("REX_MENU_SALIDA") {
+            fs::write(p, m).unwrap(); // para probarlo en un navegador
+        }
+    }
 
     #[test]
     fn renombrar_y_volver() {

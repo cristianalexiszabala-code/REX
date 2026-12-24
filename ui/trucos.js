@@ -3,6 +3,10 @@ const invoke = (c, a) => T.core.invoke(c, a);
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 let juego = "", guardados = [];
+// La tecla elegida en Ajustes › Atajos (la deja rex-escritorio.js).
+const teclaMenu = () => localStorage.getItem("rex.teclaMenu") || "Insert";
+const pintarTecla = () => { $(".tecla").textContent = teclaMenu(); $("#ocultar").title = `Ocultar (vuelve con ${teclaMenu()})`; };
+pintarTecla(); addEventListener("storage", pintarTecla);
 
 function msg(t, tipo) { const m = $("#msg"); m.textContent = t; m.className = "msg " + (tipo || ""); }
 
@@ -54,7 +58,7 @@ $("#conectar").onclick = async () => {
   const o = $("#procesos").selectedOptions[0]; if (!o) return;
   // El aviso va junto al botón: el de «Modo avanzado» suele estar cerrado y no se veía.
   const cm = (t, c) => { $("#cMsg").textContent = t; $("#cMsg").className = "msg " + c; };
-  try { cm(await invoke("mem_abrir", { pid: +o.value, nombre: o.dataset.n }) + ". Pulsa Insert en el juego para mostrar u ocultar este menú.", "ok"); juego = uAuto = ""; uValores = []; uGrupos(); uPintar(); await estado(); } catch (e) { cm(String(e), "mal"); }
+  try { cm(await invoke("mem_abrir", { pid: +o.value, nombre: o.dataset.n }) + `. Pulsa ${teclaMenu()} en el juego para mostrar u ocultar este menú.`, "ok"); juego = uAuto = ""; uValores = []; uGrupos(); uPintar(); await estado(); } catch (e) { cm(String(e), "mal"); }
 };
 $("#buscar").onclick = async () => {
   const v = $("#valor").value; if (v === "") return msg("Escribe el número que ves en el juego", "mal");
