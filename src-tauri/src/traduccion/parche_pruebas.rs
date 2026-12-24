@@ -45,7 +45,10 @@ fn rpg_maker_queda_igual_en_el_pc_del_amigo() {
     assert!(p.ficha.archivos.iter().all(|a| !a.ruta.ends_with("System.json")), "lo que no cambió no viaja");
     for f in ["www/data/Map001.json", "www/js/plugins/REX_Ajuste.js"] { assert_eq!(lee(d.join("amigo").join(f)), lee(d.join("mio").join(f))); }
     let (_, a, _) = crate::plugins_js::leer_plugins(&d.join("amigo/www/js/plugins.js")).unwrap();
-    let (_, b, _) = crate::plugins_js::leer_plugins(&d.join("mio/www/js/plugins.js")).unwrap();
+    let (_, mut b, _) = crate::plugins_js::leer_plugins(&d.join("mio/www/js/plugins.js")).unwrap();
+    // El corrector de frases (F8) no va en el parche.
+    b.retain(|p| p["name"] != "REX_Corregir");
+    assert!(!d.join("amigo/www/js/plugins/REX_Corregir.js").exists());
     assert_eq!(a, b);
     assert_eq!(a[0]["parameters"]["Help Text"], "Abre la puerta vieja");
     quitar(&d.join("amigo")).unwrap();

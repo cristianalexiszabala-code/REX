@@ -2,6 +2,11 @@
  *  Se añade al diccionario de rex-idioma.js. Clave = texto exacto en español, sin el emoji del principio. */
 (function (root) {
 root.RexIdioma?.sumar("en", {
+  // Corregir frases jugando
+  "Ábrelo y juega. Si algo no te gusta, «Deshacer» lo deja como estaba. Si una frase suena rara, pulsa F8 dentro del juego y corrígela.": "Open it and play. If you don't like something, “Undo” puts it back. If a line sounds odd, press F8 in the game and fix it.",
+  "Ábrelo y juega. Si algo no te gusta, «Deshacer» lo deja como estaba. Para corregir frases jugando con F8, pulsa otra vez «Poner en el juego».": "Open it and play. If you don't like something, “Undo” puts it back. To fix lines while playing with F8, press “Put it in the game” again.",
+  "Ábrelo y juega. Si algo no te gusta, «Deshacer» lo deja como estaba. Si una frase suena rara, pulsa F6 dentro del juego y corrígela.": "Open it and play. If you don't like something, “Undo” puts it back. If a line sounds odd, press F6 in the game and fix it.",
+  "Ábrelo y juega. Si algo no te gusta, «Deshacer» lo deja como estaba. Para corregir frases jugando con F6, pulsa otra vez «Poner en el juego».": "Open it and play. If you don't like something, “Undo” puts it back. To fix lines while playing with F6, press “Put it in the game” again.",
   // Tu avance
   "Nivel": "Level", "Vas por": "You're at", "Tiempo en tu partida": "Time in your save", "Jugado desde REX": "Played from REX", "Última partida guardada": "Last save", "Lo abriste": "Last opened",
   "Este juego no guarda un total que REX pueda leer, así que no hay porcentaje.": "This game doesn't store a total REX can read, so there's no percentage.",
