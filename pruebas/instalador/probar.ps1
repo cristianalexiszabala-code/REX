@@ -134,6 +134,7 @@ Ver 'los datos se borraron' (-not (Test-Path "$datos\biblioteca.json"))
 Ver 'las copias de partidas siguen' ((Test-Path "$datos\partidas\a.txt") -and (Test-Path "$datos\cofre\b.txt") -and -not (Test-Path "$datos.partidas"))
 
 '--- 7. Borrar también las copias de partidas'
+New-Item -Force $clave | Out-Null; Set-ItemProperty $clave Idioma '1034'
 Terminar (Start-Process $Nuevo -ArgumentList '/P' -PassThru)
 Start-Process "$app\uninstall.exe"
 [V]::Pulsar((Ventana '¿Quieres desinstalar REX?'), 1)
