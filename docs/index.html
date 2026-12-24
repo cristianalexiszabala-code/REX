@@ -6,6 +6,12 @@
 <meta property="og:title" content="REX · Traductor y herramientas para tus juegos"><meta property="og:description" content="Traduce tus juegos, edita partidas y juega en el PC o en el celular. Gratis y de código abierto."><meta property="og:type" content="website"><meta property="og:url" content="https://cristianalexiszabala-code.github.io/REX/">
 <meta property="og:image" content="https://cristianalexiszabala-code.github.io/REX/img/og.jpg"><meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#0b0618">
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<script>
+/* Modo liviano: celulares, tabletas y equipos con poca memoria o pocos núcleos.
+   Fotos quietas en vez del fondo WebGL, sin desenfoques y sin animar en cada cuadro. */
+const LIVIANA = matchMedia('(pointer:coarse)').matches || innerWidth <= 860 || (navigator.deviceMemory || 8) < 4 || (navigator.hardwareConcurrency || 8) < 4;
+if (LIVIANA) document.documentElement.classList.add('liviana');
+</script>
 <style>
 :root{--a:#9b6dff;--b:#ff4fb8;--c:#28d3ff;--t:#f3eeff;--p:rgba(20,12,38,.62)}
 *{box-sizing:border-box;min-width:0}
@@ -210,6 +216,25 @@ section.s{scroll-margin-top:40px}
 footer nav{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 22px;margin-bottom:16px}footer a{color:inherit}
 [hidden]{display:none!important}
 @media(max-width:860px){.mas{grid-template-columns:repeat(4,minmax(0,1fr));padding:12px}.nov,.progs{grid-template-columns:1fr}.cel{grid-template-columns:1fr;gap:36px}.cel h2,.cel .sub{text-align:center!important;margin-inline:auto!important}.desc{grid-template-columns:1fr}.d,.d:nth-child(n+4){grid-column:auto}.qr{display:none}section.s{padding:60px 0}.pest{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding-bottom:6px}.pest button{white-space:nowrap;flex:none}.hero{padding-inline:22px}#fondo-chip{padding:6px}#fondo-chip>span,#fondo-chip>b{display:none}header .envol{gap:10px}}
+/* ===== modo liviano ===== */
+.fotos{position:fixed;inset:0;height:100lvh;contain:strict}
+.fotos i{position:absolute;inset:0;background:center/cover no-repeat;opacity:0;transition:opacity .6s}.fotos i.ve{opacity:.85}
+.liviana *,.liviana *::before,.liviana *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.liviana header{background:#0f0820}
+.liviana .vidrio,.liviana .pest button,.liviana .nuevo,.liviana .enlace{background-color:rgba(18,10,34,.9)}
+.liviana .fila span{background:#1a1130}
+.liviana .bajar,.liviana .icono-hero,.liviana .win .barra i{animation:none}
+.liviana .bajar{border-color:rgba(255,255,255,.45);background:linear-gradient(135deg,var(--a),var(--b));box-shadow:0 8px 20px rgba(255,79,184,.25)}
+.liviana .icono-hero{filter:none}
+.liviana :is(.paso::before,.d,.tel,.win,.vitrina .grande){box-shadow:none}
+.liviana .tel{border:1px solid #5d4a8a}
+.liviana .banda{mask-image:none;-webkit-mask-image:none}
+.liviana .fila{animation:banda 40s linear infinite}.liviana .fila+.fila{animation-direction:reverse}
+@keyframes banda{to{transform:translate3d(-33.333%,0,0)}}
+.liviana .ent{transition-duration:.45s;transform:translateY(14px)}.liviana .ent.vis{transform:none}
+.liviana .vitrina .grande.cambia{animation:none}
+.liviana :is(#progreso,#chispas,.reflejo,#fondo-chip){display:none}
+html.quieto .fila{animation:none!important}
 </style></head><body>
 <div id="progreso"></div>
 <div class="capa"></div>
@@ -223,12 +248,12 @@ footer nav{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 22px;margi
   <a class="bajar" id="bajar" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span><span data-t="bajar"></span><small id="bajar-info"></small></span></a>
   <div class="meta"><span data-t="meta1"></span><span data-t="meta2"></span><span data-t="meta3"></span></div>
   <div class="otros"><a href="#descargas" data-t="otros"></a></div></div>
- <div class="icono-wrap"><img class="icono-hero" src="img/icono_animado.svg" alt="REX"></div>
+ <div class="icono-wrap"><picture><source media="(max-width:860px),(pointer:coarse)" srcset="img/icono_m.webp"><img class="icono-hero" src="img/icono_animado.svg" alt="REX" decoding="async"></picture></div>
 </div>
 
 <section class="s" id="vitrina" data-fondo="neon"><div class="envol"><h2 class="scr" data-t="vit_t"></h2><p class="sub ent" data-t="vit_s"></p>
  <div class="pest" id="pest" role="tablist"></div>
- <div class="vitrina"><div class="marco"><img class="grande" id="cap" src="img/app_inicio.webp" width="1600" height="1000" alt="" loading="lazy"><div class="reflejo"></div></div></div>
+ <div class="vitrina"><div class="marco"><img class="grande" id="cap" decoding="async" src="img/app_inicio.webp" srcset="img/app_inicio_m.webp 800w, img/app_inicio.webp 1600w" sizes="(max-width:1100px) 94vw, 1060px" width="1600" height="1000" alt="" loading="lazy"><div class="reflejo"></div></div></div>
  <p class="cap-txt" id="cap-txt"></p></div></section>
 <section class="s" id="funciones" data-fondo="ojo"><div class="envol"><h2 class="ent" data-t="func_t"></h2><p class="sub ent" data-t="func_s"></p>
  <div class="func" id="func"></div></div></section>
@@ -256,7 +281,7 @@ footer nav{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 22px;margi
  <details class="vidrio" style="margin-top:18px"><summary data-t="prog_t"></summary><p data-t="prog_s"></p><div class="progs" id="prog"></div></details></div></section>
 <footer><nav><a href="manual.html" data-manual hidden data-t="nav_manual"></a><a id="pie-gh" href="#">GitHub</a><a id="pie-err" href="#" data-t="pie_err"></a><a id="pie-lic" href="#">GPL-3.0</a></nav><span data-t="pie"></span></footer>
 </main>
-<script src="rex-fondos.js"></script>
+<script>if (!LIVIANA) document.write('<script src="rex-fondos.js"><\/script>');</script>
 <script>
 /* ====== CONFIGURACIÓN: cambia esto al subir a GitHub ====== */
 const REPO = 'cristianalexiszabala-code/REX';            // dueño/repositorio en GitHub
@@ -383,7 +408,7 @@ function pinta(){
 const CAPS=['inicio','juegos','juego','traducir','casita','sala']; let cap=0;
 function capturas(){
   const c=T[L].caps; $('#pest').innerHTML=CAPS.map((k,i)=>`<button role="tab" data-c="${i}" aria-selected="${i===cap}">${c[i][0]}</button>`).join('');
-  $('#cap').src=`img/app_${CAPS[cap]}.webp`; $('#cap').alt=`REX: ${c[cap][0]}`; $('#cap-txt').textContent=c[cap][1];
+  { const u=`img/app_${CAPS[cap]}`; $('#cap').srcset=`${u}_m.webp 800w, ${u}.webp 1600w`; $('#cap').src=u+'.webp'; } $('#cap').alt=`REX: ${c[cap][0]}`; $('#cap-txt').textContent=c[cap][1];
 }
 $('#pest').addEventListener('click',e=>{const b=e.target.closest('[data-c]'); if(!b) return; cap=+b.dataset.c; capturas(); const g=$('#cap'); g.classList.remove('cambia'); void g.offsetWidth; g.classList.add('cambia'); $(`#pest [data-c="${cap}"]`).focus({preventScroll:true});});
 $('#pest').addEventListener('keydown',e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key]; if(d) $(`#pest [data-c="${(cap+d+CAPS.length)%CAPS.length}"]`).click();});
@@ -437,6 +462,12 @@ function info(){
 /* aparecer al hacer scroll */
 let io; function observar(){ if(io) io.disconnect(); io=new IntersectionObserver(es=>es.forEach(x=>{if(x.isIntersecting){x.target.classList.add('vis');io.unobserve(x.target);}}),{threshold:.12}); document.querySelectorAll('.ent:not(.vis)').forEach((e,i)=>{e.style.transitionDelay=(i%3)*90+'ms'; io.observe(e);}); }
 /* fondo animado de REX (el mismo de la app) */
+if(LIVIANA){ /* una foto por sección, con un fundido */
+  const caja=document.createElement('div'); caja.className='fotos'; caja.innerHTML='<i></i><i></i>'; document.body.prepend(caja); let cara=0, hay='';
+  const foto=async id=>{ if(id==='portada') id='agujero'; if(id===hay) return; hay=id; const im=new Image(); im.src=`img/fondos/${id}.webp`; try{ await im.decode(); }catch(e){ return; } if(hay!==id) return;
+    const [a,b]=[caja.children[cara],caja.children[cara^=1]]; b.style.backgroundImage=`url(${im.src})`; b.classList.add('ve'); a.classList.remove('ve'); };
+  foto('portada'); const ioL=new IntersectionObserver(es=>es.forEach(x=>x.isIntersecting&&foto(x.target.dataset.fondo)),{rootMargin:'-45% 0px -45% 0px'}); document.querySelectorAll('[data-fondo]').forEach(x=>ioL.observe(x));
+}
 window.REX_F = window.RexFondos ? RexFondos.montar(document.body,'agujero',{calidad:'auto',fpsMax:60,ajustes:{vineta:.3,fundido:1400}}) : null;
 /* el manual es otra página: su enlace sale solo cuando está publicada */
 if(location.protocol!=='file:') fetch('manual.html',{method:'HEAD'}).then(r=>{ if(r.ok) document.querySelectorAll('[data-manual]').forEach(e=>e.hidden=false); }).catch(()=>{});
@@ -447,29 +478,34 @@ const PAL={"gato":{"o":"#2a1b2e","k":"#2a1b2e","q":"#ff8a3d","p":"#ff8fab","b":"
   const guion=u=>new Promise((ok,no)=>{const e=document.createElement('script'); e.src=u; e.onload=ok; e.onerror=no; document.body.append(e);});
   async function montar(){
     try{ await guion('mascotas/rex-mascota-hd.js'); await guion('mascotas/rex-mascota-premio.js'); }catch(e){ $('#mascotas').hidden=true; return; }
-    const H=REX_MASCOTAS_HD, e=Math.min(2,devicePixelRatio||1)*92/48;
+    const H=REX_MASCOTAS_HD, e=Math.min(LIVIANA?1.5:2,devicePixelRatio||1)*92/48;
     ms=Object.keys(PAL).map((k,i)=>{ const F=H.FICHAS[k], b=document.createElement('button'), c=document.createElement('canvas'), n=k==='chica'?'Rexi':F.nombre; b.type='button'; b.append(c,n);
       c.width=F.W*e; c.height=F.H*e; caja.append(b); const m={F,k,c,g:c.getContext('2d'),pose:'quieto',des:i*.37,hasta:0,ult:0};
-      const baila=()=>{ if(m.pose==='quieto'){ m.pose=F.poses.bailar?'bailar':'feliz'; m.des=-performance.now()/1000; m.hasta=performance.now()+2300; } };
-      b.onpointerenter=baila; b.onfocus=baila; b.onclick=()=>{ const x=F.extras.filter(p=>F.poses[p]&&p!==m.pose); m.pose=x[Math.floor(Math.random()*x.length)]||'feliz'; m.des=-performance.now()/1000; m.hasta=performance.now()+2600; if(quieto) requestAnimationFrame(cuadro); };
+      const baila=()=>{ if(LIVIANA) return; if(m.pose==='quieto'){ m.pose=F.poses.bailar?'bailar':'feliz'; m.des=-performance.now()/1000; m.hasta=performance.now()+2300; } };
+      b.onpointerenter=baila; b.onfocus=baila; b.onclick=()=>{ const x=F.extras.filter(p=>F.poses[p]&&p!==m.pose); m.pose=x[Math.floor(Math.random()*x.length)]||'feliz'; m.des=-performance.now()/1000; m.hasta=performance.now()+2600; if(quieto||LIVIANA) arranca(); };
       return m; });
-    cuadro(performance.now());
+    if(!LIVIANA) return arranca();
+    // de a dos por cuadro para no trabar el scroll; después solo se mueve la que tocas
+    let i=0; (function pinta2(){ for(let n=0;n<2&&i<ms.length;n++) dibuja(ms[i++],performance.now()); if(i<ms.length) requestAnimationFrame(pinta2); })();
   }
+  let andando=false; const arranca=()=>{ if(!andando){ andando=true; requestAnimationFrame(cuadro); } };
+  function dibuja(m,t){ m.ult=t; const p=m.F.poses[m.pose]||m.F.poses.quieto, g=m.g;
+    g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,m.c.width,m.c.height); g.scale(m.c.width/m.F.W,m.c.width/m.F.W);
+    REX_MASCOTAS_HD.dibujar(g,m.F,m.pose,(((t/1000+m.des)*p.fps/p.n)%1+1)%1,PAL[m.k]); }
   function cuadro(t){
-    const H=REX_MASCOTAS_HD; let vivo=false;
-    ms.forEach(m=>{ if(m.pose!=='quieto'&&t>m.hasta){ m.pose='quieto'; m.des=0; } const activa=m.pose!=='quieto'; vivo=vivo||activa;
-      if(m.ult&&t-m.ult<(activa?33:125)) return; m.ult=t; const p=m.F.poses[m.pose]||m.F.poses.quieto, g=m.g;
-      g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,m.c.width,m.c.height); g.scale(m.c.width/m.F.W,m.c.width/m.F.W);
-      H.dibujar(g,m.F,m.pose,(((t/1000+m.des)*p.fps/p.n)%1+1)%1,PAL[m.k]); });
-    if(ver&&(!quieto||vivo)) requestAnimationFrame(cuadro);
+    let vivo=false;
+    ms.forEach(m=>{ const fin=m.pose!=='quieto'&&t>m.hasta; if(fin){ m.pose='quieto'; m.des=0; } const activa=m.pose!=='quieto'; vivo=vivo||activa;
+      if(LIVIANA&&!activa&&!fin) return;
+      if(!fin&&m.ult&&t-m.ult<(activa?(LIVIANA?55:33):125)) return; dibuja(m,t); });
+    if(ver&&(vivo||(!quieto&&!LIVIANA))) requestAnimationFrame(cuadro); else andando=false;
   }
-  new IntersectionObserver(es=>es.forEach(x=>{ const antes=ver; ver=x.isIntersecting; if(ver&&!antes){ if(ms.length) requestAnimationFrame(cuadro); else if(!caja.dataset.va){ caja.dataset.va=1; montar(); } } }),{rootMargin:'300px'}).observe($('#mascotas'));
+  new IntersectionObserver(es=>es.forEach(x=>{ const antes=ver; ver=x.isIntersecting; if(ver&&!antes){ if(ms.length){ if(!LIVIANA) arranca(); } else if(!caja.dataset.va){ caja.dataset.va=1; montar(); } } }),{rootMargin:'500px'}).observe($('#mascotas'));
 })();
 pinta(); release();
 /* ===================== v2: efectos al hacer scroll ===================== */
 (() => {
 /* Animaciones activas por defecto (muchos Windows traen 'efectos de animación' apagado). El botón ✨ las apaga y se recuerda. */
-const RM = localStorage.getItem('rex.web.quieto') === '1'; document.documentElement.classList.toggle('quieto', RM);
+const QUIETO = localStorage.getItem('rex.web.quieto') === '1', RM = QUIETO || LIVIANA; document.documentElement.classList.toggle('quieto', QUIETO);
 const cl = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t;
 const ez = t => 1 - Math.pow(1 - t, 3), ezio = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 let semilla = 11; const rnd = () => ((semilla = (semilla * 16807) % 2147483647) / 2147483647);
@@ -646,7 +682,7 @@ function animVitrina() {
 /* ---------- 7. Banda de motores (va más rápido si bajas rápido) ---------- */
 const MOTORES = ['RPG Maker MZ', 'Unity', "Ren'Py", 'Godot', 'Unreal', 'GameMaker', 'Wolf RPG', 'KiriKiri', 'RPG Maker MV', 'AliceSoft', 'RPG Maker VX Ace', 'TyranoBuilder'];
 const f1 = document.getElementById('fila1'), f2 = document.getElementById('fila2');
-if (f1) { const h = MOTORES.map(m => `<span>${m}</span>`).join(''); f1.innerHTML = h + h + h; f2.innerHTML = [...MOTORES].reverse().map(m => `<span>${m}</span>`).join('').repeat(3); }
+if (f1) { /* en modo liviano la mueve CSS */ const h = MOTORES.map(m => `<span>${m}</span>`).join(''); f1.innerHTML = h + h + h; f2.innerHTML = [...MOTORES].reverse().map(m => `<span>${m}</span>`).join('').repeat(3); }
 let bx = 0, vel = 0, ultY = scrollY;
 function animBanda(dt) {
   if (!f1) return; const dy = scrollY - ultY; ultY = scrollY;
@@ -701,6 +737,6 @@ window.rexPiezas = () => { if (!RM) prepararPiezas(); medir(); cambioMedida = tr
 const pintaV1 = pinta;
 window.pinta = pinta = function () { pintaV1(); if (!RM) { prepararPortada(); prepararPiezas(); observarTitulos(); } requestAnimationFrame(() => { medir(); cambioMedida = true; }); pintarCifras(); chipB.textContent = nomF(actual); };
 pinta();
-requestAnimationFrame(frame);
+if (!LIVIANA) requestAnimationFrame(frame);
 })();
 </script></body></html>
