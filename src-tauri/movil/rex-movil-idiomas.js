@@ -111,6 +111,27 @@ Decoración de Navidad|Christmas decoration|Decoração de Natal|Décoration de 
 Lucecitas, nieve y gorritos del 1 de diciembre al 6 de enero.|Lights, snow and little hats from December 1 to January 6.|Luzinhas, neve e gorrinhos de 1º de dezembro a 6 de janeiro.|Guirlandes, neige et petits bonnets du 1er décembre au 6 janvier.|Lichter, Schnee und Mützchen vom 1. Dezember bis 6. Januar.|Lucine, neve e cappellini dal 1° dicembre al 6 gennaio.|12月1日から1月6日まで、ライトと雪と帽子。|12월 1일부터 1월 6일까지 전구, 눈, 모자.|12月1日至1月6日显示彩灯、雪花和小帽子。
 ¡Feliz Navidad!|Merry Christmas!|Feliz Natal!|Joyeux Noël !|Frohe Weihnachten!|Buon Natale!|メリークリスマス！|메리 크리스마스!|圣诞快乐！
 ¡Feliz Año Nuevo!|Happy New Year!|Feliz Ano Novo!|Bonne année !|Frohes neues Jahr!|Buon anno!|あけましておめでとう！|새해 복 많이 받으세요!|新年快乐！
+Decorar en las fiestas|Decorate on holidays|Enfeitar nas festas|Décorer pour les fêtes|An Festen schmücken|Addobbi nelle feste|お祭りの飾り付け|기념일 꾸미기|节日装扮
+Luces y adornos en las fiestas mundiales y las de tu país.|Lights and decorations on worldwide holidays and your country's.|Luzes e enfeites nas festas mundiais e nas do seu país.|Lumières et décorations pour les fêtes mondiales et celles de votre pays.|Lichter und Deko zu weltweiten Festen und denen deines Landes.|Luci e addobbi nelle feste mondiali e in quelle del tuo paese.|世界と自分の国の祝日にライトと飾り。|세계 기념일과 내 나라 기념일의 조명과 장식.|全球节日和本国节日的彩灯与装饰。
+País de las fiestas|Holiday country|País das festas|Pays des fêtes|Land der Feste|Paese delle feste|お祭りの国|기념일 국가|节日国家
+Automático|Automatic|Automático|Automatique|Automatisch|Automatico|自動|자동|自动
+Solo mundiales|Worldwide only|Só mundiais|Mondiales seulement|Nur weltweite|Solo mondiali|世界共通のみ|세계 기념일만|仅全球节日
+Estados Unidos|United States|Estados Unidos|États-Unis|USA|Stati Uniti|アメリカ|미국|美国
+¡Ya casi es Año Nuevo!|New Year is almost here!|O Ano Novo está chegando!|Le Nouvel An approche !|Bald ist Neujahr!|È quasi Capodanno!|もうすぐお正月！|곧 새해예요!|新年快到了！
+¡Feliz Día de las Velitas!|Happy Little Candles Day!|Feliz Dia das Velinhas!|Joyeuse fête des bougies !|Frohes Kerzenfest!|Buona festa delle candeline!|ベリータスの日おめでとう！|즐거운 촛불 축제!|蜡烛节快乐！
+¡Quien lo vive es quien lo goza!|Those who live it, enjoy it!|Quem vive é quem aproveita!|Qui le vit en profite !|Wer es lebt, genießt es!|Chi lo vive se lo gode!|生きて楽しもう！|즐기는 사람이 임자!|身在其中，乐在其中！
+¡Viva Colombia!|Long live Colombia!|Viva a Colômbia!|Vive la Colombie !|Es lebe Kolumbien!|Viva la Colombia!|コロンビア万歳！|콜롬비아 만세!|哥伦比亚万岁！
+¡Feliz Amor y Amistad!|Happy Love and Friendship Day!|Feliz Dia do Amor e Amizade!|Joyeuse fête de l'amour et de l'amitié !|Alles Gute zum Tag der Liebe und Freundschaft!|Buona festa dell'amore e dell'amicizia!|愛と友情の日おめでとう！|사랑과 우정의 날을 축하해요!|爱情与友谊节快乐！
+¡Feliz San Valentín!|Happy Valentine's Day!|Feliz Dia dos Namorados!|Joyeuse Saint-Valentin !|Frohen Valentinstag!|Buon San Valentino!|ハッピーバレンタイン！|해피 밸런타인데이!|情人节快乐！
+¡Feliz Halloween!|Happy Halloween!|Feliz Halloween!|Joyeux Halloween !|Frohes Halloween!|Buon Halloween!|ハッピーハロウィン！|해피 핼러윈!|万圣节快乐！
+¡Feliz 4 de julio!|Happy 4th of July!|Feliz 4 de julho!|Joyeux 4 juillet !|Schönen 4. Juli!|Buon 4 luglio!|7月4日おめでとう！|즐거운 7월 4일!|独立日快乐！
+¡Feliz Día de Acción de Gracias!|Happy Thanksgiving!|Feliz Dia de Ação de Graças!|Joyeux Thanksgiving !|Frohes Thanksgiving!|Buon Ringraziamento!|ハッピーサンクスギビング！|즐거운 추수감사절!|感恩节快乐！
+¡Feliz Carnaval!|Happy Carnival!|Feliz Carnaval!|Joyeux Carnaval !|Schönen Karneval!|Buon Carnevale!|カーニバルを楽しんで！|즐거운 카니발!|狂欢节快乐！
+¡Viva Venezuela!|Long live Venezuela!|Viva a Venezuela!|Vive le Venezuela !|Es lebe Venezuela!|Viva il Venezuela!|ベネズエラ万歳！|베네수엘라 만세!|委内瑞拉万岁！
+¡Feliz Inti Raymi!|Happy Inti Raymi!|Feliz Inti Raymi!|Joyeux Inti Raymi !|Frohes Inti Raymi!|Buon Inti Raymi!|インティ・ライミおめでとう！|즐거운 인티 라이미!|太阳祭快乐！
+¡Felices Fiestas Patrias!|Happy national holidays!|Felizes Festas Pátrias!|Joyeuses fêtes nationales !|Frohe Nationalfeiertage!|Buone feste patrie!|独立記念日おめでとう！|즐거운 독립기념일 연휴!|国庆节快乐！
+¡Feliz 25 de Mayo!|Happy May 25!|Feliz 25 de Maio!|Joyeux 25 mai !|Schönen 25. Mai!|Buon 25 maggio!|5月25日おめでとう！|즐거운 5월 25일!|五月二十五日快乐！
+¡Feliz Día de la Independencia!|Happy Independence Day!|Feliz Dia da Independência!|Joyeuse fête de l'Indépendance !|Frohen Unabhängigkeitstag!|Buona festa dell'Indipendenza!|独立記念日おめでとう！|즐거운 독립기념일!|独立日快乐！
 ¡Felices fiestas!|Happy holidays!|Boas festas!|Joyeuses fêtes !|Frohe Festtage!|Buone feste!|楽しい休暇を！|즐거운 연말 되세요!|节日快乐！
 Mascota|Pet|Mascote|Mascotte|Maskottchen|Mascotte|マスコット|마스코트|宠物
 Pequeña, abajo. Se esconde mientras juegas.|Small, at the bottom. Hides while you play.|Pequena, embaixo. Some enquanto você joga.|Petite, en bas. Elle se cache pendant que vous jouez.|Klein, unten. Versteckt sich beim Spielen.|Piccola, in basso. Si nasconde mentre giochi.|画面下に小さく表示。プレイ中は隠れます。|아래쪽에 작게 표시되고 플레이 중에는 숨습니다.|显示在底部的小宠物，游玩时会隐藏。

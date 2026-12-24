@@ -8,11 +8,7 @@
   let v = {}, activa = false, enJuego = false, vigia = null;
 
   /* ---------- fecha ---------- */
-  function hoy() {
-    let s = ""; try { s = localStorage.getItem("rex.navidad.fecha") || ""; } catch (e) {}
-    return /^\d{4}-\d\d-\d\d$/.test(s) ? new Date(s + "T12:00:00") : new Date();
-  }
-  const temporada = d => d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
+  const hoy = () => root.RexFiestas.hoy(); // la misma de las demás fiestas (rex-fiestas.js, se carga antes)
   function saludo() {
     const d = hoy(), m = d.getMonth(), n = d.getDate();
     if ((m === 11 && n === 31) || (m === 0 && n === 1)) return "¡Feliz Año Nuevo!";
@@ -134,8 +130,9 @@ body.rxn.jugando :is(.rxn-capa,.rxn-nieve){display:none}
 
   function aplicar(nuevo) {
     if (nuevo) v = nuevo;
-    const antes = activa, modo = v["nav.modo"] || "auto", cl = document.body.classList;
-    activa = modo === "si" || (modo !== "no" && temporada(hoy()));
+    const antes = activa, cl = document.body.classList;
+    root.RexFiestas.antes(v); // si sale otra fiesta, primero se limpia
+    activa = root.RexFiestas.cual(v) === "navidad";
     cl.toggle("rxn", activa);
     cl.toggle("rxn-sin-nieve", v["nav.nieve"] === false || !!v["nav.ahorro"]);
     cl.toggle("rxn-luces-quietas", v["nav.luces"] === "quietas" || !!v["nav.ahorro"]);
@@ -150,6 +147,7 @@ body.rxn.jugando :is(.rxn-capa,.rxn-nieve){display:none}
       if (!vigia && raiz && PC) { vigia = new MutationObserver(ponerSaludo); vigia.observe(raiz, { childList: true, subtree: true }); }
     } else { vigia?.disconnect(); vigia = null; }
     pausa();
+    root.RexFiestas.despues();
     if (antes !== activa) root.RexCompanero?.pintarGorro?.();
   }
 
@@ -167,9 +165,9 @@ body.rxn.jugando :is(.rxn-capa,.rxn-nieve){display:none}
   const AJ = root.RexAjustes;
   if (PC && AJ) {
     AJ.sumarAjuste({ k: "nav.modo", c: "apariencia", t: "opciones", e: "Decoración de Navidad", d: "Lucecitas, nieve y gorritos. «En su época» va del 1 de diciembre al 6 de enero.", def: "auto", ops: [["auto", "En su época"], ["si", "Siempre"], ["no", "Nunca"]] });
-    AJ.sumarAjuste({ k: "nav.nieve", c: "apariencia", t: "interruptor", e: "Nieve", d: "Copos que caen en Navidad, detrás de los menús.", def: true });
-    AJ.sumarAjuste({ k: "nav.colores", c: "apariencia", t: "interruptor", e: "Colores de Navidad", d: "Rojo y dorado, si no elegiste tus propios colores.", def: true });
-    AJ.sumarAjuste({ k: "nav.luces", c: "apariencia", t: "opciones", e: "Lucecitas", d: "Cómo se encienden las luces de Navidad.", def: "suaves", ops: [["suaves", "Suaves"], ["quietas", "Quietas"]] });
+    AJ.sumarAjuste({ k: "nav.nieve", c: "apariencia", t: "interruptor", e: "Cosas que caen", d: "Nieve, confeti y demás en las fiestas, detrás de los menús.", def: true });
+    AJ.sumarAjuste({ k: "nav.colores", c: "apariencia", t: "interruptor", e: "Colores de la fiesta", d: "Los de cada fiesta, si no elegiste tus propios colores.", def: true });
+    AJ.sumarAjuste({ k: "nav.luces", c: "apariencia", t: "opciones", e: "Lucecitas", d: "Cómo se encienden los adornos de las fiestas.", def: "suaves", ops: [["suaves", "Suaves"], ["quietas", "Quietas"]] });
     addEventListener("load", () => aplicar(AJ.v || null));
   }
 })(window);
