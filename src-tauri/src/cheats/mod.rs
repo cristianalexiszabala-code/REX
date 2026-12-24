@@ -10,6 +10,7 @@ pub mod rpgmaker;
 pub mod rpg_viejos;
 pub mod unity;
 pub mod otros;
+pub mod renpy;
 pub mod gtav;
 
 use rpgmaker::{Cambios, Estado};
@@ -76,6 +77,7 @@ enum Paquete {
     Unity(unity::Juego),
     /// RPG Maker 2000/2003, XP, VX y VX Ace: SaveNN.* junto al juego (carpeta y motor).
     Viejo(std::path::PathBuf, String),
+    Renpy(std::path::PathBuf),
 }
 
 fn paquete(carpeta: &str) -> Result<Paquete, String> {
@@ -98,6 +100,7 @@ fn paquete(carpeta: &str) -> Result<Paquete, String> {
             let motor = crate::motores::detectar(Path::new(carpeta)).ok().and_then(|d| d.resultados.into_iter().next());
             Ok(Paquete::Viejo(carpeta.into(), motor.map_or("RPG Maker".into(), |r| r.motor)))
         }
+        Err(_) if renpy::carpeta(Path::new(carpeta)).is_some() => Ok(Paquete::Renpy(renpy::carpeta(Path::new(carpeta)).unwrap_or_default())),
         // Otros motores (Godot, GameMaker, Tyrano, Unreal…): mismo editor genérico que Unity.
         Err(e) => match otros::detectar(Path::new(carpeta)) {
             Some(j) if !j.raices.is_empty() => Ok(Paquete::Unity(j)),
@@ -175,6 +178,19 @@ pub fn cheats_listar(carpeta: String) -> Result<ListaGuardados, String> {
                 .collect();
             guardados.sort_by(|a, b| b.fecha.cmp(&a.fecha));
             return Ok(ListaGuardados { tipo: "ficha".into(), motor, familia: "rpgvx".into(), carpeta: dir.display().to_string(), guardados });
+        }
+        Paquete::Renpy(dir) => {
+            let mut guardados: Vec<Guardado> = fs::read_dir(&dir)
+                .map_err(|e| e.to_string())?
+                .flatten()
+                .filter_map(|e| {
+                    let n = e.file_name().to_string_lossy().into_owned();
+                    let m = e.metadata().ok().filter(|_| renpy::es_partida(&n))?;
+                    Some(Guardado { titulo: renpy::titulo(&n), copias: rpgmaker::ultima_copia(&dir, &n).is_some(), fecha: fecha_de(&m), tam: m.len(), archivo: n })
+                })
+                .collect();
+            guardados.sort_by(|a, b| b.fecha.cmp(&a.fecha));
+            return Ok(ListaGuardados { tipo: "ficha".into(), motor: "Ren'Py".into(), familia: "renpy".into(), carpeta: dir.display().to_string(), guardados });
         }
         Paquete::Perfil(dir, p) => {
             let mut guardados: Vec<Guardado> = fs::read_dir(&dir)
@@ -438,6 +454,9 @@ pub fn cheats_ficha_sync(carpeta: String, archivo: String) -> Result<perfiles::F
         }).collect();
         return Ok(perfiles::Ficha { perfil: "rpgviejo".into(), secciones: unity::con_comunes(secciones) });
     }
+    if let Paquete::Renpy(dir) = paquete(&carpeta)? {
+        return renpy::ficha(&fs::read(ruta_guardado(&dir, &archivo)?).map_err(|e| e.to_string())?);
+    }
     if let Paquete::RpgMaker(..) = paquete(&carpeta)? {
         return Ok(facil::ficha(&cheats_leer_sync(carpeta, archivo)?));
     }
@@ -471,6 +490,10 @@ pub fn cheats_ficha_guardar_sync(
         let ruta = ruta_vieja(&dir, &archivo)?;
         let (nuevo, hecho) = rpg_viejos::aplicar(&fs::read(&ruta).map_err(|e| e.to_string())?, &cambios, &dir)?;
         (dir, ruta, nuevo, hecho)
+    } else if let Paquete::Renpy(dir) = paquete(&carpeta)? {
+        let ruta = ruta_guardado(&dir, &archivo)?;
+        let (nuevo, hecho) = renpy::aplicar(&fs::read(&ruta).map_err(|e| e.to_string())?, &cambios)?;
+        (dir, ruta, nuevo, hecho)
     } else {
         let (dir, p) = perfil_de(&carpeta)?;
         let ruta = ruta_guardado(&dir, &archivo)?;
@@ -489,7 +512,10 @@ pub fn cheats_ficha_guardar_sync(
     Ok(Resultado {
         cambios: hecho,
         copia: copia.file_name().unwrap().to_string_lossy().into_owned(),
-        aviso: aviso_juego(&carpeta),
+        aviso: match (aviso_juego(&carpeta), renpy::firmada(&nuevo)) {
+            (a, true) => Some(format!("{}Este juego firma sus partidas: al cargarla puede preguntar si confías en ella. Di que sí.", a.map(|a| a + " ").unwrap_or_default())),
+            (a, _) => a,
+        },
     })
 }
 
@@ -507,7 +533,7 @@ fn volver_a_copia(copia: &Path, ruta: &Path) -> Result<(), String> {
 pub fn cheats_deshacer(app: tauri::AppHandle, carpeta: String, archivo: String) -> Result<String, String> {
     let save = match paquete(&carpeta)? {
         Paquete::RpgMaker(s, _) => s,
-        Paquete::Perfil(d, _) => d,
+        Paquete::Perfil(d, _) | Paquete::Renpy(d) => d,
         Paquete::Viejo(d, _) => ruta_vieja(&d, &archivo).map(|_| d)?,
         Paquete::Unity(j) if archivo == unity::PREFS => return unity::deshacer_prefs(&j),
         Paquete::Unity(j) => unity::ruta(&j, &archivo)?.parent().ok_or("Ruta no válida")?.to_path_buf(),

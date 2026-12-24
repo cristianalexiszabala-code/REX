@@ -60,7 +60,7 @@ fn motor_de(carpeta: &Path) -> Option<(String, &'static str)> {
 
 pub fn detectar(carpeta: &Path) -> Option<Juego> {
     let (motor, familia) = motor_de(carpeta)?;
-    // RPG Maker MV/MZ y Unity ya tienen su editor; Ren'Py guarda pickles de Python (no editables).
+    // RPG Maker MV/MZ y Unity ya tienen su editor; Ren'Py también (renpy.rs).
     if matches!(familia, "unity" | "rpgmv" | "renpy") {
         return None;
     }

@@ -142,7 +142,7 @@ pub fn paquete(motor: &str) -> Paquete {
         ),
         "renpy" => (
             "renpy",
-            "Ren'Py reconocido. Estas novelas casi no necesitan cheats: usa el menú de REX dentro del juego o la búsqueda normal.",
+            "Ren'Py reconocido. Usa «💾 Partida guardada» (dinero, afecto y decisiones por su nombre) o el menú de REX dentro del juego.",
             vec![Truco { icono: "📋", nombre: "Menú dentro del juego (Insert)", tipo: "menu", dato: "Insert" }, guiado("💰", "Dinero / puntos", "Dinero"), guiado("💗", "Afecto / relación", "Otro")],
             todas.clone(),
             Molde::Libre,
