@@ -80,7 +80,7 @@
       <div class="rp-campos">
         <label class="campo"><span>Idioma del juego</span><select class="entrada" data-p="origen">${op(IDIOMAS, P.origen)}</select></label>
         <label class="campo"><span>Traducir al</span><select class="entrada" data-p="destino">${op(destinos, P.destino)}</select></label>
-        <label class="campo"><span>Traducir con</span><select class="entrada" data-p="con">${op([["local", "Sin internet y gratis (recomendado)"], ["arriba", "El traductor que elegí arriba"]], P.con)}</select></label>
+        <label class="campo"><span>Traducir con</span><select class="entrada" data-p="con">${op([["local", "Sin internet (gratis)"], ["arriba", "El traductor que elegí arriba"]], P.con)}</select></label>
       </div>
       <p class="ayuda" data-arriba hidden>Si cambias de traductor arriba, apaga y vuelve a encender.</p>
       <p class="ayuda" data-pago hidden>Ojo: es un traductor de internet. En automático pide cada texto nuevo y gasta más.</p>

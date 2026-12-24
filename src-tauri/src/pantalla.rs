@@ -378,6 +378,8 @@ struct Obrero {
     fallido: String,
     negras: u32,
     ya_tradujo: bool,
+    /// Ventana sobre la que hay una traducción pedida a mano: al salir de ella se quita.
+    a_mano: Option<isize>,
     /// Hay un letrero a la vista hasta esa hora.
     letrero_hasta: Option<Instant>,
 }
@@ -398,13 +400,14 @@ impl Obrero {
             fallido: String::new(),
             negras: 0,
             ya_tradujo: false,
+            a_mano: None,
             letrero_hasta: None,
         }
     }
 
     fn trabajar(mut self, rx: Receiver<(u64, Orden)>) {
         loop {
-            let mut espera = if AUTO.load(Ordering::SeqCst) { CADA } else { Duration::from_secs(3600) };
+            let mut espera = if AUTO.load(Ordering::SeqCst) || self.a_mano.is_some() { CADA } else { Duration::from_secs(3600) };
             if let Some(h) = self.letrero_hasta {
                 espera = espera.min(h.saturating_duration_since(Instant::now()));
             }
@@ -492,7 +495,16 @@ impl Obrero {
             self.olvidar();
         }
         if AUTO.load(Ordering::SeqCst) {
+            self.a_mano = None;
             self.automatico();
+        } else if let Some(id) = self.a_mano {
+            // Con Alt+Tab o al cerrar el juego, los carteles no se quedan flotando en el escritorio.
+            if !rp::viendo() {
+                self.a_mano = None;
+            } else if rp::ventana_delante().is_none_or(|d| d.id != id) {
+                self.a_mano = None;
+                ocultar();
+            }
         }
     }
 
@@ -598,7 +610,9 @@ impl Obrero {
         }
         match self.traducir(turno, v.rect, &parrafos, true) {
             Some(Ok(t)) => {
-                self.poner(turno, v.rect, zona, &parrafos, &t);
+                if self.poner(turno, v.rect, zona, &parrafos, &t) {
+                    self.a_mano = Some(v.id);
+                }
             }
             Some(Err(e)) => self.error(turno, v.rect, &e),
             None => {}

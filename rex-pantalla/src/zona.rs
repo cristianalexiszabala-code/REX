@@ -46,6 +46,8 @@ pub fn elegir(dentro: Rect, letrero: &str) -> Option<Rect> {
             DispatchMessageW(&m);
         }
         let _ = SetForegroundWindow(juego);
+        // Un par de cuadros para que el juego vuelva a verse sin la capa oscura antes de capturar.
+        std::thread::sleep(std::time::Duration::from_millis(120));
         let z = MARCA.with(|m| m.borrow().hecho)?;
         Some(Rect { x: z.x + dentro.x, y: z.y + dentro.y, ..z })
     })
