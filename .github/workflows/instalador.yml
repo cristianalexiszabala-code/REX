@@ -1,0 +1,53 @@
+# Prueba el instalador y el desinstalador de Windows con programas de mentira (tarda un par de minutos):
+# instala, actualiza, pregunta «¿Quieres desinstalar REX?» y desinstala. Deja fotos de cada pantalla.
+# Firmado: CAZU
+name: Instalador
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["src-tauri/instalador**", "src-tauri/instalador/**", "src-tauri/tauri.windows.conf.json", "pruebas/instalador/**", "package-lock.json", ".github/workflows/instalador.yml"]
+  workflow_dispatch: {}
+
+concurrency:
+  group: instalador-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Armar los instaladores de prueba
+        shell: pwsh
+        run: |
+          $t = "$env:RUNNER_TEMP\obra"; New-Item -ItemType Directory $t, "$t\falsos", "$t\util" | Out-Null
+          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress | Out-Null }
+          $env:MAKENSIS = $nsis
+          # La plantilla de la misma versión de Tauri que arma REX.
+          $v = (Get-Content package-lock.json -Raw | ConvertFrom-Json -AsHashtable).packages['node_modules/@tauri-apps/cli'].version
+          git clone -q --depth 1 --filter=blob:none --sparse --branch "tauri-cli-v$v" https://github.com/tauri-apps/tauri "$t\tauri"
+          $r = 'crates/tauri-bundler/src/bundle/windows/nsis'
+          git -C "$t\tauri" sparse-checkout set $r
+          $u = [regex]::Match((Get-Content "$t\tauri\$r\mod.rs" -Raw), 'https://github\.com/tauri-apps/nsis-tauri-utils/\S+?\.zip').Value
+          Invoke-WebRequest $u -OutFile "$t\u.zip"; Expand-Archive "$t\u.zip" "$t\util"
+          foreach ($n in 'REX', 'rex-consola', 'rex-fondo', 'rex-parche') { & $nsis /V1 "/DSALIDA=$t\falsos\$n.exe" pruebas\instalador\falso.nsi; if ($LASTEXITCODE) { exit 1 } }
+          npm install --no-save --prefix pruebas/instalador handlebars@4 | Out-Null
+          foreach ($x in '9.9.8', '9.9.9') { node pruebas/instalador/armar.js "$t\tauri\$r" "$t\util\Plugins\x86-unicode" "$t\falsos" $x "$t\REX_$x.exe"; if ($LASTEXITCODE) { exit 1 } }
+      - name: Probar
+        shell: pwsh
+        run: ./pruebas/instalador/probar.ps1 "$env:RUNNER_TEMP\obra\REX_9.9.8.exe" "$env:RUNNER_TEMP\obra\REX_9.9.9.exe" "$env:RUNNER_TEMP\fotos"
+      - name: Fotos en el registro
+        if: always()
+        shell: pwsh
+        run: Get-ChildItem "$env:RUNNER_TEMP\fotos\*.png" | ForEach-Object { "FOTO $($_.BaseName) $([Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)))" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: instalador-fotos
+          path: ${{ runner.temp }}/fotos/

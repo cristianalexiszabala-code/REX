@@ -1,7 +1,26 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
-    "windows": { "nsis": { "installerHooks": "./instalador.nsh" } },
+    "publisher": "CAZU",
+    "copyright": "© 2026 CAZU",
+    "homepage": "https://github.com/cristianalexiszabala-code/REX",
+    "windows": { "nsis": {
+      "installerHooks": "./instalador.nsh",
+      "installerIcon": "./instalador/instalador.ico",
+      "uninstallerIcon": "./instalador/desinstalador.ico",
+      "headerImage": "./instalador/header.bmp",
+      "uninstallerHeaderImage": "./instalador/header.bmp",
+      "sidebarImage": "./instalador/sidebar.bmp",
+      "displayLanguageSelector": true,
+      "languages": ["Spanish", "English", "PortugueseBR", "French", "German"],
+      "customLanguageFiles": {
+        "Spanish": "./instalador/Spanish.nsh",
+        "English": "./instalador/English.nsh",
+        "PortugueseBR": "./instalador/PortugueseBR.nsh",
+        "French": "./instalador/French.nsh",
+        "German": "./instalador/German.nsh"
+      }
+    } },
     "resources": { "../rex-consola/target/release/rex-consola.exe": "rex-consola.exe",
                    "../rex-fondo/target/release/rex-fondo.exe": "rex-fondo.exe",
                    "../rex-parche/target/release/rex-parche.exe": "rex-parche.exe" }

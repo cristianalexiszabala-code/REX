@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-idioma-instalador"
+description = "Enables the idioma_instalador command without any pre-configured scope."
+commands.allow = ["idioma_instalador"]
+
+[[permission]]
+identifier = "deny-idioma-instalador"
+description = "Denies the idioma_instalador command without any pre-configured scope."
+commands.deny = ["idioma_instalador"]
