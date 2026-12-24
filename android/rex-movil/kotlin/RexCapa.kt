@@ -17,6 +17,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.hardware.input.InputManager
@@ -33,7 +34,9 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.net.DatagramPacket
@@ -67,7 +70,7 @@ class RexCapa : Service() {
     @Volatile private var lt = 0; @Volatile private var rt = 0
 
     // ---- conexión ----
-    private var base = ""; private var llave = ""; private var salida = ""
+    private var base = ""; private var llave = ""
     @Volatile private var destino: InetAddress? = null
     @Volatile private var puerto = 0
     @Volatile private var clave: ByteArray? = null
@@ -81,7 +84,8 @@ class RexCapa : Service() {
     private var mandoLp: WindowManager.LayoutParams? = null
     private var mandoPuesto = false
     private var burbuja: TextView? = null
-    private var menu: LinearLayout? = null
+    private var burbujaLp: WindowManager.LayoutParams? = null
+    private var menu: View? = null
     private val ui = Handler(Looper.getMainLooper())
     // Mando real (Bluetooth/USB) en el celular: Moonlight ya lo manda al PC → el táctil se esconde solo.
     private var porMandoReal = false
@@ -103,10 +107,11 @@ class RexCapa : Service() {
         }
         base = i?.getStringExtra("base") ?: base
         llave = i?.getStringExtra("llave") ?: llave
-        salida = i?.getStringExtra("salida") ?: salida
         val p = i?.getIntExtra("puerto", 0) ?: 0
         val c = i?.getStringExtra("clave")
-        if (p > 0 && c != null) usarSesion(p, c)
+        // Si el jugador eligió cómo lo recibe el PC, la sesión del WebView no sirve: se abre la propia.
+        // (El extra «salida» es lo que respondió el PC, no una elección: no se guarda.)
+        if (p > 0 && c != null && elegida().isEmpty()) usarSesion(p, c)
         else Thread { abrirSesion() }.start()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         if (mando == null) ponerVentanas()
@@ -137,7 +142,7 @@ class RexCapa : Service() {
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CANAL) else Notification.Builder(this)
         val n = b.setSmallIcon(applicationInfo.icon)
             .setContentTitle("Mando de REX activo")
-            .setContentText("Encima de Moonlight. Toca la burbuja ⚡ para opciones.")
+            .setContentText("Encima de Moonlight. Mantén pulsada la burbuja ⚡ para el menú.")
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Cerrar mando", cerrar).build())
             .build()
@@ -160,7 +165,8 @@ class RexCapa : Service() {
     /** Pide al PC una sesión nueva (mando_abrir). Se usa al «Reconectar» o si no vino del WebView. */
     private fun abrirSesion() {
         try {
-            val r = llamar("mando_abrir", if (salida.isEmpty()) "{}" else "{\"salida\":\"$salida\"}")
+            val pedida = elegida()
+            val r = llamar("mando_abrir", if (pedida.isEmpty()) "{}" else "{\"salida\":\"$pedida\"}")
             val ok = Regex("\"puerto\"\\s*:\\s*(\\d+)").find(r)?.groupValues?.get(1)?.toInt()
             val c = Regex("\"clave\"\\s*:\\s*\"([^\"]+)\"").find(r)?.groupValues?.get(1)
             if (ok == null || c == null) {
@@ -170,7 +176,10 @@ class RexCapa : Service() {
             destino = InetAddress.getByName(URL(base).host)
             clave = Base64.decode(c, Base64.DEFAULT)
             puerto = ok
-            avisar("🎮 Mando conectado al PC")
+            val dio = Regex("\"salida\"\\s*:\\s*\"([^\"]+)\"").find(r)?.groupValues?.get(1) ?: ""
+            val como = when (dio) { "xbox" -> "mando Xbox"; "teclado" -> "teclado con flechas"; "wasd" -> "teclado WASD"; else -> dio }
+            avisar(if (pedida == "wasd" && dio != "wasd") "El REX del PC no tiene WASD todavía (actualízalo): quedó como $como"
+                else "🎮 Mando conectado al PC ($como)")
         } catch (e: Exception) { avisar("No llego al PC. ¿REX sigue abierto?") }
     }
 
@@ -184,6 +193,8 @@ class RexCapa : Service() {
         val s = (if (c.responseCode < 400) c.inputStream else c.errorStream)
         return s?.bufferedReader()?.use { it.readText() } ?: ""
     }
+
+    private fun elegida() = prefs.getString("salida", "") ?: ""
 
     private fun avisar(t: String) = ui.post { Toast.makeText(this, t, Toast.LENGTH_SHORT).show() }
 
@@ -213,9 +224,15 @@ class RexCapa : Service() {
     private fun ponerVisible(si: Boolean) {
         mandoVisible = si
         val v = mando ?: return
+        if (!si) v.moviendo = false
         v.soltarTodo()
         try {
-            if (si && !mandoPuesto) { wm.addView(v, mandoLp); mandoPuesto = true }
+            if (si && !mandoPuesto) {
+                cerrarMenu()   // si quedara abierto, el mando nuevo lo taparía
+                wm.addView(v, mandoLp); mandoPuesto = true
+                // La burbuja tiene que quedar ENCIMA del mando: si no, el mando se traga sus toques.
+                burbuja?.let { wm.removeView(it); wm.addView(it, burbujaLp) }
+            }
             if (!si && mandoPuesto) { wm.removeView(v); mandoPuesto = false }
         } catch (_: Exception) {}
         burbuja?.text = if (si) "⚡" else "🎮"
@@ -299,9 +316,10 @@ class RexCapa : Service() {
         if (Build.VERSION.SDK_INT >= 28)
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         mando = v; mandoLp = lp
-        v.ocultos = prefs.getStringSet("ocultos", emptySet())!!.toSet()
+        v.ocultos = ocultos()
+        v.cruzPalo = prefs.getBoolean("cruzPalo", true)
 
-        // Burbuja ⚡ que se arrastra; un toque abre el menú.
+        // Burbuja ⚡ que se arrastra; un toque abre el menú y mantenerla pulsada lo abre siempre.
         val d = resources.displayMetrics.density
         val bb = TextView(this).apply {
             text = "⚡"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
@@ -317,57 +335,100 @@ class RexCapa : Service() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = prefs.getInt("bx", (8 * d).toInt()); y = prefs.getInt("by", (120 * d).toInt())
+            x = prefs.getInt("bx", (8 * d).toInt()); y = prefs.getInt("by", (60 * d).toInt())
         }
-        var ox = 0f; var oy = 0f; var sx = 0; var sy = 0; var movio = false
+        var ox = 0f; var oy = 0f; var sx = 0; var sy = 0; var movio = false; var largo = false
+        val pulsacionLarga = Runnable { largo = true; bb.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); abrirMenu() }
         bb.setOnTouchListener { _, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { ox = e.rawX; oy = e.rawY; sx = bp.x; sy = bp.y; movio = false }
+                MotionEvent.ACTION_DOWN -> {
+                    ox = e.rawX; oy = e.rawY; sx = bp.x; sy = bp.y; movio = false; largo = false
+                    ui.postDelayed(pulsacionLarga, 500)
+                }
                 MotionEvent.ACTION_MOVE -> {
-                    if (hypot(e.rawX - ox, e.rawY - oy) > 12 * d) movio = true
+                    if (!movio && !largo && hypot(e.rawX - ox, e.rawY - oy) > 12 * d) { movio = true; ui.removeCallbacks(pulsacionLarga) }
                     if (movio) { bp.x = sx + (e.rawX - ox).toInt(); bp.y = sy + (e.rawY - oy).toInt(); wm.updateViewLayout(bb, bp) }
                 }
-                MotionEvent.ACTION_UP -> when {
-                    movio -> prefs.edit().putInt("bx", bp.x).putInt("by", bp.y).apply()
-                    // En modo «tocar la pantalla» un toque devuelve el mando directo.
-                    !mandoVisible && !porMandoReal -> { cerrarMenu(); ponerVisible(true) }
-                    else -> alternarMenu(bp)
+                MotionEvent.ACTION_CANCEL -> ui.removeCallbacks(pulsacionLarga)
+                MotionEvent.ACTION_UP -> {
+                    ui.removeCallbacks(pulsacionLarga)
+                    when {
+                        largo -> {}
+                        movio -> prefs.edit().putInt("bx", bp.x).putInt("by", bp.y).apply()
+                        // En modo «tocar la pantalla» un toque devuelve el mando directo.
+                        !mandoVisible && !porMandoReal -> { cerrarMenu(); ponerVisible(true) }
+                        menu != null -> cerrarMenu()
+                        else -> abrirMenu()
+                    }
                 }
             }
             true
         }
+        burbujaLp = bp
         wm.addView(bb, bp); burbuja = bb
         // Empieza dejando tocar la pantalla: primero se elige el juego en Moonlight.
         ponerVisible(false)
         avisar("Elige el juego en Moonlight y luego toca 🎮 para poner el mando")
     }
 
-    private fun alternarMenu(bp: WindowManager.LayoutParams) {
-        menu?.let { wm.removeView(it); menu = null; return }
+    fun hayMenu() = menu != null
+
+    private fun panel(): LinearLayout {
         val d = resources.displayMetrics.density
-        val m = LinearLayout(this).apply {
+        return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding((10 * d).toInt(), (8 * d).toInt(), (10 * d).toInt(), (8 * d).toInt())
             background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = 14 * d; setColor(Color.argb(235, 20, 18, 34)); setStroke((1 * d).toInt(), Color.parseColor("#7C5CFF"))
+                cornerRadius = 14 * d; setColor(Color.argb(240, 20, 18, 34)); setStroke((1 * d).toInt(), Color.parseColor("#7C5CFF"))
             }
         }
-        fun opcion(t: String, f: () -> Unit) = m.addView(TextView(this).apply {
-            text = t; textSize = 15f; setTextColor(Color.WHITE)
-            setPadding((8 * d).toInt(), (9 * d).toInt(), (8 * d).toInt(), (9 * d).toInt())
-            setOnClickListener { f() }
-        })
-        val v = mando
-        if (mandoVisible) opcion("👆 Tocar la pantalla (elegir juego, menús)") { modoTocar() }
-        else opcion("🎮 Volver al mando de REX") {
-            ponerVisible(true); cerrarMenu()
-            // Lo mostró a mano con el mando real puesto: sesión nueva con el PC.
-            if (porMandoReal) { porMandoReal = false; Thread { abrirSesion() }.start() }
+    }
+
+    private fun texto(t: String, f: () -> Unit) = TextView(this).apply {
+        val d = resources.displayMetrics.density
+        text = t; textSize = 15f; setTextColor(Color.WHITE)
+        setPadding((8 * d).toInt(), (9 * d).toInt(), (8 * d).toInt(), (9 * d).toInt())
+        setOnClickListener { f() }
+    }
+
+    /** Pone el panel centrado y con desplazamiento, para que quepa con el celular acostado. Tocar fuera lo cierra. */
+    private fun ventana(m: LinearLayout) {
+        cerrarMenu()
+        val d = resources.displayMetrics.density
+        val caja = ScrollView(this).apply { addView(m); isClickable = true }
+        val fondo = FrameLayout(this).apply {
+            setBackgroundColor(Color.argb(90, 0, 0, 0))
+            setPadding((12 * d).toInt(), (12 * d).toInt(), (12 * d).toInt(), (12 * d).toInt())
+            addView(caja, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+            setOnClickListener { cerrarMenu() }
         }
-        opcion("⚙ Elegir qué botones se ven") { cerrarMenu(); elegirBotones(bp) }
-        opcion("➕ Mando más grande") { v?.let { it.escala = min(1.5f, it.escala + 0.1f); guardar(it) } }
-        opcion("➖ Mando más pequeño") { v?.let { it.escala = max(0.6f, it.escala - 0.1f); guardar(it) } }
-        opcion("👁 Más / menos transparente") { v?.let { it.opacidad = if (it.opacidad > 0.3f) it.opacidad - 0.15f else 0.85f; guardar(it) } }
+        val mp = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, tipo(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT)
+        wm.addView(fondo, mp); menu = fondo
+    }
+
+    fun abrirMenu() {
+        val v = mando ?: return
+        v.soltarTodo()
+        val m = panel()
+        fun opcion(t: String, f: () -> Unit) = m.addView(texto(t, f))
+        opcion("✖ Cerrar el mando") { cerrarConAviso() }
+        if (mandoVisible) opcion("👆 Tocar la pantalla (elegir juego, menús)") { modoTocar() }
+        else opcion("🎮 Volver al mando de REX") { cerrarMenu(); mostrarMando() }
+        opcion("⚙ Elegir qué botones se ven") { elegirBotones() }
+        opcion("✋ Mover botones") { cerrarMenu(); mostrarMando(); v.soltarTodo(); v.moviendo = true; v.invalidate() }
+        opcion((if (v.cruzPalo) "✅" else "⬜") + " La cruz también mueve como joystick") {
+            v.cruzPalo = !v.cruzPalo; prefs.edit().putBoolean("cruzPalo", v.cruzPalo).apply(); abrirMenu()
+        }
+        opcion("➕ Mando más grande") { v.escala = min(1.5f, v.escala + 0.1f); guardar(v) }
+        opcion("➖ Mando más pequeño") { v.escala = max(0.6f, v.escala - 0.1f); guardar(v) }
+        opcion("👁 Más / menos transparente") { v.opacidad = if (v.opacidad > 0.3f) v.opacidad - 0.15f else 0.85f; guardar(v) }
+        m.addView(TextView(this).apply { text = "Cómo lo recibe el PC"; textSize = 13f; setTextColor(Color.parseColor("#22D3EE")) })
+        for ((id, t) in listOf("" to "Mando Xbox", "teclado" to "Teclado: flechas", "wasd" to "Teclado: WASD"))
+            opcion((if (elegida() == id) "◉ " else "○ ") + t) {
+                prefs.edit().putString("salida", id).apply(); cerrarMenu()
+                if (!porMandoReal) Thread { abrirSesion() }.start()
+            }
         opcion("🔄 Reconectar con el PC") { cerrarMenu(); Thread { abrirSesion() }.start() }
         opcion("⚡ Abrir REX (trucos, partidas)") {
             cerrarMenu()
@@ -375,49 +436,76 @@ class RexCapa : Service() {
                 it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT); startActivity(it)
             }
         }
-        opcion("✖ Cerrar mando de REX") { cerrarTodo() }
-        val mp = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, tipo(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT).apply {
-            gravity = Gravity.TOP or Gravity.START; x = bp.x + (52 * d).toInt(); y = bp.y
-        }
-        m.setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) cerrarMenu(); false }
-        wm.addView(m, mp); menu = m
+        ventana(m)
+    }
+
+    private fun mostrarMando() {
+        if (mandoVisible) return
+        ponerVisible(true)
+        // Lo mostró a mano con el mando real puesto: sesión nueva con el PC.
+        if (porMandoReal) { porMandoReal = false; Thread { abrirSesion() }.start() }
     }
 
     private fun cerrarMenu() { menu?.let { try { wm.removeView(it) } catch (_: Exception) {} }; menu = null }
 
-    /** v0.41: cada jugador elige qué grupos de botones quiere (se guarda en el celular). */
-    private fun elegirBotones(bp: WindowManager.LayoutParams) {
+    /** Botones escondidos. v0.44: uno a uno (`ocultos2`); lo guardado por grupos (`ocultos`) se convierte. */
+    private fun ocultos(): Set<String> {
+        prefs.getStringSet("ocultos2", null)?.let { return it.toSet() }
+        return prefs.getStringSet("ocultos", emptySet())!!.flatMap {
+            when (it) { "abxy" -> listOf("A", "B", "X", "Y"); "lbrb" -> listOf("LB", "RB"); "ltrt" -> listOf("LT", "RT")
+                "menu" -> listOf("⧉", "☰"); "l3r3" -> listOf("L3", "R3"); else -> listOf(it) }
+        }.toSet()
+    }
+
+    /** Cada jugador elige qué botones quiere, uno a uno (se guarda en el celular). */
+    private fun elegirBotones() {
         val d = resources.displayMetrics.density
-        val ocultos = prefs.getStringSet("ocultos", emptySet())!!.toMutableSet()
-        val m = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding((12 * d).toInt(), (10 * d).toInt(), (12 * d).toInt(), (10 * d).toInt())
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = 14 * d; setColor(Color.argb(240, 20, 18, 34)); setStroke((1 * d).toInt(), Color.parseColor("#7C5CFF"))
+        val m = panel()
+        val escondidos = ocultos().toMutableSet()
+        val casillas = ArrayList<() -> Unit>()
+        fun aplicar() {
+            prefs.edit().putStringSet("ocultos2", escondidos.toSet()).apply()
+            mando?.let { v -> v.ocultos = escondidos.toSet(); v.soltarTodo(); v.invalidate() }
+            casillas.forEach { it() }
+        }
+        fun fila() = LinearLayout(this).also { m.addView(it) }
+        m.addView(TextView(this).apply { text = "Botones que quieres ver"; textSize = 16f; setTextColor(Color.WHITE) })
+        fila().apply {
+            addView(texto("🗡 Solo lo de RPG") {
+                escondidos.clear()
+                escondidos.addAll(VistaMando.BOTONES.map { it.first }.filter { it !in setOf("cruz", "A", "B", "X", "LB", "RB", "☰") })
+                aplicar()
+            })
+            addView(texto("▦ Todos") { escondidos.clear(); aplicar() })
+        }
+        for (tres in VistaMando.BOTONES.chunked(3)) {
+            val f = fila()
+            for ((id, nombre) in tres) {
+                val c = texto("") { if (!escondidos.remove(id)) escondidos.add(id); aplicar() }
+                val pinta = { c.text = (if (id in escondidos) "⬜ " else "✅ ") + nombre }
+                pinta(); casillas.add(pinta)
+                f.addView(c, LinearLayout.LayoutParams((104 * d).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT))
             }
         }
-        m.addView(TextView(this).apply { text = "Botones que quieres ver"; textSize = 16f; setTextColor(Color.WHITE); setPadding(0, 0, 0, (6 * d).toInt()) })
-        for ((g, t) in VistaMando.GRUPOS) m.addView(TextView(this).apply {
-            fun pinta() { text = (if (g in ocultos) "⬜  " else "✅  ") + t }
-            pinta(); textSize = 15f; setTextColor(Color.WHITE)
-            setPadding((4 * d).toInt(), (9 * d).toInt(), (4 * d).toInt(), (9 * d).toInt())
-            setOnClickListener {
-                if (!ocultos.remove(g)) ocultos.add(g)
-                pinta(); prefs.edit().putStringSet("ocultos", ocultos.toSet()).apply()
-                mando?.let { v -> v.ocultos = ocultos.toSet(); v.soltarTodo(); v.invalidate() }
-            }
-        })
-        m.addView(TextView(this).apply {
-            text = "✓ Listo"; textSize = 15f; setTextColor(Color.parseColor("#22D3EE")); gravity = Gravity.CENTER
-            setPadding(0, (10 * d).toInt(), 0, (4 * d).toInt()); setOnClickListener { cerrarMenu() }
-        })
-        val mp = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, tipo(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT).apply {
-            gravity = Gravity.TOP or Gravity.START; x = bp.x + (52 * d).toInt(); y = max(0, bp.y - (60 * d).toInt())
-        }
-        wm.addView(m, mp); menu = m
+        m.addView(texto("✓ Listo") { cerrarMenu() }.apply { setTextColor(Color.parseColor("#22D3EE")); gravity = Gravity.CENTER })
+        ventana(m)
+    }
+
+    /** Posiciones movidas por el jugador, como fracción de la pantalla (una por orientación). */
+    fun posicion(clave: String): Pair<Float, Float>? {
+        val p = prefs.getString("pos_$clave", null)?.split(",") ?: return null
+        return (p.getOrNull(0)?.toFloatOrNull() ?: return null) to (p.getOrNull(1)?.toFloatOrNull() ?: return null)
+    }
+    fun guardarPosicion(clave: String, x: Float, y: Float) = prefs.edit().putString("pos_$clave", "$x,$y").apply()
+    fun olvidarPosiciones(sufijo: String) {
+        val e = prefs.edit()
+        prefs.all.keys.filter { it.startsWith("pos_") && it.endsWith(sufijo) }.forEach { e.remove(it) }
+        e.apply()
+    }
+
+    fun cerrarConAviso() {
+        Toast.makeText(this, "Mando cerrado. Para volver: REX › Jugar aquí › 🎮", Toast.LENGTH_LONG).show()
+        cerrarTodo()
     }
 
     private fun guardar(v: VistaMando) {
@@ -438,120 +526,185 @@ class RexCapa : Service() {
     }
 }
 
-/** El mando táctil. Multitáctil: cada dedo agarra un control; deslizar cambia de botón. */
+/** El mando táctil. Multitáctil: cada dedo agarra un control; deslizar cambia de botón.
+ *  La cruz y los palos se quedan agarrados hasta soltar el dedo. */
 @SuppressLint("ViewConstructor")
 class VistaMando(private val capa: RexCapa) : View(capa) {
     var escala = 1f
     var opacidad = 0.55f
-    /** Grupos que el jugador escondió (⚙ Elegir qué botones se ven). */
+    /** Botones que el jugador escondió (⚙ Elegir qué botones se ven). */
     var ocultos: Set<String> = emptySet()
+    var cruzPalo = true
+    /** ✋ Mover botones: se arrastran y no se manda nada al PC. */
+    var moviendo = false
+        set(v) { field = v; agarrado.clear(); invalidate() }
 
     companion object {
-        val GRUPOS = listOf("cruz" to "Cruz (flechas)", "palo0" to "Joystick izquierdo", "palo1" to "Joystick derecho",
-            "abxy" to "A B X Y", "lbrb" to "LB y RB", "ltrt" to "LT y RT", "menu" to "⧉ y ☰ (menú)", "l3r3" to "L3 y R3")
-        private fun grupo(n: String) = when (n) {
-            "▲", "▼", "◀", "▶" -> "cruz"; "A", "B", "X", "Y" -> "abxy"; "LB", "RB" -> "lbrb"; "LT", "RT" -> "ltrt"
-            "⧉", "☰" -> "menu"; "L3", "R3" -> "l3r3"; else -> ""
-        }
+        val BOTONES = listOf("cruz" to "✚ Cruz", "palo0" to "🕹 Izq.", "palo1" to "🕹 Der.", "A" to "A", "B" to "B", "X" to "X",
+            "Y" to "Y", "LB" to "LB", "RB" to "RB", "LT" to "LT", "RT" to "RT", "⧉" to "⧉", "☰" to "☰", "L3" to "L3", "R3" to "R3")
+        private val FIJOS = setOf("👆", "⚙", "✖")   // no se pueden esconder
     }
-    private fun visible(c: Control) = (if (c.palo >= 0) "palo${c.palo}" else grupo(c.nombre)) !in ocultos
+    private fun visible(c: Control) = c.nombre !in ocultos
 
     private class Control(val nombre: String, val bit: Int, var x: Float = 0f, var y: Float = 0f, var r: Float = 0f,
                           val palo: Int = -1, val gatillo: Int = -1, val ancho: Boolean = false)
 
     // palo: 0 = izquierdo, 1 = derecho. gatillo: 0 = LT, 1 = RT.
     private val ctr = listOf(
-        Control("", 0, palo = 0), Control("", 0, palo = 1),
-        Control("▲", RexCapa.ARRIBA), Control("▼", RexCapa.ABAJO), Control("◀", RexCapa.IZQ), Control("▶", RexCapa.DER),
+        Control("palo0", 0, palo = 0), Control("palo1", 0, palo = 1), Control("cruz", 0),
         Control("A", RexCapa.A), Control("B", RexCapa.B), Control("X", RexCapa.X), Control("Y", RexCapa.Y),
         Control("LB", RexCapa.LB, ancho = true), Control("RB", RexCapa.RB, ancho = true),
         Control("LT", 0, gatillo = 0, ancho = true), Control("RT", 0, gatillo = 1, ancho = true),
         Control("⧉", RexCapa.BACK), Control("☰", RexCapa.START), Control("L3", RexCapa.L3), Control("R3", RexCapa.R3),
-        Control("👆", 0),   // v0.41: dejar de mandar botones y tocar la pantalla de Moonlight
+        Control("👆", 0), Control("⚙", 0), Control("✖", 0),
     )
     private val dedo = HashMap<Int, Control>()          // id del dedo → control
+    private val agarrado = HashMap<Int, Control>()      // lo mismo al mover botones
     private val palo = Array(2) { FloatArray(2) }       // -1..1
+    private var cruz = 0                                // bits de dirección pulsados en la cruz
+    private var pidioCerrar = 0L
     private val pinta = Paint(Paint.ANTI_ALIAS_FLAG)
     private val letra = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; isFakeBoldText = true }
     private val colores = mapOf("A" to 0xFF3DDC84.toInt(), "B" to 0xFFFF5370.toInt(), "X" to 0xFF4FC3F7.toInt(), "Y" to 0xFFFFD54F.toInt())
+    private val listo = RectF(); private val comoVenian = RectF()
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) = rehacer()
+
+    private fun orientacion() = if (width > height) "_h" else "_v"
 
     fun rehacer() {
         val w = width.toFloat(); val h = height.toFloat()
         if (w == 0f) return
-        val u = min(w, h) * 0.1f * escala
-        fun p(n: String, x: Float, y: Float, r: Float) { ctr.first { it.nombre == n && it.palo < 0 }.apply { this.x = x; this.y = y; this.r = r } }
-        ctr[0].apply { x = 2.6f * u; y = h - 2.6f * u; r = 1.5f * u }            // palo izquierdo
-        ctr[1].apply { x = w - 5.6f * u; y = h - 2.0f * u; r = 1.2f * u }        // palo derecho
-        val cx = 2.6f * u; val cy = h - 6.6f * u; val o = 1.05f * u; val br = 0.55f * u
-        p("▲", cx, cy - o, br); p("▼", cx, cy + o, br); p("◀", cx - o, cy, br); p("▶", cx + o, cy, br)
-        val ax = w - 2.4f * u; val ay = h - 5.4f * u; val oa = 1.15f * u; val ar = 0.62f * u
+        val u = min(min(w, h) * 0.1f * escala, w / 15.2f)
+        fun p(n: String, x: Float, y: Float, r: Float) { ctr.first { it.nombre == n }.apply { this.x = x; this.y = y; this.r = r } }
+        p("cruz", 2.4f * u, h - 3.4f * u, 1.8f * u)
+        p("palo0", 6.1f * u, h - 1.9f * u, 1.4f * u); p("palo1", w - 6.1f * u, h - 1.9f * u, 1.2f * u)
+        val ax = w - 2.4f * u; val ay = h - 3.7f * u; val oa = 1.15f * u; val ar = 0.62f * u
         p("A", ax, ay + oa, ar); p("B", ax + oa, ay, ar); p("X", ax - oa, ay, ar); p("Y", ax, ay - oa, ar)
-        p("LT", 1.8f * u, 0.9f * u, 0.55f * u); p("LB", 1.8f * u, 2.2f * u, 0.55f * u)
-        p("RT", w - 1.8f * u, 0.9f * u, 0.55f * u); p("RB", w - 1.8f * u, 2.2f * u, 0.55f * u)
-        p("⧉", w / 2 - 1.3f * u, h - 0.8f * u, 0.45f * u); p("☰", w / 2 + 1.3f * u, h - 0.8f * u, 0.45f * u)
-        p("L3", 4.9f * u, h - 4.3f * u, 0.42f * u); p("R3", w - 7.6f * u, h - 3.4f * u, 0.42f * u)
-        p("👆", w / 2, 0.8f * u, 0.5f * u)
+        p("L3", 6.1f * u, h - 4.2f * u, 0.42f * u); p("R3", w - 6.1f * u, h - 4.2f * u, 0.42f * u)
+        val f = 0.9f * u; val g = 0.55f * u
+        p("LT", 1.3f * u, f, g); p("LB", 3.7f * u, f, g); p("RB", w - 3.7f * u, f, g); p("RT", w - 1.3f * u, f, g)
+        listOf("⧉", "⚙", "👆", "✖", "☰").forEachIndexed { i, n -> p(n, w / 2 + (i - 2) * 1.1f * u, f, 0.45f * u) }
+        for (c in ctr) capa.posicion(c.nombre + orientacion())?.let { (fx, fy) -> c.x = fx * w; c.y = fy * h }
         letra.textSize = 0.5f * u
+        listo.set(w / 2 - 3.2f * u, h / 2 - 0.6f * u, w / 2 - 0.2f * u, h / 2 + 0.6f * u)
+        comoVenian.set(w / 2 + 0.2f * u, h / 2 - 0.6f * u, w / 2 + 3.2f * u, h / 2 + 0.6f * u)
         invalidate()
     }
 
+    /** El control bajo el dedo: entre los que alcanzan, el que queda más cerca para su tamaño. */
     private fun bajo(x: Float, y: Float): Control? {
-        // Los palos agarran desde un poco más lejos (más fácil de acertar sin mirar).
-        ctr.firstOrNull { it.palo >= 0 && visible(it) && hypot(x - it.x, y - it.y) < it.r * 1.6f }?.let { return it }
-        return ctr.filter { it.palo < 0 && visible(it) }.minByOrNull { hypot(x - it.x, y - it.y) / it.r }
-            ?.takeIf { hypot(x - it.x, y - it.y) < it.r * (if (it.ancho) 1.6f else 1.3f) }
+        var mejor: Control? = null; var nota = Float.MAX_VALUE
+        for (c in ctr) {
+            if (!visible(c)) continue
+            val dx = kotlin.math.abs(x - c.x); val dy = kotlin.math.abs(y - c.y)
+            val n = if (c.ancho) max(dx / (2f * c.r), dy / c.r) else hypot(dx, dy) / c.r
+            val tope = when { c.palo >= 0 -> 1.6f; c.nombre == "cruz" -> 1.25f; c.ancho -> 1.25f; else -> 1.3f }
+            if (n < tope && n < nota) { mejor = c; nota = n }
+        }
+        return mejor
     }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (moviendo) return mover(e)
+        if (capa.hayMenu()) return true
         val antes = HashSet(dedo.values)
+        val cruzAntes = cruz
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = e.actionIndex
                 val c = bajo(e.getX(i), e.getY(i))
-                if (c?.nombre == "👆") { soltarTodo(); capa.modoTocar(); return true }
-                c?.let { dedo[e.getPointerId(i)] = it; mover(it, e.getX(i), e.getY(i)) }
+                when (c?.nombre) {
+                    "👆" -> { soltarTodo(); capa.modoTocar(); return true }
+                    "⚙" -> { performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); capa.abrirMenu(); return true }
+                    "✖" -> {
+                        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        if (e.eventTime - pidioCerrar < 2000) { soltarTodo(); capa.cerrarConAviso() }
+                        else { pidioCerrar = e.eventTime; Toast.makeText(context, "Toca ✖ otra vez para cerrar el mando", Toast.LENGTH_SHORT).show() }
+                        return true
+                    }
+                }
+                c?.let { dedo[e.getPointerId(i)] = it; apuntar(it, e.getX(i), e.getY(i)) }
             }
             MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount) {
                 val id = e.getPointerId(i); val c = dedo[id]; val x = e.getX(i); val y = e.getY(i)
-                if (c != null && c.palo >= 0) {
-                    // Se salió mucho del palo: lo suelta (vuelve al centro).
-                    if (hypot(x - c.x, y - c.y) > c.r * 2.6f) { dedo.remove(id); centrar(c) } else mover(c, x, y)
-                } else {
-                    // Deslizar de un botón a otro (útil en peleas y en la cruz).
+                if (c != null && (c.palo >= 0 || c.nombre == "cruz")) apuntar(c, x, y)
+                else {
+                    // Deslizar de un botón a otro (útil en peleas).
                     val n = bajo(x, y)
-                    if (n == null || n.palo >= 0 || n.nombre == "👆") dedo.remove(id) else dedo[id] = n
+                    if (n == null || n.palo >= 0 || n.nombre == "cruz" || n.nombre in FIJOS) dedo.remove(id) else dedo[id] = n
                 }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> dedo.remove(e.getPointerId(e.actionIndex))?.let { if (it.palo >= 0) centrar(it) }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> dedo.remove(e.getPointerId(e.actionIndex))?.let { soltar(it) }
             MotionEvent.ACTION_CANCEL -> { soltarTodo(); return true }
         }
         val ahora = dedo.values.toSet()
-        if ((ahora - antes).any { it.palo < 0 }) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        if ((ahora - antes).any { it.palo < 0 && it.nombre != "cruz" } || (cruz != cruzAntes && cruz != 0))
+            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
         enviar()
         return true
     }
 
-    private fun mover(c: Control, x: Float, y: Float) {
-        if (c.palo < 0) return
+    private fun apuntar(c: Control, x: Float, y: Float) {
         var dx = (x - c.x) / c.r; var dy = (y - c.y) / c.r
         val m = hypot(dx, dy)
+        if (c.nombre == "cruz") {
+            // 8 direcciones por ángulo (sectores de 45°), con zona muerta en el centro.
+            cruz = if (m < 0.22f) 0 else {
+                val s = Math.floorMod(Math.round(kotlin.math.atan2(dy, dx) / (Math.PI / 4)).toInt(), 8)
+                (if (s in 5..7) RexCapa.ARRIBA else 0) or (if (s in 1..3) RexCapa.ABAJO else 0) or
+                    (if (s in 3..5) RexCapa.IZQ else 0) or (if (s == 7 || s <= 1) RexCapa.DER else 0)
+            }
+            return
+        }
+        if (c.palo < 0) return
         if (m > 1f) { dx /= m; dy /= m }
         palo[c.palo][0] = dx; palo[c.palo][1] = dy
     }
 
-    private fun centrar(c: Control) { palo[c.palo][0] = 0f; palo[c.palo][1] = 0f }
+    private fun soltar(c: Control) {
+        if (c.palo >= 0) { palo[c.palo][0] = 0f; palo[c.palo][1] = 0f }
+        if (c.nombre == "cruz") cruz = 0
+    }
 
-    fun soltarTodo() { dedo.clear(); palo[0].fill(0f); palo[1].fill(0f); enviar() }
+    fun soltarTodo() { dedo.clear(); cruz = 0; palo[0].fill(0f); palo[1].fill(0f); enviar() }
+
+    private fun mover(e: MotionEvent): Boolean {
+        val i = e.actionIndex
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                val x = e.getX(i); val y = e.getY(i)
+                if (listo.contains(x, y)) moviendo = false
+                else if (comoVenian.contains(x, y)) { capa.olvidarPosiciones(orientacion()); rehacer() }
+                else bajo(x, y)?.let { agarrado[e.getPointerId(i)] = it }
+            }
+            MotionEvent.ACTION_MOVE -> for (j in 0 until e.pointerCount) agarrado[e.getPointerId(j)]?.let {
+                it.x = e.getX(j).coerceIn(0f, width.toFloat()); it.y = e.getY(j).coerceIn(0f, height.toFloat())
+                invalidate()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> agarrado.remove(e.getPointerId(i))?.let {
+                capa.guardarPosicion(it.nombre + orientacion(), it.x / width, it.y / height)
+            }
+            MotionEvent.ACTION_CANCEL -> agarrado.clear()
+        }
+        return true
+    }
 
     private fun enviar() {
-        var b = 0; var lt = 0; var rt = 0
+        var b = cruz; var lt = 0; var rt = 0
         for (c in dedo.values) { b = b or c.bit; if (c.gatillo == 0) lt = 255; if (c.gatillo == 1) rt = 255 }
         // Zona muerta pequeña para que no derive.
         fun eje(v: Float) = if (kotlin.math.abs(v) < 0.08f) 0 else (v * 32767).toInt().coerceIn(-32767, 32767)
-        capa.cambio(b, intArrayOf(eje(palo[0][0]), -eje(palo[0][1]), eje(palo[1][0]), -eje(palo[1][1]), lt, rt))
+        var lx = eje(palo[0][0]); var ly = -eje(palo[0][1])
+        // La cruz también camina: muchos juegos solo leen el joystick. ly positivo = arriba.
+        if (cruzPalo && cruz != 0 && dedo.values.none { it.palo == 0 }) {
+            val dx = (if (cruz and RexCapa.DER != 0) 1 else 0) - (if (cruz and RexCapa.IZQ != 0) 1 else 0)
+            val dy = (if (cruz and RexCapa.ARRIBA != 0) 1 else 0) - (if (cruz and RexCapa.ABAJO != 0) 1 else 0)
+            val m = if (dx != 0 && dy != 0) 23170 else 32767
+            lx = dx * m; ly = dy * m
+        }
+        capa.cambio(b, intArrayOf(lx, ly, eje(palo[1][0]), -eje(palo[1][1]), lt, rt))
         invalidate()
     }
 
@@ -562,6 +715,7 @@ class VistaMando(private val capa: RexCapa) : View(capa) {
             if (c.r == 0f || !visible(c)) continue
             val on = c in activos
             val col = colores[c.nombre] ?: 0xFFB9A8FF.toInt()
+            if (c.nombre == "cruz") { dibujarCruz(cv, c, a, col); continue }
             if (c.palo >= 0) {
                 pinta.style = Paint.Style.FILL; pinta.color = Color.argb(a / 3, 30, 30, 50); cv.drawCircle(c.x, c.y, c.r, pinta)
                 pinta.style = Paint.Style.STROKE; pinta.strokeWidth = c.r * 0.06f; pinta.color = Color.argb(a, 255, 255, 255)
@@ -580,6 +734,33 @@ class VistaMando(private val capa: RexCapa) : View(capa) {
             }
             letra.color = Color.argb(min(255, a + 60), 255, 255, 255)
             cv.drawText(c.nombre, c.x, c.y + letra.textSize * 0.35f, letra)
+        }
+        if (moviendo) {
+            for ((rr, t) in listOf(listo to "✓ Listo", comoVenian to "Como venían")) {
+                pinta.style = Paint.Style.FILL; pinta.color = Color.argb(235, 20, 18, 34)
+                cv.drawRoundRect(rr, rr.height() / 2, rr.height() / 2, pinta)
+                letra.color = Color.WHITE; cv.drawText(t, rr.centerX(), rr.centerY() + letra.textSize * 0.35f, letra)
+            }
+        }
+    }
+
+    /** Cruz de una pieza, con las 4 flechas; las pulsadas se iluminan. */
+    private fun dibujarCruz(cv: Canvas, c: Control, a: Int, col: Int) {
+        val t = c.r * 0.34f; val q = t * 0.45f
+        val forma = Path().apply {
+            addRoundRect(RectF(c.x - t, c.y - c.r, c.x + t, c.y + c.r), q, q, Path.Direction.CW)
+            val h = Path().apply { addRoundRect(RectF(c.x - c.r, c.y - t, c.x + c.r, c.y + t), q, q, Path.Direction.CW) }
+            op(h, Path.Op.UNION)
+        }
+        pinta.style = Paint.Style.FILL; pinta.color = Color.argb(a / 2, 25, 25, 40); cv.drawPath(forma, pinta)
+        pinta.style = Paint.Style.STROKE; pinta.strokeWidth = c.r * 0.04f; pinta.color = (col and 0xFFFFFF) or (a shl 24); cv.drawPath(forma, pinta)
+        pinta.style = Paint.Style.FILL
+        for ((bit, flecha, pos) in listOf(Triple(RexCapa.ARRIBA, "▲", 0f to -1f), Triple(RexCapa.ABAJO, "▼", 0f to 1f),
+                                          Triple(RexCapa.IZQ, "◀", -1f to 0f), Triple(RexCapa.DER, "▶", 1f to 0f))) {
+            val x = c.x + pos.first * c.r * 0.66f; val y = c.y + pos.second * c.r * 0.66f
+            if (cruz and bit != 0) { pinta.color = (col and 0xFFFFFF) or (min(255, a + 90) shl 24); cv.drawCircle(x, y, t * 0.95f, pinta) }
+            letra.color = Color.argb(min(255, a + 60), 255, 255, 255)
+            cv.drawText(flecha, x, y + letra.textSize * 0.35f, letra)
         }
     }
 }
