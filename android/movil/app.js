@@ -144,7 +144,7 @@ async function buscarPC() {
       lista.innerHTML = pcs.map(p => `<button class="b ancho" data-base="${esc(p.base)}">💻 ${esc(p.pc)} <small>${esc(p.base.replace("http://", ""))}</small></button>`).join("");
     } else {
       m.className = "msg mal";
-      m.textContent = `No encontré REX en tu Wi-Fi (tu teléfono es ${r.mi_ip}). Revisa: 1) en el PC, REX abierto y Ajustes › Teléfono encendido; 2) el PC y el teléfono en el mismo Wi-Fi, no en la red de invitados; 3) en Windows, la red del PC debe ser «Privada» (Configuración › Red e Internet › Wi-Fi › Tipo de perfil de red); si es «Pública», Windows bloquea al teléfono; 4) si tu router tiene "aislamiento de clientes" o "AP isolation", apágalo. También puedes escribir la dirección que sale en el PC.`;
+      m.textContent = `No encontré REX en tu Wi-Fi (tu teléfono es ${r.mi_ip}). Revisa: 1) en el PC, REX abierto y Celular encendido; 2) el PC y el teléfono en el mismo Wi-Fi, no en la red de invitados; 3) en Windows, la red del PC debe ser «Privada» (Configuración › Red e Internet › Wi-Fi › Tipo de perfil de red); si es «Pública», Windows bloquea al teléfono; 4) si tu router tiene "aislamiento de clientes" o "AP isolation", apágalo. También puedes escribir la dirección que sale en el PC.`;
     }
   } catch (e) { m.className = "msg mal"; m.textContent = "No pude buscar: " + e; }
   finally { b.disabled = false; }
@@ -277,7 +277,7 @@ async function probarConexion() {
   }
   const ms = tiempos.length ? Math.round(tiempos.reduce((a, b) => a + b) / tiempos.length) : 0;
   html += fila(!!hola, hola ? `El PC «${esc(hola.pc)}» responde (REX ${esc(hola.version || "?")})` : "El PC responde",
-    "En el PC: REX abierto y Ajustes › Teléfono encendido. Mismo Wi-Fi (no la red de invitados).");
+    "En el PC: REX abierto y Celular encendido. Mismo Wi-Fi (no la red de invitados).");
   if (hola) html += fila(ms < 150, `Velocidad: ${ms} ms`, "El Wi-Fi está lento: acércate al router o usa la red de 5 GHz.");
   let llave = false; try { await pedir("/api/boleto", {}, { tiempo: 4000 }); llave = true; } catch {}
   if (hola) html += fila(llave, "El PC reconoce este teléfono", "Vuelve a emparejar con el PIN.");
@@ -450,7 +450,7 @@ async function necesidades() {
   const ml = !!s?.telefonos?.length || localStorage.getItem("rex.tengo.moonlight") === "1";
   return [
     { id: "rex", ok: EN_APK ? true : null, t: "App REX en este teléfono", d: EN_APK ? "Ya la tienes." : EN_IOS ? "Opcional: en iPhone ya puedes usar esta página (Compartir › Agregar a inicio). La app de iPhone (.ipa en Releases, se instala con Sideloadly) suma juegos sin el PC." : "Opcional: el APK de REX (página de REX en GitHub, Releases) funciona también sin el PC.", b: EN_APK ? "" : "Descargar", url: RELEASES },
-    { id: "pc", ok: !!PC?.llave, t: "REX en tu PC, conectado", d: "Abre REX en el PC › Ajustes › Teléfono › Encender, y escanea el QR o escribe el PIN.", b: PC?.llave ? "" : "Conectar", acc: () => mostrarConectar() },
+    { id: "pc", ok: !!PC?.llave, t: "REX en tu PC, conectado", d: "Abre REX en el PC › Celular › Encender, y escanea el QR o escribe el PIN.", b: PC?.llave ? "" : "Conectar", acc: () => mostrarConectar() },
     { id: "sun", ok: !!s?.cuenta, t: "Sunshine en el PC", d: s?.cuenta ? "Listo." : (s?.mensaje ? s.mensaje + " " : "") + "REX lo instala: toca «Preparar» y acepta en la pantalla del PC.", b: s?.cuenta || !PC?.llave ? "" : "Preparar", acc: () => window.REX_VER.jugar() },
     { id: "ml", ok: ml, t: "Moonlight en el teléfono o la tele", d: EN_IOS ? "Para ver y jugar en vivo los juegos del PC. Está en la App Store." : "Para ver y jugar en vivo los juegos del PC. Está en Google Play, también para Android TV.", b: ml ? "" : "Instalar", acc: abrirMoonlight, ya: !ml },
     { id: "ollama", ok: null, t: "Ollama en el PC (opcional)", d: "Solo si quieres traducir en el teléfono gratis con la IA de tu PC. Se baja de ollama.com.", b: "" },

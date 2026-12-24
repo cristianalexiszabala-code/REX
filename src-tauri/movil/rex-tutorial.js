@@ -46,7 +46,7 @@
 
     if (que === "jugar") {
       if (pc === "win") {
-        P.push({ d: "pc", t: "Deja listo el PC (un solo botón)", h: "En REX: <b>Ajustes › Teléfono</b>, sección «Jugar cualquier juego del PC», toca <b>Dejar este PC listo</b>. REX instala y conecta <b>Sunshine</b>, abre el Firewall y pone tus juegos en la lista. Windows pide permiso: acepta. También puedes pedirlo desde el celular con <b>📺 Jugar aquí</b>." });
+        P.push({ d: "pc", t: "Deja listo el PC (un solo botón)", h: "En REX: <b>Celular</b>, sección «Jugar cualquier juego del PC», toca <b>Dejar este PC listo</b>. REX instala y conecta <b>Sunshine</b>, abre el Firewall y pone tus juegos en la lista. Windows pide permiso: acepta. También puedes pedirlo desde el celular con <b>📺 Jugar aquí</b>." });
       } else if (pc === "linux") {
         P.push({ d: "pc", t: "Instala Sunshine", h: "En Linux REX no lo instala solo. Usa <b>Flatpak</b> (Flathub: «Sunshine», <code>flatpak install flathub dev.lizardbyte.app.Sunshine</code>) o el .deb/AppImage de <b>github.com/LizardByte/Sunshine › Releases</b>. Ábrelo y entra a <b>https://localhost:47990</b> para crear usuario y contraseña. Si el mando o el ratón no responden, sigue su guía de permisos (uinput)." });
         P.push({ d: "pc", t: "Conecta REX con Sunshine", h: "En REX: <b>📱 Conectar con Android › Ya tengo usuario de Sunshine</b>, escribe el usuario y la contraseña. Opcional: <b>Poner mis juegos en Moonlight</b>." });

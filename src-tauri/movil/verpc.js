@@ -157,9 +157,9 @@
       // El router pudo darle otra dirección al PC: se busca antes de culpar a nadie.
       if (!hola && TAURI && await R.reencontrarPC()) { hola = await vivo(); c = await camino(); }
       if (!hola) {
-        if (c?.rex === "cerrado") return fila(false, "El PC está encendido, pero REX no contesta", "En el PC abre REX y enciende el teléfono en Ajustes › Teléfono.");
+        if (c?.rex === "cerrado") return fila(false, "El PC está encendido, pero REX no contesta", "En el PC abre REX y enciende el teléfono en Celular.");
         if (c && !c.misma_red) return fila(false, "El teléfono y el PC están en redes distintas", `El teléfono está en ${esc(c.mi_ip)} y el PC en ${esc(new URL(R.pc().base).hostname)}. Conéctalos al mismo Wi-Fi (no el de invitados). Si el PC cambió de red, empareja otra vez.`, boton("emparejar", "Buscar mi PC"));
-        return fila(false, "El PC no contesta", "Puede estar apagado o dormido, o Windows lo está bloqueando. Enciéndelo y abre REX. Si ya está encendido: en el PC, REX › Ajustes › Teléfono › «Dejar este PC listo» arregla el Firewall y la red.", datos().mac && TAURI ? boton("despertar", "⏰ Despertar el PC") : "");
+        return fila(false, "El PC no contesta", "Puede estar apagado o dormido, o Windows lo está bloqueando. Enciéndelo y abre REX. Si ya está encendido: en el PC, REX › Celular › «Dejar este PC listo» arregla el Firewall y la red.", datos().mac && TAURI ? boton("despertar", "⏰ Despertar el PC") : "");
       }
       fila(true, `REX del PC contesta (versión ${esc(hola.version || "?")})`);
       const ms = [];
