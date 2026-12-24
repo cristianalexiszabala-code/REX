@@ -19,8 +19,8 @@
 **REX** es una app gratis y de código abierto para **Windows** (también Linux, Mac, Android e iPhone) que **traduce tus juegos**, **edita tus partidas guardadas** y trae **cheats y mejoras según el motor** de cada juego. Todo en una sola ventana, con fondos animados, perfiles para cada jugador y una interfaz pensada para que cualquiera la use sin saber de computadores.
 
 <div align="center">
-<img src=".github/assets/promo.gif" alt="Video de REX" width="88%">
-<br><sub>🎬 <a href=".github/assets/rex_promo.mp4">Ver el video completo con sonido</a></sub>
+<a href="https://cristianalexiszabala-code.github.io/REX/"><img src="docs/img/app_inicio.webp" alt="Pantalla de inicio de REX" width="92%"></a>
+<br><sub>Los juegos de las capturas son de ejemplo. 🎬 <a href=".github/assets/rex_promo.mp4">Video de presentación</a></sub>
 </div>
 
 ## ✨ Qué hace REX
@@ -33,10 +33,12 @@
 | 📚 **Tu biblioteca** | Todos tus juegos en un lugar, traducidos o no, con portadas, "Seguir jugando" y el progreso de cada traducción. **Importa tus juegos de Steam, GOG y Epic** y reconoce cada uno solo. |
 | 🎮 **Consolas** | Abre juegos de consola con emuladores que REX instala por ti (núcleos libretro, RPCS3 y más). |
 | 📱 **En el celular y la tele** | La app de Android maneja REX desde el sofá, juega tus juegos de PC en el celular (Moonlight) y traduce también allí con el mismo traductor del PC. |
+| 🧩 **Mods** | Agrégalos, ordénalos, apágalos y vuelve al juego original cuando quieras. |
+| 🎁 **Parches para compartir** | Guarda tu traducción con tu nombre como `.exe` o `.rexparche`. Quien la reciba no necesita REX. |
 | 🚀 **Modo juego** | Libera memoria y cierra lo que tú elijas mientras juegas, con un mini monitor encima del juego. |
-| 🎨 **A tu gusto** | Fondos animados, tres estilos (Neón, Pop y Suave), mascotas pixel que caminan por la ventana y más de 140 ajustes. |
+| 🎨 **A tu gusto** | Fondos animados, tres estilos (Neón, Pop y Suave), 24 mascotas que caminan por la ventana y más de 150 ajustes. |
 | 👥 **Un perfil por persona** | Cada jugador tiene su nombre, su fondo, su voz de bienvenida, sus estadísticas y sus logros. |
-| 🌍 **En tu idioma** | La app viene en español e inglés, y el instalador te deja elegir el idioma desde el primer paso. |
+| 🌍 **En tu idioma** | La app viene en 9 idiomas (algunos textos nuevos salen todavía en español), y el instalador te deja elegir el tuyo desde el primer paso. |
 
 ## 🆕 Novedades de la v0.41
 
@@ -52,7 +54,8 @@
 - **Celular:** con el mando encima de Moonlight puedes volver a tocar la pantalla y elegir tus botones. Además, la pantalla se gira sola al jugar.
 - **Arreglado:** al actualizar un emulador se conservan sus partidas y ajustes.
 
-## Novedades de la v0.40
+<details>
+<summary><b>Novedades de la v0.40</b></summary>
 
 - **Casita de mascotas:** cada una con su casa, 8 mascotas nuevas, cajas que se ganan usando REX, misiones y 36 logros.
 - **Mods en cada juego:** agrégalos, ordénalos, apágalos y vuelve al original cuando quieras.
@@ -63,25 +66,22 @@
 - **Juegos de Android en el PC** con teclas y ratón automáticos.
 - **Celular:** novelas Kirikiri y juegos de AliceSoft, y traducir más motores allí mismo.
 
+</details>
+
 Todas las versiones en [Releases](https://github.com/cristianalexiszabala-code/REX/releases).
 
 ## 📸 Así se ve
 
-<div align="center">
-<img src=".github/assets/inicio.png" alt="Pantalla de inicio de REX" width="90%">
-<br><sub>Inicio: tu último juego, el progreso de la traducción y tus recientes.</sub>
-<br><br>
-<img src=".github/assets/bienvenida.gif" alt="Bienvenida animada" width="44%">
-&nbsp;
-<img src=".github/assets/ajustes.png" alt="Ajustes de REX" width="44%">
-<br><sub>La bienvenida con tu nombre y la pantalla de ajustes.</sub>
-</div>
-
-### 🌌 Fondos animados
+<table>
+<tr><td width="50%" align="center"><img src="docs/img/app_juegos.webp" alt="Tu biblioteca"><br><sub>Tu biblioteca</sub></td><td width="50%" align="center"><img src="docs/img/app_juego.webp" alt="La página de cada juego"><br><sub>La página de cada juego</sub></td></tr>
+<tr><td width="50%" align="center"><img src="docs/img/app_traducir.webp" alt="Traducir"><br><sub>Traducir</sub></td><td width="50%" align="center"><img src="docs/img/app_casita.webp" alt="La casita de las mascotas"><br><sub>La casita de las mascotas</sub></td></tr>
+</table>
 
 <div align="center">
-<img src=".github/assets/fondos.png" alt="Fondos animados de REX" width="90%">
-<br><sub>Ojo, Agujero negro, Neón, Pop, Suave, Galaxia, Quasar, Aurora, Retro y más. Se ajustan solos a la potencia de tu PC.</sub>
+<img src="docs/img/movil.webp" alt="REX en el celular" width="30%">
+&nbsp;&nbsp;
+<img src=".github/assets/fondos.png" alt="Fondos animados" width="60%">
+<br><sub>La app del celular y algunos de los fondos animados.</sub>
 </div>
 
 ## 📥 Descargar
@@ -119,9 +119,21 @@ Sunshine y Moonlight son proyectos libres de otras personas: REX solo los descar
 ## ❓ Preguntas frecuentes
 
 <details>
-<summary><b>Windows dice "Windows protegió tu PC". ¿Es peligroso?</b></summary>
+<summary><b>¿Por qué Windows muestra un aviso al instalar REX?</b></summary>
 
-Es normal en programas nuevos que aún no tienen firma digital. Pulsa **Más información** y luego **Ejecutar de todas formas**. Algunos antivirus también avisan con programas que editan partidas o memoria de juegos (pasa con herramientas parecidas); REX no envía tus archivos a ningún lado.
+Porque el instalador todavía no lleva firma digital, que es un certificado de pago, y Windows avisa con los programas que no conoce. Pulsa **Más información** y luego **Ejecutar de todas formas**. Descárgalo solo desde la página de REX o desde Releases.
+</details>
+
+<details>
+<summary><b>¿Cómo sé que no tiene virus?</b></summary>
+
+Todo el código está aquí para que cualquiera lo revise, y la [página de descarga](https://cristianalexiszabala-code.github.io/REX/#descargas) muestra la huella SHA-256 de cada archivo. Algunos antivirus desconfían de los programas que leen la memoria de los juegos, porque así funcionan los trucos.
+</details>
+
+<details>
+<summary><b>¿Mis archivos salen de mi PC?</b></summary>
+
+Si traduces en tu PC o sin IA, los textos no salen. Si eliges un servicio en la nube, se le envían los textos del juego para traducirlos.
 </details>
 
 <details>
@@ -153,7 +165,7 @@ REX te avisa cuando hay versión nueva. Para quitarlo, ve a **Configuración de 
 - [x] Nueva interfaz animada (Tauri: Rust + web)
 - [x] Perfiles, bienvenida con voz, fondos y mascotas
 - [x] Instalador en 5 idiomas
-- [ ] Traductor local sin internet más rápido
+- [x] Traductor local sin internet más rápido
 - [ ] Mod menu en vivo con la tecla <kbd>Insert</kbd>
 - [x] Monitor encima del juego y modo juego
 - [x] App para Android, Android TV e iPhone
