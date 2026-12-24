@@ -26,7 +26,7 @@
   }
   function hayPC() {
     if (pc()) return true;
-    preguntar("Falta conectar el PC", "Abre REX en el PC, enciende el teléfono en Ajustes › Teléfono y empareja con el PIN.", [["ir", "Conectar con mi PC", "primario"]]).then(a => a && R.mostrarConectar());
+    preguntar("Falta conectar el PC", "Abre REX en el PC, enciende el teléfono en Celular y empareja con el PIN.", [["ir", "Conectar con mi PC", "primario"]]).then(a => a && R.mostrarConectar());
     return false;
   }
 
