@@ -18,8 +18,10 @@ init -10 python:
     _REX_TECLA = str(_REX_AJ.get("tecla", {}).get("n", "Insert"))
 
     def _rex_t(n):
-        # Tamaño elegido, sin salirse de la pantalla en juegos de poca resolución.
-        return int(n * _REX_AJ.get("tamano", 100) / 100)
+        # Medidas pensadas para 1280x720: se ajustan a la resolución del juego y al tamaño elegido,
+        # sin que el menú llegue a ser más grande que la pantalla.
+        e = min(config.screen_height / 720.0, config.screen_width / 960.0) * _REX_AJ.get("tamano", 100) / 100.0
+        return max(1, int(n * min(e, config.screen_height / 640.0, config.screen_width / 830.0)))
 
     def _rex_favoritos():
         try:
@@ -40,7 +42,7 @@ init -10 python:
         _REX_CACHE["filtro"] = None
         renpy.restart_interaction()
 
-    _REX_FUERA = set(["main_menu", "_window", "suppress_overlay", "save_name", "default_transition", "mouse_visible", "nvl_variant"])
+    _REX_FUERA = set(["main_menu", "_window", "suppress_overlay", "save_name", "default_transition", "mouse_visible", "nvl_variant", "PY2"])
     _REX_CACHE = {"filtro": None, "lista": []}
 
     def _rex_es_numero(v):
@@ -156,21 +158,26 @@ screen rex_menu():
             $ _rex_fav = _rex_favoritos()
             if not _rex_lista:
                 text "No encontré variables con ese nombre." size _rex_t(16) color "#ffb3b3"
-            viewport:
-                scrollbars "vertical"
-                mousewheel True
-                ysize _rex_t(450)
-                vbox:
-                    spacing 4
-                    for k in _rex_lista:
-                        $ v = _rex_valor(k)
-                        hbox:
-                            spacing 8
-                            textbutton ("★" if k in _rex_fav else "☆") action Function(_rex_favorito, k) text_size _rex_t(18) text_font "DejaVuSans.ttf"
-                            text k size _rex_t(17) xsize _rex_t(300)
-                            text str(v) size _rex_t(17) xsize _rex_t(110) color "#ffd166"
-                            if isinstance(v, bool):
-                                textbutton ("Sí" if v else "No") action Function(_rex_alternar, k) text_size _rex_t(16)
-                            else:
-                                for n in (-10, -1, 1, 10, 100):
-                                    textbutton ("%+d" % n) action Function(_rex_sumar, k, n) text_size _rex_t(16)
+            # La barra va aparte: con scrollbars "vertical", en los juegos que no definen su ancho
+            # la barra se quedaba con todo el espacio y la lista salía en blanco.
+            hbox:
+                viewport id "rex_vp":
+                    mousewheel True
+                    draggable True
+                    xsize _rex_t(735)
+                    ysize _rex_t(450)
+                    vbox:
+                        spacing 4
+                        for k in _rex_lista:
+                            $ v = _rex_valor(k)
+                            hbox:
+                                spacing 8
+                                textbutton ("★" if k in _rex_fav else "☆") action Function(_rex_favorito, k) text_size _rex_t(18) text_font "DejaVuSans.ttf"
+                                text k size _rex_t(17) min_width _rex_t(300) xmaximum _rex_t(300)
+                                text str(v) size _rex_t(17) min_width _rex_t(100) xmaximum _rex_t(100) color "#ffd166"
+                                if isinstance(v, bool):
+                                    textbutton ("Sí" if v else "No") action Function(_rex_alternar, k) text_size _rex_t(16)
+                                else:
+                                    for n in (-10, -1, 1, 10, 100):
+                                        textbutton ("%+d" % n) action Function(_rex_sumar, k, n) text_size _rex_t(16)
+                vbar value YScrollValue("rex_vp") xsize _rex_t(14) ysize _rex_t(450)

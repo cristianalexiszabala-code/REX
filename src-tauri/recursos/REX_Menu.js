@@ -50,6 +50,9 @@
         // (si no, una transición podía ejecutarse dos veces y colgar el juego).
         for (var i = 1; i < st.velocidad; i++) {
           if (cambiandoEscena() || !this._scene) break;
+          // Leer las teclas también en cada vuelta: si no, una pulsación contaba dos o tres
+          // veces (el cursor saltaba opciones y «Aceptar» confirmaba lo siguiente sin querer).
+          if (typeof this.updateInputData === "function") this.updateInputData();
           original.call(this);
         }
       };
@@ -149,7 +152,7 @@
       h += "</div>";
       h += '<div class="fila"><span>🧱 Atravesar paredes</span>' + siNo(st.paredes, { a: "paredes" }) + "</div>";
       h += '<div class="fila"><span>⚔ Combates aleatorios</span>' + siNo(st.encuentros, { a: "encuentros" }) + "</div>";
-      if (nodo) h += '<div class="fila"><span>📌 Recordar velocidad, paredes y combates al abrir el juego</span>' + siNo(st.recordar, { a: "recordar" }) + "</div>";
+      if (nodo && carpetaPlugins()) h += '<div class="fila"><span>📌 Recordar velocidad, paredes y combates al abrir el juego</span>' + siNo(st.recordar, { a: "recordar" }) + "</div>";
       return h;
     },
     objetos: function () {
@@ -206,8 +209,8 @@
     var h = "", todos = objetosDelJuego();
     for (var i = 0; i < st.favoritos.length; i++) {
       var k = st.favoritos[i], id = +k.slice(1);
-      if (/^v\d+$/.test(k) && $dataSystem.variables[id]) h += filaVariable(id);
-      else if (/^s\d+$/.test(k) && $dataSystem.switches[id]) h += filaInterruptor(id);
+      if (/^v\d+$/.test(k) && id < $dataSystem.variables.length) h += filaVariable(id);
+      else if (/^s\d+$/.test(k) && id < $dataSystem.switches.length) h += filaInterruptor(id);
       else for (var j = 0; j < todos.length; j++) if (claveObjeto(todos[j]) === k) { objetosVisibles.push(todos[j]); h += filaObjeto(objetosVisibles.length - 1); break; }
     }
     return h && explica("★ Tus favoritos") + h;
@@ -219,7 +222,7 @@
     var filas = [], ids = [], letra = tipo === "variables" ? "v" : "s";
     for (var id = 1; id < nombres.length; id++) {
       var n = nombres[id] || "";
-      if (!n || (st.filtro && String(n).toLowerCase().indexOf(st.filtro) < 0 && String(id) !== st.filtro)) continue;
+      if ((!n && String(id) !== st.filtro) || (st.filtro && String(n).toLowerCase().indexOf(st.filtro) < 0 && String(id) !== st.filtro)) continue;
       ids.push(id);
     }
     ids = primeroFavoritos(ids, function (x) { return letra + x; }).slice(0, MAX_FILAS);
@@ -257,8 +260,11 @@
   function tec() { return leerJson("REX_Menu_tec.json"); }
   /* Cheats recordados por juego (REX_Menu_cheats.json, junto al menú). REX también lo cambia desde la ficha. */
   var CHEATS = "REX_Menu_cheats.json";
+  var CLAVE_FAV = "rex_menu_favoritos_" + location.pathname;
   function guardarCheats() {
-    var d = carpetaPlugins(); if (!d) return;
+    var d = carpetaPlugins();
+    // Sin carpeta (en el celular) al menos se recuerdan los favoritos.
+    if (!d) { try { localStorage.setItem(CLAVE_FAV, JSON.stringify(st.favoritos)); } catch (e) { log(e); } return; }
     try {
       var previo = leerJson(CHEATS) || {};
       previo.favoritos = st.favoritos;
@@ -277,6 +283,7 @@
       st.encuentros = recordados.encuentros !== false;
     }
   }
+  if (!st.favoritos.length) try { st.favoritos = JSON.parse(localStorage.getItem(CLAVE_FAV) || "[]"); } catch (e) { log(e); }
   // Antes se llamaba a `tasklist` de forma síncrona en cada repintado: el juego se congelaba
   // ~0,3 s cada vez. Ahora es asíncrono y se repinta cuando llega la respuesta.
   function revisarProcesos() {

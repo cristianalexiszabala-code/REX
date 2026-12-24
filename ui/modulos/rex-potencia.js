@@ -29,7 +29,7 @@
         <h3 style="margin:0 0 .5em">Potencia máxima</h3>
         <p style="margin:0 0 .6em;opacity:.85">Todo lo de Extremo y, además, lo que marques aquí. Solo dura mientras juegas.</p>
         ${extras.map(fila).join("")}
-        <p style="font-size:.85em;opacity:.75;margin:.7em 0">Si REX o el PC se cierran a mitad de partida, todo vuelve solo la próxima vez, o al instante con «Volver a fábrica».</p>
+        <p style="font-size:.85em;opacity:.75;margin:.7em 0">Si REX o el PC se cierran a mitad de partida, REX te avisa al abrirlo para devolver todo, o hazlo ya con «Volver a fábrica».</p>
         <div style="display:flex;gap:.6em;justify-content:flex-end;flex-wrap:wrap">
           <button class="boton sec" data-r="fabrica" title="Quita ahora el overclock y lo demás si quedó puesto">Volver a fábrica</button>
           <button class="boton sec" data-r="no">Cancelar</button>
@@ -59,6 +59,14 @@
     if (r) localStorage.setItem(clave(juegoId), JSON.stringify(r));
     return r;
   }
+
+  // Si el PC se apagó a mitad de partida, la energía o los servicios pudieron quedar cambiados.
+  setTimeout(async () => {
+    try {
+      if (!T || !window.RexPreguntar || !(await invoke("potencia_pendiente"))) return;
+      if (await window.RexPreguntar("Quedaron ajustes de tu última partida", "<p>El PC se apagó o REX se cerró antes de devolverlos: energía al máximo o servicios de Windows en pausa. Windows te pedirá permiso para dejarlos como estaban.</p>", "Devolverlos ahora", "Después")) volverFabrica();
+    } catch { }
+  }, 12000);
 
   window.elegirPotencia = elegirPotencia;
   window.volverFabrica = volverFabrica;

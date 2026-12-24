@@ -100,8 +100,10 @@ pub fn mem_abrir(app: AppHandle, estado: tauri::State<EstadoMemoria>, pid: u32, 
     {
         let proc = Arc::new(Proceso::open(pid)?);
         iniciar_tecla(&app);
-        *estado.sesion.lock().unwrap_or_else(|e| e.into_inner()) = Some(Sesion { proc, pid, nombre: nombre.clone(), scanner: None, guiada: None });
+        let mut s = estado.sesion.lock().unwrap_or_else(|e| e.into_inner());
+        // Antes de cambiar de juego: lo fijado del anterior no debe escribirse en este.
         estado.congelados.lock().unwrap_or_else(|e| e.into_inner()).entries.clear();
+        *s = Some(Sesion { proc, pid, nombre: nombre.clone(), scanner: None, guiada: None });
         Ok(format!("Conectado a {nombre}"))
     }
     #[cfg(not(any(windows, target_os = "linux")))]
@@ -141,6 +143,7 @@ pub async fn mem_buscar(app: AppHandle, valor_buscado: Option<f64>, tipo_valor: 
             let g = e.sesion.lock().unwrap_or_else(|e| e.into_inner());
             g.as_ref().ok_or("Primero elige el juego")?.proc.clone()
         };
+        let pid = proc.pid;
         let app2 = app.clone();
         let sc = tauri::async_runtime::spawn_blocking(move || {
             let mut ultimo = 0u64;
@@ -159,7 +162,8 @@ pub async fn mem_buscar(app: AppHandle, valor_buscado: Option<f64>, tipo_valor: 
         .map_err(|e| e.to_string())?;
         let r = resumen(&sc);
         let e = app.state::<EstadoMemoria>();
-        if let Some(s) = e.sesion.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        // Si mientras tanto se eligió otro juego, estas direcciones no son de ese.
+        if let Some(s) = e.sesion.lock().unwrap_or_else(|e| e.into_inner()).as_mut().filter(|s| s.pid == pid) {
             s.scanner = Some(sc);
         }
         Ok(r)
@@ -176,20 +180,23 @@ pub async fn mem_buscar(app: AppHandle, valor_buscado: Option<f64>, tipo_valor: 
 pub async fn mem_siguiente(app: AppHandle, filtro: String, valor_buscado: Option<f64>) -> Result<Resultado, String> {
     #[cfg(any(windows, target_os = "linux"))]
     {
-        let (proc, mut sc) = {
+        let (proc, mut sc, f) = {
             let e = app.state::<EstadoMemoria>();
             let mut g = e.sesion.lock().unwrap_or_else(|e| e.into_inner());
             let s = g.as_mut().ok_or("Primero elige el juego")?;
-            (s.proc.clone(), s.scanner.take().ok_or("Haz primero una búsqueda nueva")?)
+            let ty = s.scanner.as_ref().ok_or("Haz primero una búsqueda nueva")?.ty;
+            // Antes de sacar la búsqueda: si falta el valor, no se debe perder lo ya filtrado.
+            let f = match filtro.as_str() {
+                "exacto" => Filter::Exact(valor(ty, valor_buscado.ok_or("Escribe el valor nuevo")?)),
+                "subio" => Filter::Increased,
+                "bajo" => Filter::Decreased,
+                "cambio" => Filter::Changed,
+                "igual" => Filter::Unchanged,
+                _ => return Err("Filtro no válido".into()),
+            };
+            (s.proc.clone(), s.scanner.take().ok_or("Haz primero una búsqueda nueva")?, f)
         };
-        let f = match filtro.as_str() {
-            "exacto" => Filter::Exact(valor(sc.ty, valor_buscado.ok_or("Escribe el valor nuevo")?)),
-            "subio" => Filter::Increased,
-            "bajo" => Filter::Decreased,
-            "cambio" => Filter::Changed,
-            "igual" => Filter::Unchanged,
-            _ => return Err("Filtro no válido".into()),
-        };
+        let pid = proc.pid;
         let sc = tauri::async_runtime::spawn_blocking(move || {
             sc.next_scan(proc.as_ref() as &dyn Memory, f);
             sc
@@ -198,7 +205,8 @@ pub async fn mem_siguiente(app: AppHandle, filtro: String, valor_buscado: Option
         .map_err(|e| e.to_string())?;
         let r = resumen(&sc);
         let e = app.state::<EstadoMemoria>();
-        if let Some(s) = e.sesion.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        // Si mientras tanto se eligió otro juego, estas direcciones no son de ese.
+        if let Some(s) = e.sesion.lock().unwrap_or_else(|e| e.into_inner()).as_mut().filter(|s| s.pid == pid) {
             s.scanner = Some(sc);
         }
         Ok(r)
@@ -274,7 +282,7 @@ pub fn mem_estado(estado: tauri::State<EstadoMemoria>) -> EstadoSesion {
     let g = estado.sesion.lock().unwrap_or_else(|e| e.into_inner());
     let c = estado.congelados.lock().unwrap_or_else(|e| e.into_inner()).entries.len();
     match g.as_ref() {
-        Some(s) => EstadoSesion { conectado: true, pid: s.pid, nombre: s.nombre.clone(), resultados: s.scanner.as_ref().map_or(0, |x| x.hits.len()), congelados: c },
+        Some(s) => EstadoSesion { conectado: true, pid: s.pid, nombre: s.nombre.clone(), resultados: s.scanner.as_ref().map_or(0, |x| x.total()), congelados: c },
         None => EstadoSesion { conectado: false, pid: 0, nombre: String::new(), resultados: 0, congelados: 0 },
     }
 }
@@ -835,6 +843,7 @@ pub async fn mem_guiada_buscar(app: AppHandle, numero: f64, motor: Option<String
             let g = e.sesion.lock().unwrap_or_else(|e| e.into_inner());
             g.as_ref().ok_or("Primero elige el juego")?.proc.clone()
         };
+        let pid = proc.pid;
         let app2 = app.clone();
         let g = tauri::async_runtime::spawn_blocking(move || {
             let mut ultimo = 0u64;
@@ -855,7 +864,7 @@ pub async fn mem_guiada_buscar(app: AppHandle, numero: f64, motor: Option<String
         .await
         .map_err(|e| e.to_string())?;
         let r = resumen_guiado(&g);
-        if let Some(s) = app.state::<EstadoMemoria>().sesion.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        if let Some(s) = app.state::<EstadoMemoria>().sesion.lock().unwrap_or_else(|e| e.into_inner()).as_mut().filter(|s| s.pid == pid) {
             s.guiada = Some(g);
         }
         Ok(r)
@@ -878,6 +887,7 @@ pub async fn mem_guiada_filtrar(app: AppHandle, filtro: String, numero: Option<f
             let s = s.as_mut().ok_or("Primero elige el juego")?;
             (s.proc.clone(), s.guiada.take().ok_or("Empieza escribiendo el número que ves")?)
         };
+        let pid = proc.pid;
         let (g, r) = tauri::async_runtime::spawn_blocking(move || {
             let r = g.filtrar(proc.as_ref() as &dyn Memory, &filtro, numero);
             (g, r)
@@ -885,7 +895,7 @@ pub async fn mem_guiada_filtrar(app: AppHandle, filtro: String, numero: Option<f
         .await
         .map_err(|e| e.to_string())?;
         let out = resumen_guiado(&g);
-        if let Some(s) = app.state::<EstadoMemoria>().sesion.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        if let Some(s) = app.state::<EstadoMemoria>().sesion.lock().unwrap_or_else(|e| e.into_inner()).as_mut().filter(|s| s.pid == pid) {
             s.guiada = Some(g);
         }
         r.map(|_| out)
@@ -916,12 +926,12 @@ pub fn mem_guiada_poner(estado: tauri::State<EstadoMemoria>, dir: String, numero
             gu.pistas.iter().filter(|p| p.dir == a).collect()
         };
         let mut c = estado.congelados.lock().unwrap_or_else(|e| e.into_inner());
-        let mut hechas = 0;
+        let (mut hechas, mut fijadas) = (0, 0);
         for p in elegidas {
             if let Some(v) = guiada::Guiada::poner(s.proc.as_ref() as &dyn Memory, p, numero) {
                 hechas += 1;
                 if congelar {
-                    c.add(p.dir, v);
+                    fijadas += c.add(p.dir, v) as u32;
                 } else {
                     c.remove(p.dir);
                 }
@@ -929,6 +939,9 @@ pub fn mem_guiada_poner(estado: tauri::State<EstadoMemoria>, dir: String, numero
         }
         if hechas == 0 {
             return Err("No pude cambiarlo (puede que el juego lo movió; empieza otra vez)".into());
+        }
+        if congelar && fijadas == 0 {
+            return Err(format!("Ya hay {} valores congelados. Descongela alguno antes (son muchos para el juego).", scan::MAX_CONGELADOS));
         }
         Ok(if congelar { format!("Fijado en {numero}") } else { format!("Puesto en {numero}. Mira el juego: si no cambió en pantalla, cambia de menú o gana/gasta algo.") })
     }
