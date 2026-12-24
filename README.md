@@ -40,6 +40,7 @@
 
 ## 🆕 Novedades de la v0.44
 
+- **Trucos en muchos más juegos:** REX abre y cambia partidas de RPG Maker XP, VX, VX Ace, 2000 y 2003, Ren'Py, Unreal, Godot y juegos .NET, siempre con copia. En vivo encuentra también barras sin número y comprueba que el cambio se quedó.
 - **Traducir lo que sale en pantalla:** REX lee el texto de casi cualquier juego y pone la traducción encima. **Alt+T** traduce, **Alt+Y** lo hace solo y **Alt+Z** elige la zona. El juego debe estar en ventana o sin bordes.
 - **Corregir la traducción jugando:** pulsa **F8** y arregla la frase ahí mismo (RPG Maker MV/MZ, Ren'Py y TyranoScript).
 - **Buscar escribiendo:** en Ctrl+K escribe «más dinero» o «va lento» y REX te lleva al lugar.

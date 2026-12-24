@@ -39,6 +39,7 @@
 
 ## 🆕 What's new in v0.44
 
+- **Cheats in many more games:** REX opens and edits saves from RPG Maker XP, VX, VX Ace, 2000 and 2003, Ren'Py, Unreal, Godot and .NET games, always with a backup. Live search also finds bars without a number and checks that the change stuck.
 - **Translate what's on screen:** REX reads the text of almost any game and puts the translation on top. **Alt+T** translates, **Alt+Y** does it by itself and **Alt+Z** picks the area. The game must be windowed or borderless.
 - **Fix the translation while playing:** press **F8** and correct the line right there (RPG Maker MV/MZ, Ren'Py and TyranoScript).
 - **Search by typing:** in Ctrl+K write "more money" or "it's slow" and REX takes you there.
