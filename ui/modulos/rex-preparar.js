@@ -28,15 +28,16 @@
     aplicar: j => invoke("partidas_copiar", { carpeta: j.carpeta }),
   });
 
+  const tecla = () => window.RexEscritorio?.tecla("at.modMenu") || "Insert";
   sumar({
     id: "trucos", nombre: "Menú de trucos", orden: 20, toca: true, icono: "M6 9h12a4 4 0 0 1 4 4v1a3 3 0 0 1-5.5 1.7L15.5 14h-7l-1 1.7A3 3 0 0 1 2 14v-1a4 4 0 0 1 4-4zM7 11v2M6 12h2M16 12h.01",
     async revisar(j, info) {
       const e = await invoke("modmenu_estado", { carpeta: j.carpeta });
       if (!e.motor) return { estado: "no", texto: tr("Este motor no admite el menú dentro del juego. Mira qué puedes cambiar en su partida."), ir: "guardados", irTexto: "Abrir trucos" };
-      if (e.instalado) return { estado: "listo", texto: tr("Ya está puesto: pulsa Insert dentro del juego.") };
-      return { estado: "propone", marcado: !info.antitrampas.length, ojo: antitrampas(info), texto: tr("Dinero, vida, objetos y más con la tecla Insert. Es un archivo aparte que se quita con un botón.") };
+      if (e.instalado) return { estado: "listo", texto: tr("Ya está puesto: ábrelo dentro del juego con la tecla") + ` ${tecla()}.` };
+      return { estado: "propone", marcado: !info.antitrampas.length, ojo: antitrampas(info), texto: tr("Dinero, vida, objetos y más. Es un archivo aparte que se quita con un botón. Tecla:") + ` ${tecla()}.` };
     },
-    aplicar: async j => { await invoke("modmenu_instalar", { carpeta: j.carpeta }); return tr("Puesto. Dentro del juego pulsa Insert."); },
+    aplicar: async j => { await invoke("modmenu_instalar", { carpeta: j.carpeta }); return tr("Puesto. Dentro del juego pulsa") + ` ${tecla()}.`; },
   });
 
   const MODOS = { normal: "Normal", equilibrado: "Equilibrado", maximo: "Máximo", extremo: "Extremo" };

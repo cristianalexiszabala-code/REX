@@ -2,6 +2,7 @@
 //! Por ahora: guardados de RPG Maker MV y MZ. Siempre con copia de seguridad antes de escribir.
 
 pub mod copia;
+pub mod facil;
 pub mod avance;
 pub mod perfiles;
 pub mod misiones;
@@ -106,6 +107,27 @@ fn paquete(carpeta: &str) -> Result<Paquete, String> {
             None => Err(e),
         },
     }
+}
+
+/// Carpeta del juego a partir de su .exe: la primera, subiendo, de la que REX sabe abrir las
+/// partidas (Unreal pone el .exe en Binaries/Win64). Si ninguna, la del motor o la del .exe.
+pub fn carpeta_de_exe(exe: &Path) -> std::path::PathBuf {
+    let suya = exe.parent().unwrap_or(exe).to_path_buf();
+    let mut con_motor = None;
+    for (i, d) in exe.ancestors().skip(1).take(4).enumerate() {
+        // Las carpetas que juntan juegos (Steam) o la raíz del disco ya no son «el juego».
+        if d.parent().is_none() || d.file_name().is_some_and(|n| n.eq_ignore_ascii_case("common")) {
+            break;
+        }
+        let motor = crate::motores::detectar(d).is_ok_and(|x| !x.resultados.is_empty());
+        if (i == 0 || motor) && paquete(&d.display().to_string()).is_ok() {
+            return d.to_path_buf();
+        }
+        if motor && con_motor.is_none() {
+            con_motor = Some(d.to_path_buf());
+        }
+    }
+    con_motor.unwrap_or(suya)
 }
 
 /// Partidas de RPG Maker 2000/2003, XP, VX y VX Ace: SaveNN.* en la carpeta del juego.
@@ -409,6 +431,9 @@ pub fn cheats_ficha_sync(carpeta: String, archivo: String) -> Result<perfiles::F
         }).collect();
         return Ok(perfiles::Ficha { perfil: "rpgviejo".into(), secciones });
     }
+    if let Paquete::RpgMaker(..) = paquete(&carpeta)? {
+        return Ok(facil::ficha(&cheats_leer_sync(carpeta, archivo)?));
+    }
     let (dir, p) = perfil_de(&carpeta)?;
     let ruta = ruta_guardado(&dir, &archivo)?;
     perfiles::leer(p, &fs::read(&ruta).map_err(|e| e.to_string())?, dir.parent())
@@ -430,6 +455,10 @@ pub fn cheats_ficha_guardar_sync(
             copia: copia.file_name().unwrap().to_string_lossy().into_owned(),
             aviso: aviso_juego(&carpeta),
         });
+    }
+    if let Paquete::RpgMaker(..) = paquete(&carpeta)? {
+        let cambios = facil::cambios(&cheats_leer_sync(carpeta.clone(), archivo.clone())?, &cambios);
+        return cheats_guardar_sync(app, carpeta, archivo, cambios);
     }
     let (dir, ruta, nuevo, hecho) = if let Paquete::Viejo(dir, _) = paquete(&carpeta)? {
         let ruta = ruta_vieja(&dir, &archivo)?;

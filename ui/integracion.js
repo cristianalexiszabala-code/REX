@@ -363,6 +363,7 @@
   }
   if (TAURI) TAURI.event.listen("optiscaler-descarga", e => { const d = e.payload, b = $("#rsBarra i"); if (b && d.total) { b.style.width = (100 * d.hechos / d.total).toFixed(0) + "%"; const o = $("#rsOpti"); if (o) o.textContent = d.fase === "bajando" ? `Descargando… ${Math.floor(100 * d.hechos / d.total)} %${RexTiempo.falta("opti", d.hechos, d.total)}` : "Instalando…"; } });
   /* Menú de trucos en vivo (Insert) en la ficha del juego. */
+  const teclaMenu = () => window.RexEscritorio?.tecla("at.modMenu") || "Insert";
   async function pintarMenuVivo(j) {
     const c = $("#detMenuVivo"); if (!c) return;
     if (!TAURI || !j.carpeta) { c.hidden = true; return; }
@@ -371,13 +372,13 @@
       const externo = `<button class="boton sec mini2" id="mvExterno" title="Ventana encima del juego; busca y cambia números en su memoria">🧠 Menú externo por memoria</button>`;
       if (!e.motor) {
         c.hidden = false;
-        c.innerHTML = `<b>🎮 Menú de trucos</b> <small class="ayuda">externo · se muestra y oculta con <kbd>Insert</kbd></small>
+        c.innerHTML = `<b>🎮 Menú de trucos</b> <small class="ayuda">externo · se muestra y oculta con <kbd>${teclaMenu()}</kbd></small>
           <p class="ayuda" style="margin:6px 0">Para ${esc(j.motor || "este juego")} REX usa un menú aparte, encima del juego: buscas un número que ves (dinero, vida) y lo cambias o lo congelas. No toca los archivos del juego. Ponlo en ventana o sin bordes.</p>${externo}`;
         $("#mvExterno").onclick = abrirTrucosMemoria;
         return;
       }
       c.hidden = false;
-      c.innerHTML = `<b>🎮 Menú de trucos en vivo</b> <small class="ayuda">${e.instalado ? "instalado · dentro del juego pulsa <kbd>Insert</kbd>" : "se abre con <kbd>Insert</kbd> dentro del juego"}</small>
+      c.innerHTML = `<b>🎮 Menú de trucos en vivo</b> <small class="ayuda">${e.instalado ? "instalado · dentro del juego pulsa <kbd>${teclaMenu()}</kbd>" : "se abre con <kbd>${teclaMenu()}</kbd> dentro del juego"}</small>
         <p class="ayuda" style="margin:6px 0">${esc(e.explica)}</p>
         <button class="boton ${e.instalado ? "sec" : ""} mini2" id="mvBoton">${e.instalado ? "Quitar menú" : "⚡ Instalar menú"}</button> ${externo}
         ${e.recordar == null ? "" : `<label class="ayuda" style="display:flex;gap:6px;align-items:center;margin-top:6px" title="Velocidad, atravesar paredes y combates: lo que dejes puesto en el menú"><input type="checkbox" id="mvRecordar" ${e.recordar ? "checked" : ""}> 📌 Poner mis cheats solos al jugar</label>`}`;
@@ -388,7 +389,7 @@
       });
       $("#mvBoton").onclick = async () => {
         if (!e.instalado && (!await confirm("¿Instalar el menú de trucos de REX?\n\nREX añadirá su menú como un archivo aparte dentro del juego. Puedes quitarlo con un botón y el juego queda como estaba.") || !await RexDialogo.juegoCerrado(j.carpeta))) return;
-        try { aviso((e.instalado ? "↺ " : "✓ ") + await invoke(e.instalado ? "modmenu_quitar" : "modmenu_instalar", { carpeta: j.carpeta })); if (!e.instalado) aviso("🎮 Listo. Abre el juego y pulsa Insert para abrir el menú de trucos."); }
+        try { aviso((e.instalado ? "↺ " : "✓ ") + await invoke(e.instalado ? "modmenu_quitar" : "modmenu_instalar", { carpeta: j.carpeta })); if (!e.instalado) aviso(`🎮 Listo. Abre el juego y pulsa ${teclaMenu()} para abrir el menú de trucos.`); }
         catch (x) { aviso(String(x), "var(--bad)"); }
         pintarMenuVivo(j);
       };
@@ -570,7 +571,7 @@
   /* Menú de trucos externo por memoria (Unity IL2CPP, Unreal y cualquier juego sin menú propio). */
   async function abrirTrucosMemoria() {
     if (!TAURI) return aviso?.("Solo funciona en la app de REX");
-    try { await invoke("menu_flotante", { mostrar: true }); aviso?.("🎮 Menú de trucos abierto. Con el juego conectado, pulsa Insert para mostrarlo u ocultarlo encima del juego."); } catch (e) { aviso?.("No pude abrir el menú de trucos: " + e); }
+    try { await invoke("menu_flotante", { mostrar: true }); aviso?.(`🎮 Menú de trucos abierto. Elige el juego y pulsa Conectar. ${teclaMenu()} lo muestra u oculta encima del juego.`); } catch (e) { aviso?.("No pude abrir el menú de trucos: " + e); }
   }
   window.abrirTrucosMemoria = abrirTrucosMemoria;
 
