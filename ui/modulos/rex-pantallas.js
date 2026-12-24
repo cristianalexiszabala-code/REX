@@ -209,7 +209,7 @@ const CSS_FX = `
 .rxfx-sk{position:relative;overflow:hidden;background:rgba(255,255,255,.07);border-radius:12px}
 .rxfx-sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(255,255,255,.12),transparent);animation:rxfxSk 1.3s ease-in-out infinite}
 @keyframes rxfxSk{to{transform:translateX(100%)}}
-.rxfx-tip{position:fixed;z-index:95;pointer-events:none;padding:7px 11px;border-radius:10px;font:13px/1.3 "Segoe UI",system-ui,sans-serif;color:#f5f1ff;background:rgba(16,11,26,.92);border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 24px rgba(0,0,0,.4);opacity:0;transform:translateY(4px) scale(.97);transition:opacity .15s,transform .15s;max-width:260px}
+.rxfx-tip{position:fixed;left:0;top:0;z-index:95;pointer-events:none;padding:7px 11px;border-radius:10px;font:13px/1.3 "Segoe UI",system-ui,sans-serif;color:#f5f1ff;background:rgba(16,11,26,.92);border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 24px rgba(0,0,0,.4);opacity:0;transform:translateY(4px) scale(.97);transition:opacity .15s,transform .15s;max-width:260px}
 .rxfx-tip.on{opacity:1;transform:none}
 @media(prefers-reduced-motion:reduce){.rxfx-in{animation:none;opacity:1;transform:none;filter:none}.rxfx-sk::after{animation:none}}
 `;

@@ -62,6 +62,7 @@
     if (!fondo) return;
     if (id !== "propio") { quitarMedio(); fondo.reanudar(); fondo.cambiar(idFondo()); }
     if (app?.perfil && id !== "propio") { app.perfil.prefs.fondo = idFondo(); app.guardar(); }
+    window.RexAjustesPagina?.fondo(); // que el panel no lo devuelva al de antes
   }
   window.escena = elegirFondo;
   // Píldora de arriba: el fondo que se ve ahora (antes decía el tema viejo). Clic = Ajustes.
@@ -91,6 +92,7 @@
         PREF.escena = "propio"; guardarPref(); aplicarPref();
         $('[data-escena="propio"]').hidden = false;
         aviso("🖼 Tu fondo quedó puesto");
+        window.RexAjustesPagina?.fondo();
       } catch (e) { aviso("No pude usar ese archivo: " + e, "var(--bad)"); }
     };
     inp.click();
@@ -450,16 +452,26 @@
     window.RexVivos?.cambio(k, val);
     window.RexFluido?.cambio(k);
     if (k.startsWith("ini.") || k[0] === "_") window.RexParaTi?.pintar();
+    if (k[0] === "_") { // sección restablecida o ajustes importados: avisar lo que vive fuera del catálogo
+      const v = panelAjustes?.valores(); if (v) for (const x of ["son.activos", "rend.calidad", "rend.fps", ...(k === "_seccion" && val !== "fondo" ? [] : ["fondo.id"])]) alCambiarAjuste(x, v[x]);
+    }
     if (k === "son.activos" && window.RexSonidos) { RexSonidos.activo = !!val; PREF.sonidos = !!val; guardarPref(); }
     else if (k === "son.volumen" && window.RexSonidos) RexSonidos.volumen = +val;
-    else if (k === "fondo.id") window.pintarPildora?.();
     else if (k === "jg.orden") { const b = $(`#bibOrden button[data-o="${val}"]`); if (b) b.click(); else { orden = val; pintarBiblioteca(); } }
+    else if (k === "rend.calidad" || k === "rend.fps") {
+      PREF[k === "rend.fps" ? "fondoFps" : "fondoCal"] = k === "rend.fps" ? +val : val; guardarPref();
+      $("#fondoCalidad").value = PREF.fondoCal; $("#fondoFps").value = String(PREF.fondoFps);
+      if (app?.perfil) { app.perfil.prefs[k === "rend.fps" ? "fps" : "calidad"] = k === "rend.fps" ? +val : val; app.guardar(); }
+    }
+    else if (k === "fondo.id") { if (val !== "imagen") elegirFondo(val || "estilo"); window.pintarPildora?.(); }
+    else if (k === "tr.proveedor") { elegirProv(val); panelAjustes?.mostrar("tr.lote", +$("#lote").value); }
+    else if (k === "tr.lote") { $("#lote").value = val; $("#lote").dispatchEvent(new Event("input")); }
     else if (k === "masc.activa") { PREF.mascota = !!val; guardarPref(); aplicarPref(); }
     else if (k === "masc.personaje" && val) { PREF.mascotaTipo = val; guardarPref(); mochi?.setPersonaje(val); $("#mascotaSel").value = val; pintarEstilo(); }
     else if (k.startsWith("masc.") || k[0] === "_") { ajustarMascota(); if (k !== "masc.tamano") window.RexCasita?.estilo(); } // «_» = sección restablecida o ajustes importados
     else if (k === "not.duracion") { PREF.avisosSeg = +val; guardarPref(); }
     else if (k === "not.sonido") { PREF.avisosSonido = !!val; guardarPref(); if (val) RexSonidos?.aviso?.(); }
-    else if (k === "not.posicion") { PREF.avisosPos = { sd: "arriba-der", ic: "abajo-centro" }[val] || "abajo-der"; guardarPref(); document.body.dataset.avisos = PREF.avisosPos; aviso("Aquí saldrán los avisos"); }
+    else if (k === "not.posicion") { PREF.avisosPos = { sd: "arriba-der", ic: "abajo-centro", ii: "abajo-izq" }[val] || "abajo-der"; guardarPref(); document.body.dataset.avisos = PREF.avisosPos; aviso("Aquí saldrán los avisos"); }
     else if (k === "tr.idioma") { const s = $("#trDestino"); s.value = val; s.dispatchEvent(new Event("change")); }
     else if ((k === "voz.avisos" || k === "voz.pais") && app?.perfil) { app.perfil.prefs[k === "voz.avisos" ? "avisos" : "modismos"] = !!val; app.guardar(); }
     else if (k.startsWith("voz.") && app?.perfil) { const c = k.slice(4); app.perfil.prefs.voz = Object.assign({}, app.perfil.prefs.voz, { [c]: val }); app.guardar(); }
@@ -467,17 +479,17 @@
   // Cambiar ajustes desde fuera del panel: modo (menú junto al reloj) o claves sueltas (menú de la mascota).
   window.RexAjustar = async nuevos => {
     if (panelAjustes?.el.isConnected) return Object.entries(nuevos).forEach(([k, x]) => panelAjustes.poner(k, x));
-    (await RexAjustes.cambiar(nuevos, app?.perfil?.id, { fondo })).forEach(k => alCambiarAjuste(k, nuevos[k]));
+    (await RexAjustes.cambiar(nuevos, app?.perfil?.id, { fondo, fijos: { "fondo.id": idAjuste() } })).forEach(k => alCambiarAjuste(k, nuevos[k]));
   };
   window.RexModo = async m => {
     if (!window.RexAjustes) return;
     if (panelAjustes?.el.isConnected) return panelAjustes.poner("ui.modo", m);
-    const cambian = await RexAjustes.modo(m, app?.perfil?.id, { fondo });
+    const cambian = await RexAjustes.modo(m, app?.perfil?.id, { fondo, fijos: { "fondo.id": idAjuste() } }); // el fondo puede haber cambiado fuera de Ajustes
     cambian.forEach(k => alCambiarAjuste(k, RexAjustes.v[k]));
   };
   async function iniciarAjustes() {
     if (!window.RexAjustes) return;
-    try { const v = await RexAjustes.cargar(app?.perfil?.id); RexAjustes.aplicar(v, { fondo }); ajustarMascota(); window.RexEscritorio?.iniciar(v); } catch (e) { console.warn("ajustes", e); }
+    try { const v = await RexAjustes.cargar(app?.perfil?.id); v["fondo.id"] = idAjuste(); RexAjustes.aplicar(v, { fondo }); ajustarMascota(); window.RexEscritorio?.iniciar(v); } catch (e) { console.warn("ajustes", e); }
     try { await window.RexPortadas?.iniciar(); } catch (e) {}
   }
   // Ajustes «Ordenar biblioteca por» y «Al abrir REX, ir a» (mejorador v0.36).
@@ -485,7 +497,7 @@
   function alArrancar() {
     const o = aj("jg.orden", "reciente"), b = $(`#bibOrden button[data-o="${o}"]`);
     if (b) b.click(); else { orden = o; pintarBiblioteca(); }
-    const a = aj("ini.abrirEn", "inicio"); if (a === "inicio") return;
+    const a = aj("ini.abrirEn", "inicio"); if (a === "inicio" || a === "donde") return; // «donde lo dejé» lo hace rex-ajustes-clasico.js
     ir("biblioteca");
     if (a === "ultimo") { let n = 0; const abrir = () => { const u = JUEGOS.slice().sort((x, y) => (y.ultima_vez || 0) - (x.ultima_vez || 0))[0]; if (u) abrirDetalle(u.id); else if (++n < 10) setTimeout(abrir, 500); }; abrir(); }
   }
@@ -501,18 +513,34 @@
       if (v?.mas_nueva === false && (r.versiones || []).some(x => x.mas_nueva)) ul.insertAdjacentHTML("afterbegin", `<li><b>Hay una versión más nueva.</b> Pulsa «Ver todas».</li>`);
     } catch (e) { /* sin internet: queda el texto de ayuda */ }
   }
-  let ajustesAbiertos = false, panelAjustes = null;
-  async function abrirAjustes() {
-    if (!window.RexAjustes || ajustesAbiertos) return;
-    ajustesAbiertos = true;
-    // Estos también se cambian en otras pantallas: mostrar lo que hay de verdad.
-    const valores = await RexAjustes.cargar(app?.perfil?.id), p = app?.perfil?.prefs, m = $("#trDestino").value;
-    if (p) { valores["voz.avisos"] = !!p.avisos; valores["voz.pais"] = !!p.modismos; }
-    if (RexAjustes.catalogo.find(a => a.k === "tr.idioma").ops.some(x => x[0] === m)) valores["tr.idioma"] = m;
-    try { panelAjustes = await RexAjustes.abrir({ valores, perfilId: app?.perfil?.id, fondo, version: VERSION, alCambiar: alCambiarAjuste, alCerrar: () => (ajustesAbiertos = false) }); }
-    catch (e) { ajustesAbiertos = false; aviso?.("No pude abrir los ajustes: " + e); }
+  /* ---------- Ajustes: el panel de módulos vive dentro de su página ---------- */
+  let panelAjustes = null, montandoAjustes = false, moduloPedido = null;
+  const idAjuste = () => (PREF.escena === "estilo" ? "" : PREF.escena === "propio" ? "imagen" : PREF.escena);
+  const enAjustes = () => $("#pag-ajustes").classList.contains("visible");
+  // Estos también se cambian en otras pantallas: mostrar lo que hay de verdad.
+  function alDia(v) {
+    const p = app?.perfil?.prefs, m = $("#trDestino").value;
+    if (p) { v["voz.avisos"] = !!p.avisos; v["voz.pais"] = !!p.modismos; }
+    if (RexAjustes.catalogo.find(a => a.k === "tr.idioma").ops.some(x => x[0] === m)) v["tr.idioma"] = m;
+    Object.assign(v, { "fondo.id": idAjuste(), "tr.proveedor": prov, "tr.lote": +$("#lote").value, "son.activos": !!PREF.sonidos, "masc.activa": !!PREF.mascota, "masc.personaje": PREF.mascotaTipo || "gato" });
+    return v;
   }
+  async function entrarAjustes() {
+    if (!window.RexAjustes || montandoAjustes) return;
+    if (panelAjustes) { panelAjustes.ir(moduloPedido); moduloPedido = null; return; }
+    montandoAjustes = true;
+    try {
+      const valores = alDia(await RexAjustes.cargar(app?.perfil?.id));
+      if (enAjustes()) panelAjustes = RexAjustes.montar($("#ajPanel"), { embebido: true, valores, categoria: moduloPedido, perfilId: app?.perfil?.id, fondo, version: VERSION, alCambiar: alCambiarAjuste, acciones: { fondoImagen: () => $("#fondoImagen").click() } });
+      moduloPedido = null;
+    } catch (e) { aviso?.("No pude abrir los ajustes: " + e); }
+    montandoAjustes = false;
+  }
+  function salirAjustes() { panelAjustes?.cerrar(); panelAjustes = null; }
+  window.RexAjustesPagina = { entrar: entrarAjustes, salir: salirAjustes, pedir: id => (moduloPedido = id), fondo: () => panelAjustes?.mostrar("fondo.id", idAjuste()) };
+  function abrirAjustes() { if (enAjustes()) entrarAjustes(); else ir("ajustes"); }
   $("#ajustesTodos")?.addEventListener("click", abrirAjustes);
+  if (enAjustes()) entrarAjustes();
   addEventListener("keydown", e => { if (window.RexEscritorio ? RexEscritorio.es(e, "at.ajustes") : e.ctrlKey && e.key === ",") { e.preventDefault(); abrirAjustes(); } });
 
   /* Inicio nuevo: saludo con avatar, «Seguir jugando» y recientes. */
@@ -664,7 +692,8 @@
         if (p.prefs.fps) PREF.fondoFps = p.prefs.fps;
         guardarPref(); aplicarPref();
         // Con REX ya abierto: cada perfil trae sus propios ajustes, y si es nuevo, lo que contestó en las preguntas.
-        if (app) iniciarAjustes().then(() => { const v = window.RexAjustes?.v || {}; for (const k of ["masc.activa", "masc.personaje"]) if (k in v) alCambiarAjuste(k, v[k]); window.RexPremios?.entrar(); return window.RexPreguntas?.aplicarPendiente(); }).then(nuevo => nuevo && window.RexRecorrido?.abrir());
+        const enAj = !!panelAjustes; if (app) salirAjustes();
+        if (app) iniciarAjustes().then(() => { if (enAj) entrarAjustes(); }).then(() => { const v = window.RexAjustes?.v || {}; for (const k of ["masc.activa", "masc.personaje"]) if (k in v) alCambiarAjuste(k, v[k]); window.RexPremios?.entrar(); return window.RexPreguntas?.aplicarPendiente(); }).then(nuevo => nuevo && window.RexRecorrido?.abrir());
         window.RexCompanero?.perfil(); window.RexParaTi?.pintar();
         $("#fondoCalidad").value = PREF.fondoCal; $("#fondoFps").value = String(PREF.fondoFps);
         const saludo = $("#pag-inicio h1 span"); if (saludo) saludo.textContent = (p.sesiones > 1 ? "Hola de nuevo, " : ({ f: "Bienvenida, ", n: "Te damos la bienvenida, " }[p.saludo] || "Bienvenido, ")) + p.nombre;

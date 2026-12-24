@@ -18,6 +18,7 @@
     <div class="interruptor"><div>Guardar una copia de mis partidas<small>REX guarda tus partidas muy comprimidas en este PC. Si borras un juego sin querer, al instalarlo otra vez te las devuelve.</small></div><button class="switch" role="switch" aria-checked="false" aria-label="Guardar una copia de mis partidas" data-c="activar"></button></div>
     <div data-lista aria-live="polite"></div>`;
   pag.append(t);
+  root.RexAjustes?.sumarModulo({ id: "cheats", tarjetas: ["ajCofre"] });
   let v = null;
   const fila = j => `<div class="rh-fila" data-k="${j.clave}"><div><b data-no-traducir>${esc(j.nombre)}</b>${j.aviso ? `<small>${esc(j.aviso)}</small>` : ""}${j.copias.length ? `<small><span data-no-traducir>${esc(fecha(j.copias[0].id))} · ${peso(j.ocupa)}</span>${j.falta ? " · <span>El juego ya no está en su carpeta</span>" : ""}</small>` : ""}</div>
     ${j.copias.length ? `<select class="entrada" style="width:auto;max-width:220px" aria-label="${esc(tr("Copia"))}" data-no-traducir>${j.copias.map(c => `<option value="${c.id}">${esc(fecha(c.id))}${c.protegida ? " ★" : ""}</option>`).join("")}</select><button class="boton sec mini2" data-c="devolver">Devolver</button>` : ""}<button class="boton sec mini2" data-c="borrar" aria-label="Borrar">✕</button></div>`;

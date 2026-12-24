@@ -80,7 +80,7 @@
     if (pag === "sala") window.RexSala?.pintar();
     if (pag === "herramientas") window.RexHerramientas?.pintar(juego());
     if (pag === "monitor") { window.RexHerramientas?.montarPC(); window.RexHerramientas?.limite(); }
-    if (pag === "ajustes") secciones();
+    if (pag === "ajustes") window.RexAjustesPagina?.entrar(); else window.RexAjustesPagina?.salir();
     if (antes !== pag) $(".contenido").scrollTop = 0;
   }
   // abrirDetalle() también se usa para repintar: solo cambia de pantalla si el juego no estaba a la vista.
@@ -115,18 +115,9 @@
     }
   }));
 
-  /* ---------- ajustes: una sección a la vez ---------- */
-  let seccion = 0;
-  // Deja lista la sección de Ajustes que tiene esa tarjeta; se ve al entrar en la página.
-  function verAjuste(t) { const i = $$("#pag-ajustes > .tarjeta").filter(x => x.querySelector("h2")).indexOf(t); if (i >= 0) { seccion = i; secciones(); } }
-  function secciones() {
-    const pag = $("#pag-ajustes"), ts = [...pag.children].filter(x => x.matches(".tarjeta") && x.querySelector("h2"));
-    let c = $("#ajSecc"); if (!c) { c = document.createElement("div"); c.id = "ajSecc"; c.className = "cj-pest"; ts[0].before(c); }
-    if (seccion >= ts.length) seccion = 0;
-    c.innerHTML = ts.map((t, i) => `<button data-s="${i}" aria-selected="${i === seccion}">${esc(t.querySelector("h2").firstChild.textContent.trim())}</button>`).join("");
-    ts.forEach((t, i) => t.classList.toggle("fuera", i !== seccion));
-    c.querySelectorAll("button").forEach(b => (b.onclick = () => { seccion = +b.dataset.s; secciones(); moverSegmento(); }));
-  }
+  /* ---------- ajustes ---------- */
+  // Deja pedido el módulo de Ajustes que tiene esa tarjeta; se abre al entrar en la página.
+  function verAjuste(t) { window.RexAjustesPagina?.pedir(RexAjustes.moduloDe(t.id)); }
 
   /* ---------- traducir: tres formas en vez de una lista de servicios ---------- */
   let nube = "gemini";

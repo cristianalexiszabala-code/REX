@@ -1,6 +1,6 @@
-/*! REX · ajustes extra del diseño clásico (v1.0)
- *  Añade tarjetas a la página Ajustes. Todo se guarda en PREF (localStorage «rex-pref»)
- *  y se aplica al momento. No quita nada de lo que ya había.
+/*! REX · puente entre Ajustes (rex-ajustes.js) y las preferencias de la app (PREF, «rex-pref»).
+ *  Ajustes manda: aPref(v) copia sus valores a PREF y los aplica. migrar(v) trae, una vez, lo que se guardaba
+ *  en la pantalla vieja de Ajustes. La foto de esos valores viejos queda en PREF.viejo.
  */
 (function () {
   "use strict";
@@ -18,6 +18,7 @@
     trIdioma: "es", trProveedor: "ollama", trLote: 40,
     cheatsRecordar: true, cheatsConfirmar: true,
   };
+  if (!P.viejo) { P.viejo = {}; for (const k of [...Object.keys(DEF), "anim", "fondoCal", "fondoFps", "escena"]) if (k in P) P.viejo[k] = P[k]; guardar(); }
   for (const k in DEF) if (!(k in P)) P[k] = DEF[k];
 
   /* ---------- aplicar ---------- */
@@ -25,9 +26,7 @@
     const r = document.documentElement.style, b = document.body;
     r.setProperty("--escala-texto", P.texto / 100);
     document.documentElement.style.fontSize = P.texto + "%";
-    r.setProperty("--radius", P.esquinas + "px");
     r.setProperty("--opacidad-panel", P.opacidad / 100);
-    if (P.acento) r.setProperty("--accent", P.acento); else r.removeProperty("--accent");
     b.classList.toggle("densa", P.densidad === "compacta");
     b.classList.toggle("amplia", P.densidad === "amplia");
     b.classList.toggle("lateral-mini", P.lateral === "mini");
@@ -39,6 +38,66 @@
     b.classList.toggle("sin-tiempo", !P.verTiempo);
     b.classList.toggle("sin-reloj", !P.reloj);
     b.dataset.avisos = P.avisosPos;
+  }
+
+  /* ---------- Ajustes → PREF ---------- */
+  function aPref(v) {
+    const si = (k, x) => (v[k] === undefined ? P[x] : v[k]), anim = P.anim;
+    const t = +si("ui.transparencia", "opacidad");
+    Object.assign(P, {
+      texto: +si("ui.texto", "texto"), contraste: !!v["ui.contraste"], densidad: si("ui.densidad", "densidad"),
+      opacidad: t <= 45 ? 100 : Math.round(100 - (t - 45) / 45 * 60),
+      fuente: v["ui.fuente"] === "redondeada" ? "redonda" : v["ui.fuente"] || "sistema",
+      movimiento: { si: "nada", no: "todas" }[v["anim.reducir"]] || "sistema", anim: v["anim.activas"] !== false,
+      cursorGrande: v["acc.cursor"] === "grande", portadas: "mediana", // el tamaño lo pone «--rx-portada»
+      verTiempo: v["jg.verTiempo"] !== false, ordenInicial: si("jg.orden", "ordenInicial"), minimizarJugar: !!v["jg.minimizar"], reloj: v["ini.reloj"] !== false,
+      paginaInicio: { biblioteca: "biblioteca", donde: "ultima" }[v["ini.abrirEn"]] || "inicio",
+      avisosSeg: +si("not.duracion", "avisosSeg"), avisosPos: { sd: "arriba-der", ic: "abajo-centro", ii: "abajo-izq" }[v["not.posicion"]] || "abajo-der",
+      avisosSonido: v["not.sonido"] !== false, cheatsConfirmar: v["ch.confirmar"] !== false,
+      fondoCal: si("rend.calidad", "fondoCal"), fondoFps: +si("rend.fps", "fondoFps"),
+    });
+    guardar();
+    if (anim !== P.anim) window.aplicarPref?.();
+    aplicar();
+  }
+
+  /* ---------- de la pantalla vieja a Ajustes ---------- */
+  // Sin «archivo»: una vez por perfil, y solo donde Ajustes sigue de fábrica. Con «archivo» (importar uno viejo): manda el archivo.
+  function migrar(v, archivo) {
+    const o = archivo || P.viejo || {};
+    if (!archivo) { if (v._mig) return; v._mig = 1; }
+    const D = window.RexAjustes.DEF;
+    const pon = (k, x) => { if (x !== undefined && (archivo || String(v[k]) === String(D[k]))) v[k] = x; };
+    const si = (k, f) => { if (o[k] !== undefined && o[k] !== DEF[k]) f(o[k]); };
+    const tope = (x, a, b) => Math.min(b, Math.max(a, x));
+    si("texto", x => pon("ui.texto", +x)); si("contraste", x => pon("ui.contraste", !!x)); si("densidad", x => pon("ui.densidad", x));
+    si("esquinas", x => pon("ui.esquinas", tope(Math.round(x / 1.6) * 10, 0, 160)));
+    si("opacidad", x => pon("ui.transparencia", tope(Math.round((45 + (100 - x) / 60 * 45) / 5) * 5, 0, 90)));
+    si("fuente", x => pon("ui.fuente", x === "redonda" ? "redondeada" : x));
+    si("movimiento", x => pon("anim.reducir", { nada: "si", todas: "no" }[x]));
+    if (o.anim === false) pon("anim.activas", false);
+    si("cursorGrande", x => x && pon("acc.cursor", "grande"));
+    si("portadas", x => pon("jg.tamano", { pequena: 80, grande: 130 }[x]));
+    si("ordenInicial", x => pon("jg.orden", x));
+    si("paginaInicio", x => pon("ini.abrirEn", { biblioteca: "biblioteca", ultima: "donde" }[x]));
+    si("avisosSeg", x => pon("not.duracion", tope(Math.round(x), 2, 15)));
+    si("avisosPos", x => pon("not.posicion", { "arriba-der": "sd", "abajo-izq": "ii", "abajo-centro": "ic" }[x]));
+    si("avisosSonido", x => pon("not.sonido", !!x)); si("cheatsConfirmar", x => pon("ch.confirmar", !!x));
+    si("acento", x => x && pon("ui.acento", x));
+    si("verTiempo", x => pon("jg.verTiempo", !!x)); si("minimizarJugar", x => pon("jg.minimizar", !!x)); si("reloj", x => pon("ini.reloj", !!x));
+    if (o.fondoCal && o.fondoCal !== "auto") pon("rend.calidad", o.fondoCal);
+    if (o.fondoFps && +o.fondoFps !== 60) pon("rend.fps", +o.fondoFps);
+    // El fondo elegido en el panel no quedaba en PREF: que no se pierda.
+    if (!archivo && v["fondo.id"] && v["fondo.id"] !== "imagen" && P.escena === "estilo") { P.escena = v["fondo.id"]; guardar(); }
+  }
+  // Lo que no está en el catálogo pero también se exporta, importa y restablece.
+  const OTROS = ["fondo", "fondoAnim", "adaptable", "diseno", "tema", "escena"];
+  const otros = () => Object.fromEntries(OTROS.filter(k => k in P).map(k => [k, P[k]]));
+  function ponerOtros(x) {
+    if (!x) return;
+    for (const k of OTROS) if (k in x) P[k] = x[k];
+    guardar(); window.aplicarPref?.();
+    const s = $("#fondoAnim"); if (s) { s.value = P.fondoAnim; s.dispatchEvent(new Event("change")); }
   }
 
   /* ---------- avisos: duración, posición y sonido ---------- */
@@ -64,87 +123,10 @@
   /* ---------- orden inicial de la biblioteca ---------- */
   try { if (typeof orden !== "undefined") { orden = P.ordenInicial; $$("#bibOrden button").forEach(x => x.classList.toggle("activo", x.dataset.o === orden)); } } catch (e) {}
 
-  /* ---------- tarjetas ---------- */
-  const fila = (txt, ayuda, control) => `<div class="aj-fila"><div><b>${txt}</b>${ayuda ? `<small>${ayuda}</small>` : ""}</div><div class="aj-ctl">${control}</div></div>`;
-  const rango = (k, min, max, paso, suf) => `<input type="range" data-k="${k}" min="${min}" max="${max}" step="${paso}" value="${P[k]}"><output data-o="${k}">${P[k]}${suf}</output>`;
-  const sel = (k, ops) => `<select data-k="${k}">${ops.map(([v, t]) => `<option value="${v}"${String(P[k]) === v ? " selected" : ""}>${t}</option>`).join("")}</select>`;
-  const sw = k => `<div class="switch${P[k] ? " on" : ""}" data-sw="${k}" role="switch" tabindex="0"></div>`;
-  const SUF = { texto: " %", esquinas: " px", opacidad: " %", avisosSeg: " s", trLote: "" };
-
-  const html = `
-  <div class="tarjeta aj-extra" style="margin-bottom:18px"><h2>🎨 Apariencia avanzada</h2>
-    ${fila("Tamaño del texto", "Agranda o achica toda la interfaz", rango("texto", 85, 130, 5, " %"))}
-    ${fila("Esquinas", "Qué tan redondeadas se ven las tarjetas", rango("esquinas", 0, 28, 2, " px"))}
-    ${fila("Opacidad de los paneles", "Menos = se ve más el fondo animado", rango("opacidad", 40, 100, 5, " %"))}
-    ${fila("Color de acento", "Vacío = el del estilo", `<input type="color" data-k="acento" value="${P.acento || "#b18cff"}"><button class="boton sec mini" id="ajAcentoQuitar">↺</button>`)}
-    ${fila("Densidad", "Espacio entre elementos", sel("densidad", [["compacta", "Compacta"], ["normal", "Normal"], ["amplia", "Amplia"]]))}
-    ${fila("Letra", "", sel("fuente", [["sistema", "Segoe UI (Windows)"], ["redonda", "Redondeada"], ["mono", "Monoespaciada"], ["pixel", "Pixel (retro)"]]))}
-    ${fila("Animaciones", "", sel("movimiento", [["sistema", "Como Windows"], ["todas", "Todas"], ["nada", "Ninguna"]]))}
-    ${fila("Alto contraste", "Texto y bordes más marcados", sw("contraste"))}
-    ${fila("Cursor grande", "", sw("cursorGrande"))}
-  </div>
-  <div class="tarjeta aj-extra" style="margin-bottom:18px"><h2>🎮 Juegos</h2>
-    ${fila("Tamaño de las portadas", "", sel("portadas", [["pequena", "Pequeñas"], ["mediana", "Medianas"], ["grande", "Grandes"]]))}
-    ${fila("Orden al abrir", "", sel("ordenInicial", [["reciente", "Recientes"], ["nombre", "A–Z"], ["tiempo", "Más jugados"]]))}
-    ${fila("Mostrar tiempo jugado", "", sw("verTiempo"))}
-    ${fila("Minimizar REX al jugar", "Deja más memoria y pantalla al juego", sw("minimizarJugar"))}
-  </div>
-  <div class="tarjeta aj-extra" style="margin-bottom:18px"><h2>🌐 Traducción</h2>
-    ${fila("Traducir al", "Idioma destino por defecto", sel("trIdioma", [["es", "Español"], ["en", "Inglés"], ["pt", "Portugués"], ["fr", "Francés"], ["it", "Italiano"], ["de", "Alemán"]]))}
-    ${fila("Servicio por defecto", "", sel("trProveedor", [["ollama", "Ollama (local)"], ["gemini", "Gemini"], ["groq", "Groq"], ["azure", "Azure"], ["deepl", "DeepL"], ["mistral", "Mistral"], ["cerebras", "Cerebras"], ["openrouter", "OpenRouter"], ["local", "Sin IA"]]))}
-    ${fila("Líneas por lote", "Más = más rápido, pero la IA se equivoca más", rango("trLote", 10, 120, 10, ""))}
-  </div>
-  <div class="tarjeta aj-extra" style="margin-bottom:18px"><h2>🛠 Cheats y guardados</h2>
-    ${fila("Recordar la última carpeta de guardados", "", sw("cheatsRecordar"))}
-    ${fila("Pedir confirmación antes de guardar cambios", "REX siempre hace copia (.bak) antes", sw("cheatsConfirmar"))}
-  </div>
-  <div class="tarjeta aj-extra" style="margin-bottom:18px"><h2>🔔 Inicio y avisos</h2>
-    ${fila("Al abrir REX, ir a", "", sel("paginaInicio", [["inicio", "Inicio"], ["biblioteca", "Juegos"], ["ultima", "Donde lo dejé"]]))}
-    ${fila("Mostrar reloj en Inicio", "", sw("reloj"))}
-    ${fila("Duración de los avisos", "", rango("avisosSeg", 2, 10, 0.5, " s"))}
-    ${fila("Posición de los avisos", "", sel("avisosPos", [["abajo-der", "Abajo a la derecha"], ["abajo-izq", "Abajo a la izquierda"], ["arriba-der", "Arriba a la derecha"]]))}
-    ${fila("Sonido en los avisos", "", sw("avisosSonido"))}
-  </div>
-  <div class="tarjeta aj-extra" style="margin-bottom:18px"><h2>💾 Tus ajustes</h2>
-    <div class="botones" style="flex-wrap:wrap;gap:8px">
-      <button class="boton sec" id="ajExportar">⬇ Exportar ajustes</button>
-      <button class="boton sec" id="ajImportar">⬆ Importar ajustes</button>
-      <button class="boton sec" id="ajRestablecer">↺ Restablecer estos ajustes</button>
-    </div>
-    <p class="ayuda" style="margin-top:8px">El archivo no lleva claves de servicios: esas solo viven en la memoria mientras REX está abierto.</p>
-  </div>`;
-
-  function montar() {
-    const pag = $("#pag-ajustes"); if (!pag || pag.querySelector(".aj-extra")) return;
-    pag.insertAdjacentHTML("beforeend", html);
-    pag.querySelectorAll("[data-k]").forEach(el => el.addEventListener("input", () => {
-      const k = el.dataset.k, v = el.type === "range" ? +el.value : el.value;
-      P[k] = v; guardar(); aplicar();
-      const o = pag.querySelector(`[data-o="${k}"]`); if (o) o.textContent = v + (SUF[k] || "");
-      if (k === "ordenInicial") try { orden = v; window.pintarBiblioteca?.(); } catch (e) {}
-    }));
-    pag.querySelectorAll("[data-sw]").forEach(el => {
-      const t = () => { P[el.dataset.sw] = !P[el.dataset.sw]; el.classList.toggle("on", P[el.dataset.sw]); guardar(); aplicar(); };
-      el.onclick = t; el.onkeydown = e => (e.key === " " || e.key === "Enter") && (e.preventDefault(), t());
-    });
-    $("#ajAcentoQuitar").onclick = () => { P.acento = ""; guardar(); aplicar(); };
-    $("#ajExportar").onclick = () => {
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([JSON.stringify({ rex: "ajustes-clasico", version: 1, valores: P }, null, 2)], { type: "application/json" }));
-      a.download = "rex-ajustes.json"; a.click();
-    };
-    $("#ajImportar").onclick = () => {
-      const i = document.createElement("input"); i.type = "file"; i.accept = ".json";
-      i.onchange = async () => { try { const d = JSON.parse(await i.files[0].text()); if (d.rex !== "ajustes-clasico") throw 0; Object.assign(P, d.valores); guardar(); location.reload(); } catch (e) { window.aviso("Ese archivo no es de ajustes de REX"); } };
-      i.click();
-    };
-    $("#ajRestablecer").onclick = async () => { if (await confirm("¿Volver estos ajustes a como venían?")) { Object.assign(P, DEF); guardar(); location.reload(); } };
-  }
-
-  aplicar(); montar();
+  aplicar();
   // Página al abrir REX (solo la primera vez en la sesión: al recargar manda «donde lo dejé»).
   if (!sessionStorage.getItem("rex-pagina") && P.paginaInicio === "biblioteca") sessionStorage.setItem("rex-pagina", "biblioteca");
   if (P.paginaInicio === "ultima" && !sessionStorage.getItem("rex-pagina") && localStorage.getItem("rex-ultima-pagina")) sessionStorage.setItem("rex-pagina", localStorage.getItem("rex-ultima-pagina"));
   addEventListener("beforeunload", () => { const p = sessionStorage.getItem("rex-pagina"); if (p) localStorage.setItem("rex-ultima-pagina", p); });
-  window.RexAjustesClasico = { aplicar, DEF };
+  window.RexAjustesClasico = { aplicar, aPref, migrar, otros, ponerOtros, DEF };
 })();
