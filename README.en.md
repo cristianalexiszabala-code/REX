@@ -45,6 +45,8 @@
 - **Your saves go with you:** the welcome tour and Home explain how to move them between PC and phone.
 - **Saves and cheats:** the level you set in RPG Maker stays, and REX warns you before losing changes.
 - **Consoles:** the Nintendo DS can be touched with the mouse and games save by themselves.
+- **Power plan:** when a game closes, the PC really goes back to yours.
+- **Games from the phone:** you have 90 seconds to accept them on the PC, instead of 20.
 - **Many fixes** in the Lounge, Mods, Tools, My PC, the Soft style and the phone app.
 
 ## What's new in v0.41
