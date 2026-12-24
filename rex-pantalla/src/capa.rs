@@ -96,7 +96,7 @@ fn hilo(listo: std::sync::mpsc::Sender<()>) {
         let Ok(h) = CreateWindowExW(ex, clase, w!("REX traducción"), WS_POPUP, 0, 0, 10, 10, None, None, Some(inst), None) else {
             return;
         };
-        let _ = SetLayeredWindowAttributes(h, COLORREF(0), 242, LWA_ALPHA);
+        let _ = SetLayeredWindowAttributes(h, COLORREF(0), 255, LWA_ALPHA);
         // Antes de la 2004, «no salir en las capturas» dejaba un cuadro negro: ahí no se pide.
         if compilacion() >= 19041 {
             ESCONDE.store(SetWindowDisplayAffinity(h, WDA_EXCLUDEFROMCAPTURE).is_ok(), Ordering::Release);
@@ -135,7 +135,8 @@ unsafe fn colocar(dc: HDC, c: &Cartel, dentro: Rect) -> Puesto {
             SelectObject(dc, viejo);
             let _ = DeleteObject(f.into());
         }
-        let cabe = r.bottom <= c.rect.h.max(letra * 3 / 2) * 5 / 4 && r.right <= ancho;
+        // Una traducción larga pasa a dos renglones antes de achicar la letra.
+        let cabe = r.bottom <= c.rect.h.max(letra * 5 / 2) * 5 / 4 && r.right <= ancho;
         if cabe || letra <= minima {
             // Tapa el original completo aunque la traducción sea más corta.
             let (w, h) = (r.right.max(c.rect.w) + m * 2, r.bottom.max(c.rect.h) + m * 2);
