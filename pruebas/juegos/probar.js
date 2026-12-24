@@ -5,7 +5,7 @@
 // Por cada juego: reconocerlo → agregarlo → abrirlo → traducirlo → cambiar el dinero de la partida →
 // poner el menú de trucos → abrirlo otra vez y mirar lo que sale DENTRO del juego → deshacer todo
 // y comprobar, archivo por archivo, que quedó como estaba.
-const fs = require('fs'), path = require('path'), crypto = require('crypto'), { execFileSync } = require('child_process');
+const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto'), { execFileSync } = require('child_process');
 const abrirRex = require('./ventana.js'), falso = require('./traductor_falso.js'), informe = require('./informe.js');
 const WIN = process.platform === 'win32', S = ms => new Promise(r => setTimeout(r, ms));
 const [, , EXE, MUESTRAS, SALIDA, ...SOLO] = process.argv;
@@ -76,20 +76,25 @@ function pantalla(f) {
         try { await rex.orden('juego_lanzar', { id: ficha.id }); break; }
         catch (e) { if (!/ya está abierto/.test(e.message) || i > 75) throw e; await S(1000); }
       }
-      const t0 = Date.now(); let f = false;
+      const t0 = Date.now(); let f = false, calmado = false;
+      const cuanto = q => J.unity && console.log(`  ${q}: ${Math.round((Date.now() - t0) / 1000)} s`);
       while (Date.now() - t0 < segundos * 1000) {
         await S(500);
         const v = visto();
         if (!f && (J.unity ? Date.now() - t0 > segundos * 900 : de(v, 'dialogo').length > 0 || de(v, 'listo').length)) { f = true; const a = path.join(SALIDA, `${J.id}_${nombre}.png`); pantalla(a); if (fs.existsSync(a)) R.fotos.push(path.basename(a)); }
         if (de(v, 'listo').length) break;
-        if (Date.now() - t0 > 8000 && !procesos(dir).length) break;
+        if (Date.now() - t0 > 8000) {
+          const ps = procesos(dir); if (!ps.length) break;
+          // Sin tarjeta gráfica, Unity se come el procesador y cada consulta a Windows tarda medio minuto: se le baja la prioridad y se mira menos.
+          if (J.unity) { if (!calmado) { calmado = true; for (const p of ps) try { os.setPriority(+p, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* ya */ } cuanto('Unity abierto'); } await S(4000); }
+        }
       }
       const v = visto(), vivo = procesos(dir);
-      const abierto = await rex.orden('juego_abierto_en', { carpeta: dir });
+      const abierto = await rex.orden('juego_abierto_en', { carpeta: dir }); cuanto('REX respondió');
       for (const p of vivo) try { WIN ? execFileSync('taskkill', ['/PID', p], { stdio: 'ignore' }) : process.kill(+p, 'SIGTERM'); } catch { /* ya */ }
-      for (let i = 0; i < 10 && procesos(dir).length; i++) await S(500);
+      for (const t1 = Date.now(); Date.now() - t1 < 5000 && procesos(dir).length;) await S(500); // por reloj: cada consulta puede tardar mucho
       for (const p of procesos(dir)) try { WIN ? execFileSync('taskkill', ['/F', '/T', '/PID', p], { stdio: 'ignore' }) : process.kill(+p, 'SIGKILL'); } catch { /* ya */ }
-      await S(1000);
+      await S(1000); cuanto('Unity cerrado');
       exige(vivo.length, 'El juego se cerró solo.' + (de(v, 'error')[0] ? ' Dijo: ' + de(v, 'error')[0] : ''));
       exige(abierto, 'El juego estaba abierto y REX no se dio cuenta.');
       if (!J.unity) { exige(!de(v, 'error').length, 'El juego dio un error: ' + de(v, 'error')[0]); exige(de(v, 'listo').length, 'El juego abrió, pero no llegó a mostrar la historia.'); }
