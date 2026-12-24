@@ -183,8 +183,16 @@
     }, espera);
   }
 
+  // El celular puede copiar cómo se ve REX aquí («Igual que en el PC», en sus Ajustes).
+  let tAspecto = 0;
+  function aspecto() {
+    clearTimeout(tAspecto);
+    if (T) tAspecto = setTimeout(() => inv("movil_aspecto", { idioma: document.documentElement.lang || "es", acento: document.documentElement.style.getPropertyValue("--rx-acento").trim(), fondo: v["fondo.id"] || "", mascota: v["masc.personaje"] || "" }).catch(x => console.warn("aspecto", x)), 700);
+  }
+
   function cambio(k, val) {
     v[k] = val;
+    if (["idioma.app", "ui.acento", "fondo.id", "masc.personaje"].includes(k) || k[0] === "_") aspecto();
     if (k === "at.modMenu" || k.startsWith("ch.") || k[0] === "_") menuJuego(600);
     if (k === "av.bandeja") bandeja(val);
     else if (k === "av.inicioWindows") inicio(!!val);
@@ -198,7 +206,7 @@
   }
   async function iniciar(valores) {
     v = valores || {};
-    menuJuego(0);
+    menuJuego(0); aspecto();
     if (T) oculto = await inv("arranque_oculto").catch(() => false);
     if (v["av.bandeja"]) bandeja(true); else menu();
     prepararFps();

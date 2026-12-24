@@ -151,6 +151,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            puente_rex::movil_aspecto,
             puente_rex::puente_encender,
             puente_rex::puente_apagar,
             puente_rex::puente_estado,

@@ -299,7 +299,7 @@ async function probarConexion() {
 $("#pcNombre").addEventListener("click", () => window.REX_VER ? window.REX_VER.comprobar() : probarConexion());
 function conectarEventos() {
   fuente.onopen = () => {
-    reintento = 1000; fallos = 0; estadoPC(true);
+    reintento = 1000; fallos = 0; estadoPC(true); window.REX_AL_CONECTAR?.();
     monVisto = null; monitor(!document.hidden && $(".vista.activa")?.dataset.vista === "jugar"); // si REX del PC se reinició, no sabe que miramos
   };
   fuente.onerror = () => {

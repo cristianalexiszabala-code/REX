@@ -243,6 +243,8 @@ async function cargar(perfilId) {
   const id = 'rex.ajustes.' + (perfilId || 'general'); let v = null;
   const s = await store(); if (s) v = await s.get(id);
   if (!v) try { v = JSON.parse(localStorage.getItem(id) || 'null'); } catch (e) { v = null; }
+  // Antes estos dos se guardaban con valores que no hacían nada: que empiecen en los de fábrica.
+  if (v && !('ch.pausa' in v)) { delete v['ch.opacidad']; delete v['ch.posicion']; }
   const r = Object.assign({}, DEF, v || {}, { porFondo: (v && v.porFondo) || {} });
   // Si la app trae RexIdioma (rex-idioma.js) y aquí aún no se eligió idioma, manda el de RexIdioma.
   if (root.RexIdioma && !(v && v['idioma.app'])) r['idioma.app'] = root.RexIdioma.actual || r['idioma.app'];
