@@ -377,7 +377,7 @@ mod pruebas {
         println!("Godot {}: {t:?}", j.version);
         assert!(t.iter().any(|x| x == "The door is locked.") && t.iter().any(|x| x == "Leave the game" || x == "Start the adventure"));
         assert_eq!(j.aplicar(&|t| Some(format!("ES {t}")), "en", "es").unwrap(), t.len());
-        let salida = Command::new(j.programa.as_ref().unwrap()).args(if j.version == 3 { vec!["--audio-driver", "Dummy"] } else { vec!["--headless"] }).current_dir("/").output().unwrap();
+        let salida = Command::new(j.programa.as_ref().unwrap()).args(if j.version == 3 { vec!["--no-window", "--audio-driver", "Dummy"] } else { vec!["--headless"] }).current_dir("/").output().unwrap();
         let s = String::from_utf8_lossy(&salida.stdout);
         println!("{s}");
         assert!(s.contains("ES Start the adventure") && s.contains("ES The door is locked."));

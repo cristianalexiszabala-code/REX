@@ -76,6 +76,9 @@ jobs:
       - name: Pruebas
         run: cargo test --locked
         working-directory: src-tauri
+      - name: Traducir dos juegos de Godot de verdad
+        shell: pwsh
+        run: ./pruebas/godot/probar.ps1
       - name: Mini monitor nativo (RAM que gasta y captura)
         continue-on-error: true
         shell: pwsh
