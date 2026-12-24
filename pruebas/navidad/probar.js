@@ -25,12 +25,13 @@ async function pc(nav) {
   const p = await abrir(nav, errores);
   await fecha(p, '2026-12-24'); await ir(p, 'inicio');
   let e = await estado(p);
-  assert.deepStrictEqual([e.on, e.luces, e.nieve, e.acento, e.gorro], [true, 'block', 'block', '#e5383b', 'papa'], 'el 24 de diciembre: ' + JSON.stringify(e));
+  assert.deepStrictEqual([e.on, e.luces, e.nieve, e.acento, e.gorro], [true, 'block', 'block', '#d62f33', 'papa'], 'el 24 de diciembre: ' + JSON.stringify(e));
   assert.strictEqual(await p.locator('#pag-inicio .rxn-saludo:visible').innerText(), '¡Feliz Navidad!');
   assert.deepStrictEqual(await desborde(p), [false, false, false], 'se desborda');
   // no recibe clics ni tapa la barra de arriba
   const tapa = await p.evaluate(() => [...document.querySelectorAll('.rxn-capa, .rxn-nieve')].filter(x => getComputedStyle(x).pointerEvents !== 'none').length);
   assert.strictEqual(tapa, 0, 'la decoración recibe clics');
+  assert(await p.evaluate(() => window.RexColores.contraste('#d62f33', '#ffffff') >= 4.5), 'la letra de los botones no se lee');
   assert(await p.evaluate(() => document.querySelector('#abrirPaleta').getBoundingClientRect().top >= 33), 'las luces tapan el buscador');
   assert.deepStrictEqual(await animadas(p), ['running', 'running', 'running']);
   await p.evaluate(() => window.RexNavidad.juego(true));
@@ -54,18 +55,18 @@ async function pc(nav) {
 
   await ajustar(p, { 'nav.modo': 'no' }); e = await estado(p);
   assert.deepStrictEqual([e.on, e.luces, e.nieve, e.gorro], [false, 'none', 'none', ''], '«Nunca»: ' + JSON.stringify(e));
-  assert.notStrictEqual(e.acento, '#e5383b');
+  assert.notStrictEqual(e.acento, '#d62f33');
   await ajustar(p, { 'nav.modo': 'auto' }); await fecha(p, '2026-08-24'); e = await estado(p);
   assert.deepStrictEqual([e.on, e.nieve], [false, 'none'], 'encendida en agosto');
   await ajustar(p, { 'nav.modo': 'si' }); e = await estado(p);
-  assert.deepStrictEqual([e.on, e.acento], [true, '#e5383b'], '«Siempre»');
+  assert.deepStrictEqual([e.on, e.acento], [true, '#d62f33'], '«Siempre»');
   await fecha(p, '2026-12-24');
   await ajustar(p, { 'nav.modo': 'auto', 'col.paleta': 'oceano', 'ui.acento': '#28b8ff', 'col.acento2': '#3ddcc4', 'col.panel': '#081b2c' }); e = await estado(p);
   assert.strictEqual(e.acento, '#28b8ff', 'pisó la paleta elegida');
   await ajustar(p, { 'col.paleta': 'auto', 'ui.acento': 'auto', 'col.acento2': 'auto', 'col.panel': 'auto', 'nav.colores': false }); e = await estado(p);
-  assert.notStrictEqual(e.acento, '#e5383b', 'colores apagados');
+  assert.notStrictEqual(e.acento, '#d62f33', 'colores apagados');
   await ajustar(p, { 'nav.colores': true, 'nav.nieve': false, 'nav.luces': 'quietas' }); e = await estado(p);
-  assert.deepStrictEqual([e.acento, e.nieve], ['#e5383b', 'none']);
+  assert.deepStrictEqual([e.acento, e.nieve], ['#d62f33', 'none']);
   assert.strictEqual(await p.evaluate(() => getComputedStyle(document.querySelector('.rxn-luces .rxn-a')).animationName), 'none', 'luces quietas');
   await ajustar(p, { 'nav.nieve': true, 'nav.luces': 'suaves', 'anim.reducir': 'si' });
   assert.deepStrictEqual(await animadas(p), ['no', 'no', 'no'], 'sin animaciones');
@@ -74,7 +75,7 @@ async function pc(nav) {
   await p.evaluate(() => window.RexCompanero.ponerGorro(''));
   assert.strictEqual((await estado(p)).gorro, '');
 
-  for (const t of ['pop', 'suave']) { await ir(p, 'inicio'); await p.evaluate(t => window.tema(t), t); await p.waitForTimeout(600); assert.strictEqual((await estado(p)).acento, '#e5383b', 'colores en ' + t); await foto(p, '5-inicio-' + t); }
+  for (const t of ['pop', 'suave']) { await ir(p, 'inicio'); await p.evaluate(t => window.tema(t), t); await p.waitForTimeout(600); assert.strictEqual((await estado(p)).acento, '#d62f33', 'colores en ' + t); await foto(p, '5-inicio-' + t); }
   await p.evaluate(() => window.tema('neon'));
   await p.setViewportSize({ width: 1024, height: 640 }); await ir(p, 'inicio');
   assert.deepStrictEqual(await desborde(p), [false, false, false], 'se desborda a 1024x640');
@@ -104,19 +105,19 @@ async function celular(nav) {
     await p.evaluate(() => { document.querySelector('#conectar').hidden = true; document.querySelector('#app').hidden = false; document.querySelectorAll('dialog[open]').forEach(d => d.close()); });
     await p.waitForTimeout(600);
     assert(await p.evaluate(() => document.body.classList.contains('rxn')), 'celular apagado el 24');
-    assert(await p.locator('.rxn-luces').isVisible() && await p.locator('.rxn-saludo:visible').count() === 1, 'faltan luces o saludo');
+    assert(await p.locator('#barra .rxn-luces').isVisible() && await p.locator('.rxn-saludo:visible').count() === 1, 'faltan luces o saludo');
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'se desborda el celular');
-    const tapa = await p.evaluate(() => document.querySelector('.rxn-luces').getBoundingClientRect().top - document.querySelector('#pcNombre, #barra b').getBoundingClientRect().bottom);
+    const tapa = await p.evaluate(() => document.querySelector('#barra .rxn-luces').getBoundingClientRect().top - document.querySelector('#pcNombre, #barra b').getBoundingClientRect().bottom);
     assert(tapa >= -2, 'las luces tapan la barra: ' + tapa);
     await foto(p, `8-cel-${n}`);
     await p.evaluate(() => document.body.classList.add('jugando'));
-    assert(!await p.locator('.rxn-luces').isVisible() && !await p.locator('.rxn-nieve').isVisible(), 'jugando no se quita');
+    assert(!await p.locator('#barra .rxn-luces').isVisible() && !await p.locator('.rxn-nieve').isVisible(), 'jugando no se quita');
     await p.evaluate(() => document.body.classList.remove('jugando'));
     await p.evaluate(() => window.RexMovilAjustes.abrir());
     await p.click('dialog [data-k="navidad"]');
     assert(!await p.evaluate(() => document.body.classList.contains('rxn')), 'el interruptor no la quita');
     await p.click('dialog [data-k="navidad"]'); await p.click('dialog [data-k="ahorro"]');
-    assert(!await p.locator('.rxn-nieve').isVisible() && await p.locator('.rxn-luces').isVisible(), 'ahorro de batería');
+    assert(!await p.locator('.rxn-nieve').isVisible() && await p.locator('#barra .rxn-luces').isVisible(), 'ahorro de batería');
     await ctx.close();
   }
   srv.close();

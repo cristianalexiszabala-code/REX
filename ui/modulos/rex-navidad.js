@@ -83,12 +83,14 @@ body.rxn #iniNovedades::after{content:"";position:absolute;right:6px;bottom:4px;
 .rxn-nieve .rxn-2{display:none}
 body.rxn #barra{position:relative;padding-bottom:34px}
 body.rxn #barra .rxn-luces{position:absolute;left:0;right:0;bottom:0;pointer-events:none}
+body.rxn #conectar{position:relative}
+body.rxn #conectar .rxn-luces{position:absolute;left:0;right:0;top:env(safe-area-inset-top,0px);margin:0}
 body.rxn :is(#barra,#conectar .logo)::before{content:"";flex:none;align-self:flex-start;pointer-events:none;z-index:1;background:${GORRO} center/contain no-repeat;transform:rotate(-20deg)}
 body.rxn #barra::before{width:24px;height:20px;margin:-10px -32px 0 0}
 body.rxn #conectar .logo::before{width:46px;height:39px;margin:-16px -58px 0 0}
 body.rxn .vista>.rxn-saludo{margin:0 0 10px;text-align:center}
 body.rxn.jugando :is(.rxn-capa,.rxn-nieve){display:none}
-@media (orientation:landscape) and (max-height:500px){body.rxn #barra{padding-bottom:22px}body.rxn #barra .rxn-luces{height:22px}body.rxn .rxn-luces i{background-size:104px 22px}body.rxn #conectar .logo::before{width:30px;height:26px;margin:-8px -42px 0 0}}
+@media (orientation:landscape) and (max-height:500px){body.rxn #conectar .rxn-luces{display:none}body.rxn #barra{padding-bottom:22px}body.rxn #barra .rxn-luces{height:22px}body.rxn .rxn-luces i{background-size:104px 22px}body.rxn #conectar .logo::before{width:30px;height:26px;margin:-8px -42px 0 0}}
 `);
   document.head.append(st);
 
@@ -101,7 +103,10 @@ body.rxn.jugando :is(.rxn-capa,.rxn-nieve){display:none}
   if (PC) {
     document.body.append(luces);
     document.querySelector(".nav-hueco")?.append(capa("rxn-capa rxn-arbol", ARBOL));
-  } else document.getElementById("barra")?.append(luces);
+  } else {
+    document.getElementById("barra")?.append(luces);
+    document.getElementById("conectar")?.append(luces.cloneNode(true));
+  }
 
   // El saludo va bajo el título de Inicio; el Inicio se vuelve a dibujar solo, así que se repone.
   function ponerSaludo() {
@@ -120,8 +125,9 @@ body.rxn.jugando :is(.rxn-capa,.rxn-nieve){display:none}
     const b = document.body;
     if (!activa || v["nav.colores"] === false) return;
     if ((v["col.paleta"] || "auto") !== "auto" || (v["ui.acento"] || "auto") !== "auto" || (v["col.acento2"] || "auto") !== "auto") return;
-    const c = root.RexColores?.contraste, sobre = c && c("#e5383b", "#ffffff") >= 4.5 ? "#ffffff" : "#0b0714";
-    Object.entries({ "--accent": "#e5383b", "--accent2": "#ffc94d", "--on-accent": sobre, "--glow": "0 0 24px rgba(229,56,59,.45)" }).forEach(([k, x]) => b.style.setProperty(k, x));
+    // En el PC el botón es rojo liso y lleva letra blanca; en el celular se degrada a naranja y la lleva oscura.
+    const rojo = PC ? "#d62f33" : "#e5383b", sobre = PC ? "#ffffff" : "#0b0714";
+    Object.entries({ "--accent": rojo, "--accent2": "#ffc94d", "--on-accent": sobre, "--glow": "0 0 24px rgba(229,56,59,.45)" }).forEach(([k, x]) => b.style.setProperty(k, x));
   }
 
   const pausa = () => document.body.classList.toggle("rxn-quieta", enJuego || document.hidden || !document.hasFocus());
