@@ -156,7 +156,8 @@
     obs.observe(document.body, { childList: true, subtree: true, characterData: true });
   }
 
-  function poner(l) {
+  function poner(l, elegido) {
+    if (elegido) localStorage.setItem(LS + "-elegido", "1");
     if (!IDIOMAS.some(x => x[0] === l)) l = "es";
     actual = l; localStorage.setItem(LS, l); document.documentElement.lang = l;
     cargarCache(); pausar(() => traducirNodo(document.body)); programar();

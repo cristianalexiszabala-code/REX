@@ -60,11 +60,16 @@ fn pendiente(app: &AppHandle) -> Option<PathBuf> {
 
 /// Al abrir REX: si quedó un plan de energía cambiado de una sesión anterior, devolverlo.
 pub fn recuperar(app: &AppHandle) {
-    // v0.39: si REX se cerró con la Radeon ajustada, volverla a como estaba.
-    if let Some(r) = amd_respaldo(app) {
-        crate::potencia::amd::recuperar(&r);
+    if let Ok(d) = app.path().app_data_dir() {
+        recuperar_en(&d);
     }
-    let Some(ruta) = pendiente(app) else { return };
+}
+
+/// Lo mismo con la carpeta de datos a mano (al desinstalar no hay ventana: desinstalar.rs).
+pub fn recuperar_en(datos: &std::path::Path) {
+    // v0.39: si REX se cerró con la Radeon ajustada, volverla a como estaba.
+    crate::potencia::amd::recuperar(&datos.join("amd_respaldo.json"));
+    let ruta = datos.join("acelerador_pendiente.json");
     let Ok(t) = std::fs::read_to_string(&ruta) else {
         return;
     };
