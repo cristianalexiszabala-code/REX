@@ -116,3 +116,4 @@ fn al_dia_no_instala_y_la_tecla_no_parece_actualizacion() {
     let _ = fs::remove_dir_all(&raiz);
 }
 
+
