@@ -72,6 +72,11 @@ pub fn transferencia_cancelar() {
 static CLIENTE: LazyLock<reqwest::Client> =
     LazyLock::new(|| reqwest::Client::builder().no_proxy().connect_timeout(Duration::from_secs(6)).read_timeout(Duration::from_secs(20)).tcp_nodelay(true).build().unwrap_or_default());
 
+/// Para órdenes que el PC tarda en contestar (aceptar un juego allí, terminar de guardarlo): sin
+/// el corte de 20 s sin noticias, que contaba también la espera de la respuesta.
+static CON_PACIENCIA: LazyLock<reqwest::Client> =
+    LazyLock::new(|| reqwest::Client::builder().no_proxy().connect_timeout(Duration::from_secs(6)).tcp_nodelay(true).build().unwrap_or_default());
+
 /// Error que se arregla reintentando (Wi-Fi) o no (el PC dijo que no).
 enum Fallo {
     Red(String),
@@ -114,7 +119,7 @@ async fn respuesta(r: reqwest::Response) -> Result<Value, Fallo> {
 }
 
 async fn llamar(pc: &Pc, cmd: &str, args: Value, segundos: u64) -> Result<Value, Fallo> {
-    let r = CLIENTE
+    let r = CON_PACIENCIA
         .post(url(pc, &["api", "llamar", cmd], &[])?)
         .bearer_auth(&pc.llave)
         .header("content-type", "application/json")
@@ -226,7 +231,9 @@ async fn bajar(pc: &Pc, id: &str, a: &Archivo, destino: &Path, av: &Avance) -> R
     let parte = con_sufijo(&p, ".parte");
     fs::create_dir_all(p.parent().unwrap_or(destino)).map_err(disco)?;
     let mut tengo = fs::metadata(&parte).map(|m| m.len()).unwrap_or(0);
-    if tengo > a.b {
+    // La fecha de lo que quedó a medias es la del archivo del PC: si allí cambió (una traducción
+    // nueva), se empieza de cero en vez de pegar dos versiones.
+    if tengo > a.b || !fs::metadata(&parte).is_ok_and(|m| inter::ms(&m).abs_diff(a.m) < 2000) {
         tengo = 0;
     }
     let mut ped = CLIENTE.get(url(pc, &["api", "juego", id, "archivo"], &[("r", &a.r)])?).bearer_auth(&pc.llave);
@@ -268,6 +275,7 @@ async fn bajar(pc: &Pc, id: &str, a: &Archivo, destino: &Path, av: &Avance) -> R
     };
     drop(f);
     if let Err(e) = resultado {
+        inter::poner_fecha(&parte, a.m);
         av.restar(van);
         return Err(e);
     }
@@ -315,6 +323,7 @@ pub async fn juego_traer(app: AppHandle, estado: tauri::State<'_, juegos::Abiert
     }
     if let Some(mut j) = anterior {
         if cambio {
+            crate::carpeta::reponer_ajustes(Path::new(&j.web));
             *estado.0.lock().unwrap() = None;
             if let Ok(p) = crate::rgss::cache_juego(&app, &j.id) {
                 let _ = fs::remove_file(p);
