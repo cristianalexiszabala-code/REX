@@ -77,6 +77,7 @@
       })();
     });
   }
+  let tDest = 0;
   /** Señala el primer selector visible; los siguientes son de repuesto y esperan un poco. */
   async function destacar(sel) {
     ++turno;
@@ -93,7 +94,7 @@
     if (el.matches("input:not([type=checkbox]),select,textarea")) el.focus({ preventScroll: true });
     document.querySelectorAll(".rxq-dest").forEach(e => e.classList.remove("rxq-dest"));
     el.classList.add("rxq-dest");
-    setTimeout(() => el.classList.remove("rxq-dest"), 1600);
+    clearTimeout(tDest); tDest = setTimeout(() => el.classList.remove("rxq-dest"), 1600); // el de la vez anterior no debe borrar este
     return el;
   }
 
