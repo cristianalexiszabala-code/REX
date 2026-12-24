@@ -1,5 +1,6 @@
 ﻿# Traduce dos juegos de Godot (3 y 4) de verdad en Windows: REX los prepara, los lee, los traduce y
 # deshace. El programa de Godot hace de juego: abre el .pck que se llama como él. Muestras propias. CAZU
+param([string]$Mesa)
 $ErrorActionPreference = "Stop"
 $aqui = Split-Path -Parent $MyInvocation.MyCommand.Path
 $juegos = @(
@@ -14,6 +15,7 @@ foreach ($j in $juegos) {
   Expand-Archive $zip $d -Force
   Get-ChildItem $d -Filter "Godot_*.exe" | Where-Object Name -notlike "*console*" | Rename-Item -NewName "Juego.exe"
   Copy-Item "$aqui\$($j.pck)" "$d\Juego.pck"
+  if ($Mesa) { Copy-Item "$Mesa\*.dll" $d }
   $env:REX_GODOT = $d
   cargo test --locked --manifest-path src-tauri/Cargo.toml --lib godot_real -- --ignored --nocapture
   if ($LASTEXITCODE) { Get-ChildItem $d; Get-Content "$d\override.cfg","$d\rex_t*.json" -ErrorAction SilentlyContinue; exit 1 }
