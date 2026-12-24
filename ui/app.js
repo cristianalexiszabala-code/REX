@@ -168,6 +168,7 @@ async function cargarBiblioteca() {
   if (TAURI) try { localStorage.setItem("rex.bib", JSON.stringify(JUEGOS.map(j => /^data:/.test(j.portada || "") ? { ...j, portada: null } : j))); } catch (e) { localStorage.removeItem("rex.bib"); }
   setTimeout(achicarPortadas, 3000);
   setTimeout(revisarJuegos, 1500);
+  setTimeout(() => window.RexCofre?.ofrecer(), 2500); // juegos que volvieron sin sus partidas
 }
 /* v0.38: reconocer el juego en su tienda (Steam, GOG, DLsite) y avisar si una
    actualización del juego borró la traducción. */

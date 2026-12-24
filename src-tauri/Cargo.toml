@@ -35,6 +35,8 @@ base64 = "0.22"
 regex = "1"
 lz-str = "0.2"
 flate2 = "1"
+# Cofre de partidas: xz, comprime mucho más (ya venía con sevenz-rust2).
+lzma-rust2 = { version = "0.27", default-features = false, features = ["std", "encoder", "xz", "optimization"] }
 # Zip: BepInEx y XUnity (Unity) y package.nw (TyranoScript con NW.js).
 bzip2 = "0.5"
 tar = "0.4"

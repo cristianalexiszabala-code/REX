@@ -18,6 +18,7 @@ mod ayuda;
 mod biblioteca;
 mod webview_ram;
 mod cheats;
+mod cofre;
 mod conexiones;
 mod desinstalar;
 mod descargas;
@@ -149,6 +150,7 @@ pub fn run() {
             memoria::iniciar_congelador(app.handle());
             // Traductor en vivo para juegos de Unity (XUnity → 127.0.0.1:47917).
             traduccion::unity::arrancar_servidor(app.handle());
+            cofre::iniciar(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -259,6 +261,12 @@ pub fn run() {
             herramientas::ranuras::ranuras_guardar,
             herramientas::ranuras::ranuras_volver,
             herramientas::ranuras::ranuras_borrar,
+            cofre::cofre_ver,
+            cofre::cofre_activar,
+            cofre::cofre_guardar,
+            cofre::cofre_borrar,
+            cofre::cofre_devolver,
+            cofre::cofre_ofrecer,
             herramientas::diagnostico::diagnostico_juego,
             herramientas::diagnostico::diagnostico_boton,
             monitor::medidor_empezar,

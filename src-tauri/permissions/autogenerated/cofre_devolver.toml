@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cofre-devolver"
+description = "Enables the cofre_devolver command without any pre-configured scope."
+commands.allow = ["cofre_devolver"]
+
+[[permission]]
+identifier = "deny-cofre-devolver"
+description = "Denies the cofre_devolver command without any pre-configured scope."
+commands.deny = ["cofre_devolver"]
