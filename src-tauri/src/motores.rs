@@ -364,7 +364,7 @@ fn godot_embebido(rutas: &[String], reales: &[PathBuf]) -> Option<String> {
 
 /// ¿REX traduce este motor? (Un solo sitio: lo mismo que sabe abrir traduccion::juego_de.)
 pub fn traduce(motor: &str) -> bool {
-    ["RPG Maker", "AliceSoft", "Ren'Py", "TyranoScript", "KiriKiri", "Wolf RPG", "Unity"].iter().any(|m| motor.starts_with(m))
+    ["RPG Maker", "AliceSoft", "Ren'Py", "TyranoScript", "KiriKiri", "Wolf RPG", "Unity", "Godot"].iter().any(|m| motor.starts_with(m))
 }
 
 // ---------- Capa 2: reglas de SteamDB ----------
@@ -596,7 +596,17 @@ pub fn detectar(carpeta: &Path) -> Result<Deteccion, String> {
         .collect();
     if !resultados.iter().any(|r| r.motor == "Godot") {
         if let Some(exe) = godot_embebido(&rutas, &reales) {
-            resultados.push(Resultado { motor: "Godot".into(), sigla: "GD".into(), puntos: 3, certeza: "casi seguro".into(), pruebas: vec![format!("{exe}: .pck dentro del .exe (GDPC)")], soporte: false });
+            resultados.push(Resultado { motor: "Godot".into(), sigla: "GD".into(), puntos: 3, certeza: "casi seguro".into(), pruebas: vec![format!("{exe}: .pck dentro del .exe (GDPC)")], soporte: traduce("Godot") });
+        }
+    }
+    // Los datos pueden estar dentro de un paquete o de un solo .exe: ahí los nombres sueltos no dicen nada.
+    if !resultados.iter().any(|r| r.motor.starts_with("RPG Maker") || r.motor.starts_with("Wolf")) {
+        if let Some(p) = rex_parche_nucleo::empaquetado::buscar(carpeta) {
+            let motor = rex_parche_nucleo::empaquetado::motor(&p);
+            let sigla = REGLAS.iter().find(|r| r.0 == motor).map_or("", |r| r.1);
+            resultados.retain(|r| r.sigla != "JS");
+            let donde = p.archivo.file_name().unwrap_or_default().to_string_lossy();
+            resultados.push(Resultado { motor: motor.into(), sigla: sigla.into(), puntos: 4, certeza: "casi seguro".into(), pruebas: vec![format!("{donde}: trae el juego dentro")], soporte: true });
         }
     }
     let antitrampas = sumar_steamdb(&rutas, &mut resultados);
@@ -746,7 +756,7 @@ mod pruebas {
         assert_eq!(godot.resultados[0].motor, "Godot");
         let embebido = detectar(&juego_con("godot4", &[("Juego.exe", b"MZ....datos....GDPC")])).unwrap();
         assert_eq!(embebido.resultados[0].motor, "Godot");
-        assert!(!embebido.resultados[0].soporte);
+        assert!(embebido.resultados[0].soporte);
     }
 
     #[test]

@@ -11,6 +11,8 @@
 pub mod contenedor;
 pub mod crear;
 pub mod delta;
+pub mod empaquetado;
+pub mod enigma;
 pub mod instalar;
 pub mod plugin;
 
@@ -48,6 +50,7 @@ impl Fallo {
             "disco" => ("No queda espacio en el disco. El juego quedó como estaba.", "The disk is full. The game was left as it was."),
             "sin_parche" => ("Este juego no tiene puesto un parche de REX.", "This game has no REX patch installed."),
             "wolf_windows" => ("Este juego de Wolf RPG viene empacado y solo se puede abrir en Windows.", "This Wolf RPG game is packed and can only be opened on Windows."),
+            "paquete" => ("No pude abrir el paquete de datos del juego. El juego quedó como estaba.", "Couldn't open the game's data package. The game was left as it was."),
             "wolf" => ("No pude desempacar los datos del juego (Wolf RPG). El juego quedó como estaba.", "Couldn't unpack the game data (Wolf RPG). The game was left as it was."),
             "vacio" => ("No hay ninguna diferencia entre el juego original y el traducido.", "There is no difference between the original and the translated game."),
             _ => ("No se pudo completar:", "Couldn't finish:"),
@@ -161,6 +164,9 @@ pub struct Ficha {
     pub plugin: Option<Plugin>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wolf: Option<Wolf>,
+    /// El juego viene en un paquete (.rgss3a, package.nw, un solo .exe): el parche lo abre antes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paquete: Option<(String, Huella)>,
 }
 
 impl Ficha {
@@ -169,7 +175,7 @@ impl Ficha {
         let bases = self.archivos.iter().filter_map(|a| a.base.as_ref().map(|b| b.0.as_str()));
         let wolf = self.wolf.iter().flat_map(|w| w.paquetes.iter().map(|p| p.0.as_str()).chain(w.creadas.iter().map(String::as_str)));
         for r in self.archivos.iter().map(|a| a.ruta.as_str()).chain(bases).chain(self.anclas.iter().map(|a| a.0.as_str()))
-            .chain(self.restos.iter().map(|r| r.trim_end_matches('/'))).chain(self.plugin.iter().map(|p| p.ruta.as_str())).chain(wolf)
+            .chain(self.restos.iter().map(|r| r.trim_end_matches('/'))).chain(self.plugin.iter().map(|p| p.ruta.as_str())).chain(wolf).chain(self.paquete.iter().map(|p| p.0.as_str()))
         {
             if !segura(r) { return fallo("ruta", r); }
         }

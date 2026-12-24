@@ -12,7 +12,14 @@
   // Juegos con traducción nueva que todavía no se ha puesto en el juego.
   const LS = "rex-tr-falta";
   let falta = {}; try { falta = JSON.parse(localStorage.getItem(LS) || "{}"); } catch (e) {}
-  const marcar = (c, si) => { if (si) falta[c] = 1; else delete falta[c]; localStorage.setItem(LS, JSON.stringify(falta)); };
+  const guardar = () => { localStorage.setItem(LS, JSON.stringify(falta)); window.RexSigue?.pintar(); };
+  const marcar = (c, si) => { if (si) falta[c] = falta[c] || 1; else delete falta[c]; guardar(); };
+  // El avance (1 a 100) de lo que falta por poner, para el botón del juego. Una prueba nunca cuenta como completa.
+  function anotar(a) {
+    if (!falta[trCarpeta] || !a.unicas) return;
+    const n = Math.max(1, Math.min(prueba ? 94 : 100, Math.floor(a.ya_traducidas / a.unicas * 100)));
+    if (falta[trCarpeta] !== n) { falta[trCarpeta] = n; guardar(); }
+  }
 
   const texto = s => s?.selectedOptions[0]?.textContent || "";
   const servicio = () => ({ ollama: "En tu PC", local: "Sin IA" })[prov] || $(`#proveedores [data-p="${prov}"]`)?.textContent || prov;
@@ -35,7 +42,12 @@
       ? { paso: 3, titulo: "Abre el juego y juega un rato", detalle: "Deja REX abierto: lo que salga en pantalla se traduce en vivo y se anota aquí.", a: jugar, ver: deshacer }
       : { paso: 2, titulo: "No encontré textos para traducir", detalle: "Revisa que el idioma en «De» sea el que trae el juego.", a: { t: "Cambiar el idioma", f: () => alli("#trOrigen") }, ver: deshacer };
     const quedan = Math.max(0, A.unicas - A.ya_traducidas), nueva = !!falta[trCarpeta], destino = texto($("#trDestino"));
-    if (!quedan && A.respaldo && !nueva) return { paso: 5, titulo: "Listo: el juego ya está traducido", detalle: "Ábrelo y juega. Si algo no te gusta, «Deshacer» lo deja como estaba.", a: jugar, b: window.RexParche && { t: "Compartir la traducción", f: () => window.RexParche.crear() }, ver: deshacer };
+    if (!quedan && A.respaldo && !nueva) {
+      // Corrector de frases dentro del juego: true = puesto, false = traducido antes de que existiera.
+      const tecla = A.tecla_corregir || "F8";
+      const corregir = A.corregir === true ? ` Si una frase suena rara, pulsa ${tecla} dentro del juego y corrígela.` : A.corregir === false ? ` Para corregir frases jugando con ${tecla}, pulsa otra vez «Aplicar al juego».` : "";
+      return { paso: 5, titulo: "Listo: el juego ya está traducido", detalle: "Ábrelo y juega. Si algo no te gusta, «Deshacer» lo deja como estaba." + corregir, a: jugar, b: window.RexParche && { t: "Compartir la traducción", f: () => window.RexParche.crear() }, ver: A.corregir === false ? ["#btnAplicar", ...deshacer] : deshacer };
+    }
     if (!quedan) return { paso: 4, titulo: "Solo falta ponerla en el juego", detalle: "La traducción está lista. REX guarda una copia del original antes de escribir.", ver: ["#btnAplicar", ...deshacer] };
     if (prueba && nueva) return { paso: 4, titulo: "La prueba está lista", detalle: "Ponla en el juego y mira cómo queda el comienzo. Si te gusta, vuelve y traduce el resto.", ver: ["#btnAplicar", "#btnIniciar", ...deshacer] };
     // Lo poco que no quiso salir no debe dejar al jugador sin su traducción.
@@ -102,7 +114,7 @@
 
   function analisis(a) {
     A = a; if (a.cargando) prueba = false;
-    pintar();
+    anotar(a); pintar();
     if (a.muestras) idioma(a);
   }
   function evento(que, d) {
@@ -122,6 +134,6 @@
     if (OLLAMA && !OLLAMA.conectado && prov === "ollama" && !TR_PREF.elegido && !TR_PREF.ultimo) return window.elegirProv("local");
     pintar();
   }
-  window.RexGuia = { pintar, analisis, evento, ollama, alfabeto };
+  window.RexGuia = { pintar, analisis, evento, ollama, alfabeto, falta: c => falta[c] || 0 };
   ollama();
 })();

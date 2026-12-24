@@ -107,6 +107,11 @@ Tamaño de los botones al jugar|Button size while playing|Tamanho dos botões ao
 Vibrar al tocar|Vibrate on touch|Vibrar ao tocar|Vibrer au toucher|Beim Tippen vibrieren|Vibra al tocco|タッチで振動|터치 시 진동|触摸时振动
 Ahorro de batería|Battery saver|Economia de bateria|Économie de batterie|Energiesparen|Risparmio batteria|バッテリー節約|배터리 절약|省电
 Fondo quieto, sin efectos ni mascota, y los juegos empiezan en modo Ahorro.|Still background, no effects or pet, and games start in Saver mode.|Fundo parado, sem efeitos nem mascote, e os jogos começam no modo Economia.|Fond fixe, sans effets ni mascotte, et les jeux démarrent en mode Économie.|Ruhiger Hintergrund, keine Effekte oder Maskottchen, Spiele starten im Sparmodus.|Sfondo fermo, senza effetti né mascotte, e i giochi partono in modalità Risparmio.|背景は静止、効果とマスコットなし。ゲームは節約モードで始まります。|배경 고정, 효과와 마스코트 없음, 게임은 절약 모드로 시작합니다.|静态背景，无特效和宠物，游戏以省电模式启动。
+Decoración de Navidad|Christmas decoration|Decoração de Natal|Décoration de Noël|Weihnachtsdeko|Decorazioni di Natale|クリスマスの飾り|크리스마스 장식|圣诞装饰
+Lucecitas, nieve y gorritos del 1 de diciembre al 6 de enero.|Lights, snow and little hats from December 1 to January 6.|Luzinhas, neve e gorrinhos de 1º de dezembro a 6 de janeiro.|Guirlandes, neige et petits bonnets du 1er décembre au 6 janvier.|Lichter, Schnee und Mützchen vom 1. Dezember bis 6. Januar.|Lucine, neve e cappellini dal 1° dicembre al 6 gennaio.|12月1日から1月6日まで、ライトと雪と帽子。|12월 1일부터 1월 6일까지 전구, 눈, 모자.|12月1日至1月6日显示彩灯、雪花和小帽子。
+¡Feliz Navidad!|Merry Christmas!|Feliz Natal!|Joyeux Noël !|Frohe Weihnachten!|Buon Natale!|メリークリスマス！|메리 크리스마스!|圣诞快乐！
+¡Feliz Año Nuevo!|Happy New Year!|Feliz Ano Novo!|Bonne année !|Frohes neues Jahr!|Buon anno!|あけましておめでとう！|새해 복 많이 받으세요!|新年快乐！
+¡Felices fiestas!|Happy holidays!|Boas festas!|Joyeuses fêtes !|Frohe Festtage!|Buone feste!|楽しい休暇を！|즐거운 연말 되세요!|节日快乐！
 Mascota|Pet|Mascote|Mascotte|Maskottchen|Mascotte|マスコット|마스코트|宠物
 Pequeña, abajo. Se esconde mientras juegas.|Small, at the bottom. Hides while you play.|Pequena, embaixo. Some enquanto você joga.|Petite, en bas. Elle se cache pendant que vous jouez.|Klein, unten. Versteckt sich beim Spielen.|Piccola, in basso. Si nasconde mentre giochi.|画面下に小さく表示。プレイ中は隠れます。|아래쪽에 작게 표시되고 플레이 중에는 숨습니다.|显示在底部的小宠物，游玩时会隐藏。
 Personaje|Character|Personagem|Personnage|Figur|Personaggio|キャラクター|캐릭터|角色

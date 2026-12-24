@@ -95,7 +95,7 @@ const RexInicio = {
         seguir = `<section class="rxi-seguir rxi-gl" style="--j1:${c1};--j2:${c2}" aria-label="${tx().seguir}">
           <div><p class="rxi-et">${tx().seguir}</p><h2>${esc(j.nombre)}</h2>
           <div class="rxi-meta">${j.motor ? `<span class="rxi-chip">${esc(j.motor)}</span>` : ''}${j.ultimaVez ? `<span class="rxi-chip">${f_(tx().jugado, { t: haceCuanto(j.ultimaVez) })}</span>` : ''}${pct != null ? `<span class="rxi-chip">${pct === 100 ? tx().traducido : f_(tx().traduccion, { n: pct })}</span>` : ''}${j.cheats ? `<span class="rxi-chip">${f_(tx().cheats, { n: j.cheats })}</span>` : ''}</div>
-          <div class="rxi-bts"><button class="rxi-b p" data-a="seguir">${tx().jugar}</button>${pct != null && pct < 100 ? `<button class="rxi-b" data-a="traducir">${tx().seguirTrad}</button>` : ''}<button class="rxi-b" data-a="cheats">${tx().cheatsB}</button></div></div>
+          <div class="rxi-bts">${d.sigue ? `<button class="rxi-b p" data-a="sigue" data-juego="${esc(d.sigue.juego)}"${d.sigue.id === 'jugando' ? ' disabled' : ''}>${esc(d.sigue.t)}</button>` : ''}${d.sigue?.id === 'jugando' ? '' : `<button class="rxi-b${d.sigue ? '' : ' p'}" data-a="seguir">${tx().jugar}</button>`}${pct != null && pct < 100 ? `<button class="rxi-b" data-a="traducir">${tx().seguirTrad}</button>` : ''}<button class="rxi-b" data-a="cheats">${tx().cheatsB}</button></div></div>
           <div class="rxi-port" style="--j1:${c1};--j2:${c2}${portadaCss(j)}">${j.portada ? '' : `<span class="rxp-txt">${esc(j.nombre)}</span>`}
           ${pct != null ? `<svg class="rxi-anillo" viewBox="0 0 62 62" aria-hidden="true"><circle cx="31" cy="31" r="${R}" stroke="rgba(0,0,0,.45)" fill="rgba(10,8,16,.8)"/><circle cx="31" cy="31" r="${R}" stroke="#fff" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct / 100)}" transform="rotate(-90 31 31)"/><text x="31" y="31">${pct}%</text></svg>` : ''}</div></section>`;
       } else seguir = cf.seguir || !d.ultimoJuego ? `<div class="rxi-gl" data-vacio="biblioteca"></div>` : '';
@@ -209,7 +209,7 @@ const CSS_FX = `
 .rxfx-sk{position:relative;overflow:hidden;background:rgba(255,255,255,.07);border-radius:12px}
 .rxfx-sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(255,255,255,.12),transparent);animation:rxfxSk 1.3s ease-in-out infinite}
 @keyframes rxfxSk{to{transform:translateX(100%)}}
-.rxfx-tip{position:fixed;z-index:95;pointer-events:none;padding:7px 11px;border-radius:10px;font:13px/1.3 "Segoe UI",system-ui,sans-serif;color:#f5f1ff;background:rgba(16,11,26,.92);border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 24px rgba(0,0,0,.4);opacity:0;transform:translateY(4px) scale(.97);transition:opacity .15s,transform .15s;max-width:260px}
+.rxfx-tip{position:fixed;left:0;top:0;z-index:95;pointer-events:none;padding:7px 11px;border-radius:10px;font:13px/1.3 "Segoe UI",system-ui,sans-serif;color:#f5f1ff;background:rgba(16,11,26,.92);border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 24px rgba(0,0,0,.4);opacity:0;transform:translateY(4px) scale(.97);transition:opacity .15s,transform .15s;max-width:260px}
 .rxfx-tip.on{opacity:1;transform:none}
 @media(prefers-reduced-motion:reduce){.rxfx-in{animation:none;opacity:1;transform:none;filter:none}.rxfx-sk::after{animation:none}}
 `;

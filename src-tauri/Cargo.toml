@@ -1,6 +1,6 @@
 [package]
 name = "rex"
-version = "0.43.0"
+version = "0.44.0"
 description = "REX: traductor de juegos y editor de guardados"
 authors = ["CAZU"]
 license = "GPL-3.0-or-later"
@@ -42,6 +42,8 @@ bzip2 = "0.5"
 tar = "0.4"
 sevenz-rust2 = { version = "0.30", default-features = false, features = ["util"] }
 zip = { version = "2.6", default-features = false, features = ["deflate"] }
+# Archivos comprimidos de Wolf RPG 3.5 (ya venía con otra librería).
+lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-encode", "safe-decode"] }
 # Texto japonés (CP932) de los juegos de AliceSoft.
 encoding_rs = "0.8"
 # RPG Maker XP/VX/VX Ace/2000/2003: sacar y volver a meter los textos (WTFPL).
@@ -65,6 +67,8 @@ tauri-plugin-store = "2"
 sherpa-onnx = "=1.13.8"
 # Monitor de CPU, RAM, GPU y temperaturas (sysinfo MIT + contadores PDH de Windows)
 rex-monitor = { path = "../rex-monitor" }
+# Traducir lo que sale en pantalla (captura, lector y carteles de Windows).
+rex-pantalla = { path = "../rex-pantalla" }
 sysinfo = "0.40"
 # Parches de traducción para compartir (el mismo código que lleva el .exe genérico).
 rex-parche-nucleo = { path = "../rex-parche/nucleo" }

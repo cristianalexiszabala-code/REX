@@ -3,7 +3,7 @@
 // Carga después de app.js y usa sus funciones globales (PREF, aplicarPref, tema, jugando…).
 "use strict";
 (async () => {
-  const VERSION = "0.43.0";
+  const VERSION = "0.44.0";
   const NOVEDADES = [
     "Arreglado: al conectar el celular para jugar con Moonlight salía un error en vez de preguntarte",
     "Arreglado: los avisos de «¿Seguro?» (quitar juego, guardar partida, aplicar traducción…) ahora sí esperan tu respuesta",
@@ -62,6 +62,7 @@
     if (!fondo) return;
     if (id !== "propio") { quitarMedio(); fondo.reanudar(); fondo.cambiar(idFondo()); }
     if (app?.perfil && id !== "propio") { app.perfil.prefs.fondo = idFondo(); app.guardar(); }
+    window.RexAjustesPagina?.fondo(); // que el panel no lo devuelva al de antes
   }
   window.escena = elegirFondo;
   // Píldora de arriba: el fondo que se ve ahora (antes decía el tema viejo). Clic = Ajustes.
@@ -91,6 +92,7 @@
         PREF.escena = "propio"; guardarPref(); aplicarPref();
         $('[data-escena="propio"]').hidden = false;
         aviso("🖼 Tu fondo quedó puesto");
+        window.RexAjustesPagina?.fondo();
       } catch (e) { aviso("No pude usar ese archivo: " + e, "var(--bad)"); }
     };
     inp.click();
@@ -107,6 +109,7 @@
   const enJuego = () => jugando.size > 0 || pantallaCompleta;
   const modoJuego = () => {
     const si = enJuego(), mj = window.RexAjustes?.v?.["rend.modoJuego"] || "pausar";
+    window.RexNavidad?.juego(si);
     if (mj !== "nada") fondo?.modoJuego?.(si, mj);
     // La mascota alcanza a despedirse antes de quedarse quieta.
     const falta = despedida - performance.now();
@@ -168,6 +171,7 @@
     if (/--bad/.test(color || "")) mochi?.reaccionar("mal");
   };
   window.REX_EVENTO = (que, d) => {
+    window.RexSigue?.evento(que, d); // primero: «Para ti» usa su misma consulta
     window.RexParaTi?.evento(que, d);
     window.RexAvance?.evento(que, d);
     window.RexSala?.evento(que, d);
@@ -445,39 +449,54 @@
     $("#ptAuto") && ($("#ptAuto").onclick = () => editarJuego(j.id, { portada: "" }));
   }
   /* Ajustes completos (12 secciones), por perfil. */
+  const sinPerfil = {}; // lo que se cambia antes de saber de quién es la sesión
   function alCambiarAjuste(k, val) {
+    if (!app && k[0] !== "_") sinPerfil[k] = val;
     window.RexEscritorio?.cambio(k, val);
     window.RexVivos?.cambio(k, val);
     window.RexFluido?.cambio(k);
     if (k.startsWith("ini.") || k[0] === "_") window.RexParaTi?.pintar();
+    if (k[0] === "_") { // sección restablecida o ajustes importados: avisar lo que vive fuera del catálogo
+      const v = panelAjustes?.valores(); if (v) for (const x of ["son.activos", "rend.calidad", "rend.fps", ...(k === "_seccion" && val !== "fondo" ? [] : ["fondo.id"])]) alCambiarAjuste(x, v[x]);
+    }
     if (k === "son.activos" && window.RexSonidos) { RexSonidos.activo = !!val; PREF.sonidos = !!val; guardarPref(); }
     else if (k === "son.volumen" && window.RexSonidos) RexSonidos.volumen = +val;
-    else if (k === "fondo.id") window.pintarPildora?.();
     else if (k === "jg.orden") { const b = $(`#bibOrden button[data-o="${val}"]`); if (b) b.click(); else { orden = val; pintarBiblioteca(); } }
+    else if (k === "rend.calidad" || k === "rend.fps") {
+      PREF[k === "rend.fps" ? "fondoFps" : "fondoCal"] = k === "rend.fps" ? +val : val; guardarPref();
+      $("#fondoCalidad").value = PREF.fondoCal; $("#fondoFps").value = String(PREF.fondoFps);
+      if (app?.perfil) { app.perfil.prefs[k === "rend.fps" ? "fps" : "calidad"] = k === "rend.fps" ? +val : val; app.guardar(); }
+    }
+    else if (k === "fondo.id") { if (val !== "imagen") elegirFondo(val || "estilo"); window.pintarPildora?.(); }
+    else if (k === "tr.proveedor") { elegirProv(val); panelAjustes?.mostrar("tr.lote", +$("#lote").value); }
+    else if (k === "tr.lote") { $("#lote").value = val; $("#lote").dispatchEvent(new Event("input")); }
     else if (k === "masc.activa") { PREF.mascota = !!val; guardarPref(); aplicarPref(); }
     else if (k === "masc.personaje" && val) { PREF.mascotaTipo = val; guardarPref(); mochi?.setPersonaje(val); $("#mascotaSel").value = val; pintarEstilo(); }
     else if (k.startsWith("masc.") || k[0] === "_") { ajustarMascota(); if (k !== "masc.tamano") window.RexCasita?.estilo(); } // «_» = sección restablecida o ajustes importados
     else if (k === "not.duracion") { PREF.avisosSeg = +val; guardarPref(); }
     else if (k === "not.sonido") { PREF.avisosSonido = !!val; guardarPref(); if (val) RexSonidos?.aviso?.(); }
-    else if (k === "not.posicion") { PREF.avisosPos = { sd: "arriba-der", ic: "abajo-centro" }[val] || "abajo-der"; guardarPref(); document.body.dataset.avisos = PREF.avisosPos; aviso("Aquí saldrán los avisos"); }
+    else if (k === "not.posicion") { PREF.avisosPos = { sd: "arriba-der", ic: "abajo-centro", ii: "abajo-izq" }[val] || "abajo-der"; guardarPref(); document.body.dataset.avisos = PREF.avisosPos; aviso("Aquí saldrán los avisos"); }
     else if (k === "tr.idioma") { const s = $("#trDestino"); s.value = val; s.dispatchEvent(new Event("change")); }
     else if ((k === "voz.avisos" || k === "voz.pais") && app?.perfil) { app.perfil.prefs[k === "voz.avisos" ? "avisos" : "modismos"] = !!val; app.guardar(); }
     else if (k.startsWith("voz.") && app?.perfil) { const c = k.slice(4); app.perfil.prefs.voz = Object.assign({}, app.perfil.prefs.voz, { [c]: val }); app.guardar(); }
   }
   // Cambiar ajustes desde fuera del panel: modo (menú junto al reloj) o claves sueltas (menú de la mascota).
+  const esperarPanel = async () => { while (montandoAjustes) await new Promise(r => setTimeout(r, 20)); }; // el panel ya leyó: que no pise el cambio
   window.RexAjustar = async nuevos => {
+    await esperarPanel();
     if (panelAjustes?.el.isConnected) return Object.entries(nuevos).forEach(([k, x]) => panelAjustes.poner(k, x));
-    (await RexAjustes.cambiar(nuevos, app?.perfil?.id, { fondo })).forEach(k => alCambiarAjuste(k, nuevos[k]));
+    (await RexAjustes.cambiar(nuevos, app?.perfil?.id, { fondo, fijos: { "fondo.id": idAjuste() } })).forEach(k => alCambiarAjuste(k, nuevos[k]));
   };
   window.RexModo = async m => {
     if (!window.RexAjustes) return;
+    await esperarPanel();
     if (panelAjustes?.el.isConnected) return panelAjustes.poner("ui.modo", m);
-    const cambian = await RexAjustes.modo(m, app?.perfil?.id, { fondo });
+    const cambian = await RexAjustes.modo(m, app?.perfil?.id, { fondo, fijos: { "fondo.id": idAjuste() } }); // el fondo puede haber cambiado fuera de Ajustes
     cambian.forEach(k => alCambiarAjuste(k, RexAjustes.v[k]));
   };
   async function iniciarAjustes() {
     if (!window.RexAjustes) return;
-    try { const v = await RexAjustes.cargar(app?.perfil?.id); RexAjustes.aplicar(v, { fondo }); ajustarMascota(); window.RexEscritorio?.iniciar(v); } catch (e) { console.warn("ajustes", e); }
+    try { const v = await RexAjustes.cargar(app?.perfil?.id); v["fondo.id"] = idAjuste(); RexAjustes.aplicar(v, { fondo }); ajustarMascota(); window.RexEscritorio?.iniciar(v); } catch (e) { console.warn("ajustes", e); }
     try { await window.RexPortadas?.iniciar(); } catch (e) {}
   }
   // Ajustes «Ordenar biblioteca por» y «Al abrir REX, ir a» (mejorador v0.36).
@@ -485,7 +504,7 @@
   function alArrancar() {
     const o = aj("jg.orden", "reciente"), b = $(`#bibOrden button[data-o="${o}"]`);
     if (b) b.click(); else { orden = o; pintarBiblioteca(); }
-    const a = aj("ini.abrirEn", "inicio"); if (a === "inicio") return;
+    const a = aj("ini.abrirEn", "inicio"); if (a === "inicio" || a === "donde") return; // «donde lo dejé» lo hace rex-ajustes-clasico.js
     ir("biblioteca");
     if (a === "ultimo") { let n = 0; const abrir = () => { const u = JUEGOS.slice().sort((x, y) => (y.ultima_vez || 0) - (x.ultima_vez || 0))[0]; if (u) abrirDetalle(u.id); else if (++n < 10) setTimeout(abrir, 500); }; abrir(); }
   }
@@ -501,18 +520,34 @@
       if (v?.mas_nueva === false && (r.versiones || []).some(x => x.mas_nueva)) ul.insertAdjacentHTML("afterbegin", `<li><b>Hay una versión más nueva.</b> Pulsa «Ver todas».</li>`);
     } catch (e) { /* sin internet: queda el texto de ayuda */ }
   }
-  let ajustesAbiertos = false, panelAjustes = null;
-  async function abrirAjustes() {
-    if (!window.RexAjustes || ajustesAbiertos) return;
-    ajustesAbiertos = true;
-    // Estos también se cambian en otras pantallas: mostrar lo que hay de verdad.
-    const valores = await RexAjustes.cargar(app?.perfil?.id), p = app?.perfil?.prefs, m = $("#trDestino").value;
-    if (p) { valores["voz.avisos"] = !!p.avisos; valores["voz.pais"] = !!p.modismos; }
-    if (RexAjustes.catalogo.find(a => a.k === "tr.idioma").ops.some(x => x[0] === m)) valores["tr.idioma"] = m;
-    try { panelAjustes = await RexAjustes.abrir({ valores, perfilId: app?.perfil?.id, fondo, version: VERSION, alCambiar: alCambiarAjuste, alCerrar: () => (ajustesAbiertos = false) }); }
-    catch (e) { ajustesAbiertos = false; aviso?.("No pude abrir los ajustes: " + e); }
+  /* ---------- Ajustes: el panel de módulos vive dentro de su página ---------- */
+  let panelAjustes = null, montandoAjustes = false, moduloPedido = null;
+  const idAjuste = () => (PREF.escena === "estilo" ? "" : PREF.escena === "propio" ? "imagen" : PREF.escena);
+  const enAjustes = () => $("#pag-ajustes").classList.contains("visible");
+  // Estos también se cambian en otras pantallas: mostrar lo que hay de verdad.
+  function alDia(v) {
+    const p = app?.perfil?.prefs, m = $("#trDestino").value;
+    if (p) { v["voz.avisos"] = !!p.avisos; v["voz.pais"] = !!p.modismos; }
+    if (RexAjustes.catalogo.find(a => a.k === "tr.idioma").ops.some(x => x[0] === m)) v["tr.idioma"] = m;
+    Object.assign(v, { "fondo.id": idAjuste(), "tr.proveedor": prov, "tr.lote": +$("#lote").value, "son.activos": !!PREF.sonidos, "masc.activa": !!PREF.mascota, "masc.personaje": PREF.mascotaTipo || "gato" });
+    return v;
   }
+  async function entrarAjustes() {
+    if (!window.RexAjustes || montandoAjustes) return;
+    if (panelAjustes) { panelAjustes.ir(moduloPedido); moduloPedido = null; return; }
+    montandoAjustes = true;
+    try {
+      const valores = alDia(await RexAjustes.cargar(app?.perfil?.id));
+      if (enAjustes()) panelAjustes = RexAjustes.montar($("#ajPanel"), { embebido: true, valores, categoria: moduloPedido, perfilId: app?.perfil?.id, fondo, version: VERSION, alCambiar: alCambiarAjuste, acciones: { fondoImagen: () => $("#fondoImagen").click() } });
+      moduloPedido = null;
+    } catch (e) { aviso?.("No pude abrir los ajustes: " + e); }
+    montandoAjustes = false;
+  }
+  function salirAjustes() { panelAjustes?.cerrar(); panelAjustes = null; }
+  window.RexAjustesPagina = { entrar: entrarAjustes, salir: salirAjustes, pedir: id => (moduloPedido = id), fondo: () => panelAjustes?.mostrar("fondo.id", idAjuste()) };
+  function abrirAjustes() { if (enAjustes()) entrarAjustes(); else ir("ajustes"); }
   $("#ajustesTodos")?.addEventListener("click", abrirAjustes);
+  if (enAjustes()) entrarAjustes();
   addEventListener("keydown", e => { if (window.RexEscritorio ? RexEscritorio.es(e, "at.ajustes") : e.ctrlKey && e.key === ",") { e.preventDefault(); abrirAjustes(); } });
 
   /* Inicio nuevo: saludo con avatar, «Seguir jugando» y recientes. */
@@ -520,13 +555,15 @@
   function datosInicio() {
     const js = (typeof JUEGOS !== "undefined" ? JUEGOS : []).slice().sort((a, b) => (b.ultima_vez || 0) - (a.ultima_vez || 0));
     const forma = j => j && { id: j.id, nombre: j.nombre, motor: j.motor, portada: j.portada, ultimaVez: j.ultima_vez ? j.ultima_vez * 1000 : null };
-    const p = app?.perfil;
+    const p = app?.perfil, u = js.find(j => j.ultima_vez) || js[0], s = u && window.RexSigue?.de(u);
     return {
+      sigue: s && s.id !== "jugar" ? { id: s.id, juego: u.id, t: window.RexIdioma?.t(s.t) || s.t } : null,
       perfil: p ? { nombre: p.nombre, color: p.color || "#8b5cf6" } : undefined,
       ultimoJuego: forma(js.find(j => j.ultima_vez) || js[0]),
       recientes: js.slice(0, 8).map(forma),
       acciones: {
         seguir: j => j && jugar(j.id),
+        sigue: j => { const x = j && JUEGOS.find(y => y.id === j.id); if (x) RexSigue.de(x).f?.(); },
         traducir: j => (j ? traducirJuego(j.carpeta) : ir("traducir")),
         cheats: j => (j ? cheatsJuego(j.carpeta) : ir("guardados")),
         abrir: j => (j ? abrirDetalle(j.id) : ir("motores")),
@@ -615,7 +652,11 @@
   if (window.RexIdioma) {
     if (RexIdioma.primeraVez()) {
       const l = TAURI && await invoke("idioma_instalador").catch(() => null); // ya lo eligió al instalar
-      if (l) RexIdioma.poner(l, true); else await RexIdioma.elegir();
+      // Sin ningún perfil no se pregunta: el comienzo de 3 pasos trae el idioma en el primero.
+      if (window.RexComienzo && !(await window.RexPerfiles?.ultimoPerfil?.().catch(() => null))) {
+        const suyo = l || (navigator.language || "es").slice(0, 2).toLowerCase();
+        if (RexIdioma.IDIOMAS.some(x => x[0] === suyo)) RexIdioma.poner(suyo);
+      } else if (l) RexIdioma.poner(l, true); else await RexIdioma.elegir();
     }
     const pintarIdiomas = () => { const c = $("#idiomas"); if (!c) return; c.innerHTML = RexIdioma.IDIOMAS.map(([id, n, f]) => `<button class="boton ${id === RexIdioma.actual ? "" : "sec"}" data-l="${id}">${f} ${n}</button>`).join(""); c.querySelectorAll("[data-l]").forEach(b => (b.onclick = () => { RexIdioma.poner(b.dataset.l); pintarIdiomas(); if (b.dataset.l !== "es") aviso("🌐 Traduciendo REX… la primera vez tarda un poco"); })); };
     pintarIdiomas();
@@ -664,7 +705,8 @@
         if (p.prefs.fps) PREF.fondoFps = p.prefs.fps;
         guardarPref(); aplicarPref();
         // Con REX ya abierto: cada perfil trae sus propios ajustes, y si es nuevo, lo que contestó en las preguntas.
-        if (app) iniciarAjustes().then(() => { const v = window.RexAjustes?.v || {}; for (const k of ["masc.activa", "masc.personaje"]) if (k in v) alCambiarAjuste(k, v[k]); window.RexPremios?.entrar(); return window.RexPreguntas?.aplicarPendiente(); }).then(nuevo => nuevo && window.RexRecorrido?.abrir());
+        const enAj = !!panelAjustes; if (app) salirAjustes();
+        if (app) iniciarAjustes().then(() => { if (enAj) entrarAjustes(); }).then(() => { const v = window.RexAjustes?.v || {}; for (const k of ["masc.activa", "masc.personaje"]) if (k in v) alCambiarAjuste(k, v[k]); window.RexPremios?.entrar(); return window.RexPreguntas?.aplicarPendiente(); });
         window.RexCompanero?.perfil(); window.RexParaTi?.pintar();
         $("#fondoCalidad").value = PREF.fondoCal; $("#fondoFps").value = String(PREF.fondoFps);
         const saludo = $("#pag-inicio h1 span"); if (saludo) saludo.textContent = (p.sesiones > 1 ? "Hola de nuevo, " : ({ f: "Bienvenida, ", n: "Te damos la bienvenida, " }[p.saludo] || "Bienvenido, ")) + p.nombre;
@@ -674,10 +716,14 @@
     { const avisar = app.avisar, registrar = app.registrar;
       app.avisar = (t, op) => { if (!window.RexVivos?.guardarAviso(() => avisar(t, { ...op, voz: false }))) avisar(t, op); };
       app.registrar = (...a) => { if (aj("dt.estadisticas", true)) return registrar(...a).then(() => window.RexCompanero?.revisarNivel()); }; }
+    // Si Ajustes se abrió antes de saber el perfil, estaba guardando en «general»: se vuelve a abrir con el perfil y lo que se cambió.
+    await esperarPanel(); const abiertoAntes = !!panelAjustes; salirAjustes();
     await iniciarAjustes();
+    if (Object.keys(sinPerfil).length) (await RexAjustes.cambiar(sinPerfil, app?.perfil?.id, { fondo, fijos: { "fondo.id": idAjuste() } })).forEach(k => alCambiarAjuste(k, sinPerfil[k]));
+    if (abiertoAntes && enAjustes()) await entrarAjustes();
     // La mascota se podía cambiar sin tocar los ajustes del perfil: se igualan para no perder la que se usa.
     if (window.RexAjustes?.v && !window.RexPreguntas?.pendiente) await RexAjustes.cambiar({ "masc.personaje": PREF.mascotaTipo || "gato", "masc.activa": !!PREF.mascota }, app?.perfil?.id, { fondo });
-    const nuevo = await window.RexPreguntas?.aplicarPendiente();
+    await window.RexPreguntas?.aplicarPendiente();
     window.RexPremios?.conectar({ perfil: () => app.perfil, guardar: app.guardar, revisarLogros: app.revisarLogros, mochi: () => (PREF.mascota ? mochi : null), personaje: () => PREF.mascotaTipo || "gato", ponerPersonaje: k => alCambiarAjuste("masc.personaje", k),
       ajustar: x => window.RexAjustar(x), avisar: (t, d) => { if (!window.RexVivos?.guardarAviso(() => aviso(`🎁 ${t}${d ? ": " + d : ""}`))) aviso(`🎁 ${t}${d ? ": " + d : ""}`); } });
     window.RexCompanero?.perfil();
@@ -701,7 +747,7 @@
       localStorage.setItem("rex.arranque", JSON.stringify(l.slice(-10)));
     } catch (e) {}
     sessionStorage.setItem("rex-saludo", "1"); // un solo saludo por cada vez que se abre REX
-    if (nuevo) window.RexRecorrido?.abrir(); // usuario nuevo: tutorial corto
+    window.RexComienzo?.llevar(); // usuario nuevo: a donde pidió ir (gana sobre «Al abrir REX, ir a»)
   }
   $("#btnCentro").onclick = () => app?.abrirCentro();
   $("#btnCambiarPerfil").onclick = () => app?.cambiarPerfil();

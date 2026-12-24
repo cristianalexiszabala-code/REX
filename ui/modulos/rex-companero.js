@@ -35,6 +35,7 @@
   // Gorros en pixeles: cada letra es un color, «.» es transparente. [nombre, nivel, filas, colores]
   // Sin nivel = se gana en las cajas o venciendo al jefe de la semana (rex-premios.js, objeto «g.nombre»).
   const GORROS = {
+    papa: ["Papá Noel", 0, [".....rrrww.", "...rrrrrrww", "..rrrrrr...", "..rrrrrrr..", ".rrrrrrrr..", "wwwwwwwwww.", "wwwwwwwwww."], { r: "#e02f36", w: "#ffffff" }], // siempre libre
     fiesta: ["Fiesta", 2, ["....y....", "....y....", "...ppp...", "...pcp...", "..ppppp..", "..cppcp..", ".ppppppp.", ".wwwwwww."], { y: "#ffd23d", p: "#ff4fa0", c: "#28d3ff", w: "#ffffff" }],
     flor: ["Flor", 3, ["..p.p..", ".ppppp.", "..pyp..", ".ppppp.", "..pgp..", "...g..."], { p: "#ff8ac4", y: "#ffd23d", g: "#3ddc97" }],
     gorra: ["Gorra", 4, ["...rrrrr...", "..rrwwrrr..", ".rrrwwrrrr.", ".rrrrrrrrr.", ".ddddddddddd"], { r: "#ff3b30", w: "#ffffff", d: "#b3241c" }],
@@ -55,12 +56,13 @@
   };
   // «mio» es el gorro que dibuja el usuario en la casita.
   const gorro = k => { const e = root.RexPremios?.estado(); return k === "mio" ? (e?.miGorro ? ["Tu gorro", 0, e.miGorro.filas, e.miGorro.col] : null) : GORROS[k]; };
-  const libre = k => { const g = gorro(k); return !!g && (k === "mio" || (g[1] ? nivel(puntos()) >= g[1] : !!root.RexPremios?.tiene("g." + k))); };
+  const libre = k => { const g = gorro(k); return !!g && (k === "mio" || k === "papa" || (g[1] ? nivel(puntos()) >= g[1] : !!root.RexPremios?.tiene("g." + k))); };
   const CLAVE = "rex.gorro";
   // Cada perfil guarda el suyo (perfil.premios.gorro); localStorage solo queda para cuando no hay perfil.
   const puesto = () => { const e = root.RexPremios?.estado(); if (e) return e.gorro; try { return localStorage.getItem(CLAVE) || ""; } catch (x) { return ""; } };
-  function ponerGorro(k) { const e = root.RexPremios?.estado(); if (e) { e.gorro = k; root.RexPremios.cambio(); } else try { localStorage.setItem(CLAVE, k); } catch (x) {} pintarGorro(); }
-  const gorroActual = () => { const k = puesto(); return k && libre(k) ? k : ""; };
+  // En Navidad, quitarse el gorro a mano se recuerda: si no, volvería el de Papá Noel.
+  function ponerGorro(k) { if (!k && root.RexNavidad?.activa()) k = "ninguno"; const e = root.RexPremios?.estado(); if (e) { e.gorro = k; root.RexPremios.cambio(); } else try { localStorage.setItem(CLAVE, k); } catch (x) {} pintarGorro(); }
+  const gorroActual = () => { const k = puesto(); if (!k && root.RexNavidad?.activa()) return "papa"; return k && libre(k) ? k : ""; };
   function dibujoGorro(k) {
     const g = gorro(k); if (!g) return null; const filas = g[2], c = document.createElement("canvas"); c.width = Math.max(...filas.map(f => f.length)); c.height = filas.length;
     const x2 = c.getContext("2d"); filas.forEach((f, y) => [...f].forEach((l, x) => { if (g[3][l]) { x2.fillStyle = g[3][l]; x2.fillRect(x, y, 1, 1); } })); return c;

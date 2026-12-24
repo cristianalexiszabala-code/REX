@@ -3360,7 +3360,7 @@ dependencies = [
 
 [[package]]
 name = "rex"
-version = "0.43.0"
+version = "0.44.0"
 dependencies = [
  "aes",
  "axum",
@@ -3374,12 +3374,14 @@ dependencies = [
  "if-addrs",
  "keyring",
  "lz-str",
+ "lz4_flex",
  "lzma-rust2",
  "object",
  "qrcode",
  "regex",
  "reqwest 0.12.28",
  "rex-monitor",
+ "rex-pantalla",
  "rex-parche-nucleo",
  "rusqlite",
  "rvpacker-txt-rs-lib",
@@ -3418,14 +3420,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "rex-pantalla"
+version = "0.1.0"
+dependencies = [
+ "windows 0.101.0",
+]
+
+[[package]]
 name = "rex-parche-nucleo"
 version = "0.1.0"
 dependencies = [
+ "encoding_rs",
  "flate2",
  "memmap2",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "zip",
 ]
 
 [[package]]

@@ -10,6 +10,11 @@ pub mod rpgmaker;
 pub mod rpg_viejos;
 pub mod unity;
 pub mod otros;
+pub mod renpy;
+pub mod binario;
+pub mod gvas;
+pub mod godot_var;
+pub mod nrbf;
 pub mod gtav;
 
 use rpgmaker::{Cambios, Estado};
@@ -76,6 +81,7 @@ enum Paquete {
     Unity(unity::Juego),
     /// RPG Maker 2000/2003, XP, VX y VX Ace: SaveNN.* junto al juego (carpeta y motor).
     Viejo(std::path::PathBuf, String),
+    Renpy(std::path::PathBuf),
 }
 
 fn paquete(carpeta: &str) -> Result<Paquete, String> {
@@ -98,6 +104,7 @@ fn paquete(carpeta: &str) -> Result<Paquete, String> {
             let motor = crate::motores::detectar(Path::new(carpeta)).ok().and_then(|d| d.resultados.into_iter().next());
             Ok(Paquete::Viejo(carpeta.into(), motor.map_or("RPG Maker".into(), |r| r.motor)))
         }
+        Err(_) if renpy::carpeta(Path::new(carpeta)).is_some() => Ok(Paquete::Renpy(renpy::carpeta(Path::new(carpeta)).unwrap_or_default())),
         // Otros motores (Godot, GameMaker, Tyrano, Unreal…): mismo editor genérico que Unity.
         Err(e) => match otros::detectar(Path::new(carpeta)) {
             Some(j) if !j.raices.is_empty() => Ok(Paquete::Unity(j)),
@@ -175,6 +182,19 @@ pub fn cheats_listar(carpeta: String) -> Result<ListaGuardados, String> {
                 .collect();
             guardados.sort_by(|a, b| b.fecha.cmp(&a.fecha));
             return Ok(ListaGuardados { tipo: "ficha".into(), motor, familia: "rpgvx".into(), carpeta: dir.display().to_string(), guardados });
+        }
+        Paquete::Renpy(dir) => {
+            let mut guardados: Vec<Guardado> = fs::read_dir(&dir)
+                .map_err(|e| e.to_string())?
+                .flatten()
+                .filter_map(|e| {
+                    let n = e.file_name().to_string_lossy().into_owned();
+                    let m = e.metadata().ok().filter(|_| renpy::es_partida(&n))?;
+                    Some(Guardado { titulo: renpy::titulo(&n), copias: rpgmaker::ultima_copia(&dir, &n).is_some(), fecha: fecha_de(&m), tam: m.len(), archivo: n })
+                })
+                .collect();
+            guardados.sort_by(|a, b| b.fecha.cmp(&a.fecha));
+            return Ok(ListaGuardados { tipo: "ficha".into(), motor: "Ren'Py".into(), familia: "renpy".into(), carpeta: dir.display().to_string(), guardados });
         }
         Paquete::Perfil(dir, p) => {
             let mut guardados: Vec<Guardado> = fs::read_dir(&dir)
@@ -416,6 +436,23 @@ fn carpeta_para<'a>(p: perfiles::Perfil, carpeta: &'a str, dir: &'a Path) -> Opt
     if p.es_gtav() { Some(Path::new(carpeta)) } else { dir.parent() }
 }
 
+/// El valor que el jugador veía en cada dato que va a cambiar tiene que seguir ahí
+/// (XML e INI se identifican por su número de orden: si no, se cambiaría OTRO dato).
+fn comprobar_vistos(
+    f: &perfiles::Ficha,
+    cambios: &std::collections::HashMap<String, f64>,
+    vistos: &std::collections::HashMap<String, f64>,
+) -> Result<(), String> {
+    for k in cambios.keys() {
+        let Some(visto) = vistos.get(k) else { continue };
+        let ahora = f.secciones.iter().flat_map(|s| &s.campos).find(|c| &c.clave == k).map(|c| c.valor);
+        if ahora.is_none_or(|a| (a - visto).abs() > (visto.abs() * 1e-9).max(1e-6)) {
+            return Err("El juego volvió a guardar y los datos cambiaron: vuelvo a leerla. No toqué nada.".into());
+        }
+    }
+    Ok(())
+}
+
 /// Ficha del perfil de un juego concreto (Planet Lust, Price for Freedom…).
 pub fn cheats_ficha_sync(carpeta: String, archivo: String) -> Result<perfiles::Ficha, String> {
     if let Paquete::Unity(j) = paquete(&carpeta)? {
@@ -431,12 +468,15 @@ pub fn cheats_ficha_sync(carpeta: String, archivo: String) -> Result<perfiles::F
                 clave: t(&c["clave"]),
                 nombre: t(&c["nombre"]),
                 valor: c["valor"].as_f64().unwrap_or(0.0),
-                min: 0.0,
+                min: c["min"].as_f64().unwrap_or(0.0),
                 max: c["max"].as_f64().unwrap_or(0.0),
-                entero: true,
+                entero: c["entero"].as_bool().unwrap_or(true),
             }).collect(),
         }).collect();
-        return Ok(perfiles::Ficha { perfil: "rpgviejo".into(), secciones });
+        return Ok(perfiles::Ficha { perfil: "rpgviejo".into(), secciones: unity::con_comunes(secciones) });
+    }
+    if let Paquete::Renpy(dir) = paquete(&carpeta)? {
+        return renpy::ficha(&fs::read(ruta_guardado(&dir, &archivo)?).map_err(|e| e.to_string())?);
     }
     if let Paquete::RpgMaker(..) = paquete(&carpeta)? {
         return Ok(facil::ficha(&cheats_leer_sync(carpeta, archivo)?));
@@ -451,8 +491,14 @@ pub fn cheats_ficha_guardar_sync(
     carpeta: String,
     archivo: String,
     cambios: std::collections::HashMap<String, f64>,
+    vistos: Option<std::collections::HashMap<String, f64>>,
 ) -> Result<Resultado, String> {
+    // Antes de escribir se relee la partida: si el juego guardó mientras tanto, no se toca.
+    if let Some(vistos) = &vistos {
+        comprobar_vistos(&cheats_ficha_sync(carpeta.clone(), archivo.clone())?, &cambios, vistos)?;
+    }
     if let Paquete::Unity(j) = paquete(&carpeta)? {
+        let firma = unity::aviso_firma(&j, &archivo);
         let (hecho, copia, ruta) = unity::guardar(&j, &archivo, &cambios)?;
         if let Some(r) = &ruta {
             anotar_cheat(&app, &carpeta, &archivo, r, &copia, &hecho);
@@ -460,7 +506,7 @@ pub fn cheats_ficha_guardar_sync(
         return Ok(Resultado {
             cambios: hecho,
             copia: copia.file_name().unwrap().to_string_lossy().into_owned(),
-            aviso: aviso_juego(&carpeta),
+            aviso: firma.into_iter().chain(aviso_juego(&carpeta)).reduce(|a, b| format!("{a} {b}")),
         });
     }
     if let Paquete::RpgMaker(..) = paquete(&carpeta)? {
@@ -469,7 +515,11 @@ pub fn cheats_ficha_guardar_sync(
     }
     let (dir, ruta, nuevo, hecho) = if let Paquete::Viejo(dir, _) = paquete(&carpeta)? {
         let ruta = ruta_vieja(&dir, &archivo)?;
-        let (nuevo, hecho) = rpg_viejos::aplicar(&fs::read(&ruta).map_err(|e| e.to_string())?, &cambios)?;
+        let (nuevo, hecho) = rpg_viejos::aplicar(&fs::read(&ruta).map_err(|e| e.to_string())?, &cambios, &dir)?;
+        (dir, ruta, nuevo, hecho)
+    } else if let Paquete::Renpy(dir) = paquete(&carpeta)? {
+        let ruta = ruta_guardado(&dir, &archivo)?;
+        let (nuevo, hecho) = renpy::aplicar(&fs::read(&ruta).map_err(|e| e.to_string())?, &cambios)?;
         (dir, ruta, nuevo, hecho)
     } else {
         let (dir, p) = perfil_de(&carpeta)?;
@@ -489,7 +539,10 @@ pub fn cheats_ficha_guardar_sync(
     Ok(Resultado {
         cambios: hecho,
         copia: copia.file_name().unwrap().to_string_lossy().into_owned(),
-        aviso: aviso_juego(&carpeta),
+        aviso: match (aviso_juego(&carpeta), renpy::firmada(&nuevo)) {
+            (a, true) => Some(format!("{}Este juego firma sus partidas: al cargarla puede preguntar si confías en ella. Di que sí.", a.map(|a| a + " ").unwrap_or_default())),
+            (a, _) => a,
+        },
     })
 }
 
@@ -507,7 +560,7 @@ fn volver_a_copia(copia: &Path, ruta: &Path) -> Result<(), String> {
 pub fn cheats_deshacer(app: tauri::AppHandle, carpeta: String, archivo: String) -> Result<String, String> {
     let save = match paquete(&carpeta)? {
         Paquete::RpgMaker(s, _) => s,
-        Paquete::Perfil(d, _) => d,
+        Paquete::Perfil(d, _) | Paquete::Renpy(d) => d,
         Paquete::Viejo(d, _) => ruta_vieja(&d, &archivo).map(|_| d)?,
         Paquete::Unity(j) if archivo == unity::PREFS => return unity::deshacer_prefs(&j),
         Paquete::Unity(j) => unity::ruta(&j, &archivo)?.parent().ok_or("Ruta no válida")?.to_path_buf(),
@@ -562,8 +615,23 @@ pub async fn cheats_misiones(carpeta: String, archivo: String) -> Result<misione
 }
 
 #[tauri::command]
-pub async fn cheats_ficha_guardar(app: tauri::AppHandle, carpeta: String, archivo: String, cambios: std::collections::HashMap<String, f64>) -> Result<Resultado, String> {
-    tauri::async_runtime::spawn_blocking(move || cheats_ficha_guardar_sync(app, carpeta, archivo, cambios))
+pub async fn cheats_ficha_guardar(app: tauri::AppHandle, carpeta: String, archivo: String, cambios: std::collections::HashMap<String, f64>, vistos: Option<std::collections::HashMap<String, f64>>) -> Result<Resultado, String> {
+    tauri::async_runtime::spawn_blocking(move || cheats_ficha_guardar_sync(app, carpeta, archivo, cambios, vistos))
         .await
         .map_err(|e| format!("Fallo interno: {e}"))?
+}
+
+#[cfg(test)]
+mod pruebas_vistos {
+    use super::*;
+
+    #[test]
+    fn si_el_valor_visto_cambio_no_se_toca() {
+        let campo = perfiles::Campo { clave: "x:0".into(), nombre: "Gold".into(), valor: 100.0, min: 0.0, max: 9.0, entero: true };
+        let f = perfiles::Ficha { perfil: "x".into(), secciones: vec![perfiles::Seccion { titulo: "a".into(), explica: String::new(), campos: vec![campo] }] };
+        let m = |k: &str, v: f64| std::collections::HashMap::from([(k.to_string(), v)]);
+        assert!(comprobar_vistos(&f, &m("x:0", 999.0), &m("x:0", 100.0)).is_ok());
+        assert!(comprobar_vistos(&f, &m("x:0", 999.0), &m("x:0", 90.0)).is_err());
+        assert!(comprobar_vistos(&f, &m("x:5", 999.0), &m("x:5", 100.0)).is_err());
+    }
 }

@@ -44,8 +44,14 @@
   details.avanzado[open] > section { margin-top: 12px; }
   [hidden] { display: none !important; }
   #secJuego.conectado .ayuda { display: none; }
+  #secElegir { display: none; margin: 12px; }
+  .eligiendo #secElegir { display: grid; gap: 10px; }
+  .eligiendo .modos, .eligiendo main { display: none; }
+  .carta { display: grid; gap: 6px; text-align: left; padding: 14px; line-height: 1.45; white-space: normal; }
+  .carta b { font-size: 16px; } .carta span { font-weight: 400; opacity: .85; }
+  #eAviso:empty { display: none; }
   .modos { display: flex; gap: 6px; padding: 8px 12px 0; }
-  .modos button { flex: 1; padding: 9px 6px; }
+  .modos button { flex: 1; padding: 9px 6px; } .modos #eOtro { flex: 0 0 38px; }
   .modo { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
   .lista.alta { max-height: 340px; }
   .pasos { margin: 0; padding-left: 20px; line-height: 1.55; font-size: 13px; }
@@ -65,9 +71,17 @@
     <span class="tecla" title="Muestra u oculta esta ventana encima del juego">Insert</span>
     <button id="ocultar" title="Ocultar (vuelve con Insert)">✕</button>
   </header>
+  <section id="secElegir">
+    <h3>¿Con cuál menú quieres trabajar?</h3>
+    <button class="b carta" id="eVivo"><b>1 · ⚡ En vivo</b><span>Cambias las cosas mientras juegas y las ves al momento. Eliges el juego, pulsas Conectar y buscas el dinero o la vida.</span></button>
+    <button class="b carta" id="ePartida"><b>2 · 💾 Partida guardada</b><span>Cambias el archivo de tu partida, con copia por si acaso. Guarda en el juego, sal a la pantalla de título, cambia lo que quieras y carga la partida.</span></button>
+    <div class="avisa" id="eAviso"></div>
+    <div class="ayuda">También puedes pulsar 1 o 2. Puedes usar uno y después el otro.</div>
+  </section>
   <nav class="modos">
     <button class="b chip activo" id="modoBtnVivo" title="Cambia los datos mientras juegas, al momento">⚡ En vivo</button>
     <button class="b chip" id="modoBtnPartida" title="Cambia tu partida guardada sin cerrar el juego">💾 Partida guardada</button>
+    <button class="b" id="eOtro" title="Ver otra vez cómo funciona cada menú">?</button>
   </nav>
   <main>
     <section id="secJuego">
@@ -93,7 +107,7 @@
       <section id="pEditor" hidden>
         <div class="fila"><select id="pSeccion" style="flex:1"></select></div>
         <div class="ayuda" id="pExplica"></div>
-        <input id="pBusca" placeholder="Buscar por nombre…">
+        <input id="pBusca" placeholder="Buscar por nombre o por número…">
         <div class="lista alta" id="pLista"></div>
         <div class="fila"><button class="b p" id="pGuardar" disabled>Guardar cambios</button><button class="b" id="pDescartar" disabled>Descartar</button><button class="b" id="pDeshacer" title="Vuelve a poner la partida como estaba antes del último cambio">↺ Deshacer último</button></div>
         <button class="b" id="pRepetir" hidden>🔁 Repetir mis últimos cambios en esta partida</button>
@@ -142,14 +156,19 @@
       </div>
       <div class="fila" id="gSinNum" hidden>
         <span class="ayuda">¿No hay número exacto?</span>
-        <button class="b" data-g="subio">Subió</button><button class="b" data-g="bajo">Bajó</button><button class="b" data-g="igual">No cambió</button>
+        <button class="b" data-g="subio">Subió</button><button class="b" data-g="bajo">Bajó</button><button class="b" data-g="cambio">Cambió</button><button class="b" data-g="igual">No cambió</button>
+      </div>
+      <div class="fila">
+        <button class="b" id="gBarraBtn" hidden title="Para barras de vida o maná sin número">Es una barra, no veo el número</button>
+        <button class="b" id="gAtras" hidden title="Vuelve a como estaba antes del último paso">↶ Paso atrás</button>
       </div>
       <div class="barra"><i id="gBarra"></i></div>
       <div class="msg" id="gMsg"></div>
       <div id="gListo" hidden class="listo">
         <b>🎉 ¡Lo encontré!</b>
         <div class="fila"><input id="gNuevo" type="number" step="any" placeholder="Número nuevo, ej.: 99999">
-          <button class="b p" id="gPoner">Poner</button><button class="b" id="gFijar" title="Lo mantiene fijo aunque el juego lo cambie">❄ Fijar</button></div>
+          <button class="b p" id="gPoner">Poner</button><button class="b" id="gFijar" title="Lo mantiene fijo aunque el juego lo cambie">❄ Fijar</button>
+          <button class="b" id="gVolver" hidden title="Vuelve a poner lo que había antes de cambiarlo">↺ Como estaba</button></div>
         <div class="fila"><button class="b" id="gGuardar">⭐ Guardar como truco</button><button class="b" id="gOtra">↺ Buscar otra cosa</button></div>
         <div class="ayuda" id="gDetalle"></div>
       </div>

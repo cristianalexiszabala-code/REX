@@ -127,7 +127,7 @@
   }
   async function buscarTraducidas() {
     if (!T) return;
-    try { traducidas = new Set(await inv("traduccion_anotadas", { carpetas: juegos().map(j => j.carpeta) })); pintar(); } catch (e) { console.warn("para ti", e); }
+    traducidas = await root.RexSigue?.anotadas(); pintar();
   }
 
   /* ---------- «Jugar ahora» al terminar de traducir ---------- */

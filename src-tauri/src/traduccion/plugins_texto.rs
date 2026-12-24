@@ -4,28 +4,14 @@
 //! tocar los demás plugins (ni los que pone REX).
 use rex_parche_nucleo::{plugin::recorrer, TextoPlugin as Cambio};
 use std::fs;
+use super::rpgmaker::visible;
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
 
 const ANOTADO: &str = "rex_plugins_original.json";
-
-static SE_VE: LazyLock<regex::Regex> = LazyLock::new(|| {
-    regex::Regex::new(r"(?i)text|message|\bmsg|title|label|caption|desc|help|vocab|command ?name|menu ?name|display ?name|テキスト|メッセージ|表示名|表示名称|説明|タイトル|ヘルプ|用語|文言").unwrap()
-});
-static NO_SE_VE: LazyLock<regex::Regex> = LazyLock::new(|| {
-    regex::Regex::new(r"(?i)file|image|img|picture|font|symbol|switch|variable|sound|\bse\b|bgm|folder|path|script|code|eval|tag|\bkey|class|colou?r|align|position|style|size|width|height|speed|mode|type|plugin|ファイル|画像|フォント|シンボル|スイッチ|変数|タグ|色|揃え|位置|サイズ|幅|速度|スクリプト").unwrap()
-});
 
 fn plugins_js(data: &Path) -> Option<PathBuf> {
     let p = data.parent()?.join("js").join("plugins.js");
     p.is_file().then_some(p)
-}
-
-fn visible(clave: &str, s: &str) -> bool {
-    SE_VE.is_match(clave)
-        && !NO_SE_VE.is_match(clave)
-        && super::rpgmaker::frase(s)
-        && !s.contains(['{', '}', '=', '$', ';'])
 }
 
 /// Textos visibles de los plugins encendidos. Vacío si no hay plugins.js o no se entiende.

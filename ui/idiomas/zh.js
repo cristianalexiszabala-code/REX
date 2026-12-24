@@ -4,7 +4,7 @@ const A = (root.RexAjustesIdiomas = root.RexAjustesIdiomas || {}), P = (root.Rex
 P.zh = { noche: "晚上好", dia: "早上好", tarde: "下午好", min: "{n} 分钟前", h: "{n} 小时前", ayer: "昨天", dias: "{n} 天前", seguir: "继续游戏", jugado: "{t}玩过", traducido: "已全部翻译", traduccion: "已翻译 {n}%", cheats: "{n} 个作弊可用", jugar: "开始游戏", seguirTrad: "继续翻译", cheatsB: "作弊", recientes: "最近游玩", sub: "打开一个游戏文件夹，REX 会告诉你能做什么。", abrir: "打开游戏",
   v: { biblioteca: ["你的游戏库是空的", "打开一个游戏文件夹，REX 会识别引擎、可翻译的内容和可用的作弊。"], cheats: ["还没有作弊", "打开游戏后，REX 会加载该引擎的作弊包。"], traducciones: ["还没有翻译", "选择一个游戏，REX 会用本地 AI 或你喜欢的翻译器来翻译。"], busqueda: ["没有找到", "换个词试试，或检查一下拼写。"], error: ["出了点问题", "你的文件没事：REX 什么都没改。可以再试一次。"] } };
 A.zh = {
-  _ui: { verTodos: "显示全部设置", verBasicos: "只显示常用设置", bdAbrir: "打开 REX", bdSalir: "退出 REX", bdJugar: "玩 {j}", bdModo: "REX 模式", bdCelular: "手机连接", titulo: "设置", buscar: "搜索设置…", restablecerSeccion: "重置本节", nada: "没有找到这个名字的设置。", porDefecto: "恢复默认", pulsaCambiar: "点击修改", pulsaCombinacion: "请按下组合键…", cerrar: "关闭设置", cerrarEsc: "关闭 (Esc)", seccionRestablecida: "本节已重置", exportados: "设置已导出", importados: "设置已导入", noEsArchivo: "这不是 REX 的设置文件", seguro: "确定吗？再点一次", todoRestablecido: "全部已恢复默认", yaSeUsa: "{t} 已被“{e}”使用", automatico: "自动", otroColor: "其他颜色", version: "设置" },
+  _ui: { bdAbrir: "打开 REX", bdSalir: "退出 REX", bdJugar: "玩 {j}", bdModo: "REX 模式", bdCelular: "手机连接", titulo: "设置", buscar: "搜索设置…", restablecerSeccion: "重置本节", nada: "没有找到这个名字的设置。", porDefecto: "恢复默认", pulsaCambiar: "点击修改", pulsaCombinacion: "请按下组合键…", cerrar: "关闭设置", cerrarEsc: "关闭 (Esc)", seccionRestablecida: "本节已重置", exportados: "设置已导出", importados: "设置已导入", noEsArchivo: "这不是 REX 的设置文件", seguro: "确定吗？再点一次", todoRestablecido: "全部已恢复默认", yaSeUsa: "{t} 已被“{e}”使用", automatico: "自动", otroColor: "其他颜色", version: "设置" },
   _cats: { idioma: "语言和地区", apariencia: "外观", fondo: "动态背景", animaciones: "动画", inicio: "主页", botones: "按钮", rendimiento: "性能", monitor: "电脑监控", notif: "通知", sonido: "声音和语音", juegos: "游戏和封面", traduccion: "翻译", cheats: "作弊和模组菜单", mascota: "吉祥物", atajos: "快捷键", acces: "辅助功能", datos: "隐私和数据", avanzado: "高级", acerca: "关于 REX" },
   "ui.acento": ["强调色", "自动会使用当前背景的颜色。"], "ui.tema": ["面板", "面板在背景上的深浅。", ["浅色", "深色", "很深"]],
   "ui.transparencia": ["面板透明度", "透过面板能看到多少背景。"], "ui.desenfoque": ["玻璃模糊"], "ui.esquinas": ["圆角"], "ui.texto": ["文字大小"],
@@ -67,3 +67,13 @@ A.zh = {
   "ac.version": ["版本"], "ac.actualizar": ["启动时检查更新"], "ac.novedades": ["本版本新内容", "", null, "查看新内容"]
 };
 })(typeof window !== 'undefined' ? window : this);
+/* Módulos de Ajustes y Colores */
+(function (A) {
+  const x = A.zh;
+  Object.assign(x._cats, {"colores": "颜色", "perfil": "个人资料"});
+  x._frases = {"colores": "配色、主色和文字", "apariencia": "文字、面板、图标和布局", "fondo": "背景画面及其动态", "animaciones": "动作、入场和特效", "botones": "样式、形状和光效", "inicio": "打开 REX 时显示的内容", "juegos": "封面、排序和游玩时间", "traduccion": "语言、服务和提示", "cheats": "模组菜单和存档副本", "mascota": "陪伴你的吉祥物", "sonido": "音效和 REX 语音", "notif": "提示何时出现在哪里", "rendimiento": "使用和游戏时的流畅度", "monitor": "显示 FPS 和温度的小面板", "perfil": "账户、档案和开场", "idioma": "语言、时间和温度", "atajos": "快捷键", "acces": "看得清、听得见、好操作", "datos": "导出、导入和清理", "avanzado": "Windows、托盘和文件夹", "acerca": "版本、新内容和帮助"};
+  Object.assign(x._ui, {"todos": "全部模块", "nAjustes": "{n} 项设置", "aMano": "自定义", "g_ver": "外观", "g_juegos": "游戏", "g_comp": "伙伴与声音", "g_pc": "你的电脑", "g_rex": "REX"});
+  Object.assign(x, {"col.paleta": ["配色", "已搭配好的颜色。单独改一项就变成“自定义”。", ["自动", "霓虹紫", "火焰", "海洋", "森林", "粉色", "金色", "冰蓝", "灰色", "自定义"]], "col.vista": ["预览", null, null, null, "<div class=\"rxa-prev\"><div><h3>标题</h3><p>应用文字的显示效果。</p></div><button class=\"boton\">主要</button><button class=\"boton sec\">次要</button><button class=\"switch on\" tabindex=\"-1\" aria-hidden=\"true\"></button><div class=\"barra\"><i></i></div></div>"], "col.acento2": ["辅助色", "渐变的另一端。"], "col.panel": ["面板颜色", "卡片、菜单和窗口。"], "col.texto": ["文字颜色", "若在面板上看不清，REX 会调亮或调暗。"], "ui.acento": ["主色", "按钮、菜单和进度条。自动使用当前风格的颜色。"]});
+  Object.assign(x, {"nav.modo": ["圣诞装饰", "彩灯、雪花和小帽子。“仅节日期间”为12月1日至1月6日。", ["仅节日期间", "始终", "从不"]], "nav.nieve": ["雪花", "圣诞节时在菜单后面飘雪。"], "nav.colores": ["圣诞配色", "如果你没有自选颜色，就用红色和金色。"], "nav.luces": ["彩灯", "圣诞彩灯的点亮方式。", ["柔和闪烁", "常亮"]]});
+  if (x['idioma.app']) x['idioma.app'][1] = "菜单、提示和应用文字。每种语言首次使用时 REX 会下载本地翻译器（无需密钥），之后可离线使用。";
+})(window.RexAjustesIdiomas);

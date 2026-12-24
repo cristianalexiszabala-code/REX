@@ -8,9 +8,13 @@ pub mod ajuste;
 pub mod alicesoft;
 pub mod alicesoft_fuente;
 pub mod calidad;
+pub mod corregir;
 pub mod filtro;
+pub mod godot;
 pub mod gustos;
+pub mod guiones;
 pub mod kag;
+pub mod literales;
 pub mod lotes;
 pub mod memoria;
 pub mod parche;
@@ -33,6 +37,7 @@ use memoria::Memoria;
 use proveedores::{Config, Fallo};
 use serde::Serialize;
 use std::collections::BTreeMap;
+use rex_parche_nucleo::empaquetado;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -146,7 +151,7 @@ fn corto(t: &str) -> String {
     }
 }
 
-fn ruta_memoria(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn ruta_memoria(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.join("memoria_traduccion.sqlite"))
@@ -173,50 +178,84 @@ pub enum Juego {
     Wolf(wolf::Juego),
     /// Unity (Mono o IL2CPP): traducción en vivo con BepInEx + XUnity.AutoTranslator.
     Unity(unity::Juego),
+    /// Godot 3 y 4: override.cfg + un guion al lado del juego; el .pck no se toca.
+    Godot(godot::Juego),
+}
+
+/// El juego viene en un paquete que REX sabe abrir (.rgss3a, package.nw, un solo .exe).
+/// RPG Maker XP/VX/Ace lee antes el paquete que Data/; los demás solo cuentan si no hay datos sueltos.
+fn en_paquete(carpeta: &Path) -> Option<empaquetado::Paquete> {
+    empaquetado::buscar(carpeta).filter(|p| p.clase == empaquetado::Clase::Rgss || suelto(&carpeta.to_string_lossy()).is_none())
+}
+
+/// Copias de lo que había antes de traducir: sobran cuando vuelve (o se renueva) el paquete entero.
+fn borrar_copias(carpeta: &Path) {
+    if let Some(d) = rpgmaker::carpeta_data(carpeta) {
+        let _ = fs::remove_dir_all(respaldo_de(&d));
+    }
+    if rpgviejo::detectar(carpeta).is_some_and(|v| v.tiene_respaldo()) {
+        let _ = fs::remove_dir_all(carpeta.join(rpgviejo::CARPETA_RESPALDO));
+    }
 }
 
 fn juego_de(carpeta: &str) -> Result<Juego, String> {
-    if let Some(data) = rpgmaker::carpeta_data(Path::new(carpeta)) {
-        return Ok(Juego::Rpg(data));
+    let c = Path::new(carpeta);
+    if en_paquete(c).is_some() {
+        return Err("Este juego trae sus datos empaquetados. Elígelo en Traducir y pulsa «Abrir el juego» para que REX pueda leerlo.".into());
     }
-    if let Some(j) = alicesoft::detectar(Path::new(carpeta)) {
-        return Ok(Juego::Alice(j));
+    if let Some(j) = suelto(carpeta) {
+        return Ok(j);
     }
-    if let Some(j) = rpgviejo::detectar(Path::new(carpeta)) {
-        return Ok(Juego::Viejo(j));
-    }
-    if let Some(p) = rpgviejo::empaquetado(Path::new(carpeta)) {
-        return Err(format!("Este juego RPG Maker tiene sus datos empaquetados en «{p}». Desempaquétalo primero (por ejemplo con RPGMakerDecrypter) y vuelve a elegir la carpeta."));
-    }
-    if let Some(j) = renpy::detectar(Path::new(carpeta)) {
-        return Ok(Juego::RenPy(j));
-    }
-    if let Some(j) = novelas::detectar(Path::new(carpeta)) {
-        return Ok(Juego::Novela(j));
-    }
-    if let Some(j) = wolf::detectar(Path::new(carpeta)) {
-        return Ok(Juego::Wolf(j));
-    }
-    if let Some(j) = unity::detectar(Path::new(carpeta)) {
-        return Ok(Juego::Unity(j));
+    if let Some(p) = rpgviejo::empaquetado(c) {
+        return Err(format!("Este juego RPG Maker tiene sus datos en «{p}» con una protección que REX no conoce."));
     }
     // Si REX reconoce el motor, lo dice (así no parece un error de la carpeta).
-    if let Some(m) = crate::motores::detectar(Path::new(carpeta)).ok().and_then(|d| d.resultados.into_iter().next().filter(|r| !r.soporte)) {
-        return Err(format!("Este juego es de {} ({}). REX ya reconoce ese motor, pero todavía no sabe traducirlo. Por ahora REX traduce RPG Maker (MV/MZ, VX Ace, VX, XP, 2000/2003), Ren'Py, TyranoScript, Kirikiri, Wolf RPG, Unity y AliceSoft.", m.motor, m.certeza));
+    if let Some(m) = crate::motores::detectar(c).ok().and_then(|d| d.resultados.into_iter().next().filter(|r| !r.soporte)) {
+        return Err(format!("Este juego es de {} ({}). REX ya reconoce ese motor, pero todavía no sabe traducirlo. Por ahora REX traduce RPG Maker (MV/MZ, VX Ace, VX, XP, 2000/2003), Ren'Py, TyranoScript, Kirikiri, Wolf RPG, Unity, Godot y AliceSoft.", m.motor, m.certeza));
     }
-    Err("Por ahora REX traduce juegos RPG Maker (MV/MZ, VX Ace, VX, XP, 2000/2003), Ren'Py, TyranoScript, Kirikiri, Wolf RPG, Unity y AliceSoft (Evenicle, Rance…). No encontré los datos del juego en esa carpeta.".into())
+    Err("Por ahora REX traduce juegos RPG Maker (MV/MZ, VX Ace, VX, XP, 2000/2003), Ren'Py, TyranoScript, Kirikiri, Wolf RPG, Unity, Godot y AliceSoft (Evenicle, Rance…). No encontré los datos del juego en esa carpeta.".into())
+}
+
+/// El juego, si sus datos están a la vista en la carpeta.
+fn suelto(carpeta: &str) -> Option<Juego> {
+    let c = Path::new(carpeta);
+    rpgmaker::carpeta_data(c).map(Juego::Rpg)
+        .or_else(|| alicesoft::detectar(c).map(Juego::Alice))
+        .or_else(|| rpgviejo::detectar(c).map(Juego::Viejo))
+        .or_else(|| renpy::detectar(c).map(Juego::RenPy))
+        .or_else(|| novelas::detectar(c).map(Juego::Novela))
+        .or_else(|| wolf::detectar(c).map(Juego::Wolf))
+        .or_else(|| unity::detectar(c).map(Juego::Unity))
+        .or_else(|| godot::detectar(c).map(Juego::Godot))
 }
 
 /// Todas las líneas que se pueden traducir (con repetidas).
 fn lineas(j: &Juego, origen: &str) -> Result<Vec<String>, String> {
-    Ok(match j {
+    Ok(lineas_y_partes(j, origen)?.0)
+}
+
+/// Las líneas, cuántas hay de cada clase (RPG Maker) y los archivos que no se pudieron leer.
+#[allow(clippy::type_complexity)]
+fn lineas_y_partes(j: &Juego, origen: &str) -> Result<(Vec<String>, Vec<(String, usize)>, Vec<String>), String> {
+    let mut secciones: Vec<&'static str> = Vec::new();
+    let mut saltados = Vec::new();
+    let textos = match j {
         Juego::Rpg(data) => {
-            let mut v: Vec<String> = rpgmaker::extraer(data)?.into_iter().map(|l| l.texto).collect();
-            v.extend(plugins_texto::textos(data));
+            let (l, s) = rpgmaker::extraer_todo(data)?;
+            saltados = s;
+            secciones = l.iter().map(|l| l.seccion).collect();
+            let mut v: Vec<String> = l.into_iter().map(|l| l.texto).collect();
+            let plugins = plugins_texto::textos(data);
+            secciones.resize(secciones.len() + plugins.len(), "Plugins");
+            v.extend(plugins);
             v
         }
+        Juego::Viejo(v) => {
+            let l = v.lineas(origen)?;
+            secciones = l.iter().map(|l| l.seccion).collect();
+            l.into_iter().map(|l| l.texto).collect()
+        }
         Juego::Alice(a) => a.textos()?.into_iter().filter(|t| alicesoft::traducible(t)).collect(),
-        Juego::Viejo(v) => v.textos(origen)?,
         Juego::RenPy(r) => {
             let t = r.textos()?;
             if t.is_empty() {
@@ -228,7 +267,14 @@ fn lineas(j: &Juego, origen: &str) -> Result<Vec<String>, String> {
         Juego::Novela(n) => n.textos()?,
         Juego::Wolf(w) => w.textos()?,
         Juego::Unity(u) => u.textos()?,
-    })
+        Juego::Godot(g) => g.textos()?,
+    };
+    let partes = rpgmaker::SECCIONES
+        .iter()
+        .map(|s| (s.to_string(), secciones.iter().filter(|x| *x == s).count()))
+        .filter(|x| x.1 > 0)
+        .collect();
+    Ok((textos, partes, saltados))
 }
 
 /// Textos únicos del juego, sin repetir.
@@ -245,12 +291,21 @@ fn sin_repetir(v: Vec<String>) -> Vec<String> {
 }
 
 /// Glosario y contexto del juego (en AliceSoft solo el glosario del usuario).
-fn pistas_de(j: &Juego, carpeta: &Path) -> pistas::DelJuego {
+fn pistas_de(j: &Juego, carpeta: &Path, origen: &str) -> pistas::DelJuego {
     match j {
         Juego::Rpg(data) => rpgmaker::extraer(data)
             .map(|l| pistas::DelJuego::de_lineas(&l, carpeta))
             .unwrap_or_default(),
-        Juego::Alice(_) | Juego::Viejo(_) | Juego::RenPy(_) | Juego::Novela(_) | Juego::Wolf(_) | Juego::Unity(_) => pistas::DelJuego {
+        Juego::Wolf(w) => pistas::DelJuego {
+            terminos: w.nombres(),
+            usuario: pistas::de_usuario(carpeta),
+            ..Default::default()
+        },
+        Juego::Viejo(v) => v
+            .lineas(origen)
+            .map(|l| pistas::DelJuego::de_lineas(&l, carpeta))
+            .unwrap_or_default(),
+        Juego::Alice(_) | Juego::RenPy(_) | Juego::Novela(_) | Juego::Unity(_) | Juego::Godot(_) => pistas::DelJuego {
             usuario: pistas::de_usuario(carpeta),
             ..Default::default()
         },
@@ -273,6 +328,7 @@ fn hay_respaldo(j: &Juego) -> bool {
         Juego::Novela(n) => n.traducido(),
         Juego::Wolf(w) => w.tiene_respaldo(),
         Juego::Unity(u) => u.tiene_respaldo(),
+        Juego::Godot(g) => g.traducido(),
     }
 }
 
@@ -289,6 +345,13 @@ pub struct Analisis {
     unity: Option<UnityAviso>,
     /// Wolf empacado o Kirikiri cifrado: REX necesita una herramienta y pide permiso antes.
     permiso: Option<Permiso>,
+    /// Corrector de frases: None = motor sin él; false = traducido sin corrector; true = puesto.
+    corregir: Option<bool>,
+    tecla_corregir: &'static str,
+    /// Cuántos textos de cada clase (RPG Maker; vacío en los demás motores).
+    partes: Vec<(String, usize)>,
+    /// Archivos de datos que no se pudieron leer.
+    saltados: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -300,7 +363,7 @@ pub struct Permiso {
 
 /// Análisis que solo pide permiso (no se ha tocado nada).
 fn pedir(motor: &'static str, p: Permiso) -> Analisis {
-    Analisis { motor, lineas: 0, unicas: 0, ya_traducidas: 0, respaldo: false, muestras: vec![], unity: None, permiso: Some(p) }
+    Analisis { motor, lineas: 0, unicas: 0, ya_traducidas: 0, respaldo: false, muestras: vec![], unity: None, permiso: Some(p), corregir: None, tecla_corregir: "", partes: vec![], saltados: vec![] }
 }
 
 #[derive(Serialize)]
@@ -321,6 +384,22 @@ pub async fn traduccion_analizar(
 ) -> Result<Analisis, String> {
     let mem = ruta_memoria(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let raiz = Path::new(&carpeta);
+        if let Some(p) = en_paquete(raiz) {
+            if instalar != Some(true) {
+                return Ok(pedir(empaquetado::motor(&p), Permiso {
+                    texto: "Este juego guarda todos sus datos en un solo paquete. Para traducirlo (y usar trucos o mods), REX los saca a la carpeta del juego y aparta el paquete original en «REX_empacado». Ocupa más o menos lo mismo que el juego. «Deshacer» lo deja como estaba y no borra tus partidas.",
+                    boton: "Abrir el juego",
+                    pregunta: "¿Sacar los datos de este juego a su carpeta?\n\nCierra el juego antes. «Deshacer» lo deja como estaba.",
+                }));
+            }
+            consola("Abriendo el paquete del juego…");
+            // Tras una actualización, las copias de la versión vieja ya no valen.
+            borrar_copias(raiz);
+            let n = empaquetado::abrir(raiz, &p, &|n, t| if n % 100 == 0 { descarga("Abriendo el juego", n as u64, Some(t as u64), false) })?;
+            descarga("Abriendo el juego", n as u64, Some(n as u64), true);
+            consola(format!("Listo: saqué {n} archivos. El paquete original quedó en «{}».", empaquetado::CARPETA));
+        }
         let juego = juego_de(&carpeta)?;
         if let Juego::Unity(u) = &juego {
             if !u.instalado() && instalar != Some(true) {
@@ -335,10 +414,24 @@ pub async fn traduccion_analizar(
                     muestras: vec![],
                     unity: Some(UnityAviso { il2cpp: u.il2cpp, antitrampas }),
                     permiso: None,
+                    corregir: None,
+                    tecla_corregir: "",
+                    partes: vec![],
+                    saltados: vec![],
                 });
             }
             // Pone (o reapunta) el traductor en vivo con los idiomas elegidos.
             u.preparar(&origen, &destino)?;
+        }
+        if let Juego::Godot(g) = &juego {
+            if !g.instalado() && instalar != Some(true) {
+                return Ok(pedir("Godot", Permiso {
+                    texto: "Para traducir este juego, REX pone tres archivos pequeños junto a él y lo abre unos segundos sin ventana para leer todos sus textos. No cambia los archivos del juego y «Deshacer» los quita. Con REX abierto, lo que falte se traduce mientras juegas.",
+                    boton: "Preparar el juego",
+                    pregunta: "¿Preparar este juego para traducirlo?\n\nCierra el juego antes. REX lo abrirá un momento sin ventana para leer sus textos.",
+                }));
+            }
+            g.preparar(&origen, &destino)?;
         }
         if let Juego::Wolf(w) = &juego {
             if w.empacado() {
@@ -372,14 +465,19 @@ pub async fn traduccion_analizar(
                 k.poner_ayuda(extraer)?;
             }
         }
-        let todas = lineas(&juego, &origen)?;
+        let (todas, partes, saltados) = lineas_y_partes(&juego, &origen)?;
         let unicas = sin_repetir(todas.clone());
         let m = Memoria::abrir(&mem)?;
+        // Por si corregiste jugando con REX cerrado.
+        corregir::importar(Path::new(&carpeta), &m);
+        let puesto = corregir::destino(&juego).filter(|_| hay_respaldo(&juego)).map(|d| d.puesto());
         let ya = unicas
             .iter()
             .filter(|t| m.buscar(&origen, &destino, t).is_some())
             .count();
         Ok(Analisis {
+            corregir: puesto,
+            tecla_corregir: corregir::tecla(),
             motor: match juego {
                 Juego::Rpg(_) => "RPG Maker",
                 Juego::Alice(_) => "AliceSoft",
@@ -388,11 +486,12 @@ pub async fn traduccion_analizar(
                 Juego::Novela(ref n) => n.motor(),
                 Juego::Wolf(_) => "Wolf RPG",
                 Juego::Unity(_) => "Unity",
+                Juego::Godot(_) => "Godot",
             },
             lineas: todas.len(),
             unicas: unicas.len(),
             ya_traducidas: ya,
-            respaldo: hay_respaldo(&juego),
+            respaldo: hay_respaldo(&juego) || empaquetado::abierto(raiz),
             muestras: unicas
                 .iter()
                 .filter(|t| t.len() > 12)
@@ -401,6 +500,8 @@ pub async fn traduccion_analizar(
                 .collect(),
             unity: None,
             permiso: None,
+            partes,
+            saltados,
         })
     })
     .await
@@ -558,7 +659,7 @@ async fn trabajar(
     let mem = Memoria::abrir(&ruta_memoria(app)?)?;
     let control = app.state::<Control>();
     conectar_consola(app);
-    let ayuda = pistas_de(&juego, Path::new(carpeta));
+    let ayuda = pistas_de(&juego, Path::new(carpeta), origen);
     traducir_juego(&juego, &mem, cfgs, &ayuda, origen, destino, &control, |p| {
         barra_tareas(app, carpeta, &p);
         let _ = app.emit("traduccion-progreso", p);
@@ -686,6 +787,8 @@ pub async fn traduccion_aplicar(
     let (c, o, d) = (carpeta.clone(), origen.clone(), destino.clone());
     let m = tauri::async_runtime::spawn_blocking(move || {
         let m = Memoria::abrir(&mem)?;
+        // Lo corregido jugando entra a la memoria antes de escribir el juego.
+        let corregidas = corregir::importar(Path::new(&carpeta), &m);
         let antes = reaplicar::foto(Path::new(&carpeta));
         let r: Result<String, String> = (|| match juego_de(&carpeta)? {
             Juego::Rpg(data) => aplicar_en(&data, &m, &origen, &destino),
@@ -705,13 +808,20 @@ pub async fn traduccion_aplicar(
                 Ok(msg)
             }
             Juego::Novela(j) => {
-                let n = j.aplicar(&|t| m.buscar(&origen, &destino, t))?;
+                let a = corregir::Anotador::default();
+                let n = j.aplicar(&|t| a.buscar(t, &|t| m.buscar(&origen, &destino, t)))?;
+                let juego = Juego::Novela(j);
+                if let Some(d) = corregir::destino(&juego) {
+                    corregir::poner(&d, &origen, &destino, &a);
+                }
+                let Juego::Novela(j) = juego else { unreachable!() };
                 let msg = format!("Listo: {n} textos traducidos en {}. Abre (o reinicia) el juego para verlos. «Deshacer» lo deja como estaba.", j.motor());
                 consola(msg.clone());
                 Ok(msg)
             }
             Juego::RenPy(j) => {
                 let n = j.aplicar(&|t| m.buscar(&origen, &destino, t))?;
+                corregir::poner(&corregir::Destino::RenPy(j.game.clone()), &origen, &destino, &Default::default());
                 let msg = format!("Listo: {n} textos traducidos. Abre (o reinicia) el juego para verlos. El juego no se modificó: «Deshacer» quita la traducción.");
                 consola(msg.clone());
                 Ok(msg)
@@ -731,11 +841,24 @@ pub async fn traduccion_aplicar(
                 consola(msg.clone());
                 Ok(msg)
             }
+            Juego::Godot(j) => {
+                let n = j.aplicar(&|t| m.buscar(&origen, &destino, t), &origen, &destino)?;
+                let msg = format!("Listo: {n} textos traducidos. Abre (o reinicia) el juego para verlos. Lo nuevo que aparezca se traduce mientras juegas si REX está abierto. «Deshacer» quita todo.");
+                consola(msg.clone());
+                Ok(msg)
+            }
         })();
-        if r.is_ok() {
+        r.map(|mut msg| {
             reaplicar::anotar(&huellas, &carpeta, &origen, &destino, &antes);
-        }
-        r
+            // Ya están en el juego y en la memoria.
+            if let Some(c) = corregidas {
+                c.borrar();
+                if c.cuantas > 0 {
+                    msg.push_str(&format!(" Guardé tus correcciones: {}.", c.cuantas));
+                }
+            }
+            msg
+        })
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -782,7 +905,10 @@ fn aplicar_en(data: &Path, m: &Memoria, origen: &str, destino: &str) -> Result<S
     let respaldo = respaldo_de(data);
     crear_respaldo(data)?;
     let mut total = 0;
+    let anotador = corregir::Anotador::default();
+    let buscar = |t: &str| anotador.buscar(t, &|t| m.buscar(origen, destino, t));
     // Siempre se traduce desde el ORIGINAL, así aplicar dos veces no mezcla idiomas.
+    let comparados = rpgmaker::comparados(&respaldo);
     for e in fs::read_dir(&respaldo)
         .map_err(|e| e.to_string())?
         .flatten()
@@ -793,11 +919,10 @@ fn aplicar_en(data: &Path, m: &Memoria, origen: &str, destino: &str) -> Result<S
         }
         let destino_archivo = data.join(&nombre);
         fs::copy(e.path(), &destino_archivo).map_err(|e| e.to_string())?;
-        total +=
-            rpgmaker::reescribir(&destino_archivo, &nombre, &|t| m.buscar(origen, destino, t))?;
+        total += rpgmaker::reescribir(&destino_archivo, &nombre, &comparados, &buscar)?;
     }
     // Lo de los plugins es un extra: si no se puede, el resto de la traducción queda bien.
-    match plugins_texto::aplicar(data, &|t| m.buscar(origen, destino, t)) {
+    match plugins_texto::aplicar(data, &buscar) {
         Ok(n) => total += n,
         Err(e) => consola(format!("⚠ No pude traducir los textos de los plugins: {e}")),
     }
@@ -805,10 +930,54 @@ fn aplicar_en(data: &Path, m: &Memoria, origen: &str, destino: &str) -> Result<S
         Ok(true) => " Puse el ajuste de texto: lo que no quepa en el cuadro pasa al renglón o a la caja siguiente.",
         _ => "",
     };
+    corregir::poner(&corregir::Destino::Rpg(data.to_path_buf()), origen, destino, &anotador);
     Ok(format!(
         "Listo: {total} textos escritos en el juego. El original está guardado en «{}».{ajuste}",
         respaldo.file_name().unwrap().to_string_lossy()
     ))
+}
+
+fn deshacer_juego(juego: Juego) -> Result<String, String> {
+    let data = match juego {
+        Juego::Rpg(data) => data,
+        Juego::Alice(j) => {
+            alicesoft::deshacer(&j)?;
+            return Ok("El juego volvió a su idioma original.".to_string());
+        }
+        Juego::Viejo(j) => {
+            j.deshacer()?;
+            return Ok("El juego volvió a su idioma original.".to_string());
+        }
+        Juego::RenPy(j) => {
+            j.deshacer()?;
+            return Ok("El juego volvió a su idioma original.".to_string());
+        }
+        Juego::Novela(j) => {
+            j.deshacer()?;
+            return Ok("El juego volvió a su idioma original.".to_string());
+        }
+        Juego::Wolf(j) => {
+            j.deshacer()?;
+            return Ok("El juego volvió a su idioma original.".to_string());
+        }
+        Juego::Unity(j) => {
+            j.deshacer()?;
+            return Ok("El juego volvió a como estaba: quité BepInEx, XUnity y la traducción.".to_string());
+        }
+        Juego::Godot(j) => {
+            j.deshacer()?;
+            return Ok("El juego volvió a su idioma original.".to_string());
+        }
+    };
+    let respaldo = respaldo_de(&data);
+    if !respaldo.is_dir() {
+        return Err("No hay copia original: este juego nunca se tradujo con REX.".to_string());
+    }
+    revisar_respaldo(&respaldo)?;
+    copiar_carpeta(&respaldo, &data)?;
+    ajuste::quitar_ajuste(&data);
+    plugins_texto::deshacer(&data)?;
+    Ok("El juego volvió a su idioma original.".to_string())
 }
 
 /// Vuelve a poner los archivos originales del juego.
@@ -821,43 +990,28 @@ pub async fn traduccion_deshacer(app: AppHandle, carpeta: String) -> Result<Stri
     if let Ok(h) = ruta_huellas(&app) {
         reaplicar::olvidar(&h, &carpeta);
     }
+    let mem = ruta_memoria(&app)?;
     let m = tauri::async_runtime::spawn_blocking(move || {
-        let data = match juego_de(&carpeta)? {
-            Juego::Rpg(data) => data,
-            Juego::Alice(j) => {
-                alicesoft::deshacer(&j)?;
-                return Ok("El juego volvió a su idioma original.".to_string());
-            }
-            Juego::Viejo(j) => {
-                j.deshacer()?;
-                return Ok("El juego volvió a su idioma original.".to_string());
-            }
-            Juego::RenPy(j) => {
-                j.deshacer()?;
-                return Ok("El juego volvió a su idioma original.".to_string());
-            }
-            Juego::Novela(j) => {
-                j.deshacer()?;
-                return Ok("El juego volvió a su idioma original.".to_string());
-            }
-            Juego::Wolf(j) => {
-                j.deshacer()?;
-                return Ok("El juego volvió a su idioma original.".to_string());
-            }
-            Juego::Unity(j) => {
-                j.deshacer()?;
-                return Ok("El juego volvió a como estaba: quité BepInEx, XUnity y la traducción.".to_string());
-            }
-        };
-        let respaldo = respaldo_de(&data);
-        if !respaldo.is_dir() {
-            return Err("No hay copia original: este juego nunca se tradujo con REX.".to_string());
+        let juego = juego_de(&carpeta)?;
+        // Las correcciones hechas jugando se quedan en la memoria.
+        let corregidas = corregir::importar(Path::new(&carpeta), &Memoria::abrir(&mem)?);
+        let corrector = corregir::destino(&juego);
+        let raiz = Path::new(&carpeta);
+        let empacado = empaquetado::abierto(raiz);
+        // Abierto pero sin traducir: solo hay que volver a cerrarlo.
+        let mut r = if empacado && !hay_respaldo(&juego) { String::new() } else { deshacer_juego(juego)? };
+        if let Some(d) = corrector {
+            corregir::quitar(&d);
         }
-        revisar_respaldo(&respaldo)?;
-        copiar_carpeta(&respaldo, &data)?;
-        ajuste::quitar_ajuste(&data);
-        plugins_texto::deshacer(&data)?;
-        Ok("El juego volvió a su idioma original.".to_string())
+        if empacado {
+            borrar_copias(raiz);
+            empaquetado::cerrar(raiz)?;
+            r = "El juego volvió a su idioma original y sus datos están otra vez en su paquete.".into();
+        }
+        if let Some(c) = corregidas {
+            c.borrar();
+        }
+        Ok::<_, String>(r)
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -877,6 +1031,16 @@ pub async fn traduccion_deshacer(app: AppHandle, carpeta: String) -> Result<Stri
 /// Juegos (de la lista) cuya traducción fue pisada por una actualización.
 #[tauri::command(async)]
 pub fn traduccion_revisar(app: AppHandle, carpetas: Vec<String>) -> Result<Vec<reaplicar::Revision>, String> {
+    // Red de seguridad al abrir REX: lo corregido jugando entra a la memoria.
+    let mut memoria = None;
+    for c in carpetas.iter().filter(|c| corregir::archivo(Path::new(c)).is_some()) {
+        if memoria.is_none() {
+            memoria = ruta_memoria(&app).and_then(|r| Memoria::abrir(&r)).ok();
+        }
+        if let Some(m) = &memoria {
+            corregir::importar(Path::new(c), m);
+        }
+    }
     Ok(reaplicar::revisar(&ruta_huellas(&app)?, &carpetas))
 }
 
@@ -935,6 +1099,37 @@ pub async fn traduccion_importar_catalogo(app: AppHandle, archivo: String) -> Re
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    /// Un MV metido en package.nw: se reconoce, se abre, se traduce y «Deshacer» lo deja igual.
+    #[test]
+    fn juego_en_paquete() {
+        use std::io::Write as _;
+        let d = std::env::temp_dir().join(format!("rex_en_paquete_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let mut z = zip::ZipWriter::new(fs::File::create(d.join("package.nw")).unwrap());
+        for (n, t) in [("www/data/System.json", r#"{"gameTitle":"The lost castle"}"#), ("www/data/Items.json", r#"[null,{"name":"Potion","description":"Heals a little."}]"#), ("www/js/rpg_core.js", "")] {
+            z.start_file(n, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(t.as_bytes()).unwrap();
+        }
+        z.finish().unwrap();
+        let original = fs::read(d.join("package.nw")).unwrap();
+        let c = d.to_string_lossy().into_owned();
+        let m = crate::motores::detectar(&d).unwrap().resultados;
+        assert!(m[0].motor == "RPG Maker MV" && m[0].soporte, "{m:?}");
+        assert!(juego_de(&c).err().unwrap().contains("Abrir el juego"));
+        empaquetado::abrir(&d, &en_paquete(&d).unwrap(), &|_, _| {}).unwrap();
+        assert!(en_paquete(&d).is_none());
+        let j = juego_de(&c).unwrap();
+        assert!(textos_unicos(&j, "en").unwrap().contains(&"Heals a little.".to_string()));
+        let Juego::Rpg(data) = &j else { panic!() };
+        crear_respaldo(data).unwrap();
+        borrar_copias(&d);
+        empaquetado::cerrar(&d).unwrap();
+        assert_eq!(fs::read(d.join("package.nw")).unwrap(), original);
+        assert_eq!(fs::read_dir(&d).unwrap().count(), 1);
+        let _ = fs::remove_dir_all(&d);
+    }
     use serde_json::json;
 
     fn juego_falso(raiz: &Path) -> PathBuf {

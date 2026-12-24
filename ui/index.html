@@ -49,7 +49,7 @@
 
   <main class="principal">
     <header class="barra-sup">
-      <div class="buscador" id="abrirPaleta"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>Buscar acción o ajuste…<kbd>Ctrl K</kbd></div>
+      <div class="buscador" id="abrirPaleta"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>¿Qué quieres hacer?<kbd>Ctrl K</kbd></div>
       <div class="espacio"></div>
       <div class="pildora" id="pildoraJuego">Ningún juego abierto</div>
       <div class="pildora" id="pildoraTema">Tema: Neón</div>
@@ -58,6 +58,11 @@
     <section class="contenido">
       <!-- INICIO -->
       <div class="pagina visible" id="pag-inicio">
+        <div class="tarjeta" id="iniToque" hidden>
+          <span class="ip-ico" aria-hidden="true">🎨</span>
+          <div><h2>Dale tu toque a REX: mascota, colores y sonidos</h2></div>
+          <span class="ip-bts"><button class="boton" data-a="ver">Elegir</button><button class="boton sec" data-a="x" aria-label="Quitar este aviso" title="Quitar este aviso">✕</button></span>
+        </div>
         <div id="rexInicio" style="margin-bottom:18px"></div>
         <div class="cabecera-inicio">
           <div><h1><span>Hola</span></h1>
@@ -118,10 +123,12 @@
           <h1 id="detNombre"></h1>
           <div class="chips" id="detChips"></div>
           <div class="botones"><button class="boton grande" id="detJugar">▶ Jugar</button>
-            <button class="boton sec" id="detRenombrar" title="Cambia el nombre que se ve en REX (no toca archivos)">✏ Renombrar</button>
-            <button class="boton sec" id="detCelular" title="Copia el juego y sus partidas a tu celular con REX">📲 Enviar al celular</button>
-            <button class="boton sec" id="detCarpeta" title="Abre la carpeta del juego en el Explorador">📂 Abrir carpeta</button>
-            <button class="boton sec peligro-sec" id="detQuitar" title="Quitar de la biblioteca (no borra el juego)">Quitar</button></div>
+            <details class="menu-mas" id="detMas"><summary class="boton sec grande">⋯ Más</summary><div>
+              <button id="detRenombrar" title="Cambia el nombre que se ve en REX (no toca archivos)"><b>✏ Renombrar</b></button>
+              <button id="detCelular" title="Copia el juego y sus partidas a tu celular con REX"><b>📲 Enviar al celular</b></button>
+              <button id="detCarpeta" title="Abre la carpeta del juego en el Explorador"><b>📂 Abrir carpeta</b></button>
+              <button id="detQuitar" title="Quitar de la biblioteca (no borra el juego)"><b>Quitar</b></button></div></details></div>
+          <p class="ayuda" id="detPorque" hidden></p>
           <p class="ruta" id="detRuta"></p>
         </div>
         <div class="cj-tapa"><div class="det-portada" id="detPortada"></div></div>
@@ -388,21 +395,11 @@
       <!-- AJUSTES -->
       <div class="pagina" id="pag-ajustes">
         <h1><span>Ajustes</span></h1>
-        <p class="sub">Todo se guarda solo y se aplica al instante. <button class="boton mini" id="ajustesTodos">⚙ Todos los ajustes (Ctrl+,)</button></p>
-        <div class="tarjeta" style="margin-bottom:18px">
-          <h2>Idioma de REX</h2>
-          <p class="ayuda" style="margin:-4px 0 12px">Cambia el idioma de toda la app. La primera vez en cada idioma REX baja su traductor local (sin claves); después funciona sin internet.</p>
-          <div class="botones" style="flex-wrap:wrap;gap:8px" id="idiomas" data-no-traducir></div>
-        </div>
-        <div class="tarjeta" style="margin-bottom:18px">
-          <h2>Diseño de la app</h2>
-          <p class="ayuda" style="margin:-4px 0 12px">Elige cómo se ve REX. Se guarda en tu perfil y puedes cambiarlo cuando quieras.</p>
-          <div class="temas" id="disenos">
-            <button class="tema" data-diseno="clasico"><div class="muestra m-neon"></div><div class="nombre">Clásico <span>🧩</span></div></button>
-            <button class="tema" data-diseno="nuevo"><div class="muestra m-pop"></div><div class="nombre">Nuevo del diseñador <span>✨</span></div></button>
-          </div>
-        </div>
-        <div class="tarjeta" style="margin-bottom:18px">
+        <p class="sub">Todo se guarda solo y se aplica al instante.</p>
+        <button id="ajustesTodos" hidden aria-hidden="true"></button><!-- lo pulsa el mando -->
+        <div id="ajPanel"></div>
+        <!-- Tarjetas con lógica propia: Ajustes las mueve a su módulo y las devuelve al salir. -->
+        <div class="tarjeta" id="ajEstilo" data-fila="col.estilo">
           <h2>Estilo</h2>
           <div class="temas">
             <button class="tema" data-tema="neon"><div class="muestra m-neon"></div><div class="nombre">Neón <span>🌌</span></div></button>
@@ -410,47 +407,58 @@
             <button class="tema" data-tema="suave"><div class="muestra m-suave"></div><div class="nombre">Suave <span>🌙</span></div></button>
           </div>
         </div>
-        <div class="tarjeta" style="margin-bottom:18px">
-          <h2>Fondo</h2>
-          <p class="ayuda" style="margin:-4px 0 12px">Se mueven con el ratón. Se pausan solos al minimizar REX y mientras juegas, para no robarle potencia al juego.</p>
-          <div class="temas escenas" id="listaFondos">
-            <button class="tema" data-escena="estilo"><div class="muestra m-estilo"></div><div class="nombre">El del estilo <span>🎨</span></div></button>
+        <div class="tarjeta" id="ajDiseno" data-fila="ui.diseno">
+          <h2>Diseño de la app</h2>
+          <p class="ayuda" style="margin:-4px 0 12px">Elige cómo se ve REX. Se guarda en tu perfil y puedes cambiarlo cuando quieras.</p>
+          <div class="temas" id="disenos">
+            <button class="tema" data-diseno="clasico"><div class="muestra m-neon"></div><div class="nombre">Clásico <span>🧩</span></div></button>
+            <button class="tema" data-diseno="nuevo"><div class="muestra m-pop"></div><div class="nombre">Nuevo del diseñador <span>✨</span></div></button>
           </div>
-          <div class="botones" style="margin-top:12px;flex-wrap:wrap;gap:8px">
-            <button class="boton sec" id="verSoloFondo" title="Esconde la interfaz. Vuelves con la misma tecla o con Esc">👁 Ver solo el fondo (F9)</button>
-            <button class="boton sec" id="fondoImagen">🖼 Usar mi imagen, GIF o video</button>
-            <button class="boton sec" id="fondoEscritorio">🖥 Ponerlo en el escritorio de Windows</button>
+        </div>
+        <div class="tarjeta" id="ajFondoActivo" data-fila="fondo.activo">
+          <div class="interruptor"><div>Fondo animado<small>Estrellas y líneas de luz que se mueven despacio. Se pausa solo si la ventana está minimizada.</small></div><button class="switch" role="switch" aria-label="Fondo animado" data-pref="fondo"></button></div>
+        </div>
+        <div class="tarjeta" id="ajFondoMas">
+          <div class="botones" style="flex-wrap:wrap;gap:8px">
+            <span data-fila="fondo.solo"><button class="boton sec" id="verSoloFondo" title="Esconde la interfaz. Vuelves con la misma tecla o con Esc">👁 Ver solo el fondo (F9)</button></span>
+            <span data-fila="fondo.anim">
             <label class="ayuda" style="display:flex;align-items:center;gap:6px" title="Cómo se anima tu imagen">Animación
               <select class="entrada mini-sel" id="fondoAnim"><option value="suave">Suave</option><option value="fuego">🔥 Fuego (acción)</option><option value="calma">🌸 Calma</option></select></label>
-            <label class="ayuda" style="display:flex;align-items:center;gap:6px">Calidad
-              <select class="entrada mini-sel" id="fondoCalidad"><option value="auto">Automática</option><option value="baja">Baja</option><option value="media">Media</option><option value="alta">Alta</option><option value="ultra">Ultra (4K)</option></select></label>
-            <label class="ayuda" style="display:flex;align-items:center;gap:6px">FPS máx.
-              <select class="entrada mini-sel" id="fondoFps"><option>30</option><option>60</option></select></label>
+            </span>
           </div>
           <p class="ayuda" id="fondoLimites" style="margin-top:8px">Límites de tu fondo propio: imagen PNG, JPG o WEBP de hasta 20 MB (se mueve un poco con el ratón), GIF animado de hasta 20 MB, o video MP4 o WEBM de hasta 60 MB sin sonido. Se guarda solo en este PC y se pausa mientras juegas.</p>
         </div>
-        <div class="tarjeta" style="margin-bottom:18px">
-          <h2>Perfil, voz y mascota</h2>
-          <div class="botones" style="flex-wrap:wrap;gap:8px;margin-bottom:12px">
+        <div class="tarjeta" id="ajVoz" data-fila="voz.descarga">
+          <div class="interruptor"><div>Voz de REX: Alex<small id="vozEstado">Voz natural que funciona sin internet. Hay que descargarla una vez (unos 350 MB).</small>
+            <div class="barra-descarga" id="vozBarra" hidden><i></i></div></div>
+            <div class="botones" style="gap:6px"><button class="boton sec mini2" id="vozBajar">⬇ Descargar</button><button class="boton sec mini2" id="vozProbar">🔊 Probar</button></div></div>
+        </div>
+        <div class="tarjeta" id="ajAdaptable" data-fila="rend.adaptable">
+          <div class="interruptor"><div>Modo adaptable<small>REX se ajusta solo: ahorra batería si el portátil está desenchufado, baja la calidad del fondo si va lento, atenúa todo de noche y la mascota te explica cada pantalla la primera vez.</small><small id="adaptEstado" style="color:var(--accent)"></small></div><button class="switch" role="switch" aria-label="Modo adaptable" data-pref="adaptable"></button></div>
+        </div>
+        <div class="tarjeta" id="ajPerfil" data-fila="perfil.cuenta">
+          <h2>Perfil</h2>
+          <div class="botones" style="flex-wrap:wrap;gap:8px">
             <button class="boton" id="btnCentro">👤 Centro de cuentas</button>
             <button class="boton sec" id="btnCambiarPerfil">🔁 Cambiar de perfil</button>
             <button class="boton sec" id="btnIntro">▶ Ver la intro</button>
           </div>
-          <div class="interruptor"><div>Voz de REX: Alex<small id="vozEstado">Voz natural que funciona sin internet. Hay que descargarla una vez (unos 350 MB).</small>
-            <div class="barra-descarga" id="vozBarra" hidden><i></i></div></div>
-            <div class="botones" style="gap:6px"><button class="boton sec mini2" id="vozBajar">⬇ Descargar</button><button class="boton sec mini2" id="vozProbar">🔊 Probar</button></div></div>
-          <div class="interruptor"><div>Modo adaptable<small>REX se ajusta solo: ahorra batería si el portátil está desenchufado, baja la calidad del fondo si va lento, atenúa todo de noche y la mascota te explica cada pantalla la primera vez.</small><small id="adaptEstado" style="color:var(--accent)"></small></div><button class="switch" role="switch" aria-label="Modo adaptable" data-pref="adaptable"></button></div>
-          <div class="interruptor"><div>Sonidos de la interfaz<small>Un clic suave en los botones y un tono al terminar.</small></div><button class="switch" role="switch" aria-label="Sonidos de la interfaz" data-pref="sonidos"></button></div>
-          <div class="interruptor"><div>Mascota<small>Camina por la ventana, da consejos y reacciona si la tocas o la arrastras.</small></div><button class="switch" role="switch" aria-label="Mascota" data-pref="mascota"></button></div>
+        </div>
+        <!-- Controles que otros módulos siguen leyendo; en Ajustes salen como filas del catálogo. -->
+        <div id="ajViejos" hidden>
           <div class="interruptor"><div>Elige tu mascota<small id="mascotaDesc">16 para escoger: las de siempre y las de memes.</small></div>
             <select class="entrada mini-sel" id="mascotaSel"><option value="gato">🐱 Mochi</option><option value="chica">🎀 Rexi</option><option value="chibi">🎧 Nubi</option><option value="chad">💪 Chad</option><option value="panico">😱 Pánico</option><option value="sandio">🍉 Sandío</option><option value="dogo">🐕 Dogo</option><option value="popo">😮 Popo</option><option value="banano">🍌 Bananín</option><option value="capi">🍊 Capi</option><option value="moai">🗿 Moái</option><option value="pato">🔪 Cuac</option><option value="tibu">👟 Tibu</option><option value="huesos">💀 Huesos</option><option value="alza">📈 Don Alza</option><option value="dino">🦖 Rexito</option></select></div>
           <div class="interruptor"><div>Estilo del dibujo<small>Tu mascota en 2D o en pixel art.</small></div>
             <div class="masc-estilo" id="mascotaEstilo" role="group" aria-label="Estilo del dibujo"><button data-v="hd"><i data-rx-muestra="hd"></i>2D</button><button data-v="pixelhd"><i data-rx-muestra="pixelhd"></i>Pixel art</button><button data-v="pixel"><i data-rx-muestra="pixel"></i>Pixel clásico</button></div></div>
-        </div>
-        <div class="tarjeta">
-          <h2>Preferencias</h2>
-          <div class="interruptor"><div>Animaciones<small>Apágalas si el equipo va lento mientras traduce.</small></div><button class="switch" role="switch" aria-label="Animaciones" data-pref="anim"></button></div>
-          <div class="interruptor"><div>Fondo animado<small>Estrellas y líneas de luz que se mueven despacio. Se pausa solo si la ventana está minimizada.</small></div><button class="switch" role="switch" aria-label="Fondo animado" data-pref="fondo"></button></div>
+          <div class="temas escenas" id="listaFondos">
+            <button class="tema" data-escena="estilo"><div class="muestra m-estilo"></div><div class="nombre">El del estilo <span>🎨</span></div></button>
+          </div>
+          <button class="boton sec" id="fondoImagen">🖼 Usar mi imagen, GIF o video</button>
+          <button class="boton sec" id="fondoEscritorio">🖥 Ponerlo en el escritorio de Windows</button>
+            <label class="ayuda" style="display:flex;align-items:center;gap:6px">Calidad
+              <select class="entrada mini-sel" id="fondoCalidad"><option value="auto">Automática</option><option value="baja">Baja</option><option value="media">Media</option><option value="alta">Alta</option><option value="ultra">Ultra (4K)</option></select></label>
+            <label class="ayuda" style="display:flex;align-items:center;gap:6px">FPS máx.
+              <select class="entrada mini-sel" id="fondoFps"><option>30</option><option>60</option></select></label>
         </div>
       </div>
     </section>
@@ -458,7 +466,7 @@
 </div>
 
 <div id="avisos"></div>
-<div id="paleta"><div class="caja"><input id="paletaTxt" placeholder="Escribe un comando…"><ul id="paletaLista"></ul></div></div>
+<div id="paleta"><div class="caja"><input id="paletaTxt" placeholder="Escribe lo que quieres: más dinero, va lento…" role="combobox" aria-controls="paletaLista" aria-expanded="false" autocomplete="off" spellcheck="false"><p id="paletaNada" hidden>No encontré eso. Prueba con otra palabra.</p><ul id="paletaLista" role="listbox"></ul></div></div>
 
 <script src="modulos/rex-dialogo.js"></script>
 <script src="modulos/rex-tiempo.js"></script>
@@ -466,16 +474,19 @@
 <script src="modulos/rex-fondos.js"></script>
 <script src="modulos/rex-sonidos.js"></script>
 <script src="modulos/rex-idioma.js"></script>
-<script src="modulos/rex-diferido.js"></script><script src="idiomas/rex-idioma-puente.js"></script>
+<script src="modulos/rex-diferido.js"></script><script src="idiomas/rex-idioma-puente.js"></script><script src="idiomas/comienzo.js"></script><script src="idiomas/buscar.js"></script>
 <script src="modulos/rex-actualizar.js"></script>
 <script src="modulos/rex-carga.js"></script>
 <script src="modulos/rex-logo-sonido.js"></script>
   <script src="modulos/rex-portadas.js"></script>
   <script src="modulos/rex-pantallas.js"></script>
   <script src="modulos/rex-ajustes.js"></script>
+  <script src="modulos/rex-colores.js"></script>
+  <script src="modulos/rex-navidad.js"></script>
   <script src="modulos/rex-bienvenida.js"></script>
   <script src="modulos/rex-premios.js"></script>
   <script src="modulos/rex-preguntas.js"></script>
+<script src="modulos/rex-comienzo.js"></script>
 <script src="modulos/rex-perfiles.js"></script>
 <!-- rex-mascota.js (97 KB) se carga solo si la mascota está activa: ver integracion.js "mascota" -->
 <script src="modulos/rex-seguridad.js"></script>
@@ -501,6 +512,7 @@
 <script src="modulos/rex-lateral.js"></script>
 <script src="modulos/rex-guia.js"></script>
 <script src="modulos/rex-preparar.js"></script>
+<script src="modulos/rex-sigue.js"></script>
 <script src="modulos/rex-mods.js"></script>
 <script src="modulos/rex-parche.js"></script>
 <script src="modulos/rex-paraTi.js"></script>
@@ -509,6 +521,7 @@
 <script src="modulos/rex-cofre.js"></script>
 <script src="modulos/rex-sala-juegos.js"></script>
 <script src="modulos/rex-taller.js"></script>
+<script src="modulos/rex-pantalla.js"></script>
 <script src="modulos/rex-avance.js"></script>
 <script src="modulos/rex-companero.js"></script>
 <script src="modulos/rex-casita.js"></script>
@@ -520,5 +533,6 @@
 <script src="integracion.js"></script>
 <script src="modulos/rex-rendimiento.js"></script>
 <script src="modulos/rex-ayuda.js"></script>
+<script src="modulos/rex-buscar.js"></script>
 </body>
 </html>

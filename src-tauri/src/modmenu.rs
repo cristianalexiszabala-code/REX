@@ -17,6 +17,9 @@ const TYRANO_LINEA: &str = "<script src=\"./data/others/REX_Menu_tyrano.js\"></s
 /// Marcas de los tres menús donde va lo elegido en Ajustes (JSON, sin comillas simples ni barras).
 const MARCA_JS: &str = "/*REX_AJUSTES*/{}";
 const MARCA_PY: &str = "loads('{}')";
+/// Y las de la tabla de palabras con la que cada menú reconoce los valores por su nombre.
+const PALABRAS_JS: &str = "/*REX_PALABRAS*/[]";
+const PALABRAS_PY: &str = "loads('[]')";
 
 /// Tecla que abre los menús (el de dentro del juego y el externo). `c` es el código de Windows,
 /// que es el mismo `keyCode` de los navegadores.
@@ -94,7 +97,20 @@ pub fn tecla() -> Tecla {
 
 fn con_ajustes(menu: &str, a: &AjustesMenu) -> String {
     let j = serde_json::to_string(a).unwrap_or_else(|_| "{}".into());
-    menu.replacen(MARCA_JS, &j, 1).replacen(MARCA_PY, &format!("loads('{j}')"), 1)
+    let p = palabras_json();
+    menu.replacen(MARCA_JS, &j, 1)
+        .replacen(MARCA_PY, &format!("loads('{j}')"), 1)
+        .replacen(PALABRAS_JS, &p, 1)
+        .replacen(PALABRAS_PY, &format!("loads('{p}')"), 1)
+}
+
+/// [[icono, nombre, palabras de dentro, palabras sueltas], …]. La fila sin icono son las
+/// palabras que indican que el valor es otra cosa (un precio, un tiempo…).
+fn palabras_json() -> String {
+    use crate::memoria::paquetes::{CATEGORIAS, RUIDO};
+    let mut t: Vec<Value> = CATEGORIAS.iter().map(|c| serde_json::json!([c.0, c.1, c.2, c.3])).collect();
+    t.push(serde_json::json!(["", "ruido", [], RUIDO]));
+    Value::Array(t).to_string()
 }
 
 /// Archivo del menú dentro del juego y el contenido que debe tener.
@@ -106,9 +122,22 @@ fn archivo_menu(d: &Destino, a: &AjustesMenu) -> (PathBuf, String) {
     }
 }
 
+/// Archivo del menú de dentro del juego, si está instalado.
+pub fn instalado_en(carpeta: &Path) -> Option<PathBuf> {
+    Some(archivo_menu(&destino(carpeta)?, &ajustes()).0).filter(|f| f.is_file())
+}
+
+/// En Tyrano no siempre se pueden escribir archivos: que no avise no significa que no funcione.
+#[cfg(windows)]
+pub fn sin_aviso(carpeta: &Path) -> bool {
+    matches!(destino(carpeta), Some(Destino::Tyrano { .. }))
+}
+
 /// Pone al día el menú de un juego que ya lo tiene: ajustes nuevos o menú más nuevo.
 /// Nunca lo instala donde no estaba. Devuelve si cambió algo.
 pub fn poner_al_dia(carpeta: &Path) -> bool {
+    // El corrector de frases (F8) depende de la tecla del menú.
+    crate::traduccion::corregir::poner_al_dia(carpeta);
     let Some(d) = destino(carpeta) else { return false };
     let (f, t) = archivo_menu(&d, &ajustes());
     // Sin archivo no hay menú: no se toca el juego.
@@ -153,7 +182,7 @@ pub async fn modmenu_ajustes(app: tauri::AppHandle, tecla: String, opacidad: u16
             }
         });
     }
-    Ok(mala.then(|| "Esa tecla estorbaría dentro de los juegos, así que el menú sigue con Insert. Prueba con F8 o con Ctrl y una letra.".into()))
+    Ok(mala.then(|| "Esa tecla estorbaría dentro de los juegos, así que el menú sigue con Insert. Prueba con F9 o con Ctrl y una letra.".into()))
 }
 
 #[derive(Serialize)]
@@ -231,19 +260,19 @@ fn estado(carpeta: &Path) -> EstadoMenu {
                 motor: Some("rpgmaker"),
                 instalado,
                 recordar: instalado.then(|| leer_recordados(&dir)["recordar"] == true),
-                explica: "Dinero, curar, subir nivel, objetos, variables (afecto, misiones), interruptores, velocidad x2/x3, atravesar paredes y quitar combates. Marca con ★ lo que más uses.".into(),
+                explica: "Dinero, grupo (nivel, vida, atributos, habilidades), objetos, variables (afecto, misiones) e interruptores. Muestra qué acaba de cambiar, puedes fijar valores, deshacer y guardar.".into(),
             }
         }
         Some(Destino::RenPy { game }) => EstadoMenu {
             motor: Some("renpy"),
             instalado: game.join("zzz_rex_menu.rpy").is_file(),
-            explica: "Lista con buscador de todas las variables del juego (afecto, dinero, días…) para subirlas o bajarlas, y activar o desactivar las de sí/no.".into(),
+            explica: "Variables del juego (afecto, dinero, días…), también las de dentro de personajes. Muestra qué acaba de cambiar, puedes escribir el número, fijar, deshacer y guardar.".into(),
             recordar: None,
         },
         Some(Destino::Tyrano { raiz }) => EstadoMenu {
             motor: Some("tyrano"),
             instalado: std::fs::read_to_string(raiz.join("index.html")).is_ok_and(|t| t.contains(TYRANO_LINEA)),
-            explica: "Lista con buscador de las variables de la partida y del sistema (afecto, dinero, rutas…) para subirlas, bajarlas o activarlas.".into(),
+            explica: "Variables de la partida y del sistema (afecto, dinero, rutas…). Muestra qué acaba de cambiar, puedes fijar valores, deshacer y guardar.".into(),
             recordar: None,
         },
         None => EstadoMenu {
@@ -375,7 +404,7 @@ mod pruebas {
     /// nada de sintaxis moderna, o el juego se cierra al arrancar.
     #[test]
     fn plugin_en_javascript_antiguo() {
-        for js in [PLUGIN_JS, MENU_TYRANO] {
+        for js in [PLUGIN_JS, MENU_TYRANO, include_str!("../recursos/REX_Corregir.js"), include_str!("../recursos/REX_Corregir_tyrano.js")] {
         let codigo: String = js
             .lines()
             .map(|l| l.split(" // ").next().unwrap_or(""))
@@ -408,9 +437,17 @@ mod pruebas {
             let t = con_ajustes(m, &a);
             assert!(t.contains(r#""n":"Ctrl+F9","py":"ctrl_K_F9"},"opacidad":95"#));
             assert!(!t.contains(MARCA_JS) && !t.contains(MARCA_PY));
+            assert!(t.contains(r#""Dinero",["money""#) && !t.contains(PALABRAS_JS) && !t.contains(PALABRAS_PY));
+            // Para probarlos con un motor de verdad (pruebas/menu_insert).
+            if let Some(d) = std::env::var_os("REX_MENUS_SALIDA") {
+                let n = if m == PLUGIN_JS { "REX_Menu.js" } else if m == MENU_RPY { "zzz_rex_menu.rpy" } else { TYRANO_JS };
+                std::fs::write(Path::new(&d).join(n), con_ajustes(m, &AjustesMenu::default())).unwrap();
+            }
         }
         let j = serde_json::to_string(&a).unwrap();
-        assert!(!j.contains('\'') && !j.contains('\\'));
+        for j in [j, palabras_json()] {
+            assert!(!j.contains('\'') && !j.contains('\\'));
+        }
     }
 
     /// Poner al día cambia el menú instalado, pero no lo pone donde no estaba.

@@ -84,14 +84,14 @@ $("#refrescarOllama").onclick = comprobarOllama;
 const QUE_HACER = {
   "RPG Maker MZ": "Traducción de textos JSON y edición de guardados.", "RPG Maker MV": "Traducción de textos JSON y edición de guardados.",
   "AliceSoft": "Traducción integrada (Evenicle y su saga, Rance…), con acentos en la letra del juego.", "Unity": "Editor de guardados si el juego está soportado (ej. Price for Freedom).",
-  "Unity (IL2CPP)": "Editor de guardados si el juego está soportado (ej. Price for Freedom).", "Unity (Mono)": "Traducción en vivo con XUnity.AutoTranslator (más adelante).",
-  "Godot": "Traducción de textos .csv/.po/.translation y guardados (con GDRE Tools).",
+  "Unity (IL2CPP)": "Editor de guardados si el juego está soportado (ej. Price for Freedom).", "Unity (Mono)": "Traducción en vivo con XUnity.AutoTranslator, y editor de guardados si el juego está soportado.",
+  "Godot": "Traducción de menús y diálogos sin tocar el archivo del juego (Godot 3 y 4), y trucos en partidas.",
   "KiriKiri": "Novela visual: traducción de los guiones .ks de los .xp3 (va en un patchN.xp3 aparte; los cifrados aún no).",
   "Siglus": "Novela visual: traducción con msg-tool.", "Artemis": "Novela visual: traducción con msg-tool.",
   "BGI / Ethornell": "Novela visual: traducción con msg-tool.", "CatSystem2": "Novela visual: traducción con msg-tool.",
   "NScripter": "Novela visual: traducción del script nscript.", "Yu-Ris": "Novela visual: traducción con msg-tool.",
   "QLIE": "Novela visual: traducción con msg-tool.",
-  "Ren'Py": "Novela visual: traducción de diálogos, menús, botones y nombres sin tocar el original, y editor de guardados.", "TyranoScript": "Novela visual: traducción de los guiones .ks (carpeta, package.nw o app.asar).", "Wolf RPG": "Guardados con RPG Save Editor.",
+  "Ren'Py": "Novela visual: traducción de diálogos, menús, botones y nombres sin tocar el original, y editor de guardados.", "TyranoScript": "Novela visual: traducción de los guiones .ks (carpeta, package.nw o app.asar).", "Wolf RPG": "Traducción de mapas, eventos y base de datos (también 3.5), y guardados con RPG Save Editor.",
 };
 async function analizar(carpeta) {
   const r = $("#resMotores");
@@ -530,10 +530,13 @@ async function analizarTraduccion(instalar) {
     const fichaTr = JUEGOS.find(j => j.carpeta === trCarpeta)?.ficha;
     const pct = a.unicas ? Math.floor(a.ya_traducidas / a.unicas * 100) : 0;
     info.innerHTML = `<div class="chips"><span class="chip on">${esc(a.motor || "RPG Maker")}</span><span class="chip">${a.lineas.toLocaleString("es")} líneas</span><span class="chip">${a.unicas.toLocaleString("es")} textos únicos</span><span class="chip">${pct} % ya en memoria</span></div>`
+      + (a.partes?.length ? `<p class="ayuda" style="margin-top:6px">${a.partes.map(([n, c]) => `${n}: ${c.toLocaleString("es")}`).join(" · ")}</p>` : "")
+      + (a.saltados?.length ? `<details class="ayuda" style="margin-top:6px"><summary>No pude leer ${a.saltados.length} archivo(s). Ver</summary>${a.saltados.map(esc).join(", ")}</details>` : "")
       + (a.motor === "Ren'Py" ? `<p class="ayuda" style="margin-top:8px">Diálogos, opciones, botones y nombres. Los textos de pantallas que falten se anotan solos mientras juegas: vuelve a Analizar → Traducir → Aplicar.</p>` : "")
       + (a.motor === "Kirikiri" ? `<p class="ayuda" style="margin-top:8px">La traducción va en un parche aparte (patchN.xp3); los .xp3 del juego no se tocan.</p>` : "")
       + (a.motor === "AliceSoft" ? `<p class="ayuda" style="margin-top:8px">Se traducen los diálogos. Al aplicar, REX agrega á é í ó ú ñ ¿ ¡ a la letra del juego y guarda los originales en «REX_original».</p>` : "")
       + (a.motor === "Unity" ? `<p class="ayuda" style="margin-top:8px">REX puso BepInEx y XUnity en el juego: con REX abierto, lo que salga en pantalla se traduce en vivo. «Aplicar» lo deja traducido aunque REX esté cerrado; «Deshacer» quita todo.</p>` : "")
+      + (a.motor === "Godot" ? `<p class="ayuda" style="margin-top:8px">REX leyó los textos del juego sin cambiar sus archivos. Si al jugar sale algo más, se anota solo, y con REX abierto se traduce en el momento.</p>` : "")
       + (a.motor === "Wolf RPG" ? `<p class="ayuda" style="margin-top:8px">Se traducen mensajes, opciones, textos en pantalla y la base de datos (objetos, habilidades, menús). Lo que el juego usa como dato o nombre de archivo no se toca. Los originales quedan en «REX_original/wolf». En juegos Wolf viejos (antes de la 3.0) las tildes y la ñ salen sin tilde porque el juego no las puede mostrar.</p>` : "")
       + (fichaTr?.espanol ? `<p class="ayuda" style="margin-top:8px;color:var(--warn)">Según ${fichaTr.tienda === "gog" ? "GOG" : "Steam"}, este juego ya viene en español. Búscalo en sus opciones de idioma antes de gastar en traducirlo.</p>` : "")
       + (a.muestras.length ? `<p class="ayuda" style="margin-top:8px">Ejemplo: «${esc(a.muestras[0].slice(0, 90))}»</p>` : "");
@@ -923,9 +926,9 @@ chUnaVez("#fiGuardar", async () => {
   if (window.RexAjustes?.v?.["ch.confirmar"] !== false && !await confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nREX hará una copia y podrás deshacerlo.`)) return;
   if (!await RexDialogo.juegoCerrado(chCarpeta, AB_PARTIDA)) return;
   try {
-    const r = await invoke("cheats_ficha_guardar", { carpeta: chCarpeta, archivo: chArchivo, cambios: Object.fromEntries(p.map(x => [x[3], x[2]])) });
+    const r = await invoke("cheats_ficha_guardar", { carpeta: chCarpeta, archivo: chArchivo, cambios: Object.fromEntries(p.map(x => [x[3], x[2]])), vistos: Object.fromEntries(p.map(x => [x[3], x[1]])) });
     aviso(`💾 Guardado: ${r.cambios.length} cambio(s). Copia: ${r.copia}`); if (r.aviso) aviso("⚠ " + r.aviso, "var(--warn, #f5b14c)"); window.REX_EVENTO?.("cheat-guardado", r); fiEd = fiOrig = null; await cargarPartidas(chArchivo);
-  } catch (e) { aviso(String(e), "var(--bad)"); }
+  } catch (e) { aviso(String(e), "var(--bad)"); if (/volvió a guardar/.test(e)) await abrirFicha(chArchivo, chTurno); }
 });
 /* Misiones (Price for Freedom): hechas, en curso y qué falta para empezar las demás. Solo lee la partida. */
 let misInforme = null, misFiltro = "llevo", misInternas = false;
@@ -970,27 +973,44 @@ const COMANDOS = [["Ir a Inicio", () => ir("inicio")], ["Juegos", () => ir("bibl
   ["Comprobar Ollama", () => { ir("inicio"); comprobarOllama(); }], ["Traducir", () => ir("traducir")], ["Guardados y cheats", () => ir("guardados")],
   ["Estilo Neón", () => tema("neon")], ["Estilo Pop", () => tema("pop")], ["Estilo Suave", () => tema("suave")],
   ["Fondo: Ojo de luz", () => escena("ojo")], ["Fondo: Agujero negro", () => escena("agujero")], ["Fondo del estilo", () => escena("estilo")], ["Ajustes", () => ir("ajustes")], ["Sala: ruleta, plan, listas y juegos", () => ir("sala")]];
-let pSel = 0, filtrados = COMANDOS;
+let pSel = 0, filtrados = [];
+const deComando = c => ({ t: c[0], f: c[1] });
+// Lo que se ve: los resultados de RexBuscar (lo que escribiste, con tus palabras) o, sin él, los comandos.
 function pintarPaleta() {
-  const q = $("#paletaTxt").value.toLowerCase();
-  filtrados = COMANDOS.filter(c => c[0].toLowerCase().includes(q)); pSel = Math.min(pSel, Math.max(0, filtrados.length - 1));
-  $("#paletaLista").innerHTML = filtrados.map((c, i) => `<li class="${i === pSel ? "sel" : ""}" data-i="${i}">${esc(c[0])}<span>↵</span></li>`).join("");
+  const texto = $("#paletaTxt").value, q = texto.trim().toLowerCase();
+  filtrados = window.RexBuscar ? RexBuscar.buscar(texto) : COMANDOS.filter(c => c[0].toLowerCase().includes(q)).map(deComando);
+  $("#paletaNada").hidden = !!filtrados.length;
+  if (!filtrados.length) filtrados = COMANDOS.filter(c => /^Algo no funciona/.test(c[0])).map(deComando);
+  pSel = Math.min(pSel, Math.max(0, filtrados.length - 1));
+  const negrita = t => { const i = q ? t.toLowerCase().indexOf(q) : -1; return i < 0 ? esc(t) : esc(t.slice(0, i)) + `<b>${esc(t.slice(i, i + q.length))}</b>` + esc(t.slice(i + q.length)); };
+  $("#paletaLista").innerHTML = filtrados.map((r, i) => `<li id="pal-${i}" role="option" data-i="${i}"><div>${negrita(r.t)}${r.juego ? ` <span data-no-traducir>· ${esc(r.juego)}</span>` : ""}${r.d ? `<small>${esc(r.d)}</small>` : ""}</div><i>↵</i></li>`).join("");
   $$("#paletaLista li").forEach(li => li.onclick = () => ejecutar(+li.dataset.i));
+  marcarPaleta();
 }
-function abrirPaleta() { $("#paleta").classList.add("abierta"); $("#paletaTxt").value = ""; pSel = 0; pintarPaleta(); $("#paletaTxt").focus(); }
-const cerrarPaleta = () => $("#paleta").classList.remove("abierta");
-function ejecutar(i) { const c = filtrados[i]; cerrarPaleta(); if (c) c[1](); }
+function marcarPaleta() {
+  $$("#paletaLista li").forEach((li, i) => { li.classList.toggle("sel", i === pSel); li.setAttribute("aria-selected", String(i === pSel)); });
+  $("#paletaTxt").setAttribute("aria-activedescendant", filtrados.length ? "pal-" + pSel : "");
+  $(`#pal-${pSel}`)?.scrollIntoView({ block: "nearest" });
+}
+function abrirPaleta() { $("#paleta").classList.add("abierta"); $("#paletaTxt").setAttribute("aria-expanded", "true"); $("#paletaTxt").value = ""; pSel = 0; pintarPaleta(); $("#paletaTxt").focus(); }
+const cerrarPaleta = () => { $("#paleta").classList.remove("abierta"); $("#paletaTxt").setAttribute("aria-expanded", "false"); };
+function ejecutar(i) {
+  const r = filtrados[i];
+  if (r?.ejemplo) { $("#paletaTxt").value = r.t; pSel = 0; pintarPaleta(); return $("#paletaTxt").focus(); }
+  cerrarPaleta(); r?.f();
+}
 $("#abrirPaleta").onclick = abrirPaleta;
 $("#paleta").onclick = e => { if (e.target.id === "paleta") cerrarPaleta(); };
-$("#paletaTxt").oninput = pintarPaleta;
+$("#paletaTxt").oninput = () => { pSel = 0; pintarPaleta(); };
 document.addEventListener("keydown", e => {
   if (window.RexEscritorio ? RexEscritorio.es(e, "at.paleta") : e.ctrlKey && e.key.toLowerCase() === "k") { e.preventDefault(); abrirPaleta(); }
   if (e.ctrlKey && !e.shiftKey && !e.altKey && /^[1-9]$/.test(e.key)) { const b = $$("#menu .nav-item")[+e.key - 1]; if (b) { e.preventDefault(); b.click(); } }
   if (!$("#paleta").classList.contains("abierta")) return;
   if (e.key === "Escape") cerrarPaleta();
-  if (e.key === "ArrowDown") { pSel = Math.min(pSel + 1, filtrados.length - 1); pintarPaleta(); }
-  if (e.key === "ArrowUp") { pSel = Math.max(pSel - 1, 0); pintarPaleta(); }
-  if (e.key === "Enter") ejecutar(pSel);
+  if (e.key === "ArrowDown") { e.preventDefault(); pSel = Math.min(pSel + 1, filtrados.length - 1); marcarPaleta(); }
+  if (e.key === "ArrowUp") { e.preventDefault(); pSel = Math.max(pSel - 1, 0); marcarPaleta(); }
+  // preventDefault: si no, el mismo Enter pulsa el botón que recibe el foco. Componiendo en japonés o chino, Enter solo confirma letras.
+  if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); ejecutar(pSel); }
 });
 
 /* ---------- fondos animados por estilo (se pausan si la ventana no se ve) ----------

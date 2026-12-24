@@ -11,8 +11,8 @@
   const extra = [['ja', '日本語', '🇯🇵'], ['ko', '한국어', '🇰🇷'], ['zh', '中文', '🇨🇳']];
   extra.forEach(x => { if (!RI.IDIOMAS.some(y => y[0] === x[0])) RI.IDIOMAS.push(x); });
   const poner = RI.poner;
-  RI.poner = function (l) {
-    const antes = RI.actual; poner(l);
+  RI.poner = function (l, elegido) {
+    const antes = RI.actual; poner(l, elegido);
     if (RI.actual !== antes) root.dispatchEvent(new CustomEvent('rex:idioma', { detail: { idioma: RI.actual, antes } }));
   };
   // Si la app arrancó en un idioma de los nuevos, RexIdioma lo habría cambiado a 'es' antes de conocerlo.

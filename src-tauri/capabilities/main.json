@@ -62,9 +62,13 @@
     "allow-unity-explorar",
     "allow-mem-motor",
     "allow-mem-carpeta",
+    "allow-trucos-pedido",
     "allow-mem-guiada-buscar",
     "allow-mem-guiada-filtrar",
     "allow-mem-guiada-poner",
+    "allow-mem-guiada-sin-numero",
+    "allow-mem-guiada-atras",
+    "allow-mem-guiada-volver",
     "allow-detectar-motor",
     "allow-motores-actualizar-reglas",
     "allow-estado-ollama",
@@ -223,7 +227,11 @@
     "allow-apk-pc-web",
     "allow-apk-pc-cable",
     "allow-descarga-cancelar",
-    "allow-descargas-en-curso"
+    "allow-descargas-en-curso",
+    "allow-pantalla-estado",
+    "allow-pantalla-encender",
+    "allow-pantalla-apagar",
+    "allow-pantalla-instalar-idioma"
   ],
   "windows": [
     "main"

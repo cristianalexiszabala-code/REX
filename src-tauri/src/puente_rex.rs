@@ -188,12 +188,13 @@ async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String
         "mem_poner" => j({
             sesion_es_juego(&app)?;
             memoria::mem_poner(
-            app.state(),
+            app.clone(),
             a(&v, "dir")?,
             a(&v, "valorNuevo")?,
             a(&v, "tipoValor")?,
             a(&v, "congelar")?,
-        )?
+        )
+        .await?
         }),
         "mem_leer" => j({
             sesion_es_juego(&app)?;
@@ -226,6 +227,8 @@ async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String
             carpeta_de_juego(&app, &v)?,
             a(&v, "archivo")?,
             a(&v, "cambios")?,
+            // Los teléfonos con la versión anterior no lo mandan.
+            a(&v, "vistos").ok(),
         )
         .await?),
 
@@ -625,6 +628,7 @@ const MOVIL: &[(&str, &[u8])] = &[
     ("rex-fondos.js", include_bytes!("../movil/rex-fondos.js")),
     // Ajustes, idiomas y mascota del celular. Las dos últimas son copias de ui/modulos (lo comprueba una prueba).
     ("rex-movil-ajustes.js", include_bytes!("../movil/rex-movil-ajustes.js")),
+    ("rex-navidad.js", include_bytes!("../movil/rex-navidad.js")),
     ("rex-movil-idiomas.js", include_bytes!("../movil/rex-movil-idiomas.js")),
     ("rex-idioma.js", include_bytes!("../movil/rex-idioma.js")),
     ("rex-mascota.js", include_bytes!("../movil/rex-mascota.js")),
@@ -669,7 +673,7 @@ mod pruebas_ip {
         for (n, _) in MOVIL {
             assert!(leer(&format!("src-tauri/movil/{n}")) == leer(&format!("android/movil/{n}")), "distinto: movil/{n}");
         }
-        for n in ["rex-idioma.js", "rex-mascota.js"] {
+        for n in ["rex-idioma.js", "rex-mascota.js", "rex-navidad.js"] {
             assert!(leer(&format!("ui/modulos/{n}")) == leer(&format!("android/movil/{n}")), "distinto: ui/modulos/{n}");
         }
     }

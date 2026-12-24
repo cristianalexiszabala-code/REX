@@ -31,6 +31,7 @@ mod fondo_escritorio;
 mod monitor;
 mod motores;
 mod optimizar;
+mod pantalla;
 mod potencia;
 mod foco;
 mod modo_juego;
@@ -56,6 +57,7 @@ mod rendimiento;
 mod rockstar;
 mod streaming;
 mod traduccion;
+mod trucos_enlace;
 mod version_juego;
 mod voz;
 
@@ -148,6 +150,7 @@ pub fn run() {
             }
             // La voz (~480 MB) ya no se carga al abrir: se carga la primera vez que habla.
             memoria::iniciar_congelador(app.handle());
+            trucos_enlace::iniciar(app.handle());
             // Traductor en vivo para juegos de Unity (XUnity → 127.0.0.1:47917).
             traduccion::unity::arrancar_servidor(app.handle());
             cofre::iniciar(app.handle());
@@ -204,9 +207,13 @@ pub fn run() {
             memoria::unity_explorar,
             memoria::mem_motor,
             memoria::mem_carpeta,
+            trucos_enlace::trucos_pedido,
             memoria::mem_guiada_buscar,
             memoria::mem_guiada_filtrar,
             memoria::mem_guiada_poner,
+            memoria::mem_guiada_sin_numero,
+            memoria::mem_guiada_atras,
+            memoria::mem_guiada_volver,
             motores::detectar_motor,
             motores::motores_actualizar_reglas,
             conexiones::estado_ollama,
@@ -366,6 +373,10 @@ pub fn run() {
             apk_pc::apk_pc_cable,
             descargas::descarga_cancelar,
             descargas::descargas_en_curso,
+            pantalla::pantalla_estado,
+            pantalla::pantalla_encender,
+            pantalla::pantalla_apagar,
+            pantalla::pantalla_instalar_idioma,
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo iniciar REX")

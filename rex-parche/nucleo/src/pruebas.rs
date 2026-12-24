@@ -241,3 +241,35 @@ fn textos_de_plugins() {
     let otro = js.replace("Open the door", "Close it");
     assert!(plugin::poner(&otro, &pl).unwrap().contains("Close it"));
 }
+
+#[test]
+fn juego_dentro_de_un_paquete() {
+    let c = Casa::nueva();
+    let paq = crate::empaquetado::pruebas::armar(3, &[("Data\\System.rvdata2", b"\x04\x08hello system"), ("Data\\Map001.rvdata2", b"\x04\x08hello map")]);
+    fs::create_dir_all(c.d("j")).unwrap();
+    fs::write(c.d("j/Game.rgss3a"), &paq).unwrap();
+    fs::write(c.d("orig.rvdata2"), b"\x04\x08hello map").unwrap();
+    fs::write(c.d("nuevo.rvdata2"), b"\x04\x08hola mapa").unwrap();
+    fs::write(c.d("copia.rgss3a"), &paq).unwrap();
+    let r = Receta {
+        cambios: vec![Cambio { ruta: "Data/Map001.rvdata2".into(), nuevo: c.d("nuevo.rvdata2"), original: Some(c.d("orig.rvdata2")), base: None }],
+        paquete: Some(("Game.rgss3a".into(), c.d("copia.rgss3a"))),
+        ..Default::default()
+    };
+    crear(r, None, &c.d("p"), NADA).unwrap();
+    let p = abrir(&c.d("p")).unwrap();
+    let j = c.d("j");
+    assert_eq!(comprobar(&p.ficha, &j, NADA).unwrap().estado, Estado::Listo);
+    aplicar(&p, &j, false, NADA).unwrap();
+    assert_eq!(fs::read(j.join("Data/Map001.rvdata2")).unwrap(), b"\x04\x08hola mapa");
+    assert!(!c.hay("j/Game.rgss3a") && c.hay("j/Data/System.rvdata2"));
+    assert_eq!(comprobar(&p.ficha, &j, NADA).unwrap().estado, Estado::Puesto);
+    // Poner el parche otra vez parte del paquete original.
+    aplicar(&p, &j, false, NADA).unwrap();
+    quitar(&j).unwrap();
+    assert_eq!(fs::read(j.join("Game.rgss3a")).unwrap(), paq);
+    assert_eq!(fs::read_dir(&j).unwrap().count(), 1);
+    // Otra versión del juego: ni se abre.
+    fs::write(j.join("Game.rgss3a"), [&paq[..], b"x"].concat()).unwrap();
+    assert!(aplicar(&p, &j, false, NADA).is_err() && fs::read_dir(&j).unwrap().count() == 1);
+}

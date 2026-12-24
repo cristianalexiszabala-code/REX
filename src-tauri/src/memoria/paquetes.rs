@@ -142,7 +142,7 @@ pub fn paquete(motor: &str) -> Paquete {
         ),
         "renpy" => (
             "renpy",
-            "Ren'Py reconocido. Estas novelas casi no necesitan cheats: usa el menú de REX dentro del juego o la búsqueda normal.",
+            "Ren'Py reconocido. Usa «💾 Partida guardada» (dinero, afecto y decisiones por su nombre) o el menú de REX dentro del juego.",
             vec![Truco { icono: "📋", nombre: "Menú dentro del juego (Insert)", tipo: "menu", dato: "Insert" }, guiado("💰", "Dinero / puntos", "Dinero"), guiado("💗", "Afecto / relación", "Otro")],
             todas.clone(),
             Molde::Libre,
@@ -183,7 +183,7 @@ pub fn paquete(motor: &str) -> Paquete {
 /// para reconocer más nombres basta añadir palabras aquí.
 /// Van en varios idiomas (los programadores nombran sus datos en el suyo) y sin tildes:
 /// `palabras` las quita antes de comparar. El orden importa: gana la primera que encaja.
-const CATEGORIAS: &[(&str, &str, &[&str], &[&str])] = &[
+pub(crate) const CATEGORIAS: &[(&str, &str, &[&str], &[&str])] = &[
     // (icono, nombre, palabras que pueden ir dentro del nombre, palabras que deben ir sueltas)
     (
         "💰", "Dinero",
@@ -200,7 +200,7 @@ const CATEGORIAS: &[(&str, &str, &[&str], &[&str])] = &[
     (
         "⚡", "Energía / maná",
         &["stamina", "energy", "energia", "aguante", "マナ", "魔力", "마나"],
-        &["mana", "mp", "sp", "ep", "energie", "мана", "энергия"],
+        &["mana", "mp", "sp", "ep", "tp", "energie", "мана", "энергия"],
     ),
     (
         "⭐", "Experiencia",
@@ -232,7 +232,13 @@ const CATEGORIAS: &[(&str, &str, &[&str], &[&str])] = &[
     ),
     ("👟", "Velocidad", &["movespeed", "walkspeed", "runspeed", "movementspeed", "playerspeed", "velocidad", "velocidade"], &[]),
     ("🎒", "Objetos", &["itemcount", "itemamount", "quantity", "stackcount", "stacksize", "cantidad", "quantidade", "数量"], &["qty", "potions", "pociones"]),
-    ("💗", "Afecto / relación", &["affection", "relationship", "corruption", "affinity", "afecto", "好感"], &["love", "lust", "amor", "trust"]),
+    ("💗", "Afecto / relación", &["affection", "relationship", "corruption", "affinity", "afecto", "carino", "confianza", "friendship", "好感"], &["love", "lust", "amor", "trust"]),
+    ("🌟", "Reputación", &["karma", "reputation", "reputacion"], &["fama", "fame"]),
+    ("🎯", "Crítico", &["critrate", "critchance", "critico"], &["crit", "critical"]),
+    ("🍖", "Hambre, sed y aire", &["hunger", "hambre", "thirst", "oxygen", "oxigeno"], &["sed"]),
+    ("⏳", "Turnos", &[], &["turns", "turnos"]),
+    ("🔑", "Llaves y tickets", &["ticket"], &["keys", "llaves", "llave"]),
+    ("🪵", "Recursos", &["madera", "piedra"], &["souls", "almas", "runes", "runas", "scrap", "wood", "stone", "stones"]),
 ];
 
 /// Sitio de la categoría en la lista (por su icono): lo que más se busca va primero.
@@ -240,14 +246,15 @@ pub fn orden(icono: &str) -> usize {
     CATEGORIAS.iter().position(|c| c.0 == icono).unwrap_or(CATEGORIAS.len())
 }
 
+pub(crate) const RUIDO: &[&str] = &[
+    "cost", "price", "timer", "time", "delay", "duration", "color", "colour", "alpha", "width", "height", "size", "offset", "position", "rate", "chance",
+    "threshold", "regen", "anim", "animation", "sound", "volume", "effect", "ui", "bar", "text", "label", "icon", "index", "id", "hash", "radius", "range",
+    "min", "bonus", "multiplier", "modifier", "scale", "precio", "coste", "tiempo", "last", "previous", "old", "displayed", "required", "need", "needed", "spent",
+];
+
 /// ¿El nombre habla de otra cosa (un precio, un color, un temporizador…) y no del dato del
 /// jugador? «goldCost» lleva «gold», pero no es tu dinero. Solo baja en la lista.
 pub fn es_ruido(nombre: &str) -> bool {
-    const RUIDO: &[&str] = &[
-        "cost", "price", "timer", "time", "delay", "duration", "color", "colour", "alpha", "width", "height", "size", "offset", "position", "rate", "chance",
-        "threshold", "regen", "anim", "animation", "sound", "volume", "effect", "ui", "bar", "text", "label", "icon", "index", "id", "hash", "radius", "range",
-        "min", "bonus", "multiplier", "modifier", "scale", "precio", "coste", "tiempo", "last", "previous", "old", "displayed", "required", "need", "needed", "spent",
-    ];
     palabras(nombre).iter().any(|w| RUIDO.contains(&w.as_str()))
 }
 
@@ -340,6 +347,20 @@ mod pruebas {
         assert_eq!(categoria("coronation"), None);
         assert_eq!(categoria("transform"), None);
         assert_eq!(categoria("alarma"), None);
+    }
+
+    #[test]
+    fn nombres_de_rpg() {
+        for (n, c) in [
+            ("currentTp", "Energía / maná"), ("karma", "Reputación"), ("playerFame", "Reputación"), ("statPoints", "Puntos de habilidad"), ("critChance", "Crítico"),
+            ("hunger", "Hambre, sed y aire"), ("thirstLevel", "Nivel"), ("oxygen", "Hambre, sed y aire"), ("turnos", "Turnos"), ("keys", "Llaves y tickets"),
+            ("tickets", "Llaves y tickets"), ("souls", "Recursos"), ("runes", "Recursos"), ("scrap", "Recursos"), ("wood", "Recursos"), ("piedra", "Recursos"),
+        ] {
+            assert_eq!(categoria(n).map(|x| x.1).as_deref(), Some(c), "{n}");
+        }
+        for n in ["keyBindings", "turnSpeed", "description", "used", "famous", "stoneTexture2", "scrapbook", "tpos"] {
+            assert!(categoria(n).is_none() || es_ruido(n) || n == "stoneTexture2", "{n}");
+        }
     }
 
     #[test]

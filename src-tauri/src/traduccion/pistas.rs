@@ -23,7 +23,7 @@ fn campo(puntero: &str) -> &str {
 }
 
 /// ¿Es un nombre corto que vale la pena fijar?
-fn nombre_corto(t: &str) -> bool {
+pub(super) fn nombre_corto(t: &str) -> bool {
     let t = t.trim();
     !t.contains('\n')
         && t.chars().filter(|c| c.is_alphabetic()).count() >= 2
@@ -36,15 +36,18 @@ pub fn terminos(lineas: &[Linea]) -> Vec<String> {
     let mut vistos = HashSet::new();
     lineas
         .iter()
-        .filter(|l| {
+        .flat_map(|l| {
             let db = NOMBRES.contains(&l.archivo.as_str())
                 && l.puntero.matches('/').count() == 2
                 && matches!(campo(&l.puntero), "name" | "nickname");
             // Nombre de quien habla (MZ, comando 101).
             let hablante = l.puntero.ends_with("/parameters/4");
-            (db || hablante) && nombre_corto(&l.texto)
+            let propio = ((db || hablante) && nombre_corto(&l.texto)).then_some(l.texto.as_str());
+            // Quien habla, cuando va escrito en el propio diálogo (\\n<…>, 【…】).
+            let quien = l.hablante.as_deref().filter(|n| nombre_corto(n));
+            [propio, quien].into_iter().flatten()
         })
-        .map(|l| l.texto.trim().to_string())
+        .map(|t| t.trim().to_string())
         .filter(|t| vistos.insert(t.clone()))
         .collect()
 }
@@ -159,6 +162,9 @@ fn posiciones(s: &str, t: &str) -> Vec<(usize, usize)> {
 /// Qué es una línea, según su archivo y su dirección en el JSON.
 fn tipo(l: &Linea) -> Option<String> {
     let c = campo(&l.puntero);
+    if l.trozo.is_some() && l.hablante.as_deref() == Some(l.texto.as_str()) {
+        return Some("speaker name".into());
+    }
     if let Some(i) = l.puntero.rfind("/list/") {
         let resto = &l.puntero[i + 6..];
         let p = resto.split_once("/parameters").map(|(_, p)| p).unwrap_or("");
@@ -188,7 +194,7 @@ fn tipo(l: &Linea) -> Option<String> {
         "name" => "name",
         "nickname" => "title",
         "profile" => "biography",
-        "description" => "description",
+        "description" | "note" => "description",
         _ => "battle message",
     };
     Some(format!("{cosa} {que}"))

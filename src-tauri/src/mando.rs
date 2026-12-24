@@ -16,9 +16,9 @@
 //!   18..20 lt, rt u8
 //!   20..28 sello = primeros 8 bytes de SHA-256(clave ‖ bytes 0..20)
 //!
-//! Salida: mando de Xbox virtual (ViGEmBus, si está) o teclado (flechas, Z, X, Shift…),
-//! que es lo que entienden RPG Maker, Ren'Py, Wolf, Tyrano. Solo si en el PC está
-//! encendido «Dejar que el celular mande botones» (apagado por defecto).
+//! Salida: mando de Xbox virtual (ViGEmBus, si está), teclado con flechas (Z, X, Shift, Re/Av Pág;
+//! lo que entienden RPG Maker, Ren'Py, Wolf, Tyrano) o teclado WASD (juegos de PC que caminan
+//! con WASD). Solo si en el PC está encendido «Dejar que el celular mande botones» (apagado por defecto).
 //!
 //! Firmado: CAZU
 
@@ -105,7 +105,7 @@ pub fn leer(p: &[u8], clave: &[u8], ultima: u32) -> Option<(u32, Estado)> {
 }
 
 /// `mando_abrir` (desde puente_rex). `ip` la pone el puente, no el celular.
-/// Respuesta: { puerto, clave (base64), salida: "xbox" | "teclado" }.
+/// Respuesta: { puerto, clave (base64), salida: "xbox" | "teclado" | "wasd" }.
 pub fn abrir(ip: IpAddr, v: &Value) -> Result<Value, String> {
     use base64::Engine;
     if !PERMITIDO.load(Ordering::SeqCst) {
@@ -116,7 +116,7 @@ pub fn abrir(ip: IpAddr, v: &Value) -> Result<Value, String> {
     }
     let mut clave = [0u8; 32];
     getrandom::getrandom(&mut clave).map_err(|e| e.to_string())?;
-    let quiere_teclado = v["salida"].as_str() == Some("teclado");
+    let pedida = v["salida"].as_str().unwrap_or("").to_string();
     let sock = std::net::UdpSocket::bind(("0.0.0.0", 0)).map_err(|e| e.to_string())?;
     sock.set_read_timeout(Some(SOLTAR_TRAS)).map_err(|e| e.to_string())?;
     let puerto = sock.local_addr().map_err(|e| e.to_string())?.port();
@@ -125,7 +125,7 @@ pub fn abrir(ip: IpAddr, v: &Value) -> Result<Value, String> {
     let (tx, rx) = std::sync::mpsc::channel();
     // Hilo propio: el mando virtual se crea y se usa siempre en el mismo hilo.
     std::thread::spawn(move || {
-        let mut salida = match salida::Salida::nueva(quiere_teclado) {
+        let mut salida = match salida::Salida::nueva(&pedida) {
             Ok(s) => {
                 let _ = tx.send(Ok(s.nombre()));
                 s
@@ -180,40 +180,60 @@ pub fn cerrar() -> Value {
     json!(true)
 }
 
+/// (bit de XInput, código de tecla, extendida). Para RPG Maker: Z aceptar, X cancelar/menú,
+/// Shift correr, Re/Av Pág cambiar de página (no hacen caminar, como sí haría W), Esc, Enter.
+#[cfg_attr(not(windows), allow(dead_code))]
+const FLECHAS: &[(u16, u16, bool)] = &[
+    (0x0001, 0x48, true),  // ↑
+    (0x0002, 0x50, true),  // ↓
+    (0x0004, 0x4B, true),  // ←
+    (0x0008, 0x4D, true),  // →
+    (0x1000, 0x2C, false), // A → Z
+    (0x2000, 0x2D, false), // B → X
+    (0x4000, 0x2A, false), // X → Shift
+    (0x8000, 0x1C, false), // Y → Enter
+    (0x0100, 0x49, true),  // LB → Re Pág
+    (0x0200, 0x51, true),  // RB → Av Pág
+    (0x0010, 0x01, false), // Start → Esc
+    (0x0020, 0x0F, false), // Back → Tab
+    (0x0040, 0x2F, false), // L3 → V
+    (0x0080, 0x39, false), // R3 → Espacio
+];
+
+#[cfg_attr(not(windows), allow(dead_code))]
+const WASD: &[(u16, u16, bool)] = &[
+    (0x0001, 0x11, false), // ↑ → W
+    (0x0002, 0x1F, false), // ↓ → S
+    (0x0004, 0x1E, false), // ← → A
+    (0x0008, 0x20, false), // → → D
+    (0x1000, 0x39, false), // A → Espacio
+    (0x2000, 0x1D, false), // B → Ctrl
+    (0x4000, 0x12, false), // X → E
+    (0x8000, 0x1C, false), // Y → Enter
+    (0x0100, 0x10, false), // LB → Q
+    (0x0200, 0x13, false), // RB → R
+    (0x0010, 0x01, false), // Start → Esc
+    (0x0020, 0x0F, false), // Back → Tab
+    (0x0040, 0x2A, false), // L3 → Shift
+    (0x0080, 0x21, false), // R3 → F
+];
+
 #[cfg(windows)]
 mod salida {
-    use super::Estado;
+    use super::{Estado, FLECHAS, WASD};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE,
     };
 
-    /// (bit de XInput, código de tecla, extendida). Pensado para RPG Maker: Z aceptar,
-    /// X cancelar/menú, Shift correr, Q/W página, Esc menú, Enter.
-    const TECLAS: &[(u16, u16, bool)] = &[
-        (0x0001, 0x48, true),  // ↑
-        (0x0002, 0x50, true),  // ↓
-        (0x0004, 0x4B, true),  // ←
-        (0x0008, 0x4D, true),  // →
-        (0x1000, 0x2C, false), // A → Z
-        (0x2000, 0x2D, false), // B → X
-        (0x4000, 0x2A, false), // X → Shift
-        (0x8000, 0x1C, false), // Y → Enter
-        (0x0100, 0x10, false), // LB → Q
-        (0x0200, 0x11, false), // RB → W
-        (0x0010, 0x01, false), // Start → Esc
-        (0x0020, 0x0F, false), // Back → Tab
-        (0x0040, 0x2F, false), // L3 → V
-        (0x0080, 0x39, false), // R3 → Espacio
-    ];
-
     pub enum Salida {
         Xbox(vigem_client::Xbox360Wired<vigem_client::Client>),
-        Teclado(u16),
+        /// (tabla de teclas, lo que está pulsado)
+        Teclado(&'static [(u16, u16, bool)], u16),
     }
 
     impl Salida {
-        pub fn nueva(teclado: bool) -> Result<Self, String> {
-            if !teclado {
+        pub fn nueva(pedida: &str) -> Result<Self, String> {
+            if pedida != "teclado" && pedida != "wasd" {
                 if let Ok(c) = vigem_client::Client::connect() {
                     let mut x = vigem_client::Xbox360Wired::new(c, vigem_client::TargetId::XBOX360_WIRED);
                     if x.plugin().is_ok() && x.wait_ready().is_ok() {
@@ -221,13 +241,14 @@ mod salida {
                     }
                 }
             }
-            Ok(Salida::Teclado(0))
+            Ok(Salida::Teclado(if pedida == "wasd" { WASD } else { FLECHAS }, 0))
         }
 
         pub fn nombre(&self) -> &'static str {
             match self {
                 Salida::Xbox(_) => "xbox",
-                Salida::Teclado(_) => "teclado",
+                Salida::Teclado(t, _) if *t == WASD => "wasd",
+                Salida::Teclado(..) => "teclado",
             }
         }
 
@@ -244,8 +265,8 @@ mod salida {
                         thumb_ry: e.ry,
                     });
                 }
-                Salida::Teclado(antes) => {
-                    // El joystick izquierdo también mueve con las flechas (pasado la mitad).
+                Salida::Teclado(tabla, antes) => {
+                    // El joystick izquierdo también mueve (pasado la mitad).
                     let mut b = e.botones;
                     const M: i16 = 16_000;
                     if e.ly > M { b |= 0x0001 }
@@ -254,7 +275,7 @@ mod salida {
                     if e.lx > M { b |= 0x0008 }
                     let cambios = b ^ *antes;
                     let mut ev: Vec<INPUT> = vec![];
-                    for &(bit, sc, ext) in TECLAS {
+                    for &(bit, sc, ext) in tabla.iter() {
                         if cambios & bit != 0 {
                             let mut f = KEYEVENTF_SCANCODE;
                             if ext { f |= KEYEVENTF_EXTENDEDKEY }
@@ -280,7 +301,7 @@ mod salida {
     use super::Estado;
     pub struct Salida;
     impl Salida {
-        pub fn nueva(_teclado: bool) -> Result<Self, String> {
+        pub fn nueva(_pedida: &str) -> Result<Self, String> {
             Err("El mando del celular por ahora solo funciona con REX en Windows.".into())
         }
         pub fn nombre(&self) -> &'static str {
@@ -302,6 +323,18 @@ mod pruebas {
         p.extend([0u8; 8]);
         p.extend(sello(clave, &p));
         p
+    }
+
+    #[test]
+    fn tablas_de_teclas() {
+        let (w, a, s, d) = (0x11, 0x1E, 0x1F, 0x20);
+        assert!(FLECHAS.iter().all(|&(_, sc, _)| ![w, a, s, d].contains(&sc)), "flechas no usa WASD");
+        for t in [FLECHAS, WASD] {
+            for (i, x) in t.iter().enumerate() {
+                assert!(t[i + 1..].iter().all(|y| (y.1, y.2) != (x.1, x.2) && y.0 != x.0), "repetida {:#x}", x.1);
+            }
+            assert_eq!(t.len(), 14);
+        }
     }
 
     #[test]

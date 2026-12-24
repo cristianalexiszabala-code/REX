@@ -76,6 +76,17 @@ jobs:
       - name: Pruebas
         run: cargo test --locked
         working-directory: src-tauri
+      - uses: msys2/setup-msys2@v2
+        id: msys
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-mesa
+      - name: Traducir dos juegos de Godot de verdad
+        shell: pwsh
+        timeout-minutes: 12
+        env:
+          GALLIUM_DRIVER: llvmpipe # GitHub no tiene gráfica y Godot 3 pide OpenGL
+        run: ./pruebas/godot/probar.ps1 "${{ steps.msys.outputs.msys2-location }}\mingw64\bin"
       - name: Mini monitor nativo (RAM que gasta y captura)
         continue-on-error: true
         shell: pwsh

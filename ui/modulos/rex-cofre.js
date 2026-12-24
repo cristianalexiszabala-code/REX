@@ -18,6 +18,7 @@
     <div class="interruptor"><div>Guardar una copia de mis partidas<small>REX guarda tus partidas muy comprimidas en este PC. Si borras un juego sin querer, al instalarlo otra vez te las devuelve.</small></div><button class="switch" role="switch" aria-checked="false" aria-label="Guardar una copia de mis partidas" data-c="activar"></button></div>
     <div data-lista aria-live="polite"></div>`;
   pag.append(t);
+  root.RexAjustes?.sumarModulo({ id: "cheats", tarjetas: ["ajCofre"] });
   let v = null;
   const fila = j => `<div class="rh-fila" data-k="${j.clave}"><div><b data-no-traducir>${esc(j.nombre)}</b>${j.aviso ? `<small>${esc(j.aviso)}</small>` : ""}${j.copias.length ? `<small><span data-no-traducir>${esc(fecha(j.copias[0].id))} · ${peso(j.ocupa)}</span>${j.falta ? " · <span>El juego ya no está en su carpeta</span>" : ""}</small>` : ""}</div>
     ${j.copias.length ? `<select class="entrada" style="width:auto;max-width:220px" aria-label="${esc(tr("Copia"))}" data-no-traducir>${j.copias.map(c => `<option value="${c.id}">${esc(fecha(c.id))}${c.protegida ? " ★" : ""}</option>`).join("")}</select><button class="boton sec mini2" data-c="devolver">Devolver</button>` : ""}<button class="boton sec mini2" data-c="borrar" aria-label="Borrar">✕</button></div>`;
@@ -97,13 +98,20 @@
   async function primeraVez() {
     await pintar(); if (!v || v.preguntado) return;
     await esperar(); await new Promise(ok => setTimeout(ok, 1500)); await esperar();
-    if (v.preguntado) return; // lo activó en Ajustes mientras tanto
+    await pintar(); if (!v || v.preguntado) return; // lo eligió en el comienzo o en Ajustes mientras tanto
     const si = await preguntar({ titulo: "¿Guardar una copia de tus partidas?", texto: "Si algún día borras un juego sin querer, REX te devuelve tu progreso. Las copias van muy comprimidas y se quedan en este PC.\nPuedes activarlo, apagarlo o borrar las copias cuando quieras en Ajustes, «Cofre de partidas».", si: "Sí, guardarlas", no: "Ahora no" });
     try { await inv("cofre_activar", { si }); if (si) { bien(tr("Listo: REX cuidará tus partidas.")); setTimeout(pintar, 4000); } } catch (e) { mal(e); }
     pintar();
   }
 
-  root.RexCofre = { ofrecer, abrir() { root.RexLateral?.verAjuste(t); root.ir?.("ajustes"); pintar(); } };
+  // Lo marcado en el comienzo de 3 pasos: así no se vuelve a preguntar.
+  async function elegir(si) {
+    if (!root.__TAURI__) return;
+    try { await inv("cofre_activar", { si }); } catch (e) { console.warn("cofre", e); }
+    await pintar();
+  }
+
+  root.RexCofre = { ofrecer, elegir, abrir() { root.RexLateral?.verAjuste(t); root.ir?.("ajustes"); pintar(); } };
   document.addEventListener("click", e => { if (e.target.closest('[data-pag="ajustes"]')) pintar(); });
   if (typeof COMANDOS !== "undefined") COMANDOS.push(["Cofre de partidas", root.RexCofre.abrir]);
   if (root.__TAURI__) setTimeout(primeraVez, 6000);

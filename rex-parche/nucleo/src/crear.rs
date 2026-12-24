@@ -29,6 +29,8 @@ pub struct Receta {
     pub plugin: Option<Plugin>,
     /// Paquetes originales, carpetas que salen de ellos y el UberWolfCli.exe.
     pub wolf: Option<(Vec<(String, PathBuf)>, Vec<String>, PathBuf)>,
+    /// Paquete original que REX abrió (ver empaquetado.rs).
+    pub paquete: Option<(String, PathBuf)>,
 }
 
 fn mapa(p: &Path) -> R<Option<Mmap>> {
@@ -83,7 +85,8 @@ pub fn crear(r: Receta, generico: Option<&Path>, salida: &Path, avance: &dyn Fn(
         }).transpose()?;
         s.into_inner().map_err(|e| disco(&nt)(e.into_error()))?;
         let anclas = r.anclas.iter().map(|(n, p)| Ok((n.clone(), huella(p).map_err(disco(n))?))).collect::<R<_>>()?;
-        let ficha = Ficha { formato: contenedor::FORMATO, datos: r.datos.clone(), archivos, anclas, restos: r.restos.clone(), parcial: r.parcial, plugin: r.plugin.clone(), wolf };
+        let paquete = r.paquete.as_ref().map(|(n, p)| Ok((n.clone(), huella(p).map_err(disco(n))?))).transpose()?;
+        let ficha = Ficha { formato: contenedor::FORMATO, datos: r.datos.clone(), archivos, anclas, restos: r.restos.clone(), parcial: r.parcial, plugin: r.plugin.clone(), wolf, paquete };
         ficha.revisar()?;
         contenedor::escribir(salida, generico, &ficha, &trozos)?;
         avance(total, total);
@@ -99,7 +102,7 @@ pub fn crear(r: Receta, generico: Option<&Path>, salida: &Path, avance: &dyn Fn(
 /// Partidas, registros y copias: no son parte de una traducción.
 fn se_ignora(n: &str) -> bool {
     let n = n.to_lowercase();
-    matches!(n.as_str(), "save" | "saves" | "savedata" | "savegames" | "userdata" | "cache" | "logs" | ".git" | "rex_original" | "rex_parche" | "thumbs.db" | "desktop.ini" | "imgui.ini")
+    matches!(n.as_str(), "save" | "saves" | "savedata" | "savegames" | "userdata" | "cache" | "logs" | ".git" | "rex_original" | "rex_parche" | "rex_empacado" | "thumbs.db" | "desktop.ini" | "imgui.ini")
         || n.ends_with("_original_rex")
         || [".log", ".bak", ".tmp", ".rextmp", ".rpgsave", ".rmmzsave", ".rvdata2.sav", ".sav", ".save", ".lsd", ".rexparche"].iter().any(|e| n.ends_with(e))
 }

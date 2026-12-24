@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pantalla-instalar-idioma"
+description = "Enables the pantalla_instalar_idioma command without any pre-configured scope."
+commands.allow = ["pantalla_instalar_idioma"]
+
+[[permission]]
+identifier = "deny-pantalla-instalar-idioma"
+description = "Denies the pantalla_instalar_idioma command without any pre-configured scope."
+commands.deny = ["pantalla_instalar_idioma"]

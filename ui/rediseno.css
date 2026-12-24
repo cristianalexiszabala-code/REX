@@ -93,7 +93,8 @@ body.con-juego :is(#pag-traducir, #pag-guardados) > h1, body.con-juego .solo-sue
 .en-pagina :is(.rhi-x, .rxa-x) { display: none; }
 
 /* ajustes */
-#pag-ajustes > .tarjeta.fuera { display: none; }
+#pag-ajustes > .tarjeta, #ajViejos { display: none; }
+body[data-fuente="serif"] { font-family: Georgia, Cambria, serif; }
 #iniPartidas { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; margin-bottom: 18px; } #iniPartidas[hidden] { display: none; }
 #iniPartidas > div { flex: 1 1 300px; } #iniPartidas h2 { margin: 0 0 4px; font-size: 18px; } #iniPartidas p { margin: 0; font-size: 15px; line-height: 1.5; } #iniPartidas .ip-ico { font-size: 28px; white-space: nowrap; } #iniPartidas .ip-bts { display: flex; gap: 10px; }
 #iniHaciendo { margin-bottom: 18px; } #iniHaciendo .cj-fila { padding-top: 0; }
@@ -107,7 +108,7 @@ body.con-juego :is(#pag-traducir, #pag-guardados) > h1, body.con-juego .solo-sue
 .cj-info #detCerrar { margin: 0; }
 /* en las demás pestañas la cabecera se encoge para dejar sitio al trabajo */
 .juego-corto .cab-juego { padding: 16px 20px; gap: 14px 20px; }
-.juego-corto .cab-juego :is(.ruta, .chips, .portada-btns, #detRenombrar, #detCelular, #detCarpeta, #detQuitar) { display: none; }
+.juego-corto .cab-juego :is(.ruta, .chips, .portada-btns, #detSigue, #detPorque, #detMas) { display: none; }
 .juego-corto .cj-info { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; justify-items: start; }
 .juego-corto .cj-info h1 { font-size: 24px; } .juego-corto .cj-info .botones { margin: 0; }
 .juego-corto .cj-tapa { width: 52px; } .juego-corto .cj-tapa .det-portada { font-size: 15px; }
@@ -148,3 +149,15 @@ body[data-theme="suave"] #rptInicio { color: #f3f0f8; --text: #f3f0f8; --muted: 
 /* Estilo de la mascota: 2D, pixel art o clásico, con su dibujo */
 .masc-estilo { display: flex; flex-wrap: wrap; gap: 8px; flex: none; } .masc-estilo button { font: inherit; font-size: 13px; color: inherit; min-width: 78px; padding: 8px 10px; border-radius: 12px; border: 2px solid var(--line); background: none; cursor: pointer; display: grid; justify-items: center; gap: 5px; }
 .masc-estilo i { display: grid; place-items: center; min-height: 44px; } .masc-estilo button:hover { background: color-mix(in srgb, var(--text) 7%, transparent); } .masc-estilo [aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); font-weight: 600; }
+
+/* comienzo: tarjeta «Dale tu toque» y franja «Toca el juego» */
+#iniToque, #comFranja { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 18px; margin-bottom: 18px; }
+#iniToque[hidden] { display: none; } #iniToque > div { flex: 1 1 300px; } #iniToque h2 { margin: 0; font-size: 18px; } #iniToque .ip-ico { font-size: 28px; } #iniToque .ip-bts { display: flex; gap: 10px; }
+#comFranja { border-color: var(--accent); }
+
+/* ficha: «⋯ Más». La tarjeta recorta su brillo, así que con el menú abierto se recorta solo el brillo. */
+#detPorque { margin: 0; }
+#detMas > div { left: 0; right: auto; }
+#detQuitar b { color: var(--bad); }
+.cab-juego:has(#detMas[open]) { overflow: visible; z-index: 56; }
+.cab-juego:has(#detMas[open]) .cj-luz { clip-path: inset(60px round var(--radius)); }

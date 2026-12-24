@@ -3,7 +3,7 @@
 //! 2. Los originales no se borran: pasan a REX_parche/original.
 //! 3. Lo que se va a hacer se anota antes: si se va la luz a mitad, al abrir otra vez se deja como estaba.
 use crate::contenedor::Parche;
-use crate::{coincide, delta, disco, fallo, huella, plugin, sitio, Datos, Fallo, Ficha, Huella, Plugin, CARPETA, R};
+use crate::{coincide, delta, disco, empaquetado, fallo, huella, plugin, sitio, Datos, Fallo, Ficha, Huella, Plugin, CARPETA, R};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::{self, File};
@@ -26,6 +26,8 @@ pub struct Instalado {
     /// Paquetes de Wolf apartados y carpetas que salieron de ellos.
     apartados: Vec<String>,
     creadas: Vec<String>,
+    /// El parche abrió el paquete del juego: al quitarlo se cierra otra vez.
+    empacado: bool,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq)]
@@ -109,6 +111,14 @@ fn wolf_empacado(juego: &Path, f: &Ficha) -> bool {
     f.wolf.as_ref().is_some_and(|w| w.paquetes.iter().any(|(r, _)| sitio(juego, r).is_ok_and(|p| p.is_file())))
 }
 
+/// El juego sigue dentro de su paquete.
+fn en_paquete(juego: &Path, f: &Ficha) -> Option<bool> {
+    let (r, h) = f.paquete.as_ref()?;
+    let p = sitio(juego, r).ok().filter(|p| p.is_file())?;
+    // Con todo en un solo .exe, el .exe ya abierto se llama igual: si ya no lleva nada dentro, está abierto.
+    empaquetado::buscar(juego).filter(|q| q.archivo == p).map(|_| coincide(&p, h))
+}
+
 /// ¿Está este juego en la carpeta? No cambia nada.
 pub fn comprobar(f: &Ficha, juego: &Path, avance: &dyn Fn(usize, usize)) -> R<Revision> {
     if !juego.is_dir() { return fallo("carpeta", juego.display()); }
@@ -118,7 +128,11 @@ pub fn comprobar(f: &Ficha, juego: &Path, avance: &dyn Fn(usize, usize)) -> R<Re
     let ancla = f.anclas.iter().filter_map(|(r, h)| hay(r).map(|p| (p, h))).next();
     rev.exe_distinto = ancla.as_ref().is_some_and(|(p, h)| !coincide(p, h));
     let mut alguno = ancla.is_some();
-    if wolf_empacado(juego, f) {
+    if let Some(bien) = en_paquete(juego, f) {
+        rev.encajan = if bien { rev.total } else { 0 };
+        rev.exe_distinto = !bien;
+        alguno = true;
+    } else if wolf_empacado(juego, f) {
         let w = f.wolf.as_ref().unwrap();
         let bien = w.paquetes.iter().all(|(r, h)| sitio(juego, r).is_ok_and(|p| coincide(&p, h)));
         rev.encajan = if bien { rev.total } else { 0 };
@@ -163,6 +177,7 @@ pub fn buscar(f: &Ficha, elegida: &Path) -> PathBuf {
         f.anclas.iter().filter(|a| hay(&a.0)).count() * 2
             + f.archivos.iter().filter_map(|a| a.fuente()).take(40).filter(|(r, _)| hay(r)).count()
             + f.wolf.iter().flat_map(|w| &w.paquetes).filter(|p| hay(&p.0)).count()
+            + f.paquete.iter().filter(|p| hay(&p.0)).count()
     };
     let mut v = vec![elegida.to_path_buf()];
     let dentro = |d: &Path| -> Vec<PathBuf> { fs::read_dir(d).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir()) && !e.file_name().eq_ignore_ascii_case(CARPETA)).map(|e| e.path()).take(200).collect() };
@@ -216,6 +231,7 @@ fn volver(juego: &Path, i: &Instalado) -> R<Vec<String>> {
             if o.is_file() { mover(&o, &sitio(juego, a)?).map_err(disco(a))?; }
         }
     }
+    if i.empacado { empaquetado::cerrar(juego).map_err(|e| Fallo { clave: "disco", dato: e })?; }
     quitar_vacias(juego, &i.carpetas);
     let _ = fs::remove_dir_all(dir(juego));
     Ok(dejados)
@@ -293,6 +309,12 @@ fn aplicar_con(p: &Parche, juego: &Path, parcial: bool, avance: &dyn Fn(usize, u
     let r = (|| {
         anotar(juego, &i)?;
         for r in &f.restos { if !sitio(juego, r.trim_end_matches('/'))?.exists() { i.restos.push(r.clone()); } }
+        if en_paquete(juego, f) == Some(true) {
+            let q = empaquetado::buscar(juego).ok_or(Fallo { clave: "paquete", dato: String::new() })?;
+            i.empacado = true;
+            anotar(juego, &i)?;
+            empaquetado::abrir(juego, &q, avance).map_err(|e| Fallo { clave: "paquete", dato: e })?;
+        }
         if wolf_empacado(juego, f) { wolf_abrir(p, juego, &mut i, correr, wolf_sha)?; }
         // 1. Preparar todo aparte.
         let mut v = Vistos::default();
