@@ -23,7 +23,7 @@ fn campo(puntero: &str) -> &str {
 }
 
 /// ¿Es un nombre corto que vale la pena fijar?
-fn nombre_corto(t: &str) -> bool {
+pub(super) fn nombre_corto(t: &str) -> bool {
     let t = t.trim();
     !t.contains('\n')
         && t.chars().filter(|c| c.is_alphabetic()).count() >= 2

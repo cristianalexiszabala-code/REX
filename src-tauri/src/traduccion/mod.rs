@@ -34,6 +34,7 @@ use memoria::Memoria;
 use proveedores::{Config, Fallo};
 use serde::Serialize;
 use std::collections::BTreeMap;
+use rex_parche_nucleo::empaquetado;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -176,36 +177,50 @@ pub enum Juego {
     Unity(unity::Juego),
 }
 
+/// El juego viene en un paquete que REX sabe abrir (.rgss3a, package.nw, un solo .exe).
+/// RPG Maker XP/VX/Ace lee antes el paquete que Data/; los demás solo cuentan si no hay datos sueltos.
+fn en_paquete(carpeta: &Path) -> Option<empaquetado::Paquete> {
+    empaquetado::buscar(carpeta).filter(|p| p.clase == empaquetado::Clase::Rgss || suelto(&carpeta.to_string_lossy()).is_none())
+}
+
+/// Copias de lo que había antes de traducir: sobran cuando vuelve (o se renueva) el paquete entero.
+fn borrar_copias(carpeta: &Path) {
+    if let Some(d) = rpgmaker::carpeta_data(carpeta) {
+        let _ = fs::remove_dir_all(respaldo_de(&d));
+    }
+    if rpgviejo::detectar(carpeta).is_some_and(|v| v.tiene_respaldo()) {
+        let _ = fs::remove_dir_all(carpeta.join(rpgviejo::CARPETA_RESPALDO));
+    }
+}
+
 fn juego_de(carpeta: &str) -> Result<Juego, String> {
-    if let Some(data) = rpgmaker::carpeta_data(Path::new(carpeta)) {
-        return Ok(Juego::Rpg(data));
+    let c = Path::new(carpeta);
+    if en_paquete(c).is_some() {
+        return Err("Este juego trae sus datos empaquetados. Elígelo en Traducir y pulsa «Abrir el juego» para que REX pueda leerlo.".into());
     }
-    if let Some(j) = alicesoft::detectar(Path::new(carpeta)) {
-        return Ok(Juego::Alice(j));
+    if let Some(j) = suelto(carpeta) {
+        return Ok(j);
     }
-    if let Some(j) = rpgviejo::detectar(Path::new(carpeta)) {
-        return Ok(Juego::Viejo(j));
-    }
-    if let Some(p) = rpgviejo::empaquetado(Path::new(carpeta)) {
-        return Err(format!("Este juego RPG Maker tiene sus datos empaquetados en «{p}». Desempaquétalo primero (por ejemplo con RPGMakerDecrypter) y vuelve a elegir la carpeta."));
-    }
-    if let Some(j) = renpy::detectar(Path::new(carpeta)) {
-        return Ok(Juego::RenPy(j));
-    }
-    if let Some(j) = novelas::detectar(Path::new(carpeta)) {
-        return Ok(Juego::Novela(j));
-    }
-    if let Some(j) = wolf::detectar(Path::new(carpeta)) {
-        return Ok(Juego::Wolf(j));
-    }
-    if let Some(j) = unity::detectar(Path::new(carpeta)) {
-        return Ok(Juego::Unity(j));
+    if let Some(p) = rpgviejo::empaquetado(c) {
+        return Err(format!("Este juego RPG Maker tiene sus datos en «{p}» con una protección que REX no conoce."));
     }
     // Si REX reconoce el motor, lo dice (así no parece un error de la carpeta).
-    if let Some(m) = crate::motores::detectar(Path::new(carpeta)).ok().and_then(|d| d.resultados.into_iter().next().filter(|r| !r.soporte)) {
+    if let Some(m) = crate::motores::detectar(c).ok().and_then(|d| d.resultados.into_iter().next().filter(|r| !r.soporte)) {
         return Err(format!("Este juego es de {} ({}). REX ya reconoce ese motor, pero todavía no sabe traducirlo. Por ahora REX traduce RPG Maker (MV/MZ, VX Ace, VX, XP, 2000/2003), Ren'Py, TyranoScript, Kirikiri, Wolf RPG, Unity y AliceSoft.", m.motor, m.certeza));
     }
     Err("Por ahora REX traduce juegos RPG Maker (MV/MZ, VX Ace, VX, XP, 2000/2003), Ren'Py, TyranoScript, Kirikiri, Wolf RPG, Unity y AliceSoft (Evenicle, Rance…). No encontré los datos del juego en esa carpeta.".into())
+}
+
+/// El juego, si sus datos están a la vista en la carpeta.
+fn suelto(carpeta: &str) -> Option<Juego> {
+    let c = Path::new(carpeta);
+    rpgmaker::carpeta_data(c).map(Juego::Rpg)
+        .or_else(|| alicesoft::detectar(c).map(Juego::Alice))
+        .or_else(|| rpgviejo::detectar(c).map(Juego::Viejo))
+        .or_else(|| renpy::detectar(c).map(Juego::RenPy))
+        .or_else(|| novelas::detectar(c).map(Juego::Novela))
+        .or_else(|| wolf::detectar(c).map(Juego::Wolf))
+        .or_else(|| unity::detectar(c).map(Juego::Unity))
 }
 
 /// Todas las líneas que se pueden traducir (con repetidas).
@@ -251,7 +266,12 @@ fn pistas_de(j: &Juego, carpeta: &Path) -> pistas::DelJuego {
         Juego::Rpg(data) => rpgmaker::extraer(data)
             .map(|l| pistas::DelJuego::de_lineas(&l, carpeta))
             .unwrap_or_default(),
-        Juego::Alice(_) | Juego::Viejo(_) | Juego::RenPy(_) | Juego::Novela(_) | Juego::Wolf(_) | Juego::Unity(_) => pistas::DelJuego {
+        Juego::Wolf(w) => pistas::DelJuego {
+            terminos: w.nombres(),
+            usuario: pistas::de_usuario(carpeta),
+            ..Default::default()
+        },
+        Juego::Alice(_) | Juego::Viejo(_) | Juego::RenPy(_) | Juego::Novela(_) | Juego::Unity(_) => pistas::DelJuego {
             usuario: pistas::de_usuario(carpeta),
             ..Default::default()
         },
@@ -325,6 +345,22 @@ pub async fn traduccion_analizar(
 ) -> Result<Analisis, String> {
     let mem = ruta_memoria(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let raiz = Path::new(&carpeta);
+        if let Some(p) = en_paquete(raiz) {
+            if instalar != Some(true) {
+                return Ok(pedir(empaquetado::motor(&p), Permiso {
+                    texto: "Este juego guarda todos sus datos en un solo paquete. Para traducirlo (y usar trucos o mods), REX los saca a la carpeta del juego y aparta el paquete original en «REX_empacado». Ocupa más o menos lo mismo que el juego. «Deshacer» lo deja como estaba y no borra tus partidas.",
+                    boton: "Abrir el juego",
+                    pregunta: "¿Sacar los datos de este juego a su carpeta?\n\nCierra el juego antes. «Deshacer» lo deja como estaba.",
+                }));
+            }
+            consola("Abriendo el paquete del juego…");
+            // Tras una actualización, las copias de la versión vieja ya no valen.
+            borrar_copias(raiz);
+            let n = empaquetado::abrir(raiz, &p, &|n, t| if n % 100 == 0 { descarga("Abriendo el juego", n as u64, Some(t as u64), false) })?;
+            descarga("Abriendo el juego", n as u64, Some(n as u64), true);
+            consola(format!("Listo: saqué {n} archivos. El paquete original quedó en «{}».", empaquetado::CARPETA));
+        }
         let juego = juego_de(&carpeta)?;
         if let Juego::Unity(u) = &juego {
             if !u.instalado() && instalar != Some(true) {
@@ -403,7 +439,7 @@ pub async fn traduccion_analizar(
             lineas: todas.len(),
             unicas: unicas.len(),
             ya_traducidas: ya,
-            respaldo: hay_respaldo(&juego),
+            respaldo: hay_respaldo(&juego) || empaquetado::abierto(raiz),
             muestras: unicas
                 .iter()
                 .filter(|t| t.len() > 12)
@@ -895,9 +931,17 @@ pub async fn traduccion_deshacer(app: AppHandle, carpeta: String) -> Result<Stri
         // Las correcciones hechas jugando se quedan en la memoria.
         let corregidas = corregir::importar(Path::new(&carpeta), &Memoria::abrir(&mem)?);
         let corrector = corregir::destino(&juego);
-        let r = deshacer_juego(juego)?;
+        let raiz = Path::new(&carpeta);
+        let empacado = empaquetado::abierto(raiz);
+        // Abierto pero sin traducir: solo hay que volver a cerrarlo.
+        let mut r = if empacado && !hay_respaldo(&juego) { String::new() } else { deshacer_juego(juego)? };
         if let Some(d) = corrector {
             corregir::quitar(&d);
+        }
+        if empacado {
+            borrar_copias(raiz);
+            empaquetado::cerrar(raiz)?;
+            r = "El juego volvió a su idioma original y sus datos están otra vez en su paquete.".into();
         }
         if let Some(c) = corregidas {
             c.borrar();
@@ -990,6 +1034,37 @@ pub async fn traduccion_importar_catalogo(app: AppHandle, archivo: String) -> Re
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    /// Un MV metido en package.nw: se reconoce, se abre, se traduce y «Deshacer» lo deja igual.
+    #[test]
+    fn juego_en_paquete() {
+        use std::io::Write as _;
+        let d = std::env::temp_dir().join(format!("rex_en_paquete_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let mut z = zip::ZipWriter::new(fs::File::create(d.join("package.nw")).unwrap());
+        for (n, t) in [("www/data/System.json", r#"{"gameTitle":"The lost castle"}"#), ("www/data/Items.json", r#"[null,{"name":"Potion","description":"Heals a little."}]"#), ("www/js/rpg_core.js", "")] {
+            z.start_file(n, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(t.as_bytes()).unwrap();
+        }
+        z.finish().unwrap();
+        let original = fs::read(d.join("package.nw")).unwrap();
+        let c = d.to_string_lossy().into_owned();
+        let m = crate::motores::detectar(&d).unwrap().resultados;
+        assert!(m[0].motor == "RPG Maker MV" && m[0].soporte, "{m:?}");
+        assert!(juego_de(&c).err().unwrap().contains("Abrir el juego"));
+        empaquetado::abrir(&d, &en_paquete(&d).unwrap(), &|_, _| {}).unwrap();
+        assert!(en_paquete(&d).is_none());
+        let j = juego_de(&c).unwrap();
+        assert!(textos_unicos(&j, "en").unwrap().contains(&"Heals a little.".to_string()));
+        let Juego::Rpg(data) = &j else { panic!() };
+        crear_respaldo(data).unwrap();
+        borrar_copias(&d);
+        empaquetado::cerrar(&d).unwrap();
+        assert_eq!(fs::read(d.join("package.nw")).unwrap(), original);
+        assert_eq!(fs::read_dir(&d).unwrap().count(), 1);
+        let _ = fs::remove_dir_all(&d);
+    }
     use serde_json::json;
 
     fn juego_falso(raiz: &Path) -> PathBuf {

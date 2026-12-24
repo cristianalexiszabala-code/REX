@@ -95,6 +95,10 @@ fn receta(j: &Juego, carpeta: &Path, tmp: &Path) -> R<(PathBuf, Receta)> {
         }
         Juego::Unity(u) => { raiz = u.raiz.clone(); de_unity(&raiz, tmp, &mut r)?; }
     }
+    if let Some(p) = rex_parche_nucleo::empaquetado::original(&raiz) {
+        r.paquete = Some(p);
+        r.parcial = false;
+    }
     if r.cambios.is_empty() {
         return Err("Este juego todavía no tiene una traducción de REX puesta. Primero pulsa «Traducir» y luego «Aplicar al juego».".into());
     }
@@ -304,6 +308,8 @@ pub async fn parche_crear(app: AppHandle, carpeta: String, original: Option<Stri
         // El .exe del juego se guarda para reconocerlo, salvo que la traducción lo cambie.
         let propios: HashSet<String> = r.cambios.iter().filter(|c| c.original.is_none() && c.base.is_none()).map(|c| c.ruta.clone()).collect();
         r.anclas = crear::anclas(&raiz, &propios);
+        // Con todo en un solo .exe, el que tienen los demás es el original, no el que dejó REX.
+        if let Some((n, p)) = &r.paquete { r.anclas.iter_mut().filter(|a| a.0 == *n).for_each(|a| a.1 = p.clone()); }
         let (f, bytes) = crear::crear(r, gen.as_deref(), &salida, &|n, t| { if n % 50 == 0 || n == t { let _ = app.emit("parche-avance", (n, t)); } }).map_err(|e| e.to_string())?;
         Ok(Hecho { ruta: salida.to_string_lossy().into_owned(), bytes, archivos: f.archivos.len() })
     }).await

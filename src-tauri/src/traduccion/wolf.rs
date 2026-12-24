@@ -4,6 +4,7 @@
 //! (DataBase/CDataBase .project + .dat: nombres y descripciones de objetos, menús…).
 //! Los textos que los eventos comparan o usan como nombre (condiciones, DB por nombre…)
 //! no se tocan, para no romper la lógica del juego.
+//! Los archivos comprimidos de Wolf 3.5 (LZ4) se abren y se vuelven a comprimir igual.
 //! Si el juego solo trae Data.wolf, REX lo desempaca con UberWolfCli (MIT) si el usuario acepta.
 //! Formato tomado de wolftrans (Elizagamedev) y wolfrpg-map-parser 0.6 (MIT, solo lectura);
 //! aquí se escribe a mano: solo se cambian las cadenas de esos dos comandos y el resto del
@@ -70,6 +71,8 @@ struct Hueco {
 struct Lector<'a> {
     b: &'a [u8],
     p: usize,
+    /// Wolf 3.5: cada comando lleva detrás unos bytes más (primero, cuántos).
+    v35: bool,
 }
 
 type R<T> = Result<T, String>;
@@ -145,6 +148,10 @@ impl<'a> Lector<'a> {
                 }
                 x => return Err(format!("fin de comando raro ({x:#x}) en el byte {}", self.p)),
             }
+            if self.v35 {
+                let n = self.byte()? as usize;
+                self.saltar(n)?;
+            }
         }
         Ok(())
     }
@@ -178,21 +185,65 @@ fn firma(l: &mut Lector, f: &[u8], utf8: usize) -> bool {
     ok
 }
 
+/// Versiones de CommonEvent.dat y de las bases de datos que Wolf 3.5 guarda comprimidas.
+const COMUNES_35: [u8; 2] = [0x93, 0xCC];
+const BASE_35: u8 = 0xC4;
+
+/// Wolf 3.5 guarda todo menos la cabecera comprimido con LZ4: aquí, cuánto mide esa cabecera.
+fn cabecera_35(rel: &Path, b: &[u8]) -> Option<usize> {
+    let ext = rel.extension()?.to_string_lossy().to_lowercase();
+    let mut l = Lector { b, p: 0, v35: false };
+    match ext.as_str() {
+        "mps" => (firma(&mut l, FIRMA_MAPA, 16) && l.int().ok()? >= 0x65).then_some(25),
+        "dat" if es_base(rel) => (firma(&mut l, FIRMA_BASE, 6) && l.byte().ok()? == BASE_35).then_some(11),
+        "dat" => (firma(&mut l, FIRMA_COMUNES, 6) && COMUNES_35.contains(&l.byte().ok()?)).then_some(11),
+        _ => None,
+    }
+}
+
+/// El archivo sin comprimir (los de Wolf 3.5) y si lo estaba.
+fn soltar(rel: &Path, b: Vec<u8>) -> R<(Vec<u8>, bool)> {
+    let Some(c) = cabecera_35(rel, &b) else { return Ok((b, false)) };
+    let mut l = Lector { b: &b, p: c, v35: false };
+    let (tam, guardado) = (l.int()? as usize, l.int()? as usize);
+    if tam > 1 << 30 || l.p + guardado != b.len() {
+        return Err("archivo comprimido de Wolf 3.5 que no cuadra".into());
+    }
+    let datos = lz4_flex::block::decompress(&b[l.p..], tam).ok().filter(|d| d.len() == tam).ok_or("no pude descomprimir el archivo de Wolf 3.5")?;
+    Ok(([&b[..c], &datos].concat(), true))
+}
+
+/// Lo contrario de `soltar`.
+fn apretar(rel: &Path, b: Vec<u8>) -> R<Vec<u8>> {
+    let c = cabecera_35(rel, &b).ok_or("no es un archivo de Wolf 3.5")?;
+    let datos = lz4_flex::block::compress(&b[c..]);
+    Ok([&b[..c], &((b.len() - c) as u32).to_le_bytes(), &(datos.len() as u32).to_le_bytes(), &datos].concat())
+}
+
 /// Textos de un .mps.
 fn huecos_mapa(b: &[u8]) -> R<Huecos> {
-    let mut l = Lector { b, p: 0 };
+    let mut l = Lector { b, p: 0, v35: false };
     if !firma(&mut l, FIRMA_MAPA, 16) {
         return Err("no es un mapa de Wolf (o está cifrado)".into());
     }
-    if b.get(20).is_some_and(|&v| v >= 0x65) {
-        return Err("mapa comprimido de Wolf 3.5 (REX aún no lo lee)".into());
-    }
-    l.saltar(5)?;
+    let version = l.int()?;
+    l.saltar(1)?;
     l.cadena()?;
     let _tileset = l.int()?;
     let (an, al) = (l.int()? as usize, l.int()? as usize);
     let _eventos = l.int()?;
-    l.saltar(an.checked_mul(al).and_then(|x| x.checked_mul(12)).ok_or("mapa enorme")?)?;
+    // Desde la 3.5 cada mapa dice cuántas capas tiene; antes siempre eran 3.
+    let mut capas = 3;
+    if version >= 0x67 {
+        l.v35 = true;
+        l.saltar(4)?;
+        capas = l.int()? as usize;
+    }
+    if version >= 0x65 && b.get(l.p..l.p + 4) == Some(&[0xFF; 4]) {
+        l.saltar(4)?; // mapa sin casillas propias
+    } else {
+        l.saltar(an.checked_mul(al).and_then(|x| x.checked_mul(capas)?.checked_mul(4)).ok_or("mapa enorme")?)?;
+    }
     let (mut v, mut o) = (Vec::new(), Vec::new());
     loop {
         match l.byte()? {
@@ -211,8 +262,11 @@ fn huecos_mapa(b: &[u8]) -> R<Huecos> {
                             l.saltar(4 + 37 + 4 + 1 + 1)?;
                             l.ruta()?;
                             l.comandos(&mut v, &mut o)?;
-                            l.esperar(&[3, 0, 0, 0])?;
-                            l.saltar(3)?;
+                            let extras = l.int()?;
+                            if !(3..=4).contains(&extras) {
+                                return Err(format!("página de otra versión en el byte {}", l.p));
+                            }
+                            l.saltar(extras as usize)?;
                             l.esperar(&[0x7A])?;
                         }
                         0x70 => break,
@@ -227,8 +281,8 @@ fn huecos_mapa(b: &[u8]) -> R<Huecos> {
 }
 
 /// Cabecera + nombre + comandos de un evento común que empieza en `p`.
-fn evento_comun(b: &[u8], p: usize, v: &mut Vec<Hueco>, o: &mut Vec<Hueco>) -> R<usize> {
-    let mut l = Lector { b, p };
+fn evento_comun(b: &[u8], p: usize, v35: bool, v: &mut Vec<Hueco>, o: &mut Vec<Hueco>) -> R<usize> {
+    let mut l = Lector { b, p, v35 };
     l.esperar(&[0x8E])?;
     l.saltar(4 + 1 + 4 + 4 + 1 + 1)?;
     l.cadena()?;
@@ -242,11 +296,11 @@ fn huecos_comunes(b: &[u8]) -> R<Huecos> {
     if b.first() != Some(&0) {
         return Err("CommonEvent.dat está cifrado".into());
     }
-    let mut l = Lector { b, p: 0 };
+    let mut l = Lector { b, p: 0, v35: false };
     if !firma(&mut l, FIRMA_COMUNES, 6) {
         return Err("no es un CommonEvent.dat de Wolf".into());
     }
-    l.saltar(1)?;
+    let v35 = COMUNES_35.contains(&l.byte()?);
     let n = l.int()?;
     let (mut v, mut o) = (Vec::new(), Vec::new());
     let mut p = l.p;
@@ -256,7 +310,7 @@ fn huecos_comunes(b: &[u8]) -> R<Huecos> {
         let mut q = p;
         while let Some(i) = b[q..].windows(5).position(|w| w == marca.as_slice()) {
             let (mut tmp, mut tmo) = (Vec::new(), Vec::new());
-            if let Ok(fin) = evento_comun(b, q + i, &mut tmp, &mut tmo) {
+            if let Ok(fin) = evento_comun(b, q + i, v35, &mut tmp, &mut tmo) {
                 v.extend(tmp);
                 o.extend(tmo);
                 hallado = Some(fin);
@@ -298,7 +352,7 @@ fn archivos(raiz: &Path) -> Vec<PathBuf> {
 /// .project de una base de datos: (campos, datos) de cada tipo y los nombres de los datos.
 /// Formato según UberWolf (Database.hpp, MIT). Debe leerse entero o no se toca.
 fn proyecto(b: &[u8]) -> R<(Vec<(usize, usize)>, Vec<Hueco>)> {
-    let mut l = Lector { b, p: 0 };
+    let mut l = Lector { b, p: 0, v35: false };
     let tope = |n: u32| if n > 100_000 { Err("cantidad absurda (¿cifrado?)".to_string()) } else { Ok(n as usize) };
     let n = tope(l.int()?)?;
     let (mut tipos, mut v) = (Vec::new(), Vec::new());
@@ -342,14 +396,11 @@ fn huecos_base(b: &[u8], tipos: &[(usize, usize)]) -> R<Huecos> {
     if b.first() != Some(&0) {
         return Err("base de datos cifrada".into());
     }
-    let mut l = Lector { b, p: 0 };
+    let mut l = Lector { b, p: 0, v35: false };
     if !firma(&mut l, FIRMA_BASE, 6) {
         return Err("no es una base de datos de Wolf".into());
     }
     let ver = l.byte()?;
-    if ver == 0xC4 {
-        return Err("base de datos comprimida de Wolf 3.5 (REX aún no la lee)".into());
-    }
     if l.int()? as usize != tipos.len() {
         return Err("no coincide con su .project".into());
     }
@@ -439,6 +490,15 @@ fn vale(h: &Hueco, t: &str, prot: &HashSet<String>) -> bool {
 
 /// Un archivo leído: (huecos con su texto, textos que el juego usa como dato, ¿UTF-8?).
 type Leido = (Vec<(Hueco, String)>, Vec<String>, bool);
+
+/// Un archivo del juego ya leído (`b` va sin comprimir).
+struct Cargado {
+    rel: PathBuf,
+    b: Vec<u8>,
+    leido: Leido,
+    /// Venía comprimido (Wolf 3.5): al escribirlo se comprime igual.
+    comprimido: bool,
+}
 
 /// Resultado de leer un archivo: textos y huecos (o por qué no se pudo).
 fn textos_de(b: &[u8], rel: &Path, proy: Option<&[u8]>) -> R<Leido> {
@@ -555,16 +615,22 @@ impl Juego {
 
     /// Lee todos los archivos (del original). Devuelve los que se entienden y los textos
     /// que los eventos usan como dato (esos no se traducen fuera de los diálogos).
-    fn cargar(&self) -> R<(Vec<(PathBuf, Vec<u8>, Leido)>, HashSet<String>)> {
+    fn cargar(&self) -> R<(Vec<Cargado>, HashSet<String>)> {
         self.data_suelta()?;
         let (mut v, mut prot, mut malos) = (Vec::new(), HashSet::new(), Vec::new());
         for rel in archivos(&self.raiz) {
-            let b = self.original(&rel)?;
+            let (b, comprimido) = match soltar(&rel, self.original(&rel)?) {
+                Ok(x) => x,
+                Err(e) => {
+                    malos.push(format!("{}: {e}", rel.display()));
+                    continue;
+                }
+            };
             let proy = if es_base(&rel) { Some(self.original(&rel.with_extension("project"))?) } else { None };
             match textos_de(&b, &rel, proy.as_deref()) {
                 Ok(l) => {
                     prot.extend(l.1.iter().cloned());
-                    v.push((rel, b, l));
+                    v.push(Cargado { rel, b, leido: l, comprimido });
                 }
                 Err(e) => malos.push(format!("{}: {e}", rel.display())),
             }
@@ -578,14 +644,26 @@ impl Juego {
     /// Textos del juego en orden (con repetidos). Los archivos que no se entienden se saltan.
     pub fn textos(&self) -> R<Vec<String>> {
         let (v, prot) = self.cargar()?;
-        Ok(v.into_iter().flat_map(|(_, _, (t, _, _))| t).filter(|(h, s)| vale(h, s, &prot)).map(|(_, s)| s).collect())
+        Ok(v.into_iter().flat_map(|c| c.leido.0).filter(|(h, s)| vale(h, s, &prot)).map(|(_, s)| s).collect())
+    }
+
+    /// Nombres de la base de datos (objetos, personajes…): se traducen primero y siempre igual.
+    pub fn nombres(&self) -> Vec<String> {
+        let Ok((v, prot)) = self.cargar() else { return Vec::new() };
+        let mut vistos = HashSet::new();
+        v.into_iter().filter(|c| c.rel.extension().is_some_and(|e| e.eq_ignore_ascii_case("project")))
+            .flat_map(|c| c.leido.0)
+            .filter(|(h, s)| vale(h, s, &prot) && super::pistas::nombre_corto(s))
+            .map(|(_, s)| s.trim().to_string())
+            .filter(|s| vistos.insert(s.clone()))
+            .collect()
     }
 
     /// Escribe las traducciones. Devuelve (textos escritos, textos que no cupieron).
     pub fn aplicar(&self, buscar: &dyn Fn(&str) -> Option<String>) -> R<(usize, usize)> {
         let (v, prot) = self.cargar()?;
         let (mut hechos, mut no_caben) = (0, 0);
-        for (rel, b, (ts, _, utf8)) in v {
+        for Cargado { rel, b, leido: (ts, _, utf8), comprimido } in v {
             let mut out = Vec::with_capacity(b.len() + b.len() / 4);
             let mut p = 0;
             let mut cambio = false;
@@ -616,6 +694,9 @@ impl Juego {
                 continue;
             }
             out.extend_from_slice(&b[p..]);
+            if comprimido {
+                out = apretar(&rel, out)?;
+            }
             let res = self.respaldo().join(&rel);
             if !res.is_file() {
                 fs::create_dir_all(res.parent().unwrap()).map_err(|e| e.to_string())?;
@@ -867,6 +948,63 @@ mod tests {
         assert_eq!(fs::read(raiz.join("Data/MapData/a.mps")).unwrap(), mapa());
         assert_eq!(fs::read(raiz.join("Data/BasicData/CommonEvent.dat")).unwrap(), comunes());
         assert_eq!(fs::read(raiz.join("Data/BasicData/DataBase.dat")).unwrap(), datos_bd());
+        let _ = fs::remove_dir_all(&raiz);
+    }
+
+    /// Los mismos datos como los guarda Wolf 3.5: con bytes de más por comando y comprimidos.
+    #[test]
+    fn wolf_35_comprimido() {
+        fn comando35(v: &mut Vec<u8>, cid: u32, t: &[&[u8]], cola: &[u8]) {
+            cmd(v, cid, &[], t);
+            v.push(cola.len() as u8);
+            v.extend(cola);
+        }
+        let mut m = FIRMA_MAPA.to_vec();
+        m[16] = 0x55;
+        m.extend([0x67, 0, 0, 0, 0x65]);
+        cad(&mut m, b"");
+        m.extend([1u32, 2, 1, 1, 0, 5].iter().flat_map(|x| x.to_le_bytes()));
+        m.extend([9u8; 2 * 5 * 4]);
+        m.extend([0x6F, 0x39, 0x30, 0, 0, 0, 0, 0, 0]);
+        cad(&mut m, b"EV0");
+        m.extend([0u8; 8]);
+        m.extend([1, 0, 0, 0, 0, 0, 0, 0, 0x79, 0, 0, 0, 0]);
+        cad(&mut m, b"");
+        m.extend([0u8; 4 + 37 + 4 + 1 + 1 + 4]);
+        m.extend(2u32.to_le_bytes());
+        comando35(&mut m, 101, &["Una puerta cerrada, señor.".as_bytes()], &[7, 8, 9]);
+        comando35(&mut m, 102, &[b"Open it"], &[]);
+        m.extend([4, 0, 0, 0, 0, 1, 1, 0, 0x7A, 0x70, 0x66]);
+        let mapa = apretar(Path::new("a.mps"), m.clone()).unwrap();
+        let mut bd = datos_bd();
+        let fin = bd.len() - 1;
+        (bd[10], bd[fin]) = (BASE_35, BASE_35);
+        let bd = apretar(Path::new("DataBase.dat"), bd).unwrap();
+
+        let raiz = std::env::temp_dir().join(format!("rex_wolf35_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&raiz);
+        for d in ["Data/MapData", "Data/BasicData"] {
+            fs::create_dir_all(raiz.join(d)).unwrap();
+        }
+        fs::write(raiz.join("Data/MapData/a.mps"), &mapa).unwrap();
+        fs::write(raiz.join("Data/MapData/roto.mps"), &mapa[..mapa.len() - 3]).unwrap();
+        fs::write(raiz.join("Data/BasicData/DataBase.project"), proyecto_bd()).unwrap();
+        fs::write(raiz.join("Data/BasicData/DataBase.dat"), &bd).unwrap();
+        let j = detectar(&raiz).unwrap();
+        assert_eq!(j.textos().unwrap(), ["Potion", "Espada", "Potion", "Heals 50 HP", "Espada", "Una puerta cerrada, señor.", "Open it"]);
+        assert_eq!(j.nombres(), ["Potion", "Espada"]);
+        let (n, _) = j.aplicar(&|t| match t {
+            "Una puerta cerrada, señor." => Some("¡Está cerrada!".into()),
+            "Heals 50 HP" => Some("Cura 50".into()),
+            _ => None,
+        }).unwrap();
+        assert_eq!(n, 2);
+        let (b, comprimido) = soltar(Path::new("a.mps"), fs::read(raiz.join("Data/MapData/a.mps")).unwrap()).unwrap();
+        assert!(comprimido && b[..60] == m[..60] && b.ends_with(&m[m.len() - 20..]));
+        assert_eq!(textos_de(&b, Path::new("a.mps"), None).unwrap().0[0].1, "¡Está cerrada!");
+        j.deshacer().unwrap();
+        assert_eq!(fs::read(raiz.join("Data/MapData/a.mps")).unwrap(), mapa);
+        assert_eq!(fs::read(raiz.join("Data/BasicData/DataBase.dat")).unwrap(), bd);
         let _ = fs::remove_dir_all(&raiz);
     }
 

@@ -3374,6 +3374,7 @@ dependencies = [
  "if-addrs",
  "keyring",
  "lz-str",
+ "lz4_flex",
  "lzma-rust2",
  "object",
  "qrcode",
@@ -3429,11 +3430,13 @@ dependencies = [
 name = "rex-parche-nucleo"
 version = "0.1.0"
 dependencies = [
+ "encoding_rs",
  "flate2",
  "memmap2",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "zip",
 ]
 
 [[package]]

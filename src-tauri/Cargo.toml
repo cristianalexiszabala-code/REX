@@ -42,6 +42,8 @@ bzip2 = "0.5"
 tar = "0.4"
 sevenz-rust2 = { version = "0.30", default-features = false, features = ["util"] }
 zip = { version = "2.6", default-features = false, features = ["deflate"] }
+# Archivos comprimidos de Wolf RPG 3.5 (ya venía con otra librería).
+lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-encode", "safe-decode"] }
 # Texto japonés (CP932) de los juegos de AliceSoft.
 encoding_rs = "0.8"
 # RPG Maker XP/VX/VX Ace/2000/2003: sacar y volver a meter los textos (WTFPL).

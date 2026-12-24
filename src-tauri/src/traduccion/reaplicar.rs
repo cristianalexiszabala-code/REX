@@ -34,7 +34,7 @@ pub struct Revision {
 const MAX_ARCHIVOS: usize = 50_000;
 
 fn es_respaldo(nombre: &str) -> bool {
-    nombre == "REX_original" || nombre.ends_with("_original_REX") || nombre.ends_with(".tmp")
+    nombre == "REX_original" || nombre == "REX_empacado" || nombre.ends_with("_original_REX") || nombre.ends_with(".tmp")
 }
 
 /// Carpetas que cambian solas al jugar (partidas, registros, caché): no se vigilan.
