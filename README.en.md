@@ -19,8 +19,8 @@
 **REX** is a free, open-source app for **Windows** (also Linux, Mac, Android and iPhone) that **translates your games**, **edits your save files** and brings **cheats and tweaks for each game engine**. All in one window, with animated backgrounds, a profile for every player and an interface anyone can use.
 
 <div align="center">
-<img src=".github/assets/promo.gif" alt="REX video" width="88%">
-<br><sub>🎬 <a href=".github/assets/rex_promo.mp4">Watch the full video with sound</a></sub>
+<a href="https://cristianalexiszabala-code.github.io/REX/"><img src="docs/img/app_inicio.webp" alt="REX home screen" width="92%"></a>
+<br><sub>The games in the screenshots are examples. 🎬 <a href=".github/assets/rex_promo.mp4">Intro video</a></sub>
 </div>
 
 ## ✨ Features
@@ -33,8 +33,10 @@
 | 📚 **Your library** | All your games in one place, with covers, "Continue playing" and translation progress. **Imports your Steam, GOG and Epic games** and recognizes each one. |
 | 🎮 **Consoles** | Play console games with emulators REX installs for you (libretro cores, RPCS3 and more). |
 | 📱 **On your phone and TV** | The Android app controls REX from the couch, streams your PC games to your phone (Moonlight) and translates there with the same translator as the PC. |
+| 🧩 **Mods** | Add them, sort them, turn them off and go back to the original game any time. |
+| 🎁 **Patches to share** | Save your translation with your name as `.exe` or `.rexparche`. Whoever gets it does not need REX. |
 | 🚀 **Game mode** | Frees memory and closes what you choose while you play, with a mini monitor over the game. |
-| 🎨 **Your style** | Animated backgrounds, three styles (Neon, Pop, Soft), pixel mascots and 140+ settings. |
+| 🎨 **Your style** | Animated backgrounds, three styles (Neon, Pop, Soft), 24 mascots that walk around the window and 150+ settings. |
 | 👥 **A profile per person** | Name, background, welcome voice, stats and achievements for each player. |
 
 ## 🆕 What's new in v0.41
@@ -51,7 +53,8 @@
 - **Phone:** with the gamepad over Moonlight you can go back to touching the screen and choose your buttons. The screen also rotates by itself when you play.
 - **Fixed:** updating an emulator keeps its saves and settings.
 
-## What's new in v0.40
+<details>
+<summary><b>What's new in v0.40</b></summary>
 
 - **Mascot house:** every mascot has its own home, plus 8 new mascots, boxes you earn by using REX, missions and 36 achievements.
 - **Mods for every game:** add them, sort them, switch them off and go back to the original whenever you like.
@@ -62,18 +65,22 @@
 - **Android games on your PC** with automatic keys and mouse.
 - **Phone:** Kirikiri visual novels and AliceSoft games, and more engines translated on the phone itself.
 
+</details>
+
 All versions on [Releases](https://github.com/cristianalexiszabala-code/REX/releases).
 
 ## 📸 Screenshots
 
+<table>
+<tr><td width="50%" align="center"><img src="docs/img/app_juegos.webp" alt="Your library"><br><sub>Your library</sub></td><td width="50%" align="center"><img src="docs/img/app_juego.webp" alt="A page for each game"><br><sub>A page for each game</sub></td></tr>
+<tr><td width="50%" align="center"><img src="docs/img/app_traducir.webp" alt="Translate"><br><sub>Translate</sub></td><td width="50%" align="center"><img src="docs/img/app_casita.webp" alt="The pet house"><br><sub>The pet house</sub></td></tr>
+</table>
+
 <div align="center">
-<img src=".github/assets/inicio.png" alt="Home" width="90%">
-<br><br>
-<img src=".github/assets/bienvenida.gif" alt="Animated welcome" width="44%">
-&nbsp;
-<img src=".github/assets/ajustes.png" alt="Settings" width="44%">
-<br><br>
-<img src=".github/assets/fondos.png" alt="Animated backgrounds" width="90%">
+<img src="docs/img/movil.webp" alt="REX on the phone" width="30%">
+&nbsp;&nbsp;
+<img src=".github/assets/fondos.png" alt="Animated backgrounds" width="60%">
+<br><sub>The phone app and some of the animated backgrounds.</sub>
 </div>
 
 ## 📥 Download
@@ -103,6 +110,9 @@ All free. REX tells you and installs them only when you pick the feature that ne
 
 Sunshine and Moonlight are other people's open source projects: REX only downloads them from their official sites and sets them up for you.
 
+> [!NOTE]
+> Windows shows a warning when installing because the installer is not digitally signed yet. Click **More info** and then **Run anyway**. The download page lists the SHA-256 hash of every file.
+
 > [!IMPORTANT]
 > REX cheats and editors are for **single-player, offline games** only. Don't use them in online games.
 
@@ -111,7 +121,7 @@ Sunshine and Moonlight are other people's open source projects: REX only downloa
 - [x] New animated interface (Tauri: Rust + web)
 - [x] Profiles, voice welcome, backgrounds and mascots
 - [x] Installer in 5 languages
-- [ ] Faster offline translator
+- [x] Faster offline translator
 - [ ] Live mod menu with <kbd>Insert</kbd>
 - [x] In-game monitor and game mode
 - [x] Android, Android TV and iPhone app

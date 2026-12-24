@@ -1,0 +1,241 @@
+<!doctype html>
+<!-- Manual de REX · Copyright (C) 2026 CAZU · GPL-3.0-or-later -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Manual de REX</title>
+<meta name="description" content="Cómo usar REX paso a paso: agregar juegos, traducirlos, cambiar partidas, poner mods y jugar en el celular.">
+<meta name="theme-color" content="#0b0618">
+<link rel="icon" href="img/favicon.svg">
+<style>
+:root{--a:#b796ff;--m:#ffd84d;--t:#f3eeff;--s:#b9adcf;--f:#0b0618;--p:#171026;--l:#2f2445}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:84px;color-scheme:dark}
+body{margin:0;background:var(--f);color:var(--t);font:17px/1.6 "Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif}
+a{color:var(--a)} a:focus-visible,summary:focus-visible{outline:3px solid var(--m);outline-offset:3px;border-radius:6px}
+header{position:sticky;top:0;z-index:5;background:var(--f);border-bottom:1px solid var(--l)}
+header div{max-width:1180px;margin:auto;padding:0 22px;height:64px;display:flex;align-items:center;gap:10px}
+header a{color:inherit;text-decoration:none;font-weight:700} header a:first-child{display:flex;align-items:center;gap:10px}
+header img{width:32px;height:32px} header a:last-child{margin-left:auto;color:var(--a)}
+.hoja{max-width:1180px;margin:auto;padding:0 22px;display:grid;grid-template-columns:240px minmax(0,1fr);gap:52px}
+nav{position:sticky;top:64px;align-self:start;max-height:calc(100vh - 64px);overflow:auto;padding:34px 0;font-size:15px}
+nav ol{list-style:none;margin:0;padding:0} nav a{display:block;padding:7px 12px;border-radius:8px;color:var(--s);text-decoration:none}
+nav a:hover,nav a.ya{color:var(--t);background:var(--p)} nav a.ya{font-weight:600}
+nav summary{display:none}
+main{padding:40px 0 80px;max-width:820px}
+h1{font-size:clamp(34px,5vw,50px);line-height:1.1;margin:0 0 14px;letter-spacing:-.02em;text-wrap:balance}
+.lead{font-size:19px;color:var(--s);max-width:60ch;margin:0} .lead+p{color:var(--s);font-size:15px}
+section{padding-top:52px} h2{font-size:30px;line-height:1.2;margin:0 0 16px;letter-spacing:-.01em;text-wrap:balance}
+h3{font-size:20px;margin:34px 0 10px} p,ul,main ol,dl{max-width:66ch}
+main ol{list-style:none;counter-reset:n;padding:0;margin:18px 0}
+main ol>li{counter-increment:n;position:relative;padding:2px 0 12px 44px}
+main ol>li::before{content:counter(n);position:absolute;left:0;top:1px;width:28px;height:28px;border-radius:50%;background:var(--m);color:#1a1030;font-weight:800;font-size:15px;line-height:28px;text-align:center}
+ul li{margin-bottom:6px}
+figure{margin:22px 0} figure a{display:block;width:fit-content;max-width:100%} figure img{display:block;max-width:100%;height:auto;border-radius:12px;border:1px solid var(--l)}
+figcaption{color:var(--s);font-size:15px;margin-top:8px}
+figure.cel img{width:270px;border-radius:20px}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+.lado{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:28px;align-items:start} .lado.cel{grid-template-columns:270px minmax(0,1fr)}
+.lado>div>:first-child{margin-top:22px}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 20px;margin:16px 0} dt{font-weight:700} dd{margin:0;color:var(--s)}
+table{border-collapse:collapse;margin:16px 0;font-size:16px} th,td{text-align:left;vertical-align:top;padding:9px 18px 9px 0;border-bottom:1px solid var(--l)} th{color:var(--s);font-weight:600;font-size:14px}
+kbd{font:600 14px/1 ui-monospace,Consolas,monospace;background:var(--p);border:1px solid #4a3a6b;border-bottom-width:3px;border-radius:6px;padding:3px 7px;white-space:nowrap}
+.nota,.ojo{background:var(--p);border-radius:12px;padding:14px 18px} .ojo{background:#33220c}
+footer{border-top:1px solid var(--l);margin-top:60px;padding-top:20px;color:var(--s);font-size:15px}
+dialog{border:0;padding:0;background:none;max-width:96vw;max-height:94vh;overflow:auto} dialog::backdrop{background:rgba(5,2,12,.9)} dialog img{display:block;max-width:none;width:min(1400px,96vw);border-radius:10px;cursor:zoom-out} dialog img.cel{width:auto;height:92vh}
+@media(max-width:900px){.hoja{display:block} nav{position:static;max-height:none;padding:18px 0 0} nav summary{display:block;padding:12px 16px;background:var(--p);border-radius:10px;font-weight:600;cursor:pointer} nav ol{padding-top:8px} nav a{padding:10px 16px} main{padding-top:28px} dialog img:not(.cel){width:1000px}}
+@media(max-width:640px){.dos,.lado,.lado.cel{display:block} figure.cel a{margin:auto} section{padding-top:42px} h2{font-size:26px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{:root{--a:#4b2aa8;--t:#111;--s:#444;--f:#fff;--p:#f2eefb;--l:#ccc} header,nav,dialog{display:none!important} .hoja{display:block} figure,li,tr{break-inside:avoid} h2,h3{break-after:avoid} .ojo{background:#fdf0d8} body{font-size:11pt} figure img{max-height:11cm;width:auto!important}}
+</style>
+</head>
+<body>
+<header><div><a href="index.html"><img src="img/icono.png" alt="">REX</a><a href="index.html">Descargar</a></div></header>
+<div class="hoja">
+<nav aria-label="Temas del manual"><details open><summary>Temas</summary><ol><li><a href="#empezar">Instalar y abrir REX</a></li><li><a href="#pantalla">Conoce la pantalla</a></li><li><a href="#juegos">Agregar tus juegos</a></li><li><a href="#pagina">La página de cada juego</a></li><li><a href="#traducir">Traducir un juego</a></li><li><a href="#trucos">Trucos y partidas</a></li><li><a href="#mods">Poner mods</a></li><li><a href="#celular">Conectar tu celular</a></li><li><a href="#jugar-celular">Jugar en el celular</a></li><li><a href="#consolas">Consolas y juegos de Android en el PC</a></li><li><a href="#rendimiento">Que tus juegos vayan mejor</a></li><li><a href="#sala">La Sala y la Casita</a></li><li><a href="#ajustes">Ajustes y atajos</a></li><li><a href="#ayuda">Si algo sale mal</a></li></ol></details></nav>
+<main>
+<h1>Manual de REX</h1>
+<p class="lead">Lo que necesitas para empezar, paso a paso y con imágenes.</p>
+<p>Hecho con la versión 0.41. Los números amarillos de cada imagen son los mismos de la lista. Toca una imagen para verla más grande. Los juegos que salen son inventados.</p>
+<section id="empezar"><h2>Instalar y abrir REX</h2><p>REX es gratis. Funciona en Windows 10 y 11, y también hay versión para Linux, Mac, Android y iPhone.</p>
+<ol>
+<li>Entra a la <a href="index.html">página de REX</a> y pulsa el botón de descargar. En Windows baja un archivo que termina en <b>x64-setup.exe</b>.</li>
+<li>Abre el archivo y sigue el instalador. No necesitas instalar nada más antes.</li>
+<li>Si Windows dice «Windows protegió su PC», pulsa <b>Más información</b> y luego <b>Ejecutar de todas formas</b>. Sale porque REX aún no tiene firma digital. Descárgalo siempre desde la página de REX.</li>
+</ol>
+<h3>La primera vez</h3>
+<div class="dos"><figure class="pc"><a href="manual/idioma.webp" title="Ver más grande"><img src="manual/idioma.webp" width="640" height="490" loading="lazy" alt="Pantalla para elegir el idioma de REX"></a><figcaption>Elige tu idioma.</figcaption></figure><figure class="pc"><a href="manual/nombre.webp" title="Ver más grande"><img src="manual/nombre.webp" width="640" height="480" loading="lazy" alt="Pantalla donde escribes tu nombre"></a><figcaption>Escribe tu nombre o tu apodo.</figcaption></figure></div>
+<p>Después REX te hace unas preguntas cortas, como de dónde eres y si quieres que te salude con voz. Al final sale un tutorial de un minuto. Puedes saltarlo y verlo después.</p></section>
+<section id="pantalla"><h2>Conoce la pantalla</h2><figure class="pc"><a href="manual/inicio.webp" title="Ver más grande"><img src="manual/inicio.webp" width="1280" height="800" loading="lazy" alt="Pantalla de Inicio de REX con el menú a la izquierda"></a></figure>
+<p>El menú de la izquierda te lleva a todo:</p>
+<dl>
+<dt>Inicio</dt><dd>El último juego que abriste y los recientes.</dd>
+<dt>Juegos</dt><dd>Tu biblioteca. Aquí empieza casi todo.</dd>
+<dt>Consolas</dt><dd>Juegos de consola y de Android en tu PC.</dd>
+<dt>Celular</dt><dd>Conecta tu teléfono con el PC.</dd>
+<dt>Mi PC</dt><dd>Cuánto usa tu PC y cómo hacer que rinda más.</dd>
+<dt>Sala y Casita</dt><dd>Ruleta para elegir juego, retos y la casa de tu mascota.</dd>
+<dt>Actividad</dt><dd>Lo que REX cambió, con su botón para deshacer.</dd>
+<dt>Ajustes</dt><dd>Idioma, colores, fondo, mascota y lo demás.</dd>
+</dl>
+<p class="nota">¿No encuentras algo? Pulsa <kbd>Ctrl</kbd> + <kbd>K</kbd>, escribe lo que buscas y pulsa <kbd>Enter</kbd>.</p></section>
+<section id="juegos"><h2>Agregar tus juegos</h2><p>Entra en <b>Juegos</b> y pulsa <b>＋ Agregar juegos</b>. Tienes tres formas:</p>
+<figure class="pc"><a href="manual/agregar.webp" title="Ver más grande"><img src="manual/agregar.webp" width="640" height="410" loading="lazy" alt="Menú Agregar juegos con sus opciones"></a></figure>
+<ol>
+<li><b>Elegir la carpeta de un juego.</b> Busca la carpeta donde está el juego, la que tiene su .exe.</li>
+<li><b>Buscar en una carpeta.</b> Si guardas todos tus juegos en un mismo sitio, REX los encuentra solo.</li>
+<li><b>Traer de Steam, GOG, Epic y Rockstar.</b> Agrega los que ya tienes instalados.</li>
+</ol>
+<p>REX reconoce con qué está hecho cada juego. No mueve ni cambia ningún archivo al agregarlo.</p>
+<figure class="pc"><a href="manual/juegos.webp" title="Ver más grande"><img src="manual/juegos.webp" width="1280" height="800" loading="lazy" alt="Biblioteca con las portadas de los juegos"></a></figure>
+<ol>
+<li>Agrega más juegos cuando quieras.</li>
+<li>Busca por nombre o por motor.</li>
+<li>Toca una portada para abrir la página de ese juego.</li>
+</ol></section>
+<section id="pagina"><h2>La página de cada juego</h2><figure class="pc"><a href="manual/juego.webp" title="Ver más grande"><img src="manual/juego.webp" width="1040" height="560" loading="lazy" alt="Página de un juego con sus pestañas"></a></figure>
+<ol>
+<li><b>Jugar</b> abre el juego y cuenta cuánto tiempo juegas.</li>
+<li>Las <b>pestañas</b> tienen lo que puedes hacer con él: traducirlo, cambiar partidas, poner mods o mejorar su rendimiento.</li>
+<li><b>Preparar este juego</b> es lo más fácil si estás empezando.</li>
+</ol>
+<h3>Preparar este juego</h3>
+<p>REX mira el juego y te propone una copia de tu partida, un menú de trucos, un modo de rendimiento y la traducción.</p>
+<figure class="pc"><a href="manual/preparar.webp" title="Ver más grande"><img src="manual/preparar.webp" width="1040" height="510" loading="lazy" alt="Propuestas de REX para preparar un juego"></a></figure>
+<p>Apaga lo que no quieras y pulsa <b>Aceptar y preparar</b>. Hasta que aceptes, no cambia nada.</p></section>
+<section id="traducir"><h2>Traducir un juego</h2><p>Abre el juego, entra en la pestaña <b>Traducir</b> y sigue los pasos de arriba. REX siempre te dice cuál sigue.</p>
+<h3>1. Elige cómo traducir</h3>
+<div class="lado"><figure class="pc"><a href="manual/como.webp" title="Ver más grande"><img src="manual/como.webp" width="400" height="460" loading="lazy" alt="Las tres formas de traducir y los idiomas"></a></figure>
+<div><p>El número 1 de la imagen son las tres formas:</p>
+<table><thead><tr><th>Forma</th><th>Lo bueno</th><th>Lo que pide</th></tr></thead><tbody>
+<tr><td><b>En tu PC</b></td><td>Gratis, privado y natural.</td><td>El programa gratis <a href="https://ollama.com">Ollama</a>. Va más rápido con una buena gráfica.</td></tr>
+<tr><td><b>En la nube</b></td><td>Rápido y natural.</td><td>Internet y casi siempre una clave. REX te da el enlace para conseguirla.</td></tr>
+<tr><td><b>Sin IA</b></td><td>Lo más rápido. No pide nada.</td><td>La primera vez baja de 30 a 60 MB. Suena menos natural.</td></tr>
+</tbody></table>
+<p>¿No sabes cuál? Empieza con <b>Sin IA</b>. Si quieres mejor calidad, prueba las otras.</p>
+<p>En 2 y 3 eliges de qué idioma a cuál.</p></div></div>
+<h3>2. Prueba y traduce</h3>
+<figure class="pc"><a href="manual/traducir.webp" title="Ver más grande"><img src="manual/traducir.webp" width="1040" height="460" loading="lazy" alt="Botones Traducir y Probar con el comienzo"></a></figure>
+<ol>
+<li>Aquí ves en qué paso vas y el botón que sigue.</li>
+<li><b>Probar con el comienzo</b> traduce solo los primeros 200 textos, para ver si te gusta. Si te gusta, pulsa <b>Traducir</b>.</li>
+</ol>
+<figure class="pc"><a href="manual/progreso.webp" title="Ver más grande"><img src="manual/progreso.webp" width="640" height="520" loading="lazy" alt="Avance de la traducción con cada frase"></a><figcaption>Ves cada frase mientras se traduce. Puedes pausar y seguir otro día: lo hecho queda guardado.</figcaption></figure>
+<h3>3. Ponla en el juego</h3>
+<figure class="pc"><a href="manual/aplicar.webp" title="Ver más grande"><img src="manual/aplicar.webp" width="1040" height="430" loading="lazy" alt="Botón Aplicar al juego"></a></figure>
+<p>Cierra el juego y pulsa <b>Aplicar al juego</b>. REX guarda antes una copia de los archivos originales. Si no te gusta, pulsa <b>Deshacer</b> en esta misma pestaña.</p>
+<p class="nota"><b>Juegos hechos con Unity:</b> REX te pide permiso para poner dos programas libres dentro del juego. Con REX abierto, los textos se traducen mientras juegas.</p>
+<h3>Compartir tu traducción</h3>
+<figure class="pc"><a href="manual/compartir.webp" title="Ver más grande"><img src="manual/compartir.webp" width="600" height="185" loading="lazy" alt="Botones Crear parche y Abrir un parche"></a></figure>
+<p>Más abajo está <b>Crear parche</b>. Guarda tu traducción con tu nombre en un archivo para otras personas. Si eliges <b>.exe</b>, no necesitan tener REX. Para poner uno que te pasaron, usa <b>Abrir un parche</b>.</p></section>
+<section id="trucos"><h2>Trucos y partidas</h2><p>Cambia el dinero, los objetos o los niveles de una partida guardada. Primero <b>guarda la partida y cierra el juego</b>.</p>
+<figure class="pc"><a href="manual/trucos.webp" title="Ver más grande"><img src="manual/trucos.webp" width="1040" height="710" loading="lazy" alt="Editor de partidas con el dinero y los objetos"></a></figure>
+<ol>
+<li>Elige la partida.</li>
+<li>Escribe el número que quieras. Arriba hay más pestañas: personajes, relaciones y otras, según el juego.</li>
+<li>Pulsa <b>Guardar cambios</b>. REX hace una copia antes.</li>
+</ol>
+<p>¿Algo quedó mal? Pulsa <b>Deshacer último</b>.</p>
+<h3>Trucos mientras juegas</h3>
+<p>En muchos juegos REX puede poner un menú de trucos. Se activa en esta pestaña o con «Preparar este juego». Dentro del juego, pulsa <kbd>Insert</kbd> para verlo.</p>
+<p class="ojo">Usa los trucos solo en juegos de un jugador y sin conexión. En juegos en línea te pueden bloquear la cuenta.</p></section>
+<section id="mods"><h2>Poner mods</h2><figure class="pc"><a href="manual/mods.webp" title="Ver más grande"><img src="manual/mods.webp" width="1040" height="680" loading="lazy" alt="Lista de mods de un juego"></a></figure>
+<ol>
+<li>Baja un mod de su página y pulsa <b>Agregar mod</b>. Sirve tal como viene: .zip, .7z, .rar, un archivo o una carpeta. También puedes soltarlo encima.</li>
+<li><b>Jugar con mods</b> los apaga todos de una vez. El juego queda como el original.</li>
+</ol>
+<p>Cada mod tiene su propio interruptor. Si dos cambian lo mismo, normalmente gana el que está más arriba. Las flechas los suben o bajan.</p></section>
+<section id="celular"><h2>Conectar tu celular</h2><p>Con el celular puedes llevarte tus juegos y partidas, usar los trucos del PC o jugar en la pantalla del teléfono lo que corre en el PC.</p>
+<h3>1. Instala REX en el teléfono</h3>
+<ol>
+<li>En el Android, entra a la <a href="index.html">página de REX</a> y baja <b>REX-android.apk</b>.</li>
+<li>Ábrelo. Si Android pregunta, permite instalar aplicaciones de esa fuente.</li>
+</ol>
+<h3>2. Muestra el código en el PC</h3>
+<p>En REX del PC entra en <b>Celular</b> y pulsa <b>Encender</b>.</p>
+<figure class="pc"><a href="manual/celular.webp" title="Ver más grande"><img src="manual/celular.webp" width="1040" height="740" loading="lazy" alt="Sección Celular con el código QR y el PIN"></a></figure>
+<ol><li>Código QR para escanear.</li><li>PIN de 6 números, por si prefieres escribirlo. Cambia cada 5 minutos.</li></ol>
+<h3>3. Conecta desde el teléfono</h3>
+<div class="lado cel"><figure class="cel"><a href="manual/m_conectar.webp" title="Ver más grande"><img src="manual/m_conectar.webp" width="390" height="800" loading="lazy" alt="Pantalla para conectar el teléfono con el PC"></a></figure>
+<div><p>En la app toca <b>Conectar con mi PC</b>. Lo más fácil es el número 2:</p>
+<ol><li>Busca tu PC en el Wi-Fi.</li><li><b>Escanea el código QR</b> del PC.</li><li>O escribe el PIN.</li></ol>
+<p>Solo se hace una vez por teléfono.</p>
+<p class="nota">El teléfono y el PC tienen que estar en <b>el mismo Wi-Fi</b>, el de tu casa. No uses la red de invitados ni un Wi-Fi público.</p>
+<p>Si tu versión dice «Ajustes › Teléfono», es la sección <b>Celular</b> del menú del PC.</p></div></div></section>
+<section id="jugar-celular"><h2>Jugar en el celular</h2><h3>Llevar un juego o tus partidas al teléfono</h3>
+<div class="lado cel"><figure class="cel"><a href="manual/m_menu.webp" title="Ver más grande"><img src="manual/m_menu.webp" width="390" height="800" loading="lazy" alt="Opciones de un juego del PC en el celular"></a></figure>
+<div><p>Con el PC conectado, entra en <b>Juegos</b> y toca un juego:</p>
+<ol><li><b>Jugar aquí</b>: el PC corre el juego y te manda la imagen.</li><li><b>Pasar juego o partidas al teléfono</b>: lo copia para jugar sin el PC.</li></ol>
+<p>También puedes hacerlo desde el PC, con el botón <b>Enviar al celular</b> de la página del juego.</p>
+<p>En un juego unido con el del PC, REX revisa las partidas al empezar y al terminar. Si el PC está encendido, sigues donde ibas. Si avanzaste en los dos lados, te pregunta cuál conservar.</p></div></div>
+<h3>Jugar sin el PC</h3>
+<div class="lado cel"><figure class="cel"><a href="manual/m_telefono.webp" title="Ver más grande"><img src="manual/m_telefono.webp" width="390" height="800" loading="lazy" alt="Pestaña Teléfono con los juegos guardados"></a></figure>
+<div><ol><li><b>Agregar juego</b>: elige el juego que descargaste, en .zip, .7z o .exe.</li><li>Toca ▶ para jugar. Si tocas el nombre, salen más opciones: traducirlo ahí mismo, trucos y velocidad.</li></ol>
+<p>Funcionan los RPG Maker, Ren'Py, TyranoBuilder y juegos HTML, y también novelas KiriKiri y juegos de AliceSoft. La primera vez la app puede bajar una pieza extra.</p></div></div>
+<h3>Jugar lo que corre en el PC</h3>
+<div class="lado cel"><figure class="cel"><a href="manual/m_jugar.webp" title="Ver más grande"><img src="manual/m_jugar.webp" width="390" height="800" loading="lazy" alt="Pestaña Jugar del celular"></a></figure>
+<div><p>Sirve para casi cualquier juego, también los pesados. La primera vez REX te guía:</p>
+<ol><li>Toca <b>Jugar aquí</b>.</li><li>Acepta en el PC. REX instala <b>Sunshine</b>, un programa libre que envía la imagen.</li><li>Instala <b>Moonlight</b> en el teléfono. Es la app que la recibe, y es gratis.</li><li>Moonlight te muestra 4 números. Escríbelos <b>en el PC</b>, sin salir de Moonlight.</li></ol>
+<p>Si algo falla, toca <b>Comprobar</b>: REX revisa la conexión y te dice qué arreglar.</p></div></div></section>
+<section id="consolas"><h2>Consolas y juegos de Android en el PC</h2><figure class="pc"><a href="manual/consolas.webp" title="Ver más grande"><img src="manual/consolas.webp" width="1040" height="740" loading="lazy" alt="Sección Consolas"></a></figure>
+<p>Busca tu consola y pulsa <b>Bajar</b> o <b>Instalar</b>. Cuando esté lista, pulsa <b>Jugar…</b> y elige tu juego.</p>
+<p>REX no trae juegos ni BIOS: usas los tuyos. Las consolas que piden BIOS lo dicen en su tarjeta.</p>
+<h3>Teclas en las consolas que van dentro de REX</h3>
+<table><tbody>
+<tr><td>Moverte</td><td>Flechas</td></tr><tr><td>Botones</td><td><kbd>Z</kbd> <kbd>X</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>Q</kbd> <kbd>W</kbd></td></tr>
+<tr><td>Start</td><td><kbd>Enter</kbd></td></tr><tr><td>Guardar y cargar</td><td><kbd>F5</kbd> y <kbd>F9</kbd></td></tr><tr><td>Ir más rápido</td><td><kbd>Espacio</kbd></td></tr><tr><td>Salir</td><td><kbd>Esc</kbd></td></tr>
+</tbody></table>
+<p>También puedes conectar mandos, hasta cuatro jugadores.</p>
+<h3>Juegos de Android</h3>
+<p>Arriba está <b>Juegos de Android</b>. Agrega un .apk o mándalo desde el celular. Para abrirlo, el PC necesita un emulador de Android. REX te muestra cuáles hay. No son de REX y algunos traen publicidad.</p></section>
+<section id="rendimiento"><h2>Que tus juegos vayan mejor</h2><figure class="pc"><a href="manual/mipc.webp" title="Ver más grande"><img src="manual/mipc.webp" width="1040" height="560" loading="lazy" alt="Sección Mi PC con el uso de cada parte"></a></figure>
+<p>En <b>Mi PC</b> ves cuánto usa tu equipo. Más abajo están el puntaje de tu PC, los FPS aproximados de tus juegos y <b>Optimizar para mi PC</b>.</p>
+<h3>Un modo para cada juego</h3>
+<p>En la página del juego, pestaña <b>Rendimiento</b>, elige uno:</p>
+<figure class="pc"><a href="manual/rendimiento.webp" title="Ver más grande"><img src="manual/rendimiento.webp" width="1040" height="570" loading="lazy" alt="Modos de rendimiento de un juego"></a></figure>
+<p>Empieza con <b>Equilibrado</b>. Si el juego va lento, sube a <b>Máximo</b>. <b>Extremo</b> y <b>Potencia máxima</b> piden permiso de administrador y pueden cerrar otras apps, así que guarda antes tu trabajo. Todo vuelve a como estaba al cerrar el juego.</p></section>
+<section id="sala"><h2>La Sala y la Casita</h2><div class="dos"><figure class="pc"><a href="manual/sala.webp" title="Ver más grande"><img src="manual/sala.webp" width="1040" height="740" loading="lazy" alt="Sección Sala"></a><figcaption><b>Sala.</b> Una ruleta elige qué jugar. También hay retos, un torneo de portadas y juegos cortos.</figcaption></figure><figure class="pc"><a href="manual/casita.webp" title="Ver más grande"><img src="manual/casita.webp" width="1040" height="740" loading="lazy" alt="Sección Casita"></a><figcaption><b>Casita.</b> La casa de tu mascota. Juega, traduce y cumple misiones para ganar cajas con mascotas y muebles.</figcaption></figure></div>
+<p>¿La mascota te distrae? Se cambia o se apaga en <b>Ajustes › Perfil, voz y mascota</b>.</p></section>
+<section id="ajustes"><h2>Ajustes y atajos</h2><figure class="pc"><a href="manual/ajustes.webp" title="Ver más grande"><img src="manual/ajustes.webp" width="1040" height="500" loading="lazy" alt="Pantalla de Ajustes"></a></figure>
+<p>Todo se guarda solo. Lo que más se cambia: <b>Idioma</b>, <b>Estilo</b> (colores), <b>Fondo</b> y <b>Perfil, voz y mascota</b>. En <b>Todos los ajustes</b> están los demás, con buscador.</p>
+<p>Si REX va lento, baja la calidad del fondo en <b>Ajustes › Fondo</b>.</p>
+<table><thead><tr><th>Tecla</th><th>Qué hace</th></tr></thead><tbody>
+<tr><td><kbd>Ctrl</kbd> + <kbd>K</kbd></td><td>Buscar cualquier cosa en REX</td></tr>
+<tr><td><kbd>Ctrl</kbd> + <kbd>,</kbd></td><td>Todos los ajustes</td></tr>
+<tr><td><kbd>Ctrl</kbd> + <kbd>1</kbd> a <kbd>9</kbd></td><td>Ir a una sección del menú</td></tr>
+<tr><td><kbd>Insert</kbd></td><td>Menú de trucos dentro del juego</td></tr></tbody></table></section>
+<section id="ayuda"><h2>Si algo sale mal</h2><h3>Quiero volver atrás</h3>
+<p>Entra en <b>Actividad › Cambios</b>. Ahí está lo que REX cambió, con su botón <b>Deshacer</b>.</p>
+<h3>El juego no abre</h3>
+<p>En la página del juego entra en <b>Herramientas</b> y pulsa <b>Revisar</b> en «¿Por qué no abre?». REX busca qué le falta y no cambia nada.</p>
+<figure class="pc"><a href="manual/herramientas.webp" title="Ver más grande"><img src="manual/herramientas.webp" width="1040" height="500" loading="lazy" alt="Pestaña Herramientas de un juego"></a></figure>
+<h3>El juego perdió la traducción</h3>
+<p>Pasa cuando el juego se actualiza. Abre su página y pulsa <b>Volver a poner la traducción</b>. No hay que traducir otra vez.</p>
+<h3>El celular no encuentra el PC</h3>
+<ul><li>Revisa que los dos estén en el mismo Wi-Fi y que REX esté abierto en el PC.</li>
+<li>En REX del PC, entra en <b>Celular</b> y mira que esté encendido.</li>
+<li>Si sale <b>Permitir en el Firewall</b>, púlsalo.</li>
+<li>En Windows, el Wi-Fi debe estar como red <b>Privada</b>: Configuración › Red e Internet › Wi-Fi.</li></ul>
+<h3>Quiero pedir ayuda</h3>
+<p>Entra en <b>Ajustes › Todos los ajustes</b> y busca <b>Algo no funciona</b>. REX arma un informe sin tu nombre ni tus claves. Lo ves antes y no se envía solo. Después cuenta qué pasó en la <a href="https://github.com/cristianalexiszabala-code/REX/issues">página de ayuda de REX</a>.</p>
+<h3>Quiero quitar REX</h3>
+<p>Ve a <b>Configuración de Windows › Aplicaciones</b>, busca REX y pulsa <b>Desinstalar</b>. Tus juegos se quedan.</p></section>
+<footer>Manual de REX · <a href="index.html">Volver a la página de REX</a></footer>
+</main>
+</div>
+<dialog id="ver" aria-label="Imagen ampliada"><img alt=""></dialog>
+<script>
+(() => {
+  const d = document.getElementById("ver"), i = d.firstElementChild, t = document.querySelector("nav details");
+  if (innerWidth <= 900) t.open = false;
+  document.querySelectorAll("figure a").forEach(a => a.onclick = e => { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); const o = a.firstElementChild; i.src = a.href; i.alt = o.alt; i.className = o.closest(".cel figure, figure.cel") ? "cel" : ""; d.showModal(); });
+  d.onclick = () => d.close();
+  t.onclick = e => { if (e.target.closest("a") && innerWidth <= 900) t.open = false; };
+  const en = new Map([...document.querySelectorAll("nav a")].map(a => [a.hash.slice(1), a]));
+  const o = new IntersectionObserver(l => l.forEach(x => { if (x.isIntersecting) { en.forEach(a => { a.classList.remove("ya"); a.removeAttribute("aria-current"); }); const a = en.get(x.target.id); a.classList.add("ya"); a.setAttribute("aria-current", "true"); } }), { rootMargin: "-20% 0px -70% 0px" });
+  document.querySelectorAll("main section").forEach(s => o.observe(s));
+})();
+</script>
+</body>
+</html>
