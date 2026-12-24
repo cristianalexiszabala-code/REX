@@ -1,6 +1,7 @@
 // REX Consola — CAZU — GPL-3.0-or-later
 // Reproductor de consolas en Rust: carga un núcleo libretro (.dll/.so) y una ROM del usuario.
 // Uso: rex-consola <nucleo> <rom> [--sistema DIR] [--guardados DIR]
+// Ratón: lápiz de la Nintendo DS.
 // Teclas: flechas, Z=B X=A A=Y S=X Q=L W=R Enter=Start RShift=Select,
 //         F5 guardar estado, F9 cargar estado, Espacio (mantener) = rápido, Esc = salir.
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -8,7 +9,7 @@
 mod nucleo;
 mod sonido;
 
-use minifb::{Key, KeyRepeat, Scale, ScaleMode, Window, WindowOptions};
+use minifb::{Key, KeyRepeat, MouseButton, MouseMode, Scale, ScaleMode, Window, WindowOptions};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -41,9 +42,17 @@ fn correr() -> Result<(), String> {
     let mut n = nucleo::Nucleo::cargar(&PathBuf::from(&args[1]), &sistema, &guardados)?;
     let av = n.abrir_juego(&rom)?;
     let nombre = rom.file_stem().and_then(|s| s.to_str()).unwrap_or("juego").to_string();
-    let srm = guardados.join(format!("{nombre}.srm"));
-    let estado = guardados.join(format!("{nombre}.state"));
-    n.cargar_sram(&srm);
+    // Con la extensión: «Tetris.nes» y «Tetris.gb» no comparten partida. La primera vez se
+    // aprovecha la partida guardada con el nombre de antes (sin extensión).
+    let ext = rom.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let elegir = |fin: &str| {
+        let (p, viejo) = (guardados.join(format!("{nombre}.{ext}.{fin}")), guardados.join(format!("{nombre}.{fin}")));
+        let leer = if p.exists() { p.clone() } else { viejo };
+        (p, leer)
+    };
+    let (srm, srm_leer) = elegir("srm");
+    let (estado, _) = elegir("state");
+    n.cargar_sram(&srm_leer);
 
     // Prueba sin ventana: REX_CONSOLA_PRUEBA=<cuadros> corre el juego y guarda una captura .ppm.
     if let Some(cuadros) = std::env::var("REX_CONSOLA_PRUEBA").ok().and_then(|v| v.parse::<u32>().ok()) {
@@ -68,14 +77,19 @@ fn correr() -> Result<(), String> {
     let mut mandos = gilrs::Gilrs::new().ok();
 
     let (w, h) = (av.geometry.base_width.max(1) as usize, av.geometry.base_height.max(1) as usize);
+    // Lo más grande que quepa en 1280×720: con aumento fijo, las dos pantallas de la DS se salían.
+    let aumento = (1280.0 / w as f64).min(720.0 / h as f64).max(1.0);
     let mut ventana = Window::new(
         &format!("REX Consola — {nombre} ({})", n.nombre),
-        w, h,
-        WindowOptions { resize: true, scale: if w > 400 { Scale::X2 } else { Scale::X4 }, scale_mode: ScaleMode::AspectRatioStretch, ..Default::default() },
+        (w as f64 * aumento) as usize, (h as f64 * aumento) as usize,
+        WindowOptions { resize: true, scale: Scale::X1, scale_mode: ScaleMode::AspectRatioStretch, ..Default::default() },
     ).map_err(|e| e.to_string())?;
 
     let cuadro = Duration::from_secs_f64(1.0 / av.timing.fps.clamp(10.0, 240.0));
     let mut siguiente = Instant::now();
+    let mut imagen = (w, h);
+    let mut ultimo_guardado = Instant::now();
+    let mut fallo = Ok(());
     while ventana.is_open() && !ventana.is_key_down(Key::Escape) {
         // Entrada: teclado = jugador 1; cada mando conectado = un jugador (hasta 4), en el orden
         // en que se conectaron. Se puede enchufar o quitar un mando con el juego abierto.
@@ -85,16 +99,26 @@ fn correr() -> Result<(), String> {
             for (i, (_, m)) in g.gamepads().take(4).enumerate() { b[i] |= mando(&m); }
         }
         for (p, x) in b.into_iter().enumerate() { nucleo::poner_botones(p, x); }
+        // Ratón = lápiz de la Nintendo DS (clic izquierdo = tocar).
+        let raton = ventana.get_mouse_pos(MouseMode::Pass).and_then(|(x, y)| punto(x, y, ventana.get_size(), imagen));
+        nucleo::poner_puntero(raton, ventana.get_mouse_down(MouseButton::Left));
         if ventana.is_key_pressed(Key::F5, KeyRepeat::No) { n.guardar_estado(&estado); }
-        if ventana.is_key_pressed(Key::F9, KeyRepeat::No) { n.cargar_estado(&estado); }
+        if ventana.is_key_pressed(Key::F9, KeyRepeat::No) { n.cargar_estado(&elegir("state").1); }
         let rapido = ventana.is_key_down(Key::Space);
 
         n.correr_cuadro();
         if let Some(a) = &audio { a.empujar(&nucleo::sacar_sonido(), rapido); } else { nucleo::sacar_sonido(); }
         if let Some((buf, fw, fh)) = nucleo::cuadro() {
-            ventana.update_with_buffer(&buf, fw, fh).map_err(|e| e.to_string())?;
+            imagen = (fw, fh);
+            // Si la ventana falla se sale por abajo, para no perder la partida.
+            if let Err(e) = ventana.update_with_buffer(&buf, fw, fh) { fallo = Err(e.to_string()); break; }
         } else {
             ventana.update();
+        }
+        // La partida del cartucho se guarda sola si cambió: si se va la luz no se pierde todo.
+        if ultimo_guardado.elapsed().as_secs() >= 5 {
+            ultimo_guardado = Instant::now();
+            n.guardar_sram(&srm);
         }
         // Ritmo: el sonido marca el paso; si no hay sonido, el reloj.
         if !rapido && audio.as_ref().is_none_or(|a| !a.lleno()) {
@@ -107,7 +131,29 @@ fn correr() -> Result<(), String> {
         }
     }
     n.guardar_sram(&srm);
-    Ok(())
+    fallo
+}
+
+/// Punto de la ventana → coordenadas libretro (-32767..32767) dentro de la imagen, que se ve
+/// centrada y sin deformar. None si está en los bordes negros.
+fn punto(x: f32, y: f32, ventana: (usize, usize), imagen: (usize, usize)) -> Option<(i16, i16)> {
+    let (vw, vh, w, h) = (ventana.0 as f32, ventana.1 as f32, imagen.0 as f32, imagen.1 as f32);
+    let e = (vw / w).min(vh / h);
+    let (px, py) = ((x - (vw - w * e) / 2.0) / (w * e), (y - (vh - h * e) / 2.0) / (h * e));
+    let a = |v: f32| ((v * 2.0 - 1.0) * 32767.0) as i16;
+    ((0.0..=1.0).contains(&px) && (0.0..=1.0).contains(&py)).then(|| (a(px), a(py)))
+}
+
+#[cfg(test)]
+mod pruebas {
+    #[test]
+    fn el_raton_cae_en_la_imagen() {
+        // Dos pantallas de DS (256×384) en una ventana ancha: la imagen ocupa 480×720 en el centro.
+        let v = (1280, 720);
+        assert_eq!(super::punto(640.0, 360.0, v, (256, 384)), Some((0, 0)));
+        assert_eq!(super::punto(880.0, 720.0, v, (256, 384)), Some((32767, 32767)));
+        assert_eq!(super::punto(100.0, 360.0, v, (256, 384)), None);
+    }
 }
 
 // Bits = ids libretro del joypad (B=0 Y=1 SELECT=2 START=3 ARRIBA=4 ABAJO=5 IZQ=6 DER=7 A=8 X=9 L=10 R=11 L2=12 R2=13 L3=14 R3=15).

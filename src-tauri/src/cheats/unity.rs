@@ -875,7 +875,7 @@ pub fn poner_prefs(j: &Juego, lista: &[Value]) -> Result<(), String> {
     Ok(())
 }
 
-fn deshacer_prefs(j: &Juego) -> Result<String, String> {
+pub fn deshacer_prefs(j: &Juego) -> Result<String, String> {
     let dir = j.dir_copias_prefs().ok_or("No hay copias")?;
     let c = rpgmaker::ultima_copia(&dir, PREFS).ok_or("No hay copias de los PlayerPrefs")?;
     let lista: Vec<Value> = serde_json::from_slice(&fs::read(&c).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
@@ -886,17 +886,20 @@ fn deshacer_prefs(j: &Juego) -> Result<String, String> {
 
 /// Pone delante una pestaña «⭐ Lo más común» con dinero, vida, nivel… en palabras sencillas,
 /// para no tener que buscar entre cientos de números. Son los mismos datos (misma clave).
-fn con_comunes(mut secciones: Vec<Seccion>) -> Vec<Seccion> {
-    let comunes: Vec<Campo> = secciones
+pub(super) fn con_comunes(mut secciones: Vec<Seccion>) -> Vec<Seccion> {
+    let mut comunes: Vec<(usize, Campo)> = secciones
         .iter()
         .flat_map(|s| &s.campos)
+        // En RPG Maker (facil.rs), objetos, habilidades e interruptores ya tienen su sección.
+        .filter(|c| !["obj:", "hab:", "int:"].iter().any(|k| c.clave.starts_with(k)))
         .filter_map(|c| {
             let ultimo = c.nombre.rsplit(" › ").next().unwrap_or(&c.nombre);
             let (icono, sencillo) = crate::memoria::paquetes::categoria(ultimo)?;
-            Some(Campo { nombre: format!("{icono} {sencillo} · {}", c.nombre), ..c.clone() })
+            Some((crate::memoria::paquetes::orden(icono), Campo { nombre: format!("{icono} {sencillo} · {}", c.nombre), ..c.clone() }))
         })
-        .take(80)
         .collect();
+    comunes.sort_by_key(|c| c.0); // dinero y vida primero, aunque haya cientos de otros
+    let comunes: Vec<Campo> = comunes.into_iter().take(80).map(|c| c.1).collect();
     if !comunes.is_empty() && secciones.iter().map(|s| s.campos.len()).sum::<usize>() > comunes.len() {
         secciones.insert(
             0,
@@ -969,23 +972,9 @@ pub fn guardar(j: &Juego, archivo: &str, cambios: &HashMap<String, f64>) -> Resu
     let dir = p.parent().ok_or("Ruta no válida")?;
     let copia = rpgmaker::copia(dir, &p)?;
     let tmp = p.with_extension("rextmp");
-    fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+    super::escribir_tmp(&tmp, &bytes)?;
     super::reemplazar(&tmp, &p)?;
     Ok((hecho, copia, Some(p)))
-}
-
-/// Vuelve a poner la copia más reciente. Devuelve el mensaje y (archivo, copia actual) para el historial.
-pub fn deshacer(j: &Juego, archivo: &str) -> Result<String, String> {
-    if archivo == PREFS {
-        return deshacer_prefs(j);
-    }
-    let p = ruta(j, archivo)?;
-    let dir = p.parent().ok_or("Ruta no válida")?;
-    let nombre = p.file_name().ok_or("Ruta no válida")?.to_string_lossy().to_string();
-    let c = rpgmaker::ultima_copia(dir, &nombre).ok_or("No hay copias de este guardado")?;
-    fs::copy(&c, &p).map_err(|e| e.to_string())?;
-    fs::remove_file(&c).map_err(|e| e.to_string())?;
-    Ok("El guardado volvió a como estaba antes del último cambio.".into())
 }
 
 // ───────── registro de Windows ─────────
@@ -1147,7 +1136,8 @@ mod pruebas {
         assert_eq!(h.len(), 1);
         assert!(copia.exists());
         assert!(fs::read_to_string(base.join("Juego/Saves/sub/slot1.json")).unwrap().contains("99"));
-        deshacer(&j, "jg/sub/slot1.json").unwrap();
+        super::super::volver_a_copia(&copia, &base.join("Juego/Saves/sub/slot1.json")).unwrap();
+        assert!(!copia.exists());
         assert!(fs::read_to_string(base.join("Juego/Saves/sub/slot1.json")).unwrap().contains(":5"));
         let _ = fs::remove_dir_all(&base);
     }

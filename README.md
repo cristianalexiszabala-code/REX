@@ -38,7 +38,29 @@
 | 👥 **Un perfil por persona** | Cada jugador tiene su nombre, su fondo, su voz de bienvenida, sus estadísticas y sus logros. |
 | 🌍 **En tu idioma** | La app viene en español e inglés, y el instalador te deja elegir el idioma desde el primer paso. |
 
-## 🆕 Novedades de la v0.41
+## 🆕 Novedades de la v0.43
+
+- **Trucos más fáciles:** en los juegos Unity buscas por nombre (dinero, vida, nivel…) y puedes cambiar la partida guardada sin cerrar el juego.
+- **Menú de trucos a tu gusto:** tecla, tamaño, posición, opacidad, pausa y favoritos.
+- **Cofre de partidas:** si borras un juego sin querer, REX te devuelve tu progreso al reinstalarlo.
+- **Dinero de GTA V:** solo en modo historia. Función nueva y todavía sin probar con partidas reales.
+- **Instalador nuevo en 5 idiomas:** al desinstalar pregunta primero y conserva tus partidas.
+- **En el celular:** ajustes de idioma, letra, vibración, batería y botones, con mascota y la opción «Igual que en el PC».
+- **Arreglo:** la lista del menú de trucos ya no sale en blanco en algunos juegos Ren'Py.
+
+## Novedades de la v0.42
+
+- **Fondos nítidos:** se dibujan a la resolución real de tu pantalla, con fotos más grandes de Cangrejo y Júpiter.
+- **Ver solo el fondo:** pulsa F9 y la interfaz se esconde. Vuelves con F9 o Esc.
+- **Fondo en el escritorio de Windows:** un programa aparte y ligero lo mantiene aunque cierres REX. Tú eliges cómo se ve y por cuánto tiempo.
+- **Tus partidas van contigo:** la bienvenida e Inicio explican cómo pasarlas del PC al celular y al revés.
+- **Partidas y trucos:** el nivel que pones en RPG Maker se queda, y REX avisa antes de perder cambios.
+- **Consolas:** la Nintendo DS se toca con el ratón y las partidas se guardan solas.
+- **Plan de energía:** al cerrar un juego, el PC vuelve de verdad al tuyo.
+- **Juegos del celular:** tienes 90 segundos para aceptarlos en el PC, en vez de 20.
+- **Muchos arreglos** en la Sala, Mods, Herramientas, Mi PC, el diseño Suave y la app del celular.
+
+## Novedades de la v0.41
 
 - **Traductor sin IA más rápido:** en Windows, hasta 10 veces más frases por segundo que en la v0.40.
 - **Con IA en la nube:** REX manda varios pedidos a la vez y baja el ritmo solo si el servicio lo pide.

@@ -36,7 +36,7 @@
     mods: "M10 4h4v3a2 2 0 1 0 4 0h3v5h-3a2 2 0 1 0 0 4h3v5H4v-5h2a2 2 0 1 0 0-4H4V7h6z",
     rendimiento: "M13 2L4 14h7l-1 8 9-12h-7z", celular: "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2", historial: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2",
   };
-  const MODO = { normal: "Normal", equilibrado: "Equilibrado", maximo: "Máximo", extremo: "Extremo" };
+  const MODO = { normal: "Normal", equilibrado: "Equilibrado", maximo: "Máximo", extremo: "Extremo", potencia: "Potencia máxima" };
   function resumen() {
     const j = juego(), c = $("#cjResumen"); if (!j || !c) return;
     window.RexPreparar?.pintar(j);
@@ -117,6 +117,8 @@
 
   /* ---------- ajustes: una sección a la vez ---------- */
   let seccion = 0;
+  // Deja lista la sección de Ajustes que tiene esa tarjeta; se ve al entrar en la página.
+  function verAjuste(t) { const i = $$("#pag-ajustes > .tarjeta").filter(x => x.querySelector("h2")).indexOf(t); if (i >= 0) { seccion = i; secciones(); } }
   function secciones() {
     const pag = $("#pag-ajustes"), ts = [...pag.children].filter(x => x.matches(".tarjeta") && x.querySelector("h2"));
     let c = $("#ajSecc"); if (!c) { c = document.createElement("div"); c.id = "ajSecc"; c.className = "cj-pest"; ts[0].before(c); }
@@ -151,6 +153,6 @@
   new MutationObserver(() => { if (!trCorriendo) h.hidden = true; }).observe($("#btnIniciar"), { attributes: true });
 
   document.addEventListener("click", e => { const m = $("#bibMas"); if (m.open && !e.target.closest("#bibMas > summary")) m.open = false; });
-  window.RexLateral = { destino, alCambiar, abierto: abiertoJuego, modo, pestana, abrirPestana };
+  window.RexLateral = { destino, alCambiar, abierto: abiertoJuego, modo, pestana, abrirPestana, verAjuste };
   pintarPestanas();
 })();

@@ -22,6 +22,14 @@ fn j<T: Serialize>(x: T) -> Result<Value, String> {
 
 /* ---------- límites del teléfono (revisión v6) ---------- */
 
+/// Cómo se ve REX en el PC, para que el celular pueda copiarlo. Lo manda la interfaz al cambiar.
+static ASPECTO: Mutex<Value> = Mutex::new(Value::Null);
+
+#[tauri::command]
+pub fn movil_aspecto(idioma: String, acento: String, fondo: String, mascota: String) {
+    *ASPECTO.lock().unwrap_or_else(|e| e.into_inner()) = json!({ "idioma": idioma, "acento": acento, "fondo": fondo, "mascota": mascota });
+}
+
 /// Carpetas de los juegos de la biblioteca (ya resueltas). Se ignoran carpetas demasiado
 /// generales (una unidad entera o C:\Users) para que nadie "agregue" medio disco.
 fn raices_biblioteca(app: &AppHandle) -> Vec<(String, String, std::path::PathBuf)> {
@@ -118,6 +126,15 @@ async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String
         "mando_abrir" => {
             let ip = v["__ip"].as_str().and_then(|s| s.parse().ok()).ok_or("Sin IP")?;
             crate::mando::abrir(ip, &v)
+        }
+        // «Igual que en el PC»: idioma, color, fondo y mascota.
+        "aspecto_pc" => Ok(ASPECTO.lock().unwrap_or_else(|e| e.into_inner()).clone()),
+        "ui_traducir" => {
+            let textos: Vec<String> = a(&v, "textos")?;
+            if textos.len() > 60 || textos.iter().any(|t| t.len() > 1600) {
+                return Err("Demasiado texto de una vez".into());
+            }
+            j(crate::traduccion::ui_traducir(textos, a(&v, "destino")?).await?)
         }
         "mando_cerrar" => Ok(crate::mando::cerrar()),
         "biblioteca_editar" if matches!(v["acelerador"].as_str(), Some("extremo" | "potencia")) => {
@@ -217,7 +234,7 @@ async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String
         "traduccion_cancelar" => j(traduccion::traduccion_cancelar(app.state())),
 
         "modmenu_estado" => j(modmenu::modmenu_estado(a(&v, "carpeta")?)),
-        "monitor_visible" => j(monitor::monitor_visible(app.clone(), a(&v, "si")?)),
+        "monitor_visible" => j(monitor::visible_telefono(&app, a(&v, "si")?)),
         "streaming_estado" => j(streaming::estado().await),
         "streaming_revisar" => Ok(revisar_streaming().await),
         // Solo abren una ventana en el PC: allí el usuario decide y Windows pide sus permisos.
@@ -269,6 +286,7 @@ fn reenviar(app: &AppHandle, p: &Arc<Puente>) {
         "traduccion-progreso",
         "mem-avance",
         "mem-cerrado",
+        "juego-abierto",
         "juego-cerrado",
     ] {
         let p = p.clone();
@@ -605,6 +623,11 @@ const MOVIL: &[(&str, &[u8])] = &[
     ("rex-movil-diseno.css", include_bytes!("../movil/rex-movil-diseno.css")),
     ("rex-movil-diseno.js", include_bytes!("../movil/rex-movil-diseno.js")),
     ("rex-fondos.js", include_bytes!("../movil/rex-fondos.js")),
+    // Ajustes, idiomas y mascota del celular. Las dos últimas son copias de ui/modulos (lo comprueba una prueba).
+    ("rex-movil-ajustes.js", include_bytes!("../movil/rex-movil-ajustes.js")),
+    ("rex-movil-idiomas.js", include_bytes!("../movil/rex-movil-idiomas.js")),
+    ("rex-idioma.js", include_bytes!("../movil/rex-idioma.js")),
+    ("rex-mascota.js", include_bytes!("../movil/rex-mascota.js")),
     ("fondos/agujero.jpg", include_bytes!("../movil/fondos/agujero.jpg")),
     ("fondos/aurora.jpg", include_bytes!("../movil/fondos/aurora.jpg")),
     ("fondos/galaxia.jpg", include_bytes!("../movil/fondos/galaxia.jpg")),
@@ -634,7 +657,22 @@ fn carpeta_movil(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
 
 #[cfg(test)]
 mod pruebas_ip {
-    use super::rango_ip;
+    use super::{rango_ip, MOVIL};
+
+    /// La web del celular está en dos carpetas y comparte dos módulos con la app del PC: si se
+    /// cambia uno y no los otros, el celular se queda con la versión vieja sin que nadie lo note.
+    #[test]
+    fn las_copias_del_celular_son_iguales() {
+        let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        // Git en Windows puede cambiar los finales de línea.
+        let leer = |p: &str| std::fs::read(raiz.join(p)).unwrap_or_default().into_iter().filter(|b| *b != b'\r').collect::<Vec<u8>>();
+        for (n, _) in MOVIL {
+            assert!(leer(&format!("src-tauri/movil/{n}")) == leer(&format!("android/movil/{n}")), "distinto: movil/{n}");
+        }
+        for n in ["rex-idioma.js", "rex-mascota.js"] {
+            assert!(leer(&format!("ui/modulos/{n}")) == leer(&format!("android/movil/{n}")), "distinto: ui/modulos/{n}");
+        }
+    }
     #[test]
     fn wifi_antes_que_adaptadores_virtuales() {
         let wifi = rango_ip("Wi-Fi", false, "192.168.0.15".parse().unwrap());

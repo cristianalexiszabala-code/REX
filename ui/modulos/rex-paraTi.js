@@ -15,7 +15,7 @@
   const css = document.createElement("style");
   css.textContent = `
 .rpt-ins{display:block;width:max-content;margin-bottom:5px;font-size:11px;font-weight:700;padding:3px 8px;border-radius:99px;background:rgba(0,0,0,.62);color:#fff}
-.juego[data-progreso=terminado] .rpt-ins{background:var(--ok,#34d399);color:#04210f}
+.juego[data-progreso=terminado] .rpt-ins{background:var(--ok,#34d399);color:#04210f}[data-theme=suave] .juego[data-progreso=terminado] .rpt-ins{color:#fff}
 .rpt-estado{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.rpt-estado button,.rpt-filtro button{cursor:pointer;font:inherit;font-size:12px;padding:5px 11px;background:var(--panel-solid,#1d1530)}.rpt-estado .on,.rpt-filtro .on{background:var(--accent,#9b6dff);color:var(--on-accent,#fff)}
 .rpt-filtro{margin:8px 0 14px}
 .rpt{display:grid;gap:18px;margin-top:18px}.rpt h3{margin:0 0 10px;font-size:15px}

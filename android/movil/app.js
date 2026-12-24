@@ -94,7 +94,14 @@ function mostrarConectar() {
   else ($("#campoDir").hidden ? $("#pin") : $("#dir")).focus();
 }
 
+let emparejando = false;
 async function emparejar() {
+  // El PIN sirve una sola vez: el sexto número ya conecta solo, y tocar además «Conectar» lo echaba a perder.
+  if (emparejando) return;
+  emparejando = true;
+  try { await emparejarUna(); } finally { emparejando = false; }
+}
+async function emparejarUna() {
   const m = $("#msgConectar"); m.className = "msg"; m.textContent = "Conectando…";
   try {
     const b = !EN_APK && location.port == PUERTO ? location.origin : base($("#dir").value);
@@ -144,7 +151,7 @@ async function buscarPC() {
       lista.innerHTML = pcs.map(p => `<button class="b ancho" data-base="${esc(p.base)}">💻 ${esc(p.pc)} <small>${esc(p.base.replace("http://", ""))}</small></button>`).join("");
     } else {
       m.className = "msg mal";
-      m.textContent = `No encontré REX en tu Wi-Fi (tu teléfono es ${r.mi_ip}). Revisa: 1) en el PC, REX abierto y Ajustes › Teléfono encendido; 2) el PC y el teléfono en el mismo Wi-Fi, no en la red de invitados; 3) en Windows, la red del PC debe ser «Privada» (Configuración › Red e Internet › Wi-Fi › Tipo de perfil de red); si es «Pública», Windows bloquea al teléfono; 4) si tu router tiene "aislamiento de clientes" o "AP isolation", apágalo. También puedes escribir la dirección que sale en el PC.`;
+      m.textContent = `No encontré REX en tu Wi-Fi (tu teléfono es ${r.mi_ip}). Revisa: 1) en el PC, REX abierto y Celular encendido; 2) el PC y el teléfono en el mismo Wi-Fi, no en la red de invitados; 3) en Windows, la red del PC debe ser «Privada» (Configuración › Red e Internet › Wi-Fi › Tipo de perfil de red); si es «Pública», Windows bloquea al teléfono; 4) si tu router tiene "aislamiento de clientes" o "AP isolation", apágalo. También puedes escribir la dirección que sale en el PC.`;
     }
   } catch (e) { m.className = "msg mal"; m.textContent = "No pude buscar: " + e; }
   finally { b.disabled = false; }
@@ -277,7 +284,7 @@ async function probarConexion() {
   }
   const ms = tiempos.length ? Math.round(tiempos.reduce((a, b) => a + b) / tiempos.length) : 0;
   html += fila(!!hola, hola ? `El PC «${esc(hola.pc)}» responde (REX ${esc(hola.version || "?")})` : "El PC responde",
-    "En el PC: REX abierto y Ajustes › Teléfono encendido. Mismo Wi-Fi (no la red de invitados).");
+    "En el PC: REX abierto y Celular encendido. Mismo Wi-Fi (no la red de invitados).");
   if (hola) html += fila(ms < 150, `Velocidad: ${ms} ms`, "El Wi-Fi está lento: acércate al router o usa la red de 5 GHz.");
   let llave = false; try { await pedir("/api/boleto", {}, { tiempo: 4000 }); llave = true; } catch {}
   if (hola) html += fila(llave, "El PC reconoce este teléfono", "Vuelve a emparejar con el PIN.");
@@ -291,7 +298,10 @@ async function probarConexion() {
 }
 $("#pcNombre").addEventListener("click", () => window.REX_VER ? window.REX_VER.comprobar() : probarConexion());
 function conectarEventos() {
-  fuente.onopen = () => { reintento = 1000; fallos = 0; estadoPC(true); };
+  fuente.onopen = () => {
+    reintento = 1000; fallos = 0; estadoPC(true); window.REX_AL_CONECTAR?.();
+    monVisto = null; monitor(!document.hidden && $(".vista.activa")?.dataset.vista === "jugar"); // si REX del PC se reinició, no sabe que miramos
+  };
   fuente.onerror = () => {
     estadoPC(false); cerrarEventos(); fallo(); reintentar();
   };
@@ -301,8 +311,8 @@ function conectarEventos() {
   en("rex://monitor", pintarMonitor);
   en("mem-avance", a => progresoMem(a.total ? a.hechos / a.total : 0));
   en("mem-cerrado", () => { aviso("El juego se cerró"); estadoMem(); });
-  en("juego-cerrado", () => { cargarJuegos(); estadoMem(); });
-  en("juego-abierto", () => estadoMem());
+  en("juego-cerrado", () => { $("#ahoraNombre").textContent = "Ningún juego abierto"; cargarJuegos(); estadoMem(); });
+  en("juego-abierto", d => { if (d?.nombre) $("#ahoraNombre").textContent = d.nombre; estadoMem(); });
   en("pc-ofrece-juego", j => window.REX_ENLACE?.ofrecido(j));
   en("moonlight-resultado", r => { if (esperaML) esperaML(r); else aviso(r.texto, !r.ok); esperaML = null; });
 }
@@ -450,7 +460,7 @@ async function necesidades() {
   const ml = !!s?.telefonos?.length || localStorage.getItem("rex.tengo.moonlight") === "1";
   return [
     { id: "rex", ok: EN_APK ? true : null, t: "App REX en este teléfono", d: EN_APK ? "Ya la tienes." : EN_IOS ? "Opcional: en iPhone ya puedes usar esta página (Compartir › Agregar a inicio). La app de iPhone (.ipa en Releases, se instala con Sideloadly) suma juegos sin el PC." : "Opcional: el APK de REX (página de REX en GitHub, Releases) funciona también sin el PC.", b: EN_APK ? "" : "Descargar", url: RELEASES },
-    { id: "pc", ok: !!PC?.llave, t: "REX en tu PC, conectado", d: "Abre REX en el PC › Ajustes › Teléfono › Encender, y escanea el QR o escribe el PIN.", b: PC?.llave ? "" : "Conectar", acc: () => mostrarConectar() },
+    { id: "pc", ok: !!PC?.llave, t: "REX en tu PC, conectado", d: "Abre REX en el PC › Celular › Encender, y escanea el QR o escribe el PIN.", b: PC?.llave ? "" : "Conectar", acc: () => mostrarConectar() },
     { id: "sun", ok: !!s?.cuenta, t: "Sunshine en el PC", d: s?.cuenta ? "Listo." : (s?.mensaje ? s.mensaje + " " : "") + "REX lo instala: toca «Preparar» y acepta en la pantalla del PC.", b: s?.cuenta || !PC?.llave ? "" : "Preparar", acc: () => window.REX_VER.jugar() },
     { id: "ml", ok: ml, t: "Moonlight en el teléfono o la tele", d: EN_IOS ? "Para ver y jugar en vivo los juegos del PC. Está en la App Store." : "Para ver y jugar en vivo los juegos del PC. Está en Google Play, también para Android TV.", b: ml ? "" : "Instalar", acc: abrirMoonlight, ya: !ml },
     { id: "ollama", ok: null, t: "Ollama en el PC (opcional)", d: "Solo si quieres traducir en el teléfono gratis con la IA de tu PC. Se baja de ollama.com.", b: "" },
@@ -567,13 +577,13 @@ const editar = (c, a) => gJ.local ? TAURI.core.invoke("trucos_" + c, { id: gJ.id
 async function abrirPartidas(j) {
   gJ = j; $("#gJuego").textContent = j.nombre; $("#gEditor").innerHTML = ""; $("#gPie").hidden = true;
   try {
-    const l = await editar("listar");
+    const l = await editar("listar"); if (gJ !== j) return;
     gTipo = l.tipo;
     const s = $("#gPartidas"); s.hidden = !l.guardados.length;
     s.innerHTML = l.guardados.map(g => `<option value="${esc(g.archivo)}">${esc(g.titulo || g.archivo)} · ${new Date(g.fecha * 1000).toLocaleString("es")}</option>`).join("");
     if (!l.guardados.length) $("#gEditor").innerHTML = '<p class="ayuda">Este juego no tiene partidas guardadas.</p>';
     else leerPartida(s.value);
-  } catch (e) { $("#gEditor").innerHTML = `<p class="msg mal">${esc(e)}</p>`; }
+  } catch (e) { if (gJ === j) $("#gEditor").innerHTML = `<p class="msg mal">${esc(e)}</p>`; }
 }
 $("#gPartidas").onchange = e => leerPartida(e.target.value);
 
@@ -585,15 +595,16 @@ const campoHTML = (clave, nombre, valor, min, max, entero) => {
 };
 
 async function leerPartida(archivo) {
-  gArchivo = archivo; $("#gEditor").innerHTML = '<p class="ayuda">Leyendo…</p>';
+  const j = gJ; gArchivo = archivo; $("#gPie").hidden = true; $("#gEditor").innerHTML = '<p class="ayuda">Leyendo…</p>';
+  const otra = () => gJ !== j || gArchivo !== archivo; // ya se eligió otro juego u otra partida
   try {
     if (gTipo === "ficha") {
-      const f = await editar("ficha", { archivo });
+      const f = await editar("ficha", { archivo }); if (otra()) return;
       gOrig = f;
       $("#gEditor").innerHTML = f.secciones.map(s => `<div class="tarjeta"><small>${esc(s.titulo)}</small>${s.explica ? `<p class="ayuda">${esc(s.explica)}</p>` : ""}
         ${s.campos.map(c => campoHTML(c.clave, c.nombre, c.valor, c.min, c.max, c.entero)).join("")}</div>`).join("");
     } else {
-      const e = await editar("leer", { archivo });
+      const e = await editar("leer", { archivo }); if (otra()) return;
       gOrig = e;
       const rel = new Set(e.relaciones);
       $("#gEditor").innerHTML =
@@ -606,7 +617,7 @@ async function leerPartida(archivo) {
         `<div class="tarjeta"><small>Objetos</small>${e.objetos.filter(o => o.nombre).slice(0, 200).map(o => campoHTML(`o:${o.tipo}:${o.id}`, o.nombre, o.cantidad, 0, 99, true)).join("")}</div>`;
     }
     $("#gPie").hidden = false;
-  } catch (e) { $("#gEditor").innerHTML = `<p class="msg mal">${esc(e)}</p>`; }
+  } catch (e) { if (!otra()) $("#gEditor").innerHTML = `<p class="msg mal">${esc(e)}</p>`; }
 }
 
 // número ⇄ deslizador, y marca de "cambiado"
@@ -619,6 +630,9 @@ $("#gEditor").addEventListener("input", e => {
 $("#gGuardar").onclick = async () => {
   const cambiados = $$("#gEditor .campo.cambiado").map(c => [c.dataset.k, +c.querySelector("input").value]);
   if (!cambiados.length) return aviso("No cambiaste nada");
+  // Una casilla vacía se guardaba como 0.
+  const vacia = $$("#gEditor .campo.cambiado").find(c => c.querySelector("input").value.trim() === "");
+  if (vacia) { vacia.querySelector("input").focus(); return aviso(`Escribe un número en «${vacia.querySelector("span").textContent}»`, true); }
   try {
     let r;
     if (gTipo === "ficha") r = await editar("ficha_guardar", { archivo: gArchivo, cambios: Object.fromEntries(cambiados) });
@@ -651,11 +665,14 @@ function pintarTraduccion(p) {
   const min = p.segundos_restantes != null ? ` · faltan ~${Math.ceil(p.segundos_restantes / 60)} min` : "";
   $("#tDetalle").textContent = `${p.hechas.toLocaleString("es")} de ${p.total.toLocaleString("es")} frases${min}${p.fallidas ? ` · ${p.fallidas} fallidas` : ""}. ${p.mensaje || ""}`;
   $("#tPausa").disabled = $("#tCancelar").disabled = !!p.terminado;
+  if (p.terminado && tPausa) { tPausa = false; $("#tPausa").textContent = "⏸ Pausar"; }
   if (p.muestras?.length) $("#tMuestras").innerHTML = p.muestras.slice(-5).map(([o, t]) => `<div class="res" style="grid-template-columns:1fr"><code>${esc(o)}</code><span>${esc(t)}</span></div>`).join("");
 }
 let tPausa = false;
-$("#tPausa").onclick = () => { tPausa = !tPausa; invoke("traduccion_pausar", { pausa: tPausa }); $("#tPausa").textContent = tPausa ? "▶ Seguir" : "⏸ Pausar"; };
-$("#tCancelar").onclick = async () => { if (await confirm("¿Cancelar la traducción?")) invoke("traduccion_cancelar"); };
+$("#tPausa").onclick = async () => {
+  try { await invoke("traduccion_pausar", { pausa: !tPausa }); } catch (e) { return aviso(String(e), true); }
+  tPausa = !tPausa; $("#tPausa").textContent = tPausa ? "▶ Seguir" : "⏸ Pausar"; };
+$("#tCancelar").onclick = async () => { if (await confirm("¿Cancelar la traducción?")) invoke("traduccion_cancelar").catch(e => aviso(String(e), true)); };
 
 /* ---------------- monitor ---------------- */
 // El PC solo mide mientras alguien mira (ahorra CPU en el PC y batería aquí).
@@ -688,9 +705,6 @@ document.addEventListener("keydown", e => {
   }
   if (mejor) { e.preventDefault(); mejor.focus(); mejor.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }); }
 });
-// Botón "atrás" del mando o del teléfono: vuelve a Jugar.
-addEventListener("popstate", () => ir("jugar"));
-
 /* ---------------- inicio ---------------- */
 async function refrescar() { cargarJuegos(); estadoMem(); }
 function entrar() {

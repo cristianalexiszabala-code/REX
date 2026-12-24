@@ -3,7 +3,7 @@
 // Carga después de app.js y usa sus funciones globales (PREF, aplicarPref, tema, jugando…).
 "use strict";
 (async () => {
-  const VERSION = "0.41.0";
+  const VERSION = "0.43.0";
   const NOVEDADES = [
     "Arreglado: al conectar el celular para jugar con Moonlight salía un error en vez de preguntarte",
     "Arreglado: los avisos de «¿Seguro?» (quitar juego, guardar partida, aplicar traducción…) ahora sí esperan tu respuesta",
@@ -55,6 +55,8 @@
     // v0.36: cómo se anima tu imagen (suave, fuego o calma)
     const selAnim = $("#fondoAnim"); if (selAnim) { selAnim.value = PREF.fondoAnim || "suave"; selAnim.onchange = () => { PREF.fondoAnim = selAnim.value; guardarPref(); if (PREF.escena === "propio") fondo.imagen(null, PREF.fondoAnim); }; }
   }
+  // Lo usa rex-fondo-escritorio.js para llevar el fondo de ahora al escritorio de Windows.
+  window.REX_FONDO_DATOS = { fondo: () => fondo, propio: () => leerArchivo("fondo-propio") };
   function elegirFondo(id) {
     PREF.escena = id; guardarPref(); aplicarPref();
     if (!fondo) return;
@@ -187,7 +189,7 @@
 
   /* ---------- Ctrl+K ---------- */
   if (typeof COMANDOS !== "undefined") {
-    COMANDOS.push(["Centro de cuentas", () => app?.abrirCentro()], ["Cambiar de perfil", () => app?.cambiarPerfil()], ["Ver la intro", () => app?.verIntro()]);
+    COMANDOS.push(["Ver solo el fondo", () => window.RexSoloFondo?.entrar()], ["Centro de cuentas", () => app?.abrirCentro()], ["Cambiar de perfil", () => app?.cambiarPerfil()], ["Ver la intro", () => app?.verIntro()]);
     for (const f of window.RexFondos?.lista || []) if (!COMANDOS.some(c => c[0] === "Fondo: " + f.nombre)) COMANDOS.push(["Fondo: " + f.nombre, () => elegirFondo(f.id)]);
   }
 
@@ -268,7 +270,7 @@
     const tMax = +aj("mon.alertaTemp", 90);
     const enF = aj("idioma.temperatura", "c") === "f", grados = c => enF ? (c * 9 / 5 + 32).toFixed(0) + " °F" : c.toFixed(0) + " °C";
     monPoner("temp", t, t == null ? "n/d" : grados(t), s.temperatures.map(x => x.label).join(", ") || "Windows no da este sensor", 105, t > tMax);
-    if (t > tMax && Date.now() - (pintarMonitor.ult || 0) > 300000) { pintarMonitor.ult = Date.now(); aviso(`🌡 Temperatura alta: ${grados(t)} (tu límite es ${grados(tMax)})`, "var(--bad)"); }
+    if (t > tMax && Date.now() - (pintarMonitor.ult || 0) > 300000) { pintarMonitor.ult = Date.now(); aviso(`🌡 Temperatura alta: ${grados(t)} (tu límite es ${grados(tMax)})`, "var(--warn)"); }
     $("#monNucleos").innerHTML = s.cpu_per_core.map((c, i) => `<i title="Hilo ${i + 1}: ${c.toFixed(0)} %" style="--v:${Math.min(100, c).toFixed(0)}%"></i>`).join("");
     const j = s.game;
     $("#monJuego").innerHTML = j ? `🎮 <b>Juego abierto</b> · CPU ${j.cpu_percent.toFixed(0)} % · RAM ${gb(j.ram_bytes)} GB${j.gpu_percent != null ? ` · GPU ${j.gpu_percent.toFixed(0)} %` : ""}`
@@ -312,12 +314,13 @@
   }
   $("#optRevisar").onclick = analizarPC;
   $("#optAplicar").onclick = async () => {
+    $("#optAplicar").disabled = true;
     try { const h = await invoke("pc_optimizar", { acciones: $("#optAplicar").dataset.acc.split(",") }); h.forEach(x => aviso("✓ " + x)); app?.avisar("PC optimizado", { tipo: "ok", detalle: `${h.length} cambio(s)`, dicho: "Listo, dejé tu PC listo para jugar." }); }
     catch (e) { aviso(String(e), "var(--bad)"); }
-    analizarPC();
+    $("#optAplicar").disabled = false; analizarPC();
   };
   // CAZU v0.36: liberar RAM y cerrar las demás apps (modo_juego.rs).
-  $("#optRam").onclick = async () => { try { aviso("✓ " + await invoke("ram_liberar")); } catch (e) { aviso(String(e), "var(--bad)"); } };
+  $("#optRam").onclick = async () => { const b = $("#optRam"); b.disabled = true; try { aviso("✓ " + await invoke("ram_liberar")); } catch (e) { aviso(String(e), "var(--bad)"); } b.disabled = false; };
   $("#optCerrar").onclick = () => window.cerrarOtrasApps?.("¿Cierro estas apps para que tus juegos tengan toda la potencia?");
   $("#optDeshacer").onclick = async () => {
     if (!await confirm("¿Volver los ajustes de Windows a como estaban antes de optimizar?")) return;
@@ -360,6 +363,7 @@
   }
   if (TAURI) TAURI.event.listen("optiscaler-descarga", e => { const d = e.payload, b = $("#rsBarra i"); if (b && d.total) { b.style.width = (100 * d.hechos / d.total).toFixed(0) + "%"; const o = $("#rsOpti"); if (o) o.textContent = d.fase === "bajando" ? `Descargando… ${Math.floor(100 * d.hechos / d.total)} %${RexTiempo.falta("opti", d.hechos, d.total)}` : "Instalando…"; } });
   /* Menú de trucos en vivo (Insert) en la ficha del juego. */
+  const teclaMenu = () => window.RexEscritorio?.tecla("at.modMenu") || "Insert";
   async function pintarMenuVivo(j) {
     const c = $("#detMenuVivo"); if (!c) return;
     if (!TAURI || !j.carpeta) { c.hidden = true; return; }
@@ -368,13 +372,13 @@
       const externo = `<button class="boton sec mini2" id="mvExterno" title="Ventana encima del juego; busca y cambia números en su memoria">🧠 Menú externo por memoria</button>`;
       if (!e.motor) {
         c.hidden = false;
-        c.innerHTML = `<b>🎮 Menú de trucos</b> <small class="ayuda">externo · se muestra y oculta con <kbd>Insert</kbd></small>
+        c.innerHTML = `<b>🎮 Menú de trucos</b> <small class="ayuda">externo · se muestra y oculta con <kbd>${teclaMenu()}</kbd></small>
           <p class="ayuda" style="margin:6px 0">Para ${esc(j.motor || "este juego")} REX usa un menú aparte, encima del juego: buscas un número que ves (dinero, vida) y lo cambias o lo congelas. No toca los archivos del juego. Ponlo en ventana o sin bordes.</p>${externo}`;
         $("#mvExterno").onclick = abrirTrucosMemoria;
         return;
       }
       c.hidden = false;
-      c.innerHTML = `<b>🎮 Menú de trucos en vivo</b> <small class="ayuda">${e.instalado ? "instalado · dentro del juego pulsa <kbd>Insert</kbd>" : "se abre con <kbd>Insert</kbd> dentro del juego"}</small>
+      c.innerHTML = `<b>🎮 Menú de trucos en vivo</b> <small class="ayuda">${e.instalado ? "instalado · dentro del juego pulsa <kbd>${teclaMenu()}</kbd>" : "se abre con <kbd>${teclaMenu()}</kbd> dentro del juego"}</small>
         <p class="ayuda" style="margin:6px 0">${esc(e.explica)}</p>
         <button class="boton ${e.instalado ? "sec" : ""} mini2" id="mvBoton">${e.instalado ? "Quitar menú" : "⚡ Instalar menú"}</button> ${externo}
         ${e.recordar == null ? "" : `<label class="ayuda" style="display:flex;gap:6px;align-items:center;margin-top:6px" title="Velocidad, atravesar paredes y combates: lo que dejes puesto en el menú"><input type="checkbox" id="mvRecordar" ${e.recordar ? "checked" : ""}> 📌 Poner mis cheats solos al jugar</label>`}`;
@@ -385,7 +389,7 @@
       });
       $("#mvBoton").onclick = async () => {
         if (!e.instalado && (!await confirm("¿Instalar el menú de trucos de REX?\n\nREX añadirá su menú como un archivo aparte dentro del juego. Puedes quitarlo con un botón y el juego queda como estaba.") || !await RexDialogo.juegoCerrado(j.carpeta))) return;
-        try { aviso((e.instalado ? "↺ " : "✓ ") + await invoke(e.instalado ? "modmenu_quitar" : "modmenu_instalar", { carpeta: j.carpeta })); if (!e.instalado) aviso("🎮 Listo. Abre el juego y pulsa Insert para abrir el menú de trucos."); }
+        try { aviso((e.instalado ? "↺ " : "✓ ") + await invoke(e.instalado ? "modmenu_quitar" : "modmenu_instalar", { carpeta: j.carpeta })); if (!e.instalado) aviso(`🎮 Listo. Abre el juego y pulsa ${teclaMenu()} para abrir el menú de trucos.`); }
         catch (x) { aviso(String(x), "var(--bad)"); }
         pintarMenuVivo(j);
       };
@@ -567,7 +571,7 @@
   /* Menú de trucos externo por memoria (Unity IL2CPP, Unreal y cualquier juego sin menú propio). */
   async function abrirTrucosMemoria() {
     if (!TAURI) return aviso?.("Solo funciona en la app de REX");
-    try { await invoke("menu_flotante", { mostrar: true }); aviso?.("🎮 Menú de trucos abierto. Con el juego conectado, pulsa Insert para mostrarlo u ocultarlo encima del juego."); } catch (e) { aviso?.("No pude abrir el menú de trucos: " + e); }
+    try { await invoke("menu_flotante", { mostrar: true }); aviso?.(`🎮 Menú de trucos abierto. Elige el juego y pulsa Conectar. ${teclaMenu()} lo muestra u oculta encima del juego.`); } catch (e) { aviso?.("No pude abrir el menú de trucos: " + e); }
   }
   window.abrirTrucosMemoria = abrirTrucosMemoria;
 
@@ -609,7 +613,10 @@
 
   /* ---------- idioma: se pregunta la primera vez ---------- */
   if (window.RexIdioma) {
-    if (RexIdioma.primeraVez()) await RexIdioma.elegir();
+    if (RexIdioma.primeraVez()) {
+      const l = TAURI && await invoke("idioma_instalador").catch(() => null); // ya lo eligió al instalar
+      if (l) RexIdioma.poner(l, true); else await RexIdioma.elegir();
+    }
     const pintarIdiomas = () => { const c = $("#idiomas"); if (!c) return; c.innerHTML = RexIdioma.IDIOMAS.map(([id, n, f]) => `<button class="boton ${id === RexIdioma.actual ? "" : "sec"}" data-l="${id}">${f} ${n}</button>`).join(""); c.querySelectorAll("[data-l]").forEach(b => (b.onclick = () => { RexIdioma.poner(b.dataset.l); pintarIdiomas(); if (b.dataset.l !== "es") aviso("🌐 Traduciendo REX… la primera vez tarda un poco"); })); };
     pintarIdiomas();
   }

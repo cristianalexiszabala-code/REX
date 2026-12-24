@@ -12,7 +12,7 @@
 
   /* ---------- atajos ---------- */
   const combo = e => [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.key.length === 1 ? e.key.toUpperCase() : e.key].filter(Boolean).join("+");
-  const DEF = { "at.paleta": "Ctrl+K", "at.ajustes": "Ctrl+,", "at.perfil": "Ctrl+Shift+P" };
+  const DEF = { "at.paleta": "Ctrl+K", "at.ajustes": "Ctrl+,", "at.perfil": "Ctrl+Shift+P", "at.fondo": "F9", "at.modMenu": "Insert" };
   // ¿Esta tecla es el atajo «k»? (lo usan app.js e integracion.js en vez de la tecla fija)
   const es = (e, k) => combo(e) === (v[k] || DEF[k]);
   addEventListener("keydown", e => {
@@ -170,8 +170,30 @@
     } catch (x) { aviso(String(x), "var(--bad)"); } finally { if (btn) btn.disabled = false; }
   }
 
+  // Menú de trucos de dentro del juego: REX pone al día los juegos que ya lo tienen.
+  let tMenu = 0;
+  function menuJuego(espera) {
+    clearTimeout(tMenu);
+    try { localStorage.setItem("rex.teclaMenu", v["at.modMenu"] || "Insert"); } catch (x) {} // la lee la ventana de trucos
+    if (T) tMenu = setTimeout(async () => {
+      try {
+        const m = await inv("modmenu_ajustes", { tecla: v["at.modMenu"] || "Insert", opacidad: +v["ch.opacidad"] || 95, tamano: +v["ch.tamano"] || 100, posicion: v["ch.posicion"] || "centro", pausar: v["ch.pausa"] !== false, favoritos: v["ch.favoritos"] !== false });
+        if (m && espera) aviso(m, "var(--bad)");
+      } catch (x) { console.warn("modmenu", x); }
+    }, espera);
+  }
+
+  // El celular puede copiar cómo se ve REX aquí («Igual que en el PC», en sus Ajustes).
+  let tAspecto = 0;
+  function aspecto() {
+    clearTimeout(tAspecto);
+    if (T) tAspecto = setTimeout(() => inv("movil_aspecto", { idioma: document.documentElement.lang || "es", acento: document.documentElement.style.getPropertyValue("--rx-acento").trim(), fondo: v["fondo.id"] || "", mascota: v["masc.personaje"] || "" }).catch(x => console.warn("aspecto", x)), 700);
+  }
+
   function cambio(k, val) {
     v[k] = val;
+    if (["idioma.app", "ui.acento", "fondo.id", "masc.personaje"].includes(k) || k[0] === "_") aspecto();
+    if (k === "at.modMenu" || k.startsWith("ch.") || k[0] === "_") menuJuego(600);
     if (k === "av.bandeja") bandeja(val);
     else if (k === "av.inicioWindows") inicio(!!val);
     else if (k === "av.inicioOculto") { if (v["av.inicioWindows"]) inicio(true); }
@@ -184,11 +206,12 @@
   }
   async function iniciar(valores) {
     v = valores || {};
+    menuJuego(0); aspecto();
     if (T) oculto = await inv("arranque_oculto").catch(() => false);
     if (v["av.bandeja"]) bandeja(true); else menu();
     prepararFps();
     // El interruptor muestra lo que de verdad hay en el sistema (pudo cambiarse fuera de REX).
     if (T) try { const real = await inv("inicio_sistema", { activar: null, oculto: null }); if (real !== !!v["av.inicioWindows"]) root.RexAjustes?.v && (root.RexAjustes.v["av.inicioWindows"] = real); } catch (x) {}
   }
-  root.RexEscritorio = { iniciar, cambio, es, combo, fpsPermiso };
+  root.RexEscritorio = { tecla: k => v[k] || DEF[k], iniciar, cambio, es, combo, fpsPermiso };
 })(window);

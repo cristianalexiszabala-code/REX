@@ -102,6 +102,7 @@ fn guardar(s: &Path, v: Version, archivo: &str, c: &Cambios) -> Result<(Vec<Stri
     let p = ruta(s, archivo)?;
     let mut g = rpgmaker::decodificar(&fs::read(&p).map_err(|e| e.to_string())?, v)?;
     let hecho = rpgmaker::aplicar(&mut g, c);
+    rpgmaker::ajustar_exp(&mut g, c, s);
     if hecho.is_empty() {
         return Err("No hay cambios que guardar".into());
     }

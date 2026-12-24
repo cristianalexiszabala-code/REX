@@ -65,6 +65,8 @@ const LS = "rex.mando";
 const J = root.REX_JUEGO || {};
 let cfg = { perfiles: JSON.parse(JSON.stringify(PERFILES_BASE)), porJuego: {}, estilo: "", opacidad: .55, escala: 1, vibrar: true, aclarar: true, esconderFisico: true, zurdo: false };
 try { const g = JSON.parse(localStorage.getItem(LS) || "null"); if (g) cfg = Object.assign(cfg, g, { perfiles: Object.assign({}, cfg.perfiles, g.perfiles || {}) }); } catch (e) {}
+// Lo elegido en Ajustes de la app, una sola vez por cambio (después manda lo que se toque aquí).
+try { const m = JSON.parse(new URLSearchParams(location.search).get("mando") || "null"); if (m && m.sello !== cfg.sello) { Object.assign(cfg, { escala: Math.max(.6, Math.min(1.6, +m.escala || 1)), vibrar: m.vibrar !== false, sello: m.sello }); localStorage.setItem(LS, JSON.stringify(cfg)); } } catch (e) {}
 // El fondo elegido en la app sirve de estilo por defecto.
 if (!cfg.estilo) { try { cfg.estilo = (JSON.parse(localStorage.getItem("rex.movil.diseno") || "{}").fondo) || J.fondo || "neon"; } catch (e) { cfg.estilo = "neon"; } }
 const guardar = () => { try { localStorage.setItem(LS, JSON.stringify(cfg)); } catch (e) {} try { parent !== root && parent.postMessage({ rex: true, id: J.id, op: "mando", cfg }, "*"); } catch (e) {} };

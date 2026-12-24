@@ -1,4 +1,4 @@
-/*! REX Fondos v1.5 · fondos animados WebGL2 para REX (procedurales, nítidos hasta 4K)
+/*! REX Fondos v1.8 · fondos animados WebGL2 para REX (procedurales, nítidos hasta 4K)
  *  Uso: const f = RexFondos.montar(document.body, 'agujero', { calidad: 'auto', fpsMax: 60 });
  *  API: f.cambiar(nombre) · f.calidad('auto'|'baja'|'media'|'alta'|'ultra') · f.fps(n)
  *       f.pausar() · f.reanudar() · f.destruir() · f.info()
@@ -11,8 +11,9 @@ const HEAD = `#version 300 es
 precision highp float;
 uniform vec2 uRes;uniform float uTime;uniform vec2 uMouse;uniform float uBlink;uniform float uQ;
 uniform float uClick;uniform float uPupil;uniform float uActive;uniform vec2 uOff;
-uniform vec4 uAj;uniform vec4 uAj2;uniform vec2 uClickPos;uniform float uFade;uniform vec3 uTinte;
+uniform vec4 uAj;uniform vec4 uAj2;uniform vec4 uFC;uniform float uFw;uniform vec2 uClickPos;uniform float uFade;uniform vec3 uTinte;
 out vec4 fragColor;
+#define rexFC ((gl_FragCoord.xy+uFC.xy)*uFC.zw)
 #define PI 3.14159265
 #define TAU 6.2831853
 float h21(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
@@ -26,7 +27,7 @@ float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
             mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float fbm2(vec2 p,int o){float a=.5,s=0.;mat2 m=mat2(1.6,1.2,-1.2,1.6);for(int i=0;i<6;i++){if(i>=o)break;s+=a*n2(p);p=m*p;a*=.5;}return s;}
 vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
-float grain(){return (h21(gl_FragCoord.xy+fract(uTime*7.13)*97.)-.5)/255.*1.6;}
+float grain(){return (h21(rexFC+fract(uTime*7.13)*97.)-.5)/255.*1.6;}
 vec3 stars2(vec2 p,float px,float th){vec3 c=vec3(0.);
  for(int l=0;l<2;l++){float sc=l==0?28.:64.;vec2 g=p*sc;vec2 id=floor(g);vec2 f=fract(g)-.5;vec2 rn=h22(id+float(l)*13.);
   if(h21(id+7.1*float(l))>th){vec2 o=(rn-.5)*.5;float d=length(f-o)/sc;float sz=min(px*(1.+rn.x),.07/sc);
@@ -37,7 +38,7 @@ vec3 stars2(vec2 p,float px,float th){vec3 c=vec3(0.);
 /* post-proceso común (v1.3): brillo, contraste, saturación, tono, viñeta, grano, luz del cursor y onda del clic */
 vec3 rexHue(vec3 c,float a){const vec3 k=vec3(.57735);float ca=cos(a);return c*ca+cross(k,c)*sin(a)+k*dot(k,c)*(1.-ca);}
 vec4 rexPost(vec3 c){
- vec2 uv=gl_FragCoord.xy/uRes;vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;float ra=uRes.x/uRes.y;
+ vec2 uv=rexFC/uRes;vec2 p=(rexFC-.5*uRes)/uRes.y;float ra=uRes.x/uRes.y;
  vec2 m=uMouse*vec2(.5*ra,.5);
  c+=uTinte*.10*exp(-length(p-m)*3.2)*uActive*uAj2.w;
  vec2 cp=uClickPos*vec2(.5*ra,.5);float r=uClick*.9,d=length(p-cp);
@@ -59,7 +60,7 @@ float strands(float d,float x,float g,float seed,float dens,float decay,float t)
  float wv=(n2(vec2(x*2.2+seed,s*2.5-t*.04))-.5)*.5+.05*sin(x*3.+t*.15+seed);
  float u=s*dens+wv*3.;
  float id=floor(u);float rnd=h21(vec2(id,seed));
- float f=abs(fract(u)-.5);float dw=fwidth(u);
+ float f=abs(fract(u)-.5);float dw=uFw*fwidth(u);
  float w=.05+.09*rnd;
  float line=1.-smoothstep(w-dw,w+dw,f);
  line=mix(line,w*2.,smoothstep(.3,.8,dw));
@@ -71,7 +72,7 @@ float lashes(float d,float x,float xn,float dens,float len,float seed){
  float u=(x-d*(1.1*xn+.15*sin(x*40.)))*dens;
  float id=floor(u);float rnd=h21(vec2(id,seed));
  float L=len*(.5+.8*rnd);
- float f=abs(fract(u)-.5);float dw=fwidth(u);
+ float f=abs(fract(u)-.5);float dw=uFw*fwidth(u);
  float w=.07+.06*rnd;
  float line=1.-smoothstep(w-dw,w+dw,f);
  line=mix(line,w*2.,smoothstep(.3,.8,dw));
@@ -80,7 +81,7 @@ float lashes(float d,float x,float xn,float dens,float len,float seed){
 void main(){
  float t=uTime;
  float sc=clamp((uRes.x/uRes.y)/1.3,.55,1.);
- vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y/sc;
+ vec2 p=(rexFC-.5*uRes)/uRes.y/sc;
  float px=1./uRes.y/sc;
  float W=.62,H=.255;
  float xn=p.x/W;float b=max(0.,1.-xn*xn);
@@ -214,7 +215,7 @@ vec4 disk(vec3 h,vec3 rd,float t){
  return vec4(c*I,al);
 }
 void main(){
- vec2 uv=(gl_FragCoord.xy-.5*uRes)/uRes.y;
+ vec2 uv=(rexFC-.5*uRes)/uRes.y;
  float t=uTime;
  uv.x-=uOff.x;
  float yaw=.15+uMouse.x*.2+.04*sin(t*.025);
@@ -228,7 +229,7 @@ void main(){
  vec3 pos=ro,vel=rd;
  vec3 hv=cross(pos,vel);float h2=dot(hv,hv);
  vec3 col=vec3(0.);float tr=1.;
- int steps=int(mix(56.,170.,uQ*uQ));
+ int steps=170; // con menos pasos el agujero perdía su anillo de luz; casi todos los rayos terminan mucho antes
  float k=mix(1.2,.7,uQ);
  bool hole=false;
  for(int i=0;i<170;i++){
@@ -250,11 +251,11 @@ void main(){
   if(r>26.&&dot(pos,vel)>0.)break;
  }
  if(!hole)col+=tr*sky(normalize(vel),1./(fl*uRes.y));
- vec2 suv=(gl_FragCoord.xy-.5*uRes)/uRes.y-vec2(uOff.x,0.);
+ vec2 suv=(rexFC-.5*uRes)/uRes.y-vec2(uOff.x,0.);
  if(!hole)col+=vec3(.035,.02,.01)*exp(-max(length(suv)-.3,0.)*2.6);
  col=aces(col*.95);
  col=pow(col,vec3(1./2.2));
- vec2 vu=gl_FragCoord.xy/uRes-.5;col*=1.-.35*dot(vu,vu)*1.6;
+ vec2 vu=rexFC/uRes-.5;col*=1.-.35*dot(vu,vu)*1.6;
  fragColor=rexPost(col);
 }`;
 
@@ -264,7 +265,7 @@ vec3 pal(float x){x=fract(x);
  vec3 a=vec3(.55,.2,1.),b=vec3(.1,.85,1.),c=vec3(1.,.25,.75);
  return x<.333?mix(a,b,smoothstep(0.,.333,x)):x<.666?mix(b,c,smoothstep(.333,.666,x)):mix(c,a,smoothstep(.666,1.,x));}
 void main(){
- vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;
+ vec2 p=(rexFC-.5*uRes)/uRes.y;
  float t=uTime*.6;float asp=uRes.x/uRes.y;
  vec2 m=uMouse*vec2(.5*asp,.5);
  vec3 col=mix(vec3(.01,.006,.028),vec3(.035,.012,.065),smoothstep(-.6,.6,p.y));
@@ -276,7 +277,7 @@ void main(){
   y0+=(m.y-y0)*infl*(.42-.04*fi);
   float tw=sin(x*1.7+t*.35+fi*1.9);
   float w=.005+.03*abs(tw);
-  float d=p.y-y0;float v=d/w;float dv=fwidth(v);
+  float d=p.y-y0;float v=d/w;float dv=uFw*fwidth(v);
   float inside=1.-smoothstep(1.-dv,1.+dv,abs(v));
   float fb=abs(fract(v*3.5+.5)-.5);float fd=dv*3.5;
   float fln=1.-smoothstep(.1-fd,.1+fd,fb);fln=mix(fln,.2,smoothstep(.2,.5,fd));
@@ -305,7 +306,7 @@ vec2 field(vec2 p,float t,float asp,vec2 m){
  f.y+=.011/(dot(p-m,p-m)+.004)*uActive;
  return f;}
 void main(){
- vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;
+ vec2 p=(rexFC-.5*uRes)/uRes.y;
  float px=1./uRes.y;float t=uTime;float asp=uRes.x/uRes.y;
  vec2 m=uMouse*vec2(.5*asp,.5);
  vec3 Y=vec3(1.,.86,.08),P=vec3(1.,.22,.6);
@@ -324,7 +325,7 @@ void main(){
  col=mix(col,tc*.92,dt*smoothstep(.04,.2,Fc+lens));
  col=mix(col,P*.22,(1.-smoothstep(.07-aa,.07+aa,length(gq)))*(1.-dt)*.5);
  /* formas sólidas con contorno */
- vec2 f=field(p,t,asp,m);float F=f.x+f.y;float fw=fwidth(F);
+ vec2 f=field(p,t,asp,m);float F=f.x+f.y;float fw=uFw*fwidth(F);
  vec3 sc=mix(Y,P,smoothstep(.35,.65,f.y/(F+1e-4)));
  float solid=smoothstep(1.2-fw,1.2+fw,F);
  col=mix(col,sc,solid);
@@ -336,7 +337,7 @@ void main(){
  float acr=dot(p,sn)+.2-.035*sin(along*2.2+t*.12);
  float sw=.07;
  float band=1.-smoothstep(sw-px*1.2,sw+px*1.2,abs(acr));
- float hu=(along-acr*.8)*26.-t*.06;float hd=fwidth(hu);
+ float hu=(along-acr*.8)*26.-t*.06;float hd=uFw*fwidth(hu);
  float hatch=1.-smoothstep(.18-hd,.18+hd,abs(fract(hu)-.5));
  vec3 stripe=mix(Y,vec3(.03),hatch*smoothstep(-sw,sw*.2,acr)*.85);
  col=mix(col,stripe,band);
@@ -345,15 +346,15 @@ void main(){
  /* anillo al hacer clic */
  if(uClick<2.){float rr=uClick*.55;float k=1.-uClick/2.;
   float ring=1.-smoothstep(.006-px,.006+px,abs(length(p-m)-rr));col=mix(col,P,ring*k);}
- vec2 vu=gl_FragCoord.xy/uRes-.5;col*=1.-.4*dot(vu,vu);
+ vec2 vu=rexFC/uRes-.5;col*=1.-.4*dot(vu,vu);
  fragColor=rexPost(col);
 }`;
 
 /* ---------- 5 · SUAVE (cielo nocturno pastel) ---------- */
 const SUAVE = `
 void main(){
- vec2 uv=gl_FragCoord.xy/uRes;
- vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;
+ vec2 uv=rexFC/uRes;
+ vec2 p=(rexFC-.5*uRes)/uRes.y;
  float px=1./uRes.y;float t=uTime;float asp=uRes.x/uRes.y;
  vec2 m=uMouse;
  float y=uv.y;
@@ -417,7 +418,7 @@ void main(){
 /* ---------- 6 · QUASAR ---------- */
 const QUASAR = `
 void main(){
- vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;p.x-=uOff.x*.7;
+ vec2 p=(rexFC-.5*uRes)/uRes.y;p.x-=uOff.x*.7;
  float px=1./uRes.y;float t=uTime;
  vec3 col=vec3(.004,.004,.012);
  col+=stars2(p+uMouse*.02,px,.88)*.9;
@@ -448,14 +449,14 @@ void main(){
  col+=vec3(.8,.85,1.)*spk*.55;
  col+=vec3(.3,.18,.6)*exp(-d0*4.)*.22;
  col=pow(aces(col),vec3(1./2.2));
- vec2 vu=gl_FragCoord.xy/uRes-.5;col*=1.-.3*dot(vu,vu)*1.6;
+ vec2 vu=rexFC/uRes-.5;col*=1.-.3*dot(vu,vu)*1.6;
  fragColor=rexPost(col);
 }`;
 
 /* ---------- 7 · GALAXIA espiral ---------- */
 const GALAXIA = `
 void main(){
- vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;p.x-=uOff.x*.6;
+ vec2 p=(rexFC-.5*uRes)/uRes.y;p.x-=uOff.x*.6;
  float px=1./uRes.y;float t=uTime;
  vec3 col=vec3(.003,.004,.01)+stars2(p+uMouse*.025,px,.86)*.8;
  float roll=-.45+uMouse.x*.15;float inc=1.0+uMouse.y*.2;
@@ -507,7 +508,7 @@ vec3 scene(vec2 p,float t,float px,float mx,float hz){
  return col;
 }
 void main(){
- vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;float px=1./uRes.y;float t=uTime;
+ vec2 p=(rexFC-.5*uRes)/uRes.y;float px=1./uRes.y;float t=uTime;
  float asp=uRes.x/uRes.y;float mx=uMouse.x*.5*asp;
  float hz=-.2;vec3 col;
  if(p.y>hz)col=scene(p,t,px,mx,hz);
@@ -524,7 +525,7 @@ void main(){
 /* ---------- 9 · OCÉANO profundo ---------- */
 const OCEANO = `
 void main(){
- vec2 uv=gl_FragCoord.xy/uRes;vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;
+ vec2 uv=rexFC/uRes;vec2 p=(rexFC-.5*uRes)/uRes.y;
  float px=1./uRes.y;float t=uTime;float asp=uRes.x/uRes.y;
  vec2 m=uMouse*vec2(.5*asp,.5);
  vec3 col=mix(vec3(0.,.012,.035),vec3(0.,.11,.2),pow(uv.y,1.6));
@@ -574,7 +575,7 @@ void main(){
 /* ---------- 10 · RETRO (atardecer synthwave) ---------- */
 const RETRO = `
 void main(){
- vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;float px=1./uRes.y;float t=uTime;
+ vec2 p=(rexFC-.5*uRes)/uRes.y;float px=1./uRes.y;float t=uTime;
  float hz=-.06;vec3 col;
  if(p.y>hz){
   float y=p.y-hz;
@@ -598,7 +599,7 @@ void main(){
   float dy=hz-p.y;float z=.12/dy;
   float x=(p.x+uMouse.x*.12)*z;
   vec2 gp=vec2(x*2.,z*2.-t*.35);
-  vec2 fw=fwidth(gp);vec2 gd=abs(fract(gp)-.5)/max(fw,1e-4);
+  vec2 fw=uFw*fwidth(gp);vec2 gd=abs(fract(gp)-.5)/max(fw,1e-4);
   float ln=1.-min(min(gd.x,gd.y),1.);
   float far=smoothstep(.15,.6,max(fw.x,fw.y));
   ln=mix(ln,.15,far);
@@ -615,14 +616,14 @@ void main(){
 const IMAGEN = `
 uniform sampler2D uTex;uniform vec2 uTexRes;
 void main(){
- vec2 uv=gl_FragCoord.xy/uRes;float t=uTime;
+ vec2 uv=rexFC/uRes;float t=uTime;
  float ra=uRes.x/uRes.y,ri=uTexRes.x/max(uTexRes.y,1.);
  vec2 s=ra>ri?vec2(1.,ri/ra):vec2(ra/ri,1.);
  float z=1.08+.015*sin(t*.05);
  vec2 q=(uv-.5)*s/z+.5-uMouse*vec2(.018,.014)+vec2(.006*sin(t*.03),.004*cos(t*.037));
  q.y=1.-q.y;
  vec3 c=texture(uTex,q).rgb;
- vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;vec2 m=uMouse*vec2(.5*ra,.5);
+ vec2 p=(rexFC-.5*uRes)/uRes.y;vec2 m=uMouse*vec2(.5*ra,.5);
  c+=vec3(1.,.95,.9)*.08*exp(-length(p-m)*3.)*uActive;
  c*=1.-.35*dot(uv-.5,uv-.5)*1.6;
  fragColor=rexPost(c);
@@ -633,7 +634,7 @@ const FOTO = `
 uniform sampler2D uTex;uniform vec2 uTexRes;
 /* encaja la imagen cubriendo la pantalla (z>1 acerca) */
 vec2 cubrir(vec2 uv,float z){float ra=uRes.x/uRes.y,ri=uTexRes.x/max(uTexRes.y,1.);vec2 s=ra>ri?vec2(1.,ri/ra):vec2(ra/ri,1.);vec2 q=(uv-.5)*s/z+.5;q.y=1.-q.y;return q;}
-vec3 tx(vec2 q){return texture(uTex,q).rgb;}
+vec3 tx(vec2 q){return texture(uTex,q,log2(uFw)).rgb;}
 vec3 txb(vec2 q,float b){return texture(uTex,q,b).rgb;}
 /* mapa de flujo: el gas se mueve sin estirarse (dos muestras que se relevan) */
 vec3 fluir(vec2 q,vec2 dir,float t){float a=fract(t),b=fract(t+.5),w=abs(1.-2.*a);return mix(tx(q-dir*a),tx(q-dir*b),w);}
@@ -645,7 +646,7 @@ vec3 satur(vec3 c,float s){return mix(vec3(lum(c)),c,s);}
 /* Montaña Mística (Nebulosa de Carina, Hubble): gas que fluye, roca en primer plano con paralaje, estrellas que titilan, chorros que laten */
 const MONTANA = FOTO + `
 void main(){
- vec2 uv=gl_FragCoord.xy/uRes;float t=uTime;vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;
+ vec2 uv=rexFC/uRes;float t=uTime;vec2 p=(rexFC-.5*uRes)/uRes.y;
  float z=1.12+.025*sin(t*.045);
  vec2 q0=cubrir(uv,z)+vec2(.008*sin(t*.03),.005*cos(t*.04));
  vec3 c0=tx(q0);
@@ -672,7 +673,7 @@ void main(){
 /* Nebulosa del Cangrejo (Hubble): se expande despacio, filamentos que brillan, púlsar en el centro */
 const CANGREJO = FOTO + `
 void main(){
- vec2 uv=gl_FragCoord.xy/uRes;float t=uTime;vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;float ra=uRes.x/uRes.y;
+ vec2 uv=rexFC/uRes;float t=uTime;vec2 p=(rexFC-.5*uRes)/uRes.y;float ra=uRes.x/uRes.y;
  vec2 cen=vec2(uOff.x*.9,0.)+uMouse*vec2(.02,.015);
  float esc=1.08+.02*sin(t*.07);
  vec2 r=(p-cen)/esc;vec2 q=r+.5;q.y=1.-q.y;
@@ -698,7 +699,7 @@ void main(){
 /* Júpiter (Juno): las bandas de nubes corren cada una a su velocidad, remolinos, atmósfera y una luna que pasa con su sombra */
 const JUPITER = FOTO + `
 void main(){
- vec2 uv=gl_FragCoord.xy/uRes;float t=uTime;vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;
+ vec2 uv=rexFC/uRes;float t=uTime;vec2 p=(rexFC-.5*uRes)/uRes.y;
  vec3 c=stars2(p*.9+uMouse*.02,.0011,.88)*.8;
  vec2 cen=vec2(uOff.x*1.1,-.02)+uMouse*vec2(.035,.025);float R=.43;
  vec2 s=(p-cen)/R;float r2=dot(s,s);
@@ -706,7 +707,7 @@ void main(){
  float rr=sqrt(r2);c+=vec3(.55,.7,1.)*exp(-max(rr-1.,0.)*14.)*.22*smoothstep(1.25,1.,rr)*smoothstep(-.6,.6,-s.y+.3);
  if(r2<1.){
   float zz=sqrt(1.-r2);
-  vec2 q=vec2(.5125+s.x*.408,.5146-s.y*.4237);
+  vec2 q=vec2(.5+s.x*.4635,.5-s.y*.4455);
   float lat=asin(clamp(s.y,-1.,1.));
   float vel=sin(lat*11.)*.6+sin(lat*23.+1.)*.25;
   vec2 dir=vec2(vel*.012*zz,0.)+rizo(q*6.,t*.015)*.0025*zz;
@@ -728,7 +729,7 @@ void main(){
 const FUEGO = FOTO + `
 float llama(vec2 p,float t){return fbm2(vec2(p.x*3.,p.y*2.-t*1.6),5);}
 void main(){
- vec2 uv=gl_FragCoord.xy/uRes;float t=uTime;vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;float ra=uRes.x/uRes.y;
+ vec2 uv=rexFC/uRes;float t=uTime;vec2 p=(rexFC-.5*uRes)/uRes.y;float ra=uRes.x/uRes.y;
  float golpe=pow(.5+.5*sin(t*.9),8.);
  vec2 tiembla=vec2(n2(vec2(t*3.,1.))-.5,n2(vec2(1.,t*3.))-.5)*.004*(.4+golpe);
  vec2 q0=cubrir(uv,1.07+.015*golpe)-uMouse*vec2(-.012,.01)+tiembla;
@@ -757,7 +758,7 @@ void main(){
 /* Tu imagen + CALMA: viento suave, pétalos que caen, rayos de luz y brillitos */
 const CALMA = FOTO + `
 void main(){
- vec2 uv=gl_FragCoord.xy/uRes;float t=uTime;vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;float ra=uRes.x/uRes.y;
+ vec2 uv=rexFC/uRes;float t=uTime;vec2 p=(rexFC-.5*uRes)/uRes.y;float ra=uRes.x/uRes.y;
  vec2 q=cubrir(uv,1.06+.012*sin(t*.12))-uMouse*vec2(-.01,.008);
  // viento: ondula el pelo y la ropa muy suave
  q+=vec2(fbm2(q*3.+vec2(t*.15,0.),3)-.5,fbm2(q*3.+vec2(0.,t*.12)+5.,3)-.5)*.007;
@@ -782,7 +783,7 @@ void main(){
 
 const FONDOS = {
   ojo:     { nombre: 'Ojo',          src: OJO,     suavizado: 9,   desc: 'Ojo gigante de hilos de luz roja. El iris sigue el cursor y parpadea.' },
-  agujero: { nombre: 'Agujero negro', src: AGUJERO, suavizado: 1.6, desc: 'Disco de acreción cálido con lente gravitacional. Paralaje con el cursor.' },
+  agujero: { nombre: 'Agujero negro', src: AGUJERO, pesado: true, suavizado: 1.6, desc: 'Disco de acreción cálido con lente gravitacional. Paralaje con el cursor.' },
   neon:    { nombre: 'Neón',         src: NEON,    suavizado: 3.5, desc: 'Cintas de luz que se curvan hacia el cursor.' },
   pop:     { nombre: 'Pop',          src: POP,     suavizado: 2.5, desc: 'Negro, amarillo y rosa con semitono. Lupa con el cursor, anillo al hacer clic.' },
   suave:   { nombre: 'Suave',        src: SUAVE,   suavizado: 1.8, desc: 'Cielo nocturno pastel con estrellas en paralaje y luz suave en el cursor.' },
@@ -801,10 +802,39 @@ const FONDOS = {
   imagenCalma: { nombre: 'Mi imagen · calma', src: CALMA, propia: true, suavizado: 2, desc: 'Tu imagen con viento suave, pétalos y rayos de luz.', oculto: true }
 };
 const ESTILOS_IMAGEN = { suave: 'imagen', fuego: 'imagenFuego', calma: 'imagenCalma' };
-const CALIDADES = { baja: .5, media: .7, alta: .85, ultra: 1 };
+/* v1.8: medido en una Radeon 780M: todos los fondos menos el agujero cuestan ~0,6 ms por cuadro a tamaño real (antes 0,3 a la mitad),
+   así que se dibujan directo. El agujero («pesado») cuesta 5 ms: se dibuja a escala y se juntan cuadros (1,6 ms). */
+const CALIDADES = { baja: .5, media: .75, alta: 1, ultra: 1 };
+const CALIDADES_PESADO = { baja: .5, media: .6, alta: .8, ultra: 1 };
 const MAX_PIX = 3840 * 2160;
 const VS = '#version 300 es\nin vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
-const UNIS = ['uRes','uTime','uMouse','uBlink','uQ','uClick','uPupil','uActive','uOff','uTex','uTexRes','uAj','uAj2','uClickPos','uFade','uTinte'];
+/* v1.8 · nitidez del agujero: se dibuja con pocos píxeles (escala) pero en cada cuadro se corren medio píxel, y este paso
+   junta los últimos cuadros a la resolución real de la pantalla. Lo que se mueve rápido usa solo el cuadro nuevo. */
+const FS_JUNTAR = `#version 300 es
+precision highp float;
+uniform sampler2D uBajo;uniform sampler2D uHist;uniform vec4 uFC;uniform vec2 uTam;uniform float uMov;
+out vec4 o;
+void main(){
+ // las 4 muestras nuevas más cercanas y lo que había guardado justo en esos puntos: si no cambió nada, se queda el detalle guardado
+ vec2 lp=gl_FragCoord.xy/uFC.zw-uFC.xy-.5;ivec2 i=ivec2(floor(lp));vec2 f=lp-vec2(i);ivec2 mx=ivec2(uTam)-1;
+ vec3 c=vec3(0.),g=vec3(0.);float dif=0.;
+ for(int k=0;k<4;k++){
+  ivec2 e=ivec2(k&1,k>>1);ivec2 q=clamp(i+e,ivec2(0),mx);
+  vec3 n=texelFetch(uBajo,q,0).rgb,v=textureLod(uHist,(vec2(q)+.5+uFC.xy)/uTam,0.).rgb;
+  float w=(e.x==1?f.x:1.-f.x)*(e.y==1?f.y:1.-f.y);
+  c+=n*w;g+=v*w;vec3 d=abs(n-v);dif+=w*max(d.x,max(d.y,d.z));
+ }
+ vec3 h=texelFetch(uHist,ivec2(gl_FragCoord.xy),0).rgb;
+ o=vec4(clamp(c+(h-g)*max(0.,exp(-dif*5.)-uMov),0.,1.),1.);
+}`;
+const FS_MOSTRAR = `#version 300 es
+precision highp float;
+uniform sampler2D uHist;uniform float uGrano;uniform float uT;out vec4 o;
+float h21(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+void main(){o=vec4(texelFetch(uHist,ivec2(gl_FragCoord.xy),0).rgb+(h21(gl_FragCoord.xy+fract(uT*7.13)*97.)-.5)/255.*1.6*uGrano,1.);}`;
+const SALTOS = [[-.25, -.25], [.25, .25], [.25, -.25], [-.25, .25]]; // con escala .5 caen justo en los 4 píxeles reales
+const halton = (i, b) => { let f = 1, r = 0; while (i) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r - .5; };
+const UNIS = ['uRes','uTime','uMouse','uBlink','uQ','uClick','uPupil','uActive','uOff','uTex','uTexRes','uAj','uAj2','uClickPos','uFade','uTinte','uFC','uFw'];
 /* ajustes visuales (v1.3); se pueden fijar para todos o solo para un fondo */
 const AJUSTES_DEF = { brillo: 1, contraste: 1, saturacion: 1, tono: 0, vineta: .12, grano: 1, ondaClic: 1, luzCursor: .4, cursor: 1, deriva: true, fundido: 700 };
 const TINTES = { ojo: [1, .25, .2], agujero: [1, .7, .4], neon: [.4, .8, 1], pop: [1, .85, .3], suave: [.85, .75, 1], quasar: [.6, .75, 1], galaxia: [.8, .8, 1], aurora: [.4, 1, .7], oceano: [.35, .85, 1], retro: [1, .4, .8], imagen: [1, .95, .9], montana: [1, .75, .5], cangrejo: [.5, .8, 1], jupiter: [1, .85, .65], imagenFuego: [1, .5, .2], imagenCalma: [.7, .8, 1] };
@@ -831,23 +861,25 @@ function montar(destino, nombre, opciones) {
     const nada = () => {}; return { cambiar: nada, calidad: nada, fps: nada, pausar: nada, reanudar: nada, destruir: nada, info: () => ({ webgl2: false }) };
   }
 
-  /* v1.7: GPU integrada o débil (Radeon 780M, Intel UHD/Iris, render por software): en «auto» arranca
-     más ligera. «auto» nunca sube por encima de su escala inicial (antes subía hasta .85 aunque la GPU
-     fuera al 90 %, porque solo miraba si llegaba a los FPS) y va a 30 FPS como máximo. */
+  /* v1.7: GPU integrada o débil (Radeon 780M, Intel UHD/Iris, render por software): en «auto» el
+     agujero arranca más ligero. «auto» va a 30 FPS como máximo y solo baja la escala si la GPU no da. */
   const infoGpu = gl.getExtension('WEBGL_debug_renderer_info');
   const gpu = String((infoGpu && gl.getParameter(infoGpu.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER) || '');
   const gpuDebil = /Radeon(\(TM\))?( \d{3}M)? Graphics|Vega \d* ?Graphics|Intel(?!.*\bArc\b)|Basic Render|SwiftShader|llvmpipe|Mali|Adreno/i.test(gpu);
-  const AUTO = gpuDebil ? .5 : .6;
   let fijo = false; // «Fondo quieto»: dibuja un cuadro y para (casi 0 % de GPU)
   let actual = FONDOS[nombre] ? nombre : 'agujero';
   let progs = {}, buf = null, vao = null;
-  let modo = o.calidad, escala = CALIDADES[modo] || AUTO;
+  let modo = o.calidad, rachaMala = 0, noSubir = 0;
+  const tope = () => { const p = FONDOS[actual].pesado; return modo === 'auto' ? (p ? (gpuDebil ? .5 : .6) : 1) : (p ? CALIDADES_PESADO : CALIDADES)[modo] || 1; };
+  const juntar = () => !!FONDOS[actual].pesado && modo !== 'baja'; // «baja» es siempre lo más ligero, sin el paso extra
+  let escala = tope();
   let raf = 0, siguiente = 0, ultimo = 0, t = 0, pausado = false, oculto = document.hidden, enFoco = document.hasFocus();
   const reduce = root.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ms = { x: 0, y: 0, tx: 0, ty: 0, activo: 0, ultimoMov: -1e9, sacada: 0 };
   const parpadeo = { inicio: -9, prox: 2.5, doble: false };
   let tex = null, imgFuente = null, juego = false, fpsAntes = null;
   const texs = {}; // v1.5: una textura por fondo de foto { tex, img }
+  let nit = null, W = 2, H = 2, w = 2, h = 2, nCuadro = 0, desdeCero = true; const antes = { x: 0, y: 0 }; // v1.8: W×H pantalla, w×h lo que se dibuja
   let clic = 99, fpsMedido = 0, acum = 0, nAcum = 0, tEval = 0, rachaBuena = 0;
 
   function initGL() {
@@ -855,7 +887,7 @@ function montar(destino, nombre, opciones) {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     vao = gl.createVertexArray(); gl.bindVertexArray(vao);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    progs = {}; tex = null; if (imgFuente) subirImagen(imgFuente);
+    progs = {}; nit = null; tex = null; if (imgFuente) subirImagen(imgFuente);
     for (const k in texs) texs[k].tex = crearTex(texs[k].img);
   }
   function subirImagen(img) {
@@ -878,25 +910,42 @@ function montar(destino, nombre, opciones) {
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { const e = gl.getShaderInfoLog(s); gl.deleteShader(s); throw new Error(e); }
     return s;
   }
-  function programa(n) {
+  function programa(n, src, unis) {
     if (progs[n]) return progs[n];
     const pr = gl.createProgram();
     gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS));
-    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, HEAD + FONDOS[n].src));
+    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, src || HEAD + FONDOS[n].src));
     gl.bindAttribLocation(pr, 0, 'p'); gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
-    const u = {}; UNIS.forEach(k => u[k] = gl.getUniformLocation(pr, k));
+    const u = {}; (unis || UNIS).forEach(k => u[k] = gl.getUniformLocation(pr, k));
     return (progs[n] = { pr, u });
   }
 
   function redimensionar() {
     const r = canvas.getBoundingClientRect();
     const dpr = root.devicePixelRatio || 1;
-    let w = r.width * dpr * escala, h = r.height * dpr * escala;
-    if (w * h > MAX_PIX) { const k = Math.sqrt(MAX_PIX / (w * h)); w *= k; h *= k; }
-    w = Math.max(2, Math.round(w)); h = Math.max(2, Math.round(h));
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; if (fijo) arrancar(); } // cambiar el tamaño borra el cuadro
+    W = r.width * dpr; H = r.height * dpr;
+    if (W * H > MAX_PIX) { const k = Math.sqrt(MAX_PIX / (W * H)); W *= k; H *= k; }
+    W = Math.max(2, Math.round(W)); H = Math.max(2, Math.round(H));
+    w = Math.max(2, Math.round(W * escala)); h = Math.max(2, Math.round(H * escala));
+    if (!juntar() && !fijo) { W = w; H = h; }
+    if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; if (fijo) arrancar(); } // cambiar el tamaño borra el cuadro
   }
+  function lienzo(a, l) {
+    const tt = gl.createTexture(), fb = gl.createFramebuffer();
+    gl.bindTexture(gl.TEXTURE_2D, tt); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGB10_A2, a, l);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tt, 0);
+    return { tt, fb, a, l };
+  }
+  const soltar = x => { if (x) { gl.deleteTexture(x.tt); gl.deleteFramebuffer(x.fb); } };
+  function prepararNitidez() {
+    if (!nit) nit = {};
+    if (!nit.bajo || nit.bajo.a !== w || nit.bajo.l !== h) { soltar(nit.bajo); nit.bajo = lienzo(w, h); }
+    if (!nit.h0 || nit.h0.a !== W || nit.h0.l !== H) { soltar(nit.h0); soltar(nit.h1); nit.h0 = lienzo(W, H); nit.h1 = lienzo(W, H); desdeCero = true; }
+  }
+  function soltarNitidez() { if (nit) { soltar(nit.bajo); soltar(nit.h0); soltar(nit.h1); nit = null; } }
   const ro = new ResizeObserver(redimensionar); ro.observe(canvas);
 
   function onMove(e) {
@@ -935,8 +984,9 @@ function montar(destino, nombre, opciones) {
     if (now - tEval > 1000) {
       const media = acum / nAcum; fpsMedido = 1000 / media; acum = 0; nAcum = 0; tEval = now;
       if (modo === 'auto' && enFoco) {
-        if (media > intervalo * 1.22 && escala > .42) { escala = Math.max(.4, escala * .85); rachaBuena = 0; redimensionar(); }
-        else if (media < intervalo * 1.06) { if (++rachaBuena >= 4 && escala < AUTO) { escala = Math.min(AUTO, escala * 1.08); rachaBuena = 0; redimensionar(); } }
+        // baja solo si va lento dos segundos seguidos (un tirón suelto la dejaba borrosa) y tarda un minuto en volver a subir
+        if (media > intervalo * 1.22) { rachaBuena = 0; if (++rachaMala >= 2 && escala > .42) { escala = Math.max(.4, escala * .85); rachaMala = 0; noSubir = now + 60000; redimensionar(); } }
+        else if (media < intervalo * 1.06) { rachaMala = 0; if (++rachaBuena >= 4 && now > noSubir && escala < tope()) { escala = Math.min(tope(), escala * 1.08); rachaBuena = 0; redimensionar(); } }
         else rachaBuena = 0;
       }
     }
@@ -979,24 +1029,52 @@ function montar(destino, nombre, opciones) {
       if (f.mx != null) { ms.x = f.mx; ms.y = f.my || 0; }
       if (f.clic) { clic = 0; clicPos.x = f.cx || 0; clicPos.y = f.cy || 0; }
     }
-    const W = canvas.width, H = canvas.height, asp = W / H;
-    gl.viewport(0, 0, W, H); gl.bindVertexArray(vao);
+    const asp = W / H;
+    // solo el agujero junta cuadros; con «Fondo quieto» o 4K también va directo
+    const directo = !juntar() || escala >= .99 || (fijo && tFade >= 1 && !forzado);
+    let jx = 0, jy = 0;
+    if (directo) { soltarNitidez(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); }
+    else {
+      prepararNitidez(); nCuadro++;
+      if (Math.abs(escala - .5) < .01) [jx, jy] = SALTOS[nCuadro % 4];
+      else { const i = nCuadro % (escala < .5 ? 12 : 6) + 1; jx = halton(i, 2); jy = halton(i, 3); }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, nit.bajo.fb); gl.viewport(0, 0, w, h);
+    }
+    // cuánto mueve el ratón la imagen: al moverla rápido manda el cuadro nuevo (0 = quieta, 1 = no se junta nada)
+    const mov = desdeCero || tFade < 1 ? 1 : Math.min(1, Math.hypot(ms.x - antes.x, ms.y - antes.y) / Math.max(dt, .001) * .5);
+    const fc = directo ? [0, 0, 1, 1] : [jx, jy, W / w, H / h];
+    gl.bindVertexArray(vao);
     if (previo && tFade < 1) {
       gl.disable(gl.BLEND); if (!dibujar(previo, 1, tPrevio)) return;
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       dibujar(actual, ease(tFade), t); gl.disable(gl.BLEND);
     } else { gl.disable(gl.BLEND); dibujar(actual, 1, t); }
+    if (!directo) {
+      desdeCero = false; gl.disable(gl.BLEND); gl.viewport(0, 0, W, H);
+      const J = programa('_juntar', FS_JUNTAR, ['uBajo', 'uHist', 'uFC', 'uTam', 'uMov']);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, nit.h1.fb); gl.useProgram(J.pr);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, nit.h0.tt); gl.uniform1i(J.u.uHist, 1);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, nit.bajo.tt); gl.uniform1i(J.u.uBajo, 0);
+      gl.uniform4f(J.u.uFC, fc[0], fc[1], fc[2], fc[3]); gl.uniform2f(J.u.uTam, w, h); gl.uniform1f(J.u.uMov, mov);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const M = programa('_mostrar', FS_MOSTRAR, ['uHist', 'uGrano', 'uT']);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(M.pr);
+      gl.bindTexture(gl.TEXTURE_2D, nit.h1.tt); gl.uniform1i(M.u.uHist, 0); gl.uniform1f(M.u.uGrano, A.grano); gl.uniform1f(M.u.uT, t);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const x = nit.h0; nit.h0 = nit.h1; nit.h1 = x;
+    }
+    antes.x = ms.x; antes.y = ms.y;
     if (fijo && tFade >= 1 && !forzado) parar();
     function dibujar(id, alfa, tt) {
     let P;
     try { P = programa(id); } catch (err) { console.error('[RexFondos] ' + id + ':', err.message); parar(); return false; }
     const Aj = ajDe(id), ti = TINTES[id] || [1, 1, 1];
     gl.useProgram(P.pr);
-    gl.uniform2f(P.u.uRes, W, H);
+    gl.uniform2f(P.u.uRes, W, H); gl.uniform4f(P.u.uFC, fc[0], fc[1], fc[2], fc[3]); gl.uniform1f(P.u.uFw, directo ? 1 : escala + (1 - escala) * mov);
     gl.uniform1f(P.u.uTime, tt);
     gl.uniform2f(P.u.uMouse, ms.x, ms.y);
     gl.uniform1f(P.u.uBlink, bl);
-    gl.uniform1f(P.u.uQ, Math.max(0, Math.min(1, (escala - .4) / .6)));
+    gl.uniform1f(P.u.uQ, Math.max(0, Math.min(1, ((fijo ? 1 : escala) - .4) / .6)));
     gl.uniform1f(P.u.uClick, clic);
     gl.uniform1f(P.u.uPupil, 1 + .05 * Math.sin(t * .6) - .2 * Math.exp(-clic * 2.5) - .06 * ms.activo);
     gl.uniform1f(P.u.uActive, ms.activo);
@@ -1004,7 +1082,7 @@ function montar(destino, nombre, opciones) {
     const TX = FONDOS[id].img ? texs[id] : (tex ? { tex, img: imgFuente } : null);
     if (TX && P.u.uTex) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, TX.tex); gl.uniform1i(P.u.uTex, 0); gl.uniform2f(P.u.uTexRes, TX.img.width || TX.img.videoWidth || 1, TX.img.height || TX.img.videoHeight || 1); }
     gl.uniform4f(P.u.uAj, Aj.brillo * multBrillo, Aj.contraste, Aj.saturacion * satF, (Aj.tono + tonoF) * Math.PI / 180);
-    gl.uniform4f(P.u.uAj2, Aj.vineta, Aj.grano, Aj.ondaClic, Aj.luzCursor);
+    gl.uniform4f(P.u.uAj2, Aj.vineta, directo ? Aj.grano : 0, Aj.ondaClic, Aj.luzCursor);
     gl.uniform2f(P.u.uClickPos, clicPos.x, clicPos.y); gl.uniform1f(P.u.uFade, alfa); gl.uniform3f(P.u.uTinte, ti[0], ti[1], ti[2]);
     gl.drawArrays(gl.TRIANGLES, 0, 3); return true;
     }
@@ -1027,9 +1105,9 @@ function montar(destino, nombre, opciones) {
       if (FONDOS[n].propia && !tex) return; // sin imagen propia todavía
       // fundido cruzado real entre los dos fondos (sin pasar por negro)
       try { programa(n); } catch (e) { console.error('[RexFondos] ' + n + ':', e.message); return; }
-      previo = actual; tPrevio = t; actual = n; t = 0; clic = 99; tFade = 0; arrancar();
+      previo = actual; tPrevio = t; actual = n; t = 0; clic = 99; tFade = 0; escala = tope(); redimensionar(); arrancar();
     },
-    calidad(q) { modo = q; if (CALIDADES[q]) escala = CALIDADES[q]; else if (q === 'auto') escala = AUTO; redimensionar(); },
+    calidad(q) { if (q === modo) return; modo = q; escala = tope(); redimensionar(); },
     fps(n) { o.fpsMax = n; },
     fpsSinFoco(n) { o.fpsSinFoco = n; },
     velocidad(v) { if (v == null) return o.velocidad; o.velocidad = v; },
@@ -1065,7 +1143,7 @@ function montar(destino, nombre, opciones) {
       else { if (fpsAntes) { o.fpsMax = fpsAntes; fpsAntes = null; } arrancar(); } // vuelve como estaba (si el usuario lo había pausado, sigue pausado)
     },
     /* v1.7: imagen fija del fondo actual (sin animación). f.quieto(true|false); sin argumento dice si lo está. */
-    quieto(si) { if (si === undefined) return fijo; fijo = !!si; if (fijo) { previo = null; tFade = 1; if (t < 6) t = 6; } arrancar(); },
+    quieto(si) { if (si === undefined) return fijo; fijo = !!si; if (fijo) { previo = null; tFade = 1; if (t < 6) t = 6; } redimensionar(); arrancar(); },
     pausar() { pausado = true; parar(); },
     reanudar() { pausado = false; arrancar(); },
     destruir() {
@@ -1076,7 +1154,7 @@ function montar(destino, nombre, opciones) {
       const ext = gl.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext();
       if (propio) canvas.remove();
     },
-    info() { return { juego, ajustes: ajDe(actual), fondo: actual, modo, escala: +escala.toFixed(2), ancho: canvas.width, alto: canvas.height, fps: Math.round(fpsMedido), pausado: pausado || oculto, quieto: fijo, gpu, gpuDebil }; }
+    info() { return { juego, ajustes: ajDe(actual), fondo: actual, modo, escala: +escala.toFixed(2), ancho: canvas.width, alto: canvas.height, dibujaAncho: w, dibujaAlto: h, fps: Math.round(fpsMedido), pausado: pausado || oculto, quieto: fijo, gpu, gpuDebil }; }
   };
   // v1.5: si arranca con un fondo de foto (o de imagen propia), se muestra Galaxia mientras carga la foto
   if (FONDOS[actual].img || FONDOS[actual].propia) { const quiere = actual; actual = 'galaxia'; yo.cambiar(quiere); }
@@ -1103,7 +1181,9 @@ function sugerir(info) {
   for (const k in POR_MOTOR) if (i.motor && i.motor.toLowerCase().includes(k.toLowerCase())) return POR_MOTOR[k];
   return 'agujero';
 }
-const api = { montar, lista, sugerir, AJUSTES_DEF, estilosImagen: Object.keys(ESTILOS_IMAGEN), version: '1.5.0' };
+/* Para dibujar un fondo fuera de REX (rex-fondo, el del escritorio): su shader completo y sus datos. */
+function fuente(id) { const F = FONDOS[id]; return F ? { glsl: HEAD + F.src, img: F.img || null, tinte: TINTES[id] || [1, 1, 1], suavizado: F.suavizado } : null; }
+const api = { fuente, montar, lista, sugerir, AJUSTES_DEF, estilosImagen: Object.keys(ESTILOS_IMAGEN), version: '1.8.0' };
 if (typeof module === 'object' && module.exports) module.exports = api;
 root.RexFondos = api;
 })(typeof window !== 'undefined' ? window : this);

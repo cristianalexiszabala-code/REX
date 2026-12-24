@@ -62,12 +62,14 @@ impl Codif {
 
     /// El número del juego → lo que hay que escribir en memoria.
     pub fn escribir(self, n: f64) -> Value {
+        // Estas formas pierden un bit: un número más grande daría la vuelta y saldría negativo.
+        let corto = n.clamp(-((1 << 30) as f64), ((1 << 30) - 1) as f64) as i32;
         match self {
             Codif::Entero => Value::I32(n as i32),
-            Codif::JsPequeno => Value::I32((n as i32).wrapping_mul(2)),
-            Codif::Ruby => Value::I32((n as i32).wrapping_mul(2) | 1),
+            Codif::JsPequeno => Value::I32(corto * 2),
+            Codif::Ruby => Value::I32(corto * 2 | 1),
             Codif::EnteroGrande => Value::I64(n as i64),
-            Codif::JsPequeno64 => Value::I64((n as i64) << 32),
+            Codif::JsPequeno64 => Value::I64((n as i32 as i64) << 32),
             Codif::Decimal => Value::F32(n as f32),
             Codif::DecimalDoble => Value::F64(n),
         }
@@ -75,7 +77,8 @@ impl Codif {
 
     fn igual(self, visto: f64, buscado: f64) -> bool {
         match self {
-            Codif::Decimal | Codif::DecimalDoble => (visto - buscado).abs() < 0.01,
+            // La vida puede ser 12,7 en memoria y verse «12» o «13» en pantalla (igual que en scan.rs).
+            Codif::Decimal | Codif::DecimalDoble => (visto - buscado).abs() < 0.01 || (buscado.fract() == 0.0 && (visto.trunc() == buscado || visto.round() == buscado)),
             _ => visto == buscado.trunc(),
         }
     }
@@ -155,8 +158,14 @@ impl Guiada {
             while off < r.size {
                 let len = (r.size - off).min(BLOQUE as u64) as usize;
                 let base = r.base + off;
-                if mem.read(base, &mut buf[..len]) {
-                    let mut i = 0;
+                // Si una página del bloque no se puede leer, se miran las demás una por una.
+                let tramos: Vec<(usize, usize)> = if mem.read(base, &mut buf[..len]) {
+                    vec![(0, len)]
+                } else {
+                    (0..len).step_by(4096).map(|p| (p, (p + 4096).min(len))).filter(|&(a, b)| mem.read(base + a as u64, &mut buf[a..b])).collect()
+                };
+                for (ini, len) in tramos {
+                    let mut i = ini;
                     while i + 4 <= len {
                         for &c in formas {
                             let t = c.tipo();
@@ -316,6 +325,17 @@ mod pruebas {
         write_value(&m, 0x40200, Value::F64(750.0));
         let g = Guiada::buscar_en(&m, 750.0, &[Codif::DecimalDoble], Molde::GameMaker, |_, _| {});
         assert_eq!(g.pistas.iter().map(|p| p.dir).collect::<Vec<_>>(), vec![0x40010]);
+    }
+
+    #[test]
+    fn decimales_a_la_vista_y_numeros_muy_grandes() {
+        let m = FakeMemory::new(0x50000, 1024);
+        write_value(&m, 0x50040, Value::F32(12.7));
+        assert_eq!(Guiada::buscar(&m, 12.0, |_, _| {}).pistas.len(), 1);
+        assert_eq!(Guiada::buscar(&m, 13.0, |_, _| {}).pistas.len(), 1);
+        for c in [Codif::JsPequeno, Codif::Ruby, Codif::JsPequeno64] {
+            assert!(c.leer(c.escribir(9e9)).unwrap() > 1e9);
+        }
     }
 
     #[test]

@@ -60,11 +60,16 @@ fn pendiente(app: &AppHandle) -> Option<PathBuf> {
 
 /// Al abrir REX: si quedó un plan de energía cambiado de una sesión anterior, devolverlo.
 pub fn recuperar(app: &AppHandle) {
-    // v0.39: si REX se cerró con la Radeon ajustada, volverla a como estaba.
-    if let Some(r) = amd_respaldo(app) {
-        crate::potencia::amd::recuperar(&r);
+    if let Ok(d) = app.path().app_data_dir() {
+        recuperar_en(&d);
     }
-    let Some(ruta) = pendiente(app) else { return };
+}
+
+/// Lo mismo con la carpeta de datos a mano (al desinstalar no hay ventana: desinstalar.rs).
+pub fn recuperar_en(datos: &std::path::Path) {
+    // v0.39: si REX se cerró con la Radeon ajustada, volverla a como estaba.
+    crate::potencia::amd::recuperar(&datos.join("amd_respaldo.json"));
+    let ruta = datos.join("acelerador_pendiente.json");
     let Ok(t) = std::fs::read_to_string(&ruta) else {
         return;
     };
@@ -94,7 +99,13 @@ fn subir_a_maximo(app: &AppHandle) -> Option<&'static str> {
         if anterior.is_some() && powercfg(&["/setactive", "SCHEME_MIN"]).is_some() {
             m.1 = anterior;
         } else {
-            let modo = energia::subir()?;
+            let Some(modo) = energia::subir() else {
+                // No se cambió nada: sin esto, al abrir REX volvería a un plan viejo.
+                if let Some(r) = pendiente(app) {
+                    let _ = std::fs::remove_file(r);
+                }
+                return None;
+            };
             if let Some(r) = pendiente(app) {
                 std::fs::write(r, json!({ "overlay_anterior": modo }).to_string()).ok()?;
             }
@@ -404,6 +415,9 @@ struct Fondo {
     amd: crate::potencia::amd::OpcionesAmd,
 }
 
+/// Un juego abierto ya ajustó la Radeon.
+static AMD_EN_USO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Respaldo de lo que REX cambió en la Radeon (para deshacerlo).
 fn amd_respaldo(app: &AppHandle) -> Option<std::path::PathBuf> {
     app.path().app_data_dir().ok().map(|d| d.join("amd_respaldo.json"))
@@ -553,6 +567,7 @@ async fn lanzar(
     if juego.tecnologias.iter().any(|t| t == crate::herramientas::japones::MARCA) {
         diario.push(crate::herramientas::japones::vestir(&app, &exe, &mut cmd).map_or_else(|e| format!("Modo japonés: no se pudo usar. {e}"), String::from));
     }
+    crate::modmenu::poner_al_dia(&carpeta); // si el juego estaba en un disco desconectado al cambiar los ajustes
     let mut hijo = match cmd.current_dir(&carpeta).spawn() {
         Ok(h) => h,
         Err(e) => {
@@ -601,19 +616,19 @@ async fn lanzar(
     let mut amd_puesto = false;
     if amd_quiere {
         match amd_respaldo(&app) {
-            Some(r) if r.exists() => diario.push("Radeon: ya está ajustada por otro juego abierto".into()),
+            Some(_) if AMD_EN_USO.swap(true, std::sync::atomic::Ordering::SeqCst) => diario.push("Radeon: ya está ajustada por otro juego abierto".into()),
             Some(r) => {
                 let inf = tauri::async_runtime::spawn_blocking(move || crate::potencia::amd::aplicar(&amd_op, &r))
                     .await
                     .unwrap_or_default();
-                amd_puesto = !inf.hecho.is_empty();
+                amd_puesto = true;
                 diario.extend(inf.hecho.into_iter().map(|t| format!("Radeon: {t}")));
                 diario.extend(inf.omitido.into_iter().map(|t| format!("Radeon (no se hizo): {t}")));
             }
             None => diario.push("Radeon: no hay carpeta de datos para el respaldo; no se toca".into()),
         }
     }
-    let admin_pid = hijo.id();
+    let mut admin_pid = hijo.id();
     let mut admin_usado = false;
     if es_extremo {
         // CAZU v0.36: primero los programas de fondo sueltan la RAM que no usan (sin admin).
@@ -625,7 +640,11 @@ async fn lanzar(
             diario.push(format!("RAM: {n} programas de fondo soltaron unos {mb} MB que no usaban"));
         }
         admin_usado = admin_permitido && cfg!(windows);
-        diario.push(ayudante_admin(juego_pid, admin_permitido, cerrar_fondo).await);
+        // Steam con DRM y lanzadores: si el primer proceso ya se cerró, el ayudante cuida al de verdad.
+        if matches!(hijo.try_wait(), Ok(Some(_))) {
+            admin_pid = pid_en_carpeta(&carpeta, juego_pid).unwrap_or(juego_pid);
+        }
+        diario.push(ayudante_admin(admin_pid, admin_permitido, cerrar_fondo).await);
     }
     diario.extend(crate::optimizar::tecnologias_al_jugar(&juego.tecnologias, &carpeta));
     if juego.tecnologias.iter().any(|t| t == "magpie") && !juego.tecnologias.iter().any(|t| t == "lossless") {
@@ -633,6 +652,7 @@ async fn lanzar(
     }
     let diario_inicio = diario.clone();
     crate::monitor::juego_abierto(&app, hijo.id());
+    let _ = app.emit("juego-abierto", serde_json::json!({ "nombre": juego.nombre })); // para el teléfono
     // La voz (~410-480 MB) no hace falta mientras juegas: se suelta y vuelve sola al hablar.
     crate::voz::soltar();
     crate::traduccion::proveedores::soltar_local();
@@ -703,6 +723,7 @@ async fn lanzar(
                 diario.extend(inf.hecho.into_iter().map(|t| format!("Radeon: {t}")));
                 diario.extend(inf.omitido.into_iter().map(|t| format!("Radeon: {t}")));
             }
+            AMD_EN_USO.store(false, std::sync::atomic::Ordering::SeqCst);
         }
         if en_maximo {
             diario.push(match bajar_de_maximo(&app) {
@@ -750,6 +771,7 @@ async fn lanzar(
                 let _ = biblioteca::escribir(&app, &juegos);
             }
         }
+        crate::cofre::al_cerrar(&app, &id);
         let _ = app.emit(
             "juego-cerrado",
             FinDeJuego {

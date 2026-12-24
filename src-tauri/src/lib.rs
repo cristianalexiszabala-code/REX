@@ -18,13 +18,16 @@ mod ayuda;
 mod biblioteca;
 mod webview_ram;
 mod cheats;
+mod cofre;
 mod conexiones;
+mod desinstalar;
 mod descargas;
 mod consola;
 mod emuladores;
 mod limpieza;
 mod tiendas;
 mod escritorio;
+mod fondo_escritorio;
 mod monitor;
 mod motores;
 mod optimizar;
@@ -56,10 +59,10 @@ mod traduccion;
 mod version_juego;
 mod voz;
 
-/// CAZU v0.35: si REX se abrió como ayudante de administrador, hace su trabajo y devuelve el código de salida.
+/// CAZU v0.35: si REX se abrió como ayudante de administrador (o desde el desinstalador), hace su trabajo y devuelve el código de salida.
 #[cfg(windows)]
 pub fn ayudante_admin() -> Option<i32> {
-    admin::desde_args()
+    desinstalar::desde_args().or_else(admin::desde_args)
 }
 
 /// `--jugar <id>` (lo pone REX en las apps de Moonlight): abre el juego con su perfil del
@@ -147,9 +150,11 @@ pub fn run() {
             memoria::iniciar_congelador(app.handle());
             // Traductor en vivo para juegos de Unity (XUnity → 127.0.0.1:47917).
             traduccion::unity::arrancar_servidor(app.handle());
+            cofre::iniciar(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            puente_rex::movil_aspecto,
             puente_rex::puente_encender,
             puente_rex::puente_apagar,
             puente_rex::puente_estado,
@@ -198,6 +203,7 @@ pub fn run() {
             memoria::menu_flotante,
             memoria::unity_explorar,
             memoria::mem_motor,
+            memoria::mem_carpeta,
             memoria::mem_guiada_buscar,
             memoria::mem_guiada_filtrar,
             memoria::mem_guiada_poner,
@@ -255,6 +261,12 @@ pub fn run() {
             herramientas::ranuras::ranuras_guardar,
             herramientas::ranuras::ranuras_volver,
             herramientas::ranuras::ranuras_borrar,
+            cofre::cofre_ver,
+            cofre::cofre_activar,
+            cofre::cofre_guardar,
+            cofre::cofre_borrar,
+            cofre::cofre_devolver,
+            cofre::cofre_ofrecer,
             herramientas::diagnostico::diagnostico_juego,
             herramientas::diagnostico::diagnostico_boton,
             monitor::medidor_empezar,
@@ -263,6 +275,7 @@ pub fn run() {
             escritorio::bandeja,
             escritorio::bandeja_menu,
             escritorio::arranque_oculto,
+            desinstalar::idioma_instalador,
             escritorio::cierre_visto,
             escritorio::rex_salir,
             escritorio::abrir_clave,
@@ -280,6 +293,7 @@ pub fn run() {
             optimizar::pc_analizar,
             potencia::potencia_revisar,
             potencia::potencia_volver_fabrica,
+            potencia::potencia_pendiente,
             optimizar::pc_optimizar,
             modo_juego::ram_liberar,
             modo_juego::apps_abiertas,
@@ -295,6 +309,7 @@ pub fn run() {
             reescalado::reescalado_pagina,
             reescalado::reescalado_instalar,
             reescalado::reescalado_ubicar,
+            modmenu::modmenu_ajustes,
             modmenu::modmenu_estado,
             modmenu::modmenu_instalar,
             modmenu::modmenu_quitar,
@@ -320,7 +335,11 @@ pub fn run() {
             cheats::avance::juego_avance,
             consola::consola_nucleos,
             consola::consola_bajar,
+            consola::consola_bios,
             consola::consola_jugar,
+            fondo_escritorio::fondo_escritorio_poner,
+            fondo_escritorio::fondo_escritorio_quitar,
+            fondo_escritorio::fondo_escritorio_estado,
             emuladores::emuladores_lista,
             emuladores::emulador_instalar,
             emuladores::emulador_jugar,

@@ -105,7 +105,7 @@
   const tarjetaCon = $("#conectar .tarjeta");
   if (tarjetaCon && !$(".rxm-pasos")) {
     const p = document.createElement("div"); p.className = "rxm-pasos";
-    p.innerHTML = "<div><b>1</b>Abre REX en el PC</div><div><b>2</b>Ajustes › Teléfono</div><div><b>3</b>Escanea el QR o pon el PIN</div>";
+    p.innerHTML = "<div><b>1</b>Abre REX en el PC</div><div><b>2</b>Entra en Celular</div><div><b>3</b>Escanea el QR o pon el PIN</div>";
     tarjetaCon.before(p);
   }
 

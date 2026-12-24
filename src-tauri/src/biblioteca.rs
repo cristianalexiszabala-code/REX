@@ -291,7 +291,7 @@ pub(crate) fn crear_juego(carpeta: &Path) -> Result<Juego, String> {
 }
 
 /// "PriceForFreedom_39_8_Windows (1)" -> "Price For Freedom"
-fn limpiar_nombre(n: &str) -> String {
+pub(crate) fn limpiar_nombre(n: &str) -> String {
     let base = n.split(['_', '-', '(']).next().unwrap_or(n).trim();
     let mut salida = String::new();
     let mut anterior_minuscula = false;

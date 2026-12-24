@@ -54,10 +54,10 @@ body[data-fondo] input, body[data-fondo] select { background: rgba(0,0,0,.35); b
 body[data-fondo] #barra { padding: 14px 16px 10px; }
 body[data-fondo] #barra b { font-size: 24px; font-weight: 800; letter-spacing: -.01em; }
 body[data-fondo] #barra img { border-radius: 9px; box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 55%, transparent); }
-#rxmEstilo { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.07); color: var(--text);
+#rxmEstilo, #rxaAjustes { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.07); color: var(--text);
   display: grid; place-items: center; cursor: pointer; flex: none; }
-#rxmEstilo svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-#barra .chip { margin-left: auto; } #barra #rxmEstilo { margin-left: 8px; }
+#rxmEstilo svg, #rxaAjustes svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#barra { min-width: 0; } #barra b { flex-shrink: 0; } #barra .chip { margin-left: auto; min-width: 0; } #barra img, #barra #rxmEstilo, #barra #rxaAjustes { flex-shrink: 0; } #barra #rxmEstilo { margin-left: 8px; } #barra #rxaAjustes { margin-left: 0; }
 body[data-fondo] .chip { background: rgba(0,0,0,.35); border: 1px solid var(--line); }
 
 /* ---------- pestañas flotantes ---------- */
@@ -126,6 +126,9 @@ body[data-fondo] #pin { font-size: 26px; border-radius: 16px; min-height: 58px; 
 
 @media (prefers-reduced-motion: reduce) { #rxmFondo .img { animation: none !important; } }
 .rxm-hoja .tarjeta, dialog.hoja .tarjeta { background: rgba(16,10,26,.97) !important; }
+
+/* La barra de guardar flota sobre los campos: sin transparencia, para que se lea. */
+body[data-fondo] .pie .b:not(.primario) { background: #221a30; }
 
 /* ---------- revisión v7 ---------- */
 /* D5: letra oscura en los botones principales (los acentos son claros; con blanco el contraste era 1,8:1). */

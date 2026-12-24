@@ -32,7 +32,7 @@
   const lista = t.querySelector("#limpiezaLista");
   let cosas = [];
 
-  window.RexLimpieza = { abrir() { window.ir?.("ajustes"); t.scrollIntoView({ behavior: "smooth", block: "center" }); medir(); } };
+  window.RexLimpieza = { abrir() { window.RexLateral?.verAjuste(t); window.ir?.("ajustes"); medir(); } };
   async function medir() {
     lista.innerHTML = `<p class="ayuda">Midiendo…</p>`;
     try { cosas = await invoke("limpieza_medir"); } catch (e) { lista.innerHTML = `<p class="ayuda">${esc(e)}</p>`; return; }

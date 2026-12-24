@@ -2,6 +2,7 @@
 //! Por ahora: guardados de RPG Maker MV y MZ. Siempre con copia de seguridad antes de escribir.
 
 pub mod copia;
+pub mod facil;
 pub mod avance;
 pub mod perfiles;
 pub mod misiones;
@@ -9,6 +10,7 @@ pub mod rpgmaker;
 pub mod rpg_viejos;
 pub mod unity;
 pub mod otros;
+pub mod gtav;
 
 use rpgmaker::{Cambios, Estado};
 use serde::Serialize;
@@ -108,6 +110,27 @@ fn paquete(carpeta: &str) -> Result<Paquete, String> {
     }
 }
 
+/// Carpeta del juego a partir de su .exe: la primera, subiendo, de la que REX sabe abrir las
+/// partidas (Unreal pone el .exe en Binaries/Win64). Si ninguna, la del motor o la del .exe.
+pub fn carpeta_de_exe(exe: &Path) -> std::path::PathBuf {
+    let suya = exe.parent().unwrap_or(exe).to_path_buf();
+    let mut con_motor = None;
+    for (i, d) in exe.ancestors().skip(1).take(4).enumerate() {
+        // Las carpetas que juntan juegos (Steam) o la raíz del disco ya no son «el juego».
+        if d.parent().is_none() || d.file_name().is_some_and(|n| n.eq_ignore_ascii_case("common")) {
+            break;
+        }
+        let motor = crate::motores::detectar(d).is_ok_and(|x| !x.resultados.is_empty());
+        if (i == 0 || motor) && paquete(&d.display().to_string()).is_ok() {
+            return d.to_path_buf();
+        }
+        if motor && con_motor.is_none() {
+            con_motor = Some(d.to_path_buf());
+        }
+    }
+    con_motor.unwrap_or(suya)
+}
+
 /// Partidas de RPG Maker 2000/2003, XP, VX y VX Ace: SaveNN.* en la carpeta del juego.
 fn partidas_viejas(dir: &Path) -> Vec<String> {
     fs::read_dir(dir)
@@ -168,6 +191,7 @@ pub fn cheats_listar(carpeta: String) -> Result<ListaGuardados, String> {
                         .map(|x| x.0)
                         .unwrap_or(&n)
                         .replace('_', " ");
+                    let titulo = if p.es_gtav() { gtav::titulo(&e.path()).unwrap_or(titulo) } else { titulo };
                     Some(Guardado {
                         titulo,
                         copias: rpgmaker::ultima_copia(&dir, &n).is_some(),
@@ -311,6 +335,7 @@ pub fn cheats_guardar_sync(
     let mut g = rpgmaker::decodificar(&fs::read(&ruta).map_err(|e| e.to_string())?, v)?;
     let copia = rpgmaker::copia(&save, &ruta)?;
     let hecho = rpgmaker::aplicar(&mut g, &cambios);
+    rpgmaker::ajustar_exp(&mut g, &cambios, &save);
     if hecho.is_empty() {
         let _ = fs::remove_file(&copia);
         return Err("No hay cambios que guardar".into());
@@ -321,7 +346,7 @@ pub fn cheats_guardar_sync(
         return Err("La comprobación final falló; no se tocó el guardado".into());
     }
     let tmp = ruta.with_extension("rextmp");
-    fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+    escribir_tmp(&tmp, &bytes)?;
     reemplazar(&tmp, &ruta)?;
     anotar_cheat(&app, &carpeta, &archivo, &ruta, &copia, &hecho);
     Ok(Resultado {
@@ -355,6 +380,14 @@ fn anotar_cheat(app: &tauri::AppHandle, carpeta: &str, archivo: &str, ruta: &Pat
     );
 }
 
+/// Escribe el temporal; si no se puede (disco lleno, carpeta protegida) no deja restos.
+fn escribir_tmp(tmp: &Path, bytes: &[u8]) -> Result<(), String> {
+    fs::write(tmp, bytes).map_err(|e| {
+        let _ = fs::remove_file(tmp);
+        format!("No pude escribir junto a la partida: puede faltar espacio o permiso en esa carpeta. Tu partida no se tocó. ({e})")
+    })
+}
+
 /// Cambia el archivo temporal por el guardado. En Windows falla si el juego tiene el
 /// archivo abierto en ese instante: se reintenta un poco y, si no, se borra el temporal
 /// y se explica (antes quedaba un .rextmp suelto y un error en inglés).
@@ -376,6 +409,11 @@ fn perfil_de(carpeta: &str) -> Result<(std::path::PathBuf, perfiles::Perfil), St
         Paquete::Perfil(d, p) => Ok((d, p)),
         _ => Err("Este juego no tiene un perfil propio en REX".into()),
     }
+}
+
+/// Carpeta del juego para el perfil: casi todos guardan dentro de ella; GTA V guarda en Documentos.
+fn carpeta_para<'a>(p: perfiles::Perfil, carpeta: &'a str, dir: &'a Path) -> Option<&'a Path> {
+    if p.es_gtav() { Some(Path::new(carpeta)) } else { dir.parent() }
 }
 
 /// Ficha del perfil de un juego concreto (Planet Lust, Price for Freedom…).
@@ -400,9 +438,12 @@ pub fn cheats_ficha_sync(carpeta: String, archivo: String) -> Result<perfiles::F
         }).collect();
         return Ok(perfiles::Ficha { perfil: "rpgviejo".into(), secciones });
     }
+    if let Paquete::RpgMaker(..) = paquete(&carpeta)? {
+        return Ok(facil::ficha(&cheats_leer_sync(carpeta, archivo)?));
+    }
     let (dir, p) = perfil_de(&carpeta)?;
     let ruta = ruta_guardado(&dir, &archivo)?;
-    perfiles::leer(p, &fs::read(&ruta).map_err(|e| e.to_string())?, dir.parent())
+    perfiles::leer(p, &fs::read(&ruta).map_err(|e| e.to_string())?, carpeta_para(p, &carpeta, &dir))
 }
 
 pub fn cheats_ficha_guardar_sync(
@@ -422,6 +463,10 @@ pub fn cheats_ficha_guardar_sync(
             aviso: aviso_juego(&carpeta),
         });
     }
+    if let Paquete::RpgMaker(..) = paquete(&carpeta)? {
+        let cambios = facil::cambios(&cheats_leer_sync(carpeta.clone(), archivo.clone())?, &cambios);
+        return cheats_guardar_sync(app, carpeta, archivo, cambios);
+    }
     let (dir, ruta, nuevo, hecho) = if let Paquete::Viejo(dir, _) = paquete(&carpeta)? {
         let ruta = ruta_vieja(&dir, &archivo)?;
         let (nuevo, hecho) = rpg_viejos::aplicar(&fs::read(&ruta).map_err(|e| e.to_string())?, &cambios)?;
@@ -430,7 +475,7 @@ pub fn cheats_ficha_guardar_sync(
         let (dir, p) = perfil_de(&carpeta)?;
         let ruta = ruta_guardado(&dir, &archivo)?;
         let bytes = fs::read(&ruta).map_err(|e| e.to_string())?;
-        let (nuevo, hecho) = perfiles::aplicar(p, &bytes, &cambios, dir.parent())?;
+        let (nuevo, hecho) = perfiles::aplicar(p, &bytes, &cambios, carpeta_para(p, &carpeta, &dir))?;
         (dir, ruta, nuevo, hecho)
     };
     if hecho.is_empty() {
@@ -438,7 +483,7 @@ pub fn cheats_ficha_guardar_sync(
     }
     let copia = rpgmaker::copia(&dir, &ruta)?;
     let tmp = ruta.with_extension("rextmp");
-    fs::write(&tmp, nuevo).map_err(|e| e.to_string())?;
+    escribir_tmp(&tmp, &nuevo)?;
     reemplazar(&tmp, &ruta)?;
     anotar_cheat(&app, &carpeta, &archivo, &ruta, &copia, &hecho);
     Ok(Resultado {
@@ -448,6 +493,15 @@ pub fn cheats_ficha_guardar_sync(
     })
 }
 
+/// Pone la copia en su sitio y la quita de la lista. Igual que al guardar: primero al lado y
+/// luego se cambia, así nunca queda una partida a medias.
+fn volver_a_copia(copia: &Path, ruta: &Path) -> Result<(), String> {
+    let tmp = ruta.with_extension("rextmp");
+    escribir_tmp(&tmp, &fs::read(copia).map_err(|e| e.to_string())?)?;
+    reemplazar(&tmp, ruta)?;
+    fs::remove_file(copia).map_err(|e| e.to_string())
+}
+
 /// Vuelve a poner la copia más reciente del guardado.
 #[tauri::command(async)] // fuera del hilo de la ventana: leer disco o procesos no la congela
 pub fn cheats_deshacer(app: tauri::AppHandle, carpeta: String, archivo: String) -> Result<String, String> {
@@ -455,10 +509,13 @@ pub fn cheats_deshacer(app: tauri::AppHandle, carpeta: String, archivo: String) 
         Paquete::RpgMaker(s, _) => s,
         Paquete::Perfil(d, _) => d,
         Paquete::Viejo(d, _) => ruta_vieja(&d, &archivo).map(|_| d)?,
-        Paquete::Unity(j) => return unity::deshacer(&j, &archivo),
+        Paquete::Unity(j) if archivo == unity::PREFS => return unity::deshacer_prefs(&j),
+        Paquete::Unity(j) => unity::ruta(&j, &archivo)?.parent().ok_or("Ruta no válida")?.to_path_buf(),
     };
-    let ruta = ruta_guardado(&save, &archivo)?;
-    let c = rpgmaker::ultima_copia(&save, &archivo).ok_or("No hay copias de este guardado")?;
+    // En Unity y otros motores el nombre trae su carpeta («ll/partidas/uno.json»).
+    let nombre = archivo.rsplit('/').next().unwrap_or(&archivo);
+    let ruta = ruta_guardado(&save, nombre)?;
+    let c = rpgmaker::ultima_copia(&save, nombre).ok_or("No hay copias de este guardado")?;
     // Historial: copia de lo actual en rex_copias/historial (no afecta a «Deshacer último»).
     if let Ok(actual) = crate::historial::nucleo::copiar(&ruta) {
         crate::historial::anotar(
@@ -477,8 +534,7 @@ pub fn cheats_deshacer(app: tauri::AppHandle, carpeta: String, archivo: String) 
             },
         );
     }
-    fs::copy(&c, &ruta).map_err(|e| e.to_string())?;
-    fs::remove_file(&c).map_err(|e| e.to_string())?;
+    volver_a_copia(&c, &ruta)?;
     Ok("El guardado volvió a como estaba antes del último cambio.".into())
 }
 

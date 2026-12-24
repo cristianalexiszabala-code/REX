@@ -189,7 +189,7 @@ mod win {
     }
 
     extern "system" {
-        fn LoadLibraryW(n: *const u16) -> *mut c_void;
+        fn LoadLibraryExW(n: *const u16, f: *mut c_void, flags: u32) -> *mut c_void;
         fn GetProcAddress(m: *mut c_void, n: *const u8) -> *mut c_void;
         fn FreeLibrary(m: *mut c_void) -> i32;
     }
@@ -381,7 +381,9 @@ mod win {
     fn abrir() -> Result<Adlx, String> {
         unsafe {
             let n: Vec<u16> = "amdadlx64.dll".encode_utf16().chain(Some(0)).collect();
-            let dll = LoadLibraryW(n.as_ptr());
+            // Solo desde System32 (donde lo pone el controlador): el ayudante de administrador
+            // también pasa por aquí.
+            let dll = LoadLibraryExW(n.as_ptr(), null_mut(), 0x800);
             if dll.is_null() {
                 return Err("No hay driver AMD con ADLX (amdadlx64.dll)".into());
             }
@@ -482,7 +484,12 @@ mod win {
         if respaldo.exists() {
             // Hay algo sin deshacer de antes: primero volver a fábrica.
             let r = restaurar(respaldo);
-            inf.hecho.extend(r.hecho);
+            inf.omitido.extend(r.omitido);
+            if respaldo.exists() {
+                // Sin poder deshacer lo de antes, guardar encima perdería tus valores.
+                inf.omitido.push("No pude devolver el ajuste anterior: no se cambia nada".into());
+                return inf;
+            }
         }
         let a = match abrir() {
             Ok(a) => a,
@@ -600,7 +607,10 @@ mod win {
             if let Some(x) = s3.de_gpu(S3D_FRTC, g) {
                 let r = x.rango(FR_RANGE).unwrap_or(Rango { min: 30, max: 300, paso: 1 });
                 let f = fps_en_rango(fps, r.min, r.max);
-                let ok = x.set_int(FR_SET_FPS, f) && x.set_bool(FR_SET, true);
+                // Hay controladores que solo aceptan el número con el límite encendido.
+                x.set_int(FR_SET_FPS, f);
+                let ok = x.set_bool(FR_SET, true) && (x.int_(FR_GET) == Some(f) || x.set_int(FR_SET_FPS, f));
+                if !ok { x.set_bool(FR_SET, false); }
                 return empujar(inf, ok, format!("{n}: FPS limitados a {f}"), format!("{n}: el driver no dejó limitar FPS"));
             }
         }
@@ -609,7 +619,12 @@ mod win {
                 let r = x.rango(CH_RANGE).unwrap_or(Rango { min: 30, max: 300, paso: 1 });
                 let f = fps_en_rango(fps, r.min, r.max);
                 // Primero máx y luego mín para no dejar nunca mín > máx.
-                let ok = x.set_int(CH_SET_MAX, f) && x.set_int(CH_SET_MIN, f) && x.set_bool(CH_SET, true);
+                x.set_int(CH_SET_MAX, f);
+                x.set_int(CH_SET_MIN, f);
+                let ok = x.set_bool(CH_SET, true)
+                    && (x.int_(CH_MAX) == Some(f) || x.set_int(CH_SET_MAX, f))
+                    && (x.int_(CH_MIN) == Some(f) || x.set_int(CH_SET_MIN, f));
+                if !ok { x.set_bool(CH_SET, false); }
                 return empujar(inf, ok, format!("{n}: FPS limitados a {f} (Chill)"), format!("{n}: el driver no dejó limitar FPS"));
             }
         }
@@ -689,13 +704,14 @@ mod win {
                 let Some(p) = previos.iter().find(|p| p.nombre == n) else { continue };
                 if let Some(s3) = &s3 {
                     if let (Some((on, fps)), Some(x)) = (p.frtc, s3.de_gpu(S3D_FRTC, &g)) {
-                        if !on { x.set_bool(FR_SET, false); }
+                        // El número primero, con el límite aún encendido.
                         if fps > 0 { x.set_int(FR_SET_FPS, fps); }
+                        if !on { x.set_bool(FR_SET, false); }
                     }
                     if let (Some((on, mn, mx)), Some(x)) = (p.chill, s3.de_gpu(S3D_CHILL, &g)) {
-                        if !on { x.set_bool(CH_SET, false); }
                         // Mín primero si baja, máx primero si sube: nunca mín > máx.
                         if mn > 0 && mx >= mn { x.set_int(CH_SET_MIN, mn); x.set_int(CH_SET_MAX, mx); x.set_int(CH_SET_MIN, mn); }
+                        if !on { x.set_bool(CH_SET, false); }
                     }
                     if let (Some(on), Some(x)) = (p.anti_lag, s3.de_gpu(S3D_ANTILAG, &g)) {
                         if x.bool_(X_ON) != on { x.set_bool(AL_SET, on); }

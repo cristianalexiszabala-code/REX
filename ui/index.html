@@ -76,6 +76,11 @@
             <div id="tarjetaOllama"><div class="esqueleto" style="width:60%"></div><div class="esqueleto"></div><div class="esqueleto" style="width:80%"></div></div>
           </div>
         </div>
+        <div class="tarjeta" id="iniPartidas" hidden>
+          <span class="ip-ico" aria-hidden="true">💻 ⇄ 📱</span>
+          <div><h2>Tus partidas van contigo</h2><p>Las partidas pasan del PC al celular y del celular al PC, y sigues donde ibas. En la app del celular, toca el juego y elige «Partidas con el PC».</p></div>
+          <span class="ip-bts"><button class="boton" data-a="ver">Conectar mi celular</button><button class="boton sec" data-a="x" aria-label="Quitar este aviso" title="Quitar este aviso">✕</button></span>
+        </div>
         <div class="tarjeta" id="iniNovedades">
           <h2>Qué hay en esta versión <button class="boton sec mini" id="iniNovVer">Ver todas</button></h2>
           <ul class="ini-nov" id="iniNovLista"><li class="ayuda">Las novedades salen de la versión publicada en GitHub.</li></ul>
@@ -412,7 +417,9 @@
             <button class="tema" data-escena="estilo"><div class="muestra m-estilo"></div><div class="nombre">El del estilo <span>🎨</span></div></button>
           </div>
           <div class="botones" style="margin-top:12px;flex-wrap:wrap;gap:8px">
+            <button class="boton sec" id="verSoloFondo" title="Esconde la interfaz. Vuelves con la misma tecla o con Esc">👁 Ver solo el fondo (F9)</button>
             <button class="boton sec" id="fondoImagen">🖼 Usar mi imagen, GIF o video</button>
+            <button class="boton sec" id="fondoEscritorio">🖥 Ponerlo en el escritorio de Windows</button>
             <label class="ayuda" style="display:flex;align-items:center;gap:6px" title="Cómo se anima tu imagen">Animación
               <select class="entrada mini-sel" id="fondoAnim"><option value="suave">Suave</option><option value="fuego">🔥 Fuego (acción)</option><option value="calma">🌸 Calma</option></select></label>
             <label class="ayuda" style="display:flex;align-items:center;gap:6px">Calidad
@@ -489,6 +496,7 @@
 <script src="modulos/rex-red.js"></script>
 <script src="modulos/rex-ajustes-clasico.js"></script>
 <script src="modulos/rex-escritorio.js"></script>
+<script src="modulos/rex-fondo-escritorio.js"></script>
 <script src="modulos/rex-vivos.js"></script>
 <script src="modulos/rex-lateral.js"></script>
 <script src="modulos/rex-guia.js"></script>
@@ -498,6 +506,7 @@
 <script src="modulos/rex-paraTi.js"></script>
 <script src="modulos/rex-sala.js"></script>
 <script src="modulos/rex-herramientas.js"></script>
+<script src="modulos/rex-cofre.js"></script>
 <script src="modulos/rex-sala-juegos.js"></script>
 <script src="modulos/rex-taller.js"></script>
 <script src="modulos/rex-avance.js"></script>
@@ -507,6 +516,7 @@
 <script src="modulos/rex-errores.js"></script>
 <script src="modulos/rex-fluido.js"></script>
 <script src="modulos/rex-mando.js"></script>
+<script src="modulos/rex-solo-fondo.js"></script>
 <script src="integracion.js"></script>
 <script src="modulos/rex-rendimiento.js"></script>
 <script src="modulos/rex-ayuda.js"></script>

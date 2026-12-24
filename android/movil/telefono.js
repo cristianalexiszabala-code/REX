@@ -82,7 +82,7 @@
 
   // Ahorro = 30 FPS · Equilibrado = 60 FPS (por defecto) · Máximo = lo que dé la pantalla.
   const MODOS = { ahorro: "🔋 Ahorro", equilibrado: "⚖️ Equilibrado", maximo: "🚀 Máximo" };
-  const modoDe = id => localStorage.getItem("rex.modo." + id) || (navigator.deviceMemory && navigator.deviceMemory <= 2 ? "ahorro" : "equilibrado");
+  const modoDe = id => localStorage.getItem("rex.modo." + id) || (localStorage.getItem("rex.ahorro") || (navigator.deviceMemory && navigator.deviceMemory <= 2) ? "ahorro" : "equilibrado");
   function opciones(j) {
     const rpg = /^(rpgmaker-|tyrano|kirikiri|alicesoft)/.test(j.motor);
     hoja(`<h2>${esc(j.nombre)}</h2><small>${esc(MOTOR[j.motor] || j.motor)} · ${mb(j.bytes)}</small>
@@ -422,7 +422,7 @@
     if (LOCALES.find(x => x.id === id && RGSS(x.motor))) {
       await ponerPantalla(vistaDe(id));
       localStorage.setItem("rex.jugado", id); // al volver, REX se carga de nuevo: ahí se pasan las partidas
-      location.href = url + "?modo=" + modoDe(id) + "&volver=" + encodeURIComponent(location.href.split("#")[0]);
+      location.href = url + "?modo=" + modoDe(id) + mandoUrl() + "&volver=" + encodeURIComponent(location.href.split("#")[0]);
       return;
     }
     enJuego = id; origenJuego = new URL(url).origin; diag = { errores: [], faltan: [], fallo: null, desde: Date.now() };
@@ -435,6 +435,8 @@
     aplicarVista(vistaDe(id));
     mostrarBotones();
   }
+  // En XP/VX no hay mensajes con el juego: el tamaño de los botones y la vibración elegidos en Ajustes van en la dirección.
+  const mandoUrl = () => { try { const c = JSON.parse(localStorage.getItem("rex.mando") || "{}"); return c.sello ? "&mando=" + encodeURIComponent(JSON.stringify({ escala: c.escala || 1, vibrar: c.vibrar !== false, sello: c.sello })) : ""; } catch { return ""; } };
   let tragarAtras = false, saliendo = false, alSacar = null;
   async function salir() {
     if (!enJuego || saliendo) return;
@@ -652,8 +654,12 @@
     $("#tlPausa").textContent = pausa ? "▶" : "⏸";
   }
   const iniciar = async prueba => {
-    try { await inv("traduccion_iniciar", { carpeta: tlJ.carpeta, cfg: cfg(), respaldo: respaldo(), ...idiomas(), prueba: prueba || null }); corriendo = true; pausa = false; botones(); $("#tlEstado").textContent = "Empezando…"; }
-    catch (e) { aviso(String(e), true); }
+    // Se marca antes de pedirlo: si es corta, puede terminar antes de que conteste.
+    try {
+      const c = { carpeta: tlJ.carpeta, cfg: cfg(), respaldo: respaldo(), ...idiomas(), prueba: prueba || null };
+      corriendo = true; pausa = false; botones(); $("#tlEstado").textContent = "Empezando…";
+      await inv("traduccion_iniciar", c);
+    } catch (e) { corriendo = false; botones(); $("#tlEstado").textContent = "Listo para empezar."; aviso(String(e), true); }
   };
   $("#tlIniciar").onclick = () => iniciar();
   $("#tlPrueba").onclick = () => iniciar(200);
@@ -667,6 +673,7 @@
     const min = p.segundos_restantes != null ? ` · faltan ~${Math.ceil(p.segundos_restantes / 60)} min` : "";
     $("#tlEstado").textContent = `${Math.floor(pct * 100)} % · ${p.hechas.toLocaleString("es")} de ${p.total.toLocaleString("es")}${min}. ${p.mensaje || ""}`;
     if (p.muestras?.length) $("#tlMuestras").innerHTML = p.muestras.slice(-4).map(([o, t]) => `<div class="res" style="grid-template-columns:1fr"><code>${esc(o)}</code><span>${esc(t)}</span></div>`).join("");
+    if (!p.terminado && !corriendo) { corriendo = true; botones(); } // REX se volvió a cargar a mitad de la traducción
     if (p.terminado) {
       corriendo = false; botones();
       if (p.hechas > 0) aviso("Traducción lista. Toca «Poner en el juego».");

@@ -91,7 +91,7 @@ body.en-casita .rexm-capa { visibility: hidden; }
 .cas-taller { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; } .cas-tintas { display: grid; grid-template-columns: repeat(3, 40px); gap: 8px; } .cas-tintas button { width: 40px; height: 40px; border-radius: 10px; border: 2px solid var(--line); background: var(--c); color: var(--text); cursor: pointer; } .cas-tintas [aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 2px; } .cas-px { border-radius: 10px; cursor: crosshair; touch-action: none; image-rendering: pixelated; }
 
 /* Inicio */
-#casTira { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 0 0 18px; padding: 14px 20px; font: inherit; color: inherit; text-align: left; cursor: pointer; } #casTira .si { color: var(--accent2); font-weight: 650; } #casTira small { color: var(--muted); margin-left: auto; }
+#casTira { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 0 0 18px; padding: 14px 20px; font: inherit; color: inherit; text-align: left; cursor: pointer; } #casTira .si { color: var(--accent2); font-weight: 650; } [data-theme="suave"] #casTira { padding-top: 34px; } [data-theme="suave"] #casTira .si { color: var(--accent); } #casTira small { color: var(--muted); margin-left: auto; }
 
 @keyframes casAmor { from { transform: translate(-50%, 0) scale(.5); } 30% { transform: translate(-50%, -12px) scale(1.2); opacity: 1; } to { transform: translate(-50%, -54px); opacity: 0; } }
 @keyframes casBota { 50% { transform: translateY(-6px); } }
@@ -103,7 +103,7 @@ body.en-casita .rexm-capa { visibility: hidden; }
 @media (max-width: 1080px) { .cas-fila, .v-pintar .cas-fila, .v-misiones { grid-template-columns: minmax(0, 1fr); } .cas-form { grid-template-columns: 1fr; } }
 @media (max-width: 760px) { .cas-cajas { grid-template-columns: 1fr; } }
 [data-rx-mov=no] :is(.bota canvas, .tiembla canvas, .cas-jf .cas-dib, .cas-huevo .listo, .cobra .cas-med, .cas-rayos, .cas-gana) { animation: none !important; }
-.cas-pil b { margin-left: 5px; } .cas-guia { margin: 0 2px 14px; text-shadow: 0 1px 6px rgba(0, 0, 0, .7); } #casita .tarjeta > .ayuda + .cas-chips, .cas-dias + small, .cas-dias + p { margin-top: 10px; }
+.cas-pil b { margin-left: 5px; } .cas-guia { margin: 0 0 14px; } #casita :is(.cas-nota, .cas-guia) { width: fit-content; padding: 8px 14px; border-radius: var(--radius-sm); background: var(--panel-solid); } #casita .tarjeta > .ayuda + .cas-chips, .cas-dias + small, .cas-dias + p { margin-top: 10px; }
 .cas-abre .abierta { margin-top: -114px; }
-[data-theme="suave"]:has(#fondo:not([style*="none"])) #casita :is(.cas-quien > b, .cas-nota, .cas-guia) { color: #f6f0fa; text-shadow: 0 1px 6px #0008; }
+[data-theme="suave"]:has(#fondo:not([style*="none"])) #casita .cas-quien > b { color: #f6f0fa; text-shadow: 0 1px 6px #0008; }
 .cas-estilo { display: inline-flex; padding: 3px; border-radius: 99px; background: var(--panel-solid); border: 1px solid var(--line); } .cas-estilo button { font: inherit; font-size: 13px; color: inherit; background: none; border: 0; border-radius: 99px; padding: 5px 12px; cursor: pointer; } .cas-estilo [aria-pressed="true"] { background: var(--accent); color: var(--on-accent, #fff); }

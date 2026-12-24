@@ -14,6 +14,7 @@
   // Lo principal, hecho a mano para que suene natural.
   const EN = {
     "Juegos": "Games", "Consolas": "Consoles", "Celular": "Phone", "Mi PC": "My PC", "Actividad": "Activity", "Resumen": "Overview", "Trucos y partidas": "Cheats and saves", "Rendimiento": "Performance", "‹ Juegos": "‹ Games", "🎮 Juegos": "🎮 Games", "＋ Agregar juegos": "＋ Add games", "Traducción": "Translation", "Cambios": "Changes", "Versiones de REX": "REX versions", "En tu PC": "On your PC", "En la nube": "In the cloud", "Opciones avanzadas": "Advanced options", "Abrir": "Open", "Ver": "View", "Cambiar": "Change", "Modo": "Mode", "Traduciendo": "Translating", "falta": "left", "Todo se puede deshacer": "Everything can be undone", "Lo que REX cambió aquí": "What REX changed here", "Pasa sus textos a tu idioma": "Puts its text in your language", "Dinero, vida, objetos y más": "Money, health, items and more", "Juega o usa los trucos desde el teléfono": "Play or use cheats from your phone", "Una actualización del juego la quitó": "A game update removed it",
+    "Cofre de partidas": "Save vault", "Guardar una copia de mis partidas": "Keep a copy of my saves", "REX guarda tus partidas muy comprimidas en este PC. Si borras un juego sin querer, al instalarlo otra vez te las devuelve.": "REX keeps your saves tightly compressed on this PC. If you delete a game by accident, it gives them back when you install it again.", "Todas las copias ocupan": "All copies take up", "Guardar ahora": "Save now", "Borrar todas las copias": "Delete all copies", "Devolver": "Restore", "El juego ya no está en su carpeta": "The game is no longer in its folder", "¿Guardar una copia de tus partidas?": "Keep a copy of your saves?", "Sí, guardarlas": "Yes, keep them", "¿Devolver tus partidas?": "Restore your saves?", "Este juego está sin partidas y REX tiene guardada una copia:": "This game has no saves and REX has a copy:", "Si algún día borras un juego sin querer, REX te devuelve tu progreso. Las copias van muy comprimidas y se quedan en este PC.\nPuedes activarlo, apagarlo o borrar las copias cuando quieras en Ajustes, «Cofre de partidas».": "If you ever delete a game by accident, REX gives you your progress back. Copies are tightly compressed and stay on this PC.\nYou can turn this on or off, or delete the copies, any time in Settings, «Save vault».",
     "Inicio": "Home", "Biblioteca": "Library", "Abrir juego": "Open game", "Traducir": "Translate", "Guardados": "Saves",
     "Monitor": "Monitor", "Ajustes": "Settings", "Cheats": "Cheats", "Estilo": "Style", "Fondo": "Background", "Mascota": "Mascot",
     "traductor de juegos": "game translator", "Hola de nuevo": "Welcome back", "Recientes": "Recent", "Más jugados": "Most played",
@@ -37,7 +38,7 @@
     "▶ Ver la intro": "▶ Watch the intro", "Clave de la API": "API key", "Probar conexión": "Test connection", "Elige un juego…": "Choose a game…",
     "Mods y herramientas": "Mods and tools", "En la página de cada juego puedes poner mods, apagarlos y volver al original. En Herramientas ves por qué un juego no abre.": "On each game's page you can add mods, switch them off and go back to the original. Tools shows you why a game won't open.",
     "¿No sabes qué jugar?": "Not sure what to play?", "La Sala elige por ti con una ruleta y tiene retos, un torneo de portadas y un diario de lo que juegas.": "The Lounge picks for you with a wheel, and has challenges, a cover tournament and a diary of what you play.",
-    "Empieza por tus juegos": "Start with your games", "Agrega la carpeta de un juego y REX te dice con qué está hecho y qué puedes hacer con él. Cada juego tiene su propia página.": "Add a game folder and REX tells you what it was made with and what you can do with it. Every game has its own page.", "Traduce tus juegos": "Translate your games", "Abre un juego y entra en Traducir. Funciona en tu PC sin internet o en la nube, y ves cada frase mientras se traduce. Los archivos originales quedan guardados.": "Open a game and go to Translate. It works offline on your PC or in the cloud, and you see each line as it is translated. The original files are kept.", "En la página de cada juego puedes cambiar dinero, objetos o niveles de tus partidas. REX siempre hace una copia antes.": "On each game's page you can change the money, items or levels in your saves. REX always makes a copy first.", "Tus juegos en el celular": "Your games on your phone", "Pasa juegos y partidas del PC al celular y del celular al PC, o juega en el celular lo que corre en tu PC.": "Move games and saves from PC to phone and back, or play what runs on your PC on your phone.", "Conectar mi celular": "Connect my phone", "Android y consolas en tu PC": "Android and consoles on your PC", "Abre juegos de Android en el PC, o los que ya tienes en tu celular. Aquí también están los emuladores de consolas.": "Open Android games on your PC, or the ones already on your phone. Console emulators are here too.", "Ver juegos de Android": "See Android games", "Que tu PC rinda más": "Get more from your PC", "Mira cuánto usa tu PC y déjalo listo para jugar con un botón. Todo se puede deshacer.": "See how busy your PC is and get it ready to play with one button. Everything can be undone.", "Tu mascota tiene casa": "Your mascot has a home", "Juega, traduce y cumple misiones para ganar cajas con mascotas, muebles y gorros.": "Play, translate and complete missions to win boxes with mascots, furniture and hats.", "Ver mis cajas": "See my boxes", "Saltar tutorial": "Skip tutorial", "Siguiente": "Next", "Empezar a usar REX": "Start using REX", "Tutorial de REX": "REX tutorial",
+    "Empieza por tus juegos": "Start with your games", "Agrega la carpeta de un juego y REX te dice con qué está hecho y qué puedes hacer con él. Cada juego tiene su propia página.": "Add a game folder and REX tells you what it was made with and what you can do with it. Every game has its own page.", "Traduce tus juegos": "Translate your games", "Abre un juego y entra en Traducir. Funciona en tu PC sin internet o en la nube, y ves cada frase mientras se traduce. Los archivos originales quedan guardados.": "Open a game and go to Translate. It works offline on your PC or in the cloud, and you see each line as it is translated. The original files are kept.", "En la página de cada juego puedes cambiar dinero, objetos o niveles de tus partidas. REX siempre hace una copia antes.": "On each game's page you can change the money, items or levels in your saves. REX always makes a copy first.", "Tus juegos en el celular": "Your games on your phone", "Copia un juego del PC al celular o del celular al PC, o juega en el celular lo que corre en tu PC.": "Copy a game from PC to phone or from phone to PC, or play what runs on your PC on your phone.", "Tus partidas van contigo": "Your saves go with you", "Las partidas pasan del PC al celular y del celular al PC, y sigues donde ibas. En la app del celular, toca el juego y elige «Partidas con el PC».": "Saves move from PC to phone and from phone to PC, and you pick up where you left off. In the phone app, tap the game and choose «Partidas con el PC» (saves with the PC).", "Quitar este aviso": "Remove this notice", "Conectar mi celular": "Connect my phone", "Android y consolas en tu PC": "Android and consoles on your PC", "Abre juegos de Android en el PC, o los que ya tienes en tu celular. Aquí también están los emuladores de consolas.": "Open Android games on your PC, or the ones already on your phone. Console emulators are here too.", "Ver juegos de Android": "See Android games", "Que tu PC rinda más": "Get more from your PC", "Mira cuánto usa tu PC y déjalo listo para jugar con un botón. Todo se puede deshacer.": "See how busy your PC is and get it ready to play with one button. Everything can be undone.", "Tu mascota tiene casa": "Your mascot has a home", "Juega, traduce y cumple misiones para ganar cajas con mascotas, muebles y gorros.": "Play, translate and complete missions to win boxes with mascots, furniture and hats.", "Ver mis cajas": "See my boxes", "Saltar tutorial": "Skip tutorial", "Siguiente": "Next", "Empezar a usar REX": "Start using REX", "Tutorial de REX": "REX tutorial",
     "Elige tu mascota": "Choose your mascot", "Todos a nivel 99": "Everyone to level 99", "Buscando Ollama…": "Looking for Ollama…",
     "↺ Deshacer": "↺ Undo", "↺ Deshacer último": "↺ Undo last", "💾 Guardar cambios": "💾 Save changes", "⚡ Optimizar ahora": "⚡ Optimize now",
     "IA local (Ollama)": "Local AI (Ollama)", "💰 Dinero y objetos": "💰 Money and items", "Guardados y cheats": "Saves and cheats",
@@ -77,14 +78,15 @@
     "Este juego no guarda un total que REX pueda leer, así que no hay porcentaje.": "This game doesn't keep a total REX can read, so there is no percentage.", "Todavía no hay nada que contar. Juega y guarda una partida.": "Nothing to show yet. Play and save a game.",
     "Saludarme con voz": "Greet me out loud", "Probar la voz": "Try the voice", "¿Quién va a jugar?": "Who's playing?",
   };
-  const DIC = { en: EN };
+  // El celular usa este mismo archivo (android/movil/rex-idioma.js) con otras opciones y sus propios diccionarios.
+  const OP = root.RexIdiomaOpciones || {}, DIC = root.RexIdiomaDic || { en: EN };
   const LS = "rex-idioma", CACHE = l => "rex-idioma-cache-" + l;
   const originales = new WeakMap();   // nodo de texto → texto en español
   const attrOrig = new WeakMap();     // elemento → { placeholder, title, aria-label }
   let actual = localStorage.getItem(LS) || "es", cache = {}, obs = null, cola = new Set(), timer = null;
 
   const util = t => /[A-Za-zÁÉÍÓÚáéíóúñÑ]{2}/.test(t) && t.length < 400;
-  const saltar = el => !el || el.closest?.("input,textarea,script,style,code,pre,[contenteditable],[data-no-traducir],.det-titulo,.juego .pie b,.rxi-cab h1 ~ *[data-nombre]");
+  const saltar = el => !el || el.closest?.("input,textarea,script,style,code,pre,[contenteditable],[data-no-traducir],.det-titulo,.juego .pie b,.rxi-cab h1 ~ *[data-nombre]" + (OP.saltar ? "," + OP.saltar : ""));
 
   function cargarCache() { try { cache = JSON.parse(localStorage.getItem(CACHE(actual)) || "{}"); } catch (e) { cache = {}; } }
   function guardarCache() { try { localStorage.setItem(CACHE(actual), JSON.stringify(cache)); } catch (e) {} }
@@ -94,13 +96,28 @@
     const m = t.match(/^(\s*[^\p{L}\p{N}¿¡«"(]*)([\s\S]*?)(\s*)$/u);
     return m ? [m[1], m[2], m[3]] : ["", t, ""];
   }
-  function buscar(es) {
+  function sinNumeros(t) {
+    const nums = [], clave = t.replace(/\d+(?:[.,]\d+)*/g, n => (nums.length < 10 ? `{${nums.push(n) - 1}}` : n));
+    return [clave, nums];
+  }
+  // Deja la traducción de una frase con números lista para otros números; null si alguno cambió o se repite.
+  function plantilla(t, nums) {
+    if (new Set(nums).size !== nums.length) return null;
+    let falta = new Set(nums.map(String));
+    const r = t.replace(/\d+(?:[.,]\d+)*/g, n => { const i = nums.indexOf(n); if (i < 0 || !falta.delete(n)) { falta = null; return n; } return `{${i}}`; });
+    return falta && !falta.size ? r : null;
+  }
+  function buscar(es, soloDic) {
     if (actual === "es") return es;
     const d = DIC[actual] || {};
     if (d[es.trim()]) return es.replace(es.trim(), d[es.trim()]);
     const [a, nucleo, z] = partir(es);
     if (d[nucleo]) return a + d[nucleo] + z;
+    if (soloDic) return null;
     if (cache[nucleo]) return a + cache[nucleo] + z;
+    // «Faltan 12 min» y «Faltan 11 min» son la misma frase: se traduce una vez y se cambian los números.
+    const [clave, nums] = sinNumeros(nucleo);
+    if (nums.length && (d[clave] || cache[clave])) return a + (d[clave] || cache[clave]).replace(/\{(\d)\}/g, (_, i) => nums[i]) + z;
     if (util(nucleo)) cola.add(nucleo);
     return null;
   }
@@ -109,7 +126,7 @@
     if (n.nodeType === 3) {
       if (saltar(n.parentElement)) return;
       if (!originales.has(n)) { if (!util(n.data)) return; originales.set(n, n.data); }
-      const es = originales.get(n), t = actual === "es" ? es : (buscar(es) ?? es);
+      const es = originales.get(n), t = actual === "es" ? es : (buscar(es, OP.soloDiccionario && n.parentElement?.closest(OP.soloDiccionario)) ?? es);
       if (t != null && n.data !== t) n.data = t;
       return;
     }
@@ -137,11 +154,11 @@
   async function vaciarCola() {
     timer = null;
     if (actual === "es" || !cola.size) return;
-    const inv = root.__TAURI__?.core?.invoke; if (!inv) { cola.clear(); return; }
+    const inv = OP.traducir || (root.__TAURI__?.core ? (textos, destino) => root.__TAURI__.core.invoke("ui_traducir", { textos, destino }) : null); if (!inv) { cola.clear(); return; }
     const lote = [...cola].slice(0, 60); lote.forEach(t => cola.delete(t));
     try {
-      const r = await inv("ui_traducir", { textos: lote, destino: actual });
-      lote.forEach((t, i) => { if (r[i] && r[i] !== t) cache[t] = r[i]; });
+      const r = await inv(lote, actual);
+      lote.forEach((t, i) => { if (!r[i] || r[i] === t) return; const [clave, nums] = sinNumeros(t), p = nums.length ? plantilla(r[i], nums) : null; if (p) cache[clave] = p; else cache[t] = r[i]; });
       guardarCache(); pausar(() => traducirNodo(document.body));
     } catch (e) { console.warn("idioma", e); return; }
     if (cola.size) timer = setTimeout(vaciarCola, 50);
@@ -156,7 +173,8 @@
     obs.observe(document.body, { childList: true, subtree: true, characterData: true });
   }
 
-  function poner(l) {
+  function poner(l, elegido) {
+    if (elegido) localStorage.setItem(LS + "-elegido", "1");
     if (!IDIOMAS.some(x => x[0] === l)) l = "es";
     actual = l; localStorage.setItem(LS, l); document.documentElement.lang = l;
     cargarCache(); pausar(() => traducirNodo(document.body)); programar();
@@ -179,7 +197,9 @@
     });
   }
 
-  const api = { poner, elegir, IDIOMAS, actual, primeraVez: () => !localStorage.getItem(LS + "-elegido"), t: es => (actual === "es" ? es : buscar(es) ?? es) };
+  // Más textos hechos a mano (idiomas/textos.*.js). Lo que ya estaba en el diccionario principal manda.
+  const sumar = (l, d) => { DIC[l] = Object.assign({}, d, DIC[l]); if (actual === l && document.body) pausar(() => traducirNodo(document.body)); };
+  const api = { sumar, poner, elegir, IDIOMAS, actual, primeraVez: () => !localStorage.getItem(LS + "-elegido"), t: es => (actual === "es" ? es : buscar(es) ?? es) };
   root.RexIdioma = api;
   const arrancar = () => { observar(); if (actual !== "es") poner(actual); };
   if (document.body) arrancar(); else addEventListener("DOMContentLoaded", arrancar);

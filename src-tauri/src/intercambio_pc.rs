@@ -426,7 +426,7 @@ fn prestar_motor(nuevo: &Path, motor: &str, lib: &[biblioteca::Juego]) -> Result
 pub fn puente_ofrecer_juego(app: AppHandle, estado: tauri::State<'_, puente_rex::EstadoPuente>, id: String) -> Result<String, String> {
     let (g, raiz) = juego(&app, &json!({ "id": id }))?;
     motor_de(&raiz)?;
-    let p = estado.0.lock().unwrap().clone().filter(|p| p.encendido()).ok_or("Enciende el teléfono en Ajustes › Teléfono y conecta tu celular.")?;
+    let p = estado.0.lock().unwrap().clone().filter(|p| p.encendido()).ok_or("Enciende el teléfono en Celular y conecta tu celular.")?;
     let n = p.escuchando();
     if n == 0 {
         return Err("No hay ningún celular conectado ahora. Abre REX en el celular (conectado a este PC) y prueba otra vez.".into());
