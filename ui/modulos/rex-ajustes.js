@@ -1,6 +1,8 @@
-/*! REX Ajustes v1.0 · pantalla de ajustes completa (barra lateral, buscador, vista previa en vivo)
+/*! REX Ajustes v2.0 · ajustes por módulos (rejilla, buscador, vista previa en vivo)
  *  const a = RexAjustes.abrir({ perfilId, fondo, alCambiar(clave, valor, todos) })   // panel a pantalla completa
  *  RexAjustes.montar(el, op)   RexAjustes.cargar(perfilId)   RexAjustes.aplicar(valores, { fondo })
+ *  RexAjustes.sumarModulo({ id, grupo, nombre, icono, frase, tarjetas, arriba }) y RexAjustes.sumarAjuste(a, antesDe)
+ *  dejan que otro archivo agregue lo suyo sin tocar el panel. «tarjetas» son ids de nodos que ya existen: se mueven, no se clonan.
  *  Cada ajuste se aplica al momento; se guarda en Tauri Store (ajustes.json) o, si no, en localStorage.
  */
 (function (root) {
@@ -8,43 +10,47 @@
 
 /* ---------- catálogo de ajustes ---------- */
 const FONDOS_L = [['ojo', 'Ojo', '#b3121b,#2a0306'], ['agujero', 'Agujero negro', '#f0a35a,#120a05'], ['neon', 'Neón', '#28d3ff,#8a2bff'], ['pop', 'Pop', '#ffe14d,#ff4fa0'], ['suave', 'Suave', '#c9b6ff,#ffc4dd'], ['quasar', 'Quasar', '#9ec5ff,#1b1450'], ['galaxia', 'Galaxia', '#c7c9ff,#1a0f33'], ['aurora', 'Aurora', '#53f5a5,#0b2240'], ['oceano', 'Océano', '#3ad1ff,#04203a'], ['retro', 'Retro', '#ff4fb8,#ffb347']];
-const CATS = [
-  ['idioma', 'Idioma y región', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M3 12h18 M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3Z'],
-  ['apariencia', 'Apariencia', 'M12 3a9 9 0 1 0 0 18c1 0 1.5-.7 1.5-1.5 0-.9-.7-1.2-.7-2s.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-8-9-8Z M7.5 11.5h.01 M10 7.5h.01 M15 7.5h.01'],
-  ['fondo', 'Fondo animado', 'M3 5h18v14H3z M3 15l5-5 4 4 3-3 6 6'],
-  ['animaciones', 'Animaciones', 'M5 12a7 7 0 0 1 14 0 M2 12h3 M19 12h3 M12 2v3 M12 12l4-4'],
-  ['inicio', 'Pantalla de inicio', 'M3 11l9-8 9 8v10H3z M9 21v-6h6v6'],
-  ['botones', 'Botones', 'M4 8h16v8H4z M8 12h8'],
-  ['rendimiento', 'Rendimiento', 'M13 2 4 14h7l-1 8 9-12h-7z'],
-  ['monitor', 'Monitoreo del PC', 'M3 4h18v12H3z M8 20h8 M12 16v4 M6 12l3-3 3 2 4-5 2 2'],
-  ['notif', 'Notificaciones', 'M6 16V11a6 6 0 1 1 12 0v5l2 2H4z M10 21h4'],
-  ['sonido', 'Sonido y voz', 'M4 9h4l5-4v14l-5-4H4z M17 8a5 5 0 0 1 0 8 M19.5 5.5a9 9 0 0 1 0 13'],
-  ['juegos', 'Juegos y portadas', 'M6 9h12a4 4 0 0 1 0 8c-1.5 0-2.5-1-3-2H9c-.5 1-1.5 2-3 2a4 4 0 0 1 0-8Z M8 11v3 M6.5 12.5h3 M16 12h.01 M18 14h.01'],
-  ['traduccion', 'Traducción', 'M4 5h8 M8 3v2 M10 5c0 4-3 7-6 8 M6 9c1 2 3 4 6 4 M13 21l4-10 4 10 M14.5 18h5'],
-  ['cheats', 'Cheats y mod menu', 'M12 2l3 6 6 1-4.5 4.5L18 20l-6-3-6 3 1.5-6.5L3 9l6-1z'],
-  ['mascota', 'Mascota', 'M5 4l3 4h8l3-4v9a7 7 0 0 1-14 0Z M9.5 12h.01 M14.5 12h.01'],
-  ['atajos', 'Atajos', 'M3 7h18v10H3z M7 11h.01 M11 11h.01 M15 11h.01 M8 14h8'],
-  ['acces', 'Accesibilidad', 'M12 5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z M5 8l7 1.5L19 8 M12 9.5V14l-3 7 M12 14l3 7'],
-  ['datos', 'Privacidad y datos', 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M9 12l2 2 4-4'],
-  ['avanzado', 'Avanzado', 'M4 17l6-6-6-6 M12 19h8'],
-  ['acerca', 'Acerca de REX', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 11v5 M12 8h.01']
+const GRUPOS = [['ver', 'Cómo se ve'], ['juegos', 'Juegos'], ['comp', 'Compañía y sonido'], ['pc', 'Tu PC'], ['rex', 'REX']];
+// Cada módulo es una tarjeta de la rejilla; sus ajustes son los de A con c: id, más las «tarjetas» que ya existen en la página.
+const MODULOS = [
+  { id: 'colores', grupo: 'ver', nombre: 'Colores', frase: 'Paletas, color principal y letra', icono: 'M12 3s7 7 7 11a7 7 0 0 1-14 0c0-4 7-11 7-11Z M9 15a3 3 0 0 0 3 3', tarjetas: ['ajEstilo'], arriba: true },
+  { id: 'apariencia', grupo: 'ver', nombre: 'Apariencia', frase: 'Texto, paneles, iconos y diseño', icono: 'M12 3a9 9 0 1 0 0 18c1 0 1.5-.7 1.5-1.5 0-.9-.7-1.2-.7-2s.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-8-9-8Z M7.5 11.5h.01 M10 7.5h.01 M15 7.5h.01', tarjetas: ['ajDiseno'] },
+  { id: 'fondo', grupo: 'ver', nombre: 'Fondo animado', frase: 'Qué se ve detrás y cómo se mueve', icono: 'M3 5h18v14H3z M3 15l5-5 4 4 3-3 6 6', tarjetas: ['ajFondoActivo', 'ajFondoMas'] },
+  { id: 'animaciones', grupo: 'ver', nombre: 'Animaciones', frase: 'Movimientos, entradas y efectos', icono: 'M5 12a7 7 0 0 1 14 0 M2 12h3 M19 12h3 M12 2v3 M12 12l4-4' },
+  { id: 'botones', grupo: 'ver', nombre: 'Botones', frase: 'Estilo, forma y brillo', icono: 'M4 8h16v8H4z M8 12h8' },
+  { id: 'inicio', grupo: 'ver', nombre: 'Pantalla de inicio', frase: 'Qué sale al abrir REX', icono: 'M3 11l9-8 9 8v10H3z M9 21v-6h6v6' },
+  { id: 'juegos', grupo: 'juegos', nombre: 'Juegos y portadas', frase: 'Portadas, orden y tiempo jugado', icono: 'M6 9h12a4 4 0 0 1 0 8c-1.5 0-2.5-1-3-2H9c-.5 1-1.5 2-3 2a4 4 0 0 1 0-8Z M8 11v3 M6.5 12.5h3 M16 12h.01 M18 14h.01' },
+  { id: 'traduccion', grupo: 'juegos', nombre: 'Traducción', frase: 'Idioma, servicio y avisos', icono: 'M4 5h8 M8 3v2 M10 5c0 4-3 7-6 8 M6 9c1 2 3 4 6 4 M13 21l4-10 4 10 M14.5 18h5' },
+  { id: 'cheats', grupo: 'juegos', nombre: 'Cheats y mod menu', frase: 'Mod menu y copias de partidas', icono: 'M12 2l3 6 6 1-4.5 4.5L18 20l-6-3-6 3 1.5-6.5L3 9l6-1z' },
+  { id: 'mascota', grupo: 'comp', nombre: 'Mascota', frase: 'Quién te acompaña y cómo', icono: 'M5 4l3 4h8l3-4v9a7 7 0 0 1-14 0Z M9.5 12h.01 M14.5 12h.01' },
+  { id: 'sonido', grupo: 'comp', nombre: 'Sonido y voz', frase: 'Sonidos y la voz de REX', icono: 'M4 9h4l5-4v14l-5-4H4z M17 8a5 5 0 0 1 0 8 M19.5 5.5a9 9 0 0 1 0 13', tarjetas: ['ajVoz'] },
+  { id: 'notif', grupo: 'comp', nombre: 'Notificaciones', frase: 'Cuándo y dónde salen los avisos', icono: 'M6 16V11a6 6 0 1 1 12 0v5l2 2H4z M10 21h4' },
+  { id: 'rendimiento', grupo: 'pc', nombre: 'Rendimiento', frase: 'Fluidez mientras usas y juegas', icono: 'M13 2 4 14h7l-1 8 9-12h-7z', tarjetas: ['ajAdaptable'] },
+  { id: 'monitor', grupo: 'pc', nombre: 'Monitoreo del PC', frase: 'Mini panel con FPS y temperaturas', icono: 'M3 4h18v12H3z M8 20h8 M12 16v4 M6 12l3-3 3 2 4-5 2 2' },
+  { id: 'perfil', grupo: 'rex', nombre: 'Perfil', frase: 'Tu cuenta, perfiles e intro', icono: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z M4 21c1-4 4-6 8-6s7 2 8 6', tarjetas: ['ajPerfil'], arriba: true },
+  { id: 'idioma', grupo: 'rex', nombre: 'Idioma y región', frase: 'Idioma, hora y temperatura', icono: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M3 12h18 M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3Z' },
+  { id: 'atajos', grupo: 'rex', nombre: 'Atajos', frase: 'Teclas rápidas', icono: 'M3 7h18v10H3z M7 11h.01 M11 11h.01 M15 11h.01 M8 14h8' },
+  { id: 'acces', grupo: 'rex', nombre: 'Accesibilidad', frase: 'Ver, oír y moverte mejor', icono: 'M12 5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z M5 8l7 1.5L19 8 M12 9.5V14l-3 7 M12 14l3 7' },
+  { id: 'datos', grupo: 'rex', nombre: 'Privacidad y datos', frase: 'Exportar, importar y limpiar', icono: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M9 12l2 2 4-4' },
+  { id: 'avanzado', grupo: 'rex', nombre: 'Avanzado', frase: 'Windows, bandeja y carpetas', icono: 'M4 17l6-6-6-6 M12 19h8' },
+  { id: 'acerca', grupo: 'rex', nombre: 'Acerca de REX', frase: 'Versión, novedades y ayuda', icono: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 11v5 M12 8h.01' }
 ];
-// t: interruptor | deslizador | opciones (segmentado) | lista (desplegable) | color | fondos | tecla | boton | info
+// t: paletas | interruptor | deslizador | opciones (segmentado) | lista (desplegable) | color | fondos | tecla | boton | info
 const A = [
   // apariencia
   { k: 'ui.modo', c: 'apariencia', t: 'opciones', e: 'Modo de REX', d: 'Cambia de un toque fondo, animaciones, desenfoque y mascota. Liviano es para equipos lentos.', def: 'equilibrado', ops: [['bonito', 'Bonito'], ['equilibrado', 'Equilibrado'], ['liviano', 'Liviano']] },
-  { k: 'ui.acento', c: 'apariencia', t: 'color', e: 'Color de acento', d: 'Automático usa el color del fondo que tengas puesto.', def: 'auto', ops: ['auto', '#ff7a3d', '#ff4fa0', '#a970ff', '#3d8bff', '#28d3ff', '#3ddc84', '#ffd23d', '#ff4d4d'] },
-  { k: 'ui.tema', c: 'apariencia', t: 'opciones', e: 'Paneles', d: 'Qué tan oscuros se ven los paneles sobre el fondo.', def: 'oscuro', ops: [['claro', 'Claros'], ['oscuro', 'Oscuros'], ['negro', 'Muy oscuros']] },
+  { k: 'ui.acento', c: 'colores', t: 'color', e: 'Color principal', d: 'Botones, menú y barras. Automático usa el color del estilo.', def: 'auto', ops: ['auto', '#ff7a3d', '#ff4fa0', '#a970ff', '#3d8bff', '#28d3ff', '#3ddc84', '#ffd23d', '#ff4d4d'] },
+  { k: 'ui.tema', c: 'colores', t: 'opciones', e: 'Paneles', d: 'Qué tan oscuros se ven los paneles sobre el fondo.', def: 'oscuro', ops: [['claro', 'Claros'], ['oscuro', 'Oscuros'], ['negro', 'Muy oscuros']] },
   { k: 'ui.transparencia', c: 'apariencia', t: 'deslizador', e: 'Transparencia de paneles', d: 'Cuánto se ve el fondo a través de los paneles.', def: 45, min: 0, max: 90, paso: 5, u: '%' },
   { k: 'ui.desenfoque', c: 'apariencia', t: 'deslizador', e: 'Desenfoque del cristal', def: 18, min: 0, max: 40, paso: 1, u: ' px' },
   { k: 'ui.esquinas', c: 'apariencia', t: 'deslizador', e: 'Esquinas redondeadas', def: 100, min: 0, max: 160, paso: 10, u: '%' },
   { k: 'ui.texto', c: 'apariencia', t: 'deslizador', e: 'Tamaño del texto', def: 100, min: 85, max: 130, paso: 5, u: '%' },
   { k: 'ui.densidad', c: 'apariencia', t: 'opciones', e: 'Densidad', d: 'Espacio entre elementos.', def: 'normal', ops: [['compacta', 'Compacta'], ['normal', 'Normal'], ['amplia', 'Amplia']] },
-  { k: 'ui.fuente', c: 'apariencia', t: 'lista', e: 'Letra', def: 'sistema', ops: [['sistema', 'Segoe UI (Windows)'], ['redondeada', 'Redondeada'], ['mono', 'Monoespaciada'], ['serif', 'Con serifa']] },
+  { k: 'ui.fuente', c: 'apariencia', t: 'lista', e: 'Letra', def: 'sistema', ops: [['sistema', 'Segoe UI (Windows)'], ['redondeada', 'Redondeada'], ['mono', 'Monoespaciada'], ['serif', 'Con serifa'], ['pixel', 'Pixel (retro)']] },
   { k: 'ui.contraste', c: 'apariencia', t: 'interruptor', e: 'Alto contraste', d: 'Textos más blancos y bordes más marcados.', def: false },
   // fondo
-  { k: 'fondo.id', c: 'fondo', t: 'fondos', e: 'Fondo', def: '' },
-  { k: 'fondo.imagen', c: 'fondo', t: 'boton', e: 'Usar una imagen mía', d: 'Pon tu propia imagen como fondo, con paralaje suave.', txt: 'Elegir imagen…', accion: 'fondoImagen' },
+  { k: 'fondo.id', c: 'fondo', t: 'fondos', e: 'Fondo', def: '', ops: [['', 'El del estilo', '#8d7bb5,#1b1230'], ...FONDOS_L] },
+  { k: 'fondo.imagen', c: 'fondo', t: 'boton', e: 'Usar mi imagen, GIF o video', d: 'Pon tu propio fondo. Se mueve un poco con el ratón.', txt: 'Elegir archivo…', accion: 'fondoImagen' },
   { k: 'fondo.escritorio', c: 'fondo', t: 'boton', e: 'Ponerlo en el escritorio de Windows', d: 'Detrás de tus iconos, aunque cierres REX. Tú eliges cómo y por cuánto tiempo.', txt: 'Elegir cómo…', accion: 'fondoEscritorio' },
   { k: 'fondo.soloEste', c: 'fondo', t: 'interruptor', e: 'Ajustes solo para este fondo', d: 'Si está activo, los cambios de abajo se guardan solo para el fondo actual.', def: false },
   { k: 'fondo.velocidad', c: 'fondo', t: 'deslizador', e: 'Velocidad del movimiento', def: 100, min: 25, max: 200, paso: 5, u: '%' },
@@ -107,10 +113,15 @@ const A = [
   { k: 'jg.forma', c: 'juegos', t: 'opciones', e: 'Forma de las portadas', def: 'vertical', ops: [['vertical', 'Vertical'], ['horizontal', 'Horizontal'], ['cuadrada', 'Cuadrada']] },
   { k: 'jg.tamano', c: 'juegos', t: 'deslizador', e: 'Tamaño de las portadas', def: 100, min: 70, max: 150, paso: 10, u: '%' },
   { k: 'jg.orden', c: 'juegos', t: 'lista', e: 'Ordenar biblioteca por', def: 'reciente', ops: [['reciente', 'Jugado recientemente'], ['nombre', 'Nombre'], ['motor', 'Motor'], ['tiempo', 'Más jugados']] },
+  { k: 'jg.verTiempo', c: 'juegos', t: 'interruptor', e: 'Mostrar tiempo jugado', def: true },
+  { k: 'jg.minimizar', c: 'juegos', t: 'interruptor', e: 'Minimizar REX al jugar', d: 'Deja más memoria y pantalla al juego.', def: false },
   { k: 'jg.verMotor', c: 'juegos', t: 'interruptor', e: 'Mostrar el motor en la portada', def: true },
   { k: 'jg.acelerador', c: 'juegos', t: 'interruptor', e: 'Acelerador al Máximo en juegos nuevos', d: 'Los juegos que agregues empiezan con el perfil Máximo.', def: false },
   // traducción
-  { k: 'tr.idioma', c: 'traduccion', t: 'lista', e: 'Traducir al', def: 'es', ops: [['es', 'Español'], ['en', 'Inglés'], ['pt', 'Portugués']] },
+  { k: 'tr.idioma', c: 'traduccion', t: 'lista', e: 'Traducir al', def: 'es', ops: [['es', 'Español'], ['en', 'Inglés'], ['pt', 'Portugués'], ['fr', 'Francés'], ['de', 'Alemán'], ['it', 'Italiano'], ['ru', 'Ruso'], ['uk', 'Ucraniano'], ['pl', 'Polaco'], ['nl', 'Neerlandés'], ['tr', 'Turco'], ['ar', 'Árabe'], ['id', 'Indonesio'], ['vi', 'Vietnamita'], ['th', 'Tailandés'], ['ja', 'Japonés'], ['ko', 'Coreano'], ['zh-Hans', 'Chino simplificado'], ['zh-Hant', 'Chino tradicional']] },
+  // Sin «def»: su valor de verdad es el de la pantalla Traducir.
+  { k: 'tr.proveedor', c: 'traduccion', t: 'lista', e: 'Servicio de traducción', d: 'El mismo de la pantalla Traducir.', ops: [['ollama', 'Ollama (local)'], ['gemini', 'Gemini'], ['groq', 'Groq'], ['azure', 'Azure'], ['deepl', 'DeepL'], ['mistral', 'Mistral'], ['cerebras', 'Cerebras'], ['openrouter', 'OpenRouter'], ['google', 'Google'], ['libre', 'LibreTranslate'], ['local', 'Sin IA']] },
+  { k: 'tr.lote', c: 'traduccion', t: 'deslizador', e: 'Líneas por lote', d: 'Más = más rápido, pero la IA se equivoca más.', min: 4, max: 150, paso: 1, u: '' },
   { k: 'tr.avisar', c: 'traduccion', t: 'interruptor', e: 'Avisar al terminar', def: true },
   // mascota
   { k: 'masc.activa', c: 'mascota', t: 'interruptor', e: 'Mostrar mascota', def: true },
@@ -136,7 +147,7 @@ const A = [
   { k: 'dt.estadisticas', c: 'datos', t: 'interruptor', e: 'Contar logros y totales', d: 'Solo en este PC. Nada sale de tu computador.', def: true },
 
   // idioma y región
-  { k: 'idioma.app', c: 'idioma', t: 'lista', e: 'Idioma de REX', d: 'Menús, avisos y textos de la app.', def: 'es', ops: [['es', 'Español'], ['en', 'English'], ['pt', 'Português'], ['fr', 'Français'], ['de', 'Deutsch'], ['it', 'Italiano'], ['ja', '日本語'], ['ko', '한국어'], ['zh', '中文']] },
+  { k: 'idioma.app', c: 'idioma', t: 'lista', e: 'Idioma de REX', d: 'Menús, avisos y textos de la app. La primera vez en cada idioma REX baja su traductor local (sin claves); después funciona sin internet.', def: 'es', ops: [['es', 'Español'], ['en', 'English'], ['pt', 'Português'], ['fr', 'Français'], ['de', 'Deutsch'], ['it', 'Italiano'], ['ja', '日本語'], ['ko', '한국어'], ['zh', '中文']] },
   { k: 'idioma.hora', c: 'idioma', t: 'opciones', e: 'Formato de hora', def: '12', ops: [['12', '3:45 p. m.'], ['24', '15:45']] },
   { k: 'idioma.temperatura', c: 'idioma', t: 'opciones', e: 'Temperatura', d: 'En la pantalla Mi PC.', def: 'c', ops: [['c', '°C'], ['f', '°F']] },
   // apariencia (más)
@@ -156,7 +167,8 @@ const A = [
   { k: 'anim.cursorEstela', c: 'animaciones', t: 'interruptor', e: 'Estela de luz detrás del cursor', def: false },
   { k: 'anim.confeti', c: 'animaciones', t: 'interruptor', e: 'Confeti al terminar una traducción o un logro', def: true },
   // inicio
-  { k: 'ini.abrirEn', c: 'inicio', t: 'opciones', e: 'Al abrir REX, ir a', def: 'inicio', ops: [['inicio', 'Inicio'], ['biblioteca', 'Juegos'], ['ultimo', 'Último juego']] },
+  { k: 'ini.abrirEn', c: 'inicio', t: 'opciones', e: 'Al abrir REX, ir a', def: 'inicio', ops: [['inicio', 'Inicio'], ['biblioteca', 'Juegos'], ['ultimo', 'Último juego'], ['donde', 'Donde lo dejé']] },
+  { k: 'ini.reloj', c: 'inicio', t: 'interruptor', e: 'Mostrar reloj en Inicio', def: true },
   { k: 'ini.saludo', c: 'inicio', t: 'interruptor', e: 'Saludo según la hora', d: '"Buenos días", "Buenas tardes"…', def: true },
   { k: 'ini.seguir', c: 'inicio', t: 'interruptor', e: 'Tarjeta "Seguir jugando"', def: true },
   { k: 'ini.recientes', c: 'inicio', t: 'deslizador', e: 'Juegos recientes que se muestran', def: 8, min: 0, max: 20, paso: 1, u: '' },
@@ -186,7 +198,7 @@ const A = [
   { k: 'not.sonido', c: 'notif', t: 'interruptor', e: 'Sonido con cada aviso', def: true },
   { k: 'not.noMolestar', c: 'notif', t: 'interruptor', e: 'No molestar mientras juegas', d: 'Guarda los avisos y te los muestra al cerrar el juego.', def: true },
   { k: 'not.duracion', c: 'notif', t: 'deslizador', e: 'Tiempo que se ven los avisos', def: 5, min: 2, max: 15, paso: 1, u: ' s' },
-  { k: 'not.posicion', c: 'notif', t: 'opciones', e: 'Dónde salen los avisos', def: 'id', ops: [['sd', 'Arriba'], ['id', 'Abajo a la derecha'], ['ic', 'Abajo al centro']] },
+  { k: 'not.posicion', c: 'notif', t: 'opciones', e: 'Dónde salen los avisos', def: 'id', ops: [['sd', 'Arriba'], ['id', 'Abajo a la derecha'], ['ic', 'Abajo al centro'], ['ii', 'Abajo a la izquierda']] },
   { k: 'not.actualizaciones', c: 'notif', t: 'interruptor', e: 'Avisar de versiones nuevas de REX', def: true },
   // cheats
   { k: 'ch.confirmar', c: 'cheats', t: 'interruptor', e: 'Confirmar antes de aplicar un cheat', def: true },
@@ -218,13 +230,14 @@ const A = [
   { k: 'ac.problema', c: 'acerca', t: 'boton', e: 'Algo no funciona', d: 'Arma un informe para pedir ayuda, sin tu nombre ni claves. Lo ves antes y no se envía solo.', txt: 'Armar informe', accion: 'problema' }
 ];
 /* ---------- idiomas ---------- */
-const UI_ES = { verTodos: 'Ver todos los ajustes', verBasicos: 'Ver solo lo básico', bdAbrir: 'Abrir REX', bdSalir: 'Salir de REX', bdJugar: 'Jugar {j}', bdModo: 'Modo de REX', bdCelular: 'Conexión con el celular', titulo: 'Ajustes', buscar: 'Buscar un ajuste…', restablecerSeccion: 'Restablecer sección', nada: 'No encontré ningún ajuste con ese nombre.', porDefecto: 'Volver al valor por defecto', pulsaCambiar: 'Pulsa para cambiar', pulsaCombinacion: 'Pulsa la combinación…', cerrar: 'Cerrar ajustes', cerrarEsc: 'Cerrar (Esc)', seccionRestablecida: 'Sección restablecida', exportados: 'Ajustes exportados', importados: 'Ajustes importados', noEsArchivo: 'Ese archivo no es de ajustes de REX', seguro: '¿Seguro? Pulsa otra vez', todoRestablecido: 'Todo volvió a como venía', yaSeUsa: '{t} ya se usa en "{e}"', automatico: 'Automático', otroColor: 'Otro color', version: 'Ajustes' };
+const UI_ES = { bdAbrir: 'Abrir REX', bdSalir: 'Salir de REX', bdJugar: 'Jugar {j}', bdModo: 'Modo de REX', bdCelular: 'Conexión con el celular', titulo: 'Ajustes', buscar: 'Buscar un ajuste…', restablecerSeccion: 'Restablecer sección', nada: 'No encontré ningún ajuste con ese nombre.', porDefecto: 'Volver al valor por defecto', pulsaCambiar: 'Pulsa para cambiar', pulsaCombinacion: 'Pulsa la combinación…', cerrar: 'Cerrar ajustes', cerrarEsc: 'Cerrar (Esc)', seccionRestablecida: 'Sección restablecida', exportados: 'Ajustes exportados', importados: 'Ajustes importados', noEsArchivo: 'Ese archivo no es de ajustes de REX', seguro: '¿Seguro? Pulsa otra vez', todoRestablecido: 'Todo volvió a como venía', yaSeUsa: '{t} ya se usa en "{e}"', automatico: 'Automático', otroColor: 'Otro color', version: 'Ajustes', todos: 'Todos los módulos', nAjustes: '{n} ajustes', aMano: 'A tu manera', g_ver: 'Cómo se ve', g_juegos: 'Juegos', g_comp: 'Compañía y sonido', g_pc: 'Tu PC', g_rex: 'REX' };
 function dic(l) { const I = root.RexAjustesIdiomas || {}; return l === 'es' ? null : (I[l] || I.en || null); }
 function U(l, k) { const d = dic(l); return (d && d._ui && d._ui[k]) || UI_ES[k]; }
-function catNombre(l, id) { const d = dic(l); return (d && d._cats && d._cats[id]) || (CATS.find(c => c[0] === id) || [])[1]; }
+function catNombre(l, id) { const d = dic(l); return (d && d._cats && d._cats[id]) || (MODULOS.find(m => m.id === id) || {}).nombre; }
+function frase(l, m) { const d = dic(l); return (d && d._frases && d._frases[m.id]) || m.frase; }
 function tr(a, l) { const d = dic(l), x = d && d[a.k];
   const o = { e: a.e, d: a.d, ops: a.ops, txt: a.txt, html: a.html };
-  if (x) { if (x[0]) o.e = x[0]; if (x[1] != null) o.d = x[1]; if (x[2] && a.ops) o.ops = a.ops.map((op, i) => Array.isArray(op) ? [op[0], x[2][i] || op[1]] : op); if (x[3]) o.txt = x[3]; if (x[4]) o.html = x[4]; }
+  if (x) { if (x[0]) o.e = x[0]; if (x[1] != null) o.d = x[1]; if (x[2] && a.ops) o.ops = a.ops.map((op, i) => Array.isArray(op) ? [op[0], x[2][i] || op[1], ...op.slice(2)] : op); if (x[3]) o.txt = x[3]; if (x[4]) o.html = x[4]; }
   return o; }
 const DEF = {}; A.forEach(a => { if ('def' in a) DEF[a.k] = a.def; });
 // Modos de un toque: «Equilibrado» son los valores de fábrica de estas claves.
@@ -233,8 +246,6 @@ const M_LIVIANO = { 'rend.calidad': 'baja', 'rend.fps': 30, 'rend.fpsSinFoco': 0
 const MODOS = { bonito: M_BONITO, equilibrado: Object.fromEntries(Object.keys(M_BONITO).map(k => [k, DEF[k]])), liviano: M_LIVIANO };
 // ¿Qué modo coincide con estos valores? '' = lo personalizaste. La mascota no cuenta: quitarla no cambia de modo.
 const modoDe = v => Object.keys(MODOS).find(m => Object.keys(MODOS[m]).every(k => k === 'masc.activa' || String(v[k]) === String(MODOS[m][k]))) || '';
-// Lo que se ve en la vista básica; el resto sale con «Ver todos los ajustes» o al buscar.
-const BASICOS = new Set('idioma.app ui.modo ui.acento ui.tema ui.texto fondo.id anim.velocidad anim.arranque ini.abrirEn ini.paraTi rend.modoJuego mon.overlay not.windows not.noMolestar son.activos voz.activa jg.forma tr.idioma masc.activa masc.personaje masc.estilo ini.preguntas ini.tutorial acc.daltonismo acc.mando av.inicioWindows av.preguntarCerrar av.bandeja ac.version ac.novedades ac.problema'.split(' '));
 const VISUALES = A.filter(a => a.vis).map(a => a.k);
 
 /* ---------- guardar y cargar ---------- */
@@ -248,6 +259,7 @@ async function cargar(perfilId) {
   const r = Object.assign({}, DEF, v || {}, { porFondo: (v && v.porFondo) || {} });
   // Si la app trae RexIdioma (rex-idioma.js) y aquí aún no se eligió idioma, manda el de RexIdioma.
   if (root.RexIdioma && !(v && v['idioma.app'])) r['idioma.app'] = root.RexIdioma.actual || r['idioma.app'];
+  root.RexAjustesClasico?.migrar(r); // lo que se guardaba en la pantalla vieja pasa una sola vez
   return r;
 }
 async function guardar(perfilId, valores) {
@@ -258,7 +270,7 @@ async function guardar(perfilId, valores) {
 
 /* ---------- aplicar en vivo ---------- */
 const ACENTOS = { ojo: '#ff3b30', agujero: '#ff9a4d', neon: '#28d3ff', pop: '#ffd23d', suave: '#c9a8ff', quasar: '#7fb0ff', galaxia: '#b7a8ff', aurora: '#3ddc97', oceano: '#3ac8ff', retro: '#ff4fb8', imagen: '#ff9a4d' };
-const FUENTES = { sistema: '"Segoe UI Variable","Segoe UI",system-ui,sans-serif', redondeada: '"Nunito","Segoe UI Variable","Segoe UI",system-ui,sans-serif', mono: '"Cascadia Code","Consolas",monospace', serif: '"Georgia","Cambria",serif' };
+const FUENTES = { sistema: '"Segoe UI Variable","Segoe UI",system-ui,sans-serif', redondeada: '"Nunito","Segoe UI Variable","Segoe UI",system-ui,sans-serif', mono: '"Cascadia Code","Consolas",monospace', serif: '"Georgia","Cambria",serif', pixel: '"Press Start 2P","Cascadia Code",monospace' };
 function visualesDe(v) { const o = {}; VISUALES.forEach(k => o[k] = v[k]); return o; }
 function aFondo(o) {
   return { cursor: o['fondo.cursor'] / 100, deriva: !!o['fondo.deriva'], ondaClic: o['fondo.ondaClic'] / 100, luzCursor: o['fondo.luzCursor'] / 100, brillo: o['fondo.brillo'] / 100, contraste: o['fondo.contraste'] / 100, saturacion: o['fondo.saturacion'] / 100, tono: o['fondo.tono'], vineta: o['fondo.vineta'] / 100, grano: o['fondo.grano'] / 100 };
@@ -323,6 +335,8 @@ function aplicar(v, ctx) {
     if (f.quieto) f.quieto(!!v['rend.quieto']);
   }
   fpsContador(v['rend.verFps'] && f);
+  root.RexColores?.aplicar(v);       // colores y esquinas de toda la app
+  root.RexAjustesClasico?.aPref(v); // texto, densidad, avisos, portadas…
 }
 /* filtros de color para daltonismo (matrices de simulación/corrección suaves) */
 const MATRICES = { protanopia: '.567 .433 0 0 0 .558 .442 0 0 0 0 .242 .758 0 0 0 0 0 1 0', deuteranopia: '.625 .375 0 0 0 .7 .3 0 0 0 0 .3 .7 0 0 0 0 0 1 0', tritanopia: '.95 .05 0 0 0 0 .433 .567 0 0 0 .475 .525 0 0 0 0 0 1 0' };
@@ -345,104 +359,109 @@ function fpsContador(f) {
 const CSS = `
 :root{--rx-acento:#ff7a3d;--rx-panel:rgba(16,11,26,.55);--rx-blur:18px;--rx-radio:1;--rx-texto:1;--rx-vel:1;--rx-resplandor:1;--rx-oscuro:0}
 [data-rx-anim=no] *,[data-rx-anim=no] *::before,[data-rx-anim=no] *::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important}
-.rxa{position:fixed;inset:var(--rx-barra,0) 0 0 0;z-index:80;display:grid;grid-template-columns:260px minmax(0,1fr);font-family:var(--rx-fuente,"Segoe UI Variable","Segoe UI",system-ui,sans-serif);font-size:calc(15px * var(--rx-texto));color:#f5f1ff;background:rgba(6,4,10,calc(.5 + var(--rx-oscuro) * .4));backdrop-filter:blur(6px)}
-/* sin desenfoque (modo liviano o jugando), lo de atrás no puede cruzarse con las letras */
-:root:is([data-rx-calidad=baja],[data-rx-aceleracion=no],[data-rx-juego=si],[data-rx-gpu=debil][data-rx-calidad=auto]) .rxa:not(.emb){background:rgba(10,7,18,.96)}
-.rxa.simple:not(.buscando) [data-rst]{display:none}
-/* con Ajustes abierto, la pantalla de atrás se esconde: solo se ve el fondo animado */
-body:has(>.rxa:not(.sal)) :is(.lateral,.principal,.rexm-capa){visibility:hidden}
-.rxa.emb{position:relative;inset:auto;height:100%;background:none;backdrop-filter:none}
+.rxa{position:fixed;inset:var(--rx-barra,0) 0 0 0;z-index:80;overflow-y:auto;padding:24px clamp(14px,4vw,40px);font-family:var(--rx-fuente,"Segoe UI Variable","Segoe UI",system-ui,sans-serif);font-size:calc(15px * var(--rx-texto));color:var(--text);background:var(--bg)}
+/* dentro de la página de Ajustes: colores, letra y paneles del estilo que esté puesto */
+.rxa.emb{position:static;overflow:visible;padding:0;background:none;font-family:inherit;--rx-acento:var(--accent);--rx-sobre:var(--on-accent);--rx-panel:color-mix(in srgb,var(--panel) calc(var(--opacidad-panel,1) * 100%),transparent)}
 .rxa *{box-sizing:border-box;min-width:0}
-.rxa-lat{overflow-x:hidden;padding:22px 14px;display:flex;flex-direction:column;gap:4px;background:var(--rx-panel);backdrop-filter:blur(var(--rx-blur)) saturate(1.3);border-right:1px solid rgba(255,255,255,.08);position:relative;overflow-y:auto}
-.rxa-lat h2{margin:0 10px 14px;font-size:1.45em;display:flex;align-items:center;justify-content:space-between}
-.rxa-cerrar{width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:inherit;cursor:pointer;display:grid;place-items:center;transition:transform .3s cubic-bezier(.34,1.56,.64,1),background .2s}
-.rxa-cerrar:hover{background:rgba(255,255,255,.14);transform:rotate(90deg)}
-.rxa-bus{position:relative;margin:0 4px 12px}
-.rxa-bus input{width:100%;font:inherit;color:inherit;padding:10px 12px 10px 36px;border-radius:calc(12px * var(--rx-radio));border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.25);outline:none;transition:border-color .2s,box-shadow .2s}
+.rxa [hidden]{display:none!important}
+.rxa-cab{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:18px}
+.rxa-cab h2{margin:0;font-size:1.35em;padding:4px 12px;border-radius:calc(12px * var(--rx-radio));background:var(--rx-panel)}
+.rxa-bus{position:relative;flex:1 1 220px;margin-left:auto;max-width:420px}
+.rxa-bus input{width:100%;font:inherit;color:inherit;padding:10px 12px 10px 36px;border-radius:calc(12px * var(--rx-radio));border:1px solid var(--line);background:var(--panel-solid);outline:none;transition:border-color .2s,box-shadow .2s}
 .rxa-bus input:focus{border-color:var(--rx-acento);box-shadow:0 0 0 3px color-mix(in srgb,var(--rx-acento) 30%,transparent)}
 .rxa-bus svg{position:absolute;left:11px;top:50%;translate:0 -50%;width:16px;opacity:.6}
-.rxa-cat{position:relative;z-index:1;display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:calc(12px * var(--rx-radio));border:0;background:none!important;color:inherit!important;min-height:0!important;font:inherit;text-align:left;cursor:pointer;opacity:.72;transition:opacity .2s,transform .2s}
-.rxa-cat:hover{opacity:1;transform:translateX(3px)}.rxa-cat[aria-current=true]{opacity:1;font-weight:600}
-.rxa-cat svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.rxa-cat[aria-current=true] svg{stroke:var(--rx-acento)}
-.rxa-pil{position:absolute;left:14px;right:14px;z-index:0;border-radius:calc(12px * var(--rx-radio));background:linear-gradient(90deg,color-mix(in srgb,var(--rx-acento) 26%,transparent),rgba(255,255,255,.05));box-shadow:inset 3px 0 0 var(--rx-acento);pointer-events:none}
-.rxa-cont{overflow-y:auto;padding:30px clamp(18px,4vw,56px) 60px;scroll-behavior:smooth}
-.rxa-sec{max-width:860px;margin:0 auto 34px}
-.rxa-sec>h3{font-size:1.5em;margin:0 0 4px;display:flex;align-items:center;gap:12px}
-.rxa-sec>h3 small{font-size:.55em;font-weight:400;opacity:.55;margin-left:auto;cursor:pointer;padding:4px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.12)}
-.rxa-sec>h3 small:hover{opacity:1}
-.rxa-tarj{background:var(--rx-panel);backdrop-filter:blur(var(--rx-blur)) saturate(1.3);border:1px solid rgba(255,255,255,.09);border-radius:calc(20px * var(--rx-radio));margin-top:14px;overflow:hidden}
-.rxa-fila{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:center;padding:16px 20px;border-top:1px solid rgba(255,255,255,.06);transition:background .2s}
-.rxa-fila:first-child{border-top:0}.rxa-fila:hover{background:rgba(255,255,255,.03)}
+.rxa-cerrar{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--panel-solid);color:inherit;cursor:pointer;display:grid;place-items:center}
+.rxa-mods h4{display:table;margin:18px 0 10px;padding:3px 12px;font-size:.82em;letter-spacing:.08em;text-transform:uppercase;border-radius:999px;background:var(--panel-solid);color:var(--muted)}
+.rxa-rej{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:12px}
+.rxa-mod{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 14px;align-content:start;text-align:left;padding:16px;font:inherit;color:inherit;cursor:pointer;background:var(--rx-panel);backdrop-filter:var(--blur);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);transition:transform .25s cubic-bezier(.34,1.56,.64,1),border-color .2s}
+.rxa-mod:hover,.rxa-mod:focus-visible{transform:translateY(-3px);border-color:var(--rx-acento)}
+.rxa-mod>span{grid-row:span 3;width:44px;height:44px;display:grid;place-items:center;border-radius:calc(12px * var(--rx-radio));color:var(--rx-acento);background:color-mix(in srgb,var(--rx-acento) 16%,transparent)}
+.rxa-mod svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.rxa-mod b{font-size:1.05em}.rxa-mod small{color:var(--muted);font-size:.86em}.rxa-mod em{font-style:normal;font-size:.78em;color:var(--muted);margin-top:4px}
+.rxa-ext>.tarjeta{margin:14px 0 0!important}
+.rxa-sec{animation:rxaSube calc(.3s * var(--rx-vel)) cubic-bezier(.16,1,.3,1)}
+.rxa-mods{animation:rxaSube calc(.3s * var(--rx-vel)) cubic-bezier(.16,1,.3,1)}
+@keyframes rxaSube{from{opacity:0;translate:0 10px}}
+body.sin-anim .rxa *{animation:none!important;transition:none!important}
+.rxa-sec{max-width:900px;margin:0 auto 26px}
+.rxa-sec>h3{display:table;font-size:1.2em;margin:0;padding:4px 14px;border-radius:999px;background:var(--panel-solid)}
+.rxa:not(.buscando) .rxa-sec>h3{display:none}
+.rxa-tarj{background:var(--rx-panel);backdrop-filter:blur(var(--rx-blur)) saturate(1.3);border:1px solid color-mix(in srgb,var(--text) 9%,transparent);border-radius:calc(20px * var(--rx-radio));margin-top:14px;overflow:hidden}
+.rxa-fila{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:center;padding:16px 20px;border-top:1px solid color-mix(in srgb,var(--text) 6%,transparent);transition:background .2s}
+.rxa-fila:first-child{border-top:0}.rxa-fila:hover{background:color-mix(in srgb,var(--text) 4%,transparent)}
 .rxa-fila.ancha{grid-template-columns:1fr}
-.rxa-fila.oculta,.rxa.simple:not(.buscando) .avz{display:none}.rxa-fila.dest{animation:rxaDest 1.4s ease}
+.rxa-fila.oculta{display:none}.rxa-fila.dest{animation:rxaDest 1.4s ease}
 @keyframes rxaDest{0%,40%{background:color-mix(in srgb,var(--rx-acento) 22%,transparent)}}
 .rxa-et{font-weight:600;display:flex;align-items:center;gap:8px}.rxa-de{opacity:.62;font-size:.88em;margin-top:3px}
 .rxa-rst{border:0;background:none;color:var(--rx-acento);cursor:pointer;font:inherit;font-size:.85em;padding:2px 6px;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .2s}
 .rxa-fila.cambiado .rxa-rst{opacity:.9;pointer-events:auto}
 /* interruptor con resorte */
-.rxa-sw{position:relative;width:50px;height:28px;border-radius:999px;border:0;cursor:pointer;background:rgba(255,255,255,.16);transition:background .25s,box-shadow .25s;flex:none}
+.rxa-sw{position:relative;width:50px;height:28px;border-radius:999px;border:0;cursor:pointer;background:color-mix(in srgb,var(--text) 16%,transparent);transition:background .25s,box-shadow .25s;flex:none}
 .rxa-sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.35);transition:translate .45s cubic-bezier(.34,1.56,.64,1),width .2s}
 .rxa-sw:active::after{width:28px}
 .rxa-sw[aria-checked=true]{background:var(--rx-acento);box-shadow:0 0 calc(16px * var(--rx-resplandor)) color-mix(in srgb,var(--rx-acento) 55%,transparent)}
 .rxa-sw[aria-checked=true]::after{translate:22px 0}.rxa-sw[aria-checked=true]:active::after{translate:16px 0}
 /* deslizador */
 .rxa-sl{display:flex;align-items:center;gap:12px;width:min(300px,42vw)}
-.rxa-sl input{flex:1;-webkit-appearance:none;appearance:none;height:6px;border-radius:999px;background:linear-gradient(90deg,var(--rx-acento) var(--p,50%),rgba(255,255,255,.15) var(--p,50%));outline:none;cursor:pointer}
+.rxa-sl input{flex:1;-webkit-appearance:none;appearance:none;height:6px;border-radius:999px;background:linear-gradient(90deg,var(--rx-acento) var(--p,50%),color-mix(in srgb,var(--text) 15%,transparent) var(--p,50%));outline:none;cursor:pointer}
 .rxa-sl input::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:#fff;border:0;box-shadow:0 0 0 4px color-mix(in srgb,var(--rx-acento) 35%,transparent),0 3px 8px rgba(0,0,0,.4);transition:transform .25s cubic-bezier(.34,1.56,.64,1)}
 .rxa-sl input:active::-webkit-slider-thumb,.rxa-sl input:hover::-webkit-slider-thumb{transform:scale(1.2)}
 .rxa-sl input:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px #fff}
 .rxa-sl output{min-width:62px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600;opacity:.9}
 /* segmentado con píldora que se desliza */
-.rxa-seg{position:relative;display:inline-flex;padding:4px;border-radius:calc(12px * var(--rx-radio));background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.1);flex-wrap:wrap}
+.rxa-seg{position:relative;display:inline-flex;padding:4px;border-radius:calc(12px * var(--rx-radio));background:color-mix(in srgb,var(--bg) 60%,transparent);border:1px solid color-mix(in srgb,var(--text) 10%,transparent);flex-wrap:wrap}
 .rxa-seg button{position:relative;z-index:1;border:0;background:none;color:inherit;font:inherit;font-size:.9em;padding:7px 13px;border-radius:calc(9px * var(--rx-radio));cursor:pointer;opacity:.7;transition:opacity .2s,color .2s}
 .rxa-seg button[aria-pressed=true]{opacity:1;font-weight:600;color:var(--rx-sobre,#fff)}
 .rxa-mu{display:grid;place-items:center;height:52px;margin-bottom:5px;border-radius:9px;background:#1b1230}
 .rxa-seg>i{position:absolute;z-index:0;border-radius:calc(9px * var(--rx-radio));background:var(--rx-acento);box-shadow:0 3px 10px color-mix(in srgb,var(--rx-acento) 25%,transparent)}
-.rxa-sel{font:inherit;color:inherit;padding:9px 34px 9px 12px;border-radius:calc(12px * var(--rx-radio));border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.28) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='white' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 12px center;-webkit-appearance:none;appearance:none;cursor:pointer}
-.rxa-sel option{background:#160f22}
+.rxa-sel{font:inherit;color:inherit;padding:9px 34px 9px 12px;border-radius:calc(12px * var(--rx-radio));border:1px solid color-mix(in srgb,var(--text) 14%,transparent);background:color-mix(in srgb,var(--bg) 60%,transparent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23999' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 12px center;-webkit-appearance:none;appearance:none;cursor:pointer}
+.rxa-sel option{background:var(--panel-solid)}
 .rxa-col{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
-.rxa-col button{width:30px;height:30px;border-radius:50%;border:2px solid transparent;cursor:pointer;background:var(--c);transition:transform .3s cubic-bezier(.34,1.56,.64,1)}
-.rxa-col button:hover{transform:scale(1.15)}.rxa-col button[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 3px var(--c)}
+.rxa-col button{min-width:30px;width:30px;height:30px;border-radius:50%;border:2px solid transparent;cursor:pointer;background:var(--c);transition:transform .3s cubic-bezier(.34,1.56,.64,1)}
+.rxa-col button:hover{transform:scale(1.15)}.rxa-col button[aria-pressed=true]{border-color:var(--text);box-shadow:0 0 0 3px var(--c,var(--rx-acento))}
 .rxa-col button.auto{background:conic-gradient(#ff3b30,#ffd23d,#3ddc97,#28d3ff,#a970ff,#ff3b30);position:relative}
-.rxa-col label{width:30px;height:30px;border-radius:50%;overflow:hidden;border:2px dashed rgba(255,255,255,.4);display:grid;place-items:center;cursor:pointer;font-size:18px}
+.rxa-col label{width:30px;height:30px;border-radius:50%;overflow:hidden;border:2px dashed color-mix(in srgb,var(--text) 40%,transparent);display:grid;place-items:center;cursor:pointer;font-size:18px}
 .rxa-col input{opacity:0;position:absolute;pointer-events:none}
 .rxa-fon{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;margin-top:10px}
-.rxa-fon button{position:relative;aspect-ratio:16/10;border-radius:calc(14px * var(--rx-radio));border:2px solid transparent;cursor:pointer;color:#fff;font:inherit;font-weight:600;display:flex;align-items:flex-end;padding:10px;background:radial-gradient(circle at 70% 30%,var(--a),var(--b) 75%);overflow:hidden;transition:transform .35s cubic-bezier(.34,1.56,.64,1),border-color .2s,box-shadow .3s;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+.rxa-fon button{min-height:74px;position:relative;aspect-ratio:16/10;border-radius:calc(14px * var(--rx-radio));border:2px solid transparent;cursor:pointer;color:#fff;font:inherit;font-weight:600;display:flex;align-items:flex-end;padding:10px;background:radial-gradient(circle at 70% 30%,var(--a),var(--b) 75%);overflow:hidden;transition:transform .35s cubic-bezier(.34,1.56,.64,1),border-color .2s,box-shadow .3s;text-shadow:0 1px 6px rgba(0,0,0,.6)}
 .rxa-fon button::before{content:"";position:absolute;inset:-50%;background:conic-gradient(from 0deg,transparent,rgba(255,255,255,.18),transparent 30%);animation:rxaGira calc(6s * var(--rx-vel)) linear infinite;opacity:.6}
 .rxa-fon button span{position:relative}
 .rxa-fon button:hover{transform:translateY(-3px) scale(1.03)}
 .rxa-fon button[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 3px var(--rx-acento),0 12px 30px color-mix(in srgb,var(--rx-acento) 40%,transparent)}
 @keyframes rxaGira{to{transform:rotate(1turn)}}
-.rxa-key{font:600 .9em "Cascadia Code",Consolas,monospace;color:inherit;padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.2);border-bottom-width:3px;background:rgba(255,255,255,.06);cursor:pointer;min-width:90px}
+.rxa-key{font:600 .9em "Cascadia Code",Consolas,monospace;color:inherit;padding:8px 14px;border-radius:10px;border:1px solid color-mix(in srgb,var(--text) 20%,transparent);border-bottom-width:3px;background:color-mix(in srgb,var(--text) 6%,transparent);cursor:pointer;min-width:90px}
 .rxa-key.esc{border-color:var(--rx-acento);animation:rxaLat 1s ease-in-out infinite}
 @keyframes rxaLat{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--rx-acento) 35%,transparent)}}
-.rxa-bt{font:inherit;font-weight:600;color:inherit;padding:9px 16px;border-radius:calc(12px * var(--rx-radio));border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);cursor:pointer}
+.rxa-bt{font:inherit;font-weight:600;color:inherit;padding:9px 16px;border-radius:calc(12px * var(--rx-radio));border:1px solid color-mix(in srgb,var(--text) 18%,transparent);background:color-mix(in srgb,var(--text) 7%,transparent);cursor:pointer}
 .rxa-bt.peligro{border-color:#ff4d4d88;color:#ff8a8a}
 .rxa-nota{margin:0;opacity:.7;font-size:.92em}
 .rxa-demo{display:flex;gap:12px;flex-wrap:wrap;padding:6px 0}
 .rxa-nada{text-align:center;opacity:.65;padding:60px 0}
-.rxa-toast{position:fixed;left:50%;bottom:26px;translate:-50% 20px;opacity:0;z-index:99;padding:11px 18px;border-radius:12px;background:rgba(16,11,26,.95);border:1px solid rgba(255,255,255,.14);color:#f5f1ff;font:14px "Segoe UI",system-ui,sans-serif;transition:opacity .25s,translate .4s cubic-bezier(.34,1.56,.64,1)}
+.rxa-toast{position:fixed;left:50%;bottom:26px;translate:-50% 20px;opacity:0;z-index:99;padding:11px 18px;border-radius:12px;background:rgba(16,11,26,.95);border:1px solid color-mix(in srgb,var(--text) 14%,transparent);color:#f5f1ff;font:14px "Segoe UI",system-ui,sans-serif;transition:opacity .25s,translate .4s cubic-bezier(.34,1.56,.64,1)}
 .rxa-toast.on{opacity:1;translate:-50% 0}
 .rxa-fps{position:fixed;right:10px;bottom:10px;z-index:120;padding:4px 8px;border-radius:8px;background:rgba(0,0,0,.6);color:#9effb0;font:12px Consolas,monospace;pointer-events:none}
 .rxa.ent{animation:rxaEnt calc(.45s * var(--rx-vel)) cubic-bezier(.16,1,.3,1)}
-.rxa.ent .rxa-lat{animation:rxaLatE calc(.55s * var(--rx-vel)) cubic-bezier(.16,1,.3,1)}
 .rxa.sal{animation:rxaEnt calc(.25s * var(--rx-vel)) ease-in reverse forwards}
-@keyframes rxaEnt{from{opacity:0}}@keyframes rxaLatE{from{translate:-40px 0;opacity:0}}
-@media(max-width:760px){.rxa{grid-template-columns:1fr;grid-template-rows:auto 1fr}.rxa-lat{flex-direction:row;overflow-x:auto;padding:10px}.rxa-lat h2,.rxa-bus{display:none}.rxa-pil{display:none}.rxa-cat{flex:none}}
+@keyframes rxaEnt{from{opacity:0}}
+@media(max-width:760px){.rxa-fila{grid-template-columns:1fr}.rxa-col{justify-content:flex-start}}
 :root{--rx-sombra:1;--rx-borde:1;--rx-blur-menu:0px}
-.rxa{backdrop-filter:blur(calc(6px + var(--rx-blur-menu)))}
 .rxa-tarj{border-color:rgba(255,255,255,calc(.09 * var(--rx-borde)));box-shadow:0 calc(18px * var(--rx-sombra)) calc(50px * var(--rx-sombra)) rgba(0,0,0,calc(.35 * var(--rx-sombra)))}
-[data-rx-scroll=finas] ::-webkit-scrollbar{width:8px;height:8px}[data-rx-scroll=finas] ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:8px}[data-rx-scroll=finas] ::-webkit-scrollbar-track{background:transparent}
+[data-rx-scroll=finas] ::-webkit-scrollbar{width:8px;height:8px}[data-rx-scroll=finas] ::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--text) 18%,transparent);border-radius:8px}[data-rx-scroll=finas] ::-webkit-scrollbar-track{background:transparent}
 [data-rx-scroll=ocultas] ::-webkit-scrollbar{width:0;height:0}
 [data-rx-foco=si] :focus-visible{outline:3px solid #fff!important;outline-offset:3px!important;box-shadow:0 0 0 6px var(--rx-acento)!important}
 [data-rx-enlaces=si] a{text-decoration:underline!important}
 [data-rx-cursor=grande],[data-rx-cursor=grande] *{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cpath d='M2 2l11 27 4-11 11-4z' fill='white' stroke='black' stroke-width='2'/%3E%3C/svg%3E") 2 2,auto!important}
 [data-rx-cursor=enorme],[data-rx-cursor=enorme] *{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Cpath d='M3 3l16 40 6-16 16-6z' fill='white' stroke='black' stroke-width='3'/%3E%3C/svg%3E") 3 3,auto!important}
-[data-rx-iconos=relleno] .rxa-cat svg{fill:currentColor;fill-opacity:.25}[data-rx-iconos=duotono] .rxa-cat svg{fill:var(--rx-acento);fill-opacity:.3}
-.rxa-cat .nuevo{margin-left:auto;font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:var(--rx-acento);color:#000}
-[data-rx-contraste=si] .rxa-de,[data-rx-contraste=si] .rxa-nota{opacity:.9}[data-rx-contraste=si] .rxa-tarj{border-color:rgba(255,255,255,.3)}
+[data-rx-iconos=relleno] .rxa-mod svg{fill:currentColor;fill-opacity:.25}[data-rx-iconos=duotono] .rxa-mod svg{fill:var(--rx-acento);fill-opacity:.3}
+[data-rx-contraste=si] .rxa-de,[data-rx-contraste=si] .rxa-nota{opacity:.9}[data-rx-contraste=si] .rxa-tarj{border-color:color-mix(in srgb,var(--text) 30%,transparent)}
 [data-rx-densidad=compacta] .rxa-fila{padding:10px 18px}[data-rx-densidad=amplia] .rxa-fila{padding:22px 24px}
+.rxa-pal{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px;margin-top:10px}
+.rxa-pal button{display:grid;gap:7px;padding:8px;font:inherit;font-size:.9em;color:inherit;cursor:pointer;border-radius:calc(14px * var(--rx-radio));border:2px solid var(--line);background:none;transition:transform .25s,border-color .2s}
+.rxa-pal button i{height:44px;border-radius:calc(9px * var(--rx-radio));background:linear-gradient(135deg,var(--a) 0 36%,var(--b) 36% 64%,var(--p) 64%)}
+.rxa-pal button:hover{transform:translateY(-3px)}.rxa-pal button[aria-pressed=true]{border-color:var(--text);font-weight:700}
+.rxa-pal button[data-v=mano][aria-pressed=false]{display:none}
+.rxa-prev{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:14px;border-radius:var(--radius);background:var(--panel);border:1px solid var(--line)}
+.rxa-prev h3{margin:0;font-family:var(--font-title)}.rxa-prev p{margin:0;color:var(--muted)}.rxa-prev .barra{width:140px}.rxa-prev .barra i{width:60%}
 `;
 function css() { if (!document.getElementById('rxa-css')) { const s = document.createElement('style'); s.id = 'rxa-css'; s.textContent = CSS; document.head.append(s); } }
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -452,12 +471,13 @@ function toast(txt) { const t = document.createElement('div'); t.className = 'rx
 /* ---------- controles ---------- */
 function control(a, val, L) {
   switch (a.t) {
+    case 'paletas': return `<div class="rxa-pal" role="group" aria-label="${esc(a.e)}" data-k="${a.k}">${a.ops.map(([v, t, x, y, p]) => `<button data-v="${v}" style="--a:${x};--b:${y};--p:${p}" aria-pressed="${val === v}"><i></i>${esc(v === 'mano' ? U(L, 'aMano') : v === 'auto' ? U(L, 'automatico') : t)}</button>`).join('')}</div>`;
     case 'interruptor': return `<button class="rxa-sw" role="switch" aria-checked="${!!val}" aria-label="${esc(a.e)}" data-k="${a.k}"></button>`;
-    case 'deslizador': return `<div class="rxa-sl"><input type="range" min="${a.min}" max="${a.max}" step="${a.paso}" value="${val}" aria-label="${esc(a.e)}" data-k="${a.k}"><output>${val}${a.u || ''}</output></div>`;
+    case 'deslizador': return `<div class="rxa-sl"><input type="range" min="${a.min}" max="${a.max}" step="${a.paso}" value="${val ?? a.min}" aria-label="${esc(a.e)}" data-k="${a.k}"><output>${val}${a.u || ''}</output></div>`;
     case 'opciones': return `<div class="rxa-seg" role="group" aria-label="${esc(a.e)}" data-k="${a.k}"><i></i>${a.ops.map(([v, t]) => `<button data-v="${esc(v)}" aria-pressed="${String(v) === String(val)}">${a.muestra ? `<i class="rxa-mu" data-rx-muestra="${esc(v)}"></i>` : ''}${esc(t)}</button>`).join('')}</div>`;
     case 'lista': return `<select class="rxa-sel" aria-label="${esc(a.e)}" data-k="${a.k}">${a.ops.map(([v, t]) => `<option value="${esc(v)}"${String(v) === String(val) ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
-    case 'color': return `<div class="rxa-col" role="group" aria-label="${esc(a.e)}" data-k="${a.k}">${a.ops.map(c => c === 'auto' ? `<button class="auto" data-v="auto" aria-pressed="${val === 'auto'}" data-rx-tip="${U(L, 'automatico')}" aria-label="${U(L, 'automatico')}"></button>` : `<button style="--c:${c}" data-v="${c}" aria-pressed="${val === c}" aria-label="${c}"></button>`).join('')}<label data-rx-tip="${U(L, 'otroColor')}">+<input type="color" value="${/^#/.test(val) ? val : '#ff7a3d'}"></label></div>`;
-    case 'fondos': return `<div class="rxa-fon" data-k="${a.k}">${FONDOS_L.map(([id, n, g]) => { const [x, y] = g.split(','); return `<button data-v="${id}" style="--a:${x};--b:${y}" aria-pressed="${val === id}"><span>${n}</span></button>`; }).join('')}</div>`;
+    case 'color': return `<div class="rxa-col" role="group" aria-label="${esc(a.e)}" data-k="${a.k}">${a.ops.map(c => c === 'auto' ? `<button class="auto" data-v="auto" aria-pressed="${val === 'auto'}" data-rx-tip="${U(L, 'automatico')}" aria-label="${U(L, 'automatico')}"></button>` : `<button style="--c:${c}" data-v="${c}" aria-pressed="${val === c}" aria-label="${c}"></button>`).join('')}<label data-rx-tip="${U(L, 'otroColor')}">+<input type="color" data-color="${a.k}" value="${/^#[0-9a-f]{6}$/i.test(val) ? val : '#ff7a3d'}"></label></div>`;
+    case 'fondos': return `<div class="rxa-fon" data-k="${a.k}">${(a.ops || FONDOS_L).map(([id, n, g]) => { const [x, y] = g.split(','); return `<button data-v="${id}" style="--a:${x};--b:${y}" aria-pressed="${val === id}"><span>${n}</span></button>`; }).join('')}</div>`;
     case 'tecla': return `<button class="rxa-key" data-k="${a.k}" data-rx-tip="${U(L, 'pulsaCambiar')}">${esc(val)}</button>`;
     case 'boton': return `<button class="rxa-bt rxi-b${a.peligro ? ' peligro' : ''}" data-accion="${a.accion}">${esc(a.txt)}</button>`;
     case 'info': return a.html || '';
@@ -482,7 +502,7 @@ function textoArranque() {
 /* ---------- pantalla ---------- */
 function montar(el, op) {
   css();
-  const o = Object.assign({ perfilId: null, fondo: null, version: '', categoria: 'idioma', alCambiar: null, acciones: {} }, op || {});
+  const o = Object.assign({ perfilId: null, fondo: null, version: '', categoria: null, alCambiar: null, acciones: {} }, op || {});
   let v = Object.assign({}, DEF, o.valores || {}, { porFondo: (o.valores && o.valores.porFondo) || {} });
   if (root.RexIdioma && !(o.valores && o.valores['idioma.app'])) v['idioma.app'] = root.RexIdioma.actual || v['idioma.app'];
   v['ui.modo'] = modoDe(v);
@@ -490,15 +510,16 @@ function montar(el, op) {
   const L = v['idioma.app'] || 'es'; const a2 = a => tr(a, L);
   const raiz = document.createElement('div'); raiz.className = 'rxa' + (o.embebido ? ' emb' : ''); raiz.setAttribute('data-no-traducir', '');
   raiz.setAttribute('role', 'dialog'); raiz.setAttribute('aria-label', U(L, 'titulo')); raiz.lang = L;
-  raiz.innerHTML = `<nav class="rxa-lat"><h2>${U(L, 'titulo')} ${o.embebido ? '' : `<button class="rxa-cerrar" aria-label="${U(L, 'cerrar')}" data-rx-tip="${U(L, 'cerrarEsc')}"><svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2"><path d="M5 5l14 14M19 5L5 19"/></svg></button>`}</h2>
-    <div class="rxa-bus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" placeholder="${U(L, 'buscar')}" aria-label="${U(L, 'buscar')}"></div>
-    <span class="rxa-pil"></span>${CATS.map(([id, n, d]) => `<button class="rxa-cat" data-cat="${id}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${catNombre(L, id)}</button>`).join('')}<button class="rxa-bt rxa-todos" style="margin:12px 4px 0;font-size:.9em"></button></nav>
-    <div class="rxa-cont">${CATS.map(([id, n]) => `<section class="rxa-sec" data-sec="${id}"><h3>${catNombre(L, id)}<small data-rst="${id}">${U(L, 'restablecerSeccion')}</small></h3><div class="rxa-tarj">${A.filter(a => a.c === id && !a.oculto).map(fila).join('')}</div></section>`).join('')}<p class="rxa-nada" hidden>${U(L, 'nada')}</p></div>`;
+  const lupa = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>';
+  raiz.innerHTML = `<div class="rxa-cab" data-no-traducir><button class="rxa-bt rxa-volver" hidden>‹ ${U(L, 'todos')}</button><h2 hidden></h2><button class="rxa-bt rxa-rsec" data-rst="" hidden>${U(L, 'restablecerSeccion')}</button>
+    <div class="rxa-bus">${lupa}<input type="search" placeholder="${U(L, 'buscar')}" aria-label="${U(L, 'buscar')}"></div>${o.embebido ? '' : `<button class="rxa-cerrar" aria-label="${U(L, 'cerrar')}" data-rx-tip="${U(L, 'cerrarEsc')}">✕</button>`}</div>
+    <div class="rxa-mods" data-no-traducir>${GRUPOS.map(([g, n]) => `<h4>${U(L, 'g_' + g) || n}</h4><div class="rxa-rej">${MODULOS.filter(x => x.grupo === g).map(x => `<button class="rxa-mod" data-mod="${x.id}"><span><svg viewBox="0 0 24 24"><path d="${x.icono}"/></svg></span><b>${catNombre(L, x.id)}</b><small>${frase(L, x)}</small><em></em></button>`).join('')}</div>`).join('')}</div>
+    <div class="rxa-cont">${MODULOS.map(x => { const t = `<div class="rxa-tarj" data-no-traducir>${A.filter(a => a.c === x.id && !a.oculto).map(fila).join('')}</div>`, e = '<div class="rxa-ext"></div>'; return `<section class="rxa-sec" data-sec="${x.id}" hidden><h3 data-no-traducir>${catNombre(L, x.id)}</h3>${x.arriba ? e + t : t + e}</section>`; }).join('')}<p class="rxa-nada" data-no-traducir hidden>${U(L, 'nada')}</p></div>`;
   function fila(a0) {
-    const a = Object.assign({}, a0, a2(a0)), ancha = a.t === 'fondos' || (a.t === 'info' && a.k !== 'ac.version');
+    const a = Object.assign({}, a0, a2(a0)), ancha = a.t === 'fondos' || a.t === 'paletas' || (a.t === 'info' && a.k !== 'ac.version');
     const busca = sinTilde([a.e, a.d, a0.e, a0.d, catNombre(L, a.c), catNombre('es', a.c)].filter(Boolean).join(' '));
-    return `<div class="rxa-fila${ancha ? ' ancha' : ''}${BASICOS.has(a.k) ? '' : ' avz'}" data-fila="${a.k}" data-busca="${esc(busca)}">
-      <div><div class="rxa-et">${esc(a.e)}${'def' in a && a.k !== 'fondo.id' && a.k !== 'ui.modo' ? `<button class="rxa-rst" data-rk="${a.k}" aria-label="${U(L, 'porDefecto')}" data-rx-tip="${U(L, 'porDefecto')}">↺</button>` : ''}</div>${a.d ? `<div class="rxa-de">${esc(a.d)}</div>` : ''}</div>
+    return `<div class="rxa-fila${ancha ? ' ancha' : ''}" data-fila="${a.k}" data-busca="${esc(busca)}">
+      <div><div class="rxa-et">${esc(a.e)}${'def' in a && a.k !== 'fondo.id' && a.k !== 'ui.modo' && a.k !== 'col.paleta' ? `<button class="rxa-rst" data-rk="${a.k}" aria-label="${U(L, 'porDefecto')}" data-rx-tip="${U(L, 'porDefecto')}">↺</button>` : ''}</div>${a.d ? `<div class="rxa-de">${esc(a.d)}</div>` : ''}</div>
       ${control(a, valorVisible(a.k), L)}</div>`;
   }
   function valorVisible(k) { if (k === 'fondo.id') return idF(); const pf = v['fondo.soloEste'] && VISUALES.includes(k) && v.porFondo[idF()]; return pf && k in pf ? pf[k] : v[k]; }
@@ -507,19 +528,21 @@ function montar(el, op) {
   const arr = raiz.querySelector('[data-rxa-arranque]'); if (arr) arr.textContent = textoArranque();
   if (!o.embebido && !o._sinEntrada) { raiz.classList.add('ent'); setTimeout(() => raiz.classList.remove('ent'), 700); }
 
-  /* vista básica o completa */
-  raiz.querySelectorAll('.rxa-sec').forEach(x => { if (!x.querySelector('.rxa-fila:not(.avz)')) { x.classList.add('avz'); raiz.querySelector(`.rxa-cat[data-cat="${x.dataset.sec}"]`)?.classList.add('avz'); } });
-  const bTodos = raiz.querySelector('.rxa-todos');
-  function vista(todo, guardarla) {
-    raiz.classList.toggle('simple', !todo); bTodos.textContent = U(L, todo ? 'verBasicos' : 'verTodos');
-    if (guardarla) try { localStorage.setItem('rex.ajustes.todos', todo ? '1' : ''); } catch (e) {}
-    raiz.querySelectorAll('.rxa-seg').forEach(x => moverPildora(x));
-  }
-  let verTodo = false; try { verTodo = localStorage.getItem('rex.ajustes.todos') === '1'; } catch (e) {}
   const muestras = () => root.RexMascota?.muestras(raiz, v['masc.personaje']); muestras();
-  vista(verTodo);
-  bTodos.addEventListener('click', () => { const t = raiz.classList.contains('simple'); vista(t, true); const c = raiz.querySelector('.rxa-cat[aria-current=true]'); if (c && !c.offsetParent) irA(CATS[0][0]); else if (c) activar(c.dataset.cat); });
-
+  /* las tarjetas que ya existían se mueven aquí (conservan sus botones) y vuelven a su sitio al cerrar */
+  const prestadas = [];
+  MODULOS.forEach(x => (x.tarjetas || []).forEach(id => {
+    const n = document.getElementById(id); if (!n) return;
+    const marca = document.createComment(id); n.before(marca); prestadas.push([n, marca]);
+    raiz.querySelector(`[data-sec="${x.id}"] .rxa-ext`).append(n);
+  }));
+  function devolver() { prestadas.splice(0).forEach(([n, marca]) => { n.hidden = false; marca.replaceWith(n); }); }
+  MODULOS.forEach(x => {
+    const s = raiz.querySelector(`[data-sec="${x.id}"]`), t = s.querySelector('.rxa-tarj'), ext = [...s.querySelector('.rxa-ext').children];
+    t.hidden = !t.children.length;
+    const n = t.children.length + ext.reduce((k, c) => k + Math.max(1, c.querySelectorAll('[data-fila]').length), 0);
+    raiz.querySelector(`[data-mod="${x.id}"] em`).textContent = U(L, 'nAjustes').replace('{n}', n);
+  });
   function marcar() {
     A.forEach(a => { if (!('def' in a) || a.k === 'fondo.id') return; const f = raiz.querySelector(`[data-fila="${a.k}"]`); if (f) f.classList.toggle('cambiado', String(valorVisible(a.k)) !== String(a.def)); });
   }
@@ -527,7 +550,7 @@ function montar(el, op) {
     const a = A.find(x => x.k === k); const val = valorVisible(k); const f = raiz.querySelector(`[data-fila="${k}"]`); if (!a || !f) return;
     if (a.t === 'interruptor') f.querySelector('.rxa-sw').setAttribute('aria-checked', !!val);
     if (a.t === 'deslizador') { const i = f.querySelector('input'); i.value = val; rellenar(i); }
-    if (a.t === 'opciones' || a.t === 'color' || a.t === 'fondos') { f.querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v) === String(val))); const s = f.querySelector('.rxa-seg'); if (s) moverPildora(s, true); }
+    if (a.t === 'opciones' || a.t === 'color' || a.t === 'fondos' || a.t === 'paletas') { f.querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v) === String(val))); const s = f.querySelector('.rxa-seg'); if (s) moverPildora(s, true); }
     if (a.t === 'lista') f.querySelector('select').value = val;
     if (a.t === 'tecla') f.querySelector('.rxa-key').textContent = val;
   }
@@ -548,6 +571,7 @@ function montar(el, op) {
     if (k[0] === '_') { /* solo refrescar */ }
     else if (v['fondo.soloEste'] && VISUALES.includes(k)) { const id = idF(); v.porFondo[id] = Object.assign({}, v.porFondo[id] || {}, { [k]: val }); }
     else v[k] = val;
+    if (a && a.al) (a.al(val, v) || []).forEach(x => { pintarValor(x); if (o.alCambiar && x !== k) o.alCambiar(x, v[x], v); });
     if (k === 'fondo.id' || k === 'fondo.soloEste') VISUALES.forEach(pintarValor);
     if (v['ui.modo'] !== modoDe(v)) { v['ui.modo'] = modoDe(v); pintarValor('ui.modo'); }
     aplicar(v, { fondo: o.fondo }); marcar();
@@ -563,14 +587,15 @@ function montar(el, op) {
     const sw = e.target.closest('.rxa-sw'); if (sw) { const n = sw.getAttribute('aria-checked') !== 'true'; sw.setAttribute('aria-checked', n); poner(sw.dataset.k, n); return; }
     const op = e.target.closest('[data-k] [data-v]'); if (op) { const g = op.closest('[data-k]'); g.querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', b === op)); if (g.classList.contains('rxa-seg')) moverPildora(g, true); poner(g.dataset.k, op.dataset.v); return; }
     const rk = e.target.closest('[data-rk]'); if (rk) { const a = A.find(x => x.k === rk.dataset.rk); if (v['fondo.soloEste'] && VISUALES.includes(a.k) && v.porFondo[idF()]) delete v.porFondo[idF()][a.k]; else v[a.k] = a.def; pintarValor(a.k); poner(a.k, valorVisible(a.k)); return; }
-    const rs = e.target.closest('[data-rst]'); if (rs) { A.filter(a => a.c === rs.dataset.rst && 'def' in a && a.k !== 'fondo.id').forEach(a => { v[a.k] = a.def; pintarValor(a.k); }); if (rs.dataset.rst === 'fondo') delete v.porFondo[idF()]; poner('_seccion', rs.dataset.rst); toast(U(L, 'seccionRestablecida')); return; }
-    const c = e.target.closest('.rxa-cat'); if (c) { irA(c.dataset.cat); return; }
+    const rs = e.target.closest('[data-rst]'); if (rs) { A.filter(a => a.c === rs.dataset.rst && 'def' in a).forEach(a => { v[a.k] = a.def; pintarValor(a.k); }); if (rs.dataset.rst === 'fondo') delete v.porFondo[idF()]; poner('_seccion', rs.dataset.rst); toast(U(L, 'seccionRestablecida')); return; }
+    const c = e.target.closest('.rxa-mod'); if (c) { irA(c.dataset.mod); return; }
+    if (e.target.closest('.rxa-volver')) { const id = actual; bus.value = ''; irA(null); raiz.querySelector(`[data-mod="${id}"]`)?.focus(); return; }
     const ac = e.target.closest('[data-accion]'); if (ac) { accion(ac.dataset.accion, ac); return; }
     const kb = e.target.closest('.rxa-key'); if (kb) { capturar(kb); return; }
     const cb = e.target.closest('[data-rxb-carga]'); if (cb && root.RexBotones) { root.RexBotones.cargando(cb, new Promise(r => setTimeout(r, 1400))); return; }
     if (e.target.closest('.rxa-cerrar')) cerrar();
   });
-  const colIn = raiz.querySelector('.rxa-col input'); if (colIn) colIn.addEventListener('input', () => { raiz.querySelectorAll('.rxa-col [data-v]').forEach(b => b.setAttribute('aria-pressed', 'false')); poner('ui.acento', colIn.value); });
+  raiz.querySelectorAll('input[data-color]').forEach(i => i.addEventListener('input', () => { i.closest('.rxa-col').querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', 'false')); poner(i.dataset.color, i.value); }));
 
   // teclas
   function capturar(b) {
@@ -593,55 +618,62 @@ function montar(el, op) {
     if (n === 'tutorial') return root.RexRecorrido?.abrir();
     if (n === 'preguntas') return root.RexPreguntas?.abrir();
     if (n === 'abrirDatos') return (root.rexInvoke || root.__TAURI__?.core.invoke)?.('abrir_datos').catch(e => toast(String(e)));
-    if (n === 'limpiarCache') { cerrar(); return root.RexLimpieza?.abrir(); }
+    if (n === 'limpiarCache') { if (!o.embebido) cerrar(); return root.RexLimpieza?.abrir(); }
     if (n === 'problema') return window.RexAyuda?.abrir();
-    if (n === 'novedades' && root.RexActualizaciones) { cerrar(); return root.RexActualizaciones.abrir(); }
-    if (n === 'exportar') { const b = new Blob([JSON.stringify({ rex: 'ajustes', version: 1, valores: v }, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'REX_ajustes.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast(U(L, 'exportados')); }
-    if (n === 'importar') { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = async () => { try { const d = JSON.parse(await i.files[0].text()); if (d.rex !== 'ajustes') throw 0; v = Object.assign({}, DEF, d.valores); A.forEach(a => pintarValor(a.k)); poner('_import', 1); toast(U(L, 'importados')); } catch (e) { toast(U(L, 'noEsArchivo')); } }; i.click(); }
-    if (n === 'restablecer') { if (btn.dataset.seguro !== '1') { btn.dataset.seguro = '1'; const t0 = btn.textContent; btn.textContent = U(L, 'seguro'); setTimeout(() => { btn.dataset.seguro = ''; btn.textContent = t0; }, 3500); return; } v = Object.assign({}, DEF, { porFondo: {} }); A.forEach(a => pintarValor(a.k)); poner('_todo', 1); btn.dataset.seguro = ''; toast(U(L, 'todoRestablecido')); }
-    if (n === 'fondoEscritorio') { cerrar(); return root.RexFondoEscritorio?.abrir(); }
-    if (n === 'fondoImagen' && o.fondo && o.fondo.imagen) { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = async () => { await o.fondo.imagen(i.files[0]); v['fondo.id'] = 'imagen'; pintarValor('fondo.id'); poner('fondo.id', 'imagen'); }; i.click(); }
+    if (n === 'novedades' && root.RexActualizaciones) { if (!o.embebido) cerrar(); return root.RexActualizaciones.abrir(); }
+    if (n === 'exportar') { const b = new Blob([JSON.stringify({ rex: 'ajustes', version: 2, valores: v, pref: root.RexAjustesClasico?.otros() }, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'REX_ajustes.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast(U(L, 'exportados')); }
+    if (n === 'importar') { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = async () => { try { const d = JSON.parse(await i.files[0].text()); if (d.rex === 'ajustes') { v = Object.assign({}, DEF, { porFondo: {}, _mig: 1 }, d.valores); root.RexAjustesClasico?.ponerOtros(d.pref); } else if (d.rex === 'ajustes-clasico' && root.RexAjustesClasico) root.RexAjustesClasico.migrar(v, d.valores); else throw 0; A.forEach(a => pintarValor(a.k)); poner('_import', 1); toast(U(L, 'importados')); } catch (e) { toast(U(L, 'noEsArchivo')); } }; i.click(); }
+    if (n === 'restablecer') { if (btn.dataset.seguro !== '1') { btn.dataset.seguro = '1'; const t0 = btn.textContent; btn.textContent = U(L, 'seguro'); setTimeout(() => { btn.dataset.seguro = ''; btn.textContent = t0; }, 3500); return; } v = Object.assign({}, DEF, { porFondo: {}, _mig: 1, 'tr.proveedor': v['tr.proveedor'], 'tr.lote': v['tr.lote'] }); root.RexAjustesClasico?.ponerOtros({ fondo: true, adaptable: true, fondoAnim: 'suave' }); A.forEach(a => pintarValor(a.k)); poner('_todo', 1); btn.dataset.seguro = ''; toast(U(L, 'todoRestablecido')); }
+    if (n === 'fondoEscritorio') { if (!o.embebido) cerrar(); return root.RexFondoEscritorio?.abrir(); }
+    if (n === 'fondoImagen' && !o.acciones.fondoImagen && o.fondo && o.fondo.imagen) { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = async () => { await o.fondo.imagen(i.files[0]); v['fondo.id'] = 'imagen'; pintarValor('fondo.id'); poner('fondo.id', 'imagen'); }; i.click(); }
   }
-  // Secciones que se quedaron sin ajustes visibles (PENDIENTES): fuera, también del menú lateral.
-  raiz.querySelectorAll('.rxa-sec').forEach(sec => { if (!sec.querySelector('.rxa-fila')) { raiz.querySelector(`.rxa-cat[data-cat="${sec.dataset.sec}"]`)?.remove(); sec.remove(); } });
-  // navegación lateral con píldora animada
-  const cont = raiz.querySelector('.rxa-cont'), pil = raiz.querySelector('.rxa-pil');
-  function activar(id) {
-    raiz.querySelectorAll('.rxa-cat').forEach(c => c.setAttribute('aria-current', c.dataset.cat === id));
-    const c = raiz.querySelector(`.rxa-cat[data-cat="${id}"]`); if (!c) return;
-    const n = { top: c.offsetTop + 'px', height: c.offsetHeight + 'px' };
-    if (pil.style.top && pil.animate) pil.animate([{ top: pil.style.top, height: pil.style.height }, n], { duration: 450, easing: 'cubic-bezier(.34,1.56,.64,1)' });
-    Object.assign(pil.style, n);
-  }
-  function irA(id) { const s = raiz.querySelector(`[data-sec="${id}"]`); if (s) { if (s.classList.contains('avz') && raiz.classList.contains('simple')) vista(true); cont.scrollTo({ top: s.offsetTop - 20, behavior: 'smooth' }); activar(id); } }
-  const io = new IntersectionObserver(es => { const vis = es.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]; if (vis) activar(vis.target.dataset.sec); }, { root: cont, rootMargin: '0px 0px -60% 0px' });
-  raiz.querySelectorAll('.rxa-sec').forEach(s => io.observe(s));
-  // buscador
-  const bus = raiz.querySelector('.rxa-bus input');
-  bus.addEventListener('input', () => {
+  // rejilla <-> módulo <-> resultados de búsqueda
+  let actual = null;
+  const cont = raiz.querySelector('.rxa-cont'), bus = raiz.querySelector('.rxa-bus input');
+  function pintarVista() {
     const q = sinTilde(bus.value.trim()); let hay = 0; raiz.classList.toggle('buscando', !!q);
-    raiz.querySelectorAll('.rxa-fila').forEach(f => { const ok = !q || f.dataset.busca.includes(q); f.classList.toggle('oculta', !ok); if (ok) hay++; });
-    raiz.querySelectorAll('.rxa-sec').forEach(s => s.hidden = !s.querySelector('.rxa-fila:not(.oculta)'));
-    raiz.querySelector('.rxa-nada').hidden = !!hay;
-  });
-  bus.addEventListener('keydown', e => { if (e.key === 'Enter') { const f = raiz.querySelector('.rxa-fila:not(.oculta)'); if (f) { f.scrollIntoView({ behavior: 'smooth', block: 'center' }); f.classList.remove('dest'); void f.offsetWidth; f.classList.add('dest'); } } });
+    raiz.querySelector('.rxa-mods').hidden = !!q || !!actual;
+    raiz.querySelectorAll('.rxa-sec').forEach(s => {
+      let n = 0;
+      s.querySelectorAll('.rxa-fila').forEach(f => { const ok = !q || f.dataset.busca.includes(q); f.classList.toggle('oculta', !ok); if (ok) n++; });
+      [...s.querySelector('.rxa-ext').children].forEach(c => { const ok = !q || sinTilde(c.textContent + ' ' + catNombre(L, s.dataset.sec)).includes(q); c.hidden = !ok; if (ok) n++; });
+      const t = s.querySelector('.rxa-tarj'); t.hidden = !t.querySelector('.rxa-fila:not(.oculta)');
+      s.hidden = q ? !n : s.dataset.sec !== actual; if (q) hay += n;
+    });
+    raiz.querySelector('.rxa-nada').hidden = !q || !!hay;
+    const solo = !q && !!actual, h = raiz.querySelector('.rxa-cab h2'), r = raiz.querySelector('.rxa-rsec');
+    raiz.querySelector('.rxa-volver').hidden = !q && !actual; h.hidden = r.hidden = !solo;
+    if (solo) { h.textContent = catNombre(L, actual); r.dataset.rst = actual; r.hidden = !A.some(a => a.c === actual && 'def' in a); }
+    requestAnimationFrame(() => raiz.querySelectorAll('.rxa-seg').forEach(x => moverPildora(x)));
+  }
+  function irA(id) {
+    actual = MODULOS.some(x => x.id === id) ? id : null; if (actual) bus.value = ''; pintarVista();
+    const c = raiz.closest('.contenido') || (o.embebido ? null : raiz); if (c) c.scrollTop = 0;
+  }
+  // «‹ Todos los módulos» también limpia la búsqueda
+  bus.addEventListener('input', pintarVista);
+  bus.addEventListener('keydown', e => { if (e.key === 'Enter') { const f = raiz.querySelector('.rxa-sec:not([hidden]) .rxa-fila:not(.oculta)'); if (f) { f.scrollIntoView({ behavior: 'smooth', block: 'center' }); f.classList.remove('dest'); void f.offsetWidth; f.classList.add('dest'); } } });
   // teclado
-  function tecla(e) { if (e.key === 'Escape' && !o.embebido && !raiz.querySelector('.rxa-key.esc')) cerrar(); if ((e.ctrlKey && e.key === 'f') || (e.key === '/' && document.activeElement.tagName !== 'INPUT')) { e.preventDefault(); bus.focus(); } }
+  function tecla(e) {
+    if (e.key === 'Escape' && !e.defaultPrevented && !raiz.querySelector('.rxa-key.esc') && !document.querySelector('.rxd-fondo,#paleta.abierta')) {
+      if (actual || bus.value) { e.preventDefault(); bus.value = ''; irA(null); } else if (!o.embebido) cerrar();
+    }
+    if ((e.ctrlKey && e.key === 'f') || (e.key === '/' && document.activeElement.tagName !== 'INPUT')) { e.preventDefault(); bus.focus(); } }
   addEventListener('keydown', tecla);
   // Si el idioma cambia desde fuera (ventana de RexIdioma), guardar y repintar en el idioma nuevo.
   function otroIdioma(e) { const l = e.detail && e.detail.idioma; if (!l || l === (v['idioma.app'] || 'es') || !raiz.isConnected) return; v['idioma.app'] = l; guardar(o.perfilId, v); rehacer(); }
   addEventListener('rex:idioma', otroIdioma);
   function rehacer() {
-    const sc = cont.scrollTop; removeEventListener('keydown', tecla); removeEventListener('rex:idioma', otroIdioma); io.disconnect(); raiz.remove();
-    const n = montar(el, Object.assign({}, o, { valores: v, categoria: 'idioma', _sinEntrada: true })); n.el.querySelector('.rxa-cont').scrollTop = sc; Object.assign(api2, n);
+    const donde = actual; removeEventListener('keydown', tecla); removeEventListener('rex:idioma', otroIdioma); devolver(); raiz.remove();
+    const n = montar(el, Object.assign({}, o, { valores: v, categoria: donde, _sinEntrada: true })); Object.assign(api2, n);
   }
-  function cerrar() { removeEventListener('keydown', tecla); removeEventListener('rex:idioma', otroIdioma); io.disconnect(); guardar(o.perfilId, v); raiz.classList.add('sal'); setTimeout(() => raiz.remove(), 260); if (o.alCerrar) o.alCerrar(v); }
+  function cerrar() { removeEventListener('keydown', tecla); removeEventListener('rex:idioma', otroIdioma); clearTimeout(tGuardar); guardar(o.perfilId, v); devolver(); if (o.embebido) raiz.remove(); else { raiz.classList.add('sal'); setTimeout(() => raiz.remove(), 260); } if (o.alCerrar) o.alCerrar(v); }
 
-  requestAnimationFrame(() => { raiz.querySelectorAll('.rxa-seg').forEach(s => moverPildora(s)); activar(o.categoria); if (o.categoria !== CATS[0][0]) irA(o.categoria); });
+  irA(o.categoria);
   if (root.RexEfectos) { root.RexEfectos.tooltips && !root.__rxTips && (root.__rxTips = 1, root.RexEfectos.tooltips(document.body)); }
   if (root.RexBotones) root.RexBotones.activar(raiz);
   aplicar(v, { fondo: o.fondo }); marcar();
-  const api2 = { el: raiz, cerrar, valores: () => JSON.parse(JSON.stringify(v)), ir: irA, poner(k, val) { if (k === 'ui.modo') return ponerModo(val); if (k in v || k in DEF) { v[k] = val; pintarValor(k); poner(k, val); } } };
+  const api2 = { el: raiz, cerrar, valores: () => JSON.parse(JSON.stringify(v)), ir: irA, mostrar(k, val) { v[k] = val; pintarValor(k); }, poner(k, val) { if (k === 'ui.modo') return ponerModo(val); if (k in v || k in DEF) { v[k] = val; pintarValor(k); poner(k, val); } } };
   return api2;
 }
 async function abrir(op) { const o = Object.assign({}, op || {}); if (!o.valores) o.valores = await cargar(o.perfilId); return montar(null, o); }
@@ -655,7 +687,11 @@ async function cambiar(nuevos, perfilId, ctx) {
 }
 const idiomaHoy = () => (api.v && api.v['idioma.app']) || 'es';
 const nombresModo = () => tr(A.find(a => a.k === 'ui.modo'), idiomaHoy()).ops;
-const api = { modo, cambiar, modoDe, nombresModo, texto: k => U(idiomaHoy(), k), abrir, montar, cargar, guardar, aplicar, DEF, catalogo: A, categorias: CATS.map(c => ({ id: c[0], nombre: c[1] })), version: '1.1.0' };
+function sumarModulo(m) { const x = MODULOS.find(y => y.id === m.id); if (x) Object.assign(x, m); else MODULOS.push(Object.assign({ grupo: 'rex', nombre: m.id, frase: '', icono: '' }, m)); if (!x) categorias.push({ id: m.id, nombre: m.nombre }); }
+function sumarAjuste(a, antesDe) { const i = A.findIndex(x => x.k === antesDe); A.splice(i < 0 ? A.length : i, 0, a); if ('def' in a) DEF[a.k] = a.def; }
+const categorias = MODULOS.map(m => ({ id: m.id, nombre: m.nombre }));
+const moduloDe = idTarjeta => MODULOS.find(m => (m.tarjetas || []).includes(idTarjeta))?.id;
+const api = { sumarModulo, sumarAjuste, moduloDe, modo, cambiar, modoDe, nombresModo, texto: k => U(idiomaHoy(), k), abrir, montar, cargar, guardar, aplicar, DEF, catalogo: A, categorias, version: '2.0.0' };
 root.RexAjustes = api;
 if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);

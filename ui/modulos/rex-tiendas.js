@@ -25,7 +25,8 @@
   const pag = document.getElementById("pag-ajustes");
   if (!pag) return;
   const t = document.createElement("div");
-  t.className = "tarjeta"; t.style.marginBottom = "18px";
+  t.className = "tarjeta"; t.id = "ajLimpieza"; t.style.marginBottom = "18px";
+  window.RexAjustes?.sumarModulo({ id: "datos", tarjetas: ["ajLimpieza"] });
   t.innerHTML = `<h2>Limpieza de REX</h2><p class="ayuda" style="margin:-4px 0 12px">Mira cuánto ocupa lo que REX guarda y borra lo que no uses. Siempre te pregunta antes. Tus juegos y partidas actuales no se tocan.</p>
     <div id="limpiezaLista"><button class="boton sec" id="limpiezaMedir">🧹 Ver cuánto ocupa</button></div>`;
   pag.append(t);
