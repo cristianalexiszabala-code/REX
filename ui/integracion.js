@@ -61,7 +61,8 @@
     PREF.escena = id; guardarPref(); aplicarPref();
     if (!fondo) return;
     if (id !== "propio") { quitarMedio(); fondo.reanudar(); fondo.cambiar(idFondo()); }
-    if (app?.perfil && id !== "propio") { app.perfil.prefs.fondo = idFondo(); app.guardar(); }    window.RexAjustesPagina?.fondo(); // que el panel no lo devuelva al de antes
+    if (app?.perfil && id !== "propio") { app.perfil.prefs.fondo = idFondo(); app.guardar(); }
+    window.RexAjustesPagina?.fondo(); // que el panel no lo devuelva al de antes
   }
   window.escena = elegirFondo;
   // Píldora de arriba: el fondo que se ve ahora (antes decía el tema viejo). Clic = Ajustes.
@@ -478,12 +479,12 @@
   // Cambiar ajustes desde fuera del panel: modo (menú junto al reloj) o claves sueltas (menú de la mascota).
   window.RexAjustar = async nuevos => {
     if (panelAjustes?.el.isConnected) return Object.entries(nuevos).forEach(([k, x]) => panelAjustes.poner(k, x));
-    (await RexAjustes.cambiar(nuevos, app?.perfil?.id, { fondo })).forEach(k => alCambiarAjuste(k, nuevos[k]));
+    (await RexAjustes.cambiar(nuevos, app?.perfil?.id, { fondo, fijos: { "fondo.id": idAjuste() } })).forEach(k => alCambiarAjuste(k, nuevos[k]));
   };
   window.RexModo = async m => {
     if (!window.RexAjustes) return;
     if (panelAjustes?.el.isConnected) return panelAjustes.poner("ui.modo", m);
-    const cambian = await RexAjustes.modo(m, app?.perfil?.id, { fondo });
+    const cambian = await RexAjustes.modo(m, app?.perfil?.id, { fondo, fijos: { "fondo.id": idAjuste() } }); // el fondo puede haber cambiado fuera de Ajustes
     cambian.forEach(k => alCambiarAjuste(k, RexAjustes.v[k]));
   };
   async function iniciarAjustes() {

@@ -365,6 +365,7 @@ const CSS = `
 .rxa *{box-sizing:border-box;min-width:0}
 .rxa [hidden]{display:none!important}
 .rxa-cab{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:18px}
+.rxa-cab .rxa-bt{background:var(--panel-solid)}
 .rxa-cab h2{margin:0;font-size:1.35em;padding:4px 12px;border-radius:calc(12px * var(--rx-radio));background:var(--rx-panel)}
 .rxa-bus{position:relative;flex:1 1 220px;margin-left:auto;max-width:420px}
 .rxa-bus input{width:100%;font:inherit;color:inherit;padding:10px 12px 10px 36px;border-radius:calc(12px * var(--rx-radio));border:1px solid var(--line);background:var(--panel-solid);outline:none;transition:border-color .2s,box-shadow .2s}
@@ -682,12 +683,12 @@ async function abrir(op) { const o = Object.assign({}, op || {}); if (!o.valores
 const modo = (m, perfilId, ctx) => MODOS[m] ? cambiar(Object.assign({}, MODOS[m], { 'ui.modo': m }), perfilId, ctx) : [];
 async function cambiar(nuevos, perfilId, ctx) {
   const v = await cargar(perfilId), cambian = Object.keys(nuevos).filter(k => String(v[k]) !== String(nuevos[k]));
-  Object.assign(v, nuevos); aplicar(v, ctx); await guardar(perfilId, v);
+  Object.assign(v, ctx && ctx.fijos, nuevos); aplicar(v, ctx); await guardar(perfilId, v);
   return cambian;
 }
 const idiomaHoy = () => (api.v && api.v['idioma.app']) || 'es';
 const nombresModo = () => tr(A.find(a => a.k === 'ui.modo'), idiomaHoy()).ops;
-function sumarModulo(m) { const x = MODULOS.find(y => y.id === m.id); if (x) Object.assign(x, m); else MODULOS.push(Object.assign({ grupo: 'rex', nombre: m.id, frase: '', icono: '' }, m)); if (!x) categorias.push({ id: m.id, nombre: m.nombre }); }
+function sumarModulo(m) { const x = MODULOS.find(y => y.id === m.id); if (x) Object.assign(x, m, { tarjetas: [...new Set([...(x.tarjetas || []), ...(m.tarjetas || [])])] }); else MODULOS.push(Object.assign({ grupo: 'rex', nombre: m.id, frase: '', icono: '' }, m)); if (!x) categorias.push({ id: m.id, nombre: m.nombre }); }
 function sumarAjuste(a, antesDe) { const i = A.findIndex(x => x.k === antesDe); A.splice(i < 0 ? A.length : i, 0, a); if ('def' in a) DEF[a.k] = a.def; }
 const categorias = MODULOS.map(m => ({ id: m.id, nombre: m.nombre }));
 const moduloDe = idTarjeta => MODULOS.find(m => (m.tarjetas || []).includes(idTarjeta))?.id;

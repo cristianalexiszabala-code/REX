@@ -56,6 +56,8 @@ const valor = (p, k) => p.evaluate(k => window.RexAjustes.v[k], k);
   assert.strictEqual(new Set(vistas).size, vistas.length, 'repetidos: ' + vistas.filter((k, i) => vistas.indexOf(k) !== i));
   assert(await p.locator('#ajCofre').count() === 1 && await p.locator('#ajLimpieza').count() === 1);
 
+  assert(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), 'la ventana entera se puede desplazar');
+
   // 3: paletas
   await modulo(p, 'colores');
   const antes = await colores(p); await foto(p, '2-colores');
@@ -89,6 +91,10 @@ const valor = (p, k) => p.evaluate(k => window.RexAjustes.v[k], k);
   await p.keyboard.press('Control+,'); await p.waitForSelector('.rxa-mods');
   await p.evaluate(() => { window.ir('inicio'); window.RexCofre.abrir(); }); await p.waitForSelector('#ajCofre', { state: 'visible' });
   await p.evaluate(() => window.RexLimpieza.abrir()); await p.waitForSelector('#ajLimpieza', { state: 'visible' });
+  // con Ajustes cerrado, cambiar de modo no devuelve el fondo elegido en otra parte
+  await p.evaluate(async () => { window.ir('inicio'); window.escena('galaxia'); await window.RexModo('bonito'); });
+  assert.strictEqual(await valor(p, 'fondo.id'), 'galaxia');
+  await p.evaluate(() => window.ir('ajustes')); await p.waitForSelector('.rxa-mods');
   await p.evaluate(() => window.RexModo('liviano')); await p.waitForTimeout(400);
   assert.strictEqual(await valor(p, 'rend.fps'), 30);
   assert.strictEqual(await p.evaluate(() => PREF.fondoFps), 30);
