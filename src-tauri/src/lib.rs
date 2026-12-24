@@ -57,6 +57,7 @@ mod rendimiento;
 mod rockstar;
 mod streaming;
 mod traduccion;
+mod trucos_enlace;
 mod version_juego;
 mod voz;
 
@@ -149,6 +150,7 @@ pub fn run() {
             }
             // La voz (~480 MB) ya no se carga al abrir: se carga la primera vez que habla.
             memoria::iniciar_congelador(app.handle());
+            trucos_enlace::iniciar(app.handle());
             // Traductor en vivo para juegos de Unity (XUnity → 127.0.0.1:47917).
             traduccion::unity::arrancar_servidor(app.handle());
             cofre::iniciar(app.handle());
@@ -205,6 +207,7 @@ pub fn run() {
             memoria::unity_explorar,
             memoria::mem_motor,
             memoria::mem_carpeta,
+            trucos_enlace::trucos_pedido,
             memoria::mem_guiada_buscar,
             memoria::mem_guiada_filtrar,
             memoria::mem_guiada_poner,

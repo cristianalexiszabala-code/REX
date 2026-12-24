@@ -149,6 +149,40 @@
     if (typeof cargar === "function") m.loadGameData = function () { olvidar(); return cargar.apply(this, arguments); };
   }
 
+  /* ---------- la otra mitad del menú: la ventana de REX con las partidas guardadas ----------
+   * Se le avisa con un archivo en la carpeta temporal; REX lo borra cuando lo atiende. */
+  var MIA = (function () {
+    if (typeof require !== "function") return null;
+    try {
+      var path = require("path"), fs = require("fs"), sitios = [];
+      if (process.mainModule && process.mainModule.filename) sitios.push(path.dirname(process.mainModule.filename));
+      sitios.push(path.dirname(decodeURIComponent(location.pathname).replace(/^\/([A-Za-z]:)/, "$1")), process.cwd());
+      for (var i = 0; i < sitios.length; i++) {
+        var d = path.join(sitios[i], "data", "others");
+        if (fs.existsSync(path.join(d, "REX_Menu_tyrano.js"))) return d;
+      }
+    } catch (e) { console.warn("[REX]", e); }
+    return null;
+  })();
+  function avisarREX(nombre) {
+    var f = require("path").join(require("os").tmpdir(), nombre);
+    require("fs").writeFileSync(f, JSON.stringify({ dir: MIA, t: Date.now() / 1000 }));
+    return f;
+  }
+  function abrirPartidas() {
+    var fs, f;
+    try { fs = require("fs"); f = avisarREX("rex_menu_abrir.json"); } catch (e) { nota = "No pude llamar a REX. Ábrelo y entra en Trucos."; return pintar(); }
+    nota = "Abriendo tus partidas guardadas…"; pintar();
+    var veces = 0, espera = setInterval(function () {
+      if (!fs.existsSync(f)) { clearInterval(espera); nota = ""; if (panel) alternar(); return; }
+      if (++veces < 12) return;
+      clearInterval(espera);
+      try { fs.unlinkSync(f); } catch (e) { console.warn("[REX]", e); }
+      nota = "REX no está abierto. Ábrelo y vuelve a pulsar aquí."; pintar();
+    }, 250);
+  }
+  if (MIA) try { avisarREX("rex_menu_vivo.json"); } catch (e) { console.warn("[REX]", e); }
+
   /* ---------- panel ---------- */
   function css(el, o) { for (var k in o) el.style[k] = o[k]; }
   // El juego no debe recibir nada de lo que se haga sobre el panel.
@@ -172,7 +206,7 @@
       var l = todos("f");
       for (var j = 0; j < l.length && diff.length < 60; j++) if (foto.hasOwnProperty(l[j].id) && foto[l[j].id] !== leer(l[j])) diff.push([l[j], foto[l[j].id], leer(l[j])]);
     }
-    nota = "";
+    nota = ""; eligiendo = true;
     pintar();
   }
   function boton(dato, texto, titulo) { return "<button " + dato + (titulo ? ' title="' + titulo + '"' : "") + ">" + texto + "</button>"; }
@@ -193,14 +227,34 @@
     }
     return h + hielo(i, d) + boton('data-f="' + i + '"', favoritos.indexOf(d.id) >= 0 ? "★" : "☆", "Favorito") + "</div>";
   }
+  // Lo primero al abrir: con cuál de los dos menús trabajar.
+  var eligiendo = false;
+  function elegir() {
+    function tarjeta(a, t, texto) { return '<button data-a="' + a + '" style="display:block;width:100%;text-align:left;margin:8px 0;padding:12px;font:14px sans-serif;line-height:1.5;white-space:normal"><b style="font-size:16px">' + t + "</b><br>" + texto + "</button>"; }
+    return "<b>🎮 REX · trucos</b> <small>(" + esc(TECLA.n) + " o F7 para cerrar)</small>" + titulo("¿Con cuál menú quieres trabajar?") +
+      tarjeta("vivo", "1 · ⚡ En vivo", "Cambias las cosas mientras juegas y las ves al momento: dinero, afecto, rutas. Al terminar, guarda la partida en el juego para que queden.") +
+      tarjeta("partidas", "2 · 💾 Partida guardada", "Cambias el archivo de tu partida en una ventana de REX, con copia por si acaso. Guarda en el juego, sal a la pantalla de título, cambia lo que quieras y carga la partida." + (MIA ? "" : "<br><i>En este juego ábrela desde REX: ficha del juego › Trucos.</i>")) +
+      "<p><small>También puedes pulsar 1 o 2.</small></p>" + (nota ? '<div style="color:#ffb3b3">' + esc(nota) + "</div>" : "");
+  }
+  function escoger(vivo) {
+    if (vivo) { eligiendo = false; nota = ""; return pintar(); }
+    if (MIA) return abrirPartidas();
+    nota = "Este juego no puede llamar a REX. Abre la ventana de trucos desde la ficha del juego."; pintar();
+  }
   function titulo(t) { return '<div style="font-weight:bold;color:#b9b0ff;margin:8px 0 2px">' + t + "</div>"; }
   function pintar() {
     if (!panel) return;
     lista = [];
+    if (eligiendo) {
+      panel.innerHTML = elegir();
+      var cartas = panel.getElementsByTagName("button");
+      for (var q = 0; q < cartas.length; q++) cartas[q].onclick = pulsar;
+      return;
+    }
     var tope = panel.scrollTop, k = kag(), i;
     var h = '<b>🎮 REX · trucos</b> <small>(' + esc(TECLA.n) + " o F7 para cerrar)</small>" + '<div style="margin:6px 0">' +
       boton('data-g="f"' + (grupo === "f" ? ' style="font-weight:bold"' : ""), "Partida") + " " +
-      boton('data-g="sf"' + (grupo === "sf" ? ' style="font-weight:bold"' : ""), "Sistema") + " " +
+      boton('data-g="sf"' + (grupo === "sf" ? ' style="font-weight:bold"' : ""), "Sistema") + " " + boton('data-a="menus"', "⇄ Cambiar de menú") + " " +
       '<input id="rexFiltro" placeholder="Buscar nombre o número" value="' + esc(filtro) + '" style="width:190px"></div><div style="margin:4px 0">';
     if (k && k.menu && k.menu.displaySave) h += boton('data-a="guardar"', "💾 Guardar") + " ";
     if (deshacer.length) h += boton('data-a="deshacer"', "↶ Deshacer") + " ";
@@ -250,6 +304,8 @@
     if (g) { grupo = g; nota = ""; return pintar(); }
     if (a === "deshacer") { volver(); return pintar(); }
     if (a === "soltar") { fijos = []; parar(); return pintar(); }
+    if (a === "menus") { eligiendo = true; return pintar(); }
+    if (a === "vivo" || a === "partidas") return escoger(a === "vivo");
     if (a === "guardar") { alternar(); kag().menu.displaySave(); return; }
     var fa = this.getAttribute("data-f");
     if (fa !== null) {
@@ -281,6 +337,7 @@
   }
   window.addEventListener("keydown", function (e) {
     if (esTecla(e) && !e.repeat) { e.preventDefault(); e.stopPropagation(); alternar(); }
+    else if (panel && eligiendo && (e.keyCode === 49 || e.keyCode === 50 || e.keyCode === 97 || e.keyCode === 98)) { e.preventDefault(); e.stopPropagation(); escoger(e.keyCode % 48 === 1); }
   }, true);
   window.REX_MENU = { alternar: alternar };
 })();

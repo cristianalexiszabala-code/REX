@@ -84,6 +84,10 @@ root.RexIdioma?.sumar("en", {
   // Trucos: barra, paso atrás y partida
   "Es una barra, no veo el número": "It's a bar, I can't see the number", "Paso atrás": "Step back", "Como estaba": "As it was", "Cambió": "Changed",
   "Buscar por nombre o por número…": "Search by name or number…", "Lo que acaba de cambiar": "What just changed",
+  "¿Con cuál menú quieres trabajar?": "Which menu do you want to use?", "1 · ⚡ En vivo": "1 · ⚡ Live", "2 · 💾 Partida guardada": "2 · 💾 Saved game",
+  "Cambias las cosas mientras juegas y las ves al momento. Eliges el juego, pulsas Conectar y buscas el dinero o la vida.": "Change things while you play and see them right away. Pick the game, press Connect and look for your money or health.",
+  "Cambias el archivo de tu partida, con copia por si acaso. Guarda en el juego, sal a la pantalla de título, cambia lo que quieras y carga la partida.": "Change your save file, with a backup just in case. Save in the game, go to the title screen, change what you want and load the save.",
+  "También puedes pulsar 1 o 2. Puedes usar uno y después el otro.": "You can also press 1 or 2. You can use one and then the other.",
   "Todavía no cambiaste nada": "You haven't changed anything yet", "Puse lo que había antes ✓": "I put back what was there ✓",
 });
 })(window);

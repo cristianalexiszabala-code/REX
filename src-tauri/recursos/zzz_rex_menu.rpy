@@ -52,7 +52,7 @@ init -10 python:
     _REX_FUERA = set(["main_menu", "_window", "suppress_overlay", "save_name", "default_transition", "mouse_visible", "nvl_variant", "PY2"])
     # Lo del menú va en colecciones que Ren'Py no guarda en la partida ni deshace al retroceder.
     _REX_CACHE = _rex_col.OrderedDict([("clave", None), ("lista", [])])
-    _REX_EST = _rex_col.OrderedDict([("cambios", 0), ("pest", "partida"), ("foto", None), ("diff", [])])
+    _REX_EST = _rex_col.OrderedDict([("cambios", 0), ("pest", "partida"), ("foto", None), ("diff", []), ("elegir", True)])
     _REX_FIJOS = _rex_col.OrderedDict()
     _REX_DESHACER = _rex_col.deque(maxlen=20)
     _REX_LIMITE = 3000
@@ -349,6 +349,7 @@ init -10 python:
     def _rex_abrir():
         antes = _REX_EST["foto"]
         _REX_EST["diff"] = []
+        _REX_EST["elegir"] = True
         if antes is not None and not _rex_en_titulo():
             for nombre, (ruta, v) in _rex_foto().items():
                 if nombre in antes and antes[nombre][1] != v:
@@ -360,6 +361,33 @@ init -10 python:
     def _rex_pestana(p):
         _REX_EST["pest"] = p
         _REX_CACHE["clave"] = None
+        renpy.restart_interaction()
+
+    # La otra mitad del menú es la ventana de REX con las partidas guardadas. Se le avisa con un
+    # archivo en la carpeta temporal; REX lo borra cuando lo atiende.
+    def _rex_avisar(nombre):
+        import os, tempfile, time
+        f = os.path.join(tempfile.gettempdir(), nombre)
+        with open(f, "w") as h:
+            h.write(_rex_json.dumps({"dir": config.gamedir, "t": time.time()}))
+        return f
+
+    def _rex_partidas():
+        import os, time
+        try:
+            f = _rex_avisar("rex_menu_abrir.json")
+            for i in range(20):
+                time.sleep(0.1)
+                if not os.path.exists(f):
+                    _rex_cerrar()
+                    return
+            os.remove(f)
+            renpy.notify("REX no está abierto. Ábrelo y vuelve a pulsar aquí.")
+        except Exception as e:
+            renpy.notify("REX: no pude abrir las partidas (%s)" % _rex_txt(e))
+
+    def _rex_elegir(si):
+        _REX_EST["elegir"] = si
         renpy.restart_interaction()
 
     def _rex_abrir_cerrar():
@@ -376,6 +404,7 @@ init 999 python:
     try:
         config.keymap["rex_menu"] = [str(_REX_AJ.get("tecla", {}).get("py", "K_INSERT")), "K_F7"]
         config.underlay.append(renpy.Keymap(rex_menu=_rex_abrir_cerrar))
+        _rex_avisar("rex_menu_vivo.json")
     except Exception:
         pass
     try:
@@ -426,7 +455,20 @@ screen rex_menu():
                 text "REX · Trucos" size _rex_t(26) color "#b9b0ff"
                 text "[_REX_TECLA], F7 o Esc para cerrar" size _rex_t(14) color "#ffffff88" yalign 0.5
                 textbutton "Cerrar" action Function(_rex_cerrar) text_size _rex_t(16) yalign 0.5
-            if _rex_en_titulo():
+            if _REX_EST["elegir"]:
+                # Lo primero: con cuál de los dos menús trabajar.
+                key "1" action Function(_rex_elegir, False)
+                key "2" action Function(_rex_partidas)
+                text "¿Con cuál menú quieres trabajar?" size _rex_t(22) color "#b9b0ff"
+                null height _rex_t(8)
+                textbutton "1 · En vivo" action Function(_rex_elegir, False) text_size _rex_t(24) text_color "#ffd166" text_hover_color "#ffffff"
+                text "Cambias las cosas mientras juegas y las ves al momento: dinero, afecto, días. Al terminar, guarda la partida en el juego para que queden." size _rex_t(17)
+                null height _rex_t(14)
+                textbutton "2 · Partida guardada" action Function(_rex_partidas) text_size _rex_t(24) text_color "#ffd166" text_hover_color "#ffffff"
+                text "Cambias el archivo de tu partida en una ventana de REX, con copia por si acaso. Guarda en el juego, sal a la pantalla de título, cambia lo que quieras y carga la partida." size _rex_t(17)
+                null height _rex_t(8)
+                text "También puedes pulsar 1 o 2." size _rex_t(14) color "#ffffffaa"
+            elif _rex_en_titulo():
                 text "Empieza o carga una partida para usar los trucos." size _rex_t(18)
             elif editar:
                 text _rex_txt(editar[1]) size _rex_t(20)
@@ -444,6 +486,7 @@ screen rex_menu():
                     spacing 14
                     textbutton "Partida" action Function(_rex_pestana, "partida") text_size _rex_t(18) text_color ("#ffd166" if _REX_EST["pest"] == "partida" else "#aaaaaa")
                     textbutton "Siempre" action Function(_rex_pestana, "siempre") text_size _rex_t(18) text_color ("#ffd166" if _REX_EST["pest"] == "siempre" else "#aaaaaa")
+                    textbutton "Cambiar de menú" action Function(_rex_elegir, True) text_size _rex_t(18)
                     textbutton "Guardar" action [Function(_rex_cerrar), ShowMenu("save")] text_size _rex_t(18)
                     if _REX_DESHACER:
                         textbutton "↶ Deshacer" action Function(_rex_deshacer) text_size _rex_t(18) text_font "DejaVuSans.ttf"
