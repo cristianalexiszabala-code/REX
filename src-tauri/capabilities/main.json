@@ -148,6 +148,7 @@
     "allow-pc-analizar",
     "allow-potencia-revisar",
     "allow-potencia-volver-fabrica",
+    "allow-potencia-pendiente",
     "allow-pc-optimizar",
     "allow-ram-liberar",
     "allow-apps-abiertas",
