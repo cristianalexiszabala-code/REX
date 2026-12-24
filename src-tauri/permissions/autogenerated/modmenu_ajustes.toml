@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-modmenu-ajustes"
+description = "Enables the modmenu_ajustes command without any pre-configured scope."
+commands.allow = ["modmenu_ajustes"]
+
+[[permission]]
+identifier = "deny-modmenu-ajustes"
+description = "Denies the modmenu_ajustes command without any pre-configured scope."
+commands.deny = ["modmenu_ajustes"]

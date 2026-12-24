@@ -54,10 +54,10 @@ body[data-fondo] input, body[data-fondo] select { background: rgba(0,0,0,.35); b
 body[data-fondo] #barra { padding: 14px 16px 10px; }
 body[data-fondo] #barra b { font-size: 24px; font-weight: 800; letter-spacing: -.01em; }
 body[data-fondo] #barra img { border-radius: 9px; box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 55%, transparent); }
-#rxmEstilo { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.07); color: var(--text);
+#rxmEstilo, #rxaAjustes { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.07); color: var(--text);
   display: grid; place-items: center; cursor: pointer; flex: none; }
-#rxmEstilo svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-#barra .chip { margin-left: auto; } #barra #rxmEstilo { margin-left: 8px; }
+#rxmEstilo svg, #rxaAjustes svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#barra .chip { margin-left: auto; } #barra #rxmEstilo { margin-left: 8px; } #barra #rxaAjustes { margin-left: 0; }
 body[data-fondo] .chip { background: rgba(0,0,0,.35); border: 1px solid var(--line); }
 
 /* ---------- pestañas flotantes ---------- */

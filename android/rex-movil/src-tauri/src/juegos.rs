@@ -26,9 +26,9 @@ const MENU: &str = include_str!("../../../../src-tauri/recursos/REX_Menu.js");
 const MENU_MOVIL: [(&str, &str); 5] = [
     ("  function cerrar() {", "  window.REXMenu = function () { if (st.abierto) cerrar(); else abrir(); };\n  function cerrar() {"),
     (", [\"tecnologias\", \"Tecnologías\"]]", "]"),
-    ("<small>Insert o F7 para cerrar</small>", ""),
+    ("<small>' + esc(NOMBRE_TECLA) + ' para cerrar</small>", ""),
     ("REX: pulsa <b", "REX: toca <b"),
-    (">Insert</b> o <b style=\"background:#fff;color:#2a1f6b;border-radius:5px;padding:1px 7px;margin:0 3px\">F7</b> para", ">⚡</b> para"),
+    (">' + esc(TECLA.n) + '</b> o <b style=\"background:#fff;color:#2a1f6b;border-radius:5px;padding:1px 7px;margin:0 3px\">F7</b> para", ">⚡</b> para"),
 ];
 fn menu_movil() -> String {
     MENU_MOVIL.iter().fold(MENU.to_string(), |m, (a, b)| m.replacen(a, b, 1))

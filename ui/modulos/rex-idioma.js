@@ -77,14 +77,15 @@
     "Este juego no guarda un total que REX pueda leer, así que no hay porcentaje.": "This game doesn't keep a total REX can read, so there is no percentage.", "Todavía no hay nada que contar. Juega y guarda una partida.": "Nothing to show yet. Play and save a game.",
     "Saludarme con voz": "Greet me out loud", "Probar la voz": "Try the voice", "¿Quién va a jugar?": "Who's playing?",
   };
-  const DIC = { en: EN };
+  // El celular usa este mismo archivo (android/movil/rex-idioma.js) con otras opciones y sus propios diccionarios.
+  const OP = root.RexIdiomaOpciones || {}, DIC = root.RexIdiomaDic || { en: EN };
   const LS = "rex-idioma", CACHE = l => "rex-idioma-cache-" + l;
   const originales = new WeakMap();   // nodo de texto → texto en español
   const attrOrig = new WeakMap();     // elemento → { placeholder, title, aria-label }
   let actual = localStorage.getItem(LS) || "es", cache = {}, obs = null, cola = new Set(), timer = null;
 
   const util = t => /[A-Za-zÁÉÍÓÚáéíóúñÑ]{2}/.test(t) && t.length < 400;
-  const saltar = el => !el || el.closest?.("input,textarea,script,style,code,pre,[contenteditable],[data-no-traducir],.det-titulo,.juego .pie b,.rxi-cab h1 ~ *[data-nombre]");
+  const saltar = el => !el || el.closest?.("input,textarea,script,style,code,pre,[contenteditable],[data-no-traducir],.det-titulo,.juego .pie b,.rxi-cab h1 ~ *[data-nombre]" + (OP.saltar ? "," + OP.saltar : ""));
 
   function cargarCache() { try { cache = JSON.parse(localStorage.getItem(CACHE(actual)) || "{}"); } catch (e) { cache = {}; } }
   function guardarCache() { try { localStorage.setItem(CACHE(actual), JSON.stringify(cache)); } catch (e) {} }
@@ -94,13 +95,28 @@
     const m = t.match(/^(\s*[^\p{L}\p{N}¿¡«"(]*)([\s\S]*?)(\s*)$/u);
     return m ? [m[1], m[2], m[3]] : ["", t, ""];
   }
-  function buscar(es) {
+  function sinNumeros(t) {
+    const nums = [], clave = t.replace(/\d+(?:[.,]\d+)*/g, n => (nums.length < 10 ? `{${nums.push(n) - 1}}` : n));
+    return [clave, nums];
+  }
+  // Deja la traducción de una frase con números lista para otros números; null si alguno cambió o se repite.
+  function plantilla(t, nums) {
+    if (new Set(nums).size !== nums.length) return null;
+    let falta = new Set(nums.map(String));
+    const r = t.replace(/\d+(?:[.,]\d+)*/g, n => { const i = nums.indexOf(n); if (i < 0 || !falta.delete(n)) { falta = null; return n; } return `{${i}}`; });
+    return falta && !falta.size ? r : null;
+  }
+  function buscar(es, soloDic) {
     if (actual === "es") return es;
     const d = DIC[actual] || {};
     if (d[es.trim()]) return es.replace(es.trim(), d[es.trim()]);
     const [a, nucleo, z] = partir(es);
     if (d[nucleo]) return a + d[nucleo] + z;
+    if (soloDic) return null;
     if (cache[nucleo]) return a + cache[nucleo] + z;
+    // «Faltan 12 min» y «Faltan 11 min» son la misma frase: se traduce una vez y se cambian los números.
+    const [clave, nums] = sinNumeros(nucleo);
+    if (nums.length && (d[clave] || cache[clave])) return a + (d[clave] || cache[clave]).replace(/\{(\d)\}/g, (_, i) => nums[i]) + z;
     if (util(nucleo)) cola.add(nucleo);
     return null;
   }
@@ -109,7 +125,7 @@
     if (n.nodeType === 3) {
       if (saltar(n.parentElement)) return;
       if (!originales.has(n)) { if (!util(n.data)) return; originales.set(n, n.data); }
-      const es = originales.get(n), t = actual === "es" ? es : (buscar(es) ?? es);
+      const es = originales.get(n), t = actual === "es" ? es : (buscar(es, OP.soloDiccionario && n.parentElement?.closest(OP.soloDiccionario)) ?? es);
       if (t != null && n.data !== t) n.data = t;
       return;
     }
@@ -137,11 +153,11 @@
   async function vaciarCola() {
     timer = null;
     if (actual === "es" || !cola.size) return;
-    const inv = root.__TAURI__?.core?.invoke; if (!inv) { cola.clear(); return; }
+    const inv = OP.traducir || (root.__TAURI__?.core ? (textos, destino) => root.__TAURI__.core.invoke("ui_traducir", { textos, destino }) : null); if (!inv) { cola.clear(); return; }
     const lote = [...cola].slice(0, 60); lote.forEach(t => cola.delete(t));
     try {
-      const r = await inv("ui_traducir", { textos: lote, destino: actual });
-      lote.forEach((t, i) => { if (r[i] && r[i] !== t) cache[t] = r[i]; });
+      const r = await inv(lote, actual);
+      lote.forEach((t, i) => { if (!r[i] || r[i] === t) return; const [clave, nums] = sinNumeros(t), p = nums.length ? plantilla(r[i], nums) : null; if (p) cache[clave] = p; else cache[t] = r[i]; });
       guardarCache(); pausar(() => traducirNodo(document.body));
     } catch (e) { console.warn("idioma", e); return; }
     if (cola.size) timer = setTimeout(vaciarCola, 50);
@@ -180,7 +196,9 @@
     });
   }
 
-  const api = { poner, elegir, IDIOMAS, actual, primeraVez: () => !localStorage.getItem(LS + "-elegido"), t: es => (actual === "es" ? es : buscar(es) ?? es) };
+  // Más textos hechos a mano (idiomas/textos.*.js). Lo que ya estaba en el diccionario principal manda.
+  const sumar = (l, d) => { DIC[l] = Object.assign({}, d, DIC[l]); if (actual === l && document.body) pausar(() => traducirNodo(document.body)); };
+  const api = { sumar, poner, elegir, IDIOMAS, actual, primeraVez: () => !localStorage.getItem(LS + "-elegido"), t: es => (actual === "es" ? es : buscar(es) ?? es) };
   root.RexIdioma = api;
   const arrancar = () => { observar(); if (actual !== "es") poner(actual); };
   if (document.body) arrancar(); else addEventListener("DOMContentLoaded", arrancar);

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-movil-aspecto"
+description = "Enables the movil_aspecto command without any pre-configured scope."
+commands.allow = ["movil_aspecto"]
+
+[[permission]]
+identifier = "deny-movil-aspecto"
+description = "Denies the movil_aspecto command without any pre-configured scope."
+commands.deny = ["movil_aspecto"]
