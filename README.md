@@ -38,7 +38,17 @@
 | 👥 **Un perfil por persona** | Cada jugador tiene su nombre, su fondo, su voz de bienvenida, sus estadísticas y sus logros. |
 | 🌍 **En tu idioma** | La app viene en español e inglés, y el instalador te deja elegir el idioma desde el primer paso. |
 
-## 🆕 Novedades de la v0.42
+## 🆕 Novedades de la v0.43
+
+- **Trucos más fáciles:** en los juegos Unity buscas por nombre (dinero, vida, nivel…) y puedes cambiar la partida guardada sin cerrar el juego.
+- **Menú de trucos a tu gusto:** tecla, tamaño, posición, opacidad, pausa y favoritos.
+- **Cofre de partidas:** si borras un juego sin querer, REX te devuelve tu progreso al reinstalarlo.
+- **Dinero de GTA V:** solo en modo historia. Función nueva y todavía sin probar con partidas reales.
+- **Instalador nuevo en 5 idiomas:** al desinstalar pregunta primero y conserva tus partidas.
+- **En el celular:** ajustes de idioma, letra, vibración, batería y botones, con mascota y la opción «Igual que en el PC».
+- **Arreglo:** la lista del menú de trucos ya no sale en blanco en algunos juegos Ren'Py.
+
+## Novedades de la v0.42
 
 - **Fondos nítidos:** se dibujan a la resolución real de tu pantalla, con fotos más grandes de Cangrejo y Júpiter.
 - **Ver solo el fondo:** pulsa F9 y la interfaz se esconde. Vuelves con F9 o Esc.

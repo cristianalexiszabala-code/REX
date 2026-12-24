@@ -37,7 +37,17 @@
 | 🎨 **Your style** | Animated backgrounds, three styles (Neon, Pop, Soft), pixel mascots and 140+ settings. |
 | 👥 **A profile per person** | Name, background, welcome voice, stats and achievements for each player. |
 
-## 🆕 What's new in v0.42
+## 🆕 What's new in v0.43
+
+- **Easier cheats:** in Unity games you search by name (money, health, level…), and you can change the saved game without closing it.
+- **Cheat menu your way:** key, size, position, opacity, pause and favorites.
+- **Save vault:** if you delete a game by accident, REX gives your progress back when you reinstall it.
+- **GTA V money:** story mode only. New, and not yet tested with real saves.
+- **New installer in 5 languages:** when uninstalling it asks first and keeps your saves.
+- **On the phone:** settings for language, text size, vibration, battery and buttons, plus the pet and "Same as on the PC".
+- **Fix:** the cheat menu list no longer shows up blank in some Ren'Py games.
+
+## What's new in v0.42
 
 - **Sharp backgrounds:** drawn at your screen's real resolution, with larger photos of the Crab Nebula and Jupiter.
 - **See only the background:** press F9 and the interface hides. Come back with F9 or Esc.

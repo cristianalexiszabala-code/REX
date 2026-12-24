@@ -57,7 +57,7 @@ body[data-fondo] #barra img { border-radius: 9px; box-shadow: 0 0 16px color-mix
 #rxmEstilo, #rxaAjustes { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.07); color: var(--text);
   display: grid; place-items: center; cursor: pointer; flex: none; }
 #rxmEstilo svg, #rxaAjustes svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-#barra .chip { margin-left: auto; } #barra #rxmEstilo { margin-left: 8px; } #barra #rxaAjustes { margin-left: 0; }
+#barra { min-width: 0; } #barra b { flex-shrink: 0; } #barra .chip { margin-left: auto; min-width: 0; } #barra img, #barra #rxmEstilo, #barra #rxaAjustes { flex-shrink: 0; } #barra #rxmEstilo { margin-left: 8px; } #barra #rxaAjustes { margin-left: 0; }
 body[data-fondo] .chip { background: rgba(0,0,0,.35); border: 1px solid var(--line); }
 
 /* ---------- pestañas flotantes ---------- */
