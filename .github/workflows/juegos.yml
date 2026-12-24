@@ -11,7 +11,7 @@ name: Juegos
 on:
   push:
     branches: [main, "claude/**"]
-    paths: ["package.json", "pruebas/juegos/**", "src-tauri/src/pantalla.rs", ".github/workflows/juegos.yml"]
+    paths: ["package.json", "pruebas/juegos/**", "src-tauri/src/pantalla.rs", "pruebas/pantalla/**", ".github/workflows/juegos.yml"]
   workflow_dispatch: {}
 
 concurrency:
