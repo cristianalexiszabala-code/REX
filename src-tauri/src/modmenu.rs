@@ -122,6 +122,17 @@ fn archivo_menu(d: &Destino, a: &AjustesMenu) -> (PathBuf, String) {
     }
 }
 
+/// Archivo del menú de dentro del juego, si está instalado.
+pub fn instalado_en(carpeta: &Path) -> Option<PathBuf> {
+    Some(archivo_menu(&destino(carpeta)?, &ajustes()).0).filter(|f| f.is_file())
+}
+
+/// En Tyrano no siempre se pueden escribir archivos: que no avise no significa que no funcione.
+#[cfg(windows)]
+pub fn sin_aviso(carpeta: &Path) -> bool {
+    matches!(destino(carpeta), Some(Destino::Tyrano { .. }))
+}
+
 /// Pone al día el menú de un juego que ya lo tiene: ajustes nuevos o menú más nuevo.
 /// Nunca lo instala donde no estaba. Devuelve si cambió algo.
 pub fn poner_al_dia(carpeta: &Path) -> bool {

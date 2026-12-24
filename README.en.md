@@ -41,7 +41,7 @@
 
 - **Translation in more engines:** translates Godot 3 and 4 games without changing their files, opens games stored in a single package (encrypted RPG Maker, NW.js and Enigma) and reads Wolf RPG 3.5. In RPG Maker it finds more text: names, menus, scripts and plugins.
 - **Cheats in many more games:** REX opens and edits saves from RPG Maker XP, VX, VX Ace, 2000 and 2003, Ren'Py, Unreal, Godot and .NET games, always with a backup. Live search also finds bars without a number and checks that the change stuck.
-- **Better in-game Insert menu (RPG Maker MV/MZ, Ren'Py and Tyrano):** it shows the most common values and what just changed, and you can type a number, freeze it, undo and save. In RPG Maker you can also edit level, stats and skills. In Ren'Py, changes are no longer lost on load.
+- **Better in-game Insert menu (RPG Maker MV/MZ, Ren'Py and Tyrano):** it shows the most common values and what just changed, and you can type a number, freeze it, undo and save. In RPG Maker you can also edit level, stats and skills. In Ren'Py, changes are no longer lost on load. Press Insert and choose which one to use: "Live" or "Saved game", each with a short explanation.
 - **Translate what's on screen:** REX reads the text of almost any game and puts the translation on top. **Alt+T** translates, **Alt+Y** does it by itself and **Alt+Z** picks the area. The game must be windowed or borderless.
 - **Fix the translation while playing:** press **F8** and correct the line right there (RPG Maker MV/MZ, Ren'Py and TyranoScript).
 - **Search by typing:** in Ctrl+K write "more money" or "it's slow" and REX takes you there.

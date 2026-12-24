@@ -340,6 +340,7 @@
     "#rexm input.buscar{width:100%;display:block;margin:6px 0 8px}",
     "#rexm .on-off{min-width:74px} #rexm .on-off.si{background:rgba(34,197,94,.35);border-color:#22c55e}",
     "#rexm .estado small{margin-right:8px;color:#ffd166} #rexm .estado button{margin-right:8px} #rexm .titulo{font-weight:bold;margin:12px 0 2px;color:#b9b0ff} #rexm .on-off.chico{min-width:0;padding:6px 8px}",
+    "#rexm .carta{display:block;width:100%;text-align:left;margin:8px 0;padding:14px 16px;line-height:1.5} #rexm .carta b{font-size:16px;color:#ffd166}",
     "#rexm .explica{opacity:.65;font-size:12px;margin:4px 0 8px} #rexm .fallo{color:#ffb3b3;opacity:1}",
     ".rexm-aviso{position:fixed;left:50%;bottom:30px;-webkit-transform:translateX(-50%);transform:translateX(-50%);z-index:2147483001;background:#6d5dfc;color:#fff;padding:8px 16px;border-radius:10px;font:14px 'Segoe UI',Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.5)}"
   ].concat(
@@ -613,8 +614,41 @@
     setTimeout(revisarProcesos, 800);
   }
 
+  /* ---------- la otra mitad del menú: la ventana de REX con las partidas guardadas ----------
+   * Se le avisa con un archivo en la carpeta temporal; REX lo borra cuando lo atiende. */
+  function avisarREX(nombre) {
+    var d = carpetaPlugins(); if (!d) return null;
+    var f = require("path").join(require("os").tmpdir(), nombre);
+    require("fs").writeFileSync(f, JSON.stringify({ dir: d, t: Date.now() / 1000 }));
+    return f;
+  }
+  function abrirPartidas() {
+    var fs, f;
+    try { fs = require("fs"); f = avisarREX("rex_menu_abrir.json"); } catch (e) { log(e); }
+    if (!f) return aviso("No pude llamar a REX. Ábrelo y entra en Trucos.");
+    aviso("Abriendo tus partidas guardadas…");
+    var veces = 0, reloj = setInterval(function () {
+      if (!fs.existsSync(f)) { clearInterval(reloj); return cerrar(); }
+      if (++veces < 12) return;
+      clearInterval(reloj);
+      try { fs.unlinkSync(f); } catch (e) { log(e); }
+      aviso("REX no está abierto. Ábrelo y vuelve a pulsar aquí.");
+    }, 250);
+  }
+  try { avisarREX("rex_menu_vivo.json"); } catch (e) { log(e); }
+
   /* ---------- panel ---------- */
   var NOMBRES = [["general", "General"], ["grupo", "Grupo"], ["objetos", "Objetos"], ["variables", "Variables"], ["interruptores", "Interruptores"], ["tecnologias", "Tecnologías"]];
+  // Lo primero al abrir: con cuál de los dos menús trabajar. En el celular no hay ventana de REX y no se pregunta.
+  var HAY_DOS = !!carpetaPlugins();
+  function elegir() {
+    function tarjeta(a, titulo, texto) { return '<button class="b carta" data-a="' + a + '"><b>' + titulo + "</b><br>" + texto + "</button>"; }
+    return '<p class="titulo">¿Con cuál menú quieres trabajar?</p>' +
+      tarjeta("vivo", "1 · ⚡ En vivo", "Cambias las cosas mientras juegas y las ves al momento: dinero, vida, objetos, afecto, velocidad. Al terminar, guarda la partida en el juego para que queden.") +
+      tarjeta("partida", "2 · 💾 Partida guardada", "Cambias el archivo de tu partida en una ventana de REX, con copia por si acaso. Guarda en el juego, sal a la pantalla de título, cambia lo que quieras y carga la partida.") +
+      explica("También puedes pulsar 1 o 2. Los dos sirven en este juego y puedes usar uno y después el otro.");
+  }
+  function escoger(vivo) { if (vivo) { st.elegir = false; pintar(); } else abrirPartidas(); }
   function cabecera() {
     var e = st.panel && st.panel.querySelector(".estado"); if (!e) return;
     e.innerHTML = (st.cambios ? "<small>" + st.cambios + (st.cambios === 1 ? " cambio" : " cambios") + " sin guardar</small>" : "") +
@@ -625,8 +659,10 @@
     cabecera();
     var nav = "";
     for (var i = 0; i < NOMBRES.length; i++) nav += '<button class="' + (st.pestana === NOMBRES[i][0] ? "on" : "") + '" data-tab="' + NOMBRES[i][0] + '">' + NOMBRES[i][1] + "</button>";
-    p.querySelector("nav").innerHTML = nav;
+    if (HAY_DOS) nav += boton("", { a: "menus" }, "⇄ Cambiar de menú");
+    p.querySelector("nav").innerHTML = st.elegir ? "" : nav;
     var c = p.querySelector(".cuerpo"), html;
+    if (st.elegir) { c.innerHTML = elegir(); return; }
     // Una pestaña que falla ya no deja el menú en blanco: muestra qué pasó.
     try { html = (PESTANAS[st.pestana] || PESTANAS.general)(); }
     catch (e) {
@@ -647,6 +683,8 @@
     var b = e.target; while (b && b !== st.panel && b.tagName !== "BUTTON") b = b.parentNode;
     if (!b || b === st.panel) return;
     var d = b.dataset || {};
+    if (d.a === "vivo" || d.a === "partida") return escoger(d.a === "vivo");
+    if (d.a === "menus") { st.elegir = true; return pintar(); }
     if (d.tab) { st.pestana = d.tab; st.filtro = ""; if (d.tab === "tecnologias") revisarProcesos(); return pintar(); }
     if (d.vel) { st.velocidad = +d.vel; aviso("Velocidad x" + d.vel); if (st.recordar) guardarCheats(); return pintar(); }
     if (d.fav) {
@@ -734,7 +772,7 @@
         if (ev === "keydown" && e.keyCode === 27) cerrar();
       });
     });
-    document.body.appendChild(p); st.panel = p; st.abierto = true;
+    document.body.appendChild(p); st.panel = p; st.abierto = true; st.elegir = HAY_DOS;
     seguro(function () { st.diff = st.foto && enPartida() ? diferencias(st.foto, foto()) : []; });
     pintar();
   }
@@ -745,6 +783,9 @@
     try { if (typeof TouchInput !== "undefined" && TouchInput.clear) TouchInput.clear(); } catch (e) { log(e); }
   }
   document.addEventListener("keydown", function (e) {
+    // 49 y 50: «1» y «2» (97 y 98, en el teclado numérico).
+    var n = e.keyCode > 96 ? e.keyCode - 96 : e.keyCode - 48;
+    if (st.abierto && st.elegir && !e.repeat && (n === 1 || n === 2)) { e.preventDefault(); e.stopPropagation(); return escoger(n === 1); }
     if (!esTecla(e) || e.repeat) return;
     e.preventDefault(); e.stopPropagation();
     try { if (st.abierto) cerrar(); else abrir(); } catch (err) { log(err); cerrar(); }

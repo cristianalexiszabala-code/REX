@@ -16,7 +16,8 @@ const [MOTOR, MENUS, DIR, FOTOS] = process.argv.slice(2).map(p => path.resolve(p
   await p.goto('file://' + DIR + '/index.html');
   const lee = f => p.evaluate(f);
   const texto = () => p.locator('#rexMenuTyrano').innerText();
-  const tecla = () => p.keyboard.press('Insert');
+  // Al abrir pregunta con cuál menú trabajar: 1 es «En vivo».
+  const tecla = async () => { await p.keyboard.press('Insert'); if (/Con cuál menú/.test(await p.locator('body').innerText())) await p.keyboard.press('1'); };
   const escena = n => p.waitForFunction(n => window.TYRANO && TYRANO.kag && TYRANO.kag.stat.current_scenario.indexOf(n) >= 0, n, { timeout: 30000 });
 
   await escena('title');
