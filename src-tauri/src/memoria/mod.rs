@@ -383,7 +383,7 @@ pub async fn menu_flotante(app: AppHandle, mostrar: Option<bool>) -> Result<(), 
 /// (sale en blanco y no carga nada).
 const ARGS_NAVEGADOR: &str = "--disable-features=msWebOOUI,msPdfOOUI --autoplay-policy=no-user-gesture-required";
 
-fn alternar(app: &AppHandle, mostrar: Option<bool>) -> Result<(), String> {
+pub(crate) fn alternar(app: &AppHandle, mostrar: Option<bool>) -> Result<(), String> {
     if let Some(w) = app.get_webview_window("trucos") {
         let visible = w.is_visible().unwrap_or(false);
         let quiero = mostrar.unwrap_or(!visible);
@@ -469,8 +469,8 @@ pub fn iniciar_congelador(app: &AppHandle) {
 }
 
 /// Tecla Insert global (aunque el juego tenga el foco) con RegisterHotKey.
-/// Solo mientras hay un juego conectado, para no quitarle Insert al menú dentro
-/// de los juegos RPG Maker ni a otros programas.
+/// Solo mientras hay un juego conectado, o delante y sin menú propio (trucos_enlace.rs),
+/// para no quitarle Insert al menú de dentro ni a otros programas.
 #[cfg(windows)]
 static HILO_TECLA: Mutex<Option<u32>> = Mutex::new(None);
 
@@ -499,7 +499,7 @@ pub fn iniciar_tecla(app: &AppHandle) {
             if msg.message == WM_HOTKEY {
                 let a = app.clone();
                 let _ = app.run_on_main_thread(move || {
-                    let _ = alternar(&a, None);
+                    crate::trucos_enlace::tecla(&a);
                 });
             }
         }
@@ -532,7 +532,7 @@ pub fn iniciar_tecla(app: &AppHandle) {
         if ev.state() == ShortcutState::Pressed {
             let a2 = a.clone();
             let _ = a.run_on_main_thread(move || {
-                let _ = alternar(&a2, None);
+                crate::trucos_enlace::tecla(&a2);
             });
         }
     });
@@ -851,6 +851,12 @@ fn exe_conectado(estado: &EstadoMemoria) -> Option<std::path::PathBuf> {
     let mut s = System::new().ok()?;
     s.refresh_processes(ProcessesToUpdate::Some(&[Pid::from_u32(pid)]), true);
     s.process(Pid::from_u32(pid)).and_then(|p| p.exe()).map(|e| e.to_path_buf())
+}
+
+/// ¿Hay un juego conectado por memoria?
+#[cfg(windows)]
+pub(crate) fn conectado(app: &AppHandle) -> bool {
+    app.state::<EstadoMemoria>().sesion.lock().unwrap_or_else(|e| e.into_inner()).is_some()
 }
 
 /// Carpeta del juego conectado, para abrir sus partidas sin salir del juego.

@@ -28,7 +28,10 @@
   var NOMBRE_TECLA = TECLA.n === "F7" ? "F7" : TECLA.n + " o F7";
   var PAUSAR = AJ.pausar !== false, FAV_ARRIBA = AJ.favoritos !== false;
   var MAX_FILAS = 300;
-  var st = { abierto: false, velocidad: 1, paredes: false, encuentros: true, recordar: false, panel: null, pestana: "general", filtro: "", errores: 0, favoritos: [] };
+  // Palabras para reconocer los valores por su nombre: REX las pone aquí (en el celular queda vacía).
+  var PAL = /*REX_PALABRAS*/[];
+  var st = { abierto: false, velocidad: 1, paredes: false, encuentros: true, recordar: false, panel: null, pestana: "general", filtro: "", errores: 0, favoritos: [],
+    inmortal: false, cambios: 0, deshacer: [], fijos: [], foto: null, diff: [], anonimas: false, heroe: 0, cuadro: 0 };
 
   function log(e) { try { console.warn("[REX]", e); } catch (_) { /* nada */ } }
 
@@ -55,7 +58,57 @@
           if (typeof this.updateInputData === "function") this.updateInputData();
           original.call(this);
         }
+        try { cadaCuadro(); } catch (e) { if (st.errores++ < 3) log(e); }
       };
+    });
+  }
+  // Fijados y «siempre llenas»: una vez por cuadro y sin crear objetos.
+  function cadaCuadro() {
+    if (!st.fijos.length && !st.inmortal) return;
+    if (!enPartida()) return;
+    for (var i = 0; i < st.fijos.length; i++) {
+      var f = st.fijos[i], v = f.d.leer();
+      if (v !== f.v && !(v !== null && typeof v === "object")) f.d.poner(f.v);
+    }
+    if (st.inmortal && ++st.cuadro >= 15) {
+      st.cuadro = 0;
+      var g = $gameParty.members();
+      for (var j = 0; j < g.length; j++) if (!g[j].isDead()) { g[j].setHp(g[j].mhp); g[j].setMp(g[j].mmp); }
+    }
+  }
+  if (typeof Game_Action !== "undefined") {
+    enganchar(Game_Action.prototype, "executeHpDamage", function (original) {
+      return function (target, value) {
+        if (st.inmortal && value > 0 && target && target.isActor && target.isActor()) value = 0;
+        return original.call(this, target, value);
+      };
+    });
+  }
+  // Otra partida: lo apuntado de la anterior ya no vale.
+  function olvidar() { st.cambios = 0; st.deshacer = []; st.fijos = []; st.foto = null; st.diff = []; st.heroe = 0; }
+  function guardado() {
+    if (st.cambios) aviso("✓ Partida guardada con tus cambios");
+    st.cambios = 0; cabecera();
+  }
+  if (typeof DataManager !== "undefined") {
+    ["loadGame", "setupNewGame"].forEach(function (n) {
+      enganchar(DataManager, n, function (original) {
+        return function () { olvidar(); return original.apply(this, arguments); };
+      });
+    });
+    // MV responde true o false; MZ una promesa. Siempre se devuelve lo del juego.
+    enganchar(DataManager, "saveGame", function (original) {
+      return function () {
+        var r = original.apply(this, arguments);
+        if (r && typeof r.then === "function") r.then(guardado, function () { /* no se guardó */ });
+        else if (r) guardado();
+        return r;
+      };
+    });
+  }
+  if (typeof Scene_Title !== "undefined") {
+    enganchar(Scene_Title.prototype, "start", function (original) {
+      return function () { olvidar(); return original.apply(this, arguments); };
     });
   }
   if (typeof Game_Player !== "undefined") {
@@ -69,8 +122,186 @@
 
   /* ---------- utilidades ---------- */
   function enPartida() {
-    return typeof $gameParty !== "undefined" && $gameParty && typeof $gameParty.members === "function" &&
-      typeof $dataSystem !== "undefined" && $dataSystem;
+    if (!(typeof $gameParty !== "undefined" && $gameParty && typeof $gameParty.members === "function" &&
+      typeof $dataSystem !== "undefined" && $dataSystem)) return false;
+    // En el título ya existen los datos, pero lo que se cambie ahí se pierde.
+    if (typeof $gameMap !== "undefined" && $gameMap && !($gameMap.mapId() > 0)) return false;
+    if (typeof SceneManager === "undefined") return true;
+    var fuera = [window.Scene_Boot, window.Scene_Title, window.Scene_Gameover], pila = SceneManager._stack || [];
+    for (var i = 0; i < fuera.length; i++) {
+      if (!fuera[i]) continue;
+      if (SceneManager._scene instanceof fuera[i] || pila.indexOf(fuera[i]) >= 0) return false;
+    }
+    return true;
+  }
+
+  /* ---------- reconocer por el nombre (misma tabla que REX) ---------- */
+  var SEPARA = /[^A-Za-z0-9\u00C0-\u024F\u0370-\u04FF\u3040-\u9FFF\uAC00-\uD7AF]+/;
+  function sinTilde(t) {
+    return t.toLowerCase().replace(/[áàâãä]/g, "a").replace(/[éèêë]/g, "e").replace(/[íìîï]/g, "i")
+      .replace(/[óòôõö]/g, "o").replace(/[úùûü]/g, "u").replace(/ñ/g, "n").replace(/ç/g, "c");
+  }
+  function palabras(n) {
+    var t = String(n || "").replace(/([a-z0-9áéíóúñ])([A-ZÁÉÍÓÚÑ])/g, "$1 $2").split(SEPARA), r = [];
+    for (var i = 0; i < t.length; i++) if (t[i]) r.push(sinTilde(t[i]));
+    return r;
+  }
+  var vistas = {};
+  // Devuelve {i: icono, o: orden, comun: no es un precio, color, tiempo…} o null.
+  function categoria(nombre) {
+    if (vistas.hasOwnProperty("_" + nombre)) return vistas["_" + nombre];
+    var p = palabras(nombre), junto = p.join(""), r = null, ruido = false, i, j;
+    for (i = 0; i < PAL.length; i++) {
+      var c = PAL[i];
+      if (!c[0]) { for (j = 0; j < p.length; j++) if (c[3].indexOf(p[j]) >= 0) ruido = true; continue; }
+      if (r) continue;
+      for (j = 0; j < c[2].length; j++) if (junto.indexOf(c[2][j]) >= 0) r = { i: c[0], o: i };
+      for (j = 0; !r && j < p.length; j++) if (c[3].indexOf(p[j]) >= 0) r = { i: c[0], o: i };
+    }
+    if (r) r.comun = !ruido;
+    vistas["_" + nombre] = r;
+    return r;
+  }
+  function icono(nombre) { var c = categoria(nombre); return c ? c.i + " " : ""; }
+
+  /* ---------- un dato del juego: cómo se llama, cómo se lee y cómo se cambia ----------
+   * Claves: "g" dinero, "v12" variable, "s5" interruptor, "Objeto3"/"Arma1"/"Armadura2",
+   * "a1.lv" / hp / mp / tp / p0…p7 del héroe 1, "a1.k8" si sabe la habilidad 8. */
+  function entre(v, a, b) { v = Math.floor(v); return v < a ? a : v > b ? b : v; }
+  function tablaDe(tipo) { return tipo === "Objeto" ? $dataItems : tipo === "Arma" ? $dataWeapons : $dataArmors; }
+  function dato(k) {
+    var m;
+    if (k === "g") return { n: "Dinero", leer: function () { return $gameParty.gold(); }, poner: function (v) { $gameParty.gainGold(Math.floor(v) - $gameParty.gold()); } };
+    if ((m = /^v(\d+)$/.exec(k))) {
+      var id = +m[1];
+      if (!(id > 0 && id < $dataSystem.variables.length)) return null;
+      return { n: $dataSystem.variables[id] || "Variable #" + id, leer: function () { return $gameVariables.value(id); }, poner: function (v) { $gameVariables.setValue(id, v); } };
+    }
+    if ((m = /^s(\d+)$/.exec(k))) {
+      var s = +m[1];
+      if (!(s > 0 && s < $dataSystem.switches.length)) return null;
+      return { n: $dataSystem.switches[s] || "Interruptor #" + s, leer: function () { return $gameSwitches.value(s); }, poner: function (v) { $gameSwitches.setValue(s, !!v); } };
+    }
+    if ((m = /^(Objeto|Arma|Armadura)(\d+)$/.exec(k))) {
+      var o = (tablaDe(m[1]) || [])[+m[2]];
+      if (!o) return null;
+      return { n: o.name, leer: function () { return $gameParty.numItems(o); }, poner: function (v) {
+        var tope = typeof $gameParty.maxItems === "function" ? $gameParty.maxItems(o) : 99;
+        $gameParty.gainItem(o, entre(v, 0, tope) - $gameParty.numItems(o));
+      } };
+    }
+    if ((m = /^a(\d+)\.(lv|hp|mp|tp|p[0-7]|k\d+)$/.exec(k))) {
+      var a = $gameActors.actor(+m[1]), q = m[2];
+      if (!a) return null;
+      var de = a.name() + " · ";
+      if (q === "lv") return { n: de + "Nivel", leer: function () { return a.level; }, poner: function (v) {
+        a.changeLevel(entre(v, 1, typeof a.maxLevel === "function" ? a.maxLevel() : 99), false); } };
+      if (q === "hp") return { n: de + "Vida", leer: function () { return a.hp; }, poner: function (v) { a.setHp(entre(v, 1, a.mhp)); } };
+      if (q === "mp") return { n: de + "Magia", leer: function () { return a.mp; }, poner: function (v) { a.setMp(entre(v, 0, a.mmp)); } };
+      if (q === "tp") return { n: de + "TP", leer: function () { return a.tp; }, poner: function (v) { a.setTp(entre(v, 0, typeof a.maxTp === "function" ? a.maxTp() : 100)); } };
+      if (q.charAt(0) === "p") {
+        var i = +q.slice(1);
+        return { n: de + nombreAtributo(i), leer: function () { return a.param(i); }, poner: function (v) { a.addParam(i, Math.floor(v) - a.param(i)); } };
+      }
+      var h = +q.slice(1);
+      if (!$dataSkills[h]) return null;
+      return { n: de + $dataSkills[h].name, leer: function () { return a.isLearnedSkill(h); }, poner: function (v) { if (v) a.learnSkill(h); else a.forgetSkill(h); } };
+    }
+    return null;
+  }
+  function nombreAtributo(i) {
+    try { if (typeof TextManager !== "undefined" && TextManager.param(i)) return TextManager.param(i); } catch (e) { log(e); }
+    return ["Vida máxima", "Magia máxima", "Ataque", "Defensa", "Ataque mágico", "Defensa mágica", "Agilidad", "Suerte"][i];
+  }
+  function ver(v) {
+    if (v === true) return "Sí";
+    if (v === false) return "No";
+    if (v !== null && typeof v === "object") return Array.isArray(v) ? "(lista)" : "(conjunto de datos)";
+    return String(v);
+  }
+  // Nunca cambia de tipo: texto sigue siendo texto, número sigue siendo número.
+  function adaptar(antes, v) {
+    if (antes !== null && typeof antes === "object") return undefined;
+    if (typeof antes === "string") return String(v);
+    if (typeof antes === "boolean") return !!v;
+    if (String(v).replace(/\s/g, "") === "") return undefined;
+    var n = Number(v);
+    return isFinite(n) ? n : undefined;
+  }
+  function fijoDe(k) { for (var i = 0; i < st.fijos.length; i++) if (st.fijos[i].k === k) return st.fijos[i]; return null; }
+  // Cambia varios a la vez (un solo «Deshacer»). Devuelve los que no quedaron como se pidió.
+  function cambiar(pares) {
+    var hechos = [], mal = [];
+    for (var i = 0; i < pares.length; i++) {
+      var k = pares[i][0], d = dato(k);
+      if (!d) continue;
+      var antes = d.leer(), v = adaptar(antes, pares[i][1]);
+      if (v === undefined) { mal.push("No es un valor válido para " + d.n); continue; }
+      if (v === antes) continue;
+      d.poner(v);
+      var quedo = d.leer(), f = fijoDe(k);
+      if (quedo !== v) mal.push("El juego no lo aceptó: quedó en " + ver(quedo));
+      if (f) f.v = quedo;
+      if (quedo !== antes) hechos.push([k, antes]);
+    }
+    if (hechos.length) {
+      st.deshacer.push(hechos); if (st.deshacer.length > 20) st.deshacer.shift();
+      st.cambios++;
+    }
+    return mal;
+  }
+  function uno(k, v, texto) {
+    var mal = cambiar([[k, v]]), d = dato(k);
+    aviso(mal.length ? mal[0] : texto || d.n + ": " + ver(d.leer()));
+  }
+  function deshacer() {
+    var u = st.deshacer.pop();
+    if (!u) return aviso("Nada que deshacer");
+    for (var i = u.length - 1; i >= 0; i--) {
+      var d = dato(u[i][0]);
+      if (!d) continue;
+      d.poner(u[i][1]);
+      var f = fijoDe(u[i][0]); if (f) f.v = d.leer();
+    }
+    if (st.cambios) st.cambios--;
+    aviso("Cambio deshecho");
+  }
+  function fijar(k) {
+    var f = fijoDe(k);
+    if (f) { st.fijos.splice(st.fijos.indexOf(f), 1); return aviso("Suelto"); }
+    var d = dato(k); if (!d) return;
+    var v = d.leer();
+    if (v !== null && typeof v === "object") return aviso("Ese no se puede fijar");
+    st.fijos.push({ k: k, d: d, v: v }); aviso("❄ Fijado en " + ver(v));
+  }
+
+  /* ---------- foto de los valores, para ver qué cambió ---------- */
+  function foto() {
+    var f = { g: $gameParty.gold() }, i, t, j, v;
+    for (i = 1; i < $dataSystem.variables.length; i++) { v = $gameVariables.value(i); if (v === null || typeof v !== "object") f["v" + i] = v; }
+    for (i = 1; i < $dataSystem.switches.length; i++) f["s" + i] = $gameSwitches.value(i);
+    var tipos = ["Objeto", "Arma", "Armadura"];
+    for (t = 0; t < 3; t++) {
+      var d = tablaDe(tipos[t]) || [];
+      for (i = 1; i < d.length; i++) if (d[i] && $gameParty.numItems(d[i]) > 0) f[tipos[t] + i] = $gameParty.numItems(d[i]);
+    }
+    var g = $gameParty.members();
+    for (i = 0; i < g.length; i++) {
+      var a = "a" + g[i].actorId() + ".";
+      f[a + "lv"] = g[i].level; f[a + "hp"] = g[i].hp; f[a + "mp"] = g[i].mp; f[a + "tp"] = g[i].tp;
+      for (j = 0; j < 8; j++) f[a + "p" + j] = g[i].param(j);
+    }
+    return f;
+  }
+  var ES_OBJETO = /^(Objeto|Arma|Armadura)\d/;
+  function diferencias(antes, ahora) {
+    var r = [], k;
+    for (k in ahora) {
+      if (k in antes) { if (antes[k] !== ahora[k]) r.push([k, antes[k], ahora[k]]); }
+      else if (ES_OBJETO.test(k)) r.push([k, 0, ahora[k]]);
+    }
+    for (k in antes) if (ES_OBJETO.test(k) && !(k in ahora)) r.push([k, antes[k], 0]);
+    return r.slice(0, 60);
   }
   function esc(s) {
     return String(s === null || s === undefined ? "" : s).replace(/[&<>"]/g, function (c) {
@@ -108,6 +339,8 @@
     "#rexm input{background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.15);color:#fff;border-radius:8px;padding:6px 8px;font:inherit;width:110px}",
     "#rexm input.buscar{width:100%;display:block;margin:6px 0 8px}",
     "#rexm .on-off{min-width:74px} #rexm .on-off.si{background:rgba(34,197,94,.35);border-color:#22c55e}",
+    "#rexm .estado small{margin-right:8px;color:#ffd166} #rexm .estado button{margin-right:8px} #rexm .titulo{font-weight:bold;margin:12px 0 2px;color:#b9b0ff} #rexm .on-off.chico{min-width:0;padding:6px 8px}",
+    "#rexm .carta{display:block;width:100%;text-align:left;margin:8px 0;padding:14px 16px;line-height:1.5} #rexm .carta b{font-size:16px;color:#ffd166}",
     "#rexm .explica{opacity:.65;font-size:12px;margin:4px 0 8px} #rexm .fallo{color:#ffb3b3;opacity:1}",
     ".rexm-aviso{position:fixed;left:50%;bottom:30px;-webkit-transform:translateX(-50%);transform:translateX(-50%);z-index:2147483001;background:#6d5dfc;color:#fff;padding:8px 16px;border-radius:10px;font:14px 'Segoe UI',Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.5)}"
   ].concat(
@@ -138,27 +371,104 @@
   var objetosVisibles = [];
 
   /* ---------- pestañas ---------- */
+  var SIN_PARTIDA = "Empieza o carga una partida para usar los trucos.";
+  function hielo(k) { return boton("on-off chico" + (fijoDe(k) ? " si" : ""), { fijar: k }, "❄"); }
+  function caja(k, v) { return '<input data-k="' + k + '" value="' + esc(v) + '">'; }
+  // Una fila para cualquier dato: nombre, cómo cambiarlo, ❄ y (si toca) ★.
+  function fila(k, etiqueta, extra) {
+    var d = dato(k); if (!d) return "";
+    var v = d.leer(), n = etiqueta || d.n, h = '<div class="fila"><span title="' + esc(n) + '">' + icono(d.n) + (/^[vs]\d/.test(k) ? "<small>#" + k.slice(1) + "</small>" : "") + esc(n) + "</span>";
+    if (typeof v === "boolean") h += siNo(v, { alt: k }) + hielo(k);
+    else if (v !== null && typeof v === "object") h += "<small>" + ver(v) + "</small>";
+    else h += caja(k, v) + (extra || "") + hielo(k);
+    return h + (/^(v|s|Objeto|Arma|Armadura)\d/.test(k) ? estrella(k) : "") + "</div>";
+  }
+  function seccion(titulo, filas) { return filas ? '<p class="titulo">' + titulo + "</p>" + filas : ""; }
+  function loQueCambio() {
+    var h = "";
+    for (var i = 0; i < st.diff.length; i++) {
+      var k = st.diff[i][0], d = dato(k);
+      if (d) h += '<div class="fila"><span>' + icono(d.n) + esc(d.n) + "</span><small>" + esc(ver(st.diff[i][1])) + " → <b>" + esc(ver(st.diff[i][2])) + "</b></small>" + hielo(k) + "</div>";
+    }
+    return seccion("🔎 Lo que acaba de cambiar", h) || explica("🔎 Cierra el menú, gasta dinero o habla con alguien, y vuelve a abrirlo: aquí sale qué cambió.");
+  }
+  function losFijados() {
+    var h = "";
+    for (var i = 0; i < st.fijos.length; i++) {
+      var f = st.fijos[i];
+      h += '<div class="fila"><span>' + esc(f.d.n) + "</span><small>" + esc(ver(f.v)) + "</small>" + boton("", { fijar: f.k }, "Soltar") + "</div>";
+    }
+    if (st.fijos.length > 1) h += '<div class="fila"><span></span>' + boton("", { a: "soltar" }, "Soltar todos") + "</div>";
+    return seccion("❄ Fijados", h);
+  }
+  function loComun() {
+    var l = [];
+    for (var i = 1; i < $dataSystem.variables.length; i++) {
+      var c = $dataSystem.variables[i] && categoria($dataSystem.variables[i]), v = c && c.comun ? $gameVariables.value(i) : null;
+      if (typeof v === "number") l.push([c.o, i]);
+    }
+    l.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+    var h = fila("g", "Dinero", boton("", { a: "oro" }, "Poner") + boton("", { a: "oro+" }, "+10 000"));
+    for (var j = 0; j < l.length && j < 30; j++) h += fila("v" + l[j][1]);
+    return seccion("⭐ Lo más común", h);
+  }
+  // Si lo buscado es un número: todo lo que VALE eso ahora, tenga nombre o no.
+  function valenEso() {
+    if (!/^-?\d+(\.\d+)?$/.test(st.filtro)) return "";
+    var f = foto(), n = +st.filtro, h = "", c = 0;
+    for (var k in f) if (f[k] === n && c < 100) { h += fila(k); c++; }
+    return seccion("Lo que vale " + esc(st.filtro) + " ahora", h);
+  }
+  function habilidades(a) {
+    var h = buscador("Buscar habilidad…"), c = 0;
+    for (var i = 1; i < $dataSkills.length && c < 100; i++) {
+      var x = $dataSkills[i];
+      if (!x || !x.name || (st.filtro && String(x.name).toLowerCase().indexOf(st.filtro) < 0)) continue;
+      var k = "a" + a.actorId() + ".k" + i, sabe = a.isLearnedSkill(i);
+      h += '<div class="fila"><span>' + esc(x.name) + "</span>" + boton("on-off" + (sabe ? " si" : ""), { alt: k }, sabe ? "La sabe" : "Aprender") + "</div>";
+      c++;
+    }
+    return h;
+  }
   var PESTANAS = {
     general: function () {
-      if (!enPartida()) return explica("Empieza o carga una partida para usar los trucos.");
+      if (!enPartida()) return explica(SIN_PARTIDA);
       objetosVisibles = [];
-      var oro = $gameParty.gold(), h = favoritosArriba() + explica("Los cambios son en vivo. Guarda la partida en el juego para que queden.");
-      h += '<div class="fila"><span>💰 Dinero <small>' + esc(oro) + '</small></span><input id="rexOro" type="number" value="' + esc(oro) + '">' +
-        boton("", { a: "oro" }, "Poner") + boton("", { a: "oro+" }, "+10 000") + "</div>";
+      var h = explica("Los cambios son en vivo. Para que queden, guarda la partida.");
+      h += '<div class="fila"><span>💾 Guardar partida</span>' + boton("", { a: "guardar" }, "Guardar") + "</div>";
+      h += losFijados() + loQueCambio() + favoritosArriba() + loComun();
+      h += '<p class="titulo">Ayudas</p>';
       h += '<div class="fila"><span>❤ Curar a todo el grupo</span>' + boton("", { a: "curar" }, "Curar") + "</div>";
       h += '<div class="fila"><span>⭐ Subir un nivel a todo el grupo</span>' + boton("", { a: "nivel" }, "+1 nivel") + "</div>";
+      h += '<div class="fila"><span>🛡 Vida y magia siempre llenas</span>' + siNo(st.inmortal, { a: "inmortal" }) + "</div>";
+      h += explica("Apágalo si la historia pide perder un combate.");
+      if ($gameParty.inBattle && $gameParty.inBattle()) h += '<div class="fila"><span>☠ Dejar a los enemigos con 1 de vida</span>' + boton("", { a: "uno" }, "Hacer") + "</div>";
       h += '<div class="fila"><span>⏩ Velocidad del juego</span>';
       for (var v = 1; v <= 3; v++) h += boton("on-off" + (st.velocidad === v ? " si" : ""), { vel: v }, "x" + v);
       h += "</div>";
       h += '<div class="fila"><span>🧱 Atravesar paredes</span>' + siNo(st.paredes, { a: "paredes" }) + "</div>";
       h += '<div class="fila"><span>⚔ Combates aleatorios</span>' + siNo(st.encuentros, { a: "encuentros" }) + "</div>";
-      if (nodo && carpetaPlugins()) h += '<div class="fila"><span>📌 Recordar velocidad, paredes y combates al abrir el juego</span>' + siNo(st.recordar, { a: "recordar" }) + "</div>";
+      if (nodo && carpetaPlugins()) h += '<div class="fila"><span>📌 Recordar velocidad, paredes, combates y vida llena al abrir el juego</span>' + siNo(st.recordar, { a: "recordar" }) + "</div>";
+      return h;
+    },
+    grupo: function () {
+      if (!enPartida()) return explica(SIN_PARTIDA);
+      var g = $gameParty.members(), h = explica("Escribe el número y pulsa Enter.");
+      for (var i = 0; i < g.length; i++) {
+        var a = g[i], id = a.actorId(), p = "a" + id + ".";
+        h += '<p class="titulo">' + esc(a.name()) + "</p>";
+        h += fila(p + "lv", "Nivel") + fila(p + "hp", "Vida (de " + a.mhp + ")") + fila(p + "mp", "Magia (de " + a.mmp + ")") + fila(p + "tp", "TP");
+        for (var j = 0; j < 8; j++) h += fila(p + "p" + j, nombreAtributo(j));
+        h += '<div class="fila"><span></span>' + boton("", { curar: id }, "Curar") + boton("on-off" + (st.heroe === id ? " si" : ""), { hab: id }, "Habilidades") + "</div>";
+        if (st.heroe === id) h += habilidades(a);
+      }
       return h;
     },
     objetos: function () {
-      if (!enPartida()) return explica("Carga una partida primero.");
-      var lista = primeroFavoritos(objetosDelJuego(), claveObjeto), h = buscador("Buscar objeto…");
+      if (!enPartida()) return explica(SIN_PARTIDA);
+      var lista = primeroFavoritos(objetosDelJuego(), claveObjeto), h = buscador("Buscar objeto o número…");
       objetosVisibles = lista.slice(0, 200);
+      h += valenEso();
       for (var i = 0; i < objetosVisibles.length; i++) {
         h += filaObjeto(i);
       }
@@ -192,16 +502,9 @@
     for (var i = 0; i < l.length; i++) (esFavorito(clave(l[i])) ? si : no).push(l[i]);
     return si.concat(no);
   }
-  function filaVariable(id) {
-    return '<div class="fila"><span><small>#' + id + "</small>" + esc($dataSystem.variables[id]) + '</span><input data-var="' + id + '" value="' + esc($gameVariables.value(id)) + '">' + estrella("v" + id) + "</div>";
-  }
-  function filaInterruptor(id) {
-    return '<div class="fila"><span><small>#' + id + "</small>" + esc($dataSystem.switches[id]) + "</span>" + siNo($gameSwitches.value(id), { sw: id }) + estrella("s" + id) + "</div>";
-  }
   function filaObjeto(i) {
-    var o = objetosVisibles[i];
-    return '<div class="fila"><span><small>' + o.tipo + "</small>" + esc(o.x.name) + "</span><small>tienes " + esc($gameParty.numItems(o.x)) + "</small>" +
-      boton("", { obj: i, n: 1 }, "+1") + boton("", { obj: i, n: 10 }, "+10") + estrella(claveObjeto(o)) + "</div>";
+    var o = objetosVisibles[i], k = claveObjeto(o);
+    return fila(k, o.x.name + " (" + o.tipo + ")", boton("", { mas: k, n: 1 }, "+1") + boton("", { mas: k, n: 10 }, "+10"));
   }
   // Los favoritos, en lo primero que se ve al abrir el menú.
   function favoritosArriba() {
@@ -209,26 +512,27 @@
     var h = "", todos = objetosDelJuego();
     for (var i = 0; i < st.favoritos.length; i++) {
       var k = st.favoritos[i], id = +k.slice(1);
-      if (/^v\d+$/.test(k) && id < $dataSystem.variables.length) h += filaVariable(id);
-      else if (/^s\d+$/.test(k) && id < $dataSystem.switches.length) h += filaInterruptor(id);
+      if (/^[vs]\d+$/.test(k) && id) h += fila(k);
       else for (var j = 0; j < todos.length; j++) if (claveObjeto(todos[j]) === k) { objetosVisibles.push(todos[j]); h += filaObjeto(objetosVisibles.length - 1); break; }
     }
     return h && explica("★ Tus favoritos") + h;
   }
   function buscador(ph) { return '<input class="buscar" id="rexFiltro" placeholder="' + ph + '" value="' + esc(st.filtro) + '">'; }
   function lista(tipo) {
-    if (!enPartida()) return explica("Carga una partida primero.");
+    if (!enPartida()) return explica(SIN_PARTIDA);
     var nombres = (tipo === "variables" ? $dataSystem.variables : $dataSystem.switches) || [];
     var filas = [], ids = [], letra = tipo === "variables" ? "v" : "s";
     for (var id = 1; id < nombres.length; id++) {
       var n = nombres[id] || "";
-      if ((!n && String(id) !== st.filtro) || (st.filtro && String(n).toLowerCase().indexOf(st.filtro) < 0 && String(id) !== st.filtro)) continue;
+      if ((!n && !st.anonimas && String(id) !== st.filtro) || (st.filtro && String(n).toLowerCase().indexOf(st.filtro) < 0 && String(id) !== st.filtro)) continue;
       ids.push(id);
     }
     ids = primeroFavoritos(ids, function (x) { return letra + x; }).slice(0, MAX_FILAS);
-    for (var i = 0; i < ids.length; i++) filas.push(letra === "v" ? filaVariable(ids[i]) : filaInterruptor(ids[i]));
-    return explica(tipo === "variables" ? "Cambia un número y pulsa Enter. Las variables guardan cosas como el afecto, la misión o los días." : "Los interruptores encienden o apagan sucesos del juego. Cámbialos con cuidado.") +
-      buscador("Buscar por nombre o número…") + (filas.join("") || explica("Nada con ese nombre."));
+    for (var i = 0; i < ids.length; i++) filas.push(fila(letra + ids[i]));
+    return explica(tipo === "variables" ? "Cambia un valor y pulsa Enter. Las variables guardan cosas como el afecto, la misión o los días." : "Los interruptores encienden o apagan sucesos del juego. Cámbialos con cuidado.") +
+      buscador("Buscar por nombre o número…") +
+      '<div class="fila"><span>Ver también los que no tienen nombre</span>' + siNo(st.anonimas, { a: "anonimas" }) + "</div>" +
+      (tipo === "variables" ? valenEso() : "") + (filas.join("") || explica("Nada con ese nombre."));
   }
 
   /* ---------- tecnologías (archivo que deja REX al abrir el juego) ---------- */
@@ -268,7 +572,7 @@
     try {
       var previo = leerJson(CHEATS) || {};
       previo.favoritos = st.favoritos;
-      previo.recordar = st.recordar; previo.velocidad = st.velocidad; previo.paredes = st.paredes; previo.encuentros = st.encuentros;
+      previo.recordar = st.recordar; previo.velocidad = st.velocidad; previo.paredes = st.paredes; previo.encuentros = st.encuentros; previo.inmortal = st.inmortal;
       require("fs").writeFileSync(require("path").join(d, CHEATS), JSON.stringify(previo, null, 2));
     } catch (e) { log(e); }
   }
@@ -281,6 +585,7 @@
       st.velocidad = vel >= 1 && vel <= 3 ? vel : 1;
       st.paredes = recordados.paredes === true;
       st.encuentros = recordados.encuentros !== false;
+      st.inmortal = recordados.inmortal === true;
     }
   }
   if (!st.favoritos.length) try { st.favoritos = JSON.parse(localStorage.getItem(CLAVE_FAV) || "[]"); } catch (e) { log(e); }
@@ -309,14 +614,55 @@
     setTimeout(revisarProcesos, 800);
   }
 
+  /* ---------- la otra mitad del menú: la ventana de REX con las partidas guardadas ----------
+   * Se le avisa con un archivo en la carpeta temporal; REX lo borra cuando lo atiende. */
+  function avisarREX(nombre) {
+    var d = carpetaPlugins(); if (!d) return null;
+    var f = require("path").join(require("os").tmpdir(), nombre);
+    require("fs").writeFileSync(f, JSON.stringify({ dir: d, t: Date.now() / 1000 }));
+    return f;
+  }
+  function abrirPartidas() {
+    var fs, f;
+    try { fs = require("fs"); f = avisarREX("rex_menu_abrir.json"); } catch (e) { log(e); }
+    if (!f) return aviso("No pude llamar a REX. Ábrelo y entra en Trucos.");
+    aviso("Abriendo tus partidas guardadas…");
+    var veces = 0, reloj = setInterval(function () {
+      if (!fs.existsSync(f)) { clearInterval(reloj); return cerrar(); }
+      if (++veces < 12) return;
+      clearInterval(reloj);
+      try { fs.unlinkSync(f); } catch (e) { log(e); }
+      aviso("REX no está abierto. Ábrelo y vuelve a pulsar aquí.");
+    }, 250);
+  }
+  try { avisarREX("rex_menu_vivo.json"); } catch (e) { log(e); }
+
   /* ---------- panel ---------- */
-  var NOMBRES = [["general", "General"], ["objetos", "Objetos"], ["variables", "Variables"], ["interruptores", "Interruptores"], ["tecnologias", "Tecnologías"]];
+  var NOMBRES = [["general", "General"], ["grupo", "Grupo"], ["objetos", "Objetos"], ["variables", "Variables"], ["interruptores", "Interruptores"], ["tecnologias", "Tecnologías"]];
+  // Lo primero al abrir: con cuál de los dos menús trabajar. En el celular no hay ventana de REX y no se pregunta.
+  var HAY_DOS = !!carpetaPlugins();
+  function elegir() {
+    function tarjeta(a, titulo, texto) { return '<button class="b carta" data-a="' + a + '"><b>' + titulo + "</b><br>" + texto + "</button>"; }
+    return '<p class="titulo">¿Con cuál menú quieres trabajar?</p>' +
+      tarjeta("vivo", "1 · ⚡ En vivo", "Cambias las cosas mientras juegas y las ves al momento: dinero, vida, objetos, afecto, velocidad. Al terminar, guarda la partida en el juego para que queden.") +
+      tarjeta("partida", "2 · 💾 Partida guardada", "Cambias el archivo de tu partida en una ventana de REX, con copia por si acaso. Guarda en el juego, sal a la pantalla de título, cambia lo que quieras y carga la partida.") +
+      explica("También puedes pulsar 1 o 2. Los dos sirven en este juego y puedes usar uno y después el otro.");
+  }
+  function escoger(vivo) { if (vivo) { st.elegir = false; pintar(); } else abrirPartidas(); }
+  function cabecera() {
+    var e = st.panel && st.panel.querySelector(".estado"); if (!e) return;
+    e.innerHTML = (st.cambios ? "<small>" + st.cambios + (st.cambios === 1 ? " cambio" : " cambios") + " sin guardar</small>" : "") +
+      (st.deshacer.length ? boton("", { a: "deshacer" }, "↶ Deshacer") : "");
+  }
   function pintar() {
     var p = st.panel; if (!p) return;
+    cabecera();
     var nav = "";
     for (var i = 0; i < NOMBRES.length; i++) nav += '<button class="' + (st.pestana === NOMBRES[i][0] ? "on" : "") + '" data-tab="' + NOMBRES[i][0] + '">' + NOMBRES[i][1] + "</button>";
-    p.querySelector("nav").innerHTML = nav;
+    if (HAY_DOS) nav += boton("", { a: "menus" }, "⇄ Cambiar de menú");
+    p.querySelector("nav").innerHTML = st.elegir ? "" : nav;
     var c = p.querySelector(".cuerpo"), html;
+    if (st.elegir) { c.innerHTML = elegir(); return; }
     // Una pestaña que falla ya no deja el menú en blanco: muestra qué pasó.
     try { html = (PESTANAS[st.pestana] || PESTANAS.general)(); }
     catch (e) {
@@ -337,6 +683,8 @@
     var b = e.target; while (b && b !== st.panel && b.tagName !== "BUTTON") b = b.parentNode;
     if (!b || b === st.panel) return;
     var d = b.dataset || {};
+    if (d.a === "vivo" || d.a === "partida") return escoger(d.a === "vivo");
+    if (d.a === "menus") { st.elegir = true; return pintar(); }
     if (d.tab) { st.pestana = d.tab; st.filtro = ""; if (d.tab === "tecnologias") revisarProcesos(); return pintar(); }
     if (d.vel) { st.velocidad = +d.vel; aviso("Velocidad x" + d.vel); if (st.recordar) guardarCheats(); return pintar(); }
     if (d.fav) {
@@ -347,21 +695,33 @@
     if (d.prog) return alternarPrograma(d.prog);
     var repintar = true;
     seguro(function () {
-      if (d.sw) { var id = +d.sw; $gameSwitches.setValue(id, !$gameSwitches.value(id)); }
-      else if (d.obj !== undefined && d.n) { var x = objetosVisibles[+d.obj]; if (x) { $gameParty.gainItem(x.x, +d.n); aviso("+" + d.n + " " + x.x.name); } }
+      if (d.alt) { var x = dato(d.alt); if (x) uno(d.alt, !x.leer()); }
+      else if (d.mas) { var y = dato(d.mas); if (y) uno(d.mas, y.leer() + +d.n); }
+      else if (d.fijar) fijar(d.fijar);
+      else if (d.hab) { st.heroe = st.heroe === +d.hab ? 0 : +d.hab; st.filtro = ""; }
+      else if (d.curar) { $gameActors.actor(+d.curar).recoverAll(); st.cambios++; aviso("Curado"); }
       else switch (d.a) {
         case "oro": {
-          var campo = st.panel.querySelector("#rexOro"), v = Math.max(0, parseInt(campo && campo.value, 10) || 0);
-          $gameParty.gainGold(v - $gameParty.gold()); aviso("Dinero: " + $gameParty.gold()); break;
+          var campo = st.panel.querySelector('input[data-k="g"]');
+          if (campo) ponerCampo(campo);
+          break;
         }
-        case "oro+": $gameParty.gainGold(10000); aviso("+10 000"); break;
-        case "curar": $gameParty.members().forEach(function (a) { a.recoverAll(); }); aviso("Grupo curado"); repintar = false; break;
+        case "oro+": uno("g", $gameParty.gold() + 10000); break;
+        case "curar": $gameParty.members().forEach(function (a) { a.recoverAll(); }); st.cambios++; aviso("Grupo curado"); break;
         case "nivel":
-          $gameParty.members().forEach(function (a) {
+          cambiar($gameParty.members().map(function (a) {
             var tope = typeof a.maxLevel === "function" ? a.maxLevel() : 99;
-            if (a.level < tope) a.changeLevel(a.level + 1, false);
-          });
-          aviso("+1 nivel"); repintar = false; break;
+            return ["a" + a.actorId() + ".lv", a.level < tope ? a.level + 1 : a.level];
+          }));
+          aviso("+1 nivel"); break;
+        case "uno":
+          $gameTroop.members().forEach(function (e) { if (!e.isDead()) e.setHp(1); });
+          aviso("Enemigos con 1 de vida"); break;
+        case "deshacer": deshacer(); break;
+        case "soltar": st.fijos = []; aviso("Todo suelto"); break;
+        case "guardar": repintar = false; abrirGuardar(); break;
+        case "anonimas": st.anonimas = !st.anonimas; break;
+        case "inmortal": st.inmortal = !st.inmortal; if (st.recordar) guardarCheats(); break;
         case "paredes": st.paredes = !st.paredes; if (st.recordar) guardarCheats(); break;
         case "encuentros": st.encuentros = !st.encuentros; if (st.recordar) guardarCheats(); break;
         case "recordar": st.recordar = !st.recordar; guardarCheats(); aviso(st.recordar ? "REX los pondrá solos la próxima vez" : "Ya no se recuerdan"); break;
@@ -370,20 +730,33 @@
     });
     if (repintar) pintar();
   }
-  function ponerVariable(campo) {
+  // La pantalla de guardar del propio juego: el jugador elige el hueco.
+  function abrirGuardar() {
+    var no = "";
+    if (typeof Scene_Save === "undefined" || typeof Scene_Map === "undefined" || !(SceneManager._scene instanceof Scene_Map)) no = "Vuelve al mapa";
+    else if (cambiandoEscena() || $gameMap.isEventRunning()) no = "Hay una escena en marcha";
+    else if (!$gameSystem.isSaveEnabled()) no = "Aquí el juego no deja guardar";
+    if (no) return aviso(no + ": guarda un poco más adelante desde el juego.");
+    cerrar(); SceneManager.push(Scene_Save);
+  }
+  // Enter o salir de la caja. Si ya está así no dice nada (los dos eventos llegan seguidos).
+  function ponerCampo(campo) {
     seguro(function () {
-      var txt = campo.value, num = Number(txt);
-      // Solo números: escribir texto en una variable numérica rompía algunos juegos.
-      if (txt === "" || isNaN(num)) return aviso("Escribe un número");
-      $gameVariables.setValue(+campo.getAttribute("data-var"), num); aviso("Variable cambiada");
+      var k = campo.getAttribute("data-k"), d = dato(k);
+      if (!d) return;
+      var antes = d.leer();
+      if (String(antes) === campo.value) return;
+      if (adaptar(antes, campo.value) === undefined) { aviso("Escribe un número"); campo.value = antes; return; }
+      uno(k, campo.value);
+      campo.value = d.leer(); cabecera();
     });
   }
-  var EVENTOS = ["keydown", "keyup", "keypress", "mousedown", "mouseup", "mousemove", "pointerdown", "pointerup", "touchstart", "touchend", "wheel", "click"];
+  var EVENTOS = ["change", "keydown", "keyup", "keypress", "mousedown", "mouseup", "mousemove", "pointerdown", "pointerup", "touchstart", "touchend", "wheel", "click"];
   function abrir() {
     if (st.panel || !document.body) return;
     ponerCss();
     var p = document.createElement("div"); p.id = "rexm";
-    p.innerHTML = '<div class="caja"><header><b>⚡ REX · Trucos</b><small>' + esc(NOMBRE_TECLA) + ' para cerrar</small>' + boton("", { cerrar: 1 }, "✕") + '</header><nav></nav><div class="cuerpo"></div></div>';
+    p.innerHTML = '<div class="caja"><header><b>⚡ REX · Trucos</b><small>' + esc(NOMBRE_TECLA) + ' para cerrar</small>' + '<span class="estado"></span>' + boton("", { cerrar: 1 }, "✕") + '</header><nav></nav><div class="cuerpo"></div></div>';
     // Que el juego no reciba las teclas ni los clics del menú.
     EVENTOS.forEach(function (ev) {
       p.addEventListener(ev, function (e) {
@@ -395,19 +768,24 @@
           if (e.target === p || (t && t !== p)) return cerrar();
           accion(e);
         }
-        if (ev === "keydown" && e.keyCode === 13 && e.target.getAttribute && e.target.getAttribute("data-var")) ponerVariable(e.target);
+        if ((ev === "change" || (ev === "keydown" && e.keyCode === 13)) && e.target.getAttribute && e.target.getAttribute("data-k")) ponerCampo(e.target);
         if (ev === "keydown" && e.keyCode === 27) cerrar();
       });
     });
-    document.body.appendChild(p); st.panel = p; st.abierto = true;
+    document.body.appendChild(p); st.panel = p; st.abierto = true; st.elegir = HAY_DOS;
+    seguro(function () { st.diff = st.foto && enPartida() ? diferencias(st.foto, foto()) : []; });
     pintar();
   }
   function cerrar() {
+    try { if (st.panel && enPartida()) st.foto = foto(); } catch (e) { log(e); }
     quitar(st.panel); st.panel = null; st.abierto = false;
     try { if (typeof Input !== "undefined" && Input.clear) Input.clear(); } catch (e) { log(e); }
     try { if (typeof TouchInput !== "undefined" && TouchInput.clear) TouchInput.clear(); } catch (e) { log(e); }
   }
   document.addEventListener("keydown", function (e) {
+    // 49 y 50: «1» y «2» (97 y 98, en el teclado numérico).
+    var n = e.keyCode > 96 ? e.keyCode - 96 : e.keyCode - 48;
+    if (st.abierto && st.elegir && !e.repeat && (n === 1 || n === 2)) { e.preventDefault(); e.stopPropagation(); return escoger(n === 1); }
     if (!esTecla(e) || e.repeat) return;
     e.preventDefault(); e.stopPropagation();
     try { if (st.abierto) cerrar(); else abrir(); } catch (err) { log(err); cerrar(); }

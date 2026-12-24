@@ -160,6 +160,16 @@ const rexPartida = (() => {
 
   const ICONO = { Dinero: "💰", Vida: "❤", "Energía": "⚡", Experiencia: "⭐" };
   return {
+    /** REX pidió abrir las partidas de este juego. Devuelve si hay alguna que se pueda cambiar. */
+    async abrirDe(c, ver) {
+      while (ocupado) await new Promise(r => setTimeout(r, 100));
+      turno++; ultimos = null; vaciar(); msg("Buscando tus partidas…"); carpeta = c;
+      if (ver) modo(true); else solo(() => cargar());
+      while (ocupado) await new Promise(r => setTimeout(r, 100));
+      return lista.some(editable);
+    },
+    modo,
+    aMedias: () => cambios.size > 0,
     /** Otro juego conectado: se olvida el anterior y se lee su partida en silencio. */
     conectado() { turno++; carpeta = ""; ultimos = null; vaciar(); msg(""); porLeer = ocupado; solo(() => cargar()); },
     /** El dato de la última partida que el asistente en vivo puede proponer: { nombre, valor }. */

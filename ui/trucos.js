@@ -272,3 +272,34 @@ function mUsar(t) {
 T.event.listen("mem-avance", e => { $("#gBarra").style.width = (e.payload.hechos / Math.max(1, e.payload.total) * 100) + "%"; });
 gMostrar();
 procesos(); estado();
+/* ---------- con cuál menú trabajar: se pregunta al abrir la ventana ---------- */
+const elegir = si => { document.querySelector(".caja").classList.toggle("eligiendo", si); };
+// Con una búsqueda o cambios a medias no se pregunta: se vuelve a donde estabas.
+const aMedias = () => gPaso > 0 || rexPartida.aMedias();
+$("#eVivo").onclick = () => { rexPartida.modo(false); elegir(false); };
+$("#ePartida").onclick = () => { rexPartida.modo(true); elegir(false); };
+$("#eOtro").onclick = () => elegir(true);
+addEventListener("keydown", e => {
+  if (!document.querySelector(".caja").classList.contains("eligiendo")) return;
+  if (e.key === "1") $("#eVivo").click(); else if (e.key === "2") $("#ePartida").click();
+});
+let pedido = "";
+/** Con qué juego abrir: el que está delante (tecla) o el que lo pidió desde su menú. */
+async function verPedido(tecla) {
+  const p = await invoke("trucos_pedido");
+  if (!p) { if (tecla && !aMedias()) elegir(true); return; }
+  if (p.pid && !juego) {
+    await procesos();
+    const s = $("#procesos");
+    if (![...s.options].some(o => +o.value === p.pid)) s.insertAdjacentHTML("afterbegin", `<option value="${+p.pid}" data-n="${esc(p.nombre)}">${esc(p.nombre)}</option>`);
+    s.value = p.pid;
+    $("#cMsg").textContent = `Tu juego ya está elegido: ${p.nombre}. Pulsa Conectar.`; $("#cMsg").className = "msg ok";
+  }
+  const otro = p.carpeta !== pedido; pedido = p.carpeta;
+  if (!p.elegir) { elegir(false); if (otro) await rexPartida.abrirDe(p.carpeta, true); else rexPartida.modo(true); return; }
+  if (!otro) { if (!aMedias()) elegir(true); return; }
+  elegir(true); $("#eAviso").textContent = "";
+  if (!await rexPartida.abrirDe(p.carpeta)) $("#eAviso").textContent = "REX aún no ve partidas que pueda cambiar en este juego. Guarda una vez dentro del juego, o usa «En vivo».";
+}
+T.event.listen("trucos-pedido", e => verPedido(e.payload));
+elegir(true); verPedido();
