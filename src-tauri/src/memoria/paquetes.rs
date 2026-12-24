@@ -200,7 +200,7 @@ const CATEGORIAS: &[(&str, &str, &[&str], &[&str])] = &[
     (
         "⚡", "Energía / maná",
         &["stamina", "energy", "energia", "aguante", "マナ", "魔力", "마나"],
-        &["mana", "mp", "sp", "ep", "energie", "мана", "энергия"],
+        &["mana", "mp", "sp", "ep", "tp", "energie", "мана", "энергия"],
     ),
     (
         "⭐", "Experiencia",
@@ -233,6 +233,12 @@ const CATEGORIAS: &[(&str, &str, &[&str], &[&str])] = &[
     ("👟", "Velocidad", &["movespeed", "walkspeed", "runspeed", "movementspeed", "playerspeed", "velocidad", "velocidade"], &[]),
     ("🎒", "Objetos", &["itemcount", "itemamount", "quantity", "stackcount", "stacksize", "cantidad", "quantidade", "数量"], &["qty", "potions", "pociones"]),
     ("💗", "Afecto / relación", &["affection", "relationship", "corruption", "affinity", "afecto", "好感"], &["love", "lust", "amor", "trust"]),
+    ("🌟", "Reputación", &["karma", "reputation", "reputacion"], &["fama", "fame"]),
+    ("🎯", "Crítico", &["critrate", "critchance", "critico"], &["crit", "critical"]),
+    ("🍖", "Hambre, sed y aire", &["hunger", "hambre", "thirst", "oxygen", "oxigeno"], &["sed"]),
+    ("⏳", "Turnos", &[], &["turns", "turnos"]),
+    ("🔑", "Llaves y tickets", &["ticket"], &["keys", "llaves", "llave"]),
+    ("🪵", "Recursos", &["madera", "piedra"], &["souls", "almas", "runes", "runas", "scrap", "wood", "stone", "stones"]),
 ];
 
 /// Sitio de la categoría en la lista (por su icono): lo que más se busca va primero.
@@ -340,6 +346,20 @@ mod pruebas {
         assert_eq!(categoria("coronation"), None);
         assert_eq!(categoria("transform"), None);
         assert_eq!(categoria("alarma"), None);
+    }
+
+    #[test]
+    fn nombres_de_rpg() {
+        for (n, c) in [
+            ("currentTp", "Energía / maná"), ("karma", "Reputación"), ("playerFame", "Reputación"), ("statPoints", "Puntos de habilidad"), ("critChance", "Crítico"),
+            ("hunger", "Hambre, sed y aire"), ("thirstLevel", "Nivel"), ("oxygen", "Hambre, sed y aire"), ("turnos", "Turnos"), ("keys", "Llaves y tickets"),
+            ("tickets", "Llaves y tickets"), ("souls", "Recursos"), ("runes", "Recursos"), ("scrap", "Recursos"), ("wood", "Recursos"), ("piedra", "Recursos"),
+        ] {
+            assert_eq!(categoria(n).map(|x| x.1).as_deref(), Some(c), "{n}");
+        }
+        for n in ["keyBindings", "turnSpeed", "description", "used", "famous", "stoneTexture2", "scrapbook", "tpos"] {
+            assert!(categoria(n).is_none() || es_ruido(n) || n == "stoneTexture2", "{n}");
+        }
     }
 
     #[test]

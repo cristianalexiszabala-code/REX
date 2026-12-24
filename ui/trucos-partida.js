@@ -6,7 +6,8 @@ const rexPartida = (() => {
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const PREFS = "@PlayerPrefs";
   let carpeta = "", lista = [], archivo = "", fecha = 0, ficha = null, cambios = new Map(), ultimos = null;
-  let aMano = false, ocupado = false, turno = 0, porLeer = false;
+  let aMano = false, ocupado = false, turno = 0, porLeer = false, propia = false;
+  const RECIEN = "🔎 Lo que acaba de cambiar";
 
   const msg = (t, c) => { $("#pMsg").textContent = t; $("#pMsg").className = "msg " + (c || ""); };
   const hora = s => new Date(s * 1000).toLocaleString("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -42,7 +43,19 @@ const rexPartida = (() => {
     try {
       const f = await invoke("cheats_ficha", { carpeta, archivo: g.archivo });
       if (t !== turno) return;
-      const seccion = misma ? +$("#pSeccion").value : 0;
+      let seccion = misma ? +$("#pSeccion").value : 0;
+      // «Lo que acaba de cambiar»: guardas, gastas dinero, guardas otra vez… y ahí está el dato sin nombre.
+      if (misma) {
+        const habia = ficha?.secciones[0]?.titulo === RECIEN;
+        if (habia) seccion = Math.max(0, seccion - 1);
+        const antes = new Map((propia ? [] : campos()).map(c => [c.clave, c.valor]));
+        const vistos = new Set();
+        const otros = f.secciones.flatMap(s => s.campos).filter(c => !vistos.has(c.clave) && vistos.add(c.clave) && antes.has(c.clave) && antes.get(c.clave) !== c.valor).slice(0, 60);
+        if (nueva && otros.length) {
+          f.secciones.unshift({ titulo: RECIEN, explica: "Lo que es distinto a la partida de antes (antes → ahora).", campos: otros.map(c => ({ ...c, nombre: `${c.nombre} (${antes.get(c.clave)} → ${c.valor})` })) });
+          seccion = 0;
+        } else if (habia && !nueva) f.secciones.unshift(ficha.secciones[0]), seccion++;
+      }
       archivo = g.archivo; fecha = g.fecha; ficha = f;
       if (!misma) cambios.clear();
       cambios.forEach((v, k) => { const o = original(k); if (o === undefined || o === v) cambios.delete(k); });
@@ -51,8 +64,10 @@ const rexPartida = (() => {
       $("#pEditor").hidden = false;
       $("#pAviso").hidden = g.archivo !== PREFS;
       $("#pAviso").textContent = "⚠ Estos datos están en el registro de Windows y el juego suele leerlos solo al arrancar. Para ellos cierra el juego, cámbialos en REX › Guardados y vuelve a abrirlo.";
-      $("#pRepetir").hidden = !(nueva && ultimos && ultimos.archivo === archivo && [...ultimos.cambios].some(([k, v]) => original(k) !== undefined && original(k) !== v));
-      msg(nueva ? "🟢 REX vio la partida que acabas de guardar. Sal al menú principal y cambia lo que quieras." : `Partida de ${hora(g.fecha)}.`, nueva ? "ok" : "");
+      const pisados = !!ultimos && ultimos.archivo === archivo && [...ultimos.cambios].some(([k, v]) => original(k) !== undefined && original(k) !== v);
+      $("#pRepetir").hidden = !pisados;
+      if (nueva && pisados) msg("⚠ El juego volvió a guardar y pisó tus cambios. Sal al menú principal y pulsa «🔁 Repetir».", "mal");
+      else msg(nueva ? "🟢 REX vio la partida que acabas de guardar. Sal al menú principal y cambia lo que quieras." : `Partida de ${hora(g.fecha)}.`, nueva ? "ok" : "");
       pintar();
     } catch (e) {
       if (t !== turno) return;
@@ -71,15 +86,19 @@ const rexPartida = (() => {
     const s = ficha?.secciones[+$("#pSeccion").value]; if (!s) { $("#pLista").innerHTML = ""; return botones(); }
     const q = $("#pBusca").value.trim().toLowerCase();
     $("#pExplica").textContent = s.explica;
-    const l = s.campos.filter(c => !q || c.nombre.toLowerCase().includes(q));
+    // Un número busca, en todas las secciones, los datos que valen eso.
+    const num = q !== "" && isFinite(q.replace(",", ".")) ? +q.replace(",", ".") : null;
+    const vistos = new Set();
+    const l = num === null ? s.campos.filter(c => !q || c.nombre.toLowerCase().includes(q))
+      : ficha.secciones.filter(x => x.titulo !== RECIEN).flatMap(x => x.campos).filter(c => c.valor === num && !vistos.has(c.clave) && vistos.add(c.clave));
     $("#pLista").innerHTML = l.slice(0, 200).map(c => {
       const v = cambios.has(c.clave) ? cambios.get(c.clave) : c.valor, dif = v !== c.valor;
       const nombre = `<span title="${esc(c.nombre)}">${esc(c.nombre)}${dif ? ` <small class="ayuda">antes ${esc(c.valor)}</small>` : ""}</span>`;
       return `<div class="res${dif ? " cambiada" : ""}" data-k="${esc(c.clave)}">${/^(hab|int):/.test(c.clave)
         ? `${nombre}<input type="checkbox"${v ? " checked" : ""}>`
         : `${nombre}<input type="number" step="${c.entero ? 1 : "any"}" value="${esc(v)}"><button class="b" data-a="mucho" title="Pone un número alto">⬆ Mucho</button>`}</div>`;
-    }).join("") + (l.length > 200 ? `<div class="ayuda">Hay ${l.length}. Escribe un nombre para ver los demás.</div>` : "") || '<div class="ayuda">Nada con ese nombre.</div>';
-    const de = new Map(s.campos.map(c => [c.clave, c]));
+    }).join("") + (l.length > 200 ? `<div class="ayuda">Hay ${l.length}. Escribe un nombre para ver los demás.</div>` : "") || '<div class="ayuda">Nada con ese nombre ni con ese número.</div>';
+    const de = new Map(l.map(c => [c.clave, c]));
     $("#pLista").querySelectorAll(".res").forEach(r => {
       const c = de.get(r.dataset.k), i = r.querySelector("input");
       const poner = v => { if (!isFinite(v)) v = c.valor; v = Math.max(c.min, Math.min(c.max, c.entero ? Math.round(v) : v)); if (v === c.valor) cambios.delete(c.clave); else cambios.set(c.clave, v); pintar(); };
@@ -104,14 +123,20 @@ const rexPartida = (() => {
   const guardar = () => solo(async () => {
     if (!cambios.size) return;
     const mios = new Map(cambios);
-    const r = await invoke("cheats_ficha_guardar", { carpeta, archivo, cambios: Object.fromEntries(mios) });
+    let r;
+    try {
+      r = await invoke("cheats_ficha_guardar", { carpeta, archivo, cambios: Object.fromEntries(mios), vistos: Object.fromEntries([...mios.keys()].map(k => [k, original(k)])) });
+    } catch (e) {
+      if (/volvió a guardar/.test(e)) { fecha = 0; await cargar(); }
+      throw e;
+    }
     ultimos = { archivo, cambios: mios }; cambios.clear(); fecha = 0;
-    await cargar();
+    propia = true; await cargar(); propia = false; // lo que cambió REX no es «lo que acaba de cambiar»
     msg(`✅ ${r.cambios.length} cambio(s) en tu partida. Ahora cárgala en el juego. Si el juego guarda antes de cargarla, se pierden y puedes repetirlos.`, "ok");
   });
   const deshacer = () => solo(async () => {
     const t = await invoke("cheats_deshacer", { carpeta, archivo });
-    ultimos = null; cambios.clear(); fecha = 0; await cargar(); msg(t + " Vuelve a cargarla en el juego.", "ok");
+    ultimos = null; cambios.clear(); fecha = 0; propia = true; await cargar(); propia = false; msg(t + " Vuelve a cargarla en el juego.", "ok");
   });
 
   $("#pGuardar").onclick = guardar;

@@ -8,7 +8,8 @@
 //! y entiende también .ini / ConfigFile (key=valor), JSON por líneas y el escape() de Tyrano.
 
 use super::perfiles::{Campo, Ficha, Seccion};
-use super::{fecha_de, rpgmaker, Guardado};
+use super::binario::{Dato, MAX_DATOS};
+use super::{fecha_de, godot_var, gvas, nrbf, rpgmaker, Guardado};
 use base64::Engine;
 use regex::Regex;
 use serde_json::Value;
@@ -22,6 +23,8 @@ use std::sync::LazyLock;
 pub const PREFS: &str = "@PlayerPrefs";
 const MAX_ARCHIVO: u64 = 50 << 20;
 const MAX_CAMPOS: usize = 3000;
+/// Separa la ruta de un texto con JSON dentro de la ruta dentro de ese JSON.
+const DENTRO: char = '\u{1f}';
 
 pub struct Juego {
     pub empresa: String,
@@ -159,7 +162,7 @@ pub fn listar(j: &Juego) -> Vec<Guardado> {
             let rel = rel.to_string_lossy().replace('\\', "/");
             let Ok(m) = p.metadata() else { continue };
             let tipo = fs::read(&p).map(|b| clasificar(&b, &rel).0).unwrap_or("ilegible");
-            let editable = matches!(tipo, "JSON" | "JSON comprimido" | "JSON en base64" | "Easy Save 3" | "XML" | "INI" | "JSON por líneas" | "Tyrano");
+            let editable = matches!(tipo, "JSON" | "JSON comprimido" | "JSON en base64" | "Easy Save 3" | "XML" | "INI" | "JSON por líneas" | "Tyrano" | GVAS | GODOT | NRBF);
             let sin_ext = rel.rsplit_once('.').map(|x| x.0.to_string()).unwrap_or(rel.clone());
             v.push(Guardado {
                 titulo: format!("{} · {}{}", sin_ext.replace('_', " "), tipo, if editable { "" } else { " (no editable)" }),
@@ -225,6 +228,23 @@ enum Doc {
     Xml(String),
     /// .ini de GameMaker o ConfigFile de Godot: líneas clave=número.
     Ini(String),
+    /// Partida binaria: cada número se cambia en su sitio (mismo largo).
+    Bin { formato: &'static str, bytes: Vec<u8>, datos: Vec<Dato> },
+}
+
+const GVAS: &str = "Unreal (GVAS)";
+const GODOT: &str = "Godot binario";
+const NRBF: &str = ".NET BinaryFormatter";
+
+fn binario(b: &[u8]) -> Option<Doc> {
+    let (formato, datos) = if b.starts_with(b"GVAS") {
+        (GVAS, gvas::leer(b)?)
+    } else if b.starts_with(nrbf::CABECERA) {
+        (NRBF, nrbf::leer(b)?)
+    } else {
+        (GODOT, godot_var::leer(b)?)
+    };
+    Some(Doc::Bin { formato, bytes: b.to_vec(), datos })
 }
 
 #[derive(Debug)]
@@ -289,6 +309,9 @@ fn abrir(bytes: &[u8]) -> Result<Abierto, &'static str> {
             capas.push(Capa::Gzip);
             continue;
         }
+        if let Some(doc) = binario(&b) {
+            return Ok(Abierto { capas, enc: Enc::Utf8, doc });
+        }
         let Some((texto, enc)) = texto_de(&b) else {
             return Err(if entropia(&b) > 7.2 { "cifrado" } else { "binario" });
         };
@@ -339,8 +362,12 @@ fn cerrar(a: &Abierto) -> Result<Vec<u8>, String> {
         Doc::Json { v, bonito: true, .. } => serde_json::to_string_pretty(v).map_err(|e| e.to_string())?,
         Doc::Json { v, .. } => serde_json::to_string(v).map_err(|e| e.to_string())?,
         Doc::Xml(s) | Doc::Ini(s) => s.clone(),
+        Doc::Bin { .. } => String::new(),
     };
-    let mut b = bytes_de(&texto, a.enc);
+    let mut b = match &a.doc {
+        Doc::Bin { bytes, .. } => bytes.clone(),
+        _ => bytes_de(&texto, a.enc),
+    };
     for c in a.capas.iter().rev() {
         b = match c {
             Capa::Base64(e) => bytes_de(&base64::engine::general_purpose::STANDARD.encode(&b), *e),
@@ -372,6 +399,7 @@ fn clasificar(b: &[u8], nombre: &str) -> (&'static str, bool) {
         Ok(a) => match a.doc {
             Doc::Xml(_) => ("XML", true),
             Doc::Ini(_) => ("INI", true),
+            Doc::Bin { formato, .. } => (formato, true),
             Doc::Json { .. } if a.capas.contains(&Capa::Url) => ("Tyrano", true),
             Doc::Json { lineas: true, .. } => ("JSON por líneas", true),
             Doc::Json { .. } if es3 => ("Easy Save 3", true),
@@ -392,7 +420,7 @@ fn no_editable(archivo: &str, que: &str) -> String {
         "cifrado" if n.to_lowercase().ends_with(".es3") => format!("«{n}» es de Easy Save 3 y el juego lo cifra con su propia contraseña. REX no puede abrirlo sin ella, así que no lo toca."),
         "cifrado" => format!("«{n}» está cifrado por el juego. REX no puede abrirlo sin su clave, así que no lo toca."),
         "texto" => format!("«{n}» es texto, pero no es JSON ni XML que REX sepa editar. No se tocó."),
-        _ => format!("«{n}» está en un formato binario propio del juego (por ejemplo BinaryFormatter de .NET). REX todavía no sabe leerlo y no lo toca."),
+        _ => format!("«{n}» está en un formato binario que REX no sabe leer (propio del juego o de una versión nueva del motor), así que no lo toca."),
     }
 }
 
@@ -410,8 +438,30 @@ fn escapar(s: &str) -> String {
     s.replace('~', "~0").replace('/', "~1")
 }
 
+/// ¿Un texto que es solo un número? ("500", "-2.5"). Los códigos como "007" no cuentan.
+fn texto_numero(s: &str) -> Option<f64> {
+    let t = s.strip_prefix('-').unwrap_or(s);
+    let (ent, dec) = t.split_once('.').map_or((t, None), |(a, b)| (a, Some(b)));
+    let cifras = |x: &str| !x.is_empty() && x.bytes().all(|c| c.is_ascii_digit());
+    let vale = s.len() <= 15 && cifras(ent) && dec.is_none_or(cifras) && (ent == "0" || !ent.starts_with('0'));
+    vale.then(|| s.parse().ok()).flatten()
+}
+
+/// El nombre de un elemento de una lista, por su campo hermano (name, id…).
+fn nombre_de(x: &Value) -> Option<String> {
+    let m = x.as_object()?;
+    ["name", "nombre", "title", "key", "itemid", "id", "type"].iter().find_map(|quiero| {
+        let (k, v) = m.iter().find(|(k, _)| k.eq_ignore_ascii_case(quiero))?;
+        match v {
+            Value::String(s) if !s.trim().is_empty() && s.chars().count() <= 40 => Some(s.trim().to_string()),
+            Value::Number(n) if k.to_ascii_lowercase().ends_with("id") => Some(format!("id {n}")),
+            _ => None,
+        }
+    })
+}
+
 fn hojas(v: &Value, ptr: &str, partes: &mut Vec<String>, out: &mut Vec<Hoja>) {
-    if out.len() >= MAX_CAMPOS {
+    if out.len() >= MAX_DATOS {
         return;
     }
     match v {
@@ -426,8 +476,21 @@ fn hojas(v: &Value, ptr: &str, partes: &mut Vec<String>, out: &mut Vec<Hoja>) {
             }
         }
         Value::Array(a) => {
+            let mut usados: HashMap<String, usize> = HashMap::new();
             for (i, x) in a.iter().enumerate() {
-                partes.push(i.to_string());
+                let nombre = match nombre_de(x) {
+                    Some(n) => {
+                        let veces = usados.entry(n.clone()).or_default();
+                        *veces += 1;
+                        if *veces > 1 {
+                            format!("{n} #{veces}")
+                        } else {
+                            n
+                        }
+                    }
+                    None => i.to_string(),
+                };
+                partes.push(nombre);
                 hojas(x, &format!("{ptr}/{i}"), partes, out);
                 partes.pop();
             }
@@ -440,7 +503,37 @@ fn hojas(v: &Value, ptr: &str, partes: &mut Vec<String>, out: &mut Vec<Hoja>) {
             si_no: false,
         }),
         Value::Bool(b) => out.push(Hoja { clave: ptr.to_string(), partes: partes.clone(), valor: *b as u8 as f64, entero: true, si_no: true }),
+        Value::String(s) => {
+            if let Some(x) = texto_numero(s) {
+                out.push(Hoja { clave: ptr.to_string(), partes: partes.clone(), valor: x, entero: !s.contains('.'), si_no: false });
+            } else if s.starts_with(['{', '[']) && !ptr.contains(DENTRO) {
+                // Un JSON metido en un texto (solo un nivel).
+                if let Ok(x) = serde_json::from_str::<Value>(s) {
+                    hojas(&x, &format!("{ptr}{DENTRO}"), partes, out);
+                }
+            }
+        }
         _ => {}
+    }
+}
+
+/// Con miles de números, que no se quede fuera el dinero: los reconocidos + los primeros.
+fn recortar<T>(v: Vec<T>, nombre: impl Fn(&T) -> &str) -> Vec<T> {
+    v.into_iter()
+        .enumerate()
+        .filter(|(i, x)| *i < MAX_CAMPOS || crate::memoria::paquetes::categoria(nombre(x)).is_some())
+        .map(|x| x.1)
+        .collect()
+}
+
+/// El último nombre del camino ("value" no dice nada: se mira el de antes).
+fn ultimo(partes: &[String]) -> &str {
+    let mut it = partes.iter().rev();
+    let u = it.next().map(String::as_str).unwrap_or("");
+    if u == "value" {
+        it.next().map(String::as_str).unwrap_or(u)
+    } else {
+        u
     }
 }
 
@@ -475,8 +568,12 @@ const EXPLICA: &str = "Números del guardado tal como los escribe el juego. REX 
 fn secciones_json(v: &Value, prefijo: &str, titulo_base: &str) -> Vec<Seccion> {
     let mut hs = Vec::new();
     hojas(v, "", &mut Vec::new(), &mut hs);
+    agrupar(&recortar(hs, |h| ultimo(&h.partes)), prefijo, titulo_base)
+}
+
+fn agrupar(hs: &[Hoja], prefijo: &str, titulo_base: &str) -> Vec<Seccion> {
     let mut grupos: Vec<(String, Vec<Campo>)> = Vec::new();
-    for h in &hs {
+    for h in hs {
         let (g, salta) = if h.partes.len() > 1 { (h.partes[0].clone(), 1) } else { ("General".to_string(), 0) };
         let c = a_campo(h, prefijo, salta);
         match grupos.iter_mut().find(|x| x.0 == g) {
@@ -494,6 +591,56 @@ fn secciones_json(v: &Value, prefijo: &str, titulo_base: &str) -> Vec<Seccion> {
         .collect()
 }
 
+/// Las partidas binarias: los límites de cada campo son los de su tipo.
+fn secciones_bin(bytes: &[u8], datos: &[Dato]) -> Vec<Seccion> {
+    let mut usados: HashMap<String, usize> = HashMap::new();
+    let mut tipos = HashMap::new();
+    let hs: Vec<Hoja> = datos
+        .iter()
+        .filter_map(|d| {
+            let mut partes = d.nombre.clone();
+            let veces = usados.entry(partes.join("/")).or_default();
+            *veces += 1;
+            if *veces > 1 {
+                if let Some(u) = partes.last_mut() {
+                    *u = format!("{u} #{veces}");
+                }
+            }
+            let clave = format!("b:{}", d.pos);
+            tipos.insert(clave.clone(), d.tipo);
+            let si_no = matches!(d.tipo, super::binario::Tipo::Bool(_));
+            Some(Hoja { clave, partes, valor: d.tipo.leer(bytes, d.pos)?, entero: d.tipo.entero(), si_no })
+        })
+        .collect();
+    let mut secciones = agrupar(&recortar(hs, |h| ultimo(&h.partes)), "", "Valores");
+    for c in secciones.iter_mut().flat_map(|s| &mut s.campos) {
+        if let Some(t) = tipos.get(&c.clave) {
+            let (min, max) = t.limites();
+            c.min = c.min.max(min);
+            c.max = c.max.min(max);
+        }
+    }
+    secciones
+}
+
+fn aplicar_bin(bytes: &mut [u8], datos: &[Dato], cambios: &HashMap<String, f64>) -> Result<Vec<String>, String> {
+    let mut hecho = Vec::new();
+    for (k, n) in cambios {
+        let d = k
+            .strip_prefix("b:")
+            .and_then(|x| x.parse::<usize>().ok())
+            .and_then(|pos| datos.iter().find(|d| d.pos == pos))
+            .ok_or("No encontré ese dato en la partida (¿el juego la cambió?)")?;
+        let viejo = d.tipo.leer(bytes, d.pos).ok_or("Dato no válido")?;
+        d.tipo.escribir(bytes, d.pos, *n).ok_or("Número no válido")?;
+        let nuevo = d.tipo.leer(bytes, d.pos).ok_or("Dato no válido")?;
+        if nuevo != viejo {
+            hecho.push(format!("{}: {viejo} → {nuevo}", d.nombre.join(" › ")));
+        }
+    }
+    Ok(hecho)
+}
+
 fn hojas_xml(s: &str) -> Vec<(usize, String, String)> {
     XML_HOJA
         .captures_iter(s)
@@ -505,9 +652,8 @@ fn hojas_xml(s: &str) -> Vec<(usize, String, String)> {
 
 fn seccion_xml(s: &str) -> Vec<Seccion> {
     let mut vistos: HashMap<String, usize> = HashMap::new();
-    let campos = hojas_xml(s)
+    let campos = recortar(hojas_xml(s), |x| &x.1)
         .into_iter()
-        .take(MAX_CAMPOS)
         .map(|(i, tag, val)| {
             let n = vistos.entry(tag.clone()).or_default();
             *n += 1;
@@ -539,14 +685,41 @@ fn fmt(v: &Value) -> String {
     v.to_string()
 }
 
+/// Cambia un número, también si está escrito como texto ("500" sigue siendo texto).
+fn cambiar_hoja(x: &mut Value, n: f64) -> Option<(String, String)> {
+    let viejo = fmt(x);
+    let nuevo = match x {
+        Value::String(s) => {
+            texto_numero(s)?;
+            Value::String(match s.split_once('.') {
+                Some((_, dec)) => format!("{:.*}", dec.len(), n), // mismos decimales
+                None if n.fract() == 0.0 => format!("{}", n as i64),
+                None => n.to_string(),
+            })
+        }
+        _ => num_json(x, n)?,
+    };
+    let despues = fmt(&nuevo);
+    *x = nuevo;
+    Some((viejo, despues))
+}
+
 fn aplicar_json(v: &mut Value, cambios: &[(&str, f64)]) -> Result<Vec<String>, String> {
     let mut hecho = Vec::new();
-    for (ptr, n) in cambios {
-        let x = v.pointer_mut(ptr).ok_or_else(|| format!("No encontré {ptr} en el guardado (¿el juego lo cambió?)"))?;
-        let nuevo = num_json(x, *n).ok_or_else(|| format!("{ptr} no es un número"))?;
-        if *x != nuevo {
-            hecho.push(format!("{}: {} → {}", ptr.trim_start_matches('/').replace('/', " › "), fmt(x), fmt(&nuevo)));
-            *x = nuevo;
+    for (clave, n) in cambios {
+        let falta = || format!("No encontré {} en el guardado (¿el juego lo cambió?)", clave.replace(DENTRO, ""));
+        let (antes, despues) = match clave.split_once(DENTRO) {
+            Some((fuera, dentro)) => {
+                let Some(Value::String(s)) = v.pointer_mut(fuera) else { return Err(falta()) };
+                let mut interior: Value = serde_json::from_str(s).map_err(|e| e.to_string())?;
+                let r = cambiar_hoja(interior.pointer_mut(dentro).ok_or_else(falta)?, *n).ok_or_else(falta)?;
+                *s = if s.contains('\n') { serde_json::to_string_pretty(&interior) } else { serde_json::to_string(&interior) }.map_err(|e| e.to_string())?;
+                r
+            }
+            None => cambiar_hoja(v.pointer_mut(clave).ok_or_else(falta)?, *n).ok_or_else(falta)?,
+        };
+        if antes != despues {
+            hecho.push(format!("{}: {antes} → {despues}", clave.replace(DENTRO, "").trim_start_matches('/').replace('/', " › ")));
         }
     }
     Ok(hecho)
@@ -612,9 +785,8 @@ fn hojas_ini(s: &str) -> Vec<(usize, String, String)> {
 }
 
 fn seccion_ini(s: &str) -> Vec<Seccion> {
-    let campos = hojas_ini(s)
+    let campos = recortar(hojas_ini(s), |x| x.1.rsplit(" › ").next().unwrap_or(&x.1))
         .into_iter()
-        .take(MAX_CAMPOS)
         .map(|(i, nombre, val)| {
             let si_no = val == "true" || val == "false";
             let valor = if si_no { (val == "true") as u8 as f64 } else { val.parse().unwrap_or(0.0) };
@@ -926,6 +1098,7 @@ pub fn ficha(j: &Juego, archivo: &str) -> Result<Ficha, String> {
         Doc::Json { v, .. } => secciones_json(v, "", "Valores"),
         Doc::Xml(s) => seccion_xml(s),
         Doc::Ini(s) => seccion_ini(s),
+        Doc::Bin { bytes, datos, .. } => secciones_bin(bytes, datos),
     };
     if secciones.iter().all(|s| s.campos.is_empty()) {
         return Err(format!("En «{nombre}» no hay números que se puedan cambiar."));
@@ -955,6 +1128,7 @@ pub fn guardar(j: &Juego, archivo: &str, cambios: &HashMap<String, f64>) -> Resu
             *s = nuevo;
             h
         }
+        Doc::Bin { bytes, datos, .. } => aplicar_bin(bytes, datos, cambios)?,
     };
     if hecho.is_empty() {
         return Err("No hay cambios que guardar".into());
@@ -964,6 +1138,7 @@ pub fn guardar(j: &Juego, archivo: &str, cambios: &HashMap<String, f64>) -> Resu
     let ok = match (abrir(&bytes), &a.doc) {
         (Ok(Abierto { doc: Doc::Json { v: b, .. }, .. }), Doc::Json { v, .. }) => &b == v,
         (Ok(Abierto { doc: Doc::Xml(b), .. }), Doc::Xml(s)) | (Ok(Abierto { doc: Doc::Ini(b), .. }), Doc::Ini(s)) => &b == s,
+        (Ok(Abierto { doc: Doc::Bin { bytes: b, .. }, .. }), Doc::Bin { bytes, .. }) => &b == bytes,
         _ => false,
     };
     if !ok {
@@ -974,7 +1149,29 @@ pub fn guardar(j: &Juego, archivo: &str, cambios: &HashMap<String, f64>) -> Resu
     let tmp = p.with_extension("rextmp");
     super::escribir_tmp(&tmp, &bytes)?;
     super::reemplazar(&tmp, &p)?;
+    // Releer del disco: si no quedó lo escrito, vuelve la copia.
+    if fs::read(&p).ok().as_deref() != Some(&bytes[..]) {
+        super::volver_a_copia(&copia, &p)?;
+        return Err("Lo escrito no quedó igual en el disco (¿el juego estaba guardando?). Dejé la partida como estaba.".into());
+    }
     Ok((hecho, copia, Some(p)))
+}
+
+/// Si la partida lleva una firma o suma de control, el juego puede rechazar el cambio.
+pub fn aviso_firma(j: &Juego, archivo: &str) -> Option<String> {
+    let a = abrir(&fs::read(ruta(j, archivo).ok()?).ok()?).ok()?;
+    let Doc::Json { v, .. } = a.doc else { return None };
+    fn firma(v: &Value, nivel: u8) -> bool {
+        v.as_object().is_some_and(|m| {
+            m.iter().any(|(k, x)| {
+                let k = k.to_ascii_lowercase();
+                ["hash", "checksum", "md5", "sha", "signature", "crc"].iter().any(|f| {
+                    k == *f || (k.ends_with(f) && f.len() > 3) || (k.starts_with(f) && f.len() > 3) || k.strip_prefix(f).is_some_and(|r| r.bytes().all(|c| c.is_ascii_digit()))
+                }) || (nivel < 2 && firma(x, nivel + 1))
+            })
+        })
+    }
+    firma(&v, 1).then(|| "Ojo: esta partida lleva una firma o suma de control y el juego puede rechazarla. Si pasa, pulsa «Deshacer».".into())
 }
 
 // ───────── registro de Windows ─────────
@@ -1139,6 +1336,65 @@ mod pruebas {
         super::super::volver_a_copia(&copia, &base.join("Juego/Saves/sub/slot1.json")).unwrap();
         assert!(!copia.exists());
         assert!(fs::read_to_string(base.join("Juego/Saves/sub/slot1.json")).unwrap().contains(":5"));
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn listas_con_nombre_textos_numero_y_json_dentro() {
+        let t = r#"{"items":[{"name":"Poción","amount":3},{"name":"Poción","amount":4}],"vars":[{"key":"gold","value":5}],"money":"500","code":"007","blob":"{\"hp\":10}"}"#;
+        let mut v: Value = serde_json::from_str(t).unwrap();
+        let s = secciones_json(&v, "", "Valores");
+        let c: Vec<(&str, &str)> = s.iter().flat_map(|x| &x.campos).map(|c| (c.clave.as_str(), c.nombre.as_str())).collect();
+        assert_eq!(c.iter().map(|c| c.1).collect::<Vec<_>>(), ["Poción › amount", "Poción #2 › amount", "gold", "money", "hp"]);
+        assert_eq!(c[0].0, "/items/0/amount");
+        let blob = c[4].0.to_string();
+        let h = aplicar_json(&mut v, &[("/money", 9999.0), (&blob, 77.0), ("/vars/0/value", 8.0)]).unwrap();
+        assert_eq!(h, ["money: \"500\" → \"9999\"", "blob › hp: 10 → 77", "vars › 0 › value: 5 → 8"]);
+        assert_eq!(v["money"], "9999");
+        assert_eq!(v["blob"], "{\"hp\":77}");
+    }
+
+    #[test]
+    fn el_dinero_no_queda_fuera_aunque_haya_miles() {
+        let mut m = serde_json::Map::new();
+        for i in 0..5000 {
+            m.insert(format!("n{i}"), i.into());
+        }
+        m.insert("gold".into(), 1.into());
+        let s = secciones_json(&Value::Object(m), "", "Valores");
+        let c: Vec<_> = s.iter().flat_map(|x| &x.campos).collect();
+        assert_eq!(c.len(), MAX_CAMPOS + 1);
+        assert!(c.iter().any(|c| c.clave == "/gold"));
+    }
+
+    #[test]
+    fn binarios_se_abren_cambian_y_cierran() {
+        for (b, formato) in [
+            (crate::cheats::gvas::pruebas::ejemplo(1), GVAS),
+            (crate::cheats::godot_var::pruebas::ejemplo(), GODOT),
+            (crate::cheats::nrbf::pruebas::ejemplo(), NRBF),
+        ] {
+            assert_eq!(clasificar(&b, "a.sav"), (formato, true));
+            let mut a = abrir(&b).unwrap();
+            assert_eq!(cerrar(&a).unwrap(), b);
+            let Doc::Bin { bytes, datos, .. } = &mut a.doc else { panic!() };
+            let s = secciones_bin(bytes, datos);
+            let c = &s.iter().find(|s| s.titulo != "⭐ Lo más común").unwrap().campos[0];
+            let h = aplicar_bin(bytes, datos, &HashMap::from([(c.clave.clone(), 123.0)])).unwrap();
+            assert_eq!(h.len(), 1, "{formato}");
+            assert_eq!(cerrar(&a).unwrap().len(), b.len());
+        }
+    }
+
+    #[test]
+    fn firma() {
+        let base = std::env::temp_dir().join(format!("rex_firma_{}", std::process::id()));
+        fs::create_dir_all(&base).unwrap();
+        let j = Juego { empresa: String::new(), producto: "x".into(), raices: vec![("jg", base.clone())], motor: "Unity".into(), familia: "unity", solo_ext: None };
+        for (t, si) in [(r#"{"gold":1,"checksum":"ab"}"#, true), (r#"{"d":{"saveHash":1}}"#, true), (r#"{"shadow":1,"shape":2}"#, false)] {
+            fs::write(base.join("a.json"), t).unwrap();
+            assert_eq!(aviso_firma(&j, "jg/a.json").is_some(), si, "{t}");
+        }
         let _ = fs::remove_dir_all(&base);
     }
 }
