@@ -58,6 +58,11 @@
     <section class="contenido">
       <!-- INICIO -->
       <div class="pagina visible" id="pag-inicio">
+        <div class="tarjeta" id="iniToque" hidden>
+          <span class="ip-ico" aria-hidden="true">🎨</span>
+          <div><h2>Dale tu toque a REX: mascota, colores y sonidos</h2></div>
+          <span class="ip-bts"><button class="boton" data-a="ver">Elegir</button><button class="boton sec" data-a="x" aria-label="Quitar este aviso" title="Quitar este aviso">✕</button></span>
+        </div>
         <div id="rexInicio" style="margin-bottom:18px"></div>
         <div class="cabecera-inicio">
           <div><h1><span>Hola</span></h1>
@@ -118,10 +123,12 @@
           <h1 id="detNombre"></h1>
           <div class="chips" id="detChips"></div>
           <div class="botones"><button class="boton grande" id="detJugar">▶ Jugar</button>
-            <button class="boton sec" id="detRenombrar" title="Cambia el nombre que se ve en REX (no toca archivos)">✏ Renombrar</button>
-            <button class="boton sec" id="detCelular" title="Copia el juego y sus partidas a tu celular con REX">📲 Enviar al celular</button>
-            <button class="boton sec" id="detCarpeta" title="Abre la carpeta del juego en el Explorador">📂 Abrir carpeta</button>
-            <button class="boton sec peligro-sec" id="detQuitar" title="Quitar de la biblioteca (no borra el juego)">Quitar</button></div>
+            <details class="menu-mas" id="detMas"><summary class="boton sec grande">⋯ Más</summary><div>
+              <button id="detRenombrar" title="Cambia el nombre que se ve en REX (no toca archivos)"><b>✏ Renombrar</b></button>
+              <button id="detCelular" title="Copia el juego y sus partidas a tu celular con REX"><b>📲 Enviar al celular</b></button>
+              <button id="detCarpeta" title="Abre la carpeta del juego en el Explorador"><b>📂 Abrir carpeta</b></button>
+              <button id="detQuitar" title="Quitar de la biblioteca (no borra el juego)"><b>Quitar</b></button></div></details></div>
+          <p class="ayuda" id="detPorque" hidden></p>
           <p class="ruta" id="detRuta"></p>
         </div>
         <div class="cj-tapa"><div class="det-portada" id="detPortada"></div></div>
@@ -466,7 +473,7 @@
 <script src="modulos/rex-fondos.js"></script>
 <script src="modulos/rex-sonidos.js"></script>
 <script src="modulos/rex-idioma.js"></script>
-<script src="modulos/rex-diferido.js"></script><script src="idiomas/rex-idioma-puente.js"></script>
+<script src="modulos/rex-diferido.js"></script><script src="idiomas/rex-idioma-puente.js"></script><script src="idiomas/comienzo.js"></script>
 <script src="modulos/rex-actualizar.js"></script>
 <script src="modulos/rex-carga.js"></script>
 <script src="modulos/rex-logo-sonido.js"></script>
@@ -476,6 +483,7 @@
   <script src="modulos/rex-bienvenida.js"></script>
   <script src="modulos/rex-premios.js"></script>
   <script src="modulos/rex-preguntas.js"></script>
+<script src="modulos/rex-comienzo.js"></script>
 <script src="modulos/rex-perfiles.js"></script>
 <!-- rex-mascota.js (97 KB) se carga solo si la mascota está activa: ver integracion.js "mascota" -->
 <script src="modulos/rex-seguridad.js"></script>
@@ -501,6 +509,7 @@
 <script src="modulos/rex-lateral.js"></script>
 <script src="modulos/rex-guia.js"></script>
 <script src="modulos/rex-preparar.js"></script>
+<script src="modulos/rex-sigue.js"></script>
 <script src="modulos/rex-mods.js"></script>
 <script src="modulos/rex-parche.js"></script>
 <script src="modulos/rex-paraTi.js"></script>

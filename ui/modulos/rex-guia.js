@@ -12,7 +12,14 @@
   // Juegos con traducción nueva que todavía no se ha puesto en el juego.
   const LS = "rex-tr-falta";
   let falta = {}; try { falta = JSON.parse(localStorage.getItem(LS) || "{}"); } catch (e) {}
-  const marcar = (c, si) => { if (si) falta[c] = 1; else delete falta[c]; localStorage.setItem(LS, JSON.stringify(falta)); };
+  const guardar = () => { localStorage.setItem(LS, JSON.stringify(falta)); window.RexSigue?.pintar(); };
+  const marcar = (c, si) => { if (si) falta[c] = falta[c] || 1; else delete falta[c]; guardar(); };
+  // El avance (1 a 100) de lo que falta por poner, para el botón del juego. Una prueba nunca cuenta como completa.
+  function anotar(a) {
+    if (!falta[trCarpeta] || !a.unicas) return;
+    const n = Math.max(1, Math.min(prueba ? 94 : 100, Math.floor(a.ya_traducidas / a.unicas * 100)));
+    if (falta[trCarpeta] !== n) { falta[trCarpeta] = n; guardar(); }
+  }
 
   const texto = s => s?.selectedOptions[0]?.textContent || "";
   const servicio = () => ({ ollama: "En tu PC", local: "Sin IA" })[prov] || $(`#proveedores [data-p="${prov}"]`)?.textContent || prov;
@@ -102,7 +109,7 @@
 
   function analisis(a) {
     A = a; if (a.cargando) prueba = false;
-    pintar();
+    anotar(a); pintar();
     if (a.muestras) idioma(a);
   }
   function evento(que, d) {
@@ -122,6 +129,6 @@
     if (OLLAMA && !OLLAMA.conectado && prov === "ollama" && !TR_PREF.elegido && !TR_PREF.ultimo) return window.elegirProv("local");
     pintar();
   }
-  window.RexGuia = { pintar, analisis, evento, ollama, alfabeto };
+  window.RexGuia = { pintar, analisis, evento, ollama, alfabeto, falta: c => falta[c] || 0 };
   ollama();
 })();

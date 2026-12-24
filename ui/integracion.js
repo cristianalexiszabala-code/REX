@@ -168,6 +168,7 @@
     if (/--bad/.test(color || "")) mochi?.reaccionar("mal");
   };
   window.REX_EVENTO = (que, d) => {
+    window.RexSigue?.evento(que, d); // primero: «Para ti» usa su misma consulta
     window.RexParaTi?.evento(que, d);
     window.RexAvance?.evento(que, d);
     window.RexSala?.evento(que, d);
@@ -520,13 +521,15 @@
   function datosInicio() {
     const js = (typeof JUEGOS !== "undefined" ? JUEGOS : []).slice().sort((a, b) => (b.ultima_vez || 0) - (a.ultima_vez || 0));
     const forma = j => j && { id: j.id, nombre: j.nombre, motor: j.motor, portada: j.portada, ultimaVez: j.ultima_vez ? j.ultima_vez * 1000 : null };
-    const p = app?.perfil;
+    const p = app?.perfil, u = js.find(j => j.ultima_vez) || js[0], s = u && window.RexSigue?.de(u);
     return {
+      sigue: s && s.id !== "jugar" ? { id: s.id, juego: u.id, t: window.RexIdioma?.t(s.t) || s.t } : null,
       perfil: p ? { nombre: p.nombre, color: p.color || "#8b5cf6" } : undefined,
       ultimoJuego: forma(js.find(j => j.ultima_vez) || js[0]),
       recientes: js.slice(0, 8).map(forma),
       acciones: {
         seguir: j => j && jugar(j.id),
+        sigue: j => { const x = j && JUEGOS.find(y => y.id === j.id); if (x) RexSigue.de(x).f?.(); },
         traducir: j => (j ? traducirJuego(j.carpeta) : ir("traducir")),
         cheats: j => (j ? cheatsJuego(j.carpeta) : ir("guardados")),
         abrir: j => (j ? abrirDetalle(j.id) : ir("motores")),
@@ -615,7 +618,11 @@
   if (window.RexIdioma) {
     if (RexIdioma.primeraVez()) {
       const l = TAURI && await invoke("idioma_instalador").catch(() => null); // ya lo eligió al instalar
-      if (l) RexIdioma.poner(l, true); else await RexIdioma.elegir();
+      // Sin ningún perfil no se pregunta: el comienzo de 3 pasos trae el idioma en el primero.
+      if (window.RexComienzo && !(await window.RexPerfiles?.ultimoPerfil?.().catch(() => null))) {
+        const suyo = l || (navigator.language || "es").slice(0, 2).toLowerCase();
+        if (RexIdioma.IDIOMAS.some(x => x[0] === suyo)) RexIdioma.poner(suyo);
+      } else if (l) RexIdioma.poner(l, true); else await RexIdioma.elegir();
     }
     const pintarIdiomas = () => { const c = $("#idiomas"); if (!c) return; c.innerHTML = RexIdioma.IDIOMAS.map(([id, n, f]) => `<button class="boton ${id === RexIdioma.actual ? "" : "sec"}" data-l="${id}">${f} ${n}</button>`).join(""); c.querySelectorAll("[data-l]").forEach(b => (b.onclick = () => { RexIdioma.poner(b.dataset.l); pintarIdiomas(); if (b.dataset.l !== "es") aviso("🌐 Traduciendo REX… la primera vez tarda un poco"); })); };
     pintarIdiomas();
@@ -664,7 +671,7 @@
         if (p.prefs.fps) PREF.fondoFps = p.prefs.fps;
         guardarPref(); aplicarPref();
         // Con REX ya abierto: cada perfil trae sus propios ajustes, y si es nuevo, lo que contestó en las preguntas.
-        if (app) iniciarAjustes().then(() => { const v = window.RexAjustes?.v || {}; for (const k of ["masc.activa", "masc.personaje"]) if (k in v) alCambiarAjuste(k, v[k]); window.RexPremios?.entrar(); return window.RexPreguntas?.aplicarPendiente(); }).then(nuevo => nuevo && window.RexRecorrido?.abrir());
+        if (app) iniciarAjustes().then(() => { const v = window.RexAjustes?.v || {}; for (const k of ["masc.activa", "masc.personaje"]) if (k in v) alCambiarAjuste(k, v[k]); window.RexPremios?.entrar(); return window.RexPreguntas?.aplicarPendiente(); });
         window.RexCompanero?.perfil(); window.RexParaTi?.pintar();
         $("#fondoCalidad").value = PREF.fondoCal; $("#fondoFps").value = String(PREF.fondoFps);
         const saludo = $("#pag-inicio h1 span"); if (saludo) saludo.textContent = (p.sesiones > 1 ? "Hola de nuevo, " : ({ f: "Bienvenida, ", n: "Te damos la bienvenida, " }[p.saludo] || "Bienvenido, ")) + p.nombre;
@@ -677,7 +684,7 @@
     await iniciarAjustes();
     // La mascota se podía cambiar sin tocar los ajustes del perfil: se igualan para no perder la que se usa.
     if (window.RexAjustes?.v && !window.RexPreguntas?.pendiente) await RexAjustes.cambiar({ "masc.personaje": PREF.mascotaTipo || "gato", "masc.activa": !!PREF.mascota }, app?.perfil?.id, { fondo });
-    const nuevo = await window.RexPreguntas?.aplicarPendiente();
+    await window.RexPreguntas?.aplicarPendiente();
     window.RexPremios?.conectar({ perfil: () => app.perfil, guardar: app.guardar, revisarLogros: app.revisarLogros, mochi: () => (PREF.mascota ? mochi : null), personaje: () => PREF.mascotaTipo || "gato", ponerPersonaje: k => alCambiarAjuste("masc.personaje", k),
       ajustar: x => window.RexAjustar(x), avisar: (t, d) => { if (!window.RexVivos?.guardarAviso(() => aviso(`🎁 ${t}${d ? ": " + d : ""}`))) aviso(`🎁 ${t}${d ? ": " + d : ""}`); } });
     window.RexCompanero?.perfil();
@@ -701,7 +708,7 @@
       localStorage.setItem("rex.arranque", JSON.stringify(l.slice(-10)));
     } catch (e) {}
     sessionStorage.setItem("rex-saludo", "1"); // un solo saludo por cada vez que se abre REX
-    if (nuevo) window.RexRecorrido?.abrir(); // usuario nuevo: tutorial corto
+    window.RexComienzo?.llevar(); // usuario nuevo: a donde pidió ir (gana sobre «Al abrir REX, ir a»)
   }
   $("#btnCentro").onclick = () => app?.abrirCentro();
   $("#btnCambiarPerfil").onclick = () => app?.cambiarPerfil();
