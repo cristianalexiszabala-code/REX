@@ -2,9 +2,10 @@
 //! (lo más estable): un plugin JS en RPG Maker MV/MZ y una pantalla .rpy en Ren'Py.
 //! Se instala como archivo aparte y se quita con un botón; no se inyecta ninguna DLL.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 const PLUGIN_JS: &str = include_str!("../recursos/REX_Menu.js");
 const MENU_RPY: &str = include_str!("../recursos/zzz_rex_menu.rpy");
@@ -12,6 +13,148 @@ const NOMBRE: &str = "REX_Menu";
 const MENU_TYRANO: &str = include_str!("../recursos/REX_Menu_tyrano.js");
 const TYRANO_JS: &str = "REX_Menu_tyrano.js";
 const TYRANO_LINEA: &str = "<script src=\"./data/others/REX_Menu_tyrano.js\"></script><!--REX-->";
+
+/// Marcas de los tres menús donde va lo elegido en Ajustes (JSON, sin comillas simples ni barras).
+const MARCA_JS: &str = "/*REX_AJUSTES*/{}";
+const MARCA_PY: &str = "loads('{}')";
+
+/// Tecla que abre los menús (el de dentro del juego y el externo). `c` es el código de Windows,
+/// que es el mismo `keyCode` de los navegadores.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Tecla {
+    pub c: u16,
+    pub ctrl: bool,
+    pub alt: bool,
+    pub shift: bool,
+    /// Como se muestra y como la entiende el atajo global de Linux: «Ctrl+K».
+    pub n: String,
+    /// Como la pide Ren'Py: «ctrl_K_k».
+    py: String,
+}
+
+impl Tecla {
+    /// De «Ctrl+Shift+K» (lo que guarda Ajustes). None si esa tecla estorbaría en un juego.
+    pub fn leer(texto: &str) -> Option<Self> {
+        let mut partes: Vec<&str> = texto.split('+').collect();
+        let t = partes.pop()?;
+        if partes.iter().any(|p| !["Ctrl", "Alt", "Shift"].contains(p)) {
+            return None;
+        }
+        let (ctrl, alt, shift) = (partes.contains(&"Ctrl"), partes.contains(&"Alt"), partes.contains(&"Shift"));
+        let f = t.strip_prefix('F').and_then(|n| n.parse::<u16>().ok()).filter(|n| (1..=12).contains(n));
+        let (c, py) = match t {
+            "Insert" => (45, "INSERT".into()),
+            "Home" => (36, "HOME".into()),
+            "End" => (35, "END".into()),
+            "PageUp" => (33, "PAGEUP".into()),
+            "PageDown" => (34, "PAGEDOWN".into()),
+            "Delete" => (46, "DELETE".into()),
+            _ if f.is_some() => (111 + f?, t.to_string()),
+            // Una letra sola abriría el menú al escribir un nombre dentro del juego.
+            _ if t.len() == 1 && t.as_bytes()[0].is_ascii_alphanumeric() && (ctrl || alt) => (t.as_bytes()[0].to_ascii_uppercase() as u16, t.to_ascii_lowercase()),
+            _ => return None,
+        };
+        let py = format!("{}{}{}K_{py}", if ctrl { "ctrl_" } else { "" }, if alt { "alt_" } else { "" }, if shift { "shift_" } else { "" });
+        Some(Self { c, ctrl, alt, shift, n: texto.to_string(), py })
+    }
+}
+
+/// Lo que se elige en Ajustes › Cheats para el menú de dentro del juego.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(default)]
+pub struct AjustesMenu {
+    tecla: Tecla,
+    /// Porcentajes.
+    opacidad: u16,
+    tamano: u16,
+    /// "izq", "centro" o "der".
+    posicion: String,
+    /// Solo RPG Maker: el juego se detiene mientras el menú está abierto.
+    pausar: bool,
+    /// Los marcados con ★ salen de primeros.
+    favoritos: bool,
+}
+
+impl Default for AjustesMenu {
+    fn default() -> Self {
+        let tecla = Tecla { c: 45, ctrl: false, alt: false, shift: false, n: "Insert".into(), py: "K_INSERT".into() };
+        Self { tecla, opacidad: 95, tamano: 100, posicion: "centro".into(), pausar: true, favoritos: true }
+    }
+}
+
+static AJUSTES: Mutex<Option<AjustesMenu>> = Mutex::new(None);
+
+fn ajustes() -> AjustesMenu {
+    AJUSTES.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default()
+}
+
+pub fn tecla() -> Tecla {
+    ajustes().tecla
+}
+
+fn con_ajustes(menu: &str, a: &AjustesMenu) -> String {
+    let j = serde_json::to_string(a).unwrap_or_else(|_| "{}".into());
+    menu.replacen(MARCA_JS, &j, 1).replacen(MARCA_PY, &format!("loads('{j}')"), 1)
+}
+
+/// Archivo del menú dentro del juego y el contenido que debe tener.
+fn archivo_menu(d: &Destino, a: &AjustesMenu) -> (PathBuf, String) {
+    match d {
+        Destino::RpgMaker { plugins_js } => (plugins_js.with_file_name("plugins").join(format!("{NOMBRE}.js")), con_ajustes(PLUGIN_JS, a)),
+        Destino::RenPy { game } => (game.join("zzz_rex_menu.rpy"), con_ajustes(MENU_RPY, a)),
+        Destino::Tyrano { raiz } => (raiz.join("data").join("others").join(TYRANO_JS), con_ajustes(MENU_TYRANO, a)),
+    }
+}
+
+/// Pone al día el menú de un juego que ya lo tiene: ajustes nuevos o menú más nuevo.
+/// Nunca lo instala donde no estaba. Devuelve si cambió algo.
+pub fn poner_al_dia(carpeta: &Path) -> bool {
+    let Some(d) = destino(carpeta) else { return false };
+    let (f, t) = archivo_menu(&d, &ajustes());
+    // Sin archivo no hay menú: no se toca el juego.
+    match std::fs::read_to_string(&f) {
+        Ok(viejo) if viejo != t => {}
+        _ => return false,
+    }
+    let tmp = f.with_extension("rextmp");
+    if std::fs::write(&tmp, t).and_then(|()| std::fs::rename(&tmp, &f)).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return false;
+    }
+    if matches!(d, Destino::RenPy { .. }) {
+        let _ = std::fs::remove_file(f.with_extension("rpyc"));
+    }
+    true
+}
+
+/// Ajustes manda lo elegido al abrir REX y en cada cambio. Los juegos que ya tienen el menú
+/// se ponen al día por detrás. Devuelve un aviso si la tecla no sirve (queda Insert).
+#[tauri::command]
+pub async fn modmenu_ajustes(app: tauri::AppHandle, tecla: String, opacidad: u16, tamano: u16, posicion: String, pausar: bool, favoritos: bool) -> Result<Option<String>, String> {
+    let leida = Tecla::leer(&tecla);
+    let mala = leida.is_none();
+    let nuevo = AjustesMenu {
+        tecla: leida.unwrap_or_else(|| AjustesMenu::default().tecla),
+        opacidad: opacidad.clamp(40, 100),
+        tamano: tamano.clamp(70, 150),
+        posicion: if ["izq", "der"].contains(&posicion.as_str()) { posicion } else { "centro".into() },
+        pausar,
+        favoritos,
+    };
+    let anterior = AJUSTES.lock().unwrap_or_else(|e| e.into_inner()).replace(nuevo.clone());
+    if anterior.as_ref() != Some(&nuevo) {
+        if anterior.is_some_and(|a| a.tecla != nuevo.tecla) {
+            crate::memoria::cambiar_tecla(&app);
+        }
+        let juegos = crate::biblioteca::leer(&app).unwrap_or_default();
+        tauri::async_runtime::spawn_blocking(move || {
+            for j in juegos.iter().filter(|j| !j.carpeta.is_empty()) {
+                poner_al_dia(Path::new(&j.carpeta));
+            }
+        });
+    }
+    Ok(mala.then(|| "Esa tecla estorbaría dentro de los juegos, así que el menú sigue con Insert. Prueba con F8 o con Ctrl y una letra.".into()))
+}
 
 #[derive(Serialize)]
 pub struct EstadoMenu {
@@ -88,7 +231,7 @@ fn estado(carpeta: &Path) -> EstadoMenu {
                 motor: Some("rpgmaker"),
                 instalado,
                 recordar: instalado.then(|| leer_recordados(&dir)["recordar"] == true),
-                explica: "Tecla Insert o F7. Dinero, curar, subir nivel, objetos, variables (afecto, misiones), interruptores, velocidad x2/x3, atravesar paredes y quitar combates. El juego se pausa mientras está abierto.".into(),
+                explica: "Dinero, curar, subir nivel, objetos, variables (afecto, misiones), interruptores, velocidad x2/x3, atravesar paredes y quitar combates. Marca con ★ lo que más uses.".into(),
             }
         }
         Some(Destino::RenPy { game }) => EstadoMenu {
@@ -100,7 +243,7 @@ fn estado(carpeta: &Path) -> EstadoMenu {
         Some(Destino::Tyrano { raiz }) => EstadoMenu {
             motor: Some("tyrano"),
             instalado: std::fs::read_to_string(raiz.join("index.html")).is_ok_and(|t| t.contains(TYRANO_LINEA)),
-            explica: "Tecla Insert o F7. Lista con buscador de las variables de la partida y del sistema (afecto, dinero, rutas…) para subirlas, bajarlas o activarlas.".into(),
+            explica: "Lista con buscador de las variables de la partida y del sistema (afecto, dinero, rutas…) para subirlas, bajarlas o activarlas.".into(),
             recordar: None,
         },
         None => EstadoMenu {
@@ -141,7 +284,11 @@ pub fn modmenu_recordar(carpeta: String, recordar: bool) -> Result<String, Strin
 }
 
 pub fn modmenu_instalar_sync(carpeta: String) -> Result<String, String> {
-    match destino(Path::new(&carpeta)).ok_or("Este motor aún no tiene menú dentro del juego")? {
+    let d = destino(Path::new(&carpeta)).ok_or("Este motor aún no tiene menú dentro del juego")?;
+    let a = ajustes();
+    let abre = if a.tecla.n == "F7" { "F7".to_string() } else { format!("{} (o F7)", a.tecla.n) };
+    let (archivo, menu) = archivo_menu(&d, &a);
+    match d {
         Destino::RpgMaker { plugins_js } => {
             let (antes, mut lista, despues) = leer_plugins(&plugins_js)?;
             let bak = plugins_js.with_extension("js.rexbak");
@@ -150,9 +297,9 @@ pub fn modmenu_instalar_sync(carpeta: String) -> Result<String, String> {
             }
             let dir = plugins_js.parent().unwrap().join("plugins");
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-            std::fs::write(dir.join(format!("{NOMBRE}.js")), PLUGIN_JS).map_err(|e| e.to_string())?;
+            std::fs::write(&archivo, menu).map_err(|e| e.to_string())?;
             lista.retain(|v| v["name"] != NOMBRE);
-            lista.push(serde_json::json!({ "name": NOMBRE, "status": true, "description": "Menú de REX (Insert o F7)", "parameters": {} }));
+            lista.push(serde_json::json!({ "name": NOMBRE, "status": true, "description": "Menú de trucos de REX", "parameters": {} }));
             escribir_plugins(&plugins_js, &antes, &lista, &despues)?;
             // Comprobación: si plugins.js no quedó legible, se vuelve al original (el juego no arrancaría).
             let bien = leer_plugins(&plugins_js).is_ok_and(|(_, l, _)| l.iter().any(|v| v["name"] == NOMBRE));
@@ -160,13 +307,13 @@ pub fn modmenu_instalar_sync(carpeta: String) -> Result<String, String> {
                 std::fs::copy(&bak, &plugins_js).map_err(|e| e.to_string())?;
                 return Err("No pude instalar el menú sin riesgo; dejé el juego como estaba.".into());
             }
-            Ok(format!("Menú instalado. Abre el juego y pulsa Insert (o F7).{}", aviso_abierto(Path::new(&carpeta))))
+            Ok(format!("Menú instalado. Abre el juego y pulsa {abre}.{}", aviso_abierto(Path::new(&carpeta))))
         }
         Destino::RenPy { game } => {
-            std::fs::write(game.join("zzz_rex_menu.rpy"), MENU_RPY).map_err(|e| e.to_string())?;
+            std::fs::write(&archivo, menu).map_err(|e| e.to_string())?;
             // Un .rpyc viejo de otra versión del menú podría tener prioridad: se borra.
             let _ = std::fs::remove_file(game.join("zzz_rex_menu.rpyc"));
-            Ok(format!("Menú instalado. Abre el juego y pulsa Insert o F7 (la primera vez tarda un poco más en abrir).{}", aviso_abierto(Path::new(&carpeta))))
+            Ok(format!("Menú instalado. Abre el juego y pulsa {abre} (la primera vez tarda un poco más en abrir).{}", aviso_abierto(Path::new(&carpeta))))
         }
         Destino::Tyrano { raiz } => {
             let html = raiz.join("index.html");
@@ -178,15 +325,15 @@ pub fn modmenu_instalar_sync(carpeta: String) -> Result<String, String> {
             }
             let otros = raiz.join("data").join("others");
             std::fs::create_dir_all(&otros).map_err(|e| e.to_string())?;
-            std::fs::write(otros.join(TYRANO_JS), MENU_TYRANO).map_err(|e| e.to_string())?;
+            std::fs::write(&archivo, menu).map_err(|e| e.to_string())?;
             if t.contains(TYRANO_LINEA) {
-                return Ok("El menú ya estaba instalado. Abre el juego y pulsa Insert (o F7).".into());
+                return Ok(format!("El menú ya estaba instalado. Abre el juego y pulsa {abre}."));
             }
             let nuevo = format!("{}{TYRANO_LINEA}\n{}", &t[..fin], &t[fin..]);
             let tmp = html.with_extension("html.rextmp");
             std::fs::write(&tmp, nuevo).map_err(|e| e.to_string())?;
             std::fs::rename(&tmp, &html).map_err(|e| e.to_string())?;
-            Ok(format!("Menú instalado. Abre el juego y pulsa Insert (o F7).{}", aviso_abierto(Path::new(&carpeta))))
+            Ok(format!("Menú instalado. Abre el juego y pulsa {abre}.{}", aviso_abierto(Path::new(&carpeta))))
         }
     }
 }
@@ -239,6 +386,46 @@ mod pruebas {
             assert!(!codigo.contains(prohibido), "El menú usa «{prohibido}», que rompe juegos con NW.js viejo");
         }
         }
+    }
+
+    #[test]
+    fn teclas_del_menu() {
+        let t = Tecla::leer("Insert").unwrap();
+        assert_eq!(t, AjustesMenu::default().tecla);
+        let t = Tecla::leer("Ctrl+Shift+K").unwrap();
+        assert_eq!((t.c, t.ctrl, t.alt, t.shift, t.py.as_str()), (75, true, false, true, "ctrl_shift_K_k"));
+        assert_eq!(Tecla::leer("F8").map(|t| (t.c, t.py)), Some((119, "K_F8".into())));
+        for mala in ["K", "Shift+K", "Enter", " ", "ArrowUp", "F13", "", "Ctrl+Ñ", "Meta+K"] {
+            assert!(Tecla::leer(mala).is_none(), "{mala}");
+        }
+    }
+
+    /// Las marcas siguen en los tres menús, y lo elegido llega a cada uno sin romperlo.
+    #[test]
+    fn los_ajustes_llegan_a_los_tres_menus() {
+        let a = AjustesMenu { tecla: Tecla::leer("Ctrl+F9").unwrap(), posicion: "der".into(), pausar: false, ..Default::default() };
+        for m in [PLUGIN_JS, MENU_TYRANO, MENU_RPY] {
+            let t = con_ajustes(m, &a);
+            assert!(t.contains(r#""n":"Ctrl+F9","py":"ctrl_K_F9"},"opacidad":95"#));
+            assert!(!t.contains(MARCA_JS) && !t.contains(MARCA_PY));
+        }
+        let j = serde_json::to_string(&a).unwrap();
+        assert!(!j.contains('\'') && !j.contains('\\'));
+    }
+
+    /// Poner al día cambia el menú instalado, pero no lo pone donde no estaba.
+    #[test]
+    fn poner_al_dia_no_instala() {
+        let d = std::env::temp_dir().join("rex_prueba_modmenu_dia");
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("renpy")).unwrap();
+        std::fs::create_dir_all(d.join("game")).unwrap();
+        assert!(!poner_al_dia(&d) && !d.join("game/zzz_rex_menu.rpy").exists());
+        std::fs::write(d.join("game/zzz_rex_menu.rpy"), "menú viejo").unwrap();
+        std::fs::write(d.join("game/zzz_rex_menu.rpyc"), "x").unwrap();
+        assert!(poner_al_dia(&d) && !d.join("game/zzz_rex_menu.rpyc").exists());
+        assert!(!poner_al_dia(&d), "ya estaba al día");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
@@ -299,7 +486,7 @@ pub async fn modmenu_instalar(app: tauri::AppHandle, carpeta: String) -> Result<
         crate::historial::Nueva {
             tipo: "modmenu",
             carpeta: carpeta.clone(),
-            resumen: "Mod menu instalado (tecla Insert)".into(),
+            resumen: "Mod menu instalado".into(),
             detalles: vec![m.clone()],
             reversa: crate::historial::Reversa::MenuQuitar { carpeta },
         },

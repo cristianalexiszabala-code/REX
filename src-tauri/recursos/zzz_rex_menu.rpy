@@ -6,6 +6,39 @@
 
 init -10 python:
     import math as _rex_math
+    import json as _rex_json
+
+    # Lo elegido en REX, en Ajustes: REX lo escribe aquí al instalar y al cambiarlo.
+    try:
+        _REX_AJ = _rex_json.loads('{}')
+    except Exception:
+        _REX_AJ = {}
+    _REX_X = {"izq": 0.02, "der": 0.98}.get(_REX_AJ.get("posicion"), 0.5)
+    _REX_FONDO = "#151228%02x" % int(255 * _REX_AJ.get("opacidad", 95) / 100)
+    _REX_TECLA = str(_REX_AJ.get("tecla", {}).get("n", "Insert"))
+
+    def _rex_t(n):
+        # Tamaño elegido, sin salirse de la pantalla en juegos de poca resolución.
+        return int(n * _REX_AJ.get("tamano", 100) / 100)
+
+    def _rex_favoritos():
+        try:
+            return list(persistent._rex_favoritos or [])
+        except Exception:
+            return []
+
+    def _rex_favorito(k):
+        try:
+            f = _rex_favoritos()
+            if k in f:
+                f.remove(k)
+            else:
+                f.append(k)
+            persistent._rex_favoritos = f
+        except Exception as e:
+            renpy.notify("REX: no se pudo guardar el favorito (%s)" % e)
+        _REX_CACHE["filtro"] = None
+        renpy.restart_interaction()
 
     _REX_FUERA = set(["main_menu", "_window", "suppress_overlay", "save_name", "default_transition", "mouse_visible", "nvl_variant"])
     _REX_CACHE = {"filtro": None, "lista": []}
@@ -36,8 +69,10 @@ init -10 python:
                     continue
                 if _rex_es_numero(v) and (not filtro or filtro.lower() in k.lower()):
                     res.append(k)
-                    if len(res) >= 300:
-                        break
+            if _REX_AJ.get("favoritos", True):
+                f = _rex_favoritos()
+                res.sort(key=lambda k: (k not in f, k))
+            res = res[:300]
         except Exception as e:
             renpy.notify("REX: no pude leer las variables (%s)" % e)
         _REX_CACHE["filtro"] = filtro
@@ -83,14 +118,14 @@ init -10 python:
 
 init 999 python:
     try:
-        config.keymap["rex_menu"] = ["K_INSERT", "K_F7"]
+        config.keymap["rex_menu"] = [str(_REX_AJ.get("tecla", {}).get("py", "K_INSERT")), "K_F7"]
         config.underlay.append(renpy.Keymap(rex_menu=_rex_abrir_cerrar))
     except Exception:
         pass
 
     def rex_pista(*args):
         try:
-            renpy.notify("REX: pulsa Insert o F7 para abrir el menú de trucos")
+            renpy.notify("REX: pulsa %s o F7 para abrir el menú de trucos" % _REX_TECLA)
         except Exception:
             pass
     # config.start_callbacks no existe en Ren'Py viejo: antes eso cerraba el juego al arrancar.
@@ -104,36 +139,38 @@ screen rex_menu():
     key "K_ESCAPE" action Hide("rex_menu")
     add Solid("#0a0818b0")
     frame:
-        xalign 0.5 yalign 0.5 xmaximum 760 ymaximum 620
-        background Solid("#151228f2")
+        xalign _REX_X yalign 0.5 xmaximum _rex_t(810) ymaximum _rex_t(620)
+        background Solid(_REX_FONDO)
         padding (24, 18)
         vbox:
             spacing 8
             hbox:
-                text "REX · Trucos" size 26 color "#b9b0ff"
+                text "REX · Trucos" size _rex_t(26) color "#b9b0ff"
                 null width 20
-                text "Insert, F7 o Esc para cerrar" size 16 color "#ffffff88" yalign 0.5
-            text "Variables del juego (afecto, dinero, días…). Guarda la partida para que los cambios queden." size 15 color "#ffffffaa"
+                text "[_REX_TECLA], F7 o Esc para cerrar" size _rex_t(16) color "#ffffff88" yalign 0.5
+            text "Variables del juego (afecto, dinero, días…). Guarda la partida para que los cambios queden." size _rex_t(15) color "#ffffffaa"
             hbox:
-                text "Buscar: " size 18 yalign 0.5
-                input value ScreenVariableInputValue("filtro") length 30 size 18 color "#ffffff"
+                text "Buscar: " size _rex_t(18) yalign 0.5
+                input value ScreenVariableInputValue("filtro") length 30 size _rex_t(18) color "#ffffff"
             $ _rex_lista = _rex_variables(filtro)
+            $ _rex_fav = _rex_favoritos()
             if not _rex_lista:
-                text "No encontré variables con ese nombre." size 16 color "#ffb3b3"
+                text "No encontré variables con ese nombre." size _rex_t(16) color "#ffb3b3"
             viewport:
                 scrollbars "vertical"
                 mousewheel True
-                ysize 450
+                ysize _rex_t(450)
                 vbox:
                     spacing 4
                     for k in _rex_lista:
                         $ v = _rex_valor(k)
                         hbox:
                             spacing 8
-                            text k size 17 xsize 300
-                            text str(v) size 17 xsize 110 color "#ffd166"
+                            textbutton ("★" if k in _rex_fav else "☆") action Function(_rex_favorito, k) text_size _rex_t(18) text_font "DejaVuSans.ttf"
+                            text k size _rex_t(17) xsize _rex_t(300)
+                            text str(v) size _rex_t(17) xsize _rex_t(110) color "#ffd166"
                             if isinstance(v, bool):
-                                textbutton ("Sí" if v else "No") action Function(_rex_alternar, k) text_size 16
+                                textbutton ("Sí" if v else "No") action Function(_rex_alternar, k) text_size _rex_t(16)
                             else:
                                 for n in (-10, -1, 1, 10, 100):
-                                    textbutton ("%+d" % n) action Function(_rex_sumar, k, n) text_size 16
+                                    textbutton ("%+d" % n) action Function(_rex_sumar, k, n) text_size _rex_t(16)

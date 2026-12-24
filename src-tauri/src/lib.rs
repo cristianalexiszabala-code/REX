@@ -296,6 +296,7 @@ pub fn run() {
             reescalado::reescalado_pagina,
             reescalado::reescalado_instalar,
             reescalado::reescalado_ubicar,
+            modmenu::modmenu_ajustes,
             modmenu::modmenu_estado,
             modmenu::modmenu_instalar,
             modmenu::modmenu_quitar,

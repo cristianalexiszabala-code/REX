@@ -430,18 +430,20 @@ static HILO_TECLA: Mutex<Option<u32>> = Mutex::new(None);
 #[cfg(windows)]
 pub fn iniciar_tecla(app: &AppHandle) {
     use windows_sys::Win32::System::Threading::GetCurrentThreadId;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey, MOD_NOREPEAT, VK_INSERT};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT};
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetMessageW, MSG, WM_HOTKEY};
     let mut h = HILO_TECLA.lock().unwrap_or_else(|e| e.into_inner());
     if h.is_some() {
         return;
     }
     let app = app.clone();
+    let t = crate::modmenu::tecla();
+    let modos = MOD_NOREPEAT | if t.ctrl { MOD_CONTROL } else { 0 } | if t.alt { MOD_ALT } else { 0 } | if t.shift { MOD_SHIFT } else { 0 };
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || unsafe {
         let _ = tx.send(GetCurrentThreadId());
-        if RegisterHotKey(std::ptr::null_mut(), 0x5245, MOD_NOREPEAT, VK_INSERT as u32) == 0 {
-            let _ = app.emit("mem-tecla", "La tecla Insert ya la usa otro programa; usa el botón de REX.");
+        if RegisterHotKey(std::ptr::null_mut(), 0x5245, modos, t.c as u32) == 0 {
+            let _ = app.emit("mem-tecla", format!("La tecla {} ya la usa otro programa; usa el botón de REX.", t.n));
             *HILO_TECLA.lock().unwrap_or_else(|e| e.into_inner()) = None;
             return;
         }
@@ -473,9 +475,9 @@ pub fn detener_tecla() {
 /// XWayland; en Wayland puro el sistema puede no dejarlo (queda el botón de REX).
 #[cfg(target_os = "linux")]
 pub fn iniciar_tecla(app: &AppHandle) {
-    use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutState};
+    use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
     let gs = app.global_shortcut();
-    let tecla = Shortcut::new(None, Code::Insert);
+    let tecla = atajo_linux();
     if gs.is_registered(tecla) {
         return;
     }
@@ -488,23 +490,42 @@ pub fn iniciar_tecla(app: &AppHandle) {
         }
     });
     if r.is_err() {
-        let _ = app.emit("mem-tecla", "Linux no dejó usar la tecla Insert global (pasa en Wayland); usa el botón de REX.");
+        let _ = app.emit("mem-tecla", "Linux no dejó usar la tecla global del menú (pasa en Wayland); usa el botón de REX.");
     }
-    *APP_TECLA.lock().unwrap() = Some(app.clone());
+    *APP_TECLA.lock().unwrap() = Some((app.clone(), tecla));
 }
 #[cfg(target_os = "linux")]
-static APP_TECLA: Mutex<Option<AppHandle>> = Mutex::new(None);
+static APP_TECLA: Mutex<Option<(AppHandle, tauri_plugin_global_shortcut::Shortcut)>> = Mutex::new(None);
+#[cfg(target_os = "linux")]
+fn atajo_linux() -> tauri_plugin_global_shortcut::Shortcut {
+    use tauri_plugin_global_shortcut::{Code, Shortcut};
+    crate::modmenu::tecla().n.parse().unwrap_or_else(|_| Shortcut::new(None, Code::Insert))
+}
 #[cfg(target_os = "linux")]
 pub fn detener_tecla() {
-    use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut};
-    if let Some(a) = APP_TECLA.lock().unwrap().take() {
-        let _ = a.global_shortcut().unregister(Shortcut::new(None, Code::Insert));
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    if let Some((a, tecla)) = APP_TECLA.lock().unwrap().take() {
+        let _ = a.global_shortcut().unregister(tecla);
     }
 }
 #[cfg(not(any(windows, target_os = "linux")))]
 pub fn iniciar_tecla(_app: &AppHandle) {}
 #[cfg(not(any(windows, target_os = "linux")))]
 pub fn detener_tecla() {}
+
+/// En Ajustes se eligió otra tecla: si la global está puesta, se cambia al momento.
+pub fn cambiar_tecla(app: &AppHandle) {
+    #[cfg(windows)]
+    let puesta = HILO_TECLA.lock().unwrap_or_else(|e| e.into_inner()).is_some();
+    #[cfg(target_os = "linux")]
+    let puesta = APP_TECLA.lock().unwrap().is_some();
+    #[cfg(not(any(windows, target_os = "linux")))]
+    let puesta = false;
+    if puesta {
+        detener_tecla();
+        iniciar_tecla(app);
+    }
+}
 
 #[cfg(test)]
 mod pruebas {
