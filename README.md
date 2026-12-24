@@ -46,6 +46,8 @@
 - **Tus partidas van contigo:** la bienvenida e Inicio explican cómo pasarlas del PC al celular y al revés.
 - **Partidas y trucos:** el nivel que pones en RPG Maker se queda, y REX avisa antes de perder cambios.
 - **Consolas:** la Nintendo DS se toca con el ratón y las partidas se guardan solas.
+- **Plan de energía:** al cerrar un juego, el PC vuelve de verdad al tuyo.
+- **Juegos del celular:** tienes 90 segundos para aceptarlos en el PC, en vez de 20.
 - **Muchos arreglos** en la Sala, Mods, Herramientas, Mi PC, el diseño Suave y la app del celular.
 
 ## Novedades de la v0.41
