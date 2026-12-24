@@ -71,7 +71,7 @@ pub fn trucos_ficha_guardar(app: AppHandle, id: String, archivo: String, cambios
     if !rpg_viejos::es_partida(&archivo) {
         return Err("Eso no es una partida".into());
     }
-    let (b, hecho) = rpg_viejos::aplicar(&fs::read(&p).map_err(|e| e.to_string())?, &cambios)?;
+    let (b, hecho) = rpg_viejos::aplicar(&fs::read(&p).map_err(|e| e.to_string())?, &cambios, &w)?;
     let copia = rpgmaker::copia(&w, &p)?;
     let tmp = p.with_extension("rextmp");
     fs::write(&tmp, b).and_then(|_| fs::rename(&tmp, &p)).map_err(|e| e.to_string())?;

@@ -601,8 +601,19 @@ async function leerPartida(archivo) {
     if (gTipo === "ficha") {
       const f = await editar("ficha", { archivo }); if (otra()) return;
       gOrig = f;
-      $("#gEditor").innerHTML = f.secciones.map(s => `<div class="tarjeta"><small>${esc(s.titulo)}</small>${s.explica ? `<p class="ayuda">${esc(s.explica)}</p>` : ""}
-        ${s.campos.map(c => campoHTML(c.clave, c.nombre, c.valor, c.min, c.max, c.entero)).join("")}</div>`).join("");
+      // Un RPG puede traer miles de datos: cada sección se pinta al abrirla, de 200 en 200.
+      $("#gEditor").innerHTML = f.secciones.map((s, i) => `<details class="tarjeta" data-s="${i}"${i ? "" : " open"}><summary><small>${esc(s.titulo)} (${s.campos.length})</small></summary>
+        ${s.explica ? `<p class="ayuda">${esc(s.explica)}</p>` : ""}<div></div></details>`).join("");
+      $$("#gEditor details").forEach(d => {
+        const campos = f.secciones[+d.dataset.s].campos, caja = d.querySelector("div"), b = document.createElement("button");
+        let n = 0;
+        b.textContent = "Ver más"; d.append(b);
+        b.onclick = () => {
+          caja.insertAdjacentHTML("beforeend", campos.slice(n, n + 200).map(c => campoHTML(c.clave, c.nombre, c.valor, c.min, c.max, c.entero)).join(""));
+          n += 200; b.hidden = n >= campos.length;
+        };
+        if (d.open) b.click(); else d.addEventListener("toggle", () => { if (d.open && !n) b.click(); });
+      });
     } else {
       const e = await editar("leer", { archivo }); if (otra()) return;
       gOrig = e;

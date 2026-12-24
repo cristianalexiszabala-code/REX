@@ -431,12 +431,12 @@ pub fn cheats_ficha_sync(carpeta: String, archivo: String) -> Result<perfiles::F
                 clave: t(&c["clave"]),
                 nombre: t(&c["nombre"]),
                 valor: c["valor"].as_f64().unwrap_or(0.0),
-                min: 0.0,
+                min: c["min"].as_f64().unwrap_or(0.0),
                 max: c["max"].as_f64().unwrap_or(0.0),
-                entero: true,
+                entero: c["entero"].as_bool().unwrap_or(true),
             }).collect(),
         }).collect();
-        return Ok(perfiles::Ficha { perfil: "rpgviejo".into(), secciones });
+        return Ok(perfiles::Ficha { perfil: "rpgviejo".into(), secciones: unity::con_comunes(secciones) });
     }
     if let Paquete::RpgMaker(..) = paquete(&carpeta)? {
         return Ok(facil::ficha(&cheats_leer_sync(carpeta, archivo)?));
@@ -469,7 +469,7 @@ pub fn cheats_ficha_guardar_sync(
     }
     let (dir, ruta, nuevo, hecho) = if let Paquete::Viejo(dir, _) = paquete(&carpeta)? {
         let ruta = ruta_vieja(&dir, &archivo)?;
-        let (nuevo, hecho) = rpg_viejos::aplicar(&fs::read(&ruta).map_err(|e| e.to_string())?, &cambios)?;
+        let (nuevo, hecho) = rpg_viejos::aplicar(&fs::read(&ruta).map_err(|e| e.to_string())?, &cambios, &dir)?;
         (dir, ruta, nuevo, hecho)
     } else {
         let (dir, p) = perfil_de(&carpeta)?;
