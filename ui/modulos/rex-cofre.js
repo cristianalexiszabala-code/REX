@@ -97,13 +97,20 @@
   async function primeraVez() {
     await pintar(); if (!v || v.preguntado) return;
     await esperar(); await new Promise(ok => setTimeout(ok, 1500)); await esperar();
-    if (v.preguntado) return; // lo activó en Ajustes mientras tanto
+    await pintar(); if (!v || v.preguntado) return; // lo eligió en el comienzo o en Ajustes mientras tanto
     const si = await preguntar({ titulo: "¿Guardar una copia de tus partidas?", texto: "Si algún día borras un juego sin querer, REX te devuelve tu progreso. Las copias van muy comprimidas y se quedan en este PC.\nPuedes activarlo, apagarlo o borrar las copias cuando quieras en Ajustes, «Cofre de partidas».", si: "Sí, guardarlas", no: "Ahora no" });
     try { await inv("cofre_activar", { si }); if (si) { bien(tr("Listo: REX cuidará tus partidas.")); setTimeout(pintar, 4000); } } catch (e) { mal(e); }
     pintar();
   }
 
-  root.RexCofre = { ofrecer, abrir() { root.RexLateral?.verAjuste(t); root.ir?.("ajustes"); pintar(); } };
+  // Lo marcado en el comienzo de 3 pasos: así no se vuelve a preguntar.
+  async function elegir(si) {
+    if (!root.__TAURI__) return;
+    try { await inv("cofre_activar", { si }); } catch (e) { console.warn("cofre", e); }
+    await pintar();
+  }
+
+  root.RexCofre = { ofrecer, elegir, abrir() { root.RexLateral?.verAjuste(t); root.ir?.("ajustes"); pintar(); } };
   document.addEventListener("click", e => { if (e.target.closest('[data-pag="ajustes"]')) pintar(); });
   if (typeof COMANDOS !== "undefined") COMANDOS.push(["Cofre de partidas", root.RexCofre.abrir]);
   if (root.__TAURI__) setTimeout(primeraVez, 6000);

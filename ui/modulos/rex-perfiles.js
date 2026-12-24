@@ -421,18 +421,24 @@ async function iniciar(op) {
       let paso = 0;
       const PREG = root.RexPreguntas?.PASOS || [], elegido = root.RexPreguntas?.inicial(); // mascota, 2D o pixel art y gustos: rex-preguntas.js
       const p = perfilNuevo('');
-      p.prefs.fondo = o.fondoInicial;
+      p.prefs.fondo = o.fondoInicial; p.pais = paisPorIdioma(); // país, fondo y voz se cambian en el centro de cuentas
       const card = h('div', { class: 'rxp-vidrio rxp-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Crear perfil' });
       c.append(card);
+      async function seguir() {
+        if (paso < PREG.length) { paso++; return dibuja(); }
+        p.nombre = p.nombre.trim();
+        if (elegido) { root.RexPreguntas.pendiente = elegido; p.prefs.sonidos = !!elegido['son.activos']; }
+        datos.perfiles.push(p); datos.ultimo = p.id; await guardar(); await cerrar(c); resolve(p);
+      }
       function dibuja() {
         card.replaceChildren();
-        card.append(h('div', { class: 'rxp-pasos' }, Array.from({ length: 4 + PREG.length }, (_, i) => i).map(i => h('i', { class: i <= paso ? 'on' : '' }))));
+        card.append(h('div', { class: 'rxp-pasos' }, Array.from({ length: 1 + PREG.length }, (_, i) => i).map(i => h('i', { class: i <= paso ? 'on' : '' }))));
         if (paso === 0) {
           const inp = h('input', { class: 'rxp-in', id: 'rxp-nom', maxlength: 24, autocomplete: 'off', placeholder: 'Tu nombre o apodo', value: p.nombre });
-          const sig = h('button', { class: 'rxp-btn', disabled: !p.nombre.trim() }, 'Continuar');
+          const sig = h('button', { class: 'rxp-btn', disabled: !p.nombre.trim() }, PREG.length ? 'Continuar' : 'Empezar');
           inp.addEventListener('input', () => { p.nombre = inp.value; sig.disabled = !inp.value.trim(); });
-          inp.addEventListener('keydown', e => { if (e.key === 'Enter' && inp.value.trim()) { paso = 1; dibuja(); } });
-          sig.addEventListener('click', () => { paso = 1; dibuja(); });
+          inp.addEventListener('keydown', e => { if (e.key === 'Enter' && inp.value.trim()) seguir(); });
+          sig.addEventListener('click', seguir);
           card.append(h('h1', null, datos.perfiles.length ? 'Nuevo perfil' : 'Hola, soy REX'),
             h('p', null, '¿Cómo te llamo? Lo uso para saludarte cada vez que abras la app.'),
             h('label', { class: 'rxp-lbl', for: 'rxp-nom' }, 'Nombre'), inp,
@@ -440,29 +446,8 @@ async function iniciar(op) {
             h('div', { class: 'rxp-chips' }, Object.entries(SALUDOS).map(([k, v]) => h('button', { class: 'rxp-chip', 'aria-pressed': String(p.saludo === k), onclick: () => { p.saludo = k; dibuja(); } }, v))),
             h('div', { class: 'rxp-fila', style: 'margin-top:26px' }, sig, permitirCancelar ? h('button', { class: 'rxp-btn2', onclick: () => cerrar(c).then(() => resolve(null)) }, 'Cancelar') : null));
           setTimeout(() => inp.focus(), 60);
-        } else if (paso === 1) {
-          if (!p.pais) p.pais = paisPorIdioma();
-          card.append(h('h1', null, '¿De dónde eres?'), h('p', null, 'Así te saludo con palabras de tu tierra y elijo una voz con tu acento.'),
-            h('div', { class: 'rxp-chips' }, Object.entries(PAISES).map(([k, v]) => h('button', { class: 'rxp-chip', 'aria-pressed': String(p.pais === k), onclick: () => { p.pais = k; dibuja(); } }, v.n))),
-            h('label', { class: 'rxp-sw', style: 'margin-top:18px' }, h('input', { type: 'checkbox', checked: p.prefs.modismos, onchange: e => { p.prefs.modismos = e.target.checked; } }), 'Hablarme como en mi país'),
-            h('div', { class: 'rxp-fila', style: 'margin-top:26px' }, h('button', { class: 'rxp-btn', onclick: () => { paso = 2; dibuja(); } }, 'Continuar'), h('button', { class: 'rxp-btn2', onclick: () => { paso = 0; dibuja(); } }, 'Atrás')));
-        } else if (paso === 2) {
-          card.append(h('h1', null, 'Elige tu fondo'), h('p', null, 'Se ve detrás de la app y en tu intro. Puedes cambiarlo cuando quieras.'),
-            h('div', { class: 'rxp-chips' }, lista().map(f => h('button', {
-              class: 'rxp-chip', 'aria-pressed': String(p.prefs.fondo === f.id),
-              onclick: () => { p.prefs.fondo = f.id; if (F) F.cambiar(f.id); dibuja(); }
-            }, h('span', { class: 'rxp-dot', style: `--a:${(ACENTO[f.id] || ACENTO.agujero)[0]};--b:${(ACENTO[f.id] || ACENTO.agujero)[1]}` }), f.nombre))),
-            h('div', { class: 'rxp-fila', style: 'margin-top:26px' }, h('button', { class: 'rxp-btn', onclick: () => { paso = 3; dibuja(); } }, 'Continuar'), h('button', { class: 'rxp-btn2', onclick: () => { paso = 1; dibuja(); } }, 'Atrás')));
-        } else if (paso < 3 + PREG.length) {
-          root.RexPreguntas.pintarPaso(card, PREG[paso - 3], elegido, dibuja, [h('button', { class: 'rxp-btn', onclick: () => { paso++; dibuja(); } }, 'Continuar'), h('button', { class: 'rxp-btn2', onclick: () => { paso--; dibuja(); } }, 'Atrás')], [...card.childNodes]);
         } else {
-          const sw = h('input', { type: 'checkbox', checked: p.prefs.voz.activa, onchange: e => { p.prefs.voz.activa = e.target.checked; } });
-          card.append(h('h1', null, 'Voz de bienvenida'), h('p', null, 'REX puede decir tu nombre en voz alta al abrir. Usa las voces en español de Windows, sin internet.'),
-            h('label', { class: 'rxp-sw' }, sw, 'Saludarme con voz'),
-            h('div', { class: 'rxp-fila', style: 'margin-top:14px' }, h('button', { class: 'rxp-btn2', onclick: () => { const P = habla(p); Voz.decir(P ? `${P.p[0]} ${p.nombre.trim()}. ${P.p[2] || P.p[1]}` : `${SALUDOS[p.saludo]}, ${p.nombre.trim()}.`, Object.assign(vozDe(p), { activa: true }), o.motorVoz); } }, 'Probar la voz')),
-            h('div', { class: 'rxp-fila', style: 'margin-top:26px' },
-              h('button', { class: 'rxp-btn', onclick: async () => { p.nombre = p.nombre.trim(); if (elegido) { root.RexPreguntas.pendiente = elegido; p.prefs.sonidos = !!elegido['son.activos']; } datos.perfiles.push(p); datos.ultimo = p.id; await guardar(); await cerrar(c); resolve(p); } }, 'Empezar'),
-              h('button', { class: 'rxp-btn2', onclick: () => { paso = 2 + PREG.length; dibuja(); } }, 'Atrás')));
+          root.RexPreguntas.pintarPaso(card, PREG[paso - 1], elegido, dibuja, [h('button', { class: 'rxp-btn', onclick: seguir }, paso === PREG.length ? 'Empezar' : 'Continuar'), h('button', { class: 'rxp-btn2', onclick: () => { paso--; dibuja(); } }, 'Atrás')], [...card.childNodes]);
         }
       }
       dibuja();
@@ -593,7 +578,13 @@ async function iniciar(op) {
   }
 
   async function flujo(forzarSelector) {
-    if (!datos.perfiles.length) return entrar(await bienvenidaNueva(false), true);
+    if (!datos.perfiles.length) {
+      if (!root.RexComienzo) return entrar(await bienvenidaNueva(false), true);
+      const p = perfilNuevo('', { saludo: 'n', pais: paisPorIdioma() }); p.prefs.fondo = o.fondoInicial;
+      await RexComienzo.mostrar({ h, capa, cerrar, perfil: p }); // no se guarda nada hasta «Empezar»
+      datos.perfiles.push(p); datos.ultimo = p.id; await guardar();
+      return entrar(p, true);
+    }
     // Si la pantalla solo se recargó (misma sesión de la app), seguir con el mismo perfil sin saludar otra vez.
     const yaEstaba = o.sinIntro && !forzarSelector && datos.perfiles.find(x => x.id === datos.ultimo);
     if (yaEstaba) return entrar(yaEstaba, false);
