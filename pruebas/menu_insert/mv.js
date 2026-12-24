@@ -84,6 +84,22 @@ const [CORE, MENUS, DIR, FOTOS] = process.argv.slice(2).map(p => path.resolve(p)
   await p.waitForTimeout(300);
   assert.equal(await lee(() => $gameVariables.value(1)), 30, 'fijado');
 
+  // Combate: el daño no baja la vida del grupo y los enemigos quedan con 1.
+  await tecla(); await pestana('general');
+  assert.equal(await p.locator('#rexm [data-a="uno"]').count(), 0, 'fuera de combate no sale');
+  await p.click('#rexm [data-a="inmortal"]'); await tecla();
+  // El juego de muestra no trae dibujos de combate: se empieza sin abrir su pantalla.
+  await p.evaluate(() => { BattleManager.setup(1, true, false); $gameParty.onBattleStart(); });
+  await tecla(); await p.click('#rexm [data-a="uno"]'); await tecla();
+  assert.deepEqual(await lee(() => $gameTroop.members().map(e => e.hp)), [1]);
+  const golpe = () => p.evaluate(() => { const a = $gameActors.actor(1), g = new Game_Action($gameTroop.members()[0]); a.setHp(a.mhp); g.setAttack(); g.executeHpDamage(a, 20); return a.mhp - a.hp; });
+  assert.equal(await golpe(), 0, 'siempre llenas');
+  await tecla(); await p.click('#rexm [data-a="inmortal"]'); await tecla();
+  assert.equal(await golpe(), 20, 'apagado: el daño vuelve');
+  await p.evaluate(() => { const g = new Game_Action($gameActors.actor(1)); g.setAttack(); g.executeHpDamage($gameTroop.members()[0], 5); });
+  assert(await lee(() => $gameTroop.isAllDead()), 'un golpe basta');
+  await p.evaluate(() => { $gameParty.onBattleEnd(); $gameTroop.clear(); $gameActors.actor(1).recoverAll(); });
+
   await tecla(); await pestana('general');
   await p.click('#rexm [data-a="guardar"]');
   await espera(() => SceneManager._scene instanceof Scene_Save && SceneManager._scene.isActive());

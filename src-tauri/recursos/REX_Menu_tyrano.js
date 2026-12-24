@@ -27,7 +27,10 @@
   }
   function enTitulo() {
     var k = kag();
-    return !k || !k.stat || /title/i.test(String(k.stat.current_scenario || ""));
+    if (!k || !k.stat) return true;
+    // Hay juegos que se juegan enteros en un guion llamado «title»: con valores puestos, ya hay partida.
+    for (var n in k.stat.f) return false;
+    return /title/i.test(String(k.stat.current_scenario || ""));
   }
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
