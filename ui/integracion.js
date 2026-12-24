@@ -570,7 +570,7 @@
   /* Menú de trucos externo por memoria (Unity IL2CPP, Unreal y cualquier juego sin menú propio). */
   async function abrirTrucosMemoria() {
     if (!TAURI) return aviso?.("Solo funciona en la app de REX");
-    try { await invoke("menu_flotante", { mostrar: true }); aviso?.("🎮 Menú de trucos abierto. Con el juego conectado, pulsa Insert para mostrarlo u ocultarlo encima del juego."); } catch (e) { aviso?.("No pude abrir el menú de trucos: " + e); }
+    try { await invoke("menu_flotante", { mostrar: true }); aviso?.("🎮 Menú de trucos abierto. Elige el juego y pulsa Conectar. Insert lo muestra u oculta encima del juego."); } catch (e) { aviso?.("No pude abrir el menú de trucos: " + e); }
   }
   window.abrirTrucosMemoria = abrirTrucosMemoria;
 

@@ -886,17 +886,20 @@ pub fn deshacer_prefs(j: &Juego) -> Result<String, String> {
 
 /// Pone delante una pestaña «⭐ Lo más común» con dinero, vida, nivel… en palabras sencillas,
 /// para no tener que buscar entre cientos de números. Son los mismos datos (misma clave).
-fn con_comunes(mut secciones: Vec<Seccion>) -> Vec<Seccion> {
-    let comunes: Vec<Campo> = secciones
+pub(super) fn con_comunes(mut secciones: Vec<Seccion>) -> Vec<Seccion> {
+    let mut comunes: Vec<(usize, Campo)> = secciones
         .iter()
         .flat_map(|s| &s.campos)
+        // En RPG Maker (facil.rs), objetos, habilidades e interruptores ya tienen su sección.
+        .filter(|c| !["obj:", "hab:", "int:"].iter().any(|k| c.clave.starts_with(k)))
         .filter_map(|c| {
             let ultimo = c.nombre.rsplit(" › ").next().unwrap_or(&c.nombre);
             let (icono, sencillo) = crate::memoria::paquetes::categoria(ultimo)?;
-            Some(Campo { nombre: format!("{icono} {sencillo} · {}", c.nombre), ..c.clone() })
+            Some((crate::memoria::paquetes::orden(icono), Campo { nombre: format!("{icono} {sencillo} · {}", c.nombre), ..c.clone() }))
         })
-        .take(80)
         .collect();
+    comunes.sort_by_key(|c| c.0); // dinero y vida primero, aunque haya cientos de otros
+    let comunes: Vec<Campo> = comunes.into_iter().take(80).map(|c| c.1).collect();
     if !comunes.is_empty() && secciones.iter().map(|s| s.campos.len()).sum::<usize>() > comunes.len() {
         secciones.insert(
             0,

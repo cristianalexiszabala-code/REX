@@ -60,6 +60,7 @@
     "allow-menu-flotante",
     "allow-unity-explorar",
     "allow-mem-motor",
+    "allow-mem-carpeta",
     "allow-mem-guiada-buscar",
     "allow-mem-guiada-filtrar",
     "allow-mem-guiada-poner",

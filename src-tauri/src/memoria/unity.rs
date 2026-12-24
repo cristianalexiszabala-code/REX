@@ -188,6 +188,44 @@ fn buscar_textos(m: &dyn Memory, zonas: &[ReadRegion], nombres: &[String]) -> Ha
     out
 }
 
+/// Como `buscar_textos`, pero mira todos los nombres de código que hay en la memoria (letras,
+/// números, `_` y `<>` entre dos ceros) y se queda con los que `quiere` acepta. Una sola pasada.
+fn buscar_textos_por(m: &dyn Memory, zonas: &[ReadRegion], quiere: &dyn Fn(&str) -> bool, mut avance: impl FnMut(u64, u64)) -> HashMap<u64, String> {
+    const LARGO: usize = 82; // 80 letras y los dos ceros
+    let total: u64 = zonas.iter().map(|z| z.size).sum();
+    let mut hecho = 0u64;
+    let mut out = HashMap::new();
+    let mut buf = vec![0u8; CHUNK + LARGO];
+    for z in zonas {
+        let mut off = 0u64;
+        while off < z.size {
+            let n = ((z.size - off) as usize).min(CHUNK + LARGO);
+            let base = z.base + off;
+            if m.read(base, &mut buf[..n]) {
+                let mut ini: Option<usize> = None;
+                for (i, &b) in buf[..n].iter().enumerate() {
+                    if b == 0 {
+                        if let Some(s) = ini.filter(|s| (2..=LARGO - 2).contains(&(i - s))) {
+                            // Solo hay ASCII: `ini` se borra con cualquier otro byte.
+                            let t = std::str::from_utf8(&buf[s..i]).unwrap_or("");
+                            if !t.as_bytes()[0].is_ascii_digit() && quiere(limpio(t)) {
+                                out.insert(base + s as u64, t.to_string());
+                            }
+                        }
+                        ini = Some(i + 1);
+                    } else if ini.is_some() && !(b.is_ascii_alphanumeric() || matches!(b, b'_' | b'<' | b'>')) {
+                        ini = None;
+                    }
+                }
+            }
+            off += CHUNK as u64;
+            hecho += n.min(CHUNK) as u64;
+            avance(hecho, total);
+        }
+    }
+    out
+}
+
 fn buscar(h: &[u8], a: &[u8]) -> Option<usize> {
     if a.is_empty() || h.len() < a.len() {
         return None;
@@ -242,7 +280,6 @@ fn zonas_de_nombres(m: &dyn Memory, todas: &[ReadRegion]) -> (Vec<ReadRegion>, b
 /// Devuelve también los de propiedades automáticas (`<Nombre>k__BackingField`).
 pub fn buscar_campos(m: &dyn Memory, nombres: &[String], mut avance: impl FnMut(&str, u64, u64)) -> Vec<Campo> {
     let todas = m.readable_regions();
-    let heap: Vec<ReadRegion> = todas.iter().copied().filter(|z| z.private_rw).collect();
     let mut variantes: Vec<String> = Vec::new();
     for n in nombres {
         variantes.push(n.clone());
@@ -251,6 +288,21 @@ pub fn buscar_campos(m: &dyn Memory, nombres: &[String], mut avance: impl FnMut(
     avance("Buscando nombres", 0, 1);
     let (zonas, es_il2cpp) = zonas_de_nombres(m, &todas);
     let textos = buscar_textos(m, &zonas, &variantes);
+    campos_con(m, &todas, textos, es_il2cpp, avance)
+}
+
+/// Busca en el juego todos los campos cuyo nombre acepte `quiere` (recibe el nombre limpio,
+/// sin `<…>k__BackingField`). Así salen «currentPlayerGold» o «vidaActual» sin saberlos de antemano.
+pub fn buscar_campos_por(m: &dyn Memory, quiere: &dyn Fn(&str) -> bool, mut avance: impl FnMut(&str, u64, u64)) -> Vec<Campo> {
+    let todas = m.readable_regions();
+    let (zonas, es_il2cpp) = zonas_de_nombres(m, &todas);
+    let textos = buscar_textos_por(m, &zonas, quiere, |h, t| avance("Leyendo los nombres", h, t));
+    campos_con(m, &todas, textos, es_il2cpp, avance)
+}
+
+/// Paso común: de los textos encontrados a las fichas de campo que apuntan a ellos.
+fn campos_con(m: &dyn Memory, todas: &[ReadRegion], textos: HashMap<u64, String>, es_il2cpp: bool, mut avance: impl FnMut(&str, u64, u64)) -> Vec<Campo> {
+    let heap: Vec<ReadRegion> = todas.iter().copied().filter(|z| z.private_rw).collect();
     let buscados: HashSet<u64> = textos.keys().copied().collect();
     let mut candidatos = Vec::new();
     barrer_punteros(m, &heap, &buscados, |dir, _| candidatos.push(dir), |h, t| avance("Buscando campos", h, t));
@@ -278,8 +330,11 @@ pub fn buscar_campos(m: &dyn Memory, nombres: &[String], mut avance: impl FnMut(
     out
 }
 
+fn limpio(n: &str) -> &str {
+    n.strip_prefix('<').and_then(|x| x.strip_suffix(">k__BackingField")).unwrap_or(n)
+}
 fn limpiar(n: &str) -> String {
-    n.strip_prefix('<').and_then(|x| x.strip_suffix(">k__BackingField")).unwrap_or(n).to_string()
+    limpio(n).to_string()
 }
 
 fn tipo_de(m: &dyn Memory, tipo_ptr: u64) -> Option<(TipoCampo, bool)> {
@@ -409,24 +464,12 @@ pub fn poner_campo(m: &dyn Memory, obj: u64, c: &Campo, v: f64) -> bool {
     }
 }
 
-/// Nombres de campo que suelen ser trucos útiles en juegos Unity (se buscan tal cual
-/// y con los prefijos típicos `m_` y `_`).
-pub const NOMBRES_COMUNES: &[&str] = &[
-    "money", "Money", "gold", "Gold", "coins", "Coins", "coin", "Coin", "cash", "Cash", "currency", "Currency",
-    "health", "Health", "hp", "HP", "currentHealth", "CurrentHealth", "maxHealth", "MaxHealth",
-    "experience", "Experience", "exp", "Exp", "xp", "XP", "level", "Level",
-    "stamina", "Stamina", "mana", "Mana", "energy", "Energy", "ammo", "Ammo",
-    "skillPoints", "SkillPoints", "points", "Points", "gems", "Gems", "lives", "Lives",
-];
-
-pub fn nombres_comunes() -> Vec<String> {
-    let mut v = Vec::new();
-    for n in NOMBRES_COMUNES {
-        v.push(n.to_string());
-        v.push(format!("m_{n}"));
-        v.push(format!("_{n}"));
-    }
-    v
+/// Clases del propio Unity o de sus complementos: tienen «speed», «power»… pero no son del juego.
+pub fn es_del_motor(espacio: &str) -> bool {
+    const AJENOS: &[&str] = &[
+        "UnityEngine", "UnityEditor", "Unity.", "System", "Mono", "Microsoft", "TMPro", "Cinemachine", "DG.", "Rewired", "FMOD", "Steamworks", "Newtonsoft", "Spine",
+    ];
+    AJENOS.iter().any(|a| espacio.starts_with(a))
 }
 
 #[cfg(test)]
@@ -540,6 +583,11 @@ mod pruebas {
         assert!(campos.iter().all(|c| c.clase == clase && c.clase_nombre == "Character" && c.motor == Motor::Il2cpp));
         let exp = campos.iter().find(|c| c.nombre == "experience").unwrap();
         assert_eq!((exp.offset, exp.tipo), (0x88, TipoCampo::F32));
+        // Por parecido: salen los mismos sin dar el nombre exacto.
+        let por = buscar_campos_por(&m, &|n| super::super::paquetes::categoria(n).is_some(), |_, _, _| {});
+        let mut n: Vec<&str> = por.iter().map(|c| c.nombre.as_str()).collect();
+        n.sort_unstable();
+        assert_eq!(n, ["experience", "money", "moneyMultiplier"]);
 
         let objs = buscar_objetos(&m, &[(clase, Motor::Il2cpp)], 50, |_, _| {});
         let l = &objs[&clase];
@@ -580,6 +628,7 @@ mod pruebas {
 
         let campos = buscar_campos(&m, &["Gold".into()], |_, _, _| {});
         assert_eq!(campos.len(), 1, "{campos:?}");
+        assert_eq!(buscar_campos_por(&m, &|n| n == "Gold", |_, _, _| {}).len(), 1);
         let c = &campos[0];
         assert_eq!((c.motor, c.clase_nombre.as_str(), c.espacio.as_str(), c.nombre.as_str(), c.offset), (Motor::Mono, "Player", "Game", "Gold", 0x2C));
         let objs = buscar_objetos(&m, &[(clase, Motor::Mono)], 10, |_, _| {});

@@ -20,6 +20,11 @@
     "allow-menu-flotante",
     "allow-unity-explorar",
     "allow-mem-motor",
+    "allow-mem-carpeta",
+    "allow-cheats-listar",
+    "allow-cheats-ficha",
+    "allow-cheats-ficha-guardar",
+    "allow-cheats-deshacer",
     "allow-mem-guiada-buscar",
     "allow-mem-guiada-filtrar",
     "allow-mem-guiada-poner"

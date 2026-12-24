@@ -630,19 +630,28 @@ pub async fn unity_explorar(app: AppHandle, nombres: Option<Vec<String>>, clase:
         let app2 = app.clone();
         tauri::async_runtime::spawn_blocking(move || {
             let m = proc.as_ref() as &dyn Memory;
-            let mut buscar: Vec<String> = nombres.filter(|n| !n.is_empty()).unwrap_or_else(unity::nombres_comunes);
-            let pedidos_nombres = buscar.clone();
+            // Sin nombres: REX busca por parecido (dinero, vida, ataque… en varios idiomas).
+            let pedidos_nombres = nombres.filter(|n| !n.is_empty());
+            let mut buscar: Vec<String> = pedidos_nombres.clone().unwrap_or_default();
             buscar.extend(ETIQUETAS.iter().chain(ETIQUETAS_PUNTERO).map(|s| s.to_string()));
             let mut ultimo = 0u64;
             let mut av = |paso: &str, h: u64, t: u64| {
-                if h.saturating_sub(ultimo) > t / 40 || h == t {
+                if h < ultimo || h - ultimo > t / 40 || h == t {
                     ultimo = h;
                     let _ = app2.emit("unity-avance", AvanceUnity { paso: paso.into(), hechos: h, total: t });
                 }
             };
-            let todos: Vec<unity::Campo> = unity::buscar_campos(m, &buscar, &mut av).into_iter().filter(|c| !c.estatico).collect();
+            let comun = |n: &str| paquetes::categoria(n).is_some();
+            let hallados = match &pedidos_nombres {
+                Some(_) => unity::buscar_campos(m, &buscar, &mut av),
+                None => unity::buscar_campos_por(m, &|n| comun(n) || buscar.iter().any(|b| b == n), &mut av),
+            };
+            let todos: Vec<unity::Campo> = hallados.into_iter().filter(|c| !c.estatico).collect();
             // Solo los datos pedidos (no los que sirven para poner nombre) deciden qué clases mostrar.
-            let pedidos = |c: &unity::Campo| pedidos_nombres.contains(&c.nombre);
+            let pedidos = |c: &unity::Campo| match &pedidos_nombres {
+                Some(p) => p.contains(&c.nombre),
+                None => comun(&c.nombre) && !unity::es_del_motor(&c.espacio),
+            };
             let campos: Vec<unity::Campo> = todos
                 .iter()
                 .filter(|c| pedidos(c) && c.tipo.numerico() && clase.as_deref().is_none_or(|k| c.clase_nombre == k))
@@ -655,7 +664,9 @@ pub async fn unity_explorar(app: AppHandle, nombres: Option<Vec<String>>, clase:
             let mut clases: Vec<(u64, unity::Motor)> = campos.iter().map(|c| (c.clase, c.motor)).collect();
             clases.sort_by_key(|c| c.0);
             clases.dedup_by_key(|c| c.0);
-            let objs = unity::buscar_objetos(m, &clases, 300, |h, t| av("Buscando objetos", h, t));
+            // Con muchas clases, menos objetos de cada una: si no, tardaría minutos.
+            let max = if clases.len() > 150 { 60 } else { 300 };
+            let objs = unity::buscar_objetos(m, &clases, max, |h, t| av("Buscando objetos", h, t));
             let mut valores = Vec::new();
             for (k, lista) in &objs {
                 let de_clase: Vec<&unity::Campo> = campos.iter().filter(|c| c.clase == *k).collect();
@@ -691,10 +702,17 @@ pub async fn unity_explorar(app: AppHandle, nombres: Option<Vec<String>>, clase:
                 !["player", "hero", "main", "jugador", "protag"].iter().any(|k| t.contains(k))
             };
             valores.sort_by(|a, b| {
-                (a.sencillo.is_empty(), &a.sencillo, jugador(a), &a.clase, &a.etiqueta, &a.objeto, &a.campo)
-                    .cmp(&(b.sencillo.is_empty(), &b.sencillo, jugador(b), &b.clase, &b.etiqueta, &b.objeto, &b.campo))
+                let grupo = |v: &ValorUnity| paquetes::orden(v.sencillo.split(' ').next().unwrap_or(""));
+                (grupo(a), paquetes::es_ruido(&a.campo), jugador(a), &a.clase, &a.etiqueta, &a.objeto, &a.campo)
+                    .cmp(&(grupo(b), paquetes::es_ruido(&b.campo), jugador(b), &b.clase, &b.etiqueta, &b.objeto, &b.campo))
             });
-            valores.truncate(2000);
+            // Tope por grupo: que un dato repetido en mil enemigos no deje fuera a los demás.
+            let mut cuantos: std::collections::HashMap<String, usize> = Default::default();
+            valores.retain(|v| {
+                let n = cuantos.entry(v.sencillo.split(' ').next().unwrap_or("").to_string()).or_default();
+                *n += 1;
+                *n <= 250
+            });
             Ok(ResultadoUnity { motor, campos: campos.len(), objetos: objs.values().map(|v| v.len()).sum(), valores })
         })
         .await
@@ -758,16 +776,26 @@ fn godot_embebido(exe: &std::path::Path) -> bool {
     f.seek(SeekFrom::End(-4)).is_ok() && f.read_exact(&mut fin).is_ok() && &fin == b"GDPC"
 }
 
+/// El .exe del juego conectado.
+fn exe_conectado(estado: &EstadoMemoria) -> Option<std::path::PathBuf> {
+    use sysinfo::{Pid, ProcessesToUpdate, System};
+    let pid = estado.sesion.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|s| s.pid)?;
+    let mut s = System::new().ok()?;
+    s.refresh_processes(ProcessesToUpdate::Some(&[Pid::from_u32(pid)]), true);
+    s.process(Pid::from_u32(pid)).and_then(|p| p.exe()).map(|e| e.to_path_buf())
+}
+
+/// Carpeta del juego conectado, para abrir sus partidas sin salir del juego.
+#[tauri::command]
+pub async fn mem_carpeta(estado: tauri::State<'_, EstadoMemoria>) -> Result<String, String> {
+    let exe = exe_conectado(&estado).ok_or("Primero elige el juego en «⚡ En vivo» y pulsa Conectar.")?;
+    tauri::async_runtime::spawn_blocking(move || crate::cheats::carpeta_de_exe(&exe).display().to_string()).await.map_err(|e| e.to_string())
+}
+
 /// Qué motor usa el juego conectado y qué cheats trae REX para ese motor.
 #[tauri::command]
 pub async fn mem_motor(estado: tauri::State<'_, EstadoMemoria>) -> Result<MotorInfo, String> {
-    use sysinfo::{Pid, ProcessesToUpdate, System};
-    let pid = estado.sesion.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map_or(0, |s| s.pid);
-    let mut exe = None;
-    if let Ok(mut s) = System::new() {
-        s.refresh_processes(ProcessesToUpdate::Some(&[Pid::from_u32(pid)]), true);
-        exe = s.process(Pid::from_u32(pid)).and_then(|p| p.exe()).map(|e| e.to_path_buf());
-    }
+    let exe = exe_conectado(&estado);
     let (motor, certeza, otros, anti) = match exe {
         Some(e) => tauri::async_runtime::spawn_blocking(move || motor_de_exe(&e)).await.map_err(|e| e.to_string())?,
         None => ("Desconocido".into(), String::new(), vec![], vec![]),
