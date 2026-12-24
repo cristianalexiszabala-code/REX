@@ -44,6 +44,9 @@ jobs:
             rex-consola
             rex-fondo
             rex-parche
+      - name: Quitar restos de sherpa-onnx de la caché (llega sin sus librerías y no compila)
+        shell: bash
+        run: rm -rf src-tauri/target/sherpa-onnx-prebuilt src-tauri/target/*/{build,.fingerprint}/sherpa-onnx-sys-*
       - run: npm ci
       # Igual que el REX de siempre, pero su ventana se deja manejar por la prueba (puerto 9333).
       - name: Compilar REX
