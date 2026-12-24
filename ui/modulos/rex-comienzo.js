@@ -1,7 +1,7 @@
 // REX · Copyright (C) 2026 CAZU · Licencia GPL-3.0-or-later (ver LICENSE).
 // Comienzo de 3 pasos para quien abre REX por primera vez: idioma y nombre, buscar juegos y qué quiere hacer.
 // rex-perfiles.js llama a mostrar() cuando no hay ningún perfil; integracion.js llama a llevar() cuando REX ya abrió.
-/* global JUEGOS, cargarBiblioteca, tapa, elegirCarpeta, invoke, traducirJuego, cheatsJuego */
+/* global JUEGOS, cargarBiblioteca, tapa, iniciales, elegirCarpeta, invoke, traducirJuego, cheatsJuego */
 (function (root) {
   "use strict";
   const $ = s => document.querySelector(s);
@@ -18,7 +18,7 @@
 .rx3p-otros{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}.rx3p-otros>*{flex:1 1 200px}
 .rx3p-estado{min-height:1.5em;margin:14px 0 0;font-size:14px}.rx3p-estado.mal{color:#ffb3b3}
 .rx3p-tapas{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:10px}
-.rx3p-tapas i{aspect-ratio:3/4;border-radius:10px;background-size:cover;background-position:center}
+.rx3p-tapas i{display:grid;place-items:center;font-style:normal;font-weight:700;font-size:20px;aspect-ratio:3/4;border-radius:10px;background-size:cover;background-position:center}
 .rx3p-copias{display:flex;gap:12px;align-items:flex-start;margin-top:18px;cursor:pointer}
 .rx3p-copias input{width:20px;height:20px;margin:2px 0 0;accent-color:#8b5cf6;flex:none}
 .rx3p-copias small{display:block;opacity:.65;font-size:13px}
@@ -27,7 +27,7 @@
 .rx3p .rxp-btn:disabled,.rx3p .rxp-btn2:disabled{opacity:.4;cursor:default}
 .rx3p-pie{justify-content:space-between;flex-direction:row-reverse;margin-top:24px}` }));
 
-  /** h, capa y cerrar son las piezas de rex-perfiles.js; `perfil` llega con país y fondo puestos. */
+  /** h, capa y cerrar son las piezas de rex-perfiles.js; `perfil` llega con el fondo puesto; el país lo pone rex-perfiles.js al terminar. */
   function mostrar({ h, capa, cerrar, perfil }) {
     return new Promise(resolve => {
       const c = capa(), card = h("div", { class: "rxp-vidrio rxp-card rxq rx3p", role: "dialog", "aria-modal": "true", "aria-label": "Comienzo de REX" });
@@ -65,7 +65,7 @@
         const ayuda = () => { inp.placeholder = RI ? RI.t("Tu nombre o apodo") : "Tu nombre o apodo"; };
         ayuda();
         inp.addEventListener("input", () => { perfil.nombre = inp.value; sig.disabled = !inp.value.trim(); });
-        inp.addEventListener("keydown", e => { if (e.key === "Enter" && inp.value.trim()) ir(1); });
+        inp.addEventListener("keydown", e => { if (e.key === "Enter" && inp.value.trim()) { e.preventDefault(); ir(1); } }); // sin esto, el mismo Enter pulsa «Buscar en Steam…»
         const chips = (RI?.IDIOMAS || []).map(([id, n]) => h("button", { class: "rxp-chip", "data-l": id, "data-no-traducir": "", lang: id, "aria-pressed": String(id === RI.actual), onclick: () => {
           RI.poner(id, true); chips.forEach(x => x.setAttribute("aria-pressed", String(x.dataset.l === id))); setTimeout(ayuda, 50);
         } }, n));
@@ -110,7 +110,7 @@
             boton("rxp-btn2", "Agregar un solo juego", () => carpeta("Elige la carpeta del juego", "biblioteca_agregar"))),
           h("p", { class: "rx3p-estado" + (mal ? " mal" : ""), role: "status" }, nota),
           n ? h("div", null, h("span", null, "Juegos que tienes:"), " ", h("b", { "data-no-traducir": "" }, String(n))) : null,
-          n ? h("div", { class: "rx3p-tapas", "aria-hidden": "true" }, JUEGOS.slice(0, 6).map(j => h("i", { style: tapa(j) + ";background-size:cover;background-position:center", title: j.nombre, "data-no-traducir": "" }))) : null,
+          n ? h("div", { class: "rx3p-tapas", "aria-hidden": "true" }, JUEGOS.slice(0, 6).map(j => h("i", { style: tapa(j) + ";background-size:cover;background-position:center", title: j.nombre, "data-no-traducir": "" }, j.portada ? "" : iniciales(j.nombre)))) : null,
           h("label", { class: "rx3p-copias" }, casilla, h("span", null, h("span", null, "Guardar copias de mis partidas por si borro un juego sin querer"),
             h("small", null, "Se quedan en este PC. Se cambia en Ajustes."))),
           pie(sig, 0)];

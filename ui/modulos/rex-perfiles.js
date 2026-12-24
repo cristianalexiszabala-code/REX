@@ -91,6 +91,11 @@ function paisPorIdioma() {
   const l = (navigator.languages || [navigator.language || '']).find(x => /^es-/i.test(x));
   const c = l ? l.split('-')[1].toUpperCase() : ''; return PAISES[c] ? c : 'CO';
 }
+// Sin preguntar no se adivina: solo si el equipo dice de qué país es su español y REX se usa en español.
+function ponerPais(p) {
+  const hay = (navigator.languages || [navigator.language || '']).some(x => /^es-/i.test(x) && PAISES[x.split('-')[1].toUpperCase()]);
+  if (hay && (root.RexIdioma?.actual || 'es') === 'es') p.pais = paisPorIdioma(); else { p.pais = 'XX'; p.prefs.modismos = false; }
+}
 
 /* ---------- almacenamiento local (Tauri store o localStorage) ---------- */
 async function crearAlmacen() {
@@ -421,7 +426,7 @@ async function iniciar(op) {
       let paso = 0;
       const PREG = root.RexPreguntas?.PASOS || [], elegido = root.RexPreguntas?.inicial(); // mascota, 2D o pixel art y gustos: rex-preguntas.js
       const p = perfilNuevo('');
-      p.prefs.fondo = o.fondoInicial; p.pais = paisPorIdioma(); // país, fondo y voz se cambian en el centro de cuentas
+      p.prefs.fondo = o.fondoInicial; ponerPais(p); // país, fondo y voz se cambian en el centro de cuentas
       const card = h('div', { class: 'rxp-vidrio rxp-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Crear perfil' });
       c.append(card);
       async function seguir() {
@@ -580,8 +585,9 @@ async function iniciar(op) {
   async function flujo(forzarSelector) {
     if (!datos.perfiles.length) {
       if (!root.RexComienzo) return entrar(await bienvenidaNueva(false), true);
-      const p = perfilNuevo('', { saludo: 'n', pais: paisPorIdioma() }); p.prefs.fondo = o.fondoInicial;
+      const p = perfilNuevo('', { saludo: 'n' }); p.prefs.fondo = o.fondoInicial;
       await RexComienzo.mostrar({ h, capa, cerrar, perfil: p }); // no se guarda nada hasta «Empezar»
+      ponerPais(p);
       datos.perfiles.push(p); datos.ultimo = p.id; await guardar();
       return entrar(p, true);
     }
