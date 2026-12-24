@@ -182,7 +182,7 @@
     const clave = foco && (foco.si != null ? `[data-si="${foco.si}"]` : foco.b ? `[data-b="${foco.b}"]` : null);
     if (!s) {
       caja.innerHTML = `<div class="prep-cab"><div><h2>${esc(tr("Preparar este juego"))}</h2><p class="ayuda">${esc(tr("REX lo mira y te propone copia de tu partida, trucos, rendimiento y traducción. No cambia nada hasta que aceptes."))}</p></div>
-        <button class="boton" data-b="mirar">${esc(tr("Preparar este juego"))}</button></div>`;
+        <button class="boton sec" data-b="mirar">${esc(tr("Preparar este juego"))}</button></div>`;
     } else {
       const n = s.filas.filter(f => f.si).length, propone = s.filas.some(f => f.r?.estado === "propone");
       const mal = s.filas.some(f => f.hecho === "mal"), sigue = s.filas.some(f => f.hecho === "sigue");
