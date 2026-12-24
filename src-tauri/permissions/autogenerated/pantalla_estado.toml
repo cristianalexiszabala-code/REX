@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pantalla-estado"
+description = "Enables the pantalla_estado command without any pre-configured scope."
+commands.allow = ["pantalla_estado"]
+
+[[permission]]
+identifier = "deny-pantalla-estado"
+description = "Denies the pantalla_estado command without any pre-configured scope."
+commands.deny = ["pantalla_estado"]

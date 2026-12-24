@@ -65,6 +65,8 @@ tauri-plugin-store = "2"
 sherpa-onnx = "=1.13.8"
 # Monitor de CPU, RAM, GPU y temperaturas (sysinfo MIT + contadores PDH de Windows)
 rex-monitor = { path = "../rex-monitor" }
+# Traducir lo que sale en pantalla (captura, lector y carteles de Windows).
+rex-pantalla = { path = "../rex-pantalla" }
 sysinfo = "0.40"
 # Parches de traducción para compartir (el mismo código que lleva el .exe genérico).
 rex-parche-nucleo = { path = "../rex-parche/nucleo" }

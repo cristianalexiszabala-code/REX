@@ -31,6 +31,7 @@ mod fondo_escritorio;
 mod monitor;
 mod motores;
 mod optimizar;
+mod pantalla;
 mod potencia;
 mod foco;
 mod modo_juego;
@@ -366,6 +367,10 @@ pub fn run() {
             apk_pc::apk_pc_cable,
             descargas::descarga_cancelar,
             descargas::descargas_en_curso,
+            pantalla::pantalla_estado,
+            pantalla::pantalla_encender,
+            pantalla::pantalla_apagar,
+            pantalla::pantalla_instalar_idioma,
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo iniciar REX")
