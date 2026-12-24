@@ -54,6 +54,7 @@
         ...fila(e, "ui.modo", "¿Cómo es tu computador?", [["bonito", "Potente: con todos los efectos"], ["equilibrado", "Normal"], ["liviano", "Lento: que vaya liviano"]], redibuja),
         ...fila(e, "_tema", "Diseño", [["neon", "Neón"], ["pop", "Pop"], ["suave", "Suave"]], redibuja),
         ...fila(e, "tr.idioma", "Traducir mis juegos al", [["es", "Español"], ["en", "Inglés"], ["pt", "Portugués"]], redibuja),
+        ...fila(e, "fie.pais", "¿Las fiestas de qué país celebramos?", [["perfil", "El de mi perfil"], ["mundo", "Solo mundiales"], ...(root.RexFiestas?.PAISES || [])], redibuja),
         n("div", { class: "rxq-sws" }, interruptor(e, "son.activos", "Sonidos de REX"), interruptor(e, "av.inicioWindows", "Abrir REX al encender el PC")),
       ],
     },
@@ -62,7 +63,7 @@
   /** Punto de partida: lo que el perfil tiene hoy, o lo de fábrica. */
   function inicial(v) {
     const D = root.RexAjustes?.DEF || {}, e = {};
-    for (const k of ["masc.personaje", "masc.estilo", "masc.activa", "ui.modo", "tr.idioma", "son.activos", "av.inicioWindows"]) e[k] = v?.[k] ?? D[k];
+    for (const k of ["masc.personaje", "masc.estilo", "masc.activa", "ui.modo", "tr.idioma", "son.activos", "av.inicioWindows", "fie.pais"]) e[k] = v?.[k] ?? D[k];
     e["ui.modo"] = (v && root.RexAjustes?.modoDe(v)) || (v ? "" : "equilibrado"); // "" = lo tiene a su manera
     e._tema = document.body.dataset.theme || "neon"; return e;
   }

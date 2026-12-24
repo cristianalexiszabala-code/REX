@@ -46,6 +46,14 @@
   pon("gorro", "epico", "g.aureola:Aureola", caja);
   pon("gorro", "epico", "g.limo:Baba real,g.bug:Antenas,g.lag:Caracola,g.mimico:Tapa de cofre,g.calabaza:Calabaza,g.ojo:Tercer ojo", { jefe: true });
 
+  // Regalos de las fiestas (rex-fiestas.js): sin «caja», así no salen de las cajas ni cuentan para los logros.
+  const fiesta = (id, gorro, mueble, donde) => { pon("gorro", "epico", gorro, { fiesta: id }); if (mueble) pon(donde, "epico", mueble, { fiesta: id }); };
+  fiesta("anio", "g.gala:Gala de Año Nuevo", "relojnoche:Reloj de medianoche", "pared");
+  fiesta("velitas", "g.vela:Velita", "farolito:Farol de velitas", "piso");
+  fiesta("barranquilla", "g.marimonda:Marimonda", "mascara:Máscara de Carnaval", "pared");
+  fiesta("indep-co", "g.vueltiao:Sombrero vueltiao", "bandera-co:Bandera de Colombia", "pared");
+  fiesta("amor-co", "g.corazones:Diadema de corazones");
+
   // Color especial para tu mascota: [nombre, oscuro, medio, claro]. Sale de los huevos.
   const BRILLOS = {
     oro: ["Oro", "#8a5a12", "#f2b632", "#fff2b0"], hielo: ["Hielo", "#3f7fb8", "#9fdcff", "#f4fdff"], neon: ["Neón", "#5b1fd6", "#ff3fc4", "#8dfff0"],
@@ -80,7 +88,7 @@
   function cambio() { clearTimeout(tGuardar); tGuardar = setTimeout(() => con?.guardar(), 400); oyentes.forEach(f => f()); }
   root.addEventListener?.("pagehide", () => { if (tGuardar) con?.guardar(); }); // cerrar REX justo después de ganar algo no lo pierde
   const VACIO = () => ({ h: 0, cajas: { comun: 0, rara: 0, epica: 0 }, abiertas: 0, sinEpico: 0, tengo: {}, carino: {}, casa: {}, act: {}, dia: null, racha: { n: 0, mejor: 0, ult: "", com: "", pagada: 0 },
-    huevo: { min: 0, n: 0 }, jefe: null, reto: null, cromos: {}, titulo: "", gorro: "", miGorro: null, pintura: {}, brillos: {}, cobrados: {} });
+    huevo: { min: 0, n: 0 }, jefe: null, reto: null, cromos: {}, titulo: "", gorro: "", miGorro: null, pintura: {}, brillos: {}, cobrados: {}, fiestas: {} });
   /** Estado del perfil activo, con el día, la semana y el mes al corriente. */
   function estado() {
     const p = perfil(); if (!p) return null;
