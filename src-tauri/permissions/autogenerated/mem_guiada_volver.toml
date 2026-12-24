@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mem-guiada-volver"
+description = "Enables the mem_guiada_volver command without any pre-configured scope."
+commands.allow = ["mem_guiada_volver"]
+
+[[permission]]
+identifier = "deny-mem-guiada-volver"
+description = "Denies the mem_guiada_volver command without any pre-configured scope."
+commands.deny = ["mem_guiada_volver"]

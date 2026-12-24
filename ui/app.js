@@ -923,9 +923,9 @@ chUnaVez("#fiGuardar", async () => {
   if (window.RexAjustes?.v?.["ch.confirmar"] !== false && !await confirm(`¿Guardar ${p.length} cambio(s) en la partida?\n\nREX hará una copia y podrás deshacerlo.`)) return;
   if (!await RexDialogo.juegoCerrado(chCarpeta, AB_PARTIDA)) return;
   try {
-    const r = await invoke("cheats_ficha_guardar", { carpeta: chCarpeta, archivo: chArchivo, cambios: Object.fromEntries(p.map(x => [x[3], x[2]])) });
+    const r = await invoke("cheats_ficha_guardar", { carpeta: chCarpeta, archivo: chArchivo, cambios: Object.fromEntries(p.map(x => [x[3], x[2]])), vistos: Object.fromEntries(p.map(x => [x[3], x[1]])) });
     aviso(`💾 Guardado: ${r.cambios.length} cambio(s). Copia: ${r.copia}`); if (r.aviso) aviso("⚠ " + r.aviso, "var(--warn, #f5b14c)"); window.REX_EVENTO?.("cheat-guardado", r); fiEd = fiOrig = null; await cargarPartidas(chArchivo);
-  } catch (e) { aviso(String(e), "var(--bad)"); }
+  } catch (e) { aviso(String(e), "var(--bad)"); if (/volvió a guardar/.test(e)) await abrirFicha(chArchivo, chTurno); }
 });
 /* Misiones (Price for Freedom): hechas, en curso y qué falta para empezar las demás. Solo lee la partida. */
 let misInforme = null, misFiltro = "llevo", misInternas = false;

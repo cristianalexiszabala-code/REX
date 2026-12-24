@@ -34,7 +34,8 @@ function pintar(r) {
   $("#resultados").querySelectorAll(".res").forEach(f => f.querySelectorAll("button").forEach(b => b.onclick = async () => {
     const v = +f.querySelector("input").value;
     try {
-      msg(await invoke("mem_poner", { dir: f.dataset.d, valorNuevo: v, tipoValor: tipo, congelar: b.dataset.a === "congelar" }), "ok");
+      const t = await invoke("mem_poner", { dir: f.dataset.d, valorNuevo: v, tipoValor: tipo, congelar: b.dataset.a === "congelar" });
+      msg(t, /devolvió/.test(t) ? "mal" : "ok");
       const nombre = $("#nombreTruco").value.trim(); $("#nombreTruco").value = "";
       if (nombre) { guardados.push({ nombre, tipo, valor: v, congelar: b.dataset.a === "congelar" }); await invoke("mem_trucos_guardar", { juego, trucos: guardados }); pintarGuardados(); }
     } catch (e) { msg(String(e), "mal"); }
@@ -86,7 +87,7 @@ T.event.listen("mem-cerrado", () => {
   $("#cMsg").textContent = "El juego se cerró."; $("#cMsg").className = "msg mal";
   // Lo encontrado ya no vale: al abrirlo otra vez los datos están en otro sitio de la memoria.
   juego = uAuto = ""; uValores = []; uGrupos(); $("#uLista").innerHTML = $("#resultados").innerHTML = "";
-  gPaso = 0; gRes = null; gMostrar(); procesos(); estado();
+  gPaso = 0; gRes = null; gBarra = false; gMostrar(); procesos(); estado();
 });
 T.event.listen("mem-soltado", e => {
   msg(`Dejé de congelar ${(e.payload || []).length} valor(es): el juego movió ese dato en memoria. Búscalo otra vez.`, "mal");
@@ -123,7 +124,7 @@ function uPintar() {
     const inp = r.querySelector("input"), a = b.dataset.a;
     if (a === "max") inp.value = Math.max(+r.dataset.m, +inp.value);
     if (a === "atras") inp.value = r.dataset.o;
-    try { uMsg(r.dataset.n + ": " + await invoke("mem_poner", { dir: r.dataset.d, valorNuevo: +inp.value, tipoValor: r.dataset.t, congelar: a === "congelar" }), "ok"); }
+    try { const t = await invoke("mem_poner", { dir: r.dataset.d, valorNuevo: +inp.value, tipoValor: r.dataset.t, congelar: a === "congelar" }); uMsg(r.dataset.n + ": " + t, /devolvió/.test(t) ? "mal" : "ok"); }
     catch (e) { uMsg(String(e), "mal"); }
   }));
 }
@@ -154,12 +155,14 @@ const PISTAS = {
   Experiencia: ["la experiencia", "Gana un combate o completa algo"],
   Otro: ["ese número", "Haz algo en el juego para que cambie"],
 };
-let gQue = "", gPaso = 0, gRes = null, gPendiente = "";
+let gQue = "", gPaso = 0, gRes = null, gPendiente = "", gBarra = false;
 function gMsg(t, tipo) { const m = $("#gMsg"); m.textContent = t; m.className = "msg " + (tipo || ""); }
 function gMostrar() {
   const [que, como] = PISTAS[gQue] || PISTAS.Otro;
-  $("#gFila").hidden = !gQue; $("#gListo").hidden = true;
+  $("#gFila").hidden = !gQue || gBarra; $("#gListo").hidden = true;
   $("#gSinNum").hidden = gPaso === 0;
+  $("#gBarraBtn").hidden = !gQue || gPaso !== 0;
+  $("#gAtras").hidden = !gRes?.hay_atras;
   if (!gQue) { $("#gPaso").innerHTML = "¿Qué quieres cambiar? Toca una opción."; return; }
   if (gPaso === 0) {
     $("#gPaso").innerHTML = `<b>Paso 1.</b> Mira en el juego ${esc(que)} y escribe el número exacto que ves.`;
@@ -170,39 +173,59 @@ function gMostrar() {
     return;
   }
   const n = gRes.total;
-  if (n > 12) {
-    $("#gPaso").innerHTML = `<b>Paso ${gPaso + 1}.</b> ${esc(como)} para que el número cambie. Luego escribe el número nuevo que ves.<br><small class="ayuda">Quedan ${n.toLocaleString("es")} posibles. Cada vez que repites quedan menos.</small>`;
-    $("#gSeguir").textContent = "Seguir"; $("#gNum").value = ""; $("#gNum").focus();
+  if (n > 12 || gRes.sin_numero) {
+    $("#gPaso").innerHTML = `<b>Paso ${gPaso + 1}.</b> ${esc(como)} para que ${gBarra ? "la barra cambie. Luego pulsa «Subió», «Bajó» o «No cambió»." : "el número cambie. Luego escribe el número nuevo que ves."}<br><small class="ayuda">Quedan ${n.toLocaleString("es")} posibles. Cada vez que repites quedan menos.</small>`;
+    $("#gSeguir").textContent = "Seguir"; $("#gNum").value = ""; if (!gBarra) $("#gNum").focus();
   } else gListo();
 }
 function gListo() {
   const r = gRes;
   $("#gPaso").innerHTML = ""; $("#gFila").hidden = true; $("#gSinNum").hidden = true; $("#gListo").hidden = false;
-  $("#gDetalle").textContent = (r.total === 1 ? "Es una sola dirección" : `Quedan ${r.total} copias; REX cambia todas a la vez (el juego suele guardar el número en más de un sitio)`) + (r.forma ? `. Forma: ${r.forma}.` : ".");
+  // Con una barra el número no se ve en el juego: se enseña lo que hay en memoria.
+  const vale = gBarra && r.pistas.length ? ` Ahora vale ${[...new Set(r.pistas.map(p => +p.numero.toFixed(3)))].join(", ")}.` : "";
+  $("#gDetalle").textContent = (r.total === 1 ? "Es una sola dirección" : `Quedan ${r.total} copias; REX cambia todas a la vez (el juego suele guardar el número en más de un sitio)`) + (r.forma ? `. Forma: ${r.forma}.` : ".") + vale;
   $("#gNuevo").value = gPendiente; gPendiente = ""; $("#gNuevo").focus();
 }
-async function gBuscar(filtro) {
+/** Lo que responde cada paso del asistente. */
+function gPintar(r) {
+  if (r.total === 0) {
+    gMsg("No lo encontré. Revisa que el número sea exacto (sin puntos ni comas). Si es una barra sin número, pulsa «Es una barra».", "mal");
+    gPaso = 0; gRes = null;
+  } else {
+    gRes = r;
+    gMsg(r.aviso || (r.total > 12 || r.sin_numero ? "¡Bien! Sigue así." : ""), r.conservado ? "mal" : "ok");
+  }
+  gMostrar();
+}
+async function gPedir(cmd, args, espera) {
+  $("#gSeguir").disabled = $("#gBarraBtn").disabled = true;
+  if (espera) gMsg(espera);
+  try {
+    const r = await invoke(cmd, args);
+    if (cmd === "mem_guiada_atras") gPaso = Math.max(1, gPaso - (gRes?.conservado ? 0 : 1));
+    else if (cmd !== "mem_guiada_filtrar") gPaso = 1;
+    else if (!r.conservado) gPaso++;
+    gPintar(r);
+  } catch (e) { gMsg(String(e), "mal"); }
+  $("#gSeguir").disabled = $("#gBarraBtn").disabled = false; $("#gBarra").style.width = "0";
+}
+function gBuscar(filtro) {
   const v = $("#gNum").value;
   if (!filtro && v === "") return gMsg("Escribe el número que ves en el juego", "mal");
-  $("#gSeguir").disabled = true;
-  try {
-    if (gPaso === 0) { gMsg("Buscando… (unos segundos)"); gRes = await invoke("mem_guiada_buscar", { numero: +v, motor: gMotorNombre || null }); }
-    else gRes = await invoke("mem_guiada_filtrar", { filtro: filtro || "exacto", numero: filtro ? null : +v });
-    if (gRes.total === 0) {
-      gMsg("No lo encontré. Revisa que el número sea exacto (sin puntos ni comas). Si es una barra sin número, empieza otra vez y usa «Subió / Bajó».", "mal");
-      gPaso = 0;
-    } else { gPaso++; gMsg(gRes.total > 12 ? "¡Bien! Sigue así." : "", "ok"); }
-    gMostrar();
-  } catch (e) { gMsg(String(e), "mal"); }
-  $("#gSeguir").disabled = false; $("#gBarra").style.width = "0";
+  if (gPaso === 0) return gPedir("mem_guiada_buscar", { numero: +v, motor: gMotorNombre || null }, "Buscando… (unos segundos)");
+  return gPedir("mem_guiada_filtrar", { filtro: filtro || "exacto", numero: filtro ? null : +v });
 }
+function gReiniciar() { gPaso = 0; gRes = null; gBarra = false; gMsg(""); gMostrar(); }
 async function gPonerNum(congelar) {
   const v = $("#gNuevo").value; if (v === "") return gMsg("Escribe el número nuevo", "mal");
-  try { gMsg(await invoke("mem_guiada_poner", { dir: "", numero: +v, congelar }), "ok"); } catch (e) { gMsg(String(e), "mal"); }
+  try {
+    const t = await invoke("mem_guiada_poner", { dir: "", numero: +v, congelar });
+    gMsg(t, /devolvió/.test(t) ? "mal" : "ok"); $("#gVolver").hidden = false;
+  } catch (e) { gMsg(String(e), "mal"); }
 }
 $("#gQue").querySelectorAll("[data-q]").forEach(b => b.onclick = () => {
   $("#gQue").querySelectorAll(".chip").forEach(c => c.classList.toggle("activo", c === b));
-  gQue = b.dataset.q; gPaso = 0; gRes = null; gMsg(""); gMostrar();
+  gQue = b.dataset.q; gReiniciar();
 });
 $("#gSeguir").onclick = () => gBuscar(null);
 $("#gNum").addEventListener("keydown", e => { if (e.key === "Enter") gBuscar(null); });
@@ -210,7 +233,12 @@ $("#secFacil").querySelectorAll("[data-g]").forEach(b => b.onclick = () => gBusc
 $("#gPoner").onclick = () => gPonerNum(false);
 $("#gFijar").onclick = () => gPonerNum(true);
 $("#gNuevo").addEventListener("keydown", e => { if (e.key === "Enter") gPonerNum(false); });
-$("#gOtra").onclick = () => { gPaso = 0; gRes = null; gMsg(""); gMostrar(); };
+$("#gOtra").onclick = gReiniciar;
+$("#gBarraBtn").onclick = () => { gBarra = true; gMostrar(); gPedir("mem_guiada_sin_numero", { motor: gMotorNombre || null }, "Guardando cómo está la memoria ahora… (unos segundos)"); };
+$("#gAtras").onclick = () => gPedir("mem_guiada_atras");
+$("#gVolver").onclick = async () => {
+  try { gMsg(await invoke("mem_guiada_volver"), "ok"); $("#gVolver").hidden = true; } catch (e) { gMsg(String(e), "mal"); }
+};
 $("#gGuardar").onclick = async () => {
   const v = $("#gNuevo").value;
   guardados.push({ nombre: gQue === "Otro" ? "Mi número" : gQue, tipo: "auto", valor: v === "" ? 0 : +v, congelar: false });

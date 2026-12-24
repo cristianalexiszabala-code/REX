@@ -93,7 +93,7 @@
       <section id="pEditor" hidden>
         <div class="fila"><select id="pSeccion" style="flex:1"></select></div>
         <div class="ayuda" id="pExplica"></div>
-        <input id="pBusca" placeholder="Buscar por nombre…">
+        <input id="pBusca" placeholder="Buscar por nombre o por número…">
         <div class="lista alta" id="pLista"></div>
         <div class="fila"><button class="b p" id="pGuardar" disabled>Guardar cambios</button><button class="b" id="pDescartar" disabled>Descartar</button><button class="b" id="pDeshacer" title="Vuelve a poner la partida como estaba antes del último cambio">↺ Deshacer último</button></div>
         <button class="b" id="pRepetir" hidden>🔁 Repetir mis últimos cambios en esta partida</button>
@@ -142,14 +142,19 @@
       </div>
       <div class="fila" id="gSinNum" hidden>
         <span class="ayuda">¿No hay número exacto?</span>
-        <button class="b" data-g="subio">Subió</button><button class="b" data-g="bajo">Bajó</button><button class="b" data-g="igual">No cambió</button>
+        <button class="b" data-g="subio">Subió</button><button class="b" data-g="bajo">Bajó</button><button class="b" data-g="cambio">Cambió</button><button class="b" data-g="igual">No cambió</button>
+      </div>
+      <div class="fila">
+        <button class="b" id="gBarraBtn" hidden title="Para barras de vida o maná sin número">Es una barra, no veo el número</button>
+        <button class="b" id="gAtras" hidden title="Vuelve a como estaba antes del último paso">↶ Paso atrás</button>
       </div>
       <div class="barra"><i id="gBarra"></i></div>
       <div class="msg" id="gMsg"></div>
       <div id="gListo" hidden class="listo">
         <b>🎉 ¡Lo encontré!</b>
         <div class="fila"><input id="gNuevo" type="number" step="any" placeholder="Número nuevo, ej.: 99999">
-          <button class="b p" id="gPoner">Poner</button><button class="b" id="gFijar" title="Lo mantiene fijo aunque el juego lo cambie">❄ Fijar</button></div>
+          <button class="b p" id="gPoner">Poner</button><button class="b" id="gFijar" title="Lo mantiene fijo aunque el juego lo cambie">❄ Fijar</button>
+          <button class="b" id="gVolver" hidden title="Vuelve a poner lo que había antes de cambiarlo">↺ Como estaba</button></div>
         <div class="fila"><button class="b" id="gGuardar">⭐ Guardar como truco</button><button class="b" id="gOtra">↺ Buscar otra cosa</button></div>
         <div class="ayuda" id="gDetalle"></div>
       </div>

@@ -27,6 +27,9 @@
     "allow-cheats-deshacer",
     "allow-mem-guiada-buscar",
     "allow-mem-guiada-filtrar",
-    "allow-mem-guiada-poner"
+    "allow-mem-guiada-poner",
+    "allow-mem-guiada-sin-numero",
+    "allow-mem-guiada-atras",
+    "allow-mem-guiada-volver"
   ]
 }

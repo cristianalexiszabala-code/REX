@@ -188,12 +188,13 @@ async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String
         "mem_poner" => j({
             sesion_es_juego(&app)?;
             memoria::mem_poner(
-            app.state(),
+            app.clone(),
             a(&v, "dir")?,
             a(&v, "valorNuevo")?,
             a(&v, "tipoValor")?,
             a(&v, "congelar")?,
-        )?
+        )
+        .await?
         }),
         "mem_leer" => j({
             sesion_es_juego(&app)?;
@@ -226,6 +227,8 @@ async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String
             carpeta_de_juego(&app, &v)?,
             a(&v, "archivo")?,
             a(&v, "cambios")?,
+            // Los teléfonos con la versión anterior no lo mandan.
+            a(&v, "vistos").ok(),
         )
         .await?),
 
