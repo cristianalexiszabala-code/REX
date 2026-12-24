@@ -48,6 +48,7 @@
 - **Settings in modules:** everything in view, plus a new colors module.
 - **3-step start** and one main button for each game.
 - **Phone controller:** new D-pad, a button to close it, and you choose which buttons show and where.
+- **Important fix in RPG Maker MV:** some saves edited with REX could not be loaded by the game. They load now. If you have one like that, edit it again with REX and it's repaired.
 - **Fix:** some changes in Settings were not being saved.
 
 ## What's new in v0.43

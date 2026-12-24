@@ -60,10 +60,18 @@ pub fn decodificar(bytes: &[u8], v: Version) -> Result<Value, String> {
         .map_err(|e| format!("El guardado no tiene un formato conocido: {e}"))
 }
 
+/// Igual, byte por byte, que `LZString.compressToBase64` del juego. No usar `lz_str::compress_to_base64`:
+/// pierde el final de la última letra y el juego rechazaba 1 de cada 4 partidas (v0.44).
+fn lz_base64(texto: &str) -> String {
+    use base64::Engine;
+    let bytes: Vec<u8> = lz_str::compress(texto).into_iter().flat_map(u16::to_be_bytes).collect();
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
 pub fn codificar(json: &Value, v: Version) -> Result<Vec<u8>, String> {
     let texto = serde_json::to_string(json).map_err(|e| e.to_string())?;
     Ok(match v {
-        Version::Mv => lz_str::compress_to_base64(&texto).into_bytes(),
+        Version::Mv => lz_base64(&texto).into_bytes(),
         Version::Mz => {
             let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::new(1));
             z.write_all(texto.as_bytes()).map_err(|e| e.to_string())?;
@@ -629,6 +637,24 @@ mod pruebas {
         assert_eq!(g["actors"]["_data"]["@a"][1]["_skills"], json!([1, 3]));
         assert_eq!(leer_estado(&g, &n).relaciones, vec![3]);
         assert!(es_relacion("好感度") && es_relacion("Lily Love") && !es_relacion("Gold found"));
+    }
+}
+
+/// Salida de `LZString.compressToBase64` del motor de MV (corescript) para textos de varios largos.
+#[cfg(test)]
+#[test]
+fn partida_mv_como_la_escribe_el_juego() {
+    for (texto, del_juego) in [
+        ("{\"oro\":350}", "N4Ig9gTmIFwMwFYAMBfIAA=="),
+        ("{\"oro\":351}ñx", "N4Ig9gTmIFwMwFYCMBfAjwDyAAA="),
+        ("{\"oro\":352}ññxx", "N4Ig9gTmIFwMwFYBMBfAj2gHpoA="),
+        ("{\"oro\":353}xxx", "N4Ig9gTmIFwMwFY4F8Ae6gAA"),
+        ("{\"oro\":354}ñxxxx", "N4Ig9gTmIFwMwFYAsBfAjwDyxoA="),
+        ("{\"oro\":355}ññxxxxx", "N4Ig9gTmIFwMwFYEF8CPqAeWtAA="),
+        ("{\"oro\":356}xxxxxx", "N4Ig9gTmIFwMwFYBsBfAHhzQ"),
+        ("{\"oro\":357}ñxxxxxxx", "N4Ig9gTmIFwMwFYDsBfAjwDy9jQAAA=="),
+    ] {
+        assert_eq!(lz_base64(texto), del_juego, "{texto}");
     }
 }
 

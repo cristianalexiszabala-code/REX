@@ -67,16 +67,6 @@ jobs:
         continue-on-error: true
         shell: powershell
         run: Add-WindowsCapability -Online -Name 'Language.OCR~~~en-US~0.0.1.0'
-      - name: Repetir RPG Maker MV (temporal, busca un atasco)
-        timeout-minutes: 28
-        continue-on-error: true
-        env: { REX_TOPE: "50" }
-        run: |
-          foreach ($i in 1..14) {
-            node pruebas/juegos/probar.js src-tauri/target/release/rex.exe "$env:RUNNER_TEMP/muestras" "$env:RUNNER_TEMP/rep$i" mv | Select-String "MV · dentro|MV · abrir|cerrado"
-            Get-Process rex, Game -ErrorAction SilentlyContinue | Stop-Process -Force
-          }
-          exit 0
       - name: Probar REX con los juegos
         timeout-minutes: 30
         run: node pruebas/juegos/probar.js src-tauri/target/release/rex.exe "$env:RUNNER_TEMP/muestras" "$env:RUNNER_TEMP/salida"

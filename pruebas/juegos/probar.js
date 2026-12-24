@@ -70,7 +70,7 @@ function pantalla(f) {
     const exige = (c, m) => { if (!c) throw Error(m); };
     let ficha;
     /** Abre el juego desde REX, espera a que el testigo diga «listo», toma una foto y lo cierra. */
-    const jugar = async (nombre, segundos = +process.env.REX_TOPE || 240) => { // acaba en cuanto el testigo dice «listo»: el tope solo cuenta si el equipo de GitHub va lento
+    const jugar = async (nombre, segundos = 240) => { // acaba en cuanto el testigo dice «listo»: el tope solo cuenta si el equipo de GitHub va lento
       fs.rmSync(testigo, { force: true });
       for (let i = 0; ; i++) {
         try { await rex.orden('juego_lanzar', { id: ficha.id }); break; }
@@ -83,6 +83,7 @@ function pantalla(f) {
         const v = visto();
         if (!f && (J.unity ? Date.now() - t0 > segundos * 900 : de(v, 'dialogo').length > 0 || de(v, 'listo').length)) { f = true; const a = path.join(SALIDA, `${J.id}_${nombre}.png`); pantalla(a); if (fs.existsSync(a)) R.fotos.push(path.basename(a)); }
         if (de(v, 'listo').length) break;
+        if (de(v, 'cargada')[0] === false) break;
         if (Date.now() - t0 > 8000) {
           const ps = procesos(dir); if (!ps.length) break;
           // Sin tarjeta gráfica, Unity se come el procesador y cada consulta a Windows tarda medio minuto: se le baja la prioridad y se mira menos.
@@ -97,6 +98,7 @@ function pantalla(f) {
       await S(1000); cuanto(nombre + ', cerrado');
       exige(vivo.length, 'El juego se cerró solo.' + (de(v, 'error')[0] ? ' Dijo: ' + de(v, 'error')[0] : ''));
       exige(abierto, 'El juego estaba abierto y REX no se dio cuenta.');
+      exige(de(v, 'cargada')[0] !== false, 'El juego rechazó la partida que cambió REX.');
       if (!J.unity) { exige(!de(v, 'error').length, 'El juego dio un error: ' + de(v, 'error')[0]); exige(de(v, 'listo').length, 'El juego abrió, pero no llegó a mostrar la historia. Se quedó en: ' + (v.map(x => x.que).join(' › ') || 'nada') + '. ' + JSON.stringify(de(v, 'parado'))); }
       return v;
     };

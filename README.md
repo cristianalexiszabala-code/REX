@@ -49,6 +49,7 @@
 - **Ajustes por módulos:** todos a la vista, y un módulo nuevo de colores.
 - **Comienzo en 3 pasos** y un botón principal en cada juego.
 - **Mando del celular:** cruceta nueva, botón para cerrarlo, y tú eliges qué botones salen y dónde.
+- **Arreglo importante en RPG Maker MV:** algunas partidas cambiadas con REX no se podían cargar en el juego. Ya cargan. Si tienes una así, cámbiala otra vez con REX y se arregla.
 - **Arreglo:** algunos cambios en Ajustes no quedaban guardados.
 
 ## Novedades de la v0.43
