@@ -246,7 +246,7 @@ pub fn es_ruido(nombre: &str) -> bool {
     const RUIDO: &[&str] = &[
         "cost", "price", "timer", "time", "delay", "duration", "color", "colour", "alpha", "width", "height", "size", "offset", "position", "rate", "chance",
         "threshold", "regen", "anim", "animation", "sound", "volume", "effect", "ui", "bar", "text", "label", "icon", "index", "id", "hash", "radius", "range",
-        "min", "bonus", "multiplier", "modifier", "scale", "precio", "coste", "tiempo", "last", "previous", "old", "displayed", "required", "need", "needed",
+        "min", "bonus", "multiplier", "modifier", "scale", "precio", "coste", "tiempo", "last", "previous", "old", "displayed", "required", "need", "needed", "spent",
     ];
     palabras(nombre).iter().any(|w| RUIDO.contains(&w.as_str()))
 }

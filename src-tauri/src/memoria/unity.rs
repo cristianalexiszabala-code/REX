@@ -587,7 +587,7 @@ mod pruebas {
         let por = buscar_campos_por(&m, &|n| super::super::paquetes::categoria(n).is_some(), |_, _, _| {});
         let mut n: Vec<&str> = por.iter().map(|c| c.nombre.as_str()).collect();
         n.sort_unstable();
-        assert_eq!(n, ["experience", "money", "moneyMultiplier"]);
+        assert_eq!(n, ["experience", "money", "moneyMultiplier", "skillLevelPointsSpent"]);
 
         let objs = buscar_objetos(&m, &[(clase, Motor::Il2cpp)], 50, |_, _| {});
         let l = &objs[&clase];
