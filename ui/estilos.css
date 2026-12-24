@@ -330,6 +330,14 @@ html.rxb-oculta .rexm-capa, body:has(> .rxb, > .rxc, > .rxb-cortina) .rexm-capa 
 #paleta ul { list-style: none; padding: 8px; max-height: 300px; overflow: auto; }
 #paleta li { padding: 10px 12px; border-radius: var(--radius-sm); cursor: pointer; display: flex; justify-content: space-between; color: var(--muted); }
 #paleta li.sel, #paleta li:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--text); }
+#paleta li { align-items: center; gap: 10px; }
+#paleta li > div { min-width: 0; color: var(--text); }
+#paleta li small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+#paleta li b { color: var(--accent); }
+#paleta li i { font-style: normal; }
+#paletaNada { padding: 14px 20px 0; color: var(--muted); }
+/* a dónde te llevó el buscador */
+.rxq-dest { outline: 3px solid var(--accent) !important; outline-offset: 3px; }
 
 /* sin animaciones */
 /* data-rx-mov lo pone rex-ajustes.js: la Sala y la Casita se mueven aunque Windows tenga apagadas las animaciones */

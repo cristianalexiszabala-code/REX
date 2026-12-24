@@ -970,27 +970,44 @@ const COMANDOS = [["Ir a Inicio", () => ir("inicio")], ["Juegos", () => ir("bibl
   ["Comprobar Ollama", () => { ir("inicio"); comprobarOllama(); }], ["Traducir", () => ir("traducir")], ["Guardados y cheats", () => ir("guardados")],
   ["Estilo Neón", () => tema("neon")], ["Estilo Pop", () => tema("pop")], ["Estilo Suave", () => tema("suave")],
   ["Fondo: Ojo de luz", () => escena("ojo")], ["Fondo: Agujero negro", () => escena("agujero")], ["Fondo del estilo", () => escena("estilo")], ["Ajustes", () => ir("ajustes")], ["Sala: ruleta, plan, listas y juegos", () => ir("sala")]];
-let pSel = 0, filtrados = COMANDOS;
+let pSel = 0, filtrados = [];
+const deComando = c => ({ t: c[0], f: c[1] });
+// Lo que se ve: los resultados de RexBuscar (lo que escribiste, con tus palabras) o, sin él, los comandos.
 function pintarPaleta() {
-  const q = $("#paletaTxt").value.toLowerCase();
-  filtrados = COMANDOS.filter(c => c[0].toLowerCase().includes(q)); pSel = Math.min(pSel, Math.max(0, filtrados.length - 1));
-  $("#paletaLista").innerHTML = filtrados.map((c, i) => `<li class="${i === pSel ? "sel" : ""}" data-i="${i}">${esc(c[0])}<span>↵</span></li>`).join("");
+  const texto = $("#paletaTxt").value, q = texto.trim().toLowerCase();
+  filtrados = window.RexBuscar ? RexBuscar.buscar(texto) : COMANDOS.filter(c => c[0].toLowerCase().includes(q)).map(deComando);
+  $("#paletaNada").hidden = !!filtrados.length;
+  if (!filtrados.length) filtrados = COMANDOS.filter(c => /^Algo no funciona/.test(c[0])).map(deComando);
+  pSel = Math.min(pSel, Math.max(0, filtrados.length - 1));
+  const negrita = t => { const i = q ? t.toLowerCase().indexOf(q) : -1; return i < 0 ? esc(t) : esc(t.slice(0, i)) + `<b>${esc(t.slice(i, i + q.length))}</b>` + esc(t.slice(i + q.length)); };
+  $("#paletaLista").innerHTML = filtrados.map((r, i) => `<li id="pal-${i}" role="option" data-i="${i}"><div>${negrita(r.t)}${r.juego ? ` <span data-no-traducir>· ${esc(r.juego)}</span>` : ""}${r.d ? `<small>${esc(r.d)}</small>` : ""}</div><i>↵</i></li>`).join("");
   $$("#paletaLista li").forEach(li => li.onclick = () => ejecutar(+li.dataset.i));
+  marcarPaleta();
 }
-function abrirPaleta() { $("#paleta").classList.add("abierta"); $("#paletaTxt").value = ""; pSel = 0; pintarPaleta(); $("#paletaTxt").focus(); }
-const cerrarPaleta = () => $("#paleta").classList.remove("abierta");
-function ejecutar(i) { const c = filtrados[i]; cerrarPaleta(); if (c) c[1](); }
+function marcarPaleta() {
+  $$("#paletaLista li").forEach((li, i) => { li.classList.toggle("sel", i === pSel); li.setAttribute("aria-selected", String(i === pSel)); });
+  $("#paletaTxt").setAttribute("aria-activedescendant", filtrados.length ? "pal-" + pSel : "");
+  $(`#pal-${pSel}`)?.scrollIntoView({ block: "nearest" });
+}
+function abrirPaleta() { $("#paleta").classList.add("abierta"); $("#paletaTxt").setAttribute("aria-expanded", "true"); $("#paletaTxt").value = ""; pSel = 0; pintarPaleta(); $("#paletaTxt").focus(); }
+const cerrarPaleta = () => { $("#paleta").classList.remove("abierta"); $("#paletaTxt").setAttribute("aria-expanded", "false"); };
+function ejecutar(i) {
+  const r = filtrados[i];
+  if (r?.ejemplo) { $("#paletaTxt").value = r.t; pSel = 0; pintarPaleta(); return $("#paletaTxt").focus(); }
+  cerrarPaleta(); r?.f();
+}
 $("#abrirPaleta").onclick = abrirPaleta;
 $("#paleta").onclick = e => { if (e.target.id === "paleta") cerrarPaleta(); };
-$("#paletaTxt").oninput = pintarPaleta;
+$("#paletaTxt").oninput = () => { pSel = 0; pintarPaleta(); };
 document.addEventListener("keydown", e => {
   if (window.RexEscritorio ? RexEscritorio.es(e, "at.paleta") : e.ctrlKey && e.key.toLowerCase() === "k") { e.preventDefault(); abrirPaleta(); }
   if (e.ctrlKey && !e.shiftKey && !e.altKey && /^[1-9]$/.test(e.key)) { const b = $$("#menu .nav-item")[+e.key - 1]; if (b) { e.preventDefault(); b.click(); } }
   if (!$("#paleta").classList.contains("abierta")) return;
   if (e.key === "Escape") cerrarPaleta();
-  if (e.key === "ArrowDown") { pSel = Math.min(pSel + 1, filtrados.length - 1); pintarPaleta(); }
-  if (e.key === "ArrowUp") { pSel = Math.max(pSel - 1, 0); pintarPaleta(); }
-  if (e.key === "Enter") ejecutar(pSel);
+  if (e.key === "ArrowDown") { e.preventDefault(); pSel = Math.min(pSel + 1, filtrados.length - 1); marcarPaleta(); }
+  if (e.key === "ArrowUp") { e.preventDefault(); pSel = Math.max(pSel - 1, 0); marcarPaleta(); }
+  // preventDefault: si no, el mismo Enter pulsa el botón que recibe el foco. Componiendo en japonés o chino, Enter solo confirma letras.
+  if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); ejecutar(pSel); }
 });
 
 /* ---------- fondos animados por estilo (se pausan si la ventana no se ve) ----------

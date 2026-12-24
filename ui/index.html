@@ -49,7 +49,7 @@
 
   <main class="principal">
     <header class="barra-sup">
-      <div class="buscador" id="abrirPaleta"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>Buscar acción o ajuste…<kbd>Ctrl K</kbd></div>
+      <div class="buscador" id="abrirPaleta"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>¿Qué quieres hacer?<kbd>Ctrl K</kbd></div>
       <div class="espacio"></div>
       <div class="pildora" id="pildoraJuego">Ningún juego abierto</div>
       <div class="pildora" id="pildoraTema">Tema: Neón</div>
@@ -466,7 +466,7 @@
 </div>
 
 <div id="avisos"></div>
-<div id="paleta"><div class="caja"><input id="paletaTxt" placeholder="Escribe un comando…"><ul id="paletaLista"></ul></div></div>
+<div id="paleta"><div class="caja"><input id="paletaTxt" placeholder="Escribe lo que quieres: más dinero, va lento…" role="combobox" aria-controls="paletaLista" aria-expanded="false" autocomplete="off" spellcheck="false"><p id="paletaNada" hidden>No encontré eso. Prueba con otra palabra.</p><ul id="paletaLista" role="listbox"></ul></div></div>
 
 <script src="modulos/rex-dialogo.js"></script>
 <script src="modulos/rex-tiempo.js"></script>
@@ -474,7 +474,7 @@
 <script src="modulos/rex-fondos.js"></script>
 <script src="modulos/rex-sonidos.js"></script>
 <script src="modulos/rex-idioma.js"></script>
-<script src="modulos/rex-diferido.js"></script><script src="idiomas/rex-idioma-puente.js"></script><script src="idiomas/comienzo.js"></script>
+<script src="modulos/rex-diferido.js"></script><script src="idiomas/rex-idioma-puente.js"></script><script src="idiomas/comienzo.js"></script><script src="idiomas/buscar.js"></script>
 <script src="modulos/rex-actualizar.js"></script>
 <script src="modulos/rex-carga.js"></script>
 <script src="modulos/rex-logo-sonido.js"></script>
@@ -531,5 +531,6 @@
 <script src="integracion.js"></script>
 <script src="modulos/rex-rendimiento.js"></script>
 <script src="modulos/rex-ayuda.js"></script>
+<script src="modulos/rex-buscar.js"></script>
 </body>
 </html>

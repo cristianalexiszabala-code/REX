@@ -21,10 +21,14 @@ async function abrir(nav, errores, pref) {
   p.on('pageerror', e => errores.push(String(e)));
   p.on('console', m => m.type() === 'error' && !/ERR_FILE_NOT_FOUND|Failed to load resource/.test(m.text()) && errores.push(m.text()));
   await p.goto(URL_); await p.waitForTimeout(1200);
-  const apodo = p.locator('input[placeholder*=apodo]');
-  if (await apodo.count()) {
-    await apodo.first().fill('Prueba');
-    for (let i = 0; i < 8 && await p.locator('.rxp-capa .rxp-btn').count(); i++) { await p.locator('.rxp-capa .rxp-btn').first().click({ timeout: 2000 }).catch(() => {}); await p.waitForTimeout(350); }
+  // El comienzo de 3 pasos: en cada paso se pulsa el botón del pie («Continuar», «Ahora no», «Empezar»).
+  const apodo = p.locator('.rxp-capa input[placeholder*=apodo], .rxp-capa #rx3p-nom');
+  if (await apodo.count()) await apodo.first().fill('Prueba');
+  for (let i = 0; i < 6 && await p.locator('.rxp-capa .rxp-btn').count(); i++) {
+    // Con clics del DOM: las tarjetas se mueven al entrar y Playwright las ve «inestables».
+    await p.evaluate(() => { const c = document.querySelector('.rxp-capa'); c.querySelector('[data-meta][aria-pressed="false"]') && !c.querySelector('[data-meta][aria-pressed="true"]') && c.querySelector('[data-meta]').click(); });
+    await p.evaluate(() => { const c = document.querySelector('.rxp-capa'); (c?.querySelector('.rx3p-pie .rxp-btn') || c?.querySelector('.rxp-btn'))?.click(); });
+    await p.waitForTimeout(500);
   }
   for (let i = 0; i < 3; i++) { await p.waitForTimeout(400); await p.keyboard.press('Escape'); }
   await p.evaluate(() => { window.RexRecorrido?.cerrar?.(); window.ir('ajustes'); });
