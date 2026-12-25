@@ -66,7 +66,7 @@ internal fun Context.campo(pista: String, numero: Boolean = true) = EditText(thi
     hint = pista; setTextColor(LETRA); setHintTextColor(GRIS); textSize = 16f; background = caja(0xFF120A1C.toInt(), 10); setPadding(dp(12), dp(10), dp(12), dp(10))
     inputType = if (numero) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
     imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI }
-internal fun Context.interruptor(t: String, puesto: Boolean, f: (Boolean) -> Unit) = Switch(this).apply { text = t; setTextColor(LETRA); textSize = 14f; isChecked = puesto; minHeight = dp(44); setOnCheckedChangeListener { _, si -> f(si) } }
+internal fun Context.interruptor(t: String, puesto: Boolean, f: (Boolean) -> Unit) = Switch(this).apply { text = t; setTextColor(LETRA); textSize = 14f; isChecked = puesto; trackTintList = android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(ACENTO, 0xFF5B4E78.toInt())); minHeight = dp(44); setOnCheckedChangeListener { _, si -> f(si) } }
 
 /** Quien muestra el menú: la pantalla de PS1 o la burbuja. */
 interface CasaTrucos {
@@ -94,7 +94,7 @@ class Celular(private val ctx: Context) {
     /** Velocidad del núcleo que más corre y la más alta del celular, en GHz. */
     fun cpu(): Pair<Double, Double>? {
         val n = (0 until Runtime.getRuntime().availableProcessors()).map { "/sys/devices/system/cpu/cpu$it/cpufreq" }
-        val hoy = n.mapNotNull { num("$it/scaling_cur_freq") }.maxOrNull() ?: return null
+        val hoy = n.mapNotNull { num("$it/scaling_cur_freq") }.maxOrNull()?.takeIf { it > 0 } ?: return null
         val tope = n.mapNotNull { num("$it/cpuinfo_max_freq") }.maxOrNull() ?: return null
         return hoy / 1e6 to tope / 1e6
     }
