@@ -132,6 +132,10 @@ unsafe fn dormir(
     }
     DORMIDA.store(true, Ordering::SeqCst);
     let listo = TrySuspendCompletedHandler::create(Box::new(move |_, bien| {
+        // Una línea por partida: también la lee pruebas/ram/medir.js.
+        if bien && VACIADA.load(Ordering::SeqCst) != juego {
+            crate::registro::anotar("INFO", "REX en reposo mientras juegas");
+        }
         if !bien {
             DORMIDA.store(false, Ordering::SeqCst);
         } else if TURNO.load(Ordering::SeqCst) == turno && VACIADA.swap(juego, Ordering::SeqCst) != juego {

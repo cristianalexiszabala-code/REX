@@ -104,8 +104,6 @@ fn rev(estado: &'static str, titulo: impl Into<String>, detalle: impl Into<Strin
     Revision { estado, titulo: titulo.into(), detalle: detalle.into(), accion: accion.map(String::from), ajuste }
 }
 
-/// RAM y archivo de paginación, de la salida de PowerShell: líneas «M|capacidad|velocidad|configurada»
-/// y «P|automático|cuántos archivos». Sin datos no dice nada.
 /// (velocidad admitida, velocidad a la que va) de cada módulo de RAM.
 #[cfg(any(not(target_os = "linux"), test))]
 fn modulos_ram(salida: &str) -> Vec<(u32, u32)> {
@@ -118,6 +116,8 @@ fn modulos_ram(salida: &str) -> Vec<(u32, u32)> {
         .collect()
 }
 
+/// RAM y archivo de paginación, de la salida de PowerShell: líneas «M|capacidad|velocidad|configurada»
+/// y «P|automático|cuántos archivos». Sin datos no dice nada.
 #[cfg(any(not(target_os = "linux"), test))]
 fn revisar_memoria(salida: &str, integrada: bool) -> Vec<Revision> {
     let modulos = modulos_ram(salida);

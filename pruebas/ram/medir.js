@@ -5,6 +5,7 @@
 'use strict';
 const { spawn, execFileSync } = require('child_process');
 const path = require('path');
+const fs = require('fs');
 const S = ms => new Promise(r => setTimeout(r, ms));
 const ps = cmd => execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', cmd], { encoding: 'utf8' });
 
@@ -43,6 +44,11 @@ $f.Add_Shown({ $f.Activate(); (New-Object -ComObject WScript.Shell).AppActivate(
     const linea = (que, a, d) => console.log(`${que}: antes=${a} MB despues=${d} MB (${d <= a ? '-' : '+'}${Math.abs(Math.round((1 - d / a) * 100))} %)`);
     linea('privada', antes.privada, despues.privada);
     linea('total', antes.total, despues.total);
+    // Sin esta línea, la cifra no mide el reposo de REX sino otra cosa.
+    const log = path.join(process.env.LOCALAPPDATA, 'com.cazu.rex', 'logs', 'rex.log');
+    const reposo = fs.existsSync(log) && fs.readFileSync(log, 'utf8').includes('REX en reposo mientras juegas');
+    console.log(`reposo: ${reposo ? 'sí' : 'NO'}`);
+    if (!reposo) process.exitCode = 1;
     console.log(`procesos: ${antes.procesos} → ${despues.procesos}`);
   } finally {
     juego?.kill();

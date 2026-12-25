@@ -284,8 +284,6 @@ pub async fn mem_poner(app: AppHandle, dir: String, valor_nuevo: f64, tipo_valor
     }
 }
 
-/// El proceso del juego conectado (el candado se suelta enseguida).
-#[cfg(any(windows, target_os = "linux"))]
 /// Hay un juego abierto en el buscador de memoria o en el menú de trucos.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn en_uso(app: &AppHandle) -> bool {
@@ -293,6 +291,8 @@ pub fn en_uso(app: &AppHandle) -> bool {
     app.state::<EstadoMemoria>().sesion.try_lock().map_or(true, |s| s.is_some())
 }
 
+/// El proceso del juego conectado (el candado se suelta enseguida).
+#[cfg(any(windows, target_os = "linux"))]
 fn proceso(estado: &EstadoMemoria) -> Result<Arc<Proceso>, String> {
     Ok(estado.sesion.lock().unwrap_or_else(|e| e.into_inner()).as_ref().ok_or("Primero elige el juego")?.proc.clone())
 }

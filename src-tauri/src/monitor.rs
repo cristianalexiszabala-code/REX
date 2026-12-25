@@ -283,7 +283,7 @@ impl Resumen {
         } else if let Some(b) = bytes.filter(|_| usa.vram_mb > 0) {
             let gb = b as f32 / 1_073_741_824.0;
             let total = usa.vram_mb as f32 / 1024.0;
-            self.vram_max_gb = self.vram_max_gb.max(gb);
+            self.vram_max_gb = self.vram_max_gb.max(gb).min(total); // Windows suma también la de la integrada
             self.vram_total_gb = total;
             self.tope_vram += u32::from(gb >= total * 0.95);
         }
