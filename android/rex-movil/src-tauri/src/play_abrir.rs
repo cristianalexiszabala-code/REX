@@ -30,7 +30,7 @@ pub fn mirar<F: Read + Seek>(f: &mut F, nombre: &str) -> Es {
     if ini.starts_with(b"7z\xbc\xaf\x27\x1c") { return Es::SieteZ }
     if ini.starts_with(b"Rar!\x1a\x07") { return Es::Rar }
     if ini.starts_with(b"MZ") { return Es::Exe }
-    if [&b"CISO"[..], b"MComprHD", b"\0PBP", b"\x7fELF"].iter().any(|m| ini.starts_with(m)) { return Es::Disco }
+    if [&b"CISO"[..], b"IsZ!", b"MComprHD", b"\0PBP", b"\x7fELF"].iter().any(|m| ini.starts_with(m)) { return Es::Disco }
     if ext == "cue" && String::from_utf8_lossy(ini).to_ascii_uppercase().contains("FILE") { return Es::Cue }
     let es = disco::identificar(f).is_ok();
     let _ = f.rewind();
@@ -68,7 +68,7 @@ pub fn plan(n: &[(String, u64)]) -> Option<Plan> {
         let f = r.rsplit('/').next().unwrap_or("");
         ["index.html", "game.ini", "package.json", "rpg_rt.ldb", "androidmanifest.xml", "startup.tjs"].contains(&f) || [".exe", ".rpa", ".rpyc", ".xp3", ".rgssad", ".rgss2a", ".rgss3a", ".apk"].iter().any(|e| f.ends_with(e))
     });
-    let fuerte = |i: usize| ["iso", "cso", "chd", "pbp", "cue"].contains(&ext(i).as_str());
+    let fuerte = |i: usize| ["iso", "cso", "isz", "chd", "pbp", "cue"].contains(&ext(i).as_str());
     let hay_fuerte = (0..n.len()).any(|i| buena(i) && fuerte(i));
     if de_pc && !hay_fuerte { return None }
     let sirve = |i: usize| buena(i) && (fuerte(i) || (["bin", "img"].contains(&ext(i).as_str()) && (hay_fuerte || n[i].1 > 10 << 20)) || (ext(i) == "elf" && !de_pc));

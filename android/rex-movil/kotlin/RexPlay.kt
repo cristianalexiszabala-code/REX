@@ -21,7 +21,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private const val PREFS = "rex_play"
-private val JUEGOS = Regex(".*\\.(iso|bin|img|cue|cso|chd|pbp|elf|zip|7z)$", RegexOption.IGNORE_CASE)
+private val JUEGOS = Regex(".*\\.(iso|bin|img|cue|cso|isz|chd|pbp|elf|zip|7z)$", RegexOption.IGNORE_CASE)
 
 /** Ventana transparente solo para el selector de carpetas (desde JNI no llega onActivityResult). */
 class RexElegir : Activity() {

@@ -1,5 +1,5 @@
-//! Cambiar la partida guardada sin abrir el juego: PS1 (la tarjeta de REX), PS2 (las tarjetas de ARMSX2)
-//! y PSP (SAVEDATA de PPSSPP, solo las que no van cifradas). Antes de escribir, siempre una copia.
+//! Cambiar la partida guardada sin abrir el juego: PS1 (la tarjeta de REX), PSP y PS2 (lo guardado dentro
+//! de REX y, si se eligió su carpeta, lo de PPSSPP sin cifrar y las tarjetas de ARMSX2). Antes de escribir, siempre una copia.
 //! Los formatos están en ps1/src/guardadas.rs. Firmado: CAZU
 use crate::play::{aparte, fd, orden};
 use rex_ps1::guardadas::{self as g, Tipo, Zona};
@@ -8,7 +8,7 @@ use rex_ps1::vivo::{a_crudo, buscar_ficha, Buscador, Pide, Ram, DECIMAL};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
 type R<T> = Result<T, String>;
@@ -28,7 +28,7 @@ pub struct Juego {
 struct Sitio {
     tipo: Tipo,
     consola: String,
-    /// PS1: archivo propio de REX. PS2 y PSP: ruta dentro de la carpeta elegida.
+    /// PS1 y lo guardado dentro de REX: en `propio`. Lo demás: ruta dentro de la carpeta elegida.
     ruta: String,
     zona: String,
     propio: Option<PathBuf>,
@@ -55,9 +55,15 @@ fn sitio(app: &AppHandle, j: &Juego) -> R<Sitio> {
     if !["ps2", "psp"].contains(&j.consola.as_str()) || !ruta_buena(&ruta) {
         return Err("No sé abrir esa partida".into());
     }
+    // «rex:…» = lo guardado al jugar dentro de REX: archivos sueltos, sin SAF.
+    let propio = match ruta.strip_prefix("rex:") {
+        Some(r) if ruta_buena(r) => Some(raiz_rex(&datos(app)?, &j.consola).join(r)),
+        Some(_) => return Err("No sé abrir esa partida".into()),
+        None => None,
+    };
     let tipo = if j.consola == "ps2" && !zona.is_empty() { Tipo::Ps2 } else { Tipo::Archivo };
     let marca: String = format!("{}-{ruta}", j.consola).chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' }).collect();
-    Ok(Sitio { tipo, consola: j.consola.clone(), ruta, zona, propio: None, copias: datos(app)?.join("guardadas_copias").join(partidas::limpio(&marca)) })
+    Ok(Sitio { tipo, consola: j.consola.clone(), ruta, zona, propio, copias: datos(app)?.join("guardadas_copias").join(partidas::limpio(&marca)) })
 }
 
 fn de_la_carpeta(para: &str, ruta: &str) -> R<Vec<u8>> {
@@ -95,6 +101,16 @@ fn reemplazar(s: &Sitio, antes: &[u8], nuevo: &[u8]) -> R<()> {
 
 fn zona(archivo: &[u8], s: &Sitio) -> R<Zona> {
     g::leer(s.tipo, archivo)?.into_iter().find(|z| s.tipo == Tipo::Archivo || z.nombre == s.zona).ok_or_else(|| "Esa partida no está ahí".into())
+}
+
+/// Donde guardan los motores de REX (los mismos sitios que usa el juego).
+fn raiz_rex(datos: &Path, consola: &str) -> PathBuf {
+    if consola == "psp" {
+        return datos.join("psp/nucleo/PSP/SAVEDATA");
+    }
+    let n = datos.join("ps2/nucleo");
+    let a = n.join("Play Data Files/vfs/mc0");
+    if !a.is_dir() && n.join("vfs/mc0").is_dir() { n.join("vfs/mc0") } else { a }
 }
 
 /* ---------------- lista ---------------- */
@@ -178,6 +194,96 @@ fn lista_psp(j: &Juego, todas: bool) -> R<Vec<Partida>> {
     Ok(r)
 }
 
+fn segundos(m: &std::fs::Metadata) -> u64 {
+    m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs())
+}
+
+/// Las partidas guardadas dentro de REX: una carpeta por partida, con archivos sueltos.
+fn lista_rex(raiz: &Path, j: &Juego, todas: bool) -> Vec<Partida> {
+    let mut r = Vec::new();
+    for d in std::fs::read_dir(raiz).into_iter().flatten().flatten() {
+        let carpeta = d.file_name().to_string_lossy().into_owned();
+        if !d.path().is_dir() || !del_juego(&carpeta, &j.serie, todas) { continue }
+        let titulo = std::fs::read(d.path().join("PARAM.SFO")).ok().and_then(|b| titulo_sfo(&b)).unwrap_or_else(|| carpeta.clone());
+        for f in std::fs::read_dir(d.path()).into_iter().flatten().flatten() {
+            let (Ok(m), nombre) = (f.metadata(), f.file_name().to_string_lossy().into_owned()) else { continue };
+            if !m.is_file() || !g::es_de_partida(&nombre) || m.len() == 0 || m.len() > MAX { continue }
+            let protegida = j.consola == "psp" && m.len() >= 4096 && std::fs::read(f.path()).is_ok_and(|b| g::cifrada(&b));
+            r.push(Partida { cual: format!("rex:{carpeta}/{nombre}|"), titulo: titulo.clone(), nombre, bytes: m.len(), fecha: segundos(&m), protegida });
+        }
+    }
+    r.sort_by_key(|p| std::cmp::Reverse(p.fecha));
+    r
+}
+
+fn titulo_sfo(b: &[u8]) -> Option<String> {
+    let campos = crate::play_disco::sfo(b);
+    ["SAVEDATA_TITLE", "TITLE"].iter().find_map(|k| campos.iter().find(|c| c.0 == *k && !c.1.is_empty()).map(|c| c.1.clone()))
+}
+
+fn carpeta_elegida(consola: &str) -> bool {
+    orden(json!({ "que": "estado" })).is_ok_and(|e| e[consola].as_str().is_some_and(|x| !x.is_empty()))
+}
+
+/// Lo de dentro de REX y, si se eligió la carpeta del otro emulador, también lo suyo.
+fn lista_con_rex(app: &AppHandle, j: &Juego, todas: bool) -> R<Vec<Partida>> {
+    let mut r = lista_rex(&raiz_rex(&datos(app)?, &j.consola), j, todas);
+    if carpeta_elegida(&j.consola) {
+        let (fuera, de) = if j.consola == "psp" { (lista_psp(j, todas), "PPSSPP") } else { (lista_ps2(j, todas), "ARMSX2") };
+        match fuera {
+            Ok(l) => r.extend(l.into_iter().map(|mut p| { p.titulo = format!("{} ({de})", p.titulo); p })),
+            Err(e) if r.is_empty() => return Err(e),
+            Err(_) => {}
+        }
+    }
+    Ok(r)
+}
+
+/* ---------------- traer de PPSSPP ---------------- */
+
+/// Pone en `destino` la partida `archivos` (nombre, contenido), si la de REX no es más nueva.
+/// La que había se guarda entera en `copia`. false = no se tocó.
+fn traer(destino: &Path, copia: &Path, fecha: u64, archivos: &[(String, Vec<u8>)]) -> R<bool> {
+    let mal = |e: std::io::Error| format!("No pude copiar: {e}");
+    let hay = std::fs::read_dir(destino).into_iter().flatten().flatten().filter_map(|f| f.metadata().ok()).map(|m| segundos(&m)).max();
+    if hay.is_some_and(|h| h >= fecha) { return Ok(false) }
+    let nueva = destino.with_extension("nueva");
+    let _ = std::fs::remove_dir_all(&nueva);
+    std::fs::create_dir_all(&nueva).map_err(mal)?;
+    for (n, d) in archivos {
+        std::fs::write(nueva.join(n), d).map_err(mal)?;
+    }
+    if destino.exists() {
+        std::fs::create_dir_all(copia.parent().unwrap_or(copia)).map_err(mal)?;
+        let _ = std::fs::remove_dir_all(copia);
+        std::fs::rename(destino, copia).map_err(mal)?;
+    }
+    std::fs::rename(&nueva, destino).map_err(mal)?;
+    Ok(true)
+}
+
+/// «Traer mis partidas de PPSSPP»: {traidas, saltadas} (saltadas: en REX ya había una igual o más nueva).
+#[tauri::command]
+pub async fn guardadas_traer(app: AppHandle) -> R<Value> {
+    aparte(move || {
+        let base = if listar("psp", "PSP/SAVEDATA")?.is_some() { "PSP/SAVEDATA" } else { "SAVEDATA" };
+        let carpetas = listar("psp", base)?.ok_or("No veo partidas en esa carpeta. Elige la de PPSSPP (la que tiene «PSP» dentro).")?;
+        let d = datos(&app)?;
+        let (mut traidas, mut saltadas) = (0, 0);
+        for c in carpetas.into_iter().filter(|c| c.carpeta && ruta_buena(&c.nombre)) {
+            let dir = format!("{base}/{}", c.nombre);
+            let suyos: Vec<En> = listar("psp", &dir)?.unwrap_or_default().into_iter().filter(|f| !f.carpeta && ruta_buena(&f.nombre) && f.bytes <= MAX).collect();
+            let fecha = suyos.iter().map(|f| f.fecha).max().unwrap_or(0);
+            let archivos = suyos.iter().map(|f| Ok((f.nombre.clone(), de_la_carpeta("psp", &format!("{dir}/{}", f.nombre))?))).collect::<R<Vec<_>>>()?;
+            if archivos.is_empty() { continue }
+            let copia = d.join("guardadas_copias/psp_traidas").join(&c.nombre);
+            if traer(&raiz_rex(&d, "psp").join(&c.nombre), &copia, fecha, &archivos)? { traidas += 1 } else { saltadas += 1 }
+        }
+        Ok(json!({ "traidas": traidas, "saltadas": saltadas }))
+    })
+    .await
+}
+
 fn lista_ps1(app: &AppHandle, j: &Juego) -> R<Vec<Partida>> {
     let s = sitio(app, &Juego { cual: "|".into(), ..j.clone() })?;
     let a = leer(&s)?;
@@ -191,8 +297,7 @@ fn lista_ps1(app: &AppHandle, j: &Juego) -> R<Vec<Partida>> {
 pub async fn guardadas_lista(app: AppHandle, juego: Juego, todas: bool) -> R<Vec<Partida>> {
     aparte(move || match juego.consola.as_str() {
         "ps1" => lista_ps1(&app, &juego),
-        "ps2" => lista_ps2(&juego, todas),
-        "psp" => lista_psp(&juego, todas),
+        "ps2" | "psp" => lista_con_rex(&app, &juego, todas),
         _ => Err("Todavía no sé cambiar partidas de esa consola".into()),
     })
     .await
@@ -325,6 +430,25 @@ mod pruebas {
         assert_eq!(hoy[100..104], 999999u32.to_le_bytes());
         assert!(aplicar(&mut hoy, &[Cambio { d: 4095, tipo: 4, valor: 1.0 }]).is_err());
         assert!(aplicar(&mut hoy, &[Cambio { d: 0, tipo: 1, valor: 300.0 }]).is_err());
+    }
+
+    #[test]
+    fn lo_de_rex_y_traer_sin_pisar() {
+        let d = std::env::temp_dir().join(format!("rex_guardadas_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let destino = raiz_rex(&d, "psp").join("ULUS10537DATA00");
+        let copia = d.join("copia");
+        let a = |x: &str| vec![("DATA.BIN".to_string(), x.as_bytes().to_vec())];
+        assert!(traer(&destino, &copia, 100, &a("uno")).unwrap());
+        // La de REX (recién escrita) es más nueva: no se toca.
+        assert!(!traer(&destino, &copia, 100, &a("dos")).unwrap());
+        assert!(traer(&destino, &copia, u64::MAX, &a("tres")).unwrap());
+        assert_eq!(std::fs::read(destino.join("DATA.BIN")).unwrap(), b"tres");
+        assert_eq!(std::fs::read(copia.join("DATA.BIN")).unwrap(), b"uno");
+        let j = Juego { consola: "psp".into(), id: String::new(), serie: "ULUS10537".into(), cual: String::new() };
+        let l = lista_rex(&raiz_rex(&d, "psp"), &j, false);
+        assert_eq!((l.len(), l[0].cual.as_str()), (1, "rex:ULUS10537DATA00/DATA.BIN|"));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

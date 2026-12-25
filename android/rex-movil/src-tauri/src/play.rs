@@ -286,7 +286,7 @@ fn armar(todos: &[Archivo], mut leer_cue: impl FnMut(&Archivo) -> Option<String>
     }
     for a in todos {
         let ext = partes(&a.nombre).1;
-        if matches!(ext.as_str(), "iso" | "bin" | "img" | "cso" | "chd" | "pbp" | "elf") && !de_un_cue.contains(&a.uri) {
+        if matches!(ext.as_str(), "iso" | "bin" | "img" | "cso" | "isz" | "chd" | "pbp" | "elf") && !de_un_cue.contains(&a.uri) {
             grupos.push((a, vec![a]));
         }
     }

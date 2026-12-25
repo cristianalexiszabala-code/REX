@@ -115,6 +115,7 @@ pub fn run() {
             play_abrir::play_cancelar,
             play_abrir::play_borrar_zip,
             play_guardadas::guardadas_lista,
+            play_guardadas::guardadas_traer,
             play_guardadas::guardadas_buscar,
             play_guardadas::guardadas_ficha,
             play_guardadas::guardadas_cambiar,

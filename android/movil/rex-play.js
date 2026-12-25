@@ -338,8 +338,9 @@
     ps2: "Una sola vez, en ARMSX2: Ajustes › PINE (control remoto) › Activar PINE.",
   };
 
-  /** PS1 y PSP se juegan dentro de REX. */
-  const dentro = c => c === "ps1" || c === "psp";
+  /** PS1, PSP y PS2 se juegan dentro de REX (PS2 solo en celulares de 64 bits). */
+  let ps2Sirve = true;
+  const dentro = c => c === "ps1" || c === "psp" || (c === "ps2" && ps2Sirve);
   async function opciones(c) {
     try { return await inv(dentro(c) ? "ps1_opciones" : "play_opciones", { consola: c }); } catch { return []; }
   }
@@ -352,7 +353,9 @@
   const ajusteArgs = (j, c) => ({ consola: c, serie: j.serie, uri: disco(j, c) });
 
   async function ficha(j) {
-    const c = consolaDe(j), ops = await opciones(c);
+    const c = consolaDe(j);
+    if (c === "ps2") ps2Sirve = await inv("ps1_estado", { consola: c }).then(x => x.sirve !== false, () => true);
+    const ops = await opciones(c);
     let p = prefs(j, c);
     const n = nivelDe(c);
     const d = document.createElement("dialog");
@@ -361,7 +364,8 @@
     let lista = false;
     const dibujar = () => {
       const v = valores(ops, p), antes = d.firstElementChild?.scrollTop || 0;
-      const carpeta = c === "ps2";
+      const carpeta = c === "ps2" && !dentro(c);
+      const aparte = c === "psp" ? "Abrir con PPSSPP (app aparte)" : c === "ps2" && ps2Sirve ? "Abrir con ARMSX2 (más compatible, pide tu BIOS)" : "";
       d.innerHTML = `<div class="tarjeta">
         <div class="psCabeza"><span class="ico">${portada(j) ? `<img src="${esc(portada(j))}" alt="">` : esc(j.titulo.slice(0, 2).toUpperCase())}</span>
           <div><h2>${esc(j.titulo)}</h2><small>${nombreDe(c)} · ${mb(j.bytes)}</small></div></div>
@@ -381,9 +385,12 @@
         <label class="psLiviano"><input type="checkbox" data-liviano${liviano(c) ? " checked" : ""}><span><b>Modo liviano</b><small>REX se cierra al abrir el juego para dejarle la memoria.</small></span></label>`}
         <button class="b primario ancho psJugar" data-a="jugar">▶ Jugar</button>
         ${j.uri.startsWith("file://") ? `<p class="ayuda">Ocupa ${mb(j.bytes)} en REX. <button class="psEnlace" data-a="borrar">Borrar juego</button></p>` : ""}
-        ${c === "psp" ? `<button class="b ancho" data-a="aparte">Abrir con PPSSPP (app aparte)</button>
-        ${ESTADO.psp ? `<p class="ayuda">Carpeta de PPSSPP: «${esc(ESTADO.psp)}». <button class="psEnlace" data-a="carpeta">Cambiar</button> · <button class="psEnlace" data-a="deshacer">Dejar como estaba</button></p>` : ""}` : ""}
-        ${["ps1", "ps2"].includes(c) || (c === "psp" && ESTADO.psp) ? '<button class="b ancho" data-a="partida">💾 Cambiar mi partida</button>' : ""}
+        ${c === "ps2" && ps2Sirve ? '<p class="ayuda">El motor de REX es nuevo: si un juego no abre o va lento, prueba con ARMSX2.</p>' : ""}
+        ${aparte ? `<button class="b ancho" data-a="aparte">${aparte}</button>
+        ${ESTADO[c] ? `<p class="ayuda">Carpeta de ${c === "psp" ? "PPSSPP" : "ARMSX2"}: «${esc(ESTADO[c])}». <button class="psEnlace" data-a="carpeta">Cambiar</button> · <button class="psEnlace" data-a="deshacer">Dejar como estaba</button></p>`
+          : c === "ps2" ? '<p class="ayuda"><button class="psEnlace" data-a="carpeta">Elegir la carpeta de ARMSX2</button> para que REX le ponga tus ajustes.</p>' : ""}` : ""}
+        ${["ps1", "psp", "ps2"].includes(c) ? '<button class="b ancho" data-a="partida">💾 Cambiar mi partida</button>' : ""}
+        ${c === "psp" ? '<button class="b ancho" data-a="traer">⬇ Traer mis partidas de PPSSPP</button>' : ""}
         <div class="fila"><button class="b" data-a="portada">🖼 Portada</button>${j.consola ? "" : '<button class="b" data-a="consola">¿Otra consola?</button>'}<button class="b" data-a="cerrar">Cerrar</button></div>
       </div>`;
       d.firstElementChild.scrollTop = antes;
@@ -437,7 +444,15 @@
       if (a === "portada") { d.close(); ponerPortada(j); }
       if (a === "consola") { d.close(); preguntarConsola(j); }
       if (a === "jugar") { d.close(); jugar(j, c, ops, p); }
-      if (a === "aparte") { d.close(); conPpsspp(j, p); }
+      if (a === "aparte") { d.close(); conOtra(j, c, p); }
+      if (a === "traer") {
+        if (!ESTADO.psp && !(await elegir("psp"))) return;
+        try {
+          const r = await inv("guardadas_traer");
+          aviso(`Traje ${r.traidas} partidas.${r.saltadas ? ` ${r.saltadas} no las toqué: en REX ya hay una igual o más nueva.` : ""}`);
+          if (d.open) dibujar();
+        } catch (x) { aviso(String(x), true); }
+      }
       if (a === "partida") { d.close(); editarPartida(j, c); }
     };
     dibujar();
@@ -468,7 +483,8 @@
     d.onclose = () => d.remove();
     const E = { vista: "lista", todas: false, lista: null, mal: "", bien: "", p: null, que: 1, valor: "", tipo: 0, ficha: "", antes: "", copia: "", copias: [], res: null, nuevos: {}, ocupado: false };
     const de = () => ({ ...juego, cual: E.p?.cual ?? "" });
-    const conCarpeta = () => c === "ps1" || ESTADO[c];
+    // Lo guardado dentro de REX no pide carpeta.
+    const conCarpeta = () => dentro(c) || ESTADO[c];
 
     async function hacer(f) {
       if (E.ocupado) return;
@@ -485,7 +501,7 @@
       if (E.vista === "lista") return `<h3>1. Elige la partida</h3>
         ${E.lista ? E.lista.map((p, i) => `<button class="b ancho psPartida" data-p="${i}"><b>${p.protegida ? "🔒 " : ""}${esc(p.titulo)}</b><small>${esc(p.nombre)} · ${Math.ceil(p.bytes / 1024)} KB${p.fecha ? " · " + dia(p.fecha) : ""}</small></button>`).join("") || '<p class="ayuda">No veo partidas de este juego. Guarda una vez dentro del juego.</p>' : ""}
         ${c === "ps1" ? "" : `<button class="b ancho" data-g="todas">${E.todas ? "Ver solo las de este juego" : "Ver todas"}</button>`}`;
-      if (E.vista === "copias") return `<h3>Volver a una copia</h3><p class="ayuda">${c === "ps2" ? "Vuelve la tarjeta de memoria entera, con todos sus juegos." : "Vuelve como estaba ese día."}</p>
+      if (E.vista === "copias") return `<h3>Volver a una copia</h3><p class="ayuda">${c === "ps2" && !E.p?.cual.startsWith("rex:") ? "Vuelve la tarjeta de memoria entera, con todos sus juegos." : "Vuelve como estaba ese día."}</p>
         ${E.copias.map((x, i) => `<button class="b ancho" data-v="${i}">↶ ${dia(x.fecha)}</button>`).join("") || '<p class="ayuda">Todavía no hay copias.</p>'}
         <button class="b ancho" data-g="buscar">← Atrás</button>`;
       const cabeza = `<p class="ayuda"><b>${esc(E.p.titulo)}</b> · ${esc(E.p.nombre)}</p>`;
@@ -702,12 +718,12 @@
     } catch (e) { aviso(String(e), true); }
   }
 
-  /** La opción de siempre para PSP; sus ajustes son otros que los de REX: va la calidad elegida. */
-  async function conPpsspp(j, p) {
+  /** PPSSPP o ARMSX2; sus ajustes son otros que los de REX: va la calidad elegida. */
+  async function conOtra(j, c, p) {
     try {
-      if (!(await primeraPsp()) || !(await despejar())) return;
-      const ops = await inv("play_opciones", { consola: "psp" }).catch(() => []);
-      await fuera(j, "psp", ops, valores(ops, { c: p.c === "gusto" ? p.base : p.c }));
+      if ((c === "psp" && !(await primeraPsp())) || !(await despejar())) return;
+      const ops = await inv("play_opciones", { consola: c }).catch(() => []);
+      await fuera(j, c, ops, valores(ops, { c: p.c === "gusto" ? p.base : p.c }));
     } catch (e) { aviso(String(e), true); }
   }
 
