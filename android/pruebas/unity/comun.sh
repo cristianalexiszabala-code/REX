@@ -22,5 +22,9 @@ P
 abrio_gamenative() {
   if ver | grep -qiE "not installed|no instalado|no está instalado"; then echo "::error::GameNative no reconoció el juego"; return 1; fi
   adb shell "find /data/data/$G -maxdepth 6 -name '*CUSTOM_GAME*' -o -maxdepth 6 -name Prueba" | tee /tmp/hechos
+  # En Android 11 emulado GameNative se cierra antes (le pregunta a la gráfica, que ahí no existe): solo se mira que REX se lo pidió bien.
+  if [ ! -s /tmp/hechos ] && [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -le 30 ]; then
+    adb logcat -d | grep "START u0" | grep -q "app.gamenative.LAUNCH_GAME" && { echo "Solo comprobado: REX le mandó el juego a GameNative"; return 0; }
+  fi
   [ -s /tmp/hechos ] || { echo "::error::GameNative no empezó a preparar el juego"; return 1; }
 }

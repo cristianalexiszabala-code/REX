@@ -3,7 +3,7 @@ name: Unity en el celular (prueba)
 on:
   push:
     branches: ["claude/**"]
-    paths: [".github/workflows/unity.yml", "android/pruebas/unity/**", "android/movil/**", "android/rex-movil/src-tauri/src/unity.rs", "android/rex-movil/src-tauri/src/descargado.rs"]
+    paths: [".github/workflows/unity.yml", "android/pruebas/unity/**", "android/rex-movil/src-tauri/src/unity.rs", "android/rex-movil/src-tauri/src/descargado.rs"]
   workflow_dispatch: {}
 concurrency: { group: "unity-${{ github.ref }}", cancel-in-progress: true }
 jobs:
