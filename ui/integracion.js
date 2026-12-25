@@ -107,8 +107,18 @@
      completa, el fondo se para del todo (o va lento, según Ajustes) y se quitan los desenfoques. */
   let pantallaCompleta = false, despedida = 0;
   const enJuego = () => jugando.size > 0 || pantallaCompleta;
+  /* Animaciones que no acaban nunca: se congelan mientras juegas. Las finitas no se tocan (las
+     tarjetas entran desde invisibles y se quedarían así). */
+  const quietas = new Set();
+  const congelar = () => {
+    if (!enJuego() || window.RexAjustes?.v?.["rend.modoJuego"] === "nada") return;
+    for (const a of document.getAnimations?.() || []) if (a.playState === "running" && a.effect?.getTiming().iterations === Infinity) { a.pause(); quietas.add(a); }
+  };
+  const soltar = () => { quietas.forEach(a => { if (a.playState === "paused") a.play(); }); quietas.clear(); };
+  addEventListener("blur", congelar);
   const modoJuego = () => {
     const si = enJuego(), mj = window.RexAjustes?.v?.["rend.modoJuego"] || "pausar";
+    if (si && mj !== "nada") { congelar(); setTimeout(congelar, 3000); } else soltar();
     window.RexNavidad?.juego(si);
     if (mj !== "nada") fondo?.modoJuego?.(si, mj);
     // La mascota alcanza a despedirse antes de quedarse quieta.
@@ -118,7 +128,7 @@
   };
   TAURI?.event?.listen?.("rex://pantalla-completa", e => { pantallaCompleta = !!e.payload; modoJuego(); });
   setInterval(() => { const ia = typeof trCorriendo !== "undefined" && trCorriendo && prov === "ollama"; if (ia !== pausaIA) { pausaIA = ia; pausar(ia); } }, 2000);
-  if (TAURI?.window) { const w = TAURI.window.getCurrentWindow(); w.onResized(async () => { const m = await w.isMinimized(); pausar(m); m ? mochi?.pausar() : mochi?.reanudar(); }); }
+  if (TAURI?.window) { const w = TAURI.window.getCurrentWindow(); w.onResized(async () => { const m = await w.isMinimized(); pausar(m); if (m) mochi?.pausar(); else if (!enJuego()) mochi?.reanudar(); }); }
 
   /* ---------- sonidos y mascota ---------- */
   if (window.RexSonidos) RexSonidos.enlazar(document);
@@ -409,6 +419,8 @@
     ["hypr", "HYPR-RX", "Un clic: RSR, AFMF, Anti-Lag y Boost juntos", "amd"],
     ["antilag", "Radeon Anti-Lag", "Menos retraso entre tu mando y la pantalla", "amd"],
     ["chill", "Radeon Chill", "Limita los FPS: menos calor y ritmo más estable en portátiles", "amd"],
+    ["unity_900", "Unity a 1600×900", "Más FPS si te frena la gráfica, sin perder mucha nitidez. Algunos juegos ponen su propia resolución y no hacen caso.", "unity"],
+    ["unity_720", "Unity a 1280×720", "Es lo que más FPS da si te frena la gráfica. Se ve menos nítido. Algunos juegos ponen su propia resolución y no hacen caso.", "unity"],
   ];
   let esAmd = null;
   async function pintarTecnologias(j) {
@@ -417,7 +429,7 @@
     const activas = new Set(j.tecnologias || []);
     c.hidden = false;
     c.innerHTML = `<b>⚙ Tecnologías para este juego</b> <small class="ayuda">se aplican al pulsar Jugar</small>
-      <div class="tec-lista">${TEC.map(([id, n, d, req]) => { const ok = req === "todas" || esAmd !== false;
+      <div class="tec-lista">${TEC.filter(t => t[3] !== "unity" || String(j.motor || "").startsWith("Unity")).map(([id, n, d, req]) => { const ok = req !== "amd" || esAmd !== false;
         return `<button class="tec-chip ${activas.has(id) ? "on" : ""}" data-tec="${id}" ${ok ? "" : "disabled"} title="${esc(ok ? d : "Necesita una gráfica AMD")}"><span>${activas.has(id) ? "✓" : "+"}</span>${esc(n)}</button>`; }).join("")}</div>
       <p class="ayuda" style="margin-top:6px">REX abre Magpie y lo activa solo sobre el juego (ponlo en ventana); Lossless Scaling lo abre y tú pulsas su atajo; las de AMD se activan en Adrenalin (Alt+R) y REX te lo recuerda al jugar. Si el juego tiene el menú de trucos, las verás también allí con Insert.</p>`;
     $$("#detTec [data-tec]").forEach(b => (b.onclick = async () => {
@@ -427,6 +439,7 @@
         if (!ok) return;
         // Los dos escalan la misma ventana: solo uno a la vez.
         if (t === "magpie") activas.delete("lossless"); if (t === "lossless") activas.delete("magpie");
+        if (t === "unity_900") activas.delete("unity_720"); if (t === "unity_720") activas.delete("unity_900");
       }
       activas.has(t) ? activas.delete(t) : activas.add(t);
       editarJuego(j.id, { tecnologias: [...activas] });

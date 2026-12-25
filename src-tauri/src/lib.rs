@@ -17,6 +17,7 @@ mod teclas_nucleo;
 mod ayuda;
 mod biblioteca;
 mod webview_ram;
+mod unity_resolucion;
 mod cheats;
 mod cofre;
 mod conexiones;

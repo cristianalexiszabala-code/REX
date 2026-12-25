@@ -41,6 +41,29 @@ pub struct FinDeJuego {
 /// Juegos abiertos ahora mismo (para no abrir dos veces el mismo).
 static ABIERTOS: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
 
+/// Marca «hay un juego abierto» para rex-fondo (el fondo del escritorio se queda quieto):
+/// un mutex con nombre que existe mientras haya alguno. Si REX muere, Windows lo suelta.
+#[cfg(windows)]
+fn marcar_juego(hay: bool) {
+    use std::sync::atomic::{AtomicIsize, Ordering};
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::CreateMutexW;
+    static MARCA: AtomicIsize = AtomicIsize::new(0);
+    if !hay {
+        let h = MARCA.swap(0, Ordering::SeqCst);
+        if h != 0 {
+            unsafe { CloseHandle(h as _) };
+        }
+    } else if MARCA.load(Ordering::SeqCst) == 0 {
+        let nombre: Vec<u16> = "Local\\CAZU-REX-juego\0".encode_utf16().collect();
+        // Siempre se llama con ABIERTOS tomado: no hay dos a la vez.
+        let h = unsafe { CreateMutexW(std::ptr::null(), 0, nombre.as_ptr()) };
+        MARCA.store(h as isize, Ordering::SeqCst);
+    }
+}
+#[cfg(not(windows))]
+fn marcar_juego(_: bool) {}
+
 pub fn hay_juego_abierto() -> bool {
     ABIERTOS.lock().map(|a| !a.is_empty()).unwrap_or(false)
 }
@@ -69,6 +92,7 @@ pub fn recuperar(app: &AppHandle) {
 pub fn recuperar_en(datos: &std::path::Path) {
     // v0.39: si REX se cerró con la Radeon ajustada, volverla a como estaba.
     crate::potencia::amd::recuperar(&datos.join("amd_respaldo.json"));
+    crate::unity_resolucion::recuperar(datos);
     let ruta = datos.join("acelerador_pendiente.json");
     let Ok(t) = std::fs::read_to_string(&ruta) else {
         return;
@@ -215,6 +239,8 @@ mod energia {
 async fn descargar_ollama() -> Vec<String> {
     let Ok(cliente) = reqwest::Client::builder()
         .timeout(Duration::from_secs(4))
+        // En Windows, un puerto local cerrado tarda ~2 s en fallar y retrasaba cada juego.
+        .connect_timeout(Duration::from_millis(300))
         .build()
     else {
         return vec![];
@@ -439,32 +465,48 @@ async fn lanzar_con(app: AppHandle, id: String, admin_permitido: bool, cerrar_fo
             "El juego ya no está en {exe}. ¿Lo moviste o borraste?"
         ));
     }
-    if !ABIERTOS
-        .lock()
-        .map_err(|e| e.to_string())?
-        .insert(id.clone())
     {
-        return Err("Ese juego ya está abierto".into());
+        let mut a = ABIERTOS.lock().map_err(|e| e.to_string())?;
+        if !a.insert(id.clone()) {
+            return Err("Ese juego ya está abierto".into());
+        }
+        marcar_juego(true);
     }
     let r = lanzar(app, id.clone(), juego, exe, admin_permitido, cerrar_fondo).await;
     if r.is_err() {
         if let Ok(mut a) = ABIERTOS.lock() {
             a.remove(&id);
+            marcar_juego(!a.is_empty());
         }
     }
     r
 }
 
-/// Proceso (que no sea `salvo` ni REX) cuyo .exe está dentro de la carpeta del juego.
+/// Ayudantes que viven en la carpeta del juego y no son el juego (Unity trae
+/// UnityCrashHandler64.exe): a ellos no se les da prioridad ni se les mide.
+fn es_acompanante(nombre: &str) -> bool {
+    let n = nombre.to_lowercase();
+    ["crashhandler", "crashpad", "crashreport", "crashsender"].iter().any(|x| n.contains(x)) || n.starts_with("unins")
+}
+
+/// Proceso (que no sea `salvo` ni REX) cuyo .exe está dentro de la carpeta del juego. Si hay
+/// varios, el que más memoria usa.
 pub(crate) fn pid_en_carpeta(carpeta: &Path, salvo: u32) -> Option<u32> {
     let raiz = carpeta.canonicalize().ok()?;
     let Ok(mut s) = sysinfo::System::new() else { return None };
     s.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
     let propio = std::process::id();
-    s.processes().iter().find_map(|(pid, p)| {
-        let n = pid.as_u32();
-        (n != propio && n != salvo && p.exe().and_then(|e| e.canonicalize().ok()).is_some_and(|e| e.starts_with(&raiz))).then_some(n)
-    })
+    s.processes()
+        .iter()
+        .filter(|(pid, p)| {
+            let n = pid.as_u32();
+            n != propio
+                && n != salvo
+                && !es_acompanante(&p.name().to_string_lossy())
+                && p.exe().and_then(|e| e.canonicalize().ok()).is_some_and(|e| e.starts_with(&raiz))
+        })
+        .max_by_key(|(_, p)| p.memory())
+        .map(|(pid, _)| pid.as_u32())
 }
 
 fn proceso_vivo(pid: u32) -> bool {
@@ -472,6 +514,32 @@ fn proceso_vivo(pid: u32) -> bool {
     let p = sysinfo::Pid::from_u32(pid);
     s.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[p]), true);
     s.process(p).is_some()
+}
+
+/// Espera a que se cierre un proceso que no es hijo de REX. En Windows sin gastar nada
+/// (lo avisa el sistema); si no deja, o en Linux, mirando cada 3 s.
+fn esperar_proceso(pid: u32) {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
+        use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject, INFINITE, PROCESS_SYNCHRONIZE};
+        let h = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+        if !h.is_null() {
+            let r = WaitForSingleObject(h, INFINITE);
+            CloseHandle(h);
+            if r == WAIT_OBJECT_0 {
+                return;
+            }
+        }
+    }
+    while proceso_vivo(pid) {
+        std::thread::sleep(Duration::from_secs(3));
+    }
+}
+
+/// Liberar RAM solo ayuda si falta: queda libre menos del 35 %.
+fn falta_ram(disponible: u64, total: u64) -> bool {
+    total > 0 && (disponible as u128) * 100 < (total as u128) * 35
 }
 
 async fn lanzar(
@@ -567,6 +635,27 @@ async fn lanzar(
     if juego.tecnologias.iter().any(|t| t == crate::herramientas::japones::MARCA) {
         diario.push(crate::herramientas::japones::vestir(&app, &exe, &mut cmd).map_or_else(|e| format!("Modo japonés: no se pudo usar. {e}"), String::from));
     }
+    // Unity a menor resolución (si el jugador lo marcó): argumentos oficiales de Unity.
+    let unity = match crate::unity_resolucion::pedida(juego.motor.as_deref(), &juego.tecnologias) {
+        Some((w, h)) => {
+            let pantalla = app.primary_monitor().ok().flatten().map(|m| (m.size().width, m.size().height));
+            if pantalla.is_some_and(|p| crate::unity_resolucion::cabe(p, (w, h))) {
+                let puesta = app.path().app_data_dir().ok().map(|d| crate::unity_resolucion::preparar(&d, Path::new(&exe), (w, h)));
+                cmd.args(crate::unity_resolucion::argumentos((w, h)));
+                diario.push(format!("Unity: abierto a {w}×{h} (si el juego pone su propia resolución, no hace caso)"));
+                puesta.flatten()
+            } else {
+                diario.push(format!("Unity: tu pantalla no es más grande que {w}×{h}, se abre como siempre"));
+                None
+            }
+        }
+        None => None,
+    };
+    let devolver_unity = move |app: &AppHandle, clave: Option<String>| {
+        if let (Some(c), Ok(d)) = (clave, app.path().app_data_dir()) {
+            crate::unity_resolucion::devolver(&d, &c);
+        }
+    };
     crate::modmenu::poner_al_dia(&carpeta); // si el juego estaba en un disco desconectado al cambiar los ajustes
     let mut hijo = match cmd.current_dir(&carpeta).spawn() {
         Ok(h) => h,
@@ -578,6 +667,7 @@ async fn lanzar(
                 crate::modo_juego::gpu_volver(&exe_gpu);
             }
             deshacer_tr(&app);
+            devolver_unity(&app, unity);
             return Err(format!("No se pudo abrir el juego: {e}"));
         }
     };
@@ -633,9 +723,21 @@ async fn lanzar(
     if es_extremo {
         // CAZU v0.36: primero los programas de fondo sueltan la RAM que no usan (sin admin).
         let juego_pid = hijo.id();
-        let (n, mb) = tauri::async_runtime::spawn_blocking(move || crate::modo_juego::liberar_ram(&[juego_pid]))
-            .await
+        // Sacar de la RAM a otros programas cuesta tirones después: solo si hace falta.
+        let (disponible, total) = sysinfo::System::new()
+            .map(|mut s| {
+                s.refresh_memory();
+                (s.available_memory(), s.total_memory())
+            })
             .unwrap_or((0, 0));
+        let (n, mb) = if total == 0 || falta_ram(disponible, total) {
+            tauri::async_runtime::spawn_blocking(move || crate::modo_juego::liberar_ram(&[juego_pid]))
+                .await
+                .unwrap_or((0, 0))
+        } else {
+            diario.push(format!("RAM: tienes {:.1} GB libres, no hizo falta liberar nada", disponible as f64 / 1_073_741_824.0));
+            (0, 0)
+        };
         if n > 0 {
             diario.push(format!("RAM: {n} programas de fondo soltaron unos {mb} MB que no usaban"));
         }
@@ -652,7 +754,7 @@ async fn lanzar(
     }
     let diario_inicio = diario.clone();
     crate::monitor::juego_abierto(&app, hijo.id());
-    let _ = app.emit("juego-abierto", serde_json::json!({ "nombre": juego.nombre })); // para el teléfono
+    let _ = app.emit("juego-abierto", serde_json::json!({ "id": id, "nombre": juego.nombre })); // para el teléfono y la ventana
     // La voz (~410-480 MB) no hace falta mientras juegas: se suelta y vuelve sola al hablar.
     crate::voz::soltar();
     crate::traduccion::proveedores::soltar_local();
@@ -695,19 +797,19 @@ async fn lanzar(
                 if nucleos {
                     nucleos_rapidos(pid);
                 }
-                while proceso_vivo(pid) {
-                    std::thread::sleep(Duration::from_secs(1));
-                }
+                esperar_proceso(pid);
             }
         }
         let minutos = (inicio.elapsed().as_secs() + 30) / 60;
         let mut diario = diario;
+        devolver_unity(&app, unity);
         if let Some(r) = crate::monitor::juego_cerrado() {
             let temp = r.temp_max.map(|t| format!(", temperatura máx. {t:.0} °C")).unwrap_or_default();
             diario.push(format!(
                 "Rendimiento: CPU media {:.0} % (máx. {:.0} %), GPU media {:.0} % (máx. {:.0} %), RAM máx. {:.1} GB{temp}",
                 r.cpu_media, r.cpu_max, r.gpu_media, r.gpu_max, r.ram_max_gb
             ));
+            diario.extend(r.freno());
         }
         #[cfg(windows)]
         {
@@ -752,6 +854,7 @@ async fn lanzar(
         }
         if let Ok(mut a) = ABIERTOS.lock() {
             a.remove(&id);
+            marcar_juego(!a.is_empty());
             if a.is_empty() {
                 crate::webview_ram::poca_ram(&app, false);
                 // v10 #1: lo que cerraste para jugar (y pediste reabrir) vuelve a abrirse.
@@ -810,5 +913,28 @@ async fn ayudante_admin(pid: u32, permitido: bool, fondo: Fondo) -> String {
     {
         let _ = (pid, fondo);
         "Extremo: el ayudante de administrador solo existe en Windows; este juego va en Máximo".into()
+    }
+}
+
+#[cfg(test)]
+mod pruebas_pesados {
+    use super::*;
+
+    #[test]
+    fn ayudantes_no_son_el_juego() {
+        for n in ["UnityCrashHandler64.exe", "crashpad_handler.exe", "CrashReportClient.exe", "unins000.exe"] {
+            assert!(es_acompanante(n), "{n}");
+        }
+        for n in ["Juego.exe", "Crash Bandicoot.exe", "UnitedGame.exe"] {
+            assert!(!es_acompanante(n), "{n}");
+        }
+    }
+
+    #[test]
+    fn solo_libera_si_falta_ram() {
+        let gb = 1u64 << 30;
+        assert!(falta_ram(5 * gb, 16 * gb));
+        assert!(!falta_ram(6 * gb, 16 * gb));
+        assert!(!falta_ram(0, 0));
     }
 }
