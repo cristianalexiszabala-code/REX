@@ -69,6 +69,11 @@
   let JUEGOS = [], ESTADO = { juegos: "", psp: "", ps2: "" }, TEL = null, tab = "ps1", ocupado = false;
   const consolaDe = j => j.consola || leer("consola", {})[j.uri] || "";
   const nivelDe = c => TEL?.consolas?.find(x => x.id === c)?.nivel;
+  addEventListener("rex-celular", e => {
+    const antes = JSON.stringify(TEL?.consolas);
+    TEL = e.detail;
+    if (JSON.stringify(TEL.consolas) !== antes && $('[data-vista="play"]')?.classList.contains("activa")) pintar();
+  });
   const NIVEL = [["Muy difícil, pero puedes probar", "mal"], ["Va justo", "justo"], ["Va bien", "ok"], ["Va de sobra", "ok"]];
 
   function renderer() {
@@ -169,7 +174,8 @@
     $$(".psTabs button").forEach(b => { b.classList.toggle("primario", b.dataset.tab === tab); b.setAttribute("aria-selected", b.dataset.tab === tab); });
     const n = nivelDe(tab), p = $("#psNivel");
     p.hidden = n === undefined;
-    if (n !== undefined) { p.className = "psNivel " + NIVEL[n][1]; p.textContent = `Tu celular con ${nombreDe(tab)}: ${NIVEL[n][0]}`; }
+    const real = TEL?.consolas?.find(x => x.id === tab)?.medida;
+    if (n !== undefined) { p.className = "psNivel " + NIVEL[n][1]; p.textContent = `Tu celular con ${nombreDe(tab)}: ${NIVEL[n][0]}` + (real ? ` · tus juegos van al ${real[0]} %` : ""); }
     $("#psGuia").innerHTML = guia();
     const s = series();
     $("#psSeries").hidden = !s;
@@ -410,7 +416,9 @@
   // https://github.com/jpd002/Play-Compatibility (título, texto y etiquetas). Solo avisa, nunca impide.
   const PS2_BIEN = "SLES-50011 SLUS-20591 SLUS-20779 SLUS-20998 SLUS-21227".split(" ");
   const PS2_ARMSX2 = "SLUS-21441 SLUS-21678 SLES-55673 SLES-54203 SLES-52563 SLUS-21954".split(" ");
-  const recomendada = c => { const n = nivelDe(c); return n === undefined || n === 2 ? "equilibrado" : n >= 3 ? "bonito" : "ahorro"; };
+  // Equilibrado dibuja la PSP al doble: con una gráfica floja (Adreno 610 = 34) se empieza por lo fluido.
+  const floja = () => TEL?.piezas?.find(p => p.id === "grafica")?.puntos < 40;
+  const recomendada = c => { const n = nivelDe(c); return n === undefined || n === 2 && !floja() ? "equilibrado" : n >= 3 ? "bonito" : "ahorro"; };
   const liviano = c => leer("liviano", null) ?? (nivelDe(c) ?? 3) <= 1;
 
   const trucos = () => leer("trucos", true);
