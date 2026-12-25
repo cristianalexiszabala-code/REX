@@ -43,6 +43,7 @@
 - **PlayStation en el celular:** PS1, PSP y PS2 se juegan dentro de REX, sin BIOS. PS3 se abre con ARMSX3, una app gratis que instalas aparte y que pide un celular potente. El motor de PS2 es nuevo: si un juego va mal, puedes abrirlo con ARMSX2. Los juegos los pones tú.
 - **REX se ajusta solo a tu celular** y sigues donde quedaste al volver a un juego. También puedes elegir la calidad a mano.
 - **Trucos en vivo en PS1, PSP y PS2:** toca el rayo ⚡ dentro del juego para poner vida, dinero o lo que busques. En PES de PSP y PS2 buscas un jugador por el apellido y cambias sus habilidades.
+- **Juegos Ren'Py más estables en el celular:** usan mucha menos memoria, abren más rápido desde la segunda vez, ocupan menos espacio y se guardan solos al salir.
 - **Partidas a salvo:** se guardan copias, y puedes recuperar las que el juego borró.
 - **Abre tus juegos como los tengas:** en .iso, .zip, .7z o .rar (también partido en varias partes), sin descomprimirlos antes. Los .rar con contraseña no abren. También desde tus descargas, con «Abrir con REX».
 - **PSP en el PC** con PPSSPP, que REX instala por ti.
