@@ -772,6 +772,9 @@
       let listo = false, mal = "";
       const dibujar = () => {
         const pct = bajas[c]?.pct || 0;
+        // Con cada porcentaje solo cambian la barra y el número: rehacer la hoja se comería un toque en «Cerrar».
+        const barra = !mal && d.querySelector(".barraProg");
+        if (barra) { barra.style.setProperty("--p", pct / 100); d.querySelector(".ayuda").textContent = pct + " %"; return; }
         d.innerHTML = `<div class="tarjeta"><h2>Preparando ${nombreDe(c)}, solo la primera vez</h2>
           ${mal ? `<p class="msg mal">${esc(mal)}</p><button class="b primario ancho" data-a="otra">🔄 Probar otra vez</button>`
             : `<div class="barraProg" style="--p:${pct / 100}"><i></i></div><p class="ayuda">${pct} %</p>`}
