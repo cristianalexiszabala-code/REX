@@ -64,6 +64,11 @@ Mis juegos de PSP · {0}|My PSP games · {0}|Meus jogos de PSP · {0}|Mes jeux P
 Aún no hay juegos en el teléfono.|No games on the phone yet.|Ainda não há jogos no celular.|Pas encore de jeux sur le téléphone.|Noch keine Spiele auf dem Handy.|Ancora nessun gioco sul telefono.|スマホにはまだゲームがありません。|휴대폰에 아직 게임이 없습니다.|手机上还没有游戏。
 Tu PC|Your PC|Seu PC|Votre PC|Dein PC|Il tuo PC|あなたの PC|내 PC|你的电脑
 Pasa tus partidas del PC al celular y del celular al PC, y sigue donde ibas. También usas sus trucos y traducciones desde aquí.|Move your saves between PC and phone and carry on where you left off. You can also use its cheats and translations from here.|Passe seus saves entre o PC e o celular e continue de onde parou. Também dá para usar os truques e traduções daqui.|Transférez vos parties entre le PC et le téléphone et reprenez où vous en étiez. Ses triches et traductions sont aussi accessibles d'ici.|Übertrage Spielstände zwischen PC und Handy und mach da weiter, wo du warst. Auch Cheats und Übersetzungen nutzt du von hier.|Sposta i salvataggi tra PC e telefono e riprendi da dove eri. Da qui usi anche i suoi trucchi e le traduzioni.|PC とスマホの間でセーブを移し、続きから遊べます。チートや翻訳もここから使えます。|PC와 휴대폰 사이에 세이브를 옮겨 이어서 하세요. 치트와 번역도 여기서 쓸 수 있습니다.|在电脑和手机之间传输存档，继续之前的进度。也可以在这里使用作弊和翻译。
+🔌 Desconectar del PC|🔌 Disconnect from PC|🔌 Desconectar do PC|🔌 Déconnecter du PC|🔌 Vom PC trennen|🔌 Scollega dal PC|🔌 PC から切断|🔌 PC 연결 끊기|🔌 断开电脑
+🔌 Desconectar|🔌 Disconnect|🔌 Desconectar|🔌 Déconnecter|🔌 Trennen|🔌 Scollega|🔌 切断|🔌 연결 끊기|🔌 断开
+🔗 Conectar otra vez|🔗 Connect again|🔗 Conectar de novo|🔗 Reconnecter|🔗 Wieder verbinden|🔗 Collega di nuovo|🔗 再接続|🔗 다시 연결|🔗 重新连接
+Conectar otro PC|Connect another PC|Conectar outro PC|Connecter un autre PC|Anderen PC verbinden|Collega un altro PC|別の PC に接続|다른 PC 연결|连接其他电脑
+Desconectado del PC|Disconnected from PC|Desconectado do PC|Déconnecté du PC|Vom PC getrennt|Scollegato dal PC|PC から切断しました|PC 연결이 끊어졌습니다|已断开电脑
 Conectar con mi PC|Connect to my PC|Conectar ao meu PC|Connecter à mon PC|Mit meinem PC verbinden|Connetti al mio PC|PC に接続|내 PC에 연결|连接我的电脑
 Qué necesito descargar|What I need to download|O que preciso baixar|Ce que je dois télécharger|Was ich herunterladen muss|Cosa devo scaricare|必要なダウンロード|다운로드할 것|我需要下载什么
 Tutorial: conectar con PC o Mac|Tutorial: connect to PC or Mac|Tutorial: conectar ao PC ou Mac|Tutoriel : connecter au PC ou au Mac|Anleitung: mit PC oder Mac verbinden|Tutorial: connetti a PC o Mac|チュートリアル：PC や Mac に接続|튜토리얼: PC 또는 Mac 연결|教程：连接电脑或 Mac
@@ -85,6 +90,7 @@ Comprobar|Check|Verificar|Vérifier|Prüfen|Controlla|確認|확인|检查
 ¿Qué necesito?|What do I need?|Do que preciso?|De quoi ai-je besoin ?|Was brauche ich?|Cosa mi serve?|何が必要？|무엇이 필요한가요?|我需要什么？
 Lo que necesitas descargar|What you need to download|O que você precisa baixar|Ce qu'il faut télécharger|Was du herunterladen musst|Cosa devi scaricare|必要なダウンロード|다운로드해야 할 것|你需要下载的内容
 Seguir jugando|Keep playing|Continuar jogando|Continuer à jouer|Weiterspielen|Continua a giocare|続きをプレイ|이어서 플레이|继续游玩
+Toca atrás otra vez para salir de REX|Press back again to leave REX|Toque em voltar de novo para sair do REX|Appuie encore sur retour pour quitter REX|Noch einmal Zurück drücken, um REX zu verlassen|Premi di nuovo indietro per uscire da REX|もう一度「戻る」を押すと REX を終了します|뒤로를 한 번 더 누르면 REX에서 나갑니다|再按一次返回即可退出 REX
 Aún no has jugado nada con REX.|You haven't played anything with REX yet.|Você ainda não jogou nada com o REX.|Vous n'avez encore rien joué avec REX.|Du hast mit REX noch nichts gespielt.|Non hai ancora giocato a nulla con REX.|REX でまだ何もプレイしていません。|아직 REX로 플레이한 게임이 없습니다.|你还没有用 REX 玩过游戏。
 Trucos en vivo|Live cheats|Truques ao vivo|Triches en direct|Live-Cheats|Trucchi dal vivo|リアルタイムチート|실시간 치트|实时作弊
 Elige el juego abierto|Choose the open game|Escolha o jogo aberto|Choisissez le jeu ouvert|Wähle das geöffnete Spiel|Scegli il gioco aperto|開いているゲームを選択|열린 게임 선택|选择已打开的游戏
@@ -306,5 +312,26 @@ Pon una traducción en un juego|Put a translation into a game|Coloque uma tradu�
 Constante|Consistent|Constante|Assidu|Beständig|Costante|継続は力|꾸준함|持之以恒
 Juega 7 días distintos seguidos (5 minutos al día)|Play 7 days in a row (5 minutes a day)|Jogue 7 dias seguidos (5 minutos por dia)|Jouez 7 jours d'affilée (5 minutes par jour)|Spiele 7 Tage in Folge (5 Minuten am Tag)|Gioca 7 giorni di fila (5 minuti al giorno)|7 日連続でプレイする（1 日 5 分）|7일 연속 플레이하기(하루 5분)|连续 7 天游玩（每天 5 分钟）
 Trasnochador|Night owl|Coruja|Couche-tard|Nachteule|Nottambulo|夜ふかし|올빼미|夜猫子
-Juega 10 minutos entre las 12 y las 5 de la mañana|Play 10 minutes between midnight and 5 a.m.|Jogue 10 minutos entre a meia-noite e as 5 da manhã|Jouez 10 minutes entre minuit et 5 h du matin|Spiele 10 Minuten zwischen 0 und 5 Uhr|Gioca 10 minuti tra mezzanotte e le 5|午前 0 時から 5 時の間に 10 分プレイする|자정부터 새벽 5시 사이에 10분 플레이하기|在凌晨 0 点到 5 点之间游玩 10 分钟`.split("\n").forEach(r => { const c = r.split("|"); L.forEach((l, i) => { D[l][c[0].trim()] = c[i + 1]; }); });
+Juega 10 minutos entre las 12 y las 5 de la mañana|Play 10 minutes between midnight and 5 a.m.|Jogue 10 minutos entre a meia-noite e as 5 da manhã|Jouez 10 minutes entre minuit et 5 h du matin|Spiele 10 Minuten zwischen 0 und 5 Uhr|Gioca 10 minuti tra mezzanotte e le 5|午前 0 時から 5 時の間に 10 分プレイする|자정부터 새벽 5시 사이에 10분 플레이하기|在凌晨 0 点到 5 点之间游玩 10 分钟
+Motor|Engine|Motor|Moteur|Engine|Motore|エンジン|엔진|引擎
+Peso|Size|Tamanho|Taille|Größe|Dimensione|サイズ|크기|大小
+Última vez|Last played|Última vez|Dernière fois|Zuletzt gespielt|Ultima volta|最後のプレイ|마지막 플레이|上次游玩
+Agregado|Added|Adicionado|Ajouté|Hinzugefügt|Aggiunto|追加日|추가한 날|添加时间
+Consola|Console|Console|Console|Konsole|Console|ゲーム機|콘솔|主机
+Serie|Serial|Série|Série|Seriennummer|Seriale|型番|시리얼|编号
+Leer más|Read more|Ler mais|Lire la suite|Mehr lesen|Leggi tutto|もっと読む|더 보기|展开
+Leer menos|Show less|Ler menos|Réduire|Weniger|Mostra meno|閉じる|접기|收起
+Escrita por ti|Written by you|Escrita por você|Écrit par vous|Von dir geschrieben|Scritta da te|自分で書いた説明|직접 작성|由你撰写
+De Wikipedia|From Wikipedia|Da Wikipédia|De Wikipédia|Aus Wikipedia|Da Wikipedia|Wikipedia より|위키백과 출처|来自维基百科
+De Steam|From Steam|Da Steam|De Steam|Aus Steam|Da Steam|Steam より|Steam 출처|来自 Steam
+De VNDB|From VNDB|Do VNDB|De VNDB|Aus VNDB|Da VNDB|VNDB より|VNDB 출처|来自 VNDB
+Del propio juego|From the game itself|Do próprio jogo|Du jeu lui-même|Aus dem Spiel|Dal gioco stesso|ゲーム内の説明|게임 자체 설명|来自游戏本身
+🔎 Buscar sinopsis en internet|🔎 Search for a synopsis online|🔎 Buscar sinopse na internet|🔎 Chercher un synopsis en ligne|🔎 Beschreibung online suchen|🔎 Cerca la trama online|🔎 あらすじをネットで検索|🔎 인터넷에서 줄거리 찾기|🔎 联网查找简介
+REX manda solo el nombre del juego a Steam, Wikipedia o VNDB.|REX sends only the game's name to Steam, Wikipedia or VNDB.|O REX envia apenas o nome do jogo ao Steam, Wikipédia ou VNDB.|REX envoie seulement le nom du jeu à Steam, Wikipédia ou VNDB.|REX sendet nur den Spielnamen an Steam, Wikipedia oder VNDB.|REX invia solo il nome del gioco a Steam, Wikipedia o VNDB.|REX が Steam・Wikipedia・VNDB に送るのはゲーム名だけです。|REX는 게임 이름만 Steam, 위키백과, VNDB에 보냅니다.|REX 只把游戏名称发送给 Steam、维基百科或 VNDB。
+Buscando sinopsis…|Searching for a synopsis…|Buscando sinopse…|Recherche du synopsis…|Beschreibung wird gesucht…|Cerco la trama…|あらすじを検索中…|줄거리 찾는 중…|正在查找简介…
+No encontré la sinopsis de este juego.|I couldn't find a synopsis for this game.|Não encontrei a sinopse deste jogo.|Aucun synopsis trouvé pour ce jeu.|Keine Beschreibung für dieses Spiel gefunden.|Non ho trovato la trama di questo gioco.|このゲームのあらすじは見つかりませんでした。|이 게임의 줄거리를 찾지 못했습니다.|没有找到这个游戏的简介。
+✏️ Escribirla|✏️ Write it|✏️ Escrever|✏️ L'écrire|✏️ Selbst schreiben|✏️ Scrivila|✏️ 自分で書く|✏️ 직접 쓰기|✏️ 自己撰写
+Buscar otra vez|Search again|Buscar de novo|Chercher à nouveau|Erneut suchen|Cerca di nuovo|もう一度検索|다시 찾기|重新查找
+No pude buscar. Revisa tu internet.|I couldn't search. Check your internet.|Não consegui buscar. Verifique a internet.|Recherche impossible. Vérifiez votre connexion.|Suche fehlgeschlagen. Prüfe dein Internet.|Ricerca non riuscita. Controlla internet.|検索できませんでした。ネット接続を確認してください。|검색하지 못했습니다. 인터넷을 확인하세요.|无法查找，请检查网络。
+Guardar|Save|Salvar|Enregistrer|Speichern|Salva|保存|저장|保存`.split("\n").forEach(r => { const c = r.split("|"); L.forEach((l, i) => { D[l][c[0].trim()] = c[i + 1]; }); });
 })();

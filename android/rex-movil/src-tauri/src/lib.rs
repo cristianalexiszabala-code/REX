@@ -20,6 +20,7 @@ pub mod intercambio_psp;
 mod psp_pc;
 pub mod juegos;
 mod actualizar;
+mod sinopsis;
 mod red;
 pub mod partidas_web;
 pub mod play;
@@ -97,6 +98,9 @@ pub fn run() {
             juegos::juego_icono,
             arte::juego_titulo,
             arte::juego_fondo,
+            sinopsis::sinopsis_leer,
+            sinopsis::sinopsis_buscar,
+            sinopsis::sinopsis_guardar,
             arte::play_arte,
             arte::play_arte_lista,
             arte::play_arte_guardar,

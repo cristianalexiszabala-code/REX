@@ -4,7 +4,7 @@ name: Ren'Py en el celular (prueba)
 on:
   push:
     branches: ["claude/**"]
-    paths: [".github/workflows/renpy.yml", "android/pruebas/renpy/**", "android/rex-movil/src-tauri/src/renpy.rs", "android/rex-movil/src-tauri/src/juegos.rs", "android/rex-movil/src-tauri/recursos/rex-renpy.js", "android/rex-movil/src-tauri/recursos/rex_movil.rpy", "android/movil/telefono.js"]
+    paths: [".github/workflows/renpy.yml", "android/pruebas/renpy/**", "android/rex-movil/src-tauri/src/renpy.rs", "android/rex-movil/src-tauri/src/juegos.rs", "android/rex-movil/src-tauri/recursos/rex-renpy.js", "android/rex-movil/src-tauri/recursos/rex_movil.rpy", "android/movil/telefono.js", "android/rex-movil/kotlin/completa.txt"]
   workflow_dispatch: {}
 jobs:
   # Ren'Py 8 necesita WebView 85 o más nuevo: el de la imagen de Android 11 es 83, así que va en Android 12 y 13
@@ -58,6 +58,7 @@ jobs:
           for i in 1 2 3 4; do npx tauri android build --debug --apk --target x86_64 --ci && break; [ $i = 4 ] && exit 1; sleep $((i*60)); done
           # La reapertura de REX tras quedarse sin memoria (android/rex-movil/.cargo/config.toml) tiene que ir dentro.
           grep -rl onRenderProcessGone src-tauri/gen/android/app/src/main/java || { echo "::error::falta onRenderProcessGone en el WebView"; exit 1; }
+          grep -rl "fun rexCompleta" src-tauri/gen/android/app/src/main/java || { echo "::error::falta rexCompleta (pantalla completa) en MainActivity"; exit 1; }
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}

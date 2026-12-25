@@ -194,6 +194,16 @@ async function avanzar(segundos) {
   console.log(`[${tag}] ${n} toques, ${textos.size} textos distintos`);
   if (textos.size < Math.min(5, Math.max(2, Math.ceil(n / 2)))) throw new Error("casi no avanzó el texto");
 }
+// Barras de Android (notificaciones y navegación): jugando no se ven, fuera del juego sí.
+async function barras(cuando, visibles) {
+  let l = [];
+  for (let i = 0; i < 4; i++) {
+    l = [...new Set(sh("dumpsys window").split("\n").filter(x => /InsetsSource\b.*(STATUS_BAR|NAVIGATION_BAR|statusBars|navigationBars).*visible=/.test(x)).map(x => x.trim()))];
+    if (l.length && l.some(x => /visible=true/.test(x)) === visibles) return console.log(`[${tag}] barras ${visibles ? "visibles" : "escondidas"}: ${cuando}`);
+    await dormir(2000);
+  }
+  fallo(`barras de Android ${visibles ? "escondidas" : "a la vista"} ${cuando}: ${l.join(" ; ").slice(0, 500)}`);
+}
 async function volverAlFrente() {
   const antes = (await estado())?.t;
   sh("input keyevent HOME"); await dormir(10000);
@@ -201,6 +211,10 @@ async function volverAlFrente() {
   vivo(); foto("4_vuelve");
   const e = await estado();
   if (!e || !(e.t > antes)) throw new Error("tras volver del fondo el juego no sigue (no late)");
+  await barras("al volver del fondo", false);
+  // Bajar la cortina de notificaciones y cerrarla quita y devuelve el foco.
+  sh("cmd statusbar expand-notifications"); await dormir(3000); sh("cmd statusbar collapse"); await dormir(4000);
+  await barras("tras abrir y cerrar las notificaciones", false);
   await avanzar(20);
 }
 async function salir() {
@@ -217,6 +231,24 @@ async function salir() {
   if (!await tocar('[data-a="salir"]')) throw new Error("no encuentro «Salir» en la hoja");
   for (let i = 0; i < 20; i++) { if (await ev('document.querySelector("#visor").hidden')) return; await dormir(500); }
   throw new Error("REX no salió del juego");
+}
+
+// El botón atrás de verdad: cierra la hoja, vuelve a «Teléfono», avisa y solo sale con el segundo toque; REX sigue vivo detrás.
+async function atras() {
+  const enRex = () => sh("dumpsys window | grep mCurrentFocus").includes(P), antes = sh(`pidof ${P}`).trim();
+  const pulsar = async () => { sh("input keyevent BACK"); await dormir(4000); };
+  await ev('document.querySelectorAll("dialog[open]").forEach(d => d.close()), REX.ir("jugar"), REX.hoja("<h2>Prueba</h2>", () => {}), 1');
+  await pulsar();
+  if (await ev('!!document.querySelector("dialog[open]")') || !enRex()) throw new Error("no cerró la hoja o salió de REX");
+  await pulsar();
+  if (await ev('document.querySelector(".vista.activa").dataset.vista') !== "telefono" || !enRex()) throw new Error("no volvió a Teléfono");
+  await pulsar();
+  if (!enRex()) throw new Error("salió de REX con un solo toque");
+  sh("input keyevent BACK; sleep 1; input keyevent BACK"); await dormir(4000);
+  if (enRex()) throw new Error("no salió con dos toques");
+  sh(`am start -W -n ${P}/.MainActivity`); await dormir(4000);
+  if (!enRex() || sh(`pidof ${P}`).trim() !== antes) throw new Error("REX no seguía vivo al volver");
+  console.log(`[${tag}] botón atrás: bien`);
 }
 
 async function importar() {
@@ -255,6 +287,7 @@ async function importar() {
     sh("uiautomator dump /sdcard/u.xml");
     barra = +((sh("cat /sdcard/u.xml").match(/class="android.webkit.WebView"[^>]*bounds="\[\d+,(\d+)\]/) || [])[1] || 0);
     foto("0_rex");
+    fase = "botón atrás"; await atras();
     fase = "importar"; const id = await importar(); medir(true);
     const jugar = `.local[data-id="${id}"] .jugar`;
     for (const vez of ["primera", "segunda"]) {
@@ -271,10 +304,10 @@ async function importar() {
       for (let i = 0; i < 2 && (await estado())?.menu; i++) { await tocarXY(...await delJuego(f[0] + f[2] / 2, f[1] + f[3] / 2, e)); await dormir(8000); }
       e = await estado();
       if (!e || e.menu) { foto("start"); throw new Error("Start no responde"); }
-      foto("2_jugando");
+      foto("2_jugando"); await barras("jugando", false);
       fase = "jugar 3 min"; await avanzar(180); foto("3_a_los_3_min");
       fase = "fondo y volver"; await volverAlFrente();
-      fase = "salir"; await salir(); await dormir(4000); foto("5_fuera"); medir(true);
+      fase = "salir"; await salir(); await dormir(4000); foto("5_fuera"); await barras("al salir del juego", true); medir(true);
     }
   } catch (e) {
     fallo(`${fase}: ${e.message}`); foto("fallo");

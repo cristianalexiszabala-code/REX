@@ -11,8 +11,7 @@
   const inv = (c, a) => T.core.invoke(c, a).then(r => { window.REX_LOGROS?.hecho(c); return r; });
   const escuchar = (ev, f) => T.event.listen(ev, e => f(e.payload));
 
-  $("#btnIrConectar").onclick = () => R.mostrarConectar();
-  $("#btnVolverLocal").onclick = () => R.entrarLocal();
+  $("#btnVolverLocal").onclick = () => (R.hayPC() ? entrar("telefono") : R.entrarLocal());
 
   /* ---------------- lista ---------------- */
   let LOCALES = [];
@@ -154,10 +153,14 @@
   // Ahorro = 30 FPS · Equilibrado = 60 FPS (por defecto) · Máximo = lo que dé la pantalla.
   const MODOS = { ahorro: "🔋 Ahorro", equilibrado: "⚖️ Equilibrado", maximo: "🚀 Máximo" };
   const modoDe = id => localStorage.getItem("rex.modo." + id) || (localStorage.getItem("rex.ahorro") || (navigator.deviceMemory && navigator.deviceMemory <= 2) ? "ahorro" : "equilibrado");
-  function opciones(j) {
+  const PARTIDAS = new Map(); // para que al reabrir la ficha no parpadee
+  function opciones(j, antes) {
+    const F = window.REX_FICHA;
+    let bajado = 0; // la hoja ya está cerrada al elegir: se anota mientras se desliza
     const rpg = /^(rpgmaker-|tyrano|kirikiri|alicesoft)/.test(j.motor);
-    hoja(`<h2>${esc(j.nombre)}</h2><small>${esc(MOTOR[j.motor] || j.motor)} · ${mb(j.bytes)}</small>
+    hoja(`${F.cabeza({ img: j.portada, fondo: j.fondo, nombre: j.nombre, datos: [["Motor", MOTOR[j.motor] || j.motor], ["Peso", mb(j.bytes)], ["Partidas", String(PARTIDAS.get(j.id) ?? "")], ["Última vez", F.fecha(j.ultima_vez)], ["Agregado", F.fecha(j.agregado)]] })}
       <button class="b primario ancho" data-a="jugar">▶ Jugar</button>
+      <div class="fcSinopsis"></div>
       ${j.motor === "unity" ? OPCIONES_UNITY : rpg ? '<button class="b ancho" data-a="traducir">🌐 Traducir</button>' : '<p class="ayuda">La traducción en el teléfono es para RPG Maker, TyranoBuilder, Kirikiri y AliceSoft. Si tradujiste el juego en el PC, pásalo ya traducido.</p>'}
       ${j.motor === "unity" ? "" : `<div class="dos"><button class="b" data-a="partidas">🔄 Partidas con el PC</button><button class="b" data-a="llevar">💻 Enviar al PC</button>
         <button class="b" data-a="trucos">⚡ Trucos</button><button class="b" data-a="carpeta">📁 Carpeta y ajustes</button></div>`}
@@ -166,7 +169,7 @@
       <div class="fila">${Object.entries(MODOS).map(([k, n]) => `<button class="b${modoDe(j.id) === k ? " primario" : ""}" data-a="modo-${k}">${n}</button>`).join("")}</div>`}
       ${RGSS(j.motor) ? '<button class="b ancho" data-a="rtp">🧩 Agregar RTP (si el juego lo pide)</button>' : ""}
       <button class="b peligro ancho" data-a="borrar">🗑 Borrar juego · ${mb(j.bytes)}</button>`, async a => {
-      if (a.startsWith("modo-")) { localStorage.setItem("rex.modo." + j.id, a.slice(5)); aviso("Velocidad: " + MODOS[a.slice(5)]); return opciones(j); }
+      if (a.startsWith("modo-")) { localStorage.setItem("rex.modo." + j.id, a.slice(5)); aviso("Velocidad: " + MODOS[a.slice(5)]); return opciones(j, bajado); }
       if (a === "jugar") jugar(j.id);
       if (a === "traducir") abrirTraductor(j);
       if (a === "ayudaunity") ayudaUnity();
@@ -181,6 +184,16 @@
       if (a === "sinfondo") { marcar("fon", j.id); try { await inv("juego_fondo", { id: j.id, datos: null }); cargar(); } catch (e) { aviso(String(e), true); } }
       if (a === "borrar") borrarJuego(j);
     });
+    const d = [...document.querySelectorAll("dialog.hoja")].pop();
+    // Al cambiar la velocidad la ficha se vuelve a armar: sin animación y donde estaba.
+    if (antes !== undefined) { d.style.animation = "none"; d.firstElementChild.scrollTop = bajado = antes; }
+    d.firstElementChild.onscroll = e => (bajado = e.target.scrollTop);
+    F.sinopsis(d.querySelector(".fcSinopsis"), { clave: "j:" + j.id, id: j.id, nombre: j.nombre, consola: "" });
+    if (j.motor !== "unity") inv("juego_partidas", { id: j.id }).then(p => {
+      if (!p?.sabe) return;
+      PARTIDAS.set(j.id, p.cuantas);
+      F.dato(d, "Partidas", String(p.cuantas));
+    }).catch(() => {});
     if (j.motor === "unity") ponerOpcionesUnity(j);
   }
 
@@ -296,8 +309,37 @@
   document.addEventListener("visibilitychange", () => { if (!document.hidden && !enJuego) buscarActualizacion(false); });
 
   /* ---------------- importar ---------------- */
+  // Porcentaje, cuánto falta y qué archivo va. `enMB`: los avances que vienen en bytes muestran también la velocidad.
+  const falta = s => (s < 90 ? Math.max(1, Math.round(s)) + " s" : Math.round(s / 60) + " min");
+  function contador(enMB) {
+    let t0 = 0, h0 = 0;
+    return a => {
+      if (!t0 || a.hechos < h0) { t0 = Date.now(); h0 = a.hechos; }
+      const s = (Date.now() - t0) / 1000, v = s > 2 ? (a.hechos - h0) / s : 0;
+      return (a.total ? Math.min(100, Math.floor(100 * a.hechos / a.total)) + " %" : mb(a.hechos)) +
+        (v > 0 && a.total > a.hechos ? " · faltan unos " + falta((a.total - a.hechos) / v) : "") + (enMB && v > 0 ? ` · ${(v / 1e6).toFixed(v < 1e7 ? 1 : 0)} MB/s` : "");
+    };
+  }
+  const pintarAvance = (texto, a, cuenta) => {
+    $("#impMsg").textContent = texto + (cuenta ? " " + cuenta : "");
+    $("#impArchivo").textContent = a.archivo ? a.archivo.replace(/\\/g, "/").split("/").slice(-2).join("/") : "";
+    $("#impProg").hidden = false; $("#impProg").style.setProperty("--p", a.total ? Math.min(1, a.hechos / a.total) : 0.3);
+  };
+  // La pantalla no se apaga mientras se prepara un juego: Android frena las apps con la pantalla apagada.
+  async function conLuz(fn) {
+    let luz = null;
+    const poner = async () => { try { if (!document.hidden) luz = await navigator.wakeLock.request("screen"); } catch {} };
+    document.addEventListener("visibilitychange", poner); poner();
+    try { return await fn(); }
+    finally { document.removeEventListener("visibilitychange", poner); try { luz?.release(); } catch {} $("#impArchivo").textContent = ""; }
+  }
+  let importando = "", cuentaImp = null;
   escuchar("importar-avance", a => {
-    const b = $("#impProg"); b.hidden = a.fase === "listo"; b.style.setProperty("--p", a.total ? a.hechos / a.total : 0);
+    if (!importando) return; // un juego de PlayStation: lo pinta rex-play.js
+    if (a.fase === "listo") return;
+    if (a.fase === "revisando") return pintarAvance("Ya casi: revisando el juego…", a);
+    if (cuentaImp?.fase !== a.fase) { cuentaImp = contador(true); cuentaImp.fase = a.fase; }
+    pintarAvance(a.fase === "copiando" ? "Copiando el archivo…" : importando, a, cuentaImp(a));
   });
   $("#btnImportar").onclick = async () => {
     let ruta;
@@ -307,10 +349,12 @@
     importar(typeof ruta === "string" ? ruta : ruta.path);
   };
   async function importar(ruta, unity = false, clave) {
-    const m = $("#impMsg"); m.className = "msg"; m.textContent = unity ? "Preparando el juego… (los grandes tardan varios minutos)" : "Descomprimiendo… (los archivos de Windows que no sirven aquí se saltan)";
+    const m = $("#impMsg"); m.className = "msg"; m.textContent = "Abriendo el archivo…";
+    importando = unity ? "Preparando el juego…" : "Descomprimiendo…"; cuentaImp = null;
     $("#btnImportar").disabled = true;
+    m.scrollIntoView({ block: "center" });
     try {
-      const j = await inv("juego_importar", { ruta, unity, clave });
+      const j = await conLuz(() => inv("juego_importar", { ruta, unity, clave }));
       m.className = "msg ok"; m.textContent = `✓ «${j.nombre}» listo (${mb(j.bytes)})`;
       cargar();
       await devolver(j.id);
@@ -328,7 +372,7 @@
       }
       m.className = "msg mal"; m.textContent = String(e);
     }
-    finally { $("#btnImportar").disabled = false; $("#impProg").hidden = true; }
+    finally { importando = ""; $("#btnImportar").disabled = false; $("#impProg").hidden = true; }
   }
 
   /* ---------------- Unity de Windows: GameNative (Wine + Box64, app aparte) o Moonlight ---------------- */
@@ -512,8 +556,10 @@
   async function conAvance(texto, evento, fn) {
     const b = $("#impProg"), m = $("#impMsg");
     R.ir("telefono"); m.className = "msg"; m.textContent = texto; b.hidden = false; b.style.setProperty("--p", 0.02);
-    const fuera = await escuchar(evento, x => b.style.setProperty("--p", x.total ? x.hechos / x.total : 0.3));
-    try { const r = await fn(); m.textContent = ""; return r; }
+    m.scrollIntoView({ block: "center" });
+    const cuenta = contador(evento !== "renpy-avance"); // Ren'Py cuenta archivos, no bytes
+    const fuera = await escuchar(evento, x => { if (!x.listo) pintarAvance(texto, x, cuenta(x)); });
+    try { const r = await conLuz(fn); m.textContent = ""; return r; }
     catch (e) { m.className = "msg mal"; m.textContent = String(e); throw e; }
     finally { b.hidden = true; fuera?.(); }
   }
@@ -580,18 +626,20 @@
       <p class="ayuda">Los juegos de RPG Maker 2000/2003 corren con <b>EasyRPG Player</b> (gratis y libre). Se baja una sola vez, unos 6 MB, desde la página de REX en GitHub.</p>
       <button class="b primario ancho" data-a="bajar">⬇ Bajar EasyRPG y jugar</button>`, async a => {
       if (a !== "bajar") return;
-      const b = $("#impProg"), m = $("#impMsg");
-      m.className = "msg"; m.textContent = "Bajando EasyRPG…"; b.hidden = false;
-      const fuera = await escuchar("modulo-avance", x => b.style.setProperty("--p", x.total ? x.hechos / x.total : 0.3));
-      try { m.className = "msg ok"; m.textContent = "✓ " + await inv("modulo_bajar"); jugar(id); }
-      catch (e) { m.className = "msg mal"; m.textContent = String(e); }
-      finally { b.hidden = true; fuera?.(); }
+      try { aviso("✓ " + await conAvance("Bajando EasyRPG…", "modulo-avance", () => inv("modulo_bajar"))); jugar(id); } catch {}
     });
   }
 
   /* ---------------- ajustes de pantalla del juego (pedido de Qol) ----------------
      Se guardan por juego (rex.vista.<id>) y el último usado queda como base para los nuevos. */
   const VISTA_BASE = { ajuste: "encajar", zoom: 100, pos: "centro", nitido: false, orient: "horizontal", completa: true, encendida: true };
+  // Antes de la v0.45 «Pantalla completa» no hacía nada: quien la apagó probando la recupera encendida (una sola vez).
+  if (!localStorage.getItem("rex.completa45")) {
+    try {
+      Object.keys(localStorage).filter(k => k.startsWith("rex.vista")).forEach(k => { const v = JSON.parse(localStorage.getItem(k)); delete v.completa; localStorage.setItem(k, JSON.stringify(v)); });
+    } catch {}
+    localStorage.setItem("rex.completa45", "1");
+  }
   const vistaDe = id => {
     let v = {}; try { v = JSON.parse(localStorage.getItem("rex.vista." + id) || localStorage.getItem("rex.vista") || "{}"); } catch {}
     // v0.41: hacia dónde girar es del jugador, no de cada juego (rex.girar).
@@ -700,6 +748,10 @@
     history.pushState({ juego: id }, "");
     aplicarVista(vistaDe(id));
     mostrarBotones();
+    if (Number(localStorage.getItem("rex.comosalir") || 0) < 3) {
+      localStorage.setItem("rex.comosalir", Number(localStorage.getItem("rex.comosalir") || 0) + 1);
+      aviso("Para salir: toca ⋯ arriba a la izquierda, o atrás dos veces");
+    }
   }
   // En XP/VX no hay mensajes con el juego: el tamaño de los botones y la vibración elegidos en Ajustes van en la dirección.
   const mandoUrl = () => { try { const c = JSON.parse(localStorage.getItem("rex.mando") || "{}"); return c.sello ? "&mando=" + encodeURIComponent(JSON.stringify({ escala: c.escala || 1, vibrar: c.vibrar !== false, sello: c.sello })) : ""; } catch { return ""; } };
@@ -806,12 +858,18 @@
   addEventListener("popstate", () => {
     if (tragarAtras) { tragarAtras = false; return; }
     if (!enJuego) return;
-    if (Date.now() - ultimoAtras < 1500) return salir();
+    if (!atrasEnJuego()) history.pushState({ juego: enJuego }, "");
+  });
+  // true = sale del juego.
+  function atrasEnJuego() {
+    if (Date.now() - ultimoAtras < 1500) { salir(); return true; }
     ultimoAtras = Date.now();
-    history.pushState({ juego: enJuego }, "");
     alJuego({ op: "atras" });
     aviso("Pulsa atrás otra vez para salir del juego");
-  });
+    return false;
+  }
+  // En el APK atrás llega por REX_ATRAS (app.js), sin gastar el historial.
+  window.REX_JUEGO_ATRAS = () => { if (!enJuego) return false; atrasEnJuego(); return true; };
   document.addEventListener("visibilitychange", () => enJuego && alJuego({ op: document.hidden ? "pausa" : "seguir" }));
 
   // Mensajes del juego (solo del origen del juego abierto).

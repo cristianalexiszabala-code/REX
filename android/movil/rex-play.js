@@ -658,7 +658,16 @@
     const d = document.createElement("dialog");
     d.className = "hoja psHoja";
     document.body.appendChild(d);
-    let lista = false, abierto = false, mas = false;
+    let lista = false, abierto = false, mas = false, partidas = "", pedidas = false;
+    // La sinopsis vive fuera de dibujar(): se vuelve a colocar, sin pedirla otra vez.
+    const caja = document.createElement("div");
+    const F = window.REX_FICHA;
+    const contar = () => {
+      if (pedidas || !["ps1", "psp", "ps2"].includes(c) || !(dentro(c) || ESTADO[c])) return;
+      pedidas = true;
+      inv("guardadas_lista", { juego: { consola: c, id: idDe(j), serie: j.serie || "" }, todas: false })
+        .then(l => { if (!Array.isArray(l)) return; partidas = String(l.length); F.dato(d, "Partidas", partidas); }).catch(() => {});
+    };
     d.addEventListener("toggle", e => { if (e.target.classList.contains("psMas")) mas = e.target.open; }, true);
     const dibujar = () => {
       const v = valores(ops, p), antes = d.firstElementChild?.scrollTop || 0;
@@ -668,18 +677,19 @@
       const va = PS2_ARMSX2.includes(serie) ? ["Este juego suele ir mejor con ARMSX2", "justo"] : PS2_BIEN.includes(serie) ? ["Este juego va bien con el motor de REX", "ok"] : null;
       const primeroAparte = va?.[1] === "justo";
       const boton = aparte ? `<button class="b ancho" data-a="aparte">${aparte}</button>` : "";
+      const img = portada(j) || ARTE?.[clavePortada(j)]?.icono;
       d.innerHTML = `<div class="tarjeta">
-        <div class="psCabeza"><span class="ico">${portada(j) || ARTE?.[clavePortada(j)]?.icono ? `<img src="${esc(portada(j) || ARTE[clavePortada(j)].icono)}" alt="">` : esc(nombre(j).slice(0, 2).toUpperCase())}</span>
-          <div><h2>${esc(nombre(j))}</h2><small>${nombreDe(c)} · ${mb(j.bytes)}</small></div></div>
+        <div class="psCabeza">${F.cabeza({ img, fondo: ARTE?.[clavePortada(j)]?.fondo, nombre: nombre(j), datos: [["Consola", nombreDe(c)], ["Peso", mb(j.bytes)], ["Serie", j.serie], ["Partidas", partidas]] })}</div>
+        <button class="b primario ancho psJugar" data-a="jugar">▶ Jugar</button>
         ${n === undefined ? "" : `<p class="psNivel ${NIVEL[n][1]}">Tu celular: ${NIVEL[n][0]}</p>`}
         <ul class="psAvisos" hidden></ul>
         ${va ? `<p class="psNivel ${va[1]}">${va[0]}</p>` : ""}
-        <button class="b primario ancho psJugar" data-a="jugar">▶ Jugar</button>
         ${c === "psp" ? '<button class="b ancho" data-a="amigos">👥 Jugar con amigos</button>' : ""}
         ${nuevo ? `<p class="ayuda">${nuevo}</p>` : ""}
         ${primeroAparte ? '<p class="ayuda">Si va mal, en «Más opciones» puedes abrirlo con ARMSX2.</p>' : ""}
         ${hayRex ? `<div class="psCalidad">${[["rex", esc(NUESTRO)], ["ppsspp", "PPSSPP"]].map(([k, t]) => `<button class="b${motorDe(p) === (k === "rex" ? k : null) ? " primario" : ""}" data-m="${k}" aria-pressed="${motorDe(p) === (k === "rex" ? k : null)}"><b>${t}</b></button>`).join("")}</div>
         <p class="ayuda">Esto cambia solo este juego. Tus partidas sirven en los dos. Las partidas rápidas son de cada motor.</p>` : ""}
+        <div class="fcSitio"></div>
         ${ops.length ? `<button class="b ancho" data-a="plegar" aria-expanded="${abierto}">⚙ Calidad: ${CALIDADES.find(x => x[0] === p.c)?.[2] || "Equilibrado"} ${abierto ? "▾" : "▸"}</button>` : ""}
         ${abierto ? `<div class="psCalidad">${CALIDADES.map(([k, i, t, s]) => `<button class="b${p.c === k ? " primario" : ""}" data-c="${k}" aria-pressed="${p.c === k}"><i>${i}</i><b>${t}</b><small>${s}</small></button>`).join("")}</div>
         <button class="b ancho" data-a="lista">${lista ? "Ocultar los ajustes" : "Ver todos los ajustes"}</button>
@@ -710,6 +720,7 @@
         </details>
         <button class="b ancho" data-a="cerrar">Cerrar</button>
       </div>`;
+      d.querySelector(".fcSitio").replaceWith(caja);
       d.firstElementChild.scrollTop = antes;
       avisos();
     };
@@ -789,9 +800,11 @@
     };
     dibujar();
     d.showModal();
+    F.sinopsis(caja, { clave: "c:" + clavePortada(j), id: null, nombre: nombre(j), consola: /^ps([1-4]|p)$/.test(c) ? c : "" });
+    contar();
     delJuego();
     inv("play_telefono").then(t => { deTel = t; avisos(); }).catch(() => {});
-    if (c === "psp" || c === "ps2") inv("play_estado").then(e => { ESTADO = e; if (d.open) dibujar(); }).catch(() => {});
+    if (c === "psp" || c === "ps2") inv("play_estado").then(e => { ESTADO = e; if (d.open) { dibujar(); contar(); } }).catch(() => {});
   }
 
   /* ---------------- hacer más liviano (.iso → .cso) ---------------- */

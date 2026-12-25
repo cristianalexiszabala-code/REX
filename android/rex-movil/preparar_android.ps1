@@ -61,6 +61,8 @@ if ($t -notmatch 'REQUEST_INSTALL_PACKAGES') {
 if ($t -notmatch 'RexPs1') {
   $t = $t -replace '(</application>)', "    <activity android:name=`"com.cazu.rex.movil.RexPs1`" android:exported=`"false`" android:process=`":ps1`" android:launchMode=`"singleTask`" android:taskAffinity=`"com.cazu.rex.juego`" android:autoRemoveFromRecents=`"true`" android:theme=`"@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen`" android:configChanges=`"orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|navigation|uiMode|density`" />`n    `$1"
 }
+# En Android 16 atrás ya no llama a onBackPressed si la app apunta a él: sin esto, atrás cerraría el juego en vez de abrir su menú.
+if ($t -notmatch 'enableOnBackInvokedCallback') { $t = $t -replace '(android:name="com\.cazu\.rex\.movil\.RexPs1")', '$1 android:enableOnBackInvokedCallback="false"' }
 # 8) PlayStation (kotlin/RexPlay.kt): ver los emuladores instalados y el selector de carpetas.
 if ($t -notmatch 'org.ppsspp.ppsspp') {
   $emu = 'org.ppsspp.ppssppgold','org.ppsspp.ppsspp','com.armsx2','come.nanodata.armsx2','com.cazu.rex.ps3','com.armsx3','com.armsx3.play' | ForEach-Object { "<package android:name=`"$_`" />" }
@@ -92,7 +94,7 @@ if ($t -notmatch 'Abrir con REX') {
 }
 [IO.File]::WriteAllText($man, $t)
 # Rust llama a RexApps por su nombre: que el optimizador no la borre ni la renombre.
-[IO.File]::WriteAllText((Join-Path $gen "app/rex-apps.pro"), "-keep class com.cazu.rex.movil.RexApps { *; }`n-keep class com.cazu.rex.movil.RexPlay { *; }`n-keep class com.cazu.rex.movil.RexElegir { *; }`n-keep class com.cazu.rex.movil.Ps1Nativo { *; }`n-keep class com.cazu.rex.movil.VivoNativo { *; }`n")
+[IO.File]::WriteAllText((Join-Path $gen "app/rex-apps.pro"), "-keep class com.cazu.rex.movil.RexApps { *; }`n-keep class com.cazu.rex.movil.RexPlay { *; }`n-keep class com.cazu.rex.movil.RexElegir { *; }`n-keep class com.cazu.rex.movil.Ps1Nativo { *; }`n-keep class com.cazu.rex.movil.VivoNativo { *; }`n-keep class com.cazu.rex.movil.MainActivity { *; }`n")
 $act = Get-ChildItem (Join-Path $gen "app/src/main/java") -Recurse -Filter MainActivity.kt | Select-Object -First 1
 # Al volver desde Recientes, Android entrega otra vez el mismo archivo: no se vuelve a ofrecer.
 $k = Get-Content $act.FullName -Raw
@@ -103,11 +105,26 @@ if ($k -notmatch 'LAUNCHED_FROM_HISTORY') {
   if ($k -notmatch 'LAUNCHED_FROM_HISTORY') { throw "No pude preparar MainActivity.kt" }
   [IO.File]::WriteAllText($act.FullName, $k)
 }
+# El botón atrás vuelve un paso dentro de REX (kotlin/atras.txt).
+$k = Get-Content $act.FullName -Raw
+if ($k -notmatch 'REX_ATRAS') {
+  $trae = (Get-Content (Join-Path $PSScriptRoot "kotlin/atras.txt") -Raw).TrimEnd() + "`n}`n"
+  $k = if ($k.TrimEnd().EndsWith('}')) { $k.TrimEnd().Substring(0, $k.TrimEnd().Length - 1) + $trae } else { throw "No pude preparar MainActivity.kt" }
+  [IO.File]::WriteAllText($act.FullName, $k)
+}
 # Con un juego abierto, volver a REX (icono, Recientes o «Abrir con») trae el juego.
 $k = Get-Content $act.FullName -Raw
 if ($k -notmatch 'moveToFront') {
   $trae = "`n  override fun onStart() {`n    super.onStart()`n    try { (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).appTasks.firstOrNull { it.taskInfo?.let { t -> t.numActivities > 0 && t.baseActivity?.className?.endsWith(`".RexPs1`") == true } == true }?.moveToFront() } catch (_: Exception) {}`n  }`n}`n"
   $k = if ($k.TrimEnd().EndsWith('}')) { $k.TrimEnd() -replace '\}$', $trae.Replace('$', '$$') } else { throw "No pude preparar MainActivity.kt" }
+  [IO.File]::WriteAllText($act.FullName, $k)
+}
+# Pantalla completa al jugar en el visor (capa.rs pantalla_completa llama a rexCompleta). Vale también para los juegos
+# de RPG Maker XP/VX, que salen del visor, y se repone sola al volver a REX, al cerrar el teclado o un aviso.
+$k = Get-Content $act.FullName -Raw
+if ($k -notmatch 'rexCompleta') {
+  $trae = (Get-Content (Join-Path $PSScriptRoot "kotlin/completa.txt") -Raw).TrimEnd() + "`n}`n"
+  $k = if ($k.TrimEnd().EndsWith('}')) { $k.TrimEnd().Substring(0, $k.TrimEnd().Length - 1) + $trae } else { throw "No pude preparar MainActivity.kt" }
   [IO.File]::WriteAllText($act.FullName, $k)
 }
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexCapa.kt") (Join-Path $act.DirectoryName "RexCapa.kt") -Force
