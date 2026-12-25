@@ -267,6 +267,7 @@ pub fn magpie_al_jugar(app: &AppHandle, pid: u32, carpeta: &Path) {
             Err(t) => (false, t),
         };
         crate::registro::anotar("INFO", &format!("Magpie: {texto}"));
+        crate::webview_ram::despertar(&app);
         let _ = app.emit("reescalado-aviso", serde_json::json!({ "bien": bien, "texto": texto }));
     });
 }

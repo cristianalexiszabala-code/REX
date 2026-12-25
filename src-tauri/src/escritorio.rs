@@ -28,6 +28,7 @@ pub fn arranque_oculto() -> bool {
 
 pub fn mostrar(app: &AppHandle) {
     ESCONDIDO.store(false, Ordering::Relaxed);
+    crate::webview_ram::despertar(app);
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
@@ -41,6 +42,7 @@ static SIN_RESPUESTA: AtomicU8 = AtomicU8::new(0);
 /// La X, Alt+F4 o «Salir» junto al reloj. La interfaz pregunta y contesta con `cierre_visto`;
 /// si se quedó pegada, a la tercera vez REX se cierra igual para no dejar una ventana imposible de cerrar.
 pub fn cierre_pedido(app: &AppHandle) {
+    crate::webview_ram::despertar(app); // si dormía, la página tiene que poder preguntar
     if SIN_RESPUESTA.fetch_add(1, Ordering::Relaxed) >= 2 {
         app.exit(0);
     }
@@ -130,6 +132,7 @@ pub fn bandeja(app: AppHandle, activar: bool) -> Result<(), String> {
             }
             // Juegos, modo y celular: los atiende la interfaz (rex-escritorio.js).
             id => {
+                crate::webview_ram::despertar(app);
                 let _ = app.emit("bandeja", id);
             }
         })

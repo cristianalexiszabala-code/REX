@@ -29,6 +29,11 @@ static CRONO: Mutex<Option<Crono>> = Mutex::new(None);
 /// Cambia con cada «abrir» o «cerrar»: el hilo de la vez anterior ve que ya no es el suyo y acaba.
 static TURNO: AtomicU64 = AtomicU64::new(0);
 
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn abierto() -> bool {
+    CRONO.try_lock().map_or(true, |c| c.is_some())
+}
+
 impl Crono {
     fn listo(&self) -> bool {
         !self.tramos.is_empty() && self.tiempos.len() >= self.tramos.len()

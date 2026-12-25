@@ -53,6 +53,14 @@ pub struct Resumen {
     pub tope_cpu: u32,
     /// Muestras con la RAM casi llena (92 % o más).
     pub tope_ram: u32,
+    /// Muestras con el juego en la integrada habiendo una gráfica dedicada, y sus nombres.
+    pub tope_integrada: u32,
+    pub integrada: String,
+    pub dedicada: String,
+    /// Muestras con la memoria de la gráfica dedicada llena (95 % o más), y lo máximo visto en GB.
+    pub tope_vram: u32,
+    pub vram_max_gb: f32,
+    pub vram_total_gb: f32,
 }
 
 /// Un mensaje de REX encima del juego (cronómetro, límite de tiempo, medidor). Se ve aunque el
@@ -254,6 +262,7 @@ impl Resumen {
                 self.tope_cpu += 1;
             }
         }
+        self.sumar_grafica(s.grafica_juego.as_ref(), s.gpu_dedicated_bytes, rex_monitor::reparto::graficas());
         if let Some(t) = s.temperatures.iter().map(|t| t.celsius).chain(s.gpu_temp).reduce(f32::max) {
             self.temp_max = Some(self.temp_max.map_or(t, |x| x.max(t)));
         }
@@ -263,6 +272,23 @@ impl Resumen {
         self.muestras += 1;
     }
 
+    /// Qué gráfica usó el juego y si le quedó corta su memoria. Sin una dedicada no dice nada:
+    /// en una integrada la «memoria dedicada» es solo la que reserva la BIOS.
+    fn sumar_grafica(&mut self, usa: Option<&rex_monitor::reparto::Grafica>, bytes: Option<u64>, todas: &[rex_monitor::reparto::Grafica]) {
+        let (Some(usa), Some(dedicada)) = (usa, todas.iter().find(|g| !g.integrada)) else { return };
+        if usa.integrada {
+            self.tope_integrada += 1;
+            self.integrada.clone_from(&usa.nombre);
+            self.dedicada.clone_from(&dedicada.nombre);
+        } else if let Some(b) = bytes.filter(|_| usa.vram_mb > 0) {
+            let gb = b as f32 / 1_073_741_824.0;
+            let total = usa.vram_mb as f32 / 1024.0;
+            self.vram_max_gb = self.vram_max_gb.max(gb);
+            self.vram_total_gb = total;
+            self.tope_vram += u32::from(gb >= total * 0.95);
+        }
+    }
+
     /// En una frase, qué frenó la partida. Con menos de 40 muestras (unos 2 min) no dice nada.
     pub fn freno(&self) -> Option<String> {
         if self.muestras < 40 {
@@ -270,8 +296,12 @@ impl Resumen {
         }
         let casi_siempre = |n: u32| n * 10 >= self.muestras * 6;
         // Un pico al cargar no cuenta: la RAM frena si pasa llena un buen rato (una de cada cinco).
-        if self.tope_ram * 5 >= self.muestras {
+        if casi_siempre(self.tope_integrada) {
+            Some(format!("El juego usó la gráfica integrada ({}) y no la dedicada ({}). En REX pon este juego en «Máximo» (pide la gráfica potente) o elígela en Configuración › Pantalla › Gráficos.", self.integrada, self.dedicada))
+        } else if self.tope_ram * 5 >= self.muestras {
             Some(format!("Lo que más frenó: la RAM (llegó a {:.1} de {:.1} GB). Cierra otros programas antes de jugar o baja la calidad de las texturas.", self.ram_max_gb, self.ram_total_gb))
+        } else if self.tope_vram * 5 >= self.muestras {
+            Some(format!("Lo que más frenó: la memoria de la gráfica (llena, {:.1} de {:.1} GB). Baja la calidad de las texturas.", self.vram_max_gb, self.vram_total_gb))
         } else if casi_siempre(self.tope_gpu) {
             Some("Lo que más frenó: la gráfica. Lo que más ayuda es bajar la resolución o las sombras dentro del juego.".into())
         } else if casi_siempre(self.tope_cpu) {
@@ -285,6 +315,29 @@ impl Resumen {
 #[cfg(test)]
 mod pruebas_freno {
     use super::Resumen;
+
+    #[test]
+    fn grafica_equivocada_y_vram_llena() {
+        use rex_monitor::reparto::Grafica;
+        let g = |nombre: &str, integrada, vram_mb| Grafica { nombre: nombre.into(), integrada, vram_mb, ..Default::default() };
+        let todas = [g("Radeon 780M", true, 512), g("RTX 4060", false, 8192)];
+        let mut r = Resumen { muestras: 100, ..Default::default() };
+        for _ in 0..60 {
+            r.sumar_grafica(Some(&todas[0]), Some(500 << 20), &todas);
+        }
+        assert!(r.freno().unwrap().contains("integrada (Radeon 780M) y no la dedicada (RTX 4060)"));
+        let mut r = Resumen { muestras: 100, tope_gpu: 100, ..Default::default() };
+        for _ in 0..20 {
+            r.sumar_grafica(Some(&todas[1]), Some(8000 << 20), &todas);
+        }
+        assert!(r.freno().unwrap().contains("la memoria de la gráfica (llena, 7.8 de 8.0 GB)"));
+        // Solo integrada: su memoria llena es normal.
+        let mut r = Resumen { muestras: 100, ..Default::default() };
+        for _ in 0..100 {
+            r.sumar_grafica(Some(&todas[0]), Some(512 << 20), &todas[..1]);
+        }
+        assert_eq!(r.freno(), None);
+    }
 
     #[test]
     fn que_freno() {
@@ -382,7 +435,7 @@ pub fn arrancar(app: &AppHandle) {
                     g.get_or_insert_with(Resumen::default).sumar(&s);
                 }
             }
-            if VISIBLE.load(Ordering::Relaxed) != 0 {
+            if VISIBLE.load(Ordering::Relaxed) != 0 && !crate::webview_ram::dormida() {
                 let _ = app.emit("rex://monitor", &s);
             }
         }
@@ -423,6 +476,16 @@ pub fn juego_abierto(app: &AppHandle, pid: u32) {
     JUEGO.store(pid, Ordering::Relaxed);
 }
 
+/// Juego que está midiendo (0 = ninguno).
+pub fn pid_juego() -> u32 {
+    JUEGO.load(Ordering::Relaxed)
+}
+
+/// Hay una medición antes/después en curso.
+pub fn midiendo() -> bool {
+    MEDIR.lock().map_or(true, |m| m.is_some())
+}
+
 /// Devuelve el resumen de la partida que acaba de terminar.
 pub fn juego_cerrado() -> Option<Resumen> {
     JUEGO.store(0, Ordering::Relaxed);
@@ -440,8 +503,9 @@ pub fn vigilar_pantalla_completa(app: &AppHandle) {
             std::thread::sleep(Duration::from_secs(2));
             let delante = otro_a_pantalla_completa();
             let ahora = delante.is_some();
-            crate::webview_ram::tapada(&app, delante.is_some_and(|h| misma_pantalla(&app, h)));
-            if ahora != antes {
+            crate::webview_ram::vigilar(&app, delante.is_some_and(|h| misma_pantalla(&app, h)));
+            // Si la página estuvo suspendida, se le repite el estado.
+            if crate::webview_ram::recien_despierta() || ahora != antes {
                 antes = ahora;
                 let _ = app.emit("rex://pantalla-completa", ahora);
             }

@@ -106,16 +106,25 @@ fn rev(estado: &'static str, titulo: impl Into<String>, detalle: impl Into<Strin
 
 /// RAM y archivo de paginación, de la salida de PowerShell: líneas «M|capacidad|velocidad|configurada»
 /// y «P|automático|cuántos archivos». Sin datos no dice nada.
+/// (velocidad admitida, velocidad a la que va) de cada módulo de RAM.
+#[cfg(any(not(target_os = "linux"), test))]
+fn modulos_ram(salida: &str) -> Vec<(u32, u32)> {
+    salida
+        .lines()
+        .filter_map(|l| match l.trim().split('|').collect::<Vec<_>>().as_slice() {
+            ["M", cap, vel, conf] if cap.parse::<u64>().is_ok_and(|x| x > 0) => Some((vel.parse().unwrap_or(0), conf.parse().unwrap_or(0))),
+            _ => None,
+        })
+        .collect()
+}
+
 #[cfg(any(not(target_os = "linux"), test))]
 fn revisar_memoria(salida: &str, integrada: bool) -> Vec<Revision> {
-    let mut modulos: Vec<(u32, u32)> = Vec::new();
+    let modulos = modulos_ram(salida);
     let mut paginacion = None;
     for l in salida.lines() {
         let c: Vec<&str> = l.trim().split('|').collect();
         match c.as_slice() {
-            ["M", cap, vel, conf] if cap.parse::<u64>().is_ok_and(|x| x > 0) => {
-                modulos.push((vel.parse().unwrap_or(0), conf.parse().unwrap_or(0)));
-            }
             ["P", auto, n] if !auto.is_empty() => paginacion = Some((auto.eq_ignore_ascii_case("true"), n.parse::<u32>().ok())),
             _ => {}
         }
@@ -156,6 +165,85 @@ async fn ollama_cargados() -> Vec<String> {
 
 fn antes_ruta(app: &AppHandle) -> Option<PathBuf> {
     Some(app.path().app_data_dir().ok()?.join("optimizar_antes.json"))
+}
+
+/// La tarjeta «Tu equipo» de Mi PC: si el procesador y la gráfica comparten energía o no.
+#[derive(Serialize, Default)]
+pub struct Equipo {
+    /// "apu", "dedicada" o "" si no se sabe (entonces no hay tarjeta).
+    tipo: &'static str,
+    portatil: bool,
+    procesador: String,
+    graficas: Vec<rex_monitor::reparto::Grafica>,
+    ram_gb: f32,
+    modulos: usize,
+    mhz: u32,
+    fps_listo: bool,
+    repartos: Vec<Repartido>,
+}
+
+#[derive(Serialize)]
+pub struct Repartido {
+    juego: String,
+    nivel: u8,
+    antes: f32,
+    ahora: f32,
+}
+
+fn tipo_equipo(graficas: &[rex_monitor::reparto::Grafica]) -> &'static str {
+    if graficas.is_empty() {
+        ""
+    } else if graficas.iter().all(|g| g.integrada) {
+        "apu"
+    } else {
+        "dedicada"
+    }
+}
+
+#[tauri::command]
+pub async fn equipo_energia(app: AppHandle) -> Result<Equipo, String> {
+    #[cfg(not(windows))]
+    {
+        let _ = (app, tipo_equipo);
+        Ok(Equipo::default())
+    }
+    #[cfg(windows)]
+    tauri::async_runtime::spawn_blocking(move || {
+        let graficas = rex_monitor::reparto::graficas().to_vec();
+        let tipo = tipo_equipo(&graficas);
+        if tipo.is_empty() {
+            return Equipo::default();
+        }
+        let modulos = modulos_ram(&leer_memoria());
+        let (procesador, ram_gb) = sysinfo::System::new()
+            .map(|mut s| {
+                s.refresh_memory();
+                s.refresh_cpu_all();
+                (s.cpus().first().map(|c| c.brand().trim().to_string()).unwrap_or_default(), s.total_memory() as f32 / 1_073_741_824.0)
+            })
+            .unwrap_or_default();
+        let juegos = crate::biblioteca::leer(&app).unwrap_or_default();
+        let repartos = crate::acelerador::repartos(&app)
+            .into_iter()
+            .filter_map(|(id, r)| {
+                let juego = juegos.iter().find(|j| j.id == id)?.nombre.clone();
+                Some(Repartido { juego, nivel: r.nivel, antes: r.antes, ahora: r.ahora })
+            })
+            .collect();
+        Equipo {
+            tipo,
+            portatil: !crate::potencia::energia_equipo().0,
+            procesador,
+            graficas,
+            ram_gb,
+            modulos: modulos.len(),
+            mhz: modulos.iter().map(|m| m.1).filter(|v| *v > 0).min().unwrap_or(0),
+            fps_listo: crate::monitor::presentmon(&app).is_file(),
+            repartos,
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

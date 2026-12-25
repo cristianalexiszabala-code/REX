@@ -93,6 +93,7 @@ pub fn run() {
     // Debe ser el primer plugin. Un segundo REX no arranca: muestra la ventana del primero.
     let b = tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
         // CAZU v0.38.3: Moonlight abre «REX --jugar <id>»: el juego pasa por el acelerador.
+        webview_ram::despertar(app);
         if jugar_desde_args(app, &args) {
             return;
         }
@@ -306,6 +307,7 @@ pub fn run() {
             potencia::potencia_volver_fabrica,
             potencia::potencia_pendiente,
             optimizar::pc_optimizar,
+            optimizar::equipo_energia,
             modo_juego::ram_liberar,
             modo_juego::apps_abiertas,
             modo_juego::apps_cerrar,

@@ -803,7 +803,9 @@ async fn lanzar(
         let minutos = (inicio.elapsed().as_secs() + 30) / 60;
         let mut diario = diario;
         devolver_unity(&app, unity);
-        if let Some(r) = crate::monitor::juego_cerrado() {
+        let resumen = crate::monitor::juego_cerrado();
+        crate::webview_ram::despertar(&app); // antes de avisarle que el juego terminó
+        if let Some(r) = resumen {
             let temp = r.temp_max.map(|t| format!(", temperatura máx. {t:.0} °C")).unwrap_or_default();
             diario.push(format!(
                 "Rendimiento: CPU media {:.0} % (máx. {:.0} %), GPU media {:.0} % (máx. {:.0} %), RAM máx. {:.1} GB{temp}",

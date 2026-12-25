@@ -311,7 +311,9 @@
     if (!TAURI) { caja.innerHTML = '<p class="ayuda">Abre REX con «npm run dev» para revisar tu PC.</p>'; return; }
     caja.innerHTML = '<div class="esqueleto" style="width:60%"></div><div class="esqueleto"></div><div class="esqueleto" style="width:80%"></div>';
     try {
-      const a = await invoke("pc_analizar");
+      const [a, eq] = await Promise.all([invoke("pc_analizar"), invoke("equipo_energia").catch(() => null)]);
+      // Si la tarjeta del equipo ya avisa del módulo único, no se repite en la lista.
+      if (pintarEquipo(eq)) a.revisiones = a.revisiones.filter(r => r.titulo !== "Tu RAM va en un solo módulo");
       const g = a.gpus.map(x => x.nombre).join(" + ") || "Gráfica desconocida";
       $("#optEquipo").textContent = `${g} · ${a.ram_gb.toFixed(0)} GB de RAM${a.enchufado == null ? "" : a.enchufado ? " · enchufado" : " · con batería"}`;
       const auto = a.revisiones.filter(r => r.accion).map(r => r.accion);
@@ -327,6 +329,28 @@
     } catch (e) { caja.innerHTML = `<p class="ayuda">No pude revisar el equipo: ${esc(e)}</p>`; }
   }
   $("#optRevisar").onclick = analizarPC;
+  // Tarjeta «Tu equipo»: cómo reparte REX la energía según sea APU o gráfica dedicada.
+  // Devuelve true si la tarjeta ya dice que la RAM va en un solo módulo.
+  function pintarEquipo(eq) {
+    const t = $("#equipoEnergia");
+    t.hidden = !eq?.tipo;
+    if (t.hidden) return false;
+    const apu = eq.tipo === "apu", calor = !apu && eq.portatil && eq.fps_listo, unSolo = eq.modulos === 1;
+    const titulo = apu ? "Tu procesador y tu gráfica comparten energía y RAM" : calor ? "Tu procesador y tu gráfica comparten el calor" : "Tu gráfica tiene su propia energía y memoria";
+    const frase = apu || calor ? "En Extremo, REX prueba durante la partida cómo repartir la energía, mide los FPS y se queda con lo que da más. Al cerrar el juego todo vuelve." : "En Extremo, el procesador y la gráfica van a tope los dos.";
+    const datos = [eq.procesador, ...eq.graficas.map(g => g.nombre), `${eq.ram_gb.toFixed(0)} GB RAM${eq.modulos ? ` (${eq.modulos}×${eq.mhz ? ` · ${eq.mhz} MT/s` : ""})` : ""}`];
+    t.innerHTML = `<h2>${titulo}</h2><p class="ayuda">${esc(datos.filter(Boolean).join(" · "))}</p><p>${frase}</p>
+      ${apu && unSolo ? '<p class="ayuda">⚠ Tu RAM va en un solo módulo: añadir otro igual es lo que más sube los FPS con gráfica integrada.</p>' : ""}
+      ${(apu || eq.portatil) && eq.repartos.map(r => `<div class="opt-fila ok"><span class="ico">✓</span><div><b>${esc(r.juego)}</b><small>${r.nivel ? `${r.antes.toFixed(0)} → ${r.ahora.toFixed(0)} FPS (+${((r.ahora / r.antes - 1) * 100).toFixed(0)} %)` : "<span>ya iba lo mejor posible</span>"}</small></div></div>`).join("") || ""}
+      ${eq.fps_listo || !(apu || eq.portatil) ? "" : '<div class="botones" style="margin-top:12px"><button class="boton sec">Medir FPS para afinar</button></div>'}`;
+    const b = t.querySelector("button");
+    if (b) b.onclick = async () => {
+      b.disabled = true;
+      try { await invoke("monitor_fps_preparar"); aviso("Listo: REX ya puede medir FPS."); analizarPC(); }
+      catch (e) { aviso(String(e), "var(--bad)"); b.disabled = false; }
+    };
+    return apu && unSolo;
+  }
   $("#optAplicar").onclick = async () => {
     $("#optAplicar").disabled = true;
     try { const h = await invoke("pc_optimizar", { acciones: $("#optAplicar").dataset.acc.split(",") }); h.forEach(x => aviso("✓ " + x)); app?.avisar("PC optimizado", { tipo: "ok", detalle: `${h.length} cambio(s)`, dicho: "Listo, dejé tu PC listo para jugar." }); }

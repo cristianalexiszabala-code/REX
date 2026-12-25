@@ -1,0 +1,51 @@
+// Cuánta RAM gasta REX (él y su vista web) antes y durante un «juego» a pantalla completa.
+// Uso (solo Windows): node medir.js <rex.exe>
+// Sin puerto de depuración: con las herramientas de desarrollo conectadas WebView2 no se suspende.
+// Firmado: CAZU
+'use strict';
+const { spawn, execFileSync } = require('child_process');
+const path = require('path');
+const S = ms => new Promise(r => setTimeout(r, ms));
+const ps = cmd => execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', cmd], { encoding: 'utf8' });
+
+const exe = process.argv[2];
+if (process.platform !== 'win32' || !exe) { console.error('Uso (en Windows): node medir.js <rex.exe>'); process.exit(2); }
+
+// REX + los msedgewebview2.exe que cuelgan de él: RAM privada y total, en MB.
+function medir(pid) {
+  const salida = ps(`$p = Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name
+$mios = @{ ${pid} = 1 }
+do { $n = $mios.Count; foreach ($x in $p) { if ($mios.ContainsKey([int]$x.ParentProcessId)) { $mios[[int]$x.ProcessId] = 1 } } } while ($mios.Count -gt $n)
+$ids = @($p | Where-Object { $mios.ContainsKey([int]$_.ProcessId) -and ($_.ProcessId -eq ${pid} -or $_.Name -eq 'msedgewebview2.exe') } | ForEach-Object { [int]$_.ProcessId })
+$m = Get-CimInstance Win32_PerfRawData_PerfProc_Process | Where-Object { $ids -contains [int]$_.IDProcess }
+"{0}|{1}|{2}" -f ($m | Measure-Object WorkingSetPrivate -Sum).Sum, ($m | Measure-Object WorkingSet -Sum).Sum, $ids.Count`);
+  const [privada, total, procesos] = salida.trim().split('|').map(Number);
+  return { privada: Math.round(privada / 1048576), total: Math.round(total / 1048576), procesos };
+}
+
+// Una ventana sin bordes que tapa toda la pantalla, como un juego.
+const JUEGO = `Add-Type -AssemblyName System.Windows.Forms
+$f = New-Object Windows.Forms.Form
+$f.FormBorderStyle = 'None'; $f.BackColor = 'Black'; $f.StartPosition = 'Manual'; $f.TopMost = $true
+$f.Bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+$f.Add_Shown({ $f.Activate(); (New-Object -ComObject WScript.Shell).AppActivate($PID) | Out-Null })
+[Windows.Forms.Application]::Run($f)`;
+
+(async () => {
+  const rex = spawn(path.resolve(exe), [], { stdio: 'ignore' });
+  let juego;
+  try {
+    await S(30000);
+    const antes = medir(rex.pid);
+    juego = spawn('powershell', ['-NoProfile', '-Command', JUEGO], { stdio: 'ignore' });
+    await S(20000);
+    const despues = medir(rex.pid);
+    const linea = (que, a, d) => console.log(`${que}: antes=${a} MB despues=${d} MB (${d <= a ? '-' : '+'}${Math.abs(Math.round((1 - d / a) * 100))} %)`);
+    linea('privada', antes.privada, despues.privada);
+    linea('total', antes.total, despues.total);
+    console.log(`procesos: ${antes.procesos} → ${despues.procesos}`);
+  } finally {
+    juego?.kill();
+    rex.kill();
+  }
+})();

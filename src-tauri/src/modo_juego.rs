@@ -101,6 +101,20 @@ fn de_rex(sys: &System) -> HashSet<u32> {
     }
 }
 
+/// Con la página suspendida: REX y su vista web sueltan la RAM que no usan (no cierra nada).
+#[cfg(windows)]
+pub fn vaciar_rex() {
+    let Ok(mut sys) = System::new() else { return };
+    sys.refresh_processes(ProcessesToUpdate::All, true);
+    for pid in de_rex(&sys) {
+        let nuestro = pid == std::process::id()
+            || sys.process(Pid::from_u32(pid)).is_some_and(|p| p.name().to_string_lossy().eq_ignore_ascii_case("msedgewebview2.exe"));
+        if nuestro {
+            vaciar(pid);
+        }
+    }
+}
+
 fn protegido(nombre: &str) -> bool {
     let n = nombre.to_lowercase();
     NUNCA.contains(&n.as_str()) || LANZADORES.contains(&n.as_str())
