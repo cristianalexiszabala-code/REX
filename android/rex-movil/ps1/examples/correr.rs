@@ -7,7 +7,7 @@ fn main() {
     let lista = std::fs::read_dir(juego.parent().unwrap()).unwrap().flatten().filter(|e| e.path().is_file())
         .map(|e| (e.file_name().to_string_lossy().into_owned(), std::fs::File::open(e.path()).unwrap())).collect();
     let p = Pedido { nucleo: a[1].clone().into(), datos: std::env::temp_dir().join("rex_ps1_datos"), id: "prueba".into(), consola: std::env::var("CONSOLA").unwrap_or_default(),
-        principal: juego.file_name().unwrap().to_string_lossy().into(), calidad: a.get(5).cloned().unwrap_or_default(), ajustes: Default::default() };
+        principal: juego.file_name().unwrap().to_string_lossy().into(), calidad: a.get(5).cloned().unwrap_or_default(), ajustes: std::env::var("AJUSTES").ok().map(|x| serde_json::from_str(&x).unwrap()).unwrap_or_default() };
     let ultimo = Arc::new(Mutex::new((vec![], 0usize, 0usize, 0u32)));
     let u = ultimo.clone();
     poner_pintor(Some(Box::new(move |c| {
@@ -24,6 +24,8 @@ fn main() {
     })));
     let mut j = Partida::abrir(p, lista).expect("abrir");
     println!("av {:?} discos {:?}", j.av(), j.discos());
+    // PPSSPP abre el juego en otro hilo: sin esta espera los cuadros se gastan antes de que arranque.
+    for _ in 0..1500 { if j.arranco() { break } j.cuadro(0, [0; 4], 50); std::thread::sleep(std::time::Duration::from_millis(10)); }
     let (t, mut s, n) = (std::time::Instant::now(), 0, a[3].parse::<u32>().unwrap());
     for i in 0..n { s += j.cuadro(0, [0; 4], if i % 2 == 0 { 10 } else { 90 }).len() / 2 }
     println!("{n} cuadros en {:?}, {s} muestras de sonido, dibujados {}", t.elapsed(), ultimo.lock().unwrap().3);
@@ -44,6 +46,15 @@ fn main() {
         for _ in 0..60 { j.cuadro(0, [0; 4], 50); }
         let h = u32::from_le_bytes(j.ram().unwrap().leer(d, 4).unwrap().try_into().unwrap());
         println!("truco {h:x} · {}", if h == v { "bien" } else { "MAL" });
+    }
+    // RAPIDO=1: el mismo rato con y sin cámara rápida, y otra vez al soltarla.
+    if std::env::var("RAPIDO").is_ok() {
+        for si in [false, true, false] {
+            let t = std::time::Instant::now();
+            let (mut m, p) = (0, j.pintados());
+            for _ in 0..200 { j.rapido(si); m += j.cuadro(0, [0; 4], 50).len() / 2 }
+            println!("rápida {si}: velocidad {:.0} %, {} pintados en {:?}", m as f64 / 441.0 / t.elapsed().as_secs_f64(), j.pintados() - p, t.elapsed());
+        }
     }
     // VUELTAS=20: guardar y volver muchas veces, con el juego andando en medio.
     for v in 0..std::env::var("VUELTAS").ok().and_then(|x| x.parse().ok()).unwrap_or(0u32) {

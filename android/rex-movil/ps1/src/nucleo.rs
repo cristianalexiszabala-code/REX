@@ -24,6 +24,9 @@ struct Estado {
     segundo: (u16, [i16; 4]),
     opciones: HashMap<String, CString>,
     opciones_nuevas: bool,
+    /// Cámara rápida. PPSSPP se frena solo a 60 y solo la pregunta con «force_lag_sync» encendido.
+    rapido: bool,
+    apagar_rapido: u8,
     sistema: CString,
     guardados: CString,
     aviso: Option<String>,
@@ -105,6 +108,7 @@ unsafe extern "C" fn entorno(cmd: c_uint, d: *mut c_void) -> bool {
             }
             37 => con(|e| if let Some(a) = &mut e.av { a.geo = *(d as *const Geometria) }).is_some(),
             62 => con(|e| e.ocupacion = *(d as *const Option<unsafe extern "C" fn(bool, c_uint, bool)>)).is_some(),
+            x if x == 49 | EXPERIMENTAL => con(|e| *(d as *mut bool) = e.rapido).is_some(), // GET_FASTFORWARDING
             63 => true, // SET_MINIMUM_AUDIO_LATENCY: el sonido ya va holgado
             x if x == 45 | EXPERIMENTAL => { // GET_VFS_INTERFACE
                 let v = &mut *(d as *mut VfsInfo);
@@ -127,7 +131,7 @@ unsafe extern "C" fn video(d: *const c_void, w: c_uint, h: c_uint, salto: usize)
         con(|e| e.pintado = (w, h, e.pintado.2 + 1));
         return;
     }
-    let formato = con(|e| e.formato).unwrap_or(2);
+    let formato = con(|e| { e.pintado.2 += 1; e.formato }).unwrap_or(2);
     let (ancho, alto) = (w as usize, h as usize);
     let largo = salto * (alto - 1) + ancho * if formato == 1 { 4 } else { 2 };
     let datos = unsafe { std::slice::from_raw_parts(d as *const u8, largo) };
@@ -203,6 +207,7 @@ pub struct Partida {
     /// En PSP y PS2 los códigos son de otro tipo (CWCheat y PNACH).
     activos_otros: Vec<vivo::Codigo>,
     cuadros: std::cell::Cell<u32>,
+    sono: std::cell::Cell<bool>,
     pub consola: Consola,
     _ruta: CString,
 }
@@ -235,7 +240,13 @@ impl Partida {
             partidas::escribir(&ruta("config.xml"), xml.as_bytes())?;
             let n = p.nucleo.file_name().unwrap_or_default().to_string_lossy();
             #[cfg(any(target_os = "android", target_os = "linux"))]
-            let puesto = crate::enganche::poner(&n) > 0;
+            let puesto = unsafe {
+                let escala = match ops["play_ee_velocidad"].as_str() { "3/4" => (3, 4), "1/2" => (1, 2), _ => (1, 1) };
+                if let (Ok(a), Ok(b)) = (lib.get::<crate::enganche::Recargar>(b"_ZN6CPS2VM20ReloadFrameRateLimitEv\0"), lib.get::<crate::enganche::PonerEscala>(b"_ZN6CPS2VM19SetEeFrequencyScaleEjj\0")) {
+                    crate::enganche::escala(*a, *b, escala);
+                }
+                crate::enganche::poner(&n) > 0
+            };
             #[cfg(not(any(target_os = "android", target_os = "linux")))]
             let puesto = !n.is_empty() && false;
             if !puesto { return Err("Este celular no deja abrir juegos de PS2 dentro de REX".into()) }
@@ -278,7 +289,7 @@ impl Partida {
             Consola::Ps2 => ["nucleo/Play Data Files/vfs/mc0", "nucleo/vfs/mc0"].into_iter().find(|d| p.datos.join(d).is_dir()).or(Some("nucleo/Play Data Files/vfs/mc0")),
             _ => None,
         }.map(|d| partidas::Carpetas::nueva(p.datos.join(d), p.datos.join("partidas/copias")));
-        let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), trucos: vec![], activos: vec![], activos_otros: vec![], cuadros: Default::default(), consola, _ruta: ruta };
+        let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), trucos: vec![], activos: vec![], activos_otros: vec![], cuadros: Default::default(), sono: Default::default(), consola, _ruta: ruta };
         if let Some(m) = yo.zona(0) { yo.tarjeta.cargar(m) }
         yo.trucos = std::fs::read(yo.ruta_trucos()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         yo.activar();
@@ -305,6 +316,8 @@ impl Partida {
     }
     pub fn pintados(&self) -> u64 { con(|e| e.pintado.2).unwrap_or(0) }
     /// El emulador se cerró solo: juego dañado o que no puede abrir.
+    /// El juego ya está andando: PPSSPP lo abre poco a poco, y hasta entonces no hay sonido.
+    pub fn arranco(&self) -> bool { self.consola != Consola::Psp || self.sono.get() }
     pub fn se_cerro(&self) -> bool { con(|e| e.se_cerro).unwrap_or(false) || con_grafica(|g| g.perdida).unwrap_or(false) }
 
     /// (cuadros por segundo, muestras por segundo, ancho/alto en pantalla)
@@ -340,7 +353,24 @@ impl Partida {
         if !self.activos.is_empty() {
             if let Some(r) = self.zona(2) { for c in &self.activos { memoria::aplicar(r, c) } }
         }
-        con(|e| std::mem::take(&mut e.sonido)).unwrap_or_default()
+        let s = con(|e| std::mem::take(&mut e.sonido)).unwrap_or_default();
+        if !s.is_empty() { self.sono.set(true) }
+        s
+    }
+    /// Se llama antes de cada cuadro. Al soltarla, PPSSPP tiene que oír el «no» antes de que se apague la opción:
+    /// si no, el juego se queda acelerado.
+    pub fn rapido(&self, si: bool) {
+        let psp = self.consola == Consola::Psp;
+        con(|e| {
+            if e.rapido != si {
+                e.rapido = si;
+                e.apagar_rapido = if si { 0 } else { 3 };
+                if si && psp { e.opciones.insert("ppsspp_force_lag_sync".into(), c"enabled".into()); e.opciones_nuevas = true }
+            } else if e.apagar_rapido > 0 {
+                e.apagar_rapido -= 1;
+                if e.apagar_rapido == 0 && psp { e.opciones.insert("ppsspp_force_lag_sync".into(), c"disabled".into()); e.opciones_nuevas = true }
+            }
+        });
     }
     pub fn segundo(botones: u16, palancas: [i16; 4]) { con(|e| e.segundo = (botones, palancas)); }
     pub fn aviso(&self) -> Option<String> { con(|e| e.aviso.take()).flatten() }
@@ -393,7 +423,7 @@ impl Partida {
     pub fn guardar_rapida(&self, n: u32) -> Result<(), String> {
         let b = unsafe {
             // Antes de que el juego arranque, el tamaño que dicen no es de verdad.
-            if self.zona(2).is_none() { return Err("El juego todavía está cargando. Prueba en un momento.".into()) }
+            if self.zona(2).is_none() || !self.arranco() { return Err("El juego todavía está cargando. Prueba en un momento.".into()) }
             self.quieto();
             let tam = f!(self.lib, "retro_serialize_size", unsafe extern "C" fn() -> usize)();
             let mut b = vec![0u8; tam];
@@ -476,6 +506,8 @@ impl Partida {
 impl Drop for Partida {
     fn drop(&mut self) {
         let _ = self.guardar_tarjeta();
+        // Salir mientras PPSSPP todavía abre el juego lo tumba: se le deja acabar de abrirlo.
+        if self.consola == Consola::Psp { for _ in 0..500 { if self.arranco() || self.se_cerro() { break } self.cuadro(0, [0; 4], 50); std::thread::sleep(std::time::Duration::from_millis(10)); } }
         if let Some(f) = con(|e| e.pide_grafica).flatten().filter(|_| con_grafica(|_| ()).is_some()).and_then(|p| p.adios) { unsafe { f() } }
         unsafe {
             for n in [&b"retro_unload_game\0"[..], b"retro_deinit\0"] { if let Ok(x) = self.lib.get::<Nada>(n) { x() } }

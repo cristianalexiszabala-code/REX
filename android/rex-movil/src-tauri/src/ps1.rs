@@ -299,7 +299,7 @@ mod nativo {
     #[no_mangle]
     pub extern "system" fn Java_com_cazu_rex_movil_Ps1Nativo_cuadro(env: JNIEnv, _: JClass, botones: jint, lx: jint, ly: jint, rx: jint, ry: jint, lleno: jint) -> jshortArray {
         let g = PARTIDA.lock().unwrap_or_else(|e| e.into_inner());
-        let s = g.0.as_ref().map(|p| p.cuadro(botones as u16, [lx as i16, ly as i16, rx as i16, ry as i16], lleno.max(0) as u32)).unwrap_or_default();
+        let s = g.0.as_ref().map(|p| { p.rapido(botones >> 16 & 1 != 0); p.cuadro(botones as u16, [lx as i16, ly as i16, rx as i16, ry as i16], lleno.max(0) as u32) }).unwrap_or_default();
         let Ok(r) = env.new_short_array(s.len() as i32) else { return std::ptr::null_mut() };
         let _ = env.set_short_array_region(&r, 0, &s);
         JShortArray::into_raw(r)
@@ -327,6 +327,7 @@ mod nativo {
             "tarjeta" => p.guardar_tarjeta().map(|g| json!({ "guardo": g })),
             "tarjeta_sacar" => { p.guardar_tarjeta()?; std::fs::write(v["ruta"].as_str().unwrap_or(""), p.tarjeta().unwrap_or_default()).map_err(|e| e.to_string())?; bien }
             "tarjeta_meter" => { let d = std::fs::read(v["ruta"].as_str().unwrap_or("")).map_err(|e| e.to_string())?; p.meter_tarjeta(&d)?; bien }
+            "pintados" => Ok(json!({ "n": p.pintados() })),
             "rapidas" => Ok(json!((0..5).map(|i| p.hay_rapida(i)).collect::<Vec<_>>())),
             "guardar" => { p.guardar_rapida(n("n"))?; bien }
             "cargar" => { p.cargar_rapida(n("n"))?; bien }

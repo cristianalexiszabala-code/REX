@@ -68,12 +68,31 @@ unsafe extern "C" fn s_sacar(_: *mut c_void) {
     if !s.is_empty() { unsafe { crate::nucleo::sonido_lote(s.as_ptr(), s.len() / 2); } }
 }
 
+/// «Velocidad de la PS2»: Play! sabe correr con menos ciclos, pero no lo ofrece. Al arrancar vuelve a 1/1 y recarga
+/// su límite, y ahí se le pone la que pidió la persona.
+pub type Recargar = unsafe extern "C" fn(*mut c_void);
+pub type PonerEscala = unsafe extern "C" fn(*mut c_void, libc::c_uint, libc::c_uint);
+struct Escala { recargar: Recargar, poner: PonerEscala, es: (u32, u32), dentro: bool }
+static ESCALA: std::sync::Mutex<Option<Escala>> = std::sync::Mutex::new(None);
+pub fn escala(recargar: Recargar, poner: PonerEscala, es: (u32, u32)) { *ESCALA.lock().unwrap_or_else(|e| e.into_inner()) = Some(Escala { recargar, poner, es, dentro: false }); }
+unsafe extern "C" fn recargar(yo: *mut c_void) {
+    let pedir = |f: &dyn Fn(&mut Escala)| { let mut g = ESCALA.lock().unwrap_or_else(|e| e.into_inner()); g.as_mut().map(|e| { let x = (e.recargar, e.poner, e.es, e.dentro); f(e); x }) };
+    let Some((r, p, es, dentro)) = pedir(&|e| e.dentro = true) else { return };
+    unsafe {
+        r(yo);
+        // Ella misma vuelve a llamar aquí: esa vez solo pasa de largo.
+        if !dentro { if es != (1, 1) { p(yo, es.0, es.1) } pedir(&|e| e.dentro = false); }
+    }
+}
+
 /// Cambia esas llamadas en la biblioteca ya cargada que termina en `nombre`. Dice cuántas cambió.
 pub fn poner(nombre: &str) -> usize {
     let cambios: &[(&[u8], *const c_void)] = &[(b"open", abrir as _), (b"open64", abrir as _), (b"__open_2", abrir2 as _), (b"fopen", fabrir as _), (b"fopen64", fabrir as _),
         (b"_ZNK9Framework7Android13CAssetManager15GetAssetManagerEv", hay_app as _), (b"AAssetManager_open", recurso as _), (b"AAsset_read", r_leer as _), (b"AAsset_seek64", r_ir as _),
         (b"AAsset_getLength64", r_largo as _), (b"AAsset_getRemainingLength64", r_falta as _), (b"AAsset_close", r_cerrar as _),
         (b"_ZN14CSH_LibreAudio5WriteEPsjj", s_poner as _), (b"_ZN14CSH_LibreAudio13ProcessBufferEv", s_sacar as _)];
+    let cambios: Vec<_> = cambios.iter().copied().chain(ESCALA.lock().unwrap_or_else(|e| e.into_inner()).is_some().then_some((&b"_ZN6CPS2VM20ReloadFrameRateLimitEv"[..], recargar as *const c_void))).collect();
+    let cambios = &cambios[..];
     if cfg!(not(target_pointer_width = "64")) { return 0 }
     struct Busca<'a> { nombre: &'a [u8], cambios: &'a [(&'a [u8], *const c_void)], hechos: usize }
     unsafe extern "C" fn una(i: *mut libc::dl_phdr_info, _: libc::size_t, b: *mut c_void) -> c_int {
