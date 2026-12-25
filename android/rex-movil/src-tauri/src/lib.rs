@@ -97,6 +97,8 @@ pub fn run() {
             sinopsis::sinopsis_leer,
             sinopsis::sinopsis_buscar,
             sinopsis::sinopsis_guardar,
+            sinopsis::sinopsis_trozos,
+            sinopsis::sinopsis_traducida,
             arte::play_arte,
             arte::play_arte_lista,
             arte::play_arte_guardar,

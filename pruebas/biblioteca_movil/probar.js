@@ -67,6 +67,8 @@ async function abrirPagina(b, w, h, { lista = [], ps = false, tema = '', arte = 
       if (c === 'juego_abrir') return 'http://127.0.0.1:9/juego.html';
       if (c === 'sinopsis_buscar') { await new Promise(r => setTimeout(r, window.TARDA || 0)); return window.ENCONTRADA || null; }
       if (c === 'sinopsis_guardar') return a.texto ? { texto: a.texto, fuente: 'mia', enlace: '' } : null;
+      if (c === 'sinopsis_trozos') return a.textos.map(t => 'CLAVE ' + t);
+      if (c === 'sinopsis_traducida') return { ...a.sinopsis, idioma: 'es' };
       if (c === 'ps1_estado') return { sirve: true };
       if (/lista|opciones/.test(c)) return [];
       return null;
@@ -301,6 +303,30 @@ async function fichas(b) {
   await abre(p);
   comprobar((await caja(p)).includes('Tarde') && (await de(p, 'sinopsis_buscar')).length === 1, 'al reabrir usa lo buscado');
   await p.close();
+
+  // En inglés: sin traductor lo dice; con el PC se traduce sola; con clave, al tocar; si falla queda igual.
+  const INGLES = 'First line of the story. Second one here.\n\nLast part.';
+  for (const como of ['nadie', 'pc', 'clave', 'pc-viejo', 'suya']) {
+    ({ p, errores } = await abrirPagina(b, 360, 780, { lista: lista() }));
+    await p.evaluate(([t, como]) => {
+      window.LLAMADAS = []; window.PIDE = null;
+      window.FALSO = { sinopsis_leer: { texto: t, fuente: como === 'suya' ? 'juego' : 'Steam', enlace: 'https://x.com/', idioma: 'en' } };
+      if (como === 'suya') { localStorage.setItem('rex.sinopsis', '1'); window.ENCONTRADA = { texto: 'En español', fuente: 'Wikipedia', enlace: '', idioma: 'es' }; }
+      if (como.startsWith('pc')) { REX.hayPC = () => true; REX.invoke = async (c, a) => { window.PIDE = a; if (como === 'pc-viejo') throw 'Idioma no disponible'; return a.textos.map(x => 'PC ' + x); }; }
+      if (como === 'clave') REX.traductor = () => ({ tipo: 'deepl' });
+    }, [INGLES, como]);
+    await abre(p); await p.waitForTimeout(200);
+    const T = `${hoja} [data-s="traducir"]`;
+    if (como === 'nadie') { await p.click(T); await p.waitForTimeout(100); comprobar((await p.textContent('body')).includes('Para traducirla') && !(await de(p, 'sinopsis_trozos')).length, 'sin traductor lo dice'); }
+    if (como === 'clave') { comprobar(!(await de(p, 'sinopsis_trozos')).length, 'con clave no gasta sola'); await p.click(T); await p.waitForTimeout(200); }
+    const t = await p.$eval(`${hoja} .fcTexto`, e => e.textContent), q = await p.evaluate(() => window.PIDE);
+    if (como === 'pc') comprobar(t === 'PC First line of the story. Second one here.\n\nPC Last part.' && q.origen === 'en' && q.destino === 'es', 'traducida por el PC: ' + t);
+    if (como === 'clave') comprobar(t.startsWith('CLAVE First') && (await caja(p)).includes('Traducida') && (await caja(p)).includes('De Steam') && !(await p.$(T)), 'traducida con clave: ' + t);
+    if (como === 'pc-viejo') comprobar(t === INGLES && !!(await p.$(T)), 'si el PC no puede, queda el original');
+    if (como === 'suya') comprobar(t === 'En español' && (await de(p, 'sinopsis_buscar'))[0].soloSuyo === true, 'prefiere una en español a la del juego en inglés: ' + t);
+    if (capturas && como === 'clave') await p.screenshot({ path: path.join(capturas, 'ficha_traducida.png') });
+    comprobar(!errores.length, como + ': ' + errores.join(' | ')); await p.close();
+  }
 
   // PS2
   ({ p, errores } = await abrirPagina(b, 360, 780, { ps: true }));

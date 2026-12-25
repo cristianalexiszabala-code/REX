@@ -955,6 +955,7 @@
     const modelo = k === PREF.prov ? $("#tlModelo").value.trim() || p.modelo : PREF.modelos[k] || p.modelo;
     return { tipo: p.tipo, url, modelo, clave: CLAVES[k] || null, region: $("#tlRegion").value.trim() || null, lote: p.lote };
   }
+  R.traductor = () => { try { return cfg(); } catch { return null; } }; // para la sinopsis de la ficha
   const idiomas = () => ({ origen: PREF.origen, destino: PREF.destino });
 
   function abrirTraductor(j) {
