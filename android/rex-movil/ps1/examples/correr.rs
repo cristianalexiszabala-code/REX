@@ -54,6 +54,12 @@ fn main() {
     let antes = j.ram().unwrap().leer(d, 1).unwrap()[0];
     if std::env::var("ENTRAR").is_ok() { println!("lo de antes {}", if j.ram().unwrap().leer(d + 8, 1).unwrap()[0] == 0x5A { "sigue ahí" } else { "SE PERDIÓ" }) }
     j.ram().unwrap().escribir(&[(d + 8, vec![0x5A])]).unwrap();
+    // RETRO=1: dos momentos de «Retroceder», y volver al primero.
+    if std::env::var("RETRO").is_ok() {
+        for s in [15, 30] { let t = std::time::Instant::now(); j.retro_tomar(s, 64).unwrap(); println!("retro {s} en {:?}", t.elapsed()); for _ in 0..60 { j.cuadro(0, [0; 4], 50); } }
+        println!("retro {:?}, volver {:?}, queda {:?}, vulkan {}", j.retro_lista(), j.retro_volver(15), j.retro_lista().0, j.con_vulkan());
+        for _ in 0..60 { j.cuadro(0, [0; 4], 50); }
+    }
     if let Err(e) = j.guardar_rapida(1) { println!("rápida: {e}") }
     j.ram().unwrap().escribir(&[(d, vec![antes.wrapping_add(1)])]).unwrap();
     let _ = j.cargar_rapida(1);

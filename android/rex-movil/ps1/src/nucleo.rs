@@ -257,6 +257,7 @@ pub struct Partida {
     tarjeta: partidas::Tarjeta,
     carpetas: Option<partidas::Carpetas>,
     pub buscador: crate::vivo::Buscador,
+    atras: crate::atras::Atras,
     trucos: Vec<memoria::Truco>,
     activos: Vec<Vec<(u32, u16)>>,
     /// En PSP y PS2 los códigos son de otro tipo (CWCheat y PNACH).
@@ -421,7 +422,7 @@ impl Partida {
             _ => None,
         }.map(|d| partidas::Carpetas::nueva(p.datos.join(d), p.datos.join("partidas/copias")));
         if consola == Consola::Ps2 { vigilar_ps2(&lib) }
-        let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), trucos: vec![], activos: vec![], activos_otros: vec![], cuadros: Default::default(), saltar: false, sono: Default::default(), escribe: Default::default(), vueltas: Default::default(), consola, _ruta: ruta };
+        let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), atras: Default::default(), trucos: vec![], activos: vec![], activos_otros: vec![], cuadros: Default::default(), saltar: false, sono: Default::default(), escribe: Default::default(), vueltas: Default::default(), consola, _ruta: ruta };
         if let Some(m) = yo.zona(0) { yo.tarjeta.cargar(m) }
         yo.trucos = std::fs::read(yo.ruta_trucos()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         yo.activar();
@@ -447,6 +448,8 @@ impl Partida {
         con_grafica(|g| g.foto(w, h))?.ok().map(|b| (w, h, b))
     }
     pub fn foto_del_medio(&self) -> Option<Vec<u8>> { con_grafica(|g| g.foto_del_medio())?.ok() }
+    /// ¿De verdad se dibuja con Vulkan? Si el celular no puede, se eligió OpenGL solo.
+    pub fn con_vulkan(&self) -> bool { con_grafica(|g| matches!(g, grafica::Motor::Vk(_))).unwrap_or(false) }
     pub fn pintados(&self) -> u64 { con(|e| e.pintado.2).unwrap_or(0) }
     /// El emulador se cerró solo: juego dañado o que no puede abrir.
     /// El juego ya está andando: PPSSPP lo abre poco a poco, y hasta entonces no hay sonido.
@@ -613,6 +616,16 @@ impl Partida {
             b
         })
     }
+    /// Retroceder: guarda en la memoria cómo va el juego en el segundo `s`. No hace nada si el anterior no ha terminado.
+    pub fn retro_tomar(&mut self, s: u32, tope_mb: usize) -> Result<(), String> {
+        if self.atras.ocupado() { return Ok(()) }
+        let b = self.momento()?;
+        self.atras.poner(s, b, tope_mb << 20);
+        Ok(())
+    }
+    pub fn retro_lista(&mut self) -> (Vec<u32>, usize) { self.atras.lista() }
+    pub fn retro_volver(&mut self, s: u32) -> Result<(), String> { let b = self.atras.volver(s).ok_or("Ese momento ya no está")?; self.poner_momento(b) }
+    pub fn retro_vaciar(&mut self) { self.atras.vaciar() }
     /// La tarjeta no se toca: si no, volver a una partida rápida vieja borraría lo guardado después.
     pub fn cargar_rapida(&mut self, n: u32) -> Result<(), String> {
         let _ = self.acabar();
