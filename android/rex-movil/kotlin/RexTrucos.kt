@@ -214,7 +214,7 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
         val j = try { JSONObject(VivoNativo.orden("listas", pide)) } catch (_: Exception) { return@Thread }
         android.os.Handler(Looper.getMainLooper()).post { if (hechos == null && !j.has("error")) { hechos = trucosDe(j.getJSONArray("lista").toString()); deQuien = j.optString("de"); if (visibles().isNotEmpty()) luego() } }
     }.start() } }
-    private fun cargarListas(luego: (String?) -> Unit) {
+    private fun cargarListas(sigue: () -> Boolean = { enTrucos() }, luego: (String?) -> Unit) {
         if (hechos != null) return luego(null)
         val pide = ficha().toString()
         Thread {
@@ -222,9 +222,36 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
             cuerpo.post {
                 val mal = j.optString("error")
                 if (mal.isEmpty()) { hechos = trucosDe(j.getJSONArray("lista").toString()); deQuien = j.optString("de") }
-                if (enTrucos()) luego(mal.ifEmpty { null })
+                if (sigue()) luego(mal.ifEmpty { null })
             }
         }.start()
+    }
+    private val FPS = Regex("\\b(20|30|40|60) ?fps\\b", RegexOption.IGNORE_CASE)
+    private fun deFps(x: JSONObject) = x.getBoolean("fps") || FPS.containsMatchIn(x.getString("nombre"))
+    /** En Rendimiento, a la vista: los códigos de FPS de este juego (de uno en uno), o que no hay. */
+    fun verFps(sitio: LinearLayout, redibujar: () -> Unit) {
+        sitio.mas(letra("Mirando si este juego tiene código de 60 FPS…", 13f, GRIS))
+        cargarListas({ sitio.parent != null }) { mal ->
+            sitio.removeAllViews()
+            if (mal != null) { sitio.mas(letra(mal, 13f, GRIS)); return@cargarListas }
+            val hay = hechos.orEmpty().filter { deFps(it) && it.optLong("pide") == 0L }
+            val con60 = hay.any { it.getBoolean("fps") }
+            if (!con60) sitio.mas(letra("Este juego no tiene código de 60 FPS publicado.", 13f, GRIS))
+            if (hay.isEmpty() || preguntarJuego(sitio, redibujar)) return@cargarListas
+            val van = hay.filter { suyo(it) }
+            orden("trucos") { r ->
+                val mios = trucosDe(r)
+                van.forEach { h ->
+                    val puesto = mios.any { it.getString("nombre") == h.getString("nombre") && it.getBoolean("activo") }
+                    sitio.mas(interruptor(h.getString("nombre"), puesto) { si ->
+                        if (si) van.filter { it !== h }.forEach { o -> mios.filter { it.getString("nombre") == o.getString("nombre") }.forEach { it.put("activo", false) } }
+                        encender(mios, h, h.getString("codigo"), si)
+                        redibujar()
+                    })
+                }
+                if (con60) sitio.mas(letra("60 FPS pide más celular: si va lento, apágalo.", 13f, GRIS))
+            }
+        }
     }
     private fun verRapidos(sitio: LinearLayout, mal: String?) {
         if (sitio.parent == null) return
