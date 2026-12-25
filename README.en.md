@@ -39,6 +39,10 @@
 
 ## 🆕 What's new in v0.45
 
+- **PlayStation on your phone:** PS1 runs inside REX. PSP, PS2 and PS3 open with PPSSPP, ARMSX2 and ARMSX3, free apps you install separately. You pick the quality before playing, and REX warns you if your phone is short on power but never blocks you. You provide the games, the PS2 BIOS and the PS3 firmware.
+- **Open your games as they are:** .iso, .zip or .7z, no need to unpack them first.
+- **Live cheats on PS1, PSP and PS2:** health, money or whatever you look for, with the game running. You can also edit the saved game without opening it.
+- **PSP on PC** with PPSSPP, installed by REX.
 - **Holidays from your country:** REX decorates itself for New Year and other world holidays, plus those of Colombia, the United States, Venezuela, Peru and Argentina. Change it or turn it off in Settings; on PC you can keep any holiday on.
 - **A gift on every holiday (on PC):** a hat for your mascot, an ornament for its little house and a box.
 - **Score for your phone:** REX looks at the processor, graphics and memory, gives it a score from 0 to 100 and tells you which consoles it can handle. The score is approximate.

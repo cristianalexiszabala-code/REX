@@ -232,7 +232,7 @@
         const j = JUEGOS.find(x => x.uri === r.uri || x.archivos.some(y => y.uri === r.uri));
         if (!j) return mensaje("Quedó en tu carpeta: toca «Buscar juegos».", "ok");
         if (consolaDe(j)) { tab = consolaDe(j); pintar(); ficha(j); } else preguntarConsola(j);
-      } else if (r.tipo === "ps3") mensaje(`✓ Quedó en «${r.carpeta}». Ábrelo desde REX PS3 eligiendo esa carpeta.`, "ok");
+      } else if (r.tipo === "ps3") mensaje(`✓ Quedó en «${r.carpeta}». Ábrelo desde ARMSX3 eligiendo esa carpeta.`, "ok");
       else if (r.tipo === "importar") { ir("telefono"); R.importar(ruta); }
       else if (r.tipo === "apk") { ir("telefono"); R.instalarApk(ruta); }
     } catch (e) { mensaje(String(e) === "Cancelado" ? "Cancelado." : String(e), "mal"); }
@@ -299,7 +299,6 @@
   const COMO = {
     psp: "Si REX tiene tu carpeta de PPSSPP, lo deja listo solo.",
     ps2: "Una sola vez, en ARMSX2: Ajustes › PINE (control remoto) › Activar PINE.",
-    ps3: "Funciona con «REX PS3», no con el ARMSX3 normal.",
   };
 
   async function opciones(c) {
@@ -339,9 +338,9 @@
           : "Para que REX ponga estos ajustes: en ARMSX2 elige una «carpeta personalizada» para sus datos y después elígela aquí. La carpeta que trae de fábrica Android no deja tocarla."}</p>
           <button class="b" data-a="carpeta">📁 Elegir la carpeta de ${c === "psp" ? "PPSSPP" : "ARMSX2"}</button></div>` : ""}
         ${carpeta && ESTADO[c] ? `<p class="ayuda">REX pondrá los ajustes en «${esc(ESTADO[c])}» y guarda una copia de lo que había. <button class="psEnlace" data-a="carpeta">Cambiar carpeta</button> · <button class="psEnlace" data-a="deshacer">Dejar como estaba</button></p>` : ""}
-        ${c === "ps3" ? `<div class="psPaso"><b>Para PS3</b><p class="ayuda">Con «REX PS3» la calidad se pone sola al tocar la burbuja ⚡ dentro del juego. En el ARMSX3 normal hay que cambiarla en sus ajustes. La primera vez te pide el firmware de PS3: lo pones tú.</p></div>` : ""}
+        ${c === "ps3" ? `<div class="psPaso"><b>Para PS3</b><p class="ayuda">La calidad se cambia en los ajustes de ARMSX3. Los trucos en vivo de PS3 todavía no están. La primera vez te pide el firmware de PS3: lo pones tú.</p></div>` : ""}
         ${MODOS[leer("cerrarapps", "")] ? `<p class="ayuda">Cerrar las otras apps antes de jugar: ${MODOS[leer("cerrarapps", "")]}. <button class="psEnlace" data-a="preguntar">Volver a preguntar</button></p>` : ""}
-        ${c === "ps1" ? `<p class="ayuda">⚡ Los trucos en vivo están dentro del juego, en el botón ☰.</p>` : `<label class="psLiviano"><input type="checkbox" data-trucos${trucos() ? " checked" : ""}><span><b>⚡ Trucos en vivo</b><small>Una burbuja encima del juego para poner vida, dinero o balas infinitas. ${COMO[c]}${c === "ps3" ? "" : " Si la apagas, los trucos que dejaste encendidos los pone el propio emulador."}</small></span></label>
+        ${c === "ps1" ? `<p class="ayuda">⚡ Los trucos en vivo están dentro del juego, en el botón ☰.</p>` : `${c === "ps3" ? "" : `<label class="psLiviano"><input type="checkbox" data-trucos${trucos() ? " checked" : ""}><span><b>⚡ Trucos en vivo</b><small>Una burbuja encima del juego para poner vida, dinero o balas infinitas. ${COMO[c]} Si la apagas, los trucos que dejaste encendidos los pone el propio emulador.</small></span></label>`}
         <label class="psLiviano"><input type="checkbox" data-liviano${liviano(c) ? " checked" : ""}><span><b>Modo liviano</b><small>REX se cierra al abrir el juego para dejarle la memoria.</small></span></label>`}
         <button class="b primario ancho psJugar" data-a="jugar">▶ Jugar</button>
         ${["ps1", "psp", "ps2"].includes(c) ? '<button class="b ancho" data-a="partida">💾 Cambiar mi partida</button>' : ""}
@@ -651,7 +650,7 @@
   };
   /** Sin el permiso de Android se puede jugar igual, solo que sin burbuja. */
   async function burbuja(j, c, v) {
-    if (!trucos()) return true;
+    if (!trucos() || c === "ps3") return true;   // PS3: el ARMSX3 normal no deja entrar
     if (!(await inv("capa_permiso"))) {
       hoja(`<h2>⚡ Un permiso para los trucos</h2><p class="ayuda">Para poner la burbuja encima del juego, Android pide permitir «Mostrar sobre otras apps» a REX. Enciéndelo, vuelve y toca «Jugar».</p>
         <button class="b primario ancho" data-a="si">Dar el permiso</button><button class="b ancho" data-a="no">Jugar sin trucos</button>`, async a => {
