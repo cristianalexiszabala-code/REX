@@ -20,6 +20,9 @@ foto() { adb exec-out screencap -p > /tmp/c/$C$1.png; }
 ver() { adb shell uiautomator dump /sdcard/u.xml > /dev/null; adb shell cat /sdcard/u.xml; }
 tocar() {
   local xy; xy=$(ver | grep -oP "text=\"[^\"]*$1[^\"]*\"[^>]*bounds=\"\K[^\"]+" | head -1 | tr -c '0-9\n' ' ' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
+  # Puede estar más abajo: se corre la hoja.
+  for k in 1 2 3; do [ -n "$xy" ] && break; adb shell input swipe $((L*6/10)) $((A*8/10)) $((L*6/10)) $((A*3/10)) 400; sleep 1
+    xy=$(ver | grep -oP "text=\"[^\"]*$1[^\"]*\"[^>]*bounds=\"\K[^\"]+" | head -1 | tr -c '0-9\n' ' ' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}'); done
   [ -n "$xy" ] || { echo "::error::No encuentro «$1»"; MAL=1; return 1; }; adb shell input tap $xy; sleep 2; }
 adb logcat -c
 adb shell "am start -W -n $P/$P.RexPs1 --es pedido '$E'"; sleep 25; foto 1_juego
@@ -35,6 +38,6 @@ tocar "Rendimiento"; tocar "Buscar lo mejor"; sleep 4; foto 10_buscando; sleep 4
 adb shell ls -lR $D/rapidas $D/nucleo | head -60
 [ $C != psp ] || grep -q a /tmp/c/ini.txt || echo "::warning::El núcleo no leyó ppsspp.ini"
 adb shell ls $D/rapidas/prueba | grep -q 0.estado || { echo "::error::No guardó al salir"; MAL=1; }
-adb logcat -d | grep -E "FATAL|AndroidRuntime|DEBUG  |rex|$P" | tail -60
+adb logcat -d -s rex DEBUG AndroidRuntime:E libc:F rex-ps1 | tail -90; adb logcat -d -b crash | tail -60
 adb logcat -d | grep -E "FATAL EXCEPTION|Fatal signal" && MAL=1
 exit ${MAL:-0}

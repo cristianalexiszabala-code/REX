@@ -105,6 +105,8 @@ impl Grafica {
             gl!("glGenRenderbuffers" (c_int, *mut c_uint); 1, &mut yo.fondo);
             FBO.store(f, SeqCst);
             yo.medir(w, h)?;
+            let nombre = |n: c_uint| -> R<String> { let t = gl!("glGetString" (c_uint) -> *const c_char; n); Ok(if t.is_null() { String::new() } else { CStr::from_ptr(t).to_string_lossy().into_owned() }) };
+            crate::nucleo::apuntar(&format!("gráfica: {} · {} · imagen {w}x{h}", nombre(0x1F01)?, nombre(0x1F02)?));
             Ok(yo)
         }
     }
@@ -145,7 +147,7 @@ impl Grafica {
             if v == 0 { return Ok(()) }
             self.nativa = v;
             let s = egl!("eglCreateWindowSurface" (P, P, P, *const c_int) -> P; self.dpy, self.cfg, v as P, std::ptr::null());
-            if s.is_null() { return self.soltar_ventana() }
+            if s.is_null() { crate::nucleo::apuntar("la gráfica no aceptó la ventana"); return self.soltar_ventana() }
             self.ventana = s;
             self.actual(s)?;
             // El paso lo marca el sonido: esperar también a la pantalla daría tirones.
@@ -176,6 +178,9 @@ impl Grafica {
         }
         Ok(())
     }
+
+    /// El primer error de OpenGL pendiente (0 = ninguno).
+    pub fn error(&self) -> u32 { (|| -> R<u32> { unsafe { Ok(gl!("glGetError" () -> c_uint;)) } })().unwrap_or(1) }
 
     /// La imagen en RGB, de arriba a abajo (pruebas y miniaturas).
     pub fn foto(&self, w: u32, h: u32) -> R<Vec<u8>> {
