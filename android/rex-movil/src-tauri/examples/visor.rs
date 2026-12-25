@@ -29,8 +29,10 @@ fn main() {
         Some(m) => Abierto::con_modulo(&j, m.into()),
         None => Abierto::con(&j),
     };
-    let l = std::net::TcpListener::bind("127.0.0.1:47900").unwrap();
-    println!("http://127.0.0.1:47900/prueba/index.html");
+    // PUERTO=… para probar varios juegos a la vez.
+    let puerto = std::env::var("PUERTO").unwrap_or_else(|_| "47900".into());
+    let l = std::net::TcpListener::bind(format!("127.0.0.1:{puerto}")).unwrap();
+    println!("http://127.0.0.1:{puerto}/prueba/index.html");
     for c in l.incoming().flatten() {
         let mut r = BufReader::new(c.try_clone().unwrap());
         let mut linea = String::new();
