@@ -718,13 +718,23 @@ document.addEventListener("keydown", e => {
 });
 /* ---------------- inicio ---------------- */
 async function refrescar() { cargarJuegos(); estadoMem(); }
-function entrar() {
+// La app del celular abre siempre en «Teléfono», aunque ya esté unida al PC; al emparejar sí se va a «Jugar».
+function entrar(v = "jugar") {
   $("#conectar").hidden = true; $("#app").hidden = false;
   $$("#pestanas button").forEach(b => (b.hidden = b.classList.contains("solo-apk") && !EN_APK));
   $("#tarjetaPC").hidden = true;
-  estadoPC(false); abrirEventos(); refrescar(); ir("jugar"); tarjetaNecesitas();
+  estadoPC(false); abrirEventos(); refrescar(); ir(v); tarjetaNecesitas();
   $("#pestanas button").focus();
 }
 if ("serviceWorker" in navigator && !EN_APK && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 window.REX = { $, $$, esc, ir, aviso, hoja, invoke, queNecesito, EN_APK, TAURI, entrarLocal, mostrarConectar, abrirPartidas, pedir, reencontrarPC, abrirMoonlight, jugarConMando, estadoPC, EN_IOS, pc: () => PC, hayPC: () => !!PC?.llave };
-if (PC?.llave) entrar(); else if (EN_APK) entrarLocal(); else mostrarConectar();
+if (EN_APK) {
+  // Android deja la app viva por detrás: si vuelves un buen rato después, también empieza en «Teléfono».
+  let oculta = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { oculta = Date.now(); return; }
+    const v = $(".vista.activa")?.dataset.vista;
+    if (oculta && Date.now() - oculta > 6e5 && (v === "jugar" || v === "biblioteca") && !$("#app").hidden && !$("dialog[open]")) ir("telefono");
+  });
+}
+if (PC?.llave) entrar(EN_APK ? "telefono" : "jugar"); else if (EN_APK) entrarLocal(); else mostrarConectar();
