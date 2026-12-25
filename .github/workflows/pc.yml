@@ -119,6 +119,10 @@ jobs:
           name: REX-windows
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
+      - name: RAM de REX antes y durante un juego a pantalla completa
+        continue-on-error: true
+        timeout-minutes: 5
+        run: node pruebas/ram/medir.js src-tauri/target/release/rex.exe
       - name: Instalar y desinstalar de verdad
         shell: pwsh
         run: ./pruebas/instalador/de_verdad.ps1 src-tauri/target/release/bundle/nsis
