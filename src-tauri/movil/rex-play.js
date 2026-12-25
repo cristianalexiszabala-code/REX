@@ -70,6 +70,7 @@
   const consolaDe = j => j.consola || leer("consola", {})[j.uri] || "";
   const nivelDe = c => TEL?.consolas?.find(x => x.id === c)?.nivel;
   addEventListener("rex-celular", e => {
+    if (!e.detail) return;
     const antes = JSON.stringify(TEL?.consolas);
     TEL = e.detail;
     if (JSON.stringify(TEL.consolas) !== antes && $('[data-vista="play"]')?.classList.contains("activa")) pintar();
