@@ -667,9 +667,12 @@ pub fn juego_abrir(app: AppHandle, estado: tauri::State<'_, Abierto>, id: String
         if !crate::easyrpg::listo_de(&dir_m, m) {
             return Err(format!("FALTA_RENPY:{}", m.nombre));
         }
-        if !crate::renpy::game_zip(Path::new(&j.web)).is_file() {
+        // También cuando cambió algo del juego (traducirlo, editarlo): antes se seguía jugando la copia vieja.
+        let web = Path::new(&j.web);
+        if !crate::renpy::listo(web, &dir_m.join("motor")) || crate::renpy::juntar_cache(web).is_err() {
             return Err("PREPARAR_RENPY".into());
         }
+        servido.rpa = crate::renpy::en_rpa(web).0;
         servido.modulo = Some(dir_m);
     }
     if j.motor == crate::kirikiri::MOTOR {
@@ -762,6 +765,8 @@ pub struct JuegoServido {
     modulo: Option<PathBuf>,
     /// RPG Maker XP/VX/VX Ace (mkxp-z): el juego empaquetado y su RTP.
     xp: Option<Xp>,
+    /// Ren'Py: lo que está dentro de sus .rpa (se sirve sin sacarlo).
+    rpa: std::collections::BTreeMap<String, crate::renpy::Fuente>,
     /// Partida que está llegando por trozos desde rex-partidas.js.
     llegando: Vec<u8>,
     /// nombre en minúsculas → ruta real (se llena la primera vez que un archivo no aparece).
@@ -772,7 +777,7 @@ pub struct JuegoServido {
 
 impl JuegoServido {
     fn nuevo(j: &JuegoLocal) -> Self {
-        Self { id: j.id.clone(), web: PathBuf::from(&j.web), motor: j.motor.clone(), modulo: None, xp: None, llegando: vec![], indice: None, faltan: vec![] }
+        Self { id: j.id.clone(), web: PathBuf::from(&j.web), motor: j.motor.clone(), modulo: None, xp: None, rpa: Default::default(), llegando: vec![], indice: None, faltan: vec![] }
     }
 
     /// Windows no distingue mayúsculas y Android sí: muchos juegos piden "Actor1.png" y el archivo es "actor1.png".
@@ -838,6 +843,9 @@ impl Abierto {
     pub fn con_modulo(j: &JuegoLocal, modulo: PathBuf) -> Self {
         let mut s = JuegoServido::nuevo(j);
         s.modulo = Some(modulo);
+        if j.motor == "renpy" {
+            s.rpa = crate::renpy::en_rpa(Path::new(&j.web)).0;
+        }
         Self(Mutex::new(Some(s)))
     }
 
@@ -1007,6 +1015,8 @@ fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<V
                 let m = menu_movil();
                 // El menú no se carga dos veces si ya ve REX_MENU: aquí ese nombre es esta misma función.
                 format!("window.REX_FIN=function(){{\n{FIN}\n}};\nwindow.REX_MENU=function(){{\nwindow.REX_MENU=null;\n{m}\n}};\n")
+            } else if j.motor == "renpy" {
+                format!("window.REX_PREPARADO={};\n{}\n", crate::renpy::datos(&j.web), crate::renpy::JS)
             } else {
                 String::new()
             };
@@ -1033,6 +1043,12 @@ fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<V
                 Err(e) => respuesta(StatusCode::BAD_REQUEST, "text/plain; charset=utf-8", e.into_bytes()),
             };
         }
+        x if x.starts_with("__rex/cache/") && j.motor == "renpy" => {
+            return match crate::renpy::guardar_cache(&x["__rex/cache/".len()..], &mut j.llegando, &j.web) {
+                Ok(()) => respuesta(StatusCode::OK, "text/plain", vec![]),
+                Err(e) => respuesta(StatusCode::BAD_REQUEST, "text/plain; charset=utf-8", e.into_bytes()),
+            };
+        }
         "__rex/mando.js" => return respuesta(StatusCode::OK, tipo("x.js"), MANDO.as_bytes().to_vec()),
         "__rex/fin.js" => return respuesta(StatusCode::OK, tipo("x.js"), FIN.as_bytes().to_vec()),
         "__rex/menu.js" => {
@@ -1047,8 +1063,22 @@ fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<V
         let p = if rel == "game.zip" {
             crate::renpy::game_zip(&j.web)
         } else if rel.starts_with("game/") {
-            let Some(p) = j.buscar(rel) else { return respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]) };
-            p
+            match j.buscar(rel) {
+                Some(p) => {
+                    drop(g);
+                    let largo = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
+                    return servir_fuente(&crate::renpy::Fuente { archivo: p, desde: 0, largo, prefijo: vec![] }, rel, req, true);
+                }
+                None => {
+                    let r = &rel["game/".len()..];
+                    let f = j.rpa.get(r).or_else(|| j.rpa.iter().find(|(k, _)| k.eq_ignore_ascii_case(r)).map(|(_, f)| f)).cloned();
+                    drop(g);
+                    return match f {
+                        Some(f) => servir_fuente(&f, rel, req, true),
+                        None => respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]),
+                    };
+                }
+            }
         } else {
             m.join(rel)
         };
@@ -1060,6 +1090,15 @@ fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<V
             return respuesta(StatusCode::OK, tipo(rel), inyectar(&html, &j.id, &j.motor).into_bytes());
         }
         drop(g);
+        // game.zip por trozos (rex-renpy.js): entero no cabe en la memoria de Android con juegos grandes.
+        if let Some(r) = req.uri().query().and_then(|q| q.strip_prefix("r=")).filter(|_| rel == "game.zip") {
+            let (a, b) = r.split('&').next().and_then(|r| r.split_once('-')).unwrap_or_default();
+            let f = crate::renpy::Fuente { desde: 0, largo: fs::metadata(&p).map(|m| m.len()).unwrap_or(0), archivo: p, prefijo: vec![] };
+            return match (a.parse::<u64>(), b.parse::<u64>()) {
+                (Ok(a), Ok(b)) if a <= b && b - a < 8 << 20 => f.leer(a, b - a + 1).map_or_else(|_| respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]), |v| respuesta(StatusCode::OK, "application/octet-stream", v)),
+                _ => respuesta(StatusCode::RANGE_NOT_SATISFIABLE, "text/plain", vec![]),
+            };
+        }
         return servir_archivo(&p, rel, req);
     }
     // Kirikiri y AliceSoft: la página y la capa de REX van en la app, el motor en el módulo y el juego en juego/… por trozos.
@@ -1176,8 +1215,13 @@ fn otro_audio(rel: &str) -> Option<String> {
 
 /// Archivo con soporte de "Range" (los videos y algunos audios lo piden).
 fn servir_archivo(p: &Path, rel: &str, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
-    let Ok(mut f) = fs::File::open(p) else { return respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]) };
-    let largo = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let Ok(m) = fs::metadata(p) else { return respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]) };
+    servir_fuente(&crate::renpy::Fuente { archivo: p.to_path_buf(), desde: 0, largo: m.len(), prefijo: vec![] }, rel, req, false)
+}
+
+/// `sin_guardar`: el navegador no se queda copia (imágenes de Ren'Py: ya las guarda el motor).
+fn servir_fuente(f: &crate::renpy::Fuente, rel: &str, req: &Request<Vec<u8>>, sin_guardar: bool) -> Response<Vec<u8>> {
+    let largo = f.tam();
     let rango = req
         .headers()
         .get(header::RANGE)
@@ -1193,19 +1237,15 @@ fn servir_archivo(p: &Path, rel: &str, req: &Request<Vec<u8>>) -> Response<Vec<u
         .header(header::CONTENT_TYPE, tipo(rel))
         .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
         .header(header::ACCEPT_RANGES, "bytes")
-        .header(header::CACHE_CONTROL, if tipo(rel).starts_with("text/") || tipo(rel).starts_with("application/json") { "no-cache" } else { "max-age=3600" });
+        .header(header::CACHE_CONTROL, if sin_guardar { "no-store" } else if tipo(rel).starts_with("text/") || tipo(rel).starts_with("application/json") { "no-cache" } else { "max-age=3600" });
     let cuerpo = match rango {
         Some((ini, fin)) => {
-            let mut v = vec![0; (fin - ini + 1) as usize];
-            if f.seek(std::io::SeekFrom::Start(ini)).and_then(|_| f.read_exact(&mut v)).is_err() {
-                return respuesta(StatusCode::RANGE_NOT_SATISFIABLE, "text/plain", vec![]);
-            }
+            let Ok(v) = f.leer(ini, fin - ini + 1) else { return respuesta(StatusCode::RANGE_NOT_SATISFIABLE, "text/plain", vec![]) };
             b = b.status(StatusCode::PARTIAL_CONTENT).header(header::CONTENT_RANGE, format!("bytes {ini}-{fin}/{largo}"));
             v
         }
         None => {
-            let mut v = Vec::with_capacity(largo as usize);
-            let _ = f.read_to_end(&mut v);
+            let Ok(v) = f.leer(0, largo) else { return respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]) };
             v
         }
     };

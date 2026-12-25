@@ -23,7 +23,12 @@ fn main() {
         }
         Some(m) if j.motor == "renpy" => {
             let web = std::path::Path::new(&j.web);
-            rex_movil_lib::renpy::preparar(web, &std::path::Path::new(&m).join("motor"), |_, _| {}).unwrap();
+            let motor = std::path::Path::new(&m).join("motor");
+            // Igual que juego_abrir: se prepara si cambió algo y se suma lo que compiló la vez anterior.
+            if !rex_movil_lib::renpy::listo(web, &motor) || rex_movil_lib::renpy::juntar_cache(web).is_err() {
+                let r = rex_movil_lib::renpy::preparar(web, &motor, |_, _| {}).unwrap();
+                println!("preparado: {r:?}");
+            }
             Abierto::con_modulo(&j, m.into())
         }
         Some(m) => Abierto::con_modulo(&j, m.into()),
