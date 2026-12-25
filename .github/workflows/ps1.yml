@@ -4,7 +4,7 @@ name: PS1 en el celular (prueba)
 on:
   push:
     branches: ["claude/**"]
-    paths: [".github/workflows/ps1.yml", "android/pruebas/ps1/**", "android/pruebas/psp/burbuja.sh", "android/pruebas/todas.sh", "android/pruebas/dentro/**", "android/pruebas/ps2/**", "android/rex-movil/ps1/**", "android/rex-movil/kotlin/RexPs1.kt", "android/rex-movil/kotlin/RexTrucos.kt", "android/rex-movil/src-tauri/src/ps1.rs"]
+    paths: [".github/workflows/ps1.yml", "android/pruebas/ps1/**", "android/pruebas/psp/burbuja.sh", "android/pruebas/psp/vulkan.sh", "android/pruebas/todas.sh", "android/pruebas/dentro/**", "android/pruebas/ps2/**", "android/rex-movil/ps1/**", "android/rex-movil/kotlin/RexPs1.kt", "android/rex-movil/kotlin/RexTrucos.kt", "android/rex-movil/src-tauri/src/ps1.rs"]
   workflow_dispatch: {}
 jobs:
   ps1:
@@ -54,6 +54,12 @@ jobs:
           python3 android/pruebas/ps2/disco.py /tmp/j/ps2.elf /tmp/j/ps2.iso
           curl -fsSL -o /tmp/j/ppsspp.apk https://www.ppsspp.org/files/2_0_2/ppsspp.apk
           docker run --rm -v "$PWD/android/pruebas/psp:/s" pspdev/pspdev:latest sh -c 'mkdir -p /tmp/b && cd /tmp/b && psp-cmake /s && make && cp EBOOT.PBP /s/'
+      - name: El último «PSP de REX» compilado en esta rama
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          which convert || sudo apt-get install -y -qq imagemagick > /dev/null
+          i=$(gh run list -w rexpsp.yml -b "$GITHUB_REF_NAME" -s success -L 1 --json databaseId -q '.[0].databaseId') || true
+          if [ -n "$i" ]; then gh run download "$i" -n rexpsp-x86_64 -D /tmp/j/rp && unzip -p /tmp/j/rp/rexpsp-x86_64.zip > /tmp/j/rexpsp.so; fi
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
