@@ -12,6 +12,9 @@
 //!   (estado mínimo 100 % y núcleos mínimos 100 % en el plan activo). Se devuelve al cerrar.
 //! - ram (v0.36): además vacía la RAM en espera una vez al empezar, para que el juego cargue
 //!   con toda la memoria libre.
+//! - cpu con gráfica integrada: lo de arriba NO se hace. Comparten los vatios, y un procesador
+//!   a tope se los quita a la gráfica. Se mira cuál de los dos frena el juego y, si es la
+//!   gráfica, se apaga el turbo del procesador mientras tanto (rex_monitor::reparto).
 //!
 //! No acepta rutas ni comandos libres, no tiene comando Tauri (el teléfono no lo puede pedir)
 //! y no toca el antivirus ni la integridad de memoria: eso solo se avisa (optimizar.rs).
@@ -50,6 +53,8 @@ const CPU: &[(&str, &str, u32)] = &[
     ("SUB_PROCESSOR", "PERFBOOSTMODE", 2),
     ("SUB_PCIEXPRESS", "ASPM", 0),
 ];
+/// Lo único que se toca del procesador si la gráfica es integrada (0 = sin turbo).
+const TURBO: (&str, &str) = ("SUB_PROCESSOR", "PERFBOOSTMODE");
 /// Servicios de segundo plano que Windows no necesita para jugar (acción «fondo», el usuario
 /// lo aceptó antes): telemetría, informes de errores, mapas, actualizadores de Edge, Google y Adobe.
 const SERVICIOS_FONDO: &[&str] = &[
@@ -286,6 +291,7 @@ fn trabajar(args: &[String]) -> Option<i32> {
         return Some(1); // el juego ya se cerró
     }
     let mut antes = Antes::default();
+    let integrada = rex_monitor::reparto::solo_integrada();
     if acciones.contains(&"servicios") {
         parar(SERVICIOS, &mut antes);
     }
@@ -295,10 +301,16 @@ fn trabajar(args: &[String]) -> Option<i32> {
     }
     if acciones.contains(&"cpu") {
         // Lo de antes queda guardado ANTES de cambiarlo, por si el PC se apaga a mitad.
-        antes.cpu = cpu_actual();
+        antes.cpu = cpu_actual(integrada);
         guardar(&antes);
-        cpu_a_tope(&antes);
+        if !integrada {
+            cpu_a_tope(&antes);
+        }
     }
+    let mut reparto = (integrada && antes.cpu.is_some())
+        .then(|| rex_monitor::Monitor::new().ok())
+        .flatten()
+        .map(|m| (m, rex_monitor::reparto::Reparto::default()));
     let mut informe = Vec::new();
     // v0.39: overclock suave solo si el usuario lo marcó y el equipo cumple (torre o enchufado).
     if acciones.contains(&"oc") {
@@ -330,6 +342,21 @@ fn trabajar(args: &[String]) -> Option<i32> {
             purgar_espera();
         }
         vueltas = vueltas.wrapping_add(1);
+        if let Some((m, r)) = reparto.as_mut().filter(|_| vueltas > 1) {
+            let s = m.sample(None);
+            let nucleo = s.cpu_per_core.iter().copied().fold(0.0, f32::max);
+            let gpu = s.gpu_percent.unwrap_or(0.0);
+            if let Some(ceder) = r.paso(s.cpu_percent, nucleo, gpu) {
+                turbo(&antes, ceder);
+                let uso = format!("gráfica al {gpu:.0} %, procesador al {:.0} %", s.cpu_percent);
+                informe.push(if ceder {
+                    format!("Energía: frenaba la gráfica ({uso}); apagué el turbo del procesador para dejarle más energía")
+                } else {
+                    format!("Energía: pasó a frenar el procesador ({uso}); le devolví el turbo")
+                });
+                avisar(pid, &informe);
+            }
+        }
         if !antes.oc.is_empty() {
             let quitar = match crate::potencia::nvidia::vigilar() {
                 Err(()) => Some("el controlador de la gráfica se reinició".to_string()),
@@ -510,10 +537,12 @@ fn plan_activo() -> Option<String> {
     texto.split_whitespace().find(|p| p.len() == 36 && p.matches('-').count() == 4).map(String::from)
 }
 /// El plan activo y lo que vale ahora cada ajuste de energía de la lista.
-fn cpu_actual() -> Option<(String, Vec<(String, u32, u32)>)> {
+/// Con `solo_turbo` (gráfica integrada), solo el turbo.
+fn cpu_actual(solo_turbo: bool) -> Option<(String, Vec<(String, u32, u32)>)> {
     let plan = plan_activo()?;
     let v: Vec<_> = CPU
         .iter()
+        .filter(|(s, a, _)| !solo_turbo || (*s, *a) == TURBO)
         .filter_map(|(sub, a, _)| valor_cpu(&plan, sub, a).map(|(ac, dc)| (format!("{sub}/{a}"), ac, dc)))
         .collect();
     (!v.is_empty()).then_some((plan, v))
@@ -527,6 +556,18 @@ fn cpu_a_tope(antes: &Antes) {
         }
     }
     let _ = powercfg(&["/setactive", plan]); // aplica los valores nuevos
+}
+
+/// Gráfica integrada: apaga el turbo del procesador, o lo deja como lo tenía el usuario.
+fn turbo(antes: &Antes, apagar: bool) {
+    let Some((plan, ajustes)) = &antes.cpu else { return };
+    let Some((_, ac, dc)) = ajustes.iter().find(|(c, _, _)| ajuste(c).is_some_and(|(s, a, _)| (*s, *a) == TURBO)) else { return };
+    let (ac, dc) = if apagar { (0, 0) } else { (*ac, *dc) };
+    poner_cpu(plan, TURBO.0, TURBO.1, ac, dc);
+    // Solo si sigue siendo el plan activo (el usuario pudo cambiarlo a mitad de partida).
+    if plan_activo().as_deref() == Some(plan) {
+        let _ = powercfg(&["/setactive", plan]);
+    }
 }
 
 fn sc(args: &[&str]) -> Option<String> {

@@ -118,6 +118,9 @@ pub fn run() {
             if let (tauri::WindowEvent::CloseRequested { .. }, "main") = (e, w.label()) {
                 escritorio::cierre_pedido(tauri::Manager::app_handle(w));
             }
+            if let (tauri::WindowEvent::Focused(true), "main") = (e, w.label()) {
+                webview_ram::al_frente(tauri::Manager::app_handle(w));
+            }
         })
         .setup(|app| {
             // Registro de errores (rex.log) y captura de cierres; lo primero, para anotar todo lo demás.

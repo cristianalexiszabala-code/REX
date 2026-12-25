@@ -387,7 +387,9 @@ pub fn vigilar_pantalla_completa(app: &AppHandle) {
         let mut antes = false;
         loop {
             std::thread::sleep(Duration::from_secs(2));
-            let ahora = otro_a_pantalla_completa();
+            let delante = otro_a_pantalla_completa();
+            let ahora = delante.is_some();
+            crate::webview_ram::tapada(&app, delante.is_some_and(|h| misma_pantalla(&app, h)));
             if ahora != antes {
                 antes = ahora;
                 let _ = app.emit("rex://pantalla-completa", ahora);
@@ -397,23 +399,36 @@ pub fn vigilar_pantalla_completa(app: &AppHandle) {
 }
 
 #[cfg(windows)]
-fn otro_a_pantalla_completa() -> bool {
+fn misma_pantalla(app: &AppHandle, otra: isize) -> bool {
+    use windows_sys::Win32::Graphics::Gdi::{MonitorFromWindow, MONITOR_DEFAULTTONEAREST};
+    let Some(h) = app.get_webview_window("main").and_then(|w| w.hwnd().ok()) else { return false };
+    unsafe { MonitorFromWindow(h.0 as _, MONITOR_DEFAULTTONEAREST) == MonitorFromWindow(otra as _, MONITOR_DEFAULTTONEAREST) }
+}
+#[cfg(not(windows))]
+fn misma_pantalla(_: &AppHandle, _: isize) -> bool {
+    false
+}
+
+/// La ventana de otro programa que está delante a pantalla completa.
+#[cfg(windows)]
+fn otro_a_pantalla_completa() -> Option<isize> {
     use windows_sys::Win32::System::Threading::GetCurrentProcessId;
     use windows_sys::Win32::UI::Shell::SHQueryUserNotificationState;
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
     let mut estado = 0;
     // 2 = QUNS_BUSY (pantalla completa sin borde), 3 = QUNS_RUNNING_D3D_FULL_SCREEN, 4 = presentación.
     if unsafe { SHQueryUserNotificationState(&mut estado) } != 0 || !(2..=4).contains(&estado) {
-        return false;
+        return None;
     }
     let mut pid = 0u32;
-    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut pid) };
-    pid != 0 && pid != unsafe { GetCurrentProcessId() }
+    let h = unsafe { GetForegroundWindow() };
+    unsafe { GetWindowThreadProcessId(h, &mut pid) };
+    (pid != 0 && pid != unsafe { GetCurrentProcessId() }).then_some(h as isize)
 }
 
 #[cfg(not(windows))]
-fn otro_a_pantalla_completa() -> bool {
-    false
+fn otro_a_pantalla_completa() -> Option<isize> {
+    None
 }
 
 fn presentmon(app: &AppHandle) -> PathBuf {

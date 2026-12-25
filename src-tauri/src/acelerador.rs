@@ -798,6 +798,7 @@ async fn ayudante_admin(pid: u32, permitido: bool, fondo: Fondo) -> String {
             .await
             .unwrap_or_else(|e| Err(e.to_string()));
         match r {
+            Ok(()) if rex_monitor::reparto::solo_integrada() => "Extremo (administrador): servicios pesados en pausa y prioridad alta de CPU y GPU. Tu gráfica es integrada y comparte la energía con el procesador: REX mira cuál frena el juego y se la reparte. Todo vuelve al cerrar el juego".into(),
             Ok(()) => format!(
                 "Extremo (administrador): servicios pesados en pausa, RAM en espera liberada, procesador y gráfica a tope (turbo agresivo, sin ahorro en PCI Express) y prioridad alta de CPU y GPU{}. Todo vuelve al cerrar el juego",
                 if oc { ", y overclock suave de la gráfica (se quita solo si se calienta)" } else { "" }
