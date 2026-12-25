@@ -13,7 +13,8 @@ adb logcat -c
 adb shell am start -W -n $P/.MainActivity
 esperar "Agregar juego" 15 || MAL=1; foto 1_rex
 tocar "Agregar juego"; sleep 6; foto 2_elegir
-for k in 1 2 3; do tocar "JuegoUnity"; esperar "Intentarlo igual" 3 && break; done; foto 3_aviso
+# El selector de Android 11 no hace caso a un toque sin duración: se prueba también con el dedo un momento puesto.
+for k in "tap" "swipe" "fila"; do xy=$(donde "JuegoUnity"); case $k in tap) adb shell input tap $xy;; swipe) adb shell input swipe $xy $xy 120;; fila) adb shell input swipe 540 $((${xy#* } + 40)) 540 $((${xy#* } + 40)) 120;; esac; esperar "Intentarlo igual" 4 && { echo "Selector: $k"; break; }; done; foto 3_aviso
 tocar "Intentarlo igual"; foto 4_permiso; tocar "Dar el permiso"; sleep 4; foto 5_ajuste_rex
 # El interruptor del ajuste de Android.
 interruptor() { local xy; xy=$(ver | grep -oP '(checkable="true"|text="Allow access)[^>]*bounds="\K[^"]+' | tail -1 | centro); [ -n "$xy" ] && adb shell input tap $xy; sleep 3; foto $1; adb shell input keyevent BACK; sleep 6; }
