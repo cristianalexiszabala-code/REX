@@ -107,7 +107,7 @@ function tocarAndroid(re) {
 
 /* ---------------- memoria y capturas ---------------- */
 const pss = p => p ? Math.round(+((sh(`dumpsys meminfo ${p}`).match(/TOTAL(?: PSS:)?\s+(\d+)/) || [])[1] || 0) / 1024) : 0;
-const render = () => (sh("ps -A -o PID,NAME").match(/(\d+)\s+\S*webview\S*:sandboxed_process\S*/) || [])[1] || "";
+const render = () => (sh("ps -A -o PID,NAME").match(/(\d+)\s+\S*(?:webview|chrome)\S*:sandboxed_process\S*/) || [])[1] || "";
 let t0 = Date.now(), ultimaMuestra = 0, fase = "";
 function medir(ya) {
   if (!ya && Date.now() - ultimaMuestra < 15000) return;

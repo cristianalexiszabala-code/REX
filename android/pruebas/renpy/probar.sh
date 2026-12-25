@@ -6,7 +6,8 @@ adb root; sleep 3; adb wait-for-device
 adb shell settings put global hide_error_dialogs 1
 adb shell settings put system screen_off_timeout 1800000; adb shell svc power stayon true
 adb shell settings put secure immersive_mode_confirmations confirmed
-for v in 8 7; do
+adb shell dumpsys package com.google.android.webview | grep -m1 versionName
+for v in ${@:-8 7}; do
   adb shell pm clear $P > /dev/null
   adb shell rm -f "/sdcard/Download/*.zip"
   adb push /tmp/j/renpy$v-grande.zip /sdcard/Download/ > /dev/null
