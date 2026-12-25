@@ -254,8 +254,21 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
     /** true = hubo que preguntar y ya quedó pintado. */
     private fun preguntarJuego(sitio: LinearLayout, luego: () -> Unit): Boolean {
         val juegos = hechos.orEmpty().flatMap { versiones(it) }.distinct()
-        if (juegos.isEmpty() || elegido() in juegos) return false
-        sitio.mas(letra("¿Cuál es tu juego? La lista tiene varios parecidos o varias versiones.", 14f))
+        if (juegos.isEmpty()) return false
+        if (elegido() in juegos) {
+            // Quien escogió mal la cambia aquí: se apagan los trucos ya hechos y se vuelve a preguntar.
+            sitio.mas(boton("${elegido()} · Cambiar") {
+                orden("trucos") { r ->
+                    val mios = trucosDe(r)
+                    val nombres = hechos.orEmpty().map { it.getString("nombre") }.toSet()
+                    mios.filter { it.getString("nombre") in nombres }.forEach { it.put("activo", false) }
+                    guardado.edit().remove(claveJuego()).apply()
+                    orden("trucos_poner", JSONArray(mios)) { luego() }
+                }
+            })
+            return false
+        }
+        sitio.mas(letra("¿Cuál es tu juego? La lista tiene varios parecidos o varias versiones. Si no sabes, prueba una; si el truco no hace nada, cambia.", 14f))
         juegos.forEach { j -> sitio.mas(boton(j) { guardado.edit().putString(claveJuego(), j).apply(); luego() }) }
         return true
     }
@@ -362,7 +375,7 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
         // Cada truco pide su «Master Code»: entra con el primero que lo necesita y sale con el último.
         val (maestros, demas) = hechos.orEmpty().filter { suyo(it) }.partition { it.optLong("tema") == MAESTRO }
         val pedidos = demas.filter { d -> mios.any { it.getBoolean("activo") && it.getString("nombre") == d.getString("nombre") } }
-            .map { it.optString("maestro") }.toSet()
+            .flatMap { it.optString("maestro").split("\n") }.toSet()
         maestros.forEach { x ->
             val va = x.getString("nombre") in pedidos
             val mio = mios.firstOrNull { it.getString("nombre") == x.getString("nombre") }
