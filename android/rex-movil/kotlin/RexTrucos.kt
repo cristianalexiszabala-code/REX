@@ -178,6 +178,7 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
     private fun verInicioTrucos() {
         // Lo más fácil primero: los que ya están hechos se prenden con un toque.
         val listos = cuerpo.mas(tarjeta { mas(letra("⚡ Toca y listo", 16f, fuerte = true)); mas(letra("Buscando los trucos de este juego…", 13f, GRIS)) }) as LinearLayout
+        listos.postDelayed({ if (hechos == null) (listos.getChildAt(1) as? TextView)?.text = "Bajando la lista de trucos. Solo tarda la primera vez; mientras tanto puedes usar «Encontrarlo yo»." }, 3000)
         var buscarYo: View? = null
         cargarListas { mal ->
             verRapidos(listos, mal)
@@ -209,9 +210,9 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
     private var hechos: List<JSONObject>? = null
     private var deQuien = ""
     /** Trae la lista de este juego una sola vez. `luego` recibe el error, o null si salió bien. */
-    fun adelantar() { if (hechos == null) { val pide = ficha().toString(); Thread {
+    fun adelantar(luego: () -> Unit = {}) { if (hechos == null) { val pide = ficha().toString(); Thread {
         val j = try { JSONObject(VivoNativo.orden("listas", pide)) } catch (_: Exception) { return@Thread }
-        android.os.Handler(Looper.getMainLooper()).post { if (hechos == null && !j.has("error")) { hechos = trucosDe(j.getJSONArray("lista").toString()); deQuien = j.optString("de") } }
+        android.os.Handler(Looper.getMainLooper()).post { if (hechos == null && !j.has("error")) { hechos = trucosDe(j.getJSONArray("lista").toString()); deQuien = j.optString("de"); if (visibles().isNotEmpty()) luego() } }
     }.start() } }
     private fun cargarListas(luego: (String?) -> Unit) {
         if (hechos != null) return luego(null)
@@ -368,7 +369,7 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
                 ?: if (va) JSONObject().put("nombre", x.getString("nombre")).put("codigo", x.getString("codigo")).also { mios.add(it) } else null
             mio?.put("activo", va)
         }
-        orden("trucos_poner", JSONArray(mios))
+        orden("trucos_poner", JSONArray(mios)) { if (si) avisar("✓ Puesto. Vuelve al juego para verlo.") }
     }
 
     /** Antes de buscar se guarda el momento, por si un truco daña algo. */
@@ -377,6 +378,7 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
     private fun verBusqueda(r: JSONObject?) {
         val x = receta ?: return
         cuerpo.removeAllViews()
+        (cuerpo.parent as? ScrollView)?.scrollTo(0, 0)
         cuerpo.mas(letra("${x.icono} ${x.nombre}", 20f, fuerte = true))
         val empezada = r != null && r.getBoolean("empezada")
         val n = r?.optInt("cuantos") ?: 0

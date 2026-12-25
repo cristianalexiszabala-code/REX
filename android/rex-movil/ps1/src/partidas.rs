@@ -15,15 +15,24 @@ pub fn limpio(id: &str) -> String {
 }
 
 pub fn escribir(p: &Path, datos: &[u8]) -> Result<(), String> {
-    let error = |e: std::io::Error| format!("No pude guardar: {e}");
+    let error = |e: std::io::Error| if e.raw_os_error() == Some(28) { "No hay espacio en el teléfono para guardar. Libera un poco y guarda otra vez.".to_string() } else { format!("No pude guardar: {e}") };
     if let Some(d) = p.parent() { std::fs::create_dir_all(d).map_err(error)? }
     let mut n = p.as_os_str().to_owned();
     n.push(".tmp");
     let tmp = PathBuf::from(n);
     let mut f = std::fs::File::create(&tmp).map_err(error)?;
     // Sin sync_all, si se apaga el celular puede quedar vacía.
-    f.write_all(datos).and_then(|_| f.sync_all()).and_then(|_| std::fs::rename(&tmp, p)).map_err(error)
+    f.write_all(datos).and_then(|_| f.sync_all()).and_then(|_| std::fs::rename(&tmp, p)).map_err(|e| { let _ = std::fs::remove_file(&tmp); error(e) })
 }
+
+/// Como `escribir`, y lo que había queda en .bak. Si no se puede escribir, lo de antes sigue en su sitio.
+pub fn escribir_con_copia(p: &Path, datos: &[u8]) -> Result<(), String> {
+    let nuevo = p.with_extension("nuevo");
+    escribir(&nuevo, datos)?;
+    if p.exists() { let _ = std::fs::rename(p, copia_de(p)); }
+    std::fs::rename(&nuevo, p).map_err(|e| format!("No pude guardar: {e}"))
+}
+pub fn copia_de(p: &Path) -> PathBuf { p.with_extension("estado.bak") }
 
 /// ¿Es una tarjeta con formato? (empieza por «MC»)
 pub fn tarjeta_buena(d: &[u8]) -> bool { d.len() == 0x20000 && d.starts_with(b"MC") }
@@ -141,5 +150,19 @@ mod pruebas {
         let v = std::fs::read_dir(co.join("ULUS1")).unwrap().next().unwrap().unwrap().path();
         assert_eq!(std::fs::read(v.join("DATA.BIN")).unwrap(), b"uno");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn sin_poder_escribir_queda_lo_de_antes() {
+        let d = std::env::temp_dir().join(format!("rex_copia_{}", std::process::id()));
+        let f = d.join("0.estado");
+        escribir_con_copia(&f, b"uno").unwrap();
+        escribir_con_copia(&f, b"dos").unwrap();
+        assert_eq!((std::fs::read(&f).unwrap(), std::fs::read(copia_de(&f)).unwrap()), (b"dos".to_vec(), b"uno".to_vec()));
+        // Una carpeta donde va el archivo de paso: no se puede escribir.
+        std::fs::create_dir_all(d.join("0.nuevo.tmp")).unwrap();
+        assert!(escribir_con_copia(&f, b"tres").is_err());
+        assert_eq!(std::fs::read(&f).unwrap(), b"dos");
+        let _ = std::fs::remove_dir_all(d);
     }
 }

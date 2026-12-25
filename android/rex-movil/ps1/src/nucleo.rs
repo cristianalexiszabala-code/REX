@@ -248,6 +248,7 @@ pub struct Partida {
     activos_otros: Vec<vivo::Codigo>,
     cuadros: std::cell::Cell<u32>,
     sono: std::cell::Cell<bool>,
+    escribe: std::cell::Cell<Option<std::thread::JoinHandle<()>>>,
     vueltas: std::cell::Cell<u32>,
     pub consola: Consola,
     _ruta: CString,
@@ -333,7 +334,7 @@ impl Partida {
             Consola::Ps2 => ["nucleo/Play Data Files/vfs/mc0", "nucleo/vfs/mc0"].into_iter().find(|d| p.datos.join(d).is_dir()).or(Some("nucleo/Play Data Files/vfs/mc0")),
             _ => None,
         }.map(|d| partidas::Carpetas::nueva(p.datos.join(d), p.datos.join("partidas/copias")));
-        let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), trucos: vec![], activos: vec![], activos_otros: vec![], cuadros: Default::default(), sono: Default::default(), vueltas: Default::default(), consola, _ruta: ruta };
+        let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), trucos: vec![], activos: vec![], activos_otros: vec![], cuadros: Default::default(), sono: Default::default(), escribe: Default::default(), vueltas: Default::default(), consola, _ruta: ruta };
         if let Some(m) = yo.zona(0) { yo.tarjeta.cargar(m) }
         yo.trucos = std::fs::read(yo.ruta_trucos()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         yo.activar();
@@ -468,13 +469,33 @@ impl Partida {
     }
 
     fn ruta_rapida(&self, n: u32) -> PathBuf { self.p.datos.join("rapidas").join(partidas::limpio(&self.p.id)).join(format!("{n}.estado")) }
-    pub fn hay_rapida(&self, n: u32) -> bool { self.ruta_rapida(n).is_file() }
+    pub fn hay_rapida(&self, n: u32) -> bool { let f = self.ruta_rapida(n); f.is_file() || partidas::copia_de(&f).is_file() }
     /// Play! sigue emulando en su hilo entre cuadro y cuadro. Sin pedirle más imágenes, termina la que lleva y
     /// espera: solo entonces la consola está quieta y se puede guardar o volver.
     fn quieto(&self) { if self.consola == Consola::Ps2 { std::thread::sleep(std::time::Duration::from_millis(150)) } }
-    pub fn borrar_rapida(&self, n: u32) { let f = self.ruta_rapida(n); let _ = std::fs::remove_file(f.with_extension("estado.bak")); let _ = std::fs::remove_file(f); }
+    pub fn borrar_rapida(&self, n: u32) { self.acabar(); let f = self.ruta_rapida(n); let _ = std::fs::remove_file(partidas::copia_de(&f)); let _ = std::fs::remove_file(f); }
+    /// «Empezar desde el inicio»: el momento que había pasa a otro lugar, no se pierde.
+    pub fn apartar_rapida(&self, de: u32, a: u32) {
+        self.acabar();
+        let (de, a) = (self.ruta_rapida(de), self.ruta_rapida(a));
+        let de = if de.is_file() { de } else { partidas::copia_de(&de) };
+        let _ = std::fs::rename(de, a);
+    }
+    /// Espera a que termine de escribirse lo último que se guardó aparte.
+    fn acabar(&self) { if let Some(h) = self.escribe.take() { let _ = h.join(); } }
     pub fn guardar_rapida(&self, n: u32) -> Result<(), String> {
-        let b = unsafe {
+        self.acabar();
+        partidas::escribir_con_copia(&self.ruta_rapida(n), &self.momento()?)
+    }
+    /// Lo mismo sin frenar el juego: el momento se toma ya y el archivo lo escribe otro hilo.
+    pub fn guardar_aparte(&self, n: u32) -> Result<(), String> {
+        self.acabar();
+        let (r, b) = (self.ruta_rapida(n), self.momento()?);
+        self.escribe.set(Some(std::thread::spawn(move || { let _ = partidas::escribir_con_copia(&r, &b); })));
+        Ok(())
+    }
+    fn momento(&self) -> Result<Vec<u8>, String> {
+        Ok(unsafe {
             // Antes de que el juego arranque, el tamaño que dicen no es de verdad.
             if self.zona(2).is_none() || !self.arranco() { return Err("El juego todavía está cargando. Prueba en un momento.".into()) }
             self.quieto();
@@ -486,14 +507,13 @@ impl Partida {
             // Play! siempre pide 40 MB aunque use menos: el final vacío no se guarda.
             if self.consola == Consola::Ps2 { b.extend((tam as u64).to_le_bytes()); let f = b[..tam].iter().rposition(|x| *x != 0).map_or(0, |i| i + 1); b.drain(f..tam); }
             b
-        };
-        let r = self.ruta_rapida(n);
-        if r.exists() { let _ = std::fs::rename(&r, r.with_extension("estado.bak")); }
-        partidas::escribir(&r, &b)
+        })
     }
     /// La tarjeta no se toca: si no, volver a una partida rápida vieja borraría lo guardado después.
     pub fn cargar_rapida(&mut self, n: u32) -> Result<(), String> {
-        let mut b = std::fs::read(self.ruta_rapida(n)).map_err(|_| "No hay partida rápida guardada".to_string())?;
+        self.acabar();
+        let r = self.ruta_rapida(n);
+        let mut b = std::fs::read(&r).or_else(|_| std::fs::read(partidas::copia_de(&r))).map_err(|_| "No hay partida rápida guardada".to_string())?;
         if self.consola == Consola::Ps2 {
             let f = b.len().saturating_sub(8);
             let tam = b.get(f..).and_then(|x| x.try_into().ok()).map_or(0, u64::from_le_bytes) as usize;
@@ -501,6 +521,8 @@ impl Partida {
             b.truncate(f);
             b.resize(tam, 0);
         }
+        // PSP y PS2 abren el juego en los primeros cuadros: volver antes de eso no sirve, el arranque lo pisa.
+        if self.consola != Consola::Ps1 { for _ in 0..1500 { if self.sono.get() || self.se_cerro() { break } self.cuadro(0, [0; 4], 50); std::thread::sleep(std::time::Duration::from_millis(10)); } }
         self.quieto();
         let tarjeta = self.zona(0).map(|m| m.to_vec());
         let bien = unsafe { f!(self.lib, "retro_unserialize", unsafe extern "C" fn(*const c_void, usize) -> bool)(b.as_ptr() as _, b.len()) };
@@ -558,6 +580,7 @@ impl Partida {
 
 impl Drop for Partida {
     fn drop(&mut self) {
+        self.acabar();
         let _ = self.guardar_tarjeta();
         // Salir mientras PPSSPP todavía abre el juego lo tumba: se le deja acabar de abrirlo.
         if self.consola == Consola::Psp { for _ in 0..500 { if self.arranco() || self.se_cerro() { break } self.cuadro(0, [0; 4], 50); std::thread::sleep(std::time::Duration::from_millis(10)); } }
