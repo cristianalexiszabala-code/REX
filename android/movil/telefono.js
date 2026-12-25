@@ -302,11 +302,12 @@
       try { aviso("✓ " + await conAvance("Bajando xsystem4…", "modulo-avance", () => inv("modulo_bajar", { modulo: "alicesoft" }))); jugar(id); } catch {}
     });
   }
+  // Aquí va abrirJuego y no jugar: jugar no hace nada mientras se está abriendo, y el juego se quedaba sin abrir.
   async function prepararRenpy(id) {
-    try { await conAvance("Preparando el juego (solo la primera vez, puede tardar unos minutos)…", "renpy-avance", () => inv("juego_preparar_renpy", { id })); jugar(id); } catch {}
+    try { await conAvance("Preparando el juego (solo la primera vez, puede tardar unos minutos)…", "renpy-avance", () => inv("juego_preparar_renpy", { id })); await abrirJuego(id); } catch {}
   }
   async function prepararXP(id) {
-    try { await conAvance("Preparando el juego (solo la primera vez)…", "xp-avance", () => inv("juego_preparar_xp", { id })); jugar(id); } catch {}
+    try { await conAvance("Preparando el juego (solo la primera vez)…", "xp-avance", () => inv("juego_preparar_xp", { id })); await abrirJuego(id); } catch {}
   }
   // El RTP son los gráficos y sonidos comunes de RPG Maker. Muchos juegos ya lo traen; si no, se agrega una vez.
   function agregarRTP() {
