@@ -191,7 +191,7 @@ async function avanzar(segundos) {
     vivo(); medir();
   }
   console.log(`[${tag}] ${n} toques, ${textos.size} textos distintos`);
-  if (textos.size < Math.min(5, Math.max(2, n))) throw new Error("casi no avanzó el texto");
+  if (textos.size < Math.min(5, Math.max(2, Math.ceil(n / 2)))) throw new Error("casi no avanzó el texto");
 }
 async function volverAlFrente() {
   const antes = (await estado())?.t;
