@@ -345,6 +345,7 @@ pub(crate) async fn aparte<T: Send + 'static>(f: impl FnOnce() -> Result<T, Stri
 pub(crate) fn orden(o: Value) -> Result<Value, String> {
     let v: Value = serde_json::from_str(&puente::orden(&o.to_string())?).map_err(|e| e.to_string())?;
     match v["error"].as_str() {
+        Some(e) if v["crudo"] == true => Err(crate::capa::en_claro(e)),
         Some(e) => Err(e.to_string()),
         None => Ok(v["r"].clone()),
     }

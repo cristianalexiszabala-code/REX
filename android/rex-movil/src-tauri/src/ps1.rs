@@ -176,6 +176,8 @@ fn abrir_pantalla(pedido: &str) -> Result<(), String> {
         env.call_method(&intent, "setClassName", "(Landroid/content/Context;Ljava/lang/String;)Landroid/content/Intent;", &[JValue::Object(act), JValue::Object(&clase)])?;
         let (k, v) = (env.new_string("pedido")?, env.new_string(pedido)?);
         env.call_method(&intent, "putExtra", "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;", &[JValue::Object(&k), JValue::Object(&v)])?;
+        // Lo que da tao es la aplicación, no la pantalla: sin NEW_TASK, Android lanza una excepción siempre.
+        env.call_method(&intent, "addFlags", "(I)Landroid/content/Intent;", &[JValue::Int(0x1000_0000)])?;
         env.call_method(act, "startActivity", "(Landroid/content/Intent;)V", &[JValue::Object(&intent)])?;
         Ok(())
     })

@@ -56,7 +56,11 @@ if [ $C = psp ]; then
   adb shell am force-stop $P
   adb shell "su 2000 am start -W -a android.intent.action.VIEW -t application/zip -d content://media/external/file/$I --grant-read-uri-permission -p $P"
   for k in 1 2 3 4 5 6 7 8 9; do sleep 6; ver | grep -q "JuegoDePrueba" && break; done; foto 12_abrir_con
-  if ver | grep -q "JuegoDePrueba"; then tocar "Abrirlo"; sleep 15; foto 13_abierto; else echo "::error::«Abrir con REX» no mostró la hoja (id $I)"; ver | grep -oP 'text="\K[^"]+' | head -20; adb logcat -d | grep -iE "tauri|chromium|RustStd|UriGrants|Permission Denial" | tail -20; MAL=1; fi
+  if ver | grep -q "JuegoDePrueba"; then tocar "Abrirlo"; sleep 15; foto 13_abierto
+    # Como lo hace la persona: «Jugar» en la ficha, no `am start`.
+    for k in 1 2 3; do tocar "▶ Jugar"; sleep 12; adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -q RexPs1 && break; ver | grep -q "Jugar así" && tocar "Jugar así"; done; sleep 10; foto 14_jugando
+    adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -q RexPs1 || { echo "::error::«Jugar» no abrió el juego"; ver | grep -oP 'text="\K[^"]+' | head -40; MAL=1; }
+  else echo "::error::«Abrir con REX» no mostró la hoja (id $I)"; ver | grep -oP 'text="\K[^"]+' | head -20; adb logcat -d | grep -iE "tauri|chromium|RustStd|UriGrants|Permission Denial" | tail -20; MAL=1; fi
 fi
 adb logcat -d -s rex DEBUG AndroidRuntime:E libc:F rex-ps1 | tail -90; adb logcat -d -b crash | tail -60
 adb logcat -d | grep -E "FATAL EXCEPTION|Fatal signal" && MAL=1

@@ -114,7 +114,9 @@ object RexPlay {
         }
         JSONObject().put("r", r ?: JSONObject.NULL).toString()
     } catch (e: Throwable) {
-        JSONObject().put("error", e.message ?: e.javaClass.simpleName).toString()
+        // Lo que REX escribió ya va en español; lo de Android se traduce en capa.rs (`en_claro`).
+        if (e is IllegalStateException || e is IllegalArgumentException) JSONObject().put("error", e.message ?: e.javaClass.simpleName).toString()
+        else JSONObject().put("error", e.toString()).put("crudo", true).toString()
     }
 
     private fun carpeta(ctx: Context, para: String): Uri? =
