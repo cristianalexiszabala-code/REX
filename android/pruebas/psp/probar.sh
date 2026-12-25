@@ -11,6 +11,8 @@ adb shell "mkdir -p $E/PSP/SYSTEM /data/data/$P/files; echo -n $E > /data/data/$
 printf '[General]\nRemoteDebuggerOnStartup = True\nFirstRun = False\n' > /tmp/ppsspp.ini
 adb push /tmp/ppsspp.ini $E/PSP/SYSTEM/ppsspp.ini; adb push android/pruebas/psp/EBOOT.PBP $E/EBOOT.PBP
 adb shell "chown -R $U /data/media/0/Android/data/$P"
+# Lo puesto por adb lleva otra etiqueta y la app no puede leerlo.
+adb shell "chcon -R $(adb shell ls -dZ /data/media/0/Download | cut -d" " -f1) /data/media/0/Android/data/$P; ls -lZ $E /data/media/0/Android/data/$P/files"
 adb logcat -c
 adb shell am start -W -a android.intent.action.VIEW -d "file://$E/EBOOT.PBP" -t application/octet-stream -n $P/.PpssppActivity
 sleep 15; adb exec-out screencap -p > /tmp/c/1_juego.png
