@@ -25,7 +25,7 @@ static FPS_ESTADO: AtomicU8 = AtomicU8::new(0);
 // PresentMon (Intel, MIT): se baja una vez, solo si el usuario quiere ver los FPS.
 const PM_VERSION: &str = "2.6.1";
 const PM_URL: &str = "https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe";
-const PM_HUELLA: &str = "809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a";
+pub(crate) const PM_HUELLA: &str = "809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a";
 
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 pub struct Mini {
@@ -482,7 +482,7 @@ fn otro_a_pantalla_completa() -> Option<isize> {
     None
 }
 
-fn presentmon(app: &AppHandle) -> PathBuf {
+pub(crate) fn presentmon(app: &AppHandle) -> PathBuf {
     app.path()
         .app_data_dir()
         .unwrap_or_default()

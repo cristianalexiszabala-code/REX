@@ -746,7 +746,7 @@ async fn lanzar(
         if matches!(hijo.try_wait(), Ok(Some(_))) {
             admin_pid = pid_en_carpeta(&carpeta, juego_pid).unwrap_or(juego_pid);
         }
-        diario.push(ayudante_admin(admin_pid, admin_permitido, cerrar_fondo).await);
+        diario.push(ayudante_admin(&app, admin_pid, admin_permitido, cerrar_fondo).await);
     }
     diario.extend(crate::optimizar::tecnologias_al_jugar(&juego.tecnologias, &carpeta));
     if juego.tecnologias.iter().any(|t| t == "magpie") && !juego.tecnologias.iter().any(|t| t == "lossless") {
@@ -814,7 +814,11 @@ async fn lanzar(
         #[cfg(windows)]
         {
             if admin_usado {
-                diario.extend(crate::admin::aviso(admin_pid));
+                let (datos, lineas): (Vec<_>, Vec<_>) = crate::admin::aviso(admin_pid).into_iter().partition(|l| l.starts_with('@'));
+                diario.extend(lineas);
+                if let Some(r) = datos.iter().find_map(|d| leer_reparto(d)) {
+                    guardar_reparto(&app, &id, r);
+                }
             }
         }
         #[cfg(not(windows))]
@@ -888,16 +892,51 @@ async fn lanzar(
     Ok(diario_inicio)
 }
 
+/// Resultado de las pruebas de reparto de energía de un juego (última partida medida).
+#[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize)]
+pub struct RepartoJuego {
+    /// 0 = como lo tiene el usuario, 1 = turbo suave, 2 = sin turbo.
+    pub nivel: u8,
+    pub antes: f32,
+    pub ahora: f32,
+}
+
+/// «@reparto|nivel|antes|ahora», como lo escribe el ayudante (admin.rs).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn leer_reparto(l: &str) -> Option<RepartoJuego> {
+    let mut p = l.strip_prefix("@reparto|")?.split('|');
+    Some(RepartoJuego { nivel: p.next()?.parse().ok()?, antes: p.next()?.parse().ok()?, ahora: p.next()?.parse().ok()? })
+}
+
+fn archivo_reparto(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.path().app_data_dir().ok().map(|d| d.join("reparto.json"))
+}
+
+/// Lo medido en cada juego (por su id de la biblioteca).
+pub fn repartos(app: &AppHandle) -> std::collections::BTreeMap<String, RepartoJuego> {
+    archivo_reparto(app).and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn guardar_reparto(app: &AppHandle, id: &str, r: RepartoJuego) {
+    let mut todos = repartos(app);
+    todos.insert(id.into(), r);
+    if let (Some(p), Ok(t)) = (archivo_reparto(app), serde_json::to_vec_pretty(&todos)) {
+        let _ = std::fs::write(p, t);
+    }
+}
+
 /// CAZU v0.35: perfil «extremo». Abre el ayudante de administrador (admin.rs) con el
 /// aviso UAC; él solo deshace todo al cerrarse el juego, aunque REX se cierre antes.
-async fn ayudante_admin(pid: u32, permitido: bool, fondo: Fondo) -> String {
+async fn ayudante_admin(app: &AppHandle, pid: u32, permitido: bool, fondo: Fondo) -> String {
     if !permitido {
         return "Extremo: el permiso de administrador solo se pide desde el PC; este juego va en Máximo".into();
     }
     #[cfg(windows)]
     {
         let oc = fondo.oc;
-        let r = tauri::async_runtime::spawn_blocking(move || crate::admin::lanzar(pid, &fondo.exes, fondo.forzar, oc))
+        let pm = crate::monitor::presentmon(app);
+        let r = tauri::async_runtime::spawn_blocking(move || crate::admin::lanzar(pid, &fondo.exes, fondo.forzar, oc, Some(pm)))
             .await
             .unwrap_or_else(|e| Err(e.to_string()));
         match r {
@@ -911,7 +950,7 @@ async fn ayudante_admin(pid: u32, permitido: bool, fondo: Fondo) -> String {
     }
     #[cfg(not(windows))]
     {
-        let _ = (pid, fondo);
+        let _ = (app, pid, fondo);
         "Extremo: el ayudante de administrador solo existe en Windows; este juego va en Máximo".into()
     }
 }
@@ -928,6 +967,13 @@ mod pruebas_pesados {
         for n in ["Juego.exe", "Crash Bandicoot.exe", "UnitedGame.exe"] {
             assert!(!es_acompanante(n), "{n}");
         }
+    }
+
+    #[test]
+    fn lee_el_reparto_medido() {
+        assert_eq!(leer_reparto("@reparto|2|48.0|52.3"), Some(RepartoJuego { nivel: 2, antes: 48.0, ahora: 52.3 }));
+        assert_eq!(leer_reparto("Energía: algo"), None);
+        assert_eq!(leer_reparto("@reparto|x"), None);
     }
 
     #[test]

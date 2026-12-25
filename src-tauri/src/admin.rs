@@ -15,8 +15,11 @@
 //! - cpu con gráfica integrada: lo de arriba NO se hace. Comparten los vatios, y un procesador
 //!   a tope se los quita a la gráfica. Se mira cuál de los dos frena el juego y, si es la
 //!   gráfica, se apaga el turbo del procesador mientras tanto (rex_monitor::reparto).
+//!   Con PresentMon bajado (también en portátiles con gráfica dedicada, que comparten el calor)
+//!   prueba varios repartos, mide los FPS y se queda solo con el que da más.
 //!
-//! No acepta rutas ni comandos libres, no tiene comando Tauri (el teléfono no lo puede pedir)
+//! No acepta comandos libres. La única ruta que recibe es la de PresentMon, y solo ejecuta una
+//! copia suya en Archivos de programa si es, byte a byte, el que publicó Intel (huella). No tiene comando Tauri (el teléfono no lo puede pedir)
 //! y no toca el antivirus ni la integridad de memoria: eso solo se avisa (optimizar.rs).
 
 use std::path::PathBuf;
@@ -78,18 +81,18 @@ fn w(s: &str) -> Vec<u16> {
 /// Abre el ayudante con el aviso UAC. No espera al juego: el ayudante lo vigila solo.
 /// `fondo`: programas de segundo plano (exe de modo_juego::FONDO) que el usuario marcó para
 /// cerrar; vacío = ninguno. `forzar`: si no se cierran por las buenas, terminarlos.
-pub fn lanzar(pid: u32, fondo: &[String], forzar: bool, oc: bool) -> Result<(), String> {
+pub fn lanzar(pid: u32, fondo: &[String], forzar: bool, oc: bool, presentmon: Option<PathBuf>) -> Result<(), String> {
     if en_marcha() || ACTIVO.swap(true, Ordering::SeqCst) {
         return Err("el ayudante ya está trabajando para otro juego".into());
     }
-    let r = abrir(pid, fondo, forzar, oc);
+    let r = abrir(pid, fondo, forzar, oc, presentmon);
     if r.is_err() {
         ACTIVO.store(false, Ordering::SeqCst);
     }
     r
 }
 
-fn abrir(pid: u32, fondo: &[String], forzar: bool, oc: bool) -> Result<(), String> {
+fn abrir(pid: u32, fondo: &[String], forzar: bool, oc: bool, presentmon: Option<PathBuf>) -> Result<(), String> {
     // Los programas van como números de la lista FONDO (sin espacios ni rutas que inventar).
     let elegidos: Vec<String> = crate::modo_juego::FONDO
         .iter()
@@ -100,7 +103,12 @@ fn abrir(pid: u32, fondo: &[String], forzar: bool, oc: bool) -> Result<(), Strin
     let hay = !elegidos.is_empty();
     let acciones: Vec<&str> =
         ACCIONES.iter().copied().filter(|a| match *a { "fondo" => hay, "forzar" => hay && forzar, "oc" => oc, "volver" | "desinstalar" => false, _ => true }).collect();
-    let h = ejecutar(&format!("--rex-admin {pid} {} {}", acciones.join(","), if hay { elegidos.join(",") } else { "-".into() }))?;
+    // En hexadecimal: sin espacios ni comillas que puedan colar otro argumento.
+    let pm = presentmon
+        .filter(|p| p.is_file())
+        .and_then(|p| p.to_str().map(|t| t.bytes().map(|b| format!("{b:02x}")).collect::<String>()))
+        .unwrap_or_else(|| "-".into());
+    let h = ejecutar(&format!("--rex-admin {pid} {} {} {pm}", acciones.join(","), if hay { elegidos.join(",") } else { "-".into() }))?;
     std::thread::spawn(move || {
         if h != 0 {
             unsafe {
@@ -280,6 +288,7 @@ fn trabajar(args: &[String]) -> Option<i32> {
             use windows_sys::Win32::System::Registry::{RegDeleteKeyW, HKEY_LOCAL_MACHINE};
             RegDeleteKeyW(HKEY_LOCAL_MACHINE, w(CLAVE).as_ptr());
         }
+        drop(archivos_de_programa().map(|d| Copia(d.join(CARPETA_PM).join("PresentMon.exe")))); // por si quedó de un corte
         return Some(0);
     }
     if acciones.contains(&"volver") {
@@ -292,6 +301,11 @@ fn trabajar(args: &[String]) -> Option<i32> {
     }
     let mut antes = Antes::default();
     let integrada = rex_monitor::reparto::solo_integrada();
+    // En un portátil con gráfica dedicada también se reparten la energía y el calor.
+    let presentmon = (integrada || !crate::potencia::energia_equipo().0)
+        .then(|| args.get(3).and_then(|h| copia_presentmon(h)))
+        .flatten();
+    let compartida = integrada || presentmon.is_some();
     if acciones.contains(&"servicios") {
         parar(SERVICIOS, &mut antes);
     }
@@ -301,16 +315,13 @@ fn trabajar(args: &[String]) -> Option<i32> {
     }
     if acciones.contains(&"cpu") {
         // Lo de antes queda guardado ANTES de cambiarlo, por si el PC se apaga a mitad.
-        antes.cpu = cpu_actual(integrada);
+        antes.cpu = cpu_actual(compartida);
         guardar(&antes);
-        if !integrada {
+        if !compartida {
             cpu_a_tope(&antes);
         }
     }
-    let mut reparto = (integrada && antes.cpu.is_some())
-        .then(|| rex_monitor::Monitor::new().ok())
-        .flatten()
-        .map(|m| (m, rex_monitor::reparto::Reparto::default()));
+    let mut energia = (compartida && antes.cpu.is_some()).then(|| Energia::nueva(presentmon)).flatten();
     let mut informe = Vec::new();
     // v0.39: overclock suave solo si el usuario lo marcó y el equipo cumple (torre o enchufado).
     if acciones.contains(&"oc") {
@@ -336,24 +347,20 @@ fn trabajar(args: &[String]) -> Option<i32> {
     let inicio = std::time::Instant::now();
     let mut vueltas: u32 = 0;
     let mut cambiado = false;
+    let mut pid_juego = pid;
+    // Midiendo FPS se mira cada 5 s; si no, cada 10.
+    let espera: u32 = if energia.as_ref().is_some_and(|e| e.presentmon.is_some()) { 5_000 } else { 10_000 };
     loop {
-        // Cada 2 minutos mira la RAM; cada 10 s la temperatura si hay overclock.
-        if ram && vueltas % 12 == 0 && poca_ram() {
+        // Cada 2 minutos mira la RAM; en cada vuelta, la temperatura si hay overclock.
+        if ram && vueltas % (120_000 / espera) == 0 && poca_ram() {
             purgar_espera();
         }
         vueltas = vueltas.wrapping_add(1);
-        if let Some((m, r)) = reparto.as_mut().filter(|_| vueltas > 1) {
-            let s = m.sample(None);
-            let nucleo = s.cpu_per_core.iter().copied().fold(0.0, f32::max);
-            let gpu = s.gpu_percent.unwrap_or(0.0);
-            if let Some(ceder) = r.paso(s.cpu_percent, nucleo, gpu) {
-                turbo(&antes, ceder);
-                let uso = format!("gráfica al {gpu:.0} %, procesador al {:.0} %", s.cpu_percent);
-                informe.push(if ceder {
-                    format!("Energía: frenaba la gráfica ({uso}); apagué el turbo del procesador para dejarle más energía")
-                } else {
-                    format!("Energía: pasó a frenar el procesador ({uso}); le devolví el turbo")
-                });
+        if let Some(e) = energia.as_mut().filter(|_| vueltas > 1) {
+            if let Some(linea) = e.paso(pid_juego, &antes) {
+                // Lo último manda: así el diario no se llena de cambios.
+                informe.retain(|l: &String| !l.starts_with("Energía:") && !l.starts_with('@'));
+                informe.extend(linea);
                 avisar(pid, &informe);
             }
         }
@@ -371,7 +378,7 @@ fn trabajar(args: &[String]) -> Option<i32> {
                 avisar(pid, &informe);
             }
         }
-        if unsafe { WaitForSingleObject(juego, 10_000) } != WAIT_TIMEOUT {
+        if unsafe { WaitForSingleObject(juego, espera) } != WAIT_TIMEOUT {
             // v0.39: juegos que se vuelven a abrir (Unreal, Steam con DRM, lanzadores): el
             // primer proceso se cierra enseguida. Se sigue al proceso real de la misma carpeta
             // en vez de deshacerlo todo a los pocos segundos.
@@ -395,12 +402,14 @@ fn trabajar(args: &[String]) -> Option<i32> {
             unsafe { CloseHandle(juego) };
             juego = h;
             cambiado = true;
+            pid_juego = nuevo;
             if acciones.contains(&"prioridad") {
                 prioridad_alta(nuevo);
             }
         }
     }
     unsafe { CloseHandle(juego) };
+    drop(energia); // cierra PresentMon y borra su copia
     volver(true);
     Some(0)
 }
@@ -558,15 +567,156 @@ fn cpu_a_tope(antes: &Antes) {
     let _ = powercfg(&["/setactive", plan]); // aplica los valores nuevos
 }
 
-/// Gráfica integrada: apaga el turbo del procesador, o lo deja como lo tenía el usuario.
-fn turbo(antes: &Antes, apagar: bool) {
+/// Turbo del procesador según el reparto elegido (reparto::NIVELES): 0 = como lo tenía el
+/// usuario, 1 = suave («eficiente»), 2 = apagado.
+fn turbo(antes: &Antes, nivel: u8) {
     let Some((plan, ajustes)) = &antes.cpu else { return };
     let Some((_, ac, dc)) = ajustes.iter().find(|(c, _, _)| ajuste(c).is_some_and(|(s, a, _)| (*s, *a) == TURBO)) else { return };
-    let (ac, dc) = if apagar { (0, 0) } else { (*ac, *dc) };
+    let (ac, dc) = match nivel {
+        0 => (*ac, *dc),
+        1 => (3, 3),
+        _ => (0, 0),
+    };
     poner_cpu(plan, TURBO.0, TURBO.1, ac, dc);
     // Solo si sigue siendo el plan activo (el usuario pudo cambiarlo a mitad de partida).
     if plan_activo().as_deref() == Some(plan) {
         let _ = powercfg(&["/setactive", plan]);
+    }
+}
+
+const CARPETA_PM: &str = "CAZU REX ayudante";
+/// Copia de PresentMon que solo un administrador puede cambiar. Se borra al soltarla.
+struct Copia(PathBuf);
+impl Drop for Copia {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+        if let Some(d) = self.0.parent() {
+            let _ = std::fs::remove_dir(d); // solo si quedó vacía
+        }
+    }
+}
+
+/// El PresentMon que bajó REX está en una carpeta que cualquier programa del usuario puede
+/// cambiar: se lee una vez, se comprueba la huella de ESO que se leyó y se ejecuta una copia en
+/// Archivos de programa (ahí tampoco pueden dejarle una DLL al lado).
+fn copia_presentmon(hex: &str) -> Option<Copia> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let ruta: Option<Vec<u8>> = hex.as_bytes().chunks(2).map(|c| u8::from_str_radix(std::str::from_utf8(c).ok()?, 16).ok()).collect();
+    let mut datos = Vec::new();
+    std::fs::File::open(String::from_utf8(ruta?).ok()?).ok()?.take(32 << 20).read_to_end(&mut datos).ok()?;
+    let huella: String = Sha256::digest(&datos).iter().map(|b| format!("{b:02x}")).collect();
+    if huella != crate::monitor::PM_HUELLA {
+        return None;
+    }
+    let carpeta = archivos_de_programa()?.join(CARPETA_PM);
+    let _ = std::fs::create_dir(&carpeta);
+    if es_enlace(&std::fs::symlink_metadata(&carpeta).ok()?) {
+        return None;
+    }
+    let copia = Copia(carpeta.join("PresentMon.exe"));
+    std::fs::write(&copia.0, &datos).ok()?;
+    Some(copia)
+}
+
+/// Por la API y no por %ProgramFiles%: esa variable la puede cambiar el usuario.
+fn archivos_de_programa() -> Option<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramFiles, SHGetKnownFolderPath};
+    let mut p: *mut u16 = std::ptr::null_mut();
+    unsafe {
+        if SHGetKnownFolderPath(&FOLDERID_ProgramFiles, 0, std::ptr::null_mut(), &mut p) != 0 || p.is_null() {
+            return None;
+        }
+        // La cadena (unos bytes, una vez) la suelta Windows al cerrarse el ayudante.
+        let n = (0..).take_while(|i| *p.add(*i) != 0).count();
+        Some(PathBuf::from(std::ffi::OsString::from_wide(std::slice::from_raw_parts(p, n))))
+    }
+}
+
+/// Reparto de la energía durante la partida: con PresentMon prueba y mide; sin él, decide por el uso.
+struct Energia {
+    monitor: rex_monitor::Monitor,
+    simple: rex_monitor::reparto::Reparto,
+    afinador: rex_monitor::reparto::Afinador,
+    // Antes que la copia: al soltarlo se cierra el proceso y ya se puede borrar el archivo.
+    medidor: Option<rex_monitor::fps::Medidor>,
+    presentmon: Option<Copia>,
+    contado: bool,
+}
+
+impl Energia {
+    fn nueva(presentmon: Option<Copia>) -> Option<Self> {
+        Some(Self { monitor: rex_monitor::Monitor::new().ok()?, simple: Default::default(), afinador: Default::default(), medidor: None, presentmon, contado: false })
+    }
+
+    /// Una vuelta. Devuelve lo que hay que contar en el diario, si cambió algo.
+    fn paso(&mut self, pid: u32, antes: &Antes) -> Option<Vec<String>> {
+        let s = self.monitor.sample(None);
+        let nucleo = s.cpu_per_core.iter().copied().fold(0.0, f32::max);
+        let gpu = s.gpu_percent.unwrap_or(0.0);
+        let uso = format!("gráfica al {gpu:.0} %, procesador al {:.0} %", s.cpu_percent);
+        let Some(exe) = &self.presentmon else {
+            let ceder = self.simple.paso(s.cpu_percent, nucleo, gpu)?;
+            turbo(antes, if ceder { 2 } else { 0 });
+            return Some(vec![if ceder {
+                format!("Energía: frenaba la gráfica ({uso}); apagué el turbo del procesador para dejarle más energía")
+            } else {
+                format!("Energía: pasó a frenar el procesador ({uso}); le devolví el turbo")
+            }]);
+        };
+        // PresentMon solo está abierto mientras se prueba: después no hace falta medir.
+        if self.afinador.listo() {
+            self.medidor = None;
+        } else if self.medidor.as_ref().is_none_or(|m| m.pid != pid) {
+            self.medidor = None; // primero cierra el de antes: usan la misma sesión
+            self.medidor = rex_monitor::fps::Medidor::arrancar_en(&exe.0, pid, "REX_ayudante").ok();
+            if self.medidor.is_none() {
+                self.presentmon = None; // no se dejó abrir: se decide por el uso
+            }
+            return None;
+        } else if self.medidor.as_mut().is_some_and(|m| matches!(m.estado(), rex_monitor::fps::Estado::Fallo | rex_monitor::fps::Estado::SinPermiso)) {
+            self.medidor = None;
+            self.presentmon = None;
+            turbo(antes, 0);
+            return None;
+        }
+        let f = self.medidor.as_mut().map(|m| m.tomar());
+        let habia = self.afinador.nivel();
+        let cambio = self.afinador.paso(rex_monitor::reparto::Muestra {
+            cpu: s.cpu_percent,
+            nucleo,
+            gpu,
+            // Los cuadros inventados (AFMF, XeSS) no cuentan: importa lo que dibuja el juego.
+            fps: f.map_or(1.0, |f| f.fps - f.generados),
+            bajo1: f.map_or(0.0, |f| f.bajo1),
+        });
+        if let Some(nivel) = cambio {
+            turbo(antes, nivel);
+            if let Some(m) = self.medidor.as_mut() {
+                m.vaciar();
+            }
+        }
+        let a = &self.afinador;
+        if habia > 0 && a.nivel() == 0 {
+            self.contado = false;
+            return Some(vec![format!("Energía: pasó a frenar el procesador ({uso}); le devolví el turbo")]);
+        }
+        if !a.listo() || self.contado {
+            return None;
+        }
+        self.contado = true;
+        if a.medidos == 0 {
+            return None;
+        }
+        // La línea con @ no se enseña: REX la guarda como resultado de este juego.
+        let dato = format!("@reparto|{}|{:.1}|{:.1}", a.nivel(), a.antes, a.ahora);
+        Some(if a.nivel() == 0 {
+            vec!["Energía: probé a darle más a la gráfica y no salían más FPS; dejé el procesador como lo tienes".into(), dato]
+        } else {
+            let como = if a.nivel() == 1 { "el turbo del procesador suave" } else { "el procesador sin turbo" };
+            vec![format!("Energía: con {como} la gráfica rinde más: {:.0} → {:.0} FPS ({:+.0} %), medido en esta partida", a.antes, a.ahora, a.mejora()), dato]
+        })
     }
 }
 
