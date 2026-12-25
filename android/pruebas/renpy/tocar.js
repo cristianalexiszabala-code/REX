@@ -203,8 +203,12 @@ async function volverAlFrente() {
   await avanzar(20);
 }
 async function salir() {
-  if (!await tocar('#visorBotones [data-v="abrir"]')) throw new Error("no encuentro el botón ⋯ de REX");
-  if (!await tocar('#visorBotones [data-v="salir"]')) throw new Error("no encuentro «Salir»");
+  // La lista del ⋯ se cierra sola a los 5 s: si se cerró antes de tocar «Salir», se abre otra vez.
+  for (let i = 0; ; i++) {
+    if (!await tocar('#visorBotones [data-v="abrir"]')) throw new Error("no encuentro el botón ⋯ de REX");
+    if (await tocar('#visorBotones .visorMenu [data-v="salir"]', 4)) break;
+    if (i === 3) { foto("menu"); throw new Error("no encuentro «Salir»"); }
+  }
   if (!await tocar('[data-a="salir"]')) throw new Error("no encuentro «Salir» en la hoja");
   for (let i = 0; i < 20; i++) { if (await ev('document.querySelector("#visor").hidden')) return; await dormir(500); }
   throw new Error("REX no salió del juego");

@@ -179,7 +179,7 @@ dialog.hoja .tarjeta { border-radius: var(--radius) var(--radius) 0 0; padding: 
 #visor { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 20; background: #000; }
 #juegoMarco { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; border: 0; background: #000; }
 /* Opciones del visor: un solo botón pequeño (⋯) en la esquina; al tocarlo se abre la lista. Así no tapa el juego. */
-#visorBotones { position: absolute; top: calc(6px + env(safe-area-inset-top)); left: calc(6px + env(safe-area-inset-left)); z-index: 2; }
+#visorBotones { position: absolute; top: calc(6px + var(--arriba)); left: calc(6px + env(safe-area-inset-left)); z-index: 2; }
 #visorBotones .asa { width: 34px; height: 34px; font-size: 18px; line-height: 1; opacity: .3; transition: opacity .25s, transform .15s, background .2s; }
 #visorBotones.ver .asa, #visorBotones.abierto .asa { opacity: 1; }
 #visorBotones.abierto .asa { background: var(--accent, #6d5dfc); border-color: transparent; }
