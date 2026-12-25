@@ -20,7 +20,7 @@ static ESPERA: AtomicU32 = AtomicU32::new(0);
 const SIN_VACIAR: u32 = u32::MAX;
 
 /// Lo que puede necesitar que la página siga viva.
-#[derive(Default, Clone, Copy)]
+#[derive(Default, Clone, Copy, Debug)]
 struct Marcha {
     traduccion: bool,
     descargas: bool,
@@ -67,6 +67,17 @@ pub fn recien_despierta() -> bool {
     DESPERTO.swap(false, Ordering::SeqCst)
 }
 
+/// Por qué REX no descansa, en el registro. Solo cuando cambia el motivo.
+#[cfg(windows)]
+fn sin_reposo(motivo: &str) {
+    static ULTIMO: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+    let Ok(mut u) = ULTIMO.lock() else { return };
+    if *u != motivo {
+        *u = motivo.into();
+        crate::registro::anotar("INFO", &format!("REX no entra en reposo: {motivo}"));
+    }
+}
+
 /// La llama el monitor cada 2 s: suspende la página mientras juegas y la despierta al terminar.
 pub fn vigilar(app: &AppHandle, delante_tapa: bool) {
     tapada(app, delante_tapa);
@@ -79,8 +90,12 @@ pub fn vigilar(app: &AppHandle, delante_tapa: bool) {
         if juego == 0 && !delante_tapa {
             VACIADA.store(SIN_VACIAR, Ordering::SeqCst);
         }
-        let si = puede_suspender(delante_tapa, quieta, juego != 0, en_marcha(app));
+        let marcha = en_marcha(app);
+        let si = puede_suspender(delante_tapa, quieta, juego != 0, marcha);
         if !si {
+            if puede_suspender(delante_tapa, quieta, juego != 0, Marcha::default()) {
+                sin_reposo(&format!("{marcha:?}"));
+            }
             ESPERA.store(0, Ordering::SeqCst);
             if dormida() {
                 despertar(app);
@@ -109,6 +124,8 @@ fn suspender(app: &AppHandle, juego: u32) {
         let listo = ExecuteScriptCompletedHandler::create(Box::new(move |_, respuesta: String| {
             if respuesta == "false" && TURNO.load(Ordering::SeqCst) == turno {
                 dormir(&control, &core2, turno, juego);
+            } else {
+                sin_reposo(&format!("la página está ocupada ({respuesta})"));
             }
             Ok(())
         }));
@@ -137,6 +154,7 @@ unsafe fn dormir(
             crate::registro::anotar("INFO", "REX en reposo mientras juegas");
         }
         if !bien {
+            sin_reposo("WebView2 no quiso");
             DORMIDA.store(false, Ordering::SeqCst);
         } else if TURNO.load(Ordering::SeqCst) == turno && VACIADA.swap(juego, Ordering::SeqCst) != juego {
             std::thread::spawn(crate::modo_juego::vaciar_rex);

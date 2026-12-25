@@ -1,0 +1,51 @@
+# Mide cuánta RAM gasta REX antes y durante un juego a pantalla completa (pruebas/ram/medir.js).
+# Solo a mano: Actions › RAM › Run workflow. El resultado sale en el registro del último paso.
+# Firmado: CAZU
+name: RAM
+
+on:
+  push:
+    branches: ["claude/project-thread-q31h49"]
+    paths: [".github/workflows/ram.yml"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: juegos
+          cache-on-failure: true
+          workspaces: |
+            src-tauri
+            rex-consola
+            rex-fondo
+            rex-parche
+      - name: Quitar restos de sherpa-onnx de la caché
+        shell: bash
+        run: rm -rf src-tauri/target/sherpa-onnx-prebuilt src-tauri/target/*/{build,.fingerprint}/sherpa-onnx-sys-*
+      - run: npm ci
+      - name: Compilar REX
+        shell: bash
+        run: |
+          cargo build --release --manifest-path rex-consola/Cargo.toml
+          cargo build --release --manifest-path rex-fondo/Cargo.toml
+          cargo build --release --manifest-path rex-parche/Cargo.toml
+          npx tauri build --no-bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rex-suelto
+          path: src-tauri/target/release/rex.exe
+      - name: Medir la RAM
+        run: node pruebas/ram/medir.js src-tauri/target/release/rex.exe

@@ -4,11 +4,11 @@
  */
 (function (root) {
   "use strict";
-  let pendientes = 0;
+  const pendientes = new Map(); // orden → cuántas esperan respuesta
   const sonando = new Set();
   root.rexEnvolver?.((c, a, o, sig) => {
-    pendientes++;
-    return Promise.resolve(sig(c, a, o)).finally(() => { pendientes--; });
+    pendientes.set(c, (pendientes.get(c) || 0) + 1);
+    return Promise.resolve(sig(c, a, o)).finally(() => { const n = pendientes.get(c) - 1; n ? pendientes.set(c, n) : pendientes.delete(c); });
   });
   const P = root.HTMLMediaElement?.prototype;
   if (P) {
@@ -19,6 +19,7 @@
     for (const a of sonando) if (a.paused || a.ended) sonando.delete(a);
     // Un video en bucle y sin sonido es un fondo animado: no cuenta.
     const suena = [...sonando].some(a => !(a.muted && a.loop));
-    return pendientes > 0 || suena || !!root.speechSynthesis?.speaking;
+    // false = nada; si no, qué la ocupa (sale en el registro).
+    return [...pendientes.keys(), suena && "sonido", root.speechSynthesis?.speaking && "voz"].filter(Boolean).join(", ") || false;
   };
 })(window);

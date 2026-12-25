@@ -24,12 +24,20 @@ $m = Get-CimInstance Win32_PerfRawData_PerfProc_Process | Where-Object { $ids -c
   return { privada: Math.round(privada / 1048576), total: Math.round(total / 1048576), procesos };
 }
 
-// Una ventana sin bordes que tapa toda la pantalla, como un juego.
+// Una ventana sin bordes que tapa toda la pantalla, como un juego. Windows solo deja pasar al
+// frente a quien recibió una tecla: por eso el Alt.
 const JUEGO = `Add-Type -AssemblyName System.Windows.Forms
+Add-Type -Namespace W -Name V -MemberDefinition '[DllImport("user32")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e); [DllImport("user32")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32")] public static extern IntPtr GetForegroundWindow(); [DllImport("shell32")] public static extern int SHQueryUserNotificationState(out int e);'
 $f = New-Object Windows.Forms.Form
 $f.FormBorderStyle = 'None'; $f.BackColor = 'Black'; $f.StartPosition = 'Manual'; $f.TopMost = $true
 $f.Bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-$f.Add_Shown({ $f.Activate(); (New-Object -ComObject WScript.Shell).AppActivate($PID) | Out-Null })
+$t = New-Object Windows.Forms.Timer; $t.Interval = 3000
+$t.Add_Tick({
+  if ([W.V]::GetForegroundWindow() -ne $f.Handle) { [W.V]::keybd_event(18,0,0,[UIntPtr]::Zero); [W.V]::keybd_event(18,0,2,[UIntPtr]::Zero); [W.V]::SetForegroundWindow($f.Handle) | Out-Null }
+  $e = 0; [W.V]::SHQueryUserNotificationState([ref]$e) | Out-Null
+  [Console]::WriteLine("juego: al frente=" + ([W.V]::GetForegroundWindow() -eq $f.Handle) + " estado=" + $e)
+})
+$t.Start()
 [Windows.Forms.Application]::Run($f)`;
 
 (async () => {
@@ -38,8 +46,8 @@ $f.Add_Shown({ $f.Activate(); (New-Object -ComObject WScript.Shell).AppActivate(
   try {
     await S(30000);
     const antes = medir(rex.pid);
-    juego = spawn('powershell', ['-NoProfile', '-Command', JUEGO], { stdio: 'ignore' });
-    await S(20000);
+    juego = spawn('powershell', ['-NoProfile', '-Command', JUEGO], { stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true });
+    await S(40000);
     const despues = medir(rex.pid);
     const linea = (que, a, d) => console.log(`${que}: antes=${a} MB despues=${d} MB (${d <= a ? '-' : '+'}${Math.abs(Math.round((1 - d / a) * 100))} %)`);
     linea('privada', antes.privada, despues.privada);
@@ -49,6 +57,7 @@ $f.Add_Shown({ $f.Activate(); (New-Object -ComObject WScript.Shell).AppActivate(
     const reposo = fs.existsSync(log) && fs.readFileSync(log, 'utf8').includes('REX en reposo mientras juegas');
     console.log(`reposo: ${reposo ? 'sí' : 'NO'}`);
     if (!reposo) process.exitCode = 1;
+    if (fs.existsSync(log)) console.log(fs.readFileSync(log, 'utf8').split('\n').filter(l => l.includes('reposo')).join('\n'));
     console.log(`procesos: ${antes.procesos} → ${despues.procesos}`);
   } finally {
     juego?.kill();
