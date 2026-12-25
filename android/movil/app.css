@@ -334,3 +334,4 @@ dialog.hoja .rxm-sw select { width: auto; max-width: 55%; min-height: 40px; }
 .cel-nivel { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px; border: 1px solid currentColor; white-space: nowrap; }
 .cel-nivel.no { color: var(--bad); } .cel-nivel.algo { color: var(--warn); } .cel-nivel.bien, .cel-nivel.sobra { color: var(--ok); }
 .cel-nivel.sobra { background: color-mix(in srgb, var(--ok) 20%, transparent); }
+ul.psPasos { list-style: none; padding: 0; }
