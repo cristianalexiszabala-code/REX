@@ -51,6 +51,7 @@
 - **Fiestas de tu país:** REX se decora solo en Año Nuevo y otras fiestas del mundo, y en las de Colombia, Estados Unidos, Venezuela, Perú y Argentina. Se cambia o se quita en Ajustes, y en el PC puedes dejar puesta la fiesta que quieras.
 - **Un regalo en cada fiesta (en el PC):** gorro para tu mascota, adorno para la casita y una caja.
 - **Puntaje de tu celular:** REX mira el procesador, la gráfica y la memoria, le pone una nota de 0 a 100 y te dice qué consolas aguanta. La nota es aproximada.
+- **Biblioteca más bonita en el celular:** tus juegos con portadas grandes y «Sigue jugando», y los de PlayStation como cajas con el color de su consola. La app abre siempre en la pestaña «Teléfono», aunque esté unida al PC.
 
 ## Novedades de la v0.44
 
