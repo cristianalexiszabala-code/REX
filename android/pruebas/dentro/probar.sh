@@ -30,7 +30,7 @@ adb shell "am start -W -n $P/$P.RexPs1 --es pedido '$E'"; sleep 25; foto 1_juego
 adb shell input keyevent HOME; sleep 4; adb shell "am start -W -n $P/$P.RexPs1 --activity-reorder-to-front"; sleep 3; foto 1b_vuelve; tocar "Toca para seguir"
 # Con el juego abierto, el icono de REX trae el juego; no lo cierra.
 if [ $C = psp ]; then
-  R=$(adb shell pidof $P:ps1); adb shell input keyevent HOME; sleep 3
+  R=$(adb shell pidof $P:ps1); adb shell input keyevent HOME; sleep 2; adb shell am start -a android.settings.SETTINGS; sleep 4; adb shell input keyevent HOME; sleep 2
   adb shell "am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $P/.MainActivity"; sleep 15; foto 1c_icono
   adb shell dumpsys activity activities | grep -E "ResumedActivity" ; adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -q RexPs1 && [ "$R" = "$(adb shell pidof $P:ps1)" ] || { echo "::error::El icono de REX cerró el juego"; MAL=1; }
   tocar "Toca para seguir"
@@ -51,11 +51,12 @@ adb shell ls $D/rapidas/prueba | grep -q 0.estado || { echo "::error::No guardó
 if [ $C = psp ]; then
   (cd "$(dirname "$2")" && rm -f /tmp/JuegoDePrueba.zip && python3 -m zipfile -c /tmp/JuegoDePrueba.zip "$(basename "$2")")
   adb push /tmp/JuegoDePrueba.zip /sdcard/Download/
-  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/JuegoDePrueba.zip > /dev/null; sleep 5
+  adb shell content call --uri content://media --method scan_volume --arg external_primary; sleep 5
   I=$(adb shell "content query --uri content://media/external/file --projection _id:_display_name" | grep JuegoDePrueba | grep -oP '_id=\K[0-9]+' | head -1)
   adb shell am force-stop $P
-  adb shell "am start -W -a android.intent.action.VIEW -t application/zip -d content://media/external/file/$I --grant-read-uri-permission -p $P"; sleep 20; foto 12_abrir_con
-  if ver | grep -q "JuegoDePrueba"; then tocar "Abrirlo"; sleep 15; foto 13_abierto; else echo "::error::«Abrir con REX» no mostró la hoja"; MAL=1; fi
+  adb shell "am start -W -a android.intent.action.VIEW -t application/zip -d content://media/external/file/$I --grant-read-uri-permission -p $P"
+  for k in 1 2 3 4 5 6 7 8 9; do sleep 6; ver | grep -q "JuegoDePrueba" && break; done; foto 12_abrir_con
+  if ver | grep -q "JuegoDePrueba"; then tocar "Abrirlo"; sleep 15; foto 13_abierto; else echo "::error::«Abrir con REX» no mostró la hoja (id $I)"; ver | grep -oP 'text="\K[^"]+' | head -20; adb logcat -d | grep -iE "tauri|chromium|RustStd|UriGrants|Permission Denial" | tail -20; MAL=1; fi
 fi
 adb logcat -d -s rex DEBUG AndroidRuntime:E libc:F rex-ps1 | tail -90; adb logcat -d -b crash | tail -60
 adb logcat -d | grep -E "FATAL EXCEPTION|Fatal signal" && MAL=1
