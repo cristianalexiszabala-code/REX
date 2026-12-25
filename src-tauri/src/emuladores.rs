@@ -130,7 +130,7 @@ fn carpeta(b: &Path, e: &Externo) -> PathBuf {
 }
 
 /// Busca el programa del emulador dentro de su carpeta (hasta 3 niveles).
-fn programa(dir: &Path, e: &Externo) -> Option<PathBuf> {
+pub(crate) fn programa(dir: &Path, e: &Externo) -> Option<PathBuf> {
     let mut pila = vec![(dir.to_path_buf(), 0)];
     while let Some((d, n)) = pila.pop() {
         // Una carpeta que no se puede leer no impide mirar las demás.

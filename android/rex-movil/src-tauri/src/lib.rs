@@ -18,6 +18,7 @@ pub mod intercambio;
 pub mod juegos;
 mod actualizar;
 mod sinopsis;
+mod sinopsis_red;
 mod red;
 pub mod partidas_web;
 pub mod play;

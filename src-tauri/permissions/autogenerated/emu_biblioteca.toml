@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-emu-biblioteca"
+description = "Enables the emu_biblioteca command without any pre-configured scope."
+commands.allow = ["emu_biblioteca"]
+
+[[permission]]
+identifier = "deny-emu-biblioteca"
+description = "Denies the emu_biblioteca command without any pre-configured scope."
+commands.deny = ["emu_biblioteca"]
