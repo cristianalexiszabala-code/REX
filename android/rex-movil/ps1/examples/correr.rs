@@ -32,6 +32,13 @@ fn main() {
     for i in 0..n { s += j.cuadro(0, [0; 4], if i % 2 == 0 { 10 } else { 90 }).len() / 2 }
     println!("{n} cuadros en {:?}, {s} muestras de sonido, dibujados {}", t.elapsed(), ultimo.lock().unwrap().3);
     if let Some(x) = j.aviso() { println!("aviso: {x}") }
+    // CUENTA=dirección: vueltas que da un programa de prueba, para medir cuánto procesador rinde el emulador.
+    if let Some(d) = std::env::var("CUENTA").ok().and_then(|x| u32::from_str_radix(&x, 16).ok()) {
+        let v = |j: &Partida| u32::from_le_bytes(j.ram().unwrap().leer(d, 4).unwrap().try_into().unwrap());
+        let (a, t, mut m) = (v(&j), std::time::Instant::now(), 0);
+        while t.elapsed().as_secs() < 5 { j.rapido(true); m += j.cuadro(0, [0; 4], 50).len() / 2 }
+        println!("procesador: {:.2} M vueltas/s, velocidad {:.0} %", v(&j).wrapping_sub(a) as f64 / 1e6 / t.elapsed().as_secs_f64(), m as f64 / 441.0 / t.elapsed().as_secs_f64());
+    }
     println!("con la gráfica {} · se cerró {}", j.pintados(), j.se_cerro());
     use rex_ps1::vivo::Puerta;
     let z = j.ram().unwrap().zonas().unwrap()[0];
