@@ -236,15 +236,18 @@ async function salir() {
 // El botón atrás de verdad: cierra la hoja, vuelve a «Teléfono», avisa y solo sale con el segundo toque; REX sigue vivo detrás.
 async function atras() {
   const enRex = () => sh("dumpsys window | grep mCurrentFocus").includes(P), antes = sh(`pidof ${P}`).trim();
-  const pulsar = async () => { sh("input keyevent BACK"); await dormir(4000); };
-  await ev('document.querySelectorAll("dialog[open]").forEach(d => d.close()), REX.ir("jugar"), REX.hoja("<h2>Prueba</h2>", () => {}), 1');
-  await pulsar();
+  const paso = t => console.log(`[${tag}] botón atrás: ${t} · emulador ${sh("getprop sys.boot_completed").trim() === "1" ? "vivo" : "CAÍDO"}`);
+  const pulsar = async t => { sh("input keyevent BACK"); await dormir(4000); paso(t); };
+  paso("empieza");
+  await ev('document.querySelectorAll("dialog[open]").forEach(d => d.close()), REX.ir("jugar"), 1'); await dormir(2000); paso("en Jugar");
+  await ev('REX.hoja("<h2>Prueba</h2>", () => {}), 1'); await dormir(2000); paso("con la hoja abierta");
+  await pulsar("cerrar la hoja");
   if (await ev('!!document.querySelector("dialog[open]")') || !enRex()) throw new Error("no cerró la hoja o salió de REX");
-  await pulsar();
+  await pulsar("volver a Teléfono");
   if (await ev('document.querySelector(".vista.activa").dataset.vista') !== "telefono" || !enRex()) throw new Error("no volvió a Teléfono");
-  await pulsar();
+  await pulsar("el aviso");
   if (!enRex()) throw new Error("salió de REX con un solo toque");
-  sh("input keyevent BACK; sleep 1; input keyevent BACK"); await dormir(4000);
+  sh("input keyevent BACK; sleep 1; input keyevent BACK"); await dormir(4000); paso("salir con dos toques");
   if (enRex()) throw new Error("no salió con dos toques");
   sh(`am start -W -n ${P}/.MainActivity`); await dormir(4000);
   if (!enRex() || sh(`pidof ${P}`).trim() !== antes) throw new Error("REX no seguía vivo al volver");

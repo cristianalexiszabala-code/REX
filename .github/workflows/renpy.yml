@@ -70,6 +70,9 @@ jobs:
           disk-size: 8G
           script: |
             android/pruebas/renpy/probar.sh ${{ matrix.renpy }}
+      - name: Por qué se cayó el emulador
+        if: failure()
+        run: sudo dmesg | grep -iE 'oom|killed|segfault|trap|qemu' | tail -20; free -m; ls -R /tmp/android-runner 2>/dev/null | head -20
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "renpy${{ matrix.renpy }}-${{ matrix.api }}-capturas", path: /tmp/c }
