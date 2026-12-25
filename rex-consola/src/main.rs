@@ -6,7 +6,9 @@
 //         F5 guardar estado, F9 cargar estado, Espacio (mantener) = rápido, Esc = salir.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod juego;
 mod nucleo;
+mod pantalla;
 mod sonido;
 
 use minifb::{Key, KeyRepeat, MouseButton, MouseMode, Scale, ScaleMode, Window, WindowOptions};
@@ -14,6 +16,15 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(p) = arg_valor(&args, "--pedido") {
+        pantalla::nitida();
+        if let Err(e) = juego::correr(&p) {
+            println!("{}", serde_json::json!({ "evento": "fin", "error": e }));
+            std::process::exit(1);
+        }
+        return;
+    }
     if let Err(e) = correr() {
         eprintln!("REX Consola: {e}");
         // La ventana no tiene consola: REX lee este archivo para mostrar el error.
@@ -165,17 +176,23 @@ fn teclado(v: &Window) -> u16 {
     MAPA.iter().filter(|(k, _)| v.is_key_down(*k)).fold(0, |b, (_, i)| b | 1 << i)
 }
 
+/// La palanca izquierda también es la cruz: en las consolas chicas no hay otra.
 fn mando(m: &gilrs::Gamepad) -> u16 {
-    use gilrs::{Axis, Button as Bt};
+    use gilrs::Axis;
+    let mut b = botones(m);
+    let (x, y) = (m.value(Axis::LeftStickX), m.value(Axis::LeftStickY));
+    if y > 0.5 { b |= 1 << 4 } if y < -0.5 { b |= 1 << 5 }
+    if x < -0.5 { b |= 1 << 6 } if x > 0.5 { b |= 1 << 7 }
+    b
+}
+
+fn botones(m: &gilrs::Gamepad) -> u16 {
+    use gilrs::Button as Bt;
     // Botón de abajo del mando = B de SNES, derecho = A (como en RetroArch).
     let mapa: [(Bt, u16); 16] = [
         (Bt::South, 0), (Bt::West, 1), (Bt::Select, 2), (Bt::Start, 3), (Bt::DPadUp, 4), (Bt::DPadDown, 5),
         (Bt::DPadLeft, 6), (Bt::DPadRight, 7), (Bt::East, 8), (Bt::North, 9), (Bt::LeftTrigger, 10),
         (Bt::RightTrigger, 11), (Bt::LeftTrigger2, 12), (Bt::RightTrigger2, 13), (Bt::LeftThumb, 14), (Bt::RightThumb, 15),
     ];
-    let mut b = mapa.iter().filter(|(x, _)| m.is_pressed(*x)).fold(0u16, |b, (_, i)| b | 1 << i);
-    let (x, y) = (m.value(Axis::LeftStickX), m.value(Axis::LeftStickY));
-    if y > 0.5 { b |= 1 << 4 } if y < -0.5 { b |= 1 << 5 }
-    if x < -0.5 { b |= 1 << 6 } if x > 0.5 { b |= 1 << 7 }
-    b
+    mapa.iter().filter(|(x, _)| m.is_pressed(*x)).fold(0u16, |b, (_, i)| b | 1 << i)
 }
