@@ -312,3 +312,5 @@ dialog.hoja .rxm-sw select { width: auto; max-width: 55%; min-height: 40px; }
 .psFicha { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
 .psFicha small { grid-column: 1 / -1; }
 .psSitios input, .psFicha input { width: 100%; min-width: 0; }
+.psAbrir { min-height: 56px; font-size: 17px; margin: 10px 0 6px; }
+.psHoja h3 { margin-inline: 0; }

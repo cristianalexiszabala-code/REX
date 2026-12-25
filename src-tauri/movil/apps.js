@@ -98,6 +98,7 @@
     } catch (e) { msg(String(e), "mal"); }
     finally { b.disabled = false; }
   }
+  R.instalarApk = instalar;
   $("#btnApk").onclick = async () => {
     let r;
     try { r = await inv("plugin:dialog|open", { options: { multiple: false, directory: false, filters: [] } }); }

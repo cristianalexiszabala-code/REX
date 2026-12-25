@@ -13,13 +13,15 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.provider.OpenableColumns
+import android.system.Os
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import org.json.JSONArray
 import org.json.JSONObject
 
 private const val PREFS = "rex_play"
-private val JUEGOS = Regex(".*\\.(iso|bin|img|cue|cso|chd|pbp)$", RegexOption.IGNORE_CASE)
+private val JUEGOS = Regex(".*\\.(iso|bin|img|cue|cso|chd|pbp|elf|zip|7z)$", RegexOption.IGNORE_CASE)
 
 /** Ventana transparente solo para el selector de carpetas (desde JNI no llega onActivityResult). */
 class RexElegir : Activity() {
@@ -39,7 +41,7 @@ class RexElegir : Activity() {
         val para = intent.getStringExtra("para")
         if (resultado == RESULT_OK && uri != null && para != null) {
             var permisos = Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (para != "juegos") permisos = permisos or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            permisos = permisos or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             try {
                 contentResolver.takePersistableUriPermission(uri, permisos)
                 getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(para, uri.toString()).apply()
@@ -75,6 +77,15 @@ object RexPlay {
                 buscar(ctx, o.getString("para"), o.getString("ruta")) ?: throw IllegalStateException("Ese archivo ya no está"),
                 o.getString("modo"),
             )!!.detachFd()
+            "escribible" -> carpeta(ctx, o.getString("para")).let { u -> u != null && ctx.contentResolver.persistedUriPermissions.any { it.uri == u && it.isWritePermission } }
+            "crear" -> crear(ctx, o.getString("para"), o.getString("ruta"), o.getLong("bytes"))
+            "uri" -> buscar(ctx, o.getString("para"), o.getString("ruta"))?.toString()
+            "info" -> info(ctx, Uri.parse(o.getString("uri")))
+            "fijar" -> try {
+                ctx.contentResolver.takePersistableUriPermission(Uri.parse(o.getString("uri")), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                true
+            } catch (e: SecurityException) { false }
+            "borrar_uri" -> DocumentsContract.deleteDocument(ctx.contentResolver, Uri.parse(o.getString("uri")))
             "telefono" -> telefono(ctx)
             "cerrar" -> cerrar(ctx)
             else -> throw IllegalArgumentException("Orden desconocida")
@@ -126,7 +137,8 @@ object RexPlay {
             val (id, nivel) = pila.removeAt(pila.size - 1)
             for (d in hijos(ctx, arbol, id)) {
                 if (d.carpeta) {
-                    if (nivel < 4) pila.add(d.id to nivel + 1)
+                    // Los .bin de dentro de un juego de PS3 en carpeta no son juegos sueltos.
+                    if (nivel < 4 && !d.nombre.equals("PS3_GAME", true)) pila.add(d.id to nivel + 1)
                 } else if (JUEGOS.matches(d.nombre)) {
                     r.put(JSONObject().put("nombre", d.nombre).put("bytes", d.bytes).put("carpeta", id)
                         .put("uri", DocumentsContract.buildDocumentUriUsingTree(arbol, d.id).toString()))
@@ -169,6 +181,38 @@ object RexPlay {
         val r = JSONArray()
         for (d in hijos(ctx, arbol, doc)) r.put(JSONObject().put("nombre", d.nombre).put("carpeta", d.carpeta).put("bytes", d.bytes).put("fecha", d.fecha / 1000))
         return r
+    }
+
+    private fun info(ctx: Context, uri: Uri): JSONObject {
+        val r = JSONObject()
+        ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) r.put("nombre", c.getString(0))
+        }
+        return r
+    }
+
+    /** Crea carpetas y archivo, mira que quepa lo que falta y devuelve el descriptor para escribir. */
+    private fun crear(ctx: Context, para: String, ruta: String, faltan: Long): Int {
+        val arbol = carpeta(ctx, para) ?: throw IllegalStateException("Falta elegir la carpeta")
+        var id = DocumentsContract.getTreeDocumentId(arbol)
+        val partes = ruta.split('/')
+        for ((i, p) in partes.withIndex()) {
+            val ultimo = i == partes.size - 1
+            val hay = hijos(ctx, arbol, id).firstOrNull { it.nombre.equals(p, true) }
+            id = if (hay != null) hay.id else DocumentsContract.getDocumentId(
+                DocumentsContract.createDocument(
+                    ctx.contentResolver, DocumentsContract.buildDocumentUriUsingTree(arbol, id),
+                    if (ultimo) "application/octet-stream" else Document.MIME_TYPE_DIR, p,
+                )!!,
+            )
+        }
+        val pfd = ctx.contentResolver.openFileDescriptor(DocumentsContract.buildDocumentUriUsingTree(arbol, id), "wt")!!
+        val libre = try { Os.fstatvfs(pfd.fileDescriptor).let { it.f_bavail * it.f_frsize } } catch (e: Exception) { Long.MAX_VALUE }
+        if (libre < faltan + 100L * 1024 * 1024) {
+            pfd.close()
+            throw IllegalStateException("No space left")
+        }
+        return pfd.detachFd()
     }
 
     private fun leer(ctx: Context, para: String, ruta: String): String? {

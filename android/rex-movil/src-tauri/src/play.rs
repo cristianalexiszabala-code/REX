@@ -254,7 +254,7 @@ fn armar(todos: &[Archivo], mut leer_cue: impl FnMut(&Archivo) -> Option<String>
     }
     for a in todos {
         let ext = partes(&a.nombre).1;
-        if matches!(ext.as_str(), "iso" | "bin" | "img" | "cso" | "chd" | "pbp") && !de_un_cue.contains(&a.uri) {
+        if matches!(ext.as_str(), "iso" | "bin" | "img" | "cso" | "chd" | "pbp" | "elf") && !de_un_cue.contains(&a.uri) {
             grupos.push((a, vec![a]));
         }
     }
@@ -347,7 +347,15 @@ pub async fn play_lista(app: tauri::AppHandle) -> Result<Vec<Juego>, String> {
     use tauri::Manager;
     let cache = app.path().app_data_dir().map_err(|e| e.to_string())?.join("play_vistos.json");
     aparte(move || {
-        let todos: Vec<Archivo> = serde_json::from_value(orden(json!({ "que": "archivos" }))?).map_err(|e| e.to_string())?;
+        // La carpeta elegida, más lo abierto suelto con «Abrir un juego».
+        let sueltos: Vec<Archivo> = crate::play_abrir::sueltos(&app).into_iter().filter_map(|x| serde_json::from_value(x).ok()).collect();
+        let carpeta = orden(json!({ "que": "archivos" }));
+        let mut todos: Vec<Archivo> = match carpeta {
+            Ok(v) => serde_json::from_value(v).map_err(|e| e.to_string())?,
+            Err(e) if sueltos.is_empty() => return Err(e),
+            Err(_) => vec![],
+        };
+        todos.extend(sueltos.into_iter().filter(|s| !todos.iter().any(|t| t.nombre == s.nombre && t.bytes == s.bytes)).collect::<Vec<_>>());
         let antes: HashMap<String, Visto> = std::fs::read(&cache).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default();
         let mut ahora = HashMap::new();
         let cue = |a: &Archivo| {
@@ -355,7 +363,7 @@ pub async fn play_lista(app: tauri::AppHandle) -> Result<Vec<Juego>, String> {
             abrir_uri(&a.uri).ok()?.take(64 << 10).read_to_end(&mut t).ok()?;
             Some(String::from_utf8_lossy(&t).into_owned())
         };
-        let r = armar(&todos, cue, |a, ext| {
+        let mut r = armar(&todos, cue, |a, ext| {
             let k = format!("{}|{}", a.uri, a.bytes);
             let v = match antes.get(&k) {
                 Some(v) => v.clone(),
@@ -368,6 +376,20 @@ pub async fn play_lista(app: tauri::AppHandle) -> Result<Vec<Juego>, String> {
             let consola = ["ps1", "ps2", "ps3", "psp"].into_iter().find(|c| *c == v.consola)?;
             Some(Disco { consola, serie: v.serie, titulo: v.titulo })
         });
+        // Comprimidos con un juego de PlayStation dentro (solo se mira su índice).
+        for a in todos.iter().filter(|a| matches!(partes(&a.nombre).1.as_str(), "zip" | "7z")) {
+            let k = format!("{}|{}", a.uri, a.bytes);
+            let v = antes.get(&k).cloned().or_else(|| {
+                let es = crate::play_abrir::es_play(&mut abrir_uri(&a.uri).ok()?);
+                Some(Visto { consola: if es { "zip".into() } else { String::new() }, serie: String::new(), titulo: String::new() })
+            });
+            let Some(v) = v else { continue };
+            if v.consola == "zip" {
+                r.push(Juego { nombre: a.nombre.clone(), uri: a.uri.clone(), bytes: a.bytes, consola: "zip".into(), serie: String::new(),
+                    titulo: format!("📦 {}", partes(&a.nombre).0.replace('_', " ")), archivos: vec![] });
+            }
+            ahora.insert(k, v);
+        }
         if let Some(d) = cache.parent() {
             let _ = std::fs::create_dir_all(d);
         }

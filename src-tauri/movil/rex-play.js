@@ -16,6 +16,20 @@
   const CONSOLAS = [["ps1", "PS1"], ["psp", "PSP"], ["ps2", "PS2"], ["ps3", "PS3"], ["ps4", "PS4"]];
   const nombreDe = c => Object.fromEntries(CONSOLAS)[c] || "?";
 
+  /* ---------------- conseguir juegos: solo fuentes permitidas, todo en esta tabla ---------------- */
+  const GRATIS = [
+    ["PSP", "Dentro de PPSSPP toca «Descargar homebrew».", [["itch.io: homebrew de PSP", "https://itch.io/games/tag-homebrew/tag-psp"], ["GitHub: homebrew de PSP", "https://github.com/topics/psp-homebrew"]]],
+    ["PS1", "", [["PSX Homebrew Games", "https://psxhomebrewgames.itch.io"], ["itch.io: gratis para PS1", "https://itch.io/games/free/tag-homebrew/tag-psx"]]],
+    ["PS2", "", [["GitHub: homebrew de PS2", "https://github.com/topics/ps2-homebrew"]]],
+    ["PS3", "", [["GitHub: homebrew de PS3", "https://github.com/topics/ps3-homebrew"]]],
+  ];
+  const DISCOS = [
+    ["PS1", ["Mete tu disco en un PC con lector.", "Haz la copia en .bin y .cue.", "Pásala al celular y ábrela."], "https://consolemods.org/wiki/PS1:Creating_Game_Backups"],
+    ["PSP", ["Necesitas tu PSP con firmware personalizado.", "Copia el UMD a un archivo .iso.", "Pásalo al celular y ábrelo."], "https://ppsspp.org/docs/getting-started/dumping-games"],
+    ["PS2", ["Mete tu disco en un PC con lector de DVD.", "Haz la copia en .iso.", "Pásala al celular y ábrela."], "https://pcsx2.net/docs/setup/dumping"],
+    ["PS3", ["Necesitas un lector Blu-ray compatible o tu PS3.", "Copia tu disco como dice la guía.", "Pásalo al celular y ábrelo."], "https://rpcs3.net/quickstart"],
+  ];
+
   /* ---------------- FIFA y Dragon Ball que salieron en cada consola ---------------- */
   const anios = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
   const fifa = l => l.map(a => ({ t: "FIFA " + (a >= 2006 || a < 2000 ? String(a).slice(2) : a), anio: a }));
@@ -66,6 +80,11 @@
   $("#vistas").insertAdjacentHTML("beforeend", `
     <section class="vista" data-vista="play">
       <button class="b" data-ir="telefono">← Volver</button>
+      <button class="b primario ancho psAbrir" data-ps="abrir">📄 Abrir un juego</button>
+      <button class="b ancho" data-ps="conseguir">🛍 Conseguir juegos</button>
+      <div class="barraProg" id="psProg" hidden><i></i></div>
+      <button class="b ancho" id="psCancelar" data-ps="cancelar" hidden>✕ Cancelar</button>
+      <button class="b ancho" id="psBorrarZip" data-ps="borrarzip" hidden>🗑 Borrar el .zip para ahorrar espacio</button>
       <div class="psTabs" role="tablist">${CONSOLAS.map(([c, n]) => `<button class="b" role="tab" data-tab="${c}">${n}</button>`).join("")}</div>
       <p class="psNivel" id="psNivel" hidden></p>
       <div id="psGuia"></div>
@@ -73,7 +92,7 @@
       <div id="psJuegos" class="psRejilla"></div>
       <p class="msg" id="psMsg" role="status"></p>
       <div class="fila" id="psPie"><button class="b" data-ps="carpeta">📁 Elegir carpeta de juegos</button><button class="b" data-ps="buscar">🔄 Buscar juegos</button></div>
-      <p class="nota">REX no trae ni descarga juegos ni BIOS: usa los tuyos.</p>
+      <p class="nota">REX no trae juegos ni BIOS: usa los tuyos.</p>
     </section>`);
 
   $("#btnPlay").onclick = async () => {
@@ -83,7 +102,7 @@
     pintar();
     if (!TEL) inv("celular_evaluar", { renderer: renderer() }).then(t => { TEL = t; pintar(); }).catch(() => {});
     try { ESTADO = await inv("play_estado"); } catch (e) { return aviso(String(e), true); }
-    if (ESTADO.juegos && !JUEGOS.length) buscar(); else pintar();
+    if (!JUEGOS.length) buscar(!ESTADO.juegos); else pintar();
   };
 
   function guia() {
@@ -115,16 +134,17 @@
     $("#psGuia").innerHTML = guia();
     $("#psSeries").innerHTML = series();
     $("#psPie").hidden = tab === "ps4" || !ESTADO.juegos;
-    const l = tab === "ps4" ? [] : JUEGOS.map((j, i) => [j, i]).filter(([j]) => consolaDe(j) === tab || !consolaDe(j));
+    const l = tab === "ps4" ? [] : JUEGOS.map((j, i) => [j, i]).filter(([j]) => [tab, "zip", ""].includes(consolaDe(j)));
     $("#psJuegos").innerHTML = l.map(([j, i]) => `
       <button class="psJuego" data-j="${i}">
-        <span class="ico">${portada(j) ? `<img src="${esc(portada(j))}" alt="">` : consolaDe(j) ? esc(j.titulo.slice(0, 2).toUpperCase()) : "❓"}</span>
-        <b>${esc(j.titulo)}</b><small>${consolaDe(j) ? mb(j.bytes) : "¿De qué consola es?"}</small>
+        <span class="ico">${portada(j) ? `<img src="${esc(portada(j))}" alt="">` : consolaDe(j) === "zip" ? "📦" : consolaDe(j) ? esc(j.titulo.slice(0, 2).toUpperCase()) : "❓"}</span>
+        <b>${esc(j.titulo)}</b><small>${consolaDe(j) === "zip" ? "Toca para abrir" : consolaDe(j) ? mb(j.bytes) : "¿De qué consola es?"}</small>
       </button>`).join("");
     if (!l.length && ESTADO.juegos && tab !== "ps4" && !ocupado) $("#psJuegos").innerHTML = `<p class="ayuda psVacio">No encontré juegos de ${nombreDe(tab)} en «${esc(ESTADO.juegos)}».</p>`;
   }
 
-  async function buscar() {
+  /** `callado`: sin carpeta todavía, solo salen los juegos abiertos sueltos (y si no hay, nada). */
+  async function buscar(callado) {
     if (ocupado) return;
     ocupado = true;
     const m = $("#psMsg"); m.className = "msg"; m.textContent = "Buscando tus juegos…"; pintar();
@@ -133,7 +153,8 @@
       m.textContent = JUEGOS.length ? "" : "No vi juegos (.iso, .cso, .chd, .pbp, .bin/.cue) en esa carpeta.";
       // Se muestra una pestaña que tenga algo.
       if (!JUEGOS.some(j => consolaDe(j) === tab)) tab = CONSOLAS.map(c => c[0]).find(c => JUEGOS.some(j => consolaDe(j) === c)) || tab;
-    } catch (e) { m.className = "msg mal"; m.textContent = String(e); }
+    } catch (e) { m.className = "msg mal"; m.textContent = callado ? "" : String(e); }
+    if (callado && !JUEGOS.length) m.textContent = "";
     ocupado = false; pintar();
   }
 
@@ -156,10 +177,96 @@
     const a = e.target.closest("[data-ps]")?.dataset.ps;
     if (a === "carpeta") { if (await elegir("juegos")) { JUEGOS = []; buscar(); } else pintar(); }
     if (a === "buscar") buscar();
+    if (a === "abrir") abrirArchivo();
+    if (a === "conseguir") conseguir();
+    if (a === "cancelar") inv("play_cancelar");
+    if (a === "borrarzip") {
+      try { await inv("play_borrar_zip", { uri: zipUsado }); aviso("Borrado"); $("#psBorrarZip").hidden = true; buscar(); }
+      catch (x) { aviso(String(x), true); }
+    }
     if (a === "pc") window.REX_VER.jugar();
     const j = JUEGOS[e.target.closest("[data-j]")?.dataset.j];
-    if (j) consolaDe(j) ? ficha(j) : preguntarConsola(j);
+    if (j) consolaDe(j) === "zip" ? abrirZip(j) : consolaDe(j) ? ficha(j) : preguntarConsola(j);
   });
+
+  /* ---------------- abrir cualquier archivo ---------------- */
+  let zipUsado = "", trabajando = false;
+  R.TAURI.event.listen("importar-avance", e => {
+    if (!trabajando) return;
+    const a = e.payload, b = $("#psProg");
+    b.hidden = $("#psCancelar").hidden = a.fase === "listo";
+    b.style.setProperty("--p", a.total ? a.hechos / a.total : 0);
+  });
+  const mensaje = (t, c = "") => { const m = $("#psMsg"); m.className = "msg " + c; m.textContent = t; };
+
+  /** Corre `f` (abrir o descomprimir) y sigue según lo que sea. Sin carpeta de juegos, la pide y repite. */
+  async function seguir(f, ruta) {
+    if (trabajando) return;
+    trabajando = true; $("#psBorrarZip").hidden = true;
+    mensaje("Abriendo… (los juegos grandes tardan varios minutos)");
+    try {
+      let r;
+      try { r = await f(); }
+      catch (e) {
+        if (String(e) !== "ES_CARPETA") throw e;
+        mensaje("Elige la carpeta donde quieres guardar tus juegos.");
+        if (!(await elegir("juegos"))) return mensaje("");
+        mensaje("Abriendo…");
+        r = await f();
+      }
+      mensaje("");
+      if (r.tipo === "juego") {
+        await buscar(true);
+        const j = JUEGOS.find(x => x.uri === r.uri || x.archivos.some(y => y.uri === r.uri));
+        if (!j) return mensaje("Quedó en tu carpeta: toca «Buscar juegos».", "ok");
+        if (consolaDe(j)) { tab = consolaDe(j); pintar(); ficha(j); } else preguntarConsola(j);
+      } else if (r.tipo === "ps3") mensaje(`✓ Quedó en «${r.carpeta}». Ábrelo desde REX PS3 eligiendo esa carpeta.`, "ok");
+      else if (r.tipo === "importar") { ir("telefono"); R.importar(ruta); }
+      else if (r.tipo === "apk") { ir("telefono"); R.instalarApk(ruta); }
+    } catch (e) { mensaje(String(e) === "Cancelado" ? "Cancelado." : String(e), "mal"); }
+    finally { trabajando = false; $("#psProg").hidden = $("#psCancelar").hidden = true; }
+  }
+
+  async function abrirArchivo(dada) {
+    let ruta = dada;
+    if (!ruta) {
+      try { ruta = await inv("plugin:dialog|open", { options: { multiple: false, directory: false, filters: [] } }); }
+      catch (e) { return aviso(String(e), true); }
+    }
+    if (!ruta) return;
+    ruta = typeof ruta === "string" ? ruta : ruta.path;
+    await seguir(() => inv("play_archivo", { ruta }), ruta);
+  }
+
+  async function abrirZip(j) {
+    await seguir(() => inv("play_descomprimir", { uri: j.uri, nombre: j.nombre }));
+    if (!$("#psMsg").classList.contains("mal") && JUEGOS.some(x => x.uri === j.uri)) { zipUsado = j.uri; $("#psBorrarZip").hidden = false; }
+  }
+
+  // «Agregar juego» de siempre recibió uno de PlayStation: sigue por aquí.
+  R.abrirPlay = async ruta => { await $("#btnPlay").onclick(); abrirArchivo(ruta); };
+
+  function conseguir() {
+    const enlace = (t, u) => `<button class="b ancho" data-url="${esc(u)}">🔗 ${esc(t)}</button>`;
+    const d = document.createElement("dialog");
+    d.className = "hoja psHoja";
+    d.innerHTML = `<div class="tarjeta"><h2>🛍 Conseguir juegos</h2>
+      <h3>Juegos gratis hechos por la comunidad</h3>
+      ${GRATIS.map(([c, t, l]) => `<div class="psPaso"><b>${c}</b>${t ? `<p class="ayuda">${t}</p>` : ""}${l.map(x => enlace(...x)).join("")}</div>`).join("")}
+      <h3>Usa tus propios discos</h3>
+      ${DISCOS.map(([c, pasos, u]) => `<div class="psPaso"><b>${c}</b><ol class="psPasos">${pasos.map(x => `<li>${x}</li>`).join("")}</ol>${enlace("Ver la guía oficial", u)}</div>`).join("")}
+      <p class="ayuda">¿Ya bajaste uno?</p><button class="b primario ancho" data-x="abrir">📄 Abrir un juego</button>
+      <button class="b ancho" data-x="cerrar">Cerrar</button></div>`;
+    d.onclose = () => d.remove();
+    d.onclick = e => {
+      const b = e.target.closest("button");
+      if (b?.dataset.url) return inv("plugin:opener|open_url", { url: b.dataset.url }).catch(x => aviso(String(x), true));
+      if (e.target === d || b?.dataset.x) d.close();
+      if (b?.dataset.x === "abrir") abrirArchivo();
+    };
+    document.body.appendChild(d);
+    d.showModal();
+  }
 
   function preguntarConsola(j) {
     hoja(`<h2>¿De qué consola es?</h2><p class="ayuda">REX no puede saberlo mirando «${esc(j.nombre)}». Solo pregunta una vez.</p>

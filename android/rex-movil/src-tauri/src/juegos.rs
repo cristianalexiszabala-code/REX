@@ -230,6 +230,11 @@ fn importar_zip<R: Runtime>(app: &AppHandle<R>, ruta: &str, unity: bool) -> Resu
         fs::File::open(&temporal).map_err(|e| e.to_string())?
     };
     let mut archivo = archivo;
+    // Un juego de PlayStation sigue por «Abrir un juego» (play_abrir.rs).
+    if crate::play_abrir::es_play(&mut archivo) {
+        let _ = fs::remove_file(&temporal);
+        return Err("ES_PLAY".into());
+    }
     if let Some(r) = crate::descargado::importar(app, &dir, &mut archivo, ruta) {
         let _ = fs::remove_file(&temporal);
         return r;

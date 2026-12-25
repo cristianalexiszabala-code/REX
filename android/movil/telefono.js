@@ -198,6 +198,7 @@
       if (unity) guiaUnity(j);
     } catch (e) {
       if (String(e) === "ES_UNITY") { m.textContent = ""; return ofrecerUnity(ruta); }
+      if (String(e) === "ES_PLAY" && R.abrirPlay) { m.textContent = ""; return R.abrirPlay(ruta); }
       m.className = "msg mal"; m.textContent = String(e);
     }
     finally { $("#btnImportar").disabled = false; $("#impProg").hidden = true; }
@@ -681,7 +682,7 @@
   });
 
   window.REX_EVENTO = (tipo, v) => { if (tipo === "vista" && v === "telefono") cargar(); };
-  Object.assign(R, { locales: () => LOCALES, recargar: cargar, jugar, achicar });
+  Object.assign(R, { locales: () => LOCALES, recargar: cargar, jugar, achicar, importar });
   cargar().then(() => {
     const id = localStorage.getItem("rex.jugado"); if (!id) return;
     localStorage.removeItem("rex.jugado"); window.REX_ENLACE?.despues(id);
