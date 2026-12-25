@@ -15,6 +15,19 @@ window.REX_RENPY = (() => {
     addEventListener("DOMContentLoaded", () => avisar({ op: "fallo", nombre: "WebView viejo", texto: navigator.userAgent, pila: "" }));
   }
 
+  /* ---- qué está haciendo mientras abre: el motor deja la pantalla negra o avisa en inglés ---- */
+  const cartel = document.createElement("div");
+  cartel.style.cssText = "position:fixed;left:50%;bottom:9%;transform:translateX(-50%);z-index:50;pointer-events:none;min-width:230px;max-width:86%;padding:10px 14px;border-radius:14px;background:rgba(14,10,24,.88);color:#fff;font:600 14px system-ui,sans-serif;text-align:center";
+  cartel.innerHTML = '<span></span><i style="display:block;height:6px;margin-top:8px;border-radius:6px;background:#ffffff22;overflow:hidden"><b style="display:block;height:100%;width:0;background:linear-gradient(90deg,#e8443f,#ffc24d)"></b></i>';
+  const abriendo = (texto, p) => {
+    if (!cartel.isConnected && document.body) document.body.appendChild(cartel);
+    cartel.firstChild.textContent = texto + (p == null ? "" : " " + Math.floor(p * 100) + " %");
+    cartel.lastChild.style.display = p == null ? "none" : "block";
+    cartel.lastChild.firstChild.style.width = (p || 0) * 100 + "%";
+  };
+  const yaAbrio = () => cartel.remove();
+  addEventListener("DOMContentLoaded", () => abriendo(P.cache ? "Abriendo el juego…" : "Abriendo el juego… la primera vez tarda más"));
+
   /* ---- game.zip por trozos: entero pasa dos veces por la memoria de Android y con juegos grandes la llena ---- */
   const T = 3 << 20, pedir = window.fetch.bind(window);
   window.fetch = (u, o) => {
@@ -27,6 +40,7 @@ window.REX_RENPY = (() => {
           const b = new Uint8Array(await r.arrayBuffer());
           if (!r.ok || b.length !== fin - i + 1) throw new Error("game.zip incompleto (" + r.status + ")");
           c.enqueue(b); i = fin + 1; if (i >= P.zip) c.close();
+          i < P.zip ? abriendo("Cargando el juego…", i / P.zip) : abriendo(P.cache ? "Arrancando el juego…" : "Arrancando el juego… la primera vez tarda más");
         } catch (e) { c.error(e); }
       },
     }, { highWaterMark: 0 });
@@ -99,7 +113,7 @@ window.REX_RENPY = (() => {
   let abierto = 0, dicho = false;
   const termino = () => {
     if (dicho) return;
-    dicho = true;
+    dicho = true; yaAbrio();
     const leer = f => { try { return fs().readFile(f, { encoding: "utf8" }); } catch { return ""; } };
     const mal = abierto && Date.now() - abierto > 20000 ? "" : leer("/traceback.txt") || leer("/errors.txt") || (abierto ? "" : leer("/log.txt"));
     avisar(mal ? { op: "fallo", nombre: "Ren'Py se cerró al arrancar", texto: mal.slice(-3000), pila: "" } : { op: "salir" });
@@ -108,7 +122,7 @@ window.REX_RENPY = (() => {
     const F = fs(); let log = "";
     try { log = F.readFile("/log.txt", { encoding: "utf8" }); } catch { return; }
     if (!/Interface start took/.test(log)) return;
-    clearInterval(mirar); jugando = true; abierto = Date.now();
+    clearInterval(mirar); yaAbrio(); jugando = true; abierto = Date.now();
     avisar({ op: "renpy-listo", ms: Date.now() - inicio });
     try { F.unlink("/game.zip"); } catch {} // ya está desempacado: ocupaba memoria toda la partida
     if (!P.cache) setTimeout(() => guardarCache().catch(e => console.warn("[REX] caché:", e)), 6000);
@@ -125,7 +139,7 @@ window.REX_RENPY = (() => {
       M.setStatus = t => { if (t === "Bye!") termino(); return estado?.(t); };
     }
     const aborto = M.onAbort;
-    M.onAbort = q => { avisar({ op: "fallo", nombre: "El motor Ren'Py se detuvo", texto: String(q || "abort"), pila: "" }); aborto?.(q); };
+    M.onAbort = q => { yaAbrio(); avisar({ op: "fallo", nombre: "El motor Ren'Py se detuvo", texto: String(q || "abort"), pila: "" }); aborto?.(q); };
   });
   return { autoguardar };
 })();

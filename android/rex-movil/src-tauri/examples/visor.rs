@@ -19,7 +19,7 @@ fn main() {
         Some(m) if rex_movil_lib::rgss::es_rgss(&j.motor) => {
             let paquete = std::env::temp_dir().join("visor_juego.mkxpz");
             let _ = std::fs::remove_file(&paquete);
-            rex_movil_lib::rgss::empaquetar(std::path::Path::new(&j.web), &paquete, |_, _| {}).unwrap();
+            rex_movil_lib::rgss::empaquetar(std::path::Path::new(&j.web), &paquete, |_, _, _| {}).unwrap();
             let rtp = rex_movil_lib::rgss::rtp_del_juego(std::path::Path::new(&j.web));
             let archivo_rtp = a.next().map(std::path::PathBuf::from);
             Abierto::con_xp(&j, m.into(), rex_movil_lib::juegos::Xp { paquete, rtp, archivo_rtp })
@@ -29,7 +29,7 @@ fn main() {
             let motor = std::path::Path::new(&m).join("motor");
             // Igual que juego_abrir: se prepara si cambió algo y se suma lo que compiló la vez anterior.
             if !rex_movil_lib::renpy::listo(web, &motor) || rex_movil_lib::renpy::juntar_cache(web).is_err() {
-                let r = rex_movil_lib::renpy::preparar(web, &motor, |_, _| {}).unwrap();
+                let r = rex_movil_lib::renpy::preparar(web, &motor, |_, _, _| {}).unwrap();
                 println!("preparado: {r:?}");
             }
             Abierto::con_modulo(&j, m.into())

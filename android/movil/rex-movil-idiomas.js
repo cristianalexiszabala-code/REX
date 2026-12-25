@@ -64,6 +64,11 @@ Mis juegos de PSP · {0}|My PSP games · {0}|Meus jogos de PSP · {0}|Mes jeux P
 Aún no hay juegos en el teléfono.|No games on the phone yet.|Ainda não há jogos no celular.|Pas encore de jeux sur le téléphone.|Noch keine Spiele auf dem Handy.|Ancora nessun gioco sul telefono.|スマホにはまだゲームがありません。|휴대폰에 아직 게임이 없습니다.|手机上还没有游戏。
 Tu PC|Your PC|Seu PC|Votre PC|Dein PC|Il tuo PC|あなたの PC|내 PC|你的电脑
 Pasa tus partidas del PC al celular y del celular al PC, y sigue donde ibas. También usas sus trucos y traducciones desde aquí.|Move your saves between PC and phone and carry on where you left off. You can also use its cheats and translations from here.|Passe seus saves entre o PC e o celular e continue de onde parou. Também dá para usar os truques e traduções daqui.|Transférez vos parties entre le PC et le téléphone et reprenez où vous en étiez. Ses triches et traductions sont aussi accessibles d'ici.|Übertrage Spielstände zwischen PC und Handy und mach da weiter, wo du warst. Auch Cheats und Übersetzungen nutzt du von hier.|Sposta i salvataggi tra PC e telefono e riprendi da dove eri. Da qui usi anche i suoi trucchi e le traduzioni.|PC とスマホの間でセーブを移し、続きから遊べます。チートや翻訳もここから使えます。|PC와 휴대폰 사이에 세이브를 옮겨 이어서 하세요. 치트와 번역도 여기서 쓸 수 있습니다.|在电脑和手机之间传输存档，继续之前的进度。也可以在这里使用作弊和翻译。
+🔌 Desconectar del PC|🔌 Disconnect from PC|🔌 Desconectar do PC|🔌 Déconnecter du PC|🔌 Vom PC trennen|🔌 Scollega dal PC|🔌 PC から切断|🔌 PC 연결 끊기|🔌 断开电脑
+🔌 Desconectar|🔌 Disconnect|🔌 Desconectar|🔌 Déconnecter|🔌 Trennen|🔌 Scollega|🔌 切断|🔌 연결 끊기|🔌 断开
+🔗 Conectar otra vez|🔗 Connect again|🔗 Conectar de novo|🔗 Reconnecter|🔗 Wieder verbinden|🔗 Collega di nuovo|🔗 再接続|🔗 다시 연결|🔗 重新连接
+Conectar otro PC|Connect another PC|Conectar outro PC|Connecter un autre PC|Anderen PC verbinden|Collega un altro PC|別の PC に接続|다른 PC 연결|连接其他电脑
+Desconectado del PC|Disconnected from PC|Desconectado do PC|Déconnecté du PC|Vom PC getrennt|Scollegato dal PC|PC から切断しました|PC 연결이 끊어졌습니다|已断开电脑
 Conectar con mi PC|Connect to my PC|Conectar ao meu PC|Connecter à mon PC|Mit meinem PC verbinden|Connetti al mio PC|PC に接続|내 PC에 연결|连接我的电脑
 Qué necesito descargar|What I need to download|O que preciso baixar|Ce que je dois télécharger|Was ich herunterladen muss|Cosa devo scaricare|必要なダウンロード|다운로드할 것|我需要下载什么
 Tutorial: conectar con PC o Mac|Tutorial: connect to PC or Mac|Tutorial: conectar ao PC ou Mac|Tutoriel : connecter au PC ou au Mac|Anleitung: mit PC oder Mac verbinden|Tutorial: connetti a PC o Mac|チュートリアル：PC や Mac に接続|튜토리얼: PC 또는 Mac 연결|教程：连接电脑或 Mac
@@ -85,6 +90,7 @@ Comprobar|Check|Verificar|Vérifier|Prüfen|Controlla|確認|확인|检查
 ¿Qué necesito?|What do I need?|Do que preciso?|De quoi ai-je besoin ?|Was brauche ich?|Cosa mi serve?|何が必要？|무엇이 필요한가요?|我需要什么？
 Lo que necesitas descargar|What you need to download|O que você precisa baixar|Ce qu'il faut télécharger|Was du herunterladen musst|Cosa devi scaricare|必要なダウンロード|다운로드해야 할 것|你需要下载的内容
 Seguir jugando|Keep playing|Continuar jogando|Continuer à jouer|Weiterspielen|Continua a giocare|続きをプレイ|이어서 플레이|继续游玩
+Toca atrás otra vez para salir de REX|Press back again to leave REX|Toque em voltar de novo para sair do REX|Appuie encore sur retour pour quitter REX|Noch einmal Zurück drücken, um REX zu verlassen|Premi di nuovo indietro per uscire da REX|もう一度「戻る」を押すと REX を終了します|뒤로를 한 번 더 누르면 REX에서 나갑니다|再按一次返回即可退出 REX
 Aún no has jugado nada con REX.|You haven't played anything with REX yet.|Você ainda não jogou nada com o REX.|Vous n'avez encore rien joué avec REX.|Du hast mit REX noch nichts gespielt.|Non hai ancora giocato a nulla con REX.|REX でまだ何もプレイしていません。|아직 REX로 플레이한 게임이 없습니다.|你还没有用 REX 玩过游戏。
 Trucos en vivo|Live cheats|Truques ao vivo|Triches en direct|Live-Cheats|Trucchi dal vivo|リアルタイムチート|실시간 치트|实时作弊
 Elige el juego abierto|Choose the open game|Escolha o jogo aberto|Choisissez le jeu ouvert|Wähle das geöffnete Spiel|Scegli il gioco aperto|開いているゲームを選択|열린 게임 선택|选择已打开的游戏
