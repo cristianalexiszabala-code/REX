@@ -34,7 +34,7 @@ regex = "1"
 rusqlite = { version = "0.32", features = ["bundled"] }
 tokio = { version = "1", features = ["time", "macros", "net", "rt"] }
 # Más compresiones (zips hechos con 7-Zip/WinRAR en modo Deflate64, LZMA, BZip2 o Zstd).
-zip = { version = "2", default-features = false, features = ["deflate", "deflate64", "lzma", "bzip2", "zstd"] }
+zip = { version = "2", default-features = false, features = ["deflate", "deflate64", "lzma", "bzip2", "zstd", "aes-crypto"] }
 # Nombres en Shift-JIS/GBK dentro de zips japoneses o chinos (RPG Maker 2000/2003).
 encoding_rs = "0.8"
 # Ren'Py: índice de los .rpa (pickle + zlib) y tamaño de imágenes sin abrirlas enteras.
@@ -47,7 +47,7 @@ lz-str = "0.2"
 # PlayStation 1 dentro de REX (carga el núcleo libretro).
 rex-ps1 = { path = "../ps1" }
 # Juegos descargados en .7z (Apache-2.0).
-sevenz-rust2 = { version = "0.30", default-features = false, features = ["bzip2", "deflate", "ppmd"] }
+sevenz-rust2 = { version = "0.30", default-features = false, features = ["bzip2", "deflate", "ppmd", "aes256"] }
 # Juegos en .rar (BSD-2-Clause, portado de libarchive; sin código de UnRAR). Copia con lectura de los que tienen clave.
 rar-reader = { path = "../rar-reader" }
 base64 = "0.22"
@@ -99,5 +99,5 @@ opt-level = 3
 opt-level = 3
 
 [dev-dependencies]
-sevenz-rust2 = { version = "0.30", default-features = false, features = ["compress", "util"] }
+sevenz-rust2 = { version = "0.30", default-features = false, features = ["compress", "util", "aes256"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

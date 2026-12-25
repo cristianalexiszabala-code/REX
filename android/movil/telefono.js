@@ -188,17 +188,22 @@
     if (!ruta) return;
     importar(typeof ruta === "string" ? ruta : ruta.path);
   };
-  async function importar(ruta, unity = false) {
+  async function importar(ruta, unity = false, clave) {
     const m = $("#impMsg"); m.className = "msg"; m.textContent = unity ? "Preparando el juego en Descargas/REX… (los grandes tardan varios minutos)" : "Descomprimiendo… (los archivos de Windows que no sirven aquí se saltan)";
     $("#btnImportar").disabled = true;
     try {
-      const j = await inv("juego_importar", { ruta, unity });
+      const j = await inv("juego_importar", { ruta, unity, clave });
       m.className = "msg ok"; m.textContent = `✓ «${j.nombre}» listo (${mb(j.bytes)})`;
       cargar();
       if (unity) guiaUnity(j);
     } catch (e) {
       if (String(e) === "ES_UNITY") { m.textContent = ""; return ofrecerUnity(ruta); }
-      if (String(e) === "ES_PLAY" && R.abrirPlay) { m.textContent = ""; return R.abrirPlay(ruta); }
+      if (String(e) === "ES_PLAY" && R.abrirPlay) { m.textContent = ""; return R.abrirPlay(ruta, clave); }
+      if (String(e) === "clave:pide" || String(e) === "clave:mala") {
+        m.textContent = "";
+        const otra = await pedirClave(String(e) === "clave:mala");
+        return otra === null ? undefined : await importar(ruta, unity, otra);
+      }
       m.className = "msg mal"; m.textContent = String(e);
     }
     finally { $("#btnImportar").disabled = false; $("#impProg").hidden = true; }
