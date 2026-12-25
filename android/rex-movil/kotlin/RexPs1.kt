@@ -142,6 +142,8 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         raiz.addOnLayoutChangeListener { _, l, t, r, a, ol, ot, or, oa -> if (r - l != or - ol || a - t != oa - ot) ui.post { encajar() } }
         setContentView(raiz)
         rehacerTeclas()
+        // Un mando que se apaga con un botón apretado no avisa que lo soltó.
+        (getSystemService(Context.INPUT_SERVICE) as android.hardware.input.InputManager).registerInputDeviceListener(cambioMando, ui)
         if (pref.getBoolean("contador", false)) ponerContador(true)
         esconderBarras()
         abriendo = LinearLayout(this).apply {
@@ -156,6 +158,12 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     /** El nombre del juego hasta que sale su primera imagen. */
     @Volatile private var abriendo: View? = null
     private fun yaAbrio() { abriendo?.let { raiz.removeView(it) }; abriendo = null }
+
+    private val cambioMando = object : android.hardware.input.InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(id: Int) = soltar()
+        override fun onInputDeviceRemoved(id: Int) = soltar()
+        override fun onInputDeviceChanged(id: Int) {}
+    }
 
     @Suppress("DEPRECATION")
     private fun esconderBarras() {
@@ -479,6 +487,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     override fun onDestroy() {
         vivo = false
         contador?.parar()
+        if (this::raiz.isInitialized) (getSystemService(Context.INPUT_SERVICE) as android.hardware.input.InputManager).unregisterInputDeviceListener(cambioMando)
         @Suppress("DEPRECATION") (getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).abandonAudioFocus(oido)
         try { hilo?.join(4000) } catch (_: InterruptedException) {}
         super.onDestroy()
@@ -511,16 +520,20 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     /** Botón de la consola que espera su tecla nueva. */
     private var esperando = 0
 
+    private fun elegirTecla(cual: Int) {
+        // Si ese botón ya hacía otra cosa, las dos se intercambian: ninguna queda sin tecla.
+        val otra = teclas[cual]; val mia = teclas.entries.firstOrNull { it.value == esperando }?.key
+        val c = cambiadas().put(esperando.toString(), cual)
+        if (otra != null && otra != esperando && mia != null) c.put(otra.toString(), mia)
+        pref.edit().putString("mapa_$consola", c.toString()).apply(); rehacerTeclas()
+        esperando = 0; ver("mando")
+    }
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         if (esperando != 0 && menu != null) {
             if (e.action == KeyEvent.ACTION_UP) return true
             if (e.keyCode != KeyEvent.KEYCODE_BACK) {
                 if (!KeyEvent.isGamepadButton(e.keyCode) && !e.isFromSource(InputDevice.SOURCE_GAMEPAD)) return super.dispatchKeyEvent(e)
-                // Si ese botón ya hacía otra cosa, las dos se intercambian: ninguna queda sin tecla.
-                val otra = teclas[e.keyCode]; val mia = teclas.entries.firstOrNull { it.value == esperando }?.key
-                val c = cambiadas().put(esperando.toString(), e.keyCode)
-                if (otra != null && otra != esperando && mia != null) c.put(otra.toString(), mia)
-                pref.edit().putString("mapa_$consola", c.toString()).apply(); rehacerTeclas()
+                elegirTecla(e.keyCode); return true
             }
             esperando = 0; ver("mando"); return true
         }
@@ -541,13 +554,15 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         return true
     }
     override fun onGenericMotionEvent(e: MotionEvent): Boolean {
-        if (menu != null || !e.isFromSource(InputDevice.SOURCE_JOYSTICK)) return super.onGenericMotionEvent(e)
         fun v(a: Int) = e.getAxisValue(a)
+        val gL = maxOf(v(MotionEvent.AXIS_LTRIGGER), v(MotionEvent.AXIS_BRAKE)); val gR = maxOf(v(MotionEvent.AXIS_RTRIGGER), v(MotionEvent.AXIS_GAS))
+        if (menu != null && esperando != 0 && e.isFromSource(InputDevice.SOURCE_JOYSTICK) && maxOf(gL, gR) > 0.6f) { elegirTecla(if (gL > gR) KeyEvent.KEYCODE_BUTTON_L2 else KeyEvent.KEYCODE_BUTTON_R2); return true }
+        if (menu != null || !e.isFromSource(InputDevice.SOURCE_JOYSTICK)) return super.onGenericMotionEvent(e)
         val con = conPalancas
         val hx = v(MotionEvent.AXIS_HAT_X) + if (con) 0f else v(MotionEvent.AXIS_X)
         val hy = v(MotionEvent.AXIS_HAT_Y) + if (con) 0f else v(MotionEvent.AXIS_Y)
         val cruz = (if (hx < -0.4f) IZQ else 0) or (if (hx > 0.4f) DER else 0) or (if (hy < -0.4f) ARRIBA else 0) or (if (hy > 0.4f) ABAJO else 0) or
-            (if (maxOf(v(MotionEvent.AXIS_LTRIGGER), v(MotionEvent.AXIS_BRAKE)) > 0.4f) L2 else 0) or (if (maxOf(v(MotionEvent.AXIS_RTRIGGER), v(MotionEvent.AXIS_GAS)) > 0.4f) R2 else 0)
+            (if (gL > 0.4f) teclas[KeyEvent.KEYCODE_BUTTON_L2] ?: L2 else 0) or (if (gR > 0.4f) teclas[KeyEvent.KEYCODE_BUTTON_R2] ?: R2 else 0)
         val suyo = esDos(e.deviceId); val p = if (suyo) palos2 else palos
         if (suyo) cruz2 = cruz else cruzMando = cruz
         if (con) listOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ).forEachIndexed { i, a -> p[i] = (v(a) * 32767).toInt().coerceIn(-32768, 32767) }
@@ -555,7 +570,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         return true
     }
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
-        if (e.actionMasked == MotionEvent.ACTION_DOWN && mando.visibility != View.VISIBLE) { mando.visibility = View.VISIBLE; return true }
+        if (e.actionMasked == MotionEvent.ACTION_DOWN && mando.visibility != View.VISIBLE) { mando.visibility = View.VISIBLE; if (menu == null && espera == null && letrero == null) return true }
         return super.dispatchTouchEvent(e)
     }
 
@@ -605,7 +620,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         menu = fondo
         ver(hoja)
     }
-    override fun cerrarMenu() { menu?.let { raiz.removeView(it) }; menu = null; pausa = parado(); esconderBarras(); recordar() }
+    override fun cerrarMenu() { esperando = 0; menu?.let { raiz.removeView(it) }; menu = null; pausa = parado(); esconderBarras(); recordar() }
     /** A media búsqueda, un letrero encima del juego lleva directo al paso siguiente. */
     private var letrero: View? = null
     private fun recordar() {
@@ -687,7 +702,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         if (cual == METER) try {
             // Una tarjeta pesa 128 KB: nada más grande de 1 MB lo es.
             contentResolver.openInputStream(uri)!!.use { i -> val b = ByteArray(1 shl 20); var n = 0; while (n < b.size) { val k = i.read(b, n, b.size - n); if (k < 0) break; n += k }; tmp.writeBytes(b.copyOf(n)) }
-            orden("tarjeta_meter", JSONObject().put("ruta", tmp.path)) { avisar("✓ Partida puesta. La anterior quedó en las copias."); cerrarMenu() }
+            orden("tarjeta_meter", JSONObject().put("ruta", tmp.path)) { ceroEn = jugados; deCero = true; avisar("✓ Partida puesta. La anterior quedó en las copias."); cerrarMenu() }
         } catch (e: Exception) { avisar("No pude leer ese archivo") }
     }
 

@@ -71,6 +71,8 @@ impl Tarjeta {
         v.reverse();
         v
     }
+    /// Lo siguiente que se guarde deja copia aunque en esta sesión ya haya una.
+    pub fn copiar_otra(&mut self) { self.copiada = false }
     /// Guarda si el juego cambió la tarjeta. Una copia de la anterior por sesión. true = guardó.
     pub fn guardar(&mut self, de: &[u8]) -> Result<bool, String> {
         if de == self.ultima { return Ok(false) }
@@ -89,9 +91,9 @@ impl Tarjeta {
 }
 
 /// Las partidas de PSP son carpetas (PSP/SAVEDATA/<juego>). Cuando el juego guarda, queda una copia de esa carpeta.
-pub struct Carpetas { de: PathBuf, copias: PathBuf, hasta: SystemTime }
+pub struct Carpetas { de: PathBuf, copias: PathBuf, hasta: SystemTime, sesion: std::collections::HashMap<PathBuf, (u32, PathBuf, SystemTime)> }
 impl Carpetas {
-    pub fn nueva(de: PathBuf, copias: PathBuf) -> Self { let mut c = Carpetas { de, copias, hasta: UNIX_EPOCH }; c.hasta = c.cambiadas().0; c }
+    pub fn nueva(de: PathBuf, copias: PathBuf) -> Self { let mut c = Carpetas { de, copias, hasta: UNIX_EPOCH, sesion: Default::default() }; c.hasta = c.cambiadas().0; c }
     /// Lo último que se escribió y las carpetas que cambiaron desde la vez pasada.
     fn cambiadas(&self) -> (SystemTime, Vec<PathBuf>) {
         let (mut fin, mut v) = (self.hasta, vec![]);
@@ -112,6 +114,11 @@ impl Carpetas {
             for f in std::fs::read_dir(&d).into_iter().flatten().flatten().filter(|f| f.path().is_file()) {
                 std::fs::copy(f.path(), a.join(f.file_name())).map_err(|e| format!("No pude hacer la copia: {e}"))?;
             }
+            // Un juego que guarda solo gastaría todas las copias: queda siempre la primera de la sesión y, después, una cada 10 minutos.
+            let (n, antes, cuando) = self.sesion.remove(&dir).unwrap_or((0, a.clone(), fin));
+            let pronto = n > 1 && fin.duration_since(cuando).is_ok_and(|t| t.as_secs() < 600);
+            if pronto && antes != a { let _ = std::fs::remove_dir_all(&antes); }
+            self.sesion.insert(dir.clone(), (n + 1, a, if pronto { cuando } else { fin }));
             let mut l: Vec<_> = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()).collect();
             l.sort();
             for viejo in l.iter().rev().skip(COPIAS) { let _ = std::fs::remove_dir_all(viejo); }
@@ -185,5 +192,18 @@ mod pruebas {
         assert!(a.len() < b.len() / 4);
         assert_eq!(soltar(&a).unwrap().unwrap(), b);
         assert!(soltar(&a[..a.len() / 2]).unwrap().is_err() && soltar(&a[..10]).unwrap().is_err() && soltar(&b).is_none());
+    }
+
+    #[test]
+    fn traer_una_deja_copia_de_hoy() {
+        let d = std::env::temp_dir().join(format!("rex_traer_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let hacer = |n: u8| { let mut t = vec![0u8; 0x20000]; t[..2].copy_from_slice(b"MC"); t[9000] = n; t };
+        let mut t = Tarjeta::nueva(&d, "a");
+        for n in 1..=3 { t.guardar(&hacer(n)).unwrap(); }
+        t.copiar_otra();
+        t.guardar(&hacer(9)).unwrap();
+        assert_eq!(std::fs::read(&t.lista()[0]).unwrap()[9000], 3);
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

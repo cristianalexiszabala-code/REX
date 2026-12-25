@@ -4,7 +4,7 @@
 use crate::play::{aparte, fd, orden};
 use rex_ps1::guardadas::{self as g, Tipo, Zona};
 use rex_ps1::partidas;
-use rex_ps1::vivo::{a_crudo, buscar_ficha, Buscador, Pide, Ram, DECIMAL};
+use rex_ps1::vivo::{a_crudo, buscar_ficha, con_siete, Buscador, Pide, Ram, DECIMAL, SIETE};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
@@ -458,6 +458,11 @@ pub struct Cambio {
 
 fn aplicar(b: &mut [u8], cambios: &[Cambio]) -> R<()> {
     for c in cambios {
+        if c.tipo == SIETE {
+            let x = b.get_mut(c.d as usize).ok_or("Ese sitio está fuera de la partida")?;
+            *x = con_siete(c.valor, *x)?;
+            continue;
+        }
         if !matches!(c.tipo, 1 | 2 | 4 | DECIMAL) {
             return Err("Tamaño desconocido".into());
         }

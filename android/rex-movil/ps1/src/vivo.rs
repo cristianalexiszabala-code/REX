@@ -110,7 +110,7 @@ const TROZO: u32 = 1 << 20;
 const TOPE: usize = 3_000_000;
 const MUCHOS: &str = "Ese número está en demasiados sitios. Vuelve al juego, haz que cambie y busca el nuevo";
 
-fn trozos(z: &[(u32, u32)], junta: u32) -> impl Iterator<Item = (u32, u32)> + '_ {
+pub(crate) fn trozos(z: &[(u32, u32)], junta: u32) -> impl Iterator<Item = (u32, u32)> + '_ {
     z.iter().flat_map(move |&(i, n)| (0..n.div_ceil(TROZO)).map(move |k| (i + k * TROZO, (n - k * TROZO).min(TROZO + junta))))
 }
 
@@ -243,17 +243,31 @@ fn mirar(b: &[u8], d0: u32, g: bool, tipo: u8, v: f64, r: &mut Vec<Sitio>) {
     }
 }
 
+/// Un byte donde el número usa solo 7 bits: el otro guarda otra cosa (en PES, las posiciones del jugador) y se respeta.
+pub const SIETE: u8 = 7;
+pub fn con_siete(valor: f64, viejo: u8) -> R<u8> {
+    if !(0.0..=127.0).contains(&valor) { return Err("Ese número es muy grande: el máximo es 127".into()) }
+    Ok(valor as u8 | viejo & 0x80)
+}
+
 /// Una ficha (las estadísticas de un jugador): valores seguidos en el mismo orden en que se ven en pantalla.
 /// Devuelve (dirección del primero, separación entre valores, tipo).
 pub fn buscar_ficha(p: &mut dyn Puerta, valores: &[u32], max: usize) -> R<Vec<(u32, u32, u8)>> {
-    let mut r = vec![];
+    let (mut r, mut casi) = (vec![], vec![]);
     if valores.len() < 3 { return Ok(r) }
     let (zonas, g) = (p.zonas()?, p.grande());
     let junta = 4 * valores.len() as u32;
     let posibles: Vec<(usize, Vec<u8>)> = [1u8, 2, 4].into_iter().filter(|t| valores.iter().all(|v| *t == 4 || *v < 1 << (8 * t)))
         .map(|t| (t as usize, valores.iter().flat_map(|v| bytes(*v, t, g)).collect())).collect();
+    // Con menos de 4 números saldrían muchas fichas falsas.
+    let siete: Option<Vec<u8>> = (valores.len() > 3 && valores.iter().all(|v| (1..128).contains(v))).then(|| valores.iter().map(|v| *v as u8).collect());
     for (d0, m) in trozos(&zonas, junta) {
         let b = p.leer(d0, m)?;
+        if let Some(s) = siete.as_ref().filter(|_| casi.len() < max) {
+            for (o, w) in b.windows(s.len()).take(TROZO as usize).enumerate() {
+                if w[0] & 0x7F == s[0] && w != &s[..] && w.iter().zip(s).all(|(x, y)| x & 0x7F == *y) { casi.push((d0 + o as u32, 1, SIETE)) }
+            }
+        }
         for (t, busca) in &posibles {
             for o in (0..b.len().min(TROZO as usize)).step_by(*t) {
                 if b[o..].starts_with(busca) {
@@ -263,6 +277,8 @@ pub fn buscar_ficha(p: &mut dyn Puerta, valores: &[u32], max: usize) -> R<Vec<(u
             }
         }
     }
+    r.extend(casi);
+    r.truncate(max);
     Ok(r)
 }
 
@@ -345,7 +361,10 @@ pub fn aplicar(c: Consola, p: &mut dyn Puerta, x: &Codigo) -> R<()> {
 /// Las órdenes del menú de trucos que son iguales en todas las consolas. None = no es de aquí.
 pub fn orden(p: &mut dyn Puerta, b: &mut Buscador, antes: &mut Vec<(u32, Vec<u8>)>, c: Consola, que: &str, v: &Value) -> Option<R<Value>> {
     let n = |k: &str| v[k].as_u64().unwrap_or(0) as u32;
-    let (t, valor) = (n("ancho") as u8, v["valor"].as_f64().unwrap_or(0.0));
+    let (mut t, mut valor) = (n("ancho") as u8, v["valor"].as_f64().unwrap_or(0.0));
+    if t == SIETE && matches!(que, "poner" | "codigo") {
+        match p.leer(n("d"), 1).and_then(|b| con_siete(valor, *b.first().ok_or("No pude leer ese sitio")?)) { Ok(x) => (t, valor) = (1, x as f64), Err(e) => return Some(Err(e)) }
+    }
     if !matches!(t, 0 | 1 | 2 | 4 | DECIMAL) { return Some(Err("Tamaño desconocido".into())) }
     let mut f = || -> R<Value> { Ok(match que {
         "buscar" => {
@@ -359,6 +378,8 @@ pub fn orden(p: &mut dyn Puerta, b: &mut Buscador, antes: &mut Vec<(u32, Vec<u8>
             if vs.len() < 3 { return Err("Escribe al menos 3 números seguidos de la ficha".into()) }
             json!(buscar_ficha(p, &vs, 12)?)
         }
+        "pes_buscar" => crate::pes::pes_buscar(p, v["nombre"].as_str().unwrap_or(""))?,
+        "pes_cambiar" => crate::pes::pes_cambiar(p, v)?,
         "poner" => {
             if t == 0 { return Err("Tamaño desconocido".into()) }
             let (d, nuevo) = (n("d"), bytes(a_crudo(valor, t)?, t, p.grande()));
@@ -489,6 +510,14 @@ mod pruebas {
         assert_eq!(b.buscar(&mut p, 0, Pide::Igual(500.0)), Ok(1));
         assert_eq!(b.ver(&mut p, 1).unwrap(), vec![(0x1040, 500.0, 4)]);
         assert_eq!(buscar_ficha(&mut p, &[78, 82, 65, 90], 9).unwrap(), vec![(0x1000 + ficha as u32, 1, 1), (0x1000 + 4000, 2, 2)]);
+        // PES: el bit alto de cada habilidad guarda una posición. Se encuentra y no se borra.
+        p.0[9000..9004].copy_from_slice(&[71, 72 | 0x80, 73, 74 | 0x80]);
+        assert_eq!(buscar_ficha(&mut p, &[71, 72, 73, 74], 9).unwrap(), vec![(0x1000 + 9000, 1, SIETE)]);
+        orden(&mut p, &mut b, &mut vec![], Consola::Ps3, "poner", &json!({ "d": 0x1000 + 9001, "ancho": SIETE, "valor": 99 })).unwrap().unwrap();
+        assert_eq!(p.0[9001], 99 | 0x80);
+        let c = orden(&mut p, &mut b, &mut vec![], Consola::Psp, "codigo", &json!({ "d": 0x1000 + 9003, "ancho": SIETE, "valor": 99 }));
+        assert!(c.unwrap().unwrap()["codigo"].as_str().unwrap().to_uppercase().ends_with("E3"));
+        assert!(orden(&mut p, &mut b, &mut vec![], Consola::Ps3, "poner", &json!({ "d": 0x1000 + 9001, "ancho": SIETE, "valor": 200 })).unwrap().is_err());
         let mut antes = vec![];
         orden(&mut p, &mut b, &mut antes, Consola::Ps3, "poner", &json!({ "d": 0x1040, "ancho": 4, "valor": 999 })).unwrap().unwrap();
         assert_eq!((&p.0[64..68], antes), (&999u32.to_be_bytes()[..], vec![(0x1040, 500u32.to_be_bytes().to_vec())]));

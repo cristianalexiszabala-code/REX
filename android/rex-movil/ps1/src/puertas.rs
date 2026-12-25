@@ -212,7 +212,9 @@ fn abrir_ws(puerto: u16) -> std::io::Result<TcpStream> { saludar(puerto, ESPERA)
 fn saludar(puerto: u16, espera: Duration) -> std::io::Result<TcpStream> {
     let mut s = conectar(puerto)?;
     s.set_read_timeout(Some(espera))?;
-    write!(s, "GET /debugger HTTP/1.1\r\nHost: 127.0.0.1:{puerto}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: UkVYIGVuIGVsIGNlbA==\r\nSec-WebSocket-Protocol: debugger.ppsspp.org\r\n\r\n")?;
+    // De una vez: en pedacitos, el otro lado puede contestar antes de leerlo todo.
+    let pide = format!("GET /debugger HTTP/1.1\r\nHost: 127.0.0.1:{puerto}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: UkVYIGVuIGVsIGNlbA==\r\nSec-WebSocket-Protocol: debugger.ppsspp.org\r\n\r\n");
+    s.write_all(pide.as_bytes())?;
     let mut c = vec![];
     let mut x = [0];
     while !c.ends_with(b"\r\n\r\n") && c.len() < 4096 { s.read_exact(&mut x)?; c.push(x[0]) }
