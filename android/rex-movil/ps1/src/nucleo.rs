@@ -247,6 +247,7 @@ pub struct Partida {
     /// En PSP y PS2 los códigos son de otro tipo (CWCheat y PNACH).
     activos_otros: Vec<vivo::Codigo>,
     cuadros: std::cell::Cell<u32>,
+    saltar: bool,
     sono: std::cell::Cell<bool>,
     escribe: std::cell::Cell<Option<std::thread::JoinHandle<Result<(), String>>>>,
     vueltas: std::cell::Cell<u32>,
@@ -263,6 +264,8 @@ static HORA: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0)
 static DORMIDO: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 /// Devuelve cuánto se esperó desde la vez anterior.
 pub fn poner_hora(ns: i64) -> i64 { HORA.store(ns, std::sync::atomic::Ordering::Relaxed); DORMIDO.swap(0, std::sync::atomic::Ordering::Relaxed) }
+/// Sin hora = cámara rápida: no hay que esperar a la pantalla.
+pub fn sin_hora() -> bool { HORA.load(std::sync::atomic::Ordering::Relaxed) == 0 }
 /// Se llama justo antes de mostrar: Android saca el sonido en bloques de 20 ms, y si la imagen lo sigue, salen
 /// dos cuadros en el mismo refresco y uno no se ve.
 pub fn esperar_hora() {
@@ -278,13 +281,46 @@ pub fn esperar_hora() {
     }
 }
 
+/// La máquina de Play! (CPS2VM), para poder hablarle desde REX.
+pub static MAQUINA: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// Desde cuándo está Play! haciendo el cuadro (ns, 0 = no está).
+static DENTRO: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+/// Cuántas veces hubo que pedirle que repitiera la imagen.
+pub static FORZADOS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static VIGILA: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+use std::sync::atomic::Ordering::Relaxed;
+fn ns() -> i64 { let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 }; unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut t); } t.tv_sec as i64 * 1_000_000_000 + t.tv_nsec as i64 }
+/// Mientras un juego de PS2 carga no toca la imagen, y Play! no vuelve hasta que la toca: REX quedaba sin sonido,
+/// sin menú y sin botones. Tras 40 ms se le pide que muestre otra vez la última.
+fn vigilar_ps2(lib: &Library) {
+    let (Ok(gs), Ok(flip)) = (unsafe { lib.get::<unsafe extern "C" fn(*mut c_void) -> *mut c_void>(b"_ZN6CPS2VM12GetGSHandlerEv\0") },
+        unsafe { lib.get::<unsafe extern "C" fn(*mut c_void, c_uint)>(b"_ZN10CGSHandler4FlipEj\0") }) else { return };
+    let (gs, flip) = (*gs, *flip);
+    let yo = VIGILA.fetch_add(1, Relaxed) + 1;
+    let h = std::thread::spawn(move || while VIGILA.load(Relaxed) == yo {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        let d = DENTRO.load(Relaxed);
+        if d == 0 || ns() - d < 40_000_000 || DENTRO.compare_exchange(d, ns(), Relaxed, Relaxed).is_err() { continue }
+        unsafe { let v = MAQUINA.load(Relaxed) as *mut c_void; if !v.is_null() { let g = gs(v); if !g.is_null() { FORZADOS.fetch_add(1, Relaxed); flip(g, 2) } } }
+    });
+    *VIGIA.lock().unwrap_or_else(|e| e.into_inner()) = Some(h);
+}
+static VIGIA: Mutex<Option<std::thread::JoinHandle<()>>> = Mutex::new(None);
+/// Antes de cerrar el juego: el vigilante no puede quedar hablándole a una máquina que ya no existe.
+fn no_vigilar() {
+    VIGILA.fetch_add(1, Relaxed);
+    if let Some(h) = VIGIA.lock().unwrap_or_else(|e| e.into_inner()).take() { let _ = h.join(); }
+    MAQUINA.store(0, Relaxed);
+}
+
 impl Partida {
     pub fn abrir(p: Pedido, lista: Vec<(String, File)>) -> Result<Self, String> {
         let dir = |s: &str| { let d = p.datos.join(s); let _ = std::fs::create_dir_all(&d); d };
         let cs = |p: &Path| CString::new(p.to_string_lossy().as_bytes()).unwrap_or_default();
         archivos::poner(lista);
+        archivos::a_la_memoria();
         let consola = Consola::de(if p.consola.is_empty() { "ps1" } else { &p.consola })?;
-        let ops = opciones::para_nucleo(consola, &p.calidad, &p.ajustes);
+        let ops = opciones::al_momento(opciones::para_nucleo(consola, &p.calidad, &p.ajustes), false);
         if consola == Consola::Psp { ajustes_psp(&p.datos) }
         *ESTADO.lock().unwrap_or_else(|e| e.into_inner()) = Some(Estado {
             formato: 0, sistema: cs(&dir("bios")), guardados: cs(&dir("nucleo")),
@@ -354,7 +390,8 @@ impl Partida {
             Consola::Ps2 => ["nucleo/Play Data Files/vfs/mc0", "nucleo/vfs/mc0"].into_iter().find(|d| p.datos.join(d).is_dir()).or(Some("nucleo/Play Data Files/vfs/mc0")),
             _ => None,
         }.map(|d| partidas::Carpetas::nueva(p.datos.join(d), p.datos.join("partidas/copias")));
-        let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), trucos: vec![], activos: vec![], activos_otros: vec![], cuadros: Default::default(), sono: Default::default(), escribe: Default::default(), vueltas: Default::default(), consola, _ruta: ruta };
+        if consola == Consola::Ps2 { vigilar_ps2(&lib) }
+        let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), trucos: vec![], activos: vec![], activos_otros: vec![], cuadros: Default::default(), saltar: false, sono: Default::default(), escribe: Default::default(), vueltas: Default::default(), consola, _ruta: ruta };
         if let Some(m) = yo.zona(0) { yo.tarjeta.cargar(m) }
         yo.trucos = std::fs::read(yo.ruta_trucos()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         yo.activar();
@@ -397,7 +434,9 @@ impl Partida {
         let avisar = con(|e| { e.botones = botones; e.palancas = palancas; e.ocupacion }).flatten();
         if let Some(a) = avisar { unsafe { a(true, lleno.min(100), lleno < 25) } }
         con_grafica(|g| g.revisar_ventana());
+        if self.consola == Consola::Ps2 { DENTRO.store(ns(), Relaxed) }
         unsafe { (self.correr)() }
+        DENTRO.store(0, Relaxed);
         if !self.activos_otros.is_empty() {
             if let Ok(mut r) = self.ram() {
                 // Un sitio que ya no existe (cambió el nivel) solo detiene su código.
@@ -449,7 +488,7 @@ impl Partida {
     pub fn aviso(&self) -> Option<String> { con(|e| e.aviso.take()).flatten() }
 
     pub fn cambiar_ajustes(&mut self, calidad: String, ajustes: HashMap<String, String>) {
-        let ops = opciones::para_nucleo(self.consola, &calidad, &ajustes);
+        let ops = opciones::al_momento(opciones::para_nucleo(self.consola, &calidad, &ajustes), self.saltar);
         (self.p.calidad, self.p.ajustes) = (calidad, ajustes);
         if let Some((w, h)) = imagen_ps2(&ops) { con(|e| e.imagen = Some((w, h))); con_grafica(|g| g.medir(w, h)); }
         // Se actualiza valor por valor: el núcleo puede conservar el puntero de los que no cambian.
@@ -458,6 +497,14 @@ impl Partida {
                 if let Ok(c) = CString::new(v) { e.opciones.insert(k, c); e.opciones_nuevas = true }
             }
         });
+    }
+    /// PSP: saltar cuadros «si hace falta». Quién lo necesita lo mide la pantalla, no PPSSPP.
+    pub fn saltar(&mut self, si: bool) {
+        if self.saltar != si { self.saltar = si; self.cambiar_ajustes(self.p.calidad.clone(), self.p.ajustes.clone()) }
+    }
+    pub fn por_dentro(&self) -> Result<serde_json::Value, String> {
+        let f = archivos::del_juego(&format!("{}{}", archivos::RAIZ, self.p.principal)).flatten().ok_or("No encuentro el archivo del juego")?;
+        crate::dentro::mirar(&f)
     }
     /// true = palancas (DualShock); false = mando normal de cruceta.
     pub fn palancas(&self, si: bool) {
@@ -614,6 +661,7 @@ impl Partida {
 
 impl Drop for Partida {
     fn drop(&mut self) {
+        no_vigilar();
         let _ = self.acabar();
         let _ = self.guardar_tarjeta();
         // Salir mientras PPSSPP todavía abre el juego lo tumba: se le deja acabar de abrirlo.

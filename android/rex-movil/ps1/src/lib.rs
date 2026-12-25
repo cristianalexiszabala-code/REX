@@ -3,6 +3,7 @@
 //! Este crate no depende de Tauri ni de Android: se prueba en cualquier Linux (examples/correr.rs).
 //! Firmado: CAZU
 pub mod archivos;
+pub mod dentro;
 #[cfg(any(target_os = "android", target_os = "linux"))]
 pub mod enganche;
 pub mod grafica;

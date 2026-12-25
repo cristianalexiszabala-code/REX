@@ -58,6 +58,17 @@ fn main() {
         let h = u32::from_le_bytes(j.ram().unwrap().leer(d, 4).unwrap().try_into().unwrap());
         println!("truco {h:x} · {}", if h == v { "bien" } else { "MAL" });
     }
+    // MARCHA=100: como en el celular, al paso del reloj (99 = un reloj 1 % más lento). Dice cuántas imágenes se ven.
+    if let Some(m) = std::env::var("MARCHA").ok().and_then(|x| x.parse::<f64>().ok()) {
+        for _ in 0..3 {
+            let (t, mut s, p) = (std::time::Instant::now(), 0, j.pintados());
+            while t.elapsed().as_secs() < 6 {
+                s += j.cuadro(0, [0; 4], 50).len() / 2;
+                std::thread::sleep(std::time::Duration::from_secs_f64(s as f64 / 441.0 / m).saturating_sub(t.elapsed()));
+            }
+            println!("marcha: velocidad {:.0} %, {:.1} FPS", s as f64 / 441.0 / t.elapsed().as_secs_f64(), (j.pintados() - p) as f64 / t.elapsed().as_secs_f64());
+        }
+    }
     // RAPIDO=1: el mismo rato con y sin cámara rápida, y otra vez al soltarla.
     if std::env::var("RAPIDO").is_ok() {
         for si in [false, true, false] {

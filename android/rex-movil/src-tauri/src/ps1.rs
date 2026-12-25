@@ -218,6 +218,13 @@ mod nativo {
     fn pintar(c: Cuadro) {
         let mut g = VENTANA.lock().unwrap_or_else(|e| e.into_inner());
         let Some(w) = g.as_mut() else { return };
+        // En cámara rápida, mostrar cada cuadro frena el juego a lo que refresca la pantalla.
+        static ULTIMA: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+        {
+            let mut u = ULTIMA.lock().unwrap_or_else(|e| e.into_inner());
+            if rex_ps1::nucleo::sin_hora() && u.is_some_and(|t| t.elapsed().as_millis() < 15) { return }
+            *u = Some(std::time::Instant::now());
+        }
         let f = if c.formato == 1 { 2 } else { 4 }; // RGBX_8888 o RGB_565
         unsafe {
             if w.geo != (c.ancho, c.alto, f) {
@@ -299,6 +306,10 @@ mod nativo {
     #[no_mangle]
     pub extern "system" fn Java_com_cazu_rex_movil_Ps1Nativo_hora(_: JNIEnv, _: JClass, ns: jni::sys::jlong) -> jni::sys::jlong { rex_ps1::nucleo::poner_hora(ns) }
 
+    /// PS2: cuántas veces hubo que sacarlo de una carga larga.
+    #[no_mangle]
+    pub extern "system" fn Java_com_cazu_rex_movil_Ps1Nativo_forzados(_: JNIEnv, _: JClass) -> jint { rex_ps1::nucleo::FORZADOS.load(std::sync::atomic::Ordering::Relaxed) as jint }
+
     #[no_mangle]
     pub extern "system" fn Java_com_cazu_rex_movil_Ps1Nativo_segundo(_: JNIEnv, _: JClass, botones: jint, lx: jint, ly: jint, rx: jint, ry: jint) {
         Partida::segundo(botones as u16, [lx as i16, ly as i16, rx as i16, ry as i16]);
@@ -335,6 +346,8 @@ mod nativo {
             "tarjeta_sacar" => { p.guardar_tarjeta()?; std::fs::write(v["ruta"].as_str().unwrap_or(""), p.tarjeta().unwrap_or_default()).map_err(|e| e.to_string())?; bien }
             "tarjeta_meter" => { let d = std::fs::read(v["ruta"].as_str().unwrap_or("")).map_err(|e| e.to_string())?; p.meter_tarjeta(&d)?; bien }
             "pintados" => Ok(json!({ "n": p.pintados() })),
+            "saltar" => { p.saltar(v["si"] == true); bien }
+            "por_dentro" => p.por_dentro(),
             "rapidas" => Ok(json!((0..6).map(|i| p.hay_rapida(i)).collect::<Vec<_>>())),
             "guardar" => { p.guardar_rapida(n("n"))?; bien }
             "guardar_aparte" => { p.guardar_aparte(n("n"))?; bien }

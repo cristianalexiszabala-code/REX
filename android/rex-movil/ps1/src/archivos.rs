@@ -17,6 +17,33 @@ pub fn poner(lista: Vec<(String, File)>) {
     *JUEGO.lock().unwrap_or_else(|e| e.into_inner()) = lista.into_iter().map(|(n, f)| (n.to_lowercase(), Arc::new(f))).collect();
 }
 
+/// Pasa el juego a la memoria que sobra, de fondo, para que no haya tirones al leerlo. Es la memoria de archivos
+/// de Android: si otra cosa la necesita, la recupera sola. Nunca usa más de un tercio de la que está libre.
+pub fn a_la_memoria() {
+    let libre = std::fs::read_to_string("/proc/meminfo").ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("MemAvailable:")?.split_whitespace().next()?.parse::<u64>().ok())).unwrap_or(0) << 10;
+    let archivos: Vec<_> = JUEGO.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|x| Arc::downgrade(&x.1)).collect();
+    let _ = std::thread::Builder::new().name("rex-memoria".into()).spawn(move || cargar(&archivos, libre / 3, std::time::Duration::from_secs(5)));
+}
+fn cargar(archivos: &[std::sync::Weak<File>], cupo: u64, espera: std::time::Duration) -> u64 {
+    // Hereda la prioridad del juego y le quitaría procesador.
+    unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 10); }
+    // Primero que arranque el juego: al principio también lee mucho.
+    std::thread::sleep(espera);
+    let (mut buf, mut van) = (vec![0u8; 1 << 20], 0u64);
+    for a in archivos {
+        let mut en = 0;
+        // Si el juego se cerró, el archivo ya no existe y se deja de leer.
+        while let Some(f) = a.upgrade() {
+            if van + buf.len() as u64 > cupo { return van }
+            let Ok(n @ 1..) = f.read_at(&mut buf, en) else { break };
+            en += n as u64;
+            van += n as u64;
+            std::thread::sleep(std::time::Duration::from_millis(4));
+        }
+    }
+    van
+}
+
 pub(crate) fn del_juego(ruta: &str) -> Option<Option<Arc<File>>> {
     let r = ruta.strip_prefix(RAIZ)?;
     // Hay .cue con rutas de Windows («C:\juegos\x.bin») o con otras mayúsculas.
@@ -225,6 +252,17 @@ pub static VFS: Vfs = Vfs { get_path, open, close, size, tell, seek, read, write
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    #[test]
+    fn carga_en_memoria_con_tope_y_para_al_cerrar() {
+        let r = std::env::temp_dir().join(format!("rex_memoria_{}", std::process::id()));
+        std::fs::write(&r, vec![1u8; 3 << 20]).unwrap();
+        let f = Arc::new(File::open(&r).unwrap());
+        let (d, ya) = ([Arc::downgrade(&f)], std::time::Duration::ZERO);
+        assert_eq!((cargar(&d, 9 << 20, ya), cargar(&d, 2 << 20, ya)), (3 << 20, 2 << 20));
+        drop(f);
+        assert_eq!(cargar(&d, 9 << 20, ya), 0);
+        let _ = std::fs::remove_file(&r);
+    }
     use std::io::Write;
 
     #[test]

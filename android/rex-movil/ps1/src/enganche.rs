@@ -76,6 +76,7 @@ struct Escala { recargar: Recargar, poner: PonerEscala, es: (u32, u32), dentro: 
 static ESCALA: std::sync::Mutex<Option<Escala>> = std::sync::Mutex::new(None);
 pub fn escala(recargar: Recargar, poner: PonerEscala, es: (u32, u32)) { *ESCALA.lock().unwrap_or_else(|e| e.into_inner()) = Some(Escala { recargar, poner, es, dentro: false }); }
 unsafe extern "C" fn recargar(yo: *mut c_void) {
+    crate::nucleo::MAQUINA.store(yo as usize, std::sync::atomic::Ordering::SeqCst);
     let pedir = |f: &dyn Fn(&mut Escala)| { let mut g = ESCALA.lock().unwrap_or_else(|e| e.into_inner()); g.as_mut().map(|e| { let x = (e.recargar, e.poner, e.es, e.dentro); f(e); x }) };
     let Some((r, p, es, dentro)) = pedir(&|e| e.dentro = true) else { return };
     unsafe {
