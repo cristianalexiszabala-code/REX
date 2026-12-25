@@ -3122,6 +3122,7 @@ name = "rex-movil"
 version = "0.45.0"
 dependencies = [
  "base64 0.22.1",
+ "brotli-decompressor",
  "encoding_rs",
  "flate2",
  "if-addrs",

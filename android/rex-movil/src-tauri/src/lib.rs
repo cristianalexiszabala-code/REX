@@ -32,7 +32,7 @@ mod rar;
 pub mod renpy;
 pub mod rgss;
 mod traduccion;
-mod unity;
+pub mod unity;
 pub mod trucos;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -88,7 +88,9 @@ pub fn run() {
             juegos::juego_abrir,
             juegos::juego_cerrar,
             juegos::juego_guardar,
-            unity::unity_telefono,
+            unity::unity_veredicto,
+            unity::unity_permiso,
+            unity::unity_abrir,
             ps1::ps1_estado,
             ps1::ps1_opciones,
             ps1::ps1_ajustes,

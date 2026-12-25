@@ -146,3 +146,7 @@ body[data-fondo] .pie .b:not(.primario) { background: #221a30; }
   #conectar .tarjeta { gap: 8px; padding-top: 12px; padding-bottom: 12px; }
   body[data-fondo] #pin { min-height: 48px; font-size: 22px; }
 }
+/* WebView viejos (Android 11 sin actualizar) no conocen color-mix y el botón principal quedaba invisible. */
+@supports not (color: color-mix(in srgb, red, blue)) {
+  .b.primario, body[data-fondo] .b.primario { background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 8px 22px rgba(0,0,0,.35); }
+}

@@ -10,6 +10,9 @@ fn main() {
     let carpeta = a.next().expect("falta la carpeta");
     let motor = a.next().unwrap_or_else(|| "rpgmaker-mv".into());
     let j = JuegoLocal { id: "prueba".into(), nombre: "Prueba".into(), motor, carpeta: carpeta.clone(), web: carpeta, bytes: 0, agregado: 0, ..Default::default() };
+    if j.motor == "html" {
+        rex_movil_lib::unity::abrir_web(std::path::Path::new(&j.web)).unwrap();
+    }
     // Tercer argumento opcional: carpeta del reproductor EasyRPG (juegos 2000/2003).
     // XP/VX/VX Ace: tercer argumento = carpeta de mkxp-z; cuarto (opcional) = RTP .mkxpz.
     let estado = match a.next() {

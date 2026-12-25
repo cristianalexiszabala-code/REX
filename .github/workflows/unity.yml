@@ -1,0 +1,67 @@
+# Unity en el celular: REX agrega un juego de prueba tocando sus botones y GameNative (de verdad) lo abre. Firmado: CAZU
+name: Unity en el celular (prueba)
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/unity.yml", "android/pruebas/unity/**", "android/rex-movil/src-tauri/src/unity.rs", "android/rex-movil/src-tauri/src/descargado.rs"]
+  workflow_dispatch: {}
+concurrency: { group: "unity-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.2.12479018" > /dev/null
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-linux-android }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: "android/rex-movil/src-tauri -> target" }
+      - uses: actions/setup-node@v4
+        with: { node-version: lts/*, cache: npm, cache-dependency-path: android/rex-movil/package-lock.json }
+      - uses: actions/cache@v4
+        with: { path: "~/.gradle/caches\n~/.gradle/wrapper", key: "gradle-ps1-${{ github.run_id }}", restore-keys: gradle-ps1- }
+      - name: Armar la app (x86_64, de prueba)
+        working-directory: android/rex-movil
+        run: |
+          npm ci
+          npx tauri android init --ci
+          pwsh -NoProfile -File preparar_android.ps1
+          for i in 1 2 3 4; do npx tauri android build --debug --apk --target x86_64 --ci && break; [ $i = 4 ] && exit 1; sleep $((i*60)); done
+          mkdir /tmp/r; cp "$(ls src-tauri/gen/android/app/build/outputs/apk/universal/debug/*.apk | head -1)" /tmp/r/rex.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: rex-x86_64, path: /tmp/r, retention-days: 3 }
+  jugar:
+    needs: app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { api: [30, 34] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: rex-x86_64, path: /tmp/j }
+      - run: |
+          pip install --break-system-packages websocket-client
+          curl -fsSL -o /tmp/j/gn.apk https://github.com/utkarshdalal/GameNative/releases/download/v1.4.2/gamenative-v1.4.2.apk
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: "${{ matrix.api }}"
+          target: google_apis
+          arch: x86_64
+          profile: pixel_4
+          cores: 4
+          ram-size: 4096M
+          disk-size: 12G
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -feature GLESDynamicVersion
+          script: android/pruebas/unity/probar.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "unity-capturas-${{ matrix.api }}", path: /tmp/c }
+      - if: always()
+        run: android/pruebas/hoja.sh /tmp/c 420x
