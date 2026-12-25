@@ -12,7 +12,7 @@ adb shell input tap $((31*D/160)) $((93*D/160)); sleep 6; foto 2_menu
 for i in 1 2 3 4 5 6; do ver > /tmp/c/menu.txt; grep -q 'sigue corriendo' /tmp/c/menu.txt && break; sleep 3; done
 cat /tmp/c/menu.txt
 adb logcat -d | grep -E "FATAL|AndroidRuntime|RexCapa" | tail -30
-grep -q 'sigue corriendo' /tmp/c/menu.txt || { echo "::error::La burbuja no entró al juego"; exit 1; }
+grep -q 'sigue corriendo' /tmp/c/menu.txt || { adb shell 'cat /proc/net/tcp /proc/net/tcp6' | grep ' 0A '; echo "::error::La burbuja no entró al juego"; exit 1; }
 foto 2_menu
 # Toca un botón por su texto.
 tocar() {

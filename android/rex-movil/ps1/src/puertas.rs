@@ -255,7 +255,8 @@ pub const PUERTO_PSP: u16 = 28013;
 
 /// PPSSPP elige solo el puerto si nadie se lo fijó: se busca entre los abiertos de este aparato.
 pub fn buscar_psp(sabido: u16) -> Option<u16> {
-    if let Some(p) = [PUERTO_PSP, sabido].into_iter().find(|p| *p != 0 && saludar(*p, Duration::from_secs(2)).is_ok()) { return Some(p) }
+    // Un celular cargado puede tardar en contestar; si el puerto está cerrado, falla al instante y no se espera nada.
+    if let Some(p) = [PUERTO_PSP, sabido].into_iter().find(|p| *p != 0 && saludar(*p, Duration::from_secs(6)).is_ok()) { return Some(p) }
     // Sin puerto fijo, el sistema le da uno de este tramo. Android tarda en cada intento (pasa por netd), así que
     // van varias partes a la vez, y un puerto de otra app que no contesta no frena a los demás.
     const PARTES: u32 = 16;
