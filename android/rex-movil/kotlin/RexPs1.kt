@@ -75,6 +75,8 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         const val ARRIBA = 1 shl 4; const val ABAJO = 1 shl 5; const val IZQ = 1 shl 6; const val DER = 1 shl 7
         const val CIRCULO = 1 shl 8; const val TRIANGULO = 1 shl 9; const val L1 = 1 shl 10; const val R1 = 1 shl 11
         const val RAPIDO = 1 shl 16
+        /** Lugar de paso para «Buscar lo mejor»: nunca los de la persona. */
+        const val PRUEBA = 6
         const val L2 = 1 shl 12; const val R2 = 1 shl 13; const val L3 = 1 shl 14; const val R3 = 1 shl 15
         private const val AUTO = 0       // partida rápida que se guarda sola al salir
         private const val SACAR = 1; private const val METER = 2
@@ -221,7 +223,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             val toques = tacto; val rapido = rapido || toques and RAPIDO != 0
             val lleno = if (rapido) 100 else (en.coerceIn(0, caben.toLong()) * 100 / caben).toInt()
             val t0 = System.nanoTime()
-            val s = Ps1Nativo.cuadro((if (n / 3 % 2 == 0) toques else toques and repite.inv()) and 0xFFFF or fisico or cruzMando, palos[0], palos[1], palos[2], palos[3], lleno) ?: ShortArray(0)
+            val s = Ps1Nativo.cuadro((if (n / 3 % 2 == 0) toques else toques and repite.inv()) and 0xFFFF or fisico or cruzMando or (if (rapido) RAPIDO else 0), palos[0], palos[1], palos[2], palos[3], lleno) ?: ShortArray(0)
             if (Build.VERSION.SDK_INT >= 31) pista2?.reportActualWorkDuration(maxOf(1, System.nanoTime() - t0))
             // El sonido marca el paso: escribir espera a que haya lugar. Sin sonido, marca el reloj.
             if (rapido) siguiente = System.nanoTime()
@@ -229,12 +231,13 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             else { siguiente += cuadroNs; val falta = siguiente - System.nanoTime(); if (falta > 0) Thread.sleep(falta / 1_000_000, (falta % 1_000_000).toInt()) }
             // La tarjeta de memoria se revisa cada 3 segundos: si el juego guardó, queda en el teléfono.
             muestras += s.size / 2
-            if (rapido) { muestras = 0; lentos = 0; desde = t0; nDesde = n }
+            if (rapido) { muestras = 0; lentos = 0; velocidad = 0; desde = t0; nDesde = n }
             if (t0 - desde >= 1_000_000_000L) {
                 // La velocidad de verdad la dice el sonido: cuánto juego hubo en este segundo.
-                val v = (muestras * 1e9 / (t0 - desde) / hz * 100).roundToInt(); muestras = 0
+                val v = (muestras * 1e9 / (t0 - desde) / hz * 100).roundToInt(); muestras = 0; velocidad = min(v, 100)
                 if (n > fps * 20 && v in 5..94) { peor = if (lentos == 0) v else min(peor, v); if (++lentos == 6) { lentos = -10; val x = peor; runOnUiThread { aliviar(x) } } } else if (lentos > 0) lentos = 0 else if (lentos < 0) lentos++
-                vistos = ((n - nDesde) * 1e9 / (t0 - desde)).roundToInt(); desde = t0; nDesde = n }
+                val p = JSONObject(Ps1Nativo.orden("pintados", "{}")).optLong("n")
+                vistos = ((p - pintados) * 1e9 / (t0 - desde)).roundToInt(); pintados = p; desde = t0; nDesde = n }
             // PSP y PS2 trabajan en varios hilos propios: ya en marcha, se les da prioridad de juego a los que más trabajan.
             if (n == 600) runOnUiThread { if (!isFinishing) trucos.adelantar() }
             if (n == 180 || n == 1800) pista2 = apurar(pista2, cuadroNs)
@@ -258,11 +261,48 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     /* «REX se ajusta solo»: si el juego va lento, baja un solo ajuste, lo dice y se puede deshacer. Nunca sube solo. */
     private val PASOS get() = when (consola) {
         "psp" -> listOf("internal_resolution" to listOf("1920x1088", "1440x816", "960x544", "480x272"), "texture_scaling_level" to listOf("3x", "2x", "disabled"),
-            "auto_frameskip" to listOf("disabled", "enabled"), "frameskip" to listOf("disabled", "1", "2"), "lower_resolution_for_effects" to listOf("disabled", "Safe", "Balanced"))
+            "auto_frameskip" to listOf("disabled", "enabled"), "frameskip" to listOf("disabled", "1", "2"), "lower_resolution_for_effects" to listOf("disabled", "Safe", "Balanced"), "depth_raster" to listOf("auto", "off"),
+            "locked_cpu_speed" to listOf("disabled", "222MHz"))
         "ps2" -> listOf("res_multi" to listOf("4x", "2x", "1x"))
         else -> listOf("neon_enhancement_enable" to listOf("enabled", "disabled"), "gpu_thread_rendering" to listOf("auto", "enabled"), "frameskip_type" to listOf("disabled", "auto", "auto_threshold"))
     }
     @Volatile private var roto = false
+    /** Corre el mismo momento con cada calidad, sin freno, y se queda con la más bonita que le sobre fuerza. */
+    private fun buscarMejor() {
+        cerrarMenu(); pausa = true
+        val t = letra("Buscando lo mejor para tu celular…", 16f, fuerte = true).apply { background = caja(FONDO, 14); setPadding(dp(18), dp(12), dp(18), dp(12)) }
+        raiz.addView(t, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(24) })
+        val nombres = listOf("bonito" to "✨ Bonito", "equilibrado" to "⚖️ Equilibrado", "ahorro" to "🪶 Celular flojo")
+        // Lo que no cambia la velocidad (idioma, pantalla…) se queda como lo tenía la persona.
+        val propios = JSONObject().also { q -> for (k in listOf("language", "widescreen", "cache_iso", "ee_velocidad", "bios", "region")) if (ajustes().has(k)) q.put(k, ajustes().get(k)) }
+        cola.add {
+            val fps = Ps1Nativo.av()[0]
+            fun orden(q: String, d: JSONObject) = JSONObject(Ps1Nativo.orden(q, d.toString())).optString("error")
+            fun poner(c: String) = orden("ajustes", JSONObject().put("calidad", c).put("ajustes", propios))
+            var error = orden("guardar", JSONObject().put("n", PRUEBA)); var mejor = "ahorro"; var va = 0
+            if (error.isEmpty()) for ((i, c) in nombres.withIndex()) {
+                if (!vivo) break
+                runOnUiThread { t.text = "Probando ${i + 1} de ${nombres.size}: ${c.second}" }
+                poner(c.first); error = orden("cargar", JSONObject().put("n", PRUEBA)); if (error.isNotEmpty()) break
+                // Un segundo para que se acomode, y se miden hasta 5.
+                val t1 = System.nanoTime(); var k = 0
+                while (k++ < fps && System.nanoTime() - t1 < 2_000_000_000L) Ps1Nativo.cuadro(RAPIDO, 0, 0, 0, 0, 50)
+                val t0 = System.nanoTime(); var m = 0L
+                while (System.nanoTime() - t0 < 5_000_000_000L) m += (Ps1Nativo.cuadro(RAPIDO, 0, 0, 0, 0, 50)?.size ?: 0) / 2
+                va = (m * 1e11 / Ps1Nativo.av()[1] / (System.nanoTime() - t0)).roundToInt(); mejor = c.first
+                if (va >= 115) break
+            }
+            val otro = orden("cargar", JSONObject().put("n", PRUEBA)); if (error.isEmpty()) error = otro
+            Ps1Nativo.orden("borrar_rapida", JSONObject().put("n", PRUEBA).toString())
+            runOnUiThread {
+                raiz.removeView(t); pausa = menu != null
+                if (error.isNotEmpty()) { avisar(error); guardarAjustes(); return@runOnUiThread }
+                pedido.put("calidad", mejor).put("ajustes", propios); pasajeros.clear(); noBajar.clear(); guardarAjustes()
+                val n = nombres.first { it.first == mejor }.second
+                decir(if (va >= 115) "Listo: «$n». A tu celular le sobra fuerza con este juego." else "Listo: «$n». Es lo más liviano; si algo va lento, REX lo irá ajustando.", "Entendido") {}
+            }
+        }
+    }
     private val sesion = System.currentTimeMillis()
     /** Lo que REX bajó solo en esta sesión, con lo que había antes. */
     private val pasajeros = HashMap<String, String>()
@@ -279,6 +319,8 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 val hoy = ajustes().optString(id).ifEmpty { o.getString(base) }
                 val otro = pasos.getOrNull(pasos.indexOf(hoy).takeIf { it >= 0 }?.plus(1) ?: -1) ?: continue
                 val antes = ajustes().optString(id)
+                // PPSSPP solo salta cuadros si además sabe cuántos puede saltar.
+                if (id == "auto_frameskip" && ajustes().optString("frameskip").ifEmpty { ops["frameskip"]!!.getString(base) } == "disabled") { ajustes().put("frameskip", "1"); pasajeros.putIfAbsent("frameskip", "") }
                 // Un día malo (celular caliente, otra app) no cambia el juego para siempre: solo se queda si vuelve a pasar.
                 val nota = "lento_${consola}_${limpio()}_$id"
                 val otraVez = pref.getLong(nota, 0L).let { it != 0L && it != sesion }
@@ -290,7 +332,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                     noBajar.add(id); pasajeros.remove(id); pref.edit().remove(nota).apply(); if (antes.isEmpty()) ajustes().remove(id) else ajustes().put(id, antes); guardarAjustes()
                 }
             }
-            if (!yaAvise) { yaAvise = true; decir("Este juego va al $va %: ya está en lo más liviano." + if (consola == "ps2") " Prueba también con ARMSX2, desde la ficha del juego." else " Cierra otras apps y deja enfriar el celular.", "Entendido") {} }
+            if (!yaAvise) { yaAvise = true; decir("Este juego va al $va %: ya está en lo más liviano." + if (consola == "ps2") " Prueba «Velocidad del procesador de la PS2: Un poco menos» en Rendimiento, o ARMSX2 desde la ficha del juego." else " Cierra otras apps y deja enfriar el celular.", "Entendido") {} }
         }
     }
     /** Un letrero encima del juego, sin pausarlo, que se va solo. */
@@ -431,11 +473,14 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
 
     /** Cuadros del juego en el último segundo. */
     @Volatile private var vistos = 0
+    private var pintados = 0L
+    /** A qué parte de su velocidad normal va el juego, de 0 a 100. 0 = no se sabe todavía. */
+    @Volatile private var velocidad = 0
     private var contador: Contador? = null
     private fun ponerContador(si: Boolean) {
         pref.edit().putBoolean("contador", si).apply()
         contador?.let { it.parar(); raiz.removeView(it) }; contador = null
-        if (si) contador = Contador(this) { vistos.toString() }.also { raiz.addView(it, 1, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START)) }
+        if (si) contador = Contador(this) { if (velocidad > 0) "Velocidad $velocidad %  ·  $vistos" else vistos.toString() }.also { raiz.addView(it, 1, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START)) }
     }
 
     fun abrirMenu(cual: String? = null) {
@@ -548,6 +593,9 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         cuerpo.mas(letra("Todo lo que REX puso en este juego. Puedes mover lo que quieras; se guarda para la próxima vez.", 13f, GRIS))
         cuerpo.mas(fila(*listOf("ahorro" to "🪶 Celular flojo", "equilibrado" to "⚖️ Equilibrado", "bonito" to "✨ Bonito").map { (c, t) ->
             boton(t, pedido.optString("calidad") == c && ajustes().length() == 0) { pedido.put("calidad", c); pedido.put("ajustes", JSONObject()); pasajeros.clear(); aplicar() } }.toTypedArray()))
+        if (velocidad > 0) cuerpo.mas(letra(when { velocidad >= 95 -> "🟢 Va perfecto: velocidad $velocidad %"; velocidad >= 80 -> "🟡 Va un poco lento: velocidad $velocidad %"; else -> "🔴 Le pesa a tu celular: velocidad $velocidad %" }, 15f, fuerte = true))
+        cuerpo.mas(boton("🔎 Buscar lo mejor para mi celular", true) { buscarMejor() })
+        cuerpo.mas(letra("Tarda medio minuto. Hazlo en pleno partido o pelea, no en un menú. Tu juego sigue donde estaba.", 13f, GRIS))
         cuerpo.mas(interruptor("REX se ajusta solo si el juego va lento", pref.getBoolean("solo", true)) { pref.edit().putBoolean("solo", it).apply() })
         cuerpo.mas(interruptor("Estirar a toda la pantalla (deforma un poco)", pref.getBoolean("estirar", false)) { pref.edit().putBoolean("estirar", it).apply(); encajar() })
         if ((getSystemService(Context.POWER_SERVICE) as PowerManager).isSustainedPerformanceModeSupported)

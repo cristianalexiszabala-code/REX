@@ -30,7 +30,8 @@ tocar "No veo el número"; adb shell input keyevent BACK; sleep 3; foto 4_letrer
 for i in 1 2 3; do tocar "cuando cambie" || break; tocar "Bajó"; ver | grep -q "Dejar fijo" && break; adb shell input keyevent BACK; sleep 3; done
 foto 5_encontrado; tocar "Dejar fijo"; sleep 2; foto 6_fijo
 adb shell input keyevent BACK; sleep 3; foto 7_infinita
-adb shell input keyevent BACK; sleep 2; tocar "Rendimiento"; foto 8_ajustes; tocar "Partida"; tocar "Guardar"; foto 9_partida; tocar "Salir"; sleep 6
+adb shell input keyevent BACK; sleep 2; tocar "Rendimiento"; foto 8_ajustes; tocar "Partida"; tocar "Guardar"; foto 9_partida
+tocar "Rendimiento"; tocar "Buscar lo mejor"; sleep 4; foto 10_buscando; sleep 45; foto 11_mejor; adb shell input keyevent BACK; sleep 2; tocar "Salir"; sleep 6
 adb shell ls -lR $D/rapidas $D/nucleo | head -60
 [ $C != psp ] || grep -q a /tmp/c/ini.txt || echo "::warning::El núcleo no leyó ppsspp.ini"
 adb shell ls $D/rapidas/prueba | grep -q 0.estado || { echo "::error::No guardó al salir"; MAL=1; }

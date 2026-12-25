@@ -420,6 +420,7 @@ impl Partida {
     /// Play! sigue emulando en su hilo entre cuadro y cuadro. Sin pedirle más imágenes, termina la que lleva y
     /// espera: solo entonces la consola está quieta y se puede guardar o volver.
     fn quieto(&self) { if self.consola == Consola::Ps2 { std::thread::sleep(std::time::Duration::from_millis(150)) } }
+    pub fn borrar_rapida(&self, n: u32) { let f = self.ruta_rapida(n); let _ = std::fs::remove_file(f.with_extension("estado.bak")); let _ = std::fs::remove_file(f); }
     pub fn guardar_rapida(&self, n: u32) -> Result<(), String> {
         let b = unsafe {
             // Antes de que el juego arranque, el tamaño que dicen no es de verdad.

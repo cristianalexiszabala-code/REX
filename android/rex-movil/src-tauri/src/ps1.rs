@@ -330,6 +330,7 @@ mod nativo {
             "pintados" => Ok(json!({ "n": p.pintados() })),
             "rapidas" => Ok(json!((0..5).map(|i| p.hay_rapida(i)).collect::<Vec<_>>())),
             "guardar" => { p.guardar_rapida(n("n"))?; bien }
+            "borrar_rapida" => { p.borrar_rapida(n("n")); bien }
             "cargar" => { p.cargar_rapida(n("n"))?; bien }
             "reiniciar" => { p.reiniciar(); bien }
             "discos" => { let (a, b) = p.discos(); Ok(json!({ "puesto": a, "cuantos": b })) }
