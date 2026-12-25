@@ -21,6 +21,7 @@ pub mod alicesoft;
 pub mod kirikiri;
 #[path = "../../../../src-tauri/src/plugins_js.rs"]
 mod plugins_js;
+mod ps1;
 pub mod renpy;
 pub mod rgss;
 mod traduccion;
@@ -81,6 +82,10 @@ pub fn run() {
             juegos::juego_cerrar,
             juegos::juego_guardar,
             unity::unity_telefono,
+            ps1::ps1_estado,
+            ps1::ps1_opciones,
+            ps1::ps1_bajar,
+            ps1::ps1_jugar,
             enlace::juego_traer,
             enlace::juego_llevar,
             enlace::juego_enlazar,

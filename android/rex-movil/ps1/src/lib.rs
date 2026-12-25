@@ -1,0 +1,9 @@
+//! PlayStation 1 en el celular, dentro de REX. El núcleo (PCSX-ReARMed, GPL-2.0 o posterior) se baja
+//! aparte de buildbot.libretro.com; trae su propia BIOS libre, así que no hace falta la de Sony.
+//! Este crate no depende de Tauri ni de Android: se prueba en cualquier Linux (examples/correr.rs).
+//! Firmado: CAZU
+pub mod archivos;
+pub mod memoria;
+pub mod nucleo;
+pub mod opciones;
+pub mod partidas;

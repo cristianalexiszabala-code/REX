@@ -1,0 +1,39 @@
+//! Prueba sin pantalla: correr <núcleo.so> <juego> <cuadros> <salida.ppm> [calidad]. Los archivos vecinos del juego también se ofrecen.
+use rex_ps1::nucleo::{poner_pintor, Partida, Pedido};
+use std::sync::{Arc, Mutex};
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    let juego = std::path::Path::new(&a[2]);
+    let lista = std::fs::read_dir(juego.parent().unwrap()).unwrap().flatten().filter(|e| e.path().is_file())
+        .map(|e| (e.file_name().to_string_lossy().into_owned(), std::fs::File::open(e.path()).unwrap())).collect();
+    let p = Pedido { nucleo: a[1].clone().into(), datos: std::env::temp_dir().join("rex_ps1_datos"), id: "prueba".into(),
+        principal: juego.file_name().unwrap().to_string_lossy().into(), calidad: a.get(5).cloned().unwrap_or_default(), ajustes: Default::default() };
+    let ultimo = Arc::new(Mutex::new((vec![], 0usize, 0usize, 0u32)));
+    let u = ultimo.clone();
+    poner_pintor(Some(Box::new(move |c| {
+        let mut o = vec![];
+        for y in 0..c.alto { for x in 0..c.ancho {
+            let i = y * c.salto + x * if c.formato == 1 { 4 } else { 2 };
+            if c.formato == 1 { o.extend([c.datos[i + 2], c.datos[i + 1], c.datos[i]]) } else {
+                let p = u16::from_le_bytes([c.datos[i], c.datos[i + 1]]);
+                o.extend(if c.formato == 2 { [(p >> 11 << 3) as u8, (p >> 5 << 2) as u8, (p << 3) as u8] } else { [(p >> 10 << 3) as u8, (p >> 5 << 3) as u8, (p << 3) as u8] });
+            }
+        } }
+        let n = u.lock().unwrap().3 + 1;
+        *u.lock().unwrap() = (o, c.ancho, c.alto, n);
+    })));
+    let mut j = Partida::abrir(p, lista).expect("abrir");
+    println!("av {:?} discos {:?}", j.av(), j.discos());
+    let (t, mut s, n) = (std::time::Instant::now(), 0, a[3].parse::<u32>().unwrap());
+    for i in 0..n { s += j.cuadro(0, [0; 4], if i % 2 == 0 { 10 } else { 90 }).len() / 2 }
+    println!("{n} cuadros en {:?}, {s} muestras de sonido, dibujados {}", t.elapsed(), ultimo.lock().unwrap().3);
+    if let Some(x) = j.aviso() { println!("aviso: {x}") }
+    let ram = j.ram().unwrap();
+    let antes = ram[0x1F_0000];
+    j.guardar_rapida(1).unwrap();
+    ram[0x1F_0000] = antes.wrapping_add(1);
+    j.cargar_rapida(1).unwrap();
+    println!("rápida {}", if ram[0x1F_0000] == antes { "bien" } else { "MAL" });
+    let u = ultimo.lock().unwrap();
+    std::fs::write(&a[4], [format!("P6 {} {} 255\n", u.1, u.2).as_bytes(), &u.0].concat()).unwrap();
+}

@@ -43,6 +43,8 @@ flate2 = "1"
 # Recorrer los argumentos de plugin (mismo código que en el PC).
 rex-parche-nucleo = { path = "../../../rex-parche/nucleo" }
 lz-str = "0.2"
+# PlayStation 1 dentro de REX (carga el núcleo libretro).
+rex-ps1 = { path = "../ps1" }
 # Juegos descargados en .7z (Apache-2.0).
 sevenz-rust2 = { version = "0.30", default-features = false, features = ["bzip2", "deflate", "ppmd"] }
 base64 = "0.22"

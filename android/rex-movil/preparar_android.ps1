@@ -56,12 +56,17 @@ if ($t -notmatch 'REQUEST_INSTALL_PACKAGES') {
   $t = $t -replace '(<application)', "<uses-permission android:name=`"android.permission.REQUEST_INSTALL_PACKAGES`" />`n    `$1"
   $t = $t -replace '</queries>', '<intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent></queries>'
 }
+# 7) PlayStation 1 (kotlin/RexPs1.kt): su pantalla va en otro proceso, así un juego que falle no cierra REX.
+if ($t -notmatch 'RexPs1') {
+  $t = $t -replace '(</application>)', "    <activity android:name=`"com.cazu.rex.movil.RexPs1`" android:exported=`"false`" android:process=`":ps1`" android:launchMode=`"singleTop`" android:excludeFromRecents=`"true`" android:theme=`"@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen`" android:configChanges=`"orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|navigation|uiMode|density`" />`n    `$1"
+}
 [IO.File]::WriteAllText($man, $t)
 # Rust llama a RexApps por su nombre: que el optimizador no la borre ni la renombre.
-[IO.File]::WriteAllText((Join-Path $gen "app/rex-apps.pro"), "-keep class com.cazu.rex.movil.RexApps { *; }`n")
+[IO.File]::WriteAllText((Join-Path $gen "app/rex-apps.pro"), "-keep class com.cazu.rex.movil.RexApps { *; }`n-keep class com.cazu.rex.movil.Ps1Nativo { *; }`n")
 $act = Get-ChildItem (Join-Path $gen "app/src/main/java") -Recurse -Filter MainActivity.kt | Select-Object -First 1
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexCapa.kt") (Join-Path $act.DirectoryName "RexCapa.kt") -Force
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexApps.kt") (Join-Path $act.DirectoryName "RexApps.kt") -Force
+Copy-Item (Join-Path $PSScriptRoot "kotlin/RexPs1.kt") (Join-Path $act.DirectoryName "RexPs1.kt") -Force
 
 $draw = Join-Path $gen "app/src/main/res/drawable"
 New-Item -ItemType Directory -Force $draw | Out-Null

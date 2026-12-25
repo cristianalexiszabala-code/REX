@@ -1,0 +1,317 @@
+//! El núcleo libretro y la partida abierta. Todo se llama desde un solo hilo (el del juego); los estáticos
+//! existen porque las devoluciones de libretro no llevan ningún dato propio. Firmado: CAZU
+use crate::{archivos, memoria, opciones, partidas};
+use libloading::Library;
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::ffi::{c_char, c_uint, c_void, CStr, CString};
+use std::fs::File;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+/// Un cuadro tal como lo da el núcleo. `formato`: 0 = 0RGB1555, 1 = XRGB8888, 2 = RGB565.
+pub struct Cuadro<'a> { pub datos: &'a [u8], pub ancho: usize, pub alto: usize, pub salto: usize, pub formato: u32 }
+type Pintor = Box<dyn FnMut(Cuadro) + Send>;
+
+#[derive(Default)]
+struct Estado {
+    formato: u32,
+    sonido: Vec<i16>,
+    botones: u16,
+    palancas: [i16; 4],
+    opciones: HashMap<String, CString>,
+    opciones_nuevas: bool,
+    sistema: CString,
+    guardados: CString,
+    aviso: Option<String>,
+    av: Option<Av>,
+    ocupacion: Option<unsafe extern "C" fn(bool, c_uint, bool)>,
+    discos: Option<Discos>,
+}
+static ESTADO: Mutex<Option<Estado>> = Mutex::new(None);
+static PINTOR: Mutex<Option<Pintor>> = Mutex::new(None);
+
+fn con<R>(f: impl FnOnce(&mut Estado) -> R) -> Option<R> {
+    ESTADO.lock().unwrap_or_else(|e| e.into_inner()).as_mut().map(f)
+}
+pub fn poner_pintor(p: Option<Pintor>) { *PINTOR.lock().unwrap_or_else(|e| e.into_inner()) = p }
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct Geometria { ancho: c_uint, alto: c_uint, ancho_max: c_uint, alto_max: c_uint, aspecto: f32 }
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct Av { geo: Geometria, fps: f64, hz: f64 }
+#[repr(C)]
+struct Info { nombre: *const c_char, version: *const c_char, extensiones: *const c_char, ruta: bool, zip: bool }
+#[repr(C)]
+struct Juego { ruta: *const c_char, datos: *const c_void, tam: usize, meta: *const c_char }
+#[repr(C)]
+struct Variable { clave: *const c_char, valor: *const c_char }
+#[repr(C)]
+struct VfsInfo { version: u32, vfs: *const archivos::Vfs }
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Discos {
+    expulsar: unsafe extern "C" fn(bool) -> bool,
+    _expulsado: unsafe extern "C" fn() -> bool,
+    cual: unsafe extern "C" fn() -> c_uint,
+    poner: unsafe extern "C" fn(c_uint) -> bool,
+    cuantos: unsafe extern "C" fn() -> c_uint,
+}
+
+const EXPERIMENTAL: c_uint = 0x10000;
+
+unsafe extern "C" fn entorno(cmd: c_uint, d: *mut c_void) -> bool {
+    // Algunas órdenes son solo preguntas y llegan con el puntero vacío.
+    if cmd == 51 | EXPERIMENTAL { return true } // GET_INPUT_BITMASKS
+    if d.is_null() { return cmd == 62 && con(|e| e.ocupacion = None).is_some() }
+    unsafe {
+        match cmd {
+            3 => { *(d as *mut bool) = true; true } // GET_CAN_DUPE
+            6 => con(|e| e.aviso = texto(*(d as *const *const c_char))).is_some(), // SET_MESSAGE
+            9 => con(|e| *(d as *mut *const c_char) = e.sistema.as_ptr()).is_some(),
+            31 => con(|e| *(d as *mut *const c_char) = e.guardados.as_ptr()).is_some(),
+            10 => { let f = *(d as *const c_uint); f <= 2 && con(|e| e.formato = f).is_some() } // SET_PIXEL_FORMAT
+            13 => con(|e| e.discos = Some(*(d as *const Discos))).is_some(),
+            15 => con(|e| { // GET_VARIABLE
+                let v = &mut *(d as *mut Variable);
+                let k = texto(v.clave).unwrap_or_default();
+                match e.opciones.get(&k) { Some(x) => { v.valor = x.as_ptr(); true } None => false }
+            }).unwrap_or(false),
+            17 => con(|e| *(d as *mut bool) = std::mem::take(&mut e.opciones_nuevas)).is_some(),
+            32 => con(|e| e.av = Some(*(d as *const Av))).is_some(), // SET_SYSTEM_AV_INFO
+            37 => con(|e| if let Some(a) = &mut e.av { a.geo = *(d as *const Geometria) }).is_some(),
+            62 => con(|e| e.ocupacion = *(d as *const Option<unsafe extern "C" fn(bool, c_uint, bool)>)).is_some(),
+            63 => true, // SET_MINIMUM_AUDIO_LATENCY: el sonido ya va holgado
+            x if x == 45 | EXPERIMENTAL => { // GET_VFS_INTERFACE
+                let v = &mut *(d as *mut VfsInfo);
+                if v.version > 3 { return false }
+                v.version = 3;
+                v.vfs = &archivos::VFS;
+                true
+            }
+            _ => false,
+        }
+    }
+}
+fn texto(p: *const c_char) -> Option<String> {
+    (!p.is_null()).then(|| unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned())
+}
+unsafe extern "C" fn video(d: *const c_void, w: c_uint, h: c_uint, salto: usize) {
+    if d.is_null() || w == 0 || h == 0 { return } // cuadro saltado o repetido
+    let formato = con(|e| e.formato).unwrap_or(2);
+    let (ancho, alto) = (w as usize, h as usize);
+    let largo = salto * (alto - 1) + ancho * if formato == 1 { 4 } else { 2 };
+    let datos = unsafe { std::slice::from_raw_parts(d as *const u8, largo) };
+    if let Some(p) = PINTOR.lock().unwrap_or_else(|e| e.into_inner()).as_mut() { p(Cuadro { datos, ancho, alto, salto, formato }) }
+}
+unsafe extern "C" fn sonido_uno(l: i16, r: i16) { con(|e| e.sonido.extend_from_slice(&[l, r])); }
+unsafe extern "C" fn sonido_lote(d: *const i16, n: usize) -> usize {
+    if !d.is_null() { con(|e| e.sonido.extend_from_slice(unsafe { std::slice::from_raw_parts(d, n * 2) })); }
+    n
+}
+unsafe extern "C" fn leer_mandos() {}
+unsafe extern "C" fn mando(puerto: c_uint, disp: c_uint, indice: c_uint, id: c_uint) -> i16 {
+    if puerto != 0 { return 0 }
+    con(|e| match disp & 0xFF {
+        1 if id == 256 => e.botones as i16,
+        1 if id < 16 => (e.botones >> id & 1) as i16,
+        5 if indice < 2 && id < 2 => e.palancas[(indice * 2 + id) as usize],
+        _ => 0,
+    }).unwrap_or(0)
+}
+
+/// Lo que manda la página para abrir un juego.
+#[derive(Deserialize)]
+pub struct Pedido {
+    pub nucleo: PathBuf,
+    /// Carpeta de datos de PS1 en la app (bios/, partidas/, rapidas/, trucos/).
+    pub datos: PathBuf,
+    pub id: String,
+    /// Nombre del archivo que se abre (.cue, .chd, .pbp, .m3u…).
+    pub principal: String,
+    #[serde(default)]
+    pub calidad: String,
+    #[serde(default)]
+    pub ajustes: HashMap<String, String>,
+}
+
+type Nada = unsafe extern "C" fn();
+pub struct Partida {
+    lib: Library,
+    correr: Nada,
+    p: Pedido,
+    tarjeta: partidas::Tarjeta,
+    pub buscador: memoria::Buscador,
+    trucos: Vec<memoria::Truco>,
+    activos: Vec<Vec<(u32, u16)>>,
+    _ruta: CString,
+}
+
+macro_rules! f { ($l:expr, $n:literal, $t:ty) => {
+    *$l.get::<$t>(concat!($n, "\0").as_bytes()).map_err(|e| format!("El núcleo no sirve ({}): {e}", $n))?
+}}
+
+impl Partida {
+    pub fn abrir(p: Pedido, lista: Vec<(String, File)>) -> Result<Self, String> {
+        let dir = |s: &str| { let d = p.datos.join(s); let _ = std::fs::create_dir_all(&d); d };
+        let cs = |p: &Path| CString::new(p.to_string_lossy().as_bytes()).unwrap_or_default();
+        archivos::poner(lista);
+        let ops = opciones::para_nucleo(&p.calidad, &p.ajustes);
+        *ESTADO.lock().unwrap_or_else(|e| e.into_inner()) = Some(Estado {
+            formato: 0, sistema: cs(&dir("bios")), guardados: cs(&dir("nucleo")),
+            opciones: ops.into_iter().filter_map(|(k, v)| Some((k, CString::new(v).ok()?))).collect(),
+            ..Default::default()
+        });
+        let ruta = CString::new(format!("{}{}", archivos::RAIZ, p.principal)).map_err(|e| e.to_string())?;
+        let lib = unsafe { Library::new(&p.nucleo) }.map_err(|e| format!("No pude abrir el núcleo de PS1: {e}"))?;
+        let correr = unsafe {
+            f!(lib, "retro_set_environment", unsafe extern "C" fn(unsafe extern "C" fn(c_uint, *mut c_void) -> bool))(entorno);
+            f!(lib, "retro_set_video_refresh", unsafe extern "C" fn(unsafe extern "C" fn(*const c_void, c_uint, c_uint, usize)))(video);
+            f!(lib, "retro_set_audio_sample", unsafe extern "C" fn(unsafe extern "C" fn(i16, i16)))(sonido_uno);
+            f!(lib, "retro_set_audio_sample_batch", unsafe extern "C" fn(unsafe extern "C" fn(*const i16, usize) -> usize))(sonido_lote);
+            f!(lib, "retro_set_input_poll", unsafe extern "C" fn(Nada))(leer_mandos);
+            f!(lib, "retro_set_input_state", unsafe extern "C" fn(unsafe extern "C" fn(c_uint, c_uint, c_uint, c_uint) -> i16))(mando);
+            f!(lib, "retro_init", Nada)();
+            let mut i: Info = std::mem::zeroed();
+            f!(lib, "retro_get_system_info", unsafe extern "C" fn(*mut Info))(&mut i);
+            f!(lib, "retro_run", Nada)
+        };
+        let j = Juego { ruta: ruta.as_ptr(), datos: std::ptr::null(), tam: 0, meta: std::ptr::null() };
+        unsafe {
+            if !f!(lib, "retro_load_game", unsafe extern "C" fn(*const Juego) -> bool)(&j) {
+                f!(lib, "retro_deinit", Nada)();
+                let a = con(|e| e.aviso.take()).flatten().map(|a| format!(" ({a})")).unwrap_or_default();
+                return Err(format!("El juego no abrió{a}. Revisa que esté completo: un .cue necesita sus archivos .bin en la misma carpeta."));
+            }
+            let mut av = Av::default();
+            f!(lib, "retro_get_system_av_info", unsafe extern "C" fn(*mut Av))(&mut av);
+            con(|e| e.av = Some(av));
+        }
+        let tarjeta = partidas::Tarjeta::nueva(&dir("partidas"), &p.id);
+        let mut yo = Partida { lib, correr, p, tarjeta, buscador: Default::default(), trucos: vec![], activos: vec![], _ruta: ruta };
+        if let Some(m) = yo.zona(0) { yo.tarjeta.cargar(m) }
+        yo.trucos = std::fs::read(yo.ruta_trucos()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        yo.activar();
+        Ok(yo)
+    }
+
+    /// 0 = tarjeta de memoria, 2 = memoria del juego. La memoria es del núcleo, vive tanto como `self.lib`.
+    fn zona(&self, cual: c_uint) -> Option<&'static mut [u8]> {
+        unsafe {
+            let d = self.lib.get::<unsafe extern "C" fn(c_uint) -> *mut u8>(b"retro_get_memory_data\0").ok()?(cual);
+            let n = self.lib.get::<unsafe extern "C" fn(c_uint) -> usize>(b"retro_get_memory_size\0").ok()?(cual);
+            (!d.is_null() && n > 0).then(|| std::slice::from_raw_parts_mut(d, n))
+        }
+    }
+    pub fn ram(&self) -> Result<&'static mut [u8], String> { self.zona(2).ok_or_else(|| "El juego todavía no arranca".into()) }
+
+    /// (cuadros por segundo, muestras por segundo, ancho/alto en pantalla)
+    pub fn av(&self) -> (f64, f64, f32) {
+        let a = con(|e| e.av).flatten().unwrap_or_default();
+        let asp = if a.geo.aspecto > 0.1 { a.geo.aspecto } else { 4.0 / 3.0 };
+        (if a.fps > 1.0 { a.fps } else { 60.0 }, if a.hz > 1.0 { a.hz } else { 44100.0 }, asp)
+    }
+
+    /// Un cuadro. `lleno`: qué tan lleno está el sonido (0-100); con eso el núcleo decide si salta dibujar.
+    pub fn cuadro(&self, botones: u16, palancas: [i16; 4], lleno: u32) -> Vec<i16> {
+        let avisar = con(|e| { e.botones = botones; e.palancas = palancas; e.ocupacion }).flatten();
+        if let Some(a) = avisar { unsafe { a(true, lleno.min(100), lleno < 25) } }
+        unsafe { (self.correr)() }
+        if !self.activos.is_empty() {
+            if let Some(r) = self.zona(2) { for c in &self.activos { memoria::aplicar(r, c) } }
+        }
+        con(|e| std::mem::take(&mut e.sonido)).unwrap_or_default()
+    }
+    pub fn aviso(&self) -> Option<String> { con(|e| e.aviso.take()).flatten() }
+
+    pub fn cambiar_ajustes(&mut self, calidad: String, ajustes: HashMap<String, String>) {
+        let ops = opciones::para_nucleo(&calidad, &ajustes);
+        (self.p.calidad, self.p.ajustes) = (calidad, ajustes);
+        // Se actualiza valor por valor: el núcleo puede conservar el puntero de los que no cambian.
+        con(|e| for (k, v) in ops {
+            if e.opciones.get(&k).is_none_or(|x| x.as_bytes() != v.as_bytes()) {
+                if let Ok(c) = CString::new(v) { e.opciones.insert(k, c); e.opciones_nuevas = true }
+            }
+        });
+    }
+    /// true = palancas (DualShock); false = mando normal de cruceta.
+    pub fn palancas(&self, si: bool) {
+        if let Ok(s) = unsafe { self.lib.get::<unsafe extern "C" fn(c_uint, c_uint)>(b"retro_set_controller_port_device\0") } {
+            unsafe { s(0, if si { (2 << 8) | 5 } else { 1 }) }
+        }
+    }
+    pub fn reiniciar(&self) { if let Ok(r) = unsafe { self.lib.get::<Nada>(b"retro_reset\0") } { unsafe { r() } } }
+
+    /// (disco puesto, cuántos hay)
+    pub fn discos(&self) -> (u32, u32) { con(|e| e.discos).flatten().map_or((0, 1), |d| unsafe { ((d.cual)(), (d.cuantos)()) }) }
+    pub fn cambiar_disco(&self, n: u32) -> bool {
+        con(|e| e.discos).flatten().is_some_and(|d| unsafe { (d.expulsar)(true) && { let ok = (d.poner)(n); (d.expulsar)(false) && ok } })
+    }
+
+    pub fn guardar_tarjeta(&mut self) -> Result<bool, String> { match self.zona(0) { Some(m) => self.tarjeta.guardar(m), None => Ok(false) } }
+
+    pub fn tarjeta(&self) -> Option<Vec<u8>> { self.zona(0).map(|m| m.to_vec()) }
+    /// Cambia la tarjeta por otra (de otro emulador o de una copia) y reinicia el juego para que la lea.
+    pub fn meter_tarjeta(&mut self, d: &[u8]) -> Result<(), String> {
+        // .gme trae 3904 bytes de cabecera; .mcr/.mcd/.mc/.srm son la tarjeta tal cual.
+        let d = if d.len() == 0x20000 + 3904 { &d[3904..] } else { d };
+        if !partidas::tarjeta_buena(d) { return Err("Ese archivo no es una tarjeta de memoria de PS1 (.mcr, .mcd, .srm o .gme)".into()) }
+        self.guardar_tarjeta()?;
+        let Some(m) = self.zona(0).filter(|m| m.len() == d.len()) else { return Err("El juego todavía no arranca".into()) };
+        m.copy_from_slice(d);
+        self.guardar_tarjeta()?;
+        self.reiniciar();
+        Ok(())
+    }
+
+    fn ruta_rapida(&self, n: u32) -> PathBuf { self.p.datos.join("rapidas").join(partidas::limpio(&self.p.id)).join(format!("{n}.estado")) }
+    pub fn hay_rapida(&self, n: u32) -> bool { self.ruta_rapida(n).is_file() }
+    pub fn guardar_rapida(&self, n: u32) -> Result<(), String> {
+        let b = unsafe {
+            let tam = f!(self.lib, "retro_serialize_size", unsafe extern "C" fn() -> usize)();
+            let mut b = vec![0u8; tam];
+            if tam == 0 || !f!(self.lib, "retro_serialize", unsafe extern "C" fn(*mut c_void, usize) -> bool)(b.as_mut_ptr() as _, tam) {
+                return Err("El juego no dejó guardar en este momento. Prueba otra vez.".into());
+            }
+            b
+        };
+        let r = self.ruta_rapida(n);
+        if r.exists() { let _ = std::fs::rename(&r, r.with_extension("estado.bak")); }
+        partidas::escribir(&r, &b)
+    }
+    /// La tarjeta no se toca: si no, volver a una partida rápida vieja borraría lo guardado después.
+    pub fn cargar_rapida(&mut self, n: u32) -> Result<(), String> {
+        let b = std::fs::read(self.ruta_rapida(n)).map_err(|_| "No hay partida rápida guardada".to_string())?;
+        let tarjeta = self.zona(0).map(|m| m.to_vec());
+        let bien = unsafe { f!(self.lib, "retro_unserialize", unsafe extern "C" fn(*const c_void, usize) -> bool)(b.as_ptr() as _, b.len()) };
+        if let (Some(m), Some(t)) = (self.zona(0), tarjeta) { m.copy_from_slice(&t) }
+        self.buscador.reiniciar();
+        if bien { Ok(()) } else { Err("Esa partida rápida es de otra versión del núcleo y no se puede abrir. Lo que guardaste dentro del juego sigue intacto.".into()) }
+    }
+
+    fn ruta_trucos(&self) -> PathBuf { self.p.datos.join("trucos").join(format!("{}.json", partidas::limpio(&self.p.id))) }
+    pub fn trucos(&self) -> &[memoria::Truco] { &self.trucos }
+    /// Se revisa todo antes de cambiar nada.
+    pub fn poner_trucos(&mut self, t: Vec<memoria::Truco>) -> Result<(), String> {
+        for x in &t { memoria::leer_codigo(&x.codigo).map_err(|e| format!("«{}»: {e}", x.nombre))?; }
+        partidas::escribir(&self.ruta_trucos(), &serde_json::to_vec_pretty(&t).map_err(|e| e.to_string())?)?;
+        self.trucos = t;
+        self.activar();
+        Ok(())
+    }
+    fn activar(&mut self) { self.activos = self.trucos.iter().filter(|t| t.activo).filter_map(|t| memoria::leer_codigo(&t.codigo).ok()).collect() }
+}
+
+impl Drop for Partida {
+    fn drop(&mut self) {
+        let _ = self.guardar_tarjeta();
+        unsafe {
+            for n in [&b"retro_unload_game\0"[..], b"retro_deinit\0"] { if let Ok(x) = self.lib.get::<Nada>(n) { x() } }
+        }
+        poner_pintor(None);
+        *ESTADO.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        archivos::poner(vec![]);
+    }
+}

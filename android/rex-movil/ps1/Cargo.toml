@@ -1,0 +1,12 @@
+[package]
+name = "rex-ps1"
+version = "0.1.0"
+authors = ["CAZU"]
+license = "GPL-3.0-or-later"
+edition = "2021"
+description = "PlayStation 1 dentro de REX en el celular: carga el núcleo libretro PCSX-ReARMed"
+
+[dependencies]
+libloading = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
