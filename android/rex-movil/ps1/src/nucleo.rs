@@ -211,6 +211,13 @@ fn ajustes_psp(datos: &Path) {
     }
 }
 
+/// Lo que REX le hace a la imagen ya dibujada; el núcleo no se entera.
+fn repaso(c: Consola, ops: &HashMap<String, String>) {
+    let pre = match c { Consola::Psp => "ppsspp", Consola::Ps2 => "play", _ => return };
+    let x = |k: &str| ops.get(&format!("{pre}_rex_{k}")).map_or("", |x| x.as_str());
+    grafica::poner_repaso(x("nitidez").parse().unwrap_or(0), x("vivos") == "enabled");
+    grafica::poner_medias(x("medias") == "enabled");
+}
 fn imagen_ps2(ops: &HashMap<String, String>) -> Option<(u32, u32)> {
     let m: u32 = ops.get("play_res_multi")?.trim_end_matches('x').parse().ok()?;
     Some((704 * m, 576 * m))
@@ -265,7 +272,8 @@ static DORMIDO: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new
 /// Devuelve cuánto se esperó desde la vez anterior.
 pub fn poner_hora(ns: i64) -> i64 { HORA.store(ns, std::sync::atomic::Ordering::Relaxed); DORMIDO.swap(0, std::sync::atomic::Ordering::Relaxed) }
 /// Sin hora = cámara rápida: no hay que esperar a la pantalla.
-pub fn sin_hora() -> bool { HORA.load(std::sync::atomic::Ordering::Relaxed) == 0 }
+pub fn hora() -> i64 { HORA.load(std::sync::atomic::Ordering::Relaxed) }
+pub fn sin_hora() -> bool { hora() == 0 }
 /// Se llama justo antes de mostrar: Android saca el sonido en bloques de 20 ms, y si la imagen lo sigue, salen
 /// dos cuadros en el mismo refresco y uno no se ve.
 pub fn esperar_hora() {
@@ -321,6 +329,7 @@ impl Partida {
         archivos::a_la_memoria();
         let consola = Consola::de(if p.consola.is_empty() { "ps1" } else { &p.consola })?;
         let ops = opciones::al_momento(opciones::para_nucleo(consola, &p.calidad, &p.ajustes), false);
+        repaso(consola, &ops);
         if consola == Consola::Psp { ajustes_psp(&p.datos) }
         *ESTADO.lock().unwrap_or_else(|e| e.into_inner()) = Some(Estado {
             formato: 0, sistema: cs(&dir("bios")), guardados: cs(&dir("nucleo")),
@@ -490,6 +499,7 @@ impl Partida {
     pub fn cambiar_ajustes(&mut self, calidad: String, ajustes: HashMap<String, String>) {
         let ops = opciones::al_momento(opciones::para_nucleo(self.consola, &calidad, &ajustes), self.saltar);
         (self.p.calidad, self.p.ajustes) = (calidad, ajustes);
+        repaso(self.consola, &ops);
         if let Some((w, h)) = imagen_ps2(&ops) { con(|e| e.imagen = Some((w, h))); con_grafica(|g| g.medir(w, h)); }
         // Se actualiza valor por valor: el núcleo puede conservar el puntero de los que no cambian.
         con(|e| for (k, v) in ops {

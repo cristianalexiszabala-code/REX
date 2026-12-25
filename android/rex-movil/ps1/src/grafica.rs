@@ -34,6 +34,36 @@ pub const PREFERIDO: c_uint = if CELULAR { 4 } else { 1 };
 pub fn sirve(tipo: c_uint) -> bool { if CELULAR { matches!(tipo, 2 | 4 | 5) } else { matches!(tipo, 1 | 3) } }
 
 static FBO: AtomicU32 = AtomicU32::new(0);
+/// Repaso final de la imagen: nitidez (0 a 100) y colores vivos (de 100 para arriba, sí).
+static REPASO: AtomicU32 = AtomicU32::new(0);
+pub fn poner_repaso(nitidez: u32, vivos: bool) { REPASO.store(nitidez.min(100) + if vivos { 1000 } else { 0 }, SeqCst) }
+
+const VERTICE: &str = "void main() { vec2 p = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.); gl_Position = vec4(p, 0., 1.); }";
+/// Marca los bordes según el contraste que ya tienen, sin halos ni quemar lo claro (la idea de CAS, de AMD).
+/// `u` = tamaño del dibujo / tamaño del destino; `v` = nitidez, viveza.
+const PUNTO: &str = "precision highp float;
+precision highp int;
+uniform highp sampler2D t; uniform vec4 u; uniform vec2 v; out vec4 sale;
+void main() {
+  vec2 paso = 1. / vec2(textureSize(t, 0)), p = gl_FragCoord.xy * u.xy * paso, hasta = (u.zw - .5) * paso;
+  vec3 e = texture(t, min(p, hasta)).rgb;
+  vec3 a = texture(t, min(p + vec2(0., paso.y), hasta)).rgb, b = texture(t, max(p - vec2(0., paso.y), .5 * paso)).rgb;
+  vec3 c = texture(t, min(p + vec2(paso.x, 0.), hasta)).rgb, d = texture(t, max(p - vec2(paso.x, 0.), .5 * paso)).rgb;
+  vec3 menos = min(e, min(min(a, b), min(c, d))), mas = max(e, max(max(a, b), max(c, d)));
+  vec3 w = -sqrt(clamp(min(menos, 1. - mas) / max(mas, .004), 0., 1.)) * v.x;
+  vec3 x = clamp(((a + b + c + d) * w + e) / (1. + 4. * w), 0., 1.);
+  float gris = dot(x, vec3(.299, .587, .114)), tono = max(x.r, max(x.g, x.b)) - min(x.r, min(x.g, x.b));
+  sale = vec4(clamp(mix(vec3(gris), x, 1. + v.y * (1. - tono)), 0., 1.), 1.);
+}";
+/// Imágenes intermedias: refrescos por segundo de la pantalla (0 = apagadas).
+static MEDIAS: AtomicU32 = AtomicU32::new(0);
+static QUIERE: AtomicU32 = AtomicU32::new(0);
+static HZ: AtomicU32 = AtomicU32::new(0);
+pub static INVENTADAS: AtomicU32 = AtomicU32::new(0);
+pub fn poner_medias(si: bool) { QUIERE.store(si as u32, SeqCst); juntar_medias() }
+pub fn poner_hz(hz: u32) { HZ.store(hz, SeqCst); juntar_medias() }
+fn juntar_medias() { MEDIAS.store(QUIERE.load(SeqCst) * HZ.load(SeqCst), SeqCst) }
+
 /// Ventana que espera a que el hilo del juego la tome. Some(0) = ya no hay.
 static VENTANA: Mutex<Option<usize>> = Mutex::new(None);
 
@@ -68,8 +98,69 @@ macro_rules! gl { ($n:literal ( $($t:ty),* ) $(-> $r:ty)?; $($a:expr),*) => {{
     std::mem::transmute::<P, unsafe extern "C" fn($($t),*) $(-> $r)?>(f)($($a),*)
 }}}
 
+#[path = "medias.rs"]
+mod medias;
+
+/// Compila y une; None si la gráfica no lo acepta.
+unsafe fn programa(vertice: &str, punto: &str) -> Option<c_uint> {
+    let f = || -> R<c_uint> { unsafe {
+        let p = gl!("glCreateProgram" () -> c_uint;);
+        for (tipo, cuerpo) in [(0x8B31, vertice), (0x8B30, punto)] {
+            let t = format!("{}\n{cuerpo}", if CELULAR { "#version 300 es" } else { "#version 330 core" });
+            let s = gl!("glCreateShader" (c_uint) -> c_uint; tipo);
+            gl!("glShaderSource" (c_uint, c_int, *const *const u8, *const c_int); s, 1, &t.as_ptr(), &(t.len() as c_int));
+            gl!("glCompileShader" (c_uint); s);
+            gl!("glAttachShader" (c_uint, c_uint); p, s);
+            gl!("glDeleteShader" (c_uint); s);
+        }
+        gl!("glLinkProgram" (c_uint); p);
+        let mut bien = 0;
+        gl!("glGetProgramiv" (c_uint, c_uint, *mut c_int); p, 0x8B82, &mut bien);
+        if bien != 0 { return Ok(p) }
+        let mut b = [0u8; 600];
+        gl!("glGetProgramInfoLog" (c_uint, c_int, *mut c_int, *mut u8); p, 600, std::ptr::null_mut(), b.as_mut_ptr());
+        gl!("glDeleteProgram" (c_uint); p);
+        Err(String::from_utf8_lossy(&b).trim_matches('\0').to_string())
+    } };
+    f().map_err(|e| crate::nucleo::apuntar(&format!("programa de la gráfica: {e}"))).ok()
+}
+
+/// Lo que REX toca al pintar él mismo. El núcleo cree que nadie más usa la gráfica: después todo vuelve a como estaba.
+struct Como { llaves: [bool; 6], prog: c_int, vao: c_int, activa: c_int, tex: [(c_int, c_int); 5], vista: [c_int; 4], color: [u8; 4] }
+const LLAVES: [c_uint; 6] = [0x0BE2, 0x0B71, 0x0B44, 0x0B90, 0x0C11, 0x8C89];
+impl Como {
+    unsafe fn guardar() -> R<Self> { unsafe {
+        let uno = |n: c_uint| -> R<c_int> { let mut x = [0; 4]; gl!("glGetIntegerv" (c_uint, *mut c_int); n, x.as_mut_ptr()); Ok(x[0]) };
+        let mut y = Como { llaves: [false; 6], prog: uno(0x8B8D)?, vao: uno(0x85B5)?, activa: uno(0x84E0)?, tex: [(0, 0); 5], vista: [0; 4], color: [1; 4] };
+        for (k, x) in LLAVES.iter().zip(&mut y.llaves) { *x = gl!("glIsEnabled" (c_uint) -> u8; *k) != 0; if *x { gl!("glDisable" (c_uint); *k) } }
+        for i in 0..5 { gl!("glActiveTexture" (c_uint); 0x84C0 + i as c_uint); y.tex[i] = (uno(0x8069)?, uno(0x8919)?) }
+        gl!("glGetIntegerv" (c_uint, *mut c_int); 0x0BA2, y.vista.as_mut_ptr());
+        gl!("glGetBooleanv" (c_uint, *mut u8); 0x0C23, y.color.as_mut_ptr());
+        gl!("glColorMask" (u8, u8, u8, u8); 1, 1, 1, 1);
+        Ok(y)
+    } }
+    unsafe fn devolver(&self) -> R<()> { unsafe {
+        for (i, (t, m)) in self.tex.iter().enumerate() {
+            gl!("glActiveTexture" (c_uint); 0x84C0 + i as c_uint);
+            gl!("glBindTexture" (c_uint, c_uint); 0x0DE1, *t as c_uint);
+            gl!("glBindSampler" (c_uint, c_uint); i as c_uint, *m as c_uint);
+        }
+        gl!("glActiveTexture" (c_uint); self.activa as c_uint);
+        gl!("glBindVertexArray" (c_uint); self.vao as c_uint);
+        gl!("glUseProgram" (c_uint); self.prog as c_uint);
+        let (c, v) = (self.color, self.vista);
+        gl!("glColorMask" (u8, u8, u8, u8); c[0], c[1], c[2], c[3]);
+        gl!("glViewport" (c_int, c_int, c_int, c_int); v[0], v[1], v[2], v[3]);
+        for (k, x) in LLAVES.iter().zip(self.llaves) { if x { gl!("glEnable" (c_uint); *k) } }
+        Ok(())
+    } }
+}
+
 const NADA: P = std::ptr::null_mut();
-pub struct Grafica { dpy: P, cfg: P, ctx: P, fuera: P, ventana: P, nativa: usize, color: c_uint, fondo: c_uint, w: c_int, h: c_int, geo: (u32, u32), pub perdida: bool }
+pub struct Grafica { dpy: P, cfg: P, ctx: P, fuera: P, ventana: P, nativa: usize, color: c_uint, fondo: c_uint, w: c_int, h: c_int, geo: (u32, u32),
+    /// (programa, VAO, dónde va `u`, dónde va `v`). Programa 0 = esta gráfica no pudo.
+    repaso: Option<(c_uint, c_uint, c_int, c_int)>,
+    medias: Option<medias::Medias>, sin_medias: bool, hora: i64, ritmo: i64, espera: c_int, pub perdida: bool }
 unsafe impl Send for Grafica {}
 
 impl Grafica {
@@ -96,7 +187,7 @@ impl Grafica {
             if ctx.is_null() { return Err("La gráfica de este celular no tiene OpenGL ES 3".into()) }
             let chico = [0x3057, 16, 0x3056, 16, 0x3038];
             let fuera = egl!("eglCreatePbufferSurface" (P, P, *const c_int) -> P; dpy, cfg, chico.as_ptr());
-            let mut yo = Grafica { dpy, cfg, ctx, fuera, ventana: NADA, nativa: 0, color: 0, fondo: 0, w: 0, h: 0, geo: (0, 0), perdida: false };
+            let mut yo = Grafica { dpy, cfg, ctx, fuera, ventana: NADA, nativa: 0, color: 0, fondo: 0, w: 0, h: 0, geo: (0, 0), repaso: None, medias: None, sin_medias: false, hora: 0, ritmo: 0, espera: 0, perdida: false };
             yo.actual(fuera)?;
             yo.revisar_ventana()?;
             let mut f = 0;
@@ -147,12 +238,15 @@ impl Grafica {
             if v == 0 { return Ok(()) }
             self.nativa = v;
             self.geo = (0, 0);
-            let s = egl!("eglCreateWindowSurface" (P, P, P, *const c_int) -> P; self.dpy, self.cfg, v as P, std::ptr::null());
+            // En las pruebas de Linux la «ventana» es otra imagen sin pantalla.
+            let s = if CELULAR { egl!("eglCreateWindowSurface" (P, P, P, *const c_int) -> P; self.dpy, self.cfg, v as P, std::ptr::null()) }
+                else { egl!("eglCreatePbufferSurface" (P, P, *const c_int) -> P; self.dpy, self.cfg, [0x3057, 960, 0x3056, 544, 0x3038].as_ptr()) };
             if s.is_null() { crate::nucleo::apuntar("la gráfica no aceptó la ventana"); return self.soltar_ventana() }
             self.ventana = s;
             self.actual(s)?;
             // El paso lo marca el sonido: esperar también a la pantalla daría tirones.
             egl!("eglSwapInterval" (P, c_int) -> c_uint; self.dpy, 0);
+            self.espera = 0;
         }
         Ok(())
     }
@@ -161,6 +255,126 @@ impl Grafica {
         soltar_nativa(std::mem::take(&mut self.nativa));
         Ok(())
     } }
+
+    unsafe fn armar_repaso(&self) -> R<(c_uint, c_uint, c_int, c_int)> { unsafe {
+        let p = programa(VERTICE, PUNTO).ok_or("la gráfica no aceptó la nitidez")?;
+        let mut vao = 0;
+        gl!("glGenVertexArrays" (c_int, *mut c_uint); 1, &mut vao);
+        let donde = |n: &CStr| -> R<c_int> { Ok(gl!("glGetUniformLocation" (c_uint, *const c_char) -> c_int; p, n.as_ptr())) };
+        Ok((p, vao, donde(c"u")?, donde(c"v")?))
+    } }
+    /// Pinta la imagen del núcleo (w×h) en `destino` (a×b) con el repaso. false = no se pudo o está apagado.
+    unsafe fn repasar(&mut self, destino: c_uint, w: u32, h: u32, a: c_int, b: c_int) -> R<bool> { unsafe {
+        let r = REPASO.load(SeqCst);
+        if r == 0 { return Ok(false) }
+        if self.repaso.is_none() { self.repaso = Some(self.armar_repaso().unwrap_or_else(|e| { crate::nucleo::apuntar(&e); (0, 0, 0, 0) })) }
+        let Some((p, vao, u, v)) = self.repaso.filter(|x| x.0 != 0) else { return Ok(false) };
+        let como = Como::guardar()?;
+        gl!("glActiveTexture" (c_uint); 0x84C0);
+        gl!("glBindFramebuffer" (c_uint, c_uint); 0x8CA9, destino);
+        gl!("glViewport" (c_int, c_int, c_int, c_int); 0, 0, a, b);
+        gl!("glUseProgram" (c_uint); p);
+        gl!("glBindVertexArray" (c_uint); vao);
+        gl!("glBindSampler" (c_uint, c_uint); 0, 0);
+        gl!("glBindTexture" (c_uint, c_uint); 0x0DE1, self.color);
+        gl!("glUniform4f" (c_int, f32, f32, f32, f32); u, w as f32 / a as f32, h as f32 / b as f32, w as f32, h as f32);
+        gl!("glUniform2f" (c_int, f32, f32); v, (r % 1000) as f32 / 500.0, if r >= 1000 { 0.3 } else { 0.0 });
+        gl!("glDrawArrays" (c_uint, c_int, c_int); 4, 0, 3);
+        como.devolver()?;
+        Ok(true)
+    } }
+
+    unsafe fn cambiar(&mut self) -> R<()> { unsafe {
+        // 0x300E: el celular le quitó la gráfica a REX. No se puede seguir dibujando.
+        if egl!("eglSwapBuffers" (P, P) -> c_uint; self.dpy, self.ventana) == 0 && egl!("eglGetError" () -> c_uint;) == 0x300E { self.perdida = true }
+        Ok(())
+    } }
+    /// Deja la imagen del núcleo en `medias.imagen[cual]`, con su nitidez, y mira cómo se movió todo.
+    unsafe fn captar(&mut self, w: u32, h: u32) -> R<()> { unsafe {
+        if self.medias.as_ref().is_none_or(|m| (m.w, m.h) != (w, h)) {
+            if let Some(m) = self.medias.take() { m.soltar()? }
+            let como = Como::guardar()?;
+            let m = medias::Medias::nueva(w, h);
+            como.devolver()?;
+            self.medias = Some(m?);
+        }
+        let mut m = self.medias.take().ok_or("")?;
+        m.cual = 1 - m.cual;
+        m.destino(m.imagen[m.cual])?;
+        if !self.repasar(m.fbo, w, h, w as c_int, h as c_int)? {
+            gl!("glBindFramebuffer" (c_uint, c_uint); 0x8CA8, FBO.load(SeqCst));
+            gl!("glBlitFramebuffer" (c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_uint, c_uint); 0, 0, w as c_int, h as c_int, 0, 0, w as c_int, h as c_int, 0x4000, 0x2600);
+        }
+        let como = Como::guardar()?;
+        let r = m.mirar();
+        como.devolver()?;
+        m.hay = true;
+        self.medias = Some(m);
+        r
+    } }
+    /// Muestra la imagen del medio y deja la de verdad en la fila, para medio cuadro después. false = así no toca.
+    unsafe fn con_medias(&mut self, w: u32, h: u32, a: c_int, b: c_int) -> R<bool> { unsafe {
+        let hz = MEDIAS.load(SeqCst) as i64;
+        let hora = crate::nucleo::hora();
+        // Apagadas, cámara rápida o en pausa.
+        if hz == 0 || hora == 0 || self.sin_medias {
+            if self.espera != 0 { egl!("eglSwapInterval" (P, c_int) -> c_uint; self.dpy, 0); self.espera = 0 }
+            if let Some(m) = self.medias.as_mut() { m.hay = false }
+            self.hora = 0;
+            return Ok(false);
+        }
+        // Cuánto dura cada imagen del juego: hay juegos que alternan entre 60 y 30.
+        let d = hora - std::mem::replace(&mut self.hora, hora);
+        let seguida = (8_000_000..75_000_000).contains(&d);
+        if !seguida { if let Some(m) = self.medias.as_mut() { m.hay = false } }
+        self.ritmo = if seguida && (d - self.ritmo).abs() * 4 < self.ritmo { (self.ritmo * 7 + d) / 8 } else { d };
+        if let Err(e) = self.captar(w, h) { crate::nucleo::apuntar(&e); self.sin_medias = true; return Ok(false) }
+        // Solo si en la pantalla caben el doble de imágenes.
+        let caben = seguida && self.ritmo * hz * 104 / 100 >= 2_000_000_000;
+        if self.espera == 0 { egl!("eglSwapInterval" (P, c_int) -> c_uint; self.dpy, 1); self.espera = 1 }
+        let Some(m) = self.medias.take() else { return Ok(false) };
+        let cuando = |yo: &Self, t: i64| -> R<()> {
+            let f = funcion(c"eglPresentationTimeANDROID".as_ptr());
+            if !f.is_null() { std::mem::transmute::<P, unsafe extern "C" fn(P, P, i64) -> c_uint>(f)(yo.dpy, yo.ventana, t); }
+            Ok(())
+        };
+        if caben {
+            let como = Como::guardar()?;
+            let r = m.pintar(0, a, b);
+            como.devolver()?;
+            r?;
+            crate::nucleo::esperar_hora();
+            cuando(self, hora)?;
+            self.cambiar()?;
+            INVENTADAS.fetch_add(1, SeqCst);
+        }
+        gl!("glBindFramebuffer" (c_uint, c_uint); 0x8CA8, m.fbo);
+        gl!("glFramebufferTexture2D" (c_uint, c_uint, c_uint, c_uint, c_int); 0x8CA8, 0x8CE0, 0x0DE1, m.imagen[m.cual], 0);
+        gl!("glBindFramebuffer" (c_uint, c_uint); 0x8CA9, 0);
+        gl!("glBlitFramebuffer" (c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_uint, c_uint); 0, 0, w as c_int, h as c_int, 0, 0, a, b, 0x4000, 0x2601);
+        self.medias = Some(m);
+        crate::nucleo::esperar_hora();
+        cuando(self, if caben { hora + self.ritmo / 2 } else { hora })?;
+        self.cambiar()?;
+        gl!("glBindFramebuffer" (c_uint, c_uint); 0x8D40, FBO.load(SeqCst));
+        Ok(true)
+    } }
+    /// Para las pruebas: la imagen del medio entre dos RGB del mismo tamaño.
+    pub fn probar_medias(&mut self, w: u32, h: u32, dos: [&[u8]; 2]) -> R<Vec<u8>> {
+        unsafe {
+            for d in dos {
+                let v: Vec<u8> = (0..h as usize).rev().flat_map(|y| d[y * w as usize * 3..(y + 1) * w as usize * 3].chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255])).collect();
+                gl!("glBindTexture" (c_uint, c_uint); 0x0DE1, self.color);
+                gl!("glTexSubImage2D" (c_uint, c_int, c_int, c_int, c_int, c_int, c_uint, c_uint, *const u8); 0x0DE1, 0, 0, 0, w as c_int, h as c_int, 0x1908, 0x1401, v.as_ptr());
+                self.captar(w, h)?;
+            }
+            let m = self.medias.take().ok_or("")?;
+            let r = m.pintar(FBO.load(SeqCst), w as c_int, h as c_int);
+            self.medias = Some(m);
+            r?;
+        }
+        self.foto(w, h)
+    }
 
     /// Lleva a la pantalla lo que el núcleo acaba de pintar.
     pub fn mostrar(&mut self, w: u32, h: u32) -> R<()> {
@@ -177,14 +391,14 @@ impl Grafica {
             egl!("eglQuerySurface" (P, P, c_int, *mut c_int) -> c_uint; self.dpy, self.ventana, 0x3057, &mut a);
             egl!("eglQuerySurface" (P, P, c_int, *mut c_int) -> c_uint; self.dpy, self.ventana, 0x3056, &mut b);
             gl!("glDisable" (c_uint); 0x0C11);
+            if self.con_medias(w, h, a, b)? { return Ok(()) }
             gl!("glBindFramebuffer" (c_uint, c_uint); 0x8CA8, FBO.load(SeqCst));
             gl!("glBindFramebuffer" (c_uint, c_uint); 0x8CA9, 0);
-            gl!("glBlitFramebuffer" (c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_uint, c_uint); 0, 0, w as c_int, h as c_int, 0, 0, a, b, 0x4000, 0x2601);
+            if !self.repasar(0, w, h, a, b)? { gl!("glBlitFramebuffer" (c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_uint, c_uint); 0, 0, w as c_int, h as c_int, 0, 0, a, b, 0x4000, 0x2601); }
             // La profundidad ya no hace falta: así la gráfica no la escribe en la memoria.
             if CELULAR { gl!("glInvalidateFramebuffer" (c_uint, c_int, *const c_uint); 0x8CA8, 1, &0x821A) }
             crate::nucleo::esperar_hora();
-            // 0x300E: el celular le quitó la gráfica a REX. No se puede seguir dibujando.
-            if egl!("eglSwapBuffers" (P, P) -> c_uint; self.dpy, self.ventana) == 0 && egl!("eglGetError" () -> c_uint;) == 0x300E { self.perdida = true }
+            self.cambiar()?;
             gl!("glBindFramebuffer" (c_uint, c_uint); 0x8D40, FBO.load(SeqCst));
         }
         Ok(())
@@ -194,15 +408,29 @@ impl Grafica {
     pub fn error(&self) -> u32 { (|| -> R<u32> { unsafe { Ok(gl!("glGetError" () -> c_uint;)) } })().unwrap_or(1) }
 
     /// La imagen en RGB, de arriba a abajo (pruebas y miniaturas).
-    pub fn foto(&self, w: u32, h: u32) -> R<Vec<u8>> {
+    pub fn foto(&mut self, w: u32, h: u32) -> R<Vec<u8>> {
+        // Con el repaso, tal como sale en la pantalla.
+        let (mut f, mut t) = (0, 0);
+        if REPASO.load(SeqCst) != 0 { unsafe {
+            gl!("glGenFramebuffers" (c_int, *mut c_uint); 1, &mut f);
+            gl!("glGenTextures" (c_int, *mut c_uint); 1, &mut t);
+            gl!("glBindTexture" (c_uint, c_uint); 0x0DE1, t);
+            gl!("glTexStorage2D" (c_uint, c_int, c_uint, c_int, c_int); 0x0DE1, 1, 0x8058, w as c_int, h as c_int);
+            gl!("glBindFramebuffer" (c_uint, c_uint); 0x8D40, f);
+            gl!("glFramebufferTexture2D" (c_uint, c_uint, c_uint, c_uint, c_int); 0x8D40, 0x8CE0, 0x0DE1, t, 0);
+            self.repasar(f, w, h, w as c_int, h as c_int)?;
+        } }
+        let de = if f != 0 { f } else { FBO.load(SeqCst) };
         let (w, h) = (w as usize, h as usize);
         let mut b = vec![0u8; w * h * 4];
         unsafe {
-            gl!("glBindFramebuffer" (c_uint, c_uint); 0x8CA8, FBO.load(SeqCst));
+            gl!("glBindFramebuffer" (c_uint, c_uint); 0x8CA8, de);
             gl!("glBindBuffer" (c_uint, c_uint); 0x88EB, 0);
             gl!("glPixelStorei" (c_uint, c_int); 0x0D05, 4);
             gl!("glPixelStorei" (c_uint, c_int); 0x0D02, 0);
             gl!("glReadPixels" (c_int, c_int, c_int, c_int, c_uint, c_uint, *mut u8); 0, 0, w as c_int, h as c_int, 0x1908, 0x1401, b.as_mut_ptr());
+            gl!("glBindFramebuffer" (c_uint, c_uint); 0x8D40, FBO.load(SeqCst));
+            if f != 0 { gl!("glDeleteFramebuffers" (c_int, *const c_uint); 1, &f); gl!("glDeleteTextures" (c_int, *const c_uint); 1, &t) }
         }
         Ok((0..h).rev().flat_map(|y| b[y * w * 4..(y + 1) * w * 4].chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect::<Vec<_>>()).collect())
     }

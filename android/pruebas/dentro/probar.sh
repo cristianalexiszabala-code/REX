@@ -42,21 +42,31 @@ tocar "No veo el número .es una barra"; adb shell input keyevent BACK; sleep 3;
 for i in 1 2 3; do tocar "cuando cambie" || break; ver | grep -q "Dejar fijo" && break; tocar "Bajó"; sleep 2; ver | grep -q "Dejar fijo" && break; adb shell input keyevent BACK; sleep 3; done
 foto 5_encontrado; tocar "Dejar fijo"; sleep 2; foto 6_fijo
 adb shell input keyevent BACK; sleep 3; foto 7_infinita
-adb shell input keyevent BACK; sleep 2; tocar "Rendimiento"; foto 8_ajustes; tocar "Partida"; tocar "Guardar"; foto 9_partida
+adb shell input keyevent BACK; sleep 2; tocar "Rendimiento"; foto 8_ajustes
+# Imágenes intermedias: que la gráfica las acepte y el juego siga ahí.
+tocar "Más de 60 FPS"; foto 8b_medias; adb shell input keyevent BACK; sleep 12; foto 8c_con_medias; adb shell input keyevent BACK; sleep 2; tocar "Rendimiento"
+tocar "más detallado"; sleep 4; foto 8d_detalle; sleep 50; foto 8e_detallado; adb shell input keyevent BACK; sleep 2
+adb logcat -d -s rex rex-ps1 | grep -E "programa de la gráfica|no aceptó|no pude mostrar" && { echo "::error::La gráfica no aceptó la nitidez o las imágenes intermedias"; MAL=1; }
+tocar "Partida"; tocar "Guardar"; foto 9_partida
 tocar "Rendimiento"; tocar "Buscar lo mejor"; sleep 4; foto 10_buscando; sleep 45; foto 11_mejor; adb shell input keyevent BACK; sleep 2; tocar "Salir"; sleep 6
 adb shell ls -lR $D/rapidas $D/nucleo | head -60
 [ $C != psp ] || grep -q a /tmp/c/ini.txt || echo "::warning::El núcleo no leyó ppsspp.ini"
 adb shell ls $D/rapidas/prueba | grep -q 0.estado || { echo "::error::No guardó al salir"; MAL=1; }
 # «Abrir con REX»: un .rar de las descargas, como lo entrega el navegador.
 if [ $C = psp ]; then
-  python3 "$(dirname "$0")/rar.py" "$2" /tmp/JuegoDePrueba.rar
+  python3 "$(dirname "$0")/rar.py" "$2" /tmp/JuegoDePrueba.rar 1234
   adb push /tmp/JuegoDePrueba.rar /sdcard/Download/
   adb shell content call --uri content://media --method scan_volume --arg external_primary; sleep 5
   I=$(adb shell "content query --uri content://media/external/file --projection _id:_display_name" | grep JuegoDePrueba | grep -oP '_id=\K[0-9]+' | head -1)
   adb shell am force-stop $P
   adb shell "su 2000 am start -W -a android.intent.action.VIEW -t application/vnd.rar -d content://media/external/file/$I --grant-read-uri-permission -p $P"
   for k in 1 2 3 4 5 6 7 8 9; do sleep 6; ver | grep -q "JuegoDePrueba" && break; done; foto 12_abrir_con
-  if ver | grep -q "JuegoDePrueba"; then tocar "Abrirlo"; sleep 15; foto 13_abierto
+  if ver | grep -q "JuegoDePrueba"; then tocar "Abrirlo"; sleep 8; foto 12b_clave
+    # Primero una clave mala y después la buena.
+    ver | grep -q "Este archivo tiene clave" || { echo "::error::No pidió la clave"; MAL=1; }
+    adb shell input text 999; adb shell input keyevent ENTER; sleep 6; foto 12c_mala
+    ver | grep -q "Esa clave no abre" || { echo "::error::No dijo que la clave era mala"; MAL=1; }
+    adb shell input text 1234; adb shell input keyevent ENTER; sleep 15; foto 13_abierto
     # Como lo hace la persona: «Jugar» en la ficha, no `am start`.
     for k in 1 2 3; do tocar "▶ Jugar"; sleep 12; adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -q RexPs1 && break; ver | grep -q "Jugar así" && tocar "Jugar así"; done; sleep 10; foto 14_jugando
     adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -q RexPs1 || { echo "::error::«Jugar» no abrió el juego"; ver | grep -oP 'text="\K[^"]+' | head -40; MAL=1; }
