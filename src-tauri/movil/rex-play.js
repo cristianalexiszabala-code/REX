@@ -330,7 +330,7 @@
     const lista = archivos.slice(0, 4).map(a => `<b data-no-traducir>${esc(a.nombre)}</b>`).join(", ") + (archivos.length > 4 ? ` y ${archivos.length - 4} más` : "");
     const d = R.hojaPeligro(`<h2>¿Borrar ${esc(nombre(j))}?</h2>
       ${propio ? `<p class="ayuda">Libera ${mb(j.bytes)}. Se borra la copia que REX preparó. Tu .zip o archivo original no se toca.</p>`
-        : `<p class="ayuda">Libera ${mb(j.bytes)}. Se borra el archivo de tu celular: ${lista}</p><p class="ayuda">No se puede recuperar.</p>`}
+        : `<p class="ayuda">Libera ${mb(j.bytes)}. Se borra el archivo de tu celular: ${lista}.${zip && /\.(rar|r\d\d)$/i.test(j.nombre) ? " Si viene en varias partes, se borran todas." : ""}</p><p class="ayuda">No se puede recuperar.</p>`}
       ${c === "ps2" ? '<p class="ayuda">Tus partidas se quedan en la tarjeta de memoria.</p>' : ""}
       ${hay > 0 ? '<label class="marca"><input type="checkbox"><span>Borrar también mis partidas de este juego</span></label>' : ""}
       <button class="b peligro ancho" data-a="si">${zip || !c ? "Borrar archivo" : "Borrar juego"}</button>
@@ -341,7 +341,7 @@
         if (zip) await inv("play_borrar_zip", { uri: j.uri });
         else if (propio) await inv("play_borrar_juego", { uri: j.uri });
         else await inv("play_borrar_archivos", { uris: [...new Set([...archivos.map(x => x.uri), j.uri])] });
-      } catch (e) { return String(e).startsWith("ES_PERMISO") ? sinPermiso(j) : aviso(String(e), true); }
+      } catch (e) { return /^ES_PERMISO|SecurityException|UnsupportedOperation/.test(String(e)) ? sinPermiso(j) : aviso(String(e), true); }
       // Las partidas, solo después de que el juego se borró bien.
       let mal = "";
       if (tambien) await inv("guardadas_borrar", { juego, contar: false }).catch(e => (mal = String(e)));
