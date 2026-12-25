@@ -18,10 +18,12 @@ const foto = n => { try { fs.writeFileSync(`/tmp/c/${tag}_${n}.png`, adb("exec-o
 let ws, sec = 0, pid = "";
 const espera = new Map(), contextos = new Map();
 async function conectar() {
-  pid = sh(`pidof ${P}`).trim();
-  adb("forward", "tcp:9222", `localabstract:webview_devtools_remote_${pid}`);
   let pag;
-  for (let i = 0; i < 30 && !pag; i++) {
+  for (let i = 0; i < 60 && !pag; i++) {
+    // Con el emulador recién arrancado, REX puede tardar en abrir o volver a abrirse con otro número de proceso.
+    const p = sh(`pidof ${P}`).trim();
+    if (p !== pid) { console.log(`[${tag}] proceso de REX: ${p || "ninguno"} (${i} s)`); pid = p; if (p) adb("forward", "tcp:9222", `localabstract:webview_devtools_remote_${p}`); }
+    if (!p && i % 15 === 14) console.log(`[${tag}] ` + sh(`am start -W -n ${P}/.MainActivity`).replace(/\s+/g, " "));
     try { pag = (await (await fetch("http://127.0.0.1:9222/json")).json()).find(p => p.type === "page" && /tauri/.test(p.url)); } catch {}
     if (!pag) await dormir(1000);
   }
@@ -236,19 +238,32 @@ async function salir() {
 // El botón atrás de verdad: cierra la hoja, vuelve a «Teléfono», avisa y solo sale con el segundo toque; REX sigue vivo detrás.
 async function atras() {
   const enRex = () => sh("dumpsys window | grep mCurrentFocus").includes(P), antes = sh(`pidof ${P}`).trim();
-  const pulsar = async () => { sh("input keyevent BACK"); await dormir(4000); };
-  await ev('document.querySelectorAll("dialog[open]").forEach(d => d.close()), REX.ir("jugar"), REX.hoja("<h2>Prueba</h2>", () => {}), 1');
-  await pulsar();
+  const paso = t => console.log(`[${tag}] botón atrás: ${t} · emulador ${sh("getprop sys.boot_completed").trim() === "1" ? "vivo" : "CAÍDO"}`);
+  const pulsar = async t => { sh("input keyevent BACK"); await dormir(4000); paso(t); };
+  paso("empieza");
+  await ev('document.querySelectorAll("dialog[open]").forEach(d => d.close()), REX.ir("biblioteca"), 1'); await dormir(2000); paso("en Biblioteca");
+  await ev('REX.hoja("<h2>Prueba</h2>", () => {}), 1'); await dormir(2000); paso("con la hoja abierta");
+  await pulsar("cerrar la hoja");
   if (await ev('!!document.querySelector("dialog[open]")') || !enRex()) throw new Error("no cerró la hoja o salió de REX");
-  await pulsar();
+  await pulsar("volver a Teléfono");
   if (await ev('document.querySelector(".vista.activa").dataset.vista') !== "telefono" || !enRex()) throw new Error("no volvió a Teléfono");
-  await pulsar();
+  await pulsar("el aviso");
   if (!enRex()) throw new Error("salió de REX con un solo toque");
-  sh("input keyevent BACK; sleep 1; input keyevent BACK"); await dormir(4000);
+  sh("input keyevent BACK; sleep 1; input keyevent BACK"); await dormir(4000); paso("salir con dos toques");
   if (enRex()) throw new Error("no salió con dos toques");
   sh(`am start -W -n ${P}/.MainActivity`); await dormir(4000);
   if (!enRex() || sh(`pidof ${P}`).trim() !== antes) throw new Error("REX no seguía vivo al volver");
   console.log(`[${tag}] botón atrás: bien`);
+}
+
+// En Android 13 emulado, abrir «Jugar» tumbaba el emulador entero (su gráfica por software). Va al final para saber si es el vidrio o la pestaña.
+async function pestanaJugar() {
+  const vivo = () => sh("getprop sys.boot_completed").trim() === "1" ? "vivo" : "CAÍDO";
+  for (const [como, js] of [["sin vidrio", 'document.body.classList.remove("rxm-cristal")'], ["con vidrio", 'document.body.classList.add("rxm-cristal")']]) {
+    await ev(js + ', REX.ir("jugar"), 1'); await dormir(6000);
+    console.log(`[${tag}] pestaña Jugar ${como}: emulador ${vivo()}`);
+    await ev('REX.ir("telefono"), 1'); await dormir(1500);
+  }
 }
 
 async function importar() {
@@ -309,6 +324,7 @@ async function importar() {
       fase = "fondo y volver"; await volverAlFrente();
       fase = "salir"; await salir(); await dormir(4000); foto("5_fuera"); await barras("al salir del juego", true); medir(true);
     }
+    fase = "pestaña Jugar"; await pestanaJugar();
   } catch (e) {
     fallo(`${fase}: ${e.message}`); foto("fallo");
   }
