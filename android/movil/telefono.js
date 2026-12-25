@@ -484,7 +484,10 @@
   let candado = null;
   async function mantenerEncendida() { try { if (!candado && !document.hidden) { candado = await navigator.wakeLock.request("screen"); candado.onrelease = () => (candado = null); } } catch {} }
   function soltarEncendida() { try { candado?.release(); } catch {} candado = null; }
+  const completa = si => inv("pantalla_completa", { si }).catch(() => {});
+  completa(false);   // por si la página se recargó con un juego abierto
   async function ponerPantalla(v) {
+    completa(v.completa);
     try {
       if (v.completa && !document.fullscreenElement) await document.documentElement.requestFullscreen?.({ navigationUI: "hide" });
       if (!v.completa && document.fullscreenElement) await document.exitFullscreen();
@@ -502,6 +505,7 @@
     ponerPantalla(v);
     v.encendida ? mantenerEncendida() : soltarEncendida();
   }
+  addEventListener("focus", () => { if (enJuego && vistaDe(enJuego).completa) completa(true); });   // el teclado o un aviso las devuelve
   document.addEventListener("visibilitychange", () => { if (enJuego && !document.hidden && vistaDe(enJuego).encendida) mantenerEncendida(); });
   function hojaPantalla() {
     const id = enJuego; if (!id) return;
@@ -591,6 +595,7 @@
     document.body.classList.remove("jugando");
     enJuego = null; localStorage.removeItem("rex.abierto");
     soltarEncendida();
+    completa(false);
     try { girar("auto"); screen.orientation?.unlock?.(); if (document.fullscreenElement) await document.exitFullscreen(); } catch {}
     inv("juego_cerrar").catch(() => {}).then(() => window.REX_ENLACE?.despues(jugado));
     // Quita la entrada que puso jugar() sin que el «atrás» se lea como «atrás dentro del juego».
