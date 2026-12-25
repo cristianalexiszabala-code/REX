@@ -57,8 +57,9 @@ if ($t -notmatch 'REQUEST_INSTALL_PACKAGES') {
   $t = $t -replace '</queries>', '<intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent></queries>'
 }
 # 7) PlayStation 1 (kotlin/RexPs1.kt): su pantalla va en otro proceso, así un juego que falle no cierra REX.
+# Y en su propia tarea: MainActivity es singleTask y, en la misma, tocar el icono de REX cerraría el juego.
 if ($t -notmatch 'RexPs1') {
-  $t = $t -replace '(</application>)', "    <activity android:name=`"com.cazu.rex.movil.RexPs1`" android:exported=`"false`" android:process=`":ps1`" android:launchMode=`"singleTop`" android:excludeFromRecents=`"true`" android:theme=`"@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen`" android:configChanges=`"orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|navigation|uiMode|density`" />`n    `$1"
+  $t = $t -replace '(</application>)', "    <activity android:name=`"com.cazu.rex.movil.RexPs1`" android:exported=`"false`" android:process=`":ps1`" android:launchMode=`"singleTask`" android:taskAffinity=`"com.cazu.rex.juego`" android:excludeFromRecents=`"true`" android:theme=`"@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen`" android:configChanges=`"orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|navigation|uiMode|density`" />`n    `$1"
 }
 # 8) PlayStation (kotlin/RexPlay.kt): ver los emuladores instalados y el selector de carpetas.
 if ($t -notmatch 'org.ppsspp.ppsspp') {
@@ -96,6 +97,13 @@ if ($k -notmatch 'LAUNCHED_FROM_HISTORY') {
   if ($k -match 'super\.onCreate\(savedInstanceState\)') { $k = $k -replace '(super\.onCreate\(savedInstanceState\))', "$no`n    `$1" }
   else { $k = $k -replace 'class MainActivity\s*:\s*TauriActivity\(\)(\s*\{\s*\})?', "class MainActivity : TauriActivity() {`n  override fun onCreate(savedInstanceState: android.os.Bundle?) {`n    $no`n    super.onCreate(savedInstanceState)`n  }`n}" }
   if ($k -notmatch 'LAUNCHED_FROM_HISTORY') { throw "No pude preparar MainActivity.kt" }
+  [IO.File]::WriteAllText($act.FullName, $k)
+}
+# Con un juego abierto, volver a REX (icono, Recientes o «Abrir con») trae el juego.
+$k = Get-Content $act.FullName -Raw
+if ($k -notmatch 'moveToFront') {
+  $trae = "`n  override fun onStart() {`n    super.onStart()`n    try { (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).appTasks.firstOrNull { it.taskInfo.numActivities > 0 && it.taskInfo.baseActivity?.className?.endsWith(`".RexPs1`") == true }?.moveToFront() } catch (_: Exception) {}`n  }`n}`n"
+  $k = if ($k.TrimEnd().EndsWith('}')) { $k.TrimEnd() -replace '\}$', $trae.Replace('$', '$$') } else { throw "No pude preparar MainActivity.kt" }
   [IO.File]::WriteAllText($act.FullName, $k)
 }
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexCapa.kt") (Join-Path $act.DirectoryName "RexCapa.kt") -Force

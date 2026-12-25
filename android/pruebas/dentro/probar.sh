@@ -28,6 +28,13 @@ adb logcat -c
 adb shell "am start -W -n $P/$P.RexPs1 --es pedido '$E'"; sleep 25; foto 1_juego
 # Una llamada: al volver, el juego espera a la persona.
 adb shell input keyevent HOME; sleep 4; adb shell "am start -W -n $P/$P.RexPs1 --activity-reorder-to-front"; sleep 3; foto 1b_vuelve; tocar "Toca para seguir"
+# Con el juego abierto, el icono de REX trae el juego; no lo cierra.
+if [ $C = psp ]; then
+  R=$(adb shell pidof $P:ps1); adb shell input keyevent HOME; sleep 3
+  adb shell "am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $P/.MainActivity"; sleep 15; foto 1c_icono
+  adb shell dumpsys activity activities | grep -E "ResumedActivity" ; adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -q RexPs1 && [ "$R" = "$(adb shell pidof $P:ps1)" ] || { echo "::error::El icono de REX cerró el juego"; MAL=1; }
+  tocar "Toca para seguir"
+fi
 T=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); A=${T%x*}; L=${T#*x}; [ "$A" -gt "$L" ] && { x=$A; A=$L; L=$x; }
 adb shell input tap $((L/2 + A*75/1000)) $((A*7/100)); sleep 12; foto 2_trucos
 tocar "❤️ Vida infinita"; sleep 6; foto 3_buscar
