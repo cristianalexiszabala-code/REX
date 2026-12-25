@@ -132,6 +132,58 @@ fn base_psp(general: &str) -> String {
 /// Marca de la copia cuando antes no había .ini: «Dejar como estaba» lo borra.
 const NO_HABIA: &str = "; REX: antes no habia ajustes para este juego\n";
 
+/* ---------------- trucos sin la burbuja ---------------- */
+
+/// El archivo de trucos del propio emulador, sin los que puso REX antes y con `nuevos`. Lo de la persona no se toca.
+fn trucos_archivo(consola: &str, serie: &str, texto: &str, nuevos: &[rex_ps1::memoria::Truco]) -> String {
+    use rex_ps1::vivo::{leer_codigo, Consola};
+    const MARCA: &str = "REX: ";
+    let mut r = String::new();
+    let mut de_rex = false;
+    for l in texto.trim_start_matches('\u{feff}').lines() {
+        if consola == "ps2" {
+            de_rex = l.trim_end().ends_with("// REX");
+        } else if l.starts_with("_C") {
+            de_rex = l.get(4..).is_some_and(|n| n.starts_with(MARCA));
+        } else if l.starts_with("_S") {
+            de_rex = false;
+        }
+        if !de_rex { r += l; r.push('\n') }
+    }
+    if consola == "psp" && r.trim().is_empty() && !nuevos.is_empty() {
+        r = format!("_S {}-{}\n_G REX\n", serie.get(..4).unwrap_or(serie), serie.get(4..).unwrap_or(""));
+    }
+    let c = if consola == "psp" { Consola::Psp } else { Consola::Ps2 };
+    for t in nuevos {
+        let Ok(codigos) = leer_codigo(c, &t.codigo) else { continue };
+        if consola == "psp" { r += &format!("_C1 {MARCA}{}\n", t.nombre.replace(['\n', '\r'], " ")) }
+        for (d, tipo, v) in codigos {
+            let k = rex_ps1::vivo::hacer_codigo(c, d, tipo, v);
+            r += &if consola == "psp" { k + "\n" } else { format!("patch=1,EE,{},extended,{} // REX\n", &k[..8], &k[9..]) };
+        }
+    }
+    r
+}
+
+/// Con la burbuja, los trucos los pone REX; sin ella, los que quedaron encendidos los pone el emulador.
+fn trucos_al_emulador(consola: &str, serie: &str, ini: &str, burbuja: bool, datos: &std::path::Path) -> Result<bool, String> {
+    let nombre = ini.rsplit('/').next().unwrap_or("").trim_end_matches(".ini");
+    let (ruta, id) = if consola == "psp" { (format!("{}Cheats/{serie}.ini", ini.strip_suffix(&format!("SYSTEM/{nombre}.ini")).unwrap_or("PSP/")), serie.to_string()) }
+        else { (format!("cheats/{nombre}.pnach"), nombre.to_string()) };
+    // La burbuja guarda la CRC como la dice ARMSX2 (en minúsculas).
+    let todos = std::fs::read_dir(datos).into_iter().flatten().flatten()
+        .find(|f| f.file_name().to_string_lossy().eq_ignore_ascii_case(&format!("{consola}_{id}.json")))
+        .and_then(|f| std::fs::read(f.path()).ok()).and_then(|b| serde_json::from_slice::<Vec<rex_ps1::memoria::Truco>>(&b).ok()).unwrap_or_default();
+    let activos: Vec<_> = todos.into_iter().filter(|t| t.activo && !burbuja).collect();
+    let antes = leer_carpeta(consola, &ruta)?;
+    let nuevo = trucos_archivo(consola, serie, antes.as_deref().unwrap_or(""), &activos);
+    if nuevo != antes.clone().unwrap_or_default() {
+        if let Some(t) = &antes { if leer_carpeta(consola, &format!("{ruta}.bak"))?.is_none() { escribir_carpeta(consola, &format!("{ruta}.bak"), t)?; } }
+        escribir_carpeta(consola, &ruta, &nuevo)?;
+    }
+    Ok(!activos.is_empty())
+}
+
 /* ---------------- carpeta de juegos ---------------- */
 
 #[derive(Deserialize, Clone, Debug)]
@@ -349,7 +401,9 @@ fn escribir_carpeta(consola: &str, ruta: &str, texto: &str) -> Result<(), String
 /// Escribe los ajustes del juego (PSP y PS2). Antes del primer cambio guarda una copia.
 /// `uri` es el archivo del disco (en PS2 se necesita para el nombre del .ini).
 #[tauri::command]
-pub async fn play_aplicar(consola: String, serie: String, uri: String, ajustes: BTreeMap<String, String>, trucos: bool) -> Result<(), String> {
+pub async fn play_aplicar(app: tauri::AppHandle, consola: String, serie: String, uri: String, ajustes: BTreeMap<String, String>, trucos: bool) -> Result<(), String> {
+    use tauri::Manager;
+    let datos = app.path().app_data_dir().map_err(|e| e.to_string())?.join("vivo");
     aparte(move || {
         let c = cambios(&consola, &ajustes);
         if c.is_empty() {
@@ -367,7 +421,11 @@ pub async fn play_aplicar(consola: String, serie: String, uri: String, ajustes: 
             (None, Some(g)) => base_psp(&leer_carpeta(&consola, &g)?.unwrap_or_default()),
             (None, None) => String::new(),
         };
-        escribir_carpeta(&consola, &ruta, &poner_ini(&base, &c))?;
+        let mut texto = poner_ini(&base, &c);
+        if trucos_al_emulador(&consola, &serie, &ruta, trucos, &datos)? {
+            texto = poner_ini(&texto, &[if consola == "psp" { ("General", "EnableCheats", "True") } else { ("EmuCore", "EnableCheats", "true") }]);
+        }
+        escribir_carpeta(&consola, &ruta, &texto)?;
         // PPSSPP enciende su depurador al abrir: por ahí entran los trucos en vivo.
         if let (true, Some(g)) = (consola == "psp" && trucos, general2) {
             if let Some(t) = leer_carpeta(&consola, &g)? {
@@ -472,6 +530,20 @@ mod pruebas {
         let r = poner_ini(t, &[("Graphics", "FrameSkip", "2"), ("Graphics", "Nueva", "1"), ("Audio", "A", "b")]);
         assert_eq!(r, "[CPU]\r\nCPUSpeed = 222\r\n[Graphics]\r\nNueva = 1\r\nFrameSkip = 2\r\nOtra = x\r\n[Audio]\r\nA = b\r\n");
         assert_eq!(base_psp("[General]\nIdioma = es\n[Graphics]\nA = 1\n[Recent]\nF = x\n[CPU]\nB = 2\n"), "[Graphics]\nA = 1\n[CPU]\nB = 2\n");
+    }
+
+    #[test]
+    fn trucos_sin_burbuja() {
+        let t = |n: &str, c: &str| rex_ps1::memoria::Truco { nombre: n.into(), codigo: c.into(), activo: true };
+        let a = "_S ULUS-10285\n_G FIFA\n_C0 Mio\n_L 0x20000010 0x00000001\n";
+        let b = trucos_archivo("psp", "ULUS10285", a, &[t("Vida", "_L 0x20123456 0x0000270F")]);
+        assert_eq!(b, format!("{a}_C1 REX: Vida\n_L 0x20123456 0x0000270F\n"));
+        assert_eq!(trucos_archivo("psp", "ULUS10285", &b, &[]), a);
+        assert!(trucos_archivo("psp", "ULUS10285", "", &[t("V", "_L 0x20123456 0x1")]).starts_with("_S ULUS-10285\n_G REX\n_C1 REX: V\n"));
+        let a = "gametitle=X\npatch=1,EE,20100000,extended,00000001\n";
+        let b = trucos_archivo("ps2", "SLUS-21678", a, &[t("Vida", "2032CF10 0000270F")]);
+        assert_eq!(b, format!("{a}patch=1,EE,2032CF10,extended,0000270F // REX\n"));
+        assert_eq!(trucos_archivo("ps2", "SLUS-21678", &b, &[]), a);
     }
 
     #[test]
