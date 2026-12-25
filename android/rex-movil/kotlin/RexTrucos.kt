@@ -137,13 +137,25 @@ internal fun Context.verCelular(cuerpo: LinearLayout, fps: String?, contador: Bo
 }
 
 class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTrucos by casa {
+    private val MAESTRO = 255L
     /* ---------------- trucos en vivo ---------------- */
     private data class Receta(val icono: String, val nombre: String, val ayuda: String)
-    private val recetas = listOf(
-        Receta("❤️", "Vida infinita", "Escribe la vida que ves. Si solo hay una barra, toca «No veo el número»."),
-        Receta("💰", "Dinero infinito", "Escribe el dinero que tienes ahora, sin puntos ni comas."),
-        Receta("🔫", "Balas infinitas", "Escribe las balas que te quedan."),
-        Receta("🔢", "Otro número", "Goles, tiempo, puntos, energía… cualquier número del juego."))
+    private val vida = Receta("❤️", "Vida infinita", "Escribe la vida que ves. Si solo hay una barra, toca «No veo el número».")
+    private val dinero = Receta("💰", "Dinero infinito", "Escribe el dinero que tienes ahora, sin puntos ni comas.")
+    private val otro = Receta("🔢", "Otro número", "Goles, tiempo, puntos, energía… cualquier número del juego.")
+    /** Las cuatro búsquedas cambian con el juego. */
+    private fun recetas(): List<Receta> {
+        val t = ficha().optString("titulo").lowercase()
+        return when {
+            Regex("fifa|\\bpes\\b|pro evolution|winning eleven").containsMatchIn(t) -> listOf(
+                Receta("⚽", "Goles", "Escribe tus goles. Vuelve, mete uno y escribe el nuevo."), dinero,
+                Receta("⏱", "Tiempo", "Escribe los minutos del reloj, deja que pase uno y escribe el nuevo."), otro)
+            Regex("dragon ?ball|\\bdbz\\b").containsMatchIn(t) -> listOf(vida,
+                Receta("✨", "Ki", "Es una barra: toca «No veo el número», gasta o carga ki y di si subió o bajó."),
+                Receta("💰", "Zeni", "Escribe el zeni que tienes ahora, sin puntos ni comas."), otro)
+            else -> listOf(vida, dinero, Receta("🔫", "Balas infinitas", "Escribe las balas que te quedan."), otro)
+        }
+    }
     private var receta: Receta? = null
     private val guiaCodigo = when (consola) {
         "psp" -> "CWCheat de PSP" to "_L 0x20123456 0x000003E7"
@@ -166,11 +178,18 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
     private fun verInicioTrucos() {
         // Lo más fácil primero: los que ya están hechos se prenden con un toque.
         val listos = cuerpo.mas(tarjeta { mas(letra("⚡ Toca y listo", 16f, fuerte = true)); mas(letra("Buscando los trucos de este juego…", 13f, GRIS)) }) as LinearLayout
-        cargarListas { mal -> verRapidos(listos, mal) }
-        cuerpo.mas(tarjeta {
+        var buscarYo: View? = null
+        cargarListas { mal ->
+            verRapidos(listos, mal)
+            // Sin lista, o solo de pantalla ancha: lo primero es buscarlo.
+            val utiles = hechos.orEmpty().any { !it.getBoolean("fps") && !it.getString("nombre").contains(Regex("wide ?screen|16:9", RegexOption.IGNORE_CASE)) }
+            val t = buscarYo
+            if (mal == null && !utiles && t != null && t.parent === cuerpo) { cuerpo.removeView(t); cuerpo.addView(t, cuerpo.indexOfChild(listos)) }
+        }
+        buscarYo = cuerpo.mas(tarjeta {
             mas(letra("🔍 Encontrarlo yo", 16f, fuerte = true))
             mas(letra("1. Elige qué quieres y escribe el número que ves. 2. Vuelve al juego y haz que cambie. 3. Escribe el nuevo. REX lo deja fijo.", 13f, GRIS))
-            for (par in recetas.chunked(2)) mas(fila(*par.map { x -> boton("${x.icono} ${x.nombre}") { receta = x; antesDeTocar(); verBusqueda(null) } }.toTypedArray()))
+            for (par in recetas().chunked(2)) mas(fila(*par.map { x -> boton("${x.icono} ${x.nombre}") { receta = x; antesDeTocar(); verBusqueda(null) } }.toTypedArray()))
             mas(fila(boton("👤 Cambiar un jugador o personaje") { antesDeTocar(); verFicha() }, boton("⌨ Escribir un código") { editarCodigo(null) }))
         })
         cuerpo.mas(letra("Mis trucos de este juego", 15f, fuerte = true))
@@ -212,19 +231,55 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
         if (mal != null) { sitio.mas(letra(mal, 13f, GRIS)); sitio.mas(boton("🔄 Probar otra vez") { verTrucos() }); return }
         val l = hechos.orEmpty()
         if (l.isEmpty()) { sitio.mas(letra("Nadie ha publicado trucos para esta versión del juego. Abajo REX te ayuda a encontrarlos.", 13f, GRIS)); return }
+        if (preguntarJuego(sitio) { verTrucos() }) return
         orden("trucos") { r ->
             val mios = trucosDe(r)
-            // Uno por tema (vida, dinero, balas…) y luego los que falten hasta 6.
-            val directos = l.filter { it.optLong("pide") == 0L && !it.getBoolean("fps") }
-            val mejores = LinkedHashSet<JSONObject>()
-            for (t in TEMAS) directos.firstOrNull { t.containsMatchIn(it.getString("nombre")) }?.let { mejores.add(it) }
-            for (h in directos) if (mejores.size < 6) mejores.add(h)
-            mejores.take(6).forEach { h -> sitio.mas(interruptor(enEspanol(h.getString("nombre")), mios.any { it.getString("nombre") == h.getString("nombre") && it.getBoolean("activo") }) { si -> encender(mios, h, h.getString("codigo"), si) }) }
+            // El orden y los grupos los pone la lista (ps1/src/listas.rs): aquí solo se pintan seis filas.
+            val grupos = HashSet<Long>()
+            visibles().filter { it.optLong("pide") == 0L && !it.getBoolean("fps") }.sortedBy { it.optLong("tema") }
+                .filter { it.optLong("opcion") == 0L || grupos.add(it.optLong("opcion")) }.take(6).forEach { pintarHecho(sitio, mios, it) }
             val fps = l.any { it.getBoolean("fps") }
-            sitio.mas(fila(*listOfNotNull(boton("📚 Ver los ${l.size}", true) { verListas("") }, if (fps) boton("🎞 Más FPS") { verListas("fps") } else null).toTypedArray()))
+            sitio.mas(fila(*listOfNotNull(boton("📚 Ver los ${visibles().size}", true) { verListas("") }, if (fps) boton("🎞 Más FPS") { verListas("fps") } else null).toTypedArray()))
         }
     }
-    private val TEMAS = listOf("health|\\bhp\\b|life|energy|vida|invincib", "money|gold|cash|points|zeni|\\bgp\\b|credit", "ammo|bullet|weapon", "unlock|all char|all team", "time|timer", "\\bki\\b|\\bmp\\b|magic|power|stamina").map { Regex(it, RegexOption.IGNORE_CASE) }
+    /* «¿Cuál es tu juego?»: cuando la lista tiene varios parecidos, no se adivina. */
+    private val guardado by lazy { getSharedPreferences("trucos", Context.MODE_PRIVATE) }
+    private fun claveJuego() = "juego_" + ficha().optString("titulo")
+    private fun elegido() = guardado.getString(claveJuego(), "") ?: ""
+    /** Los del juego escogido, sin los «Master Code» (esos van solos con el primero que se encienda). */
+    private fun visibles() = hechos.orEmpty().filter { it.optLong("tema") != MAESTRO && it.optString("juego").let { j -> j.isEmpty() || j == elegido() } }
+    /** true = hubo que preguntar y ya quedó pintado. */
+    private fun preguntarJuego(sitio: LinearLayout, luego: () -> Unit): Boolean {
+        val juegos = hechos.orEmpty().map { it.optString("juego") }.filter { it.isNotEmpty() }.distinct()
+        if (juegos.isEmpty() || elegido() in juegos) return false
+        sitio.mas(letra("¿Cuál es tu juego? La lista tiene varios parecidos.", 14f))
+        juegos.forEach { j -> sitio.mas(boton(j) { guardado.edit().putString(claveJuego(), j).apply(); luego() }) }
+        return true
+    }
+    /** Un interruptor, o una fila «normal · 0 · 99» con los que se contradicen. */
+    private fun pintarHecho(sitio: LinearLayout, mios: MutableList<JSONObject>, h: JSONObject) {
+        fun puesto(x: JSONObject) = mios.any { it.getString("nombre") == x.getString("nombre") && it.getBoolean("activo") }
+        val grupo = h.optLong("opcion")
+        if (grupo == 0L) { sitio.mas(interruptor(enEspanol(h.getString("nombre")), puesto(h)) { si -> encender(mios, h, h.getString("codigo"), si) }); return }
+        val opciones = visibles().filter { it.optLong("opcion") == grupo }
+        val cifra = Regex("\\s*\\d+$")
+        sitio.mas(letra(enEspanol(h.getString("nombre").replace(cifra, "")), 14f))
+        val botones = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun pintar() {
+            botones.removeAllViews()
+            val todos = listOf<JSONObject?>(null) + opciones
+            todos.chunked(4).forEach { tramo -> botones.mas(fila(*tramo.map { o ->
+                val texto = if (o == null) "normal" else cifra.find(o.getString("nombre"))?.value?.trim() ?: o.getString("nombre")
+                boton(texto, if (o == null) opciones.none { puesto(it) } else puesto(o)) {
+                    opciones.filter { it !== o && puesto(it) }.forEach { encender(mios, it, it.getString("codigo"), false) }
+                    if (o != null) encender(mios, o, o.getString("codigo"), true)
+                    pintar()
+                }
+            }.toTypedArray())) }
+        }
+        pintar()
+        sitio.mas(botones)
+    }
     /** Las listas vienen en inglés: se traducen las palabras de siempre y el resto queda igual. */
     private fun enEspanol(t: String): String {
         var x = t
@@ -236,7 +291,8 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
         "(infinite|unlimited|inf\\.?) (ammo|bullets)" to "Balas infinitas", "(infinite|unlimited|inf\\.?) time" to "Tiempo infinito", "(infinite|unlimited|inf\\.?) (ki|mp|magic)" to "Energía infinita", "(infinite|unlimited|inf\\.?)" to "Infinito:",
         "max(imum)? (money|gold|cash|zeni)" to "Dinero al máximo", "max(imum)? (health|hp|life)" to "Vida al máximo", "max(imum)?" to "Máximo:", "(always|have) " to "", "one hit kills?" to "Matar de un golpe", "invincib(le|ility)" to "Invencible",
         "unlock(ed)? all characters|all characters( unlocked)?" to "Todos los personajes", "unlock(ed)? all teams|all teams( unlocked)?" to "Todos los equipos", "unlock(ed)? (all|everything)|all unlocked" to "Desbloquear todo:", "all (items|weapons)" to "Todos los objetos",
-        "player ([12])" to "Jugador $1", "\\bp([12])\\b" to "Jugador $1", "no damage" to "Sin daño", "low (health|life)|no health" to "Vida baja", "\\bhealth\\b" to "vida", "\\bmoney\\b" to "dinero", "\\bpoints\\b" to "puntos", "\\bammo\\b" to "balas", "\\btimer?\\b" to "tiempo")
+        "player ([12])" to "Jugador $1", "\\bp([12])\\b" to "Jugador $1", "([12])p" to "Jugador $1",
+        "freeze timer?" to "Reloj parado", "skip to extra time" to "Ir a la prórroga", "home( team)?" to "local", "away( team)?|visit[eo]r|outside" to "visitante", "goals?|scores?" to "goles", "no damage" to "Sin daño", "low (health|life)|no health" to "Vida baja", "\\bhealth\\b" to "vida", "\\bmoney\\b" to "dinero", "\\bpoints\\b" to "puntos", "\\bammo\\b" to "balas", "\\btimer?\\b" to "tiempo")
         .map { (a, b) -> Regex("\\b(?:$a)(?!\\w)", RegexOption.IGNORE_CASE) to b }
 
     /** `filtro` = lo que se escribe para encontrar uno; «fps» deja solo los de FPS. */
@@ -256,17 +312,19 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
             cuerpo.mas(letra("No hay lista para esta versión del juego. Usa «Vida», «Dinero» o «Balas» y REX los busca contigo.", 14f))
             cuerpo.mas(boton("← Trucos", true) { verTrucos() }); return
         }
+        if (preguntarJuego(cuerpo) { verListas(filtro) }) { cuerpo.mas(boton("← Trucos") { verTrucos() }); return }
         val solo = filtro == "fps"
         val sitio = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         orden("trucos") { r ->
             val mios = trucosDe(r)
             fun pintar(q: String) {
                 sitio.removeAllViews()
-                val van = listos.filter { h -> if (solo) h.getBoolean("fps") else q.isBlank() || q.trim().split(" ").all { p -> (enEspanol(h.getString("nombre")) + " " + h.getString("grupo")).contains(p, true) } }
+                val grupos = HashSet<Long>()
+                val van = visibles().filter { h -> if (solo) h.getBoolean("fps") else q.isBlank() || q.trim().split(" ").all { p -> (enEspanol(h.getString("nombre")) + " " + h.getString("grupo")).contains(p, true) } }.filter { it.optLong("opcion") == 0L || grupos.add(it.optLong("opcion")) }
                 if (van.isEmpty()) sitio.mas(letra(if (solo) "Nadie ha publicado un código de 60 FPS para esta versión del juego." else "Ninguno con ese nombre. Muchos están en inglés: prueba «money», «health» o «ammo».", 14f, GRIS))
                 van.take(60).forEach { h -> sitio.mas(tarjeta {
                     val pide = h.optLong("pide"); val puesto = mios.firstOrNull { it.getString("nombre") == h.getString("nombre") }
-                    if (pide == 0L) mas(interruptor(enEspanol(h.getString("nombre")), puesto?.getBoolean("activo") == true) { si -> encender(mios, h, h.getString("codigo"), si) })
+                    if (pide == 0L) pintarHecho(this, mios, h)
                     else {
                         val v = campo("0 a $pide")
                         mas(letra(enEspanol(h.getString("nombre")), 14f))
@@ -298,6 +356,15 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
     private fun encender(mios: MutableList<JSONObject>, h: JSONObject, codigo: String, si: Boolean) {
         val t = mios.firstOrNull { it.getString("nombre") == h.getString("nombre") } ?: JSONObject().put("nombre", h.getString("nombre")).also { mios.add(it) }
         t.put("codigo", codigo).put("activo", si)
+        // El «Master Code» entra con el primero de la lista y sale con el último.
+        val lista = hechos.orEmpty().filter { it.optString("juego").let { j -> j.isEmpty() || j == elegido() } }
+        val (maestros, demas) = lista.partition { it.optLong("tema") == MAESTRO }
+        val alguno = mios.any { m -> m.getBoolean("activo") && demas.any { it.getString("nombre") == m.getString("nombre") } }
+        maestros.forEach { x ->
+            val suyo = mios.firstOrNull { it.getString("nombre") == x.getString("nombre") }
+                ?: if (alguno) JSONObject().put("nombre", x.getString("nombre")).put("codigo", x.getString("codigo")).also { mios.add(it) } else null
+            suyo?.put("activo", alguno)
+        }
         orden("trucos_poner", JSONArray(mios))
     }
 
