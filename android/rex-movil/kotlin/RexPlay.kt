@@ -211,8 +211,8 @@ object RexPlay {
 
     private fun info(ctx: Context, uri: Uri): JSONObject {
         val r = JSONObject()
-        ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) r.put("nombre", c.getString(0))
+        ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst()) { r.put("nombre", c.getString(0)); if (!c.isNull(1)) r.put("bytes", c.getLong(1)) }
         }
         return r
     }

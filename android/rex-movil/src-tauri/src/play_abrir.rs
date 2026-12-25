@@ -557,6 +557,33 @@ fn recordar(app: &AppHandle, uri: &str, nombre: &str, bytes: u64) -> R<()> {
     rex_ps1::partidas::escribir(&d.join("play_sueltos.json"), &serde_json::to_vec(&l).map_err(|e| e.to_string())?)
 }
 
+/* ---------------- «Abrir con REX» ---------------- */
+/// Lo que mandó otra app, hasta que la página lo pida (puede llegar antes de que exista).
+static ABRIR_CON: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// La primera dirección `content://` que no sea de REX.
+fn de_fuera<'a>(urls: impl IntoIterator<Item = &'a str>) -> Option<String> {
+    urls.into_iter().find(|u| u.strip_prefix("content://").is_some_and(|r| !r.starts_with("com.cazu.rex.movil"))).map(String::from)
+}
+
+#[cfg(target_os = "android")]
+pub fn recibir(app: &AppHandle, urls: &[tauri::Url]) {
+    let Some(u) = de_fuera(urls.iter().map(|u| u.as_str())) else { return };
+    *ABRIR_CON.lock().unwrap() = Some(u);
+    let _ = tauri::Emitter::emit(app, "abrir-con", ());
+}
+
+/// {uri, nombre, bytes} de lo que mandó otra app, una sola vez; null si no hay nada.
+#[tauri::command]
+pub async fn abrir_con() -> R<Value> {
+    aparte(move || {
+        let Some(uri) = ABRIR_CON.lock().unwrap().take() else { return Ok(Value::Null) };
+        let info = orden(json!({ "que": "info", "uri": uri })).unwrap_or(Value::Null);
+        Ok(json!({ "uri": uri, "nombre": info["nombre"], "bytes": info["bytes"] }))
+    })
+    .await
+}
+
 /// {tipo: "juego", uri} · {tipo: "importar"} · {tipo: "apk"} · {tipo: "ps3", carpeta}.
 /// «ES_CARPETA» = primero hay que elegir la carpeta de juegos.
 #[tauri::command]
@@ -637,6 +664,12 @@ pub async fn play_borrar_zip(uri: String) -> R<()> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn solo_lo_de_otra_app() {
+        assert_eq!(de_fuera(["file:///x", "content://com.cazu.rex.movil.fileprovider/a", "content://descargas/1"]).as_deref(), Some("content://descargas/1"));
+        assert_eq!(de_fuera(["https://x"]), None);
+    }
 
     struct Dir { d: PathBuf, libre: u64, hechos: usize }
     impl Destino for Dir {

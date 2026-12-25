@@ -298,11 +298,20 @@
         buscar(true);
         if (consolaDe(j)) { tab = consolaDe(j); pintar(); ficha(j); } else preguntarConsola(j);
       } else if (r.tipo === "ps3") mensaje(`✓ Quedó en «${r.carpeta}». Ábrelo desde ARMSX3 eligiendo esa carpeta.`, "ok");
-      else if (r.tipo === "importar") { ir("telefono"); R.importar(ruta); }
+      else if (r.tipo === "importar") {
+        ir("telefono");
+        const p = R.importar(ruta);
+        // Quien llegó por «Abrir con REX» no estaba en esa pestaña: el fallo se le muestra en una hoja.
+        if (ruta === deFuera) p?.then(() => {
+          const m = $("#impMsg");
+          if (!m.classList.contains("mal")) return;
+          hoja(`<h2>${/^No reconocí/.test(m.textContent) ? "Ahí no hay un juego que REX conozca. No cambié nada" : esc(m.textContent)}</h2><button class="b primario ancho" data-a="otro">📄 Abrir otro</button>`, () => abrirArchivo());
+        });
+      }
       else if (r.tipo === "apk") { ir("telefono"); R.instalarApk(ruta); }
       return r.tipo === "juego" || r.tipo === "ps3";
     } catch (e) { mensaje(String(e) === "Cancelado" ? "Cancelado." : String(e), "mal"); }
-    finally { luz?.release(); trabajando = false; $("#psProg").hidden = $("#psCancelar").hidden = true; }
+    finally { luz?.release(); trabajando = false; $("#psProg").hidden = $("#psCancelar").hidden = true; mirarAbrirCon(); }
   }
 
   async function abrirArchivo(dada) {
@@ -331,6 +340,18 @@
     // Solo se ofrece borrar un .zip que de verdad quedó preparado.
     if (await seguir(() => inv("play_descomprimir", { uri: j.uri, nombre: j.nombre }))) { zipUsado = { uri: j.uri, nombre: j.nombre }; $("#psBorrarZip").hidden = false; }
   }
+
+  /* ---------------- «Abrir con REX»: siempre con una hoja antes, nada se copia sin ese toque ---------------- */
+  let deFuera = "";
+  async function mirarAbrirCon() {
+    if (trabajando) return; // se vuelve a pedir al terminar
+    const a = await inv("abrir_con").catch(() => null);
+    if (!a) return;
+    hoja(`<h2>¿Abrir «${esc(a.nombre || "este archivo")}» en REX?${a.bytes ? " · " + mb(a.bytes) : ""}</h2><p class="ayuda">REX hace su copia; después puedes borrar la descarga.</p>
+      <button class="b primario ancho" data-a="abrir">📄 Abrirlo</button>`, x => { if (x === "abrir") { deFuera = a.uri; R.abrirPlay(a.uri); } });
+  }
+  R.TAURI.event.listen("abrir-con", mirarAbrirCon);
+  setTimeout(mirarAbrirCon, 400);
 
   // «Agregar juego» de siempre recibió uno de PlayStation: sigue por aquí.
   R.abrirPlay = async ruta => { await $("#btnPlay").onclick(); abrirArchivo(ruta); };
@@ -598,11 +619,11 @@
     function cuerpo() {
       if (!conCarpeta()) return `<div class="psPaso"><p class="ayuda">Primero elige la carpeta de ${c === "psp" ? "PPSSPP (la que tiene «PSP» dentro)" : "datos de ARMSX2"}.</p><button class="b" data-g="carpeta">📁 Elegir carpeta</button></div>`;
       if (E.vista === "lista") return `<h3>1. Elige la partida</h3>
-        ${E.lista ? E.lista.map((p, i) => `<button class="b ancho psPartida" data-p="${i}"><b>${p.protegida ? "🔒 " : ""}${esc(p.titulo)}</b><small>${esc(p.nombre)} · ${Math.ceil(p.bytes / 1024)} KB${p.fecha ? " · " + dia(p.fecha) : ""}</small></button>`).join("") || '<p class="ayuda">No veo partidas de este juego. Guarda una vez dentro del juego.</p>' : ""}
+        ${E.lista ? E.lista.map((p, i) => `<button class="b ancho psPartida" data-p="${i}"><b>${p.protegida ? "🔒 " : ""}${esc(p.titulo)}</b><small>${p.borrada ? "Borrada · volver a la copia · " : ""}${esc(p.nombre)} · ${Math.ceil(p.bytes / 1024)} KB${p.fecha ? " · " + dia(p.fecha) : ""}</small></button>`).join("") || '<p class="ayuda">No veo partidas de este juego. Guarda una vez dentro del juego.</p>' : ""}
         ${c === "ps1" ? "" : `<button class="b ancho" data-g="todas">${E.todas ? "Ver solo las de este juego" : "Ver todas"}</button>`}`;
       if (E.vista === "copias") return `<h3>Volver a una copia</h3><p class="ayuda">${c === "ps2" && !E.p?.cual.startsWith("rex:") ? "Vuelve la tarjeta de memoria entera, con todos sus juegos." : "Vuelve como estaba ese día."}</p>
         ${E.copias.map((x, i) => `<button class="b ancho" data-v="${i}">↶ ${dia(x.fecha)}</button>`).join("") || '<p class="ayuda">Todavía no hay copias.</p>'}
-        <button class="b ancho" data-g="buscar">← Atrás</button>`;
+        <button class="b ancho" data-g="${E.p.borrada ? "lista" : "buscar"}">← Atrás</button>`;
       const cabeza = `<p class="ayuda"><b>${esc(E.p.titulo)}</b> · ${esc(E.p.nombre)}</p>`;
       if (E.p.protegida) return `${cabeza}<div class="psPaso"><b>🔒 Esta partida está protegida</b><p class="ayuda">Ábrelo desde REX con «Partida que se puede cambiar» en «Sí», guarda una vez dentro del juego y vuelve aquí. También puedes cambiarlo con la burbuja ⚡ y guardar: queda para siempre.</p></div><button class="b ancho" data-g="lista">← Otra partida</button>`;
       const jugador = E.que === 3;
@@ -680,13 +701,15 @@
       if (g === "todas") { E.todas = !E.todas; return cargar(); }
       if (g === "lista") { E.vista = "lista"; E.res = null; return cargar(); }
       if (g === "buscar") { E.vista = "buscar"; E.res = null; E.mal = E.bien = ""; return dibujar(); }
-      if (p !== undefined) { E.p = E.lista[p]; E.vista = "buscar"; E.res = null; E.copia = ""; return hacer(copias); }
+      if (p !== undefined) { E.p = E.lista[p]; E.vista = E.p.borrada ? "copias" : "buscar"; E.res = null; E.copia = ""; return hacer(copias); }
       if (q !== undefined) { E.que = +q; E.res = null; return dibujar(); }
       if (g === "ver") return hacer(ver);
       if (g === "copias") { E.vista = "copias"; return hacer(copias); }
       if (v !== undefined) return hacer(async () => {
         await inv("guardadas_volver", { juego: de(), copia: E.copias[v].copia });
-        await copias(); E.vista = "buscar"; E.res = null; E.bien = "✓ Listo: volvió esa copia";
+        E.res = null; E.bien = "✓ Listo: volvió esa copia";
+        if (E.p.borrada) { E.vista = "lista"; E.lista = await inv("guardadas_lista", { juego, todas: E.todas }); }
+        else { await copias(); E.vista = "buscar"; }
       });
       if (g === "guardar") return hacer(async () => {
         const cambios = Object.entries(E.nuevos).filter(([, t]) => String(t).trim()).map(([k, t]) => {
