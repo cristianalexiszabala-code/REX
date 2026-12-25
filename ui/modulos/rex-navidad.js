@@ -85,7 +85,7 @@ body.rxn :is(#barra,#conectar .logo)::before{content:"";flex:none;align-self:fle
 body.rxn #barra::before{width:24px;height:20px;margin:-10px -32px 0 0}
 body.rxn #conectar .logo::before{width:46px;height:39px;margin:-16px -58px 0 0}
 body.rxn .vista>.rxn-saludo{margin:0 0 10px;text-align:center}
-body.rxn.jugando :is(.rxn-capa,.rxn-nieve){display:none}
+body.rxn.jugando .rxn-capa,body.rxn.jugando .rxn-nieve{display:none}
 @media (orientation:landscape) and (max-height:500px){body.rxn #conectar .rxn-luces{display:none}body.rxn #barra{padding-bottom:22px}body.rxn #barra .rxn-luces{height:22px}body.rxn .rxn-luces i{background-size:104px 22px}body.rxn #conectar .logo::before{width:30px;height:26px;margin:-8px -42px 0 0}}
 `);
   document.head.append(st);
@@ -107,7 +107,7 @@ body.rxn.jugando :is(.rxn-capa,.rxn-nieve){display:none}
   // El saludo va bajo el título de Inicio; el Inicio se vuelve a dibujar solo, así que se repone.
   function ponerSaludo() {
     const sitios = PC ? [document.querySelector("#pag-inicio .rxi-cab h1")?.parentElement || document.querySelector("#pag-inicio .cabecera-inicio > div")]
-      : [...document.querySelectorAll('#vistas > :is([data-vista="telefono"],[data-vista="jugar"])')];
+      : [...document.querySelectorAll('#vistas > [data-vista="telefono"], #vistas > [data-vista="jugar"]')];
     for (const s of sitios) {
       if (!s) continue;
       let p = s.querySelector(":scope > .rxn-saludo");

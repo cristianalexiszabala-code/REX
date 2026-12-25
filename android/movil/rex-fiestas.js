@@ -319,7 +319,7 @@ body.rxf #barra .rxf-luces{position:absolute;left:0;right:0;bottom:0;pointer-eve
 body.rxf #conectar{position:relative}
 body.rxf #conectar .rxf-luces{position:absolute;left:0;right:0;top:env(safe-area-inset-top,0px);margin:0}
 body.rxf .vista>.rxf-saludo{margin:0 0 10px;text-align:center}
-body.rxf.jugando :is(.rxf-capa,.rxf-cae){display:none}
+body.rxf.jugando .rxf-capa,body.rxf.jugando .rxf-cae{display:none}
 @media (orientation:landscape) and (max-height:500px){body.rxf #conectar .rxf-luces{display:none}body.rxf #barra{padding-bottom:22px}body.rxf #barra .rxf-luces{height:22px}body.rxf .rxf-luces i{background-size:104px 22px}}
 `);
   document.head.append(st);
@@ -349,7 +349,7 @@ body.rxf.jugando :is(.rxf-capa,.rxf-cae){display:none}
 
   // Saludo (la Navidad pone el suyo) y botón del regalo, bajo el título de Inicio; se reponen porque el Inicio se redibuja.
   const sitios = () => PC ? [document.querySelector("#pag-inicio .rxi-cab h1")?.parentElement || document.querySelector("#pag-inicio .cabecera-inicio > div")]
-    : [...document.querySelectorAll('#vistas > :is([data-vista="telefono"],[data-vista="jugar"])')];
+    : [...document.querySelectorAll('#vistas > [data-vista="telefono"], #vistas > [data-vista="jugar"]')];
   function ponerSaludo() {
     const f = activa(), texto = saludo(f);
     for (const s of sitios()) {
