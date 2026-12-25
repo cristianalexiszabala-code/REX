@@ -19,3 +19,4 @@ pub mod puertas;
 pub mod vivo;
 pub mod vulkan;
 pub mod atras;
+pub mod amigos;

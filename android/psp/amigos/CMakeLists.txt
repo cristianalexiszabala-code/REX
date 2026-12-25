@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.10)
+project(rexamigos C)
+add_executable(rexamigos main.c)
+target_compile_options(rexamigos PRIVATE -O2 -G0)
+target_link_libraries(rexamigos pspnet_adhoc pspnet_adhocctl pspnet pspwlan psputility pspdebug pspdisplay pspge)
+create_pbp_file(TARGET rexamigos TITLE "REX amigos" ICON_PATH NULL BACKGROUND_PATH NULL PREVIEW_PATH NULL)

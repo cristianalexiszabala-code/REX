@@ -243,6 +243,9 @@ pub struct Pedido {
     pub consola: String,
     /// Nombre del archivo que se abre (.cue, .chd, .pbp, .m3u…).
     pub principal: String,
+    /// Cómo se llama el juego para la gente.
+    #[serde(default)]
+    pub titulo: String,
     #[serde(default)]
     pub calidad: String,
     #[serde(default)]
@@ -258,6 +261,9 @@ pub struct Partida {
     carpetas: Option<partidas::Carpetas>,
     pub buscador: crate::vivo::Buscador,
     atras: crate::atras::Atras,
+    /// Jugando con amigos; si además es el que invita, contesta a quien busque.
+    con_amigos: bool,
+    _invito: Option<crate::amigos::Invito>,
     trucos: Vec<memoria::Truco>,
     activos: Vec<Vec<(u32, u16)>>,
     /// En PSP y PS2 los códigos son de otro tipo (CWCheat y PNACH).
@@ -422,7 +428,9 @@ impl Partida {
             _ => None,
         }.map(|d| partidas::Carpetas::nueva(p.datos.join(d), p.datos.join("partidas/copias")));
         if consola == Consola::Ps2 { vigilar_ps2(&lib) }
-        let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), atras: Default::default(), trucos: vec![], activos: vec![], activos_otros: vec![], cuadros: Default::default(), saltar: false, sono: Default::default(), escribe: Default::default(), vueltas: Default::default(), consola, _ruta: ruta };
+        let con_amigos = ops.contains_key("ppsspp_enable_wlan");
+        let _invito = p.ajustes.get("rex_amigos").filter(|_| con_amigos).and_then(|x| x.strip_prefix("anfitrion:")?.parse().ok()).and_then(|ip| crate::amigos::Invito::nuevo(ip, &p.titulo).map_err(|e| apuntar(&format!("invitar: {e}"))).ok());
+        let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), atras: Default::default(), con_amigos, _invito, trucos: vec![], activos: vec![], activos_otros: vec![], cuadros: Default::default(), saltar: false, sono: Default::default(), escribe: Default::default(), vueltas: Default::default(), consola, _ruta: ruta };
         if let Some(m) = yo.zona(0) { yo.tarjeta.cargar(m) }
         yo.trucos = std::fs::read(yo.ruta_trucos()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         yo.activar();
@@ -639,6 +647,8 @@ impl Partida {
         Err(error)
     }
     fn poner_momento(&mut self, mut b: Vec<u8>) -> Result<(), String> {
+        // Volver a otro momento le quita al juego su conexión: el amigo se quedaría solo.
+        if self.con_amigos { return Err("Jugando con amigos no se puede volver a otro momento: se cortaría la conexión.".into()) }
         if let Some(x) = partidas::soltar(&b) { b = x? } else if self.consola == Consola::Ps2 {
             // Las de antes, sin apretar: el tamaño va al final.
             let f = b.len().saturating_sub(8);
