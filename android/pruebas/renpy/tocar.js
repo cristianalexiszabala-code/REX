@@ -269,7 +269,7 @@ async function importar() {
   if (fallos.length) {
     console.log("--- errores en la consola ---\n" + errores.join("\n"));
     console.log("--- consola del WebView ---\n" + consola.slice(-60).join("\n"));
-    console.log("--- cierres nativos ---\n" + sh("logcat -d -b crash -v brief").split("\n").slice(0, 70).join("\n"));
+    console.log("--- cierres nativos ---\n" + sh("logcat -d -b crash -v brief").split("\n").filter(l => !/crashpad/.test(l) && (!/#\d\d pc/.test(l) || /#[01]\d pc/.test(l))).map(l => l.replace(/\/data\/app\S+\//, "").slice(0, 260)).slice(0, 110).join("\n"));
     console.log("--- logcat ---\n" + log.split("\n").filter(l => /lowmemory|am_kill|am_crash|FATAL|AndroidRuntime|DEBUG|libc|chromium|Tauri|RustStd|cazu/i.test(l)).slice(-80).join("\n"));
   }
   const max = k => Math.max(0, ...muestras.map(m => m[k]));
