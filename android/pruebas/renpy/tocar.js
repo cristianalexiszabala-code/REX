@@ -110,7 +110,7 @@ function tocarAndroid(re) {
   for (const n of xml.match(/<node [^>]*>/g) || []) {
     const t = (n.match(/ text="([^"]*)"/) || [])[1] + "|" + (n.match(/content-desc="([^"]*)"/) || [])[1];
     const b = n.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
-    if (b && re.test(t)) { sh(`input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); return true; }
+    if (b && re.test(t) && !/Preview|Vista previa/.test(t)) { sh(`input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); return true; }
   }
   return false;
 }
@@ -216,8 +216,11 @@ async function importar() {
   if (await tocar('#pestanas [data-ir="telefono"]') && await tocar("#btnImportar")) {
     await dormir(4000);
     const re = new RegExp(NOMBRE);
-    if (!tocarAndroid(re)) { if (tocarAndroid(/Show roots|Mostrar ra/)) { await dormir(2000); tocarAndroid(/Downloads|Descargas/); await dormir(3000); } if (!tocarAndroid(re)) como = ""; }
-    if (!como) { foto("selector"); for (let i = 0; i < 3 && !sh("dumpsys window | grep mCurrentFocus").includes(P); i++) { sh("input keyevent BACK"); await dormir(1500); } }
+const enRex = () => sh("dumpsys window | grep mCurrentFocus").includes(P);
+    // La lista del selector se acomoda al cargar y un toque puede perderse: se insiste hasta que se cierre.
+    const elegir = async () => { for (let i = 0; i < 5; i++) { if (!tocarAndroid(re)) return i > 0 && enRex(); await dormir(3000); if (enRex()) return true; } return false; };
+    if (!await elegir()) { if (tocarAndroid(/Show roots|Mostrar ra/)) { await dormir(2000); tocarAndroid(/Downloads|Descargas/); await dormir(3000); } if (!await elegir()) como = ""; }
+    if (!como) { foto("selector"); for (let i = 0; i < 3 && !enRex(); i++) { sh("input keyevent BACK"); await dormir(1500); } }
   } else como = "";
   if (!como) {
     como = "invoke juego_importar (no encontré el archivo en el selector)";
