@@ -11,8 +11,10 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let ((w, h, x), (_, _, y)) = (leer(&a[1]), leer(&a[2]));
     let mut g = Grafica::nueva(&unsafe { std::mem::zeroed::<Pedido>() }, w, h).unwrap();
+    // PARTE=.33: en qué parte del camino (de fábrica, la mitad).
+    let parte = std::env::var("PARTE").ok().and_then(|x| x.parse().ok()).unwrap_or(0.5);
     let t = std::time::Instant::now();
-    let r = g.probar_medias(w, h, [&x, &y]).unwrap();
+    let r = g.probar_medias(w, h, parte, [&x, &y]).unwrap();
     println!("en {:?}, error de la gráfica {}", t.elapsed(), g.error());
     if let Some(v) = a.get(4) {
         let v = leer(v).2;

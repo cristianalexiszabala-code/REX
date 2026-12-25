@@ -4,7 +4,7 @@
 //!
 //! El núcleo llama a `poner_imagen`, `trancar`… desde sus propios hilos: por eso eso vive en variables aparte y
 //! nunca toca `GRAFICA`. Firmado: CAZU
-use crate::grafica::{INVENTADAS, MEDIAS, REPASO, VENTANA};
+use crate::grafica::{plan, INVENTADAS, MEDIAS, REPASO, SIN_MEDIAS, VENTANA};
 use ash::vk;
 use std::ffi::{c_char, c_uint, c_void, CStr};
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering::SeqCst};
@@ -14,6 +14,8 @@ type R<T> = Result<T, String>;
 const CELULAR: bool = cfg!(target_os = "android");
 /// Imágenes del núcleo que pueden estar en camino a la vez.
 const TANDA: usize = 3;
+/// Imágenes que puede haber en la pantalla por cada una del juego (30 en 90 Hz: tres).
+const VECES: usize = 3;
 const NIVELES: usize = 4;
 
 /* ---------------- lo que pide libretro (libretro_vulkan.h) ---------------- */
@@ -55,7 +57,7 @@ static TURNO: AtomicU32 = AtomicU32::new(0);
 /// La cola es una sola para el núcleo y REX, y no aguanta que le hablen dos a la vez.
 static COLA: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
 /// Con qué esperar a la gráfica desde los hilos del núcleo.
-static ESPERA: Mutex<Option<(ash::Device, [[vk::Fence; 2]; TANDA])>> = Mutex::new(None);
+static ESPERA: Mutex<Option<(ash::Device, [[vk::Fence; VECES]; TANDA])>> = Mutex::new(None);
 
 unsafe extern "C" fn poner_imagen(_: *mut c_void, i: *const Imagen, _: u32, _: *const vk::Semaphore, _: u32) {
     let x = (!i.is_null()).then(|| unsafe { ((*i).vista, (*i).info.image, (*i).estado) });
@@ -132,17 +134,17 @@ const MOVER: vk::Format = vk::Format::R16G16B16A16_SINT;
 pub struct Vulkan {
     _entrada: ash::Entry, ins: ash::Instance, sup: ash::khr::surface::Instance, dev: ash::Device, cad: ash::khr::swapchain::Device,
     gpu: vk::PhysicalDevice, cola: vk::Queue, familia: u32, con_hora: bool,
-    ordenes: vk::CommandPool, cb: [[vk::CommandBuffer; 2]; TANDA], cerca: [[vk::Fence; 2]; TANDA], libre: [[vk::Semaphore; 2]; TANDA],
-    fichas: [[vk::DescriptorPool; 2]; TANDA], lay: vk::DescriptorSetLayout, tubo: vk::PipelineLayout, suave: vk::Sampler, duro: vk::Sampler,
+    ordenes: vk::CommandPool, cb: [[vk::CommandBuffer; VECES]; TANDA], cerca: [[vk::Fence; VECES]; TANDA], libre: [[vk::Semaphore; VECES]; TANDA],
+    fichas: [[vk::DescriptorPool; VECES]; TANDA], lay: vk::DescriptorSetLayout, tubo: vk::PipelineLayout, suave: vk::Sampler, duro: vk::Sampler,
     pases: Vec<(vk::Format, bool, vk::RenderPass)>, obras: Vec<(Obra, vk::RenderPass, vk::Pipeline)>, cache: vk::PipelineCache,
-    ventana: Option<Ventana>, nativa: usize, medias: Option<Medias>, sin_medias: bool, hora: i64, ritmo: i64, mesa: *mut Mesa, trato: Trato, vieja: bool, tam: (u32, u32),
+    ventana: Option<Ventana>, nativa: usize, medias: Option<Medias>, sin_medias: bool, fase: bool, hora: i64, ritmo: i64, mesa: *mut Mesa, trato: Trato, vieja: bool, tam: (u32, u32),
     pub perdida: bool,
 }
 unsafe impl Send for Vulkan {}
 
 #[repr(C)]
 #[derive(Clone, Copy)]
-struct Datos { u: [f32; 4], v: [f32; 2] }
+struct Datos { u: [f32; 4], v: [f32; 3] }
 
 impl Vulkan {
     pub fn nueva() -> R<Self> { unsafe {
@@ -179,17 +181,17 @@ impl Vulkan {
         crate::nucleo::apuntar(&format!("gráfica: Vulkan {}.{} · {}", vk::api_version_major(p.api_version), vk::api_version_minor(p.api_version), p.device_name_as_c_str().map(|x| x.to_string_lossy()).unwrap_or_default()));
 
         let ordenes = dev.create_command_pool(&vk::CommandPoolCreateInfo::default().queue_family_index(a.familia).flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER), None).map_err(mal("órdenes"))?;
-        let b = dev.allocate_command_buffers(&vk::CommandBufferAllocateInfo::default().command_pool(ordenes).command_buffer_count(2 * TANDA as u32)).map_err(mal("órdenes"))?;
+        let b = dev.allocate_command_buffers(&vk::CommandBufferAllocateInfo::default().command_pool(ordenes).command_buffer_count((VECES * TANDA) as u32)).map_err(mal("órdenes"))?;
         let clase = |n| vk::DescriptorSetLayoutBinding::default().binding(n).descriptor_count(1).descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER).stage_flags(vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT);
         let lay = dev.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&[clase(0), clase(1), clase(2), clase(3), clase(4)]), None).map_err(mal("lecturas"))?;
-        let empuja = [vk::PushConstantRange::default().size(24).stage_flags(vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT)];
+        let empuja = [vk::PushConstantRange::default().size(28).stage_flags(vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT)];
         let tubo = dev.create_pipeline_layout(&vk::PipelineLayoutCreateInfo::default().set_layouts(&[lay]).push_constant_ranges(&empuja), None).map_err(mal("lecturas"))?;
         let filtro = |f| vk::SamplerCreateInfo::default().mag_filter(f).min_filter(f).address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE).address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE).address_mode_w(vk::SamplerAddressMode::CLAMP_TO_EDGE);
         let suave = dev.create_sampler(&filtro(vk::Filter::LINEAR), None).map_err(mal("filtro"))?;
         let duro = dev.create_sampler(&filtro(vk::Filter::NEAREST), None).map_err(mal("filtro"))?;
-        let (mut cb, mut cerca, mut libre, mut fichas) = ([[vk::CommandBuffer::null(); 2]; TANDA], [[vk::Fence::null(); 2]; TANDA], [[vk::Semaphore::null(); 2]; TANDA], [[vk::DescriptorPool::null(); 2]; TANDA]);
-        for i in 0..TANDA { for k in 0..2 {
-            cb[i][k] = b[i * 2 + k];
+        let (mut cb, mut cerca, mut libre, mut fichas) = ([[vk::CommandBuffer::null(); VECES]; TANDA], [[vk::Fence::null(); VECES]; TANDA], [[vk::Semaphore::null(); VECES]; TANDA], [[vk::DescriptorPool::null(); VECES]; TANDA]);
+        for i in 0..TANDA { for k in 0..VECES {
+            cb[i][k] = b[i * VECES + k];
             cerca[i][k] = dev.create_fence(&vk::FenceCreateInfo::default().flags(vk::FenceCreateFlags::SIGNALED), None).map_err(mal("esperas"))?;
             libre[i][k] = dev.create_semaphore(&vk::SemaphoreCreateInfo::default(), None).map_err(mal("esperas"))?;
             let n = [vk::DescriptorPoolSize::default().ty(vk::DescriptorType::COMBINED_IMAGE_SAMPLER).descriptor_count(100)];
@@ -204,7 +206,7 @@ impl Vulkan {
             poner_imagen, turno, turnos, ordenes: self::ordenes, esperar, trancar, soltar, avisar }));
         MESA.store(mesa as usize, SeqCst);
         let mut yo = Vulkan { _entrada: entrada, ins, sup, dev, cad, gpu: a.gpu, cola: a.cola, familia: a.familia, con_hora, ordenes, cb, cerca, libre, fichas, lay, tubo, suave, duro,
-            pases: vec![], obras: vec![], cache, ventana: None, nativa: 0, medias: None, sin_medias: false, hora: 0, ritmo: 0, mesa, trato, vieja: false, tam: (0, 0), perdida: false };
+            pases: vec![], obras: vec![], cache, ventana: None, nativa: 0, medias: None, sin_medias: false, fase: false, hora: 0, ritmo: 0, mesa, trato, vieja: false, tam: (0, 0), perdida: false };
         yo.revisar_ventana()?;
         Ok(yo)
     } }
@@ -378,7 +380,7 @@ impl Vulkan {
         self.dev.cmd_bind_descriptor_sets(cb, vk::PipelineBindPoint::GRAPHICS, self.tubo, 0, &[ds], &[]);
         self.dev.cmd_set_viewport(cb, 0, &[vk::Viewport { x: 0.0, y: 0.0, width: a.w as f32, height: a.h as f32, min_depth: 0.0, max_depth: 1.0 }]);
         self.dev.cmd_set_scissor(cb, 0, &[zona]);
-        let n = [d.u[0], d.u[1], d.u[2], d.u[3], d.v[0], d.v[1]].map(f32::to_le_bytes).concat();
+        let n = [d.u[0], d.u[1], d.u[2], d.u[3], d.v[0], d.v[1], d.v[2]].map(f32::to_le_bytes).concat();
         self.dev.cmd_push_constants(cb, self.tubo, vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT, 0, &n);
         self.dev.cmd_draw(cb, 3, 1, 0, 0);
         self.dev.cmd_end_render_pass(cb);
@@ -387,7 +389,7 @@ impl Vulkan {
     /// La imagen del núcleo (w×h) a `a`, con el repaso si está puesto.
     unsafe fn repasar(&mut self, cb: vk::CommandBuffer, fichas: vk::DescriptorPool, de: vk::ImageView, w: u32, h: u32, a: Destino) -> R<()> { unsafe {
         let r = REPASO.load(SeqCst);
-        let d = Datos { u: [w as f32 / a.w as f32, h as f32 / a.h as f32, w as f32, h as f32], v: [(r % 1000) as f32 / 500.0, if r >= 1000 { 0.3 } else { 0.0 }] };
+        let d = Datos { u: [w as f32 / a.w as f32, h as f32 / a.h as f32, w as f32, h as f32], v: [(r % 1000) as f32 / 500.0, if r >= 1000 { 0.3 } else { 0.0 }, 0.0] };
         self.pintar(cb, fichas, if r == 0 { Obra::Copia } else { Obra::Punto }, &[(de, false)], a, d)
     } }
     unsafe fn empezar(&self, i: usize, k: usize) -> R<(vk::CommandBuffer, vk::DescriptorPool)> { unsafe {
@@ -474,31 +476,25 @@ impl Vulkan {
         let seguida = (8_000_000..75_000_000).contains(&d);
         if !seguida { if let Some(m) = self.medias.as_mut() { m.hay = false } }
         self.ritmo = if seguida && (d - self.ritmo).abs() * 4 < self.ritmo { (self.ritmo * 7 + d) / 8 } else { d };
-        // Solo si en la pantalla caben el doble de imágenes.
-        let caben = seguida && self.ritmo * hz * 104 / 100 >= 2_000_000_000;
-        if let Err(e) = self.preparar_medias(w, h) { crate::nucleo::apuntar(&e); self.sin_medias = true; return Ok(()) }
-        let (cb, fi) = self.empezar(i, 0)?;
-        self.leer_nucleo(cb, im, estado);
+        let plan = plan(if seguida { self.ritmo as f64 * hz as f64 / 1e9 } else { 0.0 }, &mut self.fase);
+        if let Err(e) = self.preparar_medias(w, h) { crate::nucleo::apuntar(&e); self.sin_medias = true; SIN_MEDIAS.store(true, SeqCst); return Ok(()) }
         let habia = self.medias.as_ref().is_some_and(|m| m.hay);
-        self.captar(cb, fi, vista, w, h)?;
-        if caben && habia {
-            // Primero la del medio; la de verdad queda en la fila, para medio cuadro después.
-            let Some((n, a)) = self.tomar(i, 0)? else { return self.mandar(i, 0, cb, None, None) };
-            self.la_del_medio(cb, fi, a)?;
+        for (k, &(t, tras)) in plan.iter().enumerate() {
+            let (cb, fi) = self.empezar(i, k)?;
+            if k == 0 { self.leer_nucleo(cb, im, estado); self.captar(cb, fi, vista, w, h)?; }
+            // Sin ventana a mano, lo captado se manda igual: la imagen siguiente lo necesita.
+            let Some((n, a)) = self.tomar(i, k)? else { return self.mandar(i, k, cb, None, None) };
+            if t < 1.0 && habia { self.la_de_en_medio(cb, fi, a, t)? } else {
+                let actual = self.medias.as_ref().map(|m| m.imagen[m.cual].vista).ok_or("")?;
+                self.pintar(cb, fi, Obra::Copia, &[(actual, false)], a, Datos { u: [w as f32 / a.w as f32, h as f32 / a.h as f32, 0.0, 0.0], v: [0.0; 3] })?;
+            }
             let s = self.ventana.as_ref().map(|v| v.listas[n as usize]);
-            self.mandar(i, 0, cb, Some(self.libre[i][0]), s)?;
+            self.mandar(i, k, cb, Some(self.libre[i][k]), s)?;
             crate::nucleo::esperar_hora();
-            self.enseñar(n, hora)?;
-            INVENTADAS.fetch_add(1, SeqCst);
-        } else { self.mandar(i, 0, cb, None, None)? }
-        let (cb, fi) = self.empezar(i, 1)?;
-        let Some((n, a)) = self.tomar(i, 1)? else { let _ = self.dev.end_command_buffer(cb); return Ok(()) };
-        let actual = self.medias.as_ref().map(|m| m.imagen[m.cual].vista).ok_or("")?;
-        self.pintar(cb, fi, Obra::Copia, &[(actual, false)], a, Datos { u: [w as f32 / a.w as f32, h as f32 / a.h as f32, 0.0, 0.0], v: [0.0; 2] })?;
-        let s = self.ventana.as_ref().map(|v| v.listas[n as usize]);
-        self.mandar(i, 1, cb, Some(self.libre[i][1]), s)?;
-        crate::nucleo::esperar_hora();
-        self.enseñar(n, if caben { hora + self.ritmo / 2 } else { hora })
+            self.enseñar(n, hora + (self.ritmo as f64 * tras) as i64)?;
+            if k > 0 && habia { INVENTADAS.fetch_add(1, SeqCst); }
+        }
+        Ok(())
     } }
 
     /* ---------------- imágenes intermedias (los pasos están contados en medias.rs) ---------------- */
@@ -558,7 +554,7 @@ impl Vulkan {
         for n in 0..NIVELES {
             let de = if n == 0 { m.imagen[c] } else { m.gris[c][n - 1] };
             let a = self.en(m.gris[c][n], GRIS)?;
-            self.pintar(cb, fi, Obra::Gris, &[(de.vista, false)], a, Datos { u: [de.w as f32 / a.w as f32, de.h as f32 / a.h as f32, (n > 0) as u8 as f32, 0.0], v: [0.0; 2] })?;
+            self.pintar(cb, fi, Obra::Gris, &[(de.vista, false)], a, Datos { u: [de.w as f32 / a.w as f32, de.h as f32 / a.h as f32, (n > 0) as u8 as f32, 0.0], v: [0.0; 3] })?;
         }
         if !m.hay { return Ok(()) }
         for (i, (este, otro, signo)) in [(c, p, -1.0), (p, c, 1.0)].into_iter().enumerate() {
@@ -566,16 +562,21 @@ impl Vulkan {
                 let g = if n + 1 < NIVELES { m.mov[i][n + 1] } else { m.mov[1 - i][0] };
                 let a = self.en(m.mov[i][n], MOVER)?;
                 self.pintar(cb, fi, Obra::Busca, &[(m.gris[este][n].vista, false), (m.gris[otro][n].vista, false), (g.vista, true)], a,
-                    Datos { u: [(1 << n) as f32, if n + 1 == NIVELES { 1.0 } else if n == 0 { 2.0 } else { 0.0 }, signo, 0.0], v: [0.0; 2] })?;
+                    Datos { u: [(1 << n) as f32, if n + 1 == NIVELES { 1.0 } else if n == 0 { 2.0 } else { 0.0 }, signo, 0.0], v: [0.0; 3] })?;
             }
         }
-        let a = self.en(m.medio, MOVER)?;
-        self.pintar(cb, fi, Obra::Centro, &[(m.gris[p][0].vista, false), (m.gris[c][0].vista, false), (m.mov[0][0].vista, true), (m.mov[1][0].vista, true), (m.mov[0][2].vista, true)], a, Datos { u: [0.0; 4], v: [0.0; 2] })
+        Ok(())
     } }
-    unsafe fn la_del_medio(&mut self, cb: vk::CommandBuffer, fi: vk::DescriptorPool, a: Destino) -> R<()> { unsafe {
+    /// La que va en la parte `t` del camino (0 = la anterior, 1 = la actual).
+    unsafe fn la_de_en_medio(&mut self, cb: vk::CommandBuffer, fi: vk::DescriptorPool, a: Destino, t: f32) -> R<()> { unsafe {
+        let m = self.medias.as_ref().ok_or("")?;
+        let (c, p, medio) = (m.cual, 1 - m.cual, m.medio);
+        let de = [(m.gris[p][0].vista, false), (m.gris[c][0].vista, false), (m.mov[0][0].vista, true), (m.mov[1][0].vista, true), (m.mov[0][2].vista, true)];
+        let x = self.en(medio, MOVER)?;
+        self.pintar(cb, fi, Obra::Centro, &de, x, Datos { u: [0.0; 4], v: [0.0, 0.0, t] })?;
         let m = self.medias.as_ref().ok_or("")?;
         let (p, c, g, w, h) = (m.imagen[1 - m.cual].vista, m.imagen[m.cual].vista, m.medio, m.w as f32, m.h as f32);
-        self.pintar(cb, fi, Obra::Mezcla, &[(p, false), (c, false), (g.vista, true)], a, Datos { u: [w / a.w as f32, h / a.h as f32, w / g.w as f32, h / g.h as f32], v: [0.0; 2] })
+        self.pintar(cb, fi, Obra::Mezcla, &[(p, false), (c, false), (g.vista, true)], a, Datos { u: [w / a.w as f32, h / a.h as f32, w / g.w as f32, h / g.h as f32], v: [0.0, 0.0, t] })
     } }
 
     /* ---------------- fotos ---------------- */
@@ -603,7 +604,7 @@ impl Vulkan {
         unsafe {
             let l = self.lamina(COLOR, w, h)?;
             let i = TURNO.load(SeqCst) as usize;
-            let r = (|| { let (cb, fi) = self.empezar(i, 0)?; let a = self.en(l, COLOR)?; self.la_del_medio(cb, fi, a)?; self.sacar(i, cb, l) })();
+            let r = (|| { let (cb, fi) = self.empezar(i, 0)?; let a = self.en(l, COLOR)?; self.la_de_en_medio(cb, fi, a, 0.5)?; self.sacar(i, cb, l) })();
             self.quieta();
             self.soltar_lamina(l);
             r

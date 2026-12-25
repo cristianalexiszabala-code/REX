@@ -50,7 +50,7 @@
 - **Holidays from your country:** REX decorates itself for New Year and other world holidays, plus those of Colombia, the United States, Venezuela, Peru and Argentina. Change it or turn it off in Settings; on PC you can keep any holiday on.
 - **A gift on every holiday (on PC):** a hat for your mascot, an ornament for its little house and a box.
 - **Score for your phone:** REX looks at the processor, graphics and memory, gives it a score from 0 to 100 and tells you which consoles it can handle. The score is approximate. If a PS1, PSP or PS2 game runs well, REX corrects that console's rating with the real speed.
-- **Sharper PSP and PS2 games:** “Que se vea más detallado” tries higher resolution, HD textures and sharpness, and keeps what your phone can handle. In-between frames are also available for smoother motion, off by default because they are experimental.
+- **Sharper PSP and PS2 games:** “Que se vea más detallado” tries higher resolution, HD textures and sharpness, and keeps what your phone can handle. “Más de 60 FPS” (in-between frames) is off by default: it is experimental and does nothing yet on some phones.
 - **More football cheats:** in PES you can boost several players at once and, on PSP, change the score.
 - **Password-protected files:** if a .rar, .zip or .7z has a password, REX asks for it and opens it. It never stores it.
 - **A nicer library on your phone:** your games with big covers and “Keep playing”, and PlayStation ones as boxes in the colour of their console. REX adds a cover and background taken from the game itself. The app always opens on the Phone tab, even when linked to the PC.

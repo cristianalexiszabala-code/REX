@@ -17,13 +17,13 @@ def texto(nombre):
 def pasar(cuerpo, vertice):
     cuerpo = cuerpo.replace("gl_VertexID", "gl_VertexIndex")
     cuerpo = re.sub(r"precision highp \w+;", "", cuerpo)
-    cuerpo = re.sub(r"uniform vec[24] [uv];", "", cuerpo)
+    cuerpo = re.sub(r"uniform vec[24] [uv];|uniform highp float m;", "", cuerpo)
     def sueltas(m):
         return "".join(f"layout(set=0, binding={LUGAR[n.strip()]}) uniform {m[1]} {n.strip()};" for n in m[2].split(","))
     cuerpo = re.sub(r"uniform (highp i?sampler2D) ([^;]+);", sueltas, cuerpo)
     cuerpo = re.sub(r"\bout (i?vec4 sale);", r"layout(location=0) out \1;", cuerpo)
     cuerpo = re.sub(r"\bflat (in|out) float corte;", r"layout(location=0) flat \1 float corte;", cuerpo)
-    return "#version 450\nprecision highp float; precision highp int;\nlayout(push_constant) uniform Datos { vec4 u; vec2 v; };\n" + cuerpo
+    return "#version 450\nprecision highp float; precision highp int;\nlayout(push_constant) uniform Datos { vec4 u; vec2 v; float m; };\n" + cuerpo
 
 todo = {"vertice.vert": texto("VERTICE"), "copia.frag": COPIA, "punto.frag": texto("PUNTO"), "gris.frag": texto("GRIS"), "busca.frag": texto("BUSCA"),
         "centro.frag": texto("CENTRO"), "mezcla.vert": texto("VERTICE_MEZCLA"), "mezcla.frag": texto("MEZCLA")}

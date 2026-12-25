@@ -123,6 +123,33 @@ class Contador(ctx: Context, private val fps: () -> String?) : TextView(ctx) {
     }
     private fun linea() = if (!completo(context)) listOfNotNull(fps()?.let { "$it FPS" }, cel.temperatura()?.let { "${it.roundToInt()}°" }).joinToString(" · ") else listOfNotNull(fps()?.let { "$it FPS" }, cel.temperatura()?.let { "🌡 ${it.uno()} °C" }, cel.cpu()?.let { "CPU ${it.first.uno()} GHz" }, cel.gpu()?.let { "GPU $it %" }, "RAM libre ${cel.ram().first.uno()} GB").joinToString("  ·  ")
     fun parar() { hilo.shutdownNow() }
+
+    /** Se arrastra con el dedo y se queda ahí para la próxima vez. El sitio se guarda como parte de la pantalla. */
+    private var dedo: FloatArray? = null
+    private fun acomodar(x: Float, y: Float) {
+        val p = parent as? android.view.View ?: return
+        val m = context.dp(4).toFloat()
+        this.x = x.coerceIn(m, maxOf(m, p.width - width - m)); this.y = y.coerceIn(m, maxOf(m, p.height - height - m))
+    }
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    fun movible() {
+        // De fábrica, lejos del borde y de la curva de la pantalla.
+        addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val p = parent as? android.view.View
+            if (dedo == null && p != null) acomodar(pref(context).getFloat("x", .03f) * p.width, pref(context).getFloat("y", .04f) * p.height)
+        }
+        setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> dedo = floatArrayOf(e.rawX - x, e.rawY - y)
+                android.view.MotionEvent.ACTION_MOVE -> dedo?.let { acomodar(e.rawX - it[0], e.rawY - it[1]) }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    dedo = null
+                    (parent as? android.view.View)?.let { p -> if (p.width > 0 && p.height > 0) pref(context).edit().putFloat("x", x / p.width).putFloat("y", y / p.height).apply() }
+                }
+            }
+            true
+        }
+    }
 }
 
 /** La hoja «📊 Mi celular», igual en PS1 y en la burbuja. */
