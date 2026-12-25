@@ -175,7 +175,7 @@ async function leerQR() {
     throw /NotAllowed|Permission|denied/i.test(String(e?.name || e)) ? "sin permiso" : "sin cámara";
   }
   const capa = document.createElement("div");
-  capa.style.cssText = "position:fixed;inset:0;z-index:99999;background:#000;display:grid;place-items:center";
+  capa.style.cssText = "position:fixed;top:0;right:0;bottom:0;left:0;z-index:99999;background:#000;display:grid;place-items:center";
   capa.innerHTML = `<video playsinline muted style="width:100%;height:100%;object-fit:cover"></video>
     <div style="position:absolute;width:64vmin;height:64vmin;border:3px solid #fff;border-radius:18px;box-shadow:0 0 0 100vmax rgba(0,0,0,.45)"></div>
     <p style="position:absolute;top:18px;left:0;right:0;text-align:center;color:#fff;font:600 16px system-ui">Apunta al QR que sale en REX del PC</p>
@@ -734,13 +734,23 @@ document.addEventListener("keydown", e => {
 });
 /* ---------------- inicio ---------------- */
 async function refrescar() { cargarJuegos(); estadoMem(); }
-function entrar() {
+// La app del celular abre siempre en «Teléfono», aunque ya esté unida al PC; al emparejar sí se va a «Jugar».
+function entrar(v = "jugar") {
   $("#conectar").hidden = true; $("#app").hidden = false;
   $$("#pestanas button").forEach(b => (b.hidden = b.classList.contains("solo-apk") && !EN_APK));
   $("#tarjetaPC").hidden = true;
-  estadoPC(false); abrirEventos(); refrescar(); ir("jugar"); tarjetaNecesitas();
+  estadoPC(false); abrirEventos(); refrescar(); ir(v); tarjetaNecesitas();
   $("#pestanas button").focus();
 }
 if ("serviceWorker" in navigator && !EN_APK && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 window.REX = { $, $$, esc, ir, aviso, hoja, invoke, queNecesito, EN_APK, TAURI, entrarLocal, mostrarConectar, abrirPartidas, pedir, reencontrarPC, abrirMoonlight, jugarConMando, estadoPC, EN_IOS, pc: () => PC, hayPC: () => !!PC?.llave };
-if (PC?.llave) entrar(); else if (EN_APK) entrarLocal(); else mostrarConectar();
+if (EN_APK) {
+  // Android deja la app viva por detrás: si vuelves un buen rato después, también empieza en «Teléfono».
+  let oculta = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { oculta = Date.now(); return; }
+    const v = $(".vista.activa")?.dataset.vista;
+    if (oculta && Date.now() - oculta > 6e5 && (v === "jugar" || v === "biblioteca") && !$("#app").hidden && !$("dialog[open]")) ir("telefono");
+  });
+}
+if (PC?.llave) entrar(EN_APK ? "telefono" : "jugar"); else if (EN_APK) entrarLocal(); else mostrarConectar();

@@ -85,7 +85,7 @@ fn empacar(rutas: &[String], paquete: &str, nombre: &str, destino: &Path) -> Res
 }
 
 #[cfg(not(target_os = "android"))]
-mod puente {
+pub(crate) mod puente {
     const NO: &str = "Solo en Android";
     pub fn texto(_: &str, _: Option<&str>) -> Result<String, String> { Err(NO.into()) }
     pub fn nada(_: &str, _: &str) -> Result<(), String> { Err(NO.into()) }
@@ -93,7 +93,7 @@ mod puente {
 }
 
 #[cfg(target_os = "android")]
-mod puente {
+pub(crate) mod puente {
     use jni::objects::{JClass, JObject, JString, JValue};
     use jni::JNIEnv;
 

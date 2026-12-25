@@ -43,12 +43,20 @@
 - **PlayStation en el celular:** PS1, PSP y PS2 se juegan dentro de REX, sin BIOS. PS3 se abre con ARMSX3, una app gratis que instalas aparte y que pide un celular potente. El motor de PS2 es nuevo: si un juego va mal, puedes abrirlo con ARMSX2. Los juegos los pones tú.
 - **REX se ajusta solo a tu celular** y sigues donde quedaste al volver a un juego. También puedes elegir la calidad a mano.
 - **Trucos en vivo en PS1, PSP y PS2:** toca el rayo ⚡ dentro del juego para poner vida, dinero o lo que busques. En PES de PSP y PS2 buscas un jugador por el apellido y cambias sus habilidades.
+- **Juegos Ren'Py más estables en el celular:** usan mucha menos memoria, abren más rápido desde la segunda vez, ocupan menos espacio y se guardan solos al salir.
 - **Partidas a salvo:** se guardan copias, y puedes recuperar las que el juego borró.
-- **Abre tus juegos como los tengas:** en .iso, .zip o .7z, sin descomprimirlos antes. También desde tus descargas, con «Abrir con REX».
+- **Abre tus juegos como los tengas:** en .iso, .zip, .7z o .rar (también partido en varias partes), sin descomprimirlos antes. Los .rar con contraseña no abren. También desde tus descargas, con «Abrir con REX».
+- **Juegos Unity en el celular:** los de Windows se abren con GameNative, una app gratis que instalas aparte. REX le deja el juego listo y te avisa si tu celular no alcanza. Para eso te pide «acceso a todos los archivos»; es opcional, y sin él agregas el juego a mano. Los juegos Unity Web corren dentro de REX.
 - **PSP en el PC** con PPSSPP, que REX instala por ti.
 - **Fiestas de tu país:** REX se decora solo en Año Nuevo y otras fiestas del mundo, y en las de Colombia, Estados Unidos, Venezuela, Perú y Argentina. Se cambia o se quita en Ajustes, y en el PC puedes dejar puesta la fiesta que quieras.
 - **Un regalo en cada fiesta (en el PC):** gorro para tu mascota, adorno para la casita y una caja.
-- **Puntaje de tu celular:** REX mira el procesador, la gráfica y la memoria, le pone una nota de 0 a 100 y te dice qué consolas aguanta. La nota es aproximada.
+- **Puntaje de tu celular:** REX mira el procesador, la gráfica y la memoria, le pone una nota de 0 a 100 y te dice qué consolas aguanta. La nota es aproximada. Si juegas bien uno de PS1, PSP o PS2, REX corrige la nota de esa consola con la velocidad real.
+- **Juegos más detallados en PSP y PS2:** el botón «Que se vea más detallado» prueba más resolución, texturas HD y nitidez, y deja lo que tu celular aguante. También hay imágenes intermedias para verse más fluido, apagadas de fábrica porque son experimentales.
+- **Más trucos de fútbol:** en PES mejoras a varios jugadores de una vez y, en PSP, cambias el marcador.
+- **Archivos con clave:** si un .rar, .zip o .7z tiene clave, REX te la pide y lo abre. No la guarda.
+- **Biblioteca más bonita en el celular:** tus juegos con portadas grandes y «Sigue jugando», y los de PlayStation como cajas con el color de su consola. REX les pone portada y fondo sacados del propio juego. La app abre siempre en la pestaña «Teléfono», aunque esté unida al PC.
+- **Borra y ordena tus juegos desde el celular:** REX te dice cuánto espacio liberas, te deja cambiar el nombre o quitar un juego de la lista sin borrarlo y, si agregas otra vez un RPG, te devuelve sus partidas.
+- **Logros en el celular:** 20 medallas por jugar, guardar y traducir.
 
 ## Novedades de la v0.44
 

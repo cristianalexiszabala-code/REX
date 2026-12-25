@@ -6,10 +6,13 @@
 //!
 //! Ren'Py Web mete todo `game.zip` en la memoria del navegador. Un juego de 1-3 GB no cabe en
 //! un teléfono, así que se prepara como lo hace el propio Ren'Py al exportar para la web:
-//! - se sacan los archivos de los .rpa a la carpeta game/ (y se borra el .rpa, es la copia de REX);
+//! - los .rpa se leen por dentro, sin sacarlos (antes hacía falta el doble de espacio y varios minutos);
 //! - game.zip lleva solo guiones, fuentes, interfaz (gui/) y sonidos cortos;
 //! - imágenes, música, voces y videos se piden uno a uno cuando el juego los usa
 //!   (lista `renpyweb_remote_files.txt` + miniatura en `_placeholders/`).
+//!
+//! Para que aguante en un teléfono: rex_movil.rpy (dentro de game.zip) baja la memoria del motor,
+//! rex-renpy.js cuida la página, y lo que el motor compila la primera vez se guarda (`guardar_cache`).
 //! Firmado: CAZU
 use std::collections::BTreeMap;
 use std::fs;
@@ -26,6 +29,15 @@ const PNG_1X1: [u8; 67] = [
     137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0, 0, 0, 0, 58, 126, 155, 85, 0, 0, 0, 10, 73, 68, 65, 84, 120, 156, 99, 48, 0, 0, 0, 50, 0, 49, 105, 200, 152, 250, 0, 0, 0, 0,
     73, 69, 78, 68, 174, 66, 96, 130,
 ];
+
+/// Imágenes de gui/ más grandes que esto se piden aparte (hay juegos con cientos de MB ahí).
+const GUI_GRANDE: u64 = 600 * 1024;
+/// Ajustes de REX para el motor (memoria y partida automática).
+const AJUSTES: &str = include_str!("../recursos/rex_movil.rpy");
+/// Lo que va antes del motor en la página.
+pub const JS: &str = include_str!("../recursos/rex-renpy.js");
+/// Subirlo cuando cambie la forma de preparar: los juegos ya preparados se rehacen solos.
+const PREPARACION: u32 = 2;
 
 /// ¿Es un juego Ren'Py? (carpeta game/ con guiones o archivos .rpa, o la carpeta renpy/).
 pub fn es_renpy(raiz: &Path) -> bool {
@@ -47,22 +59,31 @@ pub fn mayor(raiz: &Path) -> u8 {
     let leer = |p: &str| fs::read_to_string(raiz.join(p)).unwrap_or_default();
     let numero = |t: &str, clave: &str| -> Option<u8> {
         let i = t.find(clave)? + clave.len();
-        let resto = t[i..].trim_start_matches(|c: char| c == ' ' || c == '=' || c == '(' || c == '\'' || c == '"');
+        let resto = t[i..].trim_start().trim_start_matches('=').trim_start().trim_start_matches("VersionTuple").trim_start_matches(|c: char| c == ' ' || c == 'u' || c == '(' || c == '\'' || c == '"');
         resto.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
     };
-    let v = numero(&leer("renpy/vc_version.py"), "version").or_else(|| numero(&leer("renpy/__init__.py"), "version_tuple"));
-    match v {
-        Some(n) if n >= 8 => 8,
-        Some(_) => 7,
-        // Sin la carpeta renpy/: el caché de Python del juego dice la versión.
-        None => {
-            let py2 = fs::read_dir(raiz.join("game/cache")).ok().is_some_and(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with("bytecode-2")));
-            if py2 {
-                7
-            } else {
-                8
-            }
-        }
+    let init = leer("renpy/__init__.py");
+    let v = numero(&format!("\n{}", leer("renpy/vc_version.py")), "\nversion =").or_else(|| {
+        // 7.5 y 8.0 traen las dos (if PY2: 7.5 … else: 8.0): no dice cuál es.
+        let (a, b) = (numero(&init, "version_tuple"), init.rfind("version_tuple = ").and_then(|i| numero(&init[i..], "version_tuple")));
+        a.filter(|_| a == b)
+    });
+    if let Some(n) = v {
+        return if n >= 8 { 8 } else { 7 };
+    }
+    // Si no: las librerías que trae para el PC, y el caché de Python del juego.
+    let nombres = |p: &str| -> Vec<String> { fs::read_dir(raiz.join(p)).map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().to_lowercase()).collect()).unwrap_or_default() };
+    let (lib, cache) = (nombres("lib"), nombres("game/cache"));
+    if lib.iter().any(|n| n.starts_with("py3-")) || cache.iter().any(|n| n.starts_with("bytecode-3") || n == "py3analysis.rpyb") {
+        return 8;
+    }
+    // Ren'Py 6 y 7 usaban carpetas como «windows-i686» o «py2-…» y un solo «bytecode.rpyb».
+    let py2 = lib.iter().any(|n| n.starts_with("py2-") || n.starts_with("windows-") || n.starts_with("linux-") || n == "pythonlib2.7")
+        || cache.iter().any(|n| n.starts_with("bytecode-2") || n == "bytecode.rpyb" || n == "pyanalysis.rpyb");
+    if py2 {
+        7
+    } else {
+        8
     }
 }
 
@@ -155,37 +176,70 @@ pub fn indice_rpa(f: &mut fs::File) -> Result<Vec<(String, u64, u64, Vec<u8>)>, 
     Err("No pude leer el índice del archivo .rpa".into())
 }
 
-/// Saca los archivos de un .rpa en `game/` (sin pisar los que ya están sueltos, que Ren'Py prefiere).
-fn sacar_rpa(rpa: &Path, game: &Path, mut avance: impl FnMut()) -> Result<(), String> {
-    let mut f = fs::File::open(rpa).map_err(|e| e.to_string())?;
-    let indice = indice_rpa(&mut f)?;
-    for (nombre, desde, largo, prefijo) in indice {
-        let rel = Path::new(&nombre);
-        if rel.components().any(|c| !matches!(c, std::path::Component::Normal(_))) {
-            continue;
-        }
-        let destino = game.join(rel);
-        if destino.is_file() {
-            continue;
-        }
-        if let Some(p) = destino.parent() {
-            fs::create_dir_all(p).map_err(|e| format!("No hay espacio o permiso: {e}"))?;
-        }
-        let resto = largo.saturating_sub(prefijo.len() as u64);
-        f.seek(SeekFrom::Start(desde)).map_err(|e| e.to_string())?;
-        let tmp = destino.with_extension("rextmp");
-        let mut out = fs::File::create(&tmp).map_err(|e| format!("No hay espacio o permiso: {e}"))?;
-        out.write_all(&prefijo).map_err(|e| format!("No hay espacio: {e}"))?;
-        let copiados = std::io::copy(&mut (&mut f).take(resto), &mut out).map_err(|e| format!("No hay espacio: {e}"))?;
-        drop(out);
-        if copiados != resto {
-            let _ = fs::remove_file(&tmp);
-            return Err(format!("El archivo {} está incompleto dentro de {}", nombre, rpa.display()));
-        }
-        fs::rename(&tmp, &destino).map_err(|e| e.to_string())?;
-        avance();
+/// De dónde sale un archivo del juego: suelto o dentro de un .rpa (con su trozo inicial, que va en el índice).
+#[derive(Clone, Debug)]
+pub struct Fuente {
+    pub archivo: PathBuf,
+    pub desde: u64,
+    pub largo: u64,
+    pub prefijo: Vec<u8>,
+}
+
+impl Fuente {
+    pub fn tam(&self) -> u64 {
+        self.largo + self.prefijo.len() as u64
     }
-    Ok(())
+
+    /// `n` bytes desde `ini` (contando el prefijo).
+    pub fn leer(&self, ini: u64, n: u64) -> std::io::Result<Vec<u8>> {
+        let pre = self.prefijo.len() as u64;
+        let n = n.min(self.tam().saturating_sub(ini));
+        let mut v = Vec::with_capacity(n as usize);
+        if ini < pre {
+            v.extend_from_slice(&self.prefijo[ini as usize..(ini + n).min(pre) as usize]);
+        }
+        let falta = n - v.len() as u64;
+        if falta > 0 {
+            let mut f = fs::File::open(&self.archivo)?;
+            f.seek(SeekFrom::Start(self.desde + ini.max(pre) - pre))?;
+            f.take(falta).read_to_end(&mut v)?;
+        }
+        if v.len() as u64 != n {
+            return Err(std::io::ErrorKind::UnexpectedEof.into());
+        }
+        Ok(v)
+    }
+
+    pub fn todo(&self) -> std::io::Result<Vec<u8>> {
+        self.leer(0, self.tam())
+    }
+}
+
+/// Lo que hay dentro de los .rpa del juego y los .rpa que no se pudieron leer.
+/// Igual que Ren'Py: si un archivo está en dos, gana el .rpa de nombre mayor (así funcionan los parches).
+pub fn en_rpa(web: &Path) -> (BTreeMap<String, Fuente>, Vec<PathBuf>) {
+    let game = web.join("game");
+    let (mut rpas, mut m, mut raros) = (vec![], BTreeMap::new(), vec![]);
+    recorrer(&game, &game, &mut |rel, p| {
+        if rel.to_lowercase().ends_with(".rpa") {
+            rpas.push((rel[..rel.len() - 4].to_string(), p.to_path_buf()));
+        }
+    });
+    rpas.sort();
+    for (_, rpa) in rpas.into_iter().rev() {
+        let Ok((indice, total)) = fs::File::open(&rpa).map_err(|e| e.to_string()).and_then(|mut f| Ok((indice_rpa(&mut f)?, f.metadata().map(|m| m.len()).unwrap_or(0)))) else {
+            raros.push(rpa);
+            continue;
+        };
+        for (nombre, desde, largo, prefijo) in indice {
+            let largo = largo.saturating_sub(prefijo.len() as u64);
+            let normal = Path::new(&nombre).components().all(|c| matches!(c, std::path::Component::Normal(_)));
+            if normal && desde.checked_add(largo).is_some_and(|fin| fin <= total) {
+                m.entry(nombre).or_insert(Fuente { archivo: rpa.clone(), desde, largo, prefijo });
+            }
+        }
+    }
+    (m, raros)
 }
 
 /* ------------------------------------------------------------------ */
@@ -206,7 +260,7 @@ fn clase(rel: &str, tam: u64) -> Clase {
     let ext = baja.rsplit('.').next().unwrap_or("");
     match ext {
         // La interfaz se usa siempre: dentro del zip, como hace Ren'Py.
-        "jpg" | "jpeg" | "png" | "webp" | "avif" if !baja.starts_with("gui/") => Clase::Imagen,
+        "jpg" | "jpeg" | "png" | "webp" | "avif" if !baja.starts_with("gui/") || tam > GUI_GRANDE => Clase::Imagen,
         "wav" | "mp2" | "mp3" | "ogg" | "opus" | "flac" | "m4a" => {
             if baja.starts_with("voice/") || baja.contains("/voice/") {
                 Clase::Voz
@@ -221,6 +275,139 @@ fn clase(rel: &str, tam: u64) -> Clase {
     }
 }
 
+/// Lo que Ren'Py no usa: dentro de game.zip solo ocuparía memoria.
+fn sobra(rel: &str) -> bool {
+    let n = rel.to_lowercase();
+    n.starts_with("saves/")
+        || n == "renpyweb_remote_files.txt"
+        || [".rextmp", ".rpa", ".psd", ".xcf", ".kra", ".clip", ".sai", ".blend", ".7z", ".rar", ".exe", ".dll", ".so", ".dylib", ".bak", ".rpy~", ".rpyb"].iter().any(|e| n.ends_with(e))
+}
+
+/// ¿El guion compilado (.rpyc) es de este .rpy? Ren'Py guarda al final el MD5 del .rpy, desde la 8.4 con una
+/// fecha pegada («_2025-07-06») que cambia entre versiones. Si no coincide con la SUYA, recompila todo el juego
+/// en cada arranque: en un teléfono son minutos. Si es el mismo guion, basta con llevar el .rpyc.
+fn compilado_al_dia(rpy: &[u8], rpyc: &[u8]) -> bool {
+    use md5::{Digest, Md5};
+    let Some(fin) = rpyc.len().checked_sub(16).map(|i| &rpyc[i..]) else { return false };
+    let base = Md5::new_with_prefix(rpy);
+    if base.clone().finalize().as_slice() == fin {
+        return true;
+    }
+    // Ren'Py 7 leía el texto con los saltos de línea de Windows ya cambiados.
+    if rpy.contains(&b'\r') {
+        let t: Vec<u8> = rpy.iter().enumerate().filter(|(i, b)| !(**b == b'\r' && rpy.get(i + 1) == Some(&b'\n'))).map(|(_, b)| *b).collect();
+        if Md5::digest(&t).as_slice() == fin {
+            return true;
+        }
+    }
+    (2023..=2030).any(|a| (1..=12).any(|m| (1..=31).any(|d| base.clone().chain_update(format!("_{a}-{m:02}-{d:02}")).finalize().as_slice() == fin)))
+}
+
+/// Cambia si cambia cualquier archivo del juego (traducir, editar, actualizar), el motor o la forma de preparar.
+fn firma(web: &Path, motor: &Path) -> String {
+    let dato = |p: &Path| fs::metadata(p).ok().map(|m| (m.len(), m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis())));
+    let (mut n, mut bytes, mut fecha) = (0u64, 0u64, 0u128);
+    let game = web.join("game");
+    recorrer(&game, &game, &mut |rel, p| {
+        if sobra(rel) && !rel.to_lowercase().ends_with(".rpa") {
+            return;
+        }
+        if let Some((b, t)) = dato(p) {
+            n += 1;
+            bytes += b;
+            fecha = fecha.max(t);
+        }
+    });
+    let motor = dato(&motor.join("main.py")).unwrap_or_default();
+    format!("{PREPARACION} {n} {bytes} {fecha} {} {}", motor.0, motor.1)
+}
+
+fn archivo_firma(web: &Path) -> PathBuf {
+    web.join(CARPETA).join("firma.txt")
+}
+
+/// ¿Ya está preparado y nada cambió desde entonces?
+pub fn listo(web: &Path, motor: &Path) -> bool {
+    game_zip(web).is_file() && fs::read_to_string(archivo_firma(web)).is_ok_and(|f| f == firma(web, motor))
+}
+
+/* Lo que el motor compiló en el primer arranque (game/cache/…): llega por trozos desde rex-renpy.js. */
+
+fn dir_cache(web: &Path) -> PathBuf {
+    web.join(CARPETA).join("cache")
+}
+
+/// «i/total/ruta(base64)/datos(base64)», y al final «listo».
+pub fn guardar_cache(x: &str, llegando: &mut Vec<u8>, web: &Path) -> Result<(), String> {
+    use base64::Engine;
+    let nueva = web.join(CARPETA).join("cache_nueva");
+    if x == "listo" {
+        let _ = fs::remove_dir_all(dir_cache(web));
+        return fs::rename(nueva, dir_cache(web)).map_err(|e| e.to_string());
+    }
+    let p: Vec<&str> = x.split('/').collect();
+    let [i, total, r, d] = p[..] else { return Err("trozo no válido".into()) };
+    let dec = |x: &str| base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(x).map_err(|e| e.to_string());
+    let (i, total): (u32, u32) = (i.parse().map_err(|_| "trozo no válido")?, total.parse().map_err(|_| "trozo no válido")?);
+    if i == 0 {
+        llegando.clear();
+    }
+    llegando.extend(dec(d)?);
+    if llegando.len() > 32 << 20 {
+        llegando.clear();
+        return Err("demasiado grande".into());
+    }
+    if i + 1 == total {
+        let b = std::mem::take(llegando);
+        let r = String::from_utf8(dec(r)?).map_err(|e| e.to_string())?;
+        if !crate::intercambio::ruta_ok(&r) || ![".rpyb", ".rpyc", ".rpymc"].iter().any(|e| r.ends_with(e)) {
+            return Err("no es del motor".into());
+        }
+        let p = nueva.join(&r);
+        fs::create_dir_all(p.parent().unwrap_or(&nueva)).and_then(|_| fs::write(p, b)).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Suma a game.zip lo compilado que llegó en la partida anterior (el motor lo revisa: si no sirve, lo rehace).
+pub fn juntar_cache(web: &Path) -> Result<(), String> {
+    let (dir, marca) = (dir_cache(web), web.join(CARPETA).join("cache_puesta"));
+    if !dir.is_dir() || marca.is_file() {
+        return Ok(());
+    }
+    let ef = archivo_firma(web);
+    let f = fs::read_to_string(&ef).map_err(|e| e.to_string())?;
+    // Sin firma mientras se escribe: si se corta aquí, la próxima vez se prepara de nuevo.
+    fs::remove_file(&ef).map_err(|e| e.to_string())?;
+    let zip = fs::File::options().read(true).write(true).open(game_zip(web)).map_err(|e| e.to_string())?;
+    let mut z = zip::ZipWriter::new_append(zip).map_err(|e| e.to_string())?;
+    meter_cache(&mut z, web)?;
+    z.finish().map_err(|e| e.to_string())?;
+    fs::write(marca, b"").and_then(|_| fs::write(ef, f)).map_err(|e| e.to_string())
+}
+
+fn meter_cache<W: Write + Seek>(z: &mut zip::ZipWriter<W>, web: &Path) -> Result<(), String> {
+    let dir = dir_cache(web);
+    let mut l = vec![];
+    recorrer(&dir, &dir, &mut |rel, p| l.push((rel.to_string(), p.to_path_buf())));
+    for (rel, p) in l {
+        z.start_file(format!("game/{rel}"), comprimido()).map_err(|e| e.to_string())?;
+        z.write_all(&fs::read(p).map_err(|e| e.to_string())?).map_err(|e| format!("No hay espacio: {e}"))?;
+    }
+    Ok(())
+}
+
+/// Lo que la página necesita saber: tamaño de game.zip y si ya lleva lo compilado.
+pub fn datos(web: &Path) -> serde_json::Value {
+    let m = fs::metadata(game_zip(web)).ok();
+    let v = m.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
+    serde_json::json!({ "zip": m.map_or(0, |m| m.len()), "v": v, "mayor": mayor(web), "cache": web.join(CARPETA).join("cache_puesta").is_file() })
+}
+
+fn comprimido() -> zip::write::SimpleFileOptions {
+    zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated)
+}
+
 #[derive(Debug, Default)]
 pub struct Resumen {
     pub en_zip: usize,
@@ -228,53 +415,53 @@ pub struct Resumen {
     pub mb_zip: u64,
 }
 
-/// Prepara el juego para Ren'Py Web (solo la primera vez). `motor` = carpeta motor/ del módulo
+/// Prepara el juego para Ren'Py Web (la primera vez y cuando cambian sus archivos). `motor` = carpeta motor/ del módulo
 /// (main.py y renpy/ en .pyc: Ren'Py Web los lee de game.zip, no vienen en renpy.data). `avance(hechos, total)`.
 pub fn preparar(web: &Path, motor: &Path, mut avance: impl FnMut(u64, u64)) -> Result<Resumen, String> {
     if !motor.join("main.py").is_file() {
         return Err("Al módulo de Ren'Py le faltan piezas: bórralo y vuelve a bajarlo.".into());
     }
     let game = web.join("game");
-    // 1) Los .rpa se sacan a game/ y se borran (es la copia de REX, no el juego del PC).
-    let mut rpas = vec![];
-    recorrer(&game, &game, &mut |rel, p| {
-        if rel.to_lowercase().ends_with(".rpa") {
-            rpas.push(p.to_path_buf());
+    // 1) Todos los archivos: los de los .rpa y, por encima, los sueltos (Ren'Py los prefiere).
+    let (dentro, raros) = en_rpa(web);
+    let mut todos: BTreeMap<String, Fuente> = BTreeMap::new();
+    for (rel, f) in dentro {
+        // Los guiones en texto y las opciones se sacan: el traductor, «Archivos» y las partidas los buscan sueltos.
+        let baja = rel.to_lowercase();
+        let p = game.join(&rel);
+        if (baja.ends_with(".rpy") || baja == "options.rpyc") && !p.exists() {
+            let b = f.todo().map_err(|e| format!("No pude leer {rel}: {e}"))?;
+            fs::create_dir_all(p.parent().unwrap_or(&game)).and_then(|_| fs::write(&p, b)).map_err(|e| format!("No hay espacio o permiso: {e}"))?;
         }
-    });
-    let mut cuenta = 0u64;
-    for rpa in &rpas {
-        match sacar_rpa(rpa, &game, || {
-            cuenta += 1;
-            if cuenta % 50 == 0 {
-                avance(0, 0);
-            }
-        }) {
-            Ok(()) => {
-                let _ = fs::remove_file(rpa);
-            }
-            // Un .rpa raro se deja tal cual: irá dentro de game.zip (más memoria, pero puede jugar).
-            Err(e) if e.starts_with("No hay espacio") => return Err(e),
-            Err(_) => {}
+        if !sobra(&rel) {
+            todos.insert(rel, f);
         }
     }
-
-    // 2) Lista de archivos y a dónde va cada uno.
-    let mut todos: Vec<(String, PathBuf, u64)> = vec![];
     recorrer(&game, &game, &mut |rel, p| {
-        let n = rel.to_lowercase();
-        if n.ends_with(".rextmp") || n == "renpyweb_remote_files.txt" || n.starts_with("saves/") {
-            return;
+        // Un .rpa que REX no sabe leer va entero (más memoria, pero puede jugar).
+        if !sobra(rel) || raros.iter().any(|r| r == p) {
+            todos.insert(rel.to_string(), Fuente { archivo: p.to_path_buf(), desde: 0, largo: fs::metadata(p).map(|m| m.len()).unwrap_or(0), prefijo: vec![] });
         }
-        todos.push((rel.to_string(), p.to_path_buf(), fs::metadata(p).map(|m| m.len()).unwrap_or(0)));
     });
+    // 2) Guion en texto y compilado del mismo guion: solo el compilado.
+    let guiones: Vec<String> = todos.keys().filter(|r| r.ends_with(".rpy") || r.ends_with(".rpym")).cloned().collect();
+    for r in guiones {
+        let Some(c) = todos.get(&format!("{r}c")) else { continue };
+        let (Ok(a), Ok(b)) = (todos[&r].todo(), c.todo()) else { continue };
+        todos.remove(&if compilado_al_dia(&a, &b) { r } else { format!("{r}c") });
+    }
     let total = todos.len() as u64;
     let dir = web.join(CARPETA);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let _ = fs::remove_file(archivo_firma(web));
+    // Lo compilado era de los archivos de antes: el motor lo rehace en el próximo arranque.
+    let _ = fs::remove_dir_all(dir_cache(web));
+    let _ = fs::remove_dir_all(dir.join("cache_nueva"));
+    let _ = fs::remove_file(dir.join("cache_puesta"));
     let tmp = dir.join("game.zip.part");
     let mut z = zip::ZipWriter::new(fs::File::create(&tmp).map_err(|e| format!("No hay espacio o permiso: {e}"))?);
     let guardar = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored).large_file(false);
-    let comprimir = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let comprimir = comprimido();
     let mut remotos: BTreeMap<String, String> = BTreeMap::new();
     let mut carpetas = std::collections::BTreeSet::new();
     let mut r = Resumen::default();
@@ -286,10 +473,10 @@ pub fn preparar(web: &Path, motor: &Path, mut avance: impl FnMut(u64, u64)) -> R
         let mut f = fs::File::open(p).map_err(|e| e.to_string())?;
         std::io::copy(&mut f, &mut z).map_err(|e| format!("No hay espacio: {e}"))?;
     }
-    for (i, (rel, p, tam)) in todos.iter().enumerate() {
-        let c = clase(rel, *tam);
+    for (i, (rel, f)) in todos.iter().enumerate() {
+        let c = clase(rel, f.tam());
         let meta = match c {
-            Clase::Imagen => imagesize::size(p).ok().map(|d| format!("image {},{}", d.width, d.height)),
+            Clase::Imagen => medida(f).map(|d| format!("image {},{}", d.width, d.height)),
             Clase::Musica => Some("music -".into()),
             Clase::Voz => Some("voice -".into()),
             Clase::Video => Some("video -".into()),
@@ -317,12 +504,16 @@ pub fn preparar(web: &Path, motor: &Path, mut avance: impl FnMut(u64, u64)) -> R
                 let ext = rel.rsplit('.').next().unwrap_or("").to_lowercase();
                 let ya_comprimido = matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "avif" | "ogg" | "opus" | "mp3" | "rpa" | "zip" | "ttf" | "otf");
                 z.start_file(format!("game/{rel}"), if ya_comprimido { guardar } else { comprimir }).map_err(|e| e.to_string())?;
-                let mut f = fs::File::open(p).map_err(|e| e.to_string())?;
-                std::io::copy(&mut f, &mut z).map_err(|e| format!("No hay espacio: {e}"))?;
+                let mut a = fs::File::open(&f.archivo).map_err(|e| e.to_string())?;
+                a.seek(SeekFrom::Start(f.desde)).map_err(|e| e.to_string())?;
+                z.write_all(&f.prefijo).map_err(|e| format!("No hay espacio: {e}"))?;
+                std::io::copy(&mut a.take(f.largo), &mut z).map_err(|e| format!("No hay espacio: {e}"))?;
                 r.en_zip += 1;
             }
         }
-        avance(i as u64 + 1, total);
+        if i % 20 == 0 || i as u64 + 1 == total {
+            avance(i as u64 + 1, total);
+        }
     }
     let mut lista = String::new();
     for (f, m) in &remotos {
@@ -333,10 +524,18 @@ pub fn preparar(web: &Path, motor: &Path, mut avance: impl FnMut(u64, u64)) -> R
     }
     z.start_file("game/renpyweb_remote_files.txt", comprimir).map_err(|e| e.to_string())?;
     z.write_all(lista.as_bytes()).map_err(|e| e.to_string())?;
+    z.start_file("game/rex_movil_cazu.rpy", comprimir).map_err(|e| e.to_string())?;
+    z.write_all(AJUSTES.as_bytes()).map_err(|e| e.to_string())?;
     z.finish().map_err(|e| format!("No hay espacio: {e}"))?;
     r.mb_zip = fs::metadata(&tmp).map(|m| m.len() / 1_048_576).unwrap_or(0);
     fs::rename(&tmp, game_zip(web)).map_err(|e| e.to_string())?;
+    fs::write(archivo_firma(web), firma(web, motor)).map_err(|e| e.to_string())?;
     Ok(r)
+}
+
+/// Ancho y alto sin abrir la imagen entera (casi siempre está en los primeros 64 KB).
+fn medida(f: &Fuente) -> Option<imagesize::ImageSize> {
+    f.leer(0, 64 << 10).ok().and_then(|b| imagesize::blob_size(&b).ok()).or_else(|| imagesize::blob_size(&f.todo().ok()?).ok())
 }
 
 fn recorrer(base: &Path, d: &Path, f: &mut dyn FnMut(&str, &Path)) {
@@ -363,10 +562,10 @@ struct Avance {
 pub async fn juego_preparar_renpy(app: AppHandle, id: String) -> Result<(), String> {
     let j = crate::juegos::buscar_juego(&app, &id)?;
     let web = PathBuf::from(j.web);
-    if game_zip(&web).is_file() {
+    let motor = crate::easyrpg::dir_de(&app, modulo_de(&web))?.join("motor");
+    if listo(&web, &motor) {
         return Ok(());
     }
-    let motor = crate::easyrpg::dir_de(&app, modulo_de(&web))?.join("motor");
     let a = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         preparar(&web, &motor, |hechos, total| {
@@ -443,9 +642,11 @@ mod pruebas {
         fs::write(m.join("main.py"), b"#").unwrap();
         fs::write(m.join("renpy/__init__.pyc"), b"x").unwrap();
         let r = preparar(&d, &m, |_, _| {}).unwrap();
-        assert!(!g.join("archive.rpa").exists(), "el .rpa se borra tras sacarlo");
-        assert_eq!(fs::read(g.join("script.rpyc")).unwrap(), b"hola!");
-        assert_eq!(fs::read(g.join("images/bg.png")).unwrap(), PNG_1X1);
+        assert!(g.join("archive.rpa").exists() && !g.join("images").exists(), "el .rpa se lee sin sacarlo");
+        let (dentro, raros) = en_rpa(&d);
+        assert!(raros.is_empty());
+        assert_eq!(dentro["script.rpyc"].todo().unwrap(), b"hola!");
+        assert_eq!(dentro["images/bg.png"].todo().unwrap(), PNG_1X1);
         assert_eq!((r.en_zip, r.a_pedido), (3, 2));
         let mut z = zip::ZipArchive::new(fs::File::open(game_zip(&d)).unwrap()).unwrap();
         let nombres: Vec<String> = z.file_names().map(String::from).collect();
@@ -456,5 +657,54 @@ mod pruebas {
         let mut lista = String::new();
         z.by_name("game/renpyweb_remote_files.txt").unwrap().read_to_string(&mut lista).unwrap();
         assert_eq!(lista, "audio/tema.ogg\nmusic -\nimages/bg.png\nimage 1,1\n");
+        drop(z);
+
+        // Lo compilado en el celular entra en game.zip una sola vez y se olvida si el juego cambia.
+        use base64::Engine;
+        let b64 = |b: &[u8]| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b);
+        let mut trozos = vec![];
+        assert!(guardar_cache(&format!("0/1/{}/{}", b64(b"../fuera.rpyb"), b64(b"x")), &mut trozos, &d).is_err());
+        guardar_cache(&format!("0/2/{}/{}", b64(b"cache/screens.rpyb"), b64(b"ho")), &mut trozos, &d).unwrap();
+        guardar_cache(&format!("1/2/{}/{}", b64(b"cache/screens.rpyb"), b64(b"la")), &mut trozos, &d).unwrap();
+        guardar_cache("listo", &mut trozos, &d).unwrap();
+        assert!(listo(&d, &m));
+        juntar_cache(&d).unwrap();
+        juntar_cache(&d).unwrap();
+        assert!(listo(&d, &m));
+        let mut z = zip::ZipArchive::new(fs::File::open(game_zip(&d)).unwrap()).unwrap();
+        let mut b = String::new();
+        z.by_name("game/cache/screens.rpyb").unwrap().read_to_string(&mut b).unwrap();
+        assert_eq!(b, "hola");
+        fs::write(g.join("traduccion.rpy"), b"# otra").unwrap();
+        assert!(!listo(&d, &m), "una traducción nueva obliga a preparar otra vez");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn el_ultimo_rpa_por_nombre_manda() {
+        let d = tmp("orden");
+        let g = d.join("game");
+        fs::create_dir_all(&g).unwrap();
+        let bueno = rpa_de_prueba();
+        let mut parche = bueno.clone();
+        let i = parche.windows(5).position(|v| v == b"hola!").unwrap();
+        parche[i..i + 5].copy_from_slice(b"nuevo");
+        fs::write(g.join("archive.rpa"), bueno).unwrap();
+        fs::write(g.join("patch.rpa"), parche).unwrap();
+        fs::write(g.join("roto.rpa"), b"otra cosa").unwrap();
+        let (dentro, raros) = en_rpa(&d);
+        assert_eq!(dentro["script.rpyc"].todo().unwrap(), b"nuevo");
+        assert_eq!(raros, vec![g.join("roto.rpa")]);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn reconoce_lo_compilado_del_mismo_guion() {
+        use md5::{Digest, Md5};
+        let rpyc = |t: &[u8]| [b"RENPY RPC2".to_vec(), Md5::digest(t).to_vec()].concat();
+        assert!(compilado_al_dia(b"a\nb", &rpyc(b"a\nb")));
+        assert!(compilado_al_dia(b"a\r\nb", &rpyc(b"a\nb")));
+        assert!(compilado_al_dia(b"a", &rpyc(b"a_2025-07-06")));
+        assert!(!compilado_al_dia(b"a", &rpyc(b"b")) && !compilado_al_dia(b"a", b""));
     }
 }

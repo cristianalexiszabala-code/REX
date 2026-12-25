@@ -224,6 +224,40 @@ pub fn pbp<R: Read + Seek>(r: &mut R) -> Result<Disco, String> {
     Ok(Disco { consola: if ps1 { "ps1" } else { "psp" }, serie, titulo: de("TITLE").to_string() })
 }
 
+/// Las imágenes que trae el propio juego: (ícono ICON0, fondo PIC1). Vacío = no trae. Solo PSP y PS3.
+pub fn arte<R: Read + Seek>(r: &mut R) -> (Vec<u8>, Vec<u8>) {
+    let Ok((mut iso, raiz)) = Iso::abrir(r) else { return Default::default() };
+    let mut una = |n: &str| {
+        ["PSP_GAME", "PS3_GAME"].iter().find_map(|c| {
+            let e = iso.ruta(raiz, &format!("{c}/{n}"))?;
+            iso.leer(e, 6 << 20).ok().filter(|b| b.starts_with(PNG))
+        })
+    };
+    let icono = una("ICON0.PNG").unwrap_or_default();
+    (icono, una("PIC1.PNG").or_else(|| una("PIC0.PNG")).unwrap_or_default())
+}
+
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
+
+/// Lo mismo en un .pbp: la cabecera dice dónde empieza cada parte.
+pub fn arte_pbp<R: Read + Seek>(r: &mut R) -> (Vec<u8>, Vec<u8>) {
+    let mut c = [0u8; 40];
+    if r.rewind().and_then(|_| r.read_exact(&mut c)).is_err() || !c.starts_with(b"\0PBP") {
+        return Default::default();
+    }
+    let en = |i: usize| u32::from_le_bytes([c[8 + i * 4], c[9 + i * 4], c[10 + i * 4], c[11 + i * 4]]);
+    // 0 PARAM.SFO · 1 ICON0 · 2 ICON1 · 3 PIC0 · 4 PIC1 · 5 SND0
+    let mut parte = |i: usize| {
+        let largo = en(i + 1).checked_sub(en(i)).filter(|n| (8..6 << 20).contains(n))?;
+        let mut v = vec![0u8; largo as usize];
+        r.seek(SeekFrom::Start(en(i) as u64)).ok()?;
+        r.read_exact(&mut v).ok()?;
+        v.starts_with(PNG).then_some(v)
+    };
+    let icono = parte(1).unwrap_or_default();
+    (icono, parte(4).or_else(|| parte(3)).unwrap_or_default())
+}
+
 /// «BOOT2 = cdrom0:\SLUS_216.78;1» → (true si es PS2, ruta del programa).
 fn arranque(cnf: &str) -> Option<(bool, String)> {
     cnf.lines().find_map(|l| {
@@ -358,6 +392,24 @@ pub mod pruebas {
         }
         s[18][..raiz.len()].copy_from_slice(&raiz);
         s.concat()
+    }
+
+    #[test]
+    fn saca_icono_y_fondo() {
+        let png = |t: &str| [PNG, t.as_bytes()].concat();
+        let (i, p) = (png("icono"), png("fondo"));
+        let mut d = Cursor::new(disco(&[("PSP_GAME/ICON0.PNG", &i), ("PSP_GAME/PIC1.PNG", &p)]));
+        assert_eq!(arte(&mut d), (i.clone(), p.clone()));
+        // Sin imágenes, con algo que no es un PNG o sin ser un disco: nada.
+        assert_eq!(arte(&mut Cursor::new(disco(&[("PSP_GAME/ICON0.PNG", b"no")]))), (vec![], vec![]));
+        assert_eq!(arte(&mut Cursor::new(vec![0u8; 100])), (vec![], vec![]));
+        let mut b = b"\0PBP\0\0\x01\0".to_vec();
+        let (a0, a1) = (40u32, 40 + i.len() as u32);
+        for x in [40, a0, a1, a1, a1, a1 + p.len() as u32, 999, 999] { b.extend(x.to_le_bytes()) }
+        b.extend(&i);
+        b.extend(&p);
+        assert_eq!(arte_pbp(&mut Cursor::new(b)), (i, p));
+        assert_eq!(arte_pbp(&mut Cursor::new(b"\0PBP".to_vec())), (vec![], vec![]));
     }
 
     fn sfo_de(campos: &[(&str, &str)]) -> Vec<u8> {

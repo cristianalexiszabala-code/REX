@@ -750,6 +750,36 @@ pub async fn play_borrar_zip(uri: String) -> R<()> {
     .await
 }
 
+/// «Borrar juego» de la carpeta de la persona o abierto suelto: todos sus archivos (.cue y .bin, discos…).
+/// Si Android no deja, el error empieza por `ES_PERMISO` y la página ofrece quitarlo de la lista.
+#[tauri::command]
+pub async fn play_borrar_archivos(app: AppHandle, uris: Vec<String>) -> R<()> {
+    aparte(move || {
+        if uris.is_empty() || uris.iter().any(|u| !u.starts_with("content://")) {
+            return Err("Ese juego no está en tus carpetas".into());
+        }
+        for u in &uris {
+            match orden(json!({ "que": "borrar_uri", "uri": u })) {
+                Ok(v) if v.as_bool() == Some(false) => return Err("ES_PERMISO".into()),
+                Ok(_) => {}
+                // Ya no estaba: queda borrado igual.
+                Err(e) if e.contains("FileNotFound") => {}
+                Err(e) if ["SecurityException", "Permission Denial", "UnsupportedOperation"].iter().any(|x| e.contains(x)) => return Err(format!("ES_PERMISO {e}")),
+                Err(e) => return Err(e),
+            }
+        }
+        let mut l = sueltos(&app);
+        let antes = l.len();
+        l.retain(|x| !uris.iter().any(|u| x["uri"] == u.as_str()));
+        if l.len() < antes {
+            let d = app.path().app_data_dir().map_err(|e| e.to_string())?;
+            rex_ps1::partidas::escribir(&d.join("play_sueltos.json"), &serde_json::to_vec(&l).map_err(|e| e.to_string())?)?;
+        }
+        Ok(())
+    })
+    .await
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
