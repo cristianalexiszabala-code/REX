@@ -95,16 +95,21 @@ window.REX_RENPY = (() => {
     await pedir(raiz + "__rex/cache/listo", { cache: "no-store" });
   }
   const inicio = Date.now();
+  // «Salir» vuelve a REX; si el motor se cerró solo mientras arrancaba, se dice el motivo.
+  let abierto = 0, dicho = false;
+  const termino = () => {
+    if (dicho) return;
+    dicho = true;
+    const leer = f => { try { return fs().readFile(f, { encoding: "utf8" }); } catch { return ""; } };
+    const mal = abierto && Date.now() - abierto > 20000 ? "" : leer("/traceback.txt") || leer("/errors.txt") || (abierto ? "" : leer("/log.txt"));
+    avisar(mal ? { op: "fallo", nombre: "Ren'Py se cerró al arrancar", texto: mal.slice(-3000), pila: "" } : { op: "salir" });
+  };
   const mirar = setInterval(() => {
     const F = fs(); let log = "";
     try { log = F.readFile("/log.txt", { encoding: "utf8" }); } catch { return; }
     if (!/Interface start took/.test(log)) return;
-    clearInterval(mirar); jugando = true;
+    clearInterval(mirar); jugando = true; abierto = Date.now();
     avisar({ op: "renpy-listo", ms: Date.now() - inicio });
-    if (!window.atExit) { // Ren'Py 7 avisa que terminó por aquí
-      const M = window.Module, estado = M.setStatus;
-      M.setStatus = t => { if (t === "Bye!") avisar({ op: "salir" }); return estado?.(t); };
-    }
     try { F.unlink("/game.zip"); } catch {} // ya está desempacado: ocupaba memoria toda la partida
     if (!P.cache) setTimeout(() => guardarCache().catch(e => console.warn("[REX] caché:", e)), 6000);
   }, 700);
@@ -113,8 +118,12 @@ window.REX_RENPY = (() => {
     // El menú del motor (importar/exportar partidas) tapa los botones de REX, que ya pasa las partidas solo.
     const st = document.createElement("style"); st.textContent = "#ContextContainer{display:none!important}"; document.head.appendChild(st);
     // «Salir» dentro del juego dejaba «The game exited unexpectedly»: ahora vuelve a REX.
-    if (window.atExit) window.atExit = () => avisar({ op: "salir" });
+    if (window.atExit) window.atExit = termino;
     const M = window.Module; if (!M) return;
+    if (!window.atExit) { // Ren'Py 7 avisa que terminó por aquí
+      const estado = M.setStatus;
+      M.setStatus = t => { if (t === "Bye!") termino(); return estado?.(t); };
+    }
     const aborto = M.onAbort;
     M.onAbort = q => { avisar({ op: "fallo", nombre: "El motor Ren'Py se detuvo", texto: String(q || "abort"), pila: "" }); aborto?.(q); };
   });

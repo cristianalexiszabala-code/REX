@@ -430,6 +430,7 @@
       location.href = url + "?modo=" + modoDe(id) + mandoUrl() + "&volver=" + encodeURIComponent(location.href.split("#")[0]);
       return;
     }
+    localStorage.setItem("rex.abierto", id);
     enJuego = id; origenJuego = new URL(url).origin; diag = { errores: [], faltan: [], fallo: null, desde: Date.now() };
     // El fondo animado y la app se detienen mientras juegas (menos batería y RAM).
     document.body.classList.add("jugando");
@@ -456,7 +457,7 @@
     nuevo.removeAttribute("src"); viejo.replaceWith(nuevo);
     $("#visor").hidden = true; $("#app").hidden = false;
     document.body.classList.remove("jugando");
-    enJuego = null;
+    enJuego = null; localStorage.removeItem("rex.abierto");
     soltarEncendida();
     try { girar("auto"); screen.orientation?.unlock?.(); if (document.fullscreenElement) await document.exitFullscreen(); } catch {}
     inv("juego_cerrar").catch(() => {}).then(() => window.REX_ENLACE?.despues(jugado));
@@ -496,7 +497,7 @@
     if (/Failed to load|LoadError/i.test(t) && /data\//.test(t)) return ["Falta un archivo de datos del juego (" + esc((t.match(/data\/[^\s"']+/) || [""])[0]) + ").", "El .zip está incompleto. Vuelve a comprimir la carpeta COMPLETA del juego (la que tiene www o data) y agrégalo otra vez."];
     if (/WebView viejo/.test(t)) return ["Este juego necesita un «Android System WebView» más nuevo.", "Actualízalo gratis en Google Play (y también Chrome), cierra REX y vuelve a abrir el juego."];
     if (/out of memory|allocation failed|Array buffer allocation|memory access out of bounds/i.test(t)) return ["Al celular se le acabó la memoria.", "Cierra las otras apps y vuelve a abrirlo. En ⋯ › Pantalla baja el tamaño. Los juegos muy grandes pueden no caber."];
-    if (/WebGL|Failed to initialize graphics|context lost|CONTEXT_LOST/i.test(t)) return ["El celular no pudo arrancar los gráficos del juego.", "Actualiza «Android System WebView» en Google Play, cierra otras apps y vuelve a abrirlo."];
+    if (/WebGL|Could not set video mode|Failed to initialize graphics|context lost|CONTEXT_LOST/i.test(t)) return ["El celular no pudo arrancar los gráficos del juego.", "Actualiza «Android System WebView» en Google Play, cierra otras apps y vuelve a abrirlo."];
     if (/process|Cannot find module|require|nw\.|NW\.js/.test(t)) return ["Un plugin del juego está hecho solo para PC" + (plugin ? " (" + esc(plugin) + ")" : "") + ".", "Copia el informe y mándalo para que REX lo cubra."];
     if (plugin) return ["Falló el plugin «" + esc(plugin) + "» del juego.", "Copia el informe y mándalo. A veces se arregla apagando ese plugin en js/plugins.js de la carpeta del juego."];
     if (f) return ["El juego encontró un error y se detuvo.", "Copia el informe y mándalo para revisarlo."];
@@ -689,6 +690,12 @@
   window.REX_EVENTO = (tipo, v) => { if (tipo === "vista" && v === "telefono") cargar(); };
   Object.assign(R, { locales: () => LOCALES, recargar: cargar, jugar, achicar, importar, nombreGpu });
   cargar().then(() => {
+    // Android cerró REX con un juego abierto (casi siempre por falta de memoria).
+    const j = LOCALES.find(x => x.id === localStorage.getItem("rex.abierto"));
+    localStorage.removeItem("rex.abierto");
+    if (j) hoja(`<h2>REX se cerró con «${esc(j.nombre)}» abierto</h2>
+      <p class="ayuda">Suele pasar cuando al celular se le acaba la memoria. Cierra las otras apps y sigue desde tu última partida guardada${j.motor === "renpy" ? " (mira también las automáticas, en Cargar)" : ""}.</p>
+      <button class="b primario ancho" data-a="abrir">▶ Seguir jugando</button>`, a => a === "abrir" && jugar(j.id));
     const id = localStorage.getItem("rex.jugado"); if (!id) return;
     localStorage.removeItem("rex.jugado"); window.REX_ENLACE?.despues(id);
   });

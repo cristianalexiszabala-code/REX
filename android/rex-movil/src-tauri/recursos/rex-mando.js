@@ -215,7 +215,7 @@ function bandas() {
   return { izq: Math.max(0, r.left - c.left), der: Math.max(0, c.right - r.right) };
 }
 function dibujar() {
-  capa.replaceChildren(); soltarTodo();
+  capa.textContent = ""; soltarTodo();
   const sp = escalaPantalla(), bd = bandas(), w = W();
   vigilarZona.firma = bd ? bd.izq + "," + bd.der : "";
   // Cada lado (izquierda / derecha) se mueve en grupo a su franja, encogido igual (hasta 60 %), sin que se pisen.
