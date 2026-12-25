@@ -200,6 +200,30 @@ pub fn sfo(d: &[u8]) -> Vec<(String, String)> {
         .collect()
 }
 
+/// Un .pbp no es un disco: su PARAM.SFO (la cabecera dice dónde) trae la serie y el nombre.
+pub fn pbp<R: Read + Seek>(r: &mut R) -> Result<Disco, String> {
+    let mut c = [0u8; 16];
+    r.rewind().map_err(mal)?;
+    r.read_exact(&mut c).map_err(mal)?;
+    let en = |p: usize| u32::from_le_bytes([c[p], c[p + 1], c[p + 2], c[p + 3]]);
+    let (desde, hasta) = (en(8), en(12));
+    if !c.starts_with(b"\0PBP") || hasta <= desde || hasta - desde > 1 << 20 { return Err("No es un .pbp".into()) }
+    let mut b = vec![0u8; (hasta - desde) as usize];
+    r.seek(SeekFrom::Start(desde as u64)).map_err(mal)?;
+    r.read_exact(&mut b).map_err(mal)?;
+    let campos = sfo(&b);
+    let de = |k: &str| campos.iter().find(|x| x.0 == k).map_or("", |x| x.1.as_str());
+    // «ME» = juego de PS1. UCJS10041 lo usan casi todos los caseros: no sirve de serie.
+    let ps1 = de("CATEGORY") == "ME";
+    let id = de("DISC_ID");
+    let serie = match (ps1, serie_de(id)) {
+        (true, s) => s,
+        _ if serie_valida(id) && id != "UCJS10041" => id.to_string(),
+        _ => String::new(),
+    };
+    Ok(Disco { consola: if ps1 { "ps1" } else { "psp" }, serie, titulo: de("TITLE").to_string() })
+}
+
 /// «BOOT2 = cdrom0:\SLUS_216.78;1» → (true si es PS2, ruta del programa).
 fn arranque(cnf: &str) -> Option<(bool, String)> {
     cnf.lines().find_map(|l| {
@@ -343,6 +367,31 @@ pub mod pruebas {
 
     fn ver(d: Vec<u8>) -> Disco {
         identificar(&mut Cursor::new(d)).unwrap()
+    }
+
+    #[test]
+    fn serie_de_un_pbp() {
+        let sfo = |cat: &str, id: &str| {
+            let (claves, datos) = (b"CATEGORY\0DISC_ID\0", format!("{cat:\0<8}{id:\0<16}"));
+            let mut v = b"\0PSF\x01\x01\0\0".to_vec();
+            for n in [52u32, 72, 2] { v.extend(n.to_le_bytes()) }
+            for (k, largo, d) in [(0u16, 3u32, 0u32), (9, (id.len() + 1) as u32, 8)] {
+                v.extend(k.to_le_bytes());
+                v.extend(0x0204u16.to_le_bytes());
+                for n in [largo, largo, d] { v.extend(n.to_le_bytes()) }
+            }
+            v.extend(claves);
+            v.resize(72, 0);
+            v.extend(datos.into_bytes());
+            let mut p = b"\0PBP\0\0\x01\0".to_vec();
+            for n in [40u32, 40 + v.len() as u32, 0, 0, 0, 0, 0, 0] { p.extend(n.to_le_bytes()) }
+            p.extend(v);
+            std::io::Cursor::new(p)
+        };
+        let d = pbp(&mut sfo("ME", "SLUS00594")).unwrap();
+        assert_eq!((d.consola, d.serie.as_str()), ("ps1", "SLUS-00594"));
+        let d = pbp(&mut sfo("MG", "UCJS10041")).unwrap();
+        assert_eq!((d.consola, d.serie.as_str()), ("psp", ""));
     }
 
     #[test]

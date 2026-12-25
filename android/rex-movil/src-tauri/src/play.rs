@@ -296,9 +296,9 @@ fn armar(todos: &[Archivo], mut leer_cue: impl FnMut(&Archivo) -> Option<String>
     }
     let mut r: Vec<Juego> = grupos.into_iter().map(|(principal, suyos)| {
         let (base, ext) = partes(&principal.nombre);
-        // En un .cue se mira la primera pista; .chd y .pbp no se abren por dentro.
+        // En un .cue se mira la primera pista; los .chd no se abren por dentro.
         let donde = if ext == "cue" { suyos.get(1).copied() } else { Some(principal) };
-        let d = donde.filter(|_| !matches!(ext.as_str(), "chd" | "pbp")).and_then(|a| mirar(a, &partes(&a.nombre).1)).unwrap_or_default();
+        let d = donde.filter(|_| ext.as_str() != "chd").and_then(|a| mirar(a, &partes(&a.nombre).1)).unwrap_or_default();
         Juego {
             nombre: principal.nombre.clone(),
             uri: principal.uri.clone(),
@@ -315,6 +315,7 @@ fn armar(todos: &[Archivo], mut leer_cue: impl FnMut(&Archivo) -> Option<String>
 
 fn ver_disco<R: Read + Seek>(mut r: R, ext: &str) -> Option<Disco> {
     match ext {
+        "pbp" => disco::pbp(&mut r).ok(),
         "cso" => disco::identificar(&mut disco::Cso::abrir(r).ok()?).ok(),
         _ => disco::identificar(&mut r).ok(),
     }
