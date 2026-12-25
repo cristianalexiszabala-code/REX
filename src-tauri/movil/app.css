@@ -463,19 +463,27 @@ ul.psPasos { list-style: none; padding: 0; }
 .lg-fila.si { background: linear-gradient(120deg, rgba(255,207,74,.14), var(--bg2) 70%); }
 
 /* Ficha del juego (rex-ficha.js). El difuminado es fijo y sobre una imagen pequeña. */
-.fcCabeza { position: relative; overflow: hidden; border-radius: var(--radius-sm); display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; align-items: end; padding: 14px 10px 10px; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
-.fcFondo { position: absolute; left: -10%; top: -10%; width: 120%; height: 120%; object-fit: cover; filter: blur(10px) brightness(.45); }
-.fcPortada { position: relative; display: grid; place-items: center; width: 72px; height: 96px; border-radius: 10px; overflow: hidden; background: rgba(0,0,0,.35); color: #fff; font-size: 24px; font-weight: 800; }
-.fcPortada img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.fcTitulo { position: relative; min-width: 0; color: #fff; text-shadow: 0 1px 3px #000; }
+.fcCabeza { position: relative; overflow: hidden; border-radius: var(--radius-sm); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: end; box-sizing: border-box; height: 200px; padding: 10px; background: linear-gradient(135deg, #3b1d6e, #0c5f73); }
+.fcFondo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.fcCabeza.soloPortada .fcFondo { left: -10%; top: -10%; width: 120%; height: 120%; filter: blur(10px) brightness(.45); }
+.fcCabeza.conFondo::after { content: ""; position: absolute; inset: 35% 0 0; background: linear-gradient(transparent, rgba(0,0,0,.88)); }
+.fcPortada { position: relative; z-index: 1; display: grid; place-items: center; width: 72px; height: 96px; border-radius: 10px; overflow: hidden; background: rgba(0,0,0,.35); color: #fff; font-size: 24px; font-weight: 800; }
+.fcPortada img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+.soloPortada .fcPortada { width: 130px; height: 180px; background: none; }
+.soloPortada .fcPortada img { filter: drop-shadow(0 4px 10px rgba(0,0,0,.6)); object-position: center bottom; }
+.fcTitulo { position: relative; z-index: 1; grid-column: 1 / -1; min-width: 0; color: #fff; text-shadow: 0 1px 3px #000; }
+.fcPortada ~ .fcTitulo { grid-column: 2; }
 .fcTitulo h2 { margin: 0; color: #fff; font-size: 18px; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.fcVer { position: absolute; z-index: 2; inset: 0; width: 100%; display: flex; justify-content: flex-end; align-items: flex-start; padding: 8px; border: 0; border-radius: inherit; background: none; color: #fff; cursor: zoom-in; }
+.fcVer span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: rgba(0,0,0,.55); font-size: 18px; line-height: 1; }
+.fcVer:focus-visible { outline: 3px solid var(--accent2); outline-offset: -3px; }
 .fcEtq { font-size: 11px; text-transform: uppercase; }
 .fcDatos { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin: 8px 0; }
 .fcDatos div { min-width: 0; }
 .fcDatos div[hidden] { display: none; }
 .fcDatos dt { font-size: 11px; color: var(--muted); }
 .fcDatos dd { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
-@media (orientation: landscape) { .fcDatos { grid-template-columns: repeat(5, minmax(0, 1fr)); } .fcCabeza { padding-top: 8px; } .fcPortada { height: 80px; } }
+@media (orientation: landscape) { .fcDatos { grid-template-columns: repeat(5, minmax(0, 1fr)); } .fcCabeza { height: 150px; } .soloPortada .fcPortada { width: 110px; height: 130px; } }
 .fcSinopsis { display: grid; gap: 6px; margin: 8px 0; min-width: 0; }
 .fcSinopsis p { margin: 0; }
 .fcTexto { font-size: 14px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
@@ -485,3 +493,19 @@ ul.psPasos { list-style: none; padding: 0; }
 .fcPie { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .fcPie button { min-width: 44px; }
 .fcCampo { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 8px; resize: vertical; }
+
+/* La imagen de la ficha, entera (rex-ficha.js). Cuelga del body: no hereda el zoom de las hojas. */
+dialog.verImagen { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #000; color: #fff; overflow: hidden; }
+dialog.verImagen::backdrop { background: #000; }
+dialog.verImagen[open] { animation: viEntra .18s ease-out; }
+@keyframes viEntra { from { opacity: 0; transform: scale(.96); } }
+.viZona { position: absolute; inset: 0; display: flex; overflow: hidden; cursor: zoom-in; }
+.viZona img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.conBarra .viZona:not(.ampliada) { bottom: calc(72px + var(--abajo, 0px)); }
+.viZona.ampliada { overflow: auto; overscroll-behavior: contain; cursor: zoom-out; }
+.viZona.ampliada img { flex: none; margin: auto; max-width: none; height: auto; }
+.viCerrar { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: 10px; width: 48px; height: 48px; border: 0; border-radius: 50%; background: rgba(40,40,40,.85); color: #fff; font-size: 22px; }
+.viBarra { position: absolute; left: 50%; bottom: calc(14px + var(--abajo, 0px)); transform: translateX(-50%); display: flex; gap: 6px; padding: 5px; border-radius: 999px; background: rgba(40,40,40,.85); }
+.viBarra button { min-width: 88px; min-height: 44px; border: 0; border-radius: 999px; background: none; color: #fff; font: inherit; }
+.viBarra button[aria-pressed="true"] { background: #fff; color: #000; }
+@media (prefers-reduced-motion: reduce) { dialog.verImagen[open] { animation: none; } }
