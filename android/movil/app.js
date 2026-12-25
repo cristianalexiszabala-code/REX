@@ -175,7 +175,7 @@ async function leerQR() {
     throw /NotAllowed|Permission|denied/i.test(String(e?.name || e)) ? "sin permiso" : "sin cámara";
   }
   const capa = document.createElement("div");
-  capa.style.cssText = "position:fixed;inset:0;z-index:99999;background:#000;display:grid;place-items:center";
+  capa.style.cssText = "position:fixed;top:0;right:0;bottom:0;left:0;z-index:99999;background:#000;display:grid;place-items:center";
   capa.innerHTML = `<video playsinline muted style="width:100%;height:100%;object-fit:cover"></video>
     <div style="position:absolute;width:64vmin;height:64vmin;border:3px solid #fff;border-radius:18px;box-shadow:0 0 0 100vmax rgba(0,0,0,.45)"></div>
     <p style="position:absolute;top:18px;left:0;right:0;text-align:center;color:#fff;font:600 16px system-ui">Apunta al QR que sale en REX del PC</p>

@@ -77,7 +77,7 @@ const perfil = () => cfg.perfiles[nombrePerfil];
 
 /* ---------- estilos ---------- */
 const CSS = `
-.rxmd{position:fixed;inset:0;z-index:2147480000;pointer-events:none;font-family:system-ui,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none;
+.rxmd{position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147480000;pointer-events:none;font-family:system-ui,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none;
   --c1:#a77bff;--c2:#3de1ff;--fondo:rgba(14,10,24,.42);--borde:rgba(255,255,255,.35);--texto:#fff;--brillo:0 0 14px var(--c1);--op:.55;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .rxmd.oculto .rxmd-c{opacity:0!important;pointer-events:none!important;transform:translate(-50%,-50%) scale(.8)}
@@ -179,7 +179,7 @@ function montar() {
   if (raiz) return;
   const st = h("style"); st.textContent = CSS; (document.head || document.documentElement).append(st);
   raiz = h("div", "rxmd"); raiz.setAttribute("aria-hidden", "true");
-  capa = h("div"); capa.style.cssText = "position:absolute;inset:0;pointer-events:none";
+  capa = h("div"); capa.style.cssText = "position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none";
   pill = h("div", "rxmd-pill", '<button data-p="menu" aria-label="Mando">🎮</button><button data-p="sig" aria-label="Siguiente configuración">⇄</button><button data-p="tec" aria-label="Teclado">⌨</button>');
   avisoEl = h("div", "rxmd-aviso");
   raiz.append(capa, pill, avisoEl); document.body.append(raiz);

@@ -16,14 +16,14 @@ body[data-fondo="retro"]   { --accent:#ff4fb8; --accent2:#ffd36b; }
 body[data-fondo] { --panel: rgba(22,14,36,.72); --panel2: rgba(255,255,255,.08); --bg2: rgba(0,0,0,.32); --line: rgba(255,255,255,.12); --radius: 22px; --radius-sm: 14px; }
 
 /* ---------- fondo ---------- */
-#rxmFondo { position: fixed; inset: 0; z-index: -2; pointer-events: none; overflow: hidden; background: #07040c; }
-#rxmFondo .img { position: absolute; inset: -6%; background: center/cover no-repeat; opacity: 0; transition: opacity .8s ease;
+#rxmFondo { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: -2; pointer-events: none; overflow: hidden; background: #07040c; }
+#rxmFondo .img { position: absolute; top: -6%; right: -6%; bottom: -6%; left: -6%; background: center/cover no-repeat; opacity: 0; transition: opacity .8s ease;
   transform: scale(1.02); }
 #rxmFondo .img.lista { opacity: 1; }
 body.rxm-deriva #rxmFondo .img { will-change: transform; animation: rxmDeriva 38s ease-in-out infinite alternate; }
 @keyframes rxmDeriva { 0% { transform: translate3d(-2%, -1.5%, 0) scale(1.04); } 100% { transform: translate3d(2%, 1.5%, 0) scale(1.1); } }
-#rxmFondo canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
-#rxmFondo::after { content: ""; position: absolute; inset: 0;   /* velo para que se lea todo */
+#rxmFondo canvas { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100% !important; height: 100% !important; }
+#rxmFondo::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0;   /* velo para que se lea todo */
   background: linear-gradient(180deg, rgba(6,3,12,.55) 0%, rgba(6,3,12,.25) 30%, rgba(6,3,12,.55) 70%, rgba(6,3,12,.92) 100%); }
 body[data-fondo]:not(.rxm-simple) #fondo { display: none; }
 body.rxm-simple #rxmFondo { display: none; }
