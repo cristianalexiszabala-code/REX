@@ -69,6 +69,6 @@ jobs:
             android/pruebas/renpy/probar.sh ${{ matrix.renpy }}
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: "renpy${{ matrix.renpy }}-capturas", path: /tmp/c }
+        with: { name: "renpy${{ matrix.renpy }}-${{ matrix.api }}-capturas", path: /tmp/c }
       - if: always()
         run: android/pruebas/hoja.sh /tmp/c 360x
