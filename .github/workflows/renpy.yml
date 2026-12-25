@@ -56,7 +56,7 @@ jobs:
           npx tauri android init --ci
           pwsh -NoProfile -File preparar_android.ps1
           for i in 1 2 3 4; do npx tauri android build --debug --apk --target x86_64 --ci && break; [ $i = 4 ] && exit 1; sleep $((i*60)); done
-          # La reapertura de REX tras quedarse sin memoria (.cargo/config.toml) tiene que ir dentro.
+          # La reapertura de REX tras quedarse sin memoria (android/rex-movil/.cargo/config.toml) tiene que ir dentro.
           grep -rl onRenderProcessGone src-tauri/gen/android/app/src/main/java || { echo "::error::falta onRenderProcessGone en el WebView"; exit 1; }
       - uses: reactivecircus/android-emulator-runner@v2
         with:
