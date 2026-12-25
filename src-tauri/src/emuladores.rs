@@ -1,5 +1,5 @@
 //! Emuladores externos (v0.37) — CAZU — GPL-3.0-or-later
-//! PS2 (PCSX2), PS3 (RPCS3) y PS4 (shadPS4): programas libres y gratuitos que REX baja de su
+//! PSP (PPSSPP), PS2 (PCSX2), PS3 (RPCS3) y PS4 (shadPS4): programas libres y gratuitos que REX baja de su
 //! GitHub oficial (última versión estable) y abre con el juego del usuario. REX no trae BIOS,
 //! firmware ni juegos. PS5: Kyty (InoriRus/Kyty, MIT) es muy experimental (solo homebrew de PS5 y
 //! juegos simples de PS4); v0.38: se baja de su GitHub (v0.2.0, solo Windows) o se elige su carpeta.
@@ -15,6 +15,8 @@ pub struct Externo {
     pub nombre: &'static str,
     repo_win: &'static str,
     repo_linux: &'static str,
+    /// Descarga fija para Windows (versión, dirección) cuando las Releases no traen el .zip.
+    fija_win: Option<(&'static str, &'static str)>,
     /// Palabras que debe tener el archivo de la versión (todas) en Windows / Linux.
     pide_win: &'static [&'static str],
     pide_linux: &'static [&'static str],
@@ -34,6 +36,7 @@ pub const EXTERNOS: &[Externo] = &[
     Externo {
         id: "pcsx2", consola: "PlayStation 2", nombre: "PCSX2",
         repo_win: "PCSX2/pcsx2", repo_linux: "PCSX2/pcsx2",
+        fija_win: None,
         pide_win: &["windows", "x64", ".7z"], pide_linux: &["linux", ".appimage"],
         programas: &["pcsx2-qt", "pcsx2"], args: &["--"],
         necesita: "BIOS de tu PS2 (se pone en la carpeta bios de PCSX2 la primera vez que lo abres).",
@@ -43,6 +46,7 @@ pub const EXTERNOS: &[Externo] = &[
     Externo {
         id: "rpcs3", consola: "PlayStation 3", nombre: "RPCS3",
         repo_win: "RPCS3/rpcs3-binaries-win", repo_linux: "RPCS3/rpcs3-binaries-linux",
+        fija_win: None,
         pide_win: &["win64", ".7z"], pide_linux: &["x86_64", ".appimage"],
         programas: &["rpcs3"], args: &["--no-gui"],
         necesita: "Firmware oficial de PS3 (PS3UPDAT.PUP, gratis en la web de PlayStation): instálalo una vez desde RPCS3.",
@@ -52,6 +56,7 @@ pub const EXTERNOS: &[Externo] = &[
     Externo {
         id: "shadps4", consola: "PlayStation 4", nombre: "shadPS4 (experimental)",
         repo_win: "shadps4-emu/shadPS4", repo_linux: "shadps4-emu/shadPS4",
+        fija_win: None,
         pide_win: &["win64", ".zip"], pide_linux: &["linux", ".zip"],
         programas: &["shadps4", "shadPS4"], args: &["-g"],
         necesita: "Juegos de tu PS4 ya volcados (carpeta con eboot.bin): en «Jugar…» elige el eboot.bin. Necesita una tarjeta gráfica con Vulkan.",
@@ -62,6 +67,7 @@ pub const EXTERNOS: &[Externo] = &[
     Externo {
         id: "kyty", consola: "PlayStation 5", nombre: "Kyty (muy experimental)",
         repo_win: "InoriRus/Kyty", repo_linux: "",
+        fija_win: None,
         pide_win: &["kyty", ".zip"], pide_linux: &[],
         programas: &["launcher"], args: &[],
         necesita: "Solo Windows. Se abre su propia ventana: allí agregas la carpeta del juego y le das a Run. Ojo: otros \"emuladores de PS5\" que circulan por internet son estafas o virus.",
@@ -69,10 +75,21 @@ pub const EXTERNOS: &[Externo] = &[
         experimental: "MUY EXPERIMENTAL: Kyty solo corre homebrew de PS5 y algunos juegos simples de PS4, sin sonido ni videos, y no se actualiza desde 2022. Ningún juego comercial de PS5 funciona. Úsalo bajo tu propio riesgo.",
         abre_solo: true,
     },
+    Externo {
+        id: "ppsspp", consola: "PSP", nombre: "PPSSPP",
+        repo_win: "hrydgard/ppsspp", repo_linux: "hrydgard/ppsspp",
+        fija_win: Some(("v2.0.2", "https://www.ppsspp.org/files/2_0_2/ppsspp_win.zip")),
+        pide_win: &[], pide_linux: &["x86_64", ".appimage"],
+        programas: &["PPSSPPWindows64", "PPSSPP"], args: &[],
+        necesita: "Nada: PPSSPP no pide BIOS. Solo tus juegos de PSP.",
+        juegos: &["iso", "cso", "chd", "pbp"],
+        experimental: "", abre_solo: true,
+    },
     // No es un emulador: muestra y controla el celular Android por cable (apk_pc.rs). La interfaz lo pinta aparte.
     Externo {
         id: "scrcpy", consola: "Android", nombre: "scrcpy",
         repo_win: "Genymobile/scrcpy", repo_linux: "Genymobile/scrcpy",
+        fija_win: None,
         pide_win: &["scrcpy-win64", ".zip"], pide_linux: &["scrcpy-linux-x86_64", ".tar.gz"],
         programas: &["scrcpy"], args: &[],
         necesita: "Cable USB y la «Depuración USB» encendida en el celular.",
@@ -190,12 +207,8 @@ fn cambiar(dir: &Path, nuevo: &Path, nombre: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Baja la última versión estable desde el GitHub oficial del emulador (o la actualiza).
-#[tauri::command]
-pub async fn emulador_instalar(app: AppHandle, id: String) -> Result<String, String> {
-    let e = EXTERNOS.iter().find(|x| x.id == id).ok_or("Emulador desconocido")?;
-    if repo(e).is_empty() { return Err(format!("{} no publica descargas para tu sistema: elige su carpeta", e.nombre)); }
-    let (repo, pide) = (repo(e), if cfg!(windows) { e.pide_win } else { e.pide_linux });
+/// Última versión estable en GitHub: (etiqueta, archivo, dirección, huella).
+async fn ultima(repo: &str, pide: &[&str]) -> Result<(String, String, String, Option<String>), String> {
     let c = reqwest::Client::builder().user_agent("REX").build().map_err(|e| e.to_string())?;
     let v: serde_json::Value = c.get(format!("https://api.github.com/repos/{repo}/releases/latest"))
         .send().await.map_err(|e| e.to_string())?
@@ -210,6 +223,20 @@ pub async fn emulador_instalar(app: AppHandle, id: String) -> Result<String, Str
     // Huella que publica GitHub para cada archivo: si no coincide, la descarga se tira.
     let huella = activo["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).map(str::to_ascii_lowercase);
     if !url.starts_with("https://github.com/") { return Err("Enlace de descarga raro; no lo bajo".into()); }
+    Ok((etiqueta, nombre, url.to_string(), huella))
+}
+
+/// Baja la última versión estable desde el GitHub oficial del emulador (o la actualiza).
+#[tauri::command]
+pub async fn emulador_instalar(app: AppHandle, id: String) -> Result<String, String> {
+    let e = EXTERNOS.iter().find(|x| x.id == id).ok_or("Emulador desconocido")?;
+    if repo(e).is_empty() { return Err(format!("{} no publica descargas para tu sistema: elige su carpeta", e.nombre)); }
+    let (repo, pide) = (repo(e), if cfg!(windows) { e.pide_win } else { e.pide_linux });
+    // Con dirección fija (PPSSPP en Windows) no hay Releases que mirar ni huella que comparar.
+    let (etiqueta, nombre, url, huella) = match e.fija_win.filter(|_| cfg!(windows)) {
+        Some((v, url)) => (v.to_string(), url.rsplit('/').next().unwrap_or("emulador.zip").to_string(), url.to_string(), None),
+        None => ultima(repo, pide).await?,
+    };
 
     let dir = base(&app)?.join(e.id);
     let nuevo = dir.with_extension("nuevo");
@@ -217,7 +244,7 @@ pub async fn emulador_instalar(app: AppHandle, id: String) -> Result<String, Str
     std::fs::create_dir_all(&nuevo).map_err(|e| e.to_string())?;
     // v10 #4: a disco por trozos, con barra de progreso y Cancelar (descargas.rs).
     let arch = nuevo.join(&nombre);
-    let (_, hecha) = match crate::descargas::a_archivo(&format!("emulador-{}", e.id), e.nombre, url, &arch).await {
+    let (_, hecha) = match crate::descargas::a_archivo(&format!("emulador-{}", e.id), e.nombre, &url, &arch).await {
         Ok(x) => x,
         Err(m) => { let _ = std::fs::remove_dir_all(&nuevo); return Err(m); }
     };

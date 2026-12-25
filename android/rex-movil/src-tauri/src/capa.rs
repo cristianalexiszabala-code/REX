@@ -138,10 +138,12 @@ pub(crate) mod android {
     }
 
     /// Manda un Intent al servicio (por nombre: no hace falta cargar la clase Kotlin desde Rust).
-    pub fn servicio(accion: &str, extras: &[(&str, &str)], puerto: i32) -> Result<(), String> {
+    pub fn servicio(accion: &str, extras: &[(&str, &str)], puerto: i32) -> Result<(), String> { servicio_de(CLASE, accion, extras, puerto) }
+
+    pub fn servicio_de(clase: &str, accion: &str, extras: &[(&str, &str)], puerto: i32) -> Result<(), String> {
         con_env(|env, act| {
             let intent = env.new_object("android/content/Intent", "()V", &[])?;
-            let clase = env.new_string(CLASE)?;
+            let clase = env.new_string(clase)?;
             env.call_method(
                 &intent,
                 "setClassName",

@@ -8,6 +8,7 @@ mod abrir;
 mod apk;
 mod capa;
 mod carpeta;
+pub mod celular;
 mod descargado;
 pub mod easyrpg;
 pub mod enlace;
@@ -17,11 +18,14 @@ pub mod juegos;
 mod actualizar;
 mod red;
 pub mod partidas_web;
+pub mod play;
+pub mod play_disco;
 pub mod alicesoft;
 pub mod kirikiri;
 #[path = "../../../../src-tauri/src/plugins_js.rs"]
 mod plugins_js;
 mod ps1;
+mod vivo;
 pub mod renpy;
 pub mod rgss;
 mod traduccion;
@@ -86,6 +90,18 @@ pub fn run() {
             ps1::ps1_opciones,
             ps1::ps1_bajar,
             ps1::ps1_jugar,
+            vivo::vivo_abrir,
+            vivo::vivo_cerrar,
+            celular::celular_evaluar,
+            play::play_opciones,
+            play::play_elegir_carpeta,
+            play::play_estado,
+            play::play_lista,
+            play::play_abrir,
+            play::play_aplicar,
+            play::play_deshacer,
+            play::play_telefono,
+            play::play_cerrar_rex,
             enlace::juego_traer,
             enlace::juego_llevar,
             enlace::juego_enlazar,

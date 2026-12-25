@@ -60,13 +60,27 @@ if ($t -notmatch 'REQUEST_INSTALL_PACKAGES') {
 if ($t -notmatch 'RexPs1') {
   $t = $t -replace '(</application>)', "    <activity android:name=`"com.cazu.rex.movil.RexPs1`" android:exported=`"false`" android:process=`":ps1`" android:launchMode=`"singleTop`" android:excludeFromRecents=`"true`" android:theme=`"@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen`" android:configChanges=`"orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|navigation|uiMode|density`" />`n    `$1"
 }
+# 8) PlayStation (kotlin/RexPlay.kt): ver los emuladores instalados y el selector de carpetas.
+if ($t -notmatch 'org.ppsspp.ppsspp') {
+  $emu = 'org.ppsspp.ppssppgold','org.ppsspp.ppsspp','com.armsx2','come.nanodata.armsx2','com.cazu.rex.ps3','com.armsx3','com.armsx3.play' | ForEach-Object { "<package android:name=`"$_`" />" }
+  $t = $t -replace '<queries>', ('<queries>' + ($emu -join ''))
+}
+if ($t -notmatch 'RexElegir') {
+  $t = $t -replace '(</application>)', "    <activity android:name=`"com.cazu.rex.movil.RexElegir`" android:exported=`"false`" android:theme=`"@android:style/Theme.Translucent.NoTitleBar`" />`n    `$1"
+}
+# 9) Trucos en vivo encima de PPSSPP, ARMSX2 y «REX PS3» (kotlin/RexTrucos.kt).
+if ($t -notmatch 'RexCapaTrucos') {
+  $t = $t -replace '(</application>)', "    <service android:name=`"com.cazu.rex.movil.RexCapaTrucos`" android:exported=`"false`" android:process=`":trucos`" android:foregroundServiceType=`"specialUse`">`n            <property android:name=`"android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE`" android:value=`"Menu de trucos de REX encima del juego`" />`n        </service>`n    `$1"
+}
 [IO.File]::WriteAllText($man, $t)
 # Rust llama a RexApps por su nombre: que el optimizador no la borre ni la renombre.
-[IO.File]::WriteAllText((Join-Path $gen "app/rex-apps.pro"), "-keep class com.cazu.rex.movil.RexApps { *; }`n-keep class com.cazu.rex.movil.Ps1Nativo { *; }`n")
+[IO.File]::WriteAllText((Join-Path $gen "app/rex-apps.pro"), "-keep class com.cazu.rex.movil.RexApps { *; }`n-keep class com.cazu.rex.movil.RexPlay { *; }`n-keep class com.cazu.rex.movil.RexElegir { *; }`n-keep class com.cazu.rex.movil.Ps1Nativo { *; }`n-keep class com.cazu.rex.movil.VivoNativo { *; }`n")
 $act = Get-ChildItem (Join-Path $gen "app/src/main/java") -Recurse -Filter MainActivity.kt | Select-Object -First 1
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexCapa.kt") (Join-Path $act.DirectoryName "RexCapa.kt") -Force
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexApps.kt") (Join-Path $act.DirectoryName "RexApps.kt") -Force
+Copy-Item (Join-Path $PSScriptRoot "kotlin/RexPlay.kt") (Join-Path $act.DirectoryName "RexPlay.kt") -Force
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexPs1.kt") (Join-Path $act.DirectoryName "RexPs1.kt") -Force
+Copy-Item (Join-Path $PSScriptRoot "kotlin/RexTrucos.kt") (Join-Path $act.DirectoryName "RexTrucos.kt") -Force
 
 $draw = Join-Path $gen "app/src/main/res/drawable"
 New-Item -ItemType Directory -Force $draw | Out-Null

@@ -67,7 +67,7 @@ object Ps1Nativo {
     @JvmStatic external fun cerrar()
 }
 
-class RexPs1 : Activity(), SurfaceHolder.Callback {
+class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     companion object {
         // Bits de libretro.
         const val X = 1; const val CUADRO = 1 shl 1; const val SELECT = 1 shl 2; const val START = 1 shl 3
@@ -75,10 +75,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback {
         const val CIRCULO = 1 shl 8; const val TRIANGULO = 1 shl 9; const val L1 = 1 shl 10; const val R1 = 1 shl 11
         const val L2 = 1 shl 12; const val R2 = 1 shl 13; const val L3 = 1 shl 14; const val R3 = 1 shl 15
         private const val AUTO = 0       // partida rápida que se guarda sola al salir
-        private const val ANTES = 4      // la de antes de tocar trucos
         private const val SACAR = 1; private const val METER = 2
-        private const val FONDO = 0xF0150D24.toInt(); private const val PANEL = 0xFF2B1D47.toInt()
-        private const val ACENTO = 0xFF9B6DFF.toInt(); private const val LETRA = 0xFFF3EEFE.toInt(); private const val GRIS = 0xFFB9AED2.toInt()
     }
 
     private lateinit var pedido: JSONObject
@@ -102,11 +99,10 @@ class RexPs1 : Activity(), SurfaceHolder.Callback {
     private var hilo: Thread? = null
     private var aspecto = 4f / 3f
 
-    private fun dp(n: Int) = (n * resources.displayMetrics.density).roundToInt()
-    private fun avisar(t: String) = runOnUiThread { Toast.makeText(this, t, Toast.LENGTH_LONG).show() }
+    override fun avisar(t: String) = runOnUiThread { Toast.makeText(this, t, Toast.LENGTH_LONG).show() }
 
     /** Corre algo en el hilo del juego y, si se pide, devuelve el resultado a la pantalla. */
-    private fun orden(que: String, datos: Any = JSONObject(), luego: ((String) -> Unit)? = null) {
+    override fun orden(que: String, datos: Any, luego: ((String) -> Unit)?) {
         cola.add {
             val r = Ps1Nativo.orden(que, datos.toString())
             val error = if (r.startsWith("{")) JSONObject(r).optString("error") else ""
@@ -302,29 +298,13 @@ class RexPs1 : Activity(), SurfaceHolder.Callback {
         return super.dispatchTouchEvent(e)
     }
 
-    /* ---------------- piezas del menú ---------------- */
-    private fun caja(c: Int, r: Int = 12, borde: Int = 0) = GradientDrawable().apply { setColor(c); cornerRadius = dp(r).toFloat(); if (borde != 0) setStroke(dp(2), borde) }
-    private fun letra(t: String, tam: Float = 14f, c: Int = LETRA, fuerte: Boolean = false) = TextView(this).apply {
-        text = t; textSize = tam; setTextColor(c); if (fuerte) setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(0, dp(4), 0, dp(4)) }
-    private fun boton(t: String, primario: Boolean = false, f: () -> Unit) = Button(this).apply {
-        text = t; isAllCaps = false; textSize = 14f; setTextColor(LETRA); background = caja(if (primario) ACENTO else PANEL); stateListAnimator = null
-        minHeight = dp(46); setPadding(dp(14), dp(8), dp(14), dp(8)); setOnClickListener { f() }
-        setOnFocusChangeListener { v, foco -> v.background = caja(if (primario) ACENTO else PANEL, 12, if (foco) LETRA else 0) } }
-    private fun LinearLayout.mas(v: View, peso: Float = 0f): View {
-        addView(v, LinearLayout.LayoutParams(if (orientation == LinearLayout.HORIZONTAL && peso > 0) 0 else if (orientation == LinearLayout.HORIZONTAL) -2 else -1, -2, peso).apply {
-            if (orientation == LinearLayout.HORIZONTAL) marginEnd = dp(8) else bottomMargin = dp(8) })
-        return v
-    }
-    private fun fila(vararg v: View) = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; v.forEach { mas(it, 1f) } }
-    private fun tarjeta(f: LinearLayout.() -> Unit) = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = caja(0xFF1F1433.toInt(), 14); setPadding(dp(14), dp(10), dp(14), dp(6)); f() }
-    private fun campo(pista: String, numero: Boolean = true) = EditText(this).apply {
-        hint = pista; setTextColor(LETRA); setHintTextColor(GRIS); textSize = 16f; background = caja(0xFF120A1C.toInt(), 10); setPadding(dp(12), dp(10), dp(12), dp(10))
-        inputType = if (numero) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI }
-    private fun interruptor(t: String, puesto: Boolean, f: (Boolean) -> Unit) = Switch(this).apply { text = t; setTextColor(LETRA); textSize = 14f; isChecked = puesto; minHeight = dp(44); setOnCheckedChangeListener { _, si -> f(si) } }
-
-    private lateinit var cuerpo: LinearLayout
+    /* ---------------- menú ☰ ---------------- */
+    override lateinit var cuerpo: LinearLayout
+    override val consola = "ps1"
     private var hoja = "partida"
+    private val trucos by lazy { RexTrucos(this, this) }
+    override fun verTrucos() = ver("trucos")
+    override fun enTrucos() = menu != null && hoja == "trucos"
 
     fun abrirMenu() {
         if (menu != null || !abierto) return
@@ -343,13 +323,13 @@ class RexPs1 : Activity(), SurfaceHolder.Callback {
         menu = fondo
         ver(hoja)
     }
-    private fun cerrarMenu() { menu?.let { raiz.removeView(it) }; menu = null; pausa = false; esconderBarras() }
+    override fun cerrarMenu() { menu?.let { raiz.removeView(it) }; menu = null; pausa = false; esconderBarras() }
     private fun salir() { cerrarMenu(); pausa = true; finish() }
 
     private fun ver(id: String) {
         hoja = id
         cuerpo.removeAllViews()
-        when (id) { "partida" -> verPartida(); "trucos" -> verTrucos(); "ajustes" -> verAjustes(); else -> verMando() }
+        when (id) { "partida" -> verPartida(); "trucos" -> trucos.ver(); "ajustes" -> verAjustes(); else -> verMando() }
         (cuerpo.parent as? ScrollView)?.scrollTo(0, 0)
     }
 
@@ -397,159 +377,6 @@ class RexPs1 : Activity(), SurfaceHolder.Callback {
             contentResolver.openInputStream(uri)!!.use { i -> val b = ByteArray(1 shl 20); var n = 0; while (n < b.size) { val k = i.read(b, n, b.size - n); if (k < 0) break; n += k }; tmp.writeBytes(b.copyOf(n)) }
             orden("tarjeta_meter", JSONObject().put("ruta", tmp.path)) { avisar("✓ Partida puesta. La anterior quedó en las copias."); cerrarMenu() }
         } catch (e: Exception) { avisar("No pude leer ese archivo") }
-    }
-
-    /* ---------------- trucos en vivo ---------------- */
-    private data class Receta(val icono: String, val nombre: String, val ayuda: String)
-    private val recetas = listOf(
-        Receta("❤️", "Vida infinita", "Escribe la vida que ves. Si solo hay una barra, toca «No veo el número»."),
-        Receta("💰", "Dinero infinito", "Escribe el dinero que tienes ahora, sin puntos ni comas."),
-        Receta("🔫", "Balas infinitas", "Escribe las balas que te quedan."),
-        Receta("🔢", "Otro número", "Goles, tiempo, puntos, energía… cualquier número del juego."))
-    private var receta: Receta? = null
-    private var ancho = 2
-
-    private fun trucosDe(r: String): MutableList<JSONObject> { val a = JSONArray(r); return MutableList(a.length()) { a.getJSONObject(it) } }
-
-    private fun verTrucos() {
-        cuerpo.mas(letra("Trucos en vivo", 20f, fuerte = true))
-        orden("resultados") { r -> if (hoja == "trucos") { if (JSONObject(r).getBoolean("empezada") && receta != null) verBusqueda(JSONObject(r)) else verInicioTrucos() } }
-    }
-    private fun verInicioTrucos() {
-        cuerpo.mas(letra("¿Qué quieres cambiar?", 15f, GRIS))
-        for (par in recetas.chunked(2)) cuerpo.mas(fila(*par.map { x -> boton("${x.icono} ${x.nombre}") { receta = x; antesDeTocar(); verBusqueda(null) } }.toTypedArray()))
-        cuerpo.mas(fila(boton("👤 Cambiar un jugador o personaje") { antesDeTocar(); verFicha() }, boton("⌨ Escribir un código") { editarCodigo(null) }))
-        cuerpo.mas(letra("Mis trucos de este juego", 15f, fuerte = true))
-        orden("trucos") { r ->
-            val l = trucosDe(r)
-            if (l.isEmpty()) cuerpo.mas(letra("Aún no hay. Los que dejes fijos aparecen aquí con un interruptor.", 13f, GRIS))
-            l.forEachIndexed { i, t -> cuerpo.mas(LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL; background = caja(PANEL); setPadding(dp(14), dp(2), dp(6), dp(2))
-                mas(interruptor(t.getString("nombre"), t.getBoolean("activo")) { si -> t.put("activo", si); orden("trucos_poner", JSONArray(l)) }, 1f)
-                mas(boton("✎") { editarCodigo(i) })
-                mas(boton("🗑") { l.removeAt(i); orden("trucos_poner", JSONArray(l)) { ver("trucos") } })
-            }) }
-            orden("rapidas") { q -> if (JSONArray(q).optBoolean(ANTES)) cuerpo.mas(boton("↶ Volver a como estaba antes del último truco") {
-                orden("cargar", JSONObject().put("n", ANTES)) { orden("trucos_poner", JSONArray(l.map { it.put("activo", false) })) { cerrarMenu() } }
-            }) }
-        }
-    }
-    /** Antes de buscar se guarda el momento, por si un truco daña algo. */
-    private fun antesDeTocar() = orden("guardar", JSONObject().put("n", ANTES))
-
-    private fun verBusqueda(r: JSONObject?) {
-        val x = receta ?: return
-        cuerpo.removeAllViews()
-        cuerpo.mas(letra("${x.icono} ${x.nombre}", 20f, fuerte = true))
-        val empezada = r != null && r.getBoolean("empezada")
-        val n = r?.optInt("cuantos") ?: 0
-        if (!empezada) {
-            cuerpo.mas(letra("Paso 1. " + x.ayuda, 14f))
-            val v = campo("Número que ves ahora")
-            cuerpo.mas(v)
-            cuerpo.mas(boton("🔍 Buscar", true) { v.text.toString().toLongOrNull()?.let { buscar("igual", it) } ?: avisar("Escribe un número") })
-            cuerpo.mas(boton("No veo el número (es una barra)") { buscar("cambio", 0) })
-            cuerpo.mas(letra("Tamaño del número. Si no aparece, prueba con otro.", 13f, GRIS))
-            cuerpo.mas(fila(*listOf(1 to "Hasta 255", 2 to "Hasta 65.535", 4 to "Más grande").map { (a, t) -> boton((if (ancho == a) "● " else "") + t) { ancho = a; verBusqueda(null) } }.toTypedArray()))
-        } else if (n == 0) {
-            cuerpo.mas(letra("No quedó ninguno. A veces el juego guarda el número con otro tamaño o de otra forma.", 14f))
-            cuerpo.mas(boton("Empezar otra vez", true) { otra() })
-        } else {
-            if (n > 8) {
-                cuerpo.mas(letra("Paso 2. Hay $n sitios posibles. Vuelve al juego, haz que cambie (que te peguen, gasta, dispara) y regresa aquí.", 14f))
-                cuerpo.mas(boton("▶ Volver al juego", true) { cerrarMenu() })
-                val v = campo("Número nuevo")
-                cuerpo.mas(v)
-                cuerpo.mas(boton("🔍 Buscar el nuevo") { v.text.toString().toLongOrNull()?.let { buscar("igual", it) } ?: avisar("Escribe el número nuevo") })
-                cuerpo.mas(letra("¿No ves el número? Di qué pasó desde la última vez:", 13f, GRIS))
-                cuerpo.mas(fila(boton("⬆ Subió") { buscar("subio", 0) }, boton("⬇ Bajó") { buscar("bajo", 0) }, boton("＝ Sigue igual") { buscar("igualito", 0) }))
-            } else cuerpo.mas(letra("¡Lo encontré! ${if (n == 1) "Es este:" else "Es uno de estos $n. Prueba cambiando uno por uno:"}", 14f))
-            if (n <= 30) {
-                val a = r!!.getInt("ancho"); val l = r.getJSONArray("lista")
-                for (i in 0 until l.length()) {
-                    val d = l.getJSONArray(i).getLong(0); val ahora = l.getJSONArray(i).getLong(1)
-                    val v = campo("Nuevo").apply { setText(ahora.toString()) }
-                    val valor = { v.text.toString().toLongOrNull() ?: ahora }
-                    cuerpo.mas(LinearLayout(this).apply {
-                        gravity = Gravity.CENTER_VERTICAL
-                        mas(v, 1f)
-                        mas(boton("Cambiar") { poner(d, a, valor()) { avisar("Listo. Vuelve al juego y mira.") } })
-                        mas(boton("♾ Dejar fijo", true) { fijar(x.nombre, d, a, valor()) })
-                    })
-                }
-            }
-            cuerpo.mas(boton("Empezar otra vez") { otra() })
-        }
-        cuerpo.mas(boton("← Trucos") { receta = null; orden("buscar_nuevo") { ver("trucos") } })
-    }
-    private fun otra() = orden("buscar_nuevo") { verBusqueda(null) }
-    private fun buscar(pide: String, v: Long) {
-        if (v > 4294967295L || (ancho < 4 && v >= 1L shl (8 * ancho))) return avisar("Ese número es muy grande: elige un tamaño mayor")
-        orden("buscar", JSONObject().put("pide", pide).put("valor", v).put("ancho", ancho)) { orden("resultados") { verBusqueda(JSONObject(it)) } }
-    }
-    private fun poner(d: Long, a: Int, v: Long, luego: () -> Unit) = orden("poner", JSONObject().put("d", d).put("ancho", a).put("valor", v)) { luego() }
-    /** Escribe el valor en cada cuadro y lo deja en «Mis trucos». */
-    private fun fijar(nombre: String, d: Long, a: Int, v: Long) = orden("codigo", JSONObject().put("d", d).put("ancho", a).put("valor", v)) { c ->
-        poner(d, a, v) { sumar(nombre, JSONObject(c).getString("codigo")) { receta = null; orden("buscar_nuevo") { ver("trucos") }; avisar("✓ «$nombre» encendido") } }
-    }
-    private fun sumar(nombre: String, codigo: String, luego: () -> Unit) = orden("trucos") { r ->
-        val l = trucosDe(r); val nombres = l.map { it.getString("nombre") }
-        var n = nombre; var i = 2
-        while (n in nombres) n = "$nombre ${i++}"
-        l.add(JSONObject().put("nombre", n).put("codigo", codigo).put("activo", true))
-        orden("trucos_poner", JSONArray(l)) { luego() }
-    }
-
-    /** Estadísticas seguidas de un jugador: se escriben como se ven y REX busca dónde están juntas. */
-    private fun verFicha() {
-        cuerpo.removeAllViews()
-        cuerpo.mas(letra("👤 Cambiar un jugador o personaje", 20f, fuerte = true))
-        cuerpo.mas(letra("Abre en el juego la pantalla con sus estadísticas. Escribe aquí 4 o más números seguidos, en el mismo orden y con espacios. Ejemplo: 78 82 65 90", 14f))
-        val v = campo("78 82 65 90", false)
-        cuerpo.mas(v)
-        val sitio = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        cuerpo.mas(boton("🔍 Buscar la ficha", true) {
-            val n = v.text.toString().split(Regex("[^0-9]+")).filter { it.isNotEmpty() }.mapNotNull { it.toLongOrNull() }
-            orden("ficha", JSONObject().put("valores", JSONArray(n))) { r ->
-                val l = JSONArray(r); sitio.removeAllViews()
-                if (l.length() == 0) sitio.mas(letra("No aparecen juntos. Este juego puede guardarlos en otro orden o comprimidos; prueba con otros números o cámbialos con el editor de jugadores del propio juego.", 14f, GRIS))
-                for (i in 0 until l.length()) {
-                    val d = l.getJSONArray(i).getLong(0); val paso = l.getJSONArray(i).getLong(1); val a = l.getJSONArray(i).getInt(2)
-                    sitio.mas(tarjeta {
-                        mas(letra(if (l.length() == 1) "La encontré" else "Ficha ${i + 1} de ${l.length()}", 15f, fuerte = true))
-                        val campos = n.map { x -> campo("").apply { setText(x.toString()) } }
-                        campos.chunked(4).forEach { mas(fila(*it.toTypedArray())) }
-                        fun todos(f: (Long, Long) -> Unit) = campos.forEachIndexed { k, c -> c.text.toString().toLongOrNull()?.let { x -> if (x != n[k]) f(d + k * paso, x) } }
-                        mas(fila(boton("Cambiar") { todos { dd, x -> poner(dd, a, x) {} }; avisar("Listo. Sal y entra a la pantalla del jugador para verlo.") }, boton("♾ Dejar fijo", true) {
-                            val c = ArrayList<String>(); var faltan = 0
-                            todos { _, _ -> faltan++ }
-                            if (faltan == 0) avisar("Cambia primero algún número")
-                            todos { dd, x -> orden("codigo", JSONObject().put("d", dd).put("ancho", a).put("valor", x)) { q ->
-                                c.add(JSONObject(q).getString("codigo")); if (c.size == faltan) sumar("Jugador cambiado", c.joinToString("\n")) { ver("trucos") }
-                            } }
-                        }))
-                    })
-                }
-            }
-        })
-        cuerpo.mas(sitio)
-        cuerpo.mas(boton("← Trucos") { ver("trucos") })
-    }
-    private fun editarCodigo(cual: Int?) = orden("trucos") { r ->
-        val l = trucosDe(r); val t = cual?.let { l.getOrNull(it) }
-        cuerpo.removeAllViews()
-        cuerpo.mas(letra(if (t == null) "⌨ Código nuevo" else "✎ Editar truco", 20f, fuerte = true))
-        cuerpo.mas(letra("Sirven los códigos GameShark de PS1, uno por renglón. Deben ser de la misma versión de tu juego (América, Europa o Japón).", 13f, GRIS))
-        val nombre = campo("Nombre del truco", false).apply { setText(t?.getString("nombre") ?: "") }
-        val codigo = campo("800A1234 03E7", false).apply { setText(t?.getString("codigo") ?: ""); inputType = inputType or InputType.TYPE_TEXT_FLAG_MULTI_LINE; minLines = 3; gravity = Gravity.TOP }
-        cuerpo.mas(nombre); cuerpo.mas(codigo)
-        cuerpo.mas(boton("Guardar", true) {
-            val x = (t ?: JSONObject().put("activo", true).also { l.add(it) }).put("nombre", nombre.text.toString().trim().ifEmpty { "Truco" }).put("codigo", codigo.text.toString())
-            // Si el código está mal, REX lo dice y no se guarda.
-            orden("trucos_poner", JSONArray(l)) { ver("trucos") }
-            if (t == null) l.remove(x)
-        })
-        cuerpo.mas(boton("← Trucos") { ver("trucos") })
     }
 
     /* ---------------- rendimiento: todos los ajustes a la vista ---------------- */

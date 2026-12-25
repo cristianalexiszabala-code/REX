@@ -1,0 +1,489 @@
+//! PlayStation en el teléfono: la carpeta de juegos de la persona, abrirlos en PPSSPP, ARMSX2 o
+//! ARMSX3 (apps aparte y libres) y ponerles la calidad elegida (PSP y PS2). PS1 va por ps1*.rs.
+//! La parte de Android está en kotlin/RexPlay.kt. REX no trae ni descarga juegos ni BIOS.
+//! Firmado: CAZU
+use crate::play_disco::{self as disco, Disco};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, HashMap};
+use std::io::{Read, Seek};
+
+/* ---------------- ajustes de cada consola ---------------- */
+
+/// Una sola tabla: la página la dibuja y REX escribe estos valores.
+struct Ajuste {
+    consola: &'static str,
+    /// Nombre de la clave en el .ini.
+    id: &'static str,
+    seccion: &'static str,
+    nombre: &'static str,
+    explica: &'static str,
+    /// Cuánto ayuda al rendimiento: "mucho", "algo", "poco" o "imagen" (solo se ve mejor).
+    ayuda: &'static str,
+    valores: &'static [(&'static str, &'static str)],
+    ahorro: &'static str,
+    equilibrado: &'static str,
+    bonito: &'static str,
+}
+
+macro_rules! aj {
+    ($c:expr, $s:expr, $id:expr, $n:expr, $e:expr, $a:expr, $v:expr, $x:expr, $y:expr, $z:expr) => {
+        Ajuste { consola: $c, seccion: $s, id: $id, nombre: $n, explica: $e, ayuda: $a, valores: $v, ahorro: $x, equilibrado: $y, bonito: $z }
+    };
+}
+
+const PSP_NO: &[(&str, &str)] = &[("False", "No"), ("True", "Sí")];
+const PS2_NO: &[(&str, &str)] = &[("false", "No"), ("true", "Sí")];
+
+const AJUSTES: &[Ajuste] = &[
+    aj!("psp", "Graphics", "InternalResolution", "Resolución", "Con cuánto detalle se dibuja el juego. Menos detalle = va más rápido.", "mucho",
+        &[("1", "Original"), ("2", "×2"), ("3", "×3"), ("0", "La de la pantalla")], "1", "2", "3"),
+    aj!("psp", "Graphics", "FrameSkip", "Saltar cuadros", "Dibuja menos imágenes para que el juego no vaya lento. Se ve menos suave.", "mucho",
+        &[("0", "Ninguno"), ("1", "1"), ("2", "2"), ("3", "3")], "1", "0", "0"),
+    aj!("psp", "Graphics", "AutoFrameSkip", "Saltar solo cuando haga falta", "Salta cuadros únicamente si el celular no alcanza.", "algo", PSP_NO, "True", "False", "False"),
+    aj!("psp", "Graphics", "SkipBufferEffects", "Quitar efectos pesados", "Acelera mucho, pero en algunos juegos la pantalla sale negra o rara. Si te pasa, ponlo en «No».", "mucho", PSP_NO, "True", "False", "False"),
+    aj!("psp", "Graphics", "RenderDuplicateFrames", "Repetir cuadros", "Suaviza juegos de 30 cuadros, pero cansa más al celular.", "algo", PSP_NO, "False", "False", "False"),
+    aj!("psp", "Graphics", "TexScalingLevel", "Agrandar texturas", "Redibuja las texturas más grandes. Gasta bastante.", "mucho",
+        &[("1", "No"), ("2", "×2"), ("3", "×3")], "1", "1", "1"),
+    aj!("psp", "Graphics", "TextureFiltering", "Suavizado de texturas", "Cómo se ven las texturas de cerca.", "imagen",
+        &[("1", "Automático"), ("2", "Cuadritos"), ("3", "Suave"), ("4", "Lo mejor")], "1", "1", "4"),
+    aj!("psp", "CPU", "CPUSpeed", "Velocidad de la PSP", "La velocidad que finge tener la consola. «Automático» es lo mejor casi siempre.", "poco",
+        &[("0", "Automático"), ("222", "222 MHz"), ("333", "333 MHz")], "0", "0", "0"),
+
+    aj!("ps2", "EmuCore/GS", "upscale_multiplier", "Resolución", "Con cuánto detalle se dibuja el juego. Es lo que más pesa en la gráfica.", "mucho",
+        &[("1", "Original"), ("1.5", "×1,5"), ("2", "×2"), ("3", "×3")], "1", "1", "2"),
+    aj!("ps2", "EmuCore/Speedhacks", "EECycleRate", "Velocidad del procesador de la PS2", "Bajarla ayuda a celulares flojos. Algunos juegos se ven entrecortados.", "mucho",
+        &[("-3", "Mitad"), ("-2", "60 %"), ("-1", "75 %"), ("0", "Normal"), ("1", "130 %")], "-1", "0", "0"),
+    aj!("ps2", "EmuCore/Speedhacks", "EECycleSkip", "Saltar trabajo del procesador", "Acelera a la fuerza. Puede causar tirones o sonido raro.", "mucho",
+        &[("0", "Nada"), ("1", "Poco"), ("2", "Medio"), ("3", "Mucho")], "1", "0", "0"),
+    aj!("ps2", "EmuCore/Speedhacks", "vuThread", "Usar otro núcleo para los gráficos 3D", "Reparte el trabajo entre más núcleos del celular.", "mucho", PS2_NO, "true", "true", "true"),
+    aj!("ps2", "EmuCore/GS", "HWDownloadMode", "Lecturas de la gráfica", "«Sin lecturas» acelera, pero algunos efectos o marcadores pueden fallar.", "mucho",
+        &[("0", "Exactas"), ("2", "Sin lecturas")], "2", "0", "0"),
+    aj!("ps2", "EmuCore/GS", "accurate_blending_unit", "Precisión de los colores", "Transparencias y brillos más fieles. Menos precisión = más rápido.", "algo",
+        &[("0", "Mínima"), ("1", "Básica"), ("2", "Media"), ("3", "Alta")], "0", "1", "2"),
+    aj!("ps2", "EmuCore/GS", "Renderer", "Motor gráfico", "Con qué dibuja el celular. Si un juego se ve mal, prueba el otro.", "algo",
+        &[("-1", "Automático"), ("14", "Vulkan"), ("12", "OpenGL")], "-1", "-1", "-1"),
+    aj!("ps2", "EmuCore/GS", "filter", "Suavizado de texturas", "Cómo se ven las texturas de cerca.", "imagen",
+        &[("0", "Cuadritos"), ("2", "Como en la PS2"), ("1", "Suave")], "2", "2", "1"),
+];
+
+#[tauri::command]
+pub fn play_opciones(consola: String) -> Value {
+    Value::Array(AJUSTES.iter().filter(|a| a.consola == consola).map(|a| json!({
+        "id": a.id, "nombre": a.nombre, "explica": a.explica, "ayuda": a.ayuda,
+        "valores": a.valores.iter().map(|(v, t)| json!({ "v": v, "t": t })).collect::<Vec<_>>(),
+        "ahorro": a.ahorro, "equilibrado": a.equilibrado, "bonito": a.bonito,
+    })).collect())
+}
+
+/// Solo claves y valores de la tabla: nada que venga de la página se escribe tal cual.
+pub(crate) fn cambios(consola: &str, elegidos: &BTreeMap<String, String>) -> Vec<(&'static str, &'static str, &'static str)> {
+    AJUSTES.iter().filter(|a| a.consola == consola).filter_map(|a| {
+        let v = elegidos.get(a.id)?;
+        let (v, _) = a.valores.iter().find(|x| x.0 == v)?;
+        Some((a.seccion, a.id, *v))
+    }).collect()
+}
+
+pub(crate) fn seccion(consola: &str, id: &str) -> &'static str { AJUSTES.iter().find(|a| a.consola == consola && a.id == id).map_or("", |a| a.seccion) }
+
+/* ---------------- .ini ---------------- */
+
+fn seccion_de(l: &str) -> Option<&str> {
+    l.trim().strip_prefix('[')?.strip_suffix(']')
+}
+
+/// Cambia o agrega claves sin tocar lo demás.
+fn poner_ini(texto: &str, cambios: &[(&str, &str, &str)]) -> String {
+    let fin = if texto.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut l: Vec<String> = texto.trim_start_matches('\u{feff}').lines().map(String::from).collect();
+    for &(sec, clave, valor) in cambios {
+        let nueva = format!("{clave} = {valor}");
+        let Some(ini) = l.iter().position(|x| seccion_de(x) == Some(sec)) else {
+            l.extend([format!("[{sec}]"), nueva]);
+            continue;
+        };
+        let fin_sec = l[ini + 1..].iter().position(|x| seccion_de(x).is_some()).map_or(l.len(), |p| ini + 1 + p);
+        match l[ini + 1..fin_sec].iter().position(|x| x.split_once('=').is_some_and(|(k, _)| k.trim() == clave)) {
+            Some(p) => l[ini + 1 + p] = nueva,
+            None => l.insert(ini + 1, nueva),
+        }
+    }
+    l.join(fin) + fin
+}
+
+/// Las secciones que PPSSPP puede guardar por juego, copiadas de sus ajustes generales: en algunas
+/// versiones, lo que falta en el .ini del juego toma el valor de fábrica y no el de la persona.
+fn base_psp(general: &str) -> String {
+    let mut sirve = false;
+    let mut r = String::new();
+    for l in general.trim_start_matches('\u{feff}').lines() {
+        if let Some(s) = seccion_de(l) {
+            sirve = matches!(s, "CPU" | "Graphics" | "Sound" | "Control") || s.starts_with("DisplayLayout") || s.starts_with("PostShader");
+        }
+        if sirve {
+            r.push_str(l);
+            r.push('\n');
+        }
+    }
+    r
+}
+
+/// Marca de la copia cuando antes no había .ini: «Dejar como estaba» lo borra.
+const NO_HABIA: &str = "; REX: antes no habia ajustes para este juego\n";
+
+/* ---------------- carpeta de juegos ---------------- */
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct Archivo {
+    nombre: String,
+    uri: String,
+    bytes: u64,
+    /// Carpeta donde está (para juntar un .cue con sus .bin).
+    #[serde(default)]
+    carpeta: String,
+}
+
+#[derive(Serialize, Debug)]
+pub struct Juego {
+    nombre: String,
+    uri: String,
+    bytes: u64,
+    consola: String,
+    serie: String,
+    titulo: String,
+    archivos: Vec<Value>,
+}
+
+fn partes(n: &str) -> (&str, String) {
+    n.rsplit_once('.').map_or((n, String::new()), |(a, e)| (a, e.to_ascii_lowercase()))
+}
+
+/// Nombres de los .bin que dice un .cue.
+fn pistas(cue: &str) -> Vec<String> {
+    cue.lines().filter_map(|l| {
+        let r = l.trim().strip_prefix("FILE ")?.trim();
+        let n = match r.strip_prefix('"') {
+            Some(r) => r.split('"').next()?,
+            None => r.rsplit_once(' ')?.0,
+        };
+        Some(n.rsplit(['/', '\\']).next()?.to_string())
+    }).collect()
+}
+
+/// De los archivos de la carpeta a la lista de juegos. `leer_cue` y `mirar` leen el contenido.
+fn armar(todos: &[Archivo], mut leer_cue: impl FnMut(&Archivo) -> Option<String>, mut mirar: impl FnMut(&Archivo, &str) -> Option<Disco>) -> Vec<Juego> {
+    let mut de_un_cue: Vec<String> = Vec::new();
+    let mut grupos: Vec<(&Archivo, Vec<&Archivo>)> = Vec::new();
+    for c in todos.iter().filter(|a| partes(&a.nombre).1 == "cue") {
+        let nombres = leer_cue(c).map(|t| pistas(&t)).unwrap_or_default();
+        let mut suyos: Vec<&Archivo> = nombres.iter()
+            .filter_map(|n| todos.iter().find(|a| a.carpeta == c.carpeta && a.nombre.eq_ignore_ascii_case(n)))
+            .collect();
+        de_un_cue.extend(suyos.iter().map(|a| a.uri.clone()));
+        suyos.insert(0, c);
+        grupos.push((c, suyos));
+    }
+    for a in todos {
+        let ext = partes(&a.nombre).1;
+        if matches!(ext.as_str(), "iso" | "bin" | "img" | "cso" | "chd" | "pbp") && !de_un_cue.contains(&a.uri) {
+            grupos.push((a, vec![a]));
+        }
+    }
+    let mut r: Vec<Juego> = grupos.into_iter().map(|(principal, suyos)| {
+        let (base, ext) = partes(&principal.nombre);
+        // En un .cue se mira la primera pista; .chd y .pbp no se abren por dentro.
+        let donde = if ext == "cue" { suyos.get(1).copied() } else { Some(principal) };
+        let d = donde.filter(|_| !matches!(ext.as_str(), "chd" | "pbp")).and_then(|a| mirar(a, &partes(&a.nombre).1)).unwrap_or_default();
+        Juego {
+            nombre: principal.nombre.clone(),
+            uri: principal.uri.clone(),
+            bytes: suyos.iter().map(|a| a.bytes).sum(),
+            consola: d.consola.into(),
+            serie: d.serie,
+            titulo: if d.titulo.is_empty() { base.replace('_', " ") } else { d.titulo },
+            archivos: suyos.iter().map(|a| json!({ "nombre": a.nombre, "uri": a.uri })).collect(),
+        }
+    }).collect();
+    r.sort_by_key(|j| j.titulo.to_lowercase());
+    r
+}
+
+fn ver_disco<R: Read + Seek>(mut r: R, ext: &str) -> Option<Disco> {
+    match ext {
+        "cso" => disco::identificar(&mut disco::Cso::abrir(r).ok()?).ok(),
+        _ => disco::identificar(&mut r).ok(),
+    }
+}
+
+/* ---------------- emuladores ---------------- */
+
+/// (paquete, actividad que acepta el juego), en orden de preferencia.
+fn emuladores(consola: &str) -> &'static [(&'static str, &'static str)] {
+    const PPSSPP: &str = "org.ppsspp.ppsspp.PpssppActivity";
+    match consola {
+        "psp" => &[("org.ppsspp.ppssppgold", PPSSPP), ("org.ppsspp.ppsspp", PPSSPP)],
+        "ps2" => &[("com.armsx2", "com.armsx2.Main"), ("come.nanodata.armsx2", "com.armsx2.Main")],
+        // «REX PS3» es ARMSX3 con la entrada de trucos abierta (android/ps3). Usan el nombre de actividad de ARMSX2.
+        "ps3" => &[("com.cazu.rex.ps3", "com.armsx2.Main"), ("com.armsx3", "com.armsx2.Main"), ("com.armsx3.play", "com.armsx2.Main")],
+        _ => &[],
+    }
+}
+
+/* ---------------- comandos ---------------- */
+
+async fn aparte<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+}
+
+/// Una orden a kotlin/RexPlay.kt; responde JSON ({"error": …} si falló).
+fn orden(o: Value) -> Result<Value, String> {
+    let v: Value = serde_json::from_str(&puente::orden(&o.to_string())?).map_err(|e| e.to_string())?;
+    match v["error"].as_str() {
+        Some(e) => Err(e.to_string()),
+        None => Ok(v["r"].clone()),
+    }
+}
+
+fn abrir_uri(uri: &str) -> Result<std::fs::File, String> {
+    puente::archivo(orden(json!({ "que": "fd", "uri": uri }))?.as_i64().ok_or("No pude abrir el archivo")? as i32)
+}
+
+#[tauri::command]
+pub async fn play_elegir_carpeta(para: String) -> Result<(), String> {
+    if !["juegos", "psp", "ps2"].contains(&para.as_str()) {
+        return Err("Carpeta no válida".into());
+    }
+    aparte(move || orden(json!({ "que": "elegir", "para": para })).map(|_| ())).await
+}
+
+/// {juegos, psp, ps2: nombre de la carpeta o "", eligiendo}
+#[tauri::command]
+pub async fn play_estado() -> Result<Value, String> {
+    aparte(|| orden(json!({ "que": "estado" }))).await
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct Visto {
+    consola: String,
+    serie: String,
+    titulo: String,
+}
+
+#[tauri::command]
+pub async fn play_lista(app: tauri::AppHandle) -> Result<Vec<Juego>, String> {
+    use tauri::Manager;
+    let cache = app.path().app_data_dir().map_err(|e| e.to_string())?.join("play_vistos.json");
+    aparte(move || {
+        let todos: Vec<Archivo> = serde_json::from_value(orden(json!({ "que": "archivos" }))?).map_err(|e| e.to_string())?;
+        let antes: HashMap<String, Visto> = std::fs::read(&cache).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default();
+        let mut ahora = HashMap::new();
+        let cue = |a: &Archivo| {
+            let mut t = Vec::new();
+            abrir_uri(&a.uri).ok()?.take(64 << 10).read_to_end(&mut t).ok()?;
+            Some(String::from_utf8_lossy(&t).into_owned())
+        };
+        let r = armar(&todos, cue, |a, ext| {
+            let k = format!("{}|{}", a.uri, a.bytes);
+            let v = match antes.get(&k) {
+                Some(v) => v.clone(),
+                None => {
+                    let d = ver_disco(abrir_uri(&a.uri).ok()?, ext)?;
+                    Visto { consola: d.consola.into(), serie: d.serie, titulo: d.titulo }
+                }
+            };
+            ahora.insert(k, v.clone());
+            let consola = ["ps1", "ps2", "ps3", "psp"].into_iter().find(|c| *c == v.consola)?;
+            Some(Disco { consola, serie: v.serie, titulo: v.titulo })
+        });
+        if let Some(d) = cache.parent() {
+            let _ = std::fs::create_dir_all(d);
+        }
+        let _ = std::fs::write(&cache, serde_json::to_vec(&ahora).unwrap_or_default());
+        Ok(r)
+    })
+    .await
+}
+
+/// true = se abrió; false = no está instalado el emulador.
+#[tauri::command]
+pub async fn play_abrir(uri: String, consola: String) -> Result<bool, String> {
+    aparte(move || {
+        let lista: Vec<Value> = emuladores(&consola).iter().map(|(p, a)| json!([p, a])).collect();
+        if lista.is_empty() || !uri.starts_with("content://") {
+            return Err("No sé abrir ese juego".into());
+        }
+        Ok(orden(json!({ "que": "abrir", "uri": uri, "apps": lista }))?.as_bool().unwrap_or(false))
+    })
+    .await
+}
+
+/// Ruta del .ini del juego dentro de la carpeta elegida, y (PSP) la de los ajustes generales.
+fn ruta_ini(consola: &str, serie: &str, uri: &str) -> Result<(String, Option<String>), String> {
+    if !disco::serie_valida(serie) {
+        return Err("REX no pudo leer la serie de este juego (pasa con .chd y .pbp): cambia los ajustes dentro del emulador.".into());
+    }
+    let hay = |ruta: &str| orden(json!({ "que": "hay", "para": consola, "ruta": ruta })).map(|v| v.as_bool().unwrap_or(false));
+    if consola == "psp" {
+        let sistema = if hay("PSP")? { "PSP/SYSTEM" } else if hay("SYSTEM")? { "SYSTEM" } else {
+            return Err("Esa no parece la carpeta de PPSSPP: dentro debe estar la carpeta PSP. Elígela otra vez.".into());
+        };
+        return Ok((format!("{sistema}/{serie}_ppsspp.ini"), Some(format!("{sistema}/ppsspp.ini"))));
+    }
+    if !(hay("gamesettings")? || hay("memcards")? || hay("bios")? || hay("inis")?) {
+        return Err("Esa no parece la carpeta de ARMSX2 (no veo memcards ni bios). Elígela otra vez.".into());
+    }
+    let f = abrir_uri(uri)?;
+    let crc = if uri.to_ascii_lowercase().ends_with(".cso") { disco::crc_ps2(&mut disco::Cso::abrir(f)?)? } else { disco::crc_ps2(&mut { f })? };
+    Ok((format!("gamesettings/{serie}_{crc:08X}.ini"), None))
+}
+
+fn leer_carpeta(consola: &str, ruta: &str) -> Result<Option<String>, String> {
+    Ok(orden(json!({ "que": "leer", "para": consola, "ruta": ruta }))?.as_str().map(String::from))
+}
+
+fn escribir_carpeta(consola: &str, ruta: &str, texto: &str) -> Result<(), String> {
+    orden(json!({ "que": "escribir", "para": consola, "ruta": ruta, "texto": texto })).map(|_| ())
+}
+
+/// Escribe los ajustes del juego (PSP y PS2). Antes del primer cambio guarda una copia.
+/// `uri` es el archivo del disco (en PS2 se necesita para el nombre del .ini).
+#[tauri::command]
+pub async fn play_aplicar(consola: String, serie: String, uri: String, ajustes: BTreeMap<String, String>, trucos: bool) -> Result<(), String> {
+    aparte(move || {
+        let c = cambios(&consola, &ajustes);
+        if c.is_empty() {
+            return Err("No hay ajustes para poner".into());
+        }
+        let (ruta, general) = ruta_ini(&consola, &serie, &uri)?;
+        let general2 = general.clone();
+        let actual = leer_carpeta(&consola, &ruta)?;
+        let copia = format!("{ruta}.bak");
+        if leer_carpeta(&consola, &copia)?.is_none() {
+            escribir_carpeta(&consola, &copia, actual.as_deref().unwrap_or(NO_HABIA))?;
+        }
+        let base = match (actual, general) {
+            (Some(t), _) => t,
+            (None, Some(g)) => base_psp(&leer_carpeta(&consola, &g)?.unwrap_or_default()),
+            (None, None) => String::new(),
+        };
+        escribir_carpeta(&consola, &ruta, &poner_ini(&base, &c))?;
+        // PPSSPP enciende su depurador al abrir: por ahí entran los trucos en vivo.
+        if let (true, Some(g)) = (consola == "psp" && trucos, general2) {
+            if let Some(t) = leer_carpeta(&consola, &g)? {
+                let n = poner_ini(&t, &[("General", "RemoteDebuggerOnStartup", "True")]);
+                if n != t {
+                    if leer_carpeta(&consola, &format!("{g}.bak"))?.is_none() { escribir_carpeta(&consola, &format!("{g}.bak"), &t)?; }
+                    escribir_carpeta(&consola, &g, &n)?;
+                }
+            }
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// «Dejar como estaba»; false = REX no había cambiado nada.
+#[tauri::command]
+pub async fn play_deshacer(consola: String, serie: String, uri: String) -> Result<bool, String> {
+    aparte(move || {
+        let (ruta, _) = ruta_ini(&consola, &serie, &uri)?;
+        let copia = format!("{ruta}.bak");
+        let Some(antes) = leer_carpeta(&consola, &copia)? else { return Ok(false) };
+        if antes == NO_HABIA {
+            orden(json!({ "que": "borrar", "para": consola, "ruta": ruta }))?;
+        } else {
+            escribir_carpeta(&consola, &ruta, &antes)?;
+        }
+        orden(json!({ "que": "borrar", "para": consola, "ruta": copia }))?;
+        Ok(true)
+    })
+    .await
+}
+
+/// {bateria_ahorro, libre_mb, caliente}
+#[tauri::command]
+pub async fn play_telefono() -> Result<Value, String> {
+    aparte(|| orden(json!({ "que": "telefono" }))).await
+}
+
+/// «Modo liviano»: cierra la ventana de REX para soltar memoria mientras se juega.
+#[tauri::command]
+pub async fn play_cerrar_rex() -> Result<(), String> {
+    aparte(|| orden(json!({ "que": "cerrar" })).map(|_| ())).await
+}
+
+#[cfg(not(target_os = "android"))]
+mod puente {
+    const NO: &str = "Solo en Android";
+    pub fn orden(_: &str) -> Result<String, String> { Err(NO.into()) }
+    pub fn archivo(_: i32) -> Result<std::fs::File, String> { Err(NO.into()) }
+}
+
+#[cfg(target_os = "android")]
+mod puente {
+    use jni::objects::{JClass, JString, JValue};
+    use std::os::fd::FromRawFd;
+
+    /// El descriptor viene suelto (detachFd): el File lo cierra al terminar.
+    pub fn archivo(fd: i32) -> Result<std::fs::File, String> {
+        if fd < 0 {
+            return Err("No pude abrir el archivo".into());
+        }
+        Ok(unsafe { std::fs::File::from_raw_fd(fd) })
+    }
+
+    pub fn orden(texto: &str) -> Result<String, String> {
+        crate::capa::android::con_env(|env, ctx| {
+            // La clase de la app se pide a su cargador (como en apk.rs).
+            let cl = env.call_method(ctx, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?.l()?;
+            let n = env.new_string("com.cazu.rex.movil.RexPlay")?;
+            let c: JClass = env.call_method(&cl, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", &[JValue::Object(&n)])?.l()?.into();
+            let a = env.new_string(texto)?;
+            let o = env.call_static_method(&c, "orden", "(Landroid/content/Context;Ljava/lang/String;)Ljava/lang/String;", &[JValue::Object(ctx), JValue::Object(&a)])?.l()?;
+            let s = JString::from(o);
+            let t = env.get_string(&s)?;
+            Ok(t.into())
+        })
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn tabla_coherente() {
+        for a in AJUSTES {
+            for v in [a.ahorro, a.equilibrado, a.bonito] {
+                assert!(a.valores.iter().any(|x| x.0 == v), "{} {v}", a.id);
+            }
+            assert!(["mucho", "algo", "poco", "imagen"].contains(&a.ayuda));
+        }
+        assert_eq!(play_opciones("psp".into()).as_array().unwrap().len(), 8);
+        assert!(play_opciones("ps3".into()).as_array().unwrap().is_empty());
+        let e = BTreeMap::from([("FrameSkip".to_string(), "2".to_string()), ("CPUSpeed".into(), "0\n[x]".into()), ("otra".into(), "1".into())]);
+        assert_eq!(cambios("psp", &e), [("Graphics", "FrameSkip", "2")]);
+    }
+
+    #[test]
+    fn ini_solo_cambia_lo_suyo() {
+        let t = "\u{feff}[CPU]\r\nCPUSpeed = 222\r\n[Graphics]\r\nFrameSkip = 0\r\nOtra = x\r\n";
+        let r = poner_ini(t, &[("Graphics", "FrameSkip", "2"), ("Graphics", "Nueva", "1"), ("Audio", "A", "b")]);
+        assert_eq!(r, "[CPU]\r\nCPUSpeed = 222\r\n[Graphics]\r\nNueva = 1\r\nFrameSkip = 2\r\nOtra = x\r\n[Audio]\r\nA = b\r\n");
+        assert_eq!(base_psp("[General]\nIdioma = es\n[Graphics]\nA = 1\n[Recent]\nF = x\n[CPU]\nB = 2\n"), "[Graphics]\nA = 1\n[CPU]\nB = 2\n");
+    }
+
+    #[test]
+    fn junta_cue_con_sus_bin() {
+        let a = |n: &str, c: &str| Archivo { nombre: n.into(), uri: format!("content://{c}/{n}"), bytes: 10, carpeta: c.into() };
+        let todos = [a("Juego.cue", "a"), a("Juego (Track 1).bin", "a"), a("juego (Track 2).bin", "a"), a("Juego (Track 1).bin", "b"), a("FIFA_14.chd", "a"), a("foto.jpg", "a")];
+        let r = armar(&todos, |_| Some("FILE \"Juego (Track 1).bin\" BINARY\n TRACK 01\nFILE \"Juego (Track 2).bin\" BINARY\n".into()),
+            |x, _| (x.carpeta == "a").then(|| Disco { consola: "ps1", serie: "SLUS-00001".into(), titulo: String::new() }));
+        assert_eq!(r.len(), 3);
+        let j = r.iter().find(|j| j.nombre == "Juego.cue").unwrap();
+        assert_eq!((j.consola.as_str(), j.bytes, j.archivos.len()), ("ps1", 30, 3));
+        let chd = r.iter().find(|j| j.nombre == "FIFA_14.chd").unwrap();
+        assert_eq!((chd.consola.as_str(), chd.titulo.as_str()), ("", "FIFA 14"));
+    }
+}

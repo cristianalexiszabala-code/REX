@@ -3,7 +3,11 @@
 //! el «intent de inicio» del paquete. Solo paquetes de la lista (nada que venga de la web).
 //! Firmado: CAZU
 
-const PERMITIDOS: [&str; 2] = ["com.limelight", "app.gamenative"];
+const PERMITIDOS: [&str; 8] = [
+    "com.limelight", "app.gamenative",
+    // Emuladores de PlayStation (play.rs).
+    "org.ppsspp.ppssppgold", "org.ppsspp.ppsspp", "com.armsx2", "come.nanodata.armsx2", "com.armsx3", "com.armsx3.play",
+];
 
 /// true = se abrió; false = no está instalada (la página abre su descarga).
 #[tauri::command]
