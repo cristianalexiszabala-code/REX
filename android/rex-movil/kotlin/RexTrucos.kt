@@ -247,12 +247,14 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
     private fun claveJuego() = "juego_" + ficha().optString("titulo")
     private fun elegido() = guardado.getString(claveJuego(), "") ?: ""
     /** Los del juego escogido, sin los «Master Code» (esos van solos con el primero que se encienda). */
-    private fun visibles() = hechos.orEmpty().filter { it.optLong("tema") != MAESTRO && it.optString("juego").let { j -> j.isEmpty() || j == elegido() } }
+    private fun visibles() = hechos.orEmpty().filter { it.optLong("tema") != MAESTRO && suyo(it) }
+    private fun versiones(x: JSONObject) = x.optString("juego").split("\n").filter { it.isNotEmpty() }
+    private fun suyo(x: JSONObject) = versiones(x).let { it.isEmpty() || elegido() in it }
     /** true = hubo que preguntar y ya quedó pintado. */
     private fun preguntarJuego(sitio: LinearLayout, luego: () -> Unit): Boolean {
-        val juegos = hechos.orEmpty().map { it.optString("juego") }.filter { it.isNotEmpty() }.distinct()
+        val juegos = hechos.orEmpty().flatMap { versiones(it) }.distinct()
         if (juegos.isEmpty() || elegido() in juegos) return false
-        sitio.mas(letra("¿Cuál es tu juego? La lista tiene varios parecidos.", 14f))
+        sitio.mas(letra("¿Cuál es tu juego? La lista tiene varios parecidos o varias versiones.", 14f))
         juegos.forEach { j -> sitio.mas(boton(j) { guardado.edit().putString(claveJuego(), j).apply(); luego() }) }
         return true
     }
@@ -356,14 +358,15 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
     private fun encender(mios: MutableList<JSONObject>, h: JSONObject, codigo: String, si: Boolean) {
         val t = mios.firstOrNull { it.getString("nombre") == h.getString("nombre") } ?: JSONObject().put("nombre", h.getString("nombre")).also { mios.add(it) }
         t.put("codigo", codigo).put("activo", si)
-        // El «Master Code» entra con el primero de la lista y sale con el último.
-        val lista = hechos.orEmpty().filter { it.optString("juego").let { j -> j.isEmpty() || j == elegido() } }
-        val (maestros, demas) = lista.partition { it.optLong("tema") == MAESTRO }
-        val alguno = mios.any { m -> m.getBoolean("activo") && demas.any { it.getString("nombre") == m.getString("nombre") } }
+        // Cada truco pide su «Master Code»: entra con el primero que lo necesita y sale con el último.
+        val (maestros, demas) = hechos.orEmpty().filter { suyo(it) }.partition { it.optLong("tema") == MAESTRO }
+        val pedidos = demas.filter { d -> mios.any { it.getBoolean("activo") && it.getString("nombre") == d.getString("nombre") } }
+            .map { it.optString("maestro") }.toSet()
         maestros.forEach { x ->
-            val suyo = mios.firstOrNull { it.getString("nombre") == x.getString("nombre") }
-                ?: if (alguno) JSONObject().put("nombre", x.getString("nombre")).put("codigo", x.getString("codigo")).also { mios.add(it) } else null
-            suyo?.put("activo", alguno)
+            val va = x.getString("nombre") in pedidos
+            val mio = mios.firstOrNull { it.getString("nombre") == x.getString("nombre") }
+                ?: if (va) JSONObject().put("nombre", x.getString("nombre")).put("codigo", x.getString("codigo")).also { mios.add(it) } else null
+            mio?.put("activo", va)
         }
         orden("trucos_poner", JSONArray(mios))
     }

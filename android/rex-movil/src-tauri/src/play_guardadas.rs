@@ -201,9 +201,10 @@ fn del_juego(carpeta: &str, serie: &str, todas: bool) -> bool {
 
 /// Los archivos sueltos de una carpeta de partida.
 fn sueltos(r: &mut Vec<Partida>, para: &str, dir: &str, titulo: &str) -> R<()> {
+    let sfo = if para == "psp" { de_la_carpeta(para, &format!("{dir}/PARAM.SFO")).unwrap_or_default() } else { Vec::new() };
     for f in listar(para, dir)?.unwrap_or_default().into_iter().filter(|f| !f.carpeta && g::es_de_partida(&f.nombre) && f.bytes > 0 && f.bytes <= MAX) {
         let ruta = format!("{dir}/{}", f.nombre);
-        let protegida = para == "psp" && f.bytes >= 4096 && g::cifrada(&de_la_carpeta(para, &ruta)?);
+        let protegida = g::protegida(&sfo, &f.nombre);
         r.push(Partida { cual: format!("{ruta}|"), titulo: titulo.to_string(), nombre: f.nombre, bytes: f.bytes, fecha: f.fecha, protegida });
     }
     Ok(())
@@ -253,11 +254,12 @@ fn lista_rex(raiz: &Path, j: &Juego, todas: bool) -> Vec<Partida> {
     for d in std::fs::read_dir(raiz).into_iter().flatten().flatten() {
         let carpeta = d.file_name().to_string_lossy().into_owned();
         if !d.path().is_dir() || !del_juego(&carpeta, &j.serie, todas) { continue }
-        let titulo = std::fs::read(d.path().join("PARAM.SFO")).ok().and_then(|b| titulo_sfo(&b)).unwrap_or_else(|| carpeta.clone());
+        let sfo = std::fs::read(d.path().join("PARAM.SFO")).unwrap_or_default();
+        let titulo = titulo_sfo(&sfo).unwrap_or_else(|| carpeta.clone());
         for f in std::fs::read_dir(d.path()).into_iter().flatten().flatten() {
             let (Ok(m), nombre) = (f.metadata(), f.file_name().to_string_lossy().into_owned()) else { continue };
             if !m.is_file() || !g::es_de_partida(&nombre) || m.len() == 0 || m.len() > MAX { continue }
-            let protegida = j.consola == "psp" && m.len() >= 4096 && std::fs::read(f.path()).is_ok_and(|b| g::cifrada(&b));
+            let protegida = j.consola == "psp" && g::protegida(&sfo, &nombre);
             r.push(Partida { cual: format!("rex:{carpeta}/{nombre}|"), titulo: titulo.clone(), nombre, bytes: m.len(), fecha: segundos(&m), protegida });
         }
     }

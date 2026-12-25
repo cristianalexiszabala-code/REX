@@ -11,8 +11,11 @@ pub struct Hecho { pub nombre: String, pub grupo: String, pub nota: String, pub 
     pub tema: u32,
     /// Distinto de 0: opciones que se contradicen («Scores 0 / 99»); las del mismo número van en una fila.
     pub opcion: u32,
-    /// No vacío: hay varios juegos parecidos y la persona tiene que decir cuál es.
-    pub juego: String }
+    /// No vacío: hay varios juegos parecidos o varias versiones (uno por línea si sirve para varios) y la
+    /// persona tiene que decir cuál es el suyo.
+    pub juego: String,
+    /// El «Master Code» que se enciende con este (vacío: ninguno).
+    pub maestro: String }
 
 pub const MAESTRO: u32 = 255;
 
@@ -33,23 +36,49 @@ const FUTBOL: &[&[&str]] = &[&["goal", "score"], &["master league", "liga master
 const DRAGON: &[&[&str]] = &[VIDA, KI, &["zeni", "zeny", "zenny", "zenni", "d point", "d pts", "dpoint", "money"], &["all char"], &["capsule", "cápsula", "capsula"]];
 const OTROS: &[&[&str]] = &[VIDA, DINERO, &["ammo", "bullet", "weapon"], TODOS, TIEMPO, KI];
 
-/// Pone a cada truco su orden y junta los que se contradicen. `juego` = el nombre, si la lista lo dice.
+/// ¿Escriben cosas distintas en el mismo sitio?
+fn contradicen(a: &str, b: &str) -> bool {
+    let sitios = |c: &str| c.lines().filter_map(|l| l.rsplit_once(' ').map(|x| (x.0.to_string(), x.1.to_string()))).collect::<Vec<_>>();
+    let b = sitios(b);
+    sitios(a).iter().any(|x| b.iter().any(|y| x.0 == y.0 && x.1 != y.1))
+}
+
+/// Del mismo juego o versión (vacío = de todos).
+fn juntos(a: &Hecho, b: &Hecho) -> bool {
+    a.juego.is_empty() || b.juego.is_empty() || a.juego.split('\n').any(|x| b.juego.split('\n').any(|y| x == y))
+}
+
+/// Pone a cada truco su orden, su «Master Code» y junta los que se contradicen. `juego` = el nombre, si
+/// la lista lo dice.
 fn temas(r: &mut [Hecho], juego: &str) {
     let j = juego.to_lowercase();
     let nombres: Vec<String> = r.iter().map(|h| h.nombre.to_lowercase()).collect();
     let futbol = tiene(&j, &["fifa", "=pes", "pro evolution", "winning eleven"]) || (j.is_empty() && nombres.iter().filter(|n| n.contains("goal")).count() > 1);
     let temas = if futbol { FUTBOL } else if tiene(&j, &["dragon ball", "dragonball", "=dbz"]) { DRAGON } else { OTROS };
-    let mut vistos = vec![false; temas.len()];
-    for (h, n) in r.iter_mut().zip(&nombres) {
-        h.tema = if tiene(n, &["master code", "must be on", "enable code"]) { MAESTRO }
+    let mut maestros: Vec<usize> = (0..r.len()).filter(|&i| tiene(&nombres[i], &["master code", "must be on", "enable code"])).collect();
+    // Los que se contradicen entre sí («Always Black / Blue (Must Be On…)») son opciones, no maestros.
+    let opciones: Vec<usize> = maestros.iter().copied().filter(|&i| maestros.iter().any(|&k| k != i && juntos(&r[i], &r[k]) && contradicen(&r[i].codigo, &r[k].codigo))).collect();
+    maestros.retain(|i| !opciones.contains(i));
+    // Cada truco pide el maestro de su grupo; si no se sabe, el primero.
+    for i in 0..r.len() {
+        if maestros.contains(&i) { continue }
+        let suyo = maestros.iter().find(|&&k| juntos(&r[i], &r[k]) && !r[i].grupo.is_empty() && r[k].grupo == r[i].grupo)
+            .or_else(|| maestros.iter().find(|&&k| juntos(&r[i], &r[k])));
+        r[i].maestro = suyo.map(|&k| r[k].nombre.clone()).unwrap_or_default();
+    }
+    // Un maestro que nadie pide se enseña como los demás.
+    maestros.retain(|&k| r.iter().any(|h| h.maestro == r[k].nombre && juntos(h, &r[k])));
+    let mut vistos = std::collections::HashSet::new();
+    for (i, (h, n)) in r.iter_mut().zip(&nombres).enumerate() {
+        h.tema = if maestros.contains(&i) { MAESTRO }
             else if h.fps || tiene(n, &["camera", "[default]", "disable", "fps"]) { 200 }
-            else if let Some(i) = temas.iter().position(|c| tiene(n, c)) {
+            else if let Some(t) = temas.iter().position(|c| tiene(n, c)) {
                 // Primero uno de cada tema; los repetidos, después.
-                if std::mem::replace(&mut vistos[i], true) { 50 + i as u32 } else { i as u32 }
+                if vistos.insert((h.juego.clone(), t)) { t as u32 } else { 50 + t as u32 }
             } else { 90 };
     }
     let base = |n: &str| (n.ends_with(|c: char| c.is_ascii_digit()) && tiene(n, &["goal", "score"])).then(|| llave(n.trim_end_matches(|c: char| c.is_ascii_digit())));
-    let bases: Vec<Option<String>> = nombres.iter().map(|n| base(n)).collect();
+    let bases: Vec<Option<String>> = nombres.iter().zip(r.iter()).map(|(n, h)| base(n).map(|b| format!("{b}/{}", h.juego))).collect();
     for (h, b) in r.iter_mut().zip(&bases) {
         let Some(b) = b else { continue };
         if bases.iter().flatten().filter(|x| *x == b).count() > 1 {
@@ -188,7 +217,11 @@ pub fn cheat_device(t: &str, titulo: &str) -> Vec<Hecho> {
     for (k, nombre) in parecidos {
         let mut suyos = del_juego(t, |l| llave(&sin_parentesis(l)) == k);
         temas(&mut suyos, &nombre);
-        if varios { for h in suyos.iter_mut() { h.juego = nombre.clone() } }
+        if varios {
+            for h in suyos.iter_mut() {
+                h.juego = if h.juego.is_empty() { nombre.clone() } else { h.juego.split('\n').map(|v| format!("{nombre} · {v}")).collect::<Vec<_>>().join("\n") };
+            }
+        }
         r.extend(suyos);
     }
     r
@@ -196,21 +229,37 @@ pub fn cheat_device(t: &str, titulo: &str) -> Vec<Hecho> {
 
 fn del_juego(t: &str, es: impl Fn(&str) -> bool) -> Vec<Hecho> {
     let (mut r, mut mio, mut h, mut version) = (vec![], false, Hecho::default(), String::new());
+    let mut versiones = std::collections::BTreeSet::new();
     let es_codigo = |l: &str| l.len() == 17 && l.as_bytes()[8] == b' ' && l.bytes().enumerate().all(|(i, c)| i == 8 || c.is_ascii_hexdigit());
+    let poner = |r: &mut Vec<Hecho>, h: Hecho| {
+        let (codigo, v) = (h.codigo.clone(), h.juego.clone());
+        let antes = r.len();
+        sumar(r, Consola::Ps2, h);
+        // El mismo código en otra versión sale una vez, y sirve para las dos.
+        if r.len() == antes {
+            if let Some(x) = r.iter_mut().find(|x| x.codigo == codigo && !x.juego.split('\n').any(|y| y == v)) {
+                x.juego = format!("{}\n{v}", x.juego);
+            }
+        }
+    };
     for l in t.lines().map(str::trim) {
         if l.starts_with('"') {
             let h = std::mem::take(&mut h);
-            if mio && !h.codigo.is_empty() { sumar(&mut r, Consola::Ps2, h) }
+            if mio && !h.codigo.is_empty() { poner(&mut r, h) }
             mio = es(l);
             // «(Version 1.0)»: los códigos cambian de una versión a otra, así que se dice cuál es.
             version = l.split_once('(').and_then(|x| x.1.split_once(')')).map(|x| x.0.replace("Version", "Versión")).unwrap_or_default();
+            if mio { versiones.insert(version.clone()); }
         } else if mio && es_codigo(l) { h.codigo += l; h.codigo.push('\n') }
         else if mio && !l.is_empty() {
-            let h = std::mem::replace(&mut h, Hecho { nombre: l.to_string(), grupo: version.clone(), ..Default::default() });
-            if !h.codigo.is_empty() { sumar(&mut r, Consola::Ps2, h) }
+            let juego = if version.is_empty() { "Sin número de versión".into() } else { version.clone() };
+            let h = std::mem::replace(&mut h, Hecho { nombre: l.to_string(), grupo: version.clone(), juego, ..Default::default() });
+            if !h.codigo.is_empty() { poner(&mut r, h) }
         }
     }
-    if !h.codigo.is_empty() { sumar(&mut r, Consola::Ps2, h) }
+    if !h.codigo.is_empty() { poner(&mut r, h) }
+    // Con una sola versión no hay nada que preguntar.
+    if versiones.len() < 2 { for x in r.iter_mut() { x.juego.clear() } }
     r
 }
 
@@ -229,6 +278,7 @@ mod pruebas {
         assert_eq!((l.len(), l[0].nombre.as_str()), (1, "Points"));
         let l = cheat_device("\"Jak (Version 1.0)\"\nA\n20100000 00000001\n\"Jak (Version 2.0)\"\nA\n20100000 00000002\n\"Z\"\nB\n20000000 00000002", "Jak (USA)");
         assert_eq!((l.len(), l[1].grupo.as_str(), l[1].codigo.as_str()), (2, "Versión 2.0", "20100000 00000002\n"));
+        assert_eq!((l[0].juego.as_str(), l[1].juego.as_str()), ("Versión 1.0", "Versión 2.0"));
         assert!(!archivos_ps1("SLUS-00594").is_empty() && archivos_ps1("").is_empty());
     }
     #[test]
@@ -250,6 +300,18 @@ mod pruebas {
         let l = cheat_device(&cd2, "Uno Dos Tres");
         assert_eq!(l.iter().map(|h| h.juego.as_str()).collect::<Vec<_>>(), ["Tres Uno Dos", "Dos Uno Tres"]);
     }
+    #[test]
+    fn varios_maestros() {
+        // Colores que se contradicen: son opciones, ninguno se enciende solo.
+        let db = "_S UCES-1\n_C0 Always Black (Must Be On When Game Starts)\n_L 0x2032CBE0 0x1\n_C0 Always Blue (Must Be On When Game Starts)\n_L 0x2032CBE0 0x2\n_C0 Money\n_L 0x20000030 0x1";
+        let l = cwcheat(db, "UCES-1");
+        assert!(l.iter().all(|h| h.tema != MAESTRO && h.maestro.is_empty()));
+        // Dos maestros que no chocan: el de su grupo, y el otro (que nadie pide) se enseña.
+        let db = "_S ULUS-1\n_C0 Master Code\n_L 0x20000010 0x1\n_C0 Master Code 2\n_L 0x20000014 0x1\n_C0 Money\n_L 0x20000030 0x1";
+        let l = cwcheat(db, "ULUS-1");
+        assert_eq!((l[0].tema, l[2].maestro.as_str()), (MAESTRO, "Master Code"));
+        assert!(l[1].tema != MAESTRO);
+    }
     /// Con las listas reales, si están: REX_LISTAS=/tmp/db cargo test listas_reales -- --nocapture
     #[test]
     fn listas_reales() {
@@ -266,6 +328,17 @@ mod pruebas {
         };
         for s in ["ULES-01541", "ULES-01542", "ULES-01543", "ULES-01596", "ULUS-10537", "ULUS-10234", "ULES-01578", "ULES-01454"] { let l = cwcheat(&db, s); println!("{s}: {} {:#?}", l.len(), seis(l)) }
         let db = lee("cd2/CheatDatabase.txt");
+        // Varias versiones: cada truco dice de cuál es.
+        let l = cheat_device(&db, "Grand Theft Auto: Vice City (USA)");
+        let v: std::collections::BTreeSet<&str> = l.iter().flat_map(|h| h.juego.split('\n')).collect();
+        assert!(v.contains("Versión 1.0") && v.contains("Versión 1.1") && !v.contains(""), "{v:?}");
+        println!("Vice City: {} {v:?}", l.len());
+        for s in ["UCES-01059", "ULUS-10582"] {
+            let l = cwcheat(&lee("cw/cheat.db"), s);
+            let m: Vec<&str> = l.iter().filter(|h| h.tema == MAESTRO).map(|h| h.nombre.as_str()).collect();
+            println!("{s}: {} maestros {m:?}", l.len());
+            assert!(m.len() < 2);
+        }
         for s in ["FIFA Soccer 2005", "Grand Theft Auto: San Andreas", "Dragon Ball Z: Budokai 3"] { println!("{s}: {}", cheat_device(&db, s).len()) }
     }
 }

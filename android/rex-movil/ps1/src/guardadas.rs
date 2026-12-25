@@ -77,13 +77,23 @@ fn letras(b: &[u8]) -> String {
     String::from_utf8_lossy(b).into_owned()
 }
 
-/// ¿Parece cifrada? Bytes casi al azar (más de 7,9 bits de 8). En trozos chicos no se puede saber.
-pub fn cifrada(b: &[u8]) -> bool {
-    if b.len() < 4096 { return false }
-    let mut n = [0u32; 256];
-    for &x in b { n[x as usize] += 1 }
-    let total = b.len() as f64;
-    -n.iter().filter(|&&c| c > 0).map(|&c| { let p = c as f64 / total; p * p.log2() }).sum::<f64>() > 7.9
+/// ¿`archivo` de una partida de PSP va cifrado? Lo dice su PARAM.SFO: PPSSPP deja en 0 el primer byte de
+/// SAVEDATA_PARAMS cuando no cifra, y SAVEDATA_FILE_LIST nombra los archivos (32 bytes cada uno).
+pub fn protegida(sfo: &[u8], archivo: &str) -> bool {
+    let campo = |nombre: &str| -> Option<&[u8]> {
+        let u32_en = |p: usize| sfo.get(p..p + 4).map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]) as usize);
+        if !sfo.starts_with(b"\0PSF") { return None }
+        let (claves, datos, n) = (u32_en(8)?, u32_en(12)?, u32_en(16)?);
+        (0..n.min(128)).find_map(|i| {
+            let e = 20 + i * 16;
+            let k = claves.checked_add(sfo.get(e..e + 2).map(|x| u16::from_le_bytes([x[0], x[1]]) as usize)?)?;
+            if sfo.get(k..)?.split(|c| *c == 0).next()? != nombre.as_bytes() { return None }
+            let desde = datos.checked_add(u32_en(e + 12)?)?;
+            sfo.get(desde..desde.checked_add(u32_en(e + 4)?)?)
+        })
+    };
+    campo("SAVEDATA_PARAMS").is_some_and(|p| p.first().is_some_and(|&x| x != 0))
+        && campo("SAVEDATA_FILE_LIST").is_some_and(|l| l.chunks_exact(32).any(|e| e[..13].split(|c| *c == 0).next().is_some_and(|x| x.eq_ignore_ascii_case(archivo.as_bytes()))))
 }
 
 /* ---------------- PS1 ---------------- */
@@ -283,6 +293,28 @@ mod pruebas {
     use super::*;
 
     #[test]
+    fn protegida_por_su_sfo() {
+        let sfo = |marca: u8| {
+            let claves = b"SAVEDATA_FILE_LIST\0SAVEDATA_PARAMS\0";
+            let mut v = b"\0PSF\x01\x01\0\0".to_vec();
+            for n in [52u32, 88, 2] { v.extend(n.to_le_bytes()) }
+            for (k, largo, d) in [(0u16, 32u32, 0u32), (19, 4, 32)] {
+                v.extend(k.to_le_bytes());
+                v.extend(4u16.to_le_bytes());
+                for n in [largo, largo, d] { v.extend(n.to_le_bytes()) }
+            }
+            v.extend(claves);
+            v.resize(88, 0);
+            v.extend(b"DATA.BIN\0\0\0\0\0");
+            v.resize(120, 1);
+            v.extend([marca, 0, 0, 0]);
+            v
+        };
+        assert!(protegida(&sfo(0x41), "data.bin"));
+        assert!(!protegida(&sfo(0), "DATA.BIN") && !protegida(&sfo(0x41), "OTRO.BIN") && !protegida(b"basura", "DATA.BIN"));
+    }
+
+    #[test]
     fn mcr_de_varias_partes() {
         let mut a = vec![0u8; 0x20000];
         a[..2].copy_from_slice(b"MC");
@@ -394,7 +426,6 @@ mod pruebas {
         assert_eq!(std::fs::read(copia(&d, &l[0].0).unwrap()).unwrap(), [10]);
         assert!(copia(&d, "../x").is_err());
         let _ = std::fs::remove_dir_all(&d);
-        assert!(!cifrada(&[0u8; 8000]) && cifrada(&(0..80_000u32).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect::<Vec<_>>()));
         assert!(es_de_partida("DATA.BIN") && !es_de_partida("ICON0.PNG") && !es_de_partida("view.ico"));
     }
 }
