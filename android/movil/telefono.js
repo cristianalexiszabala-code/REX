@@ -216,7 +216,11 @@
       return n;
     } catch { return ""; }
   }
-  const veredicto = (bytes, dx12) => inv("unity_veredicto", { renderer: nombreGpu(), bytes: bytes || 0, dx12: !!dx12 });
+  const veredicto = async (bytes, dx12) => {
+    const v = await inv("unity_veredicto", { renderer: nombreGpu(), bytes: bytes || 0, dx12: !!dx12 });
+    if (localStorage.getItem("rex.unity.gn_archivos")) v.gamenative_archivos = true;
+    return v;
+  };
   const desdePC = () => { if (!R.hayPC()) return R.mostrarConectar(); R.ir("jugar"); $("#btnVer").click(); };
   const propio = t => `<b data-no-traducir>${esc(t)}</b>`; // nombres y rutas: no se traducen
   const ultimaHoja = () => Array.from(document.querySelectorAll("dialog.hoja")).pop();
@@ -301,11 +305,14 @@
         ${pasos.length ? "<p class=\"ayuda\">Falta:</p>" + pasos.map(p => `<p class="ayuda">• <span>${p}</span></p>`).join("") : '<p class="ayuda">Todo listo.</p>'}
         <p class="ayuda">La primera vez tarda: GameNative baja sus piezas y copia el juego a su memoria.</p>
         ${j.unity?.varios ? `<p class="ayuda"><span>Este juego trae varios .exe: si GameNative pregunta, elige</span> ${propio((j.nombre_original || j.nombre) + ".exe")}</p>` : ""}
-        <button class="b primario ancho" data-u="${boton[0]}">${boton[1]}</button>`;
+        <button class="b primario ancho" data-u="${boton[0]}">${boton[1]}</button>
+        ${v.gamenative && !v.gamenative_archivos ? '<button class="b ancho" data-u="igual">Ya lo tiene: abrir</button>' : ""}`;
       sinCerrar(d, {
         bajar: () => inv("plugin:opener|open_url", { url: APK_GN }).catch(e => aviso(String(e), true)),
         permiso: () => pedirPermiso(true),
         jugar: () => { d.close(); jugarUnity(j); },
+        // Algún Android puede no decirle a REX qué permisos tiene otra app: que no se quede sin salida.
+        igual: () => { localStorage.setItem("rex.unity.gn_archivos", "1"); d.close(); jugarUnity(j); },
       });
     };
     pintar();

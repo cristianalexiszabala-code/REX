@@ -202,6 +202,7 @@ Seguir sin permiso|Continue without it|Continuar sem permissão|Continuer sans|O
 Instalar GameNative (app aparte, gratis y libre)|Install GameNative (separate app, free and open source)|Instalar o GameNative (app separado, grátis e livre)|Installer GameNative (appli à part, gratuite et libre)|GameNative installieren (eigene App, kostenlos und frei)|Installa GameNative (app a parte, gratis e libera)|GameNative をインストール（別アプリ・無料のオープンソース）|GameNative 설치 (별도 앱, 무료 오픈소스)|安装 GameNative（独立应用，免费开源）
 Darle a GameNative acceso a los archivos|Give GameNative access to files|Dar ao GameNative acesso aos arquivos|Donner à GameNative l'accès aux fichiers|GameNative Dateizugriff geben|Dai a GameNative l'accesso ai file|GameNative にファイルアクセスを許可|GameNative에 파일 접근 허용|授予 GameNative 文件访问权限
 Bajar GameNative|Download GameNative|Baixar GameNative|Télécharger GameNative|GameNative herunterladen|Scarica GameNative|GameNative をダウンロード|GameNative 다운로드|下载 GameNative
+Ya lo tiene: abrir|It already has it: open|Já tem: abrir|Il l’a déjà : ouvrir|Hat es schon: öffnen|Ce l’ha già: apri|許可済み：開く|이미 있음: 열기|已有权限：打开
 Dar permiso a GameNative|Grant GameNative permission|Dar permissão ao GameNative|Autoriser GameNative|GameNative erlauben|Dai il permesso a GameNative|GameNative に権限を許可|GameNative 권한 허용|授权 GameNative
 Falta:|Still needed:|Falta:|Il manque :|Es fehlt noch:|Manca:|残りの手順：|남은 단계:|还需要：
 Todo listo.|All set.|Tudo pronto.|Tout est prêt.|Alles bereit.|Tutto pronto.|準備完了。|준비 완료.|一切就绪。
