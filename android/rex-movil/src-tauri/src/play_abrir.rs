@@ -117,7 +117,7 @@ fn abrir_rar(a: &mut Abierto) -> R<crate::rar::Rar<'_>> {
         p.rewind().map_err(mal)?;
         partes.push(p);
     }
-    crate::rar::abrir(Box::new(std::io::BufReader::with_capacity(1 << 20, &mut a.f)), partes, ram_libre())
+    crate::rar::abrir(Box::new(std::io::BufReader::with_capacity(1 << 20, &mut a.f)), partes, ram_libre(), None)
 }
 
 /// Entradas de un .zip, .7z o .rar: (nombre, tamaño). Solo lee el índice.

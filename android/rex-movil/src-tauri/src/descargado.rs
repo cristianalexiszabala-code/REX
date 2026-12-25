@@ -32,7 +32,7 @@ pub fn importar<R: Runtime>(app: &AppHandle<R>, dir: &Path, f: &mut fs::File, no
 
 fn abrir_rar(dir: &Path, f: &mut fs::File, nombre: &str, mut avance: impl FnMut(u64, u64)) -> Result<JuegoLocal, String> {
     dejar_listo(dir, nombre, |tmp| {
-        let mut a = crate::rar::abrir(Box::new(std::io::BufReader::with_capacity(1 << 20, f)), vec![], crate::play_abrir::ram_libre())?;
+        let mut a = crate::rar::abrir(Box::new(std::io::BufReader::with_capacity(1 << 20, f)), vec![], crate::play_abrir::ram_libre(), None)?;
         let n = a.indice();
         let (todo, mut van) = (n.iter().map(|x| x.1).sum(), 0);
         let mut ultimo = std::time::Instant::now();

@@ -4,6 +4,9 @@ use rar_reader::{Archive, Error, LimitKind, Limits, Unsupported};
 use std::io::{Read, Seek, Write};
 
 type R<T> = Result<T, String>;
+/// Así pide la página la clave; `CLAVE_MALA` = la que escribió no abre.
+pub const PIDE_CLAVE: &str = "clave:pide";
+pub const CLAVE_MALA: &str = "clave:mala";
 pub const FALTAN: &str = "Faltan partes de este .rar. Ponlas todas en tu carpeta de juegos, toca «Buscar juegos» y ábrelo desde ahí.";
 
 pub trait Fuente: Read + Seek {}
@@ -46,7 +49,8 @@ pub fn mal(e: Error) -> String {
 }
 
 /// `partes` = de la segunda en adelante, en orden. `libre` = RAM libre, para no pasarse con el diccionario.
-pub fn abrir<'a>(f: Box<dyn Fuente + 'a>, partes: Vec<std::fs::File>, libre: u64) -> R<Rar<'a>> {
+pub fn abrir<'a>(f: Box<dyn Fuente + 'a>, partes: Vec<std::fs::File>, libre: u64, clave: Option<&str>) -> R<Rar<'a>> {
+    let _ = clave;
     let mut l = Limits::default();
     l.max_memory = (libre / 2).clamp(192 << 20, if cfg!(target_pointer_width = "32") { 512 << 20 } else { 2 << 30 });
     // Un disco de PS3 pesa hasta 50 GB, y uno con mucho relleno se comprime muchísimo. El espacio se mira aparte.
@@ -103,7 +107,7 @@ mod pruebas {
         std::fs::File::open(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("pruebas/rar/test_{n}.rar"))).unwrap()
     }
     fn todo(n: &str, partes: &[&str]) -> R<Vec<u64>> {
-        let mut a = abrir(Box::new(muestra(n)), partes.iter().map(|p| muestra(p)).collect(), 0)?;
+        let mut a = abrir(Box::new(muestra(n)), partes.iter().map(|p| muestra(p)).collect(), 0, None)?;
         a.indice().iter().enumerate().filter(|(_, x)| !x.0.ends_with('/')).map(|(i, x)| {
             let mut v = Vec::new();
             a.sacar(i, &mut v, &mut |_| Ok(()))?;
@@ -125,7 +129,7 @@ mod pruebas {
 
     #[test]
     fn cancelar_a_mitad() {
-        let mut a = abrir(Box::new(muestra("read_format_rar_compress_normal")), vec![], 0).unwrap();
+        let mut a = abrir(Box::new(muestra("read_format_rar_compress_normal")), vec![], 0, None).unwrap();
         assert_eq!(a.sacar(0, &mut Vec::new(), &mut |_| Err(std::io::Error::other("Cancelado"))).unwrap_err(), "Cancelado");
     }
 
