@@ -3,7 +3,7 @@ name: Unity en el celular (prueba)
 on:
   push:
     branches: ["claude/**"]
-    paths: [".github/workflows/unity.yml", "android/pruebas/unity/**", "android/rex-movil/src-tauri/src/unity.rs", "android/rex-movil/src-tauri/src/descargado.rs"]
+    paths: [".github/workflows/unity.yml", "android/pruebas/unity/**", "android/movil/**", "android/rex-movil/src-tauri/src/unity.rs", "android/rex-movil/src-tauri/src/descargado.rs"]
   workflow_dispatch: {}
 concurrency: { group: "unity-${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -45,6 +45,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: rex-x86_64, path: /tmp/j }
       - run: |
+          pip install --break-system-packages websocket-client
           curl -fsSL -o /tmp/j/gn.apk https://github.com/utkarshdalal/GameNative/releases/download/v1.4.2/gamenative-v1.4.2.apk
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm

@@ -1,11 +1,13 @@
 # Lo que comparten las pruebas de Unity. Firmado: CAZU
 foto() { adb exec-out screencap -p > /tmp/c/$1.png; }
-ver() { adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb shell cat /sdcard/u.xml; }
+ver() { adb shell rm -f /sdcard/u.xml; adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb shell cat /sdcard/u.xml; }
 textos() { ver | grep -oP '(text|content-desc)="\K[^"]+' | sort -u | head -40; }
 centro() { tr -c '0-9\n' ' ' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}'; }
-tocar() { local xy k; for k in 1 2 3 4; do xy=$(ver | grep -oP "text=\"[^\"]*$1[^\"]*\"[^>]*bounds=\"\K[^\"]+" | head -1 | centro); [ -n "$xy" ] && break; sleep 3; done
-  [ -n "$xy" ] || { echo "::error::No encuentro «$1»"; textos; MAL=1; return 1; }; adb shell input tap $xy; sleep 3; }
-esperar() { local k; for k in $(seq 1 ${2:-5}); do ver | grep -q "$1" && return 0; sleep 4; done; echo "::error::No salió «$1»"; textos; return 1; }
+web() { python3 android/pruebas/unity/web.py "$@"; }
+donde() { local r; r=$(web "$1"); [ -n "$r" ] && { echo "$r"; return; }; ver | grep -oP "text=\"[^\"]*$1[^\"]*\"[^>]*bounds=\"\K[^\"]+" | head -1 | centro; }
+tocar() { local xy k; for k in 1 2 3 4; do xy=$(donde "$1"); [ -n "$xy" ] && break; sleep 3; done
+  [ -n "$xy" ] || { echo "::error::No encuentro «$1»"; web; textos; MAL=1; return 1; }; sleep 1; adb shell input tap $xy; sleep 3; }
+esperar() { local k; for k in $(seq 1 ${2:-5}); do [ -n "$(donde "$1")" ] && return 0; sleep 4; done; echo "::error::No salió «$1»"; web; textos; return 1; }
 # El emulador no tiene gráfica de verdad y GameNative se cierra al preguntarle el nombre: se le deja escrito el de un Snapdragon 680.
 fingir_grafica() {
   local D=/data/data/$G/files U; U=$(adb shell stat -c %u /data/data/$G | tr -d '\r')
