@@ -63,7 +63,8 @@ fn mirar() -> Option<Vec<bool>> {
         for i in 0.. {
             let Ok(a) = f.EnumAdapters1(i) else { break };
             let d = a.GetDesc1().ok()?;
-            if d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 {
+            // 0x1414 = Microsoft: la gráfica básica de Windows o la de una máquina virtual.
+            if d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 || d.VendorId == 0x1414 {
                 continue;
             }
             let mut disp: Option<ID3D11Device> = None;

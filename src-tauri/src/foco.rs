@@ -18,8 +18,8 @@ pub const LISTA: &[&str] = &[
 /// Lo que REX le hizo a un programa de fondo.
 #[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Default)]
 struct Tocado {
-    /// Además se le bajó la prioridad de memoria (estaba en la normal).
-    memoria: bool,
+    /// Prioridad de memoria que tenía antes de bajársela.
+    memoria: Option<u32>,
     /// Es la ventana de REX (WebView2): no se cuenta en el diario.
     de_rex: bool,
 }
@@ -61,34 +61,58 @@ fn eficiencia(_: u32, _: bool) -> bool {
 }
 
 /// Prioridad de memoria baja: si falta RAM, Windows se la quita primero a estos programas y el
-/// juego conserva la suya. Devuelve true si la cambió: solo baja la normal y solo sube la que
-/// está baja.
+/// juego conserva la suya. Devuelve la que tenía, para dejarla igual después (None = no se tocó).
+fn bajar_memoria(pid: u32) -> Option<u32> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Threading::MEMORY_PRIORITY_LOW;
+        let antes = leer_memoria(pid).filter(|a| *a > MEMORY_PRIORITY_LOW)?;
+        return poner_memoria(pid, MEMORY_PRIORITY_LOW).then_some(antes);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = pid;
+        None
+    }
+}
+
 #[cfg(windows)]
-fn memoria(pid: u32, baja: bool) -> bool {
+fn leer_memoria(pid: u32) -> Option<u32> {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{
-        GetProcessInformation, OpenProcess, ProcessMemoryPriority, SetProcessInformation, MEMORY_PRIORITY_INFORMATION,
-        MEMORY_PRIORITY_LOW, MEMORY_PRIORITY_NORMAL, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_INFORMATION,
+        GetProcessInformation, OpenProcess, ProcessMemoryPriority, MEMORY_PRIORITY_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION,
     };
-    let (de, a) = if baja { (MEMORY_PRIORITY_NORMAL, MEMORY_PRIORITY_LOW) } else { (MEMORY_PRIORITY_LOW, MEMORY_PRIORITY_NORMAL) };
-    let tam = std::mem::size_of::<MEMORY_PRIORITY_INFORMATION>() as u32;
     unsafe {
-        let h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let mut p = MEMORY_PRIORITY_INFORMATION { MemoryPriority: 0 };
+        let ok = GetProcessInformation(h, ProcessMemoryPriority, &mut p as *mut _ as *mut _, std::mem::size_of_val(&p) as u32) != 0;
+        CloseHandle(h);
+        ok.then_some(p.MemoryPriority)
+    }
+}
+
+#[cfg(windows)]
+fn poner_memoria(pid: u32, prioridad: u32) -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, ProcessMemoryPriority, SetProcessInformation, MEMORY_PRIORITY_INFORMATION, PROCESS_SET_INFORMATION,
+    };
+    unsafe {
+        let h = OpenProcess(PROCESS_SET_INFORMATION, 0, pid);
         if h.is_null() {
             return false;
         }
-        let mut p = MEMORY_PRIORITY_INFORMATION { MemoryPriority: 0 };
-        let mut ok = GetProcessInformation(h, ProcessMemoryPriority, &mut p as *mut _ as *mut _, tam) != 0 && p.MemoryPriority == de;
-        if ok {
-            p.MemoryPriority = a;
-            ok = SetProcessInformation(h, ProcessMemoryPriority, &p as *const _ as *const _, tam) != 0;
-        }
+        let p = MEMORY_PRIORITY_INFORMATION { MemoryPriority: prioridad };
+        let ok = SetProcessInformation(h, ProcessMemoryPriority, &p as *const _ as *const _, std::mem::size_of_val(&p) as u32) != 0;
         CloseHandle(h);
         ok
     }
 }
 #[cfg(not(windows))]
-fn memoria(_: u32, _: bool) -> bool {
+fn poner_memoria(_: u32, _: u32) -> bool {
     false
 }
 
@@ -145,7 +169,7 @@ pub fn activar(juego_pid: u32) -> Vec<String> {
         let n = p.name().to_string_lossy().to_lowercase();
         let de_rex = n == "msedgewebview2.exe" && es_de_rex(p);
         if (de_rex || LISTA.contains(&n.as_str())) && eficiencia(pid, true) {
-            est.1.insert(pid, Tocado { memoria: memoria(pid, true), de_rex });
+            est.1.insert(pid, Tocado { memoria: bajar_memoria(pid), de_rex });
             if de_rex {
                 continue;
             }
@@ -180,8 +204,8 @@ fn leer_pendiente(t: &str) -> HashMap<u32, Tocado> {
 }
 
 fn normal(pid: u32, t: Tocado) -> bool {
-    if t.memoria {
-        memoria(pid, false);
+    if let Some(antes) = t.memoria {
+        poner_memoria(pid, antes);
     }
     eficiencia(pid, false)
 }
@@ -221,7 +245,7 @@ mod pruebas {
     #[test]
     fn pendiente_viejo_y_nuevo() {
         assert_eq!(super::leer_pendiente("[4,8]").len(), 2);
-        assert!(super::leer_pendiente(r#"{"4":{"memoria":true,"de_rex":false}}"#)[&4].memoria);
+        assert!(super::leer_pendiente(r#"{"4":{"memoria":5,"de_rex":false}}"#)[&4].memoria == Some(5));
     }
     #[test]
     #[cfg(windows)] // CAZU: usa cmd.exe
@@ -230,9 +254,15 @@ mod pruebas {
         let mut h = std::process::Command::new("cmd").args(["/C", "ping -n 3 127.0.0.1 >NUL"]).spawn().unwrap();
         assert!(super::eficiencia(h.id(), true));
         assert!(super::eficiencia(h.id(), false));
-        assert!(super::memoria(h.id(), true));
-        assert!(!super::memoria(h.id(), true)); // ya estaba baja
-        assert!(super::memoria(h.id(), false));
+        let antes = super::leer_memoria(h.id());
+        println!("prioridad de memoria al nacer: {antes:?}");
+        assert!(antes.is_some(), "no se pudo leer: {}", std::io::Error::last_os_error());
+        assert!(super::poner_memoria(h.id(), 5));
+        assert_eq!(super::bajar_memoria(h.id()), Some(5));
+        assert_eq!(super::leer_memoria(h.id()), Some(2));
+        assert_eq!(super::bajar_memoria(h.id()), None); // ya estaba baja
+        assert!(super::poner_memoria(h.id(), 5));
+        assert_eq!(super::leer_memoria(h.id()), Some(5));
         let _ = h.kill();
     }
 }
