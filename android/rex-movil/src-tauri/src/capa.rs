@@ -97,6 +97,62 @@ pub fn pantalla_girar(ventana: tauri::WebviewWindow, modo: String) -> Result<(),
     }
 }
 
+/// Los WebView viejos dicen 0 en env(safe-area-inset-*) y las barras de Android tapaban la cabecera y las
+/// pestañas. Se mide cuánto tapan de verdad y se deja en --sis-arriba y --sis-abajo (app.css usa el mayor).
+#[tauri::command]
+pub fn barras_medir(ventana: tauri::WebviewWindow) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        ventana.with_webview(|w| w.jni_handle().exec(|env, act, web| {
+            if medir_barras(env, act, web).is_err() { let _ = env.exception_clear(); }
+        })).map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = ventana;
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "android")]
+fn medir_barras(env: &mut jni::JNIEnv, act: &jni::objects::JObject, web: &jni::objects::JObject) -> jni::errors::Result<()> {
+    use jni::objects::{JObject, JValue};
+    let v = env.call_method(act, "getWindow", "()Landroid/view/Window;", &[])?.l()?;
+    let raiz = env.call_method(&v, "getDecorView", "()Landroid/view/View;", &[])?.l()?;
+    let m = env.call_method(&raiz, "getRootWindowInsets", "()Landroid/view/WindowInsets;", &[])?.l()?;
+    if m.is_null() { return Ok(()) }
+    // «Stable»: las barras, sin contar el teclado.
+    let arriba = env.call_method(&m, "getStableInsetTop", "()I", &[])?.i()?;
+    let abajo = env.call_method(&m, "getStableInsetBottom", "()I", &[])?.i()?;
+    let alto = env.call_method(&raiz, "getHeight", "()I", &[])?.i()?;
+    let mio = env.call_method(web, "getHeight", "()I", &[])?.i()?;
+    let sitio = env.new_int_array(2)?;
+    env.call_method(web, "getLocationInWindow", "([I)V", &[JValue::Object(&sitio)])?;
+    let mut xy = [0i32; 2];
+    env.get_int_array_region(&sitio, 0, &mut xy)?;
+    let (t, b) = tapado(arriba, abajo, alto, xy[1], mio);
+    let js = env.new_string(format!("(e=>{{e.setProperty('--sis-arriba',{t}/devicePixelRatio+'px');e.setProperty('--sis-abajo',{b}/devicePixelRatio+'px')}})(document.documentElement.style)"))?;
+    env.call_method(web, "evaluateJavascript", "(Ljava/lang/String;Landroid/webkit/ValueCallback;)V", &[JValue::Object(&js), JValue::Object(&JObject::null())])?;
+    Ok(())
+}
+
+/// Lo que cada barra tapa de la página: nada si Android ya la dejó entre las barras o si el teclado la encogió.
+#[cfg(any(target_os = "android", test))]
+fn tapado(arriba: i32, abajo: i32, alto: i32, y: i32, mio: i32) -> (i32, i32) {
+    ((arriba - y).max(0), (y + mio - (alto - abajo)).clamp(0, abajo.max(0)))
+}
+
+#[cfg(test)]
+mod pruebas_barras {
+    #[test]
+    fn solo_cuenta_lo_que_tapa() {
+        assert_eq!(super::tapado(60, 126, 2160, 0, 2160), (60, 126)); // la página ocupa todo
+        assert_eq!(super::tapado(60, 126, 2160, 60, 1974), (0, 0)); // Android ya la puso entre las barras
+        assert_eq!(super::tapado(60, 126, 2160, 0, 1300), (60, 0)); // teclado abierto
+        assert_eq!(super::tapado(0, 0, 1080, 0, 1080), (0, 0)); // sin barras
+    }
+}
+
 /// Un error de Android, con su causa en palabras y el texto real al final (para que baste una captura).
 pub(crate) fn en_claro(que: &str) -> String {
     let hay = |l: &[&str]| l.iter().any(|x| que.contains(x));
