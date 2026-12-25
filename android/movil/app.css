@@ -340,7 +340,7 @@ dialog.hoja .rxm-sw select { width: auto; max-width: 55%; min-height: 40px; }
 .psTarjeta { text-align: left; width: 100%; cursor: pointer; color: inherit; font: inherit; }
 .psTabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 10px 0; }
 .psTabs .b { padding-inline: 4px; }
-.psMotor { display: grid; grid-template-columns: 1.45fr 1fr; gap: 8px; margin: 10px 0; }
+.psMotor { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 8px; margin: 10px 0; }
 .psMotor[hidden] { display: none; }
 .psMotorB { position: relative; overflow: hidden; display: grid; align-content: center; justify-items: center; gap: 6px; min-height: 132px; padding: 12px 8px; border-radius: 14px; border: 2px solid var(--line); background: var(--panel); color: var(--text); font: inherit; text-align: center; cursor: pointer; }
 .psMotorB:active { transform: scale(.98); }
