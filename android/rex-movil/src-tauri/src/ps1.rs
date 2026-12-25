@@ -222,6 +222,7 @@ mod nativo {
                 if ANativeWindow_setBuffersGeometry(w.v, c.ancho as i32, c.alto as i32, f) != 0 { return }
                 w.geo = (c.ancho, c.alto, f);
             }
+            rex_ps1::nucleo::esperar_hora();
             let mut b: Lienzo = std::mem::zeroed();
             if ANativeWindow_lock(w.v, &mut b, std::ptr::null_mut()) != 0 { return }
             if !b.bits.is_null() && b.formato == f {
@@ -292,6 +293,9 @@ mod nativo {
         let _ = env.set_double_array_region(&r, 0, &[f, h, a as f64]);
         r.into_raw()
     }
+
+    #[no_mangle]
+    pub extern "system" fn Java_com_cazu_rex_movil_Ps1Nativo_hora(_: JNIEnv, _: JClass, ns: jni::sys::jlong) -> jni::sys::jlong { rex_ps1::nucleo::poner_hora(ns) }
 
     #[no_mangle]
     pub extern "system" fn Java_com_cazu_rex_movil_Ps1Nativo_segundo(_: JNIEnv, _: JClass, botones: jint, lx: jint, ly: jint, rx: jint, ry: jint) {

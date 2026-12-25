@@ -63,6 +63,8 @@ object Ps1Nativo {
     @JvmStatic external fun superficie(s: Surface?)
     @JvmStatic external fun av(): DoubleArray
     @JvmStatic external fun cuadro(botones: Int, lx: Int, ly: Int, rx: Int, ry: Int, lleno: Int): ShortArray?
+    /** Cuándo mostrar el cuadro que se va a pedir, en el reloj de System.nanoTime (0 = ya). Devuelve cuánto esperó el anterior. */
+    @JvmStatic external fun hora(ns: Long): Long
     @JvmStatic external fun segundo(botones: Int, lx: Int, ly: Int, rx: Int, ry: Int)
     @JvmStatic external fun orden(que: String, datos: String): String
     @JvmStatic external fun cerrar()
@@ -78,6 +80,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         /** Lugar de paso para «Buscar lo mejor»: nunca los de la persona. */
         const val PRUEBA = 6
         const val L2 = 1 shl 12; const val R2 = 1 shl 13; const val L3 = 1 shl 14; const val R3 = 1 shl 15
+        private const val META = .7        // qué tan lleno se mantiene el sonido
         private const val AUTO = 0       // partida rápida que se guarda sola al salir
         private const val APARTE = 5     // la de antes de «Empezar desde el inicio»
         private const val SACAR = 1; private const val METER = 2
@@ -178,7 +181,10 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     }
 
     override fun surfaceCreated(h: SurfaceHolder) {}
-    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, a: Int) { if (!enPantalla) { Ps1Nativo.superficie(h.surface); enPantalla = true; repintar = 3 } }
+    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, a: Int) { if (!enPantalla) { Ps1Nativo.superficie(h.surface); enPantalla = true; repintar = 3; pedirRefresco(h.surface) } }
+    /** Pantallas de 90 o 120 Hz: se le pide a Android una velocidad donde los cuadros quepan parejos. */
+    private fun pedirRefresco(s: Surface) { if (Build.VERSION.SDK_INT >= 30 && refresco > 0) try { s.setFrameRate(refresco, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE) } catch (_: Exception) {} }
+    @Volatile private var refresco = 0f
     // superficie(null) espera a que termine el cuadro que se esté pintando.
     override fun surfaceDestroyed(h: SurfaceHolder) { enPantalla = false; Ps1Nativo.superficie(null) }
 
@@ -211,12 +217,12 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         abierto = true
         val av = Ps1Nativo.av()
         val fps = av[0]; val hz = av[1].roundToInt()
-        runOnUiThread { aspecto = av[2].toFloat(); encajar(); ofrecerSeguir() }
+        runOnUiThread { aspecto = av[2].toFloat(); refresco = fps.toFloat(); if (enPantalla) pedirRefresco(imagen.holder.surface); encajar(); ofrecerSeguir() }
         val minimo = AudioTrack.getMinBufferSize(hz, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
         val pista = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
             .setAudioFormat(AudioFormat.Builder().setSampleRate(hz).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
-            .setBufferSizeInBytes(maxOf(minimo, (hz / fps * 6).toInt() * 4)).setTransferMode(AudioTrack.MODE_STREAM).build()
+            .setBufferSizeInBytes(maxOf(minimo, (hz / fps * 8).toInt() * 4)).setTransferMode(AudioTrack.MODE_STREAM).build()
         val caben = pista.bufferSizeInFrames
         val cuadroNs = (1e9 / fps).toLong()
         // Android 12+: se le dice cuánto tarda cada cuadro para que suba la velocidad del procesador a tiempo.
@@ -226,7 +232,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         pista.play(); runOnUiThread { pedirSonido() }
         val cadaCuanto = fps * if (consola == "ps1") 180 else 300; var autoEn = 0
         var desde = System.nanoTime(); var nDesde = 0; var muestras = 0; var lentos = 0; var peor = 0
-        var escritos = 0L; var n = 0; var siguiente = System.nanoTime(); var guardadoEn = 0; var revisiones = 0
+        var escritos = 0L; var n = 0; var siguiente = System.nanoTime(); var medio = cuadroNs.toDouble(); var callados = 0; var guardadoEn = 0; var revisiones = 0
         while (vivo) {
             while (true) { val t = cola.poll() ?: break; t() }
             // De vuelta de otra app la pantalla está en negro: unos cuadros para que se vea dónde iba.
@@ -235,14 +241,25 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             if (pista.playState != AudioTrack.PLAYSTATE_PLAYING) pista.play()
             val en = escritos - (pista.playbackHeadPosition.toLong() and 0xFFFFFFFFL)
             val toques = tacto; val rapido = rapido || toques and RAPIDO != 0
-            val lleno = if (rapido) 100 else (en.coerceIn(0, caben.toLong()) * 100 / caben).toInt()
+            val lleno = if (rapido) 100 else (en.coerceIn(0, caben.toLong()) * 100 / (caben * META)).toInt().coerceAtMost(100)
+            // La imagen va con el reloj, corregido por cuánto sonido queda: Android lo saca a empujones de 20 ms.
+            // Tras un tirón se recuperan hasta 4 cuadros sin esperar; si no, el sonido se corta.
+            siguiente = maxOf(siguiente + (medio * (1 + ((en.toDouble() / caben - META) * .1).coerceIn(-.05, .05))).toLong(), System.nanoTime() - (medio * 4).toLong())
+            Ps1Nativo.hora(if (rapido) 0 else siguiente)
             val t0 = System.nanoTime()
             val s = Ps1Nativo.cuadro((if (n / 3 % 2 == 0) toques else toques and repite.inv()) and 0xFFFF or fisico or cruzMando or (if (rapido) RAPIDO else 0), palos[0], palos[1], palos[2], palos[3], lleno) ?: ShortArray(0)
-            if (Build.VERSION.SDK_INT >= 31) pista2?.reportActualWorkDuration(maxOf(1, System.nanoTime() - t0))
-            // El sonido marca el paso: escribir espera a que haya lugar. Sin sonido, marca el reloj.
+            val dormido = Ps1Nativo.hora(0)
+            if (Build.VERSION.SDK_INT >= 31) pista2?.reportActualWorkDuration(maxOf(1, System.nanoTime() - t0 - dormido))
             if (rapido) siguiente = System.nanoTime()
-            else if (s.isNotEmpty()) { pista.write(s, 0, s.size); escritos += s.size / 2; siguiente = System.nanoTime() }
-            else { siguiente += cuadroNs; val falta = siguiente - System.nanoTime(); if (falta > 0) Thread.sleep(falta / 1_000_000, (falta % 1_000_000).toInt()) }
+            else {
+                // Un cuadro repetido no se muestra, pero dura lo mismo.
+                val falta = siguiente - System.nanoTime(); if (falta > 0) java.util.concurrent.locks.LockSupport.parkNanos(minOf(falta, 100_000_000))
+                // Cuánto juego trae cada cuadro lo dice su sonido: hay juegos de 30, 50 y 60.
+                if (s.isEmpty()) { if (++callados > 8) medio = cuadroNs.toDouble() }
+                else {
+                    medio = (medio + (s.size / 2 * 1e9 / hz / (callados + 1) - medio) * .05).coerceIn(5e6, 1e8); callados = 0
+                    pista.write(s, 0, s.size); escritos += s.size / 2 }
+            }
             // La tarjeta de memoria se revisa cada 3 segundos: si el juego guardó, queda en el teléfono.
             muestras += s.size / 2
             if (rapido) { muestras = 0; lentos = 0; velocidad = 0; desde = t0; nDesde = n }
@@ -280,7 +297,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     /* «REX se ajusta solo»: si el juego va lento, baja un solo ajuste, lo dice y se puede deshacer. Nunca sube solo. */
     private val PASOS get() = when (consola) {
         "psp" -> listOf("internal_resolution" to listOf("1920x1088", "1440x816", "960x544", "480x272"), "texture_scaling_level" to listOf("3x", "2x", "disabled"),
-            "auto_frameskip" to listOf("disabled", "enabled"), "frameskip" to listOf("disabled", "1", "2"), "lower_resolution_for_effects" to listOf("disabled", "Safe", "Balanced"), "depth_raster" to listOf("auto", "off"),
+            "auto_frameskip" to listOf("disabled", "enabled"), "frameskip" to listOf("disabled", "1", "2"), "lower_resolution_for_effects" to listOf("disabled", "Safe", "Balanced"), "depth_raster" to listOf("auto", "low", "off"),
             "locked_cpu_speed" to listOf("disabled", "222MHz"))
         "ps2" -> listOf("res_multi" to listOf("4x", "2x", "1x"))
         else -> listOf("neon_enhancement_enable" to listOf("enabled", "disabled"), "gpu_thread_rendering" to listOf("auto", "enabled"), "frameskip_type" to listOf("disabled", "auto", "auto_threshold"))

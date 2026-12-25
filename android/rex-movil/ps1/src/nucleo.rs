@@ -258,6 +258,26 @@ macro_rules! f { ($l:expr, $n:literal, $t:ty) => {
     *$l.get::<$t>(concat!($n, "\0").as_bytes()).map_err(|e| format!("El núcleo no sirve ({}): {e}", $n))?
 }}
 
+/// Cuándo mostrar la imagen que se está haciendo (reloj monótono, en ns; 0 = ya).
+static HORA: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+static DORMIDO: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+/// Devuelve cuánto se esperó desde la vez anterior.
+pub fn poner_hora(ns: i64) -> i64 { HORA.store(ns, std::sync::atomic::Ordering::Relaxed); DORMIDO.swap(0, std::sync::atomic::Ordering::Relaxed) }
+/// Se llama justo antes de mostrar: Android saca el sonido en bloques de 20 ms, y si la imagen lo sigue, salen
+/// dos cuadros en el mismo refresco y uno no se ve.
+pub fn esperar_hora() {
+    let h = HORA.swap(0, std::sync::atomic::Ordering::Relaxed);
+    if h == 0 { return }
+    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut t); }
+    let falta = h - (t.tv_sec as i64 * 1_000_000_000 + t.tv_nsec as i64);
+    if falta > 0 {
+        let falta = falta.min(100_000_000);
+        std::thread::sleep(std::time::Duration::from_nanos(falta as u64));
+        DORMIDO.fetch_add(falta, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 impl Partida {
     pub fn abrir(p: Pedido, lista: Vec<(String, File)>) -> Result<Self, String> {
         let dir = |s: &str| { let d = p.datos.join(s); let _ = std::fs::create_dir_all(&d); d };
@@ -402,7 +422,8 @@ impl Partida {
         if !s.is_empty() && !self.sono.replace(true) { apuntar("el juego arrancó") }
         let v = self.vueltas.get() + 1;
         self.vueltas.set(v);
-        if matches!(v, 120 | 600 | 1800) {
+        // Leer la imagen frena a la gráfica: solo en las pruebas.
+        if cfg!(debug_assertions) && matches!(v, 120 | 600 | 1800) {
             let luz = self.foto().map(|(w, h, b)| format!("{w}x{h}, luz {}", b.iter().map(|x| *x as u64).sum::<u64>() / b.len().max(1) as u64));
             let error = con_grafica(|g| g.error()).unwrap_or(0);
             apuntar(&format!("vuelta {v}: arrancó {}, pintados {}, {luz:?}, error de la gráfica {error:x}", self.arranco(), self.pintados()));
@@ -491,7 +512,11 @@ impl Partida {
     pub fn guardar_aparte(&self, n: u32) -> Result<(), String> {
         let antes = self.acabar();
         let (r, b) = (self.ruta_rapida(n), self.momento()?);
-        self.escribe.set(Some(std::thread::spawn(move || partidas::escribir_con_copia(&r, &partidas::apretar(&b)))));
+        self.escribe.set(Some(std::thread::spawn(move || {
+            // Hereda la prioridad del juego y le quitaría procesador.
+            unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 10); }
+            partidas::escribir_con_copia(&r, &partidas::apretar(&b))
+        })));
         antes
     }
     fn momento(&self) -> Result<Vec<u8>, String> {

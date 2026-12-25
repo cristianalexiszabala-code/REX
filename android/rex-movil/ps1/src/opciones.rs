@@ -67,7 +67,7 @@ pub const PSP: &[Opcion] = &[
     Opcion { id: "lower_resolution_for_effects", nombre: "Efectos más livianos", explica: "Dibuja los brillos y el humo con menos detalle.", ayuda: "algo",
         valores: &[v("disabled", "Apagado"), v("Safe", "Un poco"), v("Balanced", "Medio"), v("Aggressive", "Mucho")], ahorro: "Balanced", equilibrado: "disabled", bonito: "disabled" },
     Opcion { id: "depth_raster", nombre: "Destellos tapados por objetos", explica: "Calcula si algo tapa el sol y las luces. Sin esto va más rápido, pero algún destello se ve a través de las paredes.", ayuda: "algo",
-        valores: &[v("off", "No"), v("auto", "Automático")], ahorro: "off", equilibrado: "auto", bonito: "auto" },
+        valores: &[v("off", "No"), v("low", "Rápido"), v("auto", "Completo")], ahorro: "off", equilibrado: "low", bonito: "auto" },
     Opcion { id: "cache_iso", nombre: "Cargar el juego entero en la memoria", explica: "Quita tirones de lectura, pero tarda más en abrir y usa mucha memoria. Se nota al abrir el juego otra vez.", ayuda: "poco",
         valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
     Opcion { id: "frame_duplication", nombre: "Repetir cuadros", explica: "Ayuda a que los juegos de 30 cuadros se vean parejos, pero cansa más al celular.", ayuda: "poco",

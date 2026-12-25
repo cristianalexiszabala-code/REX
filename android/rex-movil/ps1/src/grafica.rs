@@ -69,7 +69,7 @@ macro_rules! gl { ($n:literal ( $($t:ty),* ) $(-> $r:ty)?; $($a:expr),*) => {{
 }}}
 
 const NADA: P = std::ptr::null_mut();
-pub struct Grafica { dpy: P, cfg: P, ctx: P, fuera: P, ventana: P, nativa: usize, color: c_uint, fondo: c_uint, w: c_int, h: c_int, pub perdida: bool }
+pub struct Grafica { dpy: P, cfg: P, ctx: P, fuera: P, ventana: P, nativa: usize, color: c_uint, fondo: c_uint, w: c_int, h: c_int, geo: (u32, u32), pub perdida: bool }
 unsafe impl Send for Grafica {}
 
 impl Grafica {
@@ -96,7 +96,7 @@ impl Grafica {
             if ctx.is_null() { return Err("La gráfica de este celular no tiene OpenGL ES 3".into()) }
             let chico = [0x3057, 16, 0x3056, 16, 0x3038];
             let fuera = egl!("eglCreatePbufferSurface" (P, P, *const c_int) -> P; dpy, cfg, chico.as_ptr());
-            let mut yo = Grafica { dpy, cfg, ctx, fuera, ventana: NADA, nativa: 0, color: 0, fondo: 0, w: 0, h: 0, perdida: false };
+            let mut yo = Grafica { dpy, cfg, ctx, fuera, ventana: NADA, nativa: 0, color: 0, fondo: 0, w: 0, h: 0, geo: (0, 0), perdida: false };
             yo.actual(fuera)?;
             yo.revisar_ventana()?;
             let mut f = 0;
@@ -146,6 +146,7 @@ impl Grafica {
             self.soltar_ventana()?;
             if v == 0 { return Ok(()) }
             self.nativa = v;
+            self.geo = (0, 0);
             let s = egl!("eglCreateWindowSurface" (P, P, P, *const c_int) -> P; self.dpy, self.cfg, v as P, std::ptr::null());
             if s.is_null() { crate::nucleo::apuntar("la gráfica no aceptó la ventana"); return self.soltar_ventana() }
             self.ventana = s;
@@ -165,6 +166,13 @@ impl Grafica {
     pub fn mostrar(&mut self, w: u32, h: u32) -> R<()> {
         if self.ventana.is_null() { return Ok(()) }
         unsafe {
+            // La ventana, del tamaño del juego: Android la estira gratis. Más grande que la pantalla no vale la pena.
+            if self.geo != (w, h) {
+                self.geo = (w, h);
+                let mut f = 0;
+                egl!("eglGetConfigAttrib" (P, P, c_int, *mut c_int) -> c_uint; self.dpy, self.cfg, 0x302E, &mut f);
+                medir_nativa(self.nativa, w, h, f);
+            }
             let (mut a, mut b) = (0, 0);
             egl!("eglQuerySurface" (P, P, c_int, *mut c_int) -> c_uint; self.dpy, self.ventana, 0x3057, &mut a);
             egl!("eglQuerySurface" (P, P, c_int, *mut c_int) -> c_uint; self.dpy, self.ventana, 0x3056, &mut b);
@@ -172,6 +180,9 @@ impl Grafica {
             gl!("glBindFramebuffer" (c_uint, c_uint); 0x8CA8, FBO.load(SeqCst));
             gl!("glBindFramebuffer" (c_uint, c_uint); 0x8CA9, 0);
             gl!("glBlitFramebuffer" (c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_uint, c_uint); 0, 0, w as c_int, h as c_int, 0, 0, a, b, 0x4000, 0x2601);
+            // La profundidad ya no hace falta: así la gráfica no la escribe en la memoria.
+            if CELULAR { gl!("glInvalidateFramebuffer" (c_uint, c_int, *const c_uint); 0x8CA8, 1, &0x821A) }
+            crate::nucleo::esperar_hora();
             // 0x300E: el celular le quitó la gráfica a REX. No se puede seguir dibujando.
             if egl!("eglSwapBuffers" (P, P) -> c_uint; self.dpy, self.ventana) == 0 && egl!("eglGetError" () -> c_uint;) == 0x300E { self.perdida = true }
             gl!("glBindFramebuffer" (c_uint, c_uint); 0x8D40, FBO.load(SeqCst));
@@ -223,3 +234,20 @@ fn soltar_nativa(v: usize) {
 }
 #[cfg(not(target_os = "android"))]
 fn soltar_nativa(_: usize) {}
+#[cfg(target_os = "android")]
+fn medir_nativa(v: usize, w: u32, h: u32, f: c_int) {
+    #[link(name = "android")]
+    extern "C" {
+        fn ANativeWindow_getWidth(v: *mut c_void) -> i32;
+        fn ANativeWindow_setBuffersGeometry(v: *mut c_void, w: i32, h: i32, f: i32) -> i32;
+    }
+    if v == 0 { return }
+    unsafe {
+        // Con 0×0 vuelve al tamaño de la pantalla.
+        ANativeWindow_setBuffersGeometry(v as P, 0, 0, f);
+        let cabe = w as i32 <= ANativeWindow_getWidth(v as P);
+        if cabe { ANativeWindow_setBuffersGeometry(v as P, w as i32, h as i32, f); }
+    }
+}
+#[cfg(not(target_os = "android"))]
+fn medir_nativa(_: usize, _: u32, _: u32, _: c_int) {}
