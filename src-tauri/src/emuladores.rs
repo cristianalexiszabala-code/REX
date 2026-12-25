@@ -148,6 +148,12 @@ fn programa(dir: &Path, e: &Externo) -> Option<PathBuf> {
     None
 }
 
+/// Dónde está el programa de un emulador ya instalado (o ubicado por la persona).
+pub(crate) fn carpeta_programa(app: &AppHandle, id: &str) -> Option<PathBuf> {
+    let e = EXTERNOS.iter().find(|e| e.id == id)?;
+    programa(&carpeta(&base(app).ok()?, e), e)?.parent().map(Path::to_path_buf)
+}
+
 /// Elige el archivo de la versión: tiene todas las palabras pedidas, termina en la extensión
 /// pedida (la última) y no es de símbolos/depuración ni una huella .sha256.
 pub fn elegir<'a>(nombres: &'a [String], pide: &[&str]) -> Option<&'a String> {

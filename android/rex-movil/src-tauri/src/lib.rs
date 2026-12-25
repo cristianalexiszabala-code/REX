@@ -15,6 +15,9 @@ pub mod easyrpg;
 pub mod enlace;
 #[path = "../../../../src-tauri/src/intercambio.rs"]
 pub mod intercambio;
+#[path = "../../../../src-tauri/src/intercambio_psp.rs"]
+pub mod intercambio_psp;
+mod psp_pc;
 pub mod juegos;
 mod actualizar;
 mod red;
@@ -110,6 +113,10 @@ pub fn run() {
             ps1::ps1_bajar,
             ps1::ps1_jugar,
             ps1::ps1_caida,
+            ps1::amigos_ip,
+            ps1::amigos_buscar,
+            psp_pc::psp_pc_comparar,
+            psp_pc::psp_pc_pasar,
             ps1::ps3_puede,
             vivo::vivo_abrir,
             vivo::vivo_cerrar,

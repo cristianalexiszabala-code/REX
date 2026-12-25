@@ -675,6 +675,7 @@
         <ul class="psAvisos" hidden></ul>
         ${va ? `<p class="psNivel ${va[1]}">${va[0]}</p>` : ""}
         <button class="b primario ancho psJugar" data-a="jugar">▶ Jugar</button>
+        ${c === "psp" ? '<button class="b ancho" data-a="amigos">👥 Jugar con amigos</button>' : ""}
         ${nuevo ? `<p class="ayuda">${nuevo}</p>` : ""}
         ${primeroAparte ? '<p class="ayuda">Si va mal, en «Más opciones» puedes abrirlo con ARMSX2.</p>' : ""}
         ${hayRex ? `<div class="psCalidad">${[["rex", esc(NUESTRO)], ["ppsspp", "PPSSPP"]].map(([k, t]) => `<button class="b${motorDe(p) === (k === "rex" ? k : null) ? " primario" : ""}" data-m="${k}" aria-pressed="${motorDe(p) === (k === "rex" ? k : null)}"><b>${t}</b></button>`).join("")}</div>
@@ -700,6 +701,7 @@
           : c === "ps2" ? '<p class="ayuda"><button class="psEnlace" data-a="carpeta">Elegir la carpeta de ARMSX2</button> para que REX le ponga tus ajustes.</p>' : ""}` : ""}
         ${["ps1", "psp", "ps2"].includes(c) ? '<button class="b ancho" data-a="partida">💾 Cambiar mi partida</button>' : ""}
         ${c === "psp" ? '<button class="b ancho" data-a="traer">⬇ Traer mis partidas de PPSSPP</button>' : ""}
+        ${c === "psp" ? '<button class="b ancho" data-a="pc">💻 Pasar mis partidas al PC o traerlas</button>' : ""}
         ${c === "psp" && /\.iso$/i.test(j.nombre) ? `<button class="b ancho" data-a="cso">🗜 Hacer más liviano · ocupa ${mb(j.bytes)}</button>` : ""}
         ${j.consola ? "" : '<button class="b ancho" data-a="consola">¿Otra consola?</button>'}
         <small>Este juego</small>
@@ -728,7 +730,8 @@
       // Solo si cambió desde la última vez: lo que se elija después en la ficha manda.
       if (!r || visto[c + id] === ahora) return;
       guardar("delJuego", { ...visto, [c + id]: ahora });
-      const aj = r.ajustes && Object.keys(r.ajustes).length ? r.ajustes : null;
+      const aj = r.ajustes && Object.keys(r.ajustes).length ? { ...r.ajustes } : null;
+      if (aj) { delete aj.rex_amigos; delete aj.rex_mac; }
       poner(aj ? { c: "gusto", base: CALIDADES.some(x => x[0] === r.calidad && x[0] !== "gusto") ? r.calidad : p.base, aj } : { c: r.calidad || p.c, base: r.calidad || p.base, aj: {} });
       dibujar();
     };
@@ -763,6 +766,8 @@
       if (a === "lista") { lista = !lista; dibujar(); }
       if (a === "recomendado") { const r = recomendada(c); poner({ c: r, base: r, aj: {} }); dibujar(); }
       if (a === "cso") { d.close(); alivianar(j); }
+      if (a === "amigos") { d.close(); conAmigos(j, c, ops, p); }
+      if (a === "pc") { d.close(); partidasPC(j); }
       if (a === "carpeta") { await elegir(c); if (d.open) dibujar(); }
       if (a === "deshacer") {
         try { aviso((await inv("play_deshacer", ajusteArgs(j, c))) ? "Listo: quedó como estaba" : "REX no había cambiado nada"); }
@@ -841,6 +846,105 @@
       olvidar(j);
       guardar("ultimo", r.uri);
       aviso(`Liberaste ${mb(j.bytes - r.bytes)}`);
+    });
+  }
+
+  /* ---------------- jugar con amigos (PSP, mismo wifi) ---------------- */
+  /** La tarjeta de red de la PSP: distinta en cada celular y siempre la misma en este. */
+  function miMac() {
+    let m = leer("rexmac", "");
+    if (!/^02[0-9a-f]{10}$/.test(m)) {
+      m = "02" + Array.from(crypto.getRandomValues(new Uint8Array(5)), x => x.toString(16).padStart(2, "0")).join("");
+      guardar("rexmac", m);
+    }
+    return m;
+  }
+  function conAmigos(j, c, ops, p) {
+    const con = motorDe(p) ? NUESTRO || "el de REX" : "PPSSPP";
+    hoja(`<h2>👥 Jugar con amigos</h2><p class="ayuda">Los dos necesitan el mismo juego y el mismo wifi (o la zona wifi de uno). Dentro del juego entren a multijugador / Ad Hoc.</p>
+      <p class="ayuda">Mejor si los dos usan el mismo motor. Tú usas ${esc(con)}.</p>
+      <button class="b primario ancho" data-a="invitar">📣 Invitar</button><button class="b ancho" data-a="unirme">🔎 Unirme</button>`, async a => {
+      if (a === "unirme") return unirme(j, c, ops, p);
+      if (a !== "invitar") return;
+      const ip = await inv("amigos_ip").catch(() => null);
+      if (!ip) return aviso("Conéctate al wifi, o enciende la zona wifi de tu celular, y vuelve a tocar «Invitar».", true);
+      hoja(`<h2>📣 Vas a invitar</h2><p class="ayuda">Abre el juego y dile a tu amigo que toque «Unirme». Si no te encuentra, que escriba esta dirección: <b data-no-traducir>${esc(ip)}</b></p>
+        <button class="b primario ancho" data-a="si">▶ Abrir el juego</button>`, x => { if (x === "si") jugar(j, c, ops, p, { rex_amigos: "anfitrion:" + ip, rex_mac: miMac() }); });
+    });
+  }
+  function unirme(j, c, ops, p) {
+    const d = document.createElement("dialog");
+    d.className = "hoja psHoja";
+    document.body.appendChild(d);
+    let hallados = null, mal = "", mano = "";
+    const entrar = ip => { d.close(); jugar(j, c, ops, p, { rex_amigos: ip, rex_mac: miMac() }); };
+    const dibujar = () => {
+      d.innerHTML = `<div class="tarjeta"><h2>🔎 Unirme</h2>
+        ${hallados === null ? '<p class="ayuda">Buscando en tu wifi…</p>'
+          : hallados.map((h, i) => `<button class="b primario ancho" data-h="${i}"><span data-no-traducir>${esc(h.juego || "Juego")}</span> · celular de tu amigo</button>`).join("")
+            || `<p class="ayuda">${mal ? esc(mal) : "No encontré a nadie. Revisa que tu amigo tocó «Invitar» y tiene el juego abierto, y que los dos están en el mismo wifi."}</p>`}
+        ${hallados === null ? "" : '<button class="b ancho" data-a="otra">🔄 Buscar otra vez</button>'}
+        <label class="ayuda">O escribe la dirección de tu amigo<input class="psNombre" inputmode="decimal" maxlength="15" placeholder="192.168.1.20" value="${esc(mano)}"></label>
+        <button class="b ancho" data-a="mano">Entrar con esa dirección</button><button class="b ancho" data-a="cerrar">Cerrar</button></div>`;
+    };
+    const buscarAmigos = async () => {
+      hallados = null; mal = ""; dibujar();
+      try { hallados = await inv("amigos_buscar"); } catch (e) { hallados = []; mal = String(e); }
+      if (d.open) dibujar();
+    };
+    d.oninput = e => (mano = e.target.value.trim());
+    d.onclose = () => d.remove();
+    d.onclick = e => {
+      if (e.target === d) return d.close();
+      const h = e.target.closest("[data-h]");
+      if (h) return entrar(hallados[+h.dataset.h].ip);
+      const a = e.target.closest("[data-a]")?.dataset.a;
+      if (a === "cerrar") d.close();
+      if (a === "otra") buscarAmigos();
+      if (a === "mano") {
+        const n = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(mano);
+        if (!n || n.slice(1).some(x => +x > 255)) return aviso("Esa dirección no está bien. Se ve así: 192.168.1.20", true);
+        entrar(mano);
+      }
+    };
+    d.showModal();
+    buscarAmigos();
+  }
+
+  /* ---------------- partidas de PSP con el PC ---------------- */
+  const HACIA = { igual: "✓ iguales", traer: "⬇ nueva en el PC", llevar: "⬆ nueva en el teléfono", choque: "⚠ cambió en los dos" };
+  const cuando = s => (s ? new Date(s * 1000).toLocaleString("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "no está");
+  async function partidasPC(j) {
+    const serie = (j.serie || "").replace(/-/g, "");
+    if (!serie) return aviso("Este juego no trae su número de serie: REX no sabe cuáles son sus partidas.", true);
+    const p = R.pc();
+    // Sin PC emparejado: lo explica y lleva a la pantalla de emparejar.
+    if (!p?.llave) return window.REX_ENLACE?.hayPC();
+    const pc = { base: p.base, llave: p.llave };
+    aviso("Comparando las partidas…");
+    let r;
+    try { r = await inv("psp_pc_comparar", { pc, serie }); } catch (e) { return aviso(String(e), true); }
+    const pendientes = r.filas.filter(f => f.estado !== "igual");
+    const resumen = !r.filas.length ? "Aún no hay partidas de este juego en ninguno de los dos." : pendientes.length ? "" : "Ya están iguales en los dos.";
+    hoja(`<h2>💻 Partidas con el PC</h2>${r.abierto ? '<p class="ayuda"><b>PPSSPP está abierto en el PC.</b> Ciérralo antes de llevarle partidas.</p>' : ""}
+      ${resumen ? `<p class="ayuda">${resumen}</p>` : ""}
+      <div class="lista filas">${r.filas.map(f => `<div class="fila-p ${f.estado}"><b data-no-traducir>${esc(f.titulo)}</b><small>${HACIA[f.estado]}</small><small>📱 ${cuando(f.cel)} · 💻 ${cuando(f.pc)}</small></div>`).join("")}</div>
+      ${pendientes.length ? '<button class="b primario ancho" data-a="todo">🔄 Poner al día</button>' : ""}`, async a => {
+      if (a !== "todo") return;
+      let pasadas = 0;
+      try {
+        for (const f of pendientes) {
+          let sentido = f.estado;
+          if (sentido === "choque") {
+            sentido = await preguntar(`<h2>Las dos cambiaron</h2><p class="ayuda"><b data-no-traducir>${esc(f.titulo)}</b></p><p class="ayuda">📱 ${cuando(f.cel)} · 💻 ${cuando(f.pc)}</p>
+              <p class="ayuda">¿Con cuál te quedas? De la otra queda una copia.</p><button class="b primario ancho" data-a="llevar">📱 La del teléfono</button><button class="b ancho" data-a="traer">💻 La del PC</button>`);
+            if (sentido !== "llevar" && sentido !== "traer") continue;
+          }
+          await inv("psp_pc_pasar", { pc, serie, carpeta: f.carpeta, sentido });
+          pasadas++;
+        }
+      } catch (e) { return aviso(String(e), true); }
+      aviso(pasadas ? `Listo: ${pasadas === 1 ? "1 partida al día" : pasadas + " partidas al día"}` : "No pasé ninguna partida");
     });
   }
 
@@ -1172,11 +1276,11 @@
     await abrir(j, c, ESTADO[c] ? {} : v);
   }
 
-  async function jugar(j, c, ops, p) {
+  async function jugar(j, c, ops, p, mas) {
     guardar("ultimo", j.uri); pintar();
     try {
       if (!(await despejar())) return;
-      if (dentro(c)) await jugarDentro(j, c, ops, p);
+      if (dentro(c)) await jugarDentro(j, c, ops, p, mas);
       else await fuera(j, c, ops, valores(ops, p));
     } catch (e) { aviso(String(e), true); }
   }
