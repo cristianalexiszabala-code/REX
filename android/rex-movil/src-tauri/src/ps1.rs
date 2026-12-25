@@ -14,8 +14,13 @@ const MOTORES: &[Motor] = &[
     // Play! trae su propio arranque: no pide la BIOS de la consola.
     Motor { consola: "ps2", archivo: "play_libretro_android.so", sistema: "", seña: "", nombre: "PlayStation 2" },
 ];
-fn motor(consola: &Option<String>) -> Result<&'static Motor, String> {
+/// El «PSP de REX»: PPSSPP compilado por nosotros. Comparte carpeta, partidas, ajustes y trucos con el de siempre.
+const PSP_REX: Motor = Motor { consola: "psp", archivo: "rexpsp_libretro_android.so", sistema: "PPSSPP", seña: "bios/PPSSPP/compat.ini", nombre: "PSP de REX" };
+fn es_rex(m: &Motor) -> bool { m.archivo == PSP_REX.archivo }
+/// `cual`: «rex» o nada (el de siempre). Solo cuenta en PSP.
+fn motor(consola: &Option<String>, cual: &Option<String>) -> Result<&'static Motor, String> {
     let c = consola.as_deref().unwrap_or("ps1");
+    if c == "psp" && cual.as_deref() == Some("rex") { return Ok(&PSP_REX) }
     MOTORES.iter().find(|m| m.consola == c).ok_or_else(|| "Esa consola no se juega dentro de REX".into())
 }
 
@@ -25,14 +30,19 @@ fn carpeta(app: &AppHandle, m: &Motor) -> Result<PathBuf, String> {
 fn abi() -> Option<&'static str> {
     match std::env::consts::ARCH { "aarch64" => Some("arm64-v8a"), "arm" => Some("armeabi-v7a"), "x86_64" => Some("x86_64"), _ => None }
 }
-/// PS2 necesita un celular de 64 bits.
-fn puede(m: &Motor) -> bool { abi().is_some_and(|a| m.consola != "ps2" || a != "armeabi-v7a") }
+/// PS2 y el PSP de REX necesitan un celular de 64 bits.
+fn puede_en(m: &Motor, abi: &str) -> bool { abi != "armeabi-v7a" || (m.consola != "ps2" && !es_rex(m)) }
+fn puede(m: &Motor) -> bool { abi().is_some_and(|a| puede_en(m, a)) }
+fn direccion(m: &Motor, abi: &str) -> String {
+    if es_rex(m) { return format!("https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rexpsp-{abi}.zip") }
+    format!("https://buildbot.libretro.com/nightly/android/latest/{abi}/{}.zip", m.archivo)
+}
 fn listo(dir: &Path, m: &Motor) -> bool { dir.join(m.archivo).is_file() && (m.seña.is_empty() || dir.join(m.seña).is_file()) }
 
-/// `consola`: «ps1» (si no se dice), «psp» o «ps2».
+/// `consola`: «ps1» (si no se dice), «psp» o «ps2». `motor`: «rex» para el PSP de REX.
 #[tauri::command]
-pub fn ps1_estado(app: AppHandle, consola: Option<String>) -> Result<Value, String> {
-    let m = motor(&consola)?;
+pub fn ps1_estado(app: AppHandle, consola: Option<String>, motor: Option<String>) -> Result<Value, String> {
+    let m = self::motor(&consola, &motor)?;
     Ok(json!({ "listo": listo(&carpeta(&app, m)?, m), "sirve": cfg!(target_os = "android") && puede(m) }))
 }
 
@@ -45,7 +55,7 @@ pub fn ps1_opciones(consola: Option<String>) -> Value {
 /// Lo último que la persona cambió con ese juego abierto: `{calidad, ajustes}`, o null.
 #[tauri::command]
 pub fn ps1_ajustes(app: AppHandle, consola: Option<String>, id: String) -> Result<Value, String> {
-    let f = carpeta(&app, motor(&consola)?)?.join("ajustes").join(format!("{}.json", rex_ps1::partidas::limpio(&id)));
+    let f = carpeta(&app, motor(&consola, &None)?)?.join("ajustes").join(format!("{}.json", rex_ps1::partidas::limpio(&id)));
     Ok(std::fs::read(f).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null))
 }
 
@@ -83,17 +93,17 @@ pub fn ps3_puede() -> bool {
 /// Baja el motor de libretro: PCSX-ReARMed (1 MB) o PPSSPP (8 MB y 10 MB de letras y ajustes por juego).
 /// Avisa por «ps1-baja» con el porcentaje.
 #[tauri::command]
-pub async fn ps1_bajar(app: AppHandle, consola: Option<String>) -> Result<(), String> {
-    let m = motor(&consola)?;
+pub async fn ps1_bajar(app: AppHandle, consola: Option<String>, motor: Option<String>) -> Result<(), String> {
+    let m = self::motor(&consola, &motor)?;
     let abi = abi().filter(|_| puede(m)).ok_or_else(|| format!("Este teléfono no puede con el emulador de {}", m.nombre))?;
     let dir = carpeta(&app, m)?;
     let partes = if m.sistema.is_empty() { 1 } else { 2 };
     if !dir.join(m.archivo).is_file() {
-        let zip = traer(&app, m, &format!("https://buildbot.libretro.com/nightly/android/latest/{abi}/{}.zip", m.archivo), 0, partes).await?;
+        let zip = traer(&app, m, &direccion(m, abi), 0, partes).await?;
         let a = dir.join(m.archivo);
         en_hilo(move || {
             let mut so = nucleo_del_zip(&zip, m)?;
-            if m.consola == "psp" { rex_ps1::nucleo::preparar_psp(&mut so); }
+            if m.consola == "psp" && !es_rex(m) { rex_ps1::nucleo::preparar_psp(&mut so); }
             rex_ps1::partidas::escribir(&a, &so)
         }).await?;
     }
@@ -115,7 +125,7 @@ async fn traer(app: &AppHandle, m: &Motor, url: &str, parte: u64, partes: u64) -
         b.extend_from_slice(&c);
         if b.len() > 64 << 20 { return Err("La descarga es demasiado grande; no la uso".into()) }
         let pct = (parte * 100 + (b.len() as u64 * 100 / total).min(100)) / partes;
-        if pct != antes { antes = pct; let _ = app.emit("ps1-baja", json!({ "consola": m.consola, "pct": pct })); }
+        if pct != antes { antes = pct; let _ = app.emit("ps1-baja", json!({ "consola": m.consola, "motor": es_rex(m).then_some("rex"), "pct": pct })); }
     }
     Ok(b)
 }
@@ -172,8 +182,8 @@ fn crc(uri: &str, nombre: &str) -> Option<u32> {
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub fn ps1_jugar(app: AppHandle, archivos: Vec<Archivo>, principal: String, titulo: String, id: String, calidad: String,
-    ajustes: Option<std::collections::HashMap<String, String>>, serie: Option<String>, consola: Option<String>) -> Result<(), String> {
-    let m = motor(&consola)?;
+    ajustes: Option<std::collections::HashMap<String, String>>, serie: Option<String>, consola: Option<String>, motor: Option<String>) -> Result<(), String> {
+    let m = self::motor(&consola, &motor)?;
     let dir = carpeta(&app, m)?;
     let nucleo = dir.join(m.archivo);
     if !listo(&dir, m) { return Err(format!("Falta bajar el emulador de {}", m.nombre)) }
@@ -186,6 +196,7 @@ pub fn ps1_jugar(app: AppHandle, archivos: Vec<Archivo>, principal: String, titu
     }
     let mut p = pedido(&nucleo, &dir, archivos, principal, titulo, id, calidad, ajustes.unwrap_or_default());
     p["consola"] = json!(m.consola);
+    marcar_motor(&mut p, m);
     let mut serie = serie.unwrap_or_default();
     if m.consola == "ps2" {
         // Sus listas de trucos van por serie y CRC del programa: «SLUS-21441_fe961d28».
@@ -193,6 +204,10 @@ pub fn ps1_jugar(app: AppHandle, archivos: Vec<Archivo>, principal: String, titu
     }
     p["serie"] = json!(serie);
     abrir_pantalla(&p.to_string())
+}
+/// Las partidas rápidas de un motor pueden no abrir en el otro: cada uno guarda las suyas.
+fn marcar_motor(p: &mut Value, m: &Motor) {
+    if es_rex(m) { p["motor"] = json!("rex"); p["rapidas"] = json!("rapidas_rex"); }
 }
 #[allow(clippy::too_many_arguments)]
 fn pedido(nucleo: &Path, datos: &Path, archivos: Vec<Archivo>, principal: String, titulo: String, id: String, calidad: String, ajustes: std::collections::HashMap<String, String>) -> Value {
@@ -419,6 +434,25 @@ mod nativo {
 
 #[cfg(test)]
 mod pruebas {
+    #[test]
+    fn eleccion_de_motor() {
+        use super::*;
+        let s = |x: &str| Some(x.to_string());
+        let rex = motor(&s("psp"), &s("rex")).unwrap();
+        assert_eq!(rex.archivo, "rexpsp_libretro_android.so");
+        assert_eq!(motor(&s("psp"), &None).unwrap().archivo, "ppsspp_libretro_android.so");
+        // En otras consolas se ignora.
+        assert_eq!(motor(&s("ps2"), &s("rex")).unwrap().archivo, "play_libretro_android.so");
+        assert_eq!(motor(&None, &s("rex")).unwrap().consola, "ps1");
+        assert_eq!(direccion(rex, "arm64-v8a"), "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rexpsp-arm64-v8a.zip");
+        assert!(puede_en(rex, "arm64-v8a") && puede_en(rex, "x86_64") && !puede_en(rex, "armeabi-v7a"));
+        assert!(puede_en(motor(&s("psp"), &None).unwrap(), "armeabi-v7a"));
+        let mut p = json!({});
+        marcar_motor(&mut p, motor(&s("psp"), &None).unwrap());
+        assert_eq!(p, json!({}));
+        marcar_motor(&mut p, rex);
+        assert_eq!(p, json!({ "motor": "rex", "rapidas": "rapidas_rex" }));
+    }
     #[test]
     fn solo_el_nucleo() {
         let zip = |n: &[(&str, &[u8])]| {
