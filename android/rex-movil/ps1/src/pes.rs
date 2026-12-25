@@ -60,43 +60,47 @@ fn vecinas(m: &[u8], f: usize, forma: usize) -> usize {
 struct Jugador { nombre: String, camiseta: String, forma: usize, sitios: Vec<u32>, v: [u8; CUANTAS] }
 
 /// (jugadores, ¿salió el texto en algún lado?)
-fn buscar(m: &[u8], base: u32, nombre: &str, lista: &mut Vec<Jugador>) -> bool {
+fn buscar(m: &[u8], base: u32, nombre: &str, lista: &mut Vec<Jugador>, solas: &mut Vec<Jugador>) -> bool {
     let busca: Vec<u8> = nombre.encode_utf16().map(plano).collect();
-    let mut salio = 0;
+    let mut salio = false;
     for ancho in [2usize, 1] {
         let largo = busca.len() * ancho;
         for p in 0..m.len().saturating_sub(largo) {
             if plano(letra(&m[p..], ancho)) != busca[0] || !(1..busca.len()).all(|i| plano(letra(&m[p + i * ancho..], ancho)) == busca[i]) { continue }
-            salio += 1;
-            if salio > 400 || lista.len() >= 30 { return true }
+            salio = true;
+            if lista.len() >= 30 { return true }
             // El nombre puede venir de más atrás («L. Messi»): se prueban todos los comienzos.
             let campo = if ancho == 2 { 0 } else { 32 };
             let mejor = (0..if ancho == 2 { 32 } else { 16 }).step_by(ancho).filter_map(|k| p.checked_sub(k + campo))
                 .flat_map(|f| [(f, 0), (f, 1)]).filter(|&(f, t)| buena(m, f, t)).map(|(f, t)| (vecinas(m, f, t), f, t)).max();
             let Some((v, f, forma)) = mejor else { continue };
-            if v < 4 { continue }
+            let sola = v < 4;
             let x = &m[f..f + FICHA];
             let (d, nombre, camiseta, v) = (base + f as u32, texto(&x[..32], 2).unwrap_or_default(), texto(&x[32..48], 1).unwrap_or_default(), leer(x, forma));
             // El juego tiene varias copias de la misma ficha: van juntas.
+            let lista = if sola { &mut *solas } else { &mut *lista };
+            if sola && lista.len() >= 1000 { continue }
             match lista.iter_mut().find(|j| j.forma == forma && j.v == v && j.nombre == nombre) {
                 Some(j) => if !j.sitios.contains(&d) { j.sitios.push(d) },
                 None => lista.push(Jugador { nombre, camiseta, forma, sitios: vec![d], v }),
             }
         }
     }
-    salio > 0
+    salio
 }
 
 pub fn pes_buscar(p: &mut dyn Puerta, nombre: &str) -> R<Value> {
     let nombre = nombre.trim();
     if nombre.chars().count() < 3 { return Err("Escribe al menos 3 letras del nombre".into()) }
     if nombre.encode_utf16().any(|c| plano(c) == 0) { return Err("Escribe el nombre solo con letras".into()) }
-    let (mut l, mut salio) = (vec![], false);
+    let (mut l, mut solas, mut salio) = (vec![], vec![], false);
     for (inicio, n) in p.zonas()? {
         let mut m = Vec::with_capacity(n as usize);
         for (d, k) in trozos(&[(inicio, n)], 0) { m.extend(p.leer(d, k)?) }
-        salio |= buscar(&m, inicio, nombre, &mut l);
+        salio |= buscar(&m, inicio, nombre, &mut l, &mut solas);
     }
+    // Una ficha sin otras al lado (la de la pantalla de editar) solo se cree si es igual a un jugador ya encontrado.
+    for s in solas { if let Some(j) = l.iter_mut().find(|j: &&mut Jugador| j.forma == s.forma && j.v == s.v && j.nombre == s.nombre) { j.sitios.extend(s.sitios) } }
     Ok(json!({ "estado": if !l.is_empty() { "fichas" } else if salio { "nombre" } else { "nada" },
         "lista": l.iter().map(|j| json!({ "nombre": j.nombre, "camiseta": j.camiseta, "forma": j.forma, "sitios": j.sitios, "v": j.v })).collect::<Vec<_>>() }))
 }
@@ -149,7 +153,12 @@ mod pruebas {
         // Una copia igual de la primera tabla y un nombre suelto, sin fichas al lado.
         m.copy_within(1_000_003..1_000_003 + 8 * FICHA, 2_000_000);
         m[500_000..500_010].copy_from_slice(b"M\0e\0s\0s\0i\0");
+        // Una copia sola de Falcao, y su nombre muchas veces en los textos.
+        m.copy_within(1_000_003 + FICHA..1_000_003 + 2 * FICHA, 700_000);
+        for i in 0..900 { m[10_000 + i * 14..10_014 + i * 14].copy_from_slice(b"F\0a\0l\0c\0a\0o\0\0\0") }
         let mut p = Ram(&mut m);
+        let r = pes_buscar(&mut p, "falcao").unwrap();
+        assert_eq!(r["lista"].as_array().unwrap().iter().map(|j| j["sitios"].as_array().unwrap().len()).max(), Some(3), "{r}");
         for (b, n) in [("messi", 2), ("CUELLAR", 2), ("rojas", 4), ("Falcao", 2)] {
             let r = pes_buscar(&mut p, b).unwrap();
             assert_eq!((r["estado"].as_str().unwrap(), r["lista"].as_array().unwrap().len()), ("fichas", n), "{b}: {r}");

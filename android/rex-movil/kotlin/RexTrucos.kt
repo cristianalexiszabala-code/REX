@@ -514,7 +514,7 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
                     val x = JSONObject(r); val l = x.getJSONArray("lista"); donde.removeAllViews()
                     when (x.getString("estado")) {
                         "nombre" -> donde.mas(letra("Encontré el nombre, pero no sus números. Prueba abajo con 4 números seguidos de su ficha.", 14f, GRIS))
-                        "nada" -> donde.mas(letra("No veo ese nombre. Abre en el juego la pantalla de ese jugador y prueba otra vez, o escribe el nombre de la camiseta.", 14f, GRIS))
+                        "nada" -> donde.mas(letra("No veo ese nombre. Abre en el juego la pantalla de ese jugador y prueba otra vez, o escribe el nombre de la camiseta. En la versión japonesa los nombres no salen: usa los números, aquí abajo.", 14f, GRIS))
                     }
                     for (i in 0 until l.length()) { val j = l.getJSONObject(i); val h = j.getJSONArray("v")
                         donde.mas(boton("${j.getString("nombre")} · ${j.getString("camiseta")} · Ataque ${h.getInt(0)}, Velocidad ${h.getInt(4)}") { verJugador(j) }) }
