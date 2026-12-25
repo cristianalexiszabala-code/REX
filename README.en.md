@@ -46,7 +46,7 @@
 - **True full screen on your phone:** Android's bars hide while you play and don't come back by themselves; to leave, tap ⋯ or press back twice.
 - **See the game being prepared:** percentage, time left and current file while unpacking, and what is happening while a Ren'Py game opens.
 - **Safe saves:** REX keeps copies, and you can recover the ones the game deleted.
-- **Open your games as they are:** .iso, .zip, .7z or .rar (also split into parts), no need to unpack them first. Password-protected .rar files don't open. Also from your downloads, with "Open with REX".
+- **Open your games as they are:** .iso, .zip, .7z or .rar (also split into parts), no need to unpack them first. Also from your downloads, with "Open with REX".
 - **Unity games on your phone:** Windows ones open with GameNative, a free app you install separately. REX leaves the game ready for it and warns you if your phone isn't powerful enough. It asks for "all files access" to do this; it's optional, and without it you add the game by hand. Unity Web games run inside REX.
 - **PSP on PC** with PPSSPP, installed by REX.
 - **Holidays from your country:** REX decorates itself for New Year and other world holidays, plus those of Colombia, the United States, Venezuela, Peru and Argentina. Change it or turn it off in Settings; on PC you can keep any holiday on.
