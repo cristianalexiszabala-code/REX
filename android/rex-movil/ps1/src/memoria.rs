@@ -1,5 +1,4 @@
-//! Trucos en vivo de PS1: buscar valores en la memoria del juego, cambiarlos, dejarlos fijos y guardarlos
-//! con nombre. Todo trabaja sobre los 2 MB de la consola emulada, nunca sobre la memoria del teléfono.
+//! Códigos GameShark de PS1, que se aplican en cada cuadro (buscar y cambiar está en vivo.rs). Todo trabaja sobre los 2 MB de la consola emulada, nunca sobre la memoria del teléfono.
 //! Firmado: CAZU
 use serde::{Deserialize, Serialize};
 
@@ -15,62 +14,6 @@ fn escribir(ram: &mut [u8], d: usize, n: usize, v: u32) -> bool {
         None => false,
     }
 }
-fn cabe(v: u32, n: usize) -> bool { n >= 4 || v < 1 << (8 * n) }
-
-#[derive(Default)]
-pub struct Buscador { foto: Vec<u8>, sitios: Vec<u32>, ancho: usize, empezada: bool }
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Pide { Igual(u32), Subio, Bajo, Cambio, Igualito }
-
-impl Buscador {
-    pub fn reiniciar(&mut self) { *self = Default::default() }
-    pub fn cuantos(&self) -> usize { self.sitios.len() }
-    pub fn empezada(&self) -> bool { self.empezada }
-    pub fn ancho(&self) -> usize { self.ancho }
-
-    /// Primera vez: todos los sitios (de `ancho` bytes, alineados). Después: solo entre los que quedan.
-    pub fn buscar(&mut self, ram: &[u8], ancho: usize, pide: Pide) -> usize {
-        if !self.empezada {
-            self.ancho = if matches!(ancho, 1 | 2 | 4) { ancho } else { 2 };
-            let a = self.ancho;
-            self.sitios = (0..ram.len() / a).map(|i| (i * a) as u32)
-                .filter(|d| match pide { Pide::Igual(v) => leer(ram, *d as usize, a) == Some(v), _ => true }).collect();
-            self.empezada = true;
-        } else {
-            let (a, foto) = (self.ancho, &self.foto);
-            self.sitios.retain(|d| {
-                let d = *d as usize;
-                let (Some(hoy), Some(antes)) = (leer(ram, d, a), leer(foto, d, a)) else { return false };
-                match pide { Pide::Igual(v) => hoy == v, Pide::Subio => hoy > antes, Pide::Bajo => hoy < antes, Pide::Cambio => hoy != antes, Pide::Igualito => hoy == antes }
-            });
-        }
-        self.foto = ram.to_vec();
-        self.sitios.len()
-    }
-    /// Los primeros resultados: (dirección, valor de ahora).
-    pub fn ver(&self, ram: &[u8], n: usize) -> Vec<(u32, u32)> {
-        self.sitios.iter().take(n).filter_map(|d| Some((*d, leer(ram, *d as usize, self.ancho)?))).collect()
-    }
-}
-
-/// Una ficha (las estadísticas de un jugador): valores seguidos en el mismo orden en que se ven en pantalla.
-/// Devuelve (dirección del primero, separación entre valores, ancho). Prueba 1, 2 y 4 bytes por valor.
-pub fn buscar_ficha(ram: &[u8], valores: &[u32], max: usize) -> Vec<(u32, u32, usize)> {
-    let mut r = vec![];
-    if valores.len() < 3 { return r }
-    for ancho in [1usize, 2, 4] {
-        if valores.iter().any(|v| !cabe(*v, ancho)) { continue }
-        for d in (0..ram.len()).step_by(ancho) {
-            if valores.iter().enumerate().all(|(i, v)| leer(ram, d + i * ancho, ancho) == Some(*v)) {
-                r.push((d as u32, ancho as u32, ancho));
-                if r.len() >= max { return r }
-            }
-        }
-    }
-    r
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Truco {
     pub nombre: String,
@@ -133,46 +76,10 @@ pub fn aplicar(ram: &mut [u8], c: &[(u32, u16)]) {
     }
 }
 
-/// Cambia un valor una sola vez.
-pub fn poner(ram: &mut [u8], d: u32, ancho: usize, v: u32) -> Result<(), String> {
-    if !cabe(v, ancho) { return Err(format!("Ese número no cabe: el máximo es {}", (1u64 << (8 * ancho)) - 1)) }
-    if escribir(ram, d as usize, ancho, v) { Ok(()) } else { Err("Ese sitio está fuera de la memoria".into()) }
-}
-
 #[cfg(test)]
 mod pruebas {
     use super::*;
 
-    #[test]
-    fn busca_filtra_y_cambia() {
-        let mut ram = vec![0u8; 4096];
-        poner(&mut ram, 100, 2, 500).unwrap();
-        poner(&mut ram, 200, 2, 500).unwrap();
-        let mut b = Buscador::default();
-        assert_eq!(b.buscar(&ram, 2, Pide::Igual(500)), 2);
-        poner(&mut ram, 200, 2, 450).unwrap();
-        assert_eq!(b.buscar(&ram, 2, Pide::Bajo), 1);
-        assert_eq!(b.ver(&ram, 10), vec![(200, 450)]);
-        assert!(poner(&mut ram, 200, 1, 300).is_err());
-        assert!(poner(&mut ram, 4095, 2, 3).is_err());
-    }
-    #[test]
-    fn valor_desconocido() {
-        let mut ram = vec![7u8; 64];
-        let mut b = Buscador::default();
-        assert_eq!(b.buscar(&ram, 1, Pide::Cambio), 64);
-        ram[9] = 8;
-        assert_eq!(b.buscar(&ram, 1, Pide::Subio), 1);
-        assert_eq!(b.buscar(&ram, 1, Pide::Igualito), 1);
-    }
-    #[test]
-    fn ficha_de_jugador() {
-        let mut ram = vec![0u8; 4096];
-        ram[301..305].copy_from_slice(&[78, 82, 65, 90]);
-        for (i, v) in [78u32, 82, 65, 90].iter().enumerate() { poner(&mut ram, 1000 + 2 * i as u32, 2, *v).unwrap() }
-        assert_eq!(buscar_ficha(&ram, &[78, 82, 65, 90], 9), vec![(301, 1, 1), (1000, 2, 2)]);
-        assert!(buscar_ficha(&ram, &[78, 82], 9).is_empty());
-    }
     #[test]
     fn codigos() {
         let mut ram = vec![0u8; TOPE];

@@ -143,7 +143,7 @@ pub struct Partida {
     correr: Nada,
     p: Pedido,
     tarjeta: partidas::Tarjeta,
-    pub buscador: memoria::Buscador,
+    pub buscador: crate::vivo::Buscador,
     trucos: Vec<memoria::Truco>,
     activos: Vec<Vec<(u32, u16)>>,
     _ruta: CString,

@@ -93,7 +93,7 @@ mod nativo {
     use jni::objects::{JClass, JIntArray, JObject, JObjectArray, JShortArray, JString};
     use jni::sys::{jdoubleArray, jint, jshortArray, jstring};
     use jni::JNIEnv;
-    use rex_ps1::memoria::{self, Pide};
+    use rex_ps1::vivo;
     use rex_ps1::nucleo::{poner_pintor, Cuadro, Partida, Pedido};
     use serde_json::{json, Value};
     use std::ffi::c_void;
@@ -237,24 +237,22 @@ mod nativo {
             "aviso" => Ok(json!({ "aviso": p.aviso() })),
             "opciones" => Ok(json!(rex_ps1::opciones::OPCIONES)),
             "ajustes" => { p.cambiar_ajustes(v["calidad"].as_str().unwrap_or("").into(), serde_json::from_value(v["ajustes"].clone()).unwrap_or_default()); bien }
-            "buscar" => {
-                let pide = match v["pide"].as_str() { Some("subio") => Pide::Subio, Some("bajo") => Pide::Bajo, Some("cambio") => Pide::Cambio, Some("igualito") => Pide::Igualito, _ => Pide::Igual(n("valor")) };
-                let ram = p.ram()?;
-                let c = p.buscador.buscar(ram, n("ancho") as usize, pide);
-                Ok(json!({ "cuantos": c }))
+            // Antes de tocar nada se guarda el momento (lugar 4).
+            "antes" => { p.guardar_rapida(4)?; bien }
+            "hay_antes" => Ok(json!({ "si": p.hay_rapida(4) })),
+            "volver_antes" => {
+                p.cargar_rapida(4)?;
+                let mut t = p.trucos().to_vec();
+                t.iter_mut().for_each(|x| x.activo = false);
+                p.poner_trucos(t)?;
+                bien
             }
-            "buscar_nuevo" => { p.buscador.reiniciar(); bien }
-            "resultados" => { let ram = p.ram()?; Ok(json!({ "empezada": p.buscador.empezada(), "ancho": p.buscador.ancho(), "cuantos": p.buscador.cuantos(), "lista": p.buscador.ver(ram, 30) })) }
-            "ficha" => {
-                let vs: Vec<u32> = v["valores"].as_array().into_iter().flatten().filter_map(|x| x.as_u64().map(|x| x as u32)).collect();
-                if vs.len() < 3 { return Err("Escribe al menos 3 números seguidos de la ficha".into()) }
-                Ok(json!(memoria::buscar_ficha(p.ram()?, &vs, 12)))
-            }
-            "poner" => { memoria::poner(p.ram()?, n("d"), n("ancho") as usize, n("valor"))?; bien }
-            "codigo" => Ok(json!({ "codigo": memoria::hacer_codigo(n("d"), n("ancho") as usize, n("valor")) })),
             "trucos" => Ok(json!(p.trucos())),
             "trucos_poner" => { p.poner_trucos(serde_json::from_value(v.clone()).map_err(|e| e.to_string())?)?; bien }
-            _ => Err("Orden desconocida".into()),
+            _ => {
+                let mut ram = vivo::Ram(p.ram()?);
+                vivo::orden(&mut ram, &mut p.buscador, &mut vec![], vivo::Consola::Ps1, que, v).unwrap_or_else(|| Err("Orden desconocida".into()))
+            }
         }
     }
 }

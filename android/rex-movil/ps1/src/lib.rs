@@ -7,3 +7,5 @@ pub mod memoria;
 pub mod nucleo;
 pub mod opciones;
 pub mod partidas;
+pub mod puertas;
+pub mod vivo;
