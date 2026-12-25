@@ -220,9 +220,11 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
 
     private fun jugar() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
+        val cambio = olvidarLento()
         val mal = abrirJuego()
         if (mal.isNotEmpty()) { runOnUiThread { fallo(mal) }; return }
         abierto = true
+        if (cambio) runOnUiThread { guardarAjustes() }
         val av = Ps1Nativo.av()
         val fps = av[0]; val hz = av[1].roundToInt()
         runOnUiThread { aspecto = av[2].toFloat(); refresco = fps.toFloat(); if (enPantalla) pedirRefresco(imagen.holder.surface); encajar(); ofrecerSeguir() }
@@ -278,6 +280,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 if (n > fps * 20 && v in 5..94) { peor = if (lentos == 0) v else min(peor, v); if (++lentos == 6) { lentos = -10; val x = peor; runOnUiThread { aliviar(x) } } } else if (lentos > 0) lentos = 0 else if (lentos < 0) lentos++
                 val p = JSONObject(Ps1Nativo.orden("pintados", "{}")).optLong("n")
                 vistos = ((p - pintados) * 1e9 / (t0 - desde)).roundToInt(); pintados = p; desde = t0; nDesde = n
+                if (consola == "psp" && n > fps * 20) { subirReloj(v, vistos); if (ensayo > 0) lentos = 0 }
                 if (p > 0 && abriendo != null) runOnUiThread { yaAbrio() } }
             // PSP y PS2 trabajan en varios hilos propios: ya en marcha, se les da prioridad de juego a los que más trabajan.
             if (n == 600) runOnUiThread { if (!isFinishing) trucos.adelantar { mostrarRayo() } }
@@ -321,7 +324,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         raiz.addView(t, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(24) })
         val nombres = listOf("bonito" to "✨ Bonito", "equilibrado" to "⚖️ Equilibrado", "ahorro" to "🪶 Celular flojo")
         // Lo que no cambia la velocidad (idioma, pantalla…) se queda como lo tenía la persona.
-        val propios = JSONObject().also { q -> for (k in listOf("language", "widescreen", "cache_iso", "ee_velocidad", "bios", "region")) if (ajustes().has(k)) q.put(k, ajustes().get(k)) }
+        val propios = JSONObject().also { q -> for (k in listOf("language", "widescreen", "cache_iso", "locked_cpu_speed", "ee_velocidad", "bios", "region")) if (ajustes().has(k)) q.put(k, ajustes().get(k)) }
         cola.add {
             guardarTodo()
             val fps = Ps1Nativo.av()[0]
@@ -360,8 +363,61 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     private val pasajeros = HashMap<String, String>()
     private val noBajar = HashSet<String>()
     private var yaAvise = false
+    /* PSP: hay juegos que piden más procesador del que traía la consola. El emulador va al 100 % y aun así dibujan pocas
+       imágenes: ahí no sirve bajar la calidad, sino subirle la velocidad a la PSP. Solo se queda si de verdad se ve mejor. */
+    private val RELOJES = listOf("444MHz", "666MHz", "999MHz")
+    private val notaReloj get() = "reloj_${consola}_${limpio()}"
+    @Volatile private var ensayo = 0
+    @Volatile private var relojListo = false
+    private var flojos = 0; private var sumaFps = 0; private var sumaVa = 0; private var antesFps = 0.0
+    private fun subirReloj(va: Int, fps: Int) {
+        if (ensayo > 0) {
+            // Los dos primeros segundos se acomoda; después se mide.
+            if (ensayo-- <= 6) { sumaFps += fps; sumaVa += va }
+            if (ensayo == 0) { val a = antesFps; val d = sumaFps / 6.0; val v = sumaVa / 6; sumaFps = 0; runOnUiThread { decidirReloj(a, d, v) } }
+            return
+        }
+        if (relojListo) return
+        // Los juegos normales van a 30 o 60. Si REX ya subió y sirvió, sigue mientras gane.
+        if (va >= 95 && fps in 3..(if (pref.contains(notaReloj)) 50 else 25)) { flojos++; sumaFps += fps } else { flojos = 0; sumaFps = 0 }
+        if (flojos < 8) return
+        antesFps = sumaFps / 8.0; flojos = 0; sumaFps = 0; sumaVa = 0
+        runOnUiThread { probarReloj() }
+    }
+    private fun probarReloj() {
+        if (!pref.getBoolean("solo", true) || pausa || isFinishing) return
+        val hoy = ajustes().optString("locked_cpu_speed")
+        val otro = RELOJES.getOrNull(RELOJES.indexOf(hoy) + 1)
+        // Si la persona eligió una velocidad, se respeta.
+        if (otro == null || "locked_cpu_speed" in noBajar || (hoy.isNotEmpty() && hoy != "disabled" && !pref.contains(notaReloj))) { relojListo = true; return }
+        ajustes().put("locked_cpu_speed", otro); pasajeros["locked_cpu_speed"] = hoy
+        guardarAjustes { ensayo = 8 }
+    }
+    private fun decidirReloj(antes: Double, ahora: Double, va: Int) {
+        val era = pasajeros.remove("locked_cpu_speed") ?: return
+        if (ahora < antes * 1.15 || va < 95) { relojListo = true; ponerReloj(era); return }
+        pref.edit().putBoolean(notaReloj, true).apply(); guardarAjustes()
+        decir("Este juego pedía más que una PSP. REX le subió la velocidad: de ${antes.roundToInt()} a ${ahora.roundToInt()} FPS.", "Deshacer") {
+            noBajar.add("locked_cpu_speed"); pref.edit().remove(notaReloj).apply(); ponerReloj("")
+        }
+    }
+    private fun ponerReloj(v: String) { if (v.isEmpty()) ajustes().remove("locked_cpu_speed") else ajustes().put("locked_cpu_speed", v); guardarAjustes() }
+    /** Hasta el 25 de diciembre la PSP corría en modo lento, y REX bajó ajustes por eso: se devuelven una vez por juego. */
+    private fun olvidarLento(): Boolean {
+        val ya = "psp_rapida_${limpio()}"
+        if (consola != "psp" || pref.contains(ya)) return false
+        val e = pref.edit().putBoolean(ya, true); val antes = ajustes().length()
+        for ((id, _) in PASOS) { val nota = "lento_psp_${limpio()}_$id"; if (pref.contains(nota)) { ajustes().remove(id); e.remove(nota) } }
+        e.apply(); return ajustes().length() != antes
+    }
     private fun aliviar(va: Int) {
         if (!pref.getBoolean("solo", true) || pausa || isFinishing) return
+        // Lo primero es bajar la velocidad de la PSP que REX había subido.
+        val reloj = RELOJES.indexOf(ajustes().optString("locked_cpu_speed"))
+        if (reloj >= 0 && pref.contains(notaReloj)) {
+            relojListo = true; if (reloj == 0) pref.edit().remove(notaReloj).apply()
+            ponerReloj(RELOJES.getOrElse(reloj - 1) { "" }); return
+        }
         orden("opciones") { r ->
             val l = JSONArray(r); val base = pedido.optString("calidad").let { if (it == "ahorro" || it == "bonito") it else "equilibrado" }
             val ops = (0 until l.length()).map { l.getJSONObject(it) }.associateBy { it.getString("id") }
@@ -741,7 +797,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                         AlertDialog.Builder(this@RexPs1).setTitle(o.getString("nombre")).setSingleChoiceItems(Array(vs.length()) { vs.getJSONObject(it).getString("t") }, cual) { d, k ->
                             d.dismiss()
                             val nuevo = vs.getJSONObject(k).getString("v")
-                            pasajeros.remove(id)
+                            pasajeros.remove(id); if (id == "locked_cpu_speed") pref.edit().remove(notaReloj).apply()
                             if (nuevo == base) ajustes().remove(id) else ajustes().put(id, nuevo)
                             aplicar()
                         }.show()

@@ -43,6 +43,8 @@ serde-pickle = "1"
 flate2 = { version = "1", features = ["zlib-rs"] }
 # Recorrer los argumentos de plugin (mismo código que en el PC).
 rex-parche-nucleo = { path = "../../../rex-parche/nucleo" }
+# Juegos Unity para navegador comprimidos en Brotli.
+brotli-decompressor = "6"
 lz-str = "0.2"
 # PlayStation 1 dentro de REX (carga el núcleo libretro).
 rex-ps1 = { path = "../ps1" }

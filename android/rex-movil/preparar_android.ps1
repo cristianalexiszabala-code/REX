@@ -77,6 +77,10 @@ if ($t -notmatch 'RexCapaTrucos') {
 if ($t -notmatch 'KILL_BACKGROUND_PROCESSES') {
   $t = $t -replace '(<application)', "<uses-permission android:name=`"android.permission.KILL_BACKGROUND_PROCESSES`" />`n    `$1"
 }
+# 13) Unity con GameNative (unity.rs): dejar el juego en su carpeta. El jugador lo activa en los ajustes de Android; sin él, va a Descargas.
+if ($t -notmatch 'MANAGE_EXTERNAL_STORAGE') {
+  $t = $t -replace '(<application)', "<uses-permission android:name=`"android.permission.MANAGE_EXTERNAL_STORAGE`" tools:ignore=`"ScopedStorage`" />`n    `$1"
+}
 # 11) Android trata a REX como juego: modo juego del celular y prioridad al jugar.
 if ($t -notmatch 'appCategory') { $t = $t -replace '<application', '<application android:appCategory="game"' }
 # 12) «Abrir con REX» desde las descargas (play_abrir.rs). Solo por tipo: las direcciones no traen extensión.

@@ -46,6 +46,7 @@
 - **Juegos Ren'Py más estables en el celular:** usan mucha menos memoria, abren más rápido desde la segunda vez, ocupan menos espacio y se guardan solos al salir.
 - **Partidas a salvo:** se guardan copias, y puedes recuperar las que el juego borró.
 - **Abre tus juegos como los tengas:** en .iso, .zip, .7z o .rar (también partido en varias partes), sin descomprimirlos antes. Los .rar con contraseña no abren. También desde tus descargas, con «Abrir con REX».
+- **Juegos Unity en el celular:** los de Windows se abren con GameNative, una app gratis que instalas aparte. REX le deja el juego listo y te avisa si tu celular no alcanza. Para eso te pide «acceso a todos los archivos»; es opcional, y sin él agregas el juego a mano. Los juegos Unity Web corren dentro de REX.
 - **PSP en el PC** con PPSSPP, que REX instala por ti.
 - **Fiestas de tu país:** REX se decora solo en Año Nuevo y otras fiestas del mundo, y en las de Colombia, Estados Unidos, Venezuela, Perú y Argentina. Se cambia o se quita en Ajustes, y en el PC puedes dejar puesta la fiesta que quieras.
 - **Un regalo en cada fiesta (en el PC):** gorro para tu mascota, adorno para la casita y una caja.

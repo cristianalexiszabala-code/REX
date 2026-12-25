@@ -61,6 +61,9 @@ pub struct JuegoLocal {
     /// El mismo juego en la biblioteca del PC (para pasar partidas): ver enlace.rs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pc: Option<crate::enlace::Enlace>,
+    /// Solo Unity de Windows: lo que hace falta para abrirlo en GameNative.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unity: Option<crate::unity::Datos>,
 }
 
 pub(crate) fn ahora() -> u64 {
@@ -235,7 +238,7 @@ fn importar_zip<R: Runtime>(app: &AppHandle<R>, ruta: &str, unity: bool) -> Resu
         let _ = fs::remove_file(&temporal);
         return Err("ES_PLAY".into());
     }
-    if let Some(r) = crate::descargado::importar(app, &dir, &mut archivo, ruta) {
+    if let Some(r) = crate::descargado::importar(app, &dir, &mut archivo, ruta, unity) {
         let _ = fs::remove_file(&temporal);
         return r;
     }
@@ -362,14 +365,14 @@ fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo:
     };
 
     // Unity de Windows va primero: su .exe puede llamarse Game.exe, como los de RPG Maker.
-    let rutas: Vec<PathBuf> = (0..zip.len()).filter_map(|i| zip.by_index_raw(i).ok().and_then(|e| ruta_segura(&e))).collect();
-    let unity = crate::unity::en_zip(&rutas);
-    if unity.is_some() {
+    let rutas: Vec<(PathBuf, u64)> = (0..zip.len()).filter_map(|i| zip.by_index_raw(i).ok().and_then(|e| Some((ruta_segura(&e)?, e.size())))).collect();
+    let unity = crate::unity::plan(&rutas);
+    if let Some(u) = &unity {
         if publica.is_none() {
             return Err(sin_juego(&mut zip));
         }
         if !con_unity {
-            return Err("ES_UNITY".into());
+            return Err(crate::unity::aviso(u));
         }
     }
 
@@ -405,7 +408,7 @@ fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo:
             }
         }
     }
-    let Some(base) = unity.as_ref().map(|u| u.base.clone()).or(base) else {
+    let Some(base) = unity.as_ref().map(|u| u.zip.base.clone()).or(base) else {
         // NW.js: el juego puede venir dentro de «package.nw», que es otro zip.
         let nw = (0..zip.len()).find(|&i| {
             zip.by_index_raw(i).ok().and_then(|e| ruta_segura(&e)).is_some_and(|p| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("package.nw")))
@@ -427,7 +430,7 @@ fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo:
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     let id = format!("{:x}", nanos);
     let destino = match (&unity, publica) {
-        (Some(u), Some(p)) => crate::unity::crear_destino(p, &u.nombre)?,
+        (Some(u), Some(p)) => crate::unity::destino(p, u)?,
         _ => dir.join(&id),
     };
     fs::create_dir_all(&destino).map_err(|e| e.to_string())?;
@@ -461,10 +464,13 @@ fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo:
         }
         Ok(())
     })();
-    if let Err(e) = resultado {
-        let _ = fs::remove_dir_all(&destino);
-        return Err(e);
-    }
+    let datos_unity = match resultado.and_then(|()| unity.as_ref().map(|u| crate::unity::terminar(&destino, u)).transpose()) {
+        Ok(d) => d,
+        Err(e) => {
+            let _ = fs::remove_dir_all(&destino);
+            return Err(e);
+        }
+    };
     let (motor, web) = match if unity.is_some() { Ok(("unity".into(), destino.clone())) } else { detectar(&destino) } {
         Ok(x) => x,
         Err(e) => {
@@ -477,7 +483,10 @@ fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo:
         .map(|s| s.to_string_lossy().to_string())
         .filter(|s| !s.starts_with("content:") && !s.is_empty() && !s.chars().all(|c| c.is_ascii_digit()))
         .unwrap_or_else(|| "Juego".into());
-    let respaldo = unity.map(|u| u.nombre).unwrap_or(respaldo);
+    let respaldo = unity.map(|u| u.zip.nombre).unwrap_or(respaldo);
+    if motor == "html" {
+        crate::unity::abrir_web(&web)?;
+    }
     let j = JuegoLocal {
         id,
         nombre: nombre_de(&destino, &web, &respaldo),
@@ -490,6 +499,7 @@ fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo:
         nombre_original: None,
         portada: None,
         pc: None,
+        unity: datos_unity,
     };
     escribir_meta(dir, &j)?;
     emitir(Avance { hechos: total, total, fase: "listo" });
@@ -859,6 +869,8 @@ impl Abierto {
 }
 
 fn tipo(ruta: &str) -> &'static str {
+    // Unity Web: «x.wasm.br» se guarda ya abierto (unity.rs) y se sirve como lo que lleva dentro.
+    let ruta = [".wasm", ".js", ".data", ".json"].iter().find_map(|x| ruta.strip_suffix(".br").or_else(|| ruta.strip_suffix(".gz")).filter(|r| r.ends_with(x))).unwrap_or(ruta);
     match ruta.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str() {
         "html" | "htm" => "text/html; charset=utf-8",
         "js" => "text/javascript; charset=utf-8",
@@ -1288,7 +1300,7 @@ mod pruebas {
 
     #[test]
     fn renombrar_y_volver() {
-        let mut j = JuegoLocal { id: "a".into(), nombre: "Orig".into(), motor: "html".into(), carpeta: String::new(), web: String::new(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, pc: None };
+        let mut j = JuegoLocal { id: "a".into(), nombre: "Orig".into(), motor: "html".into(), carpeta: String::new(), web: String::new(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, pc: None, unity: None };
         renombrar(&mut j, "  Mi juego\n ").unwrap();
         assert_eq!((j.nombre.as_str(), j.nombre_original.as_deref()), ("Mi juego", Some("Orig")));
         renombrar(&mut j, "Otro").unwrap();
@@ -1370,7 +1382,7 @@ mod pruebas {
         fs::write(&zp, zip_con(&[("P/Game.exe", b"MZ"), ("P/UnityPlayer.dll", b"x"), ("P/Game_Data/globalgamemanagers", b"x"), ("P/Game_Data/Managed/a.dll", b"x"), ("../malo.txt", b"x")])).unwrap();
         let probar = |p: Option<&Path>, si| descomprimir_en(&dir, p, si, fs::File::open(&zp).unwrap(), "123.zip", |_| {});
         assert!(probar(None, true).unwrap_err().contains("Unity"));
-        assert_eq!(probar(Some(&publica), false).unwrap_err(), "ES_UNITY");
+        assert!(probar(Some(&publica), false).unwrap_err().starts_with("ES_UNITY:{"));
         assert!(!publica.exists());
         let j = probar(Some(&publica), true).unwrap();
         assert_eq!((j.motor.as_str(), j.nombre.as_str()), ("unity", "Game"));
@@ -1478,7 +1490,7 @@ mod pruebas {
         fs::write(m.join("renpy.wasm"), b"\0asm").unwrap();
         fs::write(crate::renpy::game_zip(&w), b"PK").unwrap();
         fs::write(w.join("game/images/Fondo 1.png"), b"png").unwrap();
-        let j = JuegoLocal { id: "r".into(), nombre: "r".into(), motor: "renpy".into(), carpeta: w.to_string_lossy().into(), web: w.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, pc: None };
+        let j = JuegoLocal { id: "r".into(), nombre: "r".into(), motor: "renpy".into(), carpeta: w.to_string_lossy().into(), web: w.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, pc: None, unity: None };
         let a = Abierto::con_modulo(&j, m);
         let pedir = |u: &str| atender(&a, &Request::builder().uri(u).body(vec![]).unwrap());
         let h = String::from_utf8(pedir("http://rexjuego.localhost/r/index.html").into_body()).unwrap();
@@ -1517,7 +1529,7 @@ mod pruebas {
         let d = std::env::temp_dir().join(format!("rex_m4a_{}", ahora()));
         fs::create_dir_all(d.join("audio/bgm")).unwrap();
         fs::write(d.join("audio/bgm/Field1.ogg"), b"OggS").unwrap();
-        let j = JuegoLocal { id: "m".into(), nombre: "m".into(), motor: "rpgmaker-mv".into(), carpeta: d.to_string_lossy().into(), web: d.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, pc: None };
+        let j = JuegoLocal { id: "m".into(), nombre: "m".into(), motor: "rpgmaker-mv".into(), carpeta: d.to_string_lossy().into(), web: d.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, pc: None, unity: None };
         let e = Abierto::con(&j);
         let pedir = |u: &str| atender(&e, &tauri::http::Request::builder().uri(u).body(Vec::new()).unwrap());
         let r = pedir("http://x/m/audio/bgm/Field1.m4a");
