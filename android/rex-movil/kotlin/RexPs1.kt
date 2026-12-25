@@ -63,6 +63,7 @@ object Ps1Nativo {
     @JvmStatic external fun superficie(s: Surface?)
     @JvmStatic external fun av(): DoubleArray
     @JvmStatic external fun cuadro(botones: Int, lx: Int, ly: Int, rx: Int, ry: Int, lleno: Int): ShortArray?
+    @JvmStatic external fun segundo(botones: Int, lx: Int, ly: Int, rx: Int, ry: Int)
     @JvmStatic external fun orden(que: String, datos: String): String
     @JvmStatic external fun cerrar()
 }
@@ -96,6 +97,12 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     @Volatile private var fisico = 0         // botones de un mando
     @Volatile private var cruzMando = 0      // cruceta/palanca de un mando
     private val palos = IntArray(4)
+    /* Jugador 2 (PS1): con un solo mando, el mando es el 2 y la pantalla el 1; con dos, cada mando es uno. */
+    private var fisico2 = 0; private var cruz2 = 0; private val palos2 = IntArray(4)
+    private val dos get() = consola == "ps1" && pref.getBoolean("dos", false)
+    private fun mandos() = InputDevice.getDeviceIds().map { InputDevice.getDevice(it) }.filter { it != null && !it.isVirtual && it.supportsSource(InputDevice.SOURCE_GAMEPAD) }.map { it!!.id }
+    private fun esDos(aparato: Int): Boolean { if (!dos) return false; val l = mandos(); return aparato in l && (l.size < 2 || l.indexOf(aparato) % 2 == 1) }
+    private fun mandarDos() = Ps1Nativo.segundo(fisico2 or cruz2, palos2[0], palos2[1], palos2[2], palos2[3])
     @Volatile private var abierto = false
     private var hilo: Thread? = null
     private var aspecto = 4f / 3f
@@ -330,7 +337,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     override fun onBackPressed() { if (barra != null) dejarDeMover() else if (menu != null) cerrarMenu() else abrirMenu() }
 
     /* ---------------- botones ---------------- */
-    private fun soltar() { tacto = 0; fisico = 0; cruzMando = 0; repite = 0; palos.fill(0); mando.invalidate() }
+    private fun soltar() { tacto = 0; fisico = 0; cruzMando = 0; repite = 0; palos.fill(0); fisico2 = 0; cruz2 = 0; palos2.fill(0); if (abierto) mandarDos(); mando.invalidate() }
     /** De los de la pantalla, los que se aprietan y sueltan solos. */
     @Volatile private var repite = 0
     fun repetir(b: Int) { repite = b }
@@ -372,6 +379,10 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             if (menu == null && e.keyCode == KeyEvent.KEYCODE_BUTTON_MODE) { if (e.action == KeyEvent.ACTION_UP) abrirMenu(); return true }
             return super.dispatchKeyEvent(e)
         }
+        if (esDos(e.deviceId)) {
+            fisico2 = if (e.action == KeyEvent.ACTION_DOWN) fisico2 or b else fisico2 and b.inv()
+            mandarDos(); return true
+        }
         if (e.action == KeyEvent.ACTION_DOWN) { fisico = fisico or b; if (e.isFromSource(InputDevice.SOURCE_GAMEPAD)) mando.visibility = View.GONE }
         else if (e.action == KeyEvent.ACTION_UP) fisico = fisico and b.inv()
         // Atajo en mandos sin botón central: Select + Start.
@@ -384,10 +395,12 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         val con = conPalancas
         val hx = v(MotionEvent.AXIS_HAT_X) + if (con) 0f else v(MotionEvent.AXIS_X)
         val hy = v(MotionEvent.AXIS_HAT_Y) + if (con) 0f else v(MotionEvent.AXIS_Y)
-        cruzMando = (if (hx < -0.4f) IZQ else 0) or (if (hx > 0.4f) DER else 0) or (if (hy < -0.4f) ARRIBA else 0) or (if (hy > 0.4f) ABAJO else 0) or
+        val cruz = (if (hx < -0.4f) IZQ else 0) or (if (hx > 0.4f) DER else 0) or (if (hy < -0.4f) ARRIBA else 0) or (if (hy > 0.4f) ABAJO else 0) or
             (if (maxOf(v(MotionEvent.AXIS_LTRIGGER), v(MotionEvent.AXIS_BRAKE)) > 0.4f) L2 else 0) or (if (maxOf(v(MotionEvent.AXIS_RTRIGGER), v(MotionEvent.AXIS_GAS)) > 0.4f) R2 else 0)
-        if (con) listOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ).forEachIndexed { i, a -> palos[i] = (v(a) * 32767).toInt().coerceIn(-32768, 32767) }
-        mando.visibility = View.GONE
+        val suyo = esDos(e.deviceId); val p = if (suyo) palos2 else palos
+        if (suyo) cruz2 = cruz else cruzMando = cruz
+        if (con) listOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ).forEachIndexed { i, a -> p[i] = (v(a) * 32767).toInt().coerceIn(-32768, 32767) }
+        if (suyo) mandarDos() else mando.visibility = View.GONE
         return true
     }
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
@@ -579,6 +592,10 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         barra("Qué tanto se ven", "opacidad", 10, 100, 55)
         cuerpo.mas(interruptor("Vibrar al tocar", pref.getBoolean("vibrar", true)) { pref.edit().putBoolean("vibrar", it).apply() })
         if (!psp) cuerpo.mas(interruptor(if (consola == "ps1") "Palancas (DualShock). Solo para juegos que las usan" else "Palancas en la pantalla", conPalancas) { si -> pref.edit().putBoolean("palancas_$consola", si).apply(); mando.rehacer(); orden("palancas", JSONObject().put("si", si)) })
+        if (consola == "ps1") {
+            cuerpo.mas(interruptor("👥 Dos jugadores", dos) { pref.edit().putBoolean("dos", it).apply(); soltar(); ver("mando") })
+            if (dos) cuerpo.mas(letra(when (mandos().size) { 0 -> "Conecta un mando: será el jugador 2 y la pantalla el jugador 1."; 1 -> "Tu mando es el jugador 2 y la pantalla el jugador 1. Con otro mando, cada uno lleva el suyo."; else -> "Cada mando es un jugador." }, 13f, GRIS))
+        }
         cuerpo.mas(tarjeta {
             mas(letra("➕ Mis botones", 15f, fuerte = true))
             mas(letra("Uno que aprieta varios a la vez (por ejemplo R1 + ○), o que se repite solo mientras lo mantienes.", 13f, GRIS))

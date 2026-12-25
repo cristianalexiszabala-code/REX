@@ -96,7 +96,8 @@ class Celular(private val ctx: Context) {
         val n = (0 until Runtime.getRuntime().availableProcessors()).map { "/sys/devices/system/cpu/cpu$it/cpufreq" }
         val hoy = n.mapNotNull { num("$it/scaling_cur_freq") }.maxOrNull()?.takeIf { it > 0 } ?: return null
         val tope = n.mapNotNull { num("$it/cpuinfo_max_freq") }.maxOrNull() ?: return null
-        return hoy / 1e6 to tope / 1e6
+        // Algunos celulares contestan 0 o un número sin sentido: mejor «no disponible».
+        return if (hoy < 50_000) null else hoy / 1e6 to tope / 1e6
     }
     /** Porcentaje de uso. Casi todos los Android nuevos lo esconden. */
     fun gpu(): Long? = (num("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage") ?: num("/sys/class/misc/mali0/device/utilization") ?: num("/sys/kernel/gpu/gpu_busy"))?.takeIf { it in 0..100 }

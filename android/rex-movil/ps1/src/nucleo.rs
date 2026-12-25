@@ -20,6 +20,8 @@ struct Estado {
     sonido: Vec<i16>,
     botones: u16,
     palancas: [i16; 4],
+    /// Jugador 2 (PS1): botones y palancas.
+    segundo: (u16, [i16; 4]),
     opciones: HashMap<String, CString>,
     opciones_nuevas: bool,
     sistema: CString,
@@ -138,12 +140,15 @@ pub(crate) unsafe extern "C" fn sonido_lote(d: *const i16, n: usize) -> usize {
 }
 unsafe extern "C" fn leer_mandos() {}
 unsafe extern "C" fn mando(puerto: c_uint, disp: c_uint, indice: c_uint, id: c_uint) -> i16 {
-    if puerto != 0 { return 0 }
-    con(|e| match disp & 0xFF {
-        1 if id == 256 => e.botones as i16,
-        1 if id < 16 => (e.botones >> id & 1) as i16,
-        5 if indice < 2 && id < 2 => e.palancas[(indice * 2 + id) as usize],
-        _ => 0,
+    if puerto > 1 { return 0 }
+    con(|e| {
+        let (b, p) = if puerto == 0 { (e.botones, e.palancas) } else { e.segundo };
+        match disp & 0xFF {
+            1 if id == 256 => b as i16,
+            1 if id < 16 => (b >> id & 1) as i16,
+            5 if indice < 2 && id < 2 => p[(indice * 2 + id) as usize],
+            _ => 0,
+        }
     }).unwrap_or(0)
 }
 
@@ -325,6 +330,7 @@ impl Partida {
         }
         con(|e| std::mem::take(&mut e.sonido)).unwrap_or_default()
     }
+    pub fn segundo(botones: u16, palancas: [i16; 4]) { con(|e| e.segundo = (botones, palancas)); }
     pub fn aviso(&self) -> Option<String> { con(|e| e.aviso.take()).flatten() }
 
     pub fn cambiar_ajustes(&mut self, calidad: String, ajustes: HashMap<String, String>) {
@@ -340,7 +346,7 @@ impl Partida {
     /// true = palancas (DualShock); false = mando normal de cruceta.
     pub fn palancas(&self, si: bool) {
         if let Ok(s) = unsafe { self.lib.get::<unsafe extern "C" fn(c_uint, c_uint)>(b"retro_set_controller_port_device\0") } {
-            unsafe { s(0, if si { (2 << 8) | 5 } else { 1 }) }
+            for puerto in 0..if self.consola == Consola::Ps1 { 2 } else { 1 } { unsafe { s(puerto, if si { (2 << 8) | 5 } else { 1 }) } }
         }
     }
     pub fn reiniciar(&self) { if let Ok(r) = unsafe { self.lib.get::<Nada>(b"retro_reset\0") } { unsafe { r() } } }

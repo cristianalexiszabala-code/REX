@@ -293,6 +293,10 @@ mod nativo {
     }
 
     #[no_mangle]
+    pub extern "system" fn Java_com_cazu_rex_movil_Ps1Nativo_segundo(_: JNIEnv, _: JClass, botones: jint, lx: jint, ly: jint, rx: jint, ry: jint) {
+        Partida::segundo(botones as u16, [lx as i16, ly as i16, rx as i16, ry as i16]);
+    }
+    #[no_mangle]
     pub extern "system" fn Java_com_cazu_rex_movil_Ps1Nativo_cuadro(env: JNIEnv, _: JClass, botones: jint, lx: jint, ly: jint, rx: jint, ry: jint, lleno: jint) -> jshortArray {
         let g = PARTIDA.lock().unwrap_or_else(|e| e.into_inner());
         let s = g.0.as_ref().map(|p| p.cuadro(botones as u16, [lx as i16, ly as i16, rx as i16, ry as i16], lleno.max(0) as u32)).unwrap_or_default();
