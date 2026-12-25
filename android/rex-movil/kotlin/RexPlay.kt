@@ -111,7 +111,7 @@ object RexPlay {
             "borrar_uri" -> DocumentsContract.deleteDocument(ctx.contentResolver, Uri.parse(o.getString("uri")))
             "telefono" -> telefono(ctx)
             "jugando" -> (ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).appTasks.any {
-                try { it.taskInfo.let { t -> t.numActivities > 0 && t.baseActivity?.className?.endsWith("RexPs1") == true } } catch (e: Exception) { false }
+                try { it.taskInfo!!.let { t -> t.numActivities > 0 && t.baseActivity?.className?.endsWith("RexPs1") == true } } catch (e: Exception) { false }
             }
             "salida" -> salida(ctx, o.getInt("pid"))
             "liberar" -> liberar(ctx)
