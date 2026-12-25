@@ -27,5 +27,5 @@ if [ "$ABI" = linux ]; then cp "$SO" "$SALE"; exit; fi
 D=$(mktemp -d); LLVM=$(echo "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin)
 "$LLVM/llvm-strip" --strip-unneeded -o "$D/rexpsp_libretro_android.so" "$SO"
 "$LLVM/llvm-readelf" -d "$D/rexpsp_libretro_android.so" | grep NEEDED
-"$LLVM/llvm-readelf" --dyn-syms "$D/rexpsp_libretro_android.so" | grep -q ' retro_run$'
+"$LLVM/llvm-readelf" --dyn-syms "$D/rexpsp_libretro_android.so" | grep ' retro_run$' >/dev/null  # sin -q: cerraría la tubería y el error 74 tumbaría esto
 rm -f "$SALE"; (cd "$D" && zip -q -9 "$SALE" rexpsp_libretro_android.so); ls -l "$SALE"
