@@ -238,6 +238,8 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         hilo = Thread({ synchronized(Ps1Nativo) { jugar() } }, "rex-ps1").apply { start() }
     }
 
+    /** Jugando con amigos: nada que salte en el tiempo, o se corta la conexión. */
+    private val amigos by lazy { ajustes().has("rex_amigos") }
     private fun abrirJuego(): String {
         val l = pedido.getJSONArray("archivos")
         val nombres = ArrayList<String>(); val fds = ArrayList<Int>()
@@ -261,7 +263,8 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         val mal = abrirJuego()
         if (mal.isNotEmpty()) { if (conVulkan) sinVulkan(); runOnUiThread { fallo(mal) }; return }
         abierto = true
-        if (fase == 0 && pref.getBoolean("autoprueba", true) && !pref.contains("probado_$juego") && sinTocar()) fase = 1
+        if (amigos) runOnUiThread { decir("Con amigos: dentro del juego entren a multijugador / Ad Hoc. Aquí no hay ⏩ ni partidas rápidas.", "Entendido") {} }
+        if (!amigos && fase == 0 && pref.getBoolean("autoprueba", true) && !pref.contains("probado_$juego") && sinTocar()) fase = 1
         if (cambio || consola == "psp" || pref.getBoolean("modo_fresco", false) || calor) runOnUiThread { guardarAjustes(); mirarFresco() }
         val av = Ps1Nativo.av()
         val fps = av[0]; val hz = av[1].roundToInt()
@@ -288,7 +291,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             if (pausa) { if (pista.playState == AudioTrack.PLAYSTATE_PLAYING) pista.pause(); Thread.sleep(15); siguiente = System.nanoTime(); desde = siguiente; nDesde = n; muestras = 0; lentos = 0; continue }
             if (pista.playState != AudioTrack.PLAYSTATE_PLAYING) pista.play()
             val en = escritos - (pista.playbackHeadPosition.toLong() and 0xFFFFFFFFL)
-            val toques = tacto; val rapido = rapido || toques and RAPIDO != 0
+            val toques = tacto; val rapido = !amigos && (rapido || toques and RAPIDO != 0)
             val lleno = if (rapido) 100 else (en.coerceIn(0, caben.toLong()) * 100 / (caben * META)).toInt().coerceAtMost(100)
             // La imagen va con el reloj, corregido por cuánto sonido queda: Android lo saca a empujones de 20 ms.
             // Tras un tirón se recuperan hasta 4 cuadros sin esperar; si no, el sonido se corta.
@@ -475,7 +478,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         !pref.getBoolean("gmano_$juego", false) && !pref.getBoolean("vk_no_$juego", false) && !pref.getBoolean("vk_ya_$juego", false)
     /** La gráfica solo cambia al abrir: se deja puesta antes. */
     private fun prepararGrafica() {
-        if (consola != "psp" || pedido.optString("motor") != "rex") return
+        if (amigos || consola != "psp" || pedido.optString("motor") != "rex") return
         // Quedó la marca: con Vulkan, el juego se cerró.
         if (pref.getBoolean("vk_abierto_$juego", false)) sinVulkan()
         if (pref.getBoolean("vk_no_$juego", false)) { if (pref.getBoolean("vk_rex_$juego", false)) ajustes().put("rex_grafica", "opengl"); return }
@@ -522,7 +525,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     @Volatile private var reloj = 0
     @Volatile private var tomadoEn = 0
     @Volatile private var sinMemoria = false
-    private fun retroceder() = consola == "psp" && !sinMemoria && pref.getBoolean("retroceder", false)
+    private fun retroceder() = consola == "psp" && !amigos && !sinMemoria && pref.getBoolean("retroceder", false)
     /** 1/16 de la memoria del celular, entre 48 y 256 MB. */
     private val topeRetro by lazy {
         val m = android.app.ActivityManager.MemoryInfo().also { (getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(it) }
@@ -758,7 +761,9 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         AlertDialog.Builder(this).setTitle(titulo).setMessage(t).setCancelable(false).setPositiveButton("Volver a REX") { _, _ -> finish() }.show()
     }
     private fun ofrecerSeguir() = orden("rapidas") { r ->
-        if (JSONArray(r).optBoolean(AUTO)) {
+        // Con amigos se empieza de cero; el «Seguir» de antes pasa a su propio lugar, no se pisa.
+        if (amigos) { deCero = true; preguntando = false; pausa = parado() }
+        else if (JSONArray(r).optBoolean(AUTO)) {
             preguntando = true; pausa = true
             AlertDialog.Builder(this).setCancelable(false).setTitle(pedido.optString("titulo")).setMessage("¿Seguir justo donde quedaste?")
                 .setPositiveButton("▶ Seguir") { _, _ -> deCero = true; orden("cargar", JSONObject().put("n", AUTO)) { deCero = false } }
@@ -1054,7 +1059,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             mas(letra("Arrástralo con el dedo para ponerlo donde quieras.", 13f, GRIS))
         })
         cuerpo.mas(fila(*listOf("ahorro" to "🪶 Celular flojo", "equilibrado" to "⚖️ Equilibrado", "bonito" to "✨ Bonito").map { (c, t) ->
-            boton(t, pedido.optString("calidad") == c && ajustes().length() == 0) { pedido.put("calidad", c); pedido.put("ajustes", JSONObject()); pasajeros.clear(); aplicar() } }.toTypedArray()))
+            boton(t, pedido.optString("calidad") == c && ajustes().length() == 0) { pedido.put("calidad", c); pedido.put("ajustes", JSONObject().also { q -> for (k in listOf("rex_amigos", "rex_mac")) if (ajustes().has(k)) q.put(k, ajustes().get(k)) }); pasajeros.clear(); aplicar() } }.toTypedArray()))
         if (velocidad > 0) cuerpo.mas(letra(when { velocidad >= 95 -> "🟢 Va perfecto: velocidad $velocidad %"; velocidad >= 80 -> "🟡 Va un poco lento: velocidad $velocidad %"; else -> "🔴 Le pesa a tu celular: velocidad $velocidad %" }, 15f, fuerte = true))
         cuerpo.mas(boton("✨ Que se vea más detallado", true) { buscarMejor(true) })
         cuerpo.mas(letra("REX prueba más resolución, texturas HD y bordes nítidos, y deja lo más bonito que tu celular aguante sin ponerse lento.", 13f, GRIS))
@@ -1118,7 +1123,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         if (templado) encima().forEach { (k, v) -> puestos.put(k, v) }
         orden("ajustes", JSONObject().put("calidad", pedido.optString("calidad")).put("ajustes", puestos)) { luego() }
         // La página de REX lo lee al volver, para mostrar lo mismo.
-        try { File(pedido.getString("datos"), "ajustes").run { mkdirs(); File(this, limpio() + ".json").writeText(JSONObject().put("calidad", pedido.optString("calidad")).put("ajustes", JSONObject(ajustes().toString()).also { a -> pasajeros.forEach { (k, v) -> if (v.isEmpty()) a.remove(k) else a.put(k, v) } }).toString()) } } catch (_: Exception) {}
+        if (!amigos) try { File(pedido.getString("datos"), "ajustes").run { mkdirs(); File(this, limpio() + ".json").writeText(JSONObject().put("calidad", pedido.optString("calidad")).put("ajustes", JSONObject(ajustes().toString()).also { a -> pasajeros.forEach { (k, v) -> if (v.isEmpty()) a.remove(k) else a.put(k, v) } }).toString()) } } catch (_: Exception) {}
     }
 
     /* ---------------- controles ---------------- */

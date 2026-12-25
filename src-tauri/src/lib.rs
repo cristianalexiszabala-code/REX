@@ -40,6 +40,8 @@ mod historial;
 mod identificar;
 mod intercambio;
 mod intercambio_pc;
+mod intercambio_psp;
+mod psp_partidas;
 mod que_falta;
 mod modmenu;
 mod mods;

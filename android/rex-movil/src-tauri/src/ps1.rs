@@ -81,6 +81,19 @@ pub fn ps1_caida(app: AppHandle) -> Option<Value> {
         Some(v)
     })
 }
+/// La dirección de este celular en el wifi, para invitar a jugar.
+#[tauri::command]
+pub fn amigos_ip() -> Option<String> {
+    rex_ps1::amigos::mis_ip().first().map(|ip| ip.to_string())
+}
+/// Quién está invitando en esta red.
+#[tauri::command]
+pub async fn amigos_buscar() -> Result<Vec<Value>, String> {
+    tauri::async_runtime::spawn_blocking(|| rex_ps1::amigos::buscar(std::time::Duration::from_millis(1500))
+        .map(|l| l.into_iter().map(|(ip, juego)| json!({ "ip": ip.to_string(), "juego": juego })).collect()))
+        .await.map_err(|e| e.to_string())?
+}
+
 /// PS3 necesita un procesador ARM v8.1 o más nuevo (instrucciones atómicas LSE).
 #[tauri::command]
 pub fn ps3_puede() -> bool {
