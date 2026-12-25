@@ -425,3 +425,17 @@ ul.psPasos { list-style: none; padding: 0; }
 .psControles svg { width: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .psControles text { fill: currentColor; stroke: none; font-size: 10px; text-anchor: middle; }
 .psMas[open] summary::before, #psSeries[open] summary::before { content: "▾"; }
+/* Logros (rex-logros.js) */
+.lg-cab { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.lg-ultimos { display: flex; gap: 6px; }
+.lg-med { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 20px;
+  border: 2px solid var(--n); background: rgba(255,255,255,.06); box-shadow: 0 0 12px -4px var(--n); }
+.lg-bronce { --n: #e2a06a; } .lg-plata { --n: #c3cde2; } .lg-oro { --n: #ffcf4a; }
+.lg-lista { display: grid; gap: 8px; margin: 10px 0; }
+.lg-fila { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px; border-radius: var(--radius-sm); background: var(--bg2); }
+.lg-fila > div { display: grid; gap: 4px; }
+.lg-fila small { color: var(--muted); font-size: 12px; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.lg-fila .barraProg { background: var(--panel2); }
+.lg-fila .lg-va { text-align: right; font-variant-numeric: tabular-nums; }
+.lg-fila:not(.si) .lg-med { filter: grayscale(1); opacity: .45; box-shadow: none; }
+.lg-fila.si { background: linear-gradient(120deg, rgba(255,207,74,.14), var(--bg2) 70%); }

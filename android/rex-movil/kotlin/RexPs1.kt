@@ -118,6 +118,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
 
     /** Corre algo en el hilo del juego y, si se pide, devuelve el resultado a la pantalla. */
     override fun orden(que: String, datos: Any, luego: ((String) -> Unit)?) {
+        if (que == "poner" || que == "trucos_poner" && datos.toString().contains("\"activo\":true")) conTruco = true
         cola.add {
             val r = Ps1Nativo.orden(que, datos.toString())
             val error = if (r.startsWith("{")) JSONObject(r).optString("error") else ""
@@ -280,6 +281,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             muestras += s.size / 2
             if (rapido) { muestras = 0; lentos = 0; velocidad = 0; desde = t0; nDesde = n }
             if (t0 - desde >= 1_000_000_000L) {
+                segundos++   // solo juego de verdad: ni pausas, ni ⏩, ni segundo plano
                 // La velocidad de verdad la dice el sonido: cuánto juego hubo en este segundo.
                 val v = (muestras * 1e9 / (t0 - desde) / hz * 100).roundToInt(); muestras = 0; velocidad = min(v, 100)
                 // Para el puntaje del celular: cómo va de verdad, sin el arranque ni las cargas.
@@ -299,6 +301,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 guardadoEn = n
                 if (++revisiones % 5 == 0) runOnUiThread { mirarMemoria() }
                 val r = JSONObject(Ps1Nativo.orden("tarjeta", "{}"))
+                if (r.optBoolean("guardo")) conPartida = true
                 if (r.optBoolean("guardo")) avisar("✓ Partida guardada")
                 else if (r.has("error")) avisar(r.getString("error"))
                 if (JSONObject(Ps1Nativo.orden("aviso", "{}")).optBoolean("cerro")) {
@@ -571,6 +574,19 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         if (abierto && !roto) cola.add { guardarTodo() }
         pausa = true
         soltar()
+        anotarJugado()
+    }
+    /* Para los logros: cuánto se jugó. RexPs1 va en otro proceso, así que se deja en un archivo que REX lee al volver (logros.rs). */
+    @Volatile private var segundos = 0
+    @Volatile private var conTruco = false
+    @Volatile private var conPartida = false
+    private fun anotarJugado() {
+        val s = segundos; segundos = 0
+        if (s == 0 && !conTruco && !conPartida) return
+        val l = JSONObject().put("id", pedido.optString("id")).put("titulo", pedido.optString("titulo")).put("consola", consola)
+            .put("s", s).put("fin", System.currentTimeMillis()).put("truco", conTruco).put("guardo", conPartida)
+        conTruco = false; conPartida = false
+        try { File(pedido.getString("datos"), "jugado.jsonl").appendText("$l\n") } catch (_: Exception) {}
     }
     override fun onResume() { super.onResume(); aLaVista = true; if (jugados > 0 && abierto) esperar(); pausa = parado() }
     override fun onDestroy() {

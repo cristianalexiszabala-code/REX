@@ -8,7 +8,7 @@
   if (!R || !R.TAURI) return; // en el navegador (servido por el PC) no hay juegos locales
   const { $, $$, esc, ir, aviso, hoja } = R;
   const T = R.TAURI;
-  const inv = (c, a) => T.core.invoke(c, a);
+  const inv = (c, a) => T.core.invoke(c, a).then(r => { window.REX_LOGROS?.hecho(c); return r; });
   const escuchar = (ev, f) => T.event.listen(ev, e => f(e.payload));
 
   $("#btnIrConectar").onclick = () => R.mostrarConectar();
@@ -632,6 +632,7 @@
     if (LOCALES.find(x => x.id === id && RGSS(x.motor))) {
       await ponerPantalla(vistaDe(id));
       localStorage.setItem("rex.jugado", id); // al volver, REX se carga de nuevo: ahí se pasan las partidas
+      localStorage.setItem("rex.logros.sale", JSON.stringify({ id, t: Date.now(), n: LOCALES.find(x => x.id === id)?.nombre }));
       location.href = url + "?modo=" + modoDe(id) + mandoUrl() + "&volver=" + encodeURIComponent(location.href.split("#")[0]);
       return;
     }
