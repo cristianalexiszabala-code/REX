@@ -551,6 +551,8 @@ mod pruebas {
         assert!(copia.join(&g::copias(&copia)[0].0).join("DESPUES.BIN").is_file());
         assert_eq!(g::copias(&copia).len(), 2);
         volver_carpeta(&copia.join(&g::copias(&copia)[0].0), &destino, &copia).unwrap();
+        // Lo que volvió trae el archivo de más; se quita para lo que sigue.
+        std::fs::remove_file(destino.join("DESPUES.BIN")).unwrap();
         let j = Juego { consola: "psp".into(), id: String::new(), serie: "ULUS10537".into(), cual: String::new() };
         let copias = d.join("copias");
         let l = lista_rex(&raiz_rex(&d, "psp"), &copias, &j, false);
