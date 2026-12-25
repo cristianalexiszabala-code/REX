@@ -137,7 +137,10 @@
     const btn = $("#btnBuscarAct");
     if (aMano) { if (btn.disabled) return; btn.disabled = true; aviso("Buscando versión nueva…"); }
     try {
-      const mia = await inv("plugin:app|version");
+      const version = await inv("plugin:app|version"), demo = await inv("es_demo").catch(() => false);
+      const mia = version + (demo ? " de prueba" : "");
+      // Un APK de prueba lleva el mismo número que la versión final: para él, esa final también es nueva.
+      const esNueva = tag => masNueva(tag, version) || (demo && !masNueva(version, tag));
       // Varias versiones, no solo «latest»: recién publicada, una versión pasa unos minutos sin el APK
       // (GitHub lo está armando) y antes eso hacía decir «Tienes la última versión» aunque hubiera otra más nueva con APK.
       // Desde Rust (más tiempo y plan B por github.com): el fetch de aquí daba «time out» en algunos teléfonos.
@@ -152,10 +155,10 @@
       const tipo = ios ? /\.ipa$/i : /\.apk$/i;
       const lista = (datos || []).filter(x => !x.draft && !x.prerelease);
       const rel = lista.find(x => (x.assets || []).some(a => tipo.test(a.name))) || {};
-      const armando = lista[0] && lista[0] !== rel && masNueva(lista[0].tag_name, mia) ? lista[0].tag_name : "";
+      const armando = lista[0] && lista[0] !== rel && esNueva(lista[0].tag_name) ? lista[0].tag_name : "";
       const apk = (rel.assets || []).find(a => tipo.test(a.name));
       if (apk && ios) apk.browser_download_url = rel.html_url;
-      if (!apk || !masNueva(rel.tag_name, mia)) {
+      if (!apk || !esNueva(rel.tag_name)) {
         if (aMano) aviso(armando ? `REX ${armando} se está preparando en GitHub. Prueba otra vez en unos minutos.` : `Tienes la última versión (${mia}).`);
         return;
       }
