@@ -13,7 +13,8 @@ adb push /tmp/JuegoUnity.zip /sdcard/Download/; adb shell content call --uri con
 adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 adb shell am start -W -n $P/.MainActivity
-esperar "Agregar juego" 15 || MAL=1; foto 1_rex
+# Si los servicios de Google del emulador se caen al arrancar, Android cierra también a REX: se abre otra vez, una sola.
+esperar "Agregar juego" 6 || { adb shell pidof $P || adb shell am start -W -n $P/.MainActivity; esperar "Agregar juego" 10 || MAL=1; }; foto 1_rex
 tocar "Agregar juego"; sleep 6; foto 2_elegir
 # En Android 11 emulado los «Recientes» del selector no hacen caso al toque: se prueba también desde Descargas y con el teclado.
 ELEGIDO=
