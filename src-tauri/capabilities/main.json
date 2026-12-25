@@ -157,6 +157,7 @@
     "allow-potencia-volver-fabrica",
     "allow-potencia-pendiente",
     "allow-pc-optimizar",
+    "allow-equipo-energia",
     "allow-ram-liberar",
     "allow-apps-abiertas",
     "allow-apps-cerrar",
