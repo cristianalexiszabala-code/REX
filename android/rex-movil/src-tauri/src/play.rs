@@ -213,6 +213,37 @@ pub struct Archivo {
     carpeta: String,
 }
 
+impl Archivo {
+    pub(crate) fn nuevo(nombre: String, uri: String, bytes: u64, carpeta: String) -> Self {
+        Archivo { nombre, uri, bytes, carpeta }
+    }
+}
+
+impl Juego {
+    pub(crate) fn tiene(&self, uri: &str) -> bool {
+        self.uri == uri || self.archivos.iter().any(|a| a["uri"] == uri)
+    }
+}
+
+/// «file://» de un archivo propio. Solo se escapan los signos que romperían la dirección.
+pub(crate) fn uri_de(p: &std::path::Path) -> String {
+    format!("file://{}", p.to_string_lossy().replace('%', "%25").replace('#', "%23").replace('?', "%3F"))
+}
+
+pub(crate) fn ruta_de(uri: &str) -> Option<std::path::PathBuf> {
+    Some(uri.strip_prefix("file://")?.replace("%3F", "?").replace("%23", "#").replace("%25", "%").into())
+}
+
+/// Los juegos que hay en esos archivos (para lo que se acaba de abrir).
+pub(crate) fn juegos_de(todos: &[Archivo]) -> Vec<Juego> {
+    let cue = |a: &Archivo| {
+        let mut t = Vec::new();
+        abrir_uri(&a.uri).ok()?.take(64 << 10).read_to_end(&mut t).ok()?;
+        Some(String::from_utf8_lossy(&t).into_owned())
+    };
+    armar(todos, cue, |a, ext| ver_disco(abrir_uri(&a.uri).ok()?, ext))
+}
+
 #[derive(Serialize, Debug)]
 pub struct Juego {
     nombre: String,
@@ -315,6 +346,9 @@ pub(crate) fn orden(o: Value) -> Result<Value, String> {
 }
 
 fn abrir_uri(uri: &str) -> Result<std::fs::File, String> {
+    if let Some(p) = ruta_de(uri) {
+        return std::fs::File::open(p).map_err(|e| e.to_string());
+    }
     fd(json!({ "que": "fd", "uri": uri }))
 }
 
@@ -343,6 +377,13 @@ struct Visto {
     titulo: String,
 }
 
+/// La lista de la última vez: sale al momento mientras `play_lista` la revisa.
+#[tauri::command]
+pub fn play_guardada(app: tauri::AppHandle) -> Vec<Value> {
+    use tauri::Manager;
+    app.path().app_data_dir().ok().and_then(|d| std::fs::read(d.join("play_lista.json")).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
 #[tauri::command]
 pub async fn play_lista(app: tauri::AppHandle) -> Result<Vec<Juego>, String> {
     use tauri::Manager;
@@ -351,11 +392,13 @@ pub async fn play_lista(app: tauri::AppHandle) -> Result<Vec<Juego>, String> {
         // La carpeta elegida, más lo abierto suelto con «Abrir un juego».
         let sueltos: Vec<Archivo> = crate::play_abrir::sueltos(&app).into_iter().filter_map(|x| serde_json::from_value(x).ok()).collect();
         let carpeta = orden(json!({ "que": "archivos" }));
+        let propios = crate::play_abrir::propios();
         let mut todos: Vec<Archivo> = match carpeta {
             Ok(v) => serde_json::from_value(v).map_err(|e| e.to_string())?,
-            Err(e) if sueltos.is_empty() => return Err(e),
+            Err(e) if sueltos.is_empty() && propios.is_empty() => return Err(e),
             Err(_) => vec![],
         };
+        todos.extend(propios);
         todos.extend(sueltos.into_iter().filter(|s| !todos.iter().any(|t| t.nombre == s.nombre && t.bytes == s.bytes)).collect::<Vec<_>>());
         let antes: HashMap<String, Visto> = std::fs::read(&cache).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default();
         let mut ahora = HashMap::new();
@@ -395,6 +438,7 @@ pub async fn play_lista(app: tauri::AppHandle) -> Result<Vec<Juego>, String> {
             let _ = std::fs::create_dir_all(d);
         }
         let _ = std::fs::write(&cache, serde_json::to_vec(&ahora).unwrap_or_default());
+        let _ = std::fs::write(cache.with_file_name("play_lista.json"), serde_json::to_vec(&r).unwrap_or_default());
         Ok(r)
     })
     .await
@@ -405,7 +449,7 @@ pub async fn play_lista(app: tauri::AppHandle) -> Result<Vec<Juego>, String> {
 pub async fn play_abrir(uri: String, consola: String) -> Result<bool, String> {
     aparte(move || {
         let lista: Vec<Value> = emuladores(&consola).iter().map(|(p, a)| json!([p, a])).collect();
-        if lista.is_empty() || !uri.starts_with("content://") {
+        if lista.is_empty() || !(uri.starts_with("content://") || uri.starts_with("file://")) {
             return Err("No sé abrir ese juego".into());
         }
         Ok(orden(json!({ "que": "abrir", "uri": uri, "apps": lista }))?.as_bool().unwrap_or(false))

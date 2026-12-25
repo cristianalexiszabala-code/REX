@@ -65,6 +65,10 @@ object RexPlay {
         val r: Any? = when (o.getString("que")) {
             "elegir" -> elegir(ctx, o.getString("para"))
             "estado" -> estado(ctx)
+            "propia" -> java.io.File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "juegos").let {
+                it.mkdirs()
+                JSONObject().put("ruta", it.absolutePath).put("libre", it.usableSpace)
+            }
             "archivos" -> archivos(ctx)
             "fd" -> ctx.contentResolver.openFileDescriptor(Uri.parse(o.getString("uri")), "r")!!.detachFd()
             "abrir" -> abrir(ctx, Uri.parse(o.getString("uri")), o.getJSONArray("apps"))
@@ -154,7 +158,10 @@ object RexPlay {
         return r
     }
 
-    private fun abrir(ctx: Context, uri: Uri, apps: JSONArray): Boolean {
+    private fun abrir(ctx: Context, dada: Uri, apps: JSONArray): Boolean {
+        // Un juego de la carpeta de REX: otra app solo lo puede leer por el FileProvider.
+        val uri = if (dada.scheme != "file") dada else
+            androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", java.io.File(dada.path!!))
         for (i in 0 until apps.length()) {
             val paquete = apps.getJSONArray(i).getString(0)
             if (ctx.packageManager.getLaunchIntentForPackage(paquete) == null) continue

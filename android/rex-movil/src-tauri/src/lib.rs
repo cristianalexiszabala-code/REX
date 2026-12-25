@@ -99,6 +99,8 @@ pub fn run() {
             play::play_elegir_carpeta,
             play::play_estado,
             play::play_lista,
+            play::play_guardada,
+            play_abrir::play_borrar_juego,
             play::play_abrir,
             play::play_aplicar,
             play::play_deshacer,

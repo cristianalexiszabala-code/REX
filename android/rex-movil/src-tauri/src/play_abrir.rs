@@ -3,10 +3,11 @@
 //! de juegos; lo demás sigue por los caminos que REX ya tenía. No pregunta de dónde salió.
 //! Todo por trozos (los discos pesan de 1 a 50 GB). Firmado: CAZU
 use crate::intercambio::ruta_ok;
-use crate::play::{aparte, fd, orden};
+use crate::play::{aparte, fd, orden, ruta_de, uri_de, Archivo};
 use crate::play_disco as disco;
 use serde_json::{json, Value};
 use std::io::{Read, Seek, Write};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -107,34 +108,62 @@ pub fn indice<F: Read + Seek>(f: &mut F, es: Es) -> R<Vec<(String, u64)>> {
 
 /* ---------------- sacar ---------------- */
 
-/// Dónde se escribe. None = ese archivo ya estaba, igual.
+/// Dónde se escribe. None = ese archivo ya estaba, igual. `faltan` = lo que queda por sacar.
 pub trait Destino {
-    fn crear(&mut self, ruta: &str, faltan: u64) -> R<Option<Box<dyn Write>>>;
+    fn crear(&mut self, ruta: &str, faltan: u64, bytes: u64) -> R<Option<Box<dyn Write + Send>>>;
+}
+
+const BLOQUE: usize = 2 << 20;
+
+fn llenar(de: &mut dyn Read, b: &mut [u8]) -> R<usize> {
+    let mut n = 0;
+    while n < b.len() {
+        match de.read(&mut b[n..]).map_err(mal)? { 0 => break, k => n += k }
+    }
+    Ok(n)
 }
 
 /// Copia por trozos: avisa, se puede cancelar y no deja pasar más de lo que decía el índice.
-fn copiar(de: &mut dyn Read, a: &mut dyn Write, tope: u64, avance: &mut dyn FnMut(u64)) -> R<()> {
-    let mut b = vec![0u8; 1 << 20];
-    let mut van = 0u64;
-    loop {
-        if CANCELAR.load(SeqCst) { return Err(CANCELADO.into()) }
-        let n = de.read(&mut b).map_err(mal)?;
-        if n == 0 { return a.flush().map_err(mal) }
-        van += n as u64;
-        if van > tope { return Err("El comprimido está mal hecho (un archivo pesa más de lo que dice)".into()) }
-        a.write_all(&b[..n]).map_err(mal)?;
-        avance(n as u64);
-    }
+/// Se descomprime en este hilo y se escribe en otro, para que ninguno espere al otro.
+fn copiar(de: &mut dyn Read, a: &mut (dyn Write + Send), tope: u64, avance: &mut dyn FnMut(u64)) -> R<()> {
+    std::thread::scope(|hilos| {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<u8>>(3);
+        let escritor = hilos.spawn(move || {
+            for b in rx { a.write_all(&b)? }
+            a.flush()
+        });
+        let mut leer = || {
+            let mut van = 0u64;
+            loop {
+                if CANCELAR.load(SeqCst) { return Err(CANCELADO.to_string()) }
+                let mut b = vec![0u8; BLOQUE.min(tope.saturating_sub(van).saturating_add(1).min(BLOQUE as u64) as usize)];
+                let n = llenar(de, &mut b)?;
+                if n == 0 { return Ok(()) }
+                van += n as u64;
+                if van > tope { return Err("El comprimido está mal hecho (un archivo pesa más de lo que dice)".into()) }
+                b.truncate(n);
+                // Si el escritor falló, su error sale abajo.
+                if tx.send(b).is_err() { return Ok(()) }
+                avance(n as u64);
+            }
+        };
+        let r = leer();
+        drop(tx);
+        escritor.join().unwrap_or_else(|_| Err(std::io::Error::other("fallo al escribir"))).map_err(mal).and(r)
+    })
 }
 
 pub fn sacar<F: Read + Seek>(f: &mut F, es: Es, p: &Plan, d: &mut dyn Destino, avance: &mut dyn FnMut(u64, u64)) -> R<()> {
     let _ = f.rewind();
+    let f = std::io::BufReader::with_capacity(BLOQUE, f);
     let total = p.total();
     let mut hechos = 0u64;
     let mut sumar = |n: u64| { hechos += n; avance(hechos, total) };
     let mut faltan = total;
     if es == Es::SieteZ {
         let mut a = sevenz_rust2::ArchiveReader::new(f, sevenz_rust2::Password::empty()).map_err(mal)?;
+        // Varios núcleos cuando el .7z viene partido en trozos (LZMA2).
+        a.set_thread_count(std::thread::available_parallelism().map_or(2, |n| n.get().min(4)) as u32);
         let quiero: std::collections::HashMap<String, (String, u64)> = {
             let n = &a.archive().files;
             p.archivos.iter().filter_map(|(i, r, t)| n.get(*i).map(|e| (e.name().to_string(), (r.clone(), *t)))).collect()
@@ -147,7 +176,7 @@ pub fn sacar<F: Read + Seek>(f: &mut F, es: Es, p: &Plan, d: &mut dyn Destino, a
                 None => copiar(r, &mut std::io::sink(), u64::MAX, &mut |_| {}),
                 Some((ruta, t)) => {
                     quedan -= 1;
-                    let res = d.crear(ruta, faltan).and_then(|w| match w {
+                    let res = d.crear(ruta, faltan, *t).and_then(|w| match w {
                         Some(mut w) => copiar(r, &mut w, *t, &mut sumar),
                         None => copiar(r, &mut std::io::sink(), *t, &mut sumar),
                     });
@@ -166,7 +195,7 @@ pub fn sacar<F: Read + Seek>(f: &mut F, es: Es, p: &Plan, d: &mut dyn Destino, a
     let mut z = zip::ZipArchive::new(f).map_err(mal)?;
     for (i, ruta, t) in &p.archivos {
         let mut e = z.by_index(*i).map_err(mal)?;
-        match d.crear(ruta, faltan)? {
+        match d.crear(ruta, faltan, *t)? {
             Some(mut w) => copiar(&mut e, &mut w, *t, &mut sumar)?,
             None => sumar(*t),
         }
@@ -186,8 +215,8 @@ pub fn de_dentro(n: &[(String, u64)]) -> Option<Plan> {
 
 struct Uno(Option<std::fs::File>);
 impl Destino for Uno {
-    fn crear(&mut self, _: &str, _: u64) -> R<Option<Box<dyn Write>>> {
-        Ok(self.0.take().map(|f| Box::new(f) as Box<dyn Write>))
+    fn crear(&mut self, _: &str, _: u64, _: u64) -> R<Option<Box<dyn Write + Send>>> {
+        Ok(self.0.take().map(|f| Box::new(f) as Box<dyn Write + Send>))
     }
 }
 
@@ -233,7 +262,7 @@ fn listar(ruta: &str) -> R<Vec<Value>> {
 
 struct Carpeta { sub: String }
 impl Destino for Carpeta {
-    fn crear(&mut self, ruta: &str, faltan: u64) -> R<Option<Box<dyn Write>>> {
+    fn crear(&mut self, ruta: &str, faltan: u64, _: u64) -> R<Option<Box<dyn Write + Send>>> {
         let ruta = format!("{}/{ruta}", self.sub);
         let f = fd(json!({ "que": "crear", "para": "juegos", "ruta": ruta, "bytes": faltan })).map_err(mal)?;
         Ok(Some(Box::new(f)))
@@ -256,39 +285,159 @@ fn ya_esta(sub: &str, p: &Plan) -> R<bool> {
     Ok(true)
 }
 
+/* ---------------- la carpeta propia de REX ---------------- */
+
+/// (…/Android/data/<app>/files/juegos, bytes libres).
+fn propia() -> R<(PathBuf, u64)> {
+    let v = orden(json!({ "que": "propia" }))?;
+    Ok((v["ruta"].as_str().ok_or("No encuentro la carpeta de REX")?.into(), v["libre"].as_u64().unwrap_or(u64::MAX)))
+}
+
+/// Los archivos que REX tiene guardados, para la lista.
+pub fn propios() -> Vec<Archivo> {
+    let mut r = Vec::new();
+    if let Ok((base, _)) = propia() { recorrer(&base, 0, &mut r) }
+    r
+}
+
+fn recorrer(d: &Path, nivel: u8, r: &mut Vec<Archivo>) {
+    for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+        let (p, nombre) = (e.path(), e.file_name().to_string_lossy().into_owned());
+        if p.is_dir() {
+            if nivel < 4 && !nombre.ends_with(PARCIAL) && !nombre.eq_ignore_ascii_case("PS3_GAME") { recorrer(&p, nivel + 1, r) }
+        } else {
+            r.push(Archivo::nuevo(nombre, uri_de(&p), e.metadata().map_or(0, |m| m.len()), d.to_string_lossy().into_owned()));
+        }
+    }
+}
+
+const PARCIAL: &str = ".parcial";
+
+struct Propia { dir: PathBuf }
+impl Destino for Propia {
+    fn crear(&mut self, ruta: &str, _: u64, bytes: u64) -> R<Option<Box<dyn Write + Send>>> {
+        let p = self.dir.join(ruta);
+        std::fs::create_dir_all(p.parent().unwrap_or(&self.dir)).map_err(mal)?;
+        let f = std::fs::File::create(p).map_err(mal)?;
+        let _ = f.set_len(bytes);
+        Ok(Some(Box::new(f)))
+    }
+}
+
+/// Saca a una carpeta nueva de `base` (o reutiliza la igual). Se arma en «.parcial» y solo al
+/// terminar toma su nombre: si algo falla no queda un juego a medias.
+fn en_propia(base: &Path, libre: u64, nombre: &str, p: &Plan, sacar: impl FnOnce(&mut dyn Destino) -> R<()>) -> R<PathBuf> {
+    let limpio = nombre_limpio(nombre);
+    let mut dir = base.join(&limpio);
+    for k in 2..50 {
+        if !dir.exists() { break }
+        if p.archivos.iter().all(|(_, r, t)| std::fs::metadata(dir.join(r)).is_ok_and(|m| m.len() == *t)) { return Ok(dir) }
+        dir = base.join(format!("{limpio} ({k})"));
+    }
+    if libre < p.total().saturating_add(100 << 20) { return Err(mal("No space left")) }
+    let mut parcial = dir.clone().into_os_string();
+    parcial.push(PARCIAL);
+    let parcial = PathBuf::from(parcial);
+    let _ = std::fs::remove_dir_all(&parcial);
+    let r = std::fs::create_dir_all(&parcial).map_err(mal)
+        .and_then(|_| sacar(&mut Propia { dir: parcial.clone() }))
+        .and_then(|_| std::fs::rename(&parcial, &dir).map_err(mal));
+    if r.is_err() { let _ = std::fs::remove_dir_all(&parcial); }
+    r.map(|_| dir)
+}
+
+fn avisar<'a>(app: &'a AppHandle, nombre: &'a str) -> impl FnMut(u64, u64) + 'a {
+    let mut ultimo = std::time::Instant::now();
+    move |hechos, total| {
+        if ultimo.elapsed().as_millis() > 200 {
+            ultimo = std::time::Instant::now();
+            let _ = app.emit("importar-avance", json!({ "hechos": hechos, "total": total.max(1), "fase": "descomprimiendo", "nombre": nombre }));
+        }
+    }
+}
+
+fn listo(app: &AppHandle) {
+    let _ = app.emit("importar-avance", json!({ "hechos": 1, "total": 1, "fase": "listo" }));
+}
+
+/// {tipo: "juego", uri, juego}: con lo que la ficha necesita, sin volver a mirar toda la carpeta.
+fn juego(archivos: Vec<Archivo>, uri: String) -> Value {
+    let juego = crate::play::juegos_de(&archivos).into_iter().find(|j| j.tiene(&uri));
+    json!({ "tipo": "juego", "uri": uri, "juego": juego })
+}
+
+/// Comprimido ya revisado → a la carpeta de REX. Un juego de PS3 va a la carpeta elegida.
+fn instalar(app: &AppHandle, f: &mut std::fs::File, es: Es, p: &Plan, nombre: &str) -> R<Value> {
+    let titulo = nombre_limpio(nombre);
+    if p.ps3 {
+        puede_escribir()?;
+        return a_la_carpeta(app, f, es, p, nombre);
+    }
+    let (base, libre) = propia()?;
+    let r = en_propia(&base, libre, nombre, p, |d| sacar(f, es, p, d, &mut avisar(app, &titulo)));
+    listo(app);
+    let dir = r?;
+    // El archivo que se abre: el .cue si hay; si no, el más grande.
+    let principal = p.archivos.iter().find(|a| a.1.to_ascii_lowercase().ends_with(".cue")).or_else(|| p.archivos.iter().max_by_key(|a| a.2)).ok_or("No hay juego")?;
+    let mut suyos = Vec::new();
+    recorrer(&dir, 0, &mut suyos);
+    Ok(juego(suyos, uri_de(&dir.join(&principal.1))))
+}
+
+/// Un disco suelto cuyo permiso Android no deja guardar: se copia a la carpeta de REX.
+fn copiar_suelto(app: &AppHandle, f: &mut std::fs::File, nombre: &str, bytes: u64) -> R<Value> {
+    let titulo = nombre_limpio(nombre);
+    let archivo = titulo.clone() + &nombre.rsplit_once('.').map_or(String::new(), |x| format!(".{}", x.1));
+    let p = Plan { archivos: vec![(0, archivo.clone(), bytes)], ps3: false };
+    let (base, libre) = propia()?;
+    let mut avisa = avisar(app, &titulo);
+    let r = en_propia(&base, libre, nombre, &p, |d| {
+        let mut hechos = 0;
+        let Some(mut w) = d.crear(&archivo, bytes, bytes)? else { return Ok(()) };
+        copiar(f, &mut w, bytes, &mut |n| { hechos += n; avisa(hechos, bytes) })
+    });
+    listo(app);
+    let ruta = r?.join(&archivo);
+    let uri = uri_de(&ruta);
+    Ok(juego(vec![Archivo::nuevo(archivo, uri.clone(), bytes, String::new())], uri))
+}
+
+/// «Borrar juego»: solo lo que está en la carpeta de REX. El .zip original no se toca.
+#[tauri::command]
+pub async fn play_borrar_juego(uri: String) -> R<()> {
+    aparte(move || borrar_en(&propia()?.0, &ruta_de(&uri).ok_or("Ese juego no está en la carpeta de REX")?)).await
+}
+
+fn borrar_en(base: &Path, ruta: &Path) -> R<()> {
+    let resto = ruta.strip_prefix(base).map_err(|_| "Ese juego no está en la carpeta de REX")?;
+    let primero = match resto.components().next() {
+        Some(std::path::Component::Normal(x)) if resto.components().all(|c| matches!(c, std::path::Component::Normal(_))) => base.join(x),
+        _ => return Err("Ruta no válida".into()),
+    };
+    if primero.is_dir() { std::fs::remove_dir_all(primero) } else { std::fs::remove_file(primero) }.map_err(mal)
+}
+
 /// Descomprime en una subcarpeta nueva (o reutiliza la igual). Si algo falla, borra solo lo creado.
 fn a_la_carpeta(app: &AppHandle, f: &mut std::fs::File, es: Es, p: &Plan, nombre: &str) -> R<Value> {
     let base = nombre_limpio(nombre);
     let hay: Vec<String> = listar("")?.iter().filter_map(|x| x["nombre"].as_str().map(str::to_lowercase)).collect();
     let mut sub = base.clone();
-    let mut listo = false;
+    let mut hecho = false;
     for k in 2..50 {
         if !hay.contains(&sub.to_lowercase()) { break }
-        if ya_esta(&sub, p)? { listo = true; break }
+        if ya_esta(&sub, p)? { hecho = true; break }
         sub = format!("{base} ({k})");
     }
-    if !listo {
-        let mut ultimo = std::time::Instant::now();
+    if !hecho {
         let mut d = Carpeta { sub: sub.clone() };
-        let r = sacar(f, es, p, &mut d, &mut |hechos, total| {
-            if ultimo.elapsed().as_millis() > 200 {
-                ultimo = std::time::Instant::now();
-                let _ = app.emit("importar-avance", json!({ "hechos": hechos, "total": total.max(1), "fase": "descomprimiendo" }));
-            }
-        });
-        let _ = app.emit("importar-avance", json!({ "hechos": 1, "total": 1, "fase": "listo" }));
+        let r = sacar(f, es, p, &mut d, &mut avisar(app, &base));
+        listo(app);
         if let Err(e) = r {
             let _ = orden(json!({ "que": "borrar", "para": "juegos", "ruta": sub }));
             return Err(e);
         }
     }
-    if p.ps3 {
-        return Ok(json!({ "tipo": "ps3", "carpeta": sub }));
-    }
-    // El archivo que se abre: el .cue si hay; si no, el más grande.
-    let principal = p.archivos.iter().find(|a| a.1.to_ascii_lowercase().ends_with(".cue")).or_else(|| p.archivos.iter().max_by_key(|a| a.2)).ok_or("No hay juego")?;
-    let uri = orden(json!({ "que": "uri", "para": "juegos", "ruta": format!("{sub}/{}", principal.1) }))?;
-    Ok(json!({ "tipo": "juego", "uri": uri }))
+    Ok(json!({ "tipo": "ps3", "carpeta": sub }))
 }
 
 /// Puede que la carpeta elegida no exista o solo deje leer (versiones de antes).
@@ -336,12 +485,9 @@ pub async fn play_archivo(app: AppHandle, ruta: String) -> R<Value> {
                 f.rewind().map_err(mal)?;
                 if orden(json!({ "que": "fijar", "uri": ruta }))?.as_bool() == Some(true) {
                     recordar(&app, &ruta, &nombre, bytes)?;
-                    return Ok(json!({ "tipo": "juego", "uri": ruta }));
+                    return Ok(juego(vec![Archivo::nuevo(nombre.clone(), ruta.clone(), bytes, "suelto".into())], ruta.clone()));
                 }
-                // No deja guardar el permiso: se copia a la carpeta de juegos.
-                puede_escribir()?;
-                let p = Plan { archivos: vec![(0, nombre.clone(), bytes)], ps3: false };
-                copiar_suelto(&app, &mut f, &p, &nombre)
+                copiar_suelto(&app, &mut f, &nombre, bytes)
             }
             Es::Cue => Err("Ese .cue no basta: falta su .bin. Pon los dos en tu carpeta de juegos y toca «Buscar juegos».".into()),
             es @ (Es::Zip | Es::SieteZ) => {
@@ -351,10 +497,7 @@ pub async fn play_archivo(app: AppHandle, ruta: String) -> R<Value> {
                     return Ok(json!({ "tipo": "apk" }));
                 }
                 match preparar(f, es, &cache.join("play_dentro"))? {
-                    Some((mut f, es, p)) => {
-                        puede_escribir()?;
-                        a_la_carpeta(&app, &mut f, es, &p, &nombre)
-                    }
+                    Some((mut f, es, p)) => instalar(&app, &mut f, es, &p, &nombre),
                     None => Ok(json!({ "tipo": "importar" })),
                 }
             }
@@ -366,38 +509,17 @@ pub async fn play_archivo(app: AppHandle, ruta: String) -> R<Value> {
     .await
 }
 
-fn copiar_suelto(app: &AppHandle, f: &mut std::fs::File, p: &Plan, nombre: &str) -> R<Value> {
-    let sub = nombre_limpio(nombre);
-    let ruta = format!("{sub}/{}", nombre_limpio(nombre) + &nombre.rsplit_once('.').map_or(String::new(), |x| format!(".{}", x.1)));
-    let listo = listar(&sub)?.iter().any(|x| ruta.ends_with(x["nombre"].as_str().unwrap_or("/")) && x["bytes"].as_u64() == Some(p.total()));
-    if !listo {
-        let mut w = fd(json!({ "que": "crear", "para": "juegos", "ruta": ruta, "bytes": p.total() })).map_err(mal)?;
-        let mut hechos = 0;
-        let r = copiar(f, &mut w, p.total(), &mut |n| {
-            hechos += n;
-            let _ = app.emit("importar-avance", json!({ "hechos": hechos, "total": p.total().max(1), "fase": "descomprimiendo" }));
-        });
-        let _ = app.emit("importar-avance", json!({ "hechos": 1, "total": 1, "fase": "listo" }));
-        if let Err(e) = r {
-            let _ = orden(json!({ "que": "borrar", "para": "juegos", "ruta": ruta }));
-            return Err(e);
-        }
-    }
-    Ok(json!({ "tipo": "juego", "uri": orden(json!({ "que": "uri", "para": "juegos", "ruta": ruta }))? }))
-}
-
 /// Un «📦» de la carpeta de juegos: se descomprime al lado.
 #[tauri::command]
 pub async fn play_descomprimir(app: AppHandle, uri: String, nombre: String) -> R<Value> {
     aparte(move || {
         CANCELAR.store(false, SeqCst);
-        puede_escribir()?;
         let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
         std::fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
         let mut f = fd(json!({ "que": "fd", "uri": uri }))?;
         let es = mirar(&mut f, &nombre);
         let (mut f, es, p) = preparar(f, es, &cache.join("play_dentro"))?.ok_or("Ahí dentro no hay un juego de PlayStation")?;
-        a_la_carpeta(&app, &mut f, es, &p, &nombre)
+        instalar(&app, &mut f, es, &p, &nombre)
     })
     .await
 }
@@ -416,11 +538,10 @@ pub async fn play_borrar_zip(uri: String) -> R<()> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use std::path::PathBuf;
 
     struct Dir { d: PathBuf, libre: u64, hechos: usize }
     impl Destino for Dir {
-        fn crear(&mut self, ruta: &str, faltan: u64) -> R<Option<Box<dyn Write>>> {
+        fn crear(&mut self, ruta: &str, faltan: u64, _: u64) -> R<Option<Box<dyn Write + Send>>> {
             if faltan > self.libre { return Err(mal("No space left")) }
             let p = self.d.join(ruta);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -494,6 +615,42 @@ mod pruebas {
         CANCELAR.store(false, SeqCst);
         assert!(copiar(&mut &b"abc"[..], &mut Vec::new(), 2, &mut |_| {}).is_err());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn carpeta_propia_entera_o_nada_y_borrar() {
+        let d = tmp("propia");
+        let p = Plan { archivos: vec![(0, "j.iso".into(), 3)], ps3: false };
+        let poner = |o: &mut dyn Destino| { o.crear("j.iso", 3, 3)?.unwrap().write_all(b"abc").map_err(mal) };
+        assert!(en_propia(&d, u64::MAX, "FIFA.zip", &p, |_| Err(CANCELADO.into())).is_err());
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0);
+        let dir = en_propia(&d, u64::MAX, "FIFA.zip", &p, poner).unwrap();
+        // La segunda vez no se vuelve a sacar.
+        assert_eq!(en_propia(&d, 0, "FIFA.zip", &p, |_| panic!()).unwrap(), dir);
+        assert!(en_propia(&d, 0, "otro.zip", &p, poner).unwrap_err().contains("espacio"));
+        assert!(borrar_en(&d, &d).is_err());
+        assert!(borrar_en(&d, &d.join("../x")).is_err());
+        borrar_en(&d, &dir.join("j.iso")).unwrap();
+        assert!(!dir.exists() && d.exists());
+        let raro = d.join("FIFA #1 100% ?.iso");
+        assert_eq!(ruta_de(&uri_de(&raro)), Some(raro));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Velocidad: `cargo test --release --lib velocidad -- --ignored --nocapture` con REX_BENCH=<carpeta con z.zip y s.7z>.
+    #[test]
+    #[ignore]
+    fn velocidad() {
+        let d = PathBuf::from(std::env::var("REX_BENCH").unwrap());
+        for n in ["z.zip", "s.7z"] {
+            let mut f = std::fs::File::open(d.join(n)).unwrap();
+            let es = mirar(&mut f, n);
+            let p = plan(&indice(&mut f, es).unwrap()).unwrap();
+            let t = std::time::Instant::now();
+            let dir = en_propia(&d.join("sal"), u64::MAX, n, &p, |o| sacar(&mut f, es, &p, o, &mut |_, _| {})).unwrap();
+            println!("{n}: {:.0} MB/s", p.total() as f64 / 1e6 / t.elapsed().as_secs_f64());
+            std::fs::remove_dir_all(dir).unwrap();
+        }
     }
 
     #[test]

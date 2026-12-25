@@ -113,7 +113,12 @@
     pintar();
     if (!TEL) inv("celular_evaluar", { renderer: renderer() }).then(t => { TEL = t; pintar(); }).catch(() => {});
     try { ESTADO = await inv("play_estado"); } catch (e) { return aviso(String(e), true); }
-    if (!JUEGOS.length) buscar(!ESTADO.juegos); else pintar();
+    // La lista de la última vez sale de una; por detrás se revisa.
+    if (!JUEGOS.length) {
+      JUEGOS = (await inv("play_guardada").catch(() => null)) || [];
+      if (JUEGOS.length && !JUEGOS.some(j => consolaDe(j) === tab)) tab = CONSOLAS.map(c => c[0]).find(c => JUEGOS.some(j => consolaDe(j) === c)) || tab;
+      buscar(!ESTADO.juegos);
+    } else pintar();
   };
 
   function guia() {
@@ -156,8 +161,9 @@
   }
 
   /** `callado`: sin carpeta todavía, solo salen los juegos abiertos sueltos (y si no hay, nada). */
+  let otra = false;
   async function buscar(callado) {
-    if (ocupado) return;
+    if (ocupado) { otra = true; return; }
     ocupado = true;
     const m = $("#psMsg"); m.className = "msg"; m.textContent = "Buscando tus juegos…"; pintar();
     try {
@@ -168,6 +174,7 @@
     } catch (e) { m.className = "msg mal"; m.textContent = callado ? "" : String(e); }
     if (callado && !JUEGOS.length) m.textContent = "";
     ocupado = false; pintar();
+    if (otra) { otra = false; await buscar(true); }
   }
 
   /** Abre el selector de Android y espera a que la persona elija (o cancele). */
@@ -203,9 +210,17 @@
 
   /* ---------------- abrir cualquier archivo ---------------- */
   let zipUsado = "", trabajando = false;
+  let marca = {};
+  const falta = s => (s < 90 ? Math.max(1, Math.round(s)) + " s" : Math.round(s / 60) + " min");
   R.TAURI.event.listen("importar-avance", e => {
     if (!trabajando) return;
     const a = e.payload, b = $("#psProg");
+    if (a.nombre && a.fase !== "listo") {
+      if (marca.nombre !== a.nombre) marca = { nombre: a.nombre, t: Date.now(), h: a.hechos };
+      const s = (Date.now() - marca.t) / 1000, v = s > 1 ? (a.hechos - marca.h) / s : 0;
+      mensaje(`Preparando ${a.nombre}… ${Math.floor(100 * a.hechos / a.total)} %` +
+        (v > 0 ? ` · faltan unos ${falta((a.total - a.hechos) / v)} · ${Math.round(v / 1e6)} MB/s` : "") + ". Solo se hace una vez.");
+    } else if (a.fase === "listo") marca = {};
     b.hidden = $("#psCancelar").hidden = a.fase === "listo";
     b.style.setProperty("--p", a.total ? a.hechos / a.total : 0);
   });
@@ -215,7 +230,7 @@
   async function seguir(f, ruta) {
     if (trabajando) return;
     trabajando = true; $("#psBorrarZip").hidden = true;
-    mensaje("Abriendo… (los juegos grandes tardan varios minutos)");
+    mensaje("Abriendo…");
     try {
       let r;
       try { r = await f(); }
@@ -228,9 +243,11 @@
       }
       mensaje("");
       if (r.tipo === "juego") {
-        await buscar(true);
-        const j = JUEGOS.find(x => x.uri === r.uri || x.archivos.some(y => y.uri === r.uri));
-        if (!j) return mensaje("Quedó en tu carpeta: toca «Buscar juegos».", "ok");
+        // Sale ya con lo que se sabe de él; la carpeta se revisa por detrás.
+        const j = r.juego;
+        if (!j) { await buscar(true); return mensaje("Quedó guardado: toca «Buscar juegos».", "ok"); }
+        JUEGOS = [j, ...JUEGOS.filter(x => x.uri !== j.uri)];
+        buscar(true);
         if (consolaDe(j)) { tab = consolaDe(j); pintar(); ficha(j); } else preguntarConsola(j);
       } else if (r.tipo === "ps3") mensaje(`✓ Quedó en «${r.carpeta}». Ábrelo desde ARMSX3 eligiendo esa carpeta.`, "ok");
       else if (r.tipo === "importar") { ir("telefono"); R.importar(ruta); }
@@ -343,6 +360,7 @@
         ${c === "ps1" ? `<p class="ayuda">⚡ Los trucos en vivo están dentro del juego, en el botón ☰.</p>` : `${c === "ps3" ? "" : `<label class="psLiviano"><input type="checkbox" data-trucos${trucos() ? " checked" : ""}><span><b>⚡ Trucos en vivo</b><small>Una burbuja encima del juego para poner vida, dinero o balas infinitas. ${COMO[c]} Si la apagas, los trucos que dejaste encendidos los pone el propio emulador.</small></span></label>`}
         <label class="psLiviano"><input type="checkbox" data-liviano${liviano(c) ? " checked" : ""}><span><b>Modo liviano</b><small>REX se cierra al abrir el juego para dejarle la memoria.</small></span></label>`}
         <button class="b primario ancho psJugar" data-a="jugar">▶ Jugar</button>
+        ${j.uri.startsWith("file://") ? `<p class="ayuda">Ocupa ${mb(j.bytes)} en REX. <button class="psEnlace" data-a="borrar">Borrar juego</button></p>` : ""}
         ${["ps1", "psp", "ps2"].includes(c) ? '<button class="b ancho" data-a="partida">💾 Cambiar mi partida</button>' : ""}
         <div class="fila"><button class="b" data-a="portada">🖼 Portada</button>${j.consola ? "" : '<button class="b" data-a="consola">¿Otra consola?</button>'}<button class="b" data-a="cerrar">Cerrar</button></div>
       </div>`;
@@ -378,6 +396,14 @@
       }
       const a = e.target.closest("[data-a]")?.dataset.a;
       if (a === "cerrar") d.close();
+      if (a === "borrar") {
+        d.close();
+        hoja(`<h2>¿Borrar ${esc(j.titulo)}?</h2><p class="ayuda">Libera ${mb(j.bytes)}. Tu .zip o archivo original no se toca.</p><button class="b primario ancho" data-a="si">Borrar juego</button>`, async x => {
+          if (x !== "si") return;
+          try { await inv("play_borrar_juego", { uri: j.uri }); JUEGOS = JUEGOS.filter(y => y.uri !== j.uri); pintar(); buscar(true); aviso("Borrado"); }
+          catch (err) { aviso(String(err), true); }
+        });
+      }
       if (a === "preguntar") { guardar("cerrarapps", ""); dibujar(); }
       if (a === "lista") { lista = !lista; dibujar(); }
       if (a === "recomendado") { const r = recomendada(c); p = { c: r, base: r, aj: {} }; ponerPrefs(j, p); dibujar(); }
