@@ -89,5 +89,20 @@ jobs:
             -o app/src/main/jniLibs/arm64-v8a/libarmsx3-core.so ../../build-android/android/libarmsx3-core.so
           ./gradlew :app:assemblePlayRelease -Parmsx3.minSdk=$ANDROID_API -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8"
           cp app/build/outputs/apk/play/release/*.apk "$GITHUB_WORKSPACE/REX-PS3-PRUEBA.apk"
+      # Con la llave de REX, siempre la misma: así una versión nueva se instala encima sin perder las partidas.
+      - name: Firmar y revisar
+        env:
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          if [ -n "$ANDROID_KEY_BASE64" ]; then
+            echo "$ANDROID_KEY_BASE64" | base64 -d > /tmp/llave.p12
+            "$bt/zipalign" -f -p 4 REX-PS3-PRUEBA.apk /tmp/a.apk
+            "$bt/apksigner" sign --ks /tmp/llave.p12 --ks-type PKCS12 --ks-pass env:ANDROID_KEY_PASSWORD --out REX-PS3-PRUEBA.apk /tmp/a.apk
+            rm -f /tmp/llave.p12 /tmp/a.apk REX-PS3-PRUEBA.apk.idsig
+          fi
+          "$bt/apksigner" verify --print-certs REX-PS3-PRUEBA.apk | head -2
+          "$bt/aapt2" dump badging REX-PS3-PRUEBA.apk | grep -E '^package|sdkVersion|native-code'
       - uses: actions/upload-artifact@v4
         with: { name: rex-ps3, path: REX-PS3-PRUEBA.apk }

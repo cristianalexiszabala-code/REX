@@ -150,8 +150,11 @@ cambiar("rpcs3/Emu/IPC_socket.h", ("		static int get_port();\n", """		static voi
 """))
 
 cambiar("rpcs3/Emu/IPC_socket.cpp", ("namespace IPC_socket\n{\n", """// Los ajustes de ARMSX3 (android/src/armsx3-core.cpp).
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wreturn-type-c-linkage"
 extern "C" std::string _armsx3_settingsGet(std::string_view path);
 extern "C" bool _armsx3_settingsSet(std::string_view path, std::string_view valueString);
+#pragma clang diagnostic pop
 
 namespace IPC_socket
 {
