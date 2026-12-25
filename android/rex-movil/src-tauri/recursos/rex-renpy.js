@@ -10,6 +10,11 @@ window.REX_RENPY = (() => {
   const raiz = "/" + J.id + "/";
   const fs = () => window.FS || window.Module?.FS;
 
+  // El motor de Ren'Py 8 usa «??=», que un WebView anterior a la versión 85 no lee: se quedaba cargando sin decir por qué.
+  if (P.mayor === 8) try { new Function("a", "a ??= 1"); } catch {
+    addEventListener("DOMContentLoaded", () => avisar({ op: "fallo", nombre: "WebView viejo", texto: navigator.userAgent, pila: "" }));
+  }
+
   /* ---- game.zip por trozos: entero pasa dos veces por la memoria de Android y con juegos grandes la llena ---- */
   const T = 3 << 20, pedir = window.fetch.bind(window);
   window.fetch = (u, o) => {

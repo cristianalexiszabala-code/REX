@@ -302,11 +302,12 @@
       try { aviso("✓ " + await conAvance("Bajando xsystem4…", "modulo-avance", () => inv("modulo_bajar", { modulo: "alicesoft" }))); jugar(id); } catch {}
     });
   }
+  // Aquí va abrirJuego y no jugar: jugar no hace nada mientras se está abriendo, y el juego se quedaba sin abrir.
   async function prepararRenpy(id) {
-    try { await conAvance("Preparando el juego (solo la primera vez, puede tardar unos minutos)…", "renpy-avance", () => inv("juego_preparar_renpy", { id })); jugar(id); } catch {}
+    try { await conAvance("Preparando el juego (solo la primera vez, puede tardar unos minutos)…", "renpy-avance", () => inv("juego_preparar_renpy", { id })); await abrirJuego(id); } catch {}
   }
   async function prepararXP(id) {
-    try { await conAvance("Preparando el juego (solo la primera vez)…", "xp-avance", () => inv("juego_preparar_xp", { id })); jugar(id); } catch {}
+    try { await conAvance("Preparando el juego (solo la primera vez)…", "xp-avance", () => inv("juego_preparar_xp", { id })); await abrirJuego(id); } catch {}
   }
   // El RTP son los gráficos y sonidos comunes de RPG Maker. Muchos juegos ya lo traen; si no, se agrega una vez.
   function agregarRTP() {
@@ -493,6 +494,7 @@
     const f = diag.fallo, t = [f?.nombre, f?.texto, f?.pila, ...diag.errores.map(e => e.texto)].join(" ");
     const plugin = (t.match(/js\/plugins\/([^/:?\s)]+)\.js/) || [])[1];
     if (/Failed to load|LoadError/i.test(t) && /data\//.test(t)) return ["Falta un archivo de datos del juego (" + esc((t.match(/data\/[^\s"']+/) || [""])[0]) + ").", "El .zip está incompleto. Vuelve a comprimir la carpeta COMPLETA del juego (la que tiene www o data) y agrégalo otra vez."];
+    if (/WebView viejo/.test(t)) return ["Este juego necesita un «Android System WebView» más nuevo.", "Actualízalo gratis en Google Play (y también Chrome), cierra REX y vuelve a abrir el juego."];
     if (/out of memory|allocation failed|Array buffer allocation|memory access out of bounds/i.test(t)) return ["Al celular se le acabó la memoria.", "Cierra las otras apps y vuelve a abrirlo. En ⋯ › Pantalla baja el tamaño. Los juegos muy grandes pueden no caber."];
     if (/WebGL|Failed to initialize graphics|context lost|CONTEXT_LOST/i.test(t)) return ["El celular no pudo arrancar los gráficos del juego.", "Actualiza «Android System WebView» en Google Play, cierra otras apps y vuelve a abrirlo."];
     if (/process|Cannot find module|require|nw\.|NW\.js/.test(t)) return ["Un plugin del juego está hecho solo para PC" + (plugin ? " (" + esc(plugin) + ")" : "") + ".", "Copia el informe y mándalo para que REX lo cubra."];

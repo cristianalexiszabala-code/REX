@@ -146,3 +146,10 @@ body[data-fondo] .pie .b:not(.primario) { background: #221a30; }
   #conectar .tarjeta { gap: 8px; padding-top: 12px; padding-bottom: 12px; }
   body[data-fondo] #pin { min-height: 48px; font-size: 22px; }
 }
+/* WebView anteriores a Chrome 111 no conocen color-mix y dejaban el botón principal y las tarjetas sin fondo. */
+@supports not (color: color-mix(in srgb, red, blue)) {
+  .b.primario, body[data-fondo] .b.primario { background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 8px 22px rgba(0,0,0,.35); }
+  .destacado, body[data-fondo] .destacado { background: rgba(38,26,58,.92); border-color: var(--accent); }
+  .cel-nivel.sobra, body[data-fondo] #pestanas button.activa { background: rgba(255,255,255,.14); }
+  body[data-fondo] .local .jugar { box-shadow: none; }
+}
