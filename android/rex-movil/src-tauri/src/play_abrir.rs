@@ -38,6 +38,16 @@ pub fn mirar<F: Read + Seek>(f: &mut F, nombre: &str) -> Es {
     if es || (["iso", "bin", "img"].contains(&ext.as_str()) && f.seek(std::io::SeekFrom::End(0)).unwrap_or(0) > 10 << 20) { Es::Disco } else { Es::Otro }
 }
 
+/// «juego.7z.001», «.z01», «.part2.rar»: un pedazo de un comprimido partido.
+fn es_parte(nombre: &str) -> bool {
+    let n = nombre.to_ascii_lowercase();
+    let cifras = |x: &str| !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit());
+    let Some((antes, ext)) = n.rsplit_once('.') else { return false };
+    (ext.len() == 3 && cifras(ext))
+        || ext.strip_prefix('z').is_some_and(|x| x.len() == 2 && cifras(x))
+        || (ext == "rar" && antes.rsplit_once(".part").is_some_and(|x| cifras(x.1)))
+}
+
 /* ---------------- qué hay en un .zip o .7z ---------------- */
 
 /// Lo que se saca de un comprimido: (posición en el índice, ruta dentro de la subcarpeta, tamaño).
@@ -153,6 +163,24 @@ fn copiar(de: &mut dyn Read, a: &mut (dyn Write + Send), tope: u64, avance: &mut
     })
 }
 
+/// Tamaño del diccionario LZMA2 a partir de su byte de propiedades.
+fn diccionario(p: u8) -> u64 {
+    if p >= 40 { u32::MAX as u64 } else { (2 | (p as u64 & 1)) << (p / 2 + 11) }
+}
+
+/// Cada hilo de más cuesta unas decenas de diccionarios de RAM: con diccionario grande, uno solo.
+fn hilos(dic: u64, libre: u64, nucleos: usize) -> u32 {
+    let tope = if dic >= 32 << 20 || libre < 1536 << 20 { 1 } else if dic >= 16 << 20 || libre < 3 << 30 { 2 } else { 4 };
+    tope.min(nucleos.max(1)) as u32
+}
+
+/// MemAvailable de Linux; 0 si no se puede saber (se usa un solo hilo).
+fn ram_libre() -> u64 {
+    std::fs::read_to_string("/proc/meminfo").ok()
+        .and_then(|t| t.lines().find_map(|l| l.strip_prefix("MemAvailable:"))?.split_whitespace().next()?.parse::<u64>().ok())
+        .map_or(0, |kb| kb * 1024)
+}
+
 pub fn sacar<F: Read + Seek>(f: &mut F, es: Es, p: &Plan, d: &mut dyn Destino, avance: &mut dyn FnMut(u64, u64)) -> R<()> {
     let _ = f.rewind();
     let f = std::io::BufReader::with_capacity(BLOQUE, f);
@@ -162,16 +190,30 @@ pub fn sacar<F: Read + Seek>(f: &mut F, es: Es, p: &Plan, d: &mut dyn Destino, a
     let mut faltan = total;
     if es == Es::SieteZ {
         let mut a = sevenz_rust2::ArchiveReader::new(f, sevenz_rust2::Password::empty()).map_err(mal)?;
-        // Varios núcleos cuando el .7z viene partido en trozos (LZMA2).
-        a.set_thread_count(std::thread::available_parallelism().map_or(2, |n| n.get().min(4)) as u32);
+        // Varios núcleos cuando el .7z viene partido en trozos (LZMA2), sin comerse la RAM.
+        let dic = a.archive().blocks.iter().flat_map(|b| &b.coders).filter(|c| c.encoder_method_id() == [0x21])
+            .filter_map(|c| c.properties().first().map(|p| diccionario(*p))).max().unwrap_or(0);
+        a.set_thread_count(hilos(dic, ram_libre(), std::thread::available_parallelism().map_or(2, |n| n.get())));
         let quiero: std::collections::HashMap<String, (String, u64)> = {
             let n = &a.archive().files;
             p.archivos.iter().filter_map(|(i, r, t)| n.get(*i).map(|e| (e.name().to_string(), (r.clone(), *t)))).collect()
         };
         let mut quedan = quiero.len();
         let mut fallo = None;
-        a.for_each_entries(|e, r| {
+        use sevenz_rust2::EntryDecision as Sigue;
+        // Un bloque sin nada que se quiera se salta entero, sin descomprimirlo.
+        let utiles: std::collections::HashSet<usize> = {
+            let ar = a.archive();
+            ar.files.iter().enumerate().filter(|(_, e)| quiero.contains_key(e.name()))
+                .filter_map(|(i, _)| ar.stream_map.file_block_index.get(i).copied().flatten()).collect()
+        };
+        let de_bloque: std::collections::HashMap<String, usize> = {
+            let ar = a.archive();
+            ar.files.iter().enumerate().filter_map(|(i, e)| Some((e.name().to_string(), ar.stream_map.file_block_index.get(i).copied().flatten()?))).collect()
+        };
+        a.for_each_entries_with_decision(|e, r| {
             let res = match quiero.get(e.name()) {
+                None if de_bloque.get(e.name()).is_some_and(|b| !utiles.contains(b)) => return Ok(Sigue::SkipBlock),
                 // En los 7z «sólidos» hay que leer también lo que no se saca.
                 None => copiar(r, &mut std::io::sink(), u64::MAX, &mut |_| {}),
                 Some((ruta, t)) => {
@@ -185,8 +227,9 @@ pub fn sacar<F: Read + Seek>(f: &mut F, es: Es, p: &Plan, d: &mut dyn Destino, a
                 }
             };
             match res {
-                Ok(()) => Ok(quedan > 0),
-                Err(x) => { fallo = Some(x); Ok(false) }
+                Ok(()) if quedan > 0 => Ok(Sigue::Continue),
+                Ok(()) => Ok(Sigue::Stop),
+                Err(x) => { fallo = Some(x); Ok(Sigue::Stop) }
             }
         })
         .map_err(mal)?;
@@ -290,7 +333,17 @@ fn ya_esta(sub: &str, p: &Plan) -> R<bool> {
 /// (…/Android/data/<app>/files/juegos, bytes libres).
 fn propia() -> R<(PathBuf, u64)> {
     let v = orden(json!({ "que": "propia" }))?;
-    Ok((v["ruta"].as_str().ok_or("No encuentro la carpeta de REX")?.into(), v["libre"].as_u64().unwrap_or(u64::MAX)))
+    let base: PathBuf = v["ruta"].as_str().ok_or("No encuentro la carpeta de REX")?.into();
+    // Solo la primera vez desde que abrió REX: aún no hay ninguna descompresión en marcha.
+    static LIMPIO: std::sync::Once = std::sync::Once::new();
+    LIMPIO.call_once(|| limpiar_parciales(&base));
+    Ok((base, v["libre"].as_u64().unwrap_or(u64::MAX)))
+}
+
+fn limpiar_parciales(base: &Path) {
+    for e in std::fs::read_dir(base).into_iter().flatten().flatten() {
+        if e.file_name().to_string_lossy().ends_with(PARCIAL) { let _ = std::fs::remove_dir_all(e.path()); }
+    }
 }
 
 /// Los archivos que REX tiene guardados, para la lista.
@@ -366,6 +419,16 @@ fn juego(archivos: Vec<Archivo>, uri: String) -> Value {
     json!({ "tipo": "juego", "uri": uri, "juego": juego })
 }
 
+/// El .cue si hay; si no, el EBOOT.PBP; si no, el más grande de los que se pueden abrir.
+fn principal(p: &Plan) -> Option<&str> {
+    let bajo = |a: &(usize, String, u64)| a.1.to_ascii_lowercase();
+    let se_abre = |a: &&(usize, String, u64)| ["iso", "cso", "isz", "chd", "pbp", "bin", "img", "elf"].iter().any(|e| bajo(a).rsplit('.').next() == Some(*e));
+    p.archivos.iter().find(|a| bajo(a).ends_with(".cue"))
+        .or_else(|| p.archivos.iter().find(|a| bajo(a).rsplit('/').next() == Some("eboot.pbp")))
+        .or_else(|| p.archivos.iter().filter(se_abre).max_by_key(|a| a.2))
+        .map(|a| a.1.as_str())
+}
+
 /// Comprimido ya revisado → a la carpeta de REX. Un juego de PS3 va a la carpeta elegida.
 fn instalar(app: &AppHandle, f: &mut std::fs::File, es: Es, p: &Plan, nombre: &str) -> R<Value> {
     let titulo = nombre_limpio(nombre);
@@ -377,11 +440,10 @@ fn instalar(app: &AppHandle, f: &mut std::fs::File, es: Es, p: &Plan, nombre: &s
     let r = en_propia(&base, libre, nombre, p, |d| sacar(f, es, p, d, &mut avisar(app, &titulo)));
     listo(app);
     let dir = r?;
-    // El archivo que se abre: el .cue si hay; si no, el más grande.
-    let principal = p.archivos.iter().find(|a| a.1.to_ascii_lowercase().ends_with(".cue")).or_else(|| p.archivos.iter().max_by_key(|a| a.2)).ok_or("No hay juego")?;
+    let principal = principal(p).ok_or("No hay juego")?;
     let mut suyos = Vec::new();
     recorrer(&dir, 0, &mut suyos);
-    Ok(juego(suyos, uri_de(&dir.join(&principal.1))))
+    Ok(juego(suyos, uri_de(&dir.join(principal))))
 }
 
 /// Un disco suelto cuyo permiso Android no deja guardar: se copia a la carpeta de REX.
@@ -405,16 +467,43 @@ fn copiar_suelto(app: &AppHandle, f: &mut std::fs::File, nombre: &str, bytes: u6
 /// «Borrar juego»: solo lo que está en la carpeta de REX. El .zip original no se toca.
 #[tauri::command]
 pub async fn play_borrar_juego(uri: String) -> R<()> {
-    aparte(move || borrar_en(&propia()?.0, &ruta_de(&uri).ok_or("Ese juego no está en la carpeta de REX")?)).await
+    aparte(move || {
+        let (base, _) = propia()?;
+        let ruta = ruta_de(&uri).ok_or("Ese juego no está en la carpeta de REX")?;
+        let arriba = carpeta_de(&base, &ruta)?;
+        let mut todos = Vec::new();
+        recorrer(&arriba, 0, &mut todos);
+        borrar_en(&base, &ruta, &crate::play::juegos_de(&todos).iter().map(|j| j.rutas()).collect::<Vec<_>>())
+    })
+    .await
 }
 
-fn borrar_en(base: &Path, ruta: &Path) -> R<()> {
+/// La carpeta (o el archivo suelto) de primer nivel donde está `ruta`, sin salirse de `base`.
+fn carpeta_de(base: &Path, ruta: &Path) -> R<PathBuf> {
     let resto = ruta.strip_prefix(base).map_err(|_| "Ese juego no está en la carpeta de REX")?;
-    let primero = match resto.components().next() {
-        Some(std::path::Component::Normal(x)) if resto.components().all(|c| matches!(c, std::path::Component::Normal(_))) => base.join(x),
-        _ => return Err("Ruta no válida".into()),
-    };
-    if primero.is_dir() { std::fs::remove_dir_all(primero) } else { std::fs::remove_file(primero) }.map_err(mal)
+    match resto.components().next() {
+        Some(std::path::Component::Normal(x)) if resto.components().all(|c| matches!(c, std::path::Component::Normal(_))) => Ok(base.join(x)),
+        _ => Err("Ruta no válida".into()),
+    }
+}
+
+/// `juegos` = los archivos de cada juego que hay en esa carpeta. Si vienen varios, solo se borra
+/// el de `ruta` (un homebrew, con su subcarpeta); si era el único, la carpeta entera.
+fn borrar_en(base: &Path, ruta: &Path, juegos: &[Vec<PathBuf>]) -> R<()> {
+    let arriba = carpeta_de(base, ruta)?;
+    let eboot = |p: &Path| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("EBOOT.PBP"));
+    let mio = juegos.iter().find(|j| j.iter().any(|p| p == ruta));
+    let solo = !juegos.iter().any(|j| !j.iter().any(|p| p == ruta));
+    if !solo {
+        match ruta.parent() {
+            Some(d) if eboot(ruta) && d != arriba && d.starts_with(&arriba) => std::fs::remove_dir_all(d).map_err(mal)?,
+            _ => for p in mio.ok_or("No encuentro ese juego")? {
+                if p.starts_with(&arriba) { std::fs::remove_file(p).map_err(mal)? }
+            },
+        }
+        return Ok(());
+    }
+    if arriba.is_dir() { std::fs::remove_dir_all(arriba) } else { std::fs::remove_file(arriba) }.map_err(mal)
 }
 
 /// Descomprime en una subcarpeta nueva (o reutiliza la igual). Si algo falla, borra solo lo creado.
@@ -478,6 +567,9 @@ pub async fn play_archivo(app: AppHandle, ruta: String) -> R<Value> {
             std::io::copy(&mut f, &mut std::fs::File::create(&t).map_err(mal)?).map_err(mal)?;
             f = std::fs::File::open(&t).map_err(mal)?;
             let _ = std::fs::remove_file(&t);
+        }
+        if es_parte(&nombre) {
+            return Err("Es una parte de un comprimido partido. Junta todas y descomprímelo con ZArchiver (gratis); luego abre el juego aquí.".into());
         }
         match mirar(&mut f, &nombre) {
             Es::Disco => {
@@ -628,9 +720,13 @@ mod pruebas {
         // La segunda vez no se vuelve a sacar.
         assert_eq!(en_propia(&d, 0, "FIFA.zip", &p, |_| panic!()).unwrap(), dir);
         assert!(en_propia(&d, 0, "otro.zip", &p, poner).unwrap_err().contains("espacio"));
-        assert!(borrar_en(&d, &d).is_err());
-        assert!(borrar_en(&d, &d.join("../x")).is_err());
-        borrar_en(&d, &dir.join("j.iso")).unwrap();
+        assert!(borrar_en(&d, &d, &[]).is_err());
+        assert!(borrar_en(&d, &d.join("../x"), &[]).is_err());
+        // Dos juegos del mismo .zip: borrar uno deja el otro.
+        std::fs::write(dir.join("otro.iso"), b"x").unwrap();
+        borrar_en(&d, &dir.join("otro.iso"), &[vec![dir.join("j.iso")], vec![dir.join("otro.iso")]]).unwrap();
+        assert!(dir.join("j.iso").exists() && !dir.join("otro.iso").exists());
+        borrar_en(&d, &dir.join("j.iso"), &[vec![dir.join("j.iso")]]).unwrap();
         assert!(!dir.exists() && d.exists());
         let raro = d.join("FIFA #1 100% ?.iso");
         assert_eq!(ruta_de(&uri_de(&raro)), Some(raro));
@@ -651,6 +747,26 @@ mod pruebas {
             println!("{n}: {:.0} MB/s", p.total() as f64 / 1e6 / t.elapsed().as_secs_f64());
             std::fs::remove_dir_all(dir).unwrap();
         }
+    }
+
+    #[test]
+    fn hilos_principal_partes_y_restos() {
+        // 2: con diccionario grande o poca RAM, un solo hilo.
+        assert_eq!((diccionario(24), diccionario(28)), (16 << 20, 64 << 20));
+        assert_eq!(hilos(64 << 20, 8 << 30, 8), 1);
+        assert_eq!(hilos(16 << 20, 8 << 30, 8), 2);
+        assert_eq!(hilos(4 << 20, 8 << 30, 8), 4);
+        assert_eq!(hilos(4 << 20, 1 << 30, 8), 1);
+        // 9: un homebrew con un archivo más pesado que su EBOOT.PBP.
+        let p = Plan { archivos: vec![(0, "datos.pak".into(), 900), (1, "EBOOT.PBP".into(), 5)], ps3: false };
+        assert_eq!(principal(&p), Some("EBOOT.PBP"));
+        assert!(es_parte("juego.7z.001") && es_parte("juego.z01") && es_parte("juego.part1.rar") && !es_parte("juego.7z"));
+        let d = tmp("restos");
+        std::fs::create_dir_all(d.join("a.parcial")).unwrap();
+        std::fs::create_dir_all(d.join("b")).unwrap();
+        limpiar_parciales(&d);
+        assert!(!d.join("a.parcial").exists() && d.join("b").exists());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

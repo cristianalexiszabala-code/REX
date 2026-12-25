@@ -29,7 +29,10 @@ class RexElegir : Activity() {
         super.onCreate(guardado)
         if (guardado != null) return
         try {
-            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 1)
+            // «archivo» = un juego suelto: ACTION_OPEN_DOCUMENT deja guardar el permiso y no hay que copiarlo.
+            startActivityForResult(if (intent.getStringExtra("para") == "archivo")
+                Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            else Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 1)
         } catch (e: Exception) {
             finish()
         }
@@ -38,6 +41,14 @@ class RexElegir : Activity() {
     override fun onActivityResult(codigo: Int, resultado: Int, datos: Intent?) {
         super.onActivityResult(codigo, resultado, datos)
         val uri = datos?.data
+        if (intent.getStringExtra("para") == "archivo") {
+            if (uri != null) {
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) {}
+                RexPlay.archivo = uri.toString()
+            }
+            finish()
+            return
+        }
         val para = intent.getStringExtra("para")
         if (resultado == RESULT_OK && uri != null && para != null) {
             var permisos = Intent.FLAG_GRANT_READ_URI_PERMISSION
@@ -58,6 +69,7 @@ class RexElegir : Activity() {
 
 object RexPlay {
     @Volatile var eligiendo = false
+    @Volatile var archivo = ""
 
     @JvmStatic
     fun orden(ctx: Context, texto: String): String = try {
@@ -110,12 +122,13 @@ object RexPlay {
 
     private fun elegir(ctx: Context, para: String): Boolean {
         eligiendo = true
+        archivo = ""
         ctx.startActivity(Intent(ctx, RexElegir::class.java).putExtra("para", para).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         return true
     }
 
     private fun estado(ctx: Context): JSONObject {
-        val r = JSONObject().put("eligiendo", eligiendo)
+        val r = JSONObject().put("eligiendo", eligiendo).put("archivo", archivo)
         for (p in listOf("juegos", "psp", "ps2")) {
             val u = carpeta(ctx, p)
             // Si se borró el permiso (o la tarjeta SD), se vuelve a pedir.

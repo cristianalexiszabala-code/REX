@@ -220,6 +220,10 @@ impl Archivo {
 }
 
 impl Juego {
+    /// Las rutas de sus archivos propios.
+    pub(crate) fn rutas(&self) -> Vec<std::path::PathBuf> {
+        self.archivos.iter().filter_map(|a| ruta_de(a["uri"].as_str()?)).collect()
+    }
     pub(crate) fn tiene(&self, uri: &str) -> bool {
         self.uri == uri || self.archivos.iter().any(|a| a["uri"] == uri)
     }
@@ -292,9 +296,9 @@ fn armar(todos: &[Archivo], mut leer_cue: impl FnMut(&Archivo) -> Option<String>
     }
     let mut r: Vec<Juego> = grupos.into_iter().map(|(principal, suyos)| {
         let (base, ext) = partes(&principal.nombre);
-        // En un .cue se mira la primera pista; .chd y .pbp no se abren por dentro.
+        // En un .cue se mira la primera pista; los .chd no se abren por dentro.
         let donde = if ext == "cue" { suyos.get(1).copied() } else { Some(principal) };
-        let d = donde.filter(|_| !matches!(ext.as_str(), "chd" | "pbp")).and_then(|a| mirar(a, &partes(&a.nombre).1)).unwrap_or_default();
+        let d = donde.filter(|_| ext.as_str() != "chd").and_then(|a| mirar(a, &partes(&a.nombre).1)).unwrap_or_default();
         Juego {
             nombre: principal.nombre.clone(),
             uri: principal.uri.clone(),
@@ -311,6 +315,7 @@ fn armar(todos: &[Archivo], mut leer_cue: impl FnMut(&Archivo) -> Option<String>
 
 fn ver_disco<R: Read + Seek>(mut r: R, ext: &str) -> Option<Disco> {
     match ext {
+        "pbp" => disco::pbp(&mut r).ok(),
         "cso" => disco::identificar(&mut disco::Cso::abrir(r).ok()?).ok(),
         _ => disco::identificar(&mut r).ok(),
     }
@@ -358,7 +363,7 @@ pub(crate) fn fd(o: Value) -> Result<std::fs::File, String> {
 
 #[tauri::command]
 pub async fn play_elegir_carpeta(para: String) -> Result<(), String> {
-    if !["juegos", "psp", "ps2"].contains(&para.as_str()) {
+    if !["juegos", "psp", "ps2", "archivo"].contains(&para.as_str()) {
         return Err("Carpeta no válida".into());
     }
     aparte(move || orden(json!({ "que": "elegir", "para": para })).map(|_| ())).await
