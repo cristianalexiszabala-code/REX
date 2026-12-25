@@ -631,6 +631,7 @@ const MOVIL: &[(&str, &[u8])] = &[
     ("rex-fondos.js", include_bytes!("../movil/rex-fondos.js")),
     // Ajustes, idiomas y mascota del celular. Las dos últimas son copias de ui/modulos (lo comprueba una prueba).
     ("rex-movil-ajustes.js", include_bytes!("../movil/rex-movil-ajustes.js")),
+    ("rex-fiestas.js", include_bytes!("../movil/rex-fiestas.js")),
     ("rex-navidad.js", include_bytes!("../movil/rex-navidad.js")),
     ("rex-movil-idiomas.js", include_bytes!("../movil/rex-movil-idiomas.js")),
     ("rex-idioma.js", include_bytes!("../movil/rex-idioma.js")),
