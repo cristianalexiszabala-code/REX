@@ -1,4 +1,4 @@
-// Pantalla de PlayStation 1 y PSP dentro de REX: imagen, sonido, botones táctiles, mandos y el menú ☰ con partidas,
+// Pantalla de PlayStation 1, PSP y PS2 dentro de REX: imagen, sonido, botones táctiles, mandos y el menú ☰ con partidas,
 // trucos en vivo y ajustes. Corre en su propio proceso (:ps1). El motor es Rust (src/ps1.rs y ps1/).
 // Todo lo que toca el juego pasa por el hilo del juego (`enJuego`). Firmado: CAZU
 package com.cazu.rex.movil
@@ -292,7 +292,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     override fun onGenericMotionEvent(e: MotionEvent): Boolean {
         if (menu != null || !e.isFromSource(InputDevice.SOURCE_JOYSTICK)) return super.onGenericMotionEvent(e)
         fun v(a: Int) = e.getAxisValue(a)
-        val con = psp || pref.getBoolean("palancas", false)
+        val con = conPalancas
         val hx = v(MotionEvent.AXIS_HAT_X) + if (con) 0f else v(MotionEvent.AXIS_X)
         val hy = v(MotionEvent.AXIS_HAT_Y) + if (con) 0f else v(MotionEvent.AXIS_Y)
         cruzMando = (if (hx < -0.4f) IZQ else 0) or (if (hx > 0.4f) DER else 0) or (if (hy < -0.4f) ARRIBA else 0) or (if (hy > 0.4f) ABAJO else 0) or
@@ -311,6 +311,8 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     override val consola by lazy { pedido.optString("consola").ifEmpty { "ps1" } }
     /** La PSP tiene una sola palanca, siempre puesta, y no tiene L2 ni R2. */
     val psp get() = consola == "psp"
+    /** En PS2 casi todos los juegos usan las palancas: vienen puestas. */
+    val conPalancas get() = psp || pref.getBoolean("palancas_$consola", if (consola == "ps1") pref.getBoolean("palancas", false) else true)
     private var hoja = "partida"
     private val trucos by lazy { RexTrucos(this, this) }
     override fun verTrucos() = ver("trucos")
@@ -376,7 +378,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 if (hay.optBoolean(n)) orden("cargar", JSONObject().put("n", n)) { cerrarMenu() }
             }.apply { isEnabled = hay.optBoolean(n); alpha = if (isEnabled) 1f else .5f }))
         }
-        if (!psp) cuerpo.mas(tarjeta {
+        if (consola == "ps1") cuerpo.mas(tarjeta {
             mas(letra("Tarjeta de memoria", 15f, fuerte = true))
             mas(letra("Sirve para llevar tu partida a otro emulador o traerla.", 13f, GRIS))
             mas(fila(boton("⬆ Sacar copia") {
@@ -463,7 +465,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         barra("Tamaño de los botones", "tam", 70, 140, 100)
         barra("Qué tanto se ven", "opacidad", 10, 100, 55)
         cuerpo.mas(interruptor("Vibrar al tocar", pref.getBoolean("vibrar", true)) { pref.edit().putBoolean("vibrar", it).apply() })
-        if (!psp) cuerpo.mas(interruptor("Palancas (DualShock). Solo para juegos que las usan", pref.getBoolean("palancas", false)) { si -> pref.edit().putBoolean("palancas", si).apply(); mando.rehacer(); orden("palancas", JSONObject().put("si", si)) })
+        if (!psp) cuerpo.mas(interruptor(if (consola == "ps1") "Palancas (DualShock). Solo para juegos que las usan" else "Palancas en la pantalla", conPalancas) { si -> pref.edit().putBoolean("palancas_$consola", si).apply(); mando.rehacer(); orden("palancas", JSONObject().put("si", si)) })
         cuerpo.mas(interruptor("⏩ Cámara rápida, sin sonido", rapido) { rapido = it })
         cuerpo.mas(letra("Con un mando Bluetooth o USB los botones de la pantalla se esconden solos. Este menú se abre con «Atrás» o con Select + Start.", 13f, GRIS))
     }
@@ -486,7 +488,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             val w = width.toFloat(); val h = height.toFloat()
             if (w == 0f) return
             val u = min(min(w, h) * 0.1f * yo.pref.getInt("tam", 100) / 100f, w / 16f)
-            val conPalos = yo.psp || yo.pref.getBoolean("palancas", false)
+            val conPalos = yo.conPalancas
             cr = 1.9f * u; cx = 2.5f * u; cy = h - (if (conPalos) 4.6f else 2.9f) * u
             val by = if (yo.psp) h - 2.9f * u else cy
             val ax = w - 2.6f * u; val s = 1.25f * u; val r = 0.72f * u

@@ -345,7 +345,7 @@ pub(crate) fn orden(o: Value) -> Result<Value, String> {
     }
 }
 
-fn abrir_uri(uri: &str) -> Result<std::fs::File, String> {
+pub(crate) fn abrir_uri(uri: &str) -> Result<std::fs::File, String> {
     if let Some(p) = ruta_de(uri) {
         return std::fs::File::open(p).map_err(|e| e.to_string());
     }

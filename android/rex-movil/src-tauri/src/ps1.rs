@@ -1,4 +1,4 @@
-//! PlayStation 1 y PSP dentro de REX: baja el núcleo libre, y abre la pantalla del juego (kotlin/RexPs1.kt), que
+//! PlayStation 1, PSP y PS2 dentro de REX: baja el núcleo libre, y abre la pantalla del juego (kotlin/RexPs1.kt), que
 //! corre en un proceso aparte: si un juego falla, REX no se cierra. El motor está en el crate rex-ps1.
 //! Firmado: CAZU
 use serde_json::{json, Value};
@@ -11,6 +11,8 @@ struct Motor { consola: &'static str, archivo: &'static str, sistema: &'static s
 const MOTORES: &[Motor] = &[
     Motor { consola: "ps1", archivo: "pcsx_rearmed_libretro_android.so", sistema: "", seña: "", nombre: "PlayStation 1" },
     Motor { consola: "psp", archivo: "ppsspp_libretro_android.so", sistema: "PPSSPP", seña: "bios/PPSSPP/compat.ini", nombre: "PSP" },
+    // Play! trae su propio arranque: no pide la BIOS de la consola.
+    Motor { consola: "ps2", archivo: "play_libretro_android.so", sistema: "", seña: "", nombre: "PlayStation 2" },
 ];
 fn motor(consola: &Option<String>) -> Result<&'static Motor, String> {
     let c = consola.as_deref().unwrap_or("ps1");
@@ -23,13 +25,15 @@ fn carpeta(app: &AppHandle, m: &Motor) -> Result<PathBuf, String> {
 fn abi() -> Option<&'static str> {
     match std::env::consts::ARCH { "aarch64" => Some("arm64-v8a"), "arm" => Some("armeabi-v7a"), "x86_64" => Some("x86_64"), _ => None }
 }
+/// PS2 necesita un celular de 64 bits.
+fn puede(m: &Motor) -> bool { abi().is_some_and(|a| m.consola != "ps2" || a != "armeabi-v7a") }
 fn listo(dir: &Path, m: &Motor) -> bool { dir.join(m.archivo).is_file() && (m.seña.is_empty() || dir.join(m.seña).is_file()) }
 
-/// `consola`: «ps1» (si no se dice) o «psp».
+/// `consola`: «ps1» (si no se dice), «psp» o «ps2».
 #[tauri::command]
 pub fn ps1_estado(app: AppHandle, consola: Option<String>) -> Result<Value, String> {
     let m = motor(&consola)?;
-    Ok(json!({ "listo": listo(&carpeta(&app, m)?, m), "sirve": cfg!(target_os = "android") && abi().is_some() }))
+    Ok(json!({ "listo": listo(&carpeta(&app, m)?, m), "sirve": cfg!(target_os = "android") && puede(m) }))
 }
 
 /// Todos los ajustes con su explicación, para que el jugador los vea y los mueva.
@@ -43,7 +47,7 @@ pub fn ps1_opciones(consola: Option<String>) -> Value {
 #[tauri::command]
 pub async fn ps1_bajar(app: AppHandle, consola: Option<String>) -> Result<(), String> {
     let m = motor(&consola)?;
-    let abi = abi().ok_or_else(|| format!("Este teléfono no puede con el emulador de {}", m.nombre))?;
+    let abi = abi().filter(|_| puede(m)).ok_or_else(|| format!("Este teléfono no puede con el emulador de {}", m.nombre))?;
     let dir = carpeta(&app, m)?;
     let partes = if m.sistema.is_empty() { 1 } else { 2 };
     if !dir.join(m.archivo).is_file() {
@@ -120,6 +124,12 @@ fn uri_buena(u: &str) -> bool {
     u.starts_with("content://") || (u.starts_with("file:///") && u.contains("/Android/data/com.cazu.rex.movil/files/") && !u.contains(".."))
 }
 
+fn crc(uri: &str, nombre: &str) -> Option<u32> {
+    use crate::play_disco as d;
+    let mut f = crate::play::abrir_uri(uri).ok()?;
+    if nombre.to_ascii_lowercase().ends_with(".cso") { d::crc_ps2(&mut d::Cso::abrir(f).ok()?).ok() } else { d::crc_ps2(&mut f).ok() }
+}
+
 /// Abre un juego. `archivos` son el principal y sus vecinos (.cue + .bin).
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
@@ -134,7 +144,12 @@ pub fn ps1_jugar(app: AppHandle, archivos: Vec<Archivo>, principal: String, titu
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let mut p = pedido(&nucleo, &dir, archivos, principal, titulo, id, calidad, ajustes.unwrap_or_default());
     p["consola"] = json!(m.consola);
-    p["serie"] = json!(serie.unwrap_or_default());
+    let mut serie = serie.unwrap_or_default();
+    if m.consola == "ps2" {
+        // Sus listas de trucos van por serie y CRC del programa: «SLUS-21441_fe961d28».
+        if let Some(c) = p["archivos"].as_array().into_iter().flatten().find(|a| a["nombre"] == p["principal"]).and_then(|a| crc(a["uri"].as_str()?, p["principal"].as_str()?)) { serie = format!("{serie}_{c:08x}") }
+    }
+    p["serie"] = json!(serie);
     abrir_pantalla(&p.to_string())
 }
 #[allow(clippy::too_many_arguments)]

@@ -79,6 +79,8 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.crc32fast]
 opt-level = 3
+[profile.release.package.rex-ps1]
+opt-level = 3
 [profile.release.package.zip]
 opt-level = 3
 [profile.release.package.sevenz-rust2]

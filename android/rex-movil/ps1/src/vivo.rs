@@ -40,7 +40,9 @@ impl<'a> RamDe<'a> {
     pub fn nueva(c: Consola, ram: &'a mut [u8]) -> Self {
         // PSP: los primeros 8 MB son del sistema de la consola, ahí no hay nada del juego. PS2: el primer MB.
         let (base, desde) = match c { Consola::Psp => (0x0800_0000, 0x0880_4000), Consola::Ps2 => (0, 0x0010_0000), _ => (0, 0) };
-        RamDe { ram, base, desde }
+        // El núcleo de PS2 enseña 64 MB, pero la consola tiene 32: el resto sería buscar de más.
+        let n = if c == Consola::Ps2 { ram.len().min(32 << 20) } else { ram.len() };
+        RamDe { ram: &mut ram[..n], base, desde }
     }
     fn sitio(&mut self, d: u32, n: usize) -> R<&mut [u8]> {
         // PSP y PS2 ven la misma memoria en varias direcciones (con y sin caché).

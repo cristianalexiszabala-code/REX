@@ -17,7 +17,7 @@ pub fn poner(lista: Vec<(String, File)>) {
     *JUEGO.lock().unwrap_or_else(|e| e.into_inner()) = lista.into_iter().map(|(n, f)| (n.to_lowercase(), Arc::new(f))).collect();
 }
 
-fn del_juego(ruta: &str) -> Option<Option<Arc<File>>> {
+pub(crate) fn del_juego(ruta: &str) -> Option<Option<Arc<File>>> {
     let r = ruta.strip_prefix(RAIZ)?;
     // Hay .cue con rutas de Windows («C:\juegos\x.bin») o con otras mayúsculas.
     let n = r.rsplit(['/', '\\']).next().unwrap_or(r).to_lowercase();

@@ -79,11 +79,18 @@ pub const PSP: &[Opcion] = &[
     Opcion { id: "language", nombre: "Idioma de la PSP", explica: "Muchos juegos se ponen solos en este idioma, si lo traen.", ayuda: "vista",
         valores: &[v("Spanish", "Español"), v("English", "Inglés"), v("Portuguese", "Portugués"), v("Japanese", "Japonés")], ahorro: "Spanish", equilibrado: "Spanish", bonito: "Spanish" },
 ];
-pub fn de(c: Consola) -> &'static [Opcion] { match c { Consola::Psp => PSP, _ => OPCIONES } }
+/// PS2: las claves de Play! (libretro). Este motor se ajusta solo en casi todo.
+pub const PS2: &[Opcion] = &[
+    Opcion { id: "res_multi", nombre: "Resolución", explica: "Con cuánto detalle se dibuja el juego. Menos detalle = va más rápido.", ayuda: "mucho",
+        valores: &[v("1x", "Original"), v("2x", "Doble"), v("4x", "×4")], ahorro: "1x", equilibrado: "1x", bonito: "2x" },
+    Opcion { id: "bilinear_filtering", nombre: "Suavizar texturas", explica: "Las texturas se ven menos cuadradas. Casi no gasta.", ayuda: "poco",
+        valores: &[v("false", "Como el juego"), v("true", "Siempre suaves")], ahorro: "false", equilibrado: "false", bonito: "true" },
+];
+pub fn de(c: Consola) -> &'static [Opcion] { match c { Consola::Psp => PSP, Consola::Ps2 => PS2, _ => OPCIONES } }
 
 /// Lo que se le contesta al núcleo. Un ajuste que no esté en la tabla se ignora.
 pub fn para_nucleo(c: Consola, calidad: &str, ajustes: &HashMap<String, String>) -> HashMap<String, String> {
-    let pre = match c { Consola::Psp => "ppsspp", Consola::Ps2 => "pcsx2", _ => "pcsx_rearmed" };
+    let pre = match c { Consola::Psp => "ppsspp", Consola::Ps2 => "play", _ => "pcsx_rearmed" };
     de(c).iter().map(|o| {
         let base = match calidad { "ahorro" => o.ahorro, "bonito" => o.bonito, _ => o.equilibrado };
         let valor = ajustes.get(o.id).and_then(|x| o.valores.iter().find(|y| y.v == x)).map_or(base, |y| y.v);
@@ -96,7 +103,7 @@ mod pruebas {
     use super::*;
     #[test]
     fn tabla_coherente_y_el_jugador_manda() {
-        for o in OPCIONES.iter().chain(PSP) {
+        for o in OPCIONES.iter().chain(PSP).chain(PS2) {
             for x in [o.ahorro, o.equilibrado, o.bonito] { assert!(o.valores.iter().any(|y| y.v == x), "{} {x}", o.id) }
             assert!(["mucho", "algo", "poco", "vista"].contains(&o.ayuda));
         }

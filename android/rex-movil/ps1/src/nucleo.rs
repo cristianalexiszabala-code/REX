@@ -220,6 +220,12 @@ impl Partida {
         });
         let ruta = CString::new(format!("{}{}", archivos::RAIZ, p.principal)).map_err(|e| e.to_string())?;
         let lib = unsafe { Library::new(&p.nucleo) }.map_err(|e| format!("No pude abrir el emulador: {e}"))?;
+        if consola == Consola::Ps2 {
+            // Play! guarda su tarjeta de memoria en esta carpeta y abre el juego por su ruta.
+            if cfg!(target_os = "android") { std::env::set_var("EXTERNAL_STORAGE", dir("nucleo")) } else { std::env::set_var("XDG_DATA_HOME", dir("nucleo")) }
+            let n = p.nucleo.file_name().unwrap_or_default().to_string_lossy();
+            if crate::enganche::poner(&n) == 0 { return Err("Este celular no deja abrir juegos de PS2 dentro de REX".into()) }
+        }
         let correr = unsafe {
             f!(lib, "retro_set_environment", unsafe extern "C" fn(unsafe extern "C" fn(c_uint, *mut c_void) -> bool))(entorno);
             f!(lib, "retro_set_video_refresh", unsafe extern "C" fn(unsafe extern "C" fn(*const c_void, c_uint, c_uint, usize)))(video);
@@ -252,7 +258,12 @@ impl Partida {
             }
         }
         let tarjeta = partidas::Tarjeta::nueva(&dir("partidas"), &p.id);
-        let carpetas = (consola == Consola::Psp).then(|| partidas::Carpetas::nueva(p.datos.join("nucleo/PSP/SAVEDATA"), p.datos.join("partidas/copias")));
+        let carpetas = match consola {
+            Consola::Psp => Some("nucleo/PSP/SAVEDATA"),
+            // La tarjeta de memoria de PS2 es una carpeta: cada partida, otra carpeta adentro.
+            Consola::Ps2 => ["nucleo/Play Data Files/vfs/mc0", "nucleo/vfs/mc0"].into_iter().find(|d| p.datos.join(d).is_dir()).or(Some("nucleo/Play Data Files/vfs/mc0")),
+            _ => None,
+        }.map(|d| partidas::Carpetas::nueva(p.datos.join(d), p.datos.join("partidas/copias")));
         let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), trucos: vec![], activos: vec![], activos_otros: vec![], consola, _ruta: ruta };
         if let Some(m) = yo.zona(0) { yo.tarjeta.cargar(m) }
         yo.trucos = std::fs::read(yo.ruta_trucos()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
