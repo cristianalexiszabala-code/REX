@@ -271,6 +271,7 @@ object RexPlay {
         (ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memoria)
         return JSONObject()
             .put("bateria_ahorro", energia.isPowerSaveMode)
+            .put("manual", Build.VERSION.SDK_INT >= 34)
             .put("libre_mb", memoria.availMem / 1048576)
             .put("caliente", Build.VERSION.SDK_INT >= 29 && energia.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE)
     }

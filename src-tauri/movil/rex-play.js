@@ -82,11 +82,11 @@
   }
 
   /* ---------------- tarjeta y pantalla ---------------- */
-  $("#locales").insertAdjacentHTML("afterend", `
+  $("#btnImportar").closest(".tarjeta").insertAdjacentHTML("beforebegin", `
     <button class="tarjeta destacado psTarjeta" id="btnPlay">
       <small>FIFA, PES, Dragon Ball y más</small>
       <h2>🎮 PlayStation</h2>
-      <span class="ayuda">Juega tus juegos de PS1, PSP, PS2 y PS3 en el celular, con la calidad que quieras.</span>
+      <span class="ayuda">Abre tu juego de PSP, PS2 o PS1 y juega aquí mismo.</span>
     </button>`);
   $("#vistas").insertAdjacentHTML("beforeend", `
     <section class="vista" data-vista="play">
@@ -296,7 +296,9 @@
         if (!j) { await buscar(true); mensaje("Quedó guardado: toca «Buscar juegos».", "ok"); return true; }
         JUEGOS = [j, ...JUEGOS.filter(x => x.uri !== j.uri)];
         buscar(true);
-        if (consolaDe(j)) { tab = consolaDe(j); pintar(); ficha(j); } else preguntarConsola(j);
+        // Qué hacer con lo que se abrió. «Borrar» solo si REX copió el archivo entero.
+        const nota = !j.uri.startsWith("file://") ? "Se juega desde tu archivo: no lo borres ni lo muevas." : r.entero ? "✓ REX guardó su copia. Ya puedes borrar el archivo que abriste." : "";
+        if (consolaDe(j)) { tab = consolaDe(j); pintar(); ficha(j, nota); } else preguntarConsola(j);
       } else if (r.tipo === "ps3") mensaje(`✓ Quedó en «${r.carpeta}». Ábrelo desde ARMSX3 eligiendo esa carpeta.`, "ok");
       else if (r.tipo === "importar") {
         ir("telefono");
@@ -449,7 +451,7 @@
       <p class="ayuda">✋ Muévelos dentro del juego en ☰ → Controles.</p><p class="ayuda">🎮 También sirve un mando.</p><p class="ayuda">⏩ y botones propios, ahí mismo.</p></details>`;
   }
 
-  async function ficha(j) {
+  async function ficha(j, nuevo = "") {
     const c = consolaDe(j);
     if (c === "ps2") ps2Sirve = await inv("ps1_estado", { consola: c }).then(x => x.sirve !== false, () => true);
     const ops = await opciones(c);
@@ -458,7 +460,8 @@
     const d = document.createElement("dialog");
     d.className = "hoja psHoja";
     document.body.appendChild(d);
-    let lista = false, abierto = false;
+    let lista = false, abierto = false, mas = false;
+    d.addEventListener("toggle", e => { if (e.target.classList.contains("psMas")) mas = e.target.open; }, true);
     const dibujar = () => {
       const v = valores(ops, p), antes = d.firstElementChild?.scrollTop || 0;
       const carpeta = c === "ps2" && !dentro(c);
@@ -473,8 +476,9 @@
         ${n === undefined ? "" : `<p class="psNivel ${NIVEL[n][1]}">Tu celular: ${NIVEL[n][0]}</p>`}
         <ul class="psAvisos" hidden></ul>
         ${va ? `<p class="psNivel ${va[1]}">${va[0]}</p>` : ""}
-        ${primeroAparte ? boton : ""}
         <button class="b primario ancho psJugar" data-a="jugar">▶ Jugar</button>
+        ${nuevo ? `<p class="ayuda">${nuevo}</p>` : ""}
+        ${primeroAparte ? '<p class="ayuda">Si va mal, en «Más opciones» puedes abrirlo con ARMSX2.</p>' : ""}
         ${ops.length ? `<button class="b ancho" data-a="plegar" aria-expanded="${abierto}">⚙ Calidad: ${CALIDADES.find(x => x[0] === p.c)?.[2] || "Equilibrado"} ${abierto ? "▾" : "▸"}</button>` : ""}
         ${abierto ? `<div class="psCalidad">${CALIDADES.map(([k, i, t, s]) => `<button class="b${p.c === k ? " primario" : ""}" data-c="${k}" aria-pressed="${p.c === k}"><i>${i}</i><b>${t}</b><small>${s}</small></button>`).join("")}</div>
         <button class="b ancho" data-a="lista">${lista ? "Ocultar los ajustes" : "Ver todos los ajustes"}</button>
@@ -485,18 +489,21 @@
           <button class="b" data-a="carpeta">📁 Elegir la carpeta de ARMSX2</button></div>` : ""}
         ${carpeta && ESTADO[c] ? `<p class="ayuda">REX pondrá los ajustes en «${esc(ESTADO[c])}» y guarda una copia de lo que había. <button class="psEnlace" data-a="carpeta">Cambiar carpeta</button> · <button class="psEnlace" data-a="deshacer">Dejar como estaba</button></p>` : ""}
         ${c === "ps3" ? `<div class="psPaso"><b>Para PS3</b><p class="ayuda">La calidad se cambia en los ajustes de ARMSX3. Los trucos en vivo de PS3 todavía no están. La primera vez te pide el firmware de PS3: lo pones tú.</p></div>` : ""}
+        ${dentro(c) ? `${controles(c)}<p class="ayuda">⚡ Trucos: toca el rayo dentro del juego.</p>` : `${c === "ps3" ? "" : `<label class="psLiviano"><input type="checkbox" data-trucos${trucos() ? " checked" : ""}><span><b>⚡ Trucos en vivo</b><small>Una burbuja encima del juego para poner vida, dinero o balas infinitas. ${COMO[c]} Si la apagas, los trucos que dejaste encendidos los pone el propio emulador.</small></span></label>`}`}
+        <details class="psMas"${mas ? " open" : ""}><summary>Más opciones: ${[["ps1", "psp", "ps2"].includes(c) && "partidas", "portada", c !== "ps3" && "cerrar apps", aparte && "otro emulador", j.uri.startsWith("file://") && "borrar juego"].filter(Boolean).join(", ")}</summary>
         ${c === "ps3" ? "" : `<label>Cerrar las otras apps antes de jugar<select data-cerrar>${[["", "Preguntar si falta memoria"], ["siempre", "Siempre"], [hoyCerrar(), "Solo hoy"], ["no", "Nunca"]]
           .map(([v, t]) => `<option value="${esc(v)}"${leer("cerrarapps", "") === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>`}
-        ${dentro(c) ? `${controles(c)}<p class="ayuda">⚡ Los trucos están dentro del juego, en el botón ☰.</p>` : `${c === "ps3" ? "" : `<label class="psLiviano"><input type="checkbox" data-trucos${trucos() ? " checked" : ""}><span><b>⚡ Trucos en vivo</b><small>Una burbuja encima del juego para poner vida, dinero o balas infinitas. ${COMO[c]} Si la apagas, los trucos que dejaste encendidos los pone el propio emulador.</small></span></label>`}
-        <label class="psLiviano"><input type="checkbox" data-liviano${liviano(c) ? " checked" : ""}><span><b>Modo liviano</b><small>REX se cierra al abrir el juego para dejarle la memoria.</small></span></label>`}
+        ${dentro(c) || c === "ps3" ? "" : `<label class="psLiviano"><input type="checkbox" data-liviano${liviano(c) ? " checked" : ""}><span><b>Modo liviano</b><small>REX se cierra al abrir el juego para dejarle la memoria.</small></span></label>`}
         ${j.uri.startsWith("file://") ? `<p class="ayuda">Ocupa ${mb(j.bytes)} en REX. <button class="psEnlace" data-a="borrar">Borrar juego</button></p>` : ""}
         ${c === "ps2" && ps2Sirve && !va ? '<p class="ayuda">El motor de REX es nuevo: si un juego no abre o va lento, prueba con ARMSX2.</p>' : ""}
-        ${aparte ? `${primeroAparte ? "" : boton}
+        ${aparte ? `${boton}
         ${ESTADO[c] ? `<p class="ayuda">Carpeta de ${c === "psp" ? "PPSSPP" : "ARMSX2"}: «${esc(ESTADO[c])}». <button class="psEnlace" data-a="carpeta">Cambiar</button> · <button class="psEnlace" data-a="deshacer">Dejar como estaba</button></p>`
           : c === "ps2" ? '<p class="ayuda"><button class="psEnlace" data-a="carpeta">Elegir la carpeta de ARMSX2</button> para que REX le ponga tus ajustes.</p>' : ""}` : ""}
         ${["ps1", "psp", "ps2"].includes(c) ? '<button class="b ancho" data-a="partida">💾 Cambiar mi partida</button>' : ""}
         ${c === "psp" ? '<button class="b ancho" data-a="traer">⬇ Traer mis partidas de PPSSPP</button>' : ""}
-        <div class="fila"><button class="b" data-a="portada">🖼 Portada</button>${j.consola ? "" : '<button class="b" data-a="consola">¿Otra consola?</button>'}<button class="b" data-a="cerrar">Cerrar</button></div>
+        <div class="fila"><button class="b" data-a="portada">🖼 Portada</button>${j.consola ? "" : '<button class="b" data-a="consola">¿Otra consola?</button>'}</div>
+        </details>
+        <button class="b ancho" data-a="cerrar">Cerrar</button>
       </div>`;
       d.firstElementChild.scrollTop = antes;
       avisos();
@@ -738,6 +745,8 @@
   const hoyCerrar = () => "hoy:" + new Date().toDateString();
 
   /** Cerrar las otras apps para dejarle la RAM al juego. false = la persona se echó atrás. */
+  const cerrarAMano = async () => (await preguntar(`<h2>Queda poca memoria</h2><p class="ayuda">Para que vaya mejor: toca ▢, luego «Cerrar todo», y vuelve a REX.</p>
+    <button class="b primario ancho" data-a="jugar">▶ Jugar</button>`)) === "jugar";
   async function despejar() {
     const modo = leer("cerrarapps", "");
     if (modo === "no") return true;
@@ -745,19 +754,16 @@
     if (modo !== "siempre" && modo !== hoyCerrar()) {
       const t = await inv("play_telefono").catch(() => null);
       if (!t || !(t.libre_mb < 1536)) return true;
+      // Android 14 o más no deja cerrarlas: una sola hoja que dice cómo.
+      if (t.manual) return cerrarAMano();
       const a = await preguntar(`<h2>Queda poca memoria. ¿Cierro las otras apps?</h2>
         <button class="b primario ancho" data-a="si">Sí</button><button class="b ancho" data-a="asi">Jugar así</button>`);
       if (a === "cerrar") return false;
       if (a === "asi") return true;
     }
     try {
-      let r = await inv("play_liberar");
-      if (r.manual) {
-        const a = await preguntar(`<h2>Cierra las otras apps</h2><p class="ayuda">Tu Android ya no deja que REX las cierre: toca ▢ y luego «Cerrar todo», y vuelve.</p>
-          <p>RAM libre ahora: <b>${gb(r.antes_mb)}</b></p><button class="b primario ancho" data-a="jugar">▶ Jugar</button>`);
-        if (a !== "jugar") return false;
-        r = { antes_mb: r.antes_mb, despues_mb: (await inv("play_liberar")).antes_mb };
-      }
+      const r = await inv("play_liberar");
+      if (r.manual) return cerrarAMano();
       aviso(`RAM libre: antes ${gb(r.antes_mb)}, ahora ${gb(r.despues_mb)}`);
     } catch { /* sin este dato se juega igual */ }
     return true;

@@ -293,7 +293,8 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 else if (r.has("error")) avisar(r.getString("error"))
                 if (JSONObject(Ps1Nativo.orden("aviso", "{}")).optBoolean("cerro")) {
                     vivo = false; roto = true
-                    runOnUiThread { fallo("El juego se cerró solo. Si REX estuvo escondido un rato, ábrelo otra vez: lo que guardaste sigue ahí. Si pasa siempre, prueba con otra calidad (🪶 Celular flojo) y revisa que el archivo del juego esté completo.") }
+                    val pronto = if (n < fps * 20) " Puede que el archivo esté incompleto: bájalo otra vez." else ""
+                    runOnUiThread { fallo("Lo que guardaste sigue ahí. Ábrelo otra vez. Si vuelve a pasar, elige «Celular flojo» en Calidad.$pronto", "El juego se cerró") }
                 }
             }
         }
@@ -461,10 +462,10 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         decir("Al celular le queda muy poca memoria.", "Guardar ahora") { cola.add { avisar(guardarTodo().ifEmpty { "✓ Guardado" }) } }
     }
 
-    private fun fallo(t: String) {
+    private fun fallo(t: String, titulo: String = "No se pudo abrir") {
         if (isFinishing) return
         yaAbrio()
-        AlertDialog.Builder(this).setTitle("No se pudo abrir").setMessage(t).setCancelable(false).setPositiveButton("Volver a REX") { _, _ -> finish() }.show()
+        AlertDialog.Builder(this).setTitle(titulo).setMessage(t).setCancelable(false).setPositiveButton("Volver a REX") { _, _ -> finish() }.show()
     }
     private fun ofrecerSeguir() = orden("rapidas") { r ->
         if (JSONArray(r).optBoolean(AUTO)) {

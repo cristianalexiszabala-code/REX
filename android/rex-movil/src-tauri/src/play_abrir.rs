@@ -613,7 +613,7 @@ pub async fn play_archivo(app: AppHandle, ruta: String) -> R<Value> {
                     recordar(&app, &ruta, &nombre, bytes)?;
                     return Ok(juego(vec![Archivo::nuevo(nombre.clone(), ruta.clone(), bytes, "suelto".into())], ruta.clone()));
                 }
-                copiar_suelto(&app, &mut f, &nombre, bytes)
+                copiar_suelto(&app, &mut f, &nombre, bytes).map(|mut r| { r["entero"] = true.into(); r })
             }
             Es::Cue => Err("Ese .cue no basta: falta su .bin. Pon los dos en tu carpeta de juegos y toca «Buscar juegos».".into()),
             es @ (Es::Zip | Es::SieteZ) => {
@@ -623,7 +623,11 @@ pub async fn play_archivo(app: AppHandle, ruta: String) -> R<Value> {
                     return Ok(json!({ "tipo": "apk" }));
                 }
                 match preparar(f, es, &cache.join("play_dentro"))? {
-                    Some((mut f, es, p)) => instalar(&app, &mut f, es, &p, &nombre),
+                    Some((mut f, es, p)) => {
+                        // Entero = se sacó todo lo que traía: solo así la página dice que ya se puede borrar.
+                        let entero = plan(&n).is_some_and(|p| p.archivos.len() == n.iter().filter(|e| !e.0.ends_with('/')).count());
+                        instalar(&app, &mut f, es, &p, &nombre).map(|mut r| { r["entero"] = entero.into(); r })
+                    }
                     None => Ok(json!({ "tipo": "importar" })),
                 }
             }
