@@ -63,6 +63,7 @@ jobs:
         shell: pwsh
         run: |
           cargo test --manifest-path rex-parche/nucleo/Cargo.toml
+          if ($LASTEXITCODE) { exit 1 }
           cargo test --manifest-path rex-monitor/Cargo.toml reparto -- --nocapture
           if ($LASTEXITCODE) { exit 1 }
           cargo build --release --manifest-path rex-parche/Cargo.toml
