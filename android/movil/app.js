@@ -291,7 +291,7 @@ async function probarConexion() {
   html += fila(fuente?.readyState === 1, "Avisos en vivo (progreso, juego abierto)", "Se reconectan solos; toca «Reconectar».");
   hoja(`<h2>📶 Conexión con el PC</h2><p class="ayuda">${esc(PC.base.replace("http://", ""))}</p>${html}
     <div class="fila"><button class="b primario" data-a="reconectar">↻ Reconectar</button>${TAURI ? '<button class="b" data-a="buscar">🔎 Buscar mi PC</button>' : ""}<button class="b" data-a="probar">Probar otra vez</button></div>`, async a => {
-    if (a === "reconectar") { reintento = 1000; fallos = 0; abrirEventos(); refrescar(); aviso("Reconectando…"); }
+    if (a === "reconectar") { reintento = 1000; fallos = 0; abrirEventos(); refrescar(true); aviso("Reconectando…"); }
     if (a === "buscar") await reencontrarPC(true);
     if (a === "probar") probarConexion();
   });
@@ -363,8 +363,20 @@ function tarjetaJuego(j) {
   return `<button class="juego" data-id="${esc(j.id)}"><div class="portada"${fondo}>${PORTADAS.has(j.id) ? "" : sigla}</div>
     <div class="info"><b>${esc(j.nombre)}</b><small>${sub}${j.minutos_jugados ? " · " + Math.round(j.minutos_jugados / 60) + " h" : ""}</small></div></button>`;
 }
-async function cargarJuegos() {
-  try { JUEGOS = await invoke("biblioteca_listar"); } catch (e) { return aviso(String(e), true); }
+/* Se carga sola al abrir o volver a la app: si el PC está apagado, avisa como mucho una vez al día.
+   Lo que la persona toca y necesita el PC avisa siempre (cada botón tiene su propio aviso). */
+function avisoSinPC(e) {
+  const hoy = new Date().toDateString();
+  try { if (localStorage.getItem("rex.sinpc.aviso") === hoy) return; localStorage.setItem("rex.sinpc.aviso", hoy); } catch {}
+  aviso(e, true);
+}
+async function cargarJuegos(aMano) {
+  try { JUEGOS = await invoke("biblioteca_listar"); } catch (e) {
+    e = String(e);
+    const sinPC = /^(No llego al PC|El PC tardó)/.test(e);
+    if (sinPC && !JUEGOS.length) $("#recientes").innerHTML = $("#juegos").innerHTML = `<p class="ayuda">${esc(e)}</p>`;
+    return sinPC && aMano !== true ? avisoSinPC(e) : aviso(e, true);
+  }
   setTimeout(() => cargarPortadas(JUEGOS), 0);
   const rec = [...JUEGOS].filter(j => j.ultima_vez).sort((a, b) => b.ultima_vez - a.ultima_vez).slice(0, 10);
   $("#recientes").innerHTML = rec.length ? rec.map(tarjetaJuego).join("") : '<p class="ayuda">Aún no has jugado nada con REX.</p>';
@@ -733,7 +745,7 @@ document.addEventListener("keydown", e => {
   if (mejor) { e.preventDefault(); mejor.focus(); mejor.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }); }
 });
 /* ---------------- inicio ---------------- */
-async function refrescar() { cargarJuegos(); estadoMem(); }
+async function refrescar(aMano) { cargarJuegos(aMano); estadoMem(); }
 // La app del celular abre siempre en «Teléfono», aunque ya esté unida al PC; al emparejar sí se va a «Jugar».
 function entrar(v = "jugar") {
   $("#conectar").hidden = true; $("#app").hidden = false;
