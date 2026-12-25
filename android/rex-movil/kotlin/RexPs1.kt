@@ -127,6 +127,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         raiz.addView(mando, FrameLayout.LayoutParams(-1, -1))
         raiz.addOnLayoutChangeListener { _, l, t, r, a, ol, ot, or, oa -> if (r - l != or - ol || a - t != oa - ot) ui.post { encajar() } }
         setContentView(raiz)
+        rehacerTeclas()
         if (pref.getBoolean("contador", false)) ponerContador(true)
         esconderBarras()
         arrancar()
@@ -257,7 +258,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         pausa = true
         soltar()
     }
-    override fun onResume() { super.onResume(); pausa = menu != null }
+    override fun onResume() { super.onResume(); pausa = menu != null || barra != null }
     override fun onDestroy() {
         vivo = false
         contador?.parar()
@@ -265,19 +266,39 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         super.onDestroy()
     }
     @Deprecated("Android lo cambió por otro, pero este sirve en todas las versiones")
-    override fun onBackPressed() { if (menu != null) cerrarMenu() else abrirMenu() }
+    override fun onBackPressed() { if (barra != null) dejarDeMover() else if (menu != null) cerrarMenu() else abrirMenu() }
 
     /* ---------------- botones ---------------- */
     private fun soltar() { tacto = 0; fisico = 0; cruzMando = 0; palos.fill(0); mando.invalidate() }
     fun tocar(b: Int, lx: Int, ly: Int, rx: Int, ry: Int) { tacto = b; palos[0] = lx; palos[1] = ly; palos[2] = rx; palos[3] = ry }
 
-    private val teclas = mapOf(
+    private val deFabrica = mapOf(
         KeyEvent.KEYCODE_BUTTON_A to X, KeyEvent.KEYCODE_BUTTON_B to CIRCULO, KeyEvent.KEYCODE_BUTTON_X to CUADRO, KeyEvent.KEYCODE_BUTTON_Y to TRIANGULO,
         KeyEvent.KEYCODE_BUTTON_L1 to L1, KeyEvent.KEYCODE_BUTTON_R1 to R1, KeyEvent.KEYCODE_BUTTON_L2 to L2, KeyEvent.KEYCODE_BUTTON_R2 to R2,
         KeyEvent.KEYCODE_BUTTON_THUMBL to L3, KeyEvent.KEYCODE_BUTTON_THUMBR to R3, KeyEvent.KEYCODE_BUTTON_START to START, KeyEvent.KEYCODE_BUTTON_SELECT to SELECT,
         KeyEvent.KEYCODE_DPAD_UP to ARRIBA, KeyEvent.KEYCODE_DPAD_DOWN to ABAJO, KeyEvent.KEYCODE_DPAD_LEFT to IZQ, KeyEvent.KEYCODE_DPAD_RIGHT to DER)
 
+    /** Lo que la persona cambió en su mando: botón de la consola → tecla del mando. Se guarda por consola. */
+    private fun cambiadas() = try { JSONObject(pref.getString("mapa_$consola", "{}")!!) } catch (_: Exception) { JSONObject() }
+    private var teclas: Map<Int, Int> = deFabrica
+    private fun rehacerTeclas() {
+        val m = HashMap(deFabrica); val c = cambiadas()
+        for (b in c.keys()) m.values.removeAll { it == b.toInt() }
+        for (b in c.keys()) m[c.getInt(b)] = b.toInt()
+        teclas = m
+    }
+    /** Botón de la consola que espera su tecla nueva. */
+    private var esperando = 0
+
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        if (esperando != 0 && menu != null) {
+            if (e.action == KeyEvent.ACTION_UP) return true
+            if (e.keyCode != KeyEvent.KEYCODE_BACK) {
+                if (!KeyEvent.isGamepadButton(e.keyCode) && !e.isFromSource(InputDevice.SOURCE_GAMEPAD)) return super.dispatchKeyEvent(e)
+                pref.edit().putString("mapa_$consola", cambiadas().put(esperando.toString(), e.keyCode).toString()).apply(); rehacerTeclas()
+            }
+            esperando = 0; ver("mando"); return true
+        }
         val b = teclas[e.keyCode]
         if (menu != null || b == null) {
             if (menu == null && e.keyCode == KeyEvent.KEYCODE_BUTTON_MODE) { if (e.action == KeyEvent.ACTION_UP) abrirMenu(); return true }
@@ -329,7 +350,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     }
 
     fun abrirMenu(cual: String? = null) {
-        if (menu != null || !abierto) return
+        if (barra != null || menu != null || !abierto) return
         cual?.let { hoja = it }
         letrero?.let { raiz.removeView(it) }; letrero = null
         pausa = true; soltar()
@@ -359,7 +380,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     private fun salir() { cerrarMenu(); pausa = true; finish() }
 
     private fun ver(id: String) {
-        hoja = id
+        hoja = id; if (id != "mando") esperando = 0
         cuerpo.removeAllViews()
         when (id) { "partida" -> verPartida(); "trucos" -> trucos.ver(); "ajustes" -> verAjustes(); "celular" -> verCelular(cuerpo, vistos.takeIf { it > 0 }?.toString(), contador != null) { ponerContador(it) }; else -> verMando() }
         (cuerpo.parent as? ScrollView)?.scrollTo(0, 0)
@@ -453,6 +474,8 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     /* ---------------- controles ---------------- */
     private fun verMando() {
         cuerpo.mas(letra("Controles", 20f, fuerte = true))
+        cuerpo.mas(boton("✋ Mover los botones a mi gusto", true) { moverBotones() })
+        cuerpo.mas(letra("Arrastra cada uno a donde te quede cómodo. Se guarda aparte para cada consola.", 13f, GRIS))
         fun barra(t: String, clave: String, desde: Int, hasta: Int, normal: Int) = cuerpo.mas(tarjeta {
             mas(letra(t, 15f))
             mas(SeekBar(this@RexPs1).apply { max = hasta - desde; progress = pref.getInt(clave, normal) - desde; setPadding(dp(16), dp(8), dp(16), dp(12))
@@ -468,7 +491,33 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         if (!psp) cuerpo.mas(interruptor(if (consola == "ps1") "Palancas (DualShock). Solo para juegos que las usan" else "Palancas en la pantalla", conPalancas) { si -> pref.edit().putBoolean("palancas_$consola", si).apply(); mando.rehacer(); orden("palancas", JSONObject().put("si", si)) })
         cuerpo.mas(interruptor("⏩ Cámara rápida, sin sonido", rapido) { rapido = it })
         cuerpo.mas(letra("Con un mando Bluetooth o USB los botones de la pantalla se esconden solos. Este menú se abre con «Atrás» o con Select + Start.", 13f, GRIS))
+        cuerpo.mas(tarjeta {
+            mas(letra("🎮 Botones de tu mando", 15f, fuerte = true))
+            mas(letra(if (esperando != 0) "Ahora toca en tu mando el botón que quieres para «${NOMBRES[esperando]}». Con «Atrás» se cancela." else "Toca uno para cambiarlo.", 13f, if (esperando != 0) ACENTO else GRIS))
+            val hoy = teclas.entries.associate { it.value to it.key }
+            for (par in NOMBRES.filter { !psp || it.key !in listOf(L2, R2, L3, R3) }.entries.chunked(3)) mas(fila(*par.map { (b, n) ->
+                boton("$n\n" + if (esperando == b) "…" else hoy[b]?.let { k -> KeyEvent.keyCodeToString(k).removePrefix("KEYCODE_").removePrefix("BUTTON_").replace('_', ' ') } ?: "sin botón", esperando == b) { esperando = b; ver("mando") }
+            }.toTypedArray()))
+            if (cambiadas().length() > 0) mas(boton("↺ Dejar los de fábrica") { pref.edit().remove("mapa_$consola").apply(); rehacerTeclas(); ver("mando") })
+        })
     }
+    private val NOMBRES = linkedMapOf(X to "✕ Cruz", CIRCULO to "○ Círculo", CUADRO to "□ Cuadrado", TRIANGULO to "△ Triángulo", L1 to "L1", R1 to "R1", L2 to "L2", R2 to "R2",
+        L3 to "L3", R3 to "R3", START to "Start", SELECT to "Select", ARRIBA to "Arriba", ABAJO to "Abajo", IZQ to "Izquierda", DER to "Derecha")
+
+    /* Mover los botones: el juego queda en pausa, se arrastran y arriba hay una barra pequeña. */
+    private var barra: View? = null
+    private fun moverBotones() {
+        cerrarMenu(); pausa = true
+        letrero?.let { raiz.removeView(it) }; letrero = null
+        mando.visibility = View.VISIBLE; mando.moviendo = true; mando.invalidate()
+        barra = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; background = caja(FONDO, 14); setPadding(dp(10), dp(6), dp(2), dp(6))
+            mas(boton("✓ Listo", true) { dejarDeMover() }); mas(boton("－") { mando.crecer(-.1f) }); mas(boton("＋") { mando.crecer(.1f) }); mas(boton("↺ Como venían") { mando.deFabrica() })
+        }
+        raiz.addView(barra, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        avisar("Arrastra un botón. Con － y ＋ cambias el tamaño del último que tocaste.")
+    }
+    private fun dejarDeMover() { barra?.let { raiz.removeView(it) }; barra = null; mando.moviendo = false; mando.invalidate(); abrirMenu("mando") }
 
     /** Botones táctiles. Se calculan de nuevo en cada toque: así ninguno se queda pegado y se puede deslizar el dedo. */
     @SuppressLint("ViewConstructor")
@@ -477,13 +526,43 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         private var bs = listOf<B>()
         private var cx = 0f; private var cy = 0f; private var cr = 0f
         private var mx = 0f; private var my = 0f; private var mr = 0f; private var rx = 0f
-        private var palos = listOf<Pair<Float, Float>>(); private var pr = 0f
+        private var palos = listOf<Pair<Float, Float>>(); private var prs = floatArrayOf(0f, 0f)
         private val dedoPalo = HashMap<Int, Int>()
         private val pos = FloatArray(4)
         private var bits = 0
         private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val dibujo = Path(); private val rect = RectF()
 
         override fun onSizeChanged(w: Int, h: Int, a: Int, b: Int) = rehacer()
+
+        /* Sitios propios: se guardan como parte de la pantalla, para que sirvan aunque cambie el tamaño. */
+        var moviendo = false
+        private var elegido: String? = null
+        private var dx = 0f; private var dy = 0f
+        private var mios = JSONObject()
+        private val clave get() = "sitios_${yo.consola}"
+        private fun sitio(k: String, x: Float, y: Float): Triple<Float, Float, Float> {
+            val s = mios.optJSONArray(k) ?: return Triple(x, y, 1f)
+            return Triple(s.getDouble(0).toFloat() * width, s.getDouble(1).toFloat() * height, s.getDouble(2).toFloat())
+        }
+        private fun guardarSitio(k: String, x: Float, y: Float, tam: Float) {
+            mios.put(k, JSONArray(listOf((x / width).coerceIn(.02f, .98f).toDouble(), (y / height).coerceIn(.04f, .96f).toDouble(), tam.coerceIn(.5f, 2f).toDouble())))
+            yo.pref.edit().putString(clave, mios.toString()).apply(); rehacer()
+        }
+        private fun piezas() = bs.map { Triple(it.t, it.x to it.y, it.r) } + Triple("cruz", cx to cy, cr) + palos.mapIndexed { k, q -> Triple("palo$k", q, prs[k]) }
+        fun crecer(n: Float) {
+            val q = piezas().firstOrNull { it.first == elegido } ?: return yo.avisar("Primero toca el botón que quieres cambiar")
+            guardarSitio(q.first, q.second.first, q.second.second, (mios.optJSONArray(q.first)?.getDouble(2)?.toFloat() ?: 1f) + n)
+        }
+        fun deFabrica() { yo.pref.edit().remove(clave).apply(); elegido = null; rehacer() }
+        private fun mover(e: MotionEvent) {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    val q = piezas().minByOrNull { hypot(e.x - it.second.first, e.y - it.second.second) / it.third }?.takeIf { hypot(e.x - it.second.first, e.y - it.second.second) < it.third * 1.8f }
+                    elegido = q?.first; q?.let { dx = it.second.first - e.x; dy = it.second.second - e.y }; invalidate()
+                }
+                MotionEvent.ACTION_MOVE -> elegido?.let { guardarSitio(it, e.x + dx, e.y + dy, mios.optJSONArray(it)?.getDouble(2)?.toFloat() ?: 1f) }
+            }
+        }
         fun rehacer() {
             val w = width.toFloat(); val h = height.toFloat()
             if (w == 0f) return
@@ -496,18 +575,22 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 B(L2, 1.4f * u, 0.9f * u, 0.7f * u, "L2"), B(L1, (if (yo.psp) 1.8f else 3.7f) * u, 0.9f * u, 0.7f * u, "L1"), B(R1, w - (if (yo.psp) 1.8f else 3.7f) * u, 0.9f * u, 0.7f * u, "R1"), B(R2, w - 1.4f * u, 0.9f * u, 0.7f * u, "R2"),
                 B(SELECT, w / 2 - 1.5f * u, h - 0.7f * u, 0.5f * u, "SELECT"), B(START, w / 2 + 1.5f * u, h - 0.7f * u, 0.5f * u, "START")).filter { !yo.psp || it.bit != L2 && it.bit != R2 }
             mx = w / 2 - 0.75f * u; rx = w / 2 + 0.75f * u; my = 0.7f * u; mr = 0.55f * u
-            pr = 1.2f * u
+            mios = try { JSONObject(yo.pref.getString(clave, "{}")!!) } catch (_: Exception) { JSONObject() }
+            bs = bs.map { q -> sitio(q.t, q.x, q.y).let { (x, y, k) -> B(q.bit, x, y, q.r * k, q.t, q.c) } }
+            sitio("cruz", cx, cy).let { (x, y, k) -> cx = x; cy = y; cr *= k }
             palos = if (conPalos) listOf(5.2f * u to h - 1.6f * u, w - 5.2f * u to h - 1.6f * u).take(if (yo.psp) 1 else 2) else emptyList()
+            palos = palos.mapIndexed { k, q -> sitio("palo$k", q.first, q.second).let { (x, y, n) -> prs[k] = 1.2f * u * n; x to y } }
             invalidate()
         }
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(e: MotionEvent): Boolean {
+            if (moviendo) { mover(e); return true }
             val i = e.actionIndex; val id = e.getPointerId(i); val x = e.getX(i); val y = e.getY(i)
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                     if (hypot(x - w2(), y - my) < mr * 3.2f && y < my + mr * 1.7f) { soltar(); yo.abrirMenu(if (x < w2()) null else "trucos"); return true }
-                    palos.forEachIndexed { k, q -> if (hypot(x - q.first, y - q.second) < pr * 1.3f) dedoPalo[id] = k }
+                    palos.forEachIndexed { k, q -> if (hypot(x - q.first, y - q.second) < prs[k] * 1.3f) dedoPalo[id] = k }
                 }
                 MotionEvent.ACTION_CANCEL -> { soltar(); return true }
             }
@@ -520,7 +603,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 val px = e.getX(k); val py = e.getY(k)
                 val palo = dedoPalo[d]
                 if (palo != null) {
-                    var dx = (px - palos[palo].first) / pr; var dy = (py - palos[palo].second) / pr
+                    var dx = (px - palos[palo].first) / prs[palo]; var dy = (py - palos[palo].second) / prs[palo]
                     val m = hypot(dx, dy); if (m > 1f) { dx /= m; dy /= m }
                     pos[palo * 2] = dx; pos[palo * 2 + 1] = dy
                     continue
@@ -579,8 +662,13 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 }
             }
             palos.forEachIndexed { k, q ->
+                val pr = prs[k]
                 pinta(0xFF000000.toInt(), .45f, false); c.drawCircle(q.first, q.second, pr, p)
                 pinta(LETRA, .9f, false); c.drawCircle(q.first + pos[k * 2] * pr * .5f, q.second + pos[k * 2 + 1] * pr * .5f, pr * .5f, p)
+            }
+            if (moviendo) for (q in piezas()) {
+                p.style = Paint.Style.STROKE; p.color = if (q.first == elegido) ACENTO else LETRA; p.alpha = if (q.first == elegido) 255 else 110; p.strokeWidth = yo.dp(2).toFloat()
+                c.drawCircle(q.second.first, q.second.second, q.third * 1.25f, p)
             }
             // Menú ☰
             pinta(0xFF000000.toInt(), .5f, false); c.drawCircle(mx, my, mr, p)

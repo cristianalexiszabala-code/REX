@@ -4,7 +4,7 @@ name: PS1 en el celular (prueba)
 on:
   push:
     branches: ["claude/**"]
-    paths: [".github/workflows/ps1.yml", "android/pruebas/ps1/**", "android/pruebas/psp/burbuja.sh", "android/pruebas/dentro/**", "android/pruebas/ps2/**", "android/rex-movil/ps1/**", "android/rex-movil/kotlin/RexPs1.kt", "android/rex-movil/kotlin/RexTrucos.kt", "android/rex-movil/src-tauri/src/ps1.rs"]
+    paths: [".github/workflows/ps1.yml", "android/pruebas/ps1/**", "android/pruebas/psp/burbuja.sh", "android/pruebas/todas.sh", "android/pruebas/dentro/**", "android/pruebas/ps2/**", "android/rex-movil/ps1/**", "android/rex-movil/kotlin/RexPs1.kt", "android/rex-movil/kotlin/RexTrucos.kt", "android/rex-movil/src-tauri/src/ps1.rs"]
   workflow_dispatch: {}
 jobs:
   ps1:
@@ -57,11 +57,10 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_4
+          cores: 4
+          ram-size: 4096M
           script: |
-            android/pruebas/ps1/probar.sh
-            android/pruebas/dentro/probar.sh psp android/pruebas/psp/EBOOT.PBP
-            android/pruebas/dentro/probar.sh ps2 /tmp/j/ps2.iso
-            android/pruebas/psp/burbuja.sh
+            android/pruebas/todas.sh
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: ps1-capturas, path: /tmp/c }

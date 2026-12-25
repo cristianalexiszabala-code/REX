@@ -34,6 +34,7 @@ tocar "Dinero"; foto 4_buscar
 tocar "No veo"; foto 5_resultados
 tocar "Rendimiento"; foto 6_ajustes
 tocar "Controles"; foto 7_controles
+tocar "Mover los botones"; adb shell input swipe $((L*9/100)) $((A*10/100)) $((L*30/100)) $((A*45/100)) 600; sleep 1; foto 7b_mover; tocar "Listo"
 tocar "Salir"; sleep 5
 adb shell ls -lR $D/rapidas $D/partidas | tee /tmp/c/guardado.txt
 grep -q 0.estado /tmp/c/guardado.txt || { echo "::error::No guardó al salir"; MAL=1; }
