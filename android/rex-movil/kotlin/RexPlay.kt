@@ -236,7 +236,7 @@ object RexPlay {
         val libre = try { Os.fstatvfs(pfd.fileDescriptor).let { it.f_bavail * it.f_frsize } } catch (e: Exception) { Long.MAX_VALUE }
         if (libre < faltan + 100L * 1024 * 1024) {
             pfd.close()
-            throw IllegalStateException("No space left")
+            throw IllegalStateException("Faltan ${(faltan + 100L * 1024 * 1024 - libre) / 1048576 + 1} MB libres para este juego. Libera espacio y prueba otra vez.")
         }
         return pfd.detachFd()
     }

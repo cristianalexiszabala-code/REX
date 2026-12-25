@@ -337,3 +337,6 @@ dialog.hoja .rxm-sw select { width: auto; max-width: 55%; min-height: 40px; }
 ul.psPasos { list-style: none; padding: 0; }
 .psAbrir small { display: block; font-size: 12px; font-weight: 400; opacity: .85; }
 .psEjemplo { padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--muted); font-weight: 700; }
+#psSeries summary { min-height: 44px; display: flex; align-items: center; gap: 6px; font-weight: 700; cursor: pointer; }
+#psSeries summary::before { content: "▸"; }
+#psSeries[open] summary::before { content: "▾"; }

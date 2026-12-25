@@ -98,7 +98,7 @@ fn mal(e: impl std::fmt::Display) -> String {
         "Tiene contraseña. Descomprímelo aparte (por ejemplo con ZArchiver) y abre el juego.".into()
     } else if l.contains("no space") || l.contains("os error 28") {
         "No hay espacio en el teléfono para este juego. Libera espacio y prueba otra vez.".into()
-    } else if t == CANCELADO {
+    } else if t == CANCELADO || t.starts_with("Faltan ") {
         t
     } else {
         format!("No pude abrirlo: {t}")
@@ -377,6 +377,13 @@ impl Destino for Propia {
     }
 }
 
+/// Con 100 MB de margen: «Faltan 1,3 GB…», o None si cabe.
+fn falta_espacio(libre: u64, pide: u64) -> Option<String> {
+    let falta = pide.saturating_add(100 << 20).checked_sub(libre).filter(|f| *f > 0)?;
+    let cuanto = if falta >= 1 << 30 { format!("{:.1} GB", falta as f64 / (1u64 << 30) as f64).replace('.', ",") } else { format!("{} MB", (falta >> 20) + 1) };
+    Some(format!("Faltan {cuanto} libres para este juego. Libera espacio y prueba otra vez."))
+}
+
 /// Saca a una carpeta nueva de `base` (o reutiliza la igual). Se arma en «.parcial» y solo al
 /// terminar toma su nombre: si algo falla no queda un juego a medias.
 fn en_propia(base: &Path, libre: u64, nombre: &str, p: &Plan, sacar: impl FnOnce(&mut dyn Destino) -> R<()>) -> R<PathBuf> {
@@ -387,7 +394,7 @@ fn en_propia(base: &Path, libre: u64, nombre: &str, p: &Plan, sacar: impl FnOnce
         if p.archivos.iter().all(|(_, r, t)| std::fs::metadata(dir.join(r)).is_ok_and(|m| m.len() == *t)) { return Ok(dir) }
         dir = base.join(format!("{limpio} ({k})"));
     }
-    if libre < p.total().saturating_add(100 << 20) { return Err(mal("No space left")) }
+    if let Some(e) = falta_espacio(libre, p.total()) { return Err(e) }
     let mut parcial = dir.clone().into_os_string();
     parcial.push(PARCIAL);
     let parcial = PathBuf::from(parcial);
@@ -719,7 +726,9 @@ mod pruebas {
         let dir = en_propia(&d, u64::MAX, "FIFA.zip", &p, poner).unwrap();
         // La segunda vez no se vuelve a sacar.
         assert_eq!(en_propia(&d, 0, "FIFA.zip", &p, |_| panic!()).unwrap(), dir);
-        assert!(en_propia(&d, 0, "otro.zip", &p, poner).unwrap_err().contains("espacio"));
+        assert!(en_propia(&d, 0, "otro.zip", &p, poner).unwrap_err().contains("Faltan 101 MB"));
+        assert_eq!(falta_espacio(1 << 30, 100), None);
+        assert!(falta_espacio(0, 2 << 30).unwrap().starts_with("Faltan 2,1 GB"));
         assert!(borrar_en(&d, &d, &[]).is_err());
         assert!(borrar_en(&d, &d.join("../x"), &[]).is_err());
         // Dos juegos del mismo .zip: borrar uno deja el otro.
