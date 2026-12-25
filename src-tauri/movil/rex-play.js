@@ -143,17 +143,27 @@
   // Los EBOOT.PBP se llaman todos igual: la portada va por dirección.
   const clavePortada = j => (/^eboot\./i.test(j.nombre) ? j.uri : j.nombre);
   const portada = j => leer("portada", {})[clavePortada(j)];
-  /** Con qué nombre se guardan partidas y trucos. Solo cambia en EBOOT o si otro juego distinto ya usa ese. */
+  /** Con qué nombre se guardan partidas y trucos. Nunca depende de la carpeta (mover el juego no lo
+      cambia), salvo en EBOOT sin serie. `ids` = los ya dados. pruebas/playstation/id.js */
+  function idPara(j, ids) {
+    const base = j.nombre.replace(/\.[^.]+$/, "");
+    if (/^eboot$/i.test(base)) {
+      if (j.serie) return { id: j.serie, de: j.serie };
+      let ruta = j.uri;
+      try { ruta = decodeURIComponent(j.uri); } catch { /* dirección con % suelto */ }
+      const de = `${ruta.split(/[/:]/).at(-2) || base} ${j.bytes}`;
+      return { id: de, de };
+    }
+    // Solo si OTRO juego ya usa ese nombre se le añade la serie o el tamaño.
+    const de = j.serie || String(j.bytes);
+    return { id: Object.values(ids).some(x => x.id === base && x.de !== de) ? `${base} (${de})` : base, de };
+  }
   function idDe(j) {
     const ids = leer("ids", {});
     if (ids[j.uri]) return ids[j.uri].id;
-    const base = j.nombre.replace(/\.[^.]+$/, "");
-    let carpeta = j.uri;
-    try { carpeta = decodeURIComponent(j.uri); } catch { /* dirección con % suelto */ }
-    const de = j.serie || carpeta.split(/[/:]/).at(-2) || base;
-    const id = /^eboot$/i.test(base) ? de : Object.values(ids).some(x => x.id === base && x.de !== de) ? `${base} (${de})` : base;
-    guardar("ids", { ...ids, [j.uri]: { id, de } });
-    return id;
+    const x = idPara(j, ids);
+    guardar("ids", { ...ids, [j.uri]: x });
+    return x.id;
   }
   function pintar() {
     $$(".psTabs button").forEach(b => { b.classList.toggle("primario", b.dataset.tab === tab); b.setAttribute("aria-selected", b.dataset.tab === tab); });
