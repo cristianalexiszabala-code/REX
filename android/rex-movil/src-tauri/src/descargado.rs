@@ -1,5 +1,4 @@
-//! Juegos descargados en el teléfono que no vienen en .zip (v0.39): .7z se abre aquí mismo;
-//! .rar no se puede (su licencia no deja incluirlo) y se explica qué hacer.
+//! Juegos descargados en el teléfono que no vienen en .zip (v0.39): .7z y .rar.
 //! Firmado: CAZU
 
 use crate::intercambio as inter;
@@ -17,7 +16,9 @@ pub fn importar<R: Runtime>(app: &AppHandle<R>, dir: &Path, f: &mut fs::File, no
     let n = f.read(&mut ini).unwrap_or(0);
     let _ = f.rewind();
     if ini[..n].starts_with(b"Rar!\x1a\x07") {
-        return Some(Err("Es un .rar y REX no puede abrirlos. Descomprímelo con la app ZArchiver (gratis), comprime la carpeta del juego en .zip o .7z y agrégala.".into()));
+        return Some(abrir_rar(dir, f, nombre, |hechos, todo| {
+            let _ = app.emit("importar-avance", json!({ "hechos": hechos, "total": todo.max(1), "fase": "descomprimiendo" }));
+        }));
     }
     if !ini[..n].starts_with(b"7z\xbc\xaf\x27\x1c") {
         return None;
@@ -29,11 +30,32 @@ pub fn importar<R: Runtime>(app: &AppHandle<R>, dir: &Path, f: &mut fs::File, no
     }))
 }
 
+fn abrir_rar(dir: &Path, f: &mut fs::File, nombre: &str, mut avance: impl FnMut(u64, u64)) -> Result<JuegoLocal, String> {
+    dejar_listo(dir, nombre, |tmp| {
+        let mut a = crate::rar::abrir(Box::new(std::io::BufReader::with_capacity(1 << 20, f)), vec![], crate::play_abrir::ram_libre())?;
+        let n = a.indice();
+        let (todo, mut van) = (n.iter().map(|x| x.1).sum(), 0);
+        let mut ultimo = std::time::Instant::now();
+        for (i, (nombre, _)) in n.iter().enumerate() {
+            let rel = nombre.replace('\\', "/");
+            if rel.ends_with('/') || !inter::ruta_ok(&rel) { continue }
+            let p = tmp.join(&rel);
+            fs::create_dir_all(p.parent().unwrap_or(tmp)).map_err(crate::play_abrir::mal)?;
+            a.sacar(i, &mut fs::File::create(&p).map_err(crate::play_abrir::mal)?, &mut |k| {
+                van += k;
+                if ultimo.elapsed().as_millis() > 200 {
+                    ultimo = std::time::Instant::now();
+                    avance(van, todo);
+                }
+                Ok(())
+            })?;
+        }
+        Ok(())
+    })
+}
+
 fn abrir_7z(dir: &Path, f: &fs::File, nombre: &str, mut avance: impl FnMut(u64, u64)) -> Result<JuegoLocal, String> {
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-    let tmp = dir.join(format!("trayendo_7z{nanos:x}"));
-    fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
-    let r = (|| {
+    dejar_listo(dir, nombre, |tmp| {
         let error = |e: sevenz_rust2::Error| {
             let t = e.to_string();
             let l = t.to_lowercase();
@@ -57,7 +79,7 @@ fn abrir_7z(dir: &Path, f: &fs::File, nombre: &str, mut avance: impl FnMut(u64, 
                 return Ok(true);
             }
             let p = tmp.join(&rel);
-            fs::create_dir_all(p.parent().unwrap_or(&tmp))?;
+            fs::create_dir_all(p.parent().unwrap_or(tmp))?;
             van += std::io::copy(r, &mut fs::File::create(&p)?)?;
             if ultimo.elapsed().as_millis() > 200 {
                 ultimo = std::time::Instant::now();
@@ -66,6 +88,17 @@ fn abrir_7z(dir: &Path, f: &fs::File, nombre: &str, mut avance: impl FnMut(u64, 
             Ok(true)
         })
         .map_err(error)?;
+        Ok(())
+    })
+}
+
+/// Descomprime con `sacar` en una carpeta aparte, busca el juego y lo deja en la biblioteca.
+fn dejar_listo(dir: &Path, nombre: &str, sacar: impl FnOnce(&Path) -> Result<(), String>) -> Result<JuegoLocal, String> {
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let tmp = dir.join(format!("trayendo_{nanos:x}"));
+    fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
+    let r = (|| {
+        sacar(&tmp)?;
         let (raiz, motor, web) = buscar_juego(&tmp)?;
         let id = format!("{nanos:x}");
         let fin = dir.join(&id);

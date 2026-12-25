@@ -81,7 +81,7 @@ if ($t -notmatch 'KILL_BACKGROUND_PROCESSES') {
 if ($t -notmatch 'appCategory') { $t = $t -replace '<application', '<application android:appCategory="game"' }
 # 12) «Abrir con REX» desde las descargas (play_abrir.rs). Solo por tipo: las direcciones no traen extensión.
 if ($t -notmatch 'Abrir con REX') {
-  $tipos = 'application/zip','application/x-zip-compressed','application/x-7z-compressed','application/x-iso9660-image','application/x-cd-image','application/octet-stream' | ForEach-Object { "                <data android:mimeType=`"$_`" />" }
+  $tipos = 'application/zip','application/x-zip-compressed','application/x-7z-compressed','application/vnd.rar','application/rar','application/x-rar','application/x-rar-compressed','application/x-iso9660-image','application/x-cd-image','application/octet-stream' | ForEach-Object { "                <data android:mimeType=`"$_`" />" }
   $filtro = "            <intent-filter android:label=`"Abrir con REX`">`n                <action android:name=`"android.intent.action.VIEW`" />`n                <action android:name=`"android.intent.action.SEND`" />`n                <category android:name=`"android.intent.category.DEFAULT`" />`n" + ($tipos -join "`n") + "`n            </intent-filter>"
   $t = [regex]::new('(android:name="\.MainActivity"[\s\S]*?</intent-filter>)').Replace($t, "`$1`n$filtro", 1)
   if ($t -notmatch 'Abrir con REX') { throw "No encontré MainActivity en el manifiesto" }
