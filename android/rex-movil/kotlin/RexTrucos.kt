@@ -779,7 +779,7 @@ class RexCapaTrucos : Service(), CasaTrucos {
                 cuerpo.mas(letra(when (consola) {
                     "psp" -> "Una sola vez, en PPSSPP: Ajustes › Herramientas › Herramientas de desarrollo › Permitir depurador remoto. Luego vuelve al juego y toca otra vez ⚡."
                     "ps2" -> "Una sola vez, en ARMSX2: Ajustes › PINE (control remoto) › Activar PINE. Cierra el juego, ábrelo otra vez y toca ⚡."
-                    else -> "Los trucos en vivo de PS3 funcionan con «REX PS3». Ábrelo ahí, espera a que el juego empiece y toca ⚡."
+                    else -> "Los trucos en vivo de PS3 todavía no están."
                 }, 13f, GRIS))
                 cuerpo.mas(boton("🔄 Probar otra vez", true) { ver(hoja) })
                 cuerpo.mas(boton("Quitar la burbuja") { cerrarTodo() })

@@ -24,7 +24,7 @@
   }
 
   function medir() {
-    return midiendo ||= R.TAURI.core.invoke("celular_evaluar", { renderer: R.nombreGpu() })
+    return midiendo = midiendo || R.TAURI.core.invoke("celular_evaluar", { renderer: R.nombreGpu() })
       .then(d => { datos = d; localStorage.setItem(LS, JSON.stringify(d)); pintar(); return d; },
         e => { datos = null; localStorage.removeItem(LS); pintar(); throw e; })
       .finally(() => { midiendo = null; });

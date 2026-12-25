@@ -40,9 +40,11 @@
 
 ## 🆕 Novedades de la v0.45
 
-- **PlayStation en el celular:** PS1 se juega dentro de REX. PSP, PS2 y PS3 se abren con PPSSPP, ARMSX2 y ARMSX3, apps gratis que instalas aparte. Eliges la calidad antes de jugar, y REX te avisa si tu celular va justo, pero no te bloquea. Los juegos, la BIOS de PS2 y el firmware de PS3 los pones tú.
-- **Abre tus juegos como los tengas:** en .iso, .zip o .7z, sin descomprimirlos antes.
-- **Trucos en vivo en PS1, PSP y PS2:** vida, dinero o lo que busques, con el juego abierto. También cambias la partida guardada sin abrir el juego.
+- **PlayStation en el celular:** PS1, PSP y PS2 se juegan dentro de REX, sin BIOS. PS3 se abre con ARMSX3, una app gratis que instalas aparte y que pide un celular potente. El motor de PS2 es nuevo: si un juego va mal, puedes abrirlo con ARMSX2. Los juegos los pones tú.
+- **REX se ajusta solo a tu celular** y sigues donde quedaste al volver a un juego. También puedes elegir la calidad a mano.
+- **Trucos en vivo en PS1, PSP y PS2:** toca el rayo ⚡ dentro del juego para poner vida, dinero o lo que busques. En PES de PSP y PS2 buscas un jugador por el apellido y cambias sus habilidades.
+- **Partidas a salvo:** se guardan copias, y puedes recuperar las que el juego borró.
+- **Abre tus juegos como los tengas:** en .iso, .zip o .7z, sin descomprimirlos antes. También desde tus descargas, con «Abrir con REX».
 - **PSP en el PC** con PPSSPP, que REX instala por ti.
 - **Fiestas de tu país:** REX se decora solo en Año Nuevo y otras fiestas del mundo, y en las de Colombia, Estados Unidos, Venezuela, Perú y Argentina. Se cambia o se quita en Ajustes, y en el PC puedes dejar puesta la fiesta que quieras.
 - **Un regalo en cada fiesta (en el PC):** gorro para tu mascota, adorno para la casita y una caja.

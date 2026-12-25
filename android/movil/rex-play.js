@@ -151,7 +151,7 @@
       if (j.serie) return { id: j.serie, de: j.serie };
       let ruta = j.uri;
       try { ruta = decodeURIComponent(j.uri); } catch { /* dirección con % suelto */ }
-      const de = `${ruta.split(/[/:]/).at(-2) || base} ${j.bytes}`;
+      const de = `${ruta.split(/[/:]/).slice(-2, -1)[0] || base} ${j.bytes}`;
       return { id: de, de };
     }
     // Solo si OTRO juego ya usa ese nombre se le añade la serie o el tamaño.
@@ -844,8 +844,8 @@
       const empezar = async () => {
         mal = "";
         // Un segundo toque se une a la misma descarga.
-        const b = bajas[c] ||= { pct: 0 };
-        b.promesa ||= inv("ps1_bajar", { consola: c }).finally(() => delete bajas[c]);
+        const b = bajas[c] = bajas[c] || { pct: 0 };
+        b.promesa = b.promesa || inv("ps1_bajar", { consola: c }).finally(() => delete bajas[c]);
         pintarBaja = dibujar; dibujar();
         try { await b.promesa; if (d.open) { listo = true; d.close(); } }
         catch (e) { mal = porque(e); if (d.open) dibujar(); }

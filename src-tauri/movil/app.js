@@ -653,7 +653,7 @@ $("#gGuardar").onclick = async () => {
       for (const [k, v] of cambiados) {
         const p = k.split(":");
         if (k === "oro") c.oro = v;
-        else if (p[0] === "p") { const o = gOrig.personajes.find(x => x.indice == p[1]); pers[p[1]] ??= { ...o, habilidades: null }; pers[p[1]][p[2]] = v; }
+        else if (p[0] === "p") { const o = gOrig.personajes.find(x => x.indice == p[1]); pers[p[1]] = pers[p[1]] ?? { ...o, habilidades: null }; pers[p[1]][p[2]] = v; }
         else if (p[0] === "v") c.variables.push({ id: +p[1], valor: v });
         else if (p[0] === "o") c.objetos.push({ tipo: p[1], id: +p[2], cantidad: v });
       }
