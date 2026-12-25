@@ -42,6 +42,7 @@
 - **PlayStation on your phone:** PS1, PSP and PS2 run inside REX, no BIOS needed. PS3 opens with ARMSX3, a free app you install separately that needs a powerful phone. The PS2 engine is new: if a game runs badly, you can open it with ARMSX2. You provide the games.
 - **REX tunes itself to your phone** and you pick up where you left off when you return to a game. You can also choose the quality by hand.
 - **Live cheats on PS1, PSP and PS2:** tap the ⚡ bolt inside the game to set health, money or whatever you look for. In PES on PSP and PS2 you can find a player by last name and change their skills.
+- **Steadier Ren'Py games on your phone:** they use far less memory, open faster from the second time on, take less space and save on their own when you leave.
 - **Safe saves:** REX keeps copies, and you can recover the ones the game deleted.
 - **Open your games as they are:** .iso, .zip, .7z or .rar (also split into parts), no need to unpack them first. Password-protected .rar files don't open. Also from your downloads, with "Open with REX".
 - **Unity games on your phone:** Windows ones open with GameNative, a free app you install separately. REX leaves the game ready for it and warns you if your phone isn't powerful enough. It asks for "all files access" to do this; it's optional, and without it you add the game by hand. Unity Web games run inside REX.

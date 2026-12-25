@@ -57,6 +57,8 @@ base64 = "0.22"
 rvpacker-txt-rs-lib = { version = "20", default-features = false }
 sha2 = "0.10"
 imagesize = "0.13"
+# Ren'Py: saber si un .rpyc corresponde a su .rpy.
+md-5 = "0.10"
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-barcode-scanner = "2"

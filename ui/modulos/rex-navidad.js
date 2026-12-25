@@ -40,14 +40,14 @@
 .rxn-capa,.rxn-nieve{pointer-events:none;display:none}
 body.rxn .rxn-capa{display:block}
 .rxn-luces{height:34px;overflow:hidden}
-.rxn-luces i{position:absolute;inset:0;background-repeat:repeat-x;background-position:left top}
+.rxn-luces i{position:absolute;top:0;right:0;bottom:0;left:0;background-repeat:repeat-x;background-position:left top}
 .rxn-luces .rxn-0{background-image:${APAGADAS}}
 .rxn-luces .rxn-a{background-image:${encendidas([0, 2])};animation:rxnLuz 1.6s ease-in-out infinite alternate}
 .rxn-luces .rxn-b{background-image:${encendidas([1, 3])};animation:rxnLuz 1.6s ease-in-out -1.6s infinite alternate}
 svg .rxn-a{animation:rxnLuz 1.6s ease-in-out infinite alternate}
 svg .rxn-b{animation:rxnLuz 1.6s ease-in-out -1.6s infinite alternate}
 @keyframes rxnLuz{0%,25%{opacity:.15}75%,100%{opacity:1}}
-body.rxn:not(.rxn-sin-nieve) .rxn-nieve{display:block;position:fixed;inset:0;overflow:hidden}
+body.rxn:not(.rxn-sin-nieve) .rxn-nieve{display:block;position:fixed;top:0;right:0;bottom:0;left:0;overflow:hidden}
 .rxn-nieve i{position:absolute;left:0;right:0;bottom:0;animation:rxnCae linear infinite;will-change:transform}
 .rxn-nieve .rxn-1{top:-300px;background-image:${copos(300, 26, .9, 2.2, .85, 12345)};animation-duration:17s;--rxn-t:300px}
 .rxn-nieve .rxn-2{top:-420px;background-image:${copos(420, 14, 2, 3.6, .6, 777)};animation-duration:30s;--rxn-t:420px}
