@@ -38,7 +38,13 @@
 | 👥 **Un perfil por persona** | Cada jugador tiene su nombre, su fondo, su voz de bienvenida, sus estadísticas y sus logros. |
 | 🌍 **En tu idioma** | La app viene en español e inglés, y el instalador te deja elegir el idioma desde el primer paso. |
 
-## 🆕 Novedades de la v0.44
+## 🆕 Novedades de la v0.45
+
+- **Fiestas de tu país:** REX se decora solo en Año Nuevo y otras fiestas del mundo, y en las de Colombia, Estados Unidos, Venezuela, Perú y Argentina. Se cambia o se quita en Ajustes, y en el PC puedes dejar puesta la fiesta que quieras.
+- **Un regalo en cada fiesta (en el PC):** gorro para tu mascota, adorno para la casita y una caja.
+- **Puntaje de tu celular:** REX mira el procesador, la gráfica y la memoria, le pone una nota de 0 a 100 y te dice qué consolas aguanta. La nota es aproximada.
+
+## Novedades de la v0.44
 
 - **Traducción en más motores:** traduce juegos de Godot 3 y 4 sin cambiar sus archivos, abre juegos guardados en un solo paquete (RPG Maker cifrado, NW.js y Enigma) y lee Wolf RPG 3.5. En RPG Maker encuentra más textos: nombres, menús, guiones y plugins.
 - **Trucos en muchos más juegos:** REX abre y cambia partidas de RPG Maker XP, VX, VX Ace, 2000 y 2003, Ren'Py, Unreal, Godot y juegos .NET, siempre con copia. En vivo encuentra también barras sin número y comprueba que el cambio se quedó.

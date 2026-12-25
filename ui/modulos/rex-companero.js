@@ -54,15 +54,21 @@
     calabaza: ["Calabaza", 0, ["....gg...", "....g....", "..ooooo..", ".ooyoyoo.", "ooooooooo", "ooyyyyyoo", ".ooooooo."], { g: "#4f9447", o: "#ff8a2e", y: "#fff0a0" }],
     ojo: ["Tercer ojo", 0, ["...vvv...", ".vvvvvvv.", "vvwwwwwvv", "vwwrkrwwv", "vvwwwwwvv", ".vvvvvvv."], { v: "#a05cb5", w: "#fbf4ff", r: "#ff5c3d", k: "#241a33" }],
   };
+  Object.assign(GORROS, root.RexFiestas?.GORROS); // los de las fiestas (se regalan)
   // «mio» es el gorro que dibuja el usuario en la casita.
   const gorro = k => { const e = root.RexPremios?.estado(); return k === "mio" ? (e?.miGorro ? ["Tu gorro", 0, e.miGorro.filas, e.miGorro.col] : null) : GORROS[k]; };
   const libre = k => { const g = gorro(k); return !!g && (k === "mio" || k === "papa" || (g[1] ? nivel(puntos()) >= g[1] : !!root.RexPremios?.tiene("g." + k))); };
   const CLAVE = "rex.gorro";
   // Cada perfil guarda el suyo (perfil.premios.gorro); localStorage solo queda para cuando no hay perfil.
   const puesto = () => { const e = root.RexPremios?.estado(); if (e) return e.gorro; try { return localStorage.getItem(CLAVE) || ""; } catch (x) { return ""; } };
-  // En Navidad, quitarse el gorro a mano se recuerda: si no, volvería el de Papá Noel.
-  function ponerGorro(k) { if (!k && root.RexNavidad?.activa()) k = "ninguno"; const e = root.RexPremios?.estado(); if (e) { e.gorro = k; root.RexPremios.cambio(); } else try { localStorage.setItem(CLAVE, k); } catch (x) {} pintarGorro(); }
-  const gorroActual = () => { const k = puesto(); if (!k && root.RexNavidad?.activa()) return "papa"; return k && libre(k) ? k : ""; };
+  // En una fiesta, quitarse el gorro a mano se recuerda («ninguno-<fiesta>»): si no, volvería el de la fiesta.
+  function ponerGorro(k) { const f = root.RexFiestas?.activa(); if (!k && f) k = "ninguno-" + f.id; const e = root.RexPremios?.estado(); if (e) { e.gorro = k; root.RexPremios.cambio(); } else try { localStorage.setItem(CLAVE, k); } catch (x) {} pintarGorro(); }
+  const gorroActual = () => {
+    const k = puesto(), f = root.RexFiestas?.activa();
+    // Sin gorro elegido, la mascota lleva el de la fiesta aunque no lo tenga. El «ninguno» de antes era de Navidad.
+    if (f && (!k || k.startsWith("ninguno"))) return k === "ninguno-" + f.id || (k === "ninguno" && f.id === "navidad") ? "" : f.gorro;
+    return k && libre(k) ? k : "";
+  };
   function dibujoGorro(k) {
     const g = gorro(k); if (!g) return null; const filas = g[2], c = document.createElement("canvas"); c.width = Math.max(...filas.map(f => f.length)); c.height = filas.length;
     const x2 = c.getContext("2d"); filas.forEach((f, y) => [...f].forEach((l, x) => { if (g[3][l]) { x2.fillStyle = g[3][l]; x2.fillRect(x, y, 1, 1); } })); return c;

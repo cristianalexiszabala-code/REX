@@ -312,3 +312,23 @@ dialog.hoja .rxm-sw select { width: auto; max-width: 55%; min-height: 40px; }
 .psFicha { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
 .psFicha small { grid-column: 1 / -1; }
 .psSitios input, .psFicha input { width: 100%; min-width: 0; }
+/* Puntaje del celular (rex-celular.js) */
+#tarjetaCelular[hidden] { display: none; }
+.cel-cab { display: flex; gap: 12px; align-items: center; }
+.cel-cab > div { min-width: 0; overflow-wrap: anywhere; }
+.anillo { position: relative; flex: none; width: 68px; height: 68px; display: grid; place-items: center; }
+.anillo svg { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke-width: 3.6; }
+.anillo circle { stroke: var(--panel2); } .anillo circle + circle { stroke: var(--accent); stroke-linecap: round; }
+.anillo b { font-size: 22px; }
+.cel-pieza { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; font-size: 14px; }
+.cel-pieza i { grid-column: 1 / -1; height: 8px; border-radius: 9px; overflow: hidden; background: var(--panel2); }
+.cel-pieza i::before { content: ""; display: block; height: 100%; background: var(--accent); transform-origin: left; transform: scaleX(var(--p)); animation: cel-barra .5s ease-out; }
+.cel-pieza.frena i::before { background: var(--warn); }
+.cel-pieza span, .cel-pieza em { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+.cel-pieza em { color: var(--warn); font-style: normal; font-weight: 600; }
+@keyframes cel-barra { from { transform: scaleX(0); } }
+.cel-consola { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--panel2); }
+.cel-consola > span:not(.cel-nivel) { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+.cel-nivel { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px; border: 1px solid currentColor; white-space: nowrap; }
+.cel-nivel.no { color: var(--bad); } .cel-nivel.algo { color: var(--warn); } .cel-nivel.bien, .cel-nivel.sobra { color: var(--ok); }
+.cel-nivel.sobra { background: color-mix(in srgb, var(--ok) 20%, transparent); }
