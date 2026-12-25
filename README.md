@@ -57,6 +57,8 @@
 - **Más trucos de fútbol:** en PES mejoras a varios jugadores de una vez y, en PSP, cambias el marcador.
 - **Archivos con clave:** si un .rar, .zip o .7z tiene clave, REX te la pide y lo abre. No la guarda.
 - **Biblioteca más bonita en el celular:** tus juegos con portadas grandes y «Sigue jugando», y los de PlayStation como cajas con el color de su consola. REX les pone portada y fondo sacados del propio juego. La app abre siempre en la pestaña «Teléfono», aunque esté unida al PC.
+- **Ficha de cada juego en el celular:** carátula, motor, tamaño, partidas y de qué trata. La sinopsis sale del propio juego o, si lo permites, de Steam, Wikipedia o VNDB; también puedes escribirla.
+- **Si un juego se cierra solo, REX te dice la causa** cuando Android la da, y ofrece abrirlo en modo seguro. El contador de FPS se arrastra a donde quieras.
 - **Atrás ya no te saca de la app:** el botón atrás del celular vuelve un paso. Y puedes desconectar el celular del PC con un botón; el aviso de que el PC no está sale una vez al día.
 - **Borra y ordena tus juegos desde el celular:** REX te dice cuánto espacio liberas, te deja cambiar el nombre o quitar un juego de la lista sin borrarlo y, si agregas otra vez un RPG, te devuelve sus partidas.
 - **Logros en el celular:** 20 medallas por jugar, guardar y traducir.

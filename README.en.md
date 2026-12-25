@@ -56,6 +56,8 @@
 - **More football cheats:** in PES you can boost several players at once and, on PSP, change the score.
 - **Password-protected files:** if a .rar, .zip or .7z has a password, REX asks for it and opens it. It never stores it.
 - **A nicer library on your phone:** your games with big covers and “Keep playing”, and PlayStation ones as boxes in the colour of their console. REX adds a cover and background taken from the game itself. The app always opens on the Phone tab, even when linked to the PC.
+- **A page for each game on your phone:** cover, engine, size, saves and what it is about. The synopsis comes from the game itself or, if you allow it, from Steam, Wikipedia or VNDB; you can also write your own.
+- **If a game closes by itself, REX tells you why** when Android reports it, and offers a safe mode. The FPS counter can be dragged anywhere.
 - **Back no longer throws you out of the app:** your phone's back button goes back one step. You can also disconnect the phone from the PC with one button, and the “PC not connected” notice appears once a day.
 - **Delete and tidy up games from your phone:** REX shows how much space you free, lets you rename a game or hide it without deleting it and, if you add an RPG again, gives you back its saves.
 - **Achievements on your phone:** 20 medals for playing, saving and translating.
