@@ -7,14 +7,16 @@ on:
     paths: [".github/workflows/renpy.yml", "android/pruebas/renpy/**", "android/rex-movil/src-tauri/src/renpy.rs", "android/rex-movil/src-tauri/src/juegos.rs", "android/rex-movil/src-tauri/recursos/rex-renpy.js", "android/rex-movil/src-tauri/recursos/rex_movil.rpy", "android/movil/telefono.js"]
   workflow_dispatch: {}
 jobs:
-  # Ren'Py 8 necesita WebView 85 o más nuevo: el de la imagen de Android 11 es 83, así que va en Android 14.
+  # Ren'Py 8 necesita WebView 85 o más nuevo: el de la imagen de Android 11 es 83, así que va en Android 12 y 13
+  # (con el de Android 14 el emulador de GitHub se ahoga: deja de responder hasta la pantalla de inicio).
   renpy:
     name: Ren'Py ${{ matrix.renpy }} (API ${{ matrix.api }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { renpy: 8, sdk: 8.1.3, api: 34 }
+          - { renpy: 8, sdk: 8.1.3, api: 31 }
+          - { renpy: 8, sdk: 8.1.3, api: 33 }
           - { renpy: 7, sdk: 7.4.11, api: 30 }
     runs-on: ubuntu-latest
     timeout-minutes: 75
