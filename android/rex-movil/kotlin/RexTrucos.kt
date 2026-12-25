@@ -511,6 +511,7 @@ class RexCapaTrucos : Service(), CasaTrucos {
 
     private fun conectar() {
         cuerpo.mas(letra("Entrando al juego…", 16f, fuerte = true))
+        if (consola == "psp") cuerpo.mas(letra("La primera vez puede tardar un minuto.", 13f, GRIS))
         obrero.execute {
             val r = JSONObject(VivoNativo.orden("conectar", datos.put("datos", filesDir.parentFile!!.absolutePath + "/vivo").toString()))
             ui.post {

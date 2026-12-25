@@ -166,7 +166,10 @@ impl Psp {
         self.s.write_all(&m).map_err(|_| SE_FUE)?;
         let mut r = vec![Value::Null; q.len()];
         let mut faltan = q.len();
+        // Los avisos llegan sin parar: sin este tope, una respuesta perdida dejaría el menú esperando para siempre.
+        let tope = std::time::Instant::now() + ESPERA * 3;
         while faltan > 0 {
+            if std::time::Instant::now() > tope { return Err(SE_FUE.into()) }
             let j: Value = serde_json::from_slice(&self.mensaje()?).map_err(|_| SE_FUE)?;
             // También llegan avisos sin pedirlos (pausas, registro): no traen turno.
             let Some(i) = j["ticket"].as_u64().and_then(|t| (t as usize).checked_sub(base as usize)).filter(|i| *i < r.len() && r[*i].is_null()) else { continue };
@@ -243,15 +246,18 @@ impl Puerta for Psp {
     }
 }
 
+/// El que REX le deja puesto a PPSSPP en su ppsspp.ini (RemoteISOPort).
+pub const PUERTO_PSP: u16 = 28013;
+
 /// PPSSPP elige solo el puerto si nadie se lo fijó: se busca entre los abiertos de este aparato.
 pub fn buscar_psp(sabido: u16) -> Option<u16> {
-    if sabido != 0 && abrir_ws(sabido).is_ok() { return Some(sabido) }
-    // En varias partes a la vez: de uno en uno tarda, y un puerto de otra app que no contesta frena a los demás.
+    if let Some(p) = [PUERTO_PSP, sabido].into_iter().find(|p| *p != 0 && saludar(*p, Duration::from_secs(2)).is_ok()) { return Some(p) }
+    // Sin puerto fijo, el sistema le da uno de este tramo. Android tarda en cada intento (pasa por netd), así que
+    // van varias partes a la vez, y un puerto de otra app que no contesta no frena a los demás.
     const PARTES: u32 = 16;
     std::thread::scope(|t| {
         let partes: Vec<_> = (0..PARTES).map(|k| t.spawn(move || {
-            (1024 + k..65536).step_by(PARTES as usize).map(|p| p as u16)
-                .filter(|p| TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, *p)), Duration::from_millis(50)).is_ok())
+            (32768 + k..61000).step_by(PARTES as usize).map(|p| p as u16)
                 .find(|p| saludar(*p, Duration::from_millis(1500)).is_ok())
         })).collect();
         partes.into_iter().filter_map(|h| h.join().ok().flatten()).next()

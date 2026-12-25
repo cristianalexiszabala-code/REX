@@ -474,7 +474,7 @@ pub async fn play_aplicar(app: tauri::AppHandle, consola: String, serie: String,
         if let (true, Some(g)) = (consola == "psp", general2) {
             if let Some(t) = leer_carpeta(&consola, &g)? {
                 let mut n = poner_ini(&t, &[("General", "ScreenRotation", "5")]);
-                if trucos { n = poner_ini(&n, &[("General", "RemoteDebuggerOnStartup", "True")]); }
+                if trucos { n = poner_ini(&n, &[("General", "RemoteDebuggerOnStartup", "True"), ("General", "RemoteISOPort", &rex_ps1::puertas::PUERTO_PSP.to_string())]); }
                 if n != t {
                     if leer_carpeta(&consola, &format!("{g}.bak"))?.is_none() { escribir_carpeta(&consola, &format!("{g}.bak"), &t)?; }
                     escribir_carpeta(&consola, &g, &n)?;
