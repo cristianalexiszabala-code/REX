@@ -128,9 +128,9 @@ function huella() {
 }
 
 /* ---------------- recorrido ---------------- */
-async function hastaElMenu(nombre) {
+async function hastaElMenu(nombre, jugar) {
   const ini = Date.now();
-  let bajar = 0, visto = "";
+  let bajar = 0, visto = "", preparo = false, quieto = 0;
   for (;;) {
     const e = await estado();
     if (e?.menu && e.focos.length) break;
@@ -138,6 +138,14 @@ async function hastaElMenu(nombre) {
     if (Array.isArray(c) && Date.now() - bajar > 15000) { console.log(`[${tag}] toco «Bajar y jugar»`); foto("pieza"); await tocarXY(...c); bajar = Date.now(); }
     const msg = await ev('[document.querySelector("#impMsg.msg")?.textContent, document.querySelector("#impMsg.mal")?.textContent, document.querySelector("#visor")?.hidden]');
     if (msg[1]) { foto("error"); throw new Error("REX dice: " + msg[1]); }
+    if (/Preparando/.test(msg[0])) preparo = true;
+    // Terminó de preparar y sigue en la lista: se anota el fallo y se toca Jugar otra vez, como haría el jugador.
+    quieto = preparo && !msg[0] && msg[2] ? quieto || Date.now() : 0;
+    if (quieto && Date.now() - quieto > 15000) {
+      fallo("tras preparar, el juego no se abre solo: hubo que tocar Jugar otra vez"); foto("sin_abrir");
+      preparo = false; quieto = 0;
+      if (!await tocar(jugar)) throw new Error("no encuentro el botón Jugar de la tarjeta");
+    }
     if (msg[0] && msg[0] !== visto) { visto = msg[0]; console.log(`[${tag}] +${Math.round((Date.now() - ini) / 1000)}s REX: ${visto}`); }
     if (Date.now() - ini > 600000) { foto("no_llega"); throw new Error(`${nombre}: en 10 min no apareció el menú del juego (visor ${msg[2] ? "cerrado" : "abierto"})`); }
     vivo(); medir(); await dormir(1000);
@@ -227,7 +235,7 @@ async function importar() {
     for (const vez of ["primera", "segunda"]) {
       fase = `abrir (${vez})`; t0 = vez === "primera" ? Date.now() : t0; renderPid = "";
       if (!await tocar(jugar)) throw new Error("no encuentro el botón Jugar de la tarjeta");
-      tiempos[vez] = await hastaElMenu(vez);
+      tiempos[vez] = await hastaElMenu(vez, jugar);
       console.log(`[${tag}] ${vez} vez: ${tiempos[vez]} s de Jugar al menú`);
       renderPid = render(); medir(true); foto(vez === "primera" ? "1_menu" : "6_menu_otra_vez");
       if (vez === "segunda") break;
