@@ -370,6 +370,15 @@ mod pruebas {
         assert_eq!(helio_g85.limita, "grafica");
     }
 
+    /// Snapdragon 680 con 8 GB (el celular que dio Qol): mucha RAM no tapa una gráfica floja.
+    #[test]
+    fn snapdragon_680() {
+        let c = tel(&[(4, 1900, 0xd03), (4, 2400, 0xd09)], 7400, "Adreno (TM) 610");
+        eprintln!("{} {} {:?} {:?}", c.puntaje, c.gama, c.piezas.iter().map(|p| p.puntos).collect::<Vec<_>>(), c.consolas);
+        assert_eq!((c.gama, c.limita), ("De entrada", "grafica"));
+        assert_eq!((nivel(&c, "ps1"), nivel(&c, "psp"), nivel(&c, "ps2")), (3, 1, 0));
+    }
+
     #[test]
     fn casos_raros() {
         // Gráfica tapada: se calcula igual y se avisa.
