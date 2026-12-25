@@ -43,7 +43,11 @@ class RexElegir : Activity() {
         val uri = datos?.data
         if (intent.getStringExtra("para") == "archivo") {
             if (uri != null) {
-                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) {}
+                // También el de escribir, para poder borrar el juego desde REX; si no lo dan, basta con leer.
+                val leer = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                try { contentResolver.takePersistableUriPermission(uri, leer or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (e: SecurityException) {
+                    try { contentResolver.takePersistableUriPermission(uri, leer) } catch (e: SecurityException) {}
+                }
                 RexPlay.archivo = uri.toString()
             }
             finish()
