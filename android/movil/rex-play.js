@@ -11,7 +11,7 @@
   const pausa = ms => new Promise(r => setTimeout(r, ms));
   const leer = (k, d) => { try { return JSON.parse(localStorage.getItem("rex.play." + k)) ?? d; } catch { return d; } };
   const guardar = (k, v) => { try { localStorage.setItem("rex.play." + k, JSON.stringify(v)); } catch { aviso("No queda espacio para guardar", true); } };
-  const mb = b => (b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(b / 1e6)) + " MB");
+  const mb = b => (b > 1e9 ? (b / 1e9).toFixed(1).replace(".", ",") + " GB" : Math.max(1, Math.round(b / 1e6)) + " MB");
 
   const CONSOLAS = [["ps1", "PS1"], ["psp", "PSP"], ["ps2", "PS2"], ["ps3", "PS3"], ["ps4", "PS4"]];
   const nombreDe = c => Object.fromEntries(CONSOLAS)[c] || "?";
@@ -101,6 +101,7 @@
       <p class="psNivel" id="psNivel" hidden></p>
       <div id="psGuia"></div>
       <div id="psJuegos" class="psRejilla"></div>
+      <button class="b ancho" id="psOcultos" data-ps="ocultos" hidden></button>
       <details id="psSeries"><summary></summary><div></div></details>
       <div class="fila" id="psPie"><button class="b" data-ps="carpeta">📁 Tengo una carpeta con muchos juegos</button><button class="b" data-ps="buscar">🔄 Buscar juegos</button></div>
       <p class="nota">REX no trae juegos ni BIOS: usa los tuyos.</p>
@@ -165,17 +166,20 @@
     guardar("ids", { ...ids, [j.uri]: x });
     return x.id;
   }
+  /** El nombre que la persona le puso. `j.nombre` y `j.titulo` no cambian: de ellos salen partidas y series. */
+  const nombre = j => leer("nombres", {})[clavePortada(j)] || j.titulo;
+  const ocultos = () => new Set(leer("ocultos", []));
   /** Un juego como la caja de su consola: lomo, carátula (puesta o dibujada), nombre y tamaño.
       `ultimo`: la tarjeta ancha «Último que jugaste». */
   function caja(j, i, P, ultimo) {
-    const c = consolaDe(j), conocida = c && c !== "zip", img = P[clavePortada(j)];
+    const c = consolaDe(j), conocida = c && c !== "zip", img = P[clavePortada(j)], n = nombre(j);
     const emoji = /fifa|\bpes\b|pro evolution|winning eleven/.test(texto(j)) ? "⚽" : /dragon ?ball|\bdbz\b|budokai|tenkaichi|final bout/.test(texto(j)) ? "🐉" : "";
-    const dibujo = `<span class="psLetras">${c === "zip" ? "📦" : !c ? "❓" : esc(j.titulo.slice(0, 2).toUpperCase())}</span>` + (emoji && conocida ? `<i aria-hidden="true">${emoji}</i>` : "");
+    const dibujo = `<span class="psLetras">${c === "zip" ? "📦" : !c ? "❓" : esc(n.slice(0, 2).toUpperCase())}</span>` + (emoji && conocida ? `<i aria-hidden="true">${emoji}</i>` : "");
     return `
       <button class="psJuego${ultimo ? " psUltimo" : ""}" data-j="${i}" data-c="${conocida ? c : ""}">
         <span class="psLomo">${conocida ? nombreDe(c) : c === "zip" ? "ZIP" : "?"}</span>
         <span class="ico${img ? "" : " gen"}">${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async">` : dibujo}</span>
-        <span class="psDatos">${ultimo ? `<span class="psEtq">Último que jugaste</span>` : ""}<b>${esc(j.titulo)}</b><small>${c === "zip" ? "Toca para abrir" : c ? mb(j.bytes) : "¿De qué consola es?"}</small></span>
+        <span class="psDatos">${ultimo ? `<span class="psEtq">Último que jugaste</span>` : ""}<b>${esc(n)}</b><small>${c === "zip" ? "Toca para abrir" : c ? mb(j.bytes) : "¿De qué consola es?"}</small></span>
       </button>`;
   }
   $("#psJuegos").addEventListener("load", e => {
@@ -184,8 +188,11 @@
   }, true);
   function pintar() {
     $('.vista[data-vista="play"]').dataset.consola = tab;
+    const fuera = ocultos(), vistos = JUEGOS.filter(j => !fuera.has(j.uri)), quitados = JUEGOS.length - vistos.length;
+    $("#psOcultos").hidden = !quitados;
+    $("#psOcultos").textContent = quitados === 1 ? "🙈 Mostrar el que quité" : `🙈 Mostrar los ${quitados} que quité`;
     $$(".psTabs button").forEach(b => {
-      const c = b.dataset.tab, cuantos = JUEGOS.filter(j => consolaDe(j) === c).length;
+      const c = b.dataset.tab, cuantos = vistos.filter(j => consolaDe(j) === c).length;
       b.classList.toggle("primario", c === tab); b.setAttribute("aria-selected", c === tab);
       b.innerHTML = nombreDe(c) + (cuantos ? `<small>${cuantos}</small>` : "");
     });
@@ -199,11 +206,11 @@
     $("#psSeries div").innerHTML = s;
     $("#psPie").hidden = tab === "ps4";
     $('#psPie [data-ps="buscar"]').hidden = !ESTADO.juegos;
-    const l = tab === "ps4" ? [] : JUEGOS.map((j, i) => [j, i]).filter(([j]) => [tab, "zip", ""].includes(consolaDe(j)));
+    const l = tab === "ps4" ? [] : JUEGOS.map((j, i) => [j, i]).filter(([j]) => !fuera.has(j.uri) && [tab, "zip", ""].includes(consolaDe(j)));
     const P = leer("portada", {}), ultimo = leer("ultimo", "");
     const u = l.find(([j]) => j.uri === ultimo && consolaDe(j) === tab);
     $("#psJuegos").innerHTML = (u ? caja(...u, P, true) : "") + l.map(([j, i]) => caja(j, i, P)).join("");
-    if (!l.length && ESTADO.juegos && tab !== "ps4" && !ocupado) $("#psJuegos").innerHTML = `<p class="ayuda psVacio">No encontré juegos de ${nombreDe(tab)} en «${esc(ESTADO.juegos)}».</p>`;
+    if (!l.length && ESTADO.juegos && tab !== "ps4" && !ocupado) $("#psJuegos").innerHTML = `<p class="ayuda psVacio">${JUEGOS.some(j => consolaDe(j) === tab) ? `Quitaste de la lista los juegos de ${nombreDe(tab)}.` : `No encontré juegos de ${nombreDe(tab)} en «${esc(ESTADO.juegos)}».`}</p>`;
   }
 
   /** `callado`: sin carpeta todavía, solo salen los juegos abiertos sueltos (y si no hay, nada). */
@@ -270,8 +277,95 @@
       });
     }
     if (a === "pc") window.REX_VER.jugar();
+    if (a === "ocultos") verOcultos();
     const j = JUEGOS[e.target.closest("[data-j]")?.dataset.j];
     if (j) consolaDe(j) === "zip" ? abrirZip(j) : consolaDe(j) ? ficha(j) : preguntarConsola(j);
+  });
+
+  /* ---------------- administrar: quitar, borrar y cambiar el nombre ---------------- */
+  const mostrar = uri => { const o = ocultos(); if (o.delete(uri)) guardar("ocultos", [...o]); };
+  function quitar(j) {
+    guardar("ocultos", [...ocultos().add(j.uri)]);
+    pintar(); aviso("Quitado de la lista. El archivo sigue en tu celular.");
+  }
+  function verOcultos() {
+    const o = ocultos(), l = JUEGOS.filter(j => o.has(j.uri));
+    if (!l.length) return;
+    hoja(`<h2>Juegos que quitaste</h2>${l.map((j, i) => `<div class="psQuitado"><span><b>${esc(nombre(j))}</b><small>${nombreDe(consolaDe(j)) === "?" ? "" : nombreDe(consolaDe(j)) + " · "}${mb(j.bytes)}</small></span><button class="b" data-a="v${i}">Volver a mostrar</button></div>`).join("")}`, a => {
+      const j = l[+a.slice(1)];
+      if (a[0] === "v" && j) { mostrar(j.uri); pintar(); verOcultos(); }
+    });
+  }
+  function cambiarNombre(j) {
+    const clave = clavePortada(j), puesto = leer("nombres", {})[clave];
+    let nuevo = nombre(j);
+    hoja(`<h2>Cambiar nombre</h2><input class="psNombre" maxlength="80" value="${esc(nuevo)}">
+      <button class="b primario ancho" data-a="guardar">Guardar</button>
+      ${puesto ? `<button class="b ancho" data-a="original">↩ Volver al nombre original</button>` : ""}`, a => {
+      if (a !== "guardar" && a !== "original") return;
+      const n = { ...leer("nombres", {}) }, v = nuevo.trim().slice(0, 80);
+      if (a === "original" || !v || v === j.titulo) delete n[clave]; else n[clave] = v;
+      guardar("nombres", n); pintar(); aviso("Nombre cambiado");
+    });
+    const d = [...document.querySelectorAll("dialog.hoja")].pop(), i = d.querySelector(".psNombre");
+    i.oninput = () => (nuevo = i.value); i.focus(); i.select();
+    i.onkeydown = e => { if (e.key === "Enter") d.querySelector('[data-a="guardar"]').click(); };
+  }
+  const sinPermiso = j => hoja(`<h2>Android no deja que REX borre ese archivo</h2><p class="ayuda">Bórralo con la app Archivos de tu celular.</p>
+    <button class="b primario ancho" data-a="quitar">Quitarlo de la lista</button>`, a => { if (a === "quitar") quitar(j); });
+  /** Ya no está: se olvida lo suyo. `rex.play.ids` se queda: con él encuentra sus partidas si vuelve. */
+  function olvidar(j) {
+    for (const k of ["portada", "nombres"]) { const v = leer(k, {}); delete v[clavePortada(j)]; guardar(k, v); }
+    mostrar(j.uri);
+    if (leer("ultimo", "") === j.uri) guardar("ultimo", "");
+    JUEGOS = JUEGOS.filter(y => y.uri !== j.uri);
+    pintar(); buscar(true);
+  }
+  async function borrar(j) {
+    const c = consolaDe(j), propio = j.uri.startsWith("file://"), zip = c === "zip";
+    const archivos = j.archivos?.length ? j.archivos : [{ nombre: j.nombre, uri: j.uri }];
+    const juego = c === "ps1" || c === "psp" ? { consola: c, id: idDe(j), serie: j.serie || "", cual: "" } : null;
+    const hay = juego ? await inv("guardadas_borrar", { juego, contar: true }).catch(() => 0) : 0;
+    let tambien = false;
+    const lista = archivos.slice(0, 4).map(a => `<b data-no-traducir>${esc(a.nombre)}</b>`).join(", ") + (archivos.length > 4 ? ` y ${archivos.length - 4} más` : "");
+    const d = R.hojaPeligro(`<h2>¿Borrar ${esc(nombre(j))}?</h2>
+      ${propio ? `<p class="ayuda">Libera ${mb(j.bytes)}. Se borra la copia que REX preparó. Tu .zip o archivo original no se toca.</p>`
+        : `<p class="ayuda">Libera ${mb(j.bytes)}. Se borra el archivo de tu celular: ${lista}</p><p class="ayuda">No se puede recuperar.</p>`}
+      ${c === "ps2" ? '<p class="ayuda">Tus partidas se quedan en la tarjeta de memoria.</p>' : ""}
+      ${hay > 0 ? '<label class="marca"><input type="checkbox"><span>Borrar también mis partidas de este juego</span></label>' : ""}
+      <button class="b peligro ancho" data-a="si">${zip || !c ? "Borrar archivo" : "Borrar juego"}</button>
+      ${propio ? "" : '<button class="b ancho" data-a="quitar">🙈 Solo quitarlo de la lista</button>'}`, async a => {
+      if (a === "quitar") return quitar(j);
+      if (a !== "si") return;
+      try {
+        if (zip) await inv("play_borrar_zip", { uri: j.uri });
+        else if (propio) await inv("play_borrar_juego", { uri: j.uri });
+        else await inv("play_borrar_archivos", { uris: [...new Set([...archivos.map(x => x.uri), j.uri])] });
+      } catch (e) { return String(e).startsWith("ES_PERMISO") ? sinPermiso(j) : aviso(String(e), true); }
+      // Las partidas, solo después de que el juego se borró bien.
+      let mal = "";
+      if (tambien) await inv("guardadas_borrar", { juego, contar: false }).catch(e => (mal = String(e)));
+      olvidar(j);
+      aviso(mal ? "Borré el juego, pero no pude borrar las partidas: " + mal : `Borrado: liberaste ${mb(j.bytes)}`, !!mal);
+    });
+    const x = d.querySelector('input[type="checkbox"]');
+    if (x) x.onchange = () => (tambien = x.checked);
+  }
+  /** Comprimidos y archivos sin consola no tienen ficha: al mantener pulsado salen estas opciones. */
+  function opcionesSueltas(j) {
+    hoja(`<h2>${esc(nombre(j))}</h2><button class="b primario ancho" data-a="abrir">Abrir</button>
+      <button class="b ancho" data-a="quitar">🙈 Quitar de la lista</button><button class="b peligro ancho" data-a="borrar">🗑 Borrar archivo</button>`, a => {
+      if (a === "abrir") consolaDe(j) === "zip" ? abrirZip(j) : preguntarConsola(j);
+      if (a === "quitar") quitar(j);
+      if (a === "borrar") borrar(j);
+    });
+  }
+  $("#psJuegos").addEventListener("contextmenu", e => {
+    const t = e.target.closest("[data-j]"); if (!t) return;
+    e.preventDefault();
+    const j = JUEGOS[t.dataset.j];
+    if (!j || document.querySelector("dialog[open]")) return;
+    ["", "zip"].includes(consolaDe(j)) ? opcionesSueltas(j) : ficha(j);
   });
 
   /* ---------------- abrir cualquier archivo ---------------- */
@@ -313,6 +407,7 @@
       if (r.tipo === "juego") {
         // Sale ya con lo que se sabe de él; la carpeta se revisa por detrás.
         const j = r.juego;
+        if (j) mostrar(j.uri); // abrirlo otra vez lo devuelve a la lista
         if (!j) { await buscar(true); mensaje("Quedó guardado: toca «Buscar juegos».", "ok"); return true; }
         JUEGOS = [j, ...JUEGOS.filter(x => x.uri !== j.uri)];
         buscar(true);
@@ -491,8 +586,8 @@
       const primeroAparte = va?.[1] === "justo";
       const boton = aparte ? `<button class="b ancho" data-a="aparte">${aparte}</button>` : "";
       d.innerHTML = `<div class="tarjeta">
-        <div class="psCabeza"><span class="ico">${portada(j) ? `<img src="${esc(portada(j))}" alt="">` : esc(j.titulo.slice(0, 2).toUpperCase())}</span>
-          <div><h2>${esc(j.titulo)}</h2><small>${nombreDe(c)} · ${mb(j.bytes)}</small></div></div>
+        <div class="psCabeza"><span class="ico">${portada(j) ? `<img src="${esc(portada(j))}" alt="">` : esc(nombre(j).slice(0, 2).toUpperCase())}</span>
+          <div><h2>${esc(nombre(j))}</h2><small>${nombreDe(c)} · ${mb(j.bytes)}</small></div></div>
         ${n === undefined ? "" : `<p class="psNivel ${NIVEL[n][1]}">Tu celular: ${NIVEL[n][0]}</p>`}
         <ul class="psAvisos" hidden></ul>
         ${va ? `<p class="psNivel ${va[1]}">${va[0]}</p>` : ""}
@@ -510,18 +605,20 @@
         ${carpeta && ESTADO[c] ? `<p class="ayuda">REX pondrá los ajustes en «${esc(ESTADO[c])}» y guarda una copia de lo que había. <button class="psEnlace" data-a="carpeta">Cambiar carpeta</button> · <button class="psEnlace" data-a="deshacer">Dejar como estaba</button></p>` : ""}
         ${c === "ps3" ? `<div class="psPaso"><b>Para PS3</b><p class="ayuda">La calidad se cambia en los ajustes de ARMSX3. Los trucos en vivo de PS3 todavía no están. La primera vez te pide el firmware de PS3: lo pones tú.</p></div>` : ""}
         ${dentro(c) ? `${controles(c)}<p class="ayuda">⚡ Trucos: toca el rayo dentro del juego.</p>` : `${c === "ps3" ? "" : `<label class="psLiviano"><input type="checkbox" data-trucos${trucos() ? " checked" : ""}><span><b>⚡ Trucos en vivo</b><small>Una burbuja encima del juego para poner vida, dinero o balas infinitas. ${COMO[c]} Si la apagas, los trucos que dejaste encendidos los pone el propio emulador.</small></span></label>`}`}
-        <details class="psMas"${mas ? " open" : ""}><summary>Más opciones: ${[["ps1", "psp", "ps2"].includes(c) && "partidas", "portada", c !== "ps3" && "cerrar apps", aparte && "otro emulador", j.uri.startsWith("file://") && "borrar juego"].filter(Boolean).join(", ")}</summary>
+        <details class="psMas"${mas ? " open" : ""}><summary>Más opciones: ${[["ps1", "psp", "ps2"].includes(c) && "partidas", c !== "ps3" && "cerrar apps", aparte && "otro emulador", "nombre, portada o borrar"].filter(Boolean).join(", ")}</summary>
         ${c === "ps3" ? "" : `<label>Cerrar las otras apps antes de jugar<select data-cerrar>${[["", "Preguntar si falta memoria"], ["siempre", "Siempre"], [hoyCerrar(), "Solo hoy"], ["no", "Nunca"]]
           .map(([v, t]) => `<option value="${esc(v)}"${leer("cerrarapps", "") === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>`}
         ${dentro(c) || c === "ps3" ? "" : `<label class="psLiviano"><input type="checkbox" data-liviano${liviano(c) ? " checked" : ""}><span><b>Modo liviano</b><small>REX se cierra al abrir el juego para dejarle la memoria.</small></span></label>`}
-        ${j.uri.startsWith("file://") ? `<p class="ayuda">Ocupa ${mb(j.bytes)} en REX. <button class="psEnlace" data-a="borrar">Borrar juego</button></p>` : ""}
         ${c === "ps2" && ps2Sirve && !va ? '<p class="ayuda">El motor de REX es nuevo: si un juego no abre o va lento, prueba con ARMSX2.</p>' : ""}
         ${aparte ? `${boton}
         ${ESTADO[c] ? `<p class="ayuda">Carpeta de ${c === "psp" ? "PPSSPP" : "ARMSX2"}: «${esc(ESTADO[c])}». <button class="psEnlace" data-a="carpeta">Cambiar</button> · <button class="psEnlace" data-a="deshacer">Dejar como estaba</button></p>`
           : c === "ps2" ? '<p class="ayuda"><button class="psEnlace" data-a="carpeta">Elegir la carpeta de ARMSX2</button> para que REX le ponga tus ajustes.</p>' : ""}` : ""}
         ${["ps1", "psp", "ps2"].includes(c) ? '<button class="b ancho" data-a="partida">💾 Cambiar mi partida</button>' : ""}
         ${c === "psp" ? '<button class="b ancho" data-a="traer">⬇ Traer mis partidas de PPSSPP</button>' : ""}
-        <div class="fila"><button class="b" data-a="portada">🖼 Portada</button>${j.consola ? "" : '<button class="b" data-a="consola">¿Otra consola?</button>'}</div>
+        ${j.consola ? "" : '<button class="b ancho" data-a="consola">¿Otra consola?</button>'}
+        <small>Este juego</small>
+        <div class="psEste"><button class="b" data-a="nombre">✏️ Nombre</button><button class="b" data-a="portada">🖼 Portada</button>
+          <button class="b" data-a="quitar">🙈 Quitar de la lista</button><button class="b peligro" data-a="borrar">🗑 Borrar juego · ${mb(j.bytes).replace(" ", "&nbsp;")}</button></div>
         </details>
         <button class="b ancho" data-a="cerrar">Cerrar</button>
       </div>`;
@@ -571,14 +668,9 @@
       }
       const a = e.target.closest("[data-a]")?.dataset.a;
       if (a === "cerrar") d.close();
-      if (a === "borrar") {
-        d.close();
-        hoja(`<h2>¿Borrar ${esc(j.titulo)}?</h2><p class="ayuda">Libera ${mb(j.bytes)}. Tu .zip o archivo original no se toca.</p><button class="b primario ancho" data-a="si">Borrar juego</button>`, async x => {
-          if (x !== "si") return;
-          try { await inv("play_borrar_juego", { uri: j.uri }); JUEGOS = JUEGOS.filter(y => y.uri !== j.uri); pintar(); buscar(true); aviso("Borrado"); }
-          catch (err) { aviso(String(err), true); }
-        });
-      }
+      if (a === "borrar") { d.close(); borrar(j); }
+      if (a === "quitar") { d.close(); quitar(j); }
+      if (a === "nombre") { d.close(); cambiarNombre(j); }
       if (a === "plegar") { abierto = !abierto; dibujar(); }
       if (a === "lista") { lista = !lista; dibujar(); }
       if (a === "recomendado") { const r = recomendada(c); p = { c: r, base: r, aj: {} }; ponerPrefs(j, p); dibujar(); }

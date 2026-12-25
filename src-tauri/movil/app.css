@@ -215,6 +215,14 @@ dialog.hoja .tarjeta { border-radius: var(--radius) var(--radius) 0 0; padding: 
 #locales .lcSigue .jugar { position: static; width: auto; min-width: 120px; min-height: 44px; border-radius: 99px; padding: 0 18px; font-weight: 700; margin-top: 4px; }
 .lcEtq { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: rgba(255,255,255,.85); }
 
+#locales .local, .psJuego { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.marca { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; }
+.marca input { width: 24px; height: 24px; flex: none; accent-color: var(--bad); }
+.psNombre { width: 100%; font-size: 16px; padding: 12px; border-radius: 12px; }
+.psEste { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.psEste .b { min-height: 48px; padding-left: 6px; padding-right: 6px; }
+.psQuitado { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.psQuitado b { display: block; overflow-wrap: anywhere; font-size: 14px; } .psQuitado small { color: var(--muted); font-size: 12px; }
 .fila label { flex: 1 1 120px; }
 
 #visor { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 20; background: #000; }
