@@ -32,7 +32,7 @@ mod rar;
 pub mod renpy;
 pub mod rgss;
 mod traduccion;
-mod unity;
+pub mod unity;
 pub mod trucos;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
