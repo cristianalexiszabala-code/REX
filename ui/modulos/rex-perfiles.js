@@ -78,6 +78,8 @@ const PAISES = {
   ES: { n: 'España', loc: ['es-ES'], az: 'es-ES-AlvaroNeural',
     s: [['¡Hola,', '¿Qué tal?'], ['¡Buenas,', '¿Echamos una partida?']],
     p: ['¡Bienvenido a REX,', 'Aquí estamos para lo que necesites.'], ok: ['¡Hecho!', 'Listo.'], logro: ['¡Qué guay!', '¡Genial!'], error: ['Vaya, algo ha fallado.'] },
+  US: { n: 'Estados Unidos', loc: ['es-US', 'es-419', 'es-MX', 'es-ES'], az: 'es-US-AlonsoNeural',
+    s: [['¡Hola,', '¿Todo bien?']], p: ['¡Bienvenido a REX,', 'Aquí estamos para lo que necesites.'], ok: ['Listo.'], logro: ['¡Genial!'], error: ['Algo falló.'] },
   XX: { n: 'Otro país', loc: ['es-US', 'es-419', 'es-MX', 'es-ES'], az: 'es-US-AlonsoNeural',
     s: [['¡Hola,', '¿Todo bien?']], p: ['¡Bienvenido a REX,', 'Aquí estamos para lo que necesites.'], ok: ['Listo.'], logro: ['¡Genial!'], error: ['Algo falló.'] }
 };

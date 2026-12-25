@@ -61,6 +61,9 @@ pub struct JuegoLocal {
     /// El mismo juego en la biblioteca del PC (para pasar partidas): ver enlace.rs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pc: Option<crate::enlace::Enlace>,
+    /// Solo Unity de Windows: lo que hace falta para abrirlo en GameNative.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unity: Option<crate::unity::Datos>,
 }
 
 pub(crate) fn ahora() -> u64 {
@@ -230,7 +233,20 @@ fn importar_zip<R: Runtime>(app: &AppHandle<R>, ruta: &str, unity: bool) -> Resu
         fs::File::open(&temporal).map_err(|e| e.to_string())?
     };
     let mut archivo = archivo;
-    if let Some(r) = crate::descargado::importar(app, &dir, &mut archivo, ruta) {
+    // Un juego de PlayStation sigue por «Abrir un juego» (play_abrir.rs).
+    if crate::play_abrir::es_play(&mut archivo) {
+        let _ = fs::remove_file(&temporal);
+        return Err("ES_PLAY".into());
+    }
+    // Con el selector de Android la ruta es «content://…/msf%3A18»: el nombre de verdad hay que pedirlo.
+    let nombre = if ruta.starts_with("content://") {
+        let v = crate::play::orden(serde_json::json!({ "que": "info", "uri": ruta })).unwrap_or_default();
+        v["nombre"].as_str().filter(|n| !n.trim().is_empty()).unwrap_or("Juego").to_string()
+    } else {
+        ruta.to_string()
+    };
+    let ruta = nombre.as_str();
+    if let Some(r) = crate::descargado::importar(app, &dir, &mut archivo, ruta, unity) {
         let _ = fs::remove_file(&temporal);
         return r;
     }
@@ -357,14 +373,14 @@ fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo:
     };
 
     // Unity de Windows va primero: su .exe puede llamarse Game.exe, como los de RPG Maker.
-    let rutas: Vec<PathBuf> = (0..zip.len()).filter_map(|i| zip.by_index_raw(i).ok().and_then(|e| ruta_segura(&e))).collect();
-    let unity = crate::unity::en_zip(&rutas);
-    if unity.is_some() {
+    let rutas: Vec<(PathBuf, u64)> = (0..zip.len()).filter_map(|i| zip.by_index_raw(i).ok().and_then(|e| Some((ruta_segura(&e)?, e.size())))).collect();
+    let unity = crate::unity::plan(&rutas);
+    if let Some(u) = &unity {
         if publica.is_none() {
             return Err(sin_juego(&mut zip));
         }
         if !con_unity {
-            return Err("ES_UNITY".into());
+            return Err(crate::unity::aviso(u));
         }
     }
 
@@ -400,7 +416,7 @@ fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo:
             }
         }
     }
-    let Some(base) = unity.as_ref().map(|u| u.base.clone()).or(base) else {
+    let Some(base) = unity.as_ref().map(|u| u.zip.base.clone()).or(base) else {
         // NW.js: el juego puede venir dentro de «package.nw», que es otro zip.
         let nw = (0..zip.len()).find(|&i| {
             zip.by_index_raw(i).ok().and_then(|e| ruta_segura(&e)).is_some_and(|p| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("package.nw")))
@@ -422,7 +438,7 @@ fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo:
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     let id = format!("{:x}", nanos);
     let destino = match (&unity, publica) {
-        (Some(u), Some(p)) => crate::unity::crear_destino(p, &u.nombre)?,
+        (Some(u), Some(p)) => crate::unity::destino(p, u)?,
         _ => dir.join(&id),
     };
     fs::create_dir_all(&destino).map_err(|e| e.to_string())?;
@@ -456,10 +472,13 @@ fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo:
         }
         Ok(())
     })();
-    if let Err(e) = resultado {
-        let _ = fs::remove_dir_all(&destino);
-        return Err(e);
-    }
+    let datos_unity = match resultado.and_then(|()| unity.as_ref().map(|u| crate::unity::terminar(&destino, u)).transpose()) {
+        Ok(d) => d,
+        Err(e) => {
+            let _ = fs::remove_dir_all(&destino);
+            return Err(e);
+        }
+    };
     let (motor, web) = match if unity.is_some() { Ok(("unity".into(), destino.clone())) } else { detectar(&destino) } {
         Ok(x) => x,
         Err(e) => {
@@ -472,7 +491,10 @@ fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo:
         .map(|s| s.to_string_lossy().to_string())
         .filter(|s| !s.starts_with("content:") && !s.is_empty() && !s.chars().all(|c| c.is_ascii_digit()))
         .unwrap_or_else(|| "Juego".into());
-    let respaldo = unity.map(|u| u.nombre).unwrap_or(respaldo);
+    let respaldo = unity.map(|u| u.zip.nombre).unwrap_or(respaldo);
+    if motor == "html" {
+        crate::unity::abrir_web(&web)?;
+    }
     let j = JuegoLocal {
         id,
         nombre: nombre_de(&destino, &web, &respaldo),
@@ -485,6 +507,7 @@ fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo:
         nombre_original: None,
         portada: None,
         pc: None,
+        unity: datos_unity,
     };
     escribir_meta(dir, &j)?;
     emitir(Avance { hechos: total, total, fase: "listo" });
@@ -662,9 +685,12 @@ pub fn juego_abrir(app: AppHandle, estado: tauri::State<'_, Abierto>, id: String
         if !crate::easyrpg::listo_de(&dir_m, m) {
             return Err(format!("FALTA_RENPY:{}", m.nombre));
         }
-        if !crate::renpy::game_zip(Path::new(&j.web)).is_file() {
+        // También cuando cambió algo del juego (traducirlo, editarlo): antes se seguía jugando la copia vieja.
+        let web = Path::new(&j.web);
+        if !crate::renpy::listo(web, &dir_m.join("motor")) || crate::renpy::juntar_cache(web).is_err() {
             return Err("PREPARAR_RENPY".into());
         }
+        servido.rpa = crate::renpy::en_rpa(web).0;
         servido.modulo = Some(dir_m);
     }
     if j.motor == crate::kirikiri::MOTOR {
@@ -757,6 +783,8 @@ pub struct JuegoServido {
     modulo: Option<PathBuf>,
     /// RPG Maker XP/VX/VX Ace (mkxp-z): el juego empaquetado y su RTP.
     xp: Option<Xp>,
+    /// Ren'Py: lo que está dentro de sus .rpa (se sirve sin sacarlo).
+    rpa: std::collections::BTreeMap<String, crate::renpy::Fuente>,
     /// Partida que está llegando por trozos desde rex-partidas.js.
     llegando: Vec<u8>,
     /// nombre en minúsculas → ruta real (se llena la primera vez que un archivo no aparece).
@@ -767,7 +795,7 @@ pub struct JuegoServido {
 
 impl JuegoServido {
     fn nuevo(j: &JuegoLocal) -> Self {
-        Self { id: j.id.clone(), web: PathBuf::from(&j.web), motor: j.motor.clone(), modulo: None, xp: None, llegando: vec![], indice: None, faltan: vec![] }
+        Self { id: j.id.clone(), web: PathBuf::from(&j.web), motor: j.motor.clone(), modulo: None, xp: None, rpa: Default::default(), llegando: vec![], indice: None, faltan: vec![] }
     }
 
     /// Windows no distingue mayúsculas y Android sí: muchos juegos piden "Actor1.png" y el archivo es "actor1.png".
@@ -833,6 +861,9 @@ impl Abierto {
     pub fn con_modulo(j: &JuegoLocal, modulo: PathBuf) -> Self {
         let mut s = JuegoServido::nuevo(j);
         s.modulo = Some(modulo);
+        if j.motor == "renpy" {
+            s.rpa = crate::renpy::en_rpa(Path::new(&j.web)).0;
+        }
         Self(Mutex::new(Some(s)))
     }
 
@@ -846,6 +877,8 @@ impl Abierto {
 }
 
 fn tipo(ruta: &str) -> &'static str {
+    // Unity Web: «x.wasm.br» se guarda ya abierto (unity.rs) y se sirve como lo que lleva dentro.
+    let ruta = [".wasm", ".js", ".data", ".json"].iter().find_map(|x| ruta.strip_suffix(".br").or_else(|| ruta.strip_suffix(".gz")).filter(|r| r.ends_with(x))).unwrap_or(ruta);
     match ruta.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str() {
         "html" | "htm" => "text/html; charset=utf-8",
         "js" => "text/javascript; charset=utf-8",
@@ -1002,6 +1035,8 @@ fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<V
                 let m = menu_movil();
                 // El menú no se carga dos veces si ya ve REX_MENU: aquí ese nombre es esta misma función.
                 format!("window.REX_FIN=function(){{\n{FIN}\n}};\nwindow.REX_MENU=function(){{\nwindow.REX_MENU=null;\n{m}\n}};\n")
+            } else if j.motor == "renpy" {
+                format!("window.REX_PREPARADO={};\n{}\n", crate::renpy::datos(&j.web), crate::renpy::JS)
             } else {
                 String::new()
             };
@@ -1028,6 +1063,12 @@ fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<V
                 Err(e) => respuesta(StatusCode::BAD_REQUEST, "text/plain; charset=utf-8", e.into_bytes()),
             };
         }
+        x if x.starts_with("__rex/cache/") && j.motor == "renpy" => {
+            return match crate::renpy::guardar_cache(&x["__rex/cache/".len()..], &mut j.llegando, &j.web) {
+                Ok(()) => respuesta(StatusCode::OK, "text/plain", vec![]),
+                Err(e) => respuesta(StatusCode::BAD_REQUEST, "text/plain; charset=utf-8", e.into_bytes()),
+            };
+        }
         "__rex/mando.js" => return respuesta(StatusCode::OK, tipo("x.js"), MANDO.as_bytes().to_vec()),
         "__rex/fin.js" => return respuesta(StatusCode::OK, tipo("x.js"), FIN.as_bytes().to_vec()),
         "__rex/menu.js" => {
@@ -1042,8 +1083,22 @@ fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<V
         let p = if rel == "game.zip" {
             crate::renpy::game_zip(&j.web)
         } else if rel.starts_with("game/") {
-            let Some(p) = j.buscar(rel) else { return respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]) };
-            p
+            match j.buscar(rel) {
+                Some(p) => {
+                    drop(g);
+                    let largo = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
+                    return servir_fuente(&crate::renpy::Fuente { archivo: p, desde: 0, largo, prefijo: vec![] }, rel, req, true);
+                }
+                None => {
+                    let r = &rel["game/".len()..];
+                    let f = j.rpa.get(r).or_else(|| j.rpa.iter().find(|(k, _)| k.eq_ignore_ascii_case(r)).map(|(_, f)| f)).cloned();
+                    drop(g);
+                    return match f {
+                        Some(f) => servir_fuente(&f, rel, req, true),
+                        None => respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]),
+                    };
+                }
+            }
         } else {
             m.join(rel)
         };
@@ -1055,6 +1110,15 @@ fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<V
             return respuesta(StatusCode::OK, tipo(rel), inyectar(&html, &j.id, &j.motor).into_bytes());
         }
         drop(g);
+        // game.zip por trozos (rex-renpy.js): entero no cabe en la memoria de Android con juegos grandes.
+        if let Some(r) = req.uri().query().and_then(|q| q.strip_prefix("r=")).filter(|_| rel == "game.zip") {
+            let (a, b) = r.split('&').next().and_then(|r| r.split_once('-')).unwrap_or_default();
+            let f = crate::renpy::Fuente { desde: 0, largo: fs::metadata(&p).map(|m| m.len()).unwrap_or(0), archivo: p, prefijo: vec![] };
+            return match (a.parse::<u64>(), b.parse::<u64>()) {
+                (Ok(a), Ok(b)) if a <= b && b - a < 8 << 20 => f.leer(a, b - a + 1).map_or_else(|_| respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]), |v| respuesta(StatusCode::OK, "application/octet-stream", v)),
+                _ => respuesta(StatusCode::RANGE_NOT_SATISFIABLE, "text/plain", vec![]),
+            };
+        }
         return servir_archivo(&p, rel, req);
     }
     // Kirikiri y AliceSoft: la página y la capa de REX van en la app, el motor en el módulo y el juego en juego/… por trozos.
@@ -1171,8 +1235,13 @@ fn otro_audio(rel: &str) -> Option<String> {
 
 /// Archivo con soporte de "Range" (los videos y algunos audios lo piden).
 fn servir_archivo(p: &Path, rel: &str, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
-    let Ok(mut f) = fs::File::open(p) else { return respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]) };
-    let largo = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let Ok(m) = fs::metadata(p) else { return respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]) };
+    servir_fuente(&crate::renpy::Fuente { archivo: p.to_path_buf(), desde: 0, largo: m.len(), prefijo: vec![] }, rel, req, false)
+}
+
+/// `sin_guardar`: el navegador no se queda copia (imágenes de Ren'Py: ya las guarda el motor).
+fn servir_fuente(f: &crate::renpy::Fuente, rel: &str, req: &Request<Vec<u8>>, sin_guardar: bool) -> Response<Vec<u8>> {
+    let largo = f.tam();
     let rango = req
         .headers()
         .get(header::RANGE)
@@ -1188,19 +1257,17 @@ fn servir_archivo(p: &Path, rel: &str, req: &Request<Vec<u8>>) -> Response<Vec<u
         .header(header::CONTENT_TYPE, tipo(rel))
         .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
         .header(header::ACCEPT_RANGES, "bytes")
-        .header(header::CACHE_CONTROL, if tipo(rel).starts_with("text/") || tipo(rel).starts_with("application/json") { "no-cache" } else { "max-age=3600" });
+        .header(header::CACHE_CONTROL, if sin_guardar { "no-store" } else if tipo(rel).starts_with("text/") || tipo(rel).starts_with("application/json") { "no-cache" } else { "max-age=3600" });
     let cuerpo = match rango {
+        // «¿Está este archivo?» (existsSync del shim): sin leerlo, que puede ser un video entero.
+        _ if req.method() == tauri::http::Method::HEAD => vec![],
         Some((ini, fin)) => {
-            let mut v = vec![0; (fin - ini + 1) as usize];
-            if f.seek(std::io::SeekFrom::Start(ini)).and_then(|_| f.read_exact(&mut v)).is_err() {
-                return respuesta(StatusCode::RANGE_NOT_SATISFIABLE, "text/plain", vec![]);
-            }
+            let Ok(v) = f.leer(ini, fin - ini + 1) else { return respuesta(StatusCode::RANGE_NOT_SATISFIABLE, "text/plain", vec![]) };
             b = b.status(StatusCode::PARTIAL_CONTENT).header(header::CONTENT_RANGE, format!("bytes {ini}-{fin}/{largo}"));
             v
         }
         None => {
-            let mut v = Vec::with_capacity(largo as usize);
-            let _ = f.read_to_end(&mut v);
+            let Ok(v) = f.leer(0, largo) else { return respuesta(StatusCode::NOT_FOUND, "text/plain", vec![]) };
             v
         }
     };
@@ -1242,8 +1309,18 @@ mod pruebas {
     }
 
     #[test]
+    fn preguntar_si_esta_no_lee_el_archivo() {
+        let p = std::env::temp_dir().join(format!("rex_head_{}.webm", std::process::id()));
+        fs::write(&p, vec![7u8; 5000]).unwrap();
+        let pedir = |m: &str| servir_archivo(&p, "movies/a.webm", &Request::builder().method(m).uri("http://x/a").body(vec![]).unwrap());
+        let (h, g) = (pedir("HEAD"), pedir("GET"));
+        let _ = fs::remove_file(&p);
+        assert_eq!((h.status(), h.body().len(), g.body().len()), (StatusCode::OK, 0, 5000));
+    }
+
+    #[test]
     fn renombrar_y_volver() {
-        let mut j = JuegoLocal { id: "a".into(), nombre: "Orig".into(), motor: "html".into(), carpeta: String::new(), web: String::new(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, pc: None };
+        let mut j = JuegoLocal { id: "a".into(), nombre: "Orig".into(), motor: "html".into(), carpeta: String::new(), web: String::new(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, pc: None, unity: None };
         renombrar(&mut j, "  Mi juego\n ").unwrap();
         assert_eq!((j.nombre.as_str(), j.nombre_original.as_deref()), ("Mi juego", Some("Orig")));
         renombrar(&mut j, "Otro").unwrap();
@@ -1325,7 +1402,7 @@ mod pruebas {
         fs::write(&zp, zip_con(&[("P/Game.exe", b"MZ"), ("P/UnityPlayer.dll", b"x"), ("P/Game_Data/globalgamemanagers", b"x"), ("P/Game_Data/Managed/a.dll", b"x"), ("../malo.txt", b"x")])).unwrap();
         let probar = |p: Option<&Path>, si| descomprimir_en(&dir, p, si, fs::File::open(&zp).unwrap(), "123.zip", |_| {});
         assert!(probar(None, true).unwrap_err().contains("Unity"));
-        assert_eq!(probar(Some(&publica), false).unwrap_err(), "ES_UNITY");
+        assert!(probar(Some(&publica), false).unwrap_err().starts_with("ES_UNITY:{"));
         assert!(!publica.exists());
         let j = probar(Some(&publica), true).unwrap();
         assert_eq!((j.motor.as_str(), j.nombre.as_str()), ("unity", "Game"));
@@ -1433,7 +1510,7 @@ mod pruebas {
         fs::write(m.join("renpy.wasm"), b"\0asm").unwrap();
         fs::write(crate::renpy::game_zip(&w), b"PK").unwrap();
         fs::write(w.join("game/images/Fondo 1.png"), b"png").unwrap();
-        let j = JuegoLocal { id: "r".into(), nombre: "r".into(), motor: "renpy".into(), carpeta: w.to_string_lossy().into(), web: w.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, pc: None };
+        let j = JuegoLocal { id: "r".into(), nombre: "r".into(), motor: "renpy".into(), carpeta: w.to_string_lossy().into(), web: w.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, pc: None, unity: None };
         let a = Abierto::con_modulo(&j, m);
         let pedir = |u: &str| atender(&a, &Request::builder().uri(u).body(vec![]).unwrap());
         let h = String::from_utf8(pedir("http://rexjuego.localhost/r/index.html").into_body()).unwrap();
@@ -1472,7 +1549,7 @@ mod pruebas {
         let d = std::env::temp_dir().join(format!("rex_m4a_{}", ahora()));
         fs::create_dir_all(d.join("audio/bgm")).unwrap();
         fs::write(d.join("audio/bgm/Field1.ogg"), b"OggS").unwrap();
-        let j = JuegoLocal { id: "m".into(), nombre: "m".into(), motor: "rpgmaker-mv".into(), carpeta: d.to_string_lossy().into(), web: d.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, pc: None };
+        let j = JuegoLocal { id: "m".into(), nombre: "m".into(), motor: "rpgmaker-mv".into(), carpeta: d.to_string_lossy().into(), web: d.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, pc: None, unity: None };
         let e = Abierto::con(&j);
         let pedir = |u: &str| atender(&e, &tauri::http::Request::builder().uri(u).body(Vec::new()).unwrap());
         let r = pedir("http://x/m/audio/bgm/Field1.m4a");

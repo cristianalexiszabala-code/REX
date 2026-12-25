@@ -1,0 +1,108 @@
+# «REX PS3»: ARMSX3 (GPL-2.0) con la puerta de trucos abierta para REX. Ver android/ps3/parche.py.
+# Tarda horas la primera vez; si se acaba el tiempo guarda lo hecho y la siguiente vuelta sigue desde ahí.
+# Firmado: CAZU
+name: PS3 de REX
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/ps3.yml", "android/ps3/**"]
+  workflow_dispatch: {}
+concurrency:
+  group: ps3-${{ github.ref }}
+jobs:
+  ps3:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    env:
+      ARMSX3: d5f48fcbf28182d52a2df629d45238dfcc626bf5
+      NDK_VERSION: 29.0.14206865
+      CMAKE_VERSION: 3.30.5
+      # La variante más compatible: Android 10 y procesadores desde armv8.1.
+      ANDROID_API: 29
+      MARCH: armv8.1-a
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 3G
+      CCACHE_SLOPPINESS: include_file_mtime,include_file_ctime,time_macros
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: rex }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: Bajar ARMSX3 y poner los cambios de REX
+        run: |
+          git init -q a3 && cd a3
+          git remote add origin https://github.com/ARMSX2/ARMSX3.git
+          git fetch -q --depth 1 origin "$ARMSX3" && git checkout -q FETCH_HEAD
+          git submodule update -q --init --recursive --depth 1 --jobs 4
+          pin="$(sed -n 's/^PIN=//p' ios/scripts/build-librashader-ios.sh)"
+          git init -q 3rdparty/librashader
+          git -C 3rdparty/librashader fetch -q --depth 1 https://github.com/SnowflakePowered/librashader.git "$pin"
+          git -C 3rdparty/librashader checkout -q FETCH_HEAD
+          d=android/armsx3-ui/app/src/main/cpp/libadrenotools
+          git init -q $d
+          git -C $d fetch -q --depth 1 https://github.com/bylaws/libadrenotools.git 8fae8ce254dfc1344527e05301e43f37dea2df80
+          git -C $d checkout -q FETCH_HEAD
+          git -C $d submodule update -q --init --depth 1
+          python3 ../rex/android/ps3/parche.py .
+      - name: Herramientas
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION" > /dev/null
+          sudo apt-get update -q && sudo apt-get install -yq ccache
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h / | tail -1
+      - uses: actions/cache@v4
+        with:
+          path: a3/build-ffmpeg
+          key: ps3-ffmpeg-${{ hashFiles('a3/android/build-ffmpeg.sh', 'a3/android/ffmpeg.cmake') }}
+      - id: cc
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ps3-ccache-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ps3-ccache-
+      - name: Preparar el motor
+        working-directory: a3
+        run: bash android/stamp-git-version.sh && bash android/configure.sh -DARMSX3_ARM_MARCH=$MARCH
+      - name: Compilar primero lo cambiado
+        working-directory: a3
+        run: |
+          export PATH="$ANDROID_HOME/cmake/$CMAKE_VERSION/bin:$PATH"
+          ninja -C build-android $(ninja -C build-android -t targets all | grep -oE '^[^ ]*IPC_socket\.cpp\.o')
+      - name: Compilar el motor
+        working-directory: a3
+        run: |
+          export PATH="$ANDROID_HOME/cmake/$CMAKE_VERSION/bin:$PATH"
+          timeout 18500 ninja -C build-android android/libarmsx3-core.so
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ steps.cc.outputs.cache-primary-key }}
+      - name: Armar el APK
+        working-directory: a3/android/armsx3-ui
+        env: { CFLAGS: -w, CXXFLAGS: -w }
+        run: |
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          "$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded \
+            -o app/src/main/jniLibs/arm64-v8a/libarmsx3-core.so ../../build-android/android/libarmsx3-core.so
+          ./gradlew :app:assemblePlayRelease -Parmsx3.minSdk=$ANDROID_API -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8"
+          cp app/build/outputs/apk/play/release/*.apk "$GITHUB_WORKSPACE/REX-PS3-PRUEBA.apk"
+      # Con la llave de REX, siempre la misma: así una versión nueva se instala encima sin perder las partidas.
+      - name: Firmar y revisar
+        env:
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          if [ -n "$ANDROID_KEY_BASE64" ]; then
+            echo "$ANDROID_KEY_BASE64" | base64 -d > /tmp/llave.p12
+            "$bt/zipalign" -f -p 4 REX-PS3-PRUEBA.apk /tmp/a.apk
+            "$bt/apksigner" sign --ks /tmp/llave.p12 --ks-type PKCS12 --ks-pass env:ANDROID_KEY_PASSWORD --out REX-PS3-PRUEBA.apk /tmp/a.apk
+            rm -f /tmp/llave.p12 /tmp/a.apk REX-PS3-PRUEBA.apk.idsig
+          fi
+          "$bt/apksigner" verify --print-certs REX-PS3-PRUEBA.apk | head -2
+          "$bt/aapt2" dump badging REX-PS3-PRUEBA.apk | grep -E '^package|sdkVersion|native-code'
+      - uses: actions/upload-artifact@v4
+        with: { name: rex-ps3, path: REX-PS3-PRUEBA.apk }

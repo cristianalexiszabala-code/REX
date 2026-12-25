@@ -1,0 +1,71 @@
+# Prueba de PlayStation 1 dentro de REX: compila la app y abre un disco libre en un Android emulado.
+# Firmado: CAZU
+name: PS1 en el celular (prueba)
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/ps1.yml", "android/pruebas/ps1/**", "android/pruebas/psp/burbuja.sh", "android/pruebas/todas.sh", "android/pruebas/dentro/**", "android/pruebas/ps2/**", "android/rex-movil/ps1/**", "android/rex-movil/kotlin/RexPs1.kt", "android/rex-movil/kotlin/RexTrucos.kt", "android/rex-movil/src-tauri/src/ps1.rs"]
+  workflow_dispatch: {}
+jobs:
+  ps1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test
+        working-directory: android/rex-movil/ps1
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.2.12479018" > /dev/null
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-linux-android }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: "android/rex-movil/src-tauri -> target" }
+      - uses: actions/setup-node@v4
+        with: { node-version: lts/*, cache: npm, cache-dependency-path: android/rex-movil/package-lock.json }
+      # Maven responde 429 (demasiadas peticiones) cuando corren varias pruebas a la vez: se guarda lo ya bajado.
+      - uses: actions/cache@v4
+        with: { path: "~/.gradle/caches\n~/.gradle/wrapper", key: "gradle-ps1-${{ github.run_id }}", restore-keys: gradle-ps1- }
+      - name: Armar la app (x86_64, de prueba)
+        working-directory: android/rex-movil
+        run: |
+          npm ci
+          npx tauri android init --ci
+          pwsh -NoProfile -File preparar_android.ps1
+          for i in 1 2 3 4; do npx tauri android build --debug --apk --target x86_64 --ci && break; [ $i = 4 ] && exit 1; sleep $((i*60)); done
+      - name: Disco de prueba (programa libre de github.com/PeterLemon/PSX, no se guarda en REX)
+        run: |
+          mkdir -p /tmp/j; pip install -q pycdlib
+          curl -fsSL -o /tmp/j/p.exe https://raw.githubusercontent.com/PeterLemon/PSX/master/Demo/PSXNICCC/PSXNICCC.exe
+          python3 android/pruebas/ps1/disco.py /tmp/j/p.exe /tmp/j/disco
+          curl -fsSL -o /tmp/j/n.zip https://buildbot.libretro.com/nightly/android/latest/x86_64/pcsx_rearmed_libretro_android.so.zip
+          unzip -p /tmp/j/n.zip > /tmp/j/nucleo.so
+          curl -fsSL -o /tmp/j/n2.zip https://buildbot.libretro.com/nightly/android/latest/x86_64/ppsspp_libretro_android.so.zip
+          unzip -p /tmp/j/n2.zip > /tmp/j/psp.so
+          curl -fsSL -o /tmp/j/sis.zip https://buildbot.libretro.com/assets/system/PPSSPP.zip
+          unzip -q /tmp/j/sis.zip -d /tmp/j/sis
+          curl -fsSL -o /tmp/j/n3.zip https://buildbot.libretro.com/nightly/android/latest/x86_64/play_libretro_android.so.zip
+          unzip -p /tmp/j/n3.zip > /tmp/j/ps2.so
+          docker run --rm -v "$PWD/android/pruebas/ps2:/s" -v /tmp/j:/j ps2dev/ps2dev:latest sh /s/armar.sh
+          python3 android/pruebas/ps2/disco.py /tmp/j/ps2.elf /tmp/j/ps2.iso
+          curl -fsSL -o /tmp/j/ppsspp.apk https://www.ppsspp.org/files/2_0_2/ppsspp.apk
+          docker run --rm -v "$PWD/android/pruebas/psp:/s" pspdev/pspdev:latest sh -c 'mkdir -p /tmp/b && cd /tmp/b && psp-cmake /s && make && cp EBOOT.PBP /s/'
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_4
+          cores: 4
+          ram-size: 4096M
+          script: |
+            android/pruebas/todas.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: ps1-capturas, path: /tmp/c }
+      - if: always()
+        run: android/pruebas/hoja.sh /tmp/c

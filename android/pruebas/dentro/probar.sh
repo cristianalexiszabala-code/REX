@@ -1,0 +1,67 @@
+#!/bin/bash
+# probar.sh psp|ps2 <juego>: PSP o PS2 dentro de REX, sin otro emulador instalado. Abre el programa de prueba,
+# busca la «vida» y la deja fija. Necesita /tmp/j/$1.so (núcleo x86_64) y, en PSP, /tmp/j/sis/PPSSPP. Firmado: CAZU
+set -x
+C=$1; J=juego.${2##*.}; [ $C = psp ] && { N=ppsspp; S=PRUE00001; } || { N=play; S=PRUE-00002_0; }
+P=com.cazu.rex.movil; D=/data/data/$P/$C; mkdir -p /tmp/c
+adb root; sleep 3; adb wait-for-device; adb shell am force-stop com.cazu.rex.movil; adb shell input keyevent HOME
+U=$(adb shell stat -c %u /data/data/$P | tr -d '\r')
+# El mismo cambio que hace REX al bajarlo (rex_ps1::nucleo::preparar_psp).
+[ $C = psp ] && python3 -c "
+b=open('/tmp/j/psp.so','rb').read(); assert b.count(b'\0ppsspp.ini\0')==1
+open('/tmp/j/psp.so','wb').write(b.replace(b'\0ppsspp.ini\0',b'\0dev/fd/999\0'))"
+adb shell mkdir -p $D/bios $D/juego
+adb push /tmp/j/$C.so $D/${N}_libretro_android.so; [ $C = psp ] && adb push /tmp/j/sis/PPSSPP $D/bios/ > /dev/null; adb push "$2" $D/juego/$J
+echo > /tmp/vacio; adb push /tmp/vacio $D/ppsspp.ini
+adb shell "chown -R $U:$U $D; restorecon -R $D"
+E="{\"consola\":\"$C\",\"nucleo\":\"$D/${N}_libretro_android.so\",\"datos\":\"$D\",\"id\":\"prueba\",\"titulo\":\"Prueba de $C\",\"serie\":\"$S\",\"principal\":\"$J\",\"calidad\":\"ahorro\",\"ajustes\":{},\"archivos\":[{\"nombre\":\"$J\",\"uri\":\"file://$D/juego/$J\"}]}"
+adb shell "inotifyd - $D/ppsspp.ini:a" > /tmp/c/ini.txt & 
+foto() { adb exec-out screencap -p > /tmp/c/$C$1.png; }
+ver() { adb shell uiautomator dump /sdcard/u.xml > /dev/null; adb shell cat /sdcard/u.xml; }
+tocar() {
+  local xy; xy=$(ver | grep -oP "text=\"[^\"]*$1[^\"]*\"[^>]*bounds=\"\K[^\"]+" | head -1 | tr -c '0-9\n' ' ' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
+  # Puede estar más abajo: se corre la hoja.
+  for k in 1 2 3; do [ -n "$xy" ] && break; adb shell input swipe $((L*6/10)) $((A*8/10)) $((L*6/10)) $((A*3/10)) 400; sleep 1
+    xy=$(ver | grep -oP "text=\"[^\"]*$1[^\"]*\"[^>]*bounds=\"\K[^\"]+" | head -1 | tr -c '0-9\n' ' ' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}'); done
+  [ -n "$xy" ] || { echo "::error::No encuentro «$1»"; MAL=1; return 1; }; adb shell input tap $xy; sleep 2; }
+adb logcat -c
+adb shell "am start -W -n $P/$P.RexPs1 --es pedido '$E'"; sleep 25; foto 1_juego
+# Una llamada: al volver, el juego espera a la persona.
+adb shell input keyevent HOME; sleep 4; adb shell "am start -W -n $P/$P.RexPs1 --activity-reorder-to-front"; sleep 3; foto 1b_vuelve; tocar "Toca para seguir"
+# Con el juego abierto, el icono de REX trae el juego; no lo cierra.
+if [ $C = psp ]; then
+  R=$(adb shell pidof $P:ps1); adb shell input keyevent HOME; sleep 2; adb shell am start -a android.settings.SETTINGS; sleep 4; adb shell input keyevent HOME; sleep 2
+  adb shell "am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $P/.MainActivity"; sleep 15; foto 1c_icono
+  adb shell dumpsys activity activities | grep -E "ResumedActivity" ; adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -q RexPs1 && [ "$R" = "$(adb shell pidof $P:ps1)" ] || { echo "::error::El icono de REX cerró el juego"; MAL=1; }
+  tocar "Toca para seguir"
+fi
+T=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); A=${T%x*}; L=${T#*x}; [ "$A" -gt "$L" ] && { x=$A; A=$L; L=$x; }
+adb shell input tap $((L/2 + A*75/1000)) $((A*7/100)); sleep 12; foto 2_trucos
+tocar "❤️ Vida infinita"; sleep 6; foto 3_buscar
+tocar "No veo el número .es una barra"; adb shell input keyevent BACK; sleep 3; foto 4_letrero
+for i in 1 2 3; do tocar "cuando cambie" || break; ver | grep -q "Dejar fijo" && break; tocar "Bajó"; sleep 2; ver | grep -q "Dejar fijo" && break; adb shell input keyevent BACK; sleep 3; done
+foto 5_encontrado; tocar "Dejar fijo"; sleep 2; foto 6_fijo
+adb shell input keyevent BACK; sleep 3; foto 7_infinita
+adb shell input keyevent BACK; sleep 2; tocar "Rendimiento"; foto 8_ajustes; tocar "Partida"; tocar "Guardar"; foto 9_partida
+tocar "Rendimiento"; tocar "Buscar lo mejor"; sleep 4; foto 10_buscando; sleep 45; foto 11_mejor; adb shell input keyevent BACK; sleep 2; tocar "Salir"; sleep 6
+adb shell ls -lR $D/rapidas $D/nucleo | head -60
+[ $C != psp ] || grep -q a /tmp/c/ini.txt || echo "::warning::El núcleo no leyó ppsspp.ini"
+adb shell ls $D/rapidas/prueba | grep -q 0.estado || { echo "::error::No guardó al salir"; MAL=1; }
+# «Abrir con REX»: un .rar de las descargas, como lo entrega el navegador.
+if [ $C = psp ]; then
+  python3 "$(dirname "$0")/rar.py" "$2" /tmp/JuegoDePrueba.rar
+  adb push /tmp/JuegoDePrueba.rar /sdcard/Download/
+  adb shell content call --uri content://media --method scan_volume --arg external_primary; sleep 5
+  I=$(adb shell "content query --uri content://media/external/file --projection _id:_display_name" | grep JuegoDePrueba | grep -oP '_id=\K[0-9]+' | head -1)
+  adb shell am force-stop $P
+  adb shell "su 2000 am start -W -a android.intent.action.VIEW -t application/vnd.rar -d content://media/external/file/$I --grant-read-uri-permission -p $P"
+  for k in 1 2 3 4 5 6 7 8 9; do sleep 6; ver | grep -q "JuegoDePrueba" && break; done; foto 12_abrir_con
+  if ver | grep -q "JuegoDePrueba"; then tocar "Abrirlo"; sleep 15; foto 13_abierto
+    # Como lo hace la persona: «Jugar» en la ficha, no `am start`.
+    for k in 1 2 3; do tocar "▶ Jugar"; sleep 12; adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -q RexPs1 && break; ver | grep -q "Jugar así" && tocar "Jugar así"; done; sleep 10; foto 14_jugando
+    adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -q RexPs1 || { echo "::error::«Jugar» no abrió el juego"; ver | grep -oP 'text="\K[^"]+' | head -40; MAL=1; }
+  else echo "::error::«Abrir con REX» no mostró la hoja (id $I)"; ver | grep -oP 'text="\K[^"]+' | head -20; adb logcat -d | grep -iE "tauri|chromium|RustStd|UriGrants|Permission Denial" | tail -20; MAL=1; fi
+fi
+adb logcat -d -s rex DEBUG AndroidRuntime:E libc:F rex-ps1 | tail -90; adb logcat -d -b crash | tail -60
+adb logcat -d | grep -E "FATAL EXCEPTION|Fatal signal" && MAL=1
+exit ${MAL:-0}

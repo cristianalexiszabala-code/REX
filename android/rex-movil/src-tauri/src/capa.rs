@@ -74,7 +74,7 @@ pub fn capa_cerrar() -> Result<(), String> {
 /// screen.orientation.lock, así que se le pide a la Activity. modo: horizontal (gira sola entre
 /// los dos lados), izquierda, derecha, vertical o auto (como esté el teléfono).
 #[tauri::command]
-pub fn pantalla_girar(modo: String) -> Result<(), String> {
+pub fn pantalla_girar(ventana: tauri::WebviewWindow, modo: String) -> Result<(), String> {
     // Valores de ActivityInfo.SCREEN_ORIENTATION_*.
     let v = match modo.as_str() {
         "horizontal" => 6, // SENSOR_LANDSCAPE
@@ -85,13 +85,109 @@ pub fn pantalla_girar(modo: String) -> Result<(), String> {
     };
     #[cfg(target_os = "android")]
     {
-        android::con_env(|env, act| env.call_method(act, "setRequestedOrientation", "(I)V", &[jni::objects::JValue::Int(v)]).map(|_| ()))
+        // Solo la Activity gira; `con_env` da la aplicación.
+        ventana.with_webview(move |w| w.jni_handle().exec(move |env, act, _| {
+            if env.call_method(act, "setRequestedOrientation", "(I)V", &[jni::objects::JValue::Int(v)]).is_err() { let _ = env.exception_clear(); }
+        })).map_err(|e| e.to_string())
     }
     #[cfg(not(target_os = "android"))]
     {
-        let _ = v;
+        let _ = (v, ventana);
         Err("Solo en Android".into())
     }
+}
+
+/// Esconder las barras de Android al jugar. requestFullscreen no lo logra: wry no pone la vista completa.
+#[tauri::command]
+pub fn pantalla_completa(ventana: tauri::WebviewWindow, si: bool) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        ventana.with_webview(move |w| w.jni_handle().exec(move |env, act, _| {
+            if esconder_barras(env, act, si).is_err() { let _ = env.exception_clear(); }
+        })).map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (ventana, si);
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "android")]
+fn esconder_barras(env: &mut jni::JNIEnv, act: &jni::objects::JObject, si: bool) -> jni::errors::Result<()> {
+    // IMMERSIVE_STICKY | FULLSCREEN | HIDE_NAVIGATION: solo se tocan esos bits; los demás son de la app.
+    const BITS: i32 = 0x1000 | 0x4 | 0x2;
+    let v = env.call_method(act, "getWindow", "()Landroid/view/Window;", &[])?.l()?;
+    let raiz = env.call_method(&v, "getDecorView", "()Landroid/view/View;", &[])?.l()?;
+    let hay = env.call_method(&raiz, "getSystemUiVisibility", "()I", &[])?.i()?;
+    env.call_method(&raiz, "setSystemUiVisibility", "(I)V", &[jni::objects::JValue::Int(if si { hay | BITS } else { hay & !BITS })])?;
+    Ok(())
+}
+
+/// Los WebView viejos dicen 0 en env(safe-area-inset-*) y las barras de Android tapaban la cabecera y las
+/// pestañas. Se mide cuánto tapan de verdad y se deja en --sis-arriba y --sis-abajo (app.css usa el mayor).
+#[tauri::command]
+pub fn barras_medir(ventana: tauri::WebviewWindow) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        ventana.with_webview(|w| w.jni_handle().exec(|env, act, web| {
+            if medir_barras(env, act, web).is_err() { let _ = env.exception_clear(); }
+        })).map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = ventana;
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "android")]
+fn medir_barras(env: &mut jni::JNIEnv, act: &jni::objects::JObject, web: &jni::objects::JObject) -> jni::errors::Result<()> {
+    use jni::objects::{JObject, JValue};
+    let v = env.call_method(act, "getWindow", "()Landroid/view/Window;", &[])?.l()?;
+    let raiz = env.call_method(&v, "getDecorView", "()Landroid/view/View;", &[])?.l()?;
+    let m = env.call_method(&raiz, "getRootWindowInsets", "()Landroid/view/WindowInsets;", &[])?.l()?;
+    if m.is_null() { return Ok(()) }
+    // «Stable»: las barras, sin contar el teclado.
+    let arriba = env.call_method(&m, "getStableInsetTop", "()I", &[])?.i()?;
+    let abajo = env.call_method(&m, "getStableInsetBottom", "()I", &[])?.i()?;
+    let alto = env.call_method(&raiz, "getHeight", "()I", &[])?.i()?;
+    let mio = env.call_method(web, "getHeight", "()I", &[])?.i()?;
+    let sitio = env.new_int_array(2)?;
+    env.call_method(web, "getLocationInWindow", "([I)V", &[JValue::Object(&sitio)])?;
+    let mut xy = [0i32; 2];
+    env.get_int_array_region(&sitio, 0, &mut xy)?;
+    let (t, b) = tapado(arriba, abajo, alto, xy[1], mio);
+    let js = env.new_string(format!("(e=>{{e.setProperty('--sis-arriba',{t}/devicePixelRatio+'px');e.setProperty('--sis-abajo',{b}/devicePixelRatio+'px')}})(document.documentElement.style)"))?;
+    env.call_method(web, "evaluateJavascript", "(Ljava/lang/String;Landroid/webkit/ValueCallback;)V", &[JValue::Object(&js), JValue::Object(&JObject::null())])?;
+    Ok(())
+}
+
+/// Lo que cada barra tapa de la página: nada si Android ya la dejó entre las barras o si el teclado la encogió.
+#[cfg(any(target_os = "android", test))]
+fn tapado(arriba: i32, abajo: i32, alto: i32, y: i32, mio: i32) -> (i32, i32) {
+    ((arriba - y).max(0), (y + mio - (alto - abajo)).clamp(0, abajo.max(0)))
+}
+
+#[cfg(test)]
+mod pruebas_barras {
+    #[test]
+    fn solo_cuenta_lo_que_tapa() {
+        assert_eq!(super::tapado(60, 126, 2160, 0, 2160), (60, 126)); // la página ocupa todo
+        assert_eq!(super::tapado(60, 126, 2160, 60, 1974), (0, 0)); // Android ya la puso entre las barras
+        assert_eq!(super::tapado(60, 126, 2160, 0, 1300), (60, 0)); // teclado abierto
+        assert_eq!(super::tapado(0, 0, 1080, 0, 1080), (0, 0)); // sin barras
+    }
+}
+
+/// Un error de Android, con su causa en palabras y el texto real al final (para que baste una captura).
+pub(crate) fn en_claro(que: &str) -> String {
+    let hay = |l: &[&str]| l.iter().any(|x| que.contains(x));
+    let dice = if hay(&["SecurityException", "Permission Denial"]) { "Android ya no le da permiso a REX para esto. Si es un juego, ábrelo otra vez con «Abrir un juego»." }
+        else if hay(&["FileNotFound", "ENOENT"]) { "REX ya no encuentra ese archivo. ¿Lo moviste o lo borraste?" }
+        else if hay(&["ActivityNotFound"]) { "Tu celular no tiene una app para abrir esto." }
+        else { "Android no dejó hacerlo. Prueba otra vez; si sigue, manda una captura de este mensaje." };
+    format!("{dice} ({})", que.chars().take(220).collect::<String>())
 }
 
 #[cfg(target_os = "android")]
@@ -108,12 +204,15 @@ pub(crate) mod android {
         let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
         let actividad = unsafe { JObject::from_raw(ctx.context().cast()) };
         let r = f(&mut env, &actividad);
-        // Una excepción de Java sin limpiar cerraría la app.
-        if env.exception_check().unwrap_or(false) {
-            let _ = env.exception_describe();
-            let _ = env.exception_clear();
-        }
-        r.map_err(|e| e.to_string())
+        // Una excepción de Java sin limpiar cerraría la app. Se dice cuál fue: «Java exception was thrown» no ayuda a nadie.
+        let que = env.exception_occurred().ok().filter(|x| !x.is_null());
+        let _ = env.exception_clear();
+        let que = que.and_then(|x| {
+            let t = env.call_method(&x, "toString", "()Ljava/lang/String;", &[]).and_then(|t| t.l()).ok()?;
+            env.get_string(&t.into()).ok().map(String::from)
+        });
+        let _ = env.exception_clear();
+        r.map_err(|e| super::en_claro(&que.unwrap_or_else(|| e.to_string())))
     }
 
     pub fn pedir_permiso() -> Result<(), String> {
@@ -138,10 +237,12 @@ pub(crate) mod android {
     }
 
     /// Manda un Intent al servicio (por nombre: no hace falta cargar la clase Kotlin desde Rust).
-    pub fn servicio(accion: &str, extras: &[(&str, &str)], puerto: i32) -> Result<(), String> {
+    pub fn servicio(accion: &str, extras: &[(&str, &str)], puerto: i32) -> Result<(), String> { servicio_de(CLASE, accion, extras, puerto) }
+
+    pub fn servicio_de(clase: &str, accion: &str, extras: &[(&str, &str)], puerto: i32) -> Result<(), String> {
         con_env(|env, act| {
             let intent = env.new_object("android/content/Intent", "()V", &[])?;
-            let clase = env.new_string(CLASE)?;
+            let clase = env.new_string(clase)?;
             env.call_method(
                 &intent,
                 "setClassName",

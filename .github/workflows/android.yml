@@ -91,7 +91,9 @@ jobs:
           pwsh -NoProfile -File preparar_android.ps1
 
       - name: Armar el APK (ARM 64 y 32 bits, optimizado)
-        run: npx tauri android build --apk --target aarch64 armv7 --ci
+        # Maven responde 429 (demasiadas peticiones) de vez en cuando: se espera y se repite.
+        shell: bash
+        run: for i in 1 2 3 4; do npx tauri android build --apk --target aarch64 armv7 --ci && break; [ $i = 4 ] && exit 1; sleep $((i*60)); done
 
       - name: Firmar
         run: |

@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.10)
+project(rexprueba C)
+add_executable(rexprueba main.c)
+target_link_libraries(rexprueba pspdebug pspdisplay pspge)
+create_pbp_file(TARGET rexprueba TITLE "REX prueba" ICON_PATH NULL BACKGROUND_PATH NULL PREVIEW_PATH NULL)

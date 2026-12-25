@@ -38,7 +38,21 @@
 | 👥 **Un perfil por persona** | Cada jugador tiene su nombre, su fondo, su voz de bienvenida, sus estadísticas y sus logros. |
 | 🌍 **En tu idioma** | La app viene en español e inglés, y el instalador te deja elegir el idioma desde el primer paso. |
 
-## 🆕 Novedades de la v0.44
+## 🆕 Novedades de la v0.45
+
+- **PlayStation en el celular:** PS1, PSP y PS2 se juegan dentro de REX, sin BIOS. PS3 se abre con ARMSX3, una app gratis que instalas aparte y que pide un celular potente. El motor de PS2 es nuevo: si un juego va mal, puedes abrirlo con ARMSX2. Los juegos los pones tú.
+- **REX se ajusta solo a tu celular** y sigues donde quedaste al volver a un juego. También puedes elegir la calidad a mano.
+- **Trucos en vivo en PS1, PSP y PS2:** toca el rayo ⚡ dentro del juego para poner vida, dinero o lo que busques. En PES de PSP y PS2 buscas un jugador por el apellido y cambias sus habilidades.
+- **Juegos Ren'Py más estables en el celular:** usan mucha menos memoria, abren más rápido desde la segunda vez, ocupan menos espacio y se guardan solos al salir.
+- **Partidas a salvo:** se guardan copias, y puedes recuperar las que el juego borró.
+- **Abre tus juegos como los tengas:** en .iso, .zip, .7z o .rar (también partido en varias partes), sin descomprimirlos antes. Los .rar con contraseña no abren. También desde tus descargas, con «Abrir con REX».
+- **Juegos Unity en el celular:** los de Windows se abren con GameNative, una app gratis que instalas aparte. REX le deja el juego listo y te avisa si tu celular no alcanza. Para eso te pide «acceso a todos los archivos»; es opcional, y sin él agregas el juego a mano. Los juegos Unity Web corren dentro de REX.
+- **PSP en el PC** con PPSSPP, que REX instala por ti.
+- **Fiestas de tu país:** REX se decora solo en Año Nuevo y otras fiestas del mundo, y en las de Colombia, Estados Unidos, Venezuela, Perú y Argentina. Se cambia o se quita en Ajustes, y en el PC puedes dejar puesta la fiesta que quieras.
+- **Un regalo en cada fiesta (en el PC):** gorro para tu mascota, adorno para la casita y una caja.
+- **Puntaje de tu celular:** REX mira el procesador, la gráfica y la memoria, le pone una nota de 0 a 100 y te dice qué consolas aguanta. La nota es aproximada.
+
+## Novedades de la v0.44
 
 - **Traducción en más motores:** traduce juegos de Godot 3 y 4 sin cambiar sus archivos, abre juegos guardados en un solo paquete (RPG Maker cifrado, NW.js y Enigma) y lee Wolf RPG 3.5. En RPG Maker encuentra más textos: nombres, menús, guiones y plugins.
 - **Trucos en muchos más juegos:** REX abre y cambia partidas de RPG Maker XP, VX, VX Ace, 2000 y 2003, Ren'Py, Unreal, Godot y juegos .NET, siempre con copia. En vivo encuentra también barras sin número y comprueba que el cambio se quedó.

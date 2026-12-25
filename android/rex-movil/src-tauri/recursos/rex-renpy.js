@@ -1,0 +1,131 @@
+// REX en el teléfono · lo que Ren'Py Web necesita para aguantar juegos grandes en un celular.
+// Va antes que el motor (dentro de shim.js, solo en juegos Ren'Py). Firmado: CAZU
+window.REX_RENPY = (() => {
+  "use strict";
+  const J = window.REX_JUEGO || {}, P = window.REX_PREPARADO || {};
+  const avisar = m => { try { parent.postMessage(Object.assign({ rex: true }, m), "*"); } catch {} };
+  const RAM = navigator.deviceMemory || 4;
+  // Megas de imágenes ya dibujadas que se guardan (Ren'Py usa 400: con eso Android cierra la app).
+  window.REX_MB = RAM <= 2 ? 64 : RAM <= 3 ? 96 : RAM <= 4 ? 128 : RAM <= 6 ? 192 : 256;
+  const raiz = "/" + J.id + "/";
+  const fs = () => window.FS || window.Module?.FS;
+
+  // El motor de Ren'Py 8 usa «??=», que un WebView anterior a la versión 85 no lee: se quedaba cargando sin decir por qué.
+  if (P.mayor === 8) try { new Function("a", "a ??= 1"); } catch {
+    addEventListener("DOMContentLoaded", () => avisar({ op: "fallo", nombre: "WebView viejo", texto: navigator.userAgent, pila: "" }));
+  }
+
+  /* ---- game.zip por trozos: entero pasa dos veces por la memoria de Android y con juegos grandes la llena ---- */
+  const T = 3 << 20, pedir = window.fetch.bind(window);
+  window.fetch = (u, o) => {
+    if (u !== "game.zip" || !P.zip) return pedir(u, o);
+    let i = 0;
+    const cuerpo = new ReadableStream({
+      async pull(c) {
+        try {
+          const fin = Math.min(i + T, P.zip) - 1, r = await pedir(`game.zip?r=${i}-${fin}&v=${P.v || 0}`, { cache: "no-store" });
+          const b = new Uint8Array(await r.arrayBuffer());
+          if (!r.ok || b.length !== fin - i + 1) throw new Error("game.zip incompleto (" + r.status + ")");
+          c.enqueue(b); i = fin + 1; if (i >= P.zip) c.close();
+        } catch (e) { c.error(e); }
+      },
+    }, { highWaterMark: 0 });
+    return Promise.resolve(new Response(cuerpo, { headers: { "Content-Length": String(P.zip) } }));
+  };
+
+  /* ---- archivos con «#», «?» o «%» en el nombre: Ren'Py los pide sin codificar ---- */
+  const abrir = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (m, u, ...r) {
+    if (typeof u === "string" && u.startsWith("game/")) u = u.split("/").map(encodeURIComponent).join("/");
+    return abrir.call(this, m, u, ...r);
+  };
+
+  /* ---- Android quita los gráficos a las apps del fondo: el motor 7 mostraba un alert() y se quedaba negro ---- */
+  document.addEventListener("webglcontextlost", e => { window.webglContextRestored = false; window.webglContextLost = true; e.preventDefault(); e.stopImmediatePropagation(); }, true);
+  document.addEventListener("webglcontextrestored", e => {
+    // Los búferes de paso de Emscripten (los dibujos que Ren'Py 8 manda sin búfer propio) y sus extensiones
+    // eran de la pantalla perdida: sin rehacerlos, vuelve el texto pero las imágenes quedan en negro.
+    try {
+      for (const c of GL.contexts) if (c) { c.initExtensionsDone = false; GL.initExtensions(c); GL.generateTempBuffers(false, c); }
+    } catch (x) { console.log("REX gráficos: " + x); }
+    window.webglContextLost = false; window.webglContextRestored = true; e.stopImmediatePropagation();
+  }, true);
+
+  /* ---- música: Ren'Py la descomprime entera (4 min = 90 MB) y otra vez para repetirla: la repetición usa la misma ---- */
+  const BA = window.BaseAudioContext?.prototype;
+  if (BA && window.WeakRef) {
+    const dec = BA.decodeAudioData, hechas = new Map();
+    const huella = b => { const u = new Uint8Array(b), p = Math.max(1, u.length >> 12); let h = 0; for (let i = 0; i < u.length; i += p) h = (Math.imul(h, 31) + u[i]) | 0; return u.length + ":" + h; };
+    BA.decodeAudioData = function (b, ok, mal) {
+      const k = this.sampleRate + ":" + huella(b);
+      let p = hechas.get(k)?.deref();
+      if (!p) {
+        p = dec.call(this, b); hechas.set(k, new WeakRef(p));
+        // La promesa vive mientras viva su sonido (si no, el navegador la suelta antes de la repetición).
+        p.then(a => { a.rexPromesa = p; }, () => hechas.delete(k));
+        if (hechas.size > 60) for (const [q, w] of hechas) if (!w.deref()) hechas.delete(q);
+      }
+      p.then(ok || (() => {}), mal || (() => {}));
+      return p;
+    };
+  }
+
+  /* ---- el motor por dentro, cuando ya arrancó ---- */
+  const py = c => { try { return Promise.race([window.renpy_exec?.(c), new Promise(r => setTimeout(r, 1500))]).catch(() => {}); } catch { return Promise.resolve(); } };
+  let ultimo = Date.now(), jugando = false;
+  // Partida automática al salir o cuando Android manda REX al fondo (puede cerrarlo sin avisar).
+  const autoguardar = () => {
+    if (!jugando || Date.now() - ultimo < 20000) return Promise.resolve();
+    ultimo = Date.now();
+    return py("renpy.loadsave.force_autosave(take_screenshot=False, block=True)");
+  };
+  addEventListener("visibilitychange", () => document.hidden && autoguardar(), true);
+
+  const b64 = u => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+  // Lo que el motor preparó en este primer arranque se guarda: los siguientes tardan cerca de la mitad.
+  async function guardarCache() {
+    const F = fs(), l = [];
+    const rec = (d, r) => { for (const n of F.readdir(d)) { if (n[0] === ".") continue; const p = d + "/" + n, s = F.stat(p); if ((s.mode & 61440) === 16384) { if (n !== "saves") rec(p, r + n + "/"); } else if (/\.rpyb$/.test(n) || (/\.rpym?c$/.test(n) && F.readdir(d).includes(n.slice(0, -1)))) l.push([r + n, p, s.size]); } };
+    rec("/game", "");
+    if (!l.some(x => /bytecode/.test(x[0])) || l.reduce((a, x) => a + x[2], 0) > 24 << 20) return;
+    for (const [r, p] of l) {
+      const u = F.readFile(p), n = 45000, tot = Math.max(1, Math.ceil(u.length / n)), rel = b64(new TextEncoder().encode(r));
+      for (let i = 0; i < tot; i++) if (!(await pedir(`${raiz}__rex/cache/${i}/${tot}/${rel}/${b64(u.subarray(i * n, (i + 1) * n))}`, { cache: "no-store" })).ok) return;
+    }
+    await pedir(raiz + "__rex/cache/listo", { cache: "no-store" });
+  }
+  const inicio = Date.now();
+  // «Salir» vuelve a REX; si el motor se cerró solo mientras arrancaba, se dice el motivo.
+  let abierto = 0, dicho = false;
+  const termino = () => {
+    if (dicho) return;
+    dicho = true;
+    const leer = f => { try { return fs().readFile(f, { encoding: "utf8" }); } catch { return ""; } };
+    const mal = abierto && Date.now() - abierto > 20000 ? "" : leer("/traceback.txt") || leer("/errors.txt") || (abierto ? "" : leer("/log.txt"));
+    avisar(mal ? { op: "fallo", nombre: "Ren'Py se cerró al arrancar", texto: mal.slice(-3000), pila: "" } : { op: "salir" });
+  };
+  const mirar = setInterval(() => {
+    const F = fs(); let log = "";
+    try { log = F.readFile("/log.txt", { encoding: "utf8" }); } catch { return; }
+    if (!/Interface start took/.test(log)) return;
+    clearInterval(mirar); jugando = true; abierto = Date.now();
+    avisar({ op: "renpy-listo", ms: Date.now() - inicio });
+    try { F.unlink("/game.zip"); } catch {} // ya está desempacado: ocupaba memoria toda la partida
+    if (!P.cache) setTimeout(() => guardarCache().catch(e => console.warn("[REX] caché:", e)), 6000);
+  }, 700);
+
+  addEventListener("DOMContentLoaded", () => {
+    // El menú del motor (importar/exportar partidas) tapa los botones de REX, que ya pasa las partidas solo.
+    const st = document.createElement("style"); st.textContent = "#ContextContainer{display:none!important}"; document.head.appendChild(st);
+    // «Salir» dentro del juego dejaba «The game exited unexpectedly»: ahora vuelve a REX.
+    if (window.atExit) window.atExit = termino;
+    const M = window.Module; if (!M) return;
+    if (!window.atExit) { // Ren'Py 7 avisa que terminó por aquí
+      const estado = M.setStatus;
+      M.setStatus = t => { if (t === "Bye!") termino(); return estado?.(t); };
+    }
+    const aborto = M.onAbort;
+    M.onAbort = q => { avisar({ op: "fallo", nombre: "El motor Ren'Py se detuvo", texto: String(q || "abort"), pila: "" }); aborto?.(q); };
+  });
+  return { autoguardar };
+})();

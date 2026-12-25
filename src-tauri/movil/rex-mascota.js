@@ -1018,7 +1018,7 @@
 
   // ───────────────────────── 3. CONTROLADOR (DOM) ─────────────────────────
   const CSS = `
-.rexm-capa{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:var(--rexm-z,9000);transition:opacity .35s ease}
+.rexm-capa{position:fixed;top:0;right:0;bottom:0;left:0;pointer-events:none;overflow:hidden;z-index:var(--rexm-z,9000);transition:opacity .35s ease}
 .rexm-capa.rexm-oculta{opacity:0}
 .rexm-gato{position:absolute;left:0;top:0;will-change:transform}
 .rexm-cuerpo{position:absolute;left:0;top:0;transform-origin:50% 92%}

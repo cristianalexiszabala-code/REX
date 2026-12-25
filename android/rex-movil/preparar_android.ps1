@@ -56,12 +56,65 @@ if ($t -notmatch 'REQUEST_INSTALL_PACKAGES') {
   $t = $t -replace '(<application)', "<uses-permission android:name=`"android.permission.REQUEST_INSTALL_PACKAGES`" />`n    `$1"
   $t = $t -replace '</queries>', '<intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent></queries>'
 }
+# 7) PlayStation 1 (kotlin/RexPs1.kt): su pantalla va en otro proceso, así un juego que falle no cierra REX.
+# Y en su propia tarea: MainActivity es singleTask y, en la misma, tocar el icono de REX cerraría el juego.
+if ($t -notmatch 'RexPs1') {
+  $t = $t -replace '(</application>)', "    <activity android:name=`"com.cazu.rex.movil.RexPs1`" android:exported=`"false`" android:process=`":ps1`" android:launchMode=`"singleTask`" android:taskAffinity=`"com.cazu.rex.juego`" android:autoRemoveFromRecents=`"true`" android:theme=`"@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen`" android:configChanges=`"orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|navigation|uiMode|density`" />`n    `$1"
+}
+# 8) PlayStation (kotlin/RexPlay.kt): ver los emuladores instalados y el selector de carpetas.
+if ($t -notmatch 'org.ppsspp.ppsspp') {
+  $emu = 'org.ppsspp.ppssppgold','org.ppsspp.ppsspp','com.armsx2','come.nanodata.armsx2','com.cazu.rex.ps3','com.armsx3','com.armsx3.play' | ForEach-Object { "<package android:name=`"$_`" />" }
+  $t = $t -replace '<queries>', ('<queries>' + ($emu -join ''))
+}
+if ($t -notmatch 'RexElegir') {
+  $t = $t -replace '(</application>)', "    <activity android:name=`"com.cazu.rex.movil.RexElegir`" android:exported=`"false`" android:theme=`"@android:style/Theme.Translucent.NoTitleBar`" />`n    `$1"
+}
+# 9) Trucos en vivo encima de PPSSPP, ARMSX2 y «REX PS3» (kotlin/RexTrucos.kt).
+if ($t -notmatch 'RexCapaTrucos') {
+  $t = $t -replace '(</application>)', "    <service android:name=`"com.cazu.rex.movil.RexCapaTrucos`" android:exported=`"false`" android:process=`":trucos`" android:foregroundServiceType=`"specialUse`">`n            <property android:name=`"android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE`" android:value=`"Menu de trucos de REX encima del juego`" />`n        </service>`n    `$1"
+}
+# 10) «¿Cerrar las otras apps?» antes de jugar (Android 13 o menor).
+if ($t -notmatch 'KILL_BACKGROUND_PROCESSES') {
+  $t = $t -replace '(<application)', "<uses-permission android:name=`"android.permission.KILL_BACKGROUND_PROCESSES`" />`n    `$1"
+}
+# 13) Unity con GameNative (unity.rs): dejar el juego en su carpeta. El jugador lo activa en los ajustes de Android; sin él, va a Descargas.
+if ($t -notmatch 'MANAGE_EXTERNAL_STORAGE') {
+  $t = $t -replace '(<application)', "<uses-permission android:name=`"android.permission.MANAGE_EXTERNAL_STORAGE`" tools:ignore=`"ScopedStorage`" />`n    `$1"
+}
+# 11) Android trata a REX como juego: modo juego del celular y prioridad al jugar.
+if ($t -notmatch 'appCategory') { $t = $t -replace '<application', '<application android:appCategory="game"' }
+# 12) «Abrir con REX» desde las descargas (play_abrir.rs). Solo por tipo: las direcciones no traen extensión.
+if ($t -notmatch 'Abrir con REX') {
+  $tipos = 'application/zip','application/x-zip-compressed','application/x-7z-compressed','application/vnd.rar','application/rar','application/x-rar','application/x-rar-compressed','application/x-iso9660-image','application/x-cd-image','application/octet-stream' | ForEach-Object { "                <data android:mimeType=`"$_`" />" }
+  $filtro = "            <intent-filter android:label=`"Abrir con REX`">`n                <action android:name=`"android.intent.action.VIEW`" />`n                <action android:name=`"android.intent.action.SEND`" />`n                <category android:name=`"android.intent.category.DEFAULT`" />`n" + ($tipos -join "`n") + "`n            </intent-filter>"
+  $t = [regex]::new('(android:name="\.MainActivity"[\s\S]*?</intent-filter>)').Replace($t, "`$1`n$filtro", 1)
+  if ($t -notmatch 'Abrir con REX') { throw "No encontré MainActivity en el manifiesto" }
+}
 [IO.File]::WriteAllText($man, $t)
 # Rust llama a RexApps por su nombre: que el optimizador no la borre ni la renombre.
-[IO.File]::WriteAllText((Join-Path $gen "app/rex-apps.pro"), "-keep class com.cazu.rex.movil.RexApps { *; }`n")
+[IO.File]::WriteAllText((Join-Path $gen "app/rex-apps.pro"), "-keep class com.cazu.rex.movil.RexApps { *; }`n-keep class com.cazu.rex.movil.RexPlay { *; }`n-keep class com.cazu.rex.movil.RexElegir { *; }`n-keep class com.cazu.rex.movil.Ps1Nativo { *; }`n-keep class com.cazu.rex.movil.VivoNativo { *; }`n")
 $act = Get-ChildItem (Join-Path $gen "app/src/main/java") -Recurse -Filter MainActivity.kt | Select-Object -First 1
+# Al volver desde Recientes, Android entrega otra vez el mismo archivo: no se vuelve a ofrecer.
+$k = Get-Content $act.FullName -Raw
+if ($k -notmatch 'LAUNCHED_FROM_HISTORY') {
+  $no = 'if (savedInstanceState != null || intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) intent = android.content.Intent(android.content.Intent.ACTION_MAIN)'
+  if ($k -match 'super\.onCreate\(savedInstanceState\)') { $k = $k -replace '(super\.onCreate\(savedInstanceState\))', "$no`n    `$1" }
+  else { $k = $k -replace 'class MainActivity\s*:\s*TauriActivity\(\)(\s*\{\s*\})?', "class MainActivity : TauriActivity() {`n  override fun onCreate(savedInstanceState: android.os.Bundle?) {`n    $no`n    super.onCreate(savedInstanceState)`n  }`n}" }
+  if ($k -notmatch 'LAUNCHED_FROM_HISTORY') { throw "No pude preparar MainActivity.kt" }
+  [IO.File]::WriteAllText($act.FullName, $k)
+}
+# Con un juego abierto, volver a REX (icono, Recientes o «Abrir con») trae el juego.
+$k = Get-Content $act.FullName -Raw
+if ($k -notmatch 'moveToFront') {
+  $trae = "`n  override fun onStart() {`n    super.onStart()`n    try { (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).appTasks.firstOrNull { it.taskInfo?.let { t -> t.numActivities > 0 && t.baseActivity?.className?.endsWith(`".RexPs1`") == true } == true }?.moveToFront() } catch (_: Exception) {}`n  }`n}`n"
+  $k = if ($k.TrimEnd().EndsWith('}')) { $k.TrimEnd() -replace '\}$', $trae.Replace('$', '$$') } else { throw "No pude preparar MainActivity.kt" }
+  [IO.File]::WriteAllText($act.FullName, $k)
+}
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexCapa.kt") (Join-Path $act.DirectoryName "RexCapa.kt") -Force
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexApps.kt") (Join-Path $act.DirectoryName "RexApps.kt") -Force
+Copy-Item (Join-Path $PSScriptRoot "kotlin/RexPlay.kt") (Join-Path $act.DirectoryName "RexPlay.kt") -Force
+Copy-Item (Join-Path $PSScriptRoot "kotlin/RexPs1.kt") (Join-Path $act.DirectoryName "RexPs1.kt") -Force
+Copy-Item (Join-Path $PSScriptRoot "kotlin/RexTrucos.kt") (Join-Path $act.DirectoryName "RexTrucos.kt") -Force
 
 $draw = Join-Path $gen "app/src/main/res/drawable"
 New-Item -ItemType Directory -Force $draw | Out-Null

@@ -4,7 +4,9 @@
 // Firmado: CAZU
 package com.cazu.rex.movil
 
+import android.app.AppOpsManager
 import android.app.PendingIntent
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -16,6 +18,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.os.StatFs
+import android.provider.Settings
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
@@ -132,6 +137,42 @@ object RexApps {
 
     private fun escribir(s: PackageInstaller.Session, nombre: String, de: InputStream) {
         s.openWrite(nombre, 0, -1).use { a -> de.copyTo(a, 1 shl 18); s.fsync(a) }
+    }
+
+    /* ---- Unity de Windows con GameNative (src/unity.rs) ---- */
+
+    /** "1" si la app ("" = REX) tiene acceso a todos los archivos. Antes de Android 11 ese permiso no existe. */
+    @JvmStatic
+    fun archivosDe(ctx: Context, paquete: String): String {
+        if (Build.VERSION.SDK_INT < 30) return "0"
+        if (paquete.isEmpty()) return if (Environment.isExternalStorageManager()) "1" else "0"
+        return try {
+            val ops = ctx.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+            val uid = ctx.packageManager.getApplicationInfo(paquete, 0).uid
+            if (ops.unsafeCheckOpNoThrow("android:manage_external_storage", uid, paquete) == AppOpsManager.MODE_ALLOWED) "1" else "0"
+        } catch (e: Throwable) { "0" }
+    }
+
+    /** Bytes libres de verdad (Android puede vaciar cachés para una descarga grande). */
+    @JvmStatic
+    fun libres(@Suppress("UNUSED_PARAMETER") ctx: Context, ruta: String): String = StatFs(ruta).availableBytes.toString()
+
+    @JvmStatic
+    fun pedirArchivos(ctx: Context, paquete: String) {
+        if (Build.VERSION.SDK_INT < 30) throw Exception("Hace falta Android 11 o más nuevo")
+        val de = Uri.parse("package:" + paquete.ifEmpty { ctx.packageName })
+        try { ctx.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, de).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        catch (e: ActivityNotFoundException) { ctx.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    /** Pide a GameNative que abra un juego propio por su número, con argumentos de Unity. */
+    @JvmStatic
+    fun abrirUnity(ctx: Context, pedido: String) {
+        val p = JSONObject(pedido)
+        val i = Intent("app.gamenative.LAUNCH_GAME").setPackage("app.gamenative")
+            .putExtra("app_id", p.getInt("app_id")).putExtra("game_source", "CUSTOM_GAME").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (p.getString("args").isNotEmpty()) i.putExtra("exec_args", p.getString("args"))
+        ctx.startActivity(i)
     }
 
     private var receptor: BroadcastReceiver? = null
