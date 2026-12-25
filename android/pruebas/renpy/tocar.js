@@ -103,14 +103,14 @@ async function tocar(sel, seg = 30) {
   console.log("no pude tocar", sel, JSON.stringify(ultimo));
   return false;
 }
-// Selector de archivos de Android (no es de REX): se busca por su texto.
+// Selector de archivos de Android (no es de REX): se busca por su texto. El de Android 11 ignora los toques de 0 ms.
 function tocarAndroid(re) {
   sh("uiautomator dump /sdcard/u.xml");
   const xml = sh("cat /sdcard/u.xml");
   for (const n of xml.match(/<node [^>]*>/g) || []) {
     const t = (n.match(/ text="([^"]*)"/) || [])[1] + "|" + (n.match(/content-desc="([^"]*)"/) || [])[1];
     const b = n.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
-    if (b && re.test(t) && !/Preview|Vista previa/.test(t)) { console.log("toco en Android", n.replace(/ (?:index|package|resource-id|checkable|checked|focusable|focused|scrollable|long-clickable|password|NAF)="[^"]*"/g, "")); sh(`input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); return true; }
+    if (b && re.test(t) && !/Preview|Vista previa/.test(t)) { console.log("toco en Android", n.replace(/ (?:index|package|resource-id|checkable|checked|focusable|focused|scrollable|long-clickable|password|NAF)="[^"]*"/g, "")); const x = (+b[1] + +b[3]) >> 1, y = (+b[2] + +b[4]) >> 1; sh(`input swipe ${x} ${y} ${x} ${y} 90`); return true; }
   }
   return false;
 }
@@ -203,11 +203,15 @@ async function volverAlFrente() {
   await avanzar(20);
 }
 async function salir() {
-  // La lista del ⋯ se cierra sola a los 5 s: si se cerró antes de tocar «Salir», se abre otra vez.
-  for (let i = 0; ; i++) {
-    if (!await tocar('#visorBotones [data-v="abrir"]')) throw new Error("no encuentro el botón ⋯ de REX");
-    if (await tocar('#visorBotones .visorMenu [data-v="salir"]', 4)) break;
-    if (i === 3) { foto("menu"); throw new Error("no encuentro «Salir»"); }
+  // La lista del ⋯ se cierra sola a los 5 s y en el emulador lento cada orden de adb tarda más que eso:
+  // los dos toques van en una sola orden.
+  const medio = sel => ev(`(r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect())`);
+  for (let i = 0; !await ev(`!!document.querySelector('[data-a="salir"]')`); i++) {
+    if (i === 4) { foto("menu"); throw new Error("no encuentro «Salir»"); }
+    const asa = await centro('#visorBotones [data-v="abrir"]');
+    if (!Array.isArray(asa)) { await dormir(1000); continue; }
+    const a = await punto(...asa), b = await punto(...await medio('#visorBotones .visorMenu [data-v="salir"]'));
+    sh(`input tap ${a[0]} ${a[1]}; sleep 1; input tap ${b[0]} ${b[1]}`); await dormir(6000);
   }
   if (!await tocar('[data-a="salir"]')) throw new Error("no encuentro «Salir» en la hoja");
   for (let i = 0; i < 20; i++) { if (await ev('document.querySelector("#visor").hidden')) return; await dormir(500); }
