@@ -17,7 +17,10 @@ const MOTORES = ['rpgmaker-mz', 'renpy', 'kirikiri', 'alicesoft', 'tyrano', 'htm
 const juegos = (n, jugados) => Array.from({ length: n }, (_, i) => ({ id: 'j' + i, nombre: NOMBRES[i % NOMBRES.length] + (i >= NOMBRES.length ? ' ' + i : ''), motor: MOTORES[i % MOTORES.length], bytes: 3e8 + i * 7e7, agregado: 1000 + i, ultima_vez: i < jugados ? 5000 + i : null, forma: ['cuadrada', 'alta', ''][i % 3] }));
 const PS = [['ps2', 'FIFA 14'], ['ps2', 'Dragon Ball Z Budokai Tenkaichi 3'], ['ps2', 'Carreras de medianoche'], ['ps2', 'Pro Evolution Soccer 6'], ['ps2', 'Aventura sin portada'],
   ['psp', 'FIFA 13'], ['psp', 'Dragon Ball Z Shin Budokai'], ['psp', 'Cazadores'], ['ps1', 'Final Bout'], ['ps1', 'Winning Eleven'], ['ps1', 'Mazmorra'], ['ps3', 'Raging Blast 2'], ['zip', 'paquete'], ['', 'disco raro']]
-  .map(([consola, titulo], i) => ({ uri: 'u' + i, nombre: titulo + (consola === 'zip' ? '.zip' : '.iso'), titulo, bytes: 7e8 + i * 1e8, consola, serie: '' }));
+  .map(([consola, titulo], i) => ({ uri: 'u' + i, nombre: titulo + (consola === 'zip' ? '.zip' : '.iso'), titulo, bytes: 7e8 + i * 1e8, consola, serie: '', archivos: [] }));
+// Uno en varios archivos en la carpeta de la persona (.cue + .bin) y otro con copia de REX.
+Object.assign(PS[10], { uri: 'content://x/Mazmorra.cue', nombre: 'Mazmorra.cue', archivos: [{ nombre: 'Mazmorra.cue', uri: 'content://x/Mazmorra.cue' }, { nombre: 'Mazmorra.bin', uri: 'content://x/Mazmorra.bin' }] });
+Object.assign(PS[8], { uri: 'file:///rex/Final%20Bout.iso' });
 
 async function abrirPagina(b, w, h, { lista = [], ps = false, tema = '' } = {}) {
   const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: capturas ? 2 : 1, userAgent: 'Mozilla/5.0 (Linux; Android 11; Mobile)' });
@@ -35,6 +38,13 @@ async function abrirPagina(b, w, h, { lista = [], ps = false, tema = '' } = {}) 
     window.LLAMADAS = [];
     window.__TAURI__ = { core: { invoke: async (c, a) => {
       window.LLAMADAS.push([c, a]);
+      const F = window.FALSO || {};
+      if (F[c] !== undefined) { if (F[c]?.error) throw F[c].error; return F[c]; }
+      if (c === 'juego_partidas') return { sabe: true, cuantas: 3 };
+      if (c === 'juego_borrar') return a.partidas ? 0 : 3;
+      if (c === 'juego_devolver') return 2;
+      if (c === 'juego_importar') return { id: 'nuevo', nombre: 'Nuevo', motor: 'html', bytes: 5e6 };
+      if (c === 'guardadas_borrar') return 2;
       if (c === 'juegos_lista') return lista;
       if (c === 'play_estado') return { juegos: 'Juegos', psp: '', ps2: '' };
       if (c === 'play_guardada' || c === 'play_lista') return PS;
@@ -66,6 +76,95 @@ const medir = (p, cajas) => p.evaluate(s => {
     chicos: [...v.querySelectorAll('#locales .jugar')].some(e => { const b = e.getBoundingClientRect(); return b.width < 43.5 || b.height < 43.5; }) };
 }, cajas);
 
+/** Borrar, quitar de la lista, cambiar el nombre y mantener pulsado. */
+async function administrar(b) {
+  console.log('Borrar y administrar');
+  const BORRAN = ['juego_borrar', 'play_borrar_archivos', 'play_borrar_juego', 'play_borrar_zip'];
+  const llamadas = p => p.evaluate(() => window.LLAMADAS);
+  const borrados = async p => (await llamadas(p)).filter(([c, a]) => BORRAN.includes(c) || (c === 'guardadas_borrar' && !a.contar));
+  const esperar = p => p.waitForTimeout(300);
+  const texto = p => p.evaluate(() => document.body.textContent);
+  const hoja = 'dialog[open]:last-of-type';
+  const falso = (p, o) => p.evaluate(o => { window.FALSO = o; window.LLAMADAS = []; }, o);
+
+  // RPG
+  let { p, errores } = await abrirPagina(b, 360, 740, { lista: juegos(3, 1) });
+  const pedir = async () => { await p.click('#locales .local[data-id="j1"]', { button: 'right' }); await p.click(`${hoja} [data-a="borrar"]`); await esperar(p); };
+  await falso(p, {}); await pedir();
+  comprobar((await texto(p)).includes('Borrar también mis 3 partidas'), 'casilla de partidas');
+  comprobar(await p.evaluate(() => document.activeElement.textContent === 'Cancelar'), 'foco en Cancelar');
+  await p.click(`${hoja} [data-a="cerrar"]`); await esperar(p);
+  comprobar(!(await borrados(p)).length, 'cancelar no borra');
+  for (const marcada of [false, true]) {
+    await falso(p, {}); await pedir();
+    if (marcada) await p.check(`${hoja} input[type="checkbox"]`);
+    await p.click(`${hoja} [data-a="si"]`); await esperar(p);
+    const l = await borrados(p);
+    comprobar(l.length === 1 && l[0][1].id === 'j1' && l[0][1].partidas === marcada, 'juego_borrar partidas=' + marcada + ' ' + JSON.stringify(l));
+    comprobar((await texto(p)).includes(marcada ? 'Borrado: liberaste' : 'Tus 3 partidas quedan guardadas.'), 'aviso tras borrar');
+  }
+  await falso(p, { juego_partidas: { sabe: false, cuantas: 0 } }); await pedir();
+  comprobar((await texto(p)).includes('no puede guardar una copia') && !(await p.$(`${hoja} input`)), 'motor sin partidas');
+  await p.click(`${hoja} [data-a="cerrar"]`);
+  await falso(p, {}); await p.evaluate(() => window.REX.importar('x.zip')); await esperar(p);
+  comprobar((await llamadas(p)).some(([c, a]) => c === 'juego_devolver' && a.id === 'nuevo') && (await texto(p)).includes('Te devolví tus 2 partidas'), 'devolver tras importar');
+  await falso(p, { juego_devolver: { error: 'no' } }); await p.evaluate(() => window.REX.importar('x.zip')); await esperar(p);
+  comprobar(await p.$eval('#impMsg', e => e.classList.contains('ok')), 'si devolver falla, se importa igual');
+  comprobar(!errores.length, errores.join(' | ')); await p.close();
+
+  // Consolas
+  ({ p, errores } = await abrirPagina(b, 360, 740, { ps: true }));
+  await p.click('#btnPlay'); await p.waitForTimeout(600); await p.click('[data-tab="ps1"]');
+  const cajas = () => p.$$eval('#psJuegos .psJuego:not(.psUltimo)', l => l.map(e => +e.dataset.j));
+  const opcion = async (i, a) => {
+    await p.click(`#psJuegos .psJuego:not(.psUltimo)[data-j="${i}"]`, { button: 'right' }); await esperar(p);
+    if (await p.$(`${hoja} .psMas:not([open])`)) await p.click(`${hoja} .psMas summary`);
+    await p.click(`${hoja} [data-a="${a}"]`); await esperar(p);
+  };
+  // quitar y volver a mostrar
+  await falso(p, {}); await opcion(9, 'quitar');
+  comprobar(JSON.stringify(await cajas()) === '[8,10,12,13]', 'oculto, mismos índices: ' + await cajas());
+  comprobar((await p.$eval('[data-tab="ps1"]', e => e.textContent)) === 'PS12', 'la pestaña no cuenta los quitados');
+  await p.click('#psOcultos'); await p.click(`${hoja} [data-a="v0"]`); await esperar(p);
+  comprobar(JSON.stringify(await cajas()) === '[8,9,10,12,13]' && !(await p.isVisible('#psOcultos')), 'volver a mostrar');
+  // nombre
+  await opcion(9, 'nombre'); await p.fill(`${hoja} .psNombre`, 'Mi <b>WE'); await p.click(`${hoja} [data-a="guardar"]`); await esperar(p);
+  comprobar((await p.$eval('#psJuegos [data-j="9"] b', e => e.textContent)) === 'Mi <b>WE', 'nombre nuevo, escapado');
+  await opcion(9, 'nombre'); await p.click(`${hoja} [data-a="original"]`); await esperar(p);
+  comprobar((await p.$eval('#psJuegos [data-j="9"] b', e => e.textContent)) === 'Winning Eleven', 'nombre original');
+  comprobar(!(await borrados(p)).length, 'quitar y nombrar no borran nada');
+  // cancelar
+  await falso(p, {}); await opcion(10, 'borrar');
+  comprobar((await texto(p)).includes('Mazmorra.bin') && (await texto(p)).includes('No se puede recuperar.'), 'lista de archivos');
+  await p.click(`${hoja} [data-a="cerrar"]`); await esperar(p);
+  comprobar(!(await borrados(p)).length, 'cancelar no borra (consolas)');
+  // si falla, las partidas no se tocan
+  for (const error of ['disco lleno', 'ES_PERMISO: no']) {
+    await falso(p, { play_borrar_archivos: { error } }); await opcion(10, 'borrar');
+    await p.check(`${hoja} input[type="checkbox"]`); await p.click(`${hoja} [data-a="si"]`); await esperar(p);
+    const l = await borrados(p);
+    comprobar(l.length === 1 && l[0][0] === 'play_borrar_archivos', 'con «' + error + '» no se tocan las partidas');
+    if (error.startsWith('ES_')) { comprobar((await texto(p)).includes('Android no deja'), 'hoja de permiso'); await p.click(`${hoja} [data-a="cerrar"]`); }
+  }
+  // .cue + .bin, con partidas
+  await falso(p, {}); await opcion(10, 'borrar'); await p.check(`${hoja} input[type="checkbox"]`); await p.click(`${hoja} [data-a="si"]`); await esperar(p);
+  let l = await borrados(p);
+  comprobar(l[0]?.[0] === 'play_borrar_archivos' && JSON.stringify(l[0][1].uris) === JSON.stringify(['content://x/Mazmorra.cue', 'content://x/Mazmorra.bin']), 'uris del .cue y .bin ' + JSON.stringify(l[0]));
+  comprobar(l[1]?.[0] === 'guardadas_borrar' && l[1][1].juego.consola === 'ps1', 'partidas después del juego');
+  // copia de REX, sin casilla
+  await p.waitForTimeout(400);
+  const i = await p.$$eval('#psJuegos .psJuego', l => +l.find(e => /Final Bout/.test(e.textContent)).dataset.j);
+  await falso(p, {}); await opcion(i, 'borrar'); await p.click(`${hoja} [data-a="si"]`); await esperar(p);
+  l = await borrados(p);
+  comprobar(l.length === 1 && l[0][0] === 'play_borrar_juego', 'copia de REX: play_borrar_juego y partidas intactas ' + JSON.stringify(l));
+  // zip
+  await p.waitForTimeout(400);
+  const z = await p.$$eval('#psJuegos .psJuego', l => +l.find(e => /Toca para abrir/.test(e.textContent)).dataset.j);
+  await falso(p, {}); await opcion(z, 'borrar'); await p.click(`${hoja} [data-a="si"]`); await esperar(p);
+  comprobar((await borrados(p))[0]?.[0] === 'play_borrar_zip', 'zip: play_borrar_zip');
+  comprobar(!errores.length, errores.join(' | ')); await p.close();
+}
+
 (async () => {
   const b = await chromium.launch();
   for (const [w, h] of [[360, 740], [800, 360]]) for (const [n, jugados] of [[0, 0], [1, 1], [2, 0], [2, 1], [30, 4]]) {
@@ -80,7 +179,7 @@ const medir = (p, cajas) => p.evaluate(s => {
     else if (n) comprobar(ids[0] === 'j' + (n - 1), 'orden por agregado');
     if (!n) comprobar(await p.$('#locales .lcVacio'), 'tarjeta vacía');
     else {
-      comprobar(await p.$eval('#locales .lcNum', e => e.textContent) === String(n), 'cantidad en la píldora');
+      comprobar(await p.$eval('#locales .lcNum', e => e.textContent).then(t => t.startsWith(n + ' · ')), 'cantidad y peso en la píldora');
       comprobar(await p.$$eval('#locales .local', l => l.every(e => e.getAttribute('role') === 'button' && e.hasAttribute('tabindex') && e.querySelector('b') && e.querySelector(`.jugar[data-jugar="${e.dataset.id}"]`))), 'estructura de .local');
       comprobar(await p.$$eval('#locales .ico.alta img', l => l.every(i => i.naturalHeight > i.naturalWidth)), '.alta solo en verticales');
       await p.evaluate(() => { window.LLAMADAS = []; });
@@ -122,6 +221,7 @@ const medir = (p, cajas) => p.evaluate(s => {
     comprobar(!errores.length, errores.join(' | '));
     await p.close();
   }
+  await administrar(b);
   if (capturas) {
     fs.mkdirSync(capturas, { recursive: true });
     for (const [nombre, w, h, tema] of [['rpg', 360, 780, ''], ['suave', 360, 780, 'suave'], ['acostado', 800, 360, '']]) {
@@ -135,6 +235,16 @@ const medir = (p, cajas) => p.evaluate(s => {
       await p.click(`[data-tab="${c}"]`); await cerrar(p);
       await foto(p, c, '.psTabs'); await p.close();
     }
+    const { p } = await abrirPagina(b, 360, 740, { lista: juegos(3, 1) });
+    await p.click('#locales .local[data-id="j1"] b'); await p.click('dialog[open] [data-a="borrar"]'); await p.waitForTimeout(500);
+    await p.screenshot({ path: path.join(capturas, 'borrar_rpg.png') }); await p.close();
+    const { p: q } = await abrirPagina(b, 360, 740, { ps: true });
+    await q.click('#btnPlay'); await q.waitForTimeout(600); await q.click('[data-tab="ps2"]');
+    await q.click('#psJuegos [data-j="0"]'); await q.click('dialog[open] .psMas summary');
+    await q.$eval('dialog[open] .psEste', e => e.scrollIntoView({ block: 'center' })); await q.waitForTimeout(400);
+    await q.screenshot({ path: path.join(capturas, 'ficha_ps2.png') });
+    await q.click('dialog[open] [data-a="borrar"]'); await q.waitForTimeout(500);
+    await q.screenshot({ path: path.join(capturas, 'borrar_ps2.png') }); await q.close();
   }
   await b.close(); srv.close();
   console.log(fallos ? `${fallos} fallos` : 'Todo bien');
