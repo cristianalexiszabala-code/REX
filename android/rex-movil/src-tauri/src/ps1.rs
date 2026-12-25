@@ -395,7 +395,7 @@ mod nativo {
             "tarjeta" => p.guardar_tarjeta().map(|g| json!({ "guardo": g })),
             "tarjeta_sacar" => { p.guardar_tarjeta()?; std::fs::write(v["ruta"].as_str().unwrap_or(""), p.tarjeta().unwrap_or_default()).map_err(|e| e.to_string())?; bien }
             "tarjeta_meter" => { let d = std::fs::read(v["ruta"].as_str().unwrap_or("")).map_err(|e| e.to_string())?; p.meter_tarjeta(&d)?; bien }
-            "pintados" => Ok(json!({ "n": p.pintados(), "m": rex_ps1::grafica::INVENTADAS.swap(0, std::sync::atomic::Ordering::Relaxed), "mal": rex_ps1::grafica::SIN_MEDIAS.load(std::sync::atomic::Ordering::Relaxed) })),
+            "pintados" => Ok(json!({ "n": p.pintados(), "vk": p.con_vulkan(), "m": rex_ps1::grafica::INVENTADAS.swap(0, std::sync::atomic::Ordering::Relaxed), "mal": rex_ps1::grafica::SIN_MEDIAS.load(std::sync::atomic::Ordering::Relaxed) })),
             "hz" => { rex_ps1::grafica::poner_hz(v["n"].as_u64().unwrap_or(0).min(480) as u32); bien }
             "saltar" => { p.saltar(v["si"] == true); bien }
             "por_dentro" => p.por_dentro(),
@@ -403,6 +403,10 @@ mod nativo {
             "guardar" => { p.guardar_rapida(n("n"))?; bien }
             "guardar_aparte" => { p.guardar_aparte(n("n"))?; bien }
             "apartar" => { p.apartar_rapida(n("n"), n("a")); bien }
+            "retro_tomar" => { p.retro_tomar(n("s"), n("mb") as usize)?; bien }
+            "retro_lista" => { let (s, pesa) = p.retro_lista(); Ok(json!({ "s": s, "mb": pesa >> 20 })) }
+            "retro_volver" => { p.retro_volver(n("s"))?; bien }
+            "retro_vaciar" => { p.retro_vaciar(); bien }
             "borrar_rapida" => { p.borrar_rapida(n("n")); bien }
             "cargar" => { p.cargar_rapida(n("n"))?; bien }
             "reiniciar" => { p.reiniciar(); bien }
