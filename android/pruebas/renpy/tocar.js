@@ -9,7 +9,8 @@ const P = "com.cazu.rex.movil", zip = process.argv[2], tag = process.argv[3], NO
 const adb = (...a) => execFileSync("adb", a, { maxBuffer: 64 << 20, encoding: "buffer" });
 const sh = c => { try { return adb("shell", c).toString(); } catch (e) { return String(e.stdout || ""); } };
 const dormir = ms => new Promise(r => setTimeout(r, ms));
-const fallos = [], muestras = [], tiempos = {}, consola = [];
+const fallos = [], muestras = [], tiempos = {}, consola = [], errores = [];
+let salidas = 0; // veces que Ren'Py Web se cerró
 const fallo = m => { fallos.push(m); console.log(`::error::[${tag}] ${m}`); };
 const foto = n => { try { fs.writeFileSync(`/tmp/c/${tag}_${n}.png`, adb("exec-out", "screencap", "-p")); } catch {} };
 
@@ -34,8 +35,13 @@ async function conectar() {
     if (m.method === "Runtime.executionContextCreated") contextos.set(p.context.id, p.context);
     if (m.method === "Runtime.executionContextDestroyed") contextos.delete(p.executionContextId);
     if (m.method === "Runtime.executionContextsCleared") contextos.clear();
-    if (m.method === "Runtime.consoleAPICalled") consola.push(p.args.map(a => a.value ?? a.description ?? "").join(" ").slice(0, 400));
-    if (m.method === "Runtime.exceptionThrown") consola.push("EXCEPCIÓN " + (p.exceptionDetails.exception?.description || p.exceptionDetails.text).slice(0, 600));
+    let linea = "";
+    if (m.method === "Runtime.consoleAPICalled") linea = p.args.map(a => a.value ?? a.description ?? "").join(" ").slice(0, 2000);
+    if (m.method === "Runtime.exceptionThrown") linea = "EXCEPCIÓN " + (p.exceptionDetails.exception?.description || p.exceptionDetails.text).slice(0, 2000);
+    if (!linea || /^(# |import )/.test(linea)) return; // el motor lista cada módulo que carga: tapa los errores
+    if (/RenPyWeb: quit/.test(linea)) salidas++;
+    if (/Traceback|Error\b|Exception|EXCEPCIÓN|File "/.test(linea) && errores.length < 80) errores.push(linea);
+    consola.push(linea);
     if (consola.length > 300) consola.shift();
   };
   await cdp("Runtime.enable");
@@ -131,6 +137,7 @@ function huella() {
 async function hastaElMenu(nombre, jugar) {
   const ini = Date.now();
   let bajar = 0, visto = "", preparo = false, quieto = 0;
+  const salidasAntes = salidas;
   for (;;) {
     const e = await estado();
     if (e?.menu && e.focos.length) break;
@@ -138,6 +145,7 @@ async function hastaElMenu(nombre, jugar) {
     if (Array.isArray(c) && Date.now() - bajar > 15000) { console.log(`[${tag}] toco «Bajar y jugar»`); foto("pieza"); await tocarXY(...c); bajar = Date.now(); }
     const msg = await ev('[document.querySelector("#impMsg.msg")?.textContent, document.querySelector("#impMsg.mal")?.textContent, document.querySelector("#visor")?.hidden]');
     if (msg[1]) { foto("error"); throw new Error("REX dice: " + msg[1]); }
+    if (salidas > salidasAntes) { foto("se_cerro"); throw new Error("el juego arrancó y Ren'Py se cerró solo antes de llegar al menú"); }
     if (/Preparando/.test(msg[0])) preparo = true;
     // Terminó de preparar y sigue en la lista: se anota el fallo y se toca Jugar otra vez, como haría el jugador.
     quieto = preparo && !msg[0] && msg[2] ? quieto || Date.now() : 0;
@@ -259,7 +267,9 @@ async function importar() {
   const malas = log.split("\n").filter(l => /FATAL EXCEPTION|Fatal signal|Render process gone|RenderProcessGone/i.test(l) || (deRex(l) && /java\.lang\.\w*Exception/.test(l)));
   if (malas.length) fallo("logcat: " + malas.slice(0, 5).join(" | "));
   if (fallos.length) {
+    console.log("--- errores en la consola ---\n" + errores.join("\n"));
     console.log("--- consola del WebView ---\n" + consola.slice(-60).join("\n"));
+    console.log("--- cierres nativos ---\n" + sh("logcat -d -b crash -v brief").split("\n").slice(0, 70).join("\n"));
     console.log("--- logcat ---\n" + log.split("\n").filter(l => /lowmemory|am_kill|am_crash|FATAL|AndroidRuntime|DEBUG|libc|chromium|Tauri|RustStd|cazu/i.test(l)).slice(-80).join("\n"));
   }
   const max = k => Math.max(0, ...muestras.map(m => m[k]));
