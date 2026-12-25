@@ -162,6 +162,8 @@ body.tele :focus-visible, body.tele .juego:focus { transform: scale(1.05); box-s
 /* hoja inferior */
 dialog.hoja { border: 0; padding: 0; background: none; width: 100%; max-width: 520px; margin: auto auto 0; color: inherit; }
 dialog.hoja::backdrop { background: rgba(0,0,0,.5); }
+.verClave { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.verClave input { width: 22px; min-height: 22px; }
 dialog.hoja[open] { animation: subir .22s ease-out; }
 dialog.hoja .tarjeta { border-radius: var(--radius) var(--radius) 0 0; padding: 20px 16px calc(16px + var(--abajo)); }
 @keyframes subir { from { transform: translateY(40px); opacity: 0; } }

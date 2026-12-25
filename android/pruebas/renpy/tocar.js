@@ -81,6 +81,7 @@ const centro = sel => ev(`(() => { let tapa = null; for (const e of document.que
   if (r.top < 0 || r.bottom > innerHeight) { e.scrollIntoView({ block: "center" }); r = e.getBoundingClientRect(); }
   const x = r.x + r.width / 2, y = r.y + r.height / 2, t = document.elementFromPoint(x, y);
   if (t && (t === e || e.contains(t))) return [x, y];
+  if (t && !t.closest("dialog")) e.scrollIntoView({ block: "center" }); // quedó bajo la barra de pestañas: se desplaza y se mira otra vez
   tapa = tapa || { tapa: t ? t.outerHTML.slice(0, 160) : "fuera de la pantalla" };
 } return tapa; })()`);
 async function tocar(sel, seg = 30) {

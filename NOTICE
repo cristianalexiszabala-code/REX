@@ -9,7 +9,7 @@ Se distribuye con la esperanza de que sea útil, pero SIN NINGUNA GARANTÍA.
 
 Partes de terceros (cada una con su propia licencia):
 - Tauri, sherpa-onnx, espeak-ng (voz, GPL) y las crates de Rust listadas en Cargo.lock.
-- rar-reader (leer .rar, BSD-2-Clause, portado de libarchive: © Tim Kientzle, Andres Mejia, Grzegorz Antoniak y otros); sin código de UnRAR. Su licencia está en android/rex-movil/src-tauri/pruebas/rar/LEEME.txt.
+- rar-reader (leer .rar, BSD-2-Clause, copia con cambios de REX en android/rex-movil/rar-reader, portado de libarchive: © Tim Kientzle, Andres Mejia, Grzegorz Antoniak y otros); sin código de UnRAR. Su licencia está en android/rex-movil/src-tauri/pruebas/rar/LEEME.txt.
 - fxtranslate (traductor sin IA, MPL-2.0), copia modificada en terceros/fxtranslate con sus fuentes y su licencia.
 - OptiScaler, Magpie y Lossless Scaling se usan como programas externos; REX no los incluye.
 

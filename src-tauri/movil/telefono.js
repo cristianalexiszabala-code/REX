@@ -335,13 +335,13 @@
     if (!ruta) return;
     importar(typeof ruta === "string" ? ruta : ruta.path);
   };
-  async function importar(ruta, unity = false) {
+  async function importar(ruta, unity = false, clave) {
     const m = $("#impMsg"); m.className = "msg"; m.textContent = "Abriendo el archivo…";
     importando = unity ? "Preparando el juego…" : "Descomprimiendo…"; cuentaImp = null;
     $("#btnImportar").disabled = true;
     m.scrollIntoView({ block: "center" });
     try {
-      const j = await conLuz(() => inv("juego_importar", { ruta, unity }));
+      const j = await conLuz(() => inv("juego_importar", { ruta, unity, clave }));
       m.className = "msg ok"; m.textContent = `✓ «${j.nombre}» listo (${mb(j.bytes)})`;
       cargar();
       await devolver(j.id);
@@ -349,9 +349,14 @@
     } catch (e) {
       if (String(e).indexOf("ES_UNITY:") === 0) {
         let datos = {}; try { datos = JSON.parse(String(e).slice(9)); } catch { }
-        m.textContent = ""; return ofrecerUnity(ruta, datos);
+        m.textContent = ""; return ofrecerUnity(ruta, { ...datos, clave });
       }
-      if (String(e) === "ES_PLAY" && R.abrirPlay) { m.textContent = ""; return R.abrirPlay(ruta); }
+      if (String(e) === "ES_PLAY" && R.abrirPlay) { m.textContent = ""; return R.abrirPlay(ruta, clave); }
+      if (String(e) === "clave:pide" || String(e) === "clave:mala") {
+        m.textContent = "";
+        const otra = await pedirClave(String(e) === "clave:mala");
+        return otra === null ? undefined : await importar(ruta, unity, otra);
+      }
       m.className = "msg mal"; m.textContent = String(e);
     }
     finally { importando = ""; $("#btnImportar").disabled = false; $("#impProg").hidden = true; }
@@ -407,7 +412,7 @@
       ${v.cabe ? "" : '<p class="ayuda">No hay espacio para prepararlo aquí</p>'}
       <p class="ayuda">Si el juego tiene versión para Android (.apk) o para navegador, esa es la más estable: agrégala y no necesitas nada más.</p>
       ${v.nivel === 2 ? aqui + pc : pc + aqui}`, a => {
-      if (a === "aqui") return v.archivos ? importar(ruta, true) : permisoAntes(ruta, datos);
+      if (a === "aqui") return v.archivos ? importar(ruta, true, datos.clave) : permisoAntes(ruta, datos);
       if (a === "pc") desdePC();
     });
   }
@@ -416,7 +421,7 @@
     hoja(`<h2>Un permiso para que se abra solo</h2>
       <p class="ayuda">Con acceso a los archivos, REX deja el juego dentro de GameNative y se abre con un toque. Sin él, lo agregas tú a mano la primera vez.</p>
       <button class="b primario ancho" data-u="dar">Dar el permiso</button>
-      <button class="b ancho" data-a="sin">Seguir sin permiso</button>`, a => { if (a === "sin") importar(ruta, true); });
+      <button class="b ancho" data-a="sin">Seguir sin permiso</button>`, a => { if (a === "sin") importar(ruta, true, datos.clave); });
     const d = ultimaHoja();
     sinCerrar(d, { dar: () => { pedido = true; pedirPermiso(false); } });
     alVolver(d, async () => {
@@ -424,7 +429,7 @@
       pedido = false;
       await veredicto(datos.bytes, datos.dx12).catch(() => null);
       if (!d.open) return;
-      d.close(); importar(ruta, true);
+      d.close(); importar(ruta, true, datos.clave);
     });
   }
 

@@ -379,6 +379,7 @@ pub fn orden(p: &mut dyn Puerta, b: &mut Buscador, antes: &mut Vec<(u32, Vec<u8>
             json!(buscar_ficha(p, &vs, 12)?)
         }
         "pes_buscar" => crate::pes::pes_buscar(p, v["nombre"].as_str().unwrap_or(""))?,
+        "pes_marcador" if c == Consola::Psp => crate::pes::pes_marcador(p, v)?,
         "pes_cambiar" => crate::pes::pes_cambiar(p, v)?,
         "poner" => {
             if t == 0 { return Err("Tamaño desconocido".into()) }

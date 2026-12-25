@@ -13,6 +13,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 type R<T> = Result<T, String>;
 static CANCELAR: AtomicBool = AtomicBool::new(false);
+use crate::rar::{CLAVE_MALA, PIDE_CLAVE};
 const CANCELADO: &str = "Cancelado";
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -94,8 +95,11 @@ pub fn plan(n: &[(String, u64)]) -> Option<Plan> {
 pub fn mal(e: impl std::fmt::Display) -> String {
     let t = e.to_string();
     let l = t.to_ascii_lowercase();
-    if l.contains("password") || l.contains("encrypt") || l.contains("aes") {
-        "Tiene contraseña. Descomprímelo aparte (por ejemplo con ZArchiver) y abre el juego.".into()
+    // La página reconoce estos dos y pide la clave (nunca se guarda ni se registra).
+    if t == CLAVE_MALA || l.contains("badpassword") || l.contains("password is incorrect") {
+        CLAVE_MALA.into()
+    } else if t == PIDE_CLAVE || l.contains("password") || l.contains("encrypt") {
+        PIDE_CLAVE.into()
     } else if l.contains("no space") || l.contains("os error 28") {
         "No hay espacio en el teléfono para este juego. Libera espacio y prueba otra vez.".into()
     } else if t == CANCELADO || t.starts_with("Faltan ") {
@@ -105,9 +109,16 @@ pub fn mal(e: impl std::fmt::Display) -> String {
     }
 }
 
-/// Un comprimido abierto, con las demás partes si es un .rar partido.
-pub struct Abierto { f: std::fs::File, partes: Vec<std::fs::File> }
-impl From<std::fs::File> for Abierto { fn from(f: std::fs::File) -> Self { Abierto { f, partes: vec![] } } }
+/// Un comprimido abierto, con las demás partes si es un .rar partido y la clave que escribió la persona.
+pub struct Abierto { f: std::fs::File, partes: Vec<std::fs::File>, clave: Option<String> }
+impl From<std::fs::File> for Abierto { fn from(f: std::fs::File) -> Self { Abierto { f, partes: vec![], clave: None } } }
+impl Abierto {
+    fn con_clave(mut self, clave: Option<String>) -> Self { self.clave = clave.filter(|c| !c.is_empty()); self }
+}
+
+fn clave_7z(clave: Option<&str>) -> sevenz_rust2::Password {
+    clave.map_or_else(sevenz_rust2::Password::empty, sevenz_rust2::Password::from)
+}
 
 fn abrir_rar(a: &mut Abierto) -> R<crate::rar::Rar<'_>> {
     a.f.rewind().map_err(mal)?;
@@ -117,16 +128,17 @@ fn abrir_rar(a: &mut Abierto) -> R<crate::rar::Rar<'_>> {
         p.rewind().map_err(mal)?;
         partes.push(p);
     }
-    crate::rar::abrir(Box::new(std::io::BufReader::with_capacity(1 << 20, &mut a.f)), partes, ram_libre())
+    crate::rar::abrir(Box::new(std::io::BufReader::with_capacity(1 << 20, &mut a.f)), partes, ram_libre(), a.clave.as_deref())
 }
 
 /// Entradas de un .zip, .7z o .rar: (nombre, tamaño). Solo lee el índice.
 pub fn indice(a: &mut Abierto, es: Es) -> R<Vec<(String, u64)>> {
     if es == Es::Rar { return Ok(abrir_rar(a)?.indice()) }
+    let clave = a.clave.clone();
     let f = &mut a.f;
     let _ = f.rewind();
     if es == Es::SieteZ {
-        let a = sevenz_rust2::ArchiveReader::new(f, sevenz_rust2::Password::empty()).map_err(mal)?;
+        let a = sevenz_rust2::ArchiveReader::new(f, clave_7z(clave.as_deref())).map_err(mal)?;
         return Ok(a.archive().files.iter().map(|e| (if e.is_directory() { format!("{}/", e.name()) } else { e.name().to_string() }, e.size())).collect());
     }
     let mut z = zip::ZipArchive::new(f).map_err(mal)?;
@@ -199,6 +211,12 @@ pub fn ram_libre() -> u64 {
 }
 
 pub fn sacar(a: &mut Abierto, es: Es, p: &Plan, d: &mut dyn Destino, avance: &mut dyn FnMut(u64, u64)) -> R<()> {
+    let con_clave = a.clave.is_some();
+    // Con una clave mala, lo que sale no se entiende: eso no es «archivo dañado».
+    sacar_de(a, es, p, d, avance).map_err(|e| if con_clave && e.starts_with("No pude abrirlo:") { CLAVE_MALA.into() } else { e })
+}
+
+fn sacar_de(a: &mut Abierto, es: Es, p: &Plan, d: &mut dyn Destino, avance: &mut dyn FnMut(u64, u64)) -> R<()> {
     let total = p.total();
     let mut hechos = 0u64;
     let mut sumar = |n: u64| { hechos += n; avance(hechos, total) };
@@ -218,10 +236,11 @@ pub fn sacar(a: &mut Abierto, es: Es, p: &Plan, d: &mut dyn Destino, avance: &mu
         }
         return Ok(());
     }
+    let clave = a.clave.clone();
     let _ = a.f.rewind();
     let f = std::io::BufReader::with_capacity(BLOQUE, &mut a.f);
     if es == Es::SieteZ {
-        let mut a = sevenz_rust2::ArchiveReader::new(f, sevenz_rust2::Password::empty()).map_err(mal)?;
+        let mut a = sevenz_rust2::ArchiveReader::new(f, clave_7z(clave.as_deref())).map_err(mal)?;
         // Varios núcleos cuando el .7z viene partido en trozos (LZMA2), sin comerse la RAM.
         let dic = a.archive().blocks.iter().flat_map(|b| &b.coders).filter(|c| c.encoder_method_id() == [0x21])
             .filter_map(|c| c.properties().first().map(|p| diccionario(*p))).max().unwrap_or(0);
@@ -269,7 +288,7 @@ pub fn sacar(a: &mut Abierto, es: Es, p: &Plan, d: &mut dyn Destino, avance: &mu
     }
     let mut z = zip::ZipArchive::new(f).map_err(mal)?;
     for (i, ruta, t) in &p.archivos {
-        let mut e = z.by_index(*i).map_err(mal)?;
+        let mut e = match &clave { Some(c) => z.by_index_decrypt(*i, c.as_bytes()), None => z.by_index(*i) }.map_err(mal)?;
         match d.crear(ruta, faltan, *t)? {
             Some(mut w) => copiar(&mut e, &mut w, *t, &mut sumar)?,
             None => sumar(*t),
@@ -311,22 +330,28 @@ pub fn preparar(mut f: Abierto, es: Es, temporal: &std::path::Path) -> R<Option<
     if !matches!(es2, Es::Zip | Es::SieteZ | Es::Rar) {
         return Ok(None);
     }
-    let mut f2 = Abierto::from(f2);
+    let mut f2 = Abierto::from(f2).con_clave(f.clave);
     let n = indice(&mut f2, es2)?;
     Ok(plan(&n).map(|p| (f2, es2, p)))
 }
 
 /// Para «Agregar juego»: ¿este .zip, .7z o .rar es un juego de PlayStation?
-pub fn es_play(f: &mut std::fs::File) -> bool {
-    let si = f.try_clone().is_ok_and(|c| es_play_partido(c, vec![]));
+pub fn es_play(f: &mut std::fs::File, clave: Option<&str>) -> bool {
+    let si = f.try_clone().is_ok_and(|c| match trae_play(c, vec![], clave) { Ok(x) => x, Err(e) => e == crate::rar::FALTAN });
     let _ = f.rewind();
     si
 }
 
-/// Un .rar al que le faltan partes también sale en la lista: al tocarlo se dice qué hacer.
-pub fn es_play_partido(mut f: std::fs::File, partes: Vec<std::fs::File>) -> bool {
+/// Para la lista: un .rar al que le faltan partes, o con los nombres bajo clave, también sale; al tocarlo se dice qué hacer.
+pub fn es_play_partido(f: std::fs::File, partes: Vec<std::fs::File>) -> bool {
+    trae_play(f, partes, None).unwrap_or_else(|e| e == crate::rar::FALTAN || e == PIDE_CLAVE)
+}
+
+fn trae_play(mut f: std::fs::File, partes: Vec<std::fs::File>, clave: Option<&str>) -> R<bool> {
     let es = mirar(&mut f, "");
-    matches!(es, Es::Zip | Es::SieteZ | Es::Rar) && indice(&mut Abierto { f, partes }, es).map_or_else(|e| e == crate::rar::FALTAN, |n| plan(&n).is_some())
+    if !matches!(es, Es::Zip | Es::SieteZ | Es::Rar) { return Ok(false) }
+    let mut a = Abierto { f, partes, clave: None }.con_clave(clave.map(String::from));
+    Ok(plan(&indice(&mut a, es)?).is_some())
 }
 
 /// Con las demás partes, si están en la carpeta de juegos. `cual` elige el archivo tocado.
@@ -334,7 +359,7 @@ fn con_partes(f: std::fs::File, cual: impl Fn(&str, &str) -> bool) -> R<Abierto>
     let uris = crate::play::juntos(cual);
     if uris.len() < 2 { return Ok(f.into()) }
     let mut fs = uris.iter().map(|u| crate::play::abrir_uri(u)).collect::<R<Vec<_>>>()?;
-    Ok(Abierto { f: fs.remove(0), partes: fs })
+    Ok(Abierto { f: fs.remove(0), partes: fs, clave: None })
 }
 
 /* ---------------- la carpeta de juegos (Android) ---------------- */
@@ -633,7 +658,7 @@ pub async fn abrir_con() -> R<Value> {
 /// {tipo: "juego", uri} · {tipo: "importar"} · {tipo: "apk"} · {tipo: "ps3", carpeta}.
 /// «ES_CARPETA» = primero hay que elegir la carpeta de juegos.
 #[tauri::command]
-pub async fn play_archivo(app: AppHandle, ruta: String) -> R<Value> {
+pub async fn play_archivo(app: AppHandle, ruta: String, clave: Option<String>) -> R<Value> {
     aparte(move || {
         CANCELAR.store(false, SeqCst);
         let info = if ruta.starts_with("content://") { orden(json!({ "que": "info", "uri": ruta }))? } else { Value::Null };
@@ -664,10 +689,10 @@ pub async fn play_archivo(app: AppHandle, ruta: String) -> R<Value> {
             }
             Es::Cue => Err("Ese .cue no basta: falta su .bin. Pon los dos en tu carpeta de juegos y toca «Buscar juegos».".into()),
             es @ (Es::Zip | Es::SieteZ | Es::Rar) => {
-                let mut f = Abierto::from(f);
+                let mut f = Abierto::from(f).con_clave(clave.clone());
                 let mut n = indice(&mut f, es);
                 if es == Es::Rar && (es_parte(&nombre) || n.as_ref().is_err_and(|e| e == crate::rar::FALTAN)) {
-                    f = con_partes(f.f, |_, x| x == nombre)?;
+                    f = con_partes(f.f, |_, x| x == nombre)?.con_clave(clave.clone());
                     n = indice(&mut f, es);
                 }
                 let n = n?;
@@ -694,14 +719,14 @@ pub async fn play_archivo(app: AppHandle, ruta: String) -> R<Value> {
 
 /// Un «📦» de la carpeta de juegos: se descomprime al lado.
 #[tauri::command]
-pub async fn play_descomprimir(app: AppHandle, uri: String, nombre: String) -> R<Value> {
+pub async fn play_descomprimir(app: AppHandle, uri: String, nombre: String, clave: Option<String>) -> R<Value> {
     aparte(move || {
         CANCELAR.store(false, SeqCst);
         let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
         std::fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
         let mut f = fd(json!({ "que": "fd", "uri": uri }))?;
         let es = mirar(&mut f, &nombre);
-        let f = if es == Es::Rar { con_partes(f, |u, _| u == uri)? } else { f.into() };
+        let f = if es == Es::Rar { con_partes(f, |u, _| u == uri)? } else { f.into() }.con_clave(clave);
         let nombre = crate::rar::sin_parte(&nombre);
         let (mut f, es, p) = preparar(f, es, &cache.join("play_dentro"))?.ok_or("Ahí dentro no hay un juego de PlayStation")?;
         instalar(&app, &mut f, es, &p, &nombre)
@@ -758,6 +783,55 @@ pub async fn play_borrar_archivos(app: AppHandle, uris: Vec<String>) -> R<()> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn con_clave() {
+        use zip::unstable::write::FileOptionsExt;
+        let d = tmp("clave");
+        let datos: &[u8] = &[7u8; 5000];
+        let zip_con = |o: zip::write::SimpleFileOptions| {
+            let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+            z.start_file("juego.iso", o).unwrap();
+            z.write_all(datos).unwrap();
+            z.finish().unwrap().into_inner()
+        };
+        let base = zip::write::SimpleFileOptions::default;
+        let siete = |nombres_cifrados: bool| {
+            use sevenz_rust2::{encoder_options::AesEncoderOptions, ArchiveEntry, ArchiveWriter, EncoderMethod, Password};
+            let mut z = ArchiveWriter::new(std::io::Cursor::new(Vec::new())).unwrap();
+            z.set_content_methods(vec![AesEncoderOptions::new(Password::from("mi clave")).into(), EncoderMethod::LZMA2.into()]);
+            z.set_encrypt_header(nombres_cifrados);
+            z.push_archive_entry(ArchiveEntry::new_file("juego.iso"), Some(datos)).unwrap();
+            z.finish().unwrap().into_inner()
+        };
+        let casos = [
+            ("zipcrypto", zip_con(base().with_deprecated_encryption(b"mi clave")), false),
+            ("aes", zip_con(base().with_aes_encryption(zip::AesMode::Aes256, "mi clave")), false),
+            ("7z", siete(false), false),
+            ("7z nombres", siete(true), true),
+        ];
+        for (nombre, bytes, sin_nombres) in casos {
+            std::fs::write(d.join("a"), bytes).unwrap();
+            let probar = |clave: Option<&str>| -> R<()> {
+                let mut f = std::fs::File::open(d.join("a")).unwrap();
+                let es = mirar(&mut f, "");
+                let a = Abierto::from(f).con_clave(clave.map(String::from));
+                let (mut a, es, p) = preparar(a, es, &d.join("t"))?.ok_or("sin juego")?;
+                sacar(&mut a, es, &p, &mut Dir { d: d.join("sal"), libre: u64::MAX, hechos: 0 }, &mut |_, _| {})?;
+                assert_eq!(std::fs::read(d.join("sal/juego.iso")).unwrap(), datos);
+                Ok(())
+            };
+            assert_eq!(probar(None).unwrap_err(), PIDE_CLAVE, "{nombre}");
+            assert_eq!(probar(Some("otra")).unwrap_err(), CLAVE_MALA, "{nombre}");
+            probar(Some("mi clave")).unwrap_or_else(|e| panic!("{nombre}: {e}"));
+            // En la lista sale aunque no se puedan leer los nombres; «Agregar juego» no lo da por hecho.
+            let mut f = std::fs::File::open(d.join("a")).unwrap();
+            assert!(es_play_partido(f.try_clone().unwrap(), vec![]), "{nombre}");
+            assert_eq!(es_play(&mut f, None), !sin_nombres, "{nombre}");
+            assert!(es_play(&mut f, Some("mi clave")), "{nombre}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn solo_lo_de_otra_app() {

@@ -248,7 +248,7 @@ pub(crate) fn abrir_origen<R: Runtime>(app: &AppHandle<R>, ruta: &str) -> Result
     fs::File::open(ruta).map_err(|e| format!("No pude abrir el archivo: {e}"))
 }
 
-fn importar_zip<R: Runtime>(app: &AppHandle<R>, ruta: &str, unity: bool) -> Result<JuegoLocal, String> {
+fn importar_zip<R: Runtime>(app: &AppHandle<R>, ruta: &str, unity: bool, clave: Option<&str>) -> Result<JuegoLocal, String> {
     let dir = dir_juegos(app)?;
     let mut origen = abrir_origen(app, ruta)?;
     // Con el selector de Android la ruta es «content://…/msf%3A18»: el nombre de verdad hay que pedirlo.
@@ -273,7 +273,7 @@ fn importar_zip<R: Runtime>(app: &AppHandle<R>, ruta: &str, unity: bool) -> Resu
     };
     let mut archivo = archivo;
     // Un juego de PlayStation sigue por «Abrir un juego» (play_abrir.rs).
-    if crate::play_abrir::es_play(&mut archivo) {
+    if crate::play_abrir::es_play(&mut archivo, clave) {
         let _ = fs::remove_file(&temporal);
         return Err("ES_PLAY".into());
     }
@@ -283,11 +283,11 @@ fn importar_zip<R: Runtime>(app: &AppHandle<R>, ruta: &str, unity: bool) -> Resu
         ruta.to_string()
     };
     let ruta = nombre.as_str();
-    if let Some(r) = crate::descargado::importar(app, &dir, &mut archivo, ruta, unity) {
+    if let Some(r) = crate::descargado::importar(app, &dir, &mut archivo, ruta, unity, clave) {
         let _ = fs::remove_file(&temporal);
         return r;
     }
-    let r = descomprimir_en(&dir, crate::unity::carpeta_publica().as_deref(), unity, archivo, ruta, |a| {
+    let r = descomprimir_en(&dir, crate::unity::carpeta_publica().as_deref(), unity, archivo, ruta, clave, |a| {
         let _ = app.emit("importar-avance", a);
     });
     let _ = fs::remove_file(&temporal);
@@ -377,11 +377,18 @@ fn ruta_segura<R: std::io::Read>(e: &zip::read::ZipFile<'_, R>) -> Option<PathBu
 }
 
 /// Errores del zip en palabras claras.
+/// Abre una entrada del .zip con la clave que escribió la persona, si la hay.
+fn entrada<'a, R: std::io::Read + std::io::Seek>(zip: &'a mut zip::ZipArchive<R>, i: usize, clave: Option<&str>) -> zip::result::ZipResult<zip::read::ZipFile<'a, R>> {
+    match clave { Some(c) => zip.by_index_decrypt(i, c.as_bytes()), None => zip.by_index(i) }
+}
+
 fn error_zip(e: zip::result::ZipError) -> String {
     let t = e.to_string();
     let l = t.to_lowercase();
-    if l.contains("password") || l.contains("encrypt") {
-        "Ese .zip tiene contraseña. Descomprímelo en el PC y vuelve a comprimir la carpeta en .zip sin contraseña.".into()
+    if l.contains("password is incorrect") {
+        crate::rar::CLAVE_MALA.into()
+    } else if l.contains("password") || l.contains("encrypt") {
+        crate::rar::PIDE_CLAVE.into()
     } else if l.contains("compression method") || l.contains("unsupported") {
         format!("Ese .zip usa una compresión que REX no conoce ({t}). Vuelve a comprimir la carpeta en .zip normal (Deflate).")
     } else if l.contains("no space") || l.contains("enospc") || l.contains("os error 28") {
@@ -395,12 +402,17 @@ fn error_zip(e: zip::result::ZipError) -> String {
 
 #[cfg(test)]
 fn descomprimir(dir: &Path, archivo: fs::File, ruta: &str, emitir: impl Fn(Avance)) -> Result<JuegoLocal, String> {
-    descomprimir_en(dir, None, false, archivo, ruta, emitir)
+    descomprimir_en(dir, None, false, archivo, ruta, None, emitir)
 }
 
 /// `publica` = carpeta que GameNative puede leer (None donde no se puede: iPhone, PC).
 /// `con_unity` = el jugador ya aceptó preparar un juego Unity; si no, se avisa con ES_UNITY.
-fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo: fs::File, ruta: &str, emitir: impl Fn(Avance)) -> Result<JuegoLocal, String> {
+fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo: fs::File, ruta: &str, clave: Option<&str>, emitir: impl Fn(Avance)) -> Result<JuegoLocal, String> {
+    // Con una clave mala, lo que sale no se entiende: eso no es «archivo dañado».
+    let al_copiar = |x: std::io::Error| match error_zip(zip::result::ZipError::Io(x)) {
+        e if clave.is_some() && !e.starts_with("No hay espacio") => crate::rar::CLAVE_MALA.to_string(),
+        e => e,
+    };
     // Sirve con .zip y con .exe que llevan el juego dentro como zip (NW.js "pegado" al
     // .exe, o autoextraíbles en zip): el lector de zip encuentra el comienzo solo.
     let mut copia = archivo.try_clone().ok();
@@ -461,11 +473,11 @@ fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo:
         if let Some(i) = nw {
             let tmp = dir.join(format!(".rex_package_{}.nw", std::process::id()));
             {
-                let mut e = zip.by_index(i).map_err(error_zip)?;
+                let mut e = entrada(&mut zip, i, clave).map_err(error_zip)?;
                 let mut f = fs::File::create(&tmp).map_err(|e| format!("No hay espacio o permiso: {e}"))?;
-                std::io::copy(&mut e, &mut f).map_err(|x| error_zip(zip::result::ZipError::Io(x)))?;
+                std::io::copy(&mut e, &mut f).map_err(al_copiar)?;
             }
-            let r = fs::File::open(&tmp).map_err(|e| e.to_string()).and_then(|f| descomprimir_en(dir, publica, con_unity, f, ruta, emitir));
+            let r = fs::File::open(&tmp).map_err(|e| e.to_string()).and_then(|f| descomprimir_en(dir, publica, con_unity, f, ruta, clave, emitir));
             let _ = fs::remove_file(&tmp);
             return r;
         }
@@ -483,7 +495,7 @@ fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo:
     let (mut van, mut toca) = (0u64, cada_rato());
     let resultado = (|| -> Result<(), String> {
         for i in 0..zip.len() {
-            let mut e = zip.by_index(i).map_err(error_zip)?;
+            let mut e = entrada(&mut zip, i, clave).map_err(error_zip)?;
             let Some(p) = ruta_segura(&e) else { continue };
             let (antes, largo) = (van, e.size());
             van += largo;
@@ -508,7 +520,7 @@ fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo:
                     if toca() {
                         emitir(Avance { hechos: antes + suyos.min(largo), total, fase: "descomprimiendo", archivo: rel.to_string_lossy().into() });
                     }
-                }).map_err(|x| error_zip(zip::result::ZipError::Io(x)))?;
+                }).map_err(al_copiar)?;
             }
         }
         Ok(())
@@ -659,8 +671,8 @@ fn icono_de(raiz: &Path, web: &Path) -> Option<PathBuf> {
 }
 
 #[tauri::command]
-pub async fn juego_importar(app: AppHandle, ruta: String, unity: Option<bool>) -> Result<JuegoLocal, String> {
-    tauri::async_runtime::spawn_blocking(move || importar_zip(&app, &ruta, unity.unwrap_or(false)))
+pub async fn juego_importar(app: AppHandle, ruta: String, unity: Option<bool>, clave: Option<String>) -> Result<JuegoLocal, String> {
+    tauri::async_runtime::spawn_blocking(move || importar_zip(&app, &ruta, unity.unwrap_or(false), clave.as_deref().filter(|c| !c.is_empty())))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -1594,7 +1606,7 @@ mod pruebas {
         let (dir, publica, zp) = (raiz.join("juegos"), raiz.join("Download/REX"), raiz.join("123.zip"));
         fs::create_dir_all(&dir).unwrap();
         fs::write(&zp, zip_con(&[("P/Game.exe", b"MZ"), ("P/UnityPlayer.dll", b"x"), ("P/Game_Data/globalgamemanagers", b"x"), ("P/Game_Data/Managed/a.dll", b"x"), ("../malo.txt", b"x")])).unwrap();
-        let probar = |p: Option<&Path>, si| descomprimir_en(&dir, p, si, fs::File::open(&zp).unwrap(), "123.zip", |_| {});
+        let probar = |p: Option<&Path>, si| descomprimir_en(&dir, p, si, fs::File::open(&zp).unwrap(), "123.zip", None, |_| {});
         assert!(probar(None, true).unwrap_err().contains("Unity"));
         assert!(probar(Some(&publica), false).unwrap_err().starts_with("ES_UNITY:{"));
         assert!(!publica.exists());
