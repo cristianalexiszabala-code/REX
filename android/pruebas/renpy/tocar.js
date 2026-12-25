@@ -18,10 +18,12 @@ const foto = n => { try { fs.writeFileSync(`/tmp/c/${tag}_${n}.png`, adb("exec-o
 let ws, sec = 0, pid = "";
 const espera = new Map(), contextos = new Map();
 async function conectar() {
-  pid = sh(`pidof ${P}`).trim();
-  adb("forward", "tcp:9222", `localabstract:webview_devtools_remote_${pid}`);
   let pag;
-  for (let i = 0; i < 30 && !pag; i++) {
+  for (let i = 0; i < 60 && !pag; i++) {
+    // Con el emulador recién arrancado, REX puede tardar en abrir o volver a abrirse con otro número de proceso.
+    const p = sh(`pidof ${P}`).trim();
+    if (p !== pid) { console.log(`[${tag}] proceso de REX: ${p || "ninguno"} (${i} s)`); pid = p; if (p) adb("forward", "tcp:9222", `localabstract:webview_devtools_remote_${p}`); }
+    if (!p && i % 15 === 14) console.log(`[${tag}] ` + sh(`am start -W -n ${P}/.MainActivity`).replace(/\s+/g, " "));
     try { pag = (await (await fetch("http://127.0.0.1:9222/json")).json()).find(p => p.type === "page" && /tauri/.test(p.url)); } catch {}
     if (!pag) await dormir(1000);
   }
