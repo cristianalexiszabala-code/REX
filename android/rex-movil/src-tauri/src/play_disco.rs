@@ -304,6 +304,20 @@ pub fn crc_ps2<R: Read + Seek>(r: &mut R) -> Result<u32, String> {
     Ok(elf.chunks_exact(4).fold(0, |a, c| a ^ u32::from_le_bytes(c.try_into().unwrap())))
 }
 
+/// ¿Arranca este disco de PS2? Si no, por qué: el motor de REX se cierra de golpe con un disco así.
+pub fn arranca_ps2<R: Read + Seek>(r: &mut R) -> Result<(), String> {
+    const INCOMPLETO: &str = "A este juego le falta una parte: la descarga quedó incompleta o se dañó. Bájalo otra vez.";
+    let tam = r.seek(SeekFrom::End(0)).map_err(mal)?;
+    let (mut iso, raiz) = Iso::abrir(r).map_err(|_| INCOMPLETO)?;
+    let cnf = iso.ruta(raiz, "SYSTEM.CNF").ok_or("Este archivo no es un disco de PS2 que arranque, o está dañado. Bájalo otra vez.")?;
+    let t = iso.leer(cnf, 64 << 10).map_err(|_| INCOMPLETO)?;
+    let (ps2, prog) = arranque(&String::from_utf8_lossy(&t)).ok_or("A este disco le falta decir qué programa abrir: está dañado. Bájalo otra vez.")?;
+    if !ps2 { return Err("Este juego es de PlayStation 1, no de PS2. En su ficha toca «¿Otra consola?» y elige PS1.".into()) }
+    let e = iso.ruta(raiz, &prog).ok_or("A este disco le falta su programa principal: está dañado. Bájalo otra vez.")?;
+    if (e.lba as u64 * SECTOR as u64).saturating_add(e.largo as u64) > tam { return Err(INCOMPLETO.into()) }
+    Ok(())
+}
+
 #[cfg(test)]
 pub mod pruebas {
     use super::*;
@@ -399,8 +413,13 @@ pub mod pruebas {
         let elf = [1u8, 0, 0, 0, 2, 0, 0, 0, 9];
         let ps2 = disco(&[("SYSTEM.CNF", b"BOOT2 = cdrom0:\\SLUS_216.78;1\r\nVER = 1.00\r\n"), ("SLUS_216.78", &elf)]);
         assert_eq!(ver(ps2.clone()), Disco { consola: "ps2", serie: "SLUS-21678".into(), titulo: String::new() });
-        assert_eq!(crc_ps2(&mut Cursor::new(ps2)).unwrap(), 3);
+        assert_eq!(crc_ps2(&mut Cursor::new(ps2.clone())).unwrap(), 3);
         let ps1 = disco(&[("SYSTEM.CNF", b"BOOT=cdrom:\\SCUS_944.26;1")]);
+        let arranca = |b: &[u8]| arranca_ps2(&mut Cursor::new(b)).map_err(|e| e[..22].to_string());
+        assert_eq!(arranca(&ps2), Ok(()));
+        for (b, dice) in [(&ps1[..], "Este juego es de PlayS"), (&ps2[..34 << 10], "Este archivo no es un "), (&[0; 90_000][..], "A este juego le falta "), (&disco(&[("OTRO", b"x")])[..], "Este archivo no es un ")] {
+            assert_eq!(arranca(b), Err(dice.to_string()));
+        }
         assert_eq!(ver(ps1).serie, "SCUS-94426");
         let s = sfo_de(&[("DISC_ID", "ULUS10537"), ("TITLE", "FIFA 14")]);
         let psp = disco(&[("PSP_GAME/PARAM.SFO", &s)]);

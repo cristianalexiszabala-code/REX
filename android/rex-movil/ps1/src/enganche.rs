@@ -29,6 +29,54 @@ unsafe extern "C" fn fabrir(p: *const c_char, modo: *const c_char) -> *mut libc:
 
 /// Los arreglos por juego de Play! (de su repositorio, licencia BSD). En Android los busca dentro de su propia
 /// app; aquí REX hace de esa app. Sin esto varios juegos se cuelgan o van lentos.
+/// Si Play! no puede con un disco lanza un error que nadie recoge y Android cierra el juego de golpe. Lo que dice ese
+/// error queda en un archivo, para que REX pueda contar la causa al volver.
+static AVISO: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+pub fn avisar_en(p: std::path::PathBuf) {
+    let _ = std::fs::remove_file(&p);
+    *AVISO.lock().unwrap_or_else(|e| e.into_inner()) = Some(p);
+}
+unsafe extern "C" fn se_cae(t: *const c_char) {
+    if t.is_null() { return }
+    let c = unsafe { CStr::from_ptr(t) };
+    crate::nucleo::apuntar(&format!("el emulador se cae: {}", c.to_string_lossy()));
+    if let Ok(Some(p)) = AVISO.try_lock().as_deref() { let _ = std::fs::write(p, c.to_bytes()); }
+    #[cfg(target_os = "android")]
+    unsafe { unsafe extern "C" { fn android_set_abort_message(t: *const c_char); } android_set_abort_message(t) }
+}
+
+/// Discos de dos capas (más de 4,7 GB): Play! busca dónde empieza la segunda leyendo sector por sector desde el 35 %,
+/// que son 1 o 2 GB antes de mostrar algo. El propio disco dice cuánto mide su primera capa: si ahí está la segunda,
+/// a las lecturas de esa búsqueda se les contesta «aquí no» sin tocar el disco.
+static SALTO: [std::sync::atomic::AtomicI64; 2] = [std::sync::atomic::AtomicI64::new(0), std::sync::atomic::AtomicI64::new(0)];
+pub fn segunda_capa(f: &std::fs::File) {
+    use std::{os::unix::fs::FileExt, sync::atomic::Ordering::SeqCst};
+    let (de, a) = capa(f.metadata().map_or(0, |m| m.len()), |b, en| f.read_exact_at(b, en).is_ok()).unwrap_or((0, 0));
+    SALTO[0].store(de, SeqCst); SALTO[1].store(a, SeqCst);
+}
+fn capa(tam: u64, leer: impl Fn(&mut [u8], u64) -> bool) -> Option<(i64, i64)> {
+    let bloques = tam / 2048;
+    if bloques < 2_295_104 { return None }
+    let mut b = [0u8; 4];
+    if !leer(&mut b, 16 * 2048 + 80) { return None }
+    let (de, mide) = (bloques * 7 / 20, u32::from_le_bytes(b) as u64);
+    [mide, mide + 16].into_iter().find(|l| { let mut c = [0u8; 6]; *l > de && *l < bloques && leer(&mut c, l * 2048) && c == *b"\x01CD001" }).map(|l| (de as i64 * 2048, l as i64 * 2048))
+}
+/// El `read` de Android con comprobación de tamaño, que es el que usa el núcleo.
+#[cfg(target_os = "android")]
+unsafe extern "C" fn leer(d: c_int, b: *mut c_void, n: usize, _cabe: usize) -> isize {
+    use std::sync::atomic::Ordering::Relaxed;
+    unsafe {
+        let hasta = SALTO[1].load(Relaxed);
+        if n == 6 && hasta > 0 {
+            let en = libc::lseek64(d, 0, libc::SEEK_CUR);
+            if en == hasta { SALTO[1].store(0, Relaxed) }
+            else if en % 2048 == 0 && (SALTO[0].load(Relaxed)..hasta).contains(&en) { std::ptr::write_bytes(b as *mut u8, 0, 6); libc::lseek64(d, 6, libc::SEEK_CUR); return 6 }
+        }
+        libc::read(d, b, n)
+    }
+}
+
 static ARREGLOS: &[u8] = include_bytes!("play_GameConfig.xml");
 struct Recurso { en: usize }
 unsafe extern "C" fn hay_app(_: *const c_void) -> *const c_void { ARREGLOS.as_ptr() as _ }
@@ -91,7 +139,8 @@ pub fn poner(nombre: &str) -> usize {
     let cambios: &[(&[u8], *const c_void)] = &[(b"open", abrir as _), (b"open64", abrir as _), (b"__open_2", abrir2 as _), (b"fopen", fabrir as _), (b"fopen64", fabrir as _),
         (b"_ZNK9Framework7Android13CAssetManager15GetAssetManagerEv", hay_app as _), (b"AAssetManager_open", recurso as _), (b"AAsset_read", r_leer as _), (b"AAsset_seek64", r_ir as _),
         (b"AAsset_getLength64", r_largo as _), (b"AAsset_getRemainingLength64", r_falta as _), (b"AAsset_close", r_cerrar as _),
-        (b"_ZN14CSH_LibreAudio5WriteEPsjj", s_poner as _), (b"_ZN14CSH_LibreAudio13ProcessBufferEv", s_sacar as _)];
+        (b"_ZN14CSH_LibreAudio5WriteEPsjj", s_poner as _), (b"_ZN14CSH_LibreAudio13ProcessBufferEv", s_sacar as _), (b"android_set_abort_message", se_cae as _),
+        #[cfg(target_os = "android")] (b"__read_chk", leer as _)];
     let cambios: Vec<_> = cambios.iter().copied().chain(ESCALA.lock().unwrap_or_else(|e| e.into_inner()).is_some().then_some((&b"_ZN6CPS2VM20ReloadFrameRateLimitEv"[..], recargar as *const c_void))).collect();
     let cambios = &cambios[..];
     if cfg!(not(target_pointer_width = "64")) { return 0 }
@@ -148,5 +197,22 @@ mod pruebas {
             assert_eq!((r_ir(r, 0, libc::SEEK_SET), r_leer(r, b.as_mut_ptr(), b.len()), r_falta(r)), (0, ARREGLOS.len() as c_int, 0));
             r_cerrar(r);
         }
+    }
+}
+
+#[cfg(test)]
+mod pruebas_capa {
+    #[test]
+    fn segunda_capa_segun_el_propio_disco() {
+        let (tam, capa1) = (3_900_000u64 * 2048, 1_950_000u64);
+        let disco = |marca: u64, tam| super::capa(tam, |b: &mut [u8], en| {
+            if en == 16 * 2048 + 80 { b.copy_from_slice(&(capa1 as u32).to_le_bytes()) } else { b.copy_from_slice(if en == marca * 2048 { b"\x01CD001" } else { b"......" }) }
+            true
+        });
+        let de = 3_900_000 * 7 / 20 * 2048;
+        assert_eq!(disco(capa1, tam), Some((de, capa1 as i64 * 2048)));
+        assert_eq!(disco(capa1 + 16, tam), Some((de, (capa1 as i64 + 16) * 2048)));
+        assert_eq!(disco(7, tam), None);
+        assert_eq!(disco(capa1, 4 << 30), None);
     }
 }

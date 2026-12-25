@@ -49,6 +49,37 @@ pub fn ps1_ajustes(app: AppHandle, consola: Option<String>, id: String) -> Resul
     Ok(std::fs::read(f).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null))
 }
 
+/// Si el último juego se cerró solo: cuál fue y por qué. RexPs1.kt deja «abriendo.json» mientras el juego está a la vista.
+#[tauri::command]
+pub fn ps1_caida(app: AppHandle) -> Option<Value> {
+    MOTORES.iter().find_map(|m| {
+        let dir = carpeta(&app, m).ok()?;
+        let marca = dir.join("abriendo.json");
+        let mut v: Value = serde_json::from_slice(&std::fs::read(&marca).ok()?).ok()?;
+        let pid = v["pid"].as_i64()?;
+        // Sigue abierto: la página se ve un momento mientras entra el juego.
+        if std::fs::read_to_string(format!("/proc/{pid}/cmdline")).is_ok_and(|c| c.contains(":ps1")) { return None }
+        let _ = std::fs::remove_file(&marca);
+        let salida = crate::play::orden(json!({ "que": "salida", "pid": pid })).unwrap_or(Value::Null);
+        let dijo = std::fs::read(dir.join("ultimo.txt")).ok().map(|b| String::from_utf8_lossy(&b).trim().to_string()).unwrap_or_default();
+        let _ = std::fs::remove_file(dir.join("ultimo.txt"));
+        // La persona la quitó de la lista de apps, o Android la detuvo a mano: no es una falla.
+        if salida["motivo"] == "persona" { return None }
+        v["consola"] = json!(m.consola);
+        v["motivo"] = salida["motivo"].clone();
+        v["detalle"] = json!([dijo.as_str(), salida["detalle"].as_str().unwrap_or("")].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join("\n"));
+        Some(v)
+    })
+}
+/// PS3 necesita un procesador ARM v8.1 o más nuevo (instrucciones atómicas LSE).
+#[tauri::command]
+pub fn ps3_puede() -> bool {
+    #[cfg(all(target_os = "android", target_arch = "aarch64"))]
+    { std::arch::is_aarch64_feature_detected!("lse") }
+    #[cfg(not(all(target_os = "android", target_arch = "aarch64")))]
+    { false }
+}
+
 /// Baja el motor de libretro: PCSX-ReARMed (1 MB) o PPSSPP (8 MB y 10 MB de letras y ajustes por juego).
 /// Avisa por «ps1-baja» con el porcentaje.
 #[tauri::command]
@@ -149,6 +180,10 @@ pub fn ps1_jugar(app: AppHandle, archivos: Vec<Archivo>, principal: String, titu
     if !archivos.iter().any(|a| a.nombre == principal) { return Err("No encuentro el archivo del juego".into()) }
     if archivos.iter().any(|a| !uri_buena(&a.uri)) { return Err("REX no puede abrir ese archivo".into()) }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let a = archivos.iter().find(|a| a.nombre == principal).map(|a| a.uri.clone()).unwrap_or_default();
+    if m.consola == "ps2" && [".iso", ".bin", ".img"].iter().any(|x| principal.to_ascii_lowercase().ends_with(x)) {
+        if let Ok(mut f) = crate::play::abrir_uri(&a) { crate::play_disco::arranca_ps2(&mut f)? }
+    }
     let mut p = pedido(&nucleo, &dir, archivos, principal, titulo, id, calidad, ajustes.unwrap_or_default());
     p["consola"] = json!(m.consola);
     let mut serie = serie.unwrap_or_default();

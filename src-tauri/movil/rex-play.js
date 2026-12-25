@@ -417,7 +417,7 @@
   // Cómo va cada juego de PS2 en el motor de REX (Play!), por serie exacta. Fuente: las fichas de
   // https://github.com/jpd002/Play-Compatibility (título, texto y etiquetas). Solo avisa, nunca impide.
   const PS2_BIEN = "SLES-50011 SLUS-20591 SLUS-20779 SLUS-20998 SLUS-21227".split(" ");
-  const PS2_ARMSX2 = "SLUS-21441 SLUS-21678 SLES-55673 SLES-54203 SLES-52563 SLUS-21954".split(" ");
+  const PS2_ARMSX2 = "SLUS-21441 SLUS-21678 SLES-55673 SLES-54203 SLES-52563 SLUS-21954 SCUS-97399 SCES-53133 SCUS-97481 SCES-54206".split(" ");
   const recomendada = c => { const n = nivelDe(c); return n === undefined || n === 2 ? "equilibrado" : n >= 3 ? "bonito" : "ahorro"; };
   const liviano = c => leer("liviano", null) ?? (nivelDe(c) ?? 3) <= 1;
 
@@ -428,7 +428,8 @@
   };
 
   /** PS1, PSP y PS2 se juegan dentro de REX (PS2 solo en celulares de 64 bits). */
-  let ps2Sirve = true;
+  let ps2Sirve = true, ps3Puede;
+  inv("ps3_puede").then(x => { ps3Puede = x; }).catch(() => {});
   const dentro = c => c === "ps1" || c === "psp" || (c === "ps2" && ps2Sirve);
   async function opciones(c) {
     try { return await inv(dentro(c) ? "ps1_opciones" : "play_opciones", { consola: c }); } catch { return []; }
@@ -496,7 +497,7 @@
         ${carpeta && !ESTADO[c] ? `<div class="psPaso"><b>Paso recomendado (una sola vez)</b><p class="ayuda">Para que REX ponga estos ajustes, escoge la carpeta de datos de ARMSX2. La que trae de fábrica Android no deja tocarla.</p>
           <button class="b" data-a="carpeta">📁 Elegir la carpeta de ARMSX2</button></div>` : ""}
         ${carpeta && ESTADO[c] ? `<p class="ayuda">REX pondrá los ajustes en «${esc(ESTADO[c])}» y guarda una copia de lo que había. <button class="psEnlace" data-a="carpeta">Cambiar carpeta</button> · <button class="psEnlace" data-a="deshacer">Dejar como estaba</button></p>` : ""}
-        ${c === "ps3" ? `<div class="psPaso"><b>Para PS3</b><p class="ayuda">La calidad se cambia en los ajustes de ARMSX3. Los trucos en vivo de PS3 todavía no están. La primera vez te pide el firmware de PS3: lo pones tú.</p></div>` : ""}
+        ${c === "ps3" ? `${ps3Puede === false ? `<p class="psNivel mal">Este celular no puede con PS3: su procesador no trae unas instrucciones que el emulador necesita. No se arregla con ajustes.</p>` : ""}<div class="psPaso"><b>Para PS3</b><p class="ayuda">PS3 no corre dentro de REX. Hace falta: 1) la app gratis ARMSX3; 2) el firmware de PS3, que pones tú; 3) un celular de los más potentes. Aun así, muchos juegos van lentos o no abren.</p><p class="ayuda">La calidad se cambia en los ajustes de ARMSX3. Los trucos en vivo de PS3 todavía no están.</p></div>` : ""}
         ${dentro(c) ? `${controles(c)}<p class="ayuda">⚡ Trucos: toca el rayo dentro del juego.</p>` : `${c === "ps3" ? "" : `<label class="psLiviano"><input type="checkbox" data-trucos${trucos() ? " checked" : ""}><span><b>⚡ Trucos en vivo</b><small>Una burbuja encima del juego para poner vida, dinero o balas infinitas. ${COMO[c]} Si la apagas, los trucos que dejaste encendidos los pone el propio emulador.</small></span></label>`}`}
         <details class="psMas"${mas ? " open" : ""}><summary>Más opciones: ${[["ps1", "psp", "ps2"].includes(c) && "partidas", "portada", c !== "ps3" && "cerrar apps", aparte && "otro emulador", j.uri.startsWith("file://") && "borrar juego"].filter(Boolean).join(", ")}</summary>
         ${c === "ps3" ? "" : `<label>Cerrar las otras apps antes de jugar<select data-cerrar>${[["", "Preguntar si falta memoria"], ["siempre", "Siempre"], [hoyCerrar(), "Solo hoy"], ["no", "Nunca"]]
@@ -869,10 +870,38 @@
     });
   }
 
-  async function jugarDentro(j, c, ops, p) {
+  /** Si el juego se cerró solo, al volver a REX se dice por qué y se ofrece otra forma de abrirlo. */
+  const POR_QUE = {
+    memoria: "Android lo cerró, casi siempre por falta de memoria. Cierra las otras apps antes de volver a abrirlo.",
+    trabado: "Se quedó trabado y Android lo cerró.",
+    falla: "El emulador tuvo una falla con este juego.",
+  };
+  let mirandoCaida = false;
+  async function mirarCaida() {
+    if (mirandoCaida || document.visibilityState !== "visible") return;
+    mirandoCaida = true;
+    const x = await inv("ps1_caida").catch(() => null);
+    mirandoCaida = false;
+    if (!x) return;
+    if (!JUEGOS.length) JUEGOS = (await inv("play_guardada").catch(() => null)) || [];
+    const c = x.consola, j = JUEGOS.find(k => idDe(k) === x.id), otro = c === "ps2" ? "ARMSX2" : c === "psp" ? "PPSSPP" : "";
+    hoja(`<h2>${esc(x.titulo || "El juego")} se cerró solo</h2><p>${POR_QUE[x.motivo] || "Android no dijo la causa."}</p>
+      ${j ? `<button class="b primario ancho" data-a="seguro">▶ Abrir en modo seguro</button><p class="ayuda">Lo abre con todo en lo más liviano y sin atajos. Tus ajustes y partidas no cambian.</p>
+      ${otro ? `<button class="b ancho" data-a="otro">Abrir con ${otro}${c === "ps2" ? " (más compatible, pide tu BIOS)" : ""}</button>` : ""}` : ""}
+      ${x.detalle ? `<details class="psMas"><summary>Qué pasó por dentro</summary><p class="ayuda" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(x.detalle)}</p></details>` : ""}`, async a => {
+      if (a === "otro") conOtra(j, c, prefs(j, c));
+      if (a === "seguro") try { await jugarDentro(j, c, await opciones(c), prefs(j, c), { rex_seguro: "1" }); } catch (e) { aviso(String(e), true); }
+    });
+  }
+  document.addEventListener("visibilitychange", mirarCaida);
+  setTimeout(mirarCaida, 2500);
+
+  async function jugarDentro(j, c, ops, p, mas = {}) {
     if (!(await inv("ps1_estado", { consola: c })).listo && !(await bajarMotor(c))) return;
     await inv("ps1_jugar", { consola: c, archivos: j.archivos, principal: j.nombre, titulo: j.titulo, id: idDe(j),
-      calidad: p.c === "gusto" ? p.base : p.c, ajustes: valores(ops, p), serie: c === "psp" ? (j.serie || "").replace(/-/g, "") : j.serie });
+      calidad: p.c === "gusto" ? p.base : p.c, ajustes: { ...valores(ops, p), ...mas }, serie: c === "psp" ? (j.serie || "").replace(/-/g, "") : j.serie });
+    // Si se cierra enseguida, a veces la página ni se entera de que dejó de verse.
+    for (const t of [4000, 9000]) setTimeout(mirarCaida, t);
   }
 
   /** En una app aparte (PPSSPP, ARMSX2, ARMSX3): REX pone los ajustes si tiene su carpeta. */

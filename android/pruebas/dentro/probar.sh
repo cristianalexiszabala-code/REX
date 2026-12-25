@@ -72,6 +72,23 @@ if [ $C = psp ]; then
     adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -q RexPs1 || { echo "::error::«Jugar» no abrió el juego"; ver | grep -oP 'text="\K[^"]+' | head -40; MAL=1; }
   else echo "::error::«Abrir con REX» no mostró la hoja (id $I)"; ver | grep -oP 'text="\K[^"]+' | head -20; adb logcat -d | grep -iE "tauri|chromium|RustStd|UriGrants|Permission Denial" | tail -20; MAL=1; fi
 fi
+# PS2: un disco de 8 GB y dos capas, y uno que no arranca (REX debe decir la causa al volver).
+if [ $C = ps2 ]; then
+  python3 -c "
+import sys,struct; b=bytearray(open(sys.argv[1],'rb').read()); b[16*2048+80:16*2048+84]=struct.pack('<I',1950000); open('/tmp/capa1','wb').write(b)
+open('/tmp/malo','wb').write(bytes(b).replace(b'BOOT2',b'XXXX2'))" "$2"
+  adb push /tmp/capa1 $D/juego/grande.iso; adb push /tmp/malo $D/juego/malo.iso
+  # La segunda capa: su volumen empieza 16 sectores antes de donde se busca el descriptor.
+  adb shell "dd if=$D/juego/malo.iso of=$D/juego/grande.iso bs=2048 seek=1949984 conv=notrunc; truncate -s 7987200000 $D/juego/grande.iso; ls -l $D/juego; chown -R $U:$U $D; restorecon -R $D"
+  abrir2() { adb logcat -c; adb shell am force-stop $P; [ -z "$2" ] || { adb shell am start -W -n $P/.MainActivity; sleep 8; }; adb shell "am start -W -n $P/$P.RexPs1 --es pedido '${E//$J/$1}'"; }
+  abrir2 grande.iso; for k in 1 2 3 4 5 6 7 8; do adb logcat -d -s rex | grep -q "el juego arrancó" && break; sleep 2; done; sleep 4; foto 15_grande
+  adb logcat -d -s rex | grep "el juego arrancó" || { echo "::error::El disco de 8 GB no abrió"; MAL=1; }
+  adb logcat -d -v time | grep -E "Fatal signal" && MAL=1; adb logcat -d -v time -s rex | head -20
+  abrir2 malo.iso si; for k in 1 2 3 4 5 6; do sleep 3; ver | grep -q "se cerró solo" && break; done; foto 16_causa
+  if ver | grep -q "se cerró solo"; then tocar "Qué pasó por dentro"; ver | grep -oP 'text="\K[^"]+' | tail -12; foto 17_por_dentro; ver | grep -q "BOOT2" || { echo "::error::No dijo la causa"; MAL=1; }
+  else echo "::error::REX no contó que el juego se cerró"; adb shell ls -l $D; adb logcat -d | grep -E "chromium|rex|Fatal" | tail -20; MAL=1; fi
+  adb logcat -d -s rex DEBUG | tail -30; adb logcat -c; adb logcat -b crash -c
+fi
 adb logcat -d -s rex DEBUG AndroidRuntime:E libc:F rex-ps1 | tail -90; adb logcat -d -b crash | tail -60
 adb logcat -d | grep -E "FATAL EXCEPTION|Fatal signal" && MAL=1
 exit ${MAL:-0}

@@ -114,7 +114,17 @@ pub fn de(c: Consola) -> &'static [Opcion] { match c { Consola::Psp => PSP, Cons
 /// PSP: si nadie le contesta «cpu_core», PPSSPP se queda en su intérprete, unas 20 veces más lento que su traductor.
 const FIJAS: &[(&str, &str)] = &[("ppsspp_cheats", "enabled"), ("ppsspp_cpu_core", "JIT"), ("ppsspp_fast_memory", "enabled"),
     ("ppsspp_ignore_bad_memory_access", "enabled"), ("ppsspp_io_timing_method", "Fast")];
+/// Modo seguro (`rex_seguro`): lo pide la página cuando el juego se cerró solo. Todo en lo más liviano y, en PSP, sin los
+/// atajos que en algún celular pueden tumbarlo. Lo que la persona eligió no se pierde: solo no cuenta esta vez.
+const SEGURAS: &[(&str, &str)] = &[("ppsspp_cpu_core", "IR JIT"), ("ppsspp_fast_memory", "disabled"), ("ppsspp_io_timing_method", "Simulate UMD delays")];
+pub fn seguro(ajustes: &HashMap<String, String>) -> bool { ajustes.get("rex_seguro").is_some_and(|x| x == "1") }
 pub fn para_nucleo(c: Consola, calidad: &str, ajustes: &HashMap<String, String>) -> HashMap<String, String> {
+    if seguro(ajustes) {
+        let suyo = ajustes.iter().filter(|(k, _)| ["language", "widescreen"].contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
+        let mut o = para_nucleo(c, "ahorro", &suyo);
+        for (k, v) in SEGURAS { if let Some(x) = o.get_mut(*k) { *x = v.to_string() } }
+        return o;
+    }
     let pre = match c { Consola::Psp => "ppsspp", Consola::Ps2 => "play", _ => "pcsx_rearmed" };
     de(c).iter().map(|o| {
         let base = match calidad { "ahorro" => o.ahorro, "bonito" => o.bonito, _ => o.equilibrado };
@@ -135,6 +145,14 @@ pub fn al_momento(mut ops: HashMap<String, String>, saltar: bool) -> HashMap<Str
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    #[test]
+    fn modo_seguro_no_usa_lo_elegido_salvo_el_idioma() {
+        let m = |x: &[(&str, &str)]| x.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<HashMap<_, _>>();
+        let o = para_nucleo(Consola::Ps2, "bonito", &m(&[("rex_seguro", "1"), ("rex_medias", "enabled"), ("language", "1")]));
+        assert_eq!((o["play_rex_medias"].as_str(), o["play_rex_nitidez"].as_str(), o["play_language"].as_str()), ("disabled", "0", "1"));
+        assert_eq!(para_nucleo(Consola::Psp, "bonito", &m(&[("rex_seguro", "1")]))["ppsspp_cpu_core"], "IR JIT");
+        assert_eq!(para_nucleo(Consola::Psp, "bonito", &m(&[]))["ppsspp_cpu_core"], "JIT");
+    }
     #[test]
     fn tabla_coherente_y_el_jugador_manda() {
         for o in OPCIONES.iter().chain(PSP).chain(PS2) {

@@ -94,6 +94,8 @@ pub fn run() {
             ps1::ps1_ajustes,
             ps1::ps1_bajar,
             ps1::ps1_jugar,
+            ps1::ps1_caida,
+            ps1::ps3_puede,
             vivo::vivo_abrir,
             vivo::vivo_cerrar,
             celular::celular_evaluar,

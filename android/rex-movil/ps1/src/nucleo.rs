@@ -322,11 +322,16 @@ fn no_vigilar() {
 }
 
 impl Partida {
-    pub fn abrir(p: Pedido, lista: Vec<(String, File)>) -> Result<Self, String> {
+    pub fn abrir(mut p: Pedido, mut lista: Vec<(String, File)>) -> Result<Self, String> {
+        // Play! conoce el disco por el apellido del archivo y con otro se cierra de golpe, aunque adentro sea un .iso.
+        if p.consola == "ps2" && [".bin", ".img"].iter().any(|x| p.principal.to_lowercase().ends_with(x)) {
+            for (n, _) in lista.iter_mut().filter(|x| x.0 == p.principal) { n.push_str(".iso") }
+            p.principal.push_str(".iso");
+        }
         let dir = |s: &str| { let d = p.datos.join(s); let _ = std::fs::create_dir_all(&d); d };
         let cs = |p: &Path| CString::new(p.to_string_lossy().as_bytes()).unwrap_or_default();
         archivos::poner(lista);
-        archivos::a_la_memoria();
+        if !opciones::seguro(&p.ajustes) { archivos::a_la_memoria(); }
         let consola = Consola::de(if p.consola.is_empty() { "ps1" } else { &p.consola })?;
         let ops = opciones::al_momento(opciones::para_nucleo(consola, &p.calidad, &p.ajustes), false);
         repaso(consola, &ops);
@@ -353,6 +358,8 @@ impl Partida {
                 if let (Ok(a), Ok(b)) = (lib.get::<crate::enganche::Recargar>(b"_ZN6CPS2VM20ReloadFrameRateLimitEv\0"), lib.get::<crate::enganche::PonerEscala>(b"_ZN6CPS2VM19SetEeFrequencyScaleEjj\0")) {
                     crate::enganche::escala(*a, *b, escala);
                 }
+                crate::enganche::avisar_en(p.datos.join("ultimo.txt"));
+                if let Some(Some(f)) = archivos::del_juego(&format!("{}{}", archivos::RAIZ, p.principal)) { crate::enganche::segunda_capa(&f); }
                 crate::enganche::poner(&n) > 0
             };
             #[cfg(not(any(target_os = "android", target_os = "linux")))]

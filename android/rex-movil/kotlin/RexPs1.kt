@@ -570,7 +570,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
 
     private fun fallo(t: String, titulo: String = "No se pudo abrir") {
         if (isFinishing) return
-        yaAbrio()
+        yaAbrio(); marcar(false)
         AlertDialog.Builder(this).setTitle(titulo).setMessage(t).setCancelable(false).setPositiveButton("Volver a REX") { _, _ -> finish() }.show()
     }
     private fun ofrecerSeguir() = orden("rapidas") { r ->
@@ -582,15 +582,22 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         } else { preguntando = false; pausa = parado() }
     }
 
+    /** Mientras el juego está a la vista: si se cierra solo, la página de REX encuentra esta marca y dice la causa. */
+    private fun marcar(si: Boolean) = try {
+        val f = File(pedido.getString("datos"), "abriendo.json")
+        if (si) f.writeText(JSONObject().put("id", pedido.optString("id")).put("titulo", pedido.optString("titulo")).put("pid", Process.myPid()).toString()) else { f.delete(); Unit }
+    } catch (_: Exception) {}
+
     override fun onPause() {
         super.onPause()
+        marcar(false)
         aLaVista = false
         // Android puede cerrar REX sin avisar cuando no está a la vista: se guarda todo ya.
         if (abierto && !roto) cola.add { guardarTodo() }
         pausa = true
         soltar()
     }
-    override fun onResume() { super.onResume(); aLaVista = true; if (jugados > 0 && abierto) esperar(); pausa = parado() }
+    override fun onResume() { super.onResume(); aLaVista = true; if (!roto) marcar(true); if (jugados > 0 && abierto) esperar(); pausa = parado() }
     override fun onDestroy() {
         vivo = false
         contador?.parar()
