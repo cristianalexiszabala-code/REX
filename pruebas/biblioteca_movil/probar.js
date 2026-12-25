@@ -65,6 +65,8 @@ async function abrirPagina(b, w, h, { lista = [], ps = false, tema = '', arte = 
       if (c === 'play_guardada' || c === 'play_lista') return PS;
       if (c === 'juego_icono') throw 'no';
       if (c === 'juego_abrir') return 'http://127.0.0.1:9/juego.html';
+      if (c === 'sinopsis_buscar') { await new Promise(r => setTimeout(r, window.TARDA || 0)); return window.ENCONTRADA || null; }
+      if (c === 'sinopsis_guardar') return a.texto ? { texto: a.texto, fuente: 'mia', enlace: '' } : null;
       if (c === 'ps1_estado') return { sirve: true };
       if (/lista|opciones/.test(c)) return [];
       return null;
@@ -237,6 +239,83 @@ async function automatico(b) {
   comprobar(!errores.length, errores.join(' | ')); await p.close();
 }
 
+const LARGA = 'En un reino olvidado, una joven aprendiz de cartógrafa descubre un mapa que se dibuja solo. Para saber quién lo escribe tendrá que cruzar el bosque, las ciudades flotantes y la torre donde empezó todo, con un gato que habla y una brújula rota. '.repeat(2).trim();
+
+/** La ficha del juego: cabecera, datos y sinopsis. */
+async function fichas(b) {
+  console.log('Ficha y sinopsis');
+  const hoja = 'dialog[open]';
+  const de = (p, c) => p.evaluate(c => window.LLAMADAS.filter(x => x[0] === c).map(x => x[1]), c);
+  const caja = p => p.$eval(`${hoja} .fcSinopsis`, e => e.textContent);
+  const abre = async (p, id = 'j1') => { await p.click(`#locales .local[data-id="${id}"] b`); await p.waitForTimeout(350); };
+  const lista = () => juegos(3, 2).map(j => ({ ...j, agregado: 1760000000, ultima_vez: j.ultima_vez && 1766000000 }));
+  const sinHorizontal = async p => comprobar(await p.$eval(`${hoja} .tarjeta`, e => e.scrollWidth <= e.clientWidth + 1), 'la ficha se sale a lo ancho');
+
+  // La que trae el juego
+  let { p, errores } = await abrirPagina(b, 360, 780, { lista: lista() });
+  await p.evaluate(t => { window.FALSO = { sinopsis_leer: { texto: t, fuente: 'juego', enlace: '' } }; window.LLAMADAS = []; }, LARGA);
+  await abre(p);
+  const datos = await p.$$eval(`${hoja} .fcDatos div:not([hidden]) dt`, l => l.map(e => e.textContent));
+  comprobar(datos.join() === 'Motor,Peso,Partidas,Última vez,Agregado', 'datos: ' + datos);
+  comprobar((await caja(p)).includes('cartógrafa') && (await caja(p)).includes('Del propio juego'), 'sinopsis del juego');
+  comprobar(await p.isVisible(`${hoja} .fcMas`), '«Leer más» si no cabe');
+  await p.click(`${hoja} .fcMas`); await p.waitForTimeout(100);
+  comprobar((await p.$eval(`${hoja} .fcMas`, e => e.textContent)) === 'Leer menos', '«Leer menos»');
+  comprobar(await p.evaluate(() => document.querySelector('dialog[open] [data-a="jugar"]').compareDocumentPosition(document.querySelector('dialog[open] .fcSinopsis')) & 4), '▶ antes de la sinopsis');
+  await sinHorizontal(p);
+  comprobar(!(await de(p, 'sinopsis_buscar')).length, 'con sinopsis no busca');
+  await p.click(`${hoja} [data-a="modo-maximo"]`); await p.waitForTimeout(350);
+  comprobar((await p.$$(hoja)).length === 1 && (await de(p, 'sinopsis_leer')).length === 1, 'cambiar la velocidad no la pide otra vez');
+  if (capturas) { fs.mkdirSync(capturas, { recursive: true }); await p.$eval(`${hoja} .tarjeta`, e => (e.scrollTop = 0)); await p.screenshot({ path: path.join(capturas, 'ficha_rpg.png') }); await p.setViewportSize({ width: 800, height: 360 }); await p.waitForTimeout(400); await p.screenshot({ path: path.join(capturas, 'ficha_rpg_acostado.png') }); await sinHorizontal(p); }
+  comprobar(!errores.length, errores.join(' | ')); await p.close();
+
+  // Permiso la primera vez, no encontrada, texto de fuera y escribirla
+  ({ p, errores } = await abrirPagina(b, 360, 780, { lista: lista() }));
+  await p.evaluate(() => { window.LLAMADAS = []; });
+  await abre(p);
+  comprobar((await caja(p)).includes('manda solo el nombre') && !(await de(p, 'sinopsis_buscar')).length, 'no busca sin permiso');
+  await p.click(`${hoja} [data-s="buscar"]`); await p.waitForTimeout(200);
+  comprobar((await caja(p)).includes('No encontré la sinopsis'), 'no encontrada');
+  comprobar(await p.evaluate(() => localStorage.getItem('rex.sinopsis')) === '1', 'permiso anotado');
+  if (capturas) { await p.screenshot({ path: path.join(capturas, 'ficha_sin_sinopsis.png') }); await p.setViewportSize({ width: 800, height: 360 }); await p.waitForTimeout(400); await p.screenshot({ path: path.join(capturas, 'ficha_sin_sinopsis_acostado.png') }); await p.setViewportSize({ width: 360, height: 780 }); }
+  await cerrar(p); await abre(p);
+  comprobar((await de(p, 'sinopsis_buscar')).length === 1, 'no repite la búsqueda al reabrir');
+  await cerrar(p); await abre(p, 'j0');
+  comprobar((await de(p, 'sinopsis_buscar')).length === 2, 'en otra ficha busca sola');
+  await p.evaluate(() => { window.ENCONTRADA = { texto: 'Hola <img src=x onerror="window.PWN=1">', fuente: 'Wikipedia', enlace: 'https://es.wikipedia.org/wiki/X' }; });
+  await p.click(`${hoja} [data-s="buscar"]`); await p.waitForTimeout(300);
+  comprobar((await caja(p)).includes('<img src=x') && !(await p.$(`${hoja} .fcSinopsis img`)) && !(await p.evaluate(() => window.PWN)), 'texto de fuera escapado');
+  comprobar(!(await p.isVisible(`${hoja} .fcMas`)), 'texto corto sin «Leer más»');
+  await p.click(`${hoja} [data-s="enlace"]`); await p.waitForTimeout(100);
+  comprobar((await de(p, 'plugin:opener|open_url'))[0]?.url === 'https://es.wikipedia.org/wiki/X', 'abre la fuente');
+  await p.click(`${hoja} [data-s="escribir"]`); await p.fill(`${hoja} textarea`, 'Mi resumen'); await p.click(`${hoja} [data-s="guardar"]`); await p.waitForTimeout(200);
+  comprobar((await caja(p)).includes('Mi resumen') && (await caja(p)).includes('Escrita por ti'), 'escribirla');
+  comprobar((await de(p, 'sinopsis_guardar'))[0]?.clave === 'j:j0', 'clave RPG');
+  comprobar(!errores.length, errores.join(' | ')); await p.close();
+
+  // Ficha cerrada mientras busca
+  ({ p, errores } = await abrirPagina(b, 360, 780, { lista: lista() }));
+  await p.evaluate(() => { localStorage.setItem('rex.sinopsis', '1'); window.TARDA = 700; window.ENCONTRADA = { texto: 'Tarde', fuente: 'Steam', enlace: '' }; window.LLAMADAS = []; });
+  await abre(p); await cerrar(p); await p.waitForTimeout(900);
+  comprobar(!(await p.$('dialog')) && !errores.length, 'cerrada mientras busca ' + errores.join(' | '));
+  await abre(p);
+  comprobar((await caja(p)).includes('Tarde') && (await de(p, 'sinopsis_buscar')).length === 1, 'al reabrir usa lo buscado');
+  await p.close();
+
+  // PS2
+  ({ p, errores } = await abrirPagina(b, 360, 780, { ps: true }));
+  await p.click('#btnPlay'); await p.waitForTimeout(600); await p.click('[data-tab="ps2"]');
+  await p.evaluate(t => { window.FALSO = { sinopsis_leer: { texto: t, fuente: 'Wikipedia', enlace: 'https://es.wikipedia.org/wiki/X' }, guardadas_lista: [{}, {}], ps1_opciones: [{ id: 'x', nombre: 'X', ayuda: '', explica: '', ahorro: '1', equilibrado: '1', bonito: '1', gusto: '1', valores: [{ v: '1', t: '1' }] }], play_opciones: [{ id: 'x', nombre: 'X', ayuda: '', explica: '', ahorro: '1', equilibrado: '1', bonito: '1', valores: [{ v: '1', t: '1' }] }], play_estado: { juegos: 'Juegos', psp: '', ps2: 'ARMSX2' } }; window.LLAMADAS = []; }, LARGA);
+  await p.click('#psJuegos [data-j="0"]'); await p.waitForTimeout(600);
+  comprobar((await caja(p)).includes('De Wikipedia') && (await de(p, 'sinopsis_leer'))[0]?.clave === 'c:FIFA 14.iso', 'sinopsis de consola');
+  comprobar((await p.$eval(`${hoja} [data-d="Partidas"] dd`, e => e.textContent)) === '2', 'partidas de PS2');
+  await p.click(`${hoja} [data-a="plegar"]`); await p.waitForTimeout(200);
+  comprobar((await caja(p)).includes('cartógrafa') && (await de(p, 'sinopsis_leer')).length === 1 && (await de(p, 'guardadas_lista')).length === 1, 'redibujar no la pide otra vez');
+  await sinHorizontal(p);
+  if (capturas) { await p.$eval(`${hoja} .tarjeta`, e => (e.scrollTop = 0)); await p.screenshot({ path: path.join(capturas, 'ficha_ps2.png') }); await p.setViewportSize({ width: 800, height: 360 }); await p.waitForTimeout(400); await p.screenshot({ path: path.join(capturas, 'ficha_ps2_acostado.png') }); await sinHorizontal(p); }
+  comprobar(!errores.length, errores.join(' | ')); await p.close();
+}
+
 (async () => {
   const b = await chromium.launch();
   for (const [w, h] of [[360, 740], [800, 360]]) for (const [n, jugados] of [[0, 0], [1, 1], [2, 0], [2, 1], [30, 4]]) {
@@ -295,6 +374,7 @@ async function automatico(b) {
   }
   await administrar(b);
   await automatico(b);
+  await fichas(b);
   if (capturas) {
     fs.mkdirSync(capturas, { recursive: true });
     for (const [nombre, w, h, tema] of [['rpg', 360, 780, ''], ['suave', 360, 780, 'suave'], ['acostado', 800, 360, '']]) {
@@ -315,7 +395,7 @@ async function automatico(b) {
     await q.click('#btnPlay'); await q.waitForTimeout(600); await q.click('[data-tab="ps2"]');
     await q.click('#psJuegos [data-j="0"]'); await q.click('dialog[open] .psMas summary');
     await q.$eval('dialog[open] .psEste', e => e.scrollIntoView({ block: 'center' })); await q.waitForTimeout(400);
-    await q.screenshot({ path: path.join(capturas, 'ficha_ps2.png') });
+    await q.screenshot({ path: path.join(capturas, 'ficha_ps2_opciones.png') });
     await q.click('dialog[open] [data-a="borrar"]'); await q.waitForTimeout(500);
     await q.screenshot({ path: path.join(capturas, 'borrar_ps2.png') }); await q.close();
   }

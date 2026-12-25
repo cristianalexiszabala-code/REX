@@ -154,10 +154,14 @@
   // Ahorro = 30 FPS · Equilibrado = 60 FPS (por defecto) · Máximo = lo que dé la pantalla.
   const MODOS = { ahorro: "🔋 Ahorro", equilibrado: "⚖️ Equilibrado", maximo: "🚀 Máximo" };
   const modoDe = id => localStorage.getItem("rex.modo." + id) || (localStorage.getItem("rex.ahorro") || (navigator.deviceMemory && navigator.deviceMemory <= 2) ? "ahorro" : "equilibrado");
-  function opciones(j) {
+  const PARTIDAS = new Map(); // para que al reabrir la ficha no parpadee
+  function opciones(j, antes) {
+    const F = window.REX_FICHA;
+    let bajado = 0; // la hoja ya está cerrada al elegir: se anota mientras se desliza
     const rpg = /^(rpgmaker-|tyrano|kirikiri|alicesoft)/.test(j.motor);
-    hoja(`<h2>${esc(j.nombre)}</h2><small>${esc(MOTOR[j.motor] || j.motor)} · ${mb(j.bytes)}</small>
+    hoja(`${F.cabeza({ img: j.portada, fondo: j.fondo, nombre: j.nombre, datos: [["Motor", MOTOR[j.motor] || j.motor], ["Peso", mb(j.bytes)], ["Partidas", String(PARTIDAS.get(j.id) ?? "")], ["Última vez", F.fecha(j.ultima_vez)], ["Agregado", F.fecha(j.agregado)]] })}
       <button class="b primario ancho" data-a="jugar">▶ Jugar</button>
+      <div class="fcSinopsis"></div>
       ${j.motor === "unity" ? OPCIONES_UNITY : rpg ? '<button class="b ancho" data-a="traducir">🌐 Traducir</button>' : '<p class="ayuda">La traducción en el teléfono es para RPG Maker, TyranoBuilder, Kirikiri y AliceSoft. Si tradujiste el juego en el PC, pásalo ya traducido.</p>'}
       ${j.motor === "unity" ? "" : `<div class="dos"><button class="b" data-a="partidas">🔄 Partidas con el PC</button><button class="b" data-a="llevar">💻 Enviar al PC</button>
         <button class="b" data-a="trucos">⚡ Trucos</button><button class="b" data-a="carpeta">📁 Carpeta y ajustes</button></div>`}
@@ -166,7 +170,7 @@
       <div class="fila">${Object.entries(MODOS).map(([k, n]) => `<button class="b${modoDe(j.id) === k ? " primario" : ""}" data-a="modo-${k}">${n}</button>`).join("")}</div>`}
       ${RGSS(j.motor) ? '<button class="b ancho" data-a="rtp">🧩 Agregar RTP (si el juego lo pide)</button>' : ""}
       <button class="b peligro ancho" data-a="borrar">🗑 Borrar juego · ${mb(j.bytes)}</button>`, async a => {
-      if (a.startsWith("modo-")) { localStorage.setItem("rex.modo." + j.id, a.slice(5)); aviso("Velocidad: " + MODOS[a.slice(5)]); return opciones(j); }
+      if (a.startsWith("modo-")) { localStorage.setItem("rex.modo." + j.id, a.slice(5)); aviso("Velocidad: " + MODOS[a.slice(5)]); return opciones(j, bajado); }
       if (a === "jugar") jugar(j.id);
       if (a === "traducir") abrirTraductor(j);
       if (a === "ayudaunity") ayudaUnity();
@@ -181,6 +185,16 @@
       if (a === "sinfondo") { marcar("fon", j.id); try { await inv("juego_fondo", { id: j.id, datos: null }); cargar(); } catch (e) { aviso(String(e), true); } }
       if (a === "borrar") borrarJuego(j);
     });
+    const d = [...document.querySelectorAll("dialog.hoja")].pop();
+    // Al cambiar la velocidad la ficha se vuelve a armar: sin animación y donde estaba.
+    if (antes !== undefined) { d.style.animation = "none"; d.firstElementChild.scrollTop = bajado = antes; }
+    d.firstElementChild.onscroll = e => (bajado = e.target.scrollTop);
+    F.sinopsis(d.querySelector(".fcSinopsis"), { clave: "j:" + j.id, id: j.id, nombre: j.nombre, consola: "" });
+    if (j.motor !== "unity") inv("juego_partidas", { id: j.id }).then(p => {
+      if (!p?.sabe) return;
+      PARTIDAS.set(j.id, p.cuantas);
+      F.dato(d, "Partidas", String(p.cuantas));
+    }).catch(() => {});
     if (j.motor === "unity") ponerOpcionesUnity(j);
   }
 
