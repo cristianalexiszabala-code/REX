@@ -1,0 +1,42 @@
+# Trucos en vivo contra un PPSSPP de verdad (el de Flathub), con un programa de PSP propio. Firmado: CAZU
+name: Trucos en PSP (prueba)
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/psp.yml", "android/pruebas/psp/**", "android/rex-movil/ps1/src/puertas.rs", "android/rex-movil/ps1/src/vivo.rs", "android/rex-movil/ps1/examples/vivo.rs"]
+  workflow_dispatch: {}
+jobs:
+  psp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --example vivo
+        working-directory: android/rex-movil/ps1
+      - name: Armar el programa de prueba
+        run: |
+          docker run --rm -v "$PWD/android/pruebas/psp:/s" pspdev/pspdev:latest sh -c 'mkdir -p /tmp/b && cd /tmp/b && psp-cmake /s && make && cp EBOOT.PBP /s/'
+          mkdir -p ~/j && cp android/pruebas/psp/EBOOT.PBP ~/j/ && ls -l ~/j
+      - name: Poner PPSSPP
+        run: |
+          sudo apt-get update -q; sudo apt-get install -yq flatpak xvfb imagemagick x11-apps libgl1-mesa-dri > /dev/null
+          sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          sudo flatpak install -y --noninteractive flathub org.ppsspp.PPSSPP > /dev/null
+          flatpak info org.ppsspp.PPSSPP | grep -i version
+      - name: Jugar y poner trucos
+        run: |
+          S=~/.var/app/org.ppsspp.PPSSPP/config/ppsspp/PSP/SYSTEM; mkdir -p $S
+          printf '[General]\nRemoteDebuggerOnStartup = True\nFirstRun = False\n[Graphics]\nGraphicsBackend = 0 (OPENGL)\n' > $S/ppsspp.ini
+          Xvfb :9 -screen 0 960x544x24 & export DISPLAY=:9 LIBGL_ALWAYS_SOFTWARE=1; sleep 2
+          dbus-run-session flatpak run --filesystem=home org.ppsspp.PPSSPP ~/j/EBOOT.PBP > ~/p.log 2>&1 &
+          sleep 25; import -window root ~/1.png || true
+          android/rex-movil/ps1/target/debug/examples/vivo psp && MAL=0 || MAL=1
+          import -window root ~/2.png || true
+          tail -30 ~/p.log
+          exit $MAL
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: psp-capturas, path: "~/*.png" }
+      - name: Descargas de PPSSPP que usa REX
+        if: always()
+        run: for u in 2_0_2/ppsspp_win.zip 2_0_2/ppsspp.apk; do curl -fsSIL "https://www.ppsspp.org/files/$u" | grep -iE '^(HTTP|content-(type|length))'; done
