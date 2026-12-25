@@ -76,13 +76,13 @@ async function punto(x, y) {
 }
 async function tocarXY(x, y) { const [a, b] = await punto(x, y); sh(`input tap ${a} ${b}`); }
 // Centro del primer elemento visible de `sel` que de verdad recibiría el toque (nada encima).
-const centro = sel => ev(`(() => { for (const e of document.querySelectorAll(${JSON.stringify(sel)})) {
-  let r = e.getBoundingClientRect(); if (!r.width || !r.height) continue;
+const centro = sel => ev(`(() => { let tapa = null; for (const e of document.querySelectorAll(${JSON.stringify(sel)})) {
+  let r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === "hidden") continue;
   if (r.top < 0 || r.bottom > innerHeight) { e.scrollIntoView({ block: "center" }); r = e.getBoundingClientRect(); }
   const x = r.x + r.width / 2, y = r.y + r.height / 2, t = document.elementFromPoint(x, y);
   if (t && (t === e || e.contains(t))) return [x, y];
-  return { tapa: t ? t.outerHTML.slice(0, 160) : "fuera de la pantalla" };
-} return null; })()`);
+  tapa = tapa || { tapa: t ? t.outerHTML.slice(0, 160) : "fuera de la pantalla" };
+} return tapa; })()`);
 async function tocar(sel, seg = 30) {
   let ultimo;
   for (const fin = Date.now() + seg * 1000; Date.now() < fin; await dormir(700)) {
@@ -95,7 +95,7 @@ async function tocar(sel, seg = 30) {
     // Avisos de primera vez (tutorial, regalos de fiesta…): se cierran como lo haría el jugador.
     if (c?.tapa) {
       await dormir(600);
-      const x = await ev(`(() => { const b = [...document.querySelectorAll("button")].find(b => /^(✕|×|Cerrar|Saltar|Omitir|Ahora no|Luego|Entendido|Listo)/.test((b.textContent || b.getAttribute("aria-label") || "").trim()) && b.getBoundingClientRect().width);
+      const x = await ev(`(() => { const b = [...document.querySelectorAll("button")].find(b => !b.closest(".local") && getComputedStyle(b).visibility !== "hidden" && /^(✕|×|Cerrar|Saltar|Omitir|Ahora no|Luego|Entendido|Listo)/.test((b.textContent || b.getAttribute("aria-label") || "").trim()) && b.getBoundingClientRect().width);
         if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       if (x) await tocarXY(...x);
     }
@@ -213,7 +213,7 @@ async function salir() {
 async function importar() {
   const hay = () => ev(`window.__TAURI__.core.invoke("juegos_lista").then(l => l.find(j => j.nombre.includes(${JSON.stringify(NOMBRE)}))?.id || "")`);
   let como = "«Agregar juego» y el selector de Android";
-  if (await tocar('[data-ir="telefono"]') && await tocar("#btnImportar")) {
+  if (await tocar('#pestanas [data-ir="telefono"]') && await tocar("#btnImportar")) {
     await dormir(4000);
     const re = new RegExp(NOMBRE);
     if (!tocarAndroid(re)) { if (tocarAndroid(/Show roots|Mostrar ra/)) { await dormir(2000); tocarAndroid(/Downloads|Descargas/); await dormir(3000); } if (!tocarAndroid(re)) como = ""; }
@@ -230,7 +230,7 @@ async function importar() {
   sh(`rm -f /data/data/${P}/files/${zip}`);
   console.log(`[${tag}] importado con ${como}, id ${id}`);
   // Si se importó por invoke, la lista de la pantalla no se enteró.
-  if (como.startsWith("invoke")) { await ev("location.reload()"); await dormir(5000); await tocar('[data-ir="telefono"]'); }
+  if (como.startsWith("invoke")) { await ev("location.reload()"); await dormir(5000); await tocar('#pestanas [data-ir="telefono"]'); }
   return id;
 }
 
