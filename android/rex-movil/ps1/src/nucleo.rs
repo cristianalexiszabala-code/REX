@@ -295,7 +295,7 @@ impl Partida {
     }
     pub fn pintados(&self) -> u64 { con(|e| e.pintado.2).unwrap_or(0) }
     /// El emulador se cerró solo: juego dañado o que no puede abrir.
-    pub fn se_cerro(&self) -> bool { con(|e| e.se_cerro).unwrap_or(false) }
+    pub fn se_cerro(&self) -> bool { con(|e| e.se_cerro).unwrap_or(false) || con_grafica(|g| g.perdida).unwrap_or(false) }
 
     /// (cuadros por segundo, muestras por segundo, ancho/alto en pantalla)
     pub fn av(&self) -> (f64, f64, f32) {
@@ -415,12 +415,36 @@ impl Partida {
         partidas::escribir(&self.ruta_trucos(), &serde_json::to_vec_pretty(&t).map_err(|e| e.to_string())?)?;
         self.trucos = t;
         self.activar();
+        // Play! guarda ya traducido el código del juego: solo lo vuelve a leer al cargar un momento.
+        if self.consola == Consola::Ps2 && !self.activos_otros.is_empty() && self.zona(2).is_some() {
+            if let Ok(mut r) = self.ram() { for c in &self.activos_otros { let _ = vivo::aplicar(self.consola, &mut r, c); } }
+            self.quieto();
+            unsafe {
+                let tam = f!(self.lib, "retro_serialize_size", unsafe extern "C" fn() -> usize)();
+                let mut b = vec![0u8; tam];
+                if tam > 0 && f!(self.lib, "retro_serialize", unsafe extern "C" fn(*mut c_void, usize) -> bool)(b.as_mut_ptr() as _, tam) {
+                    f!(self.lib, "retro_unserialize", unsafe extern "C" fn(*const c_void, usize) -> bool)(b.as_ptr() as _, tam);
+                }
+            }
+        }
         Ok(())
     }
     fn activar(&mut self) {
         let van = self.trucos.iter().filter(|t| t.activo);
+        if self.consola == Consola::Psp {
+            // Los códigos que cambian instrucciones (60 FPS…) solo se notan si PPSSPP sabe que esa parte cambió, así que
+            // los pone él. REX repite además los sencillos en cada cuadro, para que «infinito» no parpadee.
+            let l: Vec<_> = van.clone().filter_map(|t| crate::programa::renglones(self.consola, &t.codigo).ok()).flatten().map(|(a, v)| format!("0x{a:08X}+0x{v:08X}")).collect();
+            unsafe {
+                if let Ok(f) = self.lib.get::<Nada>(b"retro_cheat_reset\0") { f() }
+                if let (false, Ok(f), Ok(c)) = (l.is_empty(), self.lib.get::<unsafe extern "C" fn(c_uint, bool, *const std::ffi::c_char)>(b"retro_cheat_set\0"), CString::new(l.join("+"))) { f(0, true, c.as_ptr()) }
+            }
+        }
         if self.consola == Consola::Ps1 { self.activos = van.filter_map(|t| memoria::leer_codigo(&t.codigo).ok()).collect() }
-        else { self.activos_otros = van.filter_map(|t| vivo::entender(self.consola, &t.codigo).ok()).collect() }
+        else {
+            self.activos_otros = van.filter_map(|t| vivo::entender(self.consola, &t.codigo).ok())
+                .filter(|c| self.consola != Consola::Psp || matches!(c, vivo::Codigo::Fijo(_))).collect()
+        }
     }
 }
 

@@ -37,6 +37,14 @@ fn main() {
     j.ram().unwrap().escribir(&[(d, vec![antes.wrapping_add(1)])]).unwrap();
     let _ = j.cargar_rapida(1);
     println!("memoria {:x}+{:x} · rápida {}", z.0, z.1, if j.ram().unwrap().leer(d, 1).unwrap()[0] == antes { "bien" } else { "MAL" });
+    // TRUCO=código: se enciende con el juego andando y se mira si quedó escrito en ESPERA=dirección:valor (hexadecimal).
+    if let (Ok(c), Ok(e)) = (std::env::var("TRUCO"), std::env::var("ESPERA")) {
+        let (d, v) = e.split_once(':').map(|(d, v)| (u32::from_str_radix(d, 16).unwrap(), u32::from_str_radix(v, 16).unwrap())).unwrap();
+        j.poner_trucos(vec![serde_json::from_value(serde_json::json!({ "nombre": "prueba", "codigo": c.replace("\\n", "\n"), "activo": true })).unwrap()]).unwrap();
+        for _ in 0..60 { j.cuadro(0, [0; 4], 50); }
+        let h = u32::from_le_bytes(j.ram().unwrap().leer(d, 4).unwrap().try_into().unwrap());
+        println!("truco {h:x} · {}", if h == v { "bien" } else { "MAL" });
+    }
     // VUELTAS=20: guardar y volver muchas veces, con el juego andando en medio.
     for v in 0..std::env::var("VUELTAS").ok().and_then(|x| x.parse().ok()).unwrap_or(0u32) {
         let t = std::time::Instant::now();

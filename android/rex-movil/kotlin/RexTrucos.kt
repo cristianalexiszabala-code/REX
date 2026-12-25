@@ -189,6 +189,10 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
     private var hechos: List<JSONObject>? = null
     private var deQuien = ""
     /** Trae la lista de este juego una sola vez. `luego` recibe el error, o null si salió bien. */
+    fun adelantar() { if (hechos == null) { val pide = ficha().toString(); Thread {
+        val j = try { JSONObject(VivoNativo.orden("listas", pide)) } catch (_: Exception) { return@Thread }
+        android.os.Handler(Looper.getMainLooper()).post { if (hechos == null && !j.has("error")) { hechos = trucosDe(j.getJSONArray("lista").toString()); deQuien = j.optString("de") } }
+    }.start() } }
     private fun cargarListas(luego: (String?) -> Unit) {
         if (hechos != null) return luego(null)
         val pide = ficha().toString()
@@ -481,6 +485,7 @@ class RexCapaTrucos : Service(), CasaTrucos {
         consola = datos.optString("consola", "ps2")
         titulo = ""; trucos = null
         if (burbuja == null) ponerBurbuja()
+        entrarSolo(++intento, 0)
         return START_NOT_STICKY
     }
 
@@ -574,11 +579,26 @@ class RexCapaTrucos : Service(), CasaTrucos {
         (trucos ?: RexTrucos(this, this).also { trucos = it }).ver()
     }
 
+    /* Los trucos que quedaron encendidos vuelven solos: REX intenta entrar al juego sin que nadie toque la burbuja. */
+    private var intento = 0
+    private fun pedirEntrar() = JSONObject(VivoNativo.orden("conectar", datos.put("datos", filesDir.parentFile!!.absolutePath + "/vivo").toString()))
+    private fun entrarSolo(cual: Int, n: Int) {
+        if (n == 0) obrero.execute { VivoNativo.orden("soltar", "{}") }
+        val espera = longArrayOf(12, 20, 40, 60, 120, 240).getOrNull(n) ?: return
+        ui.postDelayed({
+            if (cual != intento || burbuja == null || titulo.isNotEmpty() || menu != null) return@postDelayed
+            obrero.execute {
+                val r = pedirEntrar()
+                ui.post { if (cual == intento && titulo.isEmpty()) { if (r.has("error")) entrarSolo(cual, n + 1) else titulo = r.getString("titulo") } }
+            }
+        }, espera * 1000)
+    }
+
     private fun conectar() {
         cuerpo.mas(letra("Entrando al juego…", 16f, fuerte = true))
         if (consola == "psp") cuerpo.mas(letra("La primera vez puede tardar un minuto.", 13f, GRIS))
         obrero.execute {
-            val r = JSONObject(VivoNativo.orden("conectar", datos.put("datos", filesDir.parentFile!!.absolutePath + "/vivo").toString()))
+            val r = pedirEntrar()
             ui.post {
                 if (menu == null) return@post
                 val error = r.optString("error")

@@ -99,7 +99,7 @@ pub fn para_nucleo(c: Consola, calidad: &str, ajustes: &HashMap<String, String>)
         let base = match calidad { "ahorro" => o.ahorro, "bonito" => o.bonito, _ => o.equilibrado };
         let valor = ajustes.get(o.id).and_then(|x| o.valores.iter().find(|y| y.v == x)).map_or(base, |y| y.v);
         (format!("{pre}_{}", o.id), valor.to_string())
-    }).collect()
+    }).chain((c == Consola::Psp).then(|| ("ppsspp_cheats".into(), "enabled".into()))).collect()
 }
 
 #[cfg(test)]

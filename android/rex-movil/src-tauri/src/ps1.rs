@@ -42,6 +42,13 @@ pub fn ps1_opciones(consola: Option<String>) -> Value {
     json!(rex_ps1::vivo::Consola::de(consola.as_deref().unwrap_or("ps1")).map(rex_ps1::opciones::de).unwrap_or_default())
 }
 
+/// Lo último que la persona cambió con ese juego abierto: `{calidad, ajustes}`, o null.
+#[tauri::command]
+pub fn ps1_ajustes(app: AppHandle, consola: Option<String>, id: String) -> Result<Value, String> {
+    let f = carpeta(&app, motor(&consola)?)?.join("ajustes").join(format!("{}.json", rex_ps1::partidas::limpio(&id)));
+    Ok(std::fs::read(f).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null))
+}
+
 /// Baja el motor de libretro: PCSX-ReARMed (1 MB) o PPSSPP (8 MB y 10 MB de letras y ajustes por juego).
 /// Avisa por «ps1-baja» con el porcentaje.
 #[tauri::command]

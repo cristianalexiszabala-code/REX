@@ -16,6 +16,8 @@ pub trait Puerta: Send {
     fn escribir(&mut self, cosas: &[(u32, Vec<u8>)]) -> R<()>;
     /// PS3 guarda los números al revés que las demás.
     fn grande(&self) -> bool { false }
+    /// El juego que hay abierto ahora, con el mismo nombre que al entrar.
+    fn quien(&mut self) -> R<String> { Err(String::new()) }
     /// Al volver a mirar varios sitios, se leen juntos si están a menos de esto.
     fn hueco(&self) -> u32 { 512 }
     /// Ajuste del emulador con el juego abierto: (sección, clave) y, si se cambia, el valor. Devuelve el que queda.
@@ -311,6 +313,8 @@ pub fn leer_codigo(c: Consola, texto: &str) -> R<Vec<(u32, u8, u32)>> {
                 };
                 let (a, v) = (a.ok_or_else(mal)?, v.ok_or_else(mal)?);
                 let k = if tipo == 9 { a >> 28 } else { tipo };
+                // En PSP el tipo 0 escribe 1, 2 o 4 bytes según lo grande que sea el número (así lo hace PPSSPP).
+                let k = if c == Consola::Psp && k == 0 { (v > 0xFF) as u32 + (v > 0xFFFF) as u32 } else { k };
                 if k > 2 { return Err(format!("El renglón «{l}» lleva condiciones: ese código solo lo aplica el propio emulador")) }
                 let a = a & 0x0FFF_FFFF;
                 (if c == Consola::Psp { a.wrapping_add(PSP_BASE) } else { a }, [1, 2, 4][k as usize], v)
@@ -394,6 +398,8 @@ impl Juego {
         }
     }
     /// Se llama varias veces por segundo: es lo que hace «infinito» un valor.
+    /// El emulador puede haber abierto otro juego sin avisar: los códigos de uno dañarían el otro.
+    pub fn es_el_mismo(&mut self) -> R<bool> { Ok(self.puerta.quien()? == self.id) }
     pub fn repetir(&mut self) -> R<()> {
         if !self.activos.is_empty() { self.puerta.escribir(&self.activos)?; }
         let mut bien = self.programas.is_empty();

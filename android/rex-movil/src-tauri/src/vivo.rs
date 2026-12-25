@@ -143,11 +143,15 @@ fn bajar(dir: &Path, url: &str, nombre: &str) -> Result<Option<String>, String> 
 
 /// Lo que hace «infinito» un valor: se vuelve a escribir varias veces por segundo.
 fn repetir() {
-    let mut fallos = 0;
+    let (mut fallos, mut mirado) = (0, std::time::Instant::now());
     loop {
         std::thread::sleep(Duration::from_millis(if fallos == 0 { 100 } else { 1000 }));
         let mut g = juego();
         let Some(j) = g.as_mut() else { fallos = 0; continue };
+        if mirado.elapsed() > Duration::from_secs(3) {
+            mirado = std::time::Instant::now();
+            if let Ok(false) = j.es_el_mismo() { *g = None; continue }
+        }
         match j.repetir() {
             Ok(()) => fallos = 0,
             Err(_) => { fallos += 1; if fallos > 5 { *g = None; fallos = 0 } }
