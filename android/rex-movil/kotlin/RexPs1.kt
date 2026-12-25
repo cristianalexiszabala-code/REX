@@ -244,13 +244,14 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             val lleno = if (rapido) 100 else (en.coerceIn(0, caben.toLong()) * 100 / (caben * META)).toInt().coerceAtMost(100)
             // La imagen va con el reloj, corregido por cuánto sonido queda: Android lo saca a empujones de 20 ms.
             // Tras un tirón se recuperan hasta 4 cuadros sin esperar; si no, el sonido se corta.
-            siguiente = maxOf(siguiente + (medio * (1 + ((en.toDouble() / caben - META) * .1).coerceIn(-.05, .05))).toLong(), System.nanoTime() - (medio * 4).toLong())
+            siguiente = maxOf(siguiente + (medio * (1 + if (callados > 8) 0.0 else ((en.toDouble() / caben - META) * .1).coerceIn(-.05, .05))).toLong(), System.nanoTime() - (medio * 4).toLong())
             Ps1Nativo.hora(if (rapido) 0 else siguiente)
             val t0 = System.nanoTime()
             val s = Ps1Nativo.cuadro((if (n / 3 % 2 == 0) toques else toques and repite.inv()) and 0xFFFF or fisico or cruzMando or (if (rapido) RAPIDO else 0), palos[0], palos[1], palos[2], palos[3], lleno) ?: ShortArray(0)
             val dormido = Ps1Nativo.hora(0)
             if (Build.VERSION.SDK_INT >= 31) pista2?.reportActualWorkDuration(maxOf(1, System.nanoTime() - t0 - dormido))
-            if (rapido) siguiente = System.nanoTime()
+            // Al soltar ⏩ el sonido está vacío: se llena de una vez.
+            if (rapido) siguiente = System.nanoTime() - (medio * 4).toLong()
             else {
                 // Un cuadro repetido no se muestra, pero dura lo mismo.
                 val falta = siguiente - System.nanoTime(); if (falta > 0) java.util.concurrent.locks.LockSupport.parkNanos(minOf(falta, 100_000_000))

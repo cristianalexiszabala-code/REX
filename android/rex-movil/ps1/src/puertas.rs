@@ -259,14 +259,15 @@ pub fn buscar_psp(sabido: u16) -> Option<u16> {
     if let Some(p) = [PUERTO_PSP, sabido].into_iter().find(|p| *p != 0 && saludar(*p, Duration::from_secs(6)).is_ok()) { return Some(p) }
     // Sin puerto fijo, el sistema le da uno de este tramo. Android tarda en cada intento (pasa por netd), así que
     // van varias partes a la vez, y un puerto de otra app que no contesta no frena a los demás.
+    // Con el celular cargado, alguno no alcanza a contestar: si no sale, una segunda vuelta.
     const PARTES: u32 = 16;
-    std::thread::scope(|t| {
+    (0..2).find_map(|_| std::thread::scope(|t| {
         let partes: Vec<_> = (0..PARTES).map(|k| t.spawn(move || {
             (32768 + k..61000).step_by(PARTES as usize).map(|p| p as u16)
                 .find(|p| saludar(*p, Duration::from_millis(1500)).is_ok())
         })).collect();
         partes.into_iter().filter_map(|h| h.join().ok().flatten()).next()
-    })
+    }))
 }
 
 #[cfg(test)]
