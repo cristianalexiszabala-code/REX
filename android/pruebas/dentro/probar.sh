@@ -40,6 +40,16 @@ tocar "Rendimiento"; tocar "Buscar lo mejor"; sleep 4; foto 10_buscando; sleep 4
 adb shell ls -lR $D/rapidas $D/nucleo | head -60
 [ $C != psp ] || grep -q a /tmp/c/ini.txt || echo "::warning::El núcleo no leyó ppsspp.ini"
 adb shell ls $D/rapidas/prueba | grep -q 0.estado || { echo "::error::No guardó al salir"; MAL=1; }
+# «Abrir con REX»: un .zip de las descargas, como lo entrega el navegador.
+if [ $C = psp ]; then
+  (cd "$(dirname "$2")" && rm -f /tmp/JuegoDePrueba.zip && python3 -m zipfile -c /tmp/JuegoDePrueba.zip "$(basename "$2")")
+  adb push /tmp/JuegoDePrueba.zip /sdcard/Download/
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/JuegoDePrueba.zip > /dev/null; sleep 5
+  I=$(adb shell "content query --uri content://media/external/file --projection _id:_display_name" | grep JuegoDePrueba | grep -oP '_id=\K[0-9]+' | head -1)
+  adb shell am force-stop $P
+  adb shell "am start -W -a android.intent.action.VIEW -t application/zip -d content://media/external/file/$I --grant-read-uri-permission -p $P"; sleep 20; foto 12_abrir_con
+  if ver | grep -q "JuegoDePrueba"; then tocar "Abrirlo"; sleep 15; foto 13_abierto; else echo "::error::«Abrir con REX» no mostró la hoja"; MAL=1; fi
+fi
 adb logcat -d -s rex DEBUG AndroidRuntime:E libc:F rex-ps1 | tail -90; adb logcat -d -b crash | tail -60
 adb logcat -d | grep -E "FATAL EXCEPTION|Fatal signal" && MAL=1
 exit ${MAL:-0}
