@@ -139,5 +139,38 @@ Personaje|Character|Personagem|Personnage|Figur|Personaggio|キャラクター|�
 Igual que en el PC|Same as on the PC|Igual ao PC|Comme sur le PC|Wie am PC|Come sul PC|PC と同じにする|PC와 똑같이|与电脑相同
 Copia el idioma, el color, el fondo y la mascota de tu PC al conectarse.|Copies the language, color, background and pet from your PC when it connects.|Copia o idioma, a cor, o fundo e o mascote do seu PC ao conectar.|Copie la langue, la couleur, le fond et la mascotte de votre PC à la connexion.|Übernimmt beim Verbinden Sprache, Farbe, Hintergrund und Maskottchen vom PC.|Copia lingua, colore, sfondo e mascotte dal PC quando si connette.|接続時に PC の言語、色、背景、マスコットをコピーします。|연결할 때 PC의 언어, 색, 배경, 마스코트를 복사합니다.|连接时复制电脑的语言、颜色、背景和宠物。
 Listo: el teléfono se ve como tu PC|Done: the phone now looks like your PC|Pronto: o celular ficou como o seu PC|C'est fait : le téléphone ressemble à votre PC|Fertig: Das Handy sieht jetzt aus wie dein PC|Fatto: il telefono ora è come il tuo PC|完了：スマホが PC と同じ見た目になりました|완료: 휴대폰이 PC와 같아졌습니다|完成：手机已与电脑一致
-Se copiará cuando te conectes al PC|It will copy when you connect to the PC|Será copiado quando você conectar ao PC|La copie se fera à la connexion au PC|Wird beim Verbinden mit dem PC übernommen|Verrà copiato quando ti connetti al PC|PC に接続したときにコピーします|PC에 연결하면 복사됩니다|连接电脑后将会复制`.split("\n").forEach(r => { const c = r.split("|"); L.forEach((l, i) => { D[l][c[0].trim()] = c[i + 1]; }); });
+Se copiará cuando te conectes al PC|It will copy when you connect to the PC|Será copiado quando você conectar ao PC|La copie se fera à la connexion au PC|Wird beim Verbinden mit dem PC übernommen|Verrà copiato quando ti connetti al PC|PC に接続したときにコピーします|PC에 연결하면 복사됩니다|连接电脑后将会复制
+Tu celular|Your phone|Seu celular|Votre téléphone|Dein Handy|Il tuo telefono|あなたのスマホ|내 휴대폰|你的手机
+Ver detalles|See details|Ver detalhes|Voir les détails|Details ansehen|Vedi dettagli|詳細を見る|자세히 보기|查看详情
+Básico|Basic|Básico|Basique|Einfach|Base|ベーシック|기본형|基础
+De entrada|Entry level|De entrada|Entrée de gamme|Einsteiger|Entry level|エントリー|보급형|入门
+Gama media|Mid-range|Intermediário|Milieu de gamme|Mittelklasse|Fascia media|ミドルレンジ|중급형|中端
+Gama alta|High-end|Avançado|Haut de gamme|Oberklasse|Fascia alta|ハイエンド|고급형|高端
+Tope de gama|Flagship|Topo de linha|Très haut de gamme|Spitzenklasse|Top di gamma|フラッグシップ|플래그십|旗舰
+Procesador|Processor|Processador|Processeur|Prozessor|Processore|プロセッサ|프로세서|处理器
+Gráfica|Graphics|Gráficos|Graphismes|Grafik|Grafica|グラフィック|그래픽|显卡
+Es lo que más lo frena|This holds it back the most|É o que mais o limita|C'est ce qui le freine le plus|Das bremst am meisten|È ciò che lo frena di più|いちばんの足かせです|가장 큰 걸림돌이에요|这是最大的短板
+No reconocí tu gráfica: el puntaje es aproximado.|I didn't recognize your graphics chip: the score is approximate.|Não reconheci seus gráficos: a pontuação é aproximada.|Puce graphique non reconnue : le score est approximatif.|Grafikchip nicht erkannt: Die Wertung ist ungefähr.|Grafica non riconosciuta: il punteggio è approssimativo.|グラフィックを認識できないため、スコアは目安です。|그래픽을 인식하지 못해 점수는 대략적이에요.|未能识别显卡：分数为估计值。
+Qué consolas aguanta|Which consoles it can handle|Quais consoles ele aguenta|Consoles qu'il peut faire tourner|Welche Konsolen es schafft|Quali console regge|対応できるゲーム機|구동 가능한 콘솔|可运行的主机
+RPG Maker, novelas y juegos 2D|RPG Maker, visual novels and 2D games|RPG Maker, visual novels e jogos 2D|RPG Maker, visual novels et jeux 2D|RPG Maker, Visual Novels und 2D-Spiele|RPG Maker, visual novel e giochi 2D|RPG Maker・ノベル・2D ゲーム|RPG Maker, 비주얼 노벨, 2D 게임|RPG Maker、视觉小说和 2D 游戏
+No aguanta|Can't run it|Não aguenta|Ne tourne pas|Schafft es nicht|Non regge|非対応|구동 불가|无法运行
+Algunos juegos|Some games|Alguns jogos|Quelques jeux|Einige Spiele|Alcuni giochi|一部のゲーム|일부 게임|部分游戏
+La mayoría|Most games|A maioria|La plupart|Die meisten|La maggior parte|ほとんど|대부분|大多数
+De sobra|With room to spare|De sobra|Largement|Locker|Alla grande|余裕あり|여유 있음|绰绰有余
+Le falta procesador|Needs a faster processor|Falta processador|Processeur insuffisant|Prozessor zu schwach|Manca processore|プロセッサ性能が不足|프로세서가 부족해요|处理器不足
+Le falta gráfica|Needs better graphics|Faltam gráficos|Graphismes insuffisants|Grafik zu schwach|Manca grafica|グラフィック性能が不足|그래픽이 부족해요|显卡不足
+Le falta RAM|Needs more RAM|Falta RAM|Pas assez de RAM|Zu wenig RAM|Manca RAM|RAM が不足|RAM이 부족해요|内存不足
+Necesita un equipo de 64 bits|Needs a 64-bit device|Precisa de um aparelho de 64 bits|Nécessite un appareil 64 bits|Braucht ein 64-Bit-Gerät|Serve un dispositivo a 64 bit|64 ビット端末が必要|64비트 기기가 필요해요|需要 64 位设备
+Lo pesado también lo puedes jugar desde tu PC.|You can also play the heavy stuff from your PC.|Os jogos pesados você também pode jogar pelo PC.|Les jeux lourds se jouent aussi depuis votre PC.|Anspruchsvolles kannst du auch vom PC aus spielen.|I giochi pesanti puoi giocarli anche dal PC.|重いゲームは PC からも遊べます。|무거운 게임은 PC로도 즐길 수 있어요.|大型游戏也可以通过电脑来玩。
+Es un cálculo aproximado: cuenta el juego y cuánto se calienta el celular. REX no trae juegos ni BIOS de consolas.|This is an estimate: the game and how hot the phone gets also matter. REX doesn't include games or console BIOS files.|É uma estimativa: o jogo e o aquecimento do celular também contam. O REX não traz jogos nem BIOS de consoles.|C'est une estimation : le jeu et la chauffe du téléphone comptent aussi. REX ne fournit ni jeux ni BIOS de consoles.|Nur eine Schätzung: Spiel und Erwärmung zählen auch. REX enthält keine Spiele und keine Konsolen-BIOS.|È una stima: contano anche il gioco e il surriscaldamento. REX non include giochi né BIOS di console.|これは目安です。ゲームや端末の発熱にも左右されます。REX にはゲームや BIOS は含まれません。|대략적인 계산이에요. 게임과 발열에 따라 달라요. REX에는 게임이나 콘솔 BIOS가 없어요.|此为估算：还取决于游戏和手机发热情况。REX 不附带游戏或主机 BIOS。
+Volver a medir|Measure again|Medir de novo|Mesurer à nouveau|Neu messen|Misura di nuovo|再測定|다시 측정|重新检测
+FIFA 96 a FIFA 2005|FIFA 96 to FIFA 2005|FIFA 96 a FIFA 2005|de FIFA 96 à FIFA 2005|FIFA 96 bis FIFA 2005|da FIFA 96 a FIFA 2005|FIFA 96～FIFA 2005|FIFA 96~FIFA 2005|FIFA 96 至 FIFA 2005
+FIFA 64, 98 y 99|FIFA 64, 98 and 99|FIFA 64, 98 e 99|FIFA 64, 98 et 99|FIFA 64, 98 und 99|FIFA 64, 98 e 99|FIFA 64・98・99|FIFA 64, 98, 99|FIFA 64、98、99
+hasta FIFA 14|up to FIFA 14|até FIFA 14|jusqu'à FIFA 14|bis FIFA 14|fino a FIFA 14|FIFA 14 まで|FIFA 14까지|最高 FIFA 14
+FIFA 12 a FIFA 15|FIFA 12 to FIFA 15|FIFA 12 a FIFA 15|de FIFA 12 à FIFA 15|FIFA 12 bis FIFA 15|da FIFA 12 a FIFA 15|FIFA 12～FIFA 15|FIFA 12~FIFA 15|FIFA 12 至 FIFA 15
+FIFA 2001 a FIFA 14|FIFA 2001 to FIFA 14|FIFA 2001 a FIFA 14|de FIFA 2001 à FIFA 14|FIFA 2001 bis FIFA 14|da FIFA 2001 a FIFA 14|FIFA 2001～FIFA 14|FIFA 2001~FIFA 14|FIFA 2001 至 FIFA 14
+FIFA 2002 a FIFA 15|FIFA 2002 to FIFA 15|FIFA 2002 a FIFA 15|de FIFA 2002 à FIFA 15|FIFA 2002 bis FIFA 15|da FIFA 2002 a FIFA 15|FIFA 2002～FIFA 15|FIFA 2002~FIFA 15|FIFA 2002 至 FIFA 15
+FIFA Football a FIFA 15|FIFA Football to FIFA 15|FIFA Football a FIFA 15|de FIFA Football à FIFA 15|FIFA Football bis FIFA 15|da FIFA Football a FIFA 15|FIFA Football～FIFA 15|FIFA Football~FIFA 15|FIFA Football 至 FIFA 15
+FIFA 08 a FIFA 19|FIFA 08 to FIFA 19|FIFA 08 a FIFA 19|de FIFA 08 à FIFA 19|FIFA 08 bis FIFA 19|da FIFA 08 a FIFA 19|FIFA 08～FIFA 19|FIFA 08~FIFA 19|FIFA 08 至 FIFA 19
+GameCube y Wii|GameCube and Wii|GameCube e Wii|GameCube et Wii|GameCube und Wii|GameCube e Wii|GameCube と Wii|GameCube와 Wii|GameCube 和 Wii`.split("\n").forEach(r => { const c = r.split("|"); L.forEach((l, i) => { D[l][c[0].trim()] = c[i + 1]; }); });
 })();

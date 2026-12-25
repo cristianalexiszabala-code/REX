@@ -66,15 +66,19 @@ pub struct Telefono {
     arm64: bool,
 }
 
-/// Datos para decir si el teléfono aguanta juegos de Windows (la GPU la mira la página con WebGL).
-#[tauri::command]
-pub fn unity_telefono() -> Telefono {
-    let ram_mb = std::fs::read_to_string("/proc/meminfo")
+/// RAM que ve Android, en MB (0 = no se pudo leer).
+pub fn ram_mb() -> u64 {
+    std::fs::read_to_string("/proc/meminfo")
         .ok()
         .and_then(|t| t.lines().find_map(|l| l.strip_prefix("MemTotal:")?.split_whitespace().next()?.parse::<u64>().ok()))
         .unwrap_or(0)
-        / 1024;
-    Telefono { ram_mb, arm64: std::env::consts::ARCH == "aarch64" }
+        / 1024
+}
+
+/// Datos para decir si el teléfono aguanta juegos de Windows (la GPU la mira la página con WebGL).
+#[tauri::command]
+pub fn unity_telefono() -> Telefono {
+    Telefono { ram_mb: ram_mb(), arm64: std::env::consts::ARCH == "aarch64" }
 }
 
 #[cfg(test)]
