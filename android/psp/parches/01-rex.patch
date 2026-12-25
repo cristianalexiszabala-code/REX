@@ -1,0 +1,110 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: CAZU <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 19:21:29 +0000
+Subject: [PATCH] =?UTF-8?q?REX:=20guarda=20pronto=20lo=20que=20prepar?=
+ =?UTF-8?q?=C3=B3=20la=20gr=C3=A1fica;=20partidas=20sin=20cifrar;=20nombre?=
+ =?UTF-8?q?=20propio?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ Core/Config.cpp           | 2 +-
+ GPU/GLES/GPU_GLES.cpp     | 7 +++++--
+ GPU/GLES/GPU_GLES.h       | 1 +
+ GPU/Vulkan/GPU_Vulkan.cpp | 9 +++++++++
+ GPU/Vulkan/GPU_Vulkan.h   | 1 +
+ libretro/libretro.cpp     | 2 +-
+ 6 files changed, 18 insertions(+), 4 deletions(-)
+
+diff --git a/Core/Config.cpp b/Core/Config.cpp
+index 9e3163b..ff76544 100644
+--- a/Core/Config.cpp
++++ b/Core/Config.cpp
+@@ -1565,7 +1565,7 @@ static constexpr ConfigSetting systemParamSettings[] = {
+ 	ConfigSetting("BypassOSKWithKeyboard", SETTING(g_Config, bBypassOSKWithKeyboard), false, CfgFlag::PER_GAME)
+ 		.Label(I18NCat::SYSTEM, "Use system native keyboard"),
+ 	ConfigSetting("WlanPowerSave", SETTING(g_Config, bWlanPowerSave), (bool) PSP_SYSTEMPARAM_WLAN_POWERSAVE_OFF, CfgFlag::PER_GAME),
+-	ConfigSetting("EncryptSave", SETTING(g_Config, bEncryptSave), true, CfgFlag::PER_GAME | CfgFlag::REPORT),
++	ConfigSetting("EncryptSave", SETTING(g_Config, bEncryptSave), false, CfgFlag::PER_GAME | CfgFlag::REPORT),
+ 	ConfigSetting("VshUmdAutoboot", SETTING(g_Config, bVshUmdAutoboot), false, CfgFlag::DEFAULT),
+ 	ConfigSetting("XmbDiscImageSource", SETTING(g_Config, iXmbDiscImageSource), (int)XmbDiscImageSource::CURRENT_FOLDER, CfgFlag::DEFAULT),
+ 	ConfigSetting("XmbThemeType", SETTING(g_Config, iXmbThemeType), 0, CfgFlag::DEFAULT),
+diff --git a/GPU/GLES/GPU_GLES.cpp b/GPU/GLES/GPU_GLES.cpp
+index e8a91df..f8f28f7 100644
+--- a/GPU/GLES/GPU_GLES.cpp
++++ b/GPU/GLES/GPU_GLES.cpp
+@@ -216,8 +216,11 @@ void GPU_GLES::BeginHostFrame(const DisplayLayoutConfig &config) {
+ 
+ 	// Save the cache from time to time. TODO: How often? We save on exit, so shouldn't need to do this all that often.
+ 
+-	constexpr int saveShaderCacheFrameInterval = 32767;  // power of 2 - 1. About every 10 minutes at 60fps.
+-	if (shaderCachePath_.Valid() && !(gpuStats.totals.numFlips & saveShaderCacheFrameInterval) && coreState == CORE_RUNNING_CPU) {
++	// REX: Android often kills the game's process without a shutdown, so save soon after new programs show up.
++	constexpr int saveShaderCacheFrameInterval = 1023;  // power of 2 - 1. About every 17 seconds at 60fps.
++	const int numPrograms = shaderManagerGL_->GetNumPrograms();
++	if (shaderCachePath_.Valid() && !(gpuStats.totals.numFlips & saveShaderCacheFrameInterval) && coreState == CORE_RUNNING_CPU && numPrograms != savedPrograms_) {
++		savedPrograms_ = numPrograms;
+ 		shaderManagerGL_->SaveCache(shaderCachePath_, &drawEngine_);
+ 	}
+ 
+diff --git a/GPU/GLES/GPU_GLES.h b/GPU/GLES/GPU_GLES.h
+index d013b01..a7fc6c4 100644
+--- a/GPU/GLES/GPU_GLES.h
++++ b/GPU/GLES/GPU_GLES.h
+@@ -60,4 +60,5 @@ class GPU_GLES : public GPUCommonHW {
+ 	ShaderManagerGLES *shaderManagerGL_;
+ 
+ 	Path shaderCachePath_;
++	int savedPrograms_ = 0;
+ };
+diff --git a/GPU/Vulkan/GPU_Vulkan.cpp b/GPU/Vulkan/GPU_Vulkan.cpp
+index b984ebd..35f7136 100644
+--- a/GPU/Vulkan/GPU_Vulkan.cpp
++++ b/GPU/Vulkan/GPU_Vulkan.cpp
+@@ -29,6 +29,7 @@
+ #include "Common/VR/PPSSPPVR.h"
+ 
+ #include "Core/Config.h"
++#include "Core/Core.h"
+ #include "Core/Reporting.h"
+ #include "Core/System.h"
+ #include "Core/ELF/ParamSFO.h"
+@@ -259,6 +260,14 @@ void GPU_Vulkan::BeginHostFrame(const DisplayLayoutConfig &config) {
+ 	drawEngine_.BeginFrame();
+ 	textureCache_->StartFrame();
+ 
++	// REX: Android often kills the game's process without a shutdown, so save soon after new pipelines show up.
++	// Not while the background load runs: the file being read is the one we'd replace.
++	const int numPipelines = pipelineManager_->GetNumPipelines();
++	if (shaderCachePath_.Valid() && !(gpuStats.totals.numFlips & 1023) && coreState == CORE_RUNNING_CPU && numPipelines != savedPipelines_ && !IsLoadingShaderCache()) {
++		savedPipelines_ = numPipelines;
++		SaveCache(shaderCachePath_);
++	}
++
+ 	VulkanContext *vulkan = (VulkanContext *)draw_->GetNativeObject(Draw::NativeObject::CONTEXT);
+ 	int curFrame = vulkan->GetCurFrame();
+ 
+diff --git a/GPU/Vulkan/GPU_Vulkan.h b/GPU/Vulkan/GPU_Vulkan.h
+index d8a8cbe..d7d3a5a 100644
+--- a/GPU/Vulkan/GPU_Vulkan.h
++++ b/GPU/Vulkan/GPU_Vulkan.h
+@@ -83,4 +83,5 @@ class GPU_Vulkan : public GPUCommonHW {
+ 	PipelineManagerVulkan *pipelineManager_;
+ 
+ 	Path shaderCachePath_;
++	int savedPipelines_ = 0;
+ };
+diff --git a/libretro/libretro.cpp b/libretro/libretro.cpp
+index 0e16d46..7ce24d7 100644
+--- a/libretro/libretro.cpp
++++ b/libretro/libretro.cpp
+@@ -1390,7 +1390,7 @@ void retro_set_controller_port_device(unsigned port, unsigned device)
+ void retro_get_system_info(struct retro_system_info *info)
+ {
+    *info = {};
+-   info->library_name     = "PPSSPP";
++   info->library_name     = "PSP de REX (PPSSPP)";
+    info->library_version  = PPSSPP_GIT_VERSION;
+    info->need_fullpath    = true;
+    info->valid_extensions = "elf|iso|cso|prx|pbp|chd";

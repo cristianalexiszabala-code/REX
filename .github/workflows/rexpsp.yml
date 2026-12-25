@@ -1,0 +1,47 @@
+# El motor «PSP de REX» para el celular (PPSSPP fijo + nuestros cambios). En las ramas queda como artefacto para
+# probar; con una etiqueta v* se sube a la Release, de donde lo baja la app. Firmado: CAZU
+name: PSP de REX
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["android/psp/**", ".github/workflows/rexpsp.yml"]
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  motor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { abi: [arm64-v8a, x86_64] }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+      - name: Compilar
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.2.12479018" > /dev/null
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          android/psp/armar.sh "$RUNNER_TEMP/psp" "${{ matrix.abi }}" "$PWD/rexpsp-${{ matrix.abi }}.zip"
+      - uses: actions/upload-artifact@v4
+        with: { name: "rexpsp-${{ matrix.abi }}", path: "rexpsp-${{ matrix.abi }}.zip" }
+      - name: Subirlo a la Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "REX $GITHUB_REF_NAME" --notes "REX $GITHUB_REF_NAME" || true
+          gh release upload "$GITHUB_REF_NAME" "rexpsp-${{ matrix.abi }}.zip#PSP de REX (lo baja REX en el teléfono)" --clobber
+  # Cuánto rinde en un procesador ARM de verdad, contra el que se usa hoy. Sin gráfica: solo sirve para comparar entre ellos.
+  medir:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build clang libgl-dev libopengl-dev libglx-dev libegl-dev libegl1 libgl1-mesa-dri mesa-vulkan-drivers
+      - run: CC=clang CXX=clang++ android/psp/armar.sh "$RUNNER_TEMP/psp" linux /tmp/rex.so
+      - run: |
+          mkdir -p /tmp/j /tmp/rex_ps1_datos/bios; cp android/psp/banco/banco.pbp /tmp/j/
+          curl -fsSL -o /tmp/s.zip https://buildbot.libretro.com/assets/system/PPSSPP.zip && unzip -q /tmp/s.zip -d /tmp/rex_ps1_datos/bios
+          cd android/rex-movil/ps1 && cargo build --release --example correr
+      - run: android/psp/medir.sh /tmp/rex.so
