@@ -5,9 +5,18 @@ textos() { ver | grep -oP '(text|content-desc)="\K[^"]+' | sort -u | head -40; }
 centro() { tr -c '0-9\n' ' ' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}'; }
 web() { python3 android/pruebas/unity/web.py "$@"; }
 donde() { local r; r=$(web "$1"); [ -n "$r" ] && { echo "$r"; return; }; ver | grep -oP "text=\"[^\"]*$1[^\"]*\"[^>]*bounds=\"\K[^\"]+" | head -1 | centro; }
-tocar() { local xy k; for k in 1 2 3 4; do xy=$(donde "$1"); [ -n "$xy" ] && break; sleep 3; done
+tocar() { local xy k; for k in 1 2 3 4; do sin_avisos; xy=$(donde "$1"); [ -n "$xy" ] && break; sleep 3; done
   [ -n "$xy" ] || { echo "::error::No encuentro «$1»"; web; textos; MAL=1; return 1; }; sleep 1; adb shell input tap $xy; sleep 3; }
-esperar() { local k; for k in $(seq 1 ${2:-5}); do [ -n "$(donde "$1")" ] && return 0; sleep 4; done; echo "::error::No salió «$1»"; web; textos; return 1; }
+esperar() { local k; for k in $(seq 1 ${2:-5}); do sin_avisos; [ -n "$(donde "$1")" ] && return 0; sleep 4; done; echo "::error::No salió «$1»"; web; textos; return 1; }
+# «Pixel Launcher isn't responding» y parecidos tapan REX y se comen el toque: se responde «Wait».
+sin_avisos() { local xy; adb shell dumpsys window windows | grep -q "Application Not Responding" || return 0
+  xy=$(ver | grep -oP 'text="Wait"[^>]*bounds="\K[^"]+' | centro); [ -n "$xy" ] && { echo "Aviso del emulador cerrado"; adb shell input tap $xy; sleep 2; }; }
+# Recién arrancado, el emulador reinicia los servicios de Google y Android cierra las apps que los usan: se espera a que lleven 30 s seguidos vivos.
+calmar() { local a= b n=0 k; for k in $(seq 1 40); do b=$(adb shell pidof com.google.android.gms.persistent); [ -n "$b" ] && [ "$b" = "$a" ] && n=$((n+1)) || n=0; a=$b; [ $n -ge 6 ] && break; sleep 5; done; echo "Servicios de Google quietos: $n"; }
+muertes() { adb logcat -d -b main,system,crash,events | grep -E "Killing [0-9]+:$P/|ANR in $P|am_proc_died.*$P[],]|am_kill.*$P[],]|>>> $P <<<"; }
+murio_por_google() { muertes; muertes | grep -q "in dying proc com.google"; }
+# REX no se atascó ni se cerró por su cuenta en todo el recorrido.
+sano() { muertes; if muertes | grep -qE "ANR in $P|>>> $P <<<" || { muertes | grep "Killing" | grep -qv "in dying proc com.google"; }; then echo "::error::REX se atascó o se cerró"; return 1; fi; }
 # El emulador no tiene gráfica de verdad y GameNative se cierra al preguntarle el nombre: se le deja escrito el de un Snapdragon 680.
 fingir_grafica() {
   local D=/data/data/$G/files U; U=$(adb shell stat -c %u /data/data/$G | tr -d '\r')
