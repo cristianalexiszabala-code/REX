@@ -77,6 +77,62 @@ interface CasaTrucos {
     fun cerrarMenu()
     fun verTrucos()
     fun enTrucos(): Boolean
+    /** Lo que hace falta para buscar la lista de este juego: consola, carpeta y, en PS1, serie. */
+    fun ficha(): JSONObject
+}
+
+/** Lo que Android deja saber del celular sin permisos especiales. null = no se puede leer en este celular; nunca se inventa. */
+class Celular(private val ctx: Context) {
+    private fun num(ruta: String): Long? = try { java.io.File(ruta).readText().trim().split(Regex("\\D+")).first { it.isNotEmpty() }.toLong() } catch (_: Exception) { null }
+    private fun bateria() = ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    fun temperatura(): Double? = bateria()?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0)?.takeIf { it > 0 }?.let { it / 10.0 }
+    fun carga(): String? = bateria()?.let {
+        val n = it.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) * 100 / it.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+        if (n < 0) null else "$n %" + if (it.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0) ", cargando" else "" }
+    /** 0 normal … 6 se va a apagar. */
+    fun calor(): Int? = if (Build.VERSION.SDK_INT >= 29) (ctx.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).currentThermalStatus else null
+    /** Velocidad del núcleo que más corre y la más alta del celular, en GHz. */
+    fun cpu(): Pair<Double, Double>? {
+        val n = (0 until Runtime.getRuntime().availableProcessors()).map { "/sys/devices/system/cpu/cpu$it/cpufreq" }
+        val hoy = n.mapNotNull { num("$it/scaling_cur_freq") }.maxOrNull() ?: return null
+        val tope = n.mapNotNull { num("$it/cpuinfo_max_freq") }.maxOrNull() ?: return null
+        return hoy / 1e6 to tope / 1e6
+    }
+    /** Porcentaje de uso. Casi todos los Android nuevos lo esconden. */
+    fun gpu(): Long? = (num("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage") ?: num("/sys/class/misc/mali0/device/utilization") ?: num("/sys/kernel/gpu/gpu_busy"))?.takeIf { it in 0..100 }
+    /** RAM libre y total, en GB. */
+    fun ram(): Pair<Double, Double> { val m = android.app.ActivityManager.MemoryInfo(); (ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(m); return m.availMem / 1073741824.0 to m.totalMem / 1073741824.0 }
+}
+internal fun Double.uno() = String.format(java.util.Locale("es"), "%.1f", this)
+
+/** El contador pequeño encima del juego. `fps` se llama fuera del hilo de la pantalla. */
+@SuppressLint("ViewConstructor")
+class Contador(ctx: Context, private val fps: () -> String?) : TextView(ctx) {
+    private val cel = Celular(ctx)
+    private val hilo = Executors.newSingleThreadScheduledExecutor()
+    init {
+        textSize = 12f; setTextColor(LETRA); setPadding(ctx.dp(8), ctx.dp(3), ctx.dp(8), ctx.dp(3)); background = ctx.caja(0x99120A1C.toInt(), 8); isClickable = false
+        hilo.scheduleWithFixedDelay({ try { val t = linea(); post { text = t } } catch (_: Exception) {} }, 0, 1, java.util.concurrent.TimeUnit.SECONDS)
+    }
+    private fun linea() = listOfNotNull(fps()?.let { "$it FPS" }, cel.temperatura()?.let { "🌡 ${it.uno()} °C" }, cel.cpu()?.let { "CPU ${it.first.uno()} GHz" }, cel.gpu()?.let { "GPU $it %" }, "RAM libre ${cel.ram().first.uno()} GB").joinToString("  ·  ")
+    fun parar() { hilo.shutdownNow() }
+}
+
+/** La hoja «📊 Mi celular», igual en PS1 y en la burbuja. */
+internal fun Context.verCelular(cuerpo: LinearLayout, fps: String?, contador: Boolean, poner: (Boolean) -> Unit) {
+    val c = Celular(this); val nada = "no disponible en este celular"
+    cuerpo.mas(letra("Mi celular ahora", 20f, fuerte = true))
+    cuerpo.mas(interruptor("Contador pequeño encima del juego", contador) { poner(it) })
+    fun dato(n: String, v: String?, explica: String) = cuerpo.mas(tarjeta {
+        mas(LinearLayout(this@verCelular).apply { gravity = Gravity.CENTER_VERTICAL; mas(letra(n, 15f, fuerte = true), 1f); mas(letra(v ?: nada, 15f, if (v == null) GRIS else LETRA)) })
+        mas(letra(explica, 13f, GRIS)) })
+    dato("🎞 FPS", fps, "Imágenes por segundo del juego. Muchos juegos están hechos para 30 y así van bien.")
+    dato("🌡 Temperatura", c.temperatura()?.let { "${it.uno()} °C" }, "La de la batería. Desde unos 42 °C el celular suele bajar la velocidad solo.")
+    dato("🔥 Freno por calor", c.calor()?.let { listOf("ninguno", "leve", "medio", "fuerte", "crítico", "emergencia", "se va a apagar").getOrNull(it) }, "Si no dice «ninguno», Android ya está frenando el celular: baja la calidad o déjalo enfriar.")
+    dato("🧠 CPU", c.cpu()?.let { "${it.first.uno()} de ${it.second.uno()} GHz" }, "A qué velocidad va el procesador ahora.")
+    dato("🖼 GPU", c.gpu()?.let { "$it %" }, "Cuánto trabaja la gráfica. Muchos celulares no dejan verlo.")
+    c.ram().let { (libre, total) -> dato("💾 RAM", "${libre.uno()} libres de ${total.uno()} GB", "Si queda poca, cierra las otras apps antes de jugar.") }
+    dato("🔋 Batería", c.carga(), "Jugar cargando calienta más el celular.")
 }
 
 class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTrucos by casa {
@@ -108,6 +164,7 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
         cuerpo.mas(letra("¿Qué quieres cambiar?", 15f, GRIS))
         for (par in recetas.chunked(2)) cuerpo.mas(fila(*par.map { x -> boton("${x.icono} ${x.nombre}") { receta = x; antesDeTocar(); verBusqueda(null) } }.toTypedArray()))
         cuerpo.mas(fila(boton("👤 Cambiar un jugador o personaje") { antesDeTocar(); verFicha() }, boton("⌨ Escribir un código") { editarCodigo(null) }))
+        cuerpo.mas(boton("📚 Trucos ya hechos para este juego", true) { verListas("") })
         cuerpo.mas(letra("Mis trucos de este juego", 15f, fuerte = true))
         orden("trucos") { r ->
             val l = trucosDe(r)
@@ -121,6 +178,77 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
             orden("hay_antes") { q -> if (JSONObject(q).getBoolean("si")) cuerpo.mas(boton("↶ Volver a como estaba antes de los trucos") { orden("volver_antes") { cerrarMenu() } }) }
         }
     }
+    /* ---------------- trucos ya hechos ---------------- */
+    private var hechos: List<JSONObject>? = null
+    private var deQuien = ""
+    /** `filtro` = lo que se escribe para encontrar uno; «fps» deja solo los de FPS. */
+    fun verListas(filtro: String) {
+        cuerpo.removeAllViews()
+        cuerpo.mas(letra(if (filtro == "fps") "🎞 Más FPS" else "📚 Trucos ya hechos", 20f, fuerte = true))
+        val listos = hechos
+        if (listos == null) {
+            cuerpo.mas(letra("Buscando los de este juego… La primera vez se baja la lista.", 14f, GRIS))
+            val pide = ficha().toString()
+            Thread {
+                val r = VivoNativo.orden("listas", pide)
+                cuerpo.post {
+                    if (!enTrucos()) return@post
+                    val j = JSONObject(r); val mal = j.optString("error")
+                    if (mal.isEmpty()) { hechos = trucosDe(j.getJSONArray("lista").toString()); deQuien = j.optString("de"); verListas(filtro) }
+                    else { cuerpo.mas(letra(mal, 14f)); cuerpo.mas(boton("🔄 Probar otra vez") { verListas(filtro) }); cuerpo.mas(boton("← Trucos") { verTrucos() }) }
+                }
+            }.start()
+            return
+        }
+        if (listos.isEmpty()) {
+            cuerpo.mas(letra("No hay lista para esta versión del juego. Usa «Vida», «Dinero» o «Balas» y REX los busca contigo.", 14f))
+            cuerpo.mas(boton("← Trucos", true) { verTrucos() }); return
+        }
+        val solo = filtro == "fps"
+        val sitio = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        orden("trucos") { r ->
+            val mios = trucosDe(r)
+            fun pintar(q: String) {
+                sitio.removeAllViews()
+                val van = listos.filter { h -> if (solo) h.getBoolean("fps") else q.isBlank() || q.trim().split(" ").all { p -> (h.getString("nombre") + " " + h.getString("grupo")).contains(p, true) } }
+                if (van.isEmpty()) sitio.mas(letra(if (solo) "Nadie ha publicado un código de 60 FPS para esta versión del juego." else "Ninguno con ese nombre. Las listas suelen estar en inglés: prueba «money», «health» o «ammo».", 14f, GRIS))
+                van.take(60).forEach { h -> sitio.mas(tarjeta {
+                    val pide = h.optLong("pide"); val puesto = mios.firstOrNull { it.getString("nombre") == h.getString("nombre") }
+                    if (pide == 0L) mas(interruptor(h.getString("nombre"), puesto?.getBoolean("activo") == true) { si -> encender(mios, h, h.getString("codigo"), si) })
+                    else {
+                        val v = campo("0 a $pide")
+                        mas(letra(h.getString("nombre"), 14f))
+                        mas(LinearLayout(this@RexTrucos).apply { gravity = Gravity.CENTER_VERTICAL; mas(v, 1f); mas(boton("Poner", true) {
+                            val n = v.text.toString().toLongOrNull()
+                            if (n == null || n !in 0..pide) avisar("Escribe un número de 0 a $pide")
+                            else { encender(mios, h, Regex("\\?+").replace(h.getString("codigo")) { m -> n.toString(16).uppercase().padStart(m.value.length, '0').takeLast(m.value.length) }, true); avisar("✓ Puesto") }
+                        }) })
+                    }
+                    if (h.getString("nota").isNotEmpty()) mas(letra(h.getString("nota"), 12f, GRIS))
+                }) }
+                if (van.size > 60) sitio.mas(letra("Y ${van.size - 60} más: escribe arriba para encontrarlos.", 13f, GRIS))
+            }
+            if (!solo) {
+                val busca = campo("Busca entre ${listos.size}: money, health, ammo…", false)
+                busca.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                    override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                    override fun afterTextChanged(s: android.text.Editable?) = pintar(s.toString())
+                })
+                cuerpo.mas(busca)
+            } else cuerpo.mas(letra("Son códigos hechos por la comunidad para que el juego corra a 60 de verdad. Piden más celular: si va lento, apágalos.", 13f, GRIS))
+            cuerpo.mas(sitio)
+            cuerpo.mas(letra("Si uno se comporta raro, apágalo y vuelve a abrir el juego. Listas de $deQuien.", 12f, GRIS))
+            cuerpo.mas(boton("← Trucos") { verTrucos() })
+            pintar("")
+        }
+    }
+    private fun encender(mios: MutableList<JSONObject>, h: JSONObject, codigo: String, si: Boolean) {
+        val t = mios.firstOrNull { it.getString("nombre") == h.getString("nombre") } ?: JSONObject().put("nombre", h.getString("nombre")).also { mios.add(it) }
+        t.put("codigo", codigo).put("activo", si)
+        orden("trucos_poner", JSONArray(mios))
+    }
+
     /** Antes de buscar se guarda el momento, por si un truco daña algo. */
     private fun antesDeTocar() = orden("antes")
 
@@ -335,7 +463,8 @@ class RexCapaTrucos : Service(), CasaTrucos {
         }.apply { setBackgroundColor(0x99000000.toInt()); setOnClickListener { cerrarMenu() } }
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = caja(FONDO, 18); isClickable = true; setPadding(dp(14), dp(10), dp(14), dp(4)) }
         val arriba = mutableListOf<View>(boton("▶ Seguir", true) { cerrarMenu() }, boton("⚡ Trucos") { ver("trucos") })
-        if (consola != "psp") arriba.add(boton("🚀 Rendimiento") { ver("ajustes") })
+        if (consola != "psp") arriba.add(boton("🚀 Rendimiento") { ver("ajustes") }) else arriba.add(boton("🎞 FPS") { ver("trucos"); trucos?.verListas("fps") })
+        arriba.add(boton("📊 Celular") { ver("celular") })
         panel.mas(fila(*arriba.toTypedArray()))
         cuerpo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         panel.addView(ScrollView(this).apply { addView(cuerpo) }, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -351,6 +480,22 @@ class RexCapaTrucos : Service(), CasaTrucos {
     override fun cerrarMenu() { menu?.let { try { wm.removeView(it) } catch (_: Exception) {} }; menu = null }
     override fun verTrucos() = ver("trucos")
     override fun enTrucos() = menu != null && hoja == "trucos"
+    override fun ficha() = JSONObject().put("consola", consola).put("datos", filesDir.parentFile!!.absolutePath + "/vivo")
+
+    /* ---------------- contador ---------------- */
+    private var contador: Contador? = null
+    /** Los FPS de PSP los dice PPSSPP. ARMSX2 y ARMSX3 no los cuentan hacia afuera: se enciende su propio contador. */
+    private fun fps(): String? = if (consola != "psp") null else try { JSONObject(VivoNativo.orden("fps", "{}")).let { if (it.has("fps")) it.getDouble("fps").roundToInt().toString() else null } } catch (_: Exception) { null }
+    private fun ponerContador(si: Boolean) {
+        contador?.let { it.parar(); try { wm.removeView(it) } catch (_: Exception) {} }; contador = null
+        if (consola == "ps2") obrero.execute { VivoNativo.orden("ajuste", JSONObject().put("seccion", "EmuCore/GS").put("clave", "OsdShowFPS").put("valor", si.toString()).toString()) }
+        if (consola == "ps3") obrero.execute { VivoNativo.orden("ajuste", JSONObject().put("seccion", "Video@@Performance Overlay").put("clave", "Enabled").put("valor", si.toString()).toString()) }
+        if (!si) return
+        contador = Contador(this) { fps() }.also {
+            wm.addView(it, WindowManager.LayoutParams(-2, -2, tipo(), WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL })
+        }
+    }
+    private fun verMiCelular() = obrero.execute { val f = fps(); ui.post { if (menu != null && hoja == "celular") verCelular(cuerpo, f, contador != null) { ponerContador(it) } } }
 
     private fun ver(id: String) {
         if (menu == null) return
@@ -359,6 +504,7 @@ class RexCapaTrucos : Service(), CasaTrucos {
         (cuerpo.parent as? ScrollView)?.scrollTo(0, 0)
         if (titulo.isEmpty()) return conectar()
         if (id == "ajustes") return verAjustes()
+        if (id == "celular") { verMiCelular(); return }
         cuerpo.mas(letra("$titulo · El juego sigue corriendo: ponlo en pausa antes de abrir este menú.", 12f, GRIS))
         (trucos ?: RexTrucos(this, this).also { trucos = it }).ver()
     }
@@ -389,6 +535,7 @@ class RexCapaTrucos : Service(), CasaTrucos {
     private fun verAjustes() {
         cuerpo.mas(letra("Rendimiento y gráficos", 20f, fuerte = true))
         cuerpo.mas(letra("Se cambian al momento. Algunos se notan al volver a abrir el juego.", 13f, GRIS))
+        if (consola == "ps2") cuerpo.mas(boton("🎞 Buscar un código de 60 FPS para este juego") { ver("trucos"); trucos?.verListas("fps") })
         orden("opciones") { r ->
             val l = JSONArray(r)
             for (i in 0 until l.length()) {
@@ -410,10 +557,12 @@ class RexCapaTrucos : Service(), CasaTrucos {
     private fun cerrarTodo() {
         obrero.execute { VivoNativo.orden("soltar", "{}") }
         cerrarMenu()
+        contador?.let { it.parar(); try { wm.removeView(it) } catch (_: Exception) {} }; contador = null
         burbuja?.let { try { wm.removeView(it) } catch (_: Exception) {} }; burbuja = null
         stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
     }
     override fun onDestroy() {
+        contador?.let { it.parar(); try { wm.removeView(it) } catch (_: Exception) {} }; contador = null
         cerrarMenu(); burbuja?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         obrero.shutdown()
         super.onDestroy()

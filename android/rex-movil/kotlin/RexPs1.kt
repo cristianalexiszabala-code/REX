@@ -127,6 +127,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         raiz.addView(mando, FrameLayout.LayoutParams(-1, -1))
         raiz.addOnLayoutChangeListener { _, l, t, r, a, ol, ot, or, oa -> if (r - l != or - ol || a - t != oa - ot) ui.post { encajar() } }
         setContentView(raiz)
+        if (pref.getBoolean("contador", false)) ponerContador(true)
         esconderBarras()
         arrancar()
     }
@@ -201,6 +202,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             getSystemService(PerformanceHintManager::class.java)?.createHintSession(intArrayOf(Process.myTid()), cuadroNs)
         } catch (e: Exception) { null } else null
         pista.play()
+        var desde = System.nanoTime(); var nDesde = 0
         var escritos = 0L; var n = 0; var siguiente = System.nanoTime(); var guardadoEn = 0
         while (vivo) {
             while (true) { val t = cola.poll() ?: break; t() }
@@ -216,6 +218,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             else if (s.isNotEmpty()) { pista.write(s, 0, s.size); escritos += s.size / 2; siguiente = System.nanoTime() }
             else { siguiente += cuadroNs; val falta = siguiente - System.nanoTime(); if (falta > 0) Thread.sleep(falta / 1_000_000, (falta % 1_000_000).toInt()) }
             // La tarjeta de memoria se revisa cada 3 segundos: si el juego guardó, queda en el teléfono.
+            if (t0 - desde >= 1_000_000_000L) { vistos = ((n - nDesde) * 1e9 / (t0 - desde)).roundToInt(); desde = t0; nDesde = n }
             if (++n - guardadoEn >= fps * 3) {
                 guardadoEn = n
                 val r = JSONObject(Ps1Nativo.orden("tarjeta", "{}"))
@@ -253,6 +256,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     override fun onResume() { super.onResume(); pausa = menu != null }
     override fun onDestroy() {
         vivo = false
+        contador?.parar()
         try { hilo?.join(4000) } catch (_: InterruptedException) {}
         super.onDestroy()
     }
@@ -305,6 +309,16 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     private val trucos by lazy { RexTrucos(this, this) }
     override fun verTrucos() = ver("trucos")
     override fun enTrucos() = menu != null && hoja == "trucos"
+    override fun ficha() = JSONObject().put("consola", "ps1").put("serie", pedido.optString("serie")).put("titulo", pedido.optString("titulo")).put("datos", pedido.optString("datos"))
+
+    /** Cuadros del juego en el último segundo. */
+    @Volatile private var vistos = 0
+    private var contador: Contador? = null
+    private fun ponerContador(si: Boolean) {
+        pref.edit().putBoolean("contador", si).apply()
+        contador?.let { it.parar(); raiz.removeView(it) }; contador = null
+        if (si) contador = Contador(this) { vistos.toString() }.also { raiz.addView(it, 1, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START)) }
+    }
 
     fun abrirMenu() {
         if (menu != null || !abierto) return
@@ -313,7 +327,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         val panel = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; background = caja(FONDO, 18); isClickable = true }
         val lado = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(12), dp(4), dp(12)) }
         lado.mas(boton("▶ Seguir", true) { cerrarMenu() })
-        for ((id, n) in listOf("partida" to "💾 Partida", "trucos" to "⚡ Trucos", "ajustes" to "🚀 Rendimiento", "mando" to "🎮 Controles")) lado.mas(boton(n) { ver(id) })
+        for ((id, n) in listOf("partida" to "💾 Partida", "trucos" to "⚡ Trucos", "ajustes" to "🚀 Rendimiento", "mando" to "🎮 Controles", "celular" to "📊 Celular")) lado.mas(boton(n) { ver(id) })
         lado.mas(boton("✕ Salir") { salir() })
         panel.addView(ScrollView(this).apply { addView(lado); isVerticalScrollBarEnabled = false }, LinearLayout.LayoutParams(dp(172), -1))
         cuerpo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(12), dp(16), dp(16)) }
@@ -329,7 +343,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     private fun ver(id: String) {
         hoja = id
         cuerpo.removeAllViews()
-        when (id) { "partida" -> verPartida(); "trucos" -> trucos.ver(); "ajustes" -> verAjustes(); else -> verMando() }
+        when (id) { "partida" -> verPartida(); "trucos" -> trucos.ver(); "ajustes" -> verAjustes(); "celular" -> verCelular(cuerpo, vistos.takeIf { it > 0 }?.toString(), contador != null) { ponerContador(it) }; else -> verMando() }
         (cuerpo.parent as? ScrollView)?.scrollTo(0, 0)
     }
 

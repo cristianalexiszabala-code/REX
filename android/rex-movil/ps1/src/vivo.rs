@@ -2,7 +2,7 @@
 //! dejarlo fijo y guardarlo con nombre. Cada consola pone su `Puerta` (puertas.rs); PS1 usa `Ram`.
 //! Firmado: CAZU
 use crate::memoria::{self, Truco};
-use crate::partidas;
+use crate::{partidas, programa};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
@@ -19,6 +19,8 @@ pub trait Puerta: Send {
     /// Al volver a mirar varios sitios, se leen juntos si están a menos de esto.
     fn hueco(&self) -> u32 { 512 }
     /// Ajuste del emulador con el juego abierto: (sección, clave) y, si se cambia, el valor. Devuelve el que queda.
+    /// Imágenes por segundo del juego: (distintas, a las que corre la consola). None = el emulador no lo dice.
+    fn fps(&mut self) -> Option<(f64, f64)> { None }
     fn ajuste(&mut self, _seccion: &str, _clave: &str, _valor: Option<&str>) -> R<String> { Err("Este emulador no deja cambiar ajustes con el juego abierto".into()) }
 }
 
@@ -247,7 +249,7 @@ impl Consola {
     pub fn de(t: &str) -> R<Self> { Ok(match t { "ps1" => Self::Ps1, "psp" => Self::Psp, "ps2" => Self::Ps2, "ps3" => Self::Ps3, _ => return Err("Consola desconocida".into()) }) }
     pub fn id(self) -> &'static str { match self { Self::Ps1 => "ps1", Self::Psp => "psp", Self::Ps2 => "ps2", Self::Ps3 => "ps3" } }
 }
-const PSP_BASE: u32 = 0x0880_0000;
+pub const PSP_BASE: u32 = 0x0880_0000;
 
 /// El valor fijo escrito como lo escribe cada consola: GameShark, CWCheat, PNACH/RAW y parche de RPCS3.
 pub fn hacer_codigo(c: Consola, d: u32, t: u8, v: u32) -> String {
@@ -298,6 +300,15 @@ pub fn leer_codigo(c: Consola, texto: &str) -> R<Vec<(u32, u8, u32)>> {
     if r.is_empty() { Err("Escribe al menos un código".into()) } else { Ok(r) }
 }
 
+pub enum Codigo { Fijo(Vec<(u32, u8, u32)>), Programa(Vec<programa::Renglon>) }
+/// Un código sencillo o, en PSP y PS2, uno con condiciones, punteros o repeticiones.
+pub fn entender(c: Consola, texto: &str) -> R<Codigo> {
+    match leer_codigo(c, texto) {
+        Err(_) if matches!(c, Consola::Psp | Consola::Ps2) => programa::renglones(c, texto).map(Codigo::Programa),
+        r => r.map(Codigo::Fijo),
+    }
+}
+
 /// Las órdenes del menú de trucos que son iguales en todas las consolas. None = no es de aquí.
 pub fn orden(p: &mut dyn Puerta, b: &mut Buscador, antes: &mut Vec<(u32, Vec<u8>)>, c: Consola, que: &str, v: &Value) -> Option<R<Value>> {
     let n = |k: &str| v[k].as_u64().unwrap_or(0) as u32;
@@ -332,11 +343,11 @@ pub fn orden(p: &mut dyn Puerta, b: &mut Buscador, antes: &mut Vec<(u32, Vec<u8>
 /// Un juego abierto en otro emulador (PSP, PS2 o PS3).
 pub struct Juego {
     puerta: Box<dyn Puerta>, pub consola: Consola, pub id: String, pub titulo: String,
-    buscador: Buscador, antes: Vec<(u32, Vec<u8>)>, trucos: Vec<Truco>, activos: Vec<(u32, Vec<u8>)>, datos: PathBuf,
+    buscador: Buscador, antes: Vec<(u32, Vec<u8>)>, trucos: Vec<Truco>, activos: Vec<(u32, Vec<u8>)>, programas: Vec<Vec<programa::Renglon>>, datos: PathBuf,
 }
 impl Juego {
     pub fn nuevo(puerta: Box<dyn Puerta>, consola: Consola, id: String, titulo: String, datos: PathBuf) -> Self {
-        let mut yo = Juego { puerta, consola, id, titulo, buscador: Default::default(), antes: vec![], trucos: vec![], activos: vec![], datos };
+        let mut yo = Juego { puerta, consola, id, titulo, buscador: Default::default(), antes: vec![], trucos: vec![], activos: vec![], programas: vec![], datos };
         yo.trucos = std::fs::read(yo.ruta()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         yo.activar();
         yo
@@ -344,10 +355,24 @@ impl Juego {
     fn ruta(&self) -> PathBuf { self.datos.join(format!("{}_{}.json", self.consola.id(), partidas::limpio(&self.id))) }
     fn activar(&mut self) {
         let g = self.puerta.grande();
-        self.activos = self.trucos.iter().filter(|t| t.activo).filter_map(|t| leer_codigo(self.consola, &t.codigo).ok()).flatten().map(|(d, t, v)| (d, bytes(v, t, g))).collect();
+        (self.activos, self.programas) = (vec![], vec![]);
+        for t in self.trucos.iter().filter(|t| t.activo) {
+            match entender(self.consola, &t.codigo) {
+                Ok(Codigo::Fijo(l)) => self.activos.extend(l.into_iter().map(|(d, t, v)| (d, bytes(v, t, g)))),
+                Ok(Codigo::Programa(l)) => self.programas.push(l),
+                Err(_) => {}
+            }
+        }
     }
     /// Se llama varias veces por segundo: es lo que hace «infinito» un valor.
-    pub fn repetir(&mut self) -> R<()> { if self.activos.is_empty() { Ok(()) } else { self.puerta.escribir(&self.activos) } }
+    pub fn repetir(&mut self) -> R<()> {
+        if !self.activos.is_empty() { self.puerta.escribir(&self.activos)?; }
+        let mut bien = self.programas.is_empty();
+        let mut mal = Ok(());
+        // Uno que apunte a un sitio que ya no existe no frena a los demás.
+        for l in &self.programas { match programa::aplicar(self.consola, self.puerta.as_mut(), l) { Ok(()) => bien = true, e => mal = e } }
+        if bien { Ok(()) } else { mal }
+    }
 
     pub fn orden(&mut self, que: &str, v: &Value) -> R<Value> {
         if let Some(r) = orden(self.puerta.as_mut(), &mut self.buscador, &mut self.antes, self.consola, que, v) { return r }
@@ -355,7 +380,7 @@ impl Juego {
             "trucos" => json!(self.trucos),
             "trucos_poner" => {
                 let t: Vec<Truco> = serde_json::from_value(v.clone()).map_err(|e| e.to_string())?;
-                for x in &t { leer_codigo(self.consola, &x.codigo).map_err(|e| format!("{}: {e}", x.nombre))?; }
+                for x in &t { entender(self.consola, &x.codigo).map_err(|e| format!("{}: {e}", x.nombre))?; }
                 partidas::escribir(&self.ruta(), &serde_json::to_vec_pretty(&t).map_err(|e| e.to_string())?)?;
                 self.trucos = t;
                 self.activar();
@@ -371,6 +396,7 @@ impl Juego {
                 self.puerta.escribir(&std::mem::take(&mut self.antes))?;
                 json!({})
             }
+            "fps" => match self.puerta.fps() { Some((a, b)) => json!({ "fps": a, "consola": b }), None => json!({}) },
             "ajuste" => json!({ "valor": self.puerta.ajuste(v["seccion"].as_str().unwrap_or(""), v["clave"].as_str().unwrap_or(""), v["valor"].as_str())? }),
             _ => return Err("Orden desconocida".into()),
         })

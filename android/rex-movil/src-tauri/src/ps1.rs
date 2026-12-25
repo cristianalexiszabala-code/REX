@@ -56,14 +56,16 @@ pub struct Archivo { nombre: String, uri: String }
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub fn ps1_jugar(app: AppHandle, archivos: Vec<Archivo>, principal: String, titulo: String, id: String, calidad: String,
-    ajustes: Option<std::collections::HashMap<String, String>>) -> Result<(), String> {
+    ajustes: Option<std::collections::HashMap<String, String>>, serie: Option<String>) -> Result<(), String> {
     let dir = carpeta(&app)?;
     let nucleo = dir.join(ARCHIVO);
     if !nucleo.is_file() { return Err("Falta bajar el emulador de PS1".into()) }
     if !archivos.iter().any(|a| a.nombre == principal) { return Err("No encuentro el archivo del juego".into()) }
     if archivos.iter().any(|a| !a.uri.starts_with("content://")) { return Err("REX no puede abrir ese archivo".into()) }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    abrir_pantalla(&pedido(&nucleo, &dir, archivos, principal, titulo, id, calidad, ajustes.unwrap_or_default()).to_string())
+    let mut p = pedido(&nucleo, &dir, archivos, principal, titulo, id, calidad, ajustes.unwrap_or_default());
+    p["serie"] = json!(serie.unwrap_or_default());
+    abrir_pantalla(&p.to_string())
 }
 #[allow(clippy::too_many_arguments)]
 fn pedido(nucleo: &Path, datos: &Path, archivos: Vec<Archivo>, principal: String, titulo: String, id: String, calidad: String, ajustes: std::collections::HashMap<String, String>) -> Value {

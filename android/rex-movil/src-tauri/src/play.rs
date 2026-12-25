@@ -75,6 +75,8 @@ const AJUSTES: &[Ajuste] = &[
     aj!("ps3", "Video", "Output Scaling Mode", "Reescalado inteligente", "Dibuja pequeño y agranda con nitidez, como hacen los juegos nuevos. Así la resolución baja se ve mucho mejor.", "algo",
         &[("Bilinear", "Normal"), ("Snapdragon Game Super Resolution", "SGSR (liviano)"), ("FidelityFX Super Resolution", "FSR (más nítido)")],
         "Snapdragon Game Super Resolution", "Snapdragon Game Super Resolution", "FidelityFX Super Resolution"),
+    aj!("ps3", "Video", "ZeroFG Frame Generation", "Multiplicador de FPS", "El emulador inventa imágenes entre las del juego para que se vea más suave. Suma algo de retraso al control y, en un celular flojo, puede ir peor.", "imagen",
+        &[("Off", "No"), ("x2", "×2"), ("x3", "×3"), ("x4", "×4")], "Off", "Off", "Off"),
     aj!("ps3", "Video", "Frame limit", "Tope de imágenes por segundo", "Ponerle un tope de 30 evita tirones y calienta menos el celular.", "algo",
         &[("Auto", "Automático"), ("30", "30"), ("60", "60"), ("Off", "Sin tope")], "30", "Auto", "Auto"),
     aj!("ps3", "Core", "Preferred SPU Threads", "Trabajos a la vez", "Cuántos trabajos pesados de la PS3 corren juntos. Con pocos núcleos rápidos, 1 o 2 suele ir mejor.", "algo",
@@ -152,7 +154,7 @@ const NO_HABIA: &str = "; REX: antes no habia ajustes para este juego\n";
 
 /// El archivo de trucos del propio emulador, sin los que puso REX antes y con `nuevos`. Lo de la persona no se toca.
 fn trucos_archivo(consola: &str, serie: &str, texto: &str, nuevos: &[rex_ps1::memoria::Truco]) -> String {
-    use rex_ps1::vivo::{leer_codigo, Consola};
+    use rex_ps1::vivo::Consola;
     const MARCA: &str = "REX: ";
     let mut r = String::new();
     let mut de_rex = false;
@@ -171,11 +173,10 @@ fn trucos_archivo(consola: &str, serie: &str, texto: &str, nuevos: &[rex_ps1::me
     }
     let c = if consola == "psp" { Consola::Psp } else { Consola::Ps2 };
     for t in nuevos {
-        let Ok(codigos) = leer_codigo(c, &t.codigo) else { continue };
+        let Ok(codigos) = rex_ps1::programa::renglones(c, &t.codigo) else { continue };
         if consola == "psp" { r += &format!("_C1 {MARCA}{}\n", t.nombre.replace(['\n', '\r'], " ")) }
-        for (d, tipo, v) in codigos {
-            let k = rex_ps1::vivo::hacer_codigo(c, d, tipo, v);
-            r += &if consola == "psp" { k + "\n" } else { format!("patch=1,EE,{},extended,{} // REX\n", &k[..8], &k[9..]) };
+        for (a, v) in codigos {
+            r += &if consola == "psp" { format!("_L 0x{a:08X} 0x{v:08X}\n") } else { format!("patch=1,EE,{a:08X},extended,{v:08X} // REX\n") };
         }
     }
     r
@@ -585,7 +586,7 @@ mod pruebas {
             assert!(["mucho", "algo", "poco", "imagen"].contains(&a.ayuda));
         }
         assert_eq!(play_opciones("psp".into()).as_array().unwrap().len(), 9);
-        assert_eq!(play_opciones("ps3".into()).as_array().unwrap().len(), 5);
+        assert_eq!(play_opciones("ps3".into()).as_array().unwrap().len(), 6);
         let e = BTreeMap::from([("FrameSkip".to_string(), "2".to_string()), ("CPUSpeed".into(), "0\n[x]".into()), ("otra".into(), "1".into())]);
         assert_eq!(cambios("psp", &e), [("Graphics", "FrameSkip", "2")]);
     }

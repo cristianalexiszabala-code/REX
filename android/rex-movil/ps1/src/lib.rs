@@ -4,7 +4,9 @@
 //! Firmado: CAZU
 pub mod archivos;
 pub mod guardadas;
+pub mod listas;
 pub mod memoria;
+pub mod programa;
 pub mod nucleo;
 pub mod opciones;
 pub mod partidas;

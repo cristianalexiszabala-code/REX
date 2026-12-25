@@ -111,6 +111,27 @@ Decoración de Navidad|Christmas decoration|Decoração de Natal|Décoration de 
 Lucecitas, nieve y gorritos del 1 de diciembre al 6 de enero.|Lights, snow and little hats from December 1 to January 6.|Luzinhas, neve e gorrinhos de 1º de dezembro a 6 de janeiro.|Guirlandes, neige et petits bonnets du 1er décembre au 6 janvier.|Lichter, Schnee und Mützchen vom 1. Dezember bis 6. Januar.|Lucine, neve e cappellini dal 1° dicembre al 6 gennaio.|12月1日から1月6日まで、ライトと雪と帽子。|12월 1일부터 1월 6일까지 전구, 눈, 모자.|12月1日至1月6日显示彩灯、雪花和小帽子。
 ¡Feliz Navidad!|Merry Christmas!|Feliz Natal!|Joyeux Noël !|Frohe Weihnachten!|Buon Natale!|メリークリスマス！|메리 크리스마스!|圣诞快乐！
 ¡Feliz Año Nuevo!|Happy New Year!|Feliz Ano Novo!|Bonne année !|Frohes neues Jahr!|Buon anno!|あけましておめでとう！|새해 복 많이 받으세요!|新年快乐！
+Decorar en las fiestas|Decorate on holidays|Enfeitar nas festas|Décorer pour les fêtes|An Festen schmücken|Addobbi nelle feste|お祭りの飾り付け|기념일 꾸미기|节日装扮
+Luces y adornos en las fiestas mundiales y las de tu país.|Lights and decorations on worldwide holidays and your country's.|Luzes e enfeites nas festas mundiais e nas do seu país.|Lumières et décorations pour les fêtes mondiales et celles de votre pays.|Lichter und Deko zu weltweiten Festen und denen deines Landes.|Luci e addobbi nelle feste mondiali e in quelle del tuo paese.|世界と自分の国の祝日にライトと飾り。|세계 기념일과 내 나라 기념일의 조명과 장식.|全球节日和本国节日的彩灯与装饰。
+País de las fiestas|Holiday country|País das festas|Pays des fêtes|Land der Feste|Paese delle feste|お祭りの国|기념일 국가|节日国家
+Automático|Automatic|Automático|Automatique|Automatisch|Automatico|自動|자동|自动
+Solo mundiales|Worldwide only|Só mundiais|Mondiales seulement|Nur weltweite|Solo mondiali|世界共通のみ|세계 기념일만|仅全球节日
+Estados Unidos|United States|Estados Unidos|États-Unis|USA|Stati Uniti|アメリカ|미국|美国
+¡Ya casi es Año Nuevo!|New Year is almost here!|O Ano Novo está chegando!|Le Nouvel An approche !|Bald ist Neujahr!|È quasi Capodanno!|もうすぐお正月！|곧 새해예요!|新年快到了！
+¡Feliz Día de las Velitas!|Happy Little Candles Day!|Feliz Dia das Velinhas!|Joyeuse fête des bougies !|Frohes Kerzenfest!|Buona festa delle candeline!|ベリータスの日おめでとう！|즐거운 촛불 축제!|蜡烛节快乐！
+¡Quien lo vive es quien lo goza!|Those who live it, enjoy it!|Quem vive é quem aproveita!|Qui le vit en profite !|Wer es lebt, genießt es!|Chi lo vive se lo gode!|生きて楽しもう！|즐기는 사람이 임자!|身在其中，乐在其中！
+¡Viva Colombia!|Long live Colombia!|Viva a Colômbia!|Vive la Colombie !|Es lebe Kolumbien!|Viva la Colombia!|コロンビア万歳！|콜롬비아 만세!|哥伦比亚万岁！
+¡Feliz Amor y Amistad!|Happy Love and Friendship Day!|Feliz Dia do Amor e Amizade!|Joyeuse fête de l'amour et de l'amitié !|Alles Gute zum Tag der Liebe und Freundschaft!|Buona festa dell'amore e dell'amicizia!|愛と友情の日おめでとう！|사랑과 우정의 날을 축하해요!|爱情与友谊节快乐！
+¡Feliz San Valentín!|Happy Valentine's Day!|Feliz Dia dos Namorados!|Joyeuse Saint-Valentin !|Frohen Valentinstag!|Buon San Valentino!|ハッピーバレンタイン！|해피 밸런타인데이!|情人节快乐！
+¡Feliz Halloween!|Happy Halloween!|Feliz Halloween!|Joyeux Halloween !|Frohes Halloween!|Buon Halloween!|ハッピーハロウィン！|해피 핼러윈!|万圣节快乐！
+¡Feliz 4 de julio!|Happy 4th of July!|Feliz 4 de julho!|Joyeux 4 juillet !|Schönen 4. Juli!|Buon 4 luglio!|7月4日おめでとう！|즐거운 7월 4일!|独立日快乐！
+¡Feliz Día de Acción de Gracias!|Happy Thanksgiving!|Feliz Dia de Ação de Graças!|Joyeux Thanksgiving !|Frohes Thanksgiving!|Buon Ringraziamento!|ハッピーサンクスギビング！|즐거운 추수감사절!|感恩节快乐！
+¡Feliz Carnaval!|Happy Carnival!|Feliz Carnaval!|Joyeux Carnaval !|Schönen Karneval!|Buon Carnevale!|カーニバルを楽しんで！|즐거운 카니발!|狂欢节快乐！
+¡Viva Venezuela!|Long live Venezuela!|Viva a Venezuela!|Vive le Venezuela !|Es lebe Venezuela!|Viva il Venezuela!|ベネズエラ万歳！|베네수엘라 만세!|委内瑞拉万岁！
+¡Feliz Inti Raymi!|Happy Inti Raymi!|Feliz Inti Raymi!|Joyeux Inti Raymi !|Frohes Inti Raymi!|Buon Inti Raymi!|インティ・ライミおめでとう！|즐거운 인티 라이미!|太阳祭快乐！
+¡Felices Fiestas Patrias!|Happy national holidays!|Felizes Festas Pátrias!|Joyeuses fêtes nationales !|Frohe Nationalfeiertage!|Buone feste patrie!|独立記念日おめでとう！|즐거운 독립기념일 연휴!|国庆节快乐！
+¡Feliz 25 de Mayo!|Happy May 25!|Feliz 25 de Maio!|Joyeux 25 mai !|Schönen 25. Mai!|Buon 25 maggio!|5月25日おめでとう！|즐거운 5월 25일!|五月二十五日快乐！
+¡Feliz Día de la Independencia!|Happy Independence Day!|Feliz Dia da Independência!|Joyeuse fête de l'Indépendance !|Frohen Unabhängigkeitstag!|Buona festa dell'Indipendenza!|独立記念日おめでとう！|즐거운 독립기념일!|独立日快乐！
 ¡Felices fiestas!|Happy holidays!|Boas festas!|Joyeuses fêtes !|Frohe Festtage!|Buone feste!|楽しい休暇を！|즐거운 연말 되세요!|节日快乐！
 Mascota|Pet|Mascote|Mascotte|Maskottchen|Mascotte|マスコット|마스코트|宠物
 Pequeña, abajo. Se esconde mientras juegas.|Small, at the bottom. Hides while you play.|Pequena, embaixo. Some enquanto você joga.|Petite, en bas. Elle se cache pendant que vous jouez.|Klein, unten. Versteckt sich beim Spielen.|Piccola, in basso. Si nasconde mentre giochi.|画面下に小さく表示。プレイ中は隠れます。|아래쪽에 작게 표시되고 플레이 중에는 숨습니다.|显示在底部的小宠物，游玩时会隐藏。
@@ -128,5 +149,38 @@ A mi gusto|My way|Do meu jeito|À mon goût|Nach meinem Geschmack|A modo mio|自
 Ver todos los ajustes|See all settings|Ver todos os ajustes|Voir tous les réglages|Alle Einstellungen ansehen|Vedi tutte le impostazioni|すべての設定を見る|모든 설정 보기|查看全部设置
 Volver a lo recomendado|Back to recommended|Voltar ao recomendado|Revenir aux réglages conseillés|Zurück zur Empfehlung|Torna ai consigliati|おすすめに戻す|권장값으로 되돌리기|恢复推荐设置
 Modo liviano|Light mode|Modo leve|Mode léger|Leichtmodus|Modalità leggera|軽量モード|가벼운 모드|轻量模式
-Se copiará cuando te conectes al PC|It will copy when you connect to the PC|Será copiado quando você conectar ao PC|La copie se fera à la connexion au PC|Wird beim Verbinden mit dem PC übernommen|Verrà copiato quando ti connetti al PC|PC に接続したときにコピーします|PC에 연결하면 복사됩니다|连接电脑后将会复制`.split("\n").forEach(r => { const c = r.split("|"); L.forEach((l, i) => { D[l][c[0].trim()] = c[i + 1]; }); });
+Se copiará cuando te conectes al PC|It will copy when you connect to the PC|Será copiado quando você conectar ao PC|La copie se fera à la connexion au PC|Wird beim Verbinden mit dem PC übernommen|Verrà copiato quando ti connetti al PC|PC に接続したときにコピーします|PC에 연결하면 복사됩니다|连接电脑后将会复制
+Tu celular|Your phone|Seu celular|Votre téléphone|Dein Handy|Il tuo telefono|あなたのスマホ|내 휴대폰|你的手机
+Ver detalles|See details|Ver detalhes|Voir les détails|Details ansehen|Vedi dettagli|詳細を見る|자세히 보기|查看详情
+Básico|Basic|Básico|Basique|Einfach|Base|ベーシック|기본형|基础
+De entrada|Entry level|De entrada|Entrée de gamme|Einsteiger|Entry level|エントリー|보급형|入门
+Gama media|Mid-range|Intermediário|Milieu de gamme|Mittelklasse|Fascia media|ミドルレンジ|중급형|中端
+Gama alta|High-end|Avançado|Haut de gamme|Oberklasse|Fascia alta|ハイエンド|고급형|高端
+Tope de gama|Flagship|Topo de linha|Très haut de gamme|Spitzenklasse|Top di gamma|フラッグシップ|플래그십|旗舰
+Procesador|Processor|Processador|Processeur|Prozessor|Processore|プロセッサ|프로세서|处理器
+Gráfica|Graphics|Gráficos|Graphismes|Grafik|Grafica|グラフィック|그래픽|显卡
+Es lo que más lo frena|This holds it back the most|É o que mais o limita|C'est ce qui le freine le plus|Das bremst am meisten|È ciò che lo frena di più|いちばんの足かせです|가장 큰 걸림돌이에요|这是最大的短板
+No reconocí tu gráfica: el puntaje es aproximado.|I didn't recognize your graphics chip: the score is approximate.|Não reconheci seus gráficos: a pontuação é aproximada.|Puce graphique non reconnue : le score est approximatif.|Grafikchip nicht erkannt: Die Wertung ist ungefähr.|Grafica non riconosciuta: il punteggio è approssimativo.|グラフィックを認識できないため、スコアは目安です。|그래픽을 인식하지 못해 점수는 대략적이에요.|未能识别显卡：分数为估计值。
+Qué consolas aguanta|Which consoles it can handle|Quais consoles ele aguenta|Consoles qu'il peut faire tourner|Welche Konsolen es schafft|Quali console regge|対応できるゲーム機|구동 가능한 콘솔|可运行的主机
+RPG Maker, novelas y juegos 2D|RPG Maker, visual novels and 2D games|RPG Maker, visual novels e jogos 2D|RPG Maker, visual novels et jeux 2D|RPG Maker, Visual Novels und 2D-Spiele|RPG Maker, visual novel e giochi 2D|RPG Maker・ノベル・2D ゲーム|RPG Maker, 비주얼 노벨, 2D 게임|RPG Maker、视觉小说和 2D 游戏
+No aguanta|Can't run it|Não aguenta|Ne tourne pas|Schafft es nicht|Non regge|非対応|구동 불가|无法运行
+Algunos juegos|Some games|Alguns jogos|Quelques jeux|Einige Spiele|Alcuni giochi|一部のゲーム|일부 게임|部分游戏
+La mayoría|Most games|A maioria|La plupart|Die meisten|La maggior parte|ほとんど|대부분|大多数
+De sobra|With room to spare|De sobra|Largement|Locker|Alla grande|余裕あり|여유 있음|绰绰有余
+Le falta procesador|Needs a faster processor|Falta processador|Processeur insuffisant|Prozessor zu schwach|Manca processore|プロセッサ性能が不足|프로세서가 부족해요|处理器不足
+Le falta gráfica|Needs better graphics|Faltam gráficos|Graphismes insuffisants|Grafik zu schwach|Manca grafica|グラフィック性能が不足|그래픽이 부족해요|显卡不足
+Le falta RAM|Needs more RAM|Falta RAM|Pas assez de RAM|Zu wenig RAM|Manca RAM|RAM が不足|RAM이 부족해요|内存不足
+Necesita un equipo de 64 bits|Needs a 64-bit device|Precisa de um aparelho de 64 bits|Nécessite un appareil 64 bits|Braucht ein 64-Bit-Gerät|Serve un dispositivo a 64 bit|64 ビット端末が必要|64비트 기기가 필요해요|需要 64 位设备
+Lo pesado también lo puedes jugar desde tu PC.|You can also play the heavy stuff from your PC.|Os jogos pesados você também pode jogar pelo PC.|Les jeux lourds se jouent aussi depuis votre PC.|Anspruchsvolles kannst du auch vom PC aus spielen.|I giochi pesanti puoi giocarli anche dal PC.|重いゲームは PC からも遊べます。|무거운 게임은 PC로도 즐길 수 있어요.|大型游戏也可以通过电脑来玩。
+Es un cálculo aproximado: cuenta el juego y cuánto se calienta el celular. REX no trae juegos ni BIOS de consolas.|This is an estimate: the game and how hot the phone gets also matter. REX doesn't include games or console BIOS files.|É uma estimativa: o jogo e o aquecimento do celular também contam. O REX não traz jogos nem BIOS de consoles.|C'est une estimation : le jeu et la chauffe du téléphone comptent aussi. REX ne fournit ni jeux ni BIOS de consoles.|Nur eine Schätzung: Spiel und Erwärmung zählen auch. REX enthält keine Spiele und keine Konsolen-BIOS.|È una stima: contano anche il gioco e il surriscaldamento. REX non include giochi né BIOS di console.|これは目安です。ゲームや端末の発熱にも左右されます。REX にはゲームや BIOS は含まれません。|대략적인 계산이에요. 게임과 발열에 따라 달라요. REX에는 게임이나 콘솔 BIOS가 없어요.|此为估算：还取决于游戏和手机发热情况。REX 不附带游戏或主机 BIOS。
+Volver a medir|Measure again|Medir de novo|Mesurer à nouveau|Neu messen|Misura di nuovo|再測定|다시 측정|重新检测
+FIFA 96 a FIFA 2005|FIFA 96 to FIFA 2005|FIFA 96 a FIFA 2005|de FIFA 96 à FIFA 2005|FIFA 96 bis FIFA 2005|da FIFA 96 a FIFA 2005|FIFA 96～FIFA 2005|FIFA 96~FIFA 2005|FIFA 96 至 FIFA 2005
+FIFA 64, 98 y 99|FIFA 64, 98 and 99|FIFA 64, 98 e 99|FIFA 64, 98 et 99|FIFA 64, 98 und 99|FIFA 64, 98 e 99|FIFA 64・98・99|FIFA 64, 98, 99|FIFA 64、98、99
+hasta FIFA 14|up to FIFA 14|até FIFA 14|jusqu'à FIFA 14|bis FIFA 14|fino a FIFA 14|FIFA 14 まで|FIFA 14까지|最高 FIFA 14
+FIFA 12 a FIFA 15|FIFA 12 to FIFA 15|FIFA 12 a FIFA 15|de FIFA 12 à FIFA 15|FIFA 12 bis FIFA 15|da FIFA 12 a FIFA 15|FIFA 12～FIFA 15|FIFA 12~FIFA 15|FIFA 12 至 FIFA 15
+FIFA 2001 a FIFA 14|FIFA 2001 to FIFA 14|FIFA 2001 a FIFA 14|de FIFA 2001 à FIFA 14|FIFA 2001 bis FIFA 14|da FIFA 2001 a FIFA 14|FIFA 2001～FIFA 14|FIFA 2001~FIFA 14|FIFA 2001 至 FIFA 14
+FIFA 2002 a FIFA 15|FIFA 2002 to FIFA 15|FIFA 2002 a FIFA 15|de FIFA 2002 à FIFA 15|FIFA 2002 bis FIFA 15|da FIFA 2002 a FIFA 15|FIFA 2002～FIFA 15|FIFA 2002~FIFA 15|FIFA 2002 至 FIFA 15
+FIFA Football a FIFA 15|FIFA Football to FIFA 15|FIFA Football a FIFA 15|de FIFA Football à FIFA 15|FIFA Football bis FIFA 15|da FIFA Football a FIFA 15|FIFA Football～FIFA 15|FIFA Football~FIFA 15|FIFA Football 至 FIFA 15
+FIFA 08 a FIFA 19|FIFA 08 to FIFA 19|FIFA 08 a FIFA 19|de FIFA 08 à FIFA 19|FIFA 08 bis FIFA 19|da FIFA 08 a FIFA 19|FIFA 08～FIFA 19|FIFA 08~FIFA 19|FIFA 08 至 FIFA 19
+GameCube y Wii|GameCube and Wii|GameCube e Wii|GameCube et Wii|GameCube und Wii|GameCube e Wii|GameCube と Wii|GameCube와 Wii|GameCube 和 Wii`.split("\n").forEach(r => { const c = r.split("|"); L.forEach((l, i) => { D[l][c[0].trim()] = c[i + 1]; }); });
 })();
