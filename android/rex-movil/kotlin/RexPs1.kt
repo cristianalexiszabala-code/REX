@@ -192,7 +192,19 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     override fun surfaceCreated(h: SurfaceHolder) {}
     override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, a: Int) { if (!enPantalla) { Ps1Nativo.superficie(h.surface); enPantalla = true; repintar = 3; pedirRefresco(h.surface) } }
     /** Pantallas de 90 o 120 Hz: se le pide a Android una velocidad donde los cuadros quepan parejos. */
-    private fun pedirRefresco(s: Surface) { if (Build.VERSION.SDK_INT >= 30 && refresco > 0) try { s.setFrameRate(refresco, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE) } catch (_: Exception) {} }
+    private fun pedirRefresco(s: Surface) { if (Build.VERSION.SDK_INT >= 30 && refresco > 0) try { s.setFrameRate(if (medias) refresco * 2 else refresco, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE) } catch (_: Exception) {} }
+    /** Imágenes intermedias encendidas: hace falta la pantalla a toda su velocidad. */
+    @Volatile private var medias = false
+    private var hzDicho = 0
+    @Suppress("DEPRECATION") private val pantalla get() = windowManager.defaultDisplay
+    private fun hzMayor() = pantalla.run { supportedModes.filter { it.physicalWidth == mode.physicalWidth }.maxOf { it.refreshRate } }
+    private fun mirarMedias() {
+        val si = consola != "ps1" && ajustes().optString("rex_medias") == "enabled"
+        if (si == medias) return
+        medias = si
+        window.attributes = window.attributes.apply { preferredRefreshRate = if (si) hzMayor() else 0f }
+        if (enPantalla) pedirRefresco(imagen.holder.surface)
+    }
     @Volatile private var refresco = 0f
     // superficie(null) espera a que termine el cuadro que se esté pintando.
     override fun surfaceDestroyed(h: SurfaceHolder) { enPantalla = false; Ps1Nativo.superficie(null) }
@@ -228,7 +240,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         if (cambio || consola == "psp") runOnUiThread { guardarAjustes() }
         val av = Ps1Nativo.av()
         val fps = av[0]; val hz = av[1].roundToInt()
-        runOnUiThread { aspecto = av[2].toFloat(); refresco = fps.toFloat(); if (enPantalla) pedirRefresco(imagen.holder.surface); encajar(); ofrecerSeguir() }
+        runOnUiThread { aspecto = av[2].toFloat(); refresco = fps.toFloat(); if (enPantalla) pedirRefresco(imagen.holder.surface); encajar(); mirarMedias(); ofrecerSeguir() }
         val minimo = AudioTrack.getMinBufferSize(hz, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
         val pista = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
@@ -283,7 +295,8 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 // La velocidad de verdad la dice el sonido: cuánto juego hubo en este segundo.
                 val v = (muestras * 1e9 / (t0 - desde) / hz * 100).roundToInt(); muestras = 0; velocidad = min(v, 100)
                 if (n > fps * 20 && v in 5..94) { peor = if (lentos == 0) v else min(peor, v); if (++lentos == 6) { lentos = -10; val x = peor; runOnUiThread { aliviar(x) } } } else if (lentos > 0) lentos = 0 else if (lentos < 0) lentos++
-                val p = JSONObject(Ps1Nativo.orden("pintados", "{}")).optLong("n")
+                val p = JSONObject(Ps1Nativo.orden("pintados", "{}")).let { inventados = it.optInt("m"); it.optLong("n") }
+                if (medias) { val hz = pantalla.refreshRate.roundToInt(); if (hz != hzDicho) { hzDicho = hz; Ps1Nativo.orden("hz", """{"n":$hz}""") } } else inventados = 0
                 vistos = ((p - pintados) * 1e9 / (t0 - desde)).roundToInt(); pintados = p; desde = t0; nDesde = n
                 if (consola == "psp" && n > fps * 8) { if (ensayo == 0) saltarSiHaceFalta(v); if (!saltando) subirReloj(v, vistos); if (ensayo > 0) lentos = 0 }
                 if (p > 0 && abriendo != null) runOnUiThread { yaAbrio() } }
@@ -314,31 +327,42 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     }
     /* «REX se ajusta solo»: si el juego va lento, baja un solo ajuste, lo dice y se puede deshacer. Nunca sube solo. */
     private val PASOS get() = when (consola) {
-        "psp" -> listOf("internal_resolution" to listOf("1920x1088", "1440x816", "960x544", "480x272"), "texture_scaling_level" to listOf("3x", "2x", "disabled"),
+        "psp" -> listOf("rex_medias" to listOf("enabled", "disabled"), "internal_resolution" to listOf("1920x1088", "1440x816", "960x544", "480x272"), "texture_scaling_level" to listOf("3x", "2x", "disabled"),
             "auto_frameskip" to listOf("disabled", "enabled"), "frameskip" to listOf("disabled", "1", "2"), "lower_resolution_for_effects" to listOf("disabled", "Safe", "Balanced"), "depth_raster" to listOf("auto", "low", "off"))
-        "ps2" -> listOf("res_multi" to listOf("4x", "2x", "1x"))
+        "ps2" -> listOf("rex_medias" to listOf("enabled", "disabled"), "res_multi" to listOf("4x", "2x", "1x"))
         else -> listOf("neon_enhancement_enable" to listOf("enabled", "disabled"), "gpu_thread_rendering" to listOf("auto", "enabled"), "frameskip_type" to listOf("disabled", "auto", "auto_threshold"))
     }
     @Volatile private var roto = false
     @Volatile private var aLaVista = true
+    private class Nivel(val nombre: String, val calidad: String, vararg val mas: Pair<String, String>)
+    /** De lo más detallado a lo más sencillo. */
+    private fun detalles() = when (consola) {
+        "psp" -> listOf(Nivel("Ultra HD: resolución ×4 y texturas HD", "bonito", "internal_resolution" to "1920x1088", "texture_scaling_level" to "2x", "rex_nitidez" to "100"),
+            Nivel("Full HD: resolución ×3 y texturas HD", "bonito", "texture_scaling_level" to "2x", "rex_nitidez" to "100"),
+            Nivel("Resolución ×3", "bonito", "rex_nitidez" to "100"), Nivel("Resolución doble y texturas HD", "equilibrado", "texture_scaling_level" to "2x", "rex_nitidez" to "100"),
+            Nivel("Resolución doble", "equilibrado", "rex_nitidez" to "100"))
+        "ps2" -> listOf(Nivel("Ultra HD: resolución ×4", "bonito", "res_multi" to "4x", "rex_nitidez" to "100"), Nivel("Resolución doble", "bonito", "rex_nitidez" to "100"), Nivel("Imagen más nítida", "equilibrado", "rex_nitidez" to "100"))
+        else -> listOf(Nivel("Resolución doble", "bonito"))
+    }
     /** Corre el mismo momento con cada calidad, sin freno, y se queda con la más bonita que le sobre fuerza. */
-    private fun buscarMejor() {
+    private fun buscarMejor(detalle: Boolean = false) {
         cerrarMenu(); pausa = true
-        val t = letra("Buscando lo mejor para tu celular…", 16f, fuerte = true).apply { background = caja(FONDO, 14); setPadding(dp(18), dp(12), dp(18), dp(12)) }
+        val t = letra(if (detalle) "Mirando cuánto detalle aguanta tu celular…" else "Buscando lo mejor para tu celular…", 16f, fuerte = true).apply { background = caja(FONDO, 14); setPadding(dp(18), dp(12), dp(18), dp(12)) }
         raiz.addView(t, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(24) })
-        val nombres = listOf("bonito" to "✨ Bonito", "equilibrado" to "⚖️ Equilibrado", "ahorro" to "🪶 Celular flojo")
+        val nombres = if (detalle) detalles() else listOf(Nivel("✨ Bonito", "bonito"), Nivel("⚖️ Equilibrado", "equilibrado"), Nivel("🪶 Celular flojo", "ahorro"))
         // Lo que no cambia la velocidad (idioma, pantalla…) se queda como lo tenía la persona.
-        val propios = JSONObject().also { q -> for (k in listOf("language", "widescreen", "cache_iso", "locked_cpu_speed", "ee_velocidad", "bios", "region")) if (ajustes().has(k)) q.put(k, ajustes().get(k)) }
+        val propios = JSONObject().also { q -> for (k in listOf("language", "widescreen", "cache_iso", "locked_cpu_speed", "ee_velocidad", "bios", "region", "rex_vivos", "rex_medias")) if (ajustes().has(k)) q.put(k, ajustes().get(k)) }
         cola.add {
             guardarTodo()
             val fps = Ps1Nativo.av()[0]
             fun orden(q: String, d: JSONObject) = JSONObject(Ps1Nativo.orden(q, d.toString())).optString("error")
-            fun poner(c: String) = orden("ajustes", JSONObject().put("calidad", c).put("ajustes", propios))
-            var error = orden("guardar", JSONObject().put("n", PRUEBA)); var mejor = ""; var va = 0
+            fun suyos(c: Nivel) = JSONObject(propios.toString()).also { q -> c.mas.forEach { (k, v) -> q.put(k, v) } }
+            fun poner(c: Nivel) = orden("ajustes", JSONObject().put("calidad", c.calidad).put("ajustes", suyos(c)))
+            var error = orden("guardar", JSONObject().put("n", PRUEBA)); var mejor: Nivel? = null; var va = 0
             if (error.isEmpty()) for ((i, c) in nombres.withIndex()) {
                 if (!vivo || !aLaVista) break
-                runOnUiThread { t.text = "Probando ${i + 1} de ${nombres.size}: ${c.second}" }
-                poner(c.first); error = orden("cargar", JSONObject().put("n", PRUEBA)); if (error.isNotEmpty()) break
+                runOnUiThread { t.text = "Probando ${i + 1} de ${nombres.size}: ${c.nombre}" }
+                poner(c); error = orden("cargar", JSONObject().put("n", PRUEBA)); if (error.isNotEmpty()) break
                 // Un segundo para que se acomode, y se miden hasta 5.
                 val t1 = System.nanoTime(); var k = 0
                 while (k++ < fps && vivo && System.nanoTime() - t1 < 2_000_000_000L) Ps1Nativo.cuadro(RAPIDO, 0, 0, 0, 0, 50)
@@ -346,18 +370,25 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 while (vivo && System.nanoTime() - t0 < 5_000_000_000L) m += (Ps1Nativo.cuadro(RAPIDO, 0, 0, 0, 0, 50)?.size ?: 0) / 2
                 va = (m * 1e11 / Ps1Nativo.av()[1] / (System.nanoTime() - t0)).roundToInt()
                 if (!vivo || !aLaVista) break
-                mejor = c.first
+                mejor = c
                 if (va >= 115) break
+                // Pidieron más detalle, no más lentitud: si nada cabe, queda como estaba.
+                if (detalle) mejor = null
             }
             val otro = orden("cargar", JSONObject().put("n", PRUEBA)); if (error.isEmpty()) error = otro
             Ps1Nativo.orden("borrar_rapida", JSONObject().put("n", PRUEBA).toString())
             runOnUiThread {
                 raiz.removeView(t); pausa = parado()
                 // A medias (la persona salió) o sin poder probar: todo queda como estaba.
-                if (mejor.isEmpty()) { if (error.isNotEmpty()) avisar(error); guardarAjustes(); return@runOnUiThread }
+                val c = mejor
+                if (c == null) {
+                    guardarAjustes()
+                    if (error.isNotEmpty()) avisar(error) else if (detalle && va > 0) decir("Con más detalle, este juego se pondría lento en tu celular. Lo dejé como estaba.", "Entendido") {}
+                    return@runOnUiThread
+                }
                 if (error.isNotEmpty()) { avisar(error); guardarAjustes(); return@runOnUiThread }
-                pedido.put("calidad", mejor).put("ajustes", propios); pasajeros.clear(); noBajar.clear(); guardarAjustes()
-                val n = nombres.first { it.first == mejor }.second
+                pedido.put("calidad", c.calidad).put("ajustes", suyos(c)); pasajeros.clear(); noBajar.clear(); guardarAjustes()
+                val n = c.nombre
                 decir(if (va >= 115) "Listo: «$n». A tu celular le sobra fuerza con este juego." else "Listo: «$n». Es lo más liviano; si algo va lento, REX lo irá ajustando.", "Entendido") {}
             }
         }
@@ -665,6 +696,8 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
 
     /** Cuadros del juego en el último segundo. */
     @Volatile private var vistos = 0
+    /** Las que además pintó REX entre medias. */
+    @Volatile private var inventados = 0
     private var pintados = 0L
     /** A qué parte de su velocidad normal va el juego, de 0 a 100. 0 = no se sabe todavía. */
     @Volatile private var velocidad = 0
@@ -672,7 +705,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     private fun ponerContador(si: Boolean) {
         pref.edit().putBoolean("contador", si).apply()
         contador?.let { it.parar(); raiz.removeView(it) }; contador = null
-        if (si) contador = Contador(this) { (if (velocidad > 0) "Velocidad $velocidad %  ·  " else "") + (if (relojHoy.isEmpty()) "" else "PSP $relojHoy  ·  ") + (if (saltando) "saltando  ·  " else "") + vistos }.also { raiz.addView(it, 1, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START)) }
+        if (si) contador = Contador(this) { (if (velocidad > 0) "Velocidad $velocidad %  ·  " else "") + (if (relojHoy.isEmpty()) "" else "PSP $relojHoy  ·  ") + (if (saltando) "saltando  ·  " else "") + (if (inventados > 5) "$vistos + $inventados" else "$vistos") }.also { raiz.addView(it, 1, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START)) }
     }
 
     private var guardadoMenu = 0
@@ -790,13 +823,20 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         cuerpo.mas(tarjeta {
             mas(letra("🎞 Más FPS", 16f, fuerte = true))
             trucos.verFps(mas(LinearLayout(this@RexPs1).apply { orientation = LinearLayout.VERTICAL }) as LinearLayout) { ver("ajustes") }
+            if (consola != "ps1") {
+                val hz = hzMayor().roundToInt()
+                mas(interruptor("🌊 Más de 60 FPS: imágenes intermedias (experimental)", ajustes().optString("rex_medias") == "enabled") { if (it) ajustes().put("rex_medias", "enabled") else ajustes().remove("rex_medias"); pasajeros.remove("rex_medias"); noBajar.remove("rex_medias"); guardarAjustes() })
+                mas(letra("REX pinta una imagen nueva entre cada dos del juego, que sigue a su velocidad normal. Tu pantalla es de $hz Hz: " + (if (hz >= 115) "los juegos de 60 se ven a 120 y los de 30, a 60." else "sirve en los juegos de 30 FPS, que se ven a 60.") + " Si ves manchas o va lento, apágalo.", 13f, GRIS))
+            }
             mas(interruptor("📊 Ver FPS y temperatura mientras juego", contador != null) { ponerContador(it) })
         })
         cuerpo.mas(fila(*listOf("ahorro" to "🪶 Celular flojo", "equilibrado" to "⚖️ Equilibrado", "bonito" to "✨ Bonito").map { (c, t) ->
             boton(t, pedido.optString("calidad") == c && ajustes().length() == 0) { pedido.put("calidad", c); pedido.put("ajustes", JSONObject()); pasajeros.clear(); aplicar() } }.toTypedArray()))
         if (velocidad > 0) cuerpo.mas(letra(when { velocidad >= 95 -> "🟢 Va perfecto: velocidad $velocidad %"; velocidad >= 80 -> "🟡 Va un poco lento: velocidad $velocidad %"; else -> "🔴 Le pesa a tu celular: velocidad $velocidad %" }, 15f, fuerte = true))
-        cuerpo.mas(boton("🔎 Buscar lo mejor para mi celular", true) { buscarMejor() })
-        cuerpo.mas(letra("Tarda medio minuto. Hazlo en pleno partido o pelea, no en un menú. Tu juego sigue donde estaba.", 13f, GRIS))
+        cuerpo.mas(boton("✨ Que se vea más detallado", true) { buscarMejor(true) })
+        cuerpo.mas(letra("REX prueba más resolución, texturas HD y bordes nítidos, y deja lo más bonito que tu celular aguante sin ponerse lento.", 13f, GRIS))
+        cuerpo.mas(boton("🔎 Buscar lo mejor para mi celular") { buscarMejor() })
+        cuerpo.mas(letra("Los dos tardan medio minuto. Hazlo en pleno partido o pelea, no en un menú. Tu juego sigue donde estaba.", 13f, GRIS))
         cuerpo.mas(interruptor("REX se ajusta solo si el juego va lento", pref.getBoolean("solo", true)) { pref.edit().putBoolean("solo", it).apply() })
         cuerpo.mas(interruptor("Estirar a toda la pantalla (deforma un poco)", pref.getBoolean("estirar", false)) { pref.edit().putBoolean("estirar", it).apply(); encajar() })
         if ((getSystemService(Context.POWER_SERVICE) as PowerManager).isSustainedPerformanceModeSupported)
@@ -842,6 +882,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     private fun aplicar() = guardarAjustes { ver("ajustes") }
     @Volatile private var relojHoy = ""
     private fun guardarAjustes(luego: () -> Unit = {}) {
+        mirarMedias()
         if (consola == "psp") relojHoy = ajustes().optString("locked_cpu_speed").takeIf { it != "disabled" }.orEmpty().replace("MHz", " MHz")
         orden("ajustes", JSONObject().put("calidad", pedido.optString("calidad")).put("ajustes", ajustes())) { luego() }
         // La página de REX lo lee al volver, para mostrar lo mismo.
