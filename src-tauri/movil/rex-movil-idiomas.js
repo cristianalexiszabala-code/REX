@@ -149,7 +149,6 @@ A mi gusto|My way|Do meu jeito|À mon goût|Nach meinem Geschmack|A modo mio|自
 Ver todos los ajustes|See all settings|Ver todos os ajustes|Voir tous les réglages|Alle Einstellungen ansehen|Vedi tutte le impostazioni|すべての設定を見る|모든 설정 보기|查看全部设置
 Volver a lo recomendado|Back to recommended|Voltar ao recomendado|Revenir aux réglages conseillés|Zurück zur Empfehlung|Torna ai consigliati|おすすめに戻す|권장값으로 되돌리기|恢复推荐设置
 Modo liviano|Light mode|Modo leve|Mode léger|Leichtmodus|Modalità leggera|軽量モード|가벼운 모드|轻量模式
-Se copiará cuando te conectes al PC|It will copy when you connect to the PC|Será copiado quando você conectar ao PC|La copie se fera à la connexion au PC|Wird beim Verbinden mit dem PC übernommen|Verrà copiato quando ti connetti al PC|PC に接続したときにコピーします|PC에 연결하면 복사됩니다|连接电脑后将会复制`.split("\n").forEach(r => { const c = r.split("|"); L.forEach((l, i) => { D[l][c[0].trim()] = c[i + 1]; }); });
 Se copiará cuando te conectes al PC|It will copy when you connect to the PC|Será copiado quando você conectar ao PC|La copie se fera à la connexion au PC|Wird beim Verbinden mit dem PC übernommen|Verrà copiato quando ti connetti al PC|PC に接続したときにコピーします|PC에 연결하면 복사됩니다|连接电脑后将会复制
 Tu celular|Your phone|Seu celular|Votre téléphone|Dein Handy|Il tuo telefono|あなたのスマホ|내 휴대폰|你的手机
 Ver detalles|See details|Ver detalhes|Voir les détails|Details ansehen|Vedi dettagli|詳細を見る|자세히 보기|查看详情

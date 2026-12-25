@@ -235,6 +235,10 @@ impl Puerta for Psp {
     }
     // Cada lectura espera un cuadro del juego: mejor pocas y grandes.
     fn hueco(&self) -> u32 { 128 << 10 }
+    fn fps(&mut self) -> Option<(f64, f64)> {
+        let r = self.pedir(vec![json!({ "event": "gpu.stats.get" })]).ok()?;
+        Some((r[0]["fps"]["actual"].as_f64()?, r[0]["vblanksPerSecond"]["actual"].as_f64()?))
+    }
 }
 
 /// PPSSPP elige solo el puerto si nadie se lo fijó: se busca entre los abiertos de este aparato.
