@@ -484,6 +484,8 @@ impl Partida {
         self.guardar_tarjeta()?;
         let Some(m) = self.zona(0).filter(|m| m.len() == d.len()) else { return Err("El juego todavía no arranca".into()) };
         m.copy_from_slice(d);
+        // La de hoy tiene que quedar en las copias.
+        self.tarjeta.copiar_otra();
         self.guardar_tarjeta()?;
         self.reiniciar();
         Ok(())
