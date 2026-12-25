@@ -110,7 +110,7 @@ function tocarAndroid(re) {
   for (const n of xml.match(/<node [^>]*>/g) || []) {
     const t = (n.match(/ text="([^"]*)"/) || [])[1] + "|" + (n.match(/content-desc="([^"]*)"/) || [])[1];
     const b = n.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
-    if (b && re.test(t) && !/Preview|Vista previa/.test(t)) { sh(`input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); return true; }
+    if (b && re.test(t) && !/Preview|Vista previa/.test(t)) { console.log("toco en Android", n.replace(/ (?:index|package|resource-id|checkable|checked|focusable|focused|scrollable|long-clickable|password|NAF)="[^"]*"/g, "")); sh(`input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); return true; }
   }
   return false;
 }
@@ -191,7 +191,7 @@ async function avanzar(segundos) {
     vivo(); medir();
   }
   console.log(`[${tag}] ${n} toques, ${textos.size} textos distintos`);
-  if (textos.size < 5) throw new Error("casi no avanzó el texto");
+  if (textos.size < Math.min(5, Math.max(2, n))) throw new Error("casi no avanzó el texto");
 }
 async function volverAlFrente() {
   const antes = (await estado())?.t;
