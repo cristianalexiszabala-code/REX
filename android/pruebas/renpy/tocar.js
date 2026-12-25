@@ -86,11 +86,15 @@ const centro = sel => ev(`(() => { for (const e of document.querySelectorAll(${J
 async function tocar(sel, seg = 30) {
   let ultimo;
   for (const fin = Date.now() + seg * 1000; Date.now() < fin; await dormir(700)) {
+    const antes = await centro(sel); await dormir(400);
     const c = await centro(sel);
+    // Todavía se está moviendo (hojas que entran, listas que cambian): se espera a que quede quieto.
+    if (Array.isArray(c) && (!Array.isArray(antes) || Math.hypot(c[0] - antes[0], c[1] - antes[1]) > 2)) continue;
     if (Array.isArray(c)) { await tocarXY(...c); await dormir(600); return true; }
     ultimo = c;
     // Avisos de primera vez (tutorial, regalos de fiesta…): se cierran como lo haría el jugador.
     if (c?.tapa) {
+      await dormir(600);
       const x = await ev(`(() => { const b = [...document.querySelectorAll("button")].find(b => /^(✕|×|Cerrar|Saltar|Omitir|Ahora no|Luego|Entendido|Listo)/.test((b.textContent || b.getAttribute("aria-label") || "").trim()) && b.getBoundingClientRect().width);
         if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       if (x) await tocarXY(...x);
