@@ -9,6 +9,8 @@ adb root; sleep 3; adb wait-for-device; fingir_grafica
 mkdir -p /tmp/juego/P/Prueba_Data; for a in Prueba.exe UnityCrashHandler64.exe UnityPlayer.dll Prueba_Data/globalgamemanagers; do head -c 3000 /dev/urandom > /tmp/juego/P/$a; done
 (cd /tmp/juego && python3 -m zipfile -c /tmp/JuegoUnity.zip P)
 adb push /tmp/JuegoUnity.zip /sdcard/Download/; adb shell content call --uri content://media --method scan_volume --arg external_primary; sleep 3
+# Si el lanzador del emulador se atasca, su aviso tapaba REX y se comía el toque.
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 adb shell am start -W -n $P/.MainActivity
 esperar "Agregar juego" 15 || MAL=1; foto 1_rex
