@@ -416,8 +416,8 @@ pub struct Resumen {
 }
 
 /// Prepara el juego para Ren'Py Web (la primera vez y cuando cambian sus archivos). `motor` = carpeta motor/ del módulo
-/// (main.py y renpy/ en .pyc: Ren'Py Web los lee de game.zip, no vienen en renpy.data). `avance(hechos, total)`.
-pub fn preparar(web: &Path, motor: &Path, mut avance: impl FnMut(u64, u64)) -> Result<Resumen, String> {
+/// (main.py y renpy/ en .pyc: Ren'Py Web los lee de game.zip, no vienen en renpy.data). `avance(hechos, total, archivo)`: cuenta archivos.
+pub fn preparar(web: &Path, motor: &Path, mut avance: impl FnMut(u64, u64, &str)) -> Result<Resumen, String> {
     if !motor.join("main.py").is_file() {
         return Err("Al módulo de Ren'Py le faltan piezas: bórralo y vuelve a bajarlo.".into());
     }
@@ -450,7 +450,6 @@ pub fn preparar(web: &Path, motor: &Path, mut avance: impl FnMut(u64, u64)) -> R
         let (Ok(a), Ok(b)) = (todos[&r].todo(), c.todo()) else { continue };
         todos.remove(&if compilado_al_dia(&a, &b) { r } else { format!("{r}c") });
     }
-    let total = todos.len() as u64;
     let dir = web.join(CARPETA);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let _ = fs::remove_file(archivo_firma(web));
@@ -468,12 +467,16 @@ pub fn preparar(web: &Path, motor: &Path, mut avance: impl FnMut(u64, u64)) -> R
     // El motor de Ren'Py (mismo número de versión que renpy.wasm).
     let mut del_motor: Vec<(String, PathBuf)> = vec![];
     recorrer(motor, motor, &mut |rel, p| del_motor.push((rel.to_string(), p.to_path_buf())));
-    for (rel, p) in del_motor {
+    let (del_juego, mut toca) = (todos.len() as u64, crate::juegos::cada_rato());
+    let (motor_n, total) = (del_motor.len() as u64, del_motor.len() as u64 + del_juego);
+    for (i, (rel, p)) in del_motor.into_iter().enumerate() {
+        if toca() { avance(i as u64, total, &rel) }
         z.start_file(rel, comprimir).map_err(|e| e.to_string())?;
         let mut f = fs::File::open(p).map_err(|e| e.to_string())?;
         std::io::copy(&mut f, &mut z).map_err(|e| format!("No hay espacio: {e}"))?;
     }
     for (i, (rel, f)) in todos.iter().enumerate() {
+        if toca() { avance(motor_n + i as u64, total, rel) }
         let c = clase(rel, f.tam());
         let meta = match c {
             Clase::Imagen => medida(f).map(|d| format!("image {},{}", d.width, d.height)),
@@ -510,9 +513,6 @@ pub fn preparar(web: &Path, motor: &Path, mut avance: impl FnMut(u64, u64)) -> R
                 std::io::copy(&mut a.take(f.largo), &mut z).map_err(|e| format!("No hay espacio: {e}"))?;
                 r.en_zip += 1;
             }
-        }
-        if i % 20 == 0 || i as u64 + 1 == total {
-            avance(i as u64 + 1, total);
         }
     }
     let mut lista = String::new();
@@ -555,6 +555,7 @@ fn recorrer(base: &Path, d: &Path, f: &mut dyn FnMut(&str, &Path)) {
 struct Avance {
     hechos: u64,
     total: u64,
+    archivo: String,
 }
 
 /// Prepara un juego Ren'Py (solo la primera vez). Va aparte de juego_abrir porque tarda.
@@ -568,8 +569,8 @@ pub async fn juego_preparar_renpy(app: AppHandle, id: String) -> Result<(), Stri
     }
     let a = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        preparar(&web, &motor, |hechos, total| {
-            let _ = a.emit("renpy-avance", Avance { hechos, total });
+        preparar(&web, &motor, |hechos, total, archivo| {
+            let _ = a.emit("renpy-avance", Avance { hechos, total, archivo: archivo.into() });
         })
         .map(|_| ())
     })
@@ -641,7 +642,7 @@ mod pruebas {
         fs::create_dir_all(m.join("renpy")).unwrap();
         fs::write(m.join("main.py"), b"#").unwrap();
         fs::write(m.join("renpy/__init__.pyc"), b"x").unwrap();
-        let r = preparar(&d, &m, |_, _| {}).unwrap();
+        let r = preparar(&d, &m, |_, _, _| {}).unwrap();
         assert!(g.join("archive.rpa").exists() && !g.join("images").exists(), "el .rpa se lee sin sacarlo");
         let (dentro, raros) = en_rpa(&d);
         assert!(raros.is_empty());

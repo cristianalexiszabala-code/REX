@@ -115,12 +115,8 @@ pub fn pantalla_completa(ventana: tauri::WebviewWindow, si: bool) -> Result<(), 
 
 #[cfg(target_os = "android")]
 fn esconder_barras(env: &mut jni::JNIEnv, act: &jni::objects::JObject, si: bool) -> jni::errors::Result<()> {
-    // IMMERSIVE_STICKY | FULLSCREEN | HIDE_NAVIGATION: solo se tocan esos bits; los demás son de la app.
-    const BITS: i32 = 0x1000 | 0x4 | 0x2;
-    let v = env.call_method(act, "getWindow", "()Landroid/view/Window;", &[])?.l()?;
-    let raiz = env.call_method(&v, "getDecorView", "()Landroid/view/View;", &[])?.l()?;
-    let hay = env.call_method(&raiz, "getSystemUiVisibility", "()I", &[])?.i()?;
-    env.call_method(&raiz, "setSystemUiVisibility", "(I)V", &[jni::objects::JValue::Int(if si { hay | BITS } else { hay & !BITS })])?;
+    // La función está en kotlin/completa.txt (preparar_android.ps1 la mete en MainActivity).
+    env.call_method(act, "rexCompleta", "(Z)V", &[jni::objects::JValue::Bool(si.into())])?;
     Ok(())
 }
 

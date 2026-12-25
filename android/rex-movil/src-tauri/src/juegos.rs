@@ -205,9 +205,35 @@ use crate::intercambio::sobra;
 
 #[derive(Serialize, Clone)]
 struct Avance {
-    hechos: usize,
-    total: usize,
+    /// Bytes ya sacados.
+    hechos: u64,
+    total: u64,
+    /// copiando, descomprimiendo, revisando o listo.
     fase: &'static str,
+    archivo: String,
+}
+
+/// Copia avisando cada trozo: un video de 1 GB también tiene que mover la barra.
+pub(crate) fn copiar(de: &mut (impl std::io::Read + ?Sized), a: &mut impl std::io::Write, mut van: impl FnMut(u64)) -> std::io::Result<()> {
+    let mut b = vec![0u8; 256 << 10];
+    loop {
+        match de.read(&mut b) {
+            Ok(0) => return Ok(()),
+            Ok(n) => { a.write_all(&b[..n])?; van(n as u64) }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// Deja pasar un aviso cada 200 ms.
+pub(crate) fn cada_rato() -> impl FnMut() -> bool {
+    let mut ultimo: Option<std::time::Instant> = None;
+    move || {
+        let si = ultimo.is_none_or(|u| u.elapsed().as_millis() > 200);
+        if si { ultimo = Some(std::time::Instant::now()); }
+        si
+    }
 }
 
 pub(crate) fn abrir_origen<R: Runtime>(app: &AppHandle<R>, ruta: &str) -> Result<fs::File, String> {
@@ -225,6 +251,12 @@ pub(crate) fn abrir_origen<R: Runtime>(app: &AppHandle<R>, ruta: &str) -> Result
 fn importar_zip<R: Runtime>(app: &AppHandle<R>, ruta: &str, unity: bool, clave: Option<&str>) -> Result<JuegoLocal, String> {
     let dir = dir_juegos(app)?;
     let mut origen = abrir_origen(app, ruta)?;
+    // Con el selector de Android la ruta es «content://…/msf%3A18»: el nombre de verdad hay que pedirlo.
+    let datos = if ruta.starts_with("content://") {
+        crate::play::orden(serde_json::json!({ "que": "info", "uri": ruta })).unwrap_or_default()
+    } else {
+        serde_json::Value::Null
+    };
     // Algunos proveedores de archivos no dejan saltar dentro del archivo: en ese caso se copia primero.
     let temporal = dir.join("importando.zip");
     let archivo = if origen.stream_position().is_ok() && origen.seek(std::io::SeekFrom::End(0)).is_ok() {
@@ -232,7 +264,11 @@ fn importar_zip<R: Runtime>(app: &AppHandle<R>, ruta: &str, unity: bool, clave: 
         origen
     } else {
         let mut f = fs::File::create(&temporal).map_err(|e| e.to_string())?;
-        std::io::copy(&mut origen, &mut f).map_err(|e| e.to_string())?;
+        let (total, mut hechos, mut toca) = (datos["bytes"].as_u64().unwrap_or(0), 0, cada_rato());
+        copiar(&mut origen, &mut f, |n| {
+            hechos += n;
+            if toca() { let _ = app.emit("importar-avance", Avance { hechos, total, fase: "copiando", archivo: String::new() }); }
+        }).map_err(|e| e.to_string())?;
         fs::File::open(&temporal).map_err(|e| e.to_string())?
     };
     let mut archivo = archivo;
@@ -241,10 +277,8 @@ fn importar_zip<R: Runtime>(app: &AppHandle<R>, ruta: &str, unity: bool, clave: 
         let _ = fs::remove_file(&temporal);
         return Err("ES_PLAY".into());
     }
-    // Con el selector de Android la ruta es «content://…/msf%3A18»: el nombre de verdad hay que pedirlo.
     let nombre = if ruta.starts_with("content://") {
-        let v = crate::play::orden(serde_json::json!({ "que": "info", "uri": ruta })).unwrap_or_default();
-        v["nombre"].as_str().filter(|n| !n.trim().is_empty()).unwrap_or("Juego").to_string()
+        datos["nombre"].as_str().filter(|n| !n.trim().is_empty()).unwrap_or("Juego").to_string()
     } else {
         ruta.to_string()
     };
@@ -457,12 +491,14 @@ fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo:
         _ => dir.join(&id),
     };
     fs::create_dir_all(&destino).map_err(|e| e.to_string())?;
-    let total = zip.len();
-    let mut ultimo = std::time::Instant::now();
+    let total: u64 = rutas.iter().map(|x| x.1).sum();
+    let (mut van, mut toca) = (0u64, cada_rato());
     let resultado = (|| -> Result<(), String> {
-        for i in 0..total {
+        for i in 0..zip.len() {
             let mut e = entrada(&mut zip, i, clave).map_err(error_zip)?;
             let Some(p) = ruta_segura(&e) else { continue };
+            let (antes, largo) = (van, e.size());
+            van += largo;
             let Ok(rel) = p.strip_prefix(&base) else { continue };
             // «Index.html» o «INDEX.HTML»: en Android las mayúsculas importan y el visor pide index.html.
             let rel = if rel.file_name().is_some_and(|n| n.eq_ignore_ascii_case("index.html")) { rel.with_file_name("index.html") } else { rel.to_path_buf() };
@@ -478,15 +514,18 @@ fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo:
                     fs::create_dir_all(d).map_err(|e| e.to_string())?;
                 }
                 let mut f = fs::File::create(&fin).map_err(|e| format!("No hay espacio o permiso: {e}"))?;
-                std::io::copy(&mut e, &mut f).map_err(al_copiar)?;
-            }
-            if ultimo.elapsed().as_millis() > 150 {
-                ultimo = std::time::Instant::now();
-                emitir(Avance { hechos: i, total, fase: "descomprimiendo" });
+                let mut suyos = 0;
+                copiar(&mut e, &mut f, |n| {
+                    suyos += n;
+                    if toca() {
+                        emitir(Avance { hechos: antes + suyos.min(largo), total, fase: "descomprimiendo", archivo: rel.to_string_lossy().into() });
+                    }
+                }).map_err(al_copiar)?;
             }
         }
         Ok(())
     })();
+    emitir(Avance { hechos: total, total, fase: "revisando", archivo: String::new() });
     let datos_unity = match resultado.and_then(|()| unity.as_ref().map(|u| crate::unity::terminar(&destino, u)).transpose()) {
         Ok(d) => d,
         Err(e) => {
@@ -526,7 +565,7 @@ fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo:
         unity: datos_unity,
     };
     escribir_meta(dir, &j)?;
-    emitir(Avance { hechos: total, total, fase: "listo" });
+    emitir(Avance { hechos: total, total, fase: "listo", archivo: String::new() });
     Ok(j)
 }
 

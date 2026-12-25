@@ -94,7 +94,7 @@ if ($t -notmatch 'Abrir con REX') {
 }
 [IO.File]::WriteAllText($man, $t)
 # Rust llama a RexApps por su nombre: que el optimizador no la borre ni la renombre.
-[IO.File]::WriteAllText((Join-Path $gen "app/rex-apps.pro"), "-keep class com.cazu.rex.movil.RexApps { *; }`n-keep class com.cazu.rex.movil.RexPlay { *; }`n-keep class com.cazu.rex.movil.RexElegir { *; }`n-keep class com.cazu.rex.movil.Ps1Nativo { *; }`n-keep class com.cazu.rex.movil.VivoNativo { *; }`n")
+[IO.File]::WriteAllText((Join-Path $gen "app/rex-apps.pro"), "-keep class com.cazu.rex.movil.RexApps { *; }`n-keep class com.cazu.rex.movil.RexPlay { *; }`n-keep class com.cazu.rex.movil.RexElegir { *; }`n-keep class com.cazu.rex.movil.Ps1Nativo { *; }`n-keep class com.cazu.rex.movil.VivoNativo { *; }`n-keep class com.cazu.rex.movil.MainActivity { *; }`n")
 $act = Get-ChildItem (Join-Path $gen "app/src/main/java") -Recurse -Filter MainActivity.kt | Select-Object -First 1
 # Al volver desde Recientes, Android entrega otra vez el mismo archivo: no se vuelve a ofrecer.
 $k = Get-Content $act.FullName -Raw
@@ -117,6 +117,14 @@ $k = Get-Content $act.FullName -Raw
 if ($k -notmatch 'moveToFront') {
   $trae = "`n  override fun onStart() {`n    super.onStart()`n    try { (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).appTasks.firstOrNull { it.taskInfo?.let { t -> t.numActivities > 0 && t.baseActivity?.className?.endsWith(`".RexPs1`") == true } == true }?.moveToFront() } catch (_: Exception) {}`n  }`n}`n"
   $k = if ($k.TrimEnd().EndsWith('}')) { $k.TrimEnd() -replace '\}$', $trae.Replace('$', '$$') } else { throw "No pude preparar MainActivity.kt" }
+  [IO.File]::WriteAllText($act.FullName, $k)
+}
+# Pantalla completa al jugar en el visor (capa.rs pantalla_completa llama a rexCompleta). Vale también para los juegos
+# de RPG Maker XP/VX, que salen del visor, y se repone sola al volver a REX, al cerrar el teclado o un aviso.
+$k = Get-Content $act.FullName -Raw
+if ($k -notmatch 'rexCompleta') {
+  $trae = (Get-Content (Join-Path $PSScriptRoot "kotlin/completa.txt") -Raw).TrimEnd() + "`n}`n"
+  $k = if ($k.TrimEnd().EndsWith('}')) { $k.TrimEnd().Substring(0, $k.TrimEnd().Length - 1) + $trae } else { throw "No pude preparar MainActivity.kt" }
   [IO.File]::WriteAllText($act.FullName, $k)
 }
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexCapa.kt") (Join-Path $act.DirectoryName "RexCapa.kt") -Force
