@@ -378,6 +378,7 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
     private fun verBusqueda(r: JSONObject?) {
         val x = receta ?: return
         cuerpo.removeAllViews()
+        (cuerpo.parent as? ScrollView)?.scrollTo(0, 0)
         cuerpo.mas(letra("${x.icono} ${x.nombre}", 20f, fuerte = true))
         val empezada = r != null && r.getBoolean("empezada")
         val n = r?.optInt("cuantos") ?: 0

@@ -2,7 +2,7 @@
 # probar.sh psp|ps2 <juego>: PSP o PS2 dentro de REX, sin otro emulador instalado. Abre el programa de prueba,
 # busca la «vida» y la deja fija. Necesita /tmp/j/$1.so (núcleo x86_64) y, en PSP, /tmp/j/sis/PPSSPP. Firmado: CAZU
 set -x
-C=$1; J=juego.${2##*.}; [ $C = psp ] && { N=ppsspp; S=ULUS10537; } || { N=play; S=SLUS-20998_0; }
+C=$1; J=juego.${2##*.}; [ $C = psp ] && { N=ppsspp; S=PRUE00001; } || { N=play; S=PRUE-00002_0; }
 P=com.cazu.rex.movil; D=/data/data/$P/$C; mkdir -p /tmp/c
 adb root; sleep 3; adb wait-for-device; adb shell am force-stop com.cazu.rex.movil; adb shell input keyevent HOME
 U=$(adb shell stat -c %u /data/data/$P | tr -d '\r')
@@ -26,9 +26,11 @@ tocar() {
   [ -n "$xy" ] || { echo "::error::No encuentro «$1»"; MAL=1; return 1; }; adb shell input tap $xy; sleep 2; }
 adb logcat -c
 adb shell "am start -W -n $P/$P.RexPs1 --es pedido '$E'"; sleep 25; foto 1_juego
+# Una llamada: al volver, el juego espera a la persona.
+adb shell input keyevent HOME; sleep 4; adb shell "am start -W -n $P/$P.RexPs1 --activity-reorder-to-front"; sleep 3; foto 1b_vuelve; tocar "Toca para seguir"
 T=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); A=${T%x*}; L=${T#*x}; [ "$A" -gt "$L" ] && { x=$A; A=$L; L=$x; }
 adb shell input tap $((L/2 + A*75/1000)) $((A*7/100)); sleep 12; foto 2_trucos
-tocar "❤️ Vida infinita"; foto 3_buscar
+tocar "❤️ Vida infinita"; sleep 6; foto 3_buscar
 tocar "No veo el número"; adb shell input keyevent BACK; sleep 3; foto 4_letrero
 for i in 1 2 3; do tocar "cuando cambie" || break; tocar "Bajó"; ver | grep -q "Dejar fijo" && break; adb shell input keyevent BACK; sleep 3; done
 foto 5_encontrado; tocar "Dejar fijo"; sleep 2; foto 6_fijo
