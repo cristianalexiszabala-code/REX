@@ -220,6 +220,10 @@ impl Archivo {
 }
 
 impl Juego {
+    /// Las rutas de sus archivos propios.
+    pub(crate) fn rutas(&self) -> Vec<std::path::PathBuf> {
+        self.archivos.iter().filter_map(|a| ruta_de(a["uri"].as_str()?)).collect()
+    }
     pub(crate) fn tiene(&self, uri: &str) -> bool {
         self.uri == uri || self.archivos.iter().any(|a| a["uri"] == uri)
     }
@@ -358,7 +362,7 @@ pub(crate) fn fd(o: Value) -> Result<std::fs::File, String> {
 
 #[tauri::command]
 pub async fn play_elegir_carpeta(para: String) -> Result<(), String> {
-    if !["juegos", "psp", "ps2"].contains(&para.as_str()) {
+    if !["juegos", "psp", "ps2", "archivo"].contains(&para.as_str()) {
         return Err("Carpeta no válida".into());
     }
     aparte(move || orden(json!({ "que": "elegir", "para": para })).map(|_| ())).await

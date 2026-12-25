@@ -140,7 +140,21 @@
       franja("Dragon Ball", DB[tab]?.map(([t, re]) => ({ t, re })), x => mios.some(t => /dragon ?ball|dbz|budokai|tenkaichi|xenoverse|kakarot|fighterz|raging blast|burst limit|\bbt4\b/.test(t) && x.re.test(t)));
   }
 
-  const portada = j => leer("portada", {})[j.nombre];
+  // Los EBOOT.PBP se llaman todos igual: la portada va por dirección.
+  const clavePortada = j => (/^eboot\./i.test(j.nombre) ? j.uri : j.nombre);
+  const portada = j => leer("portada", {})[clavePortada(j)];
+  /** Con qué nombre se guardan partidas y trucos. Solo cambia en EBOOT o si otro juego distinto ya usa ese. */
+  function idDe(j) {
+    const ids = leer("ids", {});
+    if (ids[j.uri]) return ids[j.uri].id;
+    const base = j.nombre.replace(/\.[^.]+$/, "");
+    let carpeta = j.uri;
+    try { carpeta = decodeURIComponent(j.uri); } catch { /* dirección con % suelto */ }
+    const de = j.serie || carpeta.split(/[/:]/).at(-2) || base;
+    const id = /^eboot$/i.test(base) ? de : Object.values(ids).some(x => x.id === base && x.de !== de) ? `${base} (${de})` : base;
+    guardar("ids", { ...ids, [j.uri]: { id, de } });
+    return id;
+  }
   function pintar() {
     $$(".psTabs button").forEach(b => { b.classList.toggle("primario", b.dataset.tab === tab); b.setAttribute("aria-selected", b.dataset.tab === tab); });
     const n = nivelDe(tab), p = $("#psNivel");
@@ -214,9 +228,13 @@
     if (a === "abrir") abrirArchivo();
     if (a === "conseguir") conseguir();
     if (a === "cancelar") inv("play_cancelar");
-    if (a === "borrarzip") {
-      try { await inv("play_borrar_zip", { uri: zipUsado }); aviso("Borrado"); $("#psBorrarZip").hidden = true; buscar(); }
-      catch (x) { aviso(String(x), true); }
+    if (a === "borrarzip" && zipUsado) {
+      const z = zipUsado;
+      hoja(`<h2>¿Borrar ${esc(z.nombre)}?</h2><p class="ayuda">El juego ya preparado se queda; el archivo comprimido no se puede recuperar.</p><button class="b primario ancho" data-a="si">Borrar el archivo</button>`, async x => {
+        if (x !== "si") return;
+        try { await inv("play_borrar_zip", { uri: z.uri }); aviso("Borrado"); $("#psBorrarZip").hidden = true; buscar(); }
+        catch (err) { aviso(String(err), true); }
+      });
     }
     if (a === "pc") window.REX_VER.jugar();
     const j = JUEGOS[e.target.closest("[data-j]")?.dataset.j];
@@ -224,7 +242,7 @@
   });
 
   /* ---------------- abrir cualquier archivo ---------------- */
-  let zipUsado = "", trabajando = false;
+  let zipUsado = null, trabajando = false;
   let marca = {};
   const falta = s => (s < 90 ? Math.max(1, Math.round(s)) + " s" : Math.round(s / 60) + " min");
   R.TAURI.event.listen("importar-avance", e => {
@@ -243,16 +261,18 @@
 
   /** Corre `f` (abrir o descomprimir) y sigue según lo que sea. Sin carpeta de juegos, la pide y repite. */
   async function seguir(f, ruta) {
-    if (trabajando) return;
+    if (trabajando) { aviso("Espera a que termine el juego que se está preparando"); return false; }
     trabajando = true; $("#psBorrarZip").hidden = true;
     mensaje("Abriendo…");
+    // La pantalla no se apaga mientras se prepara.
+    const luz = await navigator.wakeLock?.request("screen").catch(() => null);
     try {
       let r;
       try { r = await f(); }
       catch (e) {
         if (String(e) !== "ES_CARPETA") throw e;
         mensaje("Elige la carpeta donde quieres guardar tus juegos.");
-        if (!(await elegir("juegos"))) return mensaje("");
+        if (!(await elegir("juegos"))) { mensaje(""); return false; }
         mensaje("Abriendo…");
         r = await f();
       }
@@ -260,15 +280,16 @@
       if (r.tipo === "juego") {
         // Sale ya con lo que se sabe de él; la carpeta se revisa por detrás.
         const j = r.juego;
-        if (!j) { await buscar(true); return mensaje("Quedó guardado: toca «Buscar juegos».", "ok"); }
+        if (!j) { await buscar(true); mensaje("Quedó guardado: toca «Buscar juegos».", "ok"); return true; }
         JUEGOS = [j, ...JUEGOS.filter(x => x.uri !== j.uri)];
         buscar(true);
         if (consolaDe(j)) { tab = consolaDe(j); pintar(); ficha(j); } else preguntarConsola(j);
       } else if (r.tipo === "ps3") mensaje(`✓ Quedó en «${r.carpeta}». Ábrelo desde ARMSX3 eligiendo esa carpeta.`, "ok");
       else if (r.tipo === "importar") { ir("telefono"); R.importar(ruta); }
       else if (r.tipo === "apk") { ir("telefono"); R.instalarApk(ruta); }
+      return r.tipo === "juego" || r.tipo === "ps3";
     } catch (e) { mensaje(String(e) === "Cancelado" ? "Cancelado." : String(e), "mal"); }
-    finally { trabajando = false; $("#psProg").hidden = $("#psCancelar").hidden = true; }
+    finally { luz?.release(); trabajando = false; $("#psProg").hidden = $("#psCancelar").hidden = true; }
   }
 
   async function abrirArchivo(dada) {
@@ -279,8 +300,14 @@
         if (!(await explicar(["Escoge tu juego", "Sirve el archivo tal como lo descargaste: .zip, .7z, .iso, .cso, .chd…", "Descargas › FIFA.zip"], "Si no lo ves, toca ☰ arriba y entra en «Descargas»."))) return;
         guardar("sabeAbrir", true);
       }
-      try { ruta = await inv("plugin:dialog|open", { options: { multiple: false, directory: false, filters: [] } }); }
-      catch (e) { return aviso(String(e), true); }
+      try {
+        await inv("play_elegir_carpeta", { para: "archivo" });
+        for (let i = 0; i < 1500; i++) {
+          await pausa(400);
+          const e = await inv("play_estado");
+          if (!e.eligiendo) { ESTADO = e; ruta = e.archivo; break; }
+        }
+      } catch (e) { return aviso(String(e), true); }
     }
     if (!ruta) return;
     ruta = typeof ruta === "string" ? ruta : ruta.path;
@@ -288,8 +315,8 @@
   }
 
   async function abrirZip(j) {
-    await seguir(() => inv("play_descomprimir", { uri: j.uri, nombre: j.nombre }));
-    if (!$("#psMsg").classList.contains("mal") && JUEGOS.some(x => x.uri === j.uri)) { zipUsado = j.uri; $("#psBorrarZip").hidden = false; }
+    // Solo se ofrece borrar un .zip que de verdad quedó preparado.
+    if (await seguir(() => inv("play_descomprimir", { uri: j.uri, nombre: j.nombre }))) { zipUsado = { uri: j.uri, nombre: j.nombre }; $("#psBorrarZip").hidden = false; }
   }
 
   // «Agregar juego» de siempre recibió uno de PlayStation: sigue por aquí.
@@ -406,7 +433,20 @@
       u.hidden = !l.length;
       u.innerHTML = l.map(x => `<li>⚠️ ${x}</li>`).join("");
     };
-    d.onclose = () => d.remove();
+    const delJuego = async () => {
+      if (!dentro(c) || !d.open) return;
+      const id = idDe(j), r = await inv("ps1_ajustes", { consola: c, id }).catch(() => null);
+      const visto = leer("delJuego", {}), ahora = JSON.stringify(r);
+      // Solo si cambió desde la última vez: lo que se elija después en la ficha manda.
+      if (!r || visto[c + id] === ahora) return;
+      guardar("delJuego", { ...visto, [c + id]: ahora });
+      const aj = r.ajustes && Object.keys(r.ajustes).length ? r.ajustes : null;
+      p = aj ? { c: "gusto", base: CALIDADES.some(x => x[0] === r.calidad && x[0] !== "gusto") ? r.calidad : p.base, aj } : { c: r.calidad || p.c, base: r.calidad || p.base, aj: {} };
+      ponerPrefs(j, p); dibujar();
+    };
+    const alVolver = () => { if (document.visibilityState === "visible") delJuego(); };
+    document.addEventListener("visibilitychange", alVolver);
+    d.onclose = () => { document.removeEventListener("visibilitychange", alVolver); d.remove(); };
     d.onchange = e => {
       if (e.target.hasAttribute("data-liviano")) return guardar("liviano", e.target.checked);
       if (e.target.hasAttribute("data-trucos")) return guardar("trucos", e.target.checked);
@@ -457,6 +497,7 @@
     };
     dibujar();
     d.showModal();
+    delJuego();
     inv("play_telefono").then(t => { deTel = t; avisos(); }).catch(() => {});
     if (c === "psp" || c === "ps2") inv("play_estado").then(e => { ESTADO = e; if (d.open) dibujar(); }).catch(() => {});
   }
@@ -466,7 +507,7 @@
       const r = await inv("plugin:dialog|open", { options: { multiple: false, directory: false, filters: [{ name: "Imagen", extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp"] }] } });
       if (!r) return;
       const datos = await R.achicar(await inv("imagen_leer", { ruta: typeof r === "string" ? r : r.path }));
-      guardar("portada", { ...leer("portada", {}), [j.nombre]: datos });
+      guardar("portada", { ...leer("portada", {}), [clavePortada(j)]: datos });
       pintar();
     } catch (e) { aviso("No pude usar esa imagen: " + String(e), true); }
   }
@@ -476,7 +517,7 @@
   const dia = s => (s ? new Date(s * 1000).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" }) : "");
 
   function editarPartida(j, c) {
-    const juego = { consola: c, id: j.nombre.replace(/\.[^.]+$/, ""), serie: j.serie || "" };
+    const juego = { consola: c, id: idDe(j), serie: j.serie || "" };
     const d = document.createElement("dialog");
     d.className = "hoja psHoja";
     document.body.appendChild(d);
@@ -694,7 +735,7 @@
       mensaje(`Bajando ${nombreDe(c)} (solo la primera vez)…`);
       try { await inv("ps1_bajar", { consola: c }); } finally { mensaje(""); }
     }
-    await inv("ps1_jugar", { consola: c, archivos: j.archivos, principal: j.nombre, titulo: j.titulo, id: j.nombre.replace(/\.[^.]+$/, ""),
+    await inv("ps1_jugar", { consola: c, archivos: j.archivos, principal: j.nombre, titulo: j.titulo, id: idDe(j),
       calidad: p.c === "gusto" ? p.base : p.c, ajustes: valores(ops, p), serie: c === "psp" ? (j.serie || "").replace(/-/g, "") : j.serie });
   }
 
