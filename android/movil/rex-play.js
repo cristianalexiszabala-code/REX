@@ -91,18 +91,18 @@
   $("#vistas").insertAdjacentHTML("beforeend", `
     <section class="vista" data-vista="play">
       <button class="b" data-ir="telefono">← Volver</button>
-      <button class="b primario ancho psAbrir" data-ps="abrir">📄 Abrir un juego</button>
+      <button class="b primario ancho psAbrir" data-ps="abrir">📄 Abrir un juego<small>.iso, .zip, .7z, .cso, .chd…</small></button>
       <button class="b ancho" data-ps="conseguir">🛍 Conseguir juegos</button>
       <div class="barraProg" id="psProg" hidden><i></i></div>
       <button class="b ancho" id="psCancelar" data-ps="cancelar" hidden>✕ Cancelar</button>
+      <p class="msg" id="psMsg" role="status"></p>
       <button class="b ancho" id="psBorrarZip" data-ps="borrarzip" hidden>🗑 Borrar el .zip para ahorrar espacio</button>
       <div class="psTabs" role="tablist">${CONSOLAS.map(([c, n]) => `<button class="b" role="tab" data-tab="${c}">${n}</button>`).join("")}</div>
       <p class="psNivel" id="psNivel" hidden></p>
       <div id="psGuia"></div>
       <div id="psSeries"></div>
       <div id="psJuegos" class="psRejilla"></div>
-      <p class="msg" id="psMsg" role="status"></p>
-      <div class="fila" id="psPie"><button class="b" data-ps="carpeta">📁 Elegir carpeta de juegos</button><button class="b" data-ps="buscar">🔄 Buscar juegos</button></div>
+      <div class="fila" id="psPie"><button class="b" data-ps="carpeta">📁 Tengo una carpeta con muchos juegos</button><button class="b" data-ps="buscar">🔄 Buscar juegos</button></div>
       <p class="nota">REX no trae juegos ni BIOS: usa los tuyos.</p>
     </section>`);
 
@@ -125,10 +125,8 @@
     if (tab === "ps4") return `<div class="tarjeta"><h2>PS4 se juega desde tu PC</h2>
       <p class="ayuda">Todavía no existe un emulador de PS4 que funcione en celulares. Puedes jugarlo en tu PC y verlo y controlarlo aquí.</p>
       <button class="b primario" data-ps="pc">📺 Jugarlo en mi PC y verlo aquí</button></div>`;
-    if (ESTADO.juegos) return "";
-    return `<div class="tarjeta destacado"><h2>Empieza en 3 pasos</h2><ol class="psPasos">
-      <li><b>Elige la carpeta</b> donde guardas tus juegos.</li><li><b>Toca la consola</b> arriba: PS1, PSP, PS2 o PS3.</li><li><b>Toca el juego</b>, escoge la calidad y juega.</li></ol>
-      <button class="b primario" data-ps="carpeta">📁 Elegir mi carpeta</button></div>`;
+    if (ESTADO.juegos || JUEGOS.length) return "";
+    return `<div class="tarjeta destacado"><h2>Así de fácil</h2><p class="ayuda">Toca «Abrir un juego» y escoge el archivo que descargaste. REX lo prepara y lo deja listo para jugar.</p></div>`;
   }
 
   function series() {
@@ -150,7 +148,8 @@
     if (n !== undefined) { p.className = "psNivel " + NIVEL[n][1]; p.textContent = `Tu celular con ${nombreDe(tab)}: ${NIVEL[n][0]}`; }
     $("#psGuia").innerHTML = guia();
     $("#psSeries").innerHTML = series();
-    $("#psPie").hidden = tab === "ps4" || !ESTADO.juegos;
+    $("#psPie").hidden = tab === "ps4";
+    $('#psPie [data-ps="buscar"]').hidden = !ESTADO.juegos;
     const l = tab === "ps4" ? [] : JUEGOS.map((j, i) => [j, i]).filter(([j]) => [tab, "zip", ""].includes(consolaDe(j)));
     $("#psJuegos").innerHTML = l.map(([j, i]) => `
       <button class="psJuego" data-j="${i}">
@@ -177,8 +176,18 @@
     if (otra) { otra = false; await buscar(true); }
   }
 
+  /** Antes del selector de Android: qué va a escoger, para qué y un ejemplo. */
+  const ELEGIR = {
+    juegos: ["Escoge tu carpeta de juegos", "REX mira los juegos que haya dentro y te los muestra. No mueve ni borra nada.", "Descargas › Juegos"],
+    psp: ["Escoge la carpeta de PPSSPP", "Es la que escogiste al abrir PPSSPP por primera vez; adentro tiene otra llamada «PSP». Así REX pone tus ajustes.", "Memoria › PPSSPP"],
+    ps2: ["Escoge la carpeta de ARMSX2", "En ARMSX2 pon primero una «carpeta personalizada» para sus datos y escoge esa misma. Así REX pone tus ajustes.", "Memoria › ARMSX2"],
+  };
+  const explicar = async ([titulo, porque, ejemplo], paso) => (await preguntar(`<h2>${titulo}</h2><p class="ayuda">${porque}</p>
+    <p class="psEjemplo">📁 ${ejemplo}</p><p class="ayuda">${paso}</p><button class="b primario ancho" data-a="si">Entendido, escoger</button>`)) === "si";
+
   /** Abre el selector de Android y espera a que la persona elija (o cancele). */
   async function elegir(para) {
+    if (!(await explicar(ELEGIR[para], "Entra en la carpeta y toca «Usar esta carpeta». Android no deja escoger «Descargas» entera: escoge una dentro."))) return false;
     try {
       await inv("play_elegir_carpeta", { para });
       for (let i = 0; i < 600; i++) {
@@ -194,7 +203,13 @@
     const t = e.target.closest("[data-tab]");
     if (t) { tab = t.dataset.tab; return pintar(); }
     const a = e.target.closest("[data-ps]")?.dataset.ps;
-    if (a === "carpeta") { if (await elegir("juegos")) { JUEGOS = []; buscar(); } else pintar(); }
+    if (a === "carpeta") {
+      if (!(await elegir("juegos"))) return pintar();
+      JUEGOS = []; await buscar();
+      if (!JUEGOS.length) hoja(`<h2>No vi juegos en «${esc(ESTADO.juegos)}»</h2><p class="ayuda">Busqué archivos .iso, .cso, .chd, .pbp, .bin, .zip y .7z. Escoge la carpeta donde están, o abre el archivo directamente.</p>
+        <button class="b primario ancho" data-a="abrir">📄 Abrir un juego</button><button class="b ancho" data-a="otra">📁 Escoger otra carpeta</button>`,
+        x => (x === "abrir" ? abrirArchivo() : $('.vista[data-vista="play"] [data-ps="carpeta"]').click()));
+    }
     if (a === "buscar") buscar();
     if (a === "abrir") abrirArchivo();
     if (a === "conseguir") conseguir();
@@ -259,6 +274,11 @@
   async function abrirArchivo(dada) {
     let ruta = dada;
     if (!ruta) {
+      // La explicación del selector de archivos sale solo la primera vez.
+      if (!leer("sabeAbrir", false)) {
+        if (!(await explicar(["Escoge tu juego", "Sirve el archivo tal como lo descargaste: .zip, .7z, .iso, .cso, .chd…", "Descargas › FIFA.zip"], "Si no lo ves, toca ☰ arriba y entra en «Descargas»."))) return;
+        guardar("sabeAbrir", true);
+      }
       try { ruta = await inv("plugin:dialog|open", { options: { multiple: false, directory: false, filters: [] } }); }
       catch (e) { return aviso(String(e), true); }
     }
@@ -318,8 +338,10 @@
     ps2: "Una sola vez, en ARMSX2: Ajustes › PINE (control remoto) › Activar PINE.",
   };
 
+  /** PS1 y PSP se juegan dentro de REX. */
+  const dentro = c => c === "ps1" || c === "psp";
   async function opciones(c) {
-    try { return await inv(c === "ps1" ? "ps1_opciones" : "play_opciones", c === "ps1" ? {} : { consola: c }); } catch { return []; }
+    try { return await inv(dentro(c) ? "ps1_opciones" : "play_opciones", { consola: c }); } catch { return []; }
   }
   const prefs = (j, c) => leer("juego", {})[j.uri] || { c: recomendada(c), base: recomendada(c), aj: {} };
   const ponerPrefs = (j, p) => guardar("juego", { ...leer("juego", {}), [j.uri]: p });
@@ -339,7 +361,7 @@
     let lista = false;
     const dibujar = () => {
       const v = valores(ops, p), antes = d.firstElementChild?.scrollTop || 0;
-      const carpeta = c === "psp" || c === "ps2";
+      const carpeta = c === "ps2";
       d.innerHTML = `<div class="tarjeta">
         <div class="psCabeza"><span class="ico">${portada(j) ? `<img src="${esc(portada(j))}" alt="">` : esc(j.titulo.slice(0, 2).toUpperCase())}</span>
           <div><h2>${esc(j.titulo)}</h2><small>${nombreDe(c)} · ${mb(j.bytes)}</small></div></div>
@@ -350,18 +372,18 @@
         ${lista ? `<div class="psAjustes">${ops.map(o => `<label><span><b>${esc(o.nombre)}</b> <em class="${esc(o.ayuda)}">${AYUDA[o.ayuda] || esc(o.ayuda)}</em></span>
           <small>${esc(o.explica)}</small><select data-o="${esc(o.id)}">${o.valores.map(x => `<option value="${esc(x.v)}"${String(x.v) === v[o.id] ? " selected" : ""}>${esc(x.t)}</option>`).join("")}</select></label>`).join("")}
           <button class="b ancho" data-a="recomendado">↺ Volver a lo recomendado</button></div>` : ""}
-        ${carpeta && !ESTADO[c] ? `<div class="psPaso"><b>Paso recomendado (una sola vez)</b><p class="ayuda">${c === "psp"
-          ? "Para que REX ponga estos ajustes, elige la carpeta que usa PPSSPP (la que escogiste al abrirlo por primera vez; adentro está «PSP»)."
-          : "Para que REX ponga estos ajustes: en ARMSX2 elige una «carpeta personalizada» para sus datos y después elígela aquí. La carpeta que trae de fábrica Android no deja tocarla."}</p>
-          <button class="b" data-a="carpeta">📁 Elegir la carpeta de ${c === "psp" ? "PPSSPP" : "ARMSX2"}</button></div>` : ""}
+        ${carpeta && !ESTADO[c] ? `<div class="psPaso"><b>Paso recomendado (una sola vez)</b><p class="ayuda">Para que REX ponga estos ajustes, escoge la carpeta de datos de ARMSX2. La que trae de fábrica Android no deja tocarla.</p>
+          <button class="b" data-a="carpeta">📁 Elegir la carpeta de ARMSX2</button></div>` : ""}
         ${carpeta && ESTADO[c] ? `<p class="ayuda">REX pondrá los ajustes en «${esc(ESTADO[c])}» y guarda una copia de lo que había. <button class="psEnlace" data-a="carpeta">Cambiar carpeta</button> · <button class="psEnlace" data-a="deshacer">Dejar como estaba</button></p>` : ""}
         ${c === "ps3" ? `<div class="psPaso"><b>Para PS3</b><p class="ayuda">La calidad se cambia en los ajustes de ARMSX3. Los trucos en vivo de PS3 todavía no están. La primera vez te pide el firmware de PS3: lo pones tú.</p></div>` : ""}
         ${MODOS[leer("cerrarapps", "")] ? `<p class="ayuda">Cerrar las otras apps antes de jugar: ${MODOS[leer("cerrarapps", "")]}. <button class="psEnlace" data-a="preguntar">Volver a preguntar</button></p>` : ""}
-        ${c === "ps1" ? `<p class="ayuda">⚡ Los trucos en vivo están dentro del juego, en el botón ☰.</p>` : `${c === "ps3" ? "" : `<label class="psLiviano"><input type="checkbox" data-trucos${trucos() ? " checked" : ""}><span><b>⚡ Trucos en vivo</b><small>Una burbuja encima del juego para poner vida, dinero o balas infinitas. ${COMO[c]} Si la apagas, los trucos que dejaste encendidos los pone el propio emulador.</small></span></label>`}
+        ${dentro(c) ? `<p class="ayuda">⚡ Los trucos están dentro del juego, en el botón ☰.</p>` : `${c === "ps3" ? "" : `<label class="psLiviano"><input type="checkbox" data-trucos${trucos() ? " checked" : ""}><span><b>⚡ Trucos en vivo</b><small>Una burbuja encima del juego para poner vida, dinero o balas infinitas. ${COMO[c]} Si la apagas, los trucos que dejaste encendidos los pone el propio emulador.</small></span></label>`}
         <label class="psLiviano"><input type="checkbox" data-liviano${liviano(c) ? " checked" : ""}><span><b>Modo liviano</b><small>REX se cierra al abrir el juego para dejarle la memoria.</small></span></label>`}
         <button class="b primario ancho psJugar" data-a="jugar">▶ Jugar</button>
         ${j.uri.startsWith("file://") ? `<p class="ayuda">Ocupa ${mb(j.bytes)} en REX. <button class="psEnlace" data-a="borrar">Borrar juego</button></p>` : ""}
-        ${["ps1", "psp", "ps2"].includes(c) ? '<button class="b ancho" data-a="partida">💾 Cambiar mi partida</button>' : ""}
+        ${c === "psp" ? `<button class="b ancho" data-a="aparte">Abrir con PPSSPP (app aparte)</button>
+        ${ESTADO.psp ? `<p class="ayuda">Carpeta de PPSSPP: «${esc(ESTADO.psp)}». <button class="psEnlace" data-a="carpeta">Cambiar</button> · <button class="psEnlace" data-a="deshacer">Dejar como estaba</button></p>` : ""}` : ""}
+        ${["ps1", "ps2"].includes(c) || (c === "psp" && ESTADO.psp) ? '<button class="b ancho" data-a="partida">💾 Cambiar mi partida</button>' : ""}
         <div class="fila"><button class="b" data-a="portada">🖼 Portada</button>${j.consola ? "" : '<button class="b" data-a="consola">¿Otra consola?</button>'}<button class="b" data-a="cerrar">Cerrar</button></div>
       </div>`;
       d.firstElementChild.scrollTop = antes;
@@ -415,6 +437,7 @@
       if (a === "portada") { d.close(); ponerPortada(j); }
       if (a === "consola") { d.close(); preguntarConsola(j); }
       if (a === "jugar") { d.close(); jugar(j, c, ops, p); }
+      if (a === "aparte") { d.close(); conPpsspp(j, p); }
       if (a === "partida") { d.close(); editarPartida(j, c); }
     };
     dibujar();
@@ -648,24 +671,43 @@
   }
 
   /* ---------------- jugar ---------------- */
+  R.TAURI.event.listen("ps1-baja", e => mensaje(`Bajando ${nombreDe(e.payload.consola)} (solo la primera vez)… ${e.payload.pct} %`));
+
+  async function jugarDentro(j, c, ops, p) {
+    if (!(await inv("ps1_estado", { consola: c })).listo) {
+      mensaje(`Bajando ${nombreDe(c)} (solo la primera vez)…`);
+      try { await inv("ps1_bajar", { consola: c }); } finally { mensaje(""); }
+    }
+    await inv("ps1_jugar", { consola: c, archivos: j.archivos, principal: j.nombre, titulo: j.titulo, id: j.nombre.replace(/\.[^.]+$/, ""),
+      calidad: p.c === "gusto" ? p.base : p.c, ajustes: valores(ops, p), serie: c === "psp" ? (j.serie || "").replace(/-/g, "") : j.serie });
+  }
+
+  /** En una app aparte (PPSSPP, ARMSX2, ARMSX3): REX pone los ajustes si tiene su carpeta. */
+  async function fuera(j, c, ops, v) {
+    if (ESTADO[c] && ops.length) {
+      try { await inv("play_aplicar", { ...ajusteArgs(j, c), ajustes: v, trucos: trucos() }); }
+      catch (e) {
+        return hoja(`<h2>No pude poner los ajustes</h2><p class="ayuda">${esc(e)}</p><button class="b primario ancho" data-a="igual">▶ Jugar sin cambiarlos</button>`,
+          a => { if (a === "igual") abrir(j, c, v); });
+      }
+    }
+    await abrir(j, c, ESTADO[c] ? {} : v);
+  }
+
   async function jugar(j, c, ops, p) {
-    const v = valores(ops, p);
     try {
-      if (c === "psp" && !(await primeraPsp())) return;
       if (!(await despejar())) return;
-      if (c === "ps1") {
-        if (!(await inv("ps1_estado")).listo) { aviso("Bajando PlayStation 1 (solo la primera vez)…"); await inv("ps1_bajar"); }
-        const id = j.nombre.replace(/\.[^.]+$/, "");
-        return await inv("ps1_jugar", { archivos: j.archivos, principal: j.nombre, titulo: j.titulo, id, calidad: p.c === "gusto" ? p.base : p.c, ajustes: v, serie: j.serie });
-      }
-      if (ESTADO[c] && ops.length) {
-        try { await inv("play_aplicar", { ...ajusteArgs(j, c), ajustes: v, trucos: trucos() }); }
-        catch (e) {
-          return hoja(`<h2>No pude poner los ajustes</h2><p class="ayuda">${esc(e)}</p><button class="b primario ancho" data-a="igual">▶ Jugar sin cambiarlos</button>`,
-            a => { if (a === "igual") abrir(j, c, v); });
-        }
-      }
-      await abrir(j, c, ESTADO[c] ? {} : v);
+      if (dentro(c)) await jugarDentro(j, c, ops, p);
+      else await fuera(j, c, ops, valores(ops, p));
+    } catch (e) { aviso(String(e), true); }
+  }
+
+  /** La opción de siempre para PSP; sus ajustes son otros que los de REX: va la calidad elegida. */
+  async function conPpsspp(j, p) {
+    try {
+      if (!(await primeraPsp()) || !(await despejar())) return;
+      const ops = await inv("play_opciones", { consola: "psp" }).catch(() => []);
+      await fuera(j, "psp", ops, valores(ops, { c: p.c === "gusto" ? p.base : p.c }));
     } catch (e) { aviso(String(e), true); }
   }
 
