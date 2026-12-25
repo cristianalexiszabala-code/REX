@@ -25,6 +25,8 @@ pub fn a_la_memoria() {
     let _ = std::thread::Builder::new().name("rex-memoria".into()).spawn(move || cargar(&archivos, libre / 3, std::time::Duration::from_secs(5)));
 }
 fn cargar(archivos: &[std::sync::Weak<File>], cupo: u64, espera: std::time::Duration) -> u64 {
+    // Hereda la prioridad del juego y le quitaría procesador.
+    unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 10); }
     // Primero que arranque el juego: al principio también lee mucho.
     std::thread::sleep(espera);
     let (mut buf, mut van) = (vec![0u8; 1 << 20], 0u64);

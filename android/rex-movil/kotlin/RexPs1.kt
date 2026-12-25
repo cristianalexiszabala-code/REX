@@ -65,6 +65,7 @@ object Ps1Nativo {
     @JvmStatic external fun cuadro(botones: Int, lx: Int, ly: Int, rx: Int, ry: Int, lleno: Int): ShortArray?
     /** Cuándo mostrar el cuadro que se va a pedir, en el reloj de System.nanoTime (0 = ya). Devuelve cuánto esperó el anterior. */
     @JvmStatic external fun hora(ns: Long): Long
+    @JvmStatic external fun forzados(): Int
     @JvmStatic external fun segundo(botones: Int, lx: Int, ly: Int, rx: Int, ry: Int)
     @JvmStatic external fun orden(que: String, datos: String): String
     @JvmStatic external fun cerrar()
@@ -242,7 +243,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         pista.play(); runOnUiThread { pedirSonido() }
         val cadaCuanto = fps * if (consola == "ps1") 180 else 300; var autoEn = 0
         var desde = System.nanoTime(); var nDesde = 0; var muestras = 0; var lentos = 0; var peor = 0
-        var escritos = 0L; var n = 0; var siguiente = System.nanoTime(); var medio = cuadroNs.toDouble(); var callados = 0; var guardadoEn = 0; var revisiones = 0
+        var forzados = Ps1Nativo.forzados(); var escritos = 0L; var n = 0; var siguiente = System.nanoTime(); var medio = cuadroNs.toDouble(); var callados = 0; var guardadoEn = 0; var revisiones = 0
         while (vivo) {
             while (true) { val t = cola.poll() ?: break; t() }
             // De vuelta de otra app la pantalla está en negro: unos cuadros para que se vea dónde iba.
@@ -259,9 +260,12 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             val t0 = System.nanoTime()
             val s = Ps1Nativo.cuadro((if (n / 3 % 2 == 0) toques else toques and repite.inv()) and 0xFFFF or fisico or cruzMando or (if (rapido) RAPIDO else 0), palos[0], palos[1], palos[2], palos[3], lleno) ?: ShortArray(0)
             val dormido = Ps1Nativo.hora(0)
+            // PS2 cargando: el juego no toca la imagen y Play! se quedaba sin volver. Esos cuadros van a toda, sin contar para el ritmo.
+            val cargando = Ps1Nativo.forzados().let { f -> (f != forzados).also { forzados = f } }
             if (Build.VERSION.SDK_INT >= 31) pista2?.reportActualWorkDuration(maxOf(1, System.nanoTime() - t0 - dormido))
             // Al soltar ⏩ el sonido está vacío: se llena de una vez.
             if (rapido) siguiente = System.nanoTime() - (medio * 4).toLong()
+            else if (cargando) { siguiente = System.nanoTime(); callados = 0; if (s.isNotEmpty()) escritos += maxOf(0, pista.write(s, 0, s.size, AudioTrack.WRITE_NON_BLOCKING)) / 2 }
             else {
                 // Un cuadro repetido no se muestra, pero dura lo mismo.
                 val falta = siguiente - System.nanoTime(); if (falta > 0) java.util.concurrent.locks.LockSupport.parkNanos(minOf(falta, 100_000_000))
@@ -297,7 +301,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 if (JSONObject(Ps1Nativo.orden("aviso", "{}")).optBoolean("cerro")) {
                     vivo = false; roto = true
                     val pronto = if (n < fps * 20) " Puede que el archivo esté incompleto: bájalo otra vez." else ""
-                    runOnUiThread { fallo("Lo que guardaste sigue ahí. Ábrelo otra vez. Si vuelve a pasar, elige «Celular flojo» en Calidad.$pronto", "El juego se cerró") }
+                    runOnUiThread { fallo("Lo que guardaste sigue ahí. Ábrelo otra vez. ${if (consola == "ps2") "Si vuelve a pasar, cierra las otras apps antes de jugar." else "Si vuelve a pasar, elige «Celular flojo» en Calidad."}$pronto", "El juego se cerró") }
                 }
             }
         }
@@ -473,7 +477,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         val otros = (File("/proc/self/task").listFiles() ?: emptyArray()).mapNotNull { d ->
             try { val c = File(d, "stat").readText().substringAfterLast(") ").split(' '); d.name.toInt() to c[11].toLong() + c[12].toLong() } catch (_: Exception) { null }
         }.filter { it.first != yo && it.second > 20 }.sortedByDescending { it.second }.take(4).map { it.first }
-        otros.forEach { try { Process.setThreadPriority(it, Process.THREAD_PRIORITY_DISPLAY) } catch (_: Exception) {} }
+        otros.forEach { try { if (Process.getThreadPriority(it) > Process.THREAD_PRIORITY_DISPLAY) Process.setThreadPriority(it, Process.THREAD_PRIORITY_DISPLAY) } catch (_: Exception) {} }
         if (Build.VERSION.SDK_INT < 31) return antes
         return try { getSystemService(PerformanceHintManager::class.java)?.createHintSession(intArrayOf(yo) + otros, cuadroNs)?.also { antes?.close() } ?: antes } catch (_: Exception) { antes }
     }

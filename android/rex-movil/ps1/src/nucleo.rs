@@ -264,6 +264,8 @@ static HORA: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0)
 static DORMIDO: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 /// Devuelve cuánto se esperó desde la vez anterior.
 pub fn poner_hora(ns: i64) -> i64 { HORA.store(ns, std::sync::atomic::Ordering::Relaxed); DORMIDO.swap(0, std::sync::atomic::Ordering::Relaxed) }
+/// Sin hora = cámara rápida: no hay que esperar a la pantalla.
+pub fn sin_hora() -> bool { HORA.load(std::sync::atomic::Ordering::Relaxed) == 0 }
 /// Se llama justo antes de mostrar: Android saca el sonido en bloques de 20 ms, y si la imagen lo sigue, salen
 /// dos cuadros en el mismo refresco y uno no se ve.
 pub fn esperar_hora() {
@@ -277,6 +279,36 @@ pub fn esperar_hora() {
         std::thread::sleep(std::time::Duration::from_nanos(falta as u64));
         DORMIDO.fetch_add(falta, std::sync::atomic::Ordering::Relaxed);
     }
+}
+
+/// Desde cuándo está Play! haciendo el cuadro (ns, 0 = no está).
+static DENTRO: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+/// Cuántas veces hubo que pedirle que repitiera la imagen.
+pub static FORZADOS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static VIGILA: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+use std::sync::atomic::Ordering::Relaxed;
+fn ns() -> i64 { let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 }; unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut t); } t.tv_sec as i64 * 1_000_000_000 + t.tv_nsec as i64 }
+/// Mientras un juego de PS2 carga no toca la imagen, y Play! no vuelve hasta que la toca: REX quedaba sin sonido,
+/// sin menú y sin botones. Tras 40 ms se le pide que muestre otra vez la última.
+fn vigilar_ps2(lib: &Library) {
+    let (Ok(gs), Ok(flip)) = (unsafe { lib.get::<unsafe extern "C" fn(*mut c_void) -> *mut c_void>(b"_ZN6CPS2VM12GetGSHandlerEv\0") },
+        unsafe { lib.get::<unsafe extern "C" fn(*mut c_void, c_uint)>(b"_ZN10CGSHandler4FlipEj\0") }) else { return };
+    let (gs, flip) = (*gs, *flip);
+    let yo = VIGILA.fetch_add(1, Relaxed) + 1;
+    let h = std::thread::spawn(move || while VIGILA.load(Relaxed) == yo {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        let d = DENTRO.load(Relaxed);
+        if d == 0 || ns() - d < 40_000_000 || DENTRO.compare_exchange(d, ns(), Relaxed, Relaxed).is_err() { continue }
+        unsafe { let v = crate::enganche::MAQUINA.load(Relaxed) as *mut c_void; if !v.is_null() { let g = gs(v); if !g.is_null() { FORZADOS.fetch_add(1, Relaxed); flip(g, 2) } } }
+    });
+    *VIGIA.lock().unwrap_or_else(|e| e.into_inner()) = Some(h);
+}
+static VIGIA: Mutex<Option<std::thread::JoinHandle<()>>> = Mutex::new(None);
+/// Antes de cerrar el juego: el vigilante no puede quedar hablándole a una máquina que ya no existe.
+fn no_vigilar() {
+    VIGILA.fetch_add(1, Relaxed);
+    if let Some(h) = VIGIA.lock().unwrap_or_else(|e| e.into_inner()).take() { let _ = h.join(); }
+    crate::enganche::MAQUINA.store(0, Relaxed);
 }
 
 impl Partida {
@@ -356,6 +388,7 @@ impl Partida {
             Consola::Ps2 => ["nucleo/Play Data Files/vfs/mc0", "nucleo/vfs/mc0"].into_iter().find(|d| p.datos.join(d).is_dir()).or(Some("nucleo/Play Data Files/vfs/mc0")),
             _ => None,
         }.map(|d| partidas::Carpetas::nueva(p.datos.join(d), p.datos.join("partidas/copias")));
+        if consola == Consola::Ps2 { vigilar_ps2(&lib) }
         let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), trucos: vec![], activos: vec![], activos_otros: vec![], cuadros: Default::default(), saltar: false, sono: Default::default(), escribe: Default::default(), vueltas: Default::default(), consola, _ruta: ruta };
         if let Some(m) = yo.zona(0) { yo.tarjeta.cargar(m) }
         yo.trucos = std::fs::read(yo.ruta_trucos()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
@@ -399,7 +432,9 @@ impl Partida {
         let avisar = con(|e| { e.botones = botones; e.palancas = palancas; e.ocupacion }).flatten();
         if let Some(a) = avisar { unsafe { a(true, lleno.min(100), lleno < 25) } }
         con_grafica(|g| g.revisar_ventana());
+        if self.consola == Consola::Ps2 { DENTRO.store(ns(), Relaxed) }
         unsafe { (self.correr)() }
+        DENTRO.store(0, Relaxed);
         if !self.activos_otros.is_empty() {
             if let Ok(mut r) = self.ram() {
                 // Un sitio que ya no existe (cambió el nivel) solo detiene su código.
@@ -624,6 +659,7 @@ impl Partida {
 
 impl Drop for Partida {
     fn drop(&mut self) {
+        no_vigilar();
         let _ = self.acabar();
         let _ = self.guardar_tarjeta();
         // Salir mientras PPSSPP todavía abre el juego lo tumba: se le deja acabar de abrirlo.
