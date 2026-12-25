@@ -90,6 +90,7 @@ pub fn run() {
             unity::unity_telefono,
             ps1::ps1_estado,
             ps1::ps1_opciones,
+            ps1::ps1_ajustes,
             ps1::ps1_bajar,
             ps1::ps1_jugar,
             vivo::vivo_abrir,

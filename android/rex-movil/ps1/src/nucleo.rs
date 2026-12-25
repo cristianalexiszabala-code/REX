@@ -132,7 +132,7 @@ unsafe extern "C" fn video(d: *const c_void, w: c_uint, h: c_uint, salto: usize)
     if let Some(p) = PINTOR.lock().unwrap_or_else(|e| e.into_inner()).as_mut() { p(Cuadro { datos, ancho, alto, salto, formato }) }
 }
 unsafe extern "C" fn sonido_uno(l: i16, r: i16) { con(|e| e.sonido.extend_from_slice(&[l, r])); }
-unsafe extern "C" fn sonido_lote(d: *const i16, n: usize) -> usize {
+pub(crate) unsafe extern "C" fn sonido_lote(d: *const i16, n: usize) -> usize {
     if !d.is_null() { con(|e| e.sonido.extend_from_slice(unsafe { std::slice::from_raw_parts(d, n * 2) })); }
     n
 }
@@ -215,7 +215,7 @@ impl Partida {
         if consola == Consola::Psp { ajustes_psp(&p.datos) }
         *ESTADO.lock().unwrap_or_else(|e| e.into_inner()) = Some(Estado {
             formato: 0, sistema: cs(&dir("bios")), guardados: cs(&dir("nucleo")),
-            opciones: ops.into_iter().filter_map(|(k, v)| Some((k, CString::new(v).ok()?))).collect(),
+            opciones: ops.iter().filter_map(|(k, v)| Some((k.clone(), CString::new(v.as_str()).ok()?))).collect(),
             ..Default::default()
         });
         let ruta = CString::new(format!("{}{}", archivos::RAIZ, p.principal)).map_err(|e| e.to_string())?;
@@ -223,8 +223,16 @@ impl Partida {
         if consola == Consola::Ps2 {
             // Play! guarda su tarjeta de memoria en esta carpeta y abre el juego por su ruta.
             if cfg!(target_os = "android") { std::env::set_var("EXTERNAL_STORAGE", dir("nucleo")) } else { std::env::set_var("XDG_DATA_HOME", dir("nucleo")) }
+            // Lo que Play! solo lee de su archivo de ajustes. El idioma de fábrica es japonés.
+            let ruta = |s: &str| p.datos.join("nucleo/Play Data Files").join(s);
+            let xml = format!("<Config>\n\t<Preference Name=\"system.language\" Type=\"integer\" Value=\"{}\" />\n\t<Preference Name=\"renderer.widescreen\" Type=\"boolean\" Value=\"{}\" />\n\t<Preference Name=\"audio.spublockcount\" Type=\"integer\" Value=\"8\" />\n</Config>\n", ops["play_language"], ops["play_widescreen"]);
+            partidas::escribir(&ruta("config.xml"), xml.as_bytes())?;
             let n = p.nucleo.file_name().unwrap_or_default().to_string_lossy();
-            if crate::enganche::poner(&n) == 0 { return Err("Este celular no deja abrir juegos de PS2 dentro de REX".into()) }
+            #[cfg(any(target_os = "android", target_os = "linux"))]
+            let puesto = crate::enganche::poner(&n) > 0;
+            #[cfg(not(any(target_os = "android", target_os = "linux")))]
+            let puesto = !n.is_empty() && false;
+            if !puesto { return Err("Este celular no deja abrir juegos de PS2 dentro de REX".into()) }
         }
         let correr = unsafe {
             f!(lib, "retro_set_environment", unsafe extern "C" fn(unsafe extern "C" fn(c_uint, *mut c_void) -> bool))(entorno);
@@ -291,7 +299,7 @@ impl Partida {
     }
     pub fn pintados(&self) -> u64 { con(|e| e.pintado.2).unwrap_or(0) }
     /// El emulador se cerró solo: juego dañado o que no puede abrir.
-    pub fn se_cerro(&self) -> bool { con(|e| e.se_cerro).unwrap_or(false) }
+    pub fn se_cerro(&self) -> bool { con(|e| e.se_cerro).unwrap_or(false) || con_grafica(|g| g.perdida).unwrap_or(false) }
 
     /// (cuadros por segundo, muestras por segundo, ancho/alto en pantalla)
     pub fn av(&self) -> (f64, f64, f32) {
@@ -361,15 +369,21 @@ impl Partida {
 
     fn ruta_rapida(&self, n: u32) -> PathBuf { self.p.datos.join("rapidas").join(partidas::limpio(&self.p.id)).join(format!("{n}.estado")) }
     pub fn hay_rapida(&self, n: u32) -> bool { self.ruta_rapida(n).is_file() }
+    /// Play! sigue emulando en su hilo entre cuadro y cuadro. Sin pedirle más imágenes, termina la que lleva y
+    /// espera: solo entonces la consola está quieta y se puede guardar o volver.
+    fn quieto(&self) { if self.consola == Consola::Ps2 { std::thread::sleep(std::time::Duration::from_millis(150)) } }
     pub fn guardar_rapida(&self, n: u32) -> Result<(), String> {
         let b = unsafe {
             // Antes de que el juego arranque, el tamaño que dicen no es de verdad.
             if self.zona(2).is_none() { return Err("El juego todavía está cargando. Prueba en un momento.".into()) }
+            self.quieto();
             let tam = f!(self.lib, "retro_serialize_size", unsafe extern "C" fn() -> usize)();
             let mut b = vec![0u8; tam];
             if tam == 0 || !f!(self.lib, "retro_serialize", unsafe extern "C" fn(*mut c_void, usize) -> bool)(b.as_mut_ptr() as _, tam) {
                 return Err("El juego no dejó guardar en este momento. Prueba otra vez.".into());
             }
+            // Play! siempre pide 40 MB aunque use menos: el final vacío no se guarda.
+            if self.consola == Consola::Ps2 { b.extend((tam as u64).to_le_bytes()); let f = b[..tam].iter().rposition(|x| *x != 0).map_or(0, |i| i + 1); b.drain(f..tam); }
             b
         };
         let r = self.ruta_rapida(n);
@@ -378,7 +392,15 @@ impl Partida {
     }
     /// La tarjeta no se toca: si no, volver a una partida rápida vieja borraría lo guardado después.
     pub fn cargar_rapida(&mut self, n: u32) -> Result<(), String> {
-        let b = std::fs::read(self.ruta_rapida(n)).map_err(|_| "No hay partida rápida guardada".to_string())?;
+        let mut b = std::fs::read(self.ruta_rapida(n)).map_err(|_| "No hay partida rápida guardada".to_string())?;
+        if self.consola == Consola::Ps2 {
+            let f = b.len().saturating_sub(8);
+            let tam = b.get(f..).and_then(|x| x.try_into().ok()).map_or(0, u64::from_le_bytes) as usize;
+            if tam < f || tam > 256 << 20 { return Err("Esa partida rápida está dañada".into()) }
+            b.truncate(f);
+            b.resize(tam, 0);
+        }
+        self.quieto();
         let tarjeta = self.zona(0).map(|m| m.to_vec());
         let bien = unsafe { f!(self.lib, "retro_unserialize", unsafe extern "C" fn(*const c_void, usize) -> bool)(b.as_ptr() as _, b.len()) };
         if let (Some(m), Some(t)) = (self.zona(0), tarjeta) { m.copy_from_slice(&t) }
@@ -397,12 +419,36 @@ impl Partida {
         partidas::escribir(&self.ruta_trucos(), &serde_json::to_vec_pretty(&t).map_err(|e| e.to_string())?)?;
         self.trucos = t;
         self.activar();
+        // Play! guarda ya traducido el código del juego: solo lo vuelve a leer al cargar un momento.
+        if self.consola == Consola::Ps2 && !self.activos_otros.is_empty() && self.zona(2).is_some() {
+            if let Ok(mut r) = self.ram() { for c in &self.activos_otros { let _ = vivo::aplicar(self.consola, &mut r, c); } }
+            self.quieto();
+            unsafe {
+                let tam = f!(self.lib, "retro_serialize_size", unsafe extern "C" fn() -> usize)();
+                let mut b = vec![0u8; tam];
+                if tam > 0 && f!(self.lib, "retro_serialize", unsafe extern "C" fn(*mut c_void, usize) -> bool)(b.as_mut_ptr() as _, tam) {
+                    f!(self.lib, "retro_unserialize", unsafe extern "C" fn(*const c_void, usize) -> bool)(b.as_ptr() as _, tam);
+                }
+            }
+        }
         Ok(())
     }
     fn activar(&mut self) {
         let van = self.trucos.iter().filter(|t| t.activo);
+        if self.consola == Consola::Psp {
+            // Los códigos que cambian instrucciones (60 FPS…) solo se notan si PPSSPP sabe que esa parte cambió, así que
+            // los pone él. REX repite además los sencillos en cada cuadro, para que «infinito» no parpadee.
+            let l: Vec<_> = van.clone().filter_map(|t| crate::programa::renglones(self.consola, &t.codigo).ok()).flatten().map(|(a, v)| format!("0x{a:08X}+0x{v:08X}")).collect();
+            unsafe {
+                if let Ok(f) = self.lib.get::<Nada>(b"retro_cheat_reset\0") { f() }
+                if let (false, Ok(f), Ok(c)) = (l.is_empty(), self.lib.get::<unsafe extern "C" fn(c_uint, bool, *const std::ffi::c_char)>(b"retro_cheat_set\0"), CString::new(l.join("+"))) { f(0, true, c.as_ptr()) }
+            }
+        }
         if self.consola == Consola::Ps1 { self.activos = van.filter_map(|t| memoria::leer_codigo(&t.codigo).ok()).collect() }
-        else { self.activos_otros = van.filter_map(|t| vivo::entender(self.consola, &t.codigo).ok()).collect() }
+        else {
+            self.activos_otros = van.filter_map(|t| vivo::entender(self.consola, &t.codigo).ok())
+                .filter(|c| self.consola != Consola::Psp || matches!(c, vivo::Codigo::Fijo(_))).collect()
+        }
     }
 }
 

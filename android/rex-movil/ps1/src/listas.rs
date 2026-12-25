@@ -28,7 +28,10 @@ fn sumar(r: &mut Vec<Hecho>, c: Consola, h: Hecho) {
     let pide = if huecos == 0 { 0 } else { (1u64 << (4 * huecos.min(8))).wrapping_sub(1) as u32 };
     if bien && !h.nombre.is_empty() && !r.iter().any(|x| x.codigo == h.codigo) {
         let t = llave(&h.nombre);
-        r.push(Hecho { fps: t.contains("60fps") || t.contains("fps60"), pide, ..h })
+        // Dos con el mismo nombre se pisarían al encenderlos.
+        let veces = r.iter().filter(|x| x.nombre == h.nombre || x.nombre.strip_prefix(h.nombre.as_str()).is_some_and(|x| x.starts_with(" ("))).count();
+        let nombre = if veces > 0 { format!("{} ({})", h.nombre, veces + 1) } else { h.nombre.clone() };
+        r.push(Hecho { nombre, fps: t.contains("60fps") || t.contains("fps60"), pide, ..h })
     }
 }
 
@@ -92,7 +95,9 @@ pub fn pnach(t: &str) -> Vec<Hecho> {
 
 /// CheatDatabase.txt de Cheat Device (PS2): se busca por el nombre del juego.
 pub fn cheat_device(t: &str, titulo: &str) -> Vec<Hecho> {
-    let busca = llave(titulo);
+    // Dentro de REX el título es el nombre del archivo: «Dragon Ball Z - Budokai 3 (USA) [!]».
+    let mut dentro = 0;
+    let busca = llave(&titulo.chars().filter(|c| { if "([".contains(*c) { dentro += 1 } let si = dentro == 0; if ")]".contains(*c) { dentro -= 1 } si }).collect::<String>());
     let (mut r, mut mio, mut h) = (vec![], false, Hecho::default());
     let es_codigo = |l: &str| l.len() == 17 && l.as_bytes()[8] == b' ' && l.bytes().enumerate().all(|(i, c)| i == 8 || c.is_ascii_hexdigit());
     for l in t.lines().map(str::trim) {
@@ -120,7 +125,7 @@ mod pruebas {
         assert_eq!(l, vec![Hecho { nombre: "60 FPS".into(), grupo: "FPS Cheats".into(), nota: "Force 60 FPS".into(), codigo: "_L 0x202B7EC8 0x34040001\n".into(), fps: true, pide: 0 }]);
         let l = pnach("gametitle=SSX\n\n[Widescreen 16:9]\ngsaspectratio=16:9\npatch=1,EE,005ADF80,word,2\n\n[50/60 FPS]\ndescription=Rápido\npatch=1,EE,0031338C,word,26310002 //26310001");
         assert_eq!((l.len(), l[1].fps, l[1].nota.as_str()), (2, true, "Rápido"));
-        let l = cheat_device("\"FIFA 1\"\nA\n20000000 00000001\n\"FIFA Soccer 2005\"\nEnable Code (Must Be On)\n9034539C 0C04EC72\nPoints\n20100000 0000270F\n\"Z\"\nB\n20000000 00000002", "FIFA: Soccer 2005");
+        let l = cheat_device("\"FIFA 1\"\nA\n20000000 00000001\n\"FIFA Soccer 2005\"\nEnable Code (Must Be On)\n9034539C 0C04EC72\nPoints\n20100000 0000270F\n\"Z\"\nB\n20000000 00000002", "FIFA: Soccer 2005 (USA) [v1.0]");
         assert_eq!((l.len(), l[0].nombre.as_str()), (1, "Points"));
         assert!(!archivos_ps1("SLUS-00594").is_empty() && archivos_ps1("").is_empty());
     }

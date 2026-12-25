@@ -69,7 +69,7 @@ macro_rules! gl { ($n:literal ( $($t:ty),* ) $(-> $r:ty)?; $($a:expr),*) => {{
 }}}
 
 const NADA: P = std::ptr::null_mut();
-pub struct Grafica { dpy: P, cfg: P, ctx: P, fuera: P, ventana: P, nativa: usize, color: c_uint, fondo: c_uint, w: c_int, h: c_int }
+pub struct Grafica { dpy: P, cfg: P, ctx: P, fuera: P, ventana: P, nativa: usize, color: c_uint, fondo: c_uint, w: c_int, h: c_int, pub perdida: bool }
 unsafe impl Send for Grafica {}
 
 impl Grafica {
@@ -96,7 +96,7 @@ impl Grafica {
             if ctx.is_null() { return Err("La gráfica de este celular no tiene OpenGL ES 3".into()) }
             let chico = [0x3057, 16, 0x3056, 16, 0x3038];
             let fuera = egl!("eglCreatePbufferSurface" (P, P, *const c_int) -> P; dpy, cfg, chico.as_ptr());
-            let mut yo = Grafica { dpy, cfg, ctx, fuera, ventana: NADA, nativa: 0, color: 0, fondo: 0, w: 0, h: 0 };
+            let mut yo = Grafica { dpy, cfg, ctx, fuera, ventana: NADA, nativa: 0, color: 0, fondo: 0, w: 0, h: 0, perdida: false };
             yo.actual(fuera)?;
             yo.revisar_ventana()?;
             let mut f = 0;
@@ -170,7 +170,8 @@ impl Grafica {
             gl!("glBindFramebuffer" (c_uint, c_uint); 0x8CA8, FBO.load(SeqCst));
             gl!("glBindFramebuffer" (c_uint, c_uint); 0x8CA9, 0);
             gl!("glBlitFramebuffer" (c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_uint, c_uint); 0, 0, w as c_int, h as c_int, 0, 0, a, b, 0x4000, 0x2601);
-            egl!("eglSwapBuffers" (P, P) -> c_uint; self.dpy, self.ventana);
+            // 0x300E: el celular le quitó la gráfica a REX. No se puede seguir dibujando.
+            if egl!("eglSwapBuffers" (P, P) -> c_uint; self.dpy, self.ventana) == 0 && egl!("eglGetError" () -> c_uint;) == 0x300E { self.perdida = true }
             gl!("glBindFramebuffer" (c_uint, c_uint); 0x8D40, FBO.load(SeqCst));
         }
         Ok(())

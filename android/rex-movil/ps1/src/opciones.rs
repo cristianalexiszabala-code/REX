@@ -85,6 +85,10 @@ pub const PS2: &[Opcion] = &[
         valores: &[v("1x", "Original"), v("2x", "Doble"), v("4x", "×4")], ahorro: "1x", equilibrado: "1x", bonito: "2x" },
     Opcion { id: "bilinear_filtering", nombre: "Suavizar texturas", explica: "Las texturas se ven menos cuadradas. Casi no gasta.", ayuda: "poco",
         valores: &[v("false", "Como el juego"), v("true", "Siempre suaves")], ahorro: "false", equilibrado: "false", bonito: "true" },
+    Opcion { id: "widescreen", nombre: "Pantalla ancha", explica: "Estira la imagen a 16:9. Úsalo con juegos que tengan modo ancho en sus opciones. Se nota al abrir el juego otra vez.", ayuda: "vista",
+        valores: &[v("false", "No"), v("true", "Sí")], ahorro: "false", equilibrado: "false", bonito: "false" },
+    Opcion { id: "language", nombre: "Idioma de la PS2", explica: "Muchos juegos se ponen solos en este idioma, si lo traen. Se nota al abrir el juego otra vez.", ayuda: "vista",
+        valores: &[v("3", "Español"), v("1", "Inglés"), v("7", "Portugués"), v("0", "Japonés")], ahorro: "3", equilibrado: "3", bonito: "3" },
 ];
 pub fn de(c: Consola) -> &'static [Opcion] { match c { Consola::Psp => PSP, Consola::Ps2 => PS2, _ => OPCIONES } }
 
@@ -95,7 +99,7 @@ pub fn para_nucleo(c: Consola, calidad: &str, ajustes: &HashMap<String, String>)
         let base = match calidad { "ahorro" => o.ahorro, "bonito" => o.bonito, _ => o.equilibrado };
         let valor = ajustes.get(o.id).and_then(|x| o.valores.iter().find(|y| y.v == x)).map_or(base, |y| y.v);
         (format!("{pre}_{}", o.id), valor.to_string())
-    }).collect()
+    }).chain((c == Consola::Psp).then(|| ("ppsspp_cheats".into(), "enabled".into()))).collect()
 }
 
 #[cfg(test)]

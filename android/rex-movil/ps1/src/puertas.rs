@@ -45,8 +45,7 @@ impl Pine {
         let mut yo = Pine { s, puerto, ps3: c == Consola::Ps3 };
         // 0 = jugando, 1 = en pausa
         if yo.pedir(&[0x0f])?.first().is_none_or(|x| *x > 1) { return Err("Abre primero un juego".into()) }
-        let (id, titulo) = (yo.texto(0x0c)?, yo.texto(0x0b).unwrap_or_default());
-        let id = if yo.ps3 { id } else { format!("{id}_{}", yo.texto(0x0d).unwrap_or_default()) };
+        let (id, titulo) = (yo.quien()?, yo.texto(0x0b).unwrap_or_default());
         Ok(Entrada { titulo: if titulo.is_empty() { id.clone() } else { titulo }, id, puerta: Box::new(yo) })
     }
     fn uno(&mut self, que: &[u8]) -> std::io::Result<Vec<u8>> {
@@ -79,6 +78,10 @@ fn cadena(r: &[u8]) -> R<String> {
 }
 
 impl Puerta for Pine {
+    fn quien(&mut self) -> R<String> {
+        let id = self.texto(0x0c)?;
+        Ok(if self.ps3 { id } else { format!("{id}_{}", self.texto(0x0d).unwrap_or_default()) })
+    }
     fn zonas(&mut self) -> R<Vec<(u32, u32)>> {
         if !self.ps3 { return Ok(vec![(0x10_0000, 0x1F0_0000)]) }
         let r = self.pedir(&[0xE1])?;
@@ -228,6 +231,7 @@ fn marco(m: &mut Vec<u8>, tipo: u8, b: &[u8]) {
 }
 
 impl Puerta for Psp {
+    fn quien(&mut self) -> R<String> { Ok(self.pedir(vec![json!({ "event": "game.status" })])?[0]["game"]["id"].as_str().unwrap_or("").into()) }
     /// La memoria del juego. Los pocos que usan la ampliada (PSP Slim) también guardan ahí lo importante.
     fn zonas(&mut self) -> R<Vec<(u32, u32)>> { Ok(vec![(0x0880_4000, 0x017F_C000)]) }
     fn leer(&mut self, d: u32, n: u32) -> R<Vec<u8>> {
