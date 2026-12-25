@@ -27,13 +27,16 @@ jobs:
         with: { workspaces: "android/rex-movil/src-tauri -> target" }
       - uses: actions/setup-node@v4
         with: { node-version: lts/*, cache: npm, cache-dependency-path: android/rex-movil/package-lock.json }
+      # Maven responde 429 (demasiadas peticiones) cuando corren varias pruebas a la vez: se guarda lo ya bajado.
+      - uses: actions/cache@v4
+        with: { path: "~/.gradle/caches\n~/.gradle/wrapper", key: "gradle-ps1-${{ github.run_id }}", restore-keys: gradle-ps1- }
       - name: Armar la app (x86_64, de prueba)
         working-directory: android/rex-movil
         run: |
           npm ci
           npx tauri android init --ci
           pwsh -NoProfile -File preparar_android.ps1
-          npx tauri android build --debug --apk --target x86_64 --ci
+          for i in 1 2 3 4; do npx tauri android build --debug --apk --target x86_64 --ci && break; [ $i = 4 ] && exit 1; sleep $((i*60)); done
       - name: Disco de prueba (programa libre de github.com/PeterLemon/PSX, no se guarda en REX)
         run: |
           mkdir -p /tmp/j; pip install -q pycdlib
