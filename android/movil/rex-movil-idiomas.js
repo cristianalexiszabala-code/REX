@@ -182,7 +182,8 @@ Es lo que más lo frena|This holds it back the most|É o que mais o limita|C'est
 No reconocí tu gráfica: el puntaje es aproximado.|I didn't recognize your graphics chip: the score is approximate.|Não reconheci seus gráficos: a pontuação é aproximada.|Puce graphique non reconnue : le score est approximatif.|Grafikchip nicht erkannt: Die Wertung ist ungefähr.|Grafica non riconosciuta: il punteggio è approssimativo.|グラフィックを認識できないため、スコアは目安です。|그래픽을 인식하지 못해 점수는 대략적이에요.|未能识别显卡：分数为估计值。
 Qué consolas aguanta|Which consoles it can handle|Quais consoles ele aguenta|Consoles qu'il peut faire tourner|Welche Konsolen es schafft|Quali console regge|対応できるゲーム機|구동 가능한 콘솔|可运行的主机
 RPG Maker, novelas y juegos 2D|RPG Maker, visual novels and 2D games|RPG Maker, visual novels e jogos 2D|RPG Maker, visual novels et jeux 2D|RPG Maker, Visual Novels und 2D-Spiele|RPG Maker, visual novel e giochi 2D|RPG Maker・ノベル・2D ゲーム|RPG Maker, 비주얼 노벨, 2D 게임|RPG Maker、视觉小说和 2D 游戏
-No aguanta|Can't run it|Não aguenta|Ne tourne pas|Schafft es nicht|Non regge|非対応|구동 불가|无法运行
+Muy difícil|Very hard|Muito difícil|Très difficile|Sehr schwer|Molto difficile|かなり厳しい|매우 어려움|很吃力
+Velocidad en tus juegos|Speed in your games|Velocidade nos seus jogos|Vitesse dans vos jeux|Tempo in deinen Spielen|Velocità nei tuoi giochi|あなたのゲームでの速度|내 게임 속도|你的游戏运行速度
 Algunos juegos|Some games|Alguns jogos|Quelques jeux|Einige Spiele|Alcuni giochi|一部のゲーム|일부 게임|部分游戏
 La mayoría|Most games|A maioria|La plupart|Die meisten|La maggior parte|ほとんど|대부분|大多数
 De sobra|With room to spare|De sobra|Largement|Locker|Alla grande|余裕あり|여유 있음|绰绰有余

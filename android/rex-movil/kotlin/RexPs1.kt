@@ -242,7 +242,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         } catch (e: Exception) { null } else null
         pista.play(); runOnUiThread { pedirSonido() }
         val cadaCuanto = fps * if (consola == "ps1") 180 else 300; var autoEn = 0
-        var desde = System.nanoTime(); var nDesde = 0; var muestras = 0; var lentos = 0; var peor = 0
+        var desde = System.nanoTime(); var nDesde = 0; var muestras = 0; var lentos = 0; var peor = 0; var sumaV = 0L; var segV = 0
         var forzados = Ps1Nativo.forzados(); var tras = 0; var escritos = 0L; var n = 0; var siguiente = System.nanoTime(); var medio = cuadroNs.toDouble(); var callados = 0; var guardadoEn = 0; var revisiones = 0
         while (vivo) {
             while (true) { val t = cola.poll() ?: break; t() }
@@ -282,6 +282,8 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             if (t0 - desde >= 1_000_000_000L) {
                 // La velocidad de verdad la dice el sonido: cuánto juego hubo en este segundo.
                 val v = (muestras * 1e9 / (t0 - desde) / hz * 100).roundToInt(); muestras = 0; velocidad = min(v, 100)
+                // Para el puntaje del celular: cómo va de verdad, sin el arranque ni las cargas.
+                if (n > fps * 20 && v >= 5 && tras == 0) { sumaV += velocidad; if (++segV == 60) anotarVelocidad(sumaV, segV) }
                 if (n > fps * 20 && v in 5..94) { peor = if (lentos == 0) v else min(peor, v); if (++lentos == 6) { lentos = -10; val x = peor; runOnUiThread { aliviar(x) } } } else if (lentos > 0) lentos = 0 else if (lentos < 0) lentos++
                 val p = JSONObject(Ps1Nativo.orden("pintados", "{}")).optLong("n")
                 vistos = ((p - pintados) * 1e9 / (t0 - desde)).roundToInt(); pintados = p; desde = t0; nDesde = n
@@ -308,9 +310,20 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         }
         if (Build.VERSION.SDK_INT >= 31) pista2?.close()
         pista.release()
+        anotarVelocidad(sumaV, segV)
         // Si se cerró solo, ese momento está dañado: «Seguir» se queda con el anterior.
         if (roto) Ps1Nativo.orden("tarjeta", "{}") else guardarTodo()
         Ps1Nativo.cerrar()
+    }
+    /** Deja la velocidad media de este juego donde la lee celular.rs. Menos de un minuto no dice nada. */
+    private fun anotarVelocidad(suma: Long, segundos: Int) {
+        if (segundos < 60) return
+        try {
+            val f = java.io.File(filesDir.parentFile, "medidas.json")
+            val j = try { JSONObject(f.readText()) } catch (e: Exception) { JSONObject() }
+            j.put("$consola|${pedido.optString("titulo")}", JSONObject().put("v", suma / segundos).put("s", segundos))
+            val nuevo = java.io.File(f.path + ".tmp"); nuevo.writeText(j.toString()); nuevo.renameTo(f)
+        } catch (e: Exception) {}
     }
     /* «REX se ajusta solo»: si el juego va lento, baja un solo ajuste, lo dice y se puede deshacer. Nunca sube solo. */
     private val PASOS get() = when (consola) {

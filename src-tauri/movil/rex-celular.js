@@ -6,7 +6,7 @@
   if (!R?.TAURI) return;
   const { $, esc, hoja, aviso } = R;
   const LS = "rex.celular";
-  const NIVEL = [["No aguanta", "no"], ["Algunos juegos", "algo"], ["La mayoría", "bien"], ["De sobra", "sobra"]];
+  const NIVEL = [["Muy difícil", "no"], ["Algunos juegos", "algo"], ["La mayoría", "bien"], ["De sobra", "sobra"]];
   const PIEZA = { procesador: "Procesador", grafica: "Gráfica", ram: "RAM" };
   const FALTA = { procesador: "Le falta procesador", grafica: "Le falta gráfica", ram: "Le falta RAM", "64bits": "Necesita un equipo de 64 bits" };
   let datos = null, midiendo = null;
@@ -25,7 +25,7 @@
 
   function medir() {
     return midiendo = midiendo || R.TAURI.core.invoke("celular_evaluar", { renderer: R.nombreGpu() })
-      .then(d => { datos = d; localStorage.setItem(LS, JSON.stringify(d)); pintar(); return d; },
+      .then(d => { datos = d; localStorage.setItem(LS, JSON.stringify(d)); pintar(); dispatchEvent(new CustomEvent("rex-celular", { detail: d })); return d; },
         e => { datos = null; localStorage.removeItem(LS); pintar(); throw e; })
       .finally(() => { midiendo = null; });
   }
@@ -36,7 +36,7 @@
     <i style="--p:${p.puntos / 100}"></i>
     <span data-fijo>${esc(p.detalle)}</span>${p.id === limita ? "<em>Es lo que más lo frena</em>" : ""}</div>`;
   const consola = c => `<div class="cel-consola"><b>${esc(c.nombre)}</b><span class="cel-nivel ${NIVEL[c.nivel][1]}">${NIVEL[c.nivel][0]}</span>
-    ${c.fifa ? `<span>${esc(c.fifa)}</span>` : ""}${c.nivel < 2 && FALTA[c.falta] ? `<span>${FALTA[c.falta]}</span>` : ""}</div>`;
+    ${c.fifa ? `<span>${esc(c.fifa)}</span>` : ""}${c.medida ? `<span class="cel-medida"><span>Velocidad en tus juegos</span> <b data-fijo>${+c.medida[0]} %</b></span>` : ""}${c.nivel < 2 && FALTA[c.falta] ? `<span>${FALTA[c.falta]}</span>` : ""}</div>`;
 
   async function abrir() {
     let d;
@@ -55,6 +55,8 @@
   }
 
   window.REX_CELULAR = { datos: pedir, abrir };
+  // Al volver de un juego puede haber una velocidad nueva.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && datos) medir().catch(() => {}); });
   pintar();
   setTimeout(() => medir().catch(() => {}), 1500); // sin frenar el inicio
 })();
