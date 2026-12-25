@@ -329,6 +329,10 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 if (medias && !rapido) mirarComoVan(malMedias)
                 // Solo cuenta el juego de verdad; si en 2 minutos no hubo un hueco, queda para otra vez.
                 if (fase != 0 && tras == 0 && !rapido && ensayo == 0) { if (++segPrueba > 120) fase = 0 else if (segPrueba >= 45) runOnUiThread { probarSolo() } }
+                if (retroceder() && fase == 0 && sonda == null && !rapido && !preguntando && tras == 0 && ++reloj - tomadoEn >= 15) {
+                    tomadoEn = reloj
+                    Ps1Nativo.orden("retro_tomar", JSONObject().put("s", reloj).put("mb", topeRetro).toString())
+                }
                 if (consola == "psp" && n > fps * 8 && !templado) { if (ensayo == 0) saltarSiHaceFalta(v); if (!saltando) subirReloj(v, vistos); if (ensayo > 0) lentos = 0 }
                 if (p > 0 && abriendo != null) runOnUiThread { yaAbrio() } }
             // PSP y PS2 trabajan en varios hilos propios: ya en marcha, se les da prioridad de juego a los que más trabajan.
@@ -511,6 +515,26 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             marcarVulkan(false); conVulkan = false; pref.edit().putBoolean("vk_rex_$juego", false).apply()
             ajustes().put("rex_grafica", "opengl"); guardarAjustes(); avisar("Vuelve a lo de antes la próxima vez que abras el juego.")
         }
+    }
+
+    /* ---------------- retroceder ---------------- */
+    /** Segundos jugados, solo para esto: el de los logros se reinicia al salir. */
+    @Volatile private var reloj = 0
+    @Volatile private var tomadoEn = 0
+    @Volatile private var sinMemoria = false
+    private fun retroceder() = consola == "psp" && !sinMemoria && pref.getBoolean("retroceder", false)
+    /** 1/16 de la memoria del celular, entre 48 y 256 MB. */
+    private val topeRetro by lazy {
+        val m = android.app.ActivityManager.MemoryInfo().also { (getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(it) }
+        ((m.totalMem shr 20) / 16).toInt().coerceIn(48, 256)
+    }
+    private fun hace(s: Int) = if (s < 5) "Hace un momento" else if (s < 60) "Hace $s segundos" else if (s % 60 == 0) "Hace ${s / 60} ${if (s == 60) "minuto" else "minutos"}" else "Hace ${s / 60} min ${s % 60} s"
+    private fun verRetroceder(momentos: List<Int>) {
+        val lista = momentos.sortedDescending()
+        AlertDialog.Builder(this).setTitle("⏪ Retroceder").setItems(lista.map { hace(reloj - it) }.toTypedArray()) { _, k ->
+            val s = lista[k]
+            orden("retro_volver", JSONObject().put("s", s)) { reloj = s; tomadoEn = s; cerrarMenu() }
+        }.show()
     }
 
     /* ---------------- modo fresco ---------------- */
@@ -719,9 +743,11 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     private var avisoMemoria = false
     /** Android 14 ya no avisa por su cuenta que falta memoria: se le pregunta cada rato. */
     private fun mirarMemoria() {
-        if (avisoMemoria || parado() || isFinishing) return
+        if (parado() || isFinishing || (avisoMemoria && !retroceder())) return
         val m = android.app.ActivityManager.MemoryInfo().also { (getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(it) }
         if (!m.lowMemory) return
+        if (retroceder()) { sinMemoria = true; orden("retro_vaciar", JSONObject()) }
+        if (avisoMemoria) return
         avisoMemoria = true
         decir("Al celular le queda muy poca memoria.", "Guardar ahora") { cola.add { avisar(guardarTodo().ifEmpty { "✓ Guardado" }) } }
     }
@@ -908,6 +934,13 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         val lado = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(12), dp(4), dp(12)) }
         lado.mas(boton("▶ Seguir", true) { cerrarMenu() })
         for ((id, n) in listOf("partida" to "💾 Partida", "trucos" to "⚡ Trucos", "ajustes" to "🚀 Rendimiento", "mando" to "🎮 Controles", "celular" to "📊 Celular")) lado.mas(boton(n) { ver(id) })
+        if (retroceder()) boton("⏪ Retroceder") {}.also { b ->
+            b.visibility = View.GONE; lado.mas(b)
+            orden("retro_lista") { r ->
+                val l = JSONObject(r).getJSONArray("s")
+                if (l.length() > 0) { b.visibility = View.VISIBLE; b.setOnClickListener { verRetroceder((0 until l.length()).map { l.getInt(it) }) } }
+            }
+        }
         lado.mas(boton("✕ Salir") { salir() })
         panel.addView(ScrollView(this).apply { addView(lado); isVerticalScrollBarEnabled = false }, LinearLayout.LayoutParams(dp(172), -1))
         cuerpo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(12), dp(16), dp(16)) }
@@ -1030,6 +1063,10 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         cuerpo.mas(interruptor("REX se ajusta solo si el juego va lento", pref.getBoolean("solo", true)) { pref.edit().putBoolean("solo", it).apply() })
         cuerpo.mas(interruptor("Probar solo la primera vez qué ajustes aguanta", pref.getBoolean("autoprueba", true)) { pref.edit().putBoolean("autoprueba", it).apply(); if (!it) fase = 0 })
         cuerpo.mas(interruptor("❄️ Modo fresco: calienta menos y dura más la batería", pref.getBoolean("modo_fresco", false)) { pref.edit().putBoolean("modo_fresco", it).apply(); mirarFresco() })
+        if (consola == "psp") {
+            cuerpo.mas(interruptor("⏪ Retroceder: vuelve hasta 10 minutos atrás", pref.getBoolean("retroceder", false)) { pref.edit().putBoolean("retroceder", it).apply(); if (!it) orden("retro_vaciar", JSONObject()) })
+            cuerpo.mas(letra("Gasta memoria y puede dar un tironcito cada 15 segundos.", 13f, GRIS))
+        }
         cuerpo.mas(interruptor("Estirar a toda la pantalla (deforma un poco)", pref.getBoolean("estirar", false)) { pref.edit().putBoolean("estirar", it).apply(); encajar() })
         if ((getSystemService(Context.POWER_SERVICE) as PowerManager).isSustainedPerformanceModeSupported)
             cuerpo.mas(interruptor("Velocidad pareja: sin bajones cuando se calienta", pref.getBoolean("fresco", false)) { pref.edit().putBoolean("fresco", it).apply(); sostener(it || templado) })
