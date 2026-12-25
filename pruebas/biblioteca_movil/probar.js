@@ -49,6 +49,10 @@ async function abrirPagina(b, w, h, { lista = [], ps = false, tema = '', arte = 
       window.LLAMADAS.push([c, a]);
       const F = window.FALSO || {};
       if (F[c] !== undefined) { if (F[c]?.error) throw F[c].error; return F[c]; }
+      // La copia grande de la ficha, como la guarda arte.rs.
+      window.GRANDES = window.GRANDES || {};
+      if (c === 'grande_guardar') { if (!a.datos) delete window.GRANDES[a.clave]; else if (a.datos.length > 1200000) throw 'muy grande'; else window.GRANDES[a.clave] = a.datos; return null; }
+      if (c === 'grande_leer') { if (!window.GRANDES[a.clave]) throw 'sin copia grande'; return bytes(window.GRANDES[a.clave]); }
       if (c === 'juego_partidas') return { sabe: true, cuantas: 3 };
       if (c === 'juego_borrar') return a.partidas ? 0 : 3;
       if (c === 'juego_devolver') return 2;
@@ -243,6 +247,119 @@ async function automatico(b) {
 
 const LARGA = 'En un reino olvidado, una joven aprendiz de cartógrafa descubre un mapa que se dibuja solo. Para saber quién lo escribe tendrá que cruzar el bosque, las ciudades flotantes y la torre donde empezó todo, con un gato que habla y una brújula rota. '.repeat(2).trim();
 
+/** Imágenes con aspecto de arte de juego: un paisaje apaisado y un personaje en vertical. */
+const pintarArte = p => p.evaluate(() => {
+  const lienzo = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+  const forma = (x, color, puntos) => { x.fillStyle = color; x.beginPath(); puntos.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.fill(); };
+  const redondo = (x, color, cx, cy, rx, ry = rx) => { x.fillStyle = color; x.beginPath(); x.ellipse(cx, cy, rx, ry, 0, 0, 7); x.fill(); };
+  function paisaje(W) {
+    const [c, x] = lienzo(W, W * 9 / 16); x.scale(W / 1600, W / 1600);
+    const g = x.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#1b1650'); g.addColorStop(.45, '#8a3f8f'); g.addColorStop(.7, '#ff9a5c'); x.fillStyle = g; x.fillRect(0, 0, 1600, 900);
+    for (let i = 0; i < 90; i++) redondo(x, 'rgba(255,255,255,.7)', (i * 397) % 1600, (i * 131) % 320, 1 + i % 3);
+    redondo(x, '#ffe2a0', 1120, 500, 110);
+    forma(x, '#4b2a63', [[0, 640], [260, 360], [470, 590], [760, 300], [1100, 620], [1350, 420], [1600, 610], [1600, 900], [0, 900]]);
+    forma(x, '#2a1a45', [[0, 720], [300, 560], [620, 700], [980, 540], [1280, 690], [1600, 580], [1600, 900], [0, 900]]);
+    x.fillStyle = '#150d29'; [[240, 130], [300, 210], [380, 150]].forEach(([a, h]) => { x.fillRect(a, 600 - h, 58, h + 60); forma(x, '#150d29', [[a - 10, 600 - h], [a + 29, 520 - h], [a + 68, 600 - h]]); x.fillStyle = '#ffd36b'; x.fillRect(a + 22, 630 - h, 14, 24); x.fillStyle = '#150d29'; });
+    for (let i = 0; i < 46; i++) { const a = i * 36 + (i % 3) * 9, b = 790 + (i * 53) % 60; forma(x, '#0d1a22', [[a - 34, b + 80], [a, b - 70 - i % 5 * 12], [a + 34, b + 80]]); }
+    x.textAlign = 'center'; x.font = 'bold 110px serif'; x.lineWidth = 12; x.strokeStyle = '#3a1550'; x.strokeText('El Bosque Encantado', 800, 170); x.fillStyle = '#fff1c4'; x.fillText('El Bosque Encantado', 800, 170);
+    return c.toDataURL('image/webp', .86);
+  }
+  function personaje(H) {
+    const [c, x] = lienzo(H * 2 / 3, H); x.scale(H / 900, H / 900);
+    const g = x.createLinearGradient(0, 0, 600, 900); g.addColorStop(0, '#123d5c'); g.addColorStop(1, '#2bb6a4'); x.fillStyle = g; x.fillRect(0, 0, 600, 900);
+    for (let i = 0; i < 14; i++) forma(x, 'rgba(255,255,255,.08)', [[300, 330], [i * 110 - 450, 900], [i * 110 - 400, 900]]);
+    redondo(x, '#e0487a', 300, 330, 190, 230); forma(x, '#e0487a', [[110, 330], [70, 720], [230, 560]]); forma(x, '#e0487a', [[490, 330], [540, 700], [370, 560]]);
+    forma(x, '#2c2350', [[120, 900], [180, 590], [300, 540], [420, 590], [480, 900]]); forma(x, '#f4e3c1', [[245, 570], [300, 690], [355, 570]]);
+    x.fillStyle = '#f7c9a8'; x.fillRect(268, 450, 64, 110); redondo(x, '#ffd9bd', 300, 350, 130, 155);
+    for (const a of [245, 355]) { redondo(x, '#fff', a, 370, 34, 26); redondo(x, '#2f7bd0', a, 372, 19, 23); redondo(x, '#0b1a33', a, 374, 9, 12); redondo(x, '#fff', a + 7, 362, 7); }
+    forma(x, '#c23566', [[170, 300], [210, 185], [330, 150], [430, 230], [440, 330], [370, 250], [340, 320], [300, 245], [250, 330], [235, 260]]);
+    x.strokeStyle = '#a4485a'; x.lineWidth = 6; x.beginPath(); x.arc(300, 435, 26, .3, 2.8); x.stroke();
+    forma(x, '#ffd34d', [[470, 120], [488, 165], [535, 170], [498, 200], [510, 248], [470, 222], [430, 248], [442, 200], [405, 170], [452, 165]]);
+    x.textAlign = 'center'; x.font = 'bold 74px serif'; x.lineWidth = 9; x.strokeStyle = '#101c33'; x.strokeText('LUNA', 300, 840); x.fillStyle = '#fff'; x.fillText('LUNA', 300, 840);
+    return c.toDataURL('image/webp', .86);
+  }
+  return { fondo: paisaje(384), portada: personaje(384), fondoG: paisaje(1600), portadaG: personaje(1200) };
+});
+
+/** El banner grande de la ficha y la imagen entera al tocarlo. */
+async function banners(b) {
+  console.log('Banner de la ficha');
+  const pintor = await b.newPage(), A = await pintarArte(pintor); await pintor.close();
+  const lista = () => [['El bosque encantado', A.fondo, A.portada], ['Solo portada', null, A.portada], ['Sin imagen', null, null], ['Juego de antes', A.fondo, null]]
+    .map(([nombre, fondo, portada], i) => ({ id: 'j' + i, nombre, motor: 'rpgmaker-mz', bytes: 4e8, agregado: 1000 + i, fondo, portada, forma: '' }));
+  const hoja = 'dialog.hoja[open]', visor = 'dialog.verImagen[open]';
+  const ancho = (p, sel) => p.$$eval(sel, l => l.map(e => e.naturalWidth));
+  const abrir = async (p, id) => { await cerrar(p); await p.waitForTimeout(150); await p.click(`#locales .local[data-id="${id}"] b`); await p.waitForTimeout(600); };
+  for (const [donde, w, h] of [['360x780', 360, 780], ['360x640', 360, 640], ['acostado', 800, 360]]) {
+    const { p, errores } = await abrirPagina(b, w, h, { lista: lista() });
+    await p.evaluate(A => { window.GRANDES = { 'j:j0:f': A.fondoG, 'j:j0:p': A.portadaG, 'j:j1:p': A.portadaG }; }, A);
+    const foto = async n => { if (capturas) { fs.mkdirSync(capturas, { recursive: true }); await p.waitForTimeout(400); await p.screenshot({ path: path.join(capturas, `${n}_${donde}.png`) }); } };
+    const jugarALaVista = async que => comprobar(await p.$eval(`${hoja} [data-a="jugar"]`, e => e.getBoundingClientRect().bottom <= innerHeight), `«Jugar» sin bajar (${que}, ${donde})`);
+    await abrir(p, 'j0');
+    comprobar((await ancho(p, `${hoja} .fcCabeza img[data-g="f"]`))[0] === 1600 && (await ancho(p, `${hoja} .fcCabeza img[data-g="p"]`))[0] === 800, 'llegan las grandes ' + donde);
+    comprobar(await p.$eval(`${hoja} .fcCabeza`, e => e.offsetHeight) === (w > h ? 150 : 200), 'alto del banner ' + donde);
+    await jugarALaVista('con fondo'); await foto('con_fondo');
+    await p.click(`${hoja} .fcVer`); await p.waitForTimeout(300);
+    comprobar((await ancho(p, `${visor} img`))[0] === 1600, 'el visor enseña la grande');
+    comprobar(await p.$eval(`${visor} img`, e => getComputedStyle(e).objectFit === 'contain' && e.getBoundingClientRect().width <= innerWidth), 'completa');
+    await foto('ver_fondo');
+    await p.click(`${visor} .viZona`); await p.waitForTimeout(200);
+    comprobar(await p.$eval(`${visor} .viZona`, e => e.scrollWidth > e.clientWidth * 1.5), 'ampliada y se arrastra');
+    await foto('ver_ampliada');
+    await p.click(`${visor} .viZona`); await p.waitForTimeout(100);
+    comprobar(await p.$eval(`${visor} .viZona`, e => !e.classList.contains('ampliada') && e.scrollWidth <= e.clientWidth + 1), 'vuelve a completa');
+    await p.click(`${visor} [data-ver="p"]`); await p.waitForTimeout(200);
+    comprobar((await ancho(p, `${visor} img`))[0] === 800, 'botón «Portada»');
+    await foto('ver_portada');
+    await p.click(`${visor} .viCerrar`); await p.waitForTimeout(200);
+    comprobar(!(await p.$('dialog.verImagen')) && !!(await p.$(hoja)), 'cerrar vuelve a la ficha');
+    await p.click(`${hoja} .fcVer`); await p.waitForTimeout(200);
+    comprobar(await p.evaluate(() => window.REX_ATRAS()) === 'si', 'atrás'); await p.waitForTimeout(200);
+    comprobar(!(await p.$('dialog.verImagen')) && !!(await p.$(hoja)), 'atrás cierra solo el visor');
+    const url = await p.$eval(`${hoja} .fcCabeza img[data-g="f"]`, e => e.src);
+    await cerrar(p); await p.waitForTimeout(200);
+    comprobar(url.startsWith('blob:') && await p.evaluate(u => fetch(u).then(() => false, () => true), url), 'blob liberado al cerrar');
+
+    await abrir(p, 'j1');
+    comprobar(await p.$(`${hoja} .fcCabeza.soloPortada`) && (await ancho(p, `${hoja} .fcPortada img`))[0] === 800, 'solo portada');
+    await jugarALaVista('solo portada'); await foto('solo_portada');
+    await abrir(p, 'j2');
+    comprobar(await p.$(`${hoja} .fcCabeza.sinImagen`) && !(await p.$(`${hoja} .fcVer`)), 'sin imagen no se amplía');
+    await foto('sin_imagen');
+
+    // Un juego de antes: no hay copia grande; se saca una vez al abrir la ficha.
+    await p.evaluate(u => { window.FALSO = { juego_titulo: Uint8Array.from(atob(u.split(',')[1]), c => c.charCodeAt(0)).buffer }; window.LLAMADAS = []; }, A.fondoG);
+    await abrir(p, 'j3'); await abrir(p, 'j3');
+    const pedidos = await p.evaluate(() => window.LLAMADAS.filter(x => x[0] === 'juego_titulo').length);
+    comprobar(pedidos === 1 && (await ancho(p, `${hoja} .fcCabeza img[data-g="f"]`))[0] === 1600, 'juego de antes: se saca una vez ' + pedidos);
+
+    // Quitar el fondo y borrar el juego se llevan su copia grande.
+    const hay = () => p.evaluate(() => Object.keys(window.GRANDES).sort().join(' '));
+    await abrir(p, 'j0'); await p.click(`${hoja} [data-a="sinfondo"]`); await p.waitForTimeout(300);
+    comprobar(await hay() === 'j:j0:p j:j1:p j:j3:f', 'quitar fondo borra su grande: ' + await hay());
+    await abrir(p, 'j1'); await p.click(`${hoja} [data-a="borrar"]`); await p.waitForTimeout(300);
+    await p.click('dialog[open] [data-a="si"]'); await p.waitForTimeout(400);
+    comprobar(await hay() === 'j:j0:p j:j3:f', 'borrar el juego borra su grande: ' + await hay());
+    comprobar(!errores.length, errores.join(' | ')); await p.close();
+  }
+  // Consolas: fondo e icono del disco; el HTML se rehace y la grande no se vuelve a pedir.
+  const { p, errores } = await abrirPagina(b, 360, 780, { ps: true });
+  await p.evaluate(A => {
+    window.GRANDES = { 'c:FIFA 13.iso:f': A.fondoG, 'c:FIFA 13.iso:p': A.portadaG };
+    window.FALSO = { play_arte_lista: { 'FIFA 13.iso': { icono: A.portada, fondo: A.fondo } } };
+    localStorage.setItem('rex.play.portada', '{}');
+  }, A);
+  await p.click('#btnPlay'); await p.waitForTimeout(600); await p.click('[data-tab="psp"]'); await p.waitForTimeout(300);
+  await p.click('#psJuegos .psJuego:not(.psUltimo)[data-j="5"]'); await p.waitForTimeout(700);
+  await p.click(`${hoja} [data-a="plegar"]`).catch(() => {}); await p.waitForTimeout(300);
+  comprobar((await ancho(p, `${hoja} .fcCabeza img[data-g="f"]`))[0] === 1600, 'consola: grande tras rehacer la hoja');
+  comprobar(await p.evaluate(() => window.LLAMADAS.filter(x => x[0] === 'grande_leer').length) === 2, 'consola: se lee una vez cada una');
+  if (capturas) { await p.$eval(`${hoja} .tarjeta`, e => (e.scrollTop = 0)); await p.screenshot({ path: path.join(capturas, 'consola_360x780.png') }); }
+  await p.click(`${hoja} .fcVer`); await p.waitForTimeout(200);
+  comprobar(!!(await p.$(visor)), 'consola: visor');
+  comprobar(!errores.length, errores.join(' | ')); await p.close();
+}
+
 /** La ficha del juego: cabecera, datos y sinopsis. */
 async function fichas(b) {
   console.log('Ficha y sinopsis');
@@ -401,6 +518,7 @@ async function fichas(b) {
   await administrar(b);
   await automatico(b);
   await fichas(b);
+  await banners(b);
   if (capturas) {
     fs.mkdirSync(capturas, { recursive: true });
     for (const [nombre, w, h, tema] of [['rpg', 360, 780, ''], ['suave', 360, 780, 'suave'], ['acostado', 800, 360, '']]) {

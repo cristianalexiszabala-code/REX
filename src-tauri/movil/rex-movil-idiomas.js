@@ -336,5 +336,8 @@ No encontré la sinopsis de este juego.|I couldn't find a synopsis for this game
 ✏️ Escribirla|✏️ Write it|✏️ Escrever|✏️ L'écrire|✏️ Selbst schreiben|✏️ Scrivila|✏️ 自分で書く|✏️ 직접 쓰기|✏️ 自己撰写
 Buscar otra vez|Search again|Buscar de novo|Chercher à nouveau|Erneut suchen|Cerca di nuovo|もう一度検索|다시 찾기|重新查找
 No pude buscar. Revisa tu internet.|I couldn't search. Check your internet.|Não consegui buscar. Verifique a internet.|Recherche impossible. Vérifiez votre connexion.|Suche fehlgeschlagen. Prüfe dein Internet.|Ricerca non riuscita. Controlla internet.|検索できませんでした。ネット接続を確認してください。|검색하지 못했습니다. 인터넷을 확인하세요.|无法查找，请检查网络。
-Guardar|Save|Salvar|Enregistrer|Speichern|Salva|保存|저장|保存`.split("\n").forEach(r => { const c = r.split("|"); L.forEach((l, i) => { D[l][c[0].trim()] = c[i + 1]; }); });
+Guardar|Save|Salvar|Enregistrer|Speichern|Salva|保存|저장|保存
+Ver la imagen completa|See the full image|Ver a imagem completa|Voir l'image entière|Ganzes Bild ansehen|Vedi l'immagine intera|画像全体を見る|전체 이미지 보기|查看完整图片
+Ampliar o ajustar|Zoom in or fit|Ampliar ou ajustar|Agrandir ou ajuster|Vergrößern oder anpassen|Ingrandisci o adatta|拡大／全体表示|확대 또는 맞춤|放大或适应屏幕
+Fondo|Background|Fundo|Fond|Hintergrund|Sfondo|背景|배경|背景`.split("\n").forEach(r => { const c = r.split("|"); L.forEach((l, i) => { D[l][c[0].trim()] = c[i + 1]; }); });
 })();

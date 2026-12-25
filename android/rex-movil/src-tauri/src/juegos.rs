@@ -616,8 +616,13 @@ fn renombrar(j: &mut JuegoLocal, nombre: &str) -> Result<(), String> {
 
 /// Una imagen pequeña ya achicada por la página, sin nada raro dentro.
 pub(crate) fn imagen_ok(d: &str) -> bool {
+    imagen_hasta(d, 399_999)
+}
+
+/// Data URL de una imagen, de `max` letras como mucho.
+pub(crate) fn imagen_hasta(d: &str, max: usize) -> bool {
     ["data:image/jpeg;base64,", "data:image/png;base64,", "data:image/webp;base64,"].iter().any(|x| d.starts_with(x))
-        && d.len() < 400_000
+        && d.len() <= max
         && d.bytes().skip(23).all(|b| b.is_ascii_alphanumeric() || b"+/=,;:".contains(&b))
 }
 

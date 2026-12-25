@@ -94,6 +94,8 @@ pub fn run() {
             juegos::juego_icono,
             arte::juego_titulo,
             arte::juego_fondo,
+            arte::grande_leer,
+            arte::grande_guardar,
             sinopsis::sinopsis_leer,
             sinopsis::sinopsis_buscar,
             sinopsis::sinopsis_guardar,

@@ -12,10 +12,13 @@
 
   /** HTML de la cabecera. Un dato vacío queda oculto hasta que `dato()` lo llene. */
   function cabeza({ img, fondo, nombre, etiqueta, datos }) {
-    const atras = fondo || img;
-    return `<div class="fcCabeza">${atras ? `<img class="fcFondo" src="${esc(atras)}" alt="">` : ""}
-      <span class="fcPortada">${img ? `<img src="${esc(img)}" alt="">` : esc(nombre.slice(0, 2).toUpperCase())}</span>
-      <div class="fcTitulo">${etiqueta ? `<span class="fcEtq">${esc(etiqueta)}</span>` : ""}<h2 data-no-traducir>${esc(nombre)}</h2></div></div>
+    const atras = fondo || img, tipo = fondo ? "conFondo" : img ? "soloPortada" : "sinImagen";
+    // Con fondo y sin portada no se ponen letras encima: taparían la imagen.
+    const portada = img ? `<img data-g="p" src="${esc(img)}" alt="">` : fondo ? "" : esc(nombre.slice(0, 2).toUpperCase());
+    return `<div class="fcCabeza ${tipo}">${atras ? `<img class="fcFondo"${fondo ? ' data-g="f"' : ""} src="${esc(atras)}" alt="">` : ""}
+      ${portada ? `<span class="fcPortada">${portada}</span>` : ""}
+      <div class="fcTitulo">${etiqueta ? `<span class="fcEtq">${esc(etiqueta)}</span>` : ""}<h2 data-no-traducir>${esc(nombre)}</h2></div>
+      ${atras ? '<button class="fcVer" aria-label="Ver la imagen completa"><span aria-hidden="true">⤢</span></button>' : ""}</div>
       <dl class="fcDatos">${datos.map(([k, v]) => `<div data-d="${esc(k)}"${v ? "" : " hidden"}><dt>${esc(k)}</dt><dd>${esc(v || "")}</dd></div>`).join("")}</dl>`;
   }
   function dato(raiz, k, v) {
@@ -56,6 +59,103 @@
     const lineas = s.texto.split("\n").map(() => "");
     van.forEach((x, k) => { lineas[x[0]] += (lineas[x[0]] ? " " : "") + l[k].trim(); });
     return inv("sinopsis_traducida", { clave, sinopsis: { texto: lineas.join("\n"), fuente: s.fuente, enlace: s.enlace || "", idioma: "", traducida: true } });
+  }
+
+  /* ---- la copia grande: aparte de la lista, solo para la ficha y el visor ---- */
+  const quitarGrande = clave => inv("grande_guardar", { clave, datos: null }).catch(() => {});
+  /** Guarda la copia nítida de `bytes`. Si no puede, borra la que hubiera: nunca queda la vieja. */
+  async function ponerGrande(clave, bytes) {
+    try { await inv("grande_guardar", { clave, datos: await R.achicar(bytes, true, 1600, 1150000) }); }
+    catch { await quitarGrande(clave); }
+  }
+  const borrarGrandes = clave => Promise.all([quitarGrande(clave + ":p"), quitarGrande(clave + ":f")]);
+  const SACADAS = new Set(); // lo que ya se intentó sacar en esta sesión
+
+  /** Cambia en la hoja `d` las imágenes chicas por las grandes y abre el visor al tocarlas.
+      `sacar.p` / `sacar.f`: para un juego de antes, los bytes originales del arte automático.
+      Devuelve la función que hay que llamar después de volver a armar el HTML. */
+  function banner(d, clave, sacar = {}) {
+    const urls = {}, pedidas = {};
+    let visor = null, cerrada = false;
+    const aplicar = () => {
+      for (const k in urls) for (const raiz of [d, visor]) raiz?.querySelectorAll(`img[data-g="${k}"]`).forEach(i => { if (i.getAttribute("src") !== urls[k]) i.src = urls[k]; });
+    };
+    async function traer(k) {
+      const c = `${clave}:${k}`;
+      let b = await inv("grande_leer", { clave: c }).catch(() => null);
+      if (!b && sacar[k] && !SACADAS.has(c)) {
+        SACADAS.add(c);
+        const original = await sacar[k]().catch(() => null);
+        if (original) { await ponerGrande(c, original); b = await inv("grande_leer", { clave: c }).catch(() => null); }
+      }
+      if (!b || cerrada) return;
+      const url = URL.createObjectURL(new Blob([b])), previa = new Image();
+      previa.src = url;
+      // Ya decodificada antes de ponerla: el cambio no parpadea.
+      try { await previa.decode(); } catch { return URL.revokeObjectURL(url); }
+      if (cerrada) return URL.revokeObjectURL(url);
+      urls[k] = url;
+      aplicar();
+    }
+    const poner = () => {
+      aplicar();
+      for (const k of ["f", "p"]) if (!pedidas[k] && d.querySelector(`.fcCabeza img[data-g="${k}"]`)) pedidas[k] = traer(k);
+    };
+    d.addEventListener("click", e => {
+      if (!e.target.closest(".fcVer")) return;
+      visor = ver(d.querySelector(".fcCabeza"));
+      visor.addEventListener("close", () => (visor = null));
+    });
+    d.addEventListener("close", () => {
+      cerrada = true;
+      visor?.close();
+      Object.values(urls).forEach(u => URL.revokeObjectURL(u));
+    });
+    return poner;
+  }
+
+  /** La imagen entera sobre negro. Tocarla alterna entre completa y ampliada (se arrastra). */
+  function ver(cabeza) {
+    const hay = [["f", "Fondo"], ["p", "Portada"]].map(([k, t]) => [k, t, cabeza.querySelector(`img[data-g="${k}"]`)?.getAttribute("src")]).filter(x => x[2]);
+    const v = document.createElement("dialog");
+    v.className = "verImagen" + (hay.length > 1 ? " conBarra" : "");
+    v.setAttribute("aria-label", "Ver la imagen completa");
+    v.innerHTML = `<div class="viZona" role="button" tabindex="0" aria-label="Ampliar o ajustar"><img data-g="${hay[0][0]}" src="${esc(hay[0][2])}" alt=""></div>
+      ${hay.length > 1 ? `<div class="viBarra">${hay.map(([k, t], i) => `<button data-ver="${k}" aria-pressed="${!i}">${t}</button>`).join("")}</div>` : ""}
+      <button class="viCerrar" aria-label="Cerrar">✕</button>`;
+    const zona = v.querySelector(".viZona"), img = zona.querySelector("img");
+    const completa = () => { zona.classList.remove("ampliada"); img.style.width = ""; };
+    function alternar(x, y) {
+      if (zona.classList.contains("ampliada")) return completa();
+      // Lo que mide la imagen ajustada, y de ahí al doble y medio, centrada donde se tocó.
+      const W = zona.clientWidth, H = zona.clientHeight, k = Math.min(W / img.naturalWidth, H / img.naturalHeight);
+      if (!k || !isFinite(k)) return;
+      const w = img.naturalWidth * k, h = img.naturalHeight * k;
+      const fx = Math.min(1, Math.max(0, (x - (W - w) / 2) / w)), fy = Math.min(1, Math.max(0, (y - (H - h) / 2) / h));
+      zona.classList.add("ampliada");
+      img.style.width = Math.round(w * 2.5) + "px";
+      zona.scrollLeft = fx * w * 2.5 - W / 2;
+      zona.scrollTop = fy * h * 2.5 - H / 2;
+    }
+    v.onclick = e => {
+      if (e.target.closest(".viCerrar")) return v.close();
+      const k = e.target.closest("[data-ver]")?.dataset.ver;
+      if (k) {
+        completa();
+        const de = cabeza.querySelector(`img[data-g="${k}"]`) || null, elegida = hay.find(x => x[0] === k);
+        img.dataset.g = k;
+        img.src = de?.getAttribute("src") || elegida[2];
+        v.querySelectorAll("[data-ver]").forEach(b => b.setAttribute("aria-pressed", b.dataset.ver === k));
+        return;
+      }
+      if (e.target.closest(".viZona")) { const r = zona.getBoundingClientRect(); alternar(e.clientX - r.left, e.clientY - r.top); }
+    };
+    zona.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); alternar(zona.clientWidth / 2, zona.clientHeight / 2); } };
+    v.onclose = () => v.remove();
+    document.body.appendChild(v);
+    v.showModal();
+    v.querySelector(".viCerrar").focus();
+    return v;
   }
 
   const viva = caja => caja.isConnected && !!caja.closest("dialog[open]");
@@ -157,5 +257,5 @@
   }
 
   const fecha = s => (s ? new Date(s * 1000).toLocaleDateString(window.RexIdioma?.actual || "es", { day: "numeric", month: "short", year: "numeric" }) : "");
-  window.REX_FICHA = { cabeza, dato, sinopsis, fecha };
+  window.REX_FICHA = { cabeza, dato, sinopsis, fecha, banner, ponerGrande, quitarGrande, borrarGrandes };
 })();
