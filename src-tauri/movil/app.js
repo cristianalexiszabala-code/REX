@@ -399,6 +399,22 @@ function menuJuego(j) {
 }
 
 /* hoja inferior simple (sin librerías) */
+// La clave de un .rar, .zip o .7z: solo en memoria, nunca se guarda ni se registra. null = cerró.
+function pedirClave(mala) {
+  return new Promise(res => {
+    const d = document.createElement("dialog");
+    d.className = "hoja";
+    d.innerHTML = `<form class="tarjeta" method="dialog"><h2>${mala ? "Esa clave no abre" : "Este archivo tiene clave"}</h2>
+      <input type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Clave" aria-label="Clave">
+      <label class="verClave"><input type="checkbox">Ver la clave</label>
+      <button class="b primario ancho" value="abrir">Abrir</button><button class="b ancho" value="">Cerrar</button></form>`;
+    const [campo, ver] = d.querySelectorAll("input");
+    ver.onchange = () => { campo.type = ver.checked ? "text" : "password"; };
+    d.onclose = () => { d.remove(); res(d.returnValue === "abrir" && campo.value ? campo.value : null); };
+    document.body.appendChild(d); d.showModal(); campo.focus();
+  });
+}
+
 function hoja(html, alElegir) {
   const d = document.createElement("dialog");
   d.className = "hoja"; d.innerHTML = `<div class="tarjeta">${html}<button class="b ancho" data-a="cerrar">Cerrar</button></div>`;

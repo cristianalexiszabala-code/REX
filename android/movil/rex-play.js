@@ -273,21 +273,29 @@
   const mensaje = (t, c = "") => { const m = $("#psMsg"); m.className = "msg " + c; m.textContent = t; };
 
   /** Corre `f` (abrir o descomprimir) y sigue según lo que sea. Sin carpeta de juegos, la pide y repite. */
-  async function seguir(f, ruta) {
+  async function seguir(f, ruta, clave) {
     if (trabajando) { aviso("Espera a que termine el juego que se está preparando"); return false; }
     trabajando = true; $("#psBorrarZip").hidden = true;
     mensaje("Abriendo…");
     // La pantalla no se apaga mientras se prepara.
     const luz = await navigator.wakeLock?.request("screen").catch(() => null);
     try {
-      let r;
-      try { r = await f(); }
-      catch (e) {
-        if (String(e) !== "ES_CARPETA") throw e;
-        mensaje("Elige la carpeta donde quieres guardar tus juegos.");
-        if (!(await elegir("juegos"))) { mensaje(""); return false; }
-        mensaje("Abriendo…");
-        r = await f();
+      let r, carpeta = false;
+      for (;;) {
+        try { r = await f(clave); break; }
+        catch (e) {
+          const s = String(e);
+          if (s === "clave:pide" || s === "clave:mala") {
+            mensaje("");
+            clave = await pedirClave(s === "clave:mala");
+            if (clave === null) return false;
+          } else if (s === "ES_CARPETA" && !carpeta) {
+            carpeta = true;
+            mensaje("Elige la carpeta donde quieres guardar tus juegos.");
+            if (!(await elegir("juegos"))) { mensaje(""); return false; }
+          } else throw e;
+          mensaje("Abriendo…");
+        }
       }
       mensaje("");
       if (r.tipo === "juego") {
@@ -302,7 +310,7 @@
       } else if (r.tipo === "ps3") mensaje(`✓ Quedó en «${r.carpeta}». Ábrelo desde ARMSX3 eligiendo esa carpeta.`, "ok");
       else if (r.tipo === "importar") {
         ir("telefono");
-        const p = R.importar(ruta);
+        const p = R.importar(ruta, false, clave);
         // Quien llegó por «Abrir con REX» no estaba en esa pestaña: el fallo se le muestra en una hoja.
         if (ruta === deFuera) p?.then(() => {
           const m = $("#impMsg");
@@ -316,7 +324,7 @@
     finally { luz?.release(); trabajando = false; $("#psProg").hidden = $("#psCancelar").hidden = true; mirarAbrirCon(); }
   }
 
-  async function abrirArchivo(dada) {
+  async function abrirArchivo(dada, clave) {
     let ruta = dada;
     if (!ruta) {
       // La explicación del selector de archivos sale solo la primera vez.
@@ -335,12 +343,12 @@
     }
     if (!ruta) return;
     ruta = typeof ruta === "string" ? ruta : ruta.path;
-    await seguir(() => inv("play_archivo", { ruta }), ruta);
+    await seguir(c => inv("play_archivo", { ruta, clave: c }), ruta, clave);
   }
 
   async function abrirZip(j) {
     // Solo se ofrece borrar un .zip que de verdad quedó preparado.
-    if (await seguir(() => inv("play_descomprimir", { uri: j.uri, nombre: j.nombre }))) { zipUsado = { uri: j.uri, nombre: j.nombre }; $("#psBorrarZip").hidden = false; }
+    if (await seguir(c => inv("play_descomprimir", { uri: j.uri, nombre: j.nombre, clave: c }))) { zipUsado = { uri: j.uri, nombre: j.nombre }; $("#psBorrarZip").hidden = false; }
   }
 
   /* ---------------- «Abrir con REX»: siempre con una hoja antes, nada se copia sin ese toque ---------------- */
@@ -356,7 +364,7 @@
   setTimeout(mirarAbrirCon, 400);
 
   // «Agregar juego» de siempre recibió uno de PlayStation: sigue por aquí.
-  R.abrirPlay = async ruta => { await $("#btnPlay").onclick(); abrirArchivo(ruta); };
+  R.abrirPlay = async (ruta, clave) => { await $("#btnPlay").onclick(); abrirArchivo(ruta, clave); };
 
   // Al volver del navegador, una sola vez: abrir lo que bajó (sin preguntar de dónde salió).
   let fueABajar = false;

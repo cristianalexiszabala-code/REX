@@ -4,7 +4,13 @@
 (function () {
   "use strict";
   const L = ["en", "pt", "fr", "de", "it", "ja", "ko", "zh"], D = (window.RexIdiomaDic = Object.fromEntries(L.map(l => [l, {}])));
-  `Jugar|Play|Jogar|Jouer|Spielen|Gioca|プレイ|플레이|游玩
+  `Este archivo tiene clave|This file has a password|Este arquivo tem senha|Ce fichier a un mot de passe|Diese Datei hat ein Passwort|Questo file ha una password|このファイルにはパスワードがあります|이 파일에는 비밀번호가 있습니다|这个文件有密码
+Esa clave no abre|That password doesn't open it|Essa senha não abre|Ce mot de passe n'ouvre pas|Dieses Passwort öffnet sie nicht|Quella password non apre|そのパスワードでは開けません|그 비밀번호로는 열 수 없습니다|密码不对
+Clave|Password|Senha|Mot de passe|Passwort|Password|パスワード|비밀번호|密码
+Ver la clave|Show password|Ver a senha|Voir le mot de passe|Passwort anzeigen|Mostra password|パスワードを表示|비밀번호 보기|显示密码
+Abrir|Open|Abrir|Ouvrir|Öffnen|Apri|開く|열기|打开
+Cerrar|Close|Fechar|Fermer|Schließen|Chiudi|閉じる|닫기|关闭
+Jugar|Play|Jogar|Jouer|Spielen|Gioca|プレイ|플레이|游玩
 Trucos|Cheats|Truques|Triches|Cheats|Trucchi|チート|치트|作弊
 Juegos|Games|Jogos|Jeux|Spiele|Giochi|ゲーム|게임|游戏
 Partidas|Saves|Saves|Parties|Spielstände|Salvataggi|セーブ|세이브|存档
