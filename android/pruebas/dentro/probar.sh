@@ -4,7 +4,7 @@
 set -x
 C=$1; J=juego.${2##*.}; [ $C = psp ] && { N=ppsspp; S=ULUS10537; } || { N=play; S=SLUS-20998_0; }
 P=com.cazu.rex.movil; D=/data/data/$P/$C; mkdir -p /tmp/c
-adb root; sleep 3; adb wait-for-device; adb shell input keyevent HOME
+adb root; sleep 3; adb wait-for-device; adb shell am force-stop com.cazu.rex.movil; adb shell input keyevent HOME
 U=$(adb shell stat -c %u /data/data/$P | tr -d '\r')
 # El mismo cambio que hace REX al bajarlo (rex_ps1::nucleo::preparar_psp).
 [ $C = psp ] && python3 -c "

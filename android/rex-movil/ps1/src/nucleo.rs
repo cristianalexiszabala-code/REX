@@ -20,6 +20,8 @@ struct Estado {
     sonido: Vec<i16>,
     botones: u16,
     palancas: [i16; 4],
+    /// Jugador 2 (PS1): botones y palancas.
+    segundo: (u16, [i16; 4]),
     opciones: HashMap<String, CString>,
     opciones_nuevas: bool,
     sistema: CString,
@@ -138,12 +140,15 @@ pub(crate) unsafe extern "C" fn sonido_lote(d: *const i16, n: usize) -> usize {
 }
 unsafe extern "C" fn leer_mandos() {}
 unsafe extern "C" fn mando(puerto: c_uint, disp: c_uint, indice: c_uint, id: c_uint) -> i16 {
-    if puerto != 0 { return 0 }
-    con(|e| match disp & 0xFF {
-        1 if id == 256 => e.botones as i16,
-        1 if id < 16 => (e.botones >> id & 1) as i16,
-        5 if indice < 2 && id < 2 => e.palancas[(indice * 2 + id) as usize],
-        _ => 0,
+    if puerto > 1 { return 0 }
+    con(|e| {
+        let (b, p) = if puerto == 0 { (e.botones, e.palancas) } else { e.segundo };
+        match disp & 0xFF {
+            1 if id == 256 => b as i16,
+            1 if id < 16 => (b >> id & 1) as i16,
+            5 if indice < 2 && id < 2 => p[(indice * 2 + id) as usize],
+            _ => 0,
+        }
     }).unwrap_or(0)
 }
 
@@ -197,6 +202,7 @@ pub struct Partida {
     activos: Vec<Vec<(u32, u16)>>,
     /// En PSP y PS2 los códigos son de otro tipo (CWCheat y PNACH).
     activos_otros: Vec<vivo::Codigo>,
+    cuadros: std::cell::Cell<u32>,
     pub consola: Consola,
     _ruta: CString,
 }
@@ -272,7 +278,7 @@ impl Partida {
             Consola::Ps2 => ["nucleo/Play Data Files/vfs/mc0", "nucleo/vfs/mc0"].into_iter().find(|d| p.datos.join(d).is_dir()).or(Some("nucleo/Play Data Files/vfs/mc0")),
             _ => None,
         }.map(|d| partidas::Carpetas::nueva(p.datos.join(d), p.datos.join("partidas/copias")));
-        let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), trucos: vec![], activos: vec![], activos_otros: vec![], consola, _ruta: ruta };
+        let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), trucos: vec![], activos: vec![], activos_otros: vec![], cuadros: Default::default(), consola, _ruta: ruta };
         if let Some(m) = yo.zona(0) { yo.tarjeta.cargar(m) }
         yo.trucos = std::fs::read(yo.ruta_trucos()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         yo.activar();
@@ -317,14 +323,26 @@ impl Partida {
         if !self.activos_otros.is_empty() {
             if let Ok(mut r) = self.ram() {
                 // Un sitio que ya no existe (cambió el nivel) solo detiene su código.
-                for c in &self.activos_otros { let _ = vivo::aplicar(self.consola, &mut r, c); }
+                for c in &self.activos_otros {
+                    // PPSSPP marca con 0x68… el código que ya tradujo: pisarlo lo obliga a traducir de nuevo.
+                    if let (Consola::Psp, vivo::Codigo::Fijo(l)) = (self.consola, c) {
+                        use vivo::Puerta;
+                        if l.iter().any(|x| r.leer(x.0 & !3, 4).is_ok_and(|b| b[3] >> 2 == 0x1A)) { continue }
+                    }
+                    let _ = vivo::aplicar(self.consola, &mut r, c);
+                }
             }
+            // Los trucos que ya venían encendidos: el juego pudo empezar antes que ellos.
+            let n = self.cuadros.get() + 1;
+            self.cuadros.set(n);
+            if n == 900 && self.consola == Consola::Ps2 { let _ = self.releer_codigo(); }
         }
         if !self.activos.is_empty() {
             if let Some(r) = self.zona(2) { for c in &self.activos { memoria::aplicar(r, c) } }
         }
         con(|e| std::mem::take(&mut e.sonido)).unwrap_or_default()
     }
+    pub fn segundo(botones: u16, palancas: [i16; 4]) { con(|e| e.segundo = (botones, palancas)); }
     pub fn aviso(&self) -> Option<String> { con(|e| e.aviso.take()).flatten() }
 
     pub fn cambiar_ajustes(&mut self, calidad: String, ajustes: HashMap<String, String>) {
@@ -340,7 +358,7 @@ impl Partida {
     /// true = palancas (DualShock); false = mando normal de cruceta.
     pub fn palancas(&self, si: bool) {
         if let Ok(s) = unsafe { self.lib.get::<unsafe extern "C" fn(c_uint, c_uint)>(b"retro_set_controller_port_device\0") } {
-            unsafe { s(0, if si { (2 << 8) | 5 } else { 1 }) }
+            for puerto in 0..if self.consola == Consola::Ps1 { 2 } else { 1 } { unsafe { s(puerto, if si { (2 << 8) | 5 } else { 1 }) } }
         }
     }
     pub fn reiniciar(&self) { if let Ok(r) = unsafe { self.lib.get::<Nada>(b"retro_reset\0") } { unsafe { r() } } }
@@ -419,16 +437,19 @@ impl Partida {
         partidas::escribir(&self.ruta_trucos(), &serde_json::to_vec_pretty(&t).map_err(|e| e.to_string())?)?;
         self.trucos = t;
         self.activar();
-        // Play! guarda ya traducido el código del juego: solo lo vuelve a leer al cargar un momento.
-        if self.consola == Consola::Ps2 && !self.activos_otros.is_empty() && self.zona(2).is_some() {
-            if let Ok(mut r) = self.ram() { for c in &self.activos_otros { let _ = vivo::aplicar(self.consola, &mut r, c); } }
-            self.quieto();
-            unsafe {
-                let tam = f!(self.lib, "retro_serialize_size", unsafe extern "C" fn() -> usize)();
-                let mut b = vec![0u8; tam];
-                if tam > 0 && f!(self.lib, "retro_serialize", unsafe extern "C" fn(*mut c_void, usize) -> bool)(b.as_mut_ptr() as _, tam) {
-                    f!(self.lib, "retro_unserialize", unsafe extern "C" fn(*const c_void, usize) -> bool)(b.as_ptr() as _, tam);
-                }
+        if self.consola == Consola::Ps2 && !self.activos_otros.is_empty() { self.releer_codigo()? }
+        Ok(())
+    }
+    /// Play! guarda ya traducido el código del juego: solo lo vuelve a leer al cargar un momento.
+    fn releer_codigo(&self) -> Result<(), String> {
+        if self.zona(2).is_none() { return Ok(()) }
+        if let Ok(mut r) = self.ram() { for c in &self.activos_otros { let _ = vivo::aplicar(self.consola, &mut r, c); } }
+        self.quieto();
+        unsafe {
+            let tam = f!(self.lib, "retro_serialize_size", unsafe extern "C" fn() -> usize)();
+            let mut b = vec![0u8; tam];
+            if tam > 0 && f!(self.lib, "retro_serialize", unsafe extern "C" fn(*mut c_void, usize) -> bool)(b.as_mut_ptr() as _, tam) {
+                f!(self.lib, "retro_unserialize", unsafe extern "C" fn(*const c_void, usize) -> bool)(b.as_ptr() as _, tam);
             }
         }
         Ok(())

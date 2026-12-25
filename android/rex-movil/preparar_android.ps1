@@ -76,6 +76,8 @@ if ($t -notmatch 'RexCapaTrucos') {
 if ($t -notmatch 'KILL_BACKGROUND_PROCESSES') {
   $t = $t -replace '(<application)', "<uses-permission android:name=`"android.permission.KILL_BACKGROUND_PROCESSES`" />`n    `$1"
 }
+# 11) Android trata a REX como juego: modo juego del celular y prioridad al jugar.
+if ($t -notmatch 'appCategory') { $t = $t -replace '<application', '<application android:appCategory="game"' }
 [IO.File]::WriteAllText($man, $t)
 # Rust llama a RexApps por su nombre: que el optimizador no la borre ni la renombre.
 [IO.File]::WriteAllText((Join-Path $gen "app/rex-apps.pro"), "-keep class com.cazu.rex.movil.RexApps { *; }`n-keep class com.cazu.rex.movil.RexPlay { *; }`n-keep class com.cazu.rex.movil.RexElegir { *; }`n-keep class com.cazu.rex.movil.Ps1Nativo { *; }`n-keep class com.cazu.rex.movil.VivoNativo { *; }`n")

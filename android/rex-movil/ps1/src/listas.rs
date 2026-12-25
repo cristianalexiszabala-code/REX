@@ -93,20 +93,27 @@ pub fn pnach(t: &str) -> Vec<Hecho> {
     r
 }
 
+fn sin_parentesis(t: &str) -> String {
+    let mut dentro = 0i32;
+    t.chars().filter(|c| { if "([".contains(*c) { dentro += 1 } let si = dentro <= 0; if ")]".contains(*c) { dentro -= 1 } si }).collect()
+}
+
 /// CheatDatabase.txt de Cheat Device (PS2): se busca por el nombre del juego.
 pub fn cheat_device(t: &str, titulo: &str) -> Vec<Hecho> {
     // Dentro de REX el título es el nombre del archivo: «Dragon Ball Z - Budokai 3 (USA) [!]».
-    let mut dentro = 0;
-    let busca = llave(&titulo.chars().filter(|c| { if "([".contains(*c) { dentro += 1 } let si = dentro == 0; if ")]".contains(*c) { dentro -= 1 } si }).collect::<String>());
-    let (mut r, mut mio, mut h) = (vec![], false, Hecho::default());
+    let busca = llave(&sin_parentesis(titulo));
+    let (mut r, mut mio, mut h, mut version) = (vec![], false, Hecho::default(), String::new());
     let es_codigo = |l: &str| l.len() == 17 && l.as_bytes()[8] == b' ' && l.bytes().enumerate().all(|(i, c)| i == 8 || c.is_ascii_hexdigit());
     for l in t.lines().map(str::trim) {
         if l.starts_with('"') {
-            if mio { break }
-            mio = !busca.is_empty() && llave(l) == busca;
+            let h = std::mem::take(&mut h);
+            if mio && !h.codigo.is_empty() { sumar(&mut r, Consola::Ps2, h) }
+            mio = !busca.is_empty() && llave(&sin_parentesis(l)) == busca;
+            // «(Version 1.0)»: los códigos cambian de una versión a otra, así que se dice cuál es.
+            version = l.split_once('(').and_then(|x| x.1.split_once(')')).map(|x| x.0.replace("Version", "Versión")).unwrap_or_default();
         } else if mio && es_codigo(l) { h.codigo += l; h.codigo.push('\n') }
         else if mio && !l.is_empty() {
-            let h = std::mem::replace(&mut h, Hecho { nombre: l.to_string(), ..Default::default() });
+            let h = std::mem::replace(&mut h, Hecho { nombre: l.to_string(), grupo: version.clone(), ..Default::default() });
             if !h.codigo.is_empty() { sumar(&mut r, Consola::Ps2, h) }
         }
     }
@@ -127,6 +134,8 @@ mod pruebas {
         assert_eq!((l.len(), l[1].fps, l[1].nota.as_str()), (2, true, "Rápido"));
         let l = cheat_device("\"FIFA 1\"\nA\n20000000 00000001\n\"FIFA Soccer 2005\"\nEnable Code (Must Be On)\n9034539C 0C04EC72\nPoints\n20100000 0000270F\n\"Z\"\nB\n20000000 00000002", "FIFA: Soccer 2005 (USA) [v1.0]");
         assert_eq!((l.len(), l[0].nombre.as_str()), (1, "Points"));
+        let l = cheat_device("\"Jak (Version 1.0)\"\nA\n20100000 00000001\n\"Jak (Version 2.0)\"\nA\n20100000 00000002\n\"Z\"\nB\n20000000 00000002", "Jak (USA)");
+        assert_eq!((l.len(), l[1].grupo.as_str(), l[1].codigo.as_str()), (2, "Versión 2.0", "20100000 00000002\n"));
         assert!(!archivos_ps1("SLUS-00594").is_empty() && archivos_ps1("").is_empty());
     }
     /// Con las listas reales, si están: REX_LISTAS=/tmp/db cargo test listas_reales -- --nocapture
