@@ -281,6 +281,8 @@ pub fn esperar_hora() {
     }
 }
 
+/// La máquina de Play! (CPS2VM), para poder hablarle desde REX.
+pub static MAQUINA: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 /// Desde cuándo está Play! haciendo el cuadro (ns, 0 = no está).
 static DENTRO: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 /// Cuántas veces hubo que pedirle que repitiera la imagen.
@@ -299,7 +301,7 @@ fn vigilar_ps2(lib: &Library) {
         std::thread::sleep(std::time::Duration::from_millis(10));
         let d = DENTRO.load(Relaxed);
         if d == 0 || ns() - d < 40_000_000 || DENTRO.compare_exchange(d, ns(), Relaxed, Relaxed).is_err() { continue }
-        unsafe { let v = crate::enganche::MAQUINA.load(Relaxed) as *mut c_void; if !v.is_null() { let g = gs(v); if !g.is_null() { FORZADOS.fetch_add(1, Relaxed); flip(g, 2) } } }
+        unsafe { let v = MAQUINA.load(Relaxed) as *mut c_void; if !v.is_null() { let g = gs(v); if !g.is_null() { FORZADOS.fetch_add(1, Relaxed); flip(g, 2) } } }
     });
     *VIGIA.lock().unwrap_or_else(|e| e.into_inner()) = Some(h);
 }
@@ -308,7 +310,7 @@ static VIGIA: Mutex<Option<std::thread::JoinHandle<()>>> = Mutex::new(None);
 fn no_vigilar() {
     VIGILA.fetch_add(1, Relaxed);
     if let Some(h) = VIGIA.lock().unwrap_or_else(|e| e.into_inner()).take() { let _ = h.join(); }
-    crate::enganche::MAQUINA.store(0, Relaxed);
+    MAQUINA.store(0, Relaxed);
 }
 
 impl Partida {
