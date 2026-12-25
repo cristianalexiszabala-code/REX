@@ -70,6 +70,11 @@ object RexPlay {
             "leer" -> leer(ctx, o.getString("para"), o.getString("ruta"))
             "escribir" -> escribir(ctx, o.getString("para"), o.getString("ruta"), o.getString("texto"))
             "borrar" -> buscar(ctx, o.getString("para"), o.getString("ruta"))?.let { DocumentsContract.deleteDocument(ctx.contentResolver, it) }
+            "listar" -> listar(ctx, o.getString("para"), o.getString("ruta"))
+            "fd_en" -> ctx.contentResolver.openFileDescriptor(
+                buscar(ctx, o.getString("para"), o.getString("ruta")) ?: throw IllegalStateException("Ese archivo ya no está"),
+                o.getString("modo"),
+            )!!.detachFd()
             "telefono" -> telefono(ctx)
             "cerrar" -> cerrar(ctx)
             else -> throw IllegalArgumentException("Orden desconocida")
@@ -99,13 +104,13 @@ object RexPlay {
         return r
     }
 
-    private class Doc(val id: String, val nombre: String, val carpeta: Boolean, val bytes: Long)
+    private class Doc(val id: String, val nombre: String, val carpeta: Boolean, val bytes: Long, val fecha: Long)
 
     private fun hijos(ctx: Context, arbol: Uri, id: String): List<Doc> {
         val r = ArrayList<Doc>()
         val u = DocumentsContract.buildChildDocumentsUriUsingTree(arbol, id)
-        ctx.contentResolver.query(u, arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE), null, null, null)?.use { c ->
-            while (c.moveToNext()) r.add(Doc(c.getString(0), c.getString(1) ?: "", c.getString(2) == Document.MIME_TYPE_DIR, c.getLong(3)))
+        ctx.contentResolver.query(u, arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED), null, null, null)?.use { c ->
+            while (c.moveToNext()) r.add(Doc(c.getString(0), c.getString(1) ?: "", c.getString(2) == Document.MIME_TYPE_DIR, c.getLong(3), c.getLong(4)))
         }
         return r
     }
@@ -155,6 +160,15 @@ object RexPlay {
         var id = DocumentsContract.getTreeDocumentId(arbol)
         for (p in ruta.split('/')) id = hijos(ctx, arbol, id).firstOrNull { it.nombre.equals(p, true) }?.id ?: return null
         return DocumentsContract.buildDocumentUriUsingTree(arbol, id)
+    }
+
+    /** Lo que hay en `ruta` («» = la carpeta elegida); null si no existe. */
+    private fun listar(ctx: Context, para: String, ruta: String): JSONArray? {
+        val arbol = carpeta(ctx, para) ?: throw IllegalStateException("Falta elegir la carpeta del emulador")
+        val doc = if (ruta.isEmpty()) DocumentsContract.getTreeDocumentId(arbol) else DocumentsContract.getDocumentId(buscar(ctx, para, ruta) ?: return null)
+        val r = JSONArray()
+        for (d in hijos(ctx, arbol, doc)) r.put(JSONObject().put("nombre", d.nombre).put("carpeta", d.carpeta).put("bytes", d.bytes).put("fecha", d.fecha / 1000))
+        return r
     }
 
     private fun leer(ctx: Context, para: String, ruta: String): String? {

@@ -3159,6 +3159,7 @@ name = "rex-ps1"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "encoding_rs",
  "libloading 0.8.9",
  "serde",
  "serde_json",

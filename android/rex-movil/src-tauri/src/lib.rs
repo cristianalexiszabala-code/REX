@@ -20,6 +20,7 @@ mod red;
 pub mod partidas_web;
 pub mod play;
 pub mod play_disco;
+mod play_guardadas;
 pub mod alicesoft;
 pub mod kirikiri;
 #[path = "../../../../src-tauri/src/plugins_js.rs"]
@@ -102,6 +103,12 @@ pub fn run() {
             play::play_deshacer,
             play::play_telefono,
             play::play_cerrar_rex,
+            play_guardadas::guardadas_lista,
+            play_guardadas::guardadas_buscar,
+            play_guardadas::guardadas_ficha,
+            play_guardadas::guardadas_cambiar,
+            play_guardadas::guardadas_copias,
+            play_guardadas::guardadas_volver,
             enlace::juego_traer,
             enlace::juego_llevar,
             enlace::juego_enlazar,
