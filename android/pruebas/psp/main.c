@@ -8,6 +8,8 @@ volatile int vida = 500;
 volatile unsigned char jugador[4] = {78, 82, 65, 90};
 int main(void) {
     pspDebugScreenInit();
+    pspDebugScreenSetBackColor(0xFF604020);
+    pspDebugScreenClear();
     for (int n = 0;; n++) {
         if (n % 30 == 0) vida--;
         pspDebugScreenSetXY(0, 2);

@@ -8,6 +8,8 @@ volatile unsigned char jugador[4] = {78, 82, 65, 90};
 int main(void) {
     sceSifInitRpc(0);
     init_scr();
+    scr_setbgcolor(0x604020);
+    scr_clear();
     for (int n = 0;; n++) {
         if (n % 30 == 0) vida--;
         scr_setXY(2, 4);
