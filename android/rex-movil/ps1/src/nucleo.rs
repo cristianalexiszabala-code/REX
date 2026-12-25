@@ -90,6 +90,10 @@ pub fn apuntar(t: &str) {
 /// los textos, que en 64 bits llegan en registros; los decimales salen mal, pero no molestan.
 unsafe extern "C" fn cuenta(nivel: c_uint, f: *const c_char, a: usize, b: usize, c: usize, d: usize) {
     if nivel < 2 || f.is_null() { return }
+    // Más de cuatro datos llegan por otro lado: leerlos aquí sería leer basura.
+    let dice = unsafe { CStr::from_ptr(f) }.to_bytes();
+    let datos = dice.iter().filter(|x| **x == b'%').count() as isize - 2 * dice.windows(2).filter(|x| x == b"%%").count() as isize;
+    if datos > 4 || dice.contains(&b'*') { return apuntar(&String::from_utf8_lossy(dice)) }
     let mut t = [0u8; 512];
     unsafe { libc::snprintf(t.as_mut_ptr() as _, t.len(), f, a, b, c, d); }
     let t = String::from_utf8_lossy(CStr::from_bytes_until_nul(&t).map_or(b"", |x| x.to_bytes())).trim().to_string();
