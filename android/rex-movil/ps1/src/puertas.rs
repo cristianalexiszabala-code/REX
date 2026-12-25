@@ -202,13 +202,15 @@ impl Psp {
     }
 }
 
-fn abrir_ws(puerto: u16) -> std::io::Result<TcpStream> {
+fn abrir_ws(puerto: u16) -> std::io::Result<TcpStream> { saludar(puerto, ESPERA) }
+fn saludar(puerto: u16, espera: Duration) -> std::io::Result<TcpStream> {
     let mut s = conectar(puerto)?;
+    s.set_read_timeout(Some(espera))?;
     write!(s, "GET /debugger HTTP/1.1\r\nHost: 127.0.0.1:{puerto}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: UkVYIGVuIGVsIGNlbA==\r\nSec-WebSocket-Protocol: debugger.ppsspp.org\r\n\r\n")?;
     let mut c = vec![];
     let mut x = [0];
     while !c.ends_with(b"\r\n\r\n") && c.len() < 4096 { s.read_exact(&mut x)?; c.push(x[0]) }
-    if c.starts_with(b"HTTP/1.1 101") { Ok(s) } else { Err(std::io::ErrorKind::InvalidData.into()) }
+    if c.starts_with(b"HTTP/1.1 101") { s.set_read_timeout(Some(ESPERA))?; Ok(s) } else { Err(std::io::ErrorKind::InvalidData.into()) }
 }
 /// Marco de cliente: siempre lleva máscara (con ceros vale igual; aquí no hay intermediarios).
 fn marco(m: &mut Vec<u8>, tipo: u8, b: &[u8]) {
@@ -243,9 +245,17 @@ impl Puerta for Psp {
 
 /// PPSSPP elige solo el puerto si nadie se lo fijó: se busca entre los abiertos de este aparato.
 pub fn buscar_psp(sabido: u16) -> Option<u16> {
-    let es = |p: u16| abrir_ws(p).is_ok();
-    if sabido != 0 && es(sabido) { return Some(sabido) }
-    (1024..=65535u16).filter(|p| TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, *p)), Duration::from_millis(50)).is_ok()).find(|p| es(*p))
+    if sabido != 0 && abrir_ws(sabido).is_ok() { return Some(sabido) }
+    // En varias partes a la vez: de uno en uno tarda, y un puerto de otra app que no contesta frena a los demás.
+    const PARTES: u32 = 16;
+    std::thread::scope(|t| {
+        let partes: Vec<_> = (0..PARTES).map(|k| t.spawn(move || {
+            (1024 + k..65536).step_by(PARTES as usize).map(|p| p as u16)
+                .filter(|p| TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, *p)), Duration::from_millis(50)).is_ok())
+                .find(|p| saludar(*p, Duration::from_millis(1500)).is_ok())
+        })).collect();
+        partes.into_iter().filter_map(|h| h.join().ok().flatten()).next()
+    })
 }
 
 #[cfg(test)]
@@ -253,6 +263,8 @@ mod pruebas {
     use super::*;
     use crate::vivo::Juego;
     use std::net::TcpListener;
+    /// El buscador toca todos los puertos, también los de las otras pruebas: van de una en una.
+    static TURNO: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     /// Emulador de mentira: 32 MB de memoria y las órdenes de PINE tal como están escritas en su documento.
     fn pine_falso(ps3: bool) -> u16 {
@@ -323,6 +335,7 @@ mod pruebas {
     }
     #[test]
     fn ps2_por_pine() {
+        let _t = TURNO.lock().unwrap_or_else(|e| e.into_inner());
         let p = pine_falso(false);
         jugar(Consola::Ps2, p, 0x50_0010);
         let mut e = entrar(Consola::Ps2, p).unwrap();
@@ -331,9 +344,26 @@ mod pruebas {
     }
     #[test]
     fn ps3_por_pine() {
+        let _t = TURNO.lock().unwrap_or_else(|e| e.into_inner());
         let p = pine_falso(true);
         jugar(Consola::Ps3, p, 0x50_0010);
         assert_eq!(entrar(Consola::Ps3, p).unwrap().puerta.ajuste("Video", "Resolution Scale", Some("75")), Ok("75".into()));
+    }
+    /// Encuentra a PPSSPP aunque otra app tenga puertos que aceptan y no contestan.
+    #[test]
+    fn busca_a_ppsspp() {
+        let _t = TURNO.lock().unwrap_or_else(|e| e.into_inner());
+        let mudos: Vec<_> = (0..4).map(|_| TcpListener::bind(("127.0.0.1", 0)).unwrap()).collect();
+        let l = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let p = l.local_addr().unwrap().port();
+        std::thread::spawn(move || for s in l.incoming().flatten() {
+            let mut s = s; let mut b = [0; 512];
+            if s.read(&mut b).unwrap_or(0) > 0 { let _ = s.write_all(b"HTTP/1.1 101 Switching Protocols\r\n\r\n"); }
+        });
+        let t = std::time::Instant::now();
+        assert_eq!(buscar_psp(0), Some(p));
+        assert!(t.elapsed() < Duration::from_secs(12), "{:?}", t.elapsed());
+        drop(mudos);
     }
     #[test]
     fn sin_juego() { assert!(entrar(Consola::Ps2, 1).is_err() && entrar(Consola::Psp, 1).is_err()) }
