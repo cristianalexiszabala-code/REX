@@ -79,6 +79,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         const val PRUEBA = 6
         const val L2 = 1 shl 12; const val R2 = 1 shl 13; const val L3 = 1 shl 14; const val R3 = 1 shl 15
         private const val AUTO = 0       // partida rápida que se guarda sola al salir
+        private const val APARTE = 5     // la de antes de «Empezar desde el inicio»
         private const val SACAR = 1; private const val METER = 2
     }
 
@@ -140,8 +141,18 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         rehacerTeclas()
         if (pref.getBoolean("contador", false)) ponerContador(true)
         esconderBarras()
+        abriendo = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            mas(letra(pedido.optString("titulo"), 20f, fuerte = true).apply { gravity = Gravity.CENTER }); mas(letra("Abriendo…", 15f, GRIS).apply { gravity = Gravity.CENTER })
+        }.also { v ->
+            raiz.addView(v, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+            ui.postDelayed({ if (v.parent != null && !isFinishing) { v.mas(letra("Está tardando. Puedes esperar un poco más o volver.", 14f, GRIS).apply { gravity = Gravity.CENTER }); v.mas(boton("Volver a REX") { finish() }) } }, 20_000)
+        }
         arrancar()
     }
+    /** El nombre del juego hasta que sale su primera imagen. */
+    @Volatile private var abriendo: View? = null
+    private fun yaAbrio() { abriendo?.let { raiz.removeView(it) }; abriendo = null }
 
     @Suppress("DEPRECATION")
     private fun esconderBarras() {
@@ -167,7 +178,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     }
 
     override fun surfaceCreated(h: SurfaceHolder) {}
-    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, a: Int) { if (!enPantalla) { Ps1Nativo.superficie(h.surface); enPantalla = true } }
+    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, a: Int) { if (!enPantalla) { Ps1Nativo.superficie(h.surface); enPantalla = true; repintar = 3 } }
     // superficie(null) espera a que termine el cuadro que se esté pintando.
     override fun surfaceDestroyed(h: SurfaceHolder) { enPantalla = false; Ps1Nativo.superficie(null) }
 
@@ -188,7 +199,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             }
         } catch (e: Exception) {
             fds.forEach { android.os.ParcelFileDescriptor.adoptFd(it).close() }
-            return "REX no pudo leer el juego. Vuelve a elegir tu carpeta de juegos."
+            return "REX ya no encuentra este juego. ¿Lo moviste o lo borraste? Ábrelo otra vez con «Abrir un juego» o vuelve a elegir tu carpeta."
         }
         return Ps1Nativo.abrir(pedido.toString(), nombres.toTypedArray(), fds.toIntArray())
     }
@@ -212,11 +223,14 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         var pista2 = if (Build.VERSION.SDK_INT >= 31) try {
             getSystemService(PerformanceHintManager::class.java)?.createHintSession(intArrayOf(Process.myTid()), cuadroNs)
         } catch (e: Exception) { null } else null
-        pista.play()
+        pista.play(); runOnUiThread { pedirSonido() }
+        val cadaCuanto = fps * if (consola == "ps1") 180 else 300; var autoEn = 0
         var desde = System.nanoTime(); var nDesde = 0; var muestras = 0; var lentos = 0; var peor = 0
         var escritos = 0L; var n = 0; var siguiente = System.nanoTime(); var guardadoEn = 0
         while (vivo) {
             while (true) { val t = cola.poll() ?: break; t() }
+            // De vuelta de otra app la pantalla está en negro: unos cuadros para que se vea dónde iba.
+            if (pausa && repintar > 0 && enPantalla && !preguntando) { repintar--; Ps1Nativo.cuadro(0, 0, 0, 0, 0, 50); continue }
             if (pausa) { if (pista.playState == AudioTrack.PLAYSTATE_PLAYING) pista.pause(); Thread.sleep(15); siguiente = System.nanoTime(); desde = siguiente; nDesde = n; muestras = 0; lentos = 0; continue }
             if (pista.playState != AudioTrack.PLAYSTATE_PLAYING) pista.play()
             val en = escritos - (pista.playbackHeadPosition.toLong() and 0xFFFFFFFFL)
@@ -237,10 +251,14 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 val v = (muestras * 1e9 / (t0 - desde) / hz * 100).roundToInt(); muestras = 0; velocidad = min(v, 100)
                 if (n > fps * 20 && v in 5..94) { peor = if (lentos == 0) v else min(peor, v); if (++lentos == 6) { lentos = -10; val x = peor; runOnUiThread { aliviar(x) } } } else if (lentos > 0) lentos = 0 else if (lentos < 0) lentos++
                 val p = JSONObject(Ps1Nativo.orden("pintados", "{}")).optLong("n")
-                vistos = ((p - pintados) * 1e9 / (t0 - desde)).roundToInt(); pintados = p; desde = t0; nDesde = n }
+                vistos = ((p - pintados) * 1e9 / (t0 - desde)).roundToInt(); pintados = p; desde = t0; nDesde = n
+                if (p > 0 && abriendo != null) runOnUiThread { yaAbrio() } }
             // PSP y PS2 trabajan en varios hilos propios: ya en marcha, se les da prioridad de juego a los que más trabajan.
-            if (n == 600) runOnUiThread { if (!isFinishing) trucos.adelantar() }
+            if (n == 600) runOnUiThread { if (!isFinishing) trucos.adelantar { mostrarRayo() } }
             if (n == 180 || n == 1800) pista2 = apurar(pista2, cuadroNs)
+            jugados = n
+            // Por si el juego o el celular se apagan: cada pocos minutos, sin frenar. En PS2 se notaría: ahí, al abrir el menú.
+            if (consola != "ps2" && !rapido && n - autoEn >= cadaCuanto) { autoEn = n; guardarTodo(true) }
             if (++n - guardadoEn >= fps * 3) {
                 guardadoEn = n
                 val r = JSONObject(Ps1Nativo.orden("tarjeta", "{}"))
@@ -299,7 +317,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             val otro = orden("cargar", JSONObject().put("n", PRUEBA)); if (error.isEmpty()) error = otro
             Ps1Nativo.orden("borrar_rapida", JSONObject().put("n", PRUEBA).toString())
             runOnUiThread {
-                raiz.removeView(t); pausa = menu != null || !aLaVista
+                raiz.removeView(t); pausa = parado()
                 // A medias (la persona salió) o sin poder probar: todo queda como estaba.
                 if (mejor.isEmpty()) { if (error.isNotEmpty()) avisar(error); guardarAjustes(); return@runOnUiThread }
                 if (error.isNotEmpty()) { avisar(error); guardarAjustes(); return@runOnUiThread }
@@ -361,18 +379,68 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         if (Build.VERSION.SDK_INT < 31) return antes
         return try { getSystemService(PerformanceHintManager::class.java)?.createHintSession(intArrayOf(yo) + otros, cuadroNs)?.also { antes?.close() } ?: antes } catch (_: Exception) { antes }
     }
-    private fun guardarTodo() { Ps1Nativo.orden("tarjeta", "{}"); Ps1Nativo.orden("guardar", """{"n":$AUTO}""") }
+    /* El «Seguir donde quedaste» no se pisa mientras se pregunta, ni en el primer minuto de haber empezado de cero;
+       después, el de antes pasa a su propio lugar. */
+    @Volatile private var preguntando = false
+    @Volatile private var deCero = false
+    @Volatile private var jugados = 0
+    @Volatile private var repintar = 0
+    private fun guardarTodo(aparte: Boolean = false) {
+        Ps1Nativo.orden("tarjeta", "{}")
+        if (preguntando || deCero && jugados < 3600) return
+        if (deCero) { Ps1Nativo.orden("apartar", """{"n":$AUTO,"a":$APARTE}"""); deCero = false }
+        val error = JSONObject(Ps1Nativo.orden(if (aparte) "guardar_aparte" else "guardar", """{"n":$AUTO}""")).optString("error")
+        if (error.startsWith("No hay espacio")) avisar(error)
+    }
+    /** El juego no debe correr: hay algo encima, o REX no se ve. */
+    private fun parado() = menu != null || barra != null || espera != null || preguntando || !aLaVista
+
+    /** «Toca para seguir»: al volver de una llamada o de otra app, el juego no arranca sin la persona. */
+    private var espera: View? = null
+    private fun esperar() {
+        if (espera != null || menu != null || barra != null || preguntando || isFinishing) return
+        soltar()
+        espera = FrameLayout(this).apply {
+            setBackgroundColor(0x66000000); setOnClickListener { seguir() }
+            addView(letra("▶ Toca para seguir", 20f, fuerte = true).apply { background = caja(FONDO, 16); setPadding(dp(24), dp(14), dp(24), dp(14)) }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        }.also { raiz.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+        pausa = true
+    }
+    private fun seguir() { espera?.let { raiz.removeView(it) }; espera = null; esconderBarras(); pausa = parado() }
+    private val oido = android.media.AudioManager.OnAudioFocusChangeListener { que ->
+        if ((que == android.media.AudioManager.AUDIOFOCUS_LOSS || que == android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) && abierto) esperar()
+    }
+    /** Una llamada o una alarma paran el juego. Si la persona ya tenía su música puesta, no se le quita. */
+    @Suppress("DEPRECATION")
+    private fun pedirSonido() {
+        val am = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        if (!am.isMusicActive) am.requestAudioFocus(oido, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN)
+    }
+    private fun mostrarRayo() {
+        if (pref.getBoolean("vio_rayo", false) || menu != null || isFinishing) return
+        pref.edit().putBoolean("vio_rayo", true).apply()
+        decir("Este juego tiene trucos listos. Están en el rayo ⚡", "Verlos") { abrirMenu("trucos") }
+    }
+    private var avisoMemoria = false
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(nivel: Int) {
+        super.onTrimMemory(nivel)
+        if (nivel != android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL || avisoMemoria || !abierto || parado()) return
+        avisoMemoria = true
+        decir("Al celular le queda muy poca memoria.", "Guardar ahora") { cola.add { guardarTodo(); avisar("✓ Guardado") } }
+    }
 
     private fun fallo(t: String) {
         if (isFinishing) return
+        yaAbrio()
         AlertDialog.Builder(this).setTitle("No se pudo abrir").setMessage(t).setCancelable(false).setPositiveButton("Volver a REX") { _, _ -> finish() }.show()
     }
     private fun ofrecerSeguir() = orden("rapidas") { r ->
         if (JSONArray(r).optBoolean(AUTO)) {
-            pausa = true
-            AlertDialog.Builder(this).setTitle(pedido.optString("titulo")).setMessage("¿Seguir justo donde quedaste?")
-                .setPositiveButton("▶ Seguir") { _, _ -> orden("cargar", JSONObject().put("n", AUTO)) }
-                .setNegativeButton("Empezar desde el inicio", null).setOnDismissListener { pausa = menu != null; esconderBarras() }.show()
+            preguntando = true; pausa = true
+            AlertDialog.Builder(this).setCancelable(false).setTitle(pedido.optString("titulo")).setMessage("¿Seguir justo donde quedaste?")
+                .setPositiveButton("▶ Seguir") { _, _ -> deCero = true; orden("cargar", JSONObject().put("n", AUTO)) { deCero = false } }
+                .setNegativeButton("Empezar desde el inicio") { _, _ -> deCero = true }.setOnDismissListener { preguntando = false; pausa = parado(); esconderBarras() }.show()
         }
     }
 
@@ -384,15 +452,16 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         pausa = true
         soltar()
     }
-    override fun onResume() { super.onResume(); aLaVista = true; pausa = menu != null || barra != null }
+    override fun onResume() { super.onResume(); aLaVista = true; if (jugados > 0 && abierto) esperar(); pausa = parado() }
     override fun onDestroy() {
         vivo = false
         contador?.parar()
+        @Suppress("DEPRECATION") (getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).abandonAudioFocus(oido)
         try { hilo?.join(4000) } catch (_: InterruptedException) {}
         super.onDestroy()
     }
     @Deprecated("Android lo cambió por otro, pero este sirve en todas las versiones")
-    override fun onBackPressed() { if (barra != null) dejarDeMover() else if (menu != null) cerrarMenu() else abrirMenu() }
+    override fun onBackPressed() { if (espera != null) seguir() else if (barra != null) dejarDeMover() else if (menu != null) cerrarMenu() else abrirMenu() }
 
     /* ---------------- botones ---------------- */
     private fun soltar() { tacto = 0; fisico = 0; cruzMando = 0; repite = 0; palos.fill(0); fisico2 = 0; cruz2 = 0; palos2.fill(0); if (abierto) mandarDos(); mando.invalidate() }
@@ -432,6 +501,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             }
             esperando = 0; ver("mando"); return true
         }
+        if (espera != null && e.keyCode != KeyEvent.KEYCODE_BACK && (KeyEvent.isGamepadButton(e.keyCode) || teclas[e.keyCode] != null)) { if (e.action == KeyEvent.ACTION_UP) seguir(); return true }
         val b = teclas[e.keyCode]
         if (menu != null || b == null) {
             if (menu == null && e.keyCode == KeyEvent.KEYCODE_BUTTON_MODE) { if (e.action == KeyEvent.ACTION_UP) abrirMenu(); return true }
@@ -491,11 +561,13 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         if (si) contador = Contador(this) { if (velocidad > 0) "Velocidad $velocidad %  ·  $vistos" else vistos.toString() }.also { raiz.addView(it, 1, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START)) }
     }
 
+    private var guardadoMenu = 0
     fun abrirMenu(cual: String? = null) {
-        if (barra != null || menu != null || !abierto) return
+        if (barra != null || menu != null || espera != null || !abierto) return
         cual?.let { hoja = it }
         letrero?.let { raiz.removeView(it) }; letrero = null
         pausa = true; soltar(); tomarFoto()
+        if (consola == "ps2" && jugados - guardadoMenu > 7200) { guardadoMenu = jugados; cola.add { guardarTodo(true) } }
         val fondo = FrameLayout(this).apply { setBackgroundColor(0x99000000.toInt()); setOnClickListener { cerrarMenu() } }
         val panel = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; background = caja(FONDO, 18); isClickable = true }
         val lado = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(12), dp(4), dp(12)) }
@@ -510,7 +582,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         menu = fondo
         ver(hoja)
     }
-    override fun cerrarMenu() { menu?.let { raiz.removeView(it) }; menu = null; pausa = false; esconderBarras(); recordar() }
+    override fun cerrarMenu() { menu?.let { raiz.removeView(it) }; menu = null; pausa = parado(); esconderBarras(); recordar() }
     /** A media búsqueda, un letrero encima del juego lleva directo al paso siguiente. */
     private var letrero: View? = null
     private fun recordar() {
@@ -561,6 +633,8 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 mas(boton("▶ Volver aquí", si) { orden("cargar", JSONObject().put("n", n)) { cerrarMenu() } }.apply { isEnabled = si; alpha = if (si) 1f else .4f })
             } }.toTypedArray()))
         }
+        val viejo = cuerpo.mas(LinearLayout(this)) as LinearLayout
+        orden("rapidas") { r -> if (JSONArray(r).optBoolean(APARTE)) viejo.mas(boton("↩ Volver a donde ibas antes de empezar de nuevo") { orden("cargar", JSONObject().put("n", APARTE)) { cerrarMenu() } }) }
         if (consola == "ps1") cuerpo.mas(tarjeta {
             mas(letra("Tarjeta de memoria", 15f, fuerte = true))
             mas(letra("Sirve para llevar tu partida a otro emulador o traerla.", 13f, GRIS))

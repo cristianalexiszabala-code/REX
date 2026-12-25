@@ -24,6 +24,8 @@ fn main() {
     })));
     let mut j = Partida::abrir(p, lista).expect("abrir");
     println!("av {:?} discos {:?}", j.av(), j.discos());
+    // ENTRAR=1: «Seguir donde quedaste» nada más abrir, con lo que dejó la corrida anterior.
+    if std::env::var("ENTRAR").is_ok() { let t = std::time::Instant::now(); println!("entrar {:?} en {:?}", j.cargar_rapida(1), t.elapsed()) }
     // PPSSPP abre el juego en otro hilo: sin esta espera los cuadros se gastan antes de que arranque.
     for _ in 0..1500 { if j.arranco() { break } j.cuadro(0, [0; 4], 50); std::thread::sleep(std::time::Duration::from_millis(10)); }
     let (t, mut s, n) = (std::time::Instant::now(), 0, a[3].parse::<u32>().unwrap());
@@ -35,6 +37,8 @@ fn main() {
     let z = j.ram().unwrap().zonas().unwrap()[0];
     let d = z.0 + z.1 / 2;
     let antes = j.ram().unwrap().leer(d, 1).unwrap()[0];
+    if std::env::var("ENTRAR").is_ok() { println!("lo de antes {}", if j.ram().unwrap().leer(d + 8, 1).unwrap()[0] == 0x5A { "sigue ahí" } else { "SE PERDIÓ" }) }
+    j.ram().unwrap().escribir(&[(d + 8, vec![0x5A])]).unwrap();
     if let Err(e) = j.guardar_rapida(1) { println!("rápida: {e}") }
     j.ram().unwrap().escribir(&[(d, vec![antes.wrapping_add(1)])]).unwrap();
     let _ = j.cargar_rapida(1);
