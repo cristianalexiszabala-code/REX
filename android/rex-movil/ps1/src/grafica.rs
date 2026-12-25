@@ -238,7 +238,9 @@ impl Grafica {
             if v == 0 { return Ok(()) }
             self.nativa = v;
             self.geo = (0, 0);
-            let s = egl!("eglCreateWindowSurface" (P, P, P, *const c_int) -> P; self.dpy, self.cfg, v as P, std::ptr::null());
+            // En las pruebas de Linux la «ventana» es otra imagen sin pantalla.
+            let s = if CELULAR { egl!("eglCreateWindowSurface" (P, P, P, *const c_int) -> P; self.dpy, self.cfg, v as P, std::ptr::null()) }
+                else { egl!("eglCreatePbufferSurface" (P, P, *const c_int) -> P; self.dpy, self.cfg, [0x3057, 960, 0x3056, 544, 0x3038].as_ptr()) };
             if s.is_null() { crate::nucleo::apuntar("la gráfica no aceptó la ventana"); return self.soltar_ventana() }
             self.ventana = s;
             self.actual(s)?;

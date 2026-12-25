@@ -705,7 +705,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     private fun ponerContador(si: Boolean) {
         pref.edit().putBoolean("contador", si).apply()
         contador?.let { it.parar(); raiz.removeView(it) }; contador = null
-        if (si) contador = Contador(this) { (if (velocidad > 0) "Velocidad $velocidad %  ·  " else "") + (if (relojHoy.isEmpty()) "" else "PSP $relojHoy  ·  ") + (if (saltando) "saltando  ·  " else "") + (if (inventados > 5) "$vistos + $inventados" else "$vistos") }.also { raiz.addView(it, 1, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START)) }
+        if (si) contador = Contador(this) { (if (velocidad > 0 && (velocidad < 95 || Contador.completo(this))) "Velocidad $velocidad %  ·  " else "") + (if (relojHoy.isEmpty() || !Contador.completo(this)) "" else "PSP $relojHoy  ·  ") + (if (saltando) "saltando  ·  " else "") + (if (inventados > 5) "$vistos + $inventados" else "$vistos") }.also { raiz.addView(it, 1, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START)) }
     }
 
     private var guardadoMenu = 0

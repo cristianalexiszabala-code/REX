@@ -28,9 +28,13 @@ fn main() {
     if std::env::var("ENTRAR").is_ok() { let t = std::time::Instant::now(); println!("entrar {:?} en {:?}", j.cargar_rapida(1), t.elapsed()) }
     // PPSSPP abre el juego en otro hilo: sin esta espera los cuadros se gastan antes de que arranque.
     for _ in 0..1500 { if j.arranco() { break } j.cuadro(0, [0; 4], 50); std::thread::sleep(std::time::Duration::from_millis(10)); }
+    // MEDIAS=120: con «ventana» e imágenes intermedias para una pantalla de esos Hz.
+    let medias = std::env::var("MEDIAS").ok().and_then(|x| x.parse::<u32>().ok());
+    if let Some(hz) = medias { rex_ps1::grafica::poner_hz(hz); rex_ps1::grafica::poner_ventana(1) }
     let (t, mut s, n) = (std::time::Instant::now(), 0, a[3].parse::<u32>().unwrap());
-    for i in 0..n { s += j.cuadro(0, [0; 4], if i % 2 == 0 { 10 } else { 90 }).len() / 2 }
+    for i in 0..n { if medias.is_some() { rex_ps1::nucleo::poner_hora(1_000_000_000 + i as i64 * 16_683_333); } s += j.cuadro(0, [0; 4], if i % 2 == 0 { 10 } else { 90 }).len() / 2 }
     println!("{n} cuadros en {:?}, {s} muestras de sonido, dibujados {}", t.elapsed(), ultimo.lock().unwrap().3);
+    if medias.is_some() { println!("imágenes intermedias: {} de {}", rex_ps1::grafica::INVENTADAS.load(std::sync::atomic::Ordering::SeqCst), j.pintados()) }
     if let Some(x) = j.aviso() { println!("aviso: {x}") }
     // CUENTA=dirección: vueltas que da un programa de prueba, para medir cuánto procesador rinde el emulador.
     if let Some(d) = std::env::var("CUENTA").ok().and_then(|x| u32::from_str_radix(&x, 16).ok()) {

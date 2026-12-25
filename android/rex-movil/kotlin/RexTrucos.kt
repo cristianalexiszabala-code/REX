@@ -109,13 +109,19 @@ internal fun Double.uno() = String.format(java.util.Locale("es"), "%.1f", this)
 /** El contador pequeño encima del juego. `fps` se llama fuera del hilo de la pantalla. */
 @SuppressLint("ViewConstructor")
 class Contador(ctx: Context, private val fps: () -> String?) : TextView(ctx) {
+    companion object {
+        private fun pref(c: Context) = c.getSharedPreferences("contador", Context.MODE_PRIVATE)
+        /** De fábrica va corto, para no tapar el juego. */
+        fun completo(c: Context) = pref(c).getBoolean("completo", false)
+        fun completo(c: Context, si: Boolean) = pref(c).edit().putBoolean("completo", si).apply()
+    }
     private val cel = Celular(ctx)
     private val hilo = Executors.newSingleThreadScheduledExecutor()
     init {
-        textSize = 12f; setTextColor(LETRA); setPadding(ctx.dp(8), ctx.dp(3), ctx.dp(8), ctx.dp(3)); background = ctx.caja(0x99120A1C.toInt(), 8); isClickable = false
+        textSize = 10f; setTextColor(LETRA); setPadding(ctx.dp(5), ctx.dp(1), ctx.dp(5), ctx.dp(1)); background = ctx.caja(0x99120A1C.toInt(), 8); isClickable = false
         hilo.scheduleWithFixedDelay({ try { val t = linea(); post { text = t } } catch (_: Exception) {} }, 0, 1, java.util.concurrent.TimeUnit.SECONDS)
     }
-    private fun linea() = listOfNotNull(fps()?.let { "$it FPS" }, cel.temperatura()?.let { "🌡 ${it.uno()} °C" }, cel.cpu()?.let { "CPU ${it.first.uno()} GHz" }, cel.gpu()?.let { "GPU $it %" }, "RAM libre ${cel.ram().first.uno()} GB").joinToString("  ·  ")
+    private fun linea() = if (!completo(context)) listOfNotNull(fps()?.let { "$it FPS" }, cel.temperatura()?.let { "${it.roundToInt()}°" }).joinToString(" · ") else listOfNotNull(fps()?.let { "$it FPS" }, cel.temperatura()?.let { "🌡 ${it.uno()} °C" }, cel.cpu()?.let { "CPU ${it.first.uno()} GHz" }, cel.gpu()?.let { "GPU $it %" }, "RAM libre ${cel.ram().first.uno()} GB").joinToString("  ·  ")
     fun parar() { hilo.shutdownNow() }
 }
 
@@ -124,6 +130,7 @@ internal fun Context.verCelular(cuerpo: LinearLayout, fps: String?, contador: Bo
     val c = Celular(this); val nada = "no disponible en este celular"
     cuerpo.mas(letra("Mi celular ahora", 20f, fuerte = true))
     cuerpo.mas(interruptor("Contador pequeño encima del juego", contador) { poner(it) })
+    cuerpo.mas(interruptor("Contador completo: también velocidad, CPU, GPU y RAM", Contador.completo(this)) { Contador.completo(this, it) })
     fun dato(n: String, v: String?, explica: String) = cuerpo.mas(tarjeta {
         mas(LinearLayout(this@verCelular).apply { gravity = Gravity.CENTER_VERTICAL; mas(letra(n, 15f, fuerte = true), 1f); mas(letra(v ?: nada, 15f, if (v == null) GRIS else LETRA)) })
         mas(letra(explica, 13f, GRIS)) })
