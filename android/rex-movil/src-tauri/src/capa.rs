@@ -97,6 +97,33 @@ pub fn pantalla_girar(ventana: tauri::WebviewWindow, modo: String) -> Result<(),
     }
 }
 
+/// Esconder las barras de Android al jugar. requestFullscreen no lo logra: wry no pone la vista completa.
+#[tauri::command]
+pub fn pantalla_completa(ventana: tauri::WebviewWindow, si: bool) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        ventana.with_webview(move |w| w.jni_handle().exec(move |env, act, _| {
+            if esconder_barras(env, act, si).is_err() { let _ = env.exception_clear(); }
+        })).map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (ventana, si);
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "android")]
+fn esconder_barras(env: &mut jni::JNIEnv, act: &jni::objects::JObject, si: bool) -> jni::errors::Result<()> {
+    // IMMERSIVE_STICKY | FULLSCREEN | HIDE_NAVIGATION: solo se tocan esos bits; los demás son de la app.
+    const BITS: i32 = 0x1000 | 0x4 | 0x2;
+    let v = env.call_method(act, "getWindow", "()Landroid/view/Window;", &[])?.l()?;
+    let raiz = env.call_method(&v, "getDecorView", "()Landroid/view/View;", &[])?.l()?;
+    let hay = env.call_method(&raiz, "getSystemUiVisibility", "()I", &[])?.i()?;
+    env.call_method(&raiz, "setSystemUiVisibility", "(I)V", &[jni::objects::JValue::Int(if si { hay | BITS } else { hay & !BITS })])?;
+    Ok(())
+}
+
 /// Los WebView viejos dicen 0 en env(safe-area-inset-*) y las barras de Android tapaban la cabecera y las
 /// pestañas. Se mide cuánto tapan de verdad y se deja en --sis-arriba y --sis-abajo (app.css usa el mayor).
 #[tauri::command]
