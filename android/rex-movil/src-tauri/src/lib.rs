@@ -28,6 +28,7 @@ pub mod kirikiri;
 mod plugins_js;
 mod ps1;
 mod vivo;
+mod rar;
 pub mod renpy;
 pub mod rgss;
 mod traduccion;

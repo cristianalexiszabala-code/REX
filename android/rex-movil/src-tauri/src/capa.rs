@@ -74,7 +74,7 @@ pub fn capa_cerrar() -> Result<(), String> {
 /// screen.orientation.lock, así que se le pide a la Activity. modo: horizontal (gira sola entre
 /// los dos lados), izquierda, derecha, vertical o auto (como esté el teléfono).
 #[tauri::command]
-pub fn pantalla_girar(modo: String) -> Result<(), String> {
+pub fn pantalla_girar(ventana: tauri::WebviewWindow, modo: String) -> Result<(), String> {
     // Valores de ActivityInfo.SCREEN_ORIENTATION_*.
     let v = match modo.as_str() {
         "horizontal" => 6, // SENSOR_LANDSCAPE
@@ -85,13 +85,26 @@ pub fn pantalla_girar(modo: String) -> Result<(), String> {
     };
     #[cfg(target_os = "android")]
     {
-        android::con_env(|env, act| env.call_method(act, "setRequestedOrientation", "(I)V", &[jni::objects::JValue::Int(v)]).map(|_| ()))
+        // Solo la Activity gira; `con_env` da la aplicación.
+        ventana.with_webview(move |w| w.jni_handle().exec(move |env, act, _| {
+            if env.call_method(act, "setRequestedOrientation", "(I)V", &[jni::objects::JValue::Int(v)]).is_err() { let _ = env.exception_clear(); }
+        })).map_err(|e| e.to_string())
     }
     #[cfg(not(target_os = "android"))]
     {
-        let _ = v;
+        let _ = (v, ventana);
         Err("Solo en Android".into())
     }
+}
+
+/// Un error de Android, con su causa en palabras y el texto real al final (para que baste una captura).
+pub(crate) fn en_claro(que: &str) -> String {
+    let hay = |l: &[&str]| l.iter().any(|x| que.contains(x));
+    let dice = if hay(&["SecurityException", "Permission Denial"]) { "Android ya no le da permiso a REX para esto. Si es un juego, ábrelo otra vez con «Abrir un juego»." }
+        else if hay(&["FileNotFound", "ENOENT"]) { "REX ya no encuentra ese archivo. ¿Lo moviste o lo borraste?" }
+        else if hay(&["ActivityNotFound"]) { "Tu celular no tiene una app para abrir esto." }
+        else { "Android no dejó hacerlo. Prueba otra vez; si sigue, manda una captura de este mensaje." };
+    format!("{dice} ({})", que.chars().take(220).collect::<String>())
 }
 
 #[cfg(target_os = "android")]
@@ -108,12 +121,15 @@ pub(crate) mod android {
         let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
         let actividad = unsafe { JObject::from_raw(ctx.context().cast()) };
         let r = f(&mut env, &actividad);
-        // Una excepción de Java sin limpiar cerraría la app.
-        if env.exception_check().unwrap_or(false) {
-            let _ = env.exception_describe();
-            let _ = env.exception_clear();
-        }
-        r.map_err(|e| e.to_string())
+        // Una excepción de Java sin limpiar cerraría la app. Se dice cuál fue: «Java exception was thrown» no ayuda a nadie.
+        let que = env.exception_occurred().ok().filter(|x| !x.is_null());
+        let _ = env.exception_clear();
+        let que = que.and_then(|x| {
+            let t = env.call_method(&x, "toString", "()Ljava/lang/String;", &[]).and_then(|t| t.l()).ok()?;
+            env.get_string(&t.into()).ok().map(String::from)
+        });
+        let _ = env.exception_clear();
+        r.map_err(|e| super::en_claro(&que.unwrap_or_else(|| e.to_string())))
     }
 
     pub fn pedir_permiso() -> Result<(), String> {

@@ -43,7 +43,7 @@
 - **REX tunes itself to your phone** and you pick up where you left off when you return to a game. You can also choose the quality by hand.
 - **Live cheats on PS1, PSP and PS2:** tap the ⚡ bolt inside the game to set health, money or whatever you look for. In PES on PSP and PS2 you can find a player by last name and change their skills.
 - **Safe saves:** REX keeps copies, and you can recover the ones the game deleted.
-- **Open your games as they are:** .iso, .zip or .7z, no need to unpack them first. Also from your downloads, with "Open with REX".
+- **Open your games as they are:** .iso, .zip, .7z or .rar (also split into parts), no need to unpack them first. Password-protected .rar files don't open. Also from your downloads, with "Open with REX".
 - **PSP on PC** with PPSSPP, installed by REX.
 - **Holidays from your country:** REX decorates itself for New Year and other world holidays, plus those of Colombia, the United States, Venezuela, Peru and Argentina. Change it or turn it off in Settings; on PC you can keep any holiday on.
 - **A gift on every holiday (on PC):** a hat for your mascot, an ornament for its little house and a box.

@@ -1,5 +1,5 @@
 //! «Abrir un juego»: cualquier archivo que la persona tenga. Se mira lo que hay DENTRO: un disco
-//! suelto se abre tal cual; un .zip o .7z con un juego de PlayStation se descomprime en su carpeta
+//! suelto se abre tal cual; un .zip, .7z o .rar con un juego de PlayStation se descomprime en su carpeta
 //! de juegos; lo demás sigue por los caminos que REX ya tenía. No pregunta de dónde salió.
 //! Todo por trozos (los discos pesan de 1 a 50 GB). Firmado: CAZU
 use crate::intercambio::ruta_ok;
@@ -91,7 +91,7 @@ pub fn plan(n: &[(String, u64)]) -> Option<Plan> {
     Some(Plan { archivos: cuales.into_iter().map(|i| (i, rutas[i][base.len()..].to_string(), n[i].1)).collect(), ps3: false })
 }
 
-fn mal(e: impl std::fmt::Display) -> String {
+pub fn mal(e: impl std::fmt::Display) -> String {
     let t = e.to_string();
     let l = t.to_ascii_lowercase();
     if l.contains("password") || l.contains("encrypt") || l.contains("aes") {
@@ -105,8 +105,25 @@ fn mal(e: impl std::fmt::Display) -> String {
     }
 }
 
-/// Entradas de un .zip o .7z: (nombre, tamaño). Solo lee el índice.
-pub fn indice<F: Read + Seek>(f: &mut F, es: Es) -> R<Vec<(String, u64)>> {
+/// Un comprimido abierto, con las demás partes si es un .rar partido.
+pub struct Abierto { f: std::fs::File, partes: Vec<std::fs::File> }
+impl From<std::fs::File> for Abierto { fn from(f: std::fs::File) -> Self { Abierto { f, partes: vec![] } } }
+
+fn abrir_rar(a: &mut Abierto) -> R<crate::rar::Rar<'_>> {
+    a.f.rewind().map_err(mal)?;
+    let mut partes = Vec::new();
+    for p in &a.partes {
+        let mut p = p.try_clone().map_err(mal)?;
+        p.rewind().map_err(mal)?;
+        partes.push(p);
+    }
+    crate::rar::abrir(Box::new(std::io::BufReader::with_capacity(1 << 20, &mut a.f)), partes, ram_libre())
+}
+
+/// Entradas de un .zip, .7z o .rar: (nombre, tamaño). Solo lee el índice.
+pub fn indice(a: &mut Abierto, es: Es) -> R<Vec<(String, u64)>> {
+    if es == Es::Rar { return Ok(abrir_rar(a)?.indice()) }
+    let f = &mut a.f;
     let _ = f.rewind();
     if es == Es::SieteZ {
         let a = sevenz_rust2::ArchiveReader::new(f, sevenz_rust2::Password::empty()).map_err(mal)?;
@@ -175,19 +192,34 @@ fn hilos(dic: u64, libre: u64, nucleos: usize) -> u32 {
 }
 
 /// MemAvailable de Linux; 0 si no se puede saber (se usa un solo hilo).
-fn ram_libre() -> u64 {
+pub fn ram_libre() -> u64 {
     std::fs::read_to_string("/proc/meminfo").ok()
         .and_then(|t| t.lines().find_map(|l| l.strip_prefix("MemAvailable:"))?.split_whitespace().next()?.parse::<u64>().ok())
         .map_or(0, |kb| kb * 1024)
 }
 
-pub fn sacar<F: Read + Seek>(f: &mut F, es: Es, p: &Plan, d: &mut dyn Destino, avance: &mut dyn FnMut(u64, u64)) -> R<()> {
-    let _ = f.rewind();
-    let f = std::io::BufReader::with_capacity(BLOQUE, f);
+pub fn sacar(a: &mut Abierto, es: Es, p: &Plan, d: &mut dyn Destino, avance: &mut dyn FnMut(u64, u64)) -> R<()> {
     let total = p.total();
     let mut hechos = 0u64;
     let mut sumar = |n: u64| { hechos += n; avance(hechos, total) };
     let mut faltan = total;
+    if es == Es::Rar {
+        let mut r = abrir_rar(a)?;
+        for (i, ruta, t) in &p.archivos {
+            match d.crear(ruta, faltan, *t)? {
+                Some(mut w) => r.sacar(*i, &mut w, &mut |n| {
+                    if CANCELAR.load(SeqCst) { return Err(std::io::Error::other(CANCELADO)) }
+                    sumar(n);
+                    Ok(())
+                })?,
+                None => sumar(*t),
+            }
+            faltan = faltan.saturating_sub(*t);
+        }
+        return Ok(());
+    }
+    let _ = a.f.rewind();
+    let f = std::io::BufReader::with_capacity(BLOQUE, &mut a.f);
     if es == Es::SieteZ {
         let mut a = sevenz_rust2::ArchiveReader::new(f, sevenz_rust2::Password::empty()).map_err(mal)?;
         // Varios núcleos cuando el .7z viene partido en trozos (LZMA2), sin comerse la RAM.
@@ -247,13 +279,13 @@ pub fn sacar<F: Read + Seek>(f: &mut F, es: Es, p: &Plan, d: &mut dyn Destino, a
     Ok(())
 }
 
-/// El .zip o .7z que va dentro de otro (un solo nivel): el más grande.
+/// El .zip, .7z o .rar que va dentro de otro (un solo nivel): el más grande.
 pub fn de_dentro(n: &[(String, u64)]) -> Option<Plan> {
-    let (i, (nombre, t)) = n.iter().enumerate().filter(|(_, x)| {
+    let (i, (_, t)) = n.iter().enumerate().filter(|(_, x)| {
         let b = x.0.to_ascii_lowercase();
-        b.ends_with(".zip") || b.ends_with(".7z")
+        b.ends_with(".zip") || b.ends_with(".7z") || (b.ends_with(".rar") && !es_parte(&b))
     }).max_by_key(|x| x.1 .1)?;
-    Some(Plan { archivos: vec![(i, format!("dentro{}", if nombre.to_ascii_lowercase().ends_with(".7z") { ".7z" } else { ".zip" }), *t)], ps3: false })
+    Some(Plan { archivos: vec![(i, "dentro".into(), *t)], ps3: false })
 }
 
 struct Uno(Option<std::fs::File>);
@@ -264,7 +296,7 @@ impl Destino for Uno {
 }
 
 /// Lee el índice y decide; si solo trae otro comprimido, lo saca a `temporal` y mira ese.
-pub fn preparar(mut f: std::fs::File, es: Es, temporal: &std::path::Path) -> R<Option<(std::fs::File, Es, Plan)>> {
+pub fn preparar(mut f: Abierto, es: Es, temporal: &std::path::Path) -> R<Option<(Abierto, Es, Plan)>> {
     let n = indice(&mut f, es)?;
     if let Some(p) = plan(&n) {
         return Ok(Some((f, es, p)));
@@ -276,19 +308,33 @@ pub fn preparar(mut f: std::fs::File, es: Es, temporal: &std::path::Path) -> R<O
     // Abierto ya se puede borrar: no queda ocupando sitio.
     let _ = std::fs::remove_file(temporal);
     let es2 = mirar(&mut f2, "");
-    if !matches!(es2, Es::Zip | Es::SieteZ) {
+    if !matches!(es2, Es::Zip | Es::SieteZ | Es::Rar) {
         return Ok(None);
     }
+    let mut f2 = Abierto::from(f2);
     let n = indice(&mut f2, es2)?;
     Ok(plan(&n).map(|p| (f2, es2, p)))
 }
 
-/// Para «Agregar juego»: ¿este .zip o .7z es un juego de PlayStation?
+/// Para «Agregar juego»: ¿este .zip, .7z o .rar es un juego de PlayStation?
 pub fn es_play(f: &mut std::fs::File) -> bool {
-    let es = mirar(f, "");
-    let si = matches!(es, Es::Zip | Es::SieteZ) && indice(f, es).is_ok_and(|n| plan(&n).is_some());
+    let si = f.try_clone().is_ok_and(|c| es_play_partido(c, vec![]));
     let _ = f.rewind();
     si
+}
+
+/// Un .rar al que le faltan partes también sale en la lista: al tocarlo se dice qué hacer.
+pub fn es_play_partido(mut f: std::fs::File, partes: Vec<std::fs::File>) -> bool {
+    let es = mirar(&mut f, "");
+    matches!(es, Es::Zip | Es::SieteZ | Es::Rar) && indice(&mut Abierto { f, partes }, es).map_or_else(|e| e == crate::rar::FALTAN, |n| plan(&n).is_some())
+}
+
+/// Con las demás partes, si están en la carpeta de juegos. `cual` elige el archivo tocado.
+fn con_partes(f: std::fs::File, cual: impl Fn(&str, &str) -> bool) -> R<Abierto> {
+    let uris = crate::play::juntos(cual);
+    if uris.len() < 2 { return Ok(f.into()) }
+    let mut fs = uris.iter().map(|u| crate::play::abrir_uri(u)).collect::<R<Vec<_>>>()?;
+    Ok(Abierto { f: fs.remove(0), partes: fs })
 }
 
 /* ---------------- la carpeta de juegos (Android) ---------------- */
@@ -437,7 +483,7 @@ fn principal(p: &Plan) -> Option<&str> {
 }
 
 /// Comprimido ya revisado → a la carpeta de REX. Un juego de PS3 va a la carpeta elegida.
-fn instalar(app: &AppHandle, f: &mut std::fs::File, es: Es, p: &Plan, nombre: &str) -> R<Value> {
+fn instalar(app: &AppHandle, f: &mut Abierto, es: Es, p: &Plan, nombre: &str) -> R<Value> {
     let titulo = nombre_limpio(nombre);
     if p.ps3 {
         puede_escribir()?;
@@ -514,7 +560,7 @@ fn borrar_en(base: &Path, ruta: &Path, juegos: &[Vec<PathBuf>]) -> R<()> {
 }
 
 /// Descomprime en una subcarpeta nueva (o reutiliza la igual). Si algo falla, borra solo lo creado.
-fn a_la_carpeta(app: &AppHandle, f: &mut std::fs::File, es: Es, p: &Plan, nombre: &str) -> R<Value> {
+fn a_la_carpeta(app: &AppHandle, f: &mut Abierto, es: Es, p: &Plan, nombre: &str) -> R<Value> {
     let base = nombre_limpio(nombre);
     let hay: Vec<String> = listar("")?.iter().filter_map(|x| x["nombre"].as_str().map(str::to_lowercase)).collect();
     let mut sub = base.clone();
@@ -602,7 +648,8 @@ pub async fn play_archivo(app: AppHandle, ruta: String) -> R<Value> {
             f = std::fs::File::open(&t).map_err(mal)?;
             let _ = std::fs::remove_file(&t);
         }
-        if es_parte(&nombre) {
+        let es_rar = crate::rar::parte(&nombre).is_some();
+        if es_parte(&nombre) && !es_rar {
             return Err("Es una parte de un comprimido partido. Junta todas y descomprímelo con ZArchiver (gratis); luego abre el juego aquí.".into());
         }
         match mirar(&mut f, &nombre) {
@@ -616,8 +663,15 @@ pub async fn play_archivo(app: AppHandle, ruta: String) -> R<Value> {
                 copiar_suelto(&app, &mut f, &nombre, bytes).map(|mut r| { r["entero"] = true.into(); r })
             }
             Es::Cue => Err("Ese .cue no basta: falta su .bin. Pon los dos en tu carpeta de juegos y toca «Buscar juegos».".into()),
-            es @ (Es::Zip | Es::SieteZ) => {
-                let n = indice(&mut f, es)?;
+            es @ (Es::Zip | Es::SieteZ | Es::Rar) => {
+                let mut f = Abierto::from(f);
+                let mut n = indice(&mut f, es);
+                if es == Es::Rar && (es_parte(&nombre) || n.as_ref().is_err_and(|e| e == crate::rar::FALTAN)) {
+                    f = con_partes(f.f, |_, x| x == nombre)?;
+                    n = indice(&mut f, es);
+                }
+                let n = n?;
+                let nombre = crate::rar::sin_parte(&nombre);
                 let hay = |x: &str| n.iter().any(|e| e.0.eq_ignore_ascii_case(x));
                 if hay("AndroidManifest.xml") || (hay("manifest.json") && n.iter().any(|e| e.0.ends_with(".apk"))) || n.iter().any(|e| e.0 == "base.apk") {
                     return Ok(json!({ "tipo": "apk" }));
@@ -631,9 +685,8 @@ pub async fn play_archivo(app: AppHandle, ruta: String) -> R<Value> {
                     None => Ok(json!({ "tipo": "importar" })),
                 }
             }
-            Es::Rar => Err("Es un .rar y REX no puede abrirlos. Descomprímelo con la app ZArchiver (gratis), comprime la carpeta del juego en .zip o .7z y ábrela.".into()),
             Es::Exe => Ok(json!({ "tipo": "importar" })),
-            Es::Otro => Err("No reconozco este juego. REX abre .iso, .cso, .chd, .pbp, .bin, .img, .elf, .zip, .7z, .exe y .apk.".into()),
+            Es::Otro => Err("No reconozco este juego. REX abre .iso, .cso, .chd, .pbp, .bin, .img, .elf, .zip, .7z, .rar, .exe y .apk.".into()),
         }
     })
     .await
@@ -648,6 +701,8 @@ pub async fn play_descomprimir(app: AppHandle, uri: String, nombre: String) -> R
         std::fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
         let mut f = fd(json!({ "que": "fd", "uri": uri }))?;
         let es = mirar(&mut f, &nombre);
+        let f = if es == Es::Rar { con_partes(f, |u, _| u == uri)? } else { f.into() };
+        let nombre = crate::rar::sin_parte(&nombre);
         let (mut f, es, p) = preparar(f, es, &cache.join("play_dentro"))?.ok_or("Ahí dentro no hay un juego de PlayStation")?;
         instalar(&app, &mut f, es, &p, &nombre)
     })
@@ -659,10 +714,15 @@ pub fn play_cancelar() {
     CANCELAR.store(true, SeqCst);
 }
 
-/// «Borrar el .zip para ahorrar espacio» (solo si la persona lo toca).
+/// «Borrar el comprimido para ahorrar espacio» (solo si la persona lo toca). Un .rar partido se va entero.
 #[tauri::command]
 pub async fn play_borrar_zip(uri: String) -> R<()> {
-    aparte(move || orden(json!({ "que": "borrar_uri", "uri": uri })).map(|_| ())).await
+    aparte(move || {
+        let mut todos = crate::play::juntos(|u, _| u == uri);
+        if todos.is_empty() { todos.push(uri) }
+        todos.iter().try_for_each(|u| orden(json!({ "que": "borrar_uri", "uri": u })).map(|_| ()))
+    })
+    .await
 }
 
 #[cfg(test)]
@@ -706,7 +766,7 @@ mod pruebas {
         std::fs::write(d.join("a"), datos).unwrap();
         let mut f = std::fs::File::open(d.join("a")).unwrap();
         let es = mirar(&mut f, "");
-        let Some((mut f, es, p)) = preparar(f, es, &d.join("t"))? else { return Ok(None) };
+        let Some((mut f, es, p)) = preparar(f.into(), es, &d.join("t"))? else { return Ok(None) };
         let mut o = Dir { d: d.join("sal"), libre, hechos: 0 };
         sacar(&mut f, es, &p, &mut o, &mut |_, _| {})?;
         let mut r: Vec<String> = p.archivos.iter().map(|a| a.1.clone()).collect();
@@ -733,6 +793,37 @@ mod pruebas {
         // Un zip dentro de un zip.
         let dentro = zip_de(&[("j.cso", b"CISO")]);
         assert_eq!(abrir(&d, &zip_de(&[("p/dentro.zip", &dentro)]), u64::MAX).unwrap().unwrap().0, ["j.cso"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Un .rar 4 sin comprimir (los comprimidos de verdad se prueban en rar.rs).
+    fn rar_de(archivos: &[(&str, &[u8])]) -> Vec<u8> {
+        let crc = |b: &[u8]| { let mut c = flate2::Crc::new(); c.update(b); c.sum() };
+        let bloque = |b: Vec<u8>| [&(crc(&b) as u16).to_le_bytes()[..], &b].concat();
+        let mut r = b"Rar!\x1a\x07\0".to_vec();
+        r.extend(bloque([&[0x73u8, 0, 0, 13, 0][..], &[0; 6]].concat()));
+        for (n, d) in archivos {
+            let t = (d.len() as u32).to_le_bytes();
+            r.extend(bloque([&[0x74u8, 0, 0x80][..], &(32 + n.len() as u16).to_le_bytes(), &t, &t, &[2], &crc(d).to_le_bytes(), &[0, 0, 0x21, 0x50, 20, 0x30], &(n.len() as u16).to_le_bytes(), &[0x20, 0, 0, 0], n.as_bytes()].concat()));
+            r.extend_from_slice(d);
+        }
+        r.extend(bloque(vec![0x7b, 0, 0x40, 7, 0]));
+        r
+    }
+
+    #[test]
+    fn rar_igual_que_zip() {
+        let d = tmp("rar");
+        let iso = vec![7u8; 3 << 20];
+        let r = rar_de(&[("Juego/uno.iso", &iso), ("Juego/nota.txt", b"x"), ("../malo.iso", b"no")]);
+        assert_eq!(abrir(&d, &r, u64::MAX).unwrap().unwrap().0, ["uno.iso"]);
+        assert!(std::fs::read(d.join("sal/uno.iso")).unwrap() == iso);
+        assert!(abrir(&d, &r, 100).unwrap_err().contains("espacio"));
+        // Uno dentro de otro, y uno que no es de PlayStation.
+        assert_eq!(abrir(&d, &zip_de(&[("p/x.rar", &r)]), u64::MAX).unwrap().unwrap().0, ["uno.iso"]);
+        assert_eq!(abrir(&d, &rar_de(&[("leeme.txt", b"x")]), u64::MAX).unwrap(), None);
+        // Descarga cortada.
+        assert!(abrir(&d, &r[..2 << 20], u64::MAX).unwrap_err().contains("dañado"));
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -787,6 +878,7 @@ mod pruebas {
         for n in ["z.zip", "s.7z"] {
             let mut f = std::fs::File::open(d.join(n)).unwrap();
             let es = mirar(&mut f, n);
+            let mut f = Abierto::from(f);
             let p = plan(&indice(&mut f, es).unwrap()).unwrap();
             let t = std::time::Instant::now();
             let dir = en_propia(&d.join("sal"), u64::MAX, n, &p, |o| sacar(&mut f, es, &p, o, &mut |_, _| {})).unwrap();

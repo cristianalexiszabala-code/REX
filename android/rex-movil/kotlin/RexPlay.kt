@@ -21,7 +21,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private const val PREFS = "rex_play"
-private val JUEGOS = Regex(".*\\.(iso|bin|img|cue|cso|isz|chd|pbp|elf|zip|7z)$", RegexOption.IGNORE_CASE)
+private val JUEGOS = Regex(".*\\.(iso|bin|img|cue|cso|isz|chd|pbp|elf|zip|7z|rar|[rs]\\d\\d)$", RegexOption.IGNORE_CASE)
 
 /** Ventana transparente solo para el selector de carpetas (desde JNI no llega onActivityResult). */
 class RexElegir : Activity() {
@@ -114,7 +114,9 @@ object RexPlay {
         }
         JSONObject().put("r", r ?: JSONObject.NULL).toString()
     } catch (e: Throwable) {
-        JSONObject().put("error", e.message ?: e.javaClass.simpleName).toString()
+        // Lo que REX escribió ya va en español; lo de Android se traduce en capa.rs (`en_claro`).
+        if (e is IllegalStateException || e is IllegalArgumentException) JSONObject().put("error", e.message ?: e.javaClass.simpleName).toString()
+        else JSONObject().put("error", e.toString()).put("crudo", true).toString()
     }
 
     private fun carpeta(ctx: Context, para: String): Uri? =

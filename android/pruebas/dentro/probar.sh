@@ -47,16 +47,20 @@ tocar "Rendimiento"; tocar "Buscar lo mejor"; sleep 4; foto 10_buscando; sleep 4
 adb shell ls -lR $D/rapidas $D/nucleo | head -60
 [ $C != psp ] || grep -q a /tmp/c/ini.txt || echo "::warning::El núcleo no leyó ppsspp.ini"
 adb shell ls $D/rapidas/prueba | grep -q 0.estado || { echo "::error::No guardó al salir"; MAL=1; }
-# «Abrir con REX»: un .zip de las descargas, como lo entrega el navegador.
+# «Abrir con REX»: un .rar de las descargas, como lo entrega el navegador.
 if [ $C = psp ]; then
-  (cd "$(dirname "$2")" && rm -f /tmp/JuegoDePrueba.zip && python3 -m zipfile -c /tmp/JuegoDePrueba.zip "$(basename "$2")")
-  adb push /tmp/JuegoDePrueba.zip /sdcard/Download/
+  python3 "$(dirname "$0")/rar.py" "$2" /tmp/JuegoDePrueba.rar
+  adb push /tmp/JuegoDePrueba.rar /sdcard/Download/
   adb shell content call --uri content://media --method scan_volume --arg external_primary; sleep 5
   I=$(adb shell "content query --uri content://media/external/file --projection _id:_display_name" | grep JuegoDePrueba | grep -oP '_id=\K[0-9]+' | head -1)
   adb shell am force-stop $P
-  adb shell "su 2000 am start -W -a android.intent.action.VIEW -t application/zip -d content://media/external/file/$I --grant-read-uri-permission -p $P"
+  adb shell "su 2000 am start -W -a android.intent.action.VIEW -t application/vnd.rar -d content://media/external/file/$I --grant-read-uri-permission -p $P"
   for k in 1 2 3 4 5 6 7 8 9; do sleep 6; ver | grep -q "JuegoDePrueba" && break; done; foto 12_abrir_con
-  if ver | grep -q "JuegoDePrueba"; then tocar "Abrirlo"; sleep 15; foto 13_abierto; else echo "::error::«Abrir con REX» no mostró la hoja (id $I)"; ver | grep -oP 'text="\K[^"]+' | head -20; adb logcat -d | grep -iE "tauri|chromium|RustStd|UriGrants|Permission Denial" | tail -20; MAL=1; fi
+  if ver | grep -q "JuegoDePrueba"; then tocar "Abrirlo"; sleep 15; foto 13_abierto
+    # Como lo hace la persona: «Jugar» en la ficha, no `am start`.
+    for k in 1 2 3; do tocar "▶ Jugar"; sleep 12; adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -q RexPs1 && break; ver | grep -q "Jugar así" && tocar "Jugar así"; done; sleep 10; foto 14_jugando
+    adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -q RexPs1 || { echo "::error::«Jugar» no abrió el juego"; ver | grep -oP 'text="\K[^"]+' | head -40; MAL=1; }
+  else echo "::error::«Abrir con REX» no mostró la hoja (id $I)"; ver | grep -oP 'text="\K[^"]+' | head -20; adb logcat -d | grep -iE "tauri|chromium|RustStd|UriGrants|Permission Denial" | tail -20; MAL=1; fi
 fi
 adb logcat -d -s rex DEBUG AndroidRuntime:E libc:F rex-ps1 | tail -90; adb logcat -d -b crash | tail -60
 adb logcat -d | grep -E "FATAL EXCEPTION|Fatal signal" && MAL=1

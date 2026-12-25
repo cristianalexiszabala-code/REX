@@ -276,6 +276,22 @@ fn pistas(cue: &str) -> Vec<String> {
 }
 
 /// De los archivos de la carpeta a la lista de juegos. `leer_cue` y `mirar` leen el contenido.
+/// El archivo y, si es un .rar partido, las demás partes de su carpeta, en orden desde la primera.
+fn juntar<'a>(todos: &'a [Archivo], a: &'a Archivo) -> Vec<&'a Archivo> {
+    let Some((base, _)) = crate::rar::parte(&a.nombre) else { return vec![a] };
+    let mut l: Vec<(u32, &Archivo)> = todos.iter().filter(|x| x.carpeta == a.carpeta)
+        .filter_map(|x| crate::rar::parte(&x.nombre).filter(|p| p.0 == base).map(|p| (p.1, x))).collect();
+    l.sort_by_key(|x| x.0);
+    let l: Vec<&Archivo> = l.into_iter().enumerate().take_while(|(i, x)| *i as u32 == x.0).map(|(_, x)| x.1).collect();
+    if l.is_empty() { vec![a] } else { l }
+}
+
+/// Lo mismo, buscando en la carpeta de juegos el que cumpla `cual(uri, nombre)`. Vacío = no está ahí.
+pub(crate) fn juntos(cual: impl Fn(&str, &str) -> bool) -> Vec<String> {
+    let todos: Vec<Archivo> = orden(json!({ "que": "archivos" })).ok().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+    todos.iter().find(|a| cual(&a.uri, &a.nombre)).map(|a| juntar(&todos, a).iter().map(|x| x.uri.clone()).collect()).unwrap_or_default()
+}
+
 fn armar(todos: &[Archivo], mut leer_cue: impl FnMut(&Archivo) -> Option<String>, mut mirar: impl FnMut(&Archivo, &str) -> Option<Disco>) -> Vec<Juego> {
     let mut de_un_cue: Vec<String> = Vec::new();
     let mut grupos: Vec<(&Archivo, Vec<&Archivo>)> = Vec::new();
@@ -345,6 +361,7 @@ pub(crate) async fn aparte<T: Send + 'static>(f: impl FnOnce() -> Result<T, Stri
 pub(crate) fn orden(o: Value) -> Result<Value, String> {
     let v: Value = serde_json::from_str(&puente::orden(&o.to_string())?).map_err(|e| e.to_string())?;
     match v["error"].as_str() {
+        Some(e) if v["crudo"] == true => Err(crate::capa::en_claro(e)),
         Some(e) => Err(e.to_string()),
         None => Ok(v["r"].clone()),
     }
@@ -425,17 +442,18 @@ pub async fn play_lista(app: tauri::AppHandle) -> Result<Vec<Juego>, String> {
             let consola = ["ps1", "ps2", "ps3", "psp"].into_iter().find(|c| *c == v.consola)?;
             Some(Disco { consola, serie: v.serie, titulo: v.titulo })
         });
-        // Comprimidos con un juego de PlayStation dentro (solo se mira su índice).
-        for a in todos.iter().filter(|a| matches!(partes(&a.nombre).1.as_str(), "zip" | "7z")) {
-            let k = format!("{}|{}", a.uri, a.bytes);
+        // Comprimidos con un juego de PlayStation dentro (solo se mira su índice). De un .rar partido sale solo la primera parte.
+        for a in todos.iter().filter(|a| matches!(partes(&a.nombre).1.as_str(), "zip" | "7z") || crate::rar::parte(&a.nombre).is_some_and(|p| p.1 == 0)) {
+            let otras = juntar(&todos, a).split_off(1);
+            let k = format!("{}|{}", a.uri, a.bytes) + &if otras.is_empty() { String::new() } else { format!("|{}", otras.len()) };
             let v = antes.get(&k).cloned().or_else(|| {
-                let es = crate::play_abrir::es_play(&mut abrir_uri(&a.uri).ok()?);
+                let es = crate::play_abrir::es_play_partido(abrir_uri(&a.uri).ok()?, otras.iter().map(|o| abrir_uri(&o.uri).ok()).collect::<Option<_>>()?);
                 Some(Visto { consola: if es { "zip".into() } else { String::new() }, serie: String::new(), titulo: String::new() })
             });
             let Some(v) = v else { continue };
             if v.consola == "zip" {
                 r.push(Juego { nombre: a.nombre.clone(), uri: a.uri.clone(), bytes: a.bytes, consola: "zip".into(), serie: String::new(),
-                    titulo: format!("📦 {}", partes(&a.nombre).0.replace('_', " ")), archivos: vec![] });
+                    titulo: format!("📦 {}", partes(&crate::rar::sin_parte(&a.nombre)).0.replace('_', " ")), archivos: vec![] });
             }
             ahora.insert(k, v);
         }
@@ -625,6 +643,16 @@ mod puente {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn junta_las_partes_de_un_rar() {
+        let a = |n: &str, c: &str| Archivo::nuevo(n.into(), format!("{c}/{n}"), 1, c.into());
+        let t = [a("F.r01", "x"), a("F.rar", "x"), a("F.r00", "x"), a("F.r05", "x"), a("F.r00", "y"), a("G.part2.rar", "x"), a("G.part1.rar", "x")];
+        let n = |i: usize| juntar(&t, &t[i]).iter().map(|x| x.nombre.as_str()).collect::<Vec<_>>();
+        assert_eq!(n(1), ["F.rar", "F.r00", "F.r01"]);
+        assert_eq!(n(5), ["G.part1.rar", "G.part2.rar"]);
+        assert_eq!(n(4), ["F.r00"]);
+    }
 
     #[test]
     fn tabla_coherente() {

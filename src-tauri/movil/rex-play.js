@@ -91,12 +91,12 @@
   $("#vistas").insertAdjacentHTML("beforeend", `
     <section class="vista" data-vista="play">
       <button class="b" data-ir="telefono">← Volver</button>
-      <button class="b primario ancho psAbrir" data-ps="abrir">📄 Abrir un juego<small>.iso, .zip, .7z, .cso, .chd…</small></button>
+      <button class="b primario ancho psAbrir" data-ps="abrir">📄 Abrir un juego<small>.iso, .zip, .rar, .7z, .cso, .chd…</small></button>
       <button class="b ancho" data-ps="conseguir">🛍 Conseguir juegos</button>
       <div class="barraProg" id="psProg" hidden><i></i></div>
       <button class="b ancho" id="psCancelar" data-ps="cancelar" hidden>✕ Cancelar</button>
       <p class="msg" id="psMsg" role="status"></p>
-      <button class="b ancho" id="psBorrarZip" data-ps="borrarzip" hidden>🗑 Borrar el .zip para ahorrar espacio</button>
+      <button class="b ancho" id="psBorrarZip" data-ps="borrarzip" hidden>🗑 Borrar el comprimido para ahorrar espacio</button>
       <div class="psTabs" role="tablist">${CONSOLAS.map(([c, n]) => `<button class="b" role="tab" data-tab="${c}">${n}</button>`).join("")}</div>
       <p class="psNivel" id="psNivel" hidden></p>
       <div id="psGuia"></div>
@@ -233,7 +233,7 @@
     if (a === "carpeta") {
       if (!(await elegir("juegos"))) return pintar();
       JUEGOS = []; await buscar();
-      if (!JUEGOS.length) hoja(`<h2>No vi juegos en «${esc(ESTADO.juegos)}»</h2><p class="ayuda">Busqué archivos .iso, .cso, .chd, .pbp, .bin, .zip y .7z. Escoge la carpeta donde están, o abre el archivo directamente.</p>
+      if (!JUEGOS.length) hoja(`<h2>No vi juegos en «${esc(ESTADO.juegos)}»</h2><p class="ayuda">Busqué archivos .iso, .cso, .chd, .pbp, .bin, .zip, .rar y .7z. Escoge la carpeta donde están, o abre el archivo directamente.</p>
         <button class="b primario ancho" data-a="abrir">📄 Abrir un juego</button><button class="b ancho" data-a="otra">📁 Escoger otra carpeta</button>`,
         x => (x === "abrir" ? abrirArchivo() : $('.vista[data-vista="play"] [data-ps="carpeta"]').click()));
     }
@@ -321,7 +321,7 @@
     if (!ruta) {
       // La explicación del selector de archivos sale solo la primera vez.
       if (!leer("sabeAbrir", false)) {
-        if (!(await explicar(["Escoge tu juego", "Sirve el archivo tal como lo descargaste: .zip, .7z, .iso, .cso, .chd…", "Descargas › FIFA.zip"], "Si no lo ves, toca ☰ arriba y entra en «Descargas»."))) return;
+        if (!(await explicar(["Escoge tu juego", "Sirve el archivo tal como lo descargaste: .zip, .rar, .7z, .iso, .cso, .chd…", "Descargas › FIFA.zip"], "Si no lo ves, toca ☰ arriba y entra en «Descargas»."))) return;
         guardar("sabeAbrir", true);
       }
       try {
