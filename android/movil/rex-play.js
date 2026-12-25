@@ -100,6 +100,7 @@
       <div class="psTabs" role="tablist">${CONSOLAS.map(([c, n]) => `<button class="b" role="tab" data-tab="${c}">${n}</button>`).join("")}</div>
       <p class="psNivel" id="psNivel" hidden></p>
       <div id="psGuia"></div>
+      <div class="psTit" id="psTit"><b></b><button class="b" data-ps="abrir">＋ Agregar</button></div>
       <div id="psJuegos" class="psRejilla"></div>
       <button class="b ancho" id="psOcultos" data-ps="ocultos" hidden></button>
       <details id="psSeries"><summary></summary><div></div></details>
@@ -169,22 +170,57 @@
   /** El nombre que la persona le puso. `j.nombre` y `j.titulo` no cambian: de ellos salen partidas y series. */
   const nombre = j => leer("nombres", {})[clavePortada(j)] || j.titulo;
   const ocultos = () => new Set(leer("ocultos", []));
+  /* Arte sacado del propio juego (PSP, PS3 y .pbp). Se guarda en disco, no en localStorage. */
+  let ARTE = null, sacandoArte = false;
+  const enVista = () => $('.vista[data-vista="play"]').classList.contains("activa");
+  const pideArte = j => ["psp", "ps3"].includes(consolaDe(j)) || /\.pbp$/i.test(j.nombre);
+  async function chico(d) {
+    if (!d) return "";
+    try { return await R.achicar(Uint8Array.from(atob(d.slice(d.indexOf(",") + 1)), c => c.charCodeAt(0)), true); }
+    catch { return ""; }
+  }
+  async function traerArte() {
+    if (sacandoArte || !enVista()) return;
+    sacandoArte = true;
+    try {
+      if (!ARTE) { ARTE = (await inv("play_arte_lista").catch(() => null)) || {}; pintar(); }
+      let j;
+      while (enVista() && (j = JUEGOS.find(x => consolaDe(x) === tab && pideArte(x) && !ARTE[clavePortada(x)] && !ocultos().has(x.uri)))) {
+        const clave = clavePortada(j);
+        ARTE[clave] = { icono: "", fondo: "" };
+        try {
+          const r = await inv("play_arte", { uri: j.uri, nombre: j.nombre });
+          ARTE[clave] = { icono: await chico(r.icono), fondo: await chico(r.fondo) };
+          await inv("play_arte_guardar", { clave, ...ARTE[clave] });
+        } catch { } // si no pudo leerlo, se vuelve a intentar la próxima vez que se abra REX
+        repintarCaja(j.uri);
+        await pausa(0);
+      }
+    } finally { sacandoArte = false; }
+  }
+  function repintarCaja(uri) {
+    const i = JUEGOS.findIndex(x => x.uri === uri);
+    $$(`#psJuegos [data-j="${i}"]`).forEach(el => (el.outerHTML = caja(JUEGOS[i], i, leer("portada", {}), el.classList.contains("psUltimo"))));
+  }
   /** Un juego como la caja de su consola: lomo, carátula (puesta o dibujada), nombre y tamaño.
       `ultimo`: la tarjeta ancha «Último que jugaste». */
   function caja(j, i, P, ultimo) {
     const c = consolaDe(j), conocida = c && c !== "zip", img = P[clavePortada(j)], n = nombre(j);
     const emoji = /fifa|\bpes\b|pro evolution|winning eleven/.test(texto(j)) ? "⚽" : /dragon ?ball|\bdbz\b|budokai|tenkaichi|final bout/.test(texto(j)) ? "🐉" : "";
     const dibujo = `<span class="psLetras">${c === "zip" ? "📦" : !c ? "❓" : esc(n.slice(0, 2).toUpperCase())}</span>` + (emoji && conocida ? `<i aria-hidden="true">${emoji}</i>` : "");
+    const a = (!img && ARTE && ARTE[clavePortada(j)]) || {};
+    const foto = (src, clase) => (src ? `<img${clase ? ` class="${clase}"` : ""} src="${esc(src)}" alt="" loading="lazy" decoding="async">` : "");
+    const arte = img ? foto(img) : foto(a.fondo, "psFondo") + foto(a.icono, "psIcono");
     return `
       <button class="psJuego${ultimo ? " psUltimo" : ""}" data-j="${i}" data-c="${conocida ? c : ""}">
         <span class="psLomo">${conocida ? nombreDe(c) : c === "zip" ? "ZIP" : "?"}</span>
-        <span class="ico${img ? "" : " gen"}">${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async">` : dibujo}</span>
+        <span class="ico${img || a.fondo ? "" : " gen"}">${arte || dibujo}</span>
         <span class="psDatos">${ultimo ? `<span class="psEtq">Último que jugaste</span>` : ""}<b>${esc(n)}</b><small>${c === "zip" ? "Toca para abrir" : c ? mb(j.bytes) : "¿De qué consola es?"}</small></span>
       </button>`;
   }
   $("#psJuegos").addEventListener("load", e => {
     const i = e.target;
-    if (i.tagName === "IMG") i.parentElement.classList.toggle("alta", i.naturalHeight > i.naturalWidth * 1.15);
+    if (i.tagName === "IMG" && !i.className) i.parentElement.classList.toggle("alta", i.naturalHeight > i.naturalWidth * 1.15);
   }, true);
   function pintar() {
     $('.vista[data-vista="play"]').dataset.consola = tab;
@@ -209,8 +245,12 @@
     const l = tab === "ps4" ? [] : JUEGOS.map((j, i) => [j, i]).filter(([j]) => !fuera.has(j.uri) && [tab, "zip", ""].includes(consolaDe(j)));
     const P = leer("portada", {}), ultimo = leer("ultimo", "");
     const u = l.find(([j]) => j.uri === ultimo && consolaDe(j) === tab);
-    $("#psJuegos").innerHTML = (u ? caja(...u, P, true) : "") + l.map(([j, i]) => caja(j, i, P)).join("");
-    if (!l.length && ESTADO.juegos && tab !== "ps4" && !ocupado) $("#psJuegos").innerHTML = `<p class="ayuda psVacio">${JUEGOS.some(j => consolaDe(j) === tab) ? `Quitaste de la lista los juegos de ${nombreDe(tab)}.` : `No encontré juegos de ${nombreDe(tab)} en «${esc(ESTADO.juegos)}».`}</p>`;
+    $("#psTit").hidden = tab === "ps4";
+    $("#psTit b").textContent = `Mis juegos de ${nombreDe(tab)} · ${vistos.filter(j => consolaDe(j) === tab).length}`;
+    const nueva = tab === "ps4" ? "" : `<button class="psNueva" data-ps="abrir" data-c="${tab}"><span><i aria-hidden="true">＋</i>Agregar juego</span></button>`;
+    $("#psJuegos").innerHTML = (u ? caja(...u, P, true) : "") + l.map(([j, i]) => caja(j, i, P)).join("") + nueva;
+    if (!l.length && ESTADO.juegos && tab !== "ps4" && !ocupado) $("#psJuegos").innerHTML = `<p class="ayuda psVacio">${JUEGOS.some(j => consolaDe(j) === tab) ? `Quitaste de la lista los juegos de ${nombreDe(tab)}.` : `No encontré juegos de ${nombreDe(tab)} en «${esc(ESTADO.juegos)}».`}</p>` + nueva;
+    traerArte();
   }
 
   /** `callado`: sin carpeta todavía, solo salen los juegos abiertos sueltos (y si no hay, nada). */
@@ -586,7 +626,7 @@
       const primeroAparte = va?.[1] === "justo";
       const boton = aparte ? `<button class="b ancho" data-a="aparte">${aparte}</button>` : "";
       d.innerHTML = `<div class="tarjeta">
-        <div class="psCabeza"><span class="ico">${portada(j) ? `<img src="${esc(portada(j))}" alt="">` : esc(nombre(j).slice(0, 2).toUpperCase())}</span>
+        <div class="psCabeza"><span class="ico">${portada(j) || ARTE?.[clavePortada(j)]?.icono ? `<img src="${esc(portada(j) || ARTE[clavePortada(j)].icono)}" alt="">` : esc(nombre(j).slice(0, 2).toUpperCase())}</span>
           <div><h2>${esc(nombre(j))}</h2><small>${nombreDe(c)} · ${mb(j.bytes)}</small></div></div>
         ${n === undefined ? "" : `<p class="psNivel ${NIVEL[n][1]}">Tu celular: ${NIVEL[n][0]}</p>`}
         <ul class="psAvisos" hidden></ul>

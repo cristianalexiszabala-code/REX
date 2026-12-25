@@ -218,6 +218,28 @@ dialog.hoja .tarjeta { border-radius: var(--radius) var(--radius) 0 0; padding: 
 #locales .local, .psJuego { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .marca { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; }
 .marca input { width: 24px; height: 24px; flex: none; accent-color: var(--bad); }
+.lcTit .lcMas { margin-left: auto; min-height: 44px; padding: 0 14px; font-size: 14px; }
+.lcNueva, .psNueva { position: relative; display: block; width: 100%; min-width: 0; padding: 0; border: 2px dashed var(--line); border-color: var(--accent); background: var(--panel); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+.lcNueva { border-radius: 18px; }
+.psNueva { border-radius: 10px; border-color: var(--c2); }
+.lcNueva::before, .psNueva::before { content: ""; display: block; padding-top: 133.33%; }
+.psNueva::before { padding-top: 142.8%; }
+.psNueva[data-c="ps1"]::before { padding-top: 100%; }
+.psNueva[data-c="psp"]::before { padding-top: 166.6%; }
+.lcNueva span, .psNueva span { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: grid; place-content: center; justify-items: center; gap: 4px; padding: 6px; text-align: center; font-size: 13px; }
+.lcNueva i, .psNueva i { font-style: normal; font-size: 34px; line-height: 1; }
+.psNueva { align-self: start; }
+.psTit { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+.psTit[hidden] { display: none; }
+.psTit b { font-size: 16px; min-width: 0; }
+.psTit .b { flex: none; min-height: 44px; padding: 0 14px; font-size: 14px; }
+#locales .local > img.lcFondo { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+#locales .conFondo .ico { background: none; }
+#locales .lcSigue.conFondo .ico { background: rgba(0,0,0,.25); }
+#locales .lcSigue .lcInfo { position: relative; }
+#locales .lcSigue.conFondo .lcInfo { background: rgba(10,6,18,.76); }
+.psJuego .ico img.psFondo { top: 0; left: 0; width: 100%; height: 100%; max-height: none; object-fit: cover; transform: none; border-radius: 0; box-shadow: none; }
+.psJuego .ico img.psIcono { top: 50%; left: 50%; width: 86%; height: auto; max-height: none; transform: translate(-50%, -50%); border-radius: 6px; box-shadow: 0 6px 14px rgba(0,0,0,.45); }
 .psNombre { width: 100%; font-size: 16px; padding: 12px; border-radius: 12px; }
 .psEste { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .psEste .b { min-height: 48px; padding-left: 6px; padding-right: 6px; }

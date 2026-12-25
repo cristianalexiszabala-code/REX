@@ -22,10 +22,10 @@ const PS = [['ps2', 'FIFA 14'], ['ps2', 'Dragon Ball Z Budokai Tenkaichi 3'], ['
 Object.assign(PS[10], { uri: 'content://x/Mazmorra.cue', nombre: 'Mazmorra.cue', archivos: [{ nombre: 'Mazmorra.cue', uri: 'content://x/Mazmorra.cue' }, { nombre: 'Mazmorra.bin', uri: 'content://x/Mazmorra.bin' }] });
 Object.assign(PS[8], { uri: 'file:///rex/Final%20Bout.iso' });
 
-async function abrirPagina(b, w, h, { lista = [], ps = false, tema = '' } = {}) {
+async function abrirPagina(b, w, h, { lista = [], ps = false, tema = '', arte = 0 } = {}) {
   const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: capturas ? 2 : 1, userAgent: 'Mozilla/5.0 (Linux; Android 11; Mobile)' });
   const errores = []; p.on('pageerror', e => errores.push(e.stack));
-  await p.addInitScript(([lista, PS, tema]) => {
+  await p.addInitScript(([lista, PS, tema, arte]) => {
     if (window.top !== window) return; // el marco del juego
     localStorage.setItem('rex.tutorial', '1'); localStorage.setItem('rex.idioma-elegido', '1');
     if (tema) localStorage.setItem('rex.movil.diseno', JSON.stringify({ fondo: tema, manual: true }));
@@ -34,7 +34,16 @@ async function abrirPagina(b, w, h, { lista = [], ps = false, tema = '' } = {}) 
       x.fillStyle = '#fff'; x.beginPath(); x.arc(w / 2, h * .4, w * .24, 0, 7); x.fill(); x.fillRect(w * .15, h * .75, w * .7, h * .09); return c.toDataURL('image/webp', .8); };
     lista.forEach((j, i) => { if (j.forma) j.portada = pinta(j.forma === 'alta' ? 270 : 256, j.forma === 'alta' ? 384 : 256, i * 67 + 20); else localStorage.setItem('rex.ico.' + j.id, '1'); });
     const portadas = {}; PS.forEach((j, i) => { if (i % 3 !== 2 && j.consola && j.consola !== 'zip' && i !== 4) portadas[j.nombre] = pinta(i % 3 ? 256 : 270, i % 3 ? 256 : 384, i * 47); });
-    if (!localStorage.getItem('rex.play.portada')) localStorage.setItem('rex.play.portada', JSON.stringify(portadas));
+    if (!localStorage.getItem('rex.play.portada')) localStorage.setItem('rex.play.portada', JSON.stringify(arte ? {} : portadas));
+    // Pantallas de título inventadas. `arte`: milisegundos que tarda el Rust simulado en sacarlas.
+    const titulo = (w, h, t, nombre) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, `hsl(${t} 65% 22%)`); g.addColorStop(.65, `hsl(${t + 40} 80% 58%)`); g.addColorStop(.66, `hsl(${t + 150} 40% 22%)`); g.addColorStop(1, '#07050c'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+      x.fillStyle = '#ffe9a8'; x.beginPath(); x.arc(w * .7, h * .5, h * .14, 0, 7); x.fill();
+      x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = `bold ${h * .12}px serif`; x.fillText(nombre, w / 2, h * .25, w * .9);
+      x.font = `${h * .07}px sans-serif`; x.fillText('▶ Nueva partida', w / 2, h * .82); x.fillText('Continuar', w / 2, h * .92); return c.toDataURL('image/png'); };
+    const bytes = d => Uint8Array.from(atob(d.split(',')[1]), c => c.charCodeAt(0)).buffer;
+    window.ABIERTOS = 0; window.MAXIMO = 0;
+    const lento = async (v) => { window.MAXIMO = Math.max(window.MAXIMO, ++window.ABIERTOS); await new Promise(r => setTimeout(r, arte)); window.ABIERTOS--; return v(); };
     window.LLAMADAS = [];
     window.__TAURI__ = { core: { invoke: async (c, a) => {
       window.LLAMADAS.push([c, a]);
@@ -45,7 +54,13 @@ async function abrirPagina(b, w, h, { lista = [], ps = false, tema = '' } = {}) 
       if (c === 'juego_devolver') return 2;
       if (c === 'juego_importar') return { id: 'nuevo', nombre: 'Nuevo', motor: 'html', bytes: 5e6 };
       if (c === 'guardadas_borrar') return 2;
-      if (c === 'juegos_lista') return lista;
+      if (c === 'juegos_lista') return JSON.parse(JSON.stringify(lista));
+      if (c === 'juego_fondo' || c === 'juego_portada') { const j = lista.find(x => x.id === a.id); if (j) j[c === 'juego_fondo' ? 'fondo' : 'portada'] = a.datos; return null; }
+      if (c === 'juego_titulo') { if (!arte || a.id === 'j3') throw 'no trae'; const i = lista.findIndex(x => x.id === a.id); return lento(() => bytes(titulo(816, 624, i * 83 + 200, lista[i].nombre))); }
+      if (c === 'imagen_leer') return bytes(titulo(400, 600, 10, 'Mía'));
+      if (c === 'plugin:dialog|open') return window.ELEGIDA || null;
+      if (c === 'play_arte_lista') return {};
+      if (c === 'play_arte') return lento(() => !arte ? { icono: '', fondo: '' } : a.uri === 'u5' ? { icono: titulo(144, 80, 100, 'FIFA 13'), fondo: titulo(480, 272, 100, 'FIFA 13') } : a.uri === 'u6' ? { icono: titulo(144, 80, 20, 'SHIN BUDOKAI'), fondo: '' } : { icono: '', fondo: '' });
       if (c === 'play_estado') return { juegos: 'Juegos', psp: '', ps2: '' };
       if (c === 'play_guardada' || c === 'play_lista') return PS;
       if (c === 'juego_icono') throw 'no';
@@ -54,7 +69,7 @@ async function abrirPagina(b, w, h, { lista = [], ps = false, tema = '' } = {}) 
       if (/lista|opciones/.test(c)) return [];
       return null;
     } }, event: { listen: async () => () => {} } };
-  }, [lista, ps ? PS : [], tema]);
+  }, [lista, ps ? PS : [], tema, arte]);
   await p.goto('http://localhost:' + srv.address().port + '/');
   await p.waitForTimeout(600);
   await p.evaluate(() => { window.REX.entrarLocal?.(); window.REX.ir('telefono'); document.querySelectorAll('dialog[open]').forEach(d => d.close()); });
@@ -165,6 +180,63 @@ async function administrar(b) {
   comprobar(!errores.length, errores.join(' | ')); await p.close();
 }
 
+/** Botones «＋ Agregar», y portada y fondo sacados del propio juego. */
+async function automatico(b) {
+  console.log('Agregar y arte automático');
+  const de = (p, c) => p.evaluate(c => window.LLAMADAS.filter(x => x[0] === c).map(x => x[1]), c);
+  // la lista se ve antes de que termine el primero
+  let { p, errores } = await abrirPagina(b, 360, 740, { lista: juegos(30, 1), arte: 3000 });
+  comprobar(await p.$$eval('#locales .local', l => l.length) === 30 && !(await de(p, 'juego_fondo')).length, '30 juegos visibles antes del primer fondo');
+  comprobar(!errores.length, errores.join(' | ')); await p.close();
+
+  ({ p, errores } = await abrirPagina(b, 360, 740, { lista: juegos(4, 1).map(j => (j.id === 'j3' ? { ...j, forma: '' } : j)), arte: 60 }));
+  await p.waitForTimeout(1500);
+  const pedidos = (await de(p, 'juego_titulo')).map(a => a.id).sort();
+  comprobar(JSON.stringify(pedidos) === '["j0","j1","j2","j3"]', 'un título por juego: ' + pedidos);
+  comprobar(await p.evaluate(() => window.MAXIMO) === 1, 'nunca dos a la vez');
+  comprobar((await de(p, 'juego_portada')).length === 0, 'no toca las portadas');
+  comprobar((await de(p, 'juego_icono')).every(a => a.id === 'j3'), 'icono solo si no hubo fondo');
+  const t = id => p.$eval(`#locales .local[data-id="${id}"]`, e => ({ f: !!e.querySelector('img.lcFondo'), p: !!e.querySelector('.ico img'), t: e.querySelector('.ico').textContent.trim() }));
+  comprobar(JSON.stringify(await t('j0')) === '{"f":true,"p":true,"t":""}', 'portada cuadrada sobre el fondo');
+  comprobar(JSON.stringify(await t('j2')) === '{"f":true,"p":false,"t":""}', 'solo fondo, sin letras');
+  comprobar((await t('j3')).t.length === 2, 'sin título ni portada: letras');
+  if (capturas) await foto(p, 'auto_rpg', '#locales');
+  await p.evaluate(() => window.REX.recargar()); await p.waitForTimeout(400);
+  comprobar((await de(p, 'juego_titulo')).length === 4, 'no se vuelve a pedir');
+  // la portada puesta a mano gana
+  await p.evaluate(() => { window.ELEGIDA = 'yo.png'; });
+  await p.click('#locales .local[data-id="j2"] b'); await p.click('dialog[open] [data-a="portada"]'); await p.waitForTimeout(500);
+  comprobar((await t('j2')).p && (await t('j2')).f, 'portada a mano sobre el fondo');
+  await p.click('#locales .local[data-id="j2"] b'); await p.click('dialog[open] [data-a="sinfondo"]'); await p.waitForTimeout(500);
+  comprobar(!(await t('j2')).f && (await de(p, 'juego_titulo')).length === 4, 'quitar fondo no lo trae de vuelta');
+  await p.evaluate(() => { window.ELEGIDA = null; window.LLAMADAS = []; });
+  await p.click('#locales .lcMas'); await p.click('#locales .lcNueva'); await p.waitForTimeout(300);
+  comprobar((await de(p, 'plugin:dialog|open')).length === 2, 'los dos ＋ abren el selector');
+  comprobar(!errores.length, errores.join(' | ')); await p.close();
+
+  ({ p, errores } = await abrirPagina(b, 360, 740, { ps: true, arte: 60 }));
+  await p.click('#btnPlay'); await p.waitForTimeout(600); await p.click('[data-tab="ps2"]'); await p.waitForTimeout(400);
+  comprobar(!(await de(p, 'play_arte')).length, 'PS1 y PS2 no piden');
+  comprobar((await p.$eval('#psTit b', e => e.textContent)) === 'Mis juegos de PS2 · 5', 'título con cantidad');
+  await p.click('[data-tab="psp"]'); await p.waitForTimeout(900);
+  comprobar(JSON.stringify((await de(p, 'play_arte')).map(a => a.uri)) === '["u5","u6","u7"]', 'PSP pide los tres, una vez');
+  comprobar(await p.evaluate(() => window.MAXIMO) === 1, 'PSP de uno en uno');
+  comprobar((await de(p, 'play_arte_guardar')).map(a => [a.clave, !!a.icono, !!a.fondo].join()).join(' ') === 'FIFA 13.iso,true,true Dragon Ball Z Shin Budokai.iso,true,false Cazadores.iso,false,false', 'lo que guarda');
+  const c = i => p.$eval(`#psJuegos .psJuego:not(.psUltimo)[data-j="${i}"] .ico`, e => [!!e.querySelector('.psFondo'), !!e.querySelector('.psIcono'), !!e.querySelector('.psLetras'), e.classList.contains('gen'), !!e.querySelector('i')].map(Number).join(''));
+  comprobar(await c(5) === '11000' && await c(6) === '01010' && (await c(7)).startsWith('00'), 'cajas: ' + [await c(5), await c(6), await c(7)]);
+  if (capturas) await foto(p, 'auto_psp', '.psTabs');
+  await p.click('#psJuegos [data-j="6"]'); await p.waitForTimeout(400);
+  comprobar(await p.$('dialog[open] .psCabeza img'), 'la ficha usa el icono');
+  await cerrar(p);
+  for (const sel of ['#psTit [data-ps="abrir"]', '.psNueva']) {
+    await p.click(sel); await p.waitForTimeout(300);
+    comprobar((await p.$eval('dialog[open]', d => d.textContent)).includes('Escoge tu juego'), sel + ' abre el selector'); await cerrar(p); await p.waitForTimeout(200);
+  }
+  await p.click('[data-tab="ps4"]');
+  comprobar(!(await p.$('.psNueva')) && !(await p.isVisible('#psTit')), 'PS4 sin agregar');
+  comprobar(!errores.length, errores.join(' | ')); await p.close();
+}
+
 (async () => {
   const b = await chromium.launch();
   for (const [w, h] of [[360, 740], [800, 360]]) for (const [n, jugados] of [[0, 0], [1, 1], [2, 0], [2, 1], [30, 4]]) {
@@ -222,6 +294,7 @@ async function administrar(b) {
     await p.close();
   }
   await administrar(b);
+  await automatico(b);
   if (capturas) {
     fs.mkdirSync(capturas, { recursive: true });
     for (const [nombre, w, h, tema] of [['rpg', 360, 780, ''], ['suave', 360, 780, 'suave'], ['acostado', 800, 360, '']]) {
