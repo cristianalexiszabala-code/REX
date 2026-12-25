@@ -199,7 +199,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         val caben = pista.bufferSizeInFrames
         val cuadroNs = (1e9 / fps).toLong()
         // Android 12+: se le dice cuánto tarda cada cuadro para que suba la velocidad del procesador a tiempo.
-        val pista2 = if (Build.VERSION.SDK_INT >= 31) try {
+        var pista2 = if (Build.VERSION.SDK_INT >= 31) try {
             getSystemService(PerformanceHintManager::class.java)?.createHintSession(intArrayOf(Process.myTid()), cuadroNs)
         } catch (e: Exception) { null } else null
         pista.play()
@@ -220,6 +220,8 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             else { siguiente += cuadroNs; val falta = siguiente - System.nanoTime(); if (falta > 0) Thread.sleep(falta / 1_000_000, (falta % 1_000_000).toInt()) }
             // La tarjeta de memoria se revisa cada 3 segundos: si el juego guardó, queda en el teléfono.
             if (t0 - desde >= 1_000_000_000L) { vistos = ((n - nDesde) * 1e9 / (t0 - desde)).roundToInt(); desde = t0; nDesde = n }
+            // PSP y PS2 trabajan en varios hilos propios: ya en marcha, se les da prioridad de juego a los que más trabajan.
+            if (n == 180 || n == 1800) pista2 = apurar(pista2, cuadroNs)
             if (++n - guardadoEn >= fps * 3) {
                 guardadoEn = n
                 val r = JSONObject(Ps1Nativo.orden("tarjeta", "{}"))
@@ -235,6 +237,16 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         pista.release()
         guardarTodo()
         Ps1Nativo.cerrar()
+    }
+    /** Los hilos que más procesador llevan gastado suben de prioridad y entran en el aviso de velocidad de Android. */
+    private fun apurar(antes: PerformanceHintManager.Session?, cuadroNs: Long): PerformanceHintManager.Session? {
+        val yo = Process.myTid()
+        val otros = (File("/proc/self/task").listFiles() ?: emptyArray()).mapNotNull { d ->
+            try { val c = File(d, "stat").readText().substringAfterLast(") ").split(' '); d.name.toInt() to c[11].toLong() + c[12].toLong() } catch (_: Exception) { null }
+        }.filter { it.first != yo && it.second > 20 }.sortedByDescending { it.second }.take(4).map { it.first }
+        otros.forEach { try { Process.setThreadPriority(it, Process.THREAD_PRIORITY_DISPLAY) } catch (_: Exception) {} }
+        if (Build.VERSION.SDK_INT < 31) return antes
+        return try { getSystemService(PerformanceHintManager::class.java)?.createHintSession(intArrayOf(yo) + otros, cuadroNs)?.also { antes?.close() } ?: antes } catch (_: Exception) { antes }
     }
     private fun guardarTodo() { Ps1Nativo.orden("tarjeta", "{}"); Ps1Nativo.orden("guardar", """{"n":$AUTO}""") }
 

@@ -365,15 +365,21 @@ impl Partida {
 
     fn ruta_rapida(&self, n: u32) -> PathBuf { self.p.datos.join("rapidas").join(partidas::limpio(&self.p.id)).join(format!("{n}.estado")) }
     pub fn hay_rapida(&self, n: u32) -> bool { self.ruta_rapida(n).is_file() }
+    /// Play! sigue emulando en su hilo entre cuadro y cuadro. Sin pedirle más imágenes, termina la que lleva y
+    /// espera: solo entonces la consola está quieta y se puede guardar o volver.
+    fn quieto(&self) { if self.consola == Consola::Ps2 { std::thread::sleep(std::time::Duration::from_millis(150)) } }
     pub fn guardar_rapida(&self, n: u32) -> Result<(), String> {
         let b = unsafe {
             // Antes de que el juego arranque, el tamaño que dicen no es de verdad.
             if self.zona(2).is_none() { return Err("El juego todavía está cargando. Prueba en un momento.".into()) }
+            self.quieto();
             let tam = f!(self.lib, "retro_serialize_size", unsafe extern "C" fn() -> usize)();
             let mut b = vec![0u8; tam];
             if tam == 0 || !f!(self.lib, "retro_serialize", unsafe extern "C" fn(*mut c_void, usize) -> bool)(b.as_mut_ptr() as _, tam) {
                 return Err("El juego no dejó guardar en este momento. Prueba otra vez.".into());
             }
+            // Play! siempre pide 40 MB aunque use menos: el final vacío no se guarda.
+            if self.consola == Consola::Ps2 { b.extend((tam as u64).to_le_bytes()); let f = b[..tam].iter().rposition(|x| *x != 0).map_or(0, |i| i + 1); b.drain(f..tam); }
             b
         };
         let r = self.ruta_rapida(n);
@@ -382,7 +388,15 @@ impl Partida {
     }
     /// La tarjeta no se toca: si no, volver a una partida rápida vieja borraría lo guardado después.
     pub fn cargar_rapida(&mut self, n: u32) -> Result<(), String> {
-        let b = std::fs::read(self.ruta_rapida(n)).map_err(|_| "No hay partida rápida guardada".to_string())?;
+        let mut b = std::fs::read(self.ruta_rapida(n)).map_err(|_| "No hay partida rápida guardada".to_string())?;
+        if self.consola == Consola::Ps2 {
+            let f = b.len().saturating_sub(8);
+            let tam = b.get(f..).and_then(|x| x.try_into().ok()).map_or(0, u64::from_le_bytes) as usize;
+            if tam < f || tam > 256 << 20 { return Err("Esa partida rápida está dañada".into()) }
+            b.truncate(f);
+            b.resize(tam, 0);
+        }
+        self.quieto();
         let tarjeta = self.zona(0).map(|m| m.to_vec());
         let bien = unsafe { f!(self.lib, "retro_unserialize", unsafe extern "C" fn(*const c_void, usize) -> bool)(b.as_ptr() as _, b.len()) };
         if let (Some(m), Some(t)) = (self.zona(0), tarjeta) { m.copy_from_slice(&t) }
