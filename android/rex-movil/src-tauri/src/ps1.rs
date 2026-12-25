@@ -14,8 +14,8 @@ const MOTORES: &[Motor] = &[
     // Play! trae su propio arranque: no pide la BIOS de la consola.
     Motor { consola: "ps2", archivo: "play_libretro_android.so", sistema: "", seña: "", nombre: "PlayStation 2" },
 ];
-/// El «PSP de REX»: PPSSPP compilado por nosotros. Comparte carpeta, partidas, ajustes y trucos con el de siempre.
-const PSP_REX: Motor = Motor { consola: "psp", archivo: "rexpsp_libretro_android.so", sistema: "PPSSPP", seña: "bios/PPSSPP/compat.ini", nombre: "PSP de REX" };
+/// El PSP nuestro: PPSSPP compilado por REX. Su `nombre` es el que ve la gente; se cambia solo aquí. Comparte carpeta, partidas, ajustes y trucos con el de siempre.
+const PSP_REX: Motor = Motor { consola: "psp", archivo: "rexpsp_libretro_android.so", sistema: "PPSSPP", seña: "bios/PPSSPP/compat.ini", nombre: "PSREX" };
 fn es_rex(m: &Motor) -> bool { m.archivo == PSP_REX.archivo }
 /// `cual`: «rex» o nada (el de siempre). Solo cuenta en PSP.
 fn motor(consola: &Option<String>, cual: &Option<String>) -> Result<&'static Motor, String> {
@@ -30,7 +30,7 @@ fn carpeta(app: &AppHandle, m: &Motor) -> Result<PathBuf, String> {
 fn abi() -> Option<&'static str> {
     match std::env::consts::ARCH { "aarch64" => Some("arm64-v8a"), "arm" => Some("armeabi-v7a"), "x86_64" => Some("x86_64"), _ => None }
 }
-/// PS2 y el PSP de REX necesitan un celular de 64 bits.
+/// PS2 y el PSP nuestro necesitan un celular de 64 bits.
 fn puede_en(m: &Motor, abi: &str) -> bool { abi != "armeabi-v7a" || (m.consola != "ps2" && !es_rex(m)) }
 fn puede(m: &Motor) -> bool { abi().is_some_and(|a| puede_en(m, a)) }
 fn direccion(m: &Motor, abi: &str) -> String {
@@ -39,11 +39,11 @@ fn direccion(m: &Motor, abi: &str) -> String {
 }
 fn listo(dir: &Path, m: &Motor) -> bool { dir.join(m.archivo).is_file() && (m.seña.is_empty() || dir.join(m.seña).is_file()) }
 
-/// `consola`: «ps1» (si no se dice), «psp» o «ps2». `motor`: «rex» para el PSP de REX.
+/// `consola`: «ps1» (si no se dice), «psp» o «ps2». `motor`: «rex» para el PSP nuestro.
 #[tauri::command]
 pub fn ps1_estado(app: AppHandle, consola: Option<String>, motor: Option<String>) -> Result<Value, String> {
     let m = self::motor(&consola, &motor)?;
-    Ok(json!({ "listo": listo(&carpeta(&app, m)?, m), "sirve": cfg!(target_os = "android") && puede(m) }))
+    Ok(json!({ "listo": listo(&carpeta(&app, m)?, m), "sirve": cfg!(target_os = "android") && puede(m), "nombre": m.nombre }))
 }
 
 /// Todos los ajustes con su explicación, para que el jugador los vea y los mueva.

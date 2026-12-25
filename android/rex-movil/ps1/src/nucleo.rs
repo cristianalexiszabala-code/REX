@@ -234,6 +234,9 @@ pub struct Pedido {
     pub nucleo: PathBuf,
     /// Carpeta de datos de PS1 en la app (bios/, partidas/, rapidas/, trucos/).
     pub datos: PathBuf,
+    /// Dónde van las partidas rápidas si no es en «rapidas»: las de un motor de PSP no abren en el otro.
+    #[serde(default)]
+    pub rapidas: String,
     pub id: String,
     /// «ps1» (de fábrica), «psp» o «ps2».
     #[serde(default)]
@@ -567,7 +570,7 @@ impl Partida {
         Ok(())
     }
 
-    fn ruta_rapida(&self, n: u32) -> PathBuf { self.p.datos.join("rapidas").join(partidas::limpio(&self.p.id)).join(format!("{n}.estado")) }
+    fn ruta_rapida(&self, n: u32) -> PathBuf { self.p.datos.join(if self.p.rapidas.is_empty() { "rapidas".into() } else { partidas::limpio(&self.p.rapidas) }).join(partidas::limpio(&self.p.id)).join(format!("{n}.estado")) }
     pub fn hay_rapida(&self, n: u32) -> bool { let f = self.ruta_rapida(n); f.is_file() || partidas::copia_de(&f).is_file() }
     /// Play! sigue emulando en su hilo entre cuadro y cuadro. Sin pedirle más imágenes, termina la que lleva y
     /// espera: solo entonces la consola está quieta y se puede guardar o volver.

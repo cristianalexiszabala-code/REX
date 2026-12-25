@@ -340,6 +340,24 @@ dialog.hoja .rxm-sw select { width: auto; max-width: 55%; min-height: 40px; }
 .psTarjeta { text-align: left; width: 100%; cursor: pointer; color: inherit; font: inherit; }
 .psTabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 10px 0; }
 .psTabs .b { padding-inline: 4px; }
+.psMotor { display: grid; grid-template-columns: 1.45fr 1fr; gap: 8px; margin: 10px 0; }
+.psMotor[hidden] { display: none; }
+.psMotorB { position: relative; overflow: hidden; display: grid; align-content: center; justify-items: center; gap: 6px; min-height: 132px; padding: 12px 8px; border-radius: 14px; border: 2px solid var(--line); background: var(--panel); color: var(--text); font: inherit; text-align: center; cursor: pointer; }
+.psMotorB:active { transform: scale(.98); }
+.psMotorB svg { width: 84px; height: auto; } .psMotorB span { display: grid; gap: 2px; justify-items: center; }
+.psMotorB b { font-size: 16px; } .psMotorB small { font-size: 12px; opacity: .85; color: inherit; }
+.psMotorB em { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 4px; font-style: normal; }
+.psMotorB em i { font-style: normal; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.28); }
+.psMotorB .caja { fill: #2b2836; stroke: #8d889c; stroke-width: 2; } .psMotorB .vidrio { fill: #100e18; } .psMotorB .cruz, .psMotorB .teclas { fill: #b8b3c6; }
+.psMotorB.rex { color: #fff; border-color: #4b2f8f; background: radial-gradient(120% 90% at 50% 0, #7a2fd0 0, #3a1a78 45%, #120a2a 100%); }
+.psMotorB.rex b { font-size: 22px; font-weight: 900; letter-spacing: .08em; }
+.psMotorB.rex svg { width: 104px; filter: drop-shadow(0 4px 10px rgba(63,216,240,.35)); }
+.psMotorB.rex .caja { fill: #1a1330; stroke: #3fd8f0; } .psMotorB.rex .cresta { fill: #3fd8f0; } .psMotorB.rex .rayo { fill: #ffd34d; } .psMotorB.rex .cruz, .psMotorB.rex .teclas { fill: #fff; }
+.psMotorB.rex::after { content: ""; position: absolute; top: 0; bottom: 0; left: -60%; width: 40%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.2), transparent); animation: psBrillo 5s ease-in-out infinite; pointer-events: none; }
+@keyframes psBrillo { 0%, 60% { transform: none; } 100% { transform: translateX(420%); } }
+.psMotorB[aria-checked="true"] { border-color: #3fd8f0; box-shadow: 0 0 0 1px #3fd8f0, 0 8px 22px -8px #3fd8f0; }
+.psMotorB[aria-checked="true"]::before { content: "✓"; position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 900; background: #3fd8f0; color: #06202a; }
+@media (prefers-reduced-motion: reduce) { .psMotorB.rex::after { display: none; } }
 .psNivel { font-size: 13px; font-weight: 600; padding: 8px 12px; border-radius: var(--radius-sm); border: 1px solid currentColor; }
 .psNivel.ok { color: var(--ok); } .psNivel.justo { color: var(--warn); } .psNivel.mal { color: var(--bad); }
 .psPasos { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; }

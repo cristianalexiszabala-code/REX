@@ -104,6 +104,7 @@
       <p class="msg" id="psMsg" role="status"></p>
       <button class="b ancho" id="psBorrarZip" data-ps="borrarzip" hidden>🗑 Borrar el comprimido para ahorrar espacio</button>
       <div class="psTabs" role="tablist">${CONSOLAS.map(([c, n]) => `<button class="b" role="tab" data-tab="${c}">${n}</button>`).join("")}</div>
+      <div class="psMotor" id="psMotor" role="radiogroup" aria-label="Con qué jugar PSP" hidden></div>
       <p class="psNivel" id="psNivel" hidden></p>
       <div id="psGuia"></div>
       <div class="psTit" id="psTit"><b></b><button class="b" data-ps="abrir">＋ Agregar</button></div>
@@ -119,6 +120,7 @@
     $("#titulo").textContent = "PlayStation";
     $$('#pestanas button[data-ir="telefono"]').forEach(b => b.classList.add("activa"));
     pintar();
+    if (!NUESTRO) inv("ps1_estado", { consola: "psp", motor: "rex" }).then(x => { if (x?.sirve) { NUESTRO = x.nombre; pintar(); } }).catch(() => {});
     if (!TEL) inv("celular_evaluar", { renderer: renderer() }).then(t => { TEL = t; pintar(); }).catch(() => {});
     try { ESTADO = await inv("play_estado"); } catch (e) { return aviso(String(e), true); }
     // La lista de la última vez sale de una; por detrás se revisa.
@@ -228,6 +230,21 @@
     const i = e.target;
     if (i.tagName === "IMG" && !i.className) i.parentElement.classList.toggle("alta", i.naturalHeight > i.naturalWidth * 1.15);
   }, true);
+  /* El PSP nuestro al lado del de siempre. Su nombre lo pone ps1.rs (PSP_REX), y solo ahí. */
+  let NUESTRO = "";
+  const motorGeneral = () => leer("motorPsp", "ppsspp");
+  const DIBUJO = {
+    rex: `<svg viewBox="0 0 96 56" aria-hidden="true"><path class="cresta" d="M22 15 29 3l7 9 7-11 7 11 7-11 7 11 7-9 7 12z"/><rect class="caja" x="3" y="13" width="90" height="39" rx="17"/><rect class="vidrio" x="23" y="18" width="50" height="29" rx="4"/><path class="rayo" d="m51 20-11 14h7l-3 11 12-15h-7z"/><path class="cruz" d="M10.5 29h3v-3h3v3h3v3h-3v3h-3v-3h-3z"/><g class="teclas"><circle cx="82" cy="26" r="2"/><circle cx="82" cy="36" r="2"/><circle cx="77" cy="31" r="2"/><circle cx="87" cy="31" r="2"/></g></svg>`,
+    ppsspp: `<svg viewBox="0 0 96 56" aria-hidden="true"><rect class="caja" x="3" y="13" width="90" height="39" rx="17"/><rect class="vidrio" x="23" y="18" width="50" height="29" rx="4"/><path class="cruz" d="M10.5 29h3v-3h3v3h3v3h-3v3h-3v-3h-3z"/><g class="teclas"><circle cx="82" cy="26" r="2"/><circle cx="82" cy="36" r="2"/><circle cx="77" cy="31" r="2"/><circle cx="87" cy="31" r="2"/></g></svg>`,
+  };
+  function pintarMotor() {
+    const m = $("#psMotor"), hoy = motorGeneral();
+    m.hidden = tab !== "psp" || !NUESTRO;
+    if (m.hidden || m.dataset.hoy === hoy) return;
+    m.dataset.hoy = hoy;
+    m.innerHTML = [["rex", NUESTRO, "De REX, sobre PPSSPP", ["Vulkan u OpenGL", "Menos tirones"]], ["ppsspp", "PPSSPP", "El de siempre", []]].map(([k, t, s, l]) =>
+      `<button class="psMotorB ${k}" role="radio" data-motor="${k}" aria-checked="${k === hoy}">${DIBUJO[k]}<span><b>${esc(t)}</b><small>${s}</small>${l.length ? `<em>${l.map(x => `<i>${x}</i>`).join("")}</em>` : ""}</span></button>`).join("");
+  }
   function pintar() {
     $('.vista[data-vista="play"]').dataset.consola = tab;
     const fuera = ocultos(), vistos = JUEGOS.filter(j => !fuera.has(j.uri)), quitados = JUEGOS.length - vistos.length;
@@ -242,6 +259,7 @@
     p.hidden = n === undefined;
     const real = TEL?.consolas?.find(x => x.id === tab)?.medida;
     if (n !== undefined) { p.className = "psNivel " + NIVEL[n][1]; p.textContent = `Tu celular con ${nombreDe(tab)}: ${NIVEL[n][0]}` + (real ? ` · tus juegos van al ${real[0]} %` : ""); }
+    pintarMotor();
     $("#psGuia").innerHTML = guia();
     const s = series();
     $("#psSeries").hidden = !s;
@@ -303,6 +321,8 @@
   $('.vista[data-vista="play"]').addEventListener("click", async e => {
     const t = e.target.closest("[data-tab]");
     if (t) { tab = t.dataset.tab; return pintar(); }
+    const m = e.target.closest("[data-motor]")?.dataset.motor;
+    if (m) { guardar("motorPsp", m); pintarMotor(); return $(`#psMotor [data-motor="${m}"]`).focus({ preventScroll: true }); }
     const a = e.target.closest("[data-ps]")?.dataset.ps;
     if (a === "carpeta") {
       if (!(await elegir("juegos"))) return pintar();
@@ -600,7 +620,8 @@
   }
   const prefs = (j, c) => leer("juego", {})[j.uri] || { c: recomendada(c), base: recomendada(c), aj: {} };
   const ponerPrefs = (j, p) => guardar("juego", { ...leer("juego", {}), [j.uri]: p });
-  const motorDe = p => (p.motor === "rex" ? "rex" : null);
+  /** Lo que diga el juego; si no dice nada, lo elegido bajo la barra de consolas. */
+  const motorDe = p => ((p.motor || motorGeneral()) === "rex" ? "rex" : null);
   /** El valor de cada ajuste según la calidad elegida. */
   const valores = (ops, p) => Object.fromEntries(ops.map(o => [o.id, String(p.c === "gusto" ? p.aj[o.id] ?? o[p.base] : o[p.c])]));
   /** PS2 con .cue: el disco es la primera pista. */
@@ -632,7 +653,7 @@
     let p = prefs(j, c);
     // El motor de PSP elegido no se pierde al cambiar la calidad.
     const poner = q => { p = { ...q, motor: q.motor ?? p.motor }; ponerPrefs(j, p); };
-    const hayRex = c === "psp" && await inv("ps1_estado", { consola: c, motor: "rex" }).then(x => x.sirve !== false, () => false);
+    const hayRex = c === "psp" && NUESTRO;
     const n = nivelDe(c);
     const d = document.createElement("dialog");
     d.className = "hoja psHoja";
@@ -656,8 +677,8 @@
         <button class="b primario ancho psJugar" data-a="jugar">▶ Jugar</button>
         ${nuevo ? `<p class="ayuda">${nuevo}</p>` : ""}
         ${primeroAparte ? '<p class="ayuda">Si va mal, en «Más opciones» puedes abrirlo con ARMSX2.</p>' : ""}
-        ${hayRex ? `<div class="psCalidad">${[["rex", "PSP de REX"], ["ppsspp", "PPSSPP"]].map(([k, t]) => `<button class="b${motorDe(p) === (k === "rex" ? k : null) ? " primario" : ""}" data-m="${k}" aria-pressed="${motorDe(p) === (k === "rex" ? k : null)}"><b>${t}</b></button>`).join("")}</div>
-        <p class="ayuda">Tus partidas sirven en los dos. Las partidas rápidas son de cada motor.</p>` : ""}
+        ${hayRex ? `<div class="psCalidad">${[["rex", esc(NUESTRO)], ["ppsspp", "PPSSPP"]].map(([k, t]) => `<button class="b${motorDe(p) === (k === "rex" ? k : null) ? " primario" : ""}" data-m="${k}" aria-pressed="${motorDe(p) === (k === "rex" ? k : null)}"><b>${t}</b></button>`).join("")}</div>
+        <p class="ayuda">Esto cambia solo este juego. Tus partidas sirven en los dos. Las partidas rápidas son de cada motor.</p>` : ""}
         ${ops.length ? `<button class="b ancho" data-a="plegar" aria-expanded="${abierto}">⚙ Calidad: ${CALIDADES.find(x => x[0] === p.c)?.[2] || "Equilibrado"} ${abierto ? "▾" : "▸"}</button>` : ""}
         ${abierto ? `<div class="psCalidad">${CALIDADES.map(([k, i, t, s]) => `<button class="b${p.c === k ? " primario" : ""}" data-c="${k}" aria-pressed="${p.c === k}"><i>${i}</i><b>${t}</b><small>${s}</small></button>`).join("")}</div>
         <button class="b ancho" data-a="lista">${lista ? "Ocultar los ajustes" : "Ver todos los ajustes"}</button>
@@ -732,7 +753,7 @@
         return dibujar();
       }
       const m = e.target.closest("[data-m]")?.dataset.m;
-      if (m) { poner({ ...p, motor: m }); return dibujar(); }
+      if (m) { poner({ ...p, motor: m === motorGeneral() ? "" : m }); return dibujar(); }
       const a = e.target.closest("[data-a]")?.dataset.a;
       if (a === "cerrar") d.close();
       if (a === "borrar") { d.close(); borrar(j); }
@@ -1060,7 +1081,7 @@
   const porque = e => (/os error 28|no space/i.test(e) ? "No hay espacio en el teléfono: libera al menos 100 MB." : String(e));
 
   /** Hoja fija con barra mientras baja el motor. true = listo para jugar; false = la persona la cerró;
-      "otro" = falló el PSP de REX y quiere jugar con PPSSPP. */
+      "otro" = falló el nuestro y quiere jugar con PPSSPP. */
   function bajarMotor(c, motor = null) {
     const k = c + (motor || "");
     return new Promise(res => {
@@ -1073,7 +1094,7 @@
         // Con cada porcentaje solo cambian la barra y el número: rehacer la hoja se comería un toque en «Cerrar».
         const barra = !mal && d.querySelector(".barraProg");
         if (barra) { barra.style.setProperty("--p", pct / 100); d.querySelector(".ayuda").textContent = pct + " %"; return; }
-        d.innerHTML = `<div class="tarjeta"><h2>Preparando ${motor ? "el PSP de REX" : nombreDe(c)}, solo la primera vez</h2>
+        d.innerHTML = `<div class="tarjeta"><h2>Preparando ${motor ? esc(NUESTRO) : nombreDe(c)}, solo la primera vez</h2>
           ${mal ? `<p class="msg mal">${esc(mal)}</p><button class="b primario ancho" data-a="otra">🔄 Probar otra vez</button>${motor ? '<button class="b ancho" data-a="ppsspp">▶ Jugar con PPSSPP</button>' : ""}`
             : `<div class="barraProg" style="--p:${pct / 100}"><i></i></div><p class="ayuda">${pct} %</p>`}
           <button class="b ancho" data-a="cerrar">Cerrar</button></div>`;

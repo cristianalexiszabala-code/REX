@@ -6,7 +6,7 @@ fn main() {
     let juego = std::path::Path::new(&a[2]);
     let lista = std::fs::read_dir(juego.parent().unwrap()).unwrap().flatten().filter(|e| e.path().is_file())
         .map(|e| (e.file_name().to_string_lossy().into_owned(), std::fs::File::open(e.path()).unwrap())).collect();
-    let p = Pedido { nucleo: a[1].clone().into(), datos: std::env::temp_dir().join("rex_ps1_datos"), id: "prueba".into(), consola: std::env::var("CONSOLA").unwrap_or_default(),
+    let p = Pedido { nucleo: a[1].clone().into(), datos: std::env::temp_dir().join("rex_ps1_datos"), rapidas: std::env::var("RAPIDAS").unwrap_or_default(), id: "prueba".into(), consola: std::env::var("CONSOLA").unwrap_or_default(),
         principal: juego.file_name().unwrap().to_string_lossy().into(), calidad: a.get(5).cloned().unwrap_or_default(), ajustes: std::env::var("AJUSTES").ok().map(|x| serde_json::from_str(&x).unwrap()).unwrap_or_default() };
     let ultimo = Arc::new(Mutex::new((vec![], 0usize, 0usize, 0u32)));
     let u = ultimo.clone();

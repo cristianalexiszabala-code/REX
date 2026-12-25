@@ -811,7 +811,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     private fun limpio() = pedido.optString("id").replace(Regex("[\\\\/:*?\"<>|]"), "_").take(80).trim('.', ' ').ifEmpty { "juego" }
     /** Lo que se veía al abrir el menú: es la foto de la partida rápida. */
     private var foto: android.graphics.Bitmap? = null
-    private fun fotoDe(n: Int) = File(pedido.optString("datos"), "fotos/" + limpio() + "_$n.jpg")
+    private fun fotoDe(n: Int) = File(pedido.optString("datos"), "fotos/" + (if (pedido.has("rapidas")) "rex_" else "") + limpio() + "_$n.jpg")
     private fun tomarFoto() {
         foto = null
         if (!enPantalla || imagen.width == 0) return
