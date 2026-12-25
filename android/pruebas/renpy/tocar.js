@@ -194,6 +194,16 @@ async function avanzar(segundos) {
   console.log(`[${tag}] ${n} toques, ${textos.size} textos distintos`);
   if (textos.size < Math.min(5, Math.max(2, Math.ceil(n / 2)))) throw new Error("casi no avanzó el texto");
 }
+// Barras de Android (notificaciones y navegación): jugando no se ven, fuera del juego sí.
+async function barras(cuando, visibles) {
+  let l = [];
+  for (let i = 0; i < 4; i++) {
+    l = [...new Set(sh("dumpsys window").split("\n").filter(x => /InsetsSource\b.*(STATUS_BAR|NAVIGATION_BAR|statusBars|navigationBars).*visible=/.test(x)).map(x => x.trim()))];
+    if (l.length && l.some(x => /visible=true/.test(x)) === visibles) return console.log(`[${tag}] barras ${visibles ? "visibles" : "escondidas"}: ${cuando}`);
+    await dormir(2000);
+  }
+  fallo(`barras de Android ${visibles ? "escondidas" : "a la vista"} ${cuando}: ${l.join(" ; ").slice(0, 500)}`);
+}
 async function volverAlFrente() {
   const antes = (await estado())?.t;
   sh("input keyevent HOME"); await dormir(10000);
@@ -201,6 +211,10 @@ async function volverAlFrente() {
   vivo(); foto("4_vuelve");
   const e = await estado();
   if (!e || !(e.t > antes)) throw new Error("tras volver del fondo el juego no sigue (no late)");
+  await barras("al volver del fondo", false);
+  // Bajar la cortina de notificaciones y cerrarla quita y devuelve el foco.
+  sh("cmd statusbar expand-notifications"); await dormir(3000); sh("cmd statusbar collapse"); await dormir(4000);
+  await barras("tras abrir y cerrar las notificaciones", false);
   await avanzar(20);
 }
 async function salir() {
@@ -271,10 +285,10 @@ async function importar() {
       for (let i = 0; i < 2 && (await estado())?.menu; i++) { await tocarXY(...await delJuego(f[0] + f[2] / 2, f[1] + f[3] / 2, e)); await dormir(8000); }
       e = await estado();
       if (!e || e.menu) { foto("start"); throw new Error("Start no responde"); }
-      foto("2_jugando");
+      foto("2_jugando"); await barras("jugando", false);
       fase = "jugar 3 min"; await avanzar(180); foto("3_a_los_3_min");
       fase = "fondo y volver"; await volverAlFrente();
-      fase = "salir"; await salir(); await dormir(4000); foto("5_fuera"); medir(true);
+      fase = "salir"; await salir(); await dormir(4000); foto("5_fuera"); await barras("al salir del juego", true); medir(true);
     }
   } catch (e) {
     fallo(`${fase}: ${e.message}`); foto("fallo");

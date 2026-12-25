@@ -44,6 +44,8 @@
 - **REX se ajusta solo a tu celular** y sigues donde quedaste al volver a un juego. También puedes elegir la calidad a mano.
 - **Trucos en vivo en PS1, PSP y PS2:** toca el rayo ⚡ dentro del juego para poner vida, dinero o lo que busques. En PES de PSP y PS2 buscas un jugador por el apellido y cambias sus habilidades.
 - **Juegos Ren'Py más estables en el celular:** usan mucha menos memoria, abren más rápido desde la segunda vez, ocupan menos espacio y se guardan solos al salir.
+- **Pantalla completa de verdad en el celular:** al jugar se esconden las barras de Android y no vuelven solas; para salir, toca ⋯ o atrás dos veces.
+- **Ves cómo se prepara el juego:** porcentaje, tiempo que falta y qué archivo va al descomprimir, y qué está haciendo al abrir un juego Ren'Py.
 - **Partidas a salvo:** se guardan copias, y puedes recuperar las que el juego borró.
 - **Abre tus juegos como los tengas:** en .iso, .zip, .7z o .rar (también partido en varias partes), sin descomprimirlos antes. Los .rar con contraseña no abren. También desde tus descargas, con «Abrir con REX».
 - **Juegos Unity en el celular:** los de Windows se abren con GameNative, una app gratis que instalas aparte. REX le deja el juego listo y te avisa si tu celular no alcanza. Para eso te pide «acceso a todos los archivos»; es opcional, y sin él agregas el juego a mano. Los juegos Unity Web corren dentro de REX.
