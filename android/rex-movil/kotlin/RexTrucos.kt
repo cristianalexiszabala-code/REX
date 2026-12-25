@@ -471,7 +471,7 @@ class RexCapaTrucos : Service(), CasaTrucos {
             val error = if (r.startsWith("{")) JSONObject(r).optString("error") else ""
             ui.post {
                 if (menu == null && que != "conectar") return@post
-                if (error.isEmpty()) luego?.invoke(r) else if (error == "SIN_JUEGO") { titulo = ""; ver("trucos") } else avisar(error)
+                if (error.isEmpty()) luego?.invoke(r) else if (error == "SIN_JUEGO") { titulo = ""; trucos = null; ver("trucos") } else avisar(error)
             }
         }
     }
