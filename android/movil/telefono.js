@@ -296,8 +296,37 @@
   document.addEventListener("visibilitychange", () => { if (!document.hidden && !enJuego) buscarActualizacion(false); });
 
   /* ---------------- importar ---------------- */
+  // Porcentaje, cuánto falta y qué archivo va. `enMB`: los avances que vienen en bytes muestran también la velocidad.
+  const falta = s => (s < 90 ? Math.max(1, Math.round(s)) + " s" : Math.round(s / 60) + " min");
+  function contador(enMB) {
+    let t0 = 0, h0 = 0;
+    return a => {
+      if (!t0 || a.hechos < h0) { t0 = Date.now(); h0 = a.hechos; }
+      const s = (Date.now() - t0) / 1000, v = s > 2 ? (a.hechos - h0) / s : 0;
+      return (a.total ? Math.min(100, Math.floor(100 * a.hechos / a.total)) + " %" : mb(a.hechos)) +
+        (v > 0 && a.total > a.hechos ? " · faltan unos " + falta((a.total - a.hechos) / v) : "") + (enMB && v > 0 ? ` · ${(v / 1e6).toFixed(v < 1e7 ? 1 : 0)} MB/s` : "");
+    };
+  }
+  const pintarAvance = (texto, a, cuenta) => {
+    $("#impMsg").textContent = texto + (cuenta ? " " + cuenta : "");
+    $("#impArchivo").textContent = a.archivo ? a.archivo.replace(/\\/g, "/").split("/").slice(-2).join("/") : "";
+    $("#impProg").hidden = false; $("#impProg").style.setProperty("--p", a.total ? Math.min(1, a.hechos / a.total) : 0.3);
+  };
+  // La pantalla no se apaga mientras se prepara un juego: Android frena las apps con la pantalla apagada.
+  async function conLuz(fn) {
+    let luz = null;
+    const poner = async () => { try { if (!document.hidden) luz = await navigator.wakeLock.request("screen"); } catch {} };
+    document.addEventListener("visibilitychange", poner); poner();
+    try { return await fn(); }
+    finally { document.removeEventListener("visibilitychange", poner); try { luz?.release(); } catch {} $("#impArchivo").textContent = ""; }
+  }
+  let importando = "", cuentaImp = null;
   escuchar("importar-avance", a => {
-    const b = $("#impProg"); b.hidden = a.fase === "listo"; b.style.setProperty("--p", a.total ? a.hechos / a.total : 0);
+    if (!importando) return; // un juego de PlayStation: lo pinta rex-play.js
+    if (a.fase === "listo") return;
+    if (a.fase === "revisando") return pintarAvance("Ya casi: revisando el juego…", a);
+    if (cuentaImp?.fase !== a.fase) { cuentaImp = contador(true); cuentaImp.fase = a.fase; }
+    pintarAvance(a.fase === "copiando" ? "Copiando el archivo…" : importando, a, cuentaImp(a));
   });
   $("#btnImportar").onclick = async () => {
     let ruta;
@@ -307,10 +336,12 @@
     importar(typeof ruta === "string" ? ruta : ruta.path);
   };
   async function importar(ruta, unity = false) {
-    const m = $("#impMsg"); m.className = "msg"; m.textContent = unity ? "Preparando el juego… (los grandes tardan varios minutos)" : "Descomprimiendo… (los archivos de Windows que no sirven aquí se saltan)";
+    const m = $("#impMsg"); m.className = "msg"; m.textContent = "Abriendo el archivo…";
+    importando = unity ? "Preparando el juego…" : "Descomprimiendo…"; cuentaImp = null;
     $("#btnImportar").disabled = true;
+    m.scrollIntoView({ block: "center" });
     try {
-      const j = await inv("juego_importar", { ruta, unity });
+      const j = await conLuz(() => inv("juego_importar", { ruta, unity }));
       m.className = "msg ok"; m.textContent = `✓ «${j.nombre}» listo (${mb(j.bytes)})`;
       cargar();
       await devolver(j.id);
@@ -323,7 +354,7 @@
       if (String(e) === "ES_PLAY" && R.abrirPlay) { m.textContent = ""; return R.abrirPlay(ruta); }
       m.className = "msg mal"; m.textContent = String(e);
     }
-    finally { $("#btnImportar").disabled = false; $("#impProg").hidden = true; }
+    finally { importando = ""; $("#btnImportar").disabled = false; $("#impProg").hidden = true; }
   }
 
   /* ---------------- Unity de Windows: GameNative (Wine + Box64, app aparte) o Moonlight ---------------- */
@@ -507,8 +538,10 @@
   async function conAvance(texto, evento, fn) {
     const b = $("#impProg"), m = $("#impMsg");
     R.ir("telefono"); m.className = "msg"; m.textContent = texto; b.hidden = false; b.style.setProperty("--p", 0.02);
-    const fuera = await escuchar(evento, x => b.style.setProperty("--p", x.total ? x.hechos / x.total : 0.3));
-    try { const r = await fn(); m.textContent = ""; return r; }
+    m.scrollIntoView({ block: "center" });
+    const cuenta = contador(evento !== "renpy-avance"); // Ren'Py cuenta archivos, no bytes
+    const fuera = await escuchar(evento, x => { if (!x.listo) pintarAvance(texto, x, cuenta(x)); });
+    try { const r = await conLuz(fn); m.textContent = ""; return r; }
     catch (e) { m.className = "msg mal"; m.textContent = String(e); throw e; }
     finally { b.hidden = true; fuera?.(); }
   }
@@ -575,18 +608,20 @@
       <p class="ayuda">Los juegos de RPG Maker 2000/2003 corren con <b>EasyRPG Player</b> (gratis y libre). Se baja una sola vez, unos 6 MB, desde la página de REX en GitHub.</p>
       <button class="b primario ancho" data-a="bajar">⬇ Bajar EasyRPG y jugar</button>`, async a => {
       if (a !== "bajar") return;
-      const b = $("#impProg"), m = $("#impMsg");
-      m.className = "msg"; m.textContent = "Bajando EasyRPG…"; b.hidden = false;
-      const fuera = await escuchar("modulo-avance", x => b.style.setProperty("--p", x.total ? x.hechos / x.total : 0.3));
-      try { m.className = "msg ok"; m.textContent = "✓ " + await inv("modulo_bajar"); jugar(id); }
-      catch (e) { m.className = "msg mal"; m.textContent = String(e); }
-      finally { b.hidden = true; fuera?.(); }
+      try { aviso("✓ " + await conAvance("Bajando EasyRPG…", "modulo-avance", () => inv("modulo_bajar"))); jugar(id); } catch {}
     });
   }
 
   /* ---------------- ajustes de pantalla del juego (pedido de Qol) ----------------
      Se guardan por juego (rex.vista.<id>) y el último usado queda como base para los nuevos. */
   const VISTA_BASE = { ajuste: "encajar", zoom: 100, pos: "centro", nitido: false, orient: "horizontal", completa: true, encendida: true };
+  // Antes de la v0.45 «Pantalla completa» no hacía nada: quien la apagó probando la recupera encendida (una sola vez).
+  if (!localStorage.getItem("rex.completa45")) {
+    try {
+      Object.keys(localStorage).filter(k => k.startsWith("rex.vista")).forEach(k => { const v = JSON.parse(localStorage.getItem(k)); delete v.completa; localStorage.setItem(k, JSON.stringify(v)); });
+    } catch {}
+    localStorage.setItem("rex.completa45", "1");
+  }
   const vistaDe = id => {
     let v = {}; try { v = JSON.parse(localStorage.getItem("rex.vista." + id) || localStorage.getItem("rex.vista") || "{}"); } catch {}
     // v0.41: hacia dónde girar es del jugador, no de cada juego (rex.girar).
@@ -695,6 +730,10 @@
     history.pushState({ juego: id }, "");
     aplicarVista(vistaDe(id));
     mostrarBotones();
+    if (Number(localStorage.getItem("rex.comosalir") || 0) < 3) {
+      localStorage.setItem("rex.comosalir", Number(localStorage.getItem("rex.comosalir") || 0) + 1);
+      aviso("Para salir: toca ⋯ arriba a la izquierda, o atrás dos veces");
+    }
   }
   // En XP/VX no hay mensajes con el juego: el tamaño de los botones y la vibración elegidos en Ajustes van en la dirección.
   const mandoUrl = () => { try { const c = JSON.parse(localStorage.getItem("rex.mando") || "{}"); return c.sello ? "&mando=" + encodeURIComponent(JSON.stringify({ escala: c.escala || 1, vibrar: c.vibrar !== false, sello: c.sello })) : ""; } catch { return ""; } };

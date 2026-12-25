@@ -17,21 +17,21 @@ pub fn importar<R: Runtime>(app: &AppHandle<R>, dir: &Path, f: &mut fs::File, no
     let n = f.read(&mut ini).unwrap_or(0);
     let _ = f.rewind();
     if ini[..n].starts_with(b"Rar!\x1a\x07") {
-        return Some(abrir_rar(dir, f, nombre, unity, |hechos, todo| {
-            let _ = app.emit("importar-avance", json!({ "hechos": hechos, "total": todo.max(1), "fase": "descomprimiendo" }));
+        return Some(abrir_rar(dir, f, nombre, unity, |hechos, todo, archivo| {
+            let _ = app.emit("importar-avance", json!({ "hechos": hechos, "total": todo.max(1), "fase": "descomprimiendo", "archivo": archivo }));
         }));
     }
     if !ini[..n].starts_with(b"7z\xbc\xaf\x27\x1c") {
         return None;
     }
     let total = f.metadata().map(|m| m.len()).unwrap_or(0);
-    Some(abrir_7z(dir, f, nombre, unity, |hechos, todo| {
-        let _ = app.emit("importar-avance", json!({ "hechos": hechos, "total": todo.max(1), "fase": "descomprimiendo" }));
+    Some(abrir_7z(dir, f, nombre, unity, |hechos, todo, archivo| {
+        let _ = app.emit("importar-avance", json!({ "hechos": hechos, "total": todo.max(1), "fase": "descomprimiendo", "archivo": archivo }));
         let _ = total;
     }))
 }
 
-fn abrir_rar(dir: &Path, f: &mut fs::File, nombre: &str, unity: bool, mut avance: impl FnMut(u64, u64)) -> Result<JuegoLocal, String> {
+fn abrir_rar(dir: &Path, f: &mut fs::File, nombre: &str, unity: bool, mut avance: impl FnMut(u64, u64, &str)) -> Result<JuegoLocal, String> {
     let mut a = crate::rar::abrir(Box::new(std::io::BufReader::with_capacity(1 << 20, f)), vec![], crate::play_abrir::ram_libre())?;
     let n = a.indice();
     let plan = plan_unity(n.iter().map(|x| (x.0.as_str(), x.1)));
@@ -47,7 +47,7 @@ fn abrir_rar(dir: &Path, f: &mut fs::File, nombre: &str, unity: bool, mut avance
                 van += k;
                 if ultimo.elapsed().as_millis() > 200 {
                     ultimo = std::time::Instant::now();
-                    avance(van, todo);
+                    avance(van, todo, &rel);
                 }
                 Ok(())
             })?;
@@ -56,7 +56,7 @@ fn abrir_rar(dir: &Path, f: &mut fs::File, nombre: &str, unity: bool, mut avance
     })
 }
 
-fn abrir_7z(dir: &Path, f: &fs::File, nombre: &str, unity: bool, mut avance: impl FnMut(u64, u64)) -> Result<JuegoLocal, String> {
+fn abrir_7z(dir: &Path, f: &fs::File, nombre: &str, unity: bool, mut avance: impl FnMut(u64, u64, &str)) -> Result<JuegoLocal, String> {
     {
         let error = |e: sevenz_rust2::Error| {
             let t = e.to_string();
@@ -74,21 +74,20 @@ fn abrir_7z(dir: &Path, f: &fs::File, nombre: &str, unity: bool, mut avance: imp
         dejar_listo(dir, nombre, plan, unity, |tmp| {
         let todo: u64 = a.archive().files.iter().map(|e| e.size()).sum();
         let mut van = 0;
-        let mut ultimo = std::time::Instant::now();
+        let mut toca = juegos::cada_rato();
         a.for_each_entries(|e, r| {
             let rel = e.name().replace('\\', "/");
             if e.is_directory() || !inter::ruta_ok(&rel) {
                 // Con archivos «sólidos» hay que leerlos igual para llegar al siguiente.
-                std::io::copy(r, &mut std::io::sink())?;
+                van += std::io::copy(r, &mut std::io::sink())?;
                 return Ok(true);
             }
             let p = tmp.join(&rel);
             fs::create_dir_all(p.parent().unwrap_or(tmp))?;
-            van += std::io::copy(r, &mut fs::File::create(&p)?)?;
-            if ultimo.elapsed().as_millis() > 200 {
-                ultimo = std::time::Instant::now();
-                avance(van, todo);
-            }
+            juegos::copiar(r, &mut fs::File::create(&p)?, |k| {
+                van += k;
+                if toca() { avance(van, todo, &rel) }
+            })?;
             Ok(true)
         })
         .map_err(error)?;
@@ -224,7 +223,7 @@ mod pruebas {
         sevenz_rust2::compress_to_path(d.join("o"), d.join("j.7z")).unwrap();
         let dir = d.join("juegos");
         fs::create_dir_all(&dir).unwrap();
-        let j = abrir_7z(&dir, &fs::File::open(d.join("j.7z")).unwrap(), "Bonito.7z", false, |_, _| {}).unwrap();
+        let j = abrir_7z(&dir, &fs::File::open(d.join("j.7z")).unwrap(), "Bonito.7z", false, |_, _, _| {}).unwrap();
         assert_eq!((j.motor.as_str(), j.nombre.as_str()), ("rpgmaker-mv", "Bonito"));
         assert!(Path::new(&j.web).join("index.html").is_file() && !Path::new(&j.carpeta).join("Game.exe").exists());
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
