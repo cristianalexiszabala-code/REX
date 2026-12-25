@@ -401,7 +401,7 @@ fn meter_cache<W: Write + Seek>(z: &mut zip::ZipWriter<W>, web: &Path) -> Result
 pub fn datos(web: &Path) -> serde_json::Value {
     let m = fs::metadata(game_zip(web)).ok();
     let v = m.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
-    serde_json::json!({ "zip": m.map_or(0, |m| m.len()), "v": v, "cache": web.join(CARPETA).join("cache_puesta").is_file() })
+    serde_json::json!({ "zip": m.map_or(0, |m| m.len()), "v": v, "mayor": mayor(web), "cache": web.join(CARPETA).join("cache_puesta").is_file() })
 }
 
 fn comprimido() -> zip::write::SimpleFileOptions {
