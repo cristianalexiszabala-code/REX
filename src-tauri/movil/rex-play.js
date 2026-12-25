@@ -225,6 +225,7 @@
         ${c === "ps1" ? `<p class="ayuda">⚡ Los trucos en vivo están dentro del juego, en el botón ☰.</p>` : `<label class="psLiviano"><input type="checkbox" data-trucos${trucos() ? " checked" : ""}><span><b>⚡ Trucos en vivo</b><small>Una burbuja encima del juego para poner vida, dinero o balas infinitas. ${COMO[c]}</small></span></label>
         <label class="psLiviano"><input type="checkbox" data-liviano${liviano(c) ? " checked" : ""}><span><b>Modo liviano</b><small>REX se cierra al abrir el juego para dejarle la memoria.</small></span></label>`}
         <button class="b primario ancho psJugar" data-a="jugar">▶ Jugar</button>
+        ${["ps1", "psp", "ps2"].includes(c) ? '<button class="b ancho" data-a="partida">💾 Cambiar mi partida</button>' : ""}
         <div class="fila"><button class="b" data-a="portada">🖼 Portada</button>${j.consola ? "" : '<button class="b" data-a="consola">¿Otra consola?</button>'}<button class="b" data-a="cerrar">Cerrar</button></div>
       </div>`;
       d.firstElementChild.scrollTop = antes;
@@ -269,6 +270,7 @@
       if (a === "portada") { d.close(); ponerPortada(j); }
       if (a === "consola") { d.close(); preguntarConsola(j); }
       if (a === "jugar") { d.close(); jugar(j, c, ops, p); }
+      if (a === "partida") { d.close(); editarPartida(j, c); }
     };
     dibujar();
     d.showModal();
@@ -284,6 +286,140 @@
       guardar("portada", { ...leer("portada", {}), [j.nombre]: datos });
       pintar();
     } catch (e) { aviso("No pude usar esa imagen: " + String(e), true); }
+  }
+
+  /* ---------------- cambiar la partida guardada ---------------- */
+  const QUE = [["❤️", "Vida"], ["💰", "Dinero"], ["🔫", "Balas"], ["👤", "Jugador"], ["🔢", "Otro"]];
+  const dia = s => (s ? new Date(s * 1000).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" }) : "");
+
+  function editarPartida(j, c) {
+    const juego = { consola: c, id: j.nombre.replace(/\.[^.]+$/, ""), serie: j.serie || "" };
+    const d = document.createElement("dialog");
+    d.className = "hoja psHoja";
+    document.body.appendChild(d);
+    d.onclose = () => d.remove();
+    const E = { vista: "lista", todas: false, lista: null, mal: "", bien: "", p: null, que: 1, valor: "", tipo: 0, ficha: "", antes: "", copia: "", copias: [], res: null, nuevos: {}, ocupado: false };
+    const de = () => ({ ...juego, cual: E.p?.cual ?? "" });
+    const conCarpeta = () => c === "ps1" || ESTADO[c];
+
+    async function hacer(f) {
+      if (E.ocupado) return;
+      E.ocupado = true; E.mal = E.bien = ""; dibujar();
+      try { await f(); } catch (e) { E.mal = String(e); }
+      E.ocupado = false;
+      if (d.open) dibujar();
+    }
+    const cargar = () => hacer(async () => { E.lista = null; if (conCarpeta()) E.lista = await inv("guardadas_lista", { juego, todas: E.todas }); });
+    const copias = async () => { E.copias = await inv("guardadas_copias", { juego: de() }); };
+
+    function cuerpo() {
+      if (!conCarpeta()) return `<div class="psPaso"><p class="ayuda">Primero elige la carpeta de ${c === "psp" ? "PPSSPP (la que tiene «PSP» dentro)" : "datos de ARMSX2"}.</p><button class="b" data-g="carpeta">📁 Elegir carpeta</button></div>`;
+      if (E.vista === "lista") return `<h3>1. Elige la partida</h3>
+        ${E.lista ? E.lista.map((p, i) => `<button class="b ancho psPartida" data-p="${i}"><b>${p.protegida ? "🔒 " : ""}${esc(p.titulo)}</b><small>${esc(p.nombre)} · ${Math.ceil(p.bytes / 1024)} KB${p.fecha ? " · " + dia(p.fecha) : ""}</small></button>`).join("") || '<p class="ayuda">No veo partidas de este juego. Guarda una vez dentro del juego.</p>' : ""}
+        ${c === "ps1" ? "" : `<button class="b ancho" data-g="todas">${E.todas ? "Ver solo las de este juego" : "Ver todas"}</button>`}`;
+      if (E.vista === "copias") return `<h3>Volver a una copia</h3><p class="ayuda">${c === "ps2" ? "Vuelve la tarjeta de memoria entera, con todos sus juegos." : "Vuelve como estaba ese día."}</p>
+        ${E.copias.map((x, i) => `<button class="b ancho" data-v="${i}">↶ ${dia(x.fecha)}</button>`).join("") || '<p class="ayuda">Todavía no hay copias.</p>'}
+        <button class="b ancho" data-g="buscar">← Atrás</button>`;
+      const cabeza = `<p class="ayuda"><b>${esc(E.p.titulo)}</b> · ${esc(E.p.nombre)}</p>`;
+      if (E.p.protegida) return `${cabeza}<div class="psPaso"><b>🔒 Esta partida está protegida</b><p class="ayuda">Cámbialo con la burbuja ⚡ y guarda dentro del juego: queda para siempre.</p></div><button class="b ancho" data-g="lista">← Otra partida</button>`;
+      const jugador = E.que === 3;
+      return `${cabeza}<h3>2. ¿Qué quieres cambiar?</h3>
+        <div class="psQue">${QUE.map(([i, t], n) => `<button class="b${E.que === n ? " primario" : ""}" data-q="${n}"><i>${i}</i>${t}</button>`).join("")}</div>
+        ${jugador ? `<label>Escribe 3 o más números de su ficha, en el orden en que se ven<input data-e="ficha" inputmode="numeric" placeholder="78 82 65 90" value="${esc(E.ficha)}"></label>`
+          : `<label>Escribe el número que ves<input data-e="valor" inputmode="decimal" placeholder="500" value="${esc(E.valor)}"></label>
+          <label>Tipo de número<select data-e="tipo">${[[0, "Automático"], [1, "Chico (hasta 255)"], [2, "Mediano (hasta 65535)"], [4, "Grande"], [5, "Con decimales"]].map(([v, t]) => `<option value="${v}"${E.tipo === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+          ${E.copias.length ? `<label>¿Salen muchos? Compara con una copia<select data-e="copia"><option value="">No comparar</option>${E.copias.map(x => `<option value="${esc(x.copia)}"${E.copia === x.copia ? " selected" : ""}>${dia(x.fecha)}</option>`).join("")}</select></label>
+          ${E.copia ? `<label>En esa copia tenías<input data-e="antes" inputmode="decimal" value="${esc(E.antes)}"></label>` : ""}` : ""}`}
+        <button class="b primario ancho" data-g="ver">🔍 Buscar en la partida</button>
+        ${resultados()}
+        <div class="fila"><button class="b" data-g="copias">↶ Volver a una copia</button><button class="b" data-g="lista">← Otra partida</button></div>
+        <p class="nota">Algunos juegos revisan la partida y la rechazan si alguien la cambió. Si pasa, vuelve a la copia y hazlo con la burbuja ⚡ en vivo, guardando dentro del juego.</p>`;
+    }
+
+    function resultados() {
+      const r = E.res;
+      if (!r) return "";
+      if (!r.lista.length) return '<p class="ayuda">No lo encontré. Revisa el número o prueba otro tipo.</p>';
+      const entrada = (k, hoy) => `<input data-n="${k}" inputmode="decimal" placeholder="${esc(hoy)}" value="${esc(E.nuevos[k] ?? "")}" aria-label="Número nuevo en vez de ${esc(hoy)}">`;
+      return `<h3>3. Cambia y guarda</h3>
+        <p class="ayuda">${r.cuantos === 1 ? "Salió en un sitio." : `Salió en ${r.cuantos} sitios${r.cuantos > r.lista.length ? ` (muestro ${r.lista.length})` : ""}. Si son muchos, juega, haz que cambie, guarda y compara con la copia.`} Escribe el número nuevo.</p>
+        ${r.ficha ? r.lista.map((x, i) => `<div class="psFicha"><small>Ficha ${i + 1}</small>${r.ficha.map((v, n) => entrada(`${x.d + n * x.sep}:${x.tipo}`, v)).join("")}</div>`).join("")
+          : `${r.lista.length > 1 ? `<label>Poner este número en todos los de la lista<input data-e="todos" inputmode="decimal"></label>` : ""}
+          <div class="psSitios">${r.lista.map((x, i) => `<label><span>Sitio ${i + 1}: ${x.valor}</span>${entrada(`${x.d}:${x.tipo}`, x.valor)}</label>`).join("")}</div>`}
+        <button class="b primario ancho" data-g="guardar">💾 Cambiar y guardar</button>`;
+    }
+
+    function dibujar() {
+      const antes = d.firstElementChild?.scrollTop || 0;
+      d.innerHTML = `<div class="tarjeta"><h2>💾 Cambiar mi partida</h2><p class="psNivel justo">REX guarda una copia antes. Cierra el juego primero.</p>
+        ${cuerpo()}
+        ${E.ocupado ? '<p class="msg">Un momento…</p>' : ""}${E.mal ? `<p class="msg mal">${esc(E.mal)}</p>` : ""}${E.bien ? `<p class="msg ok">${esc(E.bien)}</p>` : ""}
+        <button class="b ancho" data-g="cerrar">Cerrar</button></div>`;
+      d.firstElementChild.scrollTop = antes;
+    }
+
+    const numero = t => { const n = Number(String(t).trim().replace(",", ".")); return String(t).trim() && Number.isFinite(n) ? n : null; };
+    async function ver() {
+      E.res = null; E.nuevos = {};
+      if (E.que === 3) {
+        const valores = E.ficha.split(/\D+/).filter(Boolean).map(Number);
+        const lista = await inv("guardadas_ficha", { juego: de(), valores });
+        E.res = { cuantos: lista.length, lista, ficha: valores };
+        return;
+      }
+      const valor = numero(E.valor);
+      if (valor === null) throw "Escribe el número que ves en el juego";
+      let antes = null;
+      if (E.copia) {
+        if (numero(E.antes) === null) throw "Escribe cuánto tenías en esa copia";
+        antes = { copia: E.copia, valor: numero(E.antes) };
+      }
+      E.res = await inv("guardadas_buscar", { juego: de(), valor, tipo: E.tipo, antes });
+    }
+
+    d.oninput = e => {
+      const { e: campo, n } = e.target.dataset;
+      if (n) E.nuevos[n] = e.target.value;
+      if (campo === "todos") {
+        d.querySelectorAll("[data-n]").forEach(i => { i.value = e.target.value; E.nuevos[i.dataset.n] = e.target.value; });
+      } else if (campo === "tipo") E.tipo = +e.target.value;
+      else if (campo === "copia") { E.copia = e.target.value; dibujar(); }
+      else if (campo) E[campo] = e.target.value;
+    };
+    d.onclick = async e => {
+      if (e.target === d) return d.close();
+      const b = e.target.closest("button");
+      if (!b) return;
+      const { g, p, q, v } = b.dataset;
+      if (g === "cerrar") return d.close();
+      if (E.ocupado) return;
+      if (g === "carpeta") { await elegir(c); return cargar(); }
+      if (g === "todas") { E.todas = !E.todas; return cargar(); }
+      if (g === "lista") { E.vista = "lista"; E.res = null; return cargar(); }
+      if (g === "buscar") { E.vista = "buscar"; E.res = null; E.mal = E.bien = ""; return dibujar(); }
+      if (p !== undefined) { E.p = E.lista[p]; E.vista = "buscar"; E.res = null; E.copia = ""; return hacer(copias); }
+      if (q !== undefined) { E.que = +q; E.res = null; return dibujar(); }
+      if (g === "ver") return hacer(ver);
+      if (g === "copias") { E.vista = "copias"; return hacer(copias); }
+      if (v !== undefined) return hacer(async () => {
+        await inv("guardadas_volver", { juego: de(), copia: E.copias[v].copia });
+        await copias(); E.vista = "buscar"; E.res = null; E.bien = "✓ Listo: volvió esa copia";
+      });
+      if (g === "guardar") return hacer(async () => {
+        const cambios = Object.entries(E.nuevos).filter(([, t]) => String(t).trim()).map(([k, t]) => {
+          const [dir, tipo] = k.split(":").map(Number), valor = numero(t);
+          if (valor === null) throw `«${t}» no es un número`;
+          return { d: dir, tipo, valor };
+        });
+        if (!cambios.length) throw "Escribe al menos un número nuevo";
+        await inv("guardadas_cambiar", { juego: de(), cambios });
+        E.res = null; E.valor = ""; E.copia = ""; await copias();
+        E.bien = "✓ Guardado. Abre el juego y carga tu partida.";
+      });
+    };
+    dibujar();
+    d.showModal();
+    inv("play_estado").then(x => { ESTADO = x; cargar(); }).catch(() => cargar());
   }
 
   /* ---------------- jugar ---------------- */

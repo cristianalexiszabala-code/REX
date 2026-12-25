@@ -232,12 +232,12 @@ fn emuladores(consola: &str) -> &'static [(&'static str, &'static str)] {
 
 /* ---------------- comandos ---------------- */
 
-async fn aparte<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+pub(crate) async fn aparte<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
 /// Una orden a kotlin/RexPlay.kt; responde JSON ({"error": …} si falló).
-fn orden(o: Value) -> Result<Value, String> {
+pub(crate) fn orden(o: Value) -> Result<Value, String> {
     let v: Value = serde_json::from_str(&puente::orden(&o.to_string())?).map_err(|e| e.to_string())?;
     match v["error"].as_str() {
         Some(e) => Err(e.to_string()),
@@ -246,7 +246,11 @@ fn orden(o: Value) -> Result<Value, String> {
 }
 
 fn abrir_uri(uri: &str) -> Result<std::fs::File, String> {
-    puente::archivo(orden(json!({ "que": "fd", "uri": uri }))?.as_i64().ok_or("No pude abrir el archivo")? as i32)
+    fd(json!({ "que": "fd", "uri": uri }))
+}
+
+pub(crate) fn fd(o: Value) -> Result<std::fs::File, String> {
+    puente::archivo(orden(o)?.as_i64().ok_or("No pude abrir el archivo")? as i32)
 }
 
 #[tauri::command]
