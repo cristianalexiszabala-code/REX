@@ -6,6 +6,7 @@
 
 mod abrir;
 mod apk;
+mod arte;
 mod capa;
 mod carpeta;
 pub mod celular;
@@ -90,6 +91,11 @@ pub fn run() {
             juegos::juego_renombrar,
             juegos::juego_portada,
             juegos::juego_icono,
+            arte::juego_titulo,
+            arte::juego_fondo,
+            arte::play_arte,
+            arte::play_arte_lista,
+            arte::play_arte_guardar,
             juegos::imagen_leer,
             juegos::juego_abrir,
             juegos::juego_cerrar,

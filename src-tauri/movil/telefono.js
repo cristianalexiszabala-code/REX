@@ -22,8 +22,10 @@
   const familia = m => (/^rpgmaker-/.test(m) ? "rpg" : /^[a-z]+$/.test(m) ? m : "html");
   function tarjeta(j, sigue) {
     const motor = esc(MOTOR[j.motor] || j.motor);
-    const ico = `<span class="ico">${j.portada ? `<img src="${esc(j.portada)}" alt="" loading="lazy" decoding="async">` : esc(j.nombre.slice(0, 2).toUpperCase())}</span>`;
-    const abre = `<div class="local${sigue ? " lcSigue" : ""}" data-id="${esc(j.id)}" data-fam="${familia(j.motor)}" role="button" tabindex="0">`;
+    // El fondo (la pantalla de título) va detrás; la portada nunca se pisa.
+    const fondo = j.fondo ? `<img class="lcFondo" src="${esc(j.fondo)}" alt="" loading="lazy" decoding="async">` : "";
+    const ico = `${fondo}<span class="ico">${j.portada ? `<img src="${esc(j.portada)}" alt="" loading="lazy" decoding="async">` : j.fondo ? "" : esc(j.nombre.slice(0, 2).toUpperCase())}</span>`;
+    const abre = `<div class="local${sigue ? " lcSigue" : ""}${j.fondo ? " conFondo" : ""}" data-id="${esc(j.id)}" data-fam="${familia(j.motor)}" role="button" tabindex="0">`;
     const jugarBtn = `<button class="jugar" data-jugar="${esc(j.id)}" aria-label="Jugar">${sigue ? "▶ Jugar" : "▶"}</button>`;
     return sigue
       ? `${abre}${ico}<span class="lcInfo"><span class="lcEtq">Sigue jugando</span><b>${esc(j.nombre)}</b><em class="lcMotor">${motor}</em><small>${mb(j.bytes)}</small>${jugarBtn}</span></div>`
@@ -34,14 +36,14 @@
     const orden = [...LOCALES].sort((a, b) => (b.ultima_vez || 0) - (a.ultima_vez || 0) || (b.agregado || 0) - (a.agregado || 0));
     const sigue = orden[0]?.ultima_vez ? orden.shift() : null;
     $("#locales").innerHTML = LOCALES.length
-      ? `<h2 class="lcTit">Mis juegos <span class="lcNum">${LOCALES.length} · ${mb(LOCALES.reduce((t, j) => t + j.bytes, 0))}</span></h2>${sigue ? tarjeta(sigue, true) : ""}${orden.map(j => tarjeta(j)).join("")}`
-      : `<div class="tarjeta lcVacio"><span aria-hidden="true">🎮</span><b>Aún no hay juegos en el teléfono.</b><p class="ayuda">Toca «Agregar juego» y elige el que descargaste.</p></div>`;
+      ? `<h2 class="lcTit">Mis juegos <span class="lcNum">${LOCALES.length} · ${mb(LOCALES.reduce((t, j) => t + j.bytes, 0))}</span><button class="b lcMas" data-mas>＋ Agregar</button></h2>${sigue ? tarjeta(sigue, true) : ""}${orden.map(j => tarjeta(j)).join("")}<button class="lcNueva" data-mas><span><i aria-hidden="true">＋</i>Agregar juego</span></button>`
+      : `<div class="tarjeta lcVacio"><span aria-hidden="true">🎮</span><b>Aún no hay juegos en el teléfono.</b><p class="ayuda">Toca «Agregar juego» y elige el que descargaste.</p><button class="b primario" data-mas>＋ Agregar juego</button></div>`;
     iconosSolos();
   }
   // Portada vertical: llena la tarjeta. Icono cuadrado (casi todas): queda centrado, sin estirar.
   $("#locales").addEventListener("load", e => {
     const i = e.target;
-    if (i.tagName === "IMG") i.parentElement.classList.toggle("alta", i.naturalHeight > i.naturalWidth * 1.15);
+    if (i.tagName === "IMG" && i.className !== "lcFondo") i.parentElement.classList.toggle("alta", i.naturalHeight > i.naturalWidth * 1.15);
   }, true);
 
   /* ---------------- nombre y portada (los elige el jugador) ---------------- */
@@ -64,14 +66,55 @@
     }
     return d;
   }
-  // Si el juego trae su propio ícono, se pone solo (una vez; si el jugador lo quita, no vuelve).
+  /* Portada y fondo automáticos, sacados del propio juego: una vez por juego, de uno en uno y sin
+     jugar a la vez. Si la persona los quita, no vuelven. */
+  let sacando = false;
+  const fallados = new Set();
+  const marca = (tipo, id) => localStorage.getItem(`rex.${tipo}.${id}`);
+  const marcar = (tipo, id) => localStorage.setItem(`rex.${tipo}.${id}`, "1");
+  const faltaArte = j => !fallados.has(j.id) && ((!j.fondo && !marca("fon", j.id)) || (!j.portada && !j.fondo && !marca("ico", j.id)));
+  const actual = id => LOCALES.find(x => x.id === id);
   async function iconosSolos() {
-    let cambio = false;
-    for (const j of LOCALES.filter(j => !j.portada && !localStorage.getItem("rex.ico." + j.id))) {
-      localStorage.setItem("rex.ico." + j.id, "1");
-      try { await inv("juego_portada", { id: j.id, datos: await achicar(await inv("juego_icono", { id: j.id })) }); cambio = true; } catch { }
+    if (sacando) return;
+    sacando = true;
+    try {
+      let j;
+      while (!enJuego && (j = LOCALES.find(faltaArte))) {
+        await arteDe(j.id);
+        await new Promise(r => setTimeout(r, 0));
+      }
+    } finally { sacando = false; }
+  }
+  async function arteDe(id) {
+    const antes = actual(id);
+    if (!antes.fondo && !marca("fon", id)) {
+      marcar("fon", id);
+      let datos = null;
+      try { datos = await achicar(await inv("juego_titulo", { id }), true); } catch { } // no trae, o la imagen es rara
+      if (datos) {
+        try {
+          await inv("juego_fondo", { id, datos });
+          if (actual(id)) { actual(id).fondo = datos; repintar(id); }
+        } catch { localStorage.removeItem("rex.fon." + id); fallados.add(id); return; }
+      }
     }
-    if (cambio) cargar();
+    const j = actual(id);
+    if (!j || j.portada || j.fondo || marca("ico", id)) return;
+    marcar("ico", id);
+    try {
+      const datos = await achicar(await inv("juego_icono", { id }));
+      if (!actual(id) || actual(id).portada) return; // mientras tanto la persona puso la suya
+      await inv("juego_portada", { id, datos });
+      if (actual(id)) { actual(id).portada = datos; repintar(id); }
+    } catch { }
+  }
+  // Solo la tarjeta de ese juego: la lista no se vuelve a pintar entera.
+  function repintar(id) {
+    const el = $$("#locales .local").find(e => e.dataset.id === id), j = actual(id);
+    if (!el || !j) return;
+    const t = document.createElement("template");
+    t.innerHTML = tarjeta(j, el.classList.contains("lcSigue"));
+    el.replaceWith(t.content);
   }
   async function elegirPortada(j) {
     let ruta;
@@ -96,7 +139,12 @@
     const i = $("#nuevoNombre"); i.oninput = () => nuevo = i.value; i.focus(); i.select();
     i.onkeydown = e => { if (e.key === "Enter") i.closest("dialog").querySelector('[data-a="guardar"]').click(); };
   }
+  function agregar() {
+    if ($("#btnImportar").disabled) return aviso("Espera a que termine el juego que se está preparando");
+    $("#btnImportar").click();
+  }
   $("#locales").addEventListener("click", e => {
+    if (e.target.closest("[data-mas]")) return agregar();
     const jg = e.target.closest("[data-jugar]");
     if (jg) return jugar(jg.dataset.jugar);
     const t = e.target.closest(".local"); if (!t) return;
@@ -113,7 +161,7 @@
       ${j.motor === "unity" ? OPCIONES_UNITY : rpg ? '<button class="b ancho" data-a="traducir">🌐 Traducir</button>' : '<p class="ayuda">La traducción en el teléfono es para RPG Maker, TyranoBuilder, Kirikiri y AliceSoft. Si tradujiste el juego en el PC, pásalo ya traducido.</p>'}
       ${j.motor === "unity" ? "" : `<div class="dos"><button class="b" data-a="partidas">🔄 Partidas con el PC</button><button class="b" data-a="llevar">💻 Enviar al PC</button>
         <button class="b" data-a="trucos">⚡ Trucos</button><button class="b" data-a="carpeta">📁 Carpeta y ajustes</button></div>`}
-      <div class="fila"><button class="b" data-a="nombre">✏️ Nombre</button><button class="b" data-a="portada">🖼 Portada</button>${j.portada ? '<button class="b" data-a="sinportada">Quitar portada</button>' : ""}</div>
+      <div class="fila"><button class="b" data-a="nombre">✏️ Nombre</button><button class="b" data-a="portada">🖼 Portada</button>${j.portada ? '<button class="b" data-a="sinportada">Quitar portada</button>' : ""}${j.fondo ? '<button class="b" data-a="sinfondo">Quitar fondo</button>' : ""}</div>
       ${j.motor === "unity" ? "" : `<small>Velocidad (se nota en batería y calor)</small>
       <div class="fila">${Object.entries(MODOS).map(([k, n]) => `<button class="b${modoDe(j.id) === k ? " primario" : ""}" data-a="modo-${k}">${n}</button>`).join("")}</div>`}
       ${RGSS(j.motor) ? '<button class="b ancho" data-a="rtp">🧩 Agregar RTP (si el juego lo pide)</button>' : ""}
@@ -130,6 +178,7 @@
       if (a === "nombre") cambiarNombre(j);
       if (a === "portada") elegirPortada(j);
       if (a === "sinportada") { try { await inv("juego_portada", { id: j.id, datos: null }); cargar(); } catch (e) { aviso(String(e), true); } }
+      if (a === "sinfondo") { marcar("fon", j.id); try { await inv("juego_fondo", { id: j.id, datos: null }); cargar(); } catch (e) { aviso(String(e), true); } }
       if (a === "borrar") borrarJuego(j);
     });
     if (j.motor === "unity") ponerOpcionesUnity(j);
