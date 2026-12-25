@@ -47,6 +47,10 @@ pub struct Resumen {
     pub ram_max_gb: f32,
     pub temp_max: Option<f32>,
     pub juego_ram_max_gb: f32,
+    pub ram_total_gb: f32,
+    /// Muestras con la gráfica al límite, y con el procesador al límite sin estarlo ella.
+    pub tope_gpu: u32,
+    pub tope_cpu: u32,
 }
 
 /// Un mensaje de REX encima del juego (cronómetro, límite de tiempo, medidor). Se ve aunque el
@@ -239,13 +243,55 @@ impl Resumen {
         self.cpu_max = self.cpu_max.max(s.cpu_percent);
         self.gpu_max = self.gpu_max.max(g);
         self.ram_max_gb = self.ram_max_gb.max(s.ram_used_bytes as f32 / 1_073_741_824.0);
-        if let Some(t) = s.temperatures.iter().map(|t| t.celsius).reduce(f32::max) {
+        self.ram_total_gb = s.ram_total_bytes as f32 / 1_073_741_824.0;
+        if s.gpu_percent.is_some() {
+            if g >= 90.0 {
+                self.tope_gpu += 1;
+            } else if g < 80.0 && (s.cpu_percent >= 85.0 || s.cpu_per_core.iter().any(|&c| c >= 95.0)) {
+                self.tope_cpu += 1;
+            }
+        }
+        if let Some(t) = s.temperatures.iter().map(|t| t.celsius).chain(s.gpu_temp).reduce(f32::max) {
             self.temp_max = Some(self.temp_max.map_or(t, |x| x.max(t)));
         }
         if let Some(j) = &s.game {
             self.juego_ram_max_gb = self.juego_ram_max_gb.max(j.ram_bytes as f32 / 1_073_741_824.0);
         }
         self.muestras += 1;
+    }
+
+    /// En una frase, qué frenó la partida. Con menos de 40 muestras (unos 2 min) no dice nada.
+    pub fn freno(&self) -> Option<String> {
+        if self.muestras < 40 {
+            return None;
+        }
+        let casi_siempre = |n: u32| n * 10 >= self.muestras * 6;
+        if self.ram_total_gb > 0.0 && self.ram_max_gb >= self.ram_total_gb * 0.92 {
+            Some(format!("Lo que más frenó: la RAM (llegó a {:.1} de {:.1} GB). Cierra otros programas antes de jugar o baja la calidad de las texturas.", self.ram_max_gb, self.ram_total_gb))
+        } else if casi_siempre(self.tope_gpu) {
+            Some("Lo que más frenó: la gráfica. Lo que más ayuda es bajar la resolución o las sombras dentro del juego.".into())
+        } else if casi_siempre(self.tope_cpu) {
+            Some("Lo que más frenó: el procesador. Bajar la resolución casi no ayuda; baja la distancia de dibujado, la física o la cantidad de personajes.".into())
+        } else {
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod pruebas_freno {
+    use super::Resumen;
+
+    #[test]
+    fn que_freno() {
+        let base = Resumen { muestras: 100, ram_total_gb: 16.0, ram_max_gb: 10.0, ..Default::default() };
+        let de = |r: Resumen| r.freno().unwrap_or_default();
+        assert_eq!(base.freno(), None);
+        assert!(de(Resumen { ram_max_gb: 15.0, tope_gpu: 100, ..base.clone() }).contains("la RAM (llegó a 15.0 de 16.0 GB)"));
+        assert!(de(Resumen { tope_gpu: 60, ..base.clone() }).contains("la gráfica"));
+        assert!(de(Resumen { tope_cpu: 60, tope_gpu: 40, ..base.clone() }).contains("el procesador"));
+        assert_eq!(Resumen { tope_gpu: 59, ..base.clone() }.freno(), None);
+        assert_eq!(Resumen { muestras: 39, tope_gpu: 39, ..base }.freno(), None);
     }
 }
 
