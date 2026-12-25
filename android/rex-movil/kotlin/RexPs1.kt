@@ -243,7 +243,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         pista.play(); runOnUiThread { pedirSonido() }
         val cadaCuanto = fps * if (consola == "ps1") 180 else 300; var autoEn = 0
         var desde = System.nanoTime(); var nDesde = 0; var muestras = 0; var lentos = 0; var peor = 0
-        var forzados = Ps1Nativo.forzados(); var escritos = 0L; var n = 0; var siguiente = System.nanoTime(); var medio = cuadroNs.toDouble(); var callados = 0; var guardadoEn = 0; var revisiones = 0
+        var forzados = Ps1Nativo.forzados(); var tras = 0; var escritos = 0L; var n = 0; var siguiente = System.nanoTime(); var medio = cuadroNs.toDouble(); var callados = 0; var guardadoEn = 0; var revisiones = 0
         while (vivo) {
             while (true) { val t = cola.poll() ?: break; t() }
             // De vuelta de otra app la pantalla está en negro: unos cuadros para que se vea dónde iba.
@@ -265,14 +265,15 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             if (Build.VERSION.SDK_INT >= 31) pista2?.reportActualWorkDuration(maxOf(1, System.nanoTime() - t0 - dormido))
             // Al soltar ⏩ el sonido está vacío: se llena de una vez.
             if (rapido) siguiente = System.nanoTime() - (medio * 4).toLong()
-            else if (cargando) { siguiente = System.nanoTime(); callados = 0; if (s.isNotEmpty()) escritos += maxOf(0, pista.write(s, 0, s.size, AudioTrack.WRITE_NON_BLOCKING)) / 2 }
+            else if (cargando) { tras = 4; siguiente = System.nanoTime(); callados = 0; if (s.isNotEmpty()) escritos += maxOf(0, pista.write(s, 0, s.size, AudioTrack.WRITE_NON_BLOCKING)) / 2 }
             else {
                 // Un cuadro repetido no se muestra, pero dura lo mismo.
                 val falta = siguiente - System.nanoTime(); if (falta > 0) java.util.concurrent.locks.LockSupport.parkNanos(minOf(falta, 100_000_000))
                 // Cuánto juego trae cada cuadro lo dice su sonido: hay juegos de 30, 50 y 60.
                 if (s.isEmpty()) { if (++callados > 8) medio = cuadroNs.toDouble() }
                 else {
-                    medio = (medio + (s.size / 2 * 1e9 / hz / (callados + 1) - medio) * .05).coerceIn(5e6, 1e8); callados = 0
+                    // El primer cuadro tras una carga trae sonido de más: no cuenta para el ritmo.
+                    if (tras > 0) tras-- else medio = (medio + (s.size / 2 * 1e9 / hz / (callados + 1) - medio) * .05).coerceIn(5e6, 1e8); callados = 0
                     pista.write(s, 0, s.size); escritos += s.size / 2 }
             }
             // La tarjeta de memoria se revisa cada 3 segundos: si el juego guardó, queda en el teléfono.
