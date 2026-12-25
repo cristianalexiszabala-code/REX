@@ -18,7 +18,7 @@
 
   /* ---------------- conseguir juegos: solo fuentes permitidas, todo en esta tabla ---------------- */
   const GRATIS = [
-    ["PSP", "Dentro de PPSSPP toca «Descargar homebrew».", [["itch.io: homebrew de PSP", "https://itch.io/games/tag-homebrew/tag-psp"], ["GitHub: homebrew de PSP", "https://github.com/topics/psp-homebrew"]]],
+    ["PSP", "", [["itch.io: homebrew de PSP", "https://itch.io/games/tag-homebrew/tag-psp"], ["GitHub: homebrew de PSP", "https://github.com/topics/psp-homebrew"]]],
     ["PS1", "", [["PSX Homebrew Games", "https://psxhomebrewgames.itch.io"], ["itch.io: gratis para PS1", "https://itch.io/games/free/tag-homebrew/tag-psx"]]],
     ["PS2", "", [["GitHub: homebrew de PS2", "https://github.com/topics/ps2-homebrew"]]],
     ["PS3", "", [["GitHub: homebrew de PS3", "https://github.com/topics/ps3-homebrew"]]],
@@ -335,13 +335,24 @@
   // «Agregar juego» de siempre recibió uno de PlayStation: sigue por aquí.
   R.abrirPlay = async ruta => { await $("#btnPlay").onclick(); abrirArchivo(ruta); };
 
+  // Al volver del navegador, una sola vez: abrir lo que bajó (sin preguntar de dónde salió).
+  let fueABajar = false;
+  function alVolverDeBajar() {
+    if (document.visibilityState !== "visible") { fueABajar = true; return; }
+    if (!fueABajar) return;
+    document.removeEventListener("visibilitychange", alVolverDeBajar);
+    document.querySelectorAll("dialog.psHoja[open]").forEach(x => x.close());
+    hoja(`<h2>¿Ya lo bajaste?</h2><button class="b primario ancho" data-a="abrir">📄 Abrirlo</button>`,
+      x => x === "abrir" && abrirArchivo());
+  }
+
   function conseguir() {
-    const enlace = (t, u) => `<button class="b ancho" data-url="${esc(u)}">🔗 ${esc(t)}</button>`;
+    const enlace = (t, u, gratis) => `<button class="b ancho" data-url="${esc(u)}"${gratis ? " data-gratis=1" : ""}>🔗 ${esc(t)}</button>`;
     const d = document.createElement("dialog");
     d.className = "hoja psHoja";
     d.innerHTML = `<div class="tarjeta"><h2>🛍 Conseguir juegos</h2>
       <h3>Juegos gratis hechos por la comunidad</h3>
-      ${GRATIS.map(([c, t, l]) => `<div class="psPaso"><b>${c}</b>${t ? `<p class="ayuda">${t}</p>` : ""}${l.map(x => enlace(...x)).join("")}</div>`).join("")}
+      ${GRATIS.map(([c, t, l]) => `<div class="psPaso"><b>${c}</b>${t ? `<p class="ayuda">${t}</p>` : ""}${l.map(x => enlace(...x, true)).join("")}</div>`).join("")}
       <h3>Usa tus propios discos</h3>
       ${DISCOS.map(([c, pasos, u]) => `<div class="psPaso"><b>${c}</b><ol class="psPasos">${pasos.map(x => `<li>${x}</li>`).join("")}</ol>${enlace("Ver la guía oficial", u)}</div>`).join("")}
       <p class="ayuda">¿Ya bajaste uno?</p><button class="b primario ancho" data-x="abrir">📄 Abrir un juego</button>
@@ -349,7 +360,10 @@
     d.onclose = () => d.remove();
     d.onclick = e => {
       const b = e.target.closest("button");
-      if (b?.dataset.url) return inv("plugin:opener|open_url", { url: b.dataset.url }).catch(x => aviso(String(x), true));
+      if (b?.dataset.url) {
+        if (b.dataset.gratis) { fueABajar = false; document.addEventListener("visibilitychange", alVolverDeBajar); }
+        return inv("plugin:opener|open_url", { url: b.dataset.url }).catch(x => aviso(String(x), true));
+      }
       if (e.target === d || b?.dataset.x) d.close();
       if (b?.dataset.x === "abrir") abrirArchivo();
     };
@@ -396,6 +410,24 @@
   const disco = (j, c) => (c !== "ps1" && /\.cue$/i.test(j.nombre) ? j.archivos[1]?.uri || j.uri : j.uri);
   const ajusteArgs = (j, c) => ({ consola: c, serie: j.serie, uri: disco(j, c) });
 
+  /** Dibujo de los botones de cada consola: PSP una palanca y sin L2 ni R2; PS2 dos palancas. */
+  function controles(c) {
+    const psp = c === "psp";
+    const t = (x, y, s) => `<text x="${x}" y="${y}">${s}</text>`;
+    const boton = (x, y, s) => `<circle cx="${x}" cy="${y}" r="12"/>${t(x, y + 4, s)}`;
+    const pastilla = (x, y, w, s) => `<rect x="${x}" y="${y}" width="${w}" height="18" rx="9"/>${t(x + w / 2, y + 13, s)}`;
+    const palanca = x => `<circle cx="${x}" cy="125" r="18"/><circle cx="${x}" cy="125" r="8"/>`;
+    return `<details class="psControles"><summary>🎮 Controles</summary>
+      <svg viewBox="0 0 300 150" role="img" aria-label="Botones de ${nombreDe(c)}">
+        ${psp ? pastilla(20, 4, 60, "L") + pastilla(220, 4, 60, "R") : pastilla(20, 4, 44, "L2") + pastilla(68, 4, 44, "L1") + pastilla(188, 4, 44, "R1") + pastilla(236, 4, 44, "R2")}
+        <path d="M42 48h16v16h16v16H58v16H42V80H26V64h16z"/>
+        ${boton(250, 49, "△")}${boton(272, 72, "○")}${boton(250, 95, "✕")}${boton(228, 72, "□")}
+        ${pastilla(102, 62, 46, "SELECT")}${pastilla(154, 62, 46, "START")}
+        ${psp ? palanca(70) : c === "ps2" ? palanca(105) + palanca(195) : ""}
+      </svg>
+      <p class="ayuda">✋ Muévelos dentro del juego en ☰ → Controles.</p><p class="ayuda">🎮 También sirve un mando.</p><p class="ayuda">⏩ y botones propios, ahí mismo.</p></details>`;
+  }
+
   async function ficha(j) {
     const c = consolaDe(j);
     if (c === "ps2") ps2Sirve = await inv("ps1_estado", { consola: c }).then(x => x.sirve !== false, () => true);
@@ -434,7 +466,7 @@
         ${c === "ps3" ? `<div class="psPaso"><b>Para PS3</b><p class="ayuda">La calidad se cambia en los ajustes de ARMSX3. Los trucos en vivo de PS3 todavía no están. La primera vez te pide el firmware de PS3: lo pones tú.</p></div>` : ""}
         ${c === "ps3" ? "" : `<label>Cerrar las otras apps antes de jugar<select data-cerrar>${[["", "Preguntar si falta memoria"], ["siempre", "Siempre"], [hoyCerrar(), "Solo hoy"], ["no", "Nunca"]]
           .map(([v, t]) => `<option value="${esc(v)}"${leer("cerrarapps", "") === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>`}
-        ${dentro(c) ? `<p class="ayuda">⚡ Los trucos están dentro del juego, en el botón ☰.</p>` : `${c === "ps3" ? "" : `<label class="psLiviano"><input type="checkbox" data-trucos${trucos() ? " checked" : ""}><span><b>⚡ Trucos en vivo</b><small>Una burbuja encima del juego para poner vida, dinero o balas infinitas. ${COMO[c]} Si la apagas, los trucos que dejaste encendidos los pone el propio emulador.</small></span></label>`}
+        ${dentro(c) ? `${controles(c)}<p class="ayuda">⚡ Los trucos están dentro del juego, en el botón ☰.</p>` : `${c === "ps3" ? "" : `<label class="psLiviano"><input type="checkbox" data-trucos${trucos() ? " checked" : ""}><span><b>⚡ Trucos en vivo</b><small>Una burbuja encima del juego para poner vida, dinero o balas infinitas. ${COMO[c]} Si la apagas, los trucos que dejaste encendidos los pone el propio emulador.</small></span></label>`}
         <label class="psLiviano"><input type="checkbox" data-liviano${liviano(c) ? " checked" : ""}><span><b>Modo liviano</b><small>REX se cierra al abrir el juego para dejarle la memoria.</small></span></label>`}
         ${j.uri.startsWith("file://") ? `<p class="ayuda">Ocupa ${mb(j.bytes)} en REX. <button class="psEnlace" data-a="borrar">Borrar juego</button></p>` : ""}
         ${c === "ps2" && ps2Sirve && !va ? '<p class="ayuda">El motor de REX es nuevo: si un juego no abre o va lento, prueba con ARMSX2.</p>' : ""}

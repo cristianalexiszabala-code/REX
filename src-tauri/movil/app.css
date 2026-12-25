@@ -339,4 +339,7 @@ ul.psPasos { list-style: none; padding: 0; }
 .psEjemplo { padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--muted); font-weight: 700; }
 #psSeries summary { min-height: 44px; display: flex; align-items: center; gap: 6px; font-weight: 700; cursor: pointer; }
 #psSeries summary::before { content: "▸"; }
+.psControles summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
+.psControles svg { width: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.psControles text { fill: currentColor; stroke: none; font-size: 10px; text-anchor: middle; }
 #psSeries[open] summary::before { content: "▾"; }

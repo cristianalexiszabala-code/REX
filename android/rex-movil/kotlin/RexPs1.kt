@@ -711,6 +711,11 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     private fun verAjustes() {
         cuerpo.mas(letra("Rendimiento y gráficos", 20f, fuerte = true))
         cuerpo.mas(letra("Todo lo que REX puso en este juego. Puedes mover lo que quieras; se guarda para la próxima vez.", 13f, GRIS))
+        cuerpo.mas(tarjeta {
+            mas(letra("🎞 Más FPS", 16f, fuerte = true))
+            trucos.verFps(mas(LinearLayout(this@RexPs1).apply { orientation = LinearLayout.VERTICAL }) as LinearLayout) { ver("ajustes") }
+            mas(interruptor("📊 Ver FPS y temperatura mientras juego", contador != null) { ponerContador(it) })
+        })
         cuerpo.mas(fila(*listOf("ahorro" to "🪶 Celular flojo", "equilibrado" to "⚖️ Equilibrado", "bonito" to "✨ Bonito").map { (c, t) ->
             boton(t, pedido.optString("calidad") == c && ajustes().length() == 0) { pedido.put("calidad", c); pedido.put("ajustes", JSONObject()); pasajeros.clear(); aplicar() } }.toTypedArray()))
         if (velocidad > 0) cuerpo.mas(letra(when { velocidad >= 95 -> "🟢 Va perfecto: velocidad $velocidad %"; velocidad >= 80 -> "🟡 Va un poco lento: velocidad $velocidad %"; else -> "🔴 Le pesa a tu celular: velocidad $velocidad %" }, 15f, fuerte = true))
