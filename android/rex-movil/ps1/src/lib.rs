@@ -13,5 +13,6 @@ pub mod programa;
 pub mod nucleo;
 pub mod opciones;
 pub mod partidas;
+pub mod pes;
 pub mod puertas;
 pub mod vivo;

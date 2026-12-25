@@ -503,6 +503,26 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
     private fun verFicha() {
         cuerpo.removeAllViews()
         cuerpo.mas(letra("👤 Cambiar un jugador o personaje", 20f, fuerte = true))
+        if (consola in listOf("psp", "ps2") && Regex("\\bpes\\b|pes ?20|pro ?evolution|winning ?eleven|jikkyou", RegexOption.IGNORE_CASE).containsMatchIn(ficha().optString("titulo"))) {
+            cuerpo.mas(letra("Escribe el apellido del jugador y REX busca sus habilidades. Si no sale, abre en el juego la pantalla de ese jugador y prueba otra vez.", 14f))
+            val quien = campo("Apellido, por ejemplo Falcao", false).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
+            val donde = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            cuerpo.mas(quien)
+            cuerpo.mas(boton("🔍 Buscar jugador", true) {
+                avisar("Buscando…")
+                orden("pes_buscar", JSONObject().put("nombre", quien.text.toString())) { r ->
+                    val x = JSONObject(r); val l = x.getJSONArray("lista"); donde.removeAllViews()
+                    when (x.getString("estado")) {
+                        "nombre" -> donde.mas(letra("Encontré el nombre, pero no sus números. Prueba abajo con 4 números seguidos de su ficha.", 14f, GRIS))
+                        "nada" -> donde.mas(letra("No veo ese nombre. Abre en el juego la pantalla de ese jugador y prueba otra vez, o escribe el nombre de la camiseta.", 14f, GRIS))
+                    }
+                    for (i in 0 until l.length()) { val j = l.getJSONObject(i); val h = j.getJSONArray("v")
+                        donde.mas(boton("${j.getString("nombre")} · ${j.getString("camiseta")} · Ataque ${h.getInt(0)}, Velocidad ${h.getInt(4)}") { verJugador(j) }) }
+                }
+            })
+            cuerpo.mas(donde)
+            cuerpo.mas(letra("O con sus números", 15f, fuerte = true))
+        }
         cuerpo.mas(letra("Abre en el juego la pantalla con sus estadísticas. Escribe aquí 4 o más números seguidos, en el mismo orden y con espacios. Ejemplo: 78 82 65 90", 14f))
         val v = campo("78 82 65 90", false)
         cuerpo.mas(v)
@@ -534,6 +554,43 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
         cuerpo.mas(sitio)
         cuerpo.mas(boton("← Trucos") { verTrucos() })
     }
+    /** Las 26 habilidades de un jugador de PES, en el orden de pes.rs. */
+    private fun verJugador(j: JSONObject) {
+        val antes = IntArray(HABILIDADES.size) { j.getJSONArray("v").getInt(it) }; val hoy = antes.copyOf()
+        cuerpo.removeAllViews(); (cuerpo.parent as? ScrollView)?.scrollTo(0, 0)
+        cuerpo.mas(letra("👤 ${j.getString("nombre")}", 20f, fuerte = true))
+        val numeros = arrayOfNulls<TextView>(HABILIDADES.size)
+        fun pintar(i: Int) { numeros[i]?.apply { text = hoy[i].toString(); setTextColor(if (hoy[i] != antes[i]) 0xFF7CE38B.toInt() else LETRA) } }
+        fun guardar() {
+            val c = JSONArray(); hoy.indices.filter { hoy[it] != antes[it] }.forEach { c.put(JSONObject().put("i", it).put("v", hoy[it])) }
+            if (c.length() == 0) return avisar("Cambia primero algún número")
+            orden("pes_cambiar", JSONObject().put("nombre", j.getString("nombre")).put("forma", j.getInt("forma")).put("sitios", j.getJSONArray("sitios")).put("cambios", c)) {
+                hoy.copyInto(antes); hoy.indices.forEach { pintar(it) }; j.put("v", JSONArray(hoy.toList()))
+                avisar("✓ Listo. Para que quede para siempre, guarda los datos dentro del juego.")
+            }
+        }
+        cuerpo.mas(fila(boton("✓ Guardar cambios", true) { guardar() }, boton("⭐ Todo a 99") { hoy.indices.filter { it != PORTERO }.forEach { hoy[it] = 99; pintar(it) } }, boton("↺ Como estaba") { antes.copyInto(hoy); hoy.indices.forEach { pintar(it) } }))
+        for ((grupo, cuales) in GRUPOS) cuerpo.mas(tarjeta {
+            mas(letra(grupo, 15f, fuerte = true))
+            for (i in cuales) mas(LinearLayout(cuerpo.context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                mas(letra(HABILIDADES[i], 14f), 1f)
+                mas(boton("−") { hoy[i] = maxOf(1, hoy[i] - 5); pintar(i) })
+                numeros[i] = letra("", 16f, fuerte = true).apply { gravity = Gravity.CENTER; minWidth = (resources.displayMetrics.density * 44).toInt() }
+                mas(numeros[i]!!); pintar(i)
+                mas(boton("+") { hoy[i] = minOf(99, hoy[i] + 5); pintar(i) })
+            })
+        })
+        cuerpo.mas(boton("✓ Guardar cambios", true) { guardar() })
+        cuerpo.mas(boton("← Buscar otro") { verFicha() })
+    }
+    private val HABILIDADES = listOf("Ataque", "Defensa", "Equilibrio", "Resistencia", "Velocidad", "Aceleración", "Reacción", "Agilidad", "Regate: control", "Regate: rapidez",
+        "Pase corto: precisión", "Pase corto: rapidez", "Pase largo: precisión", "Pase largo: rapidez", "Tiro: puntería", "Tiro: potencia", "Tiro: técnica", "Tiro libre", "Efecto", "Cabeceo", "Salto",
+        "Técnica", "Agresividad", "Mentalidad", "Portero", "Trabajo en equipo")
+    private val PORTERO = 24
+    private val GRUPOS = listOf("⚽ Ataque y tiro" to listOf(0, 14, 15, 16, 17, 18, 19), "🏃 Velocidad y regate" to listOf(4, 5, 6, 7, 8, 9, 21), "🎯 Pase" to listOf(10, 11, 12, 13, 25),
+        "🛡 Defensa y físico" to listOf(1, 2, 3, 20, 22, 23), "🧤 Portero" to listOf(24))
+
     private fun editarCodigo(cual: Int?) = orden("trucos") { r ->
         val l = trucosDe(r); val t = cual?.let { l.getOrNull(it) }
         cuerpo.removeAllViews()

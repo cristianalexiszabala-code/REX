@@ -110,7 +110,7 @@ const TROZO: u32 = 1 << 20;
 const TOPE: usize = 3_000_000;
 const MUCHOS: &str = "Ese número está en demasiados sitios. Vuelve al juego, haz que cambie y busca el nuevo";
 
-fn trozos(z: &[(u32, u32)], junta: u32) -> impl Iterator<Item = (u32, u32)> + '_ {
+pub(crate) fn trozos(z: &[(u32, u32)], junta: u32) -> impl Iterator<Item = (u32, u32)> + '_ {
     z.iter().flat_map(move |&(i, n)| (0..n.div_ceil(TROZO)).map(move |k| (i + k * TROZO, (n - k * TROZO).min(TROZO + junta))))
 }
 
@@ -378,6 +378,8 @@ pub fn orden(p: &mut dyn Puerta, b: &mut Buscador, antes: &mut Vec<(u32, Vec<u8>
             if vs.len() < 3 { return Err("Escribe al menos 3 números seguidos de la ficha".into()) }
             json!(buscar_ficha(p, &vs, 12)?)
         }
+        "pes_buscar" => crate::pes::pes_buscar(p, v["nombre"].as_str().unwrap_or(""))?,
+        "pes_cambiar" => crate::pes::pes_cambiar(p, v)?,
         "poner" => {
             if t == 0 { return Err("Tamaño desconocido".into()) }
             let (d, nuevo) = (n("d"), bytes(a_crudo(valor, t)?, t, p.grande()));
