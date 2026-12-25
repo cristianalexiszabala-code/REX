@@ -32,7 +32,7 @@ T=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); A=${T%x*}; L=${T#*x
 adb shell input tap $((L/2 + A*75/1000)) $((A*7/100)); sleep 12; foto 2_trucos
 tocar "❤️ Vida infinita"; sleep 6; foto 3_buscar
 tocar "No veo el número .es una barra"; adb shell input keyevent BACK; sleep 3; foto 4_letrero
-for i in 1 2 3; do tocar "cuando cambie" || break; tocar "Bajó"; ver | grep -q "Dejar fijo" && break; adb shell input keyevent BACK; sleep 3; done
+for i in 1 2 3; do tocar "cuando cambie" || break; ver | grep -q "Dejar fijo" && break; tocar "Bajó"; sleep 2; ver | grep -q "Dejar fijo" && break; adb shell input keyevent BACK; sleep 3; done
 foto 5_encontrado; tocar "Dejar fijo"; sleep 2; foto 6_fijo
 adb shell input keyevent BACK; sleep 3; foto 7_infinita
 adb shell input keyevent BACK; sleep 2; tocar "Rendimiento"; foto 8_ajustes; tocar "Partida"; tocar "Guardar"; foto 9_partida
