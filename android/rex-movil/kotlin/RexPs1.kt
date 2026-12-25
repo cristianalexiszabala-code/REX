@@ -185,7 +185,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     /* ---------------- el juego ---------------- */
     private fun arrancar() {
         vivo = true
-        hilo = Thread({ jugar() }, "rex-ps1").apply { start() }
+        hilo = Thread({ synchronized(Ps1Nativo) { jugar() } }, "rex-ps1").apply { start() }
     }
 
     private fun abrirJuego(): String {
@@ -226,7 +226,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         pista.play(); runOnUiThread { pedirSonido() }
         val cadaCuanto = fps * if (consola == "ps1") 180 else 300; var autoEn = 0
         var desde = System.nanoTime(); var nDesde = 0; var muestras = 0; var lentos = 0; var peor = 0
-        var escritos = 0L; var n = 0; var siguiente = System.nanoTime(); var guardadoEn = 0
+        var escritos = 0L; var n = 0; var siguiente = System.nanoTime(); var guardadoEn = 0; var revisiones = 0
         while (vivo) {
             while (true) { val t = cola.poll() ?: break; t() }
             // De vuelta de otra app la pantalla está en negro: unos cuadros para que se vea dónde iba.
@@ -261,6 +261,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             if (consola != "ps2" && !rapido && n - autoEn >= cadaCuanto) { autoEn = n; guardarTodo(true) }
             if (++n - guardadoEn >= fps * 3) {
                 guardadoEn = n
+                if (++revisiones % 5 == 0) runOnUiThread { mirarMemoria() }
                 val r = JSONObject(Ps1Nativo.orden("tarjeta", "{}"))
                 if (r.optBoolean("guardo")) avisar("✓ Partida guardada")
                 else if (r.has("error")) avisar(r.getString("error"))
@@ -381,16 +382,19 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     }
     /* El «Seguir donde quedaste» no se pisa mientras se pregunta, ni en el primer minuto de haber empezado de cero;
        después, el de antes pasa a su propio lugar. */
-    @Volatile private var preguntando = false
+    @Volatile private var preguntando = true
     @Volatile private var deCero = false
+    @Volatile private var ceroEn = 0
     @Volatile private var jugados = 0
     @Volatile private var repintar = 0
-    private fun guardarTodo(aparte: Boolean = false) {
+    private fun guardarTodo(aparte: Boolean = false): String {
         Ps1Nativo.orden("tarjeta", "{}")
-        if (preguntando || deCero && jugados < 3600) return
+        if (preguntando) return "El juego todavía está abriendo."
+        if (deCero && jugados - ceroEn < 3600) return "Apenas empiezas: en un minuto REX ya puede guardar aquí. Mientras tanto, usa un lugar en ☰ Partida."
         if (deCero) { Ps1Nativo.orden("apartar", """{"n":$AUTO,"a":$APARTE}"""); deCero = false }
         val error = JSONObject(Ps1Nativo.orden(if (aparte) "guardar_aparte" else "guardar", """{"n":$AUTO}""")).optString("error")
         if (error.startsWith("No hay espacio")) avisar(error)
+        return error
     }
     /** El juego no debe correr: hay algo encima, o REX no se ve. */
     private fun parado() = menu != null || barra != null || espera != null || preguntando || !aLaVista
@@ -422,12 +426,13 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         decir("Este juego tiene trucos listos. Están en el rayo ⚡", "Verlos") { abrirMenu("trucos") }
     }
     private var avisoMemoria = false
-    @Suppress("DEPRECATION")
-    override fun onTrimMemory(nivel: Int) {
-        super.onTrimMemory(nivel)
-        if (nivel != android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL || avisoMemoria || !abierto || parado()) return
+    /** Android 14 ya no avisa por su cuenta que falta memoria: se le pregunta cada rato. */
+    private fun mirarMemoria() {
+        if (avisoMemoria || parado() || isFinishing) return
+        val m = android.app.ActivityManager.MemoryInfo().also { (getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(it) }
+        if (!m.lowMemory) return
         avisoMemoria = true
-        decir("Al celular le queda muy poca memoria.", "Guardar ahora") { cola.add { guardarTodo(); avisar("✓ Guardado") } }
+        decir("Al celular le queda muy poca memoria.", "Guardar ahora") { cola.add { avisar(guardarTodo().ifEmpty { "✓ Guardado" }) } }
     }
 
     private fun fallo(t: String) {
@@ -441,7 +446,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             AlertDialog.Builder(this).setCancelable(false).setTitle(pedido.optString("titulo")).setMessage("¿Seguir justo donde quedaste?")
                 .setPositiveButton("▶ Seguir") { _, _ -> deCero = true; orden("cargar", JSONObject().put("n", AUTO)) { deCero = false } }
                 .setNegativeButton("Empezar desde el inicio") { _, _ -> deCero = true }.setOnDismissListener { preguntando = false; pausa = parado(); esconderBarras() }.show()
-        }
+        } else { preguntando = false; pausa = parado() }
     }
 
     override fun onPause() {
@@ -650,7 +655,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             })
         }
         cuerpo.mas(boton("↻ Reiniciar el juego") {
-            AlertDialog.Builder(this).setMessage("¿Reiniciar? Lo que no hayas guardado se pierde.").setPositiveButton("Reiniciar") { _, _ -> orden("reiniciar") { cerrarMenu() } }.setNegativeButton("No", null).show()
+            AlertDialog.Builder(this).setMessage("¿Reiniciar? Lo que no hayas guardado se pierde.").setPositiveButton("Reiniciar") { _, _ -> orden("reiniciar") { ceroEn = jugados; deCero = true; cerrarMenu() } }.setNegativeButton("No", null).show()
         })
     }
     @Deprecated("Sirve en todas las versiones")

@@ -28,7 +28,11 @@ pub fn escribir(p: &Path, datos: &[u8]) -> Result<(), String> {
 /// Como `escribir`, y lo que había queda en .bak. Si no se puede escribir, lo de antes sigue en su sitio.
 pub fn escribir_con_copia(p: &Path, datos: &[u8]) -> Result<(), String> {
     let nuevo = p.with_extension("nuevo");
-    escribir(&nuevo, datos)?;
+    if let Err(e) = escribir(&nuevo, datos) {
+        // Sin espacio: la copia más vieja deja su lugar, siempre que haya otra.
+        if !p.exists() || std::fs::remove_file(copia_de(p)).is_err() { return Err(e) }
+        escribir(&nuevo, datos)?;
+    }
     if p.exists() { let _ = std::fs::rename(p, copia_de(p)); }
     std::fs::rename(&nuevo, p).map_err(|e| format!("No pude guardar: {e}"))
 }

@@ -248,7 +248,7 @@ pub struct Partida {
     activos_otros: Vec<vivo::Codigo>,
     cuadros: std::cell::Cell<u32>,
     sono: std::cell::Cell<bool>,
-    escribe: std::cell::Cell<Option<std::thread::JoinHandle<()>>>,
+    escribe: std::cell::Cell<Option<std::thread::JoinHandle<Result<(), String>>>>,
     vueltas: std::cell::Cell<u32>,
     pub consola: Consola,
     _ruta: CString,
@@ -473,26 +473,26 @@ impl Partida {
     /// Play! sigue emulando en su hilo entre cuadro y cuadro. Sin pedirle más imágenes, termina la que lleva y
     /// espera: solo entonces la consola está quieta y se puede guardar o volver.
     fn quieto(&self) { if self.consola == Consola::Ps2 { std::thread::sleep(std::time::Duration::from_millis(150)) } }
-    pub fn borrar_rapida(&self, n: u32) { self.acabar(); let f = self.ruta_rapida(n); let _ = std::fs::remove_file(partidas::copia_de(&f)); let _ = std::fs::remove_file(f); }
+    pub fn borrar_rapida(&self, n: u32) { let _ = self.acabar(); let f = self.ruta_rapida(n); let _ = std::fs::remove_file(partidas::copia_de(&f)); let _ = std::fs::remove_file(f); }
     /// «Empezar desde el inicio»: el momento que había pasa a otro lugar, no se pierde.
     pub fn apartar_rapida(&self, de: u32, a: u32) {
-        self.acabar();
+        let _ = self.acabar();
         let (de, a) = (self.ruta_rapida(de), self.ruta_rapida(a));
         let de = if de.is_file() { de } else { partidas::copia_de(&de) };
         let _ = std::fs::rename(de, a);
     }
     /// Espera a que termine de escribirse lo último que se guardó aparte.
-    fn acabar(&self) { if let Some(h) = self.escribe.take() { let _ = h.join(); } }
+    fn acabar(&self) -> Result<(), String> { self.escribe.take().and_then(|h| h.join().ok()).unwrap_or(Ok(())) }
     pub fn guardar_rapida(&self, n: u32) -> Result<(), String> {
-        self.acabar();
+        let _ = self.acabar();
         partidas::escribir_con_copia(&self.ruta_rapida(n), &self.momento()?)
     }
-    /// Lo mismo sin frenar el juego: el momento se toma ya y el archivo lo escribe otro hilo.
+    /// Lo mismo sin frenar el juego: el momento se toma ya y el archivo lo escribe otro hilo. Si falla, se dice en la siguiente.
     pub fn guardar_aparte(&self, n: u32) -> Result<(), String> {
-        self.acabar();
+        let antes = self.acabar();
         let (r, b) = (self.ruta_rapida(n), self.momento()?);
-        self.escribe.set(Some(std::thread::spawn(move || { let _ = partidas::escribir_con_copia(&r, &b); })));
-        Ok(())
+        self.escribe.set(Some(std::thread::spawn(move || partidas::escribir_con_copia(&r, &b))));
+        antes
     }
     fn momento(&self) -> Result<Vec<u8>, String> {
         Ok(unsafe {
@@ -511,9 +511,17 @@ impl Partida {
     }
     /// La tarjeta no se toca: si no, volver a una partida rápida vieja borraría lo guardado después.
     pub fn cargar_rapida(&mut self, n: u32) -> Result<(), String> {
-        self.acabar();
+        let _ = self.acabar();
         let r = self.ruta_rapida(n);
-        let mut b = std::fs::read(&r).or_else(|_| std::fs::read(partidas::copia_de(&r))).map_err(|_| "No hay partida rápida guardada".to_string())?;
+        // Si la última está dañada, la de antes.
+        let mut error = "No hay partida rápida guardada".to_string();
+        for f in [r.clone(), partidas::copia_de(&r)] {
+            let Ok(b) = std::fs::read(&f) else { continue };
+            match self.poner_momento(b) { Ok(()) => return Ok(()), Err(e) => error = e }
+        }
+        Err(error)
+    }
+    fn poner_momento(&mut self, mut b: Vec<u8>) -> Result<(), String> {
         if self.consola == Consola::Ps2 {
             let f = b.len().saturating_sub(8);
             let tam = b.get(f..).and_then(|x| x.try_into().ok()).map_or(0, u64::from_le_bytes) as usize;
@@ -580,7 +588,7 @@ impl Partida {
 
 impl Drop for Partida {
     fn drop(&mut self) {
-        self.acabar();
+        let _ = self.acabar();
         let _ = self.guardar_tarjeta();
         // Salir mientras PPSSPP todavía abre el juego lo tumba: se le deja acabar de abrirlo.
         if self.consola == Consola::Psp { for _ in 0..500 { if self.arranco() || self.se_cerro() { break } self.cuadro(0, [0; 4], 50); std::thread::sleep(std::time::Duration::from_millis(10)); } }
