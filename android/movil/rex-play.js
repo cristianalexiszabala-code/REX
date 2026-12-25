@@ -165,8 +165,30 @@
     guardar("ids", { ...ids, [j.uri]: x });
     return x.id;
   }
+  /** Un juego como la caja de su consola: lomo, carátula (puesta o dibujada), nombre y tamaño.
+      `ultimo`: la tarjeta ancha «Último que jugaste». */
+  function caja(j, i, P, ultimo) {
+    const c = consolaDe(j), conocida = c && c !== "zip", img = P[clavePortada(j)];
+    const emoji = /fifa|\bpes\b|pro evolution|winning eleven/.test(texto(j)) ? "⚽" : /dragon ?ball|\bdbz\b|budokai|tenkaichi|final bout/.test(texto(j)) ? "🐉" : "";
+    const dibujo = `<span class="psLetras">${c === "zip" ? "📦" : !c ? "❓" : esc(j.titulo.slice(0, 2).toUpperCase())}</span>` + (emoji && conocida ? `<i aria-hidden="true">${emoji}</i>` : "");
+    return `
+      <button class="psJuego${ultimo ? " psUltimo" : ""}" data-j="${i}" data-c="${conocida ? c : ""}">
+        <span class="psLomo">${conocida ? nombreDe(c) : c === "zip" ? "ZIP" : "?"}</span>
+        <span class="ico${img ? "" : " gen"}">${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async">` : dibujo}</span>
+        <span class="psDatos">${ultimo ? `<span class="psEtq">Último que jugaste</span>` : ""}<b>${esc(j.titulo)}</b><small>${c === "zip" ? "Toca para abrir" : c ? mb(j.bytes) : "¿De qué consola es?"}</small></span>
+      </button>`;
+  }
+  $("#psJuegos").addEventListener("load", e => {
+    const i = e.target;
+    if (i.tagName === "IMG") i.parentElement.classList.toggle("alta", i.naturalHeight > i.naturalWidth * 1.15);
+  }, true);
   function pintar() {
-    $$(".psTabs button").forEach(b => { b.classList.toggle("primario", b.dataset.tab === tab); b.setAttribute("aria-selected", b.dataset.tab === tab); });
+    $('.vista[data-vista="play"]').dataset.consola = tab;
+    $$(".psTabs button").forEach(b => {
+      const c = b.dataset.tab, cuantos = JUEGOS.filter(j => consolaDe(j) === c).length;
+      b.classList.toggle("primario", c === tab); b.setAttribute("aria-selected", c === tab);
+      b.innerHTML = nombreDe(c) + (cuantos ? `<small>${cuantos}</small>` : "");
+    });
     const n = nivelDe(tab), p = $("#psNivel");
     p.hidden = n === undefined;
     if (n !== undefined) { p.className = "psNivel " + NIVEL[n][1]; p.textContent = `Tu celular con ${nombreDe(tab)}: ${NIVEL[n][0]}`; }
@@ -178,11 +200,9 @@
     $("#psPie").hidden = tab === "ps4";
     $('#psPie [data-ps="buscar"]').hidden = !ESTADO.juegos;
     const l = tab === "ps4" ? [] : JUEGOS.map((j, i) => [j, i]).filter(([j]) => [tab, "zip", ""].includes(consolaDe(j)));
-    $("#psJuegos").innerHTML = l.map(([j, i]) => `
-      <button class="psJuego" data-j="${i}">
-        <span class="ico">${portada(j) ? `<img src="${esc(portada(j))}" alt="">` : consolaDe(j) === "zip" ? "📦" : consolaDe(j) ? esc(j.titulo.slice(0, 2).toUpperCase()) : "❓"}</span>
-        <b>${esc(j.titulo)}</b><small>${consolaDe(j) === "zip" ? "Toca para abrir" : consolaDe(j) ? mb(j.bytes) : "¿De qué consola es?"}</small>
-      </button>`).join("");
+    const P = leer("portada", {}), ultimo = leer("ultimo", "");
+    const u = l.find(([j]) => j.uri === ultimo && consolaDe(j) === tab);
+    $("#psJuegos").innerHTML = (u ? caja(...u, P, true) : "") + l.map(([j, i]) => caja(j, i, P)).join("");
     if (!l.length && ESTADO.juegos && tab !== "ps4" && !ocupado) $("#psJuegos").innerHTML = `<p class="ayuda psVacio">No encontré juegos de ${nombreDe(tab)} en «${esc(ESTADO.juegos)}».</p>`;
   }
 
@@ -592,7 +612,7 @@
     try {
       const r = await inv("plugin:dialog|open", { options: { multiple: false, directory: false, filters: [{ name: "Imagen", extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp"] }] } });
       if (!r) return;
-      const datos = await R.achicar(await inv("imagen_leer", { ruta: typeof r === "string" ? r : r.path }));
+      const datos = await R.achicar(await inv("imagen_leer", { ruta: typeof r === "string" ? r : r.path }), true);
       guardar("portada", { ...leer("portada", {}), [clavePortada(j)]: datos });
       pintar();
     } catch (e) { aviso("No pude usar esa imagen: " + String(e), true); }
@@ -880,6 +900,7 @@
   }
 
   async function jugar(j, c, ops, p) {
+    guardar("ultimo", j.uri); pintar();
     try {
       if (!(await despejar())) return;
       if (dentro(c)) await jugarDentro(j, c, ops, p);
