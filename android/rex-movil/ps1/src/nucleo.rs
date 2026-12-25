@@ -485,13 +485,13 @@ impl Partida {
     fn acabar(&self) -> Result<(), String> { self.escribe.take().and_then(|h| h.join().ok()).unwrap_or(Ok(())) }
     pub fn guardar_rapida(&self, n: u32) -> Result<(), String> {
         let _ = self.acabar();
-        partidas::escribir_con_copia(&self.ruta_rapida(n), &self.momento()?)
+        partidas::escribir_con_copia(&self.ruta_rapida(n), &partidas::apretar(&self.momento()?))
     }
     /// Lo mismo sin frenar el juego: el momento se toma ya y el archivo lo escribe otro hilo. Si falla, se dice en la siguiente.
     pub fn guardar_aparte(&self, n: u32) -> Result<(), String> {
         let antes = self.acabar();
         let (r, b) = (self.ruta_rapida(n), self.momento()?);
-        self.escribe.set(Some(std::thread::spawn(move || partidas::escribir_con_copia(&r, &b))));
+        self.escribe.set(Some(std::thread::spawn(move || partidas::escribir_con_copia(&r, &partidas::apretar(&b)))));
         antes
     }
     fn momento(&self) -> Result<Vec<u8>, String> {
@@ -504,8 +504,6 @@ impl Partida {
             if tam == 0 || !f!(self.lib, "retro_serialize", unsafe extern "C" fn(*mut c_void, usize) -> bool)(b.as_mut_ptr() as _, tam) {
                 return Err("El juego no dejó guardar en este momento. Prueba otra vez.".into());
             }
-            // Play! siempre pide 40 MB aunque use menos: el final vacío no se guarda.
-            if self.consola == Consola::Ps2 { b.extend((tam as u64).to_le_bytes()); let f = b[..tam].iter().rposition(|x| *x != 0).map_or(0, |i| i + 1); b.drain(f..tam); }
             b
         })
     }
@@ -522,7 +520,8 @@ impl Partida {
         Err(error)
     }
     fn poner_momento(&mut self, mut b: Vec<u8>) -> Result<(), String> {
-        if self.consola == Consola::Ps2 {
+        if let Some(x) = partidas::soltar(&b) { b = x? } else if self.consola == Consola::Ps2 {
+            // Las de antes, sin apretar: el tamaño va al final.
             let f = b.len().saturating_sub(8);
             let tam = b.get(f..).and_then(|x| x.try_into().ok()).map_or(0, u64::from_le_bytes) as usize;
             if tam < f || tam > 256 << 20 { return Err("Esa partida rápida está dañada".into()) }

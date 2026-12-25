@@ -38,6 +38,15 @@ pub fn escribir_con_copia(p: &Path, datos: &[u8]) -> Result<(), String> {
 }
 pub fn copia_de(p: &Path) -> PathBuf { p.with_extension("estado.bak") }
 
+const LZ4: &[u8; 8] = b"REX-LZ4\0";
+pub fn apretar(b: &[u8]) -> Vec<u8> { [&LZ4[..], &(b.len() as u64).to_le_bytes(), &lz4_flex::block::compress(b)].concat() }
+/// None = no viene apretada (las de antes). Error = dañada.
+pub fn soltar(b: &[u8]) -> Option<Result<Vec<u8>, String>> {
+    let r = b.strip_prefix(LZ4)?;
+    let tam = r.get(..8).map_or(u64::MAX, |x| u64::from_le_bytes(x.try_into().unwrap()));
+    Some(if tam > 256 << 20 { None } else { lz4_flex::block::decompress(&r[8..], tam as usize).ok().filter(|d| d.len() as u64 == tam) }.ok_or_else(|| "Esa partida rápida está dañada".into()))
+}
+
 /// ¿Es una tarjeta con formato? (empieza por «MC»)
 pub fn tarjeta_buena(d: &[u8]) -> bool { d.len() == 0x20000 && d.starts_with(b"MC") }
 
@@ -168,5 +177,13 @@ mod pruebas {
         assert!(escribir_con_copia(&f, b"tres").is_err());
         assert_eq!(std::fs::read(&f).unwrap(), b"dos");
         let _ = std::fs::remove_dir_all(d);
+    }
+    #[test]
+    fn apretada_vuelve_igual() {
+        let b: Vec<u8> = (0..300_000u32).map(|i| if i % 1000 < 900 { 0 } else { (i * 7) as u8 }).collect();
+        let a = apretar(&b);
+        assert!(a.len() < b.len() / 4);
+        assert_eq!(soltar(&a).unwrap().unwrap(), b);
+        assert!(soltar(&a[..a.len() / 2]).unwrap().is_err() && soltar(&a[..10]).unwrap().is_err() && soltar(&b).is_none());
     }
 }
