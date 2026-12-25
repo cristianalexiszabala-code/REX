@@ -37,6 +37,8 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: psp-capturas, path: "~/*.png" }
+      - if: always()
+        run: android/pruebas/hoja.sh ~
       - name: Descargas de PPSSPP que usa REX
         if: always()
         run: for u in 2_0_2/ppsspp_win.zip 2_0_2/ppsspp.apk; do curl -fsSIL "https://www.ppsspp.org/files/$u" | grep -iE '^(HTTP|content-(type|length))'; done

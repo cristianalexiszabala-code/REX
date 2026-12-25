@@ -4,7 +4,7 @@ name: PS1 en el celular (prueba)
 on:
   push:
     branches: ["claude/**"]
-    paths: [".github/workflows/ps1.yml", "android/pruebas/ps1/**", "android/rex-movil/ps1/**", "android/rex-movil/kotlin/RexPs1.kt", "android/rex-movil/src-tauri/src/ps1.rs"]
+    paths: [".github/workflows/ps1.yml", "android/pruebas/ps1/**", "android/rex-movil/ps1/**", "android/rex-movil/kotlin/RexPs1.kt", "android/rex-movil/kotlin/RexTrucos.kt", "android/rex-movil/src-tauri/src/ps1.rs"]
   workflow_dispatch: {}
 jobs:
   ps1:
@@ -51,3 +51,5 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: ps1-capturas, path: /tmp/c }
+      - if: always()
+        run: android/pruebas/hoja.sh /tmp/c
