@@ -86,7 +86,7 @@ pub struct Cierre {
 }
 
 /// REX y todo lo que cuelga de él (la vista web, el juego que abrió, etc.).
-pub(crate) fn de_rex(sys: &System) -> HashSet<u32> {
+fn de_rex(sys: &System) -> HashSet<u32> {
     let mut mios: HashSet<u32> = HashSet::from([std::process::id()]);
     loop {
         let antes = mios.len();

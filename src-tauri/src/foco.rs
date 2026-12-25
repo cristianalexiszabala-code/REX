@@ -131,7 +131,11 @@ pub fn activar(juego_pid: u32) -> Vec<String> {
     sys.refresh_processes(ProcessesToUpdate::All, true);
     let yo = std::process::id();
     // La ventana de REX (WebView2) también cede; el proceso de REX no, que lleva los trucos en vivo.
-    let mios = crate::modo_juego::de_rex(&sys);
+    // Solo la suya: la de un juego hecho con WebView2 cuelga del juego, y a esa no se la frena.
+    let padre = |p: &sysinfo::Process| p.parent().map(|x| x.as_u32());
+    let es_de_rex = |p: &sysinfo::Process| {
+        padre(p) == Some(yo) || p.parent().and_then(|x| sys.process(x)).is_some_and(|x| padre(x) == Some(yo) && x.name() == p.name())
+    };
     let mut nombres = Vec::new();
     for (pid, p) in sys.processes() {
         let pid = pid.as_u32();
@@ -139,7 +143,7 @@ pub fn activar(juego_pid: u32) -> Vec<String> {
             continue;
         }
         let n = p.name().to_string_lossy().to_lowercase();
-        let de_rex = n == "msedgewebview2.exe" && mios.contains(&pid);
+        let de_rex = n == "msedgewebview2.exe" && es_de_rex(p);
         if (de_rex || LISTA.contains(&n.as_str())) && eficiencia(pid, true) {
             est.1.insert(pid, Tocado { memoria: memoria(pid, true), de_rex });
             if de_rex {

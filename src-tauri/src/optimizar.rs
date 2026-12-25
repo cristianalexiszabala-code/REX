@@ -104,19 +104,6 @@ fn rev(estado: &'static str, titulo: impl Into<String>, detalle: impl Into<Strin
     Revision { estado, titulo: titulo.into(), detalle: detalle.into(), accion: accion.map(String::from), ajuste }
 }
 
-/// Gráfica que comparte la RAM del PC (no hay ninguna dedicada). Solo por el nombre.
-#[cfg(any(not(target_os = "linux"), test))]
-fn solo_integrada(gpus: &[(&str, &str)]) -> bool {
-    !gpus.is_empty()
-        && !gpus.iter().any(|(nombre, fabricante)| {
-            let n = nombre.to_lowercase();
-            *fabricante == "nvidia"
-                || (n.contains("radeon rx") && !(n.contains("vega") && n.contains("graphics")))
-                || n.contains("radeon pro")
-                || n.contains("arc(tm) a") || n.contains("arc a") || n.contains("arc(tm) b") || n.contains("arc b")
-        })
-}
-
 /// RAM y archivo de paginación, de la salida de PowerShell: líneas «M|capacidad|velocidad|configurada»
 /// y «P|automático|cuántos archivos». Sin datos no dice nada.
 #[cfg(any(not(target_os = "linux"), test))]
@@ -182,8 +169,7 @@ pub async fn pc_analizar(app: AppHandle) -> Result<Analisis, String> {
     let enchufado = rex_monitor::Monitor::new().ok().and_then(|mut m| m.sample(None).battery).map(|b| b.plugged_in);
     let mut r = Vec::new();
     let memoria = tauri::async_runtime::spawn_blocking(leer_memoria).await.unwrap_or_default();
-    let integrada = solo_integrada(&gpus.iter().map(|g| (g.nombre.as_str(), g.fabricante.as_str())).collect::<Vec<_>>());
-    r.extend(revisar_memoria(&memoria, integrada));
+    r.extend(revisar_memoria(&memoria, rex_monitor::reparto::solo_integrada()));
 
     match enchufado {
         Some(false) => r.push(rev("mejorable", "Estás con batería", "En un portátil, la gráfica rinde mucho menos sin cargador. Enchúfalo para jugar.", None, None)),
@@ -974,16 +960,6 @@ mod pruebas_memoria {
             ["RAM en 2 módulos", "La RAM va por debajo de su velocidad", "Windows no tiene archivo de paginación"]);
         assert_eq!(titulos("M|8589934592||\nM|8589934592|3200|3200\nP|False|1\n"), ["RAM en 2 módulos"]);
         assert!(titulos("P||0\n").is_empty());
-    }
-
-    #[test]
-    fn integrada_por_nombre() {
-        assert!(solo_integrada(&[("AMD Radeon 780M Graphics", "amd")]));
-        assert!(solo_integrada(&[("Intel(R) UHD Graphics", "intel")]));
-        assert!(solo_integrada(&[("AMD Radeon RX Vega 8 Graphics", "amd")]));
-        assert!(!solo_integrada(&[("AMD Radeon RX 7600", "amd")]));
-        assert!(!solo_integrada(&[("AMD Radeon 780M Graphics", "amd"), ("NVIDIA GeForce RTX 4060", "nvidia")]));
-        assert!(!solo_integrada(&[]));
     }
 }
 

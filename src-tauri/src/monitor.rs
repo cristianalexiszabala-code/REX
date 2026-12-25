@@ -51,6 +51,8 @@ pub struct Resumen {
     /// Muestras con la gráfica al límite, y con el procesador al límite sin estarlo ella.
     pub tope_gpu: u32,
     pub tope_cpu: u32,
+    /// Muestras con la RAM casi llena (92 % o más).
+    pub tope_ram: u32,
 }
 
 /// Un mensaje de REX encima del juego (cronómetro, límite de tiempo, medidor). Se ve aunque el
@@ -244,6 +246,7 @@ impl Resumen {
         self.gpu_max = self.gpu_max.max(g);
         self.ram_max_gb = self.ram_max_gb.max(s.ram_used_bytes as f32 / 1_073_741_824.0);
         self.ram_total_gb = s.ram_total_bytes as f32 / 1_073_741_824.0;
+        self.tope_ram += u32::from(s.ram_total_bytes > 0 && s.ram_used_bytes * 100 >= s.ram_total_bytes * 92);
         if s.gpu_percent.is_some() {
             if g >= 90.0 {
                 self.tope_gpu += 1;
@@ -266,7 +269,8 @@ impl Resumen {
             return None;
         }
         let casi_siempre = |n: u32| n * 10 >= self.muestras * 6;
-        if self.ram_total_gb > 0.0 && self.ram_max_gb >= self.ram_total_gb * 0.92 {
+        // Un pico al cargar no cuenta: la RAM frena si pasa llena un buen rato (una de cada cinco).
+        if self.tope_ram * 5 >= self.muestras {
             Some(format!("Lo que más frenó: la RAM (llegó a {:.1} de {:.1} GB). Cierra otros programas antes de jugar o baja la calidad de las texturas.", self.ram_max_gb, self.ram_total_gb))
         } else if casi_siempre(self.tope_gpu) {
             Some("Lo que más frenó: la gráfica. Lo que más ayuda es bajar la resolución o las sombras dentro del juego.".into())
@@ -287,7 +291,8 @@ mod pruebas_freno {
         let base = Resumen { muestras: 100, ram_total_gb: 16.0, ram_max_gb: 10.0, ..Default::default() };
         let de = |r: Resumen| r.freno().unwrap_or_default();
         assert_eq!(base.freno(), None);
-        assert!(de(Resumen { ram_max_gb: 15.0, tope_gpu: 100, ..base.clone() }).contains("la RAM (llegó a 15.0 de 16.0 GB)"));
+        assert!(de(Resumen { ram_max_gb: 15.0, tope_ram: 20, tope_gpu: 100, ..base.clone() }).contains("la RAM (llegó a 15.0 de 16.0 GB)"));
+        assert_eq!(Resumen { ram_max_gb: 15.0, tope_ram: 19, ..base.clone() }.freno(), None);
         assert!(de(Resumen { tope_gpu: 60, ..base.clone() }).contains("la gráfica"));
         assert!(de(Resumen { tope_cpu: 60, tope_gpu: 40, ..base.clone() }).contains("el procesador"));
         assert_eq!(Resumen { tope_gpu: 59, ..base.clone() }.freno(), None);
