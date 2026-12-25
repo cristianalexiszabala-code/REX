@@ -76,7 +76,13 @@
   }
 
   // Al jugar o con la app en segundo plano, el fondo animado se para (RAM y batería para el juego).
-  const pausa = () => { if (!vivo) return; (document.hidden || document.body.classList.contains("jugando")) ? vivo.pausar() : vivo.reanudar(); };
+  // Si REX no se ve (hay un juego encima), además se suelta entero: el WebGL y la imagen ocupan memoria de la gráfica.
+  let soltado = false;
+  const pausa = () => {
+    if (document.hidden) { if (vivo || img) { quitarVivo(); img?.remove(); img = null; soltado = true; } return; }
+    if (soltado) { soltado = false; return aplicar(); }
+    if (vivo) document.body.classList.contains("jugando") ? vivo.pausar() : vivo.reanudar();
+  };
   document.addEventListener("visibilitychange", pausa);
   new MutationObserver(pausa).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
