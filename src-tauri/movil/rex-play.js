@@ -7,7 +7,7 @@
   const R = window.REX;
   if (!R?.TAURI || !/Android/.test(navigator.userAgent)) return;
   const { $, $$, esc, ir, aviso, hoja } = R;
-  const inv = (c, a) => R.TAURI.core.invoke(c, a);
+  const inv = (c, a) => R.TAURI.core.invoke(c, a).then(r => { window.REX_LOGROS?.hecho(c); return r; });
   const pausa = ms => new Promise(r => setTimeout(r, ms));
   const leer = (k, d) => { try { return JSON.parse(localStorage.getItem("rex.play." + k)) ?? d; } catch { return d; } };
   const guardar = (k, v) => { try { localStorage.setItem("rex.play." + k, JSON.stringify(v)); } catch { aviso("No queda espacio para guardar", true); } };

@@ -224,5 +224,56 @@ Ayuda con este juego|Help with this game|Ajuda com este jogo|Aide pour ce jeu|Hi
 2. En GameNative, abre los ajustes del juego y pon FEXCore o Box64 en «Stability».|2. In GameNative, open the game's settings and set FEXCore or Box64 to “Stability”.|2. No GameNative, abra os ajustes do jogo e ponha FEXCore ou Box64 em «Stability».|2. Dans GameNative, ouvrez les réglages du jeu et mettez FEXCore ou Box64 sur « Stability ».|2. Öffne in GameNative die Spieleinstellungen und stelle FEXCore oder Box64 auf „Stability“.|2. In GameNative apri le impostazioni del gioco e metti FEXCore o Box64 su «Stability».|2. GameNative のゲーム設定で FEXCore か Box64 を「Stability」にする。|2. GameNative의 게임 설정에서 FEXCore나 Box64를 「Stability」로 바꾸세요.|2. 在 GameNative 的游戏设置中，把 FEXCore 或 Box64 设为“Stability”。
 3. Si nada funciona, juégalo desde el PC.|3. If nothing works, play it from the PC.|3. Se nada funcionar, jogue pelo PC.|3. Si rien ne marche, jouez depuis le PC.|3. Wenn nichts hilft, spiele es vom PC aus.|3. Se nulla funziona, giocalo dal PC.|3. どれもだめなら PC から遊ぶ。|3. 그래도 안 되면 PC에서 플레이하세요.|3. 都不行就从电脑游玩。
 Las partidas quedan dentro de GameNative: REX no las puede leer ni ponerles trucos.|Saves stay inside GameNative: REX can't read them or add cheats.|Os saves ficam dentro do GameNative: o REX não consegue lê-los nem usar truques.|Les sauvegardes restent dans GameNative : REX ne peut ni les lire ni y ajouter des triches.|Spielstände bleiben in GameNative: REX kann sie weder lesen noch cheaten.|I salvataggi restano dentro GameNative: REX non può leggerli né usarvi trucchi.|セーブは GameNative 内に残ります：REX は読み取りもチートもできません。|세이브는 GameNative 안에 있어 REX가 읽거나 치트를 쓸 수 없습니다.|存档保存在 GameNative 内：REX 无法读取或使用作弊。
-Preparando el juego… (los grandes tardan varios minutos)|Setting up the game… (big ones take several minutes)|Preparando o jogo… (os grandes levam vários minutos)|Préparation du jeu… (les gros prennent plusieurs minutes)|Spiel wird vorbereitet… (große brauchen einige Minuten)|Preparazione del gioco… (quelli grandi richiedono minuti)|ゲームを準備中…（大きいものは数分かかります）|게임 준비 중… (큰 게임은 몇 분 걸립니다)|正在准备游戏…（大型游戏需几分钟）`.split("\n").forEach(r => { const c = r.split("|"); L.forEach((l, i) => { D[l][c[0].trim()] = c[i + 1]; }); });
+Preparando el juego… (los grandes tardan varios minutos)|Setting up the game… (big ones take several minutes)|Preparando o jogo… (os grandes levam vários minutos)|Préparation du jeu… (les gros prennent plusieurs minutes)|Spiel wird vorbereitet… (große brauchen einige Minuten)|Preparazione del gioco… (quelli grandi richiedono minuti)|ゲームを準備中…（大きいものは数分かかります）|게임 준비 중… (큰 게임은 몇 분 걸립니다)|正在准备游戏…（大型游戏需几分钟）
+Logros|Achievements|Conquistas|Succès|Erfolge|Obiettivi|実績|업적|成就
+Ver logros|See achievements|Ver conquistas|Voir les succès|Erfolge ansehen|Vedi obiettivi|実績を見る|업적 보기|查看成就
+Logro:|Achievement:|Conquista:|Succès :|Erfolg:|Obiettivo:|実績：|업적:|成就：
+Te falta poco:|Almost there:|Falta pouco:|Presque :|Fast geschafft:|Ci sei quasi:|あと少し：|거의 다 왔어요:|快达成了：
+Empieza con:|Start with:|Comece com:|Commence par :|Beginne mit:|Inizia con:|まずはこれ：|먼저 도전:|从这个开始：
+¡Los tienes todos!|You have them all!|Você tem todas!|Vous les avez tous !|Du hast alle!|Li hai tutti!|すべて達成！|모두 달성했어요!|全部达成！
+{0} de {1}|{0} of {1}|{0} de {1}|{0} sur {1}|{0} von {1}|{0} di {1}|{0} / {1}|{0} / {1}|{0} / {1}
+{0} de {1} min|{0} of {1} min|{0} de {1} min|{0} sur {1} min|{0} von {1} Min.|{0} di {1} min|{0} / {1} 分|{0} / {1}분|{0} / {1} 分钟
+{0} de {1} h|{0} of {1} h|{0} de {1} h|{0} sur {1} h|{0} von {1} Std.|{0} di {1} h|{0} / {1} 時間|{0} / {1}시간|{0} / {1} 小时
+{0} logros nuevos|{0} new achievements|{0} conquistas novas|{0} nouveaux succès|{0} neue Erfolge|{0} nuovi obiettivi|新しい実績 {0} 件|새 업적 {0}개|{0} 个新成就
+Lo que juegas en apps aparte (PPSSPP, ARMSX, GameNative o Moonlight) no se puede contar.|Play in separate apps (PPSSPP, ARMSX, GameNative or Moonlight) can't be counted.|O que você joga em outros apps (PPSSPP, ARMSX, GameNative ou Moonlight) não dá para contar.|Le jeu dans des applis à part (PPSSPP, ARMSX, GameNative ou Moonlight) ne peut pas être compté.|Spielzeit in separaten Apps (PPSSPP, ARMSX, GameNative oder Moonlight) lässt sich nicht zählen.|Il gioco in app separate (PPSSPP, ARMSX, GameNative o Moonlight) non si può contare.|別アプリ（PPSSPP、ARMSX、GameNative、Moonlight）でのプレイは数えられません。|별도 앱(PPSSPP, ARMSX, GameNative, Moonlight)에서 한 플레이는 셀 수 없어요.|在其他应用（PPSSPP、ARMSX、GameNative 或 Moonlight）中游玩无法计入。
+Primera partida|First game|Primeira partida|Première partie|Erstes Spiel|Prima partita|はじめてのプレイ|첫 플레이|初次游玩
+Juega 5 minutos|Play for 5 minutes|Jogue 5 minutos|Jouez 5 minutes|Spiele 5 Minuten|Gioca 5 minuti|5 分プレイする|5분 플레이하기|游玩 5 分钟
+Clásico de PS1|PS1 classic|Clássico do PS1|Classique PS1|PS1-Klassiker|Classico PS1|PS1 の名作|PS1 클래식|PS1 经典
+Juega 10 minutos en PS1|Play PS1 for 10 minutes|Jogue 10 minutos no PS1|Jouez 10 minutes sur PS1|Spiele 10 Minuten PS1|Gioca 10 minuti su PS1|PS1 を 10 分プレイする|PS1을 10분 플레이하기|玩 PS1 游戏 10 分钟
+De bolsillo|Pocket sized|De bolso|De poche|Für die Tasche|Tascabile|ポケットサイズ|주머니 속|掌上时光
+Juega 10 minutos en PSP|Play PSP for 10 minutes|Jogue 10 minutos no PSP|Jouez 10 minutes sur PSP|Spiele 10 Minuten PSP|Gioca 10 minuti su PSP|PSP を 10 分プレイする|PSP를 10분 플레이하기|玩 PSP 游戏 10 分钟
+Leyenda de PS2|PS2 legend|Lenda do PS2|Légende de la PS2|PS2-Legende|Leggenda PS2|PS2 の伝説|PS2 전설|PS2 传奇
+Juega 10 minutos en PS2|Play PS2 for 10 minutes|Jogue 10 minutos no PS2|Jouez 10 minutes sur PS2|Spiele 10 Minuten PS2|Gioca 10 minuti su PS2|PS2 を 10 分プレイする|PS2를 10분 플레이하기|玩 PS2 游戏 10 分钟
+Trotamundos|Globetrotter|Viajante|Globe-trotter|Weltenbummler|Giramondo|世界旅行者|세계 여행자|环游世界
+Juega en PS1, PSP y PS2 (10 minutos en cada una)|Play PS1, PSP and PS2 (10 minutes each)|Jogue PS1, PSP e PS2 (10 minutos em cada)|Jouez sur PS1, PSP et PS2 (10 minutes chacune)|Spiele PS1, PSP und PS2 (je 10 Minuten)|Gioca a PS1, PSP e PS2 (10 minuti ciascuna)|PS1・PSP・PS2 を各 10 分プレイする|PS1, PSP, PS2를 각각 10분 플레이하기|分别玩 PS1、PSP 和 PS2 各 10 分钟
+Aventurero|Adventurer|Aventureiro|Aventurier|Abenteurer|Avventuriero|冒険者|모험가|冒险家
+Juega 30 minutos a un juego del teléfono|Play a phone game for 30 minutes|Jogue 30 minutos um jogo do celular|Jouez 30 minutes à un jeu du téléphone|Spiele 30 Minuten ein Handyspiel|Gioca 30 minuti a un gioco del telefono|スマホ内のゲームを 30 分プレイする|휴대폰 게임을 30분 플레이하기|玩手机内的游戏 30 分钟
+Calentando|Warming up|Aquecendo|Échauffement|Aufwärmen|Riscaldamento|ウォームアップ|몸풀기|热身
+Juega 1 hora en total|Play 1 hour in total|Jogue 1 hora no total|Jouez 1 heure au total|Spiele insgesamt 1 Stunde|Gioca 1 ora in totale|合計 1 時間プレイする|총 1시간 플레이하기|累计游玩 1 小时
+Enganchado|Hooked|Viciado|Accro|Gefesselt|Preso dal gioco|夢中|푹 빠짐|欲罢不能
+Juega 10 horas en total|Play 10 hours in total|Jogue 10 horas no total|Jouez 10 heures au total|Spiele insgesamt 10 Stunden|Gioca 10 ore in totale|合計 10 時間プレイする|총 10시간 플레이하기|累计游玩 10 小时
+Leyenda del sofá|Couch legend|Lenda do sofá|Légende du canapé|Sofa-Legende|Leggenda del divano|ソファの伝説|소파의 전설|沙发传奇
+Juega 50 horas en total|Play 50 hours in total|Jogue 50 horas no total|Jouez 50 heures au total|Spiele insgesamt 50 Stunden|Gioca 50 ore in totale|合計 50 時間プレイする|총 50시간 플레이하기|累计游玩 50 小时
+Fiel|Loyal|Fiel|Fidèle|Treu|Fedele|一途|일편단심|专一
+Juega 5 horas al mismo juego|Play the same game for 5 hours|Jogue 5 horas o mesmo jogo|Jouez 5 heures au même jeu|Spiele 5 Stunden dasselbe Spiel|Gioca 5 ore allo stesso gioco|同じゲームを 5 時間プレイする|같은 게임을 5시간 플레이하기|同一款游戏玩 5 小时
+Coleccionista|Collector|Colecionador|Collectionneur|Sammler|Collezionista|コレクター|수집가|收藏家
+Juega a 5 juegos distintos|Play 5 different games|Jogue 5 jogos diferentes|Jouez à 5 jeux différents|Spiele 5 verschiedene Spiele|Gioca a 5 giochi diversi|5 本の違うゲームをプレイする|서로 다른 게임 5개 플레이하기|玩 5 款不同的游戏
+Museo andante|Walking museum|Museu ambulante|Musée ambulant|Wandelndes Museum|Museo ambulante|歩く博物館|걸어 다니는 박물관|移动博物馆
+Juega a 15 juegos distintos|Play 15 different games|Jogue 15 jogos diferentes|Jouez à 15 jeux différents|Spiele 15 verschiedene Spiele|Gioca a 15 giochi diversi|15 本の違うゲームをプレイする|서로 다른 게임 15개 플레이하기|玩 15 款不同的游戏
+Pitazo inicial|Kick-off|Apito inicial|Coup d'envoi|Anpfiff|Fischio d'inizio|キックオフ|킥오프|开球
+Juega 1 hora de fútbol|Play football games for 1 hour|Jogue 1 hora de futebol|Jouez 1 heure de football|Spiele 1 Stunde Fußball|Gioca 1 ora a calcio|サッカーゲームを 1 時間プレイする|축구 게임을 1시간 플레이하기|玩足球游戏 1 小时
+Campeón|Champion|Campeão|Champion|Meister|Campione|チャンピオン|챔피언|冠军
+Juega 10 horas de fútbol|Play football games for 10 hours|Jogue 10 horas de futebol|Jouez 10 heures de football|Spiele 10 Stunden Fußball|Gioca 10 ore a calcio|サッカーゲームを 10 時間プレイする|축구 게임을 10시간 플레이하기|玩足球游戏 10 小时
+Guerrero|Warrior|Guerreiro|Guerrier|Krieger|Guerriero|戦士|전사|战士
+Juega 1 hora de juegos de pelea|Play fighting games for 1 hour|Jogue 1 hora de jogos de luta|Jouez 1 heure à des jeux de combat|Spiele 1 Stunde Kampfspiele|Gioca 1 ora a picchiaduro|格闘ゲームを 1 時間プレイする|격투 게임을 1시간 플레이하기|玩格斗游戏 1 小时
+A salvo|Safe and sound|A salvo|En sécurité|In Sicherheit|Al sicuro|セーブ完了|안전하게 저장|安然无恙
+Guarda una partida dentro de un juego de consola|Save inside a console game|Salve dentro de um jogo de console|Sauvegardez dans un jeu de console|Speichere in einem Konsolenspiel|Salva dentro un gioco per console|コンソールゲーム内でセーブする|콘솔 게임 안에서 저장하기|在主机游戏中存一次档
+Tramposo con estilo|Stylish cheater|Trapaceiro estiloso|Tricheur avec style|Schummeln mit Stil|Baro con stile|華麗なるチーター|멋진 치터|优雅的作弊者
+Usa un truco|Use a cheat|Use um truque|Utilisez une triche|Nutze einen Cheat|Usa un trucco|チートを使う|치트 사용하기|使用一次作弊
+En tu idioma|In your language|No seu idioma|Dans votre langue|In deiner Sprache|Nella tua lingua|あなたの言葉で|내 언어로|用你的语言
+Pon una traducción en un juego|Put a translation into a game|Coloque uma tradução em um jogo|Mettez une traduction dans un jeu|Setze eine Übersetzung in ein Spiel ein|Metti una traduzione in un gioco|ゲームに翻訳を適用する|게임에 번역 적용하기|给游戏应用翻译
+Constante|Consistent|Constante|Assidu|Beständig|Costante|継続は力|꾸준함|持之以恒
+Juega 7 días distintos seguidos (5 minutos al día)|Play 7 days in a row (5 minutes a day)|Jogue 7 dias seguidos (5 minutos por dia)|Jouez 7 jours d'affilée (5 minutes par jour)|Spiele 7 Tage in Folge (5 Minuten am Tag)|Gioca 7 giorni di fila (5 minuti al giorno)|7 日連続でプレイする（1 日 5 分）|7일 연속 플레이하기(하루 5분)|连续 7 天游玩（每天 5 分钟）
+Trasnochador|Night owl|Coruja|Couche-tard|Nachteule|Nottambulo|夜ふかし|올빼미|夜猫子
+Juega 10 minutos entre las 12 y las 5 de la mañana|Play 10 minutes between midnight and 5 a.m.|Jogue 10 minutos entre a meia-noite e as 5 da manhã|Jouez 10 minutes entre minuit et 5 h du matin|Spiele 10 Minuten zwischen 0 und 5 Uhr|Gioca 10 minuti tra mezzanotte e le 5|午前 0 時から 5 時の間に 10 分プレイする|자정부터 새벽 5시 사이에 10분 플레이하기|在凌晨 0 点到 5 点之间游玩 10 分钟`.split("\n").forEach(r => { const c = r.split("|"); L.forEach((l, i) => { D[l][c[0].trim()] = c[i + 1]; }); });
 })();
