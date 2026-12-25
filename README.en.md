@@ -37,7 +37,13 @@
 | 🎨 **Your style** | Animated backgrounds, three styles (Neon, Pop, Soft), pixel mascots and 140+ settings. |
 | 👥 **A profile per person** | Name, background, welcome voice, stats and achievements for each player. |
 
-## 🆕 What's new in v0.44
+## 🆕 What's new in v0.45
+
+- **Holidays from your country:** REX decorates itself for New Year and other world holidays, plus those of Colombia, the United States, Venezuela, Peru and Argentina. Change it or turn it off in Settings; on PC you can keep any holiday on.
+- **A gift on every holiday (on PC):** a hat for your mascot, an ornament for its little house and a box.
+- **Score for your phone:** REX looks at the processor, graphics and memory, gives it a score from 0 to 100 and tells you which consoles it can handle. The score is approximate.
+
+## What's new in v0.44
 
 - **Translation in more engines:** translates Godot 3 and 4 games without changing their files, opens games stored in a single package (encrypted RPG Maker, NW.js and Enigma) and reads Wolf RPG 3.5. In RPG Maker it finds more text: names, menus, scripts and plugins.
 - **Cheats in many more games:** REX opens and edits saves from RPG Maker XP, VX, VX Ace, 2000 and 2003, Ren'Py, Unreal, Godot and .NET games, always with a backup. Live search also finds bars without a number and checks that the change stuck.
