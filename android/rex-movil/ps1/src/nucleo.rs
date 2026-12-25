@@ -36,6 +36,8 @@ struct Estado {
     ocupacion: Option<unsafe extern "C" fn(bool, c_uint, bool)>,
     discos: Option<Discos>,
     pide_grafica: Option<grafica::Pedido>,
+    /// El jugador eligió Vulkan y este celular lo tiene.
+    vulkan: bool,
     /// Tamaño del último cuadro dibujado con la gráfica, y cuántos van.
     pintado: (u32, u32, u64),
     se_cerro: bool,
@@ -43,8 +45,8 @@ struct Estado {
 static ESTADO: Mutex<Option<Estado>> = Mutex::new(None);
 static PINTOR: Mutex<Option<Pintor>> = Mutex::new(None);
 /// Solo en los núcleos que dibujan con la gráfica (PSP y PS2): lo que pidieron, y ya montado.
-static GRAFICA: Mutex<Option<grafica::Grafica>> = Mutex::new(None);
-fn con_grafica<R>(f: impl FnOnce(&mut grafica::Grafica) -> R) -> Option<R> { GRAFICA.lock().unwrap_or_else(|e| e.into_inner()).as_mut().map(f) }
+static GRAFICA: Mutex<Option<grafica::Motor>> = Mutex::new(None);
+fn con_grafica<R>(f: impl FnOnce(&mut grafica::Motor) -> R) -> Option<R> { GRAFICA.lock().unwrap_or_else(|e| e.into_inner()).as_mut().map(f) }
 
 fn con<R>(f: impl FnOnce(&mut Estado) -> R) -> Option<R> {
     ESTADO.lock().unwrap_or_else(|e| e.into_inner()).as_mut().map(f)
@@ -118,11 +120,14 @@ unsafe extern "C" fn entorno(cmd: c_uint, d: *mut c_void) -> bool {
             7 => con(|e| e.se_cerro = true).is_some(), // SHUTDOWN
             14 => { // SET_HW_RENDER
                 let p = &mut *(d as *mut grafica::Pedido);
-                if !grafica::sirve(p.tipo) { return false }
+                let quiere = con(|e| e.vulkan).unwrap_or(false);
+                if if quiere { p.tipo != grafica::VULKAN } else { !grafica::sirve(p.tipo) } { return false }
                 grafica::completar(p);
                 con(|e| e.pide_grafica = Some(*p)).is_some()
             }
-            56 => { *(d as *mut c_uint) = grafica::PREFERIDO; true } // GET_PREFERRED_HW_RENDER
+            x if x == 43 | EXPERIMENTAL => { crate::vulkan::poner_trato(d as *const crate::vulkan::Trato); true } // …NEGOTIATION_INTERFACE
+            x if x == 41 | EXPERIMENTAL => { let m = crate::vulkan::mesa(); *(d as *mut *const c_void) = m; !m.is_null() } // GET_HW_RENDER_INTERFACE
+            56 => { *(d as *mut c_uint) = if con(|e| e.vulkan).unwrap_or(false) { grafica::VULKAN } else { grafica::PREFERIDO }; true } // GET_PREFERRED_HW_RENDER
             10 => { let f = *(d as *const c_uint); f <= 2 && con(|e| e.formato = f).is_some() } // SET_PIXEL_FORMAT
             13 => con(|e| e.discos = Some(*(d as *const Discos))).is_some(),
             15 => con(|e| { // GET_VARIABLE
@@ -335,10 +340,16 @@ impl Partida {
         let consola = Consola::de(if p.consola.is_empty() { "ps1" } else { &p.consola })?;
         let ops = opciones::al_momento(opciones::para_nucleo(consola, &p.calidad, &p.ajustes), false);
         repaso(consola, &ops);
+        let vulkan = consola == Consola::Psp && ops.get("ppsspp_rex_grafica").is_some_and(|x| x == "vulkan") && {
+            let si = crate::vulkan::sirve();
+            if !si { apuntar("este aparato no tiene Vulkan: va con OpenGL") }
+            si
+        };
         if consola == Consola::Psp { ajustes_psp(&p.datos) }
         *ESTADO.lock().unwrap_or_else(|e| e.into_inner()) = Some(Estado {
             formato: 0, sistema: cs(&dir("bios")), guardados: cs(&dir("nucleo")),
             imagen: imagen_ps2(&ops),
+            vulkan,
             opciones: ops.iter().filter_map(|(k, v)| Some((k.clone(), CString::new(v.as_str()).ok()?))).collect(),
             ..Default::default()
         });
@@ -393,7 +404,7 @@ impl Partida {
         if let Some(q) = con(|e| e.pide_grafica).flatten() {
             let g = con(|e| e.av).flatten().unwrap_or_default().geo;
             let (w, h) = con(|e| e.imagen).flatten().unwrap_or((g.ancho_max.max(g.ancho), g.alto_max.max(g.alto)));
-            let montada = grafica::Grafica::nueva(&q, w, h);
+            let montada = grafica::Motor::nuevo(&q, w, h);
             match montada {
                 Ok(g) => { *GRAFICA.lock().unwrap_or_else(|e| e.into_inner()) = Some(g); if let Some(f) = q.listo { unsafe { f() } } }
                 Err(e) => { unsafe { f!(lib, "retro_unload_game", Nada)(); f!(lib, "retro_deinit", Nada)() } return Err(e) }
@@ -432,11 +443,12 @@ impl Partida {
         if n == 0 { return None }
         con_grafica(|g| g.foto(w, h))?.ok().map(|b| (w, h, b))
     }
+    pub fn foto_del_medio(&self) -> Option<Vec<u8>> { con_grafica(|g| g.foto_del_medio())?.ok() }
     pub fn pintados(&self) -> u64 { con(|e| e.pintado.2).unwrap_or(0) }
     /// El emulador se cerró solo: juego dañado o que no puede abrir.
     /// El juego ya está andando: PPSSPP lo abre poco a poco, y hasta entonces no hay sonido.
     pub fn arranco(&self) -> bool { self.consola != Consola::Psp || self.sono.get() }
-    pub fn se_cerro(&self) -> bool { con(|e| e.se_cerro).unwrap_or(false) || con_grafica(|g| g.perdida).unwrap_or(false) }
+    pub fn se_cerro(&self) -> bool { con(|e| e.se_cerro).unwrap_or(false) || con_grafica(|g| g.perdida()).unwrap_or(false) }
 
     /// (cuadros por segundo, muestras por segundo, ancho/alto en pantalla)
     pub fn av(&self) -> (f64, f64, f32) {

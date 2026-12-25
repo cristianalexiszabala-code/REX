@@ -31,11 +31,12 @@ pub struct Pedido {
 const CELULAR: bool = cfg!(target_os = "android");
 /// El tipo que se le recomienda al núcleo: GLES 3 en el celular, OpenGL de escritorio en las pruebas.
 pub const PREFERIDO: c_uint = if CELULAR { 4 } else { 1 };
+pub const VULKAN: c_uint = 6;
 pub fn sirve(tipo: c_uint) -> bool { if CELULAR { matches!(tipo, 2 | 4 | 5) } else { matches!(tipo, 1 | 3) } }
 
 static FBO: AtomicU32 = AtomicU32::new(0);
 /// Repaso final de la imagen: nitidez (0 a 100) y colores vivos (de 100 para arriba, sí).
-static REPASO: AtomicU32 = AtomicU32::new(0);
+pub(crate) static REPASO: AtomicU32 = AtomicU32::new(0);
 pub fn poner_repaso(nitidez: u32, vivos: bool) { REPASO.store(nitidez.min(100) + if vivos { 1000 } else { 0 }, SeqCst) }
 
 const VERTICE: &str = "void main() { vec2 p = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.); gl_Position = vec4(p, 0., 1.); }";
@@ -56,7 +57,7 @@ void main() {
   sale = vec4(clamp(mix(vec3(gris), x, 1. + v.y * (1. - tono)), 0., 1.), 1.);
 }";
 /// Imágenes intermedias: refrescos por segundo de la pantalla (0 = apagadas).
-static MEDIAS: AtomicU32 = AtomicU32::new(0);
+pub(crate) static MEDIAS: AtomicU32 = AtomicU32::new(0);
 static QUIERE: AtomicU32 = AtomicU32::new(0);
 static HZ: AtomicU32 = AtomicU32::new(0);
 pub static INVENTADAS: AtomicU32 = AtomicU32::new(0);
@@ -65,7 +66,7 @@ pub fn poner_hz(hz: u32) { HZ.store(hz, SeqCst); juntar_medias() }
 fn juntar_medias() { MEDIAS.store(QUIERE.load(SeqCst) * HZ.load(SeqCst), SeqCst) }
 
 /// Ventana que espera a que el hilo del juego la tome. Some(0) = ya no hay.
-static VENTANA: Mutex<Option<usize>> = Mutex::new(None);
+pub(crate) static VENTANA: Mutex<Option<usize>> = Mutex::new(None);
 
 struct Libs { egl: Library, gl: Option<Library> }
 fn libs() -> R<&'static Libs> {
@@ -455,13 +456,13 @@ pub fn poner_ventana(v: usize) {
     soltar_nativa(vieja.unwrap_or(0));
 }
 #[cfg(target_os = "android")]
-fn soltar_nativa(v: usize) {
+pub(crate) fn soltar_nativa(v: usize) {
     #[link(name = "android")]
     extern "C" { fn ANativeWindow_release(v: *mut c_void); }
     if v != 0 { unsafe { ANativeWindow_release(v as P) } }
 }
 #[cfg(not(target_os = "android"))]
-fn soltar_nativa(_: usize) {}
+pub(crate) fn soltar_nativa(_: usize) {}
 #[cfg(target_os = "android")]
 fn medir_nativa(v: usize, w: u32, h: u32, f: c_int) {
     #[link(name = "android")]
@@ -479,3 +480,22 @@ fn medir_nativa(v: usize, w: u32, h: u32, f: c_int) {
 }
 #[cfg(not(target_os = "android"))]
 fn medir_nativa(_: usize, _: u32, _: u32, _: c_int) {}
+
+/// Con qué se dibuja: lo elige el jugador. Las dos hacen lo mismo.
+pub enum Motor { Gl(Grafica), Vk(Box<crate::vulkan::Vulkan>) }
+macro_rules! a_cual { ($yo:expr, $g:ident => $x:expr) => { match $yo { Motor::Gl($g) => $x, Motor::Vk($g) => $x } } }
+impl Motor {
+    pub fn nuevo(p: &Pedido, w: u32, h: u32) -> R<Self> {
+        if p.tipo == VULKAN { return Ok(Motor::Vk(Box::new(crate::vulkan::Vulkan::nueva()?))) }
+        Ok(Motor::Gl(Grafica::nueva(p, w, h)?))
+    }
+    /// En Vulkan las imágenes son del núcleo: él les cambia el tamaño.
+    pub fn medir(&mut self, w: u32, h: u32) -> R<()> { if let Motor::Gl(g) = self { g.medir(w, h) } else { Ok(()) } }
+    pub fn mostrar(&mut self, w: u32, h: u32) -> R<()> { a_cual!(self, g => g.mostrar(w, h)) }
+    pub fn foto(&mut self, w: u32, h: u32) -> R<Vec<u8>> { a_cual!(self, g => g.foto(w, h)) }
+    /// Para las pruebas: la imagen inventada entre las dos últimas.
+    pub fn foto_del_medio(&mut self) -> R<Vec<u8>> { if let Motor::Vk(g) = self { g.foto_del_medio() } else { Err("Solo en Vulkan".into()) } }
+    pub fn revisar_ventana(&mut self) -> R<()> { a_cual!(self, g => g.revisar_ventana()) }
+    pub fn error(&self) -> u32 { if let Motor::Gl(g) = self { g.error() } else { 0 } }
+    pub fn perdida(&self) -> bool { a_cual!(self, g => g.perdida) }
+}

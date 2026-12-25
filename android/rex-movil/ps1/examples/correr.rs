@@ -31,10 +31,14 @@ fn main() {
     // MEDIAS=120: con «ventana» e imágenes intermedias para una pantalla de esos Hz.
     let medias = std::env::var("MEDIAS").ok().and_then(|x| x.parse::<u32>().ok());
     if let Some(hz) = medias { rex_ps1::grafica::poner_hz(hz); rex_ps1::grafica::poner_ventana(1) }
+    // VENTANA=1: como en el celular, llevando cada imagen a una ventana (que aquí no se ve).
+    if std::env::var("VENTANA").is_ok() { rex_ps1::grafica::poner_ventana(1) }
     let (t, mut s, n) = (std::time::Instant::now(), 0, a[3].parse::<u32>().unwrap());
     for i in 0..n { if medias.is_some() { rex_ps1::nucleo::poner_hora(1_000_000_000 + i as i64 * 16_683_333); } s += j.cuadro(0, [0; 4], if i % 2 == 0 { 10 } else { 90 }).len() / 2 }
     println!("{n} cuadros en {:?}, {s} muestras de sonido, dibujados {}", t.elapsed(), ultimo.lock().unwrap().3);
     if medias.is_some() { println!("imágenes intermedias: {} de {}", rex_ps1::grafica::INVENTADAS.load(std::sync::atomic::Ordering::SeqCst), j.pintados()) }
+    // MEDIO=archivo: la última imagen intermedia, para mirarla (Vulkan; la de OpenGL se prueba con medias.rs).
+    if let (Ok(f), Some((w, h, _)), Some(b)) = (std::env::var("MEDIO"), j.foto(), j.foto_del_medio()) { std::fs::write(f, [format!("P6 {w} {h} 255\n").as_bytes(), &b].concat()).unwrap() }
     if let Some(x) = j.aviso() { println!("aviso: {x}") }
     // CUENTA=dirección: vueltas que da un programa de prueba, para medir cuánto procesador rinde el emulador.
     if let Some(d) = std::env::var("CUENTA").ok().and_then(|x| u32::from_str_radix(&x, 16).ok()) {

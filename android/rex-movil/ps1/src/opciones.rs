@@ -54,6 +54,8 @@ pub const OPCIONES: &[Opcion] = &[
 const NO_SI: &[Valor] = &[v("disabled", "No"), v("enabled", "Sí")];
 /// PSP: las claves y valores de PPSSPP (libretro/libretro_core_options.h).
 pub const PSP: &[Opcion] = &[
+    Opcion { id: "rex_grafica", nombre: "Cómo hablarle a la gráfica", explica: "Vulkan suele dar más velocidad en celulares nuevos; OpenGL es el más probado. Si uno se ve mal o va lento, prueba el otro. Se nota al abrir el juego otra vez.", ayuda: "mucho",
+        valores: &[v("opengl", "OpenGL"), v("vulkan", "Vulkan")], ahorro: "opengl", equilibrado: "opengl", bonito: "opengl" },
     Opcion { id: "internal_resolution", nombre: "Resolución", explica: "Con cuánto detalle se dibuja el juego. Menos detalle = va más rápido.", ayuda: "mucho",
         valores: &[v("480x272", "Original"), v("960x544", "Doble"), v("1440x816", "Triple"), v("1920x1088", "×4")], ahorro: "480x272", equilibrado: "960x544", bonito: "1440x816" },
     Opcion { id: "rex_nitidez", nombre: "Nitidez", explica: "Marca los bordes de jugadores, letras y césped para que la imagen no se vea borrosa. Casi no gasta.", ayuda: "poco",
