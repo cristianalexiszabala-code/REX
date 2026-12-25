@@ -4,7 +4,7 @@ name: Ren'Py en el celular (prueba)
 on:
   push:
     branches: ["claude/**"]
-    paths: [".github/workflows/renpy.yml", "android/pruebas/renpy/**", "android/rex-movil/src-tauri/src/renpy.rs", "android/rex-movil/src-tauri/src/juegos.rs", "android/rex-movil/src-tauri/recursos/rex-renpy.js", "android/rex-movil/src-tauri/recursos/rex_movil.rpy"]
+    paths: [".github/workflows/renpy.yml", "android/pruebas/renpy/**", "android/rex-movil/src-tauri/src/renpy.rs", "android/rex-movil/src-tauri/src/juegos.rs", "android/rex-movil/src-tauri/recursos/rex-renpy.js", "android/rex-movil/src-tauri/recursos/rex_movil.rpy", "android/movil/telefono.js"]
   workflow_dispatch: {}
 jobs:
   renpy:
