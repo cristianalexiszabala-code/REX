@@ -20,6 +20,7 @@ const FALSO = () => {
           return JSON.parse(sessionStorage.getItem('ratos') || '[]');
         }
         if (c === 'logros_listo') { sessionStorage.setItem('guardadoAntes', localStorage.getItem('rex.logros') ? '1' : ''); return null; }
+        if (c === 'celular_evaluar') throw 'sin medir';
         if (c === 'juegos_lista') return JUEGOS;
         if (c === 'juego_abrir') return location.origin + '/blanco/';
         if (c === 'trucos_guardar') { if (sessionStorage.getItem('malo')) throw 'no pude'; return 'hecho'; }

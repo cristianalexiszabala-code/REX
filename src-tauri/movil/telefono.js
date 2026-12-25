@@ -17,28 +17,51 @@
   /* ---------------- lista ---------------- */
   let LOCALES = [];
   const MOTOR = { "rpgmaker-mz": "RPG Maker MZ", "rpgmaker-mv": "RPG Maker MV", "rpgmaker-2k": "RPG Maker 2000/2003", "rpgmaker-xp": "RPG Maker XP", "rpgmaker-vx": "RPG Maker VX", "rpgmaker-vxace": "RPG Maker VX Ace", tyrano: "TyranoBuilder", renpy: "Ren'Py", kirikiri: "Kirikiri", alicesoft: "AliceSoft", html: "HTML", unity: "Unity (Windows)" };
-  const mb = b => (b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB");
+  const mb = b => (b > 1e9 ? (b / 1e9).toFixed(1).replace(".", ",") + " GB" : Math.round(b / 1e6) + " MB");
+  // Color de la insignia por familia de motor (lo pone app.css).
+  const familia = m => (/^rpgmaker-/.test(m) ? "rpg" : /^[a-z]+$/.test(m) ? m : "html");
+  function tarjeta(j, sigue) {
+    const motor = esc(MOTOR[j.motor] || j.motor);
+    const ico = `<span class="ico">${j.portada ? `<img src="${esc(j.portada)}" alt="" loading="lazy" decoding="async">` : esc(j.nombre.slice(0, 2).toUpperCase())}</span>`;
+    const abre = `<div class="local${sigue ? " lcSigue" : ""}" data-id="${esc(j.id)}" data-fam="${familia(j.motor)}" role="button" tabindex="0">`;
+    const jugarBtn = `<button class="jugar" data-jugar="${esc(j.id)}" aria-label="Jugar">${sigue ? "▶ Jugar" : "▶"}</button>`;
+    return sigue
+      ? `${abre}${ico}<span class="lcInfo"><span class="lcEtq">Sigue jugando</span><b>${esc(j.nombre)}</b><em class="lcMotor">${motor}</em><small>${mb(j.bytes)}</small>${jugarBtn}</span></div>`
+      : `${abre}${ico}<em class="lcMotor">${motor}</em><span class="lcInfo"><b>${esc(j.nombre)}</b><small>${mb(j.bytes)}</small></span>${jugarBtn}</div>`;
+  }
   async function cargar() {
     try { LOCALES = await inv("juegos_lista"); } catch (e) { return aviso(String(e), true); }
-    $("#locales").innerHTML = LOCALES.length ? LOCALES.map(j => `
-      <div class="local" data-id="${esc(j.id)}" role="button" tabindex="0">
-        <span class="ico">${j.portada ? `<img src="${esc(j.portada)}" alt="">` : esc(j.nombre.slice(0, 2).toUpperCase())}</span>
-        <span><b>${esc(j.nombre)}</b><small>${esc(MOTOR[j.motor] || j.motor)} · ${mb(j.bytes)}</small></span>
-        <button class="jugar" data-jugar="${esc(j.id)}" aria-label="Jugar">▶</button>
-      </div>`).join("") : '<p class="ayuda" style="text-align:center">Aún no hay juegos en el teléfono.</p>';
+    const orden = [...LOCALES].sort((a, b) => (b.ultima_vez || 0) - (a.ultima_vez || 0) || (b.agregado || 0) - (a.agregado || 0));
+    const sigue = orden[0]?.ultima_vez ? orden.shift() : null;
+    $("#locales").innerHTML = LOCALES.length
+      ? `<h2 class="lcTit">Mis juegos <span class="lcNum">${LOCALES.length} · ${mb(LOCALES.reduce((t, j) => t + j.bytes, 0))}</span></h2>${sigue ? tarjeta(sigue, true) : ""}${orden.map(j => tarjeta(j)).join("")}`
+      : `<div class="tarjeta lcVacio"><span aria-hidden="true">🎮</span><b>Aún no hay juegos en el teléfono.</b><p class="ayuda">Toca «Agregar juego» y elige el que descargaste.</p></div>`;
     iconosSolos();
   }
+  // Portada vertical: llena la tarjeta. Icono cuadrado (casi todas): queda centrado, sin estirar.
+  $("#locales").addEventListener("load", e => {
+    const i = e.target;
+    if (i.tagName === "IMG") i.parentElement.classList.toggle("alta", i.naturalHeight > i.naturalWidth * 1.15);
+  }, true);
 
   /* ---------------- nombre y portada (los elige el jugador) ---------------- */
-  // Achica cualquier imagen a un cuadrado de 256 px (recorta el centro) para guardarla junto al juego.
-  async function achicar(bytes) {
+  // Achica una imagen para guardarla junto al juego: el icono del juego, a un cuadrado de 256 px
+  // (recorta el centro); la que elige la persona (`entera`), sin recortar y a 384 px de lado largo.
+  async function achicar(bytes, entera) {
     const bmp = await createImageBitmap(new Blob([bytes]));
-    const L = 256, c = document.createElement("canvas"); c.width = c.height = L;
     const lado = Math.min(bmp.width, bmp.height);
-    c.getContext("2d").drawImage(bmp, (bmp.width - lado) / 2, (bmp.height - lado) / 2, lado, lado, 0, 0, L, L);
+    const sw = entera ? bmp.width : lado, sh = entera ? bmp.height : lado;
+    const k = entera ? Math.min(1, 384 / Math.max(sw, sh)) : 256 / lado;
+    const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
+    c.getContext("2d").drawImage(bmp, (bmp.width - sw) / 2, (bmp.height - sh) / 2, sw, sh, 0, 0, c.width, c.height);
     bmp.close?.();
-    let d = c.toDataURL("image/webp", 0.85);
-    if (!d.startsWith("data:image/webp")) d = c.toDataURL("image/jpeg", 0.85);
+    // juego_portada (juegos.rs) rechaza desde 400 000 letras: si no cabe, baja la calidad.
+    let d = "";
+    for (const q of [0.85, 0.7, 0.5, 0.3]) {
+      d = c.toDataURL("image/webp", q);
+      if (!d.startsWith("data:image/webp")) d = c.toDataURL("image/jpeg", q);
+      if (d.length < 390000) break;
+    }
     return d;
   }
   // Si el juego trae su propio ícono, se pone solo (una vez; si el jugador lo quita, no vuelve).
@@ -56,7 +79,7 @@
     catch (e) { return aviso(String(e), true); }
     if (!ruta) return;
     try {
-      const datos = await achicar(await inv("imagen_leer", { ruta: typeof ruta === "string" ? ruta : ruta.path }));
+      const datos = await achicar(await inv("imagen_leer", { ruta: typeof ruta === "string" ? ruta : ruta.path }), true);
       await inv("juego_portada", { id: j.id, datos }); aviso("Portada lista"); cargar();
     } catch (e) { aviso("No pude usar esa imagen: " + String(e), true); }
   }
@@ -94,7 +117,7 @@
       ${j.motor === "unity" ? "" : `<small>Velocidad (se nota en batería y calor)</small>
       <div class="fila">${Object.entries(MODOS).map(([k, n]) => `<button class="b${modoDe(j.id) === k ? " primario" : ""}" data-a="modo-${k}">${n}</button>`).join("")}</div>`}
       ${RGSS(j.motor) ? '<button class="b ancho" data-a="rtp">🧩 Agregar RTP (si el juego lo pide)</button>' : ""}
-      <button class="b peligro ancho" data-a="borrar">🗑 Borrar del teléfono</button>`, async a => {
+      <button class="b peligro ancho" data-a="borrar">🗑 Borrar juego · ${mb(j.bytes)}</button>`, async a => {
       if (a.startsWith("modo-")) { localStorage.setItem("rex.modo." + j.id, a.slice(5)); aviso("Velocidad: " + MODOS[a.slice(5)]); return opciones(j); }
       if (a === "jugar") jugar(j.id);
       if (a === "traducir") abrirTraductor(j);
@@ -107,12 +130,54 @@
       if (a === "nombre") cambiarNombre(j);
       if (a === "portada") elegirPortada(j);
       if (a === "sinportada") { try { await inv("juego_portada", { id: j.id, datos: null }); cargar(); } catch (e) { aviso(String(e), true); } }
-      if (a === "borrar" && await confirm(`¿Borrar «${j.nombre}» del teléfono? ${j.motor === "unity" ? "Se borran sus archivos de aquí. Si ya lo abriste, bórralo también en GameNative: allá queda su copia." : "Sus partidas guardadas también se borran."}`)) {
-        try { await inv("juego_borrar", { id: j.id }); aviso("Borrado"); cargar(); } catch (e) { aviso(String(e), true); }
-      }
+      if (a === "borrar") borrarJuego(j);
     });
     if (j.motor === "unity") ponerOpcionesUnity(j);
   }
+
+  /* ---------------- borrar ---------------- */
+  // Hoja para borrar: en vez de «Cerrar» dice «Cancelar», y el foco cae ahí, nunca en el botón rojo.
+  function hojaPeligro(html, alElegir) {
+    hoja(html, alElegir);
+    const d = [...document.querySelectorAll("dialog.hoja")].pop();
+    const no = d.querySelector('[data-a="cerrar"]'); no.textContent = "Cancelar"; no.focus();
+    return d;
+  }
+  async function borrarJuego(j) {
+    let p = { sabe: false, cuantas: 0 };
+    try { p = await inv("juego_partidas", { id: j.id }); } catch { }
+    let tambien = false;
+    const texto = j.motor === "unity" ? '<p class="ayuda">Se borran sus archivos de aquí. Si ya lo abriste, bórralo también en GameNative: allá queda su copia.</p>'
+      : !p.sabe ? '<p class="ayuda">REX no puede guardar una copia de las partidas de este juego.</p>'
+      : !p.cuantas ? '<p class="ayuda">Este juego no tiene partidas guardadas.</p>'
+      : `<label class="marca"><input type="checkbox"><span>${p.cuantas === 1 ? "Borrar también mi partida" : `Borrar también mis ${p.cuantas} partidas`}</span></label>
+        <p class="ayuda">Si no la marcas, REX las guarda y te las devuelve cuando agregues el juego otra vez.</p>`;
+    const d = hojaPeligro(`<h2>¿Borrar «${esc(j.nombre)}»?</h2><p class="ayuda">Libera ${mb(j.bytes)} en tu celular.</p>${texto}
+      <button class="b peligro ancho" data-a="si">Borrar juego</button>`, async a => {
+      if (a !== "si") return;
+      try {
+        const n = await inv("juego_borrar", { id: j.id, partidas: tambien });
+        aviso(`Borrado: liberaste ${mb(j.bytes)}` + (n > 0 ? `. ${n === 1 ? "Tu partida queda guardada." : `Tus ${n} partidas quedan guardadas.`}` : ""));
+        cargar();
+      } catch (e) { aviso(String(e), true); }
+    });
+    const c = d.querySelector('input[type="checkbox"]');
+    if (c) c.onchange = () => (tambien = c.checked);
+  }
+  // Un juego que vuelve recupera las partidas que REX guardó al borrarlo. Si falla, no estorba.
+  async function devolver(id) {
+    try {
+      const n = await inv("juego_devolver", { id });
+      if (n > 0) aviso(n === 1 ? "Te devolví tu partida de antes." : `Te devolví tus ${n} partidas de antes.`);
+    } catch { }
+  }
+  // Mantener pulsado una tarjeta abre sus opciones.
+  $("#locales").addEventListener("contextmenu", e => {
+    const t = e.target.closest(".local"); if (!t) return;
+    e.preventDefault();
+    const j = LOCALES.find(x => x.id === t.dataset.id);
+    if (j && !document.querySelector("dialog[open]")) opciones(j);
+  });
 
   /* ---------------- actualizar (cuando el usuario quiera) ----------------
      Mira las Releases de GitHub al abrir REX (y al volver, como mucho cada hora). Si hay un REX-android.apk
@@ -199,6 +264,7 @@
       const j = await inv("juego_importar", { ruta, unity });
       m.className = "msg ok"; m.textContent = `✓ «${j.nombre}» listo (${mb(j.bytes)})`;
       cargar();
+      await devolver(j.id);
       if (unity) prepararUnity(j);
     } catch (e) {
       if (String(e).indexOf("ES_UNITY:") === 0) {
@@ -829,7 +895,7 @@
   });
 
   window.REX_EVENTO = (tipo, v) => { if (tipo === "vista" && v === "telefono") cargar(); };
-  Object.assign(R, { locales: () => LOCALES, recargar: cargar, jugar, achicar, importar, nombreGpu });
+  Object.assign(R, { locales: () => LOCALES, recargar: cargar, jugar, achicar, importar, nombreGpu, hojaPeligro, devolver });
   cargar().then(() => {
     // Android cerró REX con un juego abierto (casi siempre por falta de memoria).
     const j = LOCALES.find(x => x.id === localStorage.getItem("rex.abierto"));

@@ -49,7 +49,9 @@
 - **PSP on PC** with PPSSPP, installed by REX.
 - **Holidays from your country:** REX decorates itself for New Year and other world holidays, plus those of Colombia, the United States, Venezuela, Peru and Argentina. Change it or turn it off in Settings; on PC you can keep any holiday on.
 - **A gift on every holiday (on PC):** a hat for your mascot, an ornament for its little house and a box.
-- **Score for your phone:** REX looks at the processor, graphics and memory, gives it a score from 0 to 100 and tells you which consoles it can handle. The score is approximate.
+- **Score for your phone:** REX looks at the processor, graphics and memory, gives it a score from 0 to 100 and tells you which consoles it can handle. The score is approximate. If a PS1, PSP or PS2 game runs well, REX corrects that console's rating with the real speed.
+- **A nicer library on your phone:** your games with big covers and “Keep playing”, and PlayStation ones as boxes in the colour of their console. The app always opens on the Phone tab, even when linked to the PC.
+- **Delete and tidy up games from your phone:** REX shows how much space you free, lets you rename a game or hide it without deleting it and, if you add an RPG again, gives you back its saves.
 
 ## What's new in v0.44
 

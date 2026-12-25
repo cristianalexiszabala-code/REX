@@ -31,6 +31,25 @@ Ver novedades|See what's new|Ver novidades|Voir les nouveautés|Neuigkeiten anse
 En este teléfono|On this phone|Neste celular|Sur ce téléphone|Auf diesem Handy|Su questo telefono|このスマホで|이 휴대폰에서|在这部手机上
 Juega y traduce sin el PC|Play and translate without the PC|Jogue e traduza sem o PC|Jouez et traduisez sans le PC|Spielen und übersetzen ohne PC|Gioca e traduci senza il PC|PC なしでプレイ・翻訳|PC 없이 플레이하고 번역하기|无需电脑即可游玩和翻译
 Agregar juego (.zip, .rar, .7z o .exe)|Add game (.zip, .rar, .7z or .exe)|Adicionar jogo (.zip, .rar, .7z ou .exe)|Ajouter un jeu (.zip, .rar, .7z ou .exe)|Spiel hinzufügen (.zip, .rar, .7z oder .exe)|Aggiungi gioco (.zip, .rar, .7z o .exe)|ゲームを追加（.zip、.7z、.exe）|게임 추가 (.zip, .rar, .7z 또는 .exe)|添加游戏（.zip、.7z 或 .exe）
+Mis juegos|My games|Meus jogos|Mes jeux|Meine Spiele|I miei giochi|マイゲーム|내 게임|我的游戏
+Sigue jugando|Keep playing|Continue jogando|Reprendre la partie|Weiterspielen|Continua a giocare|続きから遊ぶ|이어서 하기|继续游玩
+Toca «Agregar juego» y elige el que descargaste.|Tap “Add game” and pick the one you downloaded.|Toque em «Adicionar jogo» e escolha o que você baixou.|Touchez « Ajouter un jeu » et choisissez celui que vous avez téléchargé.|Tippe auf „Spiel hinzufügen“ und wähle das heruntergeladene Spiel.|Tocca «Aggiungi gioco» e scegli quello che hai scaricato.|「ゲームを追加」をタップして、ダウンロードしたゲームを選んでください。|「게임 추가」를 눌러 다운로드한 게임을 고르세요.|点击“添加游戏”，选择你下载的游戏。
+Último que jugaste|Last one you played|Último que você jogou|Dernier jeu lancé|Zuletzt gespielt|L’ultimo a cui hai giocato|最後に遊んだゲーム|마지막으로 한 게임|最近玩过
+Borrar juego|Delete game|Apagar jogo|Supprimer le jeu|Spiel löschen|Elimina gioco|ゲームを削除|게임 삭제|删除游戏
+Borrar juego · {0} MB|Delete game · {0} MB|Apagar jogo · {0} MB|Supprimer le jeu · {0} MB|Spiel löschen · {0} MB|Elimina gioco · {0} MB|ゲームを削除 · {0} MB|게임 삭제 · {0} MB|删除游戏 · {0} MB
+Borrar juego · {0} GB|Delete game · {0} GB|Apagar jogo · {0} GB|Supprimer le jeu · {0} GB|Spiel löschen · {0} GB|Elimina gioco · {0} GB|ゲームを削除 · {0} GB|게임 삭제 · {0} GB|删除游戏 · {0} GB
+Borrar archivo|Delete file|Apagar arquivo|Supprimer le fichier|Datei löschen|Elimina file|ファイルを削除|파일 삭제|删除文件
+Borrar también mis partidas de este juego|Also delete my saves for this game|Apagar também meus saves deste jogo|Supprimer aussi mes sauvegardes de ce jeu|Auch meine Spielstände dieses Spiels löschen|Elimina anche i miei salvataggi di questo gioco|このゲームのセーブも削除|이 게임의 세이브도 삭제|同时删除此游戏的存档
+Borrar también mis {0} partidas|Also delete my {0} saves|Apagar também meus {0} saves|Supprimer aussi mes {0} sauvegardes|Auch meine {0} Spielstände löschen|Elimina anche i miei {0} salvataggi|セーブ {0} 件も削除|내 세이브 {0}개도 삭제|同时删除我的 {0} 个存档
+Este juego no tiene partidas guardadas.|This game has no saves.|Este jogo não tem saves.|Ce jeu n’a pas de sauvegardes.|Dieses Spiel hat keine Spielstände.|Questo gioco non ha salvataggi.|このゲームにはセーブがありません。|이 게임에는 세이브가 없습니다.|此游戏没有存档。
+Este juego|This game|Este jogo|Ce jeu|Dieses Spiel|Questo gioco|このゲーム|이 게임|此游戏
+Quitar de la lista|Remove from list|Tirar da lista|Retirer de la liste|Aus der Liste entfernen|Togli dall’elenco|リストから外す|목록에서 빼기|从列表中移除
+Solo quitarlo de la lista|Only remove it from the list|Só tirar da lista|Seulement le retirer de la liste|Nur aus der Liste entfernen|Toglilo solo dall’elenco|リストから外すだけ|목록에서만 빼기|仅从列表中移除
+Quitarlo de la lista|Remove it from the list|Tirar da lista|Le retirer de la liste|Aus der Liste entfernen|Toglilo dall’elenco|リストから外す|목록에서 빼기|从列表中移除
+Volver a mostrar|Show again|Mostrar de novo|Afficher à nouveau|Wieder anzeigen|Mostra di nuovo|もう一度表示|다시 표시|重新显示
+No se puede recuperar.|It can't be recovered.|Não dá para recuperar.|Impossible de le récupérer.|Kann nicht wiederhergestellt werden.|Non si può recuperare.|元に戻せません。|복구할 수 없습니다.|无法恢复。
+Android no deja que REX borre ese archivo|Android won't let REX delete that file|O Android não deixa o REX apagar esse arquivo|Android n’autorise pas REX à supprimer ce fichier|Android lässt REX diese Datei nicht löschen|Android non permette a REX di eliminare quel file|Android が REX による削除を許可しません|Android가 REX의 파일 삭제를 허용하지 않습니다|Android 不允许 REX 删除该文件
+Bórralo con la app Archivos de tu celular.|Delete it with your phone's Files app.|Apague com o app Arquivos do celular.|Supprimez-le avec l’appli Fichiers du téléphone.|Lösche sie mit der Dateien-App deines Handys.|Eliminalo con l’app File del telefono.|スマホのファイルアプリで削除してください。|휴대폰의 파일 앱에서 삭제하세요.|请用手机的“文件”应用删除。
 Aún no hay juegos en el teléfono.|No games on the phone yet.|Ainda não há jogos no celular.|Pas encore de jeux sur le téléphone.|Noch keine Spiele auf dem Handy.|Ancora nessun gioco sul telefono.|スマホにはまだゲームがありません。|휴대폰에 아직 게임이 없습니다.|手机上还没有游戏。
 Tu PC|Your PC|Seu PC|Votre PC|Dein PC|Il tuo PC|あなたの PC|내 PC|你的电脑
 Pasa tus partidas del PC al celular y del celular al PC, y sigue donde ibas. También usas sus trucos y traducciones desde aquí.|Move your saves between PC and phone and carry on where you left off. You can also use its cheats and translations from here.|Passe seus saves entre o PC e o celular e continue de onde parou. Também dá para usar os truques e traduções daqui.|Transférez vos parties entre le PC et le téléphone et reprenez où vous en étiez. Ses triches et traductions sont aussi accessibles d'ici.|Übertrage Spielstände zwischen PC und Handy und mach da weiter, wo du warst. Auch Cheats und Übersetzungen nutzt du von hier.|Sposta i salvataggi tra PC e telefono e riprendi da dove eri. Da qui usi anche i suoi trucchi e le traduzioni.|PC とスマホの間でセーブを移し、続きから遊べます。チートや翻訳もここから使えます。|PC와 휴대폰 사이에 세이브를 옮겨 이어서 하세요. 치트와 번역도 여기서 쓸 수 있습니다.|在电脑和手机之间传输存档，继续之前的进度。也可以在这里使用作弊和翻译。
@@ -163,7 +182,8 @@ Es lo que más lo frena|This holds it back the most|É o que mais o limita|C'est
 No reconocí tu gráfica: el puntaje es aproximado.|I didn't recognize your graphics chip: the score is approximate.|Não reconheci seus gráficos: a pontuação é aproximada.|Puce graphique non reconnue : le score est approximatif.|Grafikchip nicht erkannt: Die Wertung ist ungefähr.|Grafica non riconosciuta: il punteggio è approssimativo.|グラフィックを認識できないため、スコアは目安です。|그래픽을 인식하지 못해 점수는 대략적이에요.|未能识别显卡：分数为估计值。
 Qué consolas aguanta|Which consoles it can handle|Quais consoles ele aguenta|Consoles qu'il peut faire tourner|Welche Konsolen es schafft|Quali console regge|対応できるゲーム機|구동 가능한 콘솔|可运行的主机
 RPG Maker, novelas y juegos 2D|RPG Maker, visual novels and 2D games|RPG Maker, visual novels e jogos 2D|RPG Maker, visual novels et jeux 2D|RPG Maker, Visual Novels und 2D-Spiele|RPG Maker, visual novel e giochi 2D|RPG Maker・ノベル・2D ゲーム|RPG Maker, 비주얼 노벨, 2D 게임|RPG Maker、视觉小说和 2D 游戏
-No aguanta|Can't run it|Não aguenta|Ne tourne pas|Schafft es nicht|Non regge|非対応|구동 불가|无法运行
+Muy difícil|Very hard|Muito difícil|Très difficile|Sehr schwer|Molto difficile|かなり厳しい|매우 어려움|很吃力
+Velocidad en tus juegos|Speed in your games|Velocidade nos seus jogos|Vitesse dans vos jeux|Tempo in deinen Spielen|Velocità nei tuoi giochi|あなたのゲームでの速度|내 게임 속도|你的游戏运行速度
 Algunos juegos|Some games|Alguns jogos|Quelques jeux|Einige Spiele|Alcuni giochi|一部のゲーム|일부 게임|部分游戏
 La mayoría|Most games|A maioria|La plupart|Die meisten|La maggior parte|ほとんど|대부분|大多数
 De sobra|With room to spare|De sobra|Largement|Locker|Alla grande|余裕あり|여유 있음|绰绰有余

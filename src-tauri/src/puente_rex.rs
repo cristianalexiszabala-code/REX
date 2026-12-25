@@ -677,8 +677,20 @@ mod pruebas_ip {
         for (n, _) in MOVIL {
             assert!(leer(&format!("src-tauri/movil/{n}")) == leer(&format!("android/movil/{n}")), "distinto: movil/{n}");
         }
-        for n in ["rex-idioma.js", "rex-mascota.js", "rex-navidad.js"] {
+        for n in ["rex-idioma.js", "rex-mascota.js", "rex-navidad.js", "rex-fiestas.js"] {
             assert!(leer(&format!("ui/modulos/{n}")) == leer(&format!("android/movil/{n}")), "distinto: ui/modulos/{n}");
+        }
+    }
+    /// Un archivo en index.html o en la caché de sw.js que no esté en MOVIL da 404 en la web que sirve el PC.
+    #[test]
+    fn el_pc_sirve_todo_lo_que_pide_la_web() {
+        let texto = |n: &str| String::from_utf8_lossy(MOVIL.iter().find(|(m, _)| *m == n).unwrap().1).into_owned();
+        let (index, sw) = (texto("index.html"), texto("sw.js"));
+        let lista = sw.split("ARCH = [").nth(1).and_then(|t| t.split(']').next()).expect("sw.js sin lista ARCH");
+        let pide: Vec<&str> = index.split("src=\"").skip(1).filter_map(|t| t.split('"').next()).chain(lista.split('"').skip(1).step_by(2)).collect();
+        assert!(pide.len() > 10, "no encontré los archivos de la web");
+        for n in pide.into_iter().filter(|n| *n != "./" && !n.is_empty() && !n.contains(':')) {
+            assert!(MOVIL.iter().any(|(m, _)| *m == n), "falta en MOVIL: {n}");
         }
     }
     #[test]
