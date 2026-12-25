@@ -100,8 +100,8 @@
       <div class="psTabs" role="tablist">${CONSOLAS.map(([c, n]) => `<button class="b" role="tab" data-tab="${c}">${n}</button>`).join("")}</div>
       <p class="psNivel" id="psNivel" hidden></p>
       <div id="psGuia"></div>
-      <div id="psSeries"></div>
       <div id="psJuegos" class="psRejilla"></div>
+      <details id="psSeries"><summary></summary><div></div></details>
       <div class="fila" id="psPie"><button class="b" data-ps="carpeta">📁 Tengo una carpeta con muchos juegos</button><button class="b" data-ps="buscar">🔄 Buscar juegos</button></div>
       <p class="nota">REX no trae juegos ni BIOS: usa los tuyos.</p>
     </section>`);
@@ -171,7 +171,10 @@
     p.hidden = n === undefined;
     if (n !== undefined) { p.className = "psNivel " + NIVEL[n][1]; p.textContent = `Tu celular con ${nombreDe(tab)}: ${NIVEL[n][0]}`; }
     $("#psGuia").innerHTML = guia();
-    $("#psSeries").innerHTML = series();
+    const s = series();
+    $("#psSeries").hidden = !s;
+    $("#psSeries summary").textContent = `¿Qué juegos hay para ${nombreDe(tab)}?`;
+    $("#psSeries div").innerHTML = s;
     $("#psPie").hidden = tab === "ps4";
     $('#psPie [data-ps="buscar"]').hidden = !ESTADO.juegos;
     const l = tab === "ps4" ? [] : JUEGOS.map((j, i) => [j, i]).filter(([j]) => [tab, "zip", ""].includes(consolaDe(j)));
@@ -429,7 +432,8 @@
           <button class="b" data-a="carpeta">📁 Elegir la carpeta de ARMSX2</button></div>` : ""}
         ${carpeta && ESTADO[c] ? `<p class="ayuda">REX pondrá los ajustes en «${esc(ESTADO[c])}» y guarda una copia de lo que había. <button class="psEnlace" data-a="carpeta">Cambiar carpeta</button> · <button class="psEnlace" data-a="deshacer">Dejar como estaba</button></p>` : ""}
         ${c === "ps3" ? `<div class="psPaso"><b>Para PS3</b><p class="ayuda">La calidad se cambia en los ajustes de ARMSX3. Los trucos en vivo de PS3 todavía no están. La primera vez te pide el firmware de PS3: lo pones tú.</p></div>` : ""}
-        ${MODOS[leer("cerrarapps", "")] ? `<p class="ayuda">Cerrar las otras apps antes de jugar: ${MODOS[leer("cerrarapps", "")]}. <button class="psEnlace" data-a="preguntar">Volver a preguntar</button></p>` : ""}
+        ${c === "ps3" ? "" : `<label>Cerrar las otras apps antes de jugar<select data-cerrar>${[["", "Preguntar si falta memoria"], ["siempre", "Siempre"], [hoyCerrar(), "Solo hoy"], ["no", "Nunca"]]
+          .map(([v, t]) => `<option value="${esc(v)}"${leer("cerrarapps", "") === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>`}
         ${dentro(c) ? `<p class="ayuda">⚡ Los trucos están dentro del juego, en el botón ☰.</p>` : `${c === "ps3" ? "" : `<label class="psLiviano"><input type="checkbox" data-trucos${trucos() ? " checked" : ""}><span><b>⚡ Trucos en vivo</b><small>Una burbuja encima del juego para poner vida, dinero o balas infinitas. ${COMO[c]} Si la apagas, los trucos que dejaste encendidos los pone el propio emulador.</small></span></label>`}
         <label class="psLiviano"><input type="checkbox" data-liviano${liviano(c) ? " checked" : ""}><span><b>Modo liviano</b><small>REX se cierra al abrir el juego para dejarle la memoria.</small></span></label>`}
         ${j.uri.startsWith("file://") ? `<p class="ayuda">Ocupa ${mb(j.bytes)} en REX. <button class="psEnlace" data-a="borrar">Borrar juego</button></p>` : ""}
@@ -469,6 +473,7 @@
     document.addEventListener("visibilitychange", alVolver);
     d.onclose = () => { document.removeEventListener("visibilitychange", alVolver); d.remove(); };
     d.onchange = e => {
+      if (e.target.hasAttribute("data-cerrar")) return guardar("cerrarapps", e.target.value);
       if (e.target.hasAttribute("data-liviano")) return guardar("liviano", e.target.checked);
       if (e.target.hasAttribute("data-trucos")) return guardar("trucos", e.target.checked);
       const o = e.target.dataset.o;
@@ -494,7 +499,6 @@
           catch (err) { aviso(String(err), true); }
         });
       }
-      if (a === "preguntar") { guardar("cerrarapps", ""); dibujar(); }
       if (a === "plegar") { abierto = !abierto; dibujar(); }
       if (a === "lista") { lista = !lista; dibujar(); }
       if (a === "recomendado") { const r = recomendada(c); p = { c: r, base: r, aj: {} }; ponerPrefs(j, p); dibujar(); }
@@ -676,19 +680,20 @@
     [...document.querySelectorAll("dialog.hoja")].pop().addEventListener("close", () => setTimeout(res, 0, "cerrar"));
   });
   const gb = m => (m / 1024).toFixed(1).replace(".", ",") + " GB";
-  const MODOS = { siempre: "Siempre", no: "No" };
+  const hoyCerrar = () => "hoy:" + new Date().toDateString();
 
   /** Cerrar las otras apps para dejarle la RAM al juego. false = la persona se echó atrás. */
   async function despejar() {
-    const hoy = "hoy:" + new Date().toDateString();
-    let modo = leer("cerrarapps", "");
+    const modo = leer("cerrarapps", "");
     if (modo === "no") return true;
-    if (modo !== "siempre" && modo !== hoy) {
-      const a = await preguntar(`<h2>¿Cerrar las otras apps para dejarle la RAM al juego?</h2><p class="ayuda">REX lo recuerda. Puedes cambiarlo en la ficha del juego.</p>
-        <button class="b primario ancho" data-a="siempre">Siempre</button><button class="b ancho" data-a="hoy">Solo hoy</button><button class="b ancho" data-a="no">No</button>`);
+    // Sin haber elegido nada en la ficha, solo se pregunta si de verdad falta memoria.
+    if (modo !== "siempre" && modo !== hoyCerrar()) {
+      const t = await inv("play_telefono").catch(() => null);
+      if (!t || !(t.libre_mb < 1536)) return true;
+      const a = await preguntar(`<h2>Queda poca memoria. ¿Cierro las otras apps?</h2>
+        <button class="b primario ancho" data-a="si">Sí</button><button class="b ancho" data-a="asi">Jugar así</button>`);
       if (a === "cerrar") return false;
-      guardar("cerrarapps", a === "hoy" ? hoy : a);
-      if (a === "no") return true;
+      if (a === "asi") return true;
     }
     try {
       let r = await inv("play_liberar");
@@ -750,13 +755,50 @@
   }
 
   /* ---------------- jugar ---------------- */
-  R.TAURI.event.listen("ps1-baja", e => mensaje(`Bajando ${nombreDe(e.payload.consola)} (solo la primera vez)… ${e.payload.pct} %`));
+  const bajas = {}; // consola → { pct, promesa } mientras baja
+  let pintarBaja = () => {};
+  R.TAURI.event.listen("ps1-baja", e => {
+    const b = bajas[e.payload.consola];
+    if (b) { b.pct = e.payload.pct; pintarBaja(); }
+  });
+  const porque = e => (/os error 28|no space/i.test(e) ? "No hay espacio en el teléfono: libera al menos 100 MB." : String(e));
+
+  /** Hoja fija con barra mientras baja el motor. true = listo para jugar; false = la persona la cerró. */
+  function bajarMotor(c) {
+    return new Promise(res => {
+      const d = document.createElement("dialog");
+      d.className = "hoja psHoja";
+      document.body.appendChild(d);
+      let listo = false, mal = "";
+      const dibujar = () => {
+        const pct = bajas[c]?.pct || 0;
+        d.innerHTML = `<div class="tarjeta"><h2>Preparando ${nombreDe(c)}, solo la primera vez</h2>
+          ${mal ? `<p class="msg mal">${esc(mal)}</p><button class="b primario ancho" data-a="otra">🔄 Probar otra vez</button>`
+            : `<div class="barraProg" style="--p:${pct / 100}"><i></i></div><p class="ayuda">${pct} %</p>`}
+          <button class="b ancho" data-a="cerrar">Cerrar</button></div>`;
+      };
+      const empezar = async () => {
+        mal = "";
+        // Un segundo toque se une a la misma descarga.
+        const b = bajas[c] ||= { pct: 0 };
+        b.promesa ||= inv("ps1_bajar", { consola: c }).finally(() => delete bajas[c]);
+        pintarBaja = dibujar; dibujar();
+        try { await b.promesa; if (d.open) { listo = true; d.close(); } }
+        catch (e) { mal = porque(e); if (d.open) dibujar(); }
+      };
+      d.onclose = () => { pintarBaja = () => {}; d.remove(); res(listo); };
+      d.onclick = e => {
+        const a = e.target.closest("[data-a]")?.dataset.a;
+        if (e.target === d || a === "cerrar") d.close();
+        if (a === "otra") empezar();
+      };
+      d.showModal();
+      empezar();
+    });
+  }
 
   async function jugarDentro(j, c, ops, p) {
-    if (!(await inv("ps1_estado", { consola: c })).listo) {
-      mensaje(`Bajando ${nombreDe(c)} (solo la primera vez)…`);
-      try { await inv("ps1_bajar", { consola: c }); } finally { mensaje(""); }
-    }
+    if (!(await inv("ps1_estado", { consola: c })).listo && !(await bajarMotor(c))) return;
     await inv("ps1_jugar", { consola: c, archivos: j.archivos, principal: j.nombre, titulo: j.titulo, id: idDe(j),
       calidad: p.c === "gusto" ? p.base : p.c, ajustes: valores(ops, p), serie: c === "psp" ? (j.serie || "").replace(/-/g, "") : j.serie });
   }

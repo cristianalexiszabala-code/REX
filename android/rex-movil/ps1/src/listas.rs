@@ -14,7 +14,7 @@ pub struct Hecho { pub nombre: String, pub grupo: String, pub nota: String, pub 
     /// No vacío: hay varios juegos parecidos o varias versiones (uno por línea si sirve para varios) y la
     /// persona tiene que decir cuál es el suyo.
     pub juego: String,
-    /// El «Master Code» que se enciende con este (vacío: ninguno).
+    /// El «Master Code» que se enciende con este (vacío: ninguno; uno por línea si cambia con la versión).
     pub maestro: String }
 
 pub const MAESTRO: u32 = 255;
@@ -62,12 +62,18 @@ fn temas(r: &mut [Hecho], juego: &str) {
     // Cada truco pide el maestro de su grupo; si no se sabe, el primero.
     for i in 0..r.len() {
         if maestros.contains(&i) { continue }
-        let suyo = maestros.iter().find(|&&k| juntos(&r[i], &r[k]) && !r[i].grupo.is_empty() && r[k].grupo == r[i].grupo)
-            .or_else(|| maestros.iter().find(|&&k| juntos(&r[i], &r[k])));
-        r[i].maestro = suyo.map(|&k| r[k].nombre.clone()).unwrap_or_default();
+        // Uno por cada versión en la que sirve el truco: el «Must Be On» cambia de una a otra.
+        let mut suyos: Vec<&str> = vec![];
+        for v in r[i].juego.split('\n') {
+            let vale = |k: usize| v.is_empty() || r[k].juego.is_empty() || r[k].juego.split('\n').any(|y| y == v);
+            let k = maestros.iter().find(|&&k| vale(k) && !r[i].grupo.is_empty() && r[k].grupo == r[i].grupo).or_else(|| maestros.iter().find(|&&k| vale(k)));
+            if let Some(&k) = k { if !suyos.contains(&r[k].nombre.as_str()) { suyos.push(&r[k].nombre) } }
+        }
+        let suyos = suyos.join("\n");
+        r[i].maestro = suyos;
     }
     // Un maestro que nadie pide se enseña como los demás.
-    maestros.retain(|&k| r.iter().any(|h| h.maestro == r[k].nombre && juntos(h, &r[k])));
+    maestros.retain(|&k| r.iter().any(|h| juntos(h, &r[k]) && h.maestro.split('\n').any(|m| m == r[k].nombre)));
     let mut vistos = std::collections::HashSet::new();
     for (i, (h, n)) in r.iter_mut().zip(&nombres).enumerate() {
         h.tema = if maestros.contains(&i) { MAESTRO }
@@ -300,6 +306,15 @@ mod pruebas {
         let l = cheat_device(&cd2, "Uno Dos Tres");
         assert_eq!(l.iter().map(|h| h.juego.as_str()).collect::<Vec<_>>(), ["Tres Uno Dos", "Dos Uno Tres"]);
     }
+    #[test]
+    fn maestro_de_cada_version() {
+        let db = "\"X (Version 1.0)\"\nMust Be On\n20100000 00000001\nMoney\n20200000 00000009\n\"X (Version 1.1)\"\nMust Be On\n20100004 00000001\nMoney\n20200000 00000009";
+        let l = cheat_device(db, "X");
+        let dinero = l.iter().find(|h| h.nombre == "Money").unwrap();
+        assert_eq!(dinero.maestro.lines().count(), 2, "{l:?}");
+        assert!(l.iter().filter(|h| h.tema == MAESTRO).count() == 2);
+    }
+
     #[test]
     fn varios_maestros() {
         // Colores que se contradicen: son opciones, ninguno se enciende solo.
