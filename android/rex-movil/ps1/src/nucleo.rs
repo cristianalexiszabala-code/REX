@@ -147,6 +147,26 @@ unsafe extern "C" fn mando(puerto: c_uint, disp: c_uint, indice: c_uint, id: c_u
     }).unwrap_or(0)
 }
 
+/// PPSSPP lee sus ajustes propios de «/ppsspp.ini», donde Android no deja escribir. Al bajarlo se cambia ese
+/// nombre por otro del mismo largo que apunta a un archivo de REX ya abierto (el descriptor 999).
+const INI: &[u8; 12] = b"\0ppsspp.ini\0";
+const INI_REX: &[u8; 12] = b"\0dev/fd/999\0";
+pub fn preparar_psp(so: &mut [u8]) -> bool {
+    let l: Vec<usize> = (0..so.len().saturating_sub(12)).filter(|i| so[*i] == 0 && so[*i..].starts_with(INI)).collect();
+    if l.len() != 1 { return false }
+    so[l[0]..l[0] + 12].copy_from_slice(INI_REX);
+    true
+}
+/// Las partidas sin cifrar: así REX puede enseñarlas y cambiarlas, y siguen sirviendo en PPSSPP.
+fn ajustes_psp(datos: &Path) {
+    let f = datos.join("ppsspp.ini");
+    if std::fs::write(&f, "[SystemParam]\nEncryptSave = False\n").is_err() { return }
+    if let Ok(f) = File::open(&f) {
+        use std::os::fd::AsRawFd;
+        unsafe { if libc::fcntl(999, libc::F_GETFD) < 0 { libc::dup2(f.as_raw_fd(), 999); } }
+    }
+}
+
 /// Lo que manda la página para abrir un juego.
 #[derive(Deserialize)]
 pub struct Pedido {
@@ -171,6 +191,7 @@ pub struct Partida {
     correr: Nada,
     p: Pedido,
     tarjeta: partidas::Tarjeta,
+    carpetas: Option<partidas::Carpetas>,
     pub buscador: crate::vivo::Buscador,
     trucos: Vec<memoria::Truco>,
     activos: Vec<Vec<(u32, u16)>>,
@@ -191,6 +212,7 @@ impl Partida {
         archivos::poner(lista);
         let consola = Consola::de(if p.consola.is_empty() { "ps1" } else { &p.consola })?;
         let ops = opciones::para_nucleo(consola, &p.calidad, &p.ajustes);
+        if consola == Consola::Psp { ajustes_psp(&p.datos) }
         *ESTADO.lock().unwrap_or_else(|e| e.into_inner()) = Some(Estado {
             formato: 0, sistema: cs(&dir("bios")), guardados: cs(&dir("nucleo")),
             opciones: ops.into_iter().filter_map(|(k, v)| Some((k, CString::new(v).ok()?))).collect(),
@@ -230,7 +252,8 @@ impl Partida {
             }
         }
         let tarjeta = partidas::Tarjeta::nueva(&dir("partidas"), &p.id);
-        let mut yo = Partida { lib, correr, p, tarjeta, buscador: Default::default(), trucos: vec![], activos: vec![], activos_otros: vec![], consola, _ruta: ruta };
+        let carpetas = (consola == Consola::Psp).then(|| partidas::Carpetas::nueva(p.datos.join("nucleo/PSP/SAVEDATA"), p.datos.join("partidas/copias")));
+        let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), trucos: vec![], activos: vec![], activos_otros: vec![], consola, _ruta: ruta };
         if let Some(m) = yo.zona(0) { yo.tarjeta.cargar(m) }
         yo.trucos = std::fs::read(yo.ruta_trucos()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         yo.activar();
@@ -309,7 +332,7 @@ impl Partida {
         con(|e| e.discos).flatten().is_some_and(|d| unsafe { (d.expulsar)(true) && { let ok = (d.poner)(n); (d.expulsar)(false) && ok } })
     }
 
-    pub fn guardar_tarjeta(&mut self) -> Result<bool, String> { match self.zona(0) { Some(m) => self.tarjeta.guardar(m), None => Ok(false) } }
+    pub fn guardar_tarjeta(&mut self) -> Result<bool, String> { if let Some(c) = &mut self.carpetas { return c.revisar() } match self.zona(0) { Some(m) => self.tarjeta.guardar(m), None => Ok(false) } }
 
     pub fn tarjeta(&self) -> Option<Vec<u8>> { self.zona(0).map(|m| m.to_vec()) }
     /// Cambia la tarjeta por otra (de otro emulador o de una copia) y reinicia el juego para que la lea.
