@@ -101,18 +101,30 @@ fn ruta_copia(s: &Sitio, nombre: &str) -> R<PathBuf> {
     })
 }
 
-/// Una copia «auto» es la carpeta entera: primero se guarda la de ahora y luego vuelven sus archivos.
+/// Una copia «auto» es la carpeta entera: se arma aparte y se cambia de una, sin mezclar. La de ahora
+/// (si el juego no la borró) queda entera como una copia más.
 fn volver_carpeta(de: &Path, carpeta: &Path, copias: &Path) -> R<()> {
     let mal = |e: std::io::Error| format!("No pude volver a la copia: {e}");
-    let pasar = |de: &Path, a: &Path| -> R<()> {
-        std::fs::create_dir_all(a).map_err(mal)?;
-        for f in std::fs::read_dir(de).map_err(mal)?.flatten().filter(|f| f.path().is_file()) {
-            partidas::escribir(&a.join(f.file_name()), &std::fs::read(f.path()).map_err(mal)?)?;
-        }
-        Ok(())
-    };
-    pasar(carpeta, &copias.join(format!("{:020}", nanos())))?;
-    pasar(de, carpeta)
+    let padre = carpeta.parent().ok_or("Partida rara")?;
+    // Fuera de la carpeta de partidas: ni el juego ni la lista la ven a medias.
+    let nueva = padre.parent().ok_or("Partida rara")?.join("rex.nueva");
+    let _ = std::fs::remove_dir_all(&nueva);
+    std::fs::create_dir_all(&nueva).map_err(mal)?;
+    for f in std::fs::read_dir(de).map_err(mal)?.flatten().filter(|f| f.path().is_file()) {
+        partidas::escribir(&nueva.join(f.file_name()), &std::fs::read(f.path()).map_err(mal)?)?;
+    }
+    let copia = copias.join(format!("{:020}", nanos()));
+    let habia = carpeta.exists();
+    if habia {
+        std::fs::create_dir_all(copias).map_err(mal)?;
+        std::fs::rename(carpeta, &copia).map_err(mal)?;
+    } else {
+        std::fs::create_dir_all(padre).map_err(mal)?;
+    }
+    std::fs::rename(&nueva, carpeta).map_err(|e| {
+        if habia { let _ = std::fs::rename(&copia, carpeta); }
+        mal(e)
+    })
 }
 
 fn de_la_carpeta(para: &str, ruta: &str) -> R<Vec<u8>> {
@@ -173,6 +185,8 @@ pub struct Partida {
     /// Segundos desde 1970; 0 = no se sabe.
     fecha: u64,
     protegida: bool,
+    /// El juego la borró: solo quedan sus copias.
+    borrada: bool,
 }
 
 #[derive(Deserialize)]
@@ -205,7 +219,7 @@ fn sueltos(r: &mut Vec<Partida>, para: &str, dir: &str, titulo: &str) -> R<()> {
     for f in listar(para, dir)?.unwrap_or_default().into_iter().filter(|f| !f.carpeta && g::es_de_partida(&f.nombre) && f.bytes > 0 && f.bytes <= MAX) {
         let ruta = format!("{dir}/{}", f.nombre);
         let protegida = g::protegida(&sfo, &f.nombre);
-        r.push(Partida { cual: format!("{ruta}|"), titulo: titulo.to_string(), nombre: f.nombre, bytes: f.bytes, fecha: f.fecha, protegida });
+        r.push(Partida { cual: format!("{ruta}|"), titulo: titulo.to_string(), nombre: f.nombre, bytes: f.bytes, fecha: f.fecha, protegida, borrada: false });
     }
     Ok(())
 }
@@ -222,7 +236,7 @@ fn lista_ps2(j: &Juego, todas: bool) -> R<Vec<Partida>> {
         } else if t.bytes <= MAX {
             let Ok(zonas) = de_la_carpeta("ps2", &ruta).and_then(|a| g::leer(Tipo::Ps2, &a)) else { continue };
             for z in zonas.into_iter().filter(|z| del_juego(z.nombre.split('/').next().unwrap_or(""), &j.serie, todas)) {
-                r.push(Partida { cual: format!("{ruta}|{}", z.nombre), titulo: z.titulo, nombre: z.nombre, bytes: z.bytes.len() as u64, fecha: t.fecha, protegida: false });
+                r.push(Partida { cual: format!("{ruta}|{}", z.nombre), titulo: z.titulo, nombre: z.nombre, bytes: z.bytes.len() as u64, fecha: t.fecha, protegida: false, borrada: false });
             }
         }
     }
@@ -249,7 +263,7 @@ fn segundos(m: &std::fs::Metadata) -> u64 {
 }
 
 /// Las partidas guardadas dentro de REX: una carpeta por partida, con archivos sueltos.
-fn lista_rex(raiz: &Path, j: &Juego, todas: bool) -> Vec<Partida> {
+fn lista_rex(raiz: &Path, copias: &Path, j: &Juego, todas: bool) -> Vec<Partida> {
     let mut r = Vec::new();
     for d in std::fs::read_dir(raiz).into_iter().flatten().flatten() {
         let carpeta = d.file_name().to_string_lossy().into_owned();
@@ -260,7 +274,23 @@ fn lista_rex(raiz: &Path, j: &Juego, todas: bool) -> Vec<Partida> {
             let (Ok(m), nombre) = (f.metadata(), f.file_name().to_string_lossy().into_owned()) else { continue };
             if !m.is_file() || !g::es_de_partida(&nombre) || m.len() == 0 || m.len() > MAX { continue }
             let protegida = j.consola == "psp" && g::protegida(&sfo, &nombre);
-            r.push(Partida { cual: format!("rex:{carpeta}/{nombre}|"), titulo: titulo.clone(), nombre, bytes: m.len(), fecha: segundos(&m), protegida });
+            r.push(Partida { cual: format!("rex:{carpeta}/{nombre}|"), titulo: titulo.clone(), nombre, bytes: m.len(), fecha: segundos(&m), protegida, borrada: false });
+        }
+    }
+    // Las que el juego borró y aún tienen copia: una entrada por carpeta, con la copia más nueva.
+    for d in std::fs::read_dir(copias).into_iter().flatten().flatten() {
+        let carpeta = d.file_name().to_string_lossy().into_owned();
+        if raiz.join(&carpeta).exists() || !del_juego(&carpeta, &j.serie, todas) { continue }
+        for (copia, fecha) in g::copias(&d.path()) {
+            let de = d.path().join(copia);
+            let hallado = std::fs::read_dir(&de).into_iter().flatten().flatten().find_map(|f| {
+                let (m, nombre) = (f.metadata().ok()?, f.file_name().to_string_lossy().into_owned());
+                (m.is_file() && g::es_de_partida(&nombre) && m.len() > 0 && m.len() <= MAX).then(|| (nombre, m.len()))
+            });
+            let Some((nombre, bytes)) = hallado else { continue };
+            let titulo = titulo_sfo(&std::fs::read(de.join("PARAM.SFO")).unwrap_or_default()).unwrap_or_else(|| carpeta.clone());
+            r.push(Partida { cual: format!("rex:{carpeta}/{nombre}|"), titulo, nombre, bytes, fecha, protegida: false, borrada: true });
+            break;
         }
     }
     r.sort_by_key(|p| std::cmp::Reverse(p.fecha));
@@ -278,7 +308,8 @@ fn carpeta_elegida(consola: &str) -> bool {
 
 /// Lo de dentro de REX y, si se eligió la carpeta del otro emulador, también lo suyo.
 fn lista_con_rex(app: &AppHandle, j: &Juego, todas: bool) -> R<Vec<Partida>> {
-    let mut r = lista_rex(&raiz_rex(&datos(app)?, &j.consola), j, todas);
+    let d = datos(app)?;
+    let mut r = lista_rex(&raiz_rex(&d, &j.consola), &copias_auto(&d, &j.consola), j, todas);
     if carpeta_elegida(&j.consola) {
         let (fuera, de) = if j.consola == "psp" { (lista_psp(j, todas), "PPSSPP") } else { (lista_ps2(j, todas), "ARMSX2") };
         match fuera {
@@ -345,7 +376,7 @@ fn lista_ps1(app: &AppHandle, j: &Juego) -> R<Vec<Partida>> {
     let a = leer(&s)?;
     let fecha = s.propio.as_ref().and_then(|p| p.metadata().ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
     Ok(g::leer(Tipo::Ps1, &a)?.into_iter()
-        .map(|z| Partida { cual: format!("|{}", z.nombre), titulo: z.titulo, nombre: z.nombre, bytes: z.bytes.len() as u64, fecha, protegida: false })
+        .map(|z| Partida { cual: format!("|{}", z.nombre), titulo: z.titulo, nombre: z.nombre, bytes: z.bytes.len() as u64, fecha, protegida: false, borrada: false })
         .collect())
 }
 
@@ -466,6 +497,11 @@ pub async fn guardadas_volver(app: AppHandle, juego: Juego, copia: String) -> R<
             return volver_carpeta(ruta.parent().ok_or("Copia rara")?, p.parent().ok_or("Partida rara")?, a);
         }
         let vieja = std::fs::read(ruta).map_err(|e| e.to_string())?;
+        // Si el juego la borró, no hay nada que guardar antes.
+        if let Some(p) = s.propio.as_ref().filter(|p| !p.exists()) {
+            std::fs::create_dir_all(p.parent().ok_or("Partida rara")?).map_err(|e| e.to_string())?;
+            return escribir(&s, &vieja);
+        }
         let antes = leer(&s)?;
         reemplazar(&s, &antes, &vieja)
     })
@@ -507,13 +543,24 @@ mod pruebas {
         let vieja = copia.join(&g::copias(&copia)[0].0);
         assert_eq!(std::fs::read(vieja.join("DATA.BIN")).unwrap(), b"uno");
         // Volver a esa copia guarda antes la de ahora.
+        std::fs::write(destino.join("DESPUES.BIN"), "nuevo").unwrap();
         volver_carpeta(&vieja, &destino, &copia).unwrap();
         assert_eq!(std::fs::read(destino.join("DATA.BIN")).unwrap(), b"uno");
+        // La carpeta se cambia entera: lo creado después no se mezcla, y queda en la copia.
+        assert!(!destino.join("DESPUES.BIN").exists());
+        assert!(copia.join(&g::copias(&copia)[0].0).join("DESPUES.BIN").is_file());
         assert_eq!(g::copias(&copia).len(), 2);
         volver_carpeta(&copia.join(&g::copias(&copia)[0].0), &destino, &copia).unwrap();
         let j = Juego { consola: "psp".into(), id: String::new(), serie: "ULUS10537".into(), cual: String::new() };
-        let l = lista_rex(&raiz_rex(&d, "psp"), &j, false);
-        assert_eq!((l.len(), l[0].cual.as_str()), (1, "rex:ULUS10537DATA00/DATA.BIN|"));
+        let copias = d.join("copias");
+        let l = lista_rex(&raiz_rex(&d, "psp"), &copias, &j, false);
+        assert_eq!((l.len(), l[0].cual.as_str(), l[0].borrada), (1, "rex:ULUS10537DATA00/DATA.BIN|", false));
+        // El juego la borra: sigue en la lista y se puede volver a la copia.
+        std::fs::remove_dir_all(&destino).unwrap();
+        let l = lista_rex(&raiz_rex(&d, "psp"), &copias, &j, false);
+        assert_eq!((l.len(), l[0].borrada), (1, true));
+        volver_carpeta(&copia.join(&g::copias(&copia)[0].0), &destino, &copia).unwrap();
+        assert!(destino.join("DATA.BIN").is_file());
         let _ = std::fs::remove_dir_all(&d);
     }
 
