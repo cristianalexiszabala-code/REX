@@ -484,7 +484,7 @@
   let candado = null;
   async function mantenerEncendida() { try { if (!candado && !document.hidden) { candado = await navigator.wakeLock.request("screen"); candado.onrelease = () => (candado = null); } } catch {} }
   function soltarEncendida() { try { candado?.release(); } catch {} candado = null; }
-  const completa = si => inv("pantalla_completa", { si }).catch(() => {});
+  const completa = si => inv("pantalla_completa", { si }).catch(() => {}).then(() => [300, 1500].forEach(t => setTimeout(barras, t)));  // la barra vuelve después de girar
   completa(false);   // por si la página se recargó con un juego abierto
   async function ponerPantalla(v) {
     completa(v.completa);
