@@ -247,6 +247,7 @@ pub struct Partida {
     /// En PSP y PS2 los códigos son de otro tipo (CWCheat y PNACH).
     activos_otros: Vec<vivo::Codigo>,
     cuadros: std::cell::Cell<u32>,
+    saltar: bool,
     sono: std::cell::Cell<bool>,
     escribe: std::cell::Cell<Option<std::thread::JoinHandle<Result<(), String>>>>,
     vueltas: std::cell::Cell<u32>,
@@ -284,7 +285,7 @@ impl Partida {
         let cs = |p: &Path| CString::new(p.to_string_lossy().as_bytes()).unwrap_or_default();
         archivos::poner(lista);
         let consola = Consola::de(if p.consola.is_empty() { "ps1" } else { &p.consola })?;
-        let ops = opciones::para_nucleo(consola, &p.calidad, &p.ajustes);
+        let ops = opciones::al_momento(opciones::para_nucleo(consola, &p.calidad, &p.ajustes), false);
         if consola == Consola::Psp { ajustes_psp(&p.datos) }
         *ESTADO.lock().unwrap_or_else(|e| e.into_inner()) = Some(Estado {
             formato: 0, sistema: cs(&dir("bios")), guardados: cs(&dir("nucleo")),
@@ -354,7 +355,7 @@ impl Partida {
             Consola::Ps2 => ["nucleo/Play Data Files/vfs/mc0", "nucleo/vfs/mc0"].into_iter().find(|d| p.datos.join(d).is_dir()).or(Some("nucleo/Play Data Files/vfs/mc0")),
             _ => None,
         }.map(|d| partidas::Carpetas::nueva(p.datos.join(d), p.datos.join("partidas/copias")));
-        let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), trucos: vec![], activos: vec![], activos_otros: vec![], cuadros: Default::default(), sono: Default::default(), escribe: Default::default(), vueltas: Default::default(), consola, _ruta: ruta };
+        let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), trucos: vec![], activos: vec![], activos_otros: vec![], cuadros: Default::default(), saltar: false, sono: Default::default(), escribe: Default::default(), vueltas: Default::default(), consola, _ruta: ruta };
         if let Some(m) = yo.zona(0) { yo.tarjeta.cargar(m) }
         yo.trucos = std::fs::read(yo.ruta_trucos()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         yo.activar();
@@ -449,7 +450,7 @@ impl Partida {
     pub fn aviso(&self) -> Option<String> { con(|e| e.aviso.take()).flatten() }
 
     pub fn cambiar_ajustes(&mut self, calidad: String, ajustes: HashMap<String, String>) {
-        let ops = opciones::para_nucleo(self.consola, &calidad, &ajustes);
+        let ops = opciones::al_momento(opciones::para_nucleo(self.consola, &calidad, &ajustes), self.saltar);
         (self.p.calidad, self.p.ajustes) = (calidad, ajustes);
         if let Some((w, h)) = imagen_ps2(&ops) { con(|e| e.imagen = Some((w, h))); con_grafica(|g| g.medir(w, h)); }
         // Se actualiza valor por valor: el núcleo puede conservar el puntero de los que no cambian.
@@ -458,6 +459,14 @@ impl Partida {
                 if let Ok(c) = CString::new(v) { e.opciones.insert(k, c); e.opciones_nuevas = true }
             }
         });
+    }
+    /// PSP: saltar cuadros «si hace falta». Quién lo necesita lo mide la pantalla, no PPSSPP.
+    pub fn saltar(&mut self, si: bool) {
+        if self.saltar != si { self.saltar = si; self.cambiar_ajustes(self.p.calidad.clone(), self.p.ajustes.clone()) }
+    }
+    pub fn por_dentro(&self) -> Result<serde_json::Value, String> {
+        let f = archivos::del_juego(&format!("{}{}", archivos::RAIZ, self.p.principal)).flatten().ok_or("No encuentro el archivo del juego")?;
+        crate::dentro::mirar(&f)
     }
     /// true = palancas (DualShock); false = mando normal de cruceta.
     pub fn palancas(&self, si: bool) {

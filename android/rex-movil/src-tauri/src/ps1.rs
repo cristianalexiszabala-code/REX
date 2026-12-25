@@ -335,6 +335,8 @@ mod nativo {
             "tarjeta_sacar" => { p.guardar_tarjeta()?; std::fs::write(v["ruta"].as_str().unwrap_or(""), p.tarjeta().unwrap_or_default()).map_err(|e| e.to_string())?; bien }
             "tarjeta_meter" => { let d = std::fs::read(v["ruta"].as_str().unwrap_or("")).map_err(|e| e.to_string())?; p.meter_tarjeta(&d)?; bien }
             "pintados" => Ok(json!({ "n": p.pintados() })),
+            "saltar" => { p.saltar(v["si"] == true); bien }
+            "por_dentro" => p.por_dentro(),
             "rapidas" => Ok(json!((0..6).map(|i| p.hay_rapida(i)).collect::<Vec<_>>())),
             "guardar" => { p.guardar_rapida(n("n"))?; bien }
             "guardar_aparte" => { p.guardar_aparte(n("n"))?; bien }

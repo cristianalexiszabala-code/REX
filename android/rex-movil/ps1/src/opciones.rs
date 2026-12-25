@@ -73,7 +73,7 @@ pub const PSP: &[Opcion] = &[
     Opcion { id: "frame_duplication", nombre: "Repetir cuadros", explica: "Ayuda a que los juegos de 30 cuadros se vean parejos, pero cansa más al celular.", ayuda: "poco",
         valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
     Opcion { id: "locked_cpu_speed", nombre: "Velocidad de la PSP", explica: "Más alta quita la lentitud que ya tenía el juego en la consola, si tu celular puede. En «Automática», REX la sube solo si ve que al juego le hace falta.", ayuda: "algo",
-        valores: &[v("disabled", "Automática"), v("222MHz", "222 MHz"), v("333MHz", "333 MHz"), v("444MHz", "444 MHz"), v("666MHz", "666 MHz"), v("999MHz", "999 MHz")], ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+        valores: &[v("disabled", "Automática"), v("222MHz", "222 MHz"), v("333MHz", "333 MHz"), v("444MHz", "444 MHz"), v("555MHz", "555 MHz"), v("666MHz", "666 MHz"), v("777MHz", "777 MHz"), v("999MHz", "999 MHz")], ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
     Opcion { id: "texture_anisotropic_filtering", nombre: "Texturas nítidas a lo lejos", explica: "El césped y las calles se ven mejor a la distancia.", ayuda: "poco",
         valores: &[v("disabled", "Apagado"), v("4x", "×4"), v("16x", "×16")], ahorro: "disabled", equilibrado: "4x", bonito: "16x" },
     Opcion { id: "texture_scaling_level", nombre: "Agrandar texturas", explica: "Redibuja las texturas más grandes. Gasta bastante.", ayuda: "mucho",
@@ -110,6 +110,15 @@ pub fn para_nucleo(c: Consola, calidad: &str, ajustes: &HashMap<String, String>)
         (format!("{pre}_{}", o.id), valor.to_string())
     }).chain(FIJAS.iter().filter(|_| c == Consola::Psp).map(|(k, v)| (k.to_string(), v.to_string()))).collect()
 }
+/// PPSSPP decide si va tarde con su propio reloj. REX lleva otro (el del sonido), y por esa diferencia mínima se
+/// creía atrasado siempre: saltaba cuadros con el juego al 100 % y dejaba 12 FPS donde había 20. Solo se le deja
+/// saltar cuando REX mide que el celular no alcanza.
+pub fn al_momento(mut ops: HashMap<String, String>, saltar: bool) -> HashMap<String, String> {
+    if !saltar && ops.get("ppsspp_auto_frameskip").is_some_and(|x| x == "enabled") {
+        for k in ["ppsspp_auto_frameskip", "ppsspp_frameskip"] { ops.insert(k.into(), "disabled".into()); }
+    }
+    ops
+}
 
 #[cfg(test)]
 mod pruebas {
@@ -122,7 +131,12 @@ mod pruebas {
         }
         let a = HashMap::from([("frameskip_type".to_string(), "disabled".to_string()), ("psxclock".into(), "rm -rf".into())]);
         let r = para_nucleo(Consola::Ps1, "ahorro", &a);
-        assert_eq!(para_nucleo(Consola::Psp, "", &a)["ppsspp_cpu_core"], "JIT");
+        let p = para_nucleo(Consola::Psp, "ahorro", &a);
+        assert_eq!(p["ppsspp_cpu_core"], "JIT");
+        assert_eq!((al_momento(p.clone(), false)["ppsspp_frameskip"].as_str(), al_momento(p, true)["ppsspp_frameskip"].as_str()), ("disabled", "2"));
+        // Quien pidió saltar siempre, salta siempre.
+        let fijo = HashMap::from([("auto_frameskip".to_string(), "disabled".to_string()), ("frameskip".into(), "1".into())]);
+        assert_eq!(al_momento(para_nucleo(Consola::Psp, "", &fijo), false)["ppsspp_frameskip"], "1");
         assert_eq!((r["pcsx_rearmed_frameskip_type"].as_str(), r["pcsx_rearmed_psxclock"].as_str()), ("disabled", "auto"));
     }
 }
