@@ -51,6 +51,7 @@
 - **A gift on every holiday (on PC):** a hat for your mascot, an ornament for its little house and a box.
 - **Score for your phone:** REX looks at the processor, graphics and memory, gives it a score from 0 to 100 and tells you which consoles it can handle. The score is approximate.
 - **A nicer library on your phone:** your games with big covers and “Keep playing”, and PlayStation ones as boxes in the colour of their console. The app always opens on the Phone tab, even when linked to the PC.
+- **Delete and tidy up games from your phone:** REX shows how much space you free, lets you rename a game or hide it without deleting it and, if you add an RPG again, gives you back its saves.
 
 ## What's new in v0.44
 
