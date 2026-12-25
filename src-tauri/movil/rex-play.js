@@ -366,6 +366,10 @@
   /* ---------------- calidad antes de jugar ---------------- */
   const CALIDADES = [["ahorro", "🪶", "Celular flojo", "Lo más fluido"], ["equilibrado", "⚖️", "Equilibrado", "Bien y bonito"], ["bonito", "✨", "Bonito", "Más detalle"], ["gusto", "🎛", "A mi gusto", "Tú decides"]];
   const AYUDA = { mucho: "Ayuda mucho", algo: "Ayuda algo", poco: "Ayuda poco", imagen: "Solo se ve mejor" };
+  // Cómo va cada juego de PS2 en el motor de REX (Play!), por serie exacta. Fuente: las fichas de
+  // https://github.com/jpd002/Play-Compatibility (título, texto y etiquetas). Solo avisa, nunca impide.
+  const PS2_BIEN = "SLES-50011 SLUS-20591 SLUS-20779 SLUS-20998 SLUS-21227".split(" ");
+  const PS2_ARMSX2 = "SLUS-21441 SLUS-21678 SLES-55673 SLES-54203 SLES-52563 SLUS-21954".split(" ");
   const recomendada = c => { const n = nivelDe(c); return n === undefined || n === 2 ? "equilibrado" : n >= 3 ? "bonito" : "ahorro"; };
   const liviano = c => leer("liviano", null) ?? (nivelDe(c) ?? 3) <= 1;
 
@@ -398,21 +402,29 @@
     const d = document.createElement("dialog");
     d.className = "hoja psHoja";
     document.body.appendChild(d);
-    let lista = false;
+    let lista = false, abierto = false;
     const dibujar = () => {
       const v = valores(ops, p), antes = d.firstElementChild?.scrollTop || 0;
       const carpeta = c === "ps2" && !dentro(c);
       const aparte = c === "psp" ? "Abrir con PPSSPP (app aparte)" : c === "ps2" && ps2Sirve ? "Abrir con ARMSX2 (más compatible, pide tu BIOS)" : "";
+      const serie = c === "ps2" && ps2Sirve ? j.serie : "";
+      const va = PS2_ARMSX2.includes(serie) ? ["Este juego suele ir mejor con ARMSX2", "justo"] : PS2_BIEN.includes(serie) ? ["Este juego va bien con el motor de REX", "ok"] : null;
+      const primeroAparte = va?.[1] === "justo";
+      const boton = aparte ? `<button class="b ancho" data-a="aparte">${aparte}</button>` : "";
       d.innerHTML = `<div class="tarjeta">
         <div class="psCabeza"><span class="ico">${portada(j) ? `<img src="${esc(portada(j))}" alt="">` : esc(j.titulo.slice(0, 2).toUpperCase())}</span>
           <div><h2>${esc(j.titulo)}</h2><small>${nombreDe(c)} · ${mb(j.bytes)}</small></div></div>
         ${n === undefined ? "" : `<p class="psNivel ${NIVEL[n][1]}">Tu celular: ${NIVEL[n][0]}</p>`}
         <ul class="psAvisos" hidden></ul>
-        ${ops.length ? `<div class="psCalidad">${CALIDADES.map(([k, i, t, s]) => `<button class="b${p.c === k ? " primario" : ""}" data-c="${k}" aria-pressed="${p.c === k}"><i>${i}</i><b>${t}</b><small>${s}</small></button>`).join("")}</div>
-        <button class="b ancho" data-a="lista">${lista ? "Ocultar los ajustes" : "Ver todos los ajustes"}</button>` : ""}
+        ${va ? `<p class="psNivel ${va[1]}">${va[0]}</p>` : ""}
+        ${primeroAparte ? boton : ""}
+        <button class="b primario ancho psJugar" data-a="jugar">▶ Jugar</button>
+        ${ops.length ? `<button class="b ancho" data-a="plegar" aria-expanded="${abierto}">⚙ Calidad: ${CALIDADES.find(x => x[0] === p.c)?.[2] || "Equilibrado"} ${abierto ? "▾" : "▸"}</button>` : ""}
+        ${abierto ? `<div class="psCalidad">${CALIDADES.map(([k, i, t, s]) => `<button class="b${p.c === k ? " primario" : ""}" data-c="${k}" aria-pressed="${p.c === k}"><i>${i}</i><b>${t}</b><small>${s}</small></button>`).join("")}</div>
+        <button class="b ancho" data-a="lista">${lista ? "Ocultar los ajustes" : "Ver todos los ajustes"}</button>
         ${lista ? `<div class="psAjustes">${ops.map(o => `<label><span><b>${esc(o.nombre)}</b> <em class="${esc(o.ayuda)}">${AYUDA[o.ayuda] || esc(o.ayuda)}</em></span>
           <small>${esc(o.explica)}</small><select data-o="${esc(o.id)}">${o.valores.map(x => `<option value="${esc(x.v)}"${String(x.v) === v[o.id] ? " selected" : ""}>${esc(x.t)}</option>`).join("")}</select></label>`).join("")}
-          <button class="b ancho" data-a="recomendado">↺ Volver a lo recomendado</button></div>` : ""}
+          <button class="b ancho" data-a="recomendado">↺ Volver a lo recomendado</button></div>` : ""}` : ""}
         ${carpeta && !ESTADO[c] ? `<div class="psPaso"><b>Paso recomendado (una sola vez)</b><p class="ayuda">Para que REX ponga estos ajustes, escoge la carpeta de datos de ARMSX2. La que trae de fábrica Android no deja tocarla.</p>
           <button class="b" data-a="carpeta">📁 Elegir la carpeta de ARMSX2</button></div>` : ""}
         ${carpeta && ESTADO[c] ? `<p class="ayuda">REX pondrá los ajustes en «${esc(ESTADO[c])}» y guarda una copia de lo que había. <button class="psEnlace" data-a="carpeta">Cambiar carpeta</button> · <button class="psEnlace" data-a="deshacer">Dejar como estaba</button></p>` : ""}
@@ -420,10 +432,9 @@
         ${MODOS[leer("cerrarapps", "")] ? `<p class="ayuda">Cerrar las otras apps antes de jugar: ${MODOS[leer("cerrarapps", "")]}. <button class="psEnlace" data-a="preguntar">Volver a preguntar</button></p>` : ""}
         ${dentro(c) ? `<p class="ayuda">⚡ Los trucos están dentro del juego, en el botón ☰.</p>` : `${c === "ps3" ? "" : `<label class="psLiviano"><input type="checkbox" data-trucos${trucos() ? " checked" : ""}><span><b>⚡ Trucos en vivo</b><small>Una burbuja encima del juego para poner vida, dinero o balas infinitas. ${COMO[c]} Si la apagas, los trucos que dejaste encendidos los pone el propio emulador.</small></span></label>`}
         <label class="psLiviano"><input type="checkbox" data-liviano${liviano(c) ? " checked" : ""}><span><b>Modo liviano</b><small>REX se cierra al abrir el juego para dejarle la memoria.</small></span></label>`}
-        <button class="b primario ancho psJugar" data-a="jugar">▶ Jugar</button>
         ${j.uri.startsWith("file://") ? `<p class="ayuda">Ocupa ${mb(j.bytes)} en REX. <button class="psEnlace" data-a="borrar">Borrar juego</button></p>` : ""}
-        ${c === "ps2" && ps2Sirve ? '<p class="ayuda">El motor de REX es nuevo: si un juego no abre o va lento, prueba con ARMSX2.</p>' : ""}
-        ${aparte ? `<button class="b ancho" data-a="aparte">${aparte}</button>
+        ${c === "ps2" && ps2Sirve && !va ? '<p class="ayuda">El motor de REX es nuevo: si un juego no abre o va lento, prueba con ARMSX2.</p>' : ""}
+        ${aparte ? `${primeroAparte ? "" : boton}
         ${ESTADO[c] ? `<p class="ayuda">Carpeta de ${c === "psp" ? "PPSSPP" : "ARMSX2"}: «${esc(ESTADO[c])}». <button class="psEnlace" data-a="carpeta">Cambiar</button> · <button class="psEnlace" data-a="deshacer">Dejar como estaba</button></p>`
           : c === "ps2" ? '<p class="ayuda"><button class="psEnlace" data-a="carpeta">Elegir la carpeta de ARMSX2</button> para que REX le ponga tus ajustes.</p>' : ""}` : ""}
         ${["ps1", "psp", "ps2"].includes(c) ? '<button class="b ancho" data-a="partida">💾 Cambiar mi partida</button>' : ""}
@@ -484,6 +495,7 @@
         });
       }
       if (a === "preguntar") { guardar("cerrarapps", ""); dibujar(); }
+      if (a === "plegar") { abierto = !abierto; dibujar(); }
       if (a === "lista") { lista = !lista; dibujar(); }
       if (a === "recomendado") { const r = recomendada(c); p = { c: r, base: r, aj: {} }; ponerPrefs(j, p); dibujar(); }
       if (a === "carpeta") { await elegir(c); if (d.open) dibujar(); }
