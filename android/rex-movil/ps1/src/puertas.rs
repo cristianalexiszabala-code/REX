@@ -121,8 +121,12 @@ impl Puerta for Pine {
     }
     fn grande(&self) -> bool { self.ps3 }
     fn ajuste(&mut self, seccion: &str, clave: &str, valor: Option<&str>) -> R<String> {
-        if self.ps3 { return Err("En PS3 los ajustes se cambian antes de abrir el juego".into()) }
         let s = |t: &str| [&(t.len() as u32).to_le_bytes()[..], t.as_bytes()].concat();
+        if self.ps3 {
+            let q = match valor { Some(v) => [vec![0x12], s(seccion), s(clave), s(v)].concat(), None => [vec![0x11], s(seccion), s(clave)].concat() };
+            let j: Value = serde_json::from_str(&cadena(&self.pedir(&q)?)?).map_err(|_| "Ese ajuste no existe en esta versión del emulador")?;
+            return Ok(match &j["value"] { Value::String(t) => t.clone(), v => v.to_string() });
+        }
         if let Some(v) = valor {
             let r = cadena(&self.pedir(&[vec![0x12], s(seccion), s(clave), s(v)].concat())?)?;
             if serde_json::from_str::<Value>(&r).is_ok_and(|j| j["ok"] == false) { return Err("ARMSX2 no aceptó ese ajuste".into()) }
@@ -274,7 +278,7 @@ mod pruebas {
                             4..=6 => { let (d, k) = (u(i) as usize, 1 << (op - 4)); assert!(!ps3 || k == 1); ram[d..d + k].copy_from_slice(&m[i + 4..i + 4 + k]); i += 4 + k }
                             0x0b => r.extend(texto("Juego")), 0x0c => r.extend(texto("SLUS-20001")), 0x0d => r.extend(texto("abcd1234")),
                             0x0f => r.extend([0; 4]),
-                            0x11 | 0x12 => { while i < m.len() { i += 4 + u(i) as usize } r.extend(texto(if op == 0x11 { "2" } else { r#"{"ok":true,"restart_required":false}"# })) }
+                            0x11 | 0x12 => { while i < m.len() { i += 4 + u(i) as usize } r.extend(texto(if ps3 { r#"{"type":"uint","value":"75"}"# } else if op == 0x11 { "2" } else { r#"{"ok":true,"restart_required":false}"# })) }
                             0xE0 if ps3 => { let (d, k) = (u(i) as usize, u(i + 4) as usize); r.extend(&ram[d..d + k]); i += 8 }
                             0xE1 if ps3 => { r.extend([2, 0, 0, 0]); for x in [0x1_0000u32, 0x1FF_0000, 0xC000_0000, 0x1000_0000] { r.extend(x.to_le_bytes()) } }
                             _ => { r = vec![0xFF]; i = m.len() }
@@ -322,7 +326,11 @@ mod pruebas {
         assert_eq!(e.puerta.leer(0x50_000F, 4).unwrap().len(), 4); // fuera de los múltiplos de 8
     }
     #[test]
-    fn ps3_por_pine() { jugar(Consola::Ps3, pine_falso(true), 0x50_0010) }
+    fn ps3_por_pine() {
+        let p = pine_falso(true);
+        jugar(Consola::Ps3, p, 0x50_0010);
+        assert_eq!(entrar(Consola::Ps3, p).unwrap().puerta.ajuste("Video", "Resolution Scale", Some("75")), Ok("75".into()));
+    }
     #[test]
     fn sin_juego() { assert!(entrar(Consola::Ps2, 1).is_err() && entrar(Consola::Psp, 1).is_err()) }
 }

@@ -17,7 +17,7 @@ const PUERTO_PS3: u16 = 28012;
 static JUEGO: Mutex<Option<Juego>> = Mutex::new(None);
 fn juego() -> MutexGuard<'static, Option<Juego>> { JUEGO.lock().unwrap_or_else(|e| e.into_inner()) }
 
-/// Pone la burbuja ⚡. `ajustes`: los de PS2 que no se pudieron dejar en su carpeta; se ponen al entrar.
+/// Pone la burbuja ⚡. `ajustes`: los de PS2 y PS3 que no se pudieron dejar en su carpeta; se ponen al entrar.
 #[tauri::command]
 pub fn vivo_abrir(consola: String, ajustes: BTreeMap<String, String>) -> Result<(), String> {
     Consola::de(&consola).ok().filter(|c| *c != Consola::Ps1).ok_or("Esa consola no usa la burbuja")?;
@@ -65,11 +65,11 @@ fn conectar(v: &Value) -> Result<Value, String> {
     let mut j = Juego::nuevo(e.puerta, c, e.id, e.titulo, datos);
     let ajustes: BTreeMap<String, String> = serde_json::from_value(v["ajustes"].clone()).unwrap_or_default();
     let mut aviso = "";
-    if c == Consola::Ps2 {
-        for (seccion, clave, valor) in crate::play::cambios("ps2", &ajustes) {
+    if c != Consola::Psp {
+        for (seccion, clave, valor) in crate::play::cambios(c.id(), &ajustes) {
             if j.orden("ajuste", &json!({ "seccion": seccion, "clave": clave })).is_ok_and(|x| x["valor"] != valor) {
                 let _ = j.orden("ajuste", &json!({ "seccion": seccion, "clave": clave, "valor": valor }));
-                aviso = "REX puso en ARMSX2 la calidad que elegiste. Algunos cambios se notan al abrir el juego otra vez.";
+                aviso = "REX puso la calidad que elegiste. Algunos cambios se notan al abrir el juego otra vez.";
             }
         }
     }
@@ -112,7 +112,7 @@ pub fn orden(que: &str, v: &Value) -> Result<Value, String> {
             let e = BTreeMap::from([(v["id"].as_str().unwrap_or("").to_string(), v["valor"].as_str().unwrap_or("").to_string())]);
             let &(seccion, clave, valor) = crate::play::cambios(j.consola.id(), &e).first().ok_or("Ajuste desconocido")?;
             let queda = j.orden("ajuste", &json!({ "seccion": seccion, "clave": clave, "valor": valor }))?;
-            Ok(json!({ "aviso": if queda["valor"] == valor { "" } else { "Este juego tiene su propio ajuste guardado y manda ese: cámbialo en REX antes de abrirlo." } }))
+            Ok(json!({ "aviso": if queda["valor"] == valor { "" } else { "Este ajuste no cambió con el juego abierto: cámbialo antes de abrirlo." } }))
         }
         _ => j.orden(que, v),
     }

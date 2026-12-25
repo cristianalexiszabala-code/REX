@@ -184,7 +184,6 @@
   };
 
   async function opciones(c) {
-    if (c === "ps3") return [];
     try { return await inv(c === "ps1" ? "ps1_opciones" : "play_opciones", c === "ps1" ? {} : { consola: c }); } catch { return []; }
   }
   const prefs = (j, c) => leer("juego", {})[j.uri] || { c: recomendada(c), base: recomendada(c), aj: {} };
@@ -221,7 +220,7 @@
           : "Para que REX ponga estos ajustes: en ARMSX2 elige una «carpeta personalizada» para sus datos y después elígela aquí. La carpeta que trae de fábrica Android no deja tocarla."}</p>
           <button class="b" data-a="carpeta">📁 Elegir la carpeta de ${c === "psp" ? "PPSSPP" : "ARMSX2"}</button></div>` : ""}
         ${carpeta && ESTADO[c] ? `<p class="ayuda">REX pondrá los ajustes en «${esc(ESTADO[c])}» y guarda una copia de lo que había. <button class="psEnlace" data-a="carpeta">Cambiar carpeta</button> · <button class="psEnlace" data-a="deshacer">Dejar como estaba</button></p>` : ""}
-        ${c === "ps3" ? `<div class="psPaso"><b>En PS3 los ajustes se cambian dentro del emulador</b><ol class="psPasos"><li>Abre «REX PS3» (o ARMSX3) y entra a los ajustes de gráficos.</li><li>Pon la resolución al mínimo (100 % o menos).</li><li>Activa el salto de cuadros si va lento.</li><li>La primera vez te pide el firmware de PS3: lo pones tú.</li></ol></div>` : ""}
+        ${c === "ps3" ? `<div class="psPaso"><b>Para PS3</b><p class="ayuda">Con «REX PS3» la calidad se pone sola al tocar la burbuja ⚡ dentro del juego. En el ARMSX3 normal hay que cambiarla en sus ajustes. La primera vez te pide el firmware de PS3: lo pones tú.</p></div>` : ""}
         ${c === "ps1" ? `<p class="ayuda">⚡ Los trucos en vivo están dentro del juego, en el botón ☰.</p>` : `<label class="psLiviano"><input type="checkbox" data-trucos${trucos() ? " checked" : ""}><span><b>⚡ Trucos en vivo</b><small>Una burbuja encima del juego para poner vida, dinero o balas infinitas. ${COMO[c]}${c === "ps3" ? "" : " Si la apagas, los trucos que dejaste encendidos los pone el propio emulador."}</small></span></label>
         <label class="psLiviano"><input type="checkbox" data-liviano${liviano(c) ? " checked" : ""}><span><b>Modo liviano</b><small>REX se cierra al abrir el juego para dejarle la memoria.</small></span></label>`}
         <button class="b primario ancho psJugar" data-a="jugar">▶ Jugar</button>
@@ -322,7 +321,7 @@
       });
       return false;
     }
-    await inv("vivo_abrir", { consola: c, ajustes: c === "ps2" ? v : {} });
+    await inv("vivo_abrir", { consola: c, ajustes: c === "psp" ? {} : v });
     return true;
   }
   async function abrir(j, c, v = {}) {

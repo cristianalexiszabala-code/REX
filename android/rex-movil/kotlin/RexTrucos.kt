@@ -335,7 +335,7 @@ class RexCapaTrucos : Service(), CasaTrucos {
         }.apply { setBackgroundColor(0x99000000.toInt()); setOnClickListener { cerrarMenu() } }
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = caja(FONDO, 18); isClickable = true; setPadding(dp(14), dp(10), dp(14), dp(4)) }
         val arriba = mutableListOf<View>(boton("▶ Seguir", true) { cerrarMenu() }, boton("⚡ Trucos") { ver("trucos") })
-        if (consola == "ps2") arriba.add(boton("🚀 Rendimiento") { ver("ajustes") })
+        if (consola != "psp") arriba.add(boton("🚀 Rendimiento") { ver("ajustes") })
         panel.mas(fila(*arriba.toTypedArray()))
         cuerpo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         panel.addView(ScrollView(this).apply { addView(cuerpo) }, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -385,10 +385,10 @@ class RexCapaTrucos : Service(), CasaTrucos {
         }
     }
 
-    /** PS2: los ajustes del emulador, con el juego abierto. */
+    /** PS2 y PS3: los ajustes del emulador, con el juego abierto. */
     private fun verAjustes() {
         cuerpo.mas(letra("Rendimiento y gráficos", 20f, fuerte = true))
-        cuerpo.mas(letra("Se cambian al momento. Los que dicen «al reabrir» se notan cuando vuelvas a abrir el juego.", 13f, GRIS))
+        cuerpo.mas(letra("Se cambian al momento. Algunos se notan al volver a abrir el juego.", 13f, GRIS))
         orden("opciones") { r ->
             val l = JSONArray(r)
             for (i in 0 until l.length()) {
