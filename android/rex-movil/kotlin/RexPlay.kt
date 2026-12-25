@@ -87,6 +87,12 @@ object RexPlay {
             } catch (e: SecurityException) { false }
             "borrar_uri" -> DocumentsContract.deleteDocument(ctx.contentResolver, Uri.parse(o.getString("uri")))
             "telefono" -> telefono(ctx)
+            "liberar" -> liberar(ctx)
+            "instalado" -> paquete(ctx, o.getJSONArray("apps")) != null
+            "lanzar" -> paquete(ctx, o.getJSONArray("apps"))?.let {
+                ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage(it)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            } ?: false
             "cerrar" -> cerrar(ctx)
             else -> throw IllegalArgumentException("Orden desconocida")
         }
@@ -247,6 +253,29 @@ object RexPlay {
             .put("bateria_ahorro", energia.isPowerSaveMode)
             .put("libre_mb", memoria.availMem / 1048576)
             .put("caliente", Build.VERSION.SDK_INT >= 29 && energia.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE)
+    }
+
+    private fun paquete(ctx: Context, apps: JSONArray): String? =
+        (0 until apps.length()).map { apps.getJSONArray(it).getString(0) }.firstOrNull { ctx.packageManager.getLaunchIntentForPackage(it) != null }
+
+    /** Cierra lo que otras apps dejaron en segundo plano. Desde Android 14 el sistema ya no lo permite. */
+    private fun liberar(ctx: Context): JSONObject {
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        fun libre(): Long {
+            val m = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(m)
+            return m.availMem / 1048576
+        }
+        val antes = libre()
+        val manual = Build.VERSION.SDK_INT >= 34
+        if (!manual) {
+            val fuera = setOf(ctx.packageName, "org.ppsspp.ppsspp", "org.ppsspp.ppssppgold", "come.nanodata.armsx2", "com.armsx3.play", "com.cazu.rex.ps3")
+            val lanzador = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            ctx.packageManager.queryIntentActivities(lanzador, 0).map { it.activityInfo.packageName }.toSet()
+                .filter { it !in fuera }.forEach { am.killBackgroundProcesses(it) }
+            Thread.sleep(700)
+        }
+        return JSONObject().put("manual", manual).put("antes_mb", antes).put("despues_mb", libre())
     }
 
     private fun cerrar(ctx: Context): Boolean {

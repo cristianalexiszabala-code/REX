@@ -469,9 +469,11 @@ pub async fn play_aplicar(app: tauri::AppHandle, consola: String, serie: String,
         }
         escribir_carpeta(&consola, &ruta, &texto)?;
         // PPSSPP enciende su depurador al abrir: por ahí entran los trucos en vivo.
-        if let (true, Some(g)) = (consola == "psp" && trucos, general2) {
+        // Y la pantalla siempre acostada (5 = horizontal automático; es un ajuste general de PPSSPP).
+        if let (true, Some(g)) = (consola == "psp", general2) {
             if let Some(t) = leer_carpeta(&consola, &g)? {
-                let n = poner_ini(&t, &[("General", "RemoteDebuggerOnStartup", "True")]);
+                let mut n = poner_ini(&t, &[("General", "ScreenRotation", "5")]);
+                if trucos { n = poner_ini(&n, &[("General", "RemoteDebuggerOnStartup", "True")]); }
                 if n != t {
                     if leer_carpeta(&consola, &format!("{g}.bak"))?.is_none() { escribir_carpeta(&consola, &format!("{g}.bak"), &t)?; }
                     escribir_carpeta(&consola, &g, &n)?;
@@ -505,6 +507,28 @@ pub async fn play_deshacer(consola: String, serie: String, uri: String) -> Resul
 #[tauri::command]
 pub async fn play_telefono() -> Result<Value, String> {
     aparte(|| orden(json!({ "que": "telefono" }))).await
+}
+
+/// Cierra las otras apps: {manual, antes_mb, despues_mb}.
+#[tauri::command]
+pub async fn play_liberar() -> Result<Value, String> {
+    aparte(|| orden(json!({ "que": "liberar" }))).await
+}
+
+fn con_apps(que: &str, consola: &str) -> Result<bool, String> {
+    let lista: Vec<Value> = emuladores(consola).iter().map(|(p, a)| json!([p, a])).collect();
+    Ok(orden(json!({ "que": que, "apps": lista }))?.as_bool().unwrap_or(false))
+}
+
+#[tauri::command]
+pub async fn play_instalado(consola: String) -> Result<bool, String> {
+    aparte(move || con_apps("instalado", &consola)).await
+}
+
+/// Abre el emulador sin juego (la primera vez crea ahí su carpeta).
+#[tauri::command]
+pub async fn play_lanzar(consola: String) -> Result<bool, String> {
+    aparte(move || con_apps("lanzar", &consola)).await
 }
 
 /// «Modo liviano»: cierra la ventana de REX para soltar memoria mientras se juega.

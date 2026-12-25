@@ -46,6 +46,17 @@
   };
   const FIFAS = { ps1: fifa([1996, 1997, 1998, 1999, 2000, 2001, 2002, 2004, 2005]), psp: fifa(anios(2005, 2014)), ps2: fifa(anios(2001, 2014)), ps3: fifa(anios(2008, 2019)), ps4: fifa(anios(2014, 2023)) };
 
+  // PES por consola, con el mismo formato que Dragon Ball.
+  const PESBASE = "(pes|pro ?evolution( ?soccer)?|winning ?eleven) ?";
+  const pes = (...l) => l.map(n => [`PES ${n}`, new RegExp(`${PESBASE}${n > 2000 ? `(${n}|${n - 2000})` : n}(?!\\d)`)]);
+  const PES = {
+    ps1: [["Winning Eleven", /winning ?eleven/], ["ISS Pro Evolution", /iss pro ?evolution(?! ?2)/], ["ISS Pro Evolution 2", /iss pro ?evolution ?2/], ...pes(2)],
+    psp: pes(5, 6, ...anios(2008, 2014)),
+    ps2: [["Pro Evolution Soccer", /pro ?evolution ?soccer(?! ?\d)/], ...pes(2, 3, 4, 5, 6, ...anios(2008, 2014))],
+    ps3: pes(...anios(2008, 2018)),
+    ps4: pes(...anios(2015, 2021)),
+  };
+
   const texto = j => `${j.titulo} ${j.nombre}`.toLowerCase().replace(/[_.\-:]+/g, " ");
   function anioFifa(t) {
     const m = /fifa\D{0,14}?(20\d\d|19\d\d|\d\d)(?!\d)/.exec(t);
@@ -73,7 +84,7 @@
   /* ---------------- tarjeta y pantalla ---------------- */
   $("#locales").insertAdjacentHTML("afterend", `
     <button class="tarjeta destacado psTarjeta" id="btnPlay">
-      <small>FIFA, Dragon Ball y más</small>
+      <small>FIFA, PES, Dragon Ball y más</small>
       <h2>🎮 PlayStation</h2>
       <span class="ayuda">Juega tus juegos de PS1, PSP, PS2 y PS3 en el celular, con la calidad que quieras.</span>
     </button>`);
@@ -122,6 +133,7 @@
       return `<span class="${si ? "si" : ""}">${si ? "✓ " : ""}${esc(x.t)}</span>`;
     }).join("")}</div>`;
     return franja("FIFA", FIFAS[tab], x => mios.some(t => anioFifa(t) === x.anio)) +
+      franja("PES · Winning Eleven", PES[tab]?.map(([t, re]) => ({ t, re })), x => mios.some(t => x.re.test(t))) +
       franja("Dragon Ball", DB[tab]?.map(([t, re]) => ({ t, re })), x => mios.some(t => /dragon ?ball|dbz|budokai|tenkaichi|xenoverse|kakarot|fighterz|raging blast|burst limit|\bbt4\b/.test(t) && x.re.test(t)));
   }
 
@@ -328,6 +340,7 @@
           <button class="b" data-a="carpeta">📁 Elegir la carpeta de ${c === "psp" ? "PPSSPP" : "ARMSX2"}</button></div>` : ""}
         ${carpeta && ESTADO[c] ? `<p class="ayuda">REX pondrá los ajustes en «${esc(ESTADO[c])}» y guarda una copia de lo que había. <button class="psEnlace" data-a="carpeta">Cambiar carpeta</button> · <button class="psEnlace" data-a="deshacer">Dejar como estaba</button></p>` : ""}
         ${c === "ps3" ? `<div class="psPaso"><b>Para PS3</b><p class="ayuda">Con «REX PS3» la calidad se pone sola al tocar la burbuja ⚡ dentro del juego. En el ARMSX3 normal hay que cambiarla en sus ajustes. La primera vez te pide el firmware de PS3: lo pones tú.</p></div>` : ""}
+        ${MODOS[leer("cerrarapps", "")] ? `<p class="ayuda">Cerrar las otras apps antes de jugar: ${MODOS[leer("cerrarapps", "")]}. <button class="psEnlace" data-a="preguntar">Volver a preguntar</button></p>` : ""}
         ${c === "ps1" ? `<p class="ayuda">⚡ Los trucos en vivo están dentro del juego, en el botón ☰.</p>` : `<label class="psLiviano"><input type="checkbox" data-trucos${trucos() ? " checked" : ""}><span><b>⚡ Trucos en vivo</b><small>Una burbuja encima del juego para poner vida, dinero o balas infinitas. ${COMO[c]}${c === "ps3" ? "" : " Si la apagas, los trucos que dejaste encendidos los pone el propio emulador."}</small></span></label>
         <label class="psLiviano"><input type="checkbox" data-liviano${liviano(c) ? " checked" : ""}><span><b>Modo liviano</b><small>REX se cierra al abrir el juego para dejarle la memoria.</small></span></label>`}
         <button class="b primario ancho psJugar" data-a="jugar">▶ Jugar</button>
@@ -366,6 +379,7 @@
       }
       const a = e.target.closest("[data-a]")?.dataset.a;
       if (a === "cerrar") d.close();
+      if (a === "preguntar") { guardar("cerrarapps", ""); dibujar(); }
       if (a === "lista") { lista = !lista; dibujar(); }
       if (a === "recomendado") { const r = recomendada(c); p = { c: r, base: r, aj: {} }; ponerPrefs(j, p); dibujar(); }
       if (a === "carpeta") { await elegir(c); if (d.open) dibujar(); }
@@ -528,14 +542,96 @@
     inv("play_estado").then(x => { ESTADO = x; cargar(); }).catch(() => cargar());
   }
 
+  /* ---------------- antes de jugar ---------------- */
+  /** Una hoja de app.js como promesa: el data-a tocado, o "cerrar". */
+  const preguntar = html => new Promise(res => {
+    hoja(html, res);
+    [...document.querySelectorAll("dialog.hoja")].pop().addEventListener("close", () => setTimeout(res, 0, "cerrar"));
+  });
+  const gb = m => (m / 1024).toFixed(1).replace(".", ",") + " GB";
+  const MODOS = { siempre: "Siempre", no: "No" };
+
+  /** Cerrar las otras apps para dejarle la RAM al juego. false = la persona se echó atrás. */
+  async function despejar() {
+    const hoy = "hoy:" + new Date().toDateString();
+    let modo = leer("cerrarapps", "");
+    if (modo === "no") return true;
+    if (modo !== "siempre" && modo !== hoy) {
+      const a = await preguntar(`<h2>¿Cerrar las otras apps para dejarle la RAM al juego?</h2><p class="ayuda">REX lo recuerda. Puedes cambiarlo en la ficha del juego.</p>
+        <button class="b primario ancho" data-a="siempre">Siempre</button><button class="b ancho" data-a="hoy">Solo hoy</button><button class="b ancho" data-a="no">No</button>`);
+      if (a === "cerrar") return false;
+      guardar("cerrarapps", a === "hoy" ? hoy : a);
+      if (a === "no") return true;
+    }
+    try {
+      let r = await inv("play_liberar");
+      if (r.manual) {
+        const a = await preguntar(`<h2>Cierra las otras apps</h2><p class="ayuda">Tu Android ya no deja que REX las cierre: toca ▢ y luego «Cerrar todo», y vuelve.</p>
+          <p>RAM libre ahora: <b>${gb(r.antes_mb)}</b></p><button class="b primario ancho" data-a="jugar">▶ Jugar</button>`);
+        if (a !== "jugar") return false;
+        r = { antes_mb: r.antes_mb, despues_mb: (await inv("play_liberar")).antes_mb };
+      }
+      aviso(`RAM libre: antes ${gb(r.antes_mb)}, ahora ${gb(r.despues_mb)}`);
+    } catch { /* sin este dato se juega igual */ }
+    return true;
+  }
+
+  /** PSP la primera vez: una sola hoja con ✓ que se marcan solas y un botón con lo que sigue. */
+  async function primeraPsp() {
+    if (leer("pspYa", false)) return true;
+    const pasos = async () => {
+      ESTADO = await inv("play_estado");
+      const instalado = await inv("play_instalado", { consola: "psp" });
+      return [
+        ["instalar", "Instalar PPSSPP", instalado, "Ir a su página oficial"],
+        ["abrir", "Abrirlo una vez y escoger su carpeta", instalado && (leer("pspAbierto", false) || !!ESTADO.psp), "Abrir PPSSPP"],
+        ["carpeta", "Decirle a REX cuál es esa carpeta", !!ESTADO.psp, "📁 Elegir la carpeta"],
+        ...(trucos() ? [["burbuja", "Permiso para la burbuja de trucos", await inv("capa_permiso"), "Dar el permiso"]] : []),
+      ];
+    };
+    let l = await pasos();
+    if (l.every(x => x[2])) { guardar("pspYa", true); return true; }
+    return new Promise(res => {
+      const d = document.createElement("dialog");
+      d.className = "hoja psHoja";
+      document.body.appendChild(d);
+      let jugar = false;
+      const dibujar = () => {
+        const s = l.find(x => !x[2]);
+        d.innerHTML = `<div class="tarjeta"><h2>PSP: solo la primera vez</h2>
+          <ul class="psPasos">${l.map(x => `<li>${x[2] ? "✅" : "⬜"} ${x[1]}</li>`).join("")}</ul>
+          <button class="b primario ancho psJugar" data-a="${s ? s[0] : "jugar"}">${s ? s[3] : "▶ Jugar"}</button>
+          ${s ? '<button class="b ancho" data-a="jugar">Jugar así, sin terminar</button>' : ""}<button class="b ancho" data-a="cerrar">Cerrar</button></div>`;
+      };
+      const revisar = async () => { if (document.visibilityState === "visible") { l = await pasos(); if (d.open) dibujar(); } };
+      document.addEventListener("visibilitychange", revisar);
+      d.onclose = () => { document.removeEventListener("visibilitychange", revisar); d.remove(); res(jugar); };
+      d.onclick = async e => {
+        const a = e.target.closest("[data-a]")?.dataset.a;
+        if (e.target === d || a === "cerrar") return d.close();
+        try {
+          if (a === "jugar") { jugar = true; guardar("pspYa", true); return d.close(); }
+          if (a === "instalar") await inv("plugin:opener|open_url", { url: EMU.psp.w });
+          if (a === "abrir" && (await inv("play_lanzar", { consola: "psp" }))) guardar("pspAbierto", true);
+          if (a === "carpeta") { await elegir("psp"); await revisar(); }
+          if (a === "burbuja") await inv("capa_pedir_permiso");
+        } catch (x) { aviso(String(x), true); }
+      };
+      dibujar();
+      d.showModal();
+    });
+  }
+
   /* ---------------- jugar ---------------- */
   async function jugar(j, c, ops, p) {
     const v = valores(ops, p);
     try {
+      if (c === "psp" && !(await primeraPsp())) return;
+      if (!(await despejar())) return;
       if (c === "ps1") {
         if (!(await inv("ps1_estado")).listo) { aviso("Bajando PlayStation 1 (solo la primera vez)…"); await inv("ps1_bajar"); }
         const id = j.nombre.replace(/\.[^.]+$/, "");
-        return await inv("ps1_jugar", { archivos: j.archivos, principal: j.nombre, titulo: j.titulo, id, calidad: p.c === "gusto" ? p.base : p.c, ajustes: v });
+        return await inv("ps1_jugar", { archivos: j.archivos, principal: j.nombre, titulo: j.titulo, id, calidad: p.c === "gusto" ? p.base : p.c, ajustes: v, serie: j.serie });
       }
       if (ESTADO[c] && ops.length) {
         try { await inv("play_aplicar", { ...ajusteArgs(j, c), ajustes: v, trucos: trucos() }); }
