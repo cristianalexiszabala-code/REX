@@ -267,14 +267,14 @@
 .rxf-capa,.rxf-cae{pointer-events:none;display:none}
 body.rxf .rxf-capa{display:block}
 .rxf-luces{height:34px;overflow:hidden}
-.rxf-luces i{position:absolute;inset:0;background-repeat:repeat-x;background-position:left top}
+.rxf-luces i{position:absolute;top:0;right:0;bottom:0;left:0;background-repeat:repeat-x;background-position:left top}
 .rxf-luces .rxf-0{background-image:var(--rxf-g0)}
 .rxf-luces .rxf-a{background-image:var(--rxf-ga)}
 .rxf-luces .rxf-b{background-image:var(--rxf-gb)}
 .rxf-luces .rxf-a,svg .rxf-a{animation:rxfLuz 1.8s ease-in-out infinite alternate}
 .rxf-luces .rxf-b,svg .rxf-b{animation:rxfLuz 1.8s ease-in-out -1.8s infinite alternate}
 @keyframes rxfLuz{0%,25%{opacity:.15}75%,100%{opacity:1}}
-body.rxf:not(.rxf-sin-cae) .rxf-cae{display:block;position:fixed;inset:0;overflow:hidden}
+body.rxf:not(.rxf-sin-cae) .rxf-cae{display:block;position:fixed;top:0;right:0;bottom:0;left:0;overflow:hidden}
 .rxf-cae>i{position:absolute;left:0;right:0;bottom:0;animation:rxfCae linear infinite;will-change:transform}
 .rxf-cae .rxf-1{top:-300px;background-image:var(--rxf-c1);animation-duration:19s;--rxf-t:300px}
 .rxf-cae .rxf-2{top:-420px;background-image:var(--rxf-c2);animation-duration:33s;--rxf-t:420px}
@@ -288,7 +288,7 @@ body.rxf:not(.rxf-sin-cae) .rxf-cae{display:block;position:fixed;inset:0;overflo
 body.rxf .rxf-saludo{display:block;margin:6px 0 0;font-weight:800;font-size:16px;color:var(--accent2);text-shadow:0 1px 3px rgba(0,0,0,.55);opacity:1}
 body.rxf .rxf-saludo::before{content:attr(data-e) " "}
 .rxf-regalo{margin:8px 0 0;display:inline-block}
-.rxf-velo{position:fixed;inset:0;z-index:9000;display:grid;place-items:center;background:rgba(8,6,14,.8);padding:16px}
+.rxf-velo{position:fixed;top:0;right:0;bottom:0;left:0;z-index:9000;display:grid;place-items:center;background:rgba(8,6,14,.8);padding:16px}
 .rxf-ventana{width:min(520px,100%);max-height:calc(100vh - 32px);overflow:auto;text-align:center;padding:22px;border-radius:20px;background:var(--panel-solid,#1b1230);border:2px solid var(--accent2,#ffc94d);color:var(--text,#f3eefe)}
 .rxf-ventana h2{margin:6px 0 14px;display:block;text-align:center}
 .rxf-paquete{font-size:56px;line-height:1.1;animation:rxfAbre .7s cubic-bezier(.3,1.6,.5,1) both}

@@ -216,7 +216,7 @@ async function importar() {
   if (await tocar('#pestanas [data-ir="telefono"]') && await tocar("#btnImportar")) {
     await dormir(4000);
     const re = new RegExp(NOMBRE);
-const enRex = () => sh("dumpsys window | grep mCurrentFocus").includes(P);
+    const enRex = () => sh("dumpsys window | grep mCurrentFocus").includes(P);
     // La lista del selector se acomoda al cargar y un toque puede perderse: se insiste hasta que se cierre.
     const elegir = async () => { for (let i = 0; i < 5; i++) { if (!tocarAndroid(re)) return i > 0 && enRex(); await dormir(3000); if (enRex()) return true; } return false; };
     if (!await elegir()) { if (tocarAndroid(/Show roots|Mostrar ra/)) { await dormir(2000); tocarAndroid(/Downloads|Descargas/); await dormir(3000); } if (!await elegir()) como = ""; }

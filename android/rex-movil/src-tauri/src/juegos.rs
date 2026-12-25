@@ -238,6 +238,14 @@ fn importar_zip<R: Runtime>(app: &AppHandle<R>, ruta: &str, unity: bool) -> Resu
         let _ = fs::remove_file(&temporal);
         return Err("ES_PLAY".into());
     }
+    // Con el selector de Android la ruta es «content://…/msf%3A18»: el nombre de verdad hay que pedirlo.
+    let nombre = if ruta.starts_with("content://") {
+        let v = crate::play::orden(serde_json::json!({ "que": "info", "uri": ruta })).unwrap_or_default();
+        v["nombre"].as_str().filter(|n| !n.trim().is_empty()).unwrap_or("Juego").to_string()
+    } else {
+        ruta.to_string()
+    };
+    let ruta = nombre.as_str();
     if let Some(r) = crate::descargado::importar(app, &dir, &mut archivo, ruta, unity) {
         let _ = fs::remove_file(&temporal);
         return r;
