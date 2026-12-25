@@ -1,0 +1,25 @@
+# Unity en el celular: REX deja un juego de prueba y GameNative (de verdad) lo abre en un Android emulado. Firmado: CAZU
+name: Unity en el celular (prueba)
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/unity.yml", "android/pruebas/unity/**", "android/rex-movil/src-tauri/src/unity.rs"]
+  workflow_dispatch: {}
+jobs:
+  gamenative:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p /tmp/j; curl -fsSL -o /tmp/j/gn.apk https://github.com/utkarshdalal/GameNative/releases/download/v1.4.2/gamenative-v1.4.2.apk
+          ls -la /tmp/j; "$(ls -d $ANDROID_HOME/build-tools/* | tail -1)/aapt2" dump badging /tmp/j/gn.apk | grep -E "^package|native-code|sdkVersion|targetSdk|MANAGE"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: 30, target: google_apis, arch: x86_64, profile: pixel_4, cores: 4, ram-size: 4096M, disk-size: 12G, script: android/pruebas/unity/gamenative.sh }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: gamenative-capturas, path: /tmp/c }
+      - if: always()
+        run: android/pruebas/hoja.sh /tmp/c
