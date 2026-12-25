@@ -1,69 +1,139 @@
-//! PlayStation 1 dentro de REX: baja el núcleo libre, y abre la pantalla del juego (kotlin/RexPs1.kt), que
+//! PlayStation 1 y PSP dentro de REX: baja el núcleo libre, y abre la pantalla del juego (kotlin/RexPs1.kt), que
 //! corre en un proceso aparte: si un juego falla, REX no se cierra. El motor está en el crate rex-ps1.
 //! Firmado: CAZU
 use serde_json::{json, Value};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
-const ARCHIVO: &str = "pcsx_rearmed_libretro_android.so";
+/// Un motor libre de libretro que corre dentro de REX. `sistema`: archivos propios del emulador (no la BIOS).
+struct Motor { consola: &'static str, archivo: &'static str, sistema: &'static str, seña: &'static str, nombre: &'static str }
+const MOTORES: &[Motor] = &[
+    Motor { consola: "ps1", archivo: "pcsx_rearmed_libretro_android.so", sistema: "", seña: "", nombre: "PlayStation 1" },
+    Motor { consola: "psp", archivo: "ppsspp_libretro_android.so", sistema: "PPSSPP", seña: "bios/PPSSPP/compat.ini", nombre: "PSP" },
+];
+fn motor(consola: &Option<String>) -> Result<&'static Motor, String> {
+    let c = consola.as_deref().unwrap_or("ps1");
+    MOTORES.iter().find(|m| m.consola == c).ok_or_else(|| "Esa consola no se juega dentro de REX".into())
+}
 
-fn carpeta(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("ps1"))
+fn carpeta(app: &AppHandle, m: &Motor) -> Result<PathBuf, String> {
+    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join(m.consola))
 }
 fn abi() -> Option<&'static str> {
     match std::env::consts::ARCH { "aarch64" => Some("arm64-v8a"), "arm" => Some("armeabi-v7a"), "x86_64" => Some("x86_64"), _ => None }
 }
+fn listo(dir: &Path, m: &Motor) -> bool { dir.join(m.archivo).is_file() && (m.seña.is_empty() || dir.join(m.seña).is_file()) }
 
+/// `consola`: «ps1» (si no se dice) o «psp».
 #[tauri::command]
-pub fn ps1_estado(app: AppHandle) -> Result<Value, String> {
-    Ok(json!({ "listo": carpeta(&app)?.join(ARCHIVO).is_file(), "sirve": cfg!(target_os = "android") && abi().is_some() }))
+pub fn ps1_estado(app: AppHandle, consola: Option<String>) -> Result<Value, String> {
+    let m = motor(&consola)?;
+    Ok(json!({ "listo": listo(&carpeta(&app, m)?, m), "sirve": cfg!(target_os = "android") && abi().is_some() }))
 }
 
 /// Todos los ajustes con su explicación, para que el jugador los vea y los mueva.
 #[tauri::command]
-pub fn ps1_opciones() -> Value { json!(rex_ps1::opciones::OPCIONES) }
+pub fn ps1_opciones(consola: Option<String>) -> Value {
+    json!(rex_ps1::vivo::Consola::de(consola.as_deref().unwrap_or("ps1")).map(rex_ps1::opciones::de).unwrap_or_default())
+}
 
-/// Baja PCSX-ReARMed (GPL-2.0 o posterior) de libretro, un poco más de 1 MB comprimido.
+/// Baja el motor de libretro: PCSX-ReARMed (1 MB) o PPSSPP (8 MB y 10 MB de letras y ajustes por juego).
+/// Avisa por «ps1-baja» con el porcentaje.
 #[tauri::command]
-pub async fn ps1_bajar(app: AppHandle) -> Result<(), String> {
-    let abi = abi().ok_or("Este teléfono no puede con el emulador de PS1")?;
-    let url = format!("https://buildbot.libretro.com/nightly/android/latest/{abi}/{ARCHIVO}.zip");
-    let mal = |_| "No pude bajar el emulador de PS1 (¿hay internet?)".to_string();
-    let r = reqwest::Client::new().get(url).send().await.and_then(|r| r.error_for_status()).map_err(mal)?;
-    let zip = r.bytes().await.map_err(mal)?;
-    let dir = carpeta(&app)?;
-    tauri::async_runtime::spawn_blocking(move || rex_ps1::partidas::escribir(&dir.join(ARCHIVO), &nucleo_del_zip(&zip)?)).await.map_err(|e| e.to_string())?
+pub async fn ps1_bajar(app: AppHandle, consola: Option<String>) -> Result<(), String> {
+    let m = motor(&consola)?;
+    let abi = abi().ok_or_else(|| format!("Este teléfono no puede con el emulador de {}", m.nombre))?;
+    let dir = carpeta(&app, m)?;
+    let partes = if m.sistema.is_empty() { 1 } else { 2 };
+    if !dir.join(m.archivo).is_file() {
+        let zip = traer(&app, m, &format!("https://buildbot.libretro.com/nightly/android/latest/{abi}/{}.zip", m.archivo), 0, partes).await?;
+        let a = dir.join(m.archivo);
+        en_hilo(move || {
+            let mut so = nucleo_del_zip(&zip, m)?;
+            if m.consola == "psp" { rex_ps1::nucleo::preparar_psp(&mut so); }
+            rex_ps1::partidas::escribir(&a, &so)
+        }).await?;
+    }
+    if !listo(&dir, m) {
+        let zip = traer(&app, m, &format!("https://buildbot.libretro.com/assets/system/{}.zip", m.sistema), 1, partes).await?;
+        en_hilo(move || sistema_del_zip(&zip, m, &dir.join("bios"))).await?;
+    }
+    Ok(())
+}
+async fn en_hilo(f: impl FnOnce() -> Result<(), String> + Send + 'static) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+}
+async fn traer(app: &AppHandle, m: &Motor, url: &str, parte: u64, partes: u64) -> Result<Vec<u8>, String> {
+    let mal = |_| format!("No pude bajar el emulador de {} (¿hay internet?)", m.nombre);
+    let mut r = reqwest::Client::new().get(url).send().await.and_then(|r| r.error_for_status()).map_err(mal)?;
+    let total = r.content_length().unwrap_or(10 << 20).max(1);
+    let (mut b, mut antes) = (Vec::new(), 101);
+    while let Some(c) = r.chunk().await.map_err(mal)? {
+        b.extend_from_slice(&c);
+        if b.len() > 64 << 20 { return Err("La descarga es demasiado grande; no la uso".into()) }
+        let pct = (parte * 100 + (b.len() as u64 * 100 / total).min(100)) / partes;
+        if pct != antes { antes = pct; let _ = app.emit("ps1-baja", json!({ "consola": m.consola, "pct": pct })); }
+    }
+    Ok(b)
 }
 
 /// libretro no publica huellas: al menos el zip debe traer solo el núcleo, de tamaño razonable y ser un programa.
-fn nucleo_del_zip(zip: &[u8]) -> Result<Vec<u8>, String> {
-    const TOPE: u64 = 32 << 20;
+fn nucleo_del_zip(zip: &[u8], m: &Motor) -> Result<Vec<u8>, String> {
+    const TOPE: u64 = 64 << 20;
+    let no = || format!("La descarga no es el emulador de {}; no la uso", m.nombre);
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(zip)).map_err(|_| "El emulador se bajó dañado. Prueba otra vez.")?;
     if z.len() != 1 { return Err("La descarga trae archivos de más; no la uso".into()) }
     let f = z.by_index(0).map_err(|e| e.to_string())?;
-    if f.name() != ARCHIVO || f.size() > TOPE { return Err("La descarga no es el emulador de PS1; no la uso".into()) }
+    if f.name() != m.archivo || f.size() > TOPE { return Err(no()) }
     let mut b = Vec::new();
     f.take(TOPE).read_to_end(&mut b).map_err(|e| e.to_string())?;
-    if !b.starts_with(b"\x7fELF") { return Err("La descarga no es el emulador de PS1; no la uso".into()) }
+    if !b.starts_with(b"\x7fELF") { return Err(no()) }
     Ok(b)
+}
+/// Los archivos propios del emulador, todos bajo su carpeta. La seña va de última: si algo falla, se repite.
+fn sistema_del_zip(zip: &[u8], m: &Motor, a: &Path) -> Result<(), String> {
+    let mal = |e: std::io::Error| format!("No pude guardar el emulador: {e}");
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(zip)).map_err(|_| "El emulador se bajó dañado. Prueba otra vez.")?;
+    let (mut ultimo, mut queda) = (None, 128u64 << 20);
+    for i in 0..z.len() {
+        let f = z.by_index(i).map_err(|e| e.to_string())?;
+        let Some(r) = f.enclosed_name().filter(|r| r.starts_with(m.sistema)) else { return Err("La descarga trae archivos de más; no la uso".into()) };
+        if f.is_dir() { continue }
+        let mut b = Vec::new();
+        f.take(queda).read_to_end(&mut b).map_err(mal)?;
+        queda -= b.len() as u64;
+        if Path::new("bios").join(&r) == Path::new(m.seña) { ultimo = Some(b); continue }
+        let r = a.join(r);
+        if let Some(d) = r.parent() { std::fs::create_dir_all(d).map_err(mal)? }
+        std::fs::write(r, b).map_err(mal)?;
+    }
+    let seña = a.parent().unwrap_or(a).join(m.seña);
+    rex_ps1::partidas::escribir(&seña, &ultimo.ok_or("La descarga vino incompleta. Prueba otra vez.")?)
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
 pub struct Archivo { nombre: String, uri: String }
 
+/// Un juego elegido con el selector de Android, o uno que REX descomprimió en su propia carpeta.
+fn uri_buena(u: &str) -> bool {
+    u.starts_with("content://") || (u.starts_with("file:///") && u.contains("/Android/data/com.cazu.rex.movil/files/") && !u.contains(".."))
+}
+
 /// Abre un juego. `archivos` son el principal y sus vecinos (.cue + .bin).
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub fn ps1_jugar(app: AppHandle, archivos: Vec<Archivo>, principal: String, titulo: String, id: String, calidad: String,
-    ajustes: Option<std::collections::HashMap<String, String>>, serie: Option<String>) -> Result<(), String> {
-    let dir = carpeta(&app)?;
-    let nucleo = dir.join(ARCHIVO);
-    if !nucleo.is_file() { return Err("Falta bajar el emulador de PS1".into()) }
+    ajustes: Option<std::collections::HashMap<String, String>>, serie: Option<String>, consola: Option<String>) -> Result<(), String> {
+    let m = motor(&consola)?;
+    let dir = carpeta(&app, m)?;
+    let nucleo = dir.join(m.archivo);
+    if !listo(&dir, m) { return Err(format!("Falta bajar el emulador de {}", m.nombre)) }
     if !archivos.iter().any(|a| a.nombre == principal) { return Err("No encuentro el archivo del juego".into()) }
-    if archivos.iter().any(|a| !a.uri.starts_with("content://")) { return Err("REX no puede abrir ese archivo".into()) }
+    if archivos.iter().any(|a| !uri_buena(&a.uri)) { return Err("REX no puede abrir ese archivo".into()) }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let mut p = pedido(&nucleo, &dir, archivos, principal, titulo, id, calidad, ajustes.unwrap_or_default());
+    p["consola"] = json!(m.consola);
     p["serie"] = json!(serie.unwrap_or_default());
     abrir_pantalla(&p.to_string())
 }
@@ -179,6 +249,8 @@ mod nativo {
 
     #[no_mangle]
     pub extern "system" fn Java_com_cazu_rex_movil_Ps1Nativo_superficie(env: JNIEnv, _: JClass, s: JObject) {
+        // PSP dibuja con la gráfica: su ventana la lleva rex_ps1::grafica, que la suelta al cambiarla.
+        rex_ps1::grafica::poner_ventana(if s.is_null() { 0 } else { unsafe { ANativeWindow_fromSurface(env.get_raw(), s.as_raw()) as usize } });
         let mut g = VENTANA.lock().unwrap_or_else(|e| e.into_inner());
         unsafe {
             if let Some(v) = g.take() { ANativeWindow_release(v.v) }
@@ -236,8 +308,8 @@ mod nativo {
             "discos" => { let (a, b) = p.discos(); Ok(json!({ "puesto": a, "cuantos": b })) }
             "disco" => if p.cambiar_disco(n("n")) { bien } else { Err("No pude cambiar el disco".into()) },
             "palancas" => { p.palancas(v["si"].as_bool().unwrap_or(false)); bien }
-            "aviso" => Ok(json!({ "aviso": p.aviso() })),
-            "opciones" => Ok(json!(rex_ps1::opciones::OPCIONES)),
+            "aviso" => Ok(json!({ "aviso": p.aviso(), "cerro": p.se_cerro() })),
+            "opciones" => Ok(json!(rex_ps1::opciones::de(p.consola))),
             "ajustes" => { p.cambiar_ajustes(v["calidad"].as_str().unwrap_or("").into(), serde_json::from_value(v["ajustes"].clone()).unwrap_or_default()); bien }
             // Antes de tocar nada se guarda el momento (lugar 4).
             "antes" => { p.guardar_rapida(4)?; bien }
@@ -252,8 +324,8 @@ mod nativo {
             "trucos" => Ok(json!(p.trucos())),
             "trucos_poner" => { p.poner_trucos(serde_json::from_value(v.clone()).map_err(|e| e.to_string())?)?; bien }
             _ => {
-                let mut ram = vivo::Ram(p.ram()?);
-                vivo::orden(&mut ram, &mut p.buscador, &mut vec![], vivo::Consola::Ps1, que, v).unwrap_or_else(|| Err("Orden desconocida".into()))
+                let mut ram = p.ram()?;
+                vivo::orden(&mut ram, &mut p.buscador, &mut vec![], p.consola, que, v).unwrap_or_else(|| Err("Orden desconocida".into()))
             }
         }
     }
@@ -268,9 +340,29 @@ mod pruebas {
             for (n, d) in n { w.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap(); std::io::Write::write_all(&mut w, d).unwrap(); }
             w.finish().unwrap().into_inner()
         };
-        assert!(super::nucleo_del_zip(&zip(&[(super::ARCHIVO, b"\x7fELFx")])).is_ok());
-        assert!(super::nucleo_del_zip(&zip(&[(super::ARCHIVO, b"MZ")])).is_err());
-        assert!(super::nucleo_del_zip(&zip(&[(super::ARCHIVO, b"\x7fELF"), ("x", b"")])).is_err());
-        assert!(super::nucleo_del_zip(b"nada").is_err());
+        assert!(super::nucleo_del_zip(&zip(&[(super::MOTORES[0].archivo, b"\x7fELFx")]), &super::MOTORES[0]).is_ok());
+        assert!(super::nucleo_del_zip(&zip(&[(super::MOTORES[0].archivo, b"MZ")]), &super::MOTORES[0]).is_err());
+        assert!(super::nucleo_del_zip(&zip(&[(super::MOTORES[0].archivo, b"\x7fELF"), ("x", b"")]), &super::MOTORES[0]).is_err());
+        assert!(super::nucleo_del_zip(b"nada", &super::MOTORES[0]).is_err());
+    }
+    #[test]
+    fn sistema_y_rutas() {
+        let zip = |n: &[&str]| {
+            let mut w = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
+            for n in n { w.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap(); std::io::Write::write_all(&mut w, b"x").unwrap(); }
+            w.finish().unwrap().into_inner()
+        };
+        let d = std::env::temp_dir().join(format!("rex_sis_{}", std::process::id()));
+        let m = &super::MOTORES[1];
+        assert!(super::sistema_del_zip(&zip(&["PPSSPP/a/b.txt"]), m, &d.join("bios")).is_err());
+        assert!(super::sistema_del_zip(&zip(&["PPSSPP/compat.ini", "../x"]), m, &d.join("bios")).is_err());
+        assert!(!d.join(m.seña).exists());
+        super::sistema_del_zip(&zip(&["PPSSPP/compat.ini", "PPSSPP/a/b.txt"]), m, &d.join("bios")).unwrap();
+        assert!(d.join(m.seña).is_file() && d.join("bios/PPSSPP/a/b.txt").is_file());
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(super::uri_buena("content://x"));
+        assert!(super::uri_buena("file:///storage/emulated/0/Android/data/com.cazu.rex.movil/files/juegos/a.iso"));
+        assert!(!super::uri_buena("file:///data/data/com.cazu.rex.movil/x"));
+        assert!(!super::uri_buena("file:///x/Android/data/com.cazu.rex.movil/files/../../y"));
     }
 }

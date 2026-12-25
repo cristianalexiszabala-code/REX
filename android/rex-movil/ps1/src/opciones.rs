@@ -1,5 +1,6 @@
 //! Ajustes de PS1: una sola tabla con lo que hace cada uno, para que la página los muestre todos.
 //! Las claves y valores son los de PCSX-ReARMed (frontend/libretro_core_options.h). Firmado: CAZU
+use crate::vivo::Consola;
 use serde::Serialize;
 use std::collections::HashMap;
 
@@ -50,12 +51,43 @@ pub const OPCIONES: &[Opcion] = &[
         valores: &[v("auto", "Automática"), v("NTSC", "América y Japón"), v("PAL", "Europa")], ahorro: "auto", equilibrado: "auto", bonito: "auto" },
 ];
 
+const NO_SI: &[Valor] = &[v("disabled", "No"), v("enabled", "Sí")];
+/// PSP: las claves y valores de PPSSPP (libretro/libretro_core_options.h).
+pub const PSP: &[Opcion] = &[
+    Opcion { id: "internal_resolution", nombre: "Resolución", explica: "Con cuánto detalle se dibuja el juego. Menos detalle = va más rápido.", ayuda: "mucho",
+        valores: &[v("480x272", "Original"), v("960x544", "Doble"), v("1440x816", "Triple"), v("1920x1088", "×4")], ahorro: "480x272", equilibrado: "960x544", bonito: "1440x816" },
+    Opcion { id: "auto_frameskip", nombre: "Saltar cuadros solo si hace falta", explica: "Si el celular no alcanza, dibuja menos imágenes para que el juego no se ponga lento.", ayuda: "mucho",
+        valores: NO_SI, ahorro: "enabled", equilibrado: "enabled", bonito: "disabled" },
+    Opcion { id: "frameskip", nombre: "Cuántos cuadros puede saltar", explica: "Más alto = más liviano, pero se ve menos suave.", ayuda: "mucho",
+        valores: &[v("disabled", "Ninguno"), v("1", "1"), v("2", "2"), v("3", "3")], ahorro: "2", equilibrado: "1", bonito: "disabled" },
+    Opcion { id: "skip_buffer_effects", nombre: "Quitar efectos pesados", explica: "Acelera mucho, pero en algunos juegos la pantalla sale negra o rara. Si te pasa, ponlo en «No».", ayuda: "mucho",
+        valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "skip_gpu_readbacks", nombre: "No esperar a la gráfica", explica: "Quita esperas entre la gráfica y el procesador. En pocos juegos faltan sombras o brillos.", ayuda: "algo",
+        valores: NO_SI, ahorro: "enabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "lower_resolution_for_effects", nombre: "Efectos más livianos", explica: "Dibuja los brillos y el humo con menos detalle.", ayuda: "algo",
+        valores: &[v("disabled", "Apagado"), v("Safe", "Un poco"), v("Balanced", "Medio"), v("Aggressive", "Mucho")], ahorro: "Balanced", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "frame_duplication", nombre: "Repetir cuadros", explica: "Ayuda a que los juegos de 30 cuadros se vean parejos, pero cansa más al celular.", ayuda: "poco",
+        valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "locked_cpu_speed", nombre: "Velocidad de la PSP", explica: "Más alta quita la lentitud que ya tenía el juego en la consola, si tu celular puede. Automática casi siempre es lo mejor.", ayuda: "algo",
+        valores: &[v("disabled", "Automática"), v("222MHz", "222 MHz"), v("333MHz", "333 MHz"), v("444MHz", "444 MHz")], ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "texture_anisotropic_filtering", nombre: "Texturas nítidas a lo lejos", explica: "El césped y las calles se ven mejor a la distancia.", ayuda: "poco",
+        valores: &[v("disabled", "Apagado"), v("4x", "×4"), v("16x", "×16")], ahorro: "disabled", equilibrado: "4x", bonito: "16x" },
+    Opcion { id: "texture_scaling_level", nombre: "Agrandar texturas", explica: "Redibuja las texturas más grandes. Gasta bastante.", ayuda: "mucho",
+        valores: &[v("disabled", "Apagado"), v("2x", "×2"), v("3x", "×3")], ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "inflight_frames", nombre: "Preparar cuadros por adelantado", explica: "Más cuadros listos = más velocidad, pero los botones responden un poquito más tarde.", ayuda: "algo",
+        valores: &[v("No buffer", "Ninguno"), v("Up to 1", "1"), v("Up to 2", "2")], ahorro: "Up to 2", equilibrado: "Up to 1", bonito: "Up to 1" },
+    Opcion { id: "language", nombre: "Idioma de la PSP", explica: "Muchos juegos se ponen solos en este idioma, si lo traen.", ayuda: "vista",
+        valores: &[v("Spanish", "Español"), v("English", "Inglés"), v("Portuguese", "Portugués"), v("Japanese", "Japonés")], ahorro: "Spanish", equilibrado: "Spanish", bonito: "Spanish" },
+];
+pub fn de(c: Consola) -> &'static [Opcion] { match c { Consola::Psp => PSP, _ => OPCIONES } }
+
 /// Lo que se le contesta al núcleo. Un ajuste que no esté en la tabla se ignora.
-pub fn para_nucleo(calidad: &str, ajustes: &HashMap<String, String>) -> HashMap<String, String> {
-    OPCIONES.iter().map(|o| {
+pub fn para_nucleo(c: Consola, calidad: &str, ajustes: &HashMap<String, String>) -> HashMap<String, String> {
+    let pre = match c { Consola::Psp => "ppsspp", Consola::Ps2 => "pcsx2", _ => "pcsx_rearmed" };
+    de(c).iter().map(|o| {
         let base = match calidad { "ahorro" => o.ahorro, "bonito" => o.bonito, _ => o.equilibrado };
         let valor = ajustes.get(o.id).and_then(|x| o.valores.iter().find(|y| y.v == x)).map_or(base, |y| y.v);
-        (format!("pcsx_rearmed_{}", o.id), valor.to_string())
+        (format!("{pre}_{}", o.id), valor.to_string())
     }).collect()
 }
 
@@ -64,12 +96,12 @@ mod pruebas {
     use super::*;
     #[test]
     fn tabla_coherente_y_el_jugador_manda() {
-        for o in OPCIONES {
+        for o in OPCIONES.iter().chain(PSP) {
             for x in [o.ahorro, o.equilibrado, o.bonito] { assert!(o.valores.iter().any(|y| y.v == x), "{} {x}", o.id) }
             assert!(["mucho", "algo", "poco", "vista"].contains(&o.ayuda));
         }
         let a = HashMap::from([("frameskip_type".to_string(), "disabled".to_string()), ("psxclock".into(), "rm -rf".into())]);
-        let r = para_nucleo("ahorro", &a);
+        let r = para_nucleo(Consola::Ps1, "ahorro", &a);
         assert_eq!((r["pcsx_rearmed_frameskip_type"].as_str(), r["pcsx_rearmed_psxclock"].as_str()), ("disabled", "auto"));
     }
 }

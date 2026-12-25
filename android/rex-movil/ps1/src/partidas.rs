@@ -66,6 +66,39 @@ impl Tarjeta {
     }
 }
 
+/// Las partidas de PSP son carpetas (PSP/SAVEDATA/<juego>). Cuando el juego guarda, queda una copia de esa carpeta.
+pub struct Carpetas { de: PathBuf, copias: PathBuf, hasta: SystemTime }
+impl Carpetas {
+    pub fn nueva(de: PathBuf, copias: PathBuf) -> Self { let mut c = Carpetas { de, copias, hasta: UNIX_EPOCH }; c.hasta = c.cambiadas().0; c }
+    /// Lo último que se escribió y las carpetas que cambiaron desde la vez pasada.
+    fn cambiadas(&self) -> (SystemTime, Vec<PathBuf>) {
+        let (mut fin, mut v) = (self.hasta, vec![]);
+        for d in std::fs::read_dir(&self.de).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()) {
+            let m = std::fs::read_dir(&d).into_iter().flatten().flatten().filter_map(|e| e.metadata().ok()?.modified().ok()).max();
+            if let Some(m) = m.filter(|m| *m > self.hasta) { fin = fin.max(m); v.push(d) }
+        }
+        (fin, v)
+    }
+    pub fn revisar(&mut self) -> Result<bool, String> {
+        let (fin, v) = self.cambiadas();
+        // A medio escribir se espera a la vuelta siguiente.
+        if v.is_empty() || fin.elapsed().is_ok_and(|e| e.as_millis() < 1500) { return Ok(false) }
+        for d in v {
+            let dir = self.copias.join(d.file_name().unwrap_or_default());
+            let a = dir.join(format!("{:020}", fin.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos())));
+            std::fs::create_dir_all(&a).map_err(|e| format!("No pude hacer la copia: {e}"))?;
+            for f in std::fs::read_dir(&d).into_iter().flatten().flatten().filter(|f| f.path().is_file()) {
+                std::fs::copy(f.path(), a.join(f.file_name())).map_err(|e| format!("No pude hacer la copia: {e}"))?;
+            }
+            let mut l: Vec<_> = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()).collect();
+            l.sort();
+            for viejo in l.iter().rev().skip(COPIAS) { let _ = std::fs::remove_dir_all(viejo); }
+        }
+        self.hasta = fin;
+        Ok(true)
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -91,5 +124,22 @@ mod pruebas {
         assert_eq!(mem[9000], 11);
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(limpio("../.."), "_");
+    }
+    #[test]
+    fn copia_las_carpetas_de_psp() {
+        let d = std::env::temp_dir().join(format!("rex_psp_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (de, co) = (d.join("SAVEDATA"), d.join("copias"));
+        let mut c = Carpetas::nueva(de.clone(), co.clone());
+        assert!(!c.revisar().unwrap());
+        std::fs::create_dir_all(de.join("ULUS1")).unwrap();
+        std::fs::write(de.join("ULUS1/DATA.BIN"), b"uno").unwrap();
+        assert!(!c.revisar().unwrap(), "recién escrito: espera");
+        std::thread::sleep(std::time::Duration::from_millis(1600));
+        assert!(c.revisar().unwrap());
+        assert!(!c.revisar().unwrap());
+        let v = std::fs::read_dir(co.join("ULUS1")).unwrap().next().unwrap().unwrap().path();
+        assert_eq!(std::fs::read(v.join("DATA.BIN")).unwrap(), b"uno");
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

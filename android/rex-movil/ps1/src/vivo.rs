@@ -34,6 +34,25 @@ impl Puerta for Ram<'_> {
         Ok(())
     }
 }
+/// Memoria de un núcleo que corre dentro de REX, con las direcciones de su consola.
+pub struct RamDe<'a> { ram: &'a mut [u8], base: u32, desde: u32 }
+impl<'a> RamDe<'a> {
+    pub fn nueva(c: Consola, ram: &'a mut [u8]) -> Self {
+        // PSP: los primeros 8 MB son del sistema de la consola, ahí no hay nada del juego. PS2: el primer MB.
+        let (base, desde) = match c { Consola::Psp => (0x0800_0000, 0x0880_4000), Consola::Ps2 => (0, 0x0010_0000), _ => (0, 0) };
+        RamDe { ram, base, desde }
+    }
+    fn sitio(&mut self, d: u32, n: usize) -> R<&mut [u8]> {
+        // PSP y PS2 ven la misma memoria en varias direcciones (con y sin caché).
+        let i = (if self.base == 0 { d } else { d & 0x3FFF_FFFF }).checked_sub(self.base).ok_or(AFUERA)? as usize;
+        self.ram.get_mut(i..i + n).ok_or_else(|| AFUERA.into())
+    }
+}
+impl Puerta for RamDe<'_> {
+    fn zonas(&mut self) -> R<Vec<(u32, u32)>> { Ok(vec![(self.desde, (self.base + self.ram.len() as u32).saturating_sub(self.desde))]) }
+    fn leer(&mut self, d: u32, n: u32) -> R<Vec<u8>> { Ok(self.sitio(d, n as usize)?.to_vec()) }
+    fn escribir(&mut self, cosas: &[(u32, Vec<u8>)]) -> R<()> { for (d, b) in cosas { self.sitio(*d, b.len())?.copy_from_slice(b) } Ok(()) }
+}
 const AFUERA: &str = "Ese sitio está fuera de la memoria";
 
 /// Tipos de número: 1, 2 y 4 bytes, y 5 = con decimales (4 bytes). 0 = que REX pruebe todos.
@@ -306,6 +325,14 @@ pub fn entender(c: Consola, texto: &str) -> R<Codigo> {
     match leer_codigo(c, texto) {
         Err(_) if matches!(c, Consola::Psp | Consola::Ps2) => programa::renglones(c, texto).map(Codigo::Programa),
         r => r.map(Codigo::Fijo),
+    }
+}
+
+/// Aplica un código una vez.
+pub fn aplicar(c: Consola, p: &mut dyn Puerta, x: &Codigo) -> R<()> {
+    match x {
+        Codigo::Fijo(l) => p.escribir(&l.iter().map(|(d, t, v)| (*d, bytes(*v, *t, p.grande()))).collect::<Vec<_>>()),
+        Codigo::Programa(l) => programa::aplicar(c, p, l),
     }
 }
 

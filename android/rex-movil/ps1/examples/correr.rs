@@ -6,7 +6,7 @@ fn main() {
     let juego = std::path::Path::new(&a[2]);
     let lista = std::fs::read_dir(juego.parent().unwrap()).unwrap().flatten().filter(|e| e.path().is_file())
         .map(|e| (e.file_name().to_string_lossy().into_owned(), std::fs::File::open(e.path()).unwrap())).collect();
-    let p = Pedido { nucleo: a[1].clone().into(), datos: std::env::temp_dir().join("rex_ps1_datos"), id: "prueba".into(),
+    let p = Pedido { nucleo: a[1].clone().into(), datos: std::env::temp_dir().join("rex_ps1_datos"), id: "prueba".into(), consola: std::env::var("CONSOLA").unwrap_or_default(),
         principal: juego.file_name().unwrap().to_string_lossy().into(), calidad: a.get(5).cloned().unwrap_or_default(), ajustes: Default::default() };
     let ultimo = Arc::new(Mutex::new((vec![], 0usize, 0usize, 0u32)));
     let u = ultimo.clone();
@@ -28,12 +28,16 @@ fn main() {
     for i in 0..n { s += j.cuadro(0, [0; 4], if i % 2 == 0 { 10 } else { 90 }).len() / 2 }
     println!("{n} cuadros en {:?}, {s} muestras de sonido, dibujados {}", t.elapsed(), ultimo.lock().unwrap().3);
     if let Some(x) = j.aviso() { println!("aviso: {x}") }
-    let ram = j.ram().unwrap();
-    let antes = ram[0x1F_0000];
-    j.guardar_rapida(1).unwrap();
-    ram[0x1F_0000] = antes.wrapping_add(1);
-    j.cargar_rapida(1).unwrap();
-    println!("rápida {}", if ram[0x1F_0000] == antes { "bien" } else { "MAL" });
+    println!("con la gráfica {} · se cerró {}", j.pintados(), j.se_cerro());
+    use rex_ps1::vivo::Puerta;
+    let z = j.ram().unwrap().zonas().unwrap()[0];
+    let d = z.0 + z.1 / 2;
+    let antes = j.ram().unwrap().leer(d, 1).unwrap()[0];
+    if let Err(e) = j.guardar_rapida(1) { println!("rápida: {e}") }
+    j.ram().unwrap().escribir(&[(d, vec![antes.wrapping_add(1)])]).unwrap();
+    let _ = j.cargar_rapida(1);
+    println!("memoria {:x}+{:x} · rápida {}", z.0, z.1, if j.ram().unwrap().leer(d, 1).unwrap()[0] == antes { "bien" } else { "MAL" });
+    if let Some((w, h, b)) = j.foto() { std::fs::write(&a[4], [format!("P6 {w} {h} 255\n").as_bytes(), &b].concat()).unwrap(); return }
     let u = ultimo.lock().unwrap();
     std::fs::write(&a[4], [format!("P6 {} {} 255\n", u.1, u.2).as_bytes(), &u.0].concat()).unwrap();
 }

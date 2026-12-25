@@ -1,6 +1,7 @@
 //! El núcleo libretro y la partida abierta. Todo se llama desde un solo hilo (el del juego); los estáticos
 //! existen porque las devoluciones de libretro no llevan ningún dato propio. Firmado: CAZU
-use crate::{archivos, memoria, opciones, partidas};
+use crate::vivo::{self, Consola};
+use crate::{archivos, grafica, memoria, opciones, partidas};
 use libloading::Library;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -27,9 +28,16 @@ struct Estado {
     av: Option<Av>,
     ocupacion: Option<unsafe extern "C" fn(bool, c_uint, bool)>,
     discos: Option<Discos>,
+    pide_grafica: Option<grafica::Pedido>,
+    /// Tamaño del último cuadro dibujado con la gráfica, y cuántos van.
+    pintado: (u32, u32, u64),
+    se_cerro: bool,
 }
 static ESTADO: Mutex<Option<Estado>> = Mutex::new(None);
 static PINTOR: Mutex<Option<Pintor>> = Mutex::new(None);
+/// Solo en los núcleos que dibujan con la gráfica (PSP y PS2): lo que pidieron, y ya montado.
+static GRAFICA: Mutex<Option<grafica::Grafica>> = Mutex::new(None);
+fn con_grafica<R>(f: impl FnOnce(&mut grafica::Grafica) -> R) -> Option<R> { GRAFICA.lock().unwrap_or_else(|e| e.into_inner()).as_mut().map(f) }
 
 fn con<R>(f: impl FnOnce(&mut Estado) -> R) -> Option<R> {
     ESTADO.lock().unwrap_or_else(|e| e.into_inner()).as_mut().map(f)
@@ -72,6 +80,14 @@ unsafe extern "C" fn entorno(cmd: c_uint, d: *mut c_void) -> bool {
             6 => con(|e| e.aviso = texto(*(d as *const *const c_char))).is_some(), // SET_MESSAGE
             9 => con(|e| *(d as *mut *const c_char) = e.sistema.as_ptr()).is_some(),
             31 => con(|e| *(d as *mut *const c_char) = e.guardados.as_ptr()).is_some(),
+            7 => con(|e| e.se_cerro = true).is_some(), // SHUTDOWN
+            14 => { // SET_HW_RENDER
+                let p = &mut *(d as *mut grafica::Pedido);
+                if !grafica::sirve(p.tipo) { return false }
+                grafica::completar(p);
+                con(|e| e.pide_grafica = Some(*p)).is_some()
+            }
+            56 => { *(d as *mut c_uint) = grafica::PREFERIDO; true } // GET_PREFERRED_HW_RENDER
             10 => { let f = *(d as *const c_uint); f <= 2 && con(|e| e.formato = f).is_some() } // SET_PIXEL_FORMAT
             13 => con(|e| e.discos = Some(*(d as *const Discos))).is_some(),
             15 => con(|e| { // GET_VARIABLE
@@ -80,7 +96,11 @@ unsafe extern "C" fn entorno(cmd: c_uint, d: *mut c_void) -> bool {
                 match e.opciones.get(&k) { Some(x) => { v.valor = x.as_ptr(); true } None => false }
             }).unwrap_or(false),
             17 => con(|e| *(d as *mut bool) = std::mem::take(&mut e.opciones_nuevas)).is_some(),
-            32 => con(|e| e.av = Some(*(d as *const Av))).is_some(), // SET_SYSTEM_AV_INFO
+            32 => { // SET_SYSTEM_AV_INFO
+                let a = *(d as *const Av);
+                con_grafica(|g| g.medir(a.geo.ancho_max, a.geo.alto_max));
+                con(|e| e.av = Some(a)).is_some()
+            }
             37 => con(|e| if let Some(a) = &mut e.av { a.geo = *(d as *const Geometria) }).is_some(),
             62 => con(|e| e.ocupacion = *(d as *const Option<unsafe extern "C" fn(bool, c_uint, bool)>)).is_some(),
             63 => true, // SET_MINIMUM_AUDIO_LATENCY: el sonido ya va holgado
@@ -100,6 +120,11 @@ fn texto(p: *const c_char) -> Option<String> {
 }
 unsafe extern "C" fn video(d: *const c_void, w: c_uint, h: c_uint, salto: usize) {
     if d.is_null() || w == 0 || h == 0 { return } // cuadro saltado o repetido
+    if d as isize == -1 { // RETRO_HW_FRAME_BUFFER_VALID: está en la imagen de la gráfica
+        con_grafica(|g| g.mostrar(w, h));
+        con(|e| e.pintado = (w, h, e.pintado.2 + 1));
+        return;
+    }
     let formato = con(|e| e.formato).unwrap_or(2);
     let (ancho, alto) = (w as usize, h as usize);
     let largo = salto * (alto - 1) + ancho * if formato == 1 { 4 } else { 2 };
@@ -122,6 +147,26 @@ unsafe extern "C" fn mando(puerto: c_uint, disp: c_uint, indice: c_uint, id: c_u
     }).unwrap_or(0)
 }
 
+/// PPSSPP lee sus ajustes propios de «/ppsspp.ini», donde Android no deja escribir. Al bajarlo se cambia ese
+/// nombre por otro del mismo largo que apunta a un archivo de REX ya abierto (el descriptor 999).
+const INI: &[u8; 12] = b"\0ppsspp.ini\0";
+const INI_REX: &[u8; 12] = b"\0dev/fd/999\0";
+pub fn preparar_psp(so: &mut [u8]) -> bool {
+    let l: Vec<usize> = (0..so.len().saturating_sub(12)).filter(|i| so[*i] == 0 && so[*i..].starts_with(INI)).collect();
+    if l.len() != 1 { return false }
+    so[l[0]..l[0] + 12].copy_from_slice(INI_REX);
+    true
+}
+/// Las partidas sin cifrar: así REX puede enseñarlas y cambiarlas, y siguen sirviendo en PPSSPP.
+fn ajustes_psp(datos: &Path) {
+    let f = datos.join("ppsspp.ini");
+    if std::fs::write(&f, "[SystemParam]\nEncryptSave = False\n").is_err() { return }
+    if let Ok(f) = File::open(&f) {
+        use std::os::fd::AsRawFd;
+        unsafe { if libc::fcntl(999, libc::F_GETFD) < 0 { libc::dup2(f.as_raw_fd(), 999); } }
+    }
+}
+
 /// Lo que manda la página para abrir un juego.
 #[derive(Deserialize)]
 pub struct Pedido {
@@ -129,6 +174,9 @@ pub struct Pedido {
     /// Carpeta de datos de PS1 en la app (bios/, partidas/, rapidas/, trucos/).
     pub datos: PathBuf,
     pub id: String,
+    /// «ps1» (de fábrica), «psp» o «ps2».
+    #[serde(default)]
+    pub consola: String,
     /// Nombre del archivo que se abre (.cue, .chd, .pbp, .m3u…).
     pub principal: String,
     #[serde(default)]
@@ -143,9 +191,13 @@ pub struct Partida {
     correr: Nada,
     p: Pedido,
     tarjeta: partidas::Tarjeta,
+    carpetas: Option<partidas::Carpetas>,
     pub buscador: crate::vivo::Buscador,
     trucos: Vec<memoria::Truco>,
     activos: Vec<Vec<(u32, u16)>>,
+    /// En PSP y PS2 los códigos son de otro tipo (CWCheat y PNACH).
+    activos_otros: Vec<vivo::Codigo>,
+    pub consola: Consola,
     _ruta: CString,
 }
 
@@ -158,14 +210,16 @@ impl Partida {
         let dir = |s: &str| { let d = p.datos.join(s); let _ = std::fs::create_dir_all(&d); d };
         let cs = |p: &Path| CString::new(p.to_string_lossy().as_bytes()).unwrap_or_default();
         archivos::poner(lista);
-        let ops = opciones::para_nucleo(&p.calidad, &p.ajustes);
+        let consola = Consola::de(if p.consola.is_empty() { "ps1" } else { &p.consola })?;
+        let ops = opciones::para_nucleo(consola, &p.calidad, &p.ajustes);
+        if consola == Consola::Psp { ajustes_psp(&p.datos) }
         *ESTADO.lock().unwrap_or_else(|e| e.into_inner()) = Some(Estado {
             formato: 0, sistema: cs(&dir("bios")), guardados: cs(&dir("nucleo")),
             opciones: ops.into_iter().filter_map(|(k, v)| Some((k, CString::new(v).ok()?))).collect(),
             ..Default::default()
         });
         let ruta = CString::new(format!("{}{}", archivos::RAIZ, p.principal)).map_err(|e| e.to_string())?;
-        let lib = unsafe { Library::new(&p.nucleo) }.map_err(|e| format!("No pude abrir el núcleo de PS1: {e}"))?;
+        let lib = unsafe { Library::new(&p.nucleo) }.map_err(|e| format!("No pude abrir el emulador: {e}"))?;
         let correr = unsafe {
             f!(lib, "retro_set_environment", unsafe extern "C" fn(unsafe extern "C" fn(c_uint, *mut c_void) -> bool))(entorno);
             f!(lib, "retro_set_video_refresh", unsafe extern "C" fn(unsafe extern "C" fn(*const c_void, c_uint, c_uint, usize)))(video);
@@ -189,8 +243,17 @@ impl Partida {
             f!(lib, "retro_get_system_av_info", unsafe extern "C" fn(*mut Av))(&mut av);
             con(|e| e.av = Some(av));
         }
+        if let Some(q) = con(|e| e.pide_grafica).flatten() {
+            let g = con(|e| e.av).flatten().unwrap_or_default().geo;
+            let montada = grafica::Grafica::nueva(&q, g.ancho_max.max(g.ancho), g.alto_max.max(g.alto));
+            match montada {
+                Ok(g) => { *GRAFICA.lock().unwrap_or_else(|e| e.into_inner()) = Some(g); if let Some(f) = q.listo { unsafe { f() } } }
+                Err(e) => { unsafe { f!(lib, "retro_unload_game", Nada)(); f!(lib, "retro_deinit", Nada)() } return Err(e) }
+            }
+        }
         let tarjeta = partidas::Tarjeta::nueva(&dir("partidas"), &p.id);
-        let mut yo = Partida { lib, correr, p, tarjeta, buscador: Default::default(), trucos: vec![], activos: vec![], _ruta: ruta };
+        let carpetas = (consola == Consola::Psp).then(|| partidas::Carpetas::nueva(p.datos.join("nucleo/PSP/SAVEDATA"), p.datos.join("partidas/copias")));
+        let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), trucos: vec![], activos: vec![], activos_otros: vec![], consola, _ruta: ruta };
         if let Some(m) = yo.zona(0) { yo.tarjeta.cargar(m) }
         yo.trucos = std::fs::read(yo.ruta_trucos()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         yo.activar();
@@ -205,7 +268,19 @@ impl Partida {
             (!d.is_null() && n > 0).then(|| std::slice::from_raw_parts_mut(d, n))
         }
     }
-    pub fn ram(&self) -> Result<&'static mut [u8], String> { self.zona(2).ok_or_else(|| "El juego todavía no arranca".into()) }
+    pub fn ram(&self) -> Result<vivo::RamDe<'static>, String> {
+        let r = self.zona(2).ok_or("El juego todavía no arranca")?;
+        Ok(vivo::RamDe::nueva(self.consola, r))
+    }
+    /// La imagen en RGB: (ancho, alto, puntos). Solo si el núcleo dibuja con la gráfica.
+    pub fn foto(&self) -> Option<(u32, u32, Vec<u8>)> {
+        let (w, h, n) = con(|e| e.pintado)?;
+        if n == 0 { return None }
+        con_grafica(|g| g.foto(w, h))?.ok().map(|b| (w, h, b))
+    }
+    pub fn pintados(&self) -> u64 { con(|e| e.pintado.2).unwrap_or(0) }
+    /// El emulador se cerró solo: juego dañado o que no puede abrir.
+    pub fn se_cerro(&self) -> bool { con(|e| e.se_cerro).unwrap_or(false) }
 
     /// (cuadros por segundo, muestras por segundo, ancho/alto en pantalla)
     pub fn av(&self) -> (f64, f64, f32) {
@@ -218,7 +293,14 @@ impl Partida {
     pub fn cuadro(&self, botones: u16, palancas: [i16; 4], lleno: u32) -> Vec<i16> {
         let avisar = con(|e| { e.botones = botones; e.palancas = palancas; e.ocupacion }).flatten();
         if let Some(a) = avisar { unsafe { a(true, lleno.min(100), lleno < 25) } }
+        con_grafica(|g| g.revisar_ventana());
         unsafe { (self.correr)() }
+        if !self.activos_otros.is_empty() {
+            if let Ok(mut r) = self.ram() {
+                // Un sitio que ya no existe (cambió el nivel) solo detiene su código.
+                for c in &self.activos_otros { let _ = vivo::aplicar(self.consola, &mut r, c); }
+            }
+        }
         if !self.activos.is_empty() {
             if let Some(r) = self.zona(2) { for c in &self.activos { memoria::aplicar(r, c) } }
         }
@@ -227,7 +309,7 @@ impl Partida {
     pub fn aviso(&self) -> Option<String> { con(|e| e.aviso.take()).flatten() }
 
     pub fn cambiar_ajustes(&mut self, calidad: String, ajustes: HashMap<String, String>) {
-        let ops = opciones::para_nucleo(&calidad, &ajustes);
+        let ops = opciones::para_nucleo(self.consola, &calidad, &ajustes);
         (self.p.calidad, self.p.ajustes) = (calidad, ajustes);
         // Se actualiza valor por valor: el núcleo puede conservar el puntero de los que no cambian.
         con(|e| for (k, v) in ops {
@@ -250,7 +332,7 @@ impl Partida {
         con(|e| e.discos).flatten().is_some_and(|d| unsafe { (d.expulsar)(true) && { let ok = (d.poner)(n); (d.expulsar)(false) && ok } })
     }
 
-    pub fn guardar_tarjeta(&mut self) -> Result<bool, String> { match self.zona(0) { Some(m) => self.tarjeta.guardar(m), None => Ok(false) } }
+    pub fn guardar_tarjeta(&mut self) -> Result<bool, String> { if let Some(c) = &mut self.carpetas { return c.revisar() } match self.zona(0) { Some(m) => self.tarjeta.guardar(m), None => Ok(false) } }
 
     pub fn tarjeta(&self) -> Option<Vec<u8>> { self.zona(0).map(|m| m.to_vec()) }
     /// Cambia la tarjeta por otra (de otro emulador o de una copia) y reinicia el juego para que la lea.
@@ -270,6 +352,8 @@ impl Partida {
     pub fn hay_rapida(&self, n: u32) -> bool { self.ruta_rapida(n).is_file() }
     pub fn guardar_rapida(&self, n: u32) -> Result<(), String> {
         let b = unsafe {
+            // Antes de que el juego arranque, el tamaño que dicen no es de verdad.
+            if self.zona(2).is_none() { return Err("El juego todavía está cargando. Prueba en un momento.".into()) }
             let tam = f!(self.lib, "retro_serialize_size", unsafe extern "C" fn() -> usize)();
             let mut b = vec![0u8; tam];
             if tam == 0 || !f!(self.lib, "retro_serialize", unsafe extern "C" fn(*mut c_void, usize) -> bool)(b.as_mut_ptr() as _, tam) {
@@ -295,22 +379,31 @@ impl Partida {
     pub fn trucos(&self) -> &[memoria::Truco] { &self.trucos }
     /// Se revisa todo antes de cambiar nada.
     pub fn poner_trucos(&mut self, t: Vec<memoria::Truco>) -> Result<(), String> {
-        for x in &t { memoria::leer_codigo(&x.codigo).map_err(|e| format!("«{}»: {e}", x.nombre))?; }
+        for x in &t {
+            let bien = if self.consola == Consola::Ps1 { memoria::leer_codigo(&x.codigo).map(|_| ()) } else { vivo::entender(self.consola, &x.codigo).map(|_| ()) };
+            bien.map_err(|e| format!("«{}»: {e}", x.nombre))?;
+        }
         partidas::escribir(&self.ruta_trucos(), &serde_json::to_vec_pretty(&t).map_err(|e| e.to_string())?)?;
         self.trucos = t;
         self.activar();
         Ok(())
     }
-    fn activar(&mut self) { self.activos = self.trucos.iter().filter(|t| t.activo).filter_map(|t| memoria::leer_codigo(&t.codigo).ok()).collect() }
+    fn activar(&mut self) {
+        let van = self.trucos.iter().filter(|t| t.activo);
+        if self.consola == Consola::Ps1 { self.activos = van.filter_map(|t| memoria::leer_codigo(&t.codigo).ok()).collect() }
+        else { self.activos_otros = van.filter_map(|t| vivo::entender(self.consola, &t.codigo).ok()).collect() }
+    }
 }
 
 impl Drop for Partida {
     fn drop(&mut self) {
         let _ = self.guardar_tarjeta();
+        if let Some(f) = con(|e| e.pide_grafica).flatten().filter(|_| con_grafica(|_| ()).is_some()).and_then(|p| p.adios) { unsafe { f() } }
         unsafe {
             for n in [&b"retro_unload_game\0"[..], b"retro_deinit\0"] { if let Ok(x) = self.lib.get::<Nada>(n) { x() } }
         }
         poner_pintor(None);
+        *GRAFICA.lock().unwrap_or_else(|e| e.into_inner()) = None;
         *ESTADO.lock().unwrap_or_else(|e| e.into_inner()) = None;
         archivos::poner(vec![]);
     }
