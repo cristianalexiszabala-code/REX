@@ -48,8 +48,8 @@ lz-str = "0.2"
 rex-ps1 = { path = "../ps1" }
 # Juegos descargados en .7z (Apache-2.0).
 sevenz-rust2 = { version = "0.30", default-features = false, features = ["bzip2", "deflate", "ppmd", "aes256"] }
-# Juegos en .rar (BSD-2-Clause, portado de libarchive; sin código de UnRAR).
-rar-reader = "=0.1.0"
+# Juegos en .rar (BSD-2-Clause, portado de libarchive; sin código de UnRAR). Copia con lectura de los que tienen clave.
+rar-reader = { path = "../rar-reader" }
 base64 = "0.22"
 # Traducir en el teléfono: textos de RPG Maker XP/VX/VX Ace/2000/2003 y huella de las copias (AliceSoft).
 rvpacker-txt-rs-lib = { version = "20", default-features = false }

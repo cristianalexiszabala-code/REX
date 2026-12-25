@@ -3081,8 +3081,12 @@ dependencies = [
 [[package]]
 name = "rar-reader"
 version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6c7fe14c4af845152fdef04b4b16be2745c7539d946972cd6c72f7fae58982f7"
+dependencies = [
+ "aes 0.8.4",
+ "hmac",
+ "sha1",
+ "sha2 0.10.9",
+]
 
 [[package]]
 name = "raw-window-handle"
