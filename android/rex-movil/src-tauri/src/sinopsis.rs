@@ -39,6 +39,7 @@ fn limpiar(t: &str) -> String {
         t = t.replace(a, b);
     }
     let t = t.lines().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join("\n");
+    let t = t.replace("\u{200b}", "");
     let t = HUECO.replace_all(t.trim(), "\n\n").into_owned();
     if t.chars().count() <= TOPE {
         return t;

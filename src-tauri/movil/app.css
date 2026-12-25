@@ -376,8 +376,6 @@ dialog.hoja .rxm-sw select { width: auto; max-width: 55%; min-height: 40px; }
 .psJuego .ico.gen::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: radial-gradient(circle at 88% 10%, rgba(255,255,255,.22) 0 22%, transparent 23%), radial-gradient(circle at 8% 92%, transparent 0 30%, rgba(255,255,255,.14) 31% 37%, transparent 38%); }
 .psJuego .ico.gen i { position: absolute; z-index: 1; right: 6px; bottom: 4px; font-style: normal; font-size: 18px; }
 .psJuego .ico.gen .psLetras { grid-area: 1 / 1; place-self: center; position: relative; z-index: 1; }
-.psCabeza .ico { display: grid; place-items: center; aspect-ratio: 1; border-radius: 12px; overflow: hidden; font-size: 24px; font-weight: 800; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
-.psCabeza img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .psDatos { display: grid; gap: 2px; padding: 6px 8px 8px; min-width: 0; }
 .psDatos b { font-size: 12px; line-height: 1.25; min-height: 2.5em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .psDatos small { color: var(--muted); font-size: 11px; }
@@ -387,8 +385,6 @@ dialog.hoja .rxm-sw select { width: auto; max-width: 55%; min-height: 40px; }
 .psUltimo .psDatos b { font-size: 16px; min-height: 0; }
 .psEtq { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 .psVacio { grid-column: 1 / -1; text-align: center; }
-.psCabeza { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: center; }
-.psCabeza h2 { overflow-wrap: anywhere; }
 .psAvisos { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; color: var(--warn); }
 .psCalidad { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .psCalidad .b { display: grid; gap: 2px; justify-items: center; }
@@ -465,3 +461,27 @@ ul.psPasos { list-style: none; padding: 0; }
 .lg-fila .lg-va { text-align: right; font-variant-numeric: tabular-nums; }
 .lg-fila:not(.si) .lg-med { filter: grayscale(1); opacity: .45; box-shadow: none; }
 .lg-fila.si { background: linear-gradient(120deg, rgba(255,207,74,.14), var(--bg2) 70%); }
+
+/* Ficha del juego (rex-ficha.js). El difuminado es fijo y sobre una imagen pequeña. */
+.fcCabeza { position: relative; overflow: hidden; border-radius: var(--radius-sm); display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; align-items: end; padding: 14px 10px 10px; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+.fcFondo { position: absolute; left: -10%; top: -10%; width: 120%; height: 120%; object-fit: cover; filter: blur(10px) brightness(.45); }
+.fcPortada { position: relative; display: grid; place-items: center; width: 72px; height: 96px; border-radius: 10px; overflow: hidden; background: rgba(0,0,0,.35); color: #fff; font-size: 24px; font-weight: 800; }
+.fcPortada img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.fcTitulo { position: relative; min-width: 0; color: #fff; text-shadow: 0 1px 3px #000; }
+.fcTitulo h2 { margin: 0; color: #fff; font-size: 18px; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.fcEtq { font-size: 11px; text-transform: uppercase; }
+.fcDatos { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin: 8px 0; }
+.fcDatos div { min-width: 0; }
+.fcDatos div[hidden] { display: none; }
+.fcDatos dt { font-size: 11px; color: var(--muted); }
+.fcDatos dd { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+@media (orientation: landscape) { .fcDatos { grid-template-columns: repeat(5, minmax(0, 1fr)); } .fcCabeza { padding-top: 8px; } .fcPortada { height: 80px; } }
+.fcSinopsis { display: grid; gap: 6px; margin: 8px 0; min-width: 0; }
+.fcSinopsis p { margin: 0; }
+.fcTexto { font-size: 14px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
+.fcTexto.abierta { display: block; }
+.fcEnlace { background: none; border: 0; padding: 6px 0; min-height: 36px; color: var(--accent2); font: inherit; font-size: 13px; justify-self: start; cursor: pointer; }
+.fcEnlace[hidden] { display: none; }
+.fcPie { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.fcPie button { min-width: 44px; }
+.fcCampo { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 8px; resize: vertical; }

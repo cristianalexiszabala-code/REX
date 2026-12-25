@@ -312,5 +312,26 @@ Pon una traducción en un juego|Put a translation into a game|Coloque uma tradu�
 Constante|Consistent|Constante|Assidu|Beständig|Costante|継続は力|꾸준함|持之以恒
 Juega 7 días distintos seguidos (5 minutos al día)|Play 7 days in a row (5 minutes a day)|Jogue 7 dias seguidos (5 minutos por dia)|Jouez 7 jours d'affilée (5 minutes par jour)|Spiele 7 Tage in Folge (5 Minuten am Tag)|Gioca 7 giorni di fila (5 minuti al giorno)|7 日連続でプレイする（1 日 5 分）|7일 연속 플레이하기(하루 5분)|连续 7 天游玩（每天 5 分钟）
 Trasnochador|Night owl|Coruja|Couche-tard|Nachteule|Nottambulo|夜ふかし|올빼미|夜猫子
-Juega 10 minutos entre las 12 y las 5 de la mañana|Play 10 minutes between midnight and 5 a.m.|Jogue 10 minutos entre a meia-noite e as 5 da manhã|Jouez 10 minutes entre minuit et 5 h du matin|Spiele 10 Minuten zwischen 0 und 5 Uhr|Gioca 10 minuti tra mezzanotte e le 5|午前 0 時から 5 時の間に 10 分プレイする|자정부터 새벽 5시 사이에 10분 플레이하기|在凌晨 0 点到 5 点之间游玩 10 分钟`.split("\n").forEach(r => { const c = r.split("|"); L.forEach((l, i) => { D[l][c[0].trim()] = c[i + 1]; }); });
+Juega 10 minutos entre las 12 y las 5 de la mañana|Play 10 minutes between midnight and 5 a.m.|Jogue 10 minutos entre a meia-noite e as 5 da manhã|Jouez 10 minutes entre minuit et 5 h du matin|Spiele 10 Minuten zwischen 0 und 5 Uhr|Gioca 10 minuti tra mezzanotte e le 5|午前 0 時から 5 時の間に 10 分プレイする|자정부터 새벽 5시 사이에 10분 플레이하기|在凌晨 0 点到 5 点之间游玩 10 分钟
+Motor|Engine|Motor|Moteur|Engine|Motore|エンジン|엔진|引擎
+Peso|Size|Tamanho|Taille|Größe|Dimensione|サイズ|크기|大小
+Última vez|Last played|Última vez|Dernière fois|Zuletzt gespielt|Ultima volta|最後のプレイ|마지막 플레이|上次游玩
+Agregado|Added|Adicionado|Ajouté|Hinzugefügt|Aggiunto|追加日|추가한 날|添加时间
+Consola|Console|Console|Console|Konsole|Console|ゲーム機|콘솔|主机
+Serie|Serial|Série|Série|Seriennummer|Seriale|型番|시리얼|编号
+Leer más|Read more|Ler mais|Lire la suite|Mehr lesen|Leggi tutto|もっと読む|더 보기|展开
+Leer menos|Show less|Ler menos|Réduire|Weniger|Mostra meno|閉じる|접기|收起
+Escrita por ti|Written by you|Escrita por você|Écrit par vous|Von dir geschrieben|Scritta da te|自分で書いた説明|직접 작성|由你撰写
+De Wikipedia|From Wikipedia|Da Wikipédia|De Wikipédia|Aus Wikipedia|Da Wikipedia|Wikipedia より|위키백과 출처|来自维基百科
+De Steam|From Steam|Da Steam|De Steam|Aus Steam|Da Steam|Steam より|Steam 출처|来自 Steam
+De VNDB|From VNDB|Do VNDB|De VNDB|Aus VNDB|Da VNDB|VNDB より|VNDB 출처|来自 VNDB
+Del propio juego|From the game itself|Do próprio jogo|Du jeu lui-même|Aus dem Spiel|Dal gioco stesso|ゲーム内の説明|게임 자체 설명|来自游戏本身
+🔎 Buscar sinopsis en internet|🔎 Search for a synopsis online|🔎 Buscar sinopse na internet|🔎 Chercher un synopsis en ligne|🔎 Beschreibung online suchen|🔎 Cerca la trama online|🔎 あらすじをネットで検索|🔎 인터넷에서 줄거리 찾기|🔎 联网查找简介
+REX manda solo el nombre del juego a Steam, Wikipedia o VNDB.|REX sends only the game's name to Steam, Wikipedia or VNDB.|O REX envia apenas o nome do jogo ao Steam, Wikipédia ou VNDB.|REX envoie seulement le nom du jeu à Steam, Wikipédia ou VNDB.|REX sendet nur den Spielnamen an Steam, Wikipedia oder VNDB.|REX invia solo il nome del gioco a Steam, Wikipedia o VNDB.|REX が Steam・Wikipedia・VNDB に送るのはゲーム名だけです。|REX는 게임 이름만 Steam, 위키백과, VNDB에 보냅니다.|REX 只把游戏名称发送给 Steam、维基百科或 VNDB。
+Buscando sinopsis…|Searching for a synopsis…|Buscando sinopse…|Recherche du synopsis…|Beschreibung wird gesucht…|Cerco la trama…|あらすじを検索中…|줄거리 찾는 중…|正在查找简介…
+No encontré la sinopsis de este juego.|I couldn't find a synopsis for this game.|Não encontrei a sinopse deste jogo.|Aucun synopsis trouvé pour ce jeu.|Keine Beschreibung für dieses Spiel gefunden.|Non ho trovato la trama di questo gioco.|このゲームのあらすじは見つかりませんでした。|이 게임의 줄거리를 찾지 못했습니다.|没有找到这个游戏的简介。
+✏️ Escribirla|✏️ Write it|✏️ Escrever|✏️ L'écrire|✏️ Selbst schreiben|✏️ Scrivila|✏️ 自分で書く|✏️ 직접 쓰기|✏️ 自己撰写
+Buscar otra vez|Search again|Buscar de novo|Chercher à nouveau|Erneut suchen|Cerca di nuovo|もう一度検索|다시 찾기|重新查找
+No pude buscar. Revisa tu internet.|I couldn't search. Check your internet.|Não consegui buscar. Verifique a internet.|Recherche impossible. Vérifiez votre connexion.|Suche fehlgeschlagen. Prüfe dein Internet.|Ricerca non riuscita. Controlla internet.|検索できませんでした。ネット接続を確認してください。|검색하지 못했습니다. 인터넷을 확인하세요.|无法查找，请检查网络。
+Guardar|Save|Salvar|Enregistrer|Speichern|Salva|保存|저장|保存`.split("\n").forEach(r => { const c = r.split("|"); L.forEach((l, i) => { D[l][c[0].trim()] = c[i + 1]; }); });
 })();
