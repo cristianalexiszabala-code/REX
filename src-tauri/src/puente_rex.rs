@@ -613,6 +613,7 @@ const MOVIL: &[(&str, &[u8])] = &[
     ("index.html", include_bytes!("../movil/index.html")),
     ("app.js", include_bytes!("../movil/app.js")),
     ("app.css", include_bytes!("../movil/app.css")),
+    ("rex-ficha.js", include_bytes!("../movil/rex-ficha.js")),
     ("telefono.js", include_bytes!("../movil/telefono.js")),
     ("verpc.js", include_bytes!("../movil/verpc.js")),
     ("apps.js", include_bytes!("../movil/apps.js")),
