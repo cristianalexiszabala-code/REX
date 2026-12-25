@@ -8,6 +8,7 @@ mod abrir;
 mod apk;
 mod capa;
 mod carpeta;
+pub mod celular;
 mod descargado;
 pub mod easyrpg;
 pub mod enlace;
@@ -81,6 +82,7 @@ pub fn run() {
             juegos::juego_cerrar,
             juegos::juego_guardar,
             unity::unity_telefono,
+            celular::celular_evaluar,
             enlace::juego_traer,
             enlace::juego_llevar,
             enlace::juego_enlazar,
