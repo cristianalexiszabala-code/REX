@@ -269,7 +269,7 @@ async function importar() {
       foto("2_jugando");
       fase = "jugar 3 min"; await avanzar(180); foto("3_a_los_3_min");
       fase = "fondo y volver"; await volverAlFrente();
-      fase = "salir"; await salir(); foto("5_fuera"); medir(true);
+      fase = "salir"; await salir(); await dormir(4000); foto("5_fuera"); medir(true);
     }
   } catch (e) {
     fallo(`${fase}: ${e.message}`); foto("fallo");
