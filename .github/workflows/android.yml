@@ -38,6 +38,8 @@ jobs:
     env:
       ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
       ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      # Los APK de prueba llevan el mismo número que la versión final: esta marca les permite avisar cuando sale.
+      REX_DEMO: ${{ !startsWith(github.ref, 'refs/tags/') && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
 

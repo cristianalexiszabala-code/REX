@@ -61,6 +61,7 @@ pub fn run() {
             abrir::app_instalada,
             abrir::moonlight_directo,
             actualizar::actualizacion_releases,
+            actualizar::es_demo,
             abrir::abrir_app,
             apk::apk_lista,
             apk::apk_abrir,
