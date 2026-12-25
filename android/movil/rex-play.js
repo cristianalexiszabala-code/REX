@@ -320,7 +320,7 @@
         ${E.copias.map((x, i) => `<button class="b ancho" data-v="${i}">↶ ${dia(x.fecha)}</button>`).join("") || '<p class="ayuda">Todavía no hay copias.</p>'}
         <button class="b ancho" data-g="buscar">← Atrás</button>`;
       const cabeza = `<p class="ayuda"><b>${esc(E.p.titulo)}</b> · ${esc(E.p.nombre)}</p>`;
-      if (E.p.protegida) return `${cabeza}<div class="psPaso"><b>🔒 Esta partida está protegida</b><p class="ayuda">Cámbialo con la burbuja ⚡ y guarda dentro del juego: queda para siempre.</p></div><button class="b ancho" data-g="lista">← Otra partida</button>`;
+      if (E.p.protegida) return `${cabeza}<div class="psPaso"><b>🔒 Esta partida está protegida</b><p class="ayuda">Ábrelo desde REX con «Partida que se puede cambiar» en «Sí», guarda una vez dentro del juego y vuelve aquí. También puedes cambiarlo con la burbuja ⚡ y guardar: queda para siempre.</p></div><button class="b ancho" data-g="lista">← Otra partida</button>`;
       const jugador = E.que === 3;
       return `${cabeza}<h3>2. ¿Qué quieres cambiar?</h3>
         <div class="psQue">${QUE.map(([i, t], n) => `<button class="b${E.que === n ? " primario" : ""}" data-q="${n}"><i>${i}</i>${t}</button>`).join("")}</div>

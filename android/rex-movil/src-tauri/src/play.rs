@@ -49,6 +49,9 @@ const AJUSTES: &[Ajuste] = &[
         &[("1", "Automático"), ("2", "Cuadritos"), ("3", "Suave"), ("4", "Lo mejor")], "1", "1", "4"),
     aj!("psp", "CPU", "CPUSpeed", "Velocidad de la PSP", "La velocidad que finge tener la consola. «Automático» es lo mejor casi siempre.", "poco",
         &[("0", "Automático"), ("222", "222 MHz"), ("333", "333 MHz")], "0", "0", "0"),
+    // Sin cifrar, PPSSPP la abre igual y no le revisa la firma: así REX puede cambiarla.
+    aj!("psp", "SystemParam", "EncryptSave", "Partida que se puede cambiar", "«Sí» guarda la partida sin candado, para cambiarla en «💾 Cambiar mi partida». «No» la guarda como una PSP de verdad.", "poco",
+        &[("False", "Sí"), ("True", "No")], "False", "False", "False"),
 
     aj!("ps2", "EmuCore/GS", "upscale_multiplier", "Resolución", "Con cuánto detalle se dibuja el juego. Es lo que más pesa en la gráfica.", "mucho",
         &[("1", "Original"), ("1.5", "×1,5"), ("2", "×2"), ("3", "×3")], "1", "1", "2"),
@@ -535,7 +538,7 @@ mod pruebas {
             }
             assert!(["mucho", "algo", "poco", "imagen"].contains(&a.ayuda));
         }
-        assert_eq!(play_opciones("psp".into()).as_array().unwrap().len(), 8);
+        assert_eq!(play_opciones("psp".into()).as_array().unwrap().len(), 9);
         assert_eq!(play_opciones("ps3".into()).as_array().unwrap().len(), 5);
         let e = BTreeMap::from([("FrameSkip".to_string(), "2".to_string()), ("CPUSpeed".into(), "0\n[x]".into()), ("otra".into(), "1".into())]);
         assert_eq!(cambios("psp", &e), [("Graphics", "FrameSkip", "2")]);
