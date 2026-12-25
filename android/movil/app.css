@@ -260,3 +260,44 @@ dialog.hoja > .tarjeta { max-height: calc(92dvh / var(--rxa-letra, 1)); }
 .rxa-r { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: 14px; color: var(--text); }
 .rxa-r input { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); } .rxa-r output { color: var(--muted); }
 dialog.hoja .rxm-sw select { width: auto; max-width: 55%; min-height: 40px; }
+
+/* ---------- PlayStation (rex-play.js) ---------- */
+.psTarjeta { text-align: left; width: 100%; cursor: pointer; color: inherit; font: inherit; }
+.psTabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 10px 0; }
+.psTabs .b { padding-inline: 4px; }
+.psNivel { font-size: 13px; font-weight: 600; padding: 8px 12px; border-radius: var(--radius-sm); border: 1px solid currentColor; }
+.psNivel.ok { color: var(--ok); } .psNivel.justo { color: var(--warn); } .psNivel.mal { color: var(--bad); }
+.psPasos { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; }
+.psFranja { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; }
+.psFranja span { flex: none; font-size: 12px; padding: 6px 10px; border-radius: 99px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); }
+.psFranja span.si { background: var(--accent); border-color: transparent; color: #fff; font-weight: 600; }
+.psRejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 10px; margin: 12px 0; align-items: start; }
+.psJuego { display: grid; gap: 4px; padding: 8px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); color: inherit; font: inherit; text-align: center; cursor: pointer; min-width: 0; }
+.psJuego:active { transform: scale(.97); }
+.psJuego .ico, .psCabeza .ico { display: grid; place-items: center; aspect-ratio: 1; border-radius: 12px; overflow: hidden; font-size: 24px; font-weight: 800; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+.psJuego img, .psCabeza img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.psJuego b { font-size: 12px; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.psJuego small { color: var(--muted); font-size: 11px; }
+.psVacio { grid-column: 1 / -1; text-align: center; }
+.psCabeza { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: center; }
+.psCabeza h2 { overflow-wrap: anywhere; }
+.psAvisos { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; color: var(--warn); }
+.psCalidad { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.psCalidad .b { display: grid; gap: 2px; justify-items: center; }
+.psCalidad i { font-style: normal; font-size: 22px; }
+.psCalidad small, .psCalidad .b.primario small { text-transform: none; letter-spacing: 0; font-weight: 500; opacity: .85; color: inherit; }
+.psAjustes { display: grid; gap: 10px; }
+.psAjustes label { display: grid; gap: 4px; padding: 10px; border-radius: var(--radius-sm); border: 1px solid var(--line); }
+.psAjustes select { width: 100%; }
+.psAjustes small, .psLiviano small { color: var(--muted); font-size: 12px; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.psAjustes em { font-style: normal; font-size: 11px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.psAjustes em.mucho { color: var(--ok); border-color: currentColor; }
+.psPaso { display: grid; gap: 8px; padding: 12px; border-radius: var(--radius-sm); background: var(--panel2); }
+.psEnlace { background: none; border: 0; padding: 6px 0; color: var(--accent2); font: inherit; text-decoration: underline; cursor: pointer; }
+.psLiviano { display: flex; gap: 10px; align-items: center; }
+.psLiviano input { width: 24px; height: 24px; flex: none; }
+.psLiviano span { display: grid; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .psCalidad { grid-template-columns: repeat(4, 1fr); }
+  dialog.psHoja { max-width: 640px; }
+}

@@ -1,0 +1,320 @@
+// REX móvil · PlayStation (solo en la app de Android): la carpeta de juegos de la persona, la
+// calidad antes de jugar y abrirlos (PS1 dentro de REX; PSP, PS2 y PS3 en emuladores libres).
+// REX avisa si el celular va justo, pero nunca impide jugar. No trae ni descarga juegos ni BIOS.
+// Firmado: CAZU
+"use strict";
+(() => {
+  const R = window.REX;
+  if (!R?.TAURI || !/Android/.test(navigator.userAgent)) return;
+  const { $, $$, esc, ir, aviso, hoja } = R;
+  const inv = (c, a) => R.TAURI.core.invoke(c, a);
+  const pausa = ms => new Promise(r => setTimeout(r, ms));
+  const leer = (k, d) => { try { return JSON.parse(localStorage.getItem("rex.play." + k)) ?? d; } catch { return d; } };
+  const guardar = (k, v) => { try { localStorage.setItem("rex.play." + k, JSON.stringify(v)); } catch { aviso("No queda espacio para guardar", true); } };
+  const mb = b => (b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(b / 1e6)) + " MB");
+
+  const CONSOLAS = [["ps1", "PS1"], ["psp", "PSP"], ["ps2", "PS2"], ["ps3", "PS3"], ["ps4", "PS4"]];
+  const nombreDe = c => Object.fromEntries(CONSOLAS)[c] || "?";
+
+  /* ---------------- FIFA y Dragon Ball que salieron en cada consola ---------------- */
+  const anios = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  const fifa = l => l.map(a => ({ t: "FIFA " + (a >= 2006 || a < 2000 ? String(a).slice(2) : a), anio: a }));
+  // Cada Dragon Ball: [nombre, cómo reconocerlo en el título o en el archivo].
+  const DB = {
+    ps1: [["Ultimate Battle 22", /ultimate battle/], ["Final Bout", /final bout/], ["Legends (Idainaru Densetsu)", /idainaru|dragon ?ball z.*legends/]],
+    psp: [["Shin Budokai", /shin budokai(?!.*another)/], ["Shin Budokai – Another Road", /another road/], ["Tenkaichi Tag Team", /tag team/], ["Evolution", /evolution/]],
+    ps2: [["Budokai", /budokai(?! ?(2|3|tenkaichi|hd))/], ["Budokai 2", /budokai ?2/], ["Budokai 3", /budokai ?3/], ["Budokai Tenkaichi", /tenkaichi(?! ?(2|3|4|tag))/],
+      ["Budokai Tenkaichi 2", /tenkaichi ?2/], ["Budokai Tenkaichi 3", /tenkaichi ?3/], ["Budokai Tenkaichi 4 (mod de fans)", /tenkaichi ?4|\bbt4\b/],
+      ["Infinite World", /infinite world/], ["Sagas", /\bsagas\b/], ["Super DBZ", /super (dbz|dragon ?ball ?z)/]],
+    ps3: [["Burst Limit", /burst limit/], ["Raging Blast", /raging blast(?! ?2)/], ["Raging Blast 2", /raging blast ?2/], ["Ultimate Tenkaichi", /ultimate tenkaichi/],
+      ["Budokai HD Collection", /budokai.*hd/], ["Battle of Z", /battle of z/], ["Xenoverse", /xenoverse(?! ?2)/]],
+    ps4: [["Xenoverse", /xenoverse(?! ?2)/], ["Xenoverse 2", /xenoverse ?2/], ["FighterZ", /fighter ?z/], ["Kakarot", /kakarot/]],
+  };
+  const FIFAS = { ps1: fifa([1996, 1997, 1998, 1999, 2000, 2001, 2002, 2004, 2005]), psp: fifa(anios(2005, 2014)), ps2: fifa(anios(2001, 2014)), ps3: fifa(anios(2008, 2019)), ps4: fifa(anios(2014, 2023)) };
+
+  const texto = j => `${j.titulo} ${j.nombre}`.toLowerCase().replace(/[_.\-:]+/g, " ");
+  function anioFifa(t) {
+    const m = /fifa\D{0,14}?(20\d\d|19\d\d|\d\d)(?!\d)/.exec(t);
+    if (!m) return 0;
+    const n = +m[1];
+    return n > 100 ? n : n >= 90 ? 1900 + n : 2000 + n;
+  }
+
+  /* ---------------- estado ---------------- */
+  let JUEGOS = [], ESTADO = { juegos: "", psp: "", ps2: "" }, TEL = null, tab = "ps1", ocupado = false;
+  const consolaDe = j => j.consola || leer("consola", {})[j.uri] || "";
+  const nivelDe = c => TEL?.consolas?.find(x => x.id === c)?.nivel;
+  const NIVEL = [["Muy difícil, pero puedes probar", "mal"], ["Va justo", "justo"], ["Va bien", "ok"], ["Va de sobra", "ok"]];
+
+  function renderer() {
+    try {
+      const g = document.createElement("canvas").getContext("webgl");
+      const e = g.getExtension("WEBGL_debug_renderer_info");
+      const r = g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER);
+      g.getExtension("WEBGL_lose_context")?.loseContext();
+      return String(r || "");
+    } catch { return ""; }
+  }
+
+  /* ---------------- tarjeta y pantalla ---------------- */
+  $("#locales").insertAdjacentHTML("afterend", `
+    <button class="tarjeta destacado psTarjeta" id="btnPlay">
+      <small>FIFA, Dragon Ball y más</small>
+      <h2>🎮 PlayStation</h2>
+      <span class="ayuda">Juega tus juegos de PS1, PSP, PS2 y PS3 en el celular, con la calidad que quieras.</span>
+    </button>`);
+  $("#vistas").insertAdjacentHTML("beforeend", `
+    <section class="vista" data-vista="play">
+      <button class="b" data-ir="telefono">← Volver</button>
+      <div class="psTabs" role="tablist">${CONSOLAS.map(([c, n]) => `<button class="b" role="tab" data-tab="${c}">${n}</button>`).join("")}</div>
+      <p class="psNivel" id="psNivel" hidden></p>
+      <div id="psGuia"></div>
+      <div id="psSeries"></div>
+      <div id="psJuegos" class="psRejilla"></div>
+      <p class="msg" id="psMsg" role="status"></p>
+      <div class="fila" id="psPie"><button class="b" data-ps="carpeta">📁 Elegir carpeta de juegos</button><button class="b" data-ps="buscar">🔄 Buscar juegos</button></div>
+      <p class="nota">REX no trae ni descarga juegos ni BIOS: usa los tuyos.</p>
+    </section>`);
+
+  $("#btnPlay").onclick = async () => {
+    ir("play");
+    $("#titulo").textContent = "PlayStation";
+    $$('#pestanas button[data-ir="telefono"]').forEach(b => b.classList.add("activa"));
+    pintar();
+    if (!TEL) inv("celular_evaluar", { renderer: renderer() }).then(t => { TEL = t; pintar(); }).catch(() => {});
+    try { ESTADO = await inv("play_estado"); } catch (e) { return aviso(String(e), true); }
+    if (ESTADO.juegos && !JUEGOS.length) buscar(); else pintar();
+  };
+
+  function guia() {
+    if (tab === "ps4") return `<div class="tarjeta"><h2>PS4 se juega desde tu PC</h2>
+      <p class="ayuda">Todavía no existe un emulador de PS4 que funcione en celulares. Puedes jugarlo en tu PC y verlo y controlarlo aquí.</p>
+      <button class="b primario" data-ps="pc">📺 Jugarlo en mi PC y verlo aquí</button></div>`;
+    if (ESTADO.juegos) return "";
+    return `<div class="tarjeta destacado"><h2>Empieza en 3 pasos</h2><ol class="psPasos">
+      <li><b>Elige la carpeta</b> donde guardas tus juegos.</li><li><b>Toca la consola</b> arriba: PS1, PSP, PS2 o PS3.</li><li><b>Toca el juego</b>, escoge la calidad y juega.</li></ol>
+      <button class="b primario" data-ps="carpeta">📁 Elegir mi carpeta</button></div>`;
+  }
+
+  function series() {
+    const mios = JUEGOS.filter(j => consolaDe(j) === tab).map(texto);
+    const franja = (titulo, lista, tengo) => !lista?.length ? "" : `<h3>${titulo}</h3><div class="psFranja">${lista.map(x => {
+      const si = tengo(x);
+      return `<span class="${si ? "si" : ""}">${si ? "✓ " : ""}${esc(x.t)}</span>`;
+    }).join("")}</div>`;
+    return franja("FIFA", FIFAS[tab], x => mios.some(t => anioFifa(t) === x.anio)) +
+      franja("Dragon Ball", DB[tab]?.map(([t, re]) => ({ t, re })), x => mios.some(t => /dragon ?ball|dbz|budokai|tenkaichi|xenoverse|kakarot|fighterz|raging blast|burst limit|\bbt4\b/.test(t) && x.re.test(t)));
+  }
+
+  const portada = j => leer("portada", {})[j.nombre];
+  function pintar() {
+    $$(".psTabs button").forEach(b => { b.classList.toggle("primario", b.dataset.tab === tab); b.setAttribute("aria-selected", b.dataset.tab === tab); });
+    const n = nivelDe(tab), p = $("#psNivel");
+    p.hidden = n === undefined;
+    if (n !== undefined) { p.className = "psNivel " + NIVEL[n][1]; p.textContent = `Tu celular con ${nombreDe(tab)}: ${NIVEL[n][0]}`; }
+    $("#psGuia").innerHTML = guia();
+    $("#psSeries").innerHTML = series();
+    $("#psPie").hidden = tab === "ps4" || !ESTADO.juegos;
+    const l = tab === "ps4" ? [] : JUEGOS.map((j, i) => [j, i]).filter(([j]) => consolaDe(j) === tab || !consolaDe(j));
+    $("#psJuegos").innerHTML = l.map(([j, i]) => `
+      <button class="psJuego" data-j="${i}">
+        <span class="ico">${portada(j) ? `<img src="${esc(portada(j))}" alt="">` : consolaDe(j) ? esc(j.titulo.slice(0, 2).toUpperCase()) : "❓"}</span>
+        <b>${esc(j.titulo)}</b><small>${consolaDe(j) ? mb(j.bytes) : "¿De qué consola es?"}</small>
+      </button>`).join("");
+    if (!l.length && ESTADO.juegos && tab !== "ps4" && !ocupado) $("#psJuegos").innerHTML = `<p class="ayuda psVacio">No encontré juegos de ${nombreDe(tab)} en «${esc(ESTADO.juegos)}».</p>`;
+  }
+
+  async function buscar() {
+    if (ocupado) return;
+    ocupado = true;
+    const m = $("#psMsg"); m.className = "msg"; m.textContent = "Buscando tus juegos…"; pintar();
+    try {
+      JUEGOS = await inv("play_lista");
+      m.textContent = JUEGOS.length ? "" : "No vi juegos (.iso, .cso, .chd, .pbp, .bin/.cue) en esa carpeta.";
+      // Se muestra una pestaña que tenga algo.
+      if (!JUEGOS.some(j => consolaDe(j) === tab)) tab = CONSOLAS.map(c => c[0]).find(c => JUEGOS.some(j => consolaDe(j) === c)) || tab;
+    } catch (e) { m.className = "msg mal"; m.textContent = String(e); }
+    ocupado = false; pintar();
+  }
+
+  /** Abre el selector de Android y espera a que la persona elija (o cancele). */
+  async function elegir(para) {
+    try {
+      await inv("play_elegir_carpeta", { para });
+      for (let i = 0; i < 600; i++) {
+        await pausa(600);
+        const e = await inv("play_estado");
+        if (!e.eligiendo) { ESTADO = e; return !!e[para]; }
+      }
+    } catch (e) { aviso(String(e), true); }
+    return false;
+  }
+
+  $('.vista[data-vista="play"]').addEventListener("click", async e => {
+    const t = e.target.closest("[data-tab]");
+    if (t) { tab = t.dataset.tab; return pintar(); }
+    const a = e.target.closest("[data-ps]")?.dataset.ps;
+    if (a === "carpeta") { if (await elegir("juegos")) { JUEGOS = []; buscar(); } else pintar(); }
+    if (a === "buscar") buscar();
+    if (a === "pc") window.REX_VER.jugar();
+    const j = JUEGOS[e.target.closest("[data-j]")?.dataset.j];
+    if (j) consolaDe(j) ? ficha(j) : preguntarConsola(j);
+  });
+
+  function preguntarConsola(j) {
+    hoja(`<h2>¿De qué consola es?</h2><p class="ayuda">REX no puede saberlo mirando «${esc(j.nombre)}». Solo pregunta una vez.</p>
+      ${CONSOLAS.slice(0, 4).map(([c, n]) => `<button class="b ancho" data-a="${c}">${n}</button>`).join("")}`, c => {
+      if (c === "cerrar") return;
+      guardar("consola", { ...leer("consola", {}), [j.uri]: c });
+      tab = c; pintar(); ficha(j);
+    });
+  }
+
+  /* ---------------- calidad antes de jugar ---------------- */
+  const CALIDADES = [["ahorro", "🪶", "Celular flojo", "Lo más fluido"], ["equilibrado", "⚖️", "Equilibrado", "Bien y bonito"], ["bonito", "✨", "Bonito", "Más detalle"], ["gusto", "🎛", "A mi gusto", "Tú decides"]];
+  const AYUDA = { mucho: "Ayuda mucho", algo: "Ayuda algo", poco: "Ayuda poco", imagen: "Solo se ve mejor" };
+  const recomendada = c => { const n = nivelDe(c); return n === undefined || n === 2 ? "equilibrado" : n >= 3 ? "bonito" : "ahorro"; };
+  const liviano = c => leer("liviano", null) ?? (nivelDe(c) ?? 3) <= 1;
+
+  async function opciones(c) {
+    if (c === "ps3") return [];
+    try { return await inv(c === "ps1" ? "ps1_opciones" : "play_opciones", c === "ps1" ? {} : { consola: c }); } catch { return []; }
+  }
+  const prefs = (j, c) => leer("juego", {})[j.uri] || { c: recomendada(c), base: recomendada(c), aj: {} };
+  const ponerPrefs = (j, p) => guardar("juego", { ...leer("juego", {}), [j.uri]: p });
+  /** El valor de cada ajuste según la calidad elegida. */
+  const valores = (ops, p) => Object.fromEntries(ops.map(o => [o.id, String(p.c === "gusto" ? p.aj[o.id] ?? o[p.base] : o[p.c])]));
+  /** PS2 con .cue: el disco es la primera pista. */
+  const disco = (j, c) => (c !== "ps1" && /\.cue$/i.test(j.nombre) ? j.archivos[1]?.uri || j.uri : j.uri);
+  const ajusteArgs = (j, c) => ({ consola: c, serie: j.serie, uri: disco(j, c) });
+
+  async function ficha(j) {
+    const c = consolaDe(j), ops = await opciones(c);
+    let p = prefs(j, c);
+    const n = nivelDe(c);
+    const d = document.createElement("dialog");
+    d.className = "hoja psHoja";
+    document.body.appendChild(d);
+    let lista = false;
+    const dibujar = () => {
+      const v = valores(ops, p), antes = d.firstElementChild?.scrollTop || 0;
+      const carpeta = c === "psp" || c === "ps2";
+      d.innerHTML = `<div class="tarjeta">
+        <div class="psCabeza"><span class="ico">${portada(j) ? `<img src="${esc(portada(j))}" alt="">` : esc(j.titulo.slice(0, 2).toUpperCase())}</span>
+          <div><h2>${esc(j.titulo)}</h2><small>${nombreDe(c)} · ${mb(j.bytes)}</small></div></div>
+        ${n === undefined ? "" : `<p class="psNivel ${NIVEL[n][1]}">Tu celular: ${NIVEL[n][0]}</p>`}
+        <ul class="psAvisos" hidden></ul>
+        ${ops.length ? `<div class="psCalidad">${CALIDADES.map(([k, i, t, s]) => `<button class="b${p.c === k ? " primario" : ""}" data-c="${k}" aria-pressed="${p.c === k}"><i>${i}</i><b>${t}</b><small>${s}</small></button>`).join("")}</div>
+        <button class="b ancho" data-a="lista">${lista ? "Ocultar los ajustes" : "Ver todos los ajustes"}</button>` : ""}
+        ${lista ? `<div class="psAjustes">${ops.map(o => `<label><span><b>${esc(o.nombre)}</b> <em class="${esc(o.ayuda)}">${AYUDA[o.ayuda] || esc(o.ayuda)}</em></span>
+          <small>${esc(o.explica)}</small><select data-o="${esc(o.id)}">${o.valores.map(x => `<option value="${esc(x.v)}"${String(x.v) === v[o.id] ? " selected" : ""}>${esc(x.t)}</option>`).join("")}</select></label>`).join("")}
+          <button class="b ancho" data-a="recomendado">↺ Volver a lo recomendado</button></div>` : ""}
+        ${carpeta && !ESTADO[c] ? `<div class="psPaso"><b>Paso recomendado (una sola vez)</b><p class="ayuda">${c === "psp"
+          ? "Para que REX ponga estos ajustes, elige la carpeta que usa PPSSPP (la que escogiste al abrirlo por primera vez; adentro está «PSP»)."
+          : "Para que REX ponga estos ajustes: en ARMSX2 elige una «carpeta personalizada» para sus datos y después elígela aquí. La carpeta que trae de fábrica Android no deja tocarla."}</p>
+          <button class="b" data-a="carpeta">📁 Elegir la carpeta de ${c === "psp" ? "PPSSPP" : "ARMSX2"}</button></div>` : ""}
+        ${carpeta && ESTADO[c] ? `<p class="ayuda">REX pondrá los ajustes en «${esc(ESTADO[c])}» y guarda una copia de lo que había. <button class="psEnlace" data-a="carpeta">Cambiar carpeta</button> · <button class="psEnlace" data-a="deshacer">Dejar como estaba</button></p>` : ""}
+        ${c === "ps3" ? `<div class="psPaso"><b>En PS3 REX no puede cambiar los ajustes</b><ol class="psPasos"><li>Abre ARMSX3 y entra a los ajustes de gráficos.</li><li>Pon la resolución al mínimo (100 % o menos).</li><li>Activa el salto de cuadros si va lento.</li><li>La primera vez te pide el firmware de PS3: lo pones tú.</li></ol></div>` : ""}
+        ${c === "ps1" ? "" : `<label class="psLiviano"><input type="checkbox" data-liviano${liviano(c) ? " checked" : ""}><span><b>Modo liviano</b><small>REX se cierra al abrir el juego para dejarle la memoria.</small></span></label>`}
+        <button class="b primario ancho psJugar" data-a="jugar">▶ Jugar</button>
+        <div class="fila"><button class="b" data-a="portada">🖼 Portada</button>${j.consola ? "" : '<button class="b" data-a="consola">¿Otra consola?</button>'}<button class="b" data-a="cerrar">Cerrar</button></div>
+      </div>`;
+      d.firstElementChild.scrollTop = antes;
+      avisos();
+    };
+    let deTel = null;
+    const avisos = () => {
+      const u = d.querySelector(".psAvisos");
+      if (!u || !deTel) return;
+      const l = [deTel.bateria_ahorro && "El ahorro de batería está encendido: el juego irá más lento. Apágalo para jugar.",
+        deTel.libre_mb < 1024 && "Queda menos de 1 GB de memoria libre: cierra otras apps.",
+        deTel.caliente && "El celular está caliente: déjalo descansar o quítale la funda."].filter(Boolean);
+      u.hidden = !l.length;
+      u.innerHTML = l.map(x => `<li>⚠️ ${x}</li>`).join("");
+    };
+    d.onclose = () => d.remove();
+    d.onchange = e => {
+      if (e.target.hasAttribute("data-liviano")) return guardar("liviano", e.target.checked);
+      const o = e.target.dataset.o;
+      if (!o) return;
+      p = { c: "gusto", base: p.base, aj: { ...valores(ops, p), [o]: e.target.value } };
+      ponerPrefs(j, p); dibujar();
+    };
+    d.onclick = async e => {
+      if (e.target === d) return d.close();
+      const k = e.target.closest("[data-c]")?.dataset.c;
+      if (k) {
+        if (k === "gusto") { p = { c: "gusto", base: p.base, aj: valores(ops, p) }; lista = true; }
+        else p = { c: k, base: k, aj: {} };
+        ponerPrefs(j, p); return dibujar();
+      }
+      const a = e.target.closest("[data-a]")?.dataset.a;
+      if (a === "cerrar") d.close();
+      if (a === "lista") { lista = !lista; dibujar(); }
+      if (a === "recomendado") { const r = recomendada(c); p = { c: r, base: r, aj: {} }; ponerPrefs(j, p); dibujar(); }
+      if (a === "carpeta") { await elegir(c); if (d.open) dibujar(); }
+      if (a === "deshacer") {
+        try { aviso((await inv("play_deshacer", ajusteArgs(j, c))) ? "Listo: quedó como estaba" : "REX no había cambiado nada"); }
+        catch (x) { aviso(String(x), true); }
+      }
+      if (a === "portada") { d.close(); ponerPortada(j); }
+      if (a === "consola") { d.close(); preguntarConsola(j); }
+      if (a === "jugar") { d.close(); jugar(j, c, ops, p); }
+    };
+    dibujar();
+    d.showModal();
+    inv("play_telefono").then(t => { deTel = t; avisos(); }).catch(() => {});
+    if (c === "psp" || c === "ps2") inv("play_estado").then(e => { ESTADO = e; if (d.open) dibujar(); }).catch(() => {});
+  }
+
+  async function ponerPortada(j) {
+    try {
+      const r = await inv("plugin:dialog|open", { options: { multiple: false, directory: false, filters: [{ name: "Imagen", extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp"] }] } });
+      if (!r) return;
+      const datos = await R.achicar(await inv("imagen_leer", { ruta: typeof r === "string" ? r : r.path }));
+      guardar("portada", { ...leer("portada", {}), [j.nombre]: datos });
+      pintar();
+    } catch (e) { aviso("No pude usar esa imagen: " + String(e), true); }
+  }
+
+  /* ---------------- jugar ---------------- */
+  async function jugar(j, c, ops, p) {
+    const v = valores(ops, p);
+    try {
+      if (c === "ps1") {
+        if (!(await inv("ps1_estado")).listo) { aviso("Bajando PlayStation 1 (solo la primera vez)…"); await inv("ps1_bajar"); }
+        const id = j.nombre.replace(/\.[^.]+$/, "");
+        return await inv("ps1_jugar", { archivos: j.archivos, principal: j.nombre, titulo: j.titulo, id, calidad: p.c === "gusto" ? p.base : p.c, ajustes: v });
+      }
+      if (ESTADO[c] && ops.length) {
+        try { await inv("play_aplicar", { ...ajusteArgs(j, c), ajustes: v }); }
+        catch (e) {
+          return hoja(`<h2>No pude poner los ajustes</h2><p class="ayuda">${esc(e)}</p><button class="b primario ancho" data-a="igual">▶ Jugar sin cambiarlos</button>`,
+            a => { if (a === "igual") abrir(j, c); });
+        }
+      }
+      await abrir(j, c);
+    } catch (e) { aviso(String(e), true); }
+  }
+
+  const EMU = {
+    psp: { n: "PPSSPP", q: "para jugar PSP. No pide BIOS", w: "https://www.ppsspp.org/download/", p: "org.ppsspp.ppsspp" },
+    ps2: { n: "ARMSX2", q: "para jugar PS2. La BIOS de tu PS2 la pones tú", w: "https://github.com/ARMSX2/ARMSX2/releases", p: "come.nanodata.armsx2" },
+    ps3: { n: "ARMSX3", q: "para jugar PS3. El firmware de PS3 lo pones tú", w: "https://github.com/ARMSX2/ARMSX3/releases", p: "com.armsx3.play" },
+  };
+  async function abrir(j, c) {
+    try {
+      if (await inv("play_abrir", { uri: disco(j, c), consola: c })) {
+        if (liviano(c)) { await pausa(1500); await inv("play_cerrar_rex"); }
+        return;
+      }
+      const e = EMU[c];
+      hoja(`<h2>Falta ${e.n}</h2><p class="ayuda">Es una app gratis y de código abierto ${e.q}. Instálala desde su página oficial y vuelve a tocar «Jugar».</p>
+        <button class="b primario ancho" data-a="web">Ir a su página oficial</button>
+        <button class="b ancho" data-a="play">Ver en Google Play</button>`, a => {
+        const url = a === "web" ? e.w : a === "play" ? "https://play.google.com/store/apps/details?id=" + e.p : "";
+        if (url) inv("plugin:opener|open_url", { url }).catch(x => aviso(String(x), true));
+      });
+    } catch (x) { aviso(String(x), true); }
+  }
+})();

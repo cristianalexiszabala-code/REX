@@ -56,12 +56,21 @@ if ($t -notmatch 'REQUEST_INSTALL_PACKAGES') {
   $t = $t -replace '(<application)', "<uses-permission android:name=`"android.permission.REQUEST_INSTALL_PACKAGES`" />`n    `$1"
   $t = $t -replace '</queries>', '<intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent></queries>'
 }
+# 7) PlayStation (kotlin/RexPlay.kt): ver los emuladores instalados y el selector de carpetas.
+if ($t -notmatch 'org.ppsspp.ppsspp') {
+  $emu = 'org.ppsspp.ppssppgold','org.ppsspp.ppsspp','com.armsx2','come.nanodata.armsx2','com.armsx3','com.armsx3.play' | ForEach-Object { "<package android:name=`"$_`" />" }
+  $t = $t -replace '<queries>', ('<queries>' + ($emu -join ''))
+}
+if ($t -notmatch 'RexElegir') {
+  $t = $t -replace '(</application>)', "    <activity android:name=`"com.cazu.rex.movil.RexElegir`" android:exported=`"false`" android:theme=`"@android:style/Theme.Translucent.NoTitleBar`" />`n    `$1"
+}
 [IO.File]::WriteAllText($man, $t)
 # Rust llama a RexApps por su nombre: que el optimizador no la borre ni la renombre.
-[IO.File]::WriteAllText((Join-Path $gen "app/rex-apps.pro"), "-keep class com.cazu.rex.movil.RexApps { *; }`n")
+[IO.File]::WriteAllText((Join-Path $gen "app/rex-apps.pro"), "-keep class com.cazu.rex.movil.RexApps { *; }`n-keep class com.cazu.rex.movil.RexPlay { *; }`n-keep class com.cazu.rex.movil.RexElegir { *; }`n")
 $act = Get-ChildItem (Join-Path $gen "app/src/main/java") -Recurse -Filter MainActivity.kt | Select-Object -First 1
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexCapa.kt") (Join-Path $act.DirectoryName "RexCapa.kt") -Force
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexApps.kt") (Join-Path $act.DirectoryName "RexApps.kt") -Force
+Copy-Item (Join-Path $PSScriptRoot "kotlin/RexPlay.kt") (Join-Path $act.DirectoryName "RexPlay.kt") -Force
 
 $draw = Join-Path $gen "app/src/main/res/drawable"
 New-Item -ItemType Directory -Force $draw | Out-Null

@@ -18,6 +18,8 @@ pub mod juegos;
 mod actualizar;
 mod red;
 pub mod partidas_web;
+pub mod play;
+pub mod play_disco;
 pub mod alicesoft;
 pub mod kirikiri;
 #[path = "../../../../src-tauri/src/plugins_js.rs"]
@@ -83,6 +85,15 @@ pub fn run() {
             juegos::juego_guardar,
             unity::unity_telefono,
             celular::celular_evaluar,
+            play::play_opciones,
+            play::play_elegir_carpeta,
+            play::play_estado,
+            play::play_lista,
+            play::play_abrir,
+            play::play_aplicar,
+            play::play_deshacer,
+            play::play_telefono,
+            play::play_cerrar_rex,
             enlace::juego_traer,
             enlace::juego_llevar,
             enlace::juego_enlazar,

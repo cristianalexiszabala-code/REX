@@ -118,5 +118,15 @@ Personaje|Character|Personagem|Personnage|Figur|Personaggio|キャラクター|�
 Igual que en el PC|Same as on the PC|Igual ao PC|Comme sur le PC|Wie am PC|Come sul PC|PC と同じにする|PC와 똑같이|与电脑相同
 Copia el idioma, el color, el fondo y la mascota de tu PC al conectarse.|Copies the language, color, background and pet from your PC when it connects.|Copia o idioma, a cor, o fundo e o mascote do seu PC ao conectar.|Copie la langue, la couleur, le fond et la mascotte de votre PC à la connexion.|Übernimmt beim Verbinden Sprache, Farbe, Hintergrund und Maskottchen vom PC.|Copia lingua, colore, sfondo e mascotte dal PC quando si connette.|接続時に PC の言語、色、背景、マスコットをコピーします。|연결할 때 PC의 언어, 색, 배경, 마스코트를 복사합니다.|连接时复制电脑的语言、颜色、背景和宠物。
 Listo: el teléfono se ve como tu PC|Done: the phone now looks like your PC|Pronto: o celular ficou como o seu PC|C'est fait : le téléphone ressemble à votre PC|Fertig: Das Handy sieht jetzt aus wie dein PC|Fatto: il telefono ora è come il tuo PC|完了：スマホが PC と同じ見た目になりました|완료: 휴대폰이 PC와 같아졌습니다|完成：手机已与电脑一致
+Juega tus juegos de PS1, PSP, PS2 y PS3 en el celular, con la calidad que quieras.|Play your PS1, PSP, PS2 and PS3 games on your phone, at the quality you want.|Jogue seus jogos de PS1, PSP, PS2 e PS3 no celular, na qualidade que quiser.|Jouez à vos jeux PS1, PSP, PS2 et PS3 sur le téléphone, avec la qualité voulue.|Spiele deine PS1-, PSP-, PS2- und PS3-Spiele auf dem Handy, in der Qualität deiner Wahl.|Gioca ai tuoi giochi PS1, PSP, PS2 e PS3 sul telefono, con la qualità che vuoi.|PS1・PSP・PS2・PS3 のゲームを好きな画質でスマホで遊べます。|PS1, PSP, PS2, PS3 게임을 원하는 화질로 휴대폰에서 즐기세요.|在手机上按你想要的画质玩 PS1、PSP、PS2 和 PS3 游戏。
+Elegir carpeta de juegos|Choose games folder|Escolher pasta de jogos|Choisir le dossier des jeux|Spieleordner wählen|Scegli la cartella dei giochi|ゲームフォルダーを選ぶ|게임 폴더 선택|选择游戏文件夹
+Buscar juegos|Find games|Procurar jogos|Chercher des jeux|Spiele suchen|Cerca giochi|ゲームを検索|게임 찾기|查找游戏
+Celular flojo|Weak phone|Celular fraco|Téléphone faible|Schwaches Handy|Telefono debole|非力なスマホ|저사양 폰|低配手机
+Equilibrado|Balanced|Equilibrado|Équilibré|Ausgewogen|Bilanciato|バランス|균형|均衡
+Bonito|Pretty|Bonito|Joli|Schön|Bello|きれい|예쁘게|画质优先
+A mi gusto|My way|Do meu jeito|À mon goût|Nach meinem Geschmack|A modo mio|自分好み|내 마음대로|自定义
+Ver todos los ajustes|See all settings|Ver todos os ajustes|Voir tous les réglages|Alle Einstellungen ansehen|Vedi tutte le impostazioni|すべての設定を見る|모든 설정 보기|查看全部设置
+Volver a lo recomendado|Back to recommended|Voltar ao recomendado|Revenir aux réglages conseillés|Zurück zur Empfehlung|Torna ai consigliati|おすすめに戻す|권장값으로 되돌리기|恢复推荐设置
+Modo liviano|Light mode|Modo leve|Mode léger|Leichtmodus|Modalità leggera|軽量モード|가벼운 모드|轻量模式
 Se copiará cuando te conectes al PC|It will copy when you connect to the PC|Será copiado quando você conectar ao PC|La copie se fera à la connexion au PC|Wird beim Verbinden mit dem PC übernommen|Verrà copiato quando ti connetti al PC|PC に接続したときにコピーします|PC에 연결하면 복사됩니다|连接电脑后将会复制`.split("\n").forEach(r => { const c = r.split("|"); L.forEach((l, i) => { D[l][c[0].trim()] = c[i + 1]; }); });
 })();
