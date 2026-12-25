@@ -475,6 +475,9 @@
     return Object.assign({}, VISTA_BASE, v, localStorage.getItem("rex.girar") ? { orient: localStorage.getItem("rex.girar") } : {});
   };
   const guardarVista = (id, v) => { const t = JSON.stringify(v); localStorage.setItem("rex.vista." + id, t); localStorage.setItem("rex.vista", t); localStorage.setItem("rex.girar", v.orient); };
+  // Las barras de Android, para los WebView viejos (capa.rs barras_medir). Al girar cambian de sitio.
+  const barras = () => inv("barras_medir").catch(() => {});
+  barras(); setTimeout(barras, 800); addEventListener("resize", barras);
   // El WebView de Android no deja screen.orientation.lock: lo gira la app (capa.rs pantalla_girar).
   const girar = modo => inv("pantalla_girar", { modo }).catch(() => (modo === "auto" ? screen.orientation?.unlock?.() :
     screen.orientation?.lock?.(modo === "vertical" ? "portrait" : modo === "izquierda" ? "landscape-primary" : modo === "derecha" ? "landscape-secondary" : "landscape"))?.catch?.(() => {}));
