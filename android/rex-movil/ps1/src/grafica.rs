@@ -60,6 +60,19 @@ static MEDIAS: AtomicU32 = AtomicU32::new(0);
 static QUIERE: AtomicU32 = AtomicU32::new(0);
 static HZ: AtomicU32 = AtomicU32::new(0);
 pub static INVENTADAS: AtomicU32 = AtomicU32::new(0);
+/// La gráfica no pudo con las imágenes intermedias.
+pub static SIN_MEDIAS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Qué se muestra al llegar cada imagen del juego: qué parte del camino (1 = la del juego, tal cual) y cuánto después,
+/// en imágenes del juego. `caben` = refrescos de la pantalla por cada una. Con 60 en 90 Hz caben una y media: de cada
+/// dos del juego salen tres, a 2/3, 4/3 y 2 del camino, para que el movimiento sea parejo.
+fn plan(caben: f64, fase: &mut bool) -> &'static [(f32, f64)] {
+    const T: f64 = 1.0 / 3.0;
+    let mitad = (1.42..1.6).contains(&caben);
+    *fase = mitad && !*fase;
+    if mitad { return if *fase { &[(2.0 / 3.0, T)] } else { &[(1.0 / 3.0, 0.0), (1.0, 2.0 * T)] } }
+    if (2.8..3.2).contains(&caben) { return &[(1.0 / 3.0, 0.0), (2.0 / 3.0, T), (1.0, 2.0 * T)] }
+    if caben >= 1.92 { &[(0.5, 0.0), (1.0, 0.5)] } else { &[(1.0, 0.0)] }
+}
 pub fn poner_medias(si: bool) { QUIERE.store(si as u32, SeqCst); juntar_medias() }
 pub fn poner_hz(hz: u32) { HZ.store(hz, SeqCst); juntar_medias() }
 fn juntar_medias() { MEDIAS.store(QUIERE.load(SeqCst) * HZ.load(SeqCst), SeqCst) }
@@ -160,7 +173,7 @@ const NADA: P = std::ptr::null_mut();
 pub struct Grafica { dpy: P, cfg: P, ctx: P, fuera: P, ventana: P, nativa: usize, color: c_uint, fondo: c_uint, w: c_int, h: c_int, geo: (u32, u32),
     /// (programa, VAO, dónde va `u`, dónde va `v`). Programa 0 = esta gráfica no pudo.
     repaso: Option<(c_uint, c_uint, c_int, c_int)>,
-    medias: Option<medias::Medias>, sin_medias: bool, hora: i64, ritmo: i64, espera: c_int, pub perdida: bool }
+    medias: Option<medias::Medias>, sin_medias: bool, fase: bool, hora: i64, ritmo: i64, espera: c_int, pub perdida: bool }
 unsafe impl Send for Grafica {}
 
 impl Grafica {
@@ -187,7 +200,7 @@ impl Grafica {
             if ctx.is_null() { return Err("La gráfica de este celular no tiene OpenGL ES 3".into()) }
             let chico = [0x3057, 16, 0x3056, 16, 0x3038];
             let fuera = egl!("eglCreatePbufferSurface" (P, P, *const c_int) -> P; dpy, cfg, chico.as_ptr());
-            let mut yo = Grafica { dpy, cfg, ctx, fuera, ventana: NADA, nativa: 0, color: 0, fondo: 0, w: 0, h: 0, geo: (0, 0), repaso: None, medias: None, sin_medias: false, hora: 0, ritmo: 0, espera: 0, perdida: false };
+            let mut yo = Grafica { dpy, cfg, ctx, fuera, ventana: NADA, nativa: 0, color: 0, fondo: 0, w: 0, h: 0, geo: (0, 0), repaso: None, medias: None, sin_medias: false, fase: false, hora: 0, ritmo: 0, espera: 0, perdida: false };
             yo.actual(fuera)?;
             yo.revisar_ventana()?;
             let mut f = 0;
@@ -328,39 +341,34 @@ impl Grafica {
         let seguida = (8_000_000..75_000_000).contains(&d);
         if !seguida { if let Some(m) = self.medias.as_mut() { m.hay = false } }
         self.ritmo = if seguida && (d - self.ritmo).abs() * 4 < self.ritmo { (self.ritmo * 7 + d) / 8 } else { d };
-        if let Err(e) = self.captar(w, h) { crate::nucleo::apuntar(&e); self.sin_medias = true; return Ok(false) }
-        // Solo si en la pantalla caben el doble de imágenes.
-        let caben = seguida && self.ritmo * hz * 104 / 100 >= 2_000_000_000;
+        if let Err(e) = self.captar(w, h) { crate::nucleo::apuntar(&e); self.sin_medias = true; SIN_MEDIAS.store(true, SeqCst); return Ok(false) }
+        let plan = plan(if seguida { self.ritmo as f64 * hz as f64 / 1e9 } else { 0.0 }, &mut self.fase);
         if self.espera == 0 { egl!("eglSwapInterval" (P, c_int) -> c_uint; self.dpy, 1); self.espera = 1 }
         let Some(m) = self.medias.take() else { return Ok(false) };
-        let cuando = |yo: &Self, t: i64| -> R<()> {
-            let f = funcion(c"eglPresentationTimeANDROID".as_ptr());
-            if !f.is_null() { std::mem::transmute::<P, unsafe extern "C" fn(P, P, i64) -> c_uint>(f)(yo.dpy, yo.ventana, t); }
-            Ok(())
-        };
-        if caben {
-            let como = Como::guardar()?;
-            let r = m.pintar(0, a, b);
-            como.devolver()?;
-            r?;
+        for &(t, tras) in plan {
+            if t < 1.0 {
+                let como = Como::guardar()?;
+                let r = m.pintar(0, t, a, b);
+                como.devolver()?;
+                r?;
+            } else {
+                gl!("glBindFramebuffer" (c_uint, c_uint); 0x8CA8, m.fbo);
+                gl!("glFramebufferTexture2D" (c_uint, c_uint, c_uint, c_uint, c_int); 0x8CA8, 0x8CE0, 0x0DE1, m.imagen[m.cual], 0);
+                gl!("glBindFramebuffer" (c_uint, c_uint); 0x8CA9, 0);
+                gl!("glBlitFramebuffer" (c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_uint, c_uint); 0, 0, w as c_int, h as c_int, 0, 0, a, b, 0x4000, 0x2601);
+            }
             crate::nucleo::esperar_hora();
-            cuando(self, hora)?;
+            let f = funcion(c"eglPresentationTimeANDROID".as_ptr());
+            if !f.is_null() { std::mem::transmute::<P, unsafe extern "C" fn(P, P, i64) -> c_uint>(f)(self.dpy, self.ventana, hora + (self.ritmo as f64 * tras) as i64); }
             self.cambiar()?;
-            INVENTADAS.fetch_add(1, SeqCst);
         }
-        gl!("glBindFramebuffer" (c_uint, c_uint); 0x8CA8, m.fbo);
-        gl!("glFramebufferTexture2D" (c_uint, c_uint, c_uint, c_uint, c_int); 0x8CA8, 0x8CE0, 0x0DE1, m.imagen[m.cual], 0);
-        gl!("glBindFramebuffer" (c_uint, c_uint); 0x8CA9, 0);
-        gl!("glBlitFramebuffer" (c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_uint, c_uint); 0, 0, w as c_int, h as c_int, 0, 0, a, b, 0x4000, 0x2601);
+        INVENTADAS.fetch_add(plan.len() as u32 - 1, SeqCst);
         self.medias = Some(m);
-        crate::nucleo::esperar_hora();
-        cuando(self, if caben { hora + self.ritmo / 2 } else { hora })?;
-        self.cambiar()?;
         gl!("glBindFramebuffer" (c_uint, c_uint); 0x8D40, FBO.load(SeqCst));
         Ok(true)
     } }
     /// Para las pruebas: la imagen del medio entre dos RGB del mismo tamaño.
-    pub fn probar_medias(&mut self, w: u32, h: u32, dos: [&[u8]; 2]) -> R<Vec<u8>> {
+    pub fn probar_medias(&mut self, w: u32, h: u32, t: f32, dos: [&[u8]; 2]) -> R<Vec<u8>> {
         unsafe {
             for d in dos {
                 let v: Vec<u8> = (0..h as usize).rev().flat_map(|y| d[y * w as usize * 3..(y + 1) * w as usize * 3].chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255])).collect();
@@ -369,7 +377,7 @@ impl Grafica {
                 self.captar(w, h)?;
             }
             let m = self.medias.take().ok_or("")?;
-            let r = m.pintar(FBO.load(SeqCst), w as c_int, h as c_int);
+            let r = m.pintar(FBO.load(SeqCst), t, w as c_int, h as c_int);
             self.medias = Some(m);
             r?;
         }
@@ -479,3 +487,18 @@ fn medir_nativa(v: usize, w: u32, h: u32, f: c_int) {
 }
 #[cfg(not(target_os = "android"))]
 fn medir_nativa(_: usize, _: u32, _: u32, _: c_int) {}
+
+#[cfg(test)]
+mod pruebas_plan {
+    #[test]
+    fn imagenes_parejas_segun_la_pantalla() {
+        // (FPS del juego, Hz de la pantalla) → cuántas se ven por segundo; si no caben el doble o 1,5, no se inventa.
+        for (fps, hz, ven) in [(60, 60, 60), (60, 90, 90), (60, 120, 120), (30, 60, 60), (30, 90, 90), (30, 120, 60), (60, 144, 120), (50, 60, 50)] {
+            let (mut fase, mut horas) = (false, vec![]);
+            for i in 0..fps * 2 { for (t, tras) in super::plan(hz as f64 / fps as f64, &mut fase) { horas.push((i as f64 + tras, i as f64 - 1.0 + *t as f64)) } }
+            assert_eq!(horas.len(), ven * 2, "{fps} en {hz}");
+            // Cada imagen sale igual de separada de la anterior, y muestra justo lo que va en ese momento.
+            for h in horas.windows(2) { let paso = fps as f64 / ven as f64; for d in [h[1].0 - h[0].0, h[1].1 - h[0].1] { assert!((d - paso).abs() < 1e-3, "{fps} en {hz}: {h:?}") } }
+        }
+    }
+}

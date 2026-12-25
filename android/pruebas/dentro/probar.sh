@@ -80,7 +80,7 @@ open('/tmp/malo','wb').write(bytes(b).replace(b'BOOT2',b'XXXX2'))" "$2"
   adb push /tmp/capa1 $D/juego/grande.iso; adb push /tmp/malo $D/juego/malo.iso
   # La segunda capa: su volumen empieza 16 sectores antes de donde se busca el descriptor.
   adb shell "dd if=$D/juego/malo.iso of=$D/juego/grande.iso bs=2048 seek=1949984 conv=notrunc; truncate -s 7987200000 $D/juego/grande.iso; ls -l $D/juego; chown -R $U:$U $D; restorecon -R $D"
-  abrir2() { adb logcat -c; adb shell am force-stop $P; [ -z "$2" ] || { adb shell am start -W -n $P/.MainActivity; sleep 8; }; adb shell "am start -W -n $P/$P.RexPs1 --es pedido '${E//$J/$1}'"; }
+  abrir2() { adb logcat -c; adb shell am force-stop $P; [ -z "$2" ] || { adb shell am start -W -n $P/.MainActivity; sleep 8; }; adb shell "am start -W -n $P/$P.RexPs1 --es pedido '$(echo "${E//$J/$1}" | sed "s/\"id\":\"prueba\"/\"id\":\"$1\"/")'"; }
   abrir2 grande.iso; for k in 1 2 3 4 5 6 7 8; do adb logcat -d -s rex | grep -q "el juego arrancó" && break; sleep 2; done; sleep 4; foto 15_grande
   adb logcat -d -s rex | grep "el juego arrancó" || { echo "::error::El disco de 8 GB no abrió"; MAL=1; }
   adb logcat -d -v time | grep -E "Fatal signal" && MAL=1; adb logcat -d -v time -s rex | head -20

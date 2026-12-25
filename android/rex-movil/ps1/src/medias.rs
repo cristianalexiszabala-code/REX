@@ -48,11 +48,12 @@ void main() {
 /// El movimiento visto desde la imagen del medio. Vale el que confirman las dos imágenes: si no, un jugador que pasa por
 /// delante del césped desaparecería, porque el césped de un lado y del otro se parece. Si algo solo está en una de las
 /// dos (se tapa o se destapa), `w` dice en cuál: 100 = la anterior, -100 = la actual.
-const CENTRO: &str = "uniform highp sampler2D p, c; uniform highp isampler2D g, k, l; out ivec4 sale;
+/// `m` = en qué parte del camino va la imagen que se pinta: .5 es la mitad.
+const CENTRO: &str = "uniform highp float m; uniform highp sampler2D p, c; uniform highp isampler2D g, k, l; out ivec4 sale;
 vec2 x, tam, fondo; ivec2 fin; float menor; vec4 r;
 vec2 de(highp isampler2D t, vec2 q) { return vec2(texelFetch(t, clamp(ivec2(floor(q)), ivec2(0), fin), 0).xy) / 16.; }
 void prueba(vec2 v, float castigo) {
-  vec2 a = x - v * .5, b = x + v * .5; float d = 0.;
+  vec2 a = x - v * m, b = x + v * (1. - m); float d = 0.;
   for (int n = 0; n < 5; n++) { vec2 e = vec2(n == 1 ? 1 : n == 2 ? -1 : 0, n == 3 ? 1 : n == 4 ? -1 : 0); d += abs(textureLod(p, (a + e) * tam, 0.).r - textureLod(c, (b + e) * tam, 0.).r); }
   float ca = min(length(de(k, a) - v), 4.), cb = min(length(de(g, b) - v), 4.);
   float s = d * .2 * (ca + cb > 3. ? .5 : 1.) + .02 * (ca + cb) + castigo;
@@ -66,9 +67,9 @@ void main() {
   for (int i = 0; i < 9; i++) { vec2 o = x + vec2(i % 3 - 1, i / 3 - 1) * 2.; float f = i == 4 ? 0. : .004; prueba(de(g, o), f); prueba(de(k, o), f); }
   // Lo que viene de más lejos solo cuenta si a mitad de camino pasa justo por aquí.
   for (int j = -4; j < 5; j++) for (int i = -4; i < 5; i++) {
-    vec2 o = vec2(i, j) * 2., v = de(g, x + o), z = o - v * .5;
+    vec2 o = vec2(i, j) * 2., v = de(g, x + o), z = o - v * (1. - m);
     if (dot(z, z) < 2.3) prueba(v, .002);
-    v = de(k, x + o); z = o + v * .5;
+    v = de(k, x + o); z = o + v * m;
     if (dot(z, z) < 2.3) prueba(v, .002);
   }
   sale = ivec4(round(r));
@@ -82,21 +83,22 @@ void main() {
   corte = s / 96. > 200. ? 1. : 0.;
 }";
 /// `u.xy` = tamaño del dibujo / destino; `u.zw` = un punto de `g` en puntos del dibujo.
-const MEZCLA: &str = "uniform highp sampler2D p, c; uniform highp isampler2D g; flat in float corte; out vec4 sale;
+const MEZCLA: &str = "uniform highp float m; uniform highp sampler2D p, c; uniform highp isampler2D g; flat in float corte; out vec4 sale;
 void main() {
   vec2 uno = 1. / vec2(textureSize(p, 0)), x = gl_FragCoord.xy * u.xy;
   if (corte > .5) { sale = vec4(textureLod(c, x * uno, 0.).rgb, 1.); return; }
   vec2 q = x / u.zw - .5; ivec2 b = ivec2(floor(q)), fin = textureSize(g, 0) - 1; vec2 f = q - vec2(b);
   float menor = 99., lado = 0.; vec3 a, z;
   for (int i = 0; i < 4; i++) {
-    ivec2 o = ivec2(i & 1, i >> 1); vec4 m = vec4(texelFetch(g, clamp(b + o, ivec2(0), fin), 0));
-    vec2 v = m.xy / 32. * u.zw, lejos = abs(vec2(o) - f);
-    vec3 a1 = textureLod(p, (x - v) * uno, 0.).rgb, z1 = textureLod(c, (x + v) * uno, 0.).rgb, d = abs(a1 - z1);
-    float k = (d.r + d.g + d.b) * (abs(m.w) > 60. ? .3 : 1.) + .5 * (lejos.x + lejos.y);
-    if (k < menor) { menor = k; a = a1; z = z1; lado = m.w / 100.; }
+    ivec2 o = ivec2(i & 1, i >> 1); vec4 e = vec4(texelFetch(g, clamp(b + o, ivec2(0), fin), 0));
+    vec2 v = e.xy / 16. * u.zw, lejos = abs(vec2(o) - f);
+    vec3 a1 = textureLod(p, (x - v * m) * uno, 0.).rgb, z1 = textureLod(c, (x + v * (1. - m)) * uno, 0.).rgb, d = abs(a1 - z1);
+    float k = (d.r + d.g + d.b) * (abs(e.w) > 60. ? .3 : 1.) + .5 * (lejos.x + lejos.y);
+    if (k < menor) { menor = k; a = a1; z = z1; lado = e.w / 100.; }
   }
   vec3 d = abs(a - z);
-  sale = vec4(mix(z, a, .5 + .5 * clamp(lado * 1.5, -1., 1.) * smoothstep(.05, .25, d.r + d.g + d.b)), 1.);
+  float k = clamp(lado * 1.5, -1., 1.) * smoothstep(.05, .25, d.r + d.g + d.b), y = 1. - m;
+  sale = vec4(mix(z, a, k > 0. ? mix(y, 1., k) : y * (1. + k)), 1.);
 }";
 
 pub(super) struct Medias {
@@ -104,14 +106,14 @@ pub(super) struct Medias {
     /// Las dos últimas imágenes, ya con nitidez y color.
     pub imagen: [c_uint; 2], gris: [[c_uint; NIVELES]; 2], /// Movimiento visto desde la actual y desde la anterior, y el de la imagen del medio.
     mov: [[c_uint; NIVELES]; 2], medio: c_uint, tam: [(c_int, c_int); NIVELES],
-    pub fbo: c_uint, vao: c_uint, programas: [(c_uint, c_int); 4],
+    pub fbo: c_uint, vao: c_uint, programas: [(c_uint, c_int, c_int); 4],
     /// Dónde está la actual, y si la otra es la anterior de verdad.
     pub cual: usize, pub hay: bool,
 }
 impl Medias {
     pub unsafe fn nueva(w: u32, h: u32) -> R<Self> { unsafe {
         let lleno = |n: &str| format!("precision highp float;\nprecision highp int;\nuniform vec4 u;\n{n}");
-        let mut programas = [(0, 0); 4];
+        let mut programas = [(0, 0, 0); 4];
         for (i, (v, f)) in [(VERTICE, GRIS), (VERTICE, BUSCA), (VERTICE, CENTRO), (VERTICE_MEZCLA, MEZCLA)].into_iter().enumerate() {
             let p = programa(&format!("precision highp float;\nprecision highp int;\n{v}"), &lleno(f)).ok_or(format!("la gráfica no aceptó las imágenes intermedias ({i})"))?;
             gl!("glUseProgram" (c_uint); p);
@@ -119,7 +121,7 @@ impl Medias {
                 let d = gl!("glGetUniformLocation" (c_uint, *const c_char) -> c_int; p, n.as_ptr());
                 if d >= 0 { gl!("glUniform1i" (c_int, c_int); d, k) }
             }
-            programas[i] = (p, gl!("glGetUniformLocation" (c_uint, *const c_char) -> c_int; p, c"u".as_ptr()));
+            programas[i] = (p, gl!("glGetUniformLocation" (c_uint, *const c_char) -> c_int; p, c"u".as_ptr()), gl!("glGetUniformLocation" (c_uint, *const c_char) -> c_int; p, c"m".as_ptr()));
         }
         let base = (w.max(h) as f32 / 256.0).max(1.0);
         let tam = std::array::from_fn(|i| { let k = base * (1 << i) as f32; (((w as f32 / k).round() as c_int).max(8), ((h as f32 / k).round() as c_int).max(8)) });
@@ -148,7 +150,7 @@ impl Medias {
         gl!("glDeleteTextures" (c_int, *const c_uint); t.len() as c_int, t.as_ptr());
         gl!("glDeleteFramebuffers" (c_int, *const c_uint); 1, &self.fbo);
         gl!("glDeleteVertexArrays" (c_int, *const c_uint); 1, &self.vao);
-        for (p, _) in self.programas { gl!("glDeleteProgram" (c_uint); p) }
+        for (p, ..) in self.programas { gl!("glDeleteProgram" (c_uint); p) }
         Ok(())
     } }
     pub unsafe fn destino(&self, t: c_uint) -> R<()> { unsafe {
@@ -186,14 +188,22 @@ impl Medias {
                 self.pase(1, &[self.gris[este][n], self.gris[otro][n], g], [(1 << n) as f32, if n + 1 == NIVELES { 1.0 } else if n == 0 { 2.0 } else { 0.0 }, signo, 0.0], self.tam[n])?;
             }
         }
-        self.destino(self.medio)?;
-        self.pase(2, &[self.gris[p][0], self.gris[c][0], self.mov[0][0], self.mov[1][0], self.mov[0][2]], [0.0; 4], self.tam[0])?;
         Ok(())
     } }
-    /// Pinta la imagen del medio en `destino` (a×b).
-    pub unsafe fn pintar(&self, destino: c_uint, a: c_int, b: c_int) -> R<()> { unsafe {
+    unsafe fn parte(&self, cual: usize, t: f32) -> R<()> { unsafe {
+        gl!("glUseProgram" (c_uint); self.programas[cual].0);
+        gl!("glUniform1f" (c_int, f32); self.programas[cual].2, t);
+        Ok(())
+    } }
+    /// Pinta en `destino` (a×b) la imagen que va en la parte `t` del camino (0 = la anterior, 1 = la actual).
+    pub unsafe fn pintar(&self, destino: c_uint, t: f32, a: c_int, b: c_int) -> R<()> { unsafe {
+        let (c, p) = (self.cual, 1 - self.cual);
+        self.destino(self.medio)?;
+        self.parte(2, t)?;
+        self.pase(2, &[self.gris[p][0], self.gris[c][0], self.mov[0][0], self.mov[1][0], self.mov[0][2]], [0.0; 4], self.tam[0])?;
+        self.parte(3, t)?;
         gl!("glBindFramebuffer" (c_uint, c_uint); 0x8CA9, destino);
-        let (w, h, t) = (self.w as f32, self.h as f32, self.tam[0]);
-        self.pase(3, &[self.imagen[1 - self.cual], self.imagen[self.cual], self.medio], [w / a as f32, h / b as f32, w / t.0 as f32, h / t.1 as f32], (a, b))
+        let (w, h, k) = (self.w as f32, self.h as f32, self.tam[0]);
+        self.pase(3, &[self.imagen[1 - self.cual], self.imagen[self.cual], self.medio], [w / a as f32, h / b as f32, w / k.0 as f32, h / k.1 as f32], (a, b))
     } }
 }
