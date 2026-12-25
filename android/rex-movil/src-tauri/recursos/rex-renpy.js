@@ -96,6 +96,10 @@ window.REX_RENPY = (() => {
     if (!/Interface start took/.test(log)) return;
     clearInterval(mirar); jugando = true;
     avisar({ op: "renpy-listo", ms: Date.now() - inicio });
+    if (!window.atExit) { // Ren'Py 7 avisa que terminó por aquí
+      const M = window.Module, estado = M.setStatus;
+      M.setStatus = t => { if (t === "Bye!") avisar({ op: "salir" }); return estado?.(t); };
+    }
     try { F.unlink("/game.zip"); } catch {} // ya está desempacado: ocupaba memoria toda la partida
     if (!P.cache) setTimeout(() => guardarCache().catch(e => console.warn("[REX] caché:", e)), 6000);
   }, 700);

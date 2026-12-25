@@ -259,7 +259,7 @@
       try { window.Howler?.mute?.(true); } catch {}
       document.querySelectorAll("audio,video").forEach(m => { if (!m.paused) { m.dataset.rexPausa = "1"; m.pause(); } });
     }
-    if (d.op === "sacar") Promise.resolve(window.REX_SACAR_PARTIDAS?.()).then(() => avisar({ op: "sacadas" }));
+    if (d.op === "sacar") Promise.resolve(window.REX_RENPY?.autoguardar()).then(() => window.REX_SACAR_PARTIDAS?.()).then(() => avisar({ op: "sacadas" }));
     if (d.op === "vista") vista(d);
     if (d.op === "seguir") {
       despertar();

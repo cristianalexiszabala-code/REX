@@ -642,9 +642,11 @@ mod pruebas {
         fs::write(m.join("main.py"), b"#").unwrap();
         fs::write(m.join("renpy/__init__.pyc"), b"x").unwrap();
         let r = preparar(&d, &m, |_, _| {}).unwrap();
-        assert!(!g.join("archive.rpa").exists(), "el .rpa se borra tras sacarlo");
-        assert_eq!(fs::read(g.join("script.rpyc")).unwrap(), b"hola!");
-        assert_eq!(fs::read(g.join("images/bg.png")).unwrap(), PNG_1X1);
+        assert!(g.join("archive.rpa").exists() && !g.join("images").exists(), "el .rpa se lee sin sacarlo");
+        let (dentro, raros) = en_rpa(&d);
+        assert!(raros.is_empty());
+        assert_eq!(dentro["script.rpyc"].todo().unwrap(), b"hola!");
+        assert_eq!(dentro["images/bg.png"].todo().unwrap(), PNG_1X1);
         assert_eq!((r.en_zip, r.a_pedido), (3, 2));
         let mut z = zip::ZipArchive::new(fs::File::open(game_zip(&d)).unwrap()).unwrap();
         let nombres: Vec<String> = z.file_names().map(String::from).collect();
@@ -655,5 +657,54 @@ mod pruebas {
         let mut lista = String::new();
         z.by_name("game/renpyweb_remote_files.txt").unwrap().read_to_string(&mut lista).unwrap();
         assert_eq!(lista, "audio/tema.ogg\nmusic -\nimages/bg.png\nimage 1,1\n");
+        drop(z);
+
+        // Lo compilado en el celular entra en game.zip una sola vez y se olvida si el juego cambia.
+        use base64::Engine;
+        let b64 = |b: &[u8]| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b);
+        let mut trozos = vec![];
+        assert!(guardar_cache(&format!("0/1/{}/{}", b64(b"../fuera.rpyb"), b64(b"x")), &mut trozos, &d).is_err());
+        guardar_cache(&format!("0/2/{}/{}", b64(b"cache/screens.rpyb"), b64(b"ho")), &mut trozos, &d).unwrap();
+        guardar_cache(&format!("1/2/{}/{}", b64(b"cache/screens.rpyb"), b64(b"la")), &mut trozos, &d).unwrap();
+        guardar_cache("listo", &mut trozos, &d).unwrap();
+        assert!(listo(&d, &m));
+        juntar_cache(&d).unwrap();
+        juntar_cache(&d).unwrap();
+        assert!(listo(&d, &m));
+        let mut z = zip::ZipArchive::new(fs::File::open(game_zip(&d)).unwrap()).unwrap();
+        let mut b = String::new();
+        z.by_name("game/cache/screens.rpyb").unwrap().read_to_string(&mut b).unwrap();
+        assert_eq!(b, "hola");
+        fs::write(g.join("traduccion.rpy"), b"# otra").unwrap();
+        assert!(!listo(&d, &m), "una traducción nueva obliga a preparar otra vez");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn el_ultimo_rpa_por_nombre_manda() {
+        let d = tmp("orden");
+        let g = d.join("game");
+        fs::create_dir_all(&g).unwrap();
+        let bueno = rpa_de_prueba();
+        let mut parche = bueno.clone();
+        let i = parche.windows(5).position(|v| v == b"hola!").unwrap();
+        parche[i..i + 5].copy_from_slice(b"nuevo");
+        fs::write(g.join("archive.rpa"), bueno).unwrap();
+        fs::write(g.join("patch.rpa"), parche).unwrap();
+        fs::write(g.join("roto.rpa"), b"otra cosa").unwrap();
+        let (dentro, raros) = en_rpa(&d);
+        assert_eq!(dentro["script.rpyc"].todo().unwrap(), b"nuevo");
+        assert_eq!(raros, vec![g.join("roto.rpa")]);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn reconoce_lo_compilado_del_mismo_guion() {
+        use md5::{Digest, Md5};
+        let rpyc = |t: &[u8]| [b"RENPY RPC2".to_vec(), Md5::digest(t).to_vec()].concat();
+        assert!(compilado_al_dia(b"a\nb", &rpyc(b"a\nb")));
+        assert!(compilado_al_dia(b"a\r\nb", &rpyc(b"a\nb")));
+        assert!(compilado_al_dia(b"a", &rpyc(b"a_2025-07-06")));
+        assert!(!compilado_al_dia(b"a", &rpyc(b"b")) && !compilado_al_dia(b"a", b""));
     }
 }
