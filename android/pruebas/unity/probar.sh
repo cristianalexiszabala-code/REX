@@ -13,8 +13,18 @@ adb logcat -c
 adb shell am start -W -n $P/.MainActivity
 esperar "Agregar juego" 15 || MAL=1; foto 1_rex
 tocar "Agregar juego"; sleep 6; foto 2_elegir
-# El selector de Android 11 no hace caso a un toque sin duración: se prueba también con el dedo un momento puesto.
-for k in "tap" "swipe" "fila"; do xy=$(donde "JuegoUnity"); case $k in tap) adb shell input tap $xy;; swipe) adb shell input swipe $xy $xy 120;; fila) adb shell input swipe 540 $((${xy#* } + 40)) 540 $((${xy#* } + 40)) 120;; esac; esperar "Intentarlo igual" 4 && { echo "Selector: $k"; break; }; done; foto 3_aviso
+# En Android 11 emulado los «Recientes» del selector no hacen caso al toque: se prueba también desde Descargas y con el teclado.
+ELEGIDO=
+for k in recientes descargas teclado; do
+  case $k in
+    descargas) xy=$(ver | grep -oP 'content-desc="Show roots"[^>]*bounds="\K[^"]+' | centro); adb shell input tap $xy; sleep 3; tocar "Downloads"; sleep 3; foto 2_$k; tocar "JuegoUnity";;
+    teclado) for t in 1 2 3 4 5 6 7 8; do adb shell input keyevent DPAD_DOWN; done; foto 2_$k; adb shell input keyevent ENTER;;
+    *) tocar "JuegoUnity";;
+  esac
+  esperar "Intentarlo igual" 4 && { ELEGIDO=$k; MAL=0; echo "Selector: $k"; break; }
+done
+[ -n "$ELEGIDO" ] || { adb logcat -d | grep -iE "documentsui|REX|cazu" | tail -60; exit 1; }
+foto 3_aviso
 tocar "Intentarlo igual"; foto 4_permiso; tocar "Dar el permiso"; sleep 4; foto 5_ajuste_rex
 # El interruptor del ajuste de Android.
 interruptor() { local xy; xy=$(ver | grep -oP '(checkable="true"|text="Allow access)[^>]*bounds="\K[^"]+' | tail -1 | centro); [ -n "$xy" ] && adb shell input tap $xy; sleep 3; foto $1; adb shell input keyevent BACK; sleep 6; }
