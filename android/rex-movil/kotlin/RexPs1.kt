@@ -116,6 +116,8 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     @Volatile private var abierto = false
     private var hilo: Thread? = null
     private var aspecto = 4f / 3f
+    /** Con el código de pantalla ancha encendido, el juego ya dibuja para esta proporción. 0 = no. */
+    private var ancha = 0f
 
     override fun avisar(t: String) = runOnUiThread { Toast.makeText(this, t, Toast.LENGTH_LONG).show() }
 
@@ -184,12 +186,21 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         if (pm.isSustainedPerformanceModeSupported) window.setSustainedPerformanceMode(si)
     }
 
+    private fun mirarAncha() {
+        if (consola != "psp") return
+        orden("trucos") { r ->
+            val l = JSONArray(r)
+            ancha = (0 until l.length()).map { l.getJSONObject(it) }.firstOrNull { it.optBoolean("activo") && proporcion(it.optString("nombre")) != null }?.let { proporcion(it.getString("nombre")) } ?: 0f
+            encajar()
+        }
+    }
     /** Tamaño de la imagen: como la tele, o toda la pantalla. */
     private fun encajar() {
         val w = raiz.width; val h = raiz.height
         if (w == 0 || h == 0) return
         val lleno = pref.getBoolean("estirar", false)
-        val (a, b) = if (lleno) w to h else if (w > h * aspecto) (h * aspecto).roundToInt() to h else w to (w / aspecto).roundToInt()
+        val f = if (ancha > 0) ancha else aspecto
+        val (a, b) = if (lleno) w to h else if (w > h * f) (h * f).roundToInt() to h else w to (w / f).roundToInt()
         val lp = imagen.layoutParams as FrameLayout.LayoutParams
         if (lp.width != a || lp.height != b) { lp.width = a; lp.height = b; imagen.layoutParams = lp }
     }
@@ -265,7 +276,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         if (cambio || consola == "psp" || pref.getBoolean("modo_fresco", false) || calor) runOnUiThread { guardarAjustes(); mirarFresco() }
         val av = Ps1Nativo.av()
         val fps = av[0]; val hz = av[1].roundToInt()
-        runOnUiThread { aspecto = av[2].toFloat(); refresco = fps.toFloat(); if (enPantalla) pedirRefresco(imagen.holder.surface); encajar(); mirarMedias(); ofrecerSeguir() }
+        runOnUiThread { aspecto = av[2].toFloat(); refresco = fps.toFloat(); if (enPantalla) pedirRefresco(imagen.holder.surface); encajar(); mirarAncha(); mirarMedias(); ofrecerSeguir() }
         val minimo = AudioTrack.getMinBufferSize(hz, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
         val pista = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
@@ -1067,6 +1078,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             cuerpo.mas(interruptor("⏪ Retroceder: vuelve hasta 10 minutos atrás", pref.getBoolean("retroceder", false)) { pref.edit().putBoolean("retroceder", it).apply(); if (!it) orden("retro_vaciar", JSONObject()) })
             cuerpo.mas(letra("Gasta memoria y puede dar un tironcito cada 15 segundos.", 13f, GRIS))
         }
+        if (consola == "psp") trucos.verAncha(cuerpo.mas(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }) as LinearLayout, maxOf(raiz.width, raiz.height).toFloat() / maxOf(1, min(raiz.width, raiz.height))) { mirarAncha() }
         cuerpo.mas(interruptor("Estirar a toda la pantalla (deforma un poco)", pref.getBoolean("estirar", false)) { pref.edit().putBoolean("estirar", it).apply(); encajar() })
         if ((getSystemService(Context.POWER_SERVICE) as PowerManager).isSustainedPerformanceModeSupported)
             cuerpo.mas(interruptor("Velocidad pareja: sin bajones cuando se calienta", pref.getBoolean("fresco", false)) { pref.edit().putBoolean("fresco", it).apply(); sostener(it || templado) })
