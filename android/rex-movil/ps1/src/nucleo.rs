@@ -228,7 +228,11 @@ impl Partida {
             let xml = format!("<Config>\n\t<Preference Name=\"system.language\" Type=\"integer\" Value=\"{}\" />\n\t<Preference Name=\"renderer.widescreen\" Type=\"boolean\" Value=\"{}\" />\n\t<Preference Name=\"audio.spublockcount\" Type=\"integer\" Value=\"8\" />\n</Config>\n", ops["play_language"], ops["play_widescreen"]);
             partidas::escribir(&ruta("config.xml"), xml.as_bytes())?;
             let n = p.nucleo.file_name().unwrap_or_default().to_string_lossy();
-            if crate::enganche::poner(&n) == 0 { return Err("Este celular no deja abrir juegos de PS2 dentro de REX".into()) }
+            #[cfg(any(target_os = "android", target_os = "linux"))]
+            let puesto = crate::enganche::poner(&n) > 0;
+            #[cfg(not(any(target_os = "android", target_os = "linux")))]
+            let puesto = !n.is_empty() && false;
+            if !puesto { return Err("Este celular no deja abrir juegos de PS2 dentro de REX".into()) }
         }
         let correr = unsafe {
             f!(lib, "retro_set_environment", unsafe extern "C" fn(unsafe extern "C" fn(c_uint, *mut c_void) -> bool))(entorno);
