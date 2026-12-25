@@ -600,6 +600,7 @@
   }
   const prefs = (j, c) => leer("juego", {})[j.uri] || { c: recomendada(c), base: recomendada(c), aj: {} };
   const ponerPrefs = (j, p) => guardar("juego", { ...leer("juego", {}), [j.uri]: p });
+  const motorDe = p => (p.motor === "rex" ? "rex" : null);
   /** El valor de cada ajuste según la calidad elegida. */
   const valores = (ops, p) => Object.fromEntries(ops.map(o => [o.id, String(p.c === "gusto" ? p.aj[o.id] ?? o[p.base] : o[p.c])]));
   /** PS2 con .cue: el disco es la primera pista. */
@@ -629,6 +630,9 @@
     if (c === "ps2") ps2Sirve = await inv("ps1_estado", { consola: c }).then(x => x.sirve !== false, () => true);
     const ops = await opciones(c);
     let p = prefs(j, c);
+    // El motor de PSP elegido no se pierde al cambiar la calidad.
+    const poner = q => { p = { ...q, motor: q.motor ?? p.motor }; ponerPrefs(j, p); };
+    const hayRex = c === "psp" && await inv("ps1_estado", { consola: c, motor: "rex" }).then(x => x.sirve !== false, () => false);
     const n = nivelDe(c);
     const d = document.createElement("dialog");
     d.className = "hoja psHoja";
@@ -652,6 +656,8 @@
         <button class="b primario ancho psJugar" data-a="jugar">▶ Jugar</button>
         ${nuevo ? `<p class="ayuda">${nuevo}</p>` : ""}
         ${primeroAparte ? '<p class="ayuda">Si va mal, en «Más opciones» puedes abrirlo con ARMSX2.</p>' : ""}
+        ${hayRex ? `<div class="psCalidad">${[["rex", "PSP de REX"], ["ppsspp", "PPSSPP"]].map(([k, t]) => `<button class="b${motorDe(p) === (k === "rex" ? k : null) ? " primario" : ""}" data-m="${k}" aria-pressed="${motorDe(p) === (k === "rex" ? k : null)}"><b>${t}</b></button>`).join("")}</div>
+        <p class="ayuda">Tus partidas sirven en los dos. Las partidas rápidas son de cada motor.</p>` : ""}
         ${ops.length ? `<button class="b ancho" data-a="plegar" aria-expanded="${abierto}">⚙ Calidad: ${CALIDADES.find(x => x[0] === p.c)?.[2] || "Equilibrado"} ${abierto ? "▾" : "▸"}</button>` : ""}
         ${abierto ? `<div class="psCalidad">${CALIDADES.map(([k, i, t, s]) => `<button class="b${p.c === k ? " primario" : ""}" data-c="${k}" aria-pressed="${p.c === k}"><i>${i}</i><b>${t}</b><small>${s}</small></button>`).join("")}</div>
         <button class="b ancho" data-a="lista">${lista ? "Ocultar los ajustes" : "Ver todos los ajustes"}</button>
@@ -673,6 +679,7 @@
           : c === "ps2" ? '<p class="ayuda"><button class="psEnlace" data-a="carpeta">Elegir la carpeta de ARMSX2</button> para que REX le ponga tus ajustes.</p>' : ""}` : ""}
         ${["ps1", "psp", "ps2"].includes(c) ? '<button class="b ancho" data-a="partida">💾 Cambiar mi partida</button>' : ""}
         ${c === "psp" ? '<button class="b ancho" data-a="traer">⬇ Traer mis partidas de PPSSPP</button>' : ""}
+        ${c === "psp" && /\.iso$/i.test(j.nombre) ? `<button class="b ancho" data-a="cso">🗜 Hacer más liviano · ocupa ${mb(j.bytes)}</button>` : ""}
         ${j.consola ? "" : '<button class="b ancho" data-a="consola">¿Otra consola?</button>'}
         <small>Este juego</small>
         <div class="psEste"><button class="b" data-a="nombre">✏️ Nombre</button><button class="b" data-a="portada">🖼 Portada</button>
@@ -701,8 +708,8 @@
       if (!r || visto[c + id] === ahora) return;
       guardar("delJuego", { ...visto, [c + id]: ahora });
       const aj = r.ajustes && Object.keys(r.ajustes).length ? r.ajustes : null;
-      p = aj ? { c: "gusto", base: CALIDADES.some(x => x[0] === r.calidad && x[0] !== "gusto") ? r.calidad : p.base, aj } : { c: r.calidad || p.c, base: r.calidad || p.base, aj: {} };
-      ponerPrefs(j, p); dibujar();
+      poner(aj ? { c: "gusto", base: CALIDADES.some(x => x[0] === r.calidad && x[0] !== "gusto") ? r.calidad : p.base, aj } : { c: r.calidad || p.c, base: r.calidad || p.base, aj: {} });
+      dibujar();
     };
     const alVolver = () => { if (document.visibilityState === "visible") delJuego(); };
     document.addEventListener("visibilitychange", alVolver);
@@ -713,17 +720,19 @@
       if (e.target.hasAttribute("data-trucos")) return guardar("trucos", e.target.checked);
       const o = e.target.dataset.o;
       if (!o) return;
-      p = { c: "gusto", base: p.base, aj: { ...valores(ops, p), [o]: e.target.value } };
-      ponerPrefs(j, p); dibujar();
+      poner({ c: "gusto", base: p.base, aj: { ...valores(ops, p), [o]: e.target.value } });
+      dibujar();
     };
     d.onclick = async e => {
       if (e.target === d) return d.close();
       const k = e.target.closest("[data-c]")?.dataset.c;
       if (k) {
-        if (k === "gusto") { p = { c: "gusto", base: p.base, aj: valores(ops, p) }; lista = true; }
-        else p = { c: k, base: k, aj: {} };
-        ponerPrefs(j, p); return dibujar();
+        if (k === "gusto") { poner({ c: "gusto", base: p.base, aj: valores(ops, p) }); lista = true; }
+        else poner({ c: k, base: k, aj: {} });
+        return dibujar();
       }
+      const m = e.target.closest("[data-m]")?.dataset.m;
+      if (m) { poner({ ...p, motor: m }); return dibujar(); }
       const a = e.target.closest("[data-a]")?.dataset.a;
       if (a === "cerrar") d.close();
       if (a === "borrar") { d.close(); borrar(j); }
@@ -731,7 +740,8 @@
       if (a === "nombre") { d.close(); cambiarNombre(j); }
       if (a === "plegar") { abierto = !abierto; dibujar(); }
       if (a === "lista") { lista = !lista; dibujar(); }
-      if (a === "recomendado") { const r = recomendada(c); p = { c: r, base: r, aj: {} }; ponerPrefs(j, p); dibujar(); }
+      if (a === "recomendado") { const r = recomendada(c); poner({ c: r, base: r, aj: {} }); dibujar(); }
+      if (a === "cso") { d.close(); alivianar(j); }
       if (a === "carpeta") { await elegir(c); if (d.open) dibujar(); }
       if (a === "deshacer") {
         try { aviso((await inv("play_deshacer", ajusteArgs(j, c))) ? "Listo: quedó como estaba" : "REX no había cambiado nada"); }
@@ -756,6 +766,61 @@
     delJuego();
     inv("play_telefono").then(t => { deTel = t; avisos(); }).catch(() => {});
     if (c === "psp" || c === "ps2") inv("play_estado").then(e => { ESTADO = e; if (d.open) dibujar(); }).catch(() => {});
+  }
+
+  /* ---------------- hacer más liviano (.iso → .cso) ---------------- */
+  let pintarCso = null;
+  R.TAURI.event.listen("cso-avance", e => pintarCso?.(e.payload));
+  /** La copia nueva se queda con las partidas, el nombre, la portada y los ajustes del juego. */
+  function heredar(j, nuevo) {
+    idDe(j);
+    const ids = leer("ids", {});
+    guardar("ids", { ...ids, [nuevo.uri]: ids[j.uri] });
+    for (const k of ["portada", "nombres"]) {
+      const v = leer(k, {}), x = v[clavePortada(j)];
+      if (x) guardar(k, { ...v, [clavePortada(nuevo)]: x });
+    }
+    const aj = leer("juego", {})[j.uri];
+    if (aj) ponerPrefs(nuevo, aj);
+    if (leer("ultimo", "") === j.uri) guardar("ultimo", nuevo.uri);
+  }
+  async function alivianar(j) {
+    if (pintarCso) return aviso("Espera a que termine el juego que se está comprimiendo");
+    const d = document.createElement("dialog");
+    d.className = "hoja psHoja";
+    d.innerHTML = `<div class="tarjeta"><h2>Haciendo más liviano ${esc(nombre(j))}</h2><div class="barraProg grande" style="--p:0"><i></i></div>
+      <p class="ayuda">Comprimiendo… 0 %</p><p class="ayuda">Deja REX abierto. Tu .iso no se toca.</p><button class="b ancho">Cancelar</button></div>`;
+    document.body.appendChild(d);
+    const cancelar = () => inv("play_cso_cancelar").catch(() => {});
+    d.querySelector("button").onclick = cancelar;
+    d.oncancel = e => { e.preventDefault(); cancelar(); };
+    pintarCso = a => {
+      d.querySelector(".barraProg").style.setProperty("--p", a.pct / 100);
+      d.querySelector(".ayuda").textContent = `${a.fase === "comprobando" ? "Comprobando la copia" : "Comprimiendo"}… ${a.pct} %`;
+    };
+    d.showModal();
+    const luz = await navigator.wakeLock?.request("screen").catch(() => null);
+    let r, mal = "";
+    try { r = await inv("play_cso_hacer", { uri: j.uri, nombre: j.nombre }); }
+    catch (e) { mal = String(e); }
+    pintarCso = null; luz?.release(); d.close(); d.remove();
+    if (mal) return aviso(mal === "Cancelado" ? "Cancelado: tu juego quedó igual" : porque(mal), mal !== "Cancelado");
+    heredar(j, { ...j, nombre: r.nombre, uri: r.uri });
+    buscar(true);
+    hoja(`<h2>Listo: ahora ocupa ${mb(r.bytes)}</h2><p class="ayuda">Antes ocupaba ${mb(j.bytes)}. REX comprobó la copia entera y es igual al original.</p>
+      ${r.aparte ? '<p class="ayuda">La copia quedó en la carpeta de REX.</p>' : ""}
+      <p class="ayuda">¿Borro el .iso para liberar espacio? No se puede recuperar.</p>
+      <button class="b peligro ancho" data-a="si">🗑 Borrar el .iso</button><button class="b ancho" data-a="no">Dejar los dos</button>`, async a => {
+      if (a !== "si") return;
+      try {
+        if (j.uri.startsWith("file://")) await inv("play_borrar_juego", { uri: j.uri });
+        else await inv("play_borrar_archivos", { uris: [j.uri] });
+      } catch (e) { return aviso(/^ES_PERMISO|SecurityException|UnsupportedOperation/.test(String(e)) ? "Android no deja que REX borre el .iso. Bórralo con la app Archivos." : String(e), true); }
+      // La portada puede ir por nombre: la nueva ya tiene la suya.
+      olvidar(j);
+      guardar("ultimo", r.uri);
+      aviso(`Liberaste ${mb(j.bytes - r.bytes)}`);
+    });
   }
 
   async function ponerPortada(j) {
@@ -986,36 +1051,38 @@
   }
 
   /* ---------------- jugar ---------------- */
-  const bajas = {}; // consola → { pct, promesa } mientras baja
+  const bajas = {}; // consola (y motor) → { pct, promesa } mientras baja
   let pintarBaja = () => {};
   R.TAURI.event.listen("ps1-baja", e => {
-    const b = bajas[e.payload.consola];
+    const b = bajas[e.payload.consola + (e.payload.motor || "")];
     if (b) { b.pct = e.payload.pct; pintarBaja(); }
   });
   const porque = e => (/os error 28|no space/i.test(e) ? "No hay espacio en el teléfono: libera al menos 100 MB." : String(e));
 
-  /** Hoja fija con barra mientras baja el motor. true = listo para jugar; false = la persona la cerró. */
-  function bajarMotor(c) {
+  /** Hoja fija con barra mientras baja el motor. true = listo para jugar; false = la persona la cerró;
+      "otro" = falló el PSP de REX y quiere jugar con PPSSPP. */
+  function bajarMotor(c, motor = null) {
+    const k = c + (motor || "");
     return new Promise(res => {
       const d = document.createElement("dialog");
       d.className = "hoja psHoja";
       document.body.appendChild(d);
       let listo = false, mal = "";
       const dibujar = () => {
-        const pct = bajas[c]?.pct || 0;
+        const pct = bajas[k]?.pct || 0;
         // Con cada porcentaje solo cambian la barra y el número: rehacer la hoja se comería un toque en «Cerrar».
         const barra = !mal && d.querySelector(".barraProg");
         if (barra) { barra.style.setProperty("--p", pct / 100); d.querySelector(".ayuda").textContent = pct + " %"; return; }
-        d.innerHTML = `<div class="tarjeta"><h2>Preparando ${nombreDe(c)}, solo la primera vez</h2>
-          ${mal ? `<p class="msg mal">${esc(mal)}</p><button class="b primario ancho" data-a="otra">🔄 Probar otra vez</button>`
+        d.innerHTML = `<div class="tarjeta"><h2>Preparando ${motor ? "el PSP de REX" : nombreDe(c)}, solo la primera vez</h2>
+          ${mal ? `<p class="msg mal">${esc(mal)}</p><button class="b primario ancho" data-a="otra">🔄 Probar otra vez</button>${motor ? '<button class="b ancho" data-a="ppsspp">▶ Jugar con PPSSPP</button>' : ""}`
             : `<div class="barraProg" style="--p:${pct / 100}"><i></i></div><p class="ayuda">${pct} %</p>`}
           <button class="b ancho" data-a="cerrar">Cerrar</button></div>`;
       };
       const empezar = async () => {
         mal = "";
         // Un segundo toque se une a la misma descarga.
-        const b = bajas[c] = bajas[c] || { pct: 0 };
-        b.promesa = b.promesa || inv("ps1_bajar", { consola: c }).finally(() => delete bajas[c]);
+        const b = bajas[k] = bajas[k] || { pct: 0 };
+        b.promesa = b.promesa || inv("ps1_bajar", { consola: c, motor }).finally(() => delete bajas[k]);
         pintarBaja = dibujar; dibujar();
         try { await b.promesa; if (d.open) { listo = true; d.close(); } }
         catch (e) { mal = porque(e); if (d.open) dibujar(); }
@@ -1025,6 +1092,7 @@
         const a = e.target.closest("[data-a]")?.dataset.a;
         if (e.target === d || a === "cerrar") d.close();
         if (a === "otra") empezar();
+        if (a === "ppsspp") { listo = "otro"; d.close(); }
       };
       d.showModal();
       empezar();
@@ -1058,8 +1126,14 @@
   setTimeout(mirarCaida, 2500);
 
   async function jugarDentro(j, c, ops, p, mas = {}) {
-    if (!(await inv("ps1_estado", { consola: c })).listo && !(await bajarMotor(c))) return;
-    await inv("ps1_jugar", { consola: c, archivos: j.archivos, principal: j.nombre, titulo: j.titulo, id: idDe(j),
+    let motor = c === "psp" ? motorDe(p) : null;
+    if (!(await inv("ps1_estado", { consola: c, motor })).listo) {
+      const r = await bajarMotor(c, motor);
+      if (!r) return;
+      // Solo por esta vez: su elección queda guardada.
+      if (r === "otro") { motor = null; if (!(await inv("ps1_estado", { consola: c })).listo && !(await bajarMotor(c))) return; }
+    }
+    await inv("ps1_jugar", { consola: c, motor, archivos: j.archivos, principal: j.nombre, titulo: j.titulo, id: idDe(j),
       calidad: p.c === "gusto" ? p.base : p.c, ajustes: { ...valores(ops, p), ...mas }, serie: c === "psp" ? (j.serie || "").replace(/-/g, "") : j.serie });
     // Si se cierra enseguida, a veces la página ni se entera de que dejó de verse.
     for (const t of [4000, 9000]) setTimeout(mirarCaida, t);

@@ -23,6 +23,7 @@ pub mod play;
 pub mod play_disco;
 mod play_guardadas;
 mod play_abrir;
+mod play_cso;
 pub mod alicesoft;
 pub mod kirikiri;
 mod logros;
@@ -121,6 +122,8 @@ pub fn run() {
             play::play_lista,
             play::play_guardada,
             play_abrir::play_borrar_juego,
+            play_cso::play_cso_hacer,
+            play_cso::play_cso_cancelar,
             play::play_abrir,
             play::play_aplicar,
             play::play_deshacer,
