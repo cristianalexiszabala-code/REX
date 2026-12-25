@@ -103,14 +103,14 @@ async function tocar(sel, seg = 30) {
   console.log("no pude tocar", sel, JSON.stringify(ultimo));
   return false;
 }
-// Selector de archivos de Android (no es de REX): se busca por su texto. Un segundo de espera: el de Android 11 ignora el toque que llega pegado a «uiautomator dump».
+// Selector de archivos de Android (no es de REX): se busca por su texto. El del Android 11 emulado ignora los toques (igual en la prueba de Unity): ahí se importa por la orden de REX.
 function tocarAndroid(re) {
   sh("uiautomator dump /sdcard/u.xml");
   const xml = sh("cat /sdcard/u.xml");
   for (const n of xml.match(/<node [^>]*>/g) || []) {
     const t = (n.match(/ text="([^"]*)"/) || [])[1] + "|" + (n.match(/content-desc="([^"]*)"/) || [])[1];
     const b = n.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
-    if (b && re.test(t) && !/Preview|Vista previa/.test(t)) { console.log("toco en Android", n.replace(/ (?:index|package|resource-id|checkable|checked|focusable|focused|scrollable|long-clickable|password|NAF)="[^"]*"/g, "")); const x = (+b[1] + +b[3]) >> 1, y = (+b[2] + +b[4]) >> 1; sh(`sleep 1; input tap ${x} ${y}`); return true; }
+    if (b && re.test(t) && !/Preview|Vista previa/.test(t)) { console.log("toco en Android", n.replace(/ (?:index|package|resource-id|checkable|checked|focusable|focused|scrollable|long-clickable|password|NAF)="[^"]*"/g, "")); const x = (+b[1] + +b[3]) >> 1, y = (+b[2] + +b[4]) >> 1; sh(`input tap ${x} ${y}`); return true; }
   }
   return false;
 }
@@ -280,7 +280,8 @@ async function importar() {
   }
   const log = sh("logcat -d -v brief");
   const deRex = l => l.includes(`(${String(pid).padStart(5)})`);
-  const malas = log.split("\n").filter(l => /FATAL EXCEPTION|Fatal signal|Render process gone|RenderProcessGone/i.test(l) || (deRex(l) && /java\.lang\.\w*Exception/.test(l)));
+  // «UiAutomation» es la herramienta de la prueba (uiautomator dump), no REX.
+  const malas = log.split("\n").filter(l => !/FATAL EXCEPTION: UiAutomation/.test(l)).filter(l => /FATAL EXCEPTION|Fatal signal|Render process gone|RenderProcessGone/i.test(l) || (deRex(l) && /java\.lang\.\w*Exception/.test(l)));
   if (malas.length) fallo("logcat: " + malas.slice(0, 5).join(" | "));
   if (fallos.length) {
     console.log("--- errores en la consola ---\n" + errores.join("\n"));
