@@ -298,11 +298,20 @@
         buscar(true);
         if (consolaDe(j)) { tab = consolaDe(j); pintar(); ficha(j); } else preguntarConsola(j);
       } else if (r.tipo === "ps3") mensaje(`✓ Quedó en «${r.carpeta}». Ábrelo desde ARMSX3 eligiendo esa carpeta.`, "ok");
-      else if (r.tipo === "importar") { ir("telefono"); R.importar(ruta); }
+      else if (r.tipo === "importar") {
+        ir("telefono");
+        const p = R.importar(ruta);
+        // Quien llegó por «Abrir con REX» no estaba en esa pestaña: el fallo se le muestra en una hoja.
+        if (ruta === deFuera) p?.then(() => {
+          const m = $("#impMsg");
+          if (!m.classList.contains("mal")) return;
+          hoja(`<h2>${/^No reconocí/.test(m.textContent) ? "Ahí no hay un juego que REX conozca. No cambié nada" : esc(m.textContent)}</h2><button class="b primario ancho" data-a="otro">📄 Abrir otro</button>`, () => abrirArchivo());
+        });
+      }
       else if (r.tipo === "apk") { ir("telefono"); R.instalarApk(ruta); }
       return r.tipo === "juego" || r.tipo === "ps3";
     } catch (e) { mensaje(String(e) === "Cancelado" ? "Cancelado." : String(e), "mal"); }
-    finally { luz?.release(); trabajando = false; $("#psProg").hidden = $("#psCancelar").hidden = true; }
+    finally { luz?.release(); trabajando = false; $("#psProg").hidden = $("#psCancelar").hidden = true; mirarAbrirCon(); }
   }
 
   async function abrirArchivo(dada) {
@@ -331,6 +340,18 @@
     // Solo se ofrece borrar un .zip que de verdad quedó preparado.
     if (await seguir(() => inv("play_descomprimir", { uri: j.uri, nombre: j.nombre }))) { zipUsado = { uri: j.uri, nombre: j.nombre }; $("#psBorrarZip").hidden = false; }
   }
+
+  /* ---------------- «Abrir con REX»: siempre con una hoja antes, nada se copia sin ese toque ---------------- */
+  let deFuera = "";
+  async function mirarAbrirCon() {
+    if (trabajando) return; // se vuelve a pedir al terminar
+    const a = await inv("abrir_con").catch(() => null);
+    if (!a) return;
+    hoja(`<h2>¿Abrir «${esc(a.nombre || "este archivo")}» en REX?${a.bytes ? " · " + mb(a.bytes) : ""}</h2><p class="ayuda">REX hace su copia; después puedes borrar la descarga.</p>
+      <button class="b primario ancho" data-a="abrir">📄 Abrirlo</button>`, x => { if (x === "abrir") { deFuera = a.uri; R.abrirPlay(a.uri); } });
+  }
+  R.TAURI.event.listen("abrir-con", mirarAbrirCon);
+  setTimeout(mirarAbrirCon, 400);
 
   // «Agregar juego» de siempre recibió uno de PlayStation: sigue por aquí.
   R.abrirPlay = async ruta => { await $("#btnPlay").onclick(); abrirArchivo(ruta); };

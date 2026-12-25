@@ -111,6 +111,7 @@ pub fn run() {
             play::play_lanzar,
             play::play_cerrar_rex,
             play_abrir::play_archivo,
+            play_abrir::abrir_con,
             play_abrir::play_descomprimir,
             play_abrir::play_cancelar,
             play_abrir::play_borrar_zip,
@@ -150,6 +151,12 @@ pub fn run() {
             traduccion::traduccion_aplicar,
             traduccion::traduccion_deshacer,
         ])
-        .run(tauri::generate_context!())
-        .expect("no se pudo iniciar REX");
+        .build(tauri::generate_context!())
+        .expect("no se pudo iniciar REX")
+        .run(|_app, _ev| {
+            #[cfg(target_os = "android")]
+            if let tauri::RunEvent::Opened { urls } = &_ev {
+                play_abrir::recibir(_app, urls);
+            }
+        });
 }

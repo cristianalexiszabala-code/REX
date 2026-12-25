@@ -78,10 +78,26 @@ if ($t -notmatch 'KILL_BACKGROUND_PROCESSES') {
 }
 # 11) Android trata a REX como juego: modo juego del celular y prioridad al jugar.
 if ($t -notmatch 'appCategory') { $t = $t -replace '<application', '<application android:appCategory="game"' }
+# 12) «Abrir con REX» desde las descargas (play_abrir.rs). Solo por tipo: las direcciones no traen extensión.
+if ($t -notmatch 'Abrir con REX') {
+  $tipos = 'application/zip','application/x-zip-compressed','application/x-7z-compressed','application/x-iso9660-image','application/x-cd-image','application/octet-stream' | ForEach-Object { "                <data android:mimeType=`"$_`" />" }
+  $filtro = "            <intent-filter android:label=`"Abrir con REX`">`n                <action android:name=`"android.intent.action.VIEW`" />`n                <action android:name=`"android.intent.action.SEND`" />`n                <category android:name=`"android.intent.category.DEFAULT`" />`n" + ($tipos -join "`n") + "`n            </intent-filter>"
+  $t = [regex]::new('(android:name="\.MainActivity"[\s\S]*?</intent-filter>)').Replace($t, "`$1`n$filtro", 1)
+  if ($t -notmatch 'Abrir con REX') { throw "No encontré MainActivity en el manifiesto" }
+}
 [IO.File]::WriteAllText($man, $t)
 # Rust llama a RexApps por su nombre: que el optimizador no la borre ni la renombre.
 [IO.File]::WriteAllText((Join-Path $gen "app/rex-apps.pro"), "-keep class com.cazu.rex.movil.RexApps { *; }`n-keep class com.cazu.rex.movil.RexPlay { *; }`n-keep class com.cazu.rex.movil.RexElegir { *; }`n-keep class com.cazu.rex.movil.Ps1Nativo { *; }`n-keep class com.cazu.rex.movil.VivoNativo { *; }`n")
 $act = Get-ChildItem (Join-Path $gen "app/src/main/java") -Recurse -Filter MainActivity.kt | Select-Object -First 1
+# Al volver desde Recientes, Android entrega otra vez el mismo archivo: no se vuelve a ofrecer.
+$k = Get-Content $act.FullName -Raw
+if ($k -notmatch 'LAUNCHED_FROM_HISTORY') {
+  $no = 'if (savedInstanceState != null || intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) intent = android.content.Intent(android.content.Intent.ACTION_MAIN)'
+  if ($k -match 'super\.onCreate\(savedInstanceState\)') { $k = $k -replace '(super\.onCreate\(savedInstanceState\))', "$no`n    `$1" }
+  else { $k = $k -replace 'class MainActivity\s*:\s*TauriActivity\(\)(\s*\{\s*\})?', "class MainActivity : TauriActivity() {`n  override fun onCreate(savedInstanceState: android.os.Bundle?) {`n    $no`n    super.onCreate(savedInstanceState)`n  }`n}" }
+  if ($k -notmatch 'LAUNCHED_FROM_HISTORY') { throw "No pude preparar MainActivity.kt" }
+  [IO.File]::WriteAllText($act.FullName, $k)
+}
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexCapa.kt") (Join-Path $act.DirectoryName "RexCapa.kt") -Force
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexApps.kt") (Join-Path $act.DirectoryName "RexApps.kt") -Force
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexPlay.kt") (Join-Path $act.DirectoryName "RexPlay.kt") -Force
