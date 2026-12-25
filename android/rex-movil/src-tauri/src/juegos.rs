@@ -1195,6 +1195,8 @@ fn servir_archivo(p: &Path, rel: &str, req: &Request<Vec<u8>>) -> Response<Vec<u
         .header(header::ACCEPT_RANGES, "bytes")
         .header(header::CACHE_CONTROL, if tipo(rel).starts_with("text/") || tipo(rel).starts_with("application/json") { "no-cache" } else { "max-age=3600" });
     let cuerpo = match rango {
+        // «¿Está este archivo?» (existsSync del shim): sin leerlo, que puede ser un video entero.
+        _ if req.method() == tauri::http::Method::HEAD => vec![],
         Some((ini, fin)) => {
             let mut v = vec![0; (fin - ini + 1) as usize];
             if f.seek(std::io::SeekFrom::Start(ini)).and_then(|_| f.read_exact(&mut v)).is_err() {
@@ -1244,6 +1246,16 @@ mod pruebas {
         if let Some(p) = std::env::var_os("REX_MENU_SALIDA") {
             fs::write(p, m).unwrap(); // para probarlo en un navegador
         }
+    }
+
+    #[test]
+    fn preguntar_si_esta_no_lee_el_archivo() {
+        let p = std::env::temp_dir().join(format!("rex_head_{}.webm", std::process::id()));
+        fs::write(&p, vec![7u8; 5000]).unwrap();
+        let pedir = |m: &str| servir_archivo(&p, "movies/a.webm", &Request::builder().method(m).uri("http://x/a").body(vec![]).unwrap());
+        let (h, g) = (pedir("HEAD"), pedir("GET"));
+        let _ = fs::remove_file(&p);
+        assert_eq!((h.status(), h.body().len(), g.body().len()), (StatusCode::OK, 0, 5000));
     }
 
     #[test]

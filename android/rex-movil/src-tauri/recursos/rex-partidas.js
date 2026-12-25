@@ -118,20 +118,23 @@ window.REXPartidas = (() => {
   }
   // Kirikiri: { dir: "<juego>/savedata", pre: "savedata/" } → savedata/data1.kdt
   function vigilarFS(FS, base, propio) {
-    let ocupado = false;
+    let ocupado = false; const marcas = new Map();
     const mirar = async () => {
       if (ocupado) return; ocupado = true;
       try {
         const saves = propio ? propio.dir : base + "/mkxp-z/Saves";
         try { FS.stat(saves); } catch { return; } // el motor aún no la crea
-        await pasar(FS, saves, async p => {
+        await pasar(FS, saves, async (p, s) => {
           if (propio && (!propio.hondo && p.slice(saves.length + 1).includes("/") || /\.(log|exe|dll)$/i.test(p))) return;
+          // Leer todas las partidas cada 2 segundos trababa el juego: solo las que cambiaron de fecha o de tamaño.
+          const marca = +new Date(s.mtime) + ":" + s.size;
+          if (marcas.get(p) === marca) return;
           const u8 = FS.readFile(p), h = firma(u8);
-          if (!u8.length || firmas.get(p) === h) return;
+          if (!u8.length || firmas.get(p) === h) { marcas.set(p, marca); return; }
           // <saves>/<título>/Save01.rvdata2 → Save01.rvdata2
           const rel = p.slice(saves.length + 1);
           await sacar(propio ? propio.pre + rel : rel.split("/").slice(1).join("/"), u8, Date.now());
-          firmas.set(p, h);
+          firmas.set(p, h); marcas.set(p, marca);
         });
       } catch (e) { console.warn("[REX] partidas:", e); } finally { ocupado = false; }
     };

@@ -20,15 +20,24 @@ window.REXPerezoso = (FS, JUEGO, archivos) => {
     for (let i = 0; i < u.length; i++) u[i] = t.charCodeAt(i + 1);
     return u;
   }
+  const meter = (k, u) => { if (trozos.size >= TOPE) trozos.delete(trozos.keys().next().value); trozos.set(k, u); };
+  const dir = (a, n) => `${a.url}?r=${n * T}-${Math.min((n + 1) * T, a.b) - 1}`;
+  // El trozo que sigue se pide sin esperar: la música y las escenas se leen en orden, y así el juego no se traba.
+  const yendo = new Set();
+  function adelantar(a, n) {
+    const k = a.url + "#" + n;
+    if (n * T >= a.b || yendo.size > 3 || trozos.has(k) || yendo.has(k)) return;
+    yendo.add(k);
+    fetch(dir(a, n)).then(r => (r.ok ? r.arrayBuffer() : null)).then(b => { if (b && !trozos.has(k)) meter(k, new Uint8Array(b, 1)); }).catch(() => {}).finally(() => yendo.delete(k));
+  }
   function trozo(a, n) {
     const k = a.url + "#" + n;
     let u = trozos.get(k);
     if (u) trozos.delete(k);
-    else {
-      u = pedir(`${a.url}?r=${n * T}-${Math.min((n + 1) * T, a.b) - 1}`);
-      if (trozos.size >= TOPE) trozos.delete(trozos.keys().next().value);
-    }
-    trozos.set(k, u);
+    else u = pedir(dir(a, n));
+    meter(k, u);
+    if (a.n === n - 1 || a.n === n) adelantar(a, n + 1); // va en orden
+    a.n = n;
     return u;
   }
   function poner(a) {
