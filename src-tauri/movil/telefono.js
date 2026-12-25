@@ -204,14 +204,17 @@
   }
 
   /* ---------------- Unity de Windows: GameNative (Wine + Box64, app aparte) o Moonlight ---------------- */
+  function nombreGpu() {
+    try {
+      const gl = document.createElement("canvas").getContext("webgl"), x = gl.getExtension("WEBGL_debug_renderer_info");
+      const n = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); gl.getExtension("WEBGL_lose_context")?.loseContext();
+      return n;
+    } catch { return ""; }
+  }
   // Cálculo orientativo con la RAM y la GPU; el juego manda. 0 = no, 1 = justo, 2 = bien.
   async function aguantaUnity() {
     const t = await inv("unity_telefono").catch(() => ({ ram_mb: 0, arm64: true }));
-    let gpu = "";
-    try {
-      const gl = document.createElement("canvas").getContext("webgl"), x = gl.getExtension("WEBGL_debug_renderer_info");
-      gpu = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); gl.getExtension("WEBGL_lose_context")?.loseContext();
-    } catch {}
+    const gpu = nombreGpu();
     const adreno = +(gpu.match(/Adreno\D*(\d{3})/i)?.[1] || 0), ram = t.ram_mb / 1024;
     // Android reporta menos RAM de la que dice la caja: 8 GB salen como ~7,3 y 6 GB como ~5,5.
     const nivel = !t.arm64 || ram < 5 ? 0 : adreno >= 640 && ram >= 7 ? 2 : 1;
@@ -681,7 +684,7 @@
   });
 
   window.REX_EVENTO = (tipo, v) => { if (tipo === "vista" && v === "telefono") cargar(); };
-  Object.assign(R, { locales: () => LOCALES, recargar: cargar, jugar, achicar });
+  Object.assign(R, { locales: () => LOCALES, recargar: cargar, jugar, achicar, nombreGpu });
   cargar().then(() => {
     const id = localStorage.getItem("rex.jugado"); if (!id) return;
     localStorage.removeItem("rex.jugado"); window.REX_ENLACE?.despues(id);
