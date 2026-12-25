@@ -11,8 +11,7 @@
   const inv = (c, a) => T.core.invoke(c, a).then(r => { window.REX_LOGROS?.hecho(c); return r; });
   const escuchar = (ev, f) => T.event.listen(ev, e => f(e.payload));
 
-  $("#btnIrConectar").onclick = () => R.mostrarConectar();
-  $("#btnVolverLocal").onclick = () => R.entrarLocal();
+  $("#btnVolverLocal").onclick = () => (R.hayPC() ? entrar("telefono") : R.entrarLocal());
 
   /* ---------------- lista ---------------- */
   let LOCALES = [];
@@ -806,12 +805,18 @@
   addEventListener("popstate", () => {
     if (tragarAtras) { tragarAtras = false; return; }
     if (!enJuego) return;
-    if (Date.now() - ultimoAtras < 1500) return salir();
+    if (!atrasEnJuego()) history.pushState({ juego: enJuego }, "");
+  });
+  // true = sale del juego.
+  function atrasEnJuego() {
+    if (Date.now() - ultimoAtras < 1500) { salir(); return true; }
     ultimoAtras = Date.now();
-    history.pushState({ juego: enJuego }, "");
     alJuego({ op: "atras" });
     aviso("Pulsa atrás otra vez para salir del juego");
-  });
+    return false;
+  }
+  // En el APK atrás llega por REX_ATRAS (app.js), sin gastar el historial.
+  window.REX_JUEGO_ATRAS = () => { if (!enJuego) return false; atrasEnJuego(); return true; };
   document.addEventListener("visibilitychange", () => enJuego && alJuego({ op: document.hidden ? "pausa" : "seguir" }));
 
   // Mensajes del juego (solo del origen del juego abierto).

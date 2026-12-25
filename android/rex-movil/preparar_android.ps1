@@ -61,6 +61,8 @@ if ($t -notmatch 'REQUEST_INSTALL_PACKAGES') {
 if ($t -notmatch 'RexPs1') {
   $t = $t -replace '(</application>)', "    <activity android:name=`"com.cazu.rex.movil.RexPs1`" android:exported=`"false`" android:process=`":ps1`" android:launchMode=`"singleTask`" android:taskAffinity=`"com.cazu.rex.juego`" android:autoRemoveFromRecents=`"true`" android:theme=`"@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen`" android:configChanges=`"orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|navigation|uiMode|density`" />`n    `$1"
 }
+# En Android 16 atrás ya no llama a onBackPressed si la app apunta a él: sin esto, atrás cerraría el juego en vez de abrir su menú.
+if ($t -notmatch 'enableOnBackInvokedCallback') { $t = $t -replace '(android:name="com\.cazu\.rex\.movil\.RexPs1")', '$1 android:enableOnBackInvokedCallback="false"' }
 # 8) PlayStation (kotlin/RexPlay.kt): ver los emuladores instalados y el selector de carpetas.
 if ($t -notmatch 'org.ppsspp.ppsspp') {
   $emu = 'org.ppsspp.ppssppgold','org.ppsspp.ppsspp','com.armsx2','come.nanodata.armsx2','com.cazu.rex.ps3','com.armsx3','com.armsx3.play' | ForEach-Object { "<package android:name=`"$_`" />" }
@@ -101,6 +103,13 @@ if ($k -notmatch 'LAUNCHED_FROM_HISTORY') {
   if ($k -match 'super\.onCreate\(savedInstanceState\)') { $k = $k -replace '(super\.onCreate\(savedInstanceState\))', "$no`n    `$1" }
   else { $k = $k -replace 'class MainActivity\s*:\s*TauriActivity\(\)(\s*\{\s*\})?', "class MainActivity : TauriActivity() {`n  override fun onCreate(savedInstanceState: android.os.Bundle?) {`n    $no`n    super.onCreate(savedInstanceState)`n  }`n}" }
   if ($k -notmatch 'LAUNCHED_FROM_HISTORY') { throw "No pude preparar MainActivity.kt" }
+  [IO.File]::WriteAllText($act.FullName, $k)
+}
+# El botón atrás vuelve un paso dentro de REX (kotlin/atras.txt).
+$k = Get-Content $act.FullName -Raw
+if ($k -notmatch 'REX_ATRAS') {
+  $trae = (Get-Content (Join-Path $PSScriptRoot "kotlin/atras.txt") -Raw).TrimEnd() + "`n}`n"
+  $k = if ($k.TrimEnd().EndsWith('}')) { $k.TrimEnd().Substring(0, $k.TrimEnd().Length - 1) + $trae } else { throw "No pude preparar MainActivity.kt" }
   [IO.File]::WriteAllText($act.FullName, $k)
 }
 # Con un juego abierto, volver a REX (icono, Recientes o «Abrir con») trae el juego.

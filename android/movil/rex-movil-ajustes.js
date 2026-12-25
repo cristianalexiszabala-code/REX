@@ -28,7 +28,7 @@
   function ponerMando(x) { try { localStorage.setItem("rex.mando", JSON.stringify(Object.assign(mando(), x, { sello: Date.now() }))); } catch (e) {} }
 
   /* ---------- idioma ---------- */
-  const NOMBRES = "#tlJuego,#gJuego,#ahoraNombre,#trJuego,#pcNombre";
+  const NOMBRES = "#tlJuego,#gJuego,#ahoraNombre,#trJuego,#pcNombre,#pcUnido";
   let motor = null;
   async function idioma(l) {
     if (l === "es" && !window.RexIdioma) return;
