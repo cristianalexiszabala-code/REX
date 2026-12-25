@@ -43,8 +43,10 @@ const estado = p => p.evaluate(() => ({ id: window.RexFiestas.activa()?.id || ''
 const ajustar = async (p, x) => { await p.evaluate(x => window.RexAjustar(x), x); await p.waitForTimeout(500); };
 const ir = async (p, pag) => { await p.evaluate(pag => window.ir(pag), pag); await p.waitForTimeout(900); };
 const animadas = p => p.evaluate(() => [...document.querySelectorAll('.rxf-luces .rxf-a, .rxf-cae .rxf-1, .rxf-figura .rxf-a')].map(e => { const c = getComputedStyle(e); return c.animationName === 'none' ? 'no' : c.animationPlayState; }));
-const desborde = p => p.evaluate(() => { const d = document.documentElement, c = document.querySelector('.contenido'), l = document.querySelector('.lateral');
+const desborda = p => p.evaluate(() => { const d = document.documentElement, c = document.querySelector('.contenido'), l = document.querySelector('.lateral');
   return [d.scrollWidth - innerWidth, d.scrollHeight - innerHeight, c ? c.scrollWidth - c.clientWidth : 0, l ? l.scrollHeight - l.clientHeight : 0].map(n => n > 1); });
+// Con el PC cargado, una capa que todavía está entrando sobresale un momento: solo cuenta si sigue así.
+const desborde = async p => { let r; for (let k = 0; k < 8; k++) { r = await desborda(p); if (!r.includes(true)) break; await p.waitForTimeout(400); } return r; };
 const premios = p => p.evaluate(() => { const e = window.RexPremios.estado(); return { h: e.h, comun: e.cajas.comun, rara: e.cajas.rara, fiestas: Object.keys(e.fiestas).sort(), tengo: Object.keys(e.tengo).sort() }; });
 
 async function pc(nav) {

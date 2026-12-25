@@ -28,9 +28,13 @@ fn main() {
     if std::env::var("ENTRAR").is_ok() { let t = std::time::Instant::now(); println!("entrar {:?} en {:?}", j.cargar_rapida(1), t.elapsed()) }
     // PPSSPP abre el juego en otro hilo: sin esta espera los cuadros se gastan antes de que arranque.
     for _ in 0..1500 { if j.arranco() { break } j.cuadro(0, [0; 4], 50); std::thread::sleep(std::time::Duration::from_millis(10)); }
+    // MEDIAS=120: con «ventana» e imágenes intermedias para una pantalla de esos Hz.
+    let medias = std::env::var("MEDIAS").ok().and_then(|x| x.parse::<u32>().ok());
+    if let Some(hz) = medias { rex_ps1::grafica::poner_hz(hz); rex_ps1::grafica::poner_ventana(1) }
     let (t, mut s, n) = (std::time::Instant::now(), 0, a[3].parse::<u32>().unwrap());
-    for i in 0..n { s += j.cuadro(0, [0; 4], if i % 2 == 0 { 10 } else { 90 }).len() / 2 }
+    for i in 0..n { if medias.is_some() { rex_ps1::nucleo::poner_hora(1_000_000_000 + i as i64 * 16_683_333); } s += j.cuadro(0, [0; 4], if i % 2 == 0 { 10 } else { 90 }).len() / 2 }
     println!("{n} cuadros en {:?}, {s} muestras de sonido, dibujados {}", t.elapsed(), ultimo.lock().unwrap().3);
+    if medias.is_some() { println!("imágenes intermedias: {} de {}", rex_ps1::grafica::INVENTADAS.load(std::sync::atomic::Ordering::SeqCst), j.pintados()) }
     if let Some(x) = j.aviso() { println!("aviso: {x}") }
     // CUENTA=dirección: vueltas que da un programa de prueba, para medir cuánto procesador rinde el emulador.
     if let Some(d) = std::env::var("CUENTA").ok().and_then(|x| u32::from_str_radix(&x, 16).ok()) {
@@ -57,6 +61,17 @@ fn main() {
         for _ in 0..60 { j.cuadro(0, [0; 4], 50); }
         let h = u32::from_le_bytes(j.ram().unwrap().leer(d, 4).unwrap().try_into().unwrap());
         println!("truco {h:x} · {}", if h == v { "bien" } else { "MAL" });
+    }
+    // MARCHA=100: como en el celular, al paso del reloj (99 = un reloj 1 % más lento). Dice cuántas imágenes se ven.
+    if let Some(m) = std::env::var("MARCHA").ok().and_then(|x| x.parse::<f64>().ok()) {
+        for _ in 0..3 {
+            let (t, mut s, p) = (std::time::Instant::now(), 0, j.pintados());
+            while t.elapsed().as_secs() < 6 {
+                s += j.cuadro(0, [0; 4], 50).len() / 2;
+                std::thread::sleep(std::time::Duration::from_secs_f64(s as f64 / 441.0 / m).saturating_sub(t.elapsed()));
+            }
+            println!("marcha: velocidad {:.0} %, {:.1} FPS", s as f64 / 441.0 / t.elapsed().as_secs_f64(), (j.pintados() - p) as f64 / t.elapsed().as_secs_f64());
+        }
     }
     // RAPIDO=1: el mismo rato con y sin cámara rápida, y otra vez al soltarla.
     if std::env::var("RAPIDO").is_ok() {

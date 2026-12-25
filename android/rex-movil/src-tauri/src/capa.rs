@@ -97,6 +97,29 @@ pub fn pantalla_girar(ventana: tauri::WebviewWindow, modo: String) -> Result<(),
     }
 }
 
+/// Esconder las barras de Android al jugar. requestFullscreen no lo logra: wry no pone la vista completa.
+#[tauri::command]
+pub fn pantalla_completa(ventana: tauri::WebviewWindow, si: bool) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        ventana.with_webview(move |w| w.jni_handle().exec(move |env, act, _| {
+            if esconder_barras(env, act, si).is_err() { let _ = env.exception_clear(); }
+        })).map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (ventana, si);
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "android")]
+fn esconder_barras(env: &mut jni::JNIEnv, act: &jni::objects::JObject, si: bool) -> jni::errors::Result<()> {
+    // La función está en kotlin/completa.txt (preparar_android.ps1 la mete en MainActivity).
+    env.call_method(act, "rexCompleta", "(Z)V", &[jni::objects::JValue::Bool(si.into())])?;
+    Ok(())
+}
+
 /// Los WebView viejos dicen 0 en env(safe-area-inset-*) y las barras de Android tapaban la cabecera y las
 /// pestañas. Se mide cuánto tapan de verdad y se deja en --sis-arriba y --sis-abajo (app.css usa el mayor).
 #[tauri::command]

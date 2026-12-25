@@ -225,7 +225,7 @@
     estirado = d.ajuste === "estirar";
     let st = document.getElementById("rex-vista");
     if (!st) { st = document.createElement("style"); st.id = "rex-vista"; (document.head || document.documentElement).appendChild(st); }
-    st.textContent = (estirado ? `${LIENZOS}{position:fixed!important;inset:0!important;margin:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important}` : "")
+    st.textContent = (estirado ? `${LIENZOS}{position:fixed!important;top:0!important;right:0!important;bottom:0!important;left:0!important;margin:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important}` : "")
       + (d.nitido ? `${LIENZOS}{image-rendering:pixelated!important}` : "");
     const G = window.Graphics;
     if (G && typeof G.pageToCanvasX === "function" && !G.__rexToques) {
@@ -259,7 +259,7 @@
       try { window.Howler?.mute?.(true); } catch {}
       document.querySelectorAll("audio,video").forEach(m => { if (!m.paused) { m.dataset.rexPausa = "1"; m.pause(); } });
     }
-    if (d.op === "sacar") Promise.resolve(window.REX_SACAR_PARTIDAS?.()).then(() => avisar({ op: "sacadas" }));
+    if (d.op === "sacar") Promise.resolve(window.REX_RENPY?.autoguardar()).then(() => window.REX_SACAR_PARTIDAS?.()).then(() => avisar({ op: "sacadas" }));
     if (d.op === "vista") vista(d);
     if (d.op === "seguir") {
       despertar();

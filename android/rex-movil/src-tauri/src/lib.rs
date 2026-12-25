@@ -6,6 +6,7 @@
 
 mod abrir;
 mod apk;
+mod arte;
 mod capa;
 mod carpeta;
 pub mod celular;
@@ -16,6 +17,7 @@ pub mod enlace;
 pub mod intercambio;
 pub mod juegos;
 mod actualizar;
+mod sinopsis;
 mod red;
 pub mod partidas_web;
 pub mod play;
@@ -24,6 +26,7 @@ mod play_guardadas;
 mod play_abrir;
 pub mod alicesoft;
 pub mod kirikiri;
+mod logros;
 #[path = "../../../../src-tauri/src/plugins_js.rs"]
 mod plugins_js;
 mod ps1;
@@ -61,6 +64,7 @@ pub fn run() {
             abrir::app_instalada,
             abrir::moonlight_directo,
             actualizar::actualizacion_releases,
+            actualizar::es_demo,
             abrir::abrir_app,
             apk::apk_lista,
             apk::apk_abrir,
@@ -73,6 +77,7 @@ pub fn run() {
             capa::capa_cerrar,
             capa::pantalla_girar,
             capa::barras_medir,
+            capa::pantalla_completa,
             easyrpg::modulo_estado,
             easyrpg::modulo_bajar,
             rgss::juego_preparar_xp,
@@ -82,9 +87,19 @@ pub fn run() {
             juegos::juegos_lista,
             juegos::juego_importar,
             juegos::juego_borrar,
+            juegos::juego_partidas,
+            juegos::juego_devolver,
             juegos::juego_renombrar,
             juegos::juego_portada,
             juegos::juego_icono,
+            arte::juego_titulo,
+            arte::juego_fondo,
+            sinopsis::sinopsis_leer,
+            sinopsis::sinopsis_buscar,
+            sinopsis::sinopsis_guardar,
+            arte::play_arte,
+            arte::play_arte_lista,
+            arte::play_arte_guardar,
             juegos::imagen_leer,
             juegos::juego_abrir,
             juegos::juego_cerrar,
@@ -97,9 +112,13 @@ pub fn run() {
             ps1::ps1_ajustes,
             ps1::ps1_bajar,
             ps1::ps1_jugar,
+            ps1::ps1_caida,
+            ps1::ps3_puede,
             vivo::vivo_abrir,
             vivo::vivo_cerrar,
             celular::celular_evaluar,
+            logros::logros_leer,
+            logros::logros_listo,
             play::play_opciones,
             play::play_elegir_carpeta,
             play::play_estado,
@@ -119,6 +138,7 @@ pub fn run() {
             play_abrir::play_descomprimir,
             play_abrir::play_cancelar,
             play_abrir::play_borrar_zip,
+            play_abrir::play_borrar_archivos,
             play_guardadas::guardadas_lista,
             play_guardadas::guardadas_traer,
             play_guardadas::guardadas_buscar,
@@ -126,6 +146,7 @@ pub fn run() {
             play_guardadas::guardadas_cambiar,
             play_guardadas::guardadas_copias,
             play_guardadas::guardadas_volver,
+            play_guardadas::guardadas_borrar,
             enlace::juego_traer,
             enlace::juego_llevar,
             enlace::juego_enlazar,

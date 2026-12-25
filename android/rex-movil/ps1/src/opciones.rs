@@ -56,6 +56,12 @@ const NO_SI: &[Valor] = &[v("disabled", "No"), v("enabled", "Sí")];
 pub const PSP: &[Opcion] = &[
     Opcion { id: "internal_resolution", nombre: "Resolución", explica: "Con cuánto detalle se dibuja el juego. Menos detalle = va más rápido.", ayuda: "mucho",
         valores: &[v("480x272", "Original"), v("960x544", "Doble"), v("1440x816", "Triple"), v("1920x1088", "×4")], ahorro: "480x272", equilibrado: "960x544", bonito: "1440x816" },
+    Opcion { id: "rex_nitidez", nombre: "Nitidez", explica: "Marca los bordes de jugadores, letras y césped para que la imagen no se vea borrosa. Casi no gasta.", ayuda: "poco",
+        valores: &[v("0", "Apagada"), v("50", "Normal"), v("100", "Fuerte")], ahorro: "0", equilibrado: "50", bonito: "50" },
+    Opcion { id: "rex_medias", nombre: "Más de 60 FPS: imágenes intermedias (experimental)", explica: "REX pinta una imagen nueva entre cada dos del juego: de 30 a 60, o de 60 a 120 si tu pantalla es de 120 Hz. El juego no se acelera. Pide más gráfica y en movimientos bruscos puede verse una mancha.", ayuda: "vista",
+        valores: &[v("disabled", "Apagadas"), v("enabled", "Encendidas")], ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "rex_vivos", nombre: "Colores más vivos", explica: "Le da más fuerza a los colores apagados. Casi no gasta.", ayuda: "poco",
+        valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
     Opcion { id: "auto_frameskip", nombre: "Saltar cuadros solo si hace falta", explica: "Si el celular no alcanza, dibuja menos imágenes para que el juego no se ponga lento.", ayuda: "mucho",
         valores: NO_SI, ahorro: "enabled", equilibrado: "enabled", bonito: "disabled" },
     Opcion { id: "frameskip", nombre: "Cuántos cuadros puede saltar", explica: "Más alto = más liviano, pero se ve menos suave.", ayuda: "mucho",
@@ -73,7 +79,7 @@ pub const PSP: &[Opcion] = &[
     Opcion { id: "frame_duplication", nombre: "Repetir cuadros", explica: "Ayuda a que los juegos de 30 cuadros se vean parejos, pero cansa más al celular.", ayuda: "poco",
         valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
     Opcion { id: "locked_cpu_speed", nombre: "Velocidad de la PSP", explica: "Más alta quita la lentitud que ya tenía el juego en la consola, si tu celular puede. En «Automática», REX la sube solo si ve que al juego le hace falta.", ayuda: "algo",
-        valores: &[v("disabled", "Automática"), v("222MHz", "222 MHz"), v("333MHz", "333 MHz"), v("444MHz", "444 MHz"), v("666MHz", "666 MHz"), v("999MHz", "999 MHz")], ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+        valores: &[v("disabled", "Automática"), v("222MHz", "222 MHz"), v("333MHz", "333 MHz"), v("444MHz", "444 MHz"), v("555MHz", "555 MHz"), v("666MHz", "666 MHz"), v("777MHz", "777 MHz"), v("999MHz", "999 MHz")], ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
     Opcion { id: "texture_anisotropic_filtering", nombre: "Texturas nítidas a lo lejos", explica: "El césped y las calles se ven mejor a la distancia.", ayuda: "poco",
         valores: &[v("disabled", "Apagado"), v("4x", "×4"), v("16x", "×16")], ahorro: "disabled", equilibrado: "4x", bonito: "16x" },
     Opcion { id: "texture_scaling_level", nombre: "Agrandar texturas", explica: "Redibuja las texturas más grandes. Gasta bastante.", ayuda: "mucho",
@@ -87,6 +93,12 @@ pub const PSP: &[Opcion] = &[
 pub const PS2: &[Opcion] = &[
     Opcion { id: "res_multi", nombre: "Resolución", explica: "Con cuánto detalle se dibuja el juego. Menos detalle = va más rápido.", ayuda: "mucho",
         valores: &[v("1x", "Original"), v("2x", "Doble"), v("4x", "×4")], ahorro: "1x", equilibrado: "1x", bonito: "2x" },
+    Opcion { id: "rex_nitidez", nombre: "Nitidez", explica: "Marca los bordes de jugadores, letras y césped para que la imagen no se vea borrosa. Casi no gasta.", ayuda: "poco",
+        valores: &[v("0", "Apagada"), v("50", "Normal"), v("100", "Fuerte")], ahorro: "0", equilibrado: "50", bonito: "50" },
+    Opcion { id: "rex_medias", nombre: "Más de 60 FPS: imágenes intermedias (experimental)", explica: "REX pinta una imagen nueva entre cada dos del juego: de 30 a 60, o de 60 a 120 si tu pantalla es de 120 Hz. El juego no se acelera. Pide más gráfica y en movimientos bruscos puede verse una mancha.", ayuda: "vista",
+        valores: &[v("disabled", "Apagadas"), v("enabled", "Encendidas")], ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "rex_vivos", nombre: "Colores más vivos", explica: "Le da más fuerza a los colores apagados. Casi no gasta.", ayuda: "poco",
+        valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
     Opcion { id: "ee_velocidad", nombre: "Velocidad del procesador de la PS2", explica: "Más baja = menos trabajo para tu celular. Unos juegos van más fluidos y otros se ponen lentos o fallan: si te pasa, vuelve a «Normal». Se nota al abrir el juego otra vez.", ayuda: "mucho",
         valores: &[v("1/1", "Normal"), v("3/4", "Un poco menos"), v("1/2", "La mitad")], ahorro: "1/1", equilibrado: "1/1", bonito: "1/1" },
     Opcion { id: "bilinear_filtering", nombre: "Suavizar texturas", explica: "Las texturas se ven menos cuadradas. Casi no gasta.", ayuda: "poco",
@@ -102,7 +114,17 @@ pub fn de(c: Consola) -> &'static [Opcion] { match c { Consola::Psp => PSP, Cons
 /// PSP: si nadie le contesta «cpu_core», PPSSPP se queda en su intérprete, unas 20 veces más lento que su traductor.
 const FIJAS: &[(&str, &str)] = &[("ppsspp_cheats", "enabled"), ("ppsspp_cpu_core", "JIT"), ("ppsspp_fast_memory", "enabled"),
     ("ppsspp_ignore_bad_memory_access", "enabled"), ("ppsspp_io_timing_method", "Fast")];
+/// Modo seguro (`rex_seguro`): lo pide la página cuando el juego se cerró solo. Todo en lo más liviano y, en PSP, sin los
+/// atajos que en algún celular pueden tumbarlo. Lo que la persona eligió no se pierde: solo no cuenta esta vez.
+const SEGURAS: &[(&str, &str)] = &[("ppsspp_cpu_core", "IR JIT"), ("ppsspp_fast_memory", "disabled"), ("ppsspp_io_timing_method", "Simulate UMD delays")];
+pub fn seguro(ajustes: &HashMap<String, String>) -> bool { ajustes.get("rex_seguro").is_some_and(|x| x == "1") }
 pub fn para_nucleo(c: Consola, calidad: &str, ajustes: &HashMap<String, String>) -> HashMap<String, String> {
+    if seguro(ajustes) {
+        let suyo = ajustes.iter().filter(|(k, _)| ["language", "widescreen"].contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
+        let mut o = para_nucleo(c, "ahorro", &suyo);
+        for (k, v) in SEGURAS { if let Some(x) = o.get_mut(*k) { *x = v.to_string() } }
+        return o;
+    }
     let pre = match c { Consola::Psp => "ppsspp", Consola::Ps2 => "play", _ => "pcsx_rearmed" };
     de(c).iter().map(|o| {
         let base = match calidad { "ahorro" => o.ahorro, "bonito" => o.bonito, _ => o.equilibrado };
@@ -110,10 +132,27 @@ pub fn para_nucleo(c: Consola, calidad: &str, ajustes: &HashMap<String, String>)
         (format!("{pre}_{}", o.id), valor.to_string())
     }).chain(FIJAS.iter().filter(|_| c == Consola::Psp).map(|(k, v)| (k.to_string(), v.to_string()))).collect()
 }
+/// PPSSPP decide si va tarde con su propio reloj. REX lleva otro (el del sonido), y por esa diferencia mínima se
+/// creía atrasado siempre: saltaba cuadros con el juego al 100 % y dejaba 12 FPS donde había 20. Solo se le deja
+/// saltar cuando REX mide que el celular no alcanza.
+pub fn al_momento(mut ops: HashMap<String, String>, saltar: bool) -> HashMap<String, String> {
+    if !saltar && ops.get("ppsspp_auto_frameskip").is_some_and(|x| x == "enabled") {
+        for k in ["ppsspp_auto_frameskip", "ppsspp_frameskip"] { ops.insert(k.into(), "disabled".into()); }
+    }
+    ops
+}
 
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    #[test]
+    fn modo_seguro_no_usa_lo_elegido_salvo_el_idioma() {
+        let m = |x: &[(&str, &str)]| x.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<HashMap<_, _>>();
+        let o = para_nucleo(Consola::Ps2, "bonito", &m(&[("rex_seguro", "1"), ("rex_medias", "enabled"), ("language", "1")]));
+        assert_eq!((o["play_rex_medias"].as_str(), o["play_rex_nitidez"].as_str(), o["play_language"].as_str()), ("disabled", "0", "1"));
+        assert_eq!(para_nucleo(Consola::Psp, "bonito", &m(&[("rex_seguro", "1")]))["ppsspp_cpu_core"], "IR JIT");
+        assert_eq!(para_nucleo(Consola::Psp, "bonito", &m(&[]))["ppsspp_cpu_core"], "JIT");
+    }
     #[test]
     fn tabla_coherente_y_el_jugador_manda() {
         for o in OPCIONES.iter().chain(PSP).chain(PS2) {
@@ -122,7 +161,12 @@ mod pruebas {
         }
         let a = HashMap::from([("frameskip_type".to_string(), "disabled".to_string()), ("psxclock".into(), "rm -rf".into())]);
         let r = para_nucleo(Consola::Ps1, "ahorro", &a);
-        assert_eq!(para_nucleo(Consola::Psp, "", &a)["ppsspp_cpu_core"], "JIT");
+        let p = para_nucleo(Consola::Psp, "ahorro", &a);
+        assert_eq!(p["ppsspp_cpu_core"], "JIT");
+        assert_eq!((al_momento(p.clone(), false)["ppsspp_frameskip"].as_str(), al_momento(p, true)["ppsspp_frameskip"].as_str()), ("disabled", "2"));
+        // Quien pidió saltar siempre, salta siempre.
+        let fijo = HashMap::from([("auto_frameskip".to_string(), "disabled".to_string()), ("frameskip".into(), "1".into())]);
+        assert_eq!(al_momento(para_nucleo(Consola::Psp, "", &fijo), false)["ppsspp_frameskip"], "1");
         assert_eq!((r["pcsx_rearmed_frameskip_type"].as_str(), r["pcsx_rearmed_psxclock"].as_str()), ("disabled", "auto"));
     }
 }

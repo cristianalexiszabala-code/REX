@@ -224,6 +224,40 @@ pub fn pbp<R: Read + Seek>(r: &mut R) -> Result<Disco, String> {
     Ok(Disco { consola: if ps1 { "ps1" } else { "psp" }, serie, titulo: de("TITLE").to_string() })
 }
 
+/// Las imágenes que trae el propio juego: (ícono ICON0, fondo PIC1). Vacío = no trae. Solo PSP y PS3.
+pub fn arte<R: Read + Seek>(r: &mut R) -> (Vec<u8>, Vec<u8>) {
+    let Ok((mut iso, raiz)) = Iso::abrir(r) else { return Default::default() };
+    let mut una = |n: &str| {
+        ["PSP_GAME", "PS3_GAME"].iter().find_map(|c| {
+            let e = iso.ruta(raiz, &format!("{c}/{n}"))?;
+            iso.leer(e, 6 << 20).ok().filter(|b| b.starts_with(PNG))
+        })
+    };
+    let icono = una("ICON0.PNG").unwrap_or_default();
+    (icono, una("PIC1.PNG").or_else(|| una("PIC0.PNG")).unwrap_or_default())
+}
+
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
+
+/// Lo mismo en un .pbp: la cabecera dice dónde empieza cada parte.
+pub fn arte_pbp<R: Read + Seek>(r: &mut R) -> (Vec<u8>, Vec<u8>) {
+    let mut c = [0u8; 40];
+    if r.rewind().and_then(|_| r.read_exact(&mut c)).is_err() || !c.starts_with(b"\0PBP") {
+        return Default::default();
+    }
+    let en = |i: usize| u32::from_le_bytes([c[8 + i * 4], c[9 + i * 4], c[10 + i * 4], c[11 + i * 4]]);
+    // 0 PARAM.SFO · 1 ICON0 · 2 ICON1 · 3 PIC0 · 4 PIC1 · 5 SND0
+    let mut parte = |i: usize| {
+        let largo = en(i + 1).checked_sub(en(i)).filter(|n| (8..6 << 20).contains(n))?;
+        let mut v = vec![0u8; largo as usize];
+        r.seek(SeekFrom::Start(en(i) as u64)).ok()?;
+        r.read_exact(&mut v).ok()?;
+        v.starts_with(PNG).then_some(v)
+    };
+    let icono = parte(1).unwrap_or_default();
+    (icono, parte(4).or_else(|| parte(3)).unwrap_or_default())
+}
+
 /// «BOOT2 = cdrom0:\SLUS_216.78;1» → (true si es PS2, ruta del programa).
 fn arranque(cnf: &str) -> Option<(bool, String)> {
     cnf.lines().find_map(|l| {
@@ -304,6 +338,20 @@ pub fn crc_ps2<R: Read + Seek>(r: &mut R) -> Result<u32, String> {
     Ok(elf.chunks_exact(4).fold(0, |a, c| a ^ u32::from_le_bytes(c.try_into().unwrap())))
 }
 
+/// ¿Arranca este disco de PS2? Si no, por qué: el motor de REX se cierra de golpe con un disco así.
+pub fn arranca_ps2<R: Read + Seek>(r: &mut R) -> Result<(), String> {
+    const INCOMPLETO: &str = "A este juego le falta una parte: la descarga quedó incompleta o se dañó. Bájalo otra vez.";
+    let tam = r.seek(SeekFrom::End(0)).map_err(mal)?;
+    let (mut iso, raiz) = Iso::abrir(r).map_err(|_| INCOMPLETO)?;
+    let cnf = iso.ruta(raiz, "SYSTEM.CNF").ok_or("Este archivo no es un disco de PS2 que arranque, o está dañado. Bájalo otra vez.")?;
+    let t = iso.leer(cnf, 64 << 10).map_err(|_| INCOMPLETO)?;
+    let (ps2, prog) = arranque(&String::from_utf8_lossy(&t)).ok_or("A este disco le falta decir qué programa abrir: está dañado. Bájalo otra vez.")?;
+    if !ps2 { return Err("Este juego es de PlayStation 1, no de PS2. En su ficha toca «¿Otra consola?» y elige PS1.".into()) }
+    let e = iso.ruta(raiz, &prog).ok_or("A este disco le falta su programa principal: está dañado. Bájalo otra vez.")?;
+    if (e.lba as u64 * SECTOR as u64).saturating_add(e.largo as u64) > tam { return Err(INCOMPLETO.into()) }
+    Ok(())
+}
+
 #[cfg(test)]
 pub mod pruebas {
     use super::*;
@@ -344,6 +392,24 @@ pub mod pruebas {
         }
         s[18][..raiz.len()].copy_from_slice(&raiz);
         s.concat()
+    }
+
+    #[test]
+    fn saca_icono_y_fondo() {
+        let png = |t: &str| [PNG, t.as_bytes()].concat();
+        let (i, p) = (png("icono"), png("fondo"));
+        let mut d = Cursor::new(disco(&[("PSP_GAME/ICON0.PNG", &i), ("PSP_GAME/PIC1.PNG", &p)]));
+        assert_eq!(arte(&mut d), (i.clone(), p.clone()));
+        // Sin imágenes, con algo que no es un PNG o sin ser un disco: nada.
+        assert_eq!(arte(&mut Cursor::new(disco(&[("PSP_GAME/ICON0.PNG", b"no")]))), (vec![], vec![]));
+        assert_eq!(arte(&mut Cursor::new(vec![0u8; 100])), (vec![], vec![]));
+        let mut b = b"\0PBP\0\0\x01\0".to_vec();
+        let (a0, a1) = (40u32, 40 + i.len() as u32);
+        for x in [40, a0, a1, a1, a1, a1 + p.len() as u32, 999, 999] { b.extend(x.to_le_bytes()) }
+        b.extend(&i);
+        b.extend(&p);
+        assert_eq!(arte_pbp(&mut Cursor::new(b)), (i, p));
+        assert_eq!(arte_pbp(&mut Cursor::new(b"\0PBP".to_vec())), (vec![], vec![]));
     }
 
     fn sfo_de(campos: &[(&str, &str)]) -> Vec<u8> {
@@ -399,8 +465,13 @@ pub mod pruebas {
         let elf = [1u8, 0, 0, 0, 2, 0, 0, 0, 9];
         let ps2 = disco(&[("SYSTEM.CNF", b"BOOT2 = cdrom0:\\SLUS_216.78;1\r\nVER = 1.00\r\n"), ("SLUS_216.78", &elf)]);
         assert_eq!(ver(ps2.clone()), Disco { consola: "ps2", serie: "SLUS-21678".into(), titulo: String::new() });
-        assert_eq!(crc_ps2(&mut Cursor::new(ps2)).unwrap(), 3);
+        assert_eq!(crc_ps2(&mut Cursor::new(ps2.clone())).unwrap(), 3);
         let ps1 = disco(&[("SYSTEM.CNF", b"BOOT=cdrom:\\SCUS_944.26;1")]);
+        let arranca = |b: &[u8]| arranca_ps2(&mut Cursor::new(b)).map_err(|e| e[..22].to_string());
+        assert_eq!(arranca(&ps2), Ok(()));
+        for (b, dice) in [(&ps1[..], "Este juego es de PlayS"), (&ps2[..34 << 10], "Este archivo no es un "), (&[0; 90_000][..], "A este juego le falta "), (&disco(&[("OTRO", b"x")])[..], "Este archivo no es un ")] {
+            assert_eq!(arranca(b), Err(dice.to_string()));
+        }
         assert_eq!(ver(ps1).serie, "SCUS-94426");
         let s = sfo_de(&[("DISC_ID", "ULUS10537"), ("TITLE", "FIFA 14")]);
         let psp = disco(&[("PSP_GAME/PARAM.SFO", &s)]);

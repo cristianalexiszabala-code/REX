@@ -49,6 +49,37 @@ pub fn ps1_ajustes(app: AppHandle, consola: Option<String>, id: String) -> Resul
     Ok(std::fs::read(f).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null))
 }
 
+/// Si el último juego se cerró solo: cuál fue y por qué. RexPs1.kt deja «abriendo.json» mientras el juego está a la vista.
+#[tauri::command]
+pub fn ps1_caida(app: AppHandle) -> Option<Value> {
+    MOTORES.iter().find_map(|m| {
+        let dir = carpeta(&app, m).ok()?;
+        let marca = dir.join("abriendo.json");
+        let mut v: Value = serde_json::from_slice(&std::fs::read(&marca).ok()?).ok()?;
+        let pid = v["pid"].as_i64()?;
+        // Sigue abierto: la página se ve un momento mientras entra el juego.
+        if std::fs::read_to_string(format!("/proc/{pid}/cmdline")).is_ok_and(|c| c.contains(":ps1")) { return None }
+        let _ = std::fs::remove_file(&marca);
+        let salida = crate::play::orden(json!({ "que": "salida", "pid": pid })).unwrap_or(Value::Null);
+        let dijo = std::fs::read(dir.join("ultimo.txt")).ok().map(|b| String::from_utf8_lossy(&b).trim().to_string()).unwrap_or_default();
+        let _ = std::fs::remove_file(dir.join("ultimo.txt"));
+        // La persona la quitó de la lista de apps, o Android la detuvo a mano: no es una falla.
+        if salida["motivo"] == "persona" { return None }
+        v["consola"] = json!(m.consola);
+        v["motivo"] = salida["motivo"].clone();
+        v["detalle"] = json!([dijo.as_str(), salida["detalle"].as_str().unwrap_or("")].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join("\n"));
+        Some(v)
+    })
+}
+/// PS3 necesita un procesador ARM v8.1 o más nuevo (instrucciones atómicas LSE).
+#[tauri::command]
+pub fn ps3_puede() -> bool {
+    #[cfg(all(target_os = "android", target_arch = "aarch64"))]
+    { std::arch::is_aarch64_feature_detected!("lse") }
+    #[cfg(not(all(target_os = "android", target_arch = "aarch64")))]
+    { false }
+}
+
 /// Baja el motor de libretro: PCSX-ReARMed (1 MB) o PPSSPP (8 MB y 10 MB de letras y ajustes por juego).
 /// Avisa por «ps1-baja» con el porcentaje.
 #[tauri::command]
@@ -149,6 +180,10 @@ pub fn ps1_jugar(app: AppHandle, archivos: Vec<Archivo>, principal: String, titu
     if !archivos.iter().any(|a| a.nombre == principal) { return Err("No encuentro el archivo del juego".into()) }
     if archivos.iter().any(|a| !uri_buena(&a.uri)) { return Err("REX no puede abrir ese archivo".into()) }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let a = archivos.iter().find(|a| a.nombre == principal).map(|a| a.uri.clone()).unwrap_or_default();
+    if m.consola == "ps2" && [".iso", ".bin", ".img"].iter().any(|x| principal.to_ascii_lowercase().ends_with(x)) {
+        if let Ok(mut f) = crate::play::abrir_uri(&a) { crate::play_disco::arranca_ps2(&mut f)? }
+    }
     let mut p = pedido(&nucleo, &dir, archivos, principal, titulo, id, calidad, ajustes.unwrap_or_default());
     p["consola"] = json!(m.consola);
     let mut serie = serie.unwrap_or_default();
@@ -218,6 +253,13 @@ mod nativo {
     fn pintar(c: Cuadro) {
         let mut g = VENTANA.lock().unwrap_or_else(|e| e.into_inner());
         let Some(w) = g.as_mut() else { return };
+        // En cámara rápida, mostrar cada cuadro frena el juego a lo que refresca la pantalla.
+        static ULTIMA: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+        {
+            let mut u = ULTIMA.lock().unwrap_or_else(|e| e.into_inner());
+            if rex_ps1::nucleo::sin_hora() && u.is_some_and(|t| t.elapsed().as_millis() < 15) { return }
+            *u = Some(std::time::Instant::now());
+        }
         let f = if c.formato == 1 { 2 } else { 4 }; // RGBX_8888 o RGB_565
         unsafe {
             if w.geo != (c.ancho, c.alto, f) {
@@ -299,6 +341,10 @@ mod nativo {
     #[no_mangle]
     pub extern "system" fn Java_com_cazu_rex_movil_Ps1Nativo_hora(_: JNIEnv, _: JClass, ns: jni::sys::jlong) -> jni::sys::jlong { rex_ps1::nucleo::poner_hora(ns) }
 
+    /// PS2: cuántas veces hubo que sacarlo de una carga larga.
+    #[no_mangle]
+    pub extern "system" fn Java_com_cazu_rex_movil_Ps1Nativo_forzados(_: JNIEnv, _: JClass) -> jint { rex_ps1::nucleo::FORZADOS.load(std::sync::atomic::Ordering::Relaxed) as jint }
+
     #[no_mangle]
     pub extern "system" fn Java_com_cazu_rex_movil_Ps1Nativo_segundo(_: JNIEnv, _: JClass, botones: jint, lx: jint, ly: jint, rx: jint, ry: jint) {
         Partida::segundo(botones as u16, [lx as i16, ly as i16, rx as i16, ry as i16]);
@@ -334,7 +380,10 @@ mod nativo {
             "tarjeta" => p.guardar_tarjeta().map(|g| json!({ "guardo": g })),
             "tarjeta_sacar" => { p.guardar_tarjeta()?; std::fs::write(v["ruta"].as_str().unwrap_or(""), p.tarjeta().unwrap_or_default()).map_err(|e| e.to_string())?; bien }
             "tarjeta_meter" => { let d = std::fs::read(v["ruta"].as_str().unwrap_or("")).map_err(|e| e.to_string())?; p.meter_tarjeta(&d)?; bien }
-            "pintados" => Ok(json!({ "n": p.pintados() })),
+            "pintados" => Ok(json!({ "n": p.pintados(), "m": rex_ps1::grafica::INVENTADAS.swap(0, std::sync::atomic::Ordering::Relaxed), "mal": rex_ps1::grafica::SIN_MEDIAS.load(std::sync::atomic::Ordering::Relaxed) })),
+            "hz" => { rex_ps1::grafica::poner_hz(v["n"].as_u64().unwrap_or(0).min(480) as u32); bien }
+            "saltar" => { p.saltar(v["si"] == true); bien }
+            "por_dentro" => p.por_dentro(),
             "rapidas" => Ok(json!((0..6).map(|i| p.hay_rapida(i)).collect::<Vec<_>>())),
             "guardar" => { p.guardar_rapida(n("n"))?; bien }
             "guardar_aparte" => { p.guardar_aparte(n("n"))?; bien }

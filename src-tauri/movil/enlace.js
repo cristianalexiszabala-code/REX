@@ -97,6 +97,7 @@
     const j = await pasando(`📲 ${nombre}`, () => inv("juego_traer", { pc: pc(), id, local: ya?.id || null }));
     if (!j) return;
     await portada(j, id);
+    if (!ya) await R.devolver(j.id);
     await R.recargar();
     if (!ya && conPartidas) await alDia(j.id, "traer", true);
     if (!ya && !conPartidas) await inv("juego_enlazar", { id: j.id, pcId: null, nombre: null, auto: false }).catch(() => {});

@@ -51,7 +51,7 @@ pub fn rtp_del_juego(raiz: &Path) -> Option<String> {
 }
 
 /// Zip sin comprimir de toda la carpeta (se escribe a .part y se renombra al terminar).
-pub fn empaquetar(raiz: &Path, destino: &Path, mut avance: impl FnMut(u64, u64)) -> Result<(), String> {
+pub fn empaquetar(raiz: &Path, destino: &Path, mut avance: impl FnMut(u64, u64, &str)) -> Result<(), String> {
     let mut lista = vec![];
     fn recorrer(base: &Path, d: &Path, v: &mut Vec<(String, PathBuf, u64)>) {
         if let Ok(rd) = fs::read_dir(d) {
@@ -87,13 +87,16 @@ pub fn empaquetar(raiz: &Path, destino: &Path, mut avance: impl FnMut(u64, u64))
         z.start_file("mkxp.json", op).map_err(|e| e.to_string())?;
         std::io::Write::write_all(&mut z, format!("{{\"windowTitle\":\"{TITULO}\"}}").as_bytes()).map_err(|e| e.to_string())?;
     }
-    let mut hechos = 0;
+    let (mut hechos, mut toca) = (0, crate::juegos::cada_rato());
     for (n, p, largo) in lista {
-        z.start_file(n, op).map_err(|e| e.to_string())?;
+        z.start_file(n.as_str(), op).map_err(|e| e.to_string())?;
         let mut f = fs::File::open(&p).map_err(|e| e.to_string())?;
-        std::io::copy(&mut f, &mut z).map_err(|e| e.to_string())?;
+        let mut suyos = 0;
+        crate::juegos::copiar(&mut f, &mut z, |k| {
+            suyos += k;
+            if toca() { avance(hechos + suyos, total, &n) }
+        }).map_err(|e| e.to_string())?;
         hechos += largo;
-        avance(hechos, total);
     }
     z.finish().map_err(|e| e.to_string())?;
     fs::rename(&tmp, destino).map_err(|e| e.to_string())
@@ -169,6 +172,7 @@ pub fn cache_juego<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<PathBuf, 
 struct Avance {
     hechos: u64,
     total: u64,
+    archivo: String,
 }
 
 /// Arma el .mkxpz del juego (solo la primera vez). Va aparte de juego_abrir porque tarda.
@@ -181,8 +185,8 @@ pub async fn juego_preparar_xp(app: AppHandle, id: String) -> Result<(), String>
     }
     let web = PathBuf::from(j.web);
     let a = app.clone();
-    tauri::async_runtime::spawn_blocking(move || empaquetar(&web, &destino, |hechos, total| {
-        let _ = a.emit("xp-avance", Avance { hechos, total });
+    tauri::async_runtime::spawn_blocking(move || empaquetar(&web, &destino, |hechos, total, archivo| {
+        let _ = a.emit("xp-avance", Avance { hechos, total, archivo: archivo.into() });
     }))
     .await
     .map_err(|e| e.to_string())?
@@ -242,7 +246,7 @@ mod pruebas {
         fs::write(d.join("juego/Game.exe"), "MZ").unwrap();
         fs::write(d.join("juego/Graphics/a.png"), "png").unwrap();
         let z = d.join("j.mkxpz");
-        empaquetar(&d.join("juego"), &z, |_, _| {}).unwrap();
+        empaquetar(&d.join("juego"), &z, |_, _, _| {}).unwrap();
         let mut a = zip::ZipArchive::new(fs::File::open(&z).unwrap()).unwrap();
         assert_eq!(a.len(), 3); // con mkxp.json
         assert_eq!(a.by_name("Graphics/a.png").unwrap().compression(), zip::CompressionMethod::Stored);

@@ -127,8 +127,58 @@ pub fn pes_cambiar(p: &mut dyn Puerta, v: &Value) -> R<Value> {
     Ok(json!({ "cuantos": n }))
 }
 
+/// PES en PSP, de 2008 a 2014: los goles del visitante están siempre a esta distancia de los del local, y los dos en esta
+/// parte de la memoria (salió de comparar los códigos publicados de once versiones).
+const VISITANTE: u32 = 0x2F4;
+const DONDE: (u32, u32) = (0x0900_0000, 0x40_0000);
+/// Donde cayó en las versiones conocidas.
+const VISTOS: [u32; 8] = [0x0911_5D40, 0x0914_8210, 0x0914_9F90, 0x0920_6890, 0x0925_EA60, 0x0926_4260, 0x092B_2360, 0x092B_96D8];
+
+/// Los sitios del marcador (el del local). `antes` = los que quedaban de la vez pasada; con otro marcador quedan menos.
+pub fn pes_marcador(p: &mut dyn Puerta, v: &Value) -> R<Value> {
+    let gol = |k: &str| v[k].as_u64().filter(|x| *x < 100).map(|x| x as u32).ok_or("Escribe los goles de los dos equipos");
+    let (local, visita) = (gol("local")?, gol("visita")?);
+    let antes: Option<Vec<u32>> = v["antes"].as_array().map(|l| l.iter().filter_map(|x| x.as_u64().map(|x| x as u32)).collect());
+    if antes.is_none() && local + visita == 0 { return Err("Espera a que alguien meta un gol: con 0 a 0 no se distingue".into()) }
+    let mut m = Vec::with_capacity(DONDE.1 as usize);
+    for (d, k) in trozos(&[DONDE], 0) { m.extend(p.leer(d, k)?) }
+    let en = |d: u32| d.checked_sub(DONDE.0).and_then(|i| m.get(i as usize..i as usize + 4)).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+    let va = |d: &u32| en(*d) == Some(local) && en(*d + VISITANTE) == Some(visita);
+    let l: Vec<u32> = match antes { Some(l) => l.into_iter().filter(va).collect(), None => (DONDE.0..DONDE.0 + DONDE.1).step_by(4).filter(va).collect() };
+    let seguro: Vec<u32> = l.iter().copied().filter(|d| VISTOS.contains(d)).collect();
+    Ok(json!({ "lista": l, "bueno": if seguro.len() == 1 { seguro[0] } else if l.len() == 1 { l[0] } else { 0 } }))
+}
+
 #[cfg(test)]
 mod pruebas {
+    #[test]
+    fn marcador() {
+        struct Psp(Vec<u8>);
+        impl Puerta for Psp {
+            fn zonas(&mut self) -> R<Vec<(u32, u32)>> { Ok(vec![(0x0880_0000, self.0.len() as u32)]) }
+            fn leer(&mut self, d: u32, n: u32) -> R<Vec<u8>> { let i = (d - 0x0880_0000) as usize; Ok(self.0[i..i + n as usize].to_vec()) }
+            fn escribir(&mut self, c: &[(u32, Vec<u8>)]) -> R<()> { for (d, b) in c { let i = (*d - 0x0880_0000) as usize; self.0[i..i + b.len()].copy_from_slice(b) } Ok(()) }
+        }
+        let mut a = Azar(5);
+        let mut p = Psp((0..0x180_0000 / 4).flat_map(|_| a.n(4).to_le_bytes()).collect());
+        let pon = |p: &mut Psp, d: u32, l: u32, v: u32| p.escribir(&[(d, l.to_le_bytes().into()), (d + VISITANTE, v.to_le_bytes().into())]).unwrap();
+        assert!(pes_marcador(&mut p, &json!({ "local": 0, "visita": 0 })).is_err());
+        // Una versión que no se conoce: con un par de goles queda uno solo.
+        let d = 0x0922_1230;
+        pon(&mut p, d, 1, 0);
+        for x in VISTOS { pon(&mut p, x, 9, 9) }
+        let mut l = pes_marcador(&mut p, &json!({ "local": 1, "visita": 0 })).unwrap();
+        assert!(l["lista"].as_array().unwrap().len() > 100 && l["bueno"] == 0);
+        for (g, v) in [(2, 0), (2, 1), (3, 1), (3, 2), (3, 3), (2, 3), (1, 3), (0, 3), (1, 2), (3, 0)] {
+            pon(&mut p, d, g, v);
+            l = pes_marcador(&mut p, &json!({ "local": g, "visita": v, "antes": l["lista"] })).unwrap();
+            for x in 0..0x180_0000u32 / 4 { let k = 0x0880_0000 + x * 4; if k != d && k != d + VISITANTE && !VISTOS.iter().any(|y| k == *y || k == y + VISITANTE) { p.0[x as usize * 4] = a.n(4) as u8 } }
+        }
+        assert_eq!(l["bueno"], d);
+        // Una conocida sale a la primera.
+        pon(&mut p, VISTOS[7], 1, 0);
+        assert_eq!(pes_marcador(&mut p, &json!({ "local": 1, "visita": 0 })).unwrap()["bueno"], VISTOS[7]);
+    }
     use super::*;
     use crate::vivo::Ram;
     struct Azar(u32);

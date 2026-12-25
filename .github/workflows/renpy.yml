@@ -1,0 +1,80 @@
+# Prueba de Ren'Py dentro de REX: compila la app y juega dos juegos grandes (Ren'Py 8 y 7) en un Android emulado,
+# entrando con el botón Jugar. Firmado: CAZU
+name: Ren'Py en el celular (prueba)
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/renpy.yml", "android/pruebas/renpy/**", "android/rex-movil/src-tauri/src/renpy.rs", "android/rex-movil/src-tauri/src/juegos.rs", "android/rex-movil/src-tauri/recursos/rex-renpy.js", "android/rex-movil/src-tauri/recursos/rex_movil.rpy", "android/movil/telefono.js", "android/rex-movil/kotlin/completa.txt"]
+  workflow_dispatch: {}
+jobs:
+  # Ren'Py 8 necesita WebView 85 o más nuevo: el de la imagen de Android 11 es 83, así que va en Android 12 y 13
+  # (con el de Android 14 el emulador de GitHub se ahoga: deja de responder hasta la pantalla de inicio).
+  renpy:
+    name: Ren'Py ${{ matrix.renpy }} (API ${{ matrix.api }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { renpy: 8, sdk: 8.1.3, api: 31 }
+          - { renpy: 8, sdk: 8.1.3, api: 33 }
+          - { renpy: 7, sdk: 7.4.11, api: 30 }
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Juegos de prueba (the_question agrandado, con el SDK oficial)
+        run: |
+          sudo apt-get update -q > /dev/null; sudo apt-get install -yq ffmpeg > /dev/null
+          pip install -q numpy pillow
+          mkdir -p /tmp/sdk /tmp/j && cd /tmp/sdk
+          v=${{ matrix.sdk }}; base="https://www.renpy.org/dl/$v"
+          curl -fsSL -O "$base/renpy-$v-sdk.tar.bz2"; curl -fsSL -o "sumas-$v.txt" "$base/checksums.txt"
+          grep -E "^[0-9a-f]{64} +renpy-$v-sdk.tar.bz2$" "sumas-$v.txt" | head -1 | sha256sum -c -
+          tar xjf "renpy-$v-sdk.tar.bz2"
+          python3 "$GITHUB_WORKSPACE/android/pruebas/renpy/crear.py" "/tmp/sdk/renpy-$v-sdk" "/tmp/j/renpy${{ matrix.renpy }}-grande.zip"
+          rm -rf "renpy-$v-sdk" "renpy-$v-sdk.tar.bz2"
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.2.12479018" > /dev/null
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-linux-android }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: "android/rex-movil/src-tauri -> target" }
+      - uses: actions/setup-node@v4
+        with: { node-version: lts/*, cache: npm, cache-dependency-path: android/rex-movil/package-lock.json }
+      # Maven responde 429 (demasiadas peticiones) cuando corren varias pruebas a la vez: se guarda lo ya bajado.
+      - uses: actions/cache@v4
+        with: { path: "~/.gradle/caches\n~/.gradle/wrapper", key: "gradle-ps1-${{ github.run_id }}", restore-keys: gradle-ps1- }
+      - name: Armar la app (x86_64, de prueba)
+        working-directory: android/rex-movil
+        run: |
+          npm ci
+          npx tauri android init --ci
+          pwsh -NoProfile -File preparar_android.ps1
+          for i in 1 2 3 4; do npx tauri android build --debug --apk --target x86_64 --ci && break; [ $i = 4 ] && exit 1; sleep $((i*60)); done
+          # La reapertura de REX tras quedarse sin memoria (android/rex-movil/.cargo/config.toml) tiene que ir dentro.
+          grep -rl onRenderProcessGone src-tauri/gen/android/app/src/main/java || { echo "::error::falta onRenderProcessGone en el WebView"; exit 1; }
+          grep -rl "fun rexCompleta" src-tauri/gen/android/app/src/main/java || { echo "::error::falta rexCompleta (pantalla completa) en MainActivity"; exit 1; }
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_4
+          cores: 4
+          ram-size: 4096M
+          disk-size: 8G
+          script: |
+            android/pruebas/renpy/probar.sh ${{ matrix.renpy }}
+      - name: Por qué se cayó el emulador
+        if: failure()
+        run: sudo dmesg | grep -iE 'oom|killed|segfault|trap|qemu' | tail -20; free -m; ls -R /tmp/android-runner 2>/dev/null | head -20
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "renpy${{ matrix.renpy }}-${{ matrix.api }}-capturas", path: /tmp/c }
+      - if: always()
+        run: android/pruebas/hoja.sh /tmp/c 360x

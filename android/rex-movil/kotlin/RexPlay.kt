@@ -43,7 +43,11 @@ class RexElegir : Activity() {
         val uri = datos?.data
         if (intent.getStringExtra("para") == "archivo") {
             if (uri != null) {
-                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) {}
+                // También el de escribir, para poder borrar el juego desde REX; si no lo dan, basta con leer.
+                val leer = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                try { contentResolver.takePersistableUriPermission(uri, leer or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (e: SecurityException) {
+                    try { contentResolver.takePersistableUriPermission(uri, leer) } catch (e: SecurityException) {}
+                }
                 RexPlay.archivo = uri.toString()
             }
             finish()
@@ -103,6 +107,7 @@ object RexPlay {
             } catch (e: SecurityException) { false }
             "borrar_uri" -> DocumentsContract.deleteDocument(ctx.contentResolver, Uri.parse(o.getString("uri")))
             "telefono" -> telefono(ctx)
+            "salida" -> salida(ctx, o.getInt("pid"))
             "liberar" -> liberar(ctx)
             "instalado" -> paquete(ctx, o.getJSONArray("apps")) != null
             "lanzar" -> paquete(ctx, o.getJSONArray("apps"))?.let {
@@ -265,6 +270,28 @@ object RexPlay {
         ctx.contentResolver.openOutputStream(DocumentsContract.buildDocumentUriUsingTree(arbol, id), "wt")!!
             .use { it.write(texto.toByteArray(Charsets.UTF_8)) }
         return true
+    }
+
+    /** Por qué terminó un proceso de REX, según Android (11 o más nuevo). */
+    private fun salida(ctx: Context, pid: Int): JSONObject? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        val s = (ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getHistoricalProcessExitReasons(ctx.packageName, pid, 1).firstOrNull() ?: return null
+        val motivo = when (s.reason) {
+            android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "memoria"
+            android.app.ApplicationExitInfo.REASON_ANR -> "trabado"
+            android.app.ApplicationExitInfo.REASON_CRASH, android.app.ApplicationExitInfo.REASON_CRASH_NATIVE, android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "falla"
+            // Muchos celulares no dicen que fue por memoria: solo que se cerró a la fuerza.
+            android.app.ApplicationExitInfo.REASON_SIGNALED -> if (s.status == 9) "memoria" else "falla"
+            android.app.ApplicationExitInfo.REASON_USER_REQUESTED, android.app.ApplicationExitInfo.REASON_USER_STOPPED -> "persona"
+            else -> "otro"
+        }
+        // El informe de Android trae los nombres de las funciones donde falló: con eso se puede arreglar.
+        val donde = try {
+            s.traceInputStream?.use { it.readBytes().take(400_000).toByteArray().toString(Charsets.ISO_8859_1) }?.let { t ->
+                Regex("SIG[A-Z]{3,5}|_Z[\\w]{6,120}|[\\w.-]+\\.so").findAll(t).map { it.value }.distinct().take(12).joinToString(" · ")
+            }.orEmpty()
+        } catch (_: Exception) { "" }
+        return JSONObject().put("motivo", motivo).put("detalle", listOf("Android: ${s.reason}/${s.status} ${s.description.orEmpty()}".trim(), donde).filter { it.isNotEmpty() }.joinToString("\n"))
     }
 
     private fun telefono(ctx: Context): JSONObject {

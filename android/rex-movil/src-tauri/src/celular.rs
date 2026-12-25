@@ -146,7 +146,7 @@ pub fn ram_caja(mb: u64) -> u32 {
 
 /// De índice (sin techo) a 0–100: cada vez que se dobla la velocidad sube lo mismo.
 fn a_cien(i: u32) -> u32 {
-    (100. * (i.max(1) as f32 / 3.).ln() / 200f32.ln()).round().clamp(1., 100.) as u32
+    (100. * (i.max(1) as f32).ln() / 600f32.ln()).round().clamp(1., 100.) as u32
 }
 
 fn ram_puntos(gb: u32) -> u32 {
@@ -164,10 +164,10 @@ fn ram_puntos(gb: u32) -> u32 {
 
 pub fn gama(puntaje: u32) -> &'static str {
     match puntaje {
-        0..=29 => "Básico",
-        30..=47 => "De entrada",
-        48..=69 => "Gama media",
-        70..=84 => "Gama alta",
+        0..=34 => "Básico",
+        35..=52 => "De entrada",
+        53..=73 => "Gama media",
+        74..=86 => "Gama alta",
         _ => "Tope de gama",
     }
 }
@@ -182,12 +182,14 @@ struct Fila {
     pide: [Pide; 3],
 }
 const NUNCA: Pide = (u32::MAX, u32::MAX, u32::MAX);
+// PSP, N64 y Dreamcast se bajaron con datos reales: el celular de Qol (2,8 GHz, 8 GB) corre PSP a 96–100 %.
+// PS2, Vita, GameCube y PS3 salen de guías publicadas; los corrige lo que mida cada celular (`medir`).
 const CONSOLAS: &[Fila] = &[
     Fila { id: "rpg", nombre: "RPG Maker, novelas y juegos 2D", fifa: "", solo64: false, pide: [(12, 2, 2), (25, 6, 3), (55, 20, 4)] },
     Fila { id: "ps1", nombre: "PlayStation 1", fifa: "FIFA 96 a FIFA 2005", solo64: false, pide: [(12, 2, 1), (20, 5, 2), (28, 8, 3)] },
-    Fila { id: "n64", nombre: "Nintendo 64", fifa: "FIFA 64, 98 y 99", solo64: false, pide: [(22, 6, 2), (45, 15, 3), (70, 30, 4)] },
-    Fila { id: "psp", nombre: "PSP", fifa: "hasta FIFA 14", solo64: false, pide: [(22, 6, 2), (50, 20, 3), (80, 45, 4)] },
-    Fila { id: "dreamcast", nombre: "Dreamcast", fifa: "", solo64: false, pide: [(25, 7, 2), (50, 20, 3), (80, 45, 4)] },
+    Fila { id: "n64", nombre: "Nintendo 64", fifa: "FIFA 64, 98 y 99", solo64: false, pide: [(18, 4, 2), (30, 8, 3), (60, 22, 4)] },
+    Fila { id: "psp", nombre: "PSP", fifa: "hasta FIFA 14", solo64: false, pide: [(14, 3, 2), (28, 8, 3), (60, 22, 4)] },
+    Fila { id: "dreamcast", nombre: "Dreamcast", fifa: "", solo64: false, pide: [(20, 5, 2), (35, 8, 3), (65, 25, 4)] },
     Fila { id: "3ds", nombre: "Nintendo 3DS", fifa: "FIFA 12 a FIFA 15", solo64: true, pide: [(55, 25, 4), (90, 60, 6), (150, 200, 8)] },
     Fila { id: "ps2", nombre: "PlayStation 2", fifa: "FIFA 2001 a FIFA 14", solo64: true, pide: [(70, 45, 4), (95, 90, 6), (130, 220, 8)] },
     Fila { id: "gamecube", nombre: "GameCube y Wii", fifa: "FIFA 2002 a FIFA 15", solo64: true, pide: [(70, 45, 4), (100, 100, 6), (165, 280, 8)] },
@@ -204,6 +206,27 @@ pub struct Consola {
     pub nivel: u8,
     /// Qué le falta para el nivel siguiente: "procesador", "grafica", "ram", "64bits" o "".
     pub falta: &'static str,
+    /// Velocidad media real en este celular (100 = completa) y en cuántos juegos se midió.
+    pub medida: Option<(u32, u32)>,
+}
+
+/// Lo jugado manda sobre el cálculo, pero solo hacia arriba: un juego pesado no baja la consola entera.
+/// `medidas` = {"psp|Título": {"v": 97, "s": 300}}, lo escribe RexPs1.kt al jugar un minuto o más.
+pub fn medir(consolas: &mut [Consola], medidas: &serde_json::Value) {
+    for c in consolas {
+        let v: Vec<u64> = medidas.as_object().into_iter().flatten().filter(|(k, _)| k.split('|').next() == Some(c.id)).filter_map(|(_, x)| x["v"].as_u64()).collect();
+        if v.is_empty() {
+            continue;
+        }
+        let media = (v.iter().sum::<u64>() / v.len() as u64) as u32;
+        c.medida = Some((media, v.len() as u32));
+        // Con un solo juego no se puede decir «la mayoría».
+        let real = if media >= 93 && v.len() >= 2 { 2 } else if media >= 80 { 1 } else { 0 };
+        if real > c.nivel {
+            c.nivel = real;
+            c.falta = "";
+        }
+    }
 }
 
 pub fn consolas(cpu: u32, gpu: u32, ram: u32, arm64: bool) -> Vec<Consola> {
@@ -222,7 +245,7 @@ pub fn consolas(cpu: u32, gpu: u32, ram: u32, arm64: bool) -> Vec<Consola> {
                     c.into_iter().min_by(|a, b| a.1.total_cmp(&b.1)).map_or("", |x| x.0)
                 }
             };
-            Consola { id: f.id, nombre: f.nombre, fifa: f.fifa, nivel: nivel as u8, falta }
+            Consola { id: f.id, nombre: f.nombre, fifa: f.fifa, nivel: nivel as u8, falta, medida: None }
         })
         .collect()
 }
@@ -303,13 +326,18 @@ fn frecuencias() -> Vec<u32> {
 
 /// `renderer` = nombre de la gráfica que da WebGL en la página (Rust no la puede leer sin permisos).
 #[tauri::command]
-pub async fn celular_evaluar(renderer: String) -> Result<Celular, String> {
+pub async fn celular_evaluar(app: tauri::AppHandle, renderer: String) -> Result<Celular, String> {
     let ram_mb = crate::unity::ram_mb();
     if ram_mb == 0 {
         return Err("No pude leer los componentes de este equipo.".into());
     }
     let cpuinfo = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
     let mut c = evaluar(&frecuencias(), &cpuinfo, ram_mb, &renderer, cfg!(target_arch = "aarch64"));
+    use tauri::Manager;
+    let medidas = app.path().app_data_dir().ok().and_then(|d| std::fs::read(d.join("medidas.json")).ok());
+    if let Some(m) = medidas.and_then(|b| serde_json::from_slice(&b).ok()) {
+        medir(&mut c.consolas, &m);
+    }
     let (marca, modelo) = (propiedad("ro.product.manufacturer"), propiedad("ro.product.model"));
     c.modelo = if modelo.to_lowercase().starts_with(&marca.to_lowercase()) { modelo } else { format!("{marca} {modelo}") };
     c.chip = format!("{} {}", propiedad("ro.soc.manufacturer"), propiedad("ro.soc.model")).trim().to_string();
@@ -367,16 +395,36 @@ mod pruebas {
         assert_eq!(v.map(|c| nivel(c, "ps1")), [3, 3, 3, 3, 3]);
         assert_eq!(v.map(|c| nivel(c, "ps2")), [0, 0, 1, 2, 3]);
         assert_eq!(v.map(|c| nivel(c, "ps3")), [0, 0, 0, 0, 1]);
-        assert_eq!(helio_g85.limita, "grafica");
+        assert_eq!(helio_g85.limita, "ram");
     }
 
     /// Snapdragon 680 con 8 GB (el celular que dio Qol): mucha RAM no tapa una gráfica floja.
     #[test]
     fn snapdragon_680() {
         let c = tel(&[(4, 1900, 0xd03), (4, 2400, 0xd09)], 7400, "Adreno (TM) 610");
-        eprintln!("{} {} {:?} {:?}", c.puntaje, c.gama, c.piezas.iter().map(|p| p.puntos).collect::<Vec<_>>(), c.consolas);
-        assert_eq!((c.gama, c.limita), ("De entrada", "grafica"));
-        assert_eq!((nivel(&c, "ps1"), nivel(&c, "psp"), nivel(&c, "ps2")), (3, 1, 0));
+        // El mismo chip a 2,8 GHz (Snapdragon 685): así se ve el celular de Qol.
+        let q = tel(&[(4, 1900, 0xd03), (4, 2800, 0xd09)], 7400, "Adreno (TM) 610");
+        for c in [&c, &q] {
+            eprintln!("{} {} {:?}", c.puntaje, c.gama, c.piezas.iter().map(|p| p.puntos).collect::<Vec<_>>());
+            assert_eq!((c.gama, c.limita), ("Gama media", "grafica"));
+            assert_eq!((nivel(c, "ps1"), nivel(c, "psp"), nivel(c, "ps2")), (3, 2, 0));
+        }
+    }
+
+    #[test]
+    fn lo_jugado_manda() {
+        let de = |t: &str| {
+            let mut c = consolas(43, 9, 8, true);
+            medir(&mut c, &serde_json::from_str(t).unwrap());
+            c.into_iter().map(|x| (x.id, (x.nivel, x.medida))).collect::<std::collections::HashMap<_, _>>()
+        };
+        assert_eq!(de("{}")["ps2"], (0, None));
+        assert_eq!(de(r#"{"ps2|A":{"v":98,"s":90}}"#)["ps2"], (1, Some((98, 1))));
+        assert_eq!(de(r#"{"ps2|A":{"v":98,"s":90},"ps2|B":{"v":94,"s":90}}"#)["ps2"], (2, Some((96, 2))));
+        assert_eq!(de(r#"{"ps2|A":{"v":45,"s":90}}"#)["ps2"], (0, Some((45, 1))));
+        // Un juego pesado no baja la consola, y un archivo raro no rompe nada.
+        assert_eq!(de(r#"{"psp|A":{"v":50,"s":90}}"#)["psp"], (2, Some((50, 1))));
+        assert_eq!(de(r#"[1,2]"#)["psp"], (2, None));
     }
 
     #[test]

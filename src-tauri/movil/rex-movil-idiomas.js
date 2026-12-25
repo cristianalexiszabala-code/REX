@@ -4,7 +4,13 @@
 (function () {
   "use strict";
   const L = ["en", "pt", "fr", "de", "it", "ja", "ko", "zh"], D = (window.RexIdiomaDic = Object.fromEntries(L.map(l => [l, {}])));
-  `Jugar|Play|Jogar|Jouer|Spielen|Gioca|プレイ|플레이|游玩
+  `Este archivo tiene clave|This file has a password|Este arquivo tem senha|Ce fichier a un mot de passe|Diese Datei hat ein Passwort|Questo file ha una password|このファイルにはパスワードがあります|이 파일에는 비밀번호가 있습니다|这个文件有密码
+Esa clave no abre|That password doesn't open it|Essa senha não abre|Ce mot de passe n'ouvre pas|Dieses Passwort öffnet sie nicht|Quella password non apre|そのパスワードでは開けません|그 비밀번호로는 열 수 없습니다|密码不对
+Clave|Password|Senha|Mot de passe|Passwort|Password|パスワード|비밀번호|密码
+Ver la clave|Show password|Ver a senha|Voir le mot de passe|Passwort anzeigen|Mostra password|パスワードを表示|비밀번호 보기|显示密码
+Abrir|Open|Abrir|Ouvrir|Öffnen|Apri|開く|열기|打开
+Cerrar|Close|Fechar|Fermer|Schließen|Chiudi|閉じる|닫기|关闭
+Jugar|Play|Jogar|Jouer|Spielen|Gioca|プレイ|플레이|游玩
 Trucos|Cheats|Truques|Triches|Cheats|Trucchi|チート|치트|作弊
 Juegos|Games|Jogos|Jeux|Spiele|Giochi|ゲーム|게임|游戏
 Partidas|Saves|Saves|Parties|Spielstände|Salvataggi|セーブ|세이브|存档
@@ -31,9 +37,38 @@ Ver novedades|See what's new|Ver novidades|Voir les nouveautés|Neuigkeiten anse
 En este teléfono|On this phone|Neste celular|Sur ce téléphone|Auf diesem Handy|Su questo telefono|このスマホで|이 휴대폰에서|在这部手机上
 Juega y traduce sin el PC|Play and translate without the PC|Jogue e traduza sem o PC|Jouez et traduisez sans le PC|Spielen und übersetzen ohne PC|Gioca e traduci senza il PC|PC なしでプレイ・翻訳|PC 없이 플레이하고 번역하기|无需电脑即可游玩和翻译
 Agregar juego (.zip, .rar, .7z o .exe)|Add game (.zip, .rar, .7z or .exe)|Adicionar jogo (.zip, .rar, .7z ou .exe)|Ajouter un jeu (.zip, .rar, .7z ou .exe)|Spiel hinzufügen (.zip, .rar, .7z oder .exe)|Aggiungi gioco (.zip, .rar, .7z o .exe)|ゲームを追加（.zip、.7z、.exe）|게임 추가 (.zip, .rar, .7z 또는 .exe)|添加游戏（.zip、.7z 或 .exe）
+Mis juegos|My games|Meus jogos|Mes jeux|Meine Spiele|I miei giochi|マイゲーム|내 게임|我的游戏
+Sigue jugando|Keep playing|Continue jogando|Reprendre la partie|Weiterspielen|Continua a giocare|続きから遊ぶ|이어서 하기|继续游玩
+Toca «Agregar juego» y elige el que descargaste.|Tap “Add game” and pick the one you downloaded.|Toque em «Adicionar jogo» e escolha o que você baixou.|Touchez « Ajouter un jeu » et choisissez celui que vous avez téléchargé.|Tippe auf „Spiel hinzufügen“ und wähle das heruntergeladene Spiel.|Tocca «Aggiungi gioco» e scegli quello che hai scaricato.|「ゲームを追加」をタップして、ダウンロードしたゲームを選んでください。|「게임 추가」를 눌러 다운로드한 게임을 고르세요.|点击“添加游戏”，选择你下载的游戏。
+Último que jugaste|Last one you played|Último que você jogou|Dernier jeu lancé|Zuletzt gespielt|L’ultimo a cui hai giocato|最後に遊んだゲーム|마지막으로 한 게임|最近玩过
+Borrar juego|Delete game|Apagar jogo|Supprimer le jeu|Spiel löschen|Elimina gioco|ゲームを削除|게임 삭제|删除游戏
+Borrar juego · {0} MB|Delete game · {0} MB|Apagar jogo · {0} MB|Supprimer le jeu · {0} MB|Spiel löschen · {0} MB|Elimina gioco · {0} MB|ゲームを削除 · {0} MB|게임 삭제 · {0} MB|删除游戏 · {0} MB
+Borrar juego · {0} GB|Delete game · {0} GB|Apagar jogo · {0} GB|Supprimer le jeu · {0} GB|Spiel löschen · {0} GB|Elimina gioco · {0} GB|ゲームを削除 · {0} GB|게임 삭제 · {0} GB|删除游戏 · {0} GB
+Borrar archivo|Delete file|Apagar arquivo|Supprimer le fichier|Datei löschen|Elimina file|ファイルを削除|파일 삭제|删除文件
+Borrar también mis partidas de este juego|Also delete my saves for this game|Apagar também meus saves deste jogo|Supprimer aussi mes sauvegardes de ce jeu|Auch meine Spielstände dieses Spiels löschen|Elimina anche i miei salvataggi di questo gioco|このゲームのセーブも削除|이 게임의 세이브도 삭제|同时删除此游戏的存档
+Borrar también mis {0} partidas|Also delete my {0} saves|Apagar também meus {0} saves|Supprimer aussi mes {0} sauvegardes|Auch meine {0} Spielstände löschen|Elimina anche i miei {0} salvataggi|セーブ {0} 件も削除|내 세이브 {0}개도 삭제|同时删除我的 {0} 个存档
+Este juego no tiene partidas guardadas.|This game has no saves.|Este jogo não tem saves.|Ce jeu n’a pas de sauvegardes.|Dieses Spiel hat keine Spielstände.|Questo gioco non ha salvataggi.|このゲームにはセーブがありません。|이 게임에는 세이브가 없습니다.|此游戏没有存档。
+Este juego|This game|Este jogo|Ce jeu|Dieses Spiel|Questo gioco|このゲーム|이 게임|此游戏
+Quitar de la lista|Remove from list|Tirar da lista|Retirer de la liste|Aus der Liste entfernen|Togli dall’elenco|リストから外す|목록에서 빼기|从列表中移除
+Solo quitarlo de la lista|Only remove it from the list|Só tirar da lista|Seulement le retirer de la liste|Nur aus der Liste entfernen|Toglilo solo dall’elenco|リストから外すだけ|목록에서만 빼기|仅从列表中移除
+Quitarlo de la lista|Remove it from the list|Tirar da lista|Le retirer de la liste|Aus der Liste entfernen|Toglilo dall’elenco|リストから外す|목록에서 빼기|从列表中移除
+Volver a mostrar|Show again|Mostrar de novo|Afficher à nouveau|Wieder anzeigen|Mostra di nuovo|もう一度表示|다시 표시|重新显示
+No se puede recuperar.|It can't be recovered.|Não dá para recuperar.|Impossible de le récupérer.|Kann nicht wiederhergestellt werden.|Non si può recuperare.|元に戻せません。|복구할 수 없습니다.|无法恢复。
+Android no deja que REX borre ese archivo|Android won't let REX delete that file|O Android não deixa o REX apagar esse arquivo|Android n’autorise pas REX à supprimer ce fichier|Android lässt REX diese Datei nicht löschen|Android non permette a REX di eliminare quel file|Android が REX による削除を許可しません|Android가 REX의 파일 삭제를 허용하지 않습니다|Android 不允许 REX 删除该文件
+Bórralo con la app Archivos de tu celular.|Delete it with your phone's Files app.|Apague com o app Arquivos do celular.|Supprimez-le avec l’appli Fichiers du téléphone.|Lösche sie mit der Dateien-App deines Handys.|Eliminalo con l’app File del telefono.|スマホのファイルアプリで削除してください。|휴대폰의 파일 앱에서 삭제하세요.|请用手机的“文件”应用删除。
+Agregar|Add|Adicionar|Ajouter|Hinzufügen|Aggiungi|追加|추가|添加
+Agregar juego|Add game|Adicionar jogo|Ajouter un jeu|Spiel hinzufügen|Aggiungi gioco|ゲームを追加|게임 추가|添加游戏
+Quitar fondo|Remove background|Tirar o fundo|Retirer le fond|Hintergrund entfernen|Togli sfondo|背景を外す|배경 제거|移除背景
+Mis juegos de PS{0} · {1}|My PS{0} games · {1}|Meus jogos de PS{0} · {1}|Mes jeux PS{0} · {1}|Meine PS{0}-Spiele · {1}|I miei giochi PS{0} · {1}|PS{0} のゲーム · {1}|내 PS{0} 게임 · {1}|我的 PS{0} 游戏 · {1}
+Mis juegos de PSP · {0}|My PSP games · {0}|Meus jogos de PSP · {0}|Mes jeux PSP · {0}|Meine PSP-Spiele · {0}|I miei giochi PSP · {0}|PSP のゲーム · {0}|내 PSP 게임 · {0}|我的 PSP 游戏 · {0}
 Aún no hay juegos en el teléfono.|No games on the phone yet.|Ainda não há jogos no celular.|Pas encore de jeux sur le téléphone.|Noch keine Spiele auf dem Handy.|Ancora nessun gioco sul telefono.|スマホにはまだゲームがありません。|휴대폰에 아직 게임이 없습니다.|手机上还没有游戏。
 Tu PC|Your PC|Seu PC|Votre PC|Dein PC|Il tuo PC|あなたの PC|내 PC|你的电脑
 Pasa tus partidas del PC al celular y del celular al PC, y sigue donde ibas. También usas sus trucos y traducciones desde aquí.|Move your saves between PC and phone and carry on where you left off. You can also use its cheats and translations from here.|Passe seus saves entre o PC e o celular e continue de onde parou. Também dá para usar os truques e traduções daqui.|Transférez vos parties entre le PC et le téléphone et reprenez où vous en étiez. Ses triches et traductions sont aussi accessibles d'ici.|Übertrage Spielstände zwischen PC und Handy und mach da weiter, wo du warst. Auch Cheats und Übersetzungen nutzt du von hier.|Sposta i salvataggi tra PC e telefono e riprendi da dove eri. Da qui usi anche i suoi trucchi e le traduzioni.|PC とスマホの間でセーブを移し、続きから遊べます。チートや翻訳もここから使えます。|PC와 휴대폰 사이에 세이브를 옮겨 이어서 하세요. 치트와 번역도 여기서 쓸 수 있습니다.|在电脑和手机之间传输存档，继续之前的进度。也可以在这里使用作弊和翻译。
+🔌 Desconectar del PC|🔌 Disconnect from PC|🔌 Desconectar do PC|🔌 Déconnecter du PC|🔌 Vom PC trennen|🔌 Scollega dal PC|🔌 PC から切断|🔌 PC 연결 끊기|🔌 断开电脑
+🔌 Desconectar|🔌 Disconnect|🔌 Desconectar|🔌 Déconnecter|🔌 Trennen|🔌 Scollega|🔌 切断|🔌 연결 끊기|🔌 断开
+🔗 Conectar otra vez|🔗 Connect again|🔗 Conectar de novo|🔗 Reconnecter|🔗 Wieder verbinden|🔗 Collega di nuovo|🔗 再接続|🔗 다시 연결|🔗 重新连接
+Conectar otro PC|Connect another PC|Conectar outro PC|Connecter un autre PC|Anderen PC verbinden|Collega un altro PC|別の PC に接続|다른 PC 연결|连接其他电脑
+Desconectado del PC|Disconnected from PC|Desconectado do PC|Déconnecté du PC|Vom PC getrennt|Scollegato dal PC|PC から切断しました|PC 연결이 끊어졌습니다|已断开电脑
 Conectar con mi PC|Connect to my PC|Conectar ao meu PC|Connecter à mon PC|Mit meinem PC verbinden|Connetti al mio PC|PC に接続|내 PC에 연결|连接我的电脑
 Qué necesito descargar|What I need to download|O que preciso baixar|Ce que je dois télécharger|Was ich herunterladen muss|Cosa devo scaricare|必要なダウンロード|다운로드할 것|我需要下载什么
 Tutorial: conectar con PC o Mac|Tutorial: connect to PC or Mac|Tutorial: conectar ao PC ou Mac|Tutoriel : connecter au PC ou au Mac|Anleitung: mit PC oder Mac verbinden|Tutorial: connetti a PC o Mac|チュートリアル：PC や Mac に接続|튜토리얼: PC 또는 Mac 연결|教程：连接电脑或 Mac
@@ -55,6 +90,7 @@ Comprobar|Check|Verificar|Vérifier|Prüfen|Controlla|確認|확인|检查
 ¿Qué necesito?|What do I need?|Do que preciso?|De quoi ai-je besoin ?|Was brauche ich?|Cosa mi serve?|何が必要？|무엇이 필요한가요?|我需要什么？
 Lo que necesitas descargar|What you need to download|O que você precisa baixar|Ce qu'il faut télécharger|Was du herunterladen musst|Cosa devi scaricare|必要なダウンロード|다운로드해야 할 것|你需要下载的内容
 Seguir jugando|Keep playing|Continuar jogando|Continuer à jouer|Weiterspielen|Continua a giocare|続きをプレイ|이어서 플레이|继续游玩
+Toca atrás otra vez para salir de REX|Press back again to leave REX|Toque em voltar de novo para sair do REX|Appuie encore sur retour pour quitter REX|Noch einmal Zurück drücken, um REX zu verlassen|Premi di nuovo indietro per uscire da REX|もう一度「戻る」を押すと REX を終了します|뒤로를 한 번 더 누르면 REX에서 나갑니다|再按一次返回即可退出 REX
 Aún no has jugado nada con REX.|You haven't played anything with REX yet.|Você ainda não jogou nada com o REX.|Vous n'avez encore rien joué avec REX.|Du hast mit REX noch nichts gespielt.|Non hai ancora giocato a nulla con REX.|REX でまだ何もプレイしていません。|아직 REX로 플레이한 게임이 없습니다.|你还没有用 REX 玩过游戏。
 Trucos en vivo|Live cheats|Truques ao vivo|Triches en direct|Live-Cheats|Trucchi dal vivo|リアルタイムチート|실시간 치트|实时作弊
 Elige el juego abierto|Choose the open game|Escolha o jogo aberto|Choisissez le jeu ouvert|Wähle das geöffnete Spiel|Scegli il gioco aperto|開いているゲームを選択|열린 게임 선택|选择已打开的游戏
@@ -163,7 +199,8 @@ Es lo que más lo frena|This holds it back the most|É o que mais o limita|C'est
 No reconocí tu gráfica: el puntaje es aproximado.|I didn't recognize your graphics chip: the score is approximate.|Não reconheci seus gráficos: a pontuação é aproximada.|Puce graphique non reconnue : le score est approximatif.|Grafikchip nicht erkannt: Die Wertung ist ungefähr.|Grafica non riconosciuta: il punteggio è approssimativo.|グラフィックを認識できないため、スコアは目安です。|그래픽을 인식하지 못해 점수는 대략적이에요.|未能识别显卡：分数为估计值。
 Qué consolas aguanta|Which consoles it can handle|Quais consoles ele aguenta|Consoles qu'il peut faire tourner|Welche Konsolen es schafft|Quali console regge|対応できるゲーム機|구동 가능한 콘솔|可运行的主机
 RPG Maker, novelas y juegos 2D|RPG Maker, visual novels and 2D games|RPG Maker, visual novels e jogos 2D|RPG Maker, visual novels et jeux 2D|RPG Maker, Visual Novels und 2D-Spiele|RPG Maker, visual novel e giochi 2D|RPG Maker・ノベル・2D ゲーム|RPG Maker, 비주얼 노벨, 2D 게임|RPG Maker、视觉小说和 2D 游戏
-No aguanta|Can't run it|Não aguenta|Ne tourne pas|Schafft es nicht|Non regge|非対応|구동 불가|无法运行
+Muy difícil|Very hard|Muito difícil|Très difficile|Sehr schwer|Molto difficile|かなり厳しい|매우 어려움|很吃力
+Velocidad en tus juegos|Speed in your games|Velocidade nos seus jogos|Vitesse dans vos jeux|Tempo in deinen Spielen|Velocità nei tuoi giochi|あなたのゲームでの速度|내 게임 속도|你的游戏运行速度
 Algunos juegos|Some games|Alguns jogos|Quelques jeux|Einige Spiele|Alcuni giochi|一部のゲーム|일부 게임|部分游戏
 La mayoría|Most games|A maioria|La plupart|Die meisten|La maggior parte|ほとんど|대부분|大多数
 De sobra|With room to spare|De sobra|Largement|Locker|Alla grande|余裕あり|여유 있음|绰绰有余
@@ -224,5 +261,77 @@ Ayuda con este juego|Help with this game|Ajuda com este jogo|Aide pour ce jeu|Hi
 2. En GameNative, abre los ajustes del juego y pon FEXCore o Box64 en «Stability».|2. In GameNative, open the game's settings and set FEXCore or Box64 to “Stability”.|2. No GameNative, abra os ajustes do jogo e ponha FEXCore ou Box64 em «Stability».|2. Dans GameNative, ouvrez les réglages du jeu et mettez FEXCore ou Box64 sur « Stability ».|2. Öffne in GameNative die Spieleinstellungen und stelle FEXCore oder Box64 auf „Stability“.|2. In GameNative apri le impostazioni del gioco e metti FEXCore o Box64 su «Stability».|2. GameNative のゲーム設定で FEXCore か Box64 を「Stability」にする。|2. GameNative의 게임 설정에서 FEXCore나 Box64를 「Stability」로 바꾸세요.|2. 在 GameNative 的游戏设置中，把 FEXCore 或 Box64 设为“Stability”。
 3. Si nada funciona, juégalo desde el PC.|3. If nothing works, play it from the PC.|3. Se nada funcionar, jogue pelo PC.|3. Si rien ne marche, jouez depuis le PC.|3. Wenn nichts hilft, spiele es vom PC aus.|3. Se nulla funziona, giocalo dal PC.|3. どれもだめなら PC から遊ぶ。|3. 그래도 안 되면 PC에서 플레이하세요.|3. 都不行就从电脑游玩。
 Las partidas quedan dentro de GameNative: REX no las puede leer ni ponerles trucos.|Saves stay inside GameNative: REX can't read them or add cheats.|Os saves ficam dentro do GameNative: o REX não consegue lê-los nem usar truques.|Les sauvegardes restent dans GameNative : REX ne peut ni les lire ni y ajouter des triches.|Spielstände bleiben in GameNative: REX kann sie weder lesen noch cheaten.|I salvataggi restano dentro GameNative: REX non può leggerli né usarvi trucchi.|セーブは GameNative 内に残ります：REX は読み取りもチートもできません。|세이브는 GameNative 안에 있어 REX가 읽거나 치트를 쓸 수 없습니다.|存档保存在 GameNative 内：REX 无法读取或使用作弊。
-Preparando el juego… (los grandes tardan varios minutos)|Setting up the game… (big ones take several minutes)|Preparando o jogo… (os grandes levam vários minutos)|Préparation du jeu… (les gros prennent plusieurs minutes)|Spiel wird vorbereitet… (große brauchen einige Minuten)|Preparazione del gioco… (quelli grandi richiedono minuti)|ゲームを準備中…（大きいものは数分かかります）|게임 준비 중… (큰 게임은 몇 분 걸립니다)|正在准备游戏…（大型游戏需几分钟）`.split("\n").forEach(r => { const c = r.split("|"); L.forEach((l, i) => { D[l][c[0].trim()] = c[i + 1]; }); });
+Preparando el juego… (los grandes tardan varios minutos)|Setting up the game… (big ones take several minutes)|Preparando o jogo… (os grandes levam vários minutos)|Préparation du jeu… (les gros prennent plusieurs minutes)|Spiel wird vorbereitet… (große brauchen einige Minuten)|Preparazione del gioco… (quelli grandi richiedono minuti)|ゲームを準備中…（大きいものは数分かかります）|게임 준비 중… (큰 게임은 몇 분 걸립니다)|正在准备游戏…（大型游戏需几分钟）
+Logros|Achievements|Conquistas|Succès|Erfolge|Obiettivi|実績|업적|成就
+Ver logros|See achievements|Ver conquistas|Voir les succès|Erfolge ansehen|Vedi obiettivi|実績を見る|업적 보기|查看成就
+Logro:|Achievement:|Conquista:|Succès :|Erfolg:|Obiettivo:|実績：|업적:|成就：
+Te falta poco:|Almost there:|Falta pouco:|Presque :|Fast geschafft:|Ci sei quasi:|あと少し：|거의 다 왔어요:|快达成了：
+Empieza con:|Start with:|Comece com:|Commence par :|Beginne mit:|Inizia con:|まずはこれ：|먼저 도전:|从这个开始：
+¡Los tienes todos!|You have them all!|Você tem todas!|Vous les avez tous !|Du hast alle!|Li hai tutti!|すべて達成！|모두 달성했어요!|全部达成！
+{0} de {1}|{0} of {1}|{0} de {1}|{0} sur {1}|{0} von {1}|{0} di {1}|{0} / {1}|{0} / {1}|{0} / {1}
+{0} de {1} min|{0} of {1} min|{0} de {1} min|{0} sur {1} min|{0} von {1} Min.|{0} di {1} min|{0} / {1} 分|{0} / {1}분|{0} / {1} 分钟
+{0} de {1} h|{0} of {1} h|{0} de {1} h|{0} sur {1} h|{0} von {1} Std.|{0} di {1} h|{0} / {1} 時間|{0} / {1}시간|{0} / {1} 小时
+{0} logros nuevos|{0} new achievements|{0} conquistas novas|{0} nouveaux succès|{0} neue Erfolge|{0} nuovi obiettivi|新しい実績 {0} 件|새 업적 {0}개|{0} 个新成就
+Lo que juegas en apps aparte (PPSSPP, ARMSX, GameNative o Moonlight) no se puede contar.|Play in separate apps (PPSSPP, ARMSX, GameNative or Moonlight) can't be counted.|O que você joga em outros apps (PPSSPP, ARMSX, GameNative ou Moonlight) não dá para contar.|Le jeu dans des applis à part (PPSSPP, ARMSX, GameNative ou Moonlight) ne peut pas être compté.|Spielzeit in separaten Apps (PPSSPP, ARMSX, GameNative oder Moonlight) lässt sich nicht zählen.|Il gioco in app separate (PPSSPP, ARMSX, GameNative o Moonlight) non si può contare.|別アプリ（PPSSPP、ARMSX、GameNative、Moonlight）でのプレイは数えられません。|별도 앱(PPSSPP, ARMSX, GameNative, Moonlight)에서 한 플레이는 셀 수 없어요.|在其他应用（PPSSPP、ARMSX、GameNative 或 Moonlight）中游玩无法计入。
+Primera partida|First game|Primeira partida|Première partie|Erstes Spiel|Prima partita|はじめてのプレイ|첫 플레이|初次游玩
+Juega 5 minutos|Play for 5 minutes|Jogue 5 minutos|Jouez 5 minutes|Spiele 5 Minuten|Gioca 5 minuti|5 分プレイする|5분 플레이하기|游玩 5 分钟
+Clásico de PS1|PS1 classic|Clássico do PS1|Classique PS1|PS1-Klassiker|Classico PS1|PS1 の名作|PS1 클래식|PS1 经典
+Juega 10 minutos en PS1|Play PS1 for 10 minutes|Jogue 10 minutos no PS1|Jouez 10 minutes sur PS1|Spiele 10 Minuten PS1|Gioca 10 minuti su PS1|PS1 を 10 分プレイする|PS1을 10분 플레이하기|玩 PS1 游戏 10 分钟
+De bolsillo|Pocket sized|De bolso|De poche|Für die Tasche|Tascabile|ポケットサイズ|주머니 속|掌上时光
+Juega 10 minutos en PSP|Play PSP for 10 minutes|Jogue 10 minutos no PSP|Jouez 10 minutes sur PSP|Spiele 10 Minuten PSP|Gioca 10 minuti su PSP|PSP を 10 分プレイする|PSP를 10분 플레이하기|玩 PSP 游戏 10 分钟
+Leyenda de PS2|PS2 legend|Lenda do PS2|Légende de la PS2|PS2-Legende|Leggenda PS2|PS2 の伝説|PS2 전설|PS2 传奇
+Juega 10 minutos en PS2|Play PS2 for 10 minutes|Jogue 10 minutos no PS2|Jouez 10 minutes sur PS2|Spiele 10 Minuten PS2|Gioca 10 minuti su PS2|PS2 を 10 分プレイする|PS2를 10분 플레이하기|玩 PS2 游戏 10 分钟
+Trotamundos|Globetrotter|Viajante|Globe-trotter|Weltenbummler|Giramondo|世界旅行者|세계 여행자|环游世界
+Juega en PS1, PSP y PS2 (10 minutos en cada una)|Play PS1, PSP and PS2 (10 minutes each)|Jogue PS1, PSP e PS2 (10 minutos em cada)|Jouez sur PS1, PSP et PS2 (10 minutes chacune)|Spiele PS1, PSP und PS2 (je 10 Minuten)|Gioca a PS1, PSP e PS2 (10 minuti ciascuna)|PS1・PSP・PS2 を各 10 分プレイする|PS1, PSP, PS2를 각각 10분 플레이하기|分别玩 PS1、PSP 和 PS2 各 10 分钟
+Aventurero|Adventurer|Aventureiro|Aventurier|Abenteurer|Avventuriero|冒険者|모험가|冒险家
+Juega 30 minutos a un juego del teléfono|Play a phone game for 30 minutes|Jogue 30 minutos um jogo do celular|Jouez 30 minutes à un jeu du téléphone|Spiele 30 Minuten ein Handyspiel|Gioca 30 minuti a un gioco del telefono|スマホ内のゲームを 30 分プレイする|휴대폰 게임을 30분 플레이하기|玩手机内的游戏 30 分钟
+Calentando|Warming up|Aquecendo|Échauffement|Aufwärmen|Riscaldamento|ウォームアップ|몸풀기|热身
+Juega 1 hora en total|Play 1 hour in total|Jogue 1 hora no total|Jouez 1 heure au total|Spiele insgesamt 1 Stunde|Gioca 1 ora in totale|合計 1 時間プレイする|총 1시간 플레이하기|累计游玩 1 小时
+Enganchado|Hooked|Viciado|Accro|Gefesselt|Preso dal gioco|夢中|푹 빠짐|欲罢不能
+Juega 10 horas en total|Play 10 hours in total|Jogue 10 horas no total|Jouez 10 heures au total|Spiele insgesamt 10 Stunden|Gioca 10 ore in totale|合計 10 時間プレイする|총 10시간 플레이하기|累计游玩 10 小时
+Leyenda del sofá|Couch legend|Lenda do sofá|Légende du canapé|Sofa-Legende|Leggenda del divano|ソファの伝説|소파의 전설|沙发传奇
+Juega 50 horas en total|Play 50 hours in total|Jogue 50 horas no total|Jouez 50 heures au total|Spiele insgesamt 50 Stunden|Gioca 50 ore in totale|合計 50 時間プレイする|총 50시간 플레이하기|累计游玩 50 小时
+Fiel|Loyal|Fiel|Fidèle|Treu|Fedele|一途|일편단심|专一
+Juega 5 horas al mismo juego|Play the same game for 5 hours|Jogue 5 horas o mesmo jogo|Jouez 5 heures au même jeu|Spiele 5 Stunden dasselbe Spiel|Gioca 5 ore allo stesso gioco|同じゲームを 5 時間プレイする|같은 게임을 5시간 플레이하기|同一款游戏玩 5 小时
+Coleccionista|Collector|Colecionador|Collectionneur|Sammler|Collezionista|コレクター|수집가|收藏家
+Juega a 5 juegos distintos|Play 5 different games|Jogue 5 jogos diferentes|Jouez à 5 jeux différents|Spiele 5 verschiedene Spiele|Gioca a 5 giochi diversi|5 本の違うゲームをプレイする|서로 다른 게임 5개 플레이하기|玩 5 款不同的游戏
+Museo andante|Walking museum|Museu ambulante|Musée ambulant|Wandelndes Museum|Museo ambulante|歩く博物館|걸어 다니는 박물관|移动博物馆
+Juega a 15 juegos distintos|Play 15 different games|Jogue 15 jogos diferentes|Jouez à 15 jeux différents|Spiele 15 verschiedene Spiele|Gioca a 15 giochi diversi|15 本の違うゲームをプレイする|서로 다른 게임 15개 플레이하기|玩 15 款不同的游戏
+Pitazo inicial|Kick-off|Apito inicial|Coup d'envoi|Anpfiff|Fischio d'inizio|キックオフ|킥오프|开球
+Juega 1 hora de fútbol|Play football games for 1 hour|Jogue 1 hora de futebol|Jouez 1 heure de football|Spiele 1 Stunde Fußball|Gioca 1 ora a calcio|サッカーゲームを 1 時間プレイする|축구 게임을 1시간 플레이하기|玩足球游戏 1 小时
+Campeón|Champion|Campeão|Champion|Meister|Campione|チャンピオン|챔피언|冠军
+Juega 10 horas de fútbol|Play football games for 10 hours|Jogue 10 horas de futebol|Jouez 10 heures de football|Spiele 10 Stunden Fußball|Gioca 10 ore a calcio|サッカーゲームを 10 時間プレイする|축구 게임을 10시간 플레이하기|玩足球游戏 10 小时
+Guerrero|Warrior|Guerreiro|Guerrier|Krieger|Guerriero|戦士|전사|战士
+Juega 1 hora de juegos de pelea|Play fighting games for 1 hour|Jogue 1 hora de jogos de luta|Jouez 1 heure à des jeux de combat|Spiele 1 Stunde Kampfspiele|Gioca 1 ora a picchiaduro|格闘ゲームを 1 時間プレイする|격투 게임을 1시간 플레이하기|玩格斗游戏 1 小时
+A salvo|Safe and sound|A salvo|En sécurité|In Sicherheit|Al sicuro|セーブ完了|안전하게 저장|安然无恙
+Guarda una partida dentro de un juego de consola|Save inside a console game|Salve dentro de um jogo de console|Sauvegardez dans un jeu de console|Speichere in einem Konsolenspiel|Salva dentro un gioco per console|コンソールゲーム内でセーブする|콘솔 게임 안에서 저장하기|在主机游戏中存一次档
+Tramposo con estilo|Stylish cheater|Trapaceiro estiloso|Tricheur avec style|Schummeln mit Stil|Baro con stile|華麗なるチーター|멋진 치터|优雅的作弊者
+Usa un truco|Use a cheat|Use um truque|Utilisez une triche|Nutze einen Cheat|Usa un trucco|チートを使う|치트 사용하기|使用一次作弊
+En tu idioma|In your language|No seu idioma|Dans votre langue|In deiner Sprache|Nella tua lingua|あなたの言葉で|내 언어로|用你的语言
+Pon una traducción en un juego|Put a translation into a game|Coloque uma tradução em um jogo|Mettez une traduction dans un jeu|Setze eine Übersetzung in ein Spiel ein|Metti una traduzione in un gioco|ゲームに翻訳を適用する|게임에 번역 적용하기|给游戏应用翻译
+Constante|Consistent|Constante|Assidu|Beständig|Costante|継続は力|꾸준함|持之以恒
+Juega 7 días distintos seguidos (5 minutos al día)|Play 7 days in a row (5 minutes a day)|Jogue 7 dias seguidos (5 minutos por dia)|Jouez 7 jours d'affilée (5 minutes par jour)|Spiele 7 Tage in Folge (5 Minuten am Tag)|Gioca 7 giorni di fila (5 minuti al giorno)|7 日連続でプレイする（1 日 5 分）|7일 연속 플레이하기(하루 5분)|连续 7 天游玩（每天 5 分钟）
+Trasnochador|Night owl|Coruja|Couche-tard|Nachteule|Nottambulo|夜ふかし|올빼미|夜猫子
+Juega 10 minutos entre las 12 y las 5 de la mañana|Play 10 minutes between midnight and 5 a.m.|Jogue 10 minutos entre a meia-noite e as 5 da manhã|Jouez 10 minutes entre minuit et 5 h du matin|Spiele 10 Minuten zwischen 0 und 5 Uhr|Gioca 10 minuti tra mezzanotte e le 5|午前 0 時から 5 時の間に 10 分プレイする|자정부터 새벽 5시 사이에 10분 플레이하기|在凌晨 0 点到 5 点之间游玩 10 分钟
+Motor|Engine|Motor|Moteur|Engine|Motore|エンジン|엔진|引擎
+Peso|Size|Tamanho|Taille|Größe|Dimensione|サイズ|크기|大小
+Última vez|Last played|Última vez|Dernière fois|Zuletzt gespielt|Ultima volta|最後のプレイ|마지막 플레이|上次游玩
+Agregado|Added|Adicionado|Ajouté|Hinzugefügt|Aggiunto|追加日|추가한 날|添加时间
+Consola|Console|Console|Console|Konsole|Console|ゲーム機|콘솔|主机
+Serie|Serial|Série|Série|Seriennummer|Seriale|型番|시리얼|编号
+Leer más|Read more|Ler mais|Lire la suite|Mehr lesen|Leggi tutto|もっと読む|더 보기|展开
+Leer menos|Show less|Ler menos|Réduire|Weniger|Mostra meno|閉じる|접기|收起
+Escrita por ti|Written by you|Escrita por você|Écrit par vous|Von dir geschrieben|Scritta da te|自分で書いた説明|직접 작성|由你撰写
+De Wikipedia|From Wikipedia|Da Wikipédia|De Wikipédia|Aus Wikipedia|Da Wikipedia|Wikipedia より|위키백과 출처|来自维基百科
+De Steam|From Steam|Da Steam|De Steam|Aus Steam|Da Steam|Steam より|Steam 출처|来自 Steam
+De VNDB|From VNDB|Do VNDB|De VNDB|Aus VNDB|Da VNDB|VNDB より|VNDB 출처|来自 VNDB
+Del propio juego|From the game itself|Do próprio jogo|Du jeu lui-même|Aus dem Spiel|Dal gioco stesso|ゲーム内の説明|게임 자체 설명|来自游戏本身
+🔎 Buscar sinopsis en internet|🔎 Search for a synopsis online|🔎 Buscar sinopse na internet|🔎 Chercher un synopsis en ligne|🔎 Beschreibung online suchen|🔎 Cerca la trama online|🔎 あらすじをネットで検索|🔎 인터넷에서 줄거리 찾기|🔎 联网查找简介
+REX manda solo el nombre del juego a Steam, Wikipedia o VNDB.|REX sends only the game's name to Steam, Wikipedia or VNDB.|O REX envia apenas o nome do jogo ao Steam, Wikipédia ou VNDB.|REX envoie seulement le nom du jeu à Steam, Wikipédia ou VNDB.|REX sendet nur den Spielnamen an Steam, Wikipedia oder VNDB.|REX invia solo il nome del gioco a Steam, Wikipedia o VNDB.|REX が Steam・Wikipedia・VNDB に送るのはゲーム名だけです。|REX는 게임 이름만 Steam, 위키백과, VNDB에 보냅니다.|REX 只把游戏名称发送给 Steam、维基百科或 VNDB。
+Buscando sinopsis…|Searching for a synopsis…|Buscando sinopse…|Recherche du synopsis…|Beschreibung wird gesucht…|Cerco la trama…|あらすじを検索中…|줄거리 찾는 중…|正在查找简介…
+No encontré la sinopsis de este juego.|I couldn't find a synopsis for this game.|Não encontrei a sinopse deste jogo.|Aucun synopsis trouvé pour ce jeu.|Keine Beschreibung für dieses Spiel gefunden.|Non ho trovato la trama di questo gioco.|このゲームのあらすじは見つかりませんでした。|이 게임의 줄거리를 찾지 못했습니다.|没有找到这个游戏的简介。
+✏️ Escribirla|✏️ Write it|✏️ Escrever|✏️ L'écrire|✏️ Selbst schreiben|✏️ Scrivila|✏️ 自分で書く|✏️ 직접 쓰기|✏️ 自己撰写
+Buscar otra vez|Search again|Buscar de novo|Chercher à nouveau|Erneut suchen|Cerca di nuovo|もう一度検索|다시 찾기|重新查找
+No pude buscar. Revisa tu internet.|I couldn't search. Check your internet.|Não consegui buscar. Verifique a internet.|Recherche impossible. Vérifiez votre connexion.|Suche fehlgeschlagen. Prüfe dein Internet.|Ricerca non riuscita. Controlla internet.|検索できませんでした。ネット接続を確認してください。|검색하지 못했습니다. 인터넷을 확인하세요.|无法查找，请检查网络。
+Guardar|Save|Salvar|Enregistrer|Speichern|Salva|保存|저장|保存`.split("\n").forEach(r => { const c = r.split("|"); L.forEach((l, i) => { D[l][c[0].trim()] = c[i + 1]; }); });
 })();

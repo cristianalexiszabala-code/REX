@@ -1,0 +1,15 @@
+# Firmado: CAZU
+# Si Android se queda sin memoria, mata la página (el juego) y con ella se cerraba toda la app. Aquí REX se vuelve
+# a abrir solo y telefono.js ofrece seguir. Antes de 10 s no se reabre, para no entrar en un ciclo.
+# Va aquí y no en src-tauri: Gradle compila desde esta carpeta y no vería el otro.
+[env]
+WRY_RUSTWEBVIEWCLIENT_CLASS_EXTENSION = '''
+    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+        if (android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime() < 10000) return false
+        val abrir = view.context.packageManager.getLaunchIntentForPackage(view.context.packageName) ?: return false
+        abrir.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        view.context.startActivity(abrir)
+        android.os.Process.killProcess(android.os.Process.myPid())
+        return true
+    }
+'''

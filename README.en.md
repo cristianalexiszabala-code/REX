@@ -42,13 +42,25 @@
 - **PlayStation on your phone:** PS1, PSP and PS2 run inside REX, no BIOS needed. PS3 opens with ARMSX3, a free app you install separately that needs a powerful phone. The PS2 engine is new: if a game runs badly, you can open it with ARMSX2. You provide the games.
 - **REX tunes itself to your phone** and you pick up where you left off when you return to a game. You can also choose the quality by hand.
 - **Live cheats on PS1, PSP and PS2:** tap the ⚡ bolt inside the game to set health, money or whatever you look for. In PES on PSP and PS2 you can find a player by last name and change their skills.
+- **Steadier Ren'Py games on your phone:** they use far less memory, open faster from the second time on, take less space and save on their own when you leave.
+- **True full screen on your phone:** Android's bars hide while you play and don't come back by themselves; to leave, tap ⋯ or press back twice.
+- **See the game being prepared:** percentage, time left and current file while unpacking, and what is happening while a Ren'Py game opens.
 - **Safe saves:** REX keeps copies, and you can recover the ones the game deleted.
-- **Open your games as they are:** .iso, .zip, .7z or .rar (also split into parts), no need to unpack them first. Password-protected .rar files don't open. Also from your downloads, with "Open with REX".
+- **Open your games as they are:** .iso, .zip, .7z or .rar (also split into parts), no need to unpack them first. Also from your downloads, with "Open with REX".
 - **Unity games on your phone:** Windows ones open with GameNative, a free app you install separately. REX leaves the game ready for it and warns you if your phone isn't powerful enough. It asks for "all files access" to do this; it's optional, and without it you add the game by hand. Unity Web games run inside REX.
 - **PSP on PC** with PPSSPP, installed by REX.
 - **Holidays from your country:** REX decorates itself for New Year and other world holidays, plus those of Colombia, the United States, Venezuela, Peru and Argentina. Change it or turn it off in Settings; on PC you can keep any holiday on.
 - **A gift on every holiday (on PC):** a hat for your mascot, an ornament for its little house and a box.
-- **Score for your phone:** REX looks at the processor, graphics and memory, gives it a score from 0 to 100 and tells you which consoles it can handle. The score is approximate.
+- **Score for your phone:** REX looks at the processor, graphics and memory, gives it a score from 0 to 100 and tells you which consoles it can handle. The score is approximate. If a PS1, PSP or PS2 game runs well, REX corrects that console's rating with the real speed.
+- **Sharper PSP and PS2 games:** “Que se vea más detallado” tries higher resolution, HD textures and sharpness, and keeps what your phone can handle. “Más de 60 FPS” (in-between frames) is off by default: it is experimental and does nothing yet on some phones.
+- **More football cheats:** in PES you can boost several players at once and, on PSP, change the score.
+- **Password-protected files:** if a .rar, .zip or .7z has a password, REX asks for it and opens it. It never stores it.
+- **A nicer library on your phone:** your games with big covers and “Keep playing”, and PlayStation ones as boxes in the colour of their console. REX adds a cover and background taken from the game itself. The app always opens on the Phone tab, even when linked to the PC.
+- **A page for each game on your phone:** cover, engine, size, saves and what it is about. The synopsis comes from the game itself or, if you allow it, from Steam, Wikipedia or VNDB; you can also write your own.
+- **If a game closes by itself, REX tells you why** when Android reports it, and offers a safe mode. The FPS counter can be dragged anywhere.
+- **Back no longer throws you out of the app:** your phone's back button goes back one step. You can also disconnect the phone from the PC with one button, and the “PC not connected” notice appears once a day.
+- **Delete and tidy up games from your phone:** REX shows how much space you free, lets you rename a game or hide it without deleting it and, if you add an RPG again, gives you back its saves.
+- **Achievements on your phone:** 20 medals for playing, saving and translating.
 
 ## What's new in v0.44
 

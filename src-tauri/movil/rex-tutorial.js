@@ -93,7 +93,7 @@
 
   // Clases con prefijo a propósito: .paso, .chip, .lista y .pie ya existen en la app del PC y en la del celular, y aplastaban la guía.
   const CSS = `
-  .rxtu-capa{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:20px;background:rgba(6,3,14,.72);backdrop-filter:blur(6px);animation:rxtuIn .2s ease}
+  .rxtu-capa{position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483000;display:grid;place-items:center;padding:20px;background:rgba(6,3,14,.72);backdrop-filter:blur(6px);animation:rxtuIn .2s ease}
   .rxtu{--rxs:color-mix(in srgb,var(--text,#f3eefe) 7%,transparent);box-sizing:border-box;width:min(1000px,100%);height:min(680px,100%);display:flex;flex-direction:column;overflow:hidden;border-radius:24px;background:linear-gradient(var(--panel-solid,var(--panel,#22163a)) 0 0),var(--bg,#140b22);color:var(--text,#f3eefe);border:1px solid var(--line,#ffffff22);box-shadow:0 24px 70px #0009;font:17px/1.6 var(--font,system-ui,"Segoe UI",Roboto,sans-serif)}
   .rxtu *{box-sizing:border-box}
   .rxtu button{font:inherit;color:inherit;cursor:pointer;text-align:left}
