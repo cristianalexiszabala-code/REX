@@ -1,0 +1,21 @@
+
+  // Botón o gesto atrás: decide la página (REX_ATRAS en app.js). «si» = ya volvió un paso; «salir» = REX se va al
+  // fondo sin cerrarse. En una página sin REX_ATRAS (juegos de XP/VX), o si no contesta, se vuelve en el historial.
+  override fun onWebViewCreate(webView: android.webkit.WebView) {
+    super.onWebViewCreate(webView)
+    var espera = 0L
+    fun historial() { if (webView.canGoBack()) webView.goBack() else moveTaskToBack(true) }
+    onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+      override fun handleOnBackPressed() {
+        val ahora = android.os.SystemClock.elapsedRealtime()
+        if (espera != 0L) { if (ahora - espera > 1500) { espera = 0L; historial() }; return }
+        espera = ahora
+        webView.evaluateJavascript("window.REX_ATRAS ? REX_ATRAS() : ''") { r ->
+          if (espera == ahora) {
+            espera = 0L
+            if (r == "\"salir\"") moveTaskToBack(true) else if (r != "\"si\"") historial()
+          }
+        }
+      }
+    })
+  }
