@@ -3,6 +3,7 @@
 //! Este crate no depende de Tauri ni de Android: se prueba en cualquier Linux (examples/correr.rs).
 //! Firmado: CAZU
 pub mod archivos;
+pub mod grafica;
 pub mod guardadas;
 pub mod listas;
 pub mod memoria;
