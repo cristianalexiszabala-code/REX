@@ -267,6 +267,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         else -> listOf("neon_enhancement_enable" to listOf("enabled", "disabled"), "gpu_thread_rendering" to listOf("auto", "enabled"), "frameskip_type" to listOf("disabled", "auto", "auto_threshold"))
     }
     @Volatile private var roto = false
+    @Volatile private var aLaVista = true
     /** Corre el mismo momento con cada calidad, sin freno, y se queda con la más bonita que le sobre fuerza. */
     private fun buscarMejor() {
         cerrarMenu(); pausa = true
@@ -276,26 +277,31 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         // Lo que no cambia la velocidad (idioma, pantalla…) se queda como lo tenía la persona.
         val propios = JSONObject().also { q -> for (k in listOf("language", "widescreen", "cache_iso", "ee_velocidad", "bios", "region")) if (ajustes().has(k)) q.put(k, ajustes().get(k)) }
         cola.add {
+            guardarTodo()
             val fps = Ps1Nativo.av()[0]
             fun orden(q: String, d: JSONObject) = JSONObject(Ps1Nativo.orden(q, d.toString())).optString("error")
             fun poner(c: String) = orden("ajustes", JSONObject().put("calidad", c).put("ajustes", propios))
-            var error = orden("guardar", JSONObject().put("n", PRUEBA)); var mejor = "ahorro"; var va = 0
+            var error = orden("guardar", JSONObject().put("n", PRUEBA)); var mejor = ""; var va = 0
             if (error.isEmpty()) for ((i, c) in nombres.withIndex()) {
-                if (!vivo) break
+                if (!vivo || !aLaVista) break
                 runOnUiThread { t.text = "Probando ${i + 1} de ${nombres.size}: ${c.second}" }
                 poner(c.first); error = orden("cargar", JSONObject().put("n", PRUEBA)); if (error.isNotEmpty()) break
                 // Un segundo para que se acomode, y se miden hasta 5.
                 val t1 = System.nanoTime(); var k = 0
-                while (k++ < fps && System.nanoTime() - t1 < 2_000_000_000L) Ps1Nativo.cuadro(RAPIDO, 0, 0, 0, 0, 50)
+                while (k++ < fps && vivo && System.nanoTime() - t1 < 2_000_000_000L) Ps1Nativo.cuadro(RAPIDO, 0, 0, 0, 0, 50)
                 val t0 = System.nanoTime(); var m = 0L
-                while (System.nanoTime() - t0 < 5_000_000_000L) m += (Ps1Nativo.cuadro(RAPIDO, 0, 0, 0, 0, 50)?.size ?: 0) / 2
-                va = (m * 1e11 / Ps1Nativo.av()[1] / (System.nanoTime() - t0)).roundToInt(); mejor = c.first
+                while (vivo && System.nanoTime() - t0 < 5_000_000_000L) m += (Ps1Nativo.cuadro(RAPIDO, 0, 0, 0, 0, 50)?.size ?: 0) / 2
+                va = (m * 1e11 / Ps1Nativo.av()[1] / (System.nanoTime() - t0)).roundToInt()
+                if (!vivo || !aLaVista) break
+                mejor = c.first
                 if (va >= 115) break
             }
             val otro = orden("cargar", JSONObject().put("n", PRUEBA)); if (error.isEmpty()) error = otro
             Ps1Nativo.orden("borrar_rapida", JSONObject().put("n", PRUEBA).toString())
             runOnUiThread {
-                raiz.removeView(t); pausa = menu != null
+                raiz.removeView(t); pausa = menu != null || !aLaVista
+                // A medias (la persona salió) o sin poder probar: todo queda como estaba.
+                if (mejor.isEmpty()) { if (error.isNotEmpty()) avisar(error); guardarAjustes(); return@runOnUiThread }
                 if (error.isNotEmpty()) { avisar(error); guardarAjustes(); return@runOnUiThread }
                 pedido.put("calidad", mejor).put("ajustes", propios); pasajeros.clear(); noBajar.clear(); guardarAjustes()
                 val n = nombres.first { it.first == mejor }.second
@@ -329,6 +335,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 guardarAjustes()
                 val t = o.getJSONArray("valores").let { v -> (0 until v.length()).map { v.getJSONObject(it) }.first { it.getString("v") == otro }.getString("t") }
                 return@orden decir("Iba al $va %. REX cambió «${o.getString("nombre")}» a «$t».", "Deshacer") {
+                    if (pasajeros["frameskip"] == "" && id == "auto_frameskip") { pasajeros.remove("frameskip"); ajustes().remove("frameskip") }
                     noBajar.add(id); pasajeros.remove(id); pref.edit().remove(nota).apply(); if (antes.isEmpty()) ajustes().remove(id) else ajustes().put(id, antes); guardarAjustes()
                 }
             }
@@ -371,12 +378,13 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
 
     override fun onPause() {
         super.onPause()
+        aLaVista = false
         // Android puede cerrar REX sin avisar cuando no está a la vista: se guarda todo ya.
         if (abierto && !roto) cola.add { guardarTodo() }
         pausa = true
         soltar()
     }
-    override fun onResume() { super.onResume(); pausa = menu != null || barra != null }
+    override fun onResume() { super.onResume(); aLaVista = true; pausa = menu != null || barra != null }
     override fun onDestroy() {
         vivo = false
         contador?.parar()

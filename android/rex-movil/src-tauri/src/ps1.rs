@@ -259,6 +259,7 @@ mod nativo {
                 let s = JString::from(env.get_object_array_element(&nombres, i as i32).map_err(e)?);
                 lista.push((texto(&mut env, &s), f));
             }
+            if let Ok(vm) = env.get_java_vm() { rex_ps1::nucleo::poner_java(vm.get_java_vm_pointer() as usize) }
             let p: Pedido = serde_json::from_str(&texto(&mut env, &pedido)).map_err(|e| e.to_string())?;
             let mut g = PARTIDA.lock().unwrap_or_else(|e| e.into_inner());
             g.0 = None;

@@ -22,6 +22,8 @@ struct Estado {
     palancas: [i16; 4],
     /// Jugador 2 (PS1): botones y palancas.
     segundo: (u16, [i16; 4]),
+    /// Play! pide siempre una imagen de 5120×3584 (150 MB): basta la de la resolución elegida.
+    imagen: Option<(u32, u32)>,
     opciones: HashMap<String, CString>,
     opciones_nuevas: bool,
     /// Cámara rápida. PPSSPP se frena solo a 60 y solo la pregunta con «force_lag_sync» encendido.
@@ -73,6 +75,34 @@ struct Discos {
     cuantos: unsafe extern "C" fn() -> c_uint,
 }
 
+/// Una línea en el registro de Android (o en la consola), para saber qué pasó en un celular.
+pub fn apuntar(t: &str) {
+    #[cfg(target_os = "android")]
+    if let Ok(t) = CString::new(t) {
+        #[link(name = "log")]
+        unsafe extern "C" { fn __android_log_write(n: i32, etiqueta: *const c_char, t: *const c_char) -> i32; }
+        unsafe { __android_log_write(4, c"rex".as_ptr(), t.as_ptr()); }
+    }
+    #[cfg(not(target_os = "android"))]
+    eprintln!("rex: {t}");
+}
+/// Lo que el núcleo cuenta (GET_LOG_INTERFACE). C lo llama con argumentos variables: aquí se reciben los enteros y
+/// los textos, que en 64 bits llegan en registros; los decimales salen mal, pero no molestan.
+unsafe extern "C" fn cuenta(nivel: c_uint, f: *const c_char, a: usize, b: usize, c: usize, d: usize) {
+    if nivel < 2 || f.is_null() { return }
+    // Más de cuatro datos llegan por otro lado: leerlos aquí sería leer basura.
+    let dice = unsafe { CStr::from_ptr(f) }.to_bytes();
+    let datos = dice.iter().filter(|x| **x == b'%').count() as isize - 2 * dice.windows(2).filter(|x| x == b"%%").count() as isize;
+    if datos > 4 || dice.contains(&b'*') { return apuntar(&String::from_utf8_lossy(dice)) }
+    let mut t = [0u8; 512];
+    unsafe { libc::snprintf(t.as_mut_ptr() as _, t.len(), f, a, b, c, d); }
+    let t = String::from_utf8_lossy(CStr::from_bytes_until_nul(&t).map_or(b"", |x| x.to_bytes())).trim().to_string();
+    if !t.is_empty() { apuntar(&t) }
+}
+/// La máquina de Java del proceso: Play! la pide en Android para sus hilos y sin ella se cae.
+static JAVA: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+pub fn poner_java(vm: usize) { JAVA.store(vm, std::sync::atomic::Ordering::SeqCst) }
+
 const EXPERIMENTAL: c_uint = 0x10000;
 
 unsafe extern "C" fn entorno(cmd: c_uint, d: *mut c_void) -> bool {
@@ -103,12 +133,14 @@ unsafe extern "C" fn entorno(cmd: c_uint, d: *mut c_void) -> bool {
             17 => con(|e| *(d as *mut bool) = std::mem::take(&mut e.opciones_nuevas)).is_some(),
             32 => { // SET_SYSTEM_AV_INFO
                 let a = *(d as *const Av);
-                con_grafica(|g| g.medir(a.geo.ancho_max, a.geo.alto_max));
+                let (w, h) = con(|e| e.imagen).flatten().unwrap_or((a.geo.ancho_max, a.geo.alto_max));
+                con_grafica(|g| g.medir(w, h));
                 con(|e| e.av = Some(a)).is_some()
             }
             37 => con(|e| if let Some(a) = &mut e.av { a.geo = *(d as *const Geometria) }).is_some(),
             62 => con(|e| e.ocupacion = *(d as *const Option<unsafe extern "C" fn(bool, c_uint, bool)>)).is_some(),
             x if x == 49 | EXPERIMENTAL => con(|e| *(d as *mut bool) = e.rapido).is_some(), // GET_FASTFORWARDING
+            27 if cfg!(target_pointer_width = "64") => { *(d as *mut unsafe extern "C" fn(c_uint, *const c_char, usize, usize, usize, usize)) = cuenta; true } // GET_LOG_INTERFACE
             63 => true, // SET_MINIMUM_AUDIO_LATENCY: el sonido ya va holgado
             x if x == 45 | EXPERIMENTAL => { // GET_VFS_INTERFACE
                 let v = &mut *(d as *mut VfsInfo);
@@ -127,7 +159,10 @@ fn texto(p: *const c_char) -> Option<String> {
 unsafe extern "C" fn video(d: *const c_void, w: c_uint, h: c_uint, salto: usize) {
     if d.is_null() || w == 0 || h == 0 { return } // cuadro saltado o repetido
     if d as isize == -1 { // RETRO_HW_FRAME_BUFFER_VALID: está en la imagen de la gráfica
-        con_grafica(|g| g.mostrar(w, h));
+        if let Some(Err(m)) = con_grafica(|g| g.mostrar(w, h)) {
+            static YA: std::sync::Once = std::sync::Once::new();
+            YA.call_once(|| apuntar(&format!("no pude mostrar: {m}")));
+        }
         con(|e| e.pintado = (w, h, e.pintado.2 + 1));
         return;
     }
@@ -176,6 +211,11 @@ fn ajustes_psp(datos: &Path) {
     }
 }
 
+fn imagen_ps2(ops: &HashMap<String, String>) -> Option<(u32, u32)> {
+    let m: u32 = ops.get("play_res_multi")?.trim_end_matches('x').parse().ok()?;
+    Some((704 * m, 576 * m))
+}
+
 /// Lo que manda la página para abrir un juego.
 #[derive(Deserialize)]
 pub struct Pedido {
@@ -208,6 +248,7 @@ pub struct Partida {
     activos_otros: Vec<vivo::Codigo>,
     cuadros: std::cell::Cell<u32>,
     sono: std::cell::Cell<bool>,
+    vueltas: std::cell::Cell<u32>,
     pub consola: Consola,
     _ruta: CString,
 }
@@ -226,6 +267,7 @@ impl Partida {
         if consola == Consola::Psp { ajustes_psp(&p.datos) }
         *ESTADO.lock().unwrap_or_else(|e| e.into_inner()) = Some(Estado {
             formato: 0, sistema: cs(&dir("bios")), guardados: cs(&dir("nucleo")),
+            imagen: imagen_ps2(&ops),
             opciones: ops.iter().filter_map(|(k, v)| Some((k.clone(), CString::new(v.as_str()).ok()?))).collect(),
             ..Default::default()
         });
@@ -251,6 +293,7 @@ impl Partida {
             let puesto = !n.is_empty() && false;
             if !puesto { return Err("Este celular no deja abrir juegos de PS2 dentro de REX".into()) }
         }
+        if let Ok(f) = unsafe { lib.get::<unsafe extern "C" fn(usize)>(b"_ZN9Framework7CJavaVM9SetJavaVMEP7_JavaVM\0") } { unsafe { f(JAVA.load(std::sync::atomic::Ordering::SeqCst)) } }
         let correr = unsafe {
             f!(lib, "retro_set_environment", unsafe extern "C" fn(unsafe extern "C" fn(c_uint, *mut c_void) -> bool))(entorno);
             f!(lib, "retro_set_video_refresh", unsafe extern "C" fn(unsafe extern "C" fn(*const c_void, c_uint, c_uint, usize)))(video);
@@ -276,7 +319,8 @@ impl Partida {
         }
         if let Some(q) = con(|e| e.pide_grafica).flatten() {
             let g = con(|e| e.av).flatten().unwrap_or_default().geo;
-            let montada = grafica::Grafica::nueva(&q, g.ancho_max.max(g.ancho), g.alto_max.max(g.alto));
+            let (w, h) = con(|e| e.imagen).flatten().unwrap_or((g.ancho_max.max(g.ancho), g.alto_max.max(g.alto)));
+            let montada = grafica::Grafica::nueva(&q, w, h);
             match montada {
                 Ok(g) => { *GRAFICA.lock().unwrap_or_else(|e| e.into_inner()) = Some(g); if let Some(f) = q.listo { unsafe { f() } } }
                 Err(e) => { unsafe { f!(lib, "retro_unload_game", Nada)(); f!(lib, "retro_deinit", Nada)() } return Err(e) }
@@ -289,7 +333,7 @@ impl Partida {
             Consola::Ps2 => ["nucleo/Play Data Files/vfs/mc0", "nucleo/vfs/mc0"].into_iter().find(|d| p.datos.join(d).is_dir()).or(Some("nucleo/Play Data Files/vfs/mc0")),
             _ => None,
         }.map(|d| partidas::Carpetas::nueva(p.datos.join(d), p.datos.join("partidas/copias")));
-        let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), trucos: vec![], activos: vec![], activos_otros: vec![], cuadros: Default::default(), sono: Default::default(), consola, _ruta: ruta };
+        let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), trucos: vec![], activos: vec![], activos_otros: vec![], cuadros: Default::default(), sono: Default::default(), vueltas: Default::default(), consola, _ruta: ruta };
         if let Some(m) = yo.zona(0) { yo.tarjeta.cargar(m) }
         yo.trucos = std::fs::read(yo.ruta_trucos()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         yo.activar();
@@ -354,7 +398,14 @@ impl Partida {
             if let Some(r) = self.zona(2) { for c in &self.activos { memoria::aplicar(r, c) } }
         }
         let s = con(|e| std::mem::take(&mut e.sonido)).unwrap_or_default();
-        if !s.is_empty() { self.sono.set(true) }
+        if !s.is_empty() && !self.sono.replace(true) { apuntar("el juego arrancó") }
+        let v = self.vueltas.get() + 1;
+        self.vueltas.set(v);
+        if matches!(v, 120 | 600 | 1800) {
+            let luz = self.foto().map(|(w, h, b)| format!("{w}x{h}, luz {}", b.iter().map(|x| *x as u64).sum::<u64>() / b.len().max(1) as u64));
+            let error = con_grafica(|g| g.error()).unwrap_or(0);
+            apuntar(&format!("vuelta {v}: arrancó {}, pintados {}, {luz:?}, error de la gráfica {error:x}", self.arranco(), self.pintados()));
+        }
         s
     }
     /// Se llama antes de cada cuadro. Al soltarla, PPSSPP tiene que oír el «no» antes de que se apague la opción:
@@ -378,6 +429,7 @@ impl Partida {
     pub fn cambiar_ajustes(&mut self, calidad: String, ajustes: HashMap<String, String>) {
         let ops = opciones::para_nucleo(self.consola, &calidad, &ajustes);
         (self.p.calidad, self.p.ajustes) = (calidad, ajustes);
+        if let Some((w, h)) = imagen_ps2(&ops) { con(|e| e.imagen = Some((w, h))); con_grafica(|g| g.medir(w, h)); }
         // Se actualiza valor por valor: el núcleo puede conservar el puntero de los que no cambian.
         con(|e| for (k, v) in ops {
             if e.opciones.get(&k).is_none_or(|x| x.as_bytes() != v.as_bytes()) {
