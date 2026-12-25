@@ -618,11 +618,113 @@ pub async fn juego_importar(app: AppHandle, ruta: String, unity: Option<bool>) -
         .map_err(|e| e.to_string())?
 }
 
+/// Las partidas del juego (y su índice en MV/MZ), relativas a la carpeta web. None: REX no sabe dónde guarda.
+fn sus_partidas(j: &JuegoLocal) -> Option<Vec<String>> {
+    crate::intercambio::carpeta_partidas(&j.motor)?;
+    let web = Path::new(&j.web);
+    let mut v: Vec<String> = crate::intercambio::partidas(web, &j.motor).into_iter().map(|p| p.r).collect();
+    if !v.is_empty() {
+        v.extend(["save/global.rpgsave", "save/global.rmmzsave"].into_iter().filter(|r| web.join(r).is_file()).map(String::from));
+    }
+    Some(v)
+}
+
+fn cuantas(v: &[String]) -> usize {
+    v.iter().filter(|r| !crate::intercambio::es_global(r)).count()
+}
+
+/// Donde esperan las partidas de un juego borrado: por motor y nombre, porque al agregarlo otra vez cambia su id.
+/// Muchos se llaman «Juego» o «Game»: esos se distinguen además por su contenido.
+fn apartadas(dir: &Path, j: &JuegoLocal) -> PathBuf {
+    let n = crate::intercambio::nombre_simple(j.nombre_original.as_ref().unwrap_or(&j.nombre));
+    let mut n: String = n.chars().take(60).collect();
+    if matches!(n.as_str(), "" | "juego" | "game" | "www" | "index" | "rpgmaker") {
+        let h = crate::intercambio::huella(Path::new(&j.carpeta), Path::new(&j.web), &j.motor);
+        n += &format!("-{}", crate::intercambio::firma(&serde_json::to_vec(&h).unwrap_or_default()));
+    }
+    dir.with_file_name("partidas_borradas").join(format!("{}-{n}", j.motor))
+}
+
+/// Copia las partidas aparte antes de borrar el juego. Las que esperaban de antes solo se cambian si hay nuevas.
+fn apartar(dir: &Path, j: &JuegoLocal) -> Result<usize, String> {
+    let mal = |e: std::io::Error| format!("No pude guardar tus partidas, así que no borré nada: {e}");
+    let v = sus_partidas(j).unwrap_or_default();
+    if v.is_empty() {
+        return Ok(0);
+    }
+    let fin = apartadas(dir, j);
+    let tmp = fin.with_extension("nuevo");
+    let _ = fs::remove_dir_all(&tmp);
+    for r in &v {
+        let (de, a) = (Path::new(&j.web).join(r), tmp.join("web").join(r));
+        fs::create_dir_all(a.parent().unwrap_or(&tmp)).map_err(mal)?;
+        fs::copy(&de, &a).map_err(mal)?;
+        crate::intercambio::poner_fecha(&a, fs::metadata(&de).map(|m| crate::intercambio::ms(&m)).unwrap_or(0));
+    }
+    if fin.exists() {
+        fs::remove_dir_all(&fin).map_err(mal)?;
+    }
+    fs::rename(&tmp, &fin).map_err(mal)?;
+    Ok(cuantas(&v))
+}
+
+/// Devuelve a un juego recién agregado las partidas que se apartaron al borrarlo. Nunca pisa una que ya tenga.
+fn devolver(dir: &Path, j: &JuegoLocal) -> Result<usize, String> {
+    let de = apartadas(dir, j);
+    if !de.is_dir() || !sus_partidas(j).is_some_and(|v| v.is_empty()) {
+        return Ok(0);
+    }
+    let guardado = JuegoLocal { web: de.join("web").to_string_lossy().into(), ..j.clone() };
+    let v = sus_partidas(&guardado).unwrap_or_default();
+    for r in &v {
+        let (de, a) = (Path::new(&guardado.web).join(r), Path::new(&j.web).join(r));
+        if a.exists() {
+            continue;
+        }
+        if let Some(d) = a.parent() {
+            fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
+        fs::copy(&de, &a).map_err(|e| format!("No pude devolver tus partidas: {e}"))?;
+        crate::intercambio::poner_fecha(&a, fs::metadata(&de).map(|m| crate::intercambio::ms(&m)).unwrap_or(0));
+    }
+    // Ya están en el juego; la copia aparte sobra.
+    let _ = fs::remove_dir_all(&de);
+    Ok(cuantas(&v))
+}
+
+/// Cuántas partidas tiene, para preguntar antes de borrar. `sabe`: false en los motores que guardan donde REX no ve.
 #[tauri::command]
-pub async fn juego_borrar(app: AppHandle, estado: tauri::State<'_, Abierto>, id: String) -> Result<(), String> {
+pub async fn juego_partidas(app: AppHandle, id: String) -> Result<serde_json::Value, String> {
+    let j = leer_meta(&dir_juegos(&app)?, &id)?;
+    let v = tauri::async_runtime::spawn_blocking(move || sus_partidas(&j)).await.map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({ "sabe": v.is_some(), "cuantas": cuantas(&v.unwrap_or_default()) }))
+}
+
+/// Partidas devueltas a un juego recién agregado (0 si no había).
+#[tauri::command]
+pub async fn juego_devolver(app: AppHandle, id: String) -> Result<usize, String> {
+    let dir = dir_juegos(&app)?;
+    let j = leer_meta(&dir, &id)?;
+    tauri::async_runtime::spawn_blocking(move || devolver(&dir, &j)).await.map_err(|e| e.to_string())?
+}
+
+/// Borra el juego. Sus partidas quedan aparte, salvo con `partidas: true`. Devuelve cuántas se guardaron.
+#[tauri::command]
+pub async fn juego_borrar(app: AppHandle, estado: tauri::State<'_, Abierto>, id: String, partidas: Option<bool>) -> Result<usize, String> {
     let dir = dir_juegos(&app)?;
     let j = leer_meta(&dir, &id)?;
     *estado.0.lock().unwrap() = None;
+    let (d, k) = (dir.clone(), j.clone());
+    // Primero las partidas: si no se pueden guardar, el juego se queda.
+    let quedan = tauri::async_runtime::spawn_blocking(move || {
+        if partidas == Some(true) {
+            let _ = fs::remove_dir_all(apartadas(&d, &k));
+            return Ok(0);
+        }
+        apartar(&d, &k)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     fs::remove_file(meta(&dir, &id)).map_err(|e| e.to_string())?;
     if let Ok(p) = crate::rgss::cache_juego(&app, &id) {
         let _ = fs::remove_file(p);
@@ -633,11 +735,11 @@ pub async fn juego_borrar(app: AppHandle, estado: tauri::State<'_, Abierto>, id:
         // Android no deja borrar lo que GameNative haya creado ahí, ni una carpeta que ya no está.
         return match r {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err("Quité el juego de REX, pero quedaron archivos en Descargas/REX: bórralos con la app Archivos.".into()),
-            _ => Ok(()),
+            _ => Ok(quedan),
         };
     }
     // Si la carpeta ya no estaba, el juego quedó borrado igual.
-    r.or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e.to_string()) })
+    r.or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e.to_string()) }).map(|_| quedan)
 }
 
 /// Datos guardados de un juego importado.
@@ -1295,6 +1397,51 @@ fn percent_decode(s: &str) -> String {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn borrar_guarda_las_partidas_y_agregar_las_devuelve() {
+        let raiz = std::env::temp_dir().join(format!("rex_borrar_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&raiz);
+        let dir = raiz.join("juegos");
+        let juego = |id: &str, nombre: &str, titulo: &str| {
+            let web = dir.join(id);
+            fs::create_dir_all(web.join("data")).unwrap();
+            fs::write(web.join("data/System.json"), format!(r#"{{"variables":[{}]}}"#, vec!["0"; titulo.len()].join(","))).unwrap();
+            JuegoLocal { id: id.into(), nombre: nombre.into(), motor: "rpgmaker-mv".into(), carpeta: web.to_string_lossy().into(), web: web.to_string_lossy().into(), ..Default::default() }
+        };
+        let poner = |j: &JuegoLocal, r: &str, t: &str| {
+            fs::create_dir_all(Path::new(&j.web).join("save")).unwrap();
+            fs::write(Path::new(&j.web).join(r), t).unwrap();
+        };
+        let a = juego("a", "Mi Juego", "X");
+        assert_eq!(apartar(&dir, &a), Ok(0));
+        poner(&a, "save/file1.rpgsave", "uno");
+        poner(&a, "save/global.rpgsave", "indice");
+        assert_eq!(apartar(&dir, &a), Ok(1));
+        // Otro juego no las recibe; el mismo, aunque lo hayan renombrado antes, sí.
+        assert_eq!(devolver(&dir, &juego("b", "Otro", "Y")), Ok(0));
+        // Uno que ya tiene partidas no se toca.
+        let c = juego("c", "Mi Juego", "X");
+        poner(&c, "save/file2.rpgsave", "mia");
+        assert_eq!(devolver(&dir, &c), Ok(0));
+        let d = juego("d", "Mi juego", "X");
+        assert_eq!(devolver(&dir, &d), Ok(1));
+        assert_eq!(fs::read_to_string(Path::new(&d.web).join("save/file1.rpgsave")).unwrap(), "uno");
+        assert_eq!(fs::read_to_string(Path::new(&d.web).join("save/global.rpgsave")).unwrap(), "indice");
+        assert!(!apartadas(&dir, &d).exists());
+        // «Game»: solo si de verdad es el mismo juego.
+        let g = juego("g", "Game", "Uno");
+        poner(&g, "save/file1.rpgsave", "g");
+        assert_eq!(apartar(&dir, &g), Ok(1));
+        assert_eq!(devolver(&dir, &juego("h", "Game", "Cuatro")), Ok(0));
+        let otro = juego("j", "Game", "Cuatro");
+        poner(&otro, "save/file1.rpgsave", "otro");
+        assert_eq!(apartar(&dir, &otro), Ok(1));
+        let i = juego("i", "Game", "Uno");
+        assert_eq!(devolver(&dir, &i), Ok(1));
+        assert_eq!(fs::read_to_string(Path::new(&i.web).join("save/file1.rpgsave")).unwrap(), "g");
+        let _ = fs::remove_dir_all(&raiz);
+    }
 
     #[test]
     fn el_menu_del_pc_encaja_en_el_celular() {

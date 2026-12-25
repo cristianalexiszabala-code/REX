@@ -390,6 +390,44 @@ pub async fn guardadas_lista(app: AppHandle, juego: Juego, todas: bool) -> R<Vec
     .await
 }
 
+/// Lo que REX tiene guardado de ese juego: la partida y sus copias (PS1 y PSP; en PS2 la tarjeta es de todos).
+fn de_un_juego(datos: &Path, j: &Juego) -> (usize, Vec<PathBuf>) {
+    let (id, serie) = (partidas::limpio(&j.id), alnum(&j.serie));
+    match j.consola.as_str() {
+        "ps1" if !id.is_empty() => {
+            let d = datos.join("ps1/partidas");
+            let v: Vec<PathBuf> = [d.join(format!("{id}.mcr")), d.join("copias").join(&id)].into_iter().filter(|p| p.exists()).collect();
+            (v.iter().filter(|p| p.is_file()).count(), v)
+        }
+        // Sin una serie de verdad no se sabe de quién es la partida: no se toca ninguna.
+        "psp" if serie.len() >= 8 => {
+            let suyas = |r: PathBuf| -> Vec<PathBuf> {
+                std::fs::read_dir(r).into_iter().flatten().flatten().filter(|d| d.path().is_dir() && del_juego(&d.file_name().to_string_lossy(), &j.serie, false)).map(|d| d.path()).collect()
+            };
+            let mut v = suyas(raiz_rex(datos, "psp"));
+            let n = v.len();
+            v.extend(suyas(copias_auto(datos, "psp")));
+            (n, v)
+        }
+        _ => (0, vec![]),
+    }
+}
+
+/// Borra las partidas de un juego guardadas dentro de REX (con `contar`, solo dice cuántas son).
+#[tauri::command]
+pub async fn guardadas_borrar(app: AppHandle, juego: Juego, contar: bool) -> R<usize> {
+    aparte(move || {
+        let (n, v) = de_un_juego(&datos(&app)?, &juego);
+        if !contar {
+            for p in v {
+                if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) }.map_err(|e| format!("No pude borrar las partidas: {e}"))?;
+            }
+        }
+        Ok(n)
+    })
+    .await
+}
+
 /* ---------------- buscar y cambiar ---------------- */
 
 /// Lo que se veía en una copia anterior, para quedarse solo con los sitios que cambiaron así.
@@ -516,6 +554,26 @@ pub async fn guardadas_volver(app: AppHandle, juego: Juego, copia: String) -> R<
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn solo_las_partidas_de_ese_juego() {
+        let d = std::env::temp_dir().join(format!("rex_suyas_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        for c in ["ps1/partidas/copias/FIFA", "psp/nucleo/PSP/SAVEDATA/ULUS10041DATA", "psp/nucleo/PSP/SAVEDATA/ULES00999DATA", "psp/partidas/copias/ULUS10041DATA"] {
+            std::fs::create_dir_all(d.join(c)).unwrap();
+        }
+        std::fs::write(d.join("ps1/partidas/FIFA.mcr"), b"x").unwrap();
+        std::fs::write(d.join("ps1/partidas/PES.mcr"), b"x").unwrap();
+        let j = |c: &str, id: &str, s: &str| Juego { consola: c.into(), id: id.into(), serie: s.into(), cual: String::new() };
+        let (n, v) = de_un_juego(&d, &j("ps1", "FIFA", ""));
+        assert_eq!((n, v), (1, vec![d.join("ps1/partidas/FIFA.mcr"), d.join("ps1/partidas/copias/FIFA")]));
+        let (n, v) = de_un_juego(&d, &j("psp", "x", "ULUS-10041"));
+        assert_eq!((n, v), (1, vec![d.join("psp/nucleo/PSP/SAVEDATA/ULUS10041DATA"), d.join("psp/partidas/copias/ULUS10041DATA")]));
+        for otro in [j("psp", "x", ""), j("psp", "x", "ULUS"), j("ps2", "x", "SLUS-20001"), j("ps1", "Otro", "")] {
+            assert_eq!(de_un_juego(&d, &otro), (0, vec![]));
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn busca_comparando_y_cambia() {
