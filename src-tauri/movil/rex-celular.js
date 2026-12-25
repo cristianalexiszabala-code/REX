@@ -36,7 +36,7 @@
     <i style="--p:${p.puntos / 100}"></i>
     <span data-fijo>${esc(p.detalle)}</span>${p.id === limita ? "<em>Es lo que más lo frena</em>" : ""}</div>`;
   const consola = c => `<div class="cel-consola"><b>${esc(c.nombre)}</b><span class="cel-nivel ${NIVEL[c.nivel][1]}">${NIVEL[c.nivel][0]}</span>
-    ${c.fifa ? `<span>${esc("FIFA: " + c.fifa)}</span>` : ""}${c.nivel < 3 && FALTA[c.falta] ? `<span>${FALTA[c.falta]}</span>` : ""}</div>`;
+    ${c.fifa ? `<span>${esc(c.fifa)}</span>` : ""}${c.nivel < 2 && FALTA[c.falta] ? `<span>${FALTA[c.falta]}</span>` : ""}</div>`;
 
   async function abrir() {
     let d;
