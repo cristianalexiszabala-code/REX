@@ -24,6 +24,7 @@ mod play_guardadas;
 mod play_abrir;
 pub mod alicesoft;
 pub mod kirikiri;
+mod logros;
 #[path = "../../../../src-tauri/src/plugins_js.rs"]
 mod plugins_js;
 mod ps1;
@@ -101,6 +102,8 @@ pub fn run() {
             vivo::vivo_abrir,
             vivo::vivo_cerrar,
             celular::celular_evaluar,
+            logros::logros_leer,
+            logros::logros_listo,
             play::play_opciones,
             play::play_elegir_carpeta,
             play::play_estado,
