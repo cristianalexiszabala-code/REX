@@ -632,7 +632,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback {
             val conPalos = yo.pref.getBoolean("palancas", false)
             cr = 1.9f * u; cx = 2.5f * u; cy = h - (if (conPalos) 4.6f else 2.9f) * u
             val ax = w - 2.6f * u; val s = 1.25f * u; val r = 0.72f * u
-            bs = listOf(B(X, ax, cy + s, r, "x", 0xFF7DA8FF.toInt()), B(CIRCULO, ax + s, cy, r, "o", 0xFFFF6B81.toInt()), B(CUADRO, ax - s, cy, r, "c", 0xFFFF9FE0.toInt()), B(TRIANGULO, ax, cy - s, r, "t", 0xFF59D99D.toInt()),
+            bs = listOf(B(RexPs1.X, ax, cy + s, r, "x", 0xFF7DA8FF.toInt()), B(CIRCULO, ax + s, cy, r, "o", 0xFFFF6B81.toInt()), B(CUADRO, ax - s, cy, r, "c", 0xFFFF9FE0.toInt()), B(TRIANGULO, ax, cy - s, r, "t", 0xFF59D99D.toInt()),
                 B(L2, 1.4f * u, 0.9f * u, 0.7f * u, "L2"), B(L1, 3.7f * u, 0.9f * u, 0.7f * u, "L1"), B(R1, w - 3.7f * u, 0.9f * u, 0.7f * u, "R1"), B(R2, w - 1.4f * u, 0.9f * u, 0.7f * u, "R2"),
                 B(SELECT, w / 2 - 1.5f * u, h - 0.7f * u, 0.5f * u, "SELECT"), B(START, w / 2 + 1.5f * u, h - 0.7f * u, 0.5f * u, "START"))
             mx = w / 2; my = 0.7f * u; mr = 0.55f * u
