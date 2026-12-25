@@ -58,6 +58,9 @@ pub struct JuegoLocal {
     /// Portada elegida por el jugador: imagen pequeña "data:image/jpeg;base64,…" (la achica la página).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub portada: Option<String>,
+    /// Pantalla de título del propio juego, achicada por la página: llena la tarjeta (arte.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fondo: Option<String>,
     /// El mismo juego en la biblioteca del PC (para pasar partidas): ver enlace.rs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pc: Option<crate::enlace::Enlace>,
@@ -506,6 +509,7 @@ fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo:
         ultima_vez: None,
         nombre_original: None,
         portada: None,
+        fondo: None,
         pc: None,
         unity: datos_unity,
     };
@@ -559,16 +563,20 @@ fn renombrar(j: &mut JuegoLocal, nombre: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Una imagen pequeña ya achicada por la página, sin nada raro dentro.
+pub(crate) fn imagen_ok(d: &str) -> bool {
+    ["data:image/jpeg;base64,", "data:image/png;base64,", "data:image/webp;base64,"].iter().any(|x| d.starts_with(x))
+        && d.len() < 400_000
+        && d.bytes().skip(23).all(|b| b.is_ascii_alphanumeric() || b"+/=,;:".contains(&b))
+}
+
 /// Guarda (o quita, con None) la portada. Solo acepta imágenes pequeñas ya achicadas por la página.
 #[tauri::command]
 pub fn juego_portada(app: AppHandle, id: String, datos: Option<String>) -> Result<JuegoLocal, String> {
     let dir = dir_juegos(&app)?;
     let mut j = leer_meta(&dir, &id)?;
     if let Some(d) = &datos {
-        let ok = (d.starts_with("data:image/jpeg;base64,") || d.starts_with("data:image/png;base64,") || d.starts_with("data:image/webp;base64,"))
-            && d.len() < 400_000
-            && d.bytes().skip(23).all(|b| b.is_ascii_alphanumeric() || b"+/=,;:".contains(&b));
-        if !ok {
+        if !imagen_ok(d) {
             return Err("Esa imagen no sirve como portada".into());
         }
     }
@@ -1467,7 +1475,7 @@ mod pruebas {
 
     #[test]
     fn renombrar_y_volver() {
-        let mut j = JuegoLocal { id: "a".into(), nombre: "Orig".into(), motor: "html".into(), carpeta: String::new(), web: String::new(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, pc: None, unity: None };
+        let mut j = JuegoLocal { id: "a".into(), nombre: "Orig".into(), motor: "html".into(), carpeta: String::new(), web: String::new(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, fondo: None, pc: None, unity: None };
         renombrar(&mut j, "  Mi juego\n ").unwrap();
         assert_eq!((j.nombre.as_str(), j.nombre_original.as_deref()), ("Mi juego", Some("Orig")));
         renombrar(&mut j, "Otro").unwrap();
@@ -1657,7 +1665,7 @@ mod pruebas {
         fs::write(m.join("renpy.wasm"), b"\0asm").unwrap();
         fs::write(crate::renpy::game_zip(&w), b"PK").unwrap();
         fs::write(w.join("game/images/Fondo 1.png"), b"png").unwrap();
-        let j = JuegoLocal { id: "r".into(), nombre: "r".into(), motor: "renpy".into(), carpeta: w.to_string_lossy().into(), web: w.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, pc: None, unity: None };
+        let j = JuegoLocal { id: "r".into(), nombre: "r".into(), motor: "renpy".into(), carpeta: w.to_string_lossy().into(), web: w.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, fondo: None, pc: None, unity: None };
         let a = Abierto::con_modulo(&j, m);
         let pedir = |u: &str| atender(&a, &Request::builder().uri(u).body(vec![]).unwrap());
         let h = String::from_utf8(pedir("http://rexjuego.localhost/r/index.html").into_body()).unwrap();
@@ -1696,7 +1704,7 @@ mod pruebas {
         let d = std::env::temp_dir().join(format!("rex_m4a_{}", ahora()));
         fs::create_dir_all(d.join("audio/bgm")).unwrap();
         fs::write(d.join("audio/bgm/Field1.ogg"), b"OggS").unwrap();
-        let j = JuegoLocal { id: "m".into(), nombre: "m".into(), motor: "rpgmaker-mv".into(), carpeta: d.to_string_lossy().into(), web: d.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, pc: None, unity: None };
+        let j = JuegoLocal { id: "m".into(), nombre: "m".into(), motor: "rpgmaker-mv".into(), carpeta: d.to_string_lossy().into(), web: d.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, fondo: None, pc: None, unity: None };
         let e = Abierto::con(&j);
         let pedir = |u: &str| atender(&e, &tauri::http::Request::builder().uri(u).body(Vec::new()).unwrap());
         let r = pedir("http://x/m/audio/bgm/Field1.m4a");

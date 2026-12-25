@@ -210,7 +210,7 @@ impl Fuente {
         Ok(v)
     }
 
-    fn todo(&self) -> std::io::Result<Vec<u8>> {
+    pub fn todo(&self) -> std::io::Result<Vec<u8>> {
         self.leer(0, self.tam())
     }
 }
