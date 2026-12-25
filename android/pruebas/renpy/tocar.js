@@ -239,7 +239,7 @@ async function atras() {
   const paso = t => console.log(`[${tag}] botón atrás: ${t} · emulador ${sh("getprop sys.boot_completed").trim() === "1" ? "vivo" : "CAÍDO"}`);
   const pulsar = async t => { sh("input keyevent BACK"); await dormir(4000); paso(t); };
   paso("empieza");
-  await ev('document.querySelectorAll("dialog[open]").forEach(d => d.close()), REX.ir("jugar"), 1'); await dormir(2000); paso("en Jugar");
+  await ev('document.querySelectorAll("dialog[open]").forEach(d => d.close()), REX.ir("biblioteca"), 1'); await dormir(2000); paso("en Biblioteca");
   await ev('REX.hoja("<h2>Prueba</h2>", () => {}), 1'); await dormir(2000); paso("con la hoja abierta");
   await pulsar("cerrar la hoja");
   if (await ev('!!document.querySelector("dialog[open]")') || !enRex()) throw new Error("no cerró la hoja o salió de REX");
@@ -252,6 +252,16 @@ async function atras() {
   sh(`am start -W -n ${P}/.MainActivity`); await dormir(4000);
   if (!enRex() || sh(`pidof ${P}`).trim() !== antes) throw new Error("REX no seguía vivo al volver");
   console.log(`[${tag}] botón atrás: bien`);
+}
+
+// En Android 13 emulado, abrir «Jugar» tumbaba el emulador entero (su gráfica por software). Va al final para saber si es el vidrio o la pestaña.
+async function pestanaJugar() {
+  const vivo = () => sh("getprop sys.boot_completed").trim() === "1" ? "vivo" : "CAÍDO";
+  for (const [como, js] of [["sin vidrio", 'document.body.classList.remove("rxm-cristal")'], ["con vidrio", 'document.body.classList.add("rxm-cristal")']]) {
+    await ev(js + ', REX.ir("jugar"), 1'); await dormir(6000);
+    console.log(`[${tag}] pestaña Jugar ${como}: emulador ${vivo()}`);
+    await ev('REX.ir("telefono"), 1'); await dormir(1500);
+  }
 }
 
 async function importar() {
@@ -312,6 +322,7 @@ async function importar() {
       fase = "fondo y volver"; await volverAlFrente();
       fase = "salir"; await salir(); await dormir(4000); foto("5_fuera"); await barras("al salir del juego", true); medir(true);
     }
+    fase = "pestaña Jugar"; await pestanaJugar();
   } catch (e) {
     fallo(`${fase}: ${e.message}`); foto("fallo");
   }
