@@ -284,6 +284,7 @@ impl Partida {
         let dir = |s: &str| { let d = p.datos.join(s); let _ = std::fs::create_dir_all(&d); d };
         let cs = |p: &Path| CString::new(p.to_string_lossy().as_bytes()).unwrap_or_default();
         archivos::poner(lista);
+        archivos::a_la_memoria();
         let consola = Consola::de(if p.consola.is_empty() { "ps1" } else { &p.consola })?;
         let ops = opciones::al_momento(opciones::para_nucleo(consola, &p.calidad, &p.ajustes), false);
         if consola == Consola::Psp { ajustes_psp(&p.datos) }
