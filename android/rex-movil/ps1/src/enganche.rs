@@ -54,11 +54,26 @@ unsafe extern "C" fn r_largo(_: *mut Recurso) -> i64 { ARREGLOS.len() as i64 }
 unsafe extern "C" fn r_falta(r: *mut Recurso) -> i64 { (ARREGLOS.len() - unsafe { (*r).en }) as i64 }
 unsafe extern "C" fn r_cerrar(r: *mut Recurso) { if !r.is_null() { drop(unsafe { Box::from_raw(r) }) } }
 
+/// El sonido de Play!: su salida guarda un solo trozo y pisa el anterior si todavía no se recogió, así que se
+/// perdía la tercera parte. Aquí se ponen en fila.
+static SONIDO: std::sync::Mutex<Vec<i16>> = std::sync::Mutex::new(Vec::new());
+unsafe extern "C" fn s_poner(_: *mut c_void, d: *const i16, n: libc::c_uint, _hz: libc::c_uint) {
+    let mut s = SONIDO.lock().unwrap_or_else(|e| e.into_inner());
+    // Nunca más de un cuarto de segundo: si se atrasa, se suelta lo viejo.
+    if s.len() > 22050 { s.clear() }
+    if !d.is_null() { s.extend_from_slice(unsafe { std::slice::from_raw_parts(d, n as usize) }) }
+}
+unsafe extern "C" fn s_sacar(_: *mut c_void) {
+    let s = std::mem::take(&mut *SONIDO.lock().unwrap_or_else(|e| e.into_inner()));
+    if !s.is_empty() { unsafe { crate::nucleo::sonido_lote(s.as_ptr(), s.len() / 2); } }
+}
+
 /// Cambia esas llamadas en la biblioteca ya cargada que termina en `nombre`. Dice cuántas cambió.
 pub fn poner(nombre: &str) -> usize {
     let cambios: &[(&[u8], *const c_void)] = &[(b"open", abrir as _), (b"open64", abrir as _), (b"__open_2", abrir2 as _), (b"fopen", fabrir as _), (b"fopen64", fabrir as _),
         (b"_ZNK9Framework7Android13CAssetManager15GetAssetManagerEv", hay_app as _), (b"AAssetManager_open", recurso as _), (b"AAsset_read", r_leer as _), (b"AAsset_seek64", r_ir as _),
-        (b"AAsset_getLength64", r_largo as _), (b"AAsset_getRemainingLength64", r_falta as _), (b"AAsset_close", r_cerrar as _)];
+        (b"AAsset_getLength64", r_largo as _), (b"AAsset_getRemainingLength64", r_falta as _), (b"AAsset_close", r_cerrar as _),
+        (b"_ZN14CSH_LibreAudio5WriteEPsjj", s_poner as _), (b"_ZN14CSH_LibreAudio13ProcessBufferEv", s_sacar as _)];
     if cfg!(not(target_pointer_width = "64")) { return 0 }
     struct Busca<'a> { nombre: &'a [u8], cambios: &'a [(&'a [u8], *const c_void)], hechos: usize }
     unsafe extern "C" fn una(i: *mut libc::dl_phdr_info, _: libc::size_t, b: *mut c_void) -> c_int {

@@ -132,7 +132,7 @@ unsafe extern "C" fn video(d: *const c_void, w: c_uint, h: c_uint, salto: usize)
     if let Some(p) = PINTOR.lock().unwrap_or_else(|e| e.into_inner()).as_mut() { p(Cuadro { datos, ancho, alto, salto, formato }) }
 }
 unsafe extern "C" fn sonido_uno(l: i16, r: i16) { con(|e| e.sonido.extend_from_slice(&[l, r])); }
-unsafe extern "C" fn sonido_lote(d: *const i16, n: usize) -> usize {
+pub(crate) unsafe extern "C" fn sonido_lote(d: *const i16, n: usize) -> usize {
     if !d.is_null() { con(|e| e.sonido.extend_from_slice(unsafe { std::slice::from_raw_parts(d, n * 2) })); }
     n
 }
@@ -225,7 +225,7 @@ impl Partida {
             if cfg!(target_os = "android") { std::env::set_var("EXTERNAL_STORAGE", dir("nucleo")) } else { std::env::set_var("XDG_DATA_HOME", dir("nucleo")) }
             // Lo que Play! solo lee de su archivo de ajustes. El idioma de fábrica es japonés.
             let ruta = |s: &str| p.datos.join("nucleo/Play Data Files").join(s);
-            let xml = format!("<Config>\n\t<Preference Name=\"system.language\" Type=\"integer\" Value=\"{}\" />\n\t<Preference Name=\"renderer.widescreen\" Type=\"boolean\" Value=\"{}\" />\n</Config>\n", ops["play_language"], ops["play_widescreen"]);
+            let xml = format!("<Config>\n\t<Preference Name=\"system.language\" Type=\"integer\" Value=\"{}\" />\n\t<Preference Name=\"renderer.widescreen\" Type=\"boolean\" Value=\"{}\" />\n\t<Preference Name=\"audio.spublockcount\" Type=\"integer\" Value=\"8\" />\n</Config>\n", ops["play_language"], ops["play_widescreen"]);
             partidas::escribir(&ruta("config.xml"), xml.as_bytes())?;
             let n = p.nucleo.file_name().unwrap_or_default().to_string_lossy();
             if crate::enganche::poner(&n) == 0 { return Err("Este celular no deja abrir juegos de PS2 dentro de REX".into()) }
