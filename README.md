@@ -51,7 +51,7 @@
 - **Fiestas de tu país:** REX se decora solo en Año Nuevo y otras fiestas del mundo, y en las de Colombia, Estados Unidos, Venezuela, Perú y Argentina. Se cambia o se quita en Ajustes, y en el PC puedes dejar puesta la fiesta que quieras.
 - **Un regalo en cada fiesta (en el PC):** gorro para tu mascota, adorno para la casita y una caja.
 - **Puntaje de tu celular:** REX mira el procesador, la gráfica y la memoria, le pone una nota de 0 a 100 y te dice qué consolas aguanta. La nota es aproximada. Si juegas bien uno de PS1, PSP o PS2, REX corrige la nota de esa consola con la velocidad real.
-- **Juegos más detallados en PSP y PS2:** el botón «Que se vea más detallado» prueba más resolución, texturas HD y nitidez, y deja lo que tu celular aguante. También hay imágenes intermedias para verse más fluido, apagadas de fábrica porque son experimentales.
+- **Juegos más detallados en PSP y PS2:** el botón «Que se vea más detallado» prueba más resolución, texturas HD y nitidez, y deja lo que tu celular aguante. «Más de 60 FPS» (imágenes intermedias) viene apagado: es experimental y en algunos celulares no hace nada todavía.
 - **Más trucos de fútbol:** en PES mejoras a varios jugadores de una vez y, en PSP, cambias el marcador.
 - **Archivos con clave:** si un .rar, .zip o .7z tiene clave, REX te la pide y lo abre. No la guarda.
 - **Biblioteca más bonita en el celular:** tus juegos con portadas grandes y «Sigue jugando», y los de PlayStation como cajas con el color de su consola. REX les pone portada y fondo sacados del propio juego. La app abre siempre en la pestaña «Teléfono», aunque esté unida al PC.
