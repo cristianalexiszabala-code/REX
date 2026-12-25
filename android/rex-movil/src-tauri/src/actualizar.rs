@@ -51,3 +51,7 @@ pub async fn actualizacion_releases() -> Result<Value, String> {
         Err(e1) => por_pagina().await.map_err(|e2| format!("{e1}; {e2}")),
     }
 }
+
+/// ¿Es un APK de prueba (no salió de una etiqueta)? Entonces la versión final con su mismo número también es «nueva».
+#[tauri::command]
+pub fn es_demo() -> bool { option_env!("REX_DEMO").is_some_and(|v| !v.is_empty()) }

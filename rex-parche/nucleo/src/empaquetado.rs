@@ -194,6 +194,18 @@ fn sacar_rgss(f: &mut (impl Read + Seek), e: &Entrada, salida: &mut impl Write) 
     Ok(())
 }
 
+/// Un solo archivo del .rgssad/.rgss2a/.rgss3a, sin tocar el juego. `elegir` recibe (ruta, tamaño) de todos.
+pub fn uno_de_rgss(raiz: &Path, elegir: impl Fn(&[(String, u64)]) -> Option<usize>) -> Option<Vec<u8>> {
+    let ext = |p: &PathBuf| p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let p = fs::read_dir(raiz).ok()?.flatten().map(|e| e.path()).find(|p| matches!(ext(p).as_str(), "rgssad" | "rgss2a" | "rgss3a"))?;
+    let mut f = io::BufReader::new(File::open(&p).ok()?);
+    let lista = lista_rgss(&mut f, version_rgss(&p)?, p.metadata().ok()?.len()).ok()?;
+    let e = lista.get(elegir(&lista.iter().map(|e| (e.ruta.clone(), e.tam)).collect::<Vec<_>>())?)?;
+    let mut v = Vec::with_capacity(e.tam as usize);
+    sacar_rgss(&mut f, e, &mut v).ok()?;
+    Some(v)
+}
+
 /// Saca el paquete a la carpeta del juego. Si algo falla, el juego queda como estaba.
 pub fn abrir(raiz: &Path, p: &Paquete, avance: &dyn Fn(usize, usize)) -> E<usize> {
     let base = raiz.join(CARPETA);
@@ -406,6 +418,8 @@ pub(crate) mod pruebas {
             // Uno suelto que el paquete tapa.
             fs::create_dir_all(d.join("Data")).unwrap();
             fs::write(d.join("Data").join(&datos[5..]), "viejo").unwrap();
+            assert_eq!(uno_de_rgss(&d, |l| l.iter().position(|e| e.0.ends_with("fondo.png"))).unwrap(), grande);
+            assert!(uno_de_rgss(&d, |_| None).is_none());
             let p = buscar(&d).unwrap();
             assert_eq!(p.clase, Clase::Rgss);
             assert_eq!(abrir(&d, &p, &|_, _| {}).unwrap(), 3);

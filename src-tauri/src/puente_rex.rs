@@ -613,10 +613,14 @@ const MOVIL: &[(&str, &[u8])] = &[
     ("index.html", include_bytes!("../movil/index.html")),
     ("app.js", include_bytes!("../movil/app.js")),
     ("app.css", include_bytes!("../movil/app.css")),
+    ("rex-ficha.js", include_bytes!("../movil/rex-ficha.js")),
     ("telefono.js", include_bytes!("../movil/telefono.js")),
     ("verpc.js", include_bytes!("../movil/verpc.js")),
     ("apps.js", include_bytes!("../movil/apps.js")),
+    ("rex-play.js", include_bytes!("../movil/rex-play.js")),
     ("enlace.js", include_bytes!("../movil/enlace.js")),
+    ("rex-celular.js", include_bytes!("../movil/rex-celular.js")),
+    ("rex-logros.js", include_bytes!("../movil/rex-logros.js")),
     ("rex-tutorial.js", include_bytes!("../movil/rex-tutorial.js")),
     ("sw.js", include_bytes!("../movil/sw.js")),
     ("manifest.webmanifest", include_bytes!("../movil/manifest.webmanifest")),
@@ -628,6 +632,7 @@ const MOVIL: &[(&str, &[u8])] = &[
     ("rex-fondos.js", include_bytes!("../movil/rex-fondos.js")),
     // Ajustes, idiomas y mascota del celular. Las dos últimas son copias de ui/modulos (lo comprueba una prueba).
     ("rex-movil-ajustes.js", include_bytes!("../movil/rex-movil-ajustes.js")),
+    ("rex-fiestas.js", include_bytes!("../movil/rex-fiestas.js")),
     ("rex-navidad.js", include_bytes!("../movil/rex-navidad.js")),
     ("rex-movil-idiomas.js", include_bytes!("../movil/rex-movil-idiomas.js")),
     ("rex-idioma.js", include_bytes!("../movil/rex-idioma.js")),
@@ -673,8 +678,20 @@ mod pruebas_ip {
         for (n, _) in MOVIL {
             assert!(leer(&format!("src-tauri/movil/{n}")) == leer(&format!("android/movil/{n}")), "distinto: movil/{n}");
         }
-        for n in ["rex-idioma.js", "rex-mascota.js", "rex-navidad.js"] {
+        for n in ["rex-idioma.js", "rex-mascota.js", "rex-navidad.js", "rex-fiestas.js"] {
             assert!(leer(&format!("ui/modulos/{n}")) == leer(&format!("android/movil/{n}")), "distinto: ui/modulos/{n}");
+        }
+    }
+    /// Un archivo en index.html o en la caché de sw.js que no esté en MOVIL da 404 en la web que sirve el PC.
+    #[test]
+    fn el_pc_sirve_todo_lo_que_pide_la_web() {
+        let texto = |n: &str| String::from_utf8_lossy(MOVIL.iter().find(|(m, _)| *m == n).unwrap().1).into_owned();
+        let (index, sw) = (texto("index.html"), texto("sw.js"));
+        let lista = sw.split("ARCH = [").nth(1).and_then(|t| t.split(']').next()).expect("sw.js sin lista ARCH");
+        let pide: Vec<&str> = index.split("src=\"").skip(1).filter_map(|t| t.split('"').next()).chain(lista.split('"').skip(1).step_by(2)).collect();
+        assert!(pide.len() > 10, "no encontré los archivos de la web");
+        for n in pide.into_iter().filter(|n| *n != "./" && !n.is_empty() && !n.contains(':')) {
+            assert!(MOVIL.iter().any(|(m, _)| *m == n), "falta en MOVIL: {n}");
         }
     }
     #[test]

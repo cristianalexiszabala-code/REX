@@ -126,6 +126,7 @@
       if (a === "wifi") { v.d.close(); return medirWifi(); }
       if (a === "emparejar") { v.d.close(); return R.mostrarConectar(); }
       if (a === "moonlight") return R.abrirMoonlight();
+      if (a === "fuera") { v.d.close(); return R.desconectarPC(); }
       if (a === "olvidar") { anotar({ emparejado: false, visto: false }); v.d.close(); return jugar(); }
       b.disabled = true;
       try {
@@ -141,7 +142,7 @@
     const boton = (a, t) => `<button class="b" data-a="${a}">${t}</button>`;
     const pinta = () => v.pinta(`<h2>🩺 Comprobar y arreglar</h2><p class="ayuda">${esc(R.pc()?.nombre || "PC")} · ${esc((R.pc()?.base || "").replace("http://", ""))}</p>
       ${filas.map(f => `<div class="revisa"><span>${f.ok === true ? "✅" : f.ok === false ? "❌" : "⚠️"}</span><div><b>${f.t}</b>${f.d ? `<p class="ayuda">${f.d}</p>` : ""}${f.b || ""}</div></div>`).join("")}
-      ${fin ? `<div class="dos">${boton("otra", "↻ Probar otra vez")}${filas.some(f => f.ok === false) ? "" : boton("jugar", "📺 Jugar aquí")}</div>${boton("wifi", "📶 Medir mi Wi-Fi")}` : '<p class="ayuda">Comprobando…</p>'}`);
+      ${fin ? `<div class="dos">${boton("otra", "↻ Probar otra vez")}${filas.some(f => f.ok === false) ? "" : boton("jugar", "📺 Jugar aquí")}</div>${boton("wifi", "📶 Medir mi Wi-Fi")}${R.EN_APK ? boton("fuera", "🔌 Desconectar del PC") : ""}` : '<p class="ayuda">Comprobando…</p>'}`);
     const fila = (ok, t, d, b) => { filas.push({ ok, t, d: ok === true ? "" : d, b: ok === true ? "" : b }); pinta(); return ok; };
     const vivo = () => R.pedir("/api/hola", undefined, { tiempo: 3000 }).catch(() => null);
     const camino = () => TAURI ? inv("camino_al_pc", { host: new URL(R.pc().base).hostname }).catch(() => null) : Promise.resolve(null);

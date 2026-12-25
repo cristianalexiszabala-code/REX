@@ -50,7 +50,7 @@ async function pedirUna(ruta, cuerpo, opciones) {
       : { red: "No llego al PC. Revisa que el teléfono y el PC estén en el mismo Wi-Fi y que REX esté abierto." };
   }
   fallos = 0;
-  if (r.status === 401 && PC.llave) { olvidarPC("El PC ya no reconoce este teléfono. Vuelve a emparejar."); throw "sin permiso"; }
+  if (r.status === 401 && PC?.llave) { olvidarPC("El PC ya no reconoce este teléfono. Vuelve a emparejar."); throw "sin permiso"; }
   let j;
   try { j = await r.json(); } catch { throw `El PC respondió algo raro (${r.status}). ¿REX del PC y del teléfono son la misma versión?`; }
   if (j.error) throw j.error;
@@ -71,11 +71,42 @@ function olvidarPC(msg) {
   mostrarConectar(); if (msg) $("#msgConectar").textContent = msg;
 }
 
+/* Desconectar a mano (pedido de Qol): REX deja de buscar el PC y de avisar. La llave queda aparte (rex.pc.antes)
+   para volver con un toque, sin PIN. No toca juegos ni partidas del teléfono. */
+const pcDeAntes = () => { try { return JSON.parse(localStorage.getItem("rex.pc.antes") || "null"); } catch { return null; } };
+function desconectarPC() {
+  if (!PC?.llave) return;
+  hoja(`<h2>🔌 ¿Desconectar de «${esc(PC.nombre)}»?</h2><p class="ayuda">REX deja de buscar el PC y de avisarte. Tus juegos y partidas del teléfono no se tocan. Lo conectas otra vez con un toque.</p>
+    <button class="b primario ancho" data-a="si">🔌 Desconectar</button>`, a => {
+    if (a !== "si" || !PC) return;
+    localStorage.setItem("rex.pc.antes", JSON.stringify(PC)); localStorage.removeItem("rex.pc");
+    PC = null; cerrarEventos(); clearTimeout(tReintento); JUEGOS = []; entrarLocal();
+    aviso("Desconectado del PC");
+  });
+}
+function volverAlPC() {
+  const p = pcDeAntes(); if (!p?.llave) return mostrarConectar();
+  PC = p; localStorage.setItem("rex.pc", JSON.stringify(p)); localStorage.removeItem("rex.pc.antes");
+  localStorage.removeItem("rex.sinpc.aviso"); // lo pidió la persona: si el PC no contesta, que lo sepa
+  reintento = 1000; fallos = 0; entrar("telefono");
+}
+function tarjetaPC() {
+  const t = $("#tarjetaPC"), antes = pcDeAntes(), b = (a, x, c = "") => `<button class="b ${c}" data-pc="${a}">${x}</button>`;
+  t.hidden = !EN_APK;
+  t.innerHTML = PC?.llave ? `<small>Tu PC</small><b id="pcUnido">${esc(PC.nombre)}</b>${b("fuera", "🔌 Desconectar del PC")}`
+    : `<small>Tu PC</small><p class="ayuda">Pasa tus partidas del PC al celular y del celular al PC, y sigue donde ibas. También usas sus trucos y traducciones desde aquí.</p>
+      ${antes?.llave ? `<b id="pcUnido">${esc(antes.nombre)}</b>${b("volver", "🔗 Conectar otra vez", "primario")}${b("otro", "Conectar otro PC")}` : b("otro", "Conectar con mi PC")}`;
+}
+document.addEventListener("click", e => {
+  const a = e.target.closest("[data-pc]")?.dataset.pc;
+  if (a === "fuera") desconectarPC(); else if (a === "volver") volverAlPC(); else if (a === "otro") mostrarConectar();
+});
+
 /* En la app Android se puede usar sin PC: solo la pestaña Teléfono. */
 function entrarLocal() {
   $("#conectar").hidden = true; $("#app").hidden = false;
   $$("#pestanas button").forEach(b => (b.hidden = b.dataset.ir !== "telefono"));
-  $("#pcNombre").textContent = "Sin PC"; $("#pcNombre").className = "chip";
+  $("#pcNombre").textContent = "Sin PC"; $("#pcNombre").className = "chip"; tarjetaPC();
   ir("telefono");
 }
 
@@ -109,7 +140,7 @@ async function emparejarUna() {
     const hola = await pedir("/api/hola", undefined, { tiempo: 4000 });
     const r = await pedir("/api/emparejar", { pin: $("#pin").value, dispositivo: nombreDispositivo() });
     PC = { base: b, llave: r.llave, nombre: hola.pc };
-    localStorage.setItem("rex.pc", JSON.stringify(PC));
+    localStorage.setItem("rex.pc", JSON.stringify(PC)); localStorage.removeItem("rex.pc.antes");
     history.replaceState(null, "", location.pathname); // el PIN no se queda en la barra
     entrar();
   } catch (e) {
@@ -174,8 +205,8 @@ async function leerQR() {
   catch (e) {
     throw /NotAllowed|Permission|denied/i.test(String(e?.name || e)) ? "sin permiso" : "sin cámara";
   }
-  const capa = document.createElement("div");
-  capa.style.cssText = "position:fixed;inset:0;z-index:99999;background:#000;display:grid;place-items:center";
+  const capa = document.createElement("div"); capa.id = "capaQR";
+  capa.style.cssText = "position:fixed;top:0;right:0;bottom:0;left:0;z-index:99999;background:#000;display:grid;place-items:center";
   capa.innerHTML = `<video playsinline muted style="width:100%;height:100%;object-fit:cover"></video>
     <div style="position:absolute;width:64vmin;height:64vmin;border:3px solid #fff;border-radius:18px;box-shadow:0 0 0 100vmax rgba(0,0,0,.45)"></div>
     <p style="position:absolute;top:18px;left:0;right:0;text-align:center;color:#fff;font:600 16px system-ui">Apunta al QR que sale en REX del PC</p>
@@ -291,12 +322,15 @@ async function probarConexion() {
   html += fila(fuente?.readyState === 1, "Avisos en vivo (progreso, juego abierto)", "Se reconectan solos; toca «Reconectar».");
   hoja(`<h2>📶 Conexión con el PC</h2><p class="ayuda">${esc(PC.base.replace("http://", ""))}</p>${html}
     <div class="fila"><button class="b primario" data-a="reconectar">↻ Reconectar</button>${TAURI ? '<button class="b" data-a="buscar">🔎 Buscar mi PC</button>' : ""}<button class="b" data-a="probar">Probar otra vez</button></div>`, async a => {
-    if (a === "reconectar") { reintento = 1000; fallos = 0; abrirEventos(); refrescar(); aviso("Reconectando…"); }
+    if (a === "reconectar") { reintento = 1000; fallos = 0; abrirEventos(); refrescar(true); aviso("Reconectando…"); }
     if (a === "buscar") await reencontrarPC(true);
     if (a === "probar") probarConexion();
   });
 }
-$("#pcNombre").addEventListener("click", () => window.REX_VER ? window.REX_VER.comprobar() : probarConexion());
+$("#pcNombre").addEventListener("click", () => {
+  if (!PC?.llave && pcDeAntes()) { ir("telefono"); return $("#tarjetaPC").scrollIntoView({ block: "center" }); }
+  window.REX_VER ? window.REX_VER.comprobar() : probarConexion();
+});
 function conectarEventos() {
   fuente.onopen = () => {
     reintento = 1000; fallos = 0; estadoPC(true); window.REX_AL_CONECTAR?.();
@@ -338,6 +372,18 @@ function ir(v) {
   if (navigator.vibrate) navigator.vibrate(8);
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-ir]"); if (b) ir(b.dataset.ir); });
+/* Botón atrás de Android (lo llama MainActivity, kotlin/atras.txt): vuelve UN paso. "si" = ya volvió; "salir" = REX al fondo. */
+let atrasFuera = 0;
+window.REX_ATRAS = () => {
+  if ($("#capaQR")) { document.dispatchEvent(new Event("backbutton")); return "si"; }
+  if ($(".rxtu-capa, .rxf-velo")) { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); return "si"; }
+  const d = $$("dialog[open]").pop(); if (d) { d.close(); return "si"; }
+  if (window.REX_JUEGO_ATRAS?.()) return "si";
+  if (!$("#conectar").hidden) { $("#btnVolverLocal").click(); return "si"; }
+  if ($(".vista.activa")?.dataset.vista !== "telefono") { ir("telefono"); return "si"; }
+  if (Date.now() - atrasFuera < 2500) { atrasFuera = 0; return "salir"; }
+  atrasFuera = Date.now(); aviso("Toca atrás otra vez para salir de REX"); return "si";
+};
 
 /* ---------------- biblioteca ---------------- */
 let JUEGOS = [];
@@ -363,8 +409,21 @@ function tarjetaJuego(j) {
   return `<button class="juego" data-id="${esc(j.id)}"><div class="portada"${fondo}>${PORTADAS.has(j.id) ? "" : sigla}</div>
     <div class="info"><b>${esc(j.nombre)}</b><small>${sub}${j.minutos_jugados ? " · " + Math.round(j.minutos_jugados / 60) + " h" : ""}</small></div></button>`;
 }
-async function cargarJuegos() {
-  try { JUEGOS = await invoke("biblioteca_listar"); } catch (e) { return aviso(String(e), true); }
+/* Se carga sola al abrir o volver a la app: si el PC está apagado, avisa como mucho una vez al día.
+   Lo que la persona toca y necesita el PC avisa siempre (cada botón tiene su propio aviso). */
+function avisoSinPC(e) {
+  const hoy = new Date().toDateString();
+  try { if (localStorage.getItem("rex.sinpc.aviso") === hoy) return; localStorage.setItem("rex.sinpc.aviso", hoy); } catch {}
+  aviso(e, true);
+}
+async function cargarJuegos(aMano) {
+  try { JUEGOS = await invoke("biblioteca_listar"); } catch (e) {
+    if (!PC) return; // lo desconectaron mientras se pedía
+    e = String(e);
+    const sinPC = /^(No llego al PC|El PC tardó)/.test(e);
+    if (sinPC && !JUEGOS.length) $("#recientes").innerHTML = $("#juegos").innerHTML = `<p class="ayuda">${esc(e)}</p>`;
+    return sinPC && aMano !== true ? avisoSinPC(e) : aviso(e, true);
+  }
   setTimeout(() => cargarPortadas(JUEGOS), 0);
   const rec = [...JUEGOS].filter(j => j.ultima_vez).sort((a, b) => b.ultima_vez - a.ultima_vez).slice(0, 10);
   $("#recientes").innerHTML = rec.length ? rec.map(tarjetaJuego).join("") : '<p class="ayuda">Aún no has jugado nada con REX.</p>';
@@ -399,6 +458,22 @@ function menuJuego(j) {
 }
 
 /* hoja inferior simple (sin librerías) */
+// La clave de un .rar, .zip o .7z: solo en memoria, nunca se guarda ni se registra. null = cerró.
+function pedirClave(mala) {
+  return new Promise(res => {
+    const d = document.createElement("dialog");
+    d.className = "hoja";
+    d.innerHTML = `<form class="tarjeta" method="dialog"><h2>${mala ? "Esa clave no abre" : "Este archivo tiene clave"}</h2>
+      <input type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Clave" aria-label="Clave">
+      <label class="verClave"><input type="checkbox">Ver la clave</label>
+      <button class="b primario ancho" value="abrir">Abrir</button><button class="b ancho" value="">Cerrar</button></form>`;
+    const [campo, ver] = d.querySelectorAll("input");
+    ver.onchange = () => { campo.type = ver.checked ? "text" : "password"; };
+    d.onclose = () => { d.remove(); res(d.returnValue === "abrir" && campo.value ? campo.value : null); };
+    document.body.appendChild(d); d.showModal(); campo.focus();
+  });
+}
+
 function hoja(html, alElegir) {
   const d = document.createElement("dialog");
   d.className = "hoja"; d.innerHTML = `<div class="tarjeta">${html}<button class="b ancho" data-a="cerrar">Cerrar</button></div>`;
@@ -653,7 +728,7 @@ $("#gGuardar").onclick = async () => {
       for (const [k, v] of cambiados) {
         const p = k.split(":");
         if (k === "oro") c.oro = v;
-        else if (p[0] === "p") { const o = gOrig.personajes.find(x => x.indice == p[1]); pers[p[1]] ??= { ...o, habilidades: null }; pers[p[1]][p[2]] = v; }
+        else if (p[0] === "p") { const o = gOrig.personajes.find(x => x.indice == p[1]); pers[p[1]] = pers[p[1]] ?? { ...o, habilidades: null }; pers[p[1]][p[2]] = v; }
         else if (p[0] === "v") c.variables.push({ id: +p[1], valor: v });
         else if (p[0] === "o") c.objetos.push({ tipo: p[1], id: +p[2], cantidad: v });
       }
@@ -717,14 +792,24 @@ document.addEventListener("keydown", e => {
   if (mejor) { e.preventDefault(); mejor.focus(); mejor.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }); }
 });
 /* ---------------- inicio ---------------- */
-async function refrescar() { cargarJuegos(); estadoMem(); }
-function entrar() {
+async function refrescar(aMano) { cargarJuegos(aMano); estadoMem(); }
+// La app del celular abre siempre en «Teléfono», aunque ya esté unida al PC; al emparejar sí se va a «Jugar».
+function entrar(v = "jugar") {
   $("#conectar").hidden = true; $("#app").hidden = false;
   $$("#pestanas button").forEach(b => (b.hidden = b.classList.contains("solo-apk") && !EN_APK));
-  $("#tarjetaPC").hidden = true;
-  estadoPC(false); abrirEventos(); refrescar(); ir("jugar"); tarjetaNecesitas();
+  tarjetaPC();
+  estadoPC(false); abrirEventos(); refrescar(); ir(v); tarjetaNecesitas();
   $("#pestanas button").focus();
 }
 if ("serviceWorker" in navigator && !EN_APK && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
-window.REX = { $, $$, esc, ir, aviso, hoja, invoke, queNecesito, EN_APK, TAURI, entrarLocal, mostrarConectar, abrirPartidas, pedir, reencontrarPC, abrirMoonlight, jugarConMando, estadoPC, EN_IOS, pc: () => PC, hayPC: () => !!PC?.llave };
-if (PC?.llave) entrar(); else if (EN_APK) entrarLocal(); else mostrarConectar();
+window.REX = { $, $$, esc, ir, aviso, hoja, invoke, queNecesito, EN_APK, TAURI, entrarLocal, mostrarConectar, abrirPartidas, pedir, reencontrarPC, abrirMoonlight, desconectarPC, jugarConMando, estadoPC, EN_IOS, pc: () => PC, hayPC: () => !!PC?.llave };
+if (EN_APK) {
+  // Android deja la app viva por detrás: si vuelves un buen rato después, también empieza en «Teléfono».
+  let oculta = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { oculta = Date.now(); return; }
+    const v = $(".vista.activa")?.dataset.vista;
+    if (oculta && Date.now() - oculta > 6e5 && (v === "jugar" || v === "biblioteca") && !$("#app").hidden && !$("dialog[open]")) ir("telefono");
+  });
+}
+if (PC?.llave) entrar(EN_APK ? "telefono" : "jugar"); else if (EN_APK) entrarLocal(); else mostrarConectar();

@@ -1,6 +1,6 @@
 [package]
 name = "rex-movil"
-version = "0.44.0"
+version = "0.45.0"
 description = "REX para Android: control de REX del PC (trucos, partidas, juegos, traducciones). Por CAZU."
 authors = ["CAZU"]
 license = "GPL-3.0-or-later"
@@ -34,22 +34,31 @@ regex = "1"
 rusqlite = { version = "0.32", features = ["bundled"] }
 tokio = { version = "1", features = ["time", "macros", "net", "rt"] }
 # Más compresiones (zips hechos con 7-Zip/WinRAR en modo Deflate64, LZMA, BZip2 o Zstd).
-zip = { version = "2", default-features = false, features = ["deflate", "deflate64", "lzma", "bzip2", "zstd"] }
+zip = { version = "2", default-features = false, features = ["deflate", "deflate64", "lzma", "bzip2", "zstd", "aes-crypto"] }
 # Nombres en Shift-JIS/GBK dentro de zips japoneses o chinos (RPG Maker 2000/2003).
 encoding_rs = "0.8"
 # Ren'Py: índice de los .rpa (pickle + zlib) y tamaño de imágenes sin abrirlas enteras.
 serde-pickle = "1"
-flate2 = "1"
+# zlib-rs: descomprime bastante más rápido que miniz_oxide.
+flate2 = { version = "1", features = ["zlib-rs"] }
 # Recorrer los argumentos de plugin (mismo código que en el PC).
 rex-parche-nucleo = { path = "../../../rex-parche/nucleo" }
+# Juegos Unity para navegador comprimidos en Brotli.
+brotli-decompressor = "6"
 lz-str = "0.2"
+# PlayStation 1 dentro de REX (carga el núcleo libretro).
+rex-ps1 = { path = "../ps1" }
 # Juegos descargados en .7z (Apache-2.0).
-sevenz-rust2 = { version = "0.30", default-features = false, features = ["bzip2", "deflate", "ppmd"] }
+sevenz-rust2 = { version = "0.30", default-features = false, features = ["bzip2", "deflate", "ppmd", "aes256"] }
+# Juegos en .rar (BSD-2-Clause, portado de libarchive; sin código de UnRAR). Copia con lectura de los que tienen clave.
+rar-reader = { path = "../rar-reader" }
 base64 = "0.22"
 # Traducir en el teléfono: textos de RPG Maker XP/VX/VX Ace/2000/2003 y huella de las copias (AliceSoft).
 rvpacker-txt-rs-lib = { version = "20", default-features = false }
 sha2 = "0.10"
 imagesize = "0.13"
+# Ren'Py: saber si un .rpyc corresponde a su .rpy.
+md-5 = "0.10"
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-barcode-scanner = "2"
@@ -67,6 +76,32 @@ codegen-units = 1
 strip = true
 panic = "abort"
 
+# Descomprimir juegos de varios GB: aquí importa la velocidad, no el tamaño.
+[profile.release.package.miniz_oxide]
+opt-level = 3
+[profile.release.package.zlib-rs]
+opt-level = 3
+[profile.release.package.flate2]
+opt-level = 3
+[profile.release.package.crc32fast]
+opt-level = 3
+[profile.release.package.rex-ps1]
+opt-level = 3
+[profile.release.package.zip]
+opt-level = 3
+[profile.release.package.sevenz-rust2]
+opt-level = 3
+[profile.release.package.lzma-rust2]
+opt-level = 3
+[profile.release.package.bzip2]
+opt-level = 3
+[profile.release.package.bzip2-sys]
+opt-level = 3
+[profile.release.package.zstd-sys]
+opt-level = 3
+[profile.release.package.deflate64]
+opt-level = 3
+
 [dev-dependencies]
-sevenz-rust2 = { version = "0.30", default-features = false, features = ["compress", "util"] }
+sevenz-rust2 = { version = "0.30", default-features = false, features = ["compress", "util", "aes256"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

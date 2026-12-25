@@ -660,7 +660,7 @@ function montar(destino, nombre, opciones) {
   else {
     canvas = document.createElement('canvas'); propio = true;
     canvas.className = 'rex-fondo';
-    Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', pointerEvents: 'none', zIndex: '0' });
+    Object.assign(canvas.style, { position: 'absolute', top: '0', left: '0', width: '100%', height: '100%', display: 'block', pointerEvents: 'none', zIndex: '0' });
     (destino || document.body).prepend(canvas);
   }
   canvas.style.transition = 'opacity ' + o.transicion + 'ms ease';

@@ -8,11 +8,7 @@
   let v = {}, activa = false, enJuego = false, vigia = null;
 
   /* ---------- fecha ---------- */
-  function hoy() {
-    let s = ""; try { s = localStorage.getItem("rex.navidad.fecha") || ""; } catch (e) {}
-    return /^\d{4}-\d\d-\d\d$/.test(s) ? new Date(s + "T12:00:00") : new Date();
-  }
-  const temporada = d => d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
+  const hoy = () => root.RexFiestas.hoy(); // la misma de las demás fiestas (rex-fiestas.js, se carga antes)
   function saludo() {
     const d = hoy(), m = d.getMonth(), n = d.getDate();
     if ((m === 11 && n === 31) || (m === 0 && n === 1)) return "¡Feliz Año Nuevo!";
@@ -44,14 +40,14 @@
 .rxn-capa,.rxn-nieve{pointer-events:none;display:none}
 body.rxn .rxn-capa{display:block}
 .rxn-luces{height:34px;overflow:hidden}
-.rxn-luces i{position:absolute;inset:0;background-repeat:repeat-x;background-position:left top}
+.rxn-luces i{position:absolute;top:0;right:0;bottom:0;left:0;background-repeat:repeat-x;background-position:left top}
 .rxn-luces .rxn-0{background-image:${APAGADAS}}
 .rxn-luces .rxn-a{background-image:${encendidas([0, 2])};animation:rxnLuz 1.6s ease-in-out infinite alternate}
 .rxn-luces .rxn-b{background-image:${encendidas([1, 3])};animation:rxnLuz 1.6s ease-in-out -1.6s infinite alternate}
 svg .rxn-a{animation:rxnLuz 1.6s ease-in-out infinite alternate}
 svg .rxn-b{animation:rxnLuz 1.6s ease-in-out -1.6s infinite alternate}
 @keyframes rxnLuz{0%,25%{opacity:.15}75%,100%{opacity:1}}
-body.rxn:not(.rxn-sin-nieve) .rxn-nieve{display:block;position:fixed;inset:0;overflow:hidden}
+body.rxn:not(.rxn-sin-nieve) .rxn-nieve{display:block;position:fixed;top:0;right:0;bottom:0;left:0;overflow:hidden}
 .rxn-nieve i{position:absolute;left:0;right:0;bottom:0;animation:rxnCae linear infinite;will-change:transform}
 .rxn-nieve .rxn-1{top:-300px;background-image:${copos(300, 26, .9, 2.2, .85, 12345)};animation-duration:17s;--rxn-t:300px}
 .rxn-nieve .rxn-2{top:-420px;background-image:${copos(420, 14, 2, 3.6, .6, 777)};animation-duration:30s;--rxn-t:420px}
@@ -89,7 +85,7 @@ body.rxn :is(#barra,#conectar .logo)::before{content:"";flex:none;align-self:fle
 body.rxn #barra::before{width:24px;height:20px;margin:-10px -32px 0 0}
 body.rxn #conectar .logo::before{width:46px;height:39px;margin:-16px -58px 0 0}
 body.rxn .vista>.rxn-saludo{margin:0 0 10px;text-align:center}
-body.rxn.jugando :is(.rxn-capa,.rxn-nieve){display:none}
+body.rxn.jugando .rxn-capa,body.rxn.jugando .rxn-nieve{display:none}
 @media (orientation:landscape) and (max-height:500px){body.rxn #conectar .rxn-luces{display:none}body.rxn #barra{padding-bottom:22px}body.rxn #barra .rxn-luces{height:22px}body.rxn .rxn-luces i{background-size:104px 22px}body.rxn #conectar .logo::before{width:30px;height:26px;margin:-8px -42px 0 0}}
 `);
   document.head.append(st);
@@ -111,7 +107,7 @@ body.rxn.jugando :is(.rxn-capa,.rxn-nieve){display:none}
   // El saludo va bajo el título de Inicio; el Inicio se vuelve a dibujar solo, así que se repone.
   function ponerSaludo() {
     const sitios = PC ? [document.querySelector("#pag-inicio .rxi-cab h1")?.parentElement || document.querySelector("#pag-inicio .cabecera-inicio > div")]
-      : [...document.querySelectorAll('#vistas > :is([data-vista="telefono"],[data-vista="jugar"])')];
+      : [...document.querySelectorAll('#vistas > [data-vista="telefono"], #vistas > [data-vista="jugar"]')];
     for (const s of sitios) {
       if (!s) continue;
       let p = s.querySelector(":scope > .rxn-saludo");
@@ -134,8 +130,9 @@ body.rxn.jugando :is(.rxn-capa,.rxn-nieve){display:none}
 
   function aplicar(nuevo) {
     if (nuevo) v = nuevo;
-    const antes = activa, modo = v["nav.modo"] || "auto", cl = document.body.classList;
-    activa = modo === "si" || (modo !== "no" && temporada(hoy()));
+    const antes = activa, cl = document.body.classList;
+    root.RexFiestas.antes(v); // si sale otra fiesta, primero se limpia
+    activa = root.RexFiestas.cual(v) === "navidad";
     cl.toggle("rxn", activa);
     cl.toggle("rxn-sin-nieve", v["nav.nieve"] === false || !!v["nav.ahorro"]);
     cl.toggle("rxn-luces-quietas", v["nav.luces"] === "quietas" || !!v["nav.ahorro"]);
@@ -150,6 +147,7 @@ body.rxn.jugando :is(.rxn-capa,.rxn-nieve){display:none}
       if (!vigia && raiz && PC) { vigia = new MutationObserver(ponerSaludo); vigia.observe(raiz, { childList: true, subtree: true }); }
     } else { vigia?.disconnect(); vigia = null; }
     pausa();
+    root.RexFiestas.despues();
     if (antes !== activa) root.RexCompanero?.pintarGorro?.();
   }
 
@@ -167,9 +165,9 @@ body.rxn.jugando :is(.rxn-capa,.rxn-nieve){display:none}
   const AJ = root.RexAjustes;
   if (PC && AJ) {
     AJ.sumarAjuste({ k: "nav.modo", c: "apariencia", t: "opciones", e: "Decoración de Navidad", d: "Lucecitas, nieve y gorritos. «En su época» va del 1 de diciembre al 6 de enero.", def: "auto", ops: [["auto", "En su época"], ["si", "Siempre"], ["no", "Nunca"]] });
-    AJ.sumarAjuste({ k: "nav.nieve", c: "apariencia", t: "interruptor", e: "Nieve", d: "Copos que caen en Navidad, detrás de los menús.", def: true });
-    AJ.sumarAjuste({ k: "nav.colores", c: "apariencia", t: "interruptor", e: "Colores de Navidad", d: "Rojo y dorado, si no elegiste tus propios colores.", def: true });
-    AJ.sumarAjuste({ k: "nav.luces", c: "apariencia", t: "opciones", e: "Lucecitas", d: "Cómo se encienden las luces de Navidad.", def: "suaves", ops: [["suaves", "Suaves"], ["quietas", "Quietas"]] });
+    AJ.sumarAjuste({ k: "nav.nieve", c: "apariencia", t: "interruptor", e: "Cosas que caen", d: "Nieve, confeti y demás en las fiestas, detrás de los menús.", def: true });
+    AJ.sumarAjuste({ k: "nav.colores", c: "apariencia", t: "interruptor", e: "Colores de la fiesta", d: "Los de cada fiesta, si no elegiste tus propios colores.", def: true });
+    AJ.sumarAjuste({ k: "nav.luces", c: "apariencia", t: "opciones", e: "Lucecitas", d: "Cómo se encienden los adornos de las fiestas.", def: "suaves", ops: [["suaves", "Suaves"], ["quietas", "Quietas"]] });
     addEventListener("load", () => aplicar(AJ.v || null));
   }
 })(window);

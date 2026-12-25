@@ -66,17 +66,16 @@
       <div class="tarjeta destacado">
         <small>En este teléfono</small>
         <h2>Juega y traduce sin el PC</h2>
-        <p class="ayuda">RPG Maker 2000/2003, XP, VX, VX Ace, MV y MZ, TyranoBuilder, Ren'Py y juegos HTML. Agrega el juego que descargaste (.zip, .7z o el .exe), o tráelo de tu PC desde «Juegos».</p>
-        <button class="b primario" id="btnImportar">＋ Agregar juego (.zip, .7z o .exe)</button>
+        <p class="ayuda">RPG Maker 2000/2003, XP, VX, VX Ace, MV y MZ, TyranoBuilder, Ren'Py y juegos HTML. Agrega el juego que descargaste (.zip, .rar, .7z o el .exe), o tráelo de tu PC desde «Juegos».</p>
+        <button class="b primario" id="btnImportar">＋ Agregar juego (.zip, .rar, .7z o .exe)</button>
         <div class="barraProg" id="impProg" hidden><i></i></div>
         <p class="msg" id="impMsg" role="status"></p>
+        <p class="ayuda" id="impArchivo"></p>
       </div>
       <div id="locales" class="lista"></div>
-      <div class="tarjeta" id="tarjetaPC">
-        <small>Tu PC</small>
-        <p class="ayuda">Pasa tus partidas del PC al celular y del celular al PC, y sigue donde ibas. También usas sus trucos y traducciones desde aquí.</p>
-        <button class="b" id="btnIrConectar">Conectar con mi PC</button>
-      </div>
+      <div class="tarjeta" id="tarjetaCelular" hidden></div>
+      <div class="tarjeta" id="tarjetaLogros"></div>
+      <div class="tarjeta" id="tarjetaPC" hidden></div>
       <button class="b ancho" id="btnNecesito" style="opacity:.75">📋 Qué necesito descargar</button>
       <button class="b ancho" data-rex-tutorial="cel" style="opacity:.75">🧭 Tutorial: conectar con PC o Mac</button>
       <button class="b ancho" id="btnBuscarAct" style="opacity:.75">🔄 Buscar versión nueva de REX</button>
@@ -255,10 +254,15 @@
 <div id="aviso" role="status" aria-live="polite"></div>
 <script src="app.js" defer></script>
 <script src="verpc.js" defer></script>
+<script src="rex-ficha.js" defer></script>
 <script src="telefono.js" defer></script>
 <script src="apps.js" defer></script>
+<script src="rex-play.js" defer></script>
 <script src="enlace.js" defer></script>
+<script src="rex-celular.js" defer></script>
+<script src="rex-logros.js" defer></script>
 <script src="rex-movil-diseno.js" defer></script>
+<script src="rex-fiestas.js" defer></script>
 <script src="rex-navidad.js" defer></script>
 <script src="rex-movil-ajustes.js" defer></script>
 <script src="rex-tutorial.js" defer></script>

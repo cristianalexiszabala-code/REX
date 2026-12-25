@@ -6,8 +6,10 @@
 
 mod abrir;
 mod apk;
+mod arte;
 mod capa;
 mod carpeta;
+pub mod celular;
 mod descargado;
 pub mod easyrpg;
 pub mod enlace;
@@ -15,16 +17,25 @@ pub mod enlace;
 pub mod intercambio;
 pub mod juegos;
 mod actualizar;
+mod sinopsis;
 mod red;
 pub mod partidas_web;
+pub mod play;
+pub mod play_disco;
+mod play_guardadas;
+mod play_abrir;
 pub mod alicesoft;
 pub mod kirikiri;
+mod logros;
 #[path = "../../../../src-tauri/src/plugins_js.rs"]
 mod plugins_js;
+mod ps1;
+mod vivo;
+mod rar;
 pub mod renpy;
 pub mod rgss;
 mod traduccion;
-mod unity;
+pub mod unity;
 pub mod trucos;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -53,6 +64,7 @@ pub fn run() {
             abrir::app_instalada,
             abrir::moonlight_directo,
             actualizar::actualizacion_releases,
+            actualizar::es_demo,
             abrir::abrir_app,
             apk::apk_lista,
             apk::apk_abrir,
@@ -64,6 +76,8 @@ pub fn run() {
             capa::capa_abrir,
             capa::capa_cerrar,
             capa::pantalla_girar,
+            capa::barras_medir,
+            capa::pantalla_completa,
             easyrpg::modulo_estado,
             easyrpg::modulo_bajar,
             rgss::juego_preparar_xp,
@@ -73,14 +87,66 @@ pub fn run() {
             juegos::juegos_lista,
             juegos::juego_importar,
             juegos::juego_borrar,
+            juegos::juego_partidas,
+            juegos::juego_devolver,
             juegos::juego_renombrar,
             juegos::juego_portada,
             juegos::juego_icono,
+            arte::juego_titulo,
+            arte::juego_fondo,
+            sinopsis::sinopsis_leer,
+            sinopsis::sinopsis_buscar,
+            sinopsis::sinopsis_guardar,
+            arte::play_arte,
+            arte::play_arte_lista,
+            arte::play_arte_guardar,
             juegos::imagen_leer,
             juegos::juego_abrir,
             juegos::juego_cerrar,
             juegos::juego_guardar,
-            unity::unity_telefono,
+            unity::unity_veredicto,
+            unity::unity_permiso,
+            unity::unity_abrir,
+            ps1::ps1_estado,
+            ps1::ps1_opciones,
+            ps1::ps1_ajustes,
+            ps1::ps1_bajar,
+            ps1::ps1_jugar,
+            ps1::ps1_caida,
+            ps1::ps3_puede,
+            vivo::vivo_abrir,
+            vivo::vivo_cerrar,
+            celular::celular_evaluar,
+            logros::logros_leer,
+            logros::logros_listo,
+            play::play_opciones,
+            play::play_elegir_carpeta,
+            play::play_estado,
+            play::play_lista,
+            play::play_guardada,
+            play_abrir::play_borrar_juego,
+            play::play_abrir,
+            play::play_aplicar,
+            play::play_deshacer,
+            play::play_telefono,
+            play::play_liberar,
+            play::play_instalado,
+            play::play_lanzar,
+            play::play_cerrar_rex,
+            play_abrir::play_archivo,
+            play_abrir::abrir_con,
+            play_abrir::play_descomprimir,
+            play_abrir::play_cancelar,
+            play_abrir::play_borrar_zip,
+            play_abrir::play_borrar_archivos,
+            play_guardadas::guardadas_lista,
+            play_guardadas::guardadas_traer,
+            play_guardadas::guardadas_buscar,
+            play_guardadas::guardadas_ficha,
+            play_guardadas::guardadas_cambiar,
+            play_guardadas::guardadas_copias,
+            play_guardadas::guardadas_volver,
+            play_guardadas::guardadas_borrar,
             enlace::juego_traer,
             enlace::juego_llevar,
             enlace::juego_enlazar,
@@ -110,6 +176,12 @@ pub fn run() {
             traduccion::traduccion_aplicar,
             traduccion::traduccion_deshacer,
         ])
-        .run(tauri::generate_context!())
-        .expect("no se pudo iniciar REX");
+        .build(tauri::generate_context!())
+        .expect("no se pudo iniciar REX")
+        .run(|_app, _ev| {
+            #[cfg(target_os = "android")]
+            if let tauri::RunEvent::Opened { urls } = &_ev {
+                play_abrir::recibir(_app, urls);
+            }
+        });
 }

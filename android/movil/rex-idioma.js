@@ -186,7 +186,7 @@
     return new Promise(ok => {
       const c = document.createElement("div");
       c.setAttribute("data-no-traducir", "");
-      c.style.cssText = "position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:rgba(6,4,12,.82);backdrop-filter:blur(14px);font-family:'Segoe UI Variable','Segoe UI',sans-serif;color:#f5f1ff";
+      c.style.cssText = "position:fixed;top:0;right:0;bottom:0;left:0;z-index:90;display:grid;place-items:center;background:rgba(6,4,12,.82);backdrop-filter:blur(14px);font-family:'Segoe UI Variable','Segoe UI',sans-serif;color:#f5f1ff";
       c.innerHTML = `<div style="display:grid;gap:18px;justify-items:center;padding:28px;max-width:560px">
         <img src="logo/icono_128.png" alt="" style="width:76px;border-radius:18px">
         <div style="font-size:24px;font-weight:700;text-align:center">¿En qué idioma quieres usar REX?<div style="font-size:15px;opacity:.65;font-weight:400;margin-top:4px">Which language do you want to use REX in?</div></div>

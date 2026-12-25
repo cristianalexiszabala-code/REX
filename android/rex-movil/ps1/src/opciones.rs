@@ -1,0 +1,172 @@
+//! Ajustes de PS1: una sola tabla con lo que hace cada uno, para que la página los muestre todos.
+//! Las claves y valores son los de PCSX-ReARMed (frontend/libretro_core_options.h). Firmado: CAZU
+use crate::vivo::Consola;
+use serde::Serialize;
+use std::collections::HashMap;
+
+#[derive(Serialize)]
+pub struct Valor { pub v: &'static str, pub t: &'static str }
+#[derive(Serialize)]
+pub struct Opcion {
+    pub id: &'static str,
+    pub nombre: &'static str,
+    pub explica: &'static str,
+    /// mucho | algo | poco | vista (solo cambia cómo se ve)
+    pub ayuda: &'static str,
+    pub valores: &'static [Valor],
+    pub ahorro: &'static str,
+    pub equilibrado: &'static str,
+    pub bonito: &'static str,
+}
+const fn v(v: &'static str, t: &'static str) -> Valor { Valor { v, t } }
+
+pub const OPCIONES: &[Opcion] = &[
+    Opcion { id: "frameskip_type", nombre: "Saltar cuadros", explica: "Si el celular no alcanza, dibuja menos imágenes para que el juego y el sonido no se pongan lentos.", ayuda: "mucho",
+        valores: &[v("disabled", "Nunca"), v("auto", "Solo si hace falta"), v("auto_threshold", "Antes de que se note"), v("fixed_interval", "Siempre")], ahorro: "auto_threshold", equilibrado: "auto", bonito: "disabled" },
+    Opcion { id: "frameskip_threshold", nombre: "Qué tan pronto salta cuadros", explica: "Solo cuenta con «Antes de que se note». Más alto = salta antes y el sonido se corta menos.", ayuda: "algo",
+        valores: &[v("33", "Normal"), v("45", "Pronto"), v("60", "Muy pronto")], ahorro: "60", equilibrado: "33", bonito: "33" },
+    Opcion { id: "frameskip_interval", nombre: "Cuántos cuadros seguidos puede saltar", explica: "El límite al saltar cuadros. 1 = dibuja al menos la mitad de las imágenes; 3 = al menos una de cada cuatro.", ayuda: "mucho",
+        valores: &[v("1", "1"), v("2", "2"), v("3", "3")], ahorro: "2", equilibrado: "1", bonito: "1" },
+    Opcion { id: "neon_enhancement_enable", nombre: "Resolución doble", explica: "Los jugadores y los estadios se ven más nítidos. Pide más al celular.", ayuda: "mucho",
+        valores: &[v("disabled", "Original"), v("enabled", "Doble")], ahorro: "disabled", equilibrado: "disabled", bonito: "enabled" },
+    Opcion { id: "neon_enhancement_no_main", nombre: "Atajo de la resolución doble", explica: "Hace más liviana la resolución doble, pero en algunos juegos salen fallos en la imagen.", ayuda: "algo",
+        valores: &[v("disabled", "Apagado"), v("enabled", "Encendido")], ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "gpu_thread_rendering", nombre: "Dibujar en otro núcleo", explica: "Reparte el trabajo entre dos núcleos del procesador. Si ves fallos en la imagen, apágalo.", ayuda: "mucho",
+        valores: &[v("auto", "Automático"), v("enabled", "Encendido"), v("disabled", "Apagado")], ahorro: "enabled", equilibrado: "auto", bonito: "auto" },
+    Opcion { id: "spu_thread", nombre: "Sonido en otro núcleo", explica: "Libera el núcleo principal. En algunos juegos el sonido puede fallar.", ayuda: "algo",
+        valores: &[v("disabled", "Apagado"), v("enabled", "Encendido")], ahorro: "enabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "spu_interpolation", nombre: "Calidad del sonido", explica: "Cómo se suaviza el sonido.", ayuda: "poco",
+        valores: &[v("off", "Básica"), v("simple", "Normal"), v("gaussian", "Como la consola"), v("cubic", "Mejor")], ahorro: "off", equilibrado: "simple", bonito: "gaussian" },
+    Opcion { id: "spu_reverb", nombre: "Eco del sonido", explica: "El eco de los estadios y las cuevas.", ayuda: "poco",
+        valores: &[v("disabled", "Apagado"), v("enabled", "Encendido")], ahorro: "disabled", equilibrado: "enabled", bonito: "enabled" },
+    Opcion { id: "dithering", nombre: "Tramado de colores", explica: "Los puntitos que usaba la consola para suavizar los colores.", ayuda: "poco",
+        valores: &[v("disabled", "Apagado"), v("enabled", "Como la consola")], ahorro: "disabled", equilibrado: "enabled", bonito: "enabled" },
+    Opcion { id: "cd_readahead", nombre: "Leer el disco por adelantado", explica: "Evita tirones cuando el juego carga desde una tarjeta de memoria lenta. Más alto usa un poco más de memoria.", ayuda: "algo",
+        valores: &[v("0", "Nada"), v("12", "Normal"), v("64", "Mucho")], ahorro: "64", equilibrado: "12", bonito: "12" },
+    Opcion { id: "cd_turbo", nombre: "Cargas rápidas", explica: "Acorta las pantallas de carga. Cuidado: hay juegos que se cierran con esto; guarda antes.", ayuda: "poco",
+        valores: &[v("disabled", "Apagado"), v("enabled", "Encendido")], ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "psxclock", nombre: "Velocidad de la consola", explica: "Más baja pide menos al celular, pero el juego puede ir más lento o fallar. Déjala en automático si no hace falta.", ayuda: "mucho",
+        valores: &[v("auto", "Automática"), v("50", "Un poco menos"), v("40", "Baja"), v("30", "Muy baja")], ahorro: "auto", equilibrado: "auto", bonito: "auto" },
+    Opcion { id: "region", nombre: "Región", explica: "Europa va a 50 cuadros por segundo y América y Japón a 60. Automática casi siempre acierta.", ayuda: "poco",
+        valores: &[v("auto", "Automática"), v("NTSC", "América y Japón"), v("PAL", "Europa")], ahorro: "auto", equilibrado: "auto", bonito: "auto" },
+];
+
+const NO_SI: &[Valor] = &[v("disabled", "No"), v("enabled", "Sí")];
+/// PSP: las claves y valores de PPSSPP (libretro/libretro_core_options.h).
+pub const PSP: &[Opcion] = &[
+    Opcion { id: "internal_resolution", nombre: "Resolución", explica: "Con cuánto detalle se dibuja el juego. Menos detalle = va más rápido.", ayuda: "mucho",
+        valores: &[v("480x272", "Original"), v("960x544", "Doble"), v("1440x816", "Triple"), v("1920x1088", "×4")], ahorro: "480x272", equilibrado: "960x544", bonito: "1440x816" },
+    Opcion { id: "rex_nitidez", nombre: "Nitidez", explica: "Marca los bordes de jugadores, letras y césped para que la imagen no se vea borrosa. Casi no gasta.", ayuda: "poco",
+        valores: &[v("0", "Apagada"), v("50", "Normal"), v("100", "Fuerte")], ahorro: "0", equilibrado: "50", bonito: "50" },
+    Opcion { id: "rex_medias", nombre: "Más de 60 FPS: imágenes intermedias (experimental)", explica: "REX pinta una imagen nueva entre cada dos del juego: de 30 a 60, o de 60 a 120 si tu pantalla es de 120 Hz. El juego no se acelera. Pide más gráfica y en movimientos bruscos puede verse una mancha.", ayuda: "vista",
+        valores: &[v("disabled", "Apagadas"), v("enabled", "Encendidas")], ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "rex_vivos", nombre: "Colores más vivos", explica: "Le da más fuerza a los colores apagados. Casi no gasta.", ayuda: "poco",
+        valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "auto_frameskip", nombre: "Saltar cuadros solo si hace falta", explica: "Si el celular no alcanza, dibuja menos imágenes para que el juego no se ponga lento.", ayuda: "mucho",
+        valores: NO_SI, ahorro: "enabled", equilibrado: "enabled", bonito: "disabled" },
+    Opcion { id: "frameskip", nombre: "Cuántos cuadros puede saltar", explica: "Más alto = más liviano, pero se ve menos suave.", ayuda: "mucho",
+        valores: &[v("disabled", "Ninguno"), v("1", "1"), v("2", "2"), v("3", "3")], ahorro: "2", equilibrado: "1", bonito: "disabled" },
+    Opcion { id: "skip_buffer_effects", nombre: "Quitar efectos pesados", explica: "Acelera mucho, pero en algunos juegos la pantalla sale negra o rara. Si te pasa, ponlo en «No».", ayuda: "mucho",
+        valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "skip_gpu_readbacks", nombre: "No esperar a la gráfica", explica: "Quita esperas entre la gráfica y el procesador. En pocos juegos faltan sombras o brillos.", ayuda: "algo",
+        valores: NO_SI, ahorro: "enabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "lower_resolution_for_effects", nombre: "Efectos más livianos", explica: "Dibuja los brillos y el humo con menos detalle.", ayuda: "algo",
+        valores: &[v("disabled", "Apagado"), v("Safe", "Un poco"), v("Balanced", "Medio"), v("Aggressive", "Mucho")], ahorro: "Balanced", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "depth_raster", nombre: "Destellos tapados por objetos", explica: "Calcula si algo tapa el sol y las luces. Sin esto va más rápido, pero algún destello se ve a través de las paredes.", ayuda: "algo",
+        valores: &[v("off", "No"), v("low", "Rápido"), v("auto", "Completo")], ahorro: "off", equilibrado: "low", bonito: "auto" },
+    Opcion { id: "cache_iso", nombre: "Cargar el juego entero en la memoria", explica: "Quita tirones de lectura, pero tarda más en abrir y usa mucha memoria. Se nota al abrir el juego otra vez.", ayuda: "poco",
+        valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "frame_duplication", nombre: "Repetir cuadros", explica: "Ayuda a que los juegos de 30 cuadros se vean parejos, pero cansa más al celular.", ayuda: "poco",
+        valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "locked_cpu_speed", nombre: "Velocidad de la PSP", explica: "Más alta quita la lentitud que ya tenía el juego en la consola, si tu celular puede. En «Automática», REX la sube solo si ve que al juego le hace falta.", ayuda: "algo",
+        valores: &[v("disabled", "Automática"), v("222MHz", "222 MHz"), v("333MHz", "333 MHz"), v("444MHz", "444 MHz"), v("555MHz", "555 MHz"), v("666MHz", "666 MHz"), v("777MHz", "777 MHz"), v("999MHz", "999 MHz")], ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "texture_anisotropic_filtering", nombre: "Texturas nítidas a lo lejos", explica: "El césped y las calles se ven mejor a la distancia.", ayuda: "poco",
+        valores: &[v("disabled", "Apagado"), v("4x", "×4"), v("16x", "×16")], ahorro: "disabled", equilibrado: "4x", bonito: "16x" },
+    Opcion { id: "texture_scaling_level", nombre: "Agrandar texturas", explica: "Redibuja las texturas más grandes. Gasta bastante.", ayuda: "mucho",
+        valores: &[v("disabled", "Apagado"), v("2x", "×2"), v("3x", "×3")], ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "inflight_frames", nombre: "Preparar cuadros por adelantado", explica: "Más cuadros listos = más velocidad, pero los botones responden un poquito más tarde.", ayuda: "algo",
+        valores: &[v("No buffer", "Ninguno"), v("Up to 1", "1"), v("Up to 2", "2")], ahorro: "Up to 2", equilibrado: "Up to 1", bonito: "Up to 1" },
+    Opcion { id: "language", nombre: "Idioma de la PSP", explica: "Muchos juegos se ponen solos en este idioma, si lo traen.", ayuda: "vista",
+        valores: &[v("Spanish", "Español"), v("English", "Inglés"), v("Portuguese", "Portugués"), v("Japanese", "Japonés")], ahorro: "Spanish", equilibrado: "Spanish", bonito: "Spanish" },
+];
+/// PS2: las claves de Play! (libretro). Este motor se ajusta solo en casi todo.
+pub const PS2: &[Opcion] = &[
+    Opcion { id: "res_multi", nombre: "Resolución", explica: "Con cuánto detalle se dibuja el juego. Menos detalle = va más rápido.", ayuda: "mucho",
+        valores: &[v("1x", "Original"), v("2x", "Doble"), v("4x", "×4")], ahorro: "1x", equilibrado: "1x", bonito: "2x" },
+    Opcion { id: "rex_nitidez", nombre: "Nitidez", explica: "Marca los bordes de jugadores, letras y césped para que la imagen no se vea borrosa. Casi no gasta.", ayuda: "poco",
+        valores: &[v("0", "Apagada"), v("50", "Normal"), v("100", "Fuerte")], ahorro: "0", equilibrado: "50", bonito: "50" },
+    Opcion { id: "rex_medias", nombre: "Más de 60 FPS: imágenes intermedias (experimental)", explica: "REX pinta una imagen nueva entre cada dos del juego: de 30 a 60, o de 60 a 120 si tu pantalla es de 120 Hz. El juego no se acelera. Pide más gráfica y en movimientos bruscos puede verse una mancha.", ayuda: "vista",
+        valores: &[v("disabled", "Apagadas"), v("enabled", "Encendidas")], ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "rex_vivos", nombre: "Colores más vivos", explica: "Le da más fuerza a los colores apagados. Casi no gasta.", ayuda: "poco",
+        valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "ee_velocidad", nombre: "Velocidad del procesador de la PS2", explica: "Más baja = menos trabajo para tu celular. Unos juegos van más fluidos y otros se ponen lentos o fallan: si te pasa, vuelve a «Normal». Se nota al abrir el juego otra vez.", ayuda: "mucho",
+        valores: &[v("1/1", "Normal"), v("3/4", "Un poco menos"), v("1/2", "La mitad")], ahorro: "1/1", equilibrado: "1/1", bonito: "1/1" },
+    Opcion { id: "bilinear_filtering", nombre: "Suavizar texturas", explica: "Las texturas se ven menos cuadradas. Casi no gasta.", ayuda: "poco",
+        valores: &[v("false", "Como el juego"), v("true", "Siempre suaves")], ahorro: "false", equilibrado: "false", bonito: "true" },
+    Opcion { id: "widescreen", nombre: "Pantalla ancha", explica: "Estira la imagen a 16:9. Úsalo con juegos que tengan modo ancho en sus opciones. Se nota al abrir el juego otra vez.", ayuda: "vista",
+        valores: &[v("false", "No"), v("true", "Sí")], ahorro: "false", equilibrado: "false", bonito: "false" },
+    Opcion { id: "language", nombre: "Idioma de la PS2", explica: "Muchos juegos se ponen solos en este idioma, si lo traen. Se nota al abrir el juego otra vez.", ayuda: "vista",
+        valores: &[v("3", "Español"), v("1", "Inglés"), v("7", "Portugués"), v("0", "Japonés")], ahorro: "3", equilibrado: "3", bonito: "3" },
+];
+pub fn de(c: Consola) -> &'static [Opcion] { match c { Consola::Psp => PSP, Consola::Ps2 => PS2, _ => OPCIONES } }
+
+/// Lo que se le contesta al núcleo. Un ajuste que no esté en la tabla se ignora.
+/// PSP: si nadie le contesta «cpu_core», PPSSPP se queda en su intérprete, unas 20 veces más lento que su traductor.
+const FIJAS: &[(&str, &str)] = &[("ppsspp_cheats", "enabled"), ("ppsspp_cpu_core", "JIT"), ("ppsspp_fast_memory", "enabled"),
+    ("ppsspp_ignore_bad_memory_access", "enabled"), ("ppsspp_io_timing_method", "Fast")];
+/// Modo seguro (`rex_seguro`): lo pide la página cuando el juego se cerró solo. Todo en lo más liviano y, en PSP, sin los
+/// atajos que en algún celular pueden tumbarlo. Lo que la persona eligió no se pierde: solo no cuenta esta vez.
+const SEGURAS: &[(&str, &str)] = &[("ppsspp_cpu_core", "IR JIT"), ("ppsspp_fast_memory", "disabled"), ("ppsspp_io_timing_method", "Simulate UMD delays")];
+pub fn seguro(ajustes: &HashMap<String, String>) -> bool { ajustes.get("rex_seguro").is_some_and(|x| x == "1") }
+pub fn para_nucleo(c: Consola, calidad: &str, ajustes: &HashMap<String, String>) -> HashMap<String, String> {
+    if seguro(ajustes) {
+        let suyo = ajustes.iter().filter(|(k, _)| ["language", "widescreen"].contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
+        let mut o = para_nucleo(c, "ahorro", &suyo);
+        for (k, v) in SEGURAS { if let Some(x) = o.get_mut(*k) { *x = v.to_string() } }
+        return o;
+    }
+    let pre = match c { Consola::Psp => "ppsspp", Consola::Ps2 => "play", _ => "pcsx_rearmed" };
+    de(c).iter().map(|o| {
+        let base = match calidad { "ahorro" => o.ahorro, "bonito" => o.bonito, _ => o.equilibrado };
+        let valor = ajustes.get(o.id).and_then(|x| o.valores.iter().find(|y| y.v == x)).map_or(base, |y| y.v);
+        (format!("{pre}_{}", o.id), valor.to_string())
+    }).chain(FIJAS.iter().filter(|_| c == Consola::Psp).map(|(k, v)| (k.to_string(), v.to_string()))).collect()
+}
+/// PPSSPP decide si va tarde con su propio reloj. REX lleva otro (el del sonido), y por esa diferencia mínima se
+/// creía atrasado siempre: saltaba cuadros con el juego al 100 % y dejaba 12 FPS donde había 20. Solo se le deja
+/// saltar cuando REX mide que el celular no alcanza.
+pub fn al_momento(mut ops: HashMap<String, String>, saltar: bool) -> HashMap<String, String> {
+    if !saltar && ops.get("ppsspp_auto_frameskip").is_some_and(|x| x == "enabled") {
+        for k in ["ppsspp_auto_frameskip", "ppsspp_frameskip"] { ops.insert(k.into(), "disabled".into()); }
+    }
+    ops
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    #[test]
+    fn modo_seguro_no_usa_lo_elegido_salvo_el_idioma() {
+        let m = |x: &[(&str, &str)]| x.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<HashMap<_, _>>();
+        let o = para_nucleo(Consola::Ps2, "bonito", &m(&[("rex_seguro", "1"), ("rex_medias", "enabled"), ("language", "1")]));
+        assert_eq!((o["play_rex_medias"].as_str(), o["play_rex_nitidez"].as_str(), o["play_language"].as_str()), ("disabled", "0", "1"));
+        assert_eq!(para_nucleo(Consola::Psp, "bonito", &m(&[("rex_seguro", "1")]))["ppsspp_cpu_core"], "IR JIT");
+        assert_eq!(para_nucleo(Consola::Psp, "bonito", &m(&[]))["ppsspp_cpu_core"], "JIT");
+    }
+    #[test]
+    fn tabla_coherente_y_el_jugador_manda() {
+        for o in OPCIONES.iter().chain(PSP).chain(PS2) {
+            for x in [o.ahorro, o.equilibrado, o.bonito] { assert!(o.valores.iter().any(|y| y.v == x), "{} {x}", o.id) }
+            assert!(["mucho", "algo", "poco", "vista"].contains(&o.ayuda));
+        }
+        let a = HashMap::from([("frameskip_type".to_string(), "disabled".to_string()), ("psxclock".into(), "rm -rf".into())]);
+        let r = para_nucleo(Consola::Ps1, "ahorro", &a);
+        let p = para_nucleo(Consola::Psp, "ahorro", &a);
+        assert_eq!(p["ppsspp_cpu_core"], "JIT");
+        assert_eq!((al_momento(p.clone(), false)["ppsspp_frameskip"].as_str(), al_momento(p, true)["ppsspp_frameskip"].as_str()), ("disabled", "2"));
+        // Quien pidió saltar siempre, salta siempre.
+        let fijo = HashMap::from([("auto_frameskip".to_string(), "disabled".to_string()), ("frameskip".into(), "1".into())]);
+        assert_eq!(al_momento(para_nucleo(Consola::Psp, "", &fijo), false)["ppsspp_frameskip"], "1");
+        assert_eq!((r["pcsx_rearmed_frameskip_type"].as_str(), r["pcsx_rearmed_psxclock"].as_str()), ("disabled", "auto"));
+    }
+}

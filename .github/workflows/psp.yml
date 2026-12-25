@@ -1,0 +1,32 @@
+# Trucos en vivo contra un PPSSPP de verdad en un Android emulado, con un programa de PSP propio. Firmado: CAZU
+name: Trucos en PSP (prueba)
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/psp.yml", "android/pruebas/psp/**", "android/rex-movil/ps1/src/puertas.rs", "android/rex-movil/ps1/src/vivo.rs", "android/rex-movil/ps1/examples/vivo.rs"]
+  workflow_dispatch: {}
+jobs:
+  psp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --example vivo
+        working-directory: android/rex-movil/ps1
+      - name: Armar el programa de prueba
+        run: |
+          docker run --rm -v "$PWD/android/pruebas/psp:/s" pspdev/pspdev:latest sh -c 'mkdir -p /tmp/b && cd /tmp/b && psp-cmake /s && make && cp EBOOT.PBP /s/'
+      - run: |
+          mkdir -p /tmp/j; curl -fsSL -o /tmp/j/ppsspp.apk https://www.ppsspp.org/files/2_0_2/ppsspp.apk
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: 30, target: google_apis, arch: x86_64, profile: pixel_4, script: android/pruebas/psp/probar.sh }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: psp-capturas, path: /tmp/c }
+      - if: always()
+        run: android/pruebas/hoja.sh /tmp/c
+      - name: Descargas de PPSSPP que usa REX
+        if: always()
+        run: for u in 2_0_2/ppsspp_win.zip 2_0_2/ppsspp.apk; do curl -fsSIL "https://www.ppsspp.org/files/$u" | grep -iE '^(HTTP|content-(type|length))'; done

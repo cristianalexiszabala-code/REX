@@ -38,6 +38,8 @@ jobs:
     env:
       ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
       ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      # Los APK de prueba llevan el mismo número que la versión final: esta marca les permite avisar cuando sale.
+      REX_DEMO: ${{ !startsWith(github.ref, 'refs/tags/') && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -91,7 +93,9 @@ jobs:
           pwsh -NoProfile -File preparar_android.ps1
 
       - name: Armar el APK (ARM 64 y 32 bits, optimizado)
-        run: npx tauri android build --apk --target aarch64 armv7 --ci
+        # Maven responde 429 (demasiadas peticiones) de vez en cuando: se espera y se repite.
+        shell: bash
+        run: for i in 1 2 3 4; do npx tauri android build --apk --target aarch64 armv7 --ci && break; [ $i = 4 ] && exit 1; sleep $((i*60)); done
 
       - name: Firmar
         run: |

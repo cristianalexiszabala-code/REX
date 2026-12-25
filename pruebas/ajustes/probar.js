@@ -7,7 +7,7 @@ const NUEVOS = ['ui.texto', 'ui.contraste', 'ui.densidad', 'ui.esquinas', 'ui.tr
   'not.duracion', 'not.posicion', 'not.sonido', 'tr.idioma', 'ch.confirmar', 'ui.acento', 'rend.calidad', 'rend.fps', 'son.activos', 'masc.activa', 'masc.personaje', 'masc.estilo', 'idioma.app',
   'dt.exportar', 'dt.importar', 'dt.restablecer', 'jg.verTiempo', 'jg.minimizar', 'ini.reloj', 'tr.proveedor', 'tr.lote', 'fondo.activo', 'fondo.anim', 'fondo.solo', 'rend.adaptable',
   'voz.descarga', 'ui.diseno', 'col.estilo', 'col.paleta', 'col.acento2', 'col.panel', 'col.texto', 'col.vista', 'perfil.cuenta',
-  'nav.modo', 'nav.nieve', 'nav.colores', 'nav.luces'];
+  'nav.modo', 'nav.nieve', 'nav.colores', 'nav.luces', 'fie.modo', 'fie.pais'];
 const capturas = process.argv[2];
 
 async function nuevaPagina(nav, errores, pref) {
