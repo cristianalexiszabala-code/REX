@@ -152,6 +152,8 @@ fn anotar(j: &Pedido, voz: Option<ChildStdin>, pid: u32) {
 fn contar(app: &AppHandle, v: &Value) {
     // Los FPS de cada segundo solo le sirven al panel, y si se está viendo.
     if v["evento"] == "marcha" && !app.get_webview_window("emu").is_some_and(|w| w.is_visible().unwrap_or(false)) { return }
+    // Con un juego tapando REX, su página puede estar suspendida: lo importante la despierta.
+    if v["evento"] != "marcha" { crate::webview_ram::despertar(app); }
     let _ = app.emit("emu", v);
 }
 /// El juego se cerró: se le dice a la página cuánto se jugó, y si algo salió mal.
