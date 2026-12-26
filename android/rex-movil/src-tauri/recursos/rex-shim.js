@@ -177,6 +177,73 @@
     window.REX_SACAR_PARTIDAS = sacar;
   }
 
+  /* ---- contador de FPS y temperatura, como el de las consolas (pedido de Qol) ----
+     Cuenta los cuadros en que el juego de verdad dibujó algo, no los de la pantalla. La temperatura la
+     da REX (la de la batería). Apagado no cuesta nada. Se arrastra con el dedo y se queda ahí. */
+  const pedirCuadro = window.requestAnimationFrame.bind(window);
+  let contador = null;
+  const contar = si => {
+    if (!si) { if (contador) { contador.vivo = false; contador.caja.remove(); contador = null; } return; }
+    if (contador || !document.body) return;
+    const caja = document.createElement("div"), yo = contador = { caja, vivo: true };
+    caja.id = "rex-contador";
+    caja.style.cssText = "position:fixed;z-index:2147483000;padding:2px 7px;border-radius:8px;background:rgba(18,10,28,.6);color:#efe6ff;font:600 11px/1.4 system-ui,sans-serif;white-space:nowrap;touch-action:none;user-select:none;-webkit-user-select:none;will-change:transform";
+    let sitio = [.58, .01]; // de fábrica, arriba y fuera del ⋯ (izquierda), del ✕ (derecha) y de los botones
+    try { sitio = JSON.parse(localStorage.getItem("rex.contador")) || sitio; } catch {}
+    const poner = () => { caja.style.left = Math.max(2, Math.min(innerWidth - caja.offsetWidth - 2, sitio[0] * innerWidth)) + "px"; caja.style.top = Math.max(2, Math.min(innerHeight - caja.offsetHeight - 2, sitio[1] * innerHeight)) + "px"; };
+    let dedo = null;
+    const mover = e => {
+      e.stopPropagation(); if (e.cancelable) e.preventDefault(); // el juego no debe leerlo como un toque suyo
+      if (e.type === "pointerdown") { const r = caja.getBoundingClientRect(); dedo = [e.clientX - r.left, e.clientY - r.top]; try { caja.setPointerCapture(e.pointerId); } catch {} }
+      else if (e.type === "pointermove" && dedo) { sitio = [(e.clientX - dedo[0]) / innerWidth, (e.clientY - dedo[1]) / innerHeight]; poner(); }
+      else if (/up|cancel/.test(e.type) && dedo) { dedo = null; try { localStorage.setItem("rex.contador", JSON.stringify(sitio)); } catch {} }
+    };
+    ["pointerdown", "pointermove", "pointerup", "pointercancel", "touchstart", "touchmove", "touchend", "mousedown", "mousemove", "mouseup", "click"].forEach(t => caja.addEventListener(t, mover, { passive: false }));
+    document.body.appendChild(caja);
+    // Marcas en el dibujo: una sola vez por página y solo si se enciende.
+    if (!window.__rexDibujo) {
+      window.__rexDibujo = { hubo: false };
+      const D = window.__rexDibujo;
+      [[window.WebGLRenderingContext, ["drawArrays", "drawElements", "clear"]], [window.WebGL2RenderingContext, ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced", "blitFramebuffer", "clear"]], [window.CanvasRenderingContext2D, ["drawImage", "putImageData"]]].forEach(([C, l]) => C && l.forEach(n => {
+        const o = C.prototype[n]; if (o) C.prototype[n] = function () { D.hubo = true; return o.apply(this, arguments); };
+      }));
+    }
+    let n = 0, desde = performance.now(), grados = "", vez = 0;
+    const D = window.__rexDibujo;
+    const paso = t => {
+      if (!yo.vivo) return;
+      if (D.hubo) { D.hubo = false; n++; }
+      if (t - desde >= 1000) {
+        caja.textContent = (ajeno === null ? Math.round(n * 1000 / (t - desde)) : ajeno) + " FPS" + grados; poner(); n = 0; desde = t;
+        if (vez++ % 5 === 0 && J.id) fetch("/" + J.id + "/__rex/celular.json").then(r => r.json()).then(c => { grados = c && c.t ? " · " + Math.round(c.t) + "°" : ""; }).catch(() => {});
+      }
+      pedirCuadro(paso);
+    };
+    pedirCuadro(paso);
+  };
+  // RPG Maker XP/VX/VX Ace dibuja en otro hilo, que desde aquí no se ve: ese hilo cuenta y avisa cada segundo.
+  let ajeno = null;
+  const contarEnHilos = () => {
+    const W = window.Worker, canal = "rex-fps-" + Math.random();
+    new BroadcastChannel(canal).onmessage = e => { ajeno = e.data; };
+    // Un cuadro = el juego pintó en su lienzo escondido y el motor lo pasó a la pantalla (framebuffer null).
+    // No usa requestAnimationFrame: por eso se cuenta así.
+    const extra = `;(() => { const c = new BroadcastChannel(${JSON.stringify(canal)}); let nuevo = false, n = 0, t0 = performance.now();
+      for (const C of [self.WebGLRenderingContext, self.WebGL2RenderingContext]) if (C) { const o = C.prototype.bindFramebuffer; C.prototype.bindFramebuffer = function (que, b) {
+        if (b) nuevo = true; else if (nuevo) { nuevo = false; n++; }
+        const t = performance.now(); if (t - t0 >= 1000) { c.postMessage(Math.round(n * 1000 / (t - t0))); t0 = t; n = 0; }
+        return o.apply(this, arguments); }; }
+    })();`;
+    window.Worker = function (u, o) {
+      if (!o || o.type !== "module" || o.name !== "em-pthread") return new W(u, o);
+      return new W(URL.createObjectURL(new Blob(["import " + JSON.stringify(String(u)) + extra], { type: "text/javascript" })), o);
+    };
+    window.Worker.prototype = W.prototype;
+  };
+  const conContador = !!new URLSearchParams(location.search).get("fps");
+  if (conContador && /^rpgmaker-(xp|vx)/.test(J.motor || "") && window.BroadcastChannel) contarEnHilos();
+  if (conContador) document.body ? contar(true) : addEventListener("DOMContentLoaded", () => contar(true));
+
   /* ---- velocidad: Ahorro (30 FPS), Equilibrado (60, por defecto) o Máximo (sin límite) ----
      Los teléfonos de 90/120 Hz dibujan el juego hasta 2 veces más de lo que hace falta.
      RPG Maker MV/MZ y EasyRPG miden el tiempo, así que el juego va a la misma velocidad:
@@ -265,6 +332,7 @@
     }
     if (d.op === "sacar") Promise.resolve(window.REX_RENPY?.autoguardar()).then(() => window.REX_SACAR_PARTIDAS?.()).then(() => avisar({ op: "sacadas" }));
     if (d.op === "vista") vista(d);
+    if (d.op === "fps") contar(!!d.si);
     if (d.op === "seguir") {
       despertar();
       try { window.Howler?.mute?.(false); } catch {}
