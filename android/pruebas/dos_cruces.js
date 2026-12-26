@@ -90,6 +90,12 @@ addEventListener('keydown',e=>{A.add(e.key);T.push('+'+e.key)},true);addEventLis
   await j.p.locator('[data-dir="wasd"]').tap(); await espera(100);
   await j.foto('4_editar');
   const extra = (await j.cfg()).perfiles['RPG clásico'].at(-1);
+  const encima = id => j.p.evaluate(id => { const r = document.querySelector(`.rxmd-c[data-id="${id}"]`).getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest(".rxmd-c")?.dataset.id === id; }, id);
+  ok(await encima(extra.id), 'el panel no tapa la cruz que se edita');
+  await j.p.locator('[data-e="lado"]').tap(); await j.toque('touchStart', [360, 150]); await j.toque('touchEnd'); await espera(100);   // y se cierra el panel tocando fuera
+  ok(await j.p.evaluate(() => { const b = document.querySelector('.rxmd-barra').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.height < 60; }), 'la barra cabe en una fila');
+  ok(await encima('l') && await encima('menu'), 'con ⇕ se alcanza lo que tapaba la barra');
+  await j.foto('5_barra_abajo');
   await j.p.locator('[data-e="listo"]').tap(); await espera(100);
   const x = await j.caja(extra.id);
   await j.toque('touchStart', [x.cx, x.cy - x.h * .35]); await espera(100);

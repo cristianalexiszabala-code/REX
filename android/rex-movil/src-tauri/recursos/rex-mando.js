@@ -129,7 +129,8 @@ try { const g = JSON.parse(localStorage.getItem(LS) || "null"); if (g) ponerAlDi
 try { const m = JSON.parse(new URLSearchParams(location.search).get("mando") || "null"); if (m && m.sello !== cfg.sello) { Object.assign(cfg, { escala: Math.max(.6, Math.min(1.6, +m.escala || 1)), vibrar: m.vibrar !== false, sello: m.sello }); localStorage.setItem(LS, JSON.stringify(cfg)); } } catch (e) {}
 // El fondo elegido en la app sirve de estilo por defecto.
 if (!cfg.estilo) { try { cfg.estilo = (JSON.parse(localStorage.getItem("rex.movil.diseno") || "{}").fondo) || J.fondo || "neon"; } catch (e) { cfg.estilo = "neon"; } }
-const guardar = () => { try { localStorage.setItem(LS, JSON.stringify(cfg)); } catch (e) {} try { parent !== root && parent.postMessage({ rex: true, id: J.id, op: "mando", cfg }, "*"); } catch (e) {} };
+// Copia limpia: con los elementos de la página dentro (_el) el mensaje falla y la app no se entera.
+const guardar = () => { try { localStorage.setItem(LS, JSON.stringify(cfg)); } catch (e) {} try { parent !== root && parent.postMessage({ rex: true, id: J.id, op: "mando", cfg: copiar(cfg) }, "*"); } catch (e) {} };
 const clave = J.id || location.pathname.split("/")[1] || "juego";
 let nombrePerfil = cfg.porJuego[clave] || MOTOR_PERFIL(J.motor);
 if (!cfg.perfiles[nombrePerfil]) nombrePerfil = Object.keys(cfg.perfiles)[0];
@@ -189,6 +190,15 @@ const CSS = `
 .rxmd.editando .rxmd-c.sel{outline:2px solid var(--c2);outline-offset:5px}
 .rxmd-barra{left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 16px);padding:8px}
 .rxmd-prop{left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(420px,calc(100% - 16px))}
+/* lo que queda debajo de los paneles también se puede tocar: la barra baja con ⇕ y todo se aparta al arrastrar */
+.rxmd-barra.abajo{top:auto;bottom:calc(8px + env(safe-area-inset-bottom))}
+.rxmd-prop.arriba{bottom:auto;top:calc(var(--alto-barra,60px) + 16px + env(safe-area-inset-top));max-height:calc(100% - var(--alto-barra,60px) - 24px)}
+.rxmd-barra.abajo~.rxmd-prop{bottom:calc(var(--alto-barra,60px) + 16px + env(safe-area-inset-bottom));max-height:calc(100% - var(--alto-barra,60px) - 24px)}
+.rxmd-barra.abajo~.rxmd-prop.arriba{bottom:auto;top:calc(8px + env(safe-area-inset-top))}
+@media (orientation:landscape){.rxmd-prop{transform:none;left:calc(8px + env(safe-area-inset-left));width:min(400px,46%)}.rxmd-prop.der{left:auto;right:calc(8px + env(safe-area-inset-right))}}
+.rxmd-barra{box-sizing:border-box}
+@media (orientation:landscape) and (max-height:500px){.rxmd .rxmd-barra{gap:4px;padding:6px;font-size:12px}.rxmd .rxmd-barra button,.rxmd .rxmd-barra select{padding:6px 8px;min-height:36px}}
+.rxmd.moviendo .rxmd-panel{opacity:.12;pointer-events:none}
 /* teclado */
 .rxmd-tec{position:absolute;left:0;right:0;bottom:0;pointer-events:auto;background:rgba(10,7,18,.93);border-top:1px solid rgba(255,255,255,.14);padding:8px 6px calc(8px + env(safe-area-inset-bottom));display:grid;gap:6px;transform:translateY(105%);transition:transform .25s cubic-bezier(.2,.8,.2,1)}
 .rxmd-tec.ver{transform:none}
@@ -478,11 +488,12 @@ function editar() {
   barraEd = h("div", "rxmd-panel rxmd-barra");
   barraEd.innerHTML = `<select data-e="perfil">${Object.keys(cfg.perfiles).map(n => `<option ${n === nombrePerfil ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
     <button data-e="mas">＋ Botón</button><button data-e="cruceta">＋ Cruz</button><button data-e="palanca">＋ Movimiento</button><button data-e="nuevo">Guardar como…</button><button data-e="base">Restaurar</button>
-    <button data-e="cancelar">Cancelar</button><button class="si" data-e="listo">✓ Listo</button>`;
-  raiz.append(barraEd); pill.style.display = "none";
+    <button data-e="lado" aria-label="Pasar esta barra al otro lado">⇕</button><button data-e="cancelar">Cancelar</button><button class="si" data-e="listo">✓ Listo</button>`;
+  raiz.append(barraEd); pill.style.display = "none"; raiz.style.setProperty("--alto-barra", barraEd.offsetHeight + "px");
   barraEd.addEventListener("click", e => {
     const a = e.target.closest("[data-e]")?.dataset.e; if (!a || a === "perfil") return;
     if (a === "listo") return terminar();
+    if (a === "lado") return barraEd.classList.toggle("abajo");
     if (a === "cancelar") { cfg.perfiles[nombrePerfil] = copia; return terminar(); }
     if (a === "mas") { const id = "b" + Date.now().toString(36); perfil().push(B(id, "boton", 50, 50, 60, "z", "Z")); dibujar(); seleccionar(perfil().find(c => c.id === id)); }
     if (CRUZ[a]) { const c = nuevaCruz(a, perfil(), cfg.escala); dibujar(); seleccionar(c); }
@@ -517,12 +528,13 @@ function empezarArrastre(e, c, el) {
     const dx = (ev.clientX - x0) / r.width * 100 * (cfg.zurdo ? -1 : 1), dy = (ev.clientY - y0) / r.height * 100;
     if (Math.abs(dx) + Math.abs(dy) > .5) movio = true;
     if (!movio) return;
+    raiz.classList.add("moviendo");
     const p = vert ? c.v || (c.v = { x: c.x, y: c.y }) : c;
     p.x = Math.max(3, Math.min(97, Math.round((cx + dx) * 2) / 2)); p.y = Math.max(4, Math.min(96, Math.round((cy + dy) * 2) / 2));
     el.style.left = caber(cfg.zurdo ? 100 - p.x : p.x, el.offsetWidth, r.width) + "%"; el.style.top = caber(p.y, el.offsetHeight, r.height) + "%";
   };
-  const soltar = () => { removeEventListener("pointermove", mover); removeEventListener("pointerup", soltar); if (movio) vibrar(6); };
-  addEventListener("pointermove", mover); addEventListener("pointerup", soltar);
+  const soltar = () => { removeEventListener("pointermove", mover); ["pointerup", "pointercancel"].forEach(t => removeEventListener(t, soltar)); raiz.classList.remove("moviendo"); if (movio) { vibrar(6); seleccionar(c); } };
+  addEventListener("pointermove", mover); ["pointerup", "pointercancel"].forEach(t => addEventListener(t, soltar));
 }
 function seleccionar(c) {
   sel = c; capa.querySelectorAll(".rxmd-c").forEach(x => x.classList.toggle("sel", !!c && x.dataset.id === c.id));
@@ -538,6 +550,7 @@ function seleccionar(c) {
       : `<div class="fila">Manda: ${[["", "Flechas"], ["wasd", "WASD"]].map(([k, n]) => `<button data-dir="${k}" aria-pressed="${(c.dir || "") === k}">${n}</button>`).join("")}</div>
       <div class="fila"><button data-cambio>${c.tipo === "cruceta" ? "Cambiar a cruz de movimiento" : "Cambiar a cruz normal"}</button></div>`}
     <div class="fila"><button data-borrar style="color:#ff8a8a">Quitar</button></div>`;
+  propEd.classList.toggle("arriba", lugar(c, vertical()).y > 50); propEd.classList.toggle("der", (lugar(c, vertical()).x < 50) !== cfg.zurdo);   // al lado contrario del que se toca
   raiz.append(propEd);
   propEd.addEventListener("input", e => { const p = e.target.dataset.p; if (!p) return; c[p] = p === "t" ? +e.target.value : e.target.value; redibujarUno(c); });
   propEd.addEventListener("change", e => { if (e.target.dataset.p === "k") { c.k = e.target.value; if (!c.txt || c.txt.length <= 1) { c.txt = (TECLAS[c.k]?.[0] || c.k).slice(0, 6); propEd.querySelector("[data-p=txt]").value = c.txt; redibujarUno(c); } } });
@@ -600,7 +613,7 @@ root.RexMando = {
   editar() { montar(); editar(); }, menu() { montar(); abrirMenu(); }, siguiente() { montar(); siguiente(); }, teclado(v) { montar(); teclado(v); }, perfil(n) { montar(); if (n) usarPerfil(n); return nombrePerfil; },
   perfiles: () => Object.keys(cfg.perfiles), estilo(id) { montar(); if (id) { cfg.estilo = id; aplicarEstilo(); guardar(); } return cfg.estilo; },
   exportar: () => JSON.stringify(cfg, (k, v) => k === "_el" ? undefined : v),
-  importar(j) { try { const o = typeof j === "string" ? JSON.parse(j) : j; ponerAlDia(o); Object.assign(cfg, o); guardar(); if (raiz) { aplicarEstilo(); aplicarCerrado(); dibujar(); } return true; } catch (e) { return false; } },
+  importar(j) { try { const o = typeof j === "string" ? JSON.parse(j) : j; ponerAlDia(o); Object.assign(cfg, o); const n = cfg.porJuego?.[clave] || nombrePerfil; nombrePerfil = cfg.perfiles[n] ? n : Object.keys(cfg.perfiles)[0]; guardar(); if (raiz) { aplicarEstilo(); aplicarCerrado(); dibujar(); } return true; } catch (e) { return false; } },
   ESTILOS, TECLAS, version: "1.3.0"
 };
 /* ---------- mando físico (Bluetooth/USB) ---------- */
