@@ -522,7 +522,7 @@
     }
     if (k === "son.activos" && window.RexSonidos) { RexSonidos.activo = !!val; PREF.sonidos = !!val; guardarPref(); }
     else if (k === "jg.ventana") { if (TAURI && EN_WINDOWS) invoke("ventana_general", { modo: "ventana_" + val }).catch(e => aviso(String(e), "var(--bad)")); }
-    else if (k === "son.volumen" && window.RexSonidos) RexSonidos.volumen = +val;
+    else if (k === "son.volumen" && window.RexSonidos) RexSonidos.volumen = val / 100;
     else if (k === "jg.orden") { const b = $(`#bibOrden button[data-o="${val}"]`); if (b) b.click(); else { orden = val; pintarBiblioteca(); } }
     else if (k === "rend.calidad" || k === "rend.fps") {
       PREF[k === "rend.fps" ? "fondoFps" : "fondoCal"] = k === "rend.fps" ? +val : val; guardarPref();
