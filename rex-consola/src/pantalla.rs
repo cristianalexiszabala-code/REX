@@ -31,7 +31,10 @@ pub fn nitida() { #[cfg(windows)] unsafe { sis::SetProcessDpiAwarenessContext(-4
 
 #[cfg(windows)]
 impl Pantalla {
-    pub fn nueva(asa: usize) -> Self { unsafe { sis::SetForegroundWindow(asa as isize); } Pantalla { asa, antes: None } }
+    pub fn nueva(asa: usize) -> Self { let p = Pantalla { asa, antes: None }; p.al_frente(); p }
+    pub fn al_frente(&self) { unsafe { sis::SetForegroundWindow(self.asa as isize); } }
+    /// Dónde está en la pantalla: x, y, ancho, alto.
+    pub fn donde(&self, _: &Window) -> (i32, i32, i32, i32) { let mut r = [0; 4]; unsafe { sis::GetWindowRect(self.asa as isize, &mut r); } (r[0], r[1], r[2] - r[0], r[3] - r[1]) }
     pub fn hz(&self) -> u32 { unsafe { let d = sis::GetDC(self.asa as isize); let n = sis::GetDeviceCaps(d, 116); sis::ReleaseDC(self.asa as isize, d); if n > 1 { n as u32 } else { 60 } } }
     pub fn cambiar(&mut self, _: &mut Window) { unsafe {
         const ESTILO: i32 = -16;
@@ -56,6 +59,8 @@ impl Pantalla {
 #[cfg(not(windows))]
 impl Pantalla {
     pub fn nueva(asa: usize) -> Self { Pantalla { asa, llena: false } }
+    pub fn al_frente(&self) {}
+    pub fn donde(&self, v: &Window) -> (i32, i32, i32, i32) { let (p, t) = (v.get_position(), v.get_size()); (p.0 as i32, p.1 as i32, t.0 as i32, t.1 as i32) }
     pub fn hz(&self) -> u32 { 60 }
     /// Se le pide al escritorio con el mensaje de siempre (_NET_WM_STATE).
     pub fn cambiar(&mut self, _: &mut Window) {

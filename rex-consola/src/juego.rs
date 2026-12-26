@@ -110,7 +110,7 @@ pub fn correr(pedido: &Path) -> Result<(), String> {
             let o = match ordenes_de_rex.try_recv() { Ok(o) => o, Err(TryRecvError::Empty | TryRecvError::Disconnected) => break };
             let que = o["que"].as_str().unwrap_or("");
             let r = match que {
-                "pausa" => { pausa = o["v"]["si"] == true; Ok(json!({})) }
+                "pausa" => { pausa = o["v"]["si"] == true; if !pausa { pantalla.al_frente() } Ok(json!({})) }
                 "rapido" => { rapido = o["v"]["si"] == true; Ok(json!({})) }
                 "llena" => { pantalla.cambiar(&mut ventana); Ok(json!({})) }
                 "salir" => { ventana.set_title("Guardando…"); decir(json!({ "n": o["n"], "ok": {} })); return salir(j, false) }
@@ -156,7 +156,7 @@ pub fn correr(pedido: &Path) -> Result<(), String> {
             }
             if let Some((_, m)) = l.next() { dos = del_mando(&m) }
         }
-        if menu { pausa = true; decir(json!({ "evento": "menu" })); }
+        if menu { pausa = true; let (x, y, w, h) = pantalla.donde(&ventana); decir(json!({ "evento": "menu", "x": x, "y": y, "w": w, "h": h })); }
         if pausa {
             if let Some(s) = &sonido { s.callar() }
             ventana.update();

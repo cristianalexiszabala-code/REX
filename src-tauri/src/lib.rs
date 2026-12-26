@@ -24,6 +24,13 @@ mod desinstalar;
 mod descargas;
 mod consola;
 mod emuladores;
+mod emu_juego;
+/// Compartidos con la app del celular: los ajustes de cada emulador y los trucos en vivo.
+#[path = "../../android/rex-movil/src-tauri/src/play_ajustes.rs"]
+mod play;
+#[path = "../../android/rex-movil/src-tauri/src/vivo.rs"]
+#[allow(dead_code)]
+mod vivo;
 mod limpieza;
 mod tiendas;
 mod escritorio;
@@ -352,6 +359,13 @@ pub fn run() {
             emuladores::emuladores_lista,
             emuladores::emulador_instalar,
             emuladores::emulador_jugar,
+            emu_juego::emu_motor,
+            emu_juego::emu_motor_bajar,
+            emu_juego::emu_recuerdo,
+            emu_juego::emu_jugar,
+            emu_juego::emu_abierto,
+            emu_juego::emu_orden,
+            emu_juego::emu_panel,
             tiendas::tiendas_importar,
             limpieza::limpieza_medir,
             rendimiento::rendimiento_pc,
