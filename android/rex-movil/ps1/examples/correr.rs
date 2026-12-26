@@ -73,6 +73,8 @@ fn main() {
         println!("truco {h:x} · {}", if h == v { "bien" } else { "MAL" });
     }
     // MARCHA=100: como en el celular, al paso del reloj (99 = un reloj 1 % más lento). Dice cuántas imágenes se ven.
+    // SALTAR=1: como cuando REX le pide a PPSSPP que salte cuadros (con auto_frameskip encendido en AJUSTES).
+    if std::env::var("SALTAR").is_ok() { j.saltar(true) }
     if let Some(m) = std::env::var("MARCHA").ok().and_then(|x| x.parse::<f64>().ok()) {
         for _ in 0..3 {
             let (t, mut s, p) = (std::time::Instant::now(), 0, j.pintados());
