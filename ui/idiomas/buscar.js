@@ -147,7 +147,7 @@ const T = {
   "Herramientas": ["Tools", "Ferramentas", "Outils", "Werkzeuge", "Strumenti", "ツール", "도구", "工具"], "Partidas con nombre": ["Named saves", "Saves com nome", "Parties nommées", "Benannte Spielstände", "Salvataggi con nome", "名前付きセーブ", "이름 붙인 세이브", "命名存档"],
   "Mi PC": ["My PC", "Meu PC", "Mon PC", "Mein PC", "Il mio PC", "マイPC", "내 PC", "我的电脑"], "Ajustes": ["Settings", "Ajustes", "Réglages", "Einstellungen", "Impostazioni", "設定", "설정", "设置"],
   "Cofre de partidas": ["Save vault", "Cofre de saves", "Coffre de sauvegardes", "Spielstand-Tresor", "Cassaforte salvataggi", "セーブ金庫", "세이브 금고", "存档保险箱"],
-  "Celular": ["Phone", "Celular", "Téléphone", "Handy", "Telefono", "スマホ", "휴대폰", "手机"], "Consolas": ["Consoles", "Consoles", "Consoles", "Konsolen", "Console", "ゲーム機", "콘솔", "主机"],
+  "Celular": ["Phone", "Celular", "Téléphone", "Handy", "Telefono", "スマホ", "휴대폰", "手机"], "Emuladores": ["Emulators", "Emuladores", "Émulateurs", "Emulatoren", "Emulatori", "エミュレーター", "에뮬레이터", "模拟器"],
   "Sala": ["Lounge", "Sala", "Salon", "Lounge", "Sala", "ラウンジ", "라운지", "大厅"], "Ayuda": ["Help", "Ajuda", "Aide", "Hilfe", "Aiuto", "ヘルプ", "도움말", "帮助"], "Mods": ["Mods", "Mods", "Mods", "Mods", "Mod", "Mod", "모드", "模组"],
 };
 const porLengua = fila => Object.fromEntries(L.map((l, i) => [l, fila[i]]));
