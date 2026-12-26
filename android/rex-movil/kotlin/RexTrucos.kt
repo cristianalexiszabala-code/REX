@@ -136,10 +136,11 @@ class Contador(ctx: Context, private val fps: () -> String?) : TextView(ctx) {
     }
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     fun movible() {
-        // De fábrica, lejos del borde y de la curva de la pantalla.
+        // De fábrica, arriba entre ⚡ y R1: en la esquina tapaba L1. Quien lo dejó en la esquina vieja también pasa aquí.
+        pref(context).let { if (it.getFloat("x", 1f) < .05f && it.getFloat("y", 1f) < .08f) it.edit().remove("x").remove("y").apply() }
         addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             val p = parent as? android.view.View
-            if (dedo == null && p != null) acomodar(pref(context).getFloat("x", .03f) * p.width, pref(context).getFloat("y", .04f) * p.height)
+            if (dedo == null && p != null) acomodar(pref(context).getFloat("x", .58f) * p.width, pref(context).getFloat("y", .02f) * p.height)
         }
         setOnTouchListener { _, e ->
             when (e.actionMasked) {

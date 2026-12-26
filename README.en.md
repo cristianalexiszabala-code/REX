@@ -39,6 +39,7 @@
 
 ## 🆕 What's new in v0.46
 
+- **Fixed in v0.46.1, PSP on a hot phone:** REX no longer drops half the frames when Android warns about heat, and lowers quality less. The FPS counter no longer covers L1 and shows ❄️ while REX is cooling.
 - **Emulators on PC, just like on your phone:** the Emulators section shows your games by console, with cover, page and synopsis, and gathers the games and emulators you already have. PS1 and PSP run inside REX; PS2, PS3, PS4 and PS5 open with their emulator (PCSX2, RPCS3, shadPS4 and Kyty). You provide the games.
 - **In-game panel on PC:** live cheats, saved moments and settings on PS1, PSP, PS2 and PS3. You can also edit saved games and open games in .zip, .7z and .rar, with or without a password.
 - **PSREX, REX's own PSP on your phone:** another engine for your PSP games, based on PPSSPP, with Vulkan or OpenGL. Pick it below the console bar; PPSSPP is still there, and PSREX also works on PC. On your phone it finds the best settings for each game and has a cool mode, rewind and widescreen.

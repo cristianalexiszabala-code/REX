@@ -127,8 +127,13 @@ def probar(consola):
     j = Juego(consola)
     j.espera('listo')
     j.espera('marcha')
-    time.sleep(4)
-    color, tonos = j.foto('antes.bmp')
+    # En un equipo lento la primera imagen tarda: se espera hasta verla, 40 s como mucho.
+    limite = time.time() + 40
+    while True:
+        time.sleep(4)
+        color, tonos = j.foto('antes.bmp')
+        if (cerca(color, AMARILLO) if consola == 'ps1' else tonos > 3) or time.time() > limite:
+            break
     print(consola, 'marcha', j.eventos[-1], 'centro', color, 'tonos', tonos)
     if consola == 'ps1':
         assert cerca(color, AMARILLO), 'la imagen no es la del juego'

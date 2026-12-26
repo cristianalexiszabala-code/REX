@@ -349,7 +349,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                     tomadoEn = reloj
                     Ps1Nativo.orden("retro_tomar", JSONObject().put("s", reloj).put("mb", topeRetro).toString())
                 }
-                if (consola == "psp" && n > fps * 8 && !templado && !midiendo) { if (ensayo == 0) saltarSiHaceFalta(v); if (!saltando) subirReloj(v, vistos); if (ensayo > 0) lentos = 0 }
+                if (consola == "psp" && n > fps * 8 && !midiendo) { if (ensayo == 0) saltarSiHaceFalta(v); if (!saltando && (!templado || ensayo > 0)) subirReloj(v, vistos); if (ensayo > 0) lentos = 0 }
                 if (p > 0 && abriendo != null) runOnUiThread { yaAbrio() } }
             // PSP y PS2 trabajan en varios hilos propios: ya en marcha, se les da prioridad de juego a los que más trabajan.
             if (n == 600) runOnUiThread { if (!isFinishing) trucos.adelantar { mostrarRayo() } }
@@ -562,11 +562,16 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     private var noPorCalor = false
     private var avisoCalor = false
     private var oyenteCalor: Any? = null
-    private val yaEnfrio = Runnable { calor = false; mirarFresco() }
+    /** Android ya frena fuerte: ahí sí se baja todo. Antes de eso, solo lo que no quita imágenes ni deja borroso. */
+    @Volatile private var grave = false
+    private val yaEnfrio = Runnable { calor = false; grave = false; mirarFresco() }
     private fun oirCalor() {
         if (Build.VERSION.SDK_INT < 29) return
         val o = PowerManager.OnThermalStatusChangedListener { estado ->
-            if (estado >= PowerManager.THERMAL_STATUS_MODERATE) { ui.removeCallbacks(yaEnfrio); if (!noPorCalor) { calor = true; mirarFresco() } }
+            if (estado >= PowerManager.THERMAL_STATUS_MODERATE) { ui.removeCallbacks(yaEnfrio); if (!noPorCalor) {
+                calor = true; val antes = grave; grave = grave || estado >= PowerManager.THERMAL_STATUS_SEVERE
+                if (templado && grave != antes) guardarAjustes()
+                mirarFresco() } }
             else if (calor) { ui.removeCallbacks(yaEnfrio); ui.postDelayed(yaEnfrio, 60_000) }
         }
         (getSystemService(Context.POWER_SERVICE) as PowerManager).addThermalStatusListener(mainExecutor, o)
@@ -581,15 +586,19 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             sostener(si || pref.getBoolean("fresco", false))
             saltando = false; bajon = 0; enEso = 0
             guardarAjustes()
-            if (consola == "psp") orden("saltar", JSONObject().put("si", si))
+            // Nunca saltar cuadros solo por calor: con el juego al 100 % deja 15 FPS donde había 30. Lo decide saltarSiHaceFalta.
+            if (consola == "psp") orden("saltar", JSONObject().put("si", false))
         }
-        if (calor && !avisoCalor && !pref.getBoolean("modo_fresco", false)) {
+        if (calor && !avisoCalor && !pref.getBoolean("modo_fresco", false) && bajaAlgo()) {
             avisoCalor = true
-            decir("Tu celular se está calentando: REX bajó un poco la imagen.", "Deshacer") { noPorCalor = true; calor = false; mirarFresco() }
+            decir("Tu celular se está calentando: REX bajó un poco la imagen.", "Deshacer") { noPorCalor = true; calor = false; grave = false; mirarFresco() }
         }
     }
+    private fun resolucion() = ajustes().optString("internal_resolution").ifEmpty { when (pedido.optString("calidad")) { "ahorro" -> "480x272"; "bonito" -> "1440x816"; else -> "960x544" } }
+    private fun fondo() = if (grave || pref.getBoolean("modo_fresco", false) || resolucion() == "480x272") "480x272" else "960x544"
+    private fun bajaAlgo() = consola != "psp" || fondo() != resolucion() || ajustes().optString("rex_medias") == "enabled"
     private fun encima() = when (consola) {
-        "psp" -> mapOf("rex_medias" to "disabled", "internal_resolution" to "480x272", "auto_frameskip" to "enabled", "frameskip" to "1")
+        "psp" -> mapOf("rex_medias" to "disabled", "internal_resolution" to fondo(), "auto_frameskip" to "enabled", "frameskip" to "1")
         "ps2" -> mapOf("rex_medias" to "disabled", "res_multi" to "1x")
         else -> mapOf("neon_enhancement_enable" to "disabled")
     }
@@ -970,7 +979,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     private fun ponerContador(si: Boolean) {
         pref.edit().putBoolean("contador", si).apply()
         contador?.let { it.parar(); raiz.removeView(it) }; contador = null
-        if (si) contador = Contador(this) { (if (velocidad > 0 && (velocidad < 95 || Contador.completo(this))) "Velocidad $velocidad %  ·  " else "") + (if (relojHoy.isEmpty() || !Contador.completo(this)) "" else "PSP $relojHoy  ·  ") + (if (saltando) "saltando  ·  " else "") + (if (inventados > 5) "🌊 ${vistos + inventados}" else "$vistos") }.also {
+        if (si) contador = Contador(this) { (if (templado) "❄️ " else "") + (if (velocidad > 0 && (velocidad < 95 || Contador.completo(this))) "Velocidad $velocidad %  ·  " else "") + (if (relojHoy.isEmpty() || !Contador.completo(this)) "" else "PSP $relojHoy  ·  ") + (if (saltando) "saltando  ·  " else "") + (if (inventados > 5) "🌊 ${vistos + inventados}" else "$vistos") }.also {
             // Encima de los botones, para poder arrastrarlo, y debajo del menú.
             raiz.addView(it, raiz.indexOfChild(mando) + 1, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START)); it.movible()
         }
