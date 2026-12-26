@@ -60,6 +60,8 @@ jobs:
           which convert || sudo apt-get install -y -qq imagemagick > /dev/null
           i=$(gh run list -w rexpsp.yml -b "$GITHUB_REF_NAME" -s success -L 1 --json databaseId -q '.[0].databaseId') || true
           if [ -n "$i" ]; then gh run download "$i" -n rexpsp-x86_64 -D /tmp/j/rp && unzip -p /tmp/j/rp/rexpsp-x86_64.zip > /tmp/j/rexpsp.so; fi
+          # Sin uno propio de la rama, el de la última Release (android/psp no cambió).
+          [ -s /tmp/j/rexpsp.so ] || { gh release download -p rexpsp-x86_64.zip -D /tmp/j/rp --clobber && unzip -p /tmp/j/rp/rexpsp-x86_64.zip > /tmp/j/rexpsp.so; } || true
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
