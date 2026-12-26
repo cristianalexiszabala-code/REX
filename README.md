@@ -46,7 +46,8 @@
 - **PSP con amigos y con tu PC:** juega por wifi con otro celular que tenga PSREX, y pasa tus partidas del celular al PC y de vuelta.
 - **Juegos pesados en el PC:** con gráfica integrada, REX prueba cómo repartir la energía entre procesador y gráfica, y deja solo lo que da más FPS en ese juego. Con gráfica dedicada, te avisa si el juego usa la equivocada o llena su memoria. Al cerrar, te dice qué frenó el juego.
 - **REX casi no gasta RAM mientras juegas:** cuando un juego tapa la pantalla, la memoria propia de REX bajó de 260 a 25 MB en nuestra prueba.
-- **Banner grande en la ficha del celular:** tócalo para ver la imagen completa.
+- **Más memoria para el juego en el celular:** si tu celular anda justo, el «Modo liviano» cierra el resto de REX mientras juegas y lo trae de vuelta al salir. Si un juego de consola va lento, REX prueba los núcleos rápidos del procesador.
+- **Banner grande y nítido en la ficha del celular:** tócalo para ver la imagen completa. En Ajustes puedes poner el fondo borroso.
 - **Sinopsis en tu idioma:** si solo existe en otro, REX la traduce con el PC conectado o con tu traductor, y te dice que es traducida.
 
 ## Novedades de la v0.45

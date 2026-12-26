@@ -45,7 +45,8 @@
 - **PSP with friends and your PC:** play over Wi-Fi with another phone that has PSREX, and move your saves from phone to PC and back.
 - **Heavy games on PC:** with integrated graphics, REX tests how to split power between processor and graphics, and keeps only what gives more FPS in that game. With a dedicated card, it warns you if the game uses the wrong one or fills its memory. When you close the game, it tells you what held it back.
 - **REX uses almost no RAM while you play:** when a game covers the screen, REX's own memory went from 260 to 25 MB in our test.
-- **Big banner on the phone's game page:** tap it to see the whole picture.
+- **More memory for the game on your phone:** if your phone is short on memory, “Modo liviano” closes the rest of REX while you play and brings it back when you leave. If a console game runs slowly, REX tries the processor's fast cores.
+- **Big, sharp banner on the phone's game page:** tap it to see the whole picture. Settings lets you blur the background.
 - **Synopsis in your language:** if it only exists in another one, REX translates it through the connected PC or with your translator, and says so.
 
 ## What's new in v0.45
