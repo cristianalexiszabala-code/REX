@@ -323,8 +323,8 @@
       ${u.error ? `<p class="ayuda">⚠️ ${esc(u.error)}</p>` : ""}<button class="b" data-ad="ya">🔄 Poner al día ahora</button>` : ""}
       ${(estado.pendientes || []).filter(p => !luego.has(p.clave)).map(p => {
         const v = p.tipo === "versiones", k = esc(p.clave);
-        return `<div class="fila-p choque"><b>${v ? "Tus dos copias no son la misma versión" : "Esta partida avanzó en los dos"}</b><small data-no-traducir>${esc(p.nombre)}${p.consola && p.consola !== "ps1" ? " · " + esc(p.carpeta) : ""}</small>
-          <small>📱 ${fecha(p.cel)} · 💻 ${fecha(p.pc)}</small>${v ? p.detalle.map(x => `<small>${esc(x)}</small>`).join("") : ""}</div>
+        return `<p><b>${v ? "Tus dos copias no son la misma versión" : "Esta partida avanzó en los dos"}</b></p>
+          <p class="ayuda"><span data-no-traducir>${esc(p.nombre)}${p.consola && p.consola !== "ps1" ? " · " + esc(p.carpeta) : ""}</span><br>📱 ${fecha(p.cel)} · 💻 ${fecha(p.pc)}${v ? p.detalle.map(x => "<br>" + esc(x)).join("") : ""}</p>
           <p class="ayuda">De lo que se reemplace queda una copia.</p>
           <div class="fila">${v ? `<button class="b" data-ad="pasar" data-k="${k}">Pasar igual</button><button class="b" data-ad="no" data-k="${k}">No pasar</button>`
             : `<button class="b" data-ad="celular" data-k="${k}">📱 La del celular</button><button class="b" data-ad="pc" data-k="${k}">💻 La del PC</button>`}<button class="b" data-ad="despues" data-k="${k}">Después</button></div>`;
