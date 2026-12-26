@@ -144,6 +144,7 @@ pub fn run() {
             play::play_deshacer,
             play::play_telefono,
             play::play_liberar,
+            play::play_apartar,
             play::play_instalado,
             play::play_lanzar,
             play::play_cerrar_rex,

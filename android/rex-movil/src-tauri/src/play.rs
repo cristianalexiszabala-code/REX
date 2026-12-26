@@ -605,6 +605,13 @@ pub async fn play_cerrar_rex() -> Result<(), String> {
     aparte(|| orden(json!({ "que": "cerrar" })).map(|_| ())).await
 }
 
+/// Como el modo liviano, para los juegos que van dentro de REX: se cierra solo la página, no el juego.
+/// Android la vuelve a abrir al salir del juego.
+#[tauri::command]
+pub async fn play_apartar() -> Result<bool, String> {
+    aparte(|| Ok(orden(json!({ "que": "apartar" }))?.as_bool().unwrap_or(false))).await
+}
+
 #[cfg(not(target_os = "android"))]
 mod puente {
     const NO: &str = "Solo en Android";

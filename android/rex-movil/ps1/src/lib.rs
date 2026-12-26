@@ -12,6 +12,7 @@ pub mod listas;
 pub mod memoria;
 pub mod programa;
 pub mod nucleo;
+pub mod nucleos;
 pub mod opciones;
 pub mod partidas;
 pub mod pes;

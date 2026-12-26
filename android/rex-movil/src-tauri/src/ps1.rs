@@ -413,6 +413,10 @@ mod nativo {
             "tarjeta_meter" => { let d = std::fs::read(v["ruta"].as_str().unwrap_or("")).map_err(|e| e.to_string())?; p.meter_tarjeta(&d)?; bien }
             "pintados" => Ok(json!({ "n": p.pintados(), "vk": p.con_vulkan(), "m": rex_ps1::grafica::INVENTADAS.swap(0, std::sync::atomic::Ordering::Relaxed), "mal": rex_ps1::grafica::SIN_MEDIAS.load(std::sync::atomic::Ordering::Relaxed) })),
             "hz" => { rex_ps1::grafica::poner_hz(v["n"].as_u64().unwrap_or(0).min(480) as u32); bien }
+            "nucleos" => {
+                let hilos: Vec<i32> = v["hilos"].as_array().into_iter().flatten().filter_map(|h| h.as_i64()).map(|h| h as i32).collect();
+                Ok(json!({ "n": rex_ps1::nucleos::fijar(&hilos, v["si"] == true) }))
+            }
             "saltar" => { p.saltar(v["si"] == true); bien }
             "por_dentro" => p.por_dentro(),
             "rapidas" => Ok(json!((0..6).map(|i| p.hay_rapida(i)).collect::<Vec<_>>())),

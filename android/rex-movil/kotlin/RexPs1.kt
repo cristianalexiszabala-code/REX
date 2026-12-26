@@ -55,6 +55,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -299,7 +300,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             while (true) { val t = cola.poll() ?: break; t() }
             // De vuelta de otra app la pantalla está en negro: unos cuadros para que se vea dónde iba.
             if (pausa && repintar > 0 && enPantalla && !preguntando) { repintar--; Ps1Nativo.cuadro(0, 0, 0, 0, 0, 50); continue }
-            if (pausa) { if (pista.playState == AudioTrack.PLAYSTATE_PLAYING) pista.pause(); Thread.sleep(15); siguiente = System.nanoTime(); desde = siguiente; nDesde = n; muestras = 0; lentos = 0; continue }
+            if (pausa) { if (pista.playState == AudioTrack.PLAYSTATE_PLAYING) pista.pause(); Thread.sleep(15); siguiente = System.nanoTime(); desde = siguiente; nDesde = n; muestras = 0; lentos = 0; dejarNucleos(); continue }
             if (pista.playState != AudioTrack.PLAYSTATE_PLAYING) pista.play()
             val en = escritos - (pista.playbackHeadPosition.toLong() and 0xFFFFFFFFL)
             val toques = tacto; val rapido = !amigos && (rapido || toques and RAPIDO != 0)
@@ -336,7 +337,8 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 val v = (muestras * 1e9 / (t0 - desde) / hz * 100).roundToInt(); muestras = 0; velocidad = min(v, 100)
                 // Para el puntaje del celular: cómo va de verdad, sin el arranque ni las cargas.
                 if (n > fps * 20 && v >= 5 && tras == 0) { sumaV += velocidad; if (++segV == 60) anotarVelocidad(sumaV, segV) }
-                if (n > fps * 20 && v in 5..94) { peor = if (lentos == 0) v else min(peor, v); if (++lentos == 6) { lentos = -10; val x = peor; runOnUiThread { aliviar(x) } } } else if (lentos > 0) lentos = 0 else if (lentos < 0) lentos++
+                val midiendo = n > fps * 20 && tras == 0 && !rapido && probarNucleos(velocidad)
+                if (midiendo) lentos = 0 else if (n > fps * 20 && v in 5..94) { peor = if (lentos == 0) v else min(peor, v); if (++lentos == 6) { lentos = -10; val x = peor; runOnUiThread { aliviar(x) } } } else if (lentos > 0) lentos = 0 else if (lentos < 0) lentos++
                 val p = JSONObject(Ps1Nativo.orden("pintados", "{}")).let { inventados = it.optInt("m"); malMedias = it.optBoolean("mal"); it.optLong("n") }
                 if (medias) { val hz = pantalla.refreshRate.roundToInt(); if (hz != hzDicho) { hzDicho = hz; Ps1Nativo.orden("hz", """{"n":$hz}""") } } else inventados = 0
                 vistos = ((p - pintados) * 1e9 / (t0 - desde)).roundToInt(); pintados = p; desde = t0; nDesde = n
@@ -347,11 +349,11 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                     tomadoEn = reloj
                     Ps1Nativo.orden("retro_tomar", JSONObject().put("s", reloj).put("mb", topeRetro).toString())
                 }
-                if (consola == "psp" && n > fps * 8 && !templado) { if (ensayo == 0) saltarSiHaceFalta(v); if (!saltando) subirReloj(v, vistos); if (ensayo > 0) lentos = 0 }
+                if (consola == "psp" && n > fps * 8 && !templado && !midiendo) { if (ensayo == 0) saltarSiHaceFalta(v); if (!saltando) subirReloj(v, vistos); if (ensayo > 0) lentos = 0 }
                 if (p > 0 && abriendo != null) runOnUiThread { yaAbrio() } }
             // PSP y PS2 trabajan en varios hilos propios: ya en marcha, se les da prioridad de juego a los que más trabajan.
             if (n == 600) runOnUiThread { if (!isFinishing) trucos.adelantar { mostrarRayo() } }
-            if (n == 180 || n == 1800) pista2 = apurar(pista2, cuadroNs)
+            if (n == 180 || n == 1800) { pista2 = apurar(pista2, cuadroNs); if (pref.getString(notaNucleos, "") == "si") nucleos(true) }
             jugados = n
             // Por si el juego o el celular se apagan: cada pocos minutos, sin frenar. En PS2 se notaría: ahí, al abrir el menú.
             if (consola != "ps2" && !rapido && n - autoEn >= cadaCuanto) { autoEn = n; guardarTodo(true) }
@@ -699,12 +701,45 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         ui.postDelayed({ quitar() }, 9000)
     }
 
+    /* Núcleos rápidos: Android a veces deja los hilos del juego en los lentos. Solo si va lento se comparan dos ratos
+       con y dos sin, intercalados (una escena pesada no engaña), y se queda si en los dos ratos fue mejor. */
+    @Volatile private var trabajan = emptyList<Int>()
+    private val notaNucleos get() = "nucleos_${consola}_${limpio()}"
+    private var turno = 0; private var flojo = 0; private val ratos = IntArray(4)
+    private fun nucleos(si: Boolean) = JSONObject(Ps1Nativo.orden("nucleos", JSONObject().put("si", si).put("hilos", JSONArray(trabajan)).toString())).optInt("n")
+    /** Una vez por segundo, desde el hilo del juego. true = está midiendo: que nadie cambie otro ajuste. */
+    private fun probarNucleos(va: Int): Boolean {
+        if (turno == 0) {
+            val dicho = pref.getString(notaNucleos, "")!!
+            if (dicho == "si" || trabajan.isEmpty() || !pref.getBoolean("solo", true) || templado || ensayo > 0 || sonda != null || fase != 0) return false
+            if (System.currentTimeMillis() - (dicho.toLongOrNull() ?: 0L) < 7 * 86_400_000L) return false
+            if (va !in 5..94) { flojo = 0; return false }
+            if (++flojo < 2) return false
+            flojo = 0; ratos.fill(0)
+        }
+        // Ratos de 5 s: sin, con, sin, con. El primer segundo de cada uno no cuenta.
+        val rato = turno / 5
+        if (turno % 5 == 0) { if (nucleos(rato % 2 == 1) == 0) { turno = 0; anotarNucleos(false); return false } }
+        else ratos[rato] += va
+        if (++turno < 20) return true
+        turno = 0
+        val sin = max(ratos[0], ratos[2]) / 4; val con = min(ratos[1], ratos[3]) / 4
+        android.util.Log.i("rex", "núcleos rápidos: sin ${ratos[0] / 4} y ${ratos[2] / 4} %, con ${ratos[1] / 4} y ${ratos[3] / 4} %")
+        val si = con >= sin + 3
+        anotarNucleos(si); if (!si) nucleos(false)
+        if (si) runOnUiThread { if (!isFinishing) decir("REX pasó el juego a los núcleos rápidos: de $sin % a $con % de velocidad.", "Deshacer") { anotarNucleos(false); cola.add { nucleos(false) } } }
+        return false
+    }
+    private fun anotarNucleos(si: Boolean) = pref.edit().putString(notaNucleos, if (si) "si" else System.currentTimeMillis().toString()).apply()
+    /** Pausa a mitad de la prueba: se deja como estaba y se prueba otra vez. */
+    private fun dejarNucleos() { flojo = 0; if (turno > 0) { turno = 0; nucleos(false) } }
     /** Los hilos que más procesador llevan gastado suben de prioridad y entran en el aviso de velocidad de Android. */
     private fun apurar(antes: PerformanceHintManager.Session?, cuadroNs: Long): PerformanceHintManager.Session? {
         val yo = Process.myTid()
         val otros = (File("/proc/self/task").listFiles() ?: emptyArray()).mapNotNull { d ->
             try { val c = File(d, "stat").readText().substringAfterLast(") ").split(' '); d.name.toInt() to c[11].toLong() + c[12].toLong() } catch (_: Exception) { null }
         }.filter { it.first != yo && it.second > 20 }.sortedByDescending { it.second }.take(4).map { it.first }
+        trabajan = listOf(yo) + otros
         otros.forEach { try { if (Process.getThreadPriority(it) > Process.THREAD_PRIORITY_DISPLAY) Process.setThreadPriority(it, Process.THREAD_PRIORITY_DISPLAY) } catch (_: Exception) {} }
         if (Build.VERSION.SDK_INT < 31) return antes
         return try { getSystemService(PerformanceHintManager::class.java)?.createHintSession(intArrayOf(yo) + otros, cuadroNs)?.also { antes?.close() } ?: antes } catch (_: Exception) { antes }
