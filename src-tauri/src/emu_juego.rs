@@ -23,6 +23,15 @@ const MOTORES: &[Motor] = &[
     Motor { consola: "ps1", nucleo: "pcsx_rearmed", sistema: "", seña: "" },
     Motor { consola: "psp", nucleo: "ppsspp", sistema: "PPSSPP", seña: "bios/PPSSPP/compat.ini" },
 ];
+/// PSREX, el PSP de REX (PPSSPP con nuestros cambios, android/psp). Si está bajado, se usa en vez del de libretro.
+const PSREX: &str = "rexpsp";
+const PSREX_ZIP: &str = "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rexpsp-windows-x86_64.zip";
+fn hay_psrex(c: &str) -> bool { c == "psp" && cfg!(all(windows, target_arch = "x86_64")) }
+fn esta(app: &AppHandle, nucleo: &str) -> bool { crate::consola::ruta_nucleo(app, nucleo).is_ok_and(|p| p.is_file()) }
+fn con_psrex(app: &AppHandle, c: &str) -> bool { hay_psrex(c) && esta(app, PSREX) }
+fn nucleo(app: &AppHandle, m: &Motor) -> &'static str { if con_psrex(app, m.consola) { PSREX } else { m.nucleo } }
+/// Las partidas rápidas de un motor de PSP no abren en el otro: cada uno guarda las suyas.
+fn rapidas(app: &AppHandle, c: &str) -> &'static str { if con_psrex(app, c) { "rapidas_rex" } else { "rapidas" } }
 fn motor(c: &str) -> Option<&'static Motor> { MOTORES.iter().find(|m| m.consola == c) }
 /// El emulador de emuladores.rs que juega esa consola.
 fn externo(c: &str) -> Option<&'static str> { Some(match c { "ps2" => "pcsx2", "ps3" => "rpcs3", "ps4" => "shadps4", "ps5" => "kyty", "psp" => "ppsspp", _ => return None }) }
@@ -41,13 +50,13 @@ fn datos(app: &AppHandle, c: &str) -> R<PathBuf> {
     Ok(d)
 }
 fn listo(app: &AppHandle, m: &Motor) -> bool {
-    crate::consola::ruta_nucleo(app, m.nucleo).is_ok_and(|p| p.is_file()) && (m.seña.is_empty() || datos(app, m.consola).is_ok_and(|d| d.join(m.seña).is_file()))
+    esta(app, nucleo(app, m)) && (m.seña.is_empty() || datos(app, m.consola).is_ok_and(|d| d.join(m.seña).is_file()))
 }
 async fn aparte<T: Send + 'static>(f: impl FnOnce() -> R<T> + Send + 'static) -> R<T> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
-/// Qué hay para esa consola: `{dentro, listo, emulador, opciones}`. `opciones` = todos los ajustes, con su explicación.
+/// Qué hay para esa consola: `{dentro, listo, propio, emulador, opciones}`. `propio`: ¿está puesto PSREX? (null si aquí no se puede). `opciones` = todos los ajustes, con su explicación.
 #[tauri::command(async)]
 pub fn emu_motor(app: AppHandle, consola: String) -> Value {
     let m = motor(&consola);
@@ -55,14 +64,24 @@ pub fn emu_motor(app: AppHandle, consola: String) -> Value {
     // Los textos son los mismos de la app del celular. Vulkan, dentro de REX, solo está en el celular.
     let mut opciones: Value = serde_json::from_str(&opciones.to_string().replace("celulares", "equipos").replace("celular", "PC")).unwrap_or(opciones);
     if let Some(l) = opciones.as_array_mut() { l.retain(|o| o["id"] != "rex_grafica") }
-    json!({ "dentro": m.is_some(), "listo": m.is_some_and(|m| listo(&app, m)), "emulador": externo(&consola), "opciones": opciones })
+    json!({ "dentro": m.is_some(), "listo": m.is_some_and(|m| listo(&app, m)), "propio": hay_psrex(&consola).then(|| esta(&app, PSREX)), "emulador": externo(&consola), "opciones": opciones })
 }
 
 /// Baja lo que falta para jugar esa consola dentro de REX (1 a 17 MB). El avance sale en Descargas.
+/// `propio` (PSP): true pone PSREX, false vuelve al de siempre. Sin decirlo se prefiere PSREX, y si no baja, el de siempre.
 #[tauri::command]
-pub async fn emu_motor_bajar(app: AppHandle, consola: String) -> R<()> {
+pub async fn emu_motor_bajar(app: AppHandle, consola: String, propio: Option<bool>) -> R<()> {
     let m = motor(&consola).ok_or("Esa consola se juega con su propio emulador")?;
-    if !crate::consola::ruta_nucleo(&app, m.nucleo)?.is_file() { crate::consola::bajar_nucleo(&app, m.nucleo).await?; }
+    if propio.is_some() && jugando(&consola) { return Err("Cierra primero el juego de PSP".into()) }
+    let mut falta = !esta(&app, nucleo(&app, m));
+    if hay_psrex(&consola) && !esta(&app, PSREX) && (propio == Some(true) || (propio.is_none() && falta)) {
+        match crate::consola::bajar_nucleo_de(&app, PSREX, PSREX_ZIP).await { Ok(()) => falta = false, Err(e) if propio.is_some() => return Err(e), Err(_) => {} }
+    }
+    if propio == Some(false) { falta = !esta(&app, m.nucleo) }
+    if falta { crate::consola::bajar_nucleo(&app, m.nucleo).await?; }
+    if propio == Some(false) && con_psrex(&app, &consola) {
+        std::fs::remove_file(crate::consola::ruta_nucleo(&app, PSREX)?).map_err(|e| format!("No pude quitar PSREX: {e}"))?;
+    }
     if !listo(&app, m) {
         let url = format!("https://buildbot.libretro.com/assets/system/{}.zip", m.sistema);
         let zip = crate::descargas::a_memoria(&format!("sistema-{}", m.consola), &format!("archivos de {}", m.sistema), &url).await?;
@@ -97,7 +116,7 @@ fn sistema_del_zip(zip: &[u8], m: &Motor, a: &Path) -> R<()> {
 pub fn emu_recuerdo(app: AppHandle, consola: String, id: String) -> R<Value> {
     let (d, id) = (datos(&app, &consola)?, rex_ps1::partidas::limpio(&id));
     let v: Value = std::fs::read(d.join("ajustes").join(format!("{id}.json"))).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(json!({}));
-    Ok(json!({ "calidad": v["calidad"], "ajustes": v["ajustes"], "seguir": d.join("rapidas").join(id).join("0.estado").is_file() }))
+    Ok(json!({ "calidad": v["calidad"], "ajustes": v["ajustes"], "seguir": d.join(rapidas(&app, &consola)).join(id).join("0.estado").is_file() }))
 }
 
 #[derive(Deserialize)]
@@ -126,12 +145,18 @@ pub async fn emu_jugar(app: AppHandle, juego: Pedido) -> R<()> {
 fn anotar(j: &Pedido, voz: Option<ChildStdin>, pid: u32) {
     *abierto() = Some(Abierto { consola: j.consola.clone(), id: j.id.clone(), serie: j.serie.clone(), titulo: j.titulo.clone(), desde: Instant::now(), voz, esperan: HashMap::new(), turno: 0, pid });
 }
+/// Todo lo que se le cuenta a las ventanas de REX pasa por aquí.
+fn contar(app: &AppHandle, v: &Value) {
+    // Los FPS de cada segundo solo le sirven al panel, y si se está viendo.
+    if v["evento"] == "marcha" && !app.get_webview_window("emu").is_some_and(|w| w.is_visible().unwrap_or(false)) { return }
+    let _ = app.emit("emu", v);
+}
 /// El juego se cerró: se le dice a la página cuánto se jugó, y si algo salió mal.
 fn termino(app: &AppHandle, error: Option<String>, abrio: bool) {
     let Some(a) = abierto().take() else { return };
     let _ = crate::vivo::orden("soltar", &json!({}));
     if let Some(w) = app.get_webview_window("emu") { let _ = w.close(); }
-    let _ = app.emit("emu", json!({ "evento": "fin", "consola": a.consola, "id": a.id, "segundos": a.desde.elapsed().as_secs(), "error": error, "abrio": abrio }));
+    contar(app, &json!({ "evento": "fin", "consola": a.consola, "id": a.id, "segundos": a.desde.elapsed().as_secs(), "error": error, "abrio": abrio }));
 }
 
 fn dentro(app: AppHandle, j: Pedido, m: &Motor) -> R<()> {
@@ -139,7 +164,7 @@ fn dentro(app: AppHandle, j: Pedido, m: &Motor) -> R<()> {
     let d = datos(&app, m.consola)?;
     let pedido = d.join("pedido.json");
     let ruta = Path::new(&j.ruta);
-    let p = json!({ "nucleo": crate::consola::ruta_nucleo(&app, m.nucleo)?, "datos": d, "id": j.id, "consola": m.consola, "titulo": j.titulo, "ruta": ruta,
+    let p = json!({ "nucleo": crate::consola::ruta_nucleo(&app, nucleo(&app, m))?, "rapidas": rapidas(&app, m.consola), "datos": d, "id": j.id, "consola": m.consola, "titulo": j.titulo, "ruta": ruta,
         "principal": ruta.file_name().map(|n| n.to_string_lossy()), "calidad": j.calidad, "ajustes": j.ajustes, "seguir": j.seguir, "llena": j.llena });
     std::fs::write(&pedido, p.to_string()).map_err(|e| e.to_string())?;
     let mut hijo = Command::new(crate::consola::programa(&app)?).arg("--pedido").arg(&pedido).current_dir(&d)
@@ -160,7 +185,7 @@ fn dentro(app: AppHandle, j: Pedido, m: &Motor) -> R<()> {
             match v["evento"].as_str() {
                 Some("fin") => fin = Some(v["error"].as_str().map(String::from)),
                 Some("menu") => { let _ = panel(&app, Some(&v)); }
-                Some(e) => { abrio |= e == "listo"; let _ = app.emit("emu", &v); }
+                Some(e) => { abrio |= e == "listo"; contar(&app, &v); }
                 None => {}
             }
         }
@@ -240,10 +265,10 @@ fn preparar(exe: &Path, j: &Pedido) -> R<()> {
 fn fuera(app: AppHandle, j: Pedido) -> R<()> {
     let cual = externo(&j.consola).ok_or("No sé con qué abrir ese juego")?;
     let exe = emuladores::ruta_programa(&app, cual).ok_or("FALTA_EMULADOR")?;
-    if let Err(e) = preparar(&exe, &j) { let _ = app.emit("emu", json!({ "evento": "aviso", "texto": format!("El juego abre igual, pero no pude ponerle tus ajustes: {e}") })); }
+    if let Err(e) = preparar(&exe, &j) { contar(&app, &json!({ "evento": "aviso", "texto": format!("El juego abre igual, pero no pude ponerle tus ajustes: {e}") })); }
     let mut hijo: Child = emuladores::abrir(&app, cual, Some(j.ruta.clone()))?;
     anotar(&j, None, hijo.id());
-    let _ = app.emit("emu", json!({ "evento": "listo", "consola": j.consola, "id": j.id }));
+    contar(&app, &json!({ "evento": "listo", "consola": j.consola, "id": j.id }));
     std::thread::spawn(move || {
         let r = hijo.wait();
         termino(&app, r.err().map(|e| e.to_string()), true);

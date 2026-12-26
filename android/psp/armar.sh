@@ -13,7 +13,7 @@ if [ ! -f "$F/.rex-listo" ]; then
   for i in 1 2 3; do git fetch -q --depth 1 origin "$VERSION" && break; [ $i = 3 ] && exit 1; sleep $((i * 20)); done
   git checkout -q FETCH_HEAD
   for i in 1 2 3; do git submodule update -q --init --recursive --depth 1 --jobs 8 ext assets libretro && break; [ $i = 3 ] && exit 1; sleep $((i * 20)); done
-  for p in "$AQUI"/parches/*.patch; do git apply --whitespace=nowarn "$p"; done
+  for p in "$AQUI"/parches/*.patch; do tr -d "\r" < "$p" | git apply --whitespace=nowarn; done
   touch .rex-listo
 fi
 if [ "$ABI" = windows ]; then
