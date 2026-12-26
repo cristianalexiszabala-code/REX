@@ -114,6 +114,8 @@ const foto = async (p, n) => { if (capturas) { await p.waitForTimeout(350); awai
     const i = await p.evaluate(id => filtrados.findIndex(r => r.id === id), id);
     assert(i >= 0, 'no sale por su título: ' + id);
     await p.evaluate(i => ejecutar(i), i);
+    // «Dar mi opinión» no abre nada en la app: abre la página de la web.
+    if (id === 'opinar') { await p.waitForTimeout(200); assert(await p.evaluate(() => __llamadas.includes('ayuda_abrir_opinar')), 'no abrió la página de opiniones'); continue; }
     if (DIALOGOS[id]) { await p.waitForTimeout(400); const capas = await p.evaluate(() => [...document.body.children].filter(e => /^(DIV|DIALOG|SECTION)$/.test(e.tagName) && getComputedStyle(e).position === 'fixed' && e.offsetWidth > 300 && e.id !== 'paleta').length); assert(capas > 0, 'no abrió: ' + id); await p.reload(); await p.waitForTimeout(1500); await p.keyboard.press('Escape'); continue; }
     try { await senalado(p); } catch (e) { throw new Error('sin señal: ' + id + ' ' + await p.evaluate(() => JSON.stringify({ pag: document.querySelector('.pagina.visible')?.id, f: filtrados.slice(0,3).map(r => r.id + r.juego), tc: trCarpeta, corr: trCorriendo, g: document.querySelector('#trGuia').getClientRects().length })) + errores); }
   }

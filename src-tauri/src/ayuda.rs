@@ -48,11 +48,46 @@ pub fn ayuda_abrir_github(app: AppHandle, texto: String) -> Result<bool, String>
         codificar("Algo no funciona"),
         cuerpo
     );
+    abrir_navegador(&url).map(|_| cortado)
+}
+
+fn abrir_navegador(url: &str) -> Result<(), String> {
     #[cfg(windows)]
-    let r = std::process::Command::new("explorer").arg(&url).spawn();
-    #[cfg(not(windows))]
-    let r = std::process::Command::new("xdg-open").arg(&url).spawn();
-    r.map(|_| cortado).map_err(|e| format!("No pude abrir el navegador: {e}"))
+    let programa = "explorer";
+    #[cfg(target_os = "macos")]
+    let programa = "open";
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let programa = "xdg-open";
+    std::process::Command::new(programa).arg(url).spawn().map(|_| ()).map_err(|e| format!("No pude abrir el navegador: {e}"))
+}
+
+/// Página de la web de REX donde la gente manda fallos, ideas y opiniones.
+const PAGINA_OPINAR: &str = "https://cristianalexiszabala-code.github.io/REX/opinar.html";
+
+/// Abre esa página con el tipo, la versión, el sistema y (si hay) el informe ya escritos.
+/// No envía nada: la persona lo manda desde la página. Devuelve true si el informe no cupo entero.
+#[tauri::command]
+pub fn ayuda_abrir_opinar(tipo: String, texto: Option<String>) -> Result<bool, String> {
+    let so = match std::env::consts::OS {
+        "macos" => "mac",
+        s => s,
+    };
+    let (url, cortado) = url_opinar(&tipo, env!("CARGO_PKG_VERSION"), so, texto.as_deref());
+    abrir_navegador(&url).map(|_| cortado)
+}
+
+/// El informe va detrás de «#»: esa parte de la dirección no viaja al servidor.
+fn url_opinar(tipo: &str, version: &str, so: &str, texto: Option<&str>) -> (String, bool) {
+    let tipo = if ["falla", "idea", "consejo", "opinion"].contains(&tipo) { tipo } else { "opinion" };
+    let mut url = format!("{PAGINA_OPINAR}?tipo={tipo}&v={}&so={}", codificar(version), codificar(so));
+    let mut cortado = false;
+    if let Some(t) = texto.filter(|t| !t.trim().is_empty()) {
+        let (cuerpo, c) = cuerpo_que_cabe(&limpiar(t), TOPE_URL);
+        url.push_str("#informe=");
+        url.push_str(&cuerpo);
+        cortado = c;
+    }
+    (url, cortado)
 }
 
 /// GitHub rechaza direcciones de más de ~8 KB. Se mide el texto YA codificado (una tilde
@@ -142,6 +177,17 @@ mod pruebas {
     fn deja_lo_util() {
         let t = limpiar("REX 0.35.0 · RPG Maker MV · Traducción terminada: 120 de 130 textos");
         assert!(t.contains("0.35.0") && t.contains("RPG Maker MV") && t.contains("120 de 130"));
+    }
+
+    #[test]
+    fn direccion_de_opinar() {
+        let (u, cortado) = url_opinar("falla", "0.48.0", "windows", Some("no abre & correo yo@mail.com"));
+        assert_eq!(u, format!("{PAGINA_OPINAR}?tipo=falla&v=0.48.0&so=windows#informe=no%20abre%20%26%20correo%20%3Ccorreo%3E"));
+        assert!(!cortado);
+        let (u, cortado) = url_opinar("<raro>&x=1", "0.48.0", "linux", None);
+        assert_eq!(u, format!("{PAGINA_OPINAR}?tipo=opinion&v=0.48.0&so=linux"));
+        assert!(!cortado);
+        assert!(url_opinar("falla", "0.48.0", "mac", Some(&"á ".repeat(4000))).1);
     }
 
     #[test]

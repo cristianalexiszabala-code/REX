@@ -98,6 +98,14 @@
     if (avisar) R.aviso(t("Listo: el teléfono se ve como tu PC"));
   }
 
+  /* ---------- opinar: página de la web de REX, con la versión de la app y el sistema ya puestos ---------- */
+  async function opinar() {
+    let v = "";
+    try { if (R.TAURI) v = await R.TAURI.core.invoke("plugin:app|version"); } catch (e) {}
+    const so = R.EN_IOS ? "ios" : /Android/i.test(navigator.userAgent) ? "android" : "";
+    R.abrirWeb("https://cristianalexiszabala-code.github.io/REX/opinar.html?tipo=opinion" + (v ? "&v=" + encodeURIComponent(v) : "") + (so ? "&so=" + so : ""));
+  }
+
   /* ---------- hoja ---------- */
   let pintaHoja = null;
   const inter = (k, nombre, ayuda) => `<label class="rxm-sw"><span>${nombre}${ayuda ? `<span class="ayuda" style="display:block">${ayuda}</span>` : ""}</span> <input type="checkbox" data-k="${k}"></label>`;
@@ -119,6 +127,8 @@
       ${lista("personaje", "Personaje", PERSONAJES)}
       ${inter("comoPC", "Igual que en el PC", "Copia el idioma, el color, el fondo y la mascota de tu PC al conectarse.")}
       <button class="b ancho" data-a="estilo">🎨 Fondo y estilo</button>
+      <button class="b ancho" data-a="opinar">💬 Cuéntanos qué tal</button>
+      <p class="ayuda">Errores, ideas y opiniones. En la página todo es público.</p>
       <button class="b primario ancho" data-a="ok">Listo</button></div>`;
     document.body.append(d);
     const val = k => (k === "mando" ? Math.round((mando().escala || 1) * 100) : cfg[k]);
@@ -148,6 +158,7 @@
       const a = e.target.closest("[data-a]")?.dataset.a;
       if (a === "ok" || e.target === d) d.close();
       if (a === "estilo") { d.close(); window.RexMovilDiseno?.abrir(); }
+      if (a === "opinar") opinar();
     });
     d.addEventListener("close", () => { d.remove(); pintaHoja = null; });
     pintaHoja(); d.showModal();

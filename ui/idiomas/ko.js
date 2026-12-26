@@ -64,6 +64,7 @@ A.ko = {
   "idioma.hora": ["시간 형식", "", ["오후 3:45", "15:45"]], "idioma.fecha": ["날짜 형식"], "idioma.temperatura": ["온도"], "idioma.numeros": ["천 단위 구분 기호"],
   "ui.sombras": ["그림자", "카드와 창의 깊이."], "ui.bordes": ["패널 테두리"], "ui.iconos": ["아이콘 스타일", "", ["선", "채움", "2색"]], "ui.reloj": ["상단 막대에 시계"],
   "ui.avatar": ["아바타 모양", "", ["원", "사각형", "육각형"]], "ui.desplazamiento": ["부드러운 스크롤"], "ui.barraDesplazamiento": ["스크롤 막대", "", ["얇게", "보통", "숨김"]],
+  "ac.opinar": ["의견 보내기", "REX 웹사이트를 열어 오류, 아이디어, 조언, 의견을 남겨요. 거기에 올린 글은 모두에게 공개돼요.", null, "의견 보내기"],
   "ac.version": ["버전"], "ac.actualizar": ["시작할 때 업데이트 확인"], "ac.novedades": ["이번 버전의 새 기능", "", null, "새 기능 보기"]
 };
 })(typeof window !== 'undefined' ? window : this);
