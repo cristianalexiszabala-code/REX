@@ -15,6 +15,11 @@ use tauri::{AppHandle, Emitter};
 
 static CANCELAR: AtomicBool = AtomicBool::new(false);
 static OCUPADO: Mutex<()> = Mutex::new(());
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn ocupada() -> bool {
+    OCUPADO.try_lock().is_err()
+}
+
 const APARTADA: &str = ".rex_viejo";
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

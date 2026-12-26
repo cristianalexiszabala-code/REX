@@ -104,8 +104,60 @@ fn rev(estado: &'static str, titulo: impl Into<String>, detalle: impl Into<Strin
     Revision { estado, titulo: titulo.into(), detalle: detalle.into(), accion: accion.map(String::from), ajuste }
 }
 
+/// (velocidad admitida, velocidad a la que va) de cada módulo de RAM.
+#[cfg(any(not(target_os = "linux"), test))]
+fn modulos_ram(salida: &str) -> Vec<(u32, u32)> {
+    salida
+        .lines()
+        .filter_map(|l| match l.trim().split('|').collect::<Vec<_>>().as_slice() {
+            ["M", cap, vel, conf] if cap.parse::<u64>().is_ok_and(|x| x > 0) => Some((vel.parse().unwrap_or(0), conf.parse().unwrap_or(0))),
+            _ => None,
+        })
+        .collect()
+}
+
+/// RAM y archivo de paginación, de la salida de PowerShell: líneas «M|capacidad|velocidad|configurada»
+/// y «P|automático|cuántos archivos». Sin datos no dice nada.
+#[cfg(any(not(target_os = "linux"), test))]
+fn revisar_memoria(salida: &str, integrada: bool) -> Vec<Revision> {
+    let modulos = modulos_ram(salida);
+    let mut paginacion = None;
+    for l in salida.lines() {
+        let c: Vec<&str> = l.trim().split('|').collect();
+        match c.as_slice() {
+            ["P", auto, n] if !auto.is_empty() => paginacion = Some((auto.eq_ignore_ascii_case("true"), n.parse::<u32>().ok())),
+            _ => {}
+        }
+    }
+    let mut r = Vec::new();
+    match modulos.len() {
+        0 => {}
+        1 => r.push(rev("mejorable", "Tu RAM va en un solo módulo", if integrada {
+            "La gráfica integrada usa la RAM del PC: añadir otro módulo igual es lo que más sube los FPS (Notebookcheck midió casi 40 % menos con un solo módulo en la Radeon 780M). Se compra y se pone; REX no puede hacerlo."
+        } else {
+            "Con dos módulos iguales la RAM va al doble de ancho y algunos juegos van más fluidos. Se compra y se pone; REX no puede hacerlo."
+        }, None, None)),
+        n => r.push(rev("ok", format!("RAM en {n} módulos"), "La RAM puede trabajar en doble canal.", None, None)),
+    }
+    if let Some((vel, conf)) = modulos.iter().copied().find(|&(vel, conf)| vel > 0 && conf > 0 && u64::from(conf) * 10 < u64::from(vel) * 9) {
+        r.push(rev("mejorable", "La RAM va por debajo de su velocidad", format!("Va a {conf} MT/s y admite {vel} MT/s. Se activa en la BIOS del PC (perfil XMP o EXPO). REX no lo toca."), None, None));
+    }
+    if paginacion == Some((false, Some(0))) {
+        r.push(rev("mejorable", "Windows no tiene archivo de paginación", "Los juegos Unity se pueden cerrar de golpe al llenarse la RAM. Ponlo en automático: Configuración avanzada del sistema > Rendimiento > Opciones avanzadas > Memoria virtual.", None, None));
+    }
+    r
+}
+
+#[cfg(not(target_os = "linux"))]
+fn leer_memoria() -> String {
+    let ps = "Get-CimInstance Win32_PhysicalMemory | ForEach-Object { \"M|$($_.Capacity)|$($_.Speed)|$($_.ConfiguredClockSpeed)\" }; \
+        $a = (Get-CimInstance Win32_ComputerSystem).AutomaticManagedPagefile; \
+        $n = @(Get-CimInstance Win32_PageFileSetting).Count; \"P|$a|$n\"";
+    comando("powershell", &["-NoProfile", "-NonInteractive", "-Command", ps]).unwrap_or_default()
+}
+
 async fn ollama_cargados() -> Vec<String> {
-    let Ok(c) = reqwest::Client::builder().timeout(std::time::Duration::from_secs(2)).build() else { return vec![] };
+    let Ok(c) = reqwest::Client::builder().timeout(std::time::Duration::from_secs(2)).connect_timeout(std::time::Duration::from_millis(300)).build() else { return vec![] };
     let Ok(r) = c.get("http://127.0.0.1:11434/api/ps").send().await else { return vec![] };
     let Ok(v) = r.json::<serde_json::Value>().await else { return vec![] };
     v["models"].as_array().into_iter().flatten().filter_map(|m| m["name"].as_str().map(String::from)).collect()
@@ -113,6 +165,85 @@ async fn ollama_cargados() -> Vec<String> {
 
 fn antes_ruta(app: &AppHandle) -> Option<PathBuf> {
     Some(app.path().app_data_dir().ok()?.join("optimizar_antes.json"))
+}
+
+/// La tarjeta «Tu equipo» de Mi PC: si el procesador y la gráfica comparten energía o no.
+#[derive(Serialize, Default)]
+pub struct Equipo {
+    /// "apu", "dedicada" o "" si no se sabe (entonces no hay tarjeta).
+    tipo: &'static str,
+    portatil: bool,
+    procesador: String,
+    graficas: Vec<rex_monitor::reparto::Grafica>,
+    ram_gb: f32,
+    modulos: usize,
+    mhz: u32,
+    fps_listo: bool,
+    repartos: Vec<Repartido>,
+}
+
+#[derive(Serialize)]
+pub struct Repartido {
+    juego: String,
+    nivel: u8,
+    antes: f32,
+    ahora: f32,
+}
+
+fn tipo_equipo(graficas: &[rex_monitor::reparto::Grafica]) -> &'static str {
+    if graficas.is_empty() {
+        ""
+    } else if graficas.iter().all(|g| g.integrada) {
+        "apu"
+    } else {
+        "dedicada"
+    }
+}
+
+#[tauri::command]
+pub async fn equipo_energia(app: AppHandle) -> Result<Equipo, String> {
+    #[cfg(not(windows))]
+    {
+        let _ = (app, tipo_equipo);
+        Ok(Equipo::default())
+    }
+    #[cfg(windows)]
+    tauri::async_runtime::spawn_blocking(move || {
+        let graficas = rex_monitor::reparto::graficas().to_vec();
+        let tipo = tipo_equipo(&graficas);
+        if tipo.is_empty() {
+            return Equipo::default();
+        }
+        let modulos = modulos_ram(&leer_memoria());
+        let (procesador, ram_gb) = sysinfo::System::new()
+            .map(|mut s| {
+                s.refresh_memory();
+                s.refresh_cpu_all();
+                (s.cpus().first().map(|c| c.brand().trim().to_string()).unwrap_or_default(), s.total_memory() as f32 / 1_073_741_824.0)
+            })
+            .unwrap_or_default();
+        let juegos = crate::biblioteca::leer(&app).unwrap_or_default();
+        let repartos = crate::acelerador::repartos(&app)
+            .into_iter()
+            .filter_map(|(id, r)| {
+                let juego = juegos.iter().find(|j| j.id == id)?.nombre.clone();
+                Some(Repartido { juego, nivel: r.nivel, antes: r.antes, ahora: r.ahora })
+            })
+            .collect();
+        Equipo {
+            tipo,
+            portatil: !crate::potencia::energia_equipo().0,
+            procesador,
+            graficas,
+            ram_gb,
+            modulos: modulos.len(),
+            mhz: modulos.iter().map(|m| m.1).filter(|v| *v > 0).min().unwrap_or(0),
+            fps_listo: crate::monitor::presentmon(&app).is_file(),
+            repartos,
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -125,6 +256,8 @@ pub async fn pc_analizar(app: AppHandle) -> Result<Analisis, String> {
     let ram_gb = sysinfo::System::new().map(|mut s| { s.refresh_memory(); s.total_memory() as f32 / 1_073_741_824.0 }).unwrap_or(0.0);
     let enchufado = rex_monitor::Monitor::new().ok().and_then(|mut m| m.sample(None).battery).map(|b| b.plugged_in);
     let mut r = Vec::new();
+    let memoria = tauri::async_runtime::spawn_blocking(leer_memoria).await.unwrap_or_default();
+    r.extend(revisar_memoria(&memoria, rex_monitor::reparto::solo_integrada()));
 
     match enchufado {
         Some(false) => r.push(rev("mejorable", "Estás con batería", "En un portátil, la gráfica rinde mucho menos sin cargador. Enchúfalo para jugar.", None, None)),
@@ -841,6 +974,8 @@ pub fn nombre_tecnologia(id: &str) -> &'static str {
         "hypr" => "HYPR-RX",
         "antilag" => "Radeon Anti-Lag",
         "chill" => "Radeon Chill (límite de FPS)",
+        "unity_900" => "Unity a 1600×900",
+        "unity_720" => "Unity a 1280×720",
         _ => "Desconocida",
     }
 }
@@ -870,6 +1005,7 @@ pub fn tecnologias_al_jugar(lista: &[String], carpeta: &Path) -> Vec<String> {
                 d.push(if instalado { "FSR 3.1 (OptiScaler): activo; su menú va con la tecla Inicio".into() } else { "FSR 3.1 (OptiScaler): aún no está instalado en este juego (ficha del juego > Inyectar FSR)".into() });
             }
             crate::herramientas::japones::MARCA => {} // se pone al abrir (acelerador.rs)
+            "unity_900" | "unity_720" => {} // también al abrir (unity_resolucion.rs)
             otro => d.push(format!("{}: actívalo en AMD Adrenalin (Alt+R) si no lo tienes en el perfil del juego", nombre_tecnologia(otro))),
         }
     }
@@ -894,6 +1030,25 @@ pub fn tecnologias_al_jugar(lista: &[String], carpeta: &Path) -> Vec<String> {
 fn is_running(exe: &Path) -> bool {
     let Some(n) = exe.file_name().map(|n| n.to_string_lossy().to_lowercase()) else { return false };
     comando("tasklist", &["/FI", &format!("IMAGENAME eq {n}"), "/NH"]).is_some_and(|s| s.to_lowercase().contains(&n))
+}
+
+#[cfg(test)]
+mod pruebas_memoria {
+    use super::*;
+
+    fn titulos(s: &str) -> Vec<String> {
+        revisar_memoria(s, true).into_iter().map(|r| r.titulo).collect()
+    }
+
+    #[test]
+    fn memoria_y_paginacion() {
+        assert!(titulos("").is_empty());
+        assert_eq!(titulos("M|17179869184|5600|5600\r\nP|True|0\r\n"), ["Tu RAM va en un solo módulo"]);
+        assert_eq!(titulos("M|8589934592|6000|4800\nM|8589934592|6000|4800\nP|False|0\n"),
+            ["RAM en 2 módulos", "La RAM va por debajo de su velocidad", "Windows no tiene archivo de paginación"]);
+        assert_eq!(titulos("M|8589934592||\nM|8589934592|3200|3200\nP|False|1\n"), ["RAM en 2 módulos"]);
+        assert!(titulos("P||0\n").is_empty());
+    }
 }
 
 #[cfg(test)]

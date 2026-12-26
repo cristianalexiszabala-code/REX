@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-equipo-energia"
+description = "Enables the equipo_energia command without any pre-configured scope."
+commands.allow = ["equipo_energia"]
+
+[[permission]]
+identifier = "deny-equipo-energia"
+description = "Denies the equipo_energia command without any pre-configured scope."
+commands.deny = ["equipo_energia"]

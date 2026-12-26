@@ -75,7 +75,7 @@ pub fn equipo() -> Equipo {
 
 /// (es torre, enchufado). Torre = Windows dice que no hay batería del sistema.
 #[cfg(windows)]
-fn energia_equipo() -> (bool, Option<bool>) {
+pub(crate) fn energia_equipo() -> (bool, Option<bool>) {
     use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
     let mut s: SYSTEM_POWER_STATUS = unsafe { std::mem::zeroed() };
     if unsafe { GetSystemPowerStatus(&mut s) } == 0 {

@@ -1,0 +1,53 @@
+// Prueba de punta a punta de «Partidas con el PC» de PSP: REX del PC y REX del celular (los dos para Linux).
+// Lo que hay que tener antes está en pc_celular.js. Uso: xvfb-run -a node pc_psp.js <repo>. Firmado: CAZU
+const {spawn}=require('child_process'),fs=require('fs');
+const R=process.argv[2],S=ms=>new Promise(r=>setTimeout(r,ms));
+fs.rmSync('/tmp/e/h',{recursive:true,force:true}); // todo queda en /tmp/e
+const hogar=n=>{const h='/tmp/e/h/'+n;for(const d of ['.config','.local/share','.cache','Documents'])fs.mkdirSync(h+'/'+d,{recursive:true});fs.writeFileSync(h+'/.config/user-dirs.dirs','XDG_DOCUMENTS_DIR="$HOME/Documents"\n');return h};
+const procs=[];
+async function app(n,bin,puerto){const h=hogar(n);
+ const p=spawn('dbus-run-session',['--','tauri-driver','--port',puerto,'--native-port',puerto+100],{env:{...process.env,HOME:h,XDG_DATA_HOME:h+'/.local/share',XDG_CONFIG_HOME:h+'/.config',XDG_CACHE_HOME:h+'/.cache',WEBKIT_DISABLE_COMPOSITING_MODE:'1',no_proxy:'*',HTTPS_PROXY:'',HTTP_PROXY:'',https_proxy:'',http_proxy:''},stdio:['ignore',fs.openSync(`/tmp/e/${n}.log`,'w'),fs.openSync(`/tmp/e/${n}.err`,'w')],detached:true});procs.push(p);
+ await S(1500);
+ const u=`http://127.0.0.1:${puerto}`;
+ const pide=async(m,ruta,b)=>{const r=await(await fetch(u+ruta,{method:m,headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined})).json();if(r.value?.error)throw Error(r.value.error+': '+r.value.message);return r.value};
+ const s=(await pide('POST','/session',{capabilities:{alwaysMatch:{'tauri:options':{application:bin}}}})).sessionId;
+ await pide('POST',`/session/${s}/timeouts`,{script:60000});
+ const js=async(c,...args)=>{const r=await pide('POST',`/session/${s}/execute/async`,{script:`const fin=arguments[arguments.length-1],a=[...arguments].slice(0,-1);(async()=>{${c}})().then(v=>fin({v}),e=>fin({e:String(e&&e.message||e)}))`,args});if(r?.e)throw Error(r.e);return r?.v};
+ const inv=(c,a)=>js('return await window.__TAURI__.core.invoke(a[0],a[1])',c,a||{});
+ const foto=async f=>fs.writeFileSync(f,Buffer.from(await pide('GET',`/session/${s}/screenshot`),'base64'));
+ const espera=async(c,ms=15000)=>{const t=Date.now();for(;;){const v=await js('return '+c);if(v)return v;if(Date.now()-t>ms)throw Error('no pasó: '+c);await S(200)}};
+ return {js,inv,foto,espera,h}}
+const ok=(c,t)=>{console.log((c?'✓ ':'✗ ')+t);if(!c)process.exitCode=1};
+const SER='ULUS10000',pon=(d,n,t)=>{fs.mkdirSync(d+'/'+n,{recursive:true});fs.writeFileSync(d+'/'+n+'/DATA.BIN',t)},lee=(d,n)=>{try{return fs.readFileSync(d+'/'+n+'/DATA.BIN','utf8')}catch(e){return null}};
+const copias=(d,n)=>{try{return fs.readdirSync(d+'/'+n).map(x=>fs.readFileSync(d+'/'+n+'/'+x+'/DATA.BIN','utf8'))}catch(e){return []}};
+(async()=>{try{
+ const [PC,CEL]=await Promise.all([app('pc',R+'/src-tauri/target/debug/rex',4444),app('cel',R+'/android/rex-movil/src-tauri/target/debug/rex-movil',4454)]);
+ await PC.espera('!!window.__TAURI__&&!!window.RexTelefono');await CEL.espera('!!window.REX_ENLACE');
+ const dp=PC.h+'/Documents/PPSSPP/PSP',sp=dp+'/SAVEDATA',dc=CEL.h+'/.local/share/com.cazu.rex.movil/psp',sc=dc+'/nucleo/PSP/SAVEDATA';
+ pon(sc,SER+'A','cel');pon(sp,SER+'B','pc');pon(sp,'ULES99999X','de otro juego');
+ const info=await PC.inv('puente_encender');const pin=info.pin||(await PC.inv('puente_nuevo_pin')).pin||await PC.inv('puente_nuevo_pin');
+ await CEL.js(`localStorage.setItem('rex.tutorial','1');document.querySelectorAll('dialog[open]').forEach(d=>d.close());REX.mostrarConectar();document.querySelector('#dir').value='127.0.0.1';document.querySelector('#pin').value=a[0];document.querySelector('#btnEmparejar,#emparejar,#conectar button.primario')?.click()`,String(pin));
+ await CEL.espera('REX.hayPC()');
+ const con=`const p=REX.pc(),pc={base:p.base,llave:p.llave};`;
+ const ver=async()=>Object.fromEntries((await CEL.js(con+`return await window.__TAURI__.core.invoke('psp_pc_comparar',{pc,serie:a[0]})`,SER)).filas.map(f=>[f.carpeta,f.estado]));
+ const pasa=(carpeta,sentido,serie=SER)=>CEL.js(con+`return await window.__TAURI__.core.invoke('psp_pc_pasar',{pc,serie:a[0],carpeta:a[1],sentido:a[2]})`,serie,carpeta,sentido);
+ const falla=async f=>{try{await f;return ''}catch(e){return e.message}};
+ let v=await ver();ok(v[SER+'A']==='llevar'&&v[SER+'B']==='traer'&&Object.keys(v).length===2,'compara y no muestra las de otro juego: '+JSON.stringify(v));
+ await pasa(SER+'A','llevar');await pasa(SER+'B','traer');ok(lee(sp,SER+'A')==='cel'&&lee(sc,SER+'B')==='pc','pasan en los dos sentidos');
+ v=await ver();ok(Object.values(v).every(x=>x==='igual'),'quedan iguales');
+ pon(sp,SER+'A','pc2');v=await ver();ok(v[SER+'A']==='traer','sabe que avanzó en el PC');await pasa(SER+'A','traer');ok(lee(sc,SER+'A')==='pc2'&&copias(dc+'/partidas/copias',SER+'A').includes('cel'),'la trae y deja copia de la del celular');
+ pon(sp,SER+'A','pc3');pon(sc,SER+'A','cel3');v=await ver();ok(v[SER+'A']==='choque','avisa si cambió en los dos');await pasa(SER+'A','llevar');ok(lee(sp,SER+'A')==='cel3'&&copias(dp+'/rex_copias',SER+'A').includes('pc3'),'gana la elegida y deja copia de la del PC');
+ let m=await falla(pasa('ULES99999X','traer'));ok(m&&lee(sc,'ULES99999X')===null,'otro juego no pasa: '+m);
+ m=await falla(pasa('..','llevar'));ok(!!m,'ruta rara no pasa: '+m);
+ // Directo al PC, sin los filtros del celular.
+ const p=await CEL.js('const p=REX.pc();return {base:p.base,llave:p.llave}');
+ const manda=(c,s,l)=>fetch(p.base.replace(/\/$/,'')+'/api/psp/'+encodeURIComponent(c)+'?serie='+s,{method:'POST',headers:l?{authorization:'Bearer '+l}:{},body:'x'}).then(async r=>[r.status,await r.text()]);
+ let r=await manda(SER+'A',SER);ok(r[0]===401,'sin llave: '+r[0]);
+ for(const [c,t] of [['../../x','ruta'],['ULES99999X','otro juego'],[SER+'A','paquete dañado']]){r=await manda(c,SER,p.llave);ok(/"error"/.test(r[1])||r[0]>=400,t+': '+r)}
+ ok(lee(sp,SER+'A')==='cel3','nada cambió');
+ // El programa abierto en el PC
+ fs.copyFileSync('/bin/sleep','/tmp/e/PPSSPPSDL');fs.chmodSync('/tmp/e/PPSSPPSDL',0o755);const x=spawn('/tmp/e/PPSSPPSDL',['60']);await S(500);
+ m=await falla(pasa(SER+'A','llevar'));x.kill();ok(/abierto/.test(m),'con PPSSPP abierto no escribe: '+m);
+}catch(e){console.log('✗',e.message);process.exitCode=1}
+for(const p of procs)try{process.kill(-p.pid)}catch(e){}
+setTimeout(()=>process.exit(),500)})();

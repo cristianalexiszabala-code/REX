@@ -1,0 +1,140 @@
+/* Página «Emuladores»: la biblioteca con el aspecto de la del celular. */
+#emuLista, .emuFicha { --c1: #55525f; --c2: #9b97a8; }
+:is(#emuLista, .emuFicha)[data-c="ps1"], :is(#emuLista, .emuFicha) [data-c="ps1"] { --c1: #5d5580; --c2: #b9a8e6; }
+:is(#emuLista, .emuFicha)[data-c="psp"], :is(#emuLista, .emuFicha) [data-c="psp"] { --c1: #0a6f86; --c2: #3fd8f0; }
+:is(#emuLista, .emuFicha)[data-c="ps2"], :is(#emuLista, .emuFicha) [data-c="ps2"] { --c1: #1b3594; --c2: #4c78ff; }
+:is(#emuLista, .emuFicha)[data-c="ps3"], :is(#emuLista, .emuFicha) [data-c="ps3"] { --c1: #8f0f19; --c2: #ff3b47; }
+:is(#emuLista, .emuFicha)[data-c="ps4"], :is(#emuLista, .emuFicha) [data-c="ps4"] { --c1: #0a57b5; --c2: #3aa0ff; }
+:is(#emuLista, .emuFicha)[data-c="ps5"], :is(#emuLista, .emuFicha) [data-c="ps5"] { --c1: #3b4a63; --c2: #cfe0ff; }
+:is(#emuLista, .emuFicha)[data-c="cl"], :is(#emuLista, .emuFicha) [data-c="cl"], :is(#emuLista, .emuFicha)[data-c="md"], :is(#emuLista, .emuFicha) [data-c="md"] { --c1: #6b3fa0; --c2: #c58bff; }
+:is(#emuLista, .emuFicha)[data-c="nes"], :is(#emuLista, .emuFicha) [data-c="nes"] { --c1: #8a1f2b; --c2: #ff6b6b; }
+:is(#emuLista, .emuFicha)[data-c="snes"], :is(#emuLista, .emuFicha) [data-c="snes"] { --c1: #4b3f8f; --c2: #a89bff; }
+:is(#emuLista, .emuFicha)[data-c="gb"], :is(#emuLista, .emuFicha) [data-c="gb"] { --c1: #3f6b2a; --c2: #9bd96a; }
+:is(#emuLista, .emuFicha)[data-c="gba"], :is(#emuLista, .emuFicha) [data-c="gba"] { --c1: #3a2a78; --c2: #8f7bff; }
+:is(#emuLista, .emuFicha)[data-c="nds"], :is(#emuLista, .emuFicha) [data-c="nds"] { --c1: #5a5f68; --c2: #c9cfd8; }
+
+#emuLista { display: grid; gap: 14px; margin-bottom: 18px; }
+#emuLista > * { margin: 0; }
+.emuTabs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; padding-bottom: 8px; border-bottom: 2px solid var(--c2); box-shadow: 0 12px 16px -14px var(--c2); }
+.emuTabs button { display: grid; gap: 1px; justify-items: center; align-content: center; min-height: 52px; padding: 6px 4px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; cursor: pointer; }
+.emuTabs button:hover { border-color: var(--c2); }
+.emuTabs button[aria-selected="true"] { background: var(--c1); border-color: var(--c2); color: #fff; }
+.emuTabs small { font-size: 11px; line-height: 1.2; min-height: 1.2em; opacity: .85; }
+
+.emuFranja { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; border-left: 4px solid var(--c2); position: relative; z-index: 2; }
+.emuFranjaTxt { flex: 1; min-width: 240px; display: grid; gap: 2px; }
+.emuFranjaTxt small, .emuFila small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.emuFranjaBts { display: flex; align-items: flex-start; gap: 8px; }
+.emuListo { align-self: center; color: var(--ok); font-weight: 700; }
+.emuMas { position: relative; }
+.emuMas > summary, .emuOpciones > summary { list-style: none; display: inline-flex; cursor: pointer; }
+.emuMas > summary::-webkit-details-marker, .emuOpciones > summary::-webkit-details-marker { display: none; }
+.emuMas > div { position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; width: min(320px, 80vw); display: grid; gap: 8px; padding: 12px; border-radius: var(--radius-sm); background: var(--panel-solid); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.emuAviso { flex-basis: 100%; margin: 0; padding: 8px 12px; border-radius: 8px; border-left: 3px solid var(--warn); background: rgba(245,180,0,.12); font-size: 13px; }
+
+.emuFiltro { display: flex; flex-wrap: wrap; gap: 6px; }
+.emuFiltro .chip { cursor: pointer; font: inherit; font-size: 13px; padding: 6px 14px; background: var(--panel-solid); }
+.emuFiltro .chip.on { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+
+.emuRejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px 14px; align-items: start; }
+@media (min-width: 1500px) { .emuRejilla { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.emuJuego, .emuNueva { min-width: 0; padding: 0; border-radius: 10px; font: inherit; color: var(--text); cursor: pointer; }
+.emuJuego { display: grid; align-content: start; overflow: hidden; text-align: left; background: var(--panel-solid); border: 1px solid var(--line); border-top-color: var(--c2); transition: transform var(--rx-t1), border-color var(--rx-t1), box-shadow var(--rx-t1); }
+.emuJuego:hover, .emuJuego:focus-visible { transform: translateY(-3px); border-color: var(--c2); box-shadow: 0 10px 24px -10px var(--c2); }
+.emuJuego:active { transform: scale(.98); }
+.emuFalta { opacity: .55; }
+.emuLomo { display: block; padding: 3px 8px; font-size: 10px; font-weight: 800; letter-spacing: .12em; color: #fff; background: var(--c1); border-bottom: 2px solid var(--c2); }
+.emuJuego .ico, .emuPortada .ico { position: relative; display: block; overflow: hidden; color: #fff; font-size: 34px; font-weight: 800; aspect-ratio: 7 / 10; background: linear-gradient(160deg, var(--c2), var(--c1) 55%, #0d0a16); }
+.emuJuego[data-c="ps1"] .ico, .emuJuego[data-c=""] .ico, .emuPortada[data-c="ps1"] .ico, .emuPortada[data-c=""] .ico { aspect-ratio: 1; }
+.emuJuego[data-c="psp"] .ico, .emuPortada[data-c="psp"] .ico { aspect-ratio: 3 / 5; }
+.emuJuego .ico img, .emuPortada .ico img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.emuJuego[data-c="ps1"] .ico img, .emuPortada[data-c="ps1"] .ico img { object-fit: cover; }
+.emuJuego .ico.gen, .emuPortada .ico.gen { display: grid !important; place-items: center; text-shadow: 0 2px 8px rgba(0,0,0,.5); }
+.emuJuego .ico.gen::after, .emuPortada .ico.gen::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 88% 10%, rgba(255,255,255,.22) 0 22%, transparent 23%), radial-gradient(circle at 8% 92%, transparent 0 30%, rgba(255,255,255,.14) 31% 37%, transparent 38%); }
+.emuDatos { display: grid; gap: 2px; padding: 8px 10px 10px; min-width: 0; }
+.emuDatos b { font-size: 13px; line-height: 1.25; min-height: 2.5em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.emuDatos small { color: var(--muted); font-size: 12px; }
+.emuEtq { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.emuUltimo { grid-column: 1 / -1; grid-template-columns: 110px minmax(0, 1fr); grid-template-rows: auto 1fr; border-color: var(--c2); }
+.emuUltimo .emuLomo { grid-column: 1 / -1; }
+.emuJuego.emuUltimo .ico { aspect-ratio: auto; height: 130px; }
+.emuJuego.emuUltimo .ico img { object-fit: cover; }
+.emuUltimo .emuDatos { align-self: center; padding: 12px 18px; }
+.emuUltimo .emuDatos b { font-size: 20px; min-height: 0; }
+.emuNueva { align-self: stretch; min-height: 180px; border: 2px dashed var(--c2); background: var(--panel); font-weight: 700; }
+.emuNueva span { display: grid; justify-items: center; gap: 4px; }
+.emuNueva i { font-style: normal; font-size: 34px; line-height: 1; }
+.emuTit { margin: 8px 0 0; font-size: 17px; }
+.emuVacia { text-align: center; padding: 36px 24px; }
+.emuVacia .emuBts { justify-content: center; }
+.emuBts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.emuFila { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.emuFila > span { display: grid; min-width: 0; }
+.emuCarpetas > summary { cursor: pointer; font-weight: 700; }
+
+/* Ficha ancha: carátula a la izquierda, texto a la derecha, fondo grande detrás. */
+.emuFicha { margin: auto; width: min(940px, 94vw); max-height: 90vh; padding: 0; overflow: auto; border: 1px solid var(--line); border-top: 3px solid var(--c2); border-radius: var(--radius); background: var(--panel-solid); color: var(--text); box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+.emuFicha[open] { animation: deslizar var(--rx-t2) cubic-bezier(.2,.8,.2,1) both; }
+.emuFicha::backdrop { background: rgba(5,3,10,.72); }
+.emuFondo { height: 200px; overflow: hidden; background: linear-gradient(160deg, var(--c2), var(--c1) 60%, #0d0a16); -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+.emuFondo img { width: 100%; height: 100%; object-fit: cover; }
+.emuFondo img.borroso { filter: blur(22px) brightness(.7); transform: scale(1.2); }
+.emuCerrar { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: rgba(0,0,0,.55); color: #fff; font: inherit; cursor: pointer; }
+.emuCuerpo { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 22px; padding: 0 24px 24px; margin-top: -90px; position: relative; }
+.emuPortada { align-self: start; overflow: hidden; border-radius: 10px; border: 1px solid var(--line); border-top-color: var(--c2); box-shadow: 0 14px 30px rgba(0,0,0,.5); }
+.emuPortada .ico { font-size: 56px; }
+.emuInfo { display: grid; align-content: start; gap: 12px; padding-top: 60px; min-width: 0; }
+.emuInfo h2 { margin: 0; font-size: 26px; overflow-wrap: anywhere; text-shadow: 0 2px 10px rgba(0,0,0,.7); }
+.emuInfo dl { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 0; }
+.emuInfo dt { color: var(--muted); font-size: 12px; }
+.emuInfo dd { margin: 0; font-weight: 700; }
+.emuJugar { justify-self: start; min-width: 220px; justify-content: center; }
+.emuTexto { margin: 0; line-height: 1.55; white-space: pre-line; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; }
+.emuTexto.abierta { display: block; }
+.emuEnlace { background: none; border: 0; padding: 4px 0; color: var(--accent2); font: inherit; cursor: pointer; }
+.emuPie { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 12.5px; }
+.emuSinopsis textarea, .emuFicha input, .emuFicha select, .emuFranja select { width: 100%; padding: 8px 10px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--bg2); color: var(--text); font: inherit; }
+.emuFicha label { display: grid; gap: 4px; font-size: 13px; }
+.emuPregunta { color: var(--warn); font-weight: 700; }
+.emuOpciones > div { display: grid; gap: 10px; margin-top: 10px; }
+.emuNombre { display: flex; gap: 8px; }
+.emuNombre button { white-space: nowrap; }
+.emuExtra:empty { display: none; }
+.emuExtra { display: grid; gap: 10px; justify-items: start; }
+.emuCalidad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
+.emuCalidad .chip { display: grid; gap: 2px; padding: 8px; text-align: center; min-height: 52px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg2); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+.emuCalidad small, .emuUno small { font-size: 14px; color: var(--muted); }
+.emuCalidad .chip.on { border-color: var(--c2); box-shadow: inset 0 0 0 1px var(--c2); background: color-mix(in srgb, var(--c2) 22%, var(--bg2)); }
+.emuCalidad .chip.on small { color: inherit; }
+.emuUno { width: 100%; }
+.emuUno > div { display: grid; gap: 10px; margin-top: 10px; }
+.emuJugado { margin: 0; color: var(--muted); font-size: 14px; }
+.emuFallo { margin: 0; padding: 10px 12px; border: 1px solid #f55; border-radius: var(--radius-sm); font-size: 14px; }
+/* Hojas sobre la ficha: partidas guardadas y comprimidos. */
+.emuHoja { margin: auto; width: min(560px, 94vw); max-height: 90vh; padding: 0; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-solid); color: var(--text); box-shadow: 0 30px 80px rgba(0,0,0,.6); font-size: 14px; }
+.emuHoja::backdrop { background: rgba(5,3,10,.72); }
+.emuHojaCuerpo { display: grid; gap: 10px; padding: 18px; }
+.emuHoja h2, .emuHoja h3, .emuHoja p { margin: 0; }
+.emuHoja .ayuda, .emuHoja small { font-size: 14px; }
+.emuHoja label, .emuHoja form { display: grid; gap: 6px; }
+.emuHoja form { gap: 10px; }
+.emuHoja input:not([type=checkbox]), .emuHoja select { width: 100%; padding: 8px 10px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--bg2); color: var(--text); font: inherit; }
+.emuHoja progress { width: 100%; height: 14px; }
+.emuHoja .emuVer { display: flex; align-items: center; gap: 8px; }
+.emuHoja .emuBts { display: flex; flex-wrap: wrap; gap: 8px; }
+.emuHoja button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.emuPartida { display: grid; gap: 2px; text-align: left; justify-items: start; }
+.emuSitios { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.emuSitios > small { grid-column: 1 / -1; }
+.emuNota, .emuPaso { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.emuBien { padding: 10px 12px; border: 1px solid var(--ok); border-radius: var(--radius-sm); }
+.emuFicha .emuAparte { display: flex; align-items: center; gap: 8px; }
+.emuFicha .emuAparte input { width: 18px; height: 18px; flex: none; }
+@media (max-width: 720px) {
+  .emuCuerpo { grid-template-columns: 1fr; }
+  .emuPortada { width: 160px; }
+  .emuInfo { padding-top: 0; }
+  .emuTabs { grid-template-columns: repeat(4, 1fr); }
+}
+:root[data-rx-anim="no"] :is(.emuJuego, .emuFicha) { transition: none; animation: none; }
+@media (prefers-reduced-motion: reduce) { .emuJuego, .emuFicha[open] { transition: none; animation: none; } }

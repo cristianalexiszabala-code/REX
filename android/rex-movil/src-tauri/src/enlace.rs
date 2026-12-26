@@ -136,6 +136,16 @@ async fn llamar(pc: &Pc, cmd: &str, args: Value, segundos: u64) -> Result<Value,
     }
 }
 
+/// Una orden al PC, para otros módulos.
+pub(crate) async fn pedir(pc: &Pc, cmd: &str, args: Value) -> Result<Value, String> {
+    Ok(llamar(pc, cmd, args, 120).await?)
+}
+/// Manda un paquete al PC, para otros módulos.
+pub(crate) async fn mandar(pc: &Pc, ruta: &[&str], q: &[(&str, &str)], b: Vec<u8>) -> Result<Value, String> {
+    let x = CLIENTE.post(url(pc, ruta, q)?).bearer_auth(&pc.llave).timeout(Duration::from_secs(120)).body(b).send().await.map_err(red)?;
+    Ok(respuesta(x).await?)
+}
+
 /// Repite lo que falle por el Wi-Fi, esperando cada vez un poco más (unos 45 s en total).
 async fn con_reintentos<T, F, Fu>(mut f: F) -> Result<T, Fallo>
 where

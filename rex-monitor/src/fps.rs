@@ -124,6 +124,11 @@ pub struct Medidor {
 
 impl Medidor {
     pub fn arrancar(exe: &Path, pid: u32) -> Result<Self, String> {
+        Self::arrancar_en(exe, pid, "REX_FPS")
+    }
+
+    /// Con otro nombre de sesión, dos medidores (el mini panel y el ayudante) no se cierran entre sí.
+    pub fn arrancar_en(exe: &Path, pid: u32, sesion: &str) -> Result<Self, String> {
         let mut c = Command::new(exe);
         c.args(["--process_id", &pid.to_string()])
             .args([
@@ -134,7 +139,7 @@ impl Medidor {
             ])
             .args([
                 "--session_name",
-                "REX_FPS",
+                sesion,
                 "--track_frame_type",
                 "--no_track_input",
                 "--no_track_gpu",
@@ -198,6 +203,16 @@ impl Medidor {
             2 => Estado::SinPermiso,
             3 => Estado::Fallo,
             _ => Estado::Midiendo,
+        }
+    }
+
+    /// Olvida los cuadros de antes: lo siguiente se mide limpio (también el 1 % bajo).
+    pub fn vaciar(&mut self) {
+        self.desde = Instant::now();
+        if let Ok(mut c) = self.contador.lock() {
+            c.ultimos.clear();
+            c.pos = 0;
+            c.tomar(1.0);
         }
     }
 

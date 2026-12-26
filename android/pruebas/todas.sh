@@ -5,6 +5,7 @@ adb shell settings put global hide_error_dialogs 1
 M=0
 android/pruebas/ps1/probar.sh || M=1
 android/pruebas/dentro/probar.sh psp android/pruebas/psp/EBOOT.PBP || M=1
+android/pruebas/psp/vulkan.sh || M=1
 android/pruebas/dentro/probar.sh ps2 /tmp/j/ps2.iso || M=1
 android/pruebas/psp/burbuja.sh || M=1
 exit $M

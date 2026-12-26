@@ -3,7 +3,7 @@
 //! Firmado: CAZU
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::fs::{File, OpenOptions};
-use std::os::unix::fs::{FileExt, MetadataExt};
+use crate::sistema::EnSitio;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -26,7 +26,7 @@ pub fn a_la_memoria() {
 }
 fn cargar(archivos: &[std::sync::Weak<File>], cupo: u64, espera: std::time::Duration) -> u64 {
     // Hereda la prioridad del juego y le quitaría procesador.
-    unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 10); }
+    crate::sistema::sin_prisa();
     // Primero que arranque el juego: al principio también lee mucho.
     std::thread::sleep(espera);
     let (mut buf, mut van) = (vec![0u8; 1 << 20], 0u64);
@@ -62,7 +62,7 @@ struct Abierto {
 
 impl Abierto {
     fn nuevo(ruta: CString, f: Arc<File>) -> Option<Self> {
-        let tam = f.metadata().ok()?.size();
+        let tam = f.metadata().ok()?.len();
         Some(Abierto { ruta, f, pos: 0, tam, buf: vec![], buf_en: 0 })
     }
     fn leer(&mut self, d: &mut [u8]) -> std::io::Result<usize> {

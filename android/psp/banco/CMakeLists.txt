@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.10)
+project(rexbanco C)
+add_executable(rexbanco main.c)
+target_compile_options(rexbanco PRIVATE -O2 -G0)
+target_link_libraries(rexbanco pspgum pspgu pspdisplay pspge m)
+create_pbp_file(TARGET rexbanco TITLE "REX banco" ICON_PATH NULL BACKGROUND_PATH NULL PREVIEW_PATH NULL)

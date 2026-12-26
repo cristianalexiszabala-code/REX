@@ -68,6 +68,9 @@ internal fun Context.campo(pista: String, numero: Boolean = true) = EditText(thi
     imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI }
 internal fun Context.interruptor(t: String, puesto: Boolean, f: (Boolean) -> Unit) = Switch(this).apply { text = t; setTextColor(LETRA); textSize = 14f; isChecked = puesto; trackTintList = android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(ACENTO, 0xFF5B4E78.toInt())); minHeight = dp(44); setOnCheckedChangeListener { _, si -> f(si) } }
 
+/** «Screen (21:9) UltraWide» → 2,33. null si no es un código de pantalla larga como la de un celular. */
+internal fun proporcion(nombre: String) = Regex("""\bScreen \(?(\d+(?:\.\d+)?):9\b""").find(nombre)?.let { it.groupValues[1].toFloat() / 9 }?.takeIf { it in 1.95f..2.6f }
+
 /** Quien muestra el menú: la pantalla de PS1 o la burbuja. */
 interface CasaTrucos {
     val cuerpo: LinearLayout
@@ -341,6 +344,24 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
                     })
                 }
                 if (con60) sitio.mas(letra("60 FPS pide más celular: si va lento, apágalo.", 13f, GRIS))
+            }
+        }
+    }
+    /** PSP: hay juegos con un código que les enseña a dibujar más ancho. Se usa el de la pantalla más parecida a la de este
+        celular (`largo` = ancho entre alto). Si el juego no tiene, no se pinta nada. */
+    fun verAncha(sitio: LinearLayout, largo: Float, luego: () -> Unit) {
+        if (largo < 1.85f) return
+        cargarListas({ sitio.parent != null }) { mal ->
+            if (mal != null) return@cargarListas
+            val hay = hechos.orEmpty().filter { suyo(it) && proporcion(it.getString("nombre")) != null }
+            val h = hay.minByOrNull { Math.abs(proporcion(it.getString("nombre"))!! - largo) } ?: return@cargarListas
+            orden("trucos") { r ->
+                val mios = trucosDe(r)
+                sitio.mas(interruptor("🖥 Pantalla ancha de verdad: ver más juego a los lados", mios.any { it.getString("nombre") == h.getString("nombre") && it.getBoolean("activo") }) { si ->
+                    if (si) hay.forEach { o -> mios.filter { it.getString("nombre") == o.getString("nombre") }.forEach { it.put("activo", false) } }
+                    encender(mios, h, h.getString("codigo"), si); luego()
+                })
+                sitio.mas(letra("No deforma la imagen. Los letreros del juego pueden verse más anchos. Para quitarla del todo, apágala y abre el juego otra vez.", 13f, GRIS))
             }
         }
     }

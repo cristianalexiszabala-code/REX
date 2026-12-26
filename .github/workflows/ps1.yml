@@ -4,7 +4,7 @@ name: PS1 en el celular (prueba)
 on:
   push:
     branches: ["claude/**"]
-    paths: [".github/workflows/ps1.yml", "android/pruebas/ps1/**", "android/pruebas/psp/burbuja.sh", "android/pruebas/todas.sh", "android/pruebas/dentro/**", "android/pruebas/ps2/**", "android/rex-movil/ps1/**", "android/rex-movil/kotlin/RexPs1.kt", "android/rex-movil/kotlin/RexTrucos.kt", "android/rex-movil/src-tauri/src/ps1.rs"]
+    paths: [".github/workflows/ps1.yml", "android/pruebas/ps1/**", "android/pruebas/psp/burbuja.sh", "android/pruebas/psp/vulkan.sh", "android/pruebas/todas.sh", "android/pruebas/dentro/**", "android/pruebas/ps2/**", "android/rex-movil/ps1/**", "android/rex-movil/kotlin/RexPs1.kt", "android/rex-movil/kotlin/RexTrucos.kt", "android/rex-movil/src-tauri/src/ps1.rs"]
   workflow_dispatch: {}
 jobs:
   ps1:
@@ -40,20 +40,26 @@ jobs:
       - name: Disco de prueba (programa libre de github.com/PeterLemon/PSX, no se guarda en REX)
         run: |
           mkdir -p /tmp/j; pip install -q pycdlib
-          curl -fsSL -o /tmp/j/p.exe https://raw.githubusercontent.com/PeterLemon/PSX/master/Demo/PSXNICCC/PSXNICCC.exe
+          curl -fsSL --retry 8 --retry-delay 15 -o /tmp/j/p.exe https://raw.githubusercontent.com/PeterLemon/PSX/master/Demo/PSXNICCC/PSXNICCC.exe
           python3 android/pruebas/ps1/disco.py /tmp/j/p.exe /tmp/j/disco
-          curl -fsSL -o /tmp/j/n.zip https://buildbot.libretro.com/nightly/android/latest/x86_64/pcsx_rearmed_libretro_android.so.zip
+          curl -fsSL --retry 8 --retry-delay 15 -o /tmp/j/n.zip https://buildbot.libretro.com/nightly/android/latest/x86_64/pcsx_rearmed_libretro_android.so.zip
           unzip -p /tmp/j/n.zip > /tmp/j/nucleo.so
-          curl -fsSL -o /tmp/j/n2.zip https://buildbot.libretro.com/nightly/android/latest/x86_64/ppsspp_libretro_android.so.zip
+          curl -fsSL --retry 8 --retry-delay 15 -o /tmp/j/n2.zip https://buildbot.libretro.com/nightly/android/latest/x86_64/ppsspp_libretro_android.so.zip
           unzip -p /tmp/j/n2.zip > /tmp/j/psp.so
-          curl -fsSL -o /tmp/j/sis.zip https://buildbot.libretro.com/assets/system/PPSSPP.zip
+          curl -fsSL --retry 8 --retry-delay 15 -o /tmp/j/sis.zip https://buildbot.libretro.com/assets/system/PPSSPP.zip
           unzip -q /tmp/j/sis.zip -d /tmp/j/sis
-          curl -fsSL -o /tmp/j/n3.zip https://buildbot.libretro.com/nightly/android/latest/x86_64/play_libretro_android.so.zip
+          curl -fsSL --retry 8 --retry-delay 15 -o /tmp/j/n3.zip https://buildbot.libretro.com/nightly/android/latest/x86_64/play_libretro_android.so.zip
           unzip -p /tmp/j/n3.zip > /tmp/j/ps2.so
           docker run --rm -v "$PWD/android/pruebas/ps2:/s" -v /tmp/j:/j ps2dev/ps2dev:latest sh /s/armar.sh
           python3 android/pruebas/ps2/disco.py /tmp/j/ps2.elf /tmp/j/ps2.iso
-          curl -fsSL -o /tmp/j/ppsspp.apk https://www.ppsspp.org/files/2_0_2/ppsspp.apk
+          curl -fsSL --retry 8 --retry-delay 15 -o /tmp/j/ppsspp.apk https://www.ppsspp.org/files/2_0_2/ppsspp.apk
           docker run --rm -v "$PWD/android/pruebas/psp:/s" pspdev/pspdev:latest sh -c 'mkdir -p /tmp/b && cd /tmp/b && psp-cmake /s && make && cp EBOOT.PBP /s/'
+      - name: El último «PSP de REX» compilado en esta rama
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          which convert || sudo apt-get install -y -qq imagemagick > /dev/null
+          i=$(gh run list -w rexpsp.yml -b "$GITHUB_REF_NAME" -s success -L 1 --json databaseId -q '.[0].databaseId') || true
+          if [ -n "$i" ]; then gh run download "$i" -n rexpsp-x86_64 -D /tmp/j/rp && unzip -p /tmp/j/rp/rexpsp-x86_64.zip > /tmp/j/rexpsp.so; fi
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30

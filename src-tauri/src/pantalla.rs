@@ -57,6 +57,13 @@ struct Sesion {
 }
 
 static SESION: Mutex<Option<Sesion>> = Mutex::new(None);
+
+/// Traducir en pantalla está encendido.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn en_uso() -> bool {
+    SESION.try_lock().map_or(true, |s| s.is_some())
+}
+
 /// Sube con cada orden: un resultado de una orden vieja no se muestra.
 static TURNO: AtomicU64 = AtomicU64::new(0);
 static AUTO: AtomicBool = AtomicBool::new(false);

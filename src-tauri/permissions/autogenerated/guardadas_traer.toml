@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-guardadas-traer"
+description = "Enables the guardadas_traer command without any pre-configured scope."
+commands.allow = ["guardadas_traer"]
+
+[[permission]]
+identifier = "deny-guardadas-traer"
+description = "Denies the guardadas_traer command without any pre-configured scope."
+commands.deny = ["guardadas_traer"]

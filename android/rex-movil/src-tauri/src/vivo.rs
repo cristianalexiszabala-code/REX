@@ -167,7 +167,7 @@ pub fn orden(que: &str, v: &Value) -> Result<Value, String> {
     let j = g.as_mut().ok_or("SIN_JUEGO")?;
     match que {
         "opciones" => {
-            let mut l = crate::play::play_opciones(j.consola.id().into());
+            let mut l = crate::play::opciones(j.consola.id());
             for o in l.as_array_mut().into_iter().flatten() {
                 let (seccion, clave) = (crate::play::seccion(j.consola.id(), o["id"].as_str().unwrap_or("")), o["id"].clone());
                 o["hoy"] = j.orden("ajuste", &json!({ "seccion": seccion, "clave": clave }))?["valor"].clone();
