@@ -168,6 +168,7 @@ pub fn run() {
             }
             acelerador::recuperar(app.handle());
             // Juego a pantalla completa (aunque no lo abra REX): la interfaz pausa los fondos animados.
+            webview_ram::cuidar(app.handle());
             monitor::vigilar_pantalla_completa(app.handle());
             foco::recuperar(); // v0.39: modo eficiencia que quedó puesto si REX se cerró de golpe
             descargas::usar_app(app.handle());
@@ -434,6 +435,11 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("no se pudo iniciar REX")
         .run(|_, e| {
+            if let tauri::RunEvent::ExitRequested { api, code: None, .. } = &e {
+                if webview_ram::renaciendo() {
+                    api.prevent_exit();
+                }
+            }
             if let tauri::RunEvent::Exit = e {
                 apk_teclas::terminar();
                 registro::cerrar_bien();
