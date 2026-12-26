@@ -13,6 +13,7 @@ pub mod celular;
 mod descargado;
 pub mod easyrpg;
 pub mod enlace;
+pub mod fondo;
 #[path = "../../../../src-tauri/src/intercambio.rs"]
 pub mod intercambio;
 #[path = "../../../../src-tauri/src/intercambio_psp.rs"]

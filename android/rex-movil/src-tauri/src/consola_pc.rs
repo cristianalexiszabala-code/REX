@@ -174,7 +174,7 @@ fn datos(app: &AppHandle) -> R<PathBuf> { app.path().app_data_dir().map_err(|e| 
 #[tauri::command]
 pub async fn consola_comparar(app: AppHandle, pc: Pc, consola: String, serie: String, id: String) -> R<Value> {
     let d = datos(&app)?;
-    let _t = crate::al_dia::esperar_turno().await;
+    let _t = crate::al_dia::esperar_turno(&d).await;
     let v = mirar(&d, &pc, &consola, &serie, &id).await?;
     let l = lugar(&d, &consola, &serie, &id)?;
     let filas: Vec<Value> = v.filas.iter().map(|f| {
@@ -188,7 +188,7 @@ pub async fn consola_comparar(app: AppHandle, pc: Pc, consola: String, serie: St
 #[tauri::command]
 pub async fn consola_pasar(app: AppHandle, pc: Pc, consola: String, serie: String, id: String, carpeta: String, sentido: String) -> R<()> {
     let d = datos(&app)?;
-    let _t = crate::al_dia::esperar_turno().await;
+    let _t = crate::al_dia::esperar_turno(&d).await;
     let v = mirar(&d, &pc, &consola, &serie, &id).await?;
     if v.abierto { return Err("El juego o su emulador está abierto en el PC. Ciérralo y vuelve a pasar la partida.".into()) }
     if v.repetida { return Err("Hay dos juegos con la misma serie en el PC: no toco sus partidas.".into()) }

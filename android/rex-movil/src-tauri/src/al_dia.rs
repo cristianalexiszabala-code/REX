@@ -4,13 +4,13 @@
 //! la deja anotada en «pendientes» para preguntar. Firmado: CAZU
 use crate::consola_pc;
 use crate::enlace::{self, Pc};
+use crate::fondo;
 use crate::intercambio::{self as inter, Estado};
 use crate::juegos::JuegoLocal;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
@@ -104,32 +104,19 @@ fn cambiar(datos: &Path, f: impl FnOnce(&mut Cfg)) -> R<Cfg> {
 
 /* ---------- una cosa a la vez ---------- */
 
-static EN_MARCHA: AtomicBool = AtomicBool::new(false);
-pub(crate) struct Turno;
-impl Turno {
-    fn tomar() -> Option<Self> {
-        (!EN_MARCHA.swap(true, Ordering::SeqCst)).then_some(Turno)
-    }
-}
-impl Drop for Turno {
-    fn drop(&mut self) {
-        EN_MARCHA.store(false, Ordering::SeqCst);
-    }
-}
-/// Para lo que se pide a mano: espera a que acabe la vuelta.
-pub(crate) async fn esperar_turno() -> Turno {
+/// Para lo que se pide a mano: espera a que acabe la vuelta (aunque sea la de la tarea de Android).
+pub(crate) async fn esperar_turno(datos: &Path) -> fondo::Cerrojo {
     loop {
-        if let Some(t) = Turno::tomar() {
+        if let Some(t) = fondo::cerrojo(datos) {
             return t;
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
 }
 
-/// ¿Hay un juego abierto en el teléfono (dentro de REX o en el emulador)?
+/// ¿Hay un juego abierto en el teléfono (en el visor o en el emulador)? Solo con la app abierta.
 pub(crate) fn ocupado(app: &AppHandle) -> bool {
-    app.try_state::<crate::juegos::Abierto>().is_some_and(|a| a.0.lock().is_ok_and(|x| x.is_some()))
-        || crate::play::orden(json!({ "que": "jugando" })).is_ok_and(|v| v == true)
+    app.path().app_data_dir().is_ok_and(|d| fondo::hay_juego(&d)) || crate::play::orden(json!({ "que": "jugando" })).is_ok_and(|v| v == true)
 }
 
 /* ---------- la vuelta ---------- */
@@ -248,10 +235,8 @@ async fn consolas(datos: &Path, pc: &Pc, cfg: &Cfg, solo: Option<&str>, ocupado:
         return;
     }
     // La lista del PC se pide una vez por vuelta.
-    let del_pc: Option<HashSet<(String, String)>> = match enlace::pedir(pc, "inter_consolas", json!({})).await {
-        Ok(l) => Some(l.as_array().into_iter().flatten().filter_map(|g| Some((g["consola"].as_str()?.to_string(), crate::intercambio_consola::alnum(g["serie"].as_str()?)))).collect()),
-        // Un PC de antes solo sabe de PSP.
-        Err(e) if consola_pc::es_viejo(&e) => None,
+    let del_pc: HashSet<(String, String)> = match enlace::pedir(pc, "inter_consolas", json!({})).await {
+        Ok(l) => l.as_array().into_iter().flatten().filter_map(|g| Some((g["consola"].as_str()?.to_string(), crate::intercambio_consola::alnum(g["serie"].as_str()?)))).collect(),
         Err(e) => {
             v.fallo("", e);
             return;
@@ -259,10 +244,8 @@ async fn consolas(datos: &Path, pc: &Pc, cfg: &Cfg, solo: Option<&str>, ocupado:
     };
     for c in mias {
         let serie = crate::intercambio_consola::alnum(&c.serie);
-        match &del_pc {
-            Some(l) if !l.contains(&(c.consola.clone(), serie.clone())) => continue,
-            None if c.consola != "psp" => continue,
-            _ => {}
+        if !del_pc.contains(&(c.consola.clone(), serie.clone())) {
+            continue;
         }
         if ocupado() {
             break;
@@ -309,16 +292,35 @@ async fn consolas(datos: &Path, pc: &Pc, cfg: &Cfg, solo: Option<&str>, ocupado:
     }
 }
 
+/// El PC emparejado (quizá con otra dirección, que se guarda). None = no está en esta red.
+async fn del_pc_emparejado(datos: &Path, g: &PcGuardado) -> Option<Pc> {
+    let pc = fondo::encontrar_pc(&Pc { base: g.base.clone(), llave: g.llave.clone() }).await?;
+    if pc.base != g.base {
+        let _ = cambiar(datos, |c| {
+            if let Some(x) = c.pc.as_mut().filter(|x| x.llave == pc.llave) {
+                x.base = pc.base.clone();
+            }
+        });
+    }
+    Some(pc)
+}
+
 /// Una vuelta. `solo` = el id de un juego del teléfono o «consola:serie»; None = todo.
 /// `ocupado` se mira antes de cada escritura en el celular.
-pub async fn ronda(datos: &Path, solo: Option<&str>, ocupado: &(dyn Fn() -> bool + Sync)) -> R<Resumen> {
-    let Some(_turno) = Turno::tomar() else { return Ok(Resumen { ocupada: true, ..Default::default() }) };
+pub async fn ronda(datos: &Path, solo: Option<&str>, ocupado: &(dyn Fn() -> bool + Sync)) -> Result<Value, String> {
+    vuelta(datos, solo, ocupado).await.and_then(|r| serde_json::to_value(r).map_err(|e| e.to_string()))
+}
+
+async fn vuelta(datos: &Path, solo: Option<&str>, ocupado: &(dyn Fn() -> bool + Sync)) -> R<Resumen> {
+    let Some(_turno) = fondo::cerrojo(datos) else { return Ok(Resumen { ocupada: true, ..Default::default() }) };
+    let ocupado = &|| ocupado() || fondo::hay_juego(datos);
     let cfg = leer(datos);
     let Some(g) = cfg.pc.clone().filter(|_| cfg.activo) else { return Ok(Resumen { pendientes: cfg.pendientes.len(), ..Default::default() }) };
     if ocupado() {
         return Ok(Resumen { pendientes: cfg.pendientes.len(), ..Default::default() });
     }
-    let pc = Pc { base: g.base, llave: g.llave };
+    // Antes de dar la llave a nadie: ¿es el PC de la persona? Si no está, se termina sin avisar.
+    let Some(pc) = del_pc_emparejado(datos, &g).await else { return Ok(Resumen { pendientes: cfg.pendientes.len(), ..Default::default() }) };
     let mut v = Vuelta { r: Resumen::default(), pendientes: vec![], miradas: HashSet::new() };
     let de_consola = solo.is_some_and(|s| s.contains(':'));
     let sigue = de_consola || motores(datos, &pc, solo, ocupado, &mut v).await;
@@ -375,6 +377,10 @@ pub fn al_dia_config(app: AppHandle, pc: Option<PcGuardado>, sin_pc: Option<bool
         if let Some(l) = consolas { c.consolas = l }
         if let Some(a) = activo { c.activo = a }
     })?;
+    // La tarea de Android (con REX cerrado) sigue al interruptor.
+    if let Err(e) = fondo::programar(c.activo && c.pc.is_some()) {
+        eprintln!("al día: {e}");
+    }
     Ok(para_la_pagina(c))
 }
 
@@ -384,7 +390,7 @@ pub fn al_dia_estado(app: AppHandle) -> R<Value> {
 }
 
 #[tauri::command]
-pub async fn al_dia_ronda(app: AppHandle, solo: Option<String>) -> R<Resumen> {
+pub async fn al_dia_ronda(app: AppHandle, solo: Option<String>) -> R<Value> {
     let d = datos(&app)?;
     ronda(&d, solo.as_deref(), &|| ocupado(&app)).await
 }
@@ -396,9 +402,9 @@ pub async fn al_dia_resolver(app: AppHandle, clave: String, que: String) -> R<Va
     let cfg = leer(&d);
     let p = cfg.pendientes.iter().find(|p| p.clave == clave).cloned().ok_or("Eso ya no está pendiente")?;
     let g = cfg.pc.ok_or("Conecta primero el PC")?;
-    let pc = Pc { base: g.base, llave: g.llave };
+    let _t = esperar_turno(&d).await;
+    let pc = del_pc_emparejado(&d, &g).await.ok_or("No encuentro tu PC en esta red")?;
     let ocupado = || ocupado(&app);
-    let _t = esperar_turno().await;
     if p.tipo == "consola" {
         let v = consola_pc::mirar(&d, &pc, &p.consola, &p.serie, &p.id).await?;
         if v.abierto { return Err("El juego está abierto en el PC: ciérralo primero.".into()) }

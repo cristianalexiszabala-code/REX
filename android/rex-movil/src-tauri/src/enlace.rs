@@ -598,7 +598,7 @@ pub async fn partidas_al_dia(app: AppHandle, pc: Pc, id: String, solo: Option<St
     if !OCUPADO.load(Ordering::SeqCst) {
         CANCELAR.store(false, Ordering::SeqCst);
     }
-    let _t = crate::al_dia::esperar_turno().await;
+    let _t = crate::al_dia::esperar_turno(&d).await;
     al_dia_en(&d, &pc, &id, solo, choque, versiones, &|| crate::al_dia::ocupado(&app)).await
 }
 

@@ -83,6 +83,11 @@ if ($t -notmatch 'KILL_BACKGROUND_PROCESSES') {
 if ($t -notmatch 'MANAGE_EXTERNAL_STORAGE') {
   $t = $t -replace '(<application)', "<uses-permission android:name=`"android.permission.MANAGE_EXTERNAL_STORAGE`" tools:ignore=`"ScopedStorage`" />`n    `$1"
 }
+# 14) Partidas al día con REX cerrado (kotlin/RexAlDia.kt): tarea de Android con wifi, en su propio proceso.
+if ($t -notmatch 'RexAlDia') {
+  $t = $t -replace '(<application)', "<uses-permission android:name=`"android.permission.ACCESS_NETWORK_STATE`" />`n    <uses-permission android:name=`"android.permission.RECEIVE_BOOT_COMPLETED`" />`n    `$1"
+  $t = $t -replace '(</application>)', "    <service android:name=`"com.cazu.rex.movil.RexAlDia`" android:exported=`"false`" android:process=`":partidas`" android:permission=`"android.permission.BIND_JOB_SERVICE`" />`n    `$1"
+}
 # 11) Android trata a REX como juego: modo juego del celular y prioridad al jugar.
 if ($t -notmatch 'appCategory') { $t = $t -replace '<application', '<application android:appCategory="game"' }
 # 12) «Abrir con REX» desde las descargas (play_abrir.rs). Solo por tipo: las direcciones no traen extensión.
@@ -94,7 +99,7 @@ if ($t -notmatch 'Abrir con REX') {
 }
 [IO.File]::WriteAllText($man, $t)
 # Rust llama a RexApps por su nombre: que el optimizador no la borre ni la renombre.
-[IO.File]::WriteAllText((Join-Path $gen "app/rex-apps.pro"), "-keep class com.cazu.rex.movil.RexApps { *; }`n-keep class com.cazu.rex.movil.RexPlay { *; }`n-keep class com.cazu.rex.movil.RexElegir { *; }`n-keep class com.cazu.rex.movil.Ps1Nativo { *; }`n-keep class com.cazu.rex.movil.VivoNativo { *; }`n-keep class com.cazu.rex.movil.MainActivity { *; }`n")
+[IO.File]::WriteAllText((Join-Path $gen "app/rex-apps.pro"), "-keep class com.cazu.rex.movil.RexApps { *; }`n-keep class com.cazu.rex.movil.RexPlay { *; }`n-keep class com.cazu.rex.movil.RexElegir { *; }`n-keep class com.cazu.rex.movil.Ps1Nativo { *; }`n-keep class com.cazu.rex.movil.VivoNativo { *; }`n-keep class com.cazu.rex.movil.RexAlDia { *; }`n-keep class com.cazu.rex.movil.AlDiaNativo { *; }`n-keep class com.cazu.rex.movil.MainActivity { *; }`n")
 $act = Get-ChildItem (Join-Path $gen "app/src/main/java") -Recurse -Filter MainActivity.kt | Select-Object -First 1
 # Al volver desde Recientes, Android entrega otra vez el mismo archivo: no se vuelve a ofrecer.
 $k = Get-Content $act.FullName -Raw
@@ -132,6 +137,7 @@ Copy-Item (Join-Path $PSScriptRoot "kotlin/RexApps.kt") (Join-Path $act.Director
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexPlay.kt") (Join-Path $act.DirectoryName "RexPlay.kt") -Force
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexPs1.kt") (Join-Path $act.DirectoryName "RexPs1.kt") -Force
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexTrucos.kt") (Join-Path $act.DirectoryName "RexTrucos.kt") -Force
+Copy-Item (Join-Path $PSScriptRoot "kotlin/RexAlDia.kt") (Join-Path $act.DirectoryName "RexAlDia.kt") -Force
 
 $draw = Join-Path $gen "app/src/main/res/drawable"
 New-Item -ItemType Directory -Force $draw | Out-Null
