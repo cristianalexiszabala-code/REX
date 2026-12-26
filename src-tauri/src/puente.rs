@@ -75,6 +75,7 @@ pub const PERMITIDOS: &[&str] = &[
     // mando del celular encima de Moonlight (mando.rs; el PC tiene que permitirlo)
     "mando_abrir",
     "mando_cerrar",
+    "mando_modo",
     "cheats_listar",
     "cheats_leer",
     "cheats_guardar",
