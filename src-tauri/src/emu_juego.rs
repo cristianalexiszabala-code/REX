@@ -214,6 +214,15 @@ fn preparar(exe: &Path, j: &Pedido) -> R<()> {
             c.extend([("EmuCore", "EnablePINE", "true"), ("EmuCore", "PINESlot", "28011")]);
             cambiar(&f, &play::poner_ini(&t, &c))
         }
+        // PPSSPP aparte: su puerta para los trucos es el depurador remoto.
+        "psp" => {
+            let d = exe.parent().filter(|d| !d.join("installed.txt").is_file()).map(|d| d.join("memstick"));
+            let f = d.into_iter().chain(dirs::document_dir().map(|d| d.join("PPSSPP"))).chain(dirs::config_dir().map(|d| d.join("ppsspp")))
+                .map(|d| d.join("PSP/SYSTEM/ppsspp.ini")).find(|f| f.is_file());
+            let Some(f) = f else { return Ok(()) };
+            let t = std::fs::read_to_string(&f).map_err(|e| e.to_string())?;
+            cambiar(&f, &play::poner_ini(&t, &[("General", "RemoteDebuggerOnStartup", "True"), ("General", "RemoteISOPort", &rex_ps1::puertas::PUERTO_PSP.to_string())]))
+        }
         "ps3" => {
             let d = carpeta_rpcs3(exe).ok_or("No encontré los ajustes de RPCS3")?;
             cambiar(&d.join("ipc.yml"), "IPC Server enabled: true\nIPC Port: 28012\n")?;
