@@ -1,0 +1,27 @@
+# Prueba corta: usa el rex.exe ya compilado de una corrida anterior.
+name: RAM
+on:
+  push:
+    branches: ["claude/project-thread-q31h49"]
+    paths: [".github/workflows/ram.yml"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rex-suelto
+          run-id: 51868066449
+          github-token: ${{ github.token }}
+          path: rex-suelto
+      - run: node pruebas/ram/medir.js rex-suelto/rex.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rex-vuelve
+          path: rex-vuelve.png
