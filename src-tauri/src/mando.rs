@@ -142,7 +142,11 @@ impl Vigia {
         let motor = *self
             .motores
             .entry(clave.clone())
-            .or_insert_with(|| exe.parent().and_then(crate::intercambio::motor).map(|m| m.0));
+            .or_insert_with(|| {
+                let d = exe.parent()?;
+                // Wolf no está en intercambio (no se pasa al celular), pero también se juega con flechas.
+                crate::intercambio::motor(d).map(|m| m.0).or_else(|| crate::traduccion::wolf::detectar(d).map(|_| "wolf"))
+            });
         let guardado = guardados(&s.archivo).get(&clave).and_then(|m| Modo::de(m));
         let modo = escoger(guardado, motor, pedido, crate::streaming::hay_vigem());
         let nombre = exe.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
