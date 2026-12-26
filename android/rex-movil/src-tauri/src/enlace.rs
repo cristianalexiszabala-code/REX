@@ -645,7 +645,10 @@ pub(crate) async fn al_dia_en(datos: &Path, pc: &Pc, id: &str, solo: Option<Stri
             if ocupado() || !sigue_igual(&web.join(r), l.cel.get(r).map(|x| x.h.as_str())) {
                 continue;
             }
-            let h = inter::poner_partida(&web, &j.motor, r, &b, p.m)?;
+            // EasyRPG y Ren'Py guardan dentro del navegador y al entrar gana la fecha más nueva (rex-partidas.js): si la
+            // del PC es de antes (se eligió esa, o los relojes no van iguales), volvería la del teléfono y pisaría la del PC.
+            let fecha = fecha_al_traer(p.m, l.cel.get(r).map(|x| x.m));
+            let h = inter::poner_partida(&web, &j.motor, r, &b, fecha)?;
             base.insert(r.clone(), (h, inter::firma(&b)));
             traidas.push(r.clone());
         }
@@ -676,6 +679,11 @@ pub(crate) async fn al_dia_en(datos: &Path, pc: &Pc, id: &str, solo: Option<Stri
     resultado?;
     let fecha = |lado: &HashMap<String, Partida>| choques.iter().filter_map(|r| lado.get(r).map(|p| p.m)).max();
     Ok(json!({ "traidas": traidas.len(), "llevadas": llevadas.len(), "choques": choques, "abierto": false, "cel": fecha(&l.cel), "pc": fecha(&l.pc) }))
+}
+
+/// La fecha con la que queda aquí una partida del PC: siempre más nueva que la que reemplaza.
+fn fecha_al_traer(pc: u64, habia: Option<u64>) -> u64 {
+    pc.max(habia.map_or(0, |m| m + 3000))
 }
 
 /// ¿El archivo sigue como cuando se comparó (`None` = no estaba)?
@@ -736,4 +744,15 @@ pub fn transferencia_limpiar(app: AppHandle) -> Result<u64, String> {
         }
     }
     Ok(n)
+}
+
+#[cfg(test)]
+mod pruebas {
+    #[test]
+    fn la_que_llega_queda_mas_nueva() {
+        use super::fecha_al_traer as f;
+        // rex-partidas.js da 2 s de margen: con menos, la del navegador ganaría.
+        assert!(f(1_000, Some(50_000)) > 52_000);
+        assert_eq!((f(90_000, Some(50_000)), f(90_000, None)), (90_000, 90_000));
+    }
 }

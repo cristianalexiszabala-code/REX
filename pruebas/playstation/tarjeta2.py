@@ -27,6 +27,9 @@ for ecc in (True, False):
     mc.close(); f.close()
     subprocess.run(["cargo", "test", "-q", "--release", "--manifest-path", os.path.join(AQUI, "../../android/rex-movil/ps1/Cargo.toml"), "tarjeta2"],
                    env={**os.environ, "REX_PS2": p, "REX_PS2_SALE": d}, check=True)
+    # Lo que hace «Partidas al día solas»: PC → celular → PC.
+    subprocess.run(["cargo", "test", "-q", "--lib", "--manifest-path", os.path.join(AQUI, "../../android/rex-movil/src-tauri/Cargo.toml"), "ps2_del_pc"],
+                   env={**os.environ, "REX_PS2": p}, check=True)
     f, mc = abrir(os.path.join(d, "nueva.ps2"))
     for r, b in antes.items(): assert leer(mc, r) == b, r
     x = lambda n, s: bytes((i * 31 + s) & 255 for i in range(n))

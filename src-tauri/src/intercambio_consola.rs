@@ -153,6 +153,10 @@ pub fn poner(l: &Lugar, nombre: &str, a: &Archivos, fecha: u64, espera: Option<&
         Lugar::Carpetas { dir, temporal, copias, .. } => {
             let destino = dir.join(nombre);
             psp::reemplazar(&destino, temporal, &copias.join(nombre), a)?;
+            // Al pasar solas, las copias crecerían sin fin: quedan las 20 más nuevas de cada partida.
+            for (n, _) in guardadas::copias(&copias.join(nombre)).into_iter().skip(20) {
+                let _ = std::fs::remove_dir_all(copias.join(nombre).join(n));
+            }
             for (n, _) in a {
                 poner_fecha(&destino.join(n), fecha * 1000);
             }
@@ -239,6 +243,35 @@ mod pruebas {
         assert_eq!(nombres(&l).unwrap(), ["BASLUS-21328AFS"]);
         assert!(poner(&l, "BASLUS-99999", &a("x"), 0, None).is_err());
         assert!(poner(&l, "BASLUS-21328AFS", &a(""), 0, None).is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// REX_PS2=<tarjeta .ps2>: del PC (tarjeta de PCSX2) al celular (carpeta suelta) y de vuelta. La corre pruebas/playstation/tarjeta2.py.
+    #[test]
+    fn ps2_del_pc_al_celular_y_vuelta() {
+        let Ok(de) = std::env::var("REX_PS2") else { return };
+        let d = carpeta("ps2pc");
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::copy(&de, d.join("Mcd001.ps2")).unwrap();
+        let (serie, n) = ("SLUS-21328".to_string(), "BASLUS-21328");
+        let pc = Lugar::Tarjeta2 { archivo: d.join("Mcd001.ps2"), copias: d.join("copias_pc"), serie: serie.clone() };
+        let cel = Lugar::Carpetas { dir: d.join("mc0"), temporal: d.join("tmp"), copias: d.join("copias"), serie, contiene: true };
+        assert_eq!(nombres(&pc).unwrap(), [n]);
+        // Viaja en zip, como por el wifi.
+        let viaje = |a: &Archivos| psp::desempacar(&psp::empacar(a).unwrap()).unwrap();
+        let (a, fecha) = leer(&pc, n).unwrap().unwrap();
+        let h = poner(&cel, n, &viaje(&a), fecha, Some(NADA)).unwrap();
+        assert_eq!((h.as_str(), leer(&cel, n).unwrap().unwrap()), (psp::huella(&a).as_str(), (a.clone(), fecha)));
+        // Se juega en el celular: la partida crece.
+        std::fs::write(d.join("mc0").join(n).join("uno.dat"), vec![7u8; 90_001]).unwrap();
+        let (b, f2) = leer(&cel, n).unwrap().unwrap();
+        assert_eq!(poner(&pc, n, &viaje(&b), f2, Some(NADA)), Err(CAMBIO.to_string()));
+        assert_eq!(poner(&pc, n, &viaje(&b), f2, Some(&h)).unwrap(), psp::huella(&b));
+        assert_eq!(leer(&pc, n).unwrap().unwrap(), (b, f2));
+        // La tarjeta de antes quedó entera en las copias.
+        let c = d.join("copias_pc/Mcd001.ps2");
+        assert_eq!(std::fs::read(c.join(&guardadas::copias(&c)[0].0)).unwrap(), std::fs::read(&de).unwrap());
         let _ = std::fs::remove_dir_all(&d);
     }
 }
