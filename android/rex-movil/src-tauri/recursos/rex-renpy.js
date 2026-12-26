@@ -5,8 +5,9 @@ window.REX_RENPY = (() => {
   const J = window.REX_JUEGO || {}, P = window.REX_PREPARADO || {};
   const avisar = m => { try { parent.postMessage(Object.assign({ rex: true }, m), "*"); } catch {} };
   const RAM = navigator.deviceMemory || 4;
-  // Megas de imágenes ya dibujadas que se guardan (Ren'Py usa 400: con eso Android cierra la app).
-  window.REX_MB = RAM <= 2 ? 64 : RAM <= 3 ? 96 : RAM <= 4 ? 128 : RAM <= 6 ? 192 : 256;
+  // Megas de imágenes ya dibujadas que se guardan (Ren'Py usa 400: con eso Android cierra la app). Medido: como se abren
+  // aparte y antes de hacer falta, con 64, 128 o 256 va igual de fluido; más solo gasta memoria.
+  window.REX_MB = RAM <= 2 ? 64 : RAM <= 4 ? 96 : RAM <= 6 ? 128 : 160;
   const raiz = "/" + J.id + "/";
   const fs = () => window.FS || window.Module?.FS;
 
@@ -54,6 +55,68 @@ window.REX_RENPY = (() => {
     return abrir.call(this, m, u, ...r);
   };
 
+  /* ---- imágenes: se abren en otro hilo y el motor solo copia el resultado (lo usa rex_movil.rpy) ---- */
+  window.REX_IMG = (() => {
+    const l = new Map(), tope = Math.max(48, window.REX_MB / 3) << 20; // abiertas y sin usar
+    let obrero = null, van = 0, ocupa = 0;
+    const heap = () => (typeof HEAPU8 !== "undefined" && HEAPU8.length ? HEAPU8 : window.Module.HEAPU8);
+    const dir = r => "game/" + r.split("/").map(encodeURIComponent).join("/");
+    const fin = (r, e) => { const x = l.get(r); van--; if (x) Object.assign(x, e); if (e.b) ocupa += e.b.byteLength; I.n++; seguir(); };
+    const quitar = r => { const x = l.get(r); if (x && x.b) ocupa -= x.b.byteLength; l.delete(r); };
+    try {
+      if (!window.OffscreenCanvas || !window.createImageBitmap) throw 0;
+      const f = () => {
+        let c = null, g = null;
+        onmessage = async e => {
+          const [r, b] = e.data;
+          try {
+            const m = await createImageBitmap(new Blob([b]), { colorSpaceConversion: "none" }), w = m.width, h = m.height;
+            if (!c || c.width < w || c.height < h) { c = new OffscreenCanvas(w, h); g = c.getContext("2d", { willReadFrequently: true }); }
+            g.clearRect(0, 0, w, h); g.drawImage(m, 0, 0); m.close();
+            const d = g.getImageData(0, 0, w, h).data.buffer;
+            postMessage([r, w, h, d], [d]);
+          } catch (x) { postMessage([r]); }
+        };
+      };
+      obrero = new Worker(URL.createObjectURL(new Blob(["(" + f + ")()"], { type: "text/javascript" })));
+      obrero.onmessage = e => { const [r, w, h, b] = e.data; b && w < 32768 && h < 32768 ? fin(r, { e: 2, w, h, b }) : fin(r, { e: 3 }); };
+      obrero.onerror = () => { obrero = null; l.forEach(x => { if (x.e === 1) x.e = 3; }); I.n++; };
+    } catch { obrero = null; }
+    const seguir = () => {
+      if (ocupa > tope) for (const [r, x] of l) if (x.e === 2 && Date.now() - x.t > 5000) { quitar(r); if (ocupa <= tope) break; }
+      for (const [r, x] of l) {
+        if (van >= 2 || ocupa > tope) return;
+        if (x.e !== 1 || x.va) continue;
+        x.va = true; van++;
+        pedir(dir(r)).then(q => { if (!q.ok) throw q.status; return q.arrayBuffer(); }).then(b => obrero.postMessage([r, b], [b])).catch(() => fin(r, { e: 3 }));
+      }
+    };
+    // estado: 0 nadie la pidió, 1 en camino, 2 lista, 3 el navegador no pudo (la abre el motor)
+    const I = {
+      n: 0,
+      estado: r => l.has(r) ? l.get(r).e : 0,
+      pedir: r => { let x = l.get(r); if (!x) l.set(r, x = { e: obrero ? 1 : 3 }); x.t = Date.now(); seguir(); return x.e; },
+      talla: r => { const x = l.get(r); return x.w * 32768 + x.h; },
+      tomar: (r, en, paso) => {
+        let bien = 1;
+        try {
+          const x = l.get(r), H = heap(), u = new Uint8Array(x.b), n = x.w * 4;
+          for (let i = 0; i < x.h; i++) H.set(u.subarray(i * n, (i + 1) * n), en + i * paso);
+        } catch (e) { bien = 0; }
+        quitar(r); seguir(); return bien;
+      },
+      traer: r => {
+        try {
+          const x = new XMLHttpRequest(); x.open("GET", "game/" + r, false); x.overrideMimeType("text/plain; charset=x-user-defined"); x.send();
+          if (x.status !== 200) return 0;
+          const s = x.responseText, u = new Uint8Array(s.length); for (let i = 0; i < u.length; i++) u[i] = s.charCodeAt(i);
+          fs().writeFile("/game/" + r, u, { canOwn: true }); if (l.has(r) && l.get(r).e !== 1) quitar(r); return 1;
+        } catch (e) { console.log("[REX] imagen: " + e); return 0; }
+      },
+    };
+    return I;
+  })();
+
   /* ---- Android quita los gráficos a las apps del fondo: el motor 7 mostraba un alert() y se quedaba negro ---- */
   document.addEventListener("webglcontextlost", e => { window.webglContextRestored = false; window.webglContextLost = true; e.preventDefault(); e.stopImmediatePropagation(); }, true);
   document.addEventListener("webglcontextrestored", e => {
@@ -89,9 +152,11 @@ window.REX_RENPY = (() => {
   let ultimo = Date.now(), jugando = false;
   // Partida automática al salir o cuando Android manda REX al fondo (puede cerrarlo sin avisar).
   const autoguardar = () => {
-    if (!jugando || Date.now() - ultimo < 20000) return Promise.resolve();
+    if (!jugando) return Promise.resolve();
+    const leido = "renpy.persistent.update(True)"; // rex_movil.rpy lo escribe solo cada 15 s
+    if (Date.now() - ultimo < 20000) return py(leido);
     ultimo = Date.now();
-    return py("renpy.loadsave.force_autosave(take_screenshot=False, block=True)");
+    return py(leido + "\nrenpy.loadsave.force_autosave(take_screenshot=False, block=True)");
   };
   addEventListener("visibilitychange", () => document.hidden && autoguardar(), true);
 
