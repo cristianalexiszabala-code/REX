@@ -39,7 +39,7 @@
         ${E.copias.map((x, i) => b(`↶ <span data-no-traducir>${dia(x.fecha)}</span>`, `data-v="${i}"`)).join("") || '<p class="ayuda">Todavía no hay copias.</p>'}
         ${b("← Atrás", `data-g="${E.p.borrada ? "lista" : "buscar"}"`)}`;
       const cabeza = `<p class="ayuda" data-no-traducir><b>${esc(E.p.titulo)}</b> · ${esc(E.p.nombre)}</p>`;
-      if (E.p.protegida) return `${cabeza}<div class="emuPaso"><b>🔒 Esta partida está protegida</b><p class="ayuda">Ábrelo desde REX con «Partida que se puede cambiar» en «Sí», guarda una vez dentro del juego y vuelve aquí. También puedes cambiarlo con los trucos del panel del juego y guardar: queda para siempre.</p></div>${b("← Otra partida", 'data-g="lista"')}`;
+      if (E.p.protegida) return `${cabeza}<div class="emuPaso"><b>🔒 Esta partida está protegida</b><p class="ayuda">PPSSPP la guardó con candado. Toca «Traer mis partidas de PPSSPP», abre el juego dentro de REX, guarda una vez y vuelve aquí: esa ya se puede cambiar.</p></div>${b("← Otra partida", 'data-g="lista"')}`;
       const jugador = E.que === 3;
       return `${cabeza}<h3>2. ¿Qué quieres cambiar?</h3>
         <div class="emuBts">${QUE.map(([i, t], n) => b(`${i} <span>${t}</span>`, `data-q="${n}" aria-pressed="${E.que === n}"`, E.que === n ? "boton" : "boton sec")).join("")}</div>
