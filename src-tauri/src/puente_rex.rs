@@ -125,8 +125,9 @@ async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String
         "juego_lanzar" => j(acelerador::juego_lanzar_movil(app.clone(), a(&v, "id")?).await?),
         "mando_abrir" => {
             let ip = v["__ip"].as_str().and_then(|s| s.parse().ok()).ok_or("Sin IP")?;
-            crate::mando::abrir(ip, &v)
+            crate::mando::abrir(ip, &v, app.path().app_data_dir().ok())
         }
+        "mando_modo" => crate::mando::modo(&v),
         // «Igual que en el PC»: idioma, color, fondo y mascota.
         "aspecto_pc" => Ok(ASPECTO.lock().unwrap_or_else(|e| e.into_inner()).clone()),
         "ui_traducir" => {
