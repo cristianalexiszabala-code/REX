@@ -16,11 +16,12 @@
 pub mod fps;
 #[cfg(windows)]
 pub mod mini;
+pub mod reparto;
 
 use serde::Serialize;
 use sysinfo::{Components, Pid, ProcessesToUpdate, System};
 
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct Snapshot {
     /// Uso total de CPU, 0–100.
     pub cpu_percent: f32,
@@ -42,6 +43,10 @@ pub struct Snapshot {
     pub battery: Option<Battery>,
     /// Temperatura de la GPU (la misma que el Administrador de tareas, sin administrador).
     pub gpu_temp: Option<f32>,
+    /// Vatios del procesador entero (en una APU incluye la gráfica). None si el equipo no los da.
+    pub vatios: Option<f32>,
+    /// Gráfica que usa el juego vigilado, si se sabe.
+    pub grafica_juego: Option<reparto::Grafica>,
     /// FPS del juego si el mini panel los está midiendo (lo rellena REX, no `sample`).
     pub fps: Option<fps::Fps>,
 }
@@ -128,6 +133,7 @@ impl Monitor {
             && let Ok(s) = gpu.collect()
         {
             engines = s.engines;
+            snap.vatios = vatios(&s.energia);
             snap.gpu_dedicated_bytes = Some(s.dedicated_bytes);
             snap.gpu_shared_bytes = Some(s.shared_bytes);
             for (nombre, decimas_k) in s.thermal {
@@ -160,6 +166,7 @@ impl Monitor {
             let p = Pid::from_u32(pid);
             self.sys
                 .refresh_processes(ProcessesToUpdate::Some(&[p]), true);
+            snap.grafica_juego = reparto::grafica_del_juego(&engines, pid, reparto::graficas()).cloned();
             if let Some(proc_) = self.sys.process(p) {
                 let cores = self.sys.cpus().len().max(1) as f32;
                 snap.game = Some(GameUsage {
@@ -173,6 +180,18 @@ impl Monitor {
         }
         snap
     }
+}
+
+/// Vatios del procesador entre los medidores que enseña Windows (en milivatios). El del paquete
+/// (`RAPL_Package0_PKG`) ya incluye los demás, que son sus partes: no se suman.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn vatios(medidores: &[(String, f64)]) -> Option<f32> {
+    let w: f64 = medidores
+        .iter()
+        .filter(|(n, _)| n.to_uppercase().ends_with("_PKG"))
+        .map(|(_, mw)| mw / 1000.0)
+        .sum();
+    (w > 0.5 && w < 1000.0).then_some(w as f32)
 }
 
 /// Uso de GPU estilo Administrador de tareas: suma por tipo de motor (3D, Copy, VideoDecode…)
@@ -298,6 +317,8 @@ mod win {
         pub shared_bytes: u64,
         /// Zonas térmicas ACPI (décimas de Kelvin). Sin administrador; puede venir vacío.
         pub thermal: Vec<(String, f64)>,
+        /// Medidores de energía, en milivatios. Muchos equipos no tienen.
+        pub energia: Vec<(String, f64)>,
     }
 
     pub struct GpuCounters {
@@ -306,6 +327,7 @@ mod win {
         dedicated: PDH_HCOUNTER,
         shared: PDH_HCOUNTER,
         thermal: Option<PDH_HCOUNTER>,
+        energia: Option<PDH_HCOUNTER>,
     }
 
     // Los handles de PDH se pueden usar desde otro hilo si no hay acceso simultáneo.
@@ -340,6 +362,7 @@ mod win {
                     "\\Thermal Zone Information(*)\\High Precision Temperature"
                 ))
                 .ok();
+                let energia = add(w!("\\Energy Meter(*)\\Power")).ok();
                 // Primera lectura: los contadores de porcentaje necesitan dos muestras.
                 let _ = PdhCollectQueryData(query);
                 Ok(Self {
@@ -348,6 +371,7 @@ mod win {
                     dedicated,
                     shared,
                     thermal,
+                    energia,
                 })
             }
         }
@@ -365,6 +389,10 @@ mod win {
                     shared_bytes: sum(self.shared).unwrap_or(0),
                     thermal: self
                         .thermal
+                        .and_then(|c| read_array(c).ok())
+                        .unwrap_or_default(),
+                    energia: self
+                        .energia
                         .and_then(|c| read_array(c).ok())
                         .unwrap_or_default(),
                 })

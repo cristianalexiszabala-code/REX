@@ -2,6 +2,10 @@
  *  Se añade al diccionario de rex-idioma.js. Clave = texto exacto en español, sin el emoji del principio. */
 (function (root) {
 root.RexIdioma?.sumar("en", {
+  // Unity a menor resolución
+  "Unity a 1600×900": "Unity at 1600×900", "Unity a 1280×720": "Unity at 1280×720",
+  "Más FPS si te frena la gráfica, sin perder mucha nitidez. Algunos juegos ponen su propia resolución y no hacen caso.": "More FPS if the graphics card is what's holding you back, without losing much sharpness. Some games set their own resolution and ignore this.",
+  "Es lo que más FPS da si te frena la gráfica. Se ve menos nítido. Algunos juegos ponen su propia resolución y no hacen caso.": "The biggest FPS gain if the graphics card is what's holding you back. It looks less sharp. Some games set their own resolution and ignore this.",
   // Corregir frases jugando
   "Ábrelo y juega. Si algo no te gusta, «Deshacer» lo deja como estaba. Si una frase suena rara, pulsa F8 dentro del juego y corrígela.": "Open it and play. If you don't like something, “Undo” puts it back. If a line sounds odd, press F8 in the game and fix it.",
   "Ábrelo y juega. Si algo no te gusta, «Deshacer» lo deja como estaba. Para corregir frases jugando con F8, pulsa otra vez «Aplicar al juego».": "Open it and play. If you don't like something, “Undo” puts it back. To fix lines while playing with F8, press “Apply to game” again.",

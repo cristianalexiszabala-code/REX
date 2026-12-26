@@ -107,8 +107,18 @@
      completa, el fondo se para del todo (o va lento, según Ajustes) y se quitan los desenfoques. */
   let pantallaCompleta = false, despedida = 0;
   const enJuego = () => jugando.size > 0 || pantallaCompleta;
+  /* Animaciones que no acaban nunca: se congelan mientras juegas. Las finitas no se tocan (las
+     tarjetas entran desde invisibles y se quedarían así). */
+  const quietas = new Set();
+  const congelar = () => {
+    if (!enJuego() || window.RexAjustes?.v?.["rend.modoJuego"] === "nada") return;
+    for (const a of document.getAnimations?.() || []) if (a.playState === "running" && a.effect?.getTiming().iterations === Infinity) { a.pause(); quietas.add(a); }
+  };
+  const soltar = () => { quietas.forEach(a => { if (a.playState === "paused") a.play(); }); quietas.clear(); };
+  addEventListener("blur", congelar);
   const modoJuego = () => {
     const si = enJuego(), mj = window.RexAjustes?.v?.["rend.modoJuego"] || "pausar";
+    if (si && mj !== "nada") { congelar(); setTimeout(congelar, 3000); } else soltar();
     window.RexNavidad?.juego(si);
     if (mj !== "nada") fondo?.modoJuego?.(si, mj);
     // La mascota alcanza a despedirse antes de quedarse quieta.
@@ -118,7 +128,7 @@
   };
   TAURI?.event?.listen?.("rex://pantalla-completa", e => { pantallaCompleta = !!e.payload; modoJuego(); });
   setInterval(() => { const ia = typeof trCorriendo !== "undefined" && trCorriendo && prov === "ollama"; if (ia !== pausaIA) { pausaIA = ia; pausar(ia); } }, 2000);
-  if (TAURI?.window) { const w = TAURI.window.getCurrentWindow(); w.onResized(async () => { const m = await w.isMinimized(); pausar(m); m ? mochi?.pausar() : mochi?.reanudar(); }); }
+  if (TAURI?.window) { const w = TAURI.window.getCurrentWindow(); w.onResized(async () => { const m = await w.isMinimized(); pausar(m); if (m) mochi?.pausar(); else if (!enJuego()) mochi?.reanudar(); }); }
 
   /* ---------- sonidos y mascota ---------- */
   if (window.RexSonidos) RexSonidos.enlazar(document);
@@ -302,7 +312,9 @@
     if (!TAURI) { caja.innerHTML = '<p class="ayuda">Abre REX con «npm run dev» para revisar tu PC.</p>'; return; }
     caja.innerHTML = '<div class="esqueleto" style="width:60%"></div><div class="esqueleto"></div><div class="esqueleto" style="width:80%"></div>';
     try {
-      const a = await invoke("pc_analizar");
+      const [a, eq] = await Promise.all([invoke("pc_analizar"), invoke("equipo_energia").catch(() => null)]);
+      // Si la tarjeta del equipo ya avisa del módulo único, no se repite en la lista.
+      if (pintarEquipo(eq)) a.revisiones = a.revisiones.filter(r => r.titulo !== "Tu RAM va en un solo módulo");
       const g = a.gpus.map(x => x.nombre).join(" + ") || "Gráfica desconocida";
       $("#optEquipo").textContent = `${g} · ${a.ram_gb.toFixed(0)} GB de RAM${a.enchufado == null ? "" : a.enchufado ? " · enchufado" : " · con batería"}`;
       const auto = a.revisiones.filter(r => r.accion).map(r => r.accion);
@@ -318,6 +330,28 @@
     } catch (e) { caja.innerHTML = `<p class="ayuda">No pude revisar el equipo: ${esc(e)}</p>`; }
   }
   $("#optRevisar").onclick = analizarPC;
+  // Tarjeta «Tu equipo»: cómo reparte REX la energía según sea APU o gráfica dedicada.
+  // Devuelve true si la tarjeta ya dice que la RAM va en un solo módulo.
+  function pintarEquipo(eq) {
+    const t = $("#equipoEnergia");
+    t.hidden = !eq?.tipo;
+    if (t.hidden) return false;
+    const apu = eq.tipo === "apu", calor = !apu && eq.portatil && eq.fps_listo, unSolo = eq.modulos === 1;
+    const titulo = apu ? "Tu procesador y tu gráfica comparten energía y RAM" : calor ? "Tu procesador y tu gráfica comparten el calor" : "Tu gráfica tiene su propia energía y memoria";
+    const frase = apu || calor ? "En Extremo, REX prueba durante la partida cómo repartir la energía, mide los FPS y se queda con lo que da más. Al cerrar el juego todo vuelve." : "En Extremo, el procesador y la gráfica van a tope los dos.";
+    const datos = [eq.procesador, ...eq.graficas.map(g => g.nombre), `${eq.ram_gb.toFixed(0)} GB RAM${eq.modulos ? ` (${eq.modulos}×${eq.mhz ? ` · ${eq.mhz} MT/s` : ""})` : ""}`];
+    t.innerHTML = `<h2>${titulo}</h2><p class="ayuda">${esc(datos.filter(Boolean).join(" · "))}</p><p>${frase}</p>
+      ${apu && unSolo ? '<p class="ayuda">⚠ Tu RAM va en un solo módulo: añadir otro igual es lo que más sube los FPS con gráfica integrada.</p>' : ""}
+      ${(apu || eq.portatil) && eq.repartos.map(r => `<div class="opt-fila ok"><span class="ico">✓</span><div><b>${esc(r.juego)}</b><small>${r.nivel ? `${r.antes.toFixed(0)} → ${r.ahora.toFixed(0)} FPS (+${((r.ahora / r.antes - 1) * 100).toFixed(0)} %)` : "<span>ya iba lo mejor posible</span>"}</small></div></div>`).join("") || ""}
+      ${eq.fps_listo || !(apu || eq.portatil) ? "" : '<div class="botones" style="margin-top:12px"><button class="boton sec">Medir FPS para afinar</button></div>'}`;
+    const b = t.querySelector("button");
+    if (b) b.onclick = async () => {
+      b.disabled = true;
+      try { await invoke("monitor_fps_preparar"); aviso("Listo: REX ya puede medir FPS."); analizarPC(); }
+      catch (e) { aviso(String(e), "var(--bad)"); b.disabled = false; }
+    };
+    return apu && unSolo;
+  }
   $("#optAplicar").onclick = async () => {
     $("#optAplicar").disabled = true;
     try { const h = await invoke("pc_optimizar", { acciones: $("#optAplicar").dataset.acc.split(",") }); h.forEach(x => aviso("✓ " + x)); app?.avisar("PC optimizado", { tipo: "ok", detalle: `${h.length} cambio(s)`, dicho: "Listo, dejé tu PC listo para jugar." }); }
@@ -410,6 +444,8 @@
     ["hypr", "HYPR-RX", "Un clic: RSR, AFMF, Anti-Lag y Boost juntos", "amd"],
     ["antilag", "Radeon Anti-Lag", "Menos retraso entre tu mando y la pantalla", "amd"],
     ["chill", "Radeon Chill", "Limita los FPS: menos calor y ritmo más estable en portátiles", "amd"],
+    ["unity_900", "Unity a 1600×900", "Más FPS si te frena la gráfica, sin perder mucha nitidez. Algunos juegos ponen su propia resolución y no hacen caso.", "unity"],
+    ["unity_720", "Unity a 1280×720", "Es lo que más FPS da si te frena la gráfica. Se ve menos nítido. Algunos juegos ponen su propia resolución y no hacen caso.", "unity"],
   ];
   let esAmd = null;
   async function pintarTecnologias(j) {
@@ -418,7 +454,7 @@
     const activas = new Set(j.tecnologias || []);
     c.hidden = false;
     c.innerHTML = `<b>⚙ Tecnologías para este juego</b> <small class="ayuda">se aplican al pulsar Jugar</small>
-      <div class="tec-lista">${TEC.map(([id, n, d, req]) => { const ok = req === "todas" || esAmd !== false;
+      <div class="tec-lista">${TEC.filter(t => t[3] !== "unity" || String(j.motor || "").startsWith("Unity")).map(([id, n, d, req]) => { const ok = req !== "amd" || esAmd !== false;
         return `<button class="tec-chip ${activas.has(id) ? "on" : ""}" data-tec="${id}" ${ok ? "" : "disabled"} title="${esc(ok ? d : "Necesita una gráfica AMD")}"><span>${activas.has(id) ? "✓" : "+"}</span>${esc(n)}</button>`; }).join("")}</div>
       <p class="ayuda" style="margin-top:6px">REX abre Magpie y lo activa solo sobre el juego (ponlo en ventana); Lossless Scaling lo abre y tú pulsas su atajo; las de AMD se activan en Adrenalin (Alt+R) y REX te lo recuerda al jugar. Si el juego tiene el menú de trucos, las verás también allí con Insert.</p>`;
     $$("#detTec [data-tec]").forEach(b => (b.onclick = async () => {
@@ -428,6 +464,7 @@
         if (!ok) return;
         // Los dos escalan la misma ventana: solo uno a la vez.
         if (t === "magpie") activas.delete("lossless"); if (t === "lossless") activas.delete("magpie");
+        if (t === "unity_900") activas.delete("unity_720"); if (t === "unity_720") activas.delete("unity_900");
       }
       activas.has(t) ? activas.delete(t) : activas.add(t);
       editarJuego(j.id, { tecnologias: [...activas] });

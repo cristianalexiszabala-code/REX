@@ -284,6 +284,13 @@ pub async fn mem_poner(app: AppHandle, dir: String, valor_nuevo: f64, tipo_valor
     }
 }
 
+/// Hay un juego abierto en el buscador de memoria o en el menú de trucos.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn en_uso(app: &AppHandle) -> bool {
+    use tauri::Manager;
+    app.state::<EstadoMemoria>().sesion.try_lock().map_or(true, |s| s.is_some())
+}
+
 /// El proceso del juego conectado (el candado se suelta enseguida).
 #[cfg(any(windows, target_os = "linux"))]
 fn proceso(estado: &EstadoMemoria) -> Result<Arc<Proceso>, String> {
