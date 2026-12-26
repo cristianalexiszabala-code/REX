@@ -42,7 +42,7 @@
 
 - **Emuladores en el PC, como en el celular:** la sección «Emuladores» muestra tus juegos por consola, con carátula, ficha y sinopsis, y junta los juegos y emuladores que ya tienes. PS1 y PSP se juegan dentro de REX; PS2, PS3, PS4 y PS5 se abren con su emulador (PCSX2, RPCS3, shadPS4 y Kyty). Los juegos los pones tú.
 - **Panel dentro del juego en el PC:** trucos en vivo, momentos guardados y ajustes en PS1, PSP, PS2 y PS3. También cambias partidas guardadas y abres juegos en .zip, .7z y .rar, con clave o sin ella.
-- **PSREX, el PSP de REX en el celular:** otro motor para tus juegos de PSP, basado en PPSSPP, con Vulkan u OpenGL. Se elige debajo de la barra de consolas y PPSSPP sigue ahí. Busca solo los mejores ajustes de cada juego y trae modo fresco, retroceder y pantalla ancha.
+- **PSREX, el PSP de REX en el celular:** otro motor para tus juegos de PSP, basado en PPSSPP, con Vulkan u OpenGL. Se elige debajo de la barra de consolas y PPSSPP sigue ahí; en el PC también puedes usar PSREX. En el celular busca solo los mejores ajustes de cada juego y trae modo fresco, retroceder y pantalla ancha.
 - **PSP con amigos y con tu PC:** juega por wifi con otro celular que tenga PSREX, y pasa tus partidas del celular al PC y de vuelta.
 - **Juegos pesados en el PC:** con gráfica integrada, REX prueba cómo repartir la energía entre procesador y gráfica, y deja solo lo que da más FPS en ese juego. Con gráfica dedicada, te avisa si el juego usa la equivocada o llena su memoria. Al cerrar, te dice qué frenó el juego.
 - **REX casi no gasta RAM mientras juegas:** cuando un juego tapa la pantalla, la memoria propia de REX bajó de 260 a 25 MB en nuestra prueba.
