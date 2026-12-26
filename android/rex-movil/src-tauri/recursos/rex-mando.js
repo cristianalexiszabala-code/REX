@@ -2,7 +2,7 @@
  *  Va DENTRO de la página del juego (lo inyecta REX junto a shim.js). Manda teclas de verdad
  *  (keydown/keyup con key, code y keyCode), así sirve para RPG Maker MV/MZ, EasyRPG (2000/2003),
  *  TyranoBuilder y juegos HTML que se juegan con teclado.
- *  - Cruceta o palanca, botones A/B/X/Y, L/R, Correr, Menú… cada uno con su tecla.
+ *  - Cruz de movimiento y cruz normal (las dos a la vez), botones A/B/X/Y, L/R, Correr, Menú… cada uno con su tecla.
  *  - Modo editar: arrastrar, cambiar tamaño, tecla, forma y texto; añadir y quitar botones.
  *  - Varias configuraciones (perfiles) y cambio rápido; cada juego recuerda la suya.
  *  - Teclado en pantalla (con ñ y tildes) para escribir nombres o usar teclas raras.
@@ -20,12 +20,16 @@ if (root.RexMando) return;
 const TECLAS = {
   arriba: ["ArrowUp", "ArrowUp", 38], abajo: ["ArrowDown", "ArrowDown", 40], izquierda: ["ArrowLeft", "ArrowLeft", 37], derecha: ["ArrowRight", "ArrowRight", 39],
   ok: ["Enter", "Enter", 13], cancelar: ["Escape", "Escape", 27], z: ["z", "KeyZ", 90], x: ["x", "KeyX", 88], c: ["c", "KeyC", 67], a: ["a", "KeyA", 65], s: ["s", "KeyS", 83],
-  q: ["q", "KeyQ", 81], w: ["w", "KeyW", 87], shift: ["Shift", "ShiftLeft", 16], ctrl: ["Control", "ControlLeft", 17], espacio: [" ", "Space", 32],
+  d: ["d", "KeyD", 68], q: ["q", "KeyQ", 81], w: ["w", "KeyW", 87], shift: ["Shift", "ShiftLeft", 16], ctrl: ["Control", "ControlLeft", 17], espacio: [" ", "Space", 32],
   pagarriba: ["PageUp", "PageUp", 33], pagabajo: ["PageDown", "PageDown", 34], tab: ["Tab", "Tab", 9], f5: ["F5", "F5", 116], insert: ["Insert", "Insert", 45],
   "1": ["1", "Digit1", 49], "2": ["2", "Digit2", 50], "3": ["3", "Digit3", 51], "4": ["4", "Digit4", 52], "5": ["5", "Digit5", 53]
 };
-const NOMBRE_TECLA = { arriba: "↑", abajo: "↓", izquierda: "←", derecha: "→", ok: "Aceptar (Enter)", cancelar: "Cancelar / Menú (Esc)", z: "Z", x: "X", c: "C", a: "A", s: "S", q: "Q (página ←)", w: "W (página →)",
+const NOMBRE_TECLA = { arriba: "↑", abajo: "↓", izquierda: "←", derecha: "→", ok: "Aceptar (Enter)", cancelar: "Cancelar / Menú (Esc)", z: "Z", x: "X", c: "C", a: "A", s: "S", d: "D", q: "Q (página ←)", w: "W (página →)",
   shift: "Correr (Shift)", ctrl: "Saltar texto (Ctrl)", espacio: "Espacio", pagarriba: "Re Pág", pagabajo: "Av Pág", tab: "Tab", f5: "F5", insert: "Insert", "1": "1", "2": "2", "3": "3", "4": "4", "5": "5" };
+// Cruz que manda WASD: nombres aparte para que no se confundan con los botones A, S o W.
+Object.assign(TECLAS, { wasd_arriba: TECLAS.w, wasd_abajo: TECLAS.s, wasd_izquierda: TECLAS.a, wasd_derecha: TECLAS.d });
+const CONTRARIA = {};
+[["arriba", "abajo"], ["izquierda", "derecha"], ["wasd_arriba", "wasd_abajo"], ["wasd_izquierda", "wasd_derecha"]].forEach(([a, b]) => { CONTRARIA[a] = b; CONTRARIA[b] = a; });
 // A body (no a document): así la tecla llega también a quien escucha en body (RetroArch, XP/VX/VX Ace).
 const objetivo = () => document.activeElement || document.body || document;
 function tecla(id, tipo) {
@@ -35,19 +39,35 @@ function tecla(id, tipo) {
   ev.__rex = true; objetivo().dispatchEvent(ev);
 }
 const presionadas = new Map();   // tecla -> cuántos dedos la tienen
-function bajar(id) { const n = presionadas.get(id) || 0; presionadas.set(id, n + 1); if (!n) { desde.set(id, performance.now()); tecla(id, "keydown"); } }
+// Con dos cruces puede haber un dedo en cada una: de dos flechas contrarias manda la última tocada.
+const tapadas = new Set();   // flechas que siguen con el dedo encima, pero calladas por la contraria
+function bajar(id) {
+  const n = presionadas.get(id) || 0, o = CONTRARIA[id]; presionadas.set(id, n + 1);
+  if (o && presionadas.has(o) && !tapadas.has(o)) { tapadas.add(o); tecla(o, "keyup"); }
+  if (tapadas.delete(id) || !n) { desde.set(id, performance.now()); tecla(id, "keydown"); }
+}
 // Un toque muy rápido puede caer entre dos cuadros del juego y perderse: la tecla queda abajo al menos 70 ms.
 const desde = new Map();
-function subir(id) { const n = presionadas.get(id) || 0; if (n <= 1) { presionadas.delete(id); const falta = 70 - (performance.now() - (desde.get(id) || 0)); falta > 0 ? setTimeout(() => !presionadas.has(id) && tecla(id, "keyup"), falta) : tecla(id, "keyup"); } else presionadas.set(id, n - 1); }
-function soltarTodo() { [...presionadas.keys()].forEach(id => tecla(id, "keyup")); presionadas.clear(); }
+function subir(id) {
+  const n = presionadas.get(id) || 0;
+  if (n > 1) return presionadas.set(id, n - 1);
+  presionadas.delete(id);
+  if (tapadas.delete(id)) return;
+  const soltar = () => { tecla(id, "keyup"); const o = CONTRARIA[id]; if (o && presionadas.has(o) && tapadas.delete(o)) tecla(o, "keydown"); };
+  const falta = 70 - (performance.now() - (desde.get(id) || 0));
+  falta > 0 ? setTimeout(() => !presionadas.has(id) && soltar(), falta) : soltar();
+}
+function soltarTodo() { [...presionadas.keys()].forEach(id => tecla(id, "keyup")); presionadas.clear(); tapadas.clear(); }
 const vibrar = ms => { if (cfg.vibrar && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} };
 
 /* ---------- perfiles ---------- */
 // x, y = centro en % de la pantalla (y desde arriba); t = tamaño en px de referencia; k = tecla
 const B = (id, tipo, x, y, t, k, txt, forma) => ({ id, tipo, x, y, t, k, txt, forma: forma || "circulo" });
+const V = (c, x, y) => Object.assign(c, { v: { x, y } });
 const PERFILES_BASE = {
-  "RPG clásico": [B("cruz", "cruceta", 15, 76, 150), B("a", "boton", 88, 74, 74, "ok", "A"), B("b", "boton", 77, 86, 64, "cancelar", "B"),
-    B("correr", "boton", 76, 63, 52, "shift", "Correr", "pildora"), B("l", "boton", 8, 46, 44, "pagarriba", "L", "pildora"), B("r", "boton", 92, 46, 44, "pagabajo", "R", "pildora"),
+  // Dos cruces. `v` es su sitio con el celular en vertical.
+  "RPG clásico": [V(B("pal", "palanca", 13, 76, 138), 20, 86), V(B("cruz", "cruceta", 13, 38, 104), 20, 71), B("a", "boton", 88, 74, 74, "ok", "A"), B("b", "boton", 77, 86, 64, "cancelar", "B"),
+    B("correr", "boton", 76, 63, 52, "shift", "Correr", "pildora"), V(B("l", "boton", 13, 12, 44, "pagarriba", "L", "pildora"), 12, 58), B("r", "boton", 92, 40, 44, "pagabajo", "R", "pildora"),
     B("menu", "boton", 92, 9, 40, "cancelar", "☰", "cuadro")],
   "Una mano": [B("pal", "palanca", 74, 74, 150), B("a", "boton", 26, 78, 76, "ok", "A"), B("b", "boton", 12, 66, 60, "cancelar", "B"), B("menu", "boton", 8, 9, 40, "cancelar", "☰", "cuadro")],
   "Palanca": [B("pal", "palanca", 16, 74, 160), B("a", "boton", 88, 72, 74, "ok", "A"), B("b", "boton", 78, 85, 62, "cancelar", "B"), B("x", "boton", 78, 60, 52, "shift", "X"),
@@ -57,14 +77,54 @@ const PERFILES_BASE = {
     B("menu", "boton", 92, 9, 40, "cancelar", "☰", "cuadro")],
   "Solo cruceta": [B("cruz", "cruceta", 15, 76, 150), B("a", "boton", 88, 78, 70, "ok", "A")]
 };
+// El «RPG clásico» de antes (una sola cruz): sirve para saber si la persona lo había cambiado.
+const RPG_VIEJO = [B("cruz", "cruceta", 15, 76, 150), B("a", "boton", 88, 74, 74, "ok", "A"), B("b", "boton", 77, 86, 64, "cancelar", "B"),
+  B("correr", "boton", 76, 63, 52, "shift", "Correr", "pildora"), B("l", "boton", 8, 46, 44, "pagarriba", "L", "pildora"), B("r", "boton", 92, 46, 44, "pagabajo", "R", "pildora"),
+  B("menu", "boton", 92, 9, 40, "cancelar", "☰", "cuadro")];
+const copiar = x => JSON.parse(JSON.stringify(x, (k, v) => k === "_el" ? undefined : v));
+const CRUZ = { palanca: { id: "pal", t: 138, nombre: "Cruz de movimiento" }, cruceta: { id: "cruz", t: 104, nombre: "Cruz normal" } };
+const lugar = (c, vert) => vert && c.v ? c.v : c;
+// Primer sitio donde una cruz nueva no pisa nada, mirando aparte el celular acostado y en vertical.
+const SITIOS = [[[13, 76], [13, 38], [30, 70], [13, 57], [50, 80], [68, 40], [50, 22]], [[20, 86], [20, 71], [50, 86], [20, 56], [50, 72], [50, 56], [20, 40]]];
+function lugarLibre(tipo, lista, escala) {
+  const largo = Math.max(innerWidth, innerHeight) || 850, corto = Math.min(innerWidth, innerHeight) || 390;
+  const sp = Math.max(.7, Math.min(1.35, corto / 400)) * (escala || 1);
+  const [a, v] = [false, true].map(vert => {
+    const w = vert ? corto : largo, h = vert ? largo : corto, mio = CRUZ[tipo].t * sp;
+    const pisa = ([x, y]) => lista.reduce((n, c) => {
+      if (c.oculto) return n;
+      const p = lugar(c, vert), alto = c.t * sp, ancho = alto * (c.forma === "pildora" ? 1.7 : 1);
+      const dx = (mio + ancho) / 2 - Math.abs(x - p.x) * w / 100, dy = (mio + alto) / 2 - Math.abs(y - p.y) * h / 100;
+      return n + (dx > 0 && dy > 0 ? dx * dy : 0);
+    }, 0);
+    const [x, y] = SITIOS[+vert].reduce((m, s) => pisa(s) < pisa(m) ? s : m);
+    return { x, y };
+  });
+  return { x: a.x, y: a.y, v };
+}
+function nuevaCruz(tipo, lista, escala) {
+  const d = CRUZ[tipo], id = lista.some(c => c.id === d.id) ? d.id + Date.now().toString(36) : d.id, p = lugarLibre(tipo, lista, escala);
+  const c = Object.assign(B(id, tipo, p.x, p.y, d.t), { v: p.v }); lista.push(c); return c;
+}
+// Lo guardado pisa los perfiles de fábrica: sin esto, quien ya jugaba no vería la segunda cruz. Una sola vez.
+const firma = l => JSON.stringify(l.map(c => Object.keys(c).filter(k => k !== "_el" && c[k] !== undefined).sort().map(k => [k, c[k]])));
+function ponerAlDia(g) {
+  if (!g || g.v >= 2) return;
+  const l = g.perfiles?.["RPG clásico"];
+  if (l) {
+    if (firma(l) === firma(RPG_VIEJO)) g.perfiles["RPG clásico"] = copiar(PERFILES_BASE["RPG clásico"]);
+    else Object.keys(CRUZ).forEach(t => l.some(c => c.tipo === t) || nuevaCruz(t, l, g.escala));
+  }
+  g.v = 2;
+}
 const ESTILOS = [["agujero", "Agujero"], ["quasar", "Quasar"], ["ojo", "Ojo"], ["neon", "Neón"], ["galaxia", "Galaxia"], ["aurora", "Aurora"], ["oceano", "Océano"],
   ["retro", "Retro"], ["suave", "Suave"], ["pop", "Pop"], ["cristal", "Cristal"], ["minimo", "Mínimo"]];
 const MOTOR_PERFIL = m => /tyrano|renpy|novela|kirikiri/i.test(m || "") ? "Novela visual" : "RPG clásico";
 
 const LS = "rex.mando";
 const J = root.REX_JUEGO || {};
-let cfg = { perfiles: JSON.parse(JSON.stringify(PERFILES_BASE)), porJuego: {}, estilo: "", opacidad: .55, escala: 1, vibrar: true, aclarar: true, esconderFisico: true, zurdo: false, cerrados: {} };
-try { const g = JSON.parse(localStorage.getItem(LS) || "null"); if (g) cfg = Object.assign(cfg, g, { perfiles: Object.assign({}, cfg.perfiles, g.perfiles || {}) }); } catch (e) {}
+let cfg = { v: 2, perfiles: JSON.parse(JSON.stringify(PERFILES_BASE)), porJuego: {}, estilo: "", opacidad: .55, escala: 1, vibrar: true, aclarar: true, esconderFisico: true, zurdo: false, cerrados: {} };
+try { const g = JSON.parse(localStorage.getItem(LS) || "null"); if (g) ponerAlDia(g), cfg = Object.assign(cfg, g, { perfiles: Object.assign({}, cfg.perfiles, g.perfiles || {}) }); } catch (e) {}
 // Lo elegido en Ajustes de la app, una sola vez por cambio (después manda lo que se toque aquí).
 try { const m = JSON.parse(new URLSearchParams(location.search).get("mando") || "null"); if (m && m.sello !== cfg.sello) { Object.assign(cfg, { escala: Math.max(.6, Math.min(1.6, +m.escala || 1)), vibrar: m.vibrar !== false, sello: m.sello }); localStorage.setItem(LS, JSON.stringify(cfg)); } } catch (e) {}
 // El fondo elegido en la app sirve de estilo por defecto.
@@ -183,6 +243,8 @@ function montar() {
   pill = h("div", "rxmd-pill", '<button data-p="menu" aria-label="Mando">🎮</button><button data-p="sig" aria-label="Siguiente configuración">⇄</button><button data-p="tec" aria-label="Teclado">⌨</button>');
   avisoEl = h("div", "rxmd-aviso");
   raiz.append(capa, pill, avisoEl); document.body.append(raiz);
+  // Un toque en los botones es solo para los botones: RPG Maker escucha en document y lo tomaba como toque en el mapa.
+  ["touchstart", "touchmove", "touchend", "touchcancel", "mousedown", "mousemove", "mouseup", "click", "pointerdown"].forEach(t => raiz.addEventListener(t, e => e.stopPropagation(), { passive: true }));
   pill.addEventListener("click", e => { const b = e.target.closest("[data-p]"); if (!b) return; vibrar(6);
     if (b.dataset.p === "menu") abrirMenu(); else if (b.dataset.p === "sig") siguiente(); else teclado(); });
   // Dentro del visor de REX (iframe) el botón ⋯ del visor ya tiene estas opciones.
@@ -201,6 +263,9 @@ function cerrarBotones(si) {
   aplicarCerrado();
 }
 const W = () => raiz.clientWidth, H = () => raiz.clientHeight;
+const vertical = () => H() > W();
+// Centro (en %) corrido lo justo para que el control quepa entero; no cambia lo guardado.
+const caber = (v, medida, total) => { const m = Math.min(50, (medida / 2 + 2) / total * 100); return Math.max(m, Math.min(100 - m, v)); };
 const escalaPantalla = () => Math.max(.7, Math.min(1.35, Math.min(W(), H()) / 400)) * cfg.escala;
 
 // Celular acostado: si el juego deja franjas negras a los lados, los botones se meten ahí y no lo tapan.
@@ -222,7 +287,7 @@ function dibujar() {
   const grupo = {};
   if (bd) perfil().forEach(c => {
     if (c.oculto) return;
-    const x = (cfg.zurdo ? 100 - c.x : c.x) * w / 100, a = c.t * sp * (c.forma === "pildora" ? 1.7 : 1), lado = x < w / 2 ? "izq" : "der";
+    const cx = lugar(c, vertical()).x, x = (cfg.zurdo ? 100 - cx : cx) * w / 100, a = c.t * sp * (c.forma === "pildora" ? 1.7 : 1), lado = x < w / 2 ? "izq" : "der";
     const g = grupo[lado] || (grupo[lado] = { min: Infinity, max: -Infinity });
     g.min = Math.min(g.min, x - a / 2); g.max = Math.max(g.max, x + a / 2);
   });
@@ -231,9 +296,11 @@ function dibujar() {
     if (franja < 60 || f < .6) { delete grupo[lado]; continue; }
     g.f = f; g.c = (g.min + g.max) / 2; g.dest = lado === "izq" ? franja / 2 : w - franja / 2;
   }
+  const visibles = perfil().filter(c => !c.oculto), flota = visibles.find(c => c.tipo === "palanca") || visibles.find(c => c.tipo === "cruceta");
   perfil().forEach(c => {
     if (c.oculto && !editando) return;
-    let s = Math.round(c.t * sp), x = cfg.zurdo ? 100 - c.x : c.x;
+    const p = lugar(c, vertical());
+    let s = Math.round(c.t * sp), x = cfg.zurdo ? 100 - p.x : p.x;
     const k = c.forma === "pildora" ? 1.7 : 1, g = bd && grupo[x < 50 ? "izq" : "der"];
     if (g) { s = Math.round(s * g.f); x = (g.dest + (x * w / 100 - g.c) * g.f) / w * 100; }
     let el;
@@ -243,10 +310,10 @@ function dibujar() {
     } else if (c.tipo === "palanca") el = h("div", "rxmd-c rxmd-pal", "<u></u>");
     else { el = h("div", "rxmd-c rxmd-b " + (c.forma || "circulo"), esc(c.txt || "")); el.style.fontSize = Math.round(s * (c.forma === "pildora" ? .26 : .34)) + "px"; }
     const ancho = s * k;
-    el.style.width = ancho + "px"; el.style.height = s + "px"; el.style.left = x + "%"; el.style.top = c.y + "%";
+    el.style.width = ancho + "px"; el.style.height = s + "px"; el.style.left = caber(x, ancho, w) + "%"; el.style.top = caber(p.y, s, H()) + "%";
     el.dataset.id = c.id; c._el = el;
     let zona = null;
-    if (cfg.flotante && !editando && c.tipo !== "boton" && !capa.querySelector(".rxmd-zona")) {
+    if (cfg.flotante && !editando && c === flota) {
       zona = h("div", "rxmd-zona"); zona.style.cssText = `position:absolute;pointer-events:auto;touch-action:none;width:44%;height:62%;bottom:0;${x < 50 ? "left" : "right"}:0`;
       capa.prepend(zona); // debajo de los botones
     }
@@ -276,7 +343,8 @@ function conectar(el, c, zona) {
   const activos = new Map();   // pointerId -> teclas
   const poner = (id, teclas) => {
     const antes = activos.get(id) || [];
-    antes.filter(k => !teclas.includes(k)).forEach(subir); teclas.filter(k => !antes.includes(k)).forEach(k => { bajar(k); vibrar(c.tipo === "boton" ? 10 : 5); });
+    const manda = k => c.tipo !== "boton" && c.dir === "wasd" ? "wasd_" + k : k;
+    antes.filter(k => !teclas.includes(k)).forEach(k => subir(manda(k))); teclas.filter(k => !antes.includes(k)).forEach(k => { bajar(manda(k)); vibrar(c.tipo === "boton" ? 10 : 5); });
     activos.set(id, teclas); pintar();
   };
   const pintar = () => {
@@ -349,6 +417,18 @@ function siguiente() { const l = Object.keys(cfg.perfiles); usarPerfil(l[(l.inde
 
 /* ---------- menú ---------- */
 function cerrarMenu() { menuEl?.remove(); menuEl = null; pill.classList.remove("abierta"); }
+function cruces() {
+  const [p, c] = Object.keys(CRUZ).map(t => perfil().some(x => x.tipo === t && !x.oculto));
+  return p && c ? "las2" : p ? "palanca" : c ? "cruceta" : "no";
+}
+function verCruces(q) {
+  Object.keys(CRUZ).forEach(t => {
+    const si = q === "las2" || q === t, mias = perfil().filter(c => c.tipo === t);
+    if (si && !mias.length) nuevaCruz(t, perfil(), cfg.escala);
+    mias.forEach(c => { if (si) delete c.oculto; else c.oculto = true; });
+  });
+  guardar(); dibujar();
+}
 function abrirMenu() {
   if (menuEl) return cerrarMenu();
   pill.classList.add("abierta");
@@ -357,14 +437,16 @@ function abrirMenu() {
     menuEl.innerHTML = `<h4>Configuración de botones</h4>
       <div class="fila">${Object.keys(cfg.perfiles).map(n => `<button data-perfil="${esc(n)}" aria-pressed="${n === nombrePerfil}">${esc(n)}</button>`).join("")}</div>
       <div class="fila"><button class="si" data-m="editar">✎ Editar botones</button><button data-m="tec">⌨ Teclado</button><button data-m="cerrar">${cerrado() || raiz.classList.contains("oculto") ? "Mostrar botones" : "✖ Cerrar botones"}</button></div>
+      <h4>Cruces</h4>
+      <div class="fila">${[["las2", "Las dos"], ["palanca", "Solo la de movimiento"], ["cruceta", "Solo la normal"], ["no", "Ninguna"]].map(([k, n]) => `<button data-cruces="${k}" aria-pressed="${k === cruces()}">${n}</button>`).join("")}</div>
       <h4>Botones que se ven</h4>
-      <div class="fila">${perfil().map(c => `<label><input type="checkbox" data-ver="${esc(c.id)}" ${c.oculto ? "" : "checked"}> ${esc(c.tipo === "cruceta" ? "Cruceta" : c.tipo === "palanca" ? "Palanca" : c.txt || c.k)}</label>`).join("")}</div>
+      <div class="fila">${perfil().filter(c => c.tipo === "boton").map(c => `<label><input type="checkbox" data-ver="${esc(c.id)}" ${c.oculto ? "" : "checked"}> ${esc(c.txt || c.k)}</label>`).join("")}</div>
       <h4>Estilo</h4>
       <div class="rxmd-estilos">${ESTILOS.map(([id, n]) => `<button data-est="${id}" aria-pressed="${id === cfg.estilo}" style="--m:${MUESTRA[id][0]};--mb:${MUESTRA[id][1]}"><i></i>${n}</button>`).join("")}</div>
       <label>Transparencia <input type="range" min="15" max="100" value="${Math.round(cfg.opacidad * 100)}" data-r="op"></label>
       <label>Tamaño de todo <input type="range" min="60" max="160" value="${Math.round(cfg.escala * 100)}" data-r="esc"></label>
       <label>Solo 4 direcciones (camina derecho) <input type="checkbox" data-c="dir4" ${cuatro() ? "checked" : ""}></label>
-      <label>Cruceta donde pongas el dedo <input type="checkbox" data-c="flotante" ${cfg.flotante ? "checked" : ""}></label>
+      <label>Cruz de movimiento donde pongas el dedo <input type="checkbox" data-c="flotante" ${cfg.flotante ? "checked" : ""}></label>
       <label>Vibrar al tocar <input type="checkbox" data-c="vibrar" ${cfg.vibrar ? "checked" : ""}></label>
       <label>Aclarar si no los tocas <input type="checkbox" data-c="aclarar" ${cfg.aclarar ? "checked" : ""}></label>
       <label>Esconder con mando o teclado físico <input type="checkbox" data-c="esconderFisico" ${cfg.esconderFisico ? "checked" : ""}></label>
@@ -372,8 +454,9 @@ function abrirMenu() {
   };
   pinta(); raiz.append(menuEl);
   menuEl.addEventListener("click", e => {
-    const p = e.target.closest("[data-perfil]"), s = e.target.closest("[data-est]"), m = e.target.closest("[data-m]");
-    if (p) { usarPerfil(p.dataset.perfil); pinta(); }
+    const p = e.target.closest("[data-perfil]"), s = e.target.closest("[data-est]"), m = e.target.closest("[data-m]"), x = e.target.closest("[data-cruces]");
+    if (x) { verCruces(x.dataset.cruces); pinta(); }
+    else if (p) { usarPerfil(p.dataset.perfil); pinta(); }
     else if (s) { cfg.estilo = s.dataset.est; aplicarEstilo(); guardar(); pinta(); }
     else if (m) { cerrarMenu(); if (m.dataset.m === "editar") editar(); else if (m.dataset.m === "tec") teclado();
       else if (cerrado() || raiz.classList.contains("oculto")) cerrarBotones(false);
@@ -394,7 +477,7 @@ function editar() {
   const copia = JSON.parse(JSON.stringify(perfil(), (k, v) => k === "_el" ? undefined : v));
   barraEd = h("div", "rxmd-panel rxmd-barra");
   barraEd.innerHTML = `<select data-e="perfil">${Object.keys(cfg.perfiles).map(n => `<option ${n === nombrePerfil ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
-    <button data-e="mas">＋ Botón</button><button data-e="nuevo">Guardar como…</button><button data-e="base">Restaurar</button>
+    <button data-e="mas">＋ Botón</button><button data-e="cruceta">＋ Cruz</button><button data-e="palanca">＋ Movimiento</button><button data-e="nuevo">Guardar como…</button><button data-e="base">Restaurar</button>
     <button data-e="cancelar">Cancelar</button><button class="si" data-e="listo">✓ Listo</button>`;
   raiz.append(barraEd); pill.style.display = "none";
   barraEd.addEventListener("click", e => {
@@ -402,6 +485,7 @@ function editar() {
     if (a === "listo") return terminar();
     if (a === "cancelar") { cfg.perfiles[nombrePerfil] = copia; return terminar(); }
     if (a === "mas") { const id = "b" + Date.now().toString(36); perfil().push(B(id, "boton", 50, 50, 60, "z", "Z")); dibujar(); seleccionar(perfil().find(c => c.id === id)); }
+    if (CRUZ[a]) { const c = nuevaCruz(a, perfil(), cfg.escala); dibujar(); seleccionar(c); }
     if (a === "base") { cfg.perfiles[nombrePerfil] = JSON.parse(JSON.stringify(PERFILES_BASE[nombrePerfil] || PERFILES_BASE["RPG clásico"])); dibujar(); seleccionar(null); aviso("Restaurado"); }
     if (a === "nuevo") {
       // sin prompt(): el WebView de Android no siempre lo muestra
@@ -426,12 +510,16 @@ function terminar() {
 }
 function empezarArrastre(e, c, el) {
   e.preventDefault(); e.stopPropagation(); seleccionar(c);
-  const r = raiz.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY, cx = c.x, cy = c.y; let movio = false;
+  const r = raiz.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY, vert = vertical(); let movio = false;
+  // Se parte de donde se ve (puede estar corrido para caber). En vertical se guarda aparte, en `v`.
+  const vx = parseFloat(el.style.left), cx = cfg.zurdo ? 100 - vx : vx, cy = parseFloat(el.style.top);
   const mover = ev => {
     const dx = (ev.clientX - x0) / r.width * 100 * (cfg.zurdo ? -1 : 1), dy = (ev.clientY - y0) / r.height * 100;
     if (Math.abs(dx) + Math.abs(dy) > .5) movio = true;
-    c.x = Math.max(3, Math.min(97, Math.round((cx + dx) * 2) / 2)); c.y = Math.max(4, Math.min(96, Math.round((cy + dy) * 2) / 2));
-    el.style.left = (cfg.zurdo ? 100 - c.x : c.x) + "%"; el.style.top = c.y + "%";
+    if (!movio) return;
+    const p = vert ? c.v || (c.v = { x: c.x, y: c.y }) : c;
+    p.x = Math.max(3, Math.min(97, Math.round((cx + dx) * 2) / 2)); p.y = Math.max(4, Math.min(96, Math.round((cy + dy) * 2) / 2));
+    el.style.left = caber(cfg.zurdo ? 100 - p.x : p.x, el.offsetWidth, r.width) + "%"; el.style.top = caber(p.y, el.offsetHeight, r.height) + "%";
   };
   const soltar = () => { removeEventListener("pointermove", mover); removeEventListener("pointerup", soltar); if (movio) vibrar(6); };
   addEventListener("pointermove", mover); addEventListener("pointerup", soltar);
@@ -441,13 +529,14 @@ function seleccionar(c) {
   propEd?.remove(); propEd = null; if (!c) return;
   propEd = h("div", "rxmd-panel rxmd-prop");
   const esBoton = c.tipo === "boton";
-  propEd.innerHTML = `<h4>${c.tipo === "cruceta" ? "Cruceta" : c.tipo === "palanca" ? "Palanca" : "Botón"}</h4>
+  propEd.innerHTML = `<h4>${CRUZ[c.tipo]?.nombre || "Botón"}</h4>
     <label>Tamaño <input type="range" min="32" max="230" value="${c.t}" data-p="t"></label>
     ${esBoton ? `<div class="fila"><input type="text" maxlength="8" value="${esc(c.txt)}" data-p="txt" placeholder="Texto" style="width:90px">
       <select data-p="k">${Object.keys(NOMBRE_TECLA).filter(k => !["arriba", "abajo", "izquierda", "derecha"].includes(k)).map(k => `<option value="${k}" ${k === c.k ? "selected" : ""}>${NOMBRE_TECLA[k]}</option>`).join("")}</select></div>
       <div class="fila">${["circulo", "pildora", "cuadro"].map(f => `<button data-f="${f}" aria-pressed="${c.forma === f}">${{ circulo: "● Redondo", pildora: "▬ Alargado", cuadro: "■ Cuadrado" }[f]}</button>`).join("")}</div>
       <div class="fila">${[["", "Normal"], ["fijo", "Queda pulsado"], ["turbo", "Turbo"]].map(([k, n]) => `<button data-modo="${k}" aria-pressed="${(c.modo || "") === k}">${n}</button>`).join("")}</div>`
-      : `<div class="fila"><button data-cambio>${c.tipo === "cruceta" ? "Cambiar a palanca" : "Cambiar a cruceta"}</button></div>`}
+      : `<div class="fila">Manda: ${[["", "Flechas"], ["wasd", "WASD"]].map(([k, n]) => `<button data-dir="${k}" aria-pressed="${(c.dir || "") === k}">${n}</button>`).join("")}</div>
+      <div class="fila"><button data-cambio>${c.tipo === "cruceta" ? "Cambiar a cruz de movimiento" : "Cambiar a cruz normal"}</button></div>`}
     <div class="fila"><button data-borrar style="color:#ff8a8a">Quitar</button></div>`;
   raiz.append(propEd);
   propEd.addEventListener("input", e => { const p = e.target.dataset.p; if (!p) return; c[p] = p === "t" ? +e.target.value : e.target.value; redibujarUno(c); });
@@ -457,6 +546,8 @@ function seleccionar(c) {
     if (f) { c.forma = f.dataset.f; redibujarUno(c); seleccionar(c); }
     const m = e.target.closest("[data-modo]");
     if (m) { c.modo = m.dataset.modo; seleccionar(c); }
+    const d = e.target.closest("[data-dir]");
+    if (d) { c.dir = d.dataset.dir; redibujarUno(c); seleccionar(c); }
     if (e.target.closest("[data-cambio]")) { c.tipo = c.tipo === "cruceta" ? "palanca" : "cruceta"; redibujarUno(c); seleccionar(c); }
     if (e.target.closest("[data-borrar]")) { const l = perfil(); l.splice(l.indexOf(c), 1); dibujar(); seleccionar(null); }
   });
@@ -509,8 +600,8 @@ root.RexMando = {
   editar() { montar(); editar(); }, menu() { montar(); abrirMenu(); }, siguiente() { montar(); siguiente(); }, teclado(v) { montar(); teclado(v); }, perfil(n) { montar(); if (n) usarPerfil(n); return nombrePerfil; },
   perfiles: () => Object.keys(cfg.perfiles), estilo(id) { montar(); if (id) { cfg.estilo = id; aplicarEstilo(); guardar(); } return cfg.estilo; },
   exportar: () => JSON.stringify(cfg, (k, v) => k === "_el" ? undefined : v),
-  importar(j) { try { const o = typeof j === "string" ? JSON.parse(j) : j; Object.assign(cfg, o); guardar(); if (raiz) { aplicarEstilo(); aplicarCerrado(); dibujar(); } return true; } catch (e) { return false; } },
-  ESTILOS, TECLAS, version: "1.2.0"
+  importar(j) { try { const o = typeof j === "string" ? JSON.parse(j) : j; ponerAlDia(o); Object.assign(cfg, o); guardar(); if (raiz) { aplicarEstilo(); aplicarCerrado(); dibujar(); } return true; } catch (e) { return false; } },
+  ESTILOS, TECLAS, version: "1.3.0"
 };
 /* ---------- mando físico (Bluetooth/USB) ---------- */
 // RPG Maker MV/MZ leen el mando solos. EasyRPG, mkxp-z, Tyrano y juegos HTML no siempre:
