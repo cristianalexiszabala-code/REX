@@ -943,7 +943,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         if (barra != null || menu != null || espera != null || !abierto) return
         cual?.let { hoja = it }
         letrero?.let { raiz.removeView(it) }; letrero = null
-        pausa = true; soltar(); tomarFoto()
+        pausa = true; soltar(); tomarFoto(); alAbrir = ajustes().toString() + pedido.optString("calidad")
         if (consola == "ps2" && jugados - guardadoMenu > 7200) { guardadoMenu = jugados; cola.add { guardarTodo(true) } }
         val fondo = FrameLayout(this).apply { setBackgroundColor(0x99000000.toInt()); setOnClickListener { cerrarMenu() } }
         val panel = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; background = caja(FONDO, 18); isClickable = true }
@@ -966,7 +966,12 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         menu = fondo
         ver(hoja)
     }
-    override fun cerrarMenu() { esperando = 0; menu?.let { raiz.removeView(it) }; menu = null; pausa = parado(); esconderBarras(); recordar() }
+    private var alAbrir = ""
+    override fun cerrarMenu() {
+        // Lo que la persona eligió no se vuelve a probar solo.
+        if (menu != null && fase == 1 && alAbrir != ajustes().toString() + pedido.optString("calidad")) fase = 0
+        esperando = 0; menu?.let { raiz.removeView(it) }; menu = null; pausa = parado(); esconderBarras(); recordar()
+    }
     /** A media búsqueda, un letrero encima del juego lleva directo al paso siguiente. */
     private var letrero: View? = null
     private fun recordar() {

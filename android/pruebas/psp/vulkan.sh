@@ -10,7 +10,8 @@ adb shell mkdir -p $D/juego; adb push $N $D/rexpsp_libretro_android.so; adb push
 adb shell "chown -R $U:$U $D; restorecon -R $D"
 abrir() { # abrir <foto> <ajustes>
   adb shell am force-stop $P; adb logcat -c
-  local E="{\"consola\":\"psp\",\"nucleo\":\"$D/rexpsp_libretro_android.so\",\"datos\":\"$D\",\"id\":\"vk\",\"titulo\":\"Banco\",\"serie\":\"\",\"principal\":\"banco.pbp\",\"calidad\":\"ahorro\",\"ajustes\":$2,\"archivos\":[{\"nombre\":\"banco.pbp\",\"uri\":\"file://$D/juego/banco.pbp\"}]}"
+  adb shell "rm -rf $D/rapidas*/vk*" # sin partida de antes no pregunta «¿Seguir?»
+  local E="{\"consola\":\"psp\"$MOTOR,\"nucleo\":\"$D/rexpsp_libretro_android.so\",\"datos\":\"$D\",\"id\":\"vk\",\"titulo\":\"Banco\",\"serie\":\"\",\"principal\":\"banco.pbp\",\"calidad\":\"ahorro\",\"ajustes\":$2,\"archivos\":[{\"nombre\":\"banco.pbp\",\"uri\":\"file://$D/juego/banco.pbp\"}]}"
   adb shell "am start -W -n $P/$P.RexPs1 --es pedido '$E'"; sleep 25; adb exec-out screencap -p > /tmp/c/vk_$1.png
 }
 revisar() { # revisar <qué> <texto que tiene que salir>
@@ -28,6 +29,13 @@ if adb shell getprop ro.hardware.vulkan | grep -q .; then
   adb shell input tap 1000 500; sleep 5; adb exec-out screencap -p > /tmp/c/vk_3_vuelve.png; revisar "Volver al juego" "ventana Vulkan"
   [ $(adb logcat -d -s rex | grep -c "ventana Vulkan") -ge 2 ] || { echo "::error::No rehízo la ventana al volver"; M=1; }
   abrir 4_medias '{"rex_grafica":"vulkan","rex_medias":"enabled","rex_nitidez":"100","rex_vivos":"enabled"}'; revisar "Imágenes intermedias" "ventana Vulkan"
+  # La primera vez REX prueba solo las calidades y, al volver a abrir, Vulkan contra OpenGL.
+  espero() { for i in $(seq 24); do adb shell cat /data/data/$P/shared_prefs/ps1.xml | grep -E "$1" && return; sleep 10; done; echo "::error::La prueba automática no terminó: $1"; adb logcat -d -s rex rex-ps1 | tail -20; M=1; }
+  MOTOR=',"motor":"rex"'; adb shell rm -f /data/data/$P/shared_prefs/ps1.xml
+  abrir 5_sola '{}'; espero 'probado_psp_rex_vk'; adb exec-out screencap -p > /tmp/c/vk_5_sola.png
+  adb shell input keyevent HOME; sleep 5
+  abrir 6_grafica '{}'; espero 'vk_(ya|no)_psp_rex_vk'; adb exec-out screencap -p > /tmp/c/vk_6_grafica.png
+  adb logcat -d | grep -E "FATAL EXCEPTION|Fatal signal" && { echo "::error::Prueba automática: se cerró"; M=1; }
 else echo "::warning::Este Android emulado no tiene Vulkan"; fi
 # Las tres fotos con el juego deben tener la escena (muchos colores), no una pantalla lisa.
 python3 - <<'P' || M=1
