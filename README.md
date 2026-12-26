@@ -40,6 +40,7 @@
 
 ## 🆕 Novedades de la v0.46
 
+- **Arreglo de la v0.46.1, RPG Maker MV y MZ sin tirones en mapas grandes (celular):** las imágenes se preparan sin parar el juego y no se dibuja lo que queda fuera de la pantalla.
 - **Arreglo de la v0.46.1, PSP con el celular caliente:** REX ya no salta la mitad de las imágenes cuando Android avisa del calor, y baja menos la calidad. El contador de FPS ya no tapa L1 y muestra ❄️ cuando REX está enfriando.
 - **Emuladores en el PC, como en el celular:** la sección «Emuladores» muestra tus juegos por consola, con carátula, ficha y sinopsis, y junta los juegos y emuladores que ya tienes. PS1 y PSP se juegan dentro de REX; PS2, PS3, PS4 y PS5 se abren con su emulador (PCSX2, RPCS3, shadPS4 y Kyty). Los juegos los pones tú.
 - **Panel dentro del juego en el PC:** trucos en vivo, momentos guardados y ajustes en PS1, PSP, PS2 y PS3. También cambias partidas guardadas y abres juegos en .zip, .7z y .rar, con clave o sin ella.
