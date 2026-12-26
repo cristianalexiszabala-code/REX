@@ -45,6 +45,11 @@ fn elegir(sitios: &[PathBuf], serie: &str) -> Option<PathBuf> {
         .or_else(|| sitios.first().cloned())
 }
 
+/// La carpeta «PSP» donde van las partidas de esa serie.
+pub(crate) fn de_la_serie(app: &AppHandle, serie: &str) -> Result<PathBuf, String> {
+    elegir(&sitios(app), serie).ok_or_else(|| "No encuentro dónde guarda PPSSPP en este PC".into())
+}
+
 fn abierto() -> bool {
     if crate::emu_juego::jugando("psp") { return true }
     let Ok(mut s) = sysinfo::System::new() else { return false };

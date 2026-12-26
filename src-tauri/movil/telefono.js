@@ -1034,6 +1034,8 @@
 
   window.REX_EVENTO = (tipo, v) => { if (tipo === "vista" && v === "telefono") cargar(); };
   Object.assign(R, { locales: () => LOCALES, recargar: cargar, jugar, achicar, importar, nombreGpu, hojaPeligro, devolver });
+  // Si se volvió recargando REX, el juego quedó anotado como abierto: se suelta para que las partidas se puedan poner al día.
+  R.invoke("juego_cerrar").catch(() => {});
   cargar().then(() => {
     // Android cerró REX con un juego abierto (casi siempre por falta de memoria).
     const j = LOCALES.find(x => x.id === localStorage.getItem("rex.abierto"));

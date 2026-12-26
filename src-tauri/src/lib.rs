@@ -60,6 +60,8 @@ mod identificar;
 mod intercambio;
 mod intercambio_pc;
 mod intercambio_psp;
+mod intercambio_consola;
+mod consola_partidas;
 mod psp_partidas;
 mod que_falta;
 mod modmenu;

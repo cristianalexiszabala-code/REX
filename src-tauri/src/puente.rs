@@ -101,6 +101,9 @@ pub const PERMITIDOS: &[&str] = &[
     "inter_info",
     "inter_psp_lista",
     "inter_psp_leer",
+    "inter_consolas",
+    "inter_consola_lista",
+    "inter_consola_leer",
     "inter_partidas",
     "inter_recibir_pedir",
     "inter_recibir_fin",
@@ -316,6 +319,7 @@ impl Puente {
             ));
         let app = Router::new()
             .route("/api/hola", get(hola))
+            .route("/api/soy", post(soy))
             .route("/api/emparejar", post(emparejar))
             .route("/api/llamar/{cmd}", post(llamar))
             .route("/api/portada/{id}", get(portada))
@@ -323,6 +327,7 @@ impl Puente {
             .route("/api/juego/{id}/archivo", get(archivo_juego))
             .route("/api/partida/{id}", get(partida_leer).post(partida_poner).layer(DefaultBodyLimit::max(65 << 20)))
             .route("/api/psp/{carpeta}", post(psp_poner).layer(DefaultBodyLimit::max(34 << 20)))
+            .route("/api/consola/{consola}/{carpeta}", post(consola_poner).layer(DefaultBodyLimit::max(34 << 20)))
             .route("/api/recibir/{token}", post(recibir).layer(DefaultBodyLimit::max(TROZO_MAX)))
             .route("/api/boleto", post(boleto))
             .route("/api/eventos", get(eventos))
@@ -430,6 +435,26 @@ macro_rules! solo_local {
 async fn hola(State(p): Estado, ConnectInfo(ip): ConnectInfo<SocketAddr>) -> Response {
     solo_local!(ip);
     Json(json!({ "app": "REX", "pc": p.nombre_pc, "version": p.version })).into_response()
+}
+
+#[derive(Deserialize)]
+struct Reto {
+    quien: String,
+    reto: String,
+}
+
+/// «¿Eres mi PC?»: el teléfono lo pregunta antes de dar su llave (android/…/fondo.rs). `quien` es un trozo de la
+/// huella de la huella: no sirve para entrar, y a un teléfono que no está emparejado no se le contesta nada útil.
+async fn soy(State(p): Estado, ConnectInfo(ip): ConnectInfo<SocketAddr>, Json(d): Json<Reto>) -> Response {
+    solo_local!(ip);
+    if d.reto.len() != 32 || !d.reto.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return error(StatusCode::BAD_REQUEST, "Reto no válido");
+    }
+    let h = p.dispositivos.lock().unwrap().iter().map(|x| x.huella.clone()).find(|h| huella(h)[..16] == d.quien);
+    match h {
+        Some(h) => Json(json!({ "prueba": huella(&format!("REX|{h}|{}", d.reto)) })).into_response(),
+        None => error(StatusCode::NOT_FOUND, "Este PC no conoce ese teléfono"),
+    }
 }
 
 #[derive(Deserialize)]
@@ -632,7 +657,7 @@ async fn partida_poner(
         return error(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
     }
     let m: u64 = q.get("m").and_then(|x| x.parse().ok()).unwrap_or(0);
-    let r = (p.despacho)("inter_partida_poner".into(), json!({ "id": id, "r": q.get("r"), "m": m, "tmp": tmp })).await;
+    let r = (p.despacho)("inter_partida_poner".into(), json!({ "id": id, "r": q.get("r"), "m": m, "espera": q.get("espera"), "tmp": tmp })).await;
     let _ = tokio::fs::remove_file(&tmp).await;
     match r {
         Ok(v) => Json(json!({ "ok": v })).into_response(),
@@ -659,6 +684,32 @@ async fn psp_poner(
         return error(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
     }
     let r = (p.despacho)("inter_psp_poner".into(), json!({ "carpeta": carpeta, "serie": q.get("serie"), "tmp": tmp })).await;
+    let _ = tokio::fs::remove_file(&tmp).await;
+    match r {
+        Ok(v) => Json(json!({ "ok": v })).into_response(),
+        Err(e) => Json(json!({ "error": e })).into_response(),
+    }
+}
+
+/// Una partida de consola entera (un zip): ?serie=…&espera=…&m=fecha
+async fn consola_poner(
+    State(p): Estado,
+    ConnectInfo(ip): ConnectInfo<SocketAddr>,
+    Path((consola, carpeta)): Path<(String, String)>,
+    Query(q): Params,
+    h: HeaderMap,
+    cuerpo: axum::body::Bytes,
+) -> Response {
+    solo_local!(ip);
+    if !p.autorizado(llave_de(&h).as_deref()) {
+        return error(StatusCode::UNAUTHORIZED, "Este teléfono no está emparejado");
+    }
+    let n: String = azar(8).iter().map(|b| format!("{b:02x}")).collect();
+    let tmp = std::env::temp_dir().join(format!("rex_consola_{n}"));
+    if let Err(e) = tokio::fs::write(&tmp, &cuerpo).await {
+        return error(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
+    }
+    let r = (p.despacho)("inter_consola_poner".into(), json!({ "consola": consola, "carpeta": carpeta, "serie": q.get("serie"), "espera": q.get("espera"), "m": q.get("m"), "tmp": tmp })).await;
     let _ = tokio::fs::remove_file(&tmp).await;
     match r {
         Ok(v) => Json(json!({ "ok": v })).into_response(),

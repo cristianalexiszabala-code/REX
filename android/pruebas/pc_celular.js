@@ -56,6 +56,15 @@ const part=(oro,n)=>cod({party:{_gold:oro,_items:{},_weapons:{},_armors:{}},acto
  await S(1100);fs.writeFileSync(cS+'file1.rpgsave',part(1,1));fs.writeFileSync(pcS+'file1.rpgsave',part(2,1));await CEL.js(`REX_ENLACE.despues(a[0])`,j.id);
  await CEL.espera(`!!document.querySelector('dialog[open] [data-a=pc]')`);await toca('[data-a=pc]');await S(1200);ok(dec(cS+'file1.rpgsave').party._gold===2,'choque: gana la del PC');
  console.log('   copias en el celular:',execSync(`find '${j.carpeta}' -path '*rex_copias*' -type f | wc -l`).toString().trim());
+ // «Partidas al día solas»
+ const vuelta=async()=>{for(let i=0;i<40;i++){const r=await CEL.inv('al_dia_ronda',{});if(!r.ocupada)return r;await S(300)}throw Error('siempre ocupada')};
+ await vuelta();await S(1100);fs.writeFileSync(cS+'file2.rpgsave',part(2222,2));let r2=await vuelta();ok(dec(pcS+'file2.rpgsave').party._gold===2222,'al día sola: celular → PC '+JSON.stringify(r2));
+ await S(1100);fs.writeFileSync(pcS+'file2.rpgsave',part(2223,2));await vuelta();ok(dec(cS+'file2.rpgsave').party._gold===2223,'al día sola: PC → celular');
+ await S(1100);fs.writeFileSync(cS+'file2.rpgsave',part(5,2));fs.writeFileSync(pcS+'file2.rpgsave',part(6,2));r2=await vuelta();ok(dec(cS+'file2.rpgsave').party._gold===5&&dec(pcS+'file2.rpgsave').party._gold===6&&r2.pendientes===1,'al día sola: choque, no toca ninguna');
+ let est=await CEL.inv('al_dia_estado');await CEL.inv('al_dia_resolver',{clave:est.pendientes[0].clave,que:'celular'});ok(dec(pcS+'file2.rpgsave').party._gold===6-1,'choque resuelto con la del celular');
+ const meta=path.join(CEL.h,'.local/share/com.cazu.rex.movil/juegos',j.id+'.json'),sinPC=()=>{const m=JSON.parse(fs.readFileSync(meta));delete m.pc;delete m.no_unir;fs.writeFileSync(meta,JSON.stringify(m))};
+ await CEL.inv('juego_enlazar',{id:j.id,pcId:'',nombre:null,auto:null});await vuelta();ok(!(await CEL.inv('juegos_lista'))[0].pc,'separado a mano: no lo vuelve a unir');
+ sinPC();await vuelta();ok((await CEL.inv('juegos_lista'))[0].pc?.id===J.id,'mismo nombre, motor y versión: se une solo');
  // carpeta y ajustes
  const c=await CEL.inv('carpeta_analizar',{id:j.id});console.log('   notas:',c.notas.map(n=>n.t).join(' | '));
  await CEL.inv('ajustes_poner',{id:j.id,ajustes:{exp:5,oro:2,tiendas_gratis:false,enemigos_debiles:true}});let en=JSON.parse(fs.readFileSync(j.web+'/data/Enemies.json'))[1];ok(en.exp===50&&en.gold===10&&en.params[0]===50,'ajustes puestos');
