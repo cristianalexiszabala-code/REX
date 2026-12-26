@@ -34,6 +34,7 @@ mod play_cso;
 pub mod alicesoft;
 pub mod kirikiri;
 mod logros;
+mod pagina;
 #[path = "../../../../src-tauri/src/plugins_js.rs"]
 mod plugins_js;
 mod ps1;
@@ -50,7 +51,8 @@ pub fn run() {
     let b = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_opener::init());
+        .plugin(tauri_plugin_opener::init())
+        .plugin(pagina::Pagina::default());
     #[cfg(mobile)]
     let b = b.plugin(tauri_plugin_barcode_scanner::init());
     b.manage(juegos::Abierto::default())
@@ -147,6 +149,7 @@ pub fn run() {
             play::play_deshacer,
             play::play_telefono,
             play::play_liberar,
+            play::play_apartar,
             play::play_instalado,
             play::play_lanzar,
             play::play_cerrar_rex,
