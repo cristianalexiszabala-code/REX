@@ -384,6 +384,7 @@ window.REX_ATRAS = () => {
   if ($("#capaQR")) { document.dispatchEvent(new Event("backbutton")); return "si"; }
   if ($(".rxtu-capa, .rxf-velo")) { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); return "si"; }
   const d = $$("dialog[open]").pop(); if (d) { d.close(); return "si"; }
+  if (window.REX_PASE_ATRAS?.()) return "si";
   if (window.REX_JUEGO_ATRAS?.()) return "si";
   if (!$("#conectar").hidden) { $("#btnVolverLocal").click(); return "si"; }
   if ($(".vista.activa")?.dataset.vista !== "telefono") { ir("telefono"); return "si"; }
@@ -783,7 +784,9 @@ document.addEventListener("keydown", e => {
   const dir = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
   if (!dir || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) && dir[0]) return;
   const vis = el => el.offsetParent !== null && !el.closest("[hidden],.vista:not(.activa)");
-  const todos = $$("button,input,select,[tabindex]").filter(el => !el.disabled && vis(el));
+  // Con la ventana de envío abierta las flechas no se van a lo que está detrás.
+  const tapa = !$("dialog[open]") && $("#pase.grande:not([hidden])");
+  const todos = $$("button,input,select,[tabindex]").filter(el => !el.disabled && (tapa ? tapa.contains(el) : vis(el)));
   const a = document.activeElement?.getBoundingClientRect?.();
   if (!a || document.activeElement === document.body) return todos[0]?.focus();
   const cx = a.left + a.width / 2, cy = a.top + a.height / 2;

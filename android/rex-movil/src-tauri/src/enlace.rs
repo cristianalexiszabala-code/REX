@@ -58,6 +58,8 @@ impl Turno {
 }
 impl Drop for Turno {
     fn drop(&mut self) {
+        // Si no, lo que se mire después (las partidas) seguiría saliendo «Cancelado».
+        CANCELAR.store(false, Ordering::SeqCst);
         OCUPADO.store(false, Ordering::SeqCst);
     }
 }
@@ -198,6 +200,75 @@ where
     r
 }
 
+/* ---------- contarle el avance al PC ---------- */
+
+/// Solo el celular sabe cómo va un envío: se lo cuenta al PC (`inter_pase`) para que lo dibuje.
+/// Desde aquí y no desde la página (con la pantalla apagada la página se frena). Nunca frena ni hace
+/// fallar el envío: cada aviso va en una tarea suelta y nunca hay dos a la vez.
+struct Canal {
+    pc: Pc,
+    id: String,
+    sentido: &'static str,
+    nombre: String,
+    hechos: Arc<AtomicU64>,
+    total: u64,
+    /// El PC no entiende el aviso (REX viejo): no se insiste en este envío.
+    mudo: AtomicBool,
+    turno: Arc<tokio::sync::Mutex<()>>,
+    ultimo: AtomicU64,
+}
+impl Canal {
+    async fn contar(&self, fase: &str) {
+        if self.mudo.load(Ordering::Relaxed) {
+            return;
+        }
+        let h = self.hechos.load(Ordering::Relaxed).min(self.total);
+        let a = json!({ "id": self.id, "sentido": self.sentido, "fase": fase, "nombre": self.nombre, "hechos": h, "total": self.total });
+        if let Err(Fallo::Fijo(_)) = llamar(&self.pc, "inter_pase", a, 3).await {
+            self.mudo.store(true, Ordering::Relaxed);
+        }
+    }
+    fn pasando(self: &Arc<Self>) {
+        let t = ahora_ms();
+        if t.saturating_sub(self.ultimo.load(Ordering::Relaxed)) < 700 {
+            return;
+        }
+        let Ok(turno) = self.turno.clone().try_lock_owned() else { return };
+        self.ultimo.store(t, Ordering::Relaxed);
+        let c = self.clone();
+        tauri::async_runtime::spawn(async move {
+            c.contar("pasando").await;
+            drop(turno);
+        });
+    }
+}
+
+/// Un envío que el PC está mirando. Al soltarlo se le manda el final: «error» salvo que se haya
+/// llamado a `listo()`, así también vale para lo cancelado y para cada `?`.
+struct Envio {
+    canal: Arc<Canal>,
+    fin: &'static str,
+}
+impl Envio {
+    fn listo(mut self) {
+        self.fin = "listo";
+    }
+}
+impl Drop for Envio {
+    fn drop(&mut self) {
+        let (c, fin) = (self.canal.clone(), self.fin);
+        tauri::async_runtime::spawn(async move {
+            // Espera al «pasando» que esté en camino, para que no llegue después del final.
+            let _turno = c.turno.lock().await;
+            c.contar(fin).await;
+        });
+    }
+}
+
+fn ahora_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
 /// Avance en bytes, como mucho 5 avisos por segundo.
 #[derive(Clone)]
 struct Avance {
@@ -205,15 +276,37 @@ struct Avance {
     hechos: Arc<AtomicU64>,
     total: u64,
     ultimo: Arc<AtomicU64>,
+    canal: Option<Arc<Canal>>,
 }
 impl Avance {
     fn nuevo(app: &AppHandle, total: u64, hechos: u64) -> Self {
-        Self { app: app.clone(), hechos: Arc::new(hechos.into()), total, ultimo: Arc::new(0.into()) }
+        Self { app: app.clone(), hechos: Arc::new(hechos.into()), total, ultimo: Arc::new(0.into()), canal: None }
+    }
+    /// Empieza a contarle este envío al PC. El final sale solo al soltar lo que devuelve.
+    fn al_pc(&mut self, pc: &Pc, sentido: &'static str, nombre: &str) -> Envio {
+        let canal = Arc::new(Canal {
+            pc: pc.clone(),
+            id: format!("{:x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)),
+            sentido,
+            nombre: nombre.into(),
+            hechos: self.hechos.clone(),
+            total: self.total,
+            mudo: false.into(),
+            turno: Arc::new(tokio::sync::Mutex::new(())),
+            ultimo: 0.into(),
+        });
+        canal.pasando();
+        self.canal = Some(canal.clone());
+        Envio { canal, fin: "error" }
     }
     fn sumar(&self, n: u64) {
         let h = self.hechos.fetch_add(n, Ordering::Relaxed) + n;
-        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
-        if t.saturating_sub(self.ultimo.load(Ordering::Relaxed)) > 200 {
+        if let Some(c) = &self.canal {
+            c.pasando();
+        }
+        let t = ahora_ms();
+        // El último trozo se avisa siempre: de ahí sale «Terminando de guardar».
+        if h >= self.total || t.saturating_sub(self.ultimo.load(Ordering::Relaxed)) > 200 {
             self.ultimo.store(t, Ordering::Relaxed);
             let _ = self.app.emit("traer-avance", json!({ "hechos": h.min(self.total), "total": self.total }));
         }
@@ -321,8 +414,9 @@ pub async fn juego_traer(app: AppHandle, estado: tauri::State<'_, juegos::Abiert
     let total: u64 = lista.iter().map(|a| a.b).sum();
     let todos = lista.clone();
     let faltan: Vec<Archivo> = lista.into_iter().filter(|a| !igual_en_disco(&destino.join(&a.r), a)).collect();
-    let av = Avance::nuevo(&app, total, total - faltan.iter().map(|a| a.b).sum::<u64>());
+    let mut av = Avance::nuevo(&app, total, total - faltan.iter().map(|a| a.b).sum::<u64>());
     let cambio = !faltan.is_empty();
+    let envio = cambio.then(|| av.al_pc(&pc, "al-celular", &nombre));
     {
         let (pc, id, destino, av) = (pc.clone(), id.clone(), destino.clone(), av.clone());
         en_paralelo(faltan, move |a| {
@@ -343,6 +437,7 @@ pub async fn juego_traer(app: AppHandle, estado: tauri::State<'_, juegos::Abiert
         let base = j.pc.take().filter(|e| e.id == id);
         j.pc = Some(base.unwrap_or(Enlace { id, nombre, auto: true, base: HashMap::new(), acepta: vec![] }));
         juegos::escribir_meta(&dir, &j)?;
+        envio.map(Envio::listo);
         return Ok(j);
     }
     // Restos de otro intento (el juego cambió en el PC entre medias).
@@ -367,6 +462,7 @@ pub async fn juego_traer(app: AppHandle, estado: tauri::State<'_, juegos::Abiert
         ..Default::default()
     };
     juegos::escribir_meta(&dir, &j)?;
+    envio.map(Envio::listo);
     Ok(j)
 }
 
@@ -426,7 +522,8 @@ pub async fn llevar_carpeta(app: &AppHandle, pc: &Pc, raiz: &Path, nombre: &str,
     let tengo: Vec<Archivo> = serde_json::from_value(r["tengo"].clone()).unwrap_or_default();
     let tengo: HashMap<String, (u64, u64)> = tengo.into_iter().map(|a| (a.r, (a.b, a.m))).collect();
     let faltan: Vec<Archivo> = lista.into_iter().filter(|a| !tengo.get(&a.r).is_some_and(|(b, m)| *b == a.b && m.abs_diff(a.m) < 2000)).collect();
-    let av = Avance::nuevo(app, total, total - faltan.iter().map(|a| a.b).sum::<u64>());
+    let mut av = Avance::nuevo(app, total, total - faltan.iter().map(|a| a.b).sum::<u64>());
+    let envio = (!faltan.is_empty()).then(|| av.al_pc(pc, "al-pc", nombre));
     {
         let (pc, token, raiz) = (pc.clone(), token.clone(), raiz.to_path_buf());
         en_paralelo(faltan, move |a| {
@@ -435,7 +532,9 @@ pub async fn llevar_carpeta(app: &AppHandle, pc: &Pc, raiz: &Path, nombre: &str,
         })
         .await?;
     }
-    Ok(llamar(pc, "inter_recibir_fin", json!({ "token": token }), 300).await?)
+    let r = llamar(pc, "inter_recibir_fin", json!({ "token": token }), 300).await?;
+    envio.map(Envio::listo);
+    Ok(r)
 }
 
 /// Copia al PC un juego del teléfono y lo deja enlazado para pasar partidas.

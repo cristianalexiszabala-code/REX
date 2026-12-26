@@ -30,39 +30,79 @@
     return false;
   }
 
-  /* ---------------- barra de avance (se queda arriba de las pestañas) ---------------- */
+  /* ---------------- ventana y barra de avance (rex-pase.js dibuja el celular y el PC) ---------------- */
   const caja = document.createElement("div");
   caja.id = "pase"; caja.hidden = true; caja.setAttribute("role", "status");
-  caja.innerHTML = `<b></b><small></small><button class="b" aria-label="Cancelar el envío">✕</button><div class="barraProg"><i></i></div>`;
+  caja.innerHTML = `<div class="pt"><button class="anim" aria-label="Ver el envío en grande"></button><b></b><small></small><button class="b x" aria-label="Cancelar el envío">✕</button><div class="barraProg"><i></i></div>
+    <div class="bts"><button class="b primario seguir">Seguir usando REX</button><button class="b cancelar">Cancelar</button></div></div>`;
   document.body.appendChild(caja);
-  caja.querySelector("button").onclick = () => { caja.querySelector("small").textContent = "Cancelando…"; inv("transferencia_cancelar"); };
-  let muestra = null;
+  const anim = caja.querySelector(".anim"), seguir = caja.querySelector(".seguir"), texto = caja.querySelector("small");
+  let dibujo = null, va = { sentido: "al-pc", fase: "espera", p: 0 }, muestra = null;
+  const poner = c => { Object.assign(va, c); dibujo?.poner(va); };
+  // Grande en el centro, o encogida a la barra de abajo.
+  function ver(grande) {
+    caja.classList.toggle("grande", grande); document.body.classList.toggle("pase-grande", grande);
+    anim.disabled = grande; dibujo?.quitar();
+    dibujo = window.RexPase?.montar(anim, { mini: !grande }); dibujo?.poner(va);
+    if (grande && document.body.classList.contains("tele")) seguir.focus();
+  }
+  function cerrar() {
+    caja.hidden = true; dibujo?.quitar(); dibujo = null;
+    caja.classList.remove("grande"); document.body.classList.remove("con-pase", "pase-grande");
+  }
+  const cancelar = () => { texto.textContent = "Cancelando…"; inv("transferencia_cancelar"); };
+  caja.querySelector(".x").onclick = caja.querySelector(".cancelar").onclick = cancelar;
+  seguir.onclick = () => ver(false);
+  caja.querySelector(".pt").onclick = e => { if (!caja.classList.contains("grande") && !e.target.closest(".x,.bts")) ver(true); };
+  // El botón «atrás» encoge la ventana: no cancela ni sale.
+  window.REX_PASE_ATRAS = () => { if (caja.hidden || !caja.classList.contains("grande")) return false; ver(false); return true; };
   T.event.listen("traer-avance", ({ payload: a }) => {
-    if (caja.hidden) return;
-    const s = caja.querySelector("small"), ahora = performance.now();
-    if (a.espera) return s.textContent = "Acepta el juego en la pantalla del PC…";
-    caja.style.setProperty("--p", a.total ? a.hechos / a.total : 0);
+    if (caja.hidden || va.fase === "listo" || va.fase === "error") return;
+    const ahora = performance.now();
+    if (a.espera) { poner({ fase: "espera" }); return texto.textContent = "Acepta el juego en la pantalla del PC…"; }
+    const p = a.total ? a.hechos / a.total : 0;
+    caja.style.setProperty("--p", p); poner({ fase: "pasando", p });
+    if (a.total && a.hechos >= a.total) return texto.textContent = "Terminando de guardar…";
     if (!muestra || a.hechos < muestra.b) muestra = { t: ahora, b: a.hechos, v: 0 };
     if (ahora - muestra.t > 1500) {
       const v = (a.hechos - muestra.b) / ((ahora - muestra.t) / 1000);
       muestra = { t: ahora, b: a.hechos, v: muestra.v ? muestra.v * .6 + v * .4 : v };
     }
     const falta = muestra.v > 0 ? (a.total - a.hechos) / muestra.v : 0;
-    s.textContent = `${mb(a.hechos)} de ${mb(a.total)}${muestra.v ? ` · ${(muestra.v / 1e6).toFixed(1)} MB/s · ${falta < 60 ? "menos de 1 min" : Math.ceil(falta / 60) + " min"}` : ""}`;
+    texto.textContent = `${mb(a.hechos)} de ${mb(a.total)}${muestra.v ? ` · ${(muestra.v / 1e6).toFixed(1)} MB/s · ${falta < 60 ? "menos de 1 min" : Math.ceil(falta / 60) + " min"}` : ""}`;
   });
-  async function pasando(titulo, fn) {
+  // Deja ver cómo acabó (con la pantalla apagada no se espera).
+  const verFinal = fase => { poner({ fase }); return document.hidden ? null : new Promise(r => setTimeout(r, 1200)); };
+  async function pasando(titulo, fn, sentido) {
     if (!caja.hidden) return aviso("Ya se está pasando un juego. Espera a que termine.", true);
     let luz = null;
     const encender = async () => { try { if (!document.hidden) luz = await navigator.wakeLock.request("screen"); } catch {} };
     document.addEventListener("visibilitychange", encender); encender();
-    caja.querySelector("b").textContent = titulo; caja.querySelector("small").textContent = "Preparando…";
-    caja.style.setProperty("--p", 0); muestra = null; caja.hidden = false; document.body.classList.add("con-pase");
-    try { return await fn(); }
-    catch (e) { aviso(String(e), true); }
+    caja.querySelector("b").textContent = titulo; texto.textContent = "Preparando…";
+    caja.style.setProperty("--p", 0); muestra = null; va = { sentido, fase: "espera", p: 0 };
+    caja.hidden = false; document.body.classList.add("con-pase"); ver(true);
+    try {
+      const r = await fn();
+      texto.textContent = "✓ Listo"; caja.style.setProperty("--p", 1); await verFinal("listo");
+      return r;
+    }
+    catch (e) { await verFinal("error"); aviso(String(e), true); }
     finally {
-      caja.hidden = true; document.body.classList.remove("con-pase");
+      cerrar();
       document.removeEventListener("visibilitychange", encender); luz?.release?.().catch(() => {});
     }
+  }
+  // Las partidas tardan un suspiro: se ve el dibujo chico junto al aviso, hacia donde fueron.
+  async function volar(sentidos) {
+    if (!window.RexPase || !sentidos.length || !caja.hidden) return;
+    document.querySelector("#paseVuelo")?.remove();
+    const d = document.createElement("div"); d.id = "paseVuelo"; document.body.appendChild(d);
+    const x = window.RexPase.montar(d, { mini: true });
+    for (const sentido of sentidos) {
+      x.poner({ sentido, fase: "pasando", p: 0 }); await new Promise(r => setTimeout(r, 60));
+      x.poner({ sentido, fase: "pasando", p: 1 }); await new Promise(r => setTimeout(r, 1500));
+    }
+    d.remove();
   }
 
   /* ---------------- juegos ---------------- */
@@ -94,7 +134,7 @@
       if (a === "partidas") return partidas(ya);
       if (a !== "archivos") return;
     }
-    const j = await pasando(`📲 ${nombre}`, () => inv("juego_traer", { pc: pc(), id, local: ya?.id || null }));
+    const j = await pasando(`📲 ${nombre}`, () => inv("juego_traer", { pc: pc(), id, local: ya?.id || null }), "al-celular");
     if (!j) return;
     await portada(j, id);
     if (!ya) await R.devolver(j.id);
@@ -116,7 +156,7 @@
       [["todo", "📦 El juego y mis partidas", "primario"], ["partidas", "💾 Solo mis partidas (el juego ya está en el PC)"]]);
     if (que === "partidas") return j.pc ? partidas(j) : unir(j);
     if (!que) return;
-    const r = await pasando(`💻 ${j.nombre}`, () => inv("juego_llevar", { pc: pc(), id: j.id }));
+    const r = await pasando(`💻 ${j.nombre}`, () => inv("juego_llevar", { pc: pc(), id: j.id }), "al-pc");
     if (!r) return;
     await R.recargar();
     await alDia(j.id, "llevar", true);
@@ -137,6 +177,7 @@
       }
       const t = [r.traidas && `${r.traidas} del PC`, r.llevadas && `${r.llevadas} al PC`].filter(Boolean).join(" y ");
       if (t) aviso("🔄 Partidas al día: " + t);
+      if (t && !callado) volar([r.traidas && "al-celular", r.llevadas && "al-pc"].filter(Boolean));
       else if (r.abierto) aviso("El juego está abierto en el PC: ciérralo para enviarle tus partidas.", true);
       else if (!callado && !r.choques.length) aviso("✓ Las partidas ya están iguales");
       R.recargar();

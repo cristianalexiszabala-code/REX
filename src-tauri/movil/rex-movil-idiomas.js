@@ -128,6 +128,10 @@ Nada traduciéndose ahora|Nothing translating now|Nada sendo traduzido agora|Auc
 Empieza una traducción en REX del PC y aquí verás cómo va.|Start a translation in REX on the PC and follow it here.|Comece uma tradução no REX do PC e acompanhe aqui.|Lancez une traduction dans REX sur le PC et suivez-la ici.|Starte eine Übersetzung in REX am PC und verfolge sie hier.|Avvia una traduzione in REX sul PC e seguila qui.|PC の REX で翻訳を始めると、ここで進み具合が見られます。|PC의 REX에서 번역을 시작하면 여기서 진행 상황을 볼 수 있습니다.|在电脑端 REX 开始翻译后，可在此查看进度。
 Pausar|Pause|Pausar|Pause|Pause|Pausa|一時停止|일시정지|暂停
 Cancelar|Cancel|Cancelar|Annuler|Abbrechen|Annulla|キャンセル|취소|取消
+Seguir usando REX|Keep using REX|Continuar usando o REX|Continuer à utiliser REX|REX weiter nutzen|Continua a usare REX|REX を使い続ける|REX 계속 사용|继续使用 REX
+Ver el envío en grande|Show the transfer full size|Ver o envio em tela grande|Afficher l’envoi en grand|Übertragung groß anzeigen|Mostra l’invio in grande|転送を大きく表示|전송 크게 보기|放大查看传输
+Terminando de guardar…|Finishing saving…|Terminando de salvar…|Fin de l’enregistrement…|Speichern wird abgeschlossen…|Fine del salvataggio…|保存を仕上げています…|저장 마무리 중…|正在完成保存…
+✓ Listo|✓ Done|✓ Pronto|✓ Terminé|✓ Fertig|✓ Fatto|✓ 完了|✓ 완료|✓ 完成
 Últimas frases|Latest lines|Últimas frases|Dernières phrases|Letzte Sätze|Ultime frasi|最近の文|최근 문장|最近的句子
 Botones|Buttons|Botões|Boutons|Tasten|Pulsanti|ボタン|버튼|按键
 Teclado|Keyboard|Teclado|Clavier|Tastatur|Tastiera|キーボード|키보드|键盘

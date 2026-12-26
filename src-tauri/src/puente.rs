@@ -107,6 +107,8 @@ pub const PERMITIDOS: &[&str] = &[
     "inter_partidas",
     "inter_recibir_pedir",
     "inter_recibir_fin",
+    // Solo dibuja: cómo va un envío que hace el celular (rex-pase-pc.js).
+    "inter_pase",
 ];
 
 /// Tiempos de seguridad.

@@ -38,10 +38,14 @@ const part=(oro,n)=>cod({party:{_gold:oro,_items:{},_weapons:{},_armors:{}},acto
  await CEL.js(`localStorage.setItem('rex.tutorial','1');document.querySelectorAll('dialog[open]').forEach(d=>d.close());REX.mostrarConectar();document.querySelector('#dir').value='127.0.0.1';document.querySelector('#pin').value=a[0];document.querySelector('#btnEmparejar,#emparejar,#conectar button.primario')?.click()`,String(pin));
  await CEL.espera('REX.hayPC()');await CEL.espera(`document.querySelector('#pcNombre').classList.contains('ok')`);ok(true,'emparejado y avisos en vivo');
  const toca=(q)=>CEL.js(`const b=document.querySelector('dialog[open] '+a[0]);if(!b)throw 'no hay '+a[0]+': '+(document.querySelector('dialog[open]')?.innerText||document.querySelector('#aviso').textContent);b.click()`,q);
+ // lo que el celular le va contando al PC (tarjeta de rex-pase-pc.js)
+ await PC.js(`window.__pase=[];await window.__TAURI__.event.listen('puente-pase',e=>window.__pase.push(e.payload))`);
+ const pase=async(sentido,fin,t)=>{await S(1200);const v=await PC.js('return window.__pase.splice(0)');ok(v.length>=2&&v[0].fase==='pasando'&&v.at(-1).fase===fin&&v.every(x=>x.sentido===sentido&&x.id===v[0].id),t+': '+v.map(x=>x.fase+' '+x.hechos).join(', '))};
  // PC → celular desde el botón del PC
  await PC.js('window.alert=()=>{}');PC.inv('puente_ofrecer_juego',{id:J.id}).catch(e=>console.log('ofrecer',e.message));
  await CEL.espera(`!!document.querySelector('dialog[open] [data-a=si]')`);await toca('[data-a=si]');await CEL.espera(`!!document.querySelector('dialog[open] [data-a=todo]')`);const t0=Date.now();await toca('[data-a=todo]');
  await CEL.espera(`!!document.querySelector('dialog[open] [data-a=jugar]')`,60000);console.log('   80 MB + 300 archivos en',Date.now()-t0,'ms');await toca('[data-a=cerrar]');
+ await pase('al-celular','listo','el PC ve el envío PC → celular');
  let L=await CEL.inv('juegos_lista');const j=L[0];const cS=j.web+'/save/';ok(j.motor==='rpgmaker-mv'&&j.pc?.id===J.id&&j.pc.auto,'juego en el celular, unido');
  ok(fs.existsSync(j.web+'/audio/música ñ.ogg')&&fs.statSync(j.web+'/audio/música ñ.ogg').size===80e6&&fs.readdirSync(j.web+'/img').length===300,'archivos completos');ok(!fs.existsSync(j.carpeta+'/Game.exe'),'el .exe no viaja');
  ok(dec(cS+'file1.rpgsave').party._gold===100&&dec(cS+'global.rpgsave')[2].title==='dos','partidas del PC en el celular');
@@ -72,8 +76,11 @@ const part=(oro,n)=>cod({party:{_gold:oro,_items:{},_weapons:{},_armors:{}},acto
  // celular → PC: un juego 2000 agregado como .zip
  execSync(`cd '${path.dirname(G2K)}' && zip -qr /tmp/e/h/Yume.zip '${path.basename(G2K)}'`);const y=await CEL.inv('juego_importar',{ruta:'/tmp/e/h/Yume.zip'});await CEL.js('await REX.recargar()');
  CEL.js(`REX_ENLACE.llevar(REX.locales().find(x=>x.id===a[0]))`,y.id);await CEL.espera(`!!document.querySelector('dialog[open] [data-a=todo]')`);await toca('[data-a=todo]');
- await PC.espera(`!!document.querySelector('.rxd-fondo .si')`);await PC.foto('/tmp/e/pide.png');await PC.js(`document.querySelector('.rxd-fondo .si').click()`);
+ await PC.espera(`!!document.querySelector('.rxd-fondo .si')`);await PC.foto('/tmp/e/pide.png');await PC.js(`[...document.querySelectorAll('.rxd-fondo .si')].at(-1).click()`);
  await CEL.espera(`/ya está en el PC/.test(document.querySelector('dialog[open]')?.innerText||'')`,30000);await CEL.foto('/tmp/e/llego.png');await toca('[data-a=cerrar]');
+ await pase('al-pc','listo','el PC ve el envío celular → PC');
+ // cancelado a medias: el PC se entera
+ CEL.inv('juego_traer',{pc:await CEL.js('return {base:REX.pc().base,llave:REX.pc().llave}'),id:J.id,local:null}).catch(()=>{});await CEL.js(`await new Promise(r=>setTimeout(r,60));await window.__TAURI__.core.invoke('transferencia_cancelar')`);await pase('al-celular','error','cancelar → el PC ve «error»');
  const bib=await PC.inv('biblioteca_listar');const nuevo=bib.find(x=>x.id!==J.id);ok(!!nuevo,'en la biblioteca del PC: '+nuevo?.nombre+' → '+nuevo?.carpeta);
  if(nuevo)console.log('   diferencias:',execSync(`diff -rq '${nuevo.carpeta}' '${y.carpeta}' | grep -v rex | head -5; true`).toString()||'ninguna');
  // copias bajadas por separado: otra versión (más variables) → avisa y no toca nada hasta aceptar
@@ -90,7 +97,7 @@ const part=(oro,n)=>cod({party:{_gold:oro,_items:{},_weapons:{},_armors:{}},acto
  const otra=await CEL.js(`return await window.__TAURI__.core.invoke('partidas_comparar',{pc:{base:REX.pc().base,llave:REX.pc().llave},id:a[0]})`,h2.id);ok(otra.distinto.length===0,'y no vuelve a preguntar');
  // jugar aquí y comprobar (sin Sunshine en esta máquina)
  await CEL.js('document.querySelectorAll("dialog[open]").forEach(d=>d.close());REX_VER.jugar()');await CEL.espera(`!!document.querySelector('dialog[open] [data-a=preparar]')`,20000);await toca('[data-a=preparar]');
- await PC.espera(`!!document.querySelector('.rextPl li')`);await S(400);await PC.foto('/tmp/e/preparar.png');await CEL.foto('/tmp/e/asistente.png');ok(true,'el celular abre «dejar listo» en el PC');await PC.js(`document.querySelector('.rxd-fondo .no').click()`);
+ await PC.espera(`!!document.querySelector('.rextPl li')`);await S(400);await PC.foto('/tmp/e/preparar.png');await CEL.foto('/tmp/e/asistente.png');ok(true,'el celular abre «dejar listo» en el PC');await PC.js(`[...document.querySelectorAll('.rxd-fondo .no')].at(-1).click()`);
  await CEL.js('document.querySelectorAll("dialog[open]").forEach(d=>d.close());REX_VER.comprobar()');await CEL.espera(`!!document.querySelector('dialog[open] [data-a=otra]')`,30000);await CEL.foto('/tmp/e/comprobar.png');console.log('   '+(await CEL.js(`return [...document.querySelectorAll('.revisa')].map(x=>x.innerText.replace(/\\n+/g,' ')).join(' | ')`)));
  await PC.inv('puente_apagar');await CEL.js(`document.querySelector('dialog[open] [data-a=otra]').click()`);await CEL.espera(`/REX no contesta/.test(document.querySelector('dialog[open]')?.innerText||'')`,30000);ok(true,'dice que el PC está encendido pero REX no contesta');await CEL.js('document.querySelectorAll("dialog[open]").forEach(d=>d.close())');await PC.inv('puente_encender');await CEL.espera(`document.querySelector('#pcNombre').classList.contains('ok')`,40000);
  // corte: se apaga el puente y vuelve

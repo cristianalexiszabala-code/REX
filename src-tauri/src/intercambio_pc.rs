@@ -83,8 +83,43 @@ pub async fn ejecutar(app: &AppHandle, cmd: &str, v: &Value) -> Option<Result<Va
         "inter_recibir_ruta" => disco(recibir_ruta).await,
         "inter_recibir_fin" => disco(recibir_fin).await,
         "inter_recibir_pedir" => recibir_pedir(app, v).await,
+        "inter_pase" => validar_pase(&v).map(|p| {
+            let _ = app.emit("puente-pase", p);
+            Value::Null
+        }),
         _ => return None,
     })
+}
+
+/// El avance que cuenta el celular. Viene de otro equipo: solo pasa lo que tiene la forma esperada.
+fn validar_pase(v: &Value) -> Result<Value, String> {
+    let de = |k: &str, lista: &[&str]| t(v, k).ok().filter(|x| lista.contains(&x.as_str())).ok_or_else(|| format!("«{k}» no válido"));
+    let limpio = |k: &str, n: usize| t(v, k).map(|x| x.chars().filter(|c| !c.is_control()).take(n).collect::<String>());
+    let num = |k: &str| v[k].as_u64().ok_or_else(|| format!("«{k}» no válido"));
+    let (hechos, total, id) = (num("hechos")?, num("total")?, limpio("id", 40)?);
+    if hechos > total || id.is_empty() {
+        return Err("Avance no válido".into());
+    }
+    Ok(json!({ "id": id, "sentido": de("sentido", &["al-pc", "al-celular"])?, "fase": de("fase", &["pasando", "listo", "error"])?,
+        "nombre": limpio("nombre", 80)?, "hechos": hechos, "total": total }))
+}
+
+#[cfg(test)]
+mod pruebas_pase {
+    use super::*;
+
+    #[test]
+    fn solo_pasa_un_avance_bien_formado() {
+        let base = json!({ "id": "a1", "sentido": "al-pc", "fase": "pasando", "nombre": "Juego\n\u{7}".to_string() + &"x".repeat(200), "hechos": 5, "total": 10, "otra": 1 });
+        let p = validar_pase(&base).unwrap();
+        assert_eq!(p["nombre"].as_str().unwrap(), "Juego".to_string() + &"x".repeat(75));
+        assert!(p.get("otra").is_none());
+        for (k, mal) in [("sentido", json!("arriba")), ("fase", json!("x")), ("hechos", json!(11)), ("total", json!(-1)), ("id", json!("")), ("nombre", json!(3))] {
+            let mut v = base.clone();
+            v[k] = mal;
+            assert!(validar_pase(&v).is_err(), "{k}");
+        }
+    }
 }
 
 /* ---------- PC → celular ---------- */
