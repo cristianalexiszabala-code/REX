@@ -191,11 +191,15 @@
     // "meta" avanza de periodo en periodo (no salta al tiempo real): así en pantallas de 90 Hz
     // salen 60 cuadros y no 45 como antes.
     let meta = -1e9, cuadro = -1, siguiente = 1;
+    // En una pantalla de 60 Hz no hay nada que frenar, y el freno se comía un cuadro cada pocos segundos
+    // (ninguna va a 60 exactos). Solo se frena si de verdad la pantalla va más rápido.
+    let previo = -1e9, rapida = 0;
     window.requestAnimationFrame = cb => {
       const id = siguiente++;
       const paso = t => {
         // Varios dibujos en el mismo cuadro se dejan pasar juntos.
-        if (t !== cuadro) {
+        if (t !== previo) { if (t - previo < 14.5) rapida = 60; else if (rapida) rapida--; previo = t; }
+        if (t !== cuadro && (FPS !== 60 || rapida)) {
           if (t - meta < periodo - margen) { vivos.set(id, pedir(paso)); return; }
           meta = Math.max(meta + periodo, t - periodo); cuadro = t;
         }
@@ -272,7 +276,7 @@
      MV pone sus scripts en index.html, pero MZ los carga desde main.js uno por uno.
      Escuchamos cada script que termina de cargar (antes que el propio juego) y
      enganchamos justo cuando aparecen StorageManager / SceneManager. */
-  let finListo = !window.REX_FIN, menuListo = !window.REX_MENU, utilsListo = !esRPG, toleranteListo = !esRPG;
+  let finListo = !window.REX_FIN, menuListo = !window.REX_MENU, utilsListo = !esRPG, toleranteListo = !esRPG, fluidoListo = !window.REX_FLUIDO;
   /* ---- MV/MZ tolerante: un archivo que falta ya no para el juego ----
      Juegos de PC «sin archivos no usados», plugins que faltan o fuentes raras daban «Failed to load» y
      pantalla negra. Ahora: imagen que falta = transparente, sonido que falta = silencio, plugin o
@@ -309,10 +313,11 @@
     if (!menuListo && window.SceneManager && window.Game_Player && document.body) { menuListo = true; correr(window.REX_MENU, "menú"); }
     if (!utilsListo && window.Utils && typeof window.Utils.isNwjs === "function") { utilsListo = true; window.Utils.isNwjs = () => false; }
     if (!toleranteListo && window.ImageManager && window.AudioManager && window.PluginManager && window.Bitmap && window.Graphics) { toleranteListo = true; correr(tolerante, "tolerante"); }
-    if (finListo && menuListo && utilsListo && toleranteListo) document.removeEventListener("load", alCargar, true);
+    if (!fluidoListo && window.Sprite_Character && window.SceneManager && window.Graphics && window.Bitmap) { fluidoListo = true; correr(window.REX_FLUIDO, "fluido"); }
+    if (finListo && menuListo && utilsListo && toleranteListo && fluidoListo) document.removeEventListener("load", alCargar, true);
   };
   const alCargar = e => { if (e.target && e.target.tagName === "SCRIPT") revisar(); };
-  if (!finListo || !menuListo || !utilsListo || !toleranteListo) {
+  if (!finListo || !menuListo || !utilsListo || !toleranteListo || !fluidoListo) {
     document.addEventListener("load", alCargar, true);
     addEventListener("load", revisar);
   }

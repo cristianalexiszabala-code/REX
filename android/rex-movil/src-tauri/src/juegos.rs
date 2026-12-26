@@ -20,6 +20,8 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 const SHIM: &str = include_str!("../recursos/rex-shim.js");
 const FIN: &str = include_str!("../recursos/rex-fin.js");
+/// RPG Maker MV/MZ sin tirones en mapas grandes.
+const FLUIDO: &str = include_str!("../recursos/rex-fluido.js");
 /// El mismo menú del PC (antes había aquí una copia vieja sin sus arreglos).
 const MENU: &str = include_str!("../../../../src-tauri/recursos/REX_Menu.js");
 /// Lo que cambia en el teléfono: no hay tecla Insert (se abre con el botón ⚡) ni programas de Windows.
@@ -1200,7 +1202,7 @@ fn atender_sin_cabeceras(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<V
                 // Igual que el menú Insert del PC, más una forma de abrirlo con el botón flotante.
                 let m = menu_movil();
                 // El menú no se carga dos veces si ya ve REX_MENU: aquí ese nombre es esta misma función.
-                format!("window.REX_FIN=function(){{\n{FIN}\n}};\nwindow.REX_MENU=function(){{\nwindow.REX_MENU=null;\n{m}\n}};\n")
+                format!("window.REX_FIN=function(){{\n{FIN}\n}};\nwindow.REX_MENU=function(){{\nwindow.REX_MENU=null;\n{m}\n}};\nwindow.REX_FLUIDO=function(){{\n{FLUIDO}\n}};\n")
             } else if j.motor == "renpy" {
                 format!("window.REX_PREPARADO={};\n{}\n", crate::renpy::datos(&j.web), crate::renpy::JS)
             } else {
