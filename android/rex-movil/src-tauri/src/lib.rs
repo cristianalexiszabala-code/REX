@@ -29,6 +29,7 @@ pub mod play_ajustes;
 mod play_disco;
 mod play_guardadas;
 mod play_abrir;
+mod play_comprimido;
 mod play_cso;
 pub mod alicesoft;
 pub mod kirikiri;

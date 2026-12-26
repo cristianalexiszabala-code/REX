@@ -170,6 +170,7 @@
     avisoViejo(texto, color); window.RexVivos?.avisoWindows(texto);
     if (/--bad/.test(color || "")) mochi?.reaccionar("mal");
   };
+  window.RexContar = (que, n) => app?.registrar(que, n);
   window.REX_EVENTO = (que, d) => {
     window.RexSigue?.evento(que, d); // primero: «Para ti» usa su misma consulta
     window.RexParaTi?.evento(que, d);

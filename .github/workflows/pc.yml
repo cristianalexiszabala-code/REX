@@ -15,9 +15,9 @@ on:
   push:
     branches: [main, "claude/**"]
     tags: ["v*.*.*"]
-    paths-ignore: ["docs/**", "*.md", "android/**"]
+    paths-ignore: ["docs/**", "*.md", "android/movil/**", "android/rex-movil/kotlin/**"] # lo demás de android/ también es del PC
   pull_request:
-    paths-ignore: ["docs/**", "*.md", "android/**"]
+    paths-ignore: ["docs/**", "*.md", "android/movil/**", "android/rex-movil/kotlin/**"] # lo demás de android/ también es del PC
   workflow_dispatch: {}
 
 concurrency:
@@ -81,6 +81,24 @@ jobs:
         with:
           msystem: MINGW64
           install: mingw-w64-x86_64-mesa
+      - name: Jugar PS1 y PSP de verdad con REX Consola
+        shell: pwsh
+        timeout-minutes: 8
+        env:
+          GALLIUM_DRIVER: llvmpipe
+        run: |
+          New-Item -ItemType Directory -Force jugar | Out-Null
+          Copy-Item rex-consola/target/release/rex-consola.exe jugar
+          Copy-Item "${{ steps.msys.outputs.msys2-location }}\mingw64\bin\*.dll" jugar
+          python -X utf8 pruebas/emuladores/jugar.py jugar/rex-consola.exe jugar
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: jugar-consolas
+          path: |
+            jugar/**/*.bmp
+            jugar/**/ultimo.txt
       - name: Traducir dos juegos de Godot de verdad
         shell: pwsh
         timeout-minutes: 12

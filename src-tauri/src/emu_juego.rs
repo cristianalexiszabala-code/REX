@@ -52,8 +52,9 @@ async fn aparte<T: Send + 'static>(f: impl FnOnce() -> R<T> + Send + 'static) ->
 pub fn emu_motor(app: AppHandle, consola: String) -> Value {
     let m = motor(&consola);
     let opciones = match rex_ps1::vivo::Consola::de(&consola) { Ok(c) if m.is_some() => json!(rex_ps1::opciones::de(c)), _ => play::opciones(&consola) };
-    // Los textos son los mismos de la app del celular.
-    let opciones: Value = serde_json::from_str(&opciones.to_string().replace("tu celular", "tu PC").replace("el celular", "el PC").replace("al celular", "al PC")).unwrap_or(opciones);
+    // Los textos son los mismos de la app del celular. Vulkan, dentro de REX, solo está en el celular.
+    let mut opciones: Value = serde_json::from_str(&opciones.to_string().replace("celulares", "equipos").replace("celular", "PC")).unwrap_or(opciones);
+    if let Some(l) = opciones.as_array_mut() { l.retain(|o| o["id"] != "rex_grafica") }
     json!({ "dentro": m.is_some(), "listo": m.is_some_and(|m| listo(&app, m)), "emulador": externo(&consola), "opciones": opciones })
 }
 
@@ -172,7 +173,7 @@ fn dentro(app: AppHandle, j: Pedido, m: &Motor) -> R<()> {
 /* ---------------- los emuladores aparte ---------------- */
 
 /// Carpeta de ajustes de PCSX2: junto al programa si es portátil; si no, en Documentos.
-fn carpeta_pcsx2(exe: &Path) -> Option<PathBuf> {
+pub(crate) fn carpeta_pcsx2(exe: &Path) -> Option<PathBuf> {
     let d = exe.parent()?;
     if ["portable.ini", "portable.txt"].iter().any(|x| d.join(x).is_file()) { return Some(d.into()) }
     if cfg!(windows) { Some(dirs::document_dir()?.join("PCSX2")) } else { Some(dirs::config_dir()?.join("PCSX2")) }
@@ -294,6 +295,7 @@ pub async fn emu_panel(app: AppHandle, mostrar: bool) -> R<()> {
 }
 /// ¿Hay un juego de consola abierto? Entonces la tecla de trucos abre este panel y no el de memoria.
 pub(crate) fn hay_juego() -> bool { abierto().is_some() }
+pub(crate) fn jugando(consola: &str) -> bool { abierto().as_ref().is_some_and(|a| a.consola == consola) }
 /// `donde`: la ventana del juego {x, y, w, h}, en puntos de la pantalla. El panel va encima, a la derecha.
 pub(crate) fn panel(app: &AppHandle, donde: Option<&Value>) -> R<()> {
     let w = match app.get_webview_window("emu") {

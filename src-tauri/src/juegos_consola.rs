@@ -20,7 +20,7 @@ const TOPE_ARCHIVOS: usize = 20_000;
 const CONSOLAS: &[&str] = &["ps1", "ps2", "ps3", "ps4", "psp", "nes", "snes", "gb", "gba", "md", "nds"];
 
 /// Consola de las extensiones que no dejan dudas.
-fn por_extension(ext: &str) -> Option<&'static str> {
+pub(crate) fn por_extension(ext: &str) -> Option<&'static str> {
     Some(match ext {
         "nes" | "fds" => "nes",
         "sfc" | "smc" => "snes",
@@ -555,7 +555,7 @@ pub struct Detectado {
 const EMULADORES: &[&str] = &["pcsx2", "rpcs3", "shadps4", "ppsspp"];
 
 /// Valores de `clave` (o de las claves que empiezan así) dentro de una sección de un .ini.
-fn del_ini(t: &str, seccion: &str, clave: impl Fn(&str) -> bool) -> Vec<String> {
+pub(crate) fn del_ini(t: &str, seccion: &str, clave: impl Fn(&str) -> bool) -> Vec<String> {
     let mut en = false;
     t.lines().filter_map(|l| {
         let l = l.trim().trim_start_matches('\u{feff}');
