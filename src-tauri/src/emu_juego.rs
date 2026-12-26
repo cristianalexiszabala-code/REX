@@ -52,6 +52,8 @@ async fn aparte<T: Send + 'static>(f: impl FnOnce() -> R<T> + Send + 'static) ->
 pub fn emu_motor(app: AppHandle, consola: String) -> Value {
     let m = motor(&consola);
     let opciones = match rex_ps1::vivo::Consola::de(&consola) { Ok(c) if m.is_some() => json!(rex_ps1::opciones::de(c)), _ => play::opciones(&consola) };
+    // Los textos son los mismos de la app del celular.
+    let opciones: Value = serde_json::from_str(&opciones.to_string().replace("tu celular", "tu PC").replace("el celular", "el PC").replace("al celular", "al PC")).unwrap_or(opciones);
     json!({ "dentro": m.is_some(), "listo": m.is_some_and(|m| listo(&app, m)), "emulador": externo(&consola), "opciones": opciones })
 }
 
