@@ -1290,7 +1290,10 @@
       if (a === "seguro") try { await jugarDentro(j, c, await opciones(c), prefs(j, c), { rex_seguro: "1" }); } catch (e) { aviso(String(e), true); }
     });
   }
-  document.addEventListener("visibilitychange", mirarCaida);
+  // Si se cerró antes de tapar a REX no hay visibilitychange, solo foco; y el proceso tarda un momento en irse.
+  const alVolver = () => { mirarCaida(); setTimeout(mirarCaida, 3000); };
+  document.addEventListener("visibilitychange", alVolver);
+  addEventListener("focus", alVolver);
   setTimeout(mirarCaida, 2500);
 
   async function jugarDentro(j, c, ops, p, mas = {}) {

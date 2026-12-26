@@ -162,6 +162,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             ui.postDelayed({ if (v.parent != null && !isFinishing) { v.mas(letra("Está tardando. Puedes esperar un poco más o volver.", 14f, GRIS).apply { gravity = Gravity.CENTER }); v.mas(boton("Volver a REX") { finish() }) } }, 20_000)
         }
         oirCalor()
+        marcar(true) // antes de abrir el juego: si se cierra enseguida, onResume no alcanza a dejar la marca
         arrancar()
     }
     /** El nombre del juego hasta que sale su primera imagen. */
