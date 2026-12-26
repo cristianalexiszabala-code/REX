@@ -193,18 +193,30 @@ fn conservar(de: &Path, a: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Renombra. En Windows el antivirus tiene abierto un momento lo recién descomprimido y el cambio se niega
+/// («Acceso denegado») aunque nadie lo use: se insiste unos 4 segundos antes de rendirse.
+fn mover(de: &Path, a: &Path) -> std::io::Result<()> {
+    let mut quedan = if cfg!(windows) { 20 } else { 0 };
+    loop {
+        match std::fs::rename(de, a) {
+            Err(e) if quedan > 0 && e.kind() == std::io::ErrorKind::PermissionDenied => { quedan -= 1; std::thread::sleep(std::time::Duration::from_millis(200)); }
+            r => return r,
+        }
+    }
+}
+
 /// Cambia la versión vieja por la nueva sin perder lo del usuario. Si algo falla, todo queda como estaba.
 fn cambiar(dir: &Path, nuevo: &Path, nombre: &str) -> Result<(), String> {
     let bak = dir.with_extension("bak");
     let ocupado = |e: std::io::Error| format!("No pude cambiar {nombre} por la versión nueva: ciérralo si está abierto y prueba otra vez. ({e})");
     if bak.exists() {
         // Hasta la v0.41 las partidas de RPCS3 se quedaban en la copia vieja: se rescatan antes de quitarla.
-        if dir.is_dir() { conservar(&bak, dir).map_err(ocupado)?; } else { std::fs::rename(&bak, dir).map_err(ocupado)?; }
+        if dir.is_dir() { conservar(&bak, dir).map_err(ocupado)?; } else { mover(&bak, dir).map_err(ocupado)?; }
         let _ = std::fs::remove_dir_all(&bak);
     }
-    if dir.exists() { std::fs::rename(dir, &bak).map_err(ocupado)?; }
-    if let Err(e) = std::fs::rename(nuevo, dir) {
-        let _ = std::fs::rename(&bak, dir);
+    if dir.exists() { mover(dir, &bak).map_err(ocupado)?; }
+    if let Err(e) = mover(nuevo, dir) {
+        let _ = mover(&bak, dir);
         return Err(ocupado(e));
     }
     if bak.exists() {
