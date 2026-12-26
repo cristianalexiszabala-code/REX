@@ -38,7 +38,17 @@
 | 👥 **Un perfil por persona** | Cada jugador tiene su nombre, su fondo, su voz de bienvenida, sus estadísticas y sus logros. |
 | 🌍 **En tu idioma** | La app viene en español e inglés, y el instalador te deja elegir el idioma desde el primer paso. |
 
-## 🆕 Novedades de la v0.46
+## 🆕 Novedades de la v0.47
+
+- **Partidas al día solas:** al llegar al wifi de tu casa, el celular y el PC se pasan lo que jugaste, en los dos sentidos. Sirve con RPG Maker, Ren'Py, Kirikiri, AliceSoft, Tyrano y los juegos de PS1, PSP y PS2 que juegas dentro de REX. Si una partida cambió en los dos lados, REX te pregunta cuál dejar, y siempre guarda copia.
+- **RPG Maker MV y MZ más fluidos en el celular:** carga primero lo cercano y suelta lo lejano, y usa más o menos memoria de imágenes según la RAM libre. En nuestra prueba, entrar a un mapa grande bajó de unos 3,6 a 2,1 segundos.
+- **Ren'Py más fluido en el celular:** las imágenes se abren sin parar el juego. En nuestra prueba, las pausas largas bajaron de 15 a 1. Cada juego de Ren'Py se prepara otra vez la primera vez que lo abras.
+- **FPS y temperatura en los juegos del celular:** se activa en la ficha del juego y lo mueves con el dedo.
+- **Controles para cada juego en PS1, PSP y PS2:** cada juego recuerda sus botones, puedes hacer combinaciones de un toque y compartir los ajustes en un archivo.
+- **REX dice por qué va lento un juego de consola** (calor, procesador, gráfica u otras apps) y lo arregla con un botón.
+- **REX se recupera solo en el PC** si se cae la parte de Windows que dibuja su ventana.
+
+## Novedades de la v0.46
 
 - **Arreglo de la v0.46.1, RPG Maker MV y MZ sin tirones en mapas grandes (celular):** las imágenes se preparan sin parar el juego y no se dibuja lo que queda fuera de la pantalla.
 - **Arreglo de la v0.46.1, PSP con el celular caliente:** REX ya no salta la mitad de las imágenes cuando Android avisa del calor, y baja menos la calidad. El contador de FPS ya no tapa L1 y muestra ❄️ cuando REX está enfriando.

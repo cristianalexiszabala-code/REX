@@ -73,11 +73,142 @@ init 1900 python hide:
         if n:
             uguu.glDeleteTextures(len(n), struct.pack("%dI" % len(n), *n))
 
+    # Con cada frase nueva se volvía a escribir y firmar el archivo de lo ya leído (persistent): ahora cada 15 s.
+    # Al salir o irse al fondo lo guarda rex-renpy.js.
+    escrito = {"t": 0}
+    try:
+        pe = renpy.persistent
+
+        def toca(force=False):
+            if not force and time.time() - escrito["t"] < 15:
+                return False
+            escrito["t"] = time.time()
+            return True
+
+        if hasattr(pe, "update_task"):
+            tarea = pe.update_task
+
+            def update_task(force_save=False, **k):
+                return tarea(force_save, **k) if toca(force_save or not k.get("background", True)) else iter(())
+
+            pe.update_task = update_task
+        else:
+            actualizar = pe.update
+
+            def update(force_save=False):
+                if toca(force_save):
+                    actualizar(force_save)
+
+            pe.update = update
+    except Exception:
+        pass
+
     imagenes = renpy.display.im.cache
+
+    # Imágenes: el motor las abría en el mismo hilo del juego (medio segundo parado por cada fondo) y mientras tanto
+    # ponía un cuadro gris. Ahora el navegador las abre aparte (REX_IMG en rex-renpy.js) y aquí solo se copian.
+    esperan = {}  # imagen -> [archivos, interacción en que se pidió]
+    leidas = {"n": 0}
+    propias = {"t": -1, "l": set()}
+    try:
+        import json
+        correr = emscripten.run_script_int
+        correr("REX_IMG.n")
+        Imagen = renpy.display.im.Image
+        abrir = Imagen.load
+        precargar = imagenes.preload_texture
+        faltaba = w.DownloadNeeded
+
+        def en_js(orden, rel, *resto):
+            return correr("REX_IMG.%s(%s)" % (orden, ",".join([json.dumps(rel)] + [str(int(x)) for x in resto])))
+
+        def remoto(nombre):
+            # La dirección para pedirla, o None si el motor ya la tiene (o no existe: que lo diga él).
+            try:
+                renpy.loader.load(nombre, directory="images").close()
+            except faltaba as e:
+                return e.relpath
+            except Exception:
+                pass
+            return None
+
+        def cargar(self, *a, **k):
+            rel = None if self.is_svg else remoto(self.filename)
+            if rel is None:
+                return abrir(self, *a, **k)
+            if en_js("estado", rel) == 2:
+                t = en_js("talla", rel)
+                s = renpy.display.pgrender.surface_unscaled((t >> 15, t & 32767), True)
+                if en_js("tomar", rel, s._pixels_address, s.get_pitch()):
+                    return s
+            # Nadie la pidió antes: se trae ya mismo, sin el cuadro gris.
+            f = os.path.join(c.gamedir, rel)
+            if en_js("traer", rel):
+                w.to_unlink[f] = time.time()
+            return abrir(self, *a, **k)
+
+        def pedidos(im):
+            return [r for r in [remoto(f) for f in im.predict_files() if not f.lower().endswith(".svg")] if r]
+
+        def precarga(im, l=None):
+            l = l or pedidos(im)
+            if [r for r in l if en_js("pedir", r) < 2]:
+                esperan[im] = [l, imagenes.time]
+            else:
+                precargar(im)
+
+        def adelantar():
+            # El motor solo precarga con la pantalla quieta, y la flechita que parpadea al final del texto (Ren'Py 7)
+            # nunca la deja quieta: las que hay que traer se piden desde aquí, que no frena nada. Una por cuadro.
+            if propias["t"] != imagenes.time:
+                propias["t"] = imagenes.time
+                propias["l"] = set()
+            for im in list(imagenes.preloads):
+                if im in propias["l"] or im in imagenes.preload_blacklist:
+                    continue
+                try:
+                    l = pedidos(im)
+                    if l:
+                        imagenes.preloads.remove(im)
+                        precarga(im, l)
+                        return
+                except Exception:
+                    pass
+                propias["l"].add(im)
+
+        def recibir():
+            n = correr("REX_IMG.n")
+            if n == leidas["n"]:
+                return
+            for im, (l, t) in sorted(esperan.items(), key=lambda x: -x[1][1]):
+                e = [en_js("estado", r) for r in l]
+                if 1 in e:
+                    continue
+                del esperan[im]
+                if 0 in e or t < imagenes.time - 3:
+                    continue # ya no hace falta
+                if imagenes.cleanout():
+                    try:
+                        precargar(im)
+                        renpy.display.draw.ready_one_texture()
+                    except Exception:
+                        pass
+                return # una por cuadro
+            leidas["n"] = n
+
+        Imagen.load = cargar
+        imagenes.preload_texture = precarga
+    except Exception:
+        adelantar = None
 
     def procesar():
         if sueltas:
             soltar_imagenes()
+        if adelantar:
+            if imagenes.preloads:
+                adelantar()
+            if esperan:
+                recibir()
         musica = [r for r in w.queue if r.rtype == "music" and r.download_completed()] if w.queue else []
         original()
         ahora = time.time()

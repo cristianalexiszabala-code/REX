@@ -48,6 +48,12 @@ tocar "Más de 60 FPS"; foto 8b_medias; adb shell input keyevent BACK; sleep 12;
 tocar "más detallado"; sleep 4; foto 8d_detalle; sleep 50; foto 8e_detallado; adb shell input keyevent BACK; sleep 2
 adb logcat -d -s rex rex-ps1 | grep -E "programa de la gráfica|no aceptó|no pude mostrar" && { echo "::error::La gráfica no aceptó la nitidez o las imágenes intermedias"; MAL=1; }
 tocar "Partida"; tocar "Guardar"; foto 9_partida
+# Con calor (Android lo finge) el juego no debe perder imágenes: solo sale el aviso y ❄️ en el contador.
+adb shell cmd thermalservice override-status 3; adb shell input keyevent BACK; sleep 6; foto 9a_calor; adb shell cmd thermalservice reset; adb shell input keyevent BACK; sleep 2
+# Controles solo para este juego y una combinación de plantilla, que se vea en la pantalla.
+tocar "Controles"; tocar "solo para este juego"; foto 9b_propios; tocar "Crear una combinación"; tocar "Dos botones a la vez"; tocar "Guardar"; tocar "Listo"; foto 9c_combo
+ver | grep -q "✕+○" || { echo "::error::No quedó la combinación"; MAL=1; }
+adb shell input keyevent BACK; sleep 3; foto 9d_combo_en_pantalla; adb shell input keyevent BACK; sleep 2
 tocar "Rendimiento"; tocar "Buscar lo mejor"; sleep 4; foto 10_buscando; sleep 45; foto 11_mejor; adb shell input keyevent BACK; sleep 2; tocar "Salir"; sleep 6
 adb shell ls -lR $D/rapidas $D/nucleo | head -60
 [ $C != psp ] || grep -q a /tmp/c/ini.txt || echo "::warning::El núcleo no leyó ppsspp.ini"

@@ -3468,7 +3468,7 @@ dependencies = [
 
 [[package]]
 name = "rex"
-version = "0.46.1"
+version = "0.47.0"
 dependencies = [
  "aes 0.8.4",
  "axum",
