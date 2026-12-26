@@ -110,6 +110,24 @@
 .emuUno > div { display: grid; gap: 10px; margin-top: 10px; }
 .emuJugado { margin: 0; color: var(--muted); font-size: 14px; }
 .emuFallo { margin: 0; padding: 10px 12px; border: 1px solid #f55; border-radius: var(--radius-sm); font-size: 14px; }
+/* Hojas sobre la ficha: partidas guardadas y comprimidos. */
+.emuHoja { margin: auto; width: min(560px, 94vw); max-height: 90vh; padding: 0; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-solid); color: var(--text); box-shadow: 0 30px 80px rgba(0,0,0,.6); font-size: 14px; }
+.emuHoja::backdrop { background: rgba(5,3,10,.72); }
+.emuHojaCuerpo { display: grid; gap: 10px; padding: 18px; }
+.emuHoja h2, .emuHoja h3, .emuHoja p { margin: 0; }
+.emuHoja .ayuda, .emuHoja small { font-size: 14px; }
+.emuHoja label, .emuHoja form { display: grid; gap: 6px; }
+.emuHoja form { gap: 10px; }
+.emuHoja input:not([type=checkbox]), .emuHoja select { width: 100%; padding: 8px 10px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--bg2); color: var(--text); font: inherit; }
+.emuHoja progress { width: 100%; height: 14px; }
+.emuHoja .emuVer { display: flex; align-items: center; gap: 8px; }
+.emuHoja .emuBts { display: flex; flex-wrap: wrap; gap: 8px; }
+.emuHoja button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.emuPartida { display: grid; gap: 2px; text-align: left; justify-items: start; }
+.emuSitios { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.emuSitios > small { grid-column: 1 / -1; }
+.emuNota, .emuPaso { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.emuBien { padding: 10px 12px; border: 1px solid var(--ok); border-radius: var(--radius-sm); }
 .emuFicha .emuAparte { display: flex; align-items: center; gap: 8px; }
 .emuFicha .emuAparte input { width: 18px; height: 18px; flex: none; }
 @media (max-width: 720px) {
