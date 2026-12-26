@@ -1003,11 +1003,15 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     }
     private fun salir() { cerrarMenu(); pausa = true; finish() }
 
+    /** Dónde iba la hoja: al cambiar algo se vuelve a armar y no debe saltar arriba. */
+    private var iba = 0
+    private fun volverAhi() { val y = iba; (cuerpo.parent as? ScrollView)?.let { s -> s.post { s.scrollTo(0, y) } } }
     internal fun ver(id: String) {
+        iba = if (id == hoja && id != "trucos") (cuerpo.parent as? ScrollView)?.scrollY ?: 0 else 0
         hoja = id; if (id != "mando") esperando = 0
         cuerpo.removeAllViews()
         when (id) { "partida" -> verPartida(); "trucos" -> trucos.ver(); "ajustes" -> verAjustes(); "celular" -> verCelular(cuerpo, vistos.takeIf { it > 0 }?.toString(), contador != null) { ponerContador(it) }; else -> verMando() }
-        (cuerpo.parent as? ScrollView)?.scrollTo(0, 0)
+        if (iba == 0) (cuerpo.parent as? ScrollView)?.scrollTo(0, 0) else volverAhi()
     }
 
     /* ---------------- partida ---------------- */
@@ -1144,6 +1148,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                     })
                 })
             }
+            if (iba > 0 && hoja == "ajustes") volverAhi()   // la lista llega después: sin ella la hoja era corta
         }
     }
     private fun verPorDentro() = orden("por_dentro") { r ->
