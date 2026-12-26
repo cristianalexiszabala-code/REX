@@ -186,6 +186,14 @@ pub(crate) fn en_claro(que: &str) -> String {
     format!("{dice} ({})", que.chars().take(220).collect::<String>())
 }
 
+/// Grados de la batería, como en el contador de las consolas. None = este aparato no lo dice.
+pub(crate) fn temperatura() -> Option<f64> {
+    #[cfg(target_os = "android")]
+    return android::temperatura().ok().filter(|t| *t > 0).map(|t| f64::from(t) / 10.0);
+    #[cfg(not(target_os = "android"))]
+    None
+}
+
 #[cfg(target_os = "android")]
 pub(crate) mod android {
     use jni::objects::{JObject, JValue};
@@ -209,6 +217,27 @@ pub(crate) mod android {
         });
         let _ = env.exception_clear();
         r.map_err(|e| super::en_claro(&que.unwrap_or_else(|| e.to_string())))
+    }
+
+    /// Décimas de grado de la batería (aviso fijo ACTION_BATTERY_CHANGED: no pide permisos ni deja nada escuchando).
+    pub fn temperatura() -> Result<i32, String> {
+        con_env(|env, act| {
+            let accion = env.new_string("android.intent.action.BATTERY_CHANGED")?;
+            let filtro = env.new_object("android/content/IntentFilter", "(Ljava/lang/String;)V", &[JValue::Object(&accion)])?;
+            let i = env
+                .call_method(
+                    act,
+                    "registerReceiver",
+                    "(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;",
+                    &[JValue::Object(&JObject::null()), JValue::Object(&filtro)],
+                )?
+                .l()?;
+            if i.is_null() {
+                return Ok(0);
+            }
+            let clave = env.new_string("temperature")?;
+            env.call_method(&i, "getIntExtra", "(Ljava/lang/String;I)I", &[JValue::Object(&clave), JValue::Int(0)])?.i()
+        })
     }
 
     pub fn pedir_permiso() -> Result<(), String> {

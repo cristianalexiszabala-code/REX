@@ -158,6 +158,10 @@
   // Ahorro = 30 FPS · Equilibrado = 60 FPS (por defecto) · Máximo = lo que dé la pantalla.
   const MODOS = { ahorro: "🔋 Ahorro", equilibrado: "⚖️ Equilibrado", maximo: "🚀 Máximo" };
   const modoDe = id => localStorage.getItem("rex.modo." + id) || (localStorage.getItem("rex.ahorro") || (navigator.deviceMemory && navigator.deviceMemory <= 2) ? "ahorro" : "equilibrado");
+  // El contador va dentro del juego (rex-shim.js). Es uno para todos los juegos.
+  const verFps = () => localStorage.getItem("rex.fps") === "1";
+  const ponerFps = si => { localStorage.setItem("rex.fps", si ? "1" : "0"); if (enJuego) alJuego({ op: "fps", si }); };
+  const conFps = () => (verFps() ? "&fps=1" : "");
   const PARTIDAS = new Map(); // para que al reabrir la ficha no parpadee
   function opciones(j, antes) {
     const F = window.REX_FICHA;
@@ -171,10 +175,12 @@
         <button class="b" data-a="trucos">⚡ Trucos</button><button class="b" data-a="carpeta">📁 Carpeta y ajustes</button></div>`}
       <div class="fila"><button class="b" data-a="nombre">✏️ Nombre</button><button class="b" data-a="portada">🖼 Portada</button>${j.portada ? '<button class="b" data-a="sinportada">Quitar portada</button>' : ""}${j.fondo ? '<button class="b" data-a="sinfondo">Quitar fondo</button>' : ""}</div>
       ${j.motor === "unity" ? "" : `<small>Velocidad (se nota en batería y calor)</small>
-      <div class="fila">${Object.entries(MODOS).map(([k, n]) => `<button class="b${modoDe(j.id) === k ? " primario" : ""}" data-a="modo-${k}">${n}</button>`).join("")}</div>`}
+      <div class="fila">${Object.entries(MODOS).map(([k, n]) => `<button class="b${modoDe(j.id) === k ? " primario" : ""}" data-a="modo-${k}">${n}</button>`).join("")}</div>
+      <button class="b ancho${verFps() ? " primario" : ""}" data-a="fps">${verFps() ? "✓ " : ""}📊 Ver FPS y temperatura mientras juego</button>`}
       ${RGSS(j.motor) ? '<button class="b ancho" data-a="rtp">🧩 Agregar RTP (si el juego lo pide)</button>' : ""}
       <button class="b peligro ancho" data-a="borrar">🗑 Borrar juego · ${mb(j.bytes)}</button>`, async a => {
       if (a.startsWith("modo-")) { localStorage.setItem("rex.modo." + j.id, a.slice(5)); aviso("Velocidad: " + MODOS[a.slice(5)]); return opciones(j, bajado); }
+      if (a === "fps") { ponerFps(!verFps()); return opciones(j, bajado); }
       if (a === "jugar") jugar(j.id);
       if (a === "traducir") abrirTraductor(j);
       if (a === "ayudaunity") ayudaUnity();
@@ -710,9 +716,11 @@
       <h3>Más</h3><div class="fila">${op("completa", !v.completa, v.completa ? "✓ Pantalla completa" : "Pantalla completa")}
         ${op("nitido", !v.nitido, v.nitido ? "✓ Píxeles nítidos" : "Píxeles nítidos")}
         ${sinLuz ? "" : op("encendida", !v.encendida, v.encendida ? "✓ No apagar pantalla" : "No apagar pantalla")}</div>
+      <div class="fila"><button class="b${verFps() ? " primario" : ""}" data-a="fps">${verFps() ? "✓ " : ""}📊 Ver FPS y temperatura mientras juego</button></div>
       <div class="fila"><button class="b" data-a="teclado">⌨ Sacar teclado</button><button class="b" data-a="restablecer">↺ Restablecer</button></div>
       <p class="ayuda">«Estirar» y «Píxeles nítidos» funcionan en RPG Maker MV/MZ y 2000/2003. «Tamaño» y «Posición» en todos.</p>`, a => {
       if (a === "teclado") return alJuego({ op: "mando", accion: "teclado", valor: true });
+      if (a === "fps") { ponerFps(!verFps()); return hojaPantalla(); }
       if (a === "restablecer") Object.assign(v, VISTA_BASE);
       else {
         const [k, x] = a.split(":");
@@ -752,7 +760,7 @@
       await ponerPantalla(vistaDe(id));
       localStorage.setItem("rex.jugado", id); // al volver, REX se carga de nuevo: ahí se pasan las partidas
       localStorage.setItem("rex.logros.sale", JSON.stringify({ id, t: Date.now(), n: LOCALES.find(x => x.id === id)?.nombre }));
-      location.href = url + "?modo=" + modoDe(id) + mandoUrl() + "&volver=" + encodeURIComponent(location.href.split("#")[0]);
+      location.href = url + "?modo=" + modoDe(id) + conFps() + mandoUrl() + "&volver=" + encodeURIComponent(location.href.split("#")[0]);
       return;
     }
     localStorage.setItem("rex.abierto", id);
@@ -760,7 +768,7 @@
     // El fondo animado y la app se detienen mientras juegas (menos batería y RAM).
     document.body.classList.add("jugando");
     $("#visor").hidden = false; $("#app").hidden = true;
-    $("#juegoMarco").src = url + "?modo=" + modoDe(id);
+    $("#juegoMarco").src = url + "?modo=" + modoDe(id) + conFps();
     $("#juegoMarco").focus();
     history.pushState({ juego: id }, "");
     aplicarVista(vistaDe(id));

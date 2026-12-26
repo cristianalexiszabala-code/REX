@@ -1150,6 +1150,11 @@ pub fn atender(estado: &Abierto, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
 /// Ayudas para juegos hechos para PC: «__rex/faltan.json» (archivos pedidos que no existen) y
 /// «__rex/ls?d=carpeta» (fs.readdirSync del shim: nombres de una carpeta del juego).
 fn diagnostico(estado: &Abierto, rel: &str, consulta: &str) -> Option<Response<Vec<u8>>> {
+    // El contador de FPS del juego (rex-shim.js) pide la temperatura cada pocos segundos, y rex-fluido.js la RAM libre (MB); sin tocar el candado del juego.
+    if rel == "__rex/celular.json" {
+        let t = crate::capa::temperatura();
+        return Some(respuesta(StatusCode::OK, tipo("x.json"), serde_json::json!({ "t": t, "libre": crate::play_comprimido::ram_libre() / 1_048_576 }).to_string().into_bytes()));
+    }
     let g = estado.0.lock().unwrap();
     let j = g.as_ref()?;
     match rel {
