@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-emu-sacar"
+description = "Enables the emu_sacar command without any pre-configured scope."
+commands.allow = ["emu_sacar"]
+
+[[permission]]
+identifier = "deny-emu-sacar"
+description = "Denies the emu_sacar command without any pre-configured scope."
+commands.deny = ["emu_sacar"]

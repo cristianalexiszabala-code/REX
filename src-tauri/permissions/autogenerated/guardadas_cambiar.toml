@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-guardadas-cambiar"
+description = "Enables the guardadas_cambiar command without any pre-configured scope."
+commands.allow = ["guardadas_cambiar"]
+
+[[permission]]
+identifier = "deny-guardadas-cambiar"
+description = "Denies the guardadas_cambiar command without any pre-configured scope."
+commands.deny = ["guardadas_cambiar"]

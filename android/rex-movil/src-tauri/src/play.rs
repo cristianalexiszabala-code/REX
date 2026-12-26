@@ -240,6 +240,9 @@ pub(crate) async fn aparte<T: Send + 'static>(f: impl FnOnce() -> Result<T, Stri
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
+/// ¿Se puede cambiar una partida ahora? En el celular el juego ya está cerrado; en el PC lo mira emu_play.rs.
+pub(crate) fn puede_cambiar(_: &str) -> Result<(), String> { Ok(()) }
+
 /// Una orden a kotlin/RexPlay.kt; responde JSON ({"error": …} si falló).
 pub(crate) fn orden(o: Value) -> Result<Value, String> {
     let v: Value = serde_json::from_str(&puente::orden(&o.to_string())?).map_err(|e| e.to_string())?;

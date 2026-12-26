@@ -40,8 +40,8 @@ lzma-rust2 = { version = "0.27", default-features = false, features = ["std", "e
 # Zip: BepInEx y XUnity (Unity) y package.nw (TyranoScript con NW.js).
 bzip2 = "0.5"
 tar = "0.4"
-sevenz-rust2 = { version = "0.30", default-features = false, features = ["util"] }
-zip = { version = "2.6", default-features = false, features = ["deflate"] }
+sevenz-rust2 = { version = "0.30", default-features = false, features = ["util", "bzip2", "deflate", "ppmd", "aes256"] }
+zip = { version = "2.6", default-features = false, features = ["deflate", "deflate64", "lzma", "bzip2", "zstd", "aes-crypto"] }
 # Archivos comprimidos de Wolf RPG 3.5 (ya venía con otra librería).
 lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-encode", "safe-decode"] }
 # Texto japonés (CP932) de los juegos de AliceSoft.
@@ -81,6 +81,8 @@ object = { version = "0.41", default-features = false, features = ["read_core", 
 
 # Trucos en vivo, listas y partidas de consola: el mismo código de la app del celular.
 rex-ps1 = { path = "../android/rex-movil/ps1" }
+# Juegos en .rar (BSD-2-Clause, portado de libarchive; sin código de UnRAR).
+rar-reader = { path = "../android/rex-movil/rar-reader" }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["time", "rt"] }

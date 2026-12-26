@@ -25,9 +25,17 @@ mod descargas;
 mod consola;
 mod emuladores;
 mod emu_juego;
-/// Compartidos con la app del celular: los ajustes de cada emulador y los trucos en vivo.
-#[path = "../../android/rex-movil/src-tauri/src/play_ajustes.rs"]
+mod emu_abrir;
+#[path = "emu_play.rs"]
 mod play;
+/// Compartidos con la app del celular: trucos en vivo, partidas guardadas y juegos comprimidos.
+#[path = "../../android/rex-movil/src-tauri/src/play_guardadas.rs"]
+mod play_guardadas;
+#[path = "../../android/rex-movil/src-tauri/src/play_comprimido.rs"]
+mod play_comprimido;
+#[path = "../../android/rex-movil/src-tauri/src/rar.rs"]
+mod rar;
+use juegos_consola::play_disco;
 #[path = "../../android/rex-movil/src-tauri/src/vivo.rs"]
 #[allow(dead_code)]
 mod vivo;
@@ -132,6 +140,7 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            play::iniciar(app.handle());
             // Registro de errores (rex.log) y captura de cierres; lo primero, para anotar todo lo demás.
             if let Ok(d) = tauri::Manager::path(app).app_log_dir() {
                 registro::iniciar(d);
@@ -369,6 +378,16 @@ pub fn run() {
             emu_juego::emu_abierto,
             emu_juego::emu_orden,
             emu_juego::emu_panel,
+            emu_abrir::emu_sacar,
+            emu_abrir::emu_sacar_cancelar,
+            play_guardadas::guardadas_lista,
+            play_guardadas::guardadas_buscar,
+            play_guardadas::guardadas_ficha,
+            play_guardadas::guardadas_cambiar,
+            play_guardadas::guardadas_copias,
+            play_guardadas::guardadas_volver,
+            play_guardadas::guardadas_borrar,
+            play_guardadas::guardadas_traer,
             tiendas::tiendas_importar,
             limpieza::limpieza_medir,
             rendimiento::rendimiento_pc,
