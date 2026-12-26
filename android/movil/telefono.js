@@ -48,11 +48,12 @@
   /* ---------------- nombre y portada (los elige el jugador) ---------------- */
   // Achica una imagen para guardarla junto al juego: el icono del juego, a un cuadrado de 256 px
   // (recorta el centro); la que elige la persona (`entera`), sin recortar y a 384 px de lado largo.
-  async function achicar(bytes, entera) {
+  // La copia grande de la ficha (rex-ficha.js) usa lo mismo con otro `lado` y `tope`. Nunca agranda.
+  async function achicar(bytes, entera, lado = 384, tope = 390000) {
     const bmp = await createImageBitmap(new Blob([bytes]));
-    const lado = Math.min(bmp.width, bmp.height);
-    const sw = entera ? bmp.width : lado, sh = entera ? bmp.height : lado;
-    const k = entera ? Math.min(1, 384 / Math.max(sw, sh)) : 256 / lado;
+    const corto = Math.min(bmp.width, bmp.height);
+    const sw = entera ? bmp.width : corto, sh = entera ? bmp.height : corto;
+    const k = entera ? Math.min(1, lado / Math.max(sw, sh)) : 256 / corto;
     const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
     c.getContext("2d").drawImage(bmp, (bmp.width - sw) / 2, (bmp.height - sh) / 2, sw, sh, 0, 0, c.width, c.height);
     bmp.close?.();
@@ -61,7 +62,7 @@
     for (const q of [0.85, 0.7, 0.5, 0.3]) {
       d = c.toDataURL("image/webp", q);
       if (!d.startsWith("data:image/webp")) d = c.toDataURL("image/jpeg", q);
-      if (d.length < 390000) break;
+      if (d.length < tope) break;
     }
     return d;
   }
@@ -88,12 +89,13 @@
     const antes = actual(id);
     if (!antes.fondo && !marca("fon", id)) {
       marcar("fon", id);
-      let datos = null;
-      try { datos = await achicar(await inv("juego_titulo", { id }), true); } catch { } // no trae, o la imagen es rara
+      let datos = null, original = null;
+      try { datos = await achicar(original = await inv("juego_titulo", { id }), true); } catch { } // no trae, o la imagen es rara
       if (datos) {
         try {
           await inv("juego_fondo", { id, datos });
           if (actual(id)) { actual(id).fondo = datos; repintar(id); }
+          await window.REX_FICHA.ponerGrande(`j:${id}:f`, original);
         } catch { localStorage.removeItem("rex.fon." + id); fallados.add(id); return; }
       }
     }
@@ -101,10 +103,11 @@
     if (!j || j.portada || j.fondo || marca("ico", id)) return;
     marcar("ico", id);
     try {
-      const datos = await achicar(await inv("juego_icono", { id }));
+      const original = await inv("juego_icono", { id }), datos = await achicar(original);
       if (!actual(id) || actual(id).portada) return; // mientras tanto la persona puso la suya
       await inv("juego_portada", { id, datos });
       if (actual(id)) { actual(id).portada = datos; repintar(id); }
+      await window.REX_FICHA.ponerGrande(`j:${id}:p`, original);
     } catch { }
   }
   // Solo la tarjeta de ese juego: la lista no se vuelve a pintar entera.
@@ -121,8 +124,10 @@
     catch (e) { return aviso(String(e), true); }
     if (!ruta) return;
     try {
-      const datos = await achicar(await inv("imagen_leer", { ruta: typeof ruta === "string" ? ruta : ruta.path }), true);
-      await inv("juego_portada", { id: j.id, datos }); aviso("Portada lista"); cargar();
+      const original = await inv("imagen_leer", { ruta: typeof ruta === "string" ? ruta : ruta.path });
+      await inv("juego_portada", { id: j.id, datos: await achicar(original, true) });
+      await window.REX_FICHA.ponerGrande(`j:${j.id}:p`, original);
+      aviso("Portada lista"); cargar();
     } catch (e) { aviso("No pude usar esa imagen: " + String(e), true); }
   }
   function cambiarNombre(j) {
@@ -180,14 +185,15 @@
       if (a === "trucos") { R.abrirPartidas({ ...j, local: true }); ir("guardados"); }
       if (a === "nombre") cambiarNombre(j);
       if (a === "portada") elegirPortada(j);
-      if (a === "sinportada") { try { await inv("juego_portada", { id: j.id, datos: null }); cargar(); } catch (e) { aviso(String(e), true); } }
-      if (a === "sinfondo") { marcar("fon", j.id); try { await inv("juego_fondo", { id: j.id, datos: null }); cargar(); } catch (e) { aviso(String(e), true); } }
+      if (a === "sinportada") { try { await inv("juego_portada", { id: j.id, datos: null }); await F.quitarGrande(`j:${j.id}:p`); cargar(); } catch (e) { aviso(String(e), true); } }
+      if (a === "sinfondo") { marcar("fon", j.id); try { await inv("juego_fondo", { id: j.id, datos: null }); await F.quitarGrande(`j:${j.id}:f`); cargar(); } catch (e) { aviso(String(e), true); } }
       if (a === "borrar") borrarJuego(j);
     });
     const d = [...document.querySelectorAll("dialog.hoja")].pop();
     // Al cambiar la velocidad la ficha se vuelve a armar: sin animación y donde estaba.
     if (antes !== undefined) { d.style.animation = "none"; d.firstElementChild.scrollTop = bajado = antes; }
     d.firstElementChild.onscroll = e => (bajado = e.target.scrollTop);
+    F.banner(d, "j:" + j.id, deAntes(j))();
     F.sinopsis(d.querySelector(".fcSinopsis"), { clave: "j:" + j.id, id: j.id, nombre: j.nombre, consola: "" });
     if (j.motor !== "unity") inv("juego_partidas", { id: j.id }).then(p => {
       if (!p?.sabe) return;
@@ -195,6 +201,16 @@
       F.dato(d, "Partidas", String(p.cuantas));
     }).catch(() => {});
     if (j.motor === "unity") ponerOpcionesUnity(j);
+  }
+
+  // Juegos de antes de la copia grande: se saca del propio juego al abrir la ficha. El fondo siempre
+  // es automático; la portada solo si al achicar el icono sale la misma (si la puso la persona, no).
+  function deAntes(j) {
+    const sigue = k => actual(j.id)?.[k] === j[k];
+    return {
+      f: j.fondo ? async () => { const b = await inv("juego_titulo", { id: j.id }); return sigue("fondo") ? b : null; } : null,
+      p: j.portada ? async () => { const b = await inv("juego_icono", { id: j.id }); return (await achicar(b)) === j.portada && sigue("portada") ? b : null; } : null,
+    };
   }
 
   /* ---------------- borrar ---------------- */
@@ -219,6 +235,7 @@
       if (a !== "si") return;
       try {
         const n = await inv("juego_borrar", { id: j.id, partidas: tambien });
+        window.REX_FICHA.borrarGrandes("j:" + j.id);
         aviso(`Borrado: liberaste ${mb(j.bytes)}` + (n > 0 ? `. ${n === 1 ? "Tu partida queda guardada." : `Tus ${n} partidas quedan guardadas.`}` : ""));
         cargar();
       } catch (e) { aviso(String(e), true); }
@@ -955,6 +972,7 @@
     const modelo = k === PREF.prov ? $("#tlModelo").value.trim() || p.modelo : PREF.modelos[k] || p.modelo;
     return { tipo: p.tipo, url, modelo, clave: CLAVES[k] || null, region: $("#tlRegion").value.trim() || null, lote: p.lote };
   }
+  R.traductor = () => { try { return cfg(); } catch { return null; } }; // para la sinopsis de la ficha
   const idiomas = () => ({ origen: PREF.origen, destino: PREF.destino });
 
   function abrirTraductor(j) {
