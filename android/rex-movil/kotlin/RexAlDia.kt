@@ -11,6 +11,7 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import android.os.Process
+import android.util.Log
 
 object AlDiaNativo {
     init { System.loadLibrary("rex_movil_lib") }
@@ -23,7 +24,7 @@ class RexAlDia : JobService() {
         // Con REX a la vista lo hace la propia página, y con un juego de consola abierto no se toca nada.
         if (enUso()) return false
         Thread {
-            val listo = try { AlDiaNativo.ronda(filesDir.parentFile!!.absolutePath) } catch (_: Throwable) { true }
+            val listo = try { AlDiaNativo.ronda(filesDir.parentFile!!.absolutePath) } catch (e: Throwable) { Log.e("RexAlDia", "ronda", e); true }
             jobFinished(p, !listo)
         }.start()
         return true
