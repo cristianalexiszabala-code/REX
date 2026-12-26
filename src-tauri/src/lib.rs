@@ -31,6 +31,9 @@ mod play;
 #[path = "../../android/rex-movil/src-tauri/src/vivo.rs"]
 #[allow(dead_code)]
 mod vivo;
+mod juegos_consola;
+#[path = "../../android/rex-movil/src-tauri/src/sinopsis_red.rs"]
+mod sinopsis_red;
 mod limpieza;
 mod tiendas;
 mod escritorio;
@@ -374,6 +377,15 @@ pub fn run() {
             rendimiento::rendimiento_sugerencias,
             limpieza::limpieza_borrar,
             emuladores::emulador_ubicar,
+            juegos_consola::emu_biblioteca,
+            juegos_consola::emu_buscar,
+            juegos_consola::emu_carpeta,
+            juegos_consola::emu_agregar,
+            juegos_consola::emu_editar,
+            juegos_consola::emu_arte,
+            juegos_consola::emu_detectar,
+            juegos_consola::emu_sinopsis,
+            juegos_consola::emu_sinopsis_guardar,
             apk_pc::apk_pc_estado,
             apk_pc::apk_pc_agregar,
             apk_pc::apk_pc_quitar,
