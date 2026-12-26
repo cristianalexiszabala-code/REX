@@ -140,8 +140,12 @@ jobs:
         run: |
           set -e
           mkdir -p easyrpg && cd easyrpg
-          curl -fsSL -o player.tar.gz https://ci.easyrpg.org/job/player-js/lastSuccessfulBuild/artifact/player-js.tar.gz
-          tar xzf player.tar.gz
+          # Si ci.easyrpg.org no responde (dio 503 en la v0.46.1), sirve la copia de una Release anterior.
+          curl -fsSL --retry 4 --retry-delay 15 --retry-all-errors -o player.tar.gz https://ci.easyrpg.org/job/player-js/lastSuccessfulBuild/artifact/player-js.tar.gz && tar xzf player.tar.gz || {
+            echo "::warning::EasyRPG no respondió: se usa el de la Release v0.46.0"
+            curl -fsSL --retry 4 --retry-all-errors -o anterior.zip "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.46.0/easyrpg-web.zip"
+            unzip -q anterior.zip -d anterior
+          }
           raiz=$(dirname "$(find . -name index.wasm | head -1)")
           test -f "$raiz/index.js" && test -f "$raiz/index.html"
           mkdir -p paquete
@@ -157,7 +161,7 @@ jobs:
       # Tampoco va dentro del APK (unos 45 MB): la app lo baja una vez (mkxpz-web.zip).
       # Versiones fijas, comprobadas con SHA-256: si cambian en el origen, el paso falla en vez de subir algo distinto.
       - name: Preparar mkxp-z (web) para la Release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -189,7 +193,7 @@ jobs:
       # Cada uno = web/ del zip oficial + motor/ (main.py y renpy/ compilado, sacados del SDK de la misma
       # versión con android/modulos/renpy/armar_motor.py). Todo comprobado con el checksums.txt de renpy.org.
       - name: Preparar Ren'Py Web para la Release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -8,6 +8,7 @@ pub mod dentro;
 pub mod enganche;
 pub mod grafica;
 pub mod guardadas;
+pub mod tarjeta2;
 pub mod listas;
 pub mod memoria;
 pub mod programa;

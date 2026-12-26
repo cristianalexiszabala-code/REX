@@ -162,6 +162,7 @@ fn termino(app: &AppHandle, error: Option<String>, abrio: bool) {
     let _ = crate::vivo::orden("soltar", &json!({}));
     if let Some(w) = app.get_webview_window("emu") { let _ = w.close(); }
     contar(app, &json!({ "evento": "fin", "consola": a.consola, "id": a.id, "segundos": a.desde.elapsed().as_secs(), "error": error, "abrio": abrio }));
+    let _ = app.emit("partidas-cambiaron", json!({ "consola": a.consola }));
 }
 
 fn dentro(app: AppHandle, j: Pedido, m: &Motor) -> R<()> {

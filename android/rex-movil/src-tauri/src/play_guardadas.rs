@@ -75,7 +75,7 @@ fn sitio(app: &AppHandle, j: &Juego) -> R<Sitio> {
 }
 
 /// El mismo sitio donde el motor deja sus copias (ps1/src/partidas.rs, `Carpetas`).
-fn copias_auto(datos: &Path, consola: &str) -> PathBuf {
+pub(crate) fn copias_auto(datos: &Path, consola: &str) -> PathBuf {
     datos.join(consola).join("partidas/copias")
 }
 
@@ -168,7 +168,7 @@ fn zona(archivo: &[u8], s: &Sitio) -> R<Zona> {
 }
 
 /// Donde guardan los motores de REX (los mismos sitios que usa el juego).
-fn raiz_rex(datos: &Path, consola: &str) -> PathBuf {
+pub(crate) fn raiz_rex(datos: &Path, consola: &str) -> PathBuf {
     if consola == "psp" {
         return datos.join("psp/nucleo/PSP/SAVEDATA");
     }

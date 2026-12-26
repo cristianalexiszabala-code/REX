@@ -245,36 +245,31 @@ pub fn carpeta_partidas(motor: &str) -> Option<&'static str> {
 }
 
 pub fn partidas(web: &Path, motor: &str) -> Vec<Partida> {
+    partidas_con(web, motor, &mut |p, _| fs::read(p).ok().map(|b| (firma(&b), b.len() as u64)))
+}
+
+/// Como `partidas`, pero quien llama dice la firma y el tamaño de cada una (el celular recuerda las que no cambiaron).
+pub fn partidas_con(web: &Path, motor: &str, firma_de: &mut dyn FnMut(&Path, &fs::Metadata) -> Option<(String, u64)>) -> Vec<Partida> {
     let Some(c) = carpeta_partidas(motor) else { return vec![] };
+    let mut v = vec![];
+    let mut una = |r: String, p: &Path, m: &fs::Metadata| {
+        if es_partida(motor, &r) {
+            if let Some((h, b)) = firma_de(p, m) {
+                v.push(Partida { r, b, m: ms(m), h });
+            }
+        }
+    };
     if motor == "alicesoft" {
         // Algunos juegos guardan en subcarpetas de SaveData/: sin esto ni viajaban ni se avisaba.
-        let mut v = vec![];
-        recorrer(web, &web.join(c), &mut |r, p, m| {
-            if es_partida(motor, &r) {
-                if let Ok(b) = fs::read(p) {
-                    v.push(Partida { r, b: b.len() as u64, m: ms(m), h: firma(&b) });
-                }
+        recorrer(web, &web.join(c), &mut una);
+    } else {
+        for e in fs::read_dir(web.join(c)).into_iter().flatten().flatten() {
+            if let (true, Ok(m)) = (e.file_type().is_ok_and(|t| t.is_file()), e.metadata()) {
+                una(format!("{c}{}", e.file_name().to_string_lossy()), &e.path(), &m);
             }
-        });
-        v.sort_by(|a: &Partida, b| a.r.cmp(&b.r));
-        return v;
+        }
     }
-    let mut v: Vec<Partida> = fs::read_dir(web.join(c))
-        .map(|d| {
-            d.flatten()
-                .filter_map(|e| {
-                    let r = format!("{c}{}", e.file_name().to_string_lossy());
-                    if !e.file_type().ok()?.is_file() || !es_partida(motor, &r) {
-                        return None;
-                    }
-                    let m = e.metadata().ok()?;
-                    let b = fs::read(e.path()).ok()?;
-                    Some(Partida { r, b: b.len() as u64, m: ms(&m), h: firma(&b) })
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    v.sort_by(|a, b| a.r.cmp(&b.r));
+    v.sort_by(|a: &Partida, b| a.r.cmp(&b.r));
     v
 }
 

@@ -37,7 +37,17 @@
 | 🎨 **Your style** | Animated backgrounds, three styles (Neon, Pop, Soft), pixel mascots and 140+ settings. |
 | 👥 **A profile per person** | Name, background, welcome voice, stats and achievements for each player. |
 
-## 🆕 What's new in v0.46
+## 🆕 What's new in v0.47
+
+- **Saves sync on their own:** when you get home to your Wi-Fi, your phone and PC share what you played, both ways. Works with RPG Maker, Ren'Py, Kirikiri, AliceSoft, Tyrano and the PS1, PSP and PS2 games you play inside REX. If a save changed on both sides, REX asks which one to keep, and it always makes a backup.
+- **Smoother RPG Maker MV and MZ on your phone:** nearby things load first, faraway ones are released, and image memory adapts to your free RAM. In our test, entering a large map went from about 3.6 to 2.1 seconds.
+- **Smoother Ren'Py on your phone:** images open without stopping the game. In our test, long pauses went from 15 to 1. Each Ren'Py game is prepared again the first time you open it.
+- **FPS and temperature in phone games:** turn it on from the game's page and drag it wherever you like.
+- **Controls for each game on PS1, PSP and PS2:** every game remembers its buttons, you can make one-tap combos and share the settings in a file.
+- **REX tells you why a console game is slow** (heat, processor, graphics or other apps) and fixes it with one button.
+- **REX recovers by itself on PC** if the Windows component that draws its window crashes.
+
+## What's new in v0.46
 
 - **Fixed in v0.46.1, no more stutter on large RPG Maker MV and MZ maps (phone):** images are prepared without stopping the game, and anything off screen is not drawn.
 - **Fixed in v0.46.1, PSP on a hot phone:** REX no longer drops half the frames when Android warns about heat, and lowers quality less. The FPS counter no longer covers L1 and shows ❄️ while REX is cooling.

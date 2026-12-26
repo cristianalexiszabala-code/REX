@@ -76,6 +76,10 @@ pub async fn ejecutar(app: &AppHandle, cmd: &str, v: &Value) -> Option<Result<Va
         "inter_psp_lista" => disco(crate::psp_partidas::lista).await,
         "inter_psp_leer" => disco(crate::psp_partidas::leer).await,
         "inter_psp_poner" => disco(crate::psp_partidas::poner).await,
+        "inter_consolas" => disco(crate::consola_partidas::lista_juegos).await,
+        "inter_consola_lista" => disco(crate::consola_partidas::lista).await,
+        "inter_consola_leer" => disco(crate::consola_partidas::leer).await,
+        "inter_consola_poner" => disco(crate::consola_partidas::poner).await,
         "inter_recibir_ruta" => disco(recibir_ruta).await,
         "inter_recibir_fin" => disco(recibir_fin).await,
         "inter_recibir_pedir" => recibir_pedir(app, v).await,
@@ -143,7 +147,15 @@ fn partida_poner(app: &AppHandle, v: &Value) -> Result<Value, String> {
     let r = t(v, "r")?;
     let datos = inter::leer_tope(Path::new(&t(v, "tmp")?), inter::PARTIDA_MAX + 1)?;
     let p = web.join(&r);
+    // Con el juego abierto, él pisaría la partida al guardar.
+    if crate::cheats::juego_abierto(&raiz) {
+        return Err("El juego está abierto en el PC: ciérralo para poner al día sus partidas.".into());
+    }
     let antes = inter::ruta_ok(&r).then(|| fs::read(&p).ok()).flatten();
+    // `espera` = lo que el celular vio aquí al comparar («-» = nada). Los celulares viejos no la mandan.
+    if v["espera"].as_str().is_some_and(|e| e != antes.as_deref().map(inter::firma).as_deref().unwrap_or("-")) {
+        return Err(crate::intercambio_consola::CAMBIO.into());
+    }
     let h = inter::poner_partida(&web, motor, &r, &datos, v["m"].as_u64().unwrap_or(0))?;
     if !inter::es_global(&r) && antes.as_deref().map(inter::firma).as_deref() != Some(&h) {
         // La copia de antes queda en rex_copias/ y se puede deshacer desde Historial.

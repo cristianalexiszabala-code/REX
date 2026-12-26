@@ -4,7 +4,20 @@
 (function () {
   "use strict";
   const L = ["en", "pt", "fr", "de", "it", "ja", "ko", "zh"], D = (window.RexIdiomaDic = Object.fromEntries(L.map(l => [l, {}])));
-  `Este archivo tiene clave|This file has a password|Este arquivo tem senha|Ce fichier a un mot de passe|Diese Datei hat ein Passwort|Questo file ha una password|このファイルにはパスワードがあります|이 파일에는 비밀번호가 있습니다|这个文件有密码
+  `Partidas al día solas|Automatic save sync|Saves sincronizados sozinhos|Sauvegardes à jour toutes seules|Spielstände automatisch abgleichen|Salvataggi sempre aggiornati|セーブの自動同期|세이브 자동 동기화|存档自动同步
+Se hacen al llegar al wifi de la casa.|They sync when you get on your home Wi-Fi.|São feitos ao chegar no Wi-Fi de casa.|Elles se font en arrivant sur le Wi-Fi de la maison.|Sie werden im WLAN zu Hause abgeglichen.|Si aggiornano quando arrivi al Wi-Fi di casa.|自宅のWi-Fiにつながると同期します。|집 와이파이에 연결되면 동기화됩니다.|连上家里的 Wi-Fi 时同步。
+🔄 Poner al día ahora|🔄 Sync now|🔄 Sincronizar agora|🔄 Mettre à jour maintenant|🔄 Jetzt abgleichen|🔄 Aggiorna ora|🔄 今すぐ同期|🔄 지금 동기화|🔄 立即同步
+Esta partida avanzó en los dos|This save moved forward on both|Este save avançou nos dois|Cette sauvegarde a avancé des deux côtés|Dieser Spielstand ist auf beiden weiter|Questo salvataggio è avanzato su entrambi|このセーブは両方で進んでいます|이 세이브는 양쪽에서 진행됐습니다|两边的存档都有新进度
+Tus dos copias no son la misma versión|Your two copies are not the same version|Suas duas cópias não são a mesma versão|Tes deux copies ne sont pas la même version|Deine zwei Kopien sind nicht dieselbe Version|Le due copie non sono la stessa versione|2つのコピーはバージョンが違います|두 사본의 버전이 다릅니다|两份游戏版本不同
+De lo que se reemplace queda una copia.|A backup of whatever gets replaced is kept.|Fica uma cópia do que for substituído.|Une copie de ce qui est remplacé est gardée.|Vom Ersetzten bleibt eine Kopie.|Di ciò che viene sostituito resta una copia.|置き換えた分はバックアップが残ります。|바꾼 것은 백업이 남습니다.|被替换的内容会保留备份。
+📱 La del celular|📱 The phone one|📱 O do celular|📱 Celle du téléphone|📱 Die vom Handy|📱 Quello del telefono|📱 スマホの方|📱 휴대폰 것|📱 手机上的
+💻 La del PC|💻 The PC one|💻 O do PC|💻 Celle du PC|💻 Die vom PC|💻 Quello del PC|💻 PCの方|💻 PC 것|💻 电脑上的
+Pasar igual|Transfer anyway|Passar mesmo assim|Transférer quand même|Trotzdem übertragen|Passa comunque|それでも転送|그래도 옮기기|仍然传输
+No pasar|Don't transfer|Não passar|Ne pas transférer|Nicht übertragen|Non passare|転送しない|옮기지 않기|不传输
+Después|Later|Depois|Plus tard|Später|Dopo|後で|나중에|以后
+Hay partidas que elegir|There are saves to choose|Há saves para escolher|Il y a des sauvegardes à choisir|Es gibt Spielstände zur Auswahl|Ci sono salvataggi da scegliere|選ぶセーブがあります|골라야 할 세이브가 있습니다|有存档需要选择
+✓ Las partidas ya están al día|✓ Saves are already up to date|✓ Os saves já estão em dia|✓ Les sauvegardes sont à jour|✓ Spielstände sind aktuell|✓ I salvataggi sono aggiornati|✓ セーブは最新です|✓ 세이브가 최신입니다|✓ 存档已是最新
+Este archivo tiene clave|This file has a password|Este arquivo tem senha|Ce fichier a un mot de passe|Diese Datei hat ein Passwort|Questo file ha una password|このファイルにはパスワードがあります|이 파일에는 비밀번호가 있습니다|这个文件有密码
 Esa clave no abre|That password doesn't open it|Essa senha não abre|Ce mot de passe n'ouvre pas|Dieses Passwort öffnet sie nicht|Quella password non apre|そのパスワードでは開けません|그 비밀번호로는 열 수 없습니다|密码不对
 Clave|Password|Senha|Mot de passe|Passwort|Password|パスワード|비밀번호|密码
 Ver la clave|Show password|Ver a senha|Voir le mot de passe|Passwort anzeigen|Mostra password|パスワードを表示|비밀번호 보기|显示密码

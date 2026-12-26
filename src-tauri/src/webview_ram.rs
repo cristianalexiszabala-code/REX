@@ -19,6 +19,97 @@ static VACIADA: AtomicU32 = AtomicU32::new(SIN_VACIAR);
 static ESPERA: AtomicU32 = AtomicU32::new(0);
 const SIN_VACIAR: u32 = u32::MAX;
 
+/// WebView2 se cayó entero: la ventana quedó sin página y hay que hacerla de nuevo.
+static MUERTA: AtomicBool = AtomicBool::new(false);
+/// Se está cambiando la ventana por una nueva: quedarse un momento sin ventanas no es salir de REX.
+static RENACE: AtomicBool = AtomicBool::new(false);
+
+pub fn renaciendo() -> bool {
+    RENACE.load(Ordering::SeqCst)
+}
+
+/// Si WebView2 se cae (falta de memoria, controlador de la gráfica…), REX lo anota y se recupera
+/// solo: recarga la página o, si se cayó entero, `vigilar` hace la ventana de nuevo.
+pub fn cuidar(app: &AppHandle) {
+    #[cfg(windows)]
+    {
+        use tauri::Manager;
+        let Some(w) = app.get_webview_window("main") else { return };
+        let _ = w.with_webview(|pw| unsafe {
+            use webview2_com::{Microsoft::Web::WebView2::Win32::*, ProcessFailedEventHandler};
+            use windows_core::Interface;
+            let Ok(core) = pw.controller().CoreWebView2() else { return };
+            let oido = ProcessFailedEventHandler::create(Box::new(|core, datos| {
+                let Some(datos) = datos else { return Ok(()) };
+                let mut tipo = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+                datos.ProcessFailedKind(&mut tipo)?;
+                let (mut motivo, mut codigo) = (COREWEBVIEW2_PROCESS_FAILED_REASON::default(), 0);
+                if let Ok(d2) = datos.cast::<ICoreWebView2ProcessFailedEventArgs2>() {
+                    let _ = d2.Reason(&mut motivo);
+                    let _ = d2.ExitCode(&mut codigo);
+                }
+                // Tipo: 0 = WebView2 entero, 1 = la página, 2 = no responde, 4 = ayudante, 6 = gráfica.
+                crate::registro::anotar("AVISO", &format!("WebView2: se cayó un proceso (tipo {}, motivo {}, código {codigo:#x}, en reposo: {})", tipo.0, motivo.0, dormida()));
+                match tipo {
+                    COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => {
+                        TURNO.fetch_add(1, Ordering::SeqCst);
+                        DORMIDA.store(false, Ordering::SeqCst);
+                        MUERTA.store(true, Ordering::SeqCst);
+                    }
+                    COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED => {
+                        TURNO.fetch_add(1, Ordering::SeqCst);
+                        DORMIDA.store(false, Ordering::SeqCst);
+                        if let Some(core) = core {
+                            core.Reload()?;
+                        }
+                    }
+                    _ => {} // los demás los vuelve a abrir WebView2
+                }
+                Ok(())
+            }));
+            let mut ficha = 0;
+            let _ = core.add_ProcessFailed(&oido, &mut ficha);
+        });
+    }
+    #[cfg(not(windows))]
+    let _ = app;
+}
+
+/// Cambia la ventana sin página por una nueva, en el mismo sitio. Se llama fuera del hilo principal.
+#[cfg(windows)]
+fn renacer(app: &AppHandle, vieja: tauri::WebviewWindow) {
+    use tauri::Manager;
+    let Some(conf) = app.config().app.windows.iter().find(|c| c.label == "main").cloned() else { return };
+    let (sitio, medida, maxima) = (vieja.outer_position(), vieja.inner_size(), vieja.is_maximized().unwrap_or(false));
+    RENACE.store(true, Ordering::SeqCst);
+    let _ = vieja.destroy();
+    drop(vieja);
+    for _ in 0..50 {
+        if app.get_webview_window("main").is_none() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let nueva = tauri::WebviewWindowBuilder::from_config(app, &conf).and_then(|b| b.build());
+    RENACE.store(false, Ordering::SeqCst);
+    match nueva {
+        Ok(w) => {
+            MUERTA.store(false, Ordering::SeqCst);
+            TAPADA.store(false, Ordering::SeqCst);
+            VACIADA.store(SIN_VACIAR, Ordering::SeqCst);
+            if maxima {
+                let _ = w.maximize();
+            } else if let (Ok(p), Ok(m)) = (sitio, medida) {
+                let _ = w.set_size(m);
+                let _ = w.set_position(p);
+            }
+            cuidar(app);
+            crate::registro::anotar("INFO", "La ventana de REX se volvió a hacer");
+        }
+        Err(e) => crate::registro::anotar("ERROR", &format!("No pude rehacer la ventana de REX: {e}")),
+    }
+}
+
 /// Lo que puede necesitar que la página siga viva.
 #[derive(Default, Clone, Copy, Debug)]
 struct Marcha {
@@ -80,6 +171,16 @@ fn sin_reposo(motivo: &str) {
 
 /// La llama el monitor cada 2 s: suspende la página mientras juegas y la despierta al terminar.
 pub fn vigilar(app: &AppHandle, delante_tapa: bool) {
+    #[cfg(windows)]
+    if MUERTA.load(Ordering::SeqCst) {
+        use tauri::Manager;
+        // Sin prisa si no se ve: nadie nota la ventana vacía y el juego se queda con esa RAM.
+        match app.get_webview_window("main") {
+            Some(w) if !delante_tapa && !w.is_minimized().unwrap_or(false) => renacer(app, w),
+            _ => {}
+        }
+        return;
+    }
     tapada(app, delante_tapa);
     #[cfg(windows)]
     {

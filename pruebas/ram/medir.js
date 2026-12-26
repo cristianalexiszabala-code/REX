@@ -24,6 +24,16 @@ $m = Get-CimInstance Win32_PerfRawData_PerfProc_Process | Where-Object { $ids -c
   return { privada: Math.round(privada / 1048576), total: Math.round(total / 1048576), procesos };
 }
 
+// Colores distintos que hay donde está la ventana de REX (una ventana vacía tiene muy pocos).
+function seVe(pid, foto) {
+  return +ps(`Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type -Namespace W -Name R -MemberDefinition '[DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, int[] r);'
+$r = New-Object 'int[]' 4; [W.R]::GetWindowRect((Get-Process -Id ${pid}).MainWindowHandle, $r) | Out-Null
+$b = New-Object Drawing.Bitmap ([Math]::Max(1, $r[2]-$r[0])), ([Math]::Max(1, $r[3]-$r[1]))
+[Drawing.Graphics]::FromImage($b).CopyFromScreen($r[0], $r[1], 0, 0, $b.Size); $b.Save('${foto}')
+$c = @{}; for ($x = 5; $x -lt $b.Width; $x += 9) { for ($y = 45; $y -lt $b.Height; $y += 9) { $c[$b.GetPixel($x, $y).ToArgb()] = 1 } }; $c.Count`);
+}
+
 // Una ventana sin bordes que tapa toda la pantalla, como un juego. Windows solo deja pasar al
 // frente a quien recibió una tecla: por eso el Alt.
 const JUEGO = `Add-Type -AssemblyName System.Windows.Forms
@@ -64,14 +74,16 @@ $t.Start()
     await S(8000);
     const vuelta = medir(rex.pid);
     const foto = path.resolve('rex-vuelve.png');
-    const claros = +ps(`Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-Add-Type -Namespace W -Name R -MemberDefinition '[DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, int[] r);'
-$r = New-Object 'int[]' 4; [W.R]::GetWindowRect((Get-Process -Id ${rex.pid}).MainWindowHandle, $r) | Out-Null
-$b = New-Object Drawing.Bitmap ([Math]::Max(1, $r[2]-$r[0])), ([Math]::Max(1, $r[3]-$r[1]))
-[Drawing.Graphics]::FromImage($b).CopyFromScreen($r[0], $r[1], 0, 0, $b.Size); $b.Save('${foto}')
-$c = @{}; for ($x = 5; $x -lt $b.Width; $x += 9) { for ($y = 45; $y -lt $b.Height; $y += 9) { $c[$b.GetPixel($x, $y).ToArgb()] = 1 } }; $c.Count`);
+    const claros = seVe(rex.pid, foto);
     console.log(`al volver: ${vuelta.privada} MB, ${claros} colores en pantalla ${claros > 30 ? '(se ve)' : '(EN BLANCO O NEGRO)'}`);
     if (claros <= 30) process.exitCode = 1;
+    // Si WebView2 se cae entero, REX tiene que hacer su ventana de nuevo sin cerrarse.
+    ps(`$p = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.ParentProcessId -eq ${rex.pid} -and $_.CommandLine -notmatch '--type=' }; $p | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`);
+    await S(15000);
+    const otra = medir(rex.pid), colores = rex.exitCode === null ? seVe(rex.pid, path.resolve('rex-renace.png')) : 0;
+    console.log(`tras caerse WebView2: REX ${rex.exitCode === null ? 'vivo' : 'CERRADO'}, ${otra.procesos} procesos, ${colores} colores`);
+    if (fs.existsSync(log)) console.log(fs.readFileSync(log, 'utf8').split('\n').filter(l => /WebView2|ventana de REX/.test(l)).join('\n'));
+    if (otra.procesos < 3 || colores <= 30) process.exitCode = 1;
   } finally {
     juego?.kill();
     rex.kill();

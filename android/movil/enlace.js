@@ -164,6 +164,7 @@
     if (r?.choques.length) await resolver(id, r.choques);
   }
   async function despues(id) {
+    pronto();
     if (!local(id)?.pc?.auto) return;
     const r = await alDia(id, null, true);
     if (r?.choques.length) resolver(id, r.choques);
@@ -299,6 +300,82 @@
     if (document.body.classList.contains("jugando")) return aviso(`El PC quiere enviarte «${j.nombre}». Sal del juego y búscalo en Juegos.`);
     if (await preguntar("El PC te envía un juego", `«${esc(j.nombre)}» se copiará a este teléfono.`, [["si", "📲 Recibir", "primario"]]) === "si") traer(j.id, j.nombre);
   }
+
+  /* ---------------- partidas al día solas (al_dia.rs) ---------------- */
+  let estado = null, reloj = 0, dando = false;
+  const luego = new Set(); // «Después»: no volver a preguntar hasta abrir REX otra vez
+  const jugando = () => document.body.classList.contains("jugando");
+  async function anotar(mas) {
+    const p = R.pc();
+    const a = p?.llave ? { pc: { base: p.base, llave: p.llave, nombre: p.nombre || "" } } : { sinPc: true };
+    try { estado = await inv("al_dia_config", { ...a, ...mas }); } catch {}
+    dibujar();
+  }
+  const fecha = s => cuando(s ? s * 1000 : 0);
+  function dibujar() {
+    const t = $("#tarjetaPC"); if (!t) return;
+    t.querySelector("#alDia")?.remove();
+    if (!pc() || !estado) return;
+    const u = estado.ultima || {}, n = (u.traidas || 0) + (u.llevadas || 0);
+    const d = document.createElement("div"); d.id = "alDia";
+    d.innerHTML = `<label class="marca"><input type="checkbox" data-ad="activo" ${estado.activo ? "checked" : ""}> Partidas al día solas</label>
+      ${estado.activo ? `<p class="ayuda">${u.cuando ? `Última vez: ${fecha(u.cuando)}${n ? ` · ${n === 1 ? "1 partida" : n + " partidas"}` : ""}` : "Se hacen al llegar al wifi de la casa."}</p>
+      ${u.error ? `<p class="ayuda">⚠️ ${esc(u.error)}</p>` : ""}<button class="b" data-ad="ya">🔄 Poner al día ahora</button>` : ""}
+      ${(estado.pendientes || []).filter(p => !luego.has(p.clave)).map(p => {
+        const v = p.tipo === "versiones", k = esc(p.clave);
+        return `<p><b>${v ? "Tus dos copias no son la misma versión" : "Esta partida avanzó en los dos"}</b></p>
+          <p class="ayuda"><span data-no-traducir>${esc(p.nombre)}${p.consola && p.consola !== "ps1" ? " · " + esc(p.carpeta) : ""}</span><br>📱 ${fecha(p.cel)} · 💻 ${fecha(p.pc)}${v ? p.detalle.map(x => "<br>" + esc(x)).join("") : ""}</p>
+          <p class="ayuda">De lo que se reemplace queda una copia.</p>
+          <div class="fila">${v ? `<button class="b" data-ad="pasar" data-k="${k}">Pasar igual</button><button class="b" data-ad="no" data-k="${k}">No pasar</button>`
+            : `<button class="b" data-ad="celular" data-k="${k}">📱 La del celular</button><button class="b" data-ad="pc" data-k="${k}">💻 La del PC</button>`}<button class="b" data-ad="despues" data-k="${k}">Después</button></div>`;
+      }).join("")}`;
+    t.appendChild(d);
+  }
+  function pronto() { clearTimeout(reloj); reloj = setTimeout(() => ahora(), 3000); }
+  async function ahora(solo, aMano) {
+    if (!pc() || jugando()) return;
+    if (dando) return pronto();
+    dando = true;
+    try {
+      await anotar();
+      const r = await inv("al_dia_ronda", { solo: solo || null });
+      if (r.ocupada) pronto();
+      const n = r.traidas + r.llevadas;
+      if (n) { aviso(`🔄 ${n === 1 ? "1 partida" : n + " partidas"} al día`); R.recargar(); }
+      else if (aMano) aviso(r.error || (r.pendientes ? "Hay partidas que elegir" : "✓ Las partidas ya están al día"), !!r.error);
+      estado = await inv("al_dia_estado"); dibujar();
+    } catch (e) { if (aMano) aviso(String(e), true); }
+    finally { dando = false; }
+  }
+  async function contestar(clave, que) {
+    try { estado = await inv("al_dia_resolver", { clave, que }); aviso("✓ Listo"); R.recargar(); }
+    catch (e) { aviso(String(e), true); }
+    dibujar();
+  }
+  // Antes de un juego de consola: trae lo nuevo. Si el PC está apagado no se espera.
+  async function antesConsola(consola, serie) {
+    if (!pc() || !estado?.activo) return;
+    const vivo = await conLimite(R.pedir("/api/hola", undefined, { tiempo: 1500 }).then(() => true, () => false), 1600);
+    if (!vivo) return;
+    aviso("Mirando tus partidas del PC…");
+    await conLimite(ahora(`${consola}:${serie}`), 8000);
+    const p = estado?.pendientes?.find(x => x.tipo === "consola" && x.consola === consola && x.serie === serie && !luego.has(x.clave));
+    if (!p) return;
+    const que = await preguntar("Esta partida avanzó en los dos", `<span data-no-traducir>${esc(p.nombre)}</span><br>📱 ${fecha(p.cel)} · 💻 ${fecha(p.pc)}<br>De la otra queda una copia.`,
+      [["celular", "📱 La del celular"], ["pc", "💻 La del PC"], ["despues", "Después"]]);
+    if (que === "celular" || que === "pc") await contestar(p.clave, que); else luego.add(p.clave);
+  }
+  document.addEventListener("click", e => {
+    const b = e.target.closest("button[data-ad]"); if (!b) return;
+    const a = b.dataset.ad;
+    if (a === "ya") { aviso("Poniendo al día…"); ahora(null, true); }
+    else if (a === "despues") { luego.add(b.dataset.k); dibujar(); }
+    else { b.disabled = true; contestar(b.dataset.k, a); }
+  });
+  document.addEventListener("change", e => { if (e.target.dataset?.ad === "activo") anotar({ activo: e.target.checked }).then(() => e.target.checked && pronto()); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) pronto(); });
+  window.REX_AL_DIA = { pronto, antes: antesConsola, pintar: () => anotar(), consolas: l => anotar({ consolas: l }) };
+  anotar().then(pronto);
 
   window.REX_ENLACE = { traer, llevar, partidas, carpeta, antes, despues, ofrecido, hayPC, pasando, pc };
 })();

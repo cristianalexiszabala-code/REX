@@ -37,7 +37,7 @@ const AJUSTES: &str = include_str!("../recursos/rex_movil.rpy");
 /// Lo que va antes del motor en la página.
 pub const JS: &str = include_str!("../recursos/rex-renpy.js");
 /// Subirlo cuando cambie la forma de preparar: los juegos ya preparados se rehacen solos.
-const PREPARACION: u32 = 2;
+const PREPARACION: u32 = 3;
 
 /// ¿Es un juego Ren'Py? (carpeta game/ con guiones o archivos .rpa, o la carpeta renpy/).
 pub fn es_renpy(raiz: &Path) -> bool {

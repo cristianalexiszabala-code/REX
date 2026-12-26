@@ -684,6 +684,13 @@ fn detectar(mirar: &[(PathBuf, usize)], docs: Option<&Path>, datos: Option<&Path
     hallados
 }
 
+/// (consola, serie, id, nombre) de los juegos que están y traen número de serie, para pasar partidas.
+pub(crate) fn para_partidas(app: &AppHandle) -> Result<Vec<(String, String, String, String)>, String> {
+    Ok(emu_biblioteca(app.clone())?.juegos.into_iter()
+        .filter(|j| j.existe && !j.serie.is_empty() && ["ps1", "psp", "ps2"].contains(&j.consola.as_str()))
+        .map(|j| (j.consola, j.serie, j.id, j.nombre)).collect())
+}
+
 /* ---------------- comandos ---------------- */
 
 fn base(app: &AppHandle) -> Result<PathBuf, String> {

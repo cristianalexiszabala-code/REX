@@ -58,6 +58,14 @@ fn listar(d: &Path) -> Option<Value> {
     }).collect::<Vec<_>>()))
 }
 
+/// La carpeta de tarjetas de PCSX2 y el nombre de la que tiene puesta en la ranura 1.
+pub(crate) fn tarjetas_ps2() -> Option<(PathBuf, String)> {
+    let r = raiz("ps2")?;
+    let ini = std::fs::read_to_string(r.join("inis/PCSX2.ini")).unwrap_or_default();
+    let uno = crate::juegos_consola::del_ini(&ini, "MemoryCards", |k| k == "Slot1_Filename").pop().filter(|n| crate::intercambio::ruta_ok(n)).unwrap_or_else(|| "Mcd001.ps2".into());
+    Some((dentro(&r, "ps2", "memcards").ok()?, uno))
+}
+
 /// Las órdenes de RexPlay.kt que usan las partidas: «estado» y «listar».
 pub(crate) fn orden(o: Value) -> R<Value> {
     let t = |k: &str| o[k].as_str().unwrap_or("");

@@ -249,7 +249,18 @@
     m.innerHTML = [["rex", NUESTRO, "De REX, sobre PPSSPP", ["Vulkan u OpenGL", "Menos tirones"]], ["ppsspp", "PPSSPP", "El de siempre", []]].map(([k, t, s, l]) =>
       `<button class="psMotorB ${k}" role="radio" data-motor="${k}" aria-checked="${k === hoy}">${DIBUJO[k]}<span><b>${esc(t)}</b><small>${s}</small>${l.length ? `<em>${l.map(x => `<i>${x}</i>`).join("")}</em>` : ""}</span></button>`).join("");
   }
+  /* Los juegos de consola que REX conoce, para las «Partidas al día solas». */
+  let contadas = "";
+  function contar() {
+    const l = JUEGOS.filter(j => ["ps1", "psp", "ps2"].includes(consolaDe(j)) && j.serie).map(j => ({ consola: consolaDe(j), serie: j.serie, id: idDe(j), nombre: nombre(j) }));
+    const t = JSON.stringify(l);
+    if (l.length && t !== contadas && window.REX_AL_DIA) { contadas = t; window.REX_AL_DIA.consolas(l); }
+  }
+  // Aunque no se abra esta pestaña: con la lista de la última vez basta.
+  if (R.pc()?.llave) setTimeout(async () => { if (!JUEGOS.length) JUEGOS = (await inv("play_guardada").catch(() => null)) || []; contar(); }, 1500);
+
   function pintar() {
+    contar();
     $('.vista[data-vista="play"]').dataset.consola = tab;
     const fuera = ocultos(), vistos = JUEGOS.filter(j => !fuera.has(j.uri)), quitados = JUEGOS.length - vistos.length;
     $("#psOcultos").hidden = !quitados;
@@ -726,7 +737,7 @@
           : c === "ps2" ? '<p class="ayuda"><button class="psEnlace" data-a="carpeta">Elegir la carpeta de ARMSX2</button> para que REX le ponga tus ajustes.</p>' : ""}` : ""}
         ${["ps1", "psp", "ps2"].includes(c) ? '<button class="b ancho" data-a="partida">💾 Cambiar mi partida</button>' : ""}
         ${c === "psp" ? '<button class="b ancho" data-a="traer">⬇ Traer mis partidas de PPSSPP</button>' : ""}
-        ${c === "psp" ? '<button class="b ancho" data-a="pc">💻 Pasar mis partidas al PC o traerlas</button>' : ""}
+        ${["ps1", "psp", "ps2"].includes(c) && dentro(c) ? '<button class="b ancho" data-a="pc">💻 Pasar mis partidas al PC o traerlas</button>' : ""}
         ${c === "psp" && /\.iso$/i.test(j.nombre) ? `<button class="b ancho" data-a="cso">🗜 Hacer más liviano · ocupa ${mb(j.bytes)}</button>` : ""}
         ${j.consola ? "" : '<button class="b ancho" data-a="consola">¿Otra consola?</button>'}
         <small>Este juego</small>
@@ -941,11 +952,11 @@
     buscarAmigos();
   }
 
-  /* ---------------- partidas de PSP con el PC ---------------- */
+  /* ---------------- partidas con el PC ---------------- */
   const HACIA = { igual: "✓ iguales", traer: "⬇ nueva en el PC", llevar: "⬆ nueva en el teléfono", choque: "⚠ cambió en los dos" };
   const cuando = s => (s ? new Date(s * 1000).toLocaleString("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "no está");
   async function partidasPC(j) {
-    const serie = (j.serie || "").replace(/-/g, "");
+    const consola = consolaDe(j), serie = (j.serie || "").replace(/-/g, "");
     if (!serie) return aviso("Este juego no trae su número de serie: REX no sabe cuáles son sus partidas.", true);
     const p = R.pc();
     // Sin PC emparejado: lo explica y lleva a la pantalla de emparejar.
@@ -953,10 +964,10 @@
     const pc = { base: p.base, llave: p.llave };
     aviso("Comparando las partidas…");
     let r;
-    try { r = await inv("psp_pc_comparar", { pc, serie }); } catch (e) { return aviso(String(e), true); }
+    try { r = await inv("consola_comparar", { pc, consola, serie, id: idDe(j) }); } catch (e) { return aviso(String(e), true); }
     const pendientes = r.filas.filter(f => f.estado !== "igual");
-    const resumen = !r.filas.length ? "Aún no hay partidas de este juego en ninguno de los dos." : pendientes.length ? "" : "Ya están iguales en los dos.";
-    hoja(`<h2>💻 Partidas con el PC</h2>${r.abierto ? '<p class="ayuda"><b>PPSSPP está abierto en el PC.</b> Ciérralo antes de llevarle partidas.</p>' : ""}
+    const resumen = r.abierto ? "" : r.repetida ? "En el PC hay dos juegos con la misma serie: REX no toca sus partidas." : !r.filas.length ? "Aún no hay partidas de este juego en ninguno de los dos." : pendientes.length ? "" : "Ya están iguales en los dos.";
+    hoja(`<h2>💻 Partidas con el PC</h2>${r.abierto ? '<p class="ayuda"><b>El juego o su emulador está abierto en el PC.</b> Ciérralo para pasar sus partidas.</p>' : ""}
       ${resumen ? `<p class="ayuda">${resumen}</p>` : ""}
       <div class="lista filas">${r.filas.map(f => `<div class="fila-p ${f.estado}"><b data-no-traducir>${esc(f.titulo)}</b><small>${HACIA[f.estado]}</small><small>📱 ${cuando(f.cel)} · 💻 ${cuando(f.pc)}</small></div>`).join("")}</div>
       ${pendientes.length ? '<button class="b primario ancho" data-a="todo">🔄 Poner al día</button>' : ""}`, async a => {
@@ -970,7 +981,7 @@
               <p class="ayuda">¿Con cuál te quedas? De la otra queda una copia.</p><button class="b primario ancho" data-a="llevar">📱 La del teléfono</button><button class="b ancho" data-a="traer">💻 La del PC</button>`);
             if (sentido !== "llevar" && sentido !== "traer") continue;
           }
-          await inv("psp_pc_pasar", { pc, serie, carpeta: f.carpeta, sentido });
+          await inv("consola_pasar", { pc, consola, serie, id: idDe(j), carpeta: f.carpeta, sentido });
           pasadas++;
         }
       } catch (e) { return aviso(String(e), true); }
@@ -1279,7 +1290,10 @@
       if (a === "seguro") try { await jugarDentro(j, c, await opciones(c), prefs(j, c), { rex_seguro: "1" }); } catch (e) { aviso(String(e), true); }
     });
   }
-  document.addEventListener("visibilitychange", mirarCaida);
+  // Si se cerró antes de tapar a REX no hay visibilitychange, solo foco; y el proceso tarda un momento en irse.
+  const alVolver = () => { mirarCaida(); setTimeout(mirarCaida, 3000); };
+  document.addEventListener("visibilitychange", alVolver);
+  addEventListener("focus", alVolver);
   setTimeout(mirarCaida, 2500);
 
   async function jugarDentro(j, c, ops, p, mas = {}) {
@@ -1327,6 +1341,7 @@
   async function jugar(j, c, ops, p, mas) {
     guardar("ultimo", j.uri); pintar();
     try {
+      if (dentro(c) && j.serie) await window.REX_AL_DIA?.antes(c, j.serie);
       if (!(await despejar())) return;
       if (dentro(c)) await jugarDentro(j, c, ops, p, mas);
       else await fuera(j, c, ops, valores(ops, p));
