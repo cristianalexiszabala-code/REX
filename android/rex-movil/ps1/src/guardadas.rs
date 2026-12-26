@@ -21,7 +21,7 @@ pub struct Zona {
     trozos: Vec<(usize, usize)>,
 }
 
-const DANADA: &str = "Esa tarjeta de memoria está dañada o no es de las que REX sabe leer";
+pub(crate) const DANADA: &str = "Esa tarjeta de memoria está dañada o no es de las que REX sabe leer";
 
 pub fn leer(tipo: Tipo, archivo: &[u8]) -> R<Vec<Zona>> {
     match tipo {
@@ -124,8 +124,8 @@ fn ps1(a: &[u8]) -> R<Vec<Zona>> {
 
 /* ---------------- PS2 ---------------- */
 
-const PAGINA_CON: usize = 528;
-const CLUSTER: usize = 1024;
+pub(crate) const PAGINA_CON: usize = 528;
+pub(crate) const CLUSTER: usize = 1024;
 
 /// ECC de 128 bytes, como lo calcula la tarjeta de PS2 (algoritmo de mymc, ps2mc_ecc.py, dominio público).
 fn ecc(b: &[u8]) -> [u8; 3] {
@@ -143,7 +143,7 @@ fn ecc(b: &[u8]) -> [u8; 3] {
     [columna, l0 & 0x7F, l1]
 }
 
-fn ecc_pagina(datos: &[u8]) -> [u8; 12] {
+pub(crate) fn ecc_pagina(datos: &[u8]) -> [u8; 12] {
     let mut r = [0u8; 12];
     for (i, t) in datos.chunks(128).take(4).enumerate() {
         r[i * 3..i * 3 + 3].copy_from_slice(&ecc(t));
@@ -151,21 +151,21 @@ fn ecc_pagina(datos: &[u8]) -> [u8; 12] {
     r
 }
 
-struct Tarjeta2<'a> {
-    a: &'a [u8],
-    pagina: usize,
-    clusters: u32,
-    datos: u32,
-    raiz: u32,
+pub(crate) struct Tarjeta2<'a> {
+    pub a: &'a [u8],
+    pub pagina: usize,
+    pub clusters: u32,
+    pub datos: u32,
+    pub raiz: u32,
 }
 
 struct Entrada { modo: u16, largo: u32, cluster: u32, nombre: String }
 
-fn u16_en(b: &[u8], p: usize) -> u16 { u16::from_le_bytes([b[p], b[p + 1]]) }
-fn u32_en(b: &[u8], p: usize) -> u32 { u32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) }
+pub(crate) fn u16_en(b: &[u8], p: usize) -> u16 { u16::from_le_bytes([b[p], b[p + 1]]) }
+pub(crate) fn u32_en(b: &[u8], p: usize) -> u32 { u32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) }
 
 impl<'a> Tarjeta2<'a> {
-    fn abrir(a: &'a [u8]) -> R<Self> {
+    pub fn abrir(a: &'a [u8]) -> R<Self> {
         if a.len() < 512 * 1024 || !a.starts_with(b"Sony PS2 Memory Card Format ") || u16_en(a, 0x28) != 512 || u16_en(a, 0x2A) != 2 {
             return Err(DANADA.into());
         }
@@ -177,13 +177,13 @@ impl<'a> Tarjeta2<'a> {
     }
 
     /// Posición en el archivo de las dos páginas de un cluster (número absoluto).
-    fn sitios(&self, n: u32) -> R<[usize; 2]> {
+    pub fn sitios(&self, n: u32) -> R<[usize; 2]> {
         if n >= self.clusters { return Err(DANADA.into()) }
         let p = n as usize * 2 * self.pagina;
         Ok([p, p + self.pagina])
     }
 
-    fn cluster(&self, n: u32) -> R<Vec<u8>> {
+    pub fn cluster(&self, n: u32) -> R<Vec<u8>> {
         Ok(self.sitios(n)?.iter().flat_map(|&p| self.a[p..p + 512].iter().copied()).collect())
     }
 
@@ -200,7 +200,7 @@ impl<'a> Tarjeta2<'a> {
     }
 
     /// Los clusters (absolutos) de algo de `largo` bytes que empieza en `primero`.
-    fn cadena(&self, primero: u32, largo: usize) -> R<Vec<u32>> {
+    pub fn cadena(&self, primero: u32, largo: usize) -> R<Vec<u32>> {
         let hacen = largo.div_ceil(CLUSTER);
         if hacen > self.clusters as usize { return Err(DANADA.into()) }
         let mut r = Vec::with_capacity(hacen);
@@ -213,7 +213,7 @@ impl<'a> Tarjeta2<'a> {
         Ok(r)
     }
 
-    fn trozos(&self, primero: u32, largo: usize) -> R<Vec<(usize, usize)>> {
+    pub fn trozos(&self, primero: u32, largo: usize) -> R<Vec<(usize, usize)>> {
         let mut r = vec![];
         let mut queda = largo;
         for c in self.cadena(primero, largo)? {
@@ -225,7 +225,7 @@ impl<'a> Tarjeta2<'a> {
         Ok(r)
     }
 
-    fn juntar(&self, t: &[(usize, usize)]) -> Vec<u8> { t.iter().flat_map(|&(p, n)| self.a[p..p + n].iter().copied()).collect() }
+    pub fn juntar(&self, t: &[(usize, usize)]) -> Vec<u8> { t.iter().flat_map(|&(p, n)| self.a[p..p + n].iter().copied()).collect() }
 
     /// Entradas de una carpeta; `cuantas` = None para la raíz (lo dice su primera entrada, «.»).
     fn carpeta(&self, primero: u32, cuantas: Option<u32>) -> R<Vec<Entrada>> {

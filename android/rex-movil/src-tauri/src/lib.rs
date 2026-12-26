@@ -13,11 +13,15 @@ pub mod celular;
 mod descargado;
 pub mod easyrpg;
 pub mod enlace;
+pub mod fondo;
 #[path = "../../../../src-tauri/src/intercambio.rs"]
 pub mod intercambio;
 #[path = "../../../../src-tauri/src/intercambio_psp.rs"]
 pub mod intercambio_psp;
-mod psp_pc;
+#[path = "../../../../src-tauri/src/intercambio_consola.rs"]
+pub mod intercambio_consola;
+mod consola_pc;
+pub mod al_dia;
 pub mod juegos;
 mod actualizar;
 mod sinopsis;
@@ -126,8 +130,12 @@ pub fn run() {
             ps1::ps1_caida,
             ps1::amigos_ip,
             ps1::amigos_buscar,
-            psp_pc::psp_pc_comparar,
-            psp_pc::psp_pc_pasar,
+            consola_pc::consola_comparar,
+            consola_pc::consola_pasar,
+            al_dia::al_dia_config,
+            al_dia::al_dia_estado,
+            al_dia::al_dia_ronda,
+            al_dia::al_dia_resolver,
             ps1::ps3_puede,
             vivo::vivo_abrir,
             vivo::vivo_cerrar,

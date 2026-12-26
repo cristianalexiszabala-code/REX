@@ -4,7 +4,7 @@ name: PS1 en el celular (prueba)
 on:
   push:
     branches: ["claude/**"]
-    paths: [".github/workflows/ps1.yml", "android/pruebas/ps1/**", "android/pruebas/psp/burbuja.sh", "android/pruebas/psp/vulkan.sh", "android/pruebas/todas.sh", "android/pruebas/dentro/**", "android/pruebas/ps2/**", "android/rex-movil/ps1/**", "android/rex-movil/kotlin/RexPs1.kt", "android/rex-movil/kotlin/RexTrucos.kt", "android/rex-movil/src-tauri/src/ps1.rs"]
+    paths: [".github/workflows/ps1.yml", "android/pruebas/ps1/**", "android/pruebas/psp/burbuja.sh", "android/pruebas/psp/vulkan.sh", "android/pruebas/todas.sh", "android/pruebas/al_dia.py", "android/rex-movil/kotlin/RexAlDia.kt", "android/rex-movil/src-tauri/src/fondo.rs", "android/pruebas/dentro/**", "android/pruebas/ps2/**", "android/rex-movil/ps1/**", "android/rex-movil/kotlin/RexPs1.kt", "android/rex-movil/kotlin/RexTrucos.kt", "android/rex-movil/src-tauri/src/ps1.rs"]
   workflow_dispatch: {}
 jobs:
   ps1:

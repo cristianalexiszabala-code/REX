@@ -64,6 +64,9 @@ pub struct JuegoLocal {
     /// El mismo juego en la biblioteca del PC (para pasar partidas): ver enlace.rs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pc: Option<crate::enlace::Enlace>,
+    /// La persona lo separó del PC o apagó «Al día solas»: REX no lo vuelve a unir por su cuenta.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_unir: bool,
     /// Solo Unity de Windows: lo que hace falta para abrirlo en GameNative.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unity: Option<crate::unity::Datos>,
@@ -563,6 +566,7 @@ fn descomprimir_en(dir: &Path, publica: Option<&Path>, con_unity: bool, archivo:
         fondo: None,
         pc: None,
         unity: datos_unity,
+        no_unir: false,
     };
     escribir_meta(dir, &j)?;
     emitir(Avance { hechos: total, total, fase: "listo", archivo: String::new() });
@@ -873,6 +877,7 @@ pub fn juego_abrir(app: AppHandle, estado: tauri::State<'_, Abierto>, id: String
         }
         servido.modulo = Some(m);
     }
+    if let Ok(d) = app.path().app_data_dir() { crate::fondo::juego(&d, true) }
     *estado.0.lock().unwrap() = Some(servido);
     // Los motores que guardan dentro del navegador pasan antes por entrar.html (pone al día las partidas).
     let pagina = if matches!(j.motor.as_str(), "rpgmaker-2k" | "renpy") { "__rex/entrar.html" } else { "index.html" };
@@ -881,8 +886,9 @@ pub fn juego_abrir(app: AppHandle, estado: tauri::State<'_, Abierto>, id: String
 
 /// Suelta el juego (libera su índice de memoria).
 #[tauri::command]
-pub fn juego_cerrar(estado: tauri::State<'_, Abierto>) {
+pub fn juego_cerrar(app: AppHandle, estado: tauri::State<'_, Abierto>) {
     *estado.0.lock().unwrap() = None;
+    if let Ok(d) = app.path().app_data_dir() { crate::fondo::juego(&d, false) }
 }
 
 /// Guarda una partida con el mismo nombre y formato que en el PC (para pasarlas de uno a otro).
@@ -1531,7 +1537,7 @@ mod pruebas {
 
     #[test]
     fn renombrar_y_volver() {
-        let mut j = JuegoLocal { id: "a".into(), nombre: "Orig".into(), motor: "html".into(), carpeta: String::new(), web: String::new(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, fondo: None, pc: None, unity: None };
+        let mut j = JuegoLocal { id: "a".into(), nombre: "Orig".into(), motor: "html".into(), carpeta: String::new(), web: String::new(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, fondo: None, pc: None, unity: None, no_unir: false };
         renombrar(&mut j, "  Mi juego\n ").unwrap();
         assert_eq!((j.nombre.as_str(), j.nombre_original.as_deref()), ("Mi juego", Some("Orig")));
         renombrar(&mut j, "Otro").unwrap();
@@ -1721,7 +1727,7 @@ mod pruebas {
         fs::write(m.join("renpy.wasm"), b"\0asm").unwrap();
         fs::write(crate::renpy::game_zip(&w), b"PK").unwrap();
         fs::write(w.join("game/images/Fondo 1.png"), b"png").unwrap();
-        let j = JuegoLocal { id: "r".into(), nombre: "r".into(), motor: "renpy".into(), carpeta: w.to_string_lossy().into(), web: w.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, fondo: None, pc: None, unity: None };
+        let j = JuegoLocal { id: "r".into(), nombre: "r".into(), motor: "renpy".into(), carpeta: w.to_string_lossy().into(), web: w.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, fondo: None, pc: None, unity: None, no_unir: false };
         let a = Abierto::con_modulo(&j, m);
         let pedir = |u: &str| atender(&a, &Request::builder().uri(u).body(vec![]).unwrap());
         let h = String::from_utf8(pedir("http://rexjuego.localhost/r/index.html").into_body()).unwrap();
@@ -1760,7 +1766,7 @@ mod pruebas {
         let d = std::env::temp_dir().join(format!("rex_m4a_{}", ahora()));
         fs::create_dir_all(d.join("audio/bgm")).unwrap();
         fs::write(d.join("audio/bgm/Field1.ogg"), b"OggS").unwrap();
-        let j = JuegoLocal { id: "m".into(), nombre: "m".into(), motor: "rpgmaker-mv".into(), carpeta: d.to_string_lossy().into(), web: d.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, fondo: None, pc: None, unity: None };
+        let j = JuegoLocal { id: "m".into(), nombre: "m".into(), motor: "rpgmaker-mv".into(), carpeta: d.to_string_lossy().into(), web: d.to_string_lossy().into(), bytes: 0, agregado: 0, ultima_vez: None, nombre_original: None, portada: None, fondo: None, pc: None, unity: None, no_unir: false };
         let e = Abierto::con(&j);
         let pedir = |u: &str| atender(&e, &tauri::http::Request::builder().uri(u).body(Vec::new()).unwrap());
         let r = pedir("http://x/m/audio/bgm/Field1.m4a");

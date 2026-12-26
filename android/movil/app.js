@@ -96,6 +96,7 @@ function tarjetaPC() {
   t.innerHTML = PC?.llave ? `<small>Tu PC</small><b id="pcUnido">${esc(PC.nombre)}</b>${b("fuera", "🔌 Desconectar del PC")}`
     : `<small>Tu PC</small><p class="ayuda">Pasa tus partidas del PC al celular y del celular al PC, y sigue donde ibas. También usas sus trucos y traducciones desde aquí.</p>
       ${antes?.llave ? `<b id="pcUnido">${esc(antes.nombre)}</b>${b("volver", "🔗 Conectar otra vez", "primario")}${b("otro", "Conectar otro PC")}` : b("otro", "Conectar con mi PC")}`;
+  window.REX_AL_DIA?.pintar();
 }
 document.addEventListener("click", e => {
   const a = e.target.closest("[data-pc]")?.dataset.pc;
@@ -333,7 +334,7 @@ $("#pcNombre").addEventListener("click", () => {
 });
 function conectarEventos() {
   fuente.onopen = () => {
-    reintento = 1000; fallos = 0; estadoPC(true); window.REX_AL_CONECTAR?.();
+    reintento = 1000; fallos = 0; estadoPC(true); window.REX_AL_CONECTAR?.(); window.REX_AL_DIA?.pronto();
     monVisto = null; monitor(!document.hidden && $(".vista.activa")?.dataset.vista === "jugar"); // si REX del PC se reinició, no sabe que miramos
   };
   fuente.onerror = () => {
@@ -345,7 +346,8 @@ function conectarEventos() {
   en("rex://monitor", pintarMonitor);
   en("mem-avance", a => progresoMem(a.total ? a.hechos / a.total : 0));
   en("mem-cerrado", () => { aviso("El juego se cerró"); estadoMem(); });
-  en("juego-cerrado", () => { $("#ahoraNombre").textContent = "Ningún juego abierto"; cargarJuegos(); estadoMem(); });
+  en("juego-cerrado", () => { $("#ahoraNombre").textContent = "Ningún juego abierto"; cargarJuegos(); estadoMem(); window.REX_AL_DIA?.pronto(); });
+  en("partidas-cambiaron", () => window.REX_AL_DIA?.pronto());
   en("juego-abierto", d => { if (d?.nombre) $("#ahoraNombre").textContent = d.nombre; estadoMem(); });
   en("pc-ofrece-juego", j => window.REX_ENLACE?.ofrecido(j));
   en("moonlight-resultado", r => { if (esperaML) esperaML(r); else aviso(r.texto, !r.ok); esperaML = null; });
