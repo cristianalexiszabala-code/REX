@@ -1,5 +1,6 @@
 # Mide cuánta RAM gasta REX antes y durante un juego a pantalla completa (pruebas/ram/medir.js).
 # Solo a mano: Actions › RAM › Run workflow. El resultado sale en el registro del último paso.
+# (Por ahora también al cambiar este archivo en la rama de trabajo.)
 # Firmado: CAZU
 name: RAM
 

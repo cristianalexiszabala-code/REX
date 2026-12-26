@@ -524,6 +524,32 @@ fn misma_pantalla(_: &AppHandle, _: isize) -> bool {
     false
 }
 
+/// La ventana ocupa su pantalla entera, con la barra de tareas incluida, y no es el escritorio.
+#[cfg(windows)]
+fn cubre_pantalla(h: windows_sys::Win32::Foundation::HWND) -> bool {
+    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetWindowRect};
+    if h.is_null() {
+        return false;
+    }
+    unsafe {
+        let mut clase = [0u16; 32];
+        let n = GetClassNameW(h, clase.as_mut_ptr(), clase.len() as i32).max(0) as usize;
+        if matches!(String::from_utf16_lossy(&clase[..n]).as_str(), "Progman" | "WorkerW") {
+            return false;
+        }
+        let mut v = std::mem::zeroed();
+        let mut m: MONITORINFO = std::mem::zeroed();
+        m.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+        let p = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
+        if GetWindowRect(h, &mut v) == 0 || GetMonitorInfoW(p, &mut m) == 0 {
+            return false;
+        }
+        let r = m.rcMonitor;
+        v.left <= r.left && v.top <= r.top && v.right >= r.right && v.bottom >= r.bottom
+    }
+}
+
 /// La ventana de otro programa que está delante a pantalla completa.
 #[cfg(windows)]
 fn otro_a_pantalla_completa() -> Option<isize> {
@@ -532,11 +558,16 @@ fn otro_a_pantalla_completa() -> Option<isize> {
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
     let mut estado = 0;
     // 2 = QUNS_BUSY (pantalla completa sin borde), 3 = QUNS_RUNNING_D3D_FULL_SCREEN, 4 = presentación.
-    if unsafe { SHQueryUserNotificationState(&mut estado) } != 0 || !(2..=4).contains(&estado) {
+    if unsafe { SHQueryUserNotificationState(&mut estado) } != 0 {
+        return None;
+    }
+    let h = unsafe { GetForegroundWindow() };
+    // 6 = «hora tranquila»: la primera hora con un usuario nuevo o tras actualizar Windows no dice
+    // si hay pantalla completa, así que se mira el tamaño de la ventana de delante.
+    if !((2..=4).contains(&estado) || (estado == 6 && cubre_pantalla(h))) {
         return None;
     }
     let mut pid = 0u32;
-    let h = unsafe { GetForegroundWindow() };
     unsafe { GetWindowThreadProcessId(h, &mut pid) };
     (pid != 0 && pid != unsafe { GetCurrentProcessId() }).then_some(h as isize)
 }
