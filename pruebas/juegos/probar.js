@@ -36,6 +36,11 @@ function procesos(dir) {
     return fs.readdirSync('/proc').filter(p => /^\d+$/.test(p) && (() => { try { return fs.readlinkSync(`/proc/${p}/exe`).startsWith(dir + '/'); } catch { return false; } })());
   } catch { return []; }
 }
+/** Veces que REX se puso a descansar porque un juego lo tapaba (una por partida). */
+function reposos() {
+  const f = path.join(process.env.LOCALAPPDATA || '', 'com.cazu.rex', 'logs', 'rex.log');
+  return WIN && fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('REX en reposo mientras juegas').length - 1 : 0;
+}
 function pantalla(f) {
   if (!WIN) return;
   try { execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Drawing,System.Windows.Forms; $r=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=New-Object Drawing.Bitmap $r.Width,$r.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save('${f}')`]); } catch { /* sin foto */ }
@@ -76,7 +81,7 @@ function pantalla(f) {
         try { await rex.orden('juego_lanzar', { id: ficha.id }); break; }
         catch (e) { if (!/ya está abierto/.test(e.message) || i > 75) throw e; await S(1000); }
       }
-      const t0 = Date.now(); let f = false, calmado = false;
+      const t0 = Date.now(), antes = reposos(); let f = false, calmado = false;
       const cuanto = q => console.log(`  ${q}: ${Math.round((Date.now() - t0) / 1000)} s`);
       while (Date.now() - t0 < segundos * 1000) {
         await S(500);
@@ -91,11 +96,20 @@ function pantalla(f) {
         }
       }
       const v = visto(), vivo = procesos(dir);
-      const abierto = await rex.orden('juego_abierto_en', { carpeta: dir }); cuanto('REX respondió');
+      // Con el juego a pantalla completa la página de REX está suspendida: contesta al cerrarlo, y si no despierta es un fallo.
+      const pregunta = rex.orden('juego_abierto_en', { carpeta: dir }); pregunta.catch(() => {});
+      const DUERME = {}, primera = await Promise.race([pregunta.catch(() => DUERME), S(30000).then(() => DUERME)]);
+      const abierto = primera === DUERME ? reposos() > antes : primera; cuanto(primera === DUERME ? `REX no contesta (${abierto ? 'en reposo' : 'sin motivo'})` : 'REX respondió');
       for (const p of vivo) try { WIN ? execFileSync('taskkill', ['/PID', p], { stdio: 'ignore' }) : process.kill(+p, 'SIGTERM'); } catch { /* ya */ }
       for (const t1 = Date.now(); Date.now() - t1 < 5000 && procesos(dir).length;) await S(500); // por reloj: cada consulta puede tardar mucho
       for (const p of procesos(dir)) try { WIN ? execFileSync('taskkill', ['/F', '/T', '/PID', p], { stdio: 'ignore' }) : process.kill(+p, 'SIGKILL'); } catch { /* ya */ }
       await S(1000); cuanto(nombre + ', cerrado');
+      if (primera === DUERME) { 
+        // La marca prueba que es la misma página: ni se recargó ni quedó en blanco.
+        let bien = false;
+        for (const t1 = Date.now(); !bien && Date.now() - t1 < 120000;) bien = await Promise.race([rex.js('return Array.isArray(window.__err) && document.visibilityState').catch(() => false), S(20000).then(() => false)]) || (await S(1000), false);
+        exige(bien, 'REX no despertó al cerrar el juego.'); cuanto(`REX despertó (${bien})`);
+      }
       exige(vivo.length, 'El juego se cerró solo.' + (de(v, 'error')[0] ? ' Dijo: ' + de(v, 'error')[0] : ''));
       exige(abierto, 'El juego estaba abierto y REX no se dio cuenta.');
       exige(de(v, 'cargada')[0] !== false, 'El juego rechazó la partida que cambió REX.');

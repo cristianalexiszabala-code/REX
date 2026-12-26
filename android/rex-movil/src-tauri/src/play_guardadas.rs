@@ -38,7 +38,9 @@ struct Sitio {
 }
 
 fn datos(app: &AppHandle) -> R<PathBuf> {
-    app.path().app_data_dir().map_err(|e| e.to_string())
+    let d = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    // En el PC todo lo de consolas va en una carpeta aparte.
+    Ok(if cfg!(target_os = "android") { d } else { d.join("consolas") })
 }
 
 fn ruta_buena(r: &str) -> bool {
@@ -152,6 +154,7 @@ fn escribir(s: &Sitio, d: &[u8]) -> R<()> {
 
 /// Copia, escribe y vuelve a leer; si no quedó igual, deja lo de antes.
 fn reemplazar(s: &Sitio, antes: &[u8], nuevo: &[u8]) -> R<()> {
+    crate::play::puede_cambiar(&s.consola)?;
     g::copiar(&s.copias, antes, if s.tipo == Tipo::Ps1 { "mcr" } else { "bak" })?;
     let fallo = escribir(s, nuevo).and_then(|_| if leer(s)? == nuevo { Ok(()) } else { Err("La partida no quedó bien escrita".into()) });
     fallo.map_err(|e| {
@@ -311,7 +314,7 @@ fn lista_con_rex(app: &AppHandle, j: &Juego, todas: bool) -> R<Vec<Partida>> {
     let d = datos(app)?;
     let mut r = lista_rex(&raiz_rex(&d, &j.consola), &copias_auto(&d, &j.consola), j, todas);
     if carpeta_elegida(&j.consola) {
-        let (fuera, de) = if j.consola == "psp" { (lista_psp(j, todas), "PPSSPP") } else { (lista_ps2(j, todas), "ARMSX2") };
+        let (fuera, de) = if j.consola == "psp" { (lista_psp(j, todas), "PPSSPP") } else { (lista_ps2(j, todas), if cfg!(target_os = "android") { "ARMSX2" } else { "PCSX2" }) };
         match fuera {
             Ok(l) => r.extend(l.into_iter().map(|mut p| { p.titulo = format!("{} ({de})", p.titulo); p })),
             Err(e) if r.is_empty() => return Err(e),
@@ -536,6 +539,7 @@ pub async fn guardadas_volver(app: AppHandle, juego: Juego, copia: String) -> R<
     aparte(move || {
         let s = sitio(&app, &juego)?;
         let ruta = ruta_copia(&s, &copia)?;
+        crate::play::puede_cambiar(&juego.consola)?;
         if let (true, Some(p), Some(a)) = (copia.starts_with("auto:"), &s.propio, &s.auto) {
             return volver_carpeta(ruta.parent().ok_or("Copia rara")?, p.parent().ok_or("Partida rara")?, a);
         }

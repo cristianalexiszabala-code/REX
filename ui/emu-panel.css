@@ -1,0 +1,51 @@
+/* El panel encima del juego: letra de 14 px como mínimo y todo alcanzable con teclado y mando. */
+:root { color-scheme: dark; --letra: #f5f1ff; --gris: #c3b9dc; --acento: #9b6dff; --panel: #241a3d; --linea: rgba(201,182,255,.28); --c1: #3a2a5c; --c2: #b9a8e6; }
+[data-c="ps1"] { --c1: #5d5580; --c2: #b9a8e6; }
+[data-c="psp"] { --c1: #0a6f86; --c2: #3fd8f0; }
+[data-c="ps2"] { --c1: #1b3594; --c2: #7a9dff; }
+[data-c="ps3"] { --c1: #8f0f19; --c2: #ff6b73; }
+[data-c="ps4"] { --c1: #0a57b5; --c2: #6dbcff; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; font: 15px/1.4 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; color: var(--letra); }
+.caja { height: 100%; display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; background: rgba(16, 11, 28, .96); border: 1px solid var(--linea); border-top: 3px solid var(--c2); }
+header { display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: move; user-select: none; background: linear-gradient(90deg, var(--c1), transparent); }
+.consola { flex: none; font-size: 14px; font-weight: 800; letter-spacing: .08em; padding: 3px 8px; border-radius: 6px; background: var(--c1); border: 1px solid var(--c2); }
+.quien { flex: 1; min-width: 0; display: grid; }
+.quien b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quien small { font-size: 14px; color: var(--gris); font-variant-numeric: tabular-nums; min-height: 1.2em; }
+button, input, select, textarea, summary { font: inherit; color: inherit; }
+button, summary { cursor: pointer; }
+button { min-height: 40px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--linea); background: var(--panel); font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+button:hover:not(:disabled) { border-color: var(--c2); }
+button:disabled { opacity: .5; cursor: default; }
+button.p, button[aria-pressed="true"], button[aria-selected="true"] { background: #6f42d9; border-color: #c9b6ff; color: #fff; }
+button.pelig { background: #7d1f2c; border-color: #ff8a96; }
+:focus-visible { outline: 3px solid #ffd76a; outline-offset: 2px; }
+#volver { flex: none; width: 40px; padding: 0; }
+nav { display: flex; gap: 6px; padding: 8px 12px 0; }
+nav button { flex: 1; padding-inline: 4px; }
+#aviso { margin: 8px 12px 0; padding: 8px 10px; border-radius: 10px; background: #3b2d10; border: 1px solid #ffc15e; }
+main { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+main > * { flex: none; margin: 0; }
+h2 { font-size: 18px; } h3 { margin: 0; font-size: 15px; }
+p { margin: 0; }
+.gris { color: var(--gris); font-size: 14px; }
+.tarjeta { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.09); }
+.fila { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fila > * { flex: 1 1 110px; }
+.fila > .corto { flex: 0 0 auto; }
+.fila > .texto { flex: 1 1 130px; min-width: 0; overflow-wrap: anywhere; }
+.lugar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 6px; align-items: center; }
+input, select, textarea { width: 100%; min-width: 0; min-height: 40px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--linea); background: #0f0a1c; }
+textarea { min-height: 90px; resize: vertical; }
+.interruptor { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; overflow-wrap: anywhere; }
+.interruptor input { width: 22px; height: 22px; min-height: 0; flex: none; accent-color: var(--acento); }
+.interruptor span { flex: 1; min-width: 0; }
+details > summary { min-height: 40px; padding: 8px 0; font-weight: 600; }
+details > div { display: flex; flex-direction: column; gap: 10px; }
+label.ajuste { display: flex; flex-direction: column; gap: 4px; }
+.nuevo { color: #7ce38b; }
+kbd { font: 600 14px ui-monospace, Consolas, monospace; padding: 1px 7px; border-radius: 6px; border: 1px solid var(--linea); border-bottom-width: 2px; }
+@media (prefers-reduced-motion: no-preference) { button { transition: border-color .15s, background .15s; } }
+small { font-size: 14px; }

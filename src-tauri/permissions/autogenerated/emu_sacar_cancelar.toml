@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-emu-sacar-cancelar"
+description = "Enables the emu_sacar_cancelar command without any pre-configured scope."
+commands.allow = ["emu_sacar_cancelar"]
+
+[[permission]]
+identifier = "deny-emu-sacar-cancelar"
+description = "Denies the emu_sacar_cancelar command without any pre-configured scope."
+commands.deny = ["emu_sacar_cancelar"]

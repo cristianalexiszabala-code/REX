@@ -68,6 +68,7 @@ impl Estado {
 pub fn tic(app: &AppHandle) {
     let Some((tipo, texto)) = LIMITE.lock().ok().and_then(|mut l| l.as_mut().and_then(|e| e.toca(super::ahora_ms()))) else { return };
     crate::monitor::encima("limite", "REX", &texto, tipo == "hora", Some(20));
+    crate::webview_ram::despertar(app); // la notificación de Windows la saca la página
     let _ = app.emit("limite-aviso", serde_json::json!({ "tipo": tipo, "texto": texto }));
 }
 

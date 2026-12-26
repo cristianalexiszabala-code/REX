@@ -64,5 +64,10 @@ impl Sonido {
         }
     }
 
+    /// Qué tan llena está la cola, de 0 a 100 (100 = lo más que se deja juntar).
+    pub fn nivel(&self) -> u32 { self.cola.lock().map(|q| (q.len() * 100 / self.limite.max(1)).min(100) as u32).unwrap_or(50) }
+    /// En pausa: que no quede sonando lo último.
+    pub fn callar(&self) { if let Ok(mut q) = self.cola.lock() { q.clear() } }
+
     pub fn lleno(&self) -> bool { self.cola.lock().map(|q| q.len() > self.limite).unwrap_or(false) }
 }

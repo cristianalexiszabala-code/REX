@@ -121,6 +121,7 @@ object RexPlay {
                 true
             } ?: false
             "cerrar" -> cerrar(ctx)
+            "apartar" -> apartar(ctx)
             else -> throw IllegalArgumentException("Orden desconocida")
         }
         JSONObject().put("r", r ?: JSONObject.NULL).toString()
@@ -358,6 +359,18 @@ object RexPlay {
             Thread.sleep(700)
         }
         return JSONObject().put("manual", manual).put("antes_mb", antes).put("despues_mb", libre())
+    }
+
+    /** Cierra el proceso de la página mientras el juego (:ps1) está a la vista. Si REX se ve o tiene un servicio andando, no. */
+    private fun apartar(ctx: Context): Boolean {
+        val yo = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(yo)
+        val juega = (ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).runningAppProcesses.orEmpty()
+            .any { it.processName == ctx.packageName + ":ps1" && it.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND }
+        if (!juega || yo.importance < ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE) return false
+        android.util.Log.i("rex", "REX se aparta: la memoria queda para el juego")
+        android.os.Process.killProcess(android.os.Process.myPid())
+        return true
     }
 
     private fun cerrar(ctx: Context): Boolean {

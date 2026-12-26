@@ -81,7 +81,9 @@ fn juntar_medias() { MEDIAS.store(QUIERE.load(SeqCst) * HZ.load(SeqCst), SeqCst)
 /// Ventana que espera a que el hilo del juego la tome. Some(0) = ya no hay.
 pub(crate) static VENTANA: Mutex<Option<usize>> = Mutex::new(None);
 
+#[cfg(not(windows))]
 struct Libs { egl: Library, gl: Option<Library> }
+#[cfg(not(windows))]
 fn libs() -> R<&'static Libs> {
     static L: OnceLock<Option<Libs>> = OnceLock::new();
     L.get_or_init(|| unsafe {
@@ -89,13 +91,27 @@ fn libs() -> R<&'static Libs> {
         Some(Libs { egl: una(&["libEGL.so", "libEGL.so.1"])?, gl: una(if CELULAR { &["libGLESv3.so", "libGLESv2.so"] } else { &["libGL.so.1"] }) })
     }).as_ref().ok_or_else(|| "Este celular no deja usar la gráfica (EGL)".into())
 }
+/// En Windows las funciones de EGL las hace `wgl`.
+#[cfg(windows)]
+struct Libs { gl: Option<Library> }
+#[cfg(windows)]
+fn libs() -> R<&'static Libs> {
+    static L: OnceLock<Libs> = OnceLock::new();
+    Ok(L.get_or_init(|| Libs { gl: unsafe { Library::new("opengl32.dll") }.ok() }))
+}
+fn de_egl(n: &str) -> R<P> {
+    #[cfg(windows)]
+    return crate::wgl::buscar(n.trim_end_matches('\0')).ok_or_else(|| n.into());
+    #[cfg(not(windows))]
+    unsafe { libs()?.egl.get::<P>(n.as_bytes()).map(|f| *f).map_err(|e| e.to_string()) }
+}
 unsafe extern "C" fn funcion(n: *const c_char) -> P {
     let Ok(l) = libs() else { return std::ptr::null_mut() };
     unsafe {
         let b = CStr::from_ptr(n).to_bytes_with_nul();
         // Primero la biblioteca: hay EGL viejos que no dan las funciones básicas.
         if let Some(f) = l.gl.as_ref().and_then(|g| g.get::<P>(b).ok()) { return *f }
-        l.egl.get::<unsafe extern "C" fn(*const c_char) -> P>(b"eglGetProcAddress\0").map_or(std::ptr::null_mut(), |f| f(n))
+        de_egl("eglGetProcAddress\0").map_or(std::ptr::null_mut(), |f| std::mem::transmute::<P, unsafe extern "C" fn(*const c_char) -> P>(f)(n))
     }
 }
 unsafe extern "C" fn fbo_de_ahora() -> usize { FBO.load(SeqCst) as usize }
@@ -104,7 +120,7 @@ unsafe extern "C" fn fbo_de_ahora() -> usize { FBO.load(SeqCst) as usize }
 pub fn completar(p: &mut Pedido) { p.fbo = Some(fbo_de_ahora); p.funcion = Some(funcion) }
 
 macro_rules! egl { ($n:literal ( $($t:ty),* ) -> $r:ty; $($a:expr),*) => {
-    (*libs()?.egl.get::<unsafe extern "C" fn($($t),*) -> $r>(concat!($n, "\0").as_bytes()).map_err(|e| e.to_string())?)($($a),*)
+    std::mem::transmute::<P, unsafe extern "C" fn($($t),*) -> $r>(de_egl(concat!($n, "\0"))?)($($a),*)
 }}
 macro_rules! gl { ($n:literal ( $($t:ty),* ) $(-> $r:ty)?; $($a:expr),*) => {{
     let f = funcion(concat!($n, "\0").as_ptr() as *const c_char);
@@ -174,21 +190,36 @@ const NADA: P = std::ptr::null_mut();
 pub struct Grafica { dpy: P, cfg: P, ctx: P, fuera: P, ventana: P, nativa: usize, color: c_uint, fondo: c_uint, w: c_int, h: c_int, geo: (u32, u32),
     /// (programa, VAO, dónde va `u`, dónde va `v`). Programa 0 = esta gráfica no pudo.
     repaso: Option<(c_uint, c_uint, c_int, c_int)>,
-    medias: Option<medias::Medias>, sin_medias: bool, fase: bool, hora: i64, ritmo: i64, espera: c_int, pub perdida: bool }
+    medias: Option<medias::Medias>, sin_medias: bool, fase: bool, hora: i64, ritmo: i64, espera: c_int, pub perdida: bool, cuadro: Vec<u8> }
 unsafe impl Send for Grafica {}
 
 impl Grafica {
     /// Crea el contexto y la imagen de `w`×`h` (lo más grande que el núcleo va a pintar).
     pub fn nueva(p: &Pedido, w: u32, h: u32) -> R<Self> {
         unsafe {
-            let dpy = egl!("eglGetDisplay" (P) -> P; NADA);
+            // En el PC la ventana ya está cuando se abre el juego; en las pruebas no hay (o es un 1).
+            let v = VENTANA.lock().unwrap_or_else(|e| e.into_inner()).unwrap_or(0);
+            let dpy = egl!("eglGetDisplay" (P) -> P; if v > 1 { pantalla() } else { NADA });
             if dpy.is_null() || egl!("eglInitialize" (P, *mut c_int, *mut c_int) -> c_uint; dpy, std::ptr::null_mut(), std::ptr::null_mut()) == 0 { return Err("La gráfica no arranca".into()) }
             egl!("eglBindAPI" (c_uint) -> c_uint; if CELULAR { 0x30A0 } else { 0x30A2 });
             // RGBA de 8 bits, ventana (y pbuffer para cuando no hay ventana), OpenGL ES 3 u OpenGL.
-            let pide = [0x3024, 8, 0x3023, 8, 0x3022, 8, 0x3021, 8, 0x3033, if CELULAR { 5 } else { 1 }, 0x3040, if CELULAR { 0x40 } else { 8 }, 0x3038];
+            let pide = [0x3024, 8, 0x3023, 8, 0x3022, 8, 0x3021, 8, 0x3033, if CELULAR || v > 1 { 5 } else { 1 }, 0x3040, if CELULAR { 0x40 } else { 8 }, 0x3038];
             let (mut cfg, mut n) = (NADA, 0);
             egl!("eglChooseConfig" (P, *const c_int, *mut P, c_int, *mut c_int) -> c_uint; dpy, pide.as_ptr(), &mut cfg, 1, &mut n);
             if n < 1 { return Err("La gráfica de este celular no tiene OpenGL ES 3".into()) }
+            #[cfg(target_os = "linux")]
+            if v > 1 {
+                // Los colores tienen que ser los de la ventana de afuera; la transparencia sobra.
+                let (mut todas, quiere) = ([NADA; 128], crate::x11::visual(v));
+                let mut pide = pide;
+                pide[7] = 0;
+                egl!("eglChooseConfig" (P, *const c_int, *mut P, c_int, *mut c_int) -> c_uint; dpy, pide.as_ptr(), todas.as_mut_ptr(), 128, &mut n);
+                for c in &todas[..n.clamp(0, 128) as usize] {
+                    let mut x = 0;
+                    egl!("eglGetConfigAttrib" (P, P, c_int, *mut c_int) -> c_uint; dpy, *c, 0x302E, &mut x);
+                    if x == quiere { cfg = *c; break }
+                }
+            }
             let (mayor, menor) = if CELULAR { (p.mayor.max(3), p.menor) } else { (p.mayor.max(3), p.menor.max(3)) };
             let mut ctx = NADA;
             for (a, b) in [(mayor, menor), (3, 2), (3, 1), (3, 0)] {
@@ -201,7 +232,7 @@ impl Grafica {
             if ctx.is_null() { return Err("La gráfica de este celular no tiene OpenGL ES 3".into()) }
             let chico = [0x3057, 16, 0x3056, 16, 0x3038];
             let fuera = egl!("eglCreatePbufferSurface" (P, P, *const c_int) -> P; dpy, cfg, chico.as_ptr());
-            let mut yo = Grafica { dpy, cfg, ctx, fuera, ventana: NADA, nativa: 0, color: 0, fondo: 0, w: 0, h: 0, geo: (0, 0), repaso: None, medias: None, sin_medias: false, fase: false, hora: 0, ritmo: 0, espera: 0, perdida: false };
+            let mut yo = Grafica { dpy, cfg, ctx, fuera, ventana: NADA, nativa: 0, color: 0, fondo: 0, w: 0, h: 0, geo: (0, 0), repaso: None, medias: None, sin_medias: false, fase: false, hora: 0, ritmo: 0, espera: 0, perdida: false, cuadro: vec![] };
             yo.actual(fuera)?;
             yo.revisar_ventana()?;
             let mut f = 0;
@@ -253,7 +284,8 @@ impl Grafica {
             self.nativa = v;
             self.geo = (0, 0);
             // En las pruebas de Linux la «ventana» es otra imagen sin pantalla.
-            let s = if CELULAR { egl!("eglCreateWindowSurface" (P, P, P, *const c_int) -> P; self.dpy, self.cfg, v as P, std::ptr::null()) }
+            if !CELULAR && v > 1 { self.nativa = hija(v) }
+            let s = if CELULAR || v > 1 { egl!("eglCreateWindowSurface" (P, P, P, *const c_int) -> P; self.dpy, self.cfg, self.nativa as P, std::ptr::null()) }
                 else { egl!("eglCreatePbufferSurface" (P, P, *const c_int) -> P; self.dpy, self.cfg, [0x3057, 960, 0x3056, 544, 0x3038].as_ptr()) };
             if s.is_null() { crate::nucleo::apuntar("la gráfica no aceptó la ventana"); return self.soltar_ventana() }
             self.ventana = s;
@@ -413,6 +445,31 @@ impl Grafica {
         Ok(())
     }
 
+    /// Un cuadro que el núcleo dibujó en la memoria (PS1): pasa a la imagen de la gráfica, y sale como los demás.
+    pub fn subir(&mut self, c: &crate::nucleo::Cuadro) -> R<()> {
+        self.medir(c.ancho as u32, c.alto as u32)?;
+        let uno = if c.formato == 1 { 4 } else { 2 };
+        // De abajo hacia arriba, como la quiere OpenGL.
+        self.cuadro.clear();
+        for y in (0..c.alto).rev() {
+            let f = &c.datos[y * c.salto..][..c.ancho * uno];
+            match c.formato {
+                1 => self.cuadro.extend(f.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0], 255])),
+                n => self.cuadro.extend(f.chunks_exact(2).flat_map(|p| {
+                    let p = u16::from_le_bytes([p[0], p[1]]) as u32;
+                    let cinco = |x: u32| ((x & 31) * 527 + 23 >> 6) as u8;
+                    if n == 2 { [cinco(p >> 11), ((p >> 5 & 63) * 259 + 33 >> 6) as u8, cinco(p), 255] } else { [cinco(p >> 10), cinco(p >> 5), cinco(p), 255] }
+                })),
+            }
+        }
+        unsafe {
+            gl!("glBindTexture" (c_uint, c_uint); 0x0DE1, self.color);
+            gl!("glTexSubImage2D" (c_uint, c_int, c_int, c_int, c_int, c_int, c_uint, c_uint, *const u8); 0x0DE1, 0, 0, 0, c.ancho as c_int, c.alto as c_int, 0x1908, 0x1401, self.cuadro.as_ptr());
+            gl!("glBindTexture" (c_uint, c_uint); 0x0DE1, 0);
+        }
+        Ok(())
+    }
+
     /// El primer error de OpenGL pendiente (0 = ninguno).
     pub fn error(&self) -> u32 { (|| -> R<u32> { unsafe { Ok(gl!("glGetError" () -> c_uint;)) } })().unwrap_or(1) }
 
@@ -469,8 +526,31 @@ pub(crate) fn soltar_nativa(v: usize) {
     extern "C" { fn ANativeWindow_release(v: *mut c_void); }
     if v != 0 { unsafe { ANativeWindow_release(v as P) } }
 }
-#[cfg(not(target_os = "android"))]
+#[cfg(target_os = "linux")]
+pub(crate) fn soltar_nativa(v: usize) { crate::x11::soltar(v) }
+#[cfg(not(any(target_os = "android", target_os = "linux")))]
 pub(crate) fn soltar_nativa(_: usize) {}
+/// PC: dónde va la imagen dentro de la ventana de REX Consola.
+pub fn acomodar(x: i32, y: i32, w: i32, h: i32) {
+    #[cfg(windows)]
+    crate::wgl::acomodar(x, y, w, h);
+    #[cfg(target_os = "linux")]
+    crate::x11::acomodar(x, y, w, h);
+    let _ = (x, y, w, h);
+}
+fn pantalla() -> P {
+    #[cfg(target_os = "linux")]
+    return crate::x11::pantalla();
+    #[cfg(not(target_os = "linux"))]
+    NADA
+}
+/// En Windows la hija la hace `wgl` al pedirle la superficie.
+fn hija(v: usize) -> usize {
+    #[cfg(target_os = "linux")]
+    return crate::x11::hija(v);
+    #[cfg(not(target_os = "linux"))]
+    v
+}
 #[cfg(target_os = "android")]
 fn medir_nativa(v: usize, w: u32, h: u32, f: c_int) {
     #[link(name = "android")]
@@ -499,6 +579,7 @@ impl Motor {
     }
     /// En Vulkan las imágenes son del núcleo: él les cambia el tamaño.
     pub fn medir(&mut self, w: u32, h: u32) -> R<()> { if let Motor::Gl(g) = self { g.medir(w, h) } else { Ok(()) } }
+    pub fn subir(&mut self, c: &crate::nucleo::Cuadro) -> R<()> { if let Motor::Gl(g) = self { g.subir(c) } else { Ok(()) } }
     pub fn mostrar(&mut self, w: u32, h: u32) -> R<()> { a_cual!(self, g => g.mostrar(w, h)) }
     pub fn foto(&mut self, w: u32, h: u32) -> R<Vec<u8>> { a_cual!(self, g => g.foto(w, h)) }
     /// Para las pruebas: la imagen inventada entre las dos últimas.

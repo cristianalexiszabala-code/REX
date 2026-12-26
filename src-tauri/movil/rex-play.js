@@ -182,9 +182,10 @@
   let ARTE = null, sacandoArte = false;
   const enVista = () => $('.vista[data-vista="play"]').classList.contains("activa");
   const pideArte = j => ["psp", "ps3"].includes(consolaDe(j)) || /\.pbp$/i.test(j.nombre);
+  const bytesDe = d => Uint8Array.from(atob(d.slice(d.indexOf(",") + 1)), c => c.charCodeAt(0));
   async function chico(d) {
     if (!d) return "";
-    try { return await R.achicar(Uint8Array.from(atob(d.slice(d.indexOf(",") + 1)), c => c.charCodeAt(0)), true); }
+    try { return await R.achicar(bytesDe(d), true); }
     catch { return ""; }
   }
   async function traerArte() {
@@ -200,6 +201,9 @@
           const r = await inv("play_arte", { uri: j.uri, nombre: j.nombre });
           ARTE[clave] = { icono: await chico(r.icono), fondo: await chico(r.fondo) };
           await inv("play_arte_guardar", { clave, ...ARTE[clave] });
+          // La copia grande de la ficha. La portada que puso la persona manda sobre el icono.
+          if (r.fondo) await window.REX_FICHA.ponerGrande(`c:${clave}:f`, bytesDe(r.fondo));
+          if (r.icono && !portada(j)) await window.REX_FICHA.ponerGrande(`c:${clave}:p`, bytesDe(r.icono));
         } catch { } // si no pudo leerlo, se vuelve a intentar la próxima vez que se abra REX
         repintarCaja(j.uri);
         await pausa(0);
@@ -384,6 +388,7 @@
   function olvidar(j) {
     for (const k of ["portada", "nombres"]) { const v = leer(k, {}); delete v[clavePortada(j)]; guardar(k, v); }
     mostrar(j.uri);
+    window.REX_FICHA.borrarGrandes("c:" + clavePortada(j));
     if (leer("ultimo", "") === j.uri) guardar("ultimo", "");
     JUEGOS = JUEGOS.filter(y => y.uri !== j.uri);
     pintar(); buscar(true);
@@ -603,7 +608,8 @@
   // Equilibrado dibuja la PSP al doble: con una gráfica floja (Adreno 610 = 34) se empieza por lo fluido.
   const floja = () => TEL?.piezas?.find(p => p.id === "grafica")?.puntos < 40;
   const recomendada = c => { const n = nivelDe(c); return n === undefined || n === 2 && !floja() ? "equilibrado" : n >= 3 ? "bonito" : "ahorro"; };
-  const liviano = c => leer("liviano", null) ?? (nivelDe(c) ?? 3) <= 1;
+  // Con poca memoria libre también conviene: la página de REX ocupa cientos de MB.
+  const liviano = (c, libre) => leer("liviano", null) ?? ((nivelDe(c) ?? 3) <= 1 || (dentro(c) && libre < 2560));
 
   const trucos = () => leer("trucos", true);
   const COMO = {
@@ -662,6 +668,14 @@
     // La sinopsis vive fuera de dibujar(): se vuelve a colocar, sin pedirla otra vez.
     const caja = document.createElement("div");
     const F = window.REX_FICHA;
+    // Juegos de antes de la copia grande: el arte del disco se saca una vez más. Si la portada la puso
+    // la persona no hay original, y se ve la chica.
+    let delDisco = null;
+    const sacar = k => pideArte(j) ? async () => {
+      const d = (await (delDisco = delDisco || inv("play_arte", { uri: j.uri, nombre: j.nombre })))[k];
+      return d ? bytesDe(d) : null;
+    } : null;
+    const ponerBanner = F.banner(d, "c:" + clavePortada(j), { f: sacar("fondo"), p: portada(j) ? null : sacar("icono") });
     const contar = () => {
       if (pedidas || !["ps1", "psp", "ps2"].includes(c) || !(dentro(c) || ESTADO[c])) return;
       pedidas = true;
@@ -669,6 +683,7 @@
         .then(l => { if (!Array.isArray(l)) return; partidas = String(l.length); F.dato(d, "Partidas", partidas); }).catch(() => {});
     };
     d.addEventListener("toggle", e => { if (e.target.classList.contains("psMas")) mas = e.target.open; }, true);
+    let deTel = null;
     const dibujar = () => {
       const v = valores(ops, p), antes = d.firstElementChild?.scrollTop || 0;
       const carpeta = c === "ps2" && !dentro(c);
@@ -704,7 +719,7 @@
         <details class="psMas"${mas ? " open" : ""}><summary>Más opciones: ${[["ps1", "psp", "ps2"].includes(c) && "partidas", c !== "ps3" && "cerrar apps", aparte && "otro emulador", "nombre, portada o borrar"].filter(Boolean).join(", ")}</summary>
         ${c === "ps3" ? "" : `<label>Cerrar las otras apps antes de jugar<select data-cerrar>${[["", "Preguntar si falta memoria"], ["siempre", "Siempre"], [hoyCerrar(), "Solo hoy"], ["no", "Nunca"]]
           .map(([v, t]) => `<option value="${esc(v)}"${leer("cerrarapps", "") === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>`}
-        ${dentro(c) || c === "ps3" ? "" : `<label class="psLiviano"><input type="checkbox" data-liviano${liviano(c) ? " checked" : ""}><span><b>Modo liviano</b><small>REX se cierra al abrir el juego para dejarle la memoria.</small></span></label>`}
+        ${c === "ps3" ? "" : `<label class="psLiviano"><input type="checkbox" data-liviano${liviano(c, deTel?.libre_mb) ? " checked" : ""}><span><b>Modo liviano</b><small>${dentro(c) ? "El resto de REX se cierra mientras juegas para dejarle la memoria al juego. Al salir vuelve solo, en unos segundos." : "REX se cierra al abrir el juego para dejarle la memoria."}</small></span></label>`}
         ${c === "ps2" && ps2Sirve && !va ? '<p class="ayuda">El motor de REX es nuevo: si un juego no abre o va lento, prueba con ARMSX2.</p>' : ""}
         ${aparte ? `${boton}
         ${ESTADO[c] ? `<p class="ayuda">Carpeta de ${c === "psp" ? "PPSSPP" : "ARMSX2"}: «${esc(ESTADO[c])}». <button class="psEnlace" data-a="carpeta">Cambiar</button> · <button class="psEnlace" data-a="deshacer">Dejar como estaba</button></p>`
@@ -721,13 +736,14 @@
         <button class="b ancho" data-a="cerrar">Cerrar</button>
       </div>`;
       d.querySelector(".fcSitio").replaceWith(caja);
+      ponerBanner();
       d.firstElementChild.scrollTop = antes;
       avisos();
     };
-    let deTel = null;
     const avisos = () => {
       const u = d.querySelector(".psAvisos");
       if (!u || !deTel) return;
+      const li = d.querySelector("[data-liviano]"); if (li) li.checked = liviano(c, deTel.libre_mb);
       const l = [deTel.bateria_ahorro && "El ahorro de batería está encendido: el juego irá más lento. Apágalo para jugar.",
         deTel.libre_mb < 1024 && "Queda menos de 1 GB de memoria libre: cierra otras apps.",
         deTel.caliente && "El celular está caliente: déjalo descansar o quítale la funda."].filter(Boolean);
@@ -800,6 +816,7 @@
     };
     dibujar();
     d.showModal();
+    ponerBanner();
     F.sinopsis(caja, { clave: "c:" + clavePortada(j), id: null, nombre: nombre(j), consola: /^ps([1-4]|p)$/.test(c) ? c : "" });
     contar();
     delJuego();
@@ -965,8 +982,10 @@
     try {
       const r = await inv("plugin:dialog|open", { options: { multiple: false, directory: false, filters: [{ name: "Imagen", extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp"] }] } });
       if (!r) return;
-      const datos = await R.achicar(await inv("imagen_leer", { ruta: typeof r === "string" ? r : r.path }), true);
+      const original = await inv("imagen_leer", { ruta: typeof r === "string" ? r : r.path });
+      const datos = await R.achicar(original, true);
       guardar("portada", { ...leer("portada", {}), [clavePortada(j)]: datos });
+      await window.REX_FICHA.ponerGrande(`c:${clavePortada(j)}:p`, original);
       pintar();
     } catch (e) { aviso("No pude usar esa imagen: " + String(e), true); }
   }
@@ -1275,6 +1294,22 @@
       calidad: p.c === "gusto" ? p.base : p.c, ajustes: { ...valores(ops, p), ...mas }, serie: c === "psp" ? (j.serie || "").replace(/-/g, "") : j.serie });
     // Si se cierra enseguida, a veces la página ni se entera de que dejó de verse.
     for (const t of [4000, 9000]) setTimeout(mirarCaida, t);
+    if (liviano(c, (await inv("play_telefono").catch(() => null))?.libre_mb)) apartarse();
+  }
+  /** Con el juego ya a la vista y nada en marcha durante 10 segundos, REX le deja su memoria. Vuelve en la misma consola. */
+  let tApartar = 0;
+  function apartarse() {
+    clearInterval(tApartar);
+    let quieto = 0, vueltas = 0;
+    tApartar = setInterval(() => {
+      if (++vueltas > 300 || (vueltas > 5 && !document.hidden)) return clearInterval(tApartar);
+      quieto = document.hidden && !R.ocupado() ? quieto + 1 : 0;
+      if (quieto < 5) return;
+      quieto = 0; guardar("vuelve", { tab, t: Date.now() });
+      // El navegador tarda en pasar esto al disco: se lo lleva Rust (pagina.rs).
+      localStorage.setItem("rex.copia", String(Date.now()));
+      inv("play_apartar", { pagina: Object.assign({}, localStorage) }).then(() => guardar("vuelve", null), () => clearInterval(tApartar));
+    }, 2000);
   }
 
   /** En una app aparte (PPSSPP, ARMSX2, ARMSX3): REX pone los ajustes si tiene su carpeta. */
@@ -1343,4 +1378,7 @@
       });
     } catch (x) { aviso(String(x), true); }
   }
+  // REX se había apartado para dejarle la memoria a un juego: se vuelve donde estaba.
+  const vuelve = leer("vuelve", null);
+  if (vuelve) { guardar("vuelve", null); if (Date.now() - vuelve.t < 432e5) { tab = vuelve.tab; setTimeout(() => $("#btnPlay").click(), 300); } }
 })();

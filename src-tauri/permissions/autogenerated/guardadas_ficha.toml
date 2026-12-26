@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-guardadas-ficha"
+description = "Enables the guardadas_ficha command without any pre-configured scope."
+commands.allow = ["guardadas_ficha"]
+
+[[permission]]
+identifier = "deny-guardadas-ficha"
+description = "Denies the guardadas_ficha command without any pre-configured scope."
+commands.deny = ["guardadas_ficha"]

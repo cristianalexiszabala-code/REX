@@ -389,6 +389,15 @@ $("#bibBuscar").oninput = pintarBiblioteca;
 $$("#bibOrden button").forEach(b => b.onclick = () => {
   orden = b.dataset.o; $$("#bibOrden button").forEach(x => x.classList.toggle("activo", x === b)); moverMarca($("#bibOrden")); pintarBiblioteca();
 });
+// Abierto desde el celular o Moonlight: la ventana también tiene que enterarse (modo juego).
+// Si se abrió desde aquí, el id ya está en `jugando` y no hace nada.
+if (TAURI) TAURI.event.listen("juego-abierto", e => {
+  const id = e.payload?.id; if (!id || jugando.has(id)) return;
+  jugando.add(id);
+  pintarBiblioteca();
+  if (abierto === id) { $("#detJugar").disabled = true; $("#detJugar").textContent = "● Jugando…"; }
+  window.REX_EVENTO?.("juego-abierto", { juego: JUEGOS.find(x => x.id === id) || { id, nombre: e.payload.nombre } });
+});
 if (TAURI) TAURI.event.listen("juego-cerrado", e => {
   const { id, minutos, diario } = e.payload; jugando.delete(id);
   const j = JUEGOS.find(x => x.id === id);

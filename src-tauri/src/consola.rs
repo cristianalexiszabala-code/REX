@@ -52,18 +52,26 @@ pub fn consola_bios(app: AppHandle) -> Result<(), String> {
     std::process::Command::new(programa).arg(d).spawn().map(|_| ()).map_err(|e| format!("No pude abrir la carpeta: {e}"))
 }
 
+pub(crate) fn ruta_nucleo(app: &AppHandle, id: &str) -> Result<PathBuf, String> { Ok(carpeta(app, "nucleos")?.join(archivo(id))) }
+
 /// Baja un núcleo de la fuente oficial (unos MB) y lo descomprime con tar (viene en Windows 10/11).
 #[tauri::command]
 pub async fn consola_bajar(app: AppHandle, id: String) -> Result<(), String> {
     if !NUCLEOS.iter().any(|n| n.0 == id) { return Err("Núcleo desconocido".into()); }
-    let dir = carpeta(&app, "nucleos")?;
+    bajar_nucleo(&app, &id).await
+}
+pub(crate) async fn bajar_nucleo(app: &AppHandle, id: &str) -> Result<(), String> {
     let so = if cfg!(windows) { "windows" } else { "linux" };
-    let url = format!("https://buildbot.libretro.com/nightly/{so}/x86_64/latest/{}.zip", archivo(&id));
-    let datos = crate::descargas::a_memoria(&format!("nucleo-{id}"), &format!("núcleo {id}"), &url).await?; // v10 #4: con progreso
+    let url = format!("https://buildbot.libretro.com/nightly/{so}/x86_64/latest/{}.zip", archivo(id));
+    bajar_nucleo_de(app, id, &url).await
+}
+pub(crate) async fn bajar_nucleo_de(app: &AppHandle, id: &str, url: &str) -> Result<(), String> {
+    let dir = carpeta(app, "nucleos")?;
+    let datos = crate::descargas::a_memoria(&format!("nucleo-{id}"), &format!("núcleo {id}"), url).await?; // v10 #4: con progreso
     // buildbot no publica huellas: al menos el zip debe traer solo el núcleo pedido y de un
     // tamaño razonable. Se abre dentro de REX (sin tar), así funciona igual en Windows 10.
-    let dll = nucleo_del_zip(&datos, &archivo(&id))?;
-    crate::traduccion::escribir_seguro(&dir.join(archivo(&id)), dll).map_err(|e| format!("No pude guardar el núcleo: {e}"))
+    let dll = nucleo_del_zip(&datos, &archivo(id))?;
+    crate::traduccion::escribir_seguro(&dir.join(archivo(id)), dll).map_err(|e| format!("No pude guardar el núcleo: {e}"))
 }
 
 /// Saca el núcleo del zip de libretro. Rechaza zips con otros archivos o gigantes.
@@ -83,6 +91,13 @@ pub fn nucleo_del_zip(datos: &[u8], esperado: &str) -> Result<Vec<u8>, String> {
     Ok(b)
 }
 
+/// El programa rex-consola, que va junto a REX.
+pub(crate) fn programa(app: &AppHandle) -> Result<PathBuf, String> {
+    let nombre = if cfg!(windows) { "rex-consola.exe" } else { "rex-consola" };
+    [std::env::current_exe().ok().map(|e| e.with_file_name(nombre)), app.path().resource_dir().ok().map(|d| d.join(nombre))]
+        .into_iter().flatten().find(|p| p.exists()).ok_or_else(|| "Falta rex-consola junto a REX".into())
+}
+
 /// Abre la ROM del usuario. Si no se dice el núcleo, se elige por la extensión.
 #[tauri::command]
 pub async fn consola_jugar(app: AppHandle, rom: String, nucleo: Option<String>) -> Result<(), String> {
@@ -96,11 +111,7 @@ pub async fn consola_jugar(app: AppHandle, rom: String, nucleo: Option<String>) 
     };
     let dll = carpeta(&app, "nucleos")?.join(archivo(&id));
     if !dll.exists() { return Err(format!("Falta el núcleo «{id}»: bájalo primero")); }
-    let nombre = if cfg!(windows) { "rex-consola.exe" } else { "rex-consola" };
-    let exe = [std::env::current_exe().ok().map(|e| e.with_file_name(nombre)),
-               app.path().resource_dir().ok().map(|d| d.join(nombre))]
-        .into_iter().flatten().find(|p| p.exists())
-        .ok_or("Falta rex-consola junto a REX")?;
+    let exe = programa(&app)?;
     let guardados = carpeta(&app, "guardados")?;
     let error = guardados.join("rex-consola-error.txt");
     let _ = std::fs::remove_file(&error);

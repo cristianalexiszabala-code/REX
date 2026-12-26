@@ -10,6 +10,13 @@ fn t<'a>(v: &'a Value, k: &str) -> Result<&'a str, String> { v[k].as_str().ok_or
 
 /// Las carpetas «PSP» que puede usar PPSSPP en este PC, de la más probable a la menos.
 fn sitios(app: &AppHandle) -> Vec<PathBuf> {
+    // Lo que se juega dentro de REX, primero.
+    let mut r: Vec<_> = app.path().app_data_dir().map(|d| d.join("consolas/psp/nucleo/PSP")).into_iter().filter(|d| d.join("SAVEDATA").is_dir()).collect();
+    r.extend(aparte(app));
+    r
+}
+/// Las de PPSSPP, el programa aparte.
+pub(crate) fn aparte(app: &AppHandle) -> Vec<PathBuf> {
     let mut r = Vec::new();
     // El que baja REX es portátil: guarda en «memstick» junto al programa.
     if let Some(d) = crate::emuladores::carpeta_programa(app, "ppsspp").filter(|d| !d.join("installed.txt").is_file()) {
@@ -39,6 +46,7 @@ fn elegir(sitios: &[PathBuf], serie: &str) -> Option<PathBuf> {
 }
 
 fn abierto() -> bool {
+    if crate::emu_juego::jugando("psp") { return true }
     let Ok(mut s) = sysinfo::System::new() else { return false };
     s.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
     s.processes().values().any(|p| p.name().to_string_lossy().to_ascii_lowercase().starts_with("ppsspp"))
@@ -78,7 +86,7 @@ pub fn poner(app: &AppHandle, v: &Value) -> Result<Value, String> {
     let mut paquete = Vec::new();
     std::io::Read::read_to_end(&mut std::io::Read::take(tmp, psp::TOPE + (1 << 20)), &mut paquete).map_err(|e| e.to_string())?;
     let a = psp::desempacar(&paquete)?;
-    if abierto() { return Err("PPSSPP está abierto en el PC. Ciérralo y vuelve a pasar la partida.".into()) }
+    if abierto() { return Err("El juego o PPSSPP está abierto en el PC. Ciérralo y vuelve a pasar la partida.".into()) }
     // La temporal y las copias van fuera de SAVEDATA: PPSSPP no las confunde con partidas.
     psp::reemplazar(&d.join("SAVEDATA").join(&c), &d.join("rex.nueva"), &d.join("rex_copias").join(&c), &a)?;
     Ok(json!(psp::huella(&a)))

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-emu-buscar"
+description = "Enables the emu_buscar command without any pre-configured scope."
+commands.allow = ["emu_buscar"]
+
+[[permission]]
+identifier = "deny-emu-buscar"
+description = "Denies the emu_buscar command without any pre-configured scope."
+commands.deny = ["emu_buscar"]

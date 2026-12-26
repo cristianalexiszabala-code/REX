@@ -175,7 +175,14 @@ unsafe extern "C" fn video(d: *const c_void, w: c_uint, h: c_uint, salto: usize)
     let (ancho, alto) = (w as usize, h as usize);
     let largo = salto * (alto - 1) + ancho * if formato == 1 { 4 } else { 2 };
     let datos = unsafe { std::slice::from_raw_parts(d as *const u8, largo) };
-    if let Some(p) = PINTOR.lock().unwrap_or_else(|e| e.into_inner()).as_mut() { p(Cuadro { datos, ancho, alto, salto, formato }) }
+    // En el PC también esto lo muestra la gráfica: escala bien, y con nitidez e imágenes intermedias.
+    let c = Cuadro { datos, ancho, alto, salto, formato };
+    if let Some(r) = con_grafica(|g| g.subir(&c).and_then(|_| g.mostrar(w, h))) {
+        if let Err(m) = r { apuntar(&format!("no pude mostrar: {m}")) }
+        con(|e| (e.pintado.0, e.pintado.1) = (w, h));
+        return;
+    }
+    if let Some(p) = PINTOR.lock().unwrap_or_else(|e| e.into_inner()).as_mut() { p(c) }
 }
 unsafe extern "C" fn sonido_uno(l: i16, r: i16) { con(|e| e.sonido.extend_from_slice(&[l, r])); }
 pub(crate) unsafe extern "C" fn sonido_lote(d: *const i16, n: usize) -> usize {
@@ -210,6 +217,7 @@ pub fn preparar_psp(so: &mut [u8]) -> bool {
 fn ajustes_psp(datos: &Path) {
     let f = datos.join("ppsspp.ini");
     if std::fs::write(&f, "[SystemParam]\nEncryptSave = False\n").is_err() { return }
+    #[cfg(unix)]
     if let Ok(f) = File::open(&f) {
         use std::os::fd::AsRawFd;
         unsafe { if libc::fcntl(999, libc::F_GETFD) < 0 { libc::dup2(f.as_raw_fd(), 999); } }
@@ -218,7 +226,8 @@ fn ajustes_psp(datos: &Path) {
 
 /// Lo que REX le hace a la imagen ya dibujada; el núcleo no se entera.
 fn repaso(c: Consola, ops: &HashMap<String, String>) {
-    let pre = match c { Consola::Psp => "ppsspp", Consola::Ps2 => "play", _ => return };
+    // En el PC, PS1 también pasa por la gráfica.
+    let pre = match c { Consola::Psp => "ppsspp", Consola::Ps2 => "play", _ => "pcsx_rearmed" };
     let x = |k: &str| ops.get(&format!("{pre}_rex_{k}")).map_or("", |x| x.as_str());
     grafica::poner_repaso(x("nitidez").parse().unwrap_or(0), x("vivos") == "enabled");
     grafica::poner_medias(x("medias") == "enabled");
@@ -243,6 +252,9 @@ pub struct Pedido {
     pub consola: String,
     /// Nombre del archivo que se abre (.cue, .chd, .pbp, .m3u…).
     pub principal: String,
+    /// En el PC no hay descriptores: el núcleo abre el juego por su ruta de siempre.
+    #[serde(default)]
+    pub ruta: Option<PathBuf>,
     /// Cómo se llama el juego para la gente.
     #[serde(default)]
     pub titulo: String,
@@ -294,9 +306,7 @@ pub fn sin_hora() -> bool { hora() == 0 }
 pub fn esperar_hora() {
     let h = HORA.swap(0, std::sync::atomic::Ordering::Relaxed);
     if h == 0 { return }
-    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut t); }
-    let falta = h - (t.tv_sec as i64 * 1_000_000_000 + t.tv_nsec as i64);
+    let falta = h - ns();
     if falta > 0 {
         let falta = falta.min(100_000_000);
         std::thread::sleep(std::time::Duration::from_nanos(falta as u64));
@@ -312,7 +322,7 @@ static DENTRO: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(
 pub static FORZADOS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static VIGILA: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 use std::sync::atomic::Ordering::Relaxed;
-fn ns() -> i64 { let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 }; unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut t); } t.tv_sec as i64 * 1_000_000_000 + t.tv_nsec as i64 }
+use crate::sistema::ns;
 /// Mientras un juego de PS2 carga no toca la imagen, y Play! no vuelve hasta que la toca: REX quedaba sin sonido,
 /// sin menú y sin botones. Tras 40 ms se le pide que muestre otra vez la última.
 fn vigilar_ps2(lib: &Library) {
@@ -363,7 +373,7 @@ impl Partida {
             opciones: ops.iter().filter_map(|(k, v)| Some((k.clone(), CString::new(v.as_str()).ok()?))).collect(),
             ..Default::default()
         });
-        let ruta = CString::new(format!("{}{}", archivos::RAIZ, p.principal)).map_err(|e| e.to_string())?;
+        let ruta = CString::new(p.ruta.as_ref().map_or_else(|| format!("{}{}", archivos::RAIZ, p.principal), |r| r.to_string_lossy().into_owned())).map_err(|e| e.to_string())?;
         let lib = unsafe { Library::new(&p.nucleo) }.map_err(|e| format!("No pude abrir el emulador: {e}"))?;
         if consola == Consola::Ps2 {
             // Play! guarda su tarjeta de memoria en esta carpeta y abre el juego por su ruta.
@@ -458,6 +468,15 @@ impl Partida {
     pub fn foto_del_medio(&self) -> Option<Vec<u8>> { con_grafica(|g| g.foto_del_medio())?.ok() }
     /// ¿De verdad se dibuja con Vulkan? Si el celular no puede, se eligió OpenGL solo.
     pub fn con_vulkan(&self) -> bool { con_grafica(|g| matches!(g, grafica::Motor::Vk(_))).unwrap_or(false) }
+    /// PC: que la gráfica muestre también lo que el núcleo dibuja en la memoria. Si falla, lo pinta `poner_pintor`.
+    pub fn con_grafica_propia(&self) -> Result<(), String> {
+        let mut g = GRAFICA.lock().unwrap_or_else(|e| e.into_inner());
+        if g.is_some() { return Ok(()) }
+        let a = con(|e| e.av).flatten().unwrap_or_default().geo;
+        let q = grafica::Pedido { tipo: 3, listo: None, fbo: None, funcion: None, profundidad: false, plantilla: false, desde_abajo: true, mayor: 3, menor: 3, conservar: false, adios: None, revisar: false };
+        *g = Some(grafica::Motor::nuevo(&q, a.ancho_max.max(a.ancho), a.alto_max.max(a.alto))?);
+        Ok(())
+    }
     pub fn pintados(&self) -> u64 { con(|e| e.pintado.2).unwrap_or(0) }
     /// El emulador se cerró solo: juego dañado o que no puede abrir.
     /// El juego ya está andando: PPSSPP lo abre poco a poco, y hasta entonces no hay sonido.
@@ -606,7 +625,7 @@ impl Partida {
         let (r, b) = (self.ruta_rapida(n), self.momento()?);
         self.escribe.set(Some(std::thread::spawn(move || {
             // Hereda la prioridad del juego y le quitaría procesador.
-            unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 10); }
+            crate::sistema::sin_prisa();
             partidas::escribir_con_copia(&r, &partidas::apretar(&b))
         })));
         antes

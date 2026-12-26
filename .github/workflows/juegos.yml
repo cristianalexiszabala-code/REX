@@ -12,7 +12,9 @@ on:
   push:
     branches: [main, "claude/**"]
     paths: ["package.json", "pruebas/juegos/**", "src-tauri/src/pantalla.rs", "pruebas/pantalla/**", ".github/workflows/juegos.yml"]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      solo: { description: "Solo estos juegos (mv mz ace vx xp renpy unity); vacío = todos", required: false, default: "" }
 
 concurrency:
   group: juegos-${{ github.ref }}
@@ -69,7 +71,10 @@ jobs:
         run: Add-WindowsCapability -Online -Name 'Language.OCR~~~en-US~0.0.1.0'
       - name: Probar REX con los juegos
         timeout-minutes: 30
-        run: node pruebas/juegos/probar.js src-tauri/target/release/rex.exe "$env:RUNNER_TEMP/muestras" "$env:RUNNER_TEMP/salida"
+        env: { SOLO: "${{ inputs.solo }}" }
+        run: |
+          $solo = @("$env:SOLO" -split ' ' | Where-Object { $_ })
+          node pruebas/juegos/probar.js src-tauri/target/release/rex.exe "$env:RUNNER_TEMP/muestras" "$env:RUNNER_TEMP/salida" @solo
       - uses: actions/upload-artifact@v4
         if: always()
         with:

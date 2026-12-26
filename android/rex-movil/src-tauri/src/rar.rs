@@ -7,7 +7,7 @@ type R<T> = Result<T, String>;
 /// Así pide la página la clave; `CLAVE_MALA` = la que escribió no abre.
 pub const PIDE_CLAVE: &str = "clave:pide";
 pub const CLAVE_MALA: &str = "clave:mala";
-pub const FALTAN: &str = "Faltan partes de este .rar. Ponlas todas en tu carpeta de juegos, toca «Buscar juegos» y ábrelo desde ahí.";
+pub const FALTAN: &str = if cfg!(target_os = "android") { "Faltan partes de este .rar. Ponlas todas en tu carpeta de juegos, toca «Buscar juegos» y ábrelo desde ahí." } else { "Faltan partes de este .rar. Ponlas todas en la misma carpeta y prueba otra vez." };
 
 pub trait Fuente: Read + Seek {}
 impl<T: Read + Seek> Fuente for T {}
@@ -37,14 +37,14 @@ pub fn sin_parte(nombre: &str) -> String {
 }
 
 pub fn mal(e: Error) -> String {
-    const APARTE: &str = "Descomprímelo con la app ZArchiver (gratis) y abre el juego aquí.";
+    const APARTE: &str = if cfg!(target_os = "android") { "Descomprímelo con la app ZArchiver (gratis) y abre el juego aquí." } else { "Descomprímelo con 7-Zip (gratis) y abre el juego aquí." };
     match e {
-        Error::Io(e) | Error::Output(e) => crate::play_abrir::mal(e),
+        Error::Io(e) | Error::Output(e) => crate::play_comprimido::mal(e),
         Error::Unsupported(Unsupported::EncryptedData | Unsupported::EncryptedHeaders) => PIDE_CLAVE.into(),
         Error::WrongPassword => CLAVE_MALA.into(),
         Error::MissingVolume(_) | Error::NotFirstVolume | Error::WrongVolume { .. } => FALTAN.into(),
         Error::Corrupt(_) | Error::Truncated | Error::ChecksumMismatch | Error::NotRar => "El .rar está dañado o incompleto. Bájalo otra vez.".into(),
-        Error::Limit(LimitKind::Memory) => format!("Este .rar pide más memoria de la que tiene libre tu celular. {APARTE}"),
+        Error::Limit(LimitKind::Memory) => format!("Este .rar pide más memoria de la que tienes libre. {APARTE}"),
         _ => format!("Este .rar está hecho de una forma que REX todavía no abre. {APARTE}"),
     }
 }
@@ -75,10 +75,10 @@ impl Rar<'_> {
                 a.flush()
             });
             let mut w = Canal { tx, junto: Vec::with_capacity(BLOQUE), seguir };
-            let r = self.0.extract(i, &mut w).map_err(mal).and_then(|_| w.flush().map_err(crate::play_abrir::mal));
+            let r = self.0.extract(i, &mut w).map_err(mal).and_then(|_| w.flush().map_err(crate::play_comprimido::mal));
             drop(w);
             // Si falló la escritura (sin espacio), ese es el error que vale.
-            escritor.join().unwrap_or_else(|_| Err(std::io::Error::other("fallo al escribir"))).map_err(crate::play_abrir::mal).and(r)
+            escritor.join().unwrap_or_else(|_| Err(std::io::Error::other("fallo al escribir"))).map_err(crate::play_comprimido::mal).and(r)
         })
     }
 }
@@ -102,9 +102,14 @@ impl Write for Canal<'_> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    /// Este archivo también lo prueba el PC: las muestras están en la app del celular.
+    fn muestras() -> std::path::PathBuf {
+        let d = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        [d.join("pruebas/rar"), d.join("../android/rex-movil/src-tauri/pruebas/rar")].into_iter().find(|p| p.is_dir()).unwrap()
+    }
 
     fn muestra(n: &str) -> std::fs::File {
-        std::fs::File::open(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("pruebas/rar/test_{n}.rar"))).unwrap()
+        std::fs::File::open(muestras().join(format!("test_{n}.rar"))).unwrap()
     }
     fn todo(n: &str, partes: &[&str]) -> R<Vec<u64>> {
         let mut a = abrir(Box::new(muestra(n)), partes.iter().map(|p| muestra(p)).collect(), 0, None)?;
@@ -130,7 +135,7 @@ mod pruebas {
     /// Hechos con RAR 6.23 (`-ma4`/`-ma5`). «partidos» también esconden los nombres.
     #[test]
     fn con_clave() {
-        let d = std::path::PathBuf::from(std::env::var("REX_RAR").unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/pruebas/rar/clave").into()));
+        let d = std::env::var("REX_RAR").map_or_else(|_| muestras().join("clave"), Into::into);
         let probar = |n: &str, clave: Option<&str>| -> R<usize> {
             let mut l: Vec<_> = std::fs::read_dir(&d).unwrap().flatten().map(|e| e.path()).filter(|p| { let x = p.file_name().unwrap().to_str().unwrap(); x == format!("{n}.rar") || x.starts_with(&format!("{n}.part")) }).collect();
             l.sort();

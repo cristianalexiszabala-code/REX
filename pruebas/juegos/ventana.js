@@ -18,11 +18,20 @@ async function abrirWindows(exe, registro) {
     try { console.log(execFileSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' OR Name='rex.exe'" | ForEach-Object { $_.CommandLine.Substring(0, [Math]::Min(700, $_.CommandLine.Length)) }; Get-Content "$env:LOCALAPPDATA\\com.*rex*\\logs\\rex.log" -Tail 20`], { encoding: 'utf8' })); } catch { /* sin pistas */ }
     throw Error('La ventana de REX no abrió en 60 segundos (' + vio + ')');
   }
-  const ws = new WebSocket(url), espera = new Map(); let n = 0;
-  await new Promise((ok, mal) => { ws.onopen = ok; ws.onerror = () => mal(Error('no pude hablar con la ventana de REX')); });
-  ws.onmessage = m => { const d = JSON.parse(m.data); const e = espera.get(d.id); if (e) { espera.delete(d.id); d.error ? e[1](Error(d.error.message)) : e[0](d.result); } };
-  ws.onclose = () => { for (const e of espera.values()) e[1](Error('la ventana de REX se cerró')); espera.clear(); };
-  const cdp = (method, params = {}) => new Promise((ok, mal) => { if (ws.readyState !== 1) return mal(Error('la ventana de REX se cerró')); espera.set(++n, [ok, mal]); ws.send(JSON.stringify({ id: n, method, params })); });
+  // Con la página suspendida, WebView2 corta a ratos esta conexión, aunque la página sigue ahí: se conecta otra vez a la misma.
+  let ws, n = 0, conectando = null; const espera = new Map();
+  const conectar = () => conectando ??= new Promise((ok, mal) => {
+    const w = new WebSocket(url);
+    w.onopen = () => { ws = w; ok(); };
+    w.onerror = () => mal(Error('no pude hablar con la ventana de REX'));
+    w.onmessage = m => { const d = JSON.parse(m.data); const e = espera.get(d.id); if (e) { espera.delete(d.id); d.error ? e[1](Error(d.error.message)) : e[0](d.result); } };
+    w.onclose = () => { if (ws === w) ws = null; for (const e of espera.values()) e[1](Error('se cortó la conexión con la ventana de REX')); espera.clear(); };
+  }).finally(() => { conectando = null; });
+  await conectar();
+  const cdp = async (method, params = {}) => {
+    if (!ws) { await conectar(); console.log('  (conectado otra vez a la misma ventana)'); }
+    return new Promise((ok, mal) => { espera.set(++n, [ok, mal]); ws.send(JSON.stringify({ id: n, method, params })); });
+  };
   return {
     async correr(codigo, args) {
       const r = await cdp('Runtime.evaluate', { expression: `(async a=>{${codigo}})(${JSON.stringify(args)}).then(v=>({v}),e=>({e:String(e&&e.message||e)}))`, awaitPromise: true, returnByValue: true });
