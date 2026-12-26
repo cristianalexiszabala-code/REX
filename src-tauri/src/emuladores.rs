@@ -130,7 +130,7 @@ fn carpeta(b: &Path, e: &Externo) -> PathBuf {
 }
 
 /// Busca el programa del emulador dentro de su carpeta (hasta 3 niveles).
-fn programa(dir: &Path, e: &Externo) -> Option<PathBuf> {
+pub(crate) fn programa(dir: &Path, e: &Externo) -> Option<PathBuf> {
     let mut pila = vec![(dir.to_path_buf(), 0)];
     while let Some((d, n)) = pila.pop() {
         // Una carpeta que no se puede leer no impide mirar las demás.
@@ -146,6 +146,12 @@ fn programa(dir: &Path, e: &Externo) -> Option<PathBuf> {
         }
     }
     None
+}
+
+/// Dónde está el programa de un emulador ya instalado (o ubicado por la persona).
+pub(crate) fn carpeta_programa(app: &AppHandle, id: &str) -> Option<PathBuf> {
+    let e = EXTERNOS.iter().find(|e| e.id == id)?;
+    programa(&carpeta(&base(app).ok()?, e), e)?.parent().map(Path::to_path_buf)
 }
 
 /// Elige el archivo de la versión: tiene todas las palabras pedidas, termina en la extensión
@@ -302,17 +308,17 @@ pub fn emulador_ubicar(app: AppHandle, id: String, carpeta_usuario: String) -> R
 
 /// Abre el emulador; con `juego` lo arranca directamente.
 #[tauri::command]
-pub fn emulador_jugar(app: AppHandle, id: String, juego: Option<String>) -> Result<(), String> {
+pub fn emulador_jugar(app: AppHandle, id: String, juego: Option<String>) -> Result<(), String> { abrir(&app, &id, juego).map(|_| ()) }
+pub(crate) fn abrir(app: &AppHandle, id: &str, juego: Option<String>) -> Result<std::process::Child, String> {
     let e = EXTERNOS.iter().find(|x| x.id == id).ok_or("Emulador desconocido")?;
-    let exe = programa(&carpeta(&base(&app)?, e), e).ok_or("Primero instala el emulador")?;
+    let exe = programa(&carpeta(&base(app)?, e), e).ok_or("Primero instala el emulador")?;
     let mut c = std::process::Command::new(&exe);
     if let Some(dir) = exe.parent() { c.current_dir(dir); }
     if let Some(j) = juego.filter(|j| !j.is_empty()) {
         // v10 #8: un .pkg de PS3 no se arranca, se instala (luego el juego sale en la lista de RPCS3).
         if e.id == "rpcs3" && j.to_lowercase().ends_with(".pkg") { c.arg("--installpkg").arg(j); } else { c.args(e.args).arg(j); }
     }
-    c.spawn().map_err(|e| format!("No pude abrir el emulador: {e}"))?;
-    Ok(())
+    c.spawn().map_err(|e| format!("No pude abrir el emulador: {e}"))
 }
 
 #[cfg(test)]

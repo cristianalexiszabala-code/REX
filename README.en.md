@@ -37,7 +37,19 @@
 | 🎨 **Your style** | Animated backgrounds, three styles (Neon, Pop, Soft), pixel mascots and 140+ settings. |
 | 👥 **A profile per person** | Name, background, welcome voice, stats and achievements for each player. |
 
-## 🆕 What's new in v0.45
+## 🆕 What's new in v0.46
+
+- **Emulators on PC, just like on your phone:** the Emulators section shows your games by console, with cover, page and synopsis, and gathers the games and emulators you already have. PS1 and PSP run inside REX; PS2, PS3, PS4 and PS5 open with their emulator (PCSX2, RPCS3, shadPS4 and Kyty). You provide the games.
+- **In-game panel on PC:** live cheats, saved moments and settings on PS1, PSP, PS2 and PS3. You can also edit saved games and open games in .zip, .7z and .rar, with or without a password.
+- **PSREX, REX's own PSP on your phone:** another engine for your PSP games, based on PPSSPP, with Vulkan or OpenGL. Pick it below the console bar; PPSSPP is still there, and PSREX also works on PC. On your phone it finds the best settings for each game and has a cool mode, rewind and widescreen.
+- **PSP with friends and your PC:** play over Wi-Fi with another phone that has PSREX, and move your saves from phone to PC and back.
+- **Heavy games on PC:** with integrated graphics, REX tests how to split power between processor and graphics, and keeps only what gives more FPS in that game. With a dedicated card, it warns you if the game uses the wrong one or fills its memory. When you close the game, it tells you what held it back.
+- **REX uses almost no RAM while you play:** when a game covers the screen, REX's own memory went from 260 to 25 MB in our test.
+- **More memory for the game on your phone:** if your phone is short on memory, “Modo liviano” closes the rest of REX while you play and brings it back when you leave. If a console game runs slowly, REX tries the processor's fast cores.
+- **Big, sharp banner on the phone's game page:** tap it to see the whole picture. Settings lets you blur the background.
+- **Synopsis in your language:** if it only exists in another one, REX translates it through the connected PC or with your translator, and says so.
+
+## What's new in v0.45
 
 - **PlayStation on your phone:** PS1, PSP and PS2 run inside REX, no BIOS needed. PS3 opens with ARMSX3, a free app you install separately that needs a powerful phone. The PS2 engine is new: if a game runs badly, you can open it with ARMSX2. You provide the games.
 - **REX tunes itself to your phone** and you pick up where you left off when you return to a game. You can also choose the quality by hand.

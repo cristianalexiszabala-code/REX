@@ -54,6 +54,8 @@ pub const OPCIONES: &[Opcion] = &[
 const NO_SI: &[Valor] = &[v("disabled", "No"), v("enabled", "Sí")];
 /// PSP: las claves y valores de PPSSPP (libretro/libretro_core_options.h).
 pub const PSP: &[Opcion] = &[
+    Opcion { id: "rex_grafica", nombre: "Cómo hablarle a la gráfica", explica: "Vulkan suele dar más velocidad en celulares nuevos; OpenGL es el más probado. Si uno se ve mal o va lento, prueba el otro. Se nota al abrir el juego otra vez.", ayuda: "mucho",
+        valores: &[v("opengl", "OpenGL"), v("vulkan", "Vulkan")], ahorro: "opengl", equilibrado: "opengl", bonito: "opengl" },
     Opcion { id: "internal_resolution", nombre: "Resolución", explica: "Con cuánto detalle se dibuja el juego. Menos detalle = va más rápido.", ayuda: "mucho",
         valores: &[v("480x272", "Original"), v("960x544", "Doble"), v("1440x816", "Triple"), v("1920x1088", "×4")], ahorro: "480x272", equilibrado: "960x544", bonito: "1440x816" },
     Opcion { id: "rex_nitidez", nombre: "Nitidez", explica: "Marca los bordes de jugadores, letras y césped para que la imagen no se vea borrosa. Casi no gasta.", ayuda: "poco",
@@ -130,7 +132,21 @@ pub fn para_nucleo(c: Consola, calidad: &str, ajustes: &HashMap<String, String>)
         let base = match calidad { "ahorro" => o.ahorro, "bonito" => o.bonito, _ => o.equilibrado };
         let valor = ajustes.get(o.id).and_then(|x| o.valores.iter().find(|y| y.v == x)).map_or(base, |y| y.v);
         (format!("{pre}_{}", o.id), valor.to_string())
-    }).chain(FIJAS.iter().filter(|_| c == Consola::Psp).map(|(k, v)| (k.to_string(), v.to_string()))).collect()
+    }).chain(FIJAS.iter().filter(|_| c == Consola::Psp).map(|(k, v)| (k.to_string(), v.to_string()))).chain(amigos(c, ajustes)).collect()
+}
+/// Jugar con amigos por el mismo wifi (ad hoc de la PSP). `rex_amigos` = «anfitrion:IP» en el que invita (su propia IP
+/// del wifi) o «IP» del anfitrión en los demás; `rex_mac` = la tarjeta de red de la PSP, distinta en cada celular.
+/// El anfitrión no puede decir «localhost»: PPSSPP dejaría de escuchar a los de afuera.
+fn amigos(c: Consola, ajustes: &HashMap<String, String>) -> Vec<(String, String)> {
+    let Some((invita, ip)) = ajustes.get("rex_amigos").filter(|_| c == Consola::Psp).map(|x| x.strip_prefix("anfitrion:").map_or((false, x.as_str()), |y| (true, y))) else { return vec![] };
+    let Ok(ip) = ip.parse::<std::net::Ipv4Addr>() else { return vec![] };
+    if !crate::amigos::de_casa(ip) { return vec![] }
+    let mac: Vec<char> = ajustes.get("rex_mac").map(|m| m.chars().filter(char::is_ascii_hexdigit).collect()).unwrap_or_default();
+    let mut o: Vec<(String, String)> = [("enable_wlan", "enabled"), ("enable_builtin_pro_ad_hoc_server", if invita { "enabled" } else { "disabled" }), ("wlan_channel", "0"),
+        ("enable_upnp", "disabled"), ("port_offset", "10000")].iter().map(|(k, v)| (format!("ppsspp_{k}"), v.to_string())).collect();
+    o.push(("ppsspp_change_pro_ad_hoc_server_address".into(), ip.to_string()));
+    if mac.len() == 12 { for (i, d) in mac.iter().enumerate() { o.push((format!("ppsspp_change_mac_address{:02}", i + 1), d.to_ascii_lowercase().to_string())) } }
+    o
 }
 /// PPSSPP decide si va tarde con su propio reloj. REX lleva otro (el del sonido), y por esa diferencia mínima se
 /// creía atrasado siempre: saltaba cuadros con el juego al 100 % y dejaba 12 FPS donde había 20. Solo se le deja
@@ -152,6 +168,14 @@ mod pruebas {
         assert_eq!((o["play_rex_medias"].as_str(), o["play_rex_nitidez"].as_str(), o["play_language"].as_str()), ("disabled", "0", "1"));
         assert_eq!(para_nucleo(Consola::Psp, "bonito", &m(&[("rex_seguro", "1")]))["ppsspp_cpu_core"], "IR JIT");
         assert_eq!(para_nucleo(Consola::Psp, "bonito", &m(&[]))["ppsspp_cpu_core"], "JIT");
+    }
+    #[test]
+    fn amigos_solo_por_la_red_de_casa() {
+        let a = |v: &str| para_nucleo(Consola::Psp, "", &HashMap::from([("rex_amigos".to_string(), v.to_string()), ("rex_mac".into(), "02:AB:cd:00:11:22".into())]));
+        let (yo, otro) = (a("anfitrion:192.168.1.5"), a("192.168.1.5"));
+        assert_eq!((yo["ppsspp_enable_builtin_pro_ad_hoc_server"].as_str(), otro["ppsspp_enable_builtin_pro_ad_hoc_server"].as_str()), ("enabled", "disabled"));
+        assert_eq!((otro["ppsspp_change_pro_ad_hoc_server_address"].as_str(), otro["ppsspp_change_mac_address04"].as_str()), ("192.168.1.5", "b"));
+        for x in ["8.8.8.8", "socom.cc", "127.0.0.1", ""] { assert!(!a(x).contains_key("ppsspp_enable_wlan"), "{x}") }
     }
     #[test]
     fn tabla_coherente_y_el_jugador_manda() {

@@ -201,7 +201,7 @@
     juegoD("portada", "Cambiar la portada", [B], j => aFicha(j, ["#ptCambiar", "#detPortada"])),
     dest("celular", "Conectar el celular", ["Celular"], aPagina("celular", "#celPanel")),
     juegoD("enviar-cel", "Pasar un juego al celular", [B], j => { abrirDetalle(j.id); ir("juego"); alLlegar("juego", () => { q1("#detMas").open = true; destacar("#detCelular"); }); }),
-    dest("consolas", "Juegos de consola (emuladores)", ["Consolas"], aPagina("emuladores", ["#pag-emuladores > *", "#pag-emuladores"])),
+    dest("consolas", "Juegos de consola (emuladores)", ["Emuladores"], aPagina("emuladores", ["#pag-emuladores > *", "#pag-emuladores"])),
     juegoD("quitar-juego", "Quitar un juego de la lista", [B], j => { abrirDetalle(j.id); ir("juego"); alLlegar("juego", () => { q1("#detMas").open = true; destacar("#detQuitar"); }); }),
     juegoD("mis-partidas", "Ver mis partidas guardadas", [G], j => aPestana(j, "guardados", "#chPartidas")),
     juegoD("clave-ia", "Poner la clave de una IA", ["Traducir"], j => aTraducir(j, ["#campoClave", "#trModos"])),

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-guardadas-volver"
+description = "Enables the guardadas_volver command without any pre-configured scope."
+commands.allow = ["guardadas_volver"]
+
+[[permission]]
+identifier = "deny-guardadas-volver"
+description = "Denies the guardadas_volver command without any pre-configured scope."
+commands.deny = ["guardadas_volver"]

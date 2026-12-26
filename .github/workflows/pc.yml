@@ -15,9 +15,9 @@ on:
   push:
     branches: [main, "claude/**"]
     tags: ["v*.*.*"]
-    paths-ignore: ["docs/**", "*.md", "android/**"]
+    paths-ignore: ["docs/**", "*.md", "android/movil/**", "android/rex-movil/kotlin/**"] # lo demás de android/ también es del PC
   pull_request:
-    paths-ignore: ["docs/**", "*.md", "android/**"]
+    paths-ignore: ["docs/**", "*.md", "android/movil/**", "android/rex-movil/kotlin/**"] # lo demás de android/ también es del PC
   workflow_dispatch: {}
 
 concurrency:
@@ -64,6 +64,8 @@ jobs:
         run: |
           cargo test --manifest-path rex-parche/nucleo/Cargo.toml
           if ($LASTEXITCODE) { exit 1 }
+          cargo test --manifest-path rex-monitor/Cargo.toml reparto -- --nocapture
+          if ($LASTEXITCODE) { exit 1 }
           cargo build --release --manifest-path rex-parche/Cargo.toml
           if ($LASTEXITCODE) { exit 1 }
           ./pruebas/parche/probar.ps1
@@ -81,6 +83,24 @@ jobs:
         with:
           msystem: MINGW64
           install: mingw-w64-x86_64-mesa
+      - name: Jugar PS1 y PSP de verdad con REX Consola
+        shell: pwsh
+        timeout-minutes: 8
+        env:
+          GALLIUM_DRIVER: llvmpipe
+        run: |
+          New-Item -ItemType Directory -Force jugar | Out-Null
+          Copy-Item rex-consola/target/release/rex-consola.exe jugar
+          Copy-Item "${{ steps.msys.outputs.msys2-location }}\mingw64\bin\*.dll" jugar
+          python -X utf8 pruebas/emuladores/jugar.py jugar/rex-consola.exe jugar
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: jugar-consolas
+          path: |
+            jugar/**/*.bmp
+            jugar/**/ultimo.txt
       - name: Traducir dos juegos de Godot de verdad
         shell: pwsh
         timeout-minutes: 12
@@ -117,6 +137,10 @@ jobs:
           name: REX-windows
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
+      - name: RAM de REX antes y durante un juego a pantalla completa
+        continue-on-error: true
+        timeout-minutes: 5
+        run: node pruebas/ram/medir.js src-tauri/target/release/rex.exe
       - name: Instalar y desinstalar de verdad
         shell: pwsh
         run: ./pruebas/instalador/de_verdad.ps1 src-tauri/target/release/bundle/nsis

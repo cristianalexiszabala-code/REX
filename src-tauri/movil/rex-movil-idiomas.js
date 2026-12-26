@@ -325,6 +325,9 @@ Escrita por ti|Written by you|Escrita por você|Écrit par vous|Von dir geschrie
 De Wikipedia|From Wikipedia|Da Wikipédia|De Wikipédia|Aus Wikipedia|Da Wikipedia|Wikipedia より|위키백과 출처|来自维基百科
 De Steam|From Steam|Da Steam|De Steam|Aus Steam|Da Steam|Steam より|Steam 출처|来自 Steam
 De VNDB|From VNDB|Do VNDB|De VNDB|Aus VNDB|Da VNDB|VNDB より|VNDB 출처|来自 VNDB
+Traducida|Translated|Traduzida|Traduite|Übersetzt|Tradotta|翻訳済み|번역됨|已翻译
+Traduciendo…|Translating…|Traduzindo…|Traduction…|Wird übersetzt…|Traduzione…|翻訳中…|번역 중…|正在翻译…
+Para traducirla, une REX a tu PC o pega tu clave en 🌐 Traducir de un juego RPG.|To translate it, connect REX to your PC or paste your key in 🌐 Translate on an RPG game.|Para traduzi-la, conecte o REX ao seu PC ou cole sua chave em 🌐 Traduzir de um jogo RPG.|Pour la traduire, connectez REX à votre PC ou collez votre clé dans 🌐 Traduire d'un jeu RPG.|Zum Übersetzen verbinde REX mit deinem PC oder füge deinen Schlüssel unter 🌐 Übersetzen bei einem RPG ein.|Per tradurla, collega REX al PC o incolla la tua chiave in 🌐 Traduci di un gioco RPG.|翻訳するには REX を PC に接続するか、RPG の「🌐 翻訳」にキーを貼り付けてください。|번역하려면 REX를 PC에 연결하거나 RPG 게임의 🌐 번역에 키를 붙여 넣으세요.|要翻译，请将 REX 连接到电脑，或在 RPG 游戏的 🌐 翻译中粘贴密钥。
 Del propio juego|From the game itself|Do próprio jogo|Du jeu lui-même|Aus dem Spiel|Dal gioco stesso|ゲーム内の説明|게임 자체 설명|来自游戏本身
 🔎 Buscar sinopsis en internet|🔎 Search for a synopsis online|🔎 Buscar sinopse na internet|🔎 Chercher un synopsis en ligne|🔎 Beschreibung online suchen|🔎 Cerca la trama online|🔎 あらすじをネットで検索|🔎 인터넷에서 줄거리 찾기|🔎 联网查找简介
 REX manda solo el nombre del juego a Steam, Wikipedia o VNDB.|REX sends only the game's name to Steam, Wikipedia or VNDB.|O REX envia apenas o nome do jogo ao Steam, Wikipédia ou VNDB.|REX envoie seulement le nom du jeu à Steam, Wikipédia ou VNDB.|REX sendet nur den Spielnamen an Steam, Wikipedia oder VNDB.|REX invia solo il nome del gioco a Steam, Wikipedia o VNDB.|REX が Steam・Wikipedia・VNDB に送るのはゲーム名だけです。|REX는 게임 이름만 Steam, 위키백과, VNDB에 보냅니다.|REX 只把游戏名称发送给 Steam、维基百科或 VNDB。
@@ -333,5 +336,10 @@ No encontré la sinopsis de este juego.|I couldn't find a synopsis for this game
 ✏️ Escribirla|✏️ Write it|✏️ Escrever|✏️ L'écrire|✏️ Selbst schreiben|✏️ Scrivila|✏️ 自分で書く|✏️ 직접 쓰기|✏️ 自己撰写
 Buscar otra vez|Search again|Buscar de novo|Chercher à nouveau|Erneut suchen|Cerca di nuovo|もう一度検索|다시 찾기|重新查找
 No pude buscar. Revisa tu internet.|I couldn't search. Check your internet.|Não consegui buscar. Verifique a internet.|Recherche impossible. Vérifiez votre connexion.|Suche fehlgeschlagen. Prüfe dein Internet.|Ricerca non riuscita. Controlla internet.|検索できませんでした。ネット接続を確認してください。|검색하지 못했습니다. 인터넷을 확인하세요.|无法查找，请检查网络。
-Guardar|Save|Salvar|Enregistrer|Speichern|Salva|保存|저장|保存`.split("\n").forEach(r => { const c = r.split("|"); L.forEach((l, i) => { D[l][c[0].trim()] = c[i + 1]; }); });
+Guardar|Save|Salvar|Enregistrer|Speichern|Salva|保存|저장|保存
+Ver la imagen completa|See the full image|Ver a imagem completa|Voir l'image entière|Ganzes Bild ansehen|Vedi l'immagine intera|画像全体を見る|전체 이미지 보기|查看完整图片
+Ampliar o ajustar|Zoom in or fit|Ampliar ou ajustar|Agrandir ou ajuster|Vergrößern oder anpassen|Ingrandisci o adatta|拡大／全体表示|확대 또는 맞춤|放大或适应屏幕
+Fondo borroso en la ficha|Blurred background on the game page|Fundo desfocado na ficha|Fond flou sur la fiche|Unscharfer Hintergrund auf der Spielseite|Sfondo sfocato nella scheda|ゲーム情報の背景をぼかす|게임 정보 배경 흐리게|游戏详情背景模糊
+Difumina la imagen de arriba al abrir un juego. Apagado se ve nítida.|Blurs the picture at the top when you open a game. When off, it looks sharp.|Desfoca a imagem de cima ao abrir um jogo. Desligado, fica nítida.|Floute l'image du haut quand tu ouvres un jeu. Désactivé, elle reste nette.|Zeichnet das Bild oben beim Öffnen eines Spiels weich. Aus: Es bleibt scharf.|Sfoca l'immagine in alto quando apri un gioco. Se disattivato, resta nitida.|ゲームを開いたとき上の画像をぼかします。オフなら鮮明に表示されます。|게임을 열 때 위쪽 이미지를 흐리게 합니다. 끄면 선명하게 보입니다.|打开游戏时模糊顶部图片。关闭时清晰显示。
+Fondo|Background|Fundo|Fond|Hintergrund|Sfondo|背景|배경|背景`.split("\n").forEach(r => { const c = r.split("|"); L.forEach((l, i) => { D[l][c[0].trim()] = c[i + 1]; }); });
 })();

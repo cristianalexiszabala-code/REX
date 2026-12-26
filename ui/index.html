@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="rediseno.css">
 <link rel="stylesheet" href="casita.css">
 <link rel="stylesheet" href="sala.css">
+<link rel="stylesheet" href="emuladores.css">
 </head>
 <body data-theme="neon">
 
@@ -35,7 +36,7 @@
       <div class="nav-indicador"></div>
       <button class="nav-item activo" data-pag="inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Inicio</button>
       <button class="nav-item" data-pag="biblioteca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Juegos<span class="contador" id="numJuegos" hidden>0</span></button>
-      <button class="nav-item" data-pag="emuladores"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 11v3m-1.5-1.5h3"/><circle cx="16" cy="11.5" r=".8"/><circle cx="18" cy="13.5" r=".8"/></svg>Consolas</button>
+      <button class="nav-item" data-pag="emuladores"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 11v3m-1.5-1.5h3"/><circle cx="16" cy="11.5" r=".8"/><circle cx="18" cy="13.5" r=".8"/></svg>Emuladores</button>
       <button class="nav-item" data-pag="celular"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>Celular</button>
       <button class="nav-item" data-pag="monitor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 4h18v12H3zM8 21h8M12 16v5"/></svg>Mi PC</button>
       <button class="nav-item" data-pag="sala"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01" stroke-width="2.6" stroke-linecap="round"/></svg>Sala</button>
@@ -202,10 +203,10 @@
 
       <!-- EMULADORES (v0.37) -->
       <div class="pagina" id="pag-emuladores">
-        <h1><span>Consolas</span></h1>
-        <p class="sub">Elige la consola. REX no trae juegos, BIOS ni firmware: usas los tuyos.</p>
+        <h1><span>Emuladores</span></h1>
+        <p class="sub">Toca la consola y tu juego. REX no trae juegos, BIOS ni firmware: usas los tuyos.</p>
+        <div id="emuLista"><div class="tarjeta"><p class="ayuda">Cargando…</p></div></div>
         <div id="apkLista"></div>
-        <div class="rejilla r-2" id="emuLista"><div class="tarjeta"><p class="ayuda">Cargando…</p></div></div>
       </div>
 
       <!-- TRADUCIR -->
@@ -372,6 +373,7 @@
           <p id="monConsejo" style="margin-top:8px"></p>
           <p class="ayuda" style="margin-top:10px">Al cerrar un juego abierto desde REX verás su resumen (CPU, GPU, RAM y temperatura máximas) en el diario del juego.</p>
         </div>
+        <div class="tarjeta" style="margin-top:18px" id="equipoEnergia" hidden></div>
         <div class="tarjeta" style="margin-top:18px">
           <h2>⚡ Optimizar para mi PC</h2>
           <p class="ayuda" id="optEquipo">Reviso tu equipo y te digo qué ayuda de verdad. Solo cambio ajustes seguros, y todo se puede deshacer.</p>
@@ -474,7 +476,7 @@
 <script src="modulos/rex-fondos.js"></script>
 <script src="modulos/rex-sonidos.js"></script>
 <script src="modulos/rex-idioma.js"></script>
-<script src="modulos/rex-diferido.js"></script><script src="idiomas/rex-idioma-puente.js"></script><script src="idiomas/comienzo.js"></script><script src="idiomas/buscar.js"></script>
+<script src="modulos/rex-diferido.js"></script><script src="idiomas/rex-idioma-puente.js"></script><script src="idiomas/comienzo.js"></script><script src="idiomas/buscar.js"></script><script src="idiomas/equipo.js"></script>
 <script src="modulos/rex-actualizar.js"></script>
 <script src="modulos/rex-carga.js"></script>
 <script src="modulos/rex-logo-sonido.js"></script>
@@ -491,9 +493,13 @@
 <script src="modulos/rex-perfiles.js"></script>
 <!-- rex-mascota.js (97 KB) se carga solo si la mascota está activa: ver integracion.js "mascota" -->
 <script src="modulos/rex-seguridad.js"></script>
+<script src="modulos/rex-ocupada.js"></script>
 <script src="modulos/rex-que-falta.js"></script>
 <script src="modulos/rex-historial.js"></script>
+<script src="emu-comun.js"></script>
+<script src="modulos/rex-emu-partidas.js"></script>
 <script src="modulos/rex-consola.js"></script>
+<script src="modulos/rex-emu-logros.js"></script>
 <script src="modulos/rex-apk-teclas.js"></script>
 <script src="modulos/rex-apk.js"></script>
 <script src="modulos/rex-tiendas.js"></script>

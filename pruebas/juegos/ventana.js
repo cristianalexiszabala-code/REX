@@ -21,7 +21,11 @@ async function abrirWindows(exe, registro) {
   const ws = new WebSocket(url), espera = new Map(); let n = 0;
   await new Promise((ok, mal) => { ws.onopen = ok; ws.onerror = () => mal(Error('no pude hablar con la ventana de REX')); });
   ws.onmessage = m => { const d = JSON.parse(m.data); const e = espera.get(d.id); if (e) { espera.delete(d.id); d.error ? e[1](Error(d.error.message)) : e[0](d.result); } };
-  ws.onclose = () => { for (const e of espera.values()) e[1](Error('la ventana de REX se cerró')); espera.clear(); };
+  let cerrando = false;
+  ws.onclose = () => {
+    if (!cerrando) pistas(p, puerto);
+    for (const e of espera.values()) e[1](Error('la ventana de REX se cerró')); espera.clear();
+  };
   const cdp = (method, params = {}) => new Promise((ok, mal) => { if (ws.readyState !== 1) return mal(Error('la ventana de REX se cerró')); espera.set(++n, [ok, mal]); ws.send(JSON.stringify({ id: n, method, params })); });
   return {
     async correr(codigo, args) {
@@ -29,9 +33,21 @@ async function abrirWindows(exe, registro) {
       return r.result.value;
     },
     foto: async f => fs.writeFileSync(f, Buffer.from((await cdp('Page.captureScreenshot')).data, 'base64')),
-    cerrar: async () => { p.kill(); await S(1000); },
+    cerrar: async () => { cerrando = true; p.kill(); await S(1000); },
     vivo: () => p.exitCode === null,
   };
+}
+
+/** La ventana se fue a mitad de la prueba: qué quedó vivo, cuánta memoria había y qué anotaron REX y Windows. */
+function pistas(p, puerto) {
+  console.log(`  LA VENTANA SE FUE ${new Date().toISOString()} · REX ${p.exitCode === null ? 'sigue vivo' : 'cerrado con código ' + p.exitCode} · memoria libre ${Math.round(require('os').freemem() / 1048576)} MB`);
+  const o = `$ErrorActionPreference='SilentlyContinue'
+    Get-CimInstance Win32_OperatingSystem | ForEach-Object { "memoria con disco, libre: $([int]($_.FreeVirtualMemory/1024)) de $([int]($_.TotalVirtualMemorySize/1024)) MB" }
+    Get-Process | Where-Object { $_.Name -match 'rex|msedgewebview2|Unity' } | ForEach-Object { "$($_.Name) $($_.Id) $([int]($_.PrivateMemorySize64/1MB)) MB, abierto $($_.StartTime.ToUniversalTime().ToString('HH:mm:ss'))" }
+    Get-WinEvent -FilterHashtable @{LogName='Application','System';StartTime=(Get-Date).AddMinutes(-6);Level=1,2,3} -MaxEvents 12 | ForEach-Object { "$($_.TimeCreated.ToUniversalTime().ToString('HH:mm:ss')) $($_.ProviderName): $(($_.Message -replace '\s+',' ').Substring(0,[Math]::Min(400,$_.Message.Length)))" }
+    Get-Content "$env:LOCALAPPDATA\com.cazu.rex\logs\rex.log" -Encoding utf8 -Tail 30`;
+  try { console.log(execFileSync('powershell', ['-NoProfile', '-Command', o], { encoding: 'utf8', timeout: 180000 })); } catch (e) { console.log('  sin pistas: ' + String(e.message).slice(0, 200)); }
+  fetch(`http://127.0.0.1:${puerto}/json`).then(r => r.json()).then(l => console.log('  ventanas: ' + JSON.stringify(l.map(t => [t.type, t.url]))), e => console.log('  el navegador no contesta: ' + (e.cause?.code || e.message)));
 }
 
 async function abrirLinux(exe, registro) {

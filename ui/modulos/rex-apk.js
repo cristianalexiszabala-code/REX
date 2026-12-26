@@ -1,5 +1,5 @@
 // REX · Copyright (C) 2026 CAZU · Licencia GPL-3.0-or-later (ver LICENSE).
-// Consolas › «Juegos de Android» (v0.39): abrir .apk/.apks/.xapk con LDPlayer, MuMu o
+// Emuladores › «Juegos de Android» (v0.39): abrir .apk/.apks/.xapk con LDPlayer, MuMu o
 // BlueStacks, y jugar lo instalado en el celular por cable (scrcpy). Rust: apk_pc.rs.
 // v0.40: teclas y ratón solos (apk_teclas.rs, editor en rex-apk-teclas.js), avisos antes de abrir y guía.
 "use strict";
@@ -96,7 +96,7 @@
     TAURI?.event?.listen("apk-pc", e => decir(e.payload));
     // El celular mandó un juego de Android (intercambio_pc.rs): entra solo a esta lista.
     TAURI?.event?.listen("puente-llego-apk", async e => {
-      try { const j = await invoke("apk_pc_agregar", { ruta: e.payload.ruta }); aviso(`«${j.nombre}» llegó del celular: está en Consolas`); }
+      try { const j = await invoke("apk_pc_agregar", { ruta: e.payload.ruta }); aviso(`«${j.nombre}» llegó del celular: está en Emuladores`); }
       catch (err) { aviso(String(err), "#f55"); }
       if (visible()) pintar();
     });

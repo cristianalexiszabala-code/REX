@@ -6,7 +6,7 @@ fn main() {
     let juego = std::path::Path::new(&a[2]);
     let lista = std::fs::read_dir(juego.parent().unwrap()).unwrap().flatten().filter(|e| e.path().is_file())
         .map(|e| (e.file_name().to_string_lossy().into_owned(), std::fs::File::open(e.path()).unwrap())).collect();
-    let p = Pedido { nucleo: a[1].clone().into(), datos: std::env::temp_dir().join("rex_ps1_datos"), id: "prueba".into(), consola: std::env::var("CONSOLA").unwrap_or_default(),
+    let p = Pedido { ruta: None, nucleo: a[1].clone().into(), datos: std::env::temp_dir().join("rex_ps1_datos"), rapidas: std::env::var("RAPIDAS").unwrap_or_default(), titulo: "Juego de prueba".into(), id: "prueba".into(), consola: std::env::var("CONSOLA").unwrap_or_default(),
         principal: juego.file_name().unwrap().to_string_lossy().into(), calidad: a.get(5).cloned().unwrap_or_default(), ajustes: std::env::var("AJUSTES").ok().map(|x| serde_json::from_str(&x).unwrap()).unwrap_or_default() };
     let ultimo = Arc::new(Mutex::new((vec![], 0usize, 0usize, 0u32)));
     let u = ultimo.clone();
@@ -31,10 +31,14 @@ fn main() {
     // MEDIAS=120: con «ventana» e imágenes intermedias para una pantalla de esos Hz.
     let medias = std::env::var("MEDIAS").ok().and_then(|x| x.parse::<u32>().ok());
     if let Some(hz) = medias { rex_ps1::grafica::poner_hz(hz); rex_ps1::grafica::poner_ventana(1) }
+    // VENTANA=1: como en el celular, llevando cada imagen a una ventana (que aquí no se ve).
+    if std::env::var("VENTANA").is_ok() { rex_ps1::grafica::poner_ventana(1) }
     let (t, mut s, n) = (std::time::Instant::now(), 0, a[3].parse::<u32>().unwrap());
     for i in 0..n { if medias.is_some() { rex_ps1::nucleo::poner_hora(1_000_000_000 + i as i64 * 16_683_333); } s += j.cuadro(0, [0; 4], if i % 2 == 0 { 10 } else { 90 }).len() / 2 }
     println!("{n} cuadros en {:?}, {s} muestras de sonido, dibujados {}", t.elapsed(), ultimo.lock().unwrap().3);
     if medias.is_some() { println!("imágenes intermedias: {} de {}", rex_ps1::grafica::INVENTADAS.load(std::sync::atomic::Ordering::SeqCst), j.pintados()) }
+    // MEDIO=archivo: la última imagen intermedia, para mirarla (Vulkan; la de OpenGL se prueba con medias.rs).
+    if let (Ok(f), Some((w, h, _)), Some(b)) = (std::env::var("MEDIO"), j.foto(), j.foto_del_medio()) { std::fs::write(f, [format!("P6 {w} {h} 255\n").as_bytes(), &b].concat()).unwrap() }
     if let Some(x) = j.aviso() { println!("aviso: {x}") }
     // CUENTA=dirección: vueltas que da un programa de prueba, para medir cuánto procesador rinde el emulador.
     if let Some(d) = std::env::var("CUENTA").ok().and_then(|x| u32::from_str_radix(&x, 16).ok()) {
@@ -50,6 +54,12 @@ fn main() {
     let antes = j.ram().unwrap().leer(d, 1).unwrap()[0];
     if std::env::var("ENTRAR").is_ok() { println!("lo de antes {}", if j.ram().unwrap().leer(d + 8, 1).unwrap()[0] == 0x5A { "sigue ahí" } else { "SE PERDIÓ" }) }
     j.ram().unwrap().escribir(&[(d + 8, vec![0x5A])]).unwrap();
+    // RETRO=1: dos momentos de «Retroceder», y volver al primero.
+    if std::env::var("RETRO").is_ok() {
+        for s in [15, 30] { let t = std::time::Instant::now(); j.retro_tomar(s, 64).unwrap(); println!("retro {s} en {:?}", t.elapsed()); for _ in 0..60 { j.cuadro(0, [0; 4], 50); } }
+        println!("retro {:?}, volver {:?}, queda {:?}, vulkan {}", j.retro_lista(), j.retro_volver(15), j.retro_lista().0, j.con_vulkan());
+        for _ in 0..60 { j.cuadro(0, [0; 4], 50); }
+    }
     if let Err(e) = j.guardar_rapida(1) { println!("rápida: {e}") }
     j.ram().unwrap().escribir(&[(d, vec![antes.wrapping_add(1)])]).unwrap();
     let _ = j.cargar_rapida(1);

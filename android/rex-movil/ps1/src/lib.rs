@@ -12,8 +12,20 @@ pub mod listas;
 pub mod memoria;
 pub mod programa;
 pub mod nucleo;
+pub mod nucleos;
 pub mod opciones;
+pub mod ordenes;
 pub mod partidas;
 pub mod pes;
 pub mod puertas;
+pub mod sistema;
 pub mod vivo;
+pub mod vulkan;
+#[cfg(windows)]
+mod wgl;
+#[cfg(target_os = "linux")]
+mod x11;
+#[cfg(target_os = "linux")]
+pub use x11::pantalla_llena;
+pub mod atras;
+pub mod amigos;
