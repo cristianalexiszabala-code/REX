@@ -18,36 +18,29 @@ async function abrirWindows(exe, registro) {
     try { console.log(execFileSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' OR Name='rex.exe'" | ForEach-Object { $_.CommandLine.Substring(0, [Math]::Min(700, $_.CommandLine.Length)) }; Get-Content "$env:LOCALAPPDATA\\com.*rex*\\logs\\rex.log" -Tail 20`], { encoding: 'utf8' })); } catch { /* sin pistas */ }
     throw Error('La ventana de REX no abrió en 60 segundos (' + vio + ')');
   }
-  const ws = new WebSocket(url), espera = new Map(); let n = 0;
-  await new Promise((ok, mal) => { ws.onopen = ok; ws.onerror = () => mal(Error('no pude hablar con la ventana de REX')); });
-  ws.onmessage = m => { const d = JSON.parse(m.data); const e = espera.get(d.id); if (e) { espera.delete(d.id); d.error ? e[1](Error(d.error.message)) : e[0](d.result); } };
-  let cerrando = false;
-  ws.onclose = () => {
-    if (!cerrando) pistas(p, puerto);
-    for (const e of espera.values()) e[1](Error('la ventana de REX se cerró')); espera.clear();
+  // Con la página suspendida, WebView2 corta a ratos esta conexión, aunque la página sigue ahí: se conecta otra vez a la misma.
+  let ws, n = 0, conectando = null; const espera = new Map();
+  const conectar = () => conectando ??= new Promise((ok, mal) => {
+    const w = new WebSocket(url);
+    w.onopen = () => { ws = w; ok(); };
+    w.onerror = () => mal(Error('no pude hablar con la ventana de REX'));
+    w.onmessage = m => { const d = JSON.parse(m.data); const e = espera.get(d.id); if (e) { espera.delete(d.id); d.error ? e[1](Error(d.error.message)) : e[0](d.result); } };
+    w.onclose = () => { if (ws === w) ws = null; for (const e of espera.values()) e[1](Error('se cortó la conexión con la ventana de REX')); espera.clear(); };
+  }).finally(() => { conectando = null; });
+  await conectar();
+  const cdp = async (method, params = {}) => {
+    if (!ws) { await conectar(); console.log('  (conectado otra vez a la misma ventana)'); }
+    return new Promise((ok, mal) => { espera.set(++n, [ok, mal]); ws.send(JSON.stringify({ id: n, method, params })); });
   };
-  const cdp = (method, params = {}) => new Promise((ok, mal) => { if (ws.readyState !== 1) return mal(Error('la ventana de REX se cerró')); espera.set(++n, [ok, mal]); ws.send(JSON.stringify({ id: n, method, params })); });
   return {
     async correr(codigo, args) {
       const r = await cdp('Runtime.evaluate', { expression: `(async a=>{${codigo}})(${JSON.stringify(args)}).then(v=>({v}),e=>({e:String(e&&e.message||e)}))`, awaitPromise: true, returnByValue: true });
       return r.result.value;
     },
     foto: async f => fs.writeFileSync(f, Buffer.from((await cdp('Page.captureScreenshot')).data, 'base64')),
-    cerrar: async () => { cerrando = true; p.kill(); await S(1000); },
+    cerrar: async () => { p.kill(); await S(1000); },
     vivo: () => p.exitCode === null,
   };
-}
-
-/** La ventana se fue a mitad de la prueba: qué quedó vivo, cuánta memoria había y qué anotaron REX y Windows. */
-function pistas(p, puerto) {
-  console.log(`  LA VENTANA SE FUE ${new Date().toISOString()} · REX ${p.exitCode === null ? 'sigue vivo' : 'cerrado con código ' + p.exitCode} · memoria libre ${Math.round(require('os').freemem() / 1048576)} MB`);
-  const o = `$ErrorActionPreference='SilentlyContinue'
-    Get-CimInstance Win32_OperatingSystem | ForEach-Object { "memoria con disco, libre: $([int]($_.FreeVirtualMemory/1024)) de $([int]($_.TotalVirtualMemorySize/1024)) MB" }
-    Get-Process | Where-Object { $_.Name -match 'rex|msedgewebview2|Unity' } | ForEach-Object { "$($_.Name) $($_.Id) $([int]($_.PrivateMemorySize64/1MB)) MB, abierto $($_.StartTime.ToUniversalTime().ToString('HH:mm:ss'))" }
-    Get-WinEvent -FilterHashtable @{LogName='Application','System';StartTime=(Get-Date).AddMinutes(-6);Level=1,2,3} -MaxEvents 12 | ForEach-Object { "$($_.TimeCreated.ToUniversalTime().ToString('HH:mm:ss')) $($_.ProviderName): $(($_.Message -replace '\s+',' ').Substring(0,[Math]::Min(400,$_.Message.Length)))" }
-    Get-Content "$env:LOCALAPPDATA\com.cazu.rex\logs\rex.log" -Encoding utf8 -Tail 30`;
-  try { console.log(execFileSync('powershell', ['-NoProfile', '-Command', o], { encoding: 'utf8', timeout: 180000 })); } catch (e) { console.log('  sin pistas: ' + String(e.message).slice(0, 200)); }
-  fetch(`http://127.0.0.1:${puerto}/json`).then(r => r.json()).then(l => console.log('  ventanas: ' + JSON.stringify(l.map(t => [t.type, t.url]))), e => console.log('  el navegador no contesta: ' + (e.cause?.code || e.message)));
 }
 
 async function abrirLinux(exe, registro) {

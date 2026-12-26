@@ -98,13 +98,18 @@ function pantalla(f) {
       const v = visto(), vivo = procesos(dir);
       // Con el juego a pantalla completa la página de REX está suspendida: contesta al cerrarlo, y si no despierta es un fallo.
       const pregunta = rex.orden('juego_abierto_en', { carpeta: dir }); pregunta.catch(() => {});
-      const DUERME = {}, primera = await Promise.race([pregunta, S(30000).then(() => DUERME)]);
+      const DUERME = {}, primera = await Promise.race([pregunta.catch(() => DUERME), S(30000).then(() => DUERME)]);
       const abierto = primera === DUERME ? reposos() > antes : primera; cuanto(primera === DUERME ? `REX no contesta (${abierto ? 'en reposo' : 'sin motivo'})` : 'REX respondió');
       for (const p of vivo) try { WIN ? execFileSync('taskkill', ['/PID', p], { stdio: 'ignore' }) : process.kill(+p, 'SIGTERM'); } catch { /* ya */ }
       for (const t1 = Date.now(); Date.now() - t1 < 5000 && procesos(dir).length;) await S(500); // por reloj: cada consulta puede tardar mucho
       for (const p of procesos(dir)) try { WIN ? execFileSync('taskkill', ['/F', '/T', '/PID', p], { stdio: 'ignore' }) : process.kill(+p, 'SIGKILL'); } catch { /* ya */ }
       await S(1000); cuanto(nombre + ', cerrado');
-      if (primera === DUERME) { exige(await Promise.race([pregunta.then(() => true), S(120000).then(() => false)]), 'REX no despertó al cerrar el juego.'); cuanto('REX despertó'); }
+      if (primera === DUERME) { 
+        // La marca prueba que es la misma página: ni se recargó ni quedó en blanco.
+        let bien = false;
+        for (const t1 = Date.now(); !bien && Date.now() - t1 < 120000;) bien = await Promise.race([rex.js('return Array.isArray(window.__err) && document.visibilityState').catch(() => false), S(20000).then(() => false)]) || (await S(1000), false);
+        exige(bien, 'REX no despertó al cerrar el juego.'); cuanto(`REX despertó (${bien})`);
+      }
       exige(vivo.length, 'El juego se cerró solo.' + (de(v, 'error')[0] ? ' Dijo: ' + de(v, 'error')[0] : ''));
       exige(abierto, 'El juego estaba abierto y REX no se dio cuenta.');
       exige(de(v, 'cargada')[0] !== false, 'El juego rechazó la partida que cambió REX.');
