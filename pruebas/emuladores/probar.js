@@ -68,8 +68,8 @@ async function abrir(nav, errores, { vacia = false, tam = { width: 1280, height:
     };
     Object.assign(R, {
       emu_abierto: () => E.abierto, emu_panel: () => null, emu_orden: a => { if (!E.abierto) throw 'SIN_JUEGO'; if (!ORDENES[a.que]) throw 'orden sin simular: ' + a.que; return ORDENES[a.que](a.v); },
-      emu_motor: a => ({ dentro: ['ps1', 'psp'].includes(a.consola), listo: E.listo, emulador: '', opciones }),
-      emu_motor_bajar: () => { E.listo = true; E.faltaMotor = false; },
+      emu_motor: a => ({ dentro: ['ps1', 'psp'].includes(a.consola), listo: E.listo, propio: a.consola === 'psp' ? !!E.propio : null, emulador: '', opciones }),
+      emu_motor_bajar: a => { E.listo = true; E.faltaMotor = false; if (a.propio != null) E.propio = a.propio; },
       emu_recuerdo: () => ({ calidad: null, ajustes: null, seguir: E.seguir }),
       emu_jugar: () => { if (E.faltaMotor) throw 'FALTA_MOTOR'; E.abierto = { consola: 'ps1', id: 'ps1-20001', serie: '', titulo: 'Crash Bandicoot', dentro: true, segundos: 0 }; },
     });
@@ -348,6 +348,24 @@ const tab = (p, t) => p.click(`.emuTabs [data-tab="${t}"]`);
   }
   // Los nombres de los ajustes vienen del motor (aquí, inventados).
   assert.deepStrictEqual([...sueltos].filter(x => !/Resolución|Salto de cuadros|Cómo se ve|Crash/.test(x)), [], 'sin traducir');
+  await p.context().close();
+
+  // PSREX se pone y se quita con un botón; solo en PSP.
+  p = await abrir(nav, errores);
+  await tab(p, 'ps1');
+  await p.click('.emuFranja [data-a="bajar-motor"]');
+  await p.waitForSelector('.emuFranja .emuListo');
+  assert.strictEqual(await p.locator('[data-a="motor-propio"]').count(), 0);
+  await tab(p, 'psp');
+  await p.click('.emuFranja [data-a="bajar-motor"]');
+  await p.waitForSelector('.emuFranja .emuListo');
+  await p.click('.emuFranja .emuMas summary');
+  await p.click('.emuFranja [data-a="motor-propio"][data-si]');
+  await p.waitForSelector('.emuFranja [data-a="motor-propio"]:not([data-si])', { state: 'attached' });
+  assert(/PSREX, el motor/.test(await p.textContent('.emuFranja')));
+  await p.click('.emuFranja [data-a="motor-propio"]');
+  await p.waitForSelector('.emuFranja [data-a="motor-propio"][data-si]', { state: 'attached' });
+  assert.deepStrictEqual((await llamo(p, 'emu_motor_bajar')).map(x => x.propio), [null, null, true, false]);
   await p.context().close();
 
   // En inglés.

@@ -66,8 +66,11 @@
       const m = MOTORES[tab];
       titulo = "REX Consola";
       sub = "Se juega dentro de REX, sin BIOS";
+      if (m?.propio) sub = "PSREX, el motor de PSP de REX, sin BIOS";
       principal = !m ? "" : m.listo ? `<span class="emuListo">✓ Listo</span>`
         : bajando("motor-" + tab) || bajando("sistema-" + tab) ? btn("", "Bajando…", "boton sec", "disabled") : btn("bajar-motor", "Bajar (unos MB)", "boton", `data-n="${tab}"`);
+      if (m?.listo && m.propio != null && !bajando("motor-psp")) mas += m.propio
+        ? btn("motor-propio", "Volver al motor de siempre") : btn("motor-propio", "Probar PSREX, el PSP de REX", "boton sec", 'data-si="1"');
       // PSP: PPSSPP queda como segunda opción, aparte.
       const e = tab === "psp" && externo("ppsspp");
       if (e) {
@@ -229,9 +232,9 @@
     NUCLEOS = await invoke("consola_nucleos");
   }
   async function abrirPanel() { try { await invoke("emu_panel", { mostrar: true }); } catch (e) { aviso(String(e), "#f55"); } }
-  async function bajarMotor(consola) {
+  async function bajarMotor(consola, propio = null) {
     BAJANDO.add("motor-" + consola); pintar();
-    try { await invoke("emu_motor_bajar", { consola }); }
+    try { await invoke("emu_motor_bajar", { consola, propio }); }
     finally { BAJANDO.delete("motor-" + consola); MOTORES[consola] = await invoke("emu_motor", { consola }).catch(() => null); pintar(); }
   }
   /** El único sitio que abre un juego. */
@@ -568,6 +571,11 @@
       else if (a === "usar") await usarHallado(hallado(emu));
       else if (a === "bios") await invoke("consola_bios");
       else if (a === "bajar-nucleo") { await bajarNucleos(b.dataset.n.split(",")); aviso("Listo para jugar"); pintar(); }
+      else if (a === "motor-propio") {
+        const si = !!b.dataset.si;
+        await bajarMotor("psp", si);
+        aviso(si ? "PSREX quedó puesto. Sus partidas rápidas van aparte; las del juego son las mismas" : "Volvió el motor de siempre");
+      }
       else if (a === "bajar-motor") { await bajarMotor(b.dataset.n); aviso("Listo para jugar"); }
       else if (a === "abrir") { if (await aceptado(emu)) await invoke("emulador_jugar", { id: emu, juego: null }); }
       else if (a === "instalar") {
