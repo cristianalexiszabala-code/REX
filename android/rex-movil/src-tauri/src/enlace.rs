@@ -461,8 +461,22 @@ pub async fn juego_llevar(app: AppHandle, pc: Pc, id: String) -> Result<Value, S
 /// Une (o separa, con `pc_id` vacío) un juego del teléfono con uno del PC, o cambia «al día solo».
 #[tauri::command]
 pub fn juego_enlazar(app: AppHandle, id: String, pc_id: Option<String>, nombre: Option<String>, auto: Option<bool>) -> Result<JuegoLocal, String> {
-    let dir = juegos::dir_juegos(&app)?;
-    let mut j = juegos::leer_meta(&dir, &id)?;
+    enlazar_en(&datos(&app)?, &id, pc_id, nombre, auto)
+}
+
+fn datos(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path().app_data_dir().map_err(|e| e.to_string())
+}
+
+pub(crate) fn enlazar_en(datos: &Path, id: &str, pc_id: Option<String>, nombre: Option<String>, auto: Option<bool>) -> Result<JuegoLocal, String> {
+    let dir = datos.join("juegos");
+    let mut j = juegos::leer_meta(&dir, id)?;
+    // Separar o apagar queda dicho: REX no vuelve a unirlo solo. Unirlo a mano lo olvida.
+    if pc_id.as_deref() == Some("") || auto == Some(false) {
+        j.no_unir = true;
+    } else if pc_id.is_some() || auto == Some(true) {
+        j.no_unir = false;
+    }
     if let Some(p) = pc_id {
         // `auto` empieza apagado al unir a mano: la primera vez se ve qué va a cambiar.
         j.pc = (!p.is_empty()).then(|| Enlace { id: p, nombre: nombre.unwrap_or_default(), auto: false, base: HashMap::new(), acepta: vec![] });
@@ -493,7 +507,7 @@ struct Lados {
     global_pc: Option<String>,
 }
 
-async fn mirar(pc: &Pc, j: &JuegoLocal) -> Result<(Lados, Vec<Fila>), String> {
+async fn mirar(datos: &Path, pc: &Pc, j: &JuegoLocal) -> Result<(Lados, Vec<Fila>), String> {
     let e = j.pc.as_ref().ok_or("Primero une este juego con el del PC")?;
     let v = con_reintentos(|| llamar(pc, "inter_partidas", json!({ "id": e.id }), 60)).await?;
     if v["motor"].as_str() != Some(j.motor.as_str()) {
@@ -502,10 +516,9 @@ async fn mirar(pc: &Pc, j: &JuegoLocal) -> Result<(Lados, Vec<Fila>), String> {
     let lado = |l: Vec<Partida>| l.into_iter().map(|p| (p.r.clone(), p)).collect::<HashMap<_, _>>();
     let remotas: Vec<Partida> = serde_json::from_value(v["partidas"].clone()).map_err(|_| "El PC mandó una lista que no entiendo".to_string())?;
     let alla: inter::Huella = serde_json::from_value(v["huella"].clone()).unwrap_or_default();
-    let distinto = inter::diferencias(&inter::huella(Path::new(&j.carpeta), Path::new(&j.web), &j.motor), &alla);
     let l = Lados {
-        distinto: if distinto == e.acepta { vec![] } else { distinto },
-        cel: lado(inter::partidas(Path::new(&j.web), &j.motor)),
+        distinto: vec![],
+        cel: lado(partidas_de(datos, Path::new(&j.web), &j.motor)),
         // Windows no distingue mayúsculas; aquí sí: se usa el nombre tal como viene.
         pc: lado(remotas.into_iter().filter(|p| inter::es_partida(&j.motor, &p.r)).collect()),
         abierto: v["abierto"].as_bool().unwrap_or(false),
@@ -514,21 +527,52 @@ async fn mirar(pc: &Pc, j: &JuegoLocal) -> Result<(Lados, Vec<Fila>), String> {
     let mut nombres: Vec<&String> = l.cel.keys().chain(l.pc.keys()).collect();
     nombres.sort();
     nombres.dedup();
-    let filas = nombres
+    let filas: Vec<Fila> = nombres
         .into_iter()
         .map(|r| {
             let (c, p) = (l.cel.get(r), l.pc.get(r));
             Fila { r: r.clone(), estado: inter::comparar(c.map(|x| x.h.as_str()), p.map(|x| x.h.as_str()), e.base.get(r)), cel: c.map(|x| x.m), pc: p.map(|x| x.m) }
         })
         .collect();
+    let mut l = l;
+    // Mirar la versión del juego lee sus datos: solo hace falta si hay algo que pasar.
+    if filas.iter().any(|f| f.estado != Estado::Igual) {
+        let d = inter::diferencias(&inter::huella(Path::new(&j.carpeta), Path::new(&j.web), &j.motor), &alla);
+        if d != e.acepta {
+            l.distinto = d;
+        }
+    }
     Ok((l, filas))
+}
+
+/// Las partidas del teléfono. Un archivo con el mismo tamaño y fecha no se vuelve a leer.
+fn partidas_de(datos: &Path, web: &Path, motor: &str) -> Vec<Partida> {
+    let guardado = datos.join("al_dia_firmas.json");
+    let mut firmas: HashMap<String, (u64, u64, String)> = fs::read(&guardado).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let mut cambio = false;
+    let r = inter::partidas_con(web, motor, &mut |p, m| {
+        let (clave, largo, ms) = (p.to_string_lossy().into_owned(), m.len(), inter::ms(m));
+        if let Some(x) = firmas.get(&clave).filter(|x| x.0 == largo && x.1 == ms) {
+            return Some((x.2.clone(), largo));
+        }
+        let b = fs::read(p).ok()?;
+        let h = inter::firma(&b);
+        firmas.insert(clave, (largo, ms, h.clone()));
+        cambio = true;
+        Some((h, b.len() as u64))
+    });
+    if cambio {
+        let _ = rex_ps1::partidas::escribir(&guardado, &serde_json::to_vec(&firmas).unwrap_or_default());
+    }
+    r
 }
 
 /// Qué pasaría al poner las partidas al día (no cambia nada).
 #[tauri::command]
 pub async fn partidas_comparar(app: AppHandle, pc: Pc, id: String) -> Result<Value, String> {
-    let j = juegos::leer_meta(&juegos::dir_juegos(&app)?, &id)?;
-    let (l, filas) = mirar(&pc, &j).await?;
+    let d = datos(&app)?;
+    let j = juegos::leer_meta(&d.join("juegos"), &id)?;
+    let (l, filas) = mirar(&d, &pc, &j).await?;
     Ok(json!({ "abierto": l.abierto, "filas": filas, "distinto": l.distinto }))
 }
 
@@ -540,9 +584,9 @@ async fn leer_del_pc(pc: &Pc, id: &str, r: &str) -> Result<Vec<u8>, Fallo> {
     Ok(x.bytes().await.map_err(red)?.to_vec())
 }
 
-async fn poner_en_pc(pc: &Pc, id: &str, r: &str, m: u64, b: Vec<u8>) -> Result<String, Fallo> {
+async fn poner_en_pc(pc: &Pc, id: &str, r: &str, m: u64, espera: &str, b: Vec<u8>) -> Result<String, Fallo> {
     let m = m.to_string();
-    let x = CLIENTE.post(url(pc, &["api", "partida", id], &[("r", r), ("m", &m)])?).bearer_auth(&pc.llave).timeout(Duration::from_secs(120)).body(b).send().await.map_err(red)?;
+    let x = CLIENTE.post(url(pc, &["api", "partida", id], &[("r", r), ("m", &m), ("espera", espera)])?).bearer_auth(&pc.llave).timeout(Duration::from_secs(120)).body(b).send().await.map_err(red)?;
     Ok(respuesta(x).await?.as_str().unwrap_or("").to_string())
 }
 
@@ -550,14 +594,27 @@ async fn poner_en_pc(pc: &Pc, id: &str, r: &str, m: u64, b: Vec<u8>) -> Result<S
 /// `choque`: qué hacer si la misma partida avanzó en los dos: "pc", "celular", "nueva" o nada (se deja y se avisa).
 #[tauri::command]
 pub async fn partidas_al_dia(app: AppHandle, pc: Pc, id: String, solo: Option<String>, choque: Option<String>, versiones: Option<bool>) -> Result<Value, String> {
-    let dir = juegos::dir_juegos(&app)?;
-    let j = juegos::leer_meta(&dir, &id)?;
-    CANCELAR.store(false, Ordering::SeqCst);
-    let (l, filas) = mirar(&pc, &j).await?;
+    let d = datos(&app)?;
+    if !OCUPADO.load(Ordering::SeqCst) {
+        CANCELAR.store(false, Ordering::SeqCst);
+    }
+    let _t = crate::al_dia::esperar_turno().await;
+    al_dia_en(&d, &pc, &id, solo, choque, versiones, &|| crate::al_dia::ocupado(&app)).await
+}
+
+/// `ocupado` = hay un juego abierto en el teléfono: se mira antes de cada escritura aquí.
+pub(crate) async fn al_dia_en(datos: &Path, pc: &Pc, id: &str, solo: Option<String>, choque: Option<String>, versiones: Option<bool>, ocupado: &(dyn Fn() -> bool + Sync)) -> Result<Value, String> {
+    let dir = datos.join("juegos");
+    let j = juegos::leer_meta(&dir, id)?;
+    let (l, filas) = mirar(datos, pc, &j).await?;
+    // Con el juego abierto en el PC puede estar a medio guardar: ni se lee ni se escribe.
+    if l.abierto {
+        return Ok(json!({ "traidas": 0, "llevadas": 0, "choques": [], "abierto": true }));
+    }
     // Copias de versiones distintas: no se toca nada hasta que el usuario lo acepte.
     let hay_que_pasar = filas.iter().any(|f| f.estado != Estado::Igual);
     if !l.distinto.is_empty() && hay_que_pasar && versiones != Some(true) {
-        return Ok(json!({ "traidas": 0, "llevadas": 0, "choques": [], "abierto": false, "distinto": l.distinto }));
+        return Ok(json!({ "traidas": 0, "llevadas": 0, "choques": [], "abierto": false, "distinto": l.distinto, "cel": filas.iter().filter_map(|f| f.cel).max(), "pc": filas.iter().filter_map(|f| f.pc).max() }));
     }
     let web = PathBuf::from(&j.web);
     let e = j.pc.clone().ok_or("Primero une este juego con el del PC")?;
@@ -580,29 +637,35 @@ pub async fn partidas_al_dia(app: AppHandle, pc: Pc, id: String, solo: Option<St
             _ => {}
         }
     }
-    // Con el juego abierto en el PC, él mismo pisaría la partida al guardar.
-    let abierto = l.abierto && !llevar.is_empty();
-    if abierto {
-        llevar.clear();
-    }
-    let resultado = async {
+    let (mut traidas, mut llevadas) = (vec![], vec![]);
+    let resultado: Result<(), String> = async {
         for r in &traer {
             let p = &l.pc[r];
-            let b = con_reintentos(|| leer_del_pc(&pc, &e.id, r)).await?;
+            let b = con_reintentos(|| leer_del_pc(pc, &e.id, r)).await?;
+            if ocupado() || !sigue_igual(&web.join(r), l.cel.get(r).map(|x| x.h.as_str())) {
+                continue;
+            }
             let h = inter::poner_partida(&web, &j.motor, r, &b, p.m)?;
             base.insert(r.clone(), (h, inter::firma(&b)));
+            traidas.push(r.clone());
         }
         for r in &llevar {
             let p = &l.cel[r];
             let b = fs::read(web.join(r)).map_err(|e| e.to_string())?;
-            let h = con_reintentos(|| poner_en_pc(&pc, &e.id, r, p.m, b.clone())).await?;
+            // Vacía no reemplaza nada.
+            if b.is_empty() {
+                continue;
+            }
+            let antes = l.pc.get(r).map_or("-", |x| x.h.as_str());
+            let h = con_reintentos(|| poner_en_pc(pc, &e.id, r, p.m, antes, b.clone())).await?;
             base.insert(r.clone(), (inter::firma(&b), h));
+            llevadas.push(r.clone());
         }
-        indice_mv(&pc, &e.id, &j, &web, &l, &traer, &llevar).await
+        indice_mv(pc, &e.id, &j, &web, &l, &traidas, &llevadas, ocupado).await
     }
     .await;
     // Aunque algo falle a mitad, lo que ya quedó igual se recuerda.
-    let mut j = juegos::leer_meta(&dir, &id)?;
+    let mut j = juegos::leer_meta(&dir, id)?;
     if let Some(x) = j.pc.as_mut().filter(|x| x.id == e.id) {
         x.base = base;
         if !l.distinto.is_empty() && versiones == Some(true) {
@@ -611,11 +674,22 @@ pub async fn partidas_al_dia(app: AppHandle, pc: Pc, id: String, solo: Option<St
         juegos::escribir_meta(&dir, &j)?;
     }
     resultado?;
-    Ok(json!({ "traidas": traer.len(), "llevadas": llevar.len(), "choques": choques, "abierto": abierto }))
+    let fecha = |lado: &HashMap<String, Partida>| choques.iter().filter_map(|r| lado.get(r).map(|p| p.m)).max();
+    Ok(json!({ "traidas": traidas.len(), "llevadas": llevadas.len(), "choques": choques, "abierto": false, "cel": fecha(&l.cel), "pc": fecha(&l.pc) }))
+}
+
+/// ¿El archivo sigue como cuando se comparó (`None` = no estaba)?
+fn sigue_igual(p: &Path, antes: Option<&str>) -> bool {
+    match (fs::read(p), antes) {
+        (Ok(b), Some(h)) => inter::firma(&b) == h,
+        (Err(e), None) => e.kind() == std::io::ErrorKind::NotFound,
+        _ => false,
+    }
 }
 
 /// MV/MZ no muestran una partida si no está en su índice (global.*): se copia la casilla de cada una.
-async fn indice_mv(pc: &Pc, id: &str, j: &JuegoLocal, web: &Path, l: &Lados, traer: &[String], llevar: &[String]) -> Result<(), String> {
+#[allow(clippy::too_many_arguments)]
+async fn indice_mv(pc: &Pc, id: &str, j: &JuegoLocal, web: &Path, l: &Lados, traer: &[String], llevar: &[String], ocupado: &(dyn Fn() -> bool + Sync)) -> Result<(), String> {
     use crate::trucos::rpgmaker::{codificar, decodificar, Version};
     let (v, r) = match j.motor.as_str() {
         "rpgmaker-mv" => (Version::Mv, "save/global.rpgsave"),
@@ -627,15 +701,16 @@ async fn indice_mv(pc: &Pc, id: &str, j: &JuegoLocal, web: &Path, l: &Lados, tra
     if ct.is_empty() && cl.is_empty() {
         return Ok(());
     }
-    let del_cel = fs::read(web.join(r)).ok().and_then(|b| decodificar(&b, v).ok()).unwrap_or(json!([null]));
-    let del_pc = match &l.global_pc {
+    let mio = fs::read(web.join(r)).ok();
+    let del_cel = mio.as_deref().and_then(|b| decodificar(b, v).ok()).unwrap_or(json!([null]));
+    let (del_pc, firma_pc) = match &l.global_pc {
         Some(g) => {
             let b = con_reintentos(|| leer_del_pc(pc, id, g)).await?;
-            decodificar(&b, v)?
+            (decodificar(&b, v)?, inter::firma(&b))
         }
-        None => json!([null]),
+        None => (json!([null]), "-".to_string()),
     };
-    if !ct.is_empty() {
+    if !ct.is_empty() && !ocupado() && sigue_igual(&web.join(r), mio.as_deref().map(inter::firma).as_deref()) {
         let mut n = del_cel.clone();
         inter::mezclar_global(&mut n, &del_pc, &ct);
         inter::poner_partida(web, &j.motor, r, &codificar(&n, v)?, 0)?;
@@ -644,7 +719,7 @@ async fn indice_mv(pc: &Pc, id: &str, j: &JuegoLocal, web: &Path, l: &Lados, tra
         let mut n = del_pc;
         inter::mezclar_global(&mut n, &del_cel, &cl);
         let b = codificar(&n, v)?;
-        con_reintentos(|| poner_en_pc(pc, id, r, 0, b.clone())).await?;
+        con_reintentos(|| poner_en_pc(pc, id, r, 0, &firma_pc, b.clone())).await?;
     }
     Ok(())
 }

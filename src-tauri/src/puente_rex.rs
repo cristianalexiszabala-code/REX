@@ -291,6 +291,7 @@ fn reenviar(app: &AppHandle, p: &Arc<Puente>) {
         "mem-cerrado",
         "juego-abierto",
         "juego-cerrado",
+        "partidas-cambiaron",
     ] {
         let p = p.clone();
         app.listen_any(ev, move |e| {
