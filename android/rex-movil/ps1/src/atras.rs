@@ -23,7 +23,7 @@ impl Atras {
         self.hilo = Some(std::thread::spawn(move || {
             // Hereda la prioridad del juego y le quitaría procesador.
             #[cfg(unix)]
-            unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 10); }
+            crate::sistema::sin_prisa();
             let b = partidas::apretar(&momento);
             drop(momento);
             let mut f = abrir(&f);

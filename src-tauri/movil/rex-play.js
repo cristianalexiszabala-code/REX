@@ -1306,7 +1306,9 @@
       quieto = document.hidden && !R.ocupado() ? quieto + 1 : 0;
       if (quieto < 5) return;
       quieto = 0; guardar("vuelve", { tab, t: Date.now() });
-      inv("play_apartar").then(() => guardar("vuelve", null), () => clearInterval(tApartar));
+      // El navegador tarda en pasar esto al disco: se lo lleva Rust (pagina.rs).
+      localStorage.setItem("rex.copia", String(Date.now()));
+      inv("play_apartar", { pagina: Object.assign({}, localStorage) }).then(() => guardar("vuelve", null), () => clearInterval(tApartar));
     }, 2000);
   }
 

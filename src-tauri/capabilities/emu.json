@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "emu",
+  "description": "Panel del juego de consola: solo sus comandos",
+  "windows": [
+    "emu"
+  ],
+  "permissions": [
+    "core:event:default",
+    "core:window:allow-start-dragging",
+    "allow-emu-abierto",
+    "allow-emu-orden",
+    "allow-emu-panel"
+  ]
+}

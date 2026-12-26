@@ -38,7 +38,18 @@
 | 👥 **Un perfil por persona** | Cada jugador tiene su nombre, su fondo, su voz de bienvenida, sus estadísticas y sus logros. |
 | 🌍 **En tu idioma** | La app viene en español e inglés, y el instalador te deja elegir el idioma desde el primer paso. |
 
-## 🆕 Novedades de la v0.45
+## 🆕 Novedades de la v0.46
+
+- **Emuladores en el PC, como en el celular:** la sección «Emuladores» muestra tus juegos por consola, con carátula, ficha y sinopsis, y junta los juegos y emuladores que ya tienes. PS1 y PSP se juegan dentro de REX; PS2, PS3, PS4 y PS5 se abren con su emulador (PCSX2, RPCS3, shadPS4 y Kyty). Los juegos los pones tú.
+- **Panel dentro del juego en el PC:** trucos en vivo, momentos guardados y ajustes en PS1, PSP, PS2 y PS3. También cambias partidas guardadas y abres juegos en .zip, .7z y .rar, con clave o sin ella.
+- **PSREX, el PSP de REX en el celular:** otro motor para tus juegos de PSP, basado en PPSSPP, con Vulkan u OpenGL. Se elige debajo de la barra de consolas y PPSSPP sigue ahí; en el PC también puedes usar PSREX. En el celular busca solo los mejores ajustes de cada juego y trae modo fresco, retroceder y pantalla ancha.
+- **PSP con amigos y con tu PC:** juega por wifi con otro celular que tenga PSREX, y pasa tus partidas del celular al PC y de vuelta.
+- **Juegos pesados en el PC:** con gráfica integrada, REX prueba cómo repartir la energía entre procesador y gráfica, y deja solo lo que da más FPS en ese juego. Con gráfica dedicada, te avisa si el juego usa la equivocada o llena su memoria. Al cerrar, te dice qué frenó el juego.
+- **REX casi no gasta RAM mientras juegas:** cuando un juego tapa la pantalla, la memoria propia de REX bajó de 260 a 25 MB en nuestra prueba.
+- **Banner grande en la ficha del celular:** tócalo para ver la imagen completa.
+- **Sinopsis en tu idioma:** si solo existe en otro, REX la traduce con el PC conectado o con tu traductor, y te dice que es traducida.
+
+## Novedades de la v0.45
 
 - **PlayStation en el celular:** PS1, PSP y PS2 se juegan dentro de REX, sin BIOS. PS3 se abre con ARMSX3, una app gratis que instalas aparte y que pide un celular potente. El motor de PS2 es nuevo: si un juego va mal, puedes abrirlo con ARMSX2. Los juegos los pones tú.
 - **REX se ajusta solo a tu celular** y sigues donde quedaste al volver a un juego. También puedes elegir la calidad a mano.

@@ -32,6 +32,46 @@ jobs:
         run: |
           gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "REX $GITHUB_REF_NAME" --notes "REX $GITHUB_REF_NAME" || true
           gh release upload "$GITHUB_REF_NAME" "rexpsp-${{ matrix.abi }}.zip#PSP de REX (lo baja REX en el teléfono)" --clobber
+  # El mismo motor para REX en el PC, probado con REX Consola en este Windows.
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        id: msys
+        with:
+          msystem: MINGW64
+          install: git make zip mingw-w64-x86_64-mesa
+      - name: Compilar
+        shell: msys2 {0}
+        env: { MSYS2_PATH_TYPE: strict }
+        run: |
+          git config --global core.longpaths true
+          export PATH="$PATH:/c/Windows/System32"
+          bash android/psp/armar.sh /d/psp windows "$PWD/rexpsp-windows-x86_64.zip"
+      - uses: actions/upload-artifact@v4
+        with: { name: rexpsp-windows-x86_64, path: rexpsp-windows-x86_64.zip }
+      - name: Jugar con él
+        shell: pwsh
+        timeout-minutes: 15
+        env: { GALLIUM_DRIVER: llvmpipe }
+        run: |
+          cargo build --release --manifest-path rex-consola/Cargo.toml
+          New-Item -ItemType Directory -Force jugar | Out-Null
+          Expand-Archive rexpsp-windows-x86_64.zip jugar
+          Copy-Item rex-consola/target/release/rex-consola.exe jugar
+          Copy-Item "${{ steps.msys.outputs.msys2-location }}\mingw64\bin\*.dll" jugar
+          $env:NUCLEO_PSP = "$PWD\jugar\rexpsp_libretro.dll"
+          python -X utf8 pruebas/emuladores/jugar.py jugar/rex-consola.exe jugar psp
+          if ($LASTEXITCODE) { Get-ChildItem jugar -Recurse -Filter ultimo.txt | Get-Content -Tail 30; exit 1 }
+      - name: Subirlo a la Release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "REX $GITHUB_REF_NAME" --notes "REX $GITHUB_REF_NAME" || true
+          gh release upload "$GITHUB_REF_NAME" "rexpsp-windows-x86_64.zip#PSP de REX (lo baja REX en Windows)" --clobber
   # Cuánto rinde en un procesador ARM de verdad, contra el que se usa hoy. Sin gráfica: solo sirve para comparar entre ellos.
   medir:
     runs-on: ubuntu-24.04-arm

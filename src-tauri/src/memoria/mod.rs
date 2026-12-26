@@ -284,6 +284,13 @@ pub async fn mem_poner(app: AppHandle, dir: String, valor_nuevo: f64, tipo_valor
     }
 }
 
+/// Hay un juego abierto en el buscador de memoria o en el menú de trucos.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn en_uso(app: &AppHandle) -> bool {
+    use tauri::Manager;
+    app.state::<EstadoMemoria>().sesion.try_lock().map_or(true, |s| s.is_some())
+}
+
 /// El proceso del juego conectado (el candado se suelta enseguida).
 #[cfg(any(windows, target_os = "linux"))]
 fn proceso(estado: &EstadoMemoria) -> Result<Arc<Proceso>, String> {
@@ -381,9 +388,13 @@ pub async fn menu_flotante(app: AppHandle, mostrar: Option<bool>) -> Result<(), 
 /// Deben ser IGUALES a los `additionalBrowserArgs` de la ventana principal en
 /// tauri.conf.json: WebView2 no deja crear una segunda ventana con otros argumentos
 /// (sale en blanco y no carga nada).
-const ARGS_NAVEGADOR: &str = "--disable-features=msWebOOUI,msPdfOOUI --autoplay-policy=no-user-gesture-required";
+pub(crate) const ARGS_NAVEGADOR: &str = "--disable-features=msWebOOUI,msPdfOOUI --autoplay-policy=no-user-gesture-required";
 
 pub(crate) fn alternar(app: &AppHandle, mostrar: Option<bool>) -> Result<(), String> {
+    // Con un juego de consola abierto, la tecla de trucos abre el panel de ese juego.
+    if mostrar != Some(false) && crate::emu_juego::hay_juego() {
+        return crate::emu_juego::panel(app, None);
+    }
     if let Some(w) = app.get_webview_window("trucos") {
         let visible = w.is_visible().unwrap_or(false);
         let quiero = mostrar.unwrap_or(!visible);

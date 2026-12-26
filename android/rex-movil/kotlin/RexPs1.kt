@@ -453,10 +453,13 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             val dibuja = if (vulkan >= 0) JSONObject(Ps1Nativo.orden("pintados", "{}")) else null
             val otro = orden("cargar", JSONObject().put("n", PRUEBA)); if (error.isEmpty()) error = otro
             Ps1Nativo.orden("borrar_rapida", JSONObject().put("n", PRUEBA).toString())
-            if (vulkan >= 0) Ps1Nativo.orden("borrar_rapida", JSONObject().put("n", MISMO).toString())
+            // A medias se guarda: la próxima vez se compara con el mismo momento.
+            if (vulkan >= 0 && (mejor != null || error.isNotEmpty())) Ps1Nativo.orden("borrar_rapida", JSONObject().put("n", MISMO).toString())
             runOnUiThread {
                 raiz.removeView(v); sonda = null; pausa = parado()
                 if (cancelado) { mejor = null; guardarAjustes(); return@runOnUiThread }
+                // Sin el momento de antes no hay cómo comparar: se queda con OpenGL y no lo intenta en cada apertura.
+                if (vulkan >= 0 && error.isNotEmpty()) pref.edit().putBoolean("vk_ya_$juego", true).apply()
                 if (vulkan >= 0) { guardarAjustes(); if (mejor != null && error.isEmpty() && dibuja?.has("vk") == true) elegirGrafica(dibuja.optBoolean("vk"), va); return@runOnUiThread }
                 // A medias (la persona salió) o sin poder probar: todo queda como estaba.
                 val c = mejor

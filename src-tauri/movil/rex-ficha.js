@@ -15,7 +15,7 @@
     const atras = fondo || img, tipo = fondo ? "conFondo" : img ? "soloPortada" : "sinImagen";
     // Con fondo y sin portada no se ponen letras encima: taparían la imagen.
     const portada = img ? `<img data-g="p" src="${esc(img)}" alt="">` : fondo ? "" : esc(nombre.slice(0, 2).toUpperCase());
-    return `<div class="fcCabeza ${tipo}">${atras ? `<img class="fcFondo"${fondo ? ' data-g="f"' : ""} src="${esc(atras)}" alt="">` : ""}
+    return `<div class="fcCabeza ${tipo}">${atras ? `<img class="fcFondo" data-g="${fondo ? "f" : "p"}" src="${esc(atras)}" alt="">` : ""}
       ${portada ? `<span class="fcPortada">${portada}</span>` : ""}
       <div class="fcTitulo">${etiqueta ? `<span class="fcEtq">${esc(etiqueta)}</span>` : ""}<h2 data-no-traducir>${esc(nombre)}</h2></div>
       ${atras ? '<button class="fcVer" aria-label="Ver la imagen completa"><span aria-hidden="true">⤢</span></button>' : ""}</div>
@@ -65,7 +65,7 @@
   const quitarGrande = clave => inv("grande_guardar", { clave, datos: null }).catch(() => {});
   /** Guarda la copia nítida de `bytes`. Si no puede, borra la que hubiera: nunca queda la vieja. */
   async function ponerGrande(clave, bytes) {
-    try { await inv("grande_guardar", { clave, datos: await R.achicar(bytes, true, 1600, 1150000) }); }
+    try { await inv("grande_guardar", { clave, datos: await R.achicar(bytes, true, 1920, 1150000) }); }
     catch { await quitarGrande(clave); }
   }
   const borrarGrandes = clave => Promise.all([quitarGrande(clave + ":p"), quitarGrande(clave + ":f")]);

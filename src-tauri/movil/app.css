@@ -483,12 +483,14 @@ ul.psPasos { list-style: none; padding: 0; }
 /* Ficha del juego (rex-ficha.js). El difuminado es fijo y sobre una imagen pequeña. */
 .fcCabeza { position: relative; overflow: hidden; border-radius: var(--radius-sm); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: end; box-sizing: border-box; height: 200px; padding: 10px; background: linear-gradient(135deg, #3b1d6e, #0c5f73); }
 .fcFondo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.fcCabeza.soloPortada .fcFondo { left: -10%; top: -10%; width: 120%; height: 120%; filter: blur(10px) brightness(.45); }
-.fcCabeza.conFondo::after { content: ""; position: absolute; inset: 35% 0 0; background: linear-gradient(transparent, rgba(0,0,0,.88)); }
+.soloPortada .fcFondo { object-position: center 20%; }
+/* Ajuste «Fondo borroso en la ficha». */
+.fcBorroso .fcFondo { left: -10%; top: -10%; width: 120%; height: 120%; filter: blur(10px) brightness(.45); }
+.fcCabeza.conFondo::after, .fcCabeza.soloPortada::after { content: ""; position: absolute; inset: 35% 0 0; background: linear-gradient(transparent, rgba(0,0,0,.88)); }
 .fcPortada { position: relative; z-index: 1; display: grid; place-items: center; width: 72px; height: 96px; border-radius: 10px; overflow: hidden; background: rgba(0,0,0,.35); color: #fff; font-size: 24px; font-weight: 800; }
 .fcPortada img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
-.soloPortada .fcPortada { width: 130px; height: 180px; background: none; }
-.soloPortada .fcPortada img { filter: drop-shadow(0 4px 10px rgba(0,0,0,.6)); object-position: center bottom; }
+.fcBorroso .soloPortada .fcPortada { width: 130px; height: 180px; background: none; }
+.fcBorroso .soloPortada .fcPortada img { filter: drop-shadow(0 4px 10px rgba(0,0,0,.6)); object-position: center bottom; }
 .fcTitulo { position: relative; z-index: 1; grid-column: 1 / -1; min-width: 0; color: #fff; text-shadow: 0 1px 3px #000; }
 .fcPortada ~ .fcTitulo { grid-column: 2; }
 .fcTitulo h2 { margin: 0; color: #fff; font-size: 18px; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -501,7 +503,7 @@ ul.psPasos { list-style: none; padding: 0; }
 .fcDatos div[hidden] { display: none; }
 .fcDatos dt { font-size: 11px; color: var(--muted); }
 .fcDatos dd { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
-@media (orientation: landscape) { .fcDatos { grid-template-columns: repeat(5, minmax(0, 1fr)); } .fcCabeza { height: 150px; } .soloPortada .fcPortada { width: 110px; height: 130px; } }
+@media (orientation: landscape) { .fcDatos { grid-template-columns: repeat(5, minmax(0, 1fr)); } .fcCabeza { height: 150px; } .fcBorroso .soloPortada .fcPortada { width: 110px; height: 130px; } }
 .fcSinopsis { display: grid; gap: 6px; margin: 8px 0; min-width: 0; }
 .fcSinopsis p { margin: 0; }
 .fcTexto { font-size: 14px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }

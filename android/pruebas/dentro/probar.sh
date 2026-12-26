@@ -68,11 +68,12 @@ if [ $C = psp ]; then
     ver | grep -q "Esa clave no abre" || { echo "::error::No dijo que la clave era mala"; MAL=1; }
     adb shell input text 1234; adb shell input keyevent ENTER; sleep 15; foto 13_abierto
     # Como lo hace la persona: «Jugar» en la ficha, no `am start`.
+    peso() { for p in $(adb shell "ps -A -o PID,NAME" | tr -d '\r' | awk -v p=$P '$2==p || $2 ~ /webview.*sandboxed/ {print $1}'); do adb shell cat /proc/$p/smaps_rollup | awk '/^Pss:/{print $2}'; done | awk '{s+=$1} END{print int(s/1024)}'; }
+    echo "::notice::REX abierto, antes de jugar: $(peso) MB"
     for k in 1 2 3; do tocar "▶ Jugar"; sleep 12; adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -q RexPs1 && break; ver | grep -q "Jugar así" && tocar "Jugar así"; done; sleep 10; foto 14_jugando
     adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -q RexPs1 || { echo "::error::«Jugar» no abrió el juego"; ver | grep -oP 'text="\K[^"]+' | head -40; MAL=1; }
-    # Modo liviano: la página de REX se cierra sola, el juego sigue y al salir vuelve PlayStation.
-    peso() { for p in $(adb shell "ps -A -o PID,NAME" | tr -d '\r' | awk -v p=$P '$2==p || $2 ~ /webview.*sandboxed/ {print $1}'); do adb shell cat /proc/$p/smaps_rollup | awk '/^Pss:/{print $2}'; done | awk '{s+=$1} END{print int(s/1024)}'; }
-    J1=$(adb shell pidof $P:ps1); echo "::notice::REX detrás del juego: $(peso) MB. Libre: $(adb shell cat /proc/meminfo | awk '/MemAvailable/{print int($2/1024)}') MB"
+    # Modo liviano (la memoria se midió antes de «Jugar»): la página de REX se cierra sola, el juego sigue y al salir vuelve PlayStation.
+    J1=$(adb shell pidof $P:ps1); true
     for k in $(seq 15); do [ -z "$(adb shell pidof $P)" ] && break; sleep 4; done; sleep 5; foto 14b_liviano
     [ -z "$(adb shell pidof $P)" ] || { echo "::error::REX no se apartó"; MAL=1; }
     [ -n "$J1" ] && [ "$J1" = "$(adb shell pidof $P:ps1)" ] || { echo "::error::El juego no siguió al apartarse REX"; MAL=1; }

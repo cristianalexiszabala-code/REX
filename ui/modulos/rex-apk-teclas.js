@@ -145,7 +145,7 @@
 
   addEventListener("DOMContentLoaded", () => TAURI?.event?.listen("apk-teclas", ({ payload: p }) => {
     if (p.que === "listas") aviso(`🎮 Teclas listas: ${p.perfil.palanca ? "WASD mover, " : ""}${p.perfil.botones.slice(0, 4).map(b => letra(b.tecla)).join(", ")}${p.perfil.mirar ? ", Tab apuntar" : ""}`);
-    if (p.que === "no") aviso("No vi los controles. Ponlos en Consolas › Juegos de Android › Teclas", "#f5b400");
+    if (p.que === "no") aviso("No vi los controles. Ponlos en Emuladores › Juegos de Android › Teclas", "#f5b400");
     if (p.que === "pausa") aviso("Teclas en pausa (F9 para seguir)");
   }));
   window.RexApkTeclas = { guia, editar, elegir };

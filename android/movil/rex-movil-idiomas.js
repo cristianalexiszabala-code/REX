@@ -339,5 +339,7 @@ No pude buscar. Revisa tu internet.|I couldn't search. Check your internet.|Não
 Guardar|Save|Salvar|Enregistrer|Speichern|Salva|保存|저장|保存
 Ver la imagen completa|See the full image|Ver a imagem completa|Voir l'image entière|Ganzes Bild ansehen|Vedi l'immagine intera|画像全体を見る|전체 이미지 보기|查看完整图片
 Ampliar o ajustar|Zoom in or fit|Ampliar ou ajustar|Agrandir ou ajuster|Vergrößern oder anpassen|Ingrandisci o adatta|拡大／全体表示|확대 또는 맞춤|放大或适应屏幕
+Fondo borroso en la ficha|Blurred background on the game page|Fundo desfocado na ficha|Fond flou sur la fiche|Unscharfer Hintergrund auf der Spielseite|Sfondo sfocato nella scheda|ゲーム情報の背景をぼかす|게임 정보 배경 흐리게|游戏详情背景模糊
+Difumina la imagen de arriba al abrir un juego. Apagado se ve nítida.|Blurs the picture at the top when you open a game. When off, it looks sharp.|Desfoca a imagem de cima ao abrir um jogo. Desligado, fica nítida.|Floute l'image du haut quand tu ouvres un jeu. Désactivé, elle reste nette.|Zeichnet das Bild oben beim Öffnen eines Spiels weich. Aus: Es bleibt scharf.|Sfoca l'immagine in alto quando apri un gioco. Se disattivato, resta nitida.|ゲームを開いたとき上の画像をぼかします。オフなら鮮明に表示されます。|게임을 열 때 위쪽 이미지를 흐리게 합니다. 끄면 선명하게 보입니다.|打开游戏时模糊顶部图片。关闭时清晰显示。
 Fondo|Background|Fundo|Fond|Hintergrund|Sfondo|背景|배경|背景`.split("\n").forEach(r => { const c = r.split("|"); L.forEach((l, i) => { D[l][c[0].trim()] = c[i + 1]; }); });
 })();

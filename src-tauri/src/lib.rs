@@ -17,6 +17,7 @@ mod teclas_nucleo;
 mod ayuda;
 mod biblioteca;
 mod webview_ram;
+mod unity_resolucion;
 mod cheats;
 mod cofre;
 mod conexiones;
@@ -24,6 +25,24 @@ mod desinstalar;
 mod descargas;
 mod consola;
 mod emuladores;
+mod emu_juego;
+mod emu_abrir;
+#[path = "emu_play.rs"]
+mod play;
+/// Compartidos con la app del celular: trucos en vivo, partidas guardadas y juegos comprimidos.
+#[path = "../../android/rex-movil/src-tauri/src/play_guardadas.rs"]
+mod play_guardadas;
+#[path = "../../android/rex-movil/src-tauri/src/play_comprimido.rs"]
+mod play_comprimido;
+#[path = "../../android/rex-movil/src-tauri/src/rar.rs"]
+mod rar;
+use juegos_consola::play_disco;
+#[path = "../../android/rex-movil/src-tauri/src/vivo.rs"]
+#[allow(dead_code)]
+mod vivo;
+mod juegos_consola;
+#[path = "../../android/rex-movil/src-tauri/src/sinopsis_red.rs"]
+mod sinopsis_red;
 mod limpieza;
 mod tiendas;
 mod escritorio;
@@ -94,6 +113,7 @@ pub fn run() {
     // Debe ser el primer plugin. Un segundo REX no arranca: muestra la ventana del primero.
     let b = tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
         // CAZU v0.38.3: Moonlight abre «REX --jugar <id>»: el juego pasa por el acelerador.
+        webview_ram::despertar(app);
         if jugar_desde_args(app, &args) {
             return;
         }
@@ -120,8 +140,12 @@ pub fn run() {
             if let (tauri::WindowEvent::CloseRequested { .. }, "main") = (e, w.label()) {
                 escritorio::cierre_pedido(tauri::Manager::app_handle(w));
             }
+            if let (tauri::WindowEvent::Focused(true), "main") = (e, w.label()) {
+                webview_ram::al_frente(tauri::Manager::app_handle(w));
+            }
         })
         .setup(|app| {
+            play::iniciar(app.handle());
             // Registro de errores (rex.log) y captura de cierres; lo primero, para anotar todo lo demás.
             if let Ok(d) = tauri::Manager::path(app).app_log_dir() {
                 registro::iniciar(d);
@@ -304,6 +328,7 @@ pub fn run() {
             potencia::potencia_volver_fabrica,
             potencia::potencia_pendiente,
             optimizar::pc_optimizar,
+            optimizar::equipo_energia,
             modo_juego::ram_liberar,
             modo_juego::apps_abiertas,
             modo_juego::apps_cerrar,
@@ -352,6 +377,23 @@ pub fn run() {
             emuladores::emuladores_lista,
             emuladores::emulador_instalar,
             emuladores::emulador_jugar,
+            emu_juego::emu_motor,
+            emu_juego::emu_motor_bajar,
+            emu_juego::emu_recuerdo,
+            emu_juego::emu_jugar,
+            emu_juego::emu_abierto,
+            emu_juego::emu_orden,
+            emu_juego::emu_panel,
+            emu_abrir::emu_sacar,
+            emu_abrir::emu_sacar_cancelar,
+            play_guardadas::guardadas_lista,
+            play_guardadas::guardadas_buscar,
+            play_guardadas::guardadas_ficha,
+            play_guardadas::guardadas_cambiar,
+            play_guardadas::guardadas_copias,
+            play_guardadas::guardadas_volver,
+            play_guardadas::guardadas_borrar,
+            play_guardadas::guardadas_traer,
             tiendas::tiendas_importar,
             limpieza::limpieza_medir,
             rendimiento::rendimiento_pc,
@@ -360,6 +402,15 @@ pub fn run() {
             rendimiento::rendimiento_sugerencias,
             limpieza::limpieza_borrar,
             emuladores::emulador_ubicar,
+            juegos_consola::emu_biblioteca,
+            juegos_consola::emu_buscar,
+            juegos_consola::emu_carpeta,
+            juegos_consola::emu_agregar,
+            juegos_consola::emu_editar,
+            juegos_consola::emu_arte,
+            juegos_consola::emu_detectar,
+            juegos_consola::emu_sinopsis,
+            juegos_consola::emu_sinopsis_guardar,
             apk_pc::apk_pc_estado,
             apk_pc::apk_pc_agregar,
             apk_pc::apk_pc_quitar,

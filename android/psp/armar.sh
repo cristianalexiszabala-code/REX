@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Compila el «PSP de REX»: PPSSPP en una versión fija, con los cambios de parches/. Firmado: CAZU
-#   armar.sh <carpeta de trabajo> <arm64-v8a|x86_64|linux> <salida.zip o .so>
+#   armar.sh <carpeta de trabajo> <arm64-v8a|x86_64|linux|windows> <salida.zip o .so>
+# «windows» se corre en Windows, dentro de MSYS2, y usa el compilador de Visual Studio como libretro.
 # Necesita cmake, ninja y, para celular, ANDROID_NDK_HOME.
 set -euo pipefail
 # Fija a propósito: el PPSSPP que se baja de libretro cambia cada día y nadie lo prueba antes con REX.
@@ -12,8 +13,13 @@ if [ ! -f "$F/.rex-listo" ]; then
   for i in 1 2 3; do git fetch -q --depth 1 origin "$VERSION" && break; [ $i = 3 ] && exit 1; sleep $((i * 20)); done
   git checkout -q FETCH_HEAD
   for i in 1 2 3; do git submodule update -q --init --recursive --depth 1 --jobs 8 ext assets libretro && break; [ $i = 3 ] && exit 1; sleep $((i * 20)); done
-  for p in "$AQUI"/parches/*.patch; do git apply --whitespace=nowarn "$p"; done
+  for p in "$AQUI"/parches/*.patch; do tr -d "\r" < "$p" | git apply --whitespace=nowarn; done
   touch .rex-listo
+fi
+if [ "$ABI" = windows ]; then
+  make -C "$F/libretro" platform=windows_msvc2019_desktop_x64 -j"$(nproc)"
+  D=$(mktemp -d); cp "$F/libretro/ppsspp_libretro.dll" "$D/rexpsp_libretro.dll"
+  rm -f "$SALE"; (cd "$D" && zip -q -9 "$SALE" rexpsp_libretro.dll); ls -l "$SALE"; exit
 fi
 M=(-S "$F" -B "$T/$ABI" -G Ninja -Wno-dev -DCMAKE_BUILD_TYPE=Release -DLIBRETRO=ON -DHEADLESS=OFF)
 if [ "$ABI" != linux ]; then

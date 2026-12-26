@@ -21,16 +21,20 @@ mod psp_pc;
 pub mod juegos;
 mod actualizar;
 mod sinopsis;
+mod sinopsis_red;
 mod red;
 pub mod partidas_web;
 pub mod play;
-pub mod play_disco;
+pub mod play_ajustes;
+mod play_disco;
 mod play_guardadas;
 mod play_abrir;
+mod play_comprimido;
 mod play_cso;
 pub mod alicesoft;
 pub mod kirikiri;
 mod logros;
+mod pagina;
 #[path = "../../../../src-tauri/src/plugins_js.rs"]
 mod plugins_js;
 mod ps1;
@@ -47,7 +51,8 @@ pub fn run() {
     let b = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_opener::init());
+        .plugin(tauri_plugin_opener::init())
+        .plugin(pagina::Pagina::default());
     #[cfg(mobile)]
     let b = b.plugin(tauri_plugin_barcode_scanner::init());
     b.manage(juegos::Abierto::default())

@@ -27,6 +27,11 @@ static BAJANDO: AtomicBool = AtomicBool::new(false);
 /// «Actualizar» se pulsó con un juego abierto o traduciendo: se instala al terminar.
 static AL_TERMINAR: AtomicBool = AtomicBool::new(false);
 
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn bajando() -> bool {
+    BAJANDO.load(Ordering::SeqCst)
+}
+
 fn ocupado(app: &AppHandle) -> bool {
     use tauri::Manager;
     crate::acelerador::hay_juego_abierto() || app.state::<crate::traduccion::Control>().corriendo.load(Ordering::SeqCst)
