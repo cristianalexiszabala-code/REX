@@ -102,12 +102,12 @@ pub fn correr(pedido: &Path) -> Result<(), String> {
     let (mut medida, mut pausa, mut rapido, mut saltando) = ((0, 0), false, false, false);
     let (mut proximo, mut guardado) = (ns(), Instant::now());
     let mut marcha = (Instant::now(), 0u32, j.pintados(), 0u32); // desde cuándo, vueltas, imágenes, segundos lentos seguidos
-    let mut antes_menu = false;
+    let (mut antes_menu, mut solo) = (false, false);
     loop {
         if !ventana.is_open() { break }
         // 1. Lo que pide REX.
         loop {
-            let o = match ordenes_de_rex.try_recv() { Ok(o) => o, Err(TryRecvError::Empty | TryRecvError::Disconnected) => break };
+            let o = match ordenes_de_rex.try_recv() { Ok(o) => o, Err(TryRecvError::Empty) => break, Err(TryRecvError::Disconnected) => { solo = true; break } };
             let que = o["que"].as_str().unwrap_or("");
             let r = match que {
                 "pausa" => { pausa = o["v"]["si"] == true; if !pausa { pantalla.al_frente() } Ok(json!({})) }
@@ -156,6 +156,8 @@ pub fn correr(pedido: &Path) -> Result<(), String> {
             }
             if let Some((_, m)) = l.next() { dos = del_mando(&m) }
         }
+        // Si REX se cerró no hay panel que lo despause: el juego sigue solo, con sus atajos.
+        if solo { (pausa, menu) = (false, false) }
         if menu { pausa = true; let (x, y, w, h) = pantalla.donde(&ventana); decir(json!({ "evento": "menu", "x": x, "y": y, "w": w, "h": h })); }
         if pausa {
             if let Some(s) = &sonido { s.callar() }

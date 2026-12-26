@@ -136,6 +136,9 @@ pub struct Pedido {
 #[tauri::command]
 pub async fn emu_jugar(app: AppHandle, juego: Pedido) -> R<()> {
     aparte(move || {
+        // De a uno: dos toques seguidos no abren dos juegos.
+        static ABRIENDO: Mutex<()> = Mutex::new(());
+        let _uno = ABRIENDO.lock().unwrap_or_else(|e| e.into_inner());
         if abierto().is_some() { return Err("Ya hay un juego de consola abierto. Ciérralo primero.".into()) }
         if !Path::new(&juego.ruta).exists() { return Err("Ese juego ya no está ahí. ¿Lo moviste o desconectaste el disco?".into()) }
         match motor(&juego.consola).filter(|_| !juego.aparte) { Some(m) => dentro(app, juego, m), None => fuera(app, juego) }
