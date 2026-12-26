@@ -16,6 +16,42 @@ pub struct Sinopsis {
     pub fuente: String,
     #[serde(default)]
     pub enlace: String,
+    /// En qué idioma está («» = no se sabe). Se calcula al leer: no hace falta que venga guardado.
+    #[serde(default)]
+    pub idioma: String,
+    #[serde(default)]
+    pub traducida: bool,
+}
+
+impl Sinopsis {
+    pub fn nueva(texto: String, fuente: &str, enlace: String) -> Self {
+        Sinopsis { idioma: idioma_de(&texto).into(), texto, fuente: fuente.into(), enlace, traducida: false }
+    }
+}
+
+/// El idioma de un párrafo por sus palabras más comunes. Con poco texto o empate no se atreve.
+pub fn idioma_de(t: &str) -> &'static str {
+    let hay = |a: char, b: char| t.chars().filter(|c| (a..=b).contains(c)).count();
+    if hay('\u{3040}', '\u{30ff}') > 3 { return "ja"; }
+    if hay('\u{ac00}', '\u{d7a3}') > 5 { return "ko"; }
+    if hay('\u{4e00}', '\u{9fff}') > 8 { return "zh"; }
+    const COMUNES: [(&str, &str); 6] = [
+        ("es", " el la los las un una de del que y en con por para su es se al lo más como "),
+        ("en", " the a an of and to in is with for your you on this that his her as by from "),
+        ("pt", " o os as um uma de do da dos que e em com por para seu sua não é se no na "),
+        ("fr", " le la les un une de des du et en est avec pour dans que qui son sa ce il "),
+        ("de", " der die das ein eine und in ist mit für von zu den dem im auf sich des nicht "),
+        ("it", " il lo la gli un una di del della che e in con per è si nel sono suo da "),
+    ];
+    let mut v = COMUNES.map(|(i, _)| (0, i));
+    for w in t.to_lowercase().split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()) {
+        let w = format!(" {w} ");
+        for (n, (_, l)) in v.iter_mut().zip(COMUNES) {
+            n.0 += l.contains(&w) as usize;
+        }
+    }
+    v.sort_by(|a, b| b.0.cmp(&a.0));
+    if v[0].0 >= 4 && v[0].0 > v[1].0 { v[0].1 } else { "" }
 }
 
 pub const TOPE: usize = 2500;
@@ -112,7 +148,7 @@ fn elegir_wiki(v: &Value, nombre: &str, consola: &str) -> Option<Sinopsis> {
         let puntos = if suya { 3 } else { 0 }
             - p["index"].as_i64().unwrap_or(0).min(20) as i32 / 10;
         if mejor.as_ref().is_none_or(|(m, _)| puntos > *m) {
-            mejor = Some((puntos, Sinopsis { texto: limpiar(texto), fuente: "Wikipedia".into(), enlace: p["fullurl"].as_str().unwrap_or("").into() }));
+            mejor = Some((puntos, Sinopsis::nueva(limpiar(texto), "Wikipedia", p["fullurl"].as_str().unwrap_or("").into())));
         }
     }
     mejor.map(|x| x.1)
@@ -127,7 +163,7 @@ fn elegir_vndb(v: &Value, nombre: &str) -> Option<Sinopsis> {
     })?;
     let t = CODIGO.replace_all(x["description"].as_str()?, "").into_owned();
     let t = limpiar(&ORIGEN.replace(&t, ""));
-    (!t.is_empty()).then(|| Sinopsis { texto: t, fuente: "VNDB".into(), enlace: format!("https://vndb.org/{}", x["id"].as_str().unwrap_or("")) })
+    (!t.is_empty()).then(|| Sinopsis::nueva(t, "VNDB", format!("https://vndb.org/{}", x["id"].as_str().unwrap_or(""))))
 }
 
 async fn pedir(r: reqwest::RequestBuilder) -> Result<Value, String> {
@@ -146,16 +182,39 @@ async fn steam(c: &reqwest::Client, n: &str, idioma: &str) -> Result<Option<(Sin
     };
     let t = en(l).await?;
     let suyo = l == "english" || en("english").await.is_ok_and(|i| i != t);
-    Ok((!t.is_empty()).then(|| (Sinopsis { texto: t, fuente: "Steam".into(), enlace: format!("https://store.steampowered.com/app/{id}/") }, suyo)))
+    Ok((!t.is_empty()).then(|| (Sinopsis::nueva(t, "Steam", format!("https://store.steampowered.com/app/{id}/")), suyo)))
 }
 
-async fn wikipedia(c: &reqwest::Client, n: &str, consola: &str, idioma: &str) -> Result<Option<Sinopsis>, String> {
+const CAMPOS_WIKI: [(&str, &str); 8] = [
+    ("action", "query"), ("format", "json"), ("formatversion", "2"), ("inprop", "url"),
+    ("ppprop", "disambiguation"), ("exintro", "1"), ("explaintext", "1"), ("exlimit", "10"),
+];
+
+/// `suyo`: el idioma de la persona. Si el artículo hallado en otro idioma tiene su versión en ese, se
+/// trae esa: a veces el juego se llama distinto y por nombre no sale.
+async fn wikipedia(c: &reqwest::Client, n: &str, consola: &str, idioma: &str, suyo: &str) -> Result<Option<Sinopsis>, String> {
     let busca = format!("{n} {}", match idioma { "es" => "videojuego", "en" => "video game", _ => "" });
-    let v = pedir(c.get(format!("https://{idioma}.wikipedia.org/w/api.php")).query(&[
-        ("action", "query"), ("format", "json"), ("formatversion", "2"), ("generator", "search"), ("gsrsearch", busca.trim()), ("gsrlimit", "10"),
-        ("prop", "extracts|info|pageprops"), ("inprop", "url"), ("ppprop", "disambiguation"), ("exintro", "1"), ("explaintext", "1"), ("exlimit", "10"),
+    let v = pedir(c.get(format!("https://{idioma}.wikipedia.org/w/api.php")).query(&CAMPOS_WIKI).query(&[
+        ("prop", "extracts|info|pageprops|langlinks"), ("lllang", suyo), ("lllimit", "20"), ("generator", "search"), ("gsrsearch", busca.trim()), ("gsrlimit", "10"),
     ])).await?;
-    Ok(elegir_wiki(&v, n, consola))
+    let Some(x) = elegir_wiki(&v, n, consola) else { return Ok(None) };
+    if idioma != suyo {
+        if let Some(t) = titulo_en(&v, &x.enlace) {
+            let v = pedir(c.get(format!("https://{suyo}.wikipedia.org/w/api.php")).query(&CAMPOS_WIKI).query(&[("prop", "extracts|info"), ("titles", t)])).await;
+            let suya = v.ok().and_then(|v| {
+                let p = &v["query"]["pages"][0];
+                let t = limpiar(p["extract"].as_str()?);
+                (t.len() >= 60).then(|| Sinopsis::nueva(t, "Wikipedia", p["fullurl"].as_str().unwrap_or("").into()))
+            });
+            return Ok(Some(suya.unwrap_or(x)));
+        }
+    }
+    Ok(Some(x))
+}
+
+/// El título, en el otro idioma, del artículo con esa dirección.
+fn titulo_en<'a>(v: &'a Value, enlace: &str) -> Option<&'a str> {
+    v["query"]["pages"].as_array()?.iter().find(|p| p["fullurl"] == enlace)?["langlinks"][0]["title"].as_str()
 }
 
 async fn vndb(c: &reqwest::Client, n: &str) -> Result<Option<Sinopsis>, String> {
@@ -176,21 +235,22 @@ pub async fn en_internet(nombre: &str, consola: &str, idioma: &str) -> Result<Op
     // En consola no se mira Steam: allá «God of War» es el de 2018, no el de PS2.
     let sitios: &[&str] = if consola.is_empty() { &["steam", "wiki", "vndb", "wiki-en"] } else { &["wiki", "wiki-en"] };
     for s in sitios {
-        // Con la de Steam en inglés solo falta mirar si Wikipedia la tiene en el idioma de la persona.
-        if en_ingles.is_some() && *s != "wiki" {
-            break;
+        // Con la de Steam en inglés solo sirve otra si está en el idioma de la persona.
+        if en_ingles.is_some() && *s == "vndb" {
+            continue;
         }
         let r = match *s {
             "steam" => match steam(&c, &n, idioma).await {
                 Ok(Some((x, false))) => { en_ingles = Some(x); Ok(None) }
                 r => r.map(|x| x.map(|x| x.0)),
             },
-            "wiki" => wikipedia(&c, &n, consola, idioma).await,
-            "wiki-en" if idioma != "en" => wikipedia(&c, &n, consola, "en").await,
+            "wiki" => wikipedia(&c, &n, consola, idioma, idioma).await,
+            "wiki-en" if idioma != "en" => wikipedia(&c, &n, consola, "en", idioma).await,
             "vndb" => vndb(&c, &n).await,
             _ => continue,
         };
         match r {
+            Ok(Some(x)) if en_ingles.is_some() && x.idioma != idioma => contesto = true,
             Ok(Some(x)) => return Ok(Some((x, fallo.is_none()))),
             Ok(None) => contesto = true,
             Err(e) => fallo = Some(e),
@@ -241,6 +301,19 @@ mod pruebas {
     use std::path::PathBuf;
 
     #[test]
+    fn idiomas() {
+        assert_eq!(idioma_de("Forge your own path in Hollow Knight! An epic action adventure through a vast ruined kingdom of insects and heroes."), "en");
+        assert_eq!(idioma_de("Una aventura épica a través de un vasto reino de insectos y héroes que se encuentra en ruinas."), "es");
+        assert_eq!(idioma_de("Uma aventura em um reino que não é o seu, com os amigos e as armas do rei."), "pt");
+        assert_eq!((idioma_de("プレイヤーは学園で少女と出会う"), idioma_de("RPG 2003"), idioma_de("Hecho por X")), ("ja", "", ""));
+        // Lo guardado por la v0.45 no trae estos campos.
+        let s: Sinopsis = serde_json::from_str(r#"{"texto":"a","fuente":"Steam","enlace":""}"#).unwrap();
+        assert!(!s.traducida && s.idioma.is_empty());
+        let v = json!({ "query": { "pages": [{ "fullurl": "a" }, { "fullurl": "b", "langlinks": [{ "lang": "es", "title": "Otro nombre" }] }] } });
+        assert_eq!((titulo_en(&v, "b"), titulo_en(&v, "a")), (Some("Otro nombre"), None));
+    }
+
+    #[test]
     fn nombres() {
         for (a, b) in [("FIFA 14 (Europe) [En,Es].iso", "FIFA 14"), ("MyGame-1.0-pc", "MyGame"), ("Summer_Days v0.8b", "Summer Days"), ("Persona 5", "Persona 5"), ("Half-Life 2", "Half-Life 2"), ("1.0", "1.0")] {
             assert_eq!(para_buscar(a), b);
@@ -287,7 +360,7 @@ mod pruebas {
     fn la_escrita_a_mano_manda() {
         let d = std::env::temp_dir().join(format!("rex_sinopsis_{}", std::process::id()));
         let p = d.join("s.json");
-        let s = |f: &str| Some(Sinopsis { texto: f.into(), fuente: f.into(), enlace: String::new() });
+        let s = |f: &str| Some(Sinopsis::nueva(f.into(), f, String::new()));
         poner(&p, "a", s("mia"), true, escribir).unwrap();
         assert_eq!(poner(&p, "a", s("Steam"), false, escribir).unwrap(), s("mia"));
         poner(&p, "a", None, true, escribir).unwrap();

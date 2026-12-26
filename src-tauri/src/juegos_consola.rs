@@ -769,7 +769,7 @@ pub async fn emu_sinopsis(app: AppHandle, id: String, idioma: String, buscar: bo
 pub async fn emu_sinopsis_guardar(app: AppHandle, id: String, texto: String) -> Result<Option<Sinopsis>, String> {
     let b = base(&app)?;
     let t: String = texto.trim().chars().take(sinopsis_red::TOPE).collect();
-    let s = (!t.is_empty()).then(|| Sinopsis { texto: t, fuente: "mia".into(), enlace: String::new() });
+    let s = (!t.is_empty()).then(|| Sinopsis::nueva(t, "mia", String::new()));
     aparte(move || {
         fs::create_dir_all(&b).map_err(|e| e.to_string())?;
         sinopsis_red::poner(&b.join("sinopsis.json"), &id, s, true, escribir)

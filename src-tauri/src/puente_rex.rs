@@ -134,7 +134,7 @@ async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String
             if textos.len() > 60 || textos.iter().any(|t| t.len() > 1600) {
                 return Err("Demasiado texto de una vez".into());
             }
-            j(crate::traduccion::ui_traducir(textos, a(&v, "destino")?).await?)
+            j(crate::traduccion::ui_traducir(textos, a(&v, "destino")?, v["origen"].as_str().map(Into::into)).await?)
         }
         "mando_cerrar" => Ok(crate::mando::cerrar()),
         "biblioteca_editar" if matches!(v["acelerador"].as_str(), Some("extremo" | "potencia")) => {

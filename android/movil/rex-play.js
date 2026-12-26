@@ -182,9 +182,10 @@
   let ARTE = null, sacandoArte = false;
   const enVista = () => $('.vista[data-vista="play"]').classList.contains("activa");
   const pideArte = j => ["psp", "ps3"].includes(consolaDe(j)) || /\.pbp$/i.test(j.nombre);
+  const bytesDe = d => Uint8Array.from(atob(d.slice(d.indexOf(",") + 1)), c => c.charCodeAt(0));
   async function chico(d) {
     if (!d) return "";
-    try { return await R.achicar(Uint8Array.from(atob(d.slice(d.indexOf(",") + 1)), c => c.charCodeAt(0)), true); }
+    try { return await R.achicar(bytesDe(d), true); }
     catch { return ""; }
   }
   async function traerArte() {
@@ -200,6 +201,9 @@
           const r = await inv("play_arte", { uri: j.uri, nombre: j.nombre });
           ARTE[clave] = { icono: await chico(r.icono), fondo: await chico(r.fondo) };
           await inv("play_arte_guardar", { clave, ...ARTE[clave] });
+          // La copia grande de la ficha. La portada que puso la persona manda sobre el icono.
+          if (r.fondo) await window.REX_FICHA.ponerGrande(`c:${clave}:f`, bytesDe(r.fondo));
+          if (r.icono && !portada(j)) await window.REX_FICHA.ponerGrande(`c:${clave}:p`, bytesDe(r.icono));
         } catch { } // si no pudo leerlo, se vuelve a intentar la próxima vez que se abra REX
         repintarCaja(j.uri);
         await pausa(0);
@@ -384,6 +388,7 @@
   function olvidar(j) {
     for (const k of ["portada", "nombres"]) { const v = leer(k, {}); delete v[clavePortada(j)]; guardar(k, v); }
     mostrar(j.uri);
+    window.REX_FICHA.borrarGrandes("c:" + clavePortada(j));
     if (leer("ultimo", "") === j.uri) guardar("ultimo", "");
     JUEGOS = JUEGOS.filter(y => y.uri !== j.uri);
     pintar(); buscar(true);
@@ -662,6 +667,14 @@
     // La sinopsis vive fuera de dibujar(): se vuelve a colocar, sin pedirla otra vez.
     const caja = document.createElement("div");
     const F = window.REX_FICHA;
+    // Juegos de antes de la copia grande: el arte del disco se saca una vez más. Si la portada la puso
+    // la persona no hay original, y se ve la chica.
+    let delDisco = null;
+    const sacar = k => pideArte(j) ? async () => {
+      const d = (await (delDisco = delDisco || inv("play_arte", { uri: j.uri, nombre: j.nombre })))[k];
+      return d ? bytesDe(d) : null;
+    } : null;
+    const ponerBanner = F.banner(d, "c:" + clavePortada(j), { f: sacar("fondo"), p: portada(j) ? null : sacar("icono") });
     const contar = () => {
       if (pedidas || !["ps1", "psp", "ps2"].includes(c) || !(dentro(c) || ESTADO[c])) return;
       pedidas = true;
@@ -721,6 +734,7 @@
         <button class="b ancho" data-a="cerrar">Cerrar</button>
       </div>`;
       d.querySelector(".fcSitio").replaceWith(caja);
+      ponerBanner();
       d.firstElementChild.scrollTop = antes;
       avisos();
     };
@@ -800,6 +814,7 @@
     };
     dibujar();
     d.showModal();
+    ponerBanner();
     F.sinopsis(caja, { clave: "c:" + clavePortada(j), id: null, nombre: nombre(j), consola: /^ps([1-4]|p)$/.test(c) ? c : "" });
     contar();
     delJuego();
@@ -965,8 +980,10 @@
     try {
       const r = await inv("plugin:dialog|open", { options: { multiple: false, directory: false, filters: [{ name: "Imagen", extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp"] }] } });
       if (!r) return;
-      const datos = await R.achicar(await inv("imagen_leer", { ruta: typeof r === "string" ? r : r.path }), true);
+      const original = await inv("imagen_leer", { ruta: typeof r === "string" ? r : r.path });
+      const datos = await R.achicar(original, true);
       guardar("portada", { ...leer("portada", {}), [clavePortada(j)]: datos });
+      await window.REX_FICHA.ponerGrande(`c:${clavePortada(j)}:p`, original);
       pintar();
     } catch (e) { aviso("No pude usar esa imagen: " + String(e), true); }
   }

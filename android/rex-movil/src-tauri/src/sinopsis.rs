@@ -3,12 +3,14 @@
 //! es mejor quedarse sin sinopsis que mostrar la de otro. Firmado: CAZU
 use crate::juegos::{self, JuegoLocal};
 use crate::play::aparte;
-use crate::sinopsis_red::{en_internet, limpiar, poner, re, todas, Sinopsis, TOPE};
+use crate::sinopsis_red::{en_internet, idioma_de, limpiar, poner, re, todas, Sinopsis, TOPE};
 use regex::Regex;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
+use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
 /* ---------------- la que trae el juego ---------------- */
@@ -58,7 +60,7 @@ pub fn del_juego(j: &JuegoLocal) -> Option<Sinopsis> {
     }?;
     // Una frase suelta («Hecho por X») o la descripción de fábrica no es una sinopsis.
     let t = limpiar(&t);
-    (t.chars().count() >= 40 && !t.contains("NW.js")).then(|| Sinopsis { texto: t, fuente: "juego".into(), enlace: String::new() })
+    (t.chars().count() >= 40 && !t.contains("NW.js")).then(|| Sinopsis::nueva(t, "juego", String::new()))
 }
 
 /* ---------------- guardado y comandos ---------------- */
@@ -72,14 +74,21 @@ fn archivo(app: &AppHandle) -> Result<PathBuf, String> {
 pub async fn sinopsis_leer(app: AppHandle, clave: String, id: Option<String>) -> Result<Option<Sinopsis>, String> {
     let p = archivo(&app)?;
     let j = id.map(|id| juegos::leer_meta(&juegos::dir_juegos(&app)?, &id)).transpose()?;
-    aparte(move || Ok(todas(&p).remove(&clave).or_else(|| del_juego(&j?)))).await
+    aparte(move || Ok(todas(&p).remove(&clave).or_else(|| del_juego(&j?)).map(|mut s| {
+        s.idioma = idioma_de(&s.texto).into();
+        s
+    }))).await
 }
 
 /// Busca en internet por el nombre y la guarda. null = ningún sitio tiene un juego con ese nombre.
 #[tauri::command]
-pub async fn sinopsis_buscar(app: AppHandle, clave: String, nombre: String, consola: String, idioma: String) -> Result<Option<Sinopsis>, String> {
+pub async fn sinopsis_buscar(app: AppHandle, clave: String, nombre: String, consola: String, idioma: String, solo_suyo: Option<bool>) -> Result<Option<Sinopsis>, String> {
     let p = archivo(&app)?;
     let Some((s, firme)) = en_internet(&nombre, &consola, &idioma).await? else { return Ok(None) };
+    // El juego ya trae una en otro idioma: solo interesa si esta está en el de la persona.
+    if solo_suyo == Some(true) && s.idioma != idioma {
+        return Ok(None);
+    }
     if !firme {
         return Ok(Some(s));
     }
@@ -91,8 +100,38 @@ pub async fn sinopsis_buscar(app: AppHandle, clave: String, nombre: String, cons
 pub async fn sinopsis_guardar(app: AppHandle, clave: String, texto: String) -> Result<Option<Sinopsis>, String> {
     let p = archivo(&app)?;
     let t: String = texto.trim().chars().take(TOPE).collect();
-    let s = (!t.is_empty()).then(|| Sinopsis { texto: t, fuente: "mia".into(), enlace: String::new() });
+    let s = (!t.is_empty()).then(|| Sinopsis::nueva(t, "mia", String::new()));
     aparte(move || poner(&p, &clave, s, true, rex_ps1::partidas::escribir)).await
+}
+
+/// Traduce los trozos con el traductor que la persona ya configuró en «Traducir».
+#[tauri::command]
+pub async fn sinopsis_trozos(cfg: crate::traduccion::proveedores::Config, origen: String, destino: String, textos: Vec<String>) -> Result<Vec<String>, String> {
+    use crate::traduccion::proveedores::{traducir, Fallo};
+    if textos.len() > 60 || textos.iter().map(String::len).sum::<usize>() > 4 * TOPE {
+        return Err("Demasiado texto".into());
+    }
+    let c = reqwest::Client::builder().timeout(Duration::from_secs(60)).build().map_err(|e| e.to_string())?;
+    let m: BTreeMap<String, String> = textos.iter().enumerate().map(|(i, t)| (format!("{i:03}"), t.clone())).collect();
+    match traducir(&c, &cfg, &origen, &destino, &m).await {
+        // Si falta un trozo no se guarda una mezcla de dos idiomas.
+        Ok(r) => m.keys().map(|k| r.get(k).filter(|t| !t.trim().is_empty()).cloned().ok_or_else(|| "La traducción llegó incompleta".to_string())).collect(),
+        Err(Fallo::Grave(e) | Fallo::Leve(e) | Fallo::Rota(e)) => Err(e),
+        Err(_) => Err("El traductor está ocupado; inténtalo en un momento".into()),
+    }
+}
+
+/// Guarda la sinopsis ya traducida, con su fuente de siempre.
+#[tauri::command]
+pub async fn sinopsis_traducida(app: AppHandle, clave: String, mut sinopsis: Sinopsis) -> Result<Option<Sinopsis>, String> {
+    let p = archivo(&app)?;
+    sinopsis.texto = sinopsis.texto.trim().chars().take(2 * TOPE).collect();
+    if sinopsis.texto.is_empty() || !["juego", "Steam", "Wikipedia", "VNDB"].contains(&sinopsis.fuente.as_str()) {
+        return Err("Sinopsis no válida".into());
+    }
+    sinopsis.traducida = true;
+    sinopsis.idioma = idioma_de(&sinopsis.texto).into();
+    aparte(move || poner(&p, &clave, Some(sinopsis), false, rex_ps1::partidas::escribir)).await
 }
 
 #[cfg(test)]
