@@ -322,7 +322,18 @@ async function banners(b) {
 
     await abrir(p, 'j1');
     comprobar(await p.$(`${hoja} .fcCabeza.soloPortada`) && (await ancho(p, `${hoja} .fcPortada img`))[0] === 800, 'solo portada');
+    const filtro = () => p.$eval(`${hoja} .fcFondo`, e => getComputedStyle(e).filter);
+    comprobar((await ancho(p, `${hoja} .fcFondo`))[0] === 800 && await filtro() === 'none', 'fondo nítido con la grande');
     await jugarALaVista('solo portada'); await foto('solo_portada');
+    // El ajuste «Fondo borroso en la ficha» se guarda y se puede quitar.
+    const borroso = async () => {
+      await cerrar(p); await p.waitForTimeout(150); await p.evaluate(() => window.RexMovilAjustes.abrir());
+      await p.click('dialog[open] [data-k="borroso"]'); await foto('ajuste_borroso'); await p.click('dialog[open] [data-a="ok"]'); await abrir(p, 'j1');
+      return [await filtro(), await p.evaluate(() => JSON.parse(localStorage.getItem('rex.movil.ajustes')).borroso)];
+    };
+    let r = await borroso(); comprobar(r[0].includes('blur') && r[1] === true, 'ajuste borroso ' + r);
+    await jugarALaVista('borroso'); await foto('borroso');
+    r = await borroso(); comprobar(r[0] === 'none' && r[1] === false, 'ajuste nítido ' + r);
     await abrir(p, 'j2');
     comprobar(await p.$(`${hoja} .fcCabeza.sinImagen`) && !(await p.$(`${hoja} .fcVer`)), 'sin imagen no se amplía');
     await foto('sin_imagen');

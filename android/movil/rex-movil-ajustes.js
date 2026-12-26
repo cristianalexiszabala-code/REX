@@ -13,7 +13,7 @@
   // Las que tienen dibujo en pixel art dentro de rex-mascota.js.
   const PERSONAJES = [["gato", "Mochi"], ["chica", "Rexi"], ["chibi", "Nubi"], ["chad", "Chad"], ["panico", "Pánico"], ["sandio", "Sandío"]];
   const CONSEJOS = ["Arrástrame y suéltame lejos. ¡Me gusta volar!", "Toca el nombre de tu PC, arriba, para revisar la conexión.", "En «Partidas con el PC» sigues donde ibas.", "Si el juego calienta el teléfono, prueba el ahorro de batería en Ajustes."];
-  let cfg = { letra: 100, vibrar: true, idioma: localStorage.getItem("rex-idioma") || "es", ahorro: false, mascota: !POCA_RAM && !TELE, personaje: "gato", comoPC: false, acento: "", navidad: true, pais: "auto" };
+  let cfg = { letra: 100, vibrar: true, idioma: localStorage.getItem("rex-idioma") || "es", ahorro: false, mascota: !POCA_RAM && !TELE, personaje: "gato", comoPC: false, acento: "", navidad: true, pais: "auto", borroso: false };
   try { Object.assign(cfg, JSON.parse(localStorage.getItem("rex.movil.ajustes") || "{}")); } catch (e) {}
   const guardar = () => { try { localStorage.setItem("rex.movil.ajustes", JSON.stringify(cfg)); } catch (e) {} };
   const t = x => window.RexIdioma?.t(x) ?? x;
@@ -70,6 +70,7 @@
   function aplicar() {
     const st = document.documentElement.style;
     st.setProperty("--rxa-letra", cfg.letra / 100);
+    document.body.classList.toggle("fcBorroso", !!cfg.borroso);
     if (cfg.comoPC && cfg.acento) { document.body.style.setProperty("--accent", cfg.acento); } else document.body.style.removeProperty("--accent");
     window.RexNavidad?.aplicar({ "fie.modo": cfg.navidad ? "auto" : "no", "fie.pais": cfg.pais, "nav.ahorro": cfg.ahorro, "col.acento": cfg.comoPC ? cfg.acento : "" });
     mascota();
@@ -111,6 +112,7 @@
       ${rango("mando", "Tamaño de los botones al jugar", 60, 160, 5)}
       ${VIBRA ? inter("vibrar", "Vibrar al tocar") : ""}
       ${inter("ahorro", "Ahorro de batería", "Fondo quieto, sin efectos ni mascota, y los juegos empiezan en modo Ahorro.")}
+      ${inter("borroso", "Fondo borroso en la ficha", "Difumina la imagen de arriba al abrir un juego. Apagado se ve nítida.")}
       ${inter("navidad", "Decorar en las fiestas", "Luces y adornos en las fiestas mundiales y las de tu país.")}
       ${lista("pais", "País de las fiestas", [["auto", "Automático"], ["mundo", "Solo mundiales"], ["CO", "Colombia"], ["US", "Estados Unidos"], ["VE", "Venezuela"], ["PE", "Perú"], ["AR", "Argentina"]])}
       ${inter("mascota", "Mascota", "Pequeña, abajo. Se esconde mientras juegas.")}
