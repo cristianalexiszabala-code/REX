@@ -758,6 +758,7 @@ async fn lanzar(
     if juego.tecnologias.iter().any(|t| t == "magpie") && !juego.tecnologias.iter().any(|t| t == "lossless") {
         crate::reescalado::magpie_al_jugar(&app, hijo.id(), &carpeta);
     }
+    diario.extend(crate::ventana_juego::al_jugar(&app, &id, hijo.id(), &carpeta, &juego.tecnologias));
     let diario_inicio = diario.clone();
     crate::monitor::juego_abierto(&app, hijo.id());
     let _ = app.emit("juego-abierto", serde_json::json!({ "id": id, "nombre": juego.nombre })); // para el teléfono y la ventana
@@ -806,6 +807,7 @@ async fn lanzar(
                 esperar_proceso(pid);
             }
         }
+        crate::ventana_juego::al_cerrar(&id);
         let minutos = (inicio.elapsed().as_secs() + 30) / 60;
         let mut diario = diario;
         devolver_unity(&app, unity);

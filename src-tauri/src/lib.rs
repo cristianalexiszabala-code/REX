@@ -18,6 +18,7 @@ mod ayuda;
 mod biblioteca;
 mod webview_ram;
 mod unity_resolucion;
+mod ventana_juego;
 mod cheats;
 mod cofre;
 mod conexiones;
@@ -157,6 +158,7 @@ pub fn run() {
             jugar_desde_args(app.handle(), &args);
             escritorio::esconder_si_toca(app.handle(), &args);
             if let Ok(d) = tauri::Manager::path(app).app_data_dir() {
+                ventana_juego::iniciar(d.clone());
                 reescalado::iniciar(d);
             }
             // Seguro: si la página tardara o fallara, la ventana se muestra igual a los 4 s.
@@ -349,6 +351,7 @@ pub fn run() {
             reescalado::reescalado_pagina,
             reescalado::reescalado_instalar,
             reescalado::reescalado_ubicar,
+            ventana_juego::ventana_general,
             modmenu::modmenu_ajustes,
             modmenu::modmenu_estado,
             modmenu::modmenu_instalar,
@@ -448,6 +451,7 @@ pub fn run() {
             if let tauri::RunEvent::Exit = e {
                 apk_teclas::terminar();
                 potencia::mantener::al_salir(app);
+                ventana_juego::soltar();
                 registro::cerrar_bien();
             }
         });

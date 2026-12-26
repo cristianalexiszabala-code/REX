@@ -38,7 +38,7 @@ async function entrar(p) {
 }
 
 async function abrir(nav, errores, { juegos = JUEGOS, partidas = 1, tipo = 'rpgmaker', tema = 'neon', llamadas = [] } = {}) {
-  const ctx = await nav.newContext({ viewport: { width: 1280, height: 800 } });
+  const ctx = await nav.newContext({ viewport: { width: 1280, height: 800 }, userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/140' });
   await ctx.addInitScript(({ juegos, partidas, tipo, tema }) => {
     localStorage.setItem('rex-idioma-elegido', '1'); localStorage.setItem('rex.linux.avisoVisto', '1');
     localStorage.setItem('rex.tutorial', '{"pc":1,"cel":1,"que":1}'); sessionStorage.setItem('rex-saludo', '1');

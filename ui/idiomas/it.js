@@ -46,6 +46,7 @@ A.it = {
   "av.inicioOculto": ["Avvia nascosto vicino all'orologio", "All'accensione del PC, REX non apre la finestra: clicca sulla sua icona quando ti serve."],
   "anim.arranque": ["All'apertura di REX", "Diretto salta caricamento, saluto e suono.", ["Normale", "Diretto"]],
   "av.arranque": ["Quanto impiega ad aprirsi", "Le ultime volte che hai aperto REX su questo PC."],
+  "jg.ventana": ["Finestra dei giochi", "Come appaiono all'apertura. Ogni gioco può avere la sua in Prestazioni. Mentre giochi, Ctrl+Alt+Invio attiva e toglie lo schermo intero.", ["Così com'è", "Centrata", "Schermo intero", "Allungata"]],
   "jg.acelerador": ["Acceleratore al massimo per i nuovi giochi", "I giochi aggiunti partono con il profilo Massimo."],
   "dt.estadisticas": ["Contare obiettivi e totali", "Solo su questo PC. Nulla esce dal computer."],
   "fondo.horario": ["Cambiare lo sfondo in base all'ora", "Oceano di giorno e Galassia di notte."],

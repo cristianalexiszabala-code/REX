@@ -276,7 +276,7 @@ pub fn magpie_al_jugar(app: &AppHandle, pid: u32, carpeta: &Path) {
 pub fn magpie_al_jugar(_: &AppHandle, _: u32, _: &Path) {}
 
 #[cfg(windows)]
-mod ventana {
+pub(crate) mod ventana {
     use std::path::Path;
     use std::time::{Duration, Instant};
     use windows_sys::Win32::Foundation::{HWND, RECT};
@@ -287,7 +287,7 @@ mod ventana {
     use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible};
 
     /// Nombre de clase de la ventana escalada; el autor promete no cambiarlo (wiki de Magpie).
-    fn escalando() -> bool {
+    pub(crate) fn escalando() -> bool {
         let clase: Vec<u16> = "Window_Magpie_967EB565-6F73-4E94-AE53-00CC42592A22\0".encode_utf16().collect();
         unsafe {
             let h = FindWindowW(clase.as_ptr(), std::ptr::null());
@@ -295,7 +295,7 @@ mod ventana {
         }
     }
 
-    fn es_del_juego(pid: u32, juego: u32, carpeta: &Path) -> bool {
+    pub(crate) fn es_del_juego(pid: u32, juego: u32, carpeta: &Path) -> bool {
         if pid == juego {
             return true;
         }

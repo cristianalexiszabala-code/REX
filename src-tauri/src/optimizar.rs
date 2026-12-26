@@ -1006,6 +1006,7 @@ pub fn tecnologias_al_jugar(lista: &[String], carpeta: &Path) -> Vec<String> {
             }
             crate::herramientas::japones::MARCA => {} // se pone al abrir (acelerador.rs)
             "unity_900" | "unity_720" => {} // también al abrir (unity_resolucion.rs)
+            v if crate::ventana_juego::MARCAS.contains(&v) => {} // con el juego abierto (ventana_juego.rs)
             otro => d.push(format!("{}: actívalo en AMD Adrenalin (Alt+R) si no lo tienes en el perfil del juego", nombre_tecnologia(otro))),
         }
     }
@@ -1017,7 +1018,7 @@ pub fn tecnologias_al_jugar(lista: &[String], carpeta: &Path) -> Vec<String> {
         let dir = base.join("js").join("plugins");
         if dir.join("REX_Menu.js").is_file() {
             let datos = serde_json::json!({
-                "tecnologias": lista.iter().map(|t| serde_json::json!({ "id": t, "nombre": nombre_tecnologia(t) })).collect::<Vec<_>>(),
+                "tecnologias": lista.iter().filter(|t| !crate::ventana_juego::MARCAS.contains(&t.as_str())).map(|t| serde_json::json!({ "id": t, "nombre": nombre_tecnologia(t) })).collect::<Vec<_>>(),
                 "magpie": buscar_magpie(),
                 "lossless": buscar_lossless(),
             });

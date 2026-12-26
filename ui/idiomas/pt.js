@@ -46,6 +46,7 @@ A.pt = {
   "av.inicioOculto": ["Começar escondido perto do relógio", "Ao ligar o PC, o REX não abre a janela: clique no ícone quando quiser."],
   "anim.arranque": ["Ao abrir o REX", "Direto entra sem tela de carregamento, saudação nem som.", ["Normal", "Direto"]],
   "av.arranque": ["Quanto demora para abrir", "As últimas vezes que você abriu o REX neste PC."],
+  "jg.ventana": ["Janela dos jogos", "Como aparecem ao abrir. Cada jogo pode ter a sua em Desempenho. Enquanto joga, Ctrl+Alt+Enter liga e desliga a tela cheia.", ["Como vier", "Centralizada", "Tela cheia", "Esticada"]],
   "jg.acelerador": ["Acelerador no Máximo em jogos novos", "Os jogos que você adicionar começam com o perfil Máximo."],
   "dt.estadisticas": ["Contar conquistas e totais", "Só neste PC. Nada sai do seu computador."],
   "fondo.horario": ["Mudar o fundo conforme a hora", "Oceano de dia e Galáxia à noite."],

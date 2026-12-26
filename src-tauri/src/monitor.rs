@@ -562,6 +562,9 @@ fn otro_a_pantalla_completa() -> Option<isize> {
         return None;
     }
     let h = unsafe { GetForegroundWindow() };
+    if crate::ventana_juego::llenando(h as isize) {
+        return Some(h as isize); // con franjas negras a los lados: también lo tapa todo
+    }
     // 6 = «hora tranquila»: la primera hora con un usuario nuevo o tras actualizar Windows no dice
     // si hay pantalla completa, así que se mira el tamaño de la ventana de delante.
     if !((2..=4).contains(&estado) || (estado == 6 && cubre_pantalla(h))) {
