@@ -316,6 +316,7 @@ impl Puente {
             ));
         let app = Router::new()
             .route("/api/hola", get(hola))
+            .route("/api/soy", post(soy))
             .route("/api/emparejar", post(emparejar))
             .route("/api/llamar/{cmd}", post(llamar))
             .route("/api/portada/{id}", get(portada))
@@ -430,6 +431,26 @@ macro_rules! solo_local {
 async fn hola(State(p): Estado, ConnectInfo(ip): ConnectInfo<SocketAddr>) -> Response {
     solo_local!(ip);
     Json(json!({ "app": "REX", "pc": p.nombre_pc, "version": p.version })).into_response()
+}
+
+#[derive(Deserialize)]
+struct Reto {
+    quien: String,
+    reto: String,
+}
+
+/// «¿Eres mi PC?»: el teléfono lo pregunta antes de dar su llave (android/…/fondo.rs). `quien` es un trozo de la
+/// huella de la huella: no sirve para entrar, y a un teléfono que no está emparejado no se le contesta nada útil.
+async fn soy(State(p): Estado, ConnectInfo(ip): ConnectInfo<SocketAddr>, Json(d): Json<Reto>) -> Response {
+    solo_local!(ip);
+    if d.reto.len() != 32 || !d.reto.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return error(StatusCode::BAD_REQUEST, "Reto no válido");
+    }
+    let h = p.dispositivos.lock().unwrap().iter().map(|x| x.huella.clone()).find(|h| huella(h)[..16] == d.quien);
+    match h {
+        Some(h) => Json(json!({ "prueba": huella(&format!("REX|{h}|{}", d.reto)) })).into_response(),
+        None => error(StatusCode::NOT_FOUND, "Este PC no conoce ese teléfono"),
+    }
 }
 
 #[derive(Deserialize)]

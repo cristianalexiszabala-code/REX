@@ -873,6 +873,7 @@ pub fn juego_abrir(app: AppHandle, estado: tauri::State<'_, Abierto>, id: String
         }
         servido.modulo = Some(m);
     }
+    if let Ok(d) = app.path().app_data_dir() { crate::fondo::juego(&d, true) }
     *estado.0.lock().unwrap() = Some(servido);
     // Los motores que guardan dentro del navegador pasan antes por entrar.html (pone al día las partidas).
     let pagina = if matches!(j.motor.as_str(), "rpgmaker-2k" | "renpy") { "__rex/entrar.html" } else { "index.html" };
@@ -881,8 +882,9 @@ pub fn juego_abrir(app: AppHandle, estado: tauri::State<'_, Abierto>, id: String
 
 /// Suelta el juego (libera su índice de memoria).
 #[tauri::command]
-pub fn juego_cerrar(estado: tauri::State<'_, Abierto>) {
+pub fn juego_cerrar(app: AppHandle, estado: tauri::State<'_, Abierto>) {
     *estado.0.lock().unwrap() = None;
+    if let Ok(d) = app.path().app_data_dir() { crate::fondo::juego(&d, false) }
 }
 
 /// Guarda una partida con el mismo nombre y formato que en el PC (para pasarlas de uno a otro).

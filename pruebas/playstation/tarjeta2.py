@@ -25,7 +25,7 @@ for ecc in (True, False):
             b = os.urandom(tam); antes[f"/{n}/{a}"] = b
             g = mc.open(f"/{n}/{a}", "wb"); g.write(b); g.close()
     mc.close(); f.close()
-    subprocess.run(["cargo", "test", "-q", "--manifest-path", os.path.join(AQUI, "../../android/rex-movil/ps1/Cargo.toml"), "tarjeta2"],
+    subprocess.run(["cargo", "test", "-q", "--release", "--manifest-path", os.path.join(AQUI, "../../android/rex-movil/ps1/Cargo.toml"), "tarjeta2"],
                    env={**os.environ, "REX_PS2": p, "REX_PS2_SALE": d}, check=True)
     f, mc = abrir(os.path.join(d, "nueva.ps2"))
     for r, b in antes.items(): assert leer(mc, r) == b, r

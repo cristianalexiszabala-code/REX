@@ -5,6 +5,7 @@
 //! Firmado: CAZU
 
 mod abrir;
+pub mod al_dia;
 mod apk;
 mod arte;
 mod capa;
@@ -13,6 +14,7 @@ pub mod celular;
 mod descargado;
 pub mod easyrpg;
 pub mod enlace;
+pub mod fondo;
 #[path = "../../../../src-tauri/src/intercambio.rs"]
 pub mod intercambio;
 #[path = "../../../../src-tauri/src/intercambio_psp.rs"]
