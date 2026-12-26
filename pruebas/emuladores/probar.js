@@ -73,9 +73,23 @@ async function abrir(nav, errores, { vacia = false, tam = { width: 1280, height:
       emu_recuerdo: () => ({ calidad: null, ajustes: null, seguir: E.seguir }),
       emu_jugar: () => { if (E.faltaMotor) throw 'FALTA_MOTOR'; E.abierto = { consola: 'ps1', id: 'ps1-20001', serie: '', titulo: 'Crash Bandicoot', dentro: true, segundos: 0 }; },
     });
+    // ---- comprimidos y partidas guardadas ----
+    let soltar = null, guardado = 500;
+    Object.assign(R, {
+      emu_sacar: a => {
+        if (a.ruta.includes('lento')) return new Promise((ok, mal) => { soltar = () => mal('Cancelado'); window.__emitir({ hechos: 40, total: 100, nombre: 'lento.7z' }, 'emu-sacar'); });
+        if (!a.clave) throw 'clave:pide';
+        if (a.clave !== 'abc') throw 'clave:mala';
+        return '/juegos/secreto/disco.iso';
+      },
+      emu_sacar_cancelar: () => soltar?.(),
+      guardadas_lista: () => [{ cual: '|BASLUS-1', titulo: 'Partida <img src=x onerror=alert(5)>', nombre: 'BASLUS-20001', bytes: 8192, fecha: 1700000000, protegida: false, borrada: false }],
+      guardadas_copias: () => [{ copia: 'a', fecha: 1690000000 }], guardadas_volver: () => null, guardadas_traer: () => ({ traidas: 2, saltadas: 1 }),
+      guardadas_buscar: a => ({ cuantos: 1, lista: [{ d: 16, valor: a.valor, tipo: 2 }] }), guardadas_cambiar: a => { guardado = a.cambios[0].valor; },
+    });
     const oyentes = [];
-    window.__emitir = payload => oyentes.forEach(f => f({ payload }));
-    window.__TAURI__ = { core: { invoke: async (c, a) => { window.__llamadas.push([c, a]); if (R[c]) return R[c](a || {}); throw 'sin simular'; } }, event: { listen: async (n, f) => { if (n === 'emu') oyentes.push(f); return () => {}; } }, dialog: { open: async o => (o.directory ? '/juegos/nueva' : '/juegos/suelto.iso') } };
+    window.__emitir = (payload, nombre = 'emu') => oyentes.filter(x => x[0] === nombre).forEach(x => x[1]({ payload }));
+    window.__TAURI__ = { core: { invoke: async (c, a) => { window.__llamadas.push([c, a]); if (R[c]) return R[c](a || {}); throw 'sin simular'; } }, event: { listen: async (n, f) => { oyentes.push([n, f]); return () => {}; } }, dialog: { open: async o => (o.directory ? '/juegos/nueva' : window.__elegir || '/juegos/suelto.iso') } };
   }, { vacia, idioma, abierto });
   const p = await ctx.newPage();
   p.on('pageerror', e => errores.push(String(e)));
@@ -201,6 +215,54 @@ const tab = (p, t) => p.click(`.emuTabs [data-tab="${t}"]`);
   await p.waitForSelector('.emuFallo');
   assert(/2 h 10 min/.test(await p.textContent('.emuJugado')));
   await foto(p, 'ficha_extra');
+  await p.context().close();
+
+  // Comprimidos: pide la clave, avisa si es mala, y cancelar no es un fallo.
+  p = await abrir(nav, errores);
+  await tab(p, 'ps2');
+  await p.evaluate(() => { window.__elegir = '/juegos/secreto.rar'; });
+  await p.click('.emuNueva');
+  await p.fill('.emuSacar input[name=clave]', 'no');
+  await foto(p, 'sacar_clave');
+  await p.click('.emuSacar form >> text=Abrir');
+  await p.waitForSelector('text=Esa clave no abre este archivo');
+  await p.check('.emuSacar input[name=ver]');
+  assert.strictEqual(await p.getAttribute('.emuSacar input[name=clave]', 'type'), 'text');
+  await p.fill('.emuSacar input[name=clave]', 'abc');
+  await p.click('.emuSacar form >> text=Abrir');
+  await p.waitForFunction(() => window.__llamadas.some(x => x[0] === 'emu_agregar' && x[1].ruta === '/juegos/secreto/disco.iso'));
+  assert.strictEqual(await p.locator('.emuSacar').count(), 0);
+  assert(!(await p.evaluate(() => JSON.stringify(localStorage) + document.body.textContent)).includes('abc"'), 'la clave no se guarda');
+  await p.evaluate(() => { window.__elegir = '/juegos/lento.7z'; });
+  const antesDe = (await llamo(p, 'emu_agregar')).length;
+  await p.click('.emuNueva');
+  await p.waitForFunction(() => document.querySelector('.emuPct')?.textContent === '40 %');
+  await p.click('.emuSacar >> text=Cancelar');
+  await p.waitForSelector('.emuSacar', { state: 'detached' });
+  assert.strictEqual((await llamo(p, 'emu_agregar')).length, antesDe);
+  assert(!(await p.textContent('#avisos')).includes('Cancelado'));
+
+  // Partidas guardadas: lista, cambiar un valor y volver a una copia.
+  await p.click('.emuJuego[data-id="ps2-10002"]');
+  await p.click('.emuFicha [data-x="partidas"]');
+  await p.waitForSelector('.emuPartida');
+  assert.strictEqual(await p.locator('.emuPartidas img').count(), 0);
+  await p.click('.emuPartida');
+  await p.fill('.emuPartidas [data-e="valor"]', '500');
+  await p.click('.emuPartidas [data-g="ver"]');
+  await p.fill('.emuPartidas [data-n="16:2"]', '9999');
+  await foto(p, 'ficha_partidas');
+  await p.click('.emuPartidas [data-g="guardar"]');
+  await p.waitForSelector('text=✓ Guardado. Abre el juego y carga tu partida.');
+  assert.deepStrictEqual((await llamo(p, 'guardadas_cambiar'))[0], { juego: { consola: 'ps2', id: 'ps2-10002', serie: 'SLUS-10002', cual: '|BASLUS-1' }, cambios: [{ d: 16, tipo: 2, valor: 9999 }] });
+  await p.click('.emuPartidas [data-g="copias"]');
+  await p.click('.emuPartidas [data-v="0"]');
+  await p.waitForSelector('text=✓ Listo: volvió esa copia');
+  assert.strictEqual((await llamo(p, 'guardadas_volver'))[0].copia, 'a');
+  assert(await p.evaluate(() => !!document.activeElement.closest('.emuPartidas')), 'el foco no se pierde');
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('.emuPartidas', { state: 'detached' });
+  assert(await p.locator('.emuFicha[open]').count(), 'la ficha sigue');
   await p.context().close();
 
   // El panel: dentro de REX (PS1), con sus cuatro pestañas.

@@ -16,6 +16,8 @@
   const EXTENSIONES = ["iso", "bin", "cue", "chd", "cso", "pbp", "m3u", "nes", "fds", "sfc", "smc", "gb", "gbc", "gba", "md", "gen", "smd", "sms", "gg", "nds"];
   const POR_PANEL = ["ps1", "psp", "ps2", "ps3", "ps4"]; // se abren con emu_jugar
   const DENTRO = ["ps1", "psp"];
+  const PARTIDAS = ["ps1", "psp", "ps2"];
+  const COMPRIMIDO = /\.(zip|7z|rar|r\d\d|00\d)$/i;
   const TECLAS_DENTRO = "Flechas, Z/X/A/S, Q/W, Enter = Start · F5 guardar, F9 cargar, F11 pantalla completa, Espacio = rápido, Esc = panel del juego. Mandos USB o Bluetooth: el botón del medio abre el panel.";
   const TECLAS = "Flechas, Z/X/A/S, Q/W, Enter = Start · F5 guardar, F9 cargar, Espacio = rápido, Esc = salir. En Nintendo DS el ratón es el lápiz. Mandos USB o Bluetooth: cada uno es un jugador (hasta 4), se pueden conectar con el juego abierto.";
 
@@ -314,6 +316,7 @@
       ${opciones.length ? `<div class="emuCalidad" role="group" aria-label="Calidad">${EmuComun.CALIDADES.map(([c, n, t]) => `<button class="chip${p.calidad === c ? " on" : ""}" data-calidad="${c}" aria-pressed="${p.calidad === c}"><b>${n}</b><small>${t}</small></button>`).join("")}</div>
       <details class="emuUno"><summary class="boton sec">Ajustes uno por uno</summary><div>${opciones.map(o => `<label><b>${esc(paraPc(o.nombre))}</b><small>${esc(paraPc(o.explica))}</small>
         <select data-ajuste="${esc(o.id)}">${o.valores.map(v => `<option value="${esc(v.v)}">${esc(paraPc(v.t))}</option>`).join("")}</select></label>`).join("")}</div></details>` : ""}
+      ${PARTIDAS.includes(j.consola) ? '<button class="boton sec" data-x="partidas">💾 Partidas guardadas</button>' : ""}
       ${jugado(j.id) ? `<p class="emuJugado"><span>Jugado</span>: <span data-no-traducir>${duracion(jugado(j.id))}</span></p>` : ""}`;
     hueco.querySelectorAll("select").forEach(x => { x.value = valor[x.dataset.ajuste]; });
     const uno = hueco.querySelector("details");
@@ -324,6 +327,7 @@
       if (!b) return;
       if (b.dataset.calidad) { EmuComun.guardar(j.id, { ...EmuComun.leer(j.id), calidad: b.dataset.calidad, aj: {} }); extra(j, d); }
       else if (b.dataset.x === "panel") abrirPanel();
+      else if (b.dataset.x === "partidas") RexEmuPartidas.abrir(j);
       else if (b.dataset.x === "seguir") { b.disabled = true; try { await jugarJuego(j, { seguir: true }); } catch (e) { aviso(String(e), "#f55"); } b.disabled = false; }
     };
     hueco.onchange = ev => {
@@ -461,6 +465,58 @@
     })();
   }
 
+  /* ---------------- juegos en .zip, .7z y .rar ---------------- */
+  let alAvanzar = null;
+  const LADO = "Se saca a una carpeta al lado del comprimido. El original no se toca.";
+  function hoja(html) {
+    const d = document.createElement("dialog");
+    d.className = "emuHoja emuSacar";
+    d.innerHTML = `<div class="emuHojaCuerpo">${html}<p class="ayuda">${LADO}</p></div>`;
+    document.body.append(d);
+    d.showModal();
+    return d;
+  }
+  /** La clave solo pasa por aquí: no se guarda ni sale en avisos. null = la persona no quiso. */
+  const pedirClave = (archivo, mala) => new Promise(res => {
+    const d = hoja(`<h2>Este archivo tiene clave</h2><p class="ayuda" data-no-traducir>${esc(archivo)}</p>
+      ${mala ? '<p class="emuFallo" role="alert">Esa clave no abre este archivo</p>' : ""}
+      <form><label><span>Clave</span><input type="password" name="clave" autocomplete="off" spellcheck="false" required></label>
+      <label class="emuVer"><input type="checkbox" name="ver"> <span>Ver la clave</span></label>
+      <div class="emuBts"><button class="boton">Abrir</button><button type="button" class="boton sec">Cancelar</button></div></form>`);
+    const f = d.querySelector("form");
+    const fin = r => { f.reset(); d.close(); d.remove(); res(r); };
+    f.ver.onchange = () => { f.clave.type = f.ver.checked ? "text" : "password"; };
+    f.onsubmit = e => { e.preventDefault(); if (f.clave.value) fin(f.clave.value); };
+    f.querySelector('[type="button"]').onclick = () => fin(null);
+    d.oncancel = e => { e.preventDefault(); fin(null); };
+    f.clave.focus();
+  });
+  /** Saca el juego al lado del comprimido y devuelve su ruta. null = cancelado. */
+  async function sacar(ruta) {
+    const archivo = ruta.split(/[\\/]/).pop();
+    let clave = null;
+    for (;;) {
+      const d = hoja(`<h2>Sacando el juego…</h2><p class="ayuda" data-no-traducir>${esc(archivo)}</p>
+        <progress max="100" value="0" aria-label="Avance"></progress><p class="ayuda emuPct" role="status" data-no-traducir>0 %</p><button type="button" class="boton sec">Cancelar</button>`);
+      const cancelar = () => invoke("emu_sacar_cancelar").catch(() => {});
+      d.querySelector("button").onclick = cancelar;
+      d.oncancel = e => { e.preventDefault(); cancelar(); };
+      alAvanzar = a => {
+        const p = Math.min(100, Math.floor((a.hechos / (a.total || 1)) * 100));
+        d.querySelector("progress").value = p;
+        d.querySelector(".emuPct").textContent = p + " %";
+      };
+      let mal = "";
+      try { return await invoke("emu_sacar", { ruta, clave }); }
+      catch (e) { mal = String(e); }
+      finally { alAvanzar = null; d.close(); d.remove(); }
+      if (mal === "Cancelado") return null;
+      if (mal !== "clave:pide" && mal !== "clave:mala") throw mal;
+      clave = await pedirClave(archivo, mal === "clave:mala");
+      if (clave === null) return null;
+    }
+  }
+
   /* ---------------- acciones de la página ---------------- */
   async function elegirCarpeta() {
     const c = await dialogo({ directory: true, title: "Carpeta de tus juegos de consola" });
@@ -493,8 +549,9 @@
       else if (a === "buscar") await buscar();
       else if (a === "quitar-carpeta") { poner(await invoke("emu_carpeta", { ruta: B.carpetas[+i], quitar: true })); pintar(); }
       else if (a === "agregar") {
-        const r = await dialogo({ title: "Elige el juego", filters: [{ name: "Juegos", extensions: EXTENSIONES }] });
+        let r = await dialogo({ title: "Elige el juego", filters: [{ name: "Juegos", extensions: [...EXTENSIONES, "zip", "7z", "rar"] }] });
         if (!r) return;
+        if (COMPRIMIDO.test(r) && !(r = await sacar(r))) return;
         poner(await invoke("emu_agregar", { ruta: r }));
         ARTE.clear();
         const j = B.juegos.find(x => x.ruta === r);
@@ -534,6 +591,7 @@
   new MutationObserver(ms => { if (pag.classList.contains("visible") && !ms.every(m => m.oldValue?.includes("visible"))) abrir(); }).observe(pag, { attributes: true, attributeFilter: ["class"], attributeOldValue: true });
   addEventListener("DOMContentLoaded", () => { // espera a app.js (invoke, esc)
     window.__TAURI__?.event?.listen("emu", ({ payload }) => delJuego(payload));
+    window.__TAURI__?.event?.listen("emu-sacar", ({ payload }) => alAvanzar?.(payload));
     abrir();
   });
 })();
