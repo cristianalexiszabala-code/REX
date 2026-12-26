@@ -131,7 +131,10 @@ async fn en_hilo(f: impl FnOnce() -> Result<(), String> + Send + 'static) -> Res
 }
 async fn traer(app: &AppHandle, m: &Motor, url: &str, parte: u64, partes: u64) -> Result<Vec<u8>, String> {
     let mal = |_| format!("No pude bajar el emulador de {} (¿hay internet?)", m.nombre);
-    let mut r = reqwest::Client::new().get(url).send().await.and_then(|r| r.error_for_status()).map_err(mal)?;
+    let r = reqwest::Client::new().get(url).send().await.map_err(mal)?;
+    // La versión nueva puede estar a medio subir: el internet no tiene la culpa.
+    if es_rex(m) && r.status() == reqwest::StatusCode::NOT_FOUND { return Err(format!("{} todavía no está listo para bajar. Mientras tanto, usa PPSSPP.", m.nombre)) }
+    let mut r = r.error_for_status().map_err(mal)?;
     let total = r.content_length().unwrap_or(10 << 20).max(1);
     let (mut b, mut antes) = (Vec::new(), 101);
     while let Some(c) = r.chunk().await.map_err(mal)? {
