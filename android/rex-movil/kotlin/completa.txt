@@ -1,6 +1,11 @@
 
   private var completa = false
-  fun rexCompleta(si: Boolean) { completa = si; barras(si) }
+  fun rexCompleta(si: Boolean) {
+    // Los juegos del visor van a 60: en pantallas de 90 o 120 Hz se dibujaba de más y el celular se calentaba.
+    // Va antes de esconder las barras: cambiar la ventana justo después las puede volver a sacar (Android 11).
+    window.attributes = window.attributes.apply { preferredRefreshRate = if (si) 60f else 0f }
+    completa = si; barras(si)
+  }
   private fun barras(fuera: Boolean) {
     if (android.os.Build.VERSION.SDK_INT >= 28 && fuera) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
     val todas = androidx.core.view.WindowInsetsCompat.Type.systemBars()

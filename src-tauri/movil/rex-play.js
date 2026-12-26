@@ -104,6 +104,7 @@
       <p class="msg" id="psMsg" role="status"></p>
       <button class="b ancho" id="psBorrarZip" data-ps="borrarzip" hidden>🗑 Borrar el comprimido para ahorrar espacio</button>
       <div class="psTabs" role="tablist">${CONSOLAS.map(([c, n]) => `<button class="b" role="tab" data-tab="${c}">${n}</button>`).join("")}</div>
+      <div class="psMotor" id="psMotor" role="radiogroup" aria-label="Con qué jugar PSP" hidden></div>
       <p class="psNivel" id="psNivel" hidden></p>
       <div id="psGuia"></div>
       <div class="psTit" id="psTit"><b></b><button class="b" data-ps="abrir">＋ Agregar</button></div>
@@ -119,6 +120,7 @@
     $("#titulo").textContent = "PlayStation";
     $$('#pestanas button[data-ir="telefono"]').forEach(b => b.classList.add("activa"));
     pintar();
+    if (!NUESTRO) inv("ps1_estado", { consola: "psp", motor: "rex" }).then(x => { if (x?.sirve) { NUESTRO = x.nombre; pintar(); } }).catch(() => {});
     if (!TEL) inv("celular_evaluar", { renderer: renderer() }).then(t => { TEL = t; pintar(); }).catch(() => {});
     try { ESTADO = await inv("play_estado"); } catch (e) { return aviso(String(e), true); }
     // La lista de la última vez sale de una; por detrás se revisa.
@@ -180,9 +182,10 @@
   let ARTE = null, sacandoArte = false;
   const enVista = () => $('.vista[data-vista="play"]').classList.contains("activa");
   const pideArte = j => ["psp", "ps3"].includes(consolaDe(j)) || /\.pbp$/i.test(j.nombre);
+  const bytesDe = d => Uint8Array.from(atob(d.slice(d.indexOf(",") + 1)), c => c.charCodeAt(0));
   async function chico(d) {
     if (!d) return "";
-    try { return await R.achicar(Uint8Array.from(atob(d.slice(d.indexOf(",") + 1)), c => c.charCodeAt(0)), true); }
+    try { return await R.achicar(bytesDe(d), true); }
     catch { return ""; }
   }
   async function traerArte() {
@@ -198,6 +201,9 @@
           const r = await inv("play_arte", { uri: j.uri, nombre: j.nombre });
           ARTE[clave] = { icono: await chico(r.icono), fondo: await chico(r.fondo) };
           await inv("play_arte_guardar", { clave, ...ARTE[clave] });
+          // La copia grande de la ficha. La portada que puso la persona manda sobre el icono.
+          if (r.fondo) await window.REX_FICHA.ponerGrande(`c:${clave}:f`, bytesDe(r.fondo));
+          if (r.icono && !portada(j)) await window.REX_FICHA.ponerGrande(`c:${clave}:p`, bytesDe(r.icono));
         } catch { } // si no pudo leerlo, se vuelve a intentar la próxima vez que se abra REX
         repintarCaja(j.uri);
         await pausa(0);
@@ -228,6 +234,21 @@
     const i = e.target;
     if (i.tagName === "IMG" && !i.className) i.parentElement.classList.toggle("alta", i.naturalHeight > i.naturalWidth * 1.15);
   }, true);
+  /* El PSP nuestro al lado del de siempre. Su nombre lo pone ps1.rs (PSP_REX), y solo ahí. */
+  let NUESTRO = "";
+  const motorGeneral = () => leer("motorPsp", "ppsspp");
+  const DIBUJO = {
+    rex: `<svg viewBox="0 0 96 56" aria-hidden="true"><path class="cresta" d="M22 15 29 3l7 9 7-11 7 11 7-11 7 11 7-9 7 12z"/><rect class="caja" x="3" y="13" width="90" height="39" rx="17"/><rect class="vidrio" x="23" y="18" width="50" height="29" rx="4"/><path class="rayo" d="m51 20-11 14h7l-3 11 12-15h-7z"/><path class="cruz" d="M10.5 29h3v-3h3v3h3v3h-3v3h-3v-3h-3z"/><g class="teclas"><circle cx="82" cy="26" r="2"/><circle cx="82" cy="36" r="2"/><circle cx="77" cy="31" r="2"/><circle cx="87" cy="31" r="2"/></g></svg>`,
+    ppsspp: `<svg viewBox="0 0 96 56" aria-hidden="true"><rect class="caja" x="3" y="13" width="90" height="39" rx="17"/><rect class="vidrio" x="23" y="18" width="50" height="29" rx="4"/><path class="cruz" d="M10.5 29h3v-3h3v3h3v3h-3v3h-3v-3h-3z"/><g class="teclas"><circle cx="82" cy="26" r="2"/><circle cx="82" cy="36" r="2"/><circle cx="77" cy="31" r="2"/><circle cx="87" cy="31" r="2"/></g></svg>`,
+  };
+  function pintarMotor() {
+    const m = $("#psMotor"), hoy = motorGeneral();
+    m.hidden = tab !== "psp" || !NUESTRO;
+    if (m.hidden || m.dataset.hoy === hoy) return;
+    m.dataset.hoy = hoy;
+    m.innerHTML = [["rex", NUESTRO, "De REX, sobre PPSSPP", ["Vulkan u OpenGL", "Menos tirones"]], ["ppsspp", "PPSSPP", "El de siempre", []]].map(([k, t, s, l]) =>
+      `<button class="psMotorB ${k}" role="radio" data-motor="${k}" aria-checked="${k === hoy}">${DIBUJO[k]}<span><b>${esc(t)}</b><small>${s}</small>${l.length ? `<em>${l.map(x => `<i>${x}</i>`).join("")}</em>` : ""}</span></button>`).join("");
+  }
   function pintar() {
     $('.vista[data-vista="play"]').dataset.consola = tab;
     const fuera = ocultos(), vistos = JUEGOS.filter(j => !fuera.has(j.uri)), quitados = JUEGOS.length - vistos.length;
@@ -242,6 +263,7 @@
     p.hidden = n === undefined;
     const real = TEL?.consolas?.find(x => x.id === tab)?.medida;
     if (n !== undefined) { p.className = "psNivel " + NIVEL[n][1]; p.textContent = `Tu celular con ${nombreDe(tab)}: ${NIVEL[n][0]}` + (real ? ` · tus juegos van al ${real[0]} %` : ""); }
+    pintarMotor();
     $("#psGuia").innerHTML = guia();
     const s = series();
     $("#psSeries").hidden = !s;
@@ -303,6 +325,8 @@
   $('.vista[data-vista="play"]').addEventListener("click", async e => {
     const t = e.target.closest("[data-tab]");
     if (t) { tab = t.dataset.tab; return pintar(); }
+    const m = e.target.closest("[data-motor]")?.dataset.motor;
+    if (m) { guardar("motorPsp", m); pintarMotor(); return $(`#psMotor [data-motor="${m}"]`).focus({ preventScroll: true }); }
     const a = e.target.closest("[data-ps]")?.dataset.ps;
     if (a === "carpeta") {
       if (!(await elegir("juegos"))) return pintar();
@@ -364,6 +388,7 @@
   function olvidar(j) {
     for (const k of ["portada", "nombres"]) { const v = leer(k, {}); delete v[clavePortada(j)]; guardar(k, v); }
     mostrar(j.uri);
+    window.REX_FICHA.borrarGrandes("c:" + clavePortada(j));
     if (leer("ultimo", "") === j.uri) guardar("ultimo", "");
     JUEGOS = JUEGOS.filter(y => y.uri !== j.uri);
     pintar(); buscar(true);
@@ -583,7 +608,8 @@
   // Equilibrado dibuja la PSP al doble: con una gráfica floja (Adreno 610 = 34) se empieza por lo fluido.
   const floja = () => TEL?.piezas?.find(p => p.id === "grafica")?.puntos < 40;
   const recomendada = c => { const n = nivelDe(c); return n === undefined || n === 2 && !floja() ? "equilibrado" : n >= 3 ? "bonito" : "ahorro"; };
-  const liviano = c => leer("liviano", null) ?? (nivelDe(c) ?? 3) <= 1;
+  // Con poca memoria libre también conviene: la página de REX ocupa cientos de MB.
+  const liviano = (c, libre) => leer("liviano", null) ?? ((nivelDe(c) ?? 3) <= 1 || (dentro(c) && libre < 2560));
 
   const trucos = () => leer("trucos", true);
   const COMO = {
@@ -600,6 +626,8 @@
   }
   const prefs = (j, c) => leer("juego", {})[j.uri] || { c: recomendada(c), base: recomendada(c), aj: {} };
   const ponerPrefs = (j, p) => guardar("juego", { ...leer("juego", {}), [j.uri]: p });
+  /** Lo que diga el juego; si no dice nada, lo elegido bajo la barra de consolas. */
+  const motorDe = p => ((p.motor || motorGeneral()) === "rex" ? "rex" : null);
   /** El valor de cada ajuste según la calidad elegida. */
   const valores = (ops, p) => Object.fromEntries(ops.map(o => [o.id, String(p.c === "gusto" ? p.aj[o.id] ?? o[p.base] : o[p.c])]));
   /** PS2 con .cue: el disco es la primera pista. */
@@ -629,6 +657,9 @@
     if (c === "ps2") ps2Sirve = await inv("ps1_estado", { consola: c }).then(x => x.sirve !== false, () => true);
     const ops = await opciones(c);
     let p = prefs(j, c);
+    // El motor de PSP elegido no se pierde al cambiar la calidad.
+    const poner = q => { p = { ...q, motor: q.motor ?? p.motor }; ponerPrefs(j, p); };
+    const hayRex = c === "psp" && NUESTRO;
     const n = nivelDe(c);
     const d = document.createElement("dialog");
     d.className = "hoja psHoja";
@@ -637,6 +668,14 @@
     // La sinopsis vive fuera de dibujar(): se vuelve a colocar, sin pedirla otra vez.
     const caja = document.createElement("div");
     const F = window.REX_FICHA;
+    // Juegos de antes de la copia grande: el arte del disco se saca una vez más. Si la portada la puso
+    // la persona no hay original, y se ve la chica.
+    let delDisco = null;
+    const sacar = k => pideArte(j) ? async () => {
+      const d = (await (delDisco = delDisco || inv("play_arte", { uri: j.uri, nombre: j.nombre })))[k];
+      return d ? bytesDe(d) : null;
+    } : null;
+    const ponerBanner = F.banner(d, "c:" + clavePortada(j), { f: sacar("fondo"), p: portada(j) ? null : sacar("icono") });
     const contar = () => {
       if (pedidas || !["ps1", "psp", "ps2"].includes(c) || !(dentro(c) || ESTADO[c])) return;
       pedidas = true;
@@ -644,6 +683,7 @@
         .then(l => { if (!Array.isArray(l)) return; partidas = String(l.length); F.dato(d, "Partidas", partidas); }).catch(() => {});
     };
     d.addEventListener("toggle", e => { if (e.target.classList.contains("psMas")) mas = e.target.open; }, true);
+    let deTel = null;
     const dibujar = () => {
       const v = valores(ops, p), antes = d.firstElementChild?.scrollTop || 0;
       const carpeta = c === "ps2" && !dentro(c);
@@ -659,8 +699,11 @@
         ${n === undefined ? "" : `<p class="psNivel ${NIVEL[n][1]}">Tu celular: ${NIVEL[n][0]}</p>`}
         <ul class="psAvisos" hidden></ul>
         ${va ? `<p class="psNivel ${va[1]}">${va[0]}</p>` : ""}
+        ${c === "psp" ? '<button class="b ancho" data-a="amigos">👥 Jugar con amigos</button>' : ""}
         ${nuevo ? `<p class="ayuda">${nuevo}</p>` : ""}
         ${primeroAparte ? '<p class="ayuda">Si va mal, en «Más opciones» puedes abrirlo con ARMSX2.</p>' : ""}
+        ${hayRex ? `<div class="psCalidad">${[["rex", esc(NUESTRO)], ["ppsspp", "PPSSPP"]].map(([k, t]) => `<button class="b${motorDe(p) === (k === "rex" ? k : null) ? " primario" : ""}" data-m="${k}" aria-pressed="${motorDe(p) === (k === "rex" ? k : null)}"><b>${t}</b></button>`).join("")}</div>
+        <p class="ayuda">Esto cambia solo este juego. Tus partidas sirven en los dos. Las partidas rápidas son de cada motor.</p>` : ""}
         <div class="fcSitio"></div>
         ${ops.length ? `<button class="b ancho" data-a="plegar" aria-expanded="${abierto}">⚙ Calidad: ${CALIDADES.find(x => x[0] === p.c)?.[2] || "Equilibrado"} ${abierto ? "▾" : "▸"}</button>` : ""}
         ${abierto ? `<div class="psCalidad">${CALIDADES.map(([k, i, t, s]) => `<button class="b${p.c === k ? " primario" : ""}" data-c="${k}" aria-pressed="${p.c === k}"><i>${i}</i><b>${t}</b><small>${s}</small></button>`).join("")}</div>
@@ -676,13 +719,15 @@
         <details class="psMas"${mas ? " open" : ""}><summary>Más opciones: ${[["ps1", "psp", "ps2"].includes(c) && "partidas", c !== "ps3" && "cerrar apps", aparte && "otro emulador", "nombre, portada o borrar"].filter(Boolean).join(", ")}</summary>
         ${c === "ps3" ? "" : `<label>Cerrar las otras apps antes de jugar<select data-cerrar>${[["", "Preguntar si falta memoria"], ["siempre", "Siempre"], [hoyCerrar(), "Solo hoy"], ["no", "Nunca"]]
           .map(([v, t]) => `<option value="${esc(v)}"${leer("cerrarapps", "") === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>`}
-        ${dentro(c) || c === "ps3" ? "" : `<label class="psLiviano"><input type="checkbox" data-liviano${liviano(c) ? " checked" : ""}><span><b>Modo liviano</b><small>REX se cierra al abrir el juego para dejarle la memoria.</small></span></label>`}
+        ${c === "ps3" ? "" : `<label class="psLiviano"><input type="checkbox" data-liviano${liviano(c, deTel?.libre_mb) ? " checked" : ""}><span><b>Modo liviano</b><small>${dentro(c) ? "El resto de REX se cierra mientras juegas para dejarle la memoria al juego. Al salir vuelve solo, en unos segundos." : "REX se cierra al abrir el juego para dejarle la memoria."}</small></span></label>`}
         ${c === "ps2" && ps2Sirve && !va ? '<p class="ayuda">El motor de REX es nuevo: si un juego no abre o va lento, prueba con ARMSX2.</p>' : ""}
         ${aparte ? `${boton}
         ${ESTADO[c] ? `<p class="ayuda">Carpeta de ${c === "psp" ? "PPSSPP" : "ARMSX2"}: «${esc(ESTADO[c])}». <button class="psEnlace" data-a="carpeta">Cambiar</button> · <button class="psEnlace" data-a="deshacer">Dejar como estaba</button></p>`
           : c === "ps2" ? '<p class="ayuda"><button class="psEnlace" data-a="carpeta">Elegir la carpeta de ARMSX2</button> para que REX le ponga tus ajustes.</p>' : ""}` : ""}
         ${["ps1", "psp", "ps2"].includes(c) ? '<button class="b ancho" data-a="partida">💾 Cambiar mi partida</button>' : ""}
         ${c === "psp" ? '<button class="b ancho" data-a="traer">⬇ Traer mis partidas de PPSSPP</button>' : ""}
+        ${c === "psp" ? '<button class="b ancho" data-a="pc">💻 Pasar mis partidas al PC o traerlas</button>' : ""}
+        ${c === "psp" && /\.iso$/i.test(j.nombre) ? `<button class="b ancho" data-a="cso">🗜 Hacer más liviano · ocupa ${mb(j.bytes)}</button>` : ""}
         ${j.consola ? "" : '<button class="b ancho" data-a="consola">¿Otra consola?</button>'}
         <small>Este juego</small>
         <div class="psEste"><button class="b" data-a="nombre">✏️ Nombre</button><button class="b" data-a="portada">🖼 Portada</button>
@@ -691,13 +736,14 @@
         <button class="b ancho" data-a="cerrar">Cerrar</button>
       </div>`;
       d.querySelector(".fcSitio").replaceWith(caja);
+      ponerBanner();
       d.firstElementChild.scrollTop = antes;
       avisos();
     };
-    let deTel = null;
     const avisos = () => {
       const u = d.querySelector(".psAvisos");
       if (!u || !deTel) return;
+      const li = d.querySelector("[data-liviano]"); if (li) li.checked = liviano(c, deTel.libre_mb);
       const l = [deTel.bateria_ahorro && "El ahorro de batería está encendido: el juego irá más lento. Apágalo para jugar.",
         deTel.libre_mb < 1024 && "Queda menos de 1 GB de memoria libre: cierra otras apps.",
         deTel.caliente && "El celular está caliente: déjalo descansar o quítale la funda."].filter(Boolean);
@@ -711,9 +757,10 @@
       // Solo si cambió desde la última vez: lo que se elija después en la ficha manda.
       if (!r || visto[c + id] === ahora) return;
       guardar("delJuego", { ...visto, [c + id]: ahora });
-      const aj = r.ajustes && Object.keys(r.ajustes).length ? r.ajustes : null;
-      p = aj ? { c: "gusto", base: CALIDADES.some(x => x[0] === r.calidad && x[0] !== "gusto") ? r.calidad : p.base, aj } : { c: r.calidad || p.c, base: r.calidad || p.base, aj: {} };
-      ponerPrefs(j, p); dibujar();
+      const aj = r.ajustes && Object.keys(r.ajustes).length ? { ...r.ajustes } : null;
+      if (aj) { delete aj.rex_amigos; delete aj.rex_mac; }
+      poner(aj ? { c: "gusto", base: CALIDADES.some(x => x[0] === r.calidad && x[0] !== "gusto") ? r.calidad : p.base, aj } : { c: r.calidad || p.c, base: r.calidad || p.base, aj: {} });
+      dibujar();
     };
     const alVolver = () => { if (document.visibilityState === "visible") delJuego(); };
     document.addEventListener("visibilitychange", alVolver);
@@ -724,17 +771,19 @@
       if (e.target.hasAttribute("data-trucos")) return guardar("trucos", e.target.checked);
       const o = e.target.dataset.o;
       if (!o) return;
-      p = { c: "gusto", base: p.base, aj: { ...valores(ops, p), [o]: e.target.value } };
-      ponerPrefs(j, p); dibujar();
+      poner({ c: "gusto", base: p.base, aj: { ...valores(ops, p), [o]: e.target.value } });
+      dibujar();
     };
     d.onclick = async e => {
       if (e.target === d) return d.close();
       const k = e.target.closest("[data-c]")?.dataset.c;
       if (k) {
-        if (k === "gusto") { p = { c: "gusto", base: p.base, aj: valores(ops, p) }; lista = true; }
-        else p = { c: k, base: k, aj: {} };
-        ponerPrefs(j, p); return dibujar();
+        if (k === "gusto") { poner({ c: "gusto", base: p.base, aj: valores(ops, p) }); lista = true; }
+        else poner({ c: k, base: k, aj: {} });
+        return dibujar();
       }
+      const m = e.target.closest("[data-m]")?.dataset.m;
+      if (m) { poner({ ...p, motor: m === motorGeneral() ? "" : m }); return dibujar(); }
       const a = e.target.closest("[data-a]")?.dataset.a;
       if (a === "cerrar") d.close();
       if (a === "borrar") { d.close(); borrar(j); }
@@ -742,7 +791,10 @@
       if (a === "nombre") { d.close(); cambiarNombre(j); }
       if (a === "plegar") { abierto = !abierto; dibujar(); }
       if (a === "lista") { lista = !lista; dibujar(); }
-      if (a === "recomendado") { const r = recomendada(c); p = { c: r, base: r, aj: {} }; ponerPrefs(j, p); dibujar(); }
+      if (a === "recomendado") { const r = recomendada(c); poner({ c: r, base: r, aj: {} }); dibujar(); }
+      if (a === "cso") { d.close(); alivianar(j); }
+      if (a === "amigos") { d.close(); conAmigos(j, c, ops, p); }
+      if (a === "pc") { d.close(); partidasPC(j); }
       if (a === "carpeta") { await elegir(c); if (d.open) dibujar(); }
       if (a === "deshacer") {
         try { aviso((await inv("play_deshacer", ajusteArgs(j, c))) ? "Listo: quedó como estaba" : "REX no había cambiado nada"); }
@@ -764,6 +816,7 @@
     };
     dibujar();
     d.showModal();
+    ponerBanner();
     F.sinopsis(caja, { clave: "c:" + clavePortada(j), id: null, nombre: nombre(j), consola: /^ps([1-4]|p)$/.test(c) ? c : "" });
     contar();
     delJuego();
@@ -771,12 +824,168 @@
     if (c === "psp" || c === "ps2") inv("play_estado").then(e => { ESTADO = e; if (d.open) { dibujar(); contar(); } }).catch(() => {});
   }
 
+  /* ---------------- hacer más liviano (.iso → .cso) ---------------- */
+  let pintarCso = null;
+  R.TAURI.event.listen("cso-avance", e => pintarCso?.(e.payload));
+  /** La copia nueva se queda con las partidas, el nombre, la portada y los ajustes del juego. */
+  function heredar(j, nuevo) {
+    idDe(j);
+    const ids = leer("ids", {});
+    guardar("ids", { ...ids, [nuevo.uri]: ids[j.uri] });
+    for (const k of ["portada", "nombres"]) {
+      const v = leer(k, {}), x = v[clavePortada(j)];
+      if (x) guardar(k, { ...v, [clavePortada(nuevo)]: x });
+    }
+    const aj = leer("juego", {})[j.uri];
+    if (aj) ponerPrefs(nuevo, aj);
+    if (leer("ultimo", "") === j.uri) guardar("ultimo", nuevo.uri);
+  }
+  async function alivianar(j) {
+    if (pintarCso) return aviso("Espera a que termine el juego que se está comprimiendo");
+    const d = document.createElement("dialog");
+    d.className = "hoja psHoja";
+    d.innerHTML = `<div class="tarjeta"><h2>Haciendo más liviano ${esc(nombre(j))}</h2><div class="barraProg grande" style="--p:0"><i></i></div>
+      <p class="ayuda">Comprimiendo… 0 %</p><p class="ayuda">Deja REX abierto. Tu .iso no se toca.</p><button class="b ancho">Cancelar</button></div>`;
+    document.body.appendChild(d);
+    const cancelar = () => inv("play_cso_cancelar").catch(() => {});
+    d.querySelector("button").onclick = cancelar;
+    d.oncancel = e => { e.preventDefault(); cancelar(); };
+    pintarCso = a => {
+      d.querySelector(".barraProg").style.setProperty("--p", a.pct / 100);
+      d.querySelector(".ayuda").textContent = `${a.fase === "comprobando" ? "Comprobando la copia" : "Comprimiendo"}… ${a.pct} %`;
+    };
+    d.showModal();
+    const luz = await navigator.wakeLock?.request("screen").catch(() => null);
+    let r, mal = "";
+    try { r = await inv("play_cso_hacer", { uri: j.uri, nombre: j.nombre }); }
+    catch (e) { mal = String(e); }
+    pintarCso = null; luz?.release(); d.close(); d.remove();
+    if (mal) return aviso(mal === "Cancelado" ? "Cancelado: tu juego quedó igual" : porque(mal), mal !== "Cancelado");
+    heredar(j, { ...j, nombre: r.nombre, uri: r.uri });
+    buscar(true);
+    hoja(`<h2>Listo: ahora ocupa ${mb(r.bytes)}</h2><p class="ayuda">Antes ocupaba ${mb(j.bytes)}. REX comprobó la copia entera y es igual al original.</p>
+      ${r.aparte ? '<p class="ayuda">La copia quedó en la carpeta de REX.</p>' : ""}
+      <p class="ayuda">¿Borro el .iso para liberar espacio? No se puede recuperar.</p>
+      <button class="b peligro ancho" data-a="si">🗑 Borrar el .iso</button><button class="b ancho" data-a="no">Dejar los dos</button>`, async a => {
+      if (a !== "si") return;
+      try {
+        if (j.uri.startsWith("file://")) await inv("play_borrar_juego", { uri: j.uri });
+        else await inv("play_borrar_archivos", { uris: [j.uri] });
+      } catch (e) { return aviso(/^ES_PERMISO|SecurityException|UnsupportedOperation/.test(String(e)) ? "Android no deja que REX borre el .iso. Bórralo con la app Archivos." : String(e), true); }
+      // La portada puede ir por nombre: la nueva ya tiene la suya.
+      olvidar(j);
+      guardar("ultimo", r.uri);
+      aviso(`Liberaste ${mb(j.bytes - r.bytes)}`);
+    });
+  }
+
+  /* ---------------- jugar con amigos (PSP, mismo wifi) ---------------- */
+  /** La tarjeta de red de la PSP: distinta en cada celular y siempre la misma en este. */
+  function miMac() {
+    let m = leer("rexmac", "");
+    if (!/^02[0-9a-f]{10}$/.test(m)) {
+      m = "02" + Array.from(crypto.getRandomValues(new Uint8Array(5)), x => x.toString(16).padStart(2, "0")).join("");
+      guardar("rexmac", m);
+    }
+    return m;
+  }
+  function conAmigos(j, c, ops, p) {
+    const con = motorDe(p) ? NUESTRO || "el de REX" : "PPSSPP";
+    hoja(`<h2>👥 Jugar con amigos</h2><p class="ayuda">Los dos necesitan el mismo juego y el mismo wifi (o la zona wifi de uno). Dentro del juego entren a multijugador / Ad Hoc.</p>
+      <p class="ayuda">Mejor si los dos usan el mismo motor. Tú usas ${esc(con)}.</p>
+      <button class="b primario ancho" data-a="invitar">📣 Invitar</button><button class="b ancho" data-a="unirme">🔎 Unirme</button>`, async a => {
+      if (a === "unirme") return unirme(j, c, ops, p);
+      if (a !== "invitar") return;
+      const ip = await inv("amigos_ip").catch(() => null);
+      if (!ip) return aviso("Conéctate al wifi, o enciende la zona wifi de tu celular, y vuelve a tocar «Invitar».", true);
+      hoja(`<h2>📣 Vas a invitar</h2><p class="ayuda">Abre el juego y dile a tu amigo que toque «Unirme». Si no te encuentra, que escriba esta dirección: <b data-no-traducir>${esc(ip)}</b></p>
+        <button class="b primario ancho" data-a="si">▶ Abrir el juego</button>`, x => { if (x === "si") jugar(j, c, ops, p, { rex_amigos: "anfitrion:" + ip, rex_mac: miMac() }); });
+    });
+  }
+  function unirme(j, c, ops, p) {
+    const d = document.createElement("dialog");
+    d.className = "hoja psHoja";
+    document.body.appendChild(d);
+    let hallados = null, mal = "", mano = "";
+    const entrar = ip => { d.close(); jugar(j, c, ops, p, { rex_amigos: ip, rex_mac: miMac() }); };
+    const dibujar = () => {
+      d.innerHTML = `<div class="tarjeta"><h2>🔎 Unirme</h2>
+        ${hallados === null ? '<p class="ayuda">Buscando en tu wifi…</p>'
+          : hallados.map((h, i) => `<button class="b primario ancho" data-h="${i}"><span data-no-traducir>${esc(h.juego || "Juego")}</span> · celular de tu amigo</button>`).join("")
+            || `<p class="ayuda">${mal ? esc(mal) : "No encontré a nadie. Revisa que tu amigo tocó «Invitar» y tiene el juego abierto, y que los dos están en el mismo wifi."}</p>`}
+        ${hallados === null ? "" : '<button class="b ancho" data-a="otra">🔄 Buscar otra vez</button>'}
+        <label class="ayuda">O escribe la dirección de tu amigo<input class="psNombre" inputmode="decimal" maxlength="15" placeholder="192.168.1.20" value="${esc(mano)}"></label>
+        <button class="b ancho" data-a="mano">Entrar con esa dirección</button><button class="b ancho" data-a="cerrar">Cerrar</button></div>`;
+    };
+    const buscarAmigos = async () => {
+      hallados = null; mal = ""; dibujar();
+      try { hallados = await inv("amigos_buscar"); } catch (e) { hallados = []; mal = String(e); }
+      if (d.open) dibujar();
+    };
+    d.oninput = e => (mano = e.target.value.trim());
+    d.onclose = () => d.remove();
+    d.onclick = e => {
+      if (e.target === d) return d.close();
+      const h = e.target.closest("[data-h]");
+      if (h) return entrar(hallados[+h.dataset.h].ip);
+      const a = e.target.closest("[data-a]")?.dataset.a;
+      if (a === "cerrar") d.close();
+      if (a === "otra") buscarAmigos();
+      if (a === "mano") {
+        const n = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(mano);
+        if (!n || n.slice(1).some(x => +x > 255)) return aviso("Esa dirección no está bien. Se ve así: 192.168.1.20", true);
+        entrar(mano);
+      }
+    };
+    d.showModal();
+    buscarAmigos();
+  }
+
+  /* ---------------- partidas de PSP con el PC ---------------- */
+  const HACIA = { igual: "✓ iguales", traer: "⬇ nueva en el PC", llevar: "⬆ nueva en el teléfono", choque: "⚠ cambió en los dos" };
+  const cuando = s => (s ? new Date(s * 1000).toLocaleString("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "no está");
+  async function partidasPC(j) {
+    const serie = (j.serie || "").replace(/-/g, "");
+    if (!serie) return aviso("Este juego no trae su número de serie: REX no sabe cuáles son sus partidas.", true);
+    const p = R.pc();
+    // Sin PC emparejado: lo explica y lleva a la pantalla de emparejar.
+    if (!p?.llave) return window.REX_ENLACE?.hayPC();
+    const pc = { base: p.base, llave: p.llave };
+    aviso("Comparando las partidas…");
+    let r;
+    try { r = await inv("psp_pc_comparar", { pc, serie }); } catch (e) { return aviso(String(e), true); }
+    const pendientes = r.filas.filter(f => f.estado !== "igual");
+    const resumen = !r.filas.length ? "Aún no hay partidas de este juego en ninguno de los dos." : pendientes.length ? "" : "Ya están iguales en los dos.";
+    hoja(`<h2>💻 Partidas con el PC</h2>${r.abierto ? '<p class="ayuda"><b>PPSSPP está abierto en el PC.</b> Ciérralo antes de llevarle partidas.</p>' : ""}
+      ${resumen ? `<p class="ayuda">${resumen}</p>` : ""}
+      <div class="lista filas">${r.filas.map(f => `<div class="fila-p ${f.estado}"><b data-no-traducir>${esc(f.titulo)}</b><small>${HACIA[f.estado]}</small><small>📱 ${cuando(f.cel)} · 💻 ${cuando(f.pc)}</small></div>`).join("")}</div>
+      ${pendientes.length ? '<button class="b primario ancho" data-a="todo">🔄 Poner al día</button>' : ""}`, async a => {
+      if (a !== "todo") return;
+      let pasadas = 0;
+      try {
+        for (const f of pendientes) {
+          let sentido = f.estado;
+          if (sentido === "choque") {
+            sentido = await preguntar(`<h2>Las dos cambiaron</h2><p class="ayuda"><b data-no-traducir>${esc(f.titulo)}</b></p><p class="ayuda">📱 ${cuando(f.cel)} · 💻 ${cuando(f.pc)}</p>
+              <p class="ayuda">¿Con cuál te quedas? De la otra queda una copia.</p><button class="b primario ancho" data-a="llevar">📱 La del teléfono</button><button class="b ancho" data-a="traer">💻 La del PC</button>`);
+            if (sentido !== "llevar" && sentido !== "traer") continue;
+          }
+          await inv("psp_pc_pasar", { pc, serie, carpeta: f.carpeta, sentido });
+          pasadas++;
+        }
+      } catch (e) { return aviso(String(e), true); }
+      aviso(pasadas ? `Listo: ${pasadas === 1 ? "1 partida al día" : pasadas + " partidas al día"}` : "No pasé ninguna partida");
+    });
+  }
+
   async function ponerPortada(j) {
     try {
       const r = await inv("plugin:dialog|open", { options: { multiple: false, directory: false, filters: [{ name: "Imagen", extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp"] }] } });
       if (!r) return;
-      const datos = await R.achicar(await inv("imagen_leer", { ruta: typeof r === "string" ? r : r.path }), true);
+      const original = await inv("imagen_leer", { ruta: typeof r === "string" ? r : r.path });
+      const datos = await R.achicar(original, true);
       guardar("portada", { ...leer("portada", {}), [clavePortada(j)]: datos });
+      await window.REX_FICHA.ponerGrande(`c:${clavePortada(j)}:p`, original);
       pintar();
     } catch (e) { aviso("No pude usar esa imagen: " + String(e), true); }
   }
@@ -999,36 +1208,38 @@
   }
 
   /* ---------------- jugar ---------------- */
-  const bajas = {}; // consola → { pct, promesa } mientras baja
+  const bajas = {}; // consola (y motor) → { pct, promesa } mientras baja
   let pintarBaja = () => {};
   R.TAURI.event.listen("ps1-baja", e => {
-    const b = bajas[e.payload.consola];
+    const b = bajas[e.payload.consola + (e.payload.motor || "")];
     if (b) { b.pct = e.payload.pct; pintarBaja(); }
   });
   const porque = e => (/os error 28|no space/i.test(e) ? "No hay espacio en el teléfono: libera al menos 100 MB." : String(e));
 
-  /** Hoja fija con barra mientras baja el motor. true = listo para jugar; false = la persona la cerró. */
-  function bajarMotor(c) {
+  /** Hoja fija con barra mientras baja el motor. true = listo para jugar; false = la persona la cerró;
+      "otro" = falló el nuestro y quiere jugar con PPSSPP. */
+  function bajarMotor(c, motor = null) {
+    const k = c + (motor || "");
     return new Promise(res => {
       const d = document.createElement("dialog");
       d.className = "hoja psHoja";
       document.body.appendChild(d);
       let listo = false, mal = "";
       const dibujar = () => {
-        const pct = bajas[c]?.pct || 0;
+        const pct = bajas[k]?.pct || 0;
         // Con cada porcentaje solo cambian la barra y el número: rehacer la hoja se comería un toque en «Cerrar».
         const barra = !mal && d.querySelector(".barraProg");
         if (barra) { barra.style.setProperty("--p", pct / 100); d.querySelector(".ayuda").textContent = pct + " %"; return; }
-        d.innerHTML = `<div class="tarjeta"><h2>Preparando ${nombreDe(c)}, solo la primera vez</h2>
-          ${mal ? `<p class="msg mal">${esc(mal)}</p><button class="b primario ancho" data-a="otra">🔄 Probar otra vez</button>`
+        d.innerHTML = `<div class="tarjeta"><h2>Preparando ${motor ? esc(NUESTRO) : nombreDe(c)}, solo la primera vez</h2>
+          ${mal ? `<p class="msg mal">${esc(mal)}</p><button class="b primario ancho" data-a="otra">🔄 Probar otra vez</button>${motor ? '<button class="b ancho" data-a="ppsspp">▶ Jugar con PPSSPP</button>' : ""}`
             : `<div class="barraProg" style="--p:${pct / 100}"><i></i></div><p class="ayuda">${pct} %</p>`}
           <button class="b ancho" data-a="cerrar">Cerrar</button></div>`;
       };
       const empezar = async () => {
         mal = "";
         // Un segundo toque se une a la misma descarga.
-        const b = bajas[c] = bajas[c] || { pct: 0 };
-        b.promesa = b.promesa || inv("ps1_bajar", { consola: c }).finally(() => delete bajas[c]);
+        const b = bajas[k] = bajas[k] || { pct: 0 };
+        b.promesa = b.promesa || inv("ps1_bajar", { consola: c, motor }).finally(() => delete bajas[k]);
         pintarBaja = dibujar; dibujar();
         try { await b.promesa; if (d.open) { listo = true; d.close(); } }
         catch (e) { mal = porque(e); if (d.open) dibujar(); }
@@ -1038,6 +1249,7 @@
         const a = e.target.closest("[data-a]")?.dataset.a;
         if (e.target === d || a === "cerrar") d.close();
         if (a === "otra") empezar();
+        if (a === "ppsspp") { listo = "otro"; d.close(); }
       };
       d.showModal();
       empezar();
@@ -1071,11 +1283,33 @@
   setTimeout(mirarCaida, 2500);
 
   async function jugarDentro(j, c, ops, p, mas = {}) {
-    if (!(await inv("ps1_estado", { consola: c })).listo && !(await bajarMotor(c))) return;
-    await inv("ps1_jugar", { consola: c, archivos: j.archivos, principal: j.nombre, titulo: j.titulo, id: idDe(j),
+    let motor = c === "psp" ? motorDe(p) : null;
+    if (!(await inv("ps1_estado", { consola: c, motor })).listo) {
+      const r = await bajarMotor(c, motor);
+      if (!r) return;
+      // Solo por esta vez: su elección queda guardada.
+      if (r === "otro") { motor = null; if (!(await inv("ps1_estado", { consola: c })).listo && !(await bajarMotor(c))) return; }
+    }
+    await inv("ps1_jugar", { consola: c, motor, archivos: j.archivos, principal: j.nombre, titulo: j.titulo, id: idDe(j),
       calidad: p.c === "gusto" ? p.base : p.c, ajustes: { ...valores(ops, p), ...mas }, serie: c === "psp" ? (j.serie || "").replace(/-/g, "") : j.serie });
     // Si se cierra enseguida, a veces la página ni se entera de que dejó de verse.
     for (const t of [4000, 9000]) setTimeout(mirarCaida, t);
+    if (liviano(c, (await inv("play_telefono").catch(() => null))?.libre_mb)) apartarse();
+  }
+  /** Con el juego ya a la vista y nada en marcha durante 10 segundos, REX le deja su memoria. Vuelve en la misma consola. */
+  let tApartar = 0;
+  function apartarse() {
+    clearInterval(tApartar);
+    let quieto = 0, vueltas = 0;
+    tApartar = setInterval(() => {
+      if (++vueltas > 300 || (vueltas > 5 && !document.hidden)) return clearInterval(tApartar);
+      quieto = document.hidden && !R.ocupado() ? quieto + 1 : 0;
+      if (quieto < 5) return;
+      quieto = 0; guardar("vuelve", { tab, t: Date.now() });
+      // El navegador tarda en pasar esto al disco: se lo lleva Rust (pagina.rs).
+      localStorage.setItem("rex.copia", String(Date.now()));
+      inv("play_apartar", { pagina: Object.assign({}, localStorage) }).then(() => guardar("vuelve", null), () => clearInterval(tApartar));
+    }, 2000);
   }
 
   /** En una app aparte (PPSSPP, ARMSX2, ARMSX3): REX pone los ajustes si tiene su carpeta. */
@@ -1090,11 +1324,11 @@
     await abrir(j, c, ESTADO[c] ? {} : v);
   }
 
-  async function jugar(j, c, ops, p) {
+  async function jugar(j, c, ops, p, mas) {
     guardar("ultimo", j.uri); pintar();
     try {
       if (!(await despejar())) return;
-      if (dentro(c)) await jugarDentro(j, c, ops, p);
+      if (dentro(c)) await jugarDentro(j, c, ops, p, mas);
       else await fuera(j, c, ops, valores(ops, p));
     } catch (e) { aviso(String(e), true); }
   }
@@ -1144,4 +1378,7 @@
       });
     } catch (x) { aviso(String(x), true); }
   }
+  // REX se había apartado para dejarle la memoria a un juego: se vuelve donde estaba.
+  const vuelve = leer("vuelve", null);
+  if (vuelve) { guardar("vuelve", null); if (Date.now() - vuelve.t < 432e5) { tab = vuelve.tab; setTimeout(() => $("#btnPlay").click(), 300); } }
 })();

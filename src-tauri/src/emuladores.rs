@@ -130,7 +130,7 @@ fn carpeta(b: &Path, e: &Externo) -> PathBuf {
 }
 
 /// Busca el programa del emulador dentro de su carpeta (hasta 3 niveles).
-fn programa(dir: &Path, e: &Externo) -> Option<PathBuf> {
+pub(crate) fn programa(dir: &Path, e: &Externo) -> Option<PathBuf> {
     let mut pila = vec![(dir.to_path_buf(), 0)];
     while let Some((d, n)) = pila.pop() {
         // Una carpeta que no se puede leer no impide mirar las demás.
@@ -146,6 +146,12 @@ fn programa(dir: &Path, e: &Externo) -> Option<PathBuf> {
         }
     }
     None
+}
+
+/// Dónde está el programa de un emulador ya instalado (o ubicado por la persona).
+pub(crate) fn carpeta_programa(app: &AppHandle, id: &str) -> Option<PathBuf> {
+    let e = EXTERNOS.iter().find(|e| e.id == id)?;
+    programa(&carpeta(&base(app).ok()?, e), e)?.parent().map(Path::to_path_buf)
 }
 
 /// Elige el archivo de la versión: tiene todas las palabras pedidas, termina en la extensión
@@ -187,18 +193,30 @@ fn conservar(de: &Path, a: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Renombra. En Windows el antivirus tiene abierto un momento lo recién descomprimido y el cambio se niega
+/// («Acceso denegado») aunque nadie lo use: se insiste unos 4 segundos antes de rendirse.
+fn mover(de: &Path, a: &Path) -> std::io::Result<()> {
+    let mut quedan = if cfg!(windows) { 20 } else { 0 };
+    loop {
+        match std::fs::rename(de, a) {
+            Err(e) if quedan > 0 && e.kind() == std::io::ErrorKind::PermissionDenied => { quedan -= 1; std::thread::sleep(std::time::Duration::from_millis(200)); }
+            r => return r,
+        }
+    }
+}
+
 /// Cambia la versión vieja por la nueva sin perder lo del usuario. Si algo falla, todo queda como estaba.
 fn cambiar(dir: &Path, nuevo: &Path, nombre: &str) -> Result<(), String> {
     let bak = dir.with_extension("bak");
     let ocupado = |e: std::io::Error| format!("No pude cambiar {nombre} por la versión nueva: ciérralo si está abierto y prueba otra vez. ({e})");
     if bak.exists() {
         // Hasta la v0.41 las partidas de RPCS3 se quedaban en la copia vieja: se rescatan antes de quitarla.
-        if dir.is_dir() { conservar(&bak, dir).map_err(ocupado)?; } else { std::fs::rename(&bak, dir).map_err(ocupado)?; }
+        if dir.is_dir() { conservar(&bak, dir).map_err(ocupado)?; } else { mover(&bak, dir).map_err(ocupado)?; }
         let _ = std::fs::remove_dir_all(&bak);
     }
-    if dir.exists() { std::fs::rename(dir, &bak).map_err(ocupado)?; }
-    if let Err(e) = std::fs::rename(nuevo, dir) {
-        let _ = std::fs::rename(&bak, dir);
+    if dir.exists() { mover(dir, &bak).map_err(ocupado)?; }
+    if let Err(e) = mover(nuevo, dir) {
+        let _ = mover(&bak, dir);
         return Err(ocupado(e));
     }
     if bak.exists() {
@@ -302,17 +320,17 @@ pub fn emulador_ubicar(app: AppHandle, id: String, carpeta_usuario: String) -> R
 
 /// Abre el emulador; con `juego` lo arranca directamente.
 #[tauri::command]
-pub fn emulador_jugar(app: AppHandle, id: String, juego: Option<String>) -> Result<(), String> {
+pub fn emulador_jugar(app: AppHandle, id: String, juego: Option<String>) -> Result<(), String> { abrir(&app, &id, juego).map(|_| ()) }
+pub(crate) fn abrir(app: &AppHandle, id: &str, juego: Option<String>) -> Result<std::process::Child, String> {
     let e = EXTERNOS.iter().find(|x| x.id == id).ok_or("Emulador desconocido")?;
-    let exe = programa(&carpeta(&base(&app)?, e), e).ok_or("Primero instala el emulador")?;
+    let exe = programa(&carpeta(&base(app)?, e), e).ok_or("Primero instala el emulador")?;
     let mut c = std::process::Command::new(&exe);
     if let Some(dir) = exe.parent() { c.current_dir(dir); }
     if let Some(j) = juego.filter(|j| !j.is_empty()) {
         // v10 #8: un .pkg de PS3 no se arranca, se instala (luego el juego sale en la lista de RPCS3).
         if e.id == "rpcs3" && j.to_lowercase().ends_with(".pkg") { c.arg("--installpkg").arg(j); } else { c.args(e.args).arg(j); }
     }
-    c.spawn().map_err(|e| format!("No pude abrir el emulador: {e}"))?;
-    Ok(())
+    c.spawn().map_err(|e| format!("No pude abrir el emulador: {e}"))
 }
 
 #[cfg(test)]

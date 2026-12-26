@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-emu-motor-bajar"
+description = "Enables the emu_motor_bajar command without any pre-configured scope."
+commands.allow = ["emu_motor_bajar"]
+
+[[permission]]
+identifier = "deny-emu-motor-bajar"
+description = "Denies the emu_motor_bajar command without any pre-configured scope."
+commands.deny = ["emu_motor_bajar"]

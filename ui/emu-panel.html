@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>REX · Panel del juego</title>
+<link rel="stylesheet" href="emu-panel.css">
+</head>
+<body>
+<div class="caja" id="caja">
+  <header data-tauri-drag-region>
+    <span class="consola" id="consola" data-tauri-drag-region data-no-traducir></span>
+    <span class="quien" data-tauri-drag-region><b id="titulo" data-tauri-drag-region data-no-traducir></b><small id="marcha" data-tauri-drag-region data-no-traducir></small></span>
+    <button id="volver" title="Volver al juego" aria-label="Volver al juego">✕</button>
+  </header>
+  <nav id="pestanas" role="tablist"></nav>
+  <p id="aviso" role="status" hidden></p>
+  <main id="cuerpo"></main>
+</div>
+<script src="modulos/rex-idioma.js"></script>
+<script src="idiomas/textos.en.js"></script>
+<script src="emu-comun.js"></script>
+<script src="emu-panel.js"></script>
+</body>
+</html>

@@ -1298,14 +1298,17 @@ mod pruebas {
 /// Traduce textos de la propia interfaz de REX (para usarla en otros idiomas)
 /// con el traductor local, sin IA ni claves. El modelo se baja una vez.
 #[tauri::command]
-pub async fn ui_traducir(textos: Vec<String>, destino: String) -> Result<Vec<String>, String> {
-    if !["en", "pt", "fr", "de", "it", "ja", "ko", "zh"].contains(&destino.as_str()) {
+pub async fn ui_traducir(textos: Vec<String>, destino: String, origen: Option<String>) -> Result<Vec<String>, String> {
+    // Sin `origen`, los textos de REX (en español). El celular lo manda para las sinopsis en otro idioma.
+    let origen = origen.unwrap_or_else(|| "es".into());
+    let vale = |i: &str| ["es", "en", "pt", "fr", "de", "it", "ja", "ko", "zh"].contains(&i);
+    if origen == destino || !vale(&origen) || !vale(&destino) {
         return Err("Idioma no disponible".into());
     }
     let cfg = Config { tipo: "local".into(), url: String::new(), modelo: String::new(), clave: None, region: None, lote: 64, nube: None };
     let mapa: BTreeMap<String, String> = textos.iter().enumerate().map(|(i, t)| (format!("{i:05}"), t.clone())).collect();
     let cliente = reqwest::Client::new();
-    match proveedores::traducir(&cliente, &cfg, "es", &destino, &mapa).await {
+    match proveedores::traducir(&cliente, &cfg, &origen, &destino, &mapa).await {
         Ok(r) => Ok((0..textos.len()).map(|i| r.get(&format!("{i:05}")).cloned().unwrap_or_else(|| textos[i].clone())).collect()),
         Err(Fallo::Grave(e) | Fallo::Leve(e) | Fallo::Rota(e)) => Err(e),
         Err(_) => Err("El traductor está ocupado; inténtalo en un momento".into()),

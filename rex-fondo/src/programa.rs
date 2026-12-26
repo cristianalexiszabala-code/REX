@@ -394,6 +394,21 @@ fn reloj_fino() -> HANDLE {
     }
 }
 
+/// REX marca con este mutex que hay un juego abierto desde él (aunque el juego vaya en ventana
+/// o en otra pantalla).
+fn hay_juego() -> bool {
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    let nombre: Vec<u16> = "Local\\CAZU-REX-juego\0".encode_utf16().collect();
+    unsafe {
+        let h = OpenMutexW(SYNCHRONIZE, 0, nombre.as_ptr());
+        if h.is_null() {
+            return false;
+        }
+        CloseHandle(h);
+        true
+    }
+}
+
 fn escribir_estado(carpeta: &Path, mut v: serde_json::Value) {
     let (uso, reservada) = ram();
     v["ram_mb"] = ((uso * 10.0).round() / 10.0).into();
@@ -419,6 +434,7 @@ fn vivo(c: &Config, carpeta: &Path, ctl: HWND) -> Result<(), String> {
     let mut tapada = tapadas(&e.pantallas);
     let (mut miro, mut reviso, mut ajusto) = (Instant::now(), Instant::now(), Instant::now());
     let mut bateria = c.pausa_bateria && con_bateria();
+    let mut jugando = hay_juego();
     let (mut gdi, mut cuadros, mut comprobar) = (false, 0u32, Some(12u32));
     let mut antes = Instant::now();
     let mut dormido = false;
@@ -431,6 +447,7 @@ fn vivo(c: &Config, carpeta: &Path, ctl: HWND) -> Result<(), String> {
             miro = ini;
             tapada = tapadas(&e.pantallas);
             bateria = c.pausa_bateria && con_bateria();
+            jugando = hay_juego();
         }
         if avisos(|a| std::mem::take(&mut a.recolocar)) || reviso.elapsed() > Duration::from_secs(5) {
             reviso = ini;
@@ -452,12 +469,12 @@ fn vivo(c: &Config, carpeta: &Path, ctl: HWND) -> Result<(), String> {
             for l in &mut e.laminas { l.pintada = false }
         }
         let (pausado, ciego) = avisos(|a| (a.pausado, a.bloqueado || a.apagada));
-        let quieto = pausado || bateria;
+        let quieto = pausado || bateria || jugando;
         // Se dibuja en las pantallas a la vista; en pausa, solo la que perdió su dibujo.
         let toca: Vec<usize> = (0..e.laminas.len()).filter(|&i| !ciego && !tapada[i] && (!quieto || !e.laminas[i].pintada)).collect();
         let parado = toca.is_empty();
         if avisos(|a| std::mem::take(&mut a.estado)) {
-            let porque = if ciego { "pantalla bloqueada" } else if pausado { "en pausa" } else if bateria { "con batería" } else if parado { "tapado por otra ventana" } else { "" };
+            let porque = if ciego { "pantalla bloqueada" } else if pausado { "en pausa" } else if bateria { "con batería" } else if jugando { "jugando" } else if parado { "tapado por otra ventana" } else { "" };
             escribir_estado(carpeta, serde_json::json!({ "fondo": c.fondo, "gpu": d.gpu, "ms": ms, "uso_gpu": if parado { 0.0 } else { uso }, "fps": if parado { 0.0 } else { fps }, "escala": escala,
                 "pausa": porque, "por": if gdi { "gdi" } else { "gl" }, "cuadros": cuadros, "elevado": e.sitio.iconos.is_some() }));
         }

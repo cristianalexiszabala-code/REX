@@ -98,6 +98,9 @@ object RexPlay {
                 o.getString("modo"),
             )!!.detachFd()
             "escribible" -> carpeta(ctx, o.getString("para")).let { u -> u != null && ctx.contentResolver.persistedUriPermissions.any { it.uri == u && it.isWritePermission } }
+            "junto" -> junto(ctx, Uri.parse(o.getString("uri")), o.getString("nombre"), o.getString("parcial"), o.getLong("bytes"))
+            "fd_escribir" -> ctx.contentResolver.openFileDescriptor(Uri.parse(o.getString("uri")), "wt")!!.detachFd()
+            "renombrar" -> (DocumentsContract.renameDocument(ctx.contentResolver, Uri.parse(o.getString("uri")), o.getString("nombre"))?.toString() ?: o.getString("uri"))
             "crear" -> crear(ctx, o.getString("para"), o.getString("ruta"), o.getLong("bytes"))
             "uri" -> buscar(ctx, o.getString("para"), o.getString("ruta"))?.toString()
             "info" -> info(ctx, Uri.parse(o.getString("uri")))
@@ -107,6 +110,9 @@ object RexPlay {
             } catch (e: SecurityException) { false }
             "borrar_uri" -> DocumentsContract.deleteDocument(ctx.contentResolver, Uri.parse(o.getString("uri")))
             "telefono" -> telefono(ctx)
+            "jugando" -> (ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).appTasks.any {
+                try { it.taskInfo!!.let { t -> t.numActivities > 0 && t.baseActivity?.className?.endsWith("RexPs1") == true } } catch (e: Exception) { false }
+            }
             "salida" -> salida(ctx, o.getInt("pid"))
             "liberar" -> liberar(ctx)
             "instalado" -> paquete(ctx, o.getJSONArray("apps")) != null
@@ -115,6 +121,7 @@ object RexPlay {
                 true
             } ?: false
             "cerrar" -> cerrar(ctx)
+            "apartar" -> apartar(ctx)
             else -> throw IllegalArgumentException("Orden desconocida")
         }
         JSONObject().put("r", r ?: JSONObject.NULL).toString()
@@ -224,6 +231,32 @@ object RexPlay {
         return r
     }
 
+    /** Archivo nuevo `parcial` al lado del juego `uri`, que luego se llamará `nombre`. null si no está en la carpeta elegida. */
+    private fun junto(ctx: Context, uri: Uri, nombre: String, parcial: String, faltan: Long): String? {
+        val arbol = carpeta(ctx, "juegos") ?: return null
+        val pila = ArrayList<Pair<String, Int>>()
+        pila.add(DocumentsContract.getTreeDocumentId(arbol) to 1)
+        var carpetas = 0
+        while (pila.isNotEmpty() && carpetas++ < 500) {
+            val (id, nivel) = pila.removeAt(pila.size - 1)
+            val todos = hijos(ctx, arbol, id)
+            for (d in todos) if (d.carpeta && nivel < 4) pila.add(d.id to nivel + 1)
+            if (todos.none { !it.carpeta && DocumentsContract.buildDocumentUriUsingTree(arbol, it.id) == uri }) continue
+            if (todos.any { it.nombre.equals(nombre, true) }) throw IllegalStateException("Ya hay un archivo llamado $nombre junto al juego")
+            todos.firstOrNull { it.nombre.equals(parcial, true) }?.let { DocumentsContract.deleteDocument(ctx.contentResolver, DocumentsContract.buildDocumentUriUsingTree(arbol, it.id)) }
+            val nuevo = DocumentsContract.createDocument(ctx.contentResolver, DocumentsContract.buildDocumentUriUsingTree(arbol, id), "application/octet-stream", parcial)!!
+            val libre = ctx.contentResolver.openFileDescriptor(nuevo, "r")!!.use { p ->
+                try { Os.fstatvfs(p.fileDescriptor).let { it.f_bavail * it.f_frsize } } catch (e: Exception) { Long.MAX_VALUE }
+            }
+            if (libre < faltan) {
+                DocumentsContract.deleteDocument(ctx.contentResolver, nuevo)
+                throw IllegalStateException("Faltan ${(faltan - libre) / 1048576 + 1} MB libres para hacer la copia. Libera espacio y prueba otra vez.")
+            }
+            return nuevo.toString()
+        }
+        return null
+    }
+
     /** Crea carpetas y archivo, mira que quepa lo que falta y devuelve el descriptor para escribir. */
     private fun crear(ctx: Context, para: String, ruta: String, faltan: Long): Int {
         val arbol = carpeta(ctx, para) ?: throw IllegalStateException("Falta elegir la carpeta")
@@ -326,6 +359,18 @@ object RexPlay {
             Thread.sleep(700)
         }
         return JSONObject().put("manual", manual).put("antes_mb", antes).put("despues_mb", libre())
+    }
+
+    /** Cierra el proceso de la página mientras el juego (:ps1) está a la vista. Si REX se ve o tiene un servicio andando, no. */
+    private fun apartar(ctx: Context): Boolean {
+        val yo = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(yo)
+        val juega = (ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).runningAppProcesses.orEmpty()
+            .any { it.processName == ctx.packageName + ":ps1" && it.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND }
+        if (!juega || yo.importance < ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE) return false
+        android.util.Log.i("rex", "REX se aparta: la memoria queda para el juego")
+        android.os.Process.killProcess(android.os.Process.myPid())
+        return true
     }
 
     private fun cerrar(ctx: Context): Boolean {

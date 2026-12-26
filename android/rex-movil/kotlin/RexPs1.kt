@@ -25,6 +25,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PerformanceHintManager
 import android.os.PowerManager
+import android.os.SystemClock
 import android.os.Process
 import android.text.InputType
 import android.view.Gravity
@@ -54,6 +55,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -80,6 +82,8 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         const val RAPIDO = 1 shl 16
         /** Lugar de paso para «Buscar lo mejor»: nunca los de la persona. */
         const val PRUEBA = 6
+        /** El momento donde se midió con OpenGL, para medir Vulkan en el mismo sitio. */
+        private const val MISMO = 7
         const val L2 = 1 shl 12; const val R2 = 1 shl 13; const val L3 = 1 shl 14; const val R3 = 1 shl 15
         private const val META = .7        // qué tan lleno se mantiene el sonido
         private const val AUTO = 0       // partida rápida que se guarda sola al salir
@@ -87,17 +91,17 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         private const val SACAR = 1; private const val METER = 2
     }
 
-    private lateinit var pedido: JSONObject
-    private lateinit var raiz: FrameLayout
+    internal lateinit var pedido: JSONObject
+    internal lateinit var raiz: FrameLayout
     private lateinit var imagen: SurfaceView
-    private lateinit var mando: MandoPs1
+    internal lateinit var mando: MandoPs1
     private var menu: View? = null
-    private val pref by lazy { getSharedPreferences("ps1", Context.MODE_PRIVATE) }
+    internal val pref by lazy { getSharedPreferences("ps1", Context.MODE_PRIVATE) }
     private val ui = Handler(Looper.getMainLooper())
 
     private val cola = ConcurrentLinkedQueue<() -> Unit>()
     @Volatile private var vivo = false
-    @Volatile private var pausa = false
+    @Volatile internal var pausa = false
     @Volatile private var enPantalla = false
     @Volatile private var rapido = false
     @Volatile private var tacto = 0          // botones de la pantalla
@@ -113,6 +117,8 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     @Volatile private var abierto = false
     private var hilo: Thread? = null
     private var aspecto = 4f / 3f
+    /** Con el código de pantalla ancha encendido, el juego ya dibuja para esta proporción. 0 = no. */
+    private var ancha = 0f
 
     override fun avisar(t: String) = runOnUiThread { Toast.makeText(this, t, Toast.LENGTH_LONG).show() }
 
@@ -155,6 +161,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             raiz.addView(v, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
             ui.postDelayed({ if (v.parent != null && !isFinishing) { v.mas(letra("Está tardando. Puedes esperar un poco más o volver.", 14f, GRIS).apply { gravity = Gravity.CENTER }); v.mas(boton("Volver a REX") { finish() }) } }, 20_000)
         }
+        oirCalor()
         arrancar()
     }
     /** El nombre del juego hasta que sale su primera imagen. */
@@ -180,12 +187,21 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         if (pm.isSustainedPerformanceModeSupported) window.setSustainedPerformanceMode(si)
     }
 
+    private fun mirarAncha() {
+        if (consola != "psp") return
+        orden("trucos") { r ->
+            val l = JSONArray(r)
+            ancha = (0 until l.length()).map { l.getJSONObject(it) }.firstOrNull { it.optBoolean("activo") && proporcion(it.optString("nombre")) != null }?.let { proporcion(it.getString("nombre")) } ?: 0f
+            encajar()
+        }
+    }
     /** Tamaño de la imagen: como la tele, o toda la pantalla. */
     private fun encajar() {
         val w = raiz.width; val h = raiz.height
         if (w == 0 || h == 0) return
         val lleno = pref.getBoolean("estirar", false)
-        val (a, b) = if (lleno) w to h else if (w > h * aspecto) (h * aspecto).roundToInt() to h else w to (w / aspecto).roundToInt()
+        val f = if (ancha > 0) ancha else aspecto
+        val (a, b) = if (lleno) w to h else if (w > h * f) (h * f).roundToInt() to h else w to (w / f).roundToInt()
         val lp = imagen.layoutParams as FrameLayout.LayoutParams
         if (lp.width != a || lp.height != b) { lp.width = a; lp.height = b; imagen.layoutParams = lp }
     }
@@ -217,14 +233,14 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     }
     private var n60 = 0
     private fun mirarMedias() {
-        val si = consola != "ps1" && ajustes().optString("rex_medias") == "enabled"
+        val si = consola != "ps1" && !templado && ajustes().optString("rex_medias") == "enabled"
         if (si == medias) return
         medias = si; n60 = 0; comoVan = null; dichoMedias = ""
         // Por modo y no por velocidad: es a lo que más caso le hacen los celulares.
         window.attributes = window.attributes.apply { preferredDisplayModeId = if (si) modoMayor().modeId else 0 }
         if (enPantalla) pedirRefresco(imagen.holder.surface)
     }
-    @Volatile private var refresco = 0f
+    @Volatile internal var refresco = 0f
     // superficie(null) espera a que termine el cuadro que se esté pintando.
     override fun surfaceDestroyed(h: SurfaceHolder) { enPantalla = false; Ps1Nativo.superficie(null) }
 
@@ -234,6 +250,8 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         hilo = Thread({ synchronized(Ps1Nativo) { jugar() } }, "rex-ps1").apply { start() }
     }
 
+    /** Jugando con amigos: nada que salte en el tiempo, o se corta la conexión. */
+    private val amigos by lazy { ajustes().has("rex_amigos") }
     private fun abrirJuego(): String {
         val l = pedido.getJSONArray("archivos")
         val nombres = ArrayList<String>(); val fds = ArrayList<Int>()
@@ -253,13 +271,16 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     private fun jugar() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
         val cambio = olvidarLento()
+        prepararGrafica()
         val mal = abrirJuego()
-        if (mal.isNotEmpty()) { runOnUiThread { fallo(mal) }; return }
+        if (mal.isNotEmpty()) { if (conVulkan) sinVulkan(); runOnUiThread { fallo(mal) }; return }
         abierto = true
-        if (cambio || consola == "psp") runOnUiThread { guardarAjustes() }
+        if (amigos) runOnUiThread { decir("Con amigos: dentro del juego entren a multijugador / Ad Hoc. Aquí no hay ⏩ ni partidas rápidas.", "Entendido") {} }
+        if (!amigos && fase == 0 && pref.getBoolean("autoprueba", true) && !pref.contains("probado_$juego") && sinTocar()) fase = 1
+        if (cambio || consola == "psp" || pref.getBoolean("modo_fresco", false) || calor) runOnUiThread { guardarAjustes(); mirarFresco() }
         val av = Ps1Nativo.av()
         val fps = av[0]; val hz = av[1].roundToInt()
-        runOnUiThread { aspecto = av[2].toFloat(); refresco = fps.toFloat(); if (enPantalla) pedirRefresco(imagen.holder.surface); encajar(); mirarMedias(); ofrecerSeguir() }
+        runOnUiThread { aspecto = av[2].toFloat(); refresco = fps.toFloat(); if (enPantalla) pedirRefresco(imagen.holder.surface); encajar(); mirarAncha(); mirarMedias(); ofrecerSeguir() }
         val minimo = AudioTrack.getMinBufferSize(hz, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
         val pista = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
@@ -279,17 +300,17 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             while (true) { val t = cola.poll() ?: break; t() }
             // De vuelta de otra app la pantalla está en negro: unos cuadros para que se vea dónde iba.
             if (pausa && repintar > 0 && enPantalla && !preguntando) { repintar--; Ps1Nativo.cuadro(0, 0, 0, 0, 0, 50); continue }
-            if (pausa) { if (pista.playState == AudioTrack.PLAYSTATE_PLAYING) pista.pause(); Thread.sleep(15); siguiente = System.nanoTime(); desde = siguiente; nDesde = n; muestras = 0; lentos = 0; continue }
+            if (pausa) { if (pista.playState == AudioTrack.PLAYSTATE_PLAYING) pista.pause(); Thread.sleep(15); siguiente = System.nanoTime(); desde = siguiente; nDesde = n; muestras = 0; lentos = 0; dejarNucleos(); continue }
             if (pista.playState != AudioTrack.PLAYSTATE_PLAYING) pista.play()
             val en = escritos - (pista.playbackHeadPosition.toLong() and 0xFFFFFFFFL)
-            val toques = tacto; val rapido = rapido || toques and RAPIDO != 0
+            val toques = tacto; val rapido = !amigos && (rapido || toques and RAPIDO != 0)
             val lleno = if (rapido) 100 else (en.coerceIn(0, caben.toLong()) * 100 / (caben * META)).toInt().coerceAtMost(100)
             // La imagen va con el reloj, corregido por cuánto sonido queda: Android lo saca a empujones de 20 ms.
             // Tras un tirón se recuperan hasta 4 cuadros sin esperar; si no, el sonido se corta.
             siguiente = maxOf(siguiente + (medio * (1 + if (callados > 8) 0.0 else ((en.toDouble() / caben - META) * .1).coerceIn(-.05, .05))).toLong(), System.nanoTime() - (medio * 4).toLong())
             Ps1Nativo.hora(if (rapido) 0 else siguiente)
             val t0 = System.nanoTime()
-            val s = Ps1Nativo.cuadro((if (n / 3 % 2 == 0) toques else toques and repite.inv()) and 0xFFFF or fisico or cruzMando or (if (rapido) RAPIDO else 0), palos[0], palos[1], palos[2], palos[3], lleno) ?: ShortArray(0)
+            val s = Ps1Nativo.cuadro((if (n / 3 % 2 == 0) toques else toques and repite.inv()) and 0xFFFF or fisico or cruzMando or (if (rapido) RAPIDO else 0) or combo.cuadro(toques or fisico or cruzMando, palos[0], rapido), palos[0], palos[1], palos[2], palos[3], lleno) ?: ShortArray(0)
             val dormido = Ps1Nativo.hora(0)
             // PS2 cargando: el juego no toca la imagen y Play! se quedaba sin volver. Esos cuadros van a toda, sin contar para el ritmo.
             val cargando = Ps1Nativo.forzados().let { f -> (f != forzados).also { forzados = f } }
@@ -316,16 +337,23 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 val v = (muestras * 1e9 / (t0 - desde) / hz * 100).roundToInt(); muestras = 0; velocidad = min(v, 100)
                 // Para el puntaje del celular: cómo va de verdad, sin el arranque ni las cargas.
                 if (n > fps * 20 && v >= 5 && tras == 0) { sumaV += velocidad; if (++segV == 60) anotarVelocidad(sumaV, segV) }
-                if (n > fps * 20 && v in 5..94) { peor = if (lentos == 0) v else min(peor, v); if (++lentos == 6) { lentos = -10; val x = peor; runOnUiThread { aliviar(x) } } } else if (lentos > 0) lentos = 0 else if (lentos < 0) lentos++
+                val midiendo = n > fps * 20 && tras == 0 && !rapido && probarNucleos(velocidad)
+                if (midiendo) lentos = 0 else if (n > fps * 20 && v in 5..94) { peor = if (lentos == 0) v else min(peor, v); if (++lentos == 1) toma = RexLento.tomar() else if (lentos == 6) { porQue(); lentos = -10; val x = peor; runOnUiThread { aliviar(x) } } } else if (lentos > 0) lentos = 0 else if (lentos < 0) lentos++
                 val p = JSONObject(Ps1Nativo.orden("pintados", "{}")).let { inventados = it.optInt("m"); malMedias = it.optBoolean("mal"); it.optLong("n") }
                 if (medias) { val hz = pantalla.refreshRate.roundToInt(); if (hz != hzDicho) { hzDicho = hz; Ps1Nativo.orden("hz", """{"n":$hz}""") } } else inventados = 0
                 vistos = ((p - pintados) * 1e9 / (t0 - desde)).roundToInt(); pintados = p; desde = t0; nDesde = n
                 if (medias && !rapido) mirarComoVan(malMedias)
-                if (consola == "psp" && n > fps * 8) { if (ensayo == 0) saltarSiHaceFalta(v); if (!saltando) subirReloj(v, vistos); if (ensayo > 0) lentos = 0 }
+                // Solo cuenta el juego de verdad; si en 2 minutos no hubo un hueco, queda para otra vez.
+                if (fase != 0 && tras == 0 && !rapido && ensayo == 0) { if (++segPrueba > 120) fase = 0 else if (segPrueba >= 45) runOnUiThread { probarSolo() } }
+                if (retroceder() && fase == 0 && sonda == null && !rapido && !preguntando && tras == 0 && ++reloj - tomadoEn >= 15) {
+                    tomadoEn = reloj
+                    Ps1Nativo.orden("retro_tomar", JSONObject().put("s", reloj).put("mb", topeRetro).toString())
+                }
+                if (consola == "psp" && n > fps * 8 && !templado && !midiendo) { if (ensayo == 0) saltarSiHaceFalta(v); if (!saltando) subirReloj(v, vistos); if (ensayo > 0) lentos = 0 }
                 if (p > 0 && abriendo != null) runOnUiThread { yaAbrio() } }
             // PSP y PS2 trabajan en varios hilos propios: ya en marcha, se les da prioridad de juego a los que más trabajan.
             if (n == 600) runOnUiThread { if (!isFinishing) trucos.adelantar { mostrarRayo() } }
-            if (n == 180 || n == 1800) pista2 = apurar(pista2, cuadroNs)
+            if (n == 180 || n == 1800) { pista2 = apurar(pista2, cuadroNs); if (pref.getString(notaNucleos, "") == "si") nucleos(true) }
             jugados = n
             // Por si el juego o el celular se apagan: cada pocos minutos, sin frenar. En PS2 se notaría: ahí, al abrir el menú.
             if (consola != "ps2" && !rapido && n - autoEn >= cadaCuanto) { autoEn = n; guardarTodo(true) }
@@ -338,6 +366,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 else if (r.has("error")) avisar(r.getString("error"))
                 if (JSONObject(Ps1Nativo.orden("aviso", "{}")).optBoolean("cerro")) {
                     vivo = false; roto = true
+                    if (conVulkan) sinVulkan()
                     val pronto = if (n < fps * 20) " Puede que el archivo esté incompleto: bájalo otra vez." else ""
                     runOnUiThread { fallo("Lo que guardaste sigue ahí. Ábrelo otra vez. ${if (consola == "ps2") "Si vuelve a pasar, cierra las otras apps antes de jugar." else "Si vuelve a pasar, elige «Celular flojo» en Calidad."}$pronto", "El juego se cerró") }
                 }
@@ -380,13 +409,19 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         else -> listOf(Nivel("Resolución doble", "bonito"))
     }
     /** Corre el mismo momento con cada calidad, sin freno, y se queda con la más bonita que le sobre fuerza. */
-    private fun buscarMejor(detalle: Boolean = false) {
-        cerrarMenu(); pausa = true
-        val t = letra(if (detalle) "Mirando cuánto detalle aguanta tu celular…" else "Buscando lo mejor para tu celular…", 16f, fuerte = true).apply { background = caja(FONDO, 14); setPadding(dp(18), dp(12), dp(18), dp(12)) }
-        raiz.addView(t, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(24) })
-        val nombres = if (detalle) detalles() else listOf(Nivel("✨ Bonito", "bonito"), Nivel("⚖️ Equilibrado", "equilibrado"), Nivel("🪶 Celular flojo", "ahorro"))
+    private fun niveles() = listOf(Nivel("✨ Bonito", "bonito"), Nivel("⚖️ Equilibrado", "equilibrado"), Nivel("🪶 Celular flojo", "ahorro"))
+    /** `sola`: la prueba de la primera vez. `vulkan`: con Vulkan, medir solo ese nivel en el mismo momento que con OpenGL. */
+    private fun buscarMejor(detalle: Boolean = false, sola: Boolean = false, vulkan: Int = -1) {
+        cerrarMenu(); pausa = true; cancelado = false
+        val letrero = if (sola) "REX está ajustando este juego a tu celular (solo la primera vez). Toca para dejarlo para después" else if (detalle) "Mirando cuánto detalle aguanta tu celular…" else "Buscando lo mejor para tu celular…"
+        val t = letra(letrero, 16f, fuerte = true).apply { background = caja(FONDO, 14); setPadding(dp(18), dp(12), dp(18), dp(12)); gravity = Gravity.CENTER; maxWidth = dp(520) }
+        val v = FrameLayout(this).apply { if (sola) setOnClickListener { cancelado = true }; addView(t, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(24) }) }
+        raiz.addView(v, FrameLayout.LayoutParams(-1, -1))
+        if (sola) sonda = v
+        val nombres = if (detalle) detalles() else if (vulkan >= 0) listOf(niveles()[vulkan]) else niveles()
+        val probarGrafica = sola && vulkan < 0 && puedeElegirGrafica()
         // Lo que no cambia la velocidad (idioma, pantalla…) se queda como lo tenía la persona.
-        val propios = JSONObject().also { q -> for (k in listOf("language", "widescreen", "cache_iso", "locked_cpu_speed", "ee_velocidad", "bios", "region", "rex_vivos", "rex_medias")) if (ajustes().has(k)) q.put(k, ajustes().get(k)) }
+        val propios = JSONObject().also { q -> for (k in listOf("language", "widescreen", "cache_iso", "locked_cpu_speed", "ee_velocidad", "bios", "region", "rex_vivos", "rex_medias", "rex_grafica")) if (ajustes().has(k)) q.put(k, ajustes().get(k)) }
         cola.add {
             guardarTodo()
             val fps = Ps1Nativo.av()[0]
@@ -394,26 +429,38 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             fun suyos(c: Nivel) = JSONObject(propios.toString()).also { q -> c.mas.forEach { (k, v) -> q.put(k, v) } }
             fun poner(c: Nivel) = orden("ajustes", JSONObject().put("calidad", c.calidad).put("ajustes", suyos(c)))
             var error = orden("guardar", JSONObject().put("n", PRUEBA)); var mejor: Nivel? = null; var va = 0
+            // Sin saber qué dibuja de verdad el núcleo, no se prueba Vulkan.
+            val medirGrafica = probarGrafica && JSONObject(Ps1Nativo.orden("pintados", "{}")).has("vk")
+            if (error.isEmpty() && medirGrafica) orden("guardar", JSONObject().put("n", MISMO))
+            fun sigue() = vivo && aLaVista && !cancelado
             if (error.isEmpty()) for ((i, c) in nombres.withIndex()) {
-                if (!vivo || !aLaVista) break
-                runOnUiThread { t.text = "Probando ${i + 1} de ${nombres.size}: ${c.nombre}" }
-                poner(c); error = orden("cargar", JSONObject().put("n", PRUEBA)); if (error.isNotEmpty()) break
+                if (!sigue()) break
+                if (!sola) runOnUiThread { t.text = "Probando ${i + 1} de ${nombres.size}: ${c.nombre}" }
+                poner(c); error = orden("cargar", JSONObject().put("n", if (vulkan >= 0) MISMO else PRUEBA)); if (error.isNotEmpty()) break
                 // Un segundo para que se acomode, y se miden hasta 5.
                 val t1 = System.nanoTime(); var k = 0
-                while (k++ < fps && vivo && System.nanoTime() - t1 < 2_000_000_000L) Ps1Nativo.cuadro(RAPIDO, 0, 0, 0, 0, 50)
+                while (k++ < fps && sigue() && System.nanoTime() - t1 < 2_000_000_000L) Ps1Nativo.cuadro(RAPIDO, 0, 0, 0, 0, 50)
                 val t0 = System.nanoTime(); var m = 0L
-                while (vivo && System.nanoTime() - t0 < 5_000_000_000L) m += (Ps1Nativo.cuadro(RAPIDO, 0, 0, 0, 0, 50)?.size ?: 0) / 2
+                while (sigue() && System.nanoTime() - t0 < 5_000_000_000L) m += (Ps1Nativo.cuadro(RAPIDO, 0, 0, 0, 0, 50)?.size ?: 0) / 2
                 va = (m * 1e11 / Ps1Nativo.av()[1] / (System.nanoTime() - t0)).roundToInt()
-                if (!vivo || !aLaVista) break
+                if (!sigue()) break
                 mejor = c
                 if (va >= 115) break
                 // Pidieron más detalle, no más lentitud: si nada cabe, queda como estaba.
                 if (detalle) mejor = null
             }
+            // Lo que dice el núcleo: puede haber pasado solo a OpenGL.
+            val dibuja = if (vulkan >= 0) JSONObject(Ps1Nativo.orden("pintados", "{}")) else null
             val otro = orden("cargar", JSONObject().put("n", PRUEBA)); if (error.isEmpty()) error = otro
             Ps1Nativo.orden("borrar_rapida", JSONObject().put("n", PRUEBA).toString())
+            // A medias se guarda: la próxima vez se compara con el mismo momento.
+            if (vulkan >= 0 && (mejor != null || error.isNotEmpty())) Ps1Nativo.orden("borrar_rapida", JSONObject().put("n", MISMO).toString())
             runOnUiThread {
-                raiz.removeView(t); pausa = parado()
+                raiz.removeView(v); sonda = null; pausa = parado()
+                if (cancelado) { mejor = null; guardarAjustes(); return@runOnUiThread }
+                // Sin el momento de antes no hay cómo comparar: se queda con OpenGL y no lo intenta en cada apertura.
+                if (vulkan >= 0 && error.isNotEmpty()) pref.edit().putBoolean("vk_ya_$juego", true).apply()
+                if (vulkan >= 0) { guardarAjustes(); if (mejor != null && error.isEmpty() && dibuja?.has("vk") == true) elegirGrafica(dibuja.optBoolean("vk"), va); return@runOnUiThread }
                 // A medias (la persona salió) o sin poder probar: todo queda como estaba.
                 val c = mejor
                 if (c == null) {
@@ -422,15 +469,133 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                     return@runOnUiThread
                 }
                 if (error.isNotEmpty()) { avisar(error); guardarAjustes(); return@runOnUiThread }
-                pedido.put("calidad", c.calidad).put("ajustes", suyos(c)); pasajeros.clear(); noBajar.clear(); guardarAjustes()
+                val graf = pasajeros["rex_grafica"]
+                pedido.put("calidad", c.calidad).put("ajustes", suyos(c)); pasajeros.clear(); noBajar.clear(); if (graf != null) pasajeros["rex_grafica"] = graf; guardarAjustes()
+                // A medias no: `mejor` de una prueba cortada no cuenta como probado.
+                if (vivo && aLaVista) {
+                    pref.edit().putBoolean("probado_$juego", true).apply()
+                    if (medirGrafica) pref.edit().putString("va_${juego}_opengl", "$va ${niveles().indexOfFirst { it.calidad == c.calidad }}").apply()
+                }
                 val n = c.nombre
                 decir(if (va >= 115) "Listo: «$n». A tu celular le sobra fuerza con este juego." else "Listo: «$n». Es lo más liviano; si algo va lento, REX lo irá ajustando.", "Entendido") {}
             }
         }
     }
+    /* ---------------- la primera vez, REX prueba solo ---------------- */
+    private val juego get() = "${consola}_${pedido.optString("motor")}_${limpio()}"
+    /** 0 = nada pendiente, 1 = probar calidades, 2 = probar Vulkan. */
+    @Volatile internal var fase = 0
+    private var segPrueba = 0
+    @Volatile private var cancelado = false
+    private var sonda: View? = null
+    private var ultimoToque = 0L
+    @Volatile private var conVulkan = false
+    private fun puedeElegirGrafica() = consola == "psp" && pedido.optString("motor") == "rex" && ajustes().optString("rex_grafica") != "vulkan" &&
+        !pref.getBoolean("gmano_$juego", false) && !pref.getBoolean("vk_no_$juego", false) && !pref.getBoolean("vk_ya_$juego", false)
+    /** La gráfica solo cambia al abrir: se deja puesta antes. */
+    private fun prepararGrafica() {
+        if (amigos || consola != "psp" || pedido.optString("motor") != "rex") return
+        // Quedó la marca: con Vulkan, el juego se cerró.
+        if (pref.getBoolean("vk_abierto_$juego", false)) sinVulkan()
+        if (pref.getBoolean("vk_no_$juego", false)) { if (pref.getBoolean("vk_rex_$juego", false)) ajustes().put("rex_grafica", "opengl"); return }
+        if (pref.getBoolean("autoprueba", true) && pref.contains("va_${juego}_opengl") && puedeElegirGrafica()) {
+            fase = 2; pasajeros["rex_grafica"] = "opengl"; ajustes().put("rex_grafica", "vulkan")
+        }
+        conVulkan = ajustes().optString("rex_grafica") == "vulkan" && (fase == 2 || pref.getBoolean("vk_rex_$juego", false))
+        marcarVulkan(true)
+    }
+    private fun marcarVulkan(si: Boolean) { if (conVulkan) pref.edit().putBoolean("vk_abierto_$juego", si).commit() }
+    /** Vulkan no le sirve a este juego: OpenGL para siempre. */
+    private fun sinVulkan() { conVulkan = false; pref.edit().putBoolean("vk_no_$juego", true).putBoolean("vk_abierto_$juego", false).commit() }
+    /** ¿Está todo como viene con la calidad elegida? La página manda todos los ajustes, cambiados o no. */
+    private fun sinTocar(): Boolean {
+        val l = JSONArray(Ps1Nativo.orden("opciones", "{}"))
+        val base = pedido.optString("calidad").let { if (it == "ahorro" || it == "bonito") it else "equilibrado" }
+        val ops = (0 until l.length()).map { l.getJSONObject(it) }.associate { it.getString("id") to it.getString(base) }
+        return ajustes().keys().asSequence().all { ops[it] == ajustes().optString(it) }
+    }
+    private fun probarSolo() {
+        if (fase == 0 || parado() || templado || isFinishing) return
+        if (tacto or fisico or cruzMando != 0 || palos.any { it != 0 } || SystemClock.uptimeMillis() - ultimoToque < 1500) return
+        val f = fase; fase = 0
+        if (f == 1) return buscarMejor(sola = true)
+        val nivel = pref.getString("va_${juego}_opengl", "")!!.substringAfter(' ').toIntOrNull()
+        if (nivel != null && nivel in niveles().indices) buscarMejor(sola = true, vulkan = nivel)
+    }
+    /** Se queda con Vulkan solo si da 5 % o más; en empate, OpenGL. */
+    private fun elegirGrafica(dibujaVulkan: Boolean, va: Int) {
+        val antes = pref.getString("va_${juego}_opengl", "")!!.substringBefore(' ').toIntOrNull() ?: return
+        val gana = dibujaVulkan && va >= antes * 1.05
+        pref.edit().putBoolean("vk_ya_$juego", true).putBoolean("vk_rex_$juego", gana).apply()
+        pasajeros.remove("rex_grafica")
+        ajustes().put("rex_grafica", if (gana) "vulkan" else "opengl"); guardarAjustes()
+        if (!gana) return
+        decir("En este juego tu celular va mejor de otra forma (Vulkan). REX la dejó puesta.", "Deshacer") {
+            marcarVulkan(false); conVulkan = false; pref.edit().putBoolean("vk_rex_$juego", false).apply()
+            ajustes().put("rex_grafica", "opengl"); guardarAjustes(); avisar("Vuelve a lo de antes la próxima vez que abras el juego.")
+        }
+    }
+
+    /* ---------------- retroceder ---------------- */
+    /** Segundos jugados, solo para esto: el de los logros se reinicia al salir. */
+    @Volatile private var reloj = 0
+    @Volatile private var tomadoEn = 0
+    @Volatile private var sinMemoria = false
+    private fun retroceder() = consola == "psp" && !amigos && !sinMemoria && pref.getBoolean("retroceder", false)
+    /** 1/16 de la memoria del celular, entre 48 y 256 MB. */
+    private val topeRetro by lazy {
+        val m = android.app.ActivityManager.MemoryInfo().also { (getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(it) }
+        ((m.totalMem shr 20) / 16).toInt().coerceIn(48, 256)
+    }
+    private fun hace(s: Int) = if (s < 5) "Hace un momento" else if (s < 60) "Hace $s segundos" else if (s % 60 == 0) "Hace ${s / 60} ${if (s == 60) "minuto" else "minutos"}" else "Hace ${s / 60} min ${s % 60} s"
+    private fun verRetroceder(momentos: List<Int>) {
+        val lista = momentos.sortedDescending()
+        AlertDialog.Builder(this).setTitle("⏪ Retroceder").setItems(lista.map { hace(reloj - it) }.toTypedArray()) { _, k ->
+            val s = lista[k]
+            orden("retro_volver", JSONObject().put("s", s)) { reloj = s; tomadoEn = s; cerrarMenu() }
+        }.show()
+    }
+
+    /* ---------------- modo fresco ---------------- */
+    @Volatile private var templado = false
+    @Volatile private var calor = false
+    private var noPorCalor = false
+    private var avisoCalor = false
+    private var oyenteCalor: Any? = null
+    private val yaEnfrio = Runnable { calor = false; mirarFresco() }
+    private fun oirCalor() {
+        if (Build.VERSION.SDK_INT < 29) return
+        val o = PowerManager.OnThermalStatusChangedListener { estado ->
+            if (estado >= PowerManager.THERMAL_STATUS_MODERATE) { ui.removeCallbacks(yaEnfrio); if (!noPorCalor) { calor = true; mirarFresco() } }
+            else if (calor) { ui.removeCallbacks(yaEnfrio); ui.postDelayed(yaEnfrio, 60_000) }
+        }
+        (getSystemService(Context.POWER_SERVICE) as PowerManager).addThermalStatusListener(mainExecutor, o)
+        oyenteCalor = o
+    }
+    /** Pone o quita lo del modo fresco. Va encima de los ajustes, sin tocarlos (ver guardarAjustes). */
+    private fun mirarFresco() {
+        if (!abierto || isFinishing) return
+        val si = pref.getBoolean("modo_fresco", false) || calor
+        if (si != templado) {
+            templado = si
+            sostener(si || pref.getBoolean("fresco", false))
+            saltando = false; bajon = 0; enEso = 0
+            guardarAjustes()
+            if (consola == "psp") orden("saltar", JSONObject().put("si", si))
+        }
+        if (calor && !avisoCalor && !pref.getBoolean("modo_fresco", false)) {
+            avisoCalor = true
+            decir("Tu celular se está calentando: REX bajó un poco la imagen.", "Deshacer") { noPorCalor = true; calor = false; mirarFresco() }
+        }
+    }
+    private fun encima() = when (consola) {
+        "psp" -> mapOf("rex_medias" to "disabled", "internal_resolution" to "480x272", "auto_frameskip" to "enabled", "frameskip" to "1")
+        "ps2" -> mapOf("rex_medias" to "disabled", "res_multi" to "1x")
+        else -> mapOf("neon_enhancement_enable" to "disabled")
+    }
     private val sesion = System.currentTimeMillis()
     /** Lo que REX bajó solo en esta sesión, con lo que había antes. */
-    private val pasajeros = HashMap<String, String>()
+    internal val pasajeros = HashMap<String, String>()
     private val noBajar = HashSet<String>()
     private var yaAvise = false
     /* PSP: hay juegos que piden más procesador del que traía la consola. El emulador va al 100 % y aun así dibujan pocas
@@ -495,8 +660,24 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         for (id in PASOS.map { it.first } + "locked_cpu_speed") { val nota = "lento_psp_${limpio()}_$id"; if (pref.contains(nota)) { ajustes().remove(id); e.remove(nota) } }
         e.apply(); return ajustes().length() != antes
     }
-    private fun aliviar(va: Int) {
-        if (!pref.getBoolean("solo", true) || pausa || isFinishing) return
+    /* Por qué va lento (RexLento.kt): se mira mientras va mal y se dice al ajustar y en ☰ Rendimiento. */
+    private var toma: RexLento.Toma? = null
+    @Volatile private var causa = RexLento.Causa.NO_SE
+    private fun porQue() {
+        val t = toma ?: return; toma = null
+        val calor = Build.VERSION.SDK_INT >= 29 && (getSystemService(Context.POWER_SERVICE) as PowerManager).currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
+        causa = RexLento.causa(t, RexLento.tomar(), calor)
+        android.util.Log.i("rex", "va lento: $causa")
+    }
+    /** «Arreglarlo»: lo que toca según la causa, aunque REX no se esté ajustando solo. */
+    private fun arreglar() {
+        cerrarMenu()
+        if (causa == RexLento.Causa.CALOR) { pref.edit().putBoolean("modo_fresco", true).apply(); mirarFresco(); return avisar("Modo fresco encendido: el celular se calienta menos. Se apaga en Rendimiento.") }
+        aliviar(velocidad, true)
+    }
+    private fun aliviar(va: Int, aMano: Boolean = false) {
+        // En modo fresco ya está todo abajo: bajar más cambiaría ajustes que ni se están usando.
+        if (!aMano && !pref.getBoolean("solo", true) || pausa || templado || isFinishing) return
         // Lo primero es bajar la velocidad de la PSP que REX había subido.
         val reloj = RELOJES.indexOf(ajustes().optString("locked_cpu_speed"))
         if (reloj >= 0 && pref.contains(notaReloj)) {
@@ -506,7 +687,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         orden("opciones") { r ->
             val l = JSONArray(r); val base = pedido.optString("calidad").let { if (it == "ahorro" || it == "bonito") it else "equilibrado" }
             val ops = (0 until l.length()).map { l.getJSONObject(it) }.associateBy { it.getString("id") }
-            for ((id, pasos) in PASOS) {
+            for ((id, pasos) in RexLento.ordenar(PASOS, causa)) {
                 val o = ops[id] ?: continue
                 if (id in noBajar) continue
                 val hoy = ajustes().optString(id).ifEmpty { o.getString(base) }
@@ -521,12 +702,12 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 ajustes().put(id, otro); if (!otraVez) pasajeros[id] = antes else pasajeros.remove(id)
                 guardarAjustes()
                 val t = o.getJSONArray("valores").let { v -> (0 until v.length()).map { v.getJSONObject(it) }.first { it.getString("v") == otro }.getString("t") }
-                return@orden decir("Iba al $va %. REX cambió «${o.getString("nombre")}» a «$t».", "Deshacer") {
+                return@orden decir("Iba al $va %" + (if (causa.dice.isEmpty()) "" else ": parece que ${causa.dice}") + ". REX cambió «${o.getString("nombre")}» a «$t».", "Deshacer") {
                     if (pasajeros["frameskip"] == "" && id == "auto_frameskip") { pasajeros.remove("frameskip"); ajustes().remove("frameskip") }
                     noBajar.add(id); pasajeros.remove(id); pref.edit().remove(nota).apply(); if (antes.isEmpty()) ajustes().remove(id) else ajustes().put(id, antes); guardarAjustes()
                 }
             }
-            if (!yaAvise) { yaAvise = true; decir("Este juego va al $va %: ya está en lo más liviano." + if (consola == "ps2") " Prueba «Velocidad del procesador de la PS2: Un poco menos» en Rendimiento, o ARMSX2 desde la ficha del juego." else " Cierra otras apps y deja enfriar el celular.", "Entendido") {} }
+            if (!yaAvise || aMano) { yaAvise = true; decir("Este juego va al $va %: ya está en lo más liviano." + if (consola == "ps2") " Prueba «Velocidad del procesador de la PS2: Un poco menos» en Rendimiento, o ARMSX2 desde la ficha del juego." else " Cierra otras apps y deja enfriar el celular.", "Entendido") {} }
         }
     }
     /** Un letrero encima del juego, sin pausarlo, que se va solo. */
@@ -538,12 +719,45 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         ui.postDelayed({ quitar() }, 9000)
     }
 
+    /* Núcleos rápidos: Android a veces deja los hilos del juego en los lentos. Solo si va lento se comparan dos ratos
+       con y dos sin, intercalados (una escena pesada no engaña), y se queda si en los dos ratos fue mejor. */
+    @Volatile private var trabajan = emptyList<Int>()
+    private val notaNucleos get() = "nucleos_${consola}_${limpio()}"
+    private var turno = 0; private var flojo = 0; private val ratos = IntArray(4)
+    private fun nucleos(si: Boolean) = JSONObject(Ps1Nativo.orden("nucleos", JSONObject().put("si", si).put("hilos", JSONArray(trabajan)).toString())).optInt("n")
+    /** Una vez por segundo, desde el hilo del juego. true = está midiendo: que nadie cambie otro ajuste. */
+    private fun probarNucleos(va: Int): Boolean {
+        if (turno == 0) {
+            val dicho = pref.getString(notaNucleos, "")!!
+            if (dicho == "si" || trabajan.isEmpty() || !pref.getBoolean("solo", true) || templado || ensayo > 0 || sonda != null || fase != 0) return false
+            if (System.currentTimeMillis() - (dicho.toLongOrNull() ?: 0L) < 7 * 86_400_000L) return false
+            if (va !in 5..94) { flojo = 0; return false }
+            if (++flojo < 2) return false
+            flojo = 0; ratos.fill(0)
+        }
+        // Ratos de 5 s: sin, con, sin, con. El primer segundo de cada uno no cuenta.
+        val rato = turno / 5
+        if (turno % 5 == 0) { if (nucleos(rato % 2 == 1) == 0) { turno = 0; anotarNucleos(false); return false } }
+        else ratos[rato] += va
+        if (++turno < 20) return true
+        turno = 0
+        val sin = max(ratos[0], ratos[2]) / 4; val con = min(ratos[1], ratos[3]) / 4
+        android.util.Log.i("rex", "núcleos rápidos: sin ${ratos[0] / 4} y ${ratos[2] / 4} %, con ${ratos[1] / 4} y ${ratos[3] / 4} %")
+        val si = con >= sin + 3
+        anotarNucleos(si); if (!si) nucleos(false)
+        if (si) runOnUiThread { if (!isFinishing) decir("REX pasó el juego a los núcleos rápidos: de $sin % a $con % de velocidad.", "Deshacer") { anotarNucleos(false); cola.add { nucleos(false) } } }
+        return false
+    }
+    private fun anotarNucleos(si: Boolean) = pref.edit().putString(notaNucleos, if (si) "si" else System.currentTimeMillis().toString()).apply()
+    /** Pausa a mitad de la prueba: se deja como estaba y se prueba otra vez. */
+    private fun dejarNucleos() { flojo = 0; if (turno > 0) { turno = 0; nucleos(false) } }
     /** Los hilos que más procesador llevan gastado suben de prioridad y entran en el aviso de velocidad de Android. */
     private fun apurar(antes: PerformanceHintManager.Session?, cuadroNs: Long): PerformanceHintManager.Session? {
         val yo = Process.myTid()
         val otros = (File("/proc/self/task").listFiles() ?: emptyArray()).mapNotNull { d ->
             try { val c = File(d, "stat").readText().substringAfterLast(") ").split(' '); d.name.toInt() to c[11].toLong() + c[12].toLong() } catch (_: Exception) { null }
         }.filter { it.first != yo && it.second > 20 }.sortedByDescending { it.second }.take(4).map { it.first }
+        trabajan = listOf(yo) + otros
         otros.forEach { try { if (Process.getThreadPriority(it) > Process.THREAD_PRIORITY_DISPLAY) Process.setThreadPriority(it, Process.THREAD_PRIORITY_DISPLAY) } catch (_: Exception) {} }
         if (Build.VERSION.SDK_INT < 31) return antes
         return try { getSystemService(PerformanceHintManager::class.java)?.createHintSession(intArrayOf(yo) + otros, cuadroNs)?.also { antes?.close() } ?: antes } catch (_: Exception) { antes }
@@ -596,9 +810,11 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     private var avisoMemoria = false
     /** Android 14 ya no avisa por su cuenta que falta memoria: se le pregunta cada rato. */
     private fun mirarMemoria() {
-        if (avisoMemoria || parado() || isFinishing) return
+        if (parado() || isFinishing || (avisoMemoria && !retroceder())) return
         val m = android.app.ActivityManager.MemoryInfo().also { (getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(it) }
         if (!m.lowMemory) return
+        if (retroceder()) { sinMemoria = true; orden("retro_vaciar", JSONObject()) }
+        if (avisoMemoria) return
         avisoMemoria = true
         decir("Al celular le queda muy poca memoria.", "Guardar ahora") { cola.add { avisar(guardarTodo().ifEmpty { "✓ Guardado" }) } }
     }
@@ -609,7 +825,9 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         AlertDialog.Builder(this).setTitle(titulo).setMessage(t).setCancelable(false).setPositiveButton("Volver a REX") { _, _ -> finish() }.show()
     }
     private fun ofrecerSeguir() = orden("rapidas") { r ->
-        if (JSONArray(r).optBoolean(AUTO)) {
+        // Con amigos se empieza de cero; el «Seguir» de antes pasa a su propio lugar, no se pisa.
+        if (amigos) { deCero = true; preguntando = false; pausa = parado() }
+        else if (JSONArray(r).optBoolean(AUTO)) {
             preguntando = true; pausa = true
             AlertDialog.Builder(this).setCancelable(false).setTitle(pedido.optString("titulo")).setMessage("¿Seguir justo donde quedaste?")
                 .setPositiveButton("▶ Seguir") { _, _ -> deCero = true; orden("cargar", JSONObject().put("n", AUTO)) { deCero = false } }
@@ -626,6 +844,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     override fun onPause() {
         super.onPause()
         marcar(false)
+        marcarVulkan(false)
         aLaVista = false
         // Android puede cerrar REX sin avisar cuando no está a la vista: se guarda todo ya.
         if (abierto && !roto) cola.add { guardarTodo() }
@@ -645,9 +864,11 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         conTruco = false; conPartida = false
         try { File(pedido.getString("datos"), "jugado.jsonl").appendText("$l\n") } catch (_: Exception) {}
     }
-    override fun onResume() { super.onResume(); aLaVista = true; if (!roto) marcar(true); if (jugados > 0 && abierto) esperar(); pausa = parado() }
+    override fun onResume() { super.onResume(); aLaVista = true; if (!roto) { marcar(true); marcarVulkan(true) }; if (jugados > 0 && abierto) esperar(); pausa = parado() }
     override fun onDestroy() {
         vivo = false
+        ui.removeCallbacks(yaEnfrio)
+        if (Build.VERSION.SDK_INT >= 29) (oyenteCalor as? PowerManager.OnThermalStatusChangedListener)?.let { (getSystemService(Context.POWER_SERVICE) as PowerManager).removeThermalStatusListener(it) }
         contador?.parar()
         if (this::raiz.isInitialized) (getSystemService(Context.INPUT_SERVICE) as android.hardware.input.InputManager).unregisterInputDeviceListener(cambioMando)
         @Suppress("DEPRECATION") (getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).abandonAudioFocus(oido)
@@ -655,14 +876,17 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         super.onDestroy()
     }
     @Deprecated("Android lo cambió por otro, pero este sirve en todas las versiones")
-    override fun onBackPressed() { if (espera != null) seguir() else if (barra != null) dejarDeMover() else if (menu != null) cerrarMenu() else abrirMenu() }
+    override fun onBackPressed() { if (sonda != null) cancelado = true else if (espera != null) seguir() else if (barra != null) dejarDeMover() else if (menu != null) cerrarMenu() else abrirMenu() }
 
     /* ---------------- botones ---------------- */
-    private fun soltar() { tacto = 0; fisico = 0; cruzMando = 0; repite = 0; palos.fill(0); fisico2 = 0; cruz2 = 0; palos2.fill(0); if (abierto) mandarDos(); mando.invalidate() }
+    private fun soltar() { combo.cortar(); tacto = 0; fisico = 0; cruzMando = 0; repite = 0; palos.fill(0); fisico2 = 0; cruz2 = 0; palos2.fill(0); if (abierto) mandarDos(); mando.invalidate() }
     /** De los de la pantalla, los que se aprietan y sueltan solos. */
     @Volatile private var repite = 0
     fun repetir(b: Int) { repite = b }
-    fun tocar(b: Int, lx: Int, ly: Int, rx: Int, ry: Int) { tacto = b; palos[0] = lx; palos[1] = ly; palos[2] = rx; palos[3] = ry }
+    internal val combo = RexMandos.Combo()
+    /** Mientras se graba una combinación: cuándo cambiaron los botones de la pantalla. */
+    internal var grabando: ArrayList<Pair<Long, Int>>? = null
+    fun tocar(b: Int, lx: Int, ly: Int, rx: Int, ry: Int) { grabando?.let { if ((it.lastOrNull()?.second ?: 0) != b and 0xFFFF) it.add(SystemClock.uptimeMillis() to (b and 0xFFFF)) }; tacto = b; palos[0] = lx; palos[1] = ly; palos[2] = rx; palos[3] = ry }
 
     private val deFabrica = mapOf(
         KeyEvent.KEYCODE_BUTTON_A to X, KeyEvent.KEYCODE_BUTTON_B to CIRCULO, KeyEvent.KEYCODE_BUTTON_X to CUADRO, KeyEvent.KEYCODE_BUTTON_Y to TRIANGULO,
@@ -671,9 +895,9 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         KeyEvent.KEYCODE_DPAD_UP to ARRIBA, KeyEvent.KEYCODE_DPAD_DOWN to ABAJO, KeyEvent.KEYCODE_DPAD_LEFT to IZQ, KeyEvent.KEYCODE_DPAD_RIGHT to DER)
 
     /** Lo que la persona cambió en su mando: botón de la consola → tecla del mando. Se guarda por consola. */
-    private fun cambiadas() = try { JSONObject(pref.getString("mapa_$consola", "{}")!!) } catch (_: Exception) { JSONObject() }
+    private fun cambiadas() = try { JSONObject(pref.getString(clave("mapa"), "{}")!!) } catch (_: Exception) { JSONObject() }
     private var teclas: Map<Int, Int> = deFabrica
-    private fun rehacerTeclas() {
+    internal fun rehacerTeclas() {
         val m = HashMap(deFabrica); val c = cambiadas()
         for (b in c.keys()) m.values.removeAll { it == b.toInt() }
         for (b in c.keys()) m[c.getInt(b)] = b.toInt()
@@ -687,10 +911,12 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         val otra = teclas[cual]; val mia = teclas.entries.firstOrNull { it.value == esperando }?.key
         val c = cambiadas().put(esperando.toString(), cual)
         if (otra != null && otra != esperando && mia != null) c.put(otra.toString(), mia)
-        pref.edit().putString("mapa_$consola", c.toString()).apply(); rehacerTeclas()
+        pref.edit().putString(clave("mapa"), c.toString()).apply(); rehacerTeclas()
         esperando = 0; ver("mando")
     }
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        ultimoToque = SystemClock.uptimeMillis()
+        if (sonda != null && KeyEvent.isGamepadButton(e.keyCode)) { cancelado = true; return true }
         if (esperando != 0 && menu != null) {
             if (e.action == KeyEvent.ACTION_UP) return true
             if (e.keyCode != KeyEvent.KEYCODE_BACK) {
@@ -732,6 +958,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         return true
     }
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        ultimoToque = SystemClock.uptimeMillis()
         if (e.actionMasked == MotionEvent.ACTION_DOWN && mando.visibility != View.VISIBLE) { mando.visibility = View.VISIBLE; if (menu == null && espera == null && letrero == null) return true }
         return super.dispatchTouchEvent(e)
     }
@@ -742,7 +969,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     /** La PSP tiene una sola palanca, siempre puesta, y no tiene L2 ni R2. */
     val psp get() = consola == "psp"
     /** En PS2 casi todos los juegos usan las palancas: vienen puestas. */
-    val conPalancas get() = psp || pref.getBoolean("palancas_$consola", if (consola == "ps1") pref.getBoolean("palancas", false) else true)
+    val conPalancas get() = psp || pref.getBoolean(clave("palancas"), if (consola == "ps1") pref.getBoolean("palancas", false) else true)
     private var hoja = "partida"
     private val trucos by lazy { RexTrucos(this, this) }
     override fun verTrucos() = ver("trucos")
@@ -772,13 +999,20 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         if (barra != null || menu != null || espera != null || !abierto) return
         cual?.let { hoja = it }
         letrero?.let { raiz.removeView(it) }; letrero = null
-        pausa = true; soltar(); tomarFoto()
+        pausa = true; soltar(); tomarFoto(); alAbrir = ajustes().toString() + pedido.optString("calidad")
         if (consola == "ps2" && jugados - guardadoMenu > 7200) { guardadoMenu = jugados; cola.add { guardarTodo(true) } }
         val fondo = FrameLayout(this).apply { setBackgroundColor(0x99000000.toInt()); setOnClickListener { cerrarMenu() } }
         val panel = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; background = caja(FONDO, 18); isClickable = true }
         val lado = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(12), dp(4), dp(12)) }
         lado.mas(boton("▶ Seguir", true) { cerrarMenu() })
         for ((id, n) in listOf("partida" to "💾 Partida", "trucos" to "⚡ Trucos", "ajustes" to "🚀 Rendimiento", "mando" to "🎮 Controles", "celular" to "📊 Celular")) lado.mas(boton(n) { ver(id) })
+        if (retroceder()) boton("⏪ Retroceder") {}.also { b ->
+            b.visibility = View.GONE; lado.mas(b)
+            orden("retro_lista") { r ->
+                val l = JSONObject(r).getJSONArray("s")
+                if (l.length() > 0) { b.visibility = View.VISIBLE; b.setOnClickListener { verRetroceder((0 until l.length()).map { l.getInt(it) }) } }
+            }
+        }
         lado.mas(boton("✕ Salir") { salir() })
         panel.addView(ScrollView(this).apply { addView(lado); isVerticalScrollBarEnabled = false }, LinearLayout.LayoutParams(dp(172), -1))
         cuerpo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(12), dp(16), dp(16)) }
@@ -788,7 +1022,12 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         menu = fondo
         ver(hoja)
     }
-    override fun cerrarMenu() { esperando = 0; menu?.let { raiz.removeView(it) }; menu = null; pausa = parado(); esconderBarras(); recordar() }
+    private var alAbrir = ""
+    override fun cerrarMenu() {
+        // Lo que la persona eligió no se vuelve a probar solo.
+        if (menu != null && fase == 1 && alAbrir != ajustes().toString() + pedido.optString("calidad")) fase = 0
+        esperando = 0; menu?.let { raiz.removeView(it) }; menu = null; pausa = parado(); esconderBarras(); recordar()
+    }
     /** A media búsqueda, un letrero encima del juego lleva directo al paso siguiente. */
     private var letrero: View? = null
     private fun recordar() {
@@ -799,19 +1038,24 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     }
     private fun salir() { cerrarMenu(); pausa = true; finish() }
 
-    private fun ver(id: String) {
+    /** Dónde iba la hoja: al cambiar algo se vuelve a armar y no debe saltar arriba. */
+    private var iba = 0
+    private fun volverAhi() { val y = iba; (cuerpo.parent as? ScrollView)?.let { s -> s.post { s.scrollTo(0, y) } } }
+    internal fun ver(id: String) {
+        iba = if (id == hoja && id != "trucos") (cuerpo.parent as? ScrollView)?.scrollY ?: 0 else 0
         hoja = id; if (id != "mando") esperando = 0
         cuerpo.removeAllViews()
         when (id) { "partida" -> verPartida(); "trucos" -> trucos.ver(); "ajustes" -> verAjustes(); "celular" -> verCelular(cuerpo, vistos.takeIf { it > 0 }?.toString(), contador != null) { ponerContador(it) }; else -> verMando() }
-        (cuerpo.parent as? ScrollView)?.scrollTo(0, 0)
+        if (iba == 0) (cuerpo.parent as? ScrollView)?.scrollTo(0, 0) else volverAhi()
     }
 
     /* ---------------- partida ---------------- */
     /** El id como nombre de archivo, igual que partidas::limpio en Rust. */
-    private fun limpio() = pedido.optString("id").replace(Regex("[\\\\/:*?\"<>|]"), "_").take(80).trim('.', ' ').ifEmpty { "juego" }
+    private val idArchivo by lazy { pedido.optString("id").replace(Regex("[\\\\/:*?\"<>|]"), "_").take(80).trim('.', ' ').ifEmpty { "juego" } }
+    internal fun limpio() = idArchivo
     /** Lo que se veía al abrir el menú: es la foto de la partida rápida. */
     private var foto: android.graphics.Bitmap? = null
-    private fun fotoDe(n: Int) = File(pedido.optString("datos"), "fotos/" + limpio() + "_$n.jpg")
+    private fun fotoDe(n: Int) = File(pedido.optString("datos"), "fotos/" + (if (pedido.has("rapidas")) "rex_" else "") + limpio() + "_$n.jpg")
     private fun tomarFoto() {
         foto = null
         if (!enPantalla || imagen.width == 0) return
@@ -863,6 +1107,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     override fun onActivityResult(cual: Int, bien: Int, datos: Intent?) {
         super.onActivityResult(cual, bien, datos)
         val uri = datos?.data ?: return
+        if (cual == PEDIR_AJUSTES) return leerAjeno(uri)
         val tmp = File(cacheDir, "tarjeta.mcr")
         if (cual == SACAR) orden("tarjeta_sacar", JSONObject().put("ruta", tmp.path)) {
             try { contentResolver.openOutputStream(uri)!!.use { o -> tmp.inputStream().use { it.copyTo(o) } }; avisar("✓ Copia lista") } catch (e: Exception) { avisar("No pude escribir la copia") }
@@ -875,7 +1120,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     }
 
     /* ---------------- rendimiento: todos los ajustes a la vista ---------------- */
-    private fun ajustes() = pedido.optJSONObject("ajustes") ?: JSONObject().also { pedido.put("ajustes", it) }
+    internal fun ajustes() = pedido.optJSONObject("ajustes") ?: JSONObject().also { pedido.put("ajustes", it) }
     private fun verAjustes() {
         cuerpo.mas(letra("Rendimiento y gráficos", 20f, fuerte = true))
         cuerpo.mas(letra("Todo lo que REX puso en este juego. Puedes mover lo que quieras; se guarda para la próxima vez.", 13f, GRIS))
@@ -892,17 +1137,29 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             mas(letra("Arrástralo con el dedo para ponerlo donde quieras.", 13f, GRIS))
         })
         cuerpo.mas(fila(*listOf("ahorro" to "🪶 Celular flojo", "equilibrado" to "⚖️ Equilibrado", "bonito" to "✨ Bonito").map { (c, t) ->
-            boton(t, pedido.optString("calidad") == c && ajustes().length() == 0) { pedido.put("calidad", c); pedido.put("ajustes", JSONObject()); pasajeros.clear(); aplicar() } }.toTypedArray()))
+            boton(t, pedido.optString("calidad") == c && ajustes().length() == 0) { pedido.put("calidad", c); pedido.put("ajustes", JSONObject().also { q -> for (k in listOf("rex_amigos", "rex_mac")) if (ajustes().has(k)) q.put(k, ajustes().get(k)) }); pasajeros.clear(); aplicar() } }.toTypedArray()))
         if (velocidad > 0) cuerpo.mas(letra(when { velocidad >= 95 -> "🟢 Va perfecto: velocidad $velocidad %"; velocidad >= 80 -> "🟡 Va un poco lento: velocidad $velocidad %"; else -> "🔴 Le pesa a tu celular: velocidad $velocidad %" }, 15f, fuerte = true))
+        if (velocidad in 5..94 && !templado) {
+            if (causa.dice.isNotEmpty()) cuerpo.mas(letra("Parece que ${causa.dice}." + if (causa == RexLento.Causa.OTRAS) " Cierra las que no uses." else "", 13f, GRIS))
+            cuerpo.mas(boton("🔧 Arreglarlo", true) { arreglar() })
+        }
         cuerpo.mas(boton("✨ Que se vea más detallado", true) { buscarMejor(true) })
         cuerpo.mas(letra("REX prueba más resolución, texturas HD y bordes nítidos, y deja lo más bonito que tu celular aguante sin ponerse lento.", 13f, GRIS))
         cuerpo.mas(boton("🔎 Buscar lo mejor para mi celular") { buscarMejor() })
         cuerpo.mas(letra("Los dos tardan medio minuto. Hazlo en pleno partido o pelea, no en un menú. Tu juego sigue donde estaba.", 13f, GRIS))
         cuerpo.mas(interruptor("REX se ajusta solo si el juego va lento", pref.getBoolean("solo", true)) { pref.edit().putBoolean("solo", it).apply() })
+        cuerpo.mas(interruptor("Probar solo la primera vez qué ajustes aguanta", pref.getBoolean("autoprueba", true)) { pref.edit().putBoolean("autoprueba", it).apply(); if (!it) fase = 0 })
+        cuerpo.mas(interruptor("❄️ Modo fresco: calienta menos y dura más la batería", pref.getBoolean("modo_fresco", false)) { pref.edit().putBoolean("modo_fresco", it).apply(); mirarFresco() })
+        if (consola == "psp") {
+            cuerpo.mas(interruptor("⏪ Retroceder: vuelve hasta 10 minutos atrás", pref.getBoolean("retroceder", false)) { pref.edit().putBoolean("retroceder", it).apply(); if (!it) orden("retro_vaciar", JSONObject()) })
+            cuerpo.mas(letra("Gasta memoria y puede dar un tironcito cada 15 segundos.", 13f, GRIS))
+        }
+        if (consola == "psp") trucos.verAncha(cuerpo.mas(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }) as LinearLayout, maxOf(raiz.width, raiz.height).toFloat() / maxOf(1, min(raiz.width, raiz.height))) { mirarAncha() }
         cuerpo.mas(interruptor("Estirar a toda la pantalla (deforma un poco)", pref.getBoolean("estirar", false)) { pref.edit().putBoolean("estirar", it).apply(); encajar() })
         if ((getSystemService(Context.POWER_SERVICE) as PowerManager).isSustainedPerformanceModeSupported)
-            cuerpo.mas(interruptor("Velocidad pareja: sin bajones cuando se calienta", pref.getBoolean("fresco", false)) { pref.edit().putBoolean("fresco", it).apply(); sostener(it) })
+            cuerpo.mas(interruptor("Velocidad pareja: sin bajones cuando se calienta", pref.getBoolean("fresco", false)) { pref.edit().putBoolean("fresco", it).apply(); sostener(it || templado) })
         if (consola == "psp") cuerpo.mas(boton("🔬 Ver qué trae este juego por dentro") { verPorDentro() })
+        cuerpo.mas(tarjetaCompartir())
         orden("opciones") { r ->
             val l = JSONArray(r)
             for (i in 0 until l.length()) {
@@ -919,12 +1176,14 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                             d.dismiss()
                             val nuevo = vs.getJSONObject(k).getString("v")
                             pasajeros.remove(id); if (id == "locked_cpu_speed") pref.edit().remove(notaReloj).apply()
+                            if (id == "rex_grafica") { marcarVulkan(false); conVulkan = false; fase = 0; pref.edit().putBoolean("gmano_$juego", true).putBoolean("vk_rex_$juego", false).apply() }
                             if (nuevo == base) ajustes().remove(id) else ajustes().put(id, nuevo)
                             aplicar()
                         }.show()
                     })
                 })
             }
+            if (iba > 0 && hoja == "ajustes") volverAhi()   // la lista llega después: sin ella la hoja era corta
         }
     }
     private fun verPorDentro() = orden("por_dentro") { r ->
@@ -942,19 +1201,24 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     }
     private fun aplicar() = guardarAjustes { ver("ajustes") }
     @Volatile private var relojHoy = ""
-    private fun guardarAjustes(luego: () -> Unit = {}) {
+    /** Los ajustes de la persona, sin lo que REX bajó solo (ni por calor). */
+    internal fun suyosElegidos() = JSONObject(ajustes().toString()).also { a -> pasajeros.forEach { (k, v) -> if (v.isEmpty()) a.remove(k) else a.put(k, v) } }
+    internal fun guardarAjustes(luego: () -> Unit = {}) {
         mirarMedias()
         if (consola == "psp") relojHoy = ajustes().optString("locked_cpu_speed").takeIf { it != "disabled" }.orEmpty().replace("MHz", " MHz")
-        orden("ajustes", JSONObject().put("calidad", pedido.optString("calidad")).put("ajustes", ajustes())) { luego() }
+        val puestos = JSONObject(ajustes().toString())
+        if (templado) encima().forEach { (k, v) -> puestos.put(k, v) }
+        orden("ajustes", JSONObject().put("calidad", pedido.optString("calidad")).put("ajustes", puestos)) { luego() }
         // La página de REX lo lee al volver, para mostrar lo mismo.
-        try { File(pedido.getString("datos"), "ajustes").run { mkdirs(); File(this, limpio() + ".json").writeText(JSONObject().put("calidad", pedido.optString("calidad")).put("ajustes", JSONObject(ajustes().toString()).also { a -> pasajeros.forEach { (k, v) -> if (v.isEmpty()) a.remove(k) else a.put(k, v) } }).toString()) } } catch (_: Exception) {}
+        if (!amigos) try { File(pedido.getString("datos"), "ajustes").run { mkdirs(); File(this, limpio() + ".json").writeText(JSONObject().put("calidad", pedido.optString("calidad")).put("ajustes", suyosElegidos()).toString()) } } catch (_: Exception) {}
     }
 
     /* ---------------- controles ---------------- */
     private fun verMando() {
         cuerpo.mas(letra("Controles", 20f, fuerte = true))
+        cuerpo.mas(interruptor("🎯 Controles solo para este juego", propio) { ponerPropio(it); ver("mando") })
         cuerpo.mas(boton("✋ Mover los botones a mi gusto", true) { moverBotones() })
-        cuerpo.mas(letra("Arrastra cada uno a donde te quede cómodo. Se guarda aparte para cada consola.", 13f, GRIS))
+        cuerpo.mas(letra("Arrastra cada uno a donde te quede cómodo. " + if (propio) "Se guarda solo para este juego." else "Se guarda aparte para cada consola.", 13f, GRIS))
         fun barra(t: String, clave: String, desde: Int, hasta: Int, normal: Int) = cuerpo.mas(tarjeta {
             mas(letra(t, 15f))
             mas(SeekBar(this@RexPs1).apply { max = hasta - desde; progress = pref.getInt(clave, normal) - desde; setPadding(dp(16), dp(8), dp(16), dp(12))
@@ -964,23 +1228,16 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                     override fun onStopTrackingTouch(s: SeekBar) {}
                 }) })
         })
-        barra("Tamaño de los botones", "tam", 70, 140, 100)
-        barra("Qué tanto se ven", "opacidad", 10, 100, 55)
+        barra("Tamaño de los botones", clave("tam"), 70, 140, 100)
+        barra("Qué tanto se ven", clave("opacidad"), 10, 100, 55)
         cuerpo.mas(interruptor("Vibrar al tocar", pref.getBoolean("vibrar", true)) { pref.edit().putBoolean("vibrar", it).apply() })
-        if (!psp) cuerpo.mas(interruptor(if (consola == "ps1") "Palancas (DualShock). Solo para juegos que las usan" else "Palancas en la pantalla", conPalancas) { si -> pref.edit().putBoolean("palancas_$consola", si).apply(); mando.rehacer(); orden("palancas", JSONObject().put("si", si)) })
+        if (!psp) cuerpo.mas(interruptor(if (consola == "ps1") "Palancas (DualShock). Solo para juegos que las usan" else "Palancas en la pantalla", conPalancas) { si -> pref.edit().putBoolean(clave("palancas"), si).apply(); mando.rehacer(); orden("palancas", JSONObject().put("si", si)) })
         if (consola == "ps1") {
             cuerpo.mas(interruptor("👥 Dos jugadores", dos) { pref.edit().putBoolean("dos", it).apply(); soltar(); ver("mando") })
             if (dos) cuerpo.mas(letra(when (mandos().size) { 0 -> "Conecta un mando: será el jugador 2 y la pantalla el jugador 1."; 1 -> "Tu mando es el jugador 2 y la pantalla el jugador 1. Con otro mando, cada uno lleva el suyo."; else -> "Cada mando es un jugador." }, 13f, GRIS))
         }
-        cuerpo.mas(tarjeta {
-            mas(letra("➕ Mis botones", 15f, fuerte = true))
-            mas(letra("Uno que aprieta varios a la vez (por ejemplo R1 + ○), o que se repite solo mientras lo mantienes.", 13f, GRIS))
-            val l = misBotones()
-            for (i in 0 until l.length()) { val o = l.getJSONObject(i); mas(LinearLayout(this@RexPs1).apply { gravity = Gravity.CENTER_VERTICAL
-                mas(letra(nombreDe(o.getInt("b")) + if (o.optBoolean("r")) " · se repite" else ""), 1f); mas(boton("🗑") { l.remove(i); guardarMios(l) }) }) }
-            if (l.length() < 4) mas(boton("Crear uno") { crearBoton(l) })
-            mas(interruptor("⏩ en la pantalla: acelera mientras lo aprietas", pref.getBoolean("rapido_$consola", false)) { pref.edit().putBoolean("rapido_$consola", it).apply(); mando.rehacer() })
-        })
+        cuerpo.mas(tarjetaMisBotones())
+        cuerpo.mas(interruptor("⏩ en la pantalla: acelera mientras lo aprietas", pref.getBoolean(clave("rapido"), false)) { pref.edit().putBoolean(clave("rapido"), it).apply(); mando.rehacer() })
         cuerpo.mas(interruptor("⏩ Cámara rápida siempre, sin sonido", rapido) { rapido = it })
         cuerpo.mas(letra("Con un mando Bluetooth o USB los botones de la pantalla se esconden solos. Este menú se abre con «Atrás» o con Select + Start.", 13f, GRIS))
         cuerpo.mas(tarjeta {
@@ -990,27 +1247,17 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             for (par in NOMBRES.filter { !psp || it.key !in listOf(L2, R2, L3, R3) }.entries.chunked(3)) mas(fila(*par.map { (b, n) ->
                 boton("$n\n" + if (esperando == b) "…" else hoy[b]?.let { k -> KeyEvent.keyCodeToString(k).removePrefix("KEYCODE_").removePrefix("BUTTON_").replace('_', ' ') } ?: "sin botón", esperando == b) { esperando = b; ver("mando") }
             }.toTypedArray()))
-            if (cambiadas().length() > 0) mas(boton("↺ Dejar los de fábrica") { pref.edit().remove("mapa_$consola").apply(); rehacerTeclas(); ver("mando") })
+            if (cambiadas().length() > 0) mas(boton("↺ Dejar los de fábrica") { pref.edit().remove(clave("mapa")).apply(); rehacerTeclas(); ver("mando") })
         })
     }
-    private val NOMBRES = linkedMapOf(X to "✕ Cruz", CIRCULO to "○ Círculo", CUADRO to "□ Cuadrado", TRIANGULO to "△ Triángulo", L1 to "L1", R1 to "R1", L2 to "L2", R2 to "R2",
+    internal val NOMBRES = linkedMapOf(X to "✕ Cruz", CIRCULO to "○ Círculo", CUADRO to "□ Cuadrado", TRIANGULO to "△ Triángulo", L1 to "L1", R1 to "R1", L2 to "L2", R2 to "R2",
         L3 to "L3", R3 to "R3", START to "Start", SELECT to "Select", ARRIBA to "Arriba", ABAJO to "Abajo", IZQ to "Izquierda", DER to "Derecha")
 
-    fun misBotones() = try { JSONArray(pref.getString("mios_$consola", "[]")) } catch (_: Exception) { JSONArray() }
-    private fun guardarMios(l: JSONArray) { pref.edit().putString("mios_$consola", l.toString()).apply(); mando.rehacer(); ver("mando") }
+    fun misBotones() = try { JSONArray(pref.getString(clave("mios"), "[]")) } catch (_: Exception) { JSONArray() }
+    internal fun guardarMios(l: JSONArray) { pref.edit().putString(clave("mios"), l.toString()).apply(); mando.rehacer(); ver("mando") }
     fun nombreDe(b: Int) = NOMBRES.filter { b and it.key != 0 }.values.joinToString("+") { it.substringBefore(' ') }
-    private fun crearBoton(l: JSONArray) {
-        val de = NOMBRES.entries.filter { !psp || it.key !in listOf(L2, R2, L3, R3) }
-        val si = BooleanArray(de.size + 1)
-        AlertDialog.Builder(this).setTitle("¿Qué botones aprieta?").setMultiChoiceItems((de.map { it.value } + "🔁 Repetir solo mientras lo mantengo").toTypedArray(), si) { _, i, x -> si[i] = x }
-            .setPositiveButton("Crear") { _, _ ->
-                val b = de.indices.filter { si[it] }.fold(0) { a, i -> a or de[i].key }
-                if (b == 0) avisar("Marca al menos un botón") else { guardarMios(l.put(JSONObject().put("id", System.currentTimeMillis().toString(36)).put("b", b).put("r", si[de.size]))); avisar("Listo. Con «Mover los botones» lo pones donde quieras.") }
-            }.setNegativeButton("Cancelar", null).show()
-    }
-
     /* Mover los botones: el juego queda en pausa, se arrastran y arriba hay una barra pequeña. */
-    private var barra: View? = null
+    internal var barra: View? = null
     private fun moverBotones() {
         cerrarMenu(); pausa = true
         letrero?.let { raiz.removeView(it) }; letrero = null
@@ -1022,12 +1269,12 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         raiz.addView(barra, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         avisar("Arrastra un botón. Con － y ＋ cambias el tamaño del último que tocaste.")
     }
-    private fun dejarDeMover() { barra?.let { raiz.removeView(it) }; barra = null; mando.moviendo = false; mando.invalidate(); abrirMenu("mando") }
+    internal fun dejarDeMover() { grabando = null; barra?.let { raiz.removeView(it) }; barra = null; mando.moviendo = false; mando.invalidate(); abrirMenu("mando") }
 
     /** Botones táctiles. Se calculan de nuevo en cada toque: así ninguno se queda pegado y se puede deslizar el dedo. */
     @SuppressLint("ViewConstructor")
     class MandoPs1(private val yo: RexPs1) : View(yo) {
-        private class B(val bit: Int, val x: Float, val y: Float, val r: Float, val t: String, val c: Int = 0xFFF3EEFE.toInt(), val k: String = t, val repite: Boolean = false)
+        private class B(val bit: Int, val x: Float, val y: Float, val r: Float, val t: String, val c: Int = 0xFFF3EEFE.toInt(), val k: String = t, val repite: Boolean = false, val combo: String? = null)
         private var bs = listOf<B>()
         private var cx = 0f; private var cy = 0f; private var cr = 0f
         private var mx = 0f; private var my = 0f; private var mr = 0f; private var rx = 0f
@@ -1044,7 +1291,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         private var elegido: String? = null
         private var dx = 0f; private var dy = 0f
         private var mios = JSONObject()
-        private val clave get() = "sitios_${yo.consola}"
+        private val clave get() = yo.clave("sitios")
         private fun sitio(k: String, x: Float, y: Float): Triple<Float, Float, Float> {
             val s = mios.optJSONArray(k) ?: return Triple(x, y, 1f)
             return Triple(s.getDouble(0).toFloat() * width, s.getDouble(1).toFloat() * height, s.getDouble(2).toFloat())
@@ -1071,7 +1318,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         fun rehacer() {
             val w = width.toFloat(); val h = height.toFloat()
             if (w == 0f) return
-            val u = min(min(w, h) * 0.1f * yo.pref.getInt("tam", 100) / 100f, w / 16f)
+            val u = min(min(w, h) * 0.1f * yo.pref.getInt(yo.clave("tam"), 100) / 100f, w / 16f)
             val conPalos = yo.conPalancas
             cr = 1.9f * u; cx = 2.5f * u; cy = h - (if (conPalos) 4.6f else 2.9f) * u
             val by = if (yo.psp) h - 2.9f * u else cy
@@ -1080,12 +1327,12 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 B(L2, 1.4f * u, 0.9f * u, 0.7f * u, "L2"), B(L1, (if (yo.psp) 1.8f else 3.7f) * u, 0.9f * u, 0.7f * u, "L1"), B(R1, w - (if (yo.psp) 1.8f else 3.7f) * u, 0.9f * u, 0.7f * u, "R1"), B(R2, w - 1.4f * u, 0.9f * u, 0.7f * u, "R2"),
                 B(SELECT, w / 2 - 1.5f * u, h - 0.7f * u, 0.5f * u, "SELECT"), B(START, w / 2 + 1.5f * u, h - 0.7f * u, 0.5f * u, "START")).filter { !yo.psp || it.bit != L2 && it.bit != R2 }
             val m = yo.misBotones()
-            bs = bs + (0 until m.length()).map { i -> val o = m.getJSONObject(i)
-                B(o.getInt("b"), w - (5.6f + 1.7f * (i % 2)) * u, by - (1.2f - 1.7f * (i / 2)) * u, .72f * u, yo.nombreDe(o.getInt("b")), 0xFFFFD34D.toInt(), "mio" + o.optString("id", "$i"), o.optBoolean("r")) } +
-                (if (yo.pref.getBoolean("rapido_${yo.consola}", false)) listOf(B(RAPIDO, w / 2, h - 2.1f * u, .6f * u, "⏩")) else emptyList())
+            bs = bs + (0 until minOf(m.length(), RexMandos.TOPE_BOTONES)).map { i -> val o = m.getJSONObject(i); val (xx, yy) = RexMandos.sitioMio(i); val id = o.optString("id", "$i")
+                B(o.optInt("b"), w - xx * u, by + yy * u, .72f * u, yo.tituloDe(o), 0xFFFFD34D.toInt(), "mio$id", o.optBoolean("r"), if (o.has("s")) id else null) } +
+                (if (yo.pref.getBoolean(yo.clave("rapido"), false)) listOf(B(RAPIDO, w / 2, h - 2.1f * u, .6f * u, "⏩")) else emptyList())
             mx = w / 2 - 0.75f * u; rx = w / 2 + 0.75f * u; my = 0.7f * u; mr = 0.55f * u
             mios = try { JSONObject(yo.pref.getString(clave, "{}")!!) } catch (_: Exception) { JSONObject() }
-            bs = bs.map { q -> sitio(q.k, q.x, q.y).let { (x, y, k) -> B(q.bit, x, y, q.r * k, q.t, q.c, q.k, q.repite) } }
+            bs = bs.map { q -> sitio(q.k, q.x, q.y).let { (x, y, k) -> B(q.bit, x, y, q.r * k, q.t, q.c, q.k, q.repite, q.combo) } }
             sitio("cruz", cx, cy).let { (x, y, k) -> cx = x; cy = y; cr *= k }
             palos = if (conPalos) listOf(5.2f * u to h - 1.6f * u, w - 5.2f * u to h - 1.6f * u).take(if (yo.psp) 1 else 2) else emptyList()
             palos = palos.mapIndexed { k, q -> sitio("palo$k", q.first, q.second).let { (x, y, n) -> prs[k] = 1.2f * u * n; x to y } }
@@ -1105,6 +1352,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             }
             val fuera = when (e.actionMasked) { MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> id; else -> -1 }
             var b = 0; var solos = 0; var firmes = 0
+            val tocados = HashSet<String>()
             pos.fill(0f)
             for (k in 0 until e.pointerCount) {
                 val d = e.getPointerId(k)
@@ -1126,21 +1374,25 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                     continue
                 }
                 // Un dedo entre dos botones vecinos pulsa los dos (combos de Dragon Ball).
-                for (q in bs) if (hypot(px - q.x, py - q.y) < q.r * 1.35f) { b = b or q.bit; if (q.repite) solos = solos or q.bit else firmes = firmes or q.bit }
+                for (q in bs) if (hypot(px - q.x, py - q.y) < q.r * 1.35f) { q.combo?.let { tocados.add(it) }; b = b or q.bit; if (q.repite) solos = solos or q.bit else firmes = firmes or q.bit }
             }
             if (fuera >= 0) dedoPalo.remove(fuera)
             if (b and bits.inv() != 0 && yo.pref.getBoolean("vibrar", true)) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             bits = b; yo.repetir(solos and firmes.inv())
+            // Una combinación arranca al tocarla y se hace entera, aunque se suelte.
+            for (id in tocados - combos) { if (yo.barra == null) yo.hacerCombo(id); if (yo.pref.getBoolean("vibrar", true)) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) }
+            combos = tocados
             yo.tocar(b, corto(pos[0]), corto(pos[1]), corto(pos[2]), corto(pos[3]))
             invalidate()
             return true
         }
         private fun w2() = width / 2f
+        private var combos = setOf<String>()
         private fun corto(f: Float) = (f * 32767).toInt()
-        private fun soltar() { dedoPalo.clear(); pos.fill(0f); bits = 0; yo.tocar(0, 0, 0, 0, 0); invalidate() }
+        private fun soltar() { dedoPalo.clear(); pos.fill(0f); bits = 0; combos = setOf(); yo.tocar(0, 0, 0, 0, 0); invalidate() }
 
         override fun onDraw(c: Canvas) {
-            val op = yo.pref.getInt("opacidad", 55) / 100f
+            val op = yo.pref.getInt(yo.clave("opacidad"), 55) / 100f
             fun pinta(color: Int, a: Float, linea: Boolean) { p.style = if (linea) Paint.Style.STROKE else Paint.Style.FILL; p.color = color; p.alpha = (255 * a * op).toInt(); p.strokeWidth = cr * 0.045f }
             // Cruceta
             pinta(0xFF000000.toInt(), .45f, false); c.drawCircle(cx, cy, cr, p)
@@ -1151,12 +1403,15 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 c.restore()
             }
             for (q in bs) {
-                val si = bits and q.bit == q.bit
-                if (q.t.length > 1) {
-                    val an = q.r * if (q.t.length > 2) 1.9f else 1.35f
+                val si = if (q.combo != null) q.combo in combos else bits and q.bit == q.bit
+                val mio = q.k.startsWith("mio")
+                if (mio || q.t.length > 1) {
+                    // Los propios van en columnas juntas: no se ensanchan y el nombre se achica hasta caber.
+                    val an = q.r * if (mio) 1.15f else if (q.t.length > 2) 1.9f else 1.35f
                     rect.set(q.x - an, q.y - q.r * .72f, q.x + an, q.y + q.r * .72f)
                     pinta(if (si) ACENTO else 0xFF000000.toInt(), if (si) .9f else .45f, false); c.drawRoundRect(rect, q.r * .7f, q.r * .7f, p)
                     pinta(q.c, 1f, false); p.textAlign = Paint.Align.CENTER; p.isFakeBoldText = true; p.textSize = q.r * if (q.t.length > 2) .72f else .85f
+                    if (mio) p.measureText(q.t).let { if (it > an * 1.85f) p.textSize *= an * 1.85f / it }
                     c.drawText(q.t, q.x, q.y + p.textSize * .36f, p)
                 } else {
                     pinta(if (si) q.c else 0xFF000000.toInt(), if (si) .6f else .45f, false); c.drawCircle(q.x, q.y, q.r, p)

@@ -244,7 +244,11 @@ async function atras() {
   await ev('document.querySelectorAll("dialog[open]").forEach(d => d.close()), REX.ir("biblioteca"), 1'); await dormir(2000); paso("en Biblioteca");
   await ev('REX.hoja("<h2>Prueba</h2>", () => {}), 1'); await dormir(2000); paso("con la hoja abierta");
   await pulsar("cerrar la hoja");
-  if (await ev('!!document.querySelector("dialog[open]")') || !enRex()) throw new Error("no cerró la hoja o salió de REX");
+  const abierta = await ev('!!document.querySelector("dialog[open]")');
+  if (abierta || !enRex()) {
+    foto("atras_hoja");
+    throw new Error(`atrás en la hoja: ${abierta ? "sigue abierta" : "se cerró"}; delante está «${sh("dumpsys window | grep mCurrentFocus").trim()}»`);
+  }
   await pulsar("volver a Teléfono");
   if (await ev('document.querySelector(".vista.activa").dataset.vista') !== "telefono" || !enRex()) throw new Error("no volvió a Teléfono");
   await pulsar("el aviso");

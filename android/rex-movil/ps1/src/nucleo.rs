@@ -36,6 +36,8 @@ struct Estado {
     ocupacion: Option<unsafe extern "C" fn(bool, c_uint, bool)>,
     discos: Option<Discos>,
     pide_grafica: Option<grafica::Pedido>,
+    /// El jugador eligió Vulkan y este celular lo tiene.
+    vulkan: bool,
     /// Tamaño del último cuadro dibujado con la gráfica, y cuántos van.
     pintado: (u32, u32, u64),
     se_cerro: bool,
@@ -43,8 +45,8 @@ struct Estado {
 static ESTADO: Mutex<Option<Estado>> = Mutex::new(None);
 static PINTOR: Mutex<Option<Pintor>> = Mutex::new(None);
 /// Solo en los núcleos que dibujan con la gráfica (PSP y PS2): lo que pidieron, y ya montado.
-static GRAFICA: Mutex<Option<grafica::Grafica>> = Mutex::new(None);
-fn con_grafica<R>(f: impl FnOnce(&mut grafica::Grafica) -> R) -> Option<R> { GRAFICA.lock().unwrap_or_else(|e| e.into_inner()).as_mut().map(f) }
+static GRAFICA: Mutex<Option<grafica::Motor>> = Mutex::new(None);
+fn con_grafica<R>(f: impl FnOnce(&mut grafica::Motor) -> R) -> Option<R> { GRAFICA.lock().unwrap_or_else(|e| e.into_inner()).as_mut().map(f) }
 
 fn con<R>(f: impl FnOnce(&mut Estado) -> R) -> Option<R> {
     ESTADO.lock().unwrap_or_else(|e| e.into_inner()).as_mut().map(f)
@@ -118,11 +120,14 @@ unsafe extern "C" fn entorno(cmd: c_uint, d: *mut c_void) -> bool {
             7 => con(|e| e.se_cerro = true).is_some(), // SHUTDOWN
             14 => { // SET_HW_RENDER
                 let p = &mut *(d as *mut grafica::Pedido);
-                if !grafica::sirve(p.tipo) { return false }
+                let quiere = con(|e| e.vulkan).unwrap_or(false);
+                if if quiere { p.tipo != grafica::VULKAN } else { !grafica::sirve(p.tipo) } { return false }
                 grafica::completar(p);
                 con(|e| e.pide_grafica = Some(*p)).is_some()
             }
-            56 => { *(d as *mut c_uint) = grafica::PREFERIDO; true } // GET_PREFERRED_HW_RENDER
+            x if x == 43 | EXPERIMENTAL => { crate::vulkan::poner_trato(d as *const crate::vulkan::Trato); true } // …NEGOTIATION_INTERFACE
+            x if x == 41 | EXPERIMENTAL => { let m = crate::vulkan::mesa(); *(d as *mut *const c_void) = m; !m.is_null() } // GET_HW_RENDER_INTERFACE
+            56 => { *(d as *mut c_uint) = if con(|e| e.vulkan).unwrap_or(false) { grafica::VULKAN } else { grafica::PREFERIDO }; true } // GET_PREFERRED_HW_RENDER
             10 => { let f = *(d as *const c_uint); f <= 2 && con(|e| e.formato = f).is_some() } // SET_PIXEL_FORMAT
             13 => con(|e| e.discos = Some(*(d as *const Discos))).is_some(),
             15 => con(|e| { // GET_VARIABLE
@@ -170,7 +175,14 @@ unsafe extern "C" fn video(d: *const c_void, w: c_uint, h: c_uint, salto: usize)
     let (ancho, alto) = (w as usize, h as usize);
     let largo = salto * (alto - 1) + ancho * if formato == 1 { 4 } else { 2 };
     let datos = unsafe { std::slice::from_raw_parts(d as *const u8, largo) };
-    if let Some(p) = PINTOR.lock().unwrap_or_else(|e| e.into_inner()).as_mut() { p(Cuadro { datos, ancho, alto, salto, formato }) }
+    // En el PC también esto lo muestra la gráfica: escala bien, y con nitidez e imágenes intermedias.
+    let c = Cuadro { datos, ancho, alto, salto, formato };
+    if let Some(r) = con_grafica(|g| g.subir(&c).and_then(|_| g.mostrar(w, h))) {
+        if let Err(m) = r { apuntar(&format!("no pude mostrar: {m}")) }
+        con(|e| (e.pintado.0, e.pintado.1) = (w, h));
+        return;
+    }
+    if let Some(p) = PINTOR.lock().unwrap_or_else(|e| e.into_inner()).as_mut() { p(c) }
 }
 unsafe extern "C" fn sonido_uno(l: i16, r: i16) { con(|e| e.sonido.extend_from_slice(&[l, r])); }
 pub(crate) unsafe extern "C" fn sonido_lote(d: *const i16, n: usize) -> usize {
@@ -205,6 +217,7 @@ pub fn preparar_psp(so: &mut [u8]) -> bool {
 fn ajustes_psp(datos: &Path) {
     let f = datos.join("ppsspp.ini");
     if std::fs::write(&f, "[SystemParam]\nEncryptSave = False\n").is_err() { return }
+    #[cfg(unix)]
     if let Ok(f) = File::open(&f) {
         use std::os::fd::AsRawFd;
         unsafe { if libc::fcntl(999, libc::F_GETFD) < 0 { libc::dup2(f.as_raw_fd(), 999); } }
@@ -213,7 +226,8 @@ fn ajustes_psp(datos: &Path) {
 
 /// Lo que REX le hace a la imagen ya dibujada; el núcleo no se entera.
 fn repaso(c: Consola, ops: &HashMap<String, String>) {
-    let pre = match c { Consola::Psp => "ppsspp", Consola::Ps2 => "play", _ => return };
+    // En el PC, PS1 también pasa por la gráfica.
+    let pre = match c { Consola::Psp => "ppsspp", Consola::Ps2 => "play", _ => "pcsx_rearmed" };
     let x = |k: &str| ops.get(&format!("{pre}_rex_{k}")).map_or("", |x| x.as_str());
     grafica::poner_repaso(x("nitidez").parse().unwrap_or(0), x("vivos") == "enabled");
     grafica::poner_medias(x("medias") == "enabled");
@@ -229,12 +243,21 @@ pub struct Pedido {
     pub nucleo: PathBuf,
     /// Carpeta de datos de PS1 en la app (bios/, partidas/, rapidas/, trucos/).
     pub datos: PathBuf,
+    /// Dónde van las partidas rápidas si no es en «rapidas»: las de un motor de PSP no abren en el otro.
+    #[serde(default)]
+    pub rapidas: String,
     pub id: String,
     /// «ps1» (de fábrica), «psp» o «ps2».
     #[serde(default)]
     pub consola: String,
     /// Nombre del archivo que se abre (.cue, .chd, .pbp, .m3u…).
     pub principal: String,
+    /// En el PC no hay descriptores: el núcleo abre el juego por su ruta de siempre.
+    #[serde(default)]
+    pub ruta: Option<PathBuf>,
+    /// Cómo se llama el juego para la gente.
+    #[serde(default)]
+    pub titulo: String,
     #[serde(default)]
     pub calidad: String,
     #[serde(default)]
@@ -249,6 +272,10 @@ pub struct Partida {
     tarjeta: partidas::Tarjeta,
     carpetas: Option<partidas::Carpetas>,
     pub buscador: crate::vivo::Buscador,
+    atras: crate::atras::Atras,
+    /// Jugando con amigos; si además es el que invita, contesta a quien busque.
+    con_amigos: bool,
+    _invito: Option<crate::amigos::Invito>,
     trucos: Vec<memoria::Truco>,
     activos: Vec<Vec<(u32, u16)>>,
     /// En PSP y PS2 los códigos son de otro tipo (CWCheat y PNACH).
@@ -279,9 +306,7 @@ pub fn sin_hora() -> bool { hora() == 0 }
 pub fn esperar_hora() {
     let h = HORA.swap(0, std::sync::atomic::Ordering::Relaxed);
     if h == 0 { return }
-    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut t); }
-    let falta = h - (t.tv_sec as i64 * 1_000_000_000 + t.tv_nsec as i64);
+    let falta = h - ns();
     if falta > 0 {
         let falta = falta.min(100_000_000);
         std::thread::sleep(std::time::Duration::from_nanos(falta as u64));
@@ -297,7 +322,7 @@ static DENTRO: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(
 pub static FORZADOS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static VIGILA: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 use std::sync::atomic::Ordering::Relaxed;
-fn ns() -> i64 { let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 }; unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut t); } t.tv_sec as i64 * 1_000_000_000 + t.tv_nsec as i64 }
+use crate::sistema::ns;
 /// Mientras un juego de PS2 carga no toca la imagen, y Play! no vuelve hasta que la toca: REX quedaba sin sonido,
 /// sin menú y sin botones. Tras 40 ms se le pide que muestre otra vez la última.
 fn vigilar_ps2(lib: &Library) {
@@ -335,14 +360,20 @@ impl Partida {
         let consola = Consola::de(if p.consola.is_empty() { "ps1" } else { &p.consola })?;
         let ops = opciones::al_momento(opciones::para_nucleo(consola, &p.calidad, &p.ajustes), false);
         repaso(consola, &ops);
+        let vulkan = consola == Consola::Psp && ops.get("ppsspp_rex_grafica").is_some_and(|x| x == "vulkan") && {
+            let si = crate::vulkan::sirve();
+            if !si { apuntar("este aparato no tiene Vulkan: va con OpenGL") }
+            si
+        };
         if consola == Consola::Psp { ajustes_psp(&p.datos) }
         *ESTADO.lock().unwrap_or_else(|e| e.into_inner()) = Some(Estado {
             formato: 0, sistema: cs(&dir("bios")), guardados: cs(&dir("nucleo")),
             imagen: imagen_ps2(&ops),
+            vulkan,
             opciones: ops.iter().filter_map(|(k, v)| Some((k.clone(), CString::new(v.as_str()).ok()?))).collect(),
             ..Default::default()
         });
-        let ruta = CString::new(format!("{}{}", archivos::RAIZ, p.principal)).map_err(|e| e.to_string())?;
+        let ruta = CString::new(p.ruta.as_ref().map_or_else(|| format!("{}{}", archivos::RAIZ, p.principal), |r| r.to_string_lossy().into_owned())).map_err(|e| e.to_string())?;
         let lib = unsafe { Library::new(&p.nucleo) }.map_err(|e| format!("No pude abrir el emulador: {e}"))?;
         if consola == Consola::Ps2 {
             // Play! guarda su tarjeta de memoria en esta carpeta y abre el juego por su ruta.
@@ -393,7 +424,7 @@ impl Partida {
         if let Some(q) = con(|e| e.pide_grafica).flatten() {
             let g = con(|e| e.av).flatten().unwrap_or_default().geo;
             let (w, h) = con(|e| e.imagen).flatten().unwrap_or((g.ancho_max.max(g.ancho), g.alto_max.max(g.alto)));
-            let montada = grafica::Grafica::nueva(&q, w, h);
+            let montada = grafica::Motor::nuevo(&q, w, h);
             match montada {
                 Ok(g) => { *GRAFICA.lock().unwrap_or_else(|e| e.into_inner()) = Some(g); if let Some(f) = q.listo { unsafe { f() } } }
                 Err(e) => { unsafe { f!(lib, "retro_unload_game", Nada)(); f!(lib, "retro_deinit", Nada)() } return Err(e) }
@@ -407,7 +438,9 @@ impl Partida {
             _ => None,
         }.map(|d| partidas::Carpetas::nueva(p.datos.join(d), p.datos.join("partidas/copias")));
         if consola == Consola::Ps2 { vigilar_ps2(&lib) }
-        let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), trucos: vec![], activos: vec![], activos_otros: vec![], cuadros: Default::default(), saltar: false, sono: Default::default(), escribe: Default::default(), vueltas: Default::default(), consola, _ruta: ruta };
+        let con_amigos = ops.contains_key("ppsspp_enable_wlan");
+        let _invito = p.ajustes.get("rex_amigos").filter(|_| con_amigos).and_then(|x| x.strip_prefix("anfitrion:")?.parse().ok()).and_then(|ip| crate::amigos::Invito::nuevo(ip, &p.titulo).map_err(|e| apuntar(&format!("invitar: {e}"))).ok());
+        let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), atras: Default::default(), con_amigos, _invito, trucos: vec![], activos: vec![], activos_otros: vec![], cuadros: Default::default(), saltar: false, sono: Default::default(), escribe: Default::default(), vueltas: Default::default(), consola, _ruta: ruta };
         if let Some(m) = yo.zona(0) { yo.tarjeta.cargar(m) }
         yo.trucos = std::fs::read(yo.ruta_trucos()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         yo.activar();
@@ -432,11 +465,23 @@ impl Partida {
         if n == 0 { return None }
         con_grafica(|g| g.foto(w, h))?.ok().map(|b| (w, h, b))
     }
+    pub fn foto_del_medio(&self) -> Option<Vec<u8>> { con_grafica(|g| g.foto_del_medio())?.ok() }
+    /// ¿De verdad se dibuja con Vulkan? Si el celular no puede, se eligió OpenGL solo.
+    pub fn con_vulkan(&self) -> bool { con_grafica(|g| matches!(g, grafica::Motor::Vk(_))).unwrap_or(false) }
+    /// PC: que la gráfica muestre también lo que el núcleo dibuja en la memoria. Si falla, lo pinta `poner_pintor`.
+    pub fn con_grafica_propia(&self) -> Result<(), String> {
+        let mut g = GRAFICA.lock().unwrap_or_else(|e| e.into_inner());
+        if g.is_some() { return Ok(()) }
+        let a = con(|e| e.av).flatten().unwrap_or_default().geo;
+        let q = grafica::Pedido { tipo: 3, listo: None, fbo: None, funcion: None, profundidad: false, plantilla: false, desde_abajo: true, mayor: 3, menor: 3, conservar: false, adios: None, revisar: false };
+        *g = Some(grafica::Motor::nuevo(&q, a.ancho_max.max(a.ancho), a.alto_max.max(a.alto))?);
+        Ok(())
+    }
     pub fn pintados(&self) -> u64 { con(|e| e.pintado.2).unwrap_or(0) }
     /// El emulador se cerró solo: juego dañado o que no puede abrir.
     /// El juego ya está andando: PPSSPP lo abre poco a poco, y hasta entonces no hay sonido.
     pub fn arranco(&self) -> bool { self.consola != Consola::Psp || self.sono.get() }
-    pub fn se_cerro(&self) -> bool { con(|e| e.se_cerro).unwrap_or(false) || con_grafica(|g| g.perdida).unwrap_or(false) }
+    pub fn se_cerro(&self) -> bool { con(|e| e.se_cerro).unwrap_or(false) || con_grafica(|g| g.perdida()).unwrap_or(false) }
 
     /// (cuadros por segundo, muestras por segundo, ancho/alto en pantalla)
     pub fn av(&self) -> (f64, f64, f32) {
@@ -555,7 +600,7 @@ impl Partida {
         Ok(())
     }
 
-    fn ruta_rapida(&self, n: u32) -> PathBuf { self.p.datos.join("rapidas").join(partidas::limpio(&self.p.id)).join(format!("{n}.estado")) }
+    fn ruta_rapida(&self, n: u32) -> PathBuf { self.p.datos.join(if self.p.rapidas.is_empty() { "rapidas".into() } else { partidas::limpio(&self.p.rapidas) }).join(partidas::limpio(&self.p.id)).join(format!("{n}.estado")) }
     pub fn hay_rapida(&self, n: u32) -> bool { let f = self.ruta_rapida(n); f.is_file() || partidas::copia_de(&f).is_file() }
     /// Play! sigue emulando en su hilo entre cuadro y cuadro. Sin pedirle más imágenes, termina la que lleva y
     /// espera: solo entonces la consola está quieta y se puede guardar o volver.
@@ -580,7 +625,7 @@ impl Partida {
         let (r, b) = (self.ruta_rapida(n), self.momento()?);
         self.escribe.set(Some(std::thread::spawn(move || {
             // Hereda la prioridad del juego y le quitaría procesador.
-            unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 10); }
+            crate::sistema::sin_prisa();
             partidas::escribir_con_copia(&r, &partidas::apretar(&b))
         })));
         antes
@@ -598,6 +643,16 @@ impl Partida {
             b
         })
     }
+    /// Retroceder: guarda en la memoria cómo va el juego en el segundo `s`. No hace nada si el anterior no ha terminado.
+    pub fn retro_tomar(&mut self, s: u32, tope_mb: usize) -> Result<(), String> {
+        if self.atras.ocupado() { return Ok(()) }
+        let b = self.momento()?;
+        self.atras.poner(s, b, tope_mb << 20);
+        Ok(())
+    }
+    pub fn retro_lista(&mut self) -> (Vec<u32>, usize) { self.atras.lista() }
+    pub fn retro_volver(&mut self, s: u32) -> Result<(), String> { let b = self.atras.volver(s).ok_or("Ese momento ya no está")?; self.poner_momento(b) }
+    pub fn retro_vaciar(&mut self) { self.atras.vaciar() }
     /// La tarjeta no se toca: si no, volver a una partida rápida vieja borraría lo guardado después.
     pub fn cargar_rapida(&mut self, n: u32) -> Result<(), String> {
         let _ = self.acabar();
@@ -611,6 +666,8 @@ impl Partida {
         Err(error)
     }
     fn poner_momento(&mut self, mut b: Vec<u8>) -> Result<(), String> {
+        // Volver a otro momento le quita al juego su conexión: el amigo se quedaría solo.
+        if self.con_amigos { return Err("Jugando con amigos no se puede volver a otro momento: se cortaría la conexión.".into()) }
         if let Some(x) = partidas::soltar(&b) { b = x? } else if self.consola == Consola::Ps2 {
             // Las de antes, sin apretar: el tamaño va al final.
             let f = b.len().saturating_sub(8);

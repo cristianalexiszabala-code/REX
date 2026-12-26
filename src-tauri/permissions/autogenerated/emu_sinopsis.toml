@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-emu-sinopsis"
+description = "Enables the emu_sinopsis command without any pre-configured scope."
+commands.allow = ["emu_sinopsis"]
+
+[[permission]]
+identifier = "deny-emu-sinopsis"
+description = "Denies the emu_sinopsis command without any pre-configured scope."
+commands.deny = ["emu_sinopsis"]

@@ -6,7 +6,11 @@
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const TAURI = window.__TAURI__;
+// Las órdenes en marcha se cuentan: REX no se aparta para dejarle la memoria a un juego si está bajando o copiando algo.
+let ordenes = 0;
+const contar = p => { ordenes++; const f = () => { ordenes--; }; p.then(f, f); return p; };
+const TAURI = window.__TAURI__ && Object.create(window.__TAURI__, { core: { value: Object.create(window.__TAURI__.core, {
+  invoke: { value: (...a) => contar(window.__TAURI__.core.invoke(...a)) } }) } });
 const EN_APK = !!TAURI || location.hostname === "tauri.localhost";
 // iPhone/iPad (también iPad con aspecto de Mac). REX para iPhone: CAZU.
 const EN_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -802,7 +806,7 @@ function entrar(v = "jugar") {
   $("#pestanas button").focus();
 }
 if ("serviceWorker" in navigator && !EN_APK && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
-window.REX = { $, $$, esc, ir, aviso, hoja, invoke, queNecesito, EN_APK, TAURI, entrarLocal, mostrarConectar, abrirPartidas, pedir, reencontrarPC, abrirMoonlight, desconectarPC, jugarConMando, estadoPC, EN_IOS, pc: () => PC, hayPC: () => !!PC?.llave };
+window.REX = { ocupado: () => ordenes > 0, $, $$, esc, ir, aviso, hoja, invoke, queNecesito, EN_APK, TAURI, entrarLocal, mostrarConectar, abrirPartidas, pedir, reencontrarPC, abrirMoonlight, desconectarPC, jugarConMando, estadoPC, EN_IOS, pc: () => PC, hayPC: () => !!PC?.llave };
 if (EN_APK) {
   // Android deja la app viva por detrás: si vuelves un buen rato después, también empieza en «Teléfono».
   let oculta = 0;
