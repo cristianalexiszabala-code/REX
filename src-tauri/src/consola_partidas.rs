@@ -39,7 +39,7 @@ fn lugar(app: &AppHandle, v: &Value) -> Result<(Lugar, bool), String> {
             Ok((Lugar::Carpetas { dir: d.join("SAVEDATA"), temporal: d.join("rex.nueva"), copias: d.join("rex_copias"), serie, contiene: false }, false))
         }
         "ps2" => {
-            let (mc, preferida) = crate::emu_play::tarjetas_ps2().ok_or("No encuentro las tarjetas de PCSX2 en este PC")?;
+            let (mc, preferida) = crate::play::tarjetas_ps2().ok_or("No encuentro las tarjetas de PCSX2 en este PC")?;
             Ok((de_ps2(&mc, &preferida, serie, datos(app)?.join("partidas_copias/ps2"))?, false))
         }
         _ => Err("De esa consola no se pasan partidas".into()),
@@ -76,10 +76,10 @@ fn de_ps2(mc: &Path, preferida: &str, serie: String, copias: PathBuf) -> Result<
 
 /// Con el juego abierto su partida puede estar a medio guardar.
 fn abierto(v: &Value) -> Result<bool, String> {
-    Ok(crate::emu_play::puede_cambiar(t(v, "consola")?).is_err())
+    Ok(crate::play::puede_cambiar(t(v, "consola")?).is_err())
 }
 fn cerrado(v: &Value) -> Result<(), String> {
-    crate::emu_play::puede_cambiar(t(v, "consola")?)
+    crate::play::puede_cambiar(t(v, "consola")?)
 }
 
 pub fn lista(app: &AppHandle, v: &Value) -> Result<Value, String> {
