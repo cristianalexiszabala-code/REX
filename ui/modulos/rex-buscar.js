@@ -187,6 +187,7 @@
     dest("ram", "Liberar memoria RAM", [PC], aPagina("monitor", "#optRam")),
     dest("cerrar-apps", "Cerrar otras apps", [PC], aPagina("monitor", "#optCerrar")),
     dest("temperatura", "Se calienta: ver temperaturas", [PC], aPagina("monitor", "#mon-temp")),
+    dest("ventiladores", "Ventiladores, procesador y gráfica al máximo", [PC], aPagina("monitor", "#rexRefri")),
     aj("fps", "Ver los FPS mientras juego", "mon.overlay", "Monitoreo del PC"),
     aj("rex-lento", "REX va lento", "ui.modo", "Apariencia"),
     juegoD("no-abre", "Un juego no abre", [H], j => aPestana(j, "herramientas", "#rh-doctor")),

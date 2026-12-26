@@ -18,6 +18,7 @@
 #[cfg(windows)]
 pub mod nvidia;
 pub mod amd;
+pub mod mantener;
 
 use serde::Serialize;
 
@@ -95,7 +96,16 @@ pub(crate) fn energia_equipo() -> (bool, Option<bool>) {
 #[tauri::command]
 pub async fn potencia_revisar() -> Vec<Extra> {
     let e = tauri::async_runtime::spawn_blocking(equipo).await.unwrap_or_default();
-    revisar(&e)
+    let mut v = revisar(&e);
+    let (disponible, detalle) = tauri::async_runtime::spawn_blocking(move || mantener::ventiladores(&e)).await.unwrap_or_default();
+    v.insert(0, Extra {
+        id: "vent",
+        nombre: "Ventiladores al máximo",
+        que_hace: "Enfría más desde el principio para que el equipo no se frene por calor. Hace más ruido. Pide permiso de administrador y vuelve a automático al cerrar el juego.",
+        disponible,
+        detalle,
+    });
+    v
 }
 
 fn revisar(e: &Equipo) -> Vec<Extra> {

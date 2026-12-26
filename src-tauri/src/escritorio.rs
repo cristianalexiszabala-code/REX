@@ -64,6 +64,7 @@ pub fn rex_salir(app: AppHandle) {
 pub fn abrir_clave(servicio: String) -> Result<(), String> {
     let url = match servicio.as_str() {
         "gemini" => "https://aistudio.google.com/apikey",
+        "fancontrol" => "https://github.com/Rem0o/FanControl.Releases",
         "groq" => "https://console.groq.com/keys",
         "chatgpt" => "https://platform.openai.com/api-keys",
         "deepseek" => "https://platform.deepseek.com/api_keys",

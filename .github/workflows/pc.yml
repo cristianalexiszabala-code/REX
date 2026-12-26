@@ -66,6 +66,8 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           cargo test --manifest-path rex-monitor/Cargo.toml reparto -- --nocapture
           if ($LASTEXITCODE) { exit 1 }
+          cargo test --manifest-path rex-monitor/Cargo.toml ventilador -- --nocapture
+          if ($LASTEXITCODE) { exit 1 }
           cargo build --release --manifest-path rex-parche/Cargo.toml
           if ($LASTEXITCODE) { exit 1 }
           ./pruebas/parche/probar.ps1
@@ -141,6 +143,10 @@ jobs:
         continue-on-error: true
         timeout-minutes: 5
         run: node pruebas/ram/medir.js src-tauri/target/release/rex.exe
+      - name: Mantener al máximo y volver a lo normal
+        shell: pwsh
+        timeout-minutes: 4
+        run: ./pruebas/potencia/mantener.ps1 src-tauri/target/release/rex.exe
       - name: Instalar y desinstalar de verdad
         shell: pwsh
         run: ./pruebas/instalador/de_verdad.ps1 src-tauri/target/release/bundle/nsis

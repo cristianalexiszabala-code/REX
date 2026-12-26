@@ -185,6 +185,69 @@ pub fn volver(antes: &[Antes]) {
     }
 }
 
+const MANUAL: u32 = 1; // NVML_FAN_POLICY_MANUAL (0 = lo lleva el controlador según la temperatura)
+
+impl Nvml {
+    fn politica(&self, d: Dev, fan: u32) -> Option<u32> {
+        self.u32_de(b"nvmlDeviceGetFanControlPolicy_v2\0", d, Some(fan))
+    }
+    /// Vuelve a automático. Dos llamadas: en algunos controladores la primera deja la política en manual.
+    fn fan_auto(&self, d: Dev, fan: u32) {
+        if let Some(f) = self.f::<unsafe extern "C" fn(Dev, u32) -> i32>(b"nvmlDeviceSetDefaultFanSpeed_v2\0") {
+            unsafe { f(d, fan) };
+        }
+        if let Some(f) = self.f::<unsafe extern "C" fn(Dev, u32, u32) -> i32>(b"nvmlDeviceSetFanControlPolicy\0") {
+            unsafe { f(d, fan, 0) };
+        }
+    }
+}
+
+/// Ventiladores que REX puede subir y sabe devolver: (gráfica, ventilador). Deja fuera los que
+/// ya llevas tú a mano (Afterburner…). En portátiles suele estar vacío: los lleva el equipo.
+pub fn ventiladores_libres() -> Vec<(u32, u32)> {
+    let Some(n) = Nvml::abrir() else { return vec![] };
+    n.dispositivos()
+        .into_iter()
+        .flat_map(|(i, d)| {
+            let cuantos = n.u32_de(b"nvmlDeviceGetNumFans\0", d, None).unwrap_or(0).min(8);
+            (0..cuantos).filter(|&f| n.politica(d, f).is_some_and(|p| p != MANUAL)).map(|f| (i, f)).collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// Con administrador. Pone esos ventiladores al 100 % y devuelve los que sí quedaron.
+pub fn ventiladores_maximo(lista: &[(u32, u32)]) -> Vec<(u32, u32)> {
+    let Some(n) = Nvml::abrir() else { return vec![] };
+    let devs = n.dispositivos();
+    let Some(poner) = n.f::<unsafe extern "C" fn(Dev, u32, u32) -> i32>(b"nvmlDeviceSetFanSpeed_v2\0") else { return vec![] };
+    lista
+        .iter()
+        .copied()
+        .filter(|(i, fan)| {
+            let Some((_, d)) = devs.iter().find(|(x, _)| x == i) else { return false };
+            let ok = unsafe { poner(*d, *fan, 100) } == OK;
+            if !ok {
+                n.fan_auto(*d, *fan);
+            }
+            ok
+        })
+        .collect()
+}
+
+/// Con administrador. Devuelve los ventiladores al controlador.
+pub fn ventiladores_auto(lista: &[(u32, u32)]) {
+    if lista.is_empty() {
+        return;
+    }
+    let Some(n) = Nvml::abrir() else { return };
+    let devs = n.dispositivos();
+    for (i, fan) in lista {
+        if let Some((_, d)) = devs.iter().find(|(x, _)| x == i) {
+            n.fan_auto(*d, *fan);
+        }
+    }
+}
+
 /// Temperatura más alta de las NVIDIA, o Err si el controlador se reinició (pantallazo).
 pub fn vigilar() -> Result<Option<u32>, ()> {
     let Some(n) = Nvml::abrir() else { return Ok(None) };
