@@ -336,7 +336,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 val v = (muestras * 1e9 / (t0 - desde) / hz * 100).roundToInt(); muestras = 0; velocidad = min(v, 100)
                 // Para el puntaje del celular: cómo va de verdad, sin el arranque ni las cargas.
                 if (n > fps * 20 && v >= 5 && tras == 0) { sumaV += velocidad; if (++segV == 60) anotarVelocidad(sumaV, segV) }
-                if (n > fps * 20 && v in 5..94) { peor = if (lentos == 0) v else min(peor, v); if (++lentos == 6) { lentos = -10; val x = peor; runOnUiThread { aliviar(x) } } } else if (lentos > 0) lentos = 0 else if (lentos < 0) lentos++
+                if (n > fps * 20 && v in 5..94) { peor = if (lentos == 0) v else min(peor, v); if (++lentos == 1) toma = RexLento.tomar() else if (lentos == 6) { porQue(); lentos = -10; val x = peor; runOnUiThread { aliviar(x) } } } else if (lentos > 0) lentos = 0 else if (lentos < 0) lentos++
                 val p = JSONObject(Ps1Nativo.orden("pintados", "{}")).let { inventados = it.optInt("m"); malMedias = it.optBoolean("mal"); it.optLong("n") }
                 if (medias) { val hz = pantalla.refreshRate.roundToInt(); if (hz != hzDicho) { hzDicho = hz; Ps1Nativo.orden("hz", """{"n":$hz}""") } } else inventados = 0
                 vistos = ((p - pintados) * 1e9 / (t0 - desde)).roundToInt(); pintados = p; desde = t0; nDesde = n
@@ -658,9 +658,24 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         for (id in PASOS.map { it.first } + "locked_cpu_speed") { val nota = "lento_psp_${limpio()}_$id"; if (pref.contains(nota)) { ajustes().remove(id); e.remove(nota) } }
         e.apply(); return ajustes().length() != antes
     }
-    private fun aliviar(va: Int) {
+    /* Por qué va lento (RexLento.kt): se mira mientras va mal y se dice al ajustar y en ☰ Rendimiento. */
+    private var toma: RexLento.Toma? = null
+    @Volatile private var causa = RexLento.Causa.NO_SE
+    private fun porQue() {
+        val t = toma ?: return; toma = null
+        val calor = Build.VERSION.SDK_INT >= 29 && (getSystemService(Context.POWER_SERVICE) as PowerManager).currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
+        causa = RexLento.causa(t, RexLento.tomar(), calor)
+        android.util.Log.i("rex", "va lento: $causa")
+    }
+    /** «Arreglarlo»: lo que toca según la causa, aunque REX no se esté ajustando solo. */
+    private fun arreglar() {
+        cerrarMenu()
+        if (causa == RexLento.Causa.CALOR) { pref.edit().putBoolean("modo_fresco", true).apply(); mirarFresco(); return avisar("Modo fresco encendido: el celular se calienta menos. Se apaga en Rendimiento.") }
+        aliviar(velocidad, true)
+    }
+    private fun aliviar(va: Int, aMano: Boolean = false) {
         // En modo fresco ya está todo abajo: bajar más cambiaría ajustes que ni se están usando.
-        if (!pref.getBoolean("solo", true) || pausa || templado || isFinishing) return
+        if (!aMano && !pref.getBoolean("solo", true) || pausa || templado || isFinishing) return
         // Lo primero es bajar la velocidad de la PSP que REX había subido.
         val reloj = RELOJES.indexOf(ajustes().optString("locked_cpu_speed"))
         if (reloj >= 0 && pref.contains(notaReloj)) {
@@ -670,7 +685,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         orden("opciones") { r ->
             val l = JSONArray(r); val base = pedido.optString("calidad").let { if (it == "ahorro" || it == "bonito") it else "equilibrado" }
             val ops = (0 until l.length()).map { l.getJSONObject(it) }.associateBy { it.getString("id") }
-            for ((id, pasos) in PASOS) {
+            for ((id, pasos) in RexLento.ordenar(PASOS, causa)) {
                 val o = ops[id] ?: continue
                 if (id in noBajar) continue
                 val hoy = ajustes().optString(id).ifEmpty { o.getString(base) }
@@ -685,12 +700,12 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 ajustes().put(id, otro); if (!otraVez) pasajeros[id] = antes else pasajeros.remove(id)
                 guardarAjustes()
                 val t = o.getJSONArray("valores").let { v -> (0 until v.length()).map { v.getJSONObject(it) }.first { it.getString("v") == otro }.getString("t") }
-                return@orden decir("Iba al $va %. REX cambió «${o.getString("nombre")}» a «$t».", "Deshacer") {
+                return@orden decir("Iba al $va %" + (if (causa.dice.isEmpty()) "" else ": parece que ${causa.dice}") + ". REX cambió «${o.getString("nombre")}» a «$t».", "Deshacer") {
                     if (pasajeros["frameskip"] == "" && id == "auto_frameskip") { pasajeros.remove("frameskip"); ajustes().remove("frameskip") }
                     noBajar.add(id); pasajeros.remove(id); pref.edit().remove(nota).apply(); if (antes.isEmpty()) ajustes().remove(id) else ajustes().put(id, antes); guardarAjustes()
                 }
             }
-            if (!yaAvise) { yaAvise = true; decir("Este juego va al $va %: ya está en lo más liviano." + if (consola == "ps2") " Prueba «Velocidad del procesador de la PS2: Un poco menos» en Rendimiento, o ARMSX2 desde la ficha del juego." else " Cierra otras apps y deja enfriar el celular.", "Entendido") {} }
+            if (!yaAvise || aMano) { yaAvise = true; decir("Este juego va al $va %: ya está en lo más liviano." + if (consola == "ps2") " Prueba «Velocidad del procesador de la PS2: Un poco menos» en Rendimiento, o ARMSX2 desde la ficha del juego." else " Cierra otras apps y deja enfriar el celular.", "Entendido") {} }
         }
     }
     /** Un letrero encima del juego, sin pausarlo, que se va solo. */
@@ -1080,6 +1095,10 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         cuerpo.mas(fila(*listOf("ahorro" to "🪶 Celular flojo", "equilibrado" to "⚖️ Equilibrado", "bonito" to "✨ Bonito").map { (c, t) ->
             boton(t, pedido.optString("calidad") == c && ajustes().length() == 0) { pedido.put("calidad", c); pedido.put("ajustes", JSONObject().also { q -> for (k in listOf("rex_amigos", "rex_mac")) if (ajustes().has(k)) q.put(k, ajustes().get(k)) }); pasajeros.clear(); aplicar() } }.toTypedArray()))
         if (velocidad > 0) cuerpo.mas(letra(when { velocidad >= 95 -> "🟢 Va perfecto: velocidad $velocidad %"; velocidad >= 80 -> "🟡 Va un poco lento: velocidad $velocidad %"; else -> "🔴 Le pesa a tu celular: velocidad $velocidad %" }, 15f, fuerte = true))
+        if (velocidad in 5..94 && !templado) {
+            if (causa.dice.isNotEmpty()) cuerpo.mas(letra("Parece que ${causa.dice}." + if (causa == RexLento.Causa.OTRAS) " Cierra las que no uses." else "", 13f, GRIS))
+            cuerpo.mas(boton("🔧 Arreglarlo", true) { arreglar() })
+        }
         cuerpo.mas(boton("✨ Que se vea más detallado", true) { buscarMejor(true) })
         cuerpo.mas(letra("REX prueba más resolución, texturas HD y bordes nítidos, y deja lo más bonito que tu celular aguante sin ponerse lento.", 13f, GRIS))
         cuerpo.mas(boton("🔎 Buscar lo mejor para mi celular") { buscarMejor() })
