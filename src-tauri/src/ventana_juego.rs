@@ -593,7 +593,7 @@ mod pruebas {
             c.lpfnWndProc = Some(DefWindowProcW);
             c.lpszClassName = clase.as_ptr();
             RegisterClassW(&c);
-            let h = CreateWindowExW(0, clase.as_ptr(), clase.as_ptr(), WS_OVERLAPPEDWINDOW | WS_VISIBLE, 10, 20, 500, 400, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null());
+            let h = CreateWindowExW(0, clase.as_ptr(), clase.as_ptr(), WS_OVERLAPPEDWINDOW | WS_VISIBLE, 10, 20, 700, 300, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null());
             SetForegroundWindow(h);
             tx.send(h as isize).unwrap();
             let mut m: MSG = std::mem::zeroed();
@@ -631,7 +631,7 @@ mod pruebas {
         assert!(titulo());
 
         modo.store(2, Ordering::SeqCst);
-        espera("llena", &|| sis::donde(h).is_some_and(|r| r[1] == todo[1] && r[3] == todo[3] && r[0] > todo[0] && r[2] < todo[2]));
+        espera("llena", &|| sis::donde(h).is_some_and(|r| r[0] == todo[0] && r[2] == todo[2] && r[1] > todo[1] && r[3] < todo[3]));
         assert!(!titulo());
         espera("encima de la barra", &|| llenando(asa));
 
