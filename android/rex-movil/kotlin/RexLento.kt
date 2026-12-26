@@ -1,6 +1,6 @@
 // Por qué va lento un juego: lo dicen los hilos de REX. Uno a tope = el procesador; todos con ratos libres = esperan
 // a la gráfica; listos pero en la fila = otras apps les quitan turno. El calor manda sobre todo lo demás.
-// Sin nada de Android aquí, para poder probarlo (pruebas/lento/). Firmado: CAZU
+// Sin nada de Android aquí, para poder probarlo (pruebas/kotlin/lento.kt). Firmado: CAZU
 package com.cazu.rex.movil
 
 import java.io.File

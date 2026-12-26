@@ -1,4 +1,4 @@
-// Prueba de RexLento.kt sin Android: kotlinc RexLento.kt prueba.kt -include-runtime -d p.jar && java -jar p.jar. Firmado: CAZU
+// Prueba de RexLento.kt sin Android: kotlinc RexLento.kt lento.kt -include-runtime -d p.jar && java -jar p.jar. Firmado: CAZU
 import com.cazu.rex.movil.RexLento
 import com.cazu.rex.movil.RexLento.Causa
 import java.io.File
