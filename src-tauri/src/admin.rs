@@ -44,8 +44,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
 /// Lo único que el ayudante sabe hacer.
 /// v0.39: «oc» = overclock suave de NVIDIA (perfil Potencia máxima, solo si el usuario lo marcó);
 /// «volver» = solo deshacer lo que quedó puesto (botón «Volver a fábrica ahora»);
+/// «vent» = ventiladores al máximo; «mantener» = sin juego: dura hasta que REX lo pida o se cierre;
 /// «desinstalar» = lo mismo y además quita la regla del Firewall de REX y su clave de HKLM.
-pub const ACCIONES: &[&str] = &["servicios", "ram", "prioridad", "cpu", "fondo", "forzar", "oc", "volver", "desinstalar"];
+pub const ACCIONES: &[&str] = &["servicios", "ram", "prioridad", "cpu", "fondo", "forzar", "oc", "vent", "mantener", "volver", "desinstalar"];
 /// Ajustes de energía que se ponen a tope mientras juegas: (subgrupo, alias de powercfg, valor).
 /// v0.36 2ª tanda: + preferencia de energía 0 (todo rendimiento), turbo «agresivo» y sin
 /// ahorro de energía en PCI Express (la gráfica dedicada no se duerme entre cuadros).
@@ -81,18 +82,18 @@ fn w(s: &str) -> Vec<u16> {
 /// Abre el ayudante con el aviso UAC. No espera al juego: el ayudante lo vigila solo.
 /// `fondo`: programas de segundo plano (exe de modo_juego::FONDO) que el usuario marcó para
 /// cerrar; vacío = ninguno. `forzar`: si no se cierran por las buenas, terminarlos.
-pub fn lanzar(pid: u32, fondo: &[String], forzar: bool, oc: bool, presentmon: Option<PathBuf>) -> Result<(), String> {
+pub fn lanzar(pid: u32, fondo: &[String], forzar: bool, oc: bool, vent: bool, presentmon: Option<PathBuf>) -> Result<(), String> {
     if en_marcha() || ACTIVO.swap(true, Ordering::SeqCst) {
         return Err("el ayudante ya está trabajando para otro juego".into());
     }
-    let r = abrir(pid, fondo, forzar, oc, presentmon);
+    let r = abrir(pid, fondo, forzar, oc, vent, presentmon);
     if r.is_err() {
         ACTIVO.store(false, Ordering::SeqCst);
     }
     r
 }
 
-fn abrir(pid: u32, fondo: &[String], forzar: bool, oc: bool, presentmon: Option<PathBuf>) -> Result<(), String> {
+fn abrir(pid: u32, fondo: &[String], forzar: bool, oc: bool, vent: bool, presentmon: Option<PathBuf>) -> Result<(), String> {
     // Los programas van como números de la lista FONDO (sin espacios ni rutas que inventar).
     let elegidos: Vec<String> = crate::modo_juego::FONDO
         .iter()
@@ -102,7 +103,7 @@ fn abrir(pid: u32, fondo: &[String], forzar: bool, oc: bool, presentmon: Option<
         .collect();
     let hay = !elegidos.is_empty();
     let acciones: Vec<&str> =
-        ACCIONES.iter().copied().filter(|a| match *a { "fondo" => hay, "forzar" => hay && forzar, "oc" => oc, "volver" | "desinstalar" => false, _ => true }).collect();
+        ACCIONES.iter().copied().filter(|a| match *a { "fondo" => hay, "forzar" => hay && forzar, "oc" => oc, "vent" => vent, "mantener" | "volver" | "desinstalar" => false, _ => true }).collect();
     // En hexadecimal: sin espacios ni comillas que puedan colar otro argumento.
     let pm = presentmon
         .filter(|p| p.is_file())
@@ -121,10 +122,79 @@ fn abrir(pid: u32, fondo: &[String], forzar: bool, oc: bool, presentmon: Option<
     Ok(())
 }
 
+/// Avisos entre REX y el ayudante cuando se mantiene todo al máximo sin juego.
+const SOLTAR: &str = r"Local\CAZU-REX-soltar";
+const LISTO: &str = r"Local\CAZU-REX-listo";
+
+/// Ayudante que mantiene el equipo al máximo hasta `soltar` (o hasta que REX se cierre).
+pub struct Mantenido {
+    ayudante: HANDLE,
+    soltar: HANDLE,
+    listo: HANDLE,
+}
+// Son identificadores de Windows: se pueden usar desde cualquier hilo.
+unsafe impl Send for Mantenido {}
+unsafe impl Sync for Mantenido {}
+impl Drop for Mantenido {
+    fn drop(&mut self) {
+        for h in [self.ayudante, self.soltar, self.listo] {
+            if !h.is_null() {
+                unsafe { CloseHandle(h) };
+            }
+        }
+    }
+}
+impl Mantenido {
+    /// Pide el permiso y espera a que esté puesto. `acciones`: «cpu», «oc» y «vent».
+    pub fn nuevo(acciones: &[&str]) -> Result<Mantenido, String> {
+        use windows_sys::Win32::System::Threading::{CreateEventW, WaitForMultipleObjects};
+        if en_marcha() || ACTIVO.swap(true, Ordering::SeqCst) {
+            return Err("El ayudante de REX ya está trabajando para un juego abierto".into());
+        }
+        let mut m = Mantenido { ayudante: std::ptr::null_mut(), soltar: std::ptr::null_mut(), listo: std::ptr::null_mut() };
+        let r = (|| {
+            unsafe {
+                m.soltar = CreateEventW(std::ptr::null(), 1, 0, w(SOLTAR).as_ptr());
+                m.listo = CreateEventW(std::ptr::null(), 1, 0, w(LISTO).as_ptr());
+            }
+            if m.soltar.is_null() || m.listo.is_null() {
+                return Err("Windows no dejó preparar el ayudante".to_string());
+            }
+            m.ayudante = ejecutar(&format!("--rex-admin {} mantener,{} - -", std::process::id(), acciones.join(",")))? as HANDLE;
+            if m.ayudante.is_null() {
+                return Err("Windows no dejó vigilar el ayudante".into());
+            }
+            // 0 = listo; 1 = el ayudante se cerró sin poder hacer nada.
+            match unsafe { WaitForMultipleObjects(2, [m.listo, m.ayudante].as_ptr(), 0, 60_000) } {
+                0 => Ok(()),
+                1 => Err("El ayudante no pudo empezar; no se cambió nada".into()),
+                _ => Err("El ayudante no contestó; todo vuelve a como estaba".into()),
+            }
+        })();
+        if let Err(e) = r {
+            m.soltar();
+            ACTIVO.store(false, Ordering::SeqCst);
+            return Err(e);
+        }
+        Ok(m)
+    }
+    /// Pide que lo devuelva todo. No espera.
+    pub fn soltar(&self) {
+        if !self.soltar.is_null() {
+            unsafe { windows_sys::Win32::System::Threading::SetEvent(self.soltar) };
+        }
+    }
+    /// Espera a que el ayudante termine (ya lo devolvió todo).
+    pub fn esperar(&self) {
+        unsafe { WaitForSingleObject(self.ayudante, INFINITE) };
+        ACTIVO.store(false, Ordering::SeqCst);
+    }
+}
+
 /// v0.39: «Volver a fábrica ahora». Abre el ayudante solo para deshacer y espera a que acabe.
 pub fn volver_fabrica() -> Result<(), String> {
     if ACTIVO.load(Ordering::SeqCst) || en_marcha() {
-        return Err("Hay un juego abierto en Extremo: al cerrarlo, todo vuelve solo".into());
+        return Err("REX tiene el equipo al máximo ahora: al cerrar el juego o tocar «Volver a lo normal», todo vuelve solo".into());
     }
     let h = ejecutar("--rex-admin 0 volver -")?;
     if h != 0 {
@@ -212,6 +282,12 @@ struct Antes {
     /// v0.39: relojes y potencia de cada NVIDIA antes del overclock.
     #[serde(default)]
     oc: Vec<crate::potencia::nvidia::Antes>,
+    /// Ventiladores del portátil antes de ponerlos al máximo.
+    #[serde(default)]
+    vent: Option<rex_monitor::ventilador::Antes>,
+    /// Ventiladores de NVIDIA puestos al máximo: (gráfica, ventilador).
+    #[serde(default)]
+    vent_nvidia: Vec<(u32, u32)>,
 }
 
 // v10 #2: lo que hay que devolver si el ayudante muere a mitad ya no va en un archivo de
@@ -299,6 +375,16 @@ fn trabajar(args: &[String]) -> Option<i32> {
     if juego.is_null() {
         return Some(1); // el juego ya se cerró
     }
+    let mantener = acciones.contains(&"mantener");
+    let mut vigilar = vec![juego];
+    if mantener {
+        // Sin forma de que REX lo apague no se toca nada (p. ej. permiso con otra cuenta).
+        let h = abrir_aviso(SOLTAR);
+        if h.is_null() {
+            return Some(1);
+        }
+        vigilar.push(h);
+    }
     let mut antes = Antes::default();
     let integrada = rex_monitor::reparto::solo_integrada();
     // En un portátil con gráfica dedicada también se reparten la energía y el calor.
@@ -321,7 +407,7 @@ fn trabajar(args: &[String]) -> Option<i32> {
             cpu_a_tope(&antes);
         }
     }
-    let mut energia = (compartida && antes.cpu.is_some()).then(|| Energia::nueva(presentmon)).flatten();
+    let mut energia = (!mantener && compartida && antes.cpu.is_some()).then(|| Energia::nueva(presentmon)).flatten();
     let mut informe = Vec::new();
     // v0.39: overclock suave solo si el usuario lo marcó y el equipo cumple (torre o enchufado).
     if acciones.contains(&"oc") {
@@ -337,7 +423,22 @@ fn trabajar(args: &[String]) -> Option<i32> {
         }
         avisar(pid, &informe);
     }
+    if acciones.contains(&"vent") {
+        ventiladores(&mut antes, &mut informe);
+    }
     guardar(&antes);
+    if mantener || !informe.is_empty() {
+        avisar(pid, &informe);
+    }
+    if mantener {
+        let h = abrir_aviso(LISTO);
+        if !h.is_null() {
+            unsafe {
+                windows_sys::Win32::System::Threading::SetEvent(h);
+                CloseHandle(h);
+            }
+        }
+    }
     if acciones.contains(&"prioridad") {
         prioridad_alta(pid);
     }
@@ -378,7 +479,17 @@ fn trabajar(args: &[String]) -> Option<i32> {
                 avisar(pid, &informe);
             }
         }
-        if unsafe { WaitForSingleObject(juego, espera) } != WAIT_TIMEOUT {
+        if mantener && crate::potencia::energia_equipo().1 == Some(false) {
+            informe.push("Desenchufaste el cargador: todo volvió a lo normal para cuidar la batería".into());
+            avisar(pid, &informe);
+            break;
+        }
+        vigilar[0] = juego;
+        let r = unsafe { windows_sys::Win32::System::Threading::WaitForMultipleObjects(vigilar.len() as u32, vigilar.as_ptr(), 0, espera) };
+        if r != WAIT_TIMEOUT {
+            if mantener {
+                break;
+            }
             // v0.39: juegos que se vuelven a abrir (Unreal, Steam con DRM, lanzadores): el
             // primer proceso se cierra enseguida. Se sigue al proceso real de la misma carpeta
             // en vez de deshacerlo todo a los pocos segundos.
@@ -414,6 +525,43 @@ fn trabajar(args: &[String]) -> Option<i32> {
     Some(0)
 }
 
+/// Abre un aviso que creó REX (nulo si no existe o no deja).
+fn abrir_aviso(nombre: &str) -> HANDLE {
+    use windows_sys::Win32::System::Threading::{OpenEventW, EVENT_MODIFY_STATE, SYNCHRONIZATION_SYNCHRONIZE};
+    unsafe { OpenEventW(EVENT_MODIFY_STATE | SYNCHRONIZATION_SYNCHRONIZE, 0, w(nombre).as_ptr()) }
+}
+
+/// Ventiladores al máximo: los del portátil (control de la marca) y los de la gráfica NVIDIA.
+/// Lo de antes se guarda ANTES de tocarlos. Los de AMD van por ADLX, sin este ayudante.
+fn ventiladores(antes: &mut Antes, informe: &mut Vec<String>) {
+    use rex_monitor::ventilador;
+    if let Some(via) = ventilador::revisar().via {
+        match ventilador::leer(via) {
+            Ok(a) => {
+                antes.vent = Some(a.clone());
+                guardar(antes);
+                match ventilador::poner(&a) {
+                    Ok(t) => informe.push(t),
+                    Err(e) => {
+                        antes.vent = None;
+                        informe.push(e);
+                    }
+                }
+            }
+            Err(e) => informe.push(e),
+        }
+    }
+    antes.vent_nvidia = crate::potencia::nvidia::ventiladores_libres();
+    if !antes.vent_nvidia.is_empty() {
+        guardar(antes);
+        antes.vent_nvidia = crate::potencia::nvidia::ventiladores_maximo(&antes.vent_nvidia);
+        informe.push(match antes.vent_nvidia.len() {
+            0 => "Ventiladores de la gráfica: el controlador no aceptó el cambio; siguen en automático".into(),
+            n => format!("Ventiladores de la gráfica: {n} al 100 %"),
+        });
+    }
+}
+
 /// Pausa los servicios que estén encendidos y anota cada uno antes de tocarlo.
 fn parar(lista: &[&str], antes: &mut Antes) {
     for s in lista {
@@ -441,6 +589,14 @@ fn volver(reabrir: bool) {
         let _ = sc(&["start", s]);
     }
     crate::potencia::nvidia::volver(&antes.oc);
+    crate::potencia::nvidia::ventiladores_auto(&antes.vent_nvidia);
+    // El control de la marca a veces tarda: tres intentos.
+    let sin_volver = antes.vent.clone().filter(|v| {
+        !(0..3).any(|i| {
+            std::thread::sleep(std::time::Duration::from_secs(i));
+            rex_monitor::ventilador::volver(v)
+        })
+    });
     if let Some((plan, ajustes)) = &antes.cpu {
         for (a, ac, dc) in ajustes {
             if let Some((sub, alias, _)) = ajuste(a) {
@@ -465,6 +621,10 @@ fn volver(reabrir: bool) {
         }
     }
     borrar();
+    if sin_volver.is_some() {
+        // Queda anotado: REX lo dirá al abrirse y se puede volver a intentar.
+        guardar(&Antes { vent: sin_volver, ..Default::default() });
+    }
 }
 
 /// Carpeta del .exe del juego (para seguirlo si se vuelve a abrir). Solo se lee del proceso,

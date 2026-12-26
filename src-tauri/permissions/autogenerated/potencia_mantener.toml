@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-potencia-mantener"
+description = "Enables the potencia_mantener command without any pre-configured scope."
+commands.allow = ["potencia_mantener"]
+
+[[permission]]
+identifier = "deny-potencia-mantener"
+description = "Denies the potencia_mantener command without any pre-configured scope."
+commands.deny = ["potencia_mantener"]

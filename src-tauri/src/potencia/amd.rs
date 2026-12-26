@@ -36,6 +36,9 @@ pub struct GpuAmd {
     pub oc_manual: bool,
     pub oc_auto: bool,
     pub potencia_manual: bool,
+    /// Ventiladores que se pueden subir (solo dedicadas).
+    #[serde(default)]
+    pub ventiladores: bool,
     pub boost: bool,
     /// Globales (no dependen de la gráfica): se repiten en cada una.
     pub afmf: bool,
@@ -68,6 +71,9 @@ pub struct OpcionesAmd {
     /// Radeon Super Resolution: reescala si el juego va a pantalla completa con menos resolución.
     #[serde(default)]
     pub rsr: bool,
+    /// Ventiladores de la Radeon dedicada al máximo que deja AMD.
+    #[serde(default)]
+    pub ventiladores: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -296,6 +302,14 @@ mod win {
     const TS_RESET: usize = 5;
     const TS_SUP_AUTO: usize = 6;
     const TS_SUP_GFX: usize = 8;
+    const TS_SUP_FAN: usize = 10;
+    const TS_FAN: usize = 16;
+    const FAN_RANGOS: usize = 3;
+    const FAN_ESTADOS: usize = 4;
+    const FAN_VALIDOS: usize = 6;
+    const FAN_PONER: usize = 7;
+    const FE_AT: usize = 11; // At_ManualFanTuningStateList
+    const FE_VELOCIDAD: usize = 4; // SetFanSpeed de cada punto
     const TS_SUP_POWER: usize = 11;
     const TS_AUTO: usize = 12;
     const TS_GFX: usize = 14;
@@ -457,6 +471,7 @@ mod win {
                     && sup(&ts, TS_SUP_GFX, g)
                     && ts.de_gpu(TS_GFX, g).and_then(|x| x.qi("IADLXManualGraphicsTuning2")).is_some();
                 r.potencia_manual = dedicada && sup(&ts, TS_SUP_POWER, g);
+                r.ventiladores = dedicada && ventilador(&ts, g).is_some();
             }
             r
         }
@@ -531,7 +546,7 @@ mod win {
                 previos.push(p);
             }
             // Se marca tuning_tocado antes de tocar: si REX se cae a mitad, se resetea igual.
-            let quiere_tuning = op.undervolt || op.overclock;
+            let quiere_tuning = op.undervolt || op.overclock || op.ventiladores;
             if let Some(ts) = &ts {
                 for ((g, _, _), p) in gpus.iter().zip(previos.iter_mut()) {
                     p.tuning_tocado = quiere_tuning && sup(ts, TS_AT_FACTORY, g);
@@ -566,7 +581,18 @@ mod win {
                         Some(_) if !p.tuning_tocado => inf.omitido.push(format!(
                             "{n}: tienes tu propio ajuste en Adrenalin; REX no lo toca"
                         )),
-                        Some(ts) => afinar(ts, g, n, *dedicada, op, &mut inf),
+                        Some(ts) => {
+                            afinar(ts, g, n, *dedicada, op, &mut inf);
+                            if op.ventiladores && *dedicada {
+                                if op.undervolt && !op.overclock {
+                                    // El ajuste automático de AMD y el manual no pueden ir juntos.
+                                    inf.omitido.push(format!("{n}: con el undervolt automático, AMD maneja los ventiladores"));
+                                } else {
+                                    let ok = ventiladores(ts, g);
+                                    empujar(&mut inf, ok, format!("{n}: ventiladores al máximo"), format!("{n}: el controlador no dejó subir los ventiladores"));
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -629,6 +655,31 @@ mod win {
             }
         }
         inf.omitido.push(format!("{n}: no tiene limitador de FPS"));
+    }
+
+    unsafe fn ventilador(ts: &I, g: &I) -> Option<I> {
+        if !sup(ts, TS_SUP_FAN, g) { return None; }
+        ts.de_gpu(TS_FAN, g)?.qi("IADLXManualFanTuning")
+    }
+
+    /// Toda la curva a la velocidad más alta del rango de AMD. La deshace «volver a fábrica».
+    unsafe fn ventiladores(ts: &I, g: &I) -> bool {
+        let Some(v) = ventilador(ts, g) else { return false };
+        let (mut vel, mut temp) = (Rango::default(), Rango::default());
+        if !bien(m!(v.0, FAN_RANGOS; *mut Rango = &mut vel, *mut Rango = &mut temp)) || vel.max <= 0 { return false; }
+        let Some(curva) = v.obtener(FAN_ESTADOS) else { return false };
+        let f: unsafe extern "system" fn(*mut c_void) -> u32 = std::mem::transmute(ranura(curva.0, LIST_SIZE));
+        let puntos = f(curva.0);
+        for k in 0..puntos {
+            let mut p = null_mut();
+            let r = m!(curva.0, FE_AT; u32 = k, *mut *mut c_void = &mut p);
+            if !I::ok(p, r).is_some_and(|p| p.set_int(FE_VELOCIDAD, vel.max)) { return false; }
+        }
+        let mut malo = -1i32;
+        puntos > 0
+            && bien(m!(v.0, FAN_VALIDOS; *mut c_void = curva.0, *mut i32 = &mut malo))
+            && malo == -1
+            && bien(m!(v.0, FAN_PONER; *mut c_void = curva.0))
     }
 
     unsafe fn afinar(ts: &I, g: &I, n: &str, dedicada: bool, op: &OpcionesAmd, inf: &mut Informe) {

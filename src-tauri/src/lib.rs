@@ -330,6 +330,9 @@ pub fn run() {
             potencia::potencia_revisar,
             potencia::potencia_volver_fabrica,
             potencia::potencia_pendiente,
+            potencia::mantener::potencia_panel,
+            potencia::mantener::potencia_mantener,
+            potencia::mantener::potencia_soltar,
             optimizar::pc_optimizar,
             optimizar::equipo_energia,
             modo_juego::ram_liberar,
@@ -436,7 +439,7 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo iniciar REX")
-        .run(|_, e| {
+        .run(|app, e| {
             if let tauri::RunEvent::ExitRequested { api, code: None, .. } = &e {
                 if webview_ram::renaciendo() {
                     api.prevent_exit();
@@ -444,6 +447,7 @@ pub fn run() {
             }
             if let tauri::RunEvent::Exit = e {
                 apk_teclas::terminar();
+                potencia::mantener::al_salir(app);
                 registro::cerrar_bien();
             }
         });
