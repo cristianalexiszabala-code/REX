@@ -5,6 +5,8 @@
 //   const p = RexPase.montar(caja, { mini: false });
 //   p.poner({ sentido: "al-pc" | "al-celular", fase: "espera" | "pasando" | "listo" | "error", p: 0..1 });
 //   p.quitar();
+//   const s = RexPase.sonidos(recibe); s({ fase, p });  suena al empezar, al ir llegando (una nota
+//   cada 10 %, solo en el equipo que recibe) y al acabar. En el PC respeta «Sonidos de la interfaz».
 (function (root) {
   "use strict";
   const CSS = `
@@ -50,6 +52,35 @@
 @media (prefers-reduced-motion:reduce){.rxpase *{animation:none!important}}
 `;
   const COSAS = [["🎮", "-10deg"], ["🖼️", "8deg"], ["💾", "-6deg"], ["🎵", "10deg"]];
+  /* ---------- sonidos (hechos con código, sin archivos) ---------- */
+  let ac = null;
+  function sonar(notas) {
+    const S = root.RexSonidos, vol = S ? (S.activo ? Math.min(1, S.volumen) : 0) : .9;
+    if (!vol || document.hidden) return;
+    const C = root.AudioContext || root.webkitAudioContext; if (!C) return;
+    try {
+      ac = ac || new C();
+      const pedido = Date.now();
+      const ya = () => {
+        if (Date.now() - pedido > 400) return; // el equipo tardó en dar el sonido: ya no viene a cuento
+        for (const [f, f2, cuando, dur, fuerza, tipo] of notas) {
+          const t = ac.currentTime + cuando + .01, o = ac.createOscillator(), g = ac.createGain();
+          o.type = tipo || "sine"; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+          g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(fuerza * vol, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+          o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + .02);
+        }
+      };
+      ac.state === "suspended" ? ac.resume().then(ya, () => {}) : ya();
+    } catch {}
+  }
+  // Escala que siempre suena bien junta: do re mi sol la, subiendo.
+  const ESCALA = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98, 1760];
+  const SON = {
+    empezar: () => sonar([[300, 900, 0, .26, .16], [600, 1500, .08, .22, .07]]),
+    paso: n => { const f = ESCALA[Math.min(9, Math.max(0, n))]; sonar([[f * 1.4, f, 0, .13, .11]]); },
+    listo: () => sonar([523.25, 659.25, 783.99, 1046.5].map((f, i) => [f, f, i * .085, i === 3 ? .5 : .28, .15, "triangle"])),
+    error: () => sonar([[440, 392, 0, .2, .14, "triangle"], [330, 262, .16, .34, .14, "triangle"]]),
+  };
   function montar(caja, { mini = false } = {}) {
     if (!document.getElementById("rxpase-css")) {
       const s = document.createElement("style"); s.id = "rxpase-css"; s.textContent = CSS; document.head.append(s);
@@ -78,5 +109,18 @@
     poner({ fase: "espera" });
     return { poner, quitar: () => el.remove() };
   }
-  root.RexPase = { montar, version: "1.0.0" };
+  // Sigue un envío y toca lo que va: se le llama con lo mismo que a poner(). «recibe» = este equipo es el que recibe.
+  function sonidos(recibe) {
+    let fase = "", paso = 0, antes = 0;
+    return ({ fase: f, p = 0 }) => {
+      if (f === "pasando") {
+        const n = Math.floor(p * 10);
+        if (fase !== "pasando") { if (!fase || fase === "espera") SON.empezar(); paso = n; antes = Date.now(); }
+        // Un envío rápido no suelta diez notas de golpe.
+        else if (recibe && n > paso && Date.now() - antes > 350) { SON.paso(n - 1); paso = n; antes = Date.now(); }
+      } else if (f !== fase && SON[f]) SON[f]();
+      fase = f;
+    };
+  }
+  root.RexPase = { montar, sonidos, SON, version: "1.1.0" };
 })(window);

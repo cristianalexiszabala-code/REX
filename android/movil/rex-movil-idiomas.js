@@ -158,6 +158,7 @@ Tamaño de letra|Text size|Tamanho do texto|Taille du texte|Schriftgröße|Dimen
 Botones del juego|Game buttons|Botões do jogo|Boutons du jeu|Spieltasten|Pulsanti del gioco|ゲームのボタン|게임 버튼|游戏按键
 Tamaño de los botones al jugar|Button size while playing|Tamanho dos botões ao jogar|Taille des boutons en jeu|Größe der Tasten beim Spielen|Dimensione dei pulsanti in gioco|プレイ中のボタンの大きさ|플레이 중 버튼 크기|游玩时的按键大小
 Vibrar al tocar|Vibrate on touch|Vibrar ao tocar|Vibrer au toucher|Beim Tippen vibrieren|Vibra al tocco|タッチで振動|터치 시 진동|触摸时振动
+Sonido al pasar archivos|Sound when transferring files|Som ao transferir arquivos|Son lors du transfert de fichiers|Ton beim Übertragen von Dateien|Suono durante il trasferimento dei file|ファイル転送時の音|파일 전송 소리|传输文件时的声音
 Ahorro de batería|Battery saver|Economia de bateria|Économie de batterie|Energiesparen|Risparmio batteria|バッテリー節約|배터리 절약|省电
 Fondo quieto, sin efectos ni mascota, y los juegos empiezan en modo Ahorro.|Still background, no effects or pet, and games start in Saver mode.|Fundo parado, sem efeitos nem mascote, e os jogos começam no modo Economia.|Fond fixe, sans effets ni mascotte, et les jeux démarrent en mode Économie.|Ruhiger Hintergrund, keine Effekte oder Maskottchen, Spiele starten im Sparmodus.|Sfondo fermo, senza effetti né mascotte, e i giochi partono in modalità Risparmio.|背景は静止、効果とマスコットなし。ゲームは節約モードで始まります。|배경 고정, 효과와 마스코트 없음, 게임은 절약 모드로 시작합니다.|静态背景，无特效和宠物，游戏以省电模式启动。
 Decoración de Navidad|Christmas decoration|Decoração de Natal|Décoration de Noël|Weihnachtsdeko|Decorazioni di Natale|クリスマスの飾り|크리스마스 장식|圣诞装饰

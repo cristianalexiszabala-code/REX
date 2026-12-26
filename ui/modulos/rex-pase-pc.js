@@ -13,7 +13,7 @@
 #rxpc .x:hover{background:var(--line);color:var(--text)}
 body.con-pase-pc:not([data-avisos="arriba-der"]):not([data-avisos="abajo-izq"]) #avisos{bottom:calc(var(--rxpc-alto) + 36px)}`;
   const mb = b => b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : b > 1e6 ? Math.round(b / 1e6) + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB";
-  let caja = null, dibujo = null, id = null, oculto = null, ultimo = null;
+  let caja = null, dibujo = null, son = null, id = null, oculto = null, ultimo = null;
   const acabados = new Set(); // un «pasando» atrasado no revive lo que ya terminó
   let relojes = [];
   const limpiar = () => { relojes.forEach(clearTimeout); relojes = []; };
@@ -46,13 +46,15 @@ body.con-pase-pc:not([data-avisos="arriba-der"]):not([data-avisos="abajo-izq"]) 
 
   function llega(d) {
     if (acabados.has(d.id) && d.fase === "pasando") return;
-    limpiar(); id = d.id; ultimo = d;
+    limpiar();
+    if (id !== d.id) son = window.RexPase.sonidos(d.sentido === "al-pc");
+    id = d.id; ultimo = d;
     const fin = d.fase !== "pasando";
     if (fin) acabados.add(d.id);
     if (oculto === d.id) return;
     if (!caja) crear();
     const p = d.total ? d.hechos / d.total : 0, nombre = `«${d.nombre}»`;
-    dibujo.poner({ sentido: d.sentido, fase: d.fase, p });
+    dibujo.poner({ sentido: d.sentido, fase: d.fase, p }); son({ fase: d.fase, p });
     caja.querySelector("small").textContent = d.fase === "error" ? "" : d.fase === "listo" ? `✓ ${mb(d.total)}`
       : d.hechos >= d.total ? "Terminando de guardar…" : `${mb(d.hechos)} / ${mb(d.total)} · ${Math.floor(p * 100)}%`;
     if (d.fase === "error") frase("Se detuvo. Pídelo otra vez en el celular: sigue donde quedó.", "");

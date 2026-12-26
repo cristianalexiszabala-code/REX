@@ -38,7 +38,9 @@
   document.body.appendChild(caja);
   const anim = caja.querySelector(".anim"), seguir = caja.querySelector(".seguir"), texto = caja.querySelector("small");
   let dibujo = null, va = { sentido: "al-pc", fase: "espera", p: 0 }, muestra = null;
-  const poner = c => { Object.assign(va, c); dibujo?.poner(va); };
+  let son = null;
+  const conSonido = () => { try { return JSON.parse(localStorage.getItem("rex.movil.ajustes") || "{}").sonido !== false; } catch { return true; } };
+  const poner = c => { Object.assign(va, c); dibujo?.poner(va); son?.(va); };
   // Grande en el centro, o encogida a la barra de abajo.
   function ver(grande) {
     caja.classList.toggle("grande", grande); document.body.classList.toggle("pase-grande", grande);
@@ -80,6 +82,7 @@
     document.addEventListener("visibilitychange", encender); encender();
     caja.querySelector("b").textContent = titulo; texto.textContent = "Preparando…";
     caja.style.setProperty("--p", 0); muestra = null; va = { sentido, fase: "espera", p: 0 };
+    son = conSonido() ? window.RexPase?.sonidos(sentido === "al-celular") : null;
     caja.hidden = false; document.body.classList.add("con-pase"); ver(true);
     try {
       const r = await fn();
@@ -98,11 +101,13 @@
     document.querySelector("#paseVuelo")?.remove();
     const d = document.createElement("div"); d.id = "paseVuelo"; document.body.appendChild(d);
     const x = window.RexPase.montar(d, { mini: true });
+    const suena = conSonido() ? window.RexPase.SON : null;
+    suena?.empezar();
     for (const sentido of sentidos) {
       x.poner({ sentido, fase: "pasando", p: 0 }); await new Promise(r => setTimeout(r, 60));
       x.poner({ sentido, fase: "pasando", p: 1 }); await new Promise(r => setTimeout(r, 1500));
     }
-    d.remove();
+    suena?.listo(); d.remove();
   }
 
   /* ---------------- juegos ---------------- */
