@@ -10,7 +10,7 @@ adb shell mkdir -p $D/juego; adb push $N $D/rexpsp_libretro_android.so; adb push
 adb shell "chown -R $U:$U $D; restorecon -R $D"
 abrir() { # abrir <foto> <ajustes>
   adb shell am force-stop $P; adb logcat -c
-  adb shell "rm -rf $D/rapidas*/vk*" # sin partida de antes no pregunta «¿Seguir?»
+  adb shell "rm -f $D/rapidas*/vk*/0.*" # sin partida de antes no pregunta «¿Seguir?»
   local E="{\"consola\":\"psp\"$MOTOR,\"nucleo\":\"$D/rexpsp_libretro_android.so\",\"datos\":\"$D\",\"id\":\"vk\",\"titulo\":\"Banco\",\"serie\":\"\",\"principal\":\"banco.pbp\",\"calidad\":\"ahorro\",\"ajustes\":$2,\"archivos\":[{\"nombre\":\"banco.pbp\",\"uri\":\"file://$D/juego/banco.pbp\"}]}"
   adb shell "am start -W -n $P/$P.RexPs1 --es pedido '$E'"; sleep 25; adb exec-out screencap -p > /tmp/c/vk_$1.png
 }
