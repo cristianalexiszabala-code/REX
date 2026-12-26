@@ -59,6 +59,19 @@ $t.Start()
     if (!reposo) process.exitCode = 1;
     if (fs.existsSync(log)) console.log(fs.readFileSync(log, 'utf8').split('\n').filter(l => l.includes('reposo')).join('\n'));
     console.log(`procesos: ${antes.procesos} → ${despues.procesos}`);
+    // Al cerrar el juego REX tiene que volver: se ve, contesta y no se queda en negro.
+    juego.kill();
+    await S(8000);
+    const vuelta = medir(rex.pid);
+    const foto = path.resolve('rex-vuelve.png');
+    const claros = +ps(`Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type -Namespace W -Name R -MemberDefinition '[DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, int[] r);'
+$r = New-Object 'int[]' 4; [W.R]::GetWindowRect((Get-Process -Id ${rex.pid}).MainWindowHandle, $r) | Out-Null
+$b = New-Object Drawing.Bitmap ([Math]::Max(1, $r[2]-$r[0])), ([Math]::Max(1, $r[3]-$r[1]))
+[Drawing.Graphics]::FromImage($b).CopyFromScreen($r[0], $r[1], 0, 0, $b.Size); $b.Save('${foto}')
+$c = @{}; for ($x = 5; $x -lt $b.Width; $x += 9) { for ($y = 45; $y -lt $b.Height; $y += 9) { $c[$b.GetPixel($x, $y).ToArgb()] = 1 } }; $c.Count`);
+    console.log(`al volver: ${vuelta.privada} MB, ${claros} colores en pantalla ${claros > 30 ? '(se ve)' : '(EN BLANCO O NEGRO)'}`);
+    if (claros <= 30) process.exitCode = 1;
   } finally {
     juego?.kill();
     rex.kill();
