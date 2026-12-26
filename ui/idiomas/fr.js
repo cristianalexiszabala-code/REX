@@ -46,6 +46,7 @@ A.fr = {
   "av.inicioOculto": ["Démarrer caché près de l'horloge", "À l'allumage du PC, REX n'ouvre pas sa fenêtre : clique sur son icône quand tu le veux."],
   "anim.arranque": ["À l'ouverture de REX", "Direct passe l'écran de chargement, l'accueil et le son.", ["Normal", "Direct"]],
   "av.arranque": ["Temps d'ouverture", "Les dernières ouvertures de REX sur ce PC."],
+  "jg.ventana": ["Fenêtre des jeux", "Leur aspect à l'ouverture. Chaque jeu peut avoir la sienne dans Performances. En jeu, Ctrl+Alt+Entrée active ou retire le plein écran.", ["Telle quelle", "Centrée", "Plein écran", "Étirée"]],
   "jg.acelerador": ["Accélérateur au maximum pour les nouveaux jeux", "Les jeux ajoutés démarrent avec le profil Maximum."],
   "dt.estadisticas": ["Compter les succès et les totaux", "Seulement sur ce PC. Rien n'en sort."],
   "fondo.horario": ["Changer le fond selon l'heure", "Océan le jour et Galaxie la nuit."],

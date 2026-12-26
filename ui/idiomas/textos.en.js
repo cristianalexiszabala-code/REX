@@ -2,6 +2,16 @@
  *  Se añade al diccionario de rex-idioma.js. Clave = texto exacto en español, sin el emoji del principio. */
 (function (root) {
 root.RexIdioma?.sumar("en", {
+  // Ventana del juego
+  "Ventana del juego": "Game window", "cambia al momento, también con el juego abierto": "changes right away, even with the game open",
+  "Igual que en Ajustes": "Same as in Settings", "Como la abre el juego": "As the game opens it", "Centrada": "Centered", "Pantalla completa": "Full screen", "Estirada": "Stretched",
+  "Usa lo que elegiste para todos los juegos en Ajustes > Juegos.": "Uses what you chose for all games in Settings > Games.", "REX no toca su ventana.": "REX leaves its window alone.",
+  "Pone la ventana en el centro de la pantalla, con su tamaño.": "Puts the window in the middle of the screen at its own size.",
+  "Sin bordes y sin deformar la imagen: si no tiene la forma de tu pantalla, van franjas negras a los lados.": "No borders and no distortion: if the picture doesn't match your screen's shape, the sides stay black.",
+  "Llena toda la pantalla aunque la imagen se ensanche.": "Fills the whole screen even if the picture gets wider.",
+  "Este juego usa Magpie o Lossless Scaling: ellos ponen la pantalla completa y necesitan el juego en ventana.": "This game uses Magpie or Lossless Scaling: they handle full screen and need the game in a window.",
+  "Mientras juegas, Ctrl+Alt+Enter quita y pone la pantalla completa.": "While you play, Ctrl+Alt+Enter turns full screen on and off.",
+  "Pantalla completa o centrar el juego": "Full screen or center the game",
   // Unity a menor resolución
   "Unity a 1600×900": "Unity at 1600×900", "Unity a 1280×720": "Unity at 1280×720",
   "Más FPS si te frena la gráfica, sin perder mucha nitidez. Algunos juegos ponen su propia resolución y no hacen caso.": "More FPS if the graphics card is what's holding you back, without losing much sharpness. Some games set their own resolution and ignore this.",
