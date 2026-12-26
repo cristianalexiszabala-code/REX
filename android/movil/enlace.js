@@ -86,7 +86,7 @@
       texto.textContent = "✓ Listo"; caja.style.setProperty("--p", 1); await verFinal("listo");
       return r;
     }
-    catch (e) { await verFinal("error"); aviso(String(e), true); }
+    catch (e) { texto.textContent = "Se detuvo"; await verFinal("error"); aviso(String(e), true); }
     finally {
       cerrar();
       document.removeEventListener("visibilitychange", encender); luz?.release?.().catch(() => {});
@@ -176,8 +176,7 @@
         return r;
       }
       const t = [r.traidas && `${r.traidas} del PC`, r.llevadas && `${r.llevadas} al PC`].filter(Boolean).join(" y ");
-      if (t) aviso("🔄 Partidas al día: " + t);
-      if (t && !callado) volar([r.traidas && "al-celular", r.llevadas && "al-pc"].filter(Boolean));
+      if (t) { aviso("🔄 Partidas al día: " + t); if (!callado) volar([r.traidas && "al-celular", r.llevadas && "al-pc"].filter(Boolean)); }
       else if (r.abierto) aviso("El juego está abierto en el PC: ciérralo para enviarle tus partidas.", true);
       else if (!callado && !r.choques.length) aviso("✓ Las partidas ya están iguales");
       R.recargar();

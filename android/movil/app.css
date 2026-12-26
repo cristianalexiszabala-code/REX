@@ -314,6 +314,7 @@ body.pase-grande #aviso { z-index: 13; }
   border-radius: 14px; background: var(--bg, #120a1c); border: 1px solid var(--line); pointer-events: none; }
 body.con-pase #aviso { bottom: calc(var(--pest) + 104px + var(--abajo)); }
 body.con-pase .vista { padding-bottom: 96px; }
+body.con-pase .rexm-capa { z-index: 7 !important; } /* la mascota pasa por detrás: tapaba el texto */
 .filas { max-height: 46dvh; overflow-y: auto; }
 .fila-p { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 10px 12px; border-radius: 12px; background: var(--panel2); }
 .fila-p b, .archivo b { overflow-wrap: anywhere; font-size: 14px; }

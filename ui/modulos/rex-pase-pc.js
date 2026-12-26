@@ -54,7 +54,7 @@ body.con-pase-pc:not([data-avisos="arriba-der"]):not([data-avisos="abajo-izq"]) 
     const p = d.total ? d.hechos / d.total : 0, nombre = `«${d.nombre}»`;
     dibujo.poner({ sentido: d.sentido, fase: d.fase, p });
     caja.querySelector("small").textContent = d.fase === "error" ? "" : d.fase === "listo" ? `✓ ${mb(d.total)}`
-      : d.hechos >= d.total ? "Terminando de guardar…" : `${mb(d.hechos)} de ${mb(d.total)} · ${Math.floor(p * 100)}%`;
+      : d.hechos >= d.total ? "Terminando de guardar…" : `${mb(d.hechos)} / ${mb(d.total)} · ${Math.floor(p * 100)}%`;
     if (d.fase === "error") frase("Se detuvo. Pídelo otra vez en el celular: sigue donde quedó.", "");
     else if (d.fase === "listo") frase(d.sentido === "al-pc" ? "✓ Ya está en el PC:" : "✓ Ya está en tu celular:", nombre);
     else frase(d.sentido === "al-pc" ? "📱 Tu celular te está enviando" : "📲 Enviando a tu celular", nombre);
