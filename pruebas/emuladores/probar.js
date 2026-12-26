@@ -2,6 +2,7 @@
 const { chromium } = require('playwright');
 const path = require('path'), assert = require('assert');
 const URL_ = 'file://' + path.resolve(__dirname, '../../ui/index.html');
+const PANEL = 'file://' + path.resolve(__dirname, '../../ui/emu-panel.html');
 const capturas = process.argv[2];
 
 // Pasa el comienzo de 3 pasos (nombre, juegos, qué hacer).
@@ -15,9 +16,10 @@ async function entrar(p) {
   }
 }
 
-async function abrir(nav, errores, { vacia = false, tam = { width: 1280, height: 800 }, idioma = 'es' } = {}) {
+async function abrir(nav, errores, { vacia = false, tam = { width: 1280, height: 800 }, idioma = 'es', url = URL_, abierto } = {}) {
   const ctx = await nav.newContext({ viewport: tam });
-  await ctx.addInitScript(({ vacia, idioma }) => {
+  await ctx.addInitScript(({ vacia, idioma, abierto }) => {
+    if (abierto !== undefined) localStorage.setItem('prueba.emu', JSON.stringify({ abierto, faltaMotor: false, listo: true, seguir: false }));
     localStorage.setItem('rex-idioma-elegido', '1'); localStorage.setItem('rex-idioma', idioma); localStorage.setItem('rex.linux.avisoVisto', '1');
     localStorage.setItem('rex.tutorial', '{"pc":1,"cel":1,"que":1}'); sessionStorage.setItem('rex-saludo', '1');
     window.__llamadas = [];
@@ -49,13 +51,38 @@ async function abrir(nav, errores, { vacia = false, tam = { width: 1280, height:
       emu_detectar: () => [{ id: 'ppsspp', nombre: 'PPSSPP', carpeta: 'C:\\Emus\\PPSSPP', carpetas: [], juegos: ['D:\\psp\\uno.iso'] }],
       emulador_ubicar: () => null, emulador_jugar: () => null, consola_jugar: () => null, consola_bajar: () => null,
     };
-    window.__TAURI__ = { core: { invoke: async (c, a) => { window.__llamadas.push([c, a]); if (R[c]) return R[c](a || {}); throw 'sin simular'; } }, event: { listen: async () => () => {} }, dialog: { open: async o => (o.directory ? '/juegos/nueva' : '/juegos/suelto.iso') } };
-  }, { vacia, idioma });
+    // ---- juego abierto y panel (emu_juego.rs simulado) ----
+    const E = window.__emu = JSON.parse(localStorage.getItem('prueba.emu') || 'null') || { abierto: null, faltaMotor: true, listo: false, seguir: true };
+    const opciones = [['res', 'Resolución', [['1', 'Original'], ['2', 'Doble'], ['4', 'Cuádruple']], '1', '2', '4'], ['salto', 'Salto de cuadros', [['0', 'No'], ['1', 'Sí']], '1', '0', '0']]
+      .map(([id, nombre, v, ahorro, equilibrado, bonito]) => ({ id, nombre, explica: 'Cómo se ve en tu celular.', ayuda: '', valores: v.map(([v, t]) => ({ v, t })), ahorro, equilibrado, bonito }));
+    let trucos = [{ nombre: 'Mi truco <img src=x onerror=alert(2)>', codigo: '800A1234 03E7', activo: false }], rapidas = [false, true, false, false, false, false], buscado = null;
+    const listas = [{ nombre: 'Infinite Health', grupo: '', nota: '', codigo: '1 1', fps: false, pide: 0, tema: 1, opcion: '', juego: '', maestro: '' }, { nombre: '<img src=x onerror=alert(3)>', grupo: '', nota: '', codigo: '2 2', fps: false, pide: 0, tema: 2, opcion: '', juego: '', maestro: '' }];
+    const ORDENES = {
+      pausa: () => null, rapido: () => null, llena: () => null, salir: () => null, antes: () => null, ajustes: () => null, conectar: () => ({ titulo: E.abierto.titulo, id: 'x', aviso: '' }), fps: () => ({ fps: 30 }),
+      rapidas: () => rapidas, discos: () => ({ puesto: 0, cuantos: 2 }), guardar: v => { rapidas[v.n] = true; }, cargar: () => null, borrar_rapida: v => { rapidas[v.n] = false; }, disco: () => null, reiniciar: () => null,
+      opciones: () => opciones.map(o => ({ ...o, hoy: o.equilibrado })), opcion: () => ({ aviso: '' }),
+      trucos: () => trucos.map(t => ({ ...t })), trucos_poner: v => { trucos = v; }, hay_antes: () => ({ si: true }), volver_antes: () => null, listas: () => ({ lista: listas, de: 'DuckStation' }),
+      resultados: () => buscado || { empezada: false, cuantos: 0, lista: [] },
+      buscar: v => { buscado = !buscado ? { empezada: true, cuantos: 40, lista: [] } : { empezada: true, cuantos: 2, lista: [[100, 90, 2], [200, 90, 4]] }; return buscado; },
+      buscar_nuevo: () => { buscado = null; }, poner: () => null, codigo: v => ({ codigo: `30${v.d} ${v.valor}` }),
+    };
+    Object.assign(R, {
+      emu_abierto: () => E.abierto, emu_panel: () => null, emu_orden: a => { if (!E.abierto) throw 'SIN_JUEGO'; if (!ORDENES[a.que]) throw 'orden sin simular: ' + a.que; return ORDENES[a.que](a.v); },
+      emu_motor: a => ({ dentro: ['ps1', 'psp'].includes(a.consola), listo: E.listo, emulador: '', opciones }),
+      emu_motor_bajar: () => { E.listo = true; E.faltaMotor = false; },
+      emu_recuerdo: () => ({ calidad: null, ajustes: null, seguir: E.seguir }),
+      emu_jugar: () => { if (E.faltaMotor) throw 'FALTA_MOTOR'; E.abierto = { consola: 'ps1', id: 'ps1-20001', serie: '', titulo: 'Crash Bandicoot', dentro: true, segundos: 0 }; },
+    });
+    const oyentes = [];
+    window.__emitir = payload => oyentes.forEach(f => f({ payload }));
+    window.__TAURI__ = { core: { invoke: async (c, a) => { window.__llamadas.push([c, a]); if (R[c]) return R[c](a || {}); throw 'sin simular'; } }, event: { listen: async (n, f) => { if (n === 'emu') oyentes.push(f); return () => {}; } }, dialog: { open: async o => (o.directory ? '/juegos/nueva' : '/juegos/suelto.iso') } };
+  }, { vacia, idioma, abierto });
   const p = await ctx.newPage();
   p.on('pageerror', e => errores.push(String(e)));
   p.on('dialog', d => { errores.push('cuadro inesperado: ' + d.message()); d.dismiss(); });
   p.on('console', m => m.type() === 'error' && !/ERR_FILE_NOT_FOUND|Failed to load resource|sin simular/.test(m.text()) && errores.push(m.text()));
-  await p.goto(URL_); await p.waitForTimeout(900);
+  await p.goto(url); await p.waitForTimeout(900);
+  if (url !== URL_) return p;
   await entrar(p);
   await p.keyboard.press('Escape');
   await p.waitForTimeout(1500);
@@ -88,8 +115,11 @@ const tab = (p, t) => p.click(`.emuTabs [data-tab="${t}"]`);
   await foto(p, 'pc_ficha');
   assert(await p.evaluate(() => { const r = document.querySelector('.emuFicha').getBoundingClientRect(); return Math.abs(r.left - (innerWidth - r.right)) < 4; }), 'la ficha va centrada');
   await p.click('.emuFicha .emuJugar');
-  await p.waitForFunction(() => window.__llamadas.some(x => x[0] === 'emulador_jugar'));
-  assert.deepStrictEqual((await llamo(p, 'emulador_jugar'))[0], { id: 'pcsx2', juego: '/juegos/Dragon Ball Z Budokai Tenkaichi 3.iso' });
+  await p.waitForFunction(() => window.__llamadas.some(x => x[0] === 'emu_jugar'));
+  // La primera vez falta el motor: se simula que PS2 abre igual.
+  assert.strictEqual((await llamo(p, 'emu_jugar'))[0].juego.ruta, '/juegos/Dragon Ball Z Budokai Tenkaichi 3.iso');
+  await p.waitForFunction(() => window.__llamadas.some(x => x[0] === 'emu_editar' && x[1].jugado));
+  await p.evaluate(() => { window.__emu.abierto = null; });
   await p.click('.emuOpciones > summary');
   await p.fill('.emuNombre input', 'Tenkaichi 3');
   await p.click('.emuNombre button');
@@ -140,6 +170,122 @@ const tab = (p, t) => p.click(`.emuTabs [data-tab="${t}"]`);
   await tab(p, 'ps2');
   await p.click('.emuVacia [data-a="elegir-carpeta"]');
   await p.waitForFunction(() => [...document.querySelectorAll('.emuJuego b')].some(b => b.textContent === 'Juego de la carpeta nueva'));
+  await p.context().close();
+
+  // PS1 dentro de REX: baja lo que falta, abre con emu_jugar, ofrece el panel y cuenta el tiempo.
+  p = await abrir(nav, errores);
+  await tab(p, 'ps1');
+  await p.waitForSelector('.emuFranja [data-a="bajar-motor"]');
+  assert(/sin BIOS/.test(await p.textContent('.emuFranja')));
+  await p.click('.emuJuego[data-id="ps1-20001"]');
+  await p.waitForSelector('.emuCalidad');
+  await p.click('.emuCalidad [data-calidad="bonito"]');
+  await p.waitForSelector('.emuCalidad [data-calidad="bonito"].on');
+  await p.click('.emuUno > summary');
+  await p.selectOption('.emuUno [data-ajuste="salto"]', '1');
+  await p.click('.emuFicha [data-x="seguir"]');
+  await p.waitForFunction(() => window.__llamadas.filter(x => x[0] === 'emu_jugar').length === 2);
+  const [pedido] = (await llamo(p, 'emu_jugar')).slice(-1);
+  assert.deepStrictEqual(pedido.juego.ajustes, { res: '4', salto: '1' });
+  assert.strictEqual(pedido.juego.calidad, 'bonito'); assert.strictEqual(pedido.juego.seguir, true);
+  assert.strictEqual((await llamo(p, 'emu_motor_bajar')).length, 1, 'FALTA_MOTOR baja y reintenta');
+  await p.waitForSelector('.emuFicha [data-x="panel"]');
+  await p.click('.emuFicha [data-x="panel"]');
+  assert.deepStrictEqual((await llamo(p, 'emu_panel'))[0], { mostrar: true });
+  await p.click('.emuFicha .emuJugar');
+  await p.waitForSelector('text=Ya hay un juego abierto');
+  await foto(p, 'ya_abierto');
+  await p.click('button:has-text("Cancelar"):visible');
+  await p.waitForTimeout(400);
+  await p.evaluate(() => { window.__emu.abierto = null; window.__emitir({ evento: 'fin', consola: 'ps1', id: 'ps1-20001', segundos: 7800, error: 'El emulador se cerró solo', abrio: true }); });
+  await p.waitForSelector('.emuFallo');
+  assert(/2 h 10 min/.test(await p.textContent('.emuJugado')));
+  await foto(p, 'ficha_extra');
+  await p.context().close();
+
+  // El panel: dentro de REX (PS1), con sus cuatro pestañas.
+  const panel = async (abierto, idioma = 'es') => {
+    const q = await abrir(nav, errores, { idioma, tam: { width: 470, height: 760 }, url: PANEL, abierto });
+    return q;
+  };
+  const DENTRO = { consola: 'ps1', id: 'ps1-20001', serie: 'SLUS-20001', titulo: 'Crash <img src=x onerror=alert(4)>', dentro: true, segundos: 0 };
+  p = await panel(DENTRO);
+  await p.waitForSelector('.lugar');
+  assert.strictEqual(await p.locator('#pestanas [role=tab]').count(), 4);
+  assert.strictEqual(await p.locator('img').count(), 0, 'los nombres no se ejecutan');
+  assert((await llamo(p, 'emu_orden')).some(a => a.que === 'pausa' && a.v.si), 'pausa al abrir');
+  await p.click('[data-lugar="1"] >> text=Guardar');
+  assert.strictEqual((await llamo(p, 'emu_orden')).filter(a => a.que === 'guardar').length, 0, 'pisar pide confirmar');
+  await p.click('[data-lugar="1"] >> text=¿Pisarlo?');
+  await p.click('[data-lugar="2"] >> text=Guardar');
+  await p.waitForFunction(() => window.__llamadas.filter(x => x[0] === 'emu_orden' && x[1].que === 'guardar').length === 2);
+  await p.evaluate(() => window.__emitir({ evento: 'marcha', fps: 60, velocidad: 100 }));
+  assert(/60 FPS/.test(await p.textContent('#marcha')));
+  await p.keyboard.press('ArrowDown');
+  assert.notStrictEqual(await p.evaluate(() => document.activeElement.tagName), 'BODY', 'foco con flechas');
+  await foto(p, 'panel_partida');
+
+  await p.click('[data-tab="trucos"]');
+  await p.waitForSelector('text=Mis trucos de este juego');
+  await p.waitForSelector('text=Vida infinita (Infinite Health)');
+  await foto(p, 'panel_trucos');
+  await p.click('label.interruptor >> text=Mi truco');
+  await p.waitForFunction(() => window.__llamadas.some(x => x[0] === 'emu_orden' && x[1].que === 'trucos_poner' && x[1].v[0].activo));
+  await p.click('[data-receta="Vida infinita"]');
+  await p.fill('input[placeholder="Número que ves ahora"]', '100');
+  await p.click('text=🔍 Buscar');
+  await p.fill('input[placeholder="Número nuevo"]', '90');
+  await p.click('text=🔍 Buscar el nuevo');
+  await p.click('text=Dejar fijos todos');
+  await p.waitForSelector('text=Mis trucos de este juego');
+  const fijo = (await llamo(p, 'emu_orden')).filter(a => a.que === 'trucos_poner').pop().v.pop();
+  assert.deepStrictEqual([fijo.nombre, fijo.activo, fijo.codigo.split('\n').length], ['Vida infinita', true, 2]);
+  assert((await llamo(p, 'emu_orden')).some(a => a.que === 'antes'), 'antes de tocar nada');
+
+  await p.click('[data-tab="ajustes"]');
+  await p.click('[data-calidad="ahorro"]');
+  await p.waitForSelector('[data-calidad="ahorro"][aria-pressed="true"]');
+  assert.deepStrictEqual((await llamo(p, 'emu_orden')).filter(a => a.que === 'ajustes').pop().v, { calidad: 'ahorro', ajustes: { res: '1', salto: '1' } });
+  await p.click('summary');
+  await foto(p, 'panel_ajustes');
+  assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'sin barra de lado');
+  const chicas = await p.evaluate(() => [...document.querySelectorAll('body *')].filter(e => e.offsetParent && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14).map(e => e.tagName + ' ' + e.className + ' ' + getComputedStyle(e).fontSize + ' ' + e.textContent.slice(0, 30)));
+  assert.deepStrictEqual(chicas, [], 'letra de 14 como mínimo');
+  await p.click('[data-tab="ayuda"]');
+  await p.waitForSelector('kbd');
+  await p.keyboard.press('Escape');
+  assert.deepStrictEqual((await llamo(p, 'emu_panel')).pop(), { mostrar: false });
+  await p.context().close();
+
+  // Fuera de REX (PS2): tres pestañas, sin pausa; PS4 solo avisa; sin juego lo dice.
+  p = await panel({ consola: 'ps2', id: 'ps2-10001', serie: 'SLUS-10001', titulo: 'FIFA 14', dentro: false, segundos: 0 });
+  await p.waitForSelector('text=Mis trucos de este juego');
+  assert.strictEqual(await p.locator('#pestanas [role=tab]').count(), 3);
+  assert((await llamo(p, 'emu_orden')).some(a => a.que === 'conectar'));
+  await p.click('[data-tab="ajustes"]');
+  await p.click('[data-calidad="bonito"]');
+  await p.waitForFunction(() => window.__llamadas.filter(x => x[0] === 'emu_orden' && x[1].que === 'opcion').length === 2);
+  await p.context().close();
+  p = await panel({ consola: 'ps4', id: 'x', serie: '', titulo: 'Bloodborne', dentro: false, segundos: 0 });
+  await p.waitForSelector('text=shadPS4');
+  assert.strictEqual(await p.locator('#pestanas [role=tab]').count(), 0);
+  await p.context().close();
+  p = await panel(null);
+  await p.waitForSelector('text=No hay ningún juego de consola abierto.');
+  await p.context().close();
+
+  // El panel en inglés: no queda español a la vista.
+  p = await panel(DENTRO, 'en');
+  const sueltos = new Set();
+  for (const t of ['partida', 'trucos', 'ajustes', 'ayuda']) {
+    await p.click(`[data-tab="${t}"]`);
+    await p.waitForTimeout(500);
+    if (t === 'ajustes') await p.click('summary');
+    for (const x of await p.evaluate(() => [...document.querySelectorAll('body *')].filter(e => e.offsetParent && !e.closest('[data-no-traducir], option, #titulo')).flatMap(e => [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()))
+      .filter(x => /[áéíóúñ¿¡]|\b(el|los|las|del|que|juego|para|una?|con)\b/i.test(x)))) sueltos.add(x);
+  }
+  // Los nombres de los ajustes vienen del motor (aquí, inventados).
+  assert.deepStrictEqual([...sueltos].filter(x => !/Resolución|Salto de cuadros|Cómo se ve|Crash/.test(x)), [], 'sin traducir');
   await p.context().close();
 
   // En inglés.
