@@ -72,7 +72,9 @@ class Juego:
         (s.d / 'bios').mkdir(parents=True, exist_ok=True)
         nombre = LISTA[consola]
         ext, sis = ('dll', 'windows') if WIN else ('so', 'linux')
-        nucleo = BASE / f'{nombre}_libretro.{ext}'
+        # NUCLEO_PSP: probar el motor propio (PSREX) y no el que se baja.
+        propio = os.environ.get('NUCLEO_' + consola.upper())
+        nucleo = Path(propio) if propio else BASE / f'{nombre}_libretro.{ext}'
         if not nucleo.exists():
             bajar(f'https://buildbot.libretro.com/nightly/{sis}/x86_64/latest/{nombre}_libretro.{ext}.zip').extract(nucleo.name, BASE)
         if consola == 'psp' and not (s.d / 'bios/PPSSPP').exists():
