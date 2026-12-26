@@ -1,0 +1,13 @@
+{
+  "name": "rex-opiniones",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "d1_databases": [{ "binding": "DB", "database_name": "rex-opiniones" }],
+  "vars": {
+    "REPO": "cristianalexiszabala-code/REX",
+    "ORIGEN": "https://cristianalexiszabala-code.github.io",
+    "PAUSADO": "0"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "rex-opiniones",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "scripts": { "deploy": "wrangler deploy", "test": "node --test prueba/servidor.test.mjs" },
+  "devDependencies": { "miniflare": "^4.0.0", "wrangler": "^4.0.0" },
+  "cloudflare": {
+    "bindings": {
+      "BOT_APP_ID": { "description": "El «App ID» de tu GitHub App (un número)." },
+      "BOT_LLAVE": { "description": "Todo el contenido del archivo .pem de tu GitHub App. Es secreto: solo va aquí." },
+      "TURNSTILE_SECRETO": { "description": "La «Secret Key» de tu widget de Turnstile." }
+    }
+  }
+}
