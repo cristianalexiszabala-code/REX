@@ -136,8 +136,11 @@ Copy-Item (Join-Path $PSScriptRoot "kotlin/RexCapa.kt") (Join-Path $act.Director
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexApps.kt") (Join-Path $act.DirectoryName "RexApps.kt") -Force
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexPlay.kt") (Join-Path $act.DirectoryName "RexPlay.kt") -Force
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexPs1.kt") (Join-Path $act.DirectoryName "RexPs1.kt") -Force
+Copy-Item (Join-Path $PSScriptRoot "kotlin/RexMandos.kt") (Join-Path $act.DirectoryName "RexMandos.kt") -Force
+Copy-Item (Join-Path $PSScriptRoot "kotlin/RexMandosPantalla.kt") (Join-Path $act.DirectoryName "RexMandosPantalla.kt") -Force
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexTrucos.kt") (Join-Path $act.DirectoryName "RexTrucos.kt") -Force
 Copy-Item (Join-Path $PSScriptRoot "kotlin/RexAlDia.kt") (Join-Path $act.DirectoryName "RexAlDia.kt") -Force
+Copy-Item (Join-Path $PSScriptRoot "kotlin/RexLento.kt") (Join-Path $act.DirectoryName "RexLento.kt") -Force
 
 $draw = Join-Path $gen "app/src/main/res/drawable"
 New-Item -ItemType Directory -Force $draw | Out-Null

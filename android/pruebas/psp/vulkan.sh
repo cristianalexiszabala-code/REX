@@ -15,7 +15,7 @@ abrir() { # abrir <foto> <ajustes>
   adb shell "am start -W -n $P/$P.RexPs1 --es pedido '$E'"; sleep 25; adb exec-out screencap -p > /tmp/c/vk_$1.png
 }
 revisar() { # revisar <qué> <texto que tiene que salir>
-  adb logcat -d -s rex | grep -E "gráfica|ventana|Vulkan|no pude|intermedias" | head -12
+  adb logcat -d -s rex | grep -E "gráfica|ventana|Vulkan|no pude|intermedias|va lento" | head -12
   adb logcat -d -s rex | grep -q "$2" || { echo "::error::$1: no salió «$2»"; M=1; }
   adb logcat -d -s rex | grep "no pude mostrar" && { echo "::error::$1: no pudo mostrar"; M=1; }
   adb logcat -d | grep -E "FATAL EXCEPTION|Fatal signal" && { echo "::error::$1: se cerró"; adb logcat -d -b crash | tail -40; M=1; }
