@@ -372,7 +372,7 @@ index 42067f7..c9da8cd 100644
  	}
  }
 diff --git a/Source/ui_libretro/main_libretro.cpp b/Source/ui_libretro/main_libretro.cpp
-index 8a07c26..a8a15dd 100644
+index 8a07c26..a8bd596 100644
 --- a/Source/ui_libretro/main_libretro.cpp
 +++ b/Source/ui_libretro/main_libretro.cpp
 @@ -16,6 +16,14 @@
@@ -390,7 +390,7 @@ index 8a07c26..a8a15dd 100644
  
  #include <vector>
  #include <cstdlib>
-@@ -74,6 +82,134 @@ unsigned retro_api_version()
+@@ -74,6 +82,138 @@ unsigned retro_api_version()
  	return RETRO_API_VERSION;
  }
  
@@ -480,7 +480,11 @@ index 8a07c26..a8a15dd 100644
 +	}
 +	if(!g_lastWordsPath.empty())
 +	{
++#ifdef _WIN32
++		if(auto file = _wfopen(fs::u8path(g_lastWordsPath).c_str(), L"wb"))
++#else
 +		if(auto file = fopen(g_lastWordsPath.c_str(), "wb"))
++#endif
 +		{
 +			fwrite(message.data(), 1, message.size(), file);
 +			fclose(file);
@@ -525,7 +529,7 @@ index 8a07c26..a8a15dd 100644
  void SetupVideoHandler()
  {
  	CLog::GetInstance().Print(LOG_NAME, "%s\n", __FUNCTION__);
-@@ -252,14 +388,17 @@ bool retro_serialize(void* data, size_t size)
+@@ -252,14 +392,17 @@ bool retro_serialize(void* data, size_t size)
  
  	try
  	{
@@ -543,7 +547,7 @@ index 8a07c26..a8a15dd 100644
  		stateStream.Seek(0, Framework::STREAM_SEEK_DIRECTION::STREAM_SEEK_SET);
  		stateStream.Read(data, size);
  	}
-@@ -277,6 +416,7 @@ bool retro_unserialize(const void* data, size_t size)
+@@ -277,6 +420,7 @@ bool retro_unserialize(const void* data, size_t size)
  
  	try
  	{
@@ -551,7 +555,7 @@ index 8a07c26..a8a15dd 100644
  		Framework::CPtrStream stateStream(data, size);
  		Framework::CZipArchiveReader archive(stateStream);
  
-@@ -285,6 +425,9 @@ bool retro_unserialize(const void* data, size_t size)
+@@ -285,6 +429,9 @@ bool retro_unserialize(const void* data, size_t size)
  			m_virtualMachine->m_ee->LoadState(archive);
  			m_virtualMachine->m_iop->LoadState(archive);
  			m_virtualMachine->m_ee->m_gs->LoadState(archive);
@@ -561,7 +565,7 @@ index 8a07c26..a8a15dd 100644
  		}
  		catch(...)
  		{
-@@ -429,6 +572,9 @@ void retro_run()
+@@ -429,6 +576,9 @@ void retro_run()
  		if(m_virtualMachine)
  		{
  			// m_virtualMachine->Pause();
@@ -571,7 +575,7 @@ index 8a07c26..a8a15dd 100644
  			m_virtualMachine->Reset();
  			if(m_bootCommand.type == BootType::CD)
  			{
-@@ -438,6 +584,13 @@ void retro_run()
+@@ -438,6 +588,13 @@ void retro_run()
  			{
  				m_virtualMachine->m_ee->m_os->BootFromFile(m_bootCommand.path);
  			}
@@ -585,7 +589,7 @@ index 8a07c26..a8a15dd 100644
  			m_virtualMachine->Resume();
  			first_run = true;
  			CLog::GetInstance().Print(LOG_NAME, "%s\n", "Start Game");
-@@ -446,6 +599,12 @@ void retro_run()
+@@ -446,6 +603,12 @@ void retro_run()
  
  	if(m_virtualMachine)
  	{
@@ -598,7 +602,7 @@ index 8a07c26..a8a15dd 100644
  		auto pad = m_virtualMachine->GetPadHandler();
  		if(pad)
  			static_cast<CPH_Libretro_Input*>(pad)->UpdateInputState();
-@@ -454,7 +613,9 @@ void retro_run()
+@@ -454,7 +617,9 @@ void retro_run()
  			static_cast<CSH_LibreAudio*>(m_virtualMachine->GetSoundHandler())->ProcessBuffer();
  
  		if(m_virtualMachine->GetGSHandler())
@@ -609,7 +613,7 @@ index 8a07c26..a8a15dd 100644
  	}
  }
  
-@@ -554,11 +715,25 @@ void retro_init()
+@@ -554,11 +719,25 @@ void retro_init()
  	if(g_environ_cb(RETRO_ENVIRONMENT_GET_INPUT_BITMASKS, NULL))
  		libretro_supports_bitmasks = true;
  
