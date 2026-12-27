@@ -35,8 +35,10 @@ fn abi() -> Option<&'static str> {
 /// PS2 y el PSP nuestro necesitan un celular de 64 bits.
 fn puede_en(m: &Motor, abi: &str) -> bool { abi != "armeabi-v7a" || (m.consola != "ps2" && !es_rex(m)) }
 fn puede(m: &Motor) -> bool { abi().is_some_and(|a| puede_en(m, a)) }
+/// Donde quedan los motores que compila REX.
+fn de_rex(m: &Motor, abi: &str) -> String { format!("https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rex{}-{abi}.zip", m.consola) }
 fn direccion(m: &Motor, abi: &str) -> String {
-    if es_rex(m) { return format!("https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rex{}-{abi}.zip", m.consola) }
+    if es_rex(m) { return de_rex(m, abi) }
     format!("https://buildbot.libretro.com/nightly/android/latest/{abi}/{}.zip", m.archivo)
 }
 fn listo(dir: &Path, m: &Motor) -> bool { dir.join(m.archivo).is_file() && (m.seña.is_empty() || dir.join(m.seña).is_file()) }
@@ -114,7 +116,9 @@ pub async fn ps1_bajar(app: AppHandle, consola: Option<String>, motor: Option<St
     let dir = carpeta(&app, m)?;
     let partes = if m.sistema.is_empty() { 1 } else { 2 };
     if !dir.join(m.archivo).is_file() {
-        let zip = traer(&app, m, &direccion(m, abi), 0, partes).await?;
+        // PS1: el mismo motor en la versión que REX compila y prueba (android/ps1); si no está, el de libretro.
+        let nuestro = if m.consola == "ps1" { traer(&app, m, &de_rex(m, abi), 0, partes).await.ok() } else { None };
+        let zip = match nuestro { Some(z) => z, None => traer(&app, m, &direccion(m, abi), 0, partes).await? };
         let a = dir.join(m.archivo);
         en_hilo(move || {
             let mut so = nucleo_del_zip(&zip, m)?;

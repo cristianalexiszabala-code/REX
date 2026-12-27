@@ -26,9 +26,10 @@ const MOTORES: &[Motor] = &[
     // PS2REX: Play! con los cambios de REX (android/ps2). No pide BIOS; abre menos juegos que PCSX2.
     Motor { consola: "ps2", nucleo: "rexps2", sistema: "", seña: "", zip: "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rexps2-windows-x86_64.zip" },
 ];
+const PS1_ZIP: &str = "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rexps1-windows-x86_64.zip";
 const PS2REX: &str = "PS2REX";
-/// PS2REX solo está compilado para Windows de 64 bits; en lo demás, PS2 se juega con PCSX2.
-const HAY_PS2REX: bool = cfg!(all(windows, target_arch = "x86_64"));
+/// Los motores que compila REX son para Windows de 64 bits; en lo demás, PS2 se juega con PCSX2.
+const WINDOWS_64: bool = cfg!(all(windows, target_arch = "x86_64"));
 /// PSREX, el PSP de REX (PPSSPP con nuestros cambios, android/psp). Si está bajado, se usa en vez del de libretro.
 const PSREX: &str = "rexpsp";
 const PSREX_ZIP: &str = "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rexpsp-windows-x86_64.zip";
@@ -38,7 +39,7 @@ fn con_psrex(app: &AppHandle, c: &str) -> bool { hay_psrex(c) && esta(app, PSREX
 fn nucleo(app: &AppHandle, m: &Motor) -> &'static str { if con_psrex(app, m.consola) { PSREX } else { m.nucleo } }
 /// Las partidas rápidas de un motor de PSP no abren en el otro: cada uno guarda las suyas.
 fn rapidas(app: &AppHandle, c: &str) -> &'static str { if con_psrex(app, c) { "rapidas_rex" } else { "rapidas" } }
-fn motor(c: &str) -> Option<&'static Motor> { MOTORES.iter().find(|m| m.consola == c && (c != "ps2" || HAY_PS2REX)) }
+fn motor(c: &str) -> Option<&'static Motor> { MOTORES.iter().find(|m| m.consola == c && (c != "ps2" || WINDOWS_64)) }
 /// El emulador de emuladores.rs que juega esa consola.
 fn externo(c: &str) -> Option<&'static str> { Some(match c { "ps2" => "pcsx2", "ps3" => "rpcs3", "ps4" => "shadps4", "ps5" => "kyty", "psp" => "ppsspp", _ => return None }) }
 
@@ -84,6 +85,8 @@ pub async fn emu_motor_bajar(app: AppHandle, consola: String, propio: Option<boo
         match crate::consola::bajar_nucleo_de(&app, PSREX, PSREX_ZIP).await { Ok(()) => falta = false, Err(e) if propio.is_some() => return Err(e), Err(_) => {} }
     }
     if propio == Some(false) { falta = !esta(&app, m.nucleo) }
+    // PS1: el mismo motor en la versión que REX compila y prueba (android/ps1); si no está, el de libretro.
+    if falta && consola == "ps1" && WINDOWS_64 { falta = crate::consola::bajar_nucleo_de(&app, m.nucleo, PS1_ZIP).await.is_err() }
     if falta && m.zip.is_empty() { crate::consola::bajar_nucleo(&app, m.nucleo).await?; }
     if falta && !m.zip.is_empty() {
         crate::consola::bajar_nucleo_de(&app, m.nucleo, m.zip).await.map_err(|e| format!("No pude bajar {PS2REX}. Mientras tanto puedes usar PCSX2. ({e})"))?;
