@@ -80,14 +80,14 @@
   }
 
   function pestanas() {
-    const l = J.consola === "ps4" ? [] : [...(J.dentro ? [["partida", "Partida"]] : []), ["trucos", "Trucos"], ["ajustes", "Ajustes"], ["ayuda", "Ayuda"]];
+    const l = J.consola === "ps4" ? [] : [...(J.dentro ? [["partida", "Partida"]] : []), ["trucos", "Trucos"], ["ajustes", "Ajustes"], ...(J.dentro ? [["controles", "Controles"]] : []), ["ayuda", "Ayuda"]];
     if (!l.some(x => x[0] === tab)) tab = l[0]?.[0] || "";
     $("#pestanas").replaceChildren(...l.map(([id, n]) => boton(n, () => irA(id), "", { role: "tab", "data-tab": id, "aria-selected": String(id === tab) })));
   }
   function irA(id) {
     tab = id; avisar("");
     for (const b of $("#pestanas").children) b.setAttribute("aria-selected", String(b.dataset.tab === id));
-    ver({ partida, trucos, ajustes, ayuda }[id]);
+    ver({ partida, trucos, ajustes, controles, ayuda }[id]);
   }
 
   /** Al abrir el panel (la primera vez y cada vez que se vuelve a mostrar). */
@@ -659,12 +659,17 @@
   let abiertoUno = false;
 
   /* ---------------- ayuda ---------------- */
+  /* ---------------- controles (solo dentro de REX): se guardan y valen al momento ---------------- */
+  async function controles(poner) { poner(window.RexControles.montar({ consola: J.consola, id: J.id, nombre: J.titulo })); }
+
   async function ayuda(poner) {
     const teclas = (t, q) => h("div", { cls: "fila" }, h("span", { cls: "corto" }, t.map(k => [h("kbd", { "data-no-traducir": true }, k), " "])), h("span", { cls: "texto" }, q));
+    const mio = J.dentro ? await window.RexControles.leer(J.consola, J.id) : null;
+    const suyas = mio && window.RexControles.filas(J.consola, mio).map(([t, n]) => teclas(t.map(k => window.RexIdioma?.t?.(window.RexControlesDatos.nombre(k)) ?? window.RexControlesDatos.nombre(k)), propio(n)));
     if (J.dentro) {
-      poner(tarjeta(h("h3", {}, "Teclado"), teclas(["↑", "↓", "←", "→"], "Cruz"), teclas(["Z"], "Equis"), teclas(["X"], "Círculo"), teclas(["A"], "Cuadrado"), teclas(["S"], "Triángulo"),
-        teclas(["Q", "W"], "L1 y R1"), teclas(["1", "2"], "L2 y R2"), teclas(["Enter"], "Start"), teclas(["Shift ⇧"], "Select (el de la derecha)"), teclas(["I", "J", "K", "L"], "Palanca izquierda")),
-        tarjeta(h("h3", {}, "Atajos"), teclas(["F5", "F9"], "Guardar y volver al lugar 1"), teclas(["F11"], "Pantalla completa"), teclas(["Espacio"], "Cámara rápida"), teclas(["Esc", "F1", "Insert"], "Este panel")),
+      poner(tarjeta(h("h3", {}, "Teclado"), ...(suyas || [teclas(["↑", "↓", "←", "→"], "Cruz"), teclas(["Z"], "Equis"), teclas(["X"], "Círculo"), teclas(["A"], "Cuadrado"), teclas(["S"], "Triángulo"),
+        teclas(["Q", "W"], "L1 y R1"), teclas(["1", "2"], "L2 y R2"), teclas(["Enter"], "Start"), teclas(["Shift ⇧"], "Select (el de la derecha)"), teclas(["I", "J", "K", "L"], "Palanca izquierda")])),
+        tarjeta(h("h3", {}, "Atajos"), teclas(["F5", "F9"], "Guardar y volver al lugar 1"), teclas(["F11"], "Pantalla completa"), suyas ? null : teclas(["Espacio"], "Cámara rápida"), teclas(["Esc", "F1", "Insert"], "Este panel")),
         tarjeta(h("h3", {}, "Mando"), h("p", {}, "El botón del medio, o Select y Start a la vez, abre este panel. En el panel: la cruz mueve, A toca y B vuelve.")));
     } else poner(tarjeta(h("h3", {}, "Cómo usar este panel"), h("p", {}, "El juego sigue corriendo: ponlo en pausa antes de usar el panel. Los controles son los de tu emulador."),
       h("p", {}, "Se abre con la tecla de trucos de REX o desde la ficha del juego. En el panel: la cruz mueve, A toca y B vuelve.")));
@@ -696,6 +701,8 @@
   let apretados = {};
   setInterval(() => {
     if (document.hidden || !navigator.getGamepads) return;
+    // Mientras se elige un botón o se prueba, el mando no mueve el panel (y al volver hay que soltar antes).
+    if (document.querySelector(".rxc-captura, .rxc-prueba:focus")) { apretados = { arriba: true, abajo: true, izq: true, der: true, a: true, b: true }; return; }
     const m = [...navigator.getGamepads()].find(Boolean);
     if (!m) return;
     const ya = { arriba: m.buttons[12]?.pressed || m.axes[1] < -0.6, abajo: m.buttons[13]?.pressed || m.axes[1] > 0.6, izq: m.buttons[14]?.pressed || m.axes[0] < -0.6, der: m.buttons[15]?.pressed || m.axes[0] > 0.6, a: m.buttons[0]?.pressed, b: m.buttons[1]?.pressed };
