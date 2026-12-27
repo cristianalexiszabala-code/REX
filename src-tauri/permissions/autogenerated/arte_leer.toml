@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-arte-leer"
+description = "Enables the arte_leer command without any pre-configured scope."
+commands.allow = ["arte_leer"]
+
+[[permission]]
+identifier = "deny-arte-leer"
+description = "Denies the arte_leer command without any pre-configured scope."
+commands.deny = ["arte_leer"]

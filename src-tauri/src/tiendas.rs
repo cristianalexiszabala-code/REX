@@ -132,8 +132,13 @@ pub fn steam_en(raiz: &Path) -> Vec<Instalado> {
 
 /// Portada vertical que Steam ya bajó (formato viejo y nuevo de librarycache).
 fn steam_portada(raiz: &Path, appid: &str) -> Option<PathBuf> {
+    steam_cache(raiz, appid, &["library_600x900.jpg", "library_600x900_2x.jpg", "header.jpg"])
+}
+
+/// La primera de esas imágenes que Steam tenga guardada en el PC.
+pub fn steam_cache(raiz: &Path, appid: &str, nombres: &[&str]) -> Option<PathBuf> {
     let c = raiz.join("appcache").join("librarycache");
-    for n in ["library_600x900.jpg", "library_600x900_2x.jpg", "header.jpg"] {
+    for n in nombres {
         let viejo = c.join(format!("{appid}_{n}"));
         if viejo.is_file() { return Some(viejo); }
         let dir = c.join(appid);

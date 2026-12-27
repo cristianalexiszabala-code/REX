@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-arte-lista"
+description = "Enables the arte_lista command without any pre-configured scope."
+commands.allow = ["arte_lista"]
+
+[[permission]]
+identifier = "deny-arte-lista"
+description = "Denies the arte_lista command without any pre-configured scope."
+commands.deny = ["arte_lista"]

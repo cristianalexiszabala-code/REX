@@ -7,6 +7,8 @@
 mod abrir;
 mod apk;
 mod arte;
+mod arte_titulo;
+mod rpa;
 mod capa;
 mod carpeta;
 pub mod celular;

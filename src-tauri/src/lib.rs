@@ -42,6 +42,11 @@ use juegos_consola::play_disco;
 #[allow(dead_code)]
 mod vivo;
 mod juegos_consola;
+mod arte_pc;
+#[path = "../../android/rex-movil/src-tauri/src/arte_titulo.rs"]
+mod arte_titulo;
+#[path = "../../android/rex-movil/src-tauri/src/rpa.rs"]
+mod rpa;
 #[path = "../../android/rex-movil/src-tauri/src/sinopsis_red.rs"]
 mod sinopsis_red;
 mod limpieza;
@@ -263,6 +268,11 @@ pub fn run() {
             biblioteca::biblioteca_agregar,
             biblioteca::biblioteca_escanear,
             biblioteca::biblioteca_quitar,
+            arte_pc::arte_lista,
+            arte_pc::arte_leer,
+            arte_pc::arte_auto,
+            arte_pc::arte_opciones,
+            arte_pc::arte_poner,
             biblioteca::biblioteca_editar,
             acelerador::juego_lanzar,
             traduccion::traduccion_analizar,
