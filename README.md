@@ -38,7 +38,17 @@
 | 👥 **Un perfil por persona** | Cada jugador tiene su nombre, su fondo, su voz de bienvenida, sus estadísticas y sus logros. |
 | 🌍 **En tu idioma** | La app viene en español e inglés, y el instalador te deja elegir el idioma desde el primer paso. |
 
-## 🆕 Novedades de la v0.48
+## 🆕 Novedades de la v0.49
+
+- **Controles a tu gusto en el PC:** eliges si juegas con teclado, teclado y ratón o mando, partes de un estilo listo (WASD, atacar con clics…) y cambias cada tecla. Sirve en los emuladores y en los juegos de tu biblioteca; ahí F9 pausa tus teclas para poder escribir.
+- **Portada, fondo y logo solos en el PC:** REX los toma de Steam, del propio juego o de internet, y tú puedes poner los tuyos. La búsqueda en internet se apaga en Ajustes.
+- **PS2REX, la Play 2 de REX sin BIOS:** motor propio basado en Play!. En el celular eliges entre PS2REX y Play!. En el PC juegas PS2 dentro de REX si no tienes PCSX2; si lo tienes, se sigue abriendo PCSX2 y en la ficha del juego puedes cambiar.
+- **Play 1 con motor fijo de REX:** es el mismo PCSX ReARMed de antes, ahora compilado y probado por REX para que no cambie solo.
+- **Mejor imagen en PS1, PSP y PS2:** bordes sin serrucho y «Escalado REX», en los ajustes de imagen. En el PC, NES, SNES y otras consolas de píxeles se ven más limpias; F6 devuelve los píxeles originales.
+- **Luces y sombras con rayos en PSP:** solo con PSREX y en juegos 3D. Vienen apagadas porque gastan gráfica. Los rayos solo alcanzan lo que se ve en pantalla.
+- **Texturas HD en PSP:** pones el .zip de un paquete desde la ficha del juego, en el celular y en el PC. REX no baja ni recomienda paquetes.
+
+## Novedades de la v0.48
 
 - **Mejor mando desde el celular para juegos del PC:** hay una cruz para moverte y otra para menús y lo demás. REX usa solo las flechas del teclado en RPG Maker y Wolf, que no entendían el mando. Si el personaje no camina, el botón 🚶 prueba otra forma y la recuerda para ese juego.
 - **Dos cruces en los juegos que abres en el celular:** las mueves, agrandas o quitas a tu gusto. Tocar los botones ya no mueve al personaje hacia tu dedo.

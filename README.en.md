@@ -37,7 +37,17 @@
 | 🎨 **Your style** | Animated backgrounds, three styles (Neon, Pop, Soft), pixel mascots and 140+ settings. |
 | 👥 **A profile per person** | Name, background, welcome voice, stats and achievements for each player. |
 
-## 🆕 What's new in v0.48
+## 🆕 What's new in v0.49
+
+- **Controls your way on PC:** choose keyboard, keyboard and mouse, or gamepad, start from a ready-made style (WASD, attack with clicks…) and change every key. It works in the emulators and in the games in your library; there, F9 pauses your keys so you can type.
+- **Cover, background and logo by themselves on PC:** REX takes them from Steam, the game itself or the internet, and you can set your own. The internet search can be turned off in Settings.
+- **PS2REX, REX's PS2 without a BIOS:** our own engine based on Play!. On the phone you choose between PS2REX and Play!. On PC you play PS2 inside REX if you don't have PCSX2; if you do, PCSX2 still opens and you can change it on the game's page.
+- **PS1 with a fixed REX engine:** the same PCSX ReARMed as before, now built and tested by REX so it doesn't change on its own.
+- **Better picture in PS1, PSP and PS2:** smooth edges and “REX upscaling”, in the picture settings. On PC, NES, SNES and other pixel consoles look cleaner; F6 brings back the original pixels.
+- **Ray-traced style lights and shadows in PSP:** only with PSREX and in 3D games. Off by default because they use the graphics chip. The rays only reach what is on screen.
+- **HD textures in PSP:** add a pack's .zip from the game's page, on phone and PC. REX doesn't download or recommend packs.
+
+## What's new in v0.48
 
 - **Better phone controller for PC games:** one pad moves you and the other handles menus and everything else. REX switches to the keyboard arrows on its own for RPG Maker and Wolf, which did not understand the controller. If your character doesn't walk, the 🚶 button tries another way and remembers it for that game.
 - **Two pads in the games you open on your phone:** move, resize or remove them as you like. Touching the buttons no longer makes your character walk towards your finger.

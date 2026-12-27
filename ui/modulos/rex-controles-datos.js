@@ -56,7 +56,7 @@
   }
   const conocida = e => e in TECLAS || /^(Key[A-Z]|Digit\d|Numpad\d)$/.test(e);
   /** Las que son de REX jugando en consola. */
-  const RESERVADAS = ["Escape", "F1", "Insert", "F5", "F9", "F11"];
+  const RESERVADAS = ["Escape", "F1", "Insert", "F5", "F6", "F9", "F11"];
 
   /* ---------- plantillas de consola ---------- */
   const VER = ["KeyW", "KeyA", "KeyS", "KeyD"];

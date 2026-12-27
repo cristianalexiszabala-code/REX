@@ -4,7 +4,7 @@
 //   { "con":"teclado|raton|mando", "teclas":{ "equis":["Space"], … },
 //     "raton":{ "mueve":""|"der"|"izq"|"cruz", "fuerza":5, "invertir":false }, "mando":{ "equis":["Pad0"], … } }
 // Sin perfil (o sin «teclas» o «mando») queda todo como siempre. Lo que no se entiende se ignora.
-// Las teclas de REX (Esc, F1, Insert, F5, F9, F11) no se pueden poner: no están en la tabla.
+// Las teclas de REX (Esc, F1, Insert, F5, F6, F9, F11) no se pueden poner: no están en la tabla.
 use minifb::{Key, MouseButton, Window};
 use serde_json::Value;
 
