@@ -185,7 +185,7 @@ pub fn correr(pedido: &Path) -> Result<(), String> {
             if falta > 0 { std::thread::sleep(Duration::from_nanos(falta as u64)) }
         }
         ventana.update();
-        if let Some(a) = j.aviso() { decir(json!({ "evento": "aviso", "texto": a })) }
+        if let Some(a) = (!j.se_cerro()).then(|| j.aviso()).flatten() { decir(json!({ "evento": "aviso", "texto": a })) }
         if j.se_cerro() { break }
         // 5. Cada segundo: cómo va, y la partida al disco si el juego guardó.
         marcha.1 += 1;
@@ -210,7 +210,7 @@ fn avisar(r: Result<(), String>, bien: &str) { decir(json!({ "evento": "aviso", 
 
 /// Al salir se guarda el momento: «Seguir donde quedé».
 fn salir(j: Partida, sola: bool) -> Result<(), String> {
-    let r = if j.se_cerro() { Err("El juego se cerró solo".to_string()) } else { j.guardar_rapida(AUTO) };
+    let r = if j.se_cerro() { Err(j.aviso().unwrap_or_else(|| "El juego se cerró solo".into())) } else { j.guardar_rapida(AUTO) };
     drop(j); // aquí se guarda la tarjeta de memoria
     decir(json!({ "evento": "fin", "solo": sola, "error": r.err() }));
     Ok(())

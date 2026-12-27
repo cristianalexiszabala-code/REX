@@ -365,11 +365,13 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 if (r.optBoolean("guardo")) conPartida = true
                 if (r.optBoolean("guardo")) avisar("✓ Partida guardada")
                 else if (r.has("error")) avisar(r.getString("error"))
-                if (JSONObject(Ps1Nativo.orden("aviso", "{}")).optBoolean("cerro")) {
+                val dice = JSONObject(Ps1Nativo.orden("aviso", "{}"))
+                if (dice.optBoolean("cerro")) {
                     vivo = false; roto = true
                     if (conVulkan) sinVulkan()
                     val pronto = if (n < fps * 20) " Puede que el archivo esté incompleto: bájalo otra vez." else ""
-                    runOnUiThread { fallo("Lo que guardaste sigue ahí. Ábrelo otra vez. ${if (consola == "ps2") "Si vuelve a pasar, cierra las otras apps antes de jugar." else "Si vuelve a pasar, elige «Celular flojo» en Calidad."}$pronto", "El juego se cerró") }
+                    val motivo = if (dice.isNull("aviso")) "" else dice.getString("aviso") + " "
+                    runOnUiThread { fallo("${motivo}Lo que guardaste sigue ahí. Ábrelo otra vez. ${if (consola == "ps2") "Si vuelve a pasar, cierra las otras apps antes de jugar." else "Si vuelve a pasar, elige «Celular flojo» en Calidad."}$pronto", "El juego se cerró") }
                 }
             }
         }

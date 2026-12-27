@@ -16,7 +16,7 @@ index 0eb6a2e..7c64637 100644
 +	target_compile_definitions(PlayCore PRIVATE REX_EMBEDDED_GAMECONFIG)
 +endif()
 diff --git a/Source/DiskUtils.cpp b/Source/DiskUtils.cpp
-index 6d91e5f..a6e2f9e 100644
+index 6d91e5f..11266e6 100644
 --- a/Source/DiskUtils.cpp
 +++ b/Source/DiskUtils.cpp
 @@ -34,8 +34,19 @@
@@ -39,6 +39,16 @@ index 6d91e5f..a6e2f9e 100644
  	static const auto s3ImagePathPrefix = fs::path("//s3/").native();
  	auto imagePathString = imagePath.native();
  	if(imagePathString.find(s3ImagePathPrefix) == 0)
+@@ -262,7 +273,8 @@ DiskUtils::OpticalMediaPtr DiskUtils::CreateOpticalMediaFromPath(const fs::path&
+ 		return CreateOpticalMediaFromMds(imagePath);
+ 	}
+ #ifdef _WIN32
+-	else if(imagePath.string()[0] == '\\')
++	//REX: string() fails with names that Windows can't write in its old alphabet.
++	else if(imagePath.native()[0] == L'\\' && !g_imageStreamFactory)
+ 	{
+ 		stream = std::make_shared<Framework::Win32::CVolumeStream>(imagePath.native().c_str());
+ 	}
 diff --git a/Source/DiskUtils.h b/Source/DiskUtils.h
 index f07c098..6d88ae7 100644
 --- a/Source/DiskUtils.h
@@ -372,7 +382,7 @@ index 42067f7..c9da8cd 100644
  	}
  }
 diff --git a/Source/ui_libretro/main_libretro.cpp b/Source/ui_libretro/main_libretro.cpp
-index 8a07c26..a8bd596 100644
+index 8a07c26..76bada2 100644
 --- a/Source/ui_libretro/main_libretro.cpp
 +++ b/Source/ui_libretro/main_libretro.cpp
 @@ -16,6 +16,14 @@
@@ -495,7 +505,7 @@ index 8a07c26..a8bd596 100644
 +
 +static void StopGame(const std::string& reason)
 +{
-+	CLog::GetInstance().Warn(LOG_NAME, "Game stopped: %s\n", reason.c_str());
++	fprintf(stderr, "%s\n", reason.c_str());
 +	retro_message message = {reason.c_str(), 300};
 +	g_environ_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &message);
 +	g_environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, nullptr);
@@ -583,7 +593,7 @@ index 8a07c26..a8bd596 100644
 +			catch(const std::exception& exception)
 +			{
 +				first_run = true;
-+				StopGame(exception.what());
++				StopGame(std::string("Este disco no arranca: puede estar incompleto o da\xc3\xb1" "ado, o no ser de PS2. (") + exception.what() + ")");
 +				return;
 +			}
  			m_virtualMachine->Resume();
@@ -595,7 +605,7 @@ index 8a07c26..a8bd596 100644
  	{
 +		if(auto error = m_virtualMachine->TakeError(); !error.empty())
 +		{
-+			StopGame(error);
++			StopGame("El juego se detuvo por un error que el motor no pudo resolver. (" + error + ")");
 +			return;
 +		}
 +
@@ -613,7 +623,32 @@ index 8a07c26..a8bd596 100644
  	}
  }
  
-@@ -554,11 +719,25 @@ void retro_init()
+@@ -492,12 +657,13 @@ bool retro_load_game(const retro_game_info* info)
+ 	}
+ #endif
+ 
+-	fs::path filePath = info->path;
++	//REX: it comes in UTF-8, Windows would take it for something else.
++	fs::path filePath = fs::u8path(info->path);
+ 	if(BootableUtils::IsBootableExecutablePath(filePath))
+ 	{
+ 		m_bootCommand = LastOpenCommand(BootType::ELF, filePath);
+ 	}
+-	else if(BootableUtils::IsBootableDiscImagePath(filePath))
++	else //REX: whatever the extension is, it says why if it isn't a disc.
+ 	{
+ 		m_bootCommand = LastOpenCommand(BootType::CD, filePath);
+ 		CAppConfig::GetInstance().SetPreferencePath(PREF_PS2_CDROM0_PATH, filePath);
+@@ -547,18 +713,33 @@ bool retro_load_game_special(unsigned game_type, const struct retro_game_info* i
+ void retro_init()
+ {
+ #ifdef __ANDROID__
+-	Framework::PathUtils::SetFilesDirPath(getenv("EXTERNAL_STORAGE"));
++	auto storagePath = getenv("EXTERNAL_STORAGE");
++	Framework::PathUtils::SetFilesDirPath(storagePath ? storagePath : "");
+ #endif
+ 	CLog::GetInstance().Print(LOG_NAME, "%s\n", __FUNCTION__);
+ 
  	if(g_environ_cb(RETRO_ENVIRONMENT_GET_INPUT_BITMASKS, NULL))
  		libretro_supports_bitmasks = true;
  
