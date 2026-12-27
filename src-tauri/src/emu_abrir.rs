@@ -16,7 +16,7 @@ fn partes(ruta: &Path) -> Vec<PathBuf> {
     r.sort();
     r.into_iter().map(|x| x.1).collect()
 }
-fn libre(d: &Path) -> u64 {
+pub(crate) fn libre(d: &Path) -> u64 {
     let d = d.canonicalize().unwrap_or(d.into()).to_string_lossy().trim_start_matches(r"\\?\").to_lowercase();
     let Ok(l) = sysinfo::Disks::new_with_refreshed_list() else { return u64::MAX };
     l.iter().filter(|x| d.starts_with(&x.mount_point().to_string_lossy().to_lowercase())).max_by_key(|x| x.mount_point().as_os_str().len()).map_or(u64::MAX, |x| x.available_space())

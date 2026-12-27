@@ -98,6 +98,16 @@ pub const PSP: &[Opcion] = &[
         valores: &[v("disabled", "Apagado"), v("4x", "×4"), v("16x", "×16")], ahorro: "disabled", equilibrado: "4x", bonito: "16x" },
     Opcion { id: "texture_scaling_level", nombre: "Agrandar texturas", explica: "Redibuja las texturas más grandes. Gasta bastante.", ayuda: "mucho",
         valores: &[v("disabled", "Apagado"), v("2x", "×2"), v("3x", "×3")], ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "mulitsample_level", nombre: "Bordes perfectos (MSAA)", explica: "Alisa los bordes en forma de escalera. Solo funciona con Vulkan y se nota al abrir el juego otra vez.", ayuda: "mucho",
+        valores: &[v("Disabled", "Apagado"), v("x2", "×2"), v("x4", "×4")], ahorro: "Disabled", equilibrado: "Disabled", bonito: "Disabled" },
+    Opcion { id: "texture_shader", nombre: "Texturas redibujadas por la gráfica", explica: "La gráfica redibuja las texturas más finas. Solo funciona con Vulkan y manda sobre «Agrandar texturas».", ayuda: "mucho",
+        valores: &[v("disabled", "Apagado"), v("2xBRZ", "×2"), v("4xBRZ", "×4"), v("MMPX", "Dibujos y letras")], ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "texture_scaling_type", nombre: "Cómo agrandar las texturas", explica: "Solo cuenta con «Agrandar texturas» encendido.", ayuda: "vista",
+        valores: &[v("xbrz", "Bordes limpios"), v("hybrid", "Equilibrado"), v("bicubic", "Suave"), v("hybrid_bicubic", "Lo mejor")], ahorro: "xbrz", equilibrado: "xbrz", bonito: "xbrz" },
+    Opcion { id: "texture_deposterize", nombre: "Quitar franjas de color", explica: "Suaviza los saltos de color en cielos y sombras.", ayuda: "poco",
+        valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "enabled" },
+    Opcion { id: "texture_replacement", nombre: "Usar paquete de texturas HD", explica: "Usa las texturas del paquete que hayas puesto con «Poner texturas HD». Sin paquete no cambia nada.", ayuda: "mucho",
+        valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
     Opcion { id: "inflight_frames", nombre: "Preparar cuadros por adelantado", explica: "Más cuadros listos = más velocidad, pero los botones responden un poquito más tarde.", ayuda: "algo",
         valores: &[v("No buffer", "Ninguno"), v("Up to 1", "1"), v("Up to 2", "2")], ahorro: "Up to 2", equilibrado: "Up to 1", bonito: "Up to 1" },
     Opcion { id: "language", nombre: "Idioma de la PSP", explica: "Muchos juegos se ponen solos en este idioma, si lo traen.", ayuda: "vista",
@@ -126,6 +136,8 @@ pub const PS2: &[Opcion] = &[
     Opcion { id: "language", nombre: "Idioma de la PS2", explica: "Muchos juegos se ponen solos en este idioma, si lo traen. Se nota al abrir el juego otra vez.", ayuda: "vista",
         valores: &[v("3", "Español"), v("1", "Inglés"), v("7", "Portugués"), v("0", "Japonés")], ahorro: "3", equilibrado: "3", bonito: "3" },
 ];
+/// Ajustes que solo hacen algo con Vulkan, que en el PC no está: ahí no se enseñan.
+pub fn solo_vulkan(id: &str) -> bool { ["mulitsample_level", "texture_shader"].contains(&id) }
 pub fn de(c: Consola) -> &'static [Opcion] { match c { Consola::Psp => PSP, Consola::Ps2 => PS2, _ => OPCIONES } }
 
 /// Lo que se le contesta al núcleo. Un ajuste que no esté en la tabla se ignora.

@@ -35,6 +35,8 @@ mod play;
 mod play_guardadas;
 #[path = "../../android/rex-movil/src-tauri/src/play_comprimido.rs"]
 mod play_comprimido;
+#[path = "../../android/rex-movil/src-tauri/src/play_texturas.rs"]
+mod play_texturas;
 #[path = "../../android/rex-movil/src-tauri/src/rar.rs"]
 mod rar;
 use juegos_consola::play_disco;
@@ -393,6 +395,9 @@ pub fn run() {
             emu_juego::emu_abierto,
             emu_juego::emu_orden,
             emu_juego::emu_panel,
+            emu_juego::emu_texturas,
+            emu_juego::emu_texturas_poner,
+            emu_juego::emu_texturas_quitar,
             emu_abrir::emu_sacar,
             emu_abrir::emu_sacar_cancelar,
             play_guardadas::guardadas_lista,
