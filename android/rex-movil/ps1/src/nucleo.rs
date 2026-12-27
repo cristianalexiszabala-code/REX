@@ -167,7 +167,7 @@ fn texto(p: *const c_char) -> Option<String> {
     (!p.is_null()).then(|| unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned())
 }
 unsafe extern "C" fn video(d: *const c_void, w: c_uint, h: c_uint, salto: usize) {
-    if d.is_null() { FORZADOS.fetch_add(1, Relaxed); }
+    if d.is_null() && SIN_IMAGEN_CARGA.load(Relaxed) { FORZADOS.fetch_add(1, Relaxed); }
     if d.is_null() || w == 0 || h == 0 { return } // cuadro saltado o repetido
     if d as isize == -1 { // RETRO_HW_FRAME_BUFFER_VALID: está en la imagen de la gráfica
         if let Some(Err(m)) = con_grafica(|g| g.mostrar(w, h)) {
@@ -330,6 +330,8 @@ pub static MAQUINA: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUs
 static DENTRO: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 /// Cuántas veces hubo que pedirle que repitiera la imagen.
 pub static FORZADOS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// Con nuestro Play!, un cuadro sin imagen es que el juego está cargando. En PSP es un cuadro saltado y no cuenta.
+static SIN_IMAGEN_CARGA: AtomicBool = AtomicBool::new(false);
 static VIGILA: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 use std::sync::atomic::Ordering::Relaxed;
 use crate::sistema::ns;
@@ -387,6 +389,7 @@ impl Partida {
             ..Default::default()
         });
         let ruta = CString::new(p.ruta.as_ref().map_or_else(|| format!("{}{}", archivos::RAIZ, p.principal), |r| r.to_string_lossy().into_owned())).map_err(|e| e.to_string())?;
+        SIN_IMAGEN_CARGA.store(play && !enganchado, Relaxed);
         if play && !enganchado {
             // Las partidas siguen donde siempre: se puede cambiar de motor sin perder nada.
             let _ = std::fs::remove_file(p.datos.join("ultimo.txt"));
