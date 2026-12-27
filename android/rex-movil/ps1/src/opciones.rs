@@ -110,12 +110,47 @@ pub const PS2: &[Opcion] = &[
     Opcion { id: "language", nombre: "Idioma de la PS2", explica: "Muchos juegos se ponen solos en este idioma, si lo traen. Se nota al abrir el juego otra vez.", ayuda: "vista",
         valores: &[v("3", "Español"), v("1", "Inglés"), v("7", "Portugués"), v("0", "Japonés")], ahorro: "3", equilibrado: "3", bonito: "3" },
 ];
-pub fn de(c: Consola) -> &'static [Opcion] { match c { Consola::Psp => PSP, Consola::Ps2 => PS2, _ => OPCIONES } }
+/// PS2 con el motor de REX (PCSX2, en android/ps2): sus claves en libretro.
+pub const PS2_REX: &[Opcion] = &[
+    Opcion { id: "upscale_multiplier", nombre: "Resolución", explica: "Con cuánto detalle se dibuja el juego. Menos detalle = va más rápido.", ayuda: "mucho",
+        valores: &[v("1", "Original"), v("2", "Doble"), v("3", "×3"), v("4", "×4")], ahorro: "1", equilibrado: "1", bonito: "2" },
+    Opcion { id: "rex_nitidez", nombre: "Nitidez", explica: "Marca los bordes de jugadores, letras y césped para que la imagen no se vea borrosa. Casi no gasta.", ayuda: "poco",
+        valores: &[v("0", "Apagada"), v("50", "Normal"), v("100", "Fuerte")], ahorro: "0", equilibrado: "50", bonito: "50" },
+    Opcion { id: "rex_medias", nombre: "Más de 60 FPS: imágenes intermedias (experimental)", explica: "REX pinta una imagen nueva entre cada dos del juego: de 30 a 60, o de 60 a 120 si tu pantalla es de 120 Hz. El juego no se acelera. Pide más gráfica y en movimientos bruscos puede verse una mancha.", ayuda: "vista",
+        valores: &[v("disabled", "Apagadas"), v("enabled", "Encendidas")], ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "rex_vivos", nombre: "Colores más vivos", explica: "Le da más fuerza a los colores apagados. Casi no gasta.", ayuda: "poco",
+        valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "ee_cycle_rate", nombre: "Velocidad del procesador de la PS2", explica: "Más baja = menos trabajo para tu celular. Unos juegos van más fluidos y otros se ponen lentos: si te pasa, vuelve a «Normal».", ayuda: "mucho",
+        valores: &[v("100", "Normal"), v("75", "Un poco menos"), v("60", "Bastante menos"), v("50", "La mitad")], ahorro: "75", equilibrado: "100", bonito: "100" },
+    Opcion { id: "ee_cycle_skip", nombre: "Saltar trabajo del procesador", explica: "Ayuda en juegos pesados, pero el juego puede moverse a tirones. Úsalo solo si lo demás no alcanza.", ayuda: "mucho",
+        valores: &[v("disabled", "No"), v("mild", "Poco"), v("moderate", "Medio")], ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "hw_download_mode", nombre: "Efectos que leen la pantalla", explica: "Unos juegos leen su propia imagen para hacer brillos y sombras. «Rápido» quita esa espera y ayuda mucho en celulares, pero alguna sombra puede faltar.", ayuda: "algo",
+        valores: &[v("accurate", "Exactos"), v("unsynchronized", "Rápidos")], ahorro: "unsynchronized", equilibrado: "accurate", bonito: "accurate" },
+    Opcion { id: "blending_accuracy", nombre: "Transparencias y luces", explica: "Qué tan exactos salen el humo, el agua y las luces. Más exacto pide más gráfica.", ayuda: "algo",
+        valores: &[v("minimum", "Mínimo"), v("basic", "Normal"), v("medium", "Mejor")], ahorro: "minimum", equilibrado: "basic", bonito: "medium" },
+    Opcion { id: "texture_filtering", nombre: "Suavizar texturas", explica: "Las texturas se ven menos cuadradas. Casi no gasta.", ayuda: "poco",
+        valores: &[v("bilinear_ps2", "Como el juego"), v("bilinear_forced", "Siempre suaves")], ahorro: "bilinear_ps2", equilibrado: "bilinear_ps2", bonito: "bilinear_forced" },
+    Opcion { id: "widescreen_patches", nombre: "Pantalla ancha", explica: "Muestra más juego a los lados, en los juegos que tienen ese arreglo. Se nota al abrir el juego otra vez.", ayuda: "vista",
+        valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+];
+/// ¿Es el motor de PS2 de REX? Se sabe por el nombre del archivo; `pcee2` es el mismo sin nuestros cambios, para comparar.
+pub fn es_ps2_rex(nucleo: &std::path::Path) -> bool {
+    nucleo.file_name().is_some_and(|n| { let n = n.to_string_lossy(); n.starts_with("rexps2_") || n.starts_with("pcee2_") })
+}
+/// Con cuál motor está abierto el juego de PS2: cada uno tiene sus ajustes.
+static PS2_ES_REX: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn motor_ps2(rex: bool) { PS2_ES_REX.store(rex, std::sync::atomic::Ordering::SeqCst) }
+fn con_ps2_rex() -> bool { PS2_ES_REX.load(std::sync::atomic::Ordering::SeqCst) }
+/// Con qué empiezan las opciones del núcleo de esa consola.
+pub fn prefijo(c: Consola) -> &'static str { match c { Consola::Psp => "ppsspp", Consola::Ps2 if con_ps2_rex() => "pcsx2", Consola::Ps2 => "play", _ => "pcsx_rearmed" } }
+pub fn de(c: Consola) -> &'static [Opcion] { match c { Consola::Psp => PSP, Consola::Ps2 if con_ps2_rex() => PS2_REX, Consola::Ps2 => PS2, _ => OPCIONES } }
 
 /// Lo que se le contesta al núcleo. Un ajuste que no esté en la tabla se ignora.
 /// PSP: si nadie le contesta «cpu_core», PPSSPP se queda en su intérprete, unas 20 veces más lento que su traductor.
 const FIJAS: &[(&str, &str)] = &[("ppsspp_cheats", "enabled"), ("ppsspp_cpu_core", "JIT"), ("ppsspp_fast_memory", "enabled"),
     ("ppsspp_ignore_bad_memory_access", "enabled"), ("ppsspp_io_timing_method", "Fast")];
+/// El dibujante del motor de PS2 va con lo mismo que REX tenga abierto. Sus avisos en inglés sobre la imagen, no.
+const FIJAS_PS2_REX: &[(&str, &str)] = &[("pcsx2_renderer", "opengl"), ("pcsx2_osd_messages", "disabled")];
 /// Modo seguro (`rex_seguro`): lo pide la página cuando el juego se cerró solo. Todo en lo más liviano y, en PSP, sin los
 /// atajos que en algún celular pueden tumbarlo. Lo que la persona eligió no se pierde: solo no cuenta esta vez.
 const SEGURAS: &[(&str, &str)] = &[("ppsspp_cpu_core", "IR JIT"), ("ppsspp_fast_memory", "disabled"), ("ppsspp_io_timing_method", "Simulate UMD delays")];
@@ -127,12 +162,12 @@ pub fn para_nucleo(c: Consola, calidad: &str, ajustes: &HashMap<String, String>)
         for (k, v) in SEGURAS { if let Some(x) = o.get_mut(*k) { *x = v.to_string() } }
         return o;
     }
-    let pre = match c { Consola::Psp => "ppsspp", Consola::Ps2 => "play", _ => "pcsx_rearmed" };
+    let pre = prefijo(c);
     de(c).iter().map(|o| {
         let base = match calidad { "ahorro" => o.ahorro, "bonito" => o.bonito, _ => o.equilibrado };
         let valor = ajustes.get(o.id).and_then(|x| o.valores.iter().find(|y| y.v == x)).map_or(base, |y| y.v);
         (format!("{pre}_{}", o.id), valor.to_string())
-    }).chain(FIJAS.iter().filter(|_| c == Consola::Psp).map(|(k, v)| (k.to_string(), v.to_string()))).chain(amigos(c, ajustes)).collect()
+    }).chain(FIJAS_PS2_REX.iter().filter(|_| pre == "pcsx2").map(|(k, v)| (k.to_string(), v.to_string()))).chain(FIJAS.iter().filter(|_| c == Consola::Psp).map(|(k, v)| (k.to_string(), v.to_string()))).chain(amigos(c, ajustes)).collect()
 }
 /// Jugar con amigos por el mismo wifi (ad hoc de la PSP). `rex_amigos` = «anfitrion:IP» en el que invita (su propia IP
 /// del wifi) o «IP» del anfitrión en los demás; `rex_mac` = la tarjeta de red de la PSP, distinta en cada celular.
@@ -179,7 +214,7 @@ mod pruebas {
     }
     #[test]
     fn tabla_coherente_y_el_jugador_manda() {
-        for o in OPCIONES.iter().chain(PSP).chain(PS2) {
+        for o in OPCIONES.iter().chain(PSP).chain(PS2).chain(PS2_REX) {
             for x in [o.ahorro, o.equilibrado, o.bonito] { assert!(o.valores.iter().any(|y| y.v == x), "{} {x}", o.id) }
             assert!(["mucho", "algo", "poco", "vista"].contains(&o.ayuda));
         }

@@ -92,6 +92,11 @@ pub fn apuntar(t: &str) {
 /// los textos, que en 64 bits llegan en registros; los decimales salen mal, pero no molestan.
 unsafe extern "C" fn cuenta(nivel: c_uint, f: *const c_char, a: usize, b: usize, c: usize, d: usize) {
     if nivel < 2 || f.is_null() { return }
+    // PCSX2 lo cuenta todo como «%.*s»: largo y texto.
+    if let Some(i) = unsafe { CStr::from_ptr(f) }.to_str().ok().filter(|t| t.trim_end().ends_with("%.*s") && t.matches('%').count() == 1 && b != 0) {
+        let t = unsafe { std::slice::from_raw_parts(b as *const u8, (a as c_uint as usize).min(4096)) };
+        return apuntar(&i.trim_end().replace("%.*s", String::from_utf8_lossy(t).trim_end()));
+    }
     // Más de cuatro datos llegan por otro lado: leerlos aquí sería leer basura.
     let dice = unsafe { CStr::from_ptr(f) }.to_bytes();
     let datos = dice.iter().filter(|x| **x == b'%').count() as isize - 2 * dice.windows(2).filter(|x| x == b"%%").count() as isize;
@@ -227,13 +232,13 @@ fn ajustes_psp(datos: &Path) {
 /// Lo que REX le hace a la imagen ya dibujada; el núcleo no se entera.
 fn repaso(c: Consola, ops: &HashMap<String, String>) {
     // En el PC, PS1 también pasa por la gráfica.
-    let pre = match c { Consola::Psp => "ppsspp", Consola::Ps2 => "play", _ => "pcsx_rearmed" };
+    let pre = opciones::prefijo(c);
     let x = |k: &str| ops.get(&format!("{pre}_rex_{k}")).map_or("", |x| x.as_str());
     grafica::poner_repaso(x("nitidez").parse().unwrap_or(0), x("vivos") == "enabled");
     grafica::poner_medias(x("medias") == "enabled");
 }
 fn imagen_ps2(ops: &HashMap<String, String>) -> Option<(u32, u32)> {
-    let m: u32 = ops.get("play_res_multi")?.trim_end_matches('x').parse().ok()?;
+    let m: u32 = ops.get("play_res_multi").or_else(|| ops.get("pcsx2_upscale_multiplier"))?.trim_end_matches('x').parse().ok()?;
     Some((704 * m, 576 * m))
 }
 
@@ -286,6 +291,8 @@ pub struct Partida {
     escribe: std::cell::Cell<Option<std::thread::JoinHandle<Result<(), String>>>>,
     vueltas: std::cell::Cell<u32>,
     pub consola: Consola,
+    /// PS2 con Play!: varias mañas son solo de él y no del motor de REX.
+    play: bool,
     _ruta: CString,
 }
 
@@ -349,7 +356,10 @@ fn no_vigilar() {
 impl Partida {
     pub fn abrir(mut p: Pedido, mut lista: Vec<(String, File)>) -> Result<Self, String> {
         // Play! conoce el disco por el apellido del archivo y con otro se cierra de golpe, aunque adentro sea un .iso.
-        if p.consola == "ps2" && [".bin", ".img"].iter().any(|x| p.principal.to_lowercase().ends_with(x)) {
+        // El nuestro (PCSX2) mira el disco por dentro.
+        let play = p.consola == "ps2" && !opciones::es_ps2_rex(&p.nucleo);
+        opciones::motor_ps2(p.consola == "ps2" && !play);
+        if play && [".bin", ".img"].iter().any(|x| p.principal.to_lowercase().ends_with(x)) {
             for (n, _) in lista.iter_mut().filter(|x| x.0 == p.principal) { n.push_str(".iso") }
             p.principal.push_str(".iso");
         }
@@ -375,7 +385,7 @@ impl Partida {
         });
         let ruta = CString::new(p.ruta.as_ref().map_or_else(|| format!("{}{}", archivos::RAIZ, p.principal), |r| r.to_string_lossy().into_owned())).map_err(|e| e.to_string())?;
         let lib = unsafe { Library::new(&p.nucleo) }.map_err(|e| format!("No pude abrir el emulador: {e}"))?;
-        if consola == Consola::Ps2 {
+        if play {
             // Play! guarda su tarjeta de memoria en esta carpeta y abre el juego por su ruta.
             if cfg!(target_os = "android") { std::env::set_var("EXTERNAL_STORAGE", dir("nucleo")) } else { std::env::set_var("XDG_DATA_HOME", dir("nucleo")) }
             // Lo que Play! solo lee de su archivo de ajustes. El idioma de fábrica es japonés.
@@ -434,13 +444,13 @@ impl Partida {
         let carpetas = match consola {
             Consola::Psp => Some("nucleo/PSP/SAVEDATA"),
             // La tarjeta de memoria de PS2 es una carpeta: cada partida, otra carpeta adentro.
-            Consola::Ps2 => ["nucleo/Play Data Files/vfs/mc0", "nucleo/vfs/mc0"].into_iter().find(|d| p.datos.join(d).is_dir()).or(Some("nucleo/Play Data Files/vfs/mc0")),
+            Consola::Ps2 if play => ["nucleo/Play Data Files/vfs/mc0", "nucleo/vfs/mc0"].into_iter().find(|d| p.datos.join(d).is_dir()).or(Some("nucleo/Play Data Files/vfs/mc0")),
             _ => None,
         }.map(|d| partidas::Carpetas::nueva(p.datos.join(d), p.datos.join("partidas/copias")));
-        if consola == Consola::Ps2 { vigilar_ps2(&lib) }
+        if play { vigilar_ps2(&lib) }
         let con_amigos = ops.contains_key("ppsspp_enable_wlan");
         let _invito = p.ajustes.get("rex_amigos").filter(|_| con_amigos).and_then(|x| x.strip_prefix("anfitrion:")?.parse().ok()).and_then(|ip| crate::amigos::Invito::nuevo(ip, &p.titulo).map_err(|e| apuntar(&format!("invitar: {e}"))).ok());
-        let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), atras: Default::default(), con_amigos, _invito, trucos: vec![], activos: vec![], activos_otros: vec![], cuadros: Default::default(), saltar: false, sono: Default::default(), escribe: Default::default(), vueltas: Default::default(), consola, _ruta: ruta };
+        let mut yo = Partida { lib, correr, p, tarjeta, carpetas, buscador: Default::default(), atras: Default::default(), con_amigos, _invito, trucos: vec![], activos: vec![], activos_otros: vec![], cuadros: Default::default(), saltar: false, sono: Default::default(), escribe: Default::default(), vueltas: Default::default(), consola, play, _ruta: ruta };
         if let Some(m) = yo.zona(0) { yo.tarjeta.cargar(m) }
         yo.trucos = std::fs::read(yo.ruta_trucos()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         yo.activar();
@@ -495,7 +505,7 @@ impl Partida {
         let avisar = con(|e| { e.botones = botones; e.palancas = palancas; e.ocupacion }).flatten();
         if let Some(a) = avisar { unsafe { a(true, lleno.min(100), lleno < 25) } }
         con_grafica(|g| g.revisar_ventana());
-        if self.consola == Consola::Ps2 { DENTRO.store(ns(), Relaxed) }
+        if self.play { DENTRO.store(ns(), Relaxed) }
         unsafe { (self.correr)() }
         DENTRO.store(0, Relaxed);
         if !self.activos_otros.is_empty() {
@@ -513,7 +523,7 @@ impl Partida {
             // Los trucos que ya venían encendidos: el juego pudo empezar antes que ellos.
             let n = self.cuadros.get() + 1;
             self.cuadros.set(n);
-            if n == 900 && self.consola == Consola::Ps2 { let _ = self.releer_codigo(); }
+            if n == 900 && self.play { let _ = self.releer_codigo(); }
         }
         if !self.activos.is_empty() {
             if let Some(r) = self.zona(2) { for c in &self.activos { memoria::aplicar(r, c) } }
@@ -604,7 +614,7 @@ impl Partida {
     pub fn hay_rapida(&self, n: u32) -> bool { let f = self.ruta_rapida(n); f.is_file() || partidas::copia_de(&f).is_file() }
     /// Play! sigue emulando en su hilo entre cuadro y cuadro. Sin pedirle más imágenes, termina la que lleva y
     /// espera: solo entonces la consola está quieta y se puede guardar o volver.
-    fn quieto(&self) { if self.consola == Consola::Ps2 { std::thread::sleep(std::time::Duration::from_millis(150)) } }
+    fn quieto(&self) { if self.play { std::thread::sleep(std::time::Duration::from_millis(150)) } }
     pub fn borrar_rapida(&self, n: u32) { let _ = self.acabar(); let f = self.ruta_rapida(n); let _ = std::fs::remove_file(partidas::copia_de(&f)); let _ = std::fs::remove_file(f); }
     /// «Empezar desde el inicio»: el momento que había pasa a otro lugar, no se pierde.
     pub fn apartar_rapida(&self, de: u32, a: u32) {
@@ -697,7 +707,7 @@ impl Partida {
         partidas::escribir(&self.ruta_trucos(), &serde_json::to_vec_pretty(&t).map_err(|e| e.to_string())?)?;
         self.trucos = t;
         self.activar();
-        if self.consola == Consola::Ps2 && !self.activos_otros.is_empty() { self.releer_codigo()? }
+        if self.play && !self.activos_otros.is_empty() { self.releer_codigo()? }
         Ok(())
     }
     /// Play! guarda ya traducido el código del juego: solo lo vuelve a leer al cargar un momento.
