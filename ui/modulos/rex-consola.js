@@ -19,7 +19,7 @@
   const PARTIDAS = ["ps1", "psp", "ps2"];
   const COMPRIMIDO = /\.(zip|7z|rar|r\d\d|00\d)$/i;
   const TECLAS_DENTRO = "Flechas, Z/X/A/S, Q/W, Enter = Start · F5 guardar, F9 cargar, F11 pantalla completa, Espacio = rápido, Esc = panel del juego. Mandos USB o Bluetooth: el botón del medio abre el panel.";
-  const TECLAS = "Flechas, Z/X/A/S, Q/W, Enter = Start · F5 guardar, F9 cargar, Espacio = rápido, Esc = salir. En Nintendo DS el ratón es el lápiz. Mandos USB o Bluetooth: cada uno es un jugador (hasta 4), se pueden conectar con el juego abierto.";
+  const TECLAS = "Flechas, Z/X/A/S, Q/W, Enter = Start · F5 guardar, F9 cargar, F6 píxeles originales o limpios, Espacio = rápido, Esc = salir. En Nintendo DS el ratón es el lápiz. Mandos USB o Bluetooth: cada uno es un jugador (hasta 4), se pueden conectar con el juego abierto.";
 
   let B = { carpetas: [], juegos: [] }, NUCLEOS = [], EXTERNOS = [], HALLADOS = null, BAJANDO = new Set();
   let tab = localStorage.getItem("rex.emu.consola") || "ps1";

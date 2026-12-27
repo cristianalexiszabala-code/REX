@@ -9,6 +9,7 @@
 mod juego;
 mod nucleo;
 mod pantalla;
+mod pixeles;
 mod sonido;
 
 use minifb::{Key, KeyRepeat, MouseButton, MouseMode, Scale, ScaleMode, Window, WindowOptions};
@@ -99,6 +100,8 @@ fn correr() -> Result<(), String> {
     let cuadro = Duration::from_secs_f64(1.0 / av.timing.fps.clamp(10.0, 240.0));
     let mut siguiente = Instant::now();
     let mut imagen = (w, h);
+    let sin_limpiar = guardados.join("pixeles_originales");
+    let mut limpia = !sin_limpiar.exists();
     let mut ultimo_guardado = Instant::now();
     let mut fallo = Ok(());
     while ventana.is_open() && !ventana.is_key_down(Key::Escape) {
@@ -115,6 +118,11 @@ fn correr() -> Result<(), String> {
         nucleo::poner_puntero(raton, ventana.get_mouse_down(MouseButton::Left));
         if ventana.is_key_pressed(Key::F5, KeyRepeat::No) { n.guardar_estado(&estado); }
         if ventana.is_key_pressed(Key::F9, KeyRepeat::No) { n.cargar_estado(&elegir("state").1); }
+        // F6: imagen limpia o los píxeles tal cual. Se acuerda para todos los juegos.
+        if ventana.is_key_pressed(Key::F6, KeyRepeat::No) {
+            limpia = !limpia;
+            let _ = if limpia { std::fs::remove_file(&sin_limpiar) } else { std::fs::write(&sin_limpiar, "") };
+        }
         let rapido = ventana.is_key_down(Key::Space);
 
         n.correr_cuadro();
@@ -122,6 +130,8 @@ fn correr() -> Result<(), String> {
         if let Some((buf, fw, fh)) = nucleo::cuadro() {
             imagen = (fw, fh);
             // Si la ventana falla se sale por abajo, para no perder la partida.
+            let lista = if limpia { pixeles::limpiar(&buf, fw, fh, ventana.get_size()) } else { None };
+            let (buf, fw, fh) = lista.unwrap_or((buf, fw, fh));
             if let Err(e) = ventana.update_with_buffer(&buf, fw, fh) { fallo = Err(e.to_string()); break; }
         } else {
             ventana.update();

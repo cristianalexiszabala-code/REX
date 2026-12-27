@@ -70,6 +70,8 @@ pub const PSP: &[Opcion] = &[
         valores: &[v("0", "Apagado"), v("1", "Suave"), v("2", "Fuerte")], ahorro: "0", equilibrado: "1", bonito: "1" },
     Opcion { id: "rex_escalado", nombre: "Escalado REX", explica: "REX agranda la imagen hasta tu pantalla siguiendo cada borde, y se ve más limpia que estirada. Sirve cuando la resolución del juego es menor que la de la pantalla. Descansa mientras uses las imágenes intermedias.", ayuda: "algo",
         valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "enabled" },
+    Opcion { id: "rex_luz", nombre: "Luces y sombras con rayos (solo PSREX)", explica: "REX lanza rayos de luz por lo que se ve en pantalla: sombras suaves en las esquinas y bajo las cosas, y color que rebota entre ellas. Solo en juegos 3D y con el motor PSREX. Pide bastante gráfica.", ayuda: "mucho",
+        valores: &[v("0", "Apagado"), v("1", "Suave"), v("2", "Fuerte")], ahorro: "0", equilibrado: "0", bonito: "0" },
     Opcion { id: "rex_nitidez", nombre: "Nitidez", explica: "Marca los bordes de jugadores, letras y césped para que la imagen no se vea borrosa. Casi no gasta.", ayuda: "poco",
         valores: &[v("0", "Apagada"), v("50", "Normal"), v("100", "Fuerte")], ahorro: "0", equilibrado: "50", bonito: "50" },
     Opcion { id: "rex_medias", nombre: "Más de 60 FPS: imágenes intermedias (experimental)", explica: "REX pinta una imagen nueva entre cada dos del juego: de 30 a 60, o de 60 a 120 si tu pantalla es de 120 Hz. El juego no se acelera. Pide más gráfica y en movimientos bruscos puede verse una mancha.", ayuda: "vista",

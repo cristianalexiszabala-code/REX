@@ -6,5 +6,6 @@ Es [PPSSPP](https://github.com/hrydgard/ppsspp) (de Henrik Rydgård y colaborado
 - **Armarlo:** `armar.sh <carpeta> arm64-v8a rexpsp-arm64-v8a.zip` (con `ANDROID_NDK_HOME`). Lo hace solo `.github/workflows/rexpsp.yml`.
 - **Subir de versión:** cambiar `VERSION` en `armar.sh`, ver que los parches entren y correr las pruebas.
 - **Medir:** `banco/` es una escena de PSP parecida a la de un juego (350 objetos, texturas que cambian, huesos y un brillo a pantalla completa).
+- **Rayos de luz (`02-rayos.patch`, opción `rex_luz`):** no es ray tracing completo. Los rayos solo ven lo que ya está en pantalla. `python3 banco/cuarto.py cuarto.elf` crea un cuarto de prueba para mirarlos.
 
 Lo que REX le pone por fuera (Vulkan u OpenGL, nitidez, colores, imágenes intermedias, trucos, partidas) está en `android/rex-movil/ps1`, en Rust.
