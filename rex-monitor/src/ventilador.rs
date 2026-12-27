@@ -6,7 +6,7 @@
 //! tecla o el programa de la marca, y nunca pide MENOS ventilador que el automático.
 //! - Acer (Nitro, Predator): `AcerGamingFunction`, ventiladores en «máximo» y vuelta a «automático».
 //! - Lenovo (Legion, LOQ): `LENOVO_GAMEZONE_DATA`, modo Rendimiento (lo mismo que Fn+Q).
-//! - ASUS (ROG, TUF, Vivobook): controlador ATKACPI, modo Turbo (lo mismo que Fn+F5).
+//! - ASUS (ROG, TUF, Vivobook): controlador ATKACPI, el modo más fuerte que tenga (lo mismo que MyASUS).
 //!
 //! HP queda fuera a propósito: el controlador de Linux avisa que en algunos Victus quitar el
 //! máximo deja los ventiladores PARADOS con el equipo cargado (hp-wmi.c, placa 8A3D).
@@ -64,9 +64,16 @@ fn acer_modo(salida: u64, gpu: bool) -> Option<u32> {
     (salida & 0xff == 0 && modo != 0).then_some(modo)
 }
 
-/// En los Vivobook el Turbo es el 2; en el resto, el 1.
-fn asus_turbo(dispositivo: u32) -> u32 {
-    if dispositivo == ASUS_MODO_VIVO { 2 } else { 1 }
+/// Modos de ASUS que se prueban, del más fuerte al menos. Vivobook y Zenbook: 3 = ventiladores a
+/// toda velocidad (no todos lo traen) y 2 = Rendimiento. El resto: 1 = Turbo.
+fn asus_fuertes(dispositivo: u32) -> &'static [u32] {
+    if dispositivo == ASUS_MODO_VIVO { &[3, 2] } else { &[1] }
+}
+
+/// Modo que contestó ASUS. Los 8 bits de abajo son el modo; los de arriba dicen que existe y
+/// cambian con el modelo (ROG 0x0001, Vivobook 0x0007, 0x0013, 0x0A07…). Negativo = no lo tiene.
+fn asus_modo(r: u32) -> Option<u32> {
+    (r as i32 >= 0x1_0000 && r & 0xff <= 3).then_some(r & 0xff)
 }
 
 /// Qué decir según la marca cuando REX no puede.
@@ -140,7 +147,15 @@ mod win {
         let detalle = match via {
             Some(Via::Acer) => "Ventiladores al máximo con el control de Acer, y de vuelta a automático al terminar.".into(),
             Some(Via::Lenovo) => "Modo Rendimiento de Lenovo (como Fn+Q): ventiladores y potencia al máximo que permite tu portátil.".into(),
-            Some(Via::Asus) => "Modo Turbo de ASUS (como Fn+F5): ventiladores y potencia al máximo que permite tu portátil.".into(),
+            Some(Via::Asus) => "El modo más fuerte de ASUS, el mismo de MyASUS: ventiladores y potencia al máximo que permite tu portátil.".into(),
+            None if m.contains("asus") => match Atk::abrir() {
+                None => "No encontré el controlador de ASUS. Instala MyASUS (trae «ASUS System Control Interface»), reinicia y vuelve a mirar.".into(),
+                Some(k) => format!(
+                    "Tu ASUS no deja cambiar el modo desde aquí (contestó {:X?} y {:X?}). Cámbialo con Fn + F o en MyASUS.",
+                    k.pedir(b"DSTS", ASUS_MODO, 0),
+                    k.pedir(b"DSTS", ASUS_MODO_VIVO, 0)
+                ),
+            },
             None => a_mano(&marca).into(),
         };
         Portatil { modelo: format!("{marca} {nombre}").trim().to_string(), via, detalle }
@@ -197,11 +212,23 @@ mod win {
                 Ok("Ventiladores: modo Rendimiento de Lenovo".into())
             }
             Via::Asus => {
-                let turbo = asus_turbo(antes.a);
-                if antes.b != turbo && !Atk::abrir().is_some_and(|k| k.poner(antes.a, turbo)) {
-                    return Err(no());
+                if antes.b == asus_fuertes(antes.a)[0] {
+                    return Ok("Ventiladores: ya los tenías en el modo más fuerte de ASUS y así se quedan al terminar".into());
                 }
-                Ok("Ventiladores: modo Turbo de ASUS".into())
+                let k = Atk::abrir().ok_or_else(no)?;
+                for &m in asus_fuertes(antes.a) {
+                    // El 3 solo cuenta si al leerlo sigue ahí: hay modelos que lo aceptan y no lo ponen.
+                    if k.poner(antes.a, m) && (m != 3 || k.leer(antes.a) == Some(3)) {
+                        return Ok(match m {
+                            3 => "Ventiladores: a toda velocidad (ASUS)",
+                            2 => "Ventiladores: modo Rendimiento de ASUS",
+                            _ => "Ventiladores: modo Turbo de ASUS",
+                        }
+                        .into());
+                    }
+                }
+                k.poner(antes.a, antes.b);
+                Err(no())
             }
         }
     }
@@ -220,7 +247,7 @@ mod win {
                 Err(_) => false,
             },
             // El modo leído no es de fiar en todos los ASUS: se devuelve siempre el de antes.
-            Via::Asus => antes.b == asus_turbo(antes.a) || Atk::abrir().is_some_and(|k| k.poner(antes.a, antes.b)),
+            Via::Asus => Atk::abrir().is_some_and(|k| k.poner(antes.a, antes.b)),
         }
     }
 
@@ -350,12 +377,12 @@ mod win {
             unsafe { DeviceIoControl(self.0, 0x0022_240C, Some(e.as_ptr().cast()), e.len() as u32, Some(s.as_mut_ptr().cast()), 16, Some(&mut n), None) }.ok()?;
             Some(s[0])
         }
-        /// (dispositivo, modo) del que tenga este portátil. El bit 16 dice si existe.
+        /// (dispositivo, modo) del que tenga este portátil.
         fn modo(&self) -> Option<(u32, u32)> {
-            [ASUS_MODO, ASUS_MODO_VIVO].into_iter().find_map(|d| {
-                let r = self.pedir(b"DSTS", d, 0)?;
-                (r & 0xFFFF_0000 == 0x1_0000 && r & 0xff <= 2).then_some((d, r & 0xff))
-            })
+            [ASUS_MODO, ASUS_MODO_VIVO].into_iter().find_map(|d| Some((d, self.leer(d)?)))
+        }
+        fn leer(&self, dispositivo: u32) -> Option<u32> {
+            asus_modo(self.pedir(b"DSTS", dispositivo, 0)?)
         }
         fn poner(&self, dispositivo: u32, modo: u32) -> bool {
             self.pedir(b"DEVS", dispositivo, modo) == Some(1)
@@ -381,7 +408,11 @@ mod pruebas {
 
     #[test]
     fn asus_y_marcas_a_mano() {
-        assert_eq!((asus_turbo(ASUS_MODO), asus_turbo(ASUS_MODO_VIVO)), (1, 2));
+        // Respuestas reales de varios Vivobook (lista de correo de Linux, asus-wmi, octubre de 2024).
+        assert_eq!([0x13_0000, 0x07_0001, 0x02_0002, 0x0A07_0000, 0x01_0002].map(asus_modo), [Some(0), Some(1), Some(2), Some(0), Some(2)]);
+        assert_eq!(asus_modo(0x2A07_0003), Some(3)); // Vivobook S 16 M3607HA con los ventiladores a toda velocidad
+        assert_eq!([0, 0xFFFF_FFFE, 0x07_0009].map(asus_modo), [None; 3]);
+        assert_eq!((asus_fuertes(ASUS_MODO), asus_fuertes(ASUS_MODO_VIVO)), (&[1][..], &[3, 2][..]));
         assert!(a_mano("HP").contains("OMEN"));
         assert!(a_mano("Micro-Star International Co., Ltd.").contains("Cooler Boost"));
         assert!(a_mano("Beelink").contains("aplicación"));
