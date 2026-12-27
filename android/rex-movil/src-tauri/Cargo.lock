@@ -3255,7 +3255,7 @@ dependencies = [
 
 [[package]]
 name = "rex-movil"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "base64 0.22.1",
  "brotli-decompressor",

@@ -16,9 +16,10 @@ async function entrar(p) {
   }
 }
 
-async function abrir(nav, errores, { vacia = false, tam = { width: 1280, height: 800 }, idioma = 'es', url = URL_, abierto } = {}) {
+async function abrir(nav, errores, { vacia = false, tam = { width: 1280, height: 800 }, idioma = 'es', url = URL_, abierto, sinPcsx2 = false, viejo = false } = {}) {
   const ctx = await nav.newContext({ viewport: tam });
-  await ctx.addInitScript(({ vacia, idioma, abierto }) => {
+  await ctx.addInitScript(({ vacia, idioma, abierto, sinPcsx2, viejo }) => {
+    if (viejo) localStorage.setItem('prueba.emu', JSON.stringify({ abierto: null, faltaMotor: false, listo: true, propio: true, viejo: true }));
     if (abierto !== undefined) localStorage.setItem('prueba.emu', JSON.stringify({ abierto, faltaMotor: false, listo: true, seguir: false }));
     localStorage.setItem('rex-idioma-elegido', '1'); localStorage.setItem('rex-idioma', idioma); localStorage.setItem('rex.linux.avisoVisto', '1');
     localStorage.setItem('rex.tutorial', '{"pc":1,"cel":1,"que":1}'); sessionStorage.setItem('rex-saludo', '1');
@@ -39,7 +40,7 @@ async function abrir(nav, errores, { vacia = false, tam = { width: 1280, height:
       apk_pc_estado: () => ({ windows: true, emuladores: [], juegos: [], scrcpy: false }),
       biblioteca_listar: () => [], pantalla_estado: () => ({ disponible: false }), descargas_en_curso: () => [],
       consola_nucleos: () => ['fceumm', 'snes9x', 'gambatte', 'mgba', 'genesis_plus_gx', 'swanstation', 'melondsds'].map(id => ({ id, consola: id, extensiones: [], bios: id === 'swanstation', instalado: id === 'snes9x' })),
-      emuladores_lista: () => [['pcsx2', 'PCSX2', 'BIOS de tu PS2.', true, ''], ['rpcs3', 'RPCS3', 'Firmware oficial de PS3.', false, ''], ['shadps4', 'shadPS4 (experimental)', 'Juegos volcados.', false, 'EXPERIMENTAL'], ['kyty', 'Kyty (muy experimental)', 'Solo Windows.', false, 'MUY EXPERIMENTAL'], ['ppsspp', 'PPSSPP', 'Nada: no pide BIOS.', false, '']]
+      emuladores_lista: () => [['pcsx2', 'PCSX2', 'BIOS de tu PS2.', !sinPcsx2, ''], ['rpcs3', 'RPCS3', 'Firmware oficial de PS3.', false, ''], ['shadps4', 'shadPS4 (experimental)', 'Juegos volcados.', false, 'EXPERIMENTAL'], ['kyty', 'Kyty (muy experimental)', 'Solo Windows.', false, 'MUY EXPERIMENTAL'], ['ppsspp', 'PPSSPP', 'Nada: no pide BIOS.', false, '']]
         .map(([id, nombre, necesita, instalado, experimental]) => ({ id, nombre, necesita, experimental, instalado, juegos: [], abre_solo: id !== 'shadps4', version: instalado ? 'v2.6' : null, manual: false, propio: false, carpeta: '' })),
       emu_biblioteca: bib, emu_buscar: bib,
       emu_carpeta: a => { carpetas = a.quitar ? carpetas.filter(c => c !== a.ruta) : [...carpetas, a.ruta]; if (!a.quitar) juegos = [j('ps2-90001', 'ps2', 'Juego de la carpeta nueva', 2)]; return bib(); },
@@ -68,10 +69,10 @@ async function abrir(nav, errores, { vacia = false, tam = { width: 1280, height:
     };
     Object.assign(R, {
       emu_abierto: () => E.abierto, emu_panel: () => null, emu_orden: a => { if (!E.abierto) throw 'SIN_JUEGO'; if (!ORDENES[a.que]) throw 'orden sin simular: ' + a.que; return ORDENES[a.que](a.v); },
-      emu_motor: a => ({ dentro: ['ps1', 'psp'].includes(a.consola), listo: E.listo, propio: a.consola === 'psp' ? !!E.propio : null, emulador: '', opciones }),
-      emu_motor_bajar: a => { E.listo = true; E.faltaMotor = false; if (a.propio != null) E.propio = a.propio; },
+      emu_motor: a => ({ dentro: ['ps1', 'psp', 'ps2'].includes(a.consola), listo: E.listo, propio: a.consola === 'psp' ? !!E.propio : null, viejo: a.consola === 'psp' && !!E.viejo, nombre: a.consola === 'ps2' ? 'PS2REX' : null, emulador: '', opciones }),
+      emu_motor_bajar: a => { E.listo = true; E.faltaMotor = E.viejo = false; if (a.propio != null) E.propio = a.propio; },
       emu_recuerdo: () => ({ calidad: null, ajustes: null, seguir: E.seguir }),
-      emu_jugar: () => { if (E.faltaMotor) throw 'FALTA_MOTOR'; E.abierto = { consola: 'ps1', id: 'ps1-20001', serie: '', titulo: 'Crash Bandicoot', dentro: true, segundos: 0 }; },
+      emu_jugar: a => { if (E.faltaMotor && !a.juego.aparte) throw 'FALTA_MOTOR'; E.abierto = { consola: 'ps1', id: 'ps1-20001', serie: '', titulo: 'Crash Bandicoot', dentro: true, segundos: 0 }; },
     });
     // ---- comprimidos y partidas guardadas ----
     let soltar = null, guardado = 500;
@@ -83,6 +84,7 @@ async function abrir(nav, errores, { vacia = false, tam = { width: 1280, height:
         return '/juegos/secreto/disco.iso';
       },
       emu_sacar_cancelar: () => soltar?.(),
+      emu_texturas: () => !!window.__hd, emu_texturas_poner: () => { window.__hd = true; return 3; }, emu_texturas_quitar: () => { window.__hd = false; },
       guardadas_lista: () => [{ cual: '|BASLUS-1', titulo: 'Partida <img src=x onerror=alert(5)>', nombre: 'BASLUS-20001', bytes: 8192, fecha: 1700000000, protegida: false, borrada: false }],
       guardadas_copias: () => [{ copia: 'a', fecha: 1690000000 }], guardadas_volver: () => null, guardadas_traer: () => ({ traidas: 2, saltadas: 1 }),
       guardadas_buscar: a => ({ cuantos: 1, lista: [{ d: 16, valor: a.valor, tipo: 2 }] }), guardadas_cambiar: a => { guardado = a.cambios[0].valor; },
@@ -90,7 +92,7 @@ async function abrir(nav, errores, { vacia = false, tam = { width: 1280, height:
     const oyentes = [];
     window.__emitir = (payload, nombre = 'emu') => oyentes.filter(x => x[0] === nombre).forEach(x => x[1]({ payload }));
     window.__TAURI__ = { core: { invoke: async (c, a) => { window.__llamadas.push([c, a]); if (R[c]) return R[c](a || {}); throw 'sin simular'; } }, event: { listen: async (n, f) => { oyentes.push([n, f]); return () => {}; } }, dialog: { open: async o => (o.directory ? '/juegos/nueva' : window.__elegir || '/juegos/suelto.iso') } };
-  }, { vacia, idioma, abierto });
+  }, { vacia, idioma, abierto, sinPcsx2, viejo });
   const p = await ctx.newPage();
   p.on('pageerror', e => errores.push(String(e)));
   p.on('dialog', d => { errores.push('cuadro inesperado: ' + d.message()); d.dismiss(); });
@@ -265,7 +267,7 @@ const tab = (p, t) => p.click(`.emuTabs [data-tab="${t}"]`);
   assert(await p.locator('.emuFicha[open]').count(), 'la ficha sigue');
   await p.context().close();
 
-  // El panel: dentro de REX (PS1), con sus cuatro pestañas.
+  // El panel: dentro de REX (PS1), con sus cinco pestañas.
   const panel = async (abierto, idioma = 'es') => {
     const q = await abrir(nav, errores, { idioma, tam: { width: 470, height: 760 }, url: PANEL, abierto });
     return q;
@@ -273,7 +275,7 @@ const tab = (p, t) => p.click(`.emuTabs [data-tab="${t}"]`);
   const DENTRO = { consola: 'ps1', id: 'ps1-20001', serie: 'SLUS-20001', titulo: 'Crash <img src=x onerror=alert(4)>', dentro: true, segundos: 0 };
   p = await panel(DENTRO);
   await p.waitForSelector('.lugar');
-  assert.strictEqual(await p.locator('#pestanas [role=tab]').count(), 4);
+  assert.strictEqual(await p.locator('#pestanas [role=tab]').count(), 5);
   assert.strictEqual(await p.locator('img').count(), 0, 'los nombres no se ejecutan');
   assert((await llamo(p, 'emu_orden')).some(a => a.que === 'pausa' && a.v.si), 'pausa al abrir');
   await p.click('[data-lugar="1"] >> text=Guardar');
@@ -339,7 +341,7 @@ const tab = (p, t) => p.click(`.emuTabs [data-tab="${t}"]`);
   // El panel en inglés: no queda español a la vista.
   p = await panel(DENTRO, 'en');
   const sueltos = new Set();
-  for (const t of ['partida', 'trucos', 'ajustes', 'ayuda']) {
+  for (const t of ['partida', 'trucos', 'ajustes', 'controles', 'ayuda']) {
     await p.click(`[data-tab="${t}"]`);
     await p.waitForTimeout(500);
     if (t === 'ajustes') await p.click('summary');
@@ -366,6 +368,67 @@ const tab = (p, t) => p.click(`.emuTabs [data-tab="${t}"]`);
   await p.click('.emuFranja [data-a="motor-propio"]');
   await p.waitForSelector('.emuFranja [data-a="motor-propio"][data-si]', { state: 'attached' });
   assert.deepStrictEqual((await llamo(p, 'emu_motor_bajar')).map(x => x.propio), [null, null, true, false]);
+  await p.context().close();
+
+  // PSREX de una versión anterior: se ofrece actualizarlo.
+  p = await abrir(nav, errores, { viejo: true });
+  await tab(p, 'psp');
+  await p.evaluate(() => { document.querySelector('.emuFranja .emuMas').open = true; });
+  await p.click('.emuFranja [data-al-dia]');
+  await p.waitForFunction(() => !document.querySelector('.emuFranja [data-al-dia]'));
+  assert.deepStrictEqual((await llamo(p, 'emu_motor_bajar')).map(x => x.propio), [true]);
+  await p.context().close();
+
+  // PS2 con PCSX2 instalado: abre PCSX2; quitando la marca, PS2REX dentro de REX.
+  p = await abrir(nav, errores);
+  await tab(p, 'ps2');
+  assert(/PCSX2/.test(await p.textContent('.emuFranjaTxt')));
+  await p.click('.emuJuego[data-id="ps2-10002"]');
+  await p.click('.emuFicha .emuJugar');
+  await p.waitForFunction(() => window.__llamadas.some(x => x[0] === 'emu_jugar'));
+  assert.strictEqual((await llamo(p, 'emu_jugar'))[0].juego.aparte, true);
+  assert.strictEqual((await llamo(p, 'emu_motor_bajar')).length, 0, 'con PCSX2 no baja nada');
+  await p.evaluate(() => { window.__emu.abierto = null; });
+  await p.click('.emuOpciones > summary');
+  assert(await p.isChecked('.emuAparte input'));
+  await p.uncheck('.emuAparte input');
+  await foto(p, 'pc_ps2_con_pcsx2');
+  await p.click('.emuFicha .emuJugar');
+  await p.waitForFunction(() => window.__llamadas.filter(x => x[0] === 'emu_jugar').length === 3);
+  assert.strictEqual((await llamo(p, 'emu_jugar'))[2].juego.aparte, false);
+  assert.strictEqual((await llamo(p, 'emu_motor_bajar'))[0].consola, 'ps2', 'baja PS2REX');
+  await p.context().close();
+
+  // PS2 sin PCSX2: se ofrece PS2REX, sin BIOS.
+  p = await abrir(nav, errores, { sinPcsx2: true });
+  await tab(p, 'ps2');
+  await p.waitForSelector('.emuFranja [data-a="bajar-motor"]');
+  assert(/PS2REX, sin BIOS. Abre menos juegos que PCSX2/.test(await p.textContent('.emuFranja')));
+  await p.click('.emuFranja .emuMas summary');
+  assert(await p.locator('.emuFranja [data-a="instalar"][data-e="pcsx2"]').count(), 'PCSX2 sigue a mano');
+  await foto(p, 'pc_ps2_sin_pcsx2');
+  await p.click('.emuJuego[data-id="ps2-10002"]');
+  await p.click('.emuFicha .emuJugar');
+  await p.waitForFunction(() => window.__llamadas.filter(x => x[0] === 'emu_jugar').length === 2);
+  assert.strictEqual((await llamo(p, 'emu_jugar'))[1].juego.aparte, false);
+  assert.strictEqual(await p.locator('.emuAparte').count(), 0);
+  await foto(p, 'pc_ps2rex_ficha');
+  await p.context().close();
+
+  // Texturas HD: en «Más» de la ficha de un juego de PSP. Ponerlas, jugar con ellas encendidas y quitarlas.
+  p = await abrir(nav, errores);
+  await tab(p, 'psp');
+  await p.click('.emuJuego[data-id="psp-30001"]');
+  await p.click('.emuOpciones > summary');
+  await p.click('.emuTexturas [data-t="poner"]');
+  await p.waitForSelector('.emuTexturas [data-t="quitar"]');
+  assert.deepStrictEqual((await llamo(p, 'emu_texturas_poner')).map(x => [x.serie, x.reemplazar]), [['SLUS-30001', false]]);
+  assert.strictEqual(await p.evaluate(() => EmuComun.leer('psp-30001').hd), true);
+  assert.strictEqual(await p.evaluate(() => EmuComun.valores([{ id: 'texture_replacement', equilibrado: 'disabled' }], EmuComun.leer('psp-30001')).texture_replacement), 'enabled');
+  await p.click('.emuTexturas [data-t="quitar"]');
+  await p.click('.emuFicha .rxs-capa [data-r="1"]');
+  await p.waitForFunction(() => !document.querySelector('.emuTexturas [data-t="quitar"]'));
+  assert.strictEqual(await p.evaluate(() => EmuComun.leer('psp-30001').hd), false);
   await p.context().close();
 
   // En inglés.

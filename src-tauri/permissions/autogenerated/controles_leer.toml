@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-controles-leer"
+description = "Enables the controles_leer command without any pre-configured scope."
+commands.allow = ["controles_leer"]
+
+[[permission]]
+identifier = "deny-controles-leer"
+description = "Denies the controles_leer command without any pre-configured scope."
+commands.deny = ["controles_leer"]

@@ -16,11 +16,13 @@ const MOTORES: &[Motor] = &[
 ];
 /// El PSP nuestro: PPSSPP compilado por REX. Su `nombre` es el que ve la gente; se cambia solo aquí. Comparte carpeta, partidas, ajustes y trucos con el de siempre.
 const PSP_REX: Motor = Motor { consola: "psp", archivo: "rexpsp_libretro_android.so", sistema: "PPSSPP", seña: "bios/PPSSPP/compat.ini", nombre: "PSREX" };
-fn es_rex(m: &Motor) -> bool { m.archivo == PSP_REX.archivo }
-/// `cual`: «rex» o nada (el de siempre). Solo cuenta en PSP.
+/// El PS2 nuestro: Play! compilado por REX (android/ps2). Sin BIOS. Comparte carpeta, partidas (también las rápidas), ajustes y trucos con Play!.
+const PS2_REX: Motor = Motor { consola: "ps2", archivo: "rexps2_libretro_android.so", sistema: "", seña: "", nombre: "PS2REX" };
+fn es_rex(m: &Motor) -> bool { m.archivo == PSP_REX.archivo || m.archivo == PS2_REX.archivo }
+/// `cual`: «rex» o nada (el de siempre). Solo cuenta en PSP y PS2.
 fn motor(consola: &Option<String>, cual: &Option<String>) -> Result<&'static Motor, String> {
     let c = consola.as_deref().unwrap_or("ps1");
-    if c == "psp" && cual.as_deref() == Some("rex") { return Ok(&PSP_REX) }
+    match (c, cual.as_deref()) { ("psp", Some("rex")) => return Ok(&PSP_REX), ("ps2", Some("rex")) => return Ok(&PS2_REX), _ => {} }
     MOTORES.iter().find(|m| m.consola == c).ok_or_else(|| "Esa consola no se juega dentro de REX".into())
 }
 
@@ -33,17 +35,26 @@ fn abi() -> Option<&'static str> {
 /// PS2 y el PSP nuestro necesitan un celular de 64 bits.
 fn puede_en(m: &Motor, abi: &str) -> bool { abi != "armeabi-v7a" || (m.consola != "ps2" && !es_rex(m)) }
 fn puede(m: &Motor) -> bool { abi().is_some_and(|a| puede_en(m, a)) }
+/// Donde quedan los motores que compila REX.
+fn de_rex(m: &Motor, abi: &str) -> String { format!("https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rex{}-{abi}.zip", m.consola) }
 fn direccion(m: &Motor, abi: &str) -> String {
-    if es_rex(m) { return format!("https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rexpsp-{abi}.zip") }
+    if es_rex(m) { return de_rex(m, abi) }
     format!("https://buildbot.libretro.com/nightly/android/latest/{abi}/{}.zip", m.archivo)
 }
 fn listo(dir: &Path, m: &Motor) -> bool { dir.join(m.archivo).is_file() && (m.seña.is_empty() || dir.join(m.seña).is_file()) }
 
-/// `consola`: «ps1» (si no se dice), «psp» o «ps2». `motor`: «rex» para el PSP nuestro.
+/// Se sube cuando cambia android/psp (igual que en el PC, emu_juego.rs): a quien tenga uno anterior se le ofrece actualizarlo.
+const PSREX_V: &str = "2";
+fn viejo(dir: &Path, m: &Motor) -> bool {
+    m.archivo == PSP_REX.archivo && dir.join(m.archivo).is_file() && std::fs::read_to_string(dir.join("rexpsp.version")).map_or(true, |v| v.trim() != PSREX_V)
+}
+
+/// `consola`: «ps1» (si no se dice), «psp» o «ps2». `motor`: «rex» para el PSP o el PS2 nuestros.
 #[tauri::command]
 pub fn ps1_estado(app: AppHandle, consola: Option<String>, motor: Option<String>) -> Result<Value, String> {
     let m = self::motor(&consola, &motor)?;
-    Ok(json!({ "listo": listo(&carpeta(&app, m)?, m), "sirve": cfg!(target_os = "android") && puede(m), "nombre": m.nombre }))
+    let dir = carpeta(&app, m)?;
+    Ok(json!({ "listo": listo(&dir, m), "viejo": viejo(&dir, m), "sirve": cfg!(target_os = "android") && puede(m), "nombre": m.nombre }))
 }
 
 /// Todos los ajustes con su explicación, para que el jugador los vea y los mueva.
@@ -57,6 +68,30 @@ pub fn ps1_opciones(consola: Option<String>) -> Value {
 pub fn ps1_ajustes(app: AppHandle, consola: Option<String>, id: String) -> Result<Value, String> {
     let f = carpeta(&app, motor(&consola, &None)?)?.join("ajustes").join(format!("{}.json", rex_ps1::partidas::limpio(&id)));
     Ok(std::fs::read(f).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null))
+}
+
+/// Paquete de texturas HD de ese juego de PSP (PPSSPP y PSREX comparten la carpeta).
+#[tauri::command]
+pub fn psp_texturas(app: AppHandle, serie: String) -> bool {
+    carpeta(&app, &MOTORES[1]).is_ok_and(|d| crate::play_texturas::hay(&d, &serie))
+}
+#[tauri::command]
+pub async fn psp_texturas_poner(app: AppHandle, uri: String, serie: String, reemplazar: bool) -> Result<usize, String> {
+    use tauri::Emitter;
+    if !uri_buena(&uri) { return Err("REX no puede abrir ese archivo".into()) }
+    let d = carpeta(&app, &MOTORES[1])?;
+    crate::play::aparte(move || {
+        let libre = crate::play::orden(json!({ "que": "propia" }))?["libre"].as_u64().unwrap_or(u64::MAX);
+        let mut visto = 0;
+        crate::play_texturas::poner(crate::play::abrir_uri(&uri)?.into(), &d, &serie, reemplazar, libre, &mut |hechos, total| {
+            let va = hechos * 100 / total.max(1);
+            if va != visto { visto = va; let _ = app.emit("texturas-avance", va); }
+        })
+    }).await
+}
+#[tauri::command]
+pub fn psp_texturas_quitar(app: AppHandle, serie: String) -> Result<(), String> {
+    crate::play_texturas::quitar(&carpeta(&app, &MOTORES[1])?, &serie)
 }
 
 /// Si el último juego se cerró solo: cuál fue y por qué. RexPs1.kt deja «abriendo.json» mientras el juego está a la vista.
@@ -111,13 +146,17 @@ pub async fn ps1_bajar(app: AppHandle, consola: Option<String>, motor: Option<St
     let abi = abi().filter(|_| puede(m)).ok_or_else(|| format!("Este teléfono no puede con el emulador de {}", m.nombre))?;
     let dir = carpeta(&app, m)?;
     let partes = if m.sistema.is_empty() { 1 } else { 2 };
-    if !dir.join(m.archivo).is_file() {
-        let zip = traer(&app, m, &direccion(m, abi), 0, partes).await?;
-        let a = dir.join(m.archivo);
+    if !dir.join(m.archivo).is_file() || viejo(&dir, m) {
+        // PS1: el mismo motor en la versión que REX compila y prueba (android/ps1); si no está, el de libretro.
+        let nuestro = if m.consola == "ps1" { traer(&app, m, &de_rex(m, abi), 0, partes).await.ok() } else { None };
+        let zip = match nuestro { Some(z) => z, None => traer(&app, m, &direccion(m, abi), 0, partes).await? };
+        let (a, marca) = (dir.join(m.archivo), dir.join("rexpsp.version"));
         en_hilo(move || {
             let mut so = nucleo_del_zip(&zip, m)?;
             if m.consola == "psp" && !es_rex(m) { rex_ps1::nucleo::preparar_psp(&mut so); }
-            rex_ps1::partidas::escribir(&a, &so)
+            rex_ps1::partidas::escribir(&a, &so)?;
+            if m.archivo == PSP_REX.archivo { rex_ps1::partidas::escribir(&marca, PSREX_V.as_bytes())?; }
+            Ok(())
         }).await?;
     }
     if !listo(&dir, m) {
@@ -133,7 +172,7 @@ async fn traer(app: &AppHandle, m: &Motor, url: &str, parte: u64, partes: u64) -
     let mal = |_| format!("No pude bajar el emulador de {} (¿hay internet?)", m.nombre);
     let r = reqwest::Client::new().get(url).send().await.map_err(mal)?;
     // La versión nueva puede estar a medio subir: el internet no tiene la culpa.
-    if es_rex(m) && r.status() == reqwest::StatusCode::NOT_FOUND { return Err(format!("{} todavía no está listo para bajar. Mientras tanto, usa PPSSPP.", m.nombre)) }
+    if es_rex(m) && r.status() == reqwest::StatusCode::NOT_FOUND { return Err(format!("{} todavía no está listo para bajar. Mientras tanto, usa {}.", m.nombre, if m.consola == "ps2" { "Play!" } else { "PPSSPP" })) }
     let mut r = r.error_for_status().map_err(mal)?;
     let total = r.content_length().unwrap_or(10 << 20).max(1);
     let (mut b, mut antes) = (Vec::new(), 101);
@@ -221,9 +260,11 @@ pub fn ps1_jugar(app: AppHandle, archivos: Vec<Archivo>, principal: String, titu
     p["serie"] = json!(serie);
     abrir_pantalla(&p.to_string())
 }
-/// Las partidas rápidas de un motor pueden no abrir en el otro: cada uno guarda las suyas.
+/// Las partidas rápidas de un motor de PSP pueden no abrir en el otro: cada uno guarda las suyas. Las de PS2 abren en los dos.
 fn marcar_motor(p: &mut Value, m: &Motor) {
-    if es_rex(m) { p["motor"] = json!("rex"); p["rapidas"] = json!("rapidas_rex"); }
+    if !es_rex(m) { return }
+    p["motor"] = json!("rex");
+    if m.consola == "psp" { p["rapidas"] = json!("rapidas_rex"); }
 }
 #[allow(clippy::too_many_arguments)]
 fn pedido(nucleo: &Path, datos: &Path, archivos: Vec<Archivo>, principal: String, titulo: String, id: String, calidad: String, ajustes: std::collections::HashMap<String, String>) -> Value {
@@ -339,7 +380,10 @@ mod nativo {
             let mut g = PARTIDA.lock().unwrap_or_else(|e| e.into_inner());
             g.0 = None;
             poner_pintor(Some(Box::new(pintar)));
-            g.0 = Some(Partida::abrir(p, lista)?);
+            let j = Partida::abrir(p, lista)?;
+            // PS1 dibuja sin la gráfica: solo pasa por ella si hay filtros de REX que ponerle. Si no se puede, sale como siempre.
+            if rex_ps1::grafica::hay_repaso() { if let Err(e) = j.con_grafica_propia() { rex_ps1::nucleo::apuntar(&e) } }
+            g.0 = Some(j);
             Ok(())
         })();
         sale(&env, &r.err().unwrap_or_default())
@@ -414,8 +458,15 @@ mod pruebas {
         let rex = motor(&s("psp"), &s("rex")).unwrap();
         assert_eq!(rex.archivo, "rexpsp_libretro_android.so");
         assert_eq!(motor(&s("psp"), &None).unwrap().archivo, "ppsspp_libretro_android.so");
-        // En otras consolas se ignora.
-        assert_eq!(motor(&s("ps2"), &s("rex")).unwrap().archivo, "play_libretro_android.so");
+        let dos = motor(&s("ps2"), &s("rex")).unwrap();
+        assert_eq!((dos.archivo, dos.nombre), ("rexps2_libretro_android.so", "PS2REX"));
+        assert_eq!(motor(&s("ps2"), &None).unwrap().archivo, "play_libretro_android.so");
+        assert_eq!(direccion(dos, "arm64-v8a"), "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rexps2-arm64-v8a.zip");
+        assert!(es_rex(dos) && puede_en(dos, "arm64-v8a") && !puede_en(dos, "armeabi-v7a"));
+        let mut q = json!({});
+        marcar_motor(&mut q, dos);
+        assert_eq!(q, json!({ "motor": "rex" }));
+        // En PS1 se ignora.
         assert_eq!(motor(&None, &s("rex")).unwrap().consola, "ps1");
         assert_eq!(direccion(rex, "arm64-v8a"), "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rexpsp-arm64-v8a.zip");
         assert!(puede_en(rex, "arm64-v8a") && puede_en(rex, "x86_64") && !puede_en(rex, "armeabi-v7a"));
@@ -437,6 +488,18 @@ mod pruebas {
         assert!(super::nucleo_del_zip(&zip(&[(super::MOTORES[0].archivo, b"MZ")]), &super::MOTORES[0]).is_err());
         assert!(super::nucleo_del_zip(&zip(&[(super::MOTORES[0].archivo, b"\x7fELF"), ("x", b"")]), &super::MOTORES[0]).is_err());
         assert!(super::nucleo_del_zip(b"nada", &super::MOTORES[0]).is_err());
+    }
+    #[test]
+    fn psrex_de_antes_se_actualiza() {
+        let d = std::env::temp_dir().join(format!("rex_viejo_{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        assert!(!super::viejo(&d, &super::PSP_REX), "sin motor no hay nada que actualizar");
+        std::fs::write(d.join(super::PSP_REX.archivo), b"x").unwrap();
+        assert!(super::viejo(&d, &super::PSP_REX), "los de la v0.48 no traen marca");
+        std::fs::write(d.join("rexpsp.version"), super::PSREX_V).unwrap();
+        assert!(!super::viejo(&d, &super::PSP_REX));
+        assert!(!super::viejo(&d, &super::MOTORES[1]));
+        std::fs::remove_dir_all(d).unwrap();
     }
     #[test]
     fn sistema_y_rutas() {

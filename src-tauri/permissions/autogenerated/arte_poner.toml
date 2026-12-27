@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-arte-poner"
+description = "Enables the arte_poner command without any pre-configured scope."
+commands.allow = ["arte_poner"]
+
+[[permission]]
+identifier = "deny-arte-poner"
+description = "Denies the arte_poner command without any pre-configured scope."
+commands.deny = ["arte_poner"]

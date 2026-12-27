@@ -4,6 +4,7 @@
 // REX le habla por la entrada estándar y oye por la salida, un renglón JSON cada vez:
 //   entra  {"n":1,"que":"guardar","v":{"n":1}}     sale  {"n":1,"ok":{}} o {"n":1,"error":"…"}
 //   sale   {"evento":"listo"|"marcha"|"menu"|"aviso"|"fin", …}
+use crate::controles::{Control, Controles, juntar};
 use crate::sonido::Sonido;
 use minifb::{Key, KeyRepeat, Scale, ScaleMode, Window, WindowOptions};
 use rex_ps1::nucleo::{self, Partida, Pedido};
@@ -31,28 +32,6 @@ fn escuchar() -> Receiver<Value> {
         }
     });
     rx
-}
-
-/// Bits = ids libretro. Palancas: izquierda x, y; derecha x, y.
-#[derive(Default, Clone, Copy)]
-struct Control { botones: u16, palancas: [i16; 4] }
-
-fn del_teclado(v: &Window) -> Control {
-    let mut b = crate::teclado(v);
-    for (k, i) in [(Key::Key1, 12), (Key::Key2, 13)] { if v.is_key_down(k) { b |= 1 << i } }
-    let eje = |menos: Key, mas: Key| (v.is_key_down(mas) as i16 - v.is_key_down(menos) as i16) * 32767;
-    // I J K L = palanca izquierda; el teclado numérico, la derecha.
-    Control { botones: b, palancas: [eje(Key::J, Key::L), eje(Key::I, Key::K), eje(Key::NumPad4, Key::NumPad6), eje(Key::NumPad8, Key::NumPad2)] }
-}
-fn del_mando(m: &gilrs::Gamepad) -> Control {
-    use gilrs::Axis::*;
-    let e = |a, s: f32| { let x = m.value(a) * s; if x.abs() < 0.12 { 0 } else { (x * 32767.0) as i16 } };
-    Control { botones: crate::botones(m), palancas: [e(LeftStickX, 1.0), e(LeftStickY, -1.0), e(RightStickX, 1.0), e(RightStickY, -1.0)] }
-}
-fn juntar(a: Control, b: Control) -> Control {
-    let mut p = a.palancas;
-    for (x, y) in p.iter_mut().zip(b.palancas) { if *x == 0 { *x = y } }
-    Control { botones: a.botones | b.botones, palancas: p }
 }
 
 /// La imagen, lo más grande que quepa sin deformarse: (x, y, ancho, alto).
@@ -85,6 +64,7 @@ pub fn correr(pedido: &Path) -> Result<(), String> {
     let (mut fps, hz, mut aspecto) = j.av();
     let sonido = Sonido::abrir(hz);
     let mut mandos = gilrs::Gilrs::new().ok();
+    let mut ctl = Controles::nuevo(&crudo["controles"], false, true);
     // PPSSPP abre el juego poco a poco; mientras tanto la ventana responde.
     let espera = Instant::now();
     while !j.arranco() && !j.se_cerro() && espera.elapsed() < Duration::from_secs(40) {
@@ -113,7 +93,8 @@ pub fn correr(pedido: &Path) -> Result<(), String> {
                 "pausa" => { pausa = o["v"]["si"] == true; if !pausa { pantalla.al_frente() } Ok(json!({})) }
                 "rapido" => { rapido = o["v"]["si"] == true; Ok(json!({})) }
                 "llena" => { pantalla.cambiar(&mut ventana); Ok(json!({})) }
-                "salir" => { ventana.set_title("Guardando…"); decir(json!({ "n": o["n"], "ok": {} })); return salir(j, false) }
+                "controles" => { ctl.poner(&o["v"]); Ok(json!({})) }
+                "salir" => { ctl.soltar(&mut ventana); ventana.set_title("Guardando…"); decir(json!({ "n": o["n"], "ok": {} })); return salir(j, false) }
                 "foto" => j.foto().ok_or_else(|| "Todavía no hay imagen".into()).and_then(|f| foto(f, o["v"]["ruta"].as_str().unwrap_or(""))),
                 _ => {
                     let r = ordenes::orden(&mut j, que, &o["v"]);
@@ -141,25 +122,29 @@ pub fn correr(pedido: &Path) -> Result<(), String> {
         if llena { pantalla.cambiar(&mut ventana); medida = (0, 0); }
         if guarda { avisar(j.guardar_rapida(1), "Guardado en el lugar 1"); proximo = ns(); }
         if carga { avisar(j.cargar_rapida(1), "Volviste al lugar 1"); proximo = ns(); }
-        // 3. Los controles: el teclado y el primer mando son el jugador 1; el segundo mando, el 2.
-        let (mut uno, mut dos) = (del_teclado(&ventana), Control::default());
+        // 3. Los controles: el teclado, el ratón y el primer mando son el jugador 1; el segundo mando, el 2.
+        let l = ctl.leer(&mut ventana);
+        let (mut uno, mut dos, mut pide_rapido) = (l.control, Control::default(), l.rapido);
         if let Some(g) = mandos.as_mut() {
             while g.next_event().is_some() {}
             let mut l = g.gamepads();
             if let Some((_, m)) = l.next() {
-                uno = juntar(uno, del_mando(&m));
+                let x = ctl.mando(&m);
+                uno = juntar(uno, x.control);
+                pide_rapido |= x.rapido;
                 // El botón del medio, o Select y Start a la vez, abre el menú.
                 let ya = m.is_pressed(gilrs::Button::Mode) || uno.botones & 0b1100 == 0b1100;
                 menu |= ya && !antes_menu;
                 antes_menu = ya;
                 if ya { uno.botones &= !0b1100 }
             }
-            if let Some((_, m)) = l.next() { dos = del_mando(&m) }
+            if let Some((_, m)) = l.next() { dos = ctl.mando(&m).control }
         }
         // Si REX se cerró no hay panel que lo despause: el juego sigue solo, con sus atajos.
         if solo { (pausa, menu) = (false, false) }
         if menu { pausa = true; let (x, y, w, h) = pantalla.donde(&ventana); decir(json!({ "evento": "menu", "x": x, "y": y, "w": w, "h": h })); }
         if pausa {
+            ctl.soltar(&mut ventana);
             if let Some(s) = &sonido { s.callar() }
             ventana.update();
             std::thread::sleep(Duration::from_millis(12));
@@ -167,7 +152,7 @@ pub fn correr(pedido: &Path) -> Result<(), String> {
             continue;
         }
         // 4. Un cuadro. La hora de mostrarlo la pone el reloj, y el sonido la corrige poco a poco.
-        let corre = rapido || ventana.is_key_down(Key::Space);
+        let corre = rapido || pide_rapido;
         let lleno = sonido.as_ref().map_or(50, |s| s.nivel());
         let cuadro = 1e9 / fps;
         let ahora = ns();
@@ -185,7 +170,7 @@ pub fn correr(pedido: &Path) -> Result<(), String> {
             if falta > 0 { std::thread::sleep(Duration::from_nanos(falta as u64)) }
         }
         ventana.update();
-        if let Some(a) = j.aviso() { decir(json!({ "evento": "aviso", "texto": a })) }
+        if let Some(a) = (!j.se_cerro()).then(|| j.aviso()).flatten() { decir(json!({ "evento": "aviso", "texto": a })) }
         if j.se_cerro() { break }
         // 5. Cada segundo: cómo va, y la partida al disco si el juego guardó.
         marcha.1 += 1;
@@ -203,6 +188,7 @@ pub fn correr(pedido: &Path) -> Result<(), String> {
             }
         }
     }
+    ctl.soltar(&mut ventana);
     salir(j, true)
 }
 
@@ -210,7 +196,7 @@ fn avisar(r: Result<(), String>, bien: &str) { decir(json!({ "evento": "aviso", 
 
 /// Al salir se guarda el momento: «Seguir donde quedé».
 fn salir(j: Partida, sola: bool) -> Result<(), String> {
-    let r = if j.se_cerro() { Err("El juego se cerró solo".to_string()) } else { j.guardar_rapida(AUTO) };
+    let r = if j.se_cerro() { Err(j.aviso().unwrap_or_else(|| "El juego se cerró solo".into())) } else { j.guardar_rapida(AUTO) };
     drop(j); // aquí se guarda la tarjeta de memoria
     decir(json!({ "evento": "fin", "solo": sola, "error": r.err() }));
     Ok(())

@@ -1,7 +1,7 @@
 # Firmado: CAZU
 # Juega de verdad con rex-consola: abre un programa de PS1 y otro de PSP con los motores que baja REX, encuentra y cambia
 # un valor en vivo (la pantalla tiene que cambiar de color), guarda y carga el momento, y cierra. Todo en rutas con espacios y ñ.
-# Uso: python jugar.py RUTA_DE_REX_CONSOLA CARPETA_DE_TRABAJO [ps1|psp …]
+# Uso: python jugar.py RUTA_DE_REX_CONSOLA CARPETA_DE_TRABAJO [ps1|psp|ps2 …]  (ps2: el motor de android/ps2, con NUCLEO_PS2=ruta)
 import io, json, os, struct, subprocess, sys, threading, time, urllib.request, zipfile
 from pathlib import Path
 
@@ -70,7 +70,7 @@ class Juego:
     def __init__(s, consola):
         s.d = BASE / consola
         (s.d / 'bios').mkdir(parents=True, exist_ok=True)
-        nombre = LISTA[consola]
+        nombre = LISTA.get(consola)
         ext, sis = ('dll', 'windows') if WIN else ('so', 'linux')
         # NUCLEO_PSP: probar el motor propio (PSREX) y no el que se baja.
         propio = os.environ.get('NUCLEO_' + consola.upper())
@@ -79,8 +79,9 @@ class Juego:
             bajar(f'https://buildbot.libretro.com/nightly/{sis}/x86_64/latest/{nombre}_libretro.{ext}.zip').extract(nucleo.name, BASE)
         if consola == 'psp' and not (s.d / 'bios/PPSSPP').exists():
             bajar('https://buildbot.libretro.com/assets/system/PPSSPP.zip').extractall(s.d / 'bios')
-        rom = BASE / ('Prueba ñ.exe' if consola == 'ps1' else 'Banco ñ.pbp')
-        rom.write_bytes(ps1_exe() if consola == 'ps1' else (AQUI / '../../android/psp/banco/banco.pbp').read_bytes())
+        rom = BASE / {'ps1': 'Prueba ñ.exe', 'psp': 'Banco ñ.pbp', 'ps2': 'Cubos ñ.iso'}[consola]
+        if consola == 'ps2': subprocess.run([sys.executable, str(AQUI / '../../android/ps2/banco/disco.py'), str(rom)], check=True)
+        else: rom.write_bytes(ps1_exe() if consola == 'ps1' else (AQUI / '../../android/psp/banco/banco.pbp').read_bytes())
         pedido = s.d / 'pedido.json'
         pedido.write_text(json.dumps(dict(nucleo=str(nucleo), datos=str(s.d), id='Prueba ñ', consola=consola, principal=rom.name,
                                           ruta=str(rom), titulo='Prueba ñ', calidad='ahorro', seguir=False)), encoding='utf-8')

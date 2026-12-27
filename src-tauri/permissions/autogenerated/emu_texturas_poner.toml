@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-emu-texturas-poner"
+description = "Enables the emu_texturas_poner command without any pre-configured scope."
+commands.allow = ["emu_texturas_poner"]
+
+[[permission]]
+identifier = "deny-emu-texturas-poner"
+description = "Denies the emu_texturas_poner command without any pre-configured scope."
+commands.deny = ["emu_texturas_poner"]

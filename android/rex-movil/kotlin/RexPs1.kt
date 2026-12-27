@@ -365,11 +365,13 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 if (r.optBoolean("guardo")) conPartida = true
                 if (r.optBoolean("guardo")) avisar("✓ Partida guardada")
                 else if (r.has("error")) avisar(r.getString("error"))
-                if (JSONObject(Ps1Nativo.orden("aviso", "{}")).optBoolean("cerro")) {
+                val dice = JSONObject(Ps1Nativo.orden("aviso", "{}"))
+                if (dice.optBoolean("cerro")) {
                     vivo = false; roto = true
                     if (conVulkan) sinVulkan()
                     val pronto = if (n < fps * 20) " Puede que el archivo esté incompleto: bájalo otra vez." else ""
-                    runOnUiThread { fallo("Lo que guardaste sigue ahí. Ábrelo otra vez. ${if (consola == "ps2") "Si vuelve a pasar, cierra las otras apps antes de jugar." else "Si vuelve a pasar, elige «Celular flojo» en Calidad."}$pronto", "El juego se cerró") }
+                    val motivo = if (dice.isNull("aviso")) "" else dice.getString("aviso") + " "
+                    runOnUiThread { fallo("${motivo}Lo que guardaste sigue ahí. Ábrelo otra vez. ${if (consola == "ps2") "Si vuelve a pasar, cierra las otras apps antes de jugar." else "Si vuelve a pasar, elige «Celular flojo» en Calidad."}$pronto", "El juego se cerró") }
                 }
             }
         }
@@ -392,10 +394,10 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     }
     /* «REX se ajusta solo»: si el juego va lento, baja un solo ajuste, lo dice y se puede deshacer. Nunca sube solo. */
     private val PASOS get() = when (consola) {
-        "psp" -> listOf("rex_medias" to listOf("enabled", "disabled"), "internal_resolution" to listOf("1920x1088", "1440x816", "960x544", "480x272"), "texture_scaling_level" to listOf("3x", "2x", "disabled"),
+        "psp" -> listOf("rex_medias" to listOf("enabled", "disabled"), "rex_luz" to listOf("2", "1", "0"), "rex_escalado" to listOf("enabled", "disabled"), "internal_resolution" to listOf("1920x1088", "1440x816", "960x544", "480x272"), "texture_scaling_level" to listOf("3x", "2x", "disabled"),
             "auto_frameskip" to listOf("disabled", "enabled"), "frameskip" to listOf("disabled", "1", "2"), "lower_resolution_for_effects" to listOf("disabled", "Safe", "Balanced"), "depth_raster" to listOf("auto", "low", "off"))
-        "ps2" -> listOf("rex_medias" to listOf("enabled", "disabled"), "res_multi" to listOf("4x", "2x", "1x"))
-        else -> listOf("neon_enhancement_enable" to listOf("enabled", "disabled"), "gpu_thread_rendering" to listOf("auto", "enabled"), "frameskip_type" to listOf("disabled", "auto", "auto_threshold"))
+        "ps2" -> listOf("rex_medias" to listOf("enabled", "disabled"), "rex_escalado" to listOf("enabled", "disabled"), "res_multi" to listOf("4x", "2x", "1x"))
+        else -> listOf("rex_escalado" to listOf("enabled", "disabled"), "neon_enhancement_enable" to listOf("enabled", "disabled"), "gpu_thread_rendering" to listOf("auto", "enabled"), "frameskip_type" to listOf("disabled", "auto", "auto_threshold"))
     }
     @Volatile private var roto = false
     @Volatile private var aLaVista = true

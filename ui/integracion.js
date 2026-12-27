@@ -3,7 +3,7 @@
 // Carga después de app.js y usa sus funciones globales (PREF, aplicarPref, tema, jugando…).
 "use strict";
 (async () => {
-  const VERSION = "0.48.0";
+  const VERSION = "0.49.0";
   const NOVEDADES = [
     "Arreglado: al conectar el celular para jugar con Moonlight salía un error en vez de preguntarte",
     "Arreglado: los avisos de «¿Seguro?» (quitar juego, guardar partida, aplicar traducción…) ahora sí esperan tu respuesta",
@@ -493,21 +493,11 @@
       editarJuego(j.id, { tecnologias: [...activas] });
     }));
   }
-  function elegirPortada(j) {
-    const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/png,image/jpeg,image/webp,image/gif";
-    inp.onchange = () => {
-      const f = inp.files[0]; if (!f) return;
-      if (f.size > 8 * 1024 * 1024) return aviso("La imagen pesa más de 8 MB; elige una más ligera", "var(--bad)");
-      const r = new FileReader(); r.onload = () => editarJuego(j.id, { portada: r.result }).then(() => aviso("✓ Portada cambiada")); r.readAsDataURL(f);
-    };
-    inp.click();
-  }
   function botonesPortada(j) {
     let b = $("#detPortadaBtns");
     if (!b) { b = document.createElement("div"); b.id = "detPortadaBtns"; b.className = "portada-btns"; $("#detPortada").after(b); }
-    b.innerHTML = `<button class="boton sec mini2" id="ptCambiar">🖼 Cambiar portada</button>${j.portada_propia ? '<button class="boton sec mini2" id="ptAuto">↺ La del juego</button>' : ""}`;
-    $("#ptCambiar").onclick = () => elegirPortada(j);
-    $("#ptAuto") && ($("#ptAuto").onclick = () => editarJuego(j.id, { portada: "" }));
+    b.innerHTML = `<button class="boton sec mini2" id="ptCambiar">🖼 Imágenes</button>`;
+    $("#ptCambiar").onclick = () => window.RexArte?.abrir(j.id);
   }
   /* Ajustes completos (12 secciones), por perfil. */
   const sinPerfil = {}; // lo que se cambia antes de saber de quién es la sesión
@@ -523,6 +513,7 @@
     if (k === "son.activos" && window.RexSonidos) { RexSonidos.activo = !!val; PREF.sonidos = !!val; guardarPref(); }
     else if (k === "jg.ventana") { if (TAURI && EN_WINDOWS) invoke("ventana_general", { modo: "ventana_" + val }).catch(e => aviso(String(e), "var(--bad)")); }
     else if (k === "son.volumen" && window.RexSonidos) RexSonidos.volumen = val / 100;
+    else if (k === "jg.arteInternet") window.RexArte?.automatico();
     else if (k === "jg.orden") { const b = $(`#bibOrden button[data-o="${val}"]`); if (b) b.click(); else { orden = val; pintarBiblioteca(); } }
     else if (k === "rend.calidad" || k === "rend.fps") {
       PREF[k === "rend.fps" ? "fondoFps" : "fondoCal"] = k === "rend.fps" ? +val : val; guardarPref();
@@ -559,6 +550,7 @@
   async function iniciarAjustes() {
     if (!window.RexAjustes) return;
     try { const v = await RexAjustes.cargar(app?.perfil?.id); v["fondo.id"] = idAjuste(); RexAjustes.aplicar(v, { fondo }); ajustarMascota(); window.RexEscritorio?.iniciar(v); alCambiarAjuste("jg.ventana", v["jg.ventana"] || "normal"); } catch (e) { console.warn("ajustes", e); }
+    window.RexArte?.automatico(); // ya se sabe si puede buscar en internet
     try { await window.RexPortadas?.iniciar(); } catch (e) {}
   }
   // Ajustes «Ordenar biblioteca por» y «Al abrir REX, ir a» (mejorador v0.36).

@@ -13,6 +13,8 @@ mod acelerador;
 mod admin;
 mod apk_pc;
 mod apk_teclas;
+mod controles;
+mod teclas_pc;
 mod teclas_nucleo;
 mod ayuda;
 mod biblioteca;
@@ -35,6 +37,8 @@ mod play;
 mod play_guardadas;
 #[path = "../../android/rex-movil/src-tauri/src/play_comprimido.rs"]
 mod play_comprimido;
+#[path = "../../android/rex-movil/src-tauri/src/play_texturas.rs"]
+mod play_texturas;
 #[path = "../../android/rex-movil/src-tauri/src/rar.rs"]
 mod rar;
 use juegos_consola::play_disco;
@@ -42,6 +46,11 @@ use juegos_consola::play_disco;
 #[allow(dead_code)]
 mod vivo;
 mod juegos_consola;
+mod arte_pc;
+#[path = "../../android/rex-movil/src-tauri/src/arte_titulo.rs"]
+mod arte_titulo;
+#[path = "../../android/rex-movil/src-tauri/src/rpa.rs"]
+mod rpa;
 #[path = "../../android/rex-movil/src-tauri/src/sinopsis_red.rs"]
 mod sinopsis_red;
 mod limpieza;
@@ -154,6 +163,7 @@ pub fn run() {
                 registro::iniciar(d);
             }
             mando::cargar(app.handle());
+            teclas_pc::recargar(app.handle());
             let args: Vec<String> = std::env::args().collect();
             jugar_desde_args(app.handle(), &args);
             escritorio::esconder_si_toca(app.handle(), &args);
@@ -263,6 +273,11 @@ pub fn run() {
             biblioteca::biblioteca_agregar,
             biblioteca::biblioteca_escanear,
             biblioteca::biblioteca_quitar,
+            arte_pc::arte_lista,
+            arte_pc::arte_leer,
+            arte_pc::arte_auto,
+            arte_pc::arte_opciones,
+            arte_pc::arte_poner,
             biblioteca::biblioteca_editar,
             acelerador::juego_lanzar,
             traduccion::traduccion_analizar,
@@ -393,6 +408,9 @@ pub fn run() {
             emu_juego::emu_abierto,
             emu_juego::emu_orden,
             emu_juego::emu_panel,
+            emu_juego::emu_texturas,
+            emu_juego::emu_texturas_poner,
+            emu_juego::emu_texturas_quitar,
             emu_abrir::emu_sacar,
             emu_abrir::emu_sacar_cancelar,
             play_guardadas::guardadas_lista,
@@ -430,6 +448,8 @@ pub fn run() {
             apk_teclas::apk_teclas_plantilla,
             apk_teclas::apk_teclas_foto,
             apk_teclas::apk_teclas_guardar,
+            controles::controles_leer,
+            controles::controles_guardar,
             apk_pc::apk_pc_ubicar,
             apk_pc::apk_pc_web,
             apk_pc::apk_pc_cable,
@@ -450,6 +470,7 @@ pub fn run() {
             }
             if let tauri::RunEvent::Exit = e {
                 apk_teclas::terminar();
+                teclas_pc::terminar();
                 potencia::mantener::al_salir(app);
                 ventana_juego::soltar();
                 registro::cerrar_bien();

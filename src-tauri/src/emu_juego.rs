@@ -1,6 +1,6 @@
 //! El juego de consola que está abierto: lo lanza, le pone la calidad y le pasa lo que pide el panel (trucos en vivo,
-//! momentos guardados, ajustes). PS1 y PSP corren dentro de REX (rex-consola con el motor de la app del celular); PS2,
-//! PS3 y PS4, en su emulador, y REX entra a sus trucos por la puerta que ese emulador trae (PINE). Firmado: CAZU
+//! momentos guardados, ajustes). PS1, PSP y PS2 (PS2REX) corren dentro de REX (rex-consola con el motor de la app del
+//! celular); PS3, PS4 y, si se prefiere, PS2 y PSP, en su emulador, y REX entra a sus trucos por la puerta que ese emulador trae (PINE). Firmado: CAZU
 use crate::emuladores;
 use crate::play;
 use serde::Deserialize;
@@ -17,22 +17,33 @@ use tauri::{AppHandle, Emitter, Manager};
 type R<T> = Result<T, String>;
 
 /// Lo que corre dentro de REX: consola, núcleo de libretro, sus archivos propios y cómo saber que ya están.
-struct Motor { consola: &'static str, nucleo: &'static str, sistema: &'static str, seña: &'static str }
+/// `zip`: de dónde se baja un motor nuestro; vacío = de libretro.
+struct Motor { consola: &'static str, nucleo: &'static str, sistema: &'static str, seña: &'static str, zip: &'static str }
 const MOTORES: &[Motor] = &[
     // Trae su propio arranque libre: no hace falta la BIOS.
-    Motor { consola: "ps1", nucleo: "pcsx_rearmed", sistema: "", seña: "" },
-    Motor { consola: "psp", nucleo: "ppsspp", sistema: "PPSSPP", seña: "bios/PPSSPP/compat.ini" },
+    Motor { consola: "ps1", nucleo: "pcsx_rearmed", sistema: "", seña: "", zip: "" },
+    Motor { consola: "psp", nucleo: "ppsspp", sistema: "PPSSPP", seña: "bios/PPSSPP/compat.ini", zip: "" },
+    // PS2REX: Play! con los cambios de REX (android/ps2). No pide BIOS; abre menos juegos que PCSX2.
+    Motor { consola: "ps2", nucleo: "rexps2", sistema: "", seña: "", zip: "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rexps2-windows-x86_64.zip" },
 ];
+const PS1_ZIP: &str = "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rexps1-windows-x86_64.zip";
+const PS2REX: &str = "PS2REX";
+/// Los motores que compila REX son para Windows de 64 bits; en lo demás, PS2 se juega con PCSX2.
+const WINDOWS_64: bool = cfg!(all(windows, target_arch = "x86_64"));
 /// PSREX, el PSP de REX (PPSSPP con nuestros cambios, android/psp). Si está bajado, se usa en vez del de libretro.
 const PSREX: &str = "rexpsp";
 const PSREX_ZIP: &str = "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rexpsp-windows-x86_64.zip";
+/// Se sube cuando cambia android/psp (igual que en el celular, ps1.rs): a quien tenga uno anterior se le ofrece actualizarlo.
+const PSREX_V: &str = "2";
+fn marca_psrex(app: &AppHandle) -> R<PathBuf> { Ok(crate::consola::ruta_nucleo(app, PSREX)?.with_extension("version")) }
+fn psrex_viejo(app: &AppHandle) -> bool { esta(app, PSREX) && marca_psrex(app).is_ok_and(|p| std::fs::read_to_string(p).map_or(true, |v| v.trim() != PSREX_V)) }
 fn hay_psrex(c: &str) -> bool { c == "psp" && cfg!(all(windows, target_arch = "x86_64")) }
 fn esta(app: &AppHandle, nucleo: &str) -> bool { crate::consola::ruta_nucleo(app, nucleo).is_ok_and(|p| p.is_file()) }
 fn con_psrex(app: &AppHandle, c: &str) -> bool { hay_psrex(c) && esta(app, PSREX) }
 fn nucleo(app: &AppHandle, m: &Motor) -> &'static str { if con_psrex(app, m.consola) { PSREX } else { m.nucleo } }
 /// Las partidas rápidas de un motor de PSP no abren en el otro: cada uno guarda las suyas.
 fn rapidas(app: &AppHandle, c: &str) -> &'static str { if con_psrex(app, c) { "rapidas_rex" } else { "rapidas" } }
-fn motor(c: &str) -> Option<&'static Motor> { MOTORES.iter().find(|m| m.consola == c) }
+fn motor(c: &str) -> Option<&'static Motor> { MOTORES.iter().find(|m| m.consola == c && (c != "ps2" || WINDOWS_64)) }
 /// El emulador de emuladores.rs que juega esa consola.
 fn externo(c: &str) -> Option<&'static str> { Some(match c { "ps2" => "pcsx2", "ps3" => "rpcs3", "ps4" => "shadps4", "ps5" => "kyty", "psp" => "ppsspp", _ => return None }) }
 
@@ -56,15 +67,15 @@ async fn aparte<T: Send + 'static>(f: impl FnOnce() -> R<T> + Send + 'static) ->
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
-/// Qué hay para esa consola: `{dentro, listo, propio, emulador, opciones}`. `propio`: ¿está puesto PSREX? (null si aquí no se puede). `opciones` = todos los ajustes, con su explicación.
+/// Qué hay para esa consola: `{dentro, listo, propio, nombre, emulador, opciones}`. `propio`: ¿está puesto PSREX? (null si aquí no se puede); `viejo`: hay uno más nuevo. `opciones` = todos los ajustes, con su explicación; con `aparte`, los del emulador aparte.
 #[tauri::command(async)]
-pub fn emu_motor(app: AppHandle, consola: String) -> Value {
+pub fn emu_motor(app: AppHandle, consola: String, aparte: Option<bool>) -> Value {
     let m = motor(&consola);
-    let opciones = match rex_ps1::vivo::Consola::de(&consola) { Ok(c) if m.is_some() => json!(rex_ps1::opciones::de(c)), _ => play::opciones(&consola) };
+    let opciones = match rex_ps1::vivo::Consola::de(&consola) { Ok(c) if m.is_some() && aparte != Some(true) => json!(rex_ps1::opciones::de(c)), _ => play::opciones(&consola) };
     // Los textos son los mismos de la app del celular. Vulkan, dentro de REX, solo está en el celular.
     let mut opciones: Value = serde_json::from_str(&opciones.to_string().replace("celulares", "equipos").replace("celular", "PC")).unwrap_or(opciones);
-    if let Some(l) = opciones.as_array_mut() { l.retain(|o| o["id"] != "rex_grafica") }
-    json!({ "dentro": m.is_some(), "listo": m.is_some_and(|m| listo(&app, m)), "propio": hay_psrex(&consola).then(|| esta(&app, PSREX)), "emulador": externo(&consola), "opciones": opciones })
+    if let Some(l) = opciones.as_array_mut() { l.retain(|o| o["id"] != "rex_grafica" && !rex_ps1::opciones::solo_vulkan(o["id"].as_str().unwrap_or(""))) }
+    json!({ "dentro": m.is_some(), "listo": m.is_some_and(|m| listo(&app, m)), "propio": hay_psrex(&consola).then(|| esta(&app, PSREX)), "viejo": hay_psrex(&consola) && psrex_viejo(&app), "nombre": (consola == "ps2" && m.is_some()).then_some(PS2REX), "emulador": externo(&consola), "opciones": opciones })
 }
 
 /// Baja lo que falta para jugar esa consola dentro de REX (1 a 17 MB). El avance sale en Descargas.
@@ -74,11 +85,16 @@ pub async fn emu_motor_bajar(app: AppHandle, consola: String, propio: Option<boo
     let m = motor(&consola).ok_or("Esa consola se juega con su propio emulador")?;
     if propio.is_some() && jugando(&consola) { return Err("Cierra primero el juego de PSP".into()) }
     let mut falta = !esta(&app, nucleo(&app, m));
-    if hay_psrex(&consola) && !esta(&app, PSREX) && (propio == Some(true) || (propio.is_none() && falta)) {
-        match crate::consola::bajar_nucleo_de(&app, PSREX, PSREX_ZIP).await { Ok(()) => falta = false, Err(e) if propio.is_some() => return Err(e), Err(_) => {} }
+    if hay_psrex(&consola) && (!esta(&app, PSREX) || psrex_viejo(&app)) && (propio == Some(true) || (propio.is_none() && falta)) {
+        match crate::consola::bajar_nucleo_de(&app, PSREX, PSREX_ZIP).await { Ok(()) => { falta = false; let _ = std::fs::write(marca_psrex(&app)?, PSREX_V); } Err(e) if propio.is_some() => return Err(e), Err(_) => {} }
     }
     if propio == Some(false) { falta = !esta(&app, m.nucleo) }
-    if falta { crate::consola::bajar_nucleo(&app, m.nucleo).await?; }
+    // PS1: el mismo motor en la versión que REX compila y prueba (android/ps1); si no está, el de libretro.
+    if falta && consola == "ps1" && WINDOWS_64 { falta = crate::consola::bajar_nucleo_de(&app, m.nucleo, PS1_ZIP).await.is_err() }
+    if falta && m.zip.is_empty() { crate::consola::bajar_nucleo(&app, m.nucleo).await?; }
+    if falta && !m.zip.is_empty() {
+        crate::consola::bajar_nucleo_de(&app, m.nucleo, m.zip).await.map_err(|e| format!("No pude bajar {PS2REX}. Mientras tanto puedes usar PCSX2. ({e})"))?;
+    }
     if propio == Some(false) && con_psrex(&app, &consola) {
         std::fs::remove_file(crate::consola::ruta_nucleo(&app, PSREX)?).map_err(|e| format!("No pude quitar PSREX: {e}"))?;
     }
@@ -126,10 +142,10 @@ pub struct Pedido {
     titulo: String,
     #[serde(default)] calidad: String,
     #[serde(default)] ajustes: BTreeMap<String, String>,
-    /// Seguir donde quedó (PS1 y PSP).
+    /// Seguir donde quedó (dentro de REX).
     #[serde(default)] seguir: bool,
     #[serde(default)] llena: bool,
-    /// PSP: abrirlo en PPSSPP y no dentro de REX.
+    /// PSP y PS2: abrirlo en PPSSPP o PCSX2 y no dentro de REX.
     #[serde(default)] aparte: bool,
 }
 
@@ -171,7 +187,7 @@ fn dentro(app: AppHandle, j: Pedido, m: &Motor) -> R<()> {
     let pedido = d.join("pedido.json");
     let ruta = Path::new(&j.ruta);
     let p = json!({ "nucleo": crate::consola::ruta_nucleo(&app, nucleo(&app, m))?, "rapidas": rapidas(&app, m.consola), "datos": d, "id": j.id, "consola": m.consola, "titulo": j.titulo, "ruta": ruta,
-        "principal": ruta.file_name().map(|n| n.to_string_lossy()), "calidad": j.calidad, "ajustes": j.ajustes, "seguir": j.seguir, "llena": j.llena });
+        "principal": ruta.file_name().map(|n| n.to_string_lossy()), "calidad": j.calidad, "ajustes": j.ajustes, "seguir": j.seguir, "llena": j.llena, "controles": crate::controles::para(&app, m.consola, &j.id) });
     std::fs::write(&pedido, p.to_string()).map_err(|e| e.to_string())?;
     let mut hijo = Command::new(crate::consola::programa(&app)?).arg("--pedido").arg(&pedido).current_dir(&d)
         .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(std::fs::File::create(d.join("ultimo.txt")).map_or_else(|_| Stdio::null(), Stdio::from))
@@ -234,7 +250,7 @@ fn yaml_rpcs3(c: &[(&str, &str, &str)]) -> String {
     t
 }
 /// Le abre la puerta de los trucos y le pone la calidad elegida. Lo que falle aquí no impide jugar.
-fn preparar(exe: &Path, j: &Pedido) -> R<()> {
+fn preparar(app: Option<&AppHandle>, exe: &Path, j: &Pedido) -> R<()> {
     let c = play::cambios(&j.consola, &j.ajustes);
     match j.consola.as_str() {
         "ps2" => {
@@ -243,7 +259,11 @@ fn preparar(exe: &Path, j: &Pedido) -> R<()> {
             let Ok(t) = std::fs::read_to_string(&f) else { return Ok(()) };
             let mut c = c;
             c.extend([("EmuCore", "EnablePINE", "true"), ("EmuCore", "PINESlot", "28011")]);
-            cambiar(&f, &play::poner_ini(&t, &c))
+            let t = play::poner_ini(&t, &c);
+            let Some(app) = app else { return cambiar(&f, &t) };
+            cambiar(&f, &crate::controles::para_pcsx2(app, &j.id, &t))?;
+            crate::controles::devuelto_pcsx2(app, &j.id);
+            Ok(())
         }
         // PPSSPP aparte: su puerta para los trucos es el depurador remoto.
         "psp" => {
@@ -271,7 +291,7 @@ fn preparar(exe: &Path, j: &Pedido) -> R<()> {
 fn fuera(app: AppHandle, j: Pedido) -> R<()> {
     let cual = externo(&j.consola).ok_or("No sé con qué abrir ese juego")?;
     let exe = emuladores::ruta_programa(&app, cual).ok_or("FALTA_EMULADOR")?;
-    if let Err(e) = preparar(&exe, &j) { contar(&app, &json!({ "evento": "aviso", "texto": format!("El juego abre igual, pero no pude ponerle tus ajustes: {e}") })); }
+    if let Err(e) = preparar(Some(&app), &exe, &j) { contar(&app, &json!({ "evento": "aviso", "texto": format!("El juego abre igual, pero no pude ponerle tus ajustes: {e}") })); }
     let mut hijo: Child = emuladores::abrir(&app, cual, Some(j.ruta.clone()))?;
     anotar(&j, None, hijo.id());
     contar(&app, &json!({ "evento": "listo", "consola": j.consola, "id": j.id }));
@@ -304,6 +324,13 @@ pub async fn emu_orden(app: AppHandle, que: String, v: Value) -> R<Value> {
         pedir(&que, &v)
     }).await
 }
+/// Cambiaron los controles: si el juego abierto corre dentro de REX, le llegan ya. No espera la respuesta.
+pub(crate) fn controles(cuales: impl FnOnce(&str, &str) -> Value) {
+    let mut g = abierto();
+    let Some(a) = g.as_mut() else { return };
+    let v = cuales(&a.consola, &a.id);
+    if let Some(voz) = a.voz.as_mut() { let _ = writeln!(voz, "{}", json!({ "que": "controles", "v": v })).and_then(|_| voz.flush()); }
+}
 fn pedir(que: &str, v: &Value) -> R<Value> {
     let (tx, rx) = channel();
     {
@@ -316,6 +343,31 @@ fn pedir(que: &str, v: &Value) -> R<Value> {
         writeln!(voz, "{}", json!({ "n": n, "que": que, "v": v })).and_then(|_| voz.flush()).map_err(|_| "El juego ya se cerró")?;
     }
     rx.recv_timeout(Duration::from_secs(30)).map_err(|_| "El juego no contestó. Prueba otra vez.".to_string())?
+}
+
+/* ---------------- texturas HD de PSP ---------------- */
+
+#[tauri::command(async)]
+pub fn emu_texturas(app: AppHandle, serie: String) -> bool { datos(&app, "psp").is_ok_and(|d| crate::play_texturas::hay(&d, &serie)) }
+
+#[tauri::command]
+pub async fn emu_texturas_poner(app: AppHandle, ruta: PathBuf, serie: String, reemplazar: bool) -> R<usize> {
+    if jugando("psp") { return Err("Cierra el juego de PSP antes de cambiar sus texturas".into()) }
+    let d = datos(&app, "psp")?;
+    aparte(move || {
+        let f = std::fs::File::open(&ruta).map_err(|_| "No pude abrir ese archivo")?;
+        let mut visto = 0;
+        crate::play_texturas::poner(f.into(), &d, &serie, reemplazar, crate::emu_abrir::libre(&d), &mut |hechos, total| {
+            let va = hechos * 100 / total.max(1);
+            if va != visto { visto = va; let _ = app.emit("texturas-avance", va); }
+        })
+    }).await
+}
+
+#[tauri::command(async)]
+pub fn emu_texturas_quitar(app: AppHandle, serie: String) -> R<()> {
+    if jugando("psp") { return Err("Cierra el juego de PSP antes de cambiar sus texturas".into()) }
+    crate::play_texturas::quitar(&datos(&app, "psp")?, &serie)
 }
 
 /// Muestra u oculta el panel. Al ocultarlo, el juego sigue solo.
@@ -372,7 +424,7 @@ mod pruebas {
         std::fs::write(d.join("portable.ini"), "").unwrap();
         std::fs::write(d.join("inis/PCSX2.ini"), "[UI]\nSettingsVersion = 1\n[EmuCore]\nEnablePINE = false\n").unwrap();
         let j: Pedido = serde_json::from_value(json!({ "consola": "ps2", "ruta": "x", "id": "x", "titulo": "x", "ajustes": { "upscale_multiplier": "3", "raro": "1" } })).unwrap();
-        preparar(&d.join("pcsx2-qt.exe"), &j).unwrap();
+        preparar(None, &d.join("pcsx2-qt.exe"), &j).unwrap();
         let t = std::fs::read_to_string(d.join("inis/PCSX2.ini")).unwrap();
         assert!(t.contains("EnablePINE = true") && t.contains("PINESlot = 28011") && t.contains("upscale_multiplier = 3") && t.contains("SettingsVersion = 1") && !t.contains("raro"));
         assert!(std::fs::read_to_string(d.join("inis/PCSX2.ini.rexbak")).unwrap().contains("EnablePINE = false"));

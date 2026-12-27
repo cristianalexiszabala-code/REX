@@ -39,8 +39,15 @@ fn lugar(app: &AppHandle, v: &Value) -> Result<(Lugar, bool), String> {
             Ok((Lugar::Carpetas { dir: d.join("SAVEDATA"), temporal: d.join("rex.nueva"), copias: d.join("rex_copias"), serie, contiene: false }, false))
         }
         "ps2" => {
-            let (mc, preferida) = crate::play::tarjetas_ps2().ok_or("No encuentro las tarjetas de PCSX2 en este PC")?;
-            Ok((de_ps2(&mc, &preferida, serie, datos(app)?.join("partidas_copias/ps2"))?, false))
+            if let Some((mc, preferida)) = crate::play::tarjetas_ps2() {
+                return Ok((de_ps2(&mc, &preferida, serie, datos(app)?.join("partidas_copias/ps2"))?, false));
+            }
+            // Sin PCSX2: las que guarda PS2REX dentro de REX.
+            let d = datos(app)?;
+            let mc = crate::play_guardadas::raiz_rex(&d, "ps2");
+            if !mc.is_dir() { return Err("No encuentro las partidas de PS2 en este PC. Abre el juego y guarda una vez.".into()) }
+            let fuera = mc.parent().unwrap_or(&mc);
+            Ok((Lugar::Carpetas { temporal: fuera.join("rex.nueva"), copias: d.join("partidas_copias/ps2/rex"), dir: mc.clone(), serie, contiene: true }, false))
         }
         _ => Err("De esa consola no se pasan partidas".into()),
     }

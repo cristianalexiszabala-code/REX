@@ -86,7 +86,7 @@ pub fn limpiar(t: &str) -> String {
 /* ---------------- internet ---------------- */
 
 /// El nombre como se busca: sin región, versión, sistema ni extensión.
-fn para_buscar(n: &str) -> String {
+pub fn para_buscar(n: &str) -> String {
     static EXT: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\.(iso|bin|cue|chd|cso|pbp|zip|rar|7z|exe|img|mdf|pkg)$"));
     static CORCHETES: LazyLock<Regex> = LazyLock::new(|| re(r"\([^)]*\)|\[[^\]]*\]|【[^】]*】"));
     static VERSION: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)[\s\-]+(?:v(?:er)?\.?\s*\d[\d.]*[a-z]?|\d+\.\d[\d.]*[a-z]?|(?:pc|win(?:dows)?|linux|mac|market|android|web|compressed|demo|disc \d|cd ?\d|dvd ?\d|eng|esp|jpn|usa|eur))\s*$"));
@@ -101,7 +101,7 @@ fn para_buscar(n: &str) -> String {
 }
 
 /// Para comparar: solo letras y números, y los romanos como cifras (God of War II = 2).
-fn huella(n: &str) -> String {
+pub fn huella(n: &str) -> String {
     n.to_lowercase().split(|c: char| !c.is_alphanumeric()).map(|p| match p {
         "ii" => "2", "iii" => "3", "iv" => "4", "v" => "5", "vi" => "6", "vii" => "7", "viii" => "8", "ix" => "9",
         _ => p,

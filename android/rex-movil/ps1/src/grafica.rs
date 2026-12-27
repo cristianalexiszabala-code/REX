@@ -56,6 +56,86 @@ void main() {
   float gris = dot(x, vec3(.299, .587, .114)), tono = max(x.r, max(x.g, x.b)) - min(x.r, min(x.g, x.b));
   sale = vec4(clamp(mix(vec3(gris), x, 1. + v.y * (1. - tono)), 0., 1.), 1.);
 }";
+/// Quita el serrucho: busca dónde hay un borde, camina por él hasta sus dos puntas y corre la mirada hacia el lado que
+/// toca, tanto como la línea de verdad pasaría por ese punto (la idea de FXAA, de NVIDIA, y MLAA, de Intel).
+/// Donde no hay borde no toca nada. `v.x` = 1 suave, 2 fuerte.
+const BORDES: &str = "precision highp float;
+precision highp int;
+uniform highp sampler2D t; uniform vec4 u; uniform vec2 v; out vec4 sale;
+vec3 color(vec2 q) { return textureLod(t, clamp(q, vec2(.5), u.zw - .5) / vec2(textureSize(t, 0)), 0.).rgb; }
+float luz(vec2 q) { return dot(color(q), vec3(.299, .587, .114)); }
+void main() {
+  vec2 x = gl_FragCoord.xy * u.xy; vec3 yo = color(x);
+  float m = dot(yo, vec3(.299, .587, .114)), n = luz(x + vec2(0., 1.)), s = luz(x - vec2(0., 1.)), e = luz(x + vec2(1., 0.)), o = luz(x - vec2(1., 0.));
+  float mas = max(m, max(max(n, s), max(e, o))), menos = min(m, min(min(n, s), min(e, o))), salto = mas - menos;
+  if (salto < max(.035, mas * (v.x > 1.5 ? .09 : .14))) { sale = vec4(yo, 1.); return; }
+  float ne = luz(x + 1.), so = luz(x - 1.), no = luz(x + vec2(-1., 1.)), se = luz(x + vec2(1., -1.));
+  float acostado = abs(no + so - 2. * o) + 2. * abs(n + s - 2. * m) + abs(ne + se - 2. * e);
+  float parado = abs(no + ne - 2. * n) + 2. * abs(o + e - 2. * m) + abs(so + se - 2. * s);
+  bool h = acostado >= parado;
+  float a = h ? s : o, b = h ? n : e, da = abs(a - m), db = abs(b - m), lado = da > db ? -1. : 1.;
+  vec2 cruza = h ? vec2(0., lado) : vec2(lado, 0.), sigue = h ? vec2(1., 0.) : vec2(0., 1.);
+  float medio = .5 * (m + (da > db ? a : b)), corte = max(da, db) * .25;
+  vec2 q = x + cruza * .5; float p1 = 0., p2 = 0., d1 = 0., d2 = 0., paso = 1.;
+  bool f1 = false, f2 = false;
+  for (int i = 0; i < 10; i++) {
+    if (!f1) { p1 += paso; d1 = luz(q - sigue * p1) - medio; f1 = abs(d1) >= corte; }
+    if (!f2) { p2 += paso; d2 = luz(q + sigue * p2) - medio; f2 = abs(d2) >= corte; }
+    if (f1 && f2) break;
+    paso = i < 4 ? 1. : i < 7 ? 2. : 4.;
+  }
+  float cerca = min(p1, p2), d = p1 < p2 ? d1 : d2;
+  float corre = (d < 0.) != (m - medio < 0.) ? .5 - cerca / (p1 + p2) : 0.;
+  float suelto = clamp(abs((2. * (n + s + e + o) + ne + so + no + se) / 12. - m) / salto, 0., 1.);
+  suelto = suelto * suelto * (3. - 2. * suelto); suelto *= suelto * (v.x > 1.5 ? .75 : .35);
+  sale = vec4(color(x + cruza * max(corre, suelto)), 1.);
+}";
+/// Escalado REX: agranda la imagen siguiendo la dirección de cada borde, en vez de estirarla igual para todos lados
+/// (la idea de FSR 1, de AMD). El límite de los cuatro vecinos evita halos.
+const ESCALA: &str = "precision highp float;
+precision highp int;
+uniform highp sampler2D t; uniform vec4 u; uniform vec2 v; out vec4 sale;
+void main() {
+  vec2 x = gl_FragCoord.xy * u.xy - .5, b = floor(x), f = x - b; ivec2 fin = ivec2(u.zw) - 1;
+  vec3 c[16]; float l[16];
+  for (int i = 0; i < 16; i++) { c[i] = texelFetch(t, clamp(ivec2(b) + ivec2(i & 3, i >> 2) - 1, ivec2(0), fin), 0).rgb; l[i] = dot(c[i], vec3(.299, .587, .114)); }
+  vec3 k = vec3(0.);
+  for (int j = 0; j < 9; j++) {
+    int i = j % 3 + j / 3 * 4; vec2 q = vec2(j % 3, j / 3) - .5 - f; float p = l[i], n = l[i + 1], m = l[i + 4], o = l[i + 5];
+    vec2 g = vec2(n + o - p - m, m + o - p - n); k += vec3(g * g, g.x * g.y) / (.5 + dot(q, q));
+  }
+  float dif = k.x - k.y, r = sqrt(dif * dif + 4. * k.z * k.z), recto = smoothstep(.35, .9, r / (k.x + k.y + .0005));
+  vec2 e = r < 1e-6 ? vec2(1., 0.) : normalize(abs(dif) > 0. || k.z != 0. ? (dif > 0. ? vec2(dif + r, 2. * k.z) : vec2(2. * k.z, r - dif)) : vec2(1., 0.));
+  vec2 ancho = vec2(1. + .15 * recto, 1. - .45 * recto); float lobulo = mix(.5, .3, recto);
+  vec3 s = vec3(0.); float n = 0.;
+  for (int i = 0; i < 16; i++) {
+    vec2 d = vec2(i & 3, i >> 2) - 1. - f, q = vec2(dot(d, e), dot(d, vec2(-e.y, e.x))) * ancho;
+    float z = min(dot(q, q), 1. / lobulo), y = .4 * z - 1., w = lobulo * z - 1.;
+    w = (1.5625 * y * y - .5625) * w * w; s += c[i] * w; n += w;
+  }
+  vec3 a = min(min(c[5], c[6]), min(c[9], c[10])), z = max(max(c[5], c[6]), max(c[9], c[10]));
+  sale = vec4(clamp(s / n, a, z), 1.);
+}";
+/// Los pasos del repaso, en orden. El último pinta en la pantalla; los demás, en una imagen del tamaño del juego.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) enum Paso { Bordes, Punto, Escala }
+/// Serrucho (0 a 2) y, de 10 para arriba, escalado.
+static LIMPIEZA: AtomicU32 = AtomicU32::new(0);
+pub fn poner_limpieza(bordes: u32, escalado: bool) { LIMPIEZA.store(bordes.min(2) + if escalado { 10 } else { 0 }, SeqCst) }
+/// La ventana, del tamaño de la pantalla: agranda REX y no Android. Con imágenes intermedias no, que ya piden bastante.
+pub(crate) fn escalar() -> bool { LIMPIEZA.load(SeqCst) >= 10 && MEDIAS.load(SeqCst) == 0 }
+pub fn hay_repaso() -> bool { LIMPIEZA.load(SeqCst) != 0 || REPASO.load(SeqCst) != 0 }
+/// `crece`: el destino es más grande que la imagen.
+pub(crate) fn pasos(crece: bool) -> Vec<(Paso, [f32; 2])> {
+    let (l, r) = (LIMPIEZA.load(SeqCst), REPASO.load(SeqCst));
+    let mut p = vec![];
+    if l % 10 > 0 { p.push((Paso::Bordes, [(l % 10) as f32, 0.0])) }
+    if r != 0 { p.push((Paso::Punto, [(r % 1000) as f32 / 500.0, if r >= 1000 { 0.3 } else { 0.0 }])) }
+    if l >= 10 && crece { p.push((Paso::Escala, [0.0; 2])) }
+    // El serrucho se quita al tamaño del juego; agrandar va después, aunque sea sin más.
+    if crece && p.last().is_some_and(|x| x.0 == Paso::Bordes) { p.push((Paso::Punto, [0.0; 2])) }
+    p
+}
 /// Imágenes intermedias: refrescos por segundo de la pantalla (0 = apagadas).
 pub(crate) static MEDIAS: AtomicU32 = AtomicU32::new(0);
 static QUIERE: AtomicU32 = AtomicU32::new(0);
@@ -186,10 +266,24 @@ impl Como {
     } }
 }
 
+/// Una imagen para pintar en ella y leerla después: (marco, textura). La deja puesta como destino.
+unsafe fn lienzo(w: u32, h: u32) -> R<(c_uint, c_uint)> { unsafe {
+    let (mut f, mut t) = (0, 0);
+    gl!("glGenFramebuffers" (c_int, *mut c_uint); 1, &mut f);
+    gl!("glGenTextures" (c_int, *mut c_uint); 1, &mut t);
+    gl!("glBindTexture" (c_uint, c_uint); 0x0DE1, t);
+    gl!("glTexStorage2D" (c_uint, c_int, c_uint, c_int, c_int); 0x0DE1, 1, 0x8058, w as c_int, h as c_int);
+    for (k, v) in [(0x2801, 0x2601), (0x2800, 0x2601), (0x2802, 0x812F), (0x2803, 0x812F)] { gl!("glTexParameteri" (c_uint, c_uint, c_int); 0x0DE1, k, v) }
+    gl!("glBindFramebuffer" (c_uint, c_uint); 0x8CA9, f);
+    gl!("glFramebufferTexture2D" (c_uint, c_uint, c_uint, c_uint, c_int); 0x8CA9, 0x8CE0, 0x0DE1, t, 0);
+    Ok((f, t))
+} }
+
 const NADA: P = std::ptr::null_mut();
-pub struct Grafica { dpy: P, cfg: P, ctx: P, fuera: P, ventana: P, nativa: usize, color: c_uint, fondo: c_uint, w: c_int, h: c_int, geo: (u32, u32),
-    /// (programa, VAO, dónde va `u`, dónde va `v`). Programa 0 = esta gráfica no pudo.
-    repaso: Option<(c_uint, c_uint, c_int, c_int)>,
+/// Por cada paso: programa (0 = esta gráfica no pudo) y dónde van `u` y `v`. `medio`: donde pintan los que no son el último.
+struct Repaso { vao: c_uint, prog: [(c_uint, c_int, c_int); 3], medio: [(c_uint, c_uint); 2], tam: (u32, u32) }
+pub struct Grafica { dpy: P, cfg: P, ctx: P, fuera: P, ventana: P, nativa: usize, color: c_uint, fondo: c_uint, w: c_int, h: c_int, geo: (u32, u32, bool),
+    repaso: Option<Repaso>,
     medias: Option<medias::Medias>, sin_medias: bool, fase: bool, hora: i64, ritmo: i64, espera: c_int, pub perdida: bool, cuadro: Vec<u8> }
 unsafe impl Send for Grafica {}
 
@@ -232,7 +326,7 @@ impl Grafica {
             if ctx.is_null() { return Err("La gráfica de este celular no tiene OpenGL ES 3".into()) }
             let chico = [0x3057, 16, 0x3056, 16, 0x3038];
             let fuera = egl!("eglCreatePbufferSurface" (P, P, *const c_int) -> P; dpy, cfg, chico.as_ptr());
-            let mut yo = Grafica { dpy, cfg, ctx, fuera, ventana: NADA, nativa: 0, color: 0, fondo: 0, w: 0, h: 0, geo: (0, 0), repaso: None, medias: None, sin_medias: false, fase: false, hora: 0, ritmo: 0, espera: 0, perdida: false, cuadro: vec![] };
+            let mut yo = Grafica { dpy, cfg, ctx, fuera, ventana: NADA, nativa: 0, color: 0, fondo: 0, w: 0, h: 0, geo: (0, 0, false), repaso: None, medias: None, sin_medias: false, fase: false, hora: 0, ritmo: 0, espera: 0, perdida: false, cuadro: vec![] };
             yo.actual(fuera)?;
             yo.revisar_ventana()?;
             let mut f = 0;
@@ -282,7 +376,7 @@ impl Grafica {
             self.soltar_ventana()?;
             if v == 0 { return Ok(()) }
             self.nativa = v;
-            self.geo = (0, 0);
+            self.geo = (0, 0, false);
             // En las pruebas de Linux la «ventana» es otra imagen sin pantalla.
             if !CELULAR && v > 1 { self.nativa = hija(v) }
             let s = if CELULAR || v > 1 { egl!("eglCreateWindowSurface" (P, P, P, *const c_int) -> P; self.dpy, self.cfg, self.nativa as P, std::ptr::null()) }
@@ -302,30 +396,47 @@ impl Grafica {
         Ok(())
     } }
 
-    unsafe fn armar_repaso(&self) -> R<(c_uint, c_uint, c_int, c_int)> { unsafe {
-        let p = programa(VERTICE, PUNTO).ok_or("la gráfica no aceptó la nitidez")?;
-        let mut vao = 0;
-        gl!("glGenVertexArrays" (c_int, *mut c_uint); 1, &mut vao);
-        let donde = |n: &CStr| -> R<c_int> { Ok(gl!("glGetUniformLocation" (c_uint, *const c_char) -> c_int; p, n.as_ptr())) };
-        Ok((p, vao, donde(c"u")?, donde(c"v")?))
+    unsafe fn armar_repaso(&self) -> R<Repaso> { unsafe {
+        let mut r = Repaso { vao: 0, prog: [(0, 0, 0); 3], medio: [(0, 0); 2], tam: (0, 0) };
+        gl!("glGenVertexArrays" (c_int, *mut c_uint); 1, &mut r.vao);
+        for (x, punto) in r.prog.iter_mut().zip([BORDES, PUNTO, ESCALA]) {
+            let Some(p) = programa(VERTICE, punto) else { continue };
+            let donde = |n: &CStr| -> R<c_int> { Ok(gl!("glGetUniformLocation" (c_uint, *const c_char) -> c_int; p, n.as_ptr())) };
+            *x = (p, donde(c"u")?, donde(c"v")?);
+        }
+        Ok(r)
     } }
     /// Pinta la imagen del núcleo (w×h) en `destino` (a×b) con el repaso. false = no se pudo o está apagado.
     unsafe fn repasar(&mut self, destino: c_uint, w: u32, h: u32, a: c_int, b: c_int) -> R<bool> { unsafe {
-        let r = REPASO.load(SeqCst);
-        if r == 0 { return Ok(false) }
-        if self.repaso.is_none() { self.repaso = Some(self.armar_repaso().unwrap_or_else(|e| { crate::nucleo::apuntar(&e); (0, 0, 0, 0) })) }
-        let Some((p, vao, u, v)) = self.repaso.filter(|x| x.0 != 0) else { return Ok(false) };
+        let mut ps = pasos(a > w as c_int || b > h as c_int);
+        if ps.is_empty() { return Ok(false) }
+        if self.repaso.is_none() { self.repaso = Some(self.armar_repaso()?) }
+        let Some(r) = self.repaso.as_mut() else { return Ok(false) };
+        ps.retain(|p| r.prog[p.0 as usize].0 != 0);
+        let Some(fin) = ps.len().checked_sub(1) else { return Ok(false) };
         let como = Como::guardar()?;
         gl!("glActiveTexture" (c_uint); 0x84C0);
-        gl!("glBindFramebuffer" (c_uint, c_uint); 0x8CA9, destino);
-        gl!("glViewport" (c_int, c_int, c_int, c_int); 0, 0, a, b);
-        gl!("glUseProgram" (c_uint); p);
-        gl!("glBindVertexArray" (c_uint); vao);
         gl!("glBindSampler" (c_uint, c_uint); 0, 0);
-        gl!("glBindTexture" (c_uint, c_uint); 0x0DE1, self.color);
-        gl!("glUniform4f" (c_int, f32, f32, f32, f32); u, w as f32 / a as f32, h as f32 / b as f32, w as f32, h as f32);
-        gl!("glUniform2f" (c_int, f32, f32); v, (r % 1000) as f32 / 500.0, if r >= 1000 { 0.3 } else { 0.0 });
-        gl!("glDrawArrays" (c_uint, c_int, c_int); 4, 0, 3);
+        if fin > 0 && r.tam != (w, h) { for m in &mut r.medio {
+            if m.0 != 0 { gl!("glDeleteFramebuffers" (c_int, *const c_uint); 1, &m.0); gl!("glDeleteTextures" (c_int, *const c_uint); 1, &m.1) }
+            *m = lienzo(w, h)?;
+        } r.tam = (w, h) }
+        gl!("glBindVertexArray" (c_uint); r.vao);
+        let mut de = self.color;
+        for (i, (p, v)) in ps.into_iter().enumerate() {
+            let ((f, t), (a, b)) = if i == fin { ((destino, 0), (a, b)) } else { (r.medio[i & 1], (w as c_int, h as c_int)) };
+            let (prog, du, dv) = r.prog[p as usize];
+            gl!("glBindFramebuffer" (c_uint, c_uint); 0x8CA9, f);
+            // Lo que había no importa: que la gráfica del celular no lo lea.
+            if t != 0 && CELULAR { gl!("glInvalidateFramebuffer" (c_uint, c_int, *const c_uint); 0x8CA9, 1, &0x8CE0) }
+            gl!("glViewport" (c_int, c_int, c_int, c_int); 0, 0, a, b);
+            gl!("glUseProgram" (c_uint); prog);
+            gl!("glBindTexture" (c_uint, c_uint); 0x0DE1, de);
+            gl!("glUniform4f" (c_int, f32, f32, f32, f32); du, w as f32 / a as f32, h as f32 / b as f32, w as f32, h as f32);
+            gl!("glUniform2f" (c_int, f32, f32); dv, v[0], v[1]);
+            gl!("glDrawArrays" (c_uint, c_int, c_int); 4, 0, 3);
+            de = t;
+        }
         como.devolver()?;
         Ok(true)
     } }
@@ -400,15 +511,19 @@ impl Grafica {
         gl!("glBindFramebuffer" (c_uint, c_uint); 0x8D40, FBO.load(SeqCst));
         Ok(true)
     } }
-    /// Para las pruebas: la imagen del medio entre dos RGB del mismo tamaño.
+    /// Para las pruebas: una imagen RGB como si la hubiera pintado el núcleo.
+    fn poner_rgb(&mut self, w: u32, h: u32, d: &[u8]) -> R<()> { unsafe {
+        let v: Vec<u8> = (0..h as usize).rev().flat_map(|y| d[y * w as usize * 3..(y + 1) * w as usize * 3].chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255])).collect();
+        gl!("glBindTexture" (c_uint, c_uint); 0x0DE1, self.color);
+        gl!("glTexSubImage2D" (c_uint, c_int, c_int, c_int, c_int, c_int, c_uint, c_uint, *const u8); 0x0DE1, 0, 0, 0, w as c_int, h as c_int, 0x1908, 0x1401, v.as_ptr());
+        Ok(())
+    } }
+    /// La imagen como saldría en una pantalla de a×b, con el repaso que esté puesto.
+    pub fn probar_repaso(&mut self, w: u32, h: u32, d: &[u8], a: u32, b: u32) -> R<Vec<u8>> { self.poner_rgb(w, h, d)?; self.foto_a(w, h, a, b) }
+    /// La imagen del medio entre dos RGB del mismo tamaño.
     pub fn probar_medias(&mut self, w: u32, h: u32, t: f32, dos: [&[u8]; 2]) -> R<Vec<u8>> {
+        for d in dos { self.poner_rgb(w, h, d)?; unsafe { self.captar(w, h)?; } }
         unsafe {
-            for d in dos {
-                let v: Vec<u8> = (0..h as usize).rev().flat_map(|y| d[y * w as usize * 3..(y + 1) * w as usize * 3].chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255])).collect();
-                gl!("glBindTexture" (c_uint, c_uint); 0x0DE1, self.color);
-                gl!("glTexSubImage2D" (c_uint, c_int, c_int, c_int, c_int, c_int, c_uint, c_uint, *const u8); 0x0DE1, 0, 0, 0, w as c_int, h as c_int, 0x1908, 0x1401, v.as_ptr());
-                self.captar(w, h)?;
-            }
             let m = self.medias.take().ok_or("")?;
             let r = m.pintar(FBO.load(SeqCst), t, w as c_int, h as c_int);
             self.medias = Some(m);
@@ -422,11 +537,13 @@ impl Grafica {
         if self.ventana.is_null() { return Ok(()) }
         unsafe {
             // La ventana, del tamaño del juego: Android la estira gratis. Más grande que la pantalla no vale la pena.
-            if self.geo != (w, h) {
-                self.geo = (w, h);
+            // Con el escalado de REX, del tamaño de la pantalla.
+            let grande = escalar();
+            if self.geo != (w, h, grande) {
+                self.geo = (w, h, grande);
                 let mut f = 0;
                 egl!("eglGetConfigAttrib" (P, P, c_int, *mut c_int) -> c_uint; self.dpy, self.cfg, 0x302E, &mut f);
-                medir_nativa(self.nativa, w, h, f);
+                medir_nativa(self.nativa, w, h, f, grande);
             }
             let (mut a, mut b) = (0, 0);
             egl!("eglQuerySurface" (P, P, c_int, *mut c_int) -> c_uint; self.dpy, self.ventana, 0x3057, &mut a);
@@ -474,18 +591,20 @@ impl Grafica {
     pub fn error(&self) -> u32 { (|| -> R<u32> { unsafe { Ok(gl!("glGetError" () -> c_uint;)) } })().unwrap_or(1) }
 
     /// La imagen en RGB, de arriba a abajo (pruebas y miniaturas).
-    pub fn foto(&mut self, w: u32, h: u32) -> R<Vec<u8>> {
+    pub fn foto(&mut self, w: u32, h: u32) -> R<Vec<u8>> { self.foto_a(w, h, w, h) }
+    /// La misma, como sale en una pantalla de a×b.
+    pub fn foto_a(&mut self, w: u32, h: u32, a: u32, b: u32) -> R<Vec<u8>> {
         // Con el repaso, tal como sale en la pantalla.
         let (mut f, mut t) = (0, 0);
-        if REPASO.load(SeqCst) != 0 { unsafe {
-            gl!("glGenFramebuffers" (c_int, *mut c_uint); 1, &mut f);
-            gl!("glGenTextures" (c_int, *mut c_uint); 1, &mut t);
-            gl!("glBindTexture" (c_uint, c_uint); 0x0DE1, t);
-            gl!("glTexStorage2D" (c_uint, c_int, c_uint, c_int, c_int); 0x0DE1, 1, 0x8058, w as c_int, h as c_int);
-            gl!("glBindFramebuffer" (c_uint, c_uint); 0x8D40, f);
-            gl!("glFramebufferTexture2D" (c_uint, c_uint, c_uint, c_uint, c_int); 0x8D40, 0x8CE0, 0x0DE1, t, 0);
-            self.repasar(f, w, h, w as c_int, h as c_int)?;
+        if hay_repaso() || (a, b) != (w, h) { unsafe {
+            (f, t) = lienzo(a, b)?;
+            if !self.repasar(f, w, h, a as c_int, b as c_int)? {
+                gl!("glBindFramebuffer" (c_uint, c_uint); 0x8CA8, FBO.load(SeqCst));
+                gl!("glBindFramebuffer" (c_uint, c_uint); 0x8CA9, f);
+                gl!("glBlitFramebuffer" (c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_uint, c_uint); 0, 0, w as c_int, h as c_int, 0, 0, a as c_int, b as c_int, 0x4000, 0x2601);
+            }
         } }
+        let (w, h) = (a, b);
         let de = if f != 0 { f } else { FBO.load(SeqCst) };
         let (w, h) = (w as usize, h as usize);
         let mut b = vec![0u8; w * h * 4];
@@ -552,7 +671,7 @@ fn hija(v: usize) -> usize {
     v
 }
 #[cfg(target_os = "android")]
-fn medir_nativa(v: usize, w: u32, h: u32, f: c_int) {
+fn medir_nativa(v: usize, w: u32, h: u32, f: c_int, grande: bool) {
     #[link(name = "android")]
     extern "C" {
         fn ANativeWindow_getWidth(v: *mut c_void) -> i32;
@@ -563,11 +682,11 @@ fn medir_nativa(v: usize, w: u32, h: u32, f: c_int) {
         // Con 0×0 vuelve al tamaño de la pantalla.
         ANativeWindow_setBuffersGeometry(v as P, 0, 0, f);
         let cabe = w as i32 <= ANativeWindow_getWidth(v as P);
-        if cabe { ANativeWindow_setBuffersGeometry(v as P, w as i32, h as i32, f); }
+        if cabe && !grande { ANativeWindow_setBuffersGeometry(v as P, w as i32, h as i32, f); }
     }
 }
 #[cfg(not(target_os = "android"))]
-fn medir_nativa(_: usize, _: u32, _: u32, _: c_int) {}
+fn medir_nativa(_: usize, _: u32, _: u32, _: c_int, _: bool) {}
 
 /// Con qué se dibuja: lo elige el jugador. Las dos hacen lo mismo.
 pub enum Motor { Gl(Grafica), Vk(Box<crate::vulkan::Vulkan>) }
@@ -581,7 +700,8 @@ impl Motor {
     pub fn medir(&mut self, w: u32, h: u32) -> R<()> { if let Motor::Gl(g) = self { g.medir(w, h) } else { Ok(()) } }
     pub fn subir(&mut self, c: &crate::nucleo::Cuadro) -> R<()> { if let Motor::Gl(g) = self { g.subir(c) } else { Ok(()) } }
     pub fn mostrar(&mut self, w: u32, h: u32) -> R<()> { a_cual!(self, g => g.mostrar(w, h)) }
-    pub fn foto(&mut self, w: u32, h: u32) -> R<Vec<u8>> { a_cual!(self, g => g.foto(w, h)) }
+    pub fn foto(&mut self, w: u32, h: u32) -> R<Vec<u8>> { a_cual!(self, g => g.foto_a(w, h, w, h)) }
+    pub fn foto_a(&mut self, w: u32, h: u32, a: u32, b: u32) -> R<Vec<u8>> { a_cual!(self, g => g.foto_a(w, h, a, b)) }
     /// Para las pruebas: la imagen inventada entre las dos últimas.
     pub fn foto_del_medio(&mut self) -> R<Vec<u8>> { if let Motor::Vk(g) = self { g.foto_del_medio() } else { Err("Solo en Vulkan".into()) } }
     pub fn revisar_ventana(&mut self) -> R<()> { a_cual!(self, g => g.revisar_ventana()) }
@@ -591,6 +711,16 @@ impl Motor {
 
 #[cfg(test)]
 mod pruebas_plan {
+    #[test]
+    fn el_serrucho_se_quita_antes_de_agrandar() {
+        use super::{pasos, poner_limpieza, poner_repaso, Paso::*};
+        let hace = |b, e, n, crece| { poner_limpieza(b, e); poner_repaso(n, false); pasos(crece).into_iter().map(|p| p.0).collect::<Vec<_>>() };
+        assert_eq!(hace(1, true, 50, true), [Bordes, Punto, Escala]);
+        assert_eq!(hace(2, true, 0, false), [Bordes]);
+        assert_eq!(hace(1, false, 0, true), [Bordes, Punto]);
+        assert_eq!(hace(0, true, 0, true), [Escala]);
+        assert_eq!(hace(0, false, 0, true), []);
+    }
     #[test]
     fn imagenes_parejas_segun_la_pantalla() {
         // (FPS del juego, Hz de la pantalla) → cuántas se ven por segundo; si no caben el doble o 1,5, no se inventa.

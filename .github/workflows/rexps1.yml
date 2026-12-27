@@ -1,0 +1,68 @@
+# El motor de PS1 de REX (PCSX ReARMed en una versión fija), para el celular y Windows. En las ramas queda como
+# artefacto para probar; con una etiqueta v* se sube a la Release, de donde lo baja la app. Firmado: CAZU
+name: PS1 de REX
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["android/ps1/**", ".github/workflows/rexps1.yml"]
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  motor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { abi: [arm64-v8a, x86_64] }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+      - name: Compilar
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.2.12479018" > /dev/null
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          android/ps1/armar.sh "$RUNNER_TEMP/ps1" "${{ matrix.abi }}" "$PWD/rexps1-${{ matrix.abi }}.zip"
+      - uses: actions/upload-artifact@v4
+        with: { name: "rexps1-${{ matrix.abi }}", path: "rexps1-${{ matrix.abi }}.zip" }
+      - name: Subirlo a la Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "REX $GITHUB_REF_NAME" --notes "REX $GITHUB_REF_NAME" || true
+          gh release upload "$GITHUB_REF_NAME" "rexps1-${{ matrix.abi }}.zip#PS1 de REX (lo baja REX en el teléfono)" --clobber
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        id: msys
+        with: { msystem: MINGW64, install: git make zip mingw-w64-x86_64-gcc mingw-w64-x86_64-mesa }
+      - name: Compilar
+        shell: msys2 {0}
+        run: |
+          bash android/ps1/armar.sh /d/ps1 windows "$PWD/rexps1-windows-x86_64.zip"
+      - uses: actions/upload-artifact@v4
+        with: { name: rexps1-windows-x86_64, path: rexps1-windows-x86_64.zip }
+      - name: Jugar con él
+        shell: pwsh
+        timeout-minutes: 15
+        env: { GALLIUM_DRIVER: llvmpipe }
+        run: |
+          cargo build --release --manifest-path rex-consola/Cargo.toml
+          New-Item -ItemType Directory -Force jugar | Out-Null
+          Expand-Archive rexps1-windows-x86_64.zip jugar
+          Copy-Item rex-consola/target/release/rex-consola.exe jugar
+          Copy-Item "${{ steps.msys.outputs.msys2-location }}\mingw64\bin\*.dll" jugar
+          $env:NUCLEO_PS1 = "$PWD\jugar\pcsx_rearmed_libretro.dll"
+          python -X utf8 pruebas/emuladores/jugar.py jugar/rex-consola.exe jugar ps1
+          if ($LASTEXITCODE) { Get-ChildItem jugar -Recurse -Filter ultimo.txt | Get-Content -Tail 60; exit 1 }
+      - name: Subirlo a la Release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "REX $GITHUB_REF_NAME" --notes "REX $GITHUB_REF_NAME" || true
+          gh release upload "$GITHUB_REF_NAME" "rexps1-windows-x86_64.zip#PS1 de REX (lo baja REX en Windows)" --clobber

@@ -23,6 +23,8 @@ fn main() {
         *u.lock().unwrap() = (o, c.ancho, c.alto, n);
     })));
     let mut j = Partida::abrir(p, lista).expect("abrir");
+    // PROPIA=1: PS1 también por la gráfica, como en el PC o con los filtros de REX.
+    if std::env::var("PROPIA").is_ok() { j.con_grafica_propia().unwrap() }
     println!("av {:?} discos {:?}", j.av(), j.discos());
     // ENTRAR=1: «Seguir donde quedaste» nada más abrir, con lo que dejó la corrida anterior.
     if std::env::var("ENTRAR").is_ok() { let t = std::time::Instant::now(); println!("entrar {:?} en {:?}", j.cargar_rapida(1), t.elapsed()) }
@@ -33,9 +35,10 @@ fn main() {
     if let Some(hz) = medias { rex_ps1::grafica::poner_hz(hz); rex_ps1::grafica::poner_ventana(1) }
     // VENTANA=1: como en el celular, llevando cada imagen a una ventana (que aquí no se ve).
     if std::env::var("VENTANA").is_ok() { rex_ps1::grafica::poner_ventana(1) }
+    let mut peor = std::time::Duration::ZERO;
     let (t, mut s, n) = (std::time::Instant::now(), 0, a[3].parse::<u32>().unwrap());
-    for i in 0..n { if medias.is_some() { rex_ps1::nucleo::poner_hora(1_000_000_000 + i as i64 * 16_683_333); } s += j.cuadro(0, [0; 4], if i % 2 == 0 { 10 } else { 90 }).len() / 2 }
-    println!("{n} cuadros en {:?}, {s} muestras de sonido, dibujados {}", t.elapsed(), ultimo.lock().unwrap().3);
+    for i in 0..n { if medias.is_some() { rex_ps1::nucleo::poner_hora(1_000_000_000 + i as i64 * 16_683_333); } let c = std::time::Instant::now(); s += j.cuadro(0, [0; 4], if i % 2 == 0 { 10 } else { 90 }).len() / 2; peor = peor.max(c.elapsed()) }
+    println!("{n} cuadros en {:?}, {s} muestras de sonido, dibujados {}, el cuadro más largo {peor:?}", t.elapsed(), ultimo.lock().unwrap().3);
     if medias.is_some() { println!("imágenes intermedias: {} de {}", rex_ps1::grafica::INVENTADAS.load(std::sync::atomic::Ordering::SeqCst), j.pintados()) }
     // MEDIO=archivo: la última imagen intermedia, para mirarla (Vulkan; la de OpenGL se prueba con medias.rs).
     if let (Ok(f), Some((w, h, _)), Some(b)) = (std::env::var("MEDIO"), j.foto(), j.foto_del_medio()) { std::fs::write(f, [format!("P6 {w} {h} 255\n").as_bytes(), &b].concat()).unwrap() }
@@ -47,6 +50,10 @@ fn main() {
         while t.elapsed().as_secs() < 5 { j.rapido(true); m += j.cuadro(0, [0; 4], 50).len() / 2 }
         println!("procesador: {:.2} M vueltas/s, velocidad {:.0} %", v(&j).wrapping_sub(a) as f64 / 1e6 / t.elapsed().as_secs_f64(), m as f64 / 441.0 / t.elapsed().as_secs_f64());
     }
+    // MARCA=dirección: lo que cuenta el juego libre de prueba de PS2 (android/ps2/banco/juego.c).
+    let marca = std::env::var("MARCA").ok().and_then(|x| u32::from_str_radix(&x, 16).ok());
+    let banco = |j: &Partida| if let Some(d) = marca { let b = j.ram().unwrap().leer(d, 28).unwrap(); println!("juego {:?} [cuadros, sectores leídos, vueltas libres, fallos, sonido] {:?}", String::from_utf8_lossy(&b[..7]), b[8..].chunks(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect::<Vec<_>>()) };
+    banco(&j);
     println!("con la gráfica {} · se cerró {}", j.pintados(), j.se_cerro());
     use rex_ps1::vivo::Puerta;
     let z = j.ram().unwrap().zonas().unwrap()[0];
@@ -103,6 +110,11 @@ fn main() {
         j.cargar_rapida(2).unwrap();
         for _ in 0..30 { j.cuadro(0, [0; 4], 50); }
         println!("vuelta {v}: guardar {g:?}, volver {:?}", t.elapsed() - g);
+    }
+    if std::env::var("VUELTAS").is_ok() { banco(&j) }
+    // PANTALLA=1920x1080: la imagen como sale en una pantalla de ese tamaño.
+    if let Some((x, y)) = std::env::var("PANTALLA").ok().and_then(|x| { let (a, b) = x.split_once('x')?; Some((a.parse().ok()?, b.parse().ok()?)) }) {
+        std::fs::write(&a[4], [format!("P6 {x} {y} 255\n").as_bytes(), &j.foto_a(x, y).unwrap()].concat()).unwrap(); return
     }
     if let Some((w, h, b)) = j.foto() { std::fs::write(&a[4], [format!("P6 {w} {h} 255\n").as_bytes(), &b].concat()).unwrap(); return }
     let u = ultimo.lock().unwrap();

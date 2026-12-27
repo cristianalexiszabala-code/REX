@@ -1,6 +1,6 @@
 [package]
 name = "rex"
-version = "0.48.0"
+version = "0.49.0"
 description = "REX: traductor de juegos y editor de guardados"
 authors = ["CAZU"]
 license = "GPL-3.0-or-later"
@@ -73,6 +73,8 @@ sysinfo = "0.40"
 # Parches de traducción para compartir (el mismo código que lleva el .exe genérico).
 rex-parche-nucleo = { path = "../rex-parche/nucleo" }
 sha2 = "0.10"
+imagesize = "0.13"
+serde-pickle = "1"
 # Partidas de GTA V (cifradas) y carpeta Documentos de verdad (puede estar en OneDrive). Ya venían con zip y Tauri.
 aes = "0.8"
 dirs = "6"
