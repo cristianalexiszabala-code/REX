@@ -109,7 +109,8 @@ const A = [
   { k: 'voz.avisos', c: 'sonido', t: 'interruptor', e: 'Avisos con voz', d: 'REX dice en voz alta cuando termina una traducción o un parche.', def: true },
   { k: 'voz.pais', c: 'sonido', t: 'interruptor', e: 'Hablar como en mi país', def: true },
   // juegos y portadas
-  { k: 'jg.portadaPropia', c: 'juegos', t: 'info', e: 'Imagen propia para un juego', html: '<p class="rxa-nota">Abre un juego en Juegos y pulsa «Cambiar portada» para poner la imagen que quieras.</p>' },
+  { k: 'jg.portadaPropia', c: 'juegos', t: 'info', e: 'Imagen propia para un juego', html: '<p class="rxa-nota">Abre un juego en Juegos y pulsa «🖼 Imágenes» para cambiar su portada, fondo y logo.</p>' },
+  { k: 'jg.arteInternet', c: 'juegos', t: 'interruptor', e: 'Buscar imágenes en internet', d: 'Si el juego no las trae, REX las busca en Steam y VNDB. Solo se manda el nombre del juego.', def: true },
   { k: 'jg.forma', c: 'juegos', t: 'opciones', e: 'Forma de las portadas', def: 'vertical', ops: [['vertical', 'Vertical'], ['horizontal', 'Horizontal'], ['cuadrada', 'Cuadrada']] },
   { k: 'jg.tamano', c: 'juegos', t: 'deslizador', e: 'Tamaño de las portadas', def: 100, min: 70, max: 150, paso: 10, u: '%' },
   { k: 'jg.orden', c: 'juegos', t: 'lista', e: 'Ordenar biblioteca por', def: 'reciente', ops: [['reciente', 'Jugado recientemente'], ['nombre', 'Nombre'], ['motor', 'Motor'], ['tiempo', 'Más jugados']] },

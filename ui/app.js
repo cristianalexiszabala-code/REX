@@ -165,6 +165,7 @@ async function cargarBiblioteca() {
   if (cache) try { JUEGOS = JSON.parse(cache); pintarBiblioteca(); pintarInicio(); } catch (e) { JUEGOS = []; }
   try { JUEGOS = await invoke("biblioteca_listar"); } catch (e) { JUEGOS = []; if (TAURI) aviso(String(e), "var(--bad)"); }
   pintarBiblioteca(); pintarInicio();
+  window.RexArte?.cargar();
   if (TAURI) try { localStorage.setItem("rex.bib", JSON.stringify(JUEGOS.map(j => /^data:/.test(j.portada || "") ? { ...j, portada: null } : j))); } catch (e) { localStorage.removeItem("rex.bib"); }
   setTimeout(achicarPortadas, 3000);
   setTimeout(revisarJuegos, 1500);
@@ -191,6 +192,7 @@ async function revisarJuegos() {
   }
   identificando = false;
   if (cambio) { pintarBiblioteca(); pintarInicio(); }
+  window.RexArte?.automatico(); // portada, fondo y logo que falten
 }
 async function reaplicarTraduccion(carpeta, boton) {
   if (boton) { boton.disabled = true; boton.textContent = "Poniendo la traducción…"; }
@@ -224,7 +226,7 @@ function pintarBiblioteca() {
   $("#bibVacia").hidden = JUEGOS.length > 0;
   $("#juegos").innerHTML = lista.map((j, i) => `
     <div class="juego ${jugando.has(j.id) ? "jugando" : ""}" data-id="${j.id}" tabindex="0" role="button" aria-label="${esc(j.nombre)}" style="animation-delay:${Math.min(i, 12) * .04}s">
-      <div class="tapa" style="${tapa(j)}">${j.portada ? "" : esc(iniciales(j.nombre))}</div>
+      <div class="tapa" style="${tapa(j)}">${j.portada ? "" : window.RexArte?.tarjeta(j) ?? esc(iniciales(j.nombre))}</div>
       <span class="insignia">${jugando.has(j.id) ? "● Jugando" : esc(j.motor || "Motor desconocido")}</span>
       ${PERDIDAS[j.carpeta] && !jugando.has(j.id) ? '<span class="insignia perdida" title="Una actualización del juego quitó la traducción">⚠ Sin traducción</span>' : ""}
       ${j.favorito ? '<span class="fav">★</span>' : ""}
@@ -256,6 +258,7 @@ function pintarInicio() {
   $("#heroeTexto").textContent = `${ult.motor || "Juego"} · ${tiempo(ult.minutos_jugados)}. ${QUE_HACER[ult.motor] || ""}`;
   const p = $("#heroePortada"); p.textContent = ult.portada ? "" : iniciales(ult.nombre); p.style.cssText = tapa(ult) + ";background-size:cover;background-position:center";
   const b = $("#heroeJugar"); b.hidden = false; b.onclick = () => jugar(ult.id);
+  window.RexArte?.inicio(ult);
 }
 function abrirDetalle(id) {
   const j = JUEGOS.find(x => x.id === id); if (!j) return;
@@ -290,6 +293,7 @@ function abrirDetalle(id) {
   $("#detDiario").hidden = true;
   $("#detalle").hidden = false;
   window.RexLateral?.abierto(j);
+  window.RexArte?.cabecera(j);
 }
 const cerrarDetalle = () => { $("#detalle").hidden = true; abierto = null; };
 $("#detCerrar").onclick = cerrarDetalle;
