@@ -59,7 +59,7 @@ jobs:
           Copy-Item "${{ steps.msys.outputs.msys2-location }}\mingw64\bin\*.dll" jugar
           $env:NUCLEO_PS2 = "$PWD\jugar\rexps2_libretro.dll"
           python -X utf8 pruebas/emuladores/jugar.py jugar/rex-consola.exe jugar ps2
-          if ($LASTEXITCODE) { Get-ChildItem jugar -Recurse -Filter ultimo.txt | Get-Content -Tail 30; exit 1 }
+          if ($LASTEXITCODE) { Get-ChildItem jugar -Recurse -Filter ultimo.txt | Get-Content -Tail 60; exit 1 }
       - name: Subirlo a la Release
         if: startsWith(github.ref, 'refs/tags/')
         shell: bash
