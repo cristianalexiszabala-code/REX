@@ -555,8 +555,8 @@ mod pruebas {
             }
             assert!(["mucho", "algo", "poco", "imagen"].contains(&a.ayuda));
         }
-        assert_eq!(play_opciones("psp".into()).as_array().unwrap().len(), 9);
-        assert_eq!(play_opciones("ps3".into()).as_array().unwrap().len(), if cfg!(target_os = "android") { 6 } else { 5 });
+        assert_eq!(play_opciones("psp".into()).as_array().unwrap().len(), 12);
+        assert_eq!(play_opciones("ps3".into()).as_array().unwrap().len(), 6);
         let e = BTreeMap::from([("FrameSkip".to_string(), "2".to_string()), ("CPUSpeed".into(), "0\n[x]".into()), ("otra".into(), "1".into())]);
         assert_eq!(cambios("psp", &e), [("Graphics", "FrameSkip", "2")]);
     }

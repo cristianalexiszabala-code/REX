@@ -83,6 +83,7 @@ async function abrir(nav, errores, { vacia = false, tam = { width: 1280, height:
         return '/juegos/secreto/disco.iso';
       },
       emu_sacar_cancelar: () => soltar?.(),
+      emu_texturas: () => !!window.__hd, emu_texturas_poner: () => { window.__hd = true; return 3; }, emu_texturas_quitar: () => { window.__hd = false; },
       guardadas_lista: () => [{ cual: '|BASLUS-1', titulo: 'Partida <img src=x onerror=alert(5)>', nombre: 'BASLUS-20001', bytes: 8192, fecha: 1700000000, protegida: false, borrada: false }],
       guardadas_copias: () => [{ copia: 'a', fecha: 1690000000 }], guardadas_volver: () => null, guardadas_traer: () => ({ traidas: 2, saltadas: 1 }),
       guardadas_buscar: a => ({ cuantos: 1, lista: [{ d: 16, valor: a.valor, tipo: 2 }] }), guardadas_cambiar: a => { guardado = a.cambios[0].valor; },
@@ -366,6 +367,22 @@ const tab = (p, t) => p.click(`.emuTabs [data-tab="${t}"]`);
   await p.click('.emuFranja [data-a="motor-propio"]');
   await p.waitForSelector('.emuFranja [data-a="motor-propio"][data-si]', { state: 'attached' });
   assert.deepStrictEqual((await llamo(p, 'emu_motor_bajar')).map(x => x.propio), [null, null, true, false]);
+  await p.context().close();
+
+  // Texturas HD: en «Más» de la ficha de un juego de PSP. Ponerlas, jugar con ellas encendidas y quitarlas.
+  p = await abrir(nav, errores);
+  await tab(p, 'psp');
+  await p.click('.emuJuego[data-id="psp-30001"]');
+  await p.click('.emuOpciones > summary');
+  await p.click('.emuTexturas [data-t="poner"]');
+  await p.waitForSelector('.emuTexturas [data-t="quitar"]');
+  assert.deepStrictEqual((await llamo(p, 'emu_texturas_poner')).map(x => [x.serie, x.reemplazar]), [['SLUS-30001', false]]);
+  assert.strictEqual(await p.evaluate(() => EmuComun.leer('psp-30001').hd), true);
+  assert.strictEqual(await p.evaluate(() => EmuComun.valores([{ id: 'texture_replacement', equilibrado: 'disabled' }], EmuComun.leer('psp-30001')).texture_replacement), 'enabled');
+  await p.click('.emuTexturas [data-t="quitar"]');
+  await p.click('.emuFicha .rxs-capa [data-r="1"]');
+  await p.waitForFunction(() => !document.querySelector('.emuTexturas [data-t="quitar"]'));
+  assert.strictEqual(await p.evaluate(() => EmuComun.leer('psp-30001').hd), false);
   await p.context().close();
 
   // En inglés.

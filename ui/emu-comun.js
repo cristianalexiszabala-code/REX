@@ -11,7 +11,8 @@ window.EmuComun = (() => {
   }
   const guardar = (id, p) => { try { localStorage.setItem(clave(id), JSON.stringify(p)); } catch {} };
   /** Todos los valores: los de la calidad, con lo cambiado encima. */
-  const valores = (opciones, p) => Object.fromEntries((opciones || []).map(o => [o.id, p.aj[o.id] ?? o[p.calidad] ?? o.equilibrado]));
+  // `hd`: ese juego tiene paquete de texturas HD; queda encendido en cualquier calidad, salvo que se apague a mano.
+  const valores = (opciones, p) => Object.fromEntries((opciones || []).map(o => [o.id, p.aj[o.id] ?? (p.hd && o.id === "texture_replacement" ? "enabled" : o[p.calidad] ?? o.equilibrado)]));
   /** Huella de unos ajustes, sin importar el orden en que vengan. */
   const huella = (calidad, aj) => JSON.stringify([calidad, Object.entries(aj || {}).sort()]);
   /** Lo que se cambió jugando manda, una sola vez por cambio: lo que se elija después en la ficha se respeta. */
