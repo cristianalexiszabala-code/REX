@@ -5,7 +5,7 @@
 //     "raton":{ "mueve":""|"der"|"izq"|"cruz", "fuerza":5, "invertir":false }, "mando":{ "equis":["Pad0"], … } }
 // Sin perfil (o sin «teclas» o «mando») queda todo como siempre. Lo que no se entiende se ignora.
 // Las teclas de REX (Esc, F1, Insert, F5, F9, F11) no se pueden poner: no están en la tabla.
-use minifb::{Key, MouseButton, MouseMode, Window};
+use minifb::{Key, MouseButton, Window};
 use serde_json::Value;
 
 /// Bits = ids libretro. Palancas: izquierda x, y; derecha x, y.
@@ -261,7 +261,7 @@ impl Controles {
     }
     #[cfg(not(windows))]
     fn movimiento(&mut self, v: &mut Window) -> (f32, f32) {
-        let ahora = v.get_mouse_pos(MouseMode::Pass);
+        let ahora = v.get_mouse_pos(minifb::MouseMode::Pass);
         if !self.atrapado { v.set_cursor_visibility(false); self.atrapado = true; self.antes = None; }
         let antes = std::mem::replace(&mut self.antes, ahora);
         match (antes, ahora) { (Some(a), Some(b)) => (b.0 - a.0, b.1 - a.1), _ => (0.0, 0.0) }

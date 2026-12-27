@@ -83,7 +83,7 @@
           mas += btn("ubicar", "Elegir un PPSSPP que ya tengo", "boton sec", `data-e="ppsspp"`);
         }
       }
-      mas += `<p class="ayuda">${TECLAS_DENTRO}</p>`;
+      mas += `<p class="ayuda" data-teclas="${tab}">${TECLAS_DENTRO}</p>`;
     } else if (tab === "cl") {
       const ids = filtro ? [NUCLEO[filtro]] : [...new Set(B.juegos.filter(j => enTab(j)).map(j => NUCLEO[j.consola]))];
       const faltan = ids.filter(i => nucleo(i) && !nucleo(i).instalado);
@@ -92,7 +92,7 @@
       principal = !ids.length ? "" : faltan.length
         ? (faltan.some(i => bajando("nucleo-" + i)) ? btn("", "Bajando…", "boton sec", "disabled") : btn("bajar-nucleo", "Bajar (unos MB)", "boton", `data-n="${esc(faltan.join(","))}"`))
         : `<span class="emuListo">✓ Listo</span>`;
-      mas = (filtro === "nds" ? btn("bios", "Carpeta de BIOS") : "") + `<p class="ayuda">${TECLAS}</p>`;
+      mas = (filtro === "nds" ? btn("bios", "Carpeta de BIOS") : "") + `<p class="ayuda" data-teclas="${filtro}">${TECLAS}</p>`;
     } else {
       const id = APARTE[tab], e = externo(id);
       if (!e) return "";
@@ -112,7 +112,7 @@
     }
     return `<div class="emuFranja tarjeta" data-c="${tab}">
       <div class="emuFranjaTxt"><b data-no-traducir>${esc(titulo)}</b><small>${esc(sub)}</small></div>
-      <div class="emuFranjaBts">${principal}${mas ? `<details class="emuMas"><summary class="boton sec">Más</summary><div>${mas}</div></details>` : ""}</div>
+      <div class="emuFranjaBts">${principal}${PARTIDAS.includes(tab) || tab === "cl" ? btn("controles", "🎮 Controles") : ""}${mas ? `<details class="emuMas"><summary class="boton sec">Más</summary><div>${mas}</div></details>` : ""}</div>
       ${aviso_ ? `<p class="emuAviso">⚠️ ${esc(aviso_)}</p>` : ""}</div>`;
   }
 
@@ -180,6 +180,7 @@
       ${franja()}${buscando ? '<p class="ayuda" role="status">Buscando juegos…</p>' : ""}${panelHallados()}${cuerpo()}${cargado && !error ? carpetas() : ""}`;
     raiz.querySelectorAll("details").forEach((d, i) => { d.open = !!abiertas[i]; });
     if (clave) [...raiz.querySelectorAll("button")].find(b => [b.dataset.a, b.dataset.id, b.dataset.c, b.dataset.tab].join() === clave.join())?.focus({ preventScroll: true });
+    window.RexControles?.ponerFrases(raiz);
     pedirArte();
   }
 
@@ -242,6 +243,7 @@
     if (!j.existe) return aviso("Ese archivo ya no está. Conecta el disco o quítalo de la lista.", "#f5b400");
     if (!j.consola) return aviso("Primero dile a REX de qué consola es", "#f5b400");
     await estado();
+    if (!(j.consola === "psp" && EmuComun.leer(j.id).aparte)) await window.RexControles?.primeraVez(j);
     if (POR_PANEL.includes(j.consola)) {
       const abierto = await invoke("emu_abierto");
       if (abierto) {
@@ -271,7 +273,7 @@
     } else {
       const n = NUCLEO[j.consola];
       if (!nucleo(n)?.instalado) { aviso("Bajando lo que falta para jugar…"); await bajarNucleos([n]); }
-      await invoke("consola_jugar", { rom: j.ruta, nucleo: n });
+      await invoke("consola_jugar", { rom: j.ruta, nucleo: n, consola: j.consola, juego: j.id });
     }
     poner(await invoke("emu_editar", { id: j.id, jugado: true }));
     pintar();
@@ -407,6 +409,7 @@
             <dl><div><dt>Consola</dt><dd>${esc(NOMBRES[j.consola] || "¿De qué consola es?")}</dd></div><div><dt>Peso</dt><dd data-no-traducir>${peso(j.bytes)}</dd></div>${j.serie ? `<div><dt>Serie</dt><dd data-no-traducir>${esc(j.serie)}</dd></div>` : ""}</dl>
             ${j.consola ? "" : `<label class="emuPregunta">¿De qué consola es? ${selector()}</label>`}
             <button class="boton grande emuJugar" data-a="jugar"${j.existe ? "" : " disabled"}>▶ Jugar</button>
+            ${PARTIDAS.includes(j.consola) || NUCLEO[j.consola] ? '<button class="boton sec" data-a="controles">🎮 Controles</button>' : ""}
             <div class="emuSinopsis"></div>
             <div class="emuExtra" data-id="${esc(id)}" data-consola="${esc(j.consola)}"></div>
             <details class="emuOpciones"><summary class="boton sec">Más</summary><div>
@@ -440,6 +443,7 @@
       const { a, s } = b.dataset;
       try {
         if (a === "cerrar") cerrar();
+        if (a === "controles") RexControles.abrir({ tipo: "consola", consola: j.consola, id: j.id, nombre: j.nombre });
         if (a === "jugar") { b.disabled = true; try { await jugarJuego(j); } finally { b.disabled = false; } }
         if (a === "portada") { const r = await dialogo({ title: "Elige la portada", filters: [{ name: "Imágenes", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }] }); if (r) await editar({ portada: r }); }
         if (a === "sin-portada") await editar({ portada: "" });
@@ -548,6 +552,7 @@
       if (a === "tab") { tab = b.dataset.tab; filtro = ""; localStorage.setItem("rex.emu.consola", tab); pintar(); }
       else if (a === "filtro") { filtro = b.dataset.c; pintar(); }
       else if (a === "ficha") ficha(id);
+      else if (a === "controles") RexControles.abrir(tab === "cl" ? { tipo: "consola", consola: filtro || B.juegos.find(j => CLASICAS.some(c => c[0] === j.consola))?.consola || "snes", elegir: CLASICAS.map(c => c[0]) } : { tipo: "consola", consola: tab });
       else if (a === "elegir-carpeta") await elegirCarpeta();
       else if (a === "buscar") await buscar();
       else if (a === "quitar-carpeta") { poner(await invoke("emu_carpeta", { ruta: B.carpetas[+i], quitar: true })); pintar(); }
