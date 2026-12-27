@@ -38,7 +38,16 @@
 | 👥 **Un perfil por persona** | Cada jugador tiene su nombre, su fondo, su voz de bienvenida, sus estadísticas y sus logros. |
 | 🌍 **En tu idioma** | La app viene en español e inglés, y el instalador te deja elegir el idioma desde el primer paso. |
 
-## 🆕 Novedades de la v0.47
+## 🆕 Novedades de la v0.48
+
+- **Mejor mando desde el celular para juegos del PC:** hay una cruz para moverte y otra para menús y lo demás. REX usa solo las flechas del teclado en RPG Maker y Wolf, que no entendían el mando. Si el personaje no camina, el botón 🚶 prueba otra forma y la recuerda para ese juego.
+- **Dos cruces en los juegos que abres en el celular:** las mueves, agrandas o quitas a tu gusto. Tocar los botones ya no mueve al personaje hacia tu dedo.
+- **Pantalla completa, centrada o estirada en el PC:** se elige en «Rendimiento», en la ficha del juego, o para todos en Ajustes. Ctrl+Alt+Enter la quita y la pone mientras juegas.
+- **Potencia y refrigeración:** en «Mi PC», un botón pone al máximo ventiladores, procesador y gráfica en los equipos compatibles. Todo vuelve a como estaba al pedirlo, al cerrar REX o al desenchufar el cargador.
+- **Los archivos se ven viajar:** al pasar juegos entre el celular y el PC hay una animación con el avance y sonidos en los dos equipos. Los sonidos se pueden apagar.
+- **Arreglos:** ya se puede elegir «Unity a 1600×900» y «Unity a 1280×720», y el desinstalador de Windows espera si el antivirus está revisando REX.
+
+## Novedades de la v0.47
 
 - **Partidas al día solas:** al llegar al wifi de tu casa, el celular y el PC se pasan lo que jugaste, en los dos sentidos. Sirve con RPG Maker, Ren'Py, Kirikiri, AliceSoft, Tyrano y los juegos de PS1, PSP y PS2 que juegas dentro de REX. Si una partida cambió en los dos lados, REX te pregunta cuál dejar, y siempre guarda copia.
 - **RPG Maker MV y MZ más fluidos en el celular:** carga primero lo cercano y suelta lo lejano, y usa más o menos memoria de imágenes según la RAM libre. En nuestra prueba, entrar a un mapa grande bajó de unos 3,6 a 2,1 segundos.

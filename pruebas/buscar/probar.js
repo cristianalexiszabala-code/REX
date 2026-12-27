@@ -31,7 +31,7 @@ async function entrar(p) {
   if (await apodo.count()) await apodo.first().fill('Prueba');
   for (let i = 0; i < 6 && await p.locator('.rxp-capa .rxp-btn').count(); i++) {
     // Con clics del DOM: las tarjetas se mueven al entrar y Playwright las ve «inestables».
-    await p.evaluate(() => { const c = document.querySelector('.rxp-capa'); c.querySelector('[data-meta][aria-pressed="false"]') && !c.querySelector('[data-meta][aria-pressed="true"]') && c.querySelector('[data-meta]').click(); });
+    await p.evaluate(() => { const c = document.querySelector('.rxp-capa'); c?.querySelector('[data-meta][aria-pressed="false"]') && !c.querySelector('[data-meta][aria-pressed="true"]') && c.querySelector('[data-meta]').click(); });
     await p.evaluate(() => { const c = document.querySelector('.rxp-capa'); (c?.querySelector('.rx3p-pie .rxp-btn') || c?.querySelector('.rxp-btn'))?.click(); });
     await p.waitForTimeout(500);
   }
