@@ -32,8 +32,11 @@ const PS2_NO: &[(&str, &str)] = &[("false", "No"), ("true", "Sí")];
 
 /// Un PC dibuja mucho más que un celular: sus calidades de fábrica son más altas.
 const PC: bool = !cfg!(target_os = "android");
-/// Lo que solo entienden los emuladores del celular.
-fn sirve(consola: &str, id: &str, valor: &str) -> bool { !PC || !(consola == "ps3" && (id == "ZeroFG Frame Generation" || valor.starts_with("Snapdragon"))) }
+/// Lo que solo entienden los emuladores del celular. MSAA es al revés: el de PS3 del celular no lo cambia con el juego abierto.
+fn sirve(consola: &str, id: &str, valor: &str) -> bool {
+    if consola != "ps3" { return true }
+    if PC { id != "ZeroFG Frame Generation" && !valor.starts_with("Snapdragon") } else { id != "MSAA" }
+}
 
 pub(crate) const AJUSTES: &[Ajuste] = &[
     aj!("psp", "Graphics", "InternalResolution", "Resolución", "Con cuánto detalle se dibuja el juego. Menos detalle = va más rápido.", "mucho",
@@ -47,6 +50,12 @@ pub(crate) const AJUSTES: &[Ajuste] = &[
         &[("1", "No"), ("2", "×2"), ("3", "×3")], "1", "1", "1"),
     aj!("psp", "Graphics", "TextureFiltering", "Suavizado de texturas", "Cómo se ven las texturas de cerca.", "imagen",
         &[("1", "Automático"), ("2", "Cuadritos"), ("3", "Suave"), ("4", "Lo mejor")], "1", "1", "4"),
+    // PPSSPP guarda estos dos como potencias de 2: 0 = no, 1 = ×2, 2 = ×4…
+    aj!("psp", "Graphics", "MultiSampleLevel", "Bordes perfectos (MSAA)", "Alisa los bordes en forma de escalera. Solo funciona con el motor gráfico Vulkan.", "mucho",
+        &[("0", "No"), ("1", "×2"), ("2", "×4")], "0", "0", "0"),
+    aj!("psp", "Graphics", "AnisotropyLevel", "Texturas nítidas a lo lejos", "El césped y las calles se ven mejor a la distancia.", "poco",
+        &[("0", "No"), ("2", "×4"), ("4", "×16")], "0", "2", "4"),
+    aj!("psp", "Graphics", "ReplaceTextures", "Usar paquetes de texturas HD", "Si pusiste un paquete de texturas HD en PPSSPP, lo usa. Sin paquete no cambia nada.", "imagen", PSP_NO, "False", "True", "True"),
     aj!("psp", "CPU", "CPUSpeed", "Velocidad de la PSP", "La velocidad que finge tener la consola. «Automático» es lo mejor casi siempre.", "poco",
         &[("0", "Automático"), ("222", "222 MHz"), ("333", "333 MHz")], "0", "0", "0"),
     // Sin cifrar, PPSSPP la abre igual y no le revisa la firma: así REX puede cambiarla.
@@ -68,6 +77,12 @@ pub(crate) const AJUSTES: &[Ajuste] = &[
         &[("-1", "Automático"), ("14", "Vulkan"), ("12", "OpenGL")], "-1", "-1", "-1"),
     aj!("ps2", "EmuCore/GS", "filter", "Suavizado de texturas", "Cómo se ven las texturas de cerca.", "imagen",
         &[("0", "Cuadritos"), ("2", "Como en la PS2"), ("1", "Suave")], "2", "2", "1"),
+    aj!("ps2", "EmuCore/GS", "fxaa", "Quitar el serrucho", "Suaviza los bordes en forma de escalera. Casi no gasta, pero la imagen queda un poco más blanda.", "imagen", PS2_NO, "false", "false", "true"),
+    aj!("ps2", "EmuCore/GS", "CASMode", "Nitidez", "Marca los bordes para que la imagen no se vea borrosa (la nitidez de AMD). Casi no gasta.", "imagen",
+        &[("0", "Apagada"), ("1", "Encendida")], "0", "0", "1"),
+    aj!("ps2", "EmuCore/GS", "MaxAnisotropy", "Texturas nítidas a lo lejos", "El césped y las calles se ven mejor a la distancia.", "poco",
+        &[("0", "No"), ("4", "×4"), ("16", "×16")], "0", if PC { "4" } else { "0" }, "16"),
+    aj!("ps2", "EmuCore/GS", "LoadTextureReplacements", "Usar paquetes de texturas HD", "Si pusiste un paquete de texturas HD en la carpeta «textures» del emulador, lo usa. Sin paquete no cambia nada.", "imagen", PS2_NO, "false", "false", "true"),
 
     // PS3: REX los pone por la burbuja, con «REX PS3». Solo los que ese emulador acepta con el juego abierto.
     aj!("ps3", "Video", "Resolution Scale", "Resolución", "Con cuánto detalle se dibuja el juego. Es lo que más pesa en la gráfica.", "mucho",
@@ -81,6 +96,8 @@ pub(crate) const AJUSTES: &[Ajuste] = &[
         &[("Auto", "Automático"), ("30", "30"), ("60", "60"), ("Off", "Sin tope")], "30", "Auto", "Auto"),
     aj!("ps3", "Core", "Preferred SPU Threads", "Trabajos a la vez", "Cuántos trabajos pesados de la PS3 corren juntos. Con pocos núcleos rápidos, 1 o 2 suele ir mejor.", "algo",
         &[("0", "Automático"), ("1", "1"), ("2", "2"), ("3", "3")], "1", "0", "0"),
+    aj!("ps3", "Video", "MSAA", "Quitar el serrucho", "Suaviza los bordes como lo hacía la PS3. Se nota al abrir el juego.", "algo",
+        &[("Disabled", "No"), ("Auto", "Sí")], "Disabled", "Auto", "Auto"),
     aj!("ps3", "Video", "Anisotropic Filter Override", "Nitidez de texturas lejanas", "Pisos y canchas más nítidos a lo lejos.", "imagen",
         &[("0", "La del juego"), ("4", "×4"), ("16", "×16")], "0", "0", "16"),
 ];

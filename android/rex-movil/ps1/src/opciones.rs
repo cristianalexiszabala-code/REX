@@ -31,6 +31,14 @@ pub const OPCIONES: &[Opcion] = &[
         valores: &[v("disabled", "Original"), v("enabled", "Doble")], ahorro: "disabled", equilibrado: "disabled", bonito: "enabled" },
     Opcion { id: "neon_enhancement_no_main", nombre: "Atajo de la resolución doble", explica: "Hace más liviana la resolución doble, pero en algunos juegos salen fallos en la imagen.", ayuda: "algo",
         valores: &[v("disabled", "Apagado"), v("enabled", "Encendido")], ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "rex_bordes", nombre: "Quitar el serrucho", explica: "Alisa los escalones que se ven en los bordes de personajes, canchas y edificios. Es un filtro propio de REX y gasta poco. En el celular, si todos los filtros de REX estaban apagados, se nota al abrir el juego otra vez.", ayuda: "poco",
+        valores: &[v("0", "Apagado"), v("1", "Suave"), v("2", "Fuerte")], ahorro: "0", equilibrado: "0", bonito: "1" },
+    Opcion { id: "rex_escalado", nombre: "Escalado REX", explica: "REX agranda la imagen hasta tu pantalla siguiendo cada borde, y se ve más limpia que estirada. Sirve cuando la resolución del juego es menor que la de la pantalla. Descansa mientras uses las imágenes intermedias.", ayuda: "algo",
+        valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "enabled" },
+    Opcion { id: "rex_nitidez", nombre: "Nitidez", explica: "Marca los bordes de jugadores, letras y césped para que la imagen no se vea borrosa. Casi no gasta.", ayuda: "poco",
+        valores: &[v("0", "Apagada"), v("50", "Normal"), v("100", "Fuerte")], ahorro: "0", equilibrado: "0", bonito: "50" },
+    Opcion { id: "rex_vivos", nombre: "Colores más vivos", explica: "Le da más fuerza a los colores apagados. Casi no gasta.", ayuda: "poco",
+        valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
     Opcion { id: "gpu_thread_rendering", nombre: "Dibujar en otro núcleo", explica: "Reparte el trabajo entre dos núcleos del procesador. Si ves fallos en la imagen, apágalo.", ayuda: "mucho",
         valores: &[v("auto", "Automático"), v("enabled", "Encendido"), v("disabled", "Apagado")], ahorro: "enabled", equilibrado: "auto", bonito: "auto" },
     Opcion { id: "spu_thread", nombre: "Sonido en otro núcleo", explica: "Libera el núcleo principal. En algunos juegos el sonido puede fallar.", ayuda: "algo",
@@ -58,6 +66,12 @@ pub const PSP: &[Opcion] = &[
         valores: &[v("opengl", "OpenGL"), v("vulkan", "Vulkan")], ahorro: "opengl", equilibrado: "opengl", bonito: "opengl" },
     Opcion { id: "internal_resolution", nombre: "Resolución", explica: "Con cuánto detalle se dibuja el juego. Menos detalle = va más rápido.", ayuda: "mucho",
         valores: &[v("480x272", "Original"), v("960x544", "Doble"), v("1440x816", "Triple"), v("1920x1088", "×4")], ahorro: "480x272", equilibrado: "960x544", bonito: "1440x816" },
+    Opcion { id: "rex_bordes", nombre: "Quitar el serrucho", explica: "Alisa los escalones que se ven en los bordes de personajes, canchas y edificios. Es un filtro propio de REX y gasta poco.", ayuda: "poco",
+        valores: &[v("0", "Apagado"), v("1", "Suave"), v("2", "Fuerte")], ahorro: "0", equilibrado: "1", bonito: "1" },
+    Opcion { id: "rex_escalado", nombre: "Escalado REX", explica: "REX agranda la imagen hasta tu pantalla siguiendo cada borde, y se ve más limpia que estirada. Sirve cuando la resolución del juego es menor que la de la pantalla. Descansa mientras uses las imágenes intermedias.", ayuda: "algo",
+        valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "enabled" },
+    Opcion { id: "rex_luz", nombre: "Luces y sombras con rayos (solo PSREX)", explica: "REX lanza rayos de luz por lo que se ve en pantalla: sombras suaves en las esquinas y bajo las cosas, y color que rebota entre ellas. Solo en juegos 3D y con el motor PSREX. Pide bastante gráfica.", ayuda: "mucho",
+        valores: &[v("0", "Apagado"), v("1", "Suave"), v("2", "Fuerte")], ahorro: "0", equilibrado: "0", bonito: "0" },
     Opcion { id: "rex_nitidez", nombre: "Nitidez", explica: "Marca los bordes de jugadores, letras y césped para que la imagen no se vea borrosa. Casi no gasta.", ayuda: "poco",
         valores: &[v("0", "Apagada"), v("50", "Normal"), v("100", "Fuerte")], ahorro: "0", equilibrado: "50", bonito: "50" },
     Opcion { id: "rex_medias", nombre: "Más de 60 FPS: imágenes intermedias (experimental)", explica: "REX pinta una imagen nueva entre cada dos del juego: de 30 a 60, o de 60 a 120 si tu pantalla es de 120 Hz. El juego no se acelera. Pide más gráfica y en movimientos bruscos puede verse una mancha.", ayuda: "vista",
@@ -86,6 +100,16 @@ pub const PSP: &[Opcion] = &[
         valores: &[v("disabled", "Apagado"), v("4x", "×4"), v("16x", "×16")], ahorro: "disabled", equilibrado: "4x", bonito: "16x" },
     Opcion { id: "texture_scaling_level", nombre: "Agrandar texturas", explica: "Redibuja las texturas más grandes. Gasta bastante.", ayuda: "mucho",
         valores: &[v("disabled", "Apagado"), v("2x", "×2"), v("3x", "×3")], ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "mulitsample_level", nombre: "Bordes perfectos (MSAA)", explica: "Alisa los bordes en forma de escalera. Solo funciona con Vulkan y se nota al abrir el juego otra vez.", ayuda: "mucho",
+        valores: &[v("Disabled", "Apagado"), v("x2", "×2"), v("x4", "×4")], ahorro: "Disabled", equilibrado: "Disabled", bonito: "Disabled" },
+    Opcion { id: "texture_shader", nombre: "Texturas redibujadas por la gráfica", explica: "La gráfica redibuja las texturas más finas. Solo funciona con Vulkan y manda sobre «Agrandar texturas».", ayuda: "mucho",
+        valores: &[v("disabled", "Apagado"), v("2xBRZ", "×2"), v("4xBRZ", "×4"), v("MMPX", "Dibujos y letras")], ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
+    Opcion { id: "texture_scaling_type", nombre: "Cómo agrandar las texturas", explica: "Solo cuenta con «Agrandar texturas» encendido.", ayuda: "vista",
+        valores: &[v("xbrz", "Bordes limpios"), v("hybrid", "Equilibrado"), v("bicubic", "Suave"), v("hybrid_bicubic", "Lo mejor")], ahorro: "xbrz", equilibrado: "xbrz", bonito: "xbrz" },
+    Opcion { id: "texture_deposterize", nombre: "Quitar franjas de color", explica: "Suaviza los saltos de color en cielos y sombras.", ayuda: "poco",
+        valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "enabled" },
+    Opcion { id: "texture_replacement", nombre: "Usar paquete de texturas HD", explica: "Usa las texturas del paquete que hayas puesto con «Poner texturas HD». Sin paquete no cambia nada.", ayuda: "mucho",
+        valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
     Opcion { id: "inflight_frames", nombre: "Preparar cuadros por adelantado", explica: "Más cuadros listos = más velocidad, pero los botones responden un poquito más tarde.", ayuda: "algo",
         valores: &[v("No buffer", "Ninguno"), v("Up to 1", "1"), v("Up to 2", "2")], ahorro: "Up to 2", equilibrado: "Up to 1", bonito: "Up to 1" },
     Opcion { id: "language", nombre: "Idioma de la PSP", explica: "Muchos juegos se ponen solos en este idioma, si lo traen.", ayuda: "vista",
@@ -95,6 +119,10 @@ pub const PSP: &[Opcion] = &[
 pub const PS2: &[Opcion] = &[
     Opcion { id: "res_multi", nombre: "Resolución", explica: "Con cuánto detalle se dibuja el juego. Menos detalle = va más rápido.", ayuda: "mucho",
         valores: &[v("1x", "Original"), v("2x", "Doble"), v("4x", "×4")], ahorro: "1x", equilibrado: "1x", bonito: "2x" },
+    Opcion { id: "rex_bordes", nombre: "Quitar el serrucho", explica: "Alisa los escalones que se ven en los bordes de personajes, canchas y edificios. Es un filtro propio de REX y gasta poco.", ayuda: "poco",
+        valores: &[v("0", "Apagado"), v("1", "Suave"), v("2", "Fuerte")], ahorro: "0", equilibrado: "1", bonito: "1" },
+    Opcion { id: "rex_escalado", nombre: "Escalado REX", explica: "REX agranda la imagen hasta tu pantalla siguiendo cada borde, y se ve más limpia que estirada. Sirve cuando la resolución del juego es menor que la de la pantalla. Descansa mientras uses las imágenes intermedias.", ayuda: "algo",
+        valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "enabled" },
     Opcion { id: "rex_nitidez", nombre: "Nitidez", explica: "Marca los bordes de jugadores, letras y césped para que la imagen no se vea borrosa. Casi no gasta.", ayuda: "poco",
         valores: &[v("0", "Apagada"), v("50", "Normal"), v("100", "Fuerte")], ahorro: "0", equilibrado: "50", bonito: "50" },
     Opcion { id: "rex_medias", nombre: "Más de 60 FPS: imágenes intermedias (experimental)", explica: "REX pinta una imagen nueva entre cada dos del juego: de 30 a 60, o de 60 a 120 si tu pantalla es de 120 Hz. El juego no se acelera. Pide más gráfica y en movimientos bruscos puede verse una mancha.", ayuda: "vista",
@@ -145,6 +173,8 @@ fn con_pcsx2() -> bool { PS2_ES_PCSX2.load(std::sync::atomic::Ordering::SeqCst) 
 /// Con qué empiezan las opciones del núcleo de esa consola.
 pub fn prefijo(c: Consola) -> &'static str { match c { Consola::Psp => "ppsspp", Consola::Ps2 if con_pcsx2() => "pcsx2", Consola::Ps2 => "play", _ => "pcsx_rearmed" } }
 pub fn de(c: Consola) -> &'static [Opcion] { match c { Consola::Psp => PSP, Consola::Ps2 if con_pcsx2() => PS2_PCSX2, Consola::Ps2 => PS2, _ => OPCIONES } }
+/// Ajustes que solo hacen algo con Vulkan, que en el PC no está: ahí no se enseñan.
+pub fn solo_vulkan(id: &str) -> bool { ["mulitsample_level", "texture_shader"].contains(&id) }
 
 /// Lo que se le contesta al núcleo. Un ajuste que no esté en la tabla se ignora.
 /// PSP: si nadie le contesta «cpu_core», PPSSPP se queda en su intérprete, unas 20 veces más lento que su traductor.

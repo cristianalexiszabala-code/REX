@@ -23,7 +23,7 @@
   const PARTIDAS = ["ps1", "psp", "ps2"];
   const COMPRIMIDO = /\.(zip|7z|rar|r\d\d|00\d)$/i;
   const TECLAS_DENTRO = "Flechas, Z/X/A/S, Q/W, Enter = Start · F5 guardar, F9 cargar, F11 pantalla completa, Espacio = rápido, Esc = panel del juego. Mandos USB o Bluetooth: el botón del medio abre el panel.";
-  const TECLAS = "Flechas, Z/X/A/S, Q/W, Enter = Start · F5 guardar, F9 cargar, Espacio = rápido, Esc = salir. En Nintendo DS el ratón es el lápiz. Mandos USB o Bluetooth: cada uno es un jugador (hasta 4), se pueden conectar con el juego abierto.";
+  const TECLAS = "Flechas, Z/X/A/S, Q/W, Enter = Start · F5 guardar, F9 cargar, F6 píxeles originales o limpios, Espacio = rápido, Esc = salir. En Nintendo DS el ratón es el lápiz. Mandos USB o Bluetooth: cada uno es un jugador (hasta 4), se pueden conectar con el juego abierto.";
 
   let B = { carpetas: [], juegos: [] }, NUCLEOS = [], EXTERNOS = [], HALLADOS = null, BAJANDO = new Set();
   let tab = localStorage.getItem("rex.emu.consola") || "ps1";
@@ -348,6 +348,7 @@
     };
     // PSP y PS2: con su emulador aparte, por juego.
     const mas = d.querySelector(".emuOpciones > div");
+    if (mas && j.consola === "psp") texturas(j, d, mas);
     mas?.querySelector(".emuAparte")?.remove();
     const otro = j.consola === "psp" ? externo("ppsspp") : j.consola === "ps2" && dentroDe("ps2") ? externo("pcsx2") : null;
     if (mas && otro?.instalado) {
@@ -356,6 +357,45 @@
       c.checked = aparte;
       c.onchange = () => { EmuComun.guardar(j.id, { ...EmuComun.leer(j.id), aparte: c.checked }); extra(j, d); };
     }
+  }
+
+  /** Paquete de texturas HD de un juego de PSP (solo dentro de REX): ponerlo, cambiarlo o quitarlo. */
+  async function texturas(j, d, mas) {
+    const serie = j.serie || "", hay = serie ? await invoke("emu_texturas", { serie }).catch(() => false) : false;
+    if (!mas.isConnected) return;
+    mas.querySelector(".emuTexturas")?.remove();
+    mas.insertAdjacentHTML("afterbegin", `<div class="emuTexturas"><div class="emuBts"><button class="boton sec" data-t="poner">${hay ? "Cambiar texturas HD" : "Poner texturas HD"}</button>${hay ? '<button class="boton sec" data-t="quitar">Quitar texturas HD</button>' : ""}</div>
+      <p class="ayuda" role="status">Elige el .zip de un paquete de texturas hecho para este juego. REX no baja ni recomienda paquetes. Se nota al abrir el juego dentro de REX.</p></div>`);
+    const caja = mas.querySelector(".emuTexturas"), estado = caja.querySelector("[role=status]");
+    const marcar = si => {
+      const p = EmuComun.leer(j.id), aj = { ...p.aj };
+      delete aj.texture_replacement;
+      EmuComun.guardar(j.id, { ...p, aj, hd: si });
+      extra(j, d);
+    };
+    caja.onclick = async e => {
+      const que = e.target.closest("button")?.dataset.t;
+      if (!que) return;
+      try {
+        if (que === "quitar") {
+          if (!(await preguntar("¿Quitar las texturas HD?", "<p>Se borran del equipo. Tu paquete .zip no se toca.</p>", "Quitar", "Cancelar"))) return;
+          await invoke("emu_texturas_quitar", { serie });
+          marcar(false);
+          return aviso("Texturas HD quitadas");
+        }
+        const ruta = await dialogo({ title: "Elige el paquete de texturas HD", filters: [{ name: "Comprimidos", extensions: ["zip", "7z", "rar"] }] });
+        if (!ruta) return;
+        if (hay && !(await preguntar("Ya hay un paquete", "<p>¿Lo cambio por este?</p>", "Cambiarlo", "Cancelar"))) return;
+        caja.querySelectorAll("button").forEach(b => { b.disabled = true; });
+        const soltar = await window.__TAURI__.event.listen("texturas-avance", ({ payload }) => { estado.textContent = `Poniendo las texturas… ${payload} %`; });
+        try { await invoke("emu_texturas_poner", { ruta, serie, reemplazar: hay }); } finally { soltar(); }
+        marcar(true);
+        aviso("Texturas HD puestas");
+      } catch (x) {
+        aviso(String(x), "#f55");
+        caja.querySelectorAll("button").forEach(b => { b.disabled = false; });
+      }
+    };
   }
 
   /* ---------------- ficha ---------------- */

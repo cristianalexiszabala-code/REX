@@ -34,6 +34,7 @@ mod play_disco;
 mod play_guardadas;
 mod play_abrir;
 mod play_comprimido;
+mod play_texturas;
 mod play_cso;
 pub mod alicesoft;
 pub mod kirikiri;
@@ -130,6 +131,9 @@ pub fn run() {
             ps1::ps1_bajar,
             ps1::ps1_jugar,
             ps1::ps1_caida,
+            ps1::psp_texturas,
+            ps1::psp_texturas_poner,
+            ps1::psp_texturas_quitar,
             ps1::amigos_ip,
             ps1::amigos_buscar,
             consola_pc::consola_comparar,

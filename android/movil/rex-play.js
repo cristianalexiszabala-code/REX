@@ -648,7 +648,8 @@
   /** Lo que diga el juego; si no dice nada, lo elegido bajo la barra de consolas. */
   const motorDe = (p, c) => ((p.motor || motorGeneral(c)) === "rex" ? "rex" : null);
   /** El valor de cada ajuste según la calidad elegida. */
-  const valores = (ops, p) => Object.fromEntries(ops.map(o => [o.id, String(p.c === "gusto" ? p.aj[o.id] ?? o[p.base] : o[p.c])]));
+  // `hd`: ese juego tiene paquete de texturas HD; queda encendido en cualquier calidad, salvo que se apague a mano.
+  const valores = (ops, p) => Object.fromEntries(ops.map(o => [o.id, String((p.c === "gusto" ? p.aj[o.id] : null) ?? (p.hd && o.id === "texture_replacement" ? "enabled" : o[p.c === "gusto" ? p.base : p.c]))]));
   /** PS2 con .cue: el disco es la primera pista. */
   const disco = (j, c) => (c !== "ps1" && /\.cue$/i.test(j.nombre) ? j.archivos[1]?.uri || j.uri : j.uri);
   const ajusteArgs = (j, c) => ({ consola: c, serie: j.serie, uri: disco(j, c) });
@@ -677,13 +678,16 @@
     const ops = await opciones(c);
     let p = prefs(j, c);
     // El motor elegido no se pierde al cambiar la calidad.
-    const poner = q => { p = { ...q, motor: q.motor ?? p.motor }; ponerPrefs(j, p); };
+    const poner = q => { p = { ...q, motor: q.motor ?? p.motor, hd: q.hd ?? p.hd }; ponerPrefs(j, p); };
     const hayRex = !!NUESTRO[c] && dentro(c);
     const n = nivelDe(c);
     const d = document.createElement("dialog");
     d.className = "hoja psHoja";
     document.body.appendChild(d);
     let lista = false, abierto = false, mas = false, partidas = "", pedidas = false;
+    // Texturas HD: solo PSP dentro de REX. `hd` = ya hay paquete; `hdVa` = lo que dice mientras lo pone.
+    const serieHd = c === "psp" ? j.serie || "" : "";
+    let hd = false, hdVa = "";
     // La sinopsis vive fuera de dibujar(): se vuelve a colocar, sin pedirla otra vez.
     const caja = document.createElement("div");
     const F = window.REX_FICHA;
@@ -724,6 +728,8 @@
         ${hayRex ? `<div class="psCalidad">${[["rex", esc(NUESTRO[c])], [MOTOR[c].otro, MOTOR[c].nombre]].map(([k, t]) => `<button class="b${motorDe(p, c) === (k === "rex" ? k : null) ? " primario" : ""}" data-m="${k}" aria-pressed="${motorDe(p, c) === (k === "rex" ? k : null)}"><b>${t}</b></button>`).join("")}</div>
         <p class="ayuda">Esto cambia solo este juego. ${c === "ps2" ? "Tus partidas, también las rápidas, sirven en los dos." : "Tus partidas sirven en los dos. Las partidas rápidas son de cada motor."}</p>` : ""}
         <div class="fcSitio"></div>
+        ${serieHd ? `<div class="psCalidad"><button class="b" data-a="hd"${hdVa ? " disabled" : ""}>🖼 ${hd ? "Cambiar texturas HD" : "Poner texturas HD"}</button>${hd ? `<button class="b" data-a="sinhd"${hdVa ? " disabled" : ""}>Quitar texturas HD</button>` : ""}</div>
+        <p class="ayuda psHd" role="status">${hdVa || (hd ? "Este juego tiene un paquete de texturas HD." : "Si tienes el .zip de un paquete de texturas de este juego, ponlo aquí. REX no baja ni recomienda paquetes.")}</p>` : ""}
         ${ops.length ? `<button class="b ancho" data-a="plegar" aria-expanded="${abierto}">⚙ Calidad: ${CALIDADES.find(x => x[0] === p.c)?.[2] || "Equilibrado"} ${abierto ? "▾" : "▸"}</button>` : ""}
         ${abierto ? `<div class="psCalidad">${CALIDADES.map(([k, i, t, s]) => `<button class="b${p.c === k ? " primario" : ""}" data-c="${k}" aria-pressed="${p.c === k}"><i>${i}</i><b>${t}</b><small>${s}</small></button>`).join("")}</div>
         <button class="b ancho" data-a="lista">${lista ? "Ocultar los ajustes" : "Ver todos los ajustes"}</button>
@@ -813,6 +819,12 @@
       if (a === "recomendado") { const r = recomendada(c); poner({ c: r, base: r, aj: {} }); dibujar(); }
       if (a === "cso") { d.close(); alivianar(j); }
       if (a === "amigos") { d.close(); conAmigos(j, c, ops, p); }
+      if (a === "hd") await ponerHd();
+      if (a === "sinhd") {
+        if (!confirmarHd) { confirmarHd = true; e.target.closest("button").textContent = "¿Borrarlas? Toca otra vez"; return; }
+        try { await inv("psp_texturas_quitar", { serie: serieHd }); marcarHd(false); aviso("Texturas HD quitadas"); }
+        catch (x) { aviso(String(x), true); }
+      }
       if (a === "pc") { d.close(); partidasPC(j); }
       if (a === "carpeta") { await elegir(c); if (d.open) dibujar(); }
       if (a === "deshacer") {
@@ -833,8 +845,38 @@
       }
       if (a === "partida") { d.close(); editarPartida(j, c); }
     };
+    let confirmarHd = false;
+    const marcarHd = si => {
+      const aj = { ...p.aj };
+      delete aj.texture_replacement;
+      hd = si; confirmarHd = false;
+      poner({ ...p, aj, hd: si });
+      dibujar();
+    };
+    /** Elegir el .zip con el selector de Android y sacarlo, preguntando antes de reemplazar. */
+    async function ponerHd() {
+      let soltar;
+      try {
+        await inv("play_elegir_carpeta", { para: "archivo" });
+        let uri = "";
+        for (let i = 0; i < 600; i++) {
+          await pausa(600);
+          const e = await inv("play_estado");
+          if (!e.eligiendo) { uri = e.archivo; break; }
+        }
+        if (!uri) return;
+        if (hd && (await preguntar('<h2>Ya hay un paquete</h2><p class="ayuda">¿Lo cambio por este?</p><button class="b primario ancho" data-a="si">Cambiarlo</button>')) !== "si") return;
+        hdVa = "Poniendo las texturas…"; dibujar();
+        soltar = await R.TAURI.event.listen("texturas-avance", x => { hdVa = `Poniendo las texturas… ${x.payload} %`; const t = d.querySelector(".psHd"); if (t) t.textContent = hdVa; });
+        await inv("psp_texturas_poner", { uri, serie: serieHd, reemplazar: hd });
+        hdVa = ""; marcarHd(true);
+        aviso("Texturas HD puestas. Se ven al jugar dentro de REX.");
+      } catch (x) { hdVa = ""; aviso(String(x), true); dibujar(); }
+      finally { soltar?.(); }
+    }
     dibujar();
     d.showModal();
+    if (serieHd) inv("psp_texturas", { serie: serieHd }).then(x => { hd = x; if (x !== !!p.hd) poner({ ...p, hd: x }); if (d.open) dibujar(); }).catch(() => {});
     ponerBanner();
     F.sinopsis(caja, { clave: "c:" + clavePortada(j), id: null, nombre: nombre(j), consola: /^ps([1-4]|p)$/.test(c) ? c : "" });
     contar();

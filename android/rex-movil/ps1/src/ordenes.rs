@@ -34,7 +34,7 @@ pub fn orden(p: &mut Partida, que: &str, v: &Value) -> Result<Value, String> {
         "disco" => if p.cambiar_disco(n("n")) { bien } else { Err("No pude cambiar el disco".into()) },
         "palancas" => { p.palancas(v["si"].as_bool().unwrap_or(false)); bien }
         "aviso" => Ok(json!({ "aviso": p.aviso(), "cerro": p.se_cerro() })),
-        "opciones" => Ok(json!(crate::opciones::de(p.consola))),
+        "opciones" => Ok(json!(crate::opciones::de(p.consola).iter().filter(|o| cfg!(target_os = "android") || !crate::opciones::solo_vulkan(o.id)).collect::<Vec<_>>())),
         "ajustes" => { p.cambiar_ajustes(v["calidad"].as_str().unwrap_or("").into(), serde_json::from_value(v["ajustes"].clone()).unwrap_or_default()); bien }
         // Antes de tocar nada se guarda el momento (lugar 4).
         "antes" => { p.guardar_rapida(4)?; bien }

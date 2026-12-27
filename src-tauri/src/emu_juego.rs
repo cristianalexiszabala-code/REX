@@ -70,7 +70,7 @@ pub fn emu_motor(app: AppHandle, consola: String, aparte: Option<bool>) -> Value
     let opciones = match rex_ps1::vivo::Consola::de(&consola) { Ok(c) if m.is_some() && aparte != Some(true) => json!(rex_ps1::opciones::de(c)), _ => play::opciones(&consola) };
     // Los textos son los mismos de la app del celular. Vulkan, dentro de REX, solo está en el celular.
     let mut opciones: Value = serde_json::from_str(&opciones.to_string().replace("celulares", "equipos").replace("celular", "PC")).unwrap_or(opciones);
-    if let Some(l) = opciones.as_array_mut() { l.retain(|o| o["id"] != "rex_grafica") }
+    if let Some(l) = opciones.as_array_mut() { l.retain(|o| o["id"] != "rex_grafica" && !rex_ps1::opciones::solo_vulkan(o["id"].as_str().unwrap_or(""))) }
     json!({ "dentro": m.is_some(), "listo": m.is_some_and(|m| listo(&app, m)), "propio": hay_psrex(&consola).then(|| esta(&app, PSREX)), "nombre": (consola == "ps2" && m.is_some()).then_some(PS2REX), "emulador": externo(&consola), "opciones": opciones })
 }
 
@@ -328,6 +328,31 @@ fn pedir(que: &str, v: &Value) -> R<Value> {
         writeln!(voz, "{}", json!({ "n": n, "que": que, "v": v })).and_then(|_| voz.flush()).map_err(|_| "El juego ya se cerró")?;
     }
     rx.recv_timeout(Duration::from_secs(30)).map_err(|_| "El juego no contestó. Prueba otra vez.".to_string())?
+}
+
+/* ---------------- texturas HD de PSP ---------------- */
+
+#[tauri::command(async)]
+pub fn emu_texturas(app: AppHandle, serie: String) -> bool { datos(&app, "psp").is_ok_and(|d| crate::play_texturas::hay(&d, &serie)) }
+
+#[tauri::command]
+pub async fn emu_texturas_poner(app: AppHandle, ruta: PathBuf, serie: String, reemplazar: bool) -> R<usize> {
+    if jugando("psp") { return Err("Cierra el juego de PSP antes de cambiar sus texturas".into()) }
+    let d = datos(&app, "psp")?;
+    aparte(move || {
+        let f = std::fs::File::open(&ruta).map_err(|_| "No pude abrir ese archivo")?;
+        let mut visto = 0;
+        crate::play_texturas::poner(f.into(), &d, &serie, reemplazar, crate::emu_abrir::libre(&d), &mut |hechos, total| {
+            let va = hechos * 100 / total.max(1);
+            if va != visto { visto = va; let _ = app.emit("texturas-avance", va); }
+        })
+    }).await
+}
+
+#[tauri::command(async)]
+pub fn emu_texturas_quitar(app: AppHandle, serie: String) -> R<()> {
+    if jugando("psp") { return Err("Cierra el juego de PSP antes de cambiar sus texturas".into()) }
+    crate::play_texturas::quitar(&datos(&app, "psp")?, &serie)
 }
 
 /// Muestra u oculta el panel. Al ocultarlo, el juego sigue solo.

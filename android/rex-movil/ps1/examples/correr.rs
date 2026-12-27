@@ -23,6 +23,8 @@ fn main() {
         *u.lock().unwrap() = (o, c.ancho, c.alto, n);
     })));
     let mut j = Partida::abrir(p, lista).expect("abrir");
+    // PROPIA=1: PS1 también por la gráfica, como en el PC o con los filtros de REX.
+    if std::env::var("PROPIA").is_ok() { j.con_grafica_propia().unwrap() }
     println!("av {:?} discos {:?}", j.av(), j.discos());
     // ENTRAR=1: «Seguir donde quedaste» nada más abrir, con lo que dejó la corrida anterior.
     if std::env::var("ENTRAR").is_ok() { let t = std::time::Instant::now(); println!("entrar {:?} en {:?}", j.cargar_rapida(1), t.elapsed()) }
@@ -110,6 +112,10 @@ fn main() {
         println!("vuelta {v}: guardar {g:?}, volver {:?}", t.elapsed() - g);
     }
     if std::env::var("VUELTAS").is_ok() { banco(&j) }
+    // PANTALLA=1920x1080: la imagen como sale en una pantalla de ese tamaño.
+    if let Some((x, y)) = std::env::var("PANTALLA").ok().and_then(|x| { let (a, b) = x.split_once('x')?; Some((a.parse().ok()?, b.parse().ok()?)) }) {
+        std::fs::write(&a[4], [format!("P6 {x} {y} 255\n").as_bytes(), &j.foto_a(x, y).unwrap()].concat()).unwrap(); return
+    }
     if let Some((w, h, b)) = j.foto() { std::fs::write(&a[4], [format!("P6 {w} {h} 255\n").as_bytes(), &b].concat()).unwrap(); return }
     let u = ultimo.lock().unwrap();
     std::fs::write(&a[4], [format!("P6 {} {} 255\n", u.1, u.2).as_bytes(), &u.0].concat()).unwrap();

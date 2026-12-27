@@ -4,7 +4,7 @@
 //!
 //! El núcleo llama a `poner_imagen`, `trancar`… desde sus propios hilos: por eso eso vive en variables aparte y
 //! nunca toca `GRAFICA`. Firmado: CAZU
-use crate::grafica::{plan, INVENTADAS, MEDIAS, REPASO, SIN_MEDIAS, VENTANA};
+use crate::grafica::{escalar, pasos, plan, Paso, INVENTADAS, MEDIAS, SIN_MEDIAS, VENTANA};
 use ash::vk;
 use std::ffi::{c_char, c_uint, c_void, CStr};
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering::SeqCst};
@@ -107,18 +107,20 @@ struct Lamina { imagen: vk::Image, memoria: vk::DeviceMemory, vista: vk::ImageVi
 #[derive(Clone, Copy)]
 struct Destino { marco: vk::Framebuffer, pase: vk::RenderPass, w: u32, h: u32 }
 
-struct Ventana { sup: vk::SurfaceKHR, cadena: vk::SwapchainKHR, vistas: Vec<vk::ImageView>, marcos: Vec<vk::Framebuffer>, listas: Vec<vk::Semaphore>, pase: vk::RenderPass, w: u32, h: u32, espera: bool }
+struct Ventana { sup: vk::SurfaceKHR, cadena: vk::SwapchainKHR, vistas: Vec<vk::ImageView>, marcos: Vec<vk::Framebuffer>, listas: Vec<vk::Semaphore>, pase: vk::RenderPass, w: u32, h: u32, espera: bool, grande: bool }
 
 struct Medias { w: u32, h: u32, imagen: [Lamina; 2], gris: [[Lamina; NIVELES]; 2], mov: [[Lamina; NIVELES]; 2], medio: Lamina, cual: usize, hay: bool }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Obra { Copia, Punto, Gris, Busca, Centro, Mezcla }
+enum Obra { Copia, Bordes, Punto, Escala, Gris, Busca, Centro, Mezcla }
 macro_rules! spv { ($n:literal) => { include_bytes!(concat!("../sombras/", $n, ".spv")) } }
 impl Obra {
     fn codigo(self) -> (&'static [u8], &'static [u8]) {
         match self {
             Obra::Copia => (spv!("vertice.vert"), spv!("copia.frag")),
+            Obra::Bordes => (spv!("vertice.vert"), spv!("bordes.frag")),
             Obra::Punto => (spv!("vertice.vert"), spv!("punto.frag")),
+            Obra::Escala => (spv!("vertice.vert"), spv!("escala.frag")),
             Obra::Gris => (spv!("vertice.vert"), spv!("gris.frag")),
             Obra::Busca => (spv!("vertice.vert"), spv!("busca.frag")),
             Obra::Centro => (spv!("vertice.vert"), spv!("centro.frag")),
@@ -137,7 +139,7 @@ pub struct Vulkan {
     ordenes: vk::CommandPool, cb: [[vk::CommandBuffer; VECES]; TANDA], cerca: [[vk::Fence; VECES]; TANDA], libre: [[vk::Semaphore; VECES]; TANDA],
     fichas: [[vk::DescriptorPool; VECES]; TANDA], lay: vk::DescriptorSetLayout, tubo: vk::PipelineLayout, suave: vk::Sampler, duro: vk::Sampler,
     pases: Vec<(vk::Format, bool, vk::RenderPass)>, obras: Vec<(Obra, vk::RenderPass, vk::Pipeline)>, cache: vk::PipelineCache,
-    ventana: Option<Ventana>, nativa: usize, medias: Option<Medias>, sin_medias: bool, fase: bool, hora: i64, ritmo: i64, mesa: *mut Mesa, trato: Trato, vieja: bool, tam: (u32, u32),
+    ventana: Option<Ventana>, nativa: usize, medias: Option<Medias>, medio: [Lamina; 2], sin_medias: bool, fase: bool, hora: i64, ritmo: i64, mesa: *mut Mesa, trato: Trato, vieja: bool, tam: (u32, u32),
     pub perdida: bool,
 }
 unsafe impl Send for Vulkan {}
@@ -206,7 +208,7 @@ impl Vulkan {
             poner_imagen, turno, turnos, ordenes: self::ordenes, esperar, trancar, soltar, avisar }));
         MESA.store(mesa as usize, SeqCst);
         let mut yo = Vulkan { _entrada: entrada, ins, sup, dev, cad, gpu: a.gpu, cola: a.cola, familia: a.familia, con_hora, ordenes, cb, cerca, libre, fichas, lay, tubo, suave, duro,
-            pases: vec![], obras: vec![], cache, ventana: None, nativa: 0, medias: None, sin_medias: false, fase: false, hora: 0, ritmo: 0, mesa, trato, vieja: false, tam: (0, 0), perdida: false };
+            pases: vec![], obras: vec![], cache, ventana: None, nativa: 0, medias: None, medio: Default::default(), sin_medias: false, fase: false, hora: 0, ritmo: 0, mesa, trato, vieja: false, tam: (0, 0), perdida: false };
         yo.revisar_ventana()?;
         Ok(yo)
     } }
@@ -319,7 +321,7 @@ impl Vulkan {
     /// Deja la ventana lista para una imagen del juego de w×h. false = ahora no hay ventana.
     unsafe fn preparar_ventana(&mut self, w: u32, h: u32, espera: bool) -> R<bool> { unsafe {
         if self.nativa == 0 { return Ok(false) }
-        if self.ventana.as_ref().is_some_and(|v| (v.w, v.h, v.espera) == (w, h, espera)) && !self.vieja { return Ok(true) }
+        if self.ventana.as_ref().is_some_and(|v| (v.w, v.h, v.espera, v.grande) == (w, h, espera, escalar())) && !self.vieja { return Ok(true) }
         self.vieja = false;
         let sup = match self.soltar_cadena() { Some(s) => s, None => {
             let s = self.superficie()?;
@@ -338,11 +340,12 @@ impl Vulkan {
         // El paso lo marca el sonido: esperar también a la pantalla daría tirones. Con imágenes intermedias, sí.
         let modo = if !espera && modos.contains(&vk::PresentModeKHR::MAILBOX) { vk::PresentModeKHR::MAILBOX } else { vk::PresentModeKHR::FIFO };
         // La ventana, del tamaño del juego: Android la estira gratis. Más grande que la pantalla no vale la pena.
+        // Con el escalado de REX, del tamaño de la pantalla.
         let (a, b) = (c.current_extent.width, c.current_extent.height);
         let libre = a == u32::MAX;
         // La pantalla acostada puede venir contada de pie.
         let ancho = if libre { w } else { a.max(b) };
-        let cabe = libre || (CELULAR && w <= ancho);
+        let cabe = libre || (CELULAR && w <= ancho && !escalar());
         let (w0, h0) = if cabe { (w, h) } else if CELULAR && a < b { (b, a) } else { (a, b) };
         let (w1, h1) = (w0.clamp(c.min_image_extent.width.max(1), c.max_image_extent.width.max(1)), h0.clamp(c.min_image_extent.height.max(1), c.max_image_extent.height.max(1)));
         let quiere = (c.min_image_count + 1).max(3);
@@ -353,7 +356,7 @@ impl Vulkan {
         let cadena = self.cad.create_swapchain(&i, None).map_err(mal("ventana"))?;
         let pase = self.pase(f.format, true)?;
         // Se guarda ya: si algo de lo que sigue falla, `soltar_cadena` lo limpia.
-        self.ventana = Some(Ventana { sup, cadena, vistas: vec![], marcos: vec![], listas: vec![], pase, w, h, espera });
+        self.ventana = Some(Ventana { sup, cadena, vistas: vec![], marcos: vec![], listas: vec![], pase, w, h, espera, grande: escalar() });
         for im in self.cad.get_swapchain_images(cadena).map_err(mal("ventana"))? {
             let vi = self.vista(im, f.format)?;
             let v = self.ventana.as_mut().ok_or("")?;
@@ -388,10 +391,27 @@ impl Vulkan {
     } }
     /// La imagen del núcleo (w×h) a `a`, con el repaso si está puesto.
     unsafe fn repasar(&mut self, cb: vk::CommandBuffer, fichas: vk::DescriptorPool, de: vk::ImageView, w: u32, h: u32, a: Destino) -> R<()> { unsafe {
-        let r = REPASO.load(SeqCst);
-        let d = Datos { u: [w as f32 / a.w as f32, h as f32 / a.h as f32, w as f32, h as f32], v: [(r % 1000) as f32 / 500.0, if r >= 1000 { 0.3 } else { 0.0 }, 0.0] };
-        self.pintar(cb, fichas, if r == 0 { Obra::Copia } else { Obra::Punto }, &[(de, false)], a, d)
+        let ps = pasos(a.w > w || a.h > h);
+        let datos = |a: Destino, v: [f32; 2]| Datos { u: [w as f32 / a.w as f32, h as f32 / a.h as f32, w as f32, h as f32], v: [v[0], v[1], 0.0] };
+        let Some(fin) = ps.len().checked_sub(1) else { return self.pintar(cb, fichas, Obra::Copia, &[(de, false)], a, datos(a, [0.0; 2])) };
+        if fin > 0 && (self.medio[0].w, self.medio[0].h) != (w, h) {
+            self.soltar_medio();
+            for i in 0..2 { self.medio[i] = self.lamina(COLOR, w, h)? }
+        }
+        let mut de = de;
+        for (i, (p, v)) in ps.into_iter().enumerate() {
+            let l = self.medio[i & 1];
+            let a = if i == fin { a } else { self.en(l, COLOR)? };
+            let o = match p { Paso::Bordes => Obra::Bordes, Paso::Punto => Obra::Punto, Paso::Escala => Obra::Escala };
+            self.pintar(cb, fichas, o, &[(de, false)], a, datos(a, v))?;
+            de = l.vista;
+        }
+        Ok(())
     } }
+    fn soltar_medio(&mut self) {
+        self.quieta();
+        for l in std::mem::take(&mut self.medio) { unsafe { self.soltar_lamina(l) } }
+    }
     unsafe fn empezar(&self, i: usize, k: usize) -> R<(vk::CommandBuffer, vk::DescriptorPool)> { unsafe {
         let f = [self.cerca[i][k]];
         self.dev.wait_for_fences(&f, true, 2_000_000_000).map_err(mal("no responde"))?;
@@ -581,10 +601,10 @@ impl Vulkan {
 
     /* ---------------- fotos ---------------- */
     /// La imagen en RGB, de arriba a abajo (pruebas y miniaturas), tal como sale en la pantalla.
-    pub fn foto(&mut self, w: u32, h: u32) -> R<Vec<u8>> {
+    pub fn foto_a(&mut self, w: u32, h: u32, ancho: u32, alto: u32) -> R<Vec<u8>> {
         let (vista, im, estado) = ULTIMA.lock().unwrap_or_else(|e| e.into_inner()).ok_or("Todavía no hay imagen")?;
         unsafe {
-            let l = self.lamina(COLOR, w, h)?;
+            let l = self.lamina(COLOR, ancho, alto)?;
             let i = TURNO.load(SeqCst) as usize;
             let r = (|| {
                 let (cb, fi) = self.empezar(i, 0)?;
@@ -646,6 +666,7 @@ impl Drop for Vulkan {
         *COLA.0.lock().unwrap_or_else(|e| e.into_inner()) = false;
         unsafe { let _ = self.dev.device_wait_idle(); }
         self.soltar_medias();
+        self.soltar_medio();
         self.soltar_ventana();
         unsafe {
             for (_, _, p) in self.obras.drain(..) { self.dev.destroy_pipeline(p, None) }

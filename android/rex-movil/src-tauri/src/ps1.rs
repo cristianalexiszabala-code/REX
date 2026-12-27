@@ -63,6 +63,30 @@ pub fn ps1_ajustes(app: AppHandle, consola: Option<String>, id: String) -> Resul
     Ok(std::fs::read(f).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null))
 }
 
+/// Paquete de texturas HD de ese juego de PSP (PPSSPP y PSREX comparten la carpeta).
+#[tauri::command]
+pub fn psp_texturas(app: AppHandle, serie: String) -> bool {
+    carpeta(&app, &MOTORES[1]).is_ok_and(|d| crate::play_texturas::hay(&d, &serie))
+}
+#[tauri::command]
+pub async fn psp_texturas_poner(app: AppHandle, uri: String, serie: String, reemplazar: bool) -> Result<usize, String> {
+    use tauri::Emitter;
+    if !uri_buena(&uri) { return Err("REX no puede abrir ese archivo".into()) }
+    let d = carpeta(&app, &MOTORES[1])?;
+    crate::play::aparte(move || {
+        let libre = crate::play::orden(json!({ "que": "propia" }))?["libre"].as_u64().unwrap_or(u64::MAX);
+        let mut visto = 0;
+        crate::play_texturas::poner(crate::play::abrir_uri(&uri)?.into(), &d, &serie, reemplazar, libre, &mut |hechos, total| {
+            let va = hechos * 100 / total.max(1);
+            if va != visto { visto = va; let _ = app.emit("texturas-avance", va); }
+        })
+    }).await
+}
+#[tauri::command]
+pub fn psp_texturas_quitar(app: AppHandle, serie: String) -> Result<(), String> {
+    crate::play_texturas::quitar(&carpeta(&app, &MOTORES[1])?, &serie)
+}
+
 /// Si el último juego se cerró solo: cuál fue y por qué. RexPs1.kt deja «abriendo.json» mientras el juego está a la vista.
 #[tauri::command]
 pub fn ps1_caida(app: AppHandle) -> Option<Value> {
@@ -347,7 +371,10 @@ mod nativo {
             let mut g = PARTIDA.lock().unwrap_or_else(|e| e.into_inner());
             g.0 = None;
             poner_pintor(Some(Box::new(pintar)));
-            g.0 = Some(Partida::abrir(p, lista)?);
+            let j = Partida::abrir(p, lista)?;
+            // PS1 dibuja sin la gráfica: solo pasa por ella si hay filtros de REX que ponerle. Si no se puede, sale como siempre.
+            if rex_ps1::grafica::hay_repaso() { if let Err(e) = j.con_grafica_propia() { rex_ps1::nucleo::apuntar(&e) } }
+            g.0 = Some(j);
             Ok(())
         })();
         sale(&env, &r.err().unwrap_or_default())

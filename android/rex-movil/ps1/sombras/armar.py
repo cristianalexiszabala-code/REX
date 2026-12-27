@@ -25,7 +25,7 @@ def pasar(cuerpo, vertice):
     cuerpo = re.sub(r"\bflat (in|out) float corte;", r"layout(location=0) flat \1 float corte;", cuerpo)
     return "#version 450\nprecision highp float; precision highp int;\nlayout(push_constant) uniform Datos { vec4 u; vec2 v; float m; };\n" + cuerpo
 
-todo = {"vertice.vert": texto("VERTICE"), "copia.frag": COPIA, "punto.frag": texto("PUNTO"), "gris.frag": texto("GRIS"), "busca.frag": texto("BUSCA"),
+todo = {"vertice.vert": texto("VERTICE"), "copia.frag": COPIA, "bordes.frag": texto("BORDES"), "punto.frag": texto("PUNTO"), "escala.frag": texto("ESCALA"), "gris.frag": texto("GRIS"), "busca.frag": texto("BUSCA"),
         "centro.frag": texto("CENTRO"), "mezcla.vert": texto("VERTICE_MEZCLA"), "mezcla.frag": texto("MEZCLA")}
 for nombre, cuerpo in todo.items():
     with tempfile.TemporaryDirectory() as d:
