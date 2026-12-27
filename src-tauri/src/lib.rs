@@ -13,6 +13,8 @@ mod acelerador;
 mod admin;
 mod apk_pc;
 mod apk_teclas;
+mod controles;
+mod teclas_pc;
 mod teclas_nucleo;
 mod ayuda;
 mod biblioteca;
@@ -156,6 +158,7 @@ pub fn run() {
                 registro::iniciar(d);
             }
             mando::cargar(app.handle());
+            teclas_pc::recargar(app.handle());
             let args: Vec<String> = std::env::args().collect();
             jugar_desde_args(app.handle(), &args);
             escritorio::esconder_si_toca(app.handle(), &args);
@@ -435,6 +438,8 @@ pub fn run() {
             apk_teclas::apk_teclas_plantilla,
             apk_teclas::apk_teclas_foto,
             apk_teclas::apk_teclas_guardar,
+            controles::controles_leer,
+            controles::controles_guardar,
             apk_pc::apk_pc_ubicar,
             apk_pc::apk_pc_web,
             apk_pc::apk_pc_cable,
@@ -455,6 +460,7 @@ pub fn run() {
             }
             if let tauri::RunEvent::Exit = e {
                 apk_teclas::terminar();
+                teclas_pc::terminar();
                 potencia::mantener::al_salir(app);
                 ventana_juego::soltar();
                 registro::cerrar_bien();

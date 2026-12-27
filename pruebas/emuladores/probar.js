@@ -266,7 +266,7 @@ const tab = (p, t) => p.click(`.emuTabs [data-tab="${t}"]`);
   assert(await p.locator('.emuFicha[open]').count(), 'la ficha sigue');
   await p.context().close();
 
-  // El panel: dentro de REX (PS1), con sus cuatro pestañas.
+  // El panel: dentro de REX (PS1), con sus cinco pestañas.
   const panel = async (abierto, idioma = 'es') => {
     const q = await abrir(nav, errores, { idioma, tam: { width: 470, height: 760 }, url: PANEL, abierto });
     return q;
@@ -274,7 +274,7 @@ const tab = (p, t) => p.click(`.emuTabs [data-tab="${t}"]`);
   const DENTRO = { consola: 'ps1', id: 'ps1-20001', serie: 'SLUS-20001', titulo: 'Crash <img src=x onerror=alert(4)>', dentro: true, segundos: 0 };
   p = await panel(DENTRO);
   await p.waitForSelector('.lugar');
-  assert.strictEqual(await p.locator('#pestanas [role=tab]').count(), 4);
+  assert.strictEqual(await p.locator('#pestanas [role=tab]').count(), 5);
   assert.strictEqual(await p.locator('img').count(), 0, 'los nombres no se ejecutan');
   assert((await llamo(p, 'emu_orden')).some(a => a.que === 'pausa' && a.v.si), 'pausa al abrir');
   await p.click('[data-lugar="1"] >> text=Guardar');
@@ -340,7 +340,7 @@ const tab = (p, t) => p.click(`.emuTabs [data-tab="${t}"]`);
   // El panel en inglés: no queda español a la vista.
   p = await panel(DENTRO, 'en');
   const sueltos = new Set();
-  for (const t of ['partida', 'trucos', 'ajustes', 'ayuda']) {
+  for (const t of ['partida', 'trucos', 'ajustes', 'controles', 'ayuda']) {
     await p.click(`[data-tab="${t}"]`);
     await p.waitForTimeout(500);
     if (t === 'ajustes') await p.click('summary');

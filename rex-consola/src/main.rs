@@ -4,8 +4,10 @@
 // Ratón: lápiz de la Nintendo DS.
 // Teclas: flechas, Z=B X=A A=Y S=X Q=L W=R Enter=Start RShift=Select,
 //         F5 guardar estado, F9 cargar estado, Espacio (mantener) = rápido, Esc = salir.
+//         Con --controles ARCHIVO.json, las teclas son las que la persona eligió (controles.rs).
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod controles;
 mod juego;
 mod nucleo;
 mod pantalla;
@@ -87,6 +89,12 @@ fn correr() -> Result<(), String> {
 
     let audio = sonido::Sonido::abrir(av.timing.sample_rate);
     let mut mandos = gilrs::Gilrs::new().ok();
+    // Lo que la persona eligió. Si cambia el archivo con el juego abierto, se relee (una vez por segundo).
+    let perfil = arg_valor(&args, "--controles");
+    let fecha = |p: &Option<PathBuf>| p.as_ref().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
+    let leer = |p: &Option<PathBuf>| p.as_ref().and_then(|p| serde_json::from_slice::<serde_json::Value>(&std::fs::read(p).ok()?).ok()).unwrap_or_default();
+    let mut ctl = controles::Controles::nuevo(&leer(&perfil), true, ext != "nds");
+    let (mut leido, mut mirado) = (fecha(&perfil), Instant::now());
 
     let (w, h) = (av.geometry.base_width.max(1) as usize, av.geometry.base_height.max(1) as usize);
     // Lo más grande que quepa en 1280×720: con aumento fijo, las dos pantallas de la DS se salían.
@@ -105,12 +113,23 @@ fn correr() -> Result<(), String> {
     let mut ultimo_guardado = Instant::now();
     let mut fallo = Ok(());
     while ventana.is_open() && !ventana.is_key_down(Key::Escape) {
+        if mirado.elapsed().as_secs() >= 1 {
+            mirado = Instant::now();
+            let ahora = fecha(&perfil);
+            if ahora != leido { leido = ahora; ctl.poner(&leer(&perfil)); }
+        }
         // Entrada: teclado = jugador 1; cada mando conectado = un jugador (hasta 4), en el orden
         // en que se conectaron. Se puede enchufar o quitar un mando con el juego abierto.
-        let mut b = [teclado(&ventana), 0, 0, 0];
+        let uno = ctl.leer(&mut ventana);
+        let mut rapido = uno.rapido;
+        let mut b = [uno.control.botones, 0, 0, 0];
         if let Some(g) = mandos.as_mut() {
             while g.next_event().is_some() {}
-            for (i, (_, m)) in g.gamepads().take(4).enumerate() { b[i] |= mando(&m); }
+            for (i, (_, m)) in g.gamepads().take(4).enumerate() {
+                let x = ctl.mando(&m);
+                b[i] |= x.control.botones;
+                rapido |= x.rapido;
+            }
         }
         for (p, x) in b.into_iter().enumerate() { nucleo::poner_botones(p, x); }
         // Ratón = lápiz de la Nintendo DS (clic izquierdo = tocar).
@@ -123,7 +142,6 @@ fn correr() -> Result<(), String> {
             limpia = !limpia;
             let _ = if limpia { std::fs::remove_file(&sin_limpiar) } else { std::fs::write(&sin_limpiar, "") };
         }
-        let rapido = ventana.is_key_down(Key::Space);
 
         n.correr_cuadro();
         if let Some(a) = &audio { a.empujar(&nucleo::sacar_sonido(), rapido); } else { nucleo::sacar_sonido(); }
@@ -151,6 +169,7 @@ fn correr() -> Result<(), String> {
             while audio.as_ref().is_some_and(|a| a.lleno()) && !rapido { std::thread::sleep(Duration::from_millis(1)); }
         }
     }
+    ctl.soltar(&mut ventana);
     n.guardar_sram(&srm);
     fallo
 }
@@ -175,34 +194,4 @@ mod pruebas {
         assert_eq!(super::punto(880.0, 720.0, v, (256, 384)), Some((32767, 32767)));
         assert_eq!(super::punto(100.0, 360.0, v, (256, 384)), None);
     }
-}
-
-// Bits = ids libretro del joypad (B=0 Y=1 SELECT=2 START=3 ARRIBA=4 ABAJO=5 IZQ=6 DER=7 A=8 X=9 L=10 R=11 L2=12 R2=13 L3=14 R3=15).
-fn teclado(v: &Window) -> u16 {
-    const MAPA: [(Key, u16); 12] = [
-        (Key::Z, 0), (Key::A, 1), (Key::RightShift, 2), (Key::Enter, 3), (Key::Up, 4), (Key::Down, 5),
-        (Key::Left, 6), (Key::Right, 7), (Key::X, 8), (Key::S, 9), (Key::Q, 10), (Key::W, 11),
-    ];
-    MAPA.iter().filter(|(k, _)| v.is_key_down(*k)).fold(0, |b, (_, i)| b | 1 << i)
-}
-
-/// La palanca izquierda también es la cruz: en las consolas chicas no hay otra.
-fn mando(m: &gilrs::Gamepad) -> u16 {
-    use gilrs::Axis;
-    let mut b = botones(m);
-    let (x, y) = (m.value(Axis::LeftStickX), m.value(Axis::LeftStickY));
-    if y > 0.5 { b |= 1 << 4 } if y < -0.5 { b |= 1 << 5 }
-    if x < -0.5 { b |= 1 << 6 } if x > 0.5 { b |= 1 << 7 }
-    b
-}
-
-fn botones(m: &gilrs::Gamepad) -> u16 {
-    use gilrs::Button as Bt;
-    // Botón de abajo del mando = B de SNES, derecho = A (como en RetroArch).
-    let mapa: [(Bt, u16); 16] = [
-        (Bt::South, 0), (Bt::West, 1), (Bt::Select, 2), (Bt::Start, 3), (Bt::DPadUp, 4), (Bt::DPadDown, 5),
-        (Bt::DPadLeft, 6), (Bt::DPadRight, 7), (Bt::East, 8), (Bt::North, 9), (Bt::LeftTrigger, 10),
-        (Bt::RightTrigger, 11), (Bt::LeftTrigger2, 12), (Bt::RightTrigger2, 13), (Bt::LeftThumb, 14), (Bt::RightThumb, 15),
-    ];
-    mapa.iter().filter(|(x, _)| m.is_pressed(*x)).fold(0u16, |b, (_, i)| b | 1 << i)
 }
