@@ -230,6 +230,7 @@ fn repaso(c: Consola, ops: &HashMap<String, String>) {
     let pre = match c { Consola::Psp => "ppsspp", Consola::Ps2 => "play", _ => "pcsx_rearmed" };
     let x = |k: &str| ops.get(&format!("{pre}_rex_{k}")).map_or("", |x| x.as_str());
     grafica::poner_repaso(x("nitidez").parse().unwrap_or(0), x("vivos") == "enabled");
+    grafica::poner_limpieza(x("bordes").parse().unwrap_or(0), x("escalado") == "enabled");
     grafica::poner_medias(x("medias") == "enabled");
 }
 fn imagen_ps2(ops: &HashMap<String, String>) -> Option<(u32, u32)> {
@@ -465,6 +466,8 @@ impl Partida {
         if n == 0 { return None }
         con_grafica(|g| g.foto(w, h))?.ok().map(|b| (w, h, b))
     }
+    /// Como sale en una pantalla de a×b.
+    pub fn foto_a(&self, a: u32, b: u32) -> Option<Vec<u8>> { let (w, h, _) = con(|e| e.pintado)?; con_grafica(|g| g.foto_a(w, h, a, b))?.ok() }
     pub fn foto_del_medio(&self) -> Option<Vec<u8>> { con_grafica(|g| g.foto_del_medio())?.ok() }
     /// ¿De verdad se dibuja con Vulkan? Si el celular no puede, se eligió OpenGL solo.
     pub fn con_vulkan(&self) -> bool { con_grafica(|g| matches!(g, grafica::Motor::Vk(_))).unwrap_or(false) }

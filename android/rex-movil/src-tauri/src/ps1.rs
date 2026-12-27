@@ -339,7 +339,10 @@ mod nativo {
             let mut g = PARTIDA.lock().unwrap_or_else(|e| e.into_inner());
             g.0 = None;
             poner_pintor(Some(Box::new(pintar)));
-            g.0 = Some(Partida::abrir(p, lista)?);
+            let j = Partida::abrir(p, lista)?;
+            // PS1 dibuja sin la gráfica: solo pasa por ella si hay filtros de REX que ponerle. Si no se puede, sale como siempre.
+            if rex_ps1::grafica::hay_repaso() { if let Err(e) = j.con_grafica_propia() { rex_ps1::nucleo::apuntar(&e) } }
+            g.0 = Some(j);
             Ok(())
         })();
         sale(&env, &r.err().unwrap_or_default())
