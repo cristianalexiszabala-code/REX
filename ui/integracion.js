@@ -3,7 +3,7 @@
 // Carga después de app.js y usa sus funciones globales (PREF, aplicarPref, tema, jugando…).
 "use strict";
 (async () => {
-  const VERSION = "0.47.0";
+  const VERSION = "0.48.0";
   const NOVEDADES = [
     "Arreglado: al conectar el celular para jugar con Moonlight salía un error en vez de preguntarte",
     "Arreglado: los avisos de «¿Seguro?» (quitar juego, guardar partida, aplicar traducción…) ahora sí esperan tu respuesta",
@@ -447,6 +447,29 @@
     ["unity_900", "Unity a 1600×900", "Más FPS si te frena la gráfica, sin perder mucha nitidez. Algunos juegos ponen su propia resolución y no hacen caso.", "unity"],
     ["unity_720", "Unity a 1280×720", "Es lo que más FPS da si te frena la gráfica. Se ve menos nítido. Algunos juegos ponen su propia resolución y no hacen caso.", "unity"],
   ];
+  /* Ventana del juego: centrada, pantalla completa o estirada (ventana_juego.rs, solo Windows). */
+  const EN_WINDOWS = /Windows/i.test(navigator.userAgent);
+  const VENTANA = [
+    ["normal", "Como la abre el juego", "REX no toca su ventana."],
+    ["centro", "Centrada", "Pone la ventana en el centro de la pantalla, con su tamaño."],
+    ["llena", "Pantalla completa", "Sin bordes y sin deformar la imagen: si no tiene la forma de tu pantalla, van franjas negras a los lados."],
+    ["estirada", "Estirada", "Llena toda la pantalla aunque la imagen se ensanche."],
+  ];
+  function pintarVentana(j) {
+    const c = $("#detVentana"); if (!c || !EN_WINDOWS) return;
+    const otras = (j.tecnologias || []).filter(t => !t.startsWith("ventana_"));
+    const propia = (j.tecnologias || []).find(t => t.startsWith("ventana_"))?.slice(8) || "";
+    const escala = otras.find(t => t === "magpie" || t === "lossless");
+    const general = VENTANA.find(v => v[0] === aj("jg.ventana", "normal")) || VENTANA[0];
+    const chip = (id, n, d, no) => `<button class="tec-chip ${id === propia ? "on" : ""}" data-ven="${id}" aria-pressed="${id === propia}" ${no ? "disabled" : ""} title="${esc(d)}">${esc(n)}</button>`;
+    const elegida = VENTANA.find(v => v[0] === propia) || general;
+    c.hidden = false;
+    c.innerHTML = `<b>🖥 Ventana del juego</b> <small class="ayuda">cambia al momento, también con el juego abierto</small>
+      <div class="tec-lista">${chip("", "Igual que en Ajustes", "Usa lo que elegiste para todos los juegos en Ajustes > Juegos.")}${VENTANA.map(([id, n, d]) => chip(id, n, d, escala && (id === "llena" || id === "estirada"))).join("")}</div>
+      <p class="ayuda" style="margin-top:6px"><span>${esc(elegida[2])}</span> <span>${escala ? "Este juego usa Magpie o Lossless Scaling: ellos ponen la pantalla completa y necesitan el juego en ventana." : "Mientras juegas, Ctrl+Alt+Enter quita y pone la pantalla completa."}</span></p>`;
+    $$("#detVentana [data-ven]").forEach(b => (b.onclick = () => editarJuego(j.id, { tecnologias: b.dataset.ven ? [...otras, "ventana_" + b.dataset.ven] : otras })));
+  }
+  TAURI?.event?.listen?.("ventana-aviso", e => aviso(`Ventana del juego: ${e.payload}`, "var(--bad)"));
   let esAmd = null;
   async function pintarTecnologias(j) {
     const c = $("#detTec"); if (!c) return;
@@ -495,10 +518,11 @@
     window.RexFluido?.cambio(k);
     if (k.startsWith("ini.") || k[0] === "_") window.RexParaTi?.pintar();
     if (k[0] === "_") { // sección restablecida o ajustes importados: avisar lo que vive fuera del catálogo
-      const v = panelAjustes?.valores(); if (v) for (const x of ["son.activos", "rend.calidad", "rend.fps", ...(k === "_seccion" && val !== "fondo" ? [] : ["fondo.id"])]) alCambiarAjuste(x, v[x]);
+      const v = panelAjustes?.valores(); if (v) for (const x of ["son.activos", "rend.calidad", "rend.fps", "jg.ventana", ...(k === "_seccion" && val !== "fondo" ? [] : ["fondo.id"])]) alCambiarAjuste(x, v[x]);
     }
     if (k === "son.activos" && window.RexSonidos) { RexSonidos.activo = !!val; PREF.sonidos = !!val; guardarPref(); }
-    else if (k === "son.volumen" && window.RexSonidos) RexSonidos.volumen = +val;
+    else if (k === "jg.ventana") { if (TAURI && EN_WINDOWS) invoke("ventana_general", { modo: "ventana_" + val }).catch(e => aviso(String(e), "var(--bad)")); }
+    else if (k === "son.volumen" && window.RexSonidos) RexSonidos.volumen = val / 100;
     else if (k === "jg.orden") { const b = $(`#bibOrden button[data-o="${val}"]`); if (b) b.click(); else { orden = val; pintarBiblioteca(); } }
     else if (k === "rend.calidad" || k === "rend.fps") {
       PREF[k === "rend.fps" ? "fondoFps" : "fondoCal"] = k === "rend.fps" ? +val : val; guardarPref();
@@ -534,7 +558,7 @@
   };
   async function iniciarAjustes() {
     if (!window.RexAjustes) return;
-    try { const v = await RexAjustes.cargar(app?.perfil?.id); v["fondo.id"] = idAjuste(); RexAjustes.aplicar(v, { fondo }); ajustarMascota(); window.RexEscritorio?.iniciar(v); } catch (e) { console.warn("ajustes", e); }
+    try { const v = await RexAjustes.cargar(app?.perfil?.id); v["fondo.id"] = idAjuste(); RexAjustes.aplicar(v, { fondo }); ajustarMascota(); window.RexEscritorio?.iniciar(v); alCambiarAjuste("jg.ventana", v["jg.ventana"] || "normal"); } catch (e) { console.warn("ajustes", e); }
     try { await window.RexPortadas?.iniciar(); } catch (e) {}
   }
   // Ajustes «Ordenar biblioteca por» y «Al abrir REX, ir a» (mejorador v0.36).
@@ -651,7 +675,7 @@
   window.abrirTrucosMemoria = abrirTrucosMemoria;
 
   const detViejo = window.abrirDetalle;
-  window.abrirDetalle = id => { detViejo(id); const j = JUEGOS.find(x => x.id === id); if (j) { botonesPortada(j); pintarTecnologias(j); pintarReescalado(j); pintarMenuVivo(j); } };
+  window.abrirDetalle = id => { detViejo(id); const j = JUEGOS.find(x => x.id === id); if (j) { botonesPortada(j); pintarVentana(j); pintarTecnologias(j); pintarReescalado(j); pintarMenuVivo(j); } };
 
   /* ---------- voz de REX (Kokoro, sin internet) ---------- */
   let vozLista = false, sonando = null;

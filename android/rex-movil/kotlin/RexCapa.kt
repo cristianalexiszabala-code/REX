@@ -45,6 +45,7 @@ import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.LockSupport
 import kotlin.math.hypot
 import kotlin.math.max
@@ -77,6 +78,9 @@ class RexCapa : Service() {
     @Volatile private var vivo = false
     @Volatile private var mandoVisible = true
     private var hilo: Thread? = null
+    // Cómo lo recibe el PC, según lo último que respondió («xbox», «teclado», «wasd»).
+    @Volatile private var modoPc = ""
+    private val cambiandoModo = AtomicBoolean(false)
 
     // ---- ventanas ----
     private lateinit var wm: WindowManager
@@ -177,9 +181,8 @@ class RexCapa : Service() {
             clave = Base64.decode(c, Base64.DEFAULT)
             puerto = ok
             val dio = Regex("\"salida\"\\s*:\\s*\"([^\"]+)\"").find(r)?.groupValues?.get(1) ?: ""
-            val como = when (dio) { "xbox" -> "mando Xbox"; "teclado" -> "teclado con flechas"; "wasd" -> "teclado WASD"; else -> dio }
-            avisar(if (pedida == "wasd" && dio != "wasd") "El REX del PC no tiene WASD todavía (actualízalo): quedó como $como"
-                else "🎮 Mando conectado al PC ($como)")
+            modoPc = dio
+            avisar("🎮 Mando conectado al PC (${nombreModo(dio)})")
         } catch (e: Exception) { avisar("No llego al PC. ¿REX sigue abierto?") }
     }
 
@@ -195,6 +198,40 @@ class RexCapa : Service() {
     }
 
     private fun elegida() = prefs.getString("salida", "") ?: ""
+
+    private fun nombreModo(m: String) = when (m) { "xbox" -> "mando Xbox"; "teclado" -> "flechas"; "wasd" -> "WASD"; else -> m }
+
+    private fun dato(r: String, clave: String) = Regex("\"$clave\"\\s*:\\s*\"([^\"]+)\"").find(r)?.groupValues?.get(1)
+
+    /** 🚶 y el menú: cambia cómo lo recibe el PC sin cortar la sesión. El PC lo recuerda por juego. */
+    fun ponerModo(modo: String) {
+        if (!cambiandoModo.compareAndSet(false, true)) return
+        Thread {
+            try {
+                val r = llamar("mando_modo", "{\"modo\":\"$modo\"}")
+                val dio = dato(r, "modo"); val error = dato(r, "error")
+                when {
+                    dio != null -> {
+                        modoPc = dio
+                        val juego = dato(r, "juego")
+                        // Ya lo recuerda el PC: que no quede pegada una elección vieja para todos los juegos.
+                        if (modo != "siguiente" && juego != null) prefs.edit().remove("salida").apply()
+                        avisar("🚶 Ahora: ${nombreModo(dio)}." + if (juego != null) " Se recuerda para $juego" else "")
+                    }
+                    pcViejo(error) -> {
+                        // REX viejo en el PC: se guarda aquí y se abre una sesión nueva, como antes.
+                        val nuevo = if (modo != "siguiente") modo else when (elegida()) { "" -> "wasd"; "wasd" -> "teclado"; else -> "xbox" }
+                        prefs.edit().putString("salida", if (nuevo == "xbox") "" else nuevo).apply()
+                        abrirSesion()
+                    }
+                    else -> avisar(error ?: "El PC no cambió el mando")
+                }
+            } catch (e: Exception) { avisar("No llego al PC. ¿REX sigue abierto?") }
+            finally { cambiandoModo.set(false) }
+        }.start()
+    }
+
+    private fun pcViejo(error: String?) = error != null && ("no se puede pedir" in error || "desconocido" in error)
 
     private fun avisar(t: String) = ui.post { Toast.makeText(this, t, Toast.LENGTH_SHORT).show() }
 
@@ -318,7 +355,12 @@ class RexCapa : Service() {
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         mando = v; mandoLp = lp
         v.ocultos = ocultos()
-        v.cruzPalo = prefs.getBoolean("cruzPalo", true)
+        v.cruzPalo = prefs.getBoolean("cruzPalo", false)
+        // Una sola vez: quien tenía «Solo lo de RPG» pasa a ver las dos cruces (luego puede esconderlas).
+        if (!prefs.getBoolean("dosCruces", false)) {
+            v.ocultos = ocultos() - setOf("palo0", "cruz")
+            prefs.edit().putStringSet("ocultos2", v.ocultos).putBoolean("dosCruces", true).apply()
+        }
 
         // Burbuja ⚡ que se arrastra; un toque abre el menú y mantenerla pulsada lo abre siempre.
         val d = resources.displayMetrics.density
@@ -418,17 +460,19 @@ class RexCapa : Service() {
         else opcion("🎮 Volver al mando de REX") { cerrarMenu(); mostrarMando() }
         opcion("⚙ Elegir qué botones se ven") { elegirBotones() }
         opcion("✋ Mover botones") { cerrarMenu(); mostrarMando(); v.soltarTodo(); v.moviendo = true; v.invalidate() }
-        opcion((if (v.cruzPalo) "✅" else "⬜") + " La cruz también mueve como joystick") {
+        opcion((if (v.cruzPalo) "✅" else "⬜") + " La cruz normal también camina") {
             v.cruzPalo = !v.cruzPalo; prefs.edit().putBoolean("cruzPalo", v.cruzPalo).apply(); abrirMenu()
         }
         opcion("➕ Mando más grande") { v.escala = min(1.5f, v.escala + 0.1f); guardar(v) }
         opcion("➖ Mando más pequeño") { v.escala = max(0.6f, v.escala - 0.1f); guardar(v) }
         opcion("👁 Más / menos transparente") { v.opacidad = if (v.opacidad > 0.3f) v.opacidad - 0.15f else 0.85f; guardar(v) }
         m.addView(TextView(this).apply { text = "Cómo lo recibe el PC"; textSize = 13f; setTextColor(Color.parseColor("#22D3EE")) })
-        for ((id, t) in listOf("" to "Mando Xbox", "teclado" to "Teclado: flechas", "wasd" to "Teclado: WASD"))
-            opcion((if (elegida() == id) "◉ " else "○ ") + t) {
-                prefs.edit().putString("salida", id).apply(); cerrarMenu()
-                if (!porMandoReal) Thread { abrirSesion() }.start()
+        val marcado = modoPc.ifEmpty { elegida().ifEmpty { "xbox" } }
+        for ((id, t) in listOf("xbox" to "Mando Xbox", "teclado" to "Teclado: flechas", "wasd" to "Teclado: WASD"))
+            opcion((if (marcado == id) "◉ " else "○ ") + t) {
+                cerrarMenu()
+                if (porMandoReal) prefs.edit().putString("salida", if (id == "xbox") "" else id).apply()
+                else ponerModo(id)
             }
         opcion("🔄 Reconectar con el PC") { cerrarMenu(); Thread { abrirSesion() }.start() }
         opcion("⚡ Abrir REX (trucos, partidas)") {
@@ -438,6 +482,12 @@ class RexCapa : Service() {
             }
         }
         ventana(m)
+        // Se pregunta al PC sin frenar la ventana; si cambió (otro juego delante), se vuelve a pintar.
+        val este = menu
+        if (!porMandoReal) Thread {
+            val dio = try { dato(llamar("mando_modo", "{}"), "modo") } catch (_: Exception) { null }
+            if (dio != null && dio != modoPc) { modoPc = dio; ui.post { if (menu === este) abrirMenu() } }
+        }.start()
     }
 
     private fun mostrarMando() {
@@ -474,7 +524,7 @@ class RexCapa : Service() {
         fila().apply {
             addView(texto("🗡 Solo lo de RPG") {
                 escondidos.clear()
-                escondidos.addAll(VistaMando.BOTONES.map { it.first }.filter { it !in setOf("cruz", "A", "B", "X", "LB", "RB", "☰") })
+                escondidos.addAll(VistaMando.BOTONES.map { it.first }.filter { it !in setOf("cruz", "palo0", "A", "B", "X", "LB", "RB", "☰") })
                 aplicar()
             })
             addView(texto("▦ Todos") { escondidos.clear(); aplicar() })
@@ -535,15 +585,15 @@ class VistaMando(private val capa: RexCapa) : View(capa) {
     var opacidad = 0.55f
     /** Botones que el jugador escondió (⚙ Elegir qué botones se ven). */
     var ocultos: Set<String> = emptySet()
-    var cruzPalo = true
+    var cruzPalo = false
     /** ✋ Mover botones: se arrastran y no se manda nada al PC. */
     var moviendo = false
         set(v) { field = v; agarrado.clear(); invalidate() }
 
     companion object {
-        val BOTONES = listOf("cruz" to "✚ Cruz", "palo0" to "🕹 Izq.", "palo1" to "🕹 Der.", "A" to "A", "B" to "B", "X" to "X",
+        val BOTONES = listOf("cruz" to "✚ Cruz", "palo0" to "🕹 Mover", "palo1" to "🕹 Der.", "A" to "A", "B" to "B", "X" to "X",
             "Y" to "Y", "LB" to "LB", "RB" to "RB", "LT" to "LT", "RT" to "RT", "⧉" to "⧉", "☰" to "☰", "L3" to "L3", "R3" to "R3")
-        private val FIJOS = setOf("👆", "⚙", "✖")   // no se pueden esconder
+        private val FIJOS = setOf("👆", "⚙", "✖", "🚶")   // no se pueden esconder
     }
     private fun visible(c: Control) = c.nombre !in ocultos
 
@@ -557,7 +607,7 @@ class VistaMando(private val capa: RexCapa) : View(capa) {
         Control("LB", RexCapa.LB, ancho = true), Control("RB", RexCapa.RB, ancho = true),
         Control("LT", 0, gatillo = 0, ancho = true), Control("RT", 0, gatillo = 1, ancho = true),
         Control("⧉", RexCapa.BACK), Control("☰", RexCapa.START), Control("L3", RexCapa.L3), Control("R3", RexCapa.R3),
-        Control("👆", 0), Control("⚙", 0), Control("✖", 0),
+        Control("👆", 0), Control("⚙", 0), Control("✖", 0), Control("🚶", 0),
     )
     private val dedo = HashMap<Int, Control>()          // id del dedo → control
     private val agarrado = HashMap<Int, Control>()      // lo mismo al mover botones
@@ -578,14 +628,18 @@ class VistaMando(private val capa: RexCapa) : View(capa) {
         if (w == 0f) return
         val u = min(min(w, h) * 0.1f * escala, w / 15.2f)
         fun p(n: String, x: Float, y: Float, r: Float) { ctr.first { it.nombre == n }.apply { this.x = x; this.y = y; this.r = r } }
-        p("cruz", 2.4f * u, h - 3.4f * u, 1.8f * u)
-        p("palo0", 6.1f * u, h - 1.9f * u, 1.4f * u); p("palo1", w - 6.1f * u, h - 1.9f * u, 1.2f * u)
+        // Cruz de movimiento (palo0) a la izquierda y cruz normal a su lado. Quien ya había movido una
+        // de las dos conserva los sitios de antes: con los nuevos se le montarían.
+        val antes = capa.posicion("palo0" + orientacion()) != null || capa.posicion("cruz" + orientacion()) != null
+        if (antes) { p("cruz", 2.4f * u, h - 3.4f * u, 1.8f * u); p("palo0", 6.1f * u, h - 1.9f * u, 1.4f * u) }
+        else { p("palo0", 2.5f * u, h - 3.2f * u, 1.8f * u); p("cruz", 6.3f * u, h - 1.9f * u, 1.45f * u) }
+        p("palo1", w - 6.1f * u, h - 1.9f * u, 1.2f * u)
         val ax = w - 2.4f * u; val ay = h - 3.7f * u; val oa = 1.15f * u; val ar = 0.62f * u
         p("A", ax, ay + oa, ar); p("B", ax + oa, ay, ar); p("X", ax - oa, ay, ar); p("Y", ax, ay - oa, ar)
-        p("L3", 6.1f * u, h - 4.2f * u, 0.42f * u); p("R3", w - 6.1f * u, h - 4.2f * u, 0.42f * u)
+        p("L3", (if (antes) 6.1f else 6.3f) * u, h - 4.2f * u, 0.42f * u); p("R3", w - 6.1f * u, h - 4.2f * u, 0.42f * u)
         val f = 0.9f * u; val g = 0.55f * u
         p("LT", 1.3f * u, f, g); p("LB", 3.7f * u, f, g); p("RB", w - 3.7f * u, f, g); p("RT", w - 1.3f * u, f, g)
-        listOf("⧉", "⚙", "👆", "✖", "☰").forEachIndexed { i, n -> p(n, w / 2 + (i - 2) * 1.1f * u, f, 0.45f * u) }
+        listOf("⧉", "⚙", "👆", "🚶", "✖", "☰").forEachIndexed { i, n -> p(n, w / 2 + (i - 2.5f) * 0.95f * u, f, 0.42f * u) }
         for (c in ctr) capa.posicion(c.nombre + orientacion())?.let { (fx, fy) -> c.x = fx * w; c.y = fy * h }
         letra.textSize = 0.5f * u
         listo.set(w / 2 - 3.2f * u, h / 2 - 0.6f * u, w / 2 - 0.2f * u, h / 2 + 0.6f * u)
@@ -619,6 +673,7 @@ class VistaMando(private val capa: RexCapa) : View(capa) {
                 when (c?.nombre) {
                     "👆" -> { soltarTodo(); capa.modoTocar(); return true }
                     "⚙" -> { performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); capa.abrirMenu(); return true }
+                    "🚶" -> { performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); capa.ponerModo("siguiente"); return true }
                     "✖" -> {
                         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                         if (e.eventTime - pidioCerrar < 2000) { soltarTodo(); capa.cerrarConAviso() }
@@ -698,7 +753,7 @@ class VistaMando(private val capa: RexCapa) : View(capa) {
         // Zona muerta pequeña para que no derive.
         fun eje(v: Float) = if (kotlin.math.abs(v) < 0.08f) 0 else (v * 32767).toInt().coerceIn(-32767, 32767)
         var lx = eje(palo[0][0]); var ly = -eje(palo[0][1])
-        // La cruz también camina: muchos juegos solo leen el joystick. ly positivo = arriba.
+        // Si el jugador lo pide, la cruz normal camina como el joystick. ly positivo = arriba.
         if (cruzPalo && cruz != 0 && dedo.values.none { it.palo == 0 }) {
             val dx = (if (cruz and RexCapa.DER != 0) 1 else 0) - (if (cruz and RexCapa.IZQ != 0) 1 else 0)
             val dy = (if (cruz and RexCapa.ARRIBA != 0) 1 else 0) - (if (cruz and RexCapa.ABAJO != 0) 1 else 0)
@@ -721,6 +776,12 @@ class VistaMando(private val capa: RexCapa) : View(capa) {
                 pinta.style = Paint.Style.FILL; pinta.color = Color.argb(a / 3, 30, 30, 50); cv.drawCircle(c.x, c.y, c.r, pinta)
                 pinta.style = Paint.Style.STROKE; pinta.strokeWidth = c.r * 0.06f; pinta.color = Color.argb(a, 255, 255, 255)
                 cv.drawCircle(c.x, c.y, c.r, pinta)
+                // Flechitas tenues: esta es la que camina.
+                if (c.palo == 0) {
+                    letra.color = Color.argb(a * 2 / 3, 255, 255, 255)
+                    for ((flecha, dx, dy) in listOf(Triple("▲", 0f, -1f), Triple("▼", 0f, 1f), Triple("◀", -1f, 0f), Triple("▶", 1f, 0f)))
+                        cv.drawText(flecha, c.x + dx * c.r * 0.76f, c.y + dy * c.r * 0.76f + letra.textSize * 0.35f, letra)
+                }
                 val px = c.x + palo[c.palo][0] * c.r * 0.6f; val py = c.y + palo[c.palo][1] * c.r * 0.6f
                 pinta.style = Paint.Style.FILL; pinta.color = (col and 0xFFFFFF) or ((if (on) min(255, a + 80) else a) shl 24)
                 cv.drawCircle(px, py, c.r * 0.45f, pinta)

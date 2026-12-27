@@ -111,7 +111,7 @@ pub fn recuperar_en(datos: &std::path::Path) {
 }
 
 /// Devuelve qué se cambió: "plan" (Alto rendimiento) o "modo" (modo de energía de Windows 11).
-fn subir_a_maximo(app: &AppHandle) -> Option<&'static str> {
+pub(crate) fn subir_a_maximo(app: &AppHandle) -> Option<&'static str> {
     let mut m = MAXIMO.lock().ok()?;
     if m.0 == 0 {
         let anterior = plan_activo();
@@ -141,7 +141,7 @@ fn subir_a_maximo(app: &AppHandle) -> Option<&'static str> {
 }
 
 /// Devuelve true si este era el último juego en máximo y el plan volvió a la normalidad.
-fn bajar_de_maximo(app: &AppHandle) -> Option<bool> {
+pub(crate) fn bajar_de_maximo(app: &AppHandle) -> Option<bool> {
     let mut m = MAXIMO.lock().ok()?;
     m.0 = m.0.saturating_sub(1);
     if m.0 > 0 {
@@ -423,8 +423,9 @@ pub async fn juego_lanzar(
         boost: marcado("amd_boost"),
         afmf: marcado("amd_afmf"),
         rsr: marcado("amd_rsr"),
+        ventiladores: marcado("vent"),
     };
-    let f = Fondo { exes: fondo, forzar: forzar.unwrap_or(false), oc: marcado("oc"), nucleos: marcado("nucleos"), amd };
+    let f = Fondo { exes: fondo, forzar: forzar.unwrap_or(false), oc: marcado("oc"), vent: marcado("vent"), nucleos: marcado("nucleos"), amd };
     lanzar_con(app, id, true, f).await
 }
 
@@ -436,6 +437,7 @@ struct Fondo {
     forzar: bool,
     /// v0.39 (Potencia máxima): extras que el usuario marcó en el aviso.
     oc: bool,
+    vent: bool,
     nucleos: bool,
     /// v0.39: extras de Radeon (amd.rs, ADLX, sin admin).
     amd: crate::potencia::amd::OpcionesAmd,
@@ -585,7 +587,11 @@ async fn lanzar(
             || amd_op.overclock
             || amd_op.boost
             || amd_op.afmf
-            || amd_op.rsr);
+            || amd_op.rsr
+            || (amd_op.ventiladores && tauri::async_runtime::spawn_blocking(|| crate::potencia::equipo().amd.gpus.iter().any(|g| g.ventiladores)).await.unwrap_or(false)));
+    if es_extremo && crate::potencia::mantener::soltar_para_jugar().await {
+        diario.push("Potencia y refrigeración: apagué «Mantener al máximo»; ahora manda el perfil de este juego".into());
+    }
     let cambio = if es_maximo { subir_a_maximo(&app) } else { None };
     let en_maximo = cambio.is_some();
     if es_maximo {
@@ -752,6 +758,7 @@ async fn lanzar(
     if juego.tecnologias.iter().any(|t| t == "magpie") && !juego.tecnologias.iter().any(|t| t == "lossless") {
         crate::reescalado::magpie_al_jugar(&app, hijo.id(), &carpeta);
     }
+    diario.extend(crate::ventana_juego::al_jugar(&app, &id, hijo.id(), &carpeta, &juego.tecnologias));
     let diario_inicio = diario.clone();
     crate::monitor::juego_abierto(&app, hijo.id());
     let _ = app.emit("juego-abierto", serde_json::json!({ "id": id, "nombre": juego.nombre })); // para el teléfono y la ventana
@@ -800,6 +807,7 @@ async fn lanzar(
                 esperar_proceso(pid);
             }
         }
+        crate::ventana_juego::al_cerrar(&id);
         let minutos = (inicio.elapsed().as_secs() + 30) / 60;
         let mut diario = diario;
         devolver_unity(&app, unity);
@@ -936,9 +944,9 @@ async fn ayudante_admin(app: &AppHandle, pid: u32, permitido: bool, fondo: Fondo
     }
     #[cfg(windows)]
     {
-        let oc = fondo.oc;
+        let (oc, vent) = (fondo.oc, fondo.vent);
         let pm = crate::monitor::presentmon(app);
-        let r = tauri::async_runtime::spawn_blocking(move || crate::admin::lanzar(pid, &fondo.exes, fondo.forzar, oc, Some(pm)))
+        let r = tauri::async_runtime::spawn_blocking(move || crate::admin::lanzar(pid, &fondo.exes, fondo.forzar, oc, vent, Some(pm)))
             .await
             .unwrap_or_else(|e| Err(e.to_string()));
         match r {

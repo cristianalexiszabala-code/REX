@@ -37,7 +37,16 @@
 | 🎨 **Your style** | Animated backgrounds, three styles (Neon, Pop, Soft), pixel mascots and 140+ settings. |
 | 👥 **A profile per person** | Name, background, welcome voice, stats and achievements for each player. |
 
-## 🆕 What's new in v0.47
+## 🆕 What's new in v0.48
+
+- **Better phone controller for PC games:** one pad moves you and the other handles menus and everything else. REX switches to the keyboard arrows on its own for RPG Maker and Wolf, which did not understand the controller. If your character doesn't walk, the 🚶 button tries another way and remembers it for that game.
+- **Two pads in the games you open on your phone:** move, resize or remove them as you like. Touching the buttons no longer makes your character walk towards your finger.
+- **Full screen, centered or stretched on PC:** choose it under “Rendimiento” on the game's page, or for every game in Settings. Ctrl+Alt+Enter turns it off and on while you play.
+- **Power and cooling:** under “Mi PC”, one button sets fans, processor and graphics to maximum on supported machines, ASUS Vivobook included. Everything goes back to how it was when you ask, when you close REX or when you unplug the charger.
+- **Watch your files travel:** moving games between phone and PC now shows an animation with progress and sounds on both devices. You can turn the sounds off.
+- **Fixes:** “Unity a 1600×900” and “Unity a 1280×720” can be selected again, and the Windows uninstaller waits if your antivirus is checking REX.
+
+## What's new in v0.47
 
 - **Saves sync on their own:** when you get home to your Wi-Fi, your phone and PC share what you played, both ways. Works with RPG Maker, Ren'Py, Kirikiri, AliceSoft, Tyrano and the PS1, PSP and PS2 games you play inside REX. If a save changed on both sides, REX asks which one to keep, and it always makes a backup.
 - **Smoother RPG Maker MV and MZ on your phone:** nearby things load first, faraway ones are released, and image memory adapts to your free RAM. In our test, entering a large map went from about 3.6 to 2.1 seconds.

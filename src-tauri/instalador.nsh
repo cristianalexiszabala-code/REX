@@ -79,11 +79,43 @@
   FunctionEnd
 !macroend
 
+; ---------- archivo ocupado por otro programa ----------
+; CheckIfAppIsRunning (Tauri) cuenta a cualquiera que tenga abierto el .exe, no solo a REX: si el antivirus
+; lo esta revisando, no puede cerrarlo y con /S el desinstalador se va callado sin quitar nada.
+; Se espera hasta 15 s a que lo suelten. Si es REX el que esta abierto no se espera: eso lo pregunta Tauri.
+!macro RexEsperarLibre archivo nombre
+  StrCpy $R9 0
+  ${Do}
+    StrCpy $R8 0
+    !insertmacro RestartManager_StartSession $RestartManagerSession
+    ${If} $RestartManagerSession != ""
+      !insertmacro RestartManager_RegisterFile $RestartManagerSession "${archivo}"
+      ${If} $0 = 0
+        System::Call 'RSTRTMGR::RmGetList(p $RestartManagerSession, *i .r1, *i .r2, p 0, *i .r3) i .r0'
+        StrCpy $R8 $0
+      ${EndIf}
+      !insertmacro RestartManager_EndSession $RestartManagerSession
+    ${EndIf}
+    ${If} $R8 <> ${ERROR_MORE_DATA}
+      ${ExitDo}
+    ${EndIf}
+    nsis_tauri_utils::FindProcess "${nombre}"
+    Pop $R8
+    ${If} $R8 = 0
+      ${ExitDo}
+    ${EndIf}
+    IntOp $R9 $R9 + 1
+    Sleep 500
+  ${LoopUntil} $R9 >= 30
+!macroend
+
 ; ---------- instalar ----------
 !macro NSIS_HOOK_PREINSTALL
   IfFileExists "$INSTDIR\rex-fondo.exe" 0 +2
     ExecWait '"$INSTDIR\rex-fondo.exe" --parar'
+  !insertmacro RexEsperarLibre "$INSTDIR\rex-consola.exe" "rex-consola.exe"
   !insertmacro CheckIfAppIsRunning "$INSTDIR\rex-consola.exe" "REX Consola"
+  !insertmacro RexEsperarLibre "$INSTDIR\${MAINBINARYNAME}.exe" "${MAINBINARYNAME}.exe"
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
@@ -94,7 +126,9 @@
 ; ---------- desinstalar ----------
 !macro NSIS_HOOK_PREUNINSTALL
   ; Antes de tocar nada: REX cerrado (si se cancela aqui, todo queda como estaba).
+  !insertmacro RexEsperarLibre "$INSTDIR\${MAINBINARYNAME}.exe" "${MAINBINARYNAME}.exe"
   !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  !insertmacro RexEsperarLibre "$INSTDIR\rex-consola.exe" "rex-consola.exe"
   !insertmacro CheckIfAppIsRunning "$INSTDIR\rex-consola.exe" "REX Consola"
 
   ${If} $UpdateMode <> 1
@@ -128,6 +162,8 @@
     ; Instaladores que REX bajo para actualizarse.
     RMDir /r "$TEMP\REX-actualizacion"
   ${EndIf}
+  ; Acaba de abrirse para dejar Windows como estaba: Tauri vuelve a mirar el .exe justo despues.
+  !insertmacro RexEsperarLibre "$INSTDIR\${MAINBINARYNAME}.exe" "${MAINBINARYNAME}.exe"
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL

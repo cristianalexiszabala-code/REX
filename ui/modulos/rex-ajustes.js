@@ -115,6 +115,7 @@ const A = [
   { k: 'jg.orden', c: 'juegos', t: 'lista', e: 'Ordenar biblioteca por', def: 'reciente', ops: [['reciente', 'Jugado recientemente'], ['nombre', 'Nombre'], ['motor', 'Motor'], ['tiempo', 'Más jugados']] },
   { k: 'jg.verTiempo', c: 'juegos', t: 'interruptor', e: 'Mostrar tiempo jugado', def: true },
   { k: 'jg.minimizar', c: 'juegos', t: 'interruptor', e: 'Minimizar REX al jugar', d: 'Deja más memoria y pantalla al juego.', def: false },
+  ...(/Windows/i.test(navigator.userAgent) ? [{ k: 'jg.ventana', c: 'juegos', t: 'opciones', e: 'Ventana de los juegos', d: 'Cómo se ven al abrirlos. Cada juego puede tener la suya en Rendimiento. Mientras juegas, Ctrl+Alt+Enter quita y pone la pantalla completa.', def: 'normal', ops: [['normal', 'Como venga'], ['centro', 'Centrada'], ['llena', 'Pantalla completa'], ['estirada', 'Estirada']] }] : []),
   { k: 'jg.verMotor', c: 'juegos', t: 'interruptor', e: 'Mostrar el motor en la portada', def: true },
   { k: 'jg.acelerador', c: 'juegos', t: 'interruptor', e: 'Acelerador al Máximo en juegos nuevos', d: 'Los juegos que agregues empiezan con el perfil Máximo.', def: false },
   // traducción

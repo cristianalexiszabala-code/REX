@@ -31,14 +31,14 @@ async function entrar(p) {
   if (await apodo.count()) await apodo.first().fill('Prueba');
   for (let i = 0; i < 6 && await p.locator('.rxp-capa .rxp-btn').count(); i++) {
     // Con clics del DOM: las tarjetas se mueven al entrar y Playwright las ve «inestables».
-    await p.evaluate(() => { const c = document.querySelector('.rxp-capa'); c.querySelector('[data-meta][aria-pressed="false"]') && !c.querySelector('[data-meta][aria-pressed="true"]') && c.querySelector('[data-meta]').click(); });
+    await p.evaluate(() => { const c = document.querySelector('.rxp-capa'); c?.querySelector('[data-meta][aria-pressed="false"]') && !c.querySelector('[data-meta][aria-pressed="true"]') && c.querySelector('[data-meta]').click(); });
     await p.evaluate(() => { const c = document.querySelector('.rxp-capa'); (c?.querySelector('.rx3p-pie .rxp-btn') || c?.querySelector('.rxp-btn'))?.click(); });
     await p.waitForTimeout(500);
   }
 }
 
 async function abrir(nav, errores, { juegos = JUEGOS, partidas = 1, tipo = 'rpgmaker', tema = 'neon', llamadas = [] } = {}) {
-  const ctx = await nav.newContext({ viewport: { width: 1280, height: 800 } });
+  const ctx = await nav.newContext({ viewport: { width: 1280, height: 800 }, userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/140' });
   await ctx.addInitScript(({ juegos, partidas, tipo, tema }) => {
     localStorage.setItem('rex-idioma-elegido', '1'); localStorage.setItem('rex.linux.avisoVisto', '1');
     localStorage.setItem('rex.tutorial', '{"pc":1,"cel":1,"que":1}'); sessionStorage.setItem('rex-saludo', '1');

@@ -77,6 +77,7 @@ I.en = {
   "av.inicioOculto": ["Start hidden next to the clock", "When the PC turns on, REX doesn't open its window: click its icon when you want it."],
   "anim.arranque": ["When REX opens", "Direct skips the loading screen, greeting and sound.", ["Normal", "Direct"]],
   "av.arranque": ["How long it takes to open", "The last times you opened REX on this PC."],
+  "jg.ventana": ["Game windows", "How they look when they open. Each game can have its own under Performance. While you play, Ctrl+Alt+Enter turns full screen on and off.", ["As is", "Centered", "Full screen", "Stretched"]],
   "jg.acelerador": ["Maximum boost for new games", "Games you add start with the Maximum profile."],
   "dt.estadisticas": ["Count achievements and totals", "Only on this PC. Nothing leaves your computer."],
   "fondo.horario": ["Change the background by time of day", "Ocean by day and Galaxy at night."],

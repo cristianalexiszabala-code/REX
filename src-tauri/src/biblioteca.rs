@@ -46,7 +46,7 @@ pub struct Juego {
 pub const PROGRESOS: &[&str] = &["", "porjugar", "jugando", "pausa", "terminado"];
 
 /// Tecnologías que se pueden marcar por juego.
-pub const TECNOLOGIAS: &[&str] = &["magpie", "lossless", "optiscaler", "rsr", "afmf", "hypr", "antilag", "chill", crate::herramientas::japones::MARCA];
+pub const TECNOLOGIAS: &[&str] = &["magpie", "lossless", "optiscaler", "rsr", "afmf", "hypr", "antilag", "chill", "unity_900", "unity_720", crate::herramientas::japones::MARCA];
 
 /// Candado para que dos acciones no escriban el archivo a la vez.
 pub struct Estado(pub Mutex<()>);
@@ -427,11 +427,12 @@ pub fn biblioteca_editar(
         j.progreso = p;
     }
     if let Some(t) = tecnologias {
-        if let Some(x) = t.iter().find(|x| !TECNOLOGIAS.contains(&x.as_str())) {
+        if let Some(x) = t.iter().find(|x| !TECNOLOGIAS.contains(&x.as_str()) && !crate::ventana_juego::MARCAS.contains(&x.as_str())) {
             return Err(format!("Tecnología desconocida: {x}"));
         }
         j.tecnologias = t;
         j.tecnologias.dedup();
+        crate::ventana_juego::cambiar(&id, &j.tecnologias);
     }
     if let Some(p) = portada {
         if p.is_empty() {

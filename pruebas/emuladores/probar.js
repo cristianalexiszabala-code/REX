@@ -10,7 +10,7 @@ async function entrar(p) {
   const apodo = p.locator('.rxp-capa input[placeholder*=apodo], .rxp-capa #rx3p-nom');
   if (await apodo.count()) await apodo.first().fill('Prueba');
   for (let i = 0; i < 6 && await p.locator('.rxp-capa .rxp-btn').count(); i++) {
-    await p.evaluate(() => { const c = document.querySelector('.rxp-capa'); c.querySelector('[data-meta][aria-pressed="false"]') && !c.querySelector('[data-meta][aria-pressed="true"]') && c.querySelector('[data-meta]').click(); });
+    await p.evaluate(() => { const c = document.querySelector('.rxp-capa'); c?.querySelector('[data-meta][aria-pressed="false"]') && !c.querySelector('[data-meta][aria-pressed="true"]') && c.querySelector('[data-meta]').click(); });
     await p.evaluate(() => { const c = document.querySelector('.rxp-capa'); (c?.querySelector('.rx3p-pie .rxp-btn') || c?.querySelector('.rxp-btn'))?.click(); });
     await p.waitForTimeout(500);
   }

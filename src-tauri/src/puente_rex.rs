@@ -125,8 +125,9 @@ async fn ejecutar(app: AppHandle, cmd: String, v: Value) -> Result<Value, String
         "juego_lanzar" => j(acelerador::juego_lanzar_movil(app.clone(), a(&v, "id")?).await?),
         "mando_abrir" => {
             let ip = v["__ip"].as_str().and_then(|s| s.parse().ok()).ok_or("Sin IP")?;
-            crate::mando::abrir(ip, &v)
+            crate::mando::abrir(ip, &v, app.path().app_data_dir().ok())
         }
+        "mando_modo" => crate::mando::modo(&v),
         // «Igual que en el PC»: idioma, color, fondo y mascota.
         "aspecto_pc" => Ok(ASPECTO.lock().unwrap_or_else(|e| e.into_inner()).clone()),
         "ui_traducir" => {
@@ -638,6 +639,7 @@ const MOVIL: &[(&str, &[u8])] = &[
     ("rex-movil-idiomas.js", include_bytes!("../movil/rex-movil-idiomas.js")),
     ("rex-idioma.js", include_bytes!("../movil/rex-idioma.js")),
     ("rex-mascota.js", include_bytes!("../movil/rex-mascota.js")),
+    ("rex-pase.js", include_bytes!("../movil/rex-pase.js")),
     ("fondos/agujero.jpg", include_bytes!("../movil/fondos/agujero.jpg")),
     ("fondos/aurora.jpg", include_bytes!("../movil/fondos/aurora.jpg")),
     ("fondos/galaxia.jpg", include_bytes!("../movil/fondos/galaxia.jpg")),
@@ -679,7 +681,7 @@ mod pruebas_ip {
         for (n, _) in MOVIL {
             assert!(leer(&format!("src-tauri/movil/{n}")) == leer(&format!("android/movil/{n}")), "distinto: movil/{n}");
         }
-        for n in ["rex-idioma.js", "rex-mascota.js", "rex-navidad.js", "rex-fiestas.js"] {
+        for n in ["rex-idioma.js", "rex-mascota.js", "rex-navidad.js", "rex-fiestas.js", "rex-pase.js"] {
             assert!(leer(&format!("ui/modulos/{n}")) == leer(&format!("android/movil/{n}")), "distinto: ui/modulos/{n}");
         }
     }

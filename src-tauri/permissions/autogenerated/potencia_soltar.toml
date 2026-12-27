@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-potencia-soltar"
+description = "Enables the potencia_soltar command without any pre-configured scope."
+commands.allow = ["potencia_soltar"]
+
+[[permission]]
+identifier = "deny-potencia-soltar"
+description = "Denies the potencia_soltar command without any pre-configured scope."
+commands.deny = ["potencia_soltar"]

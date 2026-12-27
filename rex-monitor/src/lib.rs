@@ -17,6 +17,7 @@ pub mod fps;
 #[cfg(windows)]
 pub mod mini;
 pub mod reparto;
+pub mod ventilador;
 
 use serde::Serialize;
 use sysinfo::{Components, Pid, ProcessesToUpdate, System};

@@ -18,6 +18,7 @@ mod ayuda;
 mod biblioteca;
 mod webview_ram;
 mod unity_resolucion;
+mod ventana_juego;
 mod cheats;
 mod cofre;
 mod conexiones;
@@ -157,6 +158,7 @@ pub fn run() {
             jugar_desde_args(app.handle(), &args);
             escritorio::esconder_si_toca(app.handle(), &args);
             if let Ok(d) = tauri::Manager::path(app).app_data_dir() {
+                ventana_juego::iniciar(d.clone());
                 reescalado::iniciar(d);
             }
             // Seguro: si la página tardara o fallara, la ventana se muestra igual a los 4 s.
@@ -330,6 +332,9 @@ pub fn run() {
             potencia::potencia_revisar,
             potencia::potencia_volver_fabrica,
             potencia::potencia_pendiente,
+            potencia::mantener::potencia_panel,
+            potencia::mantener::potencia_mantener,
+            potencia::mantener::potencia_soltar,
             optimizar::pc_optimizar,
             optimizar::equipo_energia,
             modo_juego::ram_liberar,
@@ -346,6 +351,7 @@ pub fn run() {
             reescalado::reescalado_pagina,
             reescalado::reescalado_instalar,
             reescalado::reescalado_ubicar,
+            ventana_juego::ventana_general,
             modmenu::modmenu_ajustes,
             modmenu::modmenu_estado,
             modmenu::modmenu_instalar,
@@ -436,7 +442,7 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo iniciar REX")
-        .run(|_, e| {
+        .run(|app, e| {
             if let tauri::RunEvent::ExitRequested { api, code: None, .. } = &e {
                 if webview_ram::renaciendo() {
                     api.prevent_exit();
@@ -444,6 +450,8 @@ pub fn run() {
             }
             if let tauri::RunEvent::Exit = e {
                 apk_teclas::terminar();
+                potencia::mantener::al_salir(app);
+                ventana_juego::soltar();
                 registro::cerrar_bien();
             }
         });

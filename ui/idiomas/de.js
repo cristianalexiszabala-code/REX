@@ -46,6 +46,7 @@ A.de = {
   "av.inicioOculto": ["Versteckt neben der Uhr starten", "Beim Einschalten öffnet REX kein Fenster: Klick auf das Symbol, wenn du es brauchst."],
   "anim.arranque": ["Beim Öffnen von REX", "Direkt überspringt Ladebildschirm, Begrüßung und Ton.", ["Normal", "Direkt"]],
   "av.arranque": ["Startdauer", "Die letzten Starts von REX auf diesem PC."],
+  "jg.ventana": ["Spielfenster", "So sehen Spiele beim Öffnen aus. Jedes Spiel kann unter Leistung ein eigenes haben. Beim Spielen schaltet Strg+Alt+Enter das Vollbild um.", ["Wie es kommt", "Zentriert", "Vollbild", "Gestreckt"]],
   "jg.acelerador": ["Maximaler Beschleuniger für neue Spiele", "Hinzugefügte Spiele beginnen mit dem Profil Maximum."],
   "dt.estadisticas": ["Erfolge und Summen zählen", "Nur auf diesem PC. Nichts verlässt deinen Computer."],
   "fondo.horario": ["Hintergrund nach Uhrzeit wechseln", "Tagsüber Ozean, nachts Galaxie."],
