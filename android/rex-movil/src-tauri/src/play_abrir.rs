@@ -10,9 +10,31 @@ use std::sync::atomic::Ordering::SeqCst;
 use tauri::{AppHandle, Emitter, Manager};
 
 pub(crate) use crate::play_comprimido::*;
-/// Con las demás partes, si están en la carpeta de juegos. `cual` elige el archivo tocado.
-fn con_partes(f: std::fs::File, cual: impl Fn(&str, &str) -> bool) -> R<Abierto> {
-    let uris = crate::play::juntos(cual);
+/// Las partes de un .rar que se marcaron juntas en «Agregar juego», en orden.
+static MARCADAS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Marcar varios archivos solo sirve si son partes del mismo .rar.
+pub(crate) fn marcar(uris: Vec<String>) -> R<()> {
+    let con_nombre = uris.into_iter().map(|u| {
+        let info = if u.starts_with("content://") { orden(json!({ "que": "info", "uri": u }))? } else { Value::Null };
+        Ok((info["nombre"].as_str().unwrap_or(u.rsplit('/').next().unwrap_or("")).to_string(), u))
+    }).collect::<R<Vec<_>>>()?;
+    *MARCADAS.lock().unwrap_or_else(|e| e.into_inner()) = en_orden(con_nombre)?;
+    Ok(())
+}
+fn en_orden(l: Vec<(String, String)>) -> R<Vec<String>> {
+    let mut r = l.into_iter().map(|(n, u)| crate::rar::parte(&n).map(|p| (p, u))).collect::<Option<Vec<_>>>().unwrap_or_default();
+    r.sort();
+    if r.is_empty() || r.iter().any(|x| x.0 .0 != r[0].0 .0) {
+        return Err("Marca un solo juego, o todas las partes de un mismo .rar.".into());
+    }
+    Ok(r.into_iter().map(|x| x.1).collect())
+}
+
+/// Con las demás partes, si están en la carpeta de juegos o se marcaron juntas. `cual` elige el archivo tocado (`ruta`).
+pub(crate) fn con_partes(f: std::fs::File, ruta: &str, cual: impl Fn(&str, &str) -> bool) -> R<Abierto> {
+    let mut uris = MARCADAS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    if !uris.iter().any(|u| u == ruta) { uris = crate::play::juntos(cual) }
     if uris.len() < 2 { return Ok(f.into()) }
     let mut fs = uris.iter().map(|u| crate::play::abrir_uri(u)).collect::<R<Vec<_>>>()?;
     Ok(Abierto { f: fs.remove(0), partes: fs, clave: None })
@@ -284,7 +306,7 @@ pub async fn play_archivo(app: AppHandle, ruta: String, clave: Option<String>) -
                 let mut f = Abierto::from(f).con_clave(clave.clone());
                 let mut n = indice(&mut f, es);
                 if es == Es::Rar && (es_parte(&nombre) || n.as_ref().is_err_and(|e| e == crate::rar::FALTAN)) {
-                    f = con_partes(f.f, |_, x| x == nombre)?.con_clave(clave.clone());
+                    f = con_partes(f.f, &ruta, |_, x| x == nombre)?.con_clave(clave.clone());
                     n = indice(&mut f, es);
                 }
                 let n = n?;
@@ -318,7 +340,7 @@ pub async fn play_descomprimir(app: AppHandle, uri: String, nombre: String, clav
         std::fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
         let mut f = fd(json!({ "que": "fd", "uri": uri }))?;
         let es = mirar(&mut f, &nombre);
-        let f = if es == Es::Rar { con_partes(f, |u, _| u == uri)? } else { f.into() }.con_clave(clave);
+        let f = if es == Es::Rar { con_partes(f, &uri, |u, _| u == uri)? } else { f.into() }.con_clave(clave);
         let nombre = crate::rar::sin_parte(&nombre);
         let (mut f, es, p) = preparar(f, es, &cache.join("play_dentro"))?.ok_or("Ahí dentro no hay un juego de PlayStation")?;
         instalar(&app, &mut f, es, &p, &nombre)
@@ -378,6 +400,13 @@ mod pruebas {
     use crate::rar::{CLAVE_MALA, PIDE_CLAVE};
 
     #[test]
+    fn partes_marcadas_juntas() {
+        let l = |n: &[&str]| en_orden(n.iter().map(|x| (x.to_string(), format!("u:{x}"))).collect());
+        assert_eq!(l(&["A.part2.rar", "a.part10.rar", "A.part1.rar"]).unwrap(), ["u:A.part1.rar", "u:A.part2.rar", "u:a.part10.rar"]);
+        assert!(l(&["A.part1.rar", "B.part2.rar"]).is_err() && l(&["A.rar", "b.zip"]).is_err());
+    }
+
+    #[test]
     fn con_clave() {
         use zip::unstable::write::FileOptionsExt;
         let d = tmp("clave");
@@ -420,8 +449,8 @@ mod pruebas {
             // En la lista sale aunque no se puedan leer los nombres; «Agregar juego» no lo da por hecho.
             let mut f = std::fs::File::open(d.join("a")).unwrap();
             assert!(es_play_partido(f.try_clone().unwrap(), vec![]), "{nombre}");
-            assert_eq!(es_play(&mut f, None), !sin_nombres, "{nombre}");
-            assert!(es_play(&mut f, Some("mi clave")), "{nombre}");
+            assert_eq!(es_play(&mut f, &[], None), !sin_nombres, "{nombre}");
+            assert!(es_play(&mut f, &[], Some("mi clave")), "{nombre}");
         }
         let _ = std::fs::remove_dir_all(&d);
     }

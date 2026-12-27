@@ -39,7 +39,7 @@ use std::io::Read;
 use crate::archive::Sink;
 use crate::bits::BitReader;
 use crate::ppmd7::{ByteIn, Ppmd7, RangeDecoder};
-use crate::{Error, LimitKind, Limits, Result, Unsupported};
+use crate::{Error, LimitKind, Limits, Result};
 use filters::Filters;
 use huffman::HuffmanCode;
 
@@ -194,6 +194,12 @@ pub(crate) struct Decoder<'a> {
     pending_init_esc: Option<u32>,
     rc: RangeDecoder,
     filters: Filters,
+    /// Where the current entry starts in the stream (0 unless it continues a solid one).
+    base: u64,
+    /// The archive is solid: the window has to serve every entry, not only this one.
+    solid: bool,
+    /// The end-of-file mark of the current entry has been read.
+    end_seen: bool,
 }
 
 /// Decodes one non-solid RAR 2.9 to 4.x entry of `unp_size` bytes from its packed data.
@@ -248,7 +254,111 @@ impl<'a> Decoder<'a> {
             pending_init_esc: None,
             rc: RangeDecoder::new(),
             filters: Filters::new(),
+            base: 0,
+            solid: false,
+            end_seen: false,
         }
+    }
+
+    /// Un comprimido «sólido» (añadido por REX, no está en libarchive): la ventana, las tablas, el modelo PPMd y
+    /// los programas de los filtros siguen de un archivo al otro; los bits empiezan de nuevo.
+    pub(crate) fn solid(max_memory: u64) -> Decoder<'static> {
+        // `Empty` no ocupa nada: aquí no se pierde memoria.
+        let mut d = Decoder::new(Box::leak(Box::new(std::io::empty())), 0, max_memory);
+        d.solid = true;
+        d
+    }
+
+    fn with_input<'b>(self, input: &'b mut dyn Read) -> Decoder<'b> {
+        Decoder {
+            br: BitReader::new(input),
+            max_memory: self.max_memory,
+            unp_size: self.unp_size,
+            offset: self.offset,
+            bytes_uncopied: self.bytes_uncopied,
+            dictionary_size: self.dictionary_size,
+            lzss: self.lzss,
+            maincode: self.maincode,
+            offsetcode: self.offsetcode,
+            lowoffsetcode: self.lowoffsetcode,
+            lengthcode: self.lengthcode,
+            lengthtable: self.lengthtable,
+            lastlength: self.lastlength,
+            lastoffset: self.lastoffset,
+            oldoffset: self.oldoffset,
+            lastlowoffset: self.lastlowoffset,
+            numlowoffsetrepeats: self.numlowoffsetrepeats,
+            start_new_table: self.start_new_table,
+            is_ppmd_block: self.is_ppmd_block,
+            ppmd_valid: self.ppmd_valid,
+            ppmd_eod: self.ppmd_eod,
+            ppmd_escape: self.ppmd_escape,
+            ppmd: self.ppmd,
+            pending_init_esc: self.pending_init_esc,
+            rc: self.rc,
+            filters: self.filters,
+            base: self.base,
+            solid: self.solid,
+            end_seen: self.end_seen,
+        }
+    }
+
+    /// El siguiente archivo del sólido. Devuelve el estado para el que venga después.
+    pub(crate) fn next_file(self, input: &mut dyn Read, size: u64, sink: &mut Sink<'_>) -> Result<Decoder<'static>> {
+        let mut d = self.with_input(input);
+        d.base = d.lzss.position;
+        d.offset = d.base;
+        d.unp_size = d.base.checked_add(size).ok_or(Error::Corrupt("bad RAR file data"))?;
+        d.bytes_uncopied = 0;
+        d.end_seen = false;
+        // Un bloque PPMd siempre se vuelve a abrir: su lector empieza con los bits del archivo.
+        d.start_new_table |= d.is_ppmd_block;
+        d.ppmd_eod = false;
+        d.filters.next_file(d.base);
+        let r = d.run(sink).and_then(|()| {
+            // La marca del final dice si el siguiente trae tablas nuevas. Si falta, lo dirá la huella del siguiente.
+            let _ = d.finish_file();
+            if d.lzss.position == d.unp_size { Ok(()) } else { Err(Error::Corrupt("bad RAR file data")) }
+        });
+        if let Some(e) = d.br.error.take() {
+            return Err(Error::from(e));
+        }
+        r?;
+        Ok(d.with_input(Box::leak(Box::new(std::io::empty()))))
+    }
+
+    /// Reads up to the end-of-file mark once the entry has all its bytes.
+    fn finish_file(&mut self) -> Result<()> {
+        while !self.end_seen {
+            if self.start_new_table {
+                self.parse_codes()?;
+            }
+            if self.is_ppmd_block {
+                if self.ppmd_symbol()? != self.ppmd_escape {
+                    return Err(Error::Corrupt("bad RAR file data"));
+                }
+                match self.ppmd_symbol()? {
+                    0 => self.start_new_table = true,
+                    2 => self.end_seen = true,
+                    3 => self.read_filter(&mut u64::MAX.clone())?,
+                    _ => return Err(Error::Corrupt("bad RAR file data")),
+                }
+                continue;
+            }
+            match Self::read_code(&mut self.maincode, &mut self.br)? {
+                256 => {
+                    if self.take(1)? == 0 {
+                        self.start_new_table = self.take(1)? != 0;
+                        self.end_seen = true;
+                    } else {
+                        self.parse_codes()?;
+                    }
+                }
+                257 => self.read_filter(&mut u64::MAX.clone())?,
+                _ => return Err(Error::Corrupt("bad RAR file data")),
+            }
+        }
+        Ok(())
     }
 
     /// Writes window bytes `[offset, offset + n)` out, never past the declared size.
@@ -295,7 +405,7 @@ impl<'a> Decoder<'a> {
                 return Ok(());
             }
 
-            if !self.is_ppmd_block && self.dictionary_size != 0 && self.bytes_uncopied > 0 {
+            if self.dictionary_size != 0 && self.bytes_uncopied > 0 {
                 let n = self.bytes_uncopied;
                 self.bytes_uncopied = 0;
                 self.emit_window(n, sink)?;
@@ -311,64 +421,25 @@ impl<'a> Decoder<'a> {
                 self.parse_codes()?;
             }
 
-            if self.is_ppmd_block {
-                let sym = self.ppmd_symbol()?;
-                if sym != self.ppmd_escape {
-                    self.lzss.emit_literal(sym as u8);
-                    self.bytes_uncopied += 1;
-                } else {
-                    match self.ppmd_symbol()? {
-                        0 => {
-                            self.start_new_table = true;
-                            continue;
-                        }
-                        2 => {
-                            // End of PPMd data.
-                            self.ppmd_eod = true;
-                            continue;
-                        }
-                        3 => return Err(Error::Unsupported(Unsupported::PpmdFilter)),
-                        4 => {
-                            let mut lzss_offset = 0u32;
-                            for i in (0..3).rev() {
-                                lzss_offset |= self.ppmd_symbol()? << (i * 8);
-                            }
-                            let length = self.ppmd_symbol()?;
-                            self.lzss.emit_match(lzss_offset + 2, length + 32);
-                            self.bytes_uncopied += u64::from(length + 32);
-                        }
-                        5 => {
-                            let length = self.ppmd_symbol()?;
-                            self.lzss.emit_match(1, length + 4);
-                            self.bytes_uncopied += u64::from(length + 4);
-                        }
-                        _ => {
-                            self.lzss.emit_literal(sym as u8);
-                            self.bytes_uncopied += 1;
-                        }
-                    }
-                }
-            } else {
-                let start = self.offset;
-                let mut end = start + u64::from(self.dictionary_size);
-                // Do not overwrite unwritten data at 'start': keep room for the longest match
-                // (260 bytes) when the window allows it.
-                if self.dictionary_size > 260 {
-                    end -= 260;
-                }
-                if self.filters.filterstart < end {
-                    end = self.filters.filterstart;
-                }
-                // Never decode past the declared size (libarchive relies on the stream's end
-                // marker; stopping here gives the same bytes for every stream it reads).
-                end = end.min(self.unp_size);
-                self.expand(&mut end)?;
-                self.bytes_uncopied = end - start;
-                self.filters.lastend = end;
-                if self.filters.lastend != self.filters.filterstart && self.bytes_uncopied == 0 {
-                    // Broken RAR files cause this case.
-                    return Err(Error::Corrupt("internal error extracting RAR file"));
-                }
+            let start = self.offset;
+            let mut end = start + u64::from(self.dictionary_size);
+            // Do not overwrite unwritten data at 'start': keep room for the longest match
+            // (287 bytes, in PPMd blocks) when the window allows it.
+            if self.dictionary_size > 287 {
+                end -= 287;
+            }
+            if self.filters.filterstart < end {
+                end = self.filters.filterstart;
+            }
+            // Never decode past the declared size (libarchive relies on the stream's end
+            // marker; stopping here gives the same bytes for every stream it reads).
+            end = end.min(self.unp_size);
+            self.expand(&mut end)?;
+            self.bytes_uncopied = end - start;
+            self.filters.lastend = end;
+            if self.filters.lastend != self.filters.filterstart && self.bytes_uncopied == 0 {
+                // Broken RAR files cause this case.
+                return Err(Error::Corrupt("internal error extracting RAR file"));
             }
             let n = self.bytes_uncopied;
             self.bytes_uncopied = 0;
@@ -420,9 +491,8 @@ impl<'a> Decoder<'a> {
                 let esc = self.take(8)?;
                 self.ppmd_escape = esc;
                 self.pending_init_esc = Some(esc);
-            } else {
-                self.ppmd_escape = 2;
             }
+            // Sin ese aviso sigue valiendo la última marca de escape (libarchive volvía a 2 y se perdía).
             if ppmd_flags & 0x20 != 0 {
                 let mut maxorder = (ppmd_flags & 0x1F) + 1;
                 if maxorder > 16 {
@@ -554,7 +624,7 @@ impl<'a> Decoder<'a> {
         {
             // Seems as though dictionary sizes are not used. Even so, minimize memory usage as
             // much as possible.
-            let new_size = if self.unp_size >= u64::from(DICTIONARY_MAX_SIZE) {
+            let new_size = if self.solid || self.unp_size >= u64::from(DICTIONARY_MAX_SIZE) {
                 DICTIONARY_MAX_SIZE
             } else {
                 rar_fls(self.unp_size as u32) << 1
@@ -566,7 +636,8 @@ impl<'a> Decoder<'a> {
             if u64::from(new_size) + ppmd > self.max_memory {
                 return Err(Error::Limit(LimitKind::Memory));
             }
-            self.lzss.window = vec![0u8; new_size as usize];
+            // Un bloque PPMd cambia dictionary_size a media lectura: lo ya escrito en la ventana se conserva.
+            self.lzss.window.resize(new_size as usize, 0);
             self.dictionary_size = new_size;
             self.lzss.mask = new_size as usize - 1;
         }
@@ -583,9 +654,38 @@ impl<'a> Decoder<'a> {
             if self.lzss.position >= *end {
                 return Ok(());
             }
+            // PPMd y LZ se alternan, también a mitad del bloque de un filtro (libarchive no lo contempla).
             if self.is_ppmd_block {
-                *end = self.lzss.position;
-                return Ok(());
+                let sym = self.ppmd_symbol()?;
+                if sym != self.ppmd_escape {
+                    self.lzss.emit_literal(sym as u8);
+                    continue;
+                }
+                match self.ppmd_symbol()? {
+                    0 => self.parse_codes()?,
+                    2 => {
+                        // End of PPMd data.
+                        self.ppmd_eod = true;
+                        self.end_seen = true;
+                        *end = self.lzss.position;
+                        return Ok(());
+                    }
+                    3 => self.read_filter(end)?,
+                    4 => {
+                        let mut lzss_offset = 0u32;
+                        for i in (0..3).rev() {
+                            lzss_offset |= self.ppmd_symbol()? << (i * 8);
+                        }
+                        let length = self.ppmd_symbol()?;
+                        self.lzss.emit_match(lzss_offset + 2, length + 32);
+                    }
+                    5 => {
+                        let length = self.ppmd_symbol()?;
+                        self.lzss.emit_match(1, length + 4);
+                    }
+                    _ => self.lzss.emit_literal(sym as u8),
+                }
+                continue;
             }
 
             let symbol = Self::read_code(&mut self.maincode, &mut self.br)?;
@@ -597,6 +697,7 @@ impl<'a> Decoder<'a> {
                 let newfile = self.take(1)? == 0;
                 if newfile {
                     self.start_new_table = self.take(1)? != 0;
+                    self.end_seen = true;
                     *end = self.lzss.position;
                     return Ok(());
                 }
@@ -698,18 +799,22 @@ impl<'a> Decoder<'a> {
         }
     }
 
+    fn filter_byte(&mut self) -> Result<u32> {
+        if self.is_ppmd_block { self.ppmd_symbol() } else { self.take(8) }
+    }
+
     fn read_filter(&mut self, end: &mut u64) -> Result<()> {
-        let flags = self.take(8)? as u8;
+        let flags = self.filter_byte()? as u8;
         let mut length = u32::from(flags & 0x07) + 1;
         if length == 7 {
-            length = self.take(8)? + 7;
+            length = self.filter_byte()? + 7;
         } else if length == 8 {
-            length = self.take(8)? << 8;
-            length |= self.take(8)?;
+            length = self.filter_byte()? << 8;
+            length |= self.filter_byte()?;
         }
         let mut code = vec![0u8; length as usize];
         for b in &mut code {
-            *b = self.take(8)? as u8;
+            *b = self.filter_byte()? as u8;
         }
         let position = self.lzss.position;
         let window_size = self.lzss.size() as u32;
@@ -741,7 +846,7 @@ impl<'a> Decoder<'a> {
                 "bad RAR file data: filter block was not fully decompressed",
             ));
         }
-        self.filters.run(&self.lzss, start, end, self.offset)
+        self.filters.run(&self.lzss, start, end, self.offset - self.base)
     }
 }
 

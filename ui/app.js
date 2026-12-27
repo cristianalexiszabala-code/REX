@@ -136,6 +136,25 @@ $("#zona").onclick = async () => {
   const carpeta = await TAURI.dialog.open({ directory: true, title: "Elige la carpeta del juego" });
   if (carpeta) analizar(carpeta);
 };
+// Un juego en .rar, .zip o .7z: se saca a su carpeta y se abre como cualquier otro.
+let sacando = false;
+async function abrirComprimido(ruta) {
+  if (sacando) return aviso("Espera a que termine el juego anterior.", "var(--warn)");
+  sacando = true;
+  try {
+    ir("motores");
+    const carpeta = await RexComprimido.sacar(ruta);
+    if (carpeta) await analizar(carpeta);
+  } catch (e) {
+    if (String(e) !== "ES_CONSOLA") return aviso(String(e), "var(--bad)");
+    await RexComprimido.consola(ruta).catch(x => aviso(String(x), "var(--bad)"));
+  } finally { sacando = false; }
+}
+$("#zonaRar").onclick = async () => {
+  if (!TAURI) return aviso("Modo demostración: abre REX con «npm run dev».", "var(--warn)");
+  const ruta = await TAURI.dialog.open({ title: "Elige el juego comprimido", filters: [{ name: "Juegos comprimidos", extensions: ["rar", "zip", "7z"] }] });
+  if (ruta) abrirComprimido(ruta);
+};
 if (TAURI) {
   const zona = $("#zona"), ev = TAURI.event;
   ev.listen("tauri://drag-enter", () => zona.classList.add("encima"));
@@ -144,6 +163,9 @@ if (TAURI) {
     zona.classList.remove("encima");
     if (e.payload.paths?.length && window.RexMods?.soltar(e.payload.paths)) return;
     const ruta = e.payload.paths && e.payload.paths[0];
+    // Las partes de un mismo .rar sueltas a la vez cuentan como un solo juego.
+    const suyo = r => r.replace(/(\.part\d+)?\.(rar|r\d\d)$/i, "").toLowerCase();
+    if (ruta && window.RexComprimido?.es(ruta) && e.payload.paths.every(r => RexComprimido.es(r) && suyo(r) === suyo(ruta))) return abrirComprimido(ruta);
     if (e.payload.paths?.length > 1 && window.RexParaTi) return RexParaTi.soltar(e.payload.paths);
     if (ruta) { ir("motores"); analizar(ruta); }
   });

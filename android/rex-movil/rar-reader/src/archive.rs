@@ -142,6 +142,8 @@ pub struct Archive<R> {
     limits: Limits,
     written: u64,
     solid_state: Option<SolidState>,
+    /// Lo mismo en un RAR 4: el decodificador y la entrada que sigue.
+    solid4: Option<(rar4::Decoder<'static>, usize)>,
     llave: Option<Llave>,
 }
 
@@ -342,6 +344,7 @@ impl<R: Read + Seek> Archive<R> {
             limits,
             written: 0,
             solid_state: None,
+            solid4: None,
             llave,
         })
     }
@@ -455,13 +458,13 @@ impl<R: Read + Seek> Archive<R> {
                 match method {
                     0x30 => self.unstore(index, sink),
                     0x31..=0x35 => {
-                        if e.solid {
-                            return Err(Error::Unsupported(Unsupported::Rar4Solid));
-                        }
                         if e.unpack_version < 29 {
                             return Err(Error::Unsupported(Unsupported::OldCompression(
                                 e.unpack_version,
                             )));
+                        }
+                        if self.solid {
+                            return self.rar4_solid(index, sink);
                         }
                         let size = e.size;
                         let cbc = Self::cifra(&mut self.llave, e)?.0;
@@ -596,6 +599,44 @@ impl<R: Read + Seek> Archive<R> {
         self.rar5_one(&mut state.decoder, index, sink, index != start)?;
         state.next = index + 1;
         self.solid_state = Some(state);
+        Ok(())
+    }
+
+    /// Una entrada comprimida de un RAR 4 sólido: antes hay que pasar por las de su mismo grupo.
+    fn rar4_solid(&mut self, index: usize, sink: &mut Sink<'_>) -> Result<()> {
+        let pasa = |e: &Entry| e.is_file() && (0x31..=0x35).contains(&e.data.method) && e.packed_size > 0;
+        if !pasa(&self.entries[index]) {
+            return Ok(());
+        }
+        let start = (0..=index).rev().find(|&j| pasa(&self.entries[j]) && !self.entries[j].solid)
+            .or_else(|| (0..=index).find(|&j| pasa(&self.entries[j])))
+            .unwrap_or(index);
+        let (mut decoder, resume) = match self.solid4.take() {
+            Some((d, next)) if next > start && next <= index => (d, next),
+            _ => (rar4::Decoder::solid(self.limits.max_memory), start),
+        };
+        for j in resume..=index {
+            let e = &self.entries[j];
+            if !pasa(e) {
+                continue;
+            }
+            if e.encrypted && self.llave.is_none() {
+                return Err(Error::Unsupported(Unsupported::EncryptedData));
+            }
+            if e.unpack_version < 29 {
+                return Err(Error::Unsupported(Unsupported::OldCompression(e.unpack_version)));
+            }
+            self.check_limits(e)?;
+            let size = e.size;
+            let cbc = Self::cifra(&mut self.llave, e)?.0;
+            let mut input = Packed::new(&mut self.volumes, &e.data.segments).con_cifra(cbc);
+            decoder = if j == index {
+                decoder.next_file(&mut input, size, sink)?
+            } else {
+                decoder.next_file(&mut input, size, &mut Sink::discard(size))?
+            };
+        }
+        self.solid4 = Some((decoder, index + 1));
         Ok(())
     }
 

@@ -113,9 +113,6 @@ pub enum Unsupported {
     EncryptedData,
     /// The archive's headers are encrypted: not even the file names can be read.
     EncryptedHeaders,
-    /// A RAR 4 entry continues the solid stream of the entries before it. libarchive's reader,
-    /// which this crate ports, does not read these either.
-    Rar4Solid,
     /// A RAR 4 entry compressed by RAR 1.5 or 2.x (the value is the unpack version).
     OldCompression(u8),
     /// A RAR 4 compression method byte other than the six known ones.
@@ -126,8 +123,6 @@ pub enum Unsupported {
     Dictionary,
     /// A RAR 4 filter program that is not one of the standard filters.
     VmProgram,
-    /// A RAR 4 PPMd block that carries filter code.
-    PpmdFilter,
     /// A RAR 5 filter type other than delta, x86 or ARM.
     Filter(u8),
     /// A RAR 5 file whose unpacked size is unknown.
@@ -193,13 +188,11 @@ impl fmt::Display for Unsupported {
         match self {
             Self::EncryptedData => write!(f, "encrypted data"),
             Self::EncryptedHeaders => write!(f, "encrypted headers"),
-            Self::Rar4Solid => write!(f, "RAR 4 solid stream (after its first file)"),
             Self::OldCompression(v) => write!(f, "RAR {}.{} compression", v / 10, v % 10),
             Self::Method(m) => write!(f, "compression method 0x{m:02x}"),
             Self::Rar5Version(v) => write!(f, "RAR 5 compression version {v}"),
             Self::Dictionary => write!(f, "dictionary larger than 4 GiB"),
             Self::VmProgram => write!(f, "RAR 4 filter program that is not a standard filter"),
-            Self::PpmdFilter => write!(f, "filter inside a PPMd block"),
             Self::Filter(t) => write!(f, "RAR 5 filter type {t}"),
             Self::UnknownSize => write!(f, "file of unknown size"),
             Self::HashType => write!(f, "hash type other than BLAKE2sp"),

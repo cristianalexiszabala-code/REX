@@ -11,13 +11,13 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Runtime};
 
 /// None = no es de estos formatos (sigue el camino del .zip). `unity` = el jugador ya aceptó un Unity de Windows.
-pub fn importar<R: Runtime>(app: &AppHandle<R>, dir: &Path, f: &mut fs::File, nombre: &str, unity: bool, clave: Option<&str>) -> Option<Result<JuegoLocal, String>> {
+pub fn importar<R: Runtime>(app: &AppHandle<R>, dir: &Path, f: &mut fs::File, partes: Vec<fs::File>, nombre: &str, unity: bool, clave: Option<&str>) -> Option<Result<JuegoLocal, String>> {
     let mut ini = [0u8; 8];
     let _ = f.rewind();
     let n = f.read(&mut ini).unwrap_or(0);
     let _ = f.rewind();
     if ini[..n].starts_with(b"Rar!\x1a\x07") {
-        return Some(abrir_rar(dir, f, nombre, unity, clave, |hechos, todo, archivo| {
+        return Some(abrir_rar(dir, f, partes, nombre, unity, clave, |hechos, todo, archivo| {
             let _ = app.emit("importar-avance", json!({ "hechos": hechos, "total": todo.max(1), "fase": "descomprimiendo", "archivo": archivo }));
         }));
     }
@@ -31,8 +31,9 @@ pub fn importar<R: Runtime>(app: &AppHandle<R>, dir: &Path, f: &mut fs::File, no
     }))
 }
 
-fn abrir_rar(dir: &Path, f: &mut fs::File, nombre: &str, unity: bool, clave: Option<&str>, mut avance: impl FnMut(u64, u64, &str)) -> Result<JuegoLocal, String> {
-    let mut a = crate::rar::abrir(Box::new(std::io::BufReader::with_capacity(1 << 20, f)), vec![], crate::play_abrir::ram_libre(), clave)?;
+fn abrir_rar(dir: &Path, f: &fs::File, partes: Vec<fs::File>, nombre: &str, unity: bool, clave: Option<&str>, mut avance: impl FnMut(u64, u64, &str)) -> Result<JuegoLocal, String> {
+    let mut a = crate::play_abrir::Abierto { f: f.try_clone().map_err(crate::play_abrir::mal)?, partes, clave: clave.map(String::from) };
+    let mut a = crate::play_abrir::abrir_rar(&mut a)?;
     let n = a.indice();
     let plan = plan_unity(n.iter().map(|x| (x.0.as_str(), x.1)));
     dejar_listo(dir, nombre, plan, unity, |tmp| {
@@ -198,6 +199,20 @@ fn buscar_juego(raiz: &Path) -> Result<(PathBuf, String, PathBuf), String> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn rar_partido_y_solido() {
+        let d = std::env::temp_dir().join(format!("rex_rar_partes_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let abrir = |n: u32| fs::File::open(Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("pruebas/rar/juego.part{n}.rar"))).unwrap();
+        assert_eq!(abrir_rar(&d, &abrir(1), vec![abrir(2)], "juego.rar", false, None, |_, _, _| {}).unwrap_err(), crate::rar::FALTAN);
+        let mut f = abrir(1);
+        assert!(!crate::play_abrir::es_play(&mut f, &[abrir(2), abrir(3)], None));
+        let j = abrir_rar(&d, &f, vec![abrir(2), abrir(3)], "juego.rar", false, None, |_, _, _| {}).unwrap();
+        assert!(Path::new(&j.web).join("js/rpg_core.js").metadata().is_ok_and(|m| m.len() == 9000), "{}", j.web);
+        let _ = fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn unity_en_7z_va_a_la_carpeta_publica() {
