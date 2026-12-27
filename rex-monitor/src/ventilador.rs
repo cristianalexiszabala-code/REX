@@ -212,6 +212,9 @@ mod win {
                 Ok("Ventiladores: modo Rendimiento de Lenovo".into())
             }
             Via::Asus => {
+                if antes.b == asus_fuertes(antes.a)[0] {
+                    return Ok("Ventiladores: ya los tenías en el modo más fuerte de ASUS y así se quedan al terminar".into());
+                }
                 let k = Atk::abrir().ok_or_else(no)?;
                 for &m in asus_fuertes(antes.a) {
                     // El 3 solo cuenta si al leerlo sigue ahí: hay modelos que lo aceptan y no lo ponen.
@@ -407,6 +410,7 @@ mod pruebas {
     fn asus_y_marcas_a_mano() {
         // Respuestas reales de varios Vivobook (lista de correo de Linux, asus-wmi, octubre de 2024).
         assert_eq!([0x13_0000, 0x07_0001, 0x02_0002, 0x0A07_0000, 0x01_0002].map(asus_modo), [Some(0), Some(1), Some(2), Some(0), Some(2)]);
+        assert_eq!(asus_modo(0x2A07_0003), Some(3)); // Vivobook S 16 M3607HA con los ventiladores a toda velocidad
         assert_eq!([0, 0xFFFF_FFFE, 0x07_0009].map(asus_modo), [None; 3]);
         assert_eq!((asus_fuertes(ASUS_MODO), asus_fuertes(ASUS_MODO_VIVO)), (&[1][..], &[3, 2][..]));
         assert!(a_mano("HP").contains("OMEN"));
