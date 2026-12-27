@@ -43,7 +43,7 @@
 - **Mejor mando desde el celular para juegos del PC:** hay una cruz para moverte y otra para menús y lo demás. REX usa solo las flechas del teclado en RPG Maker y Wolf, que no entendían el mando. Si el personaje no camina, el botón 🚶 prueba otra forma y la recuerda para ese juego.
 - **Dos cruces en los juegos que abres en el celular:** las mueves, agrandas o quitas a tu gusto. Tocar los botones ya no mueve al personaje hacia tu dedo.
 - **Pantalla completa, centrada o estirada en el PC:** se elige en «Rendimiento», en la ficha del juego, o para todos en Ajustes. Ctrl+Alt+Enter la quita y la pone mientras juegas.
-- **Potencia y refrigeración:** en «Mi PC», un botón pone al máximo ventiladores, procesador y gráfica en los equipos compatibles. Todo vuelve a como estaba al pedirlo, al cerrar REX o al desenchufar el cargador.
+- **Potencia y refrigeración:** en «Mi PC», un botón pone al máximo ventiladores, procesador y gráfica en los equipos compatibles, también en ASUS Vivobook. Todo vuelve a como estaba al pedirlo, al cerrar REX o al desenchufar el cargador.
 - **Los archivos se ven viajar:** al pasar juegos entre el celular y el PC hay una animación con el avance y sonidos en los dos equipos. Los sonidos se pueden apagar.
 - **Arreglos:** ya se puede elegir «Unity a 1600×900» y «Unity a 1280×720», y el desinstalador de Windows espera si el antivirus está revisando REX.
 
