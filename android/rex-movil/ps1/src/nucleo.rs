@@ -331,7 +331,7 @@ static DENTRO: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(
 /// Cuántas veces hubo que pedirle que repitiera la imagen.
 pub static FORZADOS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 /// Con nuestro Play!, un cuadro sin imagen es que el juego está cargando. En PSP es un cuadro saltado y no cuenta.
-static SIN_IMAGEN_CARGA: AtomicBool = AtomicBool::new(false);
+static SIN_IMAGEN_CARGA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static VIGILA: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 use std::sync::atomic::Ordering::Relaxed;
 use crate::sistema::ns;
