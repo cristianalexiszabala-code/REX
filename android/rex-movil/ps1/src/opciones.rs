@@ -110,8 +110,8 @@ pub const PS2: &[Opcion] = &[
     Opcion { id: "language", nombre: "Idioma de la PS2", explica: "Muchos juegos se ponen solos en este idioma, si lo traen. Se nota al abrir el juego otra vez.", ayuda: "vista",
         valores: &[v("3", "Español"), v("1", "Inglés"), v("7", "Portugués"), v("0", "Japonés")], ahorro: "3", equilibrado: "3", bonito: "3" },
 ];
-/// PS2 con el motor de REX (PCSX2, en android/ps2): sus claves en libretro.
-pub const PS2_REX: &[Opcion] = &[
+/// PS2 con el motor que pide BIOS (PCSX2): sus claves en libretro.
+pub const PS2_PCSX2: &[Opcion] = &[
     Opcion { id: "upscale_multiplier", nombre: "Resolución", explica: "Con cuánto detalle se dibuja el juego. Menos detalle = va más rápido.", ayuda: "mucho",
         valores: &[v("1", "Original"), v("2", "Doble"), v("3", "×3"), v("4", "×4")], ahorro: "1", equilibrado: "1", bonito: "2" },
     Opcion { id: "rex_nitidez", nombre: "Nitidez", explica: "Marca los bordes de jugadores, letras y césped para que la imagen no se vea borrosa. Casi no gasta.", ayuda: "poco",
@@ -133,24 +133,25 @@ pub const PS2_REX: &[Opcion] = &[
     Opcion { id: "widescreen_patches", nombre: "Pantalla ancha", explica: "Muestra más juego a los lados, en los juegos que tienen ese arreglo. Se nota al abrir el juego otra vez.", ayuda: "vista",
         valores: NO_SI, ahorro: "disabled", equilibrado: "disabled", bonito: "disabled" },
 ];
-/// ¿Es el motor de PS2 de REX? Se sabe por el nombre del archivo; `pcee2` es el mismo sin nuestros cambios, para comparar.
-pub fn es_ps2_rex(nucleo: &std::path::Path) -> bool {
-    nucleo.file_name().is_some_and(|n| { let n = n.to_string_lossy(); n.starts_with("rexps2_") || n.starts_with("pcee2_") })
-}
+/// Los motores de PS2 se conocen por el nombre del archivo. El que pide BIOS (PCSX2):
+pub fn es_pcsx2(nucleo: &std::path::Path) -> bool { empieza(nucleo, "pcee2_") }
+/// Play! compilado por REX (android/ps2): ya trae adentro lo que al de siempre se le hace desde afuera (enganche.rs).
+pub fn es_play_rex(nucleo: &std::path::Path) -> bool { empieza(nucleo, "rexps2_") }
+fn empieza(nucleo: &std::path::Path, con: &str) -> bool { nucleo.file_name().is_some_and(|n| n.to_string_lossy().starts_with(con)) }
 /// Con cuál motor está abierto el juego de PS2: cada uno tiene sus ajustes.
-static PS2_ES_REX: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub fn motor_ps2(rex: bool) { PS2_ES_REX.store(rex, std::sync::atomic::Ordering::SeqCst) }
-fn con_ps2_rex() -> bool { PS2_ES_REX.load(std::sync::atomic::Ordering::SeqCst) }
+static PS2_ES_PCSX2: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn motor_ps2(pcsx2: bool) { PS2_ES_PCSX2.store(pcsx2, std::sync::atomic::Ordering::SeqCst) }
+fn con_pcsx2() -> bool { PS2_ES_PCSX2.load(std::sync::atomic::Ordering::SeqCst) }
 /// Con qué empiezan las opciones del núcleo de esa consola.
-pub fn prefijo(c: Consola) -> &'static str { match c { Consola::Psp => "ppsspp", Consola::Ps2 if con_ps2_rex() => "pcsx2", Consola::Ps2 => "play", _ => "pcsx_rearmed" } }
-pub fn de(c: Consola) -> &'static [Opcion] { match c { Consola::Psp => PSP, Consola::Ps2 if con_ps2_rex() => PS2_REX, Consola::Ps2 => PS2, _ => OPCIONES } }
+pub fn prefijo(c: Consola) -> &'static str { match c { Consola::Psp => "ppsspp", Consola::Ps2 if con_pcsx2() => "pcsx2", Consola::Ps2 => "play", _ => "pcsx_rearmed" } }
+pub fn de(c: Consola) -> &'static [Opcion] { match c { Consola::Psp => PSP, Consola::Ps2 if con_pcsx2() => PS2_PCSX2, Consola::Ps2 => PS2, _ => OPCIONES } }
 
 /// Lo que se le contesta al núcleo. Un ajuste que no esté en la tabla se ignora.
 /// PSP: si nadie le contesta «cpu_core», PPSSPP se queda en su intérprete, unas 20 veces más lento que su traductor.
 const FIJAS: &[(&str, &str)] = &[("ppsspp_cheats", "enabled"), ("ppsspp_cpu_core", "JIT"), ("ppsspp_fast_memory", "enabled"),
     ("ppsspp_ignore_bad_memory_access", "enabled"), ("ppsspp_io_timing_method", "Fast")];
 /// El dibujante del motor de PS2 va con lo mismo que REX tenga abierto. Sus avisos en inglés sobre la imagen, no.
-const FIJAS_PS2_REX: &[(&str, &str)] = &[("pcsx2_renderer", "opengl"), ("pcsx2_osd_messages", "disabled")];
+const FIJAS_PCSX2: &[(&str, &str)] = &[("pcsx2_renderer", "opengl"), ("pcsx2_osd_messages", "disabled")];
 /// Modo seguro (`rex_seguro`): lo pide la página cuando el juego se cerró solo. Todo en lo más liviano y, en PSP, sin los
 /// atajos que en algún celular pueden tumbarlo. Lo que la persona eligió no se pierde: solo no cuenta esta vez.
 const SEGURAS: &[(&str, &str)] = &[("ppsspp_cpu_core", "IR JIT"), ("ppsspp_fast_memory", "disabled"), ("ppsspp_io_timing_method", "Simulate UMD delays")];
@@ -167,7 +168,7 @@ pub fn para_nucleo(c: Consola, calidad: &str, ajustes: &HashMap<String, String>)
         let base = match calidad { "ahorro" => o.ahorro, "bonito" => o.bonito, _ => o.equilibrado };
         let valor = ajustes.get(o.id).and_then(|x| o.valores.iter().find(|y| y.v == x)).map_or(base, |y| y.v);
         (format!("{pre}_{}", o.id), valor.to_string())
-    }).chain(FIJAS_PS2_REX.iter().filter(|_| pre == "pcsx2").map(|(k, v)| (k.to_string(), v.to_string()))).chain(FIJAS.iter().filter(|_| c == Consola::Psp).map(|(k, v)| (k.to_string(), v.to_string()))).chain(amigos(c, ajustes)).collect()
+    }).chain(FIJAS_PCSX2.iter().filter(|_| pre == "pcsx2").map(|(k, v)| (k.to_string(), v.to_string()))).chain(FIJAS.iter().filter(|_| c == Consola::Psp).map(|(k, v)| (k.to_string(), v.to_string()))).chain(amigos(c, ajustes)).collect()
 }
 /// Jugar con amigos por el mismo wifi (ad hoc de la PSP). `rex_amigos` = «anfitrion:IP» en el que invita (su propia IP
 /// del wifi) o «IP» del anfitrión en los demás; `rex_mac` = la tarjeta de red de la PSP, distinta en cada celular.
@@ -214,7 +215,7 @@ mod pruebas {
     }
     #[test]
     fn tabla_coherente_y_el_jugador_manda() {
-        for o in OPCIONES.iter().chain(PSP).chain(PS2).chain(PS2_REX) {
+        for o in OPCIONES.iter().chain(PSP).chain(PS2).chain(PS2_PCSX2) {
             for x in [o.ahorro, o.equilibrado, o.bonito] { assert!(o.valores.iter().any(|y| y.v == x), "{} {x}", o.id) }
             assert!(["mucho", "algo", "poco", "vista"].contains(&o.ayuda));
         }

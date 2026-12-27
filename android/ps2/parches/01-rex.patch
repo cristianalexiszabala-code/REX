@@ -1,0 +1,637 @@
+diff --git a/Source/CMakeLists.txt b/Source/CMakeLists.txt
+index 0eb6a2e..7c64637 100644
+--- a/Source/CMakeLists.txt
++++ b/Source/CMakeLists.txt
+@@ -578,3 +578,12 @@ target_compile_definitions(PlayCore PUBLIC ${DEFINITIONS_LIST})
+ if(TARGET_PLATFORM_WIN32)
+ 	add_precompiled_header(PlayCore Pch.h FORCEINCLUDE SOURCE_CXX Pch.cpp)
+ endif()
++
++if(BUILD_LIBRETRO_CORE)
++	#REX: per game settings inside the core, there's no "resources" folder to look for them in.
++	file(READ ${CMAKE_CURRENT_SOURCE_DIR}/../GameConfig.xml GAMECONFIG_HEX HEX)
++	string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," GAMECONFIG_BYTES "${GAMECONFIG_HEX}")
++	file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/GameConfigData.cpp "extern const unsigned char g_gameConfig[] = {${GAMECONFIG_BYTES}};\nextern const unsigned int g_gameConfigSize = sizeof(g_gameConfig);\n")
++	target_sources(PlayCore PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/GameConfigData.cpp)
++	target_compile_definitions(PlayCore PRIVATE REX_EMBEDDED_GAMECONFIG)
++endif()
+diff --git a/Source/DiskUtils.cpp b/Source/DiskUtils.cpp
+index 6d91e5f..a6e2f9e 100644
+--- a/Source/DiskUtils.cpp
++++ b/Source/DiskUtils.cpp
+@@ -34,8 +34,19 @@
+ #include "TargetConditionals.h"
+ #endif
+ 
++static DiskUtils::ImageStreamFactory g_imageStreamFactory;
++
++void DiskUtils::SetImageStreamFactory(ImageStreamFactory factory)
++{
++	g_imageStreamFactory = std::move(factory);
++}
++
+ static std::unique_ptr<Framework::CStream> CreateImageStream(const fs::path& imagePath)
+ {
++	if(g_imageStreamFactory)
++	{
++		if(auto stream = g_imageStreamFactory(imagePath)) return stream;
++	}
+ 	static const auto s3ImagePathPrefix = fs::path("//s3/").native();
+ 	auto imagePathString = imagePath.native();
+ 	if(imagePathString.find(s3ImagePathPrefix) == 0)
+diff --git a/Source/DiskUtils.h b/Source/DiskUtils.h
+index f07c098..6d88ae7 100644
+--- a/Source/DiskUtils.h
++++ b/Source/DiskUtils.h
+@@ -2,12 +2,17 @@
+ 
+ #include <string>
+ #include <memory>
++#include <functional>
+ #include <set>
+ #include "filesystem_def.h"
+ #include "OpticalMedia.h"
+ 
+ namespace DiskUtils
+ {
++	//REX: lets the libretro core open disc images through its frontend. Returns null to use the regular way.
++	typedef std::function<std::unique_ptr<Framework::CStream>(const fs::path&)> ImageStreamFactory;
++	void SetImageStreamFactory(ImageStreamFactory);
++
+ 	typedef std::unique_ptr<COpticalMedia> OpticalMediaPtr;
+ 	typedef std::map<std::string, std::string> SystemConfigMap;
+ 	typedef std::set<std::string> ExtensionList;
+diff --git a/Source/GameConfig.cpp b/Source/GameConfig.cpp
+index 0bf094b..0bf9e27 100644
+--- a/Source/GameConfig.cpp
++++ b/Source/GameConfig.cpp
+@@ -8,6 +8,11 @@
+ #include "android/AssetStream.h"
+ #endif
+ #include "Log.h"
++#ifdef REX_EMBEDDED_GAMECONFIG
++#include "PtrStream.h"
++extern const unsigned char g_gameConfig[];
++extern const unsigned int g_gameConfigSize;
++#endif
+ #include "PS2VM.h"
+ #include "ee/EeExecutor.h"
+ #include "ee/VuExecutor.h"
+@@ -39,7 +44,10 @@ void CGameConfig::ApplyGameConfig(CPS2VM& virtualMachine)
+ 	std::unique_ptr<Framework::Xml::CNode> document;
+ 	try
+ 	{
+-#ifdef __ANDROID__
++#ifdef REX_EMBEDDED_GAMECONFIG
++		//REX: it travels inside the core.
++		Framework::CPtrStream inputStream(g_gameConfig, g_gameConfigSize);
++#elif defined(__ANDROID__)
+ 		Framework::Android::CAssetStream inputStream(GAMECONFIG_FILENAME);
+ #else
+ 		auto gameConfigPath = Framework::PathUtils::GetAppResourcesPath() / GAMECONFIG_FILENAME;
+diff --git a/Source/OpticalMedia.cpp b/Source/OpticalMedia.cpp
+index c16b7ec..b55d20e 100644
+--- a/Source/OpticalMedia.cpp
++++ b/Source/OpticalMedia.cpp
+@@ -142,8 +142,28 @@ void COpticalMedia::CheckDualLayerDvd(const StreamPtr& stream)
+ 	//- Wild Arms: Alter Code F (US) second layer starts at around 49% of the disc's size.
+ 	//- MGS2: Substance (US) second layer starts at around 37% of the disc's size.
+ 
++	//REX: the disc itself says how big its first layer is, looking there first
++	//avoids reading 1 or 2 GB before showing anything.
++	{
++		uint32 volumeBlockCount = 0;
++		stream->Seek(16 * blockSize + 80, Framework::STREAM_SEEK_SET);
++		stream->Read(&volumeBlockCount, sizeof(volumeBlockCount));
++		for(uint64 lba : {static_cast<uint64>(volumeBlockCount), static_cast<uint64>(volumeBlockCount) + 0x10})
++		{
++			if((lba < (imageBlockCount * 7ULL / 20)) || (lba >= imageBlockCount)) continue;
++			char header[6] = {};
++			stream->Seek(lba * blockSize, Framework::STREAM_SEEK_SET);
++			stream->Read(header, sizeof(header));
++			if((header[0] == 0x01) && !strncmp(header + 1, "CD001", 5))
++			{
++				m_dvdSecondLayerStart = static_cast<uint32>(lba);
++				return;
++			}
++		}
++	}
++
+ 	//Start looking at about 35% of the disc's size
+-	auto searchBlockAddress = imageBlockCount * 7 / 20;
++	auto searchBlockAddress = static_cast<uint32>(imageBlockCount * 7ULL / 20);
+ 	stream->Seek(static_cast<uint64>(searchBlockAddress) * blockSize, Framework::STREAM_SEEK_SET);
+ 
+ 	//Scan all blocks from the search point, looking for a valid ISO9660 descriptor
+diff --git a/Source/PS2VM.cpp b/Source/PS2VM.cpp
+index 5c8ded9..4414898 100644
+--- a/Source/PS2VM.cpp
++++ b/Source/PS2VM.cpp
+@@ -1,3 +1,4 @@
++#include <utility>
+ #include <cstdio>
+ #include <exception>
+ #include <memory>
+@@ -222,11 +223,28 @@ void CPS2VM::DestroySoundHandler()
+ 
+ void CPS2VM::SetEeFrequencyScale(uint32 numerator, uint32 denominator)
+ {
++	if(m_forcedEeFreqScaleDenominator != 0)
++	{
++		numerator = m_forcedEeFreqScaleNumerator;
++		denominator = m_forcedEeFreqScaleDenominator;
++	}
+ 	m_eeFreqScaleNumerator = numerator;
+ 	m_eeFreqScaleDenominator = denominator;
+ 	ReloadFrameRateLimit();
+ }
+ 
++void CPS2VM::ForceEeFrequencyScale(uint32 numerator, uint32 denominator)
++{
++	m_forcedEeFreqScaleNumerator = numerator;
++	m_forcedEeFreqScaleDenominator = denominator;
++}
++
++std::string CPS2VM::TakeError()
++{
++	std::lock_guard errorLock(m_errorMutex);
++	return std::exchange(m_error, std::string());
++}
++
+ void CPS2VM::ReloadFrameRateLimit()
+ {
+ 	uint32 hRefreshRate = PS2::GS_NTSC_HSYNC_FREQ;
+@@ -918,9 +936,11 @@ void CPS2VM::EmuThread()
+ 		if(m_nEnd) break;
+ 		if(m_nStatus == PAUSED)
+ 		{
+-			std::this_thread::sleep_for(std::chrono::milliseconds(100));
++			//REX: wakes up as soon as there's something to do, saving and loading states pause the machine.
++			m_mailBox.WaitForCall(100);
+ 		}
+ 		if(m_nStatus == RUNNING)
++		try
+ 		{
+ 			if(m_spuUpdateTicks <= 0)
+ 			{
+@@ -1007,6 +1027,13 @@ void CPS2VM::EmuThread()
+ 			}
+ #endif
+ 		}
++		catch(const std::exception& exception)
++		{
++			//REX: a game that can't go on stops the machine, not the whole app.
++			std::lock_guard errorLock(m_errorMutex);
++			m_error = exception.what();
++			m_nStatus = PAUSED;
++		}
+ 	}
+ 	static_cast<CEeExecutor*>(m_ee->m_EE.m_executor.get())->RemoveExceptionHandler();
+ #ifdef __ANDROID__
+diff --git a/Source/PS2VM.h b/Source/PS2VM.h
+index c4f8be0..8bf9bdf 100644
+--- a/Source/PS2VM.h
++++ b/Source/PS2VM.h
+@@ -1,5 +1,8 @@
+ #pragma once
+ 
++#include <mutex>
++#include <string>
++
+ #include <thread>
+ #include <future>
+ #include "filesystem_def.h"
+@@ -102,6 +105,16 @@ public:
+ 
+ 	NewFrameEvent OnNewFrame;
+ 
++	//REX: saved states of the libretro core also keep the machine's timing.
++	void SaveVmTimingState(Framework::CZipArchiveWriter&);
++	void LoadVmTimingState(Framework::CZipArchiveReader&);
++
++	//REX: speed chosen by the player; wins over the default and over the per game settings.
++	void ForceEeFrequencyScale(uint32, uint32);
++
++	//REX: reason why the machine stopped by itself, empty if it didn't.
++	std::string TakeError();
++
+ 	ExecutableReloadedHandler BeforeExecutableReloaded;
+ 	ExecutableReloadedHandler AfterExecutableReloaded;
+ 
+@@ -114,13 +127,16 @@ protected:
+ private:
+ 	void ValidateThreadContext();
+ 
++	std::mutex m_errorMutex;
++	std::string m_error;
++	uint32 m_forcedEeFreqScaleNumerator = 0;
++	uint32 m_forcedEeFreqScaleDenominator = 0;
++
+ 	void ResetVM();
+ 	void DestroyVM();
+ 	bool SaveVMState(const fs::path&);
+ 	bool LoadVMState(const fs::path&);
+ 
+-	void SaveVmTimingState(Framework::CZipArchiveWriter&);
+-	void LoadVmTimingState(Framework::CZipArchiveReader&);
+ 
+ 	void ReloadExecutable(const char*, const CPS2OS::ArgumentList&);
+ 	void OnExecutableChange();
+diff --git a/Source/app_shared/DefaultAppConfig.h b/Source/app_shared/DefaultAppConfig.h
+index 01535c1..4e93347 100644
+--- a/Source/app_shared/DefaultAppConfig.h
++++ b/Source/app_shared/DefaultAppConfig.h
+@@ -2,11 +2,28 @@
+ 
+ //Include this file in your app's main.cpp file to obtain a default AppConfig base path.
+ 
++#include <cstdlib>
++#ifdef _WIN32
++#include <windows.h>
++#endif
+ #include "PathUtils.h"
+ #include "AppConfig.h"
+ 
+ fs::path CAppConfig::GetBasePath() const
+ {
++	//REX: the app says where everything goes.
++#ifdef _WIN32
++	wchar_t rexPath[1024];
++	if(auto length = GetEnvironmentVariableW(L"REX_PS2_DATOS", rexPath, 1024); (length != 0) && (length < 1024))
++	{
++		return fs::path(rexPath);
++	}
++#else
++	if(auto rexPath = getenv("REX_PS2_DATOS"))
++	{
++		return fs::path(rexPath);
++	}
++#endif
+ 	static const char* BASE_DATA_PATH = "Play Data Files";
+ 	static const auto basePath =
+ 	    []() {
+diff --git a/Source/gs/GSHandler.cpp b/Source/gs/GSHandler.cpp
+index 57e58ba..4606e38 100644
+--- a/Source/gs/GSHandler.cpp
++++ b/Source/gs/GSHandler.cpp
+@@ -1,3 +1,4 @@
++#include <chrono>
+ #include <stdio.h>
+ #include <string.h>
+ #include <functional>
+@@ -2213,6 +2214,33 @@ void CGSHandler::ProcessSingleFrame()
+ 	m_flipped = false;
+ }
+ 
++bool CGSHandler::ProcessSingleFrame(unsigned int timeOutMs)
++{
++	assert(!m_gsThreaded);
++	auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeOutMs);
++	while(!m_flipped)
++	{
++		auto left = std::chrono::duration_cast<std::chrono::milliseconds>(end - std::chrono::steady_clock::now()).count();
++		if(left <= 0) return false;
++		m_mailBox.WaitForCall(static_cast<unsigned int>(left));
++		while(m_mailBox.IsPending() && !m_flipped)
++		{
++			m_mailBox.ReceiveCall();
++		}
++	}
++	m_flipped = false;
++	return true;
++}
++
++void CGSHandler::ProcessPendingCalls()
++{
++	assert(!m_gsThreaded);
++	while(m_mailBox.IsPending())
++	{
++		m_mailBox.ReceiveCall();
++	}
++}
++
+ Framework::CBitmap CGSHandler::GetScreenshot()
+ {
+ 	throw std::runtime_error("Screenshot feature is not implemented in current backend.");
+diff --git a/Source/gs/GSHandler.h b/Source/gs/GSHandler.h
+index 66bfe59..200cb6d 100644
+--- a/Source/gs/GSHandler.h
++++ b/Source/gs/GSHandler.h
+@@ -901,6 +901,10 @@ public:
+ 	void SendGSCall(const CMailBox::FunctionType&, bool = false, bool = false);
+ 
+ 	void ProcessSingleFrame();
++	//REX: false if the machine didn't show an image in that time (ie.: a game that is loading).
++	bool ProcessSingleFrame(unsigned int timeOutMs);
++	//REX: whatever is pending, without waiting for an image.
++	void ProcessPendingCalls();
+ 
+ 	FlipCompleteEvent OnFlipComplete;
+ 	NewFrameEvent OnNewFrame;
+diff --git a/Source/ui_libretro/GSH_OpenGL_Libretro.cpp b/Source/ui_libretro/GSH_OpenGL_Libretro.cpp
+index 2546678..0cfb5c3 100644
+--- a/Source/ui_libretro/GSH_OpenGL_Libretro.cpp
++++ b/Source/ui_libretro/GSH_OpenGL_Libretro.cpp
+@@ -30,6 +30,10 @@ void CGSH_OpenGL_Libretro::InitializeImpl()
+ #if defined(USE_GLEW)
+ 	glewExperimental = GL_TRUE;
+ 	auto result = glewInit();
++#ifdef GLEW_ERROR_NO_GLX_DISPLAY
++	//REX: with EGL there's no GLX display, the functions are there all the same.
++	if(result == GLEW_ERROR_NO_GLX_DISPLAY) result = GLEW_OK;
++#endif
+ 	CLog::GetInstance().Warn(LOG_NAME, "glewInit %d\n", result == GLEW_OK);
+ 	assert(result == GLEW_OK);
+ 	if(result != GLEW_OK)
+diff --git a/Source/ui_libretro/SH_LibreAudio.cpp b/Source/ui_libretro/SH_LibreAudio.cpp
+index 42067f7..c9da8cd 100644
+--- a/Source/ui_libretro/SH_LibreAudio.cpp
++++ b/Source/ui_libretro/SH_LibreAudio.cpp
+@@ -14,17 +14,19 @@ CSoundHandler* CSH_LibreAudio::HandlerFactory()
+ void CSH_LibreAudio::Write(int16* buffer, unsigned int sampleCount, unsigned int sampleRate)
+ {
+ 	std::lock_guard<std::mutex> lock(m_buffer_lock);
+-	m_buffer.resize(sampleCount * sizeof(int16));
+-	memcpy(m_buffer.data(), buffer, sampleCount * sizeof(int16));
++	//REX: blocks go in line, overwriting the previous one lost a third of the sound.
++	//Never more than a quarter of a second: if it falls behind, the old one goes.
++	if(m_buffer.size() > (sampleRate / 2)) m_buffer.clear();
++	m_buffer.insert(m_buffer.end(), buffer, buffer + sampleCount);
+ }
+ 
+ void CSH_LibreAudio::ProcessBuffer()
+ {
++	std::lock_guard<std::mutex> lock(m_buffer_lock);
+ 	if(!m_buffer.empty())
+ 	{
+-		std::lock_guard<std::mutex> lock(m_buffer_lock);
+ 		if(g_set_audio_sample_batch_cb)
+-			g_set_audio_sample_batch_cb(m_buffer.data(), m_buffer.size() / (2 * sizeof(int16)));
++			g_set_audio_sample_batch_cb(m_buffer.data(), m_buffer.size() / 2);
+ 		m_buffer.clear();
+ 	}
+ }
+diff --git a/Source/ui_libretro/main_libretro.cpp b/Source/ui_libretro/main_libretro.cpp
+index 8a07c26..a8a15dd 100644
+--- a/Source/ui_libretro/main_libretro.cpp
++++ b/Source/ui_libretro/main_libretro.cpp
+@@ -16,6 +16,14 @@
+ 
+ #include "filesystem_def.h"
+ #include "DefaultAppConfig.h"
++#include "DiskUtils.h"
++#include "gs/GSHandler.h"
++
++#include <chrono>
++#include <cstdio>
++#include <exception>
++#include <stdexcept>
++#include <thread>
+ 
+ #include <vector>
+ #include <cstdlib>
+@@ -74,6 +82,134 @@ unsigned retro_api_version()
+ 	return RETRO_API_VERSION;
+ }
+ 
++//REX: the disc is read through the frontend, Android hands it over already open and without a real path.
++class CVfsStream : public Framework::CStream
++{
++public:
++	CVfsStream(const retro_vfs_interface* vfs, const std::string& path)
++	    : m_vfs(vfs)
++	    , m_file(vfs->open(path.c_str(), RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE))
++	{
++		if(!m_file) throw std::runtime_error("Couldn't open the disc image.");
++	}
++	~CVfsStream()
++	{
++		m_vfs->close(m_file);
++	}
++	void Seek(int64 position, Framework::STREAM_SEEK_DIRECTION direction) override
++	{
++		int whence = (direction == Framework::STREAM_SEEK_SET) ? RETRO_VFS_SEEK_POSITION_START : (direction == Framework::STREAM_SEEK_CUR) ? RETRO_VFS_SEEK_POSITION_CURRENT
++		                                                                                                                                   : RETRO_VFS_SEEK_POSITION_END;
++		if(m_vfs->seek(m_file, position, whence) < 0) throw std::runtime_error("Seek failed.");
++		m_isEof = false;
++	}
++	uint64 Tell() override
++	{
++		return m_vfs->tell(m_file);
++	}
++	uint64 Read(void* buffer, uint64 length) override
++	{
++		auto result = m_vfs->read(m_file, buffer, length);
++		if(result < 0) throw std::runtime_error("Read failed.");
++		if(result == 0) m_isEof = true;
++		return result;
++	}
++	uint64 Write(const void*, uint64) override
++	{
++		throw std::runtime_error("Discs can't be written to.");
++	}
++	bool IsEOF() override
++	{
++		return m_isEof;
++	}
++
++private:
++	const retro_vfs_interface* m_vfs = nullptr;
++	retro_vfs_file_handle* m_file = nullptr;
++	bool m_isEof = false;
++};
++
++static void SetupDiscReader()
++{
++	retro_vfs_interface_info info = {1, nullptr};
++	if(!g_environ_cb(RETRO_ENVIRONMENT_GET_VFS_INTERFACE, &info) || !info.iface) return;
++	DiskUtils::SetImageStreamFactory([vfs = info.iface](const fs::path& path) {
++#ifdef _WIN32
++		auto pathString = path.u8string();
++		return std::make_unique<CVfsStream>(vfs, std::string(pathString.begin(), pathString.end()));
++#else
++		return std::make_unique<CVfsStream>(vfs, path.string());
++#endif
++	});
++}
++
++static std::string GetOption(const char* key)
++{
++	retro_variable var = {key, nullptr};
++	return (g_environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value) ? std::string(var.value) : std::string();
++}
++
++//REX: the reason is left in a file for the app, that knows how to explain it when this process is gone.
++static std::string g_lastWordsPath;
++
++static void WriteLastWords()
++{
++	auto message = std::string("Play!");
++	try
++	{
++		if(auto exception = std::current_exception()) std::rethrow_exception(exception);
++	}
++	catch(const std::exception& exception)
++	{
++		message = exception.what();
++	}
++	catch(...)
++	{
++	}
++	if(!g_lastWordsPath.empty())
++	{
++		if(auto file = fopen(g_lastWordsPath.c_str(), "wb"))
++		{
++			fwrite(message.data(), 1, message.size(), file);
++			fclose(file);
++		}
++	}
++	abort();
++}
++
++static void StopGame(const std::string& reason)
++{
++	CLog::GetInstance().Warn(LOG_NAME, "Game stopped: %s\n", reason.c_str());
++	retro_message message = {reason.c_str(), 300};
++	g_environ_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &message);
++	g_environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, nullptr);
++}
++
++//REX: stops the machine between two frames. Saving with the game's thread still running could mix two moments.
++class CQuietMachine
++{
++public:
++	CQuietMachine()
++	{
++		m_wasRunning = m_virtualMachine->GetStatus() == CVirtualMachine::RUNNING;
++		if(m_wasRunning) m_virtualMachine->PauseAsync();
++		auto gs = m_virtualMachine->GetGSHandler();
++		while(m_virtualMachine->GetStatus() != CVirtualMachine::PAUSED)
++		{
++			if(gs) gs->ProcessPendingCalls();
++			std::this_thread::sleep_for(std::chrono::microseconds(200));
++		}
++		if(gs) gs->ProcessPendingCalls();
++	}
++	~CQuietMachine()
++	{
++		if(m_wasRunning) m_virtualMachine->Resume();
++	}
++
++private:
++	bool m_wasRunning = false;
++};
++
+ void SetupVideoHandler()
+ {
+ 	CLog::GetInstance().Print(LOG_NAME, "%s\n", __FUNCTION__);
+@@ -252,14 +388,17 @@ bool retro_serialize(void* data, size_t size)
+ 
+ 	try
+ 	{
++		CQuietMachine quiet;
+ 		Framework::CMemStream stateStream;
+ 		Framework::CZipArchiveWriter archive;
+ 
+ 		m_virtualMachine->m_ee->SaveState(archive);
+ 		m_virtualMachine->m_iop->SaveState(archive);
+ 		m_virtualMachine->m_ee->m_gs->SaveState(archive);
++		m_virtualMachine->SaveVmTimingState(archive);
+ 
+ 		archive.Write(stateStream);
++		if(stateStream.GetLength() > size) return false;
+ 		stateStream.Seek(0, Framework::STREAM_SEEK_DIRECTION::STREAM_SEEK_SET);
+ 		stateStream.Read(data, size);
+ 	}
+@@ -277,6 +416,7 @@ bool retro_unserialize(const void* data, size_t size)
+ 
+ 	try
+ 	{
++		CQuietMachine quiet;
+ 		Framework::CPtrStream stateStream(data, size);
+ 		Framework::CZipArchiveReader archive(stateStream);
+ 
+@@ -285,6 +425,9 @@ bool retro_unserialize(const void* data, size_t size)
+ 			m_virtualMachine->m_ee->LoadState(archive);
+ 			m_virtualMachine->m_iop->LoadState(archive);
+ 			m_virtualMachine->m_ee->m_gs->LoadState(archive);
++			//States saved by the regular Play! core don't have it.
++			if(archive.GetFileHeader("vm_timing.xml")) m_virtualMachine->LoadVmTimingState(archive);
++			m_virtualMachine->ReloadFrameRateLimit();
+ 		}
+ 		catch(...)
+ 		{
+@@ -429,6 +572,9 @@ void retro_run()
+ 		if(m_virtualMachine)
+ 		{
+ 			// m_virtualMachine->Pause();
++			//REX: a disc that can't start says why and closes the game.
++			try
++			{
+ 			m_virtualMachine->Reset();
+ 			if(m_bootCommand.type == BootType::CD)
+ 			{
+@@ -438,6 +584,13 @@ void retro_run()
+ 			{
+ 				m_virtualMachine->m_ee->m_os->BootFromFile(m_bootCommand.path);
+ 			}
++			}
++			catch(const std::exception& exception)
++			{
++				first_run = true;
++				StopGame(exception.what());
++				return;
++			}
+ 			m_virtualMachine->Resume();
+ 			first_run = true;
+ 			CLog::GetInstance().Print(LOG_NAME, "%s\n", "Start Game");
+@@ -446,6 +599,12 @@ void retro_run()
+ 
+ 	if(m_virtualMachine)
+ 	{
++		if(auto error = m_virtualMachine->TakeError(); !error.empty())
++		{
++			StopGame(error);
++			return;
++		}
++
+ 		auto pad = m_virtualMachine->GetPadHandler();
+ 		if(pad)
+ 			static_cast<CPH_Libretro_Input*>(pad)->UpdateInputState();
+@@ -454,7 +613,9 @@ void retro_run()
+ 			static_cast<CSH_LibreAudio*>(m_virtualMachine->GetSoundHandler())->ProcessBuffer();
+ 
+ 		if(m_virtualMachine->GetGSHandler())
+-			m_virtualMachine->GetGSHandler()->ProcessSingleFrame();
++			//REX: while it loads a game may not show anything new, the app can't be left waiting for it.
++			if(!m_virtualMachine->GetGSHandler()->ProcessSingleFrame(40u))
++				g_video_cb(nullptr, 0, 0, 0);
+ 	}
+ }
+ 
+@@ -554,11 +715,25 @@ void retro_init()
+ 	if(g_environ_cb(RETRO_ENVIRONMENT_GET_INPUT_BITMASKS, NULL))
+ 		libretro_supports_bitmasks = true;
+ 
++	SetupDiscReader();
++	g_lastWordsPath = GetOption("play_rex_aviso");
++	std::set_terminate(WriteLastWords);
++
+ 	CAppConfig::GetInstance().RegisterPreferenceInteger(PREF_AUDIO_SPUBLOCKCOUNT, 22);
++	CAppConfig::GetInstance().SetPreferenceInteger(PREF_AUDIO_SPUBLOCKCOUNT, 8);
+ 
+ 	m_virtualMachine = new CPS2VM();
++	{
++		unsigned int numerator = 0, denominator = 0;
++		if((sscanf(GetOption("play_ee_velocidad").c_str(), "%u/%u", &numerator, &denominator) == 2) && numerator && denominator && (numerator != denominator))
++			m_virtualMachine->ForceEeFrequencyScale(numerator, denominator);
++	}
+ 	m_virtualMachine->Initialize();
+ 
++	if(auto language = GetOption("play_language"); !language.empty())
++		CAppConfig::GetInstance().SetPreferenceInteger(PREF_SYSTEM_LANGUAGE, atoi(language.c_str()));
++	CAppConfig::GetInstance().SetPreferenceBoolean(PREF_CGSHANDLER_WIDESCREEN, GetOption("play_widescreen") == "true");
++
+ 	//Disable frame limiter, RetroArch handles this on its own
+ 	CAppConfig::GetInstance().SetPreferenceBoolean(PREF_PS2_LIMIT_FRAMERATE, false);
+ 	m_virtualMachine->ReloadFrameRateLimit();
