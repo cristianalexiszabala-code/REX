@@ -113,6 +113,7 @@ const RexInicio = {
         el.querySelectorAll('.rxi-mini i').forEach(i => { const r = (d.recientes || []).find(x => String(x.id) === i.dataset.id); if (r) P.aplicar(i, r, { editable: true, alGuardar: re }); });
         const sec = el.querySelector('.rxi-seguir'); if (sec && j && cf.banner) { const b = document.createElement('div'); b.className = 'rxi-banner'; sec.prepend(b); P.aplicar(b, j, { tipo: 'banner', sombra: false }).then(c => { if (c.tipo === 'generada') b.remove(); }); }
       }
+      root.RexArte?.seguir(el.querySelector('.rxi-seguir'), j); // fondo del juego
       // animaciones: entrada escalonada, tarjetas 3D, botón magnético, anillo y contador
       RexEfectos.entrada(el.querySelectorAll('.rxi-cab, .rxi-seguir, .rxi-rec h3, .rxi-mini'));
       el.querySelectorAll('.rxi-port').forEach(x => RexEfectos.inclinar(x, 12));

@@ -182,7 +182,7 @@ pub(crate) fn buscar_exe(carpeta: &Path) -> Option<String> {
 }
 
 /// Busca una imagen que sirva de portada (título de RPG Maker, icono, etc.).
-fn buscar_portada(carpeta: &Path) -> Option<String> {
+pub(crate) fn buscar_portada(carpeta: &Path) -> Option<String> {
     const RUTAS: &[&str] = &[
         "cover.png",
         "cover.jpg",
@@ -378,7 +378,9 @@ pub fn biblioteca_quitar(
     let _g = estado.0.lock().unwrap_or_else(|e| e.into_inner());
     let mut juegos = leer(&app)?;
     juegos.retain(|j| j.id != id);
-    escribir(&app, &juegos)
+    escribir(&app, &juegos)?;
+    crate::arte_pc::olvidar(&app, &id);
+    Ok(())
 }
 
 /// Cambia favorito o el perfil del acelerador de un juego.

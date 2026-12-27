@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-arte-opciones"
+description = "Enables the arte_opciones command without any pre-configured scope."
+commands.allow = ["arte_opciones"]
+
+[[permission]]
+identifier = "deny-arte-opciones"
+description = "Denies the arte_opciones command without any pre-configured scope."
+commands.deny = ["arte_opciones"]
