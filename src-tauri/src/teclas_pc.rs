@@ -170,7 +170,7 @@ mod ganchos {
         PathBuf::from(String::from_utf16_lossy(&b[..n as usize])).canonicalize().ok()
     }
 
-    fn mandar(v: &[(Entrada, bool)]) {
+    pub(super) fn mandar(v: &[(Entrada, bool)]) {
         let l: Vec<INPUT> = v.iter().map(|&(e, baja)| match e {
             Tecla(s, ext) => {
                 let f = KEYEVENTF_SCANCODE | if ext { KEYEVENTF_EXTENDEDKEY } else { 0 } | if baja { 0 } else { KEYEVENTF_KEYUP };
@@ -368,6 +368,22 @@ mod pruebas {
         assert_eq!(c.soltar(), vec![(arriba, false)]);
         assert_eq!(c.pasar(w, true), None);
         assert!(reglas(&json!({ "activo": false, "reglas": { "KeyW": "ArrowUp" } })).is_empty());
+    }
+
+    /// En Windows de verdad: lo que manda REX lo ve un juego que pregunta por la tecla.
+    #[cfg(windows)]
+    #[test]
+    fn las_teclas_llegan() {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
+        for (n, vk) in [("ArrowUp", VK_UP), ("Enter", VK_RETURN), ("PageUp", VK_PRIOR), ("ControlLeft", VK_LCONTROL), ("KeyZ", VK_Z)] {
+            let e = entrada(n).unwrap();
+            let abajo = || { std::thread::sleep(std::time::Duration::from_millis(60)); unsafe { GetAsyncKeyState(vk as i32) < 0 } };
+            ganchos::mandar(&[(e, true)]);
+            let si = abajo();
+            ganchos::mandar(&[(e, false)]);
+            assert!(si, "{n} no llegó");
+            assert!(!abajo(), "{n} se quedó apretada");
+        }
     }
 
     #[test]

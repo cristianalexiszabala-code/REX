@@ -59,6 +59,7 @@
   const RESERVADAS = ["Escape", "F1", "Insert", "F5", "F9", "F11"];
 
   /* ---------- plantillas de consola ---------- */
+  const VER = ["KeyW", "KeyA", "KeyS", "KeyD"];
   const WASD = ["KeyW", "KeyS", "KeyA", "KeyD"], FLECHAS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"], NUM = ["Numpad8", "Numpad2", "Numpad4", "Numpad6"];
   const poner = (t, acc, teclas) => acc.forEach((a, i) => { (t[a] ||= []).push(teclas[i]); });
   /** Movimiento con WASD: PS1 = cruz y palanca izquierda; PSP y PS2 = palanca y las flechas para la cruz; clásicas = cruz. */
@@ -91,15 +92,15 @@
   }
   const COMUNES = [["Enter", "start"], ["Backspace", "select"], ["Tab", "rapido"]];
   const ESTILOS = {
-    accion: { con: "raton", nombre: "Acción", frase: "WASD para moverte y los clics para atacar.", ver: [...WASD, "Raton0", "Raton2", "Space"],
+    accion: { con: "raton", nombre: "Acción", frase: "WASD para moverte y los clics para atacar.", ver: [...VER, "Raton0", "Raton2", "Space"],
       extra: [["Raton0", "cuadrado"], ["Raton2", "triangulo"], ["Space", "equis"], ["KeyE", "circulo"], ["KeyQ", "l1"], ["ShiftLeft", "r1"], ["KeyR", "r2"], ["KeyF", "l2"], ["Raton1", "r3"], ...COMUNES],
       mueve: c => (c === "ps1" || c === "ps2" ? "der" : "") },
-    disparos: { con: "raton", nombre: "Disparos", frase: "Apuntas con el ratón y disparas con el clic.", ver: [...WASD, "Raton0", "Raton2", "RuedaArriba"],
+    disparos: { con: "raton", nombre: "Disparos", frase: "Apuntas con el ratón y disparas con el clic.", ver: [...VER, "Raton0", "Raton2", "RuedaArriba"],
       extra: [["Raton0", "r1"], ["Raton2", "l1"], ["Space", "equis"], ["KeyR", "cuadrado"], ["KeyE", "triangulo"], ["ControlLeft", "circulo"], ["ShiftLeft", "l3"], ["RuedaArriba", "l2"], ["RuedaAbajo", "r2"], ...COMUNES],
       mueve: c => (c === "ps1" || c === "ps2" ? "der" : c === "psp" ? "cruz" : "") },
-    futbol: { con: "teclado", nombre: "Fútbol", frase: "Corres con WASD y pasas y pateas con J K L I.", ver: [...WASD, "KeyJ", "KeyK", "KeyL", "KeyI"],
+    futbol: { con: "teclado", nombre: "Fútbol", frase: "Corres con WASD y pasas y pateas con J K L I.", ver: [...VER, "KeyJ", "KeyK", "KeyL", "KeyI"],
       extra: [["KeyK", "equis"], ["KeyL", "circulo"], ["KeyJ", "cuadrado"], ["KeyI", "triangulo"], ["ShiftLeft", "r1"], ["KeyQ", "l1"], ["KeyE", "r2"], ["KeyO", "l2"], ...COMUNES] },
-    peleas: { con: "teclado", nombre: "Peleas", frase: "Golpes en U I J K, defensa y agarres al lado.", ver: [...WASD, "KeyU", "KeyI", "KeyJ", "KeyK"],
+    peleas: { con: "teclado", nombre: "Peleas", frase: "Golpes en U I J K, defensa y agarres al lado.", ver: [...VER, "KeyU", "KeyI", "KeyJ", "KeyK"],
       extra: [["KeyU", "cuadrado"], ["KeyI", "triangulo"], ["KeyJ", "equis"], ["KeyK", "circulo"], ["KeyO", "r1"], ["KeyL", "r2"], ["KeyY", "l1"], ["KeyH", "l2"], ...COMUNES] },
     clasica: { con: "teclado", nombre: "Clásica de REX", frase: "La de siempre: flechas y Z X A S.", ver: [...FLECHAS, "KeyZ", "KeyX", "KeyA", "KeyS"] },
     mando: { con: "mando", nombre: "Mando normal", frase: "Cada botón donde lo esperas.", ver: ["Pad0", "Pad1", "Pad2", "Pad3"] },
