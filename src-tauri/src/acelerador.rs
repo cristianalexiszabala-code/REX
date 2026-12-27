@@ -758,6 +758,7 @@ async fn lanzar(
     if juego.tecnologias.iter().any(|t| t == "magpie") && !juego.tecnologias.iter().any(|t| t == "lossless") {
         crate::reescalado::magpie_al_jugar(&app, hijo.id(), &carpeta);
     }
+    crate::teclas_pc::recargar(&app);
     diario.extend(crate::ventana_juego::al_jugar(&app, &id, hijo.id(), &carpeta, &juego.tecnologias));
     let diario_inicio = diario.clone();
     crate::monitor::juego_abierto(&app, hijo.id());

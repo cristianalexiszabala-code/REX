@@ -171,7 +171,7 @@ fn dentro(app: AppHandle, j: Pedido, m: &Motor) -> R<()> {
     let pedido = d.join("pedido.json");
     let ruta = Path::new(&j.ruta);
     let p = json!({ "nucleo": crate::consola::ruta_nucleo(&app, nucleo(&app, m))?, "rapidas": rapidas(&app, m.consola), "datos": d, "id": j.id, "consola": m.consola, "titulo": j.titulo, "ruta": ruta,
-        "principal": ruta.file_name().map(|n| n.to_string_lossy()), "calidad": j.calidad, "ajustes": j.ajustes, "seguir": j.seguir, "llena": j.llena });
+        "principal": ruta.file_name().map(|n| n.to_string_lossy()), "calidad": j.calidad, "ajustes": j.ajustes, "seguir": j.seguir, "llena": j.llena, "controles": crate::controles::para(&app, m.consola, &j.id) });
     std::fs::write(&pedido, p.to_string()).map_err(|e| e.to_string())?;
     let mut hijo = Command::new(crate::consola::programa(&app)?).arg("--pedido").arg(&pedido).current_dir(&d)
         .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(std::fs::File::create(d.join("ultimo.txt")).map_or_else(|_| Stdio::null(), Stdio::from))
@@ -234,7 +234,7 @@ fn yaml_rpcs3(c: &[(&str, &str, &str)]) -> String {
     t
 }
 /// Le abre la puerta de los trucos y le pone la calidad elegida. Lo que falle aquí no impide jugar.
-fn preparar(exe: &Path, j: &Pedido) -> R<()> {
+fn preparar(app: Option<&AppHandle>, exe: &Path, j: &Pedido) -> R<()> {
     let c = play::cambios(&j.consola, &j.ajustes);
     match j.consola.as_str() {
         "ps2" => {
@@ -243,7 +243,11 @@ fn preparar(exe: &Path, j: &Pedido) -> R<()> {
             let Ok(t) = std::fs::read_to_string(&f) else { return Ok(()) };
             let mut c = c;
             c.extend([("EmuCore", "EnablePINE", "true"), ("EmuCore", "PINESlot", "28011")]);
-            cambiar(&f, &play::poner_ini(&t, &c))
+            let t = play::poner_ini(&t, &c);
+            let Some(app) = app else { return cambiar(&f, &t) };
+            cambiar(&f, &crate::controles::para_pcsx2(app, &j.id, &t))?;
+            crate::controles::devuelto_pcsx2(app, &j.id);
+            Ok(())
         }
         // PPSSPP aparte: su puerta para los trucos es el depurador remoto.
         "psp" => {
@@ -271,7 +275,7 @@ fn preparar(exe: &Path, j: &Pedido) -> R<()> {
 fn fuera(app: AppHandle, j: Pedido) -> R<()> {
     let cual = externo(&j.consola).ok_or("No sé con qué abrir ese juego")?;
     let exe = emuladores::ruta_programa(&app, cual).ok_or("FALTA_EMULADOR")?;
-    if let Err(e) = preparar(&exe, &j) { contar(&app, &json!({ "evento": "aviso", "texto": format!("El juego abre igual, pero no pude ponerle tus ajustes: {e}") })); }
+    if let Err(e) = preparar(Some(&app), &exe, &j) { contar(&app, &json!({ "evento": "aviso", "texto": format!("El juego abre igual, pero no pude ponerle tus ajustes: {e}") })); }
     let mut hijo: Child = emuladores::abrir(&app, cual, Some(j.ruta.clone()))?;
     anotar(&j, None, hijo.id());
     contar(&app, &json!({ "evento": "listo", "consola": j.consola, "id": j.id }));
@@ -303,6 +307,13 @@ pub async fn emu_orden(app: AppHandle, que: String, v: Value) -> R<Value> {
         }
         pedir(&que, &v)
     }).await
+}
+/// Cambiaron los controles: si el juego abierto corre dentro de REX, le llegan ya. No espera la respuesta.
+pub(crate) fn controles(cuales: impl FnOnce(&str, &str) -> Value) {
+    let mut g = abierto();
+    let Some(a) = g.as_mut() else { return };
+    let v = cuales(&a.consola, &a.id);
+    if let Some(voz) = a.voz.as_mut() { let _ = writeln!(voz, "{}", json!({ "que": "controles", "v": v })).and_then(|_| voz.flush()); }
 }
 fn pedir(que: &str, v: &Value) -> R<Value> {
     let (tx, rx) = channel();
@@ -372,7 +383,7 @@ mod pruebas {
         std::fs::write(d.join("portable.ini"), "").unwrap();
         std::fs::write(d.join("inis/PCSX2.ini"), "[UI]\nSettingsVersion = 1\n[EmuCore]\nEnablePINE = false\n").unwrap();
         let j: Pedido = serde_json::from_value(json!({ "consola": "ps2", "ruta": "x", "id": "x", "titulo": "x", "ajustes": { "upscale_multiplier": "3", "raro": "1" } })).unwrap();
-        preparar(&d.join("pcsx2-qt.exe"), &j).unwrap();
+        preparar(None, &d.join("pcsx2-qt.exe"), &j).unwrap();
         let t = std::fs::read_to_string(d.join("inis/PCSX2.ini")).unwrap();
         assert!(t.contains("EnablePINE = true") && t.contains("PINESlot = 28011") && t.contains("upscale_multiplier = 3") && t.contains("SettingsVersion = 1") && !t.contains("raro"));
         assert!(std::fs::read_to_string(d.join("inis/PCSX2.ini.rexbak")).unwrap().contains("EnablePINE = false"));

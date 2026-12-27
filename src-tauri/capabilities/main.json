@@ -254,6 +254,8 @@
     "allow-apk-teclas-plantilla",
     "allow-apk-teclas-foto",
     "allow-apk-teclas-guardar",
+    "allow-controles-leer",
+    "allow-controles-guardar",
     "allow-apk-pc-ubicar",
     "allow-apk-pc-web",
     "allow-apk-pc-cable",
