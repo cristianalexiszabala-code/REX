@@ -43,11 +43,18 @@ fn direccion(m: &Motor, abi: &str) -> String {
 }
 fn listo(dir: &Path, m: &Motor) -> bool { dir.join(m.archivo).is_file() && (m.seña.is_empty() || dir.join(m.seña).is_file()) }
 
+/// Se sube cuando cambia android/psp (igual que en el PC, emu_juego.rs): a quien tenga uno anterior se le ofrece actualizarlo.
+const PSREX_V: &str = "2";
+fn viejo(dir: &Path, m: &Motor) -> bool {
+    m.archivo == PSP_REX.archivo && dir.join(m.archivo).is_file() && std::fs::read_to_string(dir.join("rexpsp.version")).map_or(true, |v| v.trim() != PSREX_V)
+}
+
 /// `consola`: «ps1» (si no se dice), «psp» o «ps2». `motor`: «rex» para el PSP o el PS2 nuestros.
 #[tauri::command]
 pub fn ps1_estado(app: AppHandle, consola: Option<String>, motor: Option<String>) -> Result<Value, String> {
     let m = self::motor(&consola, &motor)?;
-    Ok(json!({ "listo": listo(&carpeta(&app, m)?, m), "sirve": cfg!(target_os = "android") && puede(m), "nombre": m.nombre }))
+    let dir = carpeta(&app, m)?;
+    Ok(json!({ "listo": listo(&dir, m), "viejo": viejo(&dir, m), "sirve": cfg!(target_os = "android") && puede(m), "nombre": m.nombre }))
 }
 
 /// Todos los ajustes con su explicación, para que el jugador los vea y los mueva.
@@ -139,15 +146,17 @@ pub async fn ps1_bajar(app: AppHandle, consola: Option<String>, motor: Option<St
     let abi = abi().filter(|_| puede(m)).ok_or_else(|| format!("Este teléfono no puede con el emulador de {}", m.nombre))?;
     let dir = carpeta(&app, m)?;
     let partes = if m.sistema.is_empty() { 1 } else { 2 };
-    if !dir.join(m.archivo).is_file() {
+    if !dir.join(m.archivo).is_file() || viejo(&dir, m) {
         // PS1: el mismo motor en la versión que REX compila y prueba (android/ps1); si no está, el de libretro.
         let nuestro = if m.consola == "ps1" { traer(&app, m, &de_rex(m, abi), 0, partes).await.ok() } else { None };
         let zip = match nuestro { Some(z) => z, None => traer(&app, m, &direccion(m, abi), 0, partes).await? };
-        let a = dir.join(m.archivo);
+        let (a, marca) = (dir.join(m.archivo), dir.join("rexpsp.version"));
         en_hilo(move || {
             let mut so = nucleo_del_zip(&zip, m)?;
             if m.consola == "psp" && !es_rex(m) { rex_ps1::nucleo::preparar_psp(&mut so); }
-            rex_ps1::partidas::escribir(&a, &so)
+            rex_ps1::partidas::escribir(&a, &so)?;
+            if m.archivo == PSP_REX.archivo { rex_ps1::partidas::escribir(&marca, PSREX_V.as_bytes())?; }
+            Ok(())
         }).await?;
     }
     if !listo(&dir, m) {
@@ -479,6 +488,18 @@ mod pruebas {
         assert!(super::nucleo_del_zip(&zip(&[(super::MOTORES[0].archivo, b"MZ")]), &super::MOTORES[0]).is_err());
         assert!(super::nucleo_del_zip(&zip(&[(super::MOTORES[0].archivo, b"\x7fELF"), ("x", b"")]), &super::MOTORES[0]).is_err());
         assert!(super::nucleo_del_zip(b"nada", &super::MOTORES[0]).is_err());
+    }
+    #[test]
+    fn psrex_de_antes_se_actualiza() {
+        let d = std::env::temp_dir().join(format!("rex_viejo_{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        assert!(!super::viejo(&d, &super::PSP_REX), "sin motor no hay nada que actualizar");
+        std::fs::write(d.join(super::PSP_REX.archivo), b"x").unwrap();
+        assert!(super::viejo(&d, &super::PSP_REX), "los de la v0.48 no traen marca");
+        std::fs::write(d.join("rexpsp.version"), super::PSREX_V).unwrap();
+        assert!(!super::viejo(&d, &super::PSP_REX));
+        assert!(!super::viejo(&d, &super::MOTORES[1]));
+        std::fs::remove_dir_all(d).unwrap();
     }
     #[test]
     fn sistema_y_rutas() {

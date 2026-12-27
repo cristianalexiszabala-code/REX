@@ -75,8 +75,11 @@
       if (tab === "ps2") sub = `${m.nombre}, sin BIOS. Abre menos juegos que PCSX2, pero no pide BIOS`;
       principal = !m ? "" : m.listo ? `<span class="emuListo">✓ Listo</span>`
         : bajando("motor-" + tab) || bajando("sistema-" + tab) ? btn("", "Bajando…", "boton sec", "disabled") : btn("bajar-motor", "Bajar (unos MB)", "boton", `data-n="${tab}"`);
-      if (m?.listo && m.propio != null && !bajando("motor-psp")) mas += m.propio
+      if (m?.listo && m.propio != null && !bajando("motor-psp")) {
+        if (m.viejo) mas += btn("motor-propio", "Actualizar PSREX", "boton", 'data-si="1" data-al-dia="1"');
+        mas += m.propio
         ? btn("motor-propio", "Volver al motor de siempre") : btn("motor-propio", "Probar PSREX, el PSP de REX", "boton sec", 'data-si="1"');
+      }
       // PSP y PS2: PPSSPP y PCSX2 quedan como segunda opción, aparte.
       const sid = tab === "psp" ? "ppsspp" : tab === "ps2" ? "pcsx2" : "", e = externo(sid);
       if (e) {
@@ -627,7 +630,7 @@
       else if (a === "motor-propio") {
         const si = !!b.dataset.si;
         await bajarMotor("psp", si);
-        aviso(si ? "PSREX quedó puesto. Sus partidas rápidas van aparte; las del juego son las mismas" : "Volvió el motor de siempre");
+        aviso(b.dataset.alDia ? "PSREX quedó al día" : si ? "PSREX quedó puesto. Sus partidas rápidas van aparte; las del juego son las mismas" : "Volvió el motor de siempre");
       }
       else if (a === "bajar-motor") { await bajarMotor(b.dataset.n); aviso("Listo para jugar"); }
       else if (a === "abrir") { if (await aceptado(emu)) await invoke("emulador_jugar", { id: emu, juego: null }); }

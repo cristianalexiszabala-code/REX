@@ -105,6 +105,7 @@
       <button class="b ancho" id="psBorrarZip" data-ps="borrarzip" hidden>🗑 Borrar el comprimido para ahorrar espacio</button>
       <div class="psTabs" role="tablist">${CONSOLAS.map(([c, n]) => `<button class="b" role="tab" data-tab="${c}">${n}</button>`).join("")}</div>
       <div class="psMotor" id="psMotor" role="radiogroup" aria-label="Con qué jugar PSP" hidden></div>
+      <button class="b ancho" id="psMotorNuevo" data-ps="motor-nuevo" hidden>⬆ Actualizar PSREX</button>
       <p class="psNivel" id="psNivel" hidden></p>
       <div id="psGuia"></div>
       <div class="psTit" id="psTit"><b></b><button class="b" data-ps="abrir">＋ Agregar</button></div>
@@ -120,7 +121,7 @@
     $("#titulo").textContent = "PlayStation";
     $$('#pestanas button[data-ir="telefono"]').forEach(b => b.classList.add("activa"));
     pintar();
-    for (const c of ["psp", "ps2"]) if (!NUESTRO[c]) inv("ps1_estado", { consola: c, motor: "rex" }).then(x => { if (x?.sirve) { NUESTRO[c] = x.nombre; pintar(); } }).catch(() => {});
+    for (const c of ["psp", "ps2"]) if (!NUESTRO[c]) inv("ps1_estado", { consola: c, motor: "rex" }).then(x => { if (x?.sirve) { NUESTRO[c] = x.nombre; if (c === "psp") psrexViejo = !!x.viejo; pintar(); } }).catch(() => {});
     if (!TEL) inv("celular_evaluar", { renderer: renderer() }).then(t => { TEL = t; pintar(); }).catch(() => {});
     try { ESTADO = await inv("play_estado"); } catch (e) { return aviso(String(e), true); }
     // La lista de la última vez sale de una; por detrás se revisa.
@@ -236,6 +237,7 @@
   }, true);
   /* El motor nuestro al lado del de siempre, en PSP y PS2. Su nombre lo pone ps1.rs (PSP_REX, PS2_REX), y solo ahí. */
   const NUESTRO = {};
+  let psrexViejo = false; // hay un PSREX más nuevo que el bajado
   const MOTOR = {
     psp: { pref: "motorPsp", otro: "ppsspp", nombre: "PPSSPP", sobre: "De REX, sobre PPSSPP", ventajas: ["Vulkan u OpenGL", "Menos tirones"] },
     ps2: { pref: "motorPs2", otro: "play", nombre: "Play!", sobre: "De REX, sobre Play!, sin BIOS", ventajas: ["Discos dañados no cierran REX", "Carga sin trabarse"] },
@@ -250,6 +252,7 @@
   };
   function pintarMotor() {
     const m = $("#psMotor"), d = MOTOR[tab], hoy = motorGeneral(tab);
+    $("#psMotorNuevo").hidden = tab !== "psp" || !psrexViejo;
     m.hidden = !d || !NUESTRO[tab];
     if (m.hidden || m.dataset.hoy === tab + hoy) return;
     m.dataset.hoy = tab + hoy;
@@ -354,6 +357,7 @@
         <button class="b primario ancho" data-a="abrir">📄 Abrir un juego</button><button class="b ancho" data-a="otra">📁 Escoger otra carpeta</button>`,
         x => (x === "abrir" ? abrirArchivo() : $('.vista[data-vista="play"] [data-ps="carpeta"]').click()));
     }
+    if (a === "motor-nuevo") bajarMotor("psp", "rex").then(x => { if (x === true) { psrexViejo = false; pintarMotor(); aviso("PSREX quedó al día"); } });
     if (a === "buscar") buscar();
     if (a === "abrir") abrirArchivo();
     if (a === "conseguir") conseguir();

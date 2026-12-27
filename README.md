@@ -45,7 +45,7 @@
 - **PS2REX, la Play 2 de REX sin BIOS:** motor propio basado en Play!. En el celular eliges entre PS2REX y Play!. En el PC juegas PS2 dentro de REX si no tienes PCSX2; si lo tienes, se sigue abriendo PCSX2 y en la ficha del juego puedes cambiar.
 - **Play 1 con motor fijo de REX:** es el mismo PCSX ReARMed de antes, ahora compilado y probado por REX para que no cambie solo.
 - **Mejor imagen en PS1, PSP y PS2:** bordes sin serrucho y «Escalado REX», en los ajustes de imagen. En el PC, NES, SNES y otras consolas de píxeles se ven más limpias; F6 devuelve los píxeles originales.
-- **Luces y sombras con rayos en PSP:** solo con PSREX y en juegos 3D. Vienen apagadas porque gastan gráfica. Los rayos solo alcanzan lo que se ve en pantalla.
+- **Luces y sombras con rayos en PSP:** solo con PSREX y en juegos 3D. Vienen apagadas porque gastan gráfica. Los rayos solo alcanzan lo que se ve en pantalla. Si ya tenías PSREX, toca «Actualizar PSREX».
 - **Texturas HD en PSP:** pones el .zip de un paquete desde la ficha del juego, en el celular y en el PC. REX no baja ni recomienda paquetes.
 
 ## Novedades de la v0.48

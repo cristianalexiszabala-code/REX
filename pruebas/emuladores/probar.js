@@ -16,9 +16,10 @@ async function entrar(p) {
   }
 }
 
-async function abrir(nav, errores, { vacia = false, tam = { width: 1280, height: 800 }, idioma = 'es', url = URL_, abierto, sinPcsx2 = false } = {}) {
+async function abrir(nav, errores, { vacia = false, tam = { width: 1280, height: 800 }, idioma = 'es', url = URL_, abierto, sinPcsx2 = false, viejo = false } = {}) {
   const ctx = await nav.newContext({ viewport: tam });
-  await ctx.addInitScript(({ vacia, idioma, abierto, sinPcsx2 }) => {
+  await ctx.addInitScript(({ vacia, idioma, abierto, sinPcsx2, viejo }) => {
+    if (viejo) localStorage.setItem('prueba.emu', JSON.stringify({ abierto: null, faltaMotor: false, listo: true, propio: true, viejo: true }));
     if (abierto !== undefined) localStorage.setItem('prueba.emu', JSON.stringify({ abierto, faltaMotor: false, listo: true, seguir: false }));
     localStorage.setItem('rex-idioma-elegido', '1'); localStorage.setItem('rex-idioma', idioma); localStorage.setItem('rex.linux.avisoVisto', '1');
     localStorage.setItem('rex.tutorial', '{"pc":1,"cel":1,"que":1}'); sessionStorage.setItem('rex-saludo', '1');
@@ -68,8 +69,8 @@ async function abrir(nav, errores, { vacia = false, tam = { width: 1280, height:
     };
     Object.assign(R, {
       emu_abierto: () => E.abierto, emu_panel: () => null, emu_orden: a => { if (!E.abierto) throw 'SIN_JUEGO'; if (!ORDENES[a.que]) throw 'orden sin simular: ' + a.que; return ORDENES[a.que](a.v); },
-      emu_motor: a => ({ dentro: ['ps1', 'psp', 'ps2'].includes(a.consola), listo: E.listo, propio: a.consola === 'psp' ? !!E.propio : null, nombre: a.consola === 'ps2' ? 'PS2REX' : null, emulador: '', opciones }),
-      emu_motor_bajar: a => { E.listo = true; E.faltaMotor = false; if (a.propio != null) E.propio = a.propio; },
+      emu_motor: a => ({ dentro: ['ps1', 'psp', 'ps2'].includes(a.consola), listo: E.listo, propio: a.consola === 'psp' ? !!E.propio : null, viejo: a.consola === 'psp' && !!E.viejo, nombre: a.consola === 'ps2' ? 'PS2REX' : null, emulador: '', opciones }),
+      emu_motor_bajar: a => { E.listo = true; E.faltaMotor = E.viejo = false; if (a.propio != null) E.propio = a.propio; },
       emu_recuerdo: () => ({ calidad: null, ajustes: null, seguir: E.seguir }),
       emu_jugar: a => { if (E.faltaMotor && !a.juego.aparte) throw 'FALTA_MOTOR'; E.abierto = { consola: 'ps1', id: 'ps1-20001', serie: '', titulo: 'Crash Bandicoot', dentro: true, segundos: 0 }; },
     });
@@ -91,7 +92,7 @@ async function abrir(nav, errores, { vacia = false, tam = { width: 1280, height:
     const oyentes = [];
     window.__emitir = (payload, nombre = 'emu') => oyentes.filter(x => x[0] === nombre).forEach(x => x[1]({ payload }));
     window.__TAURI__ = { core: { invoke: async (c, a) => { window.__llamadas.push([c, a]); if (R[c]) return R[c](a || {}); throw 'sin simular'; } }, event: { listen: async (n, f) => { oyentes.push([n, f]); return () => {}; } }, dialog: { open: async o => (o.directory ? '/juegos/nueva' : window.__elegir || '/juegos/suelto.iso') } };
-  }, { vacia, idioma, abierto, sinPcsx2 });
+  }, { vacia, idioma, abierto, sinPcsx2, viejo });
   const p = await ctx.newPage();
   p.on('pageerror', e => errores.push(String(e)));
   p.on('dialog', d => { errores.push('cuadro inesperado: ' + d.message()); d.dismiss(); });
@@ -367,6 +368,15 @@ const tab = (p, t) => p.click(`.emuTabs [data-tab="${t}"]`);
   await p.click('.emuFranja [data-a="motor-propio"]');
   await p.waitForSelector('.emuFranja [data-a="motor-propio"][data-si]', { state: 'attached' });
   assert.deepStrictEqual((await llamo(p, 'emu_motor_bajar')).map(x => x.propio), [null, null, true, false]);
+  await p.context().close();
+
+  // PSREX de una versión anterior: se ofrece actualizarlo.
+  p = await abrir(nav, errores, { viejo: true });
+  await tab(p, 'psp');
+  await p.evaluate(() => { document.querySelector('.emuFranja .emuMas').open = true; });
+  await p.click('.emuFranja [data-al-dia]');
+  await p.waitForFunction(() => !document.querySelector('.emuFranja [data-al-dia]'));
+  assert.deepStrictEqual((await llamo(p, 'emu_motor_bajar')).map(x => x.propio), [true]);
   await p.context().close();
 
   // PS2 con PCSX2 instalado: abre PCSX2; quitando la marca, PS2REX dentro de REX.
