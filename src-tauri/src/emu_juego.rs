@@ -1,6 +1,6 @@
 //! El juego de consola que está abierto: lo lanza, le pone la calidad y le pasa lo que pide el panel (trucos en vivo,
-//! momentos guardados, ajustes). PS1 y PSP corren dentro de REX (rex-consola con el motor de la app del celular); PS2,
-//! PS3 y PS4, en su emulador, y REX entra a sus trucos por la puerta que ese emulador trae (PINE). Firmado: CAZU
+//! momentos guardados, ajustes). PS1, PSP y PS2 (PS2REX) corren dentro de REX (rex-consola con el motor de la app del
+//! celular); PS3, PS4 y, si se prefiere, PS2 y PSP, en su emulador, y REX entra a sus trucos por la puerta que ese emulador trae (PINE). Firmado: CAZU
 use crate::emuladores;
 use crate::play;
 use serde::Deserialize;
@@ -17,12 +17,18 @@ use tauri::{AppHandle, Emitter, Manager};
 type R<T> = Result<T, String>;
 
 /// Lo que corre dentro de REX: consola, núcleo de libretro, sus archivos propios y cómo saber que ya están.
-struct Motor { consola: &'static str, nucleo: &'static str, sistema: &'static str, seña: &'static str }
+/// `zip`: de dónde se baja un motor nuestro; vacío = de libretro.
+struct Motor { consola: &'static str, nucleo: &'static str, sistema: &'static str, seña: &'static str, zip: &'static str }
 const MOTORES: &[Motor] = &[
     // Trae su propio arranque libre: no hace falta la BIOS.
-    Motor { consola: "ps1", nucleo: "pcsx_rearmed", sistema: "", seña: "" },
-    Motor { consola: "psp", nucleo: "ppsspp", sistema: "PPSSPP", seña: "bios/PPSSPP/compat.ini" },
+    Motor { consola: "ps1", nucleo: "pcsx_rearmed", sistema: "", seña: "", zip: "" },
+    Motor { consola: "psp", nucleo: "ppsspp", sistema: "PPSSPP", seña: "bios/PPSSPP/compat.ini", zip: "" },
+    // PS2REX: Play! con los cambios de REX (android/ps2). No pide BIOS; abre menos juegos que PCSX2.
+    Motor { consola: "ps2", nucleo: "rexps2", sistema: "", seña: "", zip: "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rexps2-windows-x86_64.zip" },
 ];
+const PS2REX: &str = "PS2REX";
+/// PS2REX solo está compilado para Windows de 64 bits; en lo demás, PS2 se juega con PCSX2.
+const HAY_PS2REX: bool = cfg!(all(windows, target_arch = "x86_64"));
 /// PSREX, el PSP de REX (PPSSPP con nuestros cambios, android/psp). Si está bajado, se usa en vez del de libretro.
 const PSREX: &str = "rexpsp";
 const PSREX_ZIP: &str = "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rexpsp-windows-x86_64.zip";
@@ -32,7 +38,7 @@ fn con_psrex(app: &AppHandle, c: &str) -> bool { hay_psrex(c) && esta(app, PSREX
 fn nucleo(app: &AppHandle, m: &Motor) -> &'static str { if con_psrex(app, m.consola) { PSREX } else { m.nucleo } }
 /// Las partidas rápidas de un motor de PSP no abren en el otro: cada uno guarda las suyas.
 fn rapidas(app: &AppHandle, c: &str) -> &'static str { if con_psrex(app, c) { "rapidas_rex" } else { "rapidas" } }
-fn motor(c: &str) -> Option<&'static Motor> { MOTORES.iter().find(|m| m.consola == c) }
+fn motor(c: &str) -> Option<&'static Motor> { MOTORES.iter().find(|m| m.consola == c && (c != "ps2" || HAY_PS2REX)) }
 /// El emulador de emuladores.rs que juega esa consola.
 fn externo(c: &str) -> Option<&'static str> { Some(match c { "ps2" => "pcsx2", "ps3" => "rpcs3", "ps4" => "shadps4", "ps5" => "kyty", "psp" => "ppsspp", _ => return None }) }
 
@@ -56,15 +62,15 @@ async fn aparte<T: Send + 'static>(f: impl FnOnce() -> R<T> + Send + 'static) ->
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
-/// Qué hay para esa consola: `{dentro, listo, propio, emulador, opciones}`. `propio`: ¿está puesto PSREX? (null si aquí no se puede). `opciones` = todos los ajustes, con su explicación.
+/// Qué hay para esa consola: `{dentro, listo, propio, nombre, emulador, opciones}`. `propio`: ¿está puesto PSREX? (null si aquí no se puede). `opciones` = todos los ajustes, con su explicación; con `aparte`, los del emulador aparte.
 #[tauri::command(async)]
-pub fn emu_motor(app: AppHandle, consola: String) -> Value {
+pub fn emu_motor(app: AppHandle, consola: String, aparte: Option<bool>) -> Value {
     let m = motor(&consola);
-    let opciones = match rex_ps1::vivo::Consola::de(&consola) { Ok(c) if m.is_some() => json!(rex_ps1::opciones::de(c)), _ => play::opciones(&consola) };
+    let opciones = match rex_ps1::vivo::Consola::de(&consola) { Ok(c) if m.is_some() && aparte != Some(true) => json!(rex_ps1::opciones::de(c)), _ => play::opciones(&consola) };
     // Los textos son los mismos de la app del celular. Vulkan, dentro de REX, solo está en el celular.
     let mut opciones: Value = serde_json::from_str(&opciones.to_string().replace("celulares", "equipos").replace("celular", "PC")).unwrap_or(opciones);
     if let Some(l) = opciones.as_array_mut() { l.retain(|o| o["id"] != "rex_grafica") }
-    json!({ "dentro": m.is_some(), "listo": m.is_some_and(|m| listo(&app, m)), "propio": hay_psrex(&consola).then(|| esta(&app, PSREX)), "emulador": externo(&consola), "opciones": opciones })
+    json!({ "dentro": m.is_some(), "listo": m.is_some_and(|m| listo(&app, m)), "propio": hay_psrex(&consola).then(|| esta(&app, PSREX)), "nombre": (consola == "ps2" && m.is_some()).then_some(PS2REX), "emulador": externo(&consola), "opciones": opciones })
 }
 
 /// Baja lo que falta para jugar esa consola dentro de REX (1 a 17 MB). El avance sale en Descargas.
@@ -78,7 +84,10 @@ pub async fn emu_motor_bajar(app: AppHandle, consola: String, propio: Option<boo
         match crate::consola::bajar_nucleo_de(&app, PSREX, PSREX_ZIP).await { Ok(()) => falta = false, Err(e) if propio.is_some() => return Err(e), Err(_) => {} }
     }
     if propio == Some(false) { falta = !esta(&app, m.nucleo) }
-    if falta { crate::consola::bajar_nucleo(&app, m.nucleo).await?; }
+    if falta && m.zip.is_empty() { crate::consola::bajar_nucleo(&app, m.nucleo).await?; }
+    if falta && !m.zip.is_empty() {
+        crate::consola::bajar_nucleo_de(&app, m.nucleo, m.zip).await.map_err(|e| format!("No pude bajar {PS2REX}. Mientras tanto puedes usar PCSX2. ({e})"))?;
+    }
     if propio == Some(false) && con_psrex(&app, &consola) {
         std::fs::remove_file(crate::consola::ruta_nucleo(&app, PSREX)?).map_err(|e| format!("No pude quitar PSREX: {e}"))?;
     }
@@ -126,10 +135,10 @@ pub struct Pedido {
     titulo: String,
     #[serde(default)] calidad: String,
     #[serde(default)] ajustes: BTreeMap<String, String>,
-    /// Seguir donde quedó (PS1 y PSP).
+    /// Seguir donde quedó (dentro de REX).
     #[serde(default)] seguir: bool,
     #[serde(default)] llena: bool,
-    /// PSP: abrirlo en PPSSPP y no dentro de REX.
+    /// PSP y PS2: abrirlo en PPSSPP o PCSX2 y no dentro de REX.
     #[serde(default)] aparte: bool,
 }
 

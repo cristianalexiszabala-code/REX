@@ -15,7 +15,11 @@
   const NUCLEO = { nes: "fceumm", snes: "snes9x", gb: "gambatte", gba: "mgba", md: "genesis_plus_gx", nds: "melondsds" };
   const EXTENSIONES = ["iso", "bin", "cue", "chd", "cso", "pbp", "m3u", "nes", "fds", "sfc", "smc", "gb", "gbc", "gba", "md", "gen", "smd", "sms", "gg", "nds"];
   const POR_PANEL = ["ps1", "psp", "ps2", "ps3", "ps4"]; // se abren con emu_jugar
-  const DENTRO = ["ps1", "psp"];
+  const DENTRO = ["ps1", "psp"]; // siempre dentro de REX; PS2 solo donde hay PS2REX (lo dice emu_motor)
+  const dentroDe = c => DENTRO.includes(c) || (c === "ps2" && !!MOTORES.ps2?.dentro);
+  /** ¿Ese juego va al emulador aparte? PSP: si se marcó. PS2: con PCSX2 instalado abre PCSX2, salvo que se quite la marca. */
+  const aparteDe = j => (j.consola === "psp" ? !!EmuComun.leer(j.id).aparte
+    : j.consola === "ps2" && (!dentroDe("ps2") || (!!externo("pcsx2")?.instalado && (EmuComun.leer(j.id).aparte ?? true))));
   const PARTIDAS = ["ps1", "psp", "ps2"];
   const COMPRIMIDO = /\.(zip|7z|rar|r\d\d|00\d)$/i;
   const TECLAS_DENTRO = "Flechas, Z/X/A/S, Q/W, Enter = Start · F5 guardar, F9 cargar, F11 pantalla completa, Espacio = rápido, Esc = panel del juego. Mandos USB o Bluetooth: el botón del medio abre el panel.";
@@ -62,25 +66,27 @@
     if (!cargado) return "";
     let titulo = "", sub = "", principal = "", mas = "", aviso_ = "";
     const bajando = k => BAJANDO.has(k);
-    if (DENTRO.includes(tab)) {
+    const ps2rex = dentroDe("ps2") && MOTORES.ps2.nombre;
+    if (dentroDe(tab) && !(tab === "ps2" && externo("pcsx2")?.instalado)) {
       const m = MOTORES[tab];
       titulo = "REX Consola";
       sub = "Se juega dentro de REX, sin BIOS";
       if (m?.propio) sub = "PSREX, el motor de PSP de REX, sin BIOS";
+      if (tab === "ps2") sub = `${m.nombre}, sin BIOS. Abre menos juegos que PCSX2, pero no pide BIOS`;
       principal = !m ? "" : m.listo ? `<span class="emuListo">✓ Listo</span>`
         : bajando("motor-" + tab) || bajando("sistema-" + tab) ? btn("", "Bajando…", "boton sec", "disabled") : btn("bajar-motor", "Bajar (unos MB)", "boton", `data-n="${tab}"`);
       if (m?.listo && m.propio != null && !bajando("motor-psp")) mas += m.propio
         ? btn("motor-propio", "Volver al motor de siempre") : btn("motor-propio", "Probar PSREX, el PSP de REX", "boton sec", 'data-si="1"');
-      // PSP: PPSSPP queda como segunda opción, aparte.
-      const e = tab === "psp" && externo("ppsspp");
+      // PSP y PS2: PPSSPP y PCSX2 quedan como segunda opción, aparte.
+      const sid = tab === "psp" ? "ppsspp" : tab === "ps2" ? "pcsx2" : "", e = externo(sid);
       if (e) {
-        const h = hallado("ppsspp");
-        if (bajando("emulador-ppsspp")) mas += btn("", "Bajando de GitHub…", "boton sec", "disabled");
+        const h = hallado(sid);
+        if (bajando("emulador-" + sid)) mas += btn("", "Bajando de GitHub…", "boton sec", "disabled");
         else {
-          if (!e.instalado && h) mas += btn("usar", "Usar el PPSSPP que ya tengo", "boton sec", `data-e="ppsspp"`);
-          if (e.instalado && e.abre_solo) mas += btn("abrir", "Abrir PPSSPP", "boton sec", `data-e="ppsspp"`);
-          if (!e.manual) mas += btn("instalar", e.instalado ? "Actualizar PPSSPP" : "Bajar PPSSPP", "boton sec", `data-e="ppsspp"`);
-          mas += btn("ubicar", "Elegir un PPSSPP que ya tengo", "boton sec", `data-e="ppsspp"`);
+          if (!e.instalado && h) mas += btn("usar", `Usar el ${e.nombre} que ya tengo`, "boton sec", `data-e="${sid}"`);
+          if (e.instalado && e.abre_solo) mas += btn("abrir", `Abrir ${e.nombre}`, "boton sec", `data-e="${sid}"`);
+          if (!e.manual) mas += btn("instalar", e.instalado ? `Actualizar ${e.nombre}` : `Bajar ${e.nombre}`, "boton sec", `data-e="${sid}"`);
+          mas += btn("ubicar", `Elegir un ${e.nombre} que ya tengo`, "boton sec", `data-e="${sid}"`);
         }
       }
       mas += `<p class="ayuda">${TECLAS_DENTRO}</p>`;
@@ -109,6 +115,7 @@
       if (!e.manual && (e.instalado || h)) mas += btn("instalar", e.propio ? "Usar el de REX" : e.instalado ? "Actualizar" : "Bajar", "boton sec", `data-e="${id}"`);
       if (e.instalado || !e.manual) mas += btn("ubicar", "Elegir otro que ya tengo", "boton sec", `data-e="${id}"`);
       if (e.version) sub = `${sub} · versión ${e.version}`;
+      if (tab === "ps2" && ps2rex) mas += `<p class="ayuda">${ps2rex} juega sin BIOS: quita la marca de PCSX2 en la ficha del juego.</p>`;
     }
     return `<div class="emuFranja tarjeta" data-c="${tab}">
       <div class="emuFranjaTxt"><b data-no-traducir>${esc(titulo)}</b><small>${esc(sub)}</small></div>
@@ -204,7 +211,7 @@
   async function estado() {
     BAJANDO = new Set(await invoke("descargas_en_curso").catch(() => []));
     [NUCLEOS, EXTERNOS] = await Promise.all([invoke("consola_nucleos"), invoke("emuladores_lista")]);
-    await Promise.all(DENTRO.map(async c => { MOTORES[c] = await invoke("emu_motor", { consola: c }).catch(() => null); }));
+    await Promise.all([...DENTRO, "ps2"].map(async c => { MOTORES[c] = await invoke("emu_motor", { consola: c }).catch(() => null); }));
   }
   async function buscar() {
     if (buscando) return;
@@ -249,10 +256,10 @@
         if (si) await abrirPanel();
         return;
       }
-      const aparte = j.consola === "psp" && !!EmuComun.leer(j.id).aparte;
-      const emu = aparte || !DENTRO.includes(j.consola) ? APARTE[j.consola] : "";
+      const aparte = aparteDe(j);
+      const emu = aparte || !dentroDe(j.consola) ? APARTE[j.consola] : "";
       if (emu && !(await aceptado(emu))) return;
-      const motor = await invoke("emu_motor", { consola: j.consola });
+      const motor = await invoke("emu_motor", { consola: j.consola, aparte });
       const p = EmuComun.adoptar(j.id, await invoke("emu_recuerdo", { consola: j.consola, id: j.id }).catch(() => null));
       const pedido = { consola: j.consola, ruta: j.ruta, id: j.id, serie: j.serie || "", titulo: j.nombre, calidad: p.calidad, ajustes: EmuComun.valores(motor.opciones, p), seguir, llena: false, aparte };
       FALLOS.delete(j.id);
@@ -300,12 +307,12 @@
     if (!hueco || !j.consola) return;
     const porPanel = POR_PANEL.includes(j.consola);
     const [motor, rec, abierto] = await Promise.all([
-      porPanel && j.consola !== "ps4" ? invoke("emu_motor", { consola: j.consola }).catch(() => null) : null,
+      porPanel && j.consola !== "ps4" ? invoke("emu_motor", { consola: j.consola, aparte: aparteDe(j) }).catch(() => null) : null,
       porPanel ? invoke("emu_recuerdo", { consola: j.consola, id: j.id }).catch(() => null) : null,
       porPanel ? invoke("emu_abierto").catch(() => null) : null,
     ]);
     if (mio !== turnoExtra || !hueco.isConnected) return;
-    const aparte = j.consola === "psp" && !!EmuComun.leer(j.id).aparte;
+    const aparte = aparteDe(j);
     const abiertoEste = abierto && abierto.id === j.id;
     const opciones = motor?.opciones || [];
     const p = EmuComun.adoptar(j.id, rec);
@@ -315,7 +322,7 @@
     const fallo = FALLOS.get(j.id);
     hueco.innerHTML = `${fallo ? `<p class="emuFallo" role="alert">⚠️ ${esc(fallo)}</p>` : ""}
       ${abiertoEste ? '<button class="boton" data-x="panel">Abrir panel del juego</button>' : ""}
-      ${!abierto && rec?.seguir && DENTRO.includes(j.consola) && !aparte ? '<button class="boton sec" data-x="seguir">Seguir donde quedaste</button>' : ""}
+      ${!abierto && rec?.seguir && dentroDe(j.consola) && !aparte ? '<button class="boton sec" data-x="seguir">Seguir donde quedaste</button>' : ""}
       ${opciones.length ? `<div class="emuCalidad" role="group" aria-label="Calidad">${EmuComun.CALIDADES.map(([c, n, t]) => `<button class="chip${p.calidad === c ? " on" : ""}" data-calidad="${c}" aria-pressed="${p.calidad === c}"><b>${n}</b><small>${t}</small></button>`).join("")}</div>
       <details class="emuUno"><summary class="boton sec">Ajustes uno por uno</summary><div>${opciones.map(o => `<label><b>${esc(paraPc(o.nombre))}</b><small>${esc(paraPc(o.explica))}</small>
         <select data-ajuste="${esc(o.id)}">${o.valores.map(v => `<option value="${esc(v.v)}">${esc(paraPc(v.t))}</option>`).join("")}</select></label>`).join("")}</div></details>` : ""}
@@ -339,11 +346,12 @@
       const q = EmuComun.leer(j.id);
       EmuComun.guardar(j.id, { ...q, aj: { ...q.aj, [id]: ev.target.value } });
     };
-    // PSP: con PPSSPP aparte, por juego.
+    // PSP y PS2: con su emulador aparte, por juego.
     const mas = d.querySelector(".emuOpciones > div");
     mas?.querySelector(".emuAparte")?.remove();
-    if (mas && j.consola === "psp" && externo("ppsspp")?.instalado) {
-      mas.insertAdjacentHTML("afterbegin", '<label class="emuAparte"><input type="checkbox"> <span>Abrir este juego en PPSSPP (programa aparte)</span></label>');
+    const otro = j.consola === "psp" ? externo("ppsspp") : j.consola === "ps2" && dentroDe("ps2") ? externo("pcsx2") : null;
+    if (mas && otro?.instalado) {
+      mas.insertAdjacentHTML("afterbegin", `<label class="emuAparte"><input type="checkbox"> <span>Abrir este juego en ${otro.nombre} (programa aparte)</span></label>`);
       const c = mas.querySelector(".emuAparte input");
       c.checked = aparte;
       c.onchange = () => { EmuComun.guardar(j.id, { ...EmuComun.leer(j.id), aparte: c.checked }); extra(j, d); };
