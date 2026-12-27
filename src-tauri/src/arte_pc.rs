@@ -260,7 +260,7 @@ fn en_disco(j: &Juego, appid: Option<&str>, raices: &[PathBuf]) -> Halladas {
 
 /* ---------------- en internet ---------------- */
 
-const CDN: &str = "https://shared.cloudflare.steamstatic.com/store_item_assets/";
+const CDN: &str = "https://shared.akamai.steamstatic.com/store_item_assets/";
 
 /// Nombres de carpeta que no dicen qué juego es: buscarlos daría la imagen de otro.
 fn generico(n: &str) -> bool {
@@ -272,7 +272,8 @@ fn cliente() -> R<reqwest::Client> {
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(6))
         .timeout(Duration::from_secs(15))
-        .redirect(reqwest::redirect::Policy::none())
+        // Steam a veces manda de un servidor suyo a otro; fuera de sus sitios no se sigue.
+        .redirect(reqwest::redirect::Policy::custom(|a| if a.previous().len() < 4 && sitio_ok(a.url().as_str()).is_some() { a.follow() } else { a.stop() }))
         .user_agent(concat!("REX/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| e.to_string())

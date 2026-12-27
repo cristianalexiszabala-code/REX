@@ -6,7 +6,7 @@
 const MAX_FONDOS = 12, MAX_ARCHIVO = 8 * 1024 * 1024;
 const LADO = { portada: 900, fondo: 1920, logo: 800 };
 const NOMBRE = { portada: "Portada", fondo: "Fondo", logo: "Logo" };
-const ORIGEN = { juego: "Del juego", steam: "Steam", vndb: "VNDB", mia: "Tuya", quitada: "Quitada", "": "Sin imagen" };
+const ORIGEN = { juego: "Del juego", steam: "Steam", vndb: "VNDB", gog: "GOG", dlsite: "DLsite", mia: "Tuya", quitada: "Quitada", "": "Sin imagen" };
 const VELO = "linear-gradient(90deg, rgba(6,4,12,.92), rgba(6,4,12,.74) 45%, rgba(6,4,12,.22))";
 
 const marcas = {};            // id → { portada, fondo, logo, buscado, internet, v }
@@ -124,7 +124,7 @@ async function cargar() {
   if (delInicio) pintarInicio();
 }
 function pendiente(net) {
-  const falta = j => { const m = marcas[j.id]; if (!m || !m.buscado) return true; return net && !m.internet && (!m.fondo || !m.logo || (!m.portada && !j.portada)); };
+  const falta = j => { const m = marcas[j.id]; if (!m || !m.buscado) return true; return net && !m.internet && (!m.fondo || !m.logo || m.logo === "juego" || (!m.portada && !j.portada)); };
   const sirve = j => !fallos.has(j.id) && !hechos.has(j.id + "|" + net) && falta(j);
   const a = abierto && juego(abierto);
   return a && sirve(a) ? a : JUEGOS.find(sirve);
@@ -185,13 +185,10 @@ function abrir(id) {
   }
   async function poner(tipo, cambio) {
     if (ocupada) return;
-    ocupada = true; d.classList.add("ocupada"); avisar("Guardando…");
+    ocupada = true; d.classList.add("ocupada"); avisar(cambio.datos || cambio.url || cambio.quitar ? "Guardando…" : "Buscando…");
     try {
-      let r = await invoke("arte_poner", { id, tipo, datos: null, url: null, quitar: false, ...cambio });
+      const r = await invoke("arte_poner", { id, tipo, datos: null, url: null, quitar: false, internet: conInternet(), ...cambio });
       aplicar(r);
-      // Volver a la automática y no queda ninguna guardada: se busca ahora mismo.
-      const vuelve = !cambio.datos && !cambio.url && !cambio.quitar;
-      if (vuelve && !r.arte[tipo] && !(tipo === "portada" && r.juego.portada)) { avisar("Buscando…"); aplicar(await invoke("arte_auto", { id, internet: conInternet() })); }
       avisar("✓ Listo");
     } catch (e) { avisar(String(e), true); }
     ocupada = false; d.classList.remove("ocupada");
