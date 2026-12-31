@@ -119,6 +119,9 @@ function ponerAlDia(g) {
 }
 const ESTILOS = [["agujero", "Agujero"], ["quasar", "Quasar"], ["ojo", "Ojo"], ["neon", "Neón"], ["galaxia", "Galaxia"], ["aurora", "Aurora"], ["oceano", "Océano"],
   ["retro", "Retro"], ["suave", "Suave"], ["pop", "Pop"], ["cristal", "Cristal"], ["minimo", "Mínimo"]];
+// Nombre que se ve (la clave guardada no cambia).
+const NOMBRES = { "Palanca": "Palanca grande", "Solo cruceta": "Cruz y un botón" };
+const nombre = n => NOMBRES[n] || n;
 const MOTOR_PERFIL = m => /tyrano|renpy|novela|kirikiri/i.test(m || "") ? "Novela visual" : "RPG clásico";
 
 const LS = "rex.mando";
@@ -174,13 +177,37 @@ const CSS = `
 .rxmd-panel{position:absolute;pointer-events:auto;background:rgba(14,10,24,.94);color:#f3eefe;border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:12px;box-shadow:0 14px 40px rgba(0,0,0,.5);font-size:14px;display:grid;gap:10px;max-height:calc(100% - 24px);overflow:auto}
 .rxmd-panel h4{margin:0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.6}
 .rxmd-panel .fila{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.rxmd-panel button,.rxmd-panel select,.rxmd-panel input[type=text]{font:inherit;color:inherit;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:10px;padding:8px 11px;min-height:38px}
+.rxmd-panel button,.rxmd-panel select,.rxmd-panel input[type=text]{font:inherit;color:inherit;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:10px;padding:8px 11px;min-height:44px}
 .rxmd-panel select option{color:#000}
 .rxmd-panel button.si{background:linear-gradient(135deg,var(--c1),color-mix(in srgb,var(--c1) 50%,var(--c2)));border-color:transparent;color:#fff;font-weight:700}
 .rxmd-panel button[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px var(--c1)}
 .rxmd-panel label{display:flex;gap:8px;align-items:center;justify-content:space-between}
 .rxmd-panel input[type=range]{flex:1;accent-color:var(--c1);min-width:100px}
-.rxmd-menu{left:calc(8px + env(safe-area-inset-left));top:calc(52px + env(safe-area-inset-top));width:min(300px,calc(100% - 16px))}
+/* menú: barra fija arriba y solo se desplaza lo de abajo */
+.rxmd-velo{position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:auto}
+.rxmd .rxmd-panel.rxmd-menu{left:calc(8px + env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top));width:min(320px,calc(100% - 16px));max-height:calc(100% - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:0;padding:0;overflow:hidden}
+.rxmd-cab{display:flex;gap:6px;align-items:center;padding:8px;border-bottom:1px solid rgba(255,255,255,.14)}
+.rxmd-cab b{flex:1;min-width:0;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rxmd-panel .rxmd-cab button{white-space:nowrap}
+.rxmd-panel button.sale{color:#ff9a9a}
+.rxmd-cuerpo{overflow:auto;overscroll-behavior:contain;min-height:0;padding:10px}
+.rxmd-cuerpo>*+*{margin-top:10px}
+.rxmd-tarjs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.rxmd-tarj{position:relative;display:grid;min-width:0}
+.rxmd-panel .rxmd-tarj>button[data-perfil]{display:grid;gap:4px;align-content:start;padding:5px;font-size:12px;min-width:0}
+.rxmd-panel .rxmd-tarj>button[data-borrarp]{position:absolute;top:0;right:0;width:44px;padding:0;background:none;border:0}
+.rxmd-tarj .conf{display:grid;gap:6px;align-content:center;justify-items:center;text-align:center;font-size:12px;border:1px solid #ff9a9a;border-radius:10px;padding:5px}
+.rxmd-mini{display:block;position:relative;width:100%;padding-top:56.25%;border-radius:8px;background:rgba(0,0,0,.45);overflow:hidden}
+.rxmd-mini i{position:absolute;transform:translate(-50%,-50%);border-radius:50%;background:rgba(255,255,255,.75);font-style:normal;display:flex;align-items:center;justify-content:center}
+.rxmd-mini i.pildora{border-radius:99px}.rxmd-mini i.cuadro{border-radius:25%}
+.rxmd-mini i.palanca{background:radial-gradient(circle,var(--c1) 40%,transparent 45%);border:2px solid var(--c1);box-sizing:border-box}
+.rxmd-mini i.cruceta{background:none;color:var(--c2);font-size:22px;line-height:1}
+.rxmd-grandes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.rxmd-panel .rxmd-grandes button{min-height:52px;font-weight:700}
+.rxmd-grandes button:first-child{grid-column:1/-1}
+.rxmd-panel summary{min-height:44px;line-height:44px;cursor:pointer;font-weight:700;border-top:1px solid rgba(255,255,255,.1)}
+.rxmd-panel details label{min-height:44px}
+.rxmd-extra{display:none}.con-mas .rxmd-extra{display:contents}
 .rxmd-estilos{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .rxmd-estilos button{padding:6px 2px!important;font-size:11px!important;display:grid;gap:4px;justify-items:center}
 .rxmd-estilos button i{width:26px;height:26px;border-radius:50%;background:var(--m);border:2px solid var(--mb)}
@@ -197,16 +224,16 @@ const CSS = `
 .rxmd-barra.abajo~.rxmd-prop.arriba{bottom:auto;top:calc(8px + env(safe-area-inset-top))}
 @media (orientation:landscape){.rxmd-prop{transform:none;left:calc(8px + env(safe-area-inset-left));width:min(400px,46%)}.rxmd-prop.der{left:auto;right:calc(8px + env(safe-area-inset-right))}}
 .rxmd-barra{box-sizing:border-box}
-@media (orientation:landscape) and (max-height:500px){.rxmd .rxmd-barra{gap:4px;padding:6px;font-size:12px}.rxmd .rxmd-barra button,.rxmd .rxmd-barra select{padding:6px 8px;min-height:36px}}
+@media (orientation:landscape) and (max-height:500px){.rxmd .rxmd-barra{gap:4px;padding:6px;font-size:12px}.rxmd .rxmd-barra button,.rxmd .rxmd-barra select{padding:6px 8px}}
 .rxmd.moviendo .rxmd-panel{opacity:.12;pointer-events:none}
 /* teclado */
 .rxmd-tec{position:absolute;left:0;right:0;bottom:0;pointer-events:auto;background:rgba(10,7,18,.93);border-top:1px solid rgba(255,255,255,.14);padding:8px 6px calc(8px + env(safe-area-inset-bottom));display:grid;gap:6px;transform:translateY(105%);transition:transform .25s cubic-bezier(.2,.8,.2,1)}
 .rxmd-tec.ver{transform:none}
 /* dentro del visor de REX la pastilla sobra: sus opciones están en el botón ⋯ del visor */
-.rxmd.en-visor .rxmd-pill{display:none}.rxmd.en-visor .rxmd-menu{top:calc(8px + env(safe-area-inset-top));left:calc(48px + env(safe-area-inset-left))}
+.rxmd.en-visor .rxmd-pill{display:none}.rxmd.en-visor .rxmd-panel.rxmd-menu{left:calc(48px + env(safe-area-inset-left));width:min(320px,calc(100% - 56px))}
 /* celular acostado: paneles y teclado más bajitos para que el juego se siga viendo */
 @media (orientation:landscape) and (max-height:500px){
-  .rxmd .rxmd-menu{width:min(340px,calc(100% - 16px))}.rxmd .rxmd-panel{padding:10px;gap:8px;font-size:13px}
+  .rxmd .rxmd-panel.rxmd-menu{width:min(430px,calc(100% - 56px))}.rxmd .rxmd-panel{padding:10px;gap:8px;font-size:13px}.rxmd .rxmd-panel.rxmd-menu{padding:0}.rxmd .rxmd-panel.rxmd-barra{padding:6px;gap:4px}.rxmd-tarjs{grid-template-columns:repeat(3,1fr)}
   .rxmd .rxmd-tec{gap:4px;padding-top:5px;padding-bottom:calc(5px + env(safe-area-inset-bottom))}.rxmd .rxmd-tec button{min-height:32px;font-size:14px}}
 .rxmd-tec .f{display:flex;gap:5px;justify-content:center}
 .rxmd-tec button{flex:1 1 0;max-width:56px;min-height:42px;border-radius:9px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.09);color:#fff;font:600 16px system-ui,sans-serif;padding:0}
@@ -422,11 +449,27 @@ function vigilar() {
 function aviso(t) { avisoEl.textContent = t; avisoEl.classList.add("ver"); clearTimeout(aviso.t); aviso.t = setTimeout(() => avisoEl.classList.remove("ver"), 1600); }
 
 /* ---------- perfiles ---------- */
-function usarPerfil(n) { if (!cfg.perfiles[n]) return; nombrePerfil = n; cfg.porJuego[clave] = n; guardar(); dibujar(); aviso("🎮 " + n); }
+function usarPerfil(n) { if (!cfg.perfiles[n]) return; nombrePerfil = n; cfg.porJuego[clave] = n; guardar(); dibujar(); aviso("🎮 " + nombre(n)); }
 function siguiente() { const l = Object.keys(cfg.perfiles); usarPerfil(l[(l.indexOf(nombrePerfil) + 1) % l.length]); }
 
 /* ---------- menú ---------- */
-function cerrarMenu() { menuEl?.remove(); menuEl = null; pill.classList.remove("abierta"); }
+let veloEl = null, desdeMenu = false, panelAvisado = false;
+// El visor tiene que saber si hay algo abierto: así «atrás» cierra esto antes de contar para salir.
+function avisarPanel() {
+  const a = !!(menuEl || editando || tecladoEl?.classList.contains("ver"));
+  if (a === panelAvisado) return;
+  panelAvisado = a; try { parent !== root && parent.postMessage({ rex: true, id: J.id, op: "panel", abierto: a }, "*"); } catch (e) {}
+}
+// Un paso atrás: propiedades → edición (guardando) → menú → teclado.
+function atras() {
+  if (!raiz) return false;
+  if (editando) { if (propEd) seleccionar(null); else terminar(); }
+  else if (menuEl) cerrarMenu();
+  else if (tecladoEl?.classList.contains("ver")) teclado(false);
+  else return false;
+  return true;
+}
+function cerrarMenu() { menuEl?.remove(); veloEl?.remove(); menuEl = veloEl = null; pill.classList.remove("abierta"); avisarPanel(); }
 function cruces() {
   const [p, c] = Object.keys(CRUZ).map(t => perfil().some(x => x.tipo === t && !x.oculto));
   return p && c ? "las2" : p ? "palanca" : c ? "cruceta" : "no";
@@ -439,68 +482,107 @@ function verCruces(q) {
   });
   guardar(); dibujar();
 }
+// Dibujo pequeño de un juego de controles, con sus posiciones reales (pantalla 16:9, todo en %).
+function miniatura(l) {
+  return '<span class="rxmd-mini">' + l.filter(c => !c.oculto).map(c =>
+    `<i class="${c.tipo === "boton" ? esc(c.forma) : c.tipo}" style="left:${+(cfg.zurdo ? 100 - c.x : c.x)}%;top:${+c.y}%;width:${c.t / 7.11 * (c.forma === "pildora" ? 1.7 : 1)}%;height:${c.t / 4}%">${c.tipo === "cruceta" ? "✚" : ""}</i>`).join("") + "</span>";
+}
+function borrarPerfil(n) {
+  if (PERFILES_BASE[n] || !cfg.perfiles[n]) return;
+  delete cfg.perfiles[n];
+  Object.keys(cfg.porJuego).forEach(j => cfg.porJuego[j] === n && delete cfg.porJuego[j]);
+  if (nombrePerfil === n) { nombrePerfil = MOTOR_PERFIL(J.motor); dibujar(); }
+  guardar(); aviso("Borrado: " + n);
+}
 function abrirMenu() {
   if (menuEl) return cerrarMenu();
-  pill.classList.add("abierta");
+  if (editando) { desdeMenu = false; terminar(); }
+  pill.classList.add("abierta"); teclado(false);
+  veloEl = h("div", "rxmd-velo"); veloEl.addEventListener("click", cerrarMenu);
   menuEl = h("div", "rxmd-panel rxmd-menu");
+  const enVisor = root.parent !== root && J.id;
+  // Fuera del visor (XP/VX) la salida es el ✕ que ya trae la página.
+  const salida = () => !enVisor && document.getElementById("salir");
+  let porBorrar = null;
+  const tarjeta = n => n === porBorrar
+    ? `<div class="rxmd-tarj"><div class="conf">¿Borrar «${esc(nombre(n))}»?<div class="fila"><button data-si="${esc(n)}">Sí</button><button data-no>No</button></div></div></div>`
+    : `<div class="rxmd-tarj"><button data-perfil="${esc(n)}" aria-pressed="${n === nombrePerfil}">${miniatura(cfg.perfiles[n])}<span>${n === nombrePerfil ? "✓ " : ""}${esc(nombre(n))}</span></button>${PERFILES_BASE[n] ? "" : `<button data-borrarp="${esc(n)}" aria-label="Borrar ${esc(n)}">🗑</button>`}</div>`;
   const pinta = () => {
-    menuEl.innerHTML = `<h4>Configuración de botones</h4>
-      <div class="fila">${Object.keys(cfg.perfiles).map(n => `<button data-perfil="${esc(n)}" aria-pressed="${n === nombrePerfil}">${esc(n)}</button>`).join("")}</div>
-      <div class="fila"><button class="si" data-m="editar">✎ Editar botones</button><button data-m="tec">⌨ Teclado</button><button data-m="cerrar">${cerrado() || raiz.classList.contains("oculto") ? "Mostrar botones" : "✖ Cerrar botones"}</button></div>
-      <h4>Cruces</h4>
-      <div class="fila">${[["las2", "Las dos"], ["palanca", "Solo la de movimiento"], ["cruceta", "Solo la normal"], ["no", "Ninguna"]].map(([k, n]) => `<button data-cruces="${k}" aria-pressed="${k === cruces()}">${n}</button>`).join("")}</div>
-      <h4>Botones que se ven</h4>
-      <div class="fila">${perfil().filter(c => c.tipo === "boton").map(c => `<label><input type="checkbox" data-ver="${esc(c.id)}" ${c.oculto ? "" : "checked"}> ${esc(c.txt || c.k)}</label>`).join("")}</div>
-      <h4>Estilo</h4>
-      <div class="rxmd-estilos">${ESTILOS.map(([id, n]) => `<button data-est="${id}" aria-pressed="${id === cfg.estilo}" style="--m:${MUESTRA[id][0]};--mb:${MUESTRA[id][1]}"><i></i>${n}</button>`).join("")}</div>
+    const abiertos = [...menuEl.querySelectorAll("details[open]")].map(d => d.dataset.d), y = menuEl.querySelector(".rxmd-cuerpo")?.scrollTop || 0;
+    const mas = (id, titulo, dentro) => `<details data-d="${id}" ${abiertos.includes(id) ? "open" : ""}><summary>${titulo}</summary>${dentro}</details>`;
+    const casilla = (k, txt, si) => `<label>${txt} <input type="checkbox" data-c="${k}" ${si ? "checked" : ""}></label>`;
+    menuEl.innerHTML = `<div class="rxmd-cab"><button data-m="volver">‹ Volver al juego</button><b>Controles</b>${enVisor || salida() ? '<button class="sale" data-m="salir">Salir</button>' : ""}</div>
+      <div class="rxmd-cuerpo"><h4>Elige tu mando</h4>
+      <div class="rxmd-tarjs">${Object.keys(cfg.perfiles).map(tarjeta).join("")}</div>
+      <div class="rxmd-grandes"><button class="si" data-m="editar">✎ Mover y cambiar botones</button><button data-m="tec">⌨ Teclado</button><button data-m="cerrar">${cerrado() || raiz.classList.contains("oculto") ? "Mostrar botones" : "Esconder botones"}</button></div>
+      <label>Tamaño <input type="range" min="60" max="160" value="${Math.round(cfg.escala * 100)}" data-r="esc"></label>
       <label>Transparencia <input type="range" min="15" max="100" value="${Math.round(cfg.opacidad * 100)}" data-r="op"></label>
-      <label>Tamaño de todo <input type="range" min="60" max="160" value="${Math.round(cfg.escala * 100)}" data-r="esc"></label>
-      <label>Solo 4 direcciones (camina derecho) <input type="checkbox" data-c="dir4" ${cuatro() ? "checked" : ""}></label>
-      <label>Cruz de movimiento donde pongas el dedo <input type="checkbox" data-c="flotante" ${cfg.flotante ? "checked" : ""}></label>
-      <label>Vibrar al tocar <input type="checkbox" data-c="vibrar" ${cfg.vibrar ? "checked" : ""}></label>
-      <label>Aclarar si no los tocas <input type="checkbox" data-c="aclarar" ${cfg.aclarar ? "checked" : ""}></label>
-      <label>Esconder con mando o teclado físico <input type="checkbox" data-c="esconderFisico" ${cfg.esconderFisico ? "checked" : ""}></label>
-      <label>Modo zurdo (al revés) <input type="checkbox" data-c="zurdo" ${cfg.zurdo ? "checked" : ""}></label>`;
+      ${mas("cruces", "Cruces", `<div class="fila">${[["las2", "Las dos"], ["palanca", "Solo la de movimiento"], ["cruceta", "Solo la normal"], ["no", "Ninguna"]].map(([k, n]) => `<button data-cruces="${k}" aria-pressed="${k === cruces()}">${n}</button>`).join("")}</div>`)}
+      ${mas("ver", "Botones que se ven", `<div class="fila">${perfil().filter(c => c.tipo === "boton").map(c => `<label><input type="checkbox" data-ver="${esc(c.id)}" ${c.oculto ? "" : "checked"}> ${esc(c.txt || c.k)}</label>`).join("")}</div>`)}
+      ${mas("estilo", "Estilo", `<div class="rxmd-estilos">${ESTILOS.map(([id, n]) => `<button data-est="${id}" aria-pressed="${id === cfg.estilo}" style="--m:${MUESTRA[id][0]};--mb:${MUESTRA[id][1]}"><i></i>${n}</button>`).join("")}</div>`)}
+      ${mas("mas", "Más opciones", casilla("dir4", "Solo 4 direcciones (camina derecho)", cuatro()) + casilla("flotante", "Cruz de movimiento donde pongas el dedo", cfg.flotante) +
+        casilla("vibrar", "Vibrar al tocar", cfg.vibrar) + casilla("aclarar", "Aclarar si no los tocas", cfg.aclarar) + casilla("esconderFisico", "Esconder con mando o teclado físico", cfg.esconderFisico) + casilla("zurdo", "Modo zurdo (al revés)", cfg.zurdo))}
+      </div>`;
+    menuEl.querySelector(".rxmd-cuerpo").scrollTop = y;
   };
-  pinta(); raiz.append(menuEl);
+  pinta(); raiz.append(veloEl, menuEl); avisarPanel();
   menuEl.addEventListener("click", e => {
-    const p = e.target.closest("[data-perfil]"), s = e.target.closest("[data-est]"), m = e.target.closest("[data-m]"), x = e.target.closest("[data-cruces]");
+    const t = q => e.target.closest(q);
+    const p = t("[data-perfil]"), s = t("[data-est]"), m = t("[data-m]")?.dataset.m, x = t("[data-cruces]"), b = t("[data-borrarp]"), si = t("[data-si]");
     if (x) { verCruces(x.dataset.cruces); pinta(); }
+    else if (b) { porBorrar = b.dataset.borrarp; pinta(); }
+    else if (si) { borrarPerfil(si.dataset.si); porBorrar = null; pinta(); }
+    else if (t("[data-no]")) { porBorrar = null; pinta(); }
     else if (p) { usarPerfil(p.dataset.perfil); pinta(); }
     else if (s) { cfg.estilo = s.dataset.est; aplicarEstilo(); guardar(); pinta(); }
-    else if (m) { cerrarMenu(); if (m.dataset.m === "editar") editar(); else if (m.dataset.m === "tec") teclado();
-      else if (cerrado() || raiz.classList.contains("oculto")) cerrarBotones(false);
-      else { cerrarBotones(true); aviso("Botones cerrados. Vuelven en ⋯ › Botones"); } }
+    else if (m === "volver") cerrarMenu();
+    else if (m === "salir") { const x = salida(); cerrarMenu(); if (x) x.click(); else parent.postMessage({ rex: true, id: J.id, op: "salir", preguntar: true }, "*"); }
+    else if (m === "editar") { cerrarMenu(); editar(); desdeMenu = true; }
+    else if (m === "tec") { cerrarMenu(); teclado(); }
+    else if (m === "cerrar") { cerrarMenu();
+      if (cerrado() || raiz.classList.contains("oculto")) cerrarBotones(false);
+      else { cerrarBotones(true); aviso("Botones escondidos. Vuelven en ⋯ › Controles"); } }
   });
   menuEl.addEventListener("input", e => { const r = e.target.dataset.r; if (r === "op") { cfg.opacidad = e.target.value / 100; aplicarEstilo(); } if (r === "esc") { cfg.escala = e.target.value / 100; dibujar(); } guardar(); });
   menuEl.addEventListener("change", e => { const k = e.target.dataset.c, v = e.target.dataset.ver;
-    if (v) { const c = perfil().find(x => x.id === v); if (c) { if (e.target.checked) delete c.oculto; else c.oculto = true; guardar(); dibujar(); } }
-    if (k) { cfg[k] = e.target.checked; guardar(); if (k === "zurdo" || k === "flotante") dibujar(); despierto(); } });
+    if (v) { const c = perfil().find(x => x.id === v); if (c) { if (e.target.checked) delete c.oculto; else c.oculto = true; guardar(); dibujar(); pinta(); } }
+    if (k) { cfg[k] = e.target.checked; guardar(); if (k === "zurdo" || k === "flotante") { dibujar(); pinta(); } despierto(); } });
 }
 
 /* ---------- editar ---------- */
 let barraEd, propEd;
+const opciones = () => Object.keys(cfg.perfiles).map(n => `<option value="${esc(n)}" ${n === nombrePerfil ? "selected" : ""}>${esc(nombre(n))}</option>`).join("");
+const medirBarra = () => raiz.style.setProperty("--alto-barra", barraEd.offsetHeight + "px");
+function plegarMas(si) { barraEd.classList.toggle("con-mas", si); barraEd.querySelector("[data-e=masop]").setAttribute("aria-expanded", si); medirBarra(); }
 function editar() {
   if (editando) return terminar(); cerrarBotones(false); editando = true; soltarTodo(); cerrarMenu(); raiz.classList.remove("oculto", "quieto"); raiz.classList.add("editando");
   dibujar(); // al editar se ven en su sitio real (sin meterlos en las franjas)
-  // al editar se trabaja sobre una copia: "Cancelar" deja todo como estaba
-  const copia = JSON.parse(JSON.stringify(perfil(), (k, v) => k === "_el" ? undefined : v));
+  desdeMenu = false;
+  // "Cancelar" deja todo como estaba: todos los juegos de controles, cuál estaba puesto y el de este juego.
+  const previo = { perfiles: copiar(cfg.perfiles), nombre: nombrePerfil, juego: cfg.porJuego[clave] };
   barraEd = h("div", "rxmd-panel rxmd-barra");
-  barraEd.innerHTML = `<select data-e="perfil">${Object.keys(cfg.perfiles).map(n => `<option ${n === nombrePerfil ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
-    <button data-e="mas">＋ Botón</button><button data-e="cruceta">＋ Cruz</button><button data-e="palanca">＋ Movimiento</button><button data-e="nuevo">Guardar como…</button><button data-e="base">Restaurar</button>
-    <button data-e="lado" aria-label="Pasar esta barra al otro lado">⇕</button><button data-e="cancelar">Cancelar</button><button class="si" data-e="listo">✓ Listo</button>`;
-  raiz.append(barraEd); pill.style.display = "none"; raiz.style.setProperty("--alto-barra", barraEd.offsetHeight + "px");
+  barraEd.innerHTML = `<button data-e="cancelar">Cancelar</button><button class="si" data-e="listo">✓ Listo</button><button data-e="mas">＋ Botón</button><button data-e="masop" aria-expanded="false">Más</button>
+    <select data-e="perfil">${opciones()}</select>
+    <span class="rxmd-extra"><button data-e="cruceta">＋ Cruz</button><button data-e="palanca">＋ Movimiento</button><button data-e="nuevo">Guardar como…</button><button data-e="base">Restaurar</button>
+    <button data-e="lado" aria-label="Pasar esta barra al otro lado">⇕</button></span>`;
+  raiz.append(barraEd); pill.style.display = "none"; medirBarra(); avisarPanel();
   barraEd.addEventListener("click", e => {
     const a = e.target.closest("[data-e]")?.dataset.e; if (!a || a === "perfil") return;
     if (a === "listo") return terminar();
+    if (a === "masop") return plegarMas(!barraEd.classList.contains("con-mas"));
+    if (a !== "nuevo") plegarMas(false);
     if (a === "lado") return barraEd.classList.toggle("abajo");
-    if (a === "cancelar") { cfg.perfiles[nombrePerfil] = copia; return terminar(); }
+    if (a === "cancelar") {
+      cfg.perfiles = previo.perfiles; nombrePerfil = previo.nombre;
+      if (previo.juego === undefined) delete cfg.porJuego[clave]; else cfg.porJuego[clave] = previo.juego;
+      return terminar("Sin cambios");
+    }
     if (a === "mas") { const id = "b" + Date.now().toString(36); perfil().push(B(id, "boton", 50, 50, 60, "z", "Z")); dibujar(); seleccionar(perfil().find(c => c.id === id)); }
     if (CRUZ[a]) { const c = nuevaCruz(a, perfil(), cfg.escala); dibujar(); seleccionar(c); }
     if (a === "base") { cfg.perfiles[nombrePerfil] = JSON.parse(JSON.stringify(PERFILES_BASE[nombrePerfil] || PERFILES_BASE["RPG clásico"])); dibujar(); seleccionar(null); aviso("Restaurado"); }
     if (a === "nuevo") {
       // sin prompt(): el WebView de Android no siempre lo muestra
-      const bt = e.target.closest("[data-e]"), inp = h("input"); inp.type = "text"; inp.maxLength = 24; inp.value = nombrePerfil + " (mía)"; inp.style.width = "150px";
+      const bt = e.target.closest("[data-e]"), inp = h("input"); inp.type = "text"; inp.maxLength = 24; inp.value = nombre(nombrePerfil) + " (mía)"; inp.style.width = "150px";
       const ok = h("button", "si", "OK"); bt.replaceWith(inp, ok); inp.focus(); inp.select();
       ok.onclick = () => { guardarComo(inp.value); inp.replaceWith(bt); ok.remove(); };
     }
@@ -508,16 +590,17 @@ function editar() {
   function guardarComo(n) {
       n = String(n || "").trim().slice(0, 24); if (!n) return;
       cfg.perfiles[n] = JSON.parse(JSON.stringify(perfil(), (k, v) => k === "_el" ? undefined : v)); nombrePerfil = n; cfg.porJuego[clave] = n; guardar();
-      barraEd.querySelector("select").innerHTML = Object.keys(cfg.perfiles).map(x => `<option ${x === n ? "selected" : ""}>${esc(x)}</option>`).join(""); aviso("Guardada: " + n);
+      barraEd.querySelector("select").innerHTML = opciones(); aviso("Guardada: " + n);
   }
   barraEd.querySelector("select").onchange = e => { usarPerfil(e.target.value); seleccionar(null); };
   raiz.addEventListener("pointerdown", fueraEd);
   aviso("Arrastra los botones · toca uno para cambiarlo");
 }
 function fueraEd(e) { if (e.target === raiz || e.target === capa) seleccionar(null); }
-function terminar() {
+function terminar(msg) {
   editando = false; raiz.classList.remove("editando"); barraEd?.remove(); propEd?.remove(); barraEd = propEd = null; sel = null; pill.style.display = "";
-  raiz.removeEventListener("pointerdown", fueraEd); guardar(); dibujar(); despierto(); aviso("Guardado ✓");
+  raiz.removeEventListener("pointerdown", fueraEd); guardar(); dibujar(); despierto(); aviso(msg || "Guardado ✓");
+  if (desdeMenu) { desdeMenu = false; abrirMenu(); } else avisarPanel();
 }
 function empezarArrastre(e, c, el) {
   e.preventDefault(); e.stopPropagation(); seleccionar(c);
@@ -587,7 +670,7 @@ function teclado(forzar) {
     });
   }
   const ver = forzar ?? !tecladoEl.classList.contains("ver");
-  if (ver) pintarTec(); tecladoEl.classList.toggle("ver", ver);
+  if (ver) { cerrarMenu(); pintarTec(); } tecladoEl.classList.toggle("ver", ver); avisarPanel();
 }
 function pintarTec() {
   tecladoEl.innerHTML = FILAS.map(f => `<div class="f">${f.map(k => `<button data-k="${k}" class="${k.length > 1 || k === "⇧" || k === "⌫" ? "anch" : ""}${k === "⇧" && mayus ? " on" : ""}">${mayus && k.length === 1 ? k.toUpperCase() : k}</button>`).join("")}</div>`).join("") +
@@ -609,6 +692,7 @@ function escribir(k, especial) {
 
 /* ---------- API ---------- */
 root.RexMando = {
+  atras,
   mostrar() { montar(); cerrarBotones(false); }, ocultar() { montar(); raiz.classList.add("oculto"); },
   editar() { montar(); editar(); }, menu() { montar(); abrirMenu(); }, siguiente() { montar(); siguiente(); }, teclado(v) { montar(); teclado(v); }, perfil(n) { montar(); if (n) usarPerfil(n); return nombrePerfil; },
   perfiles: () => Object.keys(cfg.perfiles), estilo(id) { montar(); if (id) { cfg.estilo = id; aplicarEstilo(); guardar(); } return cfg.estilo; },

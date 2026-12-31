@@ -139,6 +139,8 @@ Pantalla|Screen|Tela|Écran|Bildschirm|Schermo|画面|화면|屏幕
 Informe|Report|Relatório|Rapport|Bericht|Rapporto|レポート|보고서|报告
 Atrás|Back|Voltar|Retour|Zurück|Indietro|戻る|뒤로|返回
 Salir|Exit|Sair|Quitter|Beenden|Esci|終了|나가기|退出
+Controles|Controls|Controles|Commandes|Steuerung|Comandi|操作|조작|操作控制
+Atrás del juego|Game back|Voltar no jogo|Retour du jeu|Zurück im Spiel|Indietro nel gioco|ゲーム内で戻る|게임에서 뒤로|游戏内返回
 Listo|Done|Pronto|OK|Fertig|Fatto|完了|완료|完成
 Editar partidas|Edit saves|Editar saves|Modifier les parties|Spielstände bearbeiten|Modifica salvataggi|セーブを編集|세이브 편집|编辑存档
 Abrir en el PC|Open on the PC|Abrir no PC|Ouvrir sur le PC|Am PC öffnen|Apri sul PC|PC で開く|PC에서 열기|在电脑上打开
