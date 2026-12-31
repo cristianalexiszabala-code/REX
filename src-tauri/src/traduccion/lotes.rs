@@ -202,6 +202,13 @@ pub(super) async fn traducir_textos(
             }
             let mut protegidos: Vec<proteccion::Protegido> =
                 lote.iter().map(|(t, _)| proteccion::proteger_bordes(t)).collect();
+            // Los modelos del PC se enredan con gritos y risas largas; los de la nube, casi nunca.
+            let en_pc = matches!(usar.tipo.as_str(), "local" | "ollama" | "libre");
+            for ((_, n), pr) in lote.iter().zip(protegidos.iter_mut()) {
+                if en_pc || *n >= 1 {
+                    pr.texto = calidad::acortar(&pr.texto);
+                }
+            }
             // Glosario y contexto: a la IA se le dan en el mensaje; a los demás, el glosario va como marcas.
             let mut extra = proveedores::Pistas::default();
             for (i, ((t, _), pr)) in lote.iter().zip(protegidos.iter_mut()).enumerate() {
@@ -265,6 +272,13 @@ pub(super) async fn traducir_textos(
             // Respondió algo inservible: cada línea gasta un intento y el lote se achica.
             Err(Fallo::Rota(e)) => {
                 consola(format!("↻ Lote {numero}: {e}; lo repito en trozos más pequeños"));
+                if e == proveedores::TARDO {
+                    leves += 1;
+                    if leves > 30 {
+                        p.mensaje = format!("Se detuvo: {e} muchas veces seguidas. Lo ya traducido quedó guardado.");
+                        break;
+                    }
+                }
                 BTreeMap::new()
             }
             Ok(r) => {
@@ -386,14 +400,21 @@ pub(super) async fn traducir_textos(
                 .filter(|t| !t.trim().is_empty())
                 .ok_or("faltó en la respuesta".to_string())
                 .and_then(|t| pr.restaurar(t))
-                .and_then(|t| match calidad::revisar(&original, &t, origen, destino) {
-                    // Si ya es el último intento, se guarda igual pero se avisa.
-                    Some(m) if intentos >= 3 => {
+                .and_then(|t| match calidad::revisar(&calidad::acortar(&original), &t, origen, destino)
+                    .filter(|_| calidad::revisar(&original, &t, origen, destino).is_some())
+                {
+                    // Si ya es el último intento, se guarda igual pero se avisa. Las repeticiones
+                    // sin fin no se guardan nunca.
+                    Some(m) if intentos >= 3 && !calidad::en_bucle(&original, &t) => {
                         consola(format!("⚠ Revisa esta línea ({m}): «{}»", corto(&t)));
                         Ok(t)
                     }
                     Some(m) => Err(m),
                     None => Ok(t),
+                })
+                .or_else(|e| match calidad::sonido(&original, destino) {
+                    Some(s) if intentos >= 3 => Ok(s),
+                    _ => Err(e),
                 });
             match ok {
                 Ok(t) => {
