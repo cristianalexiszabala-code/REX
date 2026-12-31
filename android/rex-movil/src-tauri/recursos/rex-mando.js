@@ -700,6 +700,8 @@ root.RexMando = {
   importar(j) { try { const o = typeof j === "string" ? JSON.parse(j) : j; ponerAlDia(o); Object.assign(cfg, o); const n = cfg.porJuego?.[clave] || nombrePerfil; nombrePerfil = cfg.perfiles[n] ? n : Object.keys(cfg.perfiles)[0]; guardar(); if (raiz) { aplicarEstilo(); aplicarCerrado(); dibujar(); } return true; } catch (e) { return false; } },
   ESTILOS, TECLAS, version: "1.3.0"
 };
+// En la página propia de XP/VX no hay visor: aquí el «atrás» de Android (MainActivity) cierra primero lo que esté abierto.
+if (root.parent === root && !root.REX_ATRAS) root.REX_ATRAS = () => atras() ? "si" : "";
 /* ---------- mando físico (Bluetooth/USB) ---------- */
 // RPG Maker MV/MZ leen el mando solos. EasyRPG, mkxp-z, Tyrano y juegos HTML no siempre:
 // REX lee el mando (Gamepad API) y lo convierte en las mismas teclas que los botones táctiles.

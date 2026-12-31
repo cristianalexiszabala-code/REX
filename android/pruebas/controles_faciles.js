@@ -116,5 +116,10 @@ const visible = (p, sel) => p.evaluate(s => { const e = document.querySelector(s
     }
     await c.close();
   }
+  { // Página propia de XP/VX (sin visor): el «atrás» de Android cierra el panel antes de irse.
+    const p = await nav.newPage({ hasTouch: true }); await p.route('http://x.test/**', r => r.fulfill({ contentType: 'text/html', body: '<body><button id=salir>x</button>' }));
+    await p.goto('http://x.test/'); await p.addScriptTag({ content: MANDO }); await p.evaluate(() => RexMando.menu());
+    ok(await p.evaluate(() => REX_ATRAS() === 'si' && !document.querySelector('.rxmd-menu') && REX_ATRAS() === ''), 'XP/VX: «atrás» cierra el panel y después sale'); await p.close();
+  }
   srv.close(); await nav.close();
 })().catch(e => { console.error(e); process.exit(1); });
