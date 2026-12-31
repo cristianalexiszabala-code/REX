@@ -8,7 +8,7 @@ use crate::controles::{Control, Controles, juntar};
 use crate::sonido::Sonido;
 use minifb::{Key, KeyRepeat, Scale, ScaleMode, Window, WindowOptions};
 use rex_ps1::nucleo::{self, Partida, Pedido};
-use rex_ps1::{grafica, ordenes, sistema::ns};
+use rex_ps1::{grafica, ordenes, ritmo::Ritmo, sistema::ns};
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 use std::path::Path;
@@ -64,7 +64,7 @@ pub fn correr(pedido: &Path) -> Result<(), String> {
     let (mut fps, hz, mut aspecto) = j.av();
     let sonido = Sonido::abrir(hz);
     let mut mandos = gilrs::Gilrs::new().ok();
-    let mut ctl = Controles::nuevo(&crudo["controles"], false, true);
+    let mut ctl = Controles::nuevo(&crudo["controles"], false, true).con_flechas_dobles(j.consola.id() == "ps2");
     // PPSSPP abre el juego poco a poco; mientras tanto la ventana responde.
     let espera = Instant::now();
     while !j.arranco() && !j.se_cerro() && espera.elapsed() < Duration::from_secs(40) {
@@ -80,8 +80,9 @@ pub fn correr(pedido: &Path) -> Result<(), String> {
     decir(json!({ "evento": "listo", "consola": j.consola.id(), "seguia": seguia && mal.is_empty(), "aviso": mal }));
 
     let (mut medida, mut pausa, mut rapido, mut saltando) = ((0, 0), false, false, false);
-    let (mut proximo, mut guardado) = (ns(), Instant::now());
+    let (mut proximo, mut guardado, mut ritmo) = (ns(), Instant::now(), Ritmo::nuevo(1e9 / fps));
     let mut marcha = (Instant::now(), 0u32, j.pintados(), 0u32); // desde cuándo, vueltas, imágenes, segundos lentos seguidos
+    let mut sono = 0.0; // segundos de sonido en ese rato
     let (mut antes_menu, mut solo) = (false, false);
     loop {
         if !ventana.is_open() { break }
@@ -148,7 +149,7 @@ pub fn correr(pedido: &Path) -> Result<(), String> {
             if let Some(s) = &sonido { s.callar() }
             ventana.update();
             std::thread::sleep(Duration::from_millis(12));
-            (proximo, marcha.0, marcha.1, marcha.2) = (ns(), Instant::now(), 0, j.pintados());
+            (proximo, marcha.0, marcha.1, marcha.2, sono) = (ns(), Instant::now(), 0, j.pintados(), 0.0);
             continue;
         }
         // 4. Un cuadro. La hora de mostrarlo la pone el reloj, y el sonido la corrige poco a poco.
@@ -162,10 +163,10 @@ pub fn correr(pedido: &Path) -> Result<(), String> {
         j.rapido(corre);
         let s = j.cuadro(uno.botones, uno.palancas, lleno);
         if let Some(x) = &sonido { x.empujar(&s, corre) }
+        let dio = (s.len() / 2) as f64 / hz;
+        sono += dio;
         if !corre {
-            // Se avanza lo que duró el sonido que dio: hay núcleos que hacen dos cuadros de una vez.
-            let dio = if s.is_empty() { cuadro } else { (s.len() / 2) as f64 / hz * 1e9 };
-            proximo += (dio.clamp(cuadro * 0.5, cuadro * 2.5) * (1.0 + (lleno as f64 - 50.0) * 0.0002)) as i64;
+            proximo += ritmo.paso(cuadro, dio * 1e9, lleno);
             let falta = proximo - ns() - 2_000_000;
             if falta > 0 { std::thread::sleep(Duration::from_nanos(falta as u64)) }
         }
@@ -176,7 +177,10 @@ pub fn correr(pedido: &Path) -> Result<(), String> {
         marcha.1 += 1;
         let t = marcha.0.elapsed().as_secs_f64();
         if t >= 1.0 {
-            let (velocidad, vistos) = ((marcha.1 as f64 / t / fps * 100.0).round(), ((j.pintados() - marcha.2) as f64 / t).round());
+            // Por el sonido: hay juegos a 50 cuadros y motores que hacen dos por vuelta. Sin sonido, por vueltas.
+            let va = if sono > t * 0.2 { sono / t } else { marcha.1 as f64 / t / fps };
+            let (velocidad, vistos) = ((va * 100.0).round(), ((j.pintados() - marcha.2) as f64 / t).round());
+            sono = 0.0;
             marcha = (Instant::now(), 0, j.pintados(), if velocidad < 93.0 && !corre { marcha.3 + 1 } else { 0 });
             // Solo si el PC de verdad no alcanza, y no por un tirón suelto.
             if marcha.3 == 4 && !saltando { saltando = true; j.saltar(true); }

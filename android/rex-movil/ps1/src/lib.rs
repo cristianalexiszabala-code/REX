@@ -19,6 +19,7 @@ pub mod ordenes;
 pub mod partidas;
 pub mod pes;
 pub mod puertas;
+pub mod ritmo;
 pub mod sistema;
 pub mod vivo;
 pub mod vulkan;

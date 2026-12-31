@@ -517,7 +517,7 @@ impl Partida {
 
     /// Un cuadro. `lleno`: qué tan lleno está el sonido (0-100); con eso el núcleo decide si salta dibujar.
     pub fn cuadro(&self, botones: u16, palancas: [i16; 4], lleno: u32) -> Vec<i16> {
-        let avisar = con(|e| { e.botones = botones; e.palancas = palancas; e.ocupacion }).flatten();
+        let avisar = con(|e| { e.botones = botones; e.palancas = palancas.map(|x| x.max(-32767)); /* con -32768 Play! entiende el lado contrario */ e.ocupacion }).flatten();
         if let Some(a) = avisar { unsafe { a(true, lleno.min(100), lleno < 25) } }
         con_grafica(|g| g.revisar_ventana());
         if self.enganchado { DENTRO.store(ns(), Relaxed) }
