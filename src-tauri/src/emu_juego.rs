@@ -34,7 +34,7 @@ const WINDOWS_64: bool = cfg!(all(windows, target_arch = "x86_64"));
 const PSREX: &str = "rexpsp";
 const PSREX_ZIP: &str = "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rexpsp-windows-x86_64.zip";
 /// Se sube cuando cambia android/psp (igual que en el celular, ps1.rs): a quien tenga uno anterior se le ofrece actualizarlo.
-const PSREX_V: &str = "2";
+const PSREX_V: &str = "3";
 fn marca_psrex(app: &AppHandle) -> R<PathBuf> { Ok(crate::consola::ruta_nucleo(app, PSREX)?.with_extension("version")) }
 fn psrex_viejo(app: &AppHandle) -> bool { esta(app, PSREX) && marca_psrex(app).is_ok_and(|p| std::fs::read_to_string(p).map_or(true, |v| v.trim() != PSREX_V)) }
 fn hay_psrex(c: &str) -> bool { c == "psp" && cfg!(all(windows, target_arch = "x86_64")) }
