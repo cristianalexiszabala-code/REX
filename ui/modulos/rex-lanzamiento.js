@@ -67,6 +67,7 @@ const LANZAMIENTO = { inicio: "", dias: 30 }; // inicio "AAAA-MM-DD"; vacío = a
       return;
     }
     root.RexPremios?.lanzamiento(si || activo(), si);
+    document.documentElement.classList.toggle("rxl-mio", si); // marco de la foto en Inicio, que se vuelve a pintar sola
     const F = root.RexFondos, ficha = F?.regalo;
     if (ficha) enLista(F.lista, si, ficha, x => x.id === "despegue");
     const cat = k => root.RexAjustes?.catalogo?.find(a => a.k === k);
@@ -216,8 +217,9 @@ const LANZAMIENTO = { inicio: "", dias: 30 }; // inicio "AAAA-MM-DD"; vacío = a
   }
   let libres = 0;
   function mirar() {
-    if (!listo) return;
-    if (huella() !== visto) { listas(); visto = huella(); ponerBoton(); }
+    if (!listo || document.hidden) return;
+    const igual = huella() === visto; if (igual && !pendiente()) return; // apagado o ya abierto: nada que mirar
+    if (!igual) { listas(); visto = huella(); ponerBoton(); }
     else ponerBoton();
     if (!pendiente()) return;
     const x = estado(), toca = !x.visto || (!x.recordado && quedan() <= 3 && !document.querySelector(".rxl-aviso"));
@@ -251,7 +253,7 @@ const LANZAMIENTO = { inicio: "", dias: 30 }; // inicio "AAAA-MM-DD"; vacío = a
 .rxl-colores{align-items:stretch}.rxl-colores i{flex:1}
 .rxl-marco{width:52px;height:52px;box-sizing:border-box;border-radius:50%;border:5px solid #ff7a3d;outline:2px solid #ffd166;outline-offset:2px;background:#26356f;display:grid;place-items:center;font-size:22px;font-weight:800}
 .rxl-botones{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:8px}
-.rxl-b{border:1px solid #56609f;border-radius:12px;min-height:48px;padding:0 20px;background:#1d2550;color:#f4f1ff;font:600 16px inherit;font-family:inherit;cursor:pointer}
+.rxl-b{border:1px solid #56609f;border-radius:12px;min-height:48px;padding:0 20px;background:#1d2550;color:#f4f1ff;font-family:inherit;font-size:16px;font-weight:600;cursor:pointer}
 .rxl-b.rxl-si{border-color:#ff7a3d;background:#ff7a3d;color:#1d0a02;font-weight:700}
 .rxl-b:focus-visible{outline:3px solid #ffd166;outline-offset:3px}
 .rxl-quedan{margin-left:auto;font-weight:600;color:#ffd166}
@@ -259,7 +261,7 @@ const LANZAMIENTO = { inicio: "", dias: 30 }; // inicio "AAAA-MM-DD"; vacío = a
 .rxl-aviso>div{flex:1;display:grid;gap:2px;min-width:150px}.rxl-aviso span{color:#ffd166}
 .rxl-aviso .rxl-x{padding:0;width:40px;min-height:40px}
 .rxl-regalo{margin:8px 8px 0 0;display:inline-block}
-.rxp-av.rxp-trip{box-sizing:border-box;border:3px solid #ff7a3d;outline:2px solid #ffd166;outline-offset:1px}
+.rxp-av.rxp-trip,html.rxl-mio .rxi-av{box-sizing:border-box;border:3px solid #ff7a3d;outline:2px solid #ffd166;outline-offset:1px}
 @keyframes rxlSale{from{opacity:0;transform:translateY(26px) scale(.9)}}
 html:is([data-rx-mov="no"],[data-rx-anim="no"]) .rxl-ficha{animation:none}
 @media (prefers-reduced-motion:reduce){html:not([data-rx-mov="todo"]) .rxl-ficha{animation:none}}
