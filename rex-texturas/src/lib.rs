@@ -6,6 +6,7 @@ pub mod imagen;
 pub mod juego;
 pub mod motor;
 pub mod tanda;
+mod tyrano;
 
 #[path = "../../src-tauri/src/plugins_js.rs"]
 mod plugins_js;

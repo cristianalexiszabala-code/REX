@@ -73,6 +73,7 @@ fn nombre_motor(m: Motor) -> &'static str {
         Motor::Renpy => "renpy",
         Motor::Mv => "mv",
         Motor::Mz => "mz",
+        Motor::Tyrano => "tyrano",
     }
 }
 
@@ -126,12 +127,14 @@ struct Evento {
 pub fn es_guion_de_rex(nombre: &str, p: &Path) -> bool {
     const RPY: &str = include_str!("../recursos/zzz_rex_texturas.rpy");
     const JS: &str = include_str!("../recursos/REX_Texturas.js");
+    const TYRANO: &str = include_str!("../recursos/REX_Texturas_tyrano.js");
     match nombre {
         "zzz_rex_texturas.rpy" => fs::read_to_string(p).is_ok_and(|t| t == RPY),
-        "rex_texturas.js" => {
-            let (Some(a), Some(b)) = (JS.find("/*REX_LISTA*/"), JS.find("/*FIN*/")) else { return false };
+        "rex_texturas.js" | "rex_texturas_tyrano.js" => {
+            let js = if nombre == "rex_texturas.js" { JS } else { TYRANO };
+            let (Some(a), Some(b)) = (js.find("/*REX_LISTA*/"), js.find("/*FIN*/")) else { return false };
             // Entre las dos marcas solo va la lista de imágenes (un objeto JSON).
-            fs::read_to_string(p).is_ok_and(|t| t.strip_prefix(&JS[..a]).and_then(|t| t.strip_suffix(&JS[b + "/*FIN*/".len()..]))
+            fs::read_to_string(p).is_ok_and(|t| t.strip_prefix(&js[..a]).and_then(|t| t.strip_suffix(&js[b + "/*FIN*/".len()..]))
                 .is_some_and(|l| serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(l).is_ok()))
         }
         _ => false,
