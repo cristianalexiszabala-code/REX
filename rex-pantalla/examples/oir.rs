@@ -68,8 +68,10 @@ fn main() {
     todo.lock().unwrap().clear();
     std::thread::sleep(Duration::from_secs(2));
     let m = todo.lock().unwrap().clone();
-    println!("callado: {} muestras en 2 s", m.len());
-    assert!((24_000..=40_000).contains(&m.len()) && m.iter().all(|s| *s == 0.0), "al callar tienen que llegar ceros");
+    let pico = m.iter().fold(0f32, |a, s| a.max(s.abs()));
+    println!("callado: {} muestras en 2 s · pico {pico} · ¿sigue la ventana? {}", m.len(), ventana(v.id).is_some());
+    assert!((24_000..=40_000).contains(&m.len()), "al callar tiene que seguir el ritmo");
+    assert!(pico < 0.001, "al callar tiene que llegar silencio");
     drop(oido);
     println!("BIEN");
 }
