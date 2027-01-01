@@ -8,7 +8,7 @@
 const VERSION_DATOS = 1;
 const COLORES = ['#8b5cf6', '#ec4899', '#f59e0b', '#10b981', '#06b6d4', '#ef4444', '#6366f1', '#84cc16'];
 const ACENTO = {
-  ojo: ['#ff6a3d', '#ff2a2a'], agujero: ['#ffd9a0', '#ff8a3d'], neon: ['#b47cff', '#3de1ff'], pop: ['#ffe14d', '#ff4fa0'],
+  despegue: ['#ff7a3d', '#ffd166'], ojo: ['#ff6a3d', '#ff2a2a'], agujero: ['#ffd9a0', '#ff8a3d'], neon: ['#b47cff', '#3de1ff'], pop: ['#ffe14d', '#ff4fa0'],
   suave: ['#ffd1e0', '#b9a7ff'], quasar: ['#c7b5ff', '#7aa2ff'], galaxia: ['#e8f0ff', '#8fb3ff'], aurora: ['#6cffb5', '#c07dff'],
   oceano: ['#7af7ff', '#3d9bff'], retro: ['#ffd36b', '#ff4fa8']
 };
@@ -215,7 +215,7 @@ function h(tag, props, ...hijos) {
 }
 const iniciales = n => n.trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?';
 function avatar(p, size) {
-  return h('span', { class: 'rxp-av', style: `--c:${p.color};width:${size}px;height:${size}px;font-size:${Math.round(size * .38)}px`, 'aria-hidden': 'true' }, iniciales(p.nombre));
+  return h('span', { class: p.premios?.lanzamiento?.t ? 'rxp-av rxp-trip' : 'rxp-av', style: `--c:${p.color};width:${size}px;height:${size}px;font-size:${Math.round(size * .38)}px`, 'aria-hidden': 'true' }, iniciales(p.nombre));
 }
 function franja() { const hr = new Date().getHours(); return hr < 5 ? 'Buenas noches' : hr < 12 ? 'Buenos días' : hr < 19 ? 'Buenas tardes' : 'Buenas noches'; }
 function haceCuanto(ts) {

@@ -8,12 +8,13 @@
   const PAL = [["violeta", "Violeta neón", "#a970ff", "#ff5fd2", "#1c1230", "#f6f1ff"], ["fuego", "Fuego", "#ff6a2b", "#ffc531", "#221009", "#fff4ec"],
     ["oceano", "Océano", "#28b8ff", "#3ddcc4", "#081b2c", "#eef8ff"], ["bosque", "Bosque", "#3ddc84", "#c3e86b", "#0c1f15", "#effaf1"],
     ["rosa", "Rosa", "#ff4fa0", "#ff9ecf", "#2a0f1e", "#fff0f7"], ["oro", "Oro", "#ffc93c", "#ff8f3c", "#211a08", "#fff9e8"],
-    ["hielo", "Hielo", "#8fd8ff", "#c9c4ff", "#101a26", "#f3f9ff"], ["grises", "Grises", "#c8c8cf", "#8d8d98", "#18181b", "#f4f4f5"]];
+    ["hielo", "Hielo", "#8fd8ff", "#c9c4ff", "#101a26", "#f3f9ff"], ["grises", "Grises", "#c8c8cf", "#8d8d98", "#18181b", "#f4f4f5"],
+    ["despegue", "Despegue", "#ff7a3d", "#ffd166", "#141a38", "#fff3ea"]]; // regalo: la opción la suma rex-lanzamiento.js
   const SUELTOS = ["ui.acento", "col.acento2", "col.panel", "col.texto"];
   const color = (k, e, d, ops) => ({ k, c: "colores", t: "color", e, d, def: "auto", ops: ["auto", ...ops], al: (x, v) => suelto(v) });
   function suelto(v) { v["col.paleta"] = SUELTOS.every(k => v[k] === "auto") ? "auto" : "mano"; return ["col.paleta"]; }
   AJ.sumarAjuste({ k: "col.paleta", c: "colores", t: "paletas", e: "Paleta", d: "Colores ya combinados. Si cambias uno suelto queda «A tu manera».", def: "auto",
-    ops: [["auto", "Automática", "#a27bff", "#ff5fd2", "#1a1129"], ...PAL.map(p => [p[0], p[1], p[2], p[3], p[4]]), ["mano", "A tu manera", "#888", "#bbb", "#333"]],
+    ops: [["auto", "Automática", "#a27bff", "#ff5fd2", "#1a1129"], ...PAL.filter(p => p[0] !== "despegue").map(p => [p[0], p[1], p[2], p[3], p[4]]), ["mano", "A tu manera", "#888", "#bbb", "#333"]],
     al(x, v) { const p = PAL.find(y => y[0] === x); if (x === "mano") return []; const n = p ? [p[2], p[3], p[4], "auto"] : ["auto", "auto", "auto", "auto"]; SUELTOS.forEach((k, i) => (v[k] = n[i])); return SUELTOS; } }, "ui.acento");
   AJ.sumarAjuste({ k: "col.vista", c: "colores", t: "info", e: "Vista previa", html: '<div class="rxa-prev"><div><h3>Título</h3><p>Así se ve el texto de la app.</p></div><button class="boton">Principal</button><button class="boton sec">Secundario</button><button class="switch on" tabindex="-1" aria-hidden="true"></button><div class="barra"><i></i></div></div>' }, "ui.acento");
   const acento = AJ.catalogo.find(a => a.k === "ui.acento"); acento.al = (x, v) => suelto(v);
