@@ -286,3 +286,33 @@ mod mods {
         let _ = tienda::FPS;
     }
 }
+
+/// Contra Modrinth y Fabric de verdad: `cargo test --lib minecraft::pruebas::internet -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn internet() {
+    use super::{fabric, tienda::{self, *}};
+    struct Curl;
+    impl Red for Curl {
+        fn texto(&self, url: &str) -> Result<String, String> {
+            let o = std::process::Command::new("curl").args(["-sSfg", "-A", "REX-app/pruebas", url]).output().map_err(|e| e.to_string())?;
+            if o.status.success() { String::from_utf8(o.stdout).map_err(|e| e.to_string()) } else { Err(format!("{url}: {}", String::from_utf8_lossy(&o.stderr))) }
+        }
+        fn bajar(&self, _: &str, _: &str, url: &str, destino: &Path) -> Result<(), String> {
+            let o = std::process::Command::new("curl").args(["-sSfgL", url, "-o"]).arg(destino).output().map_err(|e| e.to_string())?;
+            if o.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&o.stderr).into()) }
+        }
+    }
+    for v in ["1.21.11", "26.1"] {
+        let d = carpeta(&format!("net{v}"));
+        fs::write(d.join("launcher_profiles.json"), "{\"profiles\":{}}").unwrap();
+        fabric::preparar(&d, v, &Curl, 16 << 30, false, false).unwrap();
+        assert!(!buscar(&Curl, "", Tipo::Mod, v, 0).unwrap()["lista"].as_array().unwrap().is_empty());
+        assert!(!buscar(&Curl, "fresh animations", Tipo::Textura, v, 0).unwrap()["lista"].as_array().unwrap().is_empty());
+        let mut p: Vec<(String, Tipo)> = tienda::FPS.iter().map(|x| (x.to_string(), Tipo::Mod)).collect();
+        p.push(("iris".into(), Tipo::Mod));
+        let h = instalar(&Curl, &d, v, &p, false).unwrap_or_else(|e| panic!("{v}: {e}"));
+        println!("{v}: {:?} faltan {:?}", h.puestos, h.faltan);
+        for f in filas(&d, v).unwrap() { println!("  {}", serde_json::to_string(&f).unwrap()); }
+    }
+}
