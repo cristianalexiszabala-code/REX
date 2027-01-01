@@ -553,6 +553,7 @@ async function analizarTraduccion(instalar) {
       + (a.motor === "Wolf RPG" ? `<p class="ayuda" style="margin-top:8px">Se traducen mensajes, opciones, textos en pantalla y la base de datos (objetos, habilidades, menús). Lo que el juego usa como dato o nombre de archivo no se toca. Los originales quedan en «REX_original/wolf». En juegos Wolf viejos (antes de la 3.0) las tildes y la ñ salen sin tilde porque el juego no las puede mostrar.</p>` : "")
       + (fichaTr?.espanol ? `<p class="ayuda" style="margin-top:8px;color:var(--warn)">Según ${fichaTr.tienda === "gog" ? "GOG" : "Steam"}, este juego ya viene en español. Búscalo en sus opciones de idioma antes de gastar en traducirlo.</p>` : "")
       + (a.muestras.length ? `<p class="ayuda" style="margin-top:8px">Ejemplo: «${esc(a.muestras[0].slice(0, 90))}»</p>` : "");
+    window.RexCompartidas?.sugerir(trCarpeta, a, info); // ¿alguien ya lo tradujo? sin frenar nada
     $("#btnAplicar").disabled = a.ya_traducidas === 0 || trCorriendo; $("#btnDeshacer").disabled = !a.respaldo;
     pintarProgreso({ total: a.unicas, hechas: a.ya_traducidas, desde_memoria: a.ya_traducidas, fallidas: 0, reintentos: 0 });
   } catch (e) { if (mio !== nAnalisis) return; info.innerHTML = `<p class="ayuda" style="color:var(--warn)">${esc(e)}</p>`; guia({ error: String(e) }); }
