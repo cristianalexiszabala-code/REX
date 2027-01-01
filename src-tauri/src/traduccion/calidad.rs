@@ -5,6 +5,16 @@ fn es_cjk(c: char) -> bool {
     matches!(c as u32, 0x3040..=0x30FF | 0x3400..=0x9FFF | 0xAC00..=0xD7A3 | 0xFF66..=0xFF9F)
 }
 
+/// ¿La línea está en japonés? (tiene hiragana o katakana y casi todo son letras japonesas)
+pub fn en_japones(t: &str) -> bool {
+    let l = letras(t);
+    let j = l.iter().filter(|c| es_cjk(**c)).count();
+    l.iter().any(|c| matches!(*c as u32, 0x3040..=0x30FF)) && j * 2 > l.len()
+}
+
+/// Motivo de `revisar` cuando no se tradujo nada.
+pub const SIGUE_IGUAL: &str = "sigue en el idioma original";
+
 /// Letras "de verdad", sin los códigos del juego.
 fn letras(t: &str) -> Vec<char> {
     super::proteccion::CODIGOS
@@ -167,7 +177,7 @@ pub fn revisar(original: &str, traducido: &str, origen: &str, destino: &str) -> 
     if !destino_cjk && lo.iter().any(|c| es_cjk(*c)) {
         let quedan = lt.iter().filter(|c| es_cjk(**c)).count();
         if quedan * 3 > lt.len() {
-            return Some("sigue en el idioma original".into());
+            return Some(SIGUE_IGUAL.into());
         }
     }
     if origen != destino && o == t && o.split_whitespace().count() >= 3 {
@@ -210,6 +220,13 @@ mod pruebas {
             ("Yes, yes, I know that.", "Sí, sí, ya lo sé."),
         ] {
             assert!(!en_bucle(o, t), "{o}");
+        }
+    }
+
+    #[test]
+    fn reconoce_el_japones() {
+        for (t, si) in [("町に入れないので、", true), ("\\C[2]アリス\\C[0]", true), ("The door is locked.", false), ("He said ありがとう to the old man.", false), ("城門", false)] {
+            assert_eq!(en_japones(t), si, "{t}");
         }
     }
 

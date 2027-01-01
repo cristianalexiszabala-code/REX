@@ -1029,6 +1029,22 @@ mod local {
         d: &str,
         lineas: &BTreeMap<String, String>,
     ) -> Result<BTreeMap<String, String>, Fallo> {
+        // Juegos que mezclan idiomas (o «De: Inglés» en uno japonés): lo que viene en japonés va con
+        // el modelo japonés; con el otro saldría igual o repetido.
+        if !matches!(o, "ja" | "zh" | "zh-Hans" | "zh-Hant") && d != "ja" {
+            let (ja, resto): (BTreeMap<_, _>, BTreeMap<_, _>) =
+                lineas.iter().map(|(k, t)| (k.clone(), t.clone())).partition(|(_, t)| super::super::calidad::en_japones(t));
+            if !ja.is_empty() {
+                let mut salida = if resto.is_empty() { BTreeMap::new() } else { traducir(o, d, &resto)? };
+                // Sin el modelo japonés (no hay internet), esas líneas quedan sin traducir y lo demás sigue.
+                match traducir("ja", d, &ja) {
+                    Ok(r) => salida.extend(r),
+                    Err(Fallo::Grave(e)) => crate::traduccion::consola(format!("⚠ {} frase(s) en japonés se quedan sin traducir: {e}", ja.len())),
+                    Err(e) => return Err(e),
+                }
+                return Ok(salida);
+            }
+        }
         let m = motor(o, d)?;
         let partes: Vec<(&String, Vec<Pieza>)> =
             lineas.iter().map(|(k, t)| (k, piezas(t))).collect();

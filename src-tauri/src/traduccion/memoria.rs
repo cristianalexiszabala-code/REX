@@ -26,8 +26,8 @@ impl Memoria {
         Ok(Memoria(Mutex::new(c)))
     }
 
-    /// Lo que guardó una versión anterior con el traductor repitiendo sin fin cuenta como no
-    /// traducido, así se vuelve a hacer solo.
+    /// Lo que guardó una versión anterior con el traductor repitiendo sin fin, o que se quedó en
+    /// japonés, cuenta como no traducido: así se vuelve a hacer solo.
     pub fn buscar(&self, o: &str, d: &str, texto: &str) -> Option<String> {
         self.0
             .lock()
@@ -38,7 +38,11 @@ impl Memoria {
             .optional()
             .ok()
             .flatten()
-            .filter(|(t, quien)| quien == "manual" || !super::calidad::en_bucle(texto, t))
+            .filter(|(t, quien)| {
+                quien == "manual"
+                    || !(super::calidad::en_bucle(texto, t)
+                        || !matches!(d.split('-').next(), Some("ja" | "zh" | "ko")) && super::calidad::en_japones(t))
+            })
             .map(|(t, _)| t)
     }
 
@@ -119,6 +123,8 @@ mod pruebas {
         m.guardar("en", "es", "Potion", "Poción", "ollama").unwrap();
         assert_eq!(m.buscar("en", "es", "Potion").as_deref(), Some("Poción"));
         assert_eq!(m.buscar("ja", "es", "Potion"), None);
+        m.guardar("en", "es", "町に入れない", "町に入れない", "local").unwrap();
+        assert_eq!(m.buscar("en", "es", "町に入れない"), None);
         let vueltas = "te amo, ".repeat(20);
         m.guardar("en", "es", "I love you", &vueltas, "local").unwrap();
         assert_eq!(m.buscar("en", "es", "I love you"), None);
