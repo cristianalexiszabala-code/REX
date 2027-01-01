@@ -8,6 +8,7 @@ pub mod ajuste;
 pub mod alicesoft;
 pub mod alicesoft_fuente;
 pub mod calidad;
+pub mod compartidas;
 pub mod corregir;
 pub mod filtro;
 pub mod godot;
