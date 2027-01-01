@@ -35,7 +35,9 @@ pub struct Cuenta {
 }
 
 fn medidas(t: &Textura) -> Option<(u32, u32)> {
-    ImageReader::new(Cursor::new(t.bytes().ok()?)).with_guessed_format().ok()?.into_dimensions().ok()
+    let mide = |b: Vec<u8>| ImageReader::new(Cursor::new(b)).with_guessed_format().ok()?.into_dimensions().ok();
+    // Casi siempre basta el principio; algunos JPG traen una miniatura enorme delante.
+    mide(t.primeros(32 << 10).ok()?).or_else(|| mide(t.bytes().ok()?))
 }
 
 fn cabe((w, h): (u32, u32)) -> bool {
@@ -161,4 +163,31 @@ fn en_paralelo<T: Sync>(v: &[T], f: impl Fn(&T) -> Result<(), String> + Sync) ->
         })).collect();
         h.into_iter().map(|h| h.join().unwrap_or_else(|_| Err("Fallo inesperado".into()))).collect::<Result<Vec<()>, String>>().map(|_| ())
     })
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn mide_sin_leer_la_imagen_entera() {
+        let d = std::env::temp_dir().join(format!("rex_medidas_{}", std::process::id()));
+        fs::create_dir_all(d.join("renpy")).unwrap();
+        fs::create_dir_all(d.join("game/images")).unwrap();
+        // Ruido: pesa mucho más que el trozo que se lee.
+        let mut v = 7u32;
+        let im = RgbaImage::from_fn(640, 480, |_, _| { v = v.wrapping_mul(1664525).wrapping_add(1013904223); image::Rgba([(v >> 24) as u8, (v >> 16) as u8, (v >> 8) as u8, 255]) });
+        im.save(d.join("game/images/a.png")).unwrap();
+        image::DynamicImage::ImageRgba8(im.clone()).into_rgb8().save(d.join("game/images/b.jpg")).unwrap();
+        fs::write(d.join("game/images/c.webp"), &*webp::Encoder::from_rgba(&im, 640, 480).encode(90.0)).unwrap();
+        let j = crate::juego::abrir(&d).unwrap();
+        for t in &j.texturas {
+            assert!(t.bytes().unwrap().len() > 32 << 10, "{}", t.clave);
+            let corto = ImageReader::new(Cursor::new(t.primeros(32 << 10).unwrap())).with_guessed_format().unwrap().into_dimensions();
+            assert_eq!(corto.ok(), Some((640, 480)), "{}", t.clave);
+        }
+        let c = contar(&j);
+        assert_eq!((c.total, c.hechas, c.puntos, c.alto_tipico), (3, 0, 3 * 640 * 480, 480));
+        fs::remove_dir_all(&d).unwrap();
+    }
 }

@@ -32,8 +32,11 @@ pub struct Juego {
 }
 
 impl Textura {
-    pub fn bytes(&self) -> Result<Vec<u8>, String> {
-        let mut b = self.fuente.todo().map_err(|e| e.to_string())?;
+    pub fn bytes(&self) -> Result<Vec<u8>, String> { self.primeros(u64::MAX) }
+
+    /// Solo el comienzo: para medir miles de imágenes sin leer el juego entero.
+    pub fn primeros(&self, n: u64) -> Result<Vec<u8>, String> {
+        let mut b = self.fuente.leer(0, n).map_err(|e| e.to_string())?;
         if self.tapada && b.len() > 32 {
             // RPG Maker solo tapa los 16 primeros bytes, que en todo PNG son los mismos.
             b.drain(..16);
