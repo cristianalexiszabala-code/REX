@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mc-mundo-cambiar"
+description = "Enables the mc_mundo_cambiar command without any pre-configured scope."
+commands.allow = ["mc_mundo_cambiar"]
+
+[[permission]]
+identifier = "deny-mc-mundo-cambiar"
+description = "Denies the mc_mundo_cambiar command without any pre-configured scope."
+commands.deny = ["mc_mundo_cambiar"]

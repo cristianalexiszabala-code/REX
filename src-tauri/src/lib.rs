@@ -78,6 +78,7 @@ mod modmenu;
 mod mods;
 mod plugins_js;
 mod memoria;
+mod minecraft;
 mod actualizador;
 mod seguridad;
 mod mando;
@@ -372,6 +373,9 @@ pub fn run() {
             modmenu::modmenu_instalar,
             modmenu::modmenu_quitar,
             modmenu::modmenu_recordar,
+            minecraft::mc_mundos,
+            minecraft::mc_mundo_ver,
+            minecraft::mc_mundo_cambiar,
             mods::mods_ver,
             mods::mods_agregar,
             mods::mods_activar,
