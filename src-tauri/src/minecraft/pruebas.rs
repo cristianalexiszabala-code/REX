@@ -132,3 +132,157 @@ fn mundo_real() {
     }
     println!("{}", serde_json::to_string_pretty(&ver(Path::new(&o)).unwrap()).unwrap());
 }
+
+/* ---------- mods, Fabric y perfiles ---------- */
+mod mods {
+    use crate::minecraft::{fabric, tienda::{self, *}};
+    use serde_json::{json, Value};
+    use std::collections::HashMap;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    #[derive(Default)]
+    struct Falsa { json: HashMap<String, Value>, archivos: HashMap<String, Vec<u8>> }
+    impl Red for Falsa {
+        fn texto(&self, url: &str) -> Result<String, String> {
+            // La clave es un trozo de la dirección; gana la más larga.
+            self.json.iter().filter(|(k, _)| url.contains(k.as_str())).max_by_key(|(k, _)| k.len()).map(|(_, v)| v.to_string()).ok_or(format!("sin respuesta: {url}"))
+        }
+        fn bajar(&self, _: &str, _: &str, url: &str, destino: &Path) -> Result<(), String> { fs::write(destino, self.archivos.get(url).ok_or("no está")?).map_err(|e| e.to_string()) }
+    }
+    fn raiz(n: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("rex_mcm_{n}_{}", std::process::id())); let _ = fs::remove_dir_all(&d); fs::create_dir_all(&d).unwrap(); d }
+    fn huella(d: &Path, b: &[u8]) -> String { let f = d.join("h"); fs::write(&f, b).unwrap(); sha512(&f).unwrap() }
+    impl Falsa {
+        /// Un proyecto con una versión: `deps` = (proyecto, clase).
+        fn mod_(&mut self, d: &Path, id: &str, deps: &[(&str, &str)]) {
+            let url = format!("https://cdn.modrinth.com/data/{id}.jar");
+            let datos = format!("jar de {id}").into_bytes();
+            let deps: Vec<Value> = deps.iter().map(|(p, c)| json!({"project_id": p, "dependency_type": c})).collect();
+            self.json.insert(format!("/project/{id}/version"), json!([
+                {"id": "beta", "project_id": id, "version_type": "beta", "files": []},
+                {"id": format!("v_{id}"), "project_id": id, "version_type": "release", "version_number": "1", "dependencies": deps,
+                 "files": [{"filename": "otro.jar", "url": "x"}, {"primary": true, "filename": format!("{id}.jar"), "url": url, "hashes": {"sha512": huella(d, &datos)}}]}]));
+            self.json.insert(format!("/project/{id}"), json!({"title": id.to_uppercase()}));
+            self.archivos.insert(url, datos);
+        }
+    }
+    const V: &str = "1.21.11";
+    fn pide(id: &str) -> [(String, Tipo); 1] { [(id.into(), Tipo::Mod)] }
+    fn jar(d: &Path, id: &str) -> PathBuf { d.join("rex").join(V).join("mods").join(format!("{id}.jar")) }
+
+    #[test]
+    fn versiones_y_nombres() {
+        for v in ["1.14", "1.21.11", "26.1", "26.4.1"] { assert!(version_ok(v), "{v}"); }
+        for v in ["1.13.2", "1.8", "26.4-rc-1", "25w14a", "../x", "1.21/..", ""] { assert!(!version_ok(v), "{v}"); }
+        let mut l = ["1.21.9", "26.1", "1.21.11", "26.1"].map(String::from).to_vec(); ordenar(&mut l);
+        assert_eq!(l, ["26.1", "1.21.11", "1.21.9"]);
+        assert_eq!(nombre_seguro("../../a/b\\..\\Mod-1.jar", Tipo::Mod).unwrap(), "Mod-1.jar");
+        for n in ["..", "../", ".oculto.jar", "virus.exe", "c:x.jar", "a.jar.exe"] { assert!(nombre_seguro(n, Tipo::Mod).is_err(), "{n}"); }
+        assert!(nombre_seguro("t.jar", Tipo::Textura).is_err());
+        let l = json!([{"id": "a", "version_type": "beta"}, {"id": "b", "version_type": "release"}]);
+        assert_eq!(elegir_version(&l).unwrap()["id"], "b");
+        assert_eq!(elegir_version(&json!([{"id": "a", "version_type": "alpha"}])).unwrap()["id"], "a");
+        assert_eq!(elegir_archivo(&json!({"files": [{"filename": "1"}, {"filename": "2", "primary": true}]})).unwrap()["filename"], "2");
+    }
+
+    #[test]
+    fn dependencias_en_circulo_apagar_y_quitar() {
+        let d = raiz("deps"); let mut r = Falsa::default();
+        r.mod_(&d, "a", &[("b", "required")]);
+        r.mod_(&d, "b", &[("c", "required"), ("a", "required")]);
+        r.mod_(&d, "c", &[("a", "required")]);
+        let h = instalar(&r, &d, V, &pide("a"), false).unwrap();
+        assert_eq!(h.puestos.len(), 3);
+        for x in ["a", "b", "c"] { assert!(jar(&d, x).is_file()); }
+        let l = leer(&d, V).unwrap();
+        assert!(l.iter().all(|p| p.pedido == (p.proyecto == "a")));
+        // Apagar y volver a encender «a» enciende lo que necesita.
+        encender(&d, V, "b", false, false).unwrap(); encender(&d, V, "a", false, false).unwrap();
+        assert!(!jar(&d, "a").is_file() && !jar(&d, "b").is_file());
+        encender(&d, V, "a", true, false).unwrap();
+        assert!(jar(&d, "a").is_file() && jar(&d, "b").is_file());
+        assert!(encender(&d, V, "a", false, true).is_err());
+        quitar(&d, V, "a", true, false).unwrap();
+        assert!(leer(&d, V).unwrap().is_empty() && !jar(&d, "b").exists());
+    }
+
+    #[test]
+    fn nada_cambia_si_algo_viene_mal() {
+        let d = raiz("mal"); let mut r = Falsa::default();
+        r.mod_(&d, "a", &[("b", "required")]); r.mod_(&d, "b", &[]);
+        r.archivos.insert("https://cdn.modrinth.com/data/b.jar".into(), b"cambiado".to_vec());
+        assert!(instalar(&r, &d, V, &pide("a"), false).err().unwrap().contains("dañado"));
+        assert!(!jar(&d, "a").exists() && !jar(&d, "b").exists() && leer(&d, V).unwrap().is_empty());
+        assert!(!d.join("rex").join(V).join("bajando").exists());
+        // Una dirección que no es de Modrinth no se baja.
+        r.mod_(&d, "c", &[]);
+        let k = "/project/c/version".to_string();
+        r.json.get_mut(&k).unwrap()[1]["files"][1]["url"] = json!("https://cdn.modrinth.com.malo.com/c.jar");
+        assert!(instalar(&r, &d, V, &pide("c"), false).err().unwrap().contains("oficial"));
+        // Uno que no se lleva con otro ya puesto.
+        r.mod_(&d, "x", &[]); r.mod_(&d, "y", &[("x", "incompatible")]);
+        instalar(&r, &d, V, &pide("x"), false).unwrap();
+        assert!(instalar(&r, &d, V, &pide("y"), false).err().unwrap().contains("«X»"));
+        assert!(!jar(&d, "y").exists());
+        // Lo que no existe para esa versión se salta.
+        r.json.insert("/project/nada/version".into(), json!([]));
+        let h = instalar(&r, &d, V, &[("nada".into(), Tipo::Mod), ("x".into(), Tipo::Mod)], false).unwrap();
+        assert_eq!(h.faltan, ["nada"]);
+    }
+
+    #[test]
+    fn actualizar_cambia_el_archivo_y_respeta_apagado() {
+        let d = raiz("act"); let mut r = Falsa::default();
+        r.mod_(&d, "a", &[]);
+        instalar(&r, &d, V, &pide("a"), false).unwrap();
+        encender(&d, V, "a", false, false).unwrap();
+        let v2 = &mut r.json.get_mut("/project/a/version").unwrap()[1];
+        v2["id"] = json!("v2"); v2["files"][1]["filename"] = json!("a-2.jar");
+        // Sin pedir actualizar, no cambia (y lo vuelve a encender).
+        assert!(instalar(&r, &d, V, &pide("a"), false).unwrap().puestos.is_empty());
+        assert!(jar(&d, "a").is_file());
+        encender(&d, V, "a", false, false).unwrap();
+        assert_eq!(instalar(&r, &d, V, &para_actualizar(&d, V).unwrap(), true).unwrap().puestos, ["A"]);
+        assert_eq!(leer(&d, V).unwrap()[0].archivo, "a-2.jar");
+        assert!(!jar(&d, "a").exists() && d.join("rex").join(V).join("mods/a-2.jar").is_file());
+    }
+
+    #[test]
+    fn options_txt() {
+        let o = "version:1\r\nresourcePacks:[\"vanilla\"]\r\nfov:0.5\r\n";
+        let n = opciones_textura(o, "Mi pack.zip", true);
+        assert_eq!(n, "version:1\r\nresourcePacks:[\"vanilla\",\"file/Mi pack.zip\"]\r\nfov:0.5\r\n");
+        assert_eq!(opciones_textura(&n, "Mi pack.zip", true), n);
+        assert_eq!(opciones_textura(&n, "Mi pack.zip", false), o);
+        assert_eq!(opciones_textura("fov:1\n", "a.zip", true), "fov:1\nresourcePacks:[\"vanilla\",\"file/a.zip\"]\n");
+    }
+
+    #[test]
+    fn perfil_del_lanzador_conserva_lo_ajeno() {
+        let d = raiz("perfil");
+        let antes = r#"{"profiles":{"mio":{"name":"Mío","javaArgs":"-Xmx2G","z":1}},"settings":{"b":true,"a":2},"version":3}"#;
+        fs::write(d.join("launcher_profiles.json"), antes).unwrap();
+        let mut r = Falsa::default();
+        r.json.insert("/versions/loader/1.21.11".into(), json!([{"loader": {"version": "9.9-beta", "stable": false}}, {"loader": {"version": "0.20.1", "stable": true}}]));
+        r.json.insert("/versions/loader/1.21.11/0.20.1/profile/json".into(), json!({"id": "fabric-loader-0.20.1-1.21.11", "inheritsFrom": V}));
+        assert!(fabric::preparar(&d, V, &r, 16 << 30, true, false).err().unwrap().contains("Cierra"));
+        assert_eq!(fs::read_to_string(d.join("launcher_profiles.json")).unwrap(), antes);
+        fabric::preparar(&d, V, &r, 16 << 30, false, false).unwrap();
+        let t = fs::read_to_string(d.join("launcher_profiles.json")).unwrap();
+        let j: Value = serde_json::from_str(&t).unwrap();
+        assert_eq!(j["profiles"]["mio"], json!({"name":"Mío","javaArgs":"-Xmx2G","z":1}));
+        assert!(t.find("\"b\"").unwrap() < t.find("\"a\"").unwrap() && t.find("\"mio\"").unwrap() < t.find("\"rex-1.21.11\"").unwrap());
+        let p = &j["profiles"]["rex-1.21.11"];
+        assert_eq!(p["lastVersionId"], "fabric-loader-0.20.1-1.21.11");
+        let a = p["javaArgs"].as_str().unwrap();
+        assert!(a.starts_with("-Xmx6G ") && a.ends_with("-Dfabric.addMods=rex/1.21.11/mods"));
+        assert!(d.join("versions/fabric-loader-0.20.1-1.21.11/fabric-loader-0.20.1-1.21.11.json").is_file());
+        assert_eq!(fs::read_dir(d.join("rex_copias/historial")).unwrap().count(), 1);
+        // Ya puesto: no pide cerrar el lanzador ni vuelve a la red.
+        fabric::preparar(&d, V, &Falsa::default(), 16 << 30, true, false).unwrap();
+        assert_eq!((fabric::gb(4 << 30), fabric::gb(8 << 30), fabric::gb(15_800_000_000), fabric::gb(32 << 30)), (2, 4, 4, 6));
+        assert_eq!(fabric::iso(0), "1970-01-01T00:00:00.000Z");
+        assert_eq!(fabric::iso(1_798_761_599_999), "2026-12-31T23:59:59.999Z");
+        let _ = tienda::FPS;
+    }
+}

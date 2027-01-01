@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mc-archivo"
+description = "Enables the mc_archivo command without any pre-configured scope."
+commands.allow = ["mc_archivo"]
+
+[[permission]]
+identifier = "deny-mc-archivo"
+description = "Denies the mc_archivo command without any pre-configured scope."
+commands.deny = ["mc_archivo"]
