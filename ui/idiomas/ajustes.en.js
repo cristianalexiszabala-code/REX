@@ -100,6 +100,7 @@ I.en = {
   'ui.sombras': ['Shadows', 'Depth of cards and windows.'], 'ui.bordes': ['Panel borders'], 'ui.iconos': ['Icon style', '', ['Line', 'Filled', 'Duotone']],
   'ui.reloj': ['Clock in the top bar'], 'ui.avatar': ['Avatar shape', '', ['Circle', 'Square', 'Hexagon']], 'ui.desplazamiento': ['Smooth scrolling'],
   'ui.barraDesplazamiento': ['Scrollbars', '', ['Thin', 'Normal', 'Hidden']],
+  'ac.opinar': ["Tell us how it goes", "Opens the REX website to share a bug, an idea, a tip or your opinion. Everyone can see what you post there.", null, "Tell us"],
   'ac.version': ['Version'], 'ac.actualizar': ['Check for updates on start'], 'ac.novedades': ["What's new in this version", '', null, "See what's new"]
 };
 })(typeof window !== 'undefined' ? window : this);

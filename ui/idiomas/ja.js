@@ -66,6 +66,7 @@ A.ja = {
   "idioma.hora": ["時刻の形式", "", ["午後 3:45", "15:45"]], "idioma.fecha": ["日付の形式"], "idioma.temperatura": ["温度"], "idioma.numeros": ["桁区切り"],
   "ui.sombras": ["影", "カードやウィンドウの奥行き。"], "ui.bordes": ["パネルの枠線"], "ui.iconos": ["アイコンのスタイル", "", ["線", "塗り", "2 色"]], "ui.reloj": ["上部バーに時計"],
   "ui.avatar": ["アバターの形", "", ["円", "四角", "六角形"]], "ui.desplazamiento": ["なめらかスクロール"], "ui.barraDesplazamiento": ["スクロールバー", "", ["細い", "標準", "非表示"]],
+  "ac.opinar": ["感想を聞かせて", "REXのサイトを開き、不具合やアイデア、アドバイス、感想を投稿できます。投稿内容は公開されます。", null, "感想を送る"],
   "ac.version": ["バージョン"], "ac.actualizar": ["起動時にアップデートを確認"], "ac.novedades": ["このバージョンの新機能", "", null, "新機能を見る"]
 };
 })(typeof window !== 'undefined' ? window : this);

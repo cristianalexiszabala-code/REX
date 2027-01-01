@@ -219,6 +219,7 @@
     aj("perfil", "Cambiar de perfil", "perfil.cuenta", "Perfil"),
     dest("que-jugar", "No sé qué jugar", ["Sala"], aPagina("sala", ["#pag-sala > *", "#pag-sala"]), { si: () => !!root.RexSala }),
     dest("error", "Algo no funciona", ["Ayuda"], () => root.RexAyuda.abrir(), { si: () => !!root.RexAyuda }),
+    dest("opinar", "Dar mi opinión", ["Ayuda"], () => root.RexAyuda.opinar(), { si: () => !!root.RexAyuda }),
     dest("actualizar", "Actualizar REX", ["Ayuda"], () => root.RexActualizaciones.abrir(), { si: () => !!root.RexActualizaciones }),
     dest("tutorial", "Cómo se usa REX", ["Ayuda"], () => root.RexRecorrido.abrir(), { si: () => !!root.RexRecorrido }),
   ];
@@ -226,7 +227,7 @@
   const TARJETAS = [["col.estilo", "Estilo Neón, Pop o Suave", "Colores"], ["ui.diseno", "Diseño de la app", "Apariencia"], ["fondo.activo", "Fondo animado", "Fondo animado"],
     ["fondo.solo", "Ver solo el fondo", "Fondo animado"], ["voz.descarga", "Descargar la voz de REX", "Sonido y voz"], ["rend.adaptable", "Modo adaptable", "Rendimiento"]];
   // Comandos que hacen lo mismo que un destino: sale solo el destino.
-  const REPETIDOS = { "Traducir": "traducir", "Traducir lo que sale en pantalla": "pantalla", "Agregar juego a la biblioteca": "agregar", "Cofre de partidas": "copia-partida", "Algo no funciona (informe para pedir ayuda)": "error",
+  const REPETIDOS = { "Traducir": "traducir", "Traducir lo que sale en pantalla": "pantalla", "Agregar juego a la biblioteca": "agregar", "Cofre de partidas": "copia-partida", "Algo no funciona (informe para pedir ayuda)": "error", "Cuéntanos qué tal REX": "opinar",
     "Tutorial de REX": "tutorial", "Actualizaciones: ver qué trae cada versión": "actualizar", "Optimizar para mi PC": "pc-lento" };
   const EJEMPLOS = ["Más dinero", "Va lento", "Traducir un juego", "Conectar el celular", "Cambiar los colores"];
 

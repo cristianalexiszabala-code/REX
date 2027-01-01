@@ -66,6 +66,7 @@ A.fr = {
   "idioma.hora": ["Format de l'heure", "", ["3:45 PM", "15:45"]], "idioma.fecha": ["Format de la date"], "idioma.temperatura": ["Température"], "idioma.numeros": ["Séparateur des milliers"],
   "ui.sombras": ["Ombres", "Profondeur des cartes et des fenêtres."], "ui.bordes": ["Bordures des panneaux"], "ui.iconos": ["Style des icônes", "", ["Contour", "Plein", "Bicolore"]], "ui.reloj": ["Horloge dans la barre du haut"],
   "ui.avatar": ["Forme de l'avatar", "", ["Cercle", "Carré", "Hexagone"]], "ui.desplazamiento": ["Défilement fluide"], "ui.barraDesplazamiento": ["Barres de défilement", "", ["Fines", "Normales", "Masquées"]],
+  "ac.opinar": ["Donne ton avis", "Ouvre le site de REX pour signaler un bug, une idée, un conseil ou ton avis. Ce que tu y publies est public.", null, "Donner mon avis"],
   "ac.version": ["Version"], "ac.actualizar": ["Chercher les mises à jour au démarrage"], "ac.novedades": ["Nouveautés de cette version", "", null, "Voir les nouveautés"]
 };
 })(typeof window !== 'undefined' ? window : this);

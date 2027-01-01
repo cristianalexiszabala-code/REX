@@ -382,6 +382,7 @@ pub fn run() {
             mods::mods_pagina,
             ayuda::ayuda_informe,
             ayuda::ayuda_abrir_github,
+            ayuda::ayuda_abrir_opinar,
             registro::registro_anotar,
             registro::registro_cierre_anterior,
             voz::voz_estado,

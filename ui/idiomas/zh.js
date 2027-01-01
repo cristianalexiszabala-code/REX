@@ -66,6 +66,7 @@ A.zh = {
   "idioma.hora": ["时间格式", "", ["下午 3:45", "15:45"]], "idioma.fecha": ["日期格式"], "idioma.temperatura": ["温度"], "idioma.numeros": ["千位分隔符"],
   "ui.sombras": ["阴影", "卡片和窗口的立体感。"], "ui.bordes": ["面板边框"], "ui.iconos": ["图标风格", "", ["线条", "填充", "双色"]], "ui.reloj": ["顶栏显示时钟"],
   "ui.avatar": ["头像形状", "", ["圆形", "方形", "六边形"]], "ui.desplazamiento": ["平滑滚动"], "ui.barraDesplazamiento": ["滚动条", "", ["细", "标准", "隐藏"]],
+  "ac.opinar": ["说说你的看法", "打开REX网站，分享问题、想法、建议或评价。你在那里发布的内容是公开的。", null, "发表意见"],
   "ac.version": ["版本"], "ac.actualizar": ["启动时检查更新"], "ac.novedades": ["本版本新内容", "", null, "查看新内容"]
 };
 })(typeof window !== 'undefined' ? window : this);
