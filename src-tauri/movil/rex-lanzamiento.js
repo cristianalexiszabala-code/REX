@@ -9,6 +9,9 @@ const LANZAMIENTO = { inicio: "", dias: 30 }; // inicio "AAAA-MM-DD"; vacío = a
   const CEL = "rex.movil.lanzamiento", PRUEBA = "rex.lanzamiento";
   const OBJETOS = ["cohete", "cuadrodespegue", "g.casco"];
   const FONDO = ["despegue", "Despegue", "#ff7a3d,#141a38"], PALETA = ["despegue", "Despegue", "#ff7a3d", "#ffd166", "#141a38"];
+  // Los colores sueltos de la paleta van antes que ella: con Ajustes sin abrir nadie los calcula solo, y con Ajustes
+  // abierto la paleta, que llega la última, los deja como son.
+  const colores = p => ({ "ui.acento": p ? p[2] : "auto", "col.acento2": p ? p[3] : "auto", "col.panel": p ? p[4] : "auto", "col.texto": "auto", "col.paleta": p ? p[0] : "auto" });
   const tr = s => (root.RexIdioma?.t ? root.RexIdioma.t(s) : s);
   const el = (tag, clase, texto) => { const e = document.createElement(tag); if (clase) e.className = clase; if (texto) e.textContent = texto; return e; };
   const avisa = t => (root.aviso || root.REX?.aviso)?.(tr(t));
@@ -87,7 +90,7 @@ const LANZAMIENTO = { inicio: "", dias: 30 }; // inicio "AAAA-MM-DD"; vacío = a
     if (!PC) { if (root.RexMovilDiseno?.config().fondo === "despegue") root.RexMovilDiseno.poner({ fondo: "agujero" }); return; }
     const v = root.RexAjustes?.v, cambios = {};
     if (v?.["fondo.id"] === "despegue") cambios["fondo.id"] = "";
-    if (v?.["col.paleta"] === "despegue") cambios["col.paleta"] = "auto";
+    if (v?.["col.paleta"] === "despegue") Object.assign(cambios, colores());
     if (Object.keys(cambios).length) root.RexAjustar?.(cambios);
     /* eslint-disable no-undef */
     if (typeof PREF !== "undefined" && PREF.escena === "despegue") root.escena?.("estilo");
@@ -126,6 +129,8 @@ const LANZAMIENTO = { inicio: "", dias: 30 }; // inicio "AAAA-MM-DD"; vacío = a
     const D = root.RexCasitaDibujos;
     return D?.COL_CAJA?.lanza ? D.lienzo(96, 84, 2, g => { g.translate(48, 80); D.cajaPremio("lanza", ab); }) : null;
   }
+  // El celular no tiene los dibujos de la casita: la misma caja azul con lazo naranja, en SVG.
+  const CAJA_SVG = '<svg viewBox="0 0 120 110" width="158" aria-hidden="true"><ellipse cx="60" cy="104" rx="48" ry="5" fill="#000" opacity=".3"/><rect x="18" y="48" width="84" height="54" rx="6" fill="#26356f" stroke="#16204a" stroke-width="3"/><rect x="12" y="34" width="96" height="20" rx="5" fill="#2f4288" stroke="#16204a" stroke-width="3"/><path d="M52 35h16v67H52z" fill="#ff7a3d"/><path d="M60 34C42 34 28 24 34 14c7-9 22 2 26 20C64 16 79 5 86 14c6 10-8 20-26 20z" fill="#ff7a3d" stroke="#c9561b" stroke-width="3"/></svg>';
   function ficha(arte, nombre, desc) {
     const f = el("div", "rxl-ficha"); f.append(arte, el("b", "", tr(nombre)), el("small", "", tr(desc))); return f;
   }
@@ -144,7 +149,7 @@ const LANZAMIENTO = { inicio: "", dias: 30 }; // inicio "AAAA-MM-DD"; vacío = a
   async function ponerTodo() {
     if (!PC) { const d = root.RexMovilDiseno; d?.poner({ fondo: "despegue", ...(d.config().modo === "simple" && { modo: "imagen" }) }); return; }
     sincronizar();
-    await root.RexAjustar?.({ "fondo.id": "despegue", "col.paleta": "despegue" });
+    await root.RexAjustar?.({ "fondo.id": "despegue", ...colores(PALETA) });
     root.RexCompanero?.ponerGorro("casco");
     const e = root.RexPremios.estado(); e.titulo = "tripulacion"; root.RexPremios.cambio();
   }
@@ -163,7 +168,7 @@ const LANZAMIENTO = { inicio: "", dias: 30 }; // inicio "AAAA-MM-DD"; vacío = a
       else if (ev.key === "Tab") { const l = [...mio.querySelectorAll("button")]; ev.preventDefault(); l[(l.indexOf(document.activeElement) + (ev.shiftKey ? l.length - 1 : 1)) % l.length].focus(); }
     };
     const pintarCerrada = () => {
-      const cab = el("div", "rxl-cab"), caja = el("div", "rxl-caja"), d = cajaDibujo(0); if (d) caja.append(d); else caja.textContent = "🎁";
+      const cab = el("div", "rxl-cab"), caja = el("div", "rxl-caja"), d = cajaDibujo(0); if (d) caja.append(d); else caja.innerHTML = CAJA_SVG;
       cab.append(caja);
       const cuerpo = el("div", "rxl-cuerpo"), pie = el("div", "rxl-botones"), n = el("span", "rxl-quedan", textoQuedan(quedan()));
       const abre = boton("Abrir mi regalo", "rxl-si", () => { if (cobrar()) { abierta = true; pintarAbierta(); } else cerrar(); });
@@ -230,6 +235,7 @@ const LANZAMIENTO = { inicio: "", dias: 30 }; // inicio "AAAA-MM-DD"; vacío = a
 .rxl-ventana{width:min(780px,100%);max-height:calc(100vh - 32px);overflow:auto;background:#141a38;color:#f4f1ff;border:1px solid #56609f;border-radius:24px;box-shadow:0 30px 80px rgba(0,0,0,.6);text-align:left}
 .rxl-cab{position:relative;height:min(290px,34vh);background:#0c1130 url(${PC ? "capturas" : "fondos"}/despegue.jpg) ${PC ? "50% 78%" : "76% 60%"}/cover}
 .rxl-caja{position:absolute;left:8%;bottom:4px;font-size:96px;line-height:1}
+.rxl-caja svg{display:block}
 .rxl-caja canvas{width:220px!important;height:auto!important;max-height:min(200px,28vh);object-fit:contain}
 .rxl-cuerpo{padding:24px 32px 28px;display:flex;flex-direction:column;gap:12px}
 .rxl-ventana h2{margin:0;font-size:32px;line-height:1.15;font-weight:800;text-align:left;color:#f4f1ff;display:block}
@@ -240,7 +246,7 @@ const LANZAMIENTO = { inicio: "", dias: 30 }; // inicio "AAAA-MM-DD"; vacío = a
 .rxl-ficha:nth-child(2){animation-delay:.11s}.rxl-ficha:nth-child(3){animation-delay:.22s}.rxl-ficha:nth-child(4){animation-delay:.33s}.rxl-ficha:nth-child(5){animation-delay:.44s}.rxl-ficha:nth-child(6){animation-delay:.55s}
 .rxl-ficha b{font-size:15px;line-height:1.3}.rxl-ficha small{font-size:13px;color:#b9bcdc}
 .rxl-arte{height:88px;display:flex;align-items:center;justify-content:center;border-radius:10px;overflow:hidden;background:#0c1130;font-size:44px;margin-bottom:4px}
-.rxl-arte canvas{max-height:80px;max-width:90%;min-height:56px;object-fit:contain;image-rendering:pixelated}
+.rxl-arte canvas{max-height:80px;max-width:90%;min-height:56px;object-fit:contain}
 .rxl-foto{background:#0c1130 url(${PC ? "capturas" : "fondos"}/despegue.jpg) center/cover}
 .rxl-colores{align-items:stretch}.rxl-colores i{flex:1}
 .rxl-marco{width:52px;height:52px;box-sizing:border-box;border-radius:50%;border:5px solid #ff7a3d;outline:2px solid #ffd166;outline-offset:2px;background:#26356f;display:grid;place-items:center;font-size:22px;font-weight:800}
