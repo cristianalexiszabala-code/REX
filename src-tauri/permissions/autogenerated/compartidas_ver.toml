@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-compartidas-ver"
+description = "Enables the compartidas_ver command without any pre-configured scope."
+commands.allow = ["compartidas_ver"]
+
+[[permission]]
+identifier = "deny-compartidas-ver"
+description = "Denies the compartidas_ver command without any pre-configured scope."
+commands.deny = ["compartidas_ver"]
