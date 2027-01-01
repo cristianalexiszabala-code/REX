@@ -38,7 +38,7 @@
   async function cargarLista() {
     if (!ver) return;
     try { lista = await invoke("mc_lista", { version: ver }); } catch (e) { lista = []; malo(e); }
-    pintarPuestos();
+    pintarPuestos(); if (hallado) pintarHallados();
   }
   async function buscar(mas) {
     if (!ver) return;
@@ -199,7 +199,7 @@
       ${f.avisos.map(a => `<p class="mods-aviso">${E(a)}</p>`).join("")}
       <div class="tarjeta"><h2>${E("El mundo")}</h2>
         ${fila("Trucos con comandos", sw(val(k.trucos, f.trucos), tr("Trucos con comandos"), "data-trucos"))}
-        ${f.modo !== null ? fila("Modo", op("modo", MODOS, f.modo)) : ""}
+        ${f.modo !== null ? fila("Modo", op("modo", f.edicion === "bedrock" ? MODOS.slice(0, 3) : MODOS, f.modo)) : ""}
         ${f.dificultad !== null ? fila("Dificultad", op("dificultad", DIFS, f.dificultad)) : ""}
         ${fila("Extremo (una sola vida)", sw(val(k.extremo, f.extremo), tr("Extremo"), "data-extremo"))}
         ${f.hora || f.clima ? `<div class="botones">${f.hora ? `<button class="boton ${k.hora === "dia" ? "" : "sec"} mini2" data-hora="dia">${E("De día")}</button><button class="boton ${k.hora === "noche" ? "" : "sec"} mini2" data-hora="noche">${E("De noche")}</button>` : ""}${f.clima ? marca("sol", "Quitar la lluvia") : ""}</div>` : ""}
@@ -262,7 +262,9 @@
       ${m.length ? `<h2>${E("Tus mundos de Bedrock")}</h2><div class="mc-mundos">${m.map(mundo).join("")}</div>` : ""}`;
   }
 
-  window.RexMinecraft = { entrar, hay };
+  // Abrir directo en una pestaña (lo usa el buscador).
+  function en(t) { tab = t; if (est) { ficha = null; pintar(); cargarTab(); } }
+  window.RexMinecraft = { entrar, hay, en };
   // El botón del menú solo aparece si hay Minecraft en este equipo.
   if (TAURI) setTimeout(() => mirar().catch(() => {}), 2500);
 })();

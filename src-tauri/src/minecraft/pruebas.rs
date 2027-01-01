@@ -265,9 +265,9 @@ mod mods {
         let mut r = Falsa::default();
         r.json.insert("/versions/loader/1.21.11".into(), json!([{"loader": {"version": "9.9-beta", "stable": false}}, {"loader": {"version": "0.20.1", "stable": true}}]));
         r.json.insert("/versions/loader/1.21.11/0.20.1/profile/json".into(), json!({"id": "fabric-loader-0.20.1-1.21.11", "inheritsFrom": V}));
-        assert!(fabric::preparar(&d, V, &r, 16 << 30, true, false).err().unwrap().contains("Cierra"));
+        assert!(fabric::preparar(&d, V, &r, 16 << 30, true, false, false).err().unwrap().contains("Cierra"));
         assert_eq!(fs::read_to_string(d.join("launcher_profiles.json")).unwrap(), antes);
-        fabric::preparar(&d, V, &r, 16 << 30, false, false).unwrap();
+        fabric::preparar(&d, V, &r, 16 << 30, false, false, false).unwrap();
         let t = fs::read_to_string(d.join("launcher_profiles.json")).unwrap();
         let j: Value = serde_json::from_str(&t).unwrap();
         assert_eq!(j["profiles"]["mio"], json!({"name":"Mío","javaArgs":"-Xmx2G","z":1}));
@@ -279,7 +279,17 @@ mod mods {
         assert!(d.join("versions/fabric-loader-0.20.1-1.21.11/fabric-loader-0.20.1-1.21.11.json").is_file());
         assert_eq!(fs::read_dir(d.join("rex_copias/historial")).unwrap().count(), 1);
         // Ya puesto: no pide cerrar el lanzador ni vuelve a la red.
-        fabric::preparar(&d, V, &Falsa::default(), 16 << 30, true, false).unwrap();
+        fabric::preparar(&d, V, &Falsa::default(), 16 << 30, true, false, false).unwrap();
+        // «Actualizar todo» pasa al cargador nuevo y respeta la memoria que puso el jugador.
+        let f = d.join("launcher_profiles.json");
+        fs::write(&f, fs::read_to_string(&f).unwrap().replace("-Xmx6G", "-Xmx9G")).unwrap();
+        let mut n = Falsa::default();
+        n.json.insert(format!("/versions/loader/{V}"), json!([{"loader": {"version": "9.9.9", "stable": true}}]));
+        n.json.insert(format!("/versions/loader/{V}/9.9.9/profile/json"), json!({"id": format!("fabric-loader-9.9.9-{V}")}));
+        fabric::preparar(&d, V, &n, 16 << 30, false, false, true).unwrap();
+        let p: Value = serde_json::from_slice(&fs::read(&f).unwrap()).unwrap();
+        let p = &p["profiles"][format!("rex-{V}")];
+        assert!(p["lastVersionId"] == format!("fabric-loader-9.9.9-{V}") && p["javaArgs"].as_str().unwrap().starts_with("-Xmx9G"));
         assert_eq!((fabric::gb(4 << 30), fabric::gb(8 << 30), fabric::gb(15_800_000_000), fabric::gb(32 << 30)), (2, 4, 4, 6));
         assert_eq!(fabric::iso(0), "1970-01-01T00:00:00.000Z");
         assert_eq!(fabric::iso(1_798_761_599_999), "2026-12-31T23:59:59.999Z");
@@ -306,7 +316,7 @@ fn internet() {
     for v in ["1.21.11", "26.1"] {
         let d = carpeta(&format!("net{v}"));
         fs::write(d.join("launcher_profiles.json"), "{\"profiles\":{}}").unwrap();
-        fabric::preparar(&d, v, &Curl, 16 << 30, false, false).unwrap();
+        fabric::preparar(&d, v, &Curl, 16 << 30, false, false, false).unwrap();
         assert!(!buscar(&Curl, "", Tipo::Mod, v, 0).unwrap()["lista"].as_array().unwrap().is_empty());
         assert!(!buscar(&Curl, "fresh animations", Tipo::Textura, v, 0).unwrap()["lista"].as_array().unwrap().is_empty());
         let mut p: Vec<(String, Tipo)> = tienda::FPS.iter().map(|x| (x.to_string(), Tipo::Mod)).collect();

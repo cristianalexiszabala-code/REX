@@ -38,14 +38,17 @@ pub fn poner_perfil(mut j: Value, mc: &str, id: &str, args: &str, ahora: &str) -
     Ok(j)
 }
 
-/// ¿El perfil de esa versión ya está y sirve? Devuelve el id de versión de Fabric que usa.
-fn puesto(mc_dir: &Path, j: &Value, mc: &str, args: &str) -> bool {
+fn carga_mods(args: &str, mc: &str) -> bool { args.split_whitespace().any(|a| a == format!("-Dfabric.addMods=rex/{mc}/mods")) }
+
+/// ¿El perfil de esa versión ya está y sirve?
+fn puesto(mc_dir: &Path, j: &Value, mc: &str) -> bool {
     let p = &j["profiles"][format!("rex-{mc}")];
-    p["javaArgs"] == args && p["lastVersionId"].as_str().is_some_and(|id| limpio(id) && mc_dir.join("versions").join(id).join(format!("{id}.json")).is_file())
+    p["javaArgs"].as_str().is_some_and(|a| carga_mods(a, mc)) && p["lastVersionId"].as_str().is_some_and(|id| limpio(id) && mc_dir.join("versions").join(id).join(format!("{id}.json")).is_file())
 }
 
 /// Deja listo Fabric y el perfil. `tocar`: poner además el perfil como el último usado si se puede.
-pub fn preparar(mc_dir: &Path, mc: &str, red: &dyn Red, ram: u64, abierto: bool, tocar: bool) -> Result<(), String> {
+/// `renovar`: pasar a la versión más nueva de Fabric (un mod actualizado puede pedirla), si el lanzador está cerrado.
+pub fn preparar(mc_dir: &Path, mc: &str, red: &dyn Red, ram: u64, abierto: bool, tocar: bool, renovar: bool) -> Result<(), String> {
     let mut archivos = Vec::new();
     for n in PERFILES {
         let ruta = mc_dir.join(n);
@@ -56,10 +59,10 @@ pub fn preparar(mc_dir: &Path, mc: &str, red: &dyn Red, ram: u64, abierto: bool,
     if archivos.is_empty() { return Err("Abre el lanzador de Minecraft una vez, ciérralo y vuelve a probar.".into()); }
     fs::create_dir_all(mc_dir.join("rex").join(mc).join("mods")).map_err(|e| format!("No pude crear la carpeta de mods: {e}"))?;
     let args = argumentos(mc, gb(ram));
-    let listo = archivos.iter().all(|(_, j)| puesto(mc_dir, j, mc, &args));
-    if listo && (!tocar || abierto) { return Ok(()); }
+    let listo = archivos.iter().all(|(_, j)| puesto(mc_dir, j, mc));
+    if listo && (abierto || !(tocar || renovar)) { return Ok(()); }
     if abierto { return Err("Cierra el lanzador de Minecraft y prueba otra vez: si está abierto, borra el cambio al cerrarse.".into()); }
-    let id = match archivos.iter().find(|(_, j)| puesto(mc_dir, j, mc, &args)) {
+    let id = match archivos.iter().find(|(_, j)| !renovar && puesto(mc_dir, j, mc)) {
         Some((_, j)) => j["profiles"][format!("rex-{mc}")]["lastVersionId"].as_str().unwrap_or_default().to_string(),
         None => {
             let sin = || format!("Todavía no se pueden poner mods en Minecraft {mc}.");
@@ -78,7 +81,9 @@ pub fn preparar(mc_dir: &Path, mc: &str, red: &dyn Red, ram: u64, abierto: bool,
     };
     let ahora = iso(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64));
     for (ruta, j) in archivos {
-        let nuevo = poner_perfil(j, mc, &id, &args, &ahora)?;
+        // Si el jugador cambió la memoria u otra opción del perfil, se respeta.
+        let suyos = j["profiles"][format!("rex-{mc}")]["javaArgs"].as_str().filter(|a| carga_mods(a, mc)).map(String::from);
+        let nuevo = poner_perfil(j, mc, &id, suyos.as_deref().unwrap_or(&args), &ahora)?;
         copiar(&ruta)?;
         escribir(&ruta, serde_json::to_string_pretty(&nuevo).map_err(|e| e.to_string())?.as_bytes())?;
     }

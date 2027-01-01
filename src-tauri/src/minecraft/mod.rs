@@ -39,14 +39,20 @@ fn en_marcha() -> (bool, bool) {
 
 /// Mundos de Java y Bedrock de este equipo, el último jugado primero.
 #[tauri::command]
-pub async fn mc_mundos() -> Result<Vec<mundos::Mundo>, String> { en_hilo(|| Ok(mundos::listar(&mundos::carpetas()))).await }
+pub async fn mc_mundos() -> Result<Vec<mundos::Mundo>, String> {
+    suelto(|| {
+        let mut l = mundos::listar(&mundos::carpetas());
+        for m in &mut l { m.icono = m.icono.take().and_then(|i| crate::tiendas::imagen(std::path::Path::new(&i))); }
+        Ok(l)
+    }).await
+}
 
 #[derive(serde::Serialize)]
 pub struct Vista { #[serde(flatten)] ficha: mundos::Ficha, abierto: bool }
 
 #[tauri::command]
 pub async fn mc_mundo_ver(ruta: String) -> Result<Vista, String> {
-    en_hilo(move || {
+    suelto(move || {
         let d = mundos::valido(&ruta, &mundos::carpetas())?;
         let (j, b) = en_marcha();
         Ok(Vista { ficha: mundos::ver(&d)?, abierto: mundos::en_uso(&d, j, b) })
@@ -165,7 +171,7 @@ fn poner(version: &str, pedidos: &[(String, tienda::Tipo)], actualizar: bool) ->
     // Los shaders necesitan Iris (y Sodium) para verse.
     let shaders = pedidos.iter().any(|p| p.1 == tienda::Tipo::Shader);
     if shaders { pedidos.extend(["iris", "sodium"].map(|p| (p.to_string(), tienda::Tipo::Mod))); }
-    if pedidos.iter().any(|p| p.1 == tienda::Tipo::Mod) { fabric::preparar(&mc, version, &Internet, ram(), lanzador_abierto(), false)?; }
+    if pedidos.iter().any(|p| p.1 == tienda::Tipo::Mod) { fabric::preparar(&mc, version, &Internet, ram(), lanzador_abierto(), false, actualizar)?; }
     let h = tienda::instalar(&Internet, &mc, version, &pedidos, actualizar)?;
     let mut avisos = Vec::new();
     if shaders && h.faltan.iter().any(|x| x == "iris") { avisos.push(format!("Los shaders todavía no se pueden ver en Minecraft {version}.")); }
@@ -215,7 +221,7 @@ pub async fn mc_archivo(version: String, ruta: String) -> Result<String, String>
         revisar(&version)?;
         if en_marcha().0 { return Err("Cierra Minecraft y prueba otra vez.".into()); }
         let r = std::path::Path::new(&ruta);
-        if tienda::reconocer(r)? == tienda::Tipo::Mod { fabric::preparar(&mc, &version, &Internet, ram(), lanzador_abierto(), false)?; }
+        if tienda::reconocer(r)? == tienda::Tipo::Mod { fabric::preparar(&mc, &version, &Internet, ram(), lanzador_abierto(), false, false)?; }
         tienda::agregar_archivo(&mc, &version, r)
     }).await
 }
@@ -250,7 +256,7 @@ pub async fn mc_jugar(version: String) -> Result<(), String> {
     en_hilo(move || {
         let mc = raiz()?;
         if tienda::version_ok(&version) && tienda::leer(&mc, &version)?.iter().any(|p| p.tipo == Some(tienda::Tipo::Mod)) && !lanzador_abierto() {
-            fabric::preparar(&mc, &version, &Internet, ram(), false, true)?;
+            fabric::preparar(&mc, &version, &Internet, ram(), false, true, false)?;
         }
         abrir_lanzador()
     }).await
