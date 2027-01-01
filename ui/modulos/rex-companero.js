@@ -104,8 +104,10 @@
     const p = m.p, W = Math.round(m.canvas.width / p), H = Math.round(m.canvas.height / p), t = document.createElement("canvas");
     t.width = W; t.height = H; const c = t.getContext("2d", { willReadFrequently: true });
     c.imageSmoothingEnabled = false; c.drawImage(m.canvas, 0, 0, W, H);
-    const d = c.getImageData(0, 0, W, H).data; let y0 = -1, a = W, b = 0;
-    for (let y = 0; y < H && (y0 < 0 || y < y0 + 5); y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 128) { if (y0 < 0) y0 = y; a = Math.min(a, x); b = Math.max(b, x); }
+    const d = c.getImageData(0, 0, W, H).data, col = []; let y0 = -1, a = W, b = 0;
+    for (let y = 0; y < H && (y0 < 0 || y < y0 + 5); y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 128) { if (y0 < 0) y0 = y; col[x] = 1; }
+    // Una cola levantada puede estar tan alta como las orejas: vale el grupo más ancho (entre oreja y oreja hay menos de 10).
+    for (let x = 0, i = -1, u = -1; x <= W + 10; x++) { if (col[x]) { if (i < 0) i = x; u = x; } else if (i >= 0 && x - u > 9) { if (b < a || u - i > b - a) { a = i; b = u; } i = -1; } }
     const r = y0 < 0 ? null : { x: (a + b + 1) / 2 / W, y: y0 / H };
     if (medidas.size > 200) medidas.clear();
     if (m._ultClave) medidas.set(k, r);
@@ -113,9 +115,10 @@
   }
   function colocarGorro() {
     if (!gorroEl) return;
+    if (gorroEl.gw && !!gorroEl.suave !== ((root.RexAjustes?.v?.["masc.estilo"] || "hd") === "hd")) return pintarGorro(); // cambió entre 2D y pixel art
     const r = cabeza(), u = m.u; gorroEl.hidden = !r; if (!r) return;
     const x = m.dir < 0 ? 1 - r.x : r.x;
-    const gw = gorroEl.gw || gorroEl.width, gh = gorroEl.gh || gorroEl.height, baja = (gorroEl.baja || 2) + (r.ang == null ? 2 : 0);
+    const k = gorroEl.gw && r.ang == null ? .72 : 1, gw = (gorroEl.gw || gorroEl.width) * k, gh = (gorroEl.gh || gorroEl.height) * k, baja = (gorroEl.baja || 2) * k + (r.ang == null ? 2 : 0); // las de pixel clásico tienen la cabeza más chica
     Object.assign(gorroEl.style, { width: gw * u + "px", height: gh * u + "px", left: x * m.cw + "px", top: r.y * m.ch - (gh - baja) * u + "px", transformOrigin: `0 calc(100% - ${(gorroEl.baja || 2) * u}px)`, rotate: (r.ang || 0) * (m.dir < 0 ? -1 : 1) + "rad" });
   }
 
