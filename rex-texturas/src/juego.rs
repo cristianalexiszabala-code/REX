@@ -1,0 +1,245 @@
+//! Qué imágenes tiene el juego, y cómo se le ponen y se le quitan las mejoradas.
+use crate::imagen::Modo;
+use crate::plugins_js::{escribir_plugins, leer_plugins};
+use crate::rpa::{en_rpa, recorrer, Fuente};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, HashMap};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+const RPY: &str = include_str!("../../src-tauri/recursos/zzz_rex_texturas.rpy");
+const PLUGIN: &str = include_str!("../../src-tauri/recursos/REX_Texturas.js");
+const NOMBRE: &str = "REX_Texturas";
+/// Marca de que la carpeta rex_hd es de REX (solo se borra si está).
+const MARCA: &str = "rex.json";
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Motor { Renpy, Mv, Mz }
+
+pub struct Textura {
+    /// Ruta dentro del juego, como la pide el motor («images/bg uni.jpg», «img/tilesets/A1.png»).
+    pub clave: String,
+    pub modo: Modo,
+    fuente: Fuente,
+    tapada: bool,
+}
+
+pub struct Juego {
+    pub motor: Motor,
+    /// game/ en Ren'Py; la carpeta que tiene js/ y data/ en RPG Maker.
+    pub raiz: PathBuf,
+    pub texturas: Vec<Textura>,
+}
+
+impl Textura {
+    pub fn bytes(&self) -> Result<Vec<u8>, String> {
+        let mut b = self.fuente.todo().map_err(|e| e.to_string())?;
+        if self.tapada && b.len() > 32 {
+            // RPG Maker solo tapa los 16 primeros bytes, que en todo PNG son los mismos.
+            b.drain(..16);
+            b[..16].copy_from_slice(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR");
+        }
+        Ok(b)
+    }
+}
+
+fn suelto(p: &Path) -> Fuente {
+    Fuente { archivo: p.to_path_buf(), desde: 0, largo: fs::metadata(p).map(|m| m.len()).unwrap_or(0), prefijo: vec![] }
+}
+
+fn ext(s: &str) -> String {
+    s.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default()
+}
+
+/// Busca el juego en la carpeta o hasta dos niveles adentro (carpetas de más al descomprimir).
+fn raiz(carpeta: &Path, nivel: u8) -> Option<(Motor, PathBuf)> {
+    for r in [carpeta.to_path_buf(), carpeta.join("www")] {
+        if r.join("js/rmmz_core.js").is_file() { return Some((Motor::Mz, r)); }
+        if r.join("js/rpg_core.js").is_file() { return Some((Motor::Mv, r)); }
+    }
+    if carpeta.join("renpy").is_dir() && carpeta.join("game").is_dir() {
+        return Some((Motor::Renpy, carpeta.join("game")));
+    }
+    if nivel == 0 { return None; }
+    let mut d: Vec<_> = fs::read_dir(carpeta).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    d.sort();
+    d.iter().find_map(|p| raiz(p, nivel - 1))
+}
+
+pub fn abrir(carpeta: &Path) -> Option<Juego> {
+    let (motor, raiz) = raiz(carpeta, 2)?;
+    let mut texturas = if motor == Motor::Renpy { de_renpy(&raiz) } else { de_rpgmaker(&raiz) };
+    texturas.sort_by(|a, b| a.clave.cmp(&b.clave));
+    Some(Juego { motor, raiz, texturas })
+}
+
+fn de_renpy(game: &Path) -> Vec<Textura> {
+    let sirve = |n: &str| {
+        let m = n.to_lowercase();
+        matches!(ext(&m).as_str(), "png" | "jpg" | "jpeg" | "webp") && !m.starts_with("rex_hd/") && !m.starts_with("cache/") && !m.starts_with("saves/") && !m.contains('@')
+    };
+    // Primero los .rpa; un archivo suelto con el mismo nombre manda, como en Ren'Py.
+    let mut m: BTreeMap<String, Fuente> = en_rpa(game.parent().unwrap_or(game)).0.into_iter().filter(|(n, _)| sirve(n)).collect();
+    recorrer(game, game, &mut |rel, p| if sirve(rel) { m.insert(rel.to_string(), suelto(p)); });
+    m.into_iter().map(|(clave, fuente)| Textura { clave, modo: Modo::Entera, fuente, tapada: false }).collect()
+}
+
+fn de_rpgmaker(raiz: &Path) -> Vec<Textura> {
+    // img/system y img/faces van por otro camino dentro del juego (las copia a sus ventanas): no ganarían.
+    const CARPETAS: &[&str] = &["animations", "battlebacks1", "battlebacks2", "characters", "enemies", "parallaxes", "pictures", "sv_actors", "sv_enemies", "tilesets", "titles1", "titles2"];
+    let lado = fs::read(raiz.join("data/System.json")).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .and_then(|s| s["tileSize"].as_u64()).filter(|t| (16..=96).contains(t) && t % 2 == 0).unwrap_or(48) as u32;
+    // Los cuatro primeros conjuntos de un tileset (A1-A4) son piezas automáticas de media casilla.
+    let mut modos: HashMap<String, Modo> = HashMap::new();
+    if let Some(Value::Array(ts)) = fs::read(raiz.join("data/Tilesets.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()) {
+        for t in &ts {
+            for (i, n) in t["tilesetNames"].as_array().into_iter().flatten().enumerate() {
+                if let (Some(n), true) = (n.as_str(), i < 4) { modos.insert(n.to_lowercase(), Modo::Sueltas(lado / 2)); }
+            }
+        }
+    }
+    let mut v = vec![];
+    for c in CARPETAS {
+        recorrer(raiz, &raiz.join("img").join(c), &mut |rel, p| {
+            let e = ext(rel);
+            let tapada = matches!(e.as_str(), "rpgmvp" | "png_");
+            if !tapada && e != "png" { return; }
+            let sin = &rel[..rel.len() - e.len() - 1];
+            let modo = if *c == "tilesets" {
+                let n = sin.rsplit('/').next().unwrap_or(sin).to_lowercase();
+                modos.get(&n).copied().unwrap_or(Modo::Casillas(lado))
+            } else { Modo::Entera };
+            v.push(Textura { clave: format!("{sin}.png"), modo, fuente: suelto(p), tapada });
+        });
+    }
+    v
+}
+
+impl Juego {
+    pub fn carpeta_hd(&self) -> PathBuf { self.raiz.join("rex_hd") }
+
+    pub fn destino(&self, clave: &str) -> PathBuf { self.carpeta_hd().join(format!("{clave}.webp")) }
+
+    /// Crea rex_hd con su marca. Si ya había una carpeta así que no es de REX, no la usa.
+    pub fn preparar(&self) -> Result<(), String> {
+        let d = self.carpeta_hd();
+        if d.join(MARCA).is_file() { return Ok(()); }
+        if d.exists() { return Err("El juego ya tiene una carpeta «rex_hd» que no es de REX".into()); }
+        fs::create_dir_all(&d).and_then(|_| fs::write(d.join(MARCA), "{}")).map_err(|e| format!("No pude escribir en la carpeta del juego: {e}"))
+    }
+
+    pub fn hechas(&self) -> Vec<&Textura> { self.texturas.iter().filter(|t| self.destino(&t.clave).is_file()).collect() }
+
+    pub fn puesto(&self) -> bool {
+        match self.motor {
+            Motor::Renpy => self.raiz.join("zzz_rex_texturas.rpy").is_file(),
+            _ => leer_plugins(&self.raiz.join("js/plugins.js")).is_ok_and(|(_, l, _)| l.iter().any(|p| p["name"] == NOMBRE)),
+        }
+    }
+
+    /// Le dice al juego que use las mejoradas que haya hasta ahora.
+    pub fn poner(&self) -> Result<(), String> {
+        if self.motor == Motor::Renpy {
+            return fs::write(self.raiz.join("zzz_rex_texturas.rpy"), RPY).map_err(|e| e.to_string());
+        }
+        let lista: serde_json::Map<String, Value> = self.hechas().iter().map(|t| (t.clave.to_lowercase(), json!(format!("{}.webp", t.clave)))).collect();
+        let (a, b) = (PLUGIN.find("/*REX_LISTA*/").ok_or("plantilla")?, PLUGIN.find("/*FIN*/").ok_or("plantilla")?);
+        let js = format!("{}{}{}", &PLUGIN[..a], Value::Object(lista), &PLUGIN[b + 7..]);
+        let pj = self.raiz.join("js/plugins.js");
+        let (antes, mut l, despues) = leer_plugins(&pj)?;
+        fs::write(self.raiz.join(format!("js/plugins/{NOMBRE}.js")), js).map_err(|e| e.to_string())?;
+        if !l.iter().any(|p| p["name"] == NOMBRE) {
+            l.push(json!({ "name": NOMBRE, "status": true, "description": "REX: texturas mejoradas", "parameters": {} }));
+            escribir_plugins(&pj, &antes, &l, &despues)?;
+        }
+        Ok(())
+    }
+
+    /// El juego vuelve a verse como siempre. Las imágenes hechas se conservan.
+    pub fn quitar(&self) -> Result<(), String> {
+        let borrar = |p: PathBuf| match fs::remove_file(&p) {
+            Err(e) if p.exists() => Err(format!("No pude quitar {}: {e}. Cierra el juego e inténtalo de nuevo.", p.display())),
+            _ => Ok(()),
+        };
+        if self.motor == Motor::Renpy {
+            borrar(self.raiz.join("zzz_rex_texturas.rpy"))?;
+            return borrar(self.raiz.join("zzz_rex_texturas.rpyc"));
+        }
+        let pj = self.raiz.join("js/plugins.js");
+        let (antes, mut l, despues) = leer_plugins(&pj)?;
+        let n = l.len();
+        l.retain(|p| p["name"] != NOMBRE);
+        if l.len() != n { escribir_plugins(&pj, &antes, &l, &despues)?; }
+        borrar(self.raiz.join(format!("js/plugins/{NOMBRE}.js")))
+    }
+
+    /// Quita todo y libera el espacio.
+    pub fn borrar(&self) -> Result<(), String> {
+        self.quitar()?;
+        let d = self.carpeta_hd();
+        if d.join(MARCA).is_file() { fs::remove_dir_all(&d).map_err(|e| e.to_string())?; }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn carpeta(n: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rex_texturas_{n}_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+    fn pon(d: &Path, rel: &str, b: &[u8]) {
+        let p = d.join(rel);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, b).unwrap();
+    }
+
+    #[test]
+    fn rpg_maker_lista_pone_y_quita_sin_dejar_rastro() {
+        let d = carpeta("mv");
+        let plugins = "// Generated by RPG Maker.\nvar $plugins =\n[\n{\"name\":\"Otro\",\"status\":true,\"description\":\"\",\"parameters\":{}}\n];\n";
+        pon(&d, "www/js/rpg_core.js", b"");
+        pon(&d, "www/js/plugins.js", plugins.as_bytes());
+        pon(&d, "www/js/plugins/Otro.js", b"");
+        pon(&d, "www/data/Tilesets.json", br#"[null,{"tilesetNames":["Agua","","","","Piso","Cosas","","",""]}]"#);
+        let png: Vec<u8> = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDRresto del png....".to_vec();
+        let mut tapado = b"RPGMV\0\0\0\0\x03\x01\0\0\0\0\0".to_vec();
+        tapado.extend(png.iter().enumerate().map(|(i, b)| if i < 16 { b ^ 0x5a } else { *b }));
+        pon(&d, "www/img/tilesets/Agua.rpgmvp", &tapado);
+        pon(&d, "www/img/tilesets/Cosas.png", &png);
+        pon(&d, "www/img/pictures/Ana Feliz.png", &png);
+        pon(&d, "www/img/system/Window.png", &png);
+        let j = abrir(&d).unwrap();
+        assert_eq!(j.motor, Motor::Mv);
+        let v: Vec<_> = j.texturas.iter().map(|t| (t.clave.as_str(), t.modo)).collect();
+        assert_eq!(v, [("img/pictures/Ana Feliz.png", Modo::Entera), ("img/tilesets/Agua.png", Modo::Sueltas(24)), ("img/tilesets/Cosas.png", Modo::Casillas(48))]);
+        assert_eq!(j.texturas[1].bytes().unwrap(), png, "se destapa sin la llave");
+        j.preparar().unwrap();
+        pon(&d, "www/rex_hd/img/pictures/Ana Feliz.png.webp", b"x");
+        j.poner().unwrap();
+        j.poner().unwrap();
+        assert!(j.puesto());
+        let js = fs::read_to_string(d.join("www/js/plugins/REX_Texturas.js")).unwrap();
+        assert!(js.contains(r#"{"img/pictures/ana feliz.png":"img/pictures/Ana Feliz.png.webp"}"#));
+        j.borrar().unwrap();
+        assert!(!j.puesto() && !j.carpeta_hd().exists() && !d.join("www/js/plugins/REX_Texturas.js").exists());
+        assert_eq!(fs::read_to_string(d.join("www/js/plugins.js")).unwrap(), plugins);
+    }
+
+    #[test]
+    fn renpy_lista_y_respeta_una_carpeta_ajena() {
+        let d = carpeta("rp");
+        pon(&d, "Juego/renpy/x.py", b"");
+        for f in ["images/bg uni.jpg", "gui/window.png", "cache/im-1.png", "images/a@2.png", "script.rpyc"] { pon(&d.join("Juego/game"), f, b"1"); }
+        let j = abrir(&d).unwrap();
+        assert_eq!(j.texturas.iter().map(|t| t.clave.as_str()).collect::<Vec<_>>(), ["gui/window.png", "images/bg uni.jpg"]);
+        pon(&d, "Juego/game/rex_hd/mio.txt", b"no borrar");
+        assert!(j.preparar().is_err());
+        j.borrar().unwrap();
+        assert!(d.join("Juego/game/rex_hd/mio.txt").is_file());
+    }
+}
