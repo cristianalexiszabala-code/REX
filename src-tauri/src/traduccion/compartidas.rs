@@ -425,6 +425,31 @@ mod pruebas {
         assert_eq!(m.buscar("en", "es", &textos[30]).as_deref(), Some("Mi línea."));
     }
 
+    /// Lo que escribe REX lo acepta el revisor de GitHub, y REX lee lo que el revisor publica. Necesita Node.
+    #[test]
+    #[ignore]
+    fn ida_y_vuelta_con_github() {
+        let textos: Vec<String> = (0..60).map(|i| format!("Hi [name], line {i}.")).collect();
+        let m = memoria("gh");
+        m.guardar_muchos("en", "es", &textos.iter().enumerate().map(|(i, t)| (t.clone(), format!("Hola [name], línea {i}."))).collect::<Vec<_>>(), "ollama:x").unwrap();
+        let (mut a, _, _) = reunir(&textos, &m, "en", "es");
+        a.datos = Datos { juego: "Juego ñ".into(), autor: "Ana".into(), notas: "dos\nlíneas".into(), origen: "en".into(), destino: "es".into(), textos: 60, fecha: 1, rex: "0.50.0".into(), ..Default::default() };
+        let d = std::env::temp_dir().join(format!("rex_gh_{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join("a.gz"), empaquetar(&a).unwrap()).unwrap();
+        let guion = "import fs from 'node:fs'; const { revisar } = await import(process.argv[2]); const { gz, ...e } = revisar(fs.readFileSync(process.argv[1] + '/a.gz')); \
+            fs.writeFileSync(process.argv[1] + '/b.gz', gz); fs.writeFileSync(process.argv[1] + '/i.json', JSON.stringify({ formato: 1, entradas: [{ id: 7, publicado_por: 'ana', ...e }] }));";
+        let mjs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.github/traducciones/revisar.mjs").canonicalize().unwrap();
+        assert!(std::process::Command::new("node").args(["--input-type=module", "-e", guion]).arg(&d).arg(mjs).status().unwrap().success());
+        let i: Indice = serde_json::from_slice(&fs::read(d.join("i.json")).unwrap()).unwrap();
+        let (e, b) = (&i.entradas[0], fs::read(d.join("b.gz")).unwrap());
+        assert_eq!((e.id, e.datos.juego.as_str(), e.total, e.sha.clone()), (7, "Juego ñ", 60, crate::actualizador::sha256_hex(&b)));
+        assert_eq!(encaje(&e.muestra, &textos.iter().map(|t| clave(t)).collect()), 100);
+        let (pares, r) = emparejar(&desempaquetar(&b).unwrap(), &textos, &memoria("gh2"));
+        assert_eq!((r.puestas, pares[5].1.as_str()), (60, "Hola [name], línea 5."));
+        let _ = fs::remove_dir_all(d);
+    }
+
     #[test]
     fn archivo_roto_o_futuro() {
         assert!(desempaquetar(b"no").is_err());
