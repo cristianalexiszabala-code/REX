@@ -4,6 +4,7 @@
 //! - lector: lee el texto con el lector que ya trae Windows (Windows.Media.Ocr): sin modelos en RAM.
 //! - capa: carteles encima del juego. Deja pasar el ratón, nunca toma el foco y no sale en las capturas.
 //! - zona: elegir con el ratón el trozo de pantalla que se lee.
+//! - sonido: oír solo el juego, para poner subtítulos a las voces.
 //! - teclas: atajos que funcionan con el juego delante.
 //!
 //! Todas las coordenadas son píxeles reales de la pantalla. Fuera de Windows todo devuelve error o vacío.
@@ -14,6 +15,8 @@ mod capa;
 mod captura;
 #[cfg(windows)]
 mod lector;
+#[cfg(windows)]
+mod sonido;
 #[cfg(windows)]
 mod teclas;
 #[cfg(windows)]
@@ -96,6 +99,9 @@ pub fn elegir_lector(instalados: &[String], idioma: &str) -> Option<String> {
     })
 }
 
+/// Muestras por segundo que entrega `Oido`.
+pub const HZ: u32 = 16_000;
+
 const CELDA: i32 = 16;
 
 /// Resumen de la imagen (brillo medio y contraste de cada cuadrito de 16 px) para saber si cambió algo sin leerla.
@@ -157,11 +163,13 @@ fn negra(i: &Imagen) -> bool {
 // ─────────────── lo que usa REX ───────────────
 
 #[cfg(windows)]
-pub use capa::{mostrar, ocultar, se_esconde_de_capturas, viendo};
+pub use capa::{mostrar, ocultar, quitar_subtitulo, se_esconde_de_capturas, subtitular, viendo};
 #[cfg(windows)]
 pub use captura::{capturar, ventana, ventana_delante};
 #[cfg(windows)]
 pub use lector::{instalar_idioma, instalados, leer};
+#[cfg(windows)]
+pub use sonido::Oido;
 #[cfg(windows)]
 pub use teclas::Teclas;
 #[cfg(windows)]
@@ -201,6 +209,16 @@ mod vacio {
     /// Pone estos carteles encima del juego (quita los de antes). `dentro` = ventana del juego: no se salen de ahí.
     pub fn mostrar(_dentro: Rect, _carteles: Vec<Cartel>) {}
     pub fn ocultar() {}
+    /// Pone un subtítulo centrado en el juego (quita el de antes). Va aparte de los carteles: pueden verse los dos.
+    pub fn subtitular(_dentro: Rect, _texto: &str, _arriba: bool) {}
+    pub fn quitar_subtitulo() {}
+    /// Oye solo el juego `pid`. Ver `HZ`.
+    pub struct Oido;
+    impl Oido {
+        pub fn abrir(_pid: u32, _al_oir: impl FnMut(&[f32]) + Send + 'static) -> Result<Self, String> {
+            Err(SOLO.into())
+        }
+    }
     /// ¿Hay carteles a la vista?
     pub fn viendo() -> bool {
         false
