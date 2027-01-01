@@ -64,6 +64,12 @@
   fiesta("mayo-ar", "g.galera:Galera con escarapela");
   fiesta("indep-ar", "g.boina:Boina con escarapela");
 
+  // Regalo de lanzamiento (rex-lanzamiento.js): sin «caja». Solo están en la lista mientras dura el lanzamiento o si ya
+  // se tienen (ver lanzamiento()); así sin fecha la casita se ve igual que siempre.
+  const DESPEGUE = {};
+  for (const [tipo, id, nombre] of [["piso", "cohete", "Cohete"], ["pared", "cuadrodespegue", "Cuadro del despegue"], ["gorro", "g.casco", "Casco espacial"]])
+    DESPEGUE[id] = { id, nombre, tipo, rareza: "epico", lanzamiento: true };
+
   // Color especial para tu mascota: [nombre, oscuro, medio, claro]. Sale de los huevos.
   const BRILLOS = {
     oro: ["Oro", "#8a5a12", "#f2b632", "#fff2b0"], hielo: ["Hielo", "#3f7fb8", "#9fdcff", "#f4fdff"], neon: ["Neón", "#5b1fd6", "#ff3fc4", "#8dfff0"],
@@ -98,7 +104,7 @@
   function cambio() { clearTimeout(tGuardar); tGuardar = setTimeout(() => con?.guardar(), 400); oyentes.forEach(f => f()); }
   root.addEventListener?.("pagehide", () => { if (tGuardar) con?.guardar(); }); // cerrar REX justo después de ganar algo no lo pierde
   const VACIO = () => ({ h: 0, cajas: { comun: 0, rara: 0, epica: 0 }, abiertas: 0, sinEpico: 0, tengo: {}, carino: {}, casa: {}, act: {}, dia: null, racha: { n: 0, mejor: 0, ult: "", com: "", pagada: 0 },
-    huevo: { min: 0, n: 0 }, jefe: null, reto: null, cromos: {}, titulo: "", gorro: "", miGorro: null, pintura: {}, brillos: {}, cobrados: {}, fiestas: {} });
+    huevo: { min: 0, n: 0 }, jefe: null, reto: null, cromos: {}, titulo: "", gorro: "", miGorro: null, pintura: {}, brillos: {}, cobrados: {}, fiestas: {}, lanzamiento: {} });
   /** Estado del perfil activo, con el día, la semana y el mes al corriente. */
   function estado() {
     const p = perfil(); if (!p) return null;
@@ -308,6 +314,12 @@
     deLogro("diez_mil", "Lengua de oro"), deLogro("leyenda", "Leyenda del sofá"), deLogro("eterno", "Inmortal"), deLogro("fin5", "Terminador de juegos"), deLogro("fin15", "Completista"), deLogro("cirujano", "Cirujano de partidas"),
     deLogro("racha7", "Constante"), deLogro("racha30", "Imparable"), deLogro("jefe6", "Azote de jefes"), deLogro("reto1", "Rescatista"), deLogro("amigos", "Mejor amigo"), deLogro("mascota8", "Guardián del arca"), deLogro("legendario", "Tocado por la suerte"),
   ];
+  const TRIPULACION = T("tripulacion", "Primera tripulación", "Regalo de lanzamiento", p => !!p.premios?.lanzamiento?.t);
+  /** ver: los objetos salen en la colección. mio: además sale el título. */
+  function lanzamiento(ver, mio) {
+    for (const id in DESPEGUE) if (ver) OBJETOS[id] = DESPEGUE[id]; else delete OBJETOS[id];
+    const i = TITULOS.indexOf(TRIPULACION); if (mio && i < 0) TITULOS.push(TRIPULACION); if (!mio && i >= 0) TITULOS.splice(i, 1);
+  }
   const titulo = (p = perfil()) => { const t = p?.premios?.titulo && TITULOS.find(x => x.id === p.premios.titulo); return t && t.si(p) ? tr(t.nombre) : ""; };
 
   /* ---------- las mascotas ganadas entran a las listas de REX ---------- */
@@ -322,7 +334,7 @@
   }
   /** Al entrar o cambiar de perfil. */
   function entrar() {
-    if (!estado()) return; sincronizar(); cromos();
+    if (!estado()) return; sincronizar(); root.RexLanzamiento?.sincronizar(); cromos();
     if (!tieneMascota(personaje())) { // otro perfil no la ha ganado: sale la que este perfil tenía elegida
       const suya = root.RexAjustes?.v?.["masc.personaje"], k = suya && tieneMascota(suya) ? suya : "gato";
       con?.ajustar?.({ "masc.personaje": k }); con?.ponerPersonaje?.(k); // el ajuste puede ser ya ese y no avisar
@@ -336,6 +348,6 @@
     OBJETOS, RAREZA, CAJAS, PRECIO, BRILLOS, JEFES, HUEVO, CARINO, PROPIOS, LOGROS, NIVEL, TITULOS, HITOS,
     /** Para rex-perfiles.js: [id, nombre, qué hacer, ¿cumple?]. */
     logros: LOGROS.map(l => [l.id, l.nombre, l.desc, p => l.lleva(p) >= l.meta]),
-    mision, racha, abrir, comprar, romperHuevo, candidatos, ponerReto, cromos, tiene, tieneMascota, nivelCarino, colores, pintar, cobrar, porCobrar, titulo, sincronizar, personaje,
+    mision, racha, abrir, comprar, romperHuevo, candidatos, ponerReto, cromos, tiene, tieneMascota, nivelCarino, colores, pintar, cobrar, porCobrar, titulo, sincronizar, personaje, lanzamiento,
   };
 })(typeof window !== "undefined" ? window : globalThis);

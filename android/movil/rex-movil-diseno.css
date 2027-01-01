@@ -13,6 +13,7 @@ body[data-fondo="galaxia"] { --accent:#8fb3ff; --accent2:#e8f0ff; }
 body[data-fondo="aurora"]  { --accent:#3ddc97; --accent2:#c07dff; }
 body[data-fondo="oceano"]  { --accent:#3ac8ff; --accent2:#7af7ff; }
 body[data-fondo="retro"]   { --accent:#ff4fb8; --accent2:#ffd36b; }
+body[data-fondo="despegue"] { --accent:#ff7a3d; --accent2:#ffd166; }
 body[data-fondo] { --panel: rgba(22,14,36,.72); --panel2: rgba(255,255,255,.08); --bg2: rgba(0,0,0,.32); --line: rgba(255,255,255,.12); --radius: 22px; --radius-sm: 14px; }
 
 /* ---------- fondo ---------- */
