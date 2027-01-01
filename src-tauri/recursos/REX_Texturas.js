@@ -74,6 +74,7 @@
     }
     function ruta(k) { return BASE + String(LISTA[k]).split('/').map(encodeURIComponent).join('/'); }
 
+    var cambios = 0;
     function cambiar(bt, img) {
         // Mismo ancho y alto para el juego; por dentro, el doble de puntos.
         if (V4) {
@@ -89,6 +90,7 @@
             bt.update();
         }
         bt._rexHd = img;
+        cambios++;
     }
 
     var crearBase = Bitmap.prototype._createBaseTexture;
@@ -102,7 +104,7 @@
         var listo = function() {
             if (--faltan || bt._destroyed) return;
             if (img.width !== source.width * ESC || img.height !== source.height * ESC) return;
-            try { cambiar(bt, img); } catch (e) { console.warn('[REX] textura', k, e); }
+            try { if (V5) source._rexHd = img; cambiar(bt, img); } catch (e) { console.warn('[REX] textura', k, e); }
         };
         img.onload = listo;
         if (source.complete && source.width) faltan = 1;
@@ -111,14 +113,18 @@
     };
 
     // --- Mapa: las casillas se copian a una hoja grande; aquí esa hoja mide el doble --
-    function alTamano(bt) {
-        if (bt._rexHd) return bt._rexHd;
-        var s = bt.source || (bt.resource && bt.resource.source), c = document.createElement('canvas');
+    function alTamano(s, hd) {
+        if (hd) return hd;
+        var c = document.createElement('canvas');
         c.width = s.width * ESC; c.height = s.height * ESC;
         var x = c.getContext('2d');
         x.imageSmoothingEnabled = false;
         x.drawImage(s, 0, 0, c.width, c.height);
         return c;
+    }
+    function cabe4096() {
+        var g = document.createElement('canvas').getContext('webgl');
+        return !!g && g.getParameter(g.MAX_TEXTURE_SIZE) >= 4096;
     }
     var TR = V4 && PIXI.tilemap && PIXI.tilemap.TileRenderer;
     if (R > 1 && TR && TR.prototype.initBounds && TR.prototype.bindTextures) {
@@ -129,8 +135,7 @@
                 try { return f.apply(this, arguments); } finally { PIXI.RenderTexture.create = antes; }
             };
         };
-        var tope = document.createElement('canvas').getContext('webgl');
-        if (tope && tope.getParameter(tope.MAX_TEXTURE_SIZE) >= 4096) {
+        if (cabe4096()) {
             TR.prototype.initBounds = hoja(TR.prototype.initBounds);
             TR.prototype.bindTextures = function(renderer, shader, textures) {
                 var i, gl = renderer.gl, n = this.maxTextures;
@@ -145,12 +150,54 @@
                     renderer.bindTexture(g, 0, true);
                     var x = g.baseTexture._glTextures[renderer.CONTEXT_UID];
                     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 1);
-                    gl.texSubImage2D(gl.TEXTURE_2D, 0, hueco.position.x * ESC, hueco.position.y * ESC, x.format, x.type, alTamano(bt));
+                    gl.texSubImage2D(gl.TEXTURE_2D, 0, hueco.position.x * ESC, hueco.position.y * ESC, x.format, x.type, alTamano(bt.source, bt._rexHd));
                 }
                 this.texLoc.length = 0;
                 for (i = 0; i < n; i++) this.texLoc.push(renderer.bindTexture(this.glTextures[i], i, true));
                 shader.uniforms.uSamplers = this.texLoc;
             };
         }
+    }
+
+    // MZ trae su propio dibujante del mapa: tres hojas de 2048 con las casillas.
+    var TZ = V5 && window.Tilemap && Tilemap.Renderer, CZ = V5 && window.Tilemap && Tilemap.Layer;
+    if (R > 1 && TZ && CZ && TZ.prototype.updateTextures && CZ.prototype.render && cabe4096()) {
+        var copiar = TZ.prototype.updateTextures, pintar = CZ.prototype.render, roto = false;
+        TZ.prototype.updateTextures = function(renderer, images) {
+            var hojas = this._internalTextures, i, t;
+            if (roto || !hojas || !hojas.length) return copiar.apply(this, arguments);
+            try {
+                var gl = renderer.gl;
+                for (i = 0; i < hojas.length; i++) {
+                    t = hojas[i];
+                    if (t.resolution !== 1 || t.width !== 2048) continue;
+                    t.setSize(2048, 2048, ESC);
+                    if (t.framebuffer) t.framebuffer.resize(2048 * ESC, 2048 * ESC);
+                }
+                for (i = 0; i < images.length; i++) {
+                    if (!images[i] || !images[i].width) continue;
+                    renderer.texture.bind(hojas[i >> 2], 0);
+                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 1);
+                    gl.texSubImage2D(gl.TEXTURE_2D, 0, 1024 * ESC * (i % 2), 1024 * ESC * ((i >> 1) % 2), gl.RGBA, gl.UNSIGNED_BYTE, alTamano(images[i], images[i]._rexHd));
+                }
+                // La gráfica no lanza errores: hay que preguntarle.
+                if (gl.getError()) throw new Error('la hoja no creció');
+            } catch (e) {
+                // Un motor distinto al que se conoce: el mapa se queda como siempre.
+                roto = true;
+                console.warn('[REX] mapa', e);
+                for (i = 0; i < hojas.length; i++) {
+                    t = hojas[i];
+                    t.setSize(2048, 2048, 1);
+                    if (t.framebuffer) t.framebuffer.resize(2048, 2048);
+                }
+                copiar.apply(this, arguments);
+            }
+        };
+        // Una textura mejorada que llega con el mapa ya en pantalla.
+        CZ.prototype.render = function() {
+            if (this._rexCambios !== cambios) { this._rexCambios = cambios; this._needsTexturesUpdate = true; }
+            return pintar.apply(this, arguments);
+        };
     }
 })();
