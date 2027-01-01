@@ -52,6 +52,14 @@
     alfestrella: [46, 16, () => con(0, 0, 0, () => { estrella(0, 0, 22, "#ffd166", 5, .62, { s: 0 }); estrella(0, 0, 15, "#fff0b8", 5, .62, { borde: 0, s: 0, b: 0 }); }, 1, .34)],
     alfgalaxia: [54, 16, () => { const p = el(0, 0, 26, 7.4); pinta(p, "#1f1750", { s: 0, bc: "#a98bff" }); dentro(p, () => { brillo(-6, 0, 16, 5, "rgba(255,95,210,.6)"); brillo(9, 1, 14, 5, "rgba(60,190,255,.55)"); for (let i = 0; i < 30; i++) lunar(sin(i * 4.7) * 24, cos(i * 7.7) * 6.6, .3 + (i % 3) * .2, "#fff", .2 + (i % 3) * .12); }); }],
     // Regalos de las fiestas.
+    cohete: [28, 44, () => { // regalo de lanzamiento
+      for (const l of [-1, 1]) pinta(blob([l * 6, -15], [l * 13, -7], [l * 13.5, 2], [l * 10, .5], [l * 6, -3]), "#ff7a3d", { s: 1 }); caja(-4.4, -4, 8.8, 4.6, "#4a5488", 1, { s: .8 });
+      const b = blob([-7.4, -4], [-9.4, -18], [-6.6, -32], [0, -43], [6.6, -32], [9.4, -18], [7.4, -4]); pinta(b, "#f4f1ff", { s: 1.8 }); dentro(b, () => { plano(-12, -46, 24, 13, "#ff7a3d"); plano(-12, -9.6, 24, 2.6, "#26356f"); });
+      pinta(el(0, -22.5, 5), "#ffd166", { s: .6 }); pinta(el(0, -22.5, 3.3), "#46c8ff", { s: .4 }); lunar(-1.1, -23.7, 1, "rgba(255,255,255,.85)"); pinta(blob([-1.6, -10], [0, -13], [1.6, -10], [1.3, 1], [-1.3, 1]), "#ff7a3d", { s: .5 }); }],
+    cuadrodespegue: [28, 36, () => { caja(-13, -17, 26, 34, "#ffcf5a", 1.4); const p = rr(-10.6, -14.6, 21.2, 29.2, .6); pinta(p, "#141a38", { s: 0, b: 0 }); dentro(p, () => {
+      const c = B.c, g = c.createLinearGradient(0, -15, 0, 15); [[0, "#070a20"], [.38, "#1a1f55"], [.62, "#5a2d6e"], [.8, "#d9503f"], [1, "#ffb45c"]].forEach(x => g.addColorStop(...x)); plano(-11, -15, 22, 30, g);
+      for (let i = 0; i < 16; i++) lunar(azar(i) * 20 - 10, -14 + azar(i + 40) * 14, .2 + azar(i + 80) * .2, "#fff"); for (let i = 0; i < 16; i++) { const t = i / 15; lunar(-3 + 7 * t * t, 11 - 15 * t, 2.9 - 2.3 * t, i % 2 ? "#ffc9b0" : "#f4ab98"); }
+      con(4.6, -5, .4, () => { pinta(blob([-1.6, 0], [0, 4], [1.6, 0]), "#ffd166", { s: 0, borde: 0 }); M.cohete[2](); }, .2, .2); lunar(-7, 15, 10, "#5c2550", 4); lunar(7, 16, 11, "#2a1440", 4); }); }],
     relojnoche: [22, 24, () => { brillo(0, 0, 18, 18, "rgba(255,215,90,.45)"); for (const l of [-1, 1]) pinta(el(l * 6, -10, 3.4), "#c9961a", { s: .5 }); pinta(el(0, 1, 10.4), "#e2ac27"); pinta(el(0, 1, 8), "#fffaf0", { s: .6, b: 0 }); for (let i = 0; i < 12; i++) lunar(cos(i * PI / 6) * 6.4, 1 + sin(i * PI / 6) * 6.4, i % 3 ? .35 : .65, "#2b2650"); trazo([[0, 1], [0, -4.4]], "#241a33", 1.1); trazo([[0, 1], [0, -2.6]], "#c0392b", 1.8); lunar(0, 1, .9, "#241a33"); estrella(0, -10.6, 2.6, "#fff3b0"); }],
     farolito: [20, 34, () => { brillo(0, -16, 16, 19, "rgba(255,180,70,.6)"); trazo([[0, -32], [0, -28]], "#7a5a2a", 1.2); pinta(poli([-6, -27], [6, -27], [9, -20], [9, -10], [6, -4], [-6, -4], [-9, -10], [-9, -20]), "#f08a2e"); pinta(el(0, -15.5, 4.6, 8.6), "#ffd98a", { s: 0, b: 0 }); trazo([[-3, -27], [-5.4, -15.5], [-3, -4]], "#a84a1c", .6); trazo([[3, -27], [5.4, -15.5], [3, -4]], "#a84a1c", .6); pinta(el(0, -16, 1.6, 3.2), "#fff6b0", { s: 0 }); caja(-7.4, -29, 14.8, 3, "#7a4a26", 1); caja(-7.4, -5, 14.8, 3, "#7a4a26", 1); patas([-5, 5], -2, 2, "#7a4a26"); }],
     mascara: [30, 26, () => { for (const l of [-1, 1]) { pinta(el(l * 10, -2, 5), "#1fa855"); lunar(l * 10, -2, 2.6, "#ffd23d"); } pinta(blob([-8, -5], [-5, -12], [5, -12], [8, -5], [5, 6], [-5, 6]), "#e5383b", { s: 1.2 }); for (const l of [-1, 1]) { lunar(l * 3.6, -5, 2.6, "#fff"); lunar(l * 3.4, -4.8, 1.2, "#241a33"); } tubo([[0, -2], [-1, 6], [1, 11], [4, 10]], 3, "#ffd23d", false); trazo([[-1.8, 3], [1, 3.4]], "#1fa855", .8); trazo([[-1.6, 7], [1.4, 6.6]], "#1fa855", .8); }],
@@ -237,7 +245,8 @@
       if (v > .5) trazo([[-13, -17], [-8, -20], [-5, -15], [-1, -19]], "#7a5a4a", 1, false); if (v > .75) trazo([[-1, -19], [3, -14], [7, -20], [13, -17]], "#7a5a4a", 1, false); if (v >= 1) for (const q of [[[-5, -15], [-3, -9]], [[7, -20], [5, -26]]]) trazo(q, "#7a5a4a", 1, false); });
     for (const x of [-9, 8]) trazo([[x, 1.4], [x + 4, -2]], "#e9c98a", .9);
   }
-  const COL_CAJA = { comun: ["#5f8fe8", "#3f66b5", "#ffd166"], rara: ["#a06bf5", "#6f42c4", "#7ff0ff"], epica: ["#ff9b2e", "#c9561b", "#fff3b0"] };
+  // «lanza» es la del regalo de lanzamiento (rex-lanzamiento.js).
+  const COL_CAJA = { lanza: ["#26356f", "#16204a", "#ff7a3d"], comun: ["#5f8fe8", "#3f66b5", "#ffd166"], rara: ["#a06bf5", "#6f42c4", "#7ff0ff"], epica: ["#ff9b2e", "#c9561b", "#fff3b0"] };
   // Caja de premio, 48 x 46, piso en y = 0. ab de 0 a 1 = tapa abierta.
   function cajaPremio(tipo, ab = 0) {
     const [f, s, z] = COL_CAJA[tipo]; if (ab) brillo(0, -24, 30, 34, `rgba(255,240,170,${.8 * ab})`); caja(-18, -23, 36, 23, f, 2.4, { s: 2.4, b: 1 }); plano(-3, -22.4, 6, 21.8, z); lunar(-12, -6, 1.2, s); lunar(12, -6, 1.2, s); huella(-10.6, -12, s); huella(10.6, -12, s);

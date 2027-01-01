@@ -628,6 +628,83 @@ void main(){
  fragColor=rexPost(c);
 }`;
 
+/* ---------- DESPEGUE: regalo de lanzamiento (rex-lanzamiento.js lo suma a la lista de quien lo tiene) ---------- */
+const DESPEGUE = `
+const float DH=.68,DB=-.4;
+float poliD(vec2 p,vec2 v[5]){float d=dot(p-v[0],p-v[0]);float s=1.;
+ for(int i=0,j=4;i<5;j=i,i++){vec2 e=v[j]-v[i],w=p-v[i];vec2 b=w-e*clamp(dot(w,e)/dot(e,e),0.,1.);d=min(d,dot(b,b));
+  bvec3 c=bvec3(p.y>=v[i].y,p.y<v[j].y,e.x*w.y>e.y*w.x);if(all(c)||all(not(c)))s=-s;}
+ return s*sqrt(d);}
+float segD(vec2 p,vec2 a,vec2 b){vec2 w=p-a,e=b-a;return length(w-e*clamp(dot(w,e)/dot(e,e),0.,1.));}
+/* capa con borde oscuro: d en unidades del cohete, a = ancho de un pixel en esas unidades */
+void capa(inout vec3 c,float d,vec3 k,float a){c=mix(c,vec3(.141,.102,.2),smoothstep(a,-a,d-1.15));c=mix(c,k,smoothstep(a,-a,d));}
+void cohete(inout vec3 col,vec2 q,float a,float t){
+ float f1=.88+.12*sin(t*23.)+.1*(n2(vec2(t*9.,1.))-.5);float y=-q.y;
+ float k=clamp(y/(19.*f1),0.,1.);float w=5.2*sqrt(max(1.-k,0.))*(.75+.6*k*(1.-k)*2.);
+ float fl=smoothstep(a+1.,-a-1.,abs(q.x+.5*sin(t*17.+y*.5)*k)-w)*step(-2.,y)*step(k,.999);
+ col=mix(col,mix(vec3(1.,.96,.75),vec3(1.,.45,.2),smoothstep(.1,.85,k+abs(q.x)*.09)),fl);
+ vec2 s=vec2(abs(q.x),q.y);
+ vec2 A[5]=vec2[5](vec2(5.,16.),vec2(11.5,9.),vec2(13.8,-2.),vec2(10.,-.6),vec2(5.,3.));
+ capa(col,poliD(s,A)-.5,q.x<0.?vec3(1.,.55,.32):vec3(.9,.38,.18),a);
+ vec2 n=abs(q-vec2(0.,1.8))-vec2(4.2,2.2);capa(col,max(n.x,n.y),vec3(.29,.33,.53),a);
+ vec2 r=vec2(8.9,27.),e=vec2(q.x,q.y-16.);float k0=length(e/r),k1=max(length(e/(r*r)),1e-4);
+ float d=q.y>16.?k0*(k0-1.)/k1:max(s.x-8.9+1.5*pow((16.-q.y)/12.,2.),4.-q.y);
+ vec3 b=vec3(.957,.945,1.);b=mix(b,vec3(1.,.478,.24),smoothstep(-a,a,q.y-33.));
+ b=mix(b,vec3(.149,.208,.435),smoothstep(a,-a,abs(q.y-8.3)-1.3));
+ b*=1.-.2*smoothstep(1.,7.5,q.x);capa(col,d,b,a);
+ float v=length(q-vec2(0.,22.5));capa(col,v-4.9,vec3(1.,.82,.4),a);
+ col=mix(col,mix(vec3(.16,.5,.85),vec3(.4,.87,1.),smoothstep(-3.,3.,q.y-22.5-q.x*.6)),smoothstep(a,-a,v-3.3));
+ col=mix(col,vec3(1.),.85*smoothstep(a,-a,length(q-vec2(-1.1,23.7))-.95));
+ vec2 C[5]=vec2[5](vec2(0.,13.),vec2(1.5,10.),vec2(1.2,-1.),vec2(-1.2,-1.),vec2(-1.5,10.));
+ capa(col,poliD(q,C)-.2,vec3(1.,.478,.24),a);}
+void main(){
+ vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;float px=1./uRes.y,t=uTime,asp=uRes.x/uRes.y;vec2 m=uMouse*.5;
+ float f=.5-p.y;
+ vec3 col=mix(vec3(.027,.039,.125),vec3(.102,.122,.333),smoothstep(0.,.4,f));
+ col=mix(col,vec3(.353,.176,.431),smoothstep(.36,.64,f));col=mix(col,vec3(.851,.314,.247),smoothstep(.6,.81,f));
+ col=mix(col,vec3(1.,.706,.36),smoothstep(.79,.95,f));
+ vec2 ps=p+m*.012+vec2(t*.0006,0.);
+ col+=stars2(ps,px,.86)*(.45+.9*n2(ps*34.+t*.55))*smoothstep(.62,.15,f);
+ /* una estrella fugaz de vez en cuando */
+ float n=floor(t/9.),u=fract(t/9.)*9.;vec2 a0=vec2((h21(vec2(n,3.))-.7)*asp,.25+.2*h21(vec2(n,8.)));
+ vec2 di=normalize(vec2(1.,-.38));vec2 ca=a0+di*u*.55;vec2 w=p-ca;float lo=dot(w,-di);
+ col+=vec3(1.,.92,.8)*exp(-abs(dot(w,vec2(-di.y,di.x)))/(px*1.1))*smoothstep(.16,0.,lo)*step(0.,lo)*smoothstep(.9,.5,u)*smoothstep(0.,.1,u)*.8;
+ /* estela: x = X0 + DX·k², con k de 0 (suelo) a 1 (cohete) */
+ float X0=.1*asp-m.x*.03,DX=min(.2*asp,.34);
+ vec2 R=vec2(X0+DX,DB+DH)+vec2(.006*sin(t*.5),.011*sin(t*.37))+m*vec2(.02,.012);
+ float H=R.y-DB;DX=R.x-X0;float k=(p.y-DB)/H,ks=clamp(k,0.,1.);
+ float g=length(p-vec2(X0,DB));col+=vec3(1.,.5,.22)*.42*exp(-g*g*9.)*(.94+.06*sin(t*3.1));
+ float an=1.-ks,wd=.007+.016*smoothstep(0.,.25,an)+.062*an*an;
+ float cx=X0+DX*ks*ks,pe=sqrt(1.+pow(2.*DX*ks/H,2.));
+ vec2 sp=vec2((p.x-cx)/pe,p.y)*vec2(1.,.8);
+ float nu=fbm2(vec2(sp.x*13.,sp.y*13.+t*.32)+fbm2(sp*7.+vec2(4.,t*.12),3)*1.4,5);
+ float ds=abs(p.x-cx)/pe-wd*(.45+1.15*nu);
+ float hu=smoothstep(.3*wd+px,-.55*wd,ds)*smoothstep(-.06,0.,k)*smoothstep(1.,.985,k);
+ float lu=.5+.5*clamp(-(p.x-cx)/(wd*1.4),-1.,1.);
+ vec3 hc=mix(vec3(1.,.6,.48),vec3(.93,.86,.86),smoothstep(.15,.95,ks));hc=mix(hc*vec3(.72,.6,.72),hc*1.06,lu*.65+nu*.55);
+ hc+=vec3(1.,.72,.35)*.6*exp(-an*14.);
+ col=mix(col,hc,hu*mix(.93,.72,ks));
+ float bx=(p.x-X0)/.34,bh=.075*exp(-bx*bx*2.2)*(.35+1.5*fbm2(vec2(sqrt(bx*bx+.02)*3.-t*.05,p.y*9.+p.x*2.-t*.07),4));
+ col=mix(col,mix(vec3(.93,.55,.48),vec3(1.,.83,.64),smoothstep(0.,.06,p.y-DB+.02)),smoothstep(.022,-.03,p.y-DB-bh)*exp(-bx*bx*1.6)*.9);
+ /* torre y cerros */
+ float ac=max(asp,1.2);float h1=-.4+.0325*(sin((p.x/ac+.5)*9.+1.-m.x*.06)*.6+sin((p.x/ac+.5)*24.3-m.x*.1)*.4);
+ float h2=-.447+.0175*(sin((p.x/ac+.5)*14.+1.-m.x*.14)*.6+sin((p.x/ac+.5)*37.8-m.x*.2)*.4);
+ vec3 c1=mix(vec3(.3,.12,.28),vec3(.42,.17,.32),exp(-g*g*12.));
+ col=mix(col,c1,smoothstep(px,-px,p.y-h1));
+ vec2 q=p-vec2(X0-.088,0.);float top=-.242;
+ if(abs(q.x)<.06&&q.y<top+.01){vec2 c=vec2(abs(q.x),mod(top-q.y,.0225));float l=abs(c.x-.0125)-.0016;
+  l=min(l,max(abs(c.x-(abs(c.y-.01125)*1.11))*.7-.0011,c.x-.0125));l=min(l,max(min(c.y,.0225-c.y)-.0013,c.x-.0125));l=max(l,q.y-top);
+  l=min(l,max(abs(q.x-.029)-.017,abs(q.y+.292)-.0026));
+  col=mix(col,vec3(.102,.051,.18),smoothstep(px*.8,-px*.8,l));
+  col+=vec3(1.,.25,.2)*exp(-length(q-vec2(0.,top+.004))*260.)*(.5+.5*sin(t*2.4));}
+ col=mix(col,vec3(.165,.078,.25),smoothstep(px,-px,p.y-h2));
+ /* cohete */
+ const float E=.0025;float gi=atan(2.*DX/H)*.8;vec2 rq=p-R;
+ col+=vec3(1.,.72,.38)*.5*exp(-dot(rq,rq)*190.)*(.93+.07*sin(t*19.));
+ if(dot(rq,rq)<.0225){rq=vec2(rq.x*cos(gi)-rq.y*sin(gi),rq.x*sin(gi)+rq.y*cos(gi))/E;cohete(col,rq,px/E*.75,t);}
+ fragColor=rexPost(col);
+}`;
+
 const FONDOS = {
   ojo:     { nombre: 'Ojo',          src: OJO,     suavizado: 9,   desc: 'Ojo gigante de hilos de luz roja. El iris sigue el cursor y parpadea.' },
   agujero: { nombre: 'Agujero negro', src: AGUJERO, suavizado: 1.6, desc: 'Disco de acreción cálido con lente gravitacional. Paralaje con el cursor.' },
@@ -639,6 +716,7 @@ const FONDOS = {
   aurora:  { nombre: 'Aurora',       src: AURORA,  suavizado: 2,   desc: 'Aurora boreal sobre montañas y un lago que la refleja. Las cortinas se mecen hacia el cursor.' },
   oceano:  { nombre: 'Océano',       src: OCEANO,  suavizado: 2.5, desc: 'Fondo marino con rayos de luz, plancton que brilla y se aparta del cursor, y medusas.' },
   imagen:  { nombre: 'Mi imagen',    src: IMAGEN,  suavizado: 2.5, desc: 'Tu propia imagen con paralaje suave y luz en el cursor.', oculto: true },
+  despegue: { nombre: 'Despegue',     src: DESPEGUE, suavizado: 2,  desc: 'Un cohete sube al atardecer: el humo se mueve y las estrellas titilan.', oculto: true },
   retro:   { nombre: 'Retro',        src: RETRO,   suavizado: 2.2, desc: 'Atardecer synthwave con sol rayado y cuadrícula. El cursor mueve la cámara.' }
 };
 const CALIDADES = { movil: .3, baja: .5, media: .7, alta: .85, ultra: 1 };
@@ -647,7 +725,7 @@ const VS = '#version 300 es\nin vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
 const UNIS = ['uRes','uTime','uMouse','uBlink','uQ','uClick','uPupil','uActive','uOff','uTex','uTexRes','uAj','uAj2','uClickPos','uFade','uTinte'];
 /* ajustes visuales (v1.3); se pueden fijar para todos o solo para un fondo */
 const AJUSTES_DEF = { brillo: 1, contraste: 1, saturacion: 1, tono: 0, vineta: .12, grano: 1, ondaClic: 1, luzCursor: .4, cursor: 1, deriva: true, fundido: 700 };
-const TINTES = { ojo: [1, .25, .2], agujero: [1, .7, .4], neon: [.4, .8, 1], pop: [1, .85, .3], suave: [.85, .75, 1], quasar: [.6, .75, 1], galaxia: [.8, .8, 1], aurora: [.4, 1, .7], oceano: [.35, .85, 1], retro: [1, .4, .8], imagen: [1, .95, .9] };
+const TINTES = { despegue: [1, .7, .4], ojo: [1, .25, .2], agujero: [1, .7, .4], neon: [.4, .8, 1], pop: [1, .85, .3], suave: [.85, .75, 1], quasar: [.6, .75, 1], galaxia: [.8, .8, 1], aurora: [.4, 1, .7], oceano: [.35, .85, 1], retro: [1, .4, .8], imagen: [1, .95, .9] };
 const ease = x => x * x * (3 - 2 * x);
 
 function montar(destino, nombre, opciones) {
@@ -904,7 +982,7 @@ function sugerir(info) {
   for (const k in POR_MOTOR) if (i.motor && i.motor.toLowerCase().includes(k.toLowerCase())) return POR_MOTOR[k];
   return 'agujero';
 }
-const api = { montar, lista, sugerir, AJUSTES_DEF, version: '1.4.0' };
+const api = { montar, lista, sugerir, AJUSTES_DEF, version: '1.4.0', regalo: { id: 'despegue', nombre: FONDOS.despegue.nombre, desc: FONDOS.despegue.desc } };
 if (typeof module === 'object' && module.exports) module.exports = api;
 root.RexFondos = api;
 })(typeof window !== 'undefined' ? window : this);

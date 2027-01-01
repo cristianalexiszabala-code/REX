@@ -33,7 +33,7 @@
     const [t, a, b] = que.split("|"), e = Math.max(w, h) * dpr(), o = P.OBJETOS[a];
     if (t === "obj") {
       if (a.startsWith("m.")) return mascota(a.slice(2), "quieto", .1, e / 50);
-      if (a.startsWith("g.")) { const g = root.RexCompanero.dibujoGorro(a.slice(2)); g.style.imageRendering = "pixelated"; return g; }
+      if (a.startsWith("g.")) { const g = root.RexCompanero.dibujoGorro(a.slice(2)); if (!g.suave) g.style.imageRendering = "pixelated"; return g; }
       if (/^[ps]\./.test(a)) return D.muestra(a, e / 48);
       const x = D.objeto(a, {}), k = e / (Math.max(x.w, x.h) + 12); return D.dibujo(a, o ? o.tipo : "piso", k, a.endsWith(".retrato") ? paleta(a.split(".")[0]) : null).c;
     }
@@ -43,7 +43,7 @@
     if (t === "caja") return D.lienzo(56, 52, e / 56, g => { g.translate(28, 48); D.cajaPremio(a); });
     if (t === "jefe") { const c = D.jefe(a, .25, 1.5); c.style.imageRendering = "pixelated"; return c; }
     if (t === "huevo") return D.lienzo(46, 50, e / 50, g => { g.translate(23, 45); D.huevo(+a); });
-    if (t === "gorro") { const g = root.RexCompanero.dibujoGorro(a); if (g) g.style.imageRendering = "pixelated"; return g; }
+    if (t === "gorro") { const g = root.RexCompanero.dibujoGorro(a); if (g && !g.suave) g.style.imageRendering = "pixelated"; return g; }
   }
   function vestir(r = caja) { $$("[data-dib]", r).forEach(i => { try { const w = parseFloat(i.style.width), h = parseFloat(i.style.height), c = dibujar(i.dataset.dib, w, h); if (c) i.replaceChildren(encajar(c, w, h)); } catch (e) { console.warn("casita", i.dataset.dib, e); } i.removeAttribute("data-dib"); }); }
   const pixel = () => (root.RexAjustes?.v?.["masc.estilo"] || "hd") !== "hd";
@@ -59,7 +59,7 @@
     const g = c.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.scale(e, e);
     const ps = F.poses[pose] ? pose : "quieto", pal = c._pal || paleta(k); let tope;
     if (px) { const q = enPixel(F, k, ps, t, pal); g.imageSmoothingEnabled = false; g.drawImage(q, 0, 0, q.width / e, q.height / e); tope = q.dato; } else tope = HD.dibujar(g, F, ps, t, pal);
-    if (gorro && tope) { const z = root.RexCompanero.dibujoGorro(gorro); if (z) { g.save(); g.translate(tope.x, tope.y); g.rotate(tope.ang || 0); g.imageSmoothingEnabled = false; g.scale(1.33, 1.33); g.drawImage(z, -z.width / 2, 2 - z.height); g.restore(); } }
+    if (gorro && tope) { const z = root.RexCompanero.dibujoGorro(gorro); if (z) { g.save(); g.translate(tope.x, tope.y); g.rotate(tope.ang || 0); const zw = z.gw || z.width, zh = z.gh || z.height; g.imageSmoothingEnabled = !!z.suave; g.scale(1.33, 1.33); g.drawImage(z, -zw / 2, (z.baja || 2) - zh, zw, zh); g.restore(); } }
     return c;
   }
   const HUELLA = `<svg class="cas-h" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="16" rx="5.4" ry="4.6"/><ellipse cx="4.8" cy="11" rx="2" ry="2.6"/><ellipse cx="9.2" cy="6.6" rx="2.1" ry="2.8"/><ellipse cx="14.8" cy="6.6" rx="2.1" ry="2.8"/><ellipse cx="19.2" cy="11" rx="2" ry="2.6"/></svg>`;
@@ -208,7 +208,7 @@
     c.innerHTML = `<div class="cas-cajas">${Object.entries(P.CAJAS).map(([k, x]) => `<div class="tarjeta r-${k}">${dib("caja|" + k, 132, 122, e.cajas[k] ? "bota" : "")}<h2>${esc(tr(x.nombre))}</h2><p class="cas-prob">${Object.entries(x.prob).filter(q => q[1]).map(([r, n]) => `<span class="q-${r}">${esc(tr(P.RAREZA[r]))} ${n} %</span>`).join("")}</p>
         <button class="boton" data-abrir="${k}" ${e.cajas[k] ? "" : "disabled"}>${esc(tr("Abrir"))} · ${e.cajas[k]}</button>${k === "comun" ? `<button class="boton sec" data-cambiar ${e.h >= P.PRECIO ? "" : "disabled"}>${esc(tr("Cambiar"))} ${P.PRECIO} ${HUELLA}</button>` : `<small>${esc(tr(k === "rara" ? "Jefe de la semana, racha y logros de oro" : "Reto del mes, racha de 30 días y logros de diamante"))}</small>`}</div>`).join("")}</div>
       <p class="ayuda cas-nota">${esc(tr("Las cajas se ganan usando REX, nunca con dinero. No sale nada repetido mientras te falte algo, y cada 10 cajas hay algo épico asegurado."))}</p>
-      ${GRUPOS.map(([t, n]) => { const l = Object.values(P.OBJETOS).filter(o => o.tipo === t); return `<div class="tarjeta"><h2>${esc(tr(n))} <small>${l.filter(o => e.tengo[o.id]).length} / ${l.length}</small></h2><div class="cas-col">${l.map(o => { const si = e.tengo[o.id]; return `<div class="q-${o.rareza} ${si ? "" : "falta"}" title="${esc(tr(P.RAREZA[o.rareza]))}${o.jefe ? " · " + esc(tr("lo suelta un jefe")) : ""}${o.fiesta && !si ? " · " + esc(`${tr("se regala en")} ${tr(root.RexFiestas?.FIESTAS.find(x => x.id === o.fiesta)?.nombre || "")}`) : ""}">${dib("obj|" + o.id, 62)}<small>${si ? esc(tr(o.nombre)) : "???"}</small></div>`; }).join("")}</div></div>`; }).join("")}`;
+      ${GRUPOS.map(([t, n]) => { const l = Object.values(P.OBJETOS).filter(o => o.tipo === t && (!o.lanzamiento || e.tengo[o.id])); return `<div class="tarjeta"><h2>${esc(tr(n))} <small>${l.filter(o => e.tengo[o.id]).length} / ${l.length}</small></h2><div class="cas-col">${l.map(o => { const si = e.tengo[o.id]; return `<div class="q-${o.rareza} ${si ? "" : "falta"}" title="${esc(tr(P.RAREZA[o.rareza]))}${o.jefe ? " · " + esc(tr("lo suelta un jefe")) : ""}${o.fiesta && !si ? " · " + esc(`${tr("se regala en")} ${tr(root.RexFiestas?.FIESTAS.find(x => x.id === o.fiesta)?.nombre || "")}`) : ""}">${dib("obj|" + o.id, 62)}<small>${si ? esc(tr(o.nombre)) : "???"}</small></div>`; }).join("")}</div></div>`; }).join("")}`;
     c.onclick = ev => { const b = ev.target.closest("button"); if (!b) return; if (b.dataset.abrir) ruleta(b.dataset.abrir); else if ("cambiar" in b.dataset && P.comprar()) { root.RexSonidos?.ok(); pintar(); } };
   }
   /** Ruleta: el premio ya está decidido al abrir (y guardado); la cinta solo lo cuenta con gracia. */
