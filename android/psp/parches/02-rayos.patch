@@ -1,8 +1,29 @@
+diff --git a/Common/GPU/Vulkan/thin3d_vulkan.cpp b/Common/GPU/Vulkan/thin3d_vulkan.cpp
+index 08a11c5..7a36a77 100644
+--- a/Common/GPU/Vulkan/thin3d_vulkan.cpp
++++ b/Common/GPU/Vulkan/thin3d_vulkan.cpp
+@@ -636,6 +636,8 @@ private:
+ // VERY incomplete!
+ static int GetBpp(VkFormat format) {
+ 	switch (format) {
++	case VK_FORMAT_R32G32B32A32_SFLOAT:
++		return 128;
+ 	case VK_FORMAT_R32_SFLOAT:
+ 	case VK_FORMAT_R8G8B8A8_UNORM:
+ 	case VK_FORMAT_B8G8R8A8_UNORM:
 diff --git a/GPU/Common/DepthBufferCommon.cpp b/GPU/Common/DepthBufferCommon.cpp
-index a69445e..00b78e1 100644
+index a69445e..b517027 100644
 --- a/GPU/Common/DepthBufferCommon.cpp
 +++ b/GPU/Common/DepthBufferCommon.cpp
-@@ -124,7 +124,7 @@ static bool SupportsDepthTexturing() {
+@@ -24,6 +24,7 @@
+ #include "GPU/Common/FramebufferManagerCommon.h"
+ #include "GPU/Common/TextureCacheCommon.h"
+ #include "Common/GPU/ShaderWriter.h"
++#include "GPU/Common/RexScene.h"
+ 
+ 
+ static const InputDef vs_inputs[] = {
+@@ -124,7 +125,7 @@ static bool SupportsDepthTexturing() {
  	return gl_extensions.ARB_texture_float;
  }
  
@@ -11,7 +32,7 @@ index a69445e..00b78e1 100644
  	using namespace Draw;
  
  	const ShaderLanguageDesc &shaderLanguageDesc = draw->GetShaderLanguageDesc();
-@@ -148,7 +148,7 @@ Draw::Pipeline *CreateReadbackPipeline(Draw::DrawContext *draw, const char *tag,
+@@ -148,7 +149,7 @@ Draw::Pipeline *CreateReadbackPipeline(Draw::DrawContext *draw, const char *tag,
  	PipelineDesc readbackDesc{
  		Primitive::TRIANGLE_LIST,
  		{ readbackVs, readbackFs },
@@ -20,7 +41,7 @@ index a69445e..00b78e1 100644
  	};
  	Draw::Pipeline *pipeline = draw->CreateGraphicsPipeline(readbackDesc, tag);
  	_assert_(pipeline);
-@@ -285,3 +285,369 @@ bool FramebufferManagerCommon::ReadbackDepthbuffer(Draw::Framebuffer *fbo, int x
+@@ -285,3 +286,753 @@ bool FramebufferManagerCommon::ReadbackDepthbuffer(Draw::Framebuffer *fbo, int x
  	gstate_c.Dirty(DIRTY_ALL_RENDER_STATE);
  	return true;
  }
@@ -30,6 +51,8 @@ index a69445e..00b78e1 100644
 +   - Rays: what they hit gives its color (bounced light) and the rest is shadow. Half size, then a blur that respects edges.
 +   - Mirror: one longer ray per point of the floors (what faces the game's up), for wet ground and polished pitches.
 +   - Detail: local contrast of the surfaces, without halos, because depth says what belongs to each one.
++   - From level 4 rays go against the game's own triangles (RexScene.h): the sun casts shadows, what's outside the screen
++     counts too, and each frame adds to the ones before it, so few rays per point are enough.
 +   It all goes on the 3D world right before the game draws its scores and effects on top, so those stay clean.
 +   Signed: CAZU */
 +int g_rexRays = 0;
@@ -39,8 +62,17 @@ index a69445e..00b78e1 100644
 +
 +// What each perspective projection drew in a frame: the one with the most vertices is the world, the others are skies,
 +// weapons or menus. 2D games never use one.
-+struct RexProj { float dist, shift, px, py, up[3], fogEnd, fogSlope; int vertices; VirtualFramebuffer *vfb; };
++template <class T>
++static void DoRelease(T *&o) {
++	if (o) {
++		o->Release();
++		o = nullptr;
++	}
++}
++
++struct RexProj { float dist, shift, px, py, up[3], fogEnd, fogSlope; int vertices; VirtualFramebuffer *vfb; int group; float flip[3], view[12]; };
 +static struct { RexProj seen[4]; int count, frame, total, lastTotal; RexProj best; int bestFrame = -10; } rexProj;
++static RexScene rexScene;
 +
 +bool RexSeePrim(VirtualFramebuffer *vfb, int vertices) {
 +	if (gstate.isModeClear()) {
@@ -52,6 +84,7 @@ index a69445e..00b78e1 100644
 +		rexProj.count = 0;
 +		rexProj.lastTotal = rexProj.total;
 +		rexProj.total = 0;
++		rexScene.Reset();
 +	}
 +	if (gstate.isModeThrough()) {
 +		// Some games draw 2D between two parts of the world: it's only done when it has about as much as the last time.
@@ -80,6 +113,11 @@ index a69445e..00b78e1 100644
 +		const float sx = m[0] * gstate.getViewportXScale(), sy = m[5] * gstate.getViewportYScale();
 +		p = { dist, shift, fabsf(sx), fabsf(sy) };
 +		p.vfb = vfb;
++		p.group = i;
++		p.flip[0] = sx < 0.0f ? -1.0f : 1.0f;
++		p.flip[1] = sy < 0.0f ? -1.0f : 1.0f;
++		p.flip[2] = m[11];
++		memcpy(p.view, gstate.viewMatrix, sizeof(p.view));
 +		rexProj.count++;
 +		// The world's up (+Y or -Y, whichever is up on screen) as seen from here. Y goes down in the buffer.
 +		const float *v = gstate.viewMatrix;
@@ -109,12 +147,34 @@ index a69445e..00b78e1 100644
 +	return false;
 +}
 +
++void RexSeeTriangles(const u8 *verts, const DecVtxFormat &fmt, int numVerts, const u16 *inds, int count, GEPrimitiveType prim, u32 vtype, bool skinned) {
++	const float *m = gstate.projMatrix;
++	const float zs = gstate.getViewportZScale();
++	if (gstate.isModeClear() || gstate.isModeThrough() || !gstate.isDepthTestEnabled() || !gstate.isDepthWriteEnabled() || fabsf(m[11]) < 0.5f || ((vtype & GE_VTYPE_WEIGHT_MASK) && !skinned) || fabsf(gstate.getViewportXScale()) < 200.0f) {
++		return;
++	}
++	const float dist = m[14] * zs / 65536.0f;
++	const float shift = -(gstate.getViewportZCenter() + zs * m[10] / m[11]) / 65536.0f;
++	for (int i = 0; i < rexProj.count; i++) {
++		const RexProj &p = rexProj.seen[i];
++		if (p.dist == dist && p.shift == shift) {
++			rexScene.Add(i, p.flip, verts, fmt, numVerts, inds, count, prim, vtype);
++			return;
++		}
++	}
++}
++
 +struct RexUB {
 +	float proj[4];  // dist, shift, tangent of half the view: x, y
 +	float size[4];  // of the rays image and of the game's
 +	float how[4];  // strength of shadow and of light, rays per point, steps of each
 +	float up[4];  // the world's up, strength of the mirror
 +	float fog[4];  // end, slope (0 = none), strength of the detail, buffer pixels per game pixel
++	float geo[4];  // nodes of the tree, where the triangles start, a number that changes each frame, rays of each kind
++	float sun[4];  // toward the sun, strength of its shadows
++	float far_[4];  // size of the scene, 1 / images side by side, 1 if there's a frame before, tangents of its view below
++	float back[3][4];  // from this camera to the one of the frame before
++	float before[4];
 +};
 +static const UniformDef rexUniforms[] = {
 +	{ "vec4", "u_proj", 0 },
@@ -122,6 +182,13 @@ index a69445e..00b78e1 100644
 +	{ "vec4", "u_how", 2 },
 +	{ "vec4", "u_up", 3 },
 +	{ "vec4", "u_fog", 4 },
++	{ "vec4", "u_geo", 5 },
++	{ "vec4", "u_sun", 6 },
++	{ "vec4", "u_far", 7 },
++	{ "vec4", "u_back0", 8 },
++	{ "vec4", "u_back1", 9 },
++	{ "vec4", "u_back2", 10 },
++	{ "vec4", "u_before", 11 },
 +};
 +static const UniformBufferDesc rexUBDesc{ sizeof(RexUB), {
 +	{ "u_proj", -1, -1, UniformType::FLOAT4, 0 },
@@ -129,6 +196,13 @@ index a69445e..00b78e1 100644
 +	{ "u_how", -1, -1, UniformType::FLOAT4, 32 },
 +	{ "u_up", -1, -1, UniformType::FLOAT4, 48 },
 +	{ "u_fog", -1, -1, UniformType::FLOAT4, 64 },
++	{ "u_geo", -1, -1, UniformType::FLOAT4, 80 },
++	{ "u_sun", -1, -1, UniformType::FLOAT4, 96 },
++	{ "u_far", -1, -1, UniformType::FLOAT4, 112 },
++	{ "u_back0", -1, -1, UniformType::FLOAT4, 128 },
++	{ "u_back1", -1, -1, UniformType::FLOAT4, 144 },
++	{ "u_back2", -1, -1, UniformType::FLOAT4, 160 },
++	{ "u_before", -1, -1, UniformType::FLOAT4, 176 },
 +} };
 +static const SamplerDef rexSamplers[] = {
 +	{ 0, "tex" },
@@ -136,12 +210,13 @@ index a69445e..00b78e1 100644
 +	{ 2, "rays" },
 +};
 +
-+static void RexFsStart(ShaderWriter &writer, int numSamplers) {
++static void RexFsStart(ShaderWriter &writer, int numSamplers, const char *functions = "") {
 +	writer.HighPrecisionFloat();
 +	if (ShaderLanguageIsOpenGL(writer.Lang().shaderLanguage) && writer.Lang().gles) {
 +		writer.C("precision highp sampler2D;\n");
 +	}
 +	writer.DeclareSamplers(Slice<SamplerDef>(rexSamplers, numSamplers));
++	writer.W(functions);
 +	writer.BeginFSMain(rexUniforms, varyings);
 +	writer.F("#define TEX %s\n", writer.Lang().texture);
 +	// Past the far end (skies, cleared depth) it comes out infinite or negative.
@@ -267,27 +342,346 @@ index a69445e..00b78e1 100644
 +      d *= u_fog.z * fog / (1.0 + 14.0 * abs(d));
 +      outColor.rgb = clamp(outColor.rgb * (1.0 + d / (own + 0.08)), 0.0, 1.0);
 +    }
-+    if (u_how.x > 0.0 || u_up.w > 0.0) {
++    if (u_how.x > 0.0 || u_up.w > 0.0 || u_sun.w > 0.0) {
 +      vec4 sum = vec4(0.0, 0.0, 0.0, 0.0);
 +      vec4 shine = sum;
++      float dark = 0.0;
 +      float total = 0.0001;
 +      for (int i = 0; i < 4; i++) {
 +        for (int j = 0; j < 4; j++) {
 +          vec2 q = uv + (vec2(float(i), float(j)) - 1.5) / u_size.xy;
 +          float w = max(0.0, 1.0 - abs(DIST(q) - z) / (z * 0.03));
-+          q.x = clamp(q.x, 0.5 / u_size.x, 1.0 - 0.5 / u_size.x) * 0.5;
++          q.x = clamp(q.x, 0.5 / u_size.x, 1.0 - 0.5 / u_size.x) * u_far.y;
 +          sum += TEX(rays, q) * w;
-+          shine += TEX(rays, q + vec2(0.5, 0.0)) * w;
++          shine += TEX(rays, q + vec2(u_far.y, 0.0)) * w;
++          if (u_sun.w > 0.0) dark += TEX(rays, q + vec2(u_far.y * 2.0, 0.0)).r * w;
 +          total += w;
 +        }
 +      }
 +      sum /= total;
 +      shine *= u_up.w / total;
++      outColor.rgb *= 1.0 - dark / total * u_sun.w * fog;
 +      outColor.rgb = outColor.rgb * (1.0 - sum.a * u_how.x) + outColor.rgb * sum.rgb * u_how.y;
 +      outColor.rgb = outColor.rgb * (1.0 - shine.a) + shine.rgb;
 +    }
 +  }
 +)";
++
++// A ray against the tree: how far it got (or `reach`), which way what it hit faces, and its color.
++static const char * const rexTraceFunctions = R"(
++#define GEO(i) texelFetch(rays, ivec2((i) & 1023, (i) >> 10), 0)
++float rexTrace(vec3 o, vec3 d, float reach, int nodes, int tris, bool any, out vec3 face, out vec3 color) {
++  vec3 q = 1.0 / mix(d, vec3(0.0000001, 0.0000001, 0.0000001), vec3(lessThan(abs(d), vec3(0.0000001, 0.0000001, 0.0000001))));
++  float best = reach;
++  float paint = 0.0;
++  face = -d;
++  int i = 0;
++  for (int guard = 0; guard < 700; guard++) {
++    if (i >= nodes) break;
++    vec4 lo = GEO(i * 2);
++    vec4 hi = GEO(i * 2 + 1);
++    vec3 t0 = (lo.xyz - o) * q;
++    vec3 t1 = (hi.xyz - o) * q;
++    vec3 a = min(t0, t1);
++    vec3 b = max(t0, t1);
++    if (max(max(a.x, a.y), max(a.z, 0.0)) > min(min(b.x, b.y), min(b.z, best))) {
++      i = int(lo.w);
++      continue;
++    }
++    if (hi.w >= 0.0) {
++      int leaf = int(hi.w);
++      int first = leaf >> 3;
++      int count = leaf & 7;
++      for (int j = 0; j < count; j++) {
++        int at = tris + (first + j) * 3;
++        vec4 v = GEO(at);
++        vec3 e = GEO(at + 1).xyz;
++        vec3 f = GEO(at + 2).xyz;
++        vec3 p = cross(d, f);
++        float det = dot(e, p);
++        if (det == 0.0) continue;
++        vec3 s = o - v.xyz;
++        vec3 c = cross(s, e);
++        float u = dot(s, p) / det;
++        float w = dot(d, c) / det;
++        float l = dot(f, c) / det;
++        if (u >= 0.0 && w >= 0.0 && u + w <= 1.0 && l > 0.0 && l < best) {
++          best = l;
++          face = cross(e, f);
++          paint = v.w;
++          if (any) return best;
++        }
++      }
++    }
++    i++;
++  }
++  face = normalize(face);
++  if (dot(face, d) > 0.0) face = -face;
++  color = vec3(mod(paint, 256.0), mod(floor(paint / 256.0), 256.0), floor(paint / 65536.0)) / 255.0;
++  return best;
++}
++)";
++
++// Three images side by side: bounced light and how closed the place is; the mirror; the sun's shadow and the depth.
++static const char * const rexPathFs = R"(
++    vec3 bend = fwidth(n) * u_size.y / 272.0;
++    vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
++    float turn = fract(mod(cell.x * 5.0 + cell.y * 7.0 + floor(cell.y * 0.5) * 2.0, 16.0) / 16.0 + u_geo.z * 0.754877);
++    float start = fract(mod(cell.x * 3.0 + cell.y * 9.0, 16.0) / 16.0 + u_geo.z * 0.569840);
++    vec3 o = p + n * (slack + z * 0.001);
++    int nodes = int(u_geo.x);
++    int tris = int(u_geo.y);
++    int many = int(u_geo.w);
++    vec3 face;
++    vec3 paint;
++    // What a hit looks like: the screen's own pixel if it's there, else its triangle's color in the sun.
++#define SEEN(q, c, f) { vec3 h = (q); c *= 0.55 + 0.45 * max(dot(f, u_sun.xyz), 0.0); if (h.z > 0.0) { vec2 w = h.xy / (u_proj.zw * h.z) * 0.5 + 0.5; if (w.x > 0.0 && w.y > 0.0 && w.x < 1.0 && w.y < 1.0 && abs(DIST(w) - h.z) < h.z * 0.02 + slack) c = TEX(tex, w).rgb; } }
++    if (column < 0.5) {
++      vec3 a = normalize(abs(n.x) > 0.7 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
++      vec3 c = cross(n, a);
++      float reach = u_far.x * 0.6;
++      for (int i = 0; i < many; i++) {
++        float f = (float(i) + turn) * 6.28318 / float(many);
++        float u = fract(start + float(i) * 0.618);
++        vec3 d = (a * cos(f) + c * sin(f)) * sqrt(u) + n * sqrt(1.0 - u);
++        float l = rexTrace(o, d, reach, nodes, tris, false, face, paint);
++        if (l < reach) {
++          SEEN(o + d * l, paint, face)
++          float k = 1.0 - l / reach;
++          outColor += vec4(paint, 1.0) * k * k;
++        }
++      }
++      outColor *= FOG(z) / float(many);
++    } else if (column < 1.5) {
++      // Round things don't count, not even their top.
++      float flat_ = smoothstep(0.88, 0.97, dot(n, u_up.xyz)) * (1.0 - smoothstep(0.03, 0.08, length(bend)));
++      if (flat_ > 0.0 && u_up.w > 0.0) {
++        vec3 e = normalize(p);
++        vec3 d = reflect(e, u_up.xyz);
++        float edge = 1.0 - max(dot(-e, u_up.xyz), 0.0);
++        float reach = u_far.x * 8.0;
++        float l = rexTrace(o, d, reach, nodes, tris, false, face, paint);
++        float hit = 1.0;
++        if (l < reach) {
++          SEEN(o + d * l, paint, face)
++        } else {
++          // The sky, if that part of it is on screen.
++          vec2 w = d.xy / (u_proj.zw * max(d.z, 0.0001)) * 0.5 + 0.5;
++          hit = d.z > 0.0 && w.x > 0.0 && w.y > 0.0 && w.x < 1.0 && w.y < 1.0 && DIST(w) > 90000.0 ? 0.7 : 0.0;
++          paint = TEX(tex, w).rgb;
++        }
++        hit *= flat_ * (0.15 + 0.85 * edge * edge * edge) * FOG(z);
++        outColor = vec4(paint * hit, hit);
++      }
++    } else {
++      float facing = dot(n, u_sun.xyz);
++      if (facing > 0.0 && u_sun.w > 0.0) {
++        vec3 a = normalize(abs(u_sun.x) > 0.7 ? cross(u_sun.xyz, vec3(0.0, 1.0, 0.0)) : cross(u_sun.xyz, vec3(1.0, 0.0, 0.0)));
++        vec3 c = cross(u_sun.xyz, a);
++        float reach = u_far.x * 4.0;
++        for (int i = 0; i < many; i++) {
++          float f = (float(i) + turn) * 6.28318 / float(many);
++          // The sun isn't a point: the farther what blocks it, the softer the edge.
++          vec3 d = normalize(u_sun.xyz + (a * cos(f) + c * sin(f)) * sqrt(start) * 0.035);
++          if (rexTrace(o, d, reach, nodes, tris, true, face, paint) < reach) outColor.r += 1.0 / float(many);
++        }
++        outColor.r *= smoothstep(0.0, 0.25, facing);
++      }
++    }
++  }
++  if (column > 1.5) {
++    float deep = z / (z + u_far.x);
++    outColor.gba = fract(deep * vec3(1.0, 255.0, 65025.0));
++    outColor.gb -= outColor.ba / 255.0;
++  }
++)";
++
++// Adds this frame's rays to those of the frames before, looked for where each point was then.
++static const char * const rexMixFs = R"(
++#define DEEP(c) (dot((c).gba, vec3(1.0, 1.0 / 255.0, 1.0 / 65025.0)))
++  float column = floor(v_texcoord.x / u_far.y);
++  vec2 uv = vec2(v_texcoord.x / u_far.y - column, v_texcoord.y);
++  vec2 px = vec2(u_far.y, 1.0) / u_size.xy;
++  vec4 outColor = TEX(tex, v_texcoord);
++  float deep = DEEP(TEX(tex, vec2((uv.x + 2.0) * u_far.y, uv.y)));
++  if (u_far.z > 0.0 && deep < 0.999) {
++    float z = deep * u_far.x / (1.0 - deep);
++    vec4 p = vec4((uv * 2.0 - 1.0) * u_proj.zw * z, z, 1.0);
++    vec3 q = vec3(dot(p, u_back0), dot(p, u_back1), dot(p, u_back2));
++    vec2 w = q.xy / (u_before.xy * max(q.z, 0.0001)) * 0.5 + 0.5;
++    if (q.z > 0.0 && w.x > 0.0 && w.y > 0.0 && w.x < 1.0 && w.y < 1.0) {
++      w = (floor(w * u_size.xy) + 0.5) / u_size.xy;
++      float then = DEEP(TEX(prof, vec2((w.x + 2.0) * u_far.y, w.y)));
++      then = then * u_before.z / max(1.0 - then, 0.0001);
++      if (abs(then - q.z) < q.z * 0.03) {
++        // What the neighbours say now bounds what's remembered: things that move don't leave their shadow behind.
++        vec4 mean = vec4(0.0, 0.0, 0.0, 0.0);
++        vec4 wide = mean;
++        float left = (column + 0.5 / u_size.x) * u_far.y;
++        float right = (column + 1.0 - 0.5 / u_size.x) * u_far.y;
++        for (int y = -2; y <= 2; y++) {
++          for (int x = -2; x <= 2; x++) {
++            vec2 at = v_texcoord + vec2(float(x), float(y)) * px;
++            vec4 c = TEX(tex, vec2(clamp(at.x, left, right), at.y));
++            mean += c;
++            wide += c * c;
++          }
++        }
++        mean /= 25.0;
++        wide = sqrt(max(wide / 25.0 - mean * mean, 0.0)) * 1.25 + 0.01;
++        vec4 old = clamp(TEX(prof, vec2((w.x + column) * u_far.y, w.y)), mean - wide, mean + wide);
++        // Eight bits lose small steps: a bit of noise when rounding keeps them.
++        float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + u_geo.z * 6.28318) * 43758.5453);
++        vec4 blend = floor(mix(old, outColor, 0.12) * 255.0 + noise) / 255.0;
++        if (column < 1.5) outColor = blend; else outColor.r = blend.r;
++      }
++    }
++  }
++)";
++
++// The rays of level 4 and up. Returns the three images mixed with those of the frames before, or null to go by the screen.
++Draw::Framebuffer *FramebufferManagerCommon::RexTraceScene(VirtualFramebuffer *vfb, int rw, int rh, RexUB &ub) {
++	using namespace Draw;
++	static struct { float flip[3], view[12], tan[2], scale, seen; int frame = -10, side; u32 count; RexVec sun; } last;
++	const RexProj &proj = rexProj.best;
++	// Old OpenGL has neither these textures nor the way to read them.
++	const ShaderLanguageDesc &lang = draw_->GetShaderLanguageDesc();
++	static bool cant = false;
++	if (cant || lang.shaderLanguage == GLSL_1xx || !rexScene.Build(proj.group)) {
++		return nullptr;
++	}
++	if (!rexPathPipeline_) {
++		std::vector<char> fs(32768), vs(2048);
++		for (int pass = 0; pass < 2; pass++) {
++			ShaderWriter fsWriter(fs.data(), lang, ShaderStage::Fragment);
++			ShaderWriter vsWriter(vs.data(), lang, ShaderStage::Vertex);
++			RexFsStart(fsWriter, pass == 0 ? 3 : 2, pass == 0 ? rexTraceFunctions : "");
++			if (pass == 0) {
++				// Each image has its own coordinates.
++				fsWriter.C("  float column = floor(v_texcoord.x * 3.0);\n  vec2 rexAt = vec2(v_texcoord.x * 3.0 - column, v_texcoord.y);\n#define v_texcoord rexAt\n");
++				fsWriter.W(rexPointFs);
++				fsWriter.W(rexPathFs);
++				fsWriter.C("#undef v_texcoord\n");
++			} else {
++				fsWriter.W(rexMixFs);
++			}
++			fsWriter.EndFSMain("outColor");
++			GenerateDepthDownloadVs(vsWriter);
++			(pass == 0 ? rexPathPipeline_ : rexMixPipeline_) = CreateReadbackPipeline(draw_, "rex_trace", &rexUBDesc, fs.data(), "rex_fs", vs.data(), "rex_vs", Slice<SamplerDef>(rexSamplers, pass == 0 ? 3 : 2));
++		}
++	}
++	if (!rexPathPipeline_ || !rexMixPipeline_) {
++		cant = true;
++		return nullptr;
++	}
++	TextureDesc desc{};
++	desc.type = TextureType::LINEAR2D;
++	desc.format = DataFormat::R32G32B32A32_FLOAT;
++	desc.width = RexScene::WIDTH;
++	desc.height = rexScene.rows;
++	desc.depth = 1;
++	desc.mipLevels = 1;
++	desc.tag = "RexTriangles";
++	desc.initData.push_back((const uint8_t *)rexScene.texels.data());
++	DoRelease(rexTriangles_);
++	rexTriangles_ = draw_->CreateTexture(desc);
++	Framebuffer *rays = GetTempFBO(TempFBO::REX_RAYS, rw * 3, rh);
++	if (!rexTriangles_ || !rays) {
++		return nullptr;
++	}
++	for (Framebuffer *&f : rexHistory_) {
++		if (!f || f->Width() != rw * 3 || f->Height() != rh) {
++			DoRelease(f);
++			f = draw_->CreateFramebuffer({ rw * 3, rh, 1, 1, 0, false, "RexHistory" });
++			last.frame = -10;
++			if (!f) {
++				return nullptr;
++			}
++		}
++	}
++
++	// Without a light of the game, a sun high and to one side, fixed to the world.
++	RexVec sun = rexScene.sun;
++	if (!rexScene.hasSun) {
++		const float *v = proj.view;
++		const float y = proj.flip[1] * v[4] * proj.up[1] + proj.flip[0] * v[3] * proj.up[0] + proj.flip[2] * v[5] * proj.up[2] < 0.0f ? -0.85f : 0.85f;
++		sun = { (0.4f * v[0] + y * v[3] + 0.35f * v[6]) * proj.flip[0], (0.4f * v[1] + y * v[4] + 0.35f * v[7]) * proj.flip[1], (0.4f * v[2] + y * v[5] + 0.35f * v[8]) * proj.flip[2] };
++		const float len = sqrtf(RexDot(sun, sun));
++		sun = len > 1e-6f ? sun * (1.0f / len) : RexVec{ 0.0f, -1.0f, 0.0f };
++	}
++	const int frame = gpuStats.totals.numFlips;
++	const bool follows = frame - last.frame < 8;
++	// Indoors it fades out, little by little so it doesn't blink at doors.
++	const float sees = std::min(1.0f, std::max(0.0f, (rexScene.SeesSun(sun) - 0.15f) * 3.0f));
++	last.seen = follows ? last.seen + (sees - last.seen) * 0.08f : sees;
++
++	ub.geo[0] = (float)rexScene.nodes;
++	ub.geo[1] = (float)(rexScene.nodes * 2);
++	ub.geo[2] = (float)(last.count++ % 1024) * 0.618034f;
++	ub.geo[2] -= floorf(ub.geo[2]);
++	ub.geo[3] = g_rexRays > 4 ? 3.0f : 1.0f;
++	ub.sun[0] = sun.x;
++	ub.sun[1] = sun.y;
++	ub.sun[2] = sun.z;
++	ub.sun[3] = last.seen * 0.5f;
++	ub.far_[0] = rexScene.scale;
++	ub.far_[1] = 1.0f / 3.0f;
++	ub.far_[2] = follows ? 1.0f : 0.0f;
++	ub.before[0] = last.tan[0];
++	ub.before[1] = last.tan[1];
++	ub.before[2] = last.scale;
++	// Row vectors: here = (world * V + t) * flip, so then = ((here / flip - t) * V^-1 * V' + t') * flip'.
++	{
++		const float *v = proj.view, *w = last.view;
++		const RexVec a = { v[0], v[1], v[2] }, b = { v[3], v[4], v[5] }, c = { v[6], v[7], v[8] };
++		const float det = RexDot(a, RexCross(b, c));
++		if (follows && fabsf(det) > 1e-12f) {
++			const RexVec r[3] = { RexCross(b, c) * (1.0f / det), RexCross(c, a) * (1.0f / det), RexCross(a, b) * (1.0f / det) };
++			// inverse[i][j] = r[j][i]
++			const float inv[3][3] = { { r[0].x, r[1].x, r[2].x }, { r[0].y, r[1].y, r[2].y }, { r[0].z, r[1].z, r[2].z } };
++			for (int j = 0; j < 3; j++) {
++				float off = w[9 + j];
++				for (int i = 0; i < 3; i++) {
++					const float k = inv[i][0] * w[j] + inv[i][1] * w[3 + j] + inv[i][2] * w[6 + j];
++					off -= v[9 + i] * k;
++					ub.back[j][i] = k * last.flip[j] / proj.flip[i];
++				}
++				ub.back[j][3] = off * last.flip[j];
++			}
++		} else {
++			ub.far_[2] = 0.0f;
++		}
++	}
++	memcpy(last.flip, proj.flip, sizeof(last.flip));
++	memcpy(last.view, proj.view, sizeof(last.view));
++	last.tan[0] = ub.proj[2];
++	last.tan[1] = ub.proj[3];
++	last.scale = rexScene.scale;
++	last.frame = frame;
++	last.side ^= 1;
++
++	SamplerState *samplers[3] = { rexNearest_, rexNearest_, rexNearest_ };
++	static const float positions[6] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f };
++	Framebuffer *now = rexHistory_[last.side];
++	for (int pass = 0; pass < 2; pass++) {
++		draw_->BindFramebufferAsRenderTarget(pass == 0 ? rays : now, { RPAction::DONT_CARE, RPAction::DONT_CARE, RPAction::DONT_CARE }, "RexTrace");
++		draw_->SetViewport(Viewport{ 0.0f, 0.0f, (float)(rw * 3), (float)rh, 0.0f, 1.0f });
++		draw_->SetScissorRect(0, 0, rw * 3, rh);
++		if (pass == 0) {
++			draw_->BindFramebufferAsTexture(vfb->fbo, 0, Aspect::COLOR_BIT, 0);
++			draw_->BindFramebufferAsTexture(vfb->fbo, 1, Aspect::DEPTH_BIT, 0);
++			draw_->BindTexture(2, rexTriangles_);
++		} else {
++			draw_->BindFramebufferAsTexture(rays, 0, Aspect::COLOR_BIT, 0);
++			draw_->BindFramebufferAsTexture(rexHistory_[last.side ^ 1], 1, Aspect::COLOR_BIT, 0);
++		}
++		draw_->BindSamplerStates(0, pass == 0 ? 3 : 2, samplers);
++		draw_->BindPipeline(pass == 0 ? rexPathPipeline_ : rexMixPipeline_);
++		draw_->UpdateDynamicUniformBuffer(&ub, sizeof(ub));
++		draw_->DrawUP(positions, 3);
++	}
++	return now;
++}
 +
 +void FramebufferManagerCommon::RexLightWorld() {
 +	using namespace Draw;
@@ -347,10 +741,9 @@ index a69445e..00b78e1 100644
 +	// At the PSP's own size the rays go at full size: half would be 240x136.
 +	const int half = vfb->renderScaleFactor > 1 ? 2 : 1;
 +	const int rw = w / half, rh = h / half;
-+	const bool on[3] = { g_rexRays > 0, g_rexMirror > 0, true };
-+	Framebuffer *rays = on[0] || on[1] ? GetTempFBO(TempFBO::REX_RAYS, rw * 2, rh) : nullptr;
++	bool on[3] = { g_rexRays > 0, g_rexMirror > 0, true };
 +	Framebuffer *lit = GetTempFBO(TempFBO::REX_LIT, w, h);
-+	if (!lit || (!rays && (on[0] || on[1]))) {
++	if (!lit) {
 +		return nullptr;
 +	}
 +	static const float shadow[4] = { 0.0f, 0.6f, 0.95f, 1.0f }, light[4] = { 0.0f, 0.5f, 0.9f, 1.2f }, count[4] = { 0, 4, 4, 8 }, steps[4] = { 0, 6, 8, 12 };
@@ -362,6 +755,18 @@ index a69445e..00b78e1 100644
 +		{ proj.up[0], proj.up[1], proj.up[2], on[1] ? (g_rexMirror > 1 ? 0.8f : 0.4f) : 0.0f },
 +		{ proj.fogEnd, proj.fogSlope, g_rexDetail > 0 ? (g_rexDetail > 1 ? 1.3f : 0.7f) : 0.0f, (float)std::max(1, (int)vfb->renderScaleFactor) },
 +	};
++	ub.far_[1] = 0.5f;
++	Framebuffer *rays = RexTracing() ? RexTraceScene(vfb, rw, rh, ub) : nullptr;
++	if (rays) {
++		on[0] = on[1] = false;
++	} else if (on[0] || on[1]) {
++		ub.sun[3] = 0.0f;
++		ub.far_[1] = 0.5f;
++		rays = GetTempFBO(TempFBO::REX_RAYS, rw * 2, rh);
++		if (!rays) {
++			return nullptr;
++		}
++	}
 +	SamplerState *samplers[3] = { rexLinear_, rexNearest_, rexNearest_ };
 +	static const float positions[6] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f };
 +	for (int pass = 0; pass < 3; pass++) {
@@ -426,7 +831,7 @@ index a3680d3..04c15af 100644
  					}
  				}
 diff --git a/GPU/Common/FramebufferManagerCommon.cpp b/GPU/Common/FramebufferManagerCommon.cpp
-index 155e8de..780b931 100644
+index 155e8de..bc867e8 100644
 --- a/GPU/Common/FramebufferManagerCommon.cpp
 +++ b/GPU/Common/FramebufferManagerCommon.cpp
 @@ -2086,7 +2086,8 @@ void FramebufferManagerCommon::PrepareCopyDisplayToOutput(const DisplayLayoutCon
@@ -439,20 +844,25 @@ index 155e8de..780b931 100644
  		presentation_->RunPostshaderPasses(config, flags, uvRotation, u0, v0, u1, v1);
  	}
  }
-@@ -4076,6 +4077,11 @@ void FramebufferManagerCommon::ReleasePipelines() {
+@@ -4076,6 +4077,16 @@ void FramebufferManagerCommon::ReleasePipelines() {
  	DoRelease(stencilReadbackPipeline_);
  	DoRelease(depthReadbackSampler_);
  	DoRelease(depthReadbackPipeline_);
 +	DoRelease(rexRaysPipeline_);
 +	DoRelease(rexMirrorPipeline_);
 +	DoRelease(rexLitPipeline_);
++	DoRelease(rexPathPipeline_);
++	DoRelease(rexMixPipeline_);
++	DoRelease(rexTriangles_);
++	DoRelease(rexHistory_[0]);
++	DoRelease(rexHistory_[1]);
 +	DoRelease(rexNearest_);
 +	DoRelease(rexLinear_);
  	DoRelease(draw2DPipelineCopyColor_);
  	DoRelease(draw2DPipelineColorRect2Lin_);
  	DoRelease(draw2DPipelineColorSample0_);
 diff --git a/GPU/Common/FramebufferManagerCommon.h b/GPU/Common/FramebufferManagerCommon.h
-index 821759a..a7c13d7 100644
+index 821759a..ed29472 100644
 --- a/GPU/Common/FramebufferManagerCommon.h
 +++ b/GPU/Common/FramebufferManagerCommon.h
 @@ -72,6 +72,10 @@ class ShaderWriter;
@@ -466,11 +876,11 @@ index 821759a..a7c13d7 100644
  	u32 fb_address;
  	u32 z_address;  // If 0, it's a "RAM" framebuffer.
  	u16 fb_stride;
-@@ -262,8 +266,18 @@ enum class TempFBO {
+@@ -262,8 +266,22 @@ enum class TempFBO {
  	MASK_COPY,
  	// The depth that draws with gstate_c.shaderDepthEqual test against.
  	DEPTH_COPY,
-+	// REX: what the light rays found (left half) and the mirror (right half), and the final image with it.
++	// REX: what the light rays found, side by side, and the final image with it.
 +	REX_RAYS,
 +	REX_LIT,
  };
@@ -478,6 +888,10 @@ index 821759a..a7c13d7 100644
 +// REX: light rays, floor reflections, surface detail and finer textures (0 = off). See DepthBufferCommon.cpp.
 +extern int g_rexRays, g_rexMirror, g_rexDetail, g_rexTextures;
 +inline bool RexLights() { return g_rexRays > 0 || g_rexMirror > 0 || g_rexDetail > 0; }
++// From this level on, rays go against the game's own triangles and not only what's on screen. See RexScene.h.
++inline bool RexTracing() { return g_rexRays >= 4; }
++struct DecVtxFormat;
++void RexSeeTriangles(const u8 *verts, const DecVtxFormat &fmt, int numVerts, const u16 *inds, int count, GEPrimitiveType prim, u32 vtype, bool skinned);
 +struct VirtualFramebuffer;
 +// Tells the world from the rest. True when the world is done and what comes now goes on top (scores, effects).
 +bool RexSeePrim(VirtualFramebuffer *vfb, int vertices);
@@ -485,7 +899,7 @@ index 821759a..a7c13d7 100644
  inline Draw::DataFormat GEFormatToThin3D(GEBufferFormat geFormat) {
  	switch (geFormat) {
  	case GE_FORMAT_4444:
-@@ -373,6 +387,9 @@ public:
+@@ -373,6 +391,9 @@ public:
  	void SetDepthFrameBuffer(bool isClearingDepth);
  
  	void RebindFramebuffer(const char *tag);
@@ -495,18 +909,454 @@ index 821759a..a7c13d7 100644
  	std::vector<const VirtualFramebuffer *> GetFramebufferList() const;
  
  	void PrepareCopyDisplayToOutput(const DisplayLayoutConfig &config, bool reallyDirty);
-@@ -804,6 +821,11 @@ protected:
+@@ -804,6 +825,16 @@ protected:
  	Draw::Pipeline *stencilReadbackPipeline_ = nullptr;
  	Draw::SamplerState *stencilReadbackSampler_ = nullptr;
  	Draw::Pipeline *depthReadbackPipeline_ = nullptr;
 +	Draw::Pipeline *rexRaysPipeline_ = nullptr;
 +	Draw::Pipeline *rexMirrorPipeline_ = nullptr;
 +	Draw::Pipeline *rexLitPipeline_ = nullptr;
++	Draw::Framebuffer *RexTraceScene(VirtualFramebuffer *vfb, int rw, int rh, struct RexUB &ub);
++	Draw::Pipeline *rexPathPipeline_ = nullptr;
++	Draw::Pipeline *rexMixPipeline_ = nullptr;
++	Draw::Texture *rexTriangles_ = nullptr;
++	Draw::Framebuffer *rexHistory_[2]{};
 +	Draw::SamplerState *rexNearest_ = nullptr;
 +	Draw::SamplerState *rexLinear_ = nullptr;
  	Draw::SamplerState *depthReadbackSampler_ = nullptr;
  
  	// Draw2D pipelines
+diff --git a/GPU/Common/RexScene.h b/GPU/Common/RexScene.h
+new file mode 100644
+index 0000000..d344084
+--- /dev/null
++++ b/GPU/Common/RexScene.h
+@@ -0,0 +1,425 @@
++/* REX: the game's own triangles, for rays that see what the screen doesn't (behind the camera, outside the edges, the
++   back of things). Every solid 3D draw leaves its triangles here, as seen from the camera; once the world is drawn they
++   go into a tree of boxes (LBVH, in the order of a Morton curve) that the shader walks without a stack: each node says
++   where to go on if the ray misses it. Included only by DepthBufferCommon.cpp.
++   The idea of keeping an emulated console's triangles for ray tracing is that of RT64 (N64); the code is ours.
++   Signed: CAZU */
++#pragma once
++
++#include <algorithm>
++#include <cmath>
++#include <cstring>
++#include <unordered_map>
++#include <vector>
++
++#include "Common/Math/SIMDHeaders.h"
++#include "Core/MemMap.h"
++#include "GPU/Common/VertexReader.h"
++#include "GPU/GPUState.h"
++
++struct RexVec { float x, y, z; };
++static inline RexVec operator-(const RexVec &a, const RexVec &b) { return { a.x - b.x, a.y - b.y, a.z - b.z }; }
++static inline RexVec operator+(const RexVec &a, const RexVec &b) { return { a.x + b.x, a.y + b.y, a.z + b.z }; }
++static inline RexVec operator*(const RexVec &a, float k) { return { a.x * k, a.y * k, a.z * k }; }
++static inline float RexDot(const RexVec &a, const RexVec &b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
++static inline RexVec RexCross(const RexVec &a, const RexVec &b) { return { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x }; }
++
++struct RexTri { RexVec v, a, b; float color; };  // A corner, two edges, and RGB as a whole number.
++struct RexNode { RexVec lo; float miss; RexVec hi; float leaf; };  // leaf: first triangle * 8 + how many, or -1.
++
++class RexScene {
++public:
++	enum { MAX_TRIANGLES = 40000, WIDTH = 1024 };
++
++	void Reset() {
++		tris_.clear();
++		draws_.clear();
++		for (auto &s : suns_) {
++			s.votes = 0;
++		}
++		sunCount_ = 0;
++	}
++	// `group` tells the projections apart: only the world's are kept in the end. `flip` takes camera space to the shader's.
++	void Add(int group, const float flip[3], const u8 *verts, const DecVtxFormat &fmt, int numVerts, const u16 *inds, int count, GEPrimitiveType prim, u32 vtype);
++	// Leaves the texels of the tree and its triangles in `texels`. False when there's nothing to trace.
++	bool Build(int group);
++	// How much of what's near the camera sees the sun: indoors, its shadows would be everywhere.
++	float SeesSun(const RexVec &sun) const;
++	bool Hit(const RexVec &o, const RexVec &d, float reach) const;
++
++	std::vector<float> texels;
++	int nodes = 0;
++	int rows = 0;
++	float scale = 1.0f;  // Half of the vertices are nearer than this.
++	RexVec sun{};
++	bool hasSun = false;
++
++private:
++	struct Draw { int group, first, count; RexVec lo, hi; float near2; };
++	struct Sun { RexVec dir; int votes; };
++	int BuildNode(int lo, int hi, int bit);
++	static u32 TextureColor(bool *solid);
++
++	std::vector<RexTri> tris_, sorted_;
++	std::vector<Draw> draws_;
++	std::vector<RexNode> tree_;
++	std::vector<std::pair<u32, u32>> order_, other_;
++	std::vector<RexVec> points_;
++	std::vector<float> dists_;
++	Sun suns_[8]{};
++	int sunCount_ = 0;
++};
++
++// What color a texture is on the whole, from a few of its texels (so it doesn't matter how they are laid out).
++u32 RexScene::TextureColor(bool *solid) {
++	static std::unordered_map<u64, std::pair<u32, bool>> seen;
++	const u32 addr = gstate.getTextureAddress(0);
++	const int format = (int)gstate.getTextureFormat();
++	const u64 key = ((u64)(addr ^ (gstate.texsize[0] << 12)) << 32) | ((gstate.getClutAddress() ^ (gstate.clutformat << 5)) * 16 + format);
++	auto it = seen.find(key);
++	if (it != seen.end()) {
++		*solid = it->second.second;
++		return it->second.first;
++	}
++	if (seen.size() > 2000) {
++		seen.clear();
++	}
++	static const u8 bits[16] = { 16, 16, 16, 32, 4, 8, 16, 32, 4, 8, 8, 8, 8, 8, 8, 8 };
++	const int w = std::max(1, std::min((int)(gstate.texbufwidth[0] & 0x7FF), 1024)), h = std::min(gstate.getTextureHeight(0), 512);
++	const u32 bytes = (u32)(w * h) * bits[format] / 8;
++	u32 sum[4]{}, n = 0;
++	const auto add = [&](u32 c, int f) {
++		u32 r, g, b, a = 255;
++		switch (f) {
++		case 0: r = (c & 31) * 255 / 31; g = ((c >> 5) & 63) * 255 / 63; b = ((c >> 11) & 31) * 255 / 31; break;
++		case 1: r = (c & 31) * 255 / 31; g = ((c >> 5) & 31) * 255 / 31; b = ((c >> 10) & 31) * 255 / 31; a = (c >> 15) * 255; break;
++		case 2: r = (c & 15) * 17; g = ((c >> 4) & 15) * 17; b = ((c >> 8) & 15) * 17; a = ((c >> 12) & 15) * 17; break;
++		default: r = c & 255; g = (c >> 8) & 255; b = (c >> 16) & 255; a = c >> 24; break;
++		}
++		sum[0] += r; sum[1] += g; sum[2] += b; sum[3] += a; n++;
++	};
++	if (bytes >= 16 && Memory::IsValidRange(addr, bytes)) {
++		const u8 *p = Memory::GetPointerUnchecked(addr);
++		const int pal = (int)gstate.getClutPaletteFormat();
++		for (u32 i = 0; i < 32; i++) {
++			const u32 at = (u32)(((u64)(i * 2654435769u) * bytes) >> 32);
++			u32 c = 0;
++			if (format >= 8) {
++				// Where its two colors are in each block of 8 (DXT1) or 16 bytes.
++				const u8 *q = format == 8 ? p + (at & ~7u) + 4 : p + (at & ~15u) + 4;
++				u16 two[2];
++				memcpy(two, q, 4);
++				add(two[0], 0);
++				add(two[1], 0);
++				continue;
++			}
++			const u32 size = std::max(1, bits[format] / 8);
++			memcpy(&c, p + (at & ~(size - 1)), size);
++			if (format < 4) {
++				add(c, format);
++				continue;
++			}
++			const u32 entry = gstate.transformClutIndex(format == 4 ? c & 15 : c), ps = pal == 3 ? 4 : 2, from = gstate.getClutAddress() + entry * ps;
++			if (Memory::IsValidRange(from, ps)) {
++				c = 0;
++				memcpy(&c, Memory::GetPointerUnchecked(from), ps);
++				add(c, pal);
++			}
++		}
++	}
++	u32 color = 0xA0A0A0;
++	*solid = true;
++	if (n) {
++		color = (sum[0] / n) | ((sum[1] / n) << 8) | ((sum[2] / n) << 16);
++		*solid = sum[3] / n > 150;
++	}
++	seen[key] = { color, *solid };
++	return color;
++}
++
++void RexScene::Add(int group, const float flip[3], const u8 *verts, const DecVtxFormat &fmt, int numVerts, const u16 *inds, int count, GEPrimitiveType prim, u32 vtype) {
++	if (numVerts < 3 || count < 3 || (prim != GE_PRIM_TRIANGLES && prim != GE_PRIM_TRIANGLE_STRIP && prim != GE_PRIM_TRIANGLE_FAN)) {
++		return;
++	}
++	u32 tint = 0xFFFFFF;
++	bool solid = true;
++	if (gstate.isTextureMapEnabled()) {
++		tint = TextureColor(&solid);
++	}
++	// Leaves and fences are mostly holes: a whole quad of shadow is worse than none.
++	if (!solid && (gstate.isAlphaTestEnabled() || gstate.isAlphaBlendEnabled())) {
++		return;
++	}
++	const float *w = gstate.worldMatrix, *v = gstate.viewMatrix;
++	float m[12];
++	for (int r = 0; r < 4; r++) {
++		for (int c = 0; c < 3; c++) {
++			m[r * 3 + c] = (w[r * 3] * v[c] + w[r * 3 + 1] * v[3 + c] + w[r * 3 + 2] * v[6 + c] + (r == 3 ? v[9 + c] : 0.0f)) * flip[c];
++		}
++	}
++	const bool colors = (vtype & GE_VTYPE_COL_MASK) != GE_VTYPE_COL_NONE && fmt.c0fmt == DEC_U8_4;
++	const u32 plain = gstate.isLightingEnabled() ? gstate.getMaterialDiffuse() : gstate.getMaterialAmbientRGBA();
++	points_.resize(numVerts);
++	Draw draw{ group, (int)tris_.size(), 0, { 1e30f, 1e30f, 1e30f }, { -1e30f, -1e30f, -1e30f }, 1e30f };
++	for (int i = 0; i < numVerts; i++) {
++		float p[3];
++		memcpy(p, verts + i * fmt.stride + fmt.posoff, 12);
++		RexVec q = { p[0] * m[0] + p[1] * m[3] + p[2] * m[6] + m[9], p[0] * m[1] + p[1] * m[4] + p[2] * m[7] + m[10], p[0] * m[2] + p[1] * m[5] + p[2] * m[8] + m[11] };
++		points_[i] = q;
++		draw.lo = { std::min(draw.lo.x, q.x), std::min(draw.lo.y, q.y), std::min(draw.lo.z, q.z) };
++		draw.hi = { std::max(draw.hi.x, q.x), std::max(draw.hi.y, q.y), std::max(draw.hi.z, q.z) };
++		draw.near2 = std::min(draw.near2, RexDot(q, q));
++	}
++	// Also catches what isn't a number.
++	if (!(draw.hi.x - draw.lo.x < 1e8f && draw.hi.y - draw.lo.y < 1e8f && draw.hi.z - draw.lo.z < 1e8f)) {
++		return;
++	}
++	const int step = prim == GE_PRIM_TRIANGLES ? 3 : 1;
++	for (int i = 0; i + 2 < count && tris_.size() < MAX_TRIANGLES; i += step) {
++		int k[3] = { prim == GE_PRIM_TRIANGLE_FAN ? 0 : i, i + 1, i + 2 };
++		if (inds) {
++			for (int &x : k) {
++				x = inds[x];
++			}
++		}
++		if (k[0] >= numVerts || k[1] >= numVerts || k[2] >= numVerts) {
++			continue;
++		}
++		const RexVec &p = points_[k[0]];
++		RexTri t{ p, points_[k[1]] - p, points_[k[2]] - p, 0.0f };
++		const RexVec n = RexCross(t.a, t.b);
++		if (!(RexDot(n, n) > 0.0f)) {
++			continue;
++		}
++		u32 c = plain;
++		if (colors) {
++			memcpy(&c, verts + k[2] * fmt.stride + fmt.c0off, 4);
++		}
++		u32 rgb = 0;
++		for (int s = 0; s < 24; s += 8) {
++			rgb |= (((c >> s) & 255) * ((tint >> s) & 255) / 255) << s;
++		}
++		t.color = (float)rgb;
++		tris_.push_back(t);
++	}
++	draw.count = (int)tris_.size() - draw.first;
++	if (draw.count == 0) {
++		return;
++	}
++	draws_.push_back(draw);
++	if (!gstate.isLightingEnabled()) {
++		return;
++	}
++	// The directional light most of the world is drawn with is the sun.
++	int best = -1, bright = 60;
++	for (int i = 0; i < 4; i++) {
++		const u32 c = gstate.getDiffuseColor(i);
++		const int sum = (c & 255) + ((c >> 8) & 255) + ((c >> 16) & 255);
++		if (gstate.isLightChanEnabled(i) && gstate.isDirectionalLight(i) && sum > bright) {
++			best = i;
++			bright = sum;
++		}
++	}
++	if (best < 0) {
++		return;
++	}
++	const float l[3] = { getFloat24(gstate.lpos[best * 3]), getFloat24(gstate.lpos[best * 3 + 1]), getFloat24(gstate.lpos[best * 3 + 2]) };
++	RexVec d = { (l[0] * v[0] + l[1] * v[3] + l[2] * v[6]) * flip[0], (l[0] * v[1] + l[1] * v[4] + l[2] * v[7]) * flip[1], (l[0] * v[2] + l[1] * v[5] + l[2] * v[8]) * flip[2] };
++	const float len = sqrtf(RexDot(d, d));
++	if (!(len > 1e-6f && len < 1e20f)) {
++		return;
++	}
++	d = d * (1.0f / len);
++	int i = 0;
++	while (i < sunCount_ && RexDot(suns_[i].dir, d) < 0.995f) {
++		i++;
++	}
++	if (i == sunCount_) {
++		if (i == 8) {
++			return;
++		}
++		suns_[i] = { d, 0 };
++		sunCount_++;
++	}
++	suns_[i].votes += draw.count;
++}
++
++static inline u32 RexSpread(u32 x) {
++	x = (x | (x << 16)) & 0x030000FF;
++	x = (x | (x << 8)) & 0x0300F00F;
++	x = (x | (x << 4)) & 0x030C30C3;
++	return (x | (x << 2)) & 0x09249249;
++}
++
++int RexScene::BuildNode(int lo, int hi, int bit) {
++	const int at = (int)tree_.size();
++	tree_.push_back({ { 1e30f, 1e30f, 1e30f }, 0.0f, { -1e30f, -1e30f, -1e30f }, -1.0f });
++	RexVec a = { 1e30f, 1e30f, 1e30f }, b = { -1e30f, -1e30f, -1e30f };
++	const auto grow = [&](const RexVec &p, const RexVec &q) {
++		a = { std::min(a.x, p.x), std::min(a.y, p.y), std::min(a.z, p.z) };
++		b = { std::max(b.x, q.x), std::max(b.y, q.y), std::max(b.z, q.z) };
++	};
++	if (hi - lo <= 3) {
++		for (int i = lo; i < hi; i++) {
++			const RexTri &t = sorted_[i];
++			grow(t.v, t.v);
++			grow(t.v + t.a, t.v + t.a);
++			grow(t.v + t.b, t.v + t.b);
++		}
++		tree_[at].leaf = (float)(lo * 8 + hi - lo);
++	} else {
++		int mid = lo;
++		while (bit >= 0 && mid == lo) {
++			const u32 mask = 1u << bit;
++			if ((order_[lo].first & mask) != (order_[hi - 1].first & mask)) {
++				mid = (int)(std::partition_point(order_.begin() + lo, order_.begin() + hi, [mask](const std::pair<u32, u32> &e) { return !(e.first & mask); }) - order_.begin());
++			}
++			bit--;
++		}
++		if (mid == lo) {
++			mid = (lo + hi) / 2;
++		}
++		const int l = BuildNode(lo, mid, bit), r = BuildNode(mid, hi, bit);
++		grow(tree_[l].lo, tree_[l].hi);
++		grow(tree_[r].lo, tree_[r].hi);
++	}
++	tree_[at].lo = a;
++	tree_[at].hi = b;
++	tree_[at].miss = (float)tree_.size();
++	return at;
++}
++
++bool RexScene::Build(int group) {
++	nodes = 0;
++	hasSun = false;
++	dists_.clear();
++	for (const Draw &d : draws_) {
++		for (int i = d.first; d.group == group && i < d.first + d.count; i += 4) {
++			if (tris_[i].v.z > 0.0f) {
++				dists_.push_back(RexDot(tris_[i].v, tris_[i].v));
++			}
++		}
++	}
++	if (dists_.size() < 4) {
++		return false;
++	}
++	std::nth_element(dists_.begin(), dists_.begin() + dists_.size() / 2, dists_.end());
++	const float mid2 = dists_[dists_.size() / 2];
++	scale = sqrtf(mid2);
++	other_.clear();
++	RexVec lo = { 1e30f, 1e30f, 1e30f }, hi = { -1e30f, -1e30f, -1e30f };
++	for (const Draw &d : draws_) {
++		// The sky is a box or a dome around the camera, far from it on every side.
++		const bool around = d.lo.x < 0.0f && d.hi.x > 0.0f && d.lo.y < 0.0f && d.hi.y > 0.0f && d.lo.z < 0.0f && d.hi.z > 0.0f;
++		if (d.group != group || (around && d.near2 > mid2 * 9.0f)) {
++			continue;
++		}
++		for (int i = d.first; i < d.first + d.count; i++) {
++			const RexVec c = tris_[i].v + (tris_[i].a + tris_[i].b) * 0.3333f;
++			lo = { std::min(lo.x, c.x), std::min(lo.y, c.y), std::min(lo.z, c.z) };
++			hi = { std::max(hi.x, c.x), std::max(hi.y, c.y), std::max(hi.z, c.z) };
++			other_.push_back({ 0, (u32)i });
++		}
++	}
++	const int n = (int)other_.size();
++	if (n < 4) {
++		return false;
++	}
++	const RexVec size = hi - lo;
++	const float k = 1023.0f / std::max(std::max(size.x, size.y), std::max(size.z, 1e-6f));
++	for (auto &e : other_) {
++		const RexTri &t = tris_[e.second];
++		const RexVec c = (t.v + (t.a + t.b) * 0.3333f - lo) * k;
++		e.first = RexSpread((u32)std::max(c.x, 0.0f)) | (RexSpread((u32)std::max(c.y, 0.0f)) << 1) | (RexSpread((u32)std::max(c.z, 0.0f)) << 2);
++	}
++	order_.resize(n);
++	for (int shift = 0; shift < 30; shift += 10) {
++		u32 at[1025]{};
++		for (const auto &e : other_) {
++			at[((e.first >> shift) & 1023) + 1]++;
++		}
++		for (int i = 0; i < 1024; i++) {
++			at[i + 1] += at[i];
++		}
++		for (const auto &e : other_) {
++			order_[at[(e.first >> shift) & 1023]++] = e;
++		}
++		order_.swap(other_);
++	}
++	order_.swap(other_);
++	sorted_.resize(n);
++	for (int i = 0; i < n; i++) {
++		sorted_[i] = tris_[order_[i].second];
++	}
++	tree_.clear();
++	BuildNode(0, n, 29);
++
++	nodes = (int)tree_.size();
++	rows = (nodes * 2 + n * 3 + WIDTH - 1) / WIDTH;
++	texels.resize((size_t)rows * WIDTH * 4);
++	memcpy(texels.data(), tree_.data(), nodes * sizeof(RexNode));
++	float *t = texels.data() + nodes * 8;
++	for (const RexTri &s : sorted_) {
++		const float out[12] = { s.v.x, s.v.y, s.v.z, s.color, s.a.x, s.a.y, s.a.z, 0.0f, s.b.x, s.b.y, s.b.z, 0.0f };
++		memcpy(t, out, sizeof(out));
++		t += 12;
++	}
++	int votes = 0;
++	for (int i = 0; i < sunCount_; i++) {
++		if (suns_[i].votes > votes) {
++			votes = suns_[i].votes;
++			sun = suns_[i].dir;
++			hasSun = true;
++		}
++	}
++	return true;
++}
++
++bool RexScene::Hit(const RexVec &o, const RexVec &d, float reach) const {
++	const auto inv = [](float x) { return 1.0f / (fabsf(x) < 1e-7f ? 1e-7f : x); };
++	const RexVec q = { inv(d.x), inv(d.y), inv(d.z) };
++	for (int i = 0; i < nodes;) {
++		const RexNode &e = tree_[i];
++		const float x0 = (e.lo.x - o.x) * q.x, x1 = (e.hi.x - o.x) * q.x, y0 = (e.lo.y - o.y) * q.y, y1 = (e.hi.y - o.y) * q.y, z0 = (e.lo.z - o.z) * q.z, z1 = (e.hi.z - o.z) * q.z;
++		const float in = std::max(std::max(std::min(x0, x1), std::min(y0, y1)), std::max(std::min(z0, z1), 0.0f));
++		const float out = std::min(std::min(std::max(x0, x1), std::max(y0, y1)), std::min(std::max(z0, z1), reach));
++		if (in > out) {
++			i = (int)e.miss;
++			continue;
++		}
++		if (e.leaf >= 0.0f) {
++			const int first = (int)e.leaf / 8, count = (int)e.leaf % 8;
++			for (int j = first; j < first + count; j++) {
++				const RexTri &t = sorted_[j];
++				const RexVec p = RexCross(d, t.b);
++				const float det = RexDot(t.a, p);
++				if (det == 0.0f) {
++					continue;
++				}
++				const RexVec s = o - t.v, c = RexCross(s, t.a);
++				const float u = RexDot(s, p) / det, v = RexDot(d, c) / det, l = RexDot(t.b, c) / det;
++				if (u >= 0.0f && v >= 0.0f && u + v <= 1.0f && l > 0.0f && l < reach) {
++					return true;
++				}
++			}
++		}
++		i++;
++	}
++	return false;
++}
++
++float RexScene::SeesSun(const RexVec &to) const {
++	int seen = 0, total = 0;
++	const int n = (int)sorted_.size();
++	for (int i = 0; i < 64; i++) {
++		const RexTri &t = sorted_[(size_t)i * n / 64];
++		const RexVec c = t.v + (t.a + t.b) * 0.3333f;
++		if (c.z <= 0.0f || RexDot(c, c) > scale * scale * 4.0f) {
++			continue;
++		}
++		total++;
++		// From a little above, whichever way it faces.
++		seen += !Hit(c + to * (scale * 0.02f), to, scale * 4.0f);
++	}
++	return total < 8 ? 1.0f : (float)seen / total;
++}
 diff --git a/GPU/Common/ShaderId.cpp b/GPU/Common/ShaderId.cpp
 index 3136d5a..e57ff33 100644
 --- a/GPU/Common/ShaderId.cpp
@@ -548,6 +1398,39 @@ index 9cea93f..1680753 100644
  	FS_BIT_ALPHA_TEST_FUNC = 13,  // 3 bits, see FShaderID::AlphaTestFunc()
  	FS_BIT_ALPHA_AGAINST_ZERO = 16,
  	// Free bit: 17
+diff --git a/GPU/GLES/DrawEngineGLES.cpp b/GPU/GLES/DrawEngineGLES.cpp
+index 11514c7..00e3422 100644
+--- a/GPU/GLES/DrawEngineGLES.cpp
++++ b/GPU/GLES/DrawEngineGLES.cpp
+@@ -302,7 +302,7 @@ void DrawEngineGLES::Flush() {
+ 		int vertexCount;
+ 		int maxIndex;
+ 		bool useElements;
+-		if (cpuClip.active || (lastVType_ & GE_VTYPE_WEIGHT_MASK)) {
++		if (cpuClip.active || (lastVType_ & GE_VTYPE_WEIGHT_MASK) || RexTracing()) {
+ 			// If software skinning, or clipping on the CPU, we're predecoding into "decoded". So make sure we're done,
+ 			// then push that content.
+ 			if (cpuClip.active) {
+@@ -324,6 +324,9 @@ void DrawEngineGLES::Flush() {
+ 		if (!cpuClip.active) {
+ 			DecodeIndsAndGetData(&prim, &vertexCount, &maxIndex, &useElements, false);
+ 		}
++		if (RexTracing()) {
++			RexSeeTriangles(decoded_, cpuClip.fmt, cpuClip.numVerts, useElements ? decIndex_ : nullptr, vertexCount, prim, lastVType_, dec_->skinInDecode);
++		}
+ 		gpuStats.perFrame.numVertsDrawn += vertexCount;
+ 
+ 		if (useElements && vertexCount > 0) {
+@@ -400,6 +403,9 @@ void DrawEngineGLES::Flush() {
+ 		}
+ 
+ 		prim = IndexGenerator::GeneralPrim((GEPrimitiveType)drawInds_[0].prim);
++		if (RexTracing()) {
++			RexSeeTriangles(decoded_, dec_->GetDecVtxFmt(), numDecodedVerts_, decIndex_, vertexCount, prim, lastVType_, dec_->skinInDecode);
++		}
+ 
+ 		int maxIndex = numDecodedVerts_;
+ 
 diff --git a/GPU/GLES/StencilBufferGLES.cpp b/GPU/GLES/StencilBufferGLES.cpp
 index bf43e7a..0edf3cd 100644
 --- a/GPU/GLES/StencilBufferGLES.cpp
@@ -586,6 +1469,39 @@ index e8483de..a996d65 100644
  	CheckDepthUsage(vfb);
  	framebufferManager_->RebuildStencilIfPending(vfb);
  	framebufferManager_->CheckMaskCopy(vfb);
+diff --git a/GPU/Vulkan/DrawEngineVulkan.cpp b/GPU/Vulkan/DrawEngineVulkan.cpp
+index baf2f7a..eaf4fb9 100644
+--- a/GPU/Vulkan/DrawEngineVulkan.cpp
++++ b/GPU/Vulkan/DrawEngineVulkan.cpp
+@@ -287,7 +287,7 @@ void DrawEngineVulkan::Flush() {
+ 		int vertexCount;
+ 		int maxIndex;
+ 		bool useElements;
+-		if (cpuClip.active || (lastVType_ & GE_VTYPE_WEIGHT_MASK)) {
++		if (cpuClip.active || (lastVType_ & GE_VTYPE_WEIGHT_MASK) || RexTracing()) {
+ 			// If skinning, or clipping on the CPU, we're predecoding into "decoded". So make sure we're done, then
+ 			// push that content.
+ 			if (cpuClip.active) {
+@@ -310,6 +310,9 @@ void DrawEngineVulkan::Flush() {
+ 		if (!cpuClip.active) {
+ 			DecodeIndsAndGetData(&prim, &vertexCount, &maxIndex, &useElements, false);
+ 		}
++		if (RexTracing()) {
++			RexSeeTriangles(decoded_, cpuClip.fmt, cpuClip.numVerts, useElements ? decIndex_ : nullptr, vertexCount, prim, lastVType_, dec_->skinInDecode);
++		}
+ 		gpuStats.perFrame.numVertsDrawn += vertexCount;
+ 
+ 		VkBuffer cpuLitBuf = VK_NULL_HANDLE;
+@@ -440,6 +443,9 @@ void DrawEngineVulkan::Flush() {
+ 
+ 		gpuStats.perFrame.numVertsDrawn += vertexCount;
+ 		prim = IndexGenerator::GeneralPrim((GEPrimitiveType)drawInds_[0].prim);
++		if (RexTracing()) {
++			RexSeeTriangles(decoded_, dec_->GetDecVtxFmt(), numDecodedVerts_, decIndex_, vertexCount, prim, lastVType_, dec_->skinInDecode);
++		}
+ 
+ 		// At this point, the output is always an indexed triangle/line/point list, no strips/fans.
+ 
 diff --git a/libretro/libretro.cpp b/libretro/libretro.cpp
 index 7ce24d7..94b47b5 100644
 --- a/libretro/libretro.cpp

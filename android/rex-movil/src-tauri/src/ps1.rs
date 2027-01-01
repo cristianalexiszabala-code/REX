@@ -44,7 +44,7 @@ fn direccion(m: &Motor, abi: &str) -> String {
 fn listo(dir: &Path, m: &Motor) -> bool { dir.join(m.archivo).is_file() && (m.seña.is_empty() || dir.join(m.seña).is_file()) }
 
 /// Se sube cuando cambia android/psp (igual que en el PC, emu_juego.rs): a quien tenga uno anterior se le ofrece actualizarlo.
-const PSREX_V: &str = "3";
+const PSREX_V: &str = "4";
 fn viejo(dir: &Path, m: &Motor) -> bool {
     m.archivo == PSP_REX.archivo && dir.join(m.archivo).is_file() && std::fs::read_to_string(dir.join("rexpsp.version")).map_or(true, |v| v.trim() != PSREX_V)
 }
