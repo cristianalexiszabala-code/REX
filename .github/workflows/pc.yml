@@ -64,6 +64,8 @@ jobs:
         run: |
           cargo test --manifest-path rex-parche/nucleo/Cargo.toml
           if ($LASTEXITCODE) { exit 1 }
+          cargo test --manifest-path rex-texturas/Cargo.toml
+          if ($LASTEXITCODE) { exit 1 }
           cargo test --manifest-path rex-monitor/Cargo.toml reparto -- --nocapture
           if ($LASTEXITCODE) { exit 1 }
           cargo test --manifest-path rex-monitor/Cargo.toml ventilador -- --nocapture
@@ -189,6 +191,8 @@ jobs:
         run: cargo build --release --manifest-path rex-consola/Cargo.toml
       - name: Pruebas del parche para compartir
         run: cargo test --manifest-path rex-parche/nucleo/Cargo.toml
+      - name: Pruebas de las texturas
+        run: cargo test --manifest-path rex-texturas/Cargo.toml
       - name: Pruebas
         run: cargo test --locked
         working-directory: src-tauri

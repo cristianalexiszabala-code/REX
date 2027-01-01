@@ -98,7 +98,7 @@ pub fn es_programa(r: &str) -> bool {
 /// Cosas de REX o del celular que no son parte del juego.
 fn de_rex(r: &str) -> bool {
     let b = r.to_ascii_lowercase();
-    b.split('/').any(|p| p == "rex_copias" || p == ".rex_renpy" || p.starts_with(".rex")) || b.ends_with(".rextmp") || b.ends_with(".parte") || b.ends_with("save.bak")
+    b.split('/').any(|p| p == "rex_copias" || p == "rex_hd" || p.starts_with("zzz_rex_texturas.") || p == ".rex_renpy" || p.starts_with(".rex")) || b.ends_with(".rextmp") || b.ends_with(".parte") || b.ends_with("save.bak")
 }
 
 /// Motor (con los mismos nombres que usa el celular) y la carpeta web dentro del juego ("" o "www").

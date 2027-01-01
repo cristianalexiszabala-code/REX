@@ -1,0 +1,125 @@
+// REX · Copyright (C) 2026 CAZU · Licencia GPL-3.0-or-later (ver LICENSE).
+// Tarjeta «Mejorar texturas» en la ficha de cada juego (pestaña Rendimiento).
+(function () {
+  "use strict";
+  const T = window.__TAURI__;
+  if (!T) return;
+  const inv = (c, a) => T.core.invoke(c, a);
+  const tr = s => window.RexIdioma?.t?.(s) ?? s;
+  const con = (s, o) => tr(s).replace(/\{(\w)\}/g, (_, k) => o[k]);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const E = s => esc(tr(s));
+  const peso = b => (b >= 1073741824 ? (b / 1073741824).toFixed(1).replace(".", ",") + " GB" : Math.max(1, Math.round(b / 1048576)) + " MB");
+
+  // j: juego de la ficha · v: lo que dice Rust · ev: último aviso del trabajo de este juego.
+  let j = null, v = null, ev = null, error = "", turno = 0, maxima = false;
+  const caja = () => document.getElementById("detTexturas");
+
+  function falta(s) {
+    const min = Math.round(s / 60);
+    if (min < 1) return tr("Queda menos de 1 minuto");
+    return min < 60 ? con("Quedan unos {n} min", { n: min }) : con("Quedan unas {h} h {m} min", { h: Math.floor(min / 60), m: min % 60 });
+  }
+
+  function trabajandoHtml() {
+    const e = ev || { fase: "trabajando", hechas: v.hechas, total: v.total, saltadas: 0, nuevas: 0, segundos: 0 };
+    let barra = "", linea;
+    if (e.fase === "bajando") linea = tr("Bajando el programa que redibuja (45 MB)…");
+    else {
+      const pct = e.total ? Math.min(100, Math.round((e.hechas + e.saltadas) / e.total * 100)) : 0;
+      barra = `<progress max="100" value="${pct}" style="width:100%"></progress>`;
+      linea = con("{a} de {b} imágenes", { a: e.hechas, b: e.total });
+      // Sin 30 segundos de datos no hay cuenta fiable.
+      if (e.segundos >= 30 && e.nuevas > 0) linea += " · " + falta(e.segundos / e.nuevas * Math.max(0, e.total - e.hechas - e.saltadas));
+    }
+    return `${barra}<p class="ayuda" style="margin:6px 0">${esc(linea)}</p>
+      <p class="ayuda" style="margin:6px 0">${E("Puedes seguir usando el PC. Si abres un juego, REX espera y sigue al cerrarlo.")}</p>
+      <div class="botones"><button class="boton sec mini2" data-t="parar">${E("Parar y seguir después")}</button></div>`;
+  }
+
+  function calidadHtml() {
+    return `<select class="entrada" style="width:auto;flex:none" data-t="calidad" aria-label="${E("Calidad")}">
+      <option value="">${E("Normal (recomendada)")}</option><option value="1"${maxima ? " selected" : ""}>${E("Máxima (mucho más lenta)")}</option></select>`;
+  }
+
+  function avisos() {
+    const pantalla = Math.round(screen.height * (window.devicePixelRatio || 1));
+    return (v.alto_tipico && v.alto_tipico >= pantalla ? `<p class="ayuda" style="margin:6px 0;color:var(--warn)">${E("Las imágenes de este juego ya son del tamaño de tu pantalla: casi no se notaría.")}</p>` : "")
+      + (v.programa ? "" : `<p class="ayuda" style="margin:6px 0">${E("La primera vez REX baja el programa que redibuja (45 MB).")}</p>`);
+  }
+
+  function html() {
+    let c = `<b>🖼 ${E("Mejorar texturas")}</b>`;
+    if (error) c += `<p class="ayuda" style="margin:6px 0;color:var(--bad)">${esc(error)}</p>`;
+    if (v.trabajando) return c + trabajandoHtml();
+    const quedan = Math.max(0, v.total - v.hechas);
+    if (!v.hechas) {
+      return c + `<p class="ayuda" style="margin:6px 0">${E("REX redibuja las imágenes al doble de detalle. Tus archivos originales no se tocan.")}</p>
+        <p class="ayuda" style="margin:6px 0">${esc(con("{n} imágenes por mejorar", { n: quedan }))}</p>${avisos()}
+        <div class="botones" style="flex-wrap:wrap;gap:6px">${calidadHtml()}<button class="boton mini2" data-t="mejorar">${E("Mejorar texturas")}</button></div>`;
+    }
+    const saltadas = ev?.fase === "lista" ? ev.saltadas : 0;
+    c += `<div class="interruptor"><div>${E("Usar las texturas mejoradas")}<small>${esc(con("{a} de {b} imágenes", { a: v.hechas, b: v.total }))} · ${peso(v.espacio)}</small></div>
+      <button class="switch${v.puesto ? " on" : ""}" data-t="usar" role="switch" aria-checked="${v.puesto}" aria-label="${E("Usar las texturas mejoradas")}"></button></div>`;
+    if (saltadas) c += `<p class="ayuda" style="margin:6px 0">${esc(con("{n} imágenes se quedaron como estaban.", { n: saltadas }))}</p>`;
+    else if (quedan) c += avisos();
+    return c + `<div class="botones" style="flex-wrap:wrap;gap:6px;margin-top:8px">
+      ${quedan && !saltadas ? `${calidadHtml()}<button class="boton mini2" data-t="mejorar">${esc(con("Seguir mejorando (faltan {n})", { n: quedan }))}</button>` : ""}
+      <button class="boton sec mini2" data-t="borrar">${E("Borrar las mejoradas")}</button></div>`;
+  }
+
+  function dibujar() {
+    const c = caja(); if (!c) return;
+    c.hidden = !v && !error;
+    if (c.hidden) return;
+    c.innerHTML = v ? html() : `<b>🖼 ${E("Mejorar texturas")}</b><p class="ayuda" style="color:var(--bad)">${esc(error)}</p>`;
+    c.querySelectorAll("button[data-t]").forEach(b => (b.onclick = () => accion(b.dataset.t, b)));
+    const s = c.querySelector("select[data-t]"); if (s) s.onchange = () => (maxima = !!s.value);
+  }
+
+  async function cargar() {
+    const yo = ++turno, de = j;
+    try {
+      const n = await inv("texturas_ver", { carpeta: de.carpeta });
+      if (yo !== turno || j !== de) return;
+      v = n;
+    } catch (e) { if (yo !== turno) return; error = String(e); }
+    dibujar();
+  }
+
+  async function accion(que, boton) {
+    const de = j; error = "";
+    try {
+      if (que === "parar") { boton.disabled = true; await inv("texturas_parar"); return; }
+      boton.disabled = true;
+      if (que === "mejorar") { ev = null; await inv("texturas_mejorar", { carpeta: de.carpeta, maxima }); }
+      if (que === "usar") await inv("texturas_usar", { carpeta: de.carpeta, si: !v.puesto });
+      if (que === "borrar") {
+        if (!await window.RexDialogo.preguntar({ titulo: tr("¿Borrar las texturas mejoradas?"), texto: tr("El juego vuelve a verse como siempre. Para tenerlas otra vez habrá que rehacerlas."), si: tr("Borrar"), no: tr("Cancelar") })) { boton.disabled = false; return; }
+        await inv("texturas_borrar", { carpeta: de.carpeta }); ev = null;
+      }
+    } catch (e) { error = String(e); }
+    if (j === de) await cargar();
+  }
+
+  function pintar(juego) {
+    const c = caja(); if (!c) return;
+    if (j?.carpeta !== juego.carpeta) { v = null; ev = null; error = ""; maxima = false; c.hidden = true; }
+    j = juego;
+    cargar();
+  }
+
+  T.event.listen("texturas", ({ payload: e }) => {
+    if (!j || e.carpeta !== j.carpeta) return;
+    ev = e;
+    if (e.fase === "bajando" || e.fase === "trabajando") {
+      if (v) { v.trabajando = true; dibujar(); }
+      return;
+    }
+    error = e.fase === "error" ? e.mensaje : "";
+    cargar();
+  });
+
+  const antes = window.abrirDetalle;
+  window.abrirDetalle = id => { antes(id); const juego = JUEGOS.find(x => x.id === id); if (juego) pintar(juego); };
+})();

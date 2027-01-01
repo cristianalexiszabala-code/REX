@@ -132,6 +132,8 @@ pub fn analizar(carpeta: &Path, mut avance: impl FnMut(usize)) -> Informe {
             let nombre = e.file_name().to_string_lossy().to_lowercase();
             let Ok(meta) = e.metadata() else { continue };
             if meta.is_dir() {
+                // Texturas mejoradas de REX: solo imágenes, no cuentan.
+                if nombre == "rex_hd" && p.join("rex.json").is_file() { continue; }
                 // Ren'Py: carpeta de paquetes que no existe en Ren'Py normal.
                 if nombre == "sys_config" && dir.file_name().is_some_and(|d| d.eq_ignore_ascii_case("python-packages")) {
                     nuevo(&mut h, "rojo", "Carpeta «sys_config» dentro de python-packages", "No existe en Ren'Py normal: es donde esconde su código el cargador «RenEngine».", rel(carpeta, &p));
@@ -146,6 +148,7 @@ pub fn analizar(carpeta: &Path, mut avance: impl FnMut(usize)) -> Informe {
             if n % 2000 == 0 { avance(n); }
             if n > MAX_ARCHIVOS { incompleto = true; cola.clear(); break; }
             let ext = ext_de(&p);
+            if crate::texturas::es_guion_de_rex(&nombre, &p) { continue; }
             if ext == "exe" { tiene_exe = true; }
 
             // Huella: nombre, tamaño y fecha de lo que se puede ejecutar o es código.
