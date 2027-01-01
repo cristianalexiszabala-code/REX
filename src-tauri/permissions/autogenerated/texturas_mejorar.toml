@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-texturas-mejorar"
+description = "Enables the texturas_mejorar command without any pre-configured scope."
+commands.allow = ["texturas_mejorar"]
+
+[[permission]]
+identifier = "deny-texturas-mejorar"
+description = "Denies the texturas_mejorar command without any pre-configured scope."
+commands.deny = ["texturas_mejorar"]

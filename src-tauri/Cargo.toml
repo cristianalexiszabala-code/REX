@@ -69,6 +69,8 @@ sherpa-onnx = "=1.13.8"
 rex-monitor = { path = "../rex-monitor" }
 # Traducir lo que sale en pantalla (captura, lector y carteles de Windows).
 rex-pantalla = { path = "../rex-pantalla" }
+# Texturas mejoradas para juegos de PC.
+rex-texturas = { path = "../rex-texturas" }
 sysinfo = "0.40"
 # Parches de traducción para compartir (el mismo código que lleva el .exe genérico).
 rex-parche-nucleo = { path = "../rex-parche/nucleo" }
@@ -88,6 +90,7 @@ rar-reader = { path = "../android/rex-movil/rar-reader" }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["time", "rt"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
 
 [target.'cfg(windows)'.dependencies]
 # Mismas versiones que ya trae Tauri (wry): no agrega nada a la descarga. Para pedirle a
@@ -110,6 +113,12 @@ strip = true
 
 # El traductor sin IA va lento sin optimizar, también en las pruebas.
 [profile.dev.package.fxtranslate]
+opt-level = 3
+
+# Redibujar imágenes sin optimizar es lentísimo.
+[profile.dev.package.rex-texturas]
+opt-level = 3
+[profile.dev.package.image]
 opt-level = 3
 
 [patch.crates-io]

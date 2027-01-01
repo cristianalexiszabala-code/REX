@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-texturas-usar"
+description = "Enables the texturas_usar command without any pre-configured scope."
+commands.allow = ["texturas_usar"]
+
+[[permission]]
+identifier = "deny-texturas-usar"
+description = "Denies the texturas_usar command without any pre-configured scope."
+commands.deny = ["texturas_usar"]
