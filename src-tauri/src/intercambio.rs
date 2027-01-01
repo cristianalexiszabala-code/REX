@@ -98,7 +98,14 @@ pub fn es_programa(r: &str) -> bool {
 /// Cosas de REX o del celular que no son parte del juego.
 fn de_rex(r: &str) -> bool {
     let b = r.to_ascii_lowercase();
-    b.split('/').any(|p| p == "rex_copias" || p == "rex_hd" || p.starts_with("zzz_rex_texturas.") || p == ".rex_renpy" || p.starts_with(".rex")) || b.ends_with(".rextmp") || b.ends_with(".parte") || b.ends_with("save.bak")
+    b.split('/').any(|p| p == "rex_copias" || p == ".rex_renpy" || p.starts_with(".rex")) || b.ends_with(".rextmp") || b.ends_with(".parte") || b.ends_with("save.bak")
+}
+
+/// Las texturas mejoradas: sus imágenes y los guiones que no sirven sin ellas. (REX_Texturas.js de
+/// MV/MZ viaja siempre: plugins.js lo nombra y sin él el juego no abre.)
+fn de_texturas(r: &str) -> bool {
+    let b = r.to_ascii_lowercase();
+    b.split('/').any(|p| p == "rex_hd" || p.starts_with("zzz_rex_texturas.")) || b.ends_with("data/others/rex_texturas_tyrano.js")
 }
 
 /// Motor (con los mismos nombres que usa el celular) y la carpeta web dentro del juego ("" o "www").
@@ -167,15 +174,28 @@ fn recorrer(base: &Path, d: &Path, f: &mut dyn FnMut(String, &Path, &fs::Metadat
 
 /// ¿Este archivo del juego viaja al otro equipo? (las partidas van aparte, con su propia lógica)
 pub fn viaja(motor: &str, web: &str, r: &str) -> bool {
+    viaja_con(motor, web, r, false)
+}
+
+/// Igual, llevando o no las texturas mejoradas de REX (el jugador lo elige al enviar).
+pub fn viaja_con(motor: &str, web: &str, r: &str, texturas: bool) -> bool {
+    // Un .rpyc lo compiló el Ren'Py del PC: allá se vuelve a compilar.
+    if de_texturas(r) && (!texturas || r.to_ascii_lowercase().ends_with(".rpyc")) {
+        return false;
+    }
     let en_web = if web.is_empty() { Some(r) } else { r.strip_prefix(web).and_then(|x| x.strip_prefix('/')) };
     ruta_ok(r) && !sobra(Path::new(r)) && !es_programa(r) && !de_rex(r) && !en_web.is_some_and(|x| es_partida(motor, x) || es_global(x) || es_config(x))
 }
 
 /// Archivos del juego que se copian al otro equipo.
 pub fn listar_juego(raiz: &Path, motor: &str, web: &str) -> Vec<Archivo> {
+    listar_juego_con(raiz, motor, web, false)
+}
+
+pub fn listar_juego_con(raiz: &Path, motor: &str, web: &str, texturas: bool) -> Vec<Archivo> {
     let mut v = vec![];
     recorrer(raiz, raiz, &mut |r, _, m| {
-        if viaja(motor, web, &r) {
+        if viaja_con(motor, web, &r, texturas) {
             v.push(Archivo { r, b: m.len(), m: ms(m) });
         }
     });
@@ -511,6 +531,16 @@ mod pruebas {
         let p = d.join(r);
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         fs::write(p, b).unwrap();
+    }
+
+    #[test]
+    fn las_texturas_viajan_solo_si_se_piden() {
+        let (mv, ty) = ("rpgmaker-mv", "tyrano");
+        for (m, w, r) in [(mv, "www", "www/rex_hd/img/a.png.webp"), (mv, "www", "www/rex_hd/rex.json"), ("renpy", "", "game/zzz_rex_texturas.rpy"), (ty, "", "data/others/REX_Texturas_tyrano.js"), (ty, "", "rex_hd/data/bgimage/a.jpg.webp")] {
+            assert!(!viaja(m, w, r) && viaja_con(m, w, r, true), "{r}");
+        }
+        assert!(!viaja_con("renpy", "", "game/zzz_rex_texturas.rpyc", true));
+        assert!(viaja(mv, "www", "www/js/plugins/REX_Texturas.js"));
     }
 
     #[test]

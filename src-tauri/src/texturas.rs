@@ -302,6 +302,14 @@ async fn hacer(app: AppHandle, carpeta: String, cal: Calidad, turno: Turno) {
     let _ = app.emit("texturas", e);
 }
 
+/// Lo que pesan las mejoradas si se pueden llevar al celular (solo si el juego las tiene puestas).
+#[tauri::command(async)]
+pub fn texturas_para_celular(carpeta: String) -> Option<u64> {
+    let j = juego::abrir(Path::new(&carpeta))?;
+    let sirve = matches!(j.motor, Motor::Renpy | Motor::Mv | Motor::Mz | Motor::Tyrano);
+    (sirve && j.puesto() && !j.hechas().is_empty()).then(|| pesa(&j.carpeta_hd()))
+}
+
 #[tauri::command]
 pub fn texturas_mejorar(app: AppHandle, carpeta: String, maxima: bool) -> Result<(), String> {
     let turno = Turno::tomar(&carpeta)?;

@@ -222,7 +222,15 @@
   });
   // Botón «Enviar al celular» de la ficha del juego.
   async function enviar(id) {
-    try { alert("📲 " + await inv("puente_ofrecer_juego", { id })); } catch (e) { alert(String(e)); }
+    const j = typeof JUEGOS !== "undefined" && JUEGOS.find(x => x.id === id), tr = s => window.RexIdioma?.t?.(s) ?? s;
+    const pesan = j ? await inv("texturas_para_celular", { carpeta: j.carpeta }).catch(() => null) : null;
+    let texturas = false;
+    if (pesan != null) {
+      const o = { titulo: tr("Enviar al celular"), texto: j.nombre, casilla: `${tr("Llevar también las texturas mejoradas")} (+${peso(pesan)})`, si: tr("Enviar"), no: tr("Cancelar") };
+      if (!await window.RexDialogo.preguntar(o)) return;
+      texturas = !!o.marcada;
+    }
+    try { alert("📲 " + await inv("puente_ofrecer_juego", { id, texturas })); } catch (e) { alert(String(e)); }
   }
   document.addEventListener("click", e => { if (e.target.closest("#detCelular") && typeof abierto !== "undefined" && abierto) enviar(abierto); });
 
