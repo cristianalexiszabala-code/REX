@@ -75,6 +75,7 @@
     pintarPestanas();
     if (pag === "juego") resumen();
     if (pag === "mods") window.RexMods?.abrir(juego());
+    if (pag === "minecraft") window.RexMinecraft?.entrar();
     if (pag === "celular") celular();
     if (pag === "actividad") actividad();
     if (pag === "sala") window.RexSala?.pintar();

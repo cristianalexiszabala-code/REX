@@ -37,6 +37,10 @@
 | 🎨 **Your style** | Animated backgrounds, three styles (Neon, Pop, Soft), pixel mascots and 140+ settings. |
 | 👥 **A profile per person** | Name, background, welcome voice, stats and achievements for each player. |
 
+## ⛏️ Coming next
+
+- **Minecraft:** one-click mods, resource packs and shaders from Modrinth, and cheats for your own worlds.
+
 ## 🆕 What's new in v0.49
 
 - **Controls your way on PC:** choose keyboard, keyboard and mouse, or gamepad, start from a ready-made style (WASD, attack with clicks…) and change every key. It works in the emulators and in the games in your library; there, F9 pauses your keys so you can type.
