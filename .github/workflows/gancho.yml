@@ -1,0 +1,75 @@
+# Prueba las texturas mejoradas en juegos de DirectX 11 y 9 (rex-gancho, rex-gancho9) en Windows:
+# juegos mínimos de 64 y 32 bits y uno de Unity. Rápida y aparte: pc.yml tarda media hora. CAZU
+name: Gancho de texturas
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["rex-gancho/**", "rex-gancho9/**", "rex-texturas/**", "pruebas/texturas/*.ps1", "pruebas/texturas/rayos9.*", ".github/workflows/gancho.yml"]
+  workflow_dispatch: {}
+
+concurrency:
+  group: gancho-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rex-gancho
+            rex-gancho9
+            rex-texturas
+      - run: node rex-gancho/armar.js
+      - run: cargo build --release --locked --examples --target x86_64-pc-windows-msvc --target i686-pc-windows-msvc
+        working-directory: rex-gancho
+      - run: cargo build --release --locked --examples --target x86_64-pc-windows-msvc --target i686-pc-windows-msvc
+        working-directory: rex-gancho9
+      - run: cargo build --locked --examples
+        working-directory: rex-texturas
+      - uses: actions/upload-artifact@v4
+        with:
+          name: luz9-programa
+          path: |
+            rex-gancho9/target/x86_64-pc-windows-msvc/release/rex_gancho9.dll
+            rex-gancho9/target/x86_64-pc-windows-msvc/release/examples/escena3d9.exe
+      - run: ./pruebas/texturas/rayos.ps1
+        shell: pwsh
+      - run: ./pruebas/texturas/dx.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gancho
+          path: |
+            dx-salida/**/*.ppm
+            dx-salida/**/*.png
+            dx-salida/**/*.log
+            dx-salida/**/estado.txt
+
+  # La luz en DirectX 9, con wine y la misma .dll que se entrega: el Windows de GitHub no tiene gráfica y su DirectX 9 no deja leer las distancias.
+  luz9:
+    needs: windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: luz9-programa
+          path: luz9
+      - run: mv luz9/examples/* luz9/ && sudo apt-get update -q && sudo apt-get install -y -q wine wine64 xvfb libgl1-mesa-dri
+      - run: xvfb-run -a -s "-screen 0 1280x800x24" bash pruebas/texturas/rayos9.sh luz9
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: luz9
+          path: dx-salida9/*.ppm

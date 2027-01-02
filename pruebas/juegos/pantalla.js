@@ -41,3 +41,4 @@ module.exports = async (rex, t, foto) => {
     return '';
   } catch (x) { return x.message; } finally { juego.kill(); await rex.orden('pantalla_apagar').catch(() => {}); }
 };
+module.exports.ayudas = { ps, API, alt };

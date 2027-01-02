@@ -276,19 +276,22 @@ fn importar_zip<R: Runtime>(app: &AppHandle<R>, ruta: &str, unity: bool, clave: 
         }).map_err(|e| e.to_string())?;
         fs::File::open(&temporal).map_err(|e| e.to_string())?
     };
-    let mut archivo = archivo;
-    // Un juego de PlayStation sigue por «Abrir un juego» (play_abrir.rs).
-    if crate::play_abrir::es_play(&mut archivo, clave) {
-        let _ = fs::remove_file(&temporal);
-        return Err("ES_PLAY".into());
-    }
     let nombre = if ruta.starts_with("content://") {
         datos["nombre"].as_str().filter(|n| !n.trim().is_empty()).unwrap_or("Juego").to_string()
     } else {
         ruta.to_string()
     };
+    // Un .rar partido: con las partes que se marcaron o las que están en la carpeta de juegos.
+    let a = if crate::rar::parte(&nombre).is_some() { crate::play_abrir::con_partes(archivo, ruta, |_, n| n == nombre)? } else { archivo.into() };
+    let (mut archivo, partes) = (a.f, a.partes);
+    let nombre = crate::rar::sin_parte(&nombre);
+    // Un juego de PlayStation sigue por «Abrir un juego» (play_abrir.rs).
+    if crate::play_abrir::es_play(&mut archivo, &partes, clave) {
+        let _ = fs::remove_file(&temporal);
+        return Err("ES_PLAY".into());
+    }
     let ruta = nombre.as_str();
-    if let Some(r) = crate::descargado::importar(app, &dir, &mut archivo, ruta, unity, clave) {
+    if let Some(r) = crate::descargado::importar(app, &dir, &mut archivo, partes, ruta, unity, clave) {
         let _ = fs::remove_file(&temporal);
         return r;
     }
@@ -358,17 +361,7 @@ fn sin_juego<R: std::io::Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>) -> 
 /// el lector los leería como CP437 y EasyRPG no encontraría "ChipSet\…". Se prueba en orden:
 /// UTF-8, Shift-JIS, GBK, y si nada encaja, lo que da el lector de zip (CP437).
 fn ruta_segura<R: std::io::Read>(e: &zip::read::ZipFile<'_, R>) -> Option<PathBuf> {
-    let crudo = e.name_raw();
-    let texto: std::borrow::Cow<str> = match std::str::from_utf8(crudo) {
-        Ok(t) => t.into(),
-        Err(_) => [encoding_rs::SHIFT_JIS, encoding_rs::GBK]
-            .iter()
-            .find_map(|c| {
-                let (t, _, malo) = c.decode(crudo);
-                (!malo).then(|| t.into_owned().into())
-            })
-            .unwrap_or_else(|| e.name().to_string().into()),
-    };
+    let texto = crate::play_comprimido::nombre_zip(e.name_raw()).unwrap_or_else(|| e.name().to_string());
     let mut p = PathBuf::new();
     for parte in texto.split(['/', '\\']) {
         match parte {
@@ -682,8 +675,8 @@ fn icono_de(raiz: &Path, web: &Path) -> Option<PathBuf> {
 }
 
 #[tauri::command]
-pub async fn juego_importar(app: AppHandle, ruta: String, unity: Option<bool>, clave: Option<String>) -> Result<JuegoLocal, String> {
-    tauri::async_runtime::spawn_blocking(move || importar_zip(&app, &ruta, unity.unwrap_or(false), clave.as_deref().filter(|c| !c.is_empty())))
+pub async fn juego_importar(app: AppHandle, ruta: String, unity: Option<bool>, clave: Option<String>, partes: Option<Vec<String>>) -> Result<JuegoLocal, String> {
+    tauri::async_runtime::spawn_blocking(move || partes.map_or(Ok(()), crate::play_abrir::marcar).and_then(|_| importar_zip(&app, &ruta, unity.unwrap_or(false), clave.as_deref().filter(|c| !c.is_empty()))))
         .await
         .map_err(|e| e.to_string())?
 }

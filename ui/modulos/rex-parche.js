@@ -177,5 +177,5 @@
   }
   poner();
   if (typeof COMANDOS !== "undefined" && Array.isArray(COMANDOS)) COMANDOS.push(["Crear parche de traducción para compartir", crear], ["Abrir un parche de traducción", () => abrir()]);
-  root.RexParche = { crear, abrir, ocupado: () => enCurso > 0, version: "1.0" };
+  root.RexParche = { crear, abrir, ventana, campo, ocupado: () => enCurso > 0, version: "1.0" };
 })(window);

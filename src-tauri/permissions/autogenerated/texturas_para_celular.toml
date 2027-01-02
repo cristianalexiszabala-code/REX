@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-texturas-para-celular"
+description = "Enables the texturas_para_celular command without any pre-configured scope."
+commands.allow = ["texturas_para_celular"]
+
+[[permission]]
+identifier = "deny-texturas-para-celular"
+description = "Denies the texturas_para_celular command without any pre-configured scope."
+commands.deny = ["texturas_para_celular"]

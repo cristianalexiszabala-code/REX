@@ -67,6 +67,7 @@ mod modo_juego;
 mod herramientas;
 mod historial;
 mod identificar;
+mod imagenes;
 mod intercambio;
 mod intercambio_pc;
 mod intercambio_psp;
@@ -78,6 +79,7 @@ mod modmenu;
 mod mods;
 mod plugins_js;
 mod memoria;
+mod minecraft;
 mod actualizador;
 mod seguridad;
 mod mando;
@@ -89,10 +91,14 @@ mod registro;
 mod rendimiento;
 mod rockstar;
 mod streaming;
+mod texturas;
 mod traduccion;
 mod trucos_enlace;
 mod version_juego;
 mod voz;
+mod voces;
+mod voces_doblar;
+mod voces_quien;
 
 /// CAZU v0.35: si REX se abrió como ayudante de administrador (o desde el desinstalador), hace su trabajo y devuelve el código de salida.
 #[cfg(windows)]
@@ -195,6 +201,7 @@ pub fn run() {
             // Traductor en vivo para juegos de Unity (XUnity → 127.0.0.1:47917).
             traduccion::unity::arrancar_servidor(app.handle());
             cofre::iniciar(app.handle());
+            voces::al_abrir(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -266,6 +273,13 @@ pub fn run() {
             traduccion::parche::parche_abrir,
             traduccion::parche::parche_aplicar,
             traduccion::parche::parche_quitar,
+            traduccion::compartidas::compartidas_preparar,
+            traduccion::compartidas::compartidas_guardar,
+            traduccion::compartidas::compartidas_publicar,
+            traduccion::compartidas::compartidas_ver,
+            traduccion::compartidas::compartidas_lista,
+            traduccion::compartidas::compartidas_bajar,
+            traduccion::compartidas::compartidas_olvidar,
             identificar::biblioteca_tienda_abrir,
             traduccion::traduccion_revisar,
             traduccion::traduccion_anotadas,
@@ -372,6 +386,20 @@ pub fn run() {
             modmenu::modmenu_instalar,
             modmenu::modmenu_quitar,
             modmenu::modmenu_recordar,
+            minecraft::mc_mundos,
+            minecraft::mc_mundo_ver,
+            minecraft::mc_mundo_cambiar,
+            minecraft::mc_estado,
+            minecraft::mc_buscar,
+            minecraft::mc_instalar,
+            minecraft::mc_fps,
+            minecraft::mc_actualizar,
+            minecraft::mc_lista,
+            minecraft::mc_encender,
+            minecraft::mc_quitar,
+            minecraft::mc_archivo,
+            minecraft::mc_jugar,
+            minecraft::mc_bedrock_abrir,
             mods::mods_ver,
             mods::mods_agregar,
             mods::mods_activar,
@@ -380,6 +408,22 @@ pub fn run() {
             mods::mods_reponer,
             mods::mods_borrar,
             mods::mods_pagina,
+            texturas::texturas_ver,
+            texturas::texturas_mejorar,
+            texturas::texturas_parar,
+            texturas::texturas_usar,
+            texturas::rayos_ver,
+            texturas::rayos_poner,
+            texturas::texturas_borrar,
+            texturas::texturas_para_celular,
+            imagenes::imagenes_ver,
+            imagenes::imagenes_buscar,
+            imagenes::imagenes_parar,
+            imagenes::imagenes_lista,
+            imagenes::imagenes_muestra,
+            imagenes::imagenes_cambiar,
+            imagenes::imagenes_poner,
+            imagenes::imagenes_quitar,
             ayuda::ayuda_informe,
             ayuda::ayuda_abrir_github,
             registro::registro_anotar,
@@ -459,6 +503,13 @@ pub fn run() {
             pantalla::pantalla_encender,
             pantalla::pantalla_apagar,
             pantalla::pantalla_instalar_idioma,
+            voces::voces_estado,
+            voces::voces_descargar,
+            voces::voces_borrar,
+            voces::voces_encender,
+            voces::voces_apagar,
+            voces::voces_probar,
+            voces::voces_repartir,
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo iniciar REX")
@@ -473,6 +524,8 @@ pub fn run() {
                 teclas_pc::terminar();
                 potencia::mantener::al_salir(app);
                 ventana_juego::soltar();
+                texturas::al_salir();
+                imagenes::al_salir();
                 registro::cerrar_bien();
             }
         });

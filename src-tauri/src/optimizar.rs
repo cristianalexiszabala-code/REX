@@ -1005,7 +1005,7 @@ pub fn tecnologias_al_jugar(lista: &[String], carpeta: &Path) -> Vec<String> {
                 d.push(if instalado { "FSR 3.1 (OptiScaler): activo; su menú va con la tecla Inicio".into() } else { "FSR 3.1 (OptiScaler): aún no está instalado en este juego (ficha del juego > Inyectar FSR)".into() });
             }
             crate::herramientas::japones::MARCA => {} // se pone al abrir (acelerador.rs)
-            "unity_900" | "unity_720" => {} // también al abrir (unity_resolucion.rs)
+            "unity_900" | "unity_720" | "dx11_unity" | "dx11_unreal" => {} // también al abrir (acelerador.rs)
             v if crate::ventana_juego::MARCAS.contains(&v) => {} // con el juego abierto (ventana_juego.rs)
             otro => d.push(format!("{}: actívalo en AMD Adrenalin (Alt+R) si no lo tienes en el perfil del juego", nombre_tecnologia(otro))),
         }

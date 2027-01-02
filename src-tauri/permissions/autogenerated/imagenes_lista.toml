@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-imagenes-lista"
+description = "Enables the imagenes_lista command without any pre-configured scope."
+commands.allow = ["imagenes_lista"]
+
+[[permission]]
+identifier = "deny-imagenes-lista"
+description = "Denies the imagenes_lista command without any pre-configured scope."
+commands.deny = ["imagenes_lista"]

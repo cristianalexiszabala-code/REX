@@ -481,6 +481,29 @@ function pedirClave(mala) {
   });
 }
 
+/* Toda hoja lleva arriba «‹ Volver» fijo (y «Salir» si estás jugando): antes había que bajar hasta el final. */
+const abrirModal = HTMLDialogElement.prototype.showModal;
+HTMLDialogElement.prototype.showModal = function () {
+  if (this.classList.contains("hoja")) ponerVolver(this);
+  return abrirModal.apply(this, arguments);
+};
+function ponerVolver(d) {
+  if (d.rexVolver) return;
+  d.rexVolver = true;
+  const pon = () => {
+    const t = d.querySelector(":scope > .tarjeta");
+    if (!t || d.querySelector(":scope > .volver")) return;
+    const salir = document.body.classList.contains("jugando") && window.REX_PREGUNTAR_SALIR && !t.querySelector('[data-a="salir"]');
+    t.insertAdjacentHTML("afterend", `<div class="volver"><button type="button" data-volver><span aria-hidden="true">‹</span> <span>Volver</span></button>${salir ? '<button type="button" class="sale" data-salirj>Salir</button>' : ""}</div>`);
+  };
+  pon(); new MutationObserver(pon).observe(d, { childList: true });
+  d.addEventListener("click", e => {
+    const b = e.target.closest("[data-volver], [data-salirj]"); if (!b) return;
+    e.stopPropagation(); d.close();
+    if (b.hasAttribute("data-salirj")) window.REX_PREGUNTAR_SALIR();
+  }, true);
+}
+
 function hoja(html, alElegir) {
   const d = document.createElement("dialog");
   d.className = "hoja"; d.innerHTML = `<div class="tarjeta">${html}<button class="b ancho" data-a="cerrar">Cerrar</button></div>`;
@@ -491,7 +514,7 @@ function hoja(html, alElegir) {
     if (b) { d.close(); alElegir(b.dataset.a); }
   };
   d.onclose = () => d.remove();
-  d.querySelector("button")?.focus();
+  d.querySelector("button:not([data-volver]):not([data-salirj])")?.focus();
 }
 
 /* ---------------- ver el juego (Sunshine en el PC + Moonlight aquí) ---------------- */

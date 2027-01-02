@@ -1,0 +1,31 @@
+# Biblioteca de traducciones compartidas: revisa los issues «[Traducción] …» y deja los archivos en la rama `traducciones`.
+name: Traducciones compartidas
+
+on:
+  issues:
+    types: [opened, edited, closed, reopened, deleted]
+  schedule:
+    - cron: "17 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: traducciones
+  cancel-in-progress: false
+
+jobs:
+  revisar:
+    # También cuando le quitan la marca al título, para sacarla de la biblioteca.
+    if: github.event_name != 'issues' || startsWith(github.event.issue.title, '[Traducción]') || startsWith(github.event.changes.title.from, '[Traducción]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/traducciones/revisar.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

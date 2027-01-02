@@ -176,14 +176,19 @@
     juegoD("variables", "Interruptores y variables", [G, "Variables"], j => aTrucos(j, { tab: "mundo" })),
     juegoD("deshacer-truco", "Deshacer un truco", [G], j => aTrucos(j, { tab: "deshacer", sel: ["#chDeshacer", "#fiDeshacer"] })),
     juegoD("traducir", "Traducir el juego", ["Traducir"], j => aTraducir(j, "#trGuia")),
+    dest("compartidas", "Buscar una traducción lista", ["Traducir"], aPagina("traducir", "#rcoBuscar"), { si: () => !!root.RexCompartidas }),
     juegoD("quitar-trad", "Quitar la traducción", ["Traducir"], j => aTraducir(j, "#btnDeshacer")),
     dest("pantalla", "Traducir lo que sale en pantalla", ["Traducir"], aPagina("traducir", "#rpTarjeta"), { si: () => !!q1("#rpTarjeta") }),
+    juegoD("img-texto", "Traducir el texto de las imágenes", ["Traducir"], j => aTraducir(j, "#riTarjeta")),
+    dest("voces", "Subtítulos y doblaje de las voces", ["Traducir"], aPagina("traducir", "#rvTarjeta"), { si: () => !!q1("#rvTarjeta") }),
     juegoD("corregir", "Corregir un texto mientras juego (F8)", ["Traducir"], j => aTraducir(j, "#trGuia")),
     juegoD("sin-ia", "Traducir sin IA y sin clave", ["Traducir"], j => aTraducir(j, "#trModos")),
     aj("idioma-rex", "Cambiar el idioma de REX", "idioma.app", "Idioma y región"),
     juegoD("juego-lento", "El juego va lento", ["Rendimiento"], j => aPestana(j, "rendimiento", "#detPerfiles")),
     juegoD("ventana", "Pantalla completa o centrar el juego", ["Rendimiento"], j => aPestana(j, "rendimiento", ["#detVentana"]), { si: () => /Windows/i.test(navigator.userAgent) }),
     juegoD("reescalado", "Más FPS con reescalado", ["Rendimiento"], j => aPestana(j, "rendimiento", ["#detReescalado", "#detTec", "#detPerfiles"])),
+    juegoD("rayos", "Ray tracing", ["Rendimiento"], j => aPestana(j, "rendimiento", ["#detRayos", "#detPerfiles"])),
+    juegoD("texturas", "Mejorar texturas", ["Rendimiento"], j => aPestana(j, "rendimiento", ["#detTexturas", "#detPerfiles"])),
     dest("pc-lento", "El PC va lento: optimizar", [PC], aPagina("monitor", () => q1("#optRevisar")?.closest(".tarjeta"))),
     dest("ram", "Liberar memoria RAM", [PC], aPagina("monitor", "#optRam")),
     dest("cerrar-apps", "Cerrar otras apps", [PC], aPagina("monitor", "#optCerrar")),
@@ -196,6 +201,8 @@
     juegoD("recuperar", "Recuperar una partida perdida", [H, "Partidas con nombre"], j => aPestana(j, "herramientas", "#rh-ranura")),
     dest("recuperar-cofre", "Recuperar desde el Cofre de partidas", [A, "Cofre de partidas"], () => { root.RexCofre.abrir(); destacar("#ajCofre"); }, { si: () => !!root.RexCofre }),
     juegoD("mods", "Poner mods", ["Mods"], j => aPestana(j, "mods", ["#pag-mods > *", "#pag-mods"])),
+    dest("mc-mods", "Poner mods en Minecraft", ["Minecraft"], () => { root.RexMinecraft.en("mods"); aPagina("minecraft", "#mcPanel")(); }, { si: () => !!root.RexMinecraft?.hay() }),
+    dest("mc-trucos", "Trucos de Minecraft", ["Minecraft"], () => { root.RexMinecraft.en("trucos"); aPagina("minecraft", "#mcPanel")(); }, { si: () => !!root.RexMinecraft?.hay() }),
     juegoD("mover", "Mover un juego a otro disco", [H], j => aPestana(j, "herramientas", "#rh-mover")),
     dest("espacio", "Liberar espacio en el disco", [PC], aPagina("monitor", "#rh-espacio")),
     dest("agregar", "Agregar un juego", [B], () => { ir("biblioteca"); alLlegar("biblioteca", () => { q1("#bibMas").open = true; destacar("#bibMas > div"); }); }),
@@ -226,7 +233,7 @@
   const TARJETAS = [["col.estilo", "Estilo Neón, Pop o Suave", "Colores"], ["ui.diseno", "Diseño de la app", "Apariencia"], ["fondo.activo", "Fondo animado", "Fondo animado"],
     ["fondo.solo", "Ver solo el fondo", "Fondo animado"], ["voz.descarga", "Descargar la voz de REX", "Sonido y voz"], ["rend.adaptable", "Modo adaptable", "Rendimiento"]];
   // Comandos que hacen lo mismo que un destino: sale solo el destino.
-  const REPETIDOS = { "Traducir": "traducir", "Traducir lo que sale en pantalla": "pantalla", "Agregar juego a la biblioteca": "agregar", "Cofre de partidas": "copia-partida", "Algo no funciona (informe para pedir ayuda)": "error",
+  const REPETIDOS = { "Buscar una traducción lista": "compartidas", "Traducir": "traducir", "Traducir lo que sale en pantalla": "pantalla", "Subtítulos y doblaje de las voces": "voces", "Agregar juego a la biblioteca": "agregar", "Cofre de partidas": "copia-partida", "Algo no funciona (informe para pedir ayuda)": "error",
     "Tutorial de REX": "tutorial", "Actualizaciones: ver qué trae cada versión": "actualizar", "Optimizar para mi PC": "pc-lento" };
   const EJEMPLOS = ["Más dinero", "Va lento", "Traducir un juego", "Conectar el celular", "Cambiar los colores"];
 

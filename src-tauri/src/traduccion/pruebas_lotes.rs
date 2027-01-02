@@ -34,6 +34,13 @@ async fn responder(axum::extract::State(f): axum::extract::State<Arc<Falso>>, ax
         if lineas.values().any(|v| v.as_str().unwrap().contains("VENENO")) {
             return (axum::http::StatusCode::OK, json!({"choices": [{"message": {"content": "lo siento, no"}}]}).to_string());
         }
+        if lineas.values().any(|v| v.as_str().unwrap().contains("PROHIBIDO")) {
+            return (axum::http::StatusCode::FORBIDDEN, r#"{"error":{"message":"Your input was flagged by moderation"}}"#.into());
+        }
+        if lineas.values().any(|v| v.as_str().unwrap().contains("BUCLE")) {
+            let t: serde_json::Map<String, Value> = lineas.keys().map(|k| (k.clone(), json!("te amo, ".repeat(40)))).collect();
+            return (axum::http::StatusCode::OK, json!({"choices": [{"message": {"content": json!({"translations": t}).to_string()}}]}).to_string());
+        }
         let t: serde_json::Map<String, Value> = lineas.iter().map(|(k, v)| (k.clone(), json!(format!("ES {}", v.as_str().unwrap())))).collect();
         (axum::http::StatusCode::OK, json!({"choices": [{"message": {"content": json!({"translations": t}).to_string()}}]}).to_string())
     }
@@ -100,6 +107,18 @@ fn una_linea_mala_no_frena_a_las_demas() {
     let (_, p, r, _) = correr(Falso::default(), t, Default::default());
     assert_eq!((p.hechas, p.fallidas), (29, 1));
     assert!(r[4].is_none() && r[5].is_some());
+}
+
+/// Una línea que hace repetir sin fin al modelo, u otra que el servicio rechaza, no se guarda ni frena el resto.
+#[test]
+fn repeticiones_y_rechazos_no_frenan() {
+    let mut t = textos(60);
+    t[4] = "BUCLE my dear friend".into();
+    t[33] = "PROHIBIDO in this service".into();
+    let (_, p, r, _) = correr(Falso::default(), t, Default::default());
+    assert!(p.terminado);
+    assert_eq!((p.hechas, p.fallidas), (58, 2), "{}", p.mensaje);
+    assert!(r[4].is_none() && r[33].is_none() && r[5].is_some() && r[34].is_some());
 }
 
 #[test]

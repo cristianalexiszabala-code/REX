@@ -26,16 +26,24 @@ impl Memoria {
         Ok(Memoria(Mutex::new(c)))
     }
 
+    /// Lo que guardó una versión anterior con el traductor repitiendo sin fin, o que se quedó en
+    /// japonés, cuenta como no traducido: así se vuelve a hacer solo.
     pub fn buscar(&self, o: &str, d: &str, texto: &str) -> Option<String> {
         self.0
             .lock()
             .ok()?
-            .prepare_cached("SELECT traduccion FROM tm WHERE origen=?1 AND destino=?2 AND texto=?3")
+            .prepare_cached("SELECT traduccion, proveedor FROM tm WHERE origen=?1 AND destino=?2 AND texto=?3")
             .ok()?
-            .query_row(params![o, d, texto], |r| r.get(0))
+            .query_row(params![o, d, texto], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
             .optional()
             .ok()
             .flatten()
+            .filter(|(t, quien)| {
+                quien == "manual"
+                    || !(super::calidad::en_bucle(texto, t)
+                        || !matches!(d.split('-').next(), Some("ja" | "zh" | "ko")) && super::calidad::en_japones(t))
+            })
+            .map(|(t, _)| t)
     }
 
     /// Con qué se tradujo un texto («gemini:modelo», «deepl», «local»…).
@@ -80,6 +88,21 @@ impl Memoria {
             .map_err(|e| e.to_string())
     }
 
+    /// Borra de estos textos lo que vino de `tipo` («compartida:Ana» → «compartida»).
+    pub fn olvidar_de(&self, o: &str, d: &str, textos: &[String], tipo: &str) -> Result<usize, String> {
+        let mut c = self.0.lock().map_err(|e| e.to_string())?;
+        let tx = c.transaction().map_err(|e| e.to_string())?;
+        let mut n = 0;
+        {
+            let mut st = tx.prepare("DELETE FROM tm WHERE origen=?1 AND destino=?2 AND texto=?3 AND proveedor LIKE ?4").map_err(|e| e.to_string())?;
+            for t in textos {
+                n += st.execute(params![o, d, t, format!("{tipo}:%")]).map_err(|e| e.to_string())?;
+            }
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(n)
+    }
+
     /// Guarda muchas traducciones de una vez (en una sola transacción: miles por segundo).
     pub fn guardar_muchos(
         &self,
@@ -115,6 +138,13 @@ mod pruebas {
         m.guardar("en", "es", "Potion", "Poción", "ollama").unwrap();
         assert_eq!(m.buscar("en", "es", "Potion").as_deref(), Some("Poción"));
         assert_eq!(m.buscar("ja", "es", "Potion"), None);
+        m.guardar("en", "es", "町に入れない", "町に入れない", "local").unwrap();
+        assert_eq!(m.buscar("en", "es", "町に入れない"), None);
+        let vueltas = "te amo, ".repeat(20);
+        m.guardar("en", "es", "I love you", &vueltas, "local").unwrap();
+        assert_eq!(m.buscar("en", "es", "I love you"), None);
+        m.guardar("en", "es", "I love you", &vueltas, "manual").unwrap();
+        assert!(m.buscar("en", "es", "I love you").is_some());
         let n = m
             .guardar_muchos("en", "es", &[("Sword".into(), "Espada".into()), ("Shield".into(), "Escudo".into())], "catalogo")
             .unwrap();

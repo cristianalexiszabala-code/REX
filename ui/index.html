@@ -109,6 +109,7 @@
           <div class="segmentos seg3" id="bibOrden"><div class="marca"></div><button class="activo" data-o="reciente">Recientes</button><button data-o="nombre">A–Z</button><button data-o="tiempo">Más jugados</button></div>
         </div>
         <div class="chips bib-motores" id="bibMotores"></div>
+        <div class="bib-mc" id="bibMinecraft" hidden></div>
         <div class="juegos" id="juegos"></div>
         <div class="vacio-bib" id="bibVacia" hidden>
           <div class="vacio-ico">🎮</div><h2 style="justify-content:center">Tu biblioteca está vacía</h2>
@@ -144,6 +145,8 @@
         <div class="tarjeta"><h2>Qué tiene este juego</h2><div id="cjResumen"></div></div>
       </div>
 
+      <!-- MINECRAFT (rex-minecraft.js) -->
+      <div class="pagina" id="pag-minecraft"><button class="boton sec mini" id="mcAtras">‹ Juegos</button><h1>Minecraft</h1><div id="mcPanel" aria-live="polite"></div></div>
       <!-- MODS DEL JUEGO (v0.40, rex-mods.js) -->
       <div class="pagina" id="pag-mods"><div id="modsPanel" aria-live="polite"></div></div>
       <div class="pagina" id="pag-herramientas"></div>
@@ -162,6 +165,8 @@
           <p class="ayuda">Todo vuelve a como estaba al cerrar el juego.</p></div>
         <div class="tarjeta det-reescalado" id="detTec" hidden></div>
         <div class="tarjeta det-reescalado" id="detReescalado" hidden></div>
+        <div class="tarjeta det-reescalado" id="detTexturas" hidden></div>
+        <div class="tarjeta det-reescalado" id="detRayos" hidden></div>
       </div>
 
       <!-- CELULAR -->
@@ -190,11 +195,12 @@
       <!-- MOTORES -->
       <div class="pagina" id="pag-motores">
         <h1><span>Abrir juego</span></h1>
-        <p class="sub">Arrastra la carpeta del juego o haz clic para elegirla. Solo se leen nombres de archivos; no se cambia nada.</p>
+        <p class="sub">Arrastra la carpeta del juego, o el .rar, .zip o .7z que descargaste. Solo se leen nombres de archivos; no se cambia nada.</p>
         <div class="rejilla r-2">
           <div class="tarjeta">
             <div class="zona" id="zona"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5m-2.5-2.5L12 11l2.5 2.5"/></svg>
               <h2 style="justify-content:center">Suelta aquí la carpeta</h2><p class="ayuda">o haz clic para elegirla</p></div>
+            <div class="botones" style="margin-top:12px"><button class="boton sec" id="zonaRar">📦 Abrir un .rar, .zip o .7z</button></div>
           </div>
           <div class="tarjeta" id="resMotores">
             <h2>Resultado</h2>
@@ -479,7 +485,7 @@
 <script src="modulos/rex-fondos.js"></script>
 <script src="modulos/rex-sonidos.js"></script>
 <script src="modulos/rex-idioma.js"></script>
-<script src="modulos/rex-diferido.js"></script><script src="idiomas/rex-idioma-puente.js"></script><script src="idiomas/comienzo.js"></script><script src="idiomas/buscar.js"></script><script src="idiomas/equipo.js"></script>
+<script src="modulos/rex-diferido.js"></script><script src="idiomas/rex-idioma-puente.js"></script><script src="idiomas/comienzo.js"></script><script src="idiomas/lanzamiento.js"></script><script src="idiomas/buscar.js"></script><script src="idiomas/equipo.js"></script>
 <script src="modulos/rex-actualizar.js"></script>
 <script src="modulos/rex-carga.js"></script>
 <script src="modulos/rex-logo-sonido.js"></script>
@@ -492,6 +498,7 @@
   <script src="modulos/rex-navidad.js"></script>
   <script src="modulos/rex-bienvenida.js"></script>
   <script src="modulos/rex-premios.js"></script>
+  <script src="modulos/rex-lanzamiento.js"></script>
   <script src="modulos/rex-preguntas.js"></script>
 <script src="modulos/rex-comienzo.js"></script>
 <script src="modulos/rex-perfiles.js"></script>
@@ -529,7 +536,9 @@
 <script src="modulos/rex-preparar.js"></script>
 <script src="modulos/rex-sigue.js"></script>
 <script src="modulos/rex-mods.js"></script>
+<script src="modulos/rex-minecraft.js"></script>
 <script src="modulos/rex-parche.js"></script>
+<script src="modulos/rex-compartidas.js"></script><script src="idiomas/compartidas.js"></script>
 <script src="modulos/rex-paraTi.js"></script>
 <script src="modulos/rex-sala.js"></script>
 <script src="modulos/rex-herramientas.js"></script>
@@ -537,6 +546,7 @@
 <script src="modulos/rex-sala-juegos.js"></script>
 <script src="modulos/rex-taller.js"></script>
 <script src="modulos/rex-pantalla.js"></script>
+<script src="modulos/rex-voces.js"></script>
 <script src="modulos/rex-avance.js"></script>
 <script src="modulos/rex-companero.js"></script>
 <script src="modulos/rex-casita.js"></script>
@@ -546,8 +556,11 @@
 <script src="modulos/rex-mando.js"></script>
 <script src="modulos/rex-solo-fondo.js"></script>
 <script src="integracion.js"></script>
+<script src="idiomas/texturas.js"></script><script src="modulos/rex-texturas.js"></script>
+<script src="idiomas/rayos.js"></script><script src="modulos/rex-rayos.js"></script>
 <script src="modulos/rex-rendimiento.js"></script>
 <script src="modulos/rex-ayuda.js"></script>
+<script src="idiomas/imagenes.js"></script><script src="modulos/rex-imagenes.js"></script>
 <script src="modulos/rex-buscar.js"></script>
 <script src="modulos/rex-controles.js"></script>
 </body>

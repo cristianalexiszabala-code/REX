@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-compartidas-preparar"
+description = "Enables the compartidas_preparar command without any pre-configured scope."
+commands.allow = ["compartidas_preparar"]
+
+[[permission]]
+identifier = "deny-compartidas-preparar"
+description = "Denies the compartidas_preparar command without any pre-configured scope."
+commands.deny = ["compartidas_preparar"]

@@ -48,11 +48,17 @@ pub fn ayuda_abrir_github(app: AppHandle, texto: String) -> Result<bool, String>
         codificar("Algo no funciona"),
         cuerpo
     );
+    abrir_navegador(&url).map(|_| cortado)
+}
+
+pub(crate) fn abrir_navegador(url: &str) -> Result<(), String> {
     #[cfg(windows)]
-    let r = std::process::Command::new("explorer").arg(&url).spawn();
-    #[cfg(not(windows))]
-    let r = std::process::Command::new("xdg-open").arg(&url).spawn();
-    r.map(|_| cortado).map_err(|e| format!("No pude abrir el navegador: {e}"))
+    let programa = "explorer";
+    #[cfg(target_os = "macos")]
+    let programa = "open";
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let programa = "xdg-open";
+    std::process::Command::new(programa).arg(url).spawn().map(|_| ()).map_err(|e| format!("No pude abrir el navegador: {e}"))
 }
 
 /// GitHub rechaza direcciones de más de ~8 KB. Se mide el texto YA codificado (una tilde
@@ -73,7 +79,7 @@ fn cuerpo_que_cabe(texto: &str, tope: usize) -> (String, bool) {
     (out, false)
 }
 
-fn codificar(t: &str) -> String {
+pub(crate) fn codificar(t: &str) -> String {
     t.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),

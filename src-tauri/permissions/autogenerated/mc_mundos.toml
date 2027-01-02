@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mc-mundos"
+description = "Enables the mc_mundos command without any pre-configured scope."
+commands.allow = ["mc_mundos"]
+
+[[permission]]
+identifier = "deny-mc-mundos"
+description = "Denies the mc_mundos command without any pre-configured scope."
+commands.deny = ["mc_mundos"]

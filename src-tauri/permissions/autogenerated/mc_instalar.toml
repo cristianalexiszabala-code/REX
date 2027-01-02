@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mc-instalar"
+description = "Enables the mc_instalar command without any pre-configured scope."
+commands.allow = ["mc_instalar"]
+
+[[permission]]
+identifier = "deny-mc-instalar"
+description = "Denies the mc_instalar command without any pre-configured scope."
+commands.deny = ["mc_instalar"]

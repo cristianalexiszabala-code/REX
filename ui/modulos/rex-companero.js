@@ -54,6 +54,7 @@
     calabaza: ["Calabaza", 0, ["....gg...", "....g....", "..ooooo..", ".ooyoyoo.", "ooooooooo", "ooyyyyyoo", ".ooooooo."], { g: "#4f9447", o: "#ff8a2e", y: "#fff0a0" }],
     ojo: ["Tercer ojo", 0, ["...vvv...", ".vvvvvvv.", "vvwwwwwvv", "vwwrkrwwv", "vvwwwwwvv", ".vvvvvvv."], { v: "#a05cb5", w: "#fbf4ff", r: "#ff5c3d", k: "#241a33" }],
   };
+  GORROS.casco = ["Casco espacial", 0, [], {}]; // regalo de lanzamiento: no va en pixeles, lo dibuja dibujoCasco()
   Object.assign(GORROS, root.RexFiestas?.GORROS); // los de las fiestas (se regalan)
   // «mio» es el gorro que dibuja el usuario en la casita.
   const gorro = k => { const e = root.RexPremios?.estado(); return k === "mio" ? (e?.miGorro ? ["Tu gorro", 0, e.miGorro.filas, e.miGorro.col] : null) : GORROS[k]; };
@@ -69,7 +70,21 @@
     if (f && (!k || k.startsWith("ninguno"))) return k === "ninguno-" + f.id || (k === "ninguno" && f.id === "navidad") ? "" : f.gorro;
     return k && libre(k) ? k : "";
   };
+  // El casco envuelve la cabeza. Todo gorro se mide en pixeles de gorro (gw x gh) y «baja» es lo que cuelga por debajo de la coronilla.
+  function dibujoCasco() {
+    const HD = root.REX_MASCOTAS_HD, B = HD?.pinceles; if (!B) return null;
+    const W = 40, H = 42, x = 20, y = 24, r = 15.5, pixel = (root.RexAjustes?.v?.["masc.estilo"] || "hd") !== "hd"; // en unidades de mascota; 1,33 = un pixel de gorro
+    const pintar = g => B.lienzo(g, {}, () => {
+      const { c, pinta, el, trazo, lunar } = B, aro = (q, col, w, a = 0, b = 7) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.arc(x, y, q, a, b); c.stroke(); };
+      for (const l of [-1, 1]) pinta(el(x + l * (r + .2), y + 1, 2.3, 3.6), "#ff7a3d", { s: .8 });
+      c.fillStyle = "rgba(120,205,255,.17)"; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); aro(r, "#241a33", 3.1); aro(r, "#f4f1ff", 1.8);
+      c.save(); c.lineCap = "round"; aro(r - 3, "rgba(255,255,255,.85)", 1.5, 3.5, 4.25); aro(r - 3, "rgba(255,255,255,.85)", 1.5, 4.45, 4.55); c.restore();
+      trazo([[x + r * .62, y - r * .78], [x + r * .8, y - r - 4]], "#241a33", 1.4); lunar(x + r * .8, y - r - 4.6, 1.9, "#241a33"); lunar(x + r * .8, y - r - 4.6, 1.3, "#ffd166"); });
+    let c; if (pixel) c = HD.pixelar(W, H, 1.33, pintar); else { c = document.createElement("canvas"); c.width = W * 6; c.height = H * 6; const g = c.getContext("2d"); g.scale(6, 6); pintar(g); c.suave = true; }
+    return Object.assign(c, { gw: W / 1.33, gh: H / 1.33, baja: (H - y + 11) / 1.33 });
+  }
   function dibujoGorro(k) {
+    if (k === "casco") return dibujoCasco();
     const g = gorro(k); if (!g) return null; const filas = g[2], c = document.createElement("canvas"); c.width = Math.max(...filas.map(f => f.length)); c.height = filas.length;
     const x2 = c.getContext("2d"); filas.forEach((f, y) => [...f].forEach((l, x) => { if (g[3][l]) { x2.fillStyle = g[3][l]; x2.fillRect(x, y, 1, 1); } })); return c;
   }
@@ -77,7 +92,7 @@
   function pintarGorro() {
     gorroEl?.remove(); gorroEl = null;
     if (!m || !(gorroEl = dibujoGorro(gorroActual()))) return;
-    gorroEl.className = "rcm-g";
+    gorroEl.className = "rcm-g"; if (gorroEl.suave) gorroEl.style.imageRendering = "auto";
     m.cuerpoEl.append(gorroEl); medidas.clear(); colocarGorro();
   }
   // La cabeza está donde el dibujo es más alto: se mide una vez por pose y por tamaño.
@@ -89,8 +104,10 @@
     const p = m.p, W = Math.round(m.canvas.width / p), H = Math.round(m.canvas.height / p), t = document.createElement("canvas");
     t.width = W; t.height = H; const c = t.getContext("2d", { willReadFrequently: true });
     c.imageSmoothingEnabled = false; c.drawImage(m.canvas, 0, 0, W, H);
-    const d = c.getImageData(0, 0, W, H).data; let y0 = -1, a = W, b = 0;
-    for (let y = 0; y < H && (y0 < 0 || y < y0 + 5); y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 128) { if (y0 < 0) y0 = y; a = Math.min(a, x); b = Math.max(b, x); }
+    const d = c.getImageData(0, 0, W, H).data, col = []; let y0 = -1, a = W, b = 0;
+    for (let y = 0; y < H && (y0 < 0 || y < y0 + 5); y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 128) { if (y0 < 0) y0 = y; col[x] = 1; }
+    // Una cola levantada puede estar tan alta como las orejas: vale el grupo más ancho (entre oreja y oreja hay menos de 10).
+    for (let x = 0, i = -1, u = -1; x <= W + 10; x++) { if (col[x]) { if (i < 0) i = x; u = x; } else if (i >= 0 && x - u > 9) { if (b < a || u - i > b - a) { a = i; b = u; } i = -1; } }
     const r = y0 < 0 ? null : { x: (a + b + 1) / 2 / W, y: y0 / H };
     if (medidas.size > 200) medidas.clear();
     if (m._ultClave) medidas.set(k, r);
@@ -98,9 +115,11 @@
   }
   function colocarGorro() {
     if (!gorroEl) return;
+    if (gorroEl.gw && !!gorroEl.suave !== ((root.RexAjustes?.v?.["masc.estilo"] || "hd") === "hd")) return pintarGorro(); // cambió entre 2D y pixel art
     const r = cabeza(), u = m.u; gorroEl.hidden = !r; if (!r) return;
     const x = m.dir < 0 ? 1 - r.x : r.x;
-    Object.assign(gorroEl.style, { width: gorroEl.width * u + "px", height: gorroEl.height * u + "px", left: x * m.cw + "px", top: r.y * m.ch - (gorroEl.height - (r.ang == null ? 4 : 2)) * u + "px", transformOrigin: `0 calc(100% - ${2 * u}px)`, rotate: (r.ang || 0) * (m.dir < 0 ? -1 : 1) + "rad" });
+    const k = gorroEl.gw && r.ang == null ? .72 : 1, gw = (gorroEl.gw || gorroEl.width) * k, gh = (gorroEl.gh || gorroEl.height) * k, baja = (gorroEl.baja || 2) * k + (r.ang == null ? 2 : 0); // las de pixel clásico tienen la cabeza más chica
+    Object.assign(gorroEl.style, { width: gw * u + "px", height: gh * u + "px", left: x * m.cw + "px", top: r.y * m.ch - (gh - baja) * u + "px", transformOrigin: `0 calc(100% - ${(gorroEl.baja || 2) * u}px)`, rotate: (r.ang || 0) * (m.dir < 0 ? -1 : 1) + "rad" });
   }
 
   /* ---------- consejos sobre lo tuyo ---------- */

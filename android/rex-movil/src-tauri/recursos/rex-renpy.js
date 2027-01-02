@@ -26,7 +26,7 @@ window.REX_RENPY = (() => {
     cartel.lastChild.style.display = p == null ? "none" : "block";
     cartel.lastChild.firstChild.style.width = (p || 0) * 100 + "%";
   };
-  const yaAbrio = () => cartel.remove();
+  const yaAbrio = () => { cartel.remove(); listoYa = true; };
   addEventListener("DOMContentLoaded", () => abriendo(P.cache ? "Abriendo el juego…" : "Abriendo el juego… la primera vez tarda más"));
 
   /* ---- game.zip por trozos: entero pasa dos veces por la memoria de Android y con juegos grandes la llena ---- */
@@ -116,6 +116,43 @@ window.REX_RENPY = (() => {
     };
     return I;
   })();
+
+  /* ---- nitidez según lo que aguante la gráfica ----
+     Ren'Py dibuja con todos los píxeles de la pantalla (2400x1080 o más), y en gráficas flojas cada cuadro cuesta
+     demasiado. Si va lento, se dibuja con menos; si con menos no mejora, el freno es otro y se vuelve a como estaba. */
+  const dens = Object.getOwnPropertyDescriptor(window, "devicePixelRatio"), pantalla = () => (dens && dens.get ? dens.get.call(window) : 1) || 1;
+  const PASOS = [1, .75, .55, .4], CLAVE = "rex.nitidez." + J.id, ALTO = 480; // nunca menos de 480 de alto
+  let nivel = 0, pinto = false, listoYa = false;
+  try { nivel = Math.max(0, Math.min(PASOS.length - 1, +localStorage.getItem(CLAVE) || 0)); } catch {}
+  const razon = n => { const d = pantalla(), alto = Math.min(innerWidth, innerHeight) || 360; return Math.min(d, Math.max(d * PASOS[n], ALTO / alto)); };
+  if (dens && dens.configurable) {
+    Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () => razon(nivel) });
+    [window.WebGLRenderingContext, window.WebGL2RenderingContext].forEach(C => {
+      const o = C && C.prototype.clear; if (o) C.prototype.clear = function () { pinto = true; return o.apply(this, arguments); };
+    });
+    const poner = n => { nivel = n; dispatchEvent(new Event("resize")); };
+    const LENTO = new URLSearchParams(location.search).get("modo") === "ahorro" ? 45 : 28; // en Ahorro ya va a 30 FPS a propósito
+    let previo = 0, seguidos = false, marcas = [], antes = 0, espera = 0;
+    const vigilar = t => {
+      const ms = t - previo, hubo = pinto; previo = t; pinto = false;
+      // Solo cuenta lo que tardan los cuadros en los que el juego dibujó y el que sigue (la gráfica cobra ahí);
+      // las paradas largas (abrir algo) son otra cosa.
+      if (listoYa && (hubo || seguidos) && ms < 500 && t > espera && !document.hidden) marcas.push(ms);
+      seguidos = hubo;
+      if (marcas.length >= 60) {
+        const med = marcas.sort((a, b) => a - b).slice(0, 56).reduce((a, x) => a + x, 0) / 56; marcas = [];
+        if (antes && med > antes * .88) { // bajar no sirvió: se vuelve al anterior y no se prueba más
+          poner(nivel - 1); return guardar();
+        }
+        antes = 0;
+        if (med > LENTO && nivel < PASOS.length - 1 && razon(nivel + 1) < razon(nivel) * .95) { antes = med; espera = t + 1500; poner(nivel + 1); }
+        else if (nivel) guardar();
+      }
+      requestAnimationFrame(vigilar);
+    };
+    const guardar = () => { try { localStorage.setItem(CLAVE, nivel); } catch {} };
+    requestAnimationFrame(vigilar);
+  }
 
   /* ---- Android quita los gráficos a las apps del fondo: el motor 7 mostraba un alert() y se quedaba negro ---- */
   document.addEventListener("webglcontextlost", e => { window.webglContextRestored = false; window.webglContextLost = true; e.preventDefault(); e.stopImmediatePropagation(); }, true);

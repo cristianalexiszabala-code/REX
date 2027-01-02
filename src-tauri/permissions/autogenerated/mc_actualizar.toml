@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mc-actualizar"
+description = "Enables the mc_actualizar command without any pre-configured scope."
+commands.allow = ["mc_actualizar"]
+
+[[permission]]
+identifier = "deny-mc-actualizar"
+description = "Denies the mc_actualizar command without any pre-configured scope."
+commands.deny = ["mc_actualizar"]

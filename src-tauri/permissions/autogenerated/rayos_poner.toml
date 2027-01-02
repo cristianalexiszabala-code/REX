@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-rayos-poner"
+description = "Enables the rayos_poner command without any pre-configured scope."
+commands.allow = ["rayos_poner"]
+
+[[permission]]
+identifier = "deny-rayos-poner"
+description = "Denies the rayos_poner command without any pre-configured scope."
+commands.deny = ["rayos_poner"]

@@ -9,61 +9,100 @@ use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::w;
+use windows::core::{PCWSTR, w};
 
 /// Un cartel ya medido, relativo a la ventana.
 struct Puesto {
     caja: RECT,
     letra: i32,
     texto: Vec<u16>,
+    centrado: bool,
 }
 
-static CAPA: AtomicIsize = AtomicIsize::new(0);
-static ESCONDE: AtomicBool = AtomicBool::new(false);
-static PEDIDO: Mutex<Option<(Rect, Vec<Cartel>)>> = Mutex::new(None);
-const WM_REX: u32 = WM_APP + 9;
-
-thread_local!(static PUESTOS: std::cell::RefCell<Vec<Puesto>> = const { std::cell::RefCell::new(vec![]) });
-
-fn pedido() -> std::sync::MutexGuard<'static, Option<(Rect, Vec<Cartel>)>> {
-    PEDIDO.lock().unwrap_or_else(|e| e.into_inner())
+#[derive(Clone)]
+enum Pedido {
+    Carteles(Rect, Vec<Cartel>),
+    Subtitulo(Rect, String, bool),
 }
 
-/// Crea la ventana la primera vez (escondida) y espera a que exista.
-fn arrancar() {
-    static HILO: OnceLock<()> = OnceLock::new();
-    HILO.get_or_init(|| {
-        let (tx, rx) = std::sync::mpsc::channel();
-        let _ = std::thread::Builder::new().name("rex-carteles".into()).spawn(move || hilo(tx));
-        let _ = rx.recv();
-    });
+/// Una ventana con su hilo. Hay dos, para que los subtítulos y los carteles no se quiten entre sí.
+struct Capa {
+    clase: PCWSTR,
+    ventana: AtomicIsize,
+    pedido: Mutex<Option<Pedido>>,
+    hilo: OnceLock<()>,
 }
+// «clase» es un texto fijo del programa.
+unsafe impl Sync for Capa {}
 
-fn avisar() {
-    let h = CAPA.load(Ordering::Acquire);
-    if h != 0 {
-        let _ = unsafe { PostMessageW(Some(HWND(h as _)), WM_REX, WPARAM(0), LPARAM(0)) };
+impl Capa {
+    const fn nueva(clase: PCWSTR) -> Self {
+        Capa { clase, ventana: AtomicIsize::new(0), pedido: Mutex::new(None), hilo: OnceLock::new() }
+    }
+
+    fn pedido(&self) -> std::sync::MutexGuard<'_, Option<Pedido>> {
+        self.pedido.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Crea la ventana la primera vez (escondida) y espera a que exista.
+    fn arrancar(&'static self) {
+        self.hilo.get_or_init(|| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let _ = std::thread::Builder::new().name("rex-carteles".into()).spawn(move || hilo(self, tx));
+            let _ = rx.recv();
+        });
+    }
+
+    fn avisar(&self) {
+        let h = self.ventana.load(Ordering::Acquire);
+        if h != 0 {
+            let _ = unsafe { PostMessageW(Some(HWND(h as _)), WM_REX, WPARAM(0), LPARAM(0)) };
+        }
+    }
+
+    fn poner(&'static self, p: Option<Pedido>) {
+        self.arrancar();
+        *self.pedido() = p;
+        self.avisar();
+    }
+
+    fn quitar(&self) {
+        if self.pedido().take().is_some() {
+            self.avisar();
+        }
     }
 }
 
+static CARTELES: Capa = Capa::nueva(w!("REXCarteles"));
+static SUBTITULOS: Capa = Capa::nueva(w!("REXSubtitulos"));
+static ESCONDE: AtomicBool = AtomicBool::new(false);
+const WM_REX: u32 = WM_APP + 9;
+
+// Cada ventana vive en su hilo: cada una tiene los suyos.
+thread_local!(static PUESTOS: std::cell::RefCell<Vec<Puesto>> = const { std::cell::RefCell::new(vec![]) });
+
 pub fn mostrar(dentro: Rect, carteles: Vec<Cartel>) {
-    arrancar();
-    *pedido() = (!carteles.is_empty()).then_some((dentro, carteles));
-    avisar();
+    CARTELES.poner((!carteles.is_empty()).then_some(Pedido::Carteles(dentro, carteles)));
 }
 
 pub fn ocultar() {
-    if pedido().take().is_some() {
-        avisar();
-    }
+    CARTELES.quitar();
 }
 
 pub fn viendo() -> bool {
-    pedido().is_some()
+    CARTELES.pedido().is_some()
+}
+
+pub fn subtitular(dentro: Rect, texto: &str, arriba: bool) {
+    SUBTITULOS.poner((!texto.trim().is_empty()).then(|| Pedido::Subtitulo(dentro, texto.trim().into(), arriba)));
+}
+
+pub fn quitar_subtitulo() {
+    SUBTITULOS.quitar();
 }
 
 pub fn se_esconde_de_capturas() -> bool {
-    arrancar();
+    CARTELES.arrancar();
     ESCONDE.load(Ordering::Acquire)
 }
 
@@ -87,10 +126,10 @@ fn compilacion() -> u32 {
     String::from_utf16_lossy(&b).trim_end_matches('\0').parse().unwrap_or(0)
 }
 
-fn hilo(listo: std::sync::mpsc::Sender<()>) {
+fn hilo(capa: &Capa, listo: std::sync::mpsc::Sender<()>) {
     unsafe {
         let inst: HINSTANCE = GetModuleHandleW(None).map(|m| m.into()).unwrap_or_default();
-        let clase = w!("REXCarteles");
+        let clase = capa.clase;
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc_), hInstance: inst, lpszClassName: clase, ..Default::default() });
         let ex = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
         let Ok(h) = CreateWindowExW(ex, clase, w!("REX traducción"), WS_POPUP, 0, 0, 10, 10, None, None, Some(inst), None) else {
@@ -101,7 +140,7 @@ fn hilo(listo: std::sync::mpsc::Sender<()>) {
         if compilacion() >= 19041 {
             ESCONDE.store(SetWindowDisplayAffinity(h, WDA_EXCLUDEFROMCAPTURE).is_ok(), Ordering::Release);
         }
-        CAPA.store(h.0 as isize, Ordering::Release);
+        capa.ventana.store(h.0 as isize, Ordering::Release);
         let _ = listo.send(());
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
@@ -142,21 +181,50 @@ unsafe fn colocar(dc: HDC, c: &Cartel, dentro: Rect) -> Puesto {
             let (w, h) = (r.right.max(c.rect.w) + m * 2, r.bottom.max(c.rect.h) + m * 2);
             let x = (c.rect.x - dentro.x - m).clamp(0, (dentro.w - w).max(0));
             let y = (c.rect.y - dentro.y - m).clamp(0, (dentro.h - h).max(0));
-            return Puesto { caja: RECT { left: x, top: y, right: x + w, bottom: y + h }, letra, texto };
+            return Puesto { caja: RECT { left: x, top: y, right: x + w, bottom: y + h }, letra, texto, centrado: false };
+        }
+        letra = (letra * 9 / 10).max(minima);
+    }
+}
+
+/// Un subtítulo de hasta 3 renglones, abajo (o arriba) y al centro.
+unsafe fn colocar_subtitulo(dc: HDC, texto: &str, arriba: bool, dentro: Rect) -> Puesto {
+    let mut texto: Vec<u16> = texto.encode_utf16().collect();
+    let mut letra = (dentro.h / 22).clamp(16, 64);
+    let minima = (dentro.h / 45).clamp(12, 30);
+    loop {
+        let m = (letra / 3).max(4);
+        let mut r = RECT { left: 0, top: 0, right: (dentro.w * 4 / 5 - m * 2).max(1), bottom: 0 };
+        unsafe {
+            let f = fuente(letra);
+            let viejo = SelectObject(dc, f.into());
+            DrawTextW(dc, &mut texto, &mut r, FORMATO | DT_CALCRECT);
+            SelectObject(dc, viejo);
+            let _ = DeleteObject(f.into());
+        }
+        if r.bottom <= letra * 9 / 2 || letra <= minima {
+            let (w, h) = ((r.right + m * 2).min(dentro.w), (r.bottom + m * 2).min(dentro.h));
+            let (x, borde) = ((dentro.w - w) / 2, dentro.h / 25);
+            let y = if arriba { borde } else { dentro.h - h - borde }.clamp(0, dentro.h - h);
+            return Puesto { caja: RECT { left: x, top: y, right: x + w, bottom: y + h }, letra, texto, centrado: true };
         }
         letra = (letra * 9 / 10).max(minima);
     }
 }
 
 unsafe fn actualizar(h: HWND) {
-    let Some((dentro, carteles)) = pedido().clone() else {
+    let capa = if CARTELES.ventana.load(Ordering::Acquire) == h.0 as isize { &CARTELES } else { &SUBTITULOS };
+    let Some(pedido) = capa.pedido().clone() else {
         PUESTOS.with(|p| p.borrow_mut().clear());
         let _ = unsafe { ShowWindow(h, SW_HIDE) };
         return;
     };
     unsafe {
         let dc = GetDC(Some(h));
-        let puestos: Vec<Puesto> = carteles.iter().map(|c| colocar(dc, c, dentro)).collect();
+        let (dentro, puestos) = match &pedido {
+            Pedido::Carteles(d, l) => (*d, l.iter().map(|c| colocar(dc, c, *d)).collect::<Vec<_>>()),
+            Pedido::Subtitulo(d, t, arriba) => (*d, vec![colocar_subtitulo(dc, t, *arriba, *d)]),
+        };
         ReleaseDC(Some(h), dc);
         let forma = CreateRectRgn(0, 0, 0, 0);
         for p in &puestos {
@@ -188,7 +256,7 @@ unsafe fn pintar(h: HWND) {
                 let mut r = RECT { left: c.caja.left + m, top: c.caja.top + m, right: c.caja.right - m, bottom: c.caja.bottom - m };
                 let f = fuente(c.letra);
                 let viejo = SelectObject(dc, f.into());
-                DrawTextW(dc, &mut c.texto, &mut r, FORMATO);
+                DrawTextW(dc, &mut c.texto, &mut r, if c.centrado { FORMATO | DT_CENTER } else { FORMATO });
                 SelectObject(dc, viejo);
                 let _ = DeleteObject(f.into());
             }

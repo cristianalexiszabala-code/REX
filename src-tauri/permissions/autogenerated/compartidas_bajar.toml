@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-compartidas-bajar"
+description = "Enables the compartidas_bajar command without any pre-configured scope."
+commands.allow = ["compartidas_bajar"]
+
+[[permission]]
+identifier = "deny-compartidas-bajar"
+description = "Denies the compartidas_bajar command without any pre-configured scope."
+commands.deny = ["compartidas_bajar"]

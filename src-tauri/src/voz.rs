@@ -93,18 +93,17 @@ pub async fn voz_descargar(app: AppHandle) -> Result<(), String> {
 }
 
 /// Abre un .tar.bz2 dentro de REX: el tar.exe de Windows 10 no siempre sabe.
-fn abrir_bz2(arch: &Path, donde: &Path) -> std::io::Result<()> {
+pub(crate) fn abrir_bz2(arch: &Path, donde: &Path) -> std::io::Result<()> {
     let f = std::io::BufReader::new(std::fs::File::open(arch)?);
     tar::Archive::new(bzip2::read::MultiBzDecoder::new(f)).unpack(donde)
 }
 
-async fn descargar(app: &AppHandle) -> Result<(), String> {
-    let base = datos(app)?.join("modelos");
-    std::fs::create_dir_all(&base).map_err(|e| e.to_string())?;
-    let tmp = base.join("kokoro.tar.bz2.parte");
-    let mut resp = reqwest::get(URL).await.map_err(|e| format!("No pude descargar la voz: {e}"))?.error_for_status().map_err(|e| e.to_string())?;
+/// Baja un archivo a `tmp` avisando cada 2 MB y comprueba su huella sha256. Devuelve (bytes bajados, total que anunció el servidor).
+/// Lo usan la voz y los modelos de los subtítulos (voces.rs).
+pub(crate) async fn bajar(url: &str, esperada: &str, tmp: &Path, no_pude: &str, mala: &str, avance: impl Fn(u64, Option<u64>)) -> Result<(u64, Option<u64>), String> {
+    let mut resp = reqwest::get(url).await.map_err(|e| format!("{no_pude}: {e}"))?.error_for_status().map_err(|e| e.to_string())?;
     let total = resp.content_length();
-    let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
+    let mut f = std::fs::File::create(tmp).map_err(|e| e.to_string())?;
     let (mut hechos, mut ultimo) = (0u64, 0u64);
     let mut suma = <sha2::Sha256 as sha2::Digest>::new();
     while let Some(trozo) = resp.chunk().await.map_err(|e| format!("La descarga se cortó: {e}"))? {
@@ -113,7 +112,7 @@ async fn descargar(app: &AppHandle) -> Result<(), String> {
         hechos += trozo.len() as u64;
         if hechos - ultimo > 2 << 20 {
             ultimo = hechos;
-            let _ = app.emit("voz-descarga", Avance { hechos, total, fase: "bajando", error: None });
+            avance(hechos, total);
         }
     }
     drop(f);
@@ -121,10 +120,21 @@ async fn descargar(app: &AppHandle) -> Result<(), String> {
         return Err("La descarga quedó incompleta; inténtalo de nuevo".into());
     }
     let huella: String = sha2::Digest::finalize(suma).iter().map(|x| format!("{x:02x}")).collect();
-    if huella != HUELLA {
-        let _ = std::fs::remove_file(&tmp);
-        return Err("La voz descargada no coincide con la huella conocida (dañada o cambiada). No la usé.".into());
+    if huella != esperada {
+        let _ = std::fs::remove_file(tmp);
+        return Err(mala.into());
     }
+    Ok((hechos, total))
+}
+
+async fn descargar(app: &AppHandle) -> Result<(), String> {
+    let base = datos(app)?.join("modelos");
+    std::fs::create_dir_all(&base).map_err(|e| e.to_string())?;
+    let tmp = base.join("kokoro.tar.bz2.parte");
+    let (hechos, total) = bajar(URL, HUELLA, &tmp, "No pude descargar la voz", "La voz descargada no coincide con la huella conocida (dañada o cambiada). No la usé.", |hechos, total| {
+        let _ = app.emit("voz-descarga", Avance { hechos, total, fase: "bajando", error: None });
+    })
+    .await?;
     let _ = app.emit("voz-descarga", Avance { hechos, total, fase: "descomprimiendo", error: None });
     let (b, t) = (base.clone(), tmp.clone());
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {

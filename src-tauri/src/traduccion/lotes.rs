@@ -202,6 +202,13 @@ pub(super) async fn traducir_textos(
             }
             let mut protegidos: Vec<proteccion::Protegido> =
                 lote.iter().map(|(t, _)| proteccion::proteger_bordes(t)).collect();
+            // Los modelos del PC se enredan con gritos y risas largas; los de la nube, casi nunca.
+            let en_pc = matches!(usar.tipo.as_str(), "local" | "ollama" | "libre");
+            for ((_, n), pr) in lote.iter().zip(protegidos.iter_mut()) {
+                if en_pc || *n >= 1 {
+                    pr.texto = calidad::acortar(&pr.texto);
+                }
+            }
             // Glosario y contexto: a la IA se le dan en el mensaje; a los demás, el glosario va como marcas.
             let mut extra = proveedores::Pistas::default();
             for (i, ((t, _), pr)) in lote.iter().zip(protegidos.iter_mut()).enumerate() {
@@ -265,6 +272,13 @@ pub(super) async fn traducir_textos(
             // Respondió algo inservible: cada línea gasta un intento y el lote se achica.
             Err(Fallo::Rota(e)) => {
                 consola(format!("↻ Lote {numero}: {e}; lo repito en trozos más pequeños"));
+                if e == proveedores::TARDO {
+                    leves += 1;
+                    if leves > 30 {
+                        p.mensaje = format!("Se detuvo: {e} muchas veces seguidas. Lo ya traducido quedó guardado.");
+                        break;
+                    }
+                }
                 BTreeMap::new()
             }
             Ok(r) => {
@@ -380,20 +394,31 @@ pub(super) async fn traducir_textos(
         // v0.36: las buenas se guardan juntas al final del lote (una sola escritura).
         let mut buenas: Vec<(String, String)> = Vec::new();
         p.muestras.clear();
+        // El traductor sin IA responde siempre lo mismo: repetir una línea solo congela el avance.
+        // Solo vale la pena si hay una nube que la revise (modo híbrido).
+        let sin_repetir = proveedor == "local" && !nube_ok;
         for (i, ((original, intentos), pr)) in lote.into_iter().zip(&protegidos).enumerate() {
+            let intentos = if sin_repetir { 3 } else { intentos };
             let ok = respuesta
                 .get(&(i + 1).to_string())
                 .filter(|t| !t.trim().is_empty())
                 .ok_or("faltó en la respuesta".to_string())
                 .and_then(|t| pr.restaurar(t))
-                .and_then(|t| match calidad::revisar(&original, &t, origen, destino) {
-                    // Si ya es el último intento, se guarda igual pero se avisa.
-                    Some(m) if intentos >= 3 => {
+                .and_then(|t| match calidad::revisar(&calidad::acortar(&original), &t, origen, destino)
+                    .filter(|_| calidad::revisar(&original, &t, origen, destino).is_some())
+                {
+                    // Si ya es el último intento, se guarda igual pero se avisa. Las repeticiones
+                    // sin fin y lo que quedó sin traducir no se guardan nunca.
+                    Some(m) if intentos >= 3 && m != calidad::SIGUE_IGUAL && !calidad::en_bucle(&original, &t) => {
                         consola(format!("⚠ Revisa esta línea ({m}): «{}»", corto(&t)));
                         Ok(t)
                     }
                     Some(m) => Err(m),
                     None => Ok(t),
+                })
+                .or_else(|e| match calidad::sonido(&original, destino) {
+                    Some(s) if intentos >= 3 => Ok(s),
+                    _ => Err(e),
                 });
             match ok {
                 Ok(t) => {
@@ -428,6 +453,8 @@ pub(super) async fn traducir_textos(
                 "✓ Lote {numero} listo en {:.1} s",
                 t_lote.elapsed().as_secs_f64()
             )
+        } else if sin_repetir {
+            format!("✓ Lote {numero} en {:.1} s · {fallos_lote} frase(s) se quedan en el idioma original", t_lote.elapsed().as_secs_f64())
         } else {
             format!("✓ Lote {numero} en {:.1} s · {fallos_lote} frase(s) vuelven a intentarse (faltó texto o un código, o el revisor de calidad la marcó)", t_lote.elapsed().as_secs_f64())
         });
@@ -462,9 +489,7 @@ pub(super) async fn traducir_textos(
         // El estimado solo se muestra cuando ya hay datos suficientes.
         p.segundos_restantes = (traducidas_ahora >= 20 && p.frases_por_segundo > 0.0)
             .then(|| (faltan as f64 / p.frases_por_segundo) as u64);
-        if fallos_lote == 0 {
-            p.mensaje = format!("Traduciendo… {} de {}", p.hechas, p.total);
-        }
+        p.mensaje = format!("Traduciendo… {} de {}", p.hechas + p.fallidas, p.total);
         emitir(p.clone());
     }
     p.terminado = true;

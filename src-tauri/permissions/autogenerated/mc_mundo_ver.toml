@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mc-mundo-ver"
+description = "Enables the mc_mundo_ver command without any pre-configured scope."
+commands.allow = ["mc_mundo_ver"]
+
+[[permission]]
+identifier = "deny-mc-mundo-ver"
+description = "Denies the mc_mundo_ver command without any pre-configured scope."
+commands.deny = ["mc_mundo_ver"]

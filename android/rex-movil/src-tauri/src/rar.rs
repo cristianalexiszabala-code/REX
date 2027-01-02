@@ -1,5 +1,5 @@
 //! Leer .rar (4 y 5) con `rar-reader`: Rust puro, BSD, portado de libarchive; nada del código de UnRAR.
-//! Es una copia (../rar-reader) que además abre los que tienen clave. No abre los RAR 4 «sólidos» a partir de su segundo archivo. Firmado: CAZU
+//! Es una copia (../rar-reader) que además abre los que tienen clave. También los RAR 4 «sólidos», que libarchive no lee. Firmado: CAZU
 use rar_reader::{Archive, Error, LimitKind, Limits, Unsupported};
 use std::io::{Read, Seek, Write};
 
@@ -7,7 +7,7 @@ type R<T> = Result<T, String>;
 /// Así pide la página la clave; `CLAVE_MALA` = la que escribió no abre.
 pub const PIDE_CLAVE: &str = "clave:pide";
 pub const CLAVE_MALA: &str = "clave:mala";
-pub const FALTAN: &str = if cfg!(target_os = "android") { "Faltan partes de este .rar. Ponlas todas en tu carpeta de juegos, toca «Buscar juegos» y ábrelo desde ahí." } else { "Faltan partes de este .rar. Ponlas todas en la misma carpeta y prueba otra vez." };
+pub const FALTAN: &str = if cfg!(target_os = "android") { "Faltan partes de este .rar. Toca «Agregar juego» en Mis juegos y marca todas las partes a la vez." } else { "Faltan partes de este .rar. Ponlas todas en la misma carpeta y prueba otra vez." };
 
 pub trait Fuente: Read + Seek {}
 impl<T: Read + Seek> Fuente for T {}
@@ -147,8 +147,7 @@ mod pruebas {
             Ok(n.len())
         };
         for v in [4, 5] {
-            for (n, clave, cuantos) in [("clave", "clave1", 3), ("nombres", "claveñ", 3), ("partido", "clave1", 2), ("partidon", "clave1", 2), ("crudo", "clave1", 1), ("solido", "clave1", 3), ("larga", "www.unapaginamuylargadejuegos.example.org", 1)] {
-                if v == 4 && n == "solido" { continue }
+            for (n, clave, cuantos) in [("clave", "clave1", 3), ("nombres", "claveñ", 3), ("partido", "clave1", 2), ("partidon", "clave1", 2), ("crudo", "clave1", 1), ("solido", "clave1", 3), ("mixto", "clave1", 3), ("larga", "www.unapaginamuylargadejuegos.example.org", 1)] {
                 let n = format!("{n}_{v}");
                 assert_eq!(probar(&n, Some(clave)).as_ref(), Ok(&cuantos), "{n}");
                 assert_eq!(probar(&n, Some("otra")).unwrap_err(), CLAVE_MALA, "{n}");

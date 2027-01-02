@@ -3,6 +3,8 @@ const invoke = (c, a) => T.core.invoke(c, a);
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 let juego = "", guardados = [];
+// Los nombres llegan con un icono delante (sirve para agrupar): en pantalla no se pinta.
+const limpio = s => String(s ?? "").replace(/[\p{Extended_Pictographic}\uFE0F]\s?/gu, "");
 // La tecla elegida en Ajustes › Atajos (la deja rex-escritorio.js).
 const teclaMenu = () => localStorage.getItem("rex.teclaMenu") || "Insert";
 const pintarTecla = () => { $(".tecla").textContent = teclaMenu(); $("#ocultar").title = `Ocultar (vuelve con ${teclaMenu()})`; };
@@ -30,7 +32,7 @@ function pintar(r) {
   msg(r.total === 0 ? "No quedó nada. Haz una búsqueda nueva." : r.recortado ? `Hay demasiados resultados (paré en ${r.total.toLocaleString("es")}): cambia el número en el juego y usa «Siguiente».` : `${r.total.toLocaleString("es")} resultados${r.total > 60 ? " (muestro 60)" : ""}`, r.total ? "ok" : "mal");
   const tipo = $("#tipo").value;
   $("#resultados").innerHTML = r.total > 400 ? '<div class="ayuda">Todavía hay muchos: cambia el número en el juego y vuelve a filtrar.</div>' :
-    r.muestra.map(([d, v]) => `<div class="res" data-d="${esc(d)}"><span><code>${esc(d)}</code> = <b>${esc(v)}</b></span><input type="number" value="${esc(v)}"><button class="b" data-a="poner">Poner</button><button class="b" data-a="congelar" title="Lo mantiene fijo">❄</button></div>`).join("");
+    r.muestra.map(([d, v]) => `<div class="res" data-d="${esc(d)}"><span><code>${esc(d)}</code> = <b>${esc(v)}</b></span><input type="number" value="${esc(v)}"><button class="b" data-a="poner">Poner</button><button class="b" data-a="congelar" title="Lo mantiene fijo">Fijar</button></div>`).join("");
   $("#resultados").querySelectorAll(".res").forEach(f => f.querySelectorAll("button").forEach(b => b.onclick = async () => {
     const v = +f.querySelector("input").value;
     try {
@@ -44,7 +46,7 @@ function pintar(r) {
 
 async function cargarGuardados() { guardados = await invoke("mem_trucos", { juego }); pintarGuardados(); }
 function pintarGuardados() {
-  $("#guardados").innerHTML = guardados.length ? guardados.map((t, i) => `<div class="res"><span>${esc(t.nombre)}</span><span>${esc(t.valor)}${t.congelar ? (t.suelto ? " · búscalo otra vez" : " ❄") : ""}</span><button class="b" data-i="${i}" data-a="usar" title="Pone el número para buscarlo otra vez">Buscar</button><button class="b" data-i="${i}" data-a="borrar">🗑</button></div>`).join("")
+  $("#guardados").innerHTML = guardados.length ? guardados.map((t, i) => `<div class="res"><span>${esc(t.nombre)}</span><span>${esc(t.valor)}${t.congelar ? (t.suelto ? " · búscalo otra vez" : " · fijo") : ""}</span><button class="b" data-i="${i}" data-a="usar" title="Pone el número para buscarlo otra vez">Buscar</button><button class="b" data-i="${i}" data-a="borrar">Borrar</button></div>`).join("")
     : '<div class="ayuda">Aún no hay. Cuando pongas un valor, REX te ofrece guardarlo con un nombre.</div>';
   $("#guardados").querySelectorAll("button").forEach(b => b.onclick = async () => {
     const t = guardados[+b.dataset.i];
@@ -101,13 +103,13 @@ $("#valor").addEventListener("keydown", e => { if (e.key === "Enter") $("#buscar
 let uValores = [], uAuto = "";
 function uMsg(t, tipo) { const m = $("#uMsg"); m.textContent = t; m.className = "msg " + (tipo || ""); }
 let uGrupo = "";
-/** «❤ Vida (máximo)» y «❤ Vida» van en el mismo grupo: el del icono. */
+/** «Vida (máximo)» y «Vida» van en el mismo grupo: el del icono que traen delante. */
 const uIcono = v => v.sencillo.split(" ")[0];
 function uGrupos() {
   const g = new Map();
   uValores.forEach(v => { if (v.sencillo) { const i = uIcono(v); g.set(i, g.get(i) || v.sencillo.replace(" (máximo)", "")); } });
   if (!g.has(uGrupo)) uGrupo = g.keys().next().value || "";
-  $("#uGrupos").innerHTML = [...g].map(([i, n]) => `<button class="b chip${i === uGrupo ? " activo" : ""}" data-g="${esc(i)}">${esc(n)}</button>`).join("");
+  $("#uGrupos").innerHTML = [...g].map(([i, n]) => `<button class="b chip${i === uGrupo ? " activo" : ""}" data-g="${esc(i)}">${esc(limpio(n))}</button>`).join("");
   $("#uGrupos").querySelectorAll("button").forEach(b => b.onclick = () => { uGrupo = b.dataset.g; $("#uTodo").checked = false; uGrupos(); uPintar(); });
 }
 function uPintar() {
@@ -116,10 +118,10 @@ function uPintar() {
   const l = uValores.filter(v => (todos || (v.sencillo && (f && num === null || uIcono(v) === uGrupo)))
     && (!f || (num !== null ? Math.abs(v.valor - num) < 1 : `${v.sencillo} ${v.clase} ${v.etiqueta} ${v.campo}`.toLowerCase().includes(f)))).slice(0, 150);
   const tope = v => /^(❤|⚡|🗡|🛡)/.test(v.sencillo) ? 9999 : /^(📈|💪|🎒|⚔|💗)/.test(v.sencillo) ? 99 : /^👟/.test(v.sencillo) ? 15 : 999999;
-  $("#uLista").innerHTML = l.map(v => `<div class="res" data-d="${esc(v.direccion)}" data-t="${esc(v.tipo)}" data-n="${esc(v.sencillo || v.campo)}" data-o="${esc(v.valor)}" data-m="${tope(v)}">
-    <span title="${esc(v.clase)} · ${esc(v.campo)} @ ${esc(v.objeto)}">${v.sencillo ? `<b>${esc(v.sencillo)}</b> <small>${esc(v.etiqueta || v.campo)}</small>` : `${v.etiqueta ? `<b>${esc(v.etiqueta)}</b> · ` : `<code>${esc(v.clase)}</code> · `}${esc(v.campo)}`}</span>
-    <input type="number" step="any" value="${esc(v.valor)}"><button class="b" data-a="poner">Poner</button><button class="b" data-a="max" title="Pone un número alto">⬆ Mucho</button><button class="b" data-a="congelar" title="Lo mantiene fijo aunque el juego lo cambie">❄ Fijar</button><button class="b" data-a="atras" title="Vuelve al número que tenía cuando REX lo encontró">↺</button></div>`).join("")
-    || `<div class="ayuda">${uValores.length ? "Nada con ese filtro. Prueba otro grupo, o cambia algo en el juego y pulsa «↻ Buscar»." : ""}</div>`;
+  $("#uLista").innerHTML = l.map(v => `<div class="res" data-d="${esc(v.direccion)}" data-t="${esc(v.tipo)}" data-n="${esc(limpio(v.sencillo) || v.campo)}" data-o="${esc(v.valor)}" data-m="${tope(v)}">
+    <span title="${esc(v.clase)} · ${esc(v.campo)} @ ${esc(v.objeto)}">${v.sencillo ? `<b>${esc(limpio(v.sencillo))}</b> <small>${esc(v.etiqueta || v.campo)}</small>` : `${v.etiqueta ? `<b>${esc(v.etiqueta)}</b> · ` : `<code>${esc(v.clase)}</code> · `}${esc(v.campo)}`}</span>
+    <input type="number" step="any" value="${esc(v.valor)}"><button class="b" data-a="poner">Poner</button><button class="b" data-a="max" title="Pone un número alto">Mucho</button><button class="b" data-a="congelar" title="Lo mantiene fijo aunque el juego lo cambie">Fijar</button><button class="b" data-a="atras" title="Vuelve al número que tenía cuando REX lo encontró">Como estaba</button></div>`).join("")
+    || `<div class="ayuda">${uValores.length ? "Nada con ese filtro. Prueba otro grupo, o cambia algo en el juego y pulsa «Buscar»." : ""}</div>`;
   $("#uLista").querySelectorAll(".res").forEach(r => r.querySelectorAll("button").forEach(b => b.onclick = async () => {
     const inp = r.querySelector("input"), a = b.dataset.a;
     if (a === "max") inp.value = Math.max(+r.dataset.m, +inp.value);
@@ -135,8 +137,8 @@ $("#uBuscar").onclick = async () => {
     const r = await invoke("unity_explorar", { nombres: nombres.length ? nombres : null, clase: null });
     uValores = r.valores; $("#uFiltro").value = ""; $("#uTodo").checked = nombres.length > 0; uGrupos();
     const n = r.valores.filter(v => v.sencillo).length;
-    uMsg(n ? "Listo. Toca un grupo, cambia el número y pulsa «Poner», o «⬆ Mucho». Si el juego lo devuelve a como estaba, pulsa «❄ Fijar»."
-      : "Los datos de este juego no tienen nombres que REX entienda. Búscalo por su número, o usa «💾 Partida guardada».", n ? "ok" : ""); uPintar();
+    uMsg(n ? "Listo. Toca un grupo, cambia el número y pulsa «Poner», o «Mucho». Si el juego lo devuelve a como estaba, pulsa «Fijar»."
+      : "Los datos de este juego no tienen nombres que REX entienda. Búscalo por su número, o usa «Cambiar mi partida guardada».", n ? "ok" : ""); uPintar();
   } catch (e) { uMsg(String(e), "mal"); }
   $("#uBuscar").disabled = false; $("#uBarra").style.width = "0";
 };
@@ -247,22 +249,22 @@ $("#gGuardar").onclick = async () => {
 /* ---------- Cheats por motor: REX reconoce el motor y muestra su paquete ---------- */
 let gMotorNombre = "";
 async function gMotor() {
-  gMotorNombre = ""; $("#secMotor").hidden = false; $("#secUnity").hidden = true; $("#secFacil").hidden = false; $("#mTitulo").textContent = "🎮 Reconociendo el motor…";
+  gMotorNombre = ""; $("#secMotor").hidden = false; $("#secUnity").hidden = true; $("#secFacil").hidden = false; $("#mTitulo").textContent = "Reconociendo el motor…";
   $("#mResumen").textContent = "Mirando los archivos del juego. Mientras tanto puedes usar el asistente de abajo."; $("#mTrucos").innerHTML = "";
   try {
     const m = await invoke("mem_motor"); gMotorNombre = m.motor;
     const seguro = m.certeza ? ` (${esc(m.certeza)})` : "";
-    $("#gMotor").innerHTML = `🎮 Motor: <b>${esc(m.motor)}</b>${seguro}. ${esc(m.consejo)}`;
+    $("#gMotor").innerHTML = `Motor: <b>${esc(m.motor)}</b>${seguro}. ${esc(limpio(m.consejo))}`;
     const esUnity = m.paquete.familia === "unity";
     $("#secUnity").hidden = !esUnity; $("#secFacil").hidden = esUnity;
     // Unity: buscar los datos solo, sin que haya que pulsar nada (una vez por juego).
     if (m.paquete.familia === "unity" && uAuto !== juego) { uAuto = juego; $("#uNombres").value = ""; $("#uBuscar").click(); }
-    $("#mTitulo").textContent = `🎮 ${m.motor}`; $("#mTrucos").hidden = esUnity;
-    $("#mResumen").textContent = m.paquete.resumen + (m.otros.length ? ` También encaja: ${m.otros.join(", ")}.` : "");
-    if (m.aviso) $("#mResumen").insertAdjacentHTML("afterbegin", `<b style="color:var(--bad,#f66);display:block;margin-bottom:4px">${esc(m.aviso)}</b>`);
-    $("#mTrucos").innerHTML = m.paquete.trucos.map((t, i) => `<button class="b chip" data-i="${i}" title="${esc(t.tipo === "menu" ? "Tecla " + t.dato : t.nombre)}">${esc(t.icono)} ${esc(t.nombre)}</button>`).join("");
+    $("#mTitulo").textContent = m.motor; $("#mTrucos").hidden = esUnity;
+    $("#mResumen").textContent = limpio(m.paquete.resumen) + (m.otros.length ? ` También encaja: ${m.otros.join(", ")}.` : "");
+    if (m.aviso) $("#mResumen").insertAdjacentHTML("afterbegin", `<b class="mal" style="display:block;margin-bottom:4px">${esc(limpio(m.aviso))}</b>`);
+    $("#mTrucos").innerHTML = m.paquete.trucos.map((t, i) => `<button class="b chip" data-i="${i}" title="${esc(t.tipo === "menu" ? "Tecla " + t.dato : t.nombre)}">${esc(limpio(t.nombre))}</button>`).join("");
     $("#mTrucos").querySelectorAll("[data-i]").forEach(b => b.onclick = () => mUsar(m.paquete.trucos[+b.dataset.i]));
-  } catch (e) { $("#mTitulo").textContent = "🎮 Motor sin reconocer"; $("#mResumen").textContent = "Usa el asistente: REX prueba todas las formas."; }
+  } catch (e) { $("#mTitulo").textContent = "Motor sin reconocer"; $("#mResumen").textContent = "Usa el asistente: REX prueba todas las formas."; }
 }
 function mUsar(t) {
   if (t.tipo === "unity") { $("#uNombres").value = t.dato; $("#secUnity").scrollIntoView({ behavior: "smooth" }); $("#uBuscar").click(); return; }
@@ -299,7 +301,7 @@ async function verPedido(tecla) {
   if (!p.elegir) { elegir(false); if (otro) await rexPartida.abrirDe(p.carpeta, true); else rexPartida.modo(true); return; }
   if (!otro) { if (!aMedias()) elegir(true); return; }
   elegir(true); $("#eAviso").textContent = "";
-  if (!await rexPartida.abrirDe(p.carpeta)) $("#eAviso").textContent = "REX aún no ve partidas que pueda cambiar en este juego. Guarda una vez dentro del juego, o usa «En vivo».";
+  if (!await rexPartida.abrirDe(p.carpeta)) $("#eAviso").textContent = "REX aún no ve partidas que pueda cambiar en este juego. Guarda una vez dentro del juego, o usa «Cambiar ahora».";
 }
 T.event.listen("trucos-pedido", e => verPedido(e.payload));
 elegir(true); verPedido();

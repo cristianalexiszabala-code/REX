@@ -252,6 +252,12 @@ fn opciones_especial(e: Especial, modelo: &str) -> Value {
     }
 }
 
+/// Tope de palabras de la respuesta en Ollama: sin él, un modelo que se queda repitiendo no para
+/// hasta agotar el tiempo (4 minutos) y la traducción parece congelada.
+fn tope_respuesta(lineas: usize, bytes: usize) -> usize {
+    (200 + 24 * lineas + 2 * bytes).min(3000)
+}
+
 fn instrucciones(origen: &str, destino: &str, pistas: &Pistas) -> String {
     let mut s = format!(
         "You are a professional video game translator. Translate every value of the JSON object \"lines\" from {} to {}. \
@@ -312,6 +318,9 @@ fn leer_traducciones(contenido: &str) -> Result<BTreeMap<String, String>, Fallo>
         .collect())
 }
 
+/// El modelo del PC no terminó a tiempo (casi siempre, porque se quedó repitiendo).
+pub const TARDO: &str = "tardó demasiado";
+
 async fn revisar(r: reqwest::Response) -> Result<Value, Fallo> {
     let estado = r.status();
     if estado.as_u16() == 429 {
@@ -328,6 +337,15 @@ async fn revisar(r: reqwest::Response) -> Result<Value, Fallo> {
         return Err(Fallo::Grave(
             "se acabó la cuota de caracteres de DeepL de este mes".into(),
         ));
+    }
+    // El filtro de contenido del servicio rechazó algún texto: no es culpa de la clave. Se repite en
+    // trozos más pequeños y solo se queda sin traducir la línea rechazada.
+    if matches!(estado.as_u16(), 400 | 403)
+        && ["content_filter", "content_policy", "content management policy", "moderation", "flagged"]
+            .iter()
+            .any(|x| cuerpo.to_lowercase().contains(x))
+    {
+        return Err(Fallo::Rota("el servicio rechazó el contenido de algún texto".into()));
     }
     if estado.as_u16() == 401 || estado.as_u16() == 403 {
         return Err(Fallo::Grave(
@@ -373,8 +391,11 @@ pub async fn traducir_con(
     pistas: &Pistas,
 ) -> Result<BTreeMap<String, String>, Fallo> {
     let red = |e: reqwest::Error| {
-        if e.is_timeout() {
-            Fallo::Leve("tardó demasiado".into())
+        if e.is_timeout() && cfg.tipo == "ollama" {
+            // Repetir el mismo lote daría lo mismo: se parte y cada línea gasta un intento.
+            Fallo::Rota(TARDO.into())
+        } else if e.is_timeout() {
+            Fallo::Leve(TARDO.into())
         } else if e.is_connect() && cfg.tipo == "ollama" {
             Fallo::Grave(format!(
                 "no pude conectar con Ollama ({}). ¿Está abierto?",
@@ -393,9 +414,11 @@ pub async fn traducir_con(
             let mut salida = BTreeMap::new();
             // Frase por frase: estos modelos traducen un texto por pedido.
             for (id, texto) in lineas {
+                let mut opciones = opciones_especial(e, &cfg.modelo);
+                opciones["num_predict"] = json!(tope_respuesta(1, texto.len()).min(1024));
                 let cuerpo = json!({
                     "model": cfg.modelo, "stream": false, "keep_alive": "30m",
-                    "options": opciones_especial(e, &cfg.modelo),
+                    "options": opciones,
                     "messages": [{"role": "user", "content": indicacion(e, origen, destino, texto)}]
                 });
                 let r = cliente.post(&url).json(&cuerpo).send().await.map_err(red)?;
@@ -417,7 +440,8 @@ pub async fn traducir_con(
                 "required": lineas.keys().collect::<Vec<_>>()}}, "required": ["translations"]});
             let cuerpo = json!({
                 "model": cfg.modelo, "stream": false, "think": false, "keep_alive": "30m", "format": esquema,
-                "options": {"temperature": 0.1, "num_ctx": 4096},
+                "options": {"temperature": 0.1, "num_ctx": 4096,
+                    "num_predict": tope_respuesta(lineas.len(), lineas.values().map(String::len).sum())},
                 "messages": [
                     {"role": "system", "content": instrucciones(origen, destino, pistas)},
                     {"role": "user", "content": mensaje(lineas, pistas)}
@@ -903,6 +927,36 @@ mod local {
         trozos.iter().map(|t| hechos.get(t).cloned().unwrap_or_default()).collect()
     }
 
+    /// Parte un texto largo por frases: el modelo solo ve unas 127 piezas y lo que pasa de ahí se
+    /// pierde o sale repetido.
+    pub(super) fn trocear(texto: &str) -> Vec<&str> {
+        // El japonés y el chino gastan más piezas por letra.
+        let tope = if texto.chars().any(|c| c as u32 >= 0x3040) { 60 } else { 280 };
+        let (mut v, mut resto) = (Vec::new(), texto.trim());
+        while resto.chars().count() > tope {
+            let (mut frase, mut coma, mut fin) = (0, 0, 0);
+            let mut previo = ' ';
+            for (i, c) in resto.char_indices().take(tope) {
+                fin = i + c.len_utf8();
+                match c {
+                    '。' | '！' | '？' => frase = fin,
+                    '、' => coma = fin,
+                    _ if c.is_whitespace() && matches!(previo, '.' | '!' | '?' | '…' | '"' | '”') => frase = fin,
+                    _ if c.is_whitespace() => coma = fin,
+                    _ => {}
+                }
+                previo = c;
+            }
+            let corte = [frase, coma, fin].into_iter().find(|x| *x > 0).unwrap_or(resto.len());
+            v.push(resto[..corte].trim());
+            resto = resto[corte..].trim_start();
+        }
+        if !resto.is_empty() || v.is_empty() {
+            v.push(resto);
+        }
+        v
+    }
+
     /// Parte un texto en piezas: códigos ⟦n⟧ y saltos de línea quedan tal cual;
     /// el texto entre ellos se traduce (o se toma del glosario).
     pub(super) enum Pieza {
@@ -975,6 +1029,22 @@ mod local {
         d: &str,
         lineas: &BTreeMap<String, String>,
     ) -> Result<BTreeMap<String, String>, Fallo> {
+        // Juegos que mezclan idiomas (o «De: Inglés» en uno japonés): lo que viene en japonés va con
+        // el modelo japonés; con el otro saldría igual o repetido.
+        if !matches!(o, "ja" | "zh" | "zh-Hans" | "zh-Hant") && d != "ja" {
+            let (ja, resto): (BTreeMap<_, _>, BTreeMap<_, _>) =
+                lineas.iter().map(|(k, t)| (k.clone(), t.clone())).partition(|(_, t)| super::super::calidad::en_japones(t));
+            if !ja.is_empty() {
+                let mut salida = if resto.is_empty() { BTreeMap::new() } else { traducir(o, d, &resto)? };
+                // Sin el modelo japonés (no hay internet), esas líneas quedan sin traducir y lo demás sigue.
+                match traducir("ja", d, &ja) {
+                    Ok(r) => salida.extend(r),
+                    Err(Fallo::Grave(e)) => crate::traduccion::consola(format!("⚠ {} frase(s) en japonés se quedan sin traducir: {e}", ja.len())),
+                    Err(e) => return Err(e),
+                }
+                return Ok(salida);
+            }
+        }
         let m = motor(o, d)?;
         let partes: Vec<(&String, Vec<Pieza>)> =
             lineas.iter().map(|(k, t)| (k, piezas(t))).collect();
@@ -989,7 +1059,24 @@ mod local {
                 _ => None,
             })
             .collect();
-        let mut hechas = en_lote(&m, &pendientes).into_iter();
+        let trozos: Vec<Vec<&str>> = pendientes
+            .iter()
+            .map(|t| if super::super::calidad::sonido(t, d).is_some() { Vec::new() } else { trocear(t) })
+            .collect();
+        let mut listos = en_lote(&m, &trozos.concat()).into_iter();
+        let union = if matches!(d.split('-').next(), Some("ja" | "zh")) { "" } else { " " };
+        let mut hechas = pendientes.iter().zip(&trozos).map(|(t, v)| {
+            use super::super::calidad;
+            if v.is_empty() {
+                return calidad::sonido(t, d).unwrap_or_default();
+            }
+            let partes: Vec<String> = v.iter().zip(listos.by_ref())
+                .map(|(o, r)| calidad::recortar(o, &pulir(&r)))
+                .collect();
+            partes.join(union)
+        })
+        .collect::<Vec<_>>()
+        .into_iter();
         let mut salida = BTreeMap::new();
         for (k, ps) in partes {
             let mut t = String::new();
@@ -1004,7 +1091,7 @@ mod local {
                         t.push_str(&antes);
                         match glosario(d, &texto) {
                             Some(g) => t.push_str(g),
-                            None => t.push_str(&pulir(&hechas.next().unwrap_or(texto))),
+                            None => t.push_str(&hechas.next().unwrap_or(texto)),
                         }
                         t.push_str(&despues);
                     }
@@ -1072,6 +1159,27 @@ mod pruebas {
         assert!(leer_traducciones("no es json").is_err());
         let c = leer_traducciones(r#"{"translations":{"1":"Dijo \"hola\"","2":"Adiós","3":"Se cor"#).ok().unwrap();
         assert_eq!((c.len(), c["1"].as_str()), (2, "Dijo \"hola\""));
+    }
+
+    #[test]
+    fn ollama_lleva_tope_de_respuesta() {
+        let (url, rx) = servidor(vec![(200, json!({"message": {"content": "{\"translations\":{\"1\":\"Hola\"}}"}}).to_string())]);
+        let r = correr(&cfg("ollama", &url, None), "en", "es", &lineas(&[("1", "Hello")])).ok().unwrap();
+        assert_eq!(r["1"], "Hola");
+        assert!(rx.recv().unwrap().contains(r#""num_predict":234"#));
+    }
+
+    #[test]
+    fn textos_largos_por_frases() {
+        let f = "The old man told me that the castle was built long ago. ";
+        let largo = f.repeat(12);
+        let v = local::trocear(&largo);
+        assert!(v.len() > 1 && v.iter().all(|x| x.len() <= 280 && x.ends_with("ago.")));
+        assert_eq!(v.join(" "), largo.trim());
+        let j = "彼女は城へ行った。".repeat(12);
+        assert_eq!(local::trocear(&j).concat(), j);
+        assert!(local::trocear(&"あ".repeat(200)).len() == 4);
+        assert_eq!(local::trocear("Hi. You."), ["Hi. You."]);
     }
 
     #[test]

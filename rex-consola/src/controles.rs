@@ -138,6 +138,11 @@ fn de_bits(mut l: u32, contrarias: bool) -> Control {
     Control { botones: l as u16, palancas: [eje(16, 17), eje(18, 19), eje(20, 21), eje(22, 23)] }
 }
 
+fn cruz_a_palanca(b: u16) -> Control {
+    let eje = |menos: u16, mas: u16| ((b >> mas & 1) as i16 - (b >> menos & 1) as i16) * 32767;
+    Control { botones: 0, palancas: [eje(6, 7), eje(4, 5), 0, 0] }
+}
+
 pub fn juntar(a: Control, b: Control) -> Control {
     let mut p = a.palancas;
     for (x, y) in p.iter_mut().zip(b.palancas) { if *x == 0 { *x = y } }
@@ -192,6 +197,7 @@ pub struct Controles {
     tuvo_foco: bool,
     /// El clic que devuelve el foco no es un ataque: se espera a que se suelten los botones.
     sin_clics: bool,
+    flechas_dobles: bool,
 }
 
 impl Controles {
@@ -200,9 +206,12 @@ impl Controles {
             perfil: Perfil::leer(v, clasica, raton_libre), clasica, raton_libre, curva: Curva::default(), atrapado: false,
             #[cfg(not(windows))]
             antes: None,
-            rueda: [0; 2], tuvo_foco: false, sin_clics: false,
+            rueda: [0; 2], tuvo_foco: false, sin_clics: false, flechas_dobles: false,
         }
     }
+
+    /// PS2: sin un perfil propio, las flechas son la cruz y también la palanca izquierda. Muchos juegos solo se mueven con ella.
+    pub fn con_flechas_dobles(mut self, si: bool) -> Self { self.flechas_dobles = si; self }
 
     /// Cambia el perfil con el juego abierto (null = lo de siempre).
     pub fn poner(&mut self, v: &Value) { self.perfil = Perfil::leer(v, self.clasica, self.raton_libre); }
@@ -230,6 +239,7 @@ impl Controles {
             Entrada::RuedaArriba => self.rueda[0] > 0,
             Entrada::RuedaAbajo => self.rueda[1] > 0,
         });
+        if self.flechas_dobles && !self.perfil.propias { control = juntar(control, cruz_a_palanca(control.botones)); }
         if self.perfil.mueve == Mueve::Nada {
             if self.atrapado { v.set_cursor_visibility(true); self.atrapado = false; }
         } else {
@@ -319,6 +329,12 @@ mod pruebas {
         assert_eq!(con(&ps, &["KeyL", "KeyI", "Numpad4", "Numpad2"]).0.palancas, [32767, -32767, -32767, 32767]);
         assert_eq!(con(&ps, &["KeyJ", "KeyL"]).0.palancas[0], 0);
         assert_eq!(con(&ps, &["ArrowUp", "ArrowDown"]).0.botones, 1 << 4 | 1 << 5, "como hoy");
+    }
+
+    #[test]
+    fn flechas_como_palanca() {
+        assert_eq!(cruz_a_palanca(1 << 4 | 1 << 7 | 1), Control { botones: 0, palancas: [32767, -32767, 0, 0] });
+        assert_eq!(cruz_a_palanca(1 << 4 | 1 << 5), Control::default());
     }
 
     #[test]

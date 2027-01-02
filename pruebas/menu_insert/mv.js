@@ -38,12 +38,12 @@ const [CORE, MENUS, DIR, FOTOS] = process.argv.slice(2).map(p => path.resolve(p)
   await tecla();
   let t = await texto();
   assert(/Lo que acaba de cambiar/.test(t) && /0 → 500/.test(t) && /Variable #3/.test(t), t);
-  assert(/Lo más común/.test(t) && /Friendship/.test(t) && !/goldCost/.test(t.split('Ayudas')[0].split('Lo más común')[1]), t);
+  assert(/Lo más usado/.test(t) && /Friendship/.test(t) && !/goldCost/.test(t.split('Ayudas')[0].split('Lo más usado')[1]), t);
   await p.screenshot({ path: path.join(FOTOS, 'mv_cambios.png') });
 
   await escribe('g', 1234);
   assert.equal(await lee(() => $gameParty.gold()), 1234);
-  assert(/1 cambio sin guardar/.test(await p.locator('#rexm header').innerText()));
+  assert(/1 cambio sin guardar/.test(await p.locator('#rexm .pie').innerText()));
   await escribe('v1', 9);
   assert.equal(await lee(() => $gameVariables.value(1)), 9);
   await p.click('#rexm [data-a="deshacer"]');

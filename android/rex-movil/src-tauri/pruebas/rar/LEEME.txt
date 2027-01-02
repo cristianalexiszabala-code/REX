@@ -31,3 +31,4 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 Muestras con clave (carpeta clave/): hechas por REX con textos y números al azar.
+juego.part*.rar y solido/mixto: hechos con RAR 6.23 a partir de código de REX y bytes inventados.

@@ -136,6 +136,25 @@ $("#zona").onclick = async () => {
   const carpeta = await TAURI.dialog.open({ directory: true, title: "Elige la carpeta del juego" });
   if (carpeta) analizar(carpeta);
 };
+// Un juego en .rar, .zip o .7z: se saca a su carpeta y se abre como cualquier otro.
+let sacando = false;
+async function abrirComprimido(ruta) {
+  if (sacando) return aviso("Espera a que termine el juego anterior.", "var(--warn)");
+  sacando = true;
+  try {
+    ir("motores");
+    const carpeta = await RexComprimido.sacar(ruta);
+    if (carpeta) await analizar(carpeta);
+  } catch (e) {
+    if (String(e) !== "ES_CONSOLA") return aviso(String(e), "var(--bad)");
+    await RexComprimido.consola(ruta).catch(x => aviso(String(x), "var(--bad)"));
+  } finally { sacando = false; }
+}
+$("#zonaRar").onclick = async () => {
+  if (!TAURI) return aviso("Modo demostración: abre REX con «npm run dev».", "var(--warn)");
+  const ruta = await TAURI.dialog.open({ title: "Elige el juego comprimido", filters: [{ name: "Juegos comprimidos", extensions: ["rar", "zip", "7z"] }] });
+  if (ruta) abrirComprimido(ruta);
+};
 if (TAURI) {
   const zona = $("#zona"), ev = TAURI.event;
   ev.listen("tauri://drag-enter", () => zona.classList.add("encima"));
@@ -144,6 +163,9 @@ if (TAURI) {
     zona.classList.remove("encima");
     if (e.payload.paths?.length && window.RexMods?.soltar(e.payload.paths)) return;
     const ruta = e.payload.paths && e.payload.paths[0];
+    // Las partes de un mismo .rar sueltas a la vez cuentan como un solo juego.
+    const suyo = r => r.replace(/(\.part\d+)?\.(rar|r\d\d)$/i, "").toLowerCase();
+    if (ruta && window.RexComprimido?.es(ruta) && e.payload.paths.every(r => RexComprimido.es(r) && suyo(r) === suyo(ruta))) return abrirComprimido(ruta);
     if (e.payload.paths?.length > 1 && window.RexParaTi) return RexParaTi.soltar(e.payload.paths);
     if (ruta) { ir("motores"); analizar(ruta); }
   });
@@ -553,6 +575,7 @@ async function analizarTraduccion(instalar) {
       + (a.motor === "Wolf RPG" ? `<p class="ayuda" style="margin-top:8px">Se traducen mensajes, opciones, textos en pantalla y la base de datos (objetos, habilidades, menús). Lo que el juego usa como dato o nombre de archivo no se toca. Los originales quedan en «REX_original/wolf». En juegos Wolf viejos (antes de la 3.0) las tildes y la ñ salen sin tilde porque el juego no las puede mostrar.</p>` : "")
       + (fichaTr?.espanol ? `<p class="ayuda" style="margin-top:8px;color:var(--warn)">Según ${fichaTr.tienda === "gog" ? "GOG" : "Steam"}, este juego ya viene en español. Búscalo en sus opciones de idioma antes de gastar en traducirlo.</p>` : "")
       + (a.muestras.length ? `<p class="ayuda" style="margin-top:8px">Ejemplo: «${esc(a.muestras[0].slice(0, 90))}»</p>` : "");
+    window.RexCompartidas?.sugerir(trCarpeta, a, info); // ¿alguien ya lo tradujo? sin frenar nada
     $("#btnAplicar").disabled = a.ya_traducidas === 0 || trCorriendo; $("#btnDeshacer").disabled = !a.respaldo;
     pintarProgreso({ total: a.unicas, hechas: a.ya_traducidas, desde_memoria: a.ya_traducidas, fallidas: 0, reintentos: 0 });
   } catch (e) { if (mio !== nAnalisis) return; info.innerHTML = `<p class="ayuda" style="color:var(--warn)">${esc(e)}</p>`; guia({ error: String(e) }); }

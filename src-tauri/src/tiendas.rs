@@ -259,7 +259,7 @@ fn heroic(rel: &str) -> Vec<String> {
 
 /* ---------- a la biblioteca ---------- */
 
-fn imagen(p: &Path) -> Option<String> {
+pub(crate) fn imagen(p: &Path) -> Option<String> {
     let d = fs::read(p).ok().filter(|d| !d.is_empty() && d.len() < 3_000_000)?;
     let tipo = if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) { "png" } else { "jpeg" };
     Some(format!("data:image/{tipo};base64,{}", base64::engine::general_purpose::STANDARD.encode(d)))

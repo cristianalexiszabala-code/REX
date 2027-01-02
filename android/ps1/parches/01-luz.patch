@@ -1,0 +1,200 @@
+diff --git a/Makefile b/Makefile
+index c72426a..1950ad2 100644
+--- a/Makefile
++++ b/Makefile
+@@ -271,6 +271,11 @@ endif
+ 
+ # builtin gpu
+ OBJS += plugins/gpulib/gpu.o plugins/gpulib/vout_pl.o plugins/gpulib/prim.o
++# REX: the light with rays
++OBJS += rex/rex_luz.o
++CFLAGS += -I$(CURDIR)/rex
++$(OBJDIR)/rex/rex_luz.o: CXXFLAGS += -std=c++17 -O2 -fno-fast-math
++CC_LINK = $(CXX)
+ ifeq "$(USE_ASYNC_GPU)" "1"
+ OBJS += plugins/gpulib/gpu_async.o
+ $(OBJDIR)/plugins/gpulib/%.o: CFLAGS += -DUSE_ASYNC_GPU
+diff --git a/frontend/libretro.c b/frontend/libretro.c
+index b5e9f53..60f739a 100644
+--- a/frontend/libretro.c
++++ b/frontend/libretro.c
+@@ -2301,6 +2301,8 @@ static int GunconAdjustY = 0;
+ static float GunconAdjustRatioX = 1;
+ static float GunconAdjustRatioY = 1;
+ 
++#include "rex_luz.h"
++
+ static void update_variables(bool in_flight)
+ {
+    struct retro_variable var;
+@@ -2832,6 +2834,23 @@ static void update_variables(bool in_flight)
+          pl_rearmed_cbs.scale_hires = 1;
+    }
+ 
++   {
++      // REX: the light with rays (android/ps1/rex)
++      static const char * const claves[3] = { "pcsx_rearmed_rex_luz", "pcsx_rearmed_rex_reflejos", "pcsx_rearmed_rex_detalle" };
++      int niveles[3] = { 0, 0, 0 }, i, antes = rexOn;
++      for (i = 0; i < 3; i++)
++      {
++         var.key = claves[i];
++         var.value = NULL;
++         if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
++            niveles[i] = atoi(var.value);
++      }
++      rexNiveles(niveles[0], niveles[1], niveles[2]);
++      // the compiled code chose how to calculate each point
++      if (in_flight && antes != rexOn)
++         new_dynarec_clear_full();
++   }
++
+ #ifdef USE_ASYNC_GPU
+    var.key = "pcsx_rearmed_gpu_thread_rendering";
+    var.value = NULL;
+diff --git a/jni/Android.mk b/jni/Android.mk
+index 6963496..6b90c57 100644
+--- a/jni/Android.mk
++++ b/jni/Android.mk
+@@ -68,6 +68,9 @@ SOURCES_C += $(SPU_DIR)/dma.c \
+ SOURCES_C += $(GPU_DIR)/gpu.c \
+              $(GPU_DIR)/prim.c \
+              $(GPU_DIR)/vout_pl.c
++# REX: the light with rays
++SOURCES_C += $(ROOT_DIR)/rex/rex_luz.cpp
++EXTRA_INCLUDES += $(ROOT_DIR)/rex
+ 
+ # cdrcimg
+ SOURCES_C += $(CDR_DIR)/cdrcimg.c
+@@ -269,6 +272,7 @@ endif
+ LOCAL_MODULE        := retro
+ LOCAL_SRC_FILES     := $(SOURCES_C) $(SOURCES_ASM)
+ LOCAL_CFLAGS        := $(COREFLAGS)
++LOCAL_CPPFLAGS      := -std=c++17 -O2 -fno-fast-math
+ LOCAL_C_INCLUDES    := $(ROOT_DIR)/include
+ LOCAL_C_INCLUDES    += $(DEPS_DIR)/crypto
+ LOCAL_C_INCLUDES    += $(EXTRA_INCLUDES)
+diff --git a/jni/Application.mk b/jni/Application.mk
+index a252a72..338f063 100644
+--- a/jni/Application.mk
++++ b/jni/Application.mk
+@@ -1 +1,2 @@
+ APP_ABI := all
++APP_STL := c++_static
+diff --git a/libpcsxcore/gte.c b/libpcsxcore/gte.c
+index ee088bb..196e1a4 100644
+--- a/libpcsxcore/gte.c
++++ b/libpcsxcore/gte.c
+@@ -565,6 +565,14 @@ static u32 gteMAC123f(psxCP2Regs *regs, s32 vx, s32 vy, s32 vz,
+ 
+ #endif
+ 
++#include "rex_luz.h"
++// REX: the depth of each point, for the light with rays
++static noinline void rex_point(const psxCP2Regs *regs, s32 ir1, s32 ir2, s32 sz, s32 vx, s32 vy, s32 vz, s32 sx, s32 sy)
++{
++	struct rex_punto p = { ir1, ir2, (vx & 0xffff) | ((u32)vy << 16), vz & 0xffff, sz };
++	rexGte(&p, (sx & 0xffff) | ((u32)sy << 16), gteOFX, gteOFY, gteH);
++}
++
+ static inline force_inline void gteRTPS(psxCP2Regs *regs, int shift, int lm)
+ {
+ 	s32 vx = gteVX0, vy = gteVY0, vz = gteVZ0;
+@@ -594,6 +602,8 @@ static inline force_inline void gteRTPS(psxCP2Regs *regs, int shift, int lm)
+ 
+ 	gteSX2 = limG1(&flags, mac0flags(&flags, gteOFX + (s64)gteIR1 * quotient) >> 16);
+ 	gteSY2 = limG2(&flags, mac0flags(&flags, gteOFY + (s64)gteIR2 * quotient) >> 16);
++	if (unlikely(rexOn))
++		rex_point(regs, gteIR1, gteIR2, sz3, vx, vy, vz, gteSX2, gteSY2);
+ 
+ 	gteMAC0 = mac0 = mac0flags(&flags, gteDQB + (s64)gteDQA * quotient);
+ 	gteIR0 = limH(&flags, mac0 >> 12);
+@@ -630,6 +640,8 @@ static inline force_inline void gteRTPT(psxCP2Regs *regs, int shift, int lm)
+ 		fSZ(v) = sz3;
+ 		fSX(v) = limG1(&flags, mac0flags(&flags, gteOFX + (s64)ir1 * quotient) >> 16);
+ 		fSY(v) = limG2(&flags, mac0flags(&flags, gteOFY + (s64)ir2 * quotient) >> 16);
++		if (unlikely(rexOn))
++			rex_point(regs, ir1, ir2, sz3, vx, vy, vz, fSX(v), fSY(v));
+ 	}
+ 
+ 	gteMAC1 = mac1;
+diff --git a/libpcsxcore/new_dynarec/assem_arm64.c b/libpcsxcore/new_dynarec/assem_arm64.c
+index 97ca617..1f0bb4c 100644
+--- a/libpcsxcore/new_dynarec/assem_arm64.c
++++ b/libpcsxcore/new_dynarec/assem_arm64.c
+@@ -1798,6 +1798,7 @@ static void c2op_epilogue(u_int op,u_int reglist)
+ }
+ 
+ #include "../gte_arm64.h"
++#include "rex_luz.h"
+ 
+ static void c2op_assemble(struct compile_state *st, int i, const struct regstat *i_regs)
+ {
+@@ -1827,7 +1828,7 @@ static void c2op_assemble(struct compile_state *st, int i, const struct regstat
+     switch (c2op) {
+ #ifndef DRC_DBG
+       case GTEOP_RTPS:
+-        if (shift && !lm)
++        if (shift && !lm && !rexOn) // REX: the C one tells the depth
+           handler = need_flags ? gteRTPS_sf1lm0_arm64 : gteRTPS_sf1lm0_nf_arm64;
+         goto do_handler;
+       do_handler:
+diff --git a/plugins/gpulib/gpu.c b/plugins/gpulib/gpu.c
+index 4ffc813..4ddae0c 100644
+--- a/plugins/gpulib/gpu.c
++++ b/plugins/gpulib/gpu.c
+@@ -834,9 +834,13 @@ breakloop:
+   return pos;
+ }
+ 
++#include "rex_luz.h"
++
+ static noinline int do_cmd_buffer(struct psx_gpu *gpu, uint32_t *data, int count,
+     int *cycles_sum, int *cycles_last)
+ {
++  uint32_t rex_regs[8];
++  int rex_pos;
+   int cmd, pos;
+   uint32_t old_e3 = gpu->ex_regs[3];
+   int vram_dirty = 0;
+@@ -896,6 +900,9 @@ static noinline int do_cmd_buffer(struct psx_gpu *gpu, uint32_t *data, int count
+       continue;
+     }
+ 
++    rex_pos = pos;
++    if (unlikely(rexOn))
++      memcpy(rex_regs, gpu->ex_regs, sizeof(rex_regs));
+     if (gpu->frameskip.active && gpu->frameskip.allow)
+       pos += do_cmd_list_skip(gpu, data + pos, count - pos,
+                cycles_sum, cycles_last, &cmd);
+@@ -908,6 +915,8 @@ static noinline int do_cmd_buffer(struct psx_gpu *gpu, uint32_t *data, int count
+                cycles_sum, cycles_last, &cmd);
+       vram_dirty = 1;
+     }
++    if (unlikely(rexOn))
++      rexDibujos(data + rex_pos, pos - rex_pos, rex_regs);
+ 
+     if (cmd == -1)
+       // incomplete cmd
+diff --git a/plugins/gpulib/vout_pl.c b/plugins/gpulib/vout_pl.c
+index feb6389..a0dddea 100644
+--- a/plugins/gpulib/vout_pl.c
++++ b/plugins/gpulib/vout_pl.c
+@@ -25,6 +25,8 @@ int vout_finish(void)
+   return 0;
+ }
+ 
++#include "rex_luz.h"
++
+ static void check_mode_change(struct psx_gpu *gpu, int force)
+ {
+   int w = gpu->screen.hres;
+@@ -94,6 +96,9 @@ int vout_update(struct psx_gpu *gpu, int src_x, int src_y)
+     return 0;
+ 
+   check_mode_change(gpu, 0);
++  if (rexOn && bpp == 16)
++    rexPantalla(gpu->vram, src_x + src_x2, src_y, x, y, w, h, gpu->screen.hres,
++      gpu->state.screen_centering_type == C_BORDERLESS ? gpu->screen.h : gpu->screen.vres);
+   if (gpu->state.enhancement_active) {
+     if (!gpu->state.enhancement_was_active)
+       return 0; // buffer not ready yet

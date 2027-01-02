@@ -17,7 +17,13 @@ Dos motores libres, los dos dentro de REX (`android/rex-movil/ps1`, en Rust). Se
 - Sonido en fila, arreglos por juego adentro, idioma, pantalla ancha y velocidad del procesador como opciones.
 - Las partidas siguen en la misma carpeta (`REX_PS2_DATOS`).
 
+## Qué añade `parches/02-luz.patch`
+
+Luces, sombras y reflejos con rayos, con las mismas opciones que en PSREX: `play_rex_luz` (0 a 5; 4 y 5 son ray tracing con los triángulos del juego), `play_rex_reflejos` y `play_rex_detalle`. Lo que comparten los dos motores está en `android/luz/` y `armar.sh` lo copia antes de los parches. La PS2 solo entrega triángulos ya puestos en la pantalla: `RexLuzGL.h` deduce de ahí la distancia, el piso y cómo se movió la cámara. La luz se pone antes del primer dibujo plano, para no tocar los marcadores. Al cambiarlo, subir `PS2REX_V` (ps1.rs y emu_juego.rs). Medido en Linux sin tarjeta gráfica; falta verlo en juegos comerciales.
+
 ## Probar
+
+`banco/cuarto.py <carpeta>` y `banco/disco.py <salida.iso> <carpeta>` arman el cuarto de prueba de los rayos sin ps2dev.
 
 `banco/disco.py <salida.iso>` arma el disco de un juego libre nuestro (`juego.c`; `juego.sh` lo compila con ps2dev; lo compilado está en `banco/juego/`, con el sonido de [ps2sdk](https://github.com/ps2dev/ps2sdk), licencia AFL 2.0). `examples/correr.rs` lo juega sin pantalla: `MARCA=123d30` enseña cuadros, sectores leídos, vueltas libres del procesador, fallos y sonido. En Linux sin pantalla hace falta `EGL_PLATFORM=surfaceless` y `LD_PRELOAD=libstdc++.so.6`.
 

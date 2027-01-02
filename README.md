@@ -38,7 +38,23 @@
 | 👥 **Un perfil por persona** | Cada jugador tiene su nombre, su fondo, su voz de bienvenida, sus estadísticas y sus logros. |
 | 🌍 **En tu idioma** | La app viene en español e inglés, y el instalador te deja elegir el idioma desde el primer paso. |
 
-## 🆕 Novedades de la v0.49
+## 🆕 Novedades de la v0.50
+
+- **Menús dentro del juego más simples:** los de consolas, RPG Maker, Ren'Py y los demás motores ahora son iguales, lisos y por filas. No se quitó ningún ajuste.
+- **Controles del celular más fáciles:** eliges el mando viendo un dibujo, y «Volver» y «Salir» quedan siempre a la vista.
+- **Ray tracing en PS1, PSP y PS2:** luz que rebota, sombras del sol, lámparas, reflejos en el piso y relieve. Viene apagado porque gasta mucha gráfica; los niveles altos son para equipos fuertes. Si ya tenías los motores, toca «Actualizar».
+- **Ray tracing en juegos 3D de PC:** sombras, luz que rebota y reflejos en el piso en juegos de DirectX 9 y 11, con un botón en la ficha del juego y cuatro niveles; el último agrega sombras de sol a los juegos viejos que casi no las traen. Viene apagado. Solo alcanza lo que se ve en pantalla, y no se pone en juegos con anti-trampas.
+- **Mejorar texturas en juegos de PC:** REX redibuja las imágenes al doble de detalle sin tocar los originales. Sirve en Ren'Py, RPG Maker MV/MZ, Tyrano, Godot y juegos de DirectX 9 y 11 (muchos de Unity, Unreal y GameMaker). No se pone en juegos con anti-trampas. Las texturas de los motores 2D también se pueden llevar al celular.
+- **Subtítulos y doblaje de las voces:** Alt+V escucha solo el juego y pone lo que dicen en español; si quieres, también lo dice con una voz de IA para cada personaje. Entiende japonés e inglés y llega 1 o 2 segundos tarde. El sonido no sale de tu PC; los modelos se descargan aparte.
+- **Traducir el texto dibujado en las imágenes:** botones, carteles y menús que son un dibujo. Guarda copia de los originales.
+- **Biblioteca de traducciones:** baja la traducción que otra persona ya hizo o publica la tuya. Para publicar hace falta una cuenta de GitHub; para bajar, no.
+- **Traductor sin repeticiones:** ya no se llena de frases repetidas ni se queda quieto en un porcentaje por eso.
+- **Minecraft:** mods, texturas y shaders desde Modrinth con un botón (Java), y trucos en tus propios mundos, de Java y Bedrock, con copia y «Deshacer».
+- **Juegos en .rar, .zip y .7z en el PC**, con clave o en partes. El celular también abre los .rar partidos.
+- **PS2REX en el PC a su velocidad:** se arregló el sonido cortado y el juego lento, y las flechas también mueven la palanca.
+- **Juegos del celular más fluidos:** RPG Maker MV y MZ le piden menos a la gráfica, y Ren'Py baja un poco la nitidez solo si el celular no alcanza.
+
+## Novedades de la v0.49
 
 - **Controles a tu gusto en el PC:** eliges si juegas con teclado, teclado y ratón o mando, partes de un estilo listo (WASD, atacar con clics…) y cambias cada tecla. Sirve en los emuladores y en los juegos de tu biblioteca; ahí F9 pausa tus teclas para poder escribir.
 - **Portada, fondo y logo solos en el PC:** REX los toma de Steam, del propio juego o de internet, y tú puedes poner los tuyos. La búsqueda en internet se apaga en Ajustes.
