@@ -148,7 +148,7 @@
     d.addEventListener("click", e => {
       const a = e.target.closest("[data-a]")?.dataset.a;
       if (a === "ok" || e.target === d) d.close();
-      if (a === "estilo") { d.close(); window.RexMovilDiseno?.abrir(); }
+      if (a === "estilo") window.RexMovilDiseno?.abrir(); // encima: al volver sigues en Ajustes
     });
     d.addEventListener("close", () => { d.remove(); pintaHoja = null; });
     pintaHoja(); d.showModal();

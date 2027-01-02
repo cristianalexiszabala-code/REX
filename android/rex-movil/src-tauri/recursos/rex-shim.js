@@ -314,6 +314,7 @@
     if (!d || d.rex !== true || e.source !== parent) return;
     if (d.op === "menu") window.REXMenu ? window.REXMenu() : avisar({ op: "aviso", texto: "Este juego no tiene menú de trucos" });
     if (d.op === "atras") {
+      if (window.RexMando?.atras?.()) return;   // primero se cierra lo de REX (menú, edición, teclado)
       // Igual que la tecla Escape / botón derecho: cancelar o abrir el menú del juego.
       // Chrome ignora keyCode al crear el evento (queda 0) y MV/MZ leen keyCode: se fuerza.
       const esc = tipo => {

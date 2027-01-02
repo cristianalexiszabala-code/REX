@@ -431,14 +431,30 @@ class RexCapa : Service() {
         val d = resources.displayMetrics.density
         text = t; textSize = 15f; setTextColor(Color.WHITE)
         setPadding((8 * d).toInt(), (9 * d).toInt(), (8 * d).toInt(), (9 * d).toInt())
+        minHeight = (44 * d).toInt(); gravity = Gravity.CENTER_VERTICAL
         setOnClickListener { f() }
     }
 
-    /** Pone el panel centrado y con desplazamiento, para que quepa con el celular acostado. Tocar fuera lo cierra. */
-    private fun ventana(m: LinearLayout) {
+    /** Panel centrado con barra fija «‹ Volver · título · ✕» y debajo lo que se desplaza (cabe con el celular acostado).
+     *  Tocar fuera también lo cierra. La ventana no toma el foco (se lo quitaría a Moonlight), así que el «atrás»
+     *  del celular no le llega: por eso los dos botones. */
+    private fun ventana(m: LinearLayout, titulo: String, volver: () -> Unit = { cerrarMenu() }) {
         cerrarMenu()
         val d = resources.displayMetrics.density
-        val caja = ScrollView(this).apply { addView(m); isClickable = true }
+        val boton = { t: String, f: () -> Unit -> texto(t, f).apply { gravity = Gravity.CENTER; minWidth = (48 * d).toInt(); minHeight = (48 * d).toInt(); setTextColor(Color.parseColor("#22D3EE")) } }
+        val cabecera = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(boton("‹ Volver", volver))
+            addView(TextView(this@RexCapa).apply { text = titulo; textSize = 16f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding((8 * d).toInt(), 0, (8 * d).toInt(), 0) },
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(boton("✕") { cerrarMenu() })
+        }
+        m.background = null; m.setPadding(0, 0, 0, 0)
+        val caja = panel().apply {
+            isClickable = true
+            addView(cabecera, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(ScrollView(this@RexCapa).apply { addView(m) })
+        }
         val fondo = FrameLayout(this).apply {
             setBackgroundColor(Color.argb(90, 0, 0, 0))
             setPadding((12 * d).toInt(), (12 * d).toInt(), (12 * d).toInt(), (12 * d).toInt())
@@ -455,25 +471,31 @@ class RexCapa : Service() {
         v.soltarTodo()
         val m = panel()
         fun opcion(t: String, f: () -> Unit) = m.addView(texto(t, f))
-        opcion("✖ Cerrar el mando") { cerrarConAviso() }
-        if (mandoVisible) opcion("👆 Tocar la pantalla (elegir juego, menús)") { modoTocar() }
-        else opcion("🎮 Volver al mando de REX") { cerrarMenu(); mostrarMando() }
-        opcion("⚙ Elegir qué botones se ven") { elegirBotones() }
-        opcion("✋ Mover botones") { cerrarMenu(); mostrarMando(); v.soltarTodo(); v.moviendo = true; v.invalidate() }
-        opcion((if (v.cruzPalo) "✅" else "⬜") + " La cruz normal también camina") {
-            v.cruzPalo = !v.cruzPalo; prefs.edit().putBoolean("cruzPalo", v.cruzPalo).apply(); abrirMenu()
-        }
-        opcion("➕ Mando más grande") { v.escala = min(1.5f, v.escala + 0.1f); guardar(v) }
-        opcion("➖ Mando más pequeño") { v.escala = max(0.6f, v.escala - 0.1f); guardar(v) }
-        opcion("👁 Más / menos transparente") { v.opacidad = if (v.opacidad > 0.3f) v.opacidad - 0.15f else 0.85f; guardar(v) }
+        /** «－  nombre  ＋» en una fila; el panel sigue abierto. */
+        fun menosMas(t: String, menos: () -> Unit, mas: () -> Unit) = m.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            val ancho = (56 * resources.displayMetrics.density).toInt()
+            addView(texto("－", menos).apply { gravity = Gravity.CENTER; textSize = 20f }, LinearLayout.LayoutParams(ancho, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(TextView(this@RexCapa).apply { text = t; textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(texto("＋", mas).apply { gravity = Gravity.CENTER; textSize = 20f }, LinearLayout.LayoutParams(ancho, LinearLayout.LayoutParams.WRAP_CONTENT))
+        })
         m.addView(TextView(this).apply { text = "Cómo lo recibe el PC"; textSize = 13f; setTextColor(Color.parseColor("#22D3EE")) })
         val marcado = modoPc.ifEmpty { elegida().ifEmpty { "xbox" } }
-        for ((id, t) in listOf("xbox" to "Mando Xbox", "teclado" to "Teclado: flechas", "wasd" to "Teclado: WASD"))
+        for ((id, t) in listOf("xbox" to "Mando Xbox", "teclado" to "Flechas del teclado", "wasd" to "WASD del teclado"))
             opcion((if (marcado == id) "◉ " else "○ ") + t) {
                 cerrarMenu()
                 if (porMandoReal) prefs.edit().putString("salida", if (id == "xbox") "" else id).apply()
                 else ponerModo(id)
             }
+        opcion("✋ Mover botones") { cerrarMenu(); mostrarMando(); v.soltarTodo(); v.moviendo = true; v.invalidate() }
+        opcion("⚙ Elegir qué botones se ven") { elegirBotones() }
+        opcion((if (v.cruzPalo) "✅" else "⬜") + " La cruz normal también camina") {
+            v.cruzPalo = !v.cruzPalo; prefs.edit().putBoolean("cruzPalo", v.cruzPalo).apply(); abrirMenu()
+        }
+        menosMas("Tamaño", { v.escala = max(0.6f, v.escala - 0.1f); guardar(v) }, { v.escala = min(1.5f, v.escala + 0.1f); guardar(v) })
+        menosMas("Transparencia", { v.opacidad = min(0.85f, v.opacidad + 0.15f); guardar(v) }, { v.opacidad = max(0.25f, v.opacidad - 0.15f); guardar(v) })
+        if (mandoVisible) opcion("👆 Tocar la pantalla (elegir juego, menús)") { modoTocar() }
+        else opcion("🎮 Volver al mando de REX") { cerrarMenu(); mostrarMando() }
         opcion("🔄 Reconectar con el PC") { cerrarMenu(); Thread { abrirSesion() }.start() }
         opcion("⚡ Abrir REX (trucos, partidas)") {
             cerrarMenu()
@@ -481,7 +503,8 @@ class RexCapa : Service() {
                 it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT); startActivity(it)
             }
         }
-        ventana(m)
+        opcion("✖ Quitar el mando de la pantalla") { cerrarConAviso() }
+        ventana(m, "Mando")
         // Se pregunta al PC sin frenar la ventana; si cambió (otro juego delante), se vuelve a pintar.
         val este = menu
         if (!porMandoReal) Thread {
@@ -520,7 +543,6 @@ class RexCapa : Service() {
             casillas.forEach { it() }
         }
         fun fila() = LinearLayout(this).also { m.addView(it) }
-        m.addView(TextView(this).apply { text = "Botones que quieres ver"; textSize = 16f; setTextColor(Color.WHITE) })
         fila().apply {
             addView(texto("🗡 Solo lo de RPG") {
                 escondidos.clear()
@@ -538,8 +560,7 @@ class RexCapa : Service() {
                 f.addView(c, LinearLayout.LayoutParams((104 * d).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT))
             }
         }
-        m.addView(texto("✓ Listo") { cerrarMenu() }.apply { setTextColor(Color.parseColor("#22D3EE")); gravity = Gravity.CENTER })
-        ventana(m)
+        ventana(m, "Botones que quieres ver") { abrirMenu() }
     }
 
     /** Posiciones movidas por el jugador, como fracción de la pantalla (una por orientación). */

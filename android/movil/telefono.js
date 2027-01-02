@@ -797,7 +797,7 @@
     nuevo.removeAttribute("src"); viejo.replaceWith(nuevo);
     $("#visor").hidden = true; $("#app").hidden = false;
     document.body.classList.remove("jugando");
-    enJuego = null; localStorage.removeItem("rex.abierto");
+    enJuego = null; panelAbierto = false; localStorage.removeItem("rex.abierto");
     soltarEncendida();
     completa(false);
     try { girar("auto"); screen.orientation?.unlock?.(); if (document.fullscreenElement) await document.exitFullscreen(); } catch {}
@@ -812,7 +812,7 @@
   function mostrarBotones(abrir) {
     const b = $("#visorBotones"); b.classList.add("ver"); b.classList.toggle("abierto", !!abrir);
     b.querySelector(".asa").setAttribute("aria-expanded", !!abrir);
-    clearTimeout(tBot); tBot = setTimeout(() => { b.classList.remove("ver", "abierto"); b.querySelector(".asa").setAttribute("aria-expanded", false); }, abrir ? 5000 : 2500);
+    clearTimeout(tBot); tBot = setTimeout(() => { b.classList.remove("ver", "abierto"); b.querySelector(".asa").setAttribute("aria-expanded", false); }, abrir ? 10000 : 2500);
   }
   $("#visorBotones").addEventListener("click", async e => {
     const v = e.target.closest("[data-v]")?.dataset.v; if (!v) return;
@@ -826,9 +826,11 @@
     if (v === "informe") hojaInforme();
     // Antes: confirm() nativo (en el APK a veces no sale y devuelve «no») + history.back() (se leía como
     // «atrás» del juego y pedía pulsar otra vez). Ahora pregunta con una hoja de REX y sale directo.
-    if (v === "salir") hoja(`<h2>¿Salir del juego?</h2><p class="ayuda">Guarda antes en el juego si no lo has hecho.</p>
-      <button class="b primario ancho" data-a="salir">🚪 Salir</button>`, a => a === "salir" && salir());
+    if (v === "salir") preguntarSalir();
   });
+  const preguntarSalir = () => hoja(`<h2>¿Salir del juego?</h2><p class="ayuda">Guarda antes en el juego si no lo has hecho.</p>
+      <button class="b primario ancho" data-a="salir">🚪 Salir</button>`, a => a === "salir" && salir());
+  window.REX_PREGUNTAR_SALIR = () => enJuego && preguntarSalir();
   /* ---------------- «el juego no carga»: motivo, qué hacer y copiar informe ----------------
      (pedido de Qol: que REX diga por qué y deje mandar el informe). Lo llena shim.js con op error/falta/fallo. */
   let diag = { errores: [], faltan: [], fallo: null, desde: 0 };
@@ -882,7 +884,7 @@
     });
   }
   // Botón atrás de Android: primero intenta "cancelar" en el juego; si se pulsa dos veces seguidas, sale.
-  let ultimoAtras = 0;
+  let ultimoAtras = 0, panelAbierto = false;
   addEventListener("popstate", () => {
     if (tragarAtras) { tragarAtras = false; return; }
     if (!enJuego) return;
@@ -890,6 +892,8 @@
   });
   // true = sale del juego.
   function atrasEnJuego() {
+    // Con el menú de controles, la edición o el teclado abiertos, «atrás» los cierra y no cuenta para salir.
+    if (panelAbierto) { ultimoAtras = 0; alJuego({ op: "atras" }); return false; }
     if (Date.now() - ultimoAtras < 1500) { salir(); return true; }
     ultimoAtras = Date.now();
     alJuego({ op: "atras" });
@@ -910,7 +914,8 @@
     }
     if (d.op === "partida") aviso("💾 Partida guardada");
     if (d.op === "sacadas") alSacar?.();
-    if (d.op === "salir") salir();
+    if (d.op === "salir") d.preguntar ? preguntarSalir() : salir();
+    if (d.op === "panel") panelAbierto = !!d.abierto;
     if (d.op === "aviso") aviso(d.texto);
     if (d.op === "error") { console.warn("[juego]", d.texto); if (diag.errores.length < 30) diag.errores.push(d); }
     if (d.op === "falta" && diag.faltan.length < 60 && !diag.faltan.some(f => f.url === d.url)) diag.faltan.push(d);
@@ -921,6 +926,7 @@
   // En captura: el marco se cambia por uno nuevo al salir, así el aviso sigue valiendo.
   document.addEventListener("load", e => {
     if (e.target?.id !== "juegoMarco") return;
+    panelAbierto = false;
     const c = localStorage.getItem("rex.mando");
     if (enJuego && c) setTimeout(() => alJuego({ op: "mando", accion: "importar", valor: c }), 300);
     if (enJuego) setTimeout(() => enJuego && alJuego({ op: "vista", ...vistaDe(enJuego) }), 300);

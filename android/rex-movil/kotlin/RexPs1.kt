@@ -1016,17 +1016,20 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         val fondo = FrameLayout(this).apply { setBackgroundColor(0x99000000.toInt()); setOnClickListener { cerrarMenu() } }
         val panel = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; background = caja(FONDO, 18); isClickable = true }
         val lado = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(12), dp(4), dp(12)) }
-        lado.mas(boton("▶ Seguir", true) { cerrarMenu() })
-        for ((id, n) in listOf("partida" to "💾 Partida", "trucos" to "⚡ Trucos", "ajustes" to "🚀 Rendimiento", "mando" to "🎮 Controles", "celular" to "📊 Celular")) lado.mas(boton(n) { ver(id) })
+        // «Seguir» arriba y «Salir» abajo, siempre a la vista: solo se desplazan las secciones.
+        lado.mas(boton("▶ Seguir jugando", true) { cerrarMenu() })
+        val secciones = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        for ((id, n) in listOf("partida" to "💾 Partida", "trucos" to "⚡ Trucos", "ajustes" to "🚀 Rendimiento", "mando" to "🎮 Controles", "celular" to "📊 Celular")) secciones.mas(boton(n) { ver(id) })
         if (retroceder()) boton("⏪ Retroceder") {}.also { b ->
-            b.visibility = View.GONE; lado.mas(b)
+            b.visibility = View.GONE; secciones.mas(b)
             orden("retro_lista") { r ->
                 val l = JSONObject(r).getJSONArray("s")
                 if (l.length() > 0) { b.visibility = View.VISIBLE; b.setOnClickListener { verRetroceder((0 until l.length()).map { l.getInt(it) }) } }
             }
         }
-        lado.mas(boton("✕ Salir") { salir() })
-        panel.addView(ScrollView(this).apply { addView(lado); isVerticalScrollBarEnabled = false }, LinearLayout.LayoutParams(dp(172), -1))
+        lado.addView(ScrollView(this).apply { addView(secciones); isVerticalScrollBarEnabled = false }, LinearLayout.LayoutParams(-1, 0, 1f))
+        lado.mas(boton("✕ Salir del juego") { salir() })
+        panel.addView(lado, LinearLayout.LayoutParams(dp(172), -1))
         cuerpo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(12), dp(16), dp(16)) }
         panel.addView(ScrollView(this).apply { addView(cuerpo) }, LinearLayout.LayoutParams(0, -1, 1f))
         fondo.addView(panel, FrameLayout.LayoutParams(min(dp(760), raiz.width - dp(24)), -1, Gravity.CENTER).apply { topMargin = dp(10); bottomMargin = dp(10) })
@@ -1226,9 +1229,9 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     }
 
     /* ---------------- controles ---------------- */
+    private var masMando = false
     private fun verMando() {
         cuerpo.mas(letra("Controles", 20f, fuerte = true))
-        cuerpo.mas(interruptor("🎯 Controles solo para este juego", propio) { ponerPropio(it); ver("mando") })
         cuerpo.mas(boton("✋ Mover los botones a mi gusto", true) { moverBotones() })
         cuerpo.mas(letra("Arrastra cada uno a donde te quede cómodo. " + if (propio) "Se guarda solo para este juego." else "Se guarda aparte para cada consola.", 13f, GRIS))
         fun barra(t: String, clave: String, desde: Int, hasta: Int, normal: Int) = cuerpo.mas(tarjeta {
@@ -1242,25 +1245,31 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         })
         barra("Tamaño de los botones", clave("tam"), 70, 140, 100)
         barra("Qué tanto se ven", clave("opacidad"), 10, 100, 55)
+        cuerpo.mas(interruptor("🎯 Controles solo para este juego", propio) { ponerPropio(it); ver("mando") })
         cuerpo.mas(interruptor("Vibrar al tocar", pref.getBoolean("vibrar", true)) { pref.edit().putBoolean("vibrar", it).apply() })
         if (!psp) cuerpo.mas(interruptor(if (consola == "ps1") "Palancas (DualShock). Solo para juegos que las usan" else "Palancas en la pantalla", conPalancas) { si -> pref.edit().putBoolean(clave("palancas"), si).apply(); mando.rehacer(); orden("palancas", JSONObject().put("si", si)) })
-        if (consola == "ps1") {
-            cuerpo.mas(interruptor("👥 Dos jugadores", dos) { pref.edit().putBoolean("dos", it).apply(); soltar(); ver("mando") })
-            if (dos) cuerpo.mas(letra(when (mandos().size) { 0 -> "Conecta un mando: será el jugador 2 y la pantalla el jugador 1."; 1 -> "Tu mando es el jugador 2 y la pantalla el jugador 1. Con otro mando, cada uno lleva el suyo."; else -> "Cada mando es un jugador." }, 13f, GRIS))
-        }
-        cuerpo.mas(tarjetaMisBotones())
-        cuerpo.mas(interruptor("⏩ en la pantalla: acelera mientras lo aprietas", pref.getBoolean(clave("rapido"), false)) { pref.edit().putBoolean(clave("rapido"), it).apply(); mando.rehacer() })
-        cuerpo.mas(interruptor("⏩ Cámara rápida siempre, sin sonido", rapido) { rapido = it })
-        cuerpo.mas(letra("Con un mando Bluetooth o USB los botones de la pantalla se esconden solos. Este menú se abre con «Atrás» o con Select + Start.", 13f, GRIS))
         cuerpo.mas(tarjeta {
             mas(letra("🎮 Botones de tu mando", 15f, fuerte = true))
             mas(letra(if (esperando != 0) "Ahora toca en tu mando el botón que quieres para «${NOMBRES[esperando]}». Con «Atrás» se cancela." else "Toca uno para cambiarlo.", 13f, if (esperando != 0) ACENTO else GRIS))
+            if (esperando != 0) mas(boton("Cancelar") { esperando = 0; ver("mando") })
             val hoy = teclas.entries.associate { it.value to it.key }
             for (par in NOMBRES.filter { !psp || it.key !in listOf(L2, R2, L3, R3) }.entries.chunked(3)) mas(fila(*par.map { (b, n) ->
                 boton("$n\n" + if (esperando == b) "…" else hoy[b]?.let { k -> KeyEvent.keyCodeToString(k).removePrefix("KEYCODE_").removePrefix("BUTTON_").replace('_', ' ') } ?: "sin botón", esperando == b) { esperando = b; ver("mando") }
             }.toTypedArray()))
             if (cambiadas().length() > 0) mas(boton("↺ Dejar los de fábrica") { pref.edit().remove(clave("mapa")).apply(); rehacerTeclas(); ver("mando") })
         })
+        // Lo que casi no se usa, plegado.
+        cuerpo.mas(boton(if (masMando) "▾ Menos opciones" else "▸ Más opciones") { masMando = !masMando; ver("mando") })
+        if (masMando) {
+            if (consola == "ps1") {
+                cuerpo.mas(interruptor("👥 Dos jugadores", dos) { pref.edit().putBoolean("dos", it).apply(); soltar(); ver("mando") })
+                if (dos) cuerpo.mas(letra(when (mandos().size) { 0 -> "Conecta un mando: será el jugador 2 y la pantalla el jugador 1."; 1 -> "Tu mando es el jugador 2 y la pantalla el jugador 1. Con otro mando, cada uno lleva el suyo."; else -> "Cada mando es un jugador." }, 13f, GRIS))
+            }
+            cuerpo.mas(tarjetaMisBotones())
+            cuerpo.mas(interruptor("⏩ en la pantalla: acelera mientras lo aprietas", pref.getBoolean(clave("rapido"), false)) { pref.edit().putBoolean(clave("rapido"), it).apply(); mando.rehacer() })
+            cuerpo.mas(interruptor("⏩ Cámara rápida siempre, sin sonido", rapido) { rapido = it })
+        }
+        cuerpo.mas(letra("Con un mando Bluetooth o USB los botones de la pantalla se esconden solos. Este menú se abre con «Atrás» o con Select + Start.", 13f, GRIS))
     }
     internal val NOMBRES = linkedMapOf(X to "✕ Cruz", CIRCULO to "○ Círculo", CUADRO to "□ Cuadrado", TRIANGULO to "△ Triángulo", L1 to "L1", R1 to "R1", L2 to "L2", R2 to "R2",
         L3 to "L3", R3 to "R3", START to "Start", SELECT to "Select", ARRIBA to "Arriba", ABAJO to "Abajo", IZQ to "Izquierda", DER to "Derecha")
@@ -1274,9 +1283,12 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         cerrarMenu(); pausa = true
         letrero?.let { raiz.removeView(it) }; letrero = null
         mando.visibility = View.VISIBLE; mando.moviendo = true; mando.invalidate()
+        val antes = pref.getString(clave("sitios"), null)   // para «Cancelar»
         barra = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; background = caja(FONDO, 14); setPadding(dp(10), dp(6), dp(2), dp(6))
-            mas(boton("✓ Listo", true) { dejarDeMover() }); mas(boton("－") { mando.crecer(-.1f) }); mas(boton("＋") { mando.crecer(.1f) }); mas(boton("↺ Como venían") { mando.deFabrica() })
+            mas(boton("✓ Listo", true) { dejarDeMover() })
+            mas(boton("✕ Cancelar") { pref.edit().apply { if (antes == null) remove(clave("sitios")) else putString(clave("sitios"), antes) }.apply(); mando.rehacer(); dejarDeMover() })
+            mas(boton("－") { mando.crecer(-.1f) }); mas(boton("＋") { mando.crecer(.1f) }); mas(boton("↺ Como venían") { mando.deFabrica() })
         }
         raiz.addView(barra, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         avisar("Arrastra un botón. Con － y ＋ cambias el tamaño del último que tocaste.")

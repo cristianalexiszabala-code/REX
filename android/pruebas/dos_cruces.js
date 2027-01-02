@@ -73,7 +73,7 @@ addEventListener('keydown',e=>{A.add(e.key);T.push('+'+e.key)},true);addEventLis
 
   // --- el menú «Cruces»
   const ver = async () => (await j.p.evaluate(() => [...document.querySelectorAll('.rxmd-c.rxmd-pal,.rxmd-c.rxmd-cruz')].map(e => e.classList.contains('rxmd-pal') ? 'mov' : 'normal').sort().join(' ')));
-  const elegir = async q => { await j.p.evaluate(() => { if (!document.querySelector('.rxmd-menu')) RexMando.menu(); }); await j.p.locator(`[data-cruces="${q}"]`).tap(); await espera(100); };
+  const elegir = async q => { await j.p.evaluate(() => { if (!document.querySelector('.rxmd-menu')) RexMando.menu(); document.querySelector('[data-d="cruces"]').open = true; }); await j.p.locator(`[data-cruces="${q}"]`).tap(); await espera(100); };
   for (const [q, sale] of [['palanca', 'mov'], ['cruceta', 'normal'], ['no', ''], ['las2', 'mov normal']]) {
     await elegir(q); ok(await ver() === sale, 'menú ' + q);
     await j.recargar(); ok(await ver() === sale, 'y dura al recargar (' + q + ')');
@@ -86,13 +86,13 @@ addEventListener('keydown',e=>{A.add(e.key);T.push('+'+e.key)},true);addEventLis
 
   // --- WASD y «＋ Cruz»
   await j.p.evaluate(() => RexMando.editar()); await espera(100);
-  await j.p.locator('[data-e="cruceta"]').tap(); await espera(100);
+  await j.p.locator('[data-e="masop"]').tap(); await j.p.locator('[data-e="cruceta"]').tap(); await espera(100);
   await j.p.locator('[data-dir="wasd"]').tap(); await espera(100);
   await j.foto('4_editar');
   const extra = (await j.cfg()).perfiles['RPG clásico'].at(-1);
   const encima = id => j.p.evaluate(id => { const r = document.querySelector(`.rxmd-c[data-id="${id}"]`).getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest(".rxmd-c")?.dataset.id === id; }, id);
   ok(await encima(extra.id), 'el panel no tapa la cruz que se edita');
-  await j.p.locator('[data-e="lado"]').tap(); await j.toque('touchStart', [360, 150]); await j.toque('touchEnd'); await espera(100);   // y se cierra el panel tocando fuera
+  await j.p.locator('[data-e="masop"]').tap(); await j.p.locator('[data-e="lado"]').tap(); await j.toque('touchStart', [360, 150]); await j.toque('touchEnd'); await espera(100);   // y se cierra el panel tocando fuera
   ok(await j.p.evaluate(() => { const b = document.querySelector('.rxmd-barra').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.height < 60; }), 'la barra cabe en una fila');
   ok(await encima('l') && await encima('menu'), 'con ⇕ se alcanza lo que tapaba la barra');
   await j.foto('5_barra_abajo');
