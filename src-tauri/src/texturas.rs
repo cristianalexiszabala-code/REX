@@ -139,7 +139,7 @@ pub struct Vista {
 }
 
 #[derive(Serialize)]
-struct Jugado { miradas: u64, puestas: u64, error: Option<String> }
+struct Jugado { miradas: u64, puestas: u64, filtros: u64, error: Option<String> }
 
 #[tauri::command]
 pub async fn texturas_ver(app: AppHandle, carpeta: String) -> Result<Option<Vista>, String> {
@@ -158,7 +158,7 @@ pub async fn texturas_ver(app: AppHandle, carpeta: String) -> Result<Option<Vist
             v.dx11 = j.sitio.as_ref().and_then(directx::marca_dx11);
             v.puesto_desde = fs::metadata(j.carpeta_hd().join("gancho.txt")).and_then(|m| m.modified()).ok()
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
-            v.jugado = directx::estado(&j.carpeta_hd()).map(|e| Jugado { miradas: e.miradas, puestas: e.puestas, error: e.error });
+            v.jugado = directx::estado(&j.carpeta_hd()).map(|e| Jugado { miradas: e.miradas, puestas: e.puestas, filtros: e.filtros, error: e.error });
             let trampas = antitrampas(&j, &carpeta);
             v.no = if !trampas.is_empty() { Some(format!("trampas:{}", trampas.join(", "))) } else if !v.puesto && j.raiz.join(j.dll_directx()).exists() { Some("otra".into()) } else { None };
         } else if v.total == 0 && v.hechas == 0 && !v.por_leer { return Ok(None); }

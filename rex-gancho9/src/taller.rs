@@ -41,12 +41,12 @@ pub fn anotar_estado(extra: &str) {
     let _ = std::fs::write(a.hd.join("estado.txt"), format!("gancho=1\nmiradas={}\npuestas={}\nanotadas={}\nmemoria={}\nfiltros={}\n{extra}", c.miradas.load(Relaxed), c.puestas.load(Relaxed), c.anotadas.load(Relaxed), c.gastada.load(Relaxed) >> 20, c.filtros.load(Relaxed)));
 }
 
-/// Por dónde va, solo si se pide (REX_TRAZA=1): para saber en qué paso se cerró un juego.
 /// Cuenta un filtro cambiado. El primero despierta al taller, que lo deja en estado.txt.
 pub fn filtrado() {
     if CUENTAS.filtros.fetch_add(1, Relaxed) == 0 { encargar(Box::new(|_| {})); }
 }
 
+/// Por dónde va, solo si se pide (REX_TRAZA=1): para saber en qué paso se cerró un juego.
 pub fn traza(que: &str) {
     static SI: OnceLock<bool> = OnceLock::new();
     if *SI.get_or_init(|| std::env::var_os("REX_TRAZA").is_some()) { eprintln!("gancho: {que}"); }

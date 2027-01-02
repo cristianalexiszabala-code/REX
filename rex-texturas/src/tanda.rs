@@ -189,7 +189,7 @@ fn de_la_grande(j: &Juego, parado: &(dyn Fn() -> bool + Sync)) -> Result<(), Str
     let listas = Mutex::new(vec![]);
     en_paralelo(&vistas, |a| {
         if parado() || !cabe(a.m) { return Ok(()); }
-        let cerca = |b: &Una| a.firma.iter().zip(&b.firma).map(|(x, y)| x.abs_diff(*y) as u32).sum::<u32>() <= 4 * a.firma.len() as u32;
+        let cerca = |b: &Una| a.firma.iter().zip(&b.firma).map(|(x, y)| x.abs_diff(*y) as u32).sum::<u32>() <= 12 * a.firma.len() as u32;
         let mut de: Vec<&Una> = vistas.iter().filter(|b| b.m.0 >= a.m.0 * 2 && b.m.0 * a.m.1 == b.m.1 * a.m.0 && cerca(b)).collect();
         de.sort_by_key(|b| b.m.0);
         let Some(im) = (!de.is_empty()).then(|| a.t.imagen()).flatten() else { return Ok(()) };
@@ -207,22 +207,26 @@ fn de_la_grande(j: &Juego, parado: &(dyn Fn() -> bool + Sync)) -> Result<(), Str
     Ok(())
 }
 
-/// ¿`chica` es `grande` reducida? Lo que las separa tiene que ser mucho menos que su propio dibujo.
+/// ¿`chica` es `grande` reducida? El mismo tono no basta: su dibujo fino tiene que subir y bajar
+/// en los mismos sitios (la compresión de cada una le mete un ruido distinto).
 fn es_copia(chica: &RgbaImage, grande: &RgbaImage) -> bool {
     let (w, h) = chica.dimensions();
     let g = image::imageops::resize(grande, w, h, image::imageops::Triangle);
-    let (mut lejos, mut dibujo, mut n) = (0u64, 0u64, 0u64);
+    let (mut lejos, mut n) = (0u64, 0u64);
+    let (mut ab, mut aa, mut bb) = (0f64, 0f64, 0f64);
     for y in 0..h {
         for x in 0..w {
-            let (a, b, v) = (chica.get_pixel(x, y), g.get_pixel(x, y), chica.get_pixel((x + 1) % w, y));
+            let (a, b) = (chica.get_pixel(x, y), g.get_pixel(x, y));
+            let (av, bv) = (chica.get_pixel((x + 1) % w, y), g.get_pixel((x + 1) % w, y));
             for c in 0..4 {
                 lejos += a[c].abs_diff(b[c]) as u64;
-                dibujo += a[c].abs_diff(v[c]) as u64;
+                let (p, q) = (a[c] as f64 - av[c] as f64, b[c] as f64 - bv[c] as f64);
+                (ab, aa, bb) = (ab + p * q, aa + p * p, bb + q * q);
                 n += 1;
             }
         }
     }
-    lejos <= n || (lejos * 5 <= dibujo * 3 && lejos <= n * 14)
+    lejos <= n || (lejos <= n * 16 && ab > 0.45 * (aa * bb).sqrt())
 }
 
 /// Reparte las piezas entre la mitad de los núcleos: el PC sigue respondiendo.

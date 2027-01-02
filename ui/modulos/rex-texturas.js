@@ -65,7 +65,7 @@
   // Unity y Unreal con DirectX 12: el gancho no ve nada. Se les puede pedir el 11.
   const juegoAhora = () => (typeof JUEGOS !== "undefined" && JUEGOS.find(x => x.id === j.id)) || j;
   const marcado = () => (juegoAhora().tecnologias || []).includes(v.dx11);
-  const noVe = () => v.puesto && !v.total && !v.hechas && (v.jugado ? !v.jugado.miradas && !v.jugado.error : (juegoAhora().ultima_vez || 0) > v.puesto_desde);
+  const noVe = () => v.puesto && !v.total && !v.hechas && (v.jugado ? !v.jugado.miradas && !v.jugado.filtros && !v.jugado.error : (juegoAhora().ultima_vez || 0) > v.puesto_desde);
 
   function dx12Html() {
     const dice = p(tr("Este juego dibuja con DirectX 12 y REX no ve sus imágenes."), "warn");

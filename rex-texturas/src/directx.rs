@@ -215,13 +215,13 @@ fn mitad(im: &RgbaImage) -> RgbaImage {
 
 /// Lo que cuenta el gancho después de jugar. None = el juego todavía no lo ha cargado.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Estado { pub miradas: u64, pub puestas: u64, pub memoria: u64, pub error: Option<String> }
+pub struct Estado { pub miradas: u64, pub puestas: u64, pub filtros: u64, pub memoria: u64, pub error: Option<String> }
 
 pub fn estado(hd: &Path) -> Option<Estado> {
     let t = fs::read_to_string(hd.join("estado.txt")).ok()?;
     let v = |k: &str| t.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix('='));
     let n = |k: &str| v(k).and_then(|s| s.parse().ok()).unwrap_or(0);
-    Some(Estado { miradas: n("miradas"), puestas: n("puestas"), memoria: n("memoria"), error: v("error").map(Into::into) })
+    Some(Estado { miradas: n("miradas"), puestas: n("puestas"), filtros: n("filtros"), memoria: n("memoria"), error: v("error").map(Into::into) })
 }
 
 /// Bytes de una imagen de ese tamaño ya mejorada (para saber si cabe en el disco).
