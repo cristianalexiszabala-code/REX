@@ -44,6 +44,6 @@ tocar "Salir"; sleep 5
 adb shell ls -lR $D/rapidas $D/partidas | tee /tmp/c/guardado.txt
 grep -q 0.estado /tmp/c/guardado.txt || { echo "::error::No guardó al salir"; MAL=1; }
 abrir; sleep 6; foto 8_seguir
-adb logcat -d | grep -E "FATAL|AndroidRuntime|DEBUG  |rex-ps1|$P" | tail -60
+adb logcat -d | grep -E "FATAL|AndroidRuntime|DEBUG  |rex-ps1|sonido:|$P" | tail -60
 adb logcat -d | grep -E "FATAL EXCEPTION|Fatal signal" && MAL=1
 exit ${MAL:-0}

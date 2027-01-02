@@ -393,6 +393,7 @@ mod nativo {
             let j = Partida::abrir(p, lista)?;
             // PS1 dibuja sin la gráfica: solo pasa por ella si hay filtros de REX que ponerle. Si no se puede, sale como siempre.
             if rex_ps1::grafica::hay_repaso() || rex_ps1::grafica::hay_luz() { if let Err(e) = j.con_grafica_propia() { rex_ps1::nucleo::apuntar(&e) } }
+            *PAREJO.lock().unwrap_or_else(|e| e.into_inner()) = None;
             g.0 = Some(j);
             Ok(())
         })();
@@ -428,6 +429,18 @@ mod nativo {
     /// PS2: cuántas veces hubo que sacarlo de una carga larga.
     #[no_mangle]
     pub extern "system" fn Java_com_cazu_rex_movil_Ps1Nativo_forzados(_: JNIEnv, _: JClass) -> jint { rex_ps1::nucleo::FORZADOS.load(std::sync::atomic::Ordering::Relaxed) as jint }
+
+    static PAREJO: Mutex<Option<rex_ps1::sonido::Parejo>> = Mutex::new(None);
+    #[no_mangle]
+    pub extern "system" fn Java_com_cazu_rex_movil_Ps1Nativo_parejo(env: JNIEnv, _: JClass, s: JShortArray, en: jint, caben: jint, hz: jint) -> jshortArray {
+        let mut m = vec![0i16; env.get_array_length(&s).unwrap_or(0) as usize];
+        if env.get_short_array_region(&s, 0, &mut m).is_err() { return std::ptr::null_mut() }
+        let d = PAREJO.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default)
+            .pasar(&m, en as f64, caben.max(1) as f64, hz.max(1) as f64, rex_ps1::sistema::ns());
+        let Ok(r) = env.new_short_array(d.len() as i32) else { return std::ptr::null_mut() };
+        let _ = env.set_short_array_region(&r, 0, &d);
+        JShortArray::into_raw(r)
+    }
 
     #[no_mangle]
     pub extern "system" fn Java_com_cazu_rex_movil_Ps1Nativo_segundo(_: JNIEnv, _: JClass, botones: jint, lx: jint, ly: jint, rx: jint, ry: jint) {

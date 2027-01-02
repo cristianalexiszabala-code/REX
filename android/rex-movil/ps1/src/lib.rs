@@ -21,6 +21,7 @@ pub mod pes;
 pub mod puertas;
 pub mod ritmo;
 pub mod sistema;
+pub mod sonido;
 pub mod vivo;
 pub mod vulkan;
 #[cfg(windows)]
