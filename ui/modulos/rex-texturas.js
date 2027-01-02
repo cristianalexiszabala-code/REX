@@ -69,7 +69,7 @@
     }
     let c = "";
     if (v.puesto && v.jugado?.error) c += p(tr("Este juego no dejó que REX mirara sus imágenes:") + " " + v.jugado.error, "warn");
-    else if (v.puesto && !v.jugado) c += p(tr("Listo. Juega unos minutos y vuelve aquí. Si al volver sigue este mensaje, el juego no usa DirectX 11 y no se puede."));
+    else if (v.puesto && !v.jugado) c += p(tr("Listo. Juega unos minutos y vuelve aquí. Si al volver sigue este mensaje, el juego no usa DirectX 9 ni 11 y no se puede."));
     else if (v.puesto && !v.total) c += p(tr("REX todavía no ha visto imágenes para mejorar. Juega un rato más, pasando por distintas partes."));
     else if (v.puesto && v.hechas === v.total) c += p(tr("Lo que viste al jugar ya está mejorado. Si juegas partes nuevas, vuelve para mejorar lo nuevo."));
     if (!v.total && v.puesto) return c + boton("usar", "Quitar de este juego", true);
@@ -126,7 +126,7 @@
       if (que === "mejorar") { ev = null; await inv("texturas_mejorar", { carpeta: de.carpeta, maxima }); }
       if (que === "reescalado") { boton.disabled = false; document.getElementById("detReescalado")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
       // Pone una .dll en el juego: se avisa antes.
-      if (que === "activar" && !await window.RexDialogo.preguntar({ titulo: tr("¿Activar en este juego?"), texto: tr("REX pone un archivo (d3d11.dll) en la carpeta del juego para ver y cambiar sus imágenes, y se quita con un botón. Úsalo solo en juegos de un jugador."), si: tr("Activar"), no: tr("Cancelar") })) { boton.disabled = false; return; }
+      if (que === "activar" && !await window.RexDialogo.preguntar({ titulo: tr("¿Activar en este juego?"), texto: con("REX pone un archivo ({d}) en la carpeta del juego para ver y cambiar sus imágenes, y se quita con un botón. Úsalo solo en juegos de un jugador.", { d: v.dll }), si: tr("Activar"), no: tr("Cancelar") })) { boton.disabled = false; return; }
       if (que === "activar") await inv("texturas_usar", { carpeta: de.carpeta, si: true });
       if (que === "usar") await inv("texturas_usar", { carpeta: de.carpeta, si: !v.puesto });
       if (que === "borrar") {
