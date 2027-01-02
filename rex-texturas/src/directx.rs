@@ -87,6 +87,21 @@ pub fn buscar(raiz: &Path) -> Option<Sitio> {
     None
 }
 
+/// Unity y Unreal dibujan a veces con DirectX 12, que el gancho no ve, y saben abrir con 11 si se
+/// les pide. Devuelve la marca del juego que hace que REX lo pida (ver `argumento_dx11`).
+pub fn marca_dx11(s: &Sitio) -> Option<&'static str> {
+    if s.version != 11 { return None; }
+    let exe = s.exe.to_lowercase();
+    let datos = format!("{}_Data", s.exe.rsplit_once('.').map_or(s.exe.as_str(), |x| x.0));
+    if s.carpeta.join("UnityPlayer.dll").is_file() || s.carpeta.join(datos).is_dir() { return Some("dx11_unity"); }
+    (exe.ends_with("-shipping.exe") || s.carpeta.components().any(|c| c.as_os_str().eq_ignore_ascii_case("binaries"))).then_some("dx11_unreal")
+}
+
+/// El argumento oficial de cada motor para abrir con DirectX 11.
+pub fn argumento_dx11(marca: &str) -> Option<&'static str> {
+    match marca { "dx11_unity" => Some("-force-d3d11"), "dx11_unreal" => Some("-dx11"), _ => None }
+}
+
 /// Cabecera de una imagen sin leerla entera.
 pub fn medir(p: &Path) -> Option<Cabeza> {
     let mut b = [0u8; 20];
@@ -292,7 +307,9 @@ mod pruebas {
         // Sin señales de DirectX 11 se buscan las de 9.
         exe("Cosa/Binaries/Win32/Cosa-Win32-Shipping.exe", 0x14c, b"Direct3DCreate9");
         assert_eq!(buscar(&d).unwrap().version, 11);
+        assert_eq!(marca_dx11(&buscar(&d).unwrap()), Some("dx11_unity"));
         fs::remove_file(d.join("UnityPlayer.dll")).unwrap();
+        assert_eq!(marca_dx11(&Sitio { carpeta: d.join("Cosa/Binaries/Win32"), exe: "Cosa.exe".into(), de_64: false, version: 11 }), Some("dx11_unreal"));
         assert_eq!(buscar(&d).unwrap().version, 9);
         fs::remove_dir_all(&d).unwrap();
     }

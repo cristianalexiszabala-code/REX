@@ -434,6 +434,31 @@ unsafe fn medir_memoria(dev: &ID3D11Device) {
     TOPE.store(if cfg!(target_pointer_width = "32") { n.min(384 << 20) } else { n }, Relaxed);
 }
 
+/// Filtro anisotrópico: los muestreos «lineales del todo» pasan a anisotrópicos, para que los
+/// suelos y paredes vistos de lado no salgan borrosos. Los de sombras y los de puntos no.
+mod muestreo {
+    use super::*;
+    type Fn_ = unsafe extern "system" fn(*mut c_void, *const D3D11_SAMPLER_DESC, *mut *mut c_void) -> HRESULT;
+    static VA: AtomicUsize = AtomicUsize::new(0);
+    unsafe extern "system" fn pasa(d: *mut c_void, desc: *const D3D11_SAMPLER_DESC, sale: *mut *mut c_void) -> HRESULT {
+        let va: Fn_ = std::mem::transmute(VA.load(Acquire));
+        let filtro = ajustes().map_or(0, |a| a.filtro);
+        if filtro > 1 && !desc.is_null() && !sale.is_null() && (*desc).Filter == D3D11_FILTER_MIN_MAG_MIP_LINEAR && (*desc).MaxLOD > 0.0 {
+            let otro = D3D11_SAMPLER_DESC { Filter: D3D11_FILTER_ANISOTROPIC, MaxAnisotropy: filtro, ..*desc };
+            let r = va(d, &otro, sale);
+            // Una gráfica muy vieja puede no dar tanto: entonces va como lo pidió el juego.
+            if r.is_ok() { taller::filtrado(); return r; }
+        }
+        va(d, desc, sale)
+    }
+    pub unsafe fn enganchar(donde: usize) -> bool {
+        if puestos(donde) { return true; }
+        let Ok(va) = minhook::MinHook::create_hook(donde as *mut c_void, pasa as Fn_ as *mut c_void) else { return false };
+        VA.store(va as usize, Release);
+        minhook::MinHook::enable_hook(donde as *mut c_void).is_ok()
+    }
+}
+
 pub fn activo() -> bool { ajustes().is_some() }
 
 /// Pone los desvíos la primera vez que el juego crea un dispositivo (luego ya están).
@@ -441,6 +466,7 @@ pub unsafe fn poner(dev: *mut c_void) {
     if !activo() { return; }
     let _ = std::panic::catch_unwind(|| {
         let Some(dev) = ID3D11Device::from_raw_borrowed(&dev) else { return };
+        if ajustes().is_some_and(|a| a.filtro > 1) { muestreo::enganchar(dev.vtable().CreateSamplerState as usize); }
         // BC7 pide DirectX 11 de verdad.
         if dev.GetFeatureLevel().0 < 0xb000 { return taller::anotar_estado("error=gráfica sin DirectX 11\n"); }
         medir_memoria(dev);

@@ -657,6 +657,11 @@ async fn lanzar(
         }
         None => None,
     };
+    // Texturas mejoradas en juegos que usan DirectX 12: se les pide el 11 (lo marca la ficha).
+    for a in juego.tecnologias.iter().filter_map(|t| rex_texturas::directx::argumento_dx11(t)) {
+        cmd.arg(a);
+        diario.push(format!("Abierto con DirectX 11 ({a}) para las texturas mejoradas"));
+    }
     let devolver_unity = move |app: &AppHandle, clave: Option<String>| {
         if let (Some(c), Ok(d)) = (clave, app.path().app_data_dir()) {
             crate::unity_resolucion::devolver(&d, &c);
