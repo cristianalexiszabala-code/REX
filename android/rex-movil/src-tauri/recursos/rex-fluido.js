@@ -231,6 +231,31 @@
     return false;
   };
 
+  /* ---------- 2b. filtros que no cambian nada ---------- */
+  // El motor pinta la pantalla entera en una copia y la vuelve a pintar por cada filtro (tono, destello, fundido),
+  // tres veces por cuadro aunque estén en cero. En las gráficas flojas eso es lo que más pesa: en cero, se saltan.
+  const cero = v => !v || !(v[0] || v[1] || v[2] || v[3]);
+  const quieto = f => { const u = f.uniforms; return !u.hue && cero(u.colorTone) && !(u.blendColor && u.blendColor[3]) && u.brightness === 255; };
+  const UNA = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0];
+  const igual = f => { const m = f.uniforms.m || f._matrix; return !!m && UNA.every((v, i) => Math.abs(m[i] - v) < 1e-6); };
+  const saltar = (f, nada) => { let si = true; if (f) Object.defineProperty(f, "enabled", { configurable: true, get: () => si && !nada(f), set: v => { si = v; } }); };
+  const tras = (P, n, campo, clase, nada) => {
+    const o = P && P[n];
+    if (typeof o === "function") P[n] = function () { const r = o.apply(this, arguments), f = this[campo]; if (f && clase && f.constructor === clase) saltar(f, nada); return r; };
+  };
+  if (window.ColorFilter && /uniform float brightness/.test(ColorFilter.prototype._fragmentSrc ? ColorFilter.prototype._fragmentSrc() : "")) {
+    tras(window.Scene_Base && Scene_Base.prototype, "createColorFilter", "_colorFilter", ColorFilter, quieto);
+    tras(Spriteset_Base.prototype, "createBaseFilters", "_baseColorFilter", ColorFilter, quieto);
+    tras(Spriteset_Base.prototype, "createOverallFilters", "_overallColorFilter", ColorFilter, quieto);
+  } else tras(Spriteset_Base.prototype, "createWebGLToneChanger", "_toneFilter", window.ToneFilter, igual);
+  // MV hace lo mismo con las ventanas, aunque no haya ninguna abierta.
+  const WL = window.WindowLayer && WindowLayer.prototype, conVentanas = WL && WL.renderWebGL;
+  if (typeof conVentanas === "function") WL.renderWebGL = function (r) {
+    if (!this.visible || !this.renderable) return;
+    for (const c of this.children) if (c._isWindow && c.visible && c.openness > 0) return conVentanas.apply(this, arguments);
+    for (const c of this.children) if (!c._isWindow) c.renderWebGL(r);
+  };
+
   /* ---------- 3. pasos por cuadro ---------- */
   const SM = SceneManager;
   if (typeof SM.updateMain === "function" && /_accumulator/.test(SM.updateMain) && typeof SM.updateInputData === "function") SM.updateMain = function () {
