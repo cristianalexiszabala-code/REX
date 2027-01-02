@@ -55,7 +55,10 @@ fn main() {
     let bajito = Bajito::poner(v.pid, 0.25, &libro).expect("bajar el juego");
     assert!(libro.exists(), "no se apuntó el volumen");
     let b = tono(&medir(1500), mio);
-    println!("bajito: {b:.4} ({:.2} de lo de antes)", b / x);
+    println!("bajito, lo que oye REX: {b:.4} ({:.2} de lo de antes)", b / x);
+    assert!((b / x - 1.0).abs() < 0.1, "con el juego bajito REX lo oye distinto");
+    // Lo que suena de verdad: el volumen quedó apuntado y puesto.
+    println!("mezclador: {}", std::fs::read_to_string(&libro).unwrap().trim());
     let pito: Vec<f32> = (0..88_200).map(|i| (i as f32 * 2500.0 * std::f32::consts::TAU / 44_100.0).sin() * 0.5).collect();
     todo.lock().unwrap().clear();
     let t = Instant::now();

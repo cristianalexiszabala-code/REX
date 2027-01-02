@@ -233,7 +233,7 @@ mod vacio {
     pub fn sonar(_muestras: &[f32], _hz: u32, _seguir: impl Fn() -> bool) -> Result<(), String> {
         Err(SOLO.into())
     }
-    /// El volumen del juego y los programas que abrió, bajado a esa parte (0 a 1). Al soltarlo vuelve a como estaba.
+    /// El volumen del juego y los programas que abrió, bajado a esa parte (0.05 a 1). Al soltarlo vuelve a como estaba.
     /// `libro`: archivo donde se apunta por si REX muere. Crear y soltar en el mismo hilo.
     pub struct Bajito;
     impl Bajito {

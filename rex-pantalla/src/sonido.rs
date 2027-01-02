@@ -3,7 +3,7 @@
 
 use std::mem::ManuallyDrop;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
@@ -15,6 +15,10 @@ use windows::Win32::System::Variant::VT_BLOB;
 use windows::core::{Interface, Ref, Result, implement};
 
 const HZ: usize = crate::HZ as usize;
+
+/// Parte del volumen que `Bajito` le dejó al juego (bits de un f32). Windows nos da el sonido ya bajado: aquí se vuelve a subir,
+/// o no se entendería lo que digan mientras REX habla.
+pub(crate) static QUEDA: AtomicU32 = AtomicU32::new(1f32.to_bits());
 
 /// Mientras exista, oye. Al soltarlo (drop) para y espera a que acabe.
 pub struct Oido {
@@ -148,6 +152,10 @@ unsafe fn oir(pid: u32, mut al_oir: impl FnMut(&[f32]), parar: &AtomicBool, list
                     continue;
                 }
                 trozo.resize((ultimo.elapsed().as_millis() as usize * HZ / 1000).min(HZ), 0.0);
+            }
+            let queda = f32::from_bits(QUEDA.load(Ordering::Relaxed));
+            if queda < 1.0 {
+                trozo.iter_mut().for_each(|s| *s = (*s / queda).clamp(-1.0, 1.0));
             }
             ultimo = Instant::now();
             al_oir(&trozo);

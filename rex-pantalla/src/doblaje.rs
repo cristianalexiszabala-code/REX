@@ -1,8 +1,10 @@
 //! Para doblar las voces: hablar por el altavoz y bajar mientras tanto el volumen SOLO del juego,
 //! el mismo que se ve en el mezclador de Windows. Ni toca el juego ni su sonido.
 
+use crate::sonido::QUEDA;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::Media::Audio::*;
@@ -111,15 +113,16 @@ pub struct Bajito {
 const IGUAL: f32 = 0.02;
 
 impl Bajito {
-    /// `a` = parte del volumen que queda, de 0 a 1.
+    /// `a` = parte del volumen que queda, de 0.05 a 1: en silencio total REX tampoco oiría la frase siguiente.
     pub fn poner(pid: u32, a: f32, libro: &Path) -> std::result::Result<Self, String> {
         unsafe {
+            let a = a.clamp(0.05, 1.0);
             let f = familia(pid);
             let mut b = Bajito { libro: libro.into(), tocados: vec![] };
             for (p, id, vol) in mezclador().map_err(|e| e.to_string())? {
                 let Ok(antes) = vol.GetMasterVolume() else { continue };
                 if f.contains(&p) && antes > IGUAL {
-                    b.tocados.push((id, antes, antes * a.clamp(0.0, 1.0), vol));
+                    b.tocados.push((id, antes, antes * a, vol));
                 }
             }
             let mut l = crate::libro::leer(libro);
@@ -131,6 +134,9 @@ impl Bajito {
             }
             crate::libro::guardar(libro, &l).map_err(|e| e.to_string())?;
             b.mover(|antes, puesto, paso| antes + (puesto - antes) * paso);
+            if !b.tocados.is_empty() {
+                QUEDA.store(a.to_bits(), Ordering::Relaxed);
+            }
             Ok(b)
         }
     }
@@ -148,6 +154,7 @@ impl Bajito {
 
 impl Drop for Bajito {
     fn drop(&mut self) {
+        QUEDA.store(1f32.to_bits(), Ordering::Relaxed);
         let mut hechos = Vec::new();
         self.tocados.retain(|(id, _, puesto, vol)| match unsafe { vol.GetMasterVolume() } {
             Ok(v) if (v - puesto).abs() < IGUAL => true,
