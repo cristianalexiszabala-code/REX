@@ -1,0 +1,360 @@
+diff --git a/Source/gs/GSH_OpenGL/GSH_OpenGL.cpp b/Source/gs/GSH_OpenGL/GSH_OpenGL.cpp
+index e990a2e..403b223 100644
+--- a/Source/gs/GSH_OpenGL/GSH_OpenGL.cpp
++++ b/Source/gs/GSH_OpenGL/GSH_OpenGL.cpp
+@@ -92,6 +92,8 @@ void CGSH_OpenGL::InitializeImpl()
+ void CGSH_OpenGL::ReleaseImpl()
+ {
+ 	ResetImpl();
++	if(m_rex) m_rex->Release();
++	m_rex.reset();
+ 
+ 	m_paletteCache.clear();
+ 	m_shaders.clear();
+@@ -115,6 +117,9 @@ void CGSH_OpenGL::ResetImpl()
+ 	PalCache_Flush();
+ 	m_framebuffers.clear();
+ 	m_depthbuffers.clear();
++	m_rexFramebuffer.reset();
++	m_rexDepthbuffer.reset();
++	if(m_rex) m_rex->NewFrame();
+ 	m_vertexBuffer.clear();
+ 	m_renderState.isValid = false;
+ 	m_validGlState = 0;
+@@ -141,6 +146,10 @@ void CGSH_OpenGL::FlipImpl(const DISPLAY_INFO& dispInfo)
+ 
+ 	const auto& dispLayer = dispInfo.layers[0];
+ 
++	//REX: nothing flat was drawn over the world, and it's about to be seen
++	if(m_rex && !m_rex->lit && (m_rex->worldPtr == dispLayer.bufPtr)) RexLight();
++	if(m_rex) m_rex->flips++;
++
+ 	FramebufferPtr framebuffer;
+ 
+ 	if(dispLayer.enabled)
+@@ -267,6 +276,9 @@ void CGSH_OpenGL::NotifyPreferencesChangedImpl()
+ 	PalCache_Flush();
+ 	m_framebuffers.clear();
+ 	m_depthbuffers.clear();
++	m_rexFramebuffer.reset();
++	m_rexDepthbuffer.reset();
++	if(m_rex) m_rex->NewFrame();
+ 	CGSHandler::NotifyPreferencesChangedImpl();
+ }
+ 
+@@ -1034,7 +1046,7 @@ void CGSH_OpenGL::SetupFramebuffer(uint64 frameReg, uint64 zbufReg, uint64 sciss
+ 
+ 	glBindFramebuffer(GL_FRAMEBUFFER, framebuffer->m_framebuffer);
+ 
+-	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depthbuffer->m_depthBuffer);
++	depthbuffer->Attach();
+ 	CHECKGLERROR();
+ 
+ 	assert(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE);
+@@ -1248,6 +1260,7 @@ void CGSH_OpenGL::SetupTexture(uint64 primReg, uint64 tex0Reg, uint64 tex1Reg, u
+ 	auto texA = make_convertible<TEXA>(texAReg);
+ 	auto clamp = make_convertible<CLAMP>(clampReg);
+ 
++	RexSeeTexture(tex0);
+ 	m_nTexWidth = tex0.GetWidth();
+ 	m_nTexHeight = tex0.GetHeight();
+ 
+@@ -1712,10 +1725,175 @@ void CGSH_OpenGL::FlushVertexBuffer()
+ 		m_renderState.shaderHandle = *shader;
+ 		m_validGlState &= ~GLSTATE_PROGRAM;
+ 	}
++	RexSeeDraw();
+ 	DoRenderPass();
+ 	m_vertexBuffer.clear();
+ }
+ 
++//REX: the texture of what's about to be drawn, at 32x32
++void CGSH_OpenGL::RexSeeTexture(const TEX0& tex0)
++{
++	m_rexSmall = nullptr;
++	if(!m_rex || (g_rexRays < 4)) return;
++	const uint32 width = tex0.GetWidth(), height = tex0.GetHeight(), base = tex0.GetBufPtr(), psm = tex0.nPsm;
++	const bool indexed = CGsPixelFormats::IsPsmIDTEX(psm);
++	std::array<uint32, 256> clut;
++	uint64_t key = (static_cast<uint64_t>(tex0) & 0x3FFFFFFFFULL) * 0x9E3779B97F4A7C15ULL;
++	const auto stir = [&key](uint64_t x) { key = (key ^ x) * 0x9E3779B97F4A7C15ULL; key ^= key >> 29; };
++	for(uint32 i = 0; i < 8; i++)
++	{
++		uint32 word;
++		memcpy(&word, m_pRAM + ((base + i * 1028) & (RAMSIZE - 4)), 4);
++		stir(word);
++	}
++	if(indexed)
++	{
++		clut.fill(0);
++		MakeLinearCLUT(tex0, clut);
++		for(uint32 i = 1; i < 16; i += 2) stir(clut[i]);
++	}
++	auto& smalls = m_rex->Smalls();
++	auto it = smalls.find(key);
++	if(it == smalls.end())
++	{
++		auto& out = smalls[key];
++		const auto color16 = [](uint32 c) { return ((c & 0x8000) ? 0x80000000 : 0) | ((c & 0x7C00) << 9) | ((c & 0x03E0) << 6) | ((c & 0x001F) << 3); };
++		const auto texel = [&](uint32 x, uint32 y) -> uint32 {
++			switch(psm)
++			{
++			case PSMCT32: return CGsPixelFormats::CPixelIndexorPSMCT32(m_pRAM, base, tex0.nBufWidth).GetPixel(x, y);
++			case PSMCT24: return CGsPixelFormats::CPixelIndexorPSMCT32(m_pRAM, base, tex0.nBufWidth).GetPixel(x, y) | 0x80000000;
++			case PSMCT16: return color16(CGsPixelFormats::CPixelIndexorPSMCT16(m_pRAM, base, tex0.nBufWidth).GetPixel(x, y));
++			case PSMCT16S: return color16(CGsPixelFormats::CPixelIndexorPSMCT16S(m_pRAM, base, tex0.nBufWidth).GetPixel(x, y));
++			case PSMT8: return clut[CGsPixelFormats::CPixelIndexorPSMT8(m_pRAM, base, tex0.nBufWidth).GetPixel(x, y)];
++			case PSMT4: return clut[CGsPixelFormats::CPixelIndexorPSMT4(m_pRAM, base, tex0.nBufWidth).GetPixel(x, y) & 15];
++			case PSMT8H: return clut[CGsPixelFormats::CPixelIndexorPSMCT32(m_pRAM, base, tex0.nBufWidth).GetPixel(x, y) >> 24];
++			case PSMT4HL: return clut[(CGsPixelFormats::CPixelIndexorPSMCT32(m_pRAM, base, tex0.nBufWidth).GetPixel(x, y) >> 24) & 15];
++			case PSMT4HH: return clut[CGsPixelFormats::CPixelIndexorPSMCT32(m_pRAM, base, tex0.nBufWidth).GetPixel(x, y) >> 28];
++			default: return 0x80A0A0A0;
++			}
++		};
++		const uint32 size = RexTree::SMALL;
++		for(uint32 i = 0; i < size * size; i++)
++		{
++			uint32 sum[4] = {};
++			for(uint32 k = 0; k < 4; k++)
++			{
++				const uint32 c = texel(((i % size) * 4 + (k & 1) * 2 + 1) * width / (size * 4), ((i / size) * 4 + (k >> 1) * 2 + 1) * height / (size * 4));
++				for(uint32 j = 0; j < 4; j++) sum[j] += (c >> (j * 8)) & 255;
++			}
++			const float rgb = static_cast<float>((sum[0] >> 2) | (sum[1] >> 2) << 8 | (sum[2] >> 2) << 16);
++			//On PS2 what's solid has 128 of alpha
++			const bool hole = sum[3] < 200;
++			out.texels[i] = hole ? -rgb - 1.0f : rgb;
++			out.holes += hole;
++		}
++		it = smalls.find(key);
++	}
++	m_rexSmall = &it->second;
++}
++
++void CGSH_OpenGL::RexLight()
++{
++	if(!m_rex || m_rex->lit) return;
++	if(!m_rexFramebuffer || !m_rexDepthbuffer || !static_cast<GLuint>(m_rexDepthbuffer->m_depthTexture)) return;
++	m_rex->world.color = m_rexFramebuffer->m_texture;
++	m_rex->world.depth = m_rexDepthbuffer->m_depthTexture;
++	m_rex->world.scale = static_cast<float>(m_fbScale);
++	m_rex->Light();
++	m_validGlState = 0;
++}
++
++//REX: looks at each draw before it's made. The solid ones with perspective are the world; the first flat one on top of it
++//(or that reads it) says that it's finished, and that's when the light goes on, so as not to touch the game's markers.
++void CGSH_OpenGL::RexSeeDraw()
++{
++	if((g_rexRays | g_rexMirror | g_rexDetail) == 0)
++	{
++		if(m_rex) m_rex->Release();
++		m_rex.reset();
++		return;
++	}
++	if(!m_rex)
++	{
++		m_rex = std::make_unique<RexLuzGL>();
++		//This draw's texture wasn't seen: the next one will be
++		m_rexSmall = nullptr;
++	}
++	m_rex->rays = g_rexRays;
++	m_rex->mirror = g_rexMirror;
++	m_rex->detail = g_rexDetail;
++	if(m_drawingToDepth) return;
++
++	const auto frame = make_convertible<FRAME>(m_renderState.frameReg);
++	const auto zbuf = make_convertible<ZBUF>(m_renderState.zbufReg);
++	const auto test = make_convertible<TEST>(m_renderState.testReg);
++	const auto prim = make_convertible<PRMODE>(m_renderState.primReg);
++	const bool triangles = (m_primitiveType == PRIM_TRIANGLE) || (m_primitiveType == PRIM_TRIANGLESTRIP) || (m_primitiveType == PRIM_TRIANGLEFAN);
++	const bool compares = m_renderState.depthTest && ((test.nDepthMethod == DEPTH_TEST_GEQUAL) || (test.nDepthMethod == DEPTH_TEST_GREATER));
++	const bool textured = prim.nTexture != 0, far = textured && !prim.nUseUV;
++	const uint32 ptr = frame.GetBasePtr();
++	bool even = true;
++	uint32 lowest = ~0U;
++	float left = 1e9f, right = -1e9f, top = 1e9f, bottom = -1e9f;
++	for(const auto& v : m_vertexBuffer)
++	{
++		even = even && (v.z == m_vertexBuffer[0].z);
++		lowest = std::min(lowest, v.z);
++		left = std::min(left, v.x);
++		right = std::max(right, v.x);
++		top = std::min(top, v.y);
++		bottom = std::max(bottom, v.y);
++	}
++	const float covers = (std::min(right, static_cast<float>(m_renderState.scissorWidth)) - std::max(left, 0.0f)) *
++	                     (std::min(bottom, static_cast<float>(m_renderState.scissorHeight)) - std::max(top, 0.0f)) /
++	                     std::max(1.0f, static_cast<float>(m_renderState.scissorWidth * m_renderState.scissorHeight));
++
++	if(triangles && compares && m_renderState.depthMask && !even && (m_renderState.scissorWidth >= 256))
++	{
++		//After its light, more world on the same image is of this same frame unless the depth was cleared (below)
++		if((m_rex->worldPtr != ptr) || (m_rex->lit && (m_rex->flips >= 3)))
++		{
++			if(m_rex->worldPtr != ~0U && !m_rex->lit && (m_rex->Count() > 400) && (m_rex->flips == 0)) return; //Another view within the frame
++			m_rex->NewFrame();
++			m_rex->worldPtr = ptr;
++			m_rex->world.x = static_cast<float>(m_renderState.scissorX);
++			m_rex->world.y = static_cast<float>(m_renderState.scissorY);
++			m_rex->world.w = static_cast<float>(m_renderState.scissorWidth);
++			m_rex->world.h = static_cast<float>(m_renderState.scissorHeight);
++			m_rexDepthbuffer = FindDepthbuffer(zbuf, frame);
++			m_rexFramebuffer.reset();
++			for(const auto& f : m_framebuffers)
++			{
++				if(static_cast<GLuint>(f->m_framebuffer) == m_renderState.framebufferHandle) m_rexFramebuffer = f;
++			}
++		}
++		if(m_rex->lit) return;
++		int flags = (far ? 2 : 0) | (textured ? 4 : 0), small = -1;
++		if(textured && m_rexSmall && (g_rexRays >= 4))
++		{
++			const bool cut = m_rexSmall->holes > RexTree::SMALL * RexTree::SMALL / 50 && (test.nAlphaEnabled || m_renderState.blendEnabled);
++			small = m_rex->Use(*m_rexSmall);
++			//Glass and smoke cast nothing
++			if(cut && (!test.nAlphaEnabled || small < 0)) return;
++			flags |= cut ? 1 : 0;
++		}
++		std::vector<RexPunto> points;
++		points.reserve(m_vertexBuffer.size());
++		for(const auto& v : m_vertexBuffer) points.push_back({v.x, v.y, v.z, v.color, v.s, v.t, v.q});
++		m_rex->Add(points.data(), points.size(), small, flags);
++		return;
++	}
++
++	if(m_rex->worldPtr == ~0U) return;
++	const auto tex0 = make_convertible<TEX0>(m_renderState.tex0Reg);
++	const bool over = (ptr == m_rex->worldPtr) && (!compares || (even && (lowest >= m_rex->nearest)));
++	const bool reads = textured && (ptr != m_rex->worldPtr) && (tex0.GetBufPtr() == m_rex->worldPtr);
++	const bool clears = (ptr == m_rex->worldPtr) && !compares && m_renderState.depthMask && even && (covers > 0.3f);
++	if(!m_rex->lit && !clears && (over || reads) && (m_rex->Count() > 60)) RexLight();
++	if(clears) m_rex->NewFrame();
++}
++
+ void CGSH_OpenGL::DoRenderPass()
+ {
+ 	if((m_validGlState & GLSTATE_VERTEX_PARAMS) == 0)
+@@ -1866,7 +2044,7 @@ void CGSH_OpenGL::DrawToDepth(unsigned int primitiveType, uint64 primReg)
+ 	auto depthbuffer = FindDepthbuffer(zbufWrite, frame);
+ 	assert(depthbuffer);
+ 
+-	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depthbuffer->m_depthBuffer);
++	depthbuffer->Attach();
+ 	CHECKGLERROR();
+ 
+ 	assert(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE);
+@@ -2631,15 +2809,34 @@ CGSH_OpenGL::CDepthbuffer::CDepthbuffer(uint32 basePtr, uint32 width, uint32 hei
+     , m_psm(psm)
+ {
+ 	//Build depth attachment
+-	m_depthBuffer = Framework::OpenGl::CRenderbuffer::Create();
+-	glBindRenderbuffer(GL_RENDERBUFFER, m_depthBuffer);
+ 	if(multisampled)
+ 	{
++		m_depthBuffer = Framework::OpenGl::CRenderbuffer::Create();
++		glBindRenderbuffer(GL_RENDERBUFFER, m_depthBuffer);
+ 		glRenderbufferStorageMultisample(GL_RENDERBUFFER, NUM_SAMPLES, GL_DEPTH_COMPONENT32F, m_width * scale, m_height * scale);
+ 	}
+ 	else
+ 	{
+-		glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT32F, m_width * scale, m_height * scale);
++		GLint bound = 0;
++		glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
++		m_depthTexture = Framework::OpenGl::CTexture::Create();
++		glBindTexture(GL_TEXTURE_2D, m_depthTexture);
++		glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, m_width * scale, m_height * scale, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
++		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
++		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
++		glBindTexture(GL_TEXTURE_2D, bound);
+ 	}
+ 	CHECKGLERROR();
+ }
++
++void CGSH_OpenGL::CDepthbuffer::Attach() const
++{
++	if(static_cast<GLuint>(m_depthTexture))
++	{
++		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, m_depthTexture, 0);
++	}
++	else
++	{
++		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, m_depthBuffer);
++	}
++}
+diff --git a/Source/gs/GSH_OpenGL/GSH_OpenGL.h b/Source/gs/GSH_OpenGL/GSH_OpenGL.h
+index 290deb7..ac35d8d 100644
+--- a/Source/gs/GSH_OpenGL/GSH_OpenGL.h
++++ b/Source/gs/GSH_OpenGL/GSH_OpenGL.h
+@@ -2,6 +2,8 @@
+ 
+ #include <list>
+ #include <unordered_map>
++#include <array>
++#include <memory>
+ #include "../GSHandler.h"
+ #include "../GsDebuggerInterface.h"
+ #include "../GsCachedArea.h"
+@@ -20,6 +22,11 @@
+ #define USE_DUALSOURCE_BLENDING
+ #endif
+ 
++#include "RexLuzGL.h"
++
++//REX: levels of the light, set by the options
++extern int g_rexRays, g_rexMirror, g_rexDetail;
++
+ class CGSH_OpenGL : public CGSHandler, public CGsDebuggerInterface
+ {
+ public:
+@@ -262,6 +269,9 @@ private:
+ 		uint32 m_height;
+ 		uint32 m_psm;
+ 		Framework::OpenGl::CRenderbuffer m_depthBuffer;
++		//REX: as a texture when there's no multisampling, so the light can read it
++		Framework::OpenGl::CTexture m_depthTexture;
++		void Attach() const;
+ 	};
+ 	typedef std::shared_ptr<CDepthbuffer> DepthbufferPtr;
+ 	typedef std::vector<DepthbufferPtr> DepthbufferList;
+@@ -365,6 +375,15 @@ private:
+ 	void FillShaderCapsFromAlpha(SHADERCAPS&, bool, const uint64&);
+ 
+ 	void SetupTexture(uint64, uint64, uint64, uint64, uint64);
++
++	//REX: light with rays (RexLuzGL.h)
++	void RexSeeDraw();
++	void RexSeeTexture(const TEX0&);
++	void RexLight();
++	std::unique_ptr<RexLuzGL> m_rex;
++	const RexTree::Small* m_rexSmall = nullptr;
++	FramebufferPtr m_rexFramebuffer;
++	DepthbufferPtr m_rexDepthbuffer;
+ 	static uint32 GetFramebufferBitDepth(uint32);
+ 	static TEXTUREFORMAT_INFO GetTextureFormatInfo(uint32);
+ 
+diff --git a/Source/ui_libretro/main_libretro.cpp b/Source/ui_libretro/main_libretro.cpp
+index 76bada2..a8e5ff3 100644
+--- a/Source/ui_libretro/main_libretro.cpp
++++ b/Source/ui_libretro/main_libretro.cpp
+@@ -143,6 +143,8 @@ static void SetupDiscReader()
+ 	});
+ }
+ 
++int g_rexRays = 0, g_rexMirror = 0, g_rexDetail = 0;
++
+ static std::string GetOption(const char* key)
+ {
+ 	retro_variable var = {key, nullptr};
+@@ -486,6 +488,11 @@ void retro_cheat_set(unsigned index, bool enabled, const char* code)
+ 
+ void updateVars()
+ {
++	//REX: light with rays
++	g_rexRays = atoi(GetOption("play_rex_luz").c_str());
++	g_rexMirror = atoi(GetOption("play_rex_reflejos").c_str());
++	g_rexDetail = atoi(GetOption("play_rex_detalle").c_str());
++
+ 	for(int i = 0; i < m_vars.size() - 1; ++i)
+ 	{
+ 		auto item = m_vars[i];

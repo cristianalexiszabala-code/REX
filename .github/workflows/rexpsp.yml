@@ -4,7 +4,7 @@ name: PSP de REX
 on:
   push:
     branches: [main, "claude/**"]
-    paths: ["android/psp/**", ".github/workflows/rexpsp.yml"]
+    paths: ["android/psp/**", "android/luz/**", ".github/workflows/rexpsp.yml"]
     tags: ["v*"]
   workflow_dispatch:
 permissions:
