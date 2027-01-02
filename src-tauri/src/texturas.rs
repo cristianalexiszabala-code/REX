@@ -100,8 +100,8 @@ pub(crate) fn abrir_con(app: &AppHandle, carpeta: &str, propio: fn(&Path) -> Opt
             s
         }
     };
-    let n = if sitio.de_64 { "rex-gancho64.dll" } else { "rex-gancho32.dll" };
-    let dll = [std::env::current_exe().ok().map(|e| e.with_file_name(n)), app.path().resource_dir().ok().map(|d| d.join(n))].into_iter().flatten().find(|p| p.is_file());
+    let n = format!("rex-gancho{}{}.dll", if sitio.version == 9 { "9-" } else { "" }, if sitio.de_64 { "64" } else { "32" });
+    let dll = [std::env::current_exe().ok().map(|e| e.with_file_name(&n)), app.path().resource_dir().ok().map(|d| d.join(&n))].into_iter().flatten().find(|p| p.is_file());
     Some(juego::abrir_directx(sitio, dll))
 }
 
@@ -125,6 +125,12 @@ pub struct Vista {
     puntos: u64,
     alto_tipico: u32,
     puesto: bool,
+    /// Solo DirectX: el archivo que REX pone en el juego.
+    dll: &'static str,
+    /// Solo Unity y Unreal: la marca para abrirlo con DirectX 11 si usa el 12.
+    dx11: Option<&'static str>,
+    /// Desde cuándo está puesto (segundos), para saber si ya se jugó con REX.
+    puesto_desde: u64,
     /// Godot: sus imágenes no se ven hasta abrirlo una vez.
     por_leer: bool,
     espacio: u64,
@@ -137,7 +143,7 @@ pub struct Vista {
 }
 
 #[derive(Serialize)]
-struct Jugado { miradas: u64, puestas: u64, error: Option<String> }
+struct Jugado { miradas: u64, puestas: u64, filtros: u64, error: Option<String> }
 
 #[tauri::command]
 pub async fn texturas_ver(app: AppHandle, carpeta: String) -> Result<Option<Vista>, String> {
@@ -148,12 +154,17 @@ pub async fn texturas_ver(app: AppHandle, carpeta: String) -> Result<Option<Vist
             // Sin camino para este motor: la pantalla lo dice y ofrece el reescalado.
             return Ok(Path::new(&carpeta).is_dir().then(|| Vista { motor: "no", ..Default::default() }));
         };
+        if !trabajando { j.al_dia(); }
         let c = tanda::contar(&j);
         let mut v = Vista { motor: nombre_motor(j.motor), total: c.total, hechas: c.hechas, puntos: c.puntos, alto_tipico: c.alto_tipico, puesto: j.puesto(), espacio: pesa(&j.carpeta_hd()), programa, trabajando, por_leer: j.motor == Motor::Godot && !rex_texturas::godot::leido(&j.raiz), ..Default::default() };
         if j.motor == Motor::Directx {
-            v.jugado = directx::estado(&j.carpeta_hd()).map(|e| Jugado { miradas: e.miradas, puestas: e.puestas, error: e.error });
+            v.dll = j.dll_directx();
+            v.dx11 = j.sitio.as_ref().and_then(directx::marca_dx11);
+            v.puesto_desde = fs::metadata(j.carpeta_hd().join("gancho.txt")).and_then(|m| m.modified()).ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+            v.jugado = directx::estado(&j.carpeta_hd()).map(|e| Jugado { miradas: e.miradas, puestas: e.puestas, filtros: e.filtros, error: e.error });
             let trampas = antitrampas(&j, &carpeta);
-            v.no = if !trampas.is_empty() { Some(format!("trampas:{}", trampas.join(", "))) } else if !v.puesto && j.raiz.join(directx::DLL).exists() { Some("otra".into()) } else { None };
+            v.no = if !trampas.is_empty() { Some(format!("trampas:{}", trampas.join(", "))) } else if !v.puesto && j.raiz.join(j.dll_directx()).exists() { Some("otra".into()) } else { None };
         } else if v.total == 0 && v.hechas == 0 && !v.por_leer { return Ok(None); }
         Ok(Some(v))
     }).await.map_err(|e| format!("Fallo interno: {e}"))?

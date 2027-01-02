@@ -62,14 +62,32 @@
     return p(razon) + `<div data-reescalado${hayReescalado() ? "" : " hidden"}>${p(tr("Lo que sí puedes usar es el reescalado: da más nitidez a la imagen completa."))}${boton("reescalado", "Ver reescalado", true)}</div>`;
   }
 
+  // Unity y Unreal con DirectX 12: el gancho no ve nada. Se les puede pedir el 11.
+  const juegoAhora = () => (typeof JUEGOS !== "undefined" && JUEGOS.find(x => x.id === j.id)) || j;
+  const marcado = () => (juegoAhora().tecnologias || []).includes(v.dx11);
+  const noVe = () => v.puesto && !v.total && !v.hechas && (v.jugado ? !v.jugado.miradas && !v.jugado.filtros && !v.jugado.error : (juegoAhora().ultima_vez || 0) > v.puesto_desde);
+
+  function dx12Html() {
+    const dice = p(tr("Este juego dibuja con DirectX 12 y REX no ve sus imágenes."), "warn");
+    // Desde una tienda, el juego se vuelve a abrir por ella y lo que pide REX no le llega.
+    if (/^(steam|epic):/.test(juegoAhora().tienda || "")) {
+      return dice + p(con("Se abre desde Steam o Epic y REX no le puede pedir DirectX 11: añade {a} en sus opciones de lanzamiento.", { a: v.dx11 === "dx11_unity" ? "-force-d3d11" : "-dx11" }));
+    }
+    return (noVe() ? dice : "") + `<label class="ayuda" style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" data-t="dx11"${marcado() ? " checked" : ""}> ${E("Abrirlo con DirectX 11")}</label>`
+      + p(tr("Si no abre o va peor, quítala."));
+  }
+
   // DirectX 11: primero hay que jugar un rato para que REX vea las imágenes.
   function directxHtml() {
     if (!v.puesto && !v.hechas) {
       return p(tr("En este juego REX aprende las imágenes mientras juegas y después las redibuja al doble de detalle. Tus archivos originales no se tocan.")) + boton("activar", "Activar en este juego");
     }
     let c = "";
+    const dx12 = v.dx11 && v.puesto && (noVe() || marcado()) ? dx12Html() : "";
+    if (dx12 && noVe()) return dx12 + boton("usar", "Quitar de este juego", true);
+    c += dx12;
     if (v.puesto && v.jugado?.error) c += p(tr("Este juego no dejó que REX mirara sus imágenes:") + " " + v.jugado.error, "warn");
-    else if (v.puesto && !v.jugado) c += p(tr("Listo. Juega unos minutos y vuelve aquí. Si al volver sigue este mensaje, el juego no usa DirectX 11 y no se puede."));
+    else if (v.puesto && !v.jugado) c += p(tr("Listo. Juega unos minutos y vuelve aquí. Si al volver sigue este mensaje, el juego no usa DirectX 9 ni 11 y no se puede."));
     else if (v.puesto && !v.total) c += p(tr("REX todavía no ha visto imágenes para mejorar. Juega un rato más, pasando por distintas partes."));
     else if (v.puesto && v.hechas === v.total) c += p(tr("Lo que viste al jugar ya está mejorado. Si juegas partes nuevas, vuelve para mejorar lo nuevo."));
     if (!v.total && v.puesto) return c + boton("usar", "Quitar de este juego", true);
@@ -106,6 +124,7 @@
     c.innerHTML = v ? html() : `<b>🖼 ${E("Mejorar texturas")}</b><p class="ayuda" style="color:var(--bad)">${esc(error)}</p>`;
     c.querySelectorAll("button[data-t]").forEach(b => (b.onclick = () => accion(b.dataset.t, b)));
     const s = c.querySelector("select[data-t]"); if (s) s.onchange = () => (maxima = !!s.value);
+    const m = c.querySelector("input[data-t=dx11]"); if (m) m.onchange = () => abrirCon11(m.checked);
   }
 
   async function cargar() {
@@ -118,6 +137,12 @@
     dibujar();
   }
 
+  // Se guarda con el juego, como las demás opciones de cómo abrirlo.
+  function abrirCon11(si) {
+    const otras = (juegoAhora().tecnologias || []).filter(t => !t.startsWith("dx11_"));
+    return window.editarJuego(j.id, { tecnologias: si ? [...otras, v.dx11] : otras });
+  }
+
   async function accion(que, boton) {
     const de = j; error = "";
     try {
@@ -126,12 +151,16 @@
       if (que === "mejorar") { ev = null; await inv("texturas_mejorar", { carpeta: de.carpeta, maxima }); }
       if (que === "reescalado") { boton.disabled = false; document.getElementById("detReescalado")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
       // Pone una .dll en el juego: se avisa antes.
-      if (que === "activar" && !await window.RexDialogo.preguntar({ titulo: tr("¿Activar en este juego?"), texto: tr("REX pone un archivo (d3d11.dll) en la carpeta del juego para ver y cambiar sus imágenes, y se quita con un botón. Úsalo solo en juegos de un jugador."), si: tr("Activar"), no: tr("Cancelar") })) { boton.disabled = false; return; }
+      if (que === "activar" && !await window.RexDialogo.preguntar({ titulo: tr("¿Activar en este juego?"), texto: con("REX pone un archivo ({d}) en la carpeta del juego para ver y cambiar sus imágenes, y se quita con un botón. Úsalo solo en juegos de un jugador.", { d: v.dll }), si: tr("Activar"), no: tr("Cancelar") })) { boton.disabled = false; return; }
       if (que === "activar") await inv("texturas_usar", { carpeta: de.carpeta, si: true });
-      if (que === "usar") await inv("texturas_usar", { carpeta: de.carpeta, si: !v.puesto });
+      if (que === "usar") {
+        await inv("texturas_usar", { carpeta: de.carpeta, si: !v.puesto });
+        if (v.puesto && marcado()) await abrirCon11(false);
+      }
       if (que === "borrar") {
         if (!await window.RexDialogo.preguntar({ titulo: tr("¿Borrar las texturas mejoradas?"), texto: tr("El juego vuelve a verse como siempre. Para tenerlas otra vez habrá que rehacerlas."), si: tr("Borrar"), no: tr("Cancelar") })) { boton.disabled = false; return; }
         await inv("texturas_borrar", { carpeta: de.carpeta }); ev = null;
+        if (marcado()) await abrirCon11(false);
       }
     } catch (e) { error = String(e); }
     if (j === de) await cargar();

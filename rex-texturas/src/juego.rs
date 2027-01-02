@@ -13,6 +13,8 @@ const PLUGIN: &str = include_str!("../../src-tauri/recursos/REX_Texturas.js");
 const NOMBRE: &str = "REX_Texturas";
 /// Marca de que la carpeta rex_hd es de REX (solo se borra si está).
 const MARCA: &str = "rex.json";
+/// Las que no se pudieron redibujar, una por renglón.
+const NO: &str = "no.txt";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Motor { Renpy, Mv, Mz, Tyrano, Godot, Directx }
@@ -35,9 +37,12 @@ pub struct Juego {
     pub dll: Option<PathBuf>,
 }
 
-/// Lo que puede gastar el gancho, en MB: memoria de la gráfica y disco para anotar.
-const MEMORIA_MB: u32 = 1024;
+/// Lo más que puede gastar el gancho, en MB: memoria de la gráfica (él la baja según la que haya)
+/// y disco para anotar.
+const MEMORIA_MB: u32 = 2048;
 const VISTAS_MB: u32 = 1500;
+/// Filtro anisotrópico que pone el gancho (suelos y paredes vistos de lado).
+const FILTRO: u32 = 8;
 
 impl Textura {
     /// La imagen entera, lista para redibujar.
@@ -109,6 +114,10 @@ pub fn abrir(carpeta: &Path) -> Option<Juego> {
         Motor::Godot => crate::godot::texturas(&raiz),
         _ => de_rpgmaker(&raiz),
     };
+    if let Ok(no) = fs::read_to_string(raiz.join("rex_hd").join(NO)) {
+        let no: std::collections::HashSet<&str> = no.lines().collect();
+        texturas.retain(|t| !no.contains(t.clave.as_str()));
+    }
     texturas.sort_by(|a, b| a.clave.cmp(&b.clave));
     Some(Juego { motor, raiz, texturas, sitio: None, dll: None })
 }
@@ -131,7 +140,7 @@ pub fn abrir_para_texto(carpeta: &Path) -> Option<Juego> {
     Some(j)
 }
 
-/// Un juego de DirectX 11. `dll` = la de REX para ese juego (32 o 64 bits).
+/// Un juego de DirectX 11 o 9. `dll` = la de REX para ese juego (su DirectX, 32 o 64 bits).
 pub fn abrir_directx(sitio: directx::Sitio, dll: Option<PathBuf>) -> Juego {
     let hd = sitio.carpeta.join("rex_hd");
     let mut m = BTreeMap::new();
@@ -198,6 +207,9 @@ fn de_rpgmaker_en(raiz: &Path, carpetas: &[&str]) -> Vec<Textura> {
 }
 
 impl Juego {
+    /// d3d11.dll o d3d9.dll, según con qué dibuje el juego.
+    pub fn dll_directx(&self) -> &'static str { directx::dll(self.sitio.as_ref().map_or(11, |s| s.version)) }
+
     pub fn carpeta_hd(&self) -> PathBuf { self.raiz.join("rex_hd") }
 
     pub fn destino(&self, clave: &str) -> PathBuf {
@@ -213,6 +225,16 @@ impl Juego {
         let _ = if hecha { fs::remove_file(p) } else { fs::write(p, b"") };
     }
 
+    /// No se vuelven a intentar (hasta borrar las mejoradas de este juego).
+    pub fn descartar(&self, v: &[&Textura]) {
+        if self.motor == Motor::Directx { return v.iter().for_each(|t| self.soltar(t, false)); }
+        if v.is_empty() { return; }
+        let p = self.carpeta_hd().join(NO);
+        let mut t = fs::read_to_string(&p).unwrap_or_default();
+        for x in v { t += &x.clave; t.push('\n'); }
+        let _ = fs::write(p, t);
+    }
+
     /// Crea rex_hd con su marca. Si ya había una carpeta así que no es de REX, no la usa.
     pub fn preparar(&self) -> Result<(), String> {
         let d = self.carpeta_hd();
@@ -226,7 +248,7 @@ impl Juego {
     pub fn puesto(&self) -> bool {
         match self.motor {
             Motor::Renpy => self.raiz.join("zzz_rex_texturas.rpy").is_file(),
-            Motor::Directx => directx::es_nuestra(&self.raiz.join(directx::DLL)),
+            Motor::Directx => directx::es_nuestra(&self.raiz.join(self.dll_directx())),
             Motor::Tyrano => crate::tyrano::puesto(&self.raiz),
             Motor::Godot => crate::godot::puesto(&self.raiz),
             _ => leer_plugins(&self.raiz.join("js/plugins.js")).is_ok_and(|(_, l, _)| l.iter().any(|p| p["name"] == NOMBRE)),
@@ -247,12 +269,12 @@ impl Juego {
             return fs::write(self.raiz.join("zzz_rex_texturas.rpy"), RPY).map_err(|e| e.to_string());
         }
         if self.motor == Motor::Directx {
-            let (de, a) = (self.dll.as_ref().ok_or("Falta la pieza de REX para juegos de DirectX. Reinstala REX.")?, self.raiz.join(directx::DLL));
-            if a.exists() && !directx::es_nuestra(&a) { return Err("Este juego ya tiene otra d3d11.dll (un mod como ReShade o DXVK). REX no la reemplaza.".into()); }
+            let (de, a) = (self.dll.as_ref().ok_or("Falta la pieza de REX para juegos de DirectX. Reinstala REX.")?, self.raiz.join(self.dll_directx()));
+            if a.exists() && !directx::es_nuestra(&a) { return Err(format!("Este juego ya tiene otra {} (un mod como ReShade o DXVK). REX no la reemplaza.", self.dll_directx())); }
             self.preparar()?;
             let hd = self.carpeta_hd();
             for d in ["vistas", "mejoradas"] { fs::create_dir_all(hd.join(d)).map_err(|e| e.to_string())?; }
-            fs::write(hd.join("gancho.txt"), format!("memoria={MEMORIA_MB}\nvistas={VISTAS_MB}\n")).map_err(|e| e.to_string())?;
+            fs::write(hd.join("gancho.txt"), format!("memoria={MEMORIA_MB}\nvistas={VISTAS_MB}\nfiltro={FILTRO}\ndirectx={}\n", self.sitio.as_ref().map_or(11, |s| s.version))).map_err(|e| e.to_string())?;
             return fs::copy(de, a).map(|_| ()).map_err(|e| format!("No pude escribir en la carpeta del juego: {e}. Ciérralo e inténtalo de nuevo."));
         }
         if self.motor == Motor::Godot { return crate::godot::poner(&self.raiz); }
@@ -273,6 +295,18 @@ impl Juego {
         Ok(())
     }
 
+    /// Si REX trae una pieza más nueva que la que tiene puesta el juego, la cambia (con el juego
+    /// abierto no se puede: será la próxima vez).
+    pub fn al_dia(&self) {
+        if !self.puesto() { return; }
+        let viejo = match self.motor {
+            Motor::Directx => self.dll.as_ref().is_some_and(|d| fs::read(d).ok().is_some_and(|b| fs::read(self.raiz.join(self.dll_directx())).ok() != Some(b))),
+            Motor::Renpy => fs::read_to_string(self.raiz.join("zzz_rex_texturas.rpy")).ok().as_deref() != Some(RPY),
+            _ => false,
+        };
+        if viejo { let _ = self.poner(); }
+    }
+
     /// El juego vuelve a verse como siempre. Las imágenes hechas se conservan.
     pub fn quitar(&self) -> Result<(), String> {
         let borrar = |p: PathBuf| match fs::remove_file(&p) {
@@ -284,7 +318,7 @@ impl Juego {
             return borrar(self.raiz.join("zzz_rex_texturas.rpyc"));
         }
         if self.motor == Motor::Directx {
-            let p = self.raiz.join(directx::DLL);
+            let p = self.raiz.join(self.dll_directx());
             return if directx::es_nuestra(&p) { borrar(p) } else { Ok(()) };
         }
         if self.motor == Motor::Godot { return crate::godot::quitar(&self.raiz); }

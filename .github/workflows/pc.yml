@@ -59,7 +59,7 @@ jobs:
         run: cargo build --release --manifest-path rex-consola/Cargo.toml
       - name: Armar rex-fondo (los fondos en el escritorio)
         run: cargo build --release --locked --manifest-path rex-fondo/Cargo.toml
-      - name: Armar rex-gancho (texturas en juegos de DirectX 11, de 32 y 64 bits)
+      - name: Armar rex-gancho (texturas en juegos de DirectX 11 y 9, de 32 y 64 bits)
         run: node rex-gancho/armar.js
       - name: Armar y probar el parche genérico (.exe que se comparte)
         shell: pwsh
