@@ -72,4 +72,4 @@ Convolution      Conv_66                  1 1 233 234 0=48 1=3 4=1 5=1 6=27648
 PixelShuffle     DepthToSpace_67          1 1 234 235 0=4
 Interp           Resize_68                1 1 input_splitncnn_0 240 0=1 1=4.000000e+00 2=4.000000e+00
 BinaryOp         Add_69                   2 1 235 240 rexgrande
-Interp           rexmitad                 1 1 rexgrande output 0=2 1=5.000000e-01 2=5.000000e-01
+Interp           rexfoto2                 1 1 rexgrande output 0=2 1=5.000000e-01 2=5.000000e-01

@@ -80,7 +80,50 @@ pub fn es_foto(im: &RgbaImage, modo: Modo) -> bool {
             lisos += (0..3).all(|c| a[c].abs_diff(b[c]) <= 1) as u64;
         }
     }
-    n > 0 && lisos * 3 < n
+    if n > 0 && lisos * 3 < n { return true; }
+    // Casi todas las de juegos 3D vienen comprimidas, y eso deja vecinos iguales hasta en el pasto.
+    modo == Modo::Grafica && comprimida(im) && cuadros_lisos(im) < 0.28
+}
+
+/// Los cuadros de 4×4 que no tienen nada transparente.
+fn cuadros(im: &RgbaImage) -> impl Iterator<Item = [[u8; 4]; 16]> + '_ {
+    let (w, h) = (im.width() / 4, im.height() / 4);
+    (0..w * h).filter_map(move |i| {
+        let c: [[u8; 4]; 16] = std::array::from_fn(|k| im.get_pixel(i % w * 4 + k as u32 % 4, i / w * 4 + k as u32 / 4).0);
+        c.iter().all(|p| p[3] >= 200).then_some(c)
+    })
+}
+
+/// ¿Pasó por DXT? Cada cuadro tiene dos colores y, si acaso, los dos que hay justo entre ellos.
+fn comprimida(im: &RgbaImage) -> bool {
+    let (mut de_cuatro, mut no, mut n) = (0u64, 0u64, 0u64);
+    for c in cuadros(im) {
+        n += 1;
+        let mut u: Vec<[i32; 3]> = vec![];
+        for p in c {
+            let p = [p[0] as i32, p[1] as i32, p[2] as i32];
+            if !u.contains(&p) { u.push(p); }
+        }
+        if u.len() > 4 { no += 1; continue; }
+        if u.len() < 4 { continue; }
+        de_cuatro += 1;
+        // El canal que más cambia los pone en orden.
+        let largo = |k: usize| u.iter().map(|p| p[k]).max().unwrap() - u.iter().map(|p| p[k]).min().unwrap();
+        let k = (0..3).max_by_key(|&k| largo(k)).unwrap();
+        u.sort_by_key(|p| p[k]);
+        no += (0..3).any(|k| ((2 * u[0][k] + u[3][k]) - 3 * u[1][k]).abs() > 9 || ((u[0][k] + 2 * u[3][k]) - 3 * u[2][k]).abs() > 9) as u64;
+    }
+    de_cuatro * 10 > n && no * 50 < n
+}
+
+/// Qué parte de la imagen es de color liso.
+fn cuadros_lisos(im: &RgbaImage) -> f32 {
+    let (mut lisos, mut n) = (0u64, 0u64);
+    for c in cuadros(im) {
+        n += 1;
+        lisos += (0..3).all(|k| c.iter().map(|p| p[k]).max().unwrap() - c.iter().map(|p| p[k]).min().unwrap() <= 8) as u64;
+    }
+    lisos as f32 / n.max(1) as f32
 }
 
 /// Color ya multiplicado por su transparencia (GameMaker, Spine y otros): ningún canal la pasa.
@@ -371,6 +414,19 @@ mod pruebas {
         let dibujo = RgbaImage::from_fn(64, 64, |x, _| if x < 30 { Rgba([250, 200, 180, 255]) } else { Rgba([40, 60, 200, 255]) });
         let foto = RgbaImage::from_fn(64, 64, |x, y| { let v = 100 + ((x * 7 + y * 13) % 31) as u8; Rgba([v, v, v, 255]) });
         assert!(es_foto(&foto, Modo::Entera) && !es_foto(&dibujo, Modo::Entera) && !es_foto(&foto, Modo::Casillas(48)));
+        // Lo mismo comprimido, como viene en los juegos 3D: cada cuadro queda con cuatro colores.
+        let dxt = |im: &RgbaImage| {
+            let (w, h) = im.dimensions();
+            let (mut b, mut o) = (vec![0u8; (w * h / 2) as usize], vec![0u32; (w * h) as usize]);
+            block_compression::encode::compress_rgba8(block_compression::CompressionVariant::BC1, im.as_raw(), &mut b, w, h, w * 4);
+            texture2ddecoder::decode_bc1(&b, w as usize, h as usize, &mut o).unwrap();
+            RgbaImage::from_fn(w, h, |x, y| { let p = o[(y * w + x) as usize].to_le_bytes(); Rgba([p[2], p[1], p[0], 255]) })
+        };
+        let suave = RgbaImage::from_fn(64, 64, |x, y| { let v = (120.0 + 50.0 * ((x as f32 * 0.5).sin() * (y as f32 * 0.35).cos())) as u8; Rgba([v, v / 2, 40, 255]) });
+        assert!(comprimida(&dxt(&suave)) && es_foto(&dxt(&suave), Modo::Grafica) && !es_foto(&dxt(&dibujo), Modo::Grafica));
+        // Dibujo de puntos grandes: pocos colores por cuadro, pero no es DXT.
+        let puntos = RgbaImage::from_fn(64, 64, |x, y| Rgba([[250, 20, 20, 255], [20, 250, 20, 255], [20, 20, 250, 255], [240, 240, 20, 255]][((x / 2 + y / 2 * 3) % 4) as usize]));
+        assert!(!es_foto(&puntos, Modo::Grafica));
     }
 
     #[test]

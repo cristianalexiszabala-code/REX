@@ -23,6 +23,9 @@ pub enum Calidad {
 pub enum Red { Dibujo, Foto }
 
 /// realesr-general-x4v3 (BSD-3, Xintao Wang): pequeña y pensada para fotos, que la de dibujos aplana.
+/// Va mezclada a medias con su hermana «wdn», que quita menos ruido (lo mismo que `-dn 0.5` en el
+/// programa original): mucho más grano fino al mismo costo. Al cambiar el .bin, cambiar el nombre
+/// de la última capa del .param: así REX sabe que la que ya está puesta es vieja.
 const FOTO: (&str, &[u8]) = (include_str!("../modelos/rex-foto.param"), include_bytes!("../modelos/rex-foto.bin"));
 
 /// Las redes grandes sacan la imagen al cuádruple. Con esta última capa la gráfica la entrega ya

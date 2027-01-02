@@ -85,6 +85,7 @@ pub fn mejorar<'j>(j: &'j Juego, programa: &Path, trabajo: &Path, cal: Calidad, 
     let total = j.texturas.len();
     let ahora = || Avance { hechas: hechas.load(Ordering::Relaxed), saltadas: saltadas.load(Ordering::Relaxed), total };
     let parado = || parar.load(Ordering::Relaxed);
+    if j.motor == Motor::Directx { de_la_grande(j, &parado)?; }
     let (a_red, de_prep) = sync_channel::<Tanda>(1);
     let (a_fin, de_red) = sync_channel::<Tanda>(1);
     let r = std::thread::scope(|s| {
@@ -169,6 +170,61 @@ pub fn mejorar<'j>(j: &'j Juego, programa: &Path, trabajo: &Path, cal: Calidad, 
     Ok(ahora())
 }
 
+/// Los juegos 3D cargan primero una copia chica de cada textura y luego la grande. Si la grande
+/// también está, la chica al doble sale de ella: con detalle de verdad, al instante y sin la red.
+fn de_la_grande(j: &Juego, parado: &(dyn Fn() -> bool + Sync)) -> Result<(), String> {
+    struct Una<'a> { t: &'a Textura, m: (u32, u32), firma: Vec<u8> }
+    const LADO: u32 = 8;
+    let firma = |im: &RgbaImage| image::imageops::resize(im, LADO, LADO, image::imageops::Triangle).into_raw();
+    let todas: Vec<_> = j.texturas.iter().filter(|t| !j.destino(&t.clave).is_file()).filter_map(|t| Some((t, medidas(t).filter(|&m| m.0.min(m.1) >= LADO_MIN)?))).collect();
+    let formas = todas.iter().fold(std::collections::HashMap::<u32, std::collections::BTreeSet<u32>>::new(), |mut f, (_, (w, h))| { f.entry(w * 64 / h).or_default().insert(*w); f });
+    let vistas = Mutex::new(vec![]);
+    // Sin otra de la misma forma y distinto tamaño no hay con quién comparar: ni se abre.
+    en_paralelo(&todas, |&(t, m)| {
+        if parado() || formas[&(m.0 * 64 / m.1)].len() < 2 { return Ok(()); }
+        if let Some(im) = t.imagen() { vistas.lock().unwrap_or_else(|p| p.into_inner()).push(Una { t, m, firma: firma(&im) }); }
+        Ok(())
+    })?;
+    let vistas = vistas.into_inner().unwrap_or_else(|p| p.into_inner());
+    let listas = Mutex::new(vec![]);
+    en_paralelo(&vistas, |a| {
+        if parado() || !cabe(a.m) { return Ok(()); }
+        let cerca = |b: &Una| a.firma.iter().zip(&b.firma).map(|(x, y)| x.abs_diff(*y) as u32).sum::<u32>() <= 4 * a.firma.len() as u32;
+        let mut de: Vec<&Una> = vistas.iter().filter(|b| b.m.0 >= a.m.0 * 2 && b.m.0 * a.m.1 == b.m.1 * a.m.0 && cerca(b)).collect();
+        de.sort_by_key(|b| b.m.0);
+        let Some(im) = (!de.is_empty()).then(|| a.t.imagen()).flatten() else { return Ok(()) };
+        for b in de {
+            let Some(g) = b.t.imagen() else { continue };
+            if !es_copia(&im, &g) { continue; }
+            crate::directx::guardar(&image::imageops::resize(&g, a.m.0 * 2, a.m.1 * 2, image::imageops::Triangle), &j.destino(&a.t.clave))?;
+            listas.lock().unwrap_or_else(|p| p.into_inner()).push(a.t);
+            return Ok(());
+        }
+        Ok(())
+    })?;
+    // Al final: una chica puede ser la grande de otra.
+    for t in listas.into_inner().unwrap_or_else(|p| p.into_inner()) { j.soltar(t, true); }
+    Ok(())
+}
+
+/// ¿`chica` es `grande` reducida? Lo que las separa tiene que ser mucho menos que su propio dibujo.
+fn es_copia(chica: &RgbaImage, grande: &RgbaImage) -> bool {
+    let (w, h) = chica.dimensions();
+    let g = image::imageops::resize(grande, w, h, image::imageops::Triangle);
+    let (mut lejos, mut dibujo, mut n) = (0u64, 0u64, 0u64);
+    for y in 0..h {
+        for x in 0..w {
+            let (a, b, v) = (chica.get_pixel(x, y), g.get_pixel(x, y), chica.get_pixel((x + 1) % w, y));
+            for c in 0..4 {
+                lejos += a[c].abs_diff(b[c]) as u64;
+                dibujo += a[c].abs_diff(v[c]) as u64;
+                n += 1;
+            }
+        }
+    }
+    lejos <= n || (lejos * 5 <= dibujo * 3 && lejos <= n * 14)
+}
+
 /// Reparte las piezas entre la mitad de los núcleos: el PC sigue respondiendo.
 fn en_paralelo<T: Sync>(v: &[T], f: impl Fn(&T) -> Result<(), String> + Sync) -> Result<(), String> {
     let (sig, n) = (AtomicUsize::new(0), std::thread::available_parallelism().map_or(2, |n| n.get()).div_ceil(2).min(8));
@@ -184,6 +240,15 @@ fn en_paralelo<T: Sync>(v: &[T], f: impl Fn(&T) -> Result<(), String> + Sync) ->
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn la_copia_chica_se_reconoce_y_la_parecida_no() {
+        let azar = |x: u32, y: u32, s: u32| { let mut v = x.wrapping_mul(374761393) ^ y.wrapping_mul(668265263) ^ s.wrapping_mul(2246822519); v = (v ^ (v >> 13)).wrapping_mul(1274126177); v ^= v >> 16; (v % 90) as u8 };
+        let pasto = |s: u32| RgbaImage::from_fn(256, 256, move |x, y| { let v = azar(x / 6, y / 6, s); image::Rgba([40 + v / 2, 90 + v, 30 + azar(x, y, s) / 3, 255]) });
+        let chica = |im: &RgbaImage| image::imageops::resize(im, 64, 64, image::imageops::CatmullRom);
+        assert!(es_copia(&chica(&pasto(0)), &pasto(0)));
+        assert!(!es_copia(&chica(&pasto(0)), &pasto(5)), "el mismo tono no basta");
+    }
 
     #[test]
     fn mide_sin_leer_la_imagen_entera() {
