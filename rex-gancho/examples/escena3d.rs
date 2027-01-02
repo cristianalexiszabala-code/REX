@@ -112,7 +112,8 @@ fn main() -> windows::core::Result<()> {
             ctx.UpdateSubresource(cb.as_ref().unwrap(), 0, None, u.as_ptr() as *const c_void, 0, 0);
             let fuera = matches!(modo, "copia" | "muestras");
             let blanco = if fuera { &ra } else { &rb };
-            ctx.OMSetRenderTargets(Some(&[blanco.clone()]), dsv.as_ref());
+            // «unavez»: hay motores que solo la ponen al empezar.
+            if modo != "unavez" || n == 0 { ctx.OMSetRenderTargets(Some(&[blanco.clone()]), dsv.as_ref()); }
             ctx.ClearRenderTargetView(blanco.as_ref().unwrap(), &[0.45, 0.65, 0.9, 1.0]);
             ctx.ClearDepthStencilView(dsv.as_ref().unwrap(), D3D11_CLEAR_DEPTH.0 as u32, if reves { 0.0 } else { 1.0 }, 0);
             ctx.RSSetViewports(Some(&[D3D11_VIEWPORT { TopLeftX: 0., TopLeftY: 0., Width: w_ as f32, Height: h_ as f32, MinDepth: 0., MaxDepth: 1. }]));

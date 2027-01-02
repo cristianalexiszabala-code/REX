@@ -296,7 +296,7 @@ unsafe fn ensena(s: Obj) {
         for p in &mut m.profs { if p.t.as_raw() as usize != m.principal { p.copia = None; } (p.dibujos, p.guardados, p.total) = (0, 0, 0); }
         m.cuadro += 1;
         if PUESTA.load(Relaxed) { m.hechos += 1; }
-        if m.cuadro == 30 || m.cuadro % 60 == 0 {
+        if m.cuadro % 30 == 0 {
             anotar(&if m.hechos == 0 { format!("rayos=0\nprofundidades={}\n", m.profs.len()) } else { format!("rayos=1\nencima={}\npiso={}\n", (m.tarde * 2 > m.hechos) as u32, m.obra.as_ref().is_some_and(|o| o.fe > 0.5) as u32) });
             (m.hechos, m.tarde) = (0, 0);
         }
@@ -304,6 +304,14 @@ unsafe fn ensena(s: Obj) {
     PUESTA.store(false, Relaxed);
     ESCENA.store(0, Relaxed);
     for e in &EN_PANTALLA { e.store(0, Relaxed); }
+    // Hay juegos que ponen sus imágenes una sola vez, antes de que se supiera cuál es la pantalla: se vuelve a mirar.
+    if a.ctx == 0 || a.ctx == ctx.as_raw() as usize {
+        let (mut r, mut z) = ([None], None);
+        ctx.OMGetRenderTargets(Some(&mut r), Some(&mut z));
+        ADENTRO.set(false);
+        blanco(ctx.as_raw(), 1, &r as *const _ as *const Obj, z.as_ref().map_or(std::ptr::null_mut(), |z| z.as_raw()));
+        ADENTRO.set(true);
+    }
 }
 
 // ───────── los sombreadores ─────────
