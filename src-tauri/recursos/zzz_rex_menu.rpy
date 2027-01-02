@@ -485,7 +485,7 @@ screen rex_menu():
         vbox:
             spacing _rex_t(8)
             fixed:
-                xsize _rex_t(735) ysize _rex_t(38)
+                xsize _rex_t(744) ysize _rex_t(38)
                 hbox:
                     spacing _rex_t(12) yalign 0.5
                     text "Trucos" size _rex_t(22) color "#ececea" yalign 0.5
@@ -590,12 +590,13 @@ screen rex_menu():
                                             textbutton "+1" action Function(_rex_sumar, ruta, nombre, 1) style "rex_boton" text_style "rex_boton_text" text_size _rex_t(14)
                     vbar value YScrollValue("rex_vp") xsize _rex_t(12) ysize _rex_t(390)
                 add Solid("#2c2e31", ymaximum=1)
-                hbox:
-                    xsize _rex_t(735)
-                    spacing _rex_t(8)
-                    text ("Cambios sin guardar: " + str(_REX_EST["cambios"]) if _REX_EST["cambios"] else "") size _rex_t(14) color "#9a9ca0" min_width _rex_t(360) yalign 0.5
-                    if _REX_FIJOS:
-                        textbutton "Soltar todos" action Function(_rex_soltar) style "rex_boton" text_style "rex_boton_text" text_size _rex_t(15)
-                    if _REX_DESHACER:
-                        textbutton "Deshacer" action Function(_rex_deshacer) style "rex_boton" text_style "rex_boton_text" text_size _rex_t(15)
-                    textbutton "Guardar partida" action [Function(_rex_cerrar), ShowMenu("save")] style "rex_claro" text_style "rex_claro_text" text_size _rex_t(15)
+                fixed:
+                    xsize _rex_t(744) ysize _rex_t(36)
+                    text ("Cambios sin guardar: " + str(_REX_EST["cambios"]) if _REX_EST["cambios"] else "") size _rex_t(14) color "#9a9ca0" yalign 0.5
+                    hbox:
+                        spacing _rex_t(8) xalign 1.0 yalign 0.5
+                        if _REX_FIJOS:
+                            textbutton "Soltar todos" action Function(_rex_soltar) style "rex_boton" text_style "rex_boton_text" text_size _rex_t(15)
+                        if _REX_DESHACER:
+                            textbutton "Deshacer" action Function(_rex_deshacer) style "rex_boton" text_style "rex_boton_text" text_size _rex_t(15)
+                        textbutton "Guardar partida" action [Function(_rex_cerrar), ShowMenu("save")] style "rex_claro" text_style "rex_claro_text" text_size _rex_t(15)
