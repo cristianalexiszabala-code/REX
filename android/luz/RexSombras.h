@@ -1,0 +1,409 @@
+// REX: los sombreadores de la luz con rayos, los mismos para todos nuestros motores (PSREX y PS2REX). armar.sh copia este
+// archivo dentro del código de cada motor. Cada texto es el cuerpo de un sombreador; quien lo usa pone antes:
+//   tex, prof, rays (texturas), v_texcoord, TEX(t, q), DIST(q) = distancia a la cámara, FOG(z) y los vec4 de RexUB.
+// Firmado: CAZU
+#pragma once
+
+struct RexUB {
+	float proj[4];  // dist, shift, tangent of half the view: x, y
+	float size[4];  // of the rays image and of the game's
+	float how[4];  // strength of shadow and of light, rays per point, steps of each
+	float up[4];  // the world's up, strength of the mirror
+	float fog[4];  // end, slope (0 = none), strength of the detail, buffer pixels per game pixel
+	float geo[4];  // nodes of the tree, where the triangles start, a number that changes each frame, rays of each kind
+	float sun[4];  // toward the sun, strength of its light
+	float far_[4];  // size of the scene, 1 / images side by side, 1 if there's a frame before, strength of the shadows
+	float back[3][4];  // from this camera to the one of the frame before
+	float before[4];  // half of the view and size of the scene then, how big a step of the depth is
+};
+
+// Shared by the rays and the mirror: the point and the way its surface faces.
+static const char * const rexPointFs = R"(
+#define POS(q, z) vec3(((q) * 2.0 - 1.0) * u_proj.zw * (z), z)
+  vec2 px = 1.0 / u_size.zw;
+  // The middle of a game pixel: at half size v_texcoord falls on the corner of four.
+  vec2 uv = (floor(v_texcoord * u_size.zw + 0.25) + 0.5) * px;
+  float z = DIST(uv);
+  vec4 outColor = vec4(0.0, 0.0, 0.0, 0.0);
+  if (z < 90000.0 && FOG(z) > 0.0) {
+    vec3 p = POS(uv, z);
+    vec2 dx = vec2(px.x, 0.0);
+    vec2 dy = vec2(0.0, px.y);
+    vec3 l = p - POS(uv - dx, DIST(uv - dx));
+    vec3 r = POS(uv + dx, DIST(uv + dx)) - p;
+    vec3 b = p - POS(uv - dy, DIST(uv - dy));
+    vec3 t = POS(uv + dy, DIST(uv + dy)) - p;
+    vec3 sx = abs(l.z) < abs(r.z) ? l : r;
+    vec3 sy = abs(b.z) < abs(t.z) ? b : t;
+    vec3 n = normalize(cross(sx, sy));
+    // What one pixel of a slanted surface can be off by, plus the steps of the depth itself: not a hit.
+    float slack = z * 0.002 + min(abs(sx.z) + abs(sy.z), z * 0.05) * 1.5 + 2.0 * z * z * u_before.w / abs(u_proj.x);
+    if (dot(n, p) > 0.0) n = -n;
+)";
+
+static const char * const rexRaysFs = R"(
+    vec3 a = normalize(abs(n.x) > 0.7 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
+    vec3 c = cross(n, a);
+    vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
+    float turn = mod(cell.x * 5.0 + cell.y * 7.0 + floor(cell.y * 0.5) * 2.0, 16.0) / 16.0;
+    float start = mod(cell.x * 3.0 + cell.y * 9.0, 16.0) / 16.0;
+    float reach = z * 0.28;
+    for (int i = 0; i < int(u_how.z); i++) {
+      float f = (float(i) + turn) * 6.28318 / u_how.z;
+      float u = fract(start + float(i) * 0.618);
+      vec3 d = (a * cos(f) + c * sin(f)) * sqrt(u) + n * sqrt(1.0 - u);
+      for (int j = 0; j < int(u_how.w); j++) {
+        float k = (float(j) + 0.3 + 0.7 * start) / u_how.w;
+        float s = reach * k * k;
+        vec3 q = p + n * slack + d * s;
+        if (q.z <= 0.0) break;
+        vec2 w = q.xy / (u_proj.zw * q.z) * 0.5 + 0.5;
+        if (w.x < 0.0 || w.y < 0.0 || w.x > 1.0 || w.y > 1.0) break;
+        float g = q.z - DIST(w);
+        if (g > slack && g < reach * 0.3 + s) {
+          outColor += vec4(TEX(tex, w).rgb, 1.0) * (1.0 - k * k);
+          break;
+        }
+      }
+    }
+    outColor *= FOG(z) / u_how.z;
+  }
+)";
+
+static const char * const rexMirrorFs = R"(
+    float flat_ = smoothstep(0.88, 0.97, dot(n, u_up.xyz));
+    if (flat_ > 0.0) {
+      vec3 e = normalize(p);
+      vec3 d = reflect(e, u_up.xyz);
+      float edge = 1.0 - max(dot(-e, u_up.xyz), 0.0);
+      float shine = 0.15 + 0.85 * edge * edge * edge;
+      float before = 0.0;
+      vec2 w = uv;
+      float hit = 0.0;
+      for (int j = 1; j <= 24; j++) {
+        float k = float(j) / 24.0;
+        float s = z * 2.0 * k * k;
+        vec3 q = p + u_up.xyz * slack + d * s;
+        if (q.z <= 0.0) break;
+        w = q.xy / (u_proj.zw * q.z) * 0.5 + 0.5;
+        if (w.x < 0.0 || w.y < 0.0 || w.x > 1.0 || w.y > 1.0) break;
+        float g = q.z - DIST(w);
+        if (g > slack) {
+          if (g > (s - before) * 1.5 + z * 0.08) continue;
+          float near = before;
+          float far = s;
+          for (int i = 0; i < 4; i++) {
+            float m = (near + far) * 0.5;
+            q = p + u_up.xyz * slack + d * m;
+            w = q.xy / (u_proj.zw * q.z) * 0.5 + 0.5;
+            if (q.z - DIST(w) > slack) far = m; else near = m;
+          }
+          hit = 1.0 - k * k;
+          break;
+        }
+        before = s;
+        // Nothing in the way up to the last step and the sky behind: the floor shows the sky.
+        if (j == 24 && DIST(w) > 90000.0) hit = 0.5;
+      }
+      vec2 rim = smoothstep(vec2(0.0, 0.0), vec2(0.08, 0.08), w) * smoothstep(vec2(0.0, 0.0), vec2(0.08, 0.08), 1.0 - w);
+      hit *= flat_ * shine * rim.x * rim.y * FOG(z);
+      outColor = vec4(TEX(tex, w).rgb * hit, hit);
+    }
+  }
+)";
+
+static const char * const rexLitFs = R"(
+#define LUM(c) dot((c), vec3(0.299, 0.587, 0.114))
+  vec2 uv = v_texcoord;
+  vec4 outColor = TEX(tex, uv);
+  float z = DIST(uv);
+  float fog = FOG(z);
+  if (z < 90000.0 && fog > 0.0) {
+    if (u_fog.z > 0.0) {
+      float own = LUM(outColor.rgb);
+      float base = own;
+      float total = 1.0;
+      for (int i = 0; i < 12; i++) {
+        float f = float(i) * 2.39996;
+        vec2 q = uv + vec2(cos(f), sin(f)) * (1.0 + 0.45 * float(i)) * u_fog.w / u_size.zw;
+        float w = max(0.0, 1.0 - abs(DIST(q) - z) / (z * 0.04));
+        base += LUM(TEX(tex, q).rgb) * w;
+        total += w;
+      }
+      float d = own - base / total;
+      // Strong edges are already clear: the push is for what is faint.
+      d *= u_fog.z * fog / (1.0 + 14.0 * abs(d));
+      outColor.rgb = clamp(outColor.rgb * (1.0 + d / (own + 0.08)), 0.0, 1.0);
+    }
+    if (u_how.x > 0.0 || u_up.w > 0.0 || u_sun.w > 0.0) {
+      vec4 sum = vec4(0.0, 0.0, 0.0, 0.0);
+      vec4 shine = sum;
+      float dark = 0.0;
+      float open = 0.0;
+      float total = 0.0001;
+      for (int i = 0; i < 4; i++) {
+        for (int j = 0; j < 4; j++) {
+          vec2 q = uv + (vec2(float(i), float(j)) - 1.5) / u_size.xy;
+          float w = max(0.0, 1.0 - abs(DIST(q) - z) / (z * 0.03));
+          q.x = clamp(q.x, 0.5 / u_size.x, 1.0 - 0.5 / u_size.x) * u_far.y;
+          sum += TEX(rays, q) * w;
+          shine += TEX(rays, q + vec2(u_far.y, 0.0)) * w;
+          if (u_sun.w > 0.0) {
+            dark += TEX(rays, q + vec2(u_far.y * 2.0, 0.0)).r * w;
+            open += TEX(rays, q + vec2(u_far.y * 3.0, 0.0)).g * w;
+          }
+          total += w;
+        }
+      }
+      sum /= total;
+      shine *= u_up.w / total;
+      // Outdoors the sun takes light away where it doesn't reach; indoors it adds it where it comes in.
+      outColor.rgb *= 1.0 - dark / total * u_far.w * fog;
+      outColor.rgb *= 1.0 + max(open - dark, 0.0) / total * (u_sun.w - u_far.w) * vec3(1.5, 1.35, 1.1) * fog;
+      outColor.rgb = outColor.rgb * (1.0 - sum.a * u_how.x) + outColor.rgb * sum.rgb * u_how.y;
+      outColor.rgb = outColor.rgb * (1.0 - shine.a) + shine.rgb;
+    }
+  }
+  if (u_sun.w > 0.0) {
+    float air = 0.0;
+    float total = 0.0001;
+    for (int i = 0; i < 4; i++) {
+      for (int j = 0; j < 4; j++) {
+        vec2 q = uv + (vec2(float(i), float(j)) - 1.5) / u_size.xy;
+        float w = max(0.01, 1.0 - abs(DIST(q) - z) / (z * 0.1));
+        q.x = (clamp(q.x, 0.5 / u_size.x, 1.0 - 0.5 / u_size.x) + 3.0) * u_far.y;
+        air += TEX(rays, q).r * w;
+        total += w;
+      }
+    }
+    // Dust shines the most when looking toward the sun.
+    float look = dot(normalize(vec3((uv * 2.0 - 1.0) * u_proj.zw, 1.0)), u_sun.xyz);
+    // Indoors the little that comes in stands out; outdoors it would be a fog over everything.
+    float glow = 0.03 + 1.2 * (u_sun.w - u_far.w) * (u_sun.w - u_far.w) + 0.25 * pow(max(look * 0.5 + 0.5, 0.0), 4.0);
+    outColor.rgb += (1.0 - outColor.rgb) * vec3(1.0, 0.9, 0.72) * (air / total * glow);
+  }
+)";
+
+// A ray against the tree: how far it got (or `reach`), which way what it hit faces, and its color.
+static const char * const rexTraceFunctions = R"(
+#define GEO(i) texelFetch(rays, ivec2((i) & 1023, (i) >> 10), 0)
+#define TRIANGLE 5
+// The texture of a triangle where it was hit. Below zero, a hole.
+float rexTexel(int from, ivec2 q) {
+  q &= 31;
+  int i = q.y * 32 + q.x;
+  return GEO(from + (i >> 2))[i & 3];
+}
+vec3 rexUnpack(float c) {
+  c = c < 0.0 ? -c - 1.0 : c;
+  return vec3(mod(c, 256.0), mod(floor(c / 256.0), 256.0), floor(c / 65536.0)) / 255.0;
+}
+vec2 rexCoords(int at, vec2 b) {
+  vec4 t = GEO(at + 3);
+  return (t.xy + t.zw * b.x + GEO(at + 4).xy * b.y) * 32.0;
+}
+float rexTrace(vec3 o, vec3 d, float reach, int nodes, int tris, bool any, out vec3 face, out vec3 color) {
+  vec3 q = 1.0 / mix(d, vec3(0.0000001, 0.0000001, 0.0000001), vec3(lessThan(abs(d), vec3(0.0000001, 0.0000001, 0.0000001))));
+  float best = reach;
+  float paint = 0.0;
+  int which = -1;
+  vec2 where_ = vec2(0.0, 0.0);
+  face = -d;
+  int i = 0;
+  for (int guard = 0; guard < 700; guard++) {
+    if (i >= nodes) break;
+    vec4 lo = GEO(i * 2);
+    vec4 hi = GEO(i * 2 + 1);
+    vec3 t0 = (lo.xyz - o) * q;
+    vec3 t1 = (hi.xyz - o) * q;
+    vec3 a = min(t0, t1);
+    vec3 b = max(t0, t1);
+    if (max(max(a.x, a.y), max(a.z, 0.0)) > min(min(b.x, b.y), min(b.z, best))) {
+      i = int(lo.w);
+      continue;
+    }
+    if (hi.w >= 0.0) {
+      int leaf = int(hi.w);
+      int first = leaf >> 3;
+      int count = leaf & 7;
+      for (int j = 0; j < count; j++) {
+        int at = tris + (first + j) * TRIANGLE;
+        vec4 v = GEO(at);
+        vec4 e_ = GEO(at + 1);
+        vec3 e = e_.xyz;
+        vec3 f = GEO(at + 2).xyz;
+        vec3 p = cross(d, f);
+        float det = dot(e, p);
+        if (det == 0.0) continue;
+        vec3 s = o - v.xyz;
+        vec3 c = cross(s, e);
+        float u = dot(s, p) / det;
+        float w = dot(d, c) / det;
+        float l = dot(f, c) / det;
+        if (u >= 0.0 && w >= 0.0 && u + w <= 1.0 && l > 0.0 && l < best) {
+          if (v.w < 0.0 && rexTexel(int(e_.w), ivec2(floor(rexCoords(at, vec2(u, w))))) < 0.0) continue;
+          best = l;
+          face = cross(e, f);
+          paint = v.w;
+          which = at;
+          where_ = vec2(u, w);
+          if (any) return best;
+        }
+      }
+    }
+    i++;
+  }
+  face = normalize(face);
+  if (dot(face, d) > 0.0) face = -face;
+  color = rexUnpack(paint);
+  if (which >= 0) {
+    int from = int(GEO(which + 1).w);
+    if (from >= 0) {
+      vec2 q = rexCoords(which, where_) - 0.5;
+      ivec2 c = ivec2(floor(q));
+      vec2 f = fract(q);
+      color *= mix(mix(rexUnpack(rexTexel(from, c)), rexUnpack(rexTexel(from, c + ivec2(1, 0))), f.x),
+        mix(rexUnpack(rexTexel(from, c + ivec2(0, 1))), rexUnpack(rexTexel(from, c + ivec2(1, 1))), f.x), f.y);
+    }
+  }
+  return best;
+}
+)";
+
+// Four images side by side: bounced light and how closed the place is; the mirror; the sun's shadow and the depth;
+// how much of the air in front is in the sun, and what of it reaches the surface.
+static const char * const rexPathFs = R"(
+    vec3 bend = fwidth(n) * u_size.y / 272.0;
+    vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
+    float turn = fract(mod(cell.x * 5.0 + cell.y * 7.0 + floor(cell.y * 0.5) * 2.0, 16.0) / 16.0 + u_geo.z * 0.754877);
+    float start = fract(mod(cell.x * 3.0 + cell.y * 9.0, 16.0) / 16.0 + u_geo.z * 0.569840);
+    float skin = z * 0.0008 + 3.0 * z * z * u_before.w / abs(u_proj.x);  // Triangles are exact: close to them, what touches the ground is seen.
+    vec3 o = p + n * skin;
+    int nodes = int(u_geo.x);
+    int tris = int(u_geo.y);
+    int many = int(u_geo.w);
+    bool best_ = u_geo.w > 1.5;
+    vec3 face;
+    vec3 paint;
+    // What a hit looks like: the screen's own pixel if it's there, else its triangle's color in the sun.
+#define SEEN(q, c, f) { vec3 h = (q); float lit = max(dot(f, u_sun.xyz), 0.0); vec3 off; vec3 more = vec3(0.45, 0.45, 0.45); if (best_) { vec3 from_ = h + (f) * (slack + u_far.x * 0.002); vec3 other; if (lit > 0.0 && rexTrace(from_, u_sun.xyz, u_far.x * 4.0, nodes, tris, true, off, other) < u_far.x * 4.0) lit = 0.0; vec3 go = normalize((f) + 0.95 * vec3(cos(turn * 6.28318) * sqrt(1.0 - start * start), sin(turn * 6.28318) * sqrt(1.0 - start * start), start * 2.0 - 1.0)); float len = rexTrace(from_, go, u_far.x, nodes, tris, false, off, other); if (len < u_far.x) more = other * (0.2 + 0.5 * max(dot(off, u_sun.xyz), 0.0)); else more = vec3(0.55, 0.6, 0.65); } c *= more + 0.55 * lit + 0.1; if (h.z > 0.0) { vec2 w = h.xy / (u_proj.zw * h.z) * 0.5 + 0.5; if (w.x > 0.0 && w.y > 0.0 && w.x < 1.0 && w.y < 1.0 && abs(DIST(w) - h.z) < h.z * 0.02 + slack) c = TEX(tex, w).rgb; } }
+    if (column < 0.5) {
+      vec3 a = normalize(abs(n.x) > 0.7 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
+      vec3 c = cross(n, a);
+      float reach = u_far.x * 0.6;
+      for (int i = 0; i < many; i++) {
+        float f = (float(i) + turn) * 6.28318 / float(many);
+        float u = fract(start + float(i) * 0.618);
+        vec3 d = (a * cos(f) + c * sin(f)) * sqrt(u) + n * sqrt(1.0 - u);
+        float l = rexTrace(o, d, reach, nodes, tris, false, face, paint);
+        if (l < reach) {
+          SEEN(o + d * l, paint, face)
+          float k = 1.0 - l / reach;
+          outColor += vec4(paint, 1.0) * k * k;
+        }
+      }
+      outColor *= FOG(z) / float(many);
+    } else if (column < 1.5) {
+      // Round things don't count, not even their top.
+      float flat_ = smoothstep(0.88, 0.97, dot(n, u_up.xyz)) * (1.0 - smoothstep(0.03, 0.08, length(bend)));
+      if (flat_ > 0.0 && u_up.w > 0.0) {
+        vec3 e = normalize(p);
+        vec3 d = reflect(e, u_up.xyz);
+        float edge = 1.0 - max(dot(-e, u_up.xyz), 0.0);
+        float reach = u_far.x * 8.0;
+        float l = rexTrace(o, d, reach, nodes, tris, false, face, paint);
+        float hit = 1.0;
+        if (l < reach) {
+          SEEN(o + d * l, paint, face)
+        } else {
+          // The sky, if that part of it is on screen.
+          vec2 w = d.xy / (u_proj.zw * max(d.z, 0.0001)) * 0.5 + 0.5;
+          hit = d.z > 0.0 && w.x > 0.0 && w.y > 0.0 && w.x < 1.0 && w.y < 1.0 && DIST(w) > 90000.0 ? 0.7 : 0.0;
+          paint = TEX(tex, w).rgb;
+        }
+        hit *= flat_ * (0.15 + 0.85 * edge * edge * edge) * FOG(z);
+        outColor = vec4(paint * hit, hit);
+      }
+    } else if (column < 2.5) {
+      float facing = dot(n, u_sun.xyz);
+      if (facing > 0.0 && u_sun.w > 0.0) {
+        vec3 a = normalize(abs(u_sun.x) > 0.7 ? cross(u_sun.xyz, vec3(0.0, 1.0, 0.0)) : cross(u_sun.xyz, vec3(1.0, 0.0, 0.0)));
+        vec3 c = cross(u_sun.xyz, a);
+        float reach = u_far.x * 4.0;
+        for (int i = 0; i < many; i++) {
+          float f = (float(i) + turn) * 6.28318 / float(many);
+          // The sun isn't a point: the farther what blocks it, the softer the edge.
+          vec3 d = normalize(u_sun.xyz + (a * cos(f) + c * sin(f)) * sqrt(start) * 0.018);
+          if (rexTrace(o, d, reach, nodes, tris, true, face, paint) < reach) outColor.r += 1.0 / float(many);
+        }
+        outColor.r *= smoothstep(0.0, 0.25, facing);
+      }
+    } else if (u_sun.w > 0.0) {
+      // Less the shadow of the image before, it's the sun that does arrive.
+      outColor.g = smoothstep(0.0, 0.25, dot(n, u_sun.xyz));
+    }
+  }
+  if (column > 2.5 && u_sun.w > 0.0) {
+    // Somewhere along the way to each point: does the sun get there? The sky counts too, up to a distance.
+    vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
+    float turn = mod(cell.x * 5.0 + cell.y * 7.0 + floor(cell.y * 0.5) * 2.0, 16.0) / 16.0;
+    if (z < 90000.0) turn = fract(turn + u_geo.z * 0.754877);
+    float end = min(z, u_far.x * 3.0);
+    vec3 way = POS(uv, 1.0);
+    vec3 face;
+    vec3 paint;
+    for (int i = 0; i < 2; i++) {
+      float s = end * (float(i) + turn) * 0.5;
+      if (rexTrace(way * s, u_sun.xyz, u_far.x * 4.0, int(u_geo.x), int(u_geo.y), true, face, paint) >= u_far.x * 4.0) outColor.r += 0.5;
+    }
+    outColor.r *= 1.0 - exp(-end / u_far.x);
+  } else if (column > 1.5) {
+    float deep = z / (z + u_far.x);
+    outColor.gba = fract(deep * vec3(1.0, 255.0, 65025.0));
+    outColor.gb -= outColor.ba / 255.0;
+  }
+)";
+
+// Adds this frame's rays to those of the frames before, looked for where each point was then.
+static const char * const rexMixFs = R"(
+#define DEEP(c) (dot((c).gba, vec3(1.0, 1.0 / 255.0, 1.0 / 65025.0)))
+  float column = floor(v_texcoord.x / u_far.y);
+  vec2 uv = vec2(v_texcoord.x / u_far.y - column, v_texcoord.y);
+  vec2 px = vec2(u_far.y, 1.0) / u_size.xy;
+  vec4 outColor = TEX(tex, v_texcoord);
+  float deep = DEEP(TEX(tex, vec2((uv.x + 2.0) * u_far.y, uv.y)));
+  if (u_far.z > 0.0 && deep < 0.999) {
+    float z = deep * u_far.x / (1.0 - deep);
+    vec4 p = vec4((uv * 2.0 - 1.0) * u_proj.zw * z, z, 1.0);
+    vec3 q = vec3(dot(p, u_back0), dot(p, u_back1), dot(p, u_back2));
+    vec2 w = q.xy / (u_before.xy * max(q.z, 0.0001)) * 0.5 + 0.5;
+    if (q.z > 0.0 && w.x > 0.0 && w.y > 0.0 && w.x < 1.0 && w.y < 1.0) {
+      w = (floor(w * u_size.xy) + 0.5) / u_size.xy;
+      float then = DEEP(TEX(prof, vec2((w.x + 2.0) * u_far.y, w.y)));
+      then = then * u_before.z / max(1.0 - then, 0.0001);
+      if (abs(then - q.z) < q.z * 0.03) {
+        // What the neighbours say now bounds what's remembered: things that move don't leave their shadow behind.
+        vec4 mean = vec4(0.0, 0.0, 0.0, 0.0);
+        vec4 wide = mean;
+        float left = (column + 0.5 / u_size.x) * u_far.y;
+        float right = (column + 1.0 - 0.5 / u_size.x) * u_far.y;
+        for (int y = -2; y <= 2; y++) {
+          for (int x = -2; x <= 2; x++) {
+            vec2 at = v_texcoord + vec2(float(x), float(y)) * px;
+            vec4 c = TEX(tex, vec2(clamp(at.x, left, right), at.y));
+            mean += c;
+            wide += c * c;
+          }
+        }
+        mean /= 25.0;
+        // The air goes without: a thin ray may miss all of a point's neighbours in one frame.
+        wide = column > 2.5 ? vec4(1.0, 1.0, 1.0, 1.0) : sqrt(max(wide / 25.0 - mean * mean, 0.0)) * 1.25 + 0.01;
+        vec4 old = clamp(TEX(prof, vec2((w.x + column) * u_far.y, w.y)), mean - wide, mean + wide);
+        // Eight bits lose small steps: a bit of noise when rounding keeps them.
+        float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + u_geo.z * 6.28318) * 43758.5453);
+        vec4 blend = floor(mix(old, outColor, 0.12) * 255.0 + noise) / 255.0;
+        if (column < 1.5 || column > 2.5) outColor = blend; else outColor.r = blend.r;
+      }
+    }
+  }
+)";

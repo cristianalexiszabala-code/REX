@@ -1,6 +1,6 @@
-# disco.py <salida.iso>: el disco del juego libre de prueba. No necesita nada más que Python. Firmado: CAZU
+# disco.py <salida.iso> [carpeta]: el disco del juego libre de prueba, o el de otra carpeta. No necesita nada más que Python. Firmado: CAZU
 import array, pathlib, struct, sys
-aqui = pathlib.Path(__file__).resolve().parent / "juego"
+aqui = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else pathlib.Path(__file__).resolve().parent / "juego")
 dos = lambda n, f: struct.pack("<" + f, n) + struct.pack(">" + f, n)
 archivos = sorted([(f.name.upper(), f.read_bytes()) for f in aqui.iterdir() if f.suffix != ".txt"] + [("SYSTEM.CNF", b"BOOT2 = cdrom0:\\SLUS_123.45;1\r\nVER = 1.00\r\nVMODE = NTSC\r\n")])
 archivos.append(("ZDATOS.BIN", array.array("I", range(16 << 18)).tobytes()))  # cada palabra vale su posición

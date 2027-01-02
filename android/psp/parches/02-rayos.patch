@@ -12,17 +12,19 @@ index 08a11c5..7a36a77 100644
  	case VK_FORMAT_R8G8B8A8_UNORM:
  	case VK_FORMAT_B8G8R8A8_UNORM:
 diff --git a/GPU/Common/DepthBufferCommon.cpp b/GPU/Common/DepthBufferCommon.cpp
-index a69445e..a511fb4 100644
+index a69445e..af38612 100644
 --- a/GPU/Common/DepthBufferCommon.cpp
 +++ b/GPU/Common/DepthBufferCommon.cpp
-@@ -24,6 +24,7 @@
+@@ -24,7 +24,8 @@
  #include "GPU/Common/FramebufferManagerCommon.h"
  #include "GPU/Common/TextureCacheCommon.h"
  #include "Common/GPU/ShaderWriter.h"
+-
 +#include "GPU/Common/RexScene.h"
- 
++#include "GPU/Common/RexSombras.h"
  
  static const InputDef vs_inputs[] = {
+ 	{ "vec2", "a_position", Draw::SEM_POSITION },
 @@ -124,7 +125,7 @@ static bool SupportsDepthTexturing() {
  	return gl_extensions.ARB_texture_float;
  }
@@ -41,7 +43,7 @@ index a69445e..a511fb4 100644
  	};
  	Draw::Pipeline *pipeline = draw->CreateGraphicsPipeline(readbackDesc, tag);
  	_assert_(pipeline);
-@@ -285,3 +286,829 @@ bool FramebufferManagerCommon::ReadbackDepthbuffer(Draw::Framebuffer *fbo, int x
+@@ -285,3 +286,428 @@ bool FramebufferManagerCommon::ReadbackDepthbuffer(Draw::Framebuffer *fbo, int x
  	gstate_c.Dirty(DIRTY_ALL_RENDER_STATE);
  	return true;
  }
@@ -164,18 +166,6 @@ index a69445e..a511fb4 100644
 +	}
 +}
 +
-+struct RexUB {
-+	float proj[4];  // dist, shift, tangent of half the view: x, y
-+	float size[4];  // of the rays image and of the game's
-+	float how[4];  // strength of shadow and of light, rays per point, steps of each
-+	float up[4];  // the world's up, strength of the mirror
-+	float fog[4];  // end, slope (0 = none), strength of the detail, buffer pixels per game pixel
-+	float geo[4];  // nodes of the tree, where the triangles start, a number that changes each frame, rays of each kind
-+	float sun[4];  // toward the sun, strength of its light
-+	float far_[4];  // size of the scene, 1 / images side by side, 1 if there's a frame before, strength of the shadows
-+	float back[3][4];  // from this camera to the one of the frame before
-+	float before[4];
-+};
 +static const UniformDef rexUniforms[] = {
 +	{ "vec4", "u_proj", 0 },
 +	{ "vec4", "u_size", 1 },
@@ -223,396 +213,6 @@ index a69445e..a511fb4 100644
 +	writer.C("#define DIST(q) (1.0 / max((TEX(prof, q).r + u_proj.y) / u_proj.x, 0.00001))\n");
 +	writer.C("#define FOG(z) (u_fog.y == 0.0 ? 1.0 : clamp((u_fog.x - (z)) * u_fog.y, 0.0, 1.0))\n");
 +}
-+
-+// Shared by the rays and the mirror: the point and the way its surface faces.
-+static const char * const rexPointFs = R"(
-+#define POS(q, z) vec3(((q) * 2.0 - 1.0) * u_proj.zw * (z), z)
-+  vec2 px = 1.0 / u_size.zw;
-+  // The middle of a game pixel: at half size v_texcoord falls on the corner of four.
-+  vec2 uv = (floor(v_texcoord * u_size.zw + 0.25) + 0.5) * px;
-+  float z = DIST(uv);
-+  vec4 outColor = vec4(0.0, 0.0, 0.0, 0.0);
-+  if (z < 90000.0 && FOG(z) > 0.0) {
-+    vec3 p = POS(uv, z);
-+    vec2 dx = vec2(px.x, 0.0);
-+    vec2 dy = vec2(0.0, px.y);
-+    vec3 l = p - POS(uv - dx, DIST(uv - dx));
-+    vec3 r = POS(uv + dx, DIST(uv + dx)) - p;
-+    vec3 b = p - POS(uv - dy, DIST(uv - dy));
-+    vec3 t = POS(uv + dy, DIST(uv + dy)) - p;
-+    vec3 sx = abs(l.z) < abs(r.z) ? l : r;
-+    vec3 sy = abs(b.z) < abs(t.z) ? b : t;
-+    vec3 n = normalize(cross(sx, sy));
-+    // What one pixel of a slanted surface can be off by, plus the steps of a 16 bit depth: not a hit.
-+    float slack = z * 0.002 + min(abs(sx.z) + abs(sy.z), z * 0.05) * 1.5 + 2.0 * z * z / (abs(u_proj.x) * 65536.0);
-+    if (dot(n, p) > 0.0) n = -n;
-+)";
-+
-+static const char * const rexRaysFs = R"(
-+    vec3 a = normalize(abs(n.x) > 0.7 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
-+    vec3 c = cross(n, a);
-+    vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
-+    float turn = mod(cell.x * 5.0 + cell.y * 7.0 + floor(cell.y * 0.5) * 2.0, 16.0) / 16.0;
-+    float start = mod(cell.x * 3.0 + cell.y * 9.0, 16.0) / 16.0;
-+    float reach = z * 0.28;
-+    for (int i = 0; i < int(u_how.z); i++) {
-+      float f = (float(i) + turn) * 6.28318 / u_how.z;
-+      float u = fract(start + float(i) * 0.618);
-+      vec3 d = (a * cos(f) + c * sin(f)) * sqrt(u) + n * sqrt(1.0 - u);
-+      for (int j = 0; j < int(u_how.w); j++) {
-+        float k = (float(j) + 0.3 + 0.7 * start) / u_how.w;
-+        float s = reach * k * k;
-+        vec3 q = p + n * slack + d * s;
-+        if (q.z <= 0.0) break;
-+        vec2 w = q.xy / (u_proj.zw * q.z) * 0.5 + 0.5;
-+        if (w.x < 0.0 || w.y < 0.0 || w.x > 1.0 || w.y > 1.0) break;
-+        float g = q.z - DIST(w);
-+        if (g > slack && g < reach * 0.3 + s) {
-+          outColor += vec4(TEX(tex, w).rgb, 1.0) * (1.0 - k * k);
-+          break;
-+        }
-+      }
-+    }
-+    outColor *= FOG(z) / u_how.z;
-+  }
-+)";
-+
-+static const char * const rexMirrorFs = R"(
-+    float flat_ = smoothstep(0.88, 0.97, dot(n, u_up.xyz));
-+    if (flat_ > 0.0) {
-+      vec3 e = normalize(p);
-+      vec3 d = reflect(e, u_up.xyz);
-+      float edge = 1.0 - max(dot(-e, u_up.xyz), 0.0);
-+      float shine = 0.15 + 0.85 * edge * edge * edge;
-+      float before = 0.0;
-+      vec2 w = uv;
-+      float hit = 0.0;
-+      for (int j = 1; j <= 24; j++) {
-+        float k = float(j) / 24.0;
-+        float s = z * 2.0 * k * k;
-+        vec3 q = p + u_up.xyz * slack + d * s;
-+        if (q.z <= 0.0) break;
-+        w = q.xy / (u_proj.zw * q.z) * 0.5 + 0.5;
-+        if (w.x < 0.0 || w.y < 0.0 || w.x > 1.0 || w.y > 1.0) break;
-+        float g = q.z - DIST(w);
-+        if (g > slack) {
-+          if (g > (s - before) * 1.5 + z * 0.08) continue;
-+          float near = before;
-+          float far = s;
-+          for (int i = 0; i < 4; i++) {
-+            float m = (near + far) * 0.5;
-+            q = p + u_up.xyz * slack + d * m;
-+            w = q.xy / (u_proj.zw * q.z) * 0.5 + 0.5;
-+            if (q.z - DIST(w) > slack) far = m; else near = m;
-+          }
-+          hit = 1.0 - k * k;
-+          break;
-+        }
-+        before = s;
-+        // Nothing in the way up to the last step and the sky behind: the floor shows the sky.
-+        if (j == 24 && DIST(w) > 90000.0) hit = 0.5;
-+      }
-+      vec2 rim = smoothstep(vec2(0.0, 0.0), vec2(0.08, 0.08), w) * smoothstep(vec2(0.0, 0.0), vec2(0.08, 0.08), 1.0 - w);
-+      hit *= flat_ * shine * rim.x * rim.y * FOG(z);
-+      outColor = vec4(TEX(tex, w).rgb * hit, hit);
-+    }
-+  }
-+)";
-+
-+static const char * const rexLitFs = R"(
-+#define LUM(c) dot((c), vec3(0.299, 0.587, 0.114))
-+  vec2 uv = v_texcoord;
-+  vec4 outColor = TEX(tex, uv);
-+  float z = DIST(uv);
-+  float fog = FOG(z);
-+  if (z < 90000.0 && fog > 0.0) {
-+    if (u_fog.z > 0.0) {
-+      float own = LUM(outColor.rgb);
-+      float base = own;
-+      float total = 1.0;
-+      for (int i = 0; i < 12; i++) {
-+        float f = float(i) * 2.39996;
-+        vec2 q = uv + vec2(cos(f), sin(f)) * (1.0 + 0.45 * float(i)) * u_fog.w / u_size.zw;
-+        float w = max(0.0, 1.0 - abs(DIST(q) - z) / (z * 0.04));
-+        base += LUM(TEX(tex, q).rgb) * w;
-+        total += w;
-+      }
-+      float d = own - base / total;
-+      // Strong edges are already clear: the push is for what is faint.
-+      d *= u_fog.z * fog / (1.0 + 14.0 * abs(d));
-+      outColor.rgb = clamp(outColor.rgb * (1.0 + d / (own + 0.08)), 0.0, 1.0);
-+    }
-+    if (u_how.x > 0.0 || u_up.w > 0.0 || u_sun.w > 0.0) {
-+      vec4 sum = vec4(0.0, 0.0, 0.0, 0.0);
-+      vec4 shine = sum;
-+      float dark = 0.0;
-+      float open = 0.0;
-+      float total = 0.0001;
-+      for (int i = 0; i < 4; i++) {
-+        for (int j = 0; j < 4; j++) {
-+          vec2 q = uv + (vec2(float(i), float(j)) - 1.5) / u_size.xy;
-+          float w = max(0.0, 1.0 - abs(DIST(q) - z) / (z * 0.03));
-+          q.x = clamp(q.x, 0.5 / u_size.x, 1.0 - 0.5 / u_size.x) * u_far.y;
-+          sum += TEX(rays, q) * w;
-+          shine += TEX(rays, q + vec2(u_far.y, 0.0)) * w;
-+          if (u_sun.w > 0.0) {
-+            dark += TEX(rays, q + vec2(u_far.y * 2.0, 0.0)).r * w;
-+            open += TEX(rays, q + vec2(u_far.y * 3.0, 0.0)).g * w;
-+          }
-+          total += w;
-+        }
-+      }
-+      sum /= total;
-+      shine *= u_up.w / total;
-+      // Outdoors the sun takes light away where it doesn't reach; indoors it adds it where it comes in.
-+      outColor.rgb *= 1.0 - dark / total * u_far.w * fog;
-+      outColor.rgb *= 1.0 + max(open - dark, 0.0) / total * (u_sun.w - u_far.w) * vec3(1.5, 1.35, 1.1) * fog;
-+      outColor.rgb = outColor.rgb * (1.0 - sum.a * u_how.x) + outColor.rgb * sum.rgb * u_how.y;
-+      outColor.rgb = outColor.rgb * (1.0 - shine.a) + shine.rgb;
-+    }
-+  }
-+  if (u_sun.w > 0.0) {
-+    float air = 0.0;
-+    float total = 0.0001;
-+    for (int i = 0; i < 4; i++) {
-+      for (int j = 0; j < 4; j++) {
-+        vec2 q = uv + (vec2(float(i), float(j)) - 1.5) / u_size.xy;
-+        float w = max(0.01, 1.0 - abs(DIST(q) - z) / (z * 0.1));
-+        q.x = (clamp(q.x, 0.5 / u_size.x, 1.0 - 0.5 / u_size.x) + 3.0) * u_far.y;
-+        air += TEX(rays, q).r * w;
-+        total += w;
-+      }
-+    }
-+    // Dust shines the most when looking toward the sun.
-+    float look = dot(normalize(vec3((uv * 2.0 - 1.0) * u_proj.zw, 1.0)), u_sun.xyz);
-+    // Indoors the little that comes in stands out; outdoors it would be a fog over everything.
-+    float glow = 0.03 + 1.2 * (u_sun.w - u_far.w) * (u_sun.w - u_far.w) + 0.25 * pow(max(look * 0.5 + 0.5, 0.0), 4.0);
-+    outColor.rgb += (1.0 - outColor.rgb) * vec3(1.0, 0.9, 0.72) * (air / total * glow);
-+  }
-+)";
-+
-+// A ray against the tree: how far it got (or `reach`), which way what it hit faces, and its color.
-+static const char * const rexTraceFunctions = R"(
-+#define GEO(i) texelFetch(rays, ivec2((i) & 1023, (i) >> 10), 0)
-+#define TRIANGLE 5
-+// The texture of a triangle where it was hit. Below zero, a hole.
-+float rexTexel(int from, ivec2 q) {
-+  q &= 31;
-+  int i = q.y * 32 + q.x;
-+  return GEO(from + (i >> 2))[i & 3];
-+}
-+vec3 rexUnpack(float c) {
-+  c = c < 0.0 ? -c - 1.0 : c;
-+  return vec3(mod(c, 256.0), mod(floor(c / 256.0), 256.0), floor(c / 65536.0)) / 255.0;
-+}
-+vec2 rexCoords(int at, vec2 b) {
-+  vec4 t = GEO(at + 3);
-+  return (t.xy + t.zw * b.x + GEO(at + 4).xy * b.y) * 32.0;
-+}
-+float rexTrace(vec3 o, vec3 d, float reach, int nodes, int tris, bool any, out vec3 face, out vec3 color) {
-+  vec3 q = 1.0 / mix(d, vec3(0.0000001, 0.0000001, 0.0000001), vec3(lessThan(abs(d), vec3(0.0000001, 0.0000001, 0.0000001))));
-+  float best = reach;
-+  float paint = 0.0;
-+  int which = -1;
-+  vec2 where_ = vec2(0.0, 0.0);
-+  face = -d;
-+  int i = 0;
-+  for (int guard = 0; guard < 700; guard++) {
-+    if (i >= nodes) break;
-+    vec4 lo = GEO(i * 2);
-+    vec4 hi = GEO(i * 2 + 1);
-+    vec3 t0 = (lo.xyz - o) * q;
-+    vec3 t1 = (hi.xyz - o) * q;
-+    vec3 a = min(t0, t1);
-+    vec3 b = max(t0, t1);
-+    if (max(max(a.x, a.y), max(a.z, 0.0)) > min(min(b.x, b.y), min(b.z, best))) {
-+      i = int(lo.w);
-+      continue;
-+    }
-+    if (hi.w >= 0.0) {
-+      int leaf = int(hi.w);
-+      int first = leaf >> 3;
-+      int count = leaf & 7;
-+      for (int j = 0; j < count; j++) {
-+        int at = tris + (first + j) * TRIANGLE;
-+        vec4 v = GEO(at);
-+        vec4 e_ = GEO(at + 1);
-+        vec3 e = e_.xyz;
-+        vec3 f = GEO(at + 2).xyz;
-+        vec3 p = cross(d, f);
-+        float det = dot(e, p);
-+        if (det == 0.0) continue;
-+        vec3 s = o - v.xyz;
-+        vec3 c = cross(s, e);
-+        float u = dot(s, p) / det;
-+        float w = dot(d, c) / det;
-+        float l = dot(f, c) / det;
-+        if (u >= 0.0 && w >= 0.0 && u + w <= 1.0 && l > 0.0 && l < best) {
-+          if (v.w < 0.0 && rexTexel(int(e_.w), ivec2(floor(rexCoords(at, vec2(u, w))))) < 0.0) continue;
-+          best = l;
-+          face = cross(e, f);
-+          paint = v.w;
-+          which = at;
-+          where_ = vec2(u, w);
-+          if (any) return best;
-+        }
-+      }
-+    }
-+    i++;
-+  }
-+  face = normalize(face);
-+  if (dot(face, d) > 0.0) face = -face;
-+  color = rexUnpack(paint);
-+  if (which >= 0) {
-+    int from = int(GEO(which + 1).w);
-+    if (from >= 0) {
-+      vec2 q = rexCoords(which, where_) - 0.5;
-+      ivec2 c = ivec2(floor(q));
-+      vec2 f = fract(q);
-+      color *= mix(mix(rexUnpack(rexTexel(from, c)), rexUnpack(rexTexel(from, c + ivec2(1, 0))), f.x),
-+        mix(rexUnpack(rexTexel(from, c + ivec2(0, 1))), rexUnpack(rexTexel(from, c + ivec2(1, 1))), f.x), f.y);
-+    }
-+  }
-+  return best;
-+}
-+)";
-+
-+// Four images side by side: bounced light and how closed the place is; the mirror; the sun's shadow and the depth;
-+// how much of the air in front is in the sun, and what of it reaches the surface.
-+static const char * const rexPathFs = R"(
-+    vec3 bend = fwidth(n) * u_size.y / 272.0;
-+    vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
-+    float turn = fract(mod(cell.x * 5.0 + cell.y * 7.0 + floor(cell.y * 0.5) * 2.0, 16.0) / 16.0 + u_geo.z * 0.754877);
-+    float start = fract(mod(cell.x * 3.0 + cell.y * 9.0, 16.0) / 16.0 + u_geo.z * 0.569840);
-+    vec3 o = p + n * (slack + z * 0.001);
-+    int nodes = int(u_geo.x);
-+    int tris = int(u_geo.y);
-+    int many = int(u_geo.w);
-+    bool best_ = u_geo.w > 1.5;
-+    vec3 face;
-+    vec3 paint;
-+    // What a hit looks like: the screen's own pixel if it's there, else its triangle's color in the sun.
-+#define SEEN(q, c, f) { vec3 h = (q); float lit = max(dot(f, u_sun.xyz), 0.0); vec3 off; vec3 more = vec3(0.45, 0.45, 0.45); if (best_) { vec3 from_ = h + (f) * (slack + u_far.x * 0.002); vec3 other; if (lit > 0.0 && rexTrace(from_, u_sun.xyz, u_far.x * 4.0, nodes, tris, true, off, other) < u_far.x * 4.0) lit = 0.0; vec3 go = normalize((f) + 0.95 * vec3(cos(turn * 6.28318) * sqrt(1.0 - start * start), sin(turn * 6.28318) * sqrt(1.0 - start * start), start * 2.0 - 1.0)); float len = rexTrace(from_, go, u_far.x, nodes, tris, false, off, other); if (len < u_far.x) more = other * (0.2 + 0.5 * max(dot(off, u_sun.xyz), 0.0)); else more = vec3(0.55, 0.6, 0.65); } c *= more + 0.55 * lit + 0.1; if (h.z > 0.0) { vec2 w = h.xy / (u_proj.zw * h.z) * 0.5 + 0.5; if (w.x > 0.0 && w.y > 0.0 && w.x < 1.0 && w.y < 1.0 && abs(DIST(w) - h.z) < h.z * 0.02 + slack) c = TEX(tex, w).rgb; } }
-+    if (column < 0.5) {
-+      vec3 a = normalize(abs(n.x) > 0.7 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
-+      vec3 c = cross(n, a);
-+      float reach = u_far.x * 0.6;
-+      for (int i = 0; i < many; i++) {
-+        float f = (float(i) + turn) * 6.28318 / float(many);
-+        float u = fract(start + float(i) * 0.618);
-+        vec3 d = (a * cos(f) + c * sin(f)) * sqrt(u) + n * sqrt(1.0 - u);
-+        float l = rexTrace(o, d, reach, nodes, tris, false, face, paint);
-+        if (l < reach) {
-+          SEEN(o + d * l, paint, face)
-+          float k = 1.0 - l / reach;
-+          outColor += vec4(paint, 1.0) * k * k;
-+        }
-+      }
-+      outColor *= FOG(z) / float(many);
-+    } else if (column < 1.5) {
-+      // Round things don't count, not even their top.
-+      float flat_ = smoothstep(0.88, 0.97, dot(n, u_up.xyz)) * (1.0 - smoothstep(0.03, 0.08, length(bend)));
-+      if (flat_ > 0.0 && u_up.w > 0.0) {
-+        vec3 e = normalize(p);
-+        vec3 d = reflect(e, u_up.xyz);
-+        float edge = 1.0 - max(dot(-e, u_up.xyz), 0.0);
-+        float reach = u_far.x * 8.0;
-+        float l = rexTrace(o, d, reach, nodes, tris, false, face, paint);
-+        float hit = 1.0;
-+        if (l < reach) {
-+          SEEN(o + d * l, paint, face)
-+        } else {
-+          // The sky, if that part of it is on screen.
-+          vec2 w = d.xy / (u_proj.zw * max(d.z, 0.0001)) * 0.5 + 0.5;
-+          hit = d.z > 0.0 && w.x > 0.0 && w.y > 0.0 && w.x < 1.0 && w.y < 1.0 && DIST(w) > 90000.0 ? 0.7 : 0.0;
-+          paint = TEX(tex, w).rgb;
-+        }
-+        hit *= flat_ * (0.15 + 0.85 * edge * edge * edge) * FOG(z);
-+        outColor = vec4(paint * hit, hit);
-+      }
-+    } else if (column < 2.5) {
-+      float facing = dot(n, u_sun.xyz);
-+      if (facing > 0.0 && u_sun.w > 0.0) {
-+        vec3 a = normalize(abs(u_sun.x) > 0.7 ? cross(u_sun.xyz, vec3(0.0, 1.0, 0.0)) : cross(u_sun.xyz, vec3(1.0, 0.0, 0.0)));
-+        vec3 c = cross(u_sun.xyz, a);
-+        float reach = u_far.x * 4.0;
-+        for (int i = 0; i < many; i++) {
-+          float f = (float(i) + turn) * 6.28318 / float(many);
-+          // The sun isn't a point: the farther what blocks it, the softer the edge.
-+          vec3 d = normalize(u_sun.xyz + (a * cos(f) + c * sin(f)) * sqrt(start) * 0.018);
-+          if (rexTrace(o, d, reach, nodes, tris, true, face, paint) < reach) outColor.r += 1.0 / float(many);
-+        }
-+        outColor.r *= smoothstep(0.0, 0.25, facing);
-+      }
-+    } else if (u_sun.w > 0.0) {
-+      // Less the shadow of the image before, it's the sun that does arrive.
-+      outColor.g = smoothstep(0.0, 0.25, dot(n, u_sun.xyz));
-+    }
-+  }
-+  if (column > 2.5 && u_sun.w > 0.0) {
-+    // Somewhere along the way to each point: does the sun get there? The sky counts too, up to a distance.
-+    vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
-+    float turn = mod(cell.x * 5.0 + cell.y * 7.0 + floor(cell.y * 0.5) * 2.0, 16.0) / 16.0;
-+    if (z < 90000.0) turn = fract(turn + u_geo.z * 0.754877);
-+    float end = min(z, u_far.x * 3.0);
-+    vec3 way = POS(uv, 1.0);
-+    vec3 face;
-+    vec3 paint;
-+    for (int i = 0; i < 2; i++) {
-+      float s = end * (float(i) + turn) * 0.5;
-+      if (rexTrace(way * s, u_sun.xyz, u_far.x * 4.0, int(u_geo.x), int(u_geo.y), true, face, paint) >= u_far.x * 4.0) outColor.r += 0.5;
-+    }
-+    outColor.r *= 1.0 - exp(-end / u_far.x);
-+  } else if (column > 1.5) {
-+    float deep = z / (z + u_far.x);
-+    outColor.gba = fract(deep * vec3(1.0, 255.0, 65025.0));
-+    outColor.gb -= outColor.ba / 255.0;
-+  }
-+)";
-+
-+// Adds this frame's rays to those of the frames before, looked for where each point was then.
-+static const char * const rexMixFs = R"(
-+#define DEEP(c) (dot((c).gba, vec3(1.0, 1.0 / 255.0, 1.0 / 65025.0)))
-+  float column = floor(v_texcoord.x / u_far.y);
-+  vec2 uv = vec2(v_texcoord.x / u_far.y - column, v_texcoord.y);
-+  vec2 px = vec2(u_far.y, 1.0) / u_size.xy;
-+  vec4 outColor = TEX(tex, v_texcoord);
-+  float deep = DEEP(TEX(tex, vec2((uv.x + 2.0) * u_far.y, uv.y)));
-+  if (u_far.z > 0.0 && deep < 0.999) {
-+    float z = deep * u_far.x / (1.0 - deep);
-+    vec4 p = vec4((uv * 2.0 - 1.0) * u_proj.zw * z, z, 1.0);
-+    vec3 q = vec3(dot(p, u_back0), dot(p, u_back1), dot(p, u_back2));
-+    vec2 w = q.xy / (u_before.xy * max(q.z, 0.0001)) * 0.5 + 0.5;
-+    if (q.z > 0.0 && w.x > 0.0 && w.y > 0.0 && w.x < 1.0 && w.y < 1.0) {
-+      w = (floor(w * u_size.xy) + 0.5) / u_size.xy;
-+      float then = DEEP(TEX(prof, vec2((w.x + 2.0) * u_far.y, w.y)));
-+      then = then * u_before.z / max(1.0 - then, 0.0001);
-+      if (abs(then - q.z) < q.z * 0.03) {
-+        // What the neighbours say now bounds what's remembered: things that move don't leave their shadow behind.
-+        vec4 mean = vec4(0.0, 0.0, 0.0, 0.0);
-+        vec4 wide = mean;
-+        float left = (column + 0.5 / u_size.x) * u_far.y;
-+        float right = (column + 1.0 - 0.5 / u_size.x) * u_far.y;
-+        for (int y = -2; y <= 2; y++) {
-+          for (int x = -2; x <= 2; x++) {
-+            vec2 at = v_texcoord + vec2(float(x), float(y)) * px;
-+            vec4 c = TEX(tex, vec2(clamp(at.x, left, right), at.y));
-+            mean += c;
-+            wide += c * c;
-+          }
-+        }
-+        mean /= 25.0;
-+        // The air goes without: a thin ray may miss all of a point's neighbours in one frame.
-+        wide = column > 2.5 ? vec4(1.0, 1.0, 1.0, 1.0) : sqrt(max(wide / 25.0 - mean * mean, 0.0)) * 1.25 + 0.01;
-+        vec4 old = clamp(TEX(prof, vec2((w.x + column) * u_far.y, w.y)), mean - wide, mean + wide);
-+        // Eight bits lose small steps: a bit of noise when rounding keeps them.
-+        float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + u_geo.z * 6.28318) * 43758.5453);
-+        vec4 blend = floor(mix(old, outColor, 0.12) * 255.0 + noise) / 255.0;
-+        if (column < 1.5 || column > 2.5) outColor = blend; else outColor.r = blend.r;
-+      }
-+    }
-+  }
-+)";
 +
 +// The rays of level 4 and up. Returns the three images mixed with those of the frames before, or null to go by the screen.
 +Draw::Framebuffer *FramebufferManagerCommon::RexTraceScene(VirtualFramebuffer *vfb, int rw, int rh, RexUB &ub) {
@@ -832,6 +432,7 @@ index a69445e..a511fb4 100644
 +		{ proj.fogEnd, proj.fogSlope, g_rexDetail > 0 ? (g_rexDetail > 1 ? 1.3f : 0.7f) : 0.0f, (float)std::max(1, (int)vfb->renderScaleFactor) },
 +	};
 +	ub.far_[1] = 0.5f;
++	ub.before[3] = 1.0f / 65536.0f;
 +	Framebuffer *rays = RexTracing() ? RexTraceScene(vfb, rw, rh, ub) : nullptr;
 +	if (rays) {
 +		on[0] = on[1] = false;
@@ -1004,88 +605,34 @@ index 821759a..ed29472 100644
  	// Draw2D pipelines
 diff --git a/GPU/Common/RexScene.h b/GPU/Common/RexScene.h
 new file mode 100644
-index 0000000..f587460
+index 0000000..d060c6b
 --- /dev/null
 +++ b/GPU/Common/RexScene.h
-@@ -0,0 +1,494 @@
+@@ -0,0 +1,245 @@
 +/* REX: the game's own triangles, for rays that see what the screen doesn't (behind the camera, outside the edges, the
 +   back of things). Every solid 3D draw leaves its triangles here, as seen from the camera; once the world is drawn they
-+   go into a tree of boxes (LBVH, in the order of a Morton curve) that the shader walks without a stack: each node says
-+   where to go on if the ray misses it. Included only by DepthBufferCommon.cpp.
++   go into a tree of boxes (LBVH, in the order of a Morton curve) that the shader walks without a stack (RexArbol.h). Included only by DepthBufferCommon.cpp.
 +   The idea of keeping an emulated console's triangles for ray tracing is that of RT64 (N64); the code is ours.
 +   Signed: CAZU */
 +#pragma once
-+
-+#include <algorithm>
-+#include <cmath>
-+#include <cstring>
-+#include <unordered_map>
-+#include <vector>
 +
 +#include "Common/Math/SIMDHeaders.h"
 +#include "Core/MemMap.h"
 +#include "GPU/Common/VertexReader.h"
 +#include "GPU/GPUState.h"
++#include "GPU/Common/RexArbol.h"
 +
-+struct RexVec { float x, y, z; };
-+static inline RexVec operator-(const RexVec &a, const RexVec &b) { return { a.x - b.x, a.y - b.y, a.z - b.z }; }
-+static inline RexVec operator+(const RexVec &a, const RexVec &b) { return { a.x + b.x, a.y + b.y, a.z + b.z }; }
-+static inline RexVec operator*(const RexVec &a, float k) { return { a.x * k, a.y * k, a.z * k }; }
-+static inline float RexDot(const RexVec &a, const RexVec &b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
-+static inline RexVec RexCross(const RexVec &a, const RexVec &b) { return { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x }; }
-+
-+struct RexTri { RexVec v, a, b; float color; int small; float uv[6]; };  // A corner, two edges, RGB as a whole number (negative: it has holes), its texture.
-+struct RexNode { RexVec lo; float miss; RexVec hi; float leaf; };  // leaf: first triangle * 8 + how many, or -1.
-+
-+class RexScene {
++class RexScene : public RexTree {
 +public:
-+	enum { MAX_TRIANGLES = 40000, WIDTH = 1024, SMALL = 32, MAX_SMALL = 256, TRIANGLE = 5 };
-+
-+	void Reset() {
-+		tris_.clear();
-+		draws_.clear();
-+		smalls_.clear();
-+		for (auto &s : suns_) {
-+			s.votes = 0;
-+		}
-+		sunCount_ = 0;
-+	}
 +	// `group` tells the projections apart: only the world's are kept in the end. `flip` takes camera space to the shader's.
 +	void Add(int group, const float flip[3], const u8 *verts, const DecVtxFormat &fmt, int numVerts, const u16 *inds, int count, GEPrimitiveType prim, u32 vtype);
-+	// Leaves the texels of the tree and its triangles in `texels`. False when there's nothing to trace.
-+	bool Build(int group);
-+	// How much of what's near the camera sees the sun: indoors, its shadows would be everywhere.
-+	float SeesSun(const RexVec &sun) const;
-+	bool Hit(const RexVec &o, const RexVec &d, float reach) const;
-+
-+	std::vector<float> texels;
-+	int nodes = 0;
-+	int rows = 0;
-+	float scale = 1.0f;  // Half of the vertices are nearer than this.
-+	RexVec sun{};
-+	bool hasSun = false;
 +
 +private:
-+	struct Draw { int group, first, count; RexVec lo, hi; float near2; };
-+	struct Sun { RexVec dir; int votes; };
-+	int BuildNode(int lo, int hi, int bit);
-+	struct Small { float texels[SMALL * SMALL]; u32 color = 0; int holes = 0; };
-+	static const Small &TextureSmall();
-+
-+	std::vector<RexTri> tris_, sorted_;
-+	std::vector<Draw> draws_;
-+	std::vector<const float *> smalls_;
-+	std::vector<RexNode> tree_;
-+	std::vector<std::pair<u32, u32>> order_, other_;
-+	std::vector<RexVec> points_;
-+	std::vector<float> dists_;
-+	Sun suns_[8]{};
-+	int sunCount_ = 0;
++	const Small &TextureSmall();
 +};
 +
 +// A texture at 32x32, for what a ray hits: its color, and where it's a hole.
 +const RexScene::Small &RexScene::TextureSmall() {
-+	static std::unordered_map<u64, Small> seen;
 +	const u32 addr = gstate.getTextureAddress(0), clut = gstate.getClutAddress();
 +	const int format = (int)gstate.getTextureFormat(), pal = (int)gstate.getClutPaletteFormat();
 +	static const u8 bits[16] = { 16, 16, 16, 32, 4, 8, 16, 32, 4, 8, 8, 8, 8, 8, 8, 8 };
@@ -1111,14 +658,11 @@ index 0000000..f587460
 +			stir(x);
 +		}
 +	}
-+	auto it = seen.find(key);
-+	if (it != seen.end()) {
++	auto it = seen_.find(key);
++	if (it != seen_.end()) {
 +		return it->second;
 +	}
-+	if (seen.size() > 3000) {
-+		seen.clear();
-+	}
-+	Small &out = seen[key];
++	Small &out = seen_[key];
 +	const auto color = [](u32 c, int f) -> u32 {
 +		switch (f) {
 +		case 0: return ((c & 31) * 255 / 31) | (((c >> 5) & 63) * 255 / 63) << 8 | (((c >> 11) & 31) * 255 / 31) << 16 | 0xFF000000;
@@ -1198,13 +742,7 @@ index 0000000..f587460
 +			return;
 +		}
 +		if (coords) {
-+			for (size_t i = 0; i < smalls_.size() && small < 0; i++) {
-+				small = smalls_[i] == t.texels ? (int)i : -1;
-+			}
-+			if (small < 0 && smalls_.size() < MAX_SMALL) {
-+				small = (int)smalls_.size();
-+				smalls_.push_back(t.texels);
-+			}
++			small = UseSmall(t);
 +		}
 +		if (small < 0) {
 +			tint = t.color;
@@ -1315,192 +853,6 @@ index 0000000..f587460
 +		sunCount_++;
 +	}
 +	suns_[i].votes += draw.count;
-+}
-+
-+static inline u32 RexSpread(u32 x) {
-+	x = (x | (x << 16)) & 0x030000FF;
-+	x = (x | (x << 8)) & 0x0300F00F;
-+	x = (x | (x << 4)) & 0x030C30C3;
-+	return (x | (x << 2)) & 0x09249249;
-+}
-+
-+int RexScene::BuildNode(int lo, int hi, int bit) {
-+	const int at = (int)tree_.size();
-+	tree_.push_back({ { 1e30f, 1e30f, 1e30f }, 0.0f, { -1e30f, -1e30f, -1e30f }, -1.0f });
-+	RexVec a = { 1e30f, 1e30f, 1e30f }, b = { -1e30f, -1e30f, -1e30f };
-+	const auto grow = [&](const RexVec &p, const RexVec &q) {
-+		a = { std::min(a.x, p.x), std::min(a.y, p.y), std::min(a.z, p.z) };
-+		b = { std::max(b.x, q.x), std::max(b.y, q.y), std::max(b.z, q.z) };
-+	};
-+	if (hi - lo <= 3) {
-+		for (int i = lo; i < hi; i++) {
-+			const RexTri &t = sorted_[i];
-+			grow(t.v, t.v);
-+			grow(t.v + t.a, t.v + t.a);
-+			grow(t.v + t.b, t.v + t.b);
-+		}
-+		tree_[at].leaf = (float)(lo * 8 + hi - lo);
-+	} else {
-+		int mid = lo;
-+		while (bit >= 0 && mid == lo) {
-+			const u32 mask = 1u << bit;
-+			if ((order_[lo].first & mask) != (order_[hi - 1].first & mask)) {
-+				mid = (int)(std::partition_point(order_.begin() + lo, order_.begin() + hi, [mask](const std::pair<u32, u32> &e) { return !(e.first & mask); }) - order_.begin());
-+			}
-+			bit--;
-+		}
-+		if (mid == lo) {
-+			mid = (lo + hi) / 2;
-+		}
-+		const int l = BuildNode(lo, mid, bit), r = BuildNode(mid, hi, bit);
-+		grow(tree_[l].lo, tree_[l].hi);
-+		grow(tree_[r].lo, tree_[r].hi);
-+	}
-+	tree_[at].lo = a;
-+	tree_[at].hi = b;
-+	tree_[at].miss = (float)tree_.size();
-+	return at;
-+}
-+
-+bool RexScene::Build(int group) {
-+	nodes = 0;
-+	hasSun = false;
-+	dists_.clear();
-+	for (const Draw &d : draws_) {
-+		for (int i = d.first; d.group == group && i < d.first + d.count; i += 4) {
-+			if (tris_[i].v.z > 0.0f) {
-+				dists_.push_back(RexDot(tris_[i].v, tris_[i].v));
-+			}
-+		}
-+	}
-+	if (dists_.size() < 4) {
-+		return false;
-+	}
-+	std::nth_element(dists_.begin(), dists_.begin() + dists_.size() / 2, dists_.end());
-+	const float mid2 = dists_[dists_.size() / 2];
-+	scale = sqrtf(mid2);
-+	other_.clear();
-+	RexVec lo = { 1e30f, 1e30f, 1e30f }, hi = { -1e30f, -1e30f, -1e30f };
-+	for (const Draw &d : draws_) {
-+		// The sky is a box or a dome around the camera, far from it on every side.
-+		const bool around = d.lo.x < 0.0f && d.hi.x > 0.0f && d.lo.y < 0.0f && d.hi.y > 0.0f && d.lo.z < 0.0f && d.hi.z > 0.0f;
-+		if (d.group != group || (around && d.near2 > mid2 * 9.0f)) {
-+			continue;
-+		}
-+		for (int i = d.first; i < d.first + d.count; i++) {
-+			const RexVec c = tris_[i].v + (tris_[i].a + tris_[i].b) * 0.3333f;
-+			lo = { std::min(lo.x, c.x), std::min(lo.y, c.y), std::min(lo.z, c.z) };
-+			hi = { std::max(hi.x, c.x), std::max(hi.y, c.y), std::max(hi.z, c.z) };
-+			other_.push_back({ 0, (u32)i });
-+		}
-+	}
-+	const int n = (int)other_.size();
-+	if (n < 4) {
-+		return false;
-+	}
-+	const RexVec size = hi - lo;
-+	const float k = 1023.0f / std::max(std::max(size.x, size.y), std::max(size.z, 1e-6f));
-+	for (auto &e : other_) {
-+		const RexTri &t = tris_[e.second];
-+		const RexVec c = (t.v + (t.a + t.b) * 0.3333f - lo) * k;
-+		e.first = RexSpread((u32)std::max(c.x, 0.0f)) | (RexSpread((u32)std::max(c.y, 0.0f)) << 1) | (RexSpread((u32)std::max(c.z, 0.0f)) << 2);
-+	}
-+	order_.resize(n);
-+	for (int shift = 0; shift < 30; shift += 10) {
-+		u32 at[1025]{};
-+		for (const auto &e : other_) {
-+			at[((e.first >> shift) & 1023) + 1]++;
-+		}
-+		for (int i = 0; i < 1024; i++) {
-+			at[i + 1] += at[i];
-+		}
-+		for (const auto &e : other_) {
-+			order_[at[(e.first >> shift) & 1023]++] = e;
-+		}
-+		order_.swap(other_);
-+	}
-+	order_.swap(other_);
-+	sorted_.resize(n);
-+	for (int i = 0; i < n; i++) {
-+		sorted_[i] = tris_[order_[i].second];
-+	}
-+	tree_.clear();
-+	BuildNode(0, n, 29);
-+
-+	nodes = (int)tree_.size();
-+	const int pictures = nodes * 2 + n * TRIANGLE;
-+	rows = (pictures + (int)smalls_.size() * SMALL * SMALL / 4 + WIDTH - 1) / WIDTH;
-+	texels.resize((size_t)rows * WIDTH * 4);
-+	memcpy(texels.data(), tree_.data(), nodes * sizeof(RexNode));
-+	float *t = texels.data() + nodes * 8;
-+	for (const RexTri &s : sorted_) {
-+		const float at = s.small < 0 ? -1.0f : (float)(pictures + s.small * SMALL * SMALL / 4);
-+		const float out[TRIANGLE * 4] = { s.v.x, s.v.y, s.v.z, s.color, s.a.x, s.a.y, s.a.z, at, s.b.x, s.b.y, s.b.z, 0.0f, s.uv[0], s.uv[1], s.uv[2], s.uv[3], s.uv[4], s.uv[5], 0.0f, 0.0f };
-+		memcpy(t, out, sizeof(out));
-+		t += TRIANGLE * 4;
-+	}
-+	for (const float *s : smalls_) {
-+		memcpy(t, s, sizeof(Small::texels));
-+		t += SMALL * SMALL;
-+	}
-+	int votes = 0;
-+	for (int i = 0; i < sunCount_; i++) {
-+		if (suns_[i].votes > votes) {
-+			votes = suns_[i].votes;
-+			sun = suns_[i].dir;
-+			hasSun = true;
-+		}
-+	}
-+	return true;
-+}
-+
-+bool RexScene::Hit(const RexVec &o, const RexVec &d, float reach) const {
-+	const auto inv = [](float x) { return 1.0f / (fabsf(x) < 1e-7f ? 1e-7f : x); };
-+	const RexVec q = { inv(d.x), inv(d.y), inv(d.z) };
-+	for (int i = 0; i < nodes;) {
-+		const RexNode &e = tree_[i];
-+		const float x0 = (e.lo.x - o.x) * q.x, x1 = (e.hi.x - o.x) * q.x, y0 = (e.lo.y - o.y) * q.y, y1 = (e.hi.y - o.y) * q.y, z0 = (e.lo.z - o.z) * q.z, z1 = (e.hi.z - o.z) * q.z;
-+		const float in = std::max(std::max(std::min(x0, x1), std::min(y0, y1)), std::max(std::min(z0, z1), 0.0f));
-+		const float out = std::min(std::min(std::max(x0, x1), std::max(y0, y1)), std::min(std::max(z0, z1), reach));
-+		if (in > out) {
-+			i = (int)e.miss;
-+			continue;
-+		}
-+		if (e.leaf >= 0.0f) {
-+			const int first = (int)e.leaf / 8, count = (int)e.leaf % 8;
-+			for (int j = first; j < first + count; j++) {
-+				const RexTri &t = sorted_[j];
-+				const RexVec p = RexCross(d, t.b);
-+				const float det = RexDot(t.a, p);
-+				if (det == 0.0f) {
-+					continue;
-+				}
-+				const RexVec s = o - t.v, c = RexCross(s, t.a);
-+				const float u = RexDot(s, p) / det, v = RexDot(d, c) / det, l = RexDot(t.b, c) / det;
-+				if (u >= 0.0f && v >= 0.0f && u + v <= 1.0f && l > 0.0f && l < reach) {
-+					return true;
-+				}
-+			}
-+		}
-+		i++;
-+	}
-+	return false;
-+}
-+
-+float RexScene::SeesSun(const RexVec &to) const {
-+	int seen = 0, total = 0;
-+	const int n = (int)sorted_.size();
-+	for (int i = 0; i < 64; i++) {
-+		const RexTri &t = sorted_[(size_t)i * n / 64];
-+		const RexVec c = t.v + (t.a + t.b) * 0.3333f;
-+		if (c.z <= 0.0f || RexDot(c, c) > scale * scale * 4.0f) {
-+			continue;
-+		}
-+		total++;
-+		// From a little above, whichever way it faces.
-+		seen += !Hit(c + to * (scale * 0.02f), to, scale * 4.0f);
-+	}
-+	return total < 8 ? 1.0f : (float)seen / total;
 +}
 diff --git a/GPU/Common/ShaderId.cpp b/GPU/Common/ShaderId.cpp
 index 3136d5a..e57ff33 100644
