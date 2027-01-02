@@ -25,6 +25,14 @@ foreach ($bits in 'x86_64', 'i686') {
   if ([int]$e.puestas -lt 5) { throw "puso $($e.puestas) de 5 ($bits)" }
 }
 
+# Un juego que dibuja desde varios hilos, y cuánto cuesta cada imagen con y sin REX.
+$bits = 'x86_64'; $d = "$sal\diferido"; New-Item -ItemType Directory -Force $d | Out-Null
+Copy-Item "rex-gancho\target\$bits-pc-windows-msvc\release\examples\escena.exe" $d
+& "$d\escena.exe" "$d\sin.ppm" 2 medir
+foreach ($v in 1, 2) { Poner $d $bits; & "$d\escena.exe" "$d\v$v.ppm" 4 diferido; if ($LASTEXITCODE) { throw 'se cerro dibujando en diferido' } }
+$e = Estado $d; if ([int]$e.puestas -lt 5) { throw "en diferido puso $($e.puestas) de 5" }
+& "$d\escena.exe" "$d\medir.ppm" 4 medir
+
 # ── Unity de verdad ──
 $f = (Get-Content pruebas\juegos\fuentes.json | ConvertFrom-Json).unity
 $zip = "$env:RUNNER_TEMP\unity.zip"

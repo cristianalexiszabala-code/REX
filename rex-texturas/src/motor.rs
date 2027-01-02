@@ -18,16 +18,60 @@ pub enum Calidad {
     Maxima,
 }
 
+/// Para qué dibujos es cada red.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Red { Dibujo, Foto }
+
+/// realesr-general-x4v3 (BSD-3, Xintao Wang): pequeña y pensada para fotos, que la de dibujos aplana.
+const FOTO: (&str, &[u8]) = (include_str!("../modelos/rex-foto.param"), include_bytes!("../modelos/rex-foto.bin"));
+
+/// Las redes grandes sacan la imagen al cuádruple. Con esta última capa la gráfica la entrega ya
+/// al doble: escribir y leer esos PNG tardaba más que redibujar.
+fn a_la_mitad(param: &str) -> Option<String> {
+    let mut l: Vec<String> = param.lines().map(Into::into).collect();
+    let n: Vec<u32> = l.get(1)?.split_whitespace().filter_map(|v| v.parse().ok()).collect();
+    *l.get_mut(1)? = format!("{} {}", n.first()? + 1, n.get(1)? + 1);
+    let fin = l.iter().rposition(|t| t.split_whitespace().any(|v| v == "output"))?;
+    l[fin] = l[fin].split_whitespace().map(|v| if v == "output" { "rexgrande" } else { v }).collect::<Vec<_>>().join(" ");
+    l.push("Interp rexmitad 1 1 rexgrande output 0=2 1=5.000000e-01 2=5.000000e-01".into());
+    Some(l.join("\n") + "\n")
+}
+
+/// Deja lista la red y dice su nombre. Si no se puede, sirve la de siempre.
+fn modelo(carpeta: &Path, cal: Calidad, red: Red) -> &'static str {
+    const SIEMPRE: &str = "realesr-animevideov3";
+    let m = carpeta.join("models");
+    let pon = |nombre: &'static str, param: &str, bin: &dyn Fn(&Path) -> std::io::Result<()>| -> Option<&'static str> {
+        let (p, b) = (m.join(format!("{nombre}.param")), m.join(format!("{nombre}.bin")));
+        // El .param va al final: si está, el .bin quedó entero.
+        if std::fs::read_to_string(&p).is_ok_and(|t| t == param) && b.is_file() { return Some(nombre); }
+        std::fs::create_dir_all(&m).ok()?;
+        let _ = std::fs::remove_file(&b);
+        bin(&b).ok()?;
+        std::fs::write(&p, param).ok()?;
+        Some(nombre)
+    };
+    let grande = |nombre: &'static str, de: &str| {
+        let param = a_la_mitad(&std::fs::read_to_string(m.join(format!("{de}.param"))).ok()?)?;
+        pon(nombre, &param, &|b| std::fs::copy(m.join(format!("{de}.bin")), b).map(|_| ()))
+    };
+    match (cal, red) {
+        (Calidad::Normal, Red::Dibujo) => None,
+        (Calidad::Normal, Red::Foto) => pon("rex-foto", FOTO.0, &|b| std::fs::write(b, FOTO.1)),
+        (Calidad::Maxima, Red::Dibujo) => grande("rex-dibujo-max", "realesrgan-x4plus-anime"),
+        (Calidad::Maxima, Red::Foto) => grande("rex-foto-max", "realesrgan-x4plus"),
+    }.unwrap_or(SIEMPRE)
+}
+
 pub fn programa(carpeta: &Path) -> PathBuf {
     carpeta.join(if cfg!(windows) { "realesrgan-ncnn-vulkan.exe" } else { "realesrgan-ncnn-vulkan" })
 }
 
 /// Redibuja todo lo que hay en `entra` (PNG) y lo deja en `sale` con el mismo nombre.
 /// Err("parado") si `parar` se enciende: el programa se cierra enseguida.
-pub fn redibujar(carpeta: &Path, entra: &Path, sale: &Path, cal: Calidad, parar: &AtomicBool) -> Result<(), String> {
+pub fn redibujar(carpeta: &Path, entra: &Path, sale: &Path, cal: Calidad, red: Red, parar: &AtomicBool) -> Result<(), String> {
     let mut c = Command::new(programa(carpeta));
-    let (modelo, escala) = match cal { Calidad::Normal => ("realesr-animevideov3", "2"), Calidad::Maxima => ("realesrgan-x4plus-anime", "4") };
-    c.current_dir(carpeta).arg("-i").arg(entra).arg("-o").arg(sale).args(["-m", "models", "-n", modelo, "-s", escala, "-f", "png"]);
+    c.current_dir(carpeta).arg("-i").arg(entra).arg("-o").arg(sale).args(["-m", "models", "-n", modelo(carpeta, cal, red), "-s", "2", "-f", "png"]);
     c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]
     {
@@ -46,5 +90,26 @@ pub fn redibujar(carpeta: &Path, entra: &Path, sale: &Path, cal: Calidad, parar:
             return Err("parado".into());
         }
         std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn prepara_cada_red_una_sola_vez_y_si_falta_usa_la_de_siempre() {
+        let d = std::env::temp_dir().join(format!("rex_redes_{}", std::process::id()));
+        let m = d.join("models");
+        std::fs::create_dir_all(&m).unwrap();
+        assert_eq!(modelo(&d, Calidad::Maxima, Red::Foto), "realesr-animevideov3");
+        assert_eq!(modelo(&d, Calidad::Normal, Red::Foto), "rex-foto");
+        assert_eq!(std::fs::read(m.join("rex-foto.bin")).unwrap(), FOTO.1);
+        std::fs::write(m.join("realesrgan-x4plus.param"), "7767517\n2 2\nInput a 0 1 data\nConvolution b 1 1 data output 0=3\n").unwrap();
+        std::fs::write(m.join("realesrgan-x4plus.bin"), b"pesos").unwrap();
+        for _ in 0..2 { assert_eq!(modelo(&d, Calidad::Maxima, Red::Foto), "rex-foto-max"); }
+        let t = std::fs::read_to_string(m.join("rex-foto-max.param")).unwrap();
+        assert!(t.starts_with("7767517\n3 3\n") && t.contains("data rexgrande 0=3\nInterp rexmitad 1 1 rexgrande output"));
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }

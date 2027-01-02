@@ -25,6 +25,8 @@ const MARGEN: u32 = 8;
 const VACIO: u8 = 16;
 /// Cuánto de la diferencia con la original se devuelve (1 = todo, también el ruido del JPG).
 const DEVOLVER: f32 = 0.6;
+/// En las fotos el grano es parte de la imagen.
+const DEVOLVER_FOTO: f32 = 0.8;
 /// Diferencia media a partir de la cual el resultado no es de fiar (cuadros negros o basura
 /// que dan algunos controladores de video).
 const TOPE_ERROR: f32 = 28.0;
@@ -67,9 +69,34 @@ fn rellenar(im: &RgbaImage) -> RgbImage {
     })
 }
 
+/// ¿Foto o textura realista? Un dibujo tiene trozos de color liso; una foto cambia en cada punto.
+pub fn es_foto(im: &RgbaImage, modo: Modo) -> bool {
+    if matches!(modo, Modo::Casillas(_) | Modo::Sueltas(_)) { return false; }
+    let (mut lisos, mut n) = (0u64, 0u64);
+    for f in im.as_raw().chunks_exact(im.width() as usize * 4) {
+        for (a, b) in f.chunks_exact(4).zip(f.chunks_exact(4).skip(1)) {
+            if a[3] < 200 || b[3] < 200 { continue; }
+            n += 1;
+            lisos += (0..3).all(|c| a[c].abs_diff(b[c]) <= 1) as u64;
+        }
+    }
+    n > 0 && lisos * 3 < n
+}
+
+/// Color ya multiplicado por su transparencia (GameMaker, Spine y otros): ningún canal la pasa.
+fn multiplicada(im: &RgbaImage) -> bool {
+    im.pixels().any(|p| (VACIO..250).contains(&p[3])) && im.pixels().all(|p| p[0].max(p[1]).max(p[2]) <= p[3].saturating_add(3))
+}
+fn dividir(im: &RgbaImage) -> RgbaImage {
+    let mut r = im.clone();
+    r.pixels_mut().filter(|p| p[3] > 0).for_each(|p| for c in 0..3 { p[c] = (p[c] as u32 * 255 / p[3] as u32).min(255) as u8; });
+    r
+}
+
 /// ¿Hay dibujo debajo de lo transparente? Entonces ahí no va transparencia sino otro dato (brillo,
 /// relieve), y el color se ve siempre.
 fn alfa_es_dato(im: &RgbaImage) -> bool {
+    if im.pixels().all(|p| p[3] < VACIO) { return true; }
     let (mut salto, mut n) = (0u64, 0u64);
     for y in 0..im.height() {
         for x in 1..im.width() {
@@ -101,7 +128,7 @@ fn se_repite(im: &RgbaImage) -> (bool, bool) {
 /// La imagen que se le da a la red.
 pub fn preparar(im: &RgbaImage, modo: Modo) -> RgbImage {
     if modo == Modo::Grafica {
-        let sin = alfa_es_dato(im).then(|| opaco(im));
+        let sin = if alfa_es_dato(im) { Some(opaco(im)) } else { multiplicada(im).then(|| dividir(im)) };
         let im = sin.as_ref().unwrap_or(im);
         let c = preparar(im, Modo::Entera);
         let ((w, h), (rx, ry), m) = (im.dimensions(), se_repite(im), MARGEN);
@@ -187,7 +214,20 @@ pub fn terminar(im: &RgbaImage, red: &RgbImage, modo: Modo) -> Option<RgbaImage>
         let (w, h, m) = (im.width(), im.height(), MARGEN * 2);
         if red.dimensions() != (w * 2 + 2 * m, h * 2 + 2 * m) { return None; }
         let red = image::imageops::crop_imm(red, m, m, w * 2, h * 2).to_image();
-        if !alfa_es_dato(im) { return terminar(im, &red, Modo::Entera); }
+        if !alfa_es_dato(im) {
+            if multiplicada(im) {
+                let mut r = terminar(&dividir(im), &red, Modo::Entera)?;
+                r.pixels_mut().for_each(|p| for c in 0..3 { p[c] = ((p[c] as u32 * p[3] as u32 + 127) / 255) as u8; });
+                return Some(r);
+            }
+            let mut r = terminar(im, &red, Modo::Entera)?;
+            // Lo invisible conserva su color: si el juego suma la imagen como luz, ese color se ve.
+            for (x, y, p) in r.enumerate_pixels_mut() {
+                let o = im.get_pixel(x / 2, y / 2);
+                if o[3] < VACIO { p.0[..3].copy_from_slice(&o.0[..3]); }
+            }
+            return Some(r);
+        }
         let mut r = terminar(&opaco(im), &red, Modo::Entera)?;
         let a = doble(&im.pixels().map(|p| p[3] as f32).collect::<Vec<_>>(), w as usize, h as usize, w.max(h) as usize);
         r.pixels_mut().zip(a).for_each(|(p, a)| p[3] = a.round().clamp(0.0, 255.0) as u8);
@@ -213,6 +253,7 @@ pub fn terminar(im: &RgbaImage, red: &RgbImage, modo: Modo) -> Option<RgbaImage>
     let punto = |x: usize, y: usize, c: usize| crudo[(sitio(y) * rw + sitio(x)) * 3 + c] as f32;
     let opaca = im.pixels().all(|p| p[3] == 255);
     let alfa = (!opaca).then(|| transparencia(im, casilla));
+    let devolver = if es_foto(im, modo) { DEVOLVER_FOTO } else { DEVOLVER };
     let mut r = RgbaImage::new(w as u32 * 2, h as u32 * 2);
     let (mut error, mut cuantos) = (0f64, 0u64);
     for c in 0..3 {
@@ -231,7 +272,7 @@ pub fn terminar(im: &RgbaImage, red: &RgbImage, modo: Modo) -> Option<RgbaImage>
         }
         let e = doble(&e, w, h, casilla);
         for (i, p) in r.as_mut().chunks_exact_mut(4).enumerate() {
-            p[c] = (punto(i % (w * 2), i / (w * 2), c) + DEVOLVER * e[i]).round().clamp(0.0, 255.0) as u8;
+            p[c] = (punto(i % (w * 2), i / (w * 2), c) + devolver * e[i]).round().clamp(0.0, 255.0) as u8;
         }
     }
     if cuantos > 0 && error / cuantos as f64 > TOPE_ERROR as f64 {
@@ -306,6 +347,30 @@ mod pruebas {
         // Un icono: lo transparente no tiene dibujo y se rellena como siempre.
         let im = RgbaImage::from_fn(48, 48, |x, _| if x > 20 { Rgba([250, 250, 250, 255]) } else { Rgba([0, 0, 0, 0]) });
         assert!(preparar(&im, Modo::Grafica).pixels().all(|p| p[0] > 240));
+    }
+
+    #[test]
+    fn las_luces_no_dejan_un_cuadro_alrededor() {
+        // Color multiplicado por la transparencia, y una luz con fondo negro: lo vacío sigue negro.
+        let brillo = |x: u32, y: u32| (255.0 - ((x as f32 - 32.0).powi(2) + (y as f32 - 32.0).powi(2)).sqrt() * 10.0).clamp(0.0, 255.0) as u8;
+        let por = RgbaImage::from_fn(64, 64, |x, y| { let a = brillo(x, y); Rgba([a, a / 2, 0, a]) });
+        let luz = RgbaImage::from_fn(64, 64, |x, y| { let a = brillo(x, y); if a < 20 { Rgba([0, 0, 0, 0]) } else { Rgba([255, 200, 80, a]) } });
+        assert!(multiplicada(&por) && !multiplicada(&luz));
+        for im in [&por, &luz] {
+            let p = preparar(im, Modo::Grafica);
+            assert!(p.get_pixel(20, 40)[0] > 200, "la red no ve el negro");
+            let r = terminar(im, &red(&p), Modo::Grafica).unwrap();
+            assert!(r.get_pixel(2, 2).0[..3].iter().all(|c| *c < 3) && r.get_pixel(64, 64)[0] > 240);
+        }
+        let r = terminar(&por, &red(&preparar(&por, Modo::Grafica)), Modo::Grafica).unwrap();
+        assert!(r.pixels().all(|p| p[0] <= p[3].saturating_add(1)), "sigue multiplicada");
+    }
+
+    #[test]
+    fn distingue_fotos_de_dibujos() {
+        let dibujo = RgbaImage::from_fn(64, 64, |x, _| if x < 30 { Rgba([250, 200, 180, 255]) } else { Rgba([40, 60, 200, 255]) });
+        let foto = RgbaImage::from_fn(64, 64, |x, y| { let v = 100 + ((x * 7 + y * 13) % 31) as u8; Rgba([v, v, v, 255]) });
+        assert!(es_foto(&foto, Modo::Entera) && !es_foto(&dibujo, Modo::Entera) && !es_foto(&foto, Modo::Casillas(48)));
     }
 
     #[test]

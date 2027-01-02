@@ -1,14 +1,15 @@
 //! El trabajo completo por tandas: mientras la gráfica redibuja una, el procesador prepara la
 //! siguiente y termina la anterior. Se puede parar y seguir otro día: lo hecho no se repite.
-use crate::imagen::{preparar, terminar, Modo};
+use crate::imagen::{es_foto, preparar, terminar, Modo};
 use crate::juego::{Juego, Motor, Textura};
-use crate::motor::{redibujar, Calidad};
+use crate::motor::{redibujar, Calidad, Red};
 use image::{ImageReader, RgbaImage};
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::sync_channel;
+use std::sync::Mutex;
 
 /// Puntos por tanda: unas 12 imágenes de 1280×720. Poca memoria y avance seguido.
 const PUNTOS: u64 = 11_000_000;
@@ -61,6 +62,8 @@ pub fn contar(j: &Juego) -> Cuenta {
 }
 
 struct Pieza<'a> { t: &'a Textura, im: RgbaImage, archivo: String }
+/// Cada tanda va en dos carpetas: una por red.
+const REDES: [(Red, &str); 2] = [(Red::Dibujo, "d"), (Red::Foto, "f")];
 struct Tanda<'a> { piezas: Vec<Pieza<'a>>, entra: PathBuf, sale: PathBuf }
 
 fn guardar(im: &RgbaImage, p: &Path) -> Result<(), String> {
@@ -76,6 +79,9 @@ fn guardar(im: &RgbaImage, p: &Path) -> Result<(), String> {
 pub fn mejorar<'j>(j: &'j Juego, programa: &Path, trabajo: &Path, cal: Calidad, parar: &AtomicBool, avisar: &(dyn Fn(Avance) + Sync)) -> Result<Avance, String> {
     j.preparar()?;
     let (hechas, saltadas, malas) = (AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0));
+    // Las que no salen bien se anotan para no repetirlas en cada vuelta.
+    let descartadas: Mutex<Vec<&Textura>> = Mutex::new(vec![]);
+    let descartar = |t: &'j Textura| descartadas.lock().unwrap_or_else(|p| p.into_inner()).push(t);
     let total = j.texturas.len();
     let ahora = || Avance { hechas: hechas.load(Ordering::Relaxed), saltadas: saltadas.load(Ordering::Relaxed), total };
     let parado = || parar.load(Ordering::Relaxed);
@@ -89,7 +95,7 @@ pub fn mejorar<'j>(j: &'j Juego, programa: &Path, trabajo: &Path, cal: Calidad, 
                 if lote.is_empty() { return Ok(None); }
                 n += 1;
                 let (entra, sale) = (trabajo.join(format!("{n}a")), trabajo.join(format!("{n}b")));
-                fs::create_dir_all(&entra).and_then(|_| fs::create_dir_all(&sale)).map_err(|e| e.to_string())?;
+                for (_, d) in REDES { fs::create_dir_all(entra.join(d)).and_then(|_| fs::create_dir_all(sale.join(d))).map_err(|e| e.to_string())?; }
                 let piezas = std::mem::take(lote);
                 en_paralelo(&piezas, |p| preparar(&p.im, p.t.modo).save(entra.join(&p.archivo)).map_err(|e| e.to_string()))?;
                 Ok(Some(Tanda { piezas, entra, sale }))
@@ -97,11 +103,17 @@ pub fn mejorar<'j>(j: &'j Juego, programa: &Path, trabajo: &Path, cal: Calidad, 
             for (i, t) in j.texturas.iter().enumerate() {
                 if parado() { return Ok(()); }
                 if j.destino(&t.clave).is_file() { hechas.fetch_add(1, Ordering::Relaxed); continue; }
-                let im = medidas(t).filter(|&m| cabe(m)).and_then(|_| t.imagen());
-                let Some(im) = im else { j.soltar(t, false); saltadas.fetch_add(1, Ordering::Relaxed); continue };
+                let medida = medidas(t).filter(|&m| cabe(m));
+                let Some(im) = medida.and_then(|_| t.imagen()) else {
+                    if medida.is_some() { descartar(t); }
+                    j.soltar(t, false);
+                    saltadas.fetch_add(1, Ordering::Relaxed);
+                    continue;
+                };
                 // Las piezas sueltas llevan margen: pesan casi el triple.
                 puntos += im.width() as u64 * im.height() as u64 * if matches!(t.modo, Modo::Sueltas(_)) { 3 } else { 1 };
-                lote.push(Pieza { t, im, archivo: format!("{i:06}.png") });
+                let red = if es_foto(&im, t.modo) { "f" } else { "d" };
+                lote.push(Pieza { t, im, archivo: format!("{red}/{i:06}.png") });
                 if puntos >= PUNTOS {
                     puntos = 0;
                     if let Some(x) = soltar(&mut lote)? { if a_red.send(x).is_err() { return Ok(()); } }
@@ -113,9 +125,12 @@ pub fn mejorar<'j>(j: &'j Juego, programa: &Path, trabajo: &Path, cal: Calidad, 
         let red = s.spawn(|| -> Result<(), String> {
             let (de_prep, a_fin) = (de_prep, a_fin);
             for t in de_prep {
-                match redibujar(programa, &t.entra, &t.sale, cal, parar) {
-                    Err(e) if e == "parado" => return Ok(()),
-                    r => r?,
+                for (red, d) in REDES {
+                    if !t.piezas.iter().any(|p| p.archivo.starts_with(d)) { continue; }
+                    match redibujar(programa, &t.entra.join(d), &t.sale.join(d), cal, red, parar) {
+                        Err(e) if e == "parado" => return Ok(()),
+                        r => r?,
+                    }
                 }
                 if a_fin.send(t).is_err() { return Ok(()); }
             }
@@ -125,13 +140,13 @@ pub fn mejorar<'j>(j: &'j Juego, programa: &Path, trabajo: &Path, cal: Calidad, 
             for t in de_red {
                 en_paralelo(&t.piezas, |p| {
                     let sale = t.sale.join(&p.archivo);
-                    let hd = image::open(&sale).ok().map(|i| i.into_rgb8()).map(|i| if cal == Calidad::Maxima { image::imageops::resize(&i, i.width() / 2, i.height() / 2, image::imageops::FilterType::Triangle) } else { i });
+                    let hd = image::open(&sale).ok().map(|i| i.into_rgb8());
                     match hd.and_then(|i| terminar(&p.im, &i, p.t.modo)) {
                         Some(r) => {
                             let d = j.destino(&p.t.clave);
                             if j.motor == Motor::Directx { crate::directx::guardar(&r, &d)? } else { guardar(&r, &d)? }
                             j.soltar(p.t, true); hechas.fetch_add(1, Ordering::Relaxed); }
-                        None => { malas.fetch_add(1, Ordering::Relaxed); saltadas.fetch_add(1, Ordering::Relaxed); }
+                        None => { descartar(p.t); malas.fetch_add(1, Ordering::Relaxed); saltadas.fetch_add(1, Ordering::Relaxed); }
                     }
                     avisar(ahora());
                     Ok(())
@@ -149,6 +164,7 @@ pub fn mejorar<'j>(j: &'j Juego, programa: &Path, trabajo: &Path, cal: Calidad, 
     });
     let _ = fs::remove_dir_all(trabajo);
     r?;
+    if malas.load(Ordering::Relaxed) <= hechas.load(Ordering::Relaxed) { j.descartar(&descartadas.into_inner().unwrap_or_else(|p| p.into_inner())); }
     avisar(ahora());
     Ok(ahora())
 }

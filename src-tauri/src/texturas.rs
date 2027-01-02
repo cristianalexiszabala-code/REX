@@ -144,6 +144,7 @@ pub async fn texturas_ver(app: AppHandle, carpeta: String) -> Result<Option<Vist
             // Sin camino para este motor: la pantalla lo dice y ofrece el reescalado.
             return Ok(Path::new(&carpeta).is_dir().then(|| Vista { motor: "no", ..Default::default() }));
         };
+        if !trabajando { j.al_dia(); }
         let c = tanda::contar(&j);
         let mut v = Vista { motor: nombre_motor(j.motor), total: c.total, hechas: c.hechas, puntos: c.puntos, alto_tipico: c.alto_tipico, puesto: j.puesto(), espacio: pesa(&j.carpeta_hd()), programa, trabajando, por_leer: j.motor == Motor::Godot && !rex_texturas::godot::leido(&j.raiz), ..Default::default() };
         if j.motor == Motor::Directx {

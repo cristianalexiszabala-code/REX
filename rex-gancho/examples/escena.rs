@@ -1,5 +1,6 @@
 //! Un «juego» mínimo de DirectX 11 para probar el gancho: dibuja 6 imágenes que llegan a la
-//! gráfica de formas distintas y guarda lo que se ve. Uso: escena.exe salida.ppm [segundos]
+//! gráfica de formas distintas y guarda lo que se ve. Uso: escena.exe salida.ppm [segundos] [modo]
+//! modos: probar (lo de REX sin REX), diferido (dibuja como los juegos de varios hilos), medir
 #![cfg(windows)]
 use std::ffi::c_void;
 use windows::core::{s, Interface};
@@ -51,6 +52,7 @@ unsafe extern "system" fn caida(i: *const windows::Win32::System::Diagnostics::D
 fn main() -> windows::core::Result<()> {
     let a: Vec<String> = std::env::args().collect();
     let seg: f32 = a.get(2).and_then(|s| s.parse().ok()).unwrap_or(2.0);
+    let modo = a.get(3).map_or("", |m| m.as_str());
     unsafe {
         windows::Win32::System::Diagnostics::Debug::SetUnhandledExceptionFilter(Some(caida));
         let (mut dev, mut ctx) = (None, None);
@@ -84,7 +86,7 @@ fn main() -> windows::core::Result<()> {
         }
 
         // Lo mismo que hace REX, sin REX: así se sabe si un fallo es suyo o del controlador.
-        if a.get(3).is_some() {
+        if modo == "probar" {
             for (que, tipo, ligero) in [("tipada", DXGI_FORMAT_BC7_UNORM, false), ("sin tipo", DXGI_FORMAT_BC7_TYPELESS, false), ("tipada, otro hilo", DXGI_FORMAT_BC7_UNORM, true), ("sin tipo, otro hilo", DXGI_FORMAT_BC7_TYPELESS, true)] {
                 eprintln!("prueba: {que}");
                 let d = dev.clone();
@@ -109,6 +111,10 @@ fn main() -> windows::core::Result<()> {
         dev.CreateTexture2D(&desc(rgba, D3D11_USAGE_STAGING, D3D11_BIND_FLAG(0), D3D11_CPU_ACCESS_READ.0 as u32, w, h), None, Some(&mut lee))?;
         let (rt, lee) = (rt.unwrap(), lee.unwrap());
         dev.CreateRenderTargetView(&rt, None, Some(&mut rtv))?;
+        let directo = ctx;
+        let mut otro = None;
+        if modo == "diferido" { dev.CreateDeferredContext(0, Some(&mut otro))?; }
+        let ctx = otro.clone().unwrap_or_else(|| directo.clone());
         let t0 = std::time::Instant::now();
         let (mut n, mut peor) = (0u32, 0f32);
         while t0.elapsed().as_secs_f32() < seg {
@@ -124,11 +130,22 @@ fn main() -> windows::core::Result<()> {
                 ctx.PSSetShaderResources(0, Some(&[v.clone()]));
                 ctx.Draw(4, 0);
             }
-            ctx.Flush();
+            if otro.is_some() {
+                let mut l = None;
+                ctx.FinishCommandList(false, Some(&mut l))?;
+                directo.ExecuteCommandList(l.as_ref(), false);
+            }
+            directo.Flush();
             n += 1;
             if n > 5 { peor = peor.max(t.elapsed().as_secs_f32() * 1000.); }
             std::thread::sleep(std::time::Duration::from_millis(8));
         }
+        if modo == "medir" {
+            let t = std::time::Instant::now();
+            for i in 0..1_000_000 { ctx.PSSetShaderResources(0, Some(std::slice::from_ref(&vistas[i % 5]))); }
+            println!("poner una vista: {} ns", t.elapsed().as_nanos() / 1_000_000);
+        }
+        let ctx = directo;
         ctx.CopyResource(&lee, &rt);
         let mut m = D3D11_MAPPED_SUBRESOURCE::default();
         ctx.Map(&lee, 0, D3D11_MAP_READ, 0, Some(&mut m))?;
