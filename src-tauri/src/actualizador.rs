@@ -364,6 +364,13 @@ mod pruebas {
     use super::*;
 
     #[test]
+    fn notas_sin_la_tabla_de_descargas() {
+        assert_eq!(sin_descargas("Hola\n\n## Descargar\n\n| a |\n\n## Novedades\n\n- x"), "Hola\n\n## Novedades\n\n- x");
+        assert_eq!(sin_descargas("Hola\n\n## Descargar\n\n| a |"), "Hola\n\n");
+        assert_eq!(sin_descargas("- x"), "- x");
+    }
+
+    #[test]
     fn compara_versiones() {
         assert!(es_mas_nueva("v0.32.0", "0.31.0"));
         assert!(es_mas_nueva("0.31.1", "0.31.0"));
