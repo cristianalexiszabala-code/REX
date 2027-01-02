@@ -361,5 +361,37 @@ Ver la imagen completa|See the full image|Ver a imagem completa|Voir l'image ent
 Ampliar o ajustar|Zoom in or fit|Ampliar ou ajustar|Agrandir ou ajuster|Vergrößern oder anpassen|Ingrandisci o adatta|拡大／全体表示|확대 또는 맞춤|放大或适应屏幕
 Fondo borroso en la ficha|Blurred background on the game page|Fundo desfocado na ficha|Fond flou sur la fiche|Unscharfer Hintergrund auf der Spielseite|Sfondo sfocato nella scheda|ゲーム情報の背景をぼかす|게임 정보 배경 흐리게|游戏详情背景模糊
 Difumina la imagen de arriba al abrir un juego. Apagado se ve nítida.|Blurs the picture at the top when you open a game. When off, it looks sharp.|Desfoca a imagem de cima ao abrir um jogo. Desligado, fica nítida.|Floute l'image du haut quand tu ouvres un jeu. Désactivé, elle reste nette.|Zeichnet das Bild oben beim Öffnen eines Spiels weich. Aus: Es bleibt scharf.|Sfoca l'immagine in alto quando apri un gioco. Se disattivato, resta nitida.|ゲームを開いたとき上の画像をぼかします。オフなら鮮明に表示されます。|게임을 열 때 위쪽 이미지를 흐리게 합니다. 끄면 선명하게 보입니다.|打开游戏时模糊顶部图片。关闭时清晰显示。
-Fondo|Background|Fundo|Fond|Hintergrund|Sfondo|背景|배경|背景`.split("\n").forEach(r => { const c = r.split("|"); L.forEach((l, i) => { D[l][c[0].trim()] = c[i + 1]; }); });
+Fondo|Background|Fundo|Fond|Hintergrund|Sfondo|背景|배경|背景
+Regalo de lanzamiento|Launch gift|Presente de lançamento|Cadeau de lancement|Geschenk zum Start|Regalo di lancio|ローンチ記念ギフト|출시 기념 선물|发布礼物
+Llegaste al despegue de REX|You made it to REX's liftoff|Você chegou à decolagem do REX|Tu es là pour le décollage de REX|Du bist beim Start von REX dabei|Sei arrivato al decollo di REX|REXの打ち上げへようこそ|REX의 이륙에 함께하셨어요|你赶上了 REX 的起飞
+Gracias por estar desde el comienzo. Esta caja trae seis cosas para decorar tu REX, y solo se regala durante el lanzamiento.|Thanks for being here from the start. This box has six things to decorate your REX, and it is only given away during the launch.|Obrigado por estar aqui desde o começo. Esta caixa traz seis coisas para decorar seu REX e só é dada durante o lançamento.|Merci d'être là depuis le début. Cette boîte contient six choses pour décorer ton REX et n'est offerte que pendant le lancement.|Danke, dass du von Anfang an dabei bist. Diese Box enthält sechs Dinge zum Dekorieren deines REX und wird nur zum Start verschenkt.|Grazie per esserci fin dall'inizio. Questa scatola contiene sei cose per decorare il tuo REX e si regala solo durante il lancio.|最初から来てくれてありがとう。この箱にはREXを飾る6つのアイテムが入っていて、ローンチ期間中だけもらえます。|처음부터 함께해 주셔서 고마워요. 이 상자에는 REX를 꾸미는 여섯 가지가 들어 있고, 출시 기간에만 드려요.|感谢你从一开始就在。这个盒子里有六样装扮 REX 的东西，只在发布期间赠送。
+Aquí estrenas el fondo y los colores. Lo demás te espera en la Casita de tu PC.|Here you get the background and the colors. The rest is waiting in the Casita on your PC.|Aqui você estreia o fundo e as cores. O resto espera por você na Casita do seu PC.|Ici tu étrennes le fond et les couleurs. Le reste t'attend dans la Casita de ton PC.|Hier bekommst du Hintergrund und Farben. Der Rest wartet in der Casita auf deinem PC.|Qui inauguri lo sfondo e i colori. Il resto ti aspetta nella Casita del tuo PC.|ここでは背景と色が使えます。残りはPCのCasitaで待っています。|여기서는 배경과 색상을 받아요. 나머지는 PC의 Casita에서 기다려요.|在这里可以用上背景和配色，其余的在电脑上的 Casita 里等你。
+Abrir mi regalo|Open my gift|Abrir meu presente|Ouvrir mon cadeau|Mein Geschenk öffnen|Apri il mio regalo|ギフトを開ける|선물 열기|打开礼物
+Último día|Last day|Último dia|Dernier jour|Letzter Tag|Ultimo giorno|最終日|마지막 날|最后一天
+Queda 1 día|1 day left|Falta 1 dia|Plus que 1 jour|Noch 1 Tag|Manca 1 giorno|あと1日|1일 남음|还剩 1 天
+Quedan {n} días|{n} days left|Faltam {n} dias|Plus que {n} jours|Noch {n} Tage|Mancano {n} giorni|あと{n}日|{n}일 남음|还剩 {n} 天
+Todo esto ya es tuyo|All of this is yours now|Tudo isso já é seu|Tout ceci est à toi|Das gehört jetzt alles dir|Tutto questo è già tuo|これは全部あなたのものです|이제 모두 당신 거예요|这些都是你的了
+Ponérmelo todo|Use it all|Usar tudo|Tout mettre|Alles anlegen|Usa tutto|全部つける|모두 적용|全部用上
+Guardarlo en mi Casita|Keep it in my Casita|Guardar na minha Casita|Le garder dans ma Casita|In meiner Casita aufheben|Tienilo nella mia Casita|Casitaにしまう|Casita에 보관|收进我的 Casita
+Guardar para después|Save for later|Guardar para depois|Garder pour plus tard|Für später aufheben|Conserva per dopo|後で使う|나중에 쓰기|留着以后用
+REX ya va de estreno.|REX is all dressed up.|O REX já está de roupa nova.|REX a fait peau neuve.|REX hat sich neu eingekleidet.|REX sfoggia il nuovo look.|REXが新しい装いになりました。|REX가 새 단장을 했어요.|REX 换上了新装。
+Guardado en tu Casita.|Saved in your Casita.|Guardado na sua Casita.|Rangé dans ta Casita.|In deiner Casita gespeichert.|Salvato nella tua Casita.|Casitaにしまいました。|Casita에 보관했어요.|已收进你的 Casita。
+Guardado en tus fondos.|Saved in your backgrounds.|Guardado nos seus fundos.|Rangé dans tes fonds.|Bei deinen Hintergründen gespeichert.|Salvato nei tuoi sfondi.|背景に追加しました。|배경에 보관했어요.|已收进你的背景。
+Tu regalo te espera.|Your gift is waiting.|Seu presente está esperando.|Ton cadeau t'attend.|Dein Geschenk wartet.|Il tuo regalo ti aspetta.|ギフトが待っています。|선물이 기다려요.|你的礼物在等你。
+Abrirlo|Open it|Abrir|L'ouvrir|Öffnen|Aprilo|開ける|열기|打开
+Tu regalo de lanzamiento|Your launch gift|Seu presente de lançamento|Ton cadeau de lancement|Dein Geschenk zum Start|Il tuo regalo di lancio|あなたのローンチギフト|당신의 출시 선물|你的发布礼物
+Despegue|Liftoff|Decolagem|Décollage|Abheben|Decollo|打ち上げ|이륙|起飞
+Fondo: Despegue|Background: Liftoff|Fundo: Decolagem|Fond : Décollage|Hintergrund: Abheben|Sfondo: Decollo|背景：打ち上げ|배경: 이륙|背景：起飞
+Fondo «Despegue»|“Liftoff” background|Fundo «Decolagem»|Fond « Décollage »|Hintergrund „Abheben“|Sfondo «Decollo»|背景「打ち上げ」|‘이륙’ 배경|“起飞”背景
+Fondo animado|Animated background|Fundo animado|Fond animé|Animierter Hintergrund|Sfondo animato|動く背景|움직이는 배경|动态背景
+Colores «Despegue»|“Liftoff” colors|Cores «Decolagem»|Couleurs « Décollage »|Farben „Abheben“|Colori «Decollo»|カラー「打ち上げ」|‘이륙’ 색상|“起飞”配色
+Para toda la app|For the whole app|Para o app todo|Pour toute l'app|Für die ganze App|Per tutta l'app|アプリ全体に|앱 전체에 적용|用于整个应用
+Casco espacial|Space helmet|Capacete espacial|Casque spatial|Raumhelm|Casco spaziale|宇宙ヘルメット|우주 헬멧|太空头盔
+Para cualquier mascota|For any pet|Para qualquer mascote|Pour n'importe quelle mascotte|Für jedes Maskottchen|Per qualsiasi mascotte|どのマスコットにも|모든 마스코트용|任何宠物都能戴
+Cohete|Rocket|Foguete|Fusée|Rakete|Razzo|ロケット|로켓|火箭
+Mueble de la Casita|Casita furniture|Móvel da Casita|Meuble de la Casita|Möbel für die Casita|Mobile della Casita|Casitaの家具|Casita 가구|Casita 家具
+Cuadro del despegue|Liftoff picture|Quadro da decolagem|Tableau du décollage|Bild vom Start|Quadro del decollo|打ち上げの絵|이륙 액자|起飞挂画
+Para la pared|For the wall|Para a parede|Pour le mur|Für die Wand|Per la parete|壁かざり|벽 장식|挂在墙上
+Primera tripulación|First crew|Primeira tripulação|Premier équipage|Erste Crew|Primo equipaggio|最初のクルー|첫 번째 승무원|首批船员
+Título y marco del perfil|Profile title and frame|Título e moldura do perfil|Titre et cadre du profil|Titel und Profilrahmen|Titolo e cornice del profilo|プロフィールの称号とフレーム|프로필 칭호와 테두리|个人资料称号和边框`.split("\n").forEach(r => { const c = r.split("|"); L.forEach((l, i) => { D[l][c[0].trim()] = c[i + 1]; }); });
 })();

@@ -636,12 +636,14 @@ const MOVIL: &[(&str, &[u8])] = &[
     ("rex-movil-ajustes.js", include_bytes!("../movil/rex-movil-ajustes.js")),
     ("rex-fiestas.js", include_bytes!("../movil/rex-fiestas.js")),
     ("rex-navidad.js", include_bytes!("../movil/rex-navidad.js")),
+    ("rex-lanzamiento.js", include_bytes!("../movil/rex-lanzamiento.js")),
     ("rex-movil-idiomas.js", include_bytes!("../movil/rex-movil-idiomas.js")),
     ("rex-idioma.js", include_bytes!("../movil/rex-idioma.js")),
     ("rex-mascota.js", include_bytes!("../movil/rex-mascota.js")),
     ("rex-pase.js", include_bytes!("../movil/rex-pase.js")),
     ("fondos/agujero.jpg", include_bytes!("../movil/fondos/agujero.jpg")),
     ("fondos/aurora.jpg", include_bytes!("../movil/fondos/aurora.jpg")),
+    ("fondos/despegue.jpg", include_bytes!("../movil/fondos/despegue.jpg")),
     ("fondos/galaxia.jpg", include_bytes!("../movil/fondos/galaxia.jpg")),
     ("fondos/neon.jpg", include_bytes!("../movil/fondos/neon.jpg")),
     ("fondos/oceano.jpg", include_bytes!("../movil/fondos/oceano.jpg")),
@@ -681,7 +683,7 @@ mod pruebas_ip {
         for (n, _) in MOVIL {
             assert!(leer(&format!("src-tauri/movil/{n}")) == leer(&format!("android/movil/{n}")), "distinto: movil/{n}");
         }
-        for n in ["rex-idioma.js", "rex-mascota.js", "rex-navidad.js", "rex-fiestas.js", "rex-pase.js"] {
+        for n in ["rex-idioma.js", "rex-mascota.js", "rex-navidad.js", "rex-fiestas.js", "rex-pase.js", "rex-lanzamiento.js"] {
             assert!(leer(&format!("ui/modulos/{n}")) == leer(&format!("android/movil/{n}")), "distinto: ui/modulos/{n}");
         }
     }
