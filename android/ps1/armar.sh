@@ -13,7 +13,7 @@ if [ ! -f "$F/.rex-listo" ]; then
   git checkout -q FETCH_HEAD
   for i in 1 2 3; do git -c core.autocrlf=false submodule update -q --init --recursive --depth 1 --jobs 8 && break; [ $i = 3 ] && exit 1; sleep $((i * 20)); done
   cp -r "$AQUI/rex" rex; cp "$AQUI"/../luz/*.h rex/
-  for p in "$AQUI"/parches/*.patch; do git apply --whitespace=nowarn "$p"; done
+  for p in "$AQUI"/parches/*.patch; do tr -d "\r" < "$p" | git apply --whitespace=nowarn; done  # en Windows llega con CRLF
   touch .rex-listo
 fi
 D=$(mktemp -d)
