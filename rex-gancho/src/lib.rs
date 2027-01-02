@@ -7,5 +7,7 @@
 #![allow(clippy::missing_safety_doc)]
 pub mod formato;
 mod gancho;
+mod luz;
+mod piso;
 mod puente;
 mod taller;

@@ -5,7 +5,7 @@ name: Gancho de texturas
 on:
   push:
     branches: ["claude/**"]
-    paths: ["rex-gancho/**", "rex-gancho9/**", "rex-texturas/**", "pruebas/texturas/dx.ps1", ".github/workflows/gancho.yml"]
+    paths: ["rex-gancho/**", "rex-gancho9/**", "rex-texturas/**", "pruebas/texturas/*.ps1", ".github/workflows/gancho.yml"]
   workflow_dispatch: {}
 
 concurrency:
@@ -29,12 +29,14 @@ jobs:
             rex-gancho9
             rex-texturas
       - run: node rex-gancho/armar.js
-      - run: cargo build --release --locked --example escena --target x86_64-pc-windows-msvc --target i686-pc-windows-msvc
+      - run: cargo build --release --locked --examples --target x86_64-pc-windows-msvc --target i686-pc-windows-msvc
         working-directory: rex-gancho
-      - run: cargo build --release --locked --example escena9 --target x86_64-pc-windows-msvc --target i686-pc-windows-msvc
+      - run: cargo build --release --locked --examples --target x86_64-pc-windows-msvc --target i686-pc-windows-msvc
         working-directory: rex-gancho9
       - run: cargo build --locked --examples
         working-directory: rex-texturas
+      - run: ./pruebas/texturas/rayos.ps1
+        shell: pwsh
       - run: ./pruebas/texturas/dx.ps1
         shell: pwsh
       - uses: actions/upload-artifact@v4

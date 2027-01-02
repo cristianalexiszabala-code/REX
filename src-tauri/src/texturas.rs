@@ -110,6 +110,12 @@ pub(crate) fn antitrampas(j: &Juego, carpeta: &str) -> Vec<String> {
     if j.motor == Motor::Directx { crate::seguridad::antitrampas_en(Some(Path::new(carpeta)), &[]) } else { vec![] }
 }
 
+/// ¿El sitio de la .dll de REX lo ocupa otro programa (ReShade, DXVK)?
+fn ajena(j: &Juego) -> bool {
+    let p = j.raiz.join(j.dll_directx());
+    p.exists() && !directx::es_nuestra(&p)
+}
+
 fn pesa(d: &Path) -> u64 {
     fs::read_dir(d).map(|r| r.flatten().map(|e| match e.file_type() {
         Ok(t) if t.is_dir() => pesa(&e.path()),
@@ -164,7 +170,7 @@ pub async fn texturas_ver(app: AppHandle, carpeta: String) -> Result<Option<Vist
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
             v.jugado = directx::estado(&j.carpeta_hd()).map(|e| Jugado { miradas: e.miradas, puestas: e.puestas, filtros: e.filtros, error: e.error });
             let trampas = antitrampas(&j, &carpeta);
-            v.no = if !trampas.is_empty() { Some(format!("trampas:{}", trampas.join(", "))) } else if !v.puesto && j.raiz.join(j.dll_directx()).exists() { Some("otra".into()) } else { None };
+            v.no = if !trampas.is_empty() { Some(format!("trampas:{}", trampas.join(", "))) } else if ajena(&j) { Some("otra".into()) } else { None };
         } else if v.total == 0 && v.hechas == 0 && !v.por_leer { return Ok(None); }
         Ok(Some(v))
     }).await.map_err(|e| format!("Fallo interno: {e}"))?
@@ -420,6 +426,42 @@ pub fn texturas_usar(app: AppHandle, carpeta: String, si: bool) -> Result<(), St
     let trampas = antitrampas(&j, &carpeta);
     if !trampas.is_empty() { return Err(format!("Este juego usa anti-trampas ({}): REX no le pone nada para no arriesgar tu cuenta.", trampas.join(", "))); }
     j.poner()
+}
+
+#[derive(Serialize, Default)]
+pub struct Rayos {
+    nivel: u32,
+    dll: &'static str,
+    /// Por qué aquí no se puede («trampas:…» o «otra»).
+    no: Option<String>,
+    /// Lo que anotó el juego la última vez: funcionó, no usó DirectX así, o el motivo.
+    jugado: Option<bool>,
+    encima: bool,
+    /// DirectX 9 con antialias: no deja saber las distancias.
+    antialias: bool,
+    error: Option<String>,
+}
+
+/// Solo juegos de DirectX 9 y 11 de Windows; None = esta tarjeta no aplica.
+#[tauri::command]
+pub async fn rayos_ver(app: AppHandle, carpeta: String) -> Result<Option<Rayos>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(j) = abrir(&app, &carpeta).filter(|j| j.motor == Motor::Directx) else { return Ok(None) };
+        let trampas = antitrampas(&j, &carpeta);
+        let (nivel, dll) = (j.rayos(), j.dll_directx());
+        let no = if !trampas.is_empty() { Some(format!("trampas:{}", trampas.join(", "))) } else if ajena(&j) { Some("otra".into()) } else { None };
+        let t = fs::read_to_string(j.carpeta_hd().join("rayos_estado.txt")).unwrap_or_default();
+        let v = |k: &str| t.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix('=').map(str::to_string));
+        Ok(Some(Rayos { nivel, dll, no, jugado: v("rayos").map(|r| r == "1"), encima: v("encima").as_deref() == Some("1"), antialias: v("antialias").as_deref() == Some("1"), error: v("error") }))
+    }).await.map_err(|e| format!("Fallo interno: {e}"))?
+}
+
+#[tauri::command(async)]
+pub fn rayos_poner(app: AppHandle, carpeta: String, nivel: u32) -> Result<(), String> {
+    let j = para_tocar(&app, &carpeta)?;
+    let trampas = antitrampas(&j, &carpeta);
+    if nivel > 0 && !trampas.is_empty() { return Err(format!("Este juego usa anti-trampas ({}): REX no le pone nada para no arriesgar tu cuenta.", trampas.join(", "))); }
+    j.poner_rayos(nivel)
 }
 
 #[tauri::command(async)]

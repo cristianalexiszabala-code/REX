@@ -1,6 +1,6 @@
 //! Las funciones que exporta la d3d11.dll de Windows. Todas van a la verdadera; en las dos que
 //! crean el dispositivo se aprovecha para poner el gancho.
-use crate::gancho;
+use crate::{gancho, luz};
 use std::ffi::{c_char, c_void};
 use std::sync::OnceLock;
 use windows::core::{s, HRESULT, PCSTR, PCWSTR};
@@ -38,7 +38,7 @@ pub unsafe extern "system" fn D3D11CreateDevice(a: *mut c_void, tipo: i32, soft:
     let f: Crear = std::mem::transmute(f);
     let flags = if gancho::activo() { flags & !UN_HILO } else { flags };
     let r = f(a, tipo, soft, flags, fl, nfl, sdk, dev, nivel, ctx);
-    if r.is_ok() && !dev.is_null() { gancho::poner(*dev); }
+    if r.is_ok() && !dev.is_null() { luz::poner(*dev); gancho::poner(*dev); }
     r
 }
 
@@ -49,7 +49,8 @@ pub unsafe extern "system" fn D3D11CreateDeviceAndSwapChain(a: *mut c_void, tipo
     let f: CrearCadena = std::mem::transmute(f);
     let flags = if gancho::activo() { flags & !UN_HILO } else { flags };
     let r = f(a, tipo, soft, flags, fl, nfl, sdk, desc, sc, dev, nivel, ctx);
-    if r.is_ok() && !dev.is_null() { gancho::poner(*dev); }
+    if r.is_ok() && !dev.is_null() { luz::poner(*dev); gancho::poner(*dev); }
+    if r.is_ok() && !sc.is_null() && !(*sc).is_null() { luz::mirar_cadena(*sc); }
     r
 }
 

@@ -169,8 +169,9 @@ macro_rules! desvios {
         }
     )* };
 }
+pub(crate) use desvios;
 /// ¿Ya se desvió esta dirección? (la anota si no)
-fn puestos(donde: usize) -> bool {
+pub(crate) fn puestos(donde: usize) -> bool {
     static P: Mutex<Vec<usize>> = Mutex::new(vec![]);
     let mut p = P.lock().unwrap_or_else(|p| p.into_inner());
     if p.contains(&donde) { return true; }
@@ -185,7 +186,7 @@ desvios! {
     copiar_parte1 FnCopiarParte1, _c, (r: *mut c_void, s: u32, x: u32, y: u32, z: u32, o: *mut c_void, so: u32, b: *const D3D11_BOX, f: u32) { escrita(r) }
     ejecutar FnEjecutar, c, (l: *mut c_void, r: i32) { ya_ejecuta(c) }
 }
-thread_local!(static ADENTRO: Cell<bool> = const { Cell::new(false) });
+thread_local!(pub(crate) static ADENTRO: Cell<bool> = const { Cell::new(false) });
 
 unsafe fn escrita(r: *mut c_void) {
     if r.is_null() || ADENTRO.get() { return; }
@@ -201,8 +202,8 @@ unsafe fn ya_ejecuta(c: *mut c_void) {
     recoger(ctx);
 }
 /// Mientras viva, lo que se le pida a DirectX desde este hilo es nuestro.
-struct Dentro;
-impl Dentro { fn entrar() -> Dentro { ADENTRO.set(true); Dentro } }
+pub(crate) struct Dentro;
+impl Dentro { pub(crate) fn entrar() -> Dentro { ADENTRO.set(true); Dentro } }
 impl Drop for Dentro { fn drop(&mut self) { ADENTRO.set(false); } }
 
 mod vistas {

@@ -187,6 +187,7 @@
     juegoD("juego-lento", "El juego va lento", ["Rendimiento"], j => aPestana(j, "rendimiento", "#detPerfiles")),
     juegoD("ventana", "Pantalla completa o centrar el juego", ["Rendimiento"], j => aPestana(j, "rendimiento", ["#detVentana"]), { si: () => /Windows/i.test(navigator.userAgent) }),
     juegoD("reescalado", "Más FPS con reescalado", ["Rendimiento"], j => aPestana(j, "rendimiento", ["#detReescalado", "#detTec", "#detPerfiles"])),
+    juegoD("rayos", "Ray tracing", ["Rendimiento"], j => aPestana(j, "rendimiento", ["#detRayos", "#detPerfiles"])),
     juegoD("texturas", "Mejorar texturas", ["Rendimiento"], j => aPestana(j, "rendimiento", ["#detTexturas", "#detPerfiles"])),
     dest("pc-lento", "El PC va lento: optimizar", [PC], aPagina("monitor", () => q1("#optRevisar")?.closest(".tarjeta"))),
     dest("ram", "Liberar memoria RAM", [PC], aPagina("monitor", "#optRam")),
