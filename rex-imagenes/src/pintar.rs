@@ -1,6 +1,7 @@
 //! Borra el texto de una imagen y escribe la traducción encima. Tres pasos por bloque:
 //! 1. separar las letras del fondo y rehacer ese fondo; 2. copiar el estilo (color, degradado,
-//! borde, grosor, tamaño); 3. escribir donde estaba, usando el sitio libre de los lados.
+//! borde, grosor, tamaño);
+//! 3. escribir donde estaba, usando el sitio libre de los lados.
 use crate::{Bloque, Caja};
 use ab_glyph::{point, Font, FontRef, GlyphId, PxScale, ScaleFont};
 use image::{imageops, RgbaImage};
@@ -67,8 +68,6 @@ fn derechos(mut im: RgbaImage, bloques: &[Bloque]) -> RgbaImage {
 }
 
 fn lejos(a: Color, b: Color) -> f32 { (0..3).map(|i| (a[i] - b[i]).abs()).fold(0.0, f32::max) }
-
-fn color(p: &image::Rgba<u8>) -> Color { [p[0] as f32, p[1] as f32, p[2] as f32] }
 
 fn mediana(mut v: Vec<Color>) -> Option<Color> {
     if v.is_empty() { return None; }
