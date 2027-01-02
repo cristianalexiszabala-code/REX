@@ -68,6 +68,8 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           cargo test --manifest-path rex-texturas/Cargo.toml
           if ($LASTEXITCODE) { exit 1 }
+          cargo test --manifest-path rex-imagenes/Cargo.toml
+          if ($LASTEXITCODE) { exit 1 }
           cargo test --manifest-path rex-monitor/Cargo.toml reparto -- --nocapture
           if ($LASTEXITCODE) { exit 1 }
           cargo test --manifest-path rex-monitor/Cargo.toml ventilador -- --nocapture
@@ -195,6 +197,8 @@ jobs:
         run: cargo test --manifest-path rex-parche/nucleo/Cargo.toml
       - name: Pruebas de las texturas
         run: cargo test --manifest-path rex-texturas/Cargo.toml
+      - name: Pruebas de las imágenes traducidas
+        run: cargo test --manifest-path rex-imagenes/Cargo.toml
       - name: Pruebas
         run: cargo test --locked
         working-directory: src-tauri

@@ -38,6 +38,9 @@ func _ready() -> void:
 
 # Si el juego dibuja a su tamaño (modo «viewport») o la pantalla no es más grande, no hay qué ganar.
 func _se_nota() -> bool:
+	# Imágenes traducidas por REX: se ven con cualquier pantalla.
+	if FileAccess.file_exists(base.path_join("rex_img.txt")):
+		return true
 	if ProjectSettings.get_setting("display/window/stretch/mode", "disabled") == "viewport":
 		return false
 	var alto: float = ProjectSettings.get_setting("display/window/size/viewport_height", 648)

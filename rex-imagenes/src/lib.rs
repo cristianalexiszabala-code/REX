@@ -4,8 +4,12 @@
 mod bloques;
 mod lector;
 mod pintar;
+pub mod sitio;
 
+/// La app usa la misma versión para las vistas previas.
+pub use image;
 pub use lector::Lector;
+pub use rex_texturas;
 pub use pintar::pintar;
 use serde::{Deserialize, Serialize};
 

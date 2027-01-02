@@ -32,6 +32,7 @@ fn actual() -> std::sync::MutexGuard<'static, Option<(String, Arc<AtomicBool>)>>
 struct Turno(Arc<AtomicBool>);
 impl Turno {
     fn tomar(carpeta: &str) -> Result<Turno, String> {
+        if crate::imagenes::trabajando() { return Err("REX está traduciendo las imágenes de un juego. Espera a que termine o páralo.".into()); }
         let mut a = actual();
         if let Some((c, _)) = a.as_ref() {
             return Err(if *c == clave(carpeta) { "Ya estoy mejorando las texturas de este juego" } else { "Ya estoy mejorando las texturas de otro juego. Espera a que termine o páralo." }.into());
@@ -69,7 +70,7 @@ fn casa(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("texturas"))
 }
 
-fn nombre_motor(m: Motor) -> &'static str {
+pub(crate) fn nombre_motor(m: Motor) -> &'static str {
     match m {
         Motor::Renpy => "renpy",
         Motor::Mv => "mv",
@@ -81,8 +82,11 @@ fn nombre_motor(m: Motor) -> &'static str {
 }
 
 /// El juego, por el camino mejor que tenga: su propio motor o, en Windows, DirectX 11.
-fn abrir(app: &AppHandle, carpeta: &str) -> Option<Juego> {
-    if let Some(j) = juego::abrir(Path::new(carpeta)) { return Some(j); }
+fn abrir(app: &AppHandle, carpeta: &str) -> Option<Juego> { abrir_con(app, carpeta, juego::abrir) }
+
+/// `propio` = cómo se abren los motores que REX conoce (la traducción de imágenes usa otra lista).
+pub(crate) fn abrir_con(app: &AppHandle, carpeta: &str, propio: fn(&Path) -> Option<Juego>) -> Option<Juego> {
+    if let Some(j) = propio(Path::new(carpeta)) { return Some(j); }
     if !cfg!(windows) { return None; }
     // Buscar el .exe lee archivos grandes: una vez por juego mientras REX esté abierto.
     static VISTOS: Mutex<Vec<(String, directx::Sitio)>> = Mutex::new(vec![]);
@@ -102,7 +106,7 @@ fn abrir(app: &AppHandle, carpeta: &str) -> Option<Juego> {
 }
 
 /// La .dll de REX dentro de un juego con anti-trampas puede costar la cuenta: ahí no se pone.
-fn antitrampas(j: &Juego, carpeta: &str) -> Vec<String> {
+pub(crate) fn antitrampas(j: &Juego, carpeta: &str) -> Vec<String> {
     if j.motor == Motor::Directx { crate::seguridad::antitrampas_en(Some(Path::new(carpeta)), &[]) } else { vec![] }
 }
 
@@ -383,6 +387,9 @@ pub fn texturas_parar() {
 fn libre_para_tocar(carpeta: &str) -> Result<(), String> {
     if este(carpeta) {
         return Err("REX está mejorando este juego. Páralo primero.".into());
+    }
+    if crate::imagenes::este(carpeta) {
+        return Err("REX está traduciendo las imágenes de este juego. Páralo primero.".into());
     }
     if crate::cheats::juego_abierto_en(carpeta.into()) {
         return Err("Cierra el juego primero.".into());

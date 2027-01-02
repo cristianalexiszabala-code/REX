@@ -71,6 +71,8 @@ rex-monitor = { path = "../rex-monitor" }
 rex-pantalla = { path = "../rex-pantalla" }
 # Texturas mejoradas para juegos de PC.
 rex-texturas = { path = "../rex-texturas" }
+# Traducir el texto dibujado en las imágenes de un juego.
+rex-imagenes = { path = "../rex-imagenes" }
 sysinfo = "0.40"
 # Parches de traducción para compartir (el mismo código que lleva el .exe genérico).
 rex-parche-nucleo = { path = "../rex-parche/nucleo" }
@@ -119,6 +121,12 @@ opt-level = 3
 [profile.dev.package.rex-texturas]
 opt-level = 3
 [profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.rex-imagenes]
+opt-level = 3
+[profile.dev.package.rten]
+opt-level = 3
+[profile.dev.package.rten-tensor]
 opt-level = 3
 
 [patch.crates-io]

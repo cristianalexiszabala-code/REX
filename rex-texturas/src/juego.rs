@@ -55,6 +55,15 @@ impl Textura {
 
     pub fn bytes(&self) -> Result<Vec<u8>, String> { self.primeros(u64::MAX) }
 
+    /// El archivo donde está (en Ren'Py puede ser el .rpa que la trae).
+    pub fn archivo(&self) -> &Path { &self.fuente.archivo }
+
+    /// ¿La imagen es un archivo suelto, y no un trozo de un .rpa?
+    pub fn suelta(&self) -> bool { self.fuente.desde == 0 && self.fuente.prefijo.is_empty() && ext(&self.fuente.archivo.to_string_lossy()) != "rpa" }
+
+    /// RPG Maker con la imagen tapada (.rpgmvp, .png_).
+    pub fn tapada(&self) -> bool { self.tapada }
+
     /// Solo el comienzo: para medir miles de imágenes sin leer el juego entero.
     pub fn primeros(&self, n: u64) -> Result<Vec<u8>, String> {
         let mut b = self.fuente.leer(0, n).map_err(|e| e.to_string())?;
@@ -104,6 +113,24 @@ pub fn abrir(carpeta: &Path) -> Option<Juego> {
     Some(Juego { motor, raiz, texturas, sitio: None, dll: None })
 }
 
+/// Como `abrir`, pero con las imágenes que pueden traer texto: en RPG Maker MV/MZ la lista es otra.
+pub fn abrir_para_texto(carpeta: &Path) -> Option<Juego> {
+    let mut j = abrir(carpeta)?;
+    if matches!(j.motor, Motor::Mv | Motor::Mz) {
+        const CARPETAS: &[&str] = &["pictures", "titles1", "titles2", "system", "parallaxes", "battlebacks1", "battlebacks2", "tilesets", "enemies"];
+        // De system: ventanas, iconos y dibujitos sueltos no traen texto que traducir.
+        const NO: &[&str] = &["window", "iconset", "balloon", "states", "buttonset"];
+        j.texturas = de_rpgmaker_en(&j.raiz, CARPETAS);
+        j.texturas.retain(|t| {
+            let Some(n) = t.clave.strip_prefix("img/system/") else { return true };
+            let n = n.to_lowercase();
+            !(NO.iter().any(|x| n == format!("{x}.png")) || n.starts_with("shadow") || n.starts_with("weapons"))
+        });
+        j.texturas.sort_by(|a, b| a.clave.cmp(&b.clave));
+    }
+    Some(j)
+}
+
 /// Un juego de DirectX 11. `dll` = la de REX para ese juego (32 o 64 bits).
 pub fn abrir_directx(sitio: directx::Sitio, dll: Option<PathBuf>) -> Juego {
     let hd = sitio.carpeta.join("rex_hd");
@@ -119,10 +146,15 @@ pub fn abrir_directx(sitio: directx::Sitio, dll: Option<PathBuf>) -> Juego {
     Juego { motor: Motor::Directx, raiz: sitio.carpeta.clone(), texturas, sitio: Some(sitio), dll }
 }
 
+/// Ren'Py: las imágenes tal como vienen dentro de los .rpa, aunque un archivo suelto las tape.
+pub fn en_los_rpa(game: &Path) -> BTreeMap<String, Textura> {
+    en_rpa(game.parent().unwrap_or(game)).0.into_iter().map(|(clave, fuente)| (clave.clone(), Textura { clave, modo: Modo::Entera, fuente, tapada: false })).collect()
+}
+
 fn de_renpy(game: &Path) -> Vec<Textura> {
     let sirve = |n: &str| {
         let m = n.to_lowercase();
-        matches!(ext(&m).as_str(), "png" | "jpg" | "jpeg" | "webp") && !m.starts_with("rex_hd/") && !m.starts_with("cache/") && !m.starts_with("saves/") && !m.contains('@')
+        matches!(ext(&m).as_str(), "png" | "jpg" | "jpeg" | "webp") && !m.starts_with("rex_hd/") && !m.starts_with("rex_img/") && !m.starts_with("cache/") && !m.starts_with("saves/") && !m.contains('@')
     };
     // Primero los .rpa; un archivo suelto con el mismo nombre manda, como en Ren'Py.
     let mut m: BTreeMap<String, Fuente> = en_rpa(game.parent().unwrap_or(game)).0.into_iter().filter(|(n, _)| sirve(n)).collect();
@@ -133,6 +165,10 @@ fn de_renpy(game: &Path) -> Vec<Textura> {
 fn de_rpgmaker(raiz: &Path) -> Vec<Textura> {
     // img/system y img/faces van por otro camino dentro del juego (las copia a sus ventanas): no ganarían.
     const CARPETAS: &[&str] = &["animations", "battlebacks1", "battlebacks2", "characters", "enemies", "parallaxes", "pictures", "sv_actors", "sv_enemies", "tilesets", "titles1", "titles2"];
+    de_rpgmaker_en(raiz, CARPETAS)
+}
+
+fn de_rpgmaker_en(raiz: &Path, carpetas: &[&str]) -> Vec<Textura> {
     let lado = fs::read(raiz.join("data/System.json")).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok())
         .and_then(|s| s["tileSize"].as_u64()).filter(|t| (16..=96).contains(t) && t % 2 == 0).unwrap_or(48) as u32;
     // Los cuatro primeros conjuntos de un tileset (A1-A4) son piezas automáticas de media casilla.
@@ -145,7 +181,7 @@ fn de_rpgmaker(raiz: &Path) -> Vec<Textura> {
         }
     }
     let mut v = vec![];
-    for c in CARPETAS {
+    for c in carpetas {
         recorrer(raiz, &raiz.join("img").join(c), &mut |rel, p| {
             let e = ext(rel);
             let tapada = matches!(e.as_str(), "rpgmvp" | "png_");
