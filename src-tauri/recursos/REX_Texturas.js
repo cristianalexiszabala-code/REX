@@ -19,11 +19,13 @@
     if (!V4 && !V5) return;
 
     // --- El lienzo, al doble solo si la pantalla lo aprovecha -------------------
-    var R = 1;
+    // En un equipo flojo, o con una pantalla casi del tamaño del juego, no se hace nada.
+    var R = ESC;
+    if (navigator.deviceMemory && navigator.deviceMemory <= 3) return;
     try {
         var dpr = window.devicePixelRatio || 1, cfg = window.$dataSystem && window.$dataSystem.advanced;
         var alto = (cfg && cfg.screenHeight) || (window.SceneManager && SceneManager._screenHeight) || 624;
-        if (screen.height * dpr > alto * 1.15) R = ESC;
+        if (screen.height * dpr <= alto * 1.2) return;
     } catch (e) {}
 
     function alDoble(obj, nombre) {

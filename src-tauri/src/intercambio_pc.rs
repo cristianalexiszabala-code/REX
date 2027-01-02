@@ -124,13 +124,20 @@ mod pruebas_pase {
 
 /* ---------- PC → celular ---------- */
 
+/// Juegos que el jugador envió con la casilla «Llevar también las texturas mejoradas».
+static CON_TEXTURAS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+fn con_texturas(id: &str) -> bool {
+    CON_TEXTURAS.lock().is_ok_and(|v| v.iter().any(|x| x == id))
+}
+
 fn info(app: &AppHandle, v: &Value) -> Result<Value, String> {
     let (g, raiz) = juego(app, v)?;
     let (motor, _, web) = motor_de(&raiz)?;
     if motor == "rpgmaker-mv" && raiz.join("package.nw").is_file() {
         return Err("Ese juego viene empaquetado (package.nw): pásalo al celular como .zip.".into());
     }
-    let l = inter::listar_juego(&raiz, motor, web);
+    let l = inter::listar_juego_con(&raiz, motor, web, con_texturas(&g.id));
     if l.is_empty() {
         return Err("La carpeta de ese juego está vacía".into());
     }
@@ -138,10 +145,10 @@ fn info(app: &AppHandle, v: &Value) -> Result<Value, String> {
 }
 
 fn ruta(app: &AppHandle, v: &Value) -> Result<Value, String> {
-    let (_, raiz) = juego(app, v)?;
+    let (g, raiz) = juego(app, v)?;
     let (motor, _, web) = motor_de(&raiz)?;
     let r = t(v, "r")?;
-    if !inter::viaja(motor, web, &r) {
+    if !inter::viaja_con(motor, web, &r, con_texturas(&g.id)) {
         return Err("Ese archivo no se comparte".into());
     }
     Ok(json!(dentro(&raiz, &r)?))
@@ -473,13 +480,17 @@ fn prestar_motor(nuevo: &Path, motor: &str, lib: &[biblioteca::Juego]) -> Result
 
 /// Avisa a los celulares conectados: allí sale «Tu PC quiere enviarte…» y lo descargan.
 #[tauri::command]
-pub fn puente_ofrecer_juego(app: AppHandle, estado: tauri::State<'_, puente_rex::EstadoPuente>, id: String) -> Result<String, String> {
+pub fn puente_ofrecer_juego(app: AppHandle, estado: tauri::State<'_, puente_rex::EstadoPuente>, id: String, texturas: Option<bool>) -> Result<String, String> {
     let (g, raiz) = juego(&app, &json!({ "id": id }))?;
     motor_de(&raiz)?;
     let p = estado.0.lock().unwrap().clone().filter(|p| p.encendido()).ok_or("Enciende el teléfono en Celular y conecta tu celular.")?;
     let n = p.escuchando();
     if n == 0 {
         return Err("No hay ningún celular conectado ahora. Abre REX en el celular (conectado a este PC) y prueba otra vez.".into());
+    }
+    if let Ok(mut v) = CON_TEXTURAS.lock() {
+        v.retain(|x| *x != g.id);
+        if texturas == Some(true) { v.push(g.id.clone()); }
     }
     p.avisar("pc-ofrece-juego", json!({ "id": g.id, "nombre": g.nombre }));
     Ok(format!("Mira tu celular: ahí aparece «{}» para aceptarlo.", g.nombre))

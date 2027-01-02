@@ -82,7 +82,7 @@
     const quedan = Math.max(0, v.total - v.hechas);
     if (!v.hechas) {
       return c + `${v.motor === "directx" ? "" : p(tr("REX redibuja las imágenes al doble de detalle. Tus archivos originales no se tocan."))}
-        <p class="ayuda" style="margin:6px 0">${esc(con("{n} imágenes por mejorar", { n: quedan }))}</p>${avisos()}
+        <p class="ayuda" style="margin:6px 0">${v.por_leer ? E("Para ver sus imágenes, REX abre el juego un momento sin ventana.") : esc(con("{n} imágenes por mejorar", { n: quedan }))}</p>${avisos()}
         <div class="botones" style="flex-wrap:wrap;gap:6px">${calidadHtml()}<button class="boton mini2" data-t="mejorar">${E("Mejorar texturas")}</button></div>`;
     }
     const saltadas = ev?.fase === "lista" ? ev.saltadas : 0;

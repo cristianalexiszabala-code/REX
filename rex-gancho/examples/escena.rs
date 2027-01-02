@@ -31,10 +31,28 @@ fn bc1() -> Vec<u8> {
     }).collect()
 }
 
+/// Si se cierra de golpe, dice en qué .dll y desde dónde.
+unsafe extern "system" fn caida(i: *const windows::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS) -> i32 {
+    use windows::Win32::System::LibraryLoader::*;
+    let donde = |p: *const c_void| {
+        let (mut m, mut n) = (HMODULE::default(), [0u16; 260]);
+        let _ = GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, windows::core::PCWSTR(p as *const u16), &mut m);
+        let l = GetModuleFileNameW(Some(m), &mut n) as usize;
+        format!("{}+{:x}", String::from_utf16_lossy(&n[..l]), (p as usize).wrapping_sub(m.0 as usize))
+    };
+    let r = &*(*i).ExceptionRecord;
+    eprintln!("CAIDA {:x} en {} datos {:x?}", r.ExceptionCode.0, donde(r.ExceptionAddress), &r.ExceptionInformation[..2]);
+    let mut v = [std::ptr::null_mut(); 24];
+    let n = windows::Win32::System::Diagnostics::Debug::RtlCaptureStackBackTrace(0, &mut v, None) as usize;
+    for p in &v[..n] { eprintln!("  {}", donde(*p)); }
+    1
+}
+
 fn main() -> windows::core::Result<()> {
     let a: Vec<String> = std::env::args().collect();
     let seg: f32 = a.get(2).and_then(|s| s.parse().ok()).unwrap_or(2.0);
     unsafe {
+        windows::Win32::System::Diagnostics::Debug::SetUnhandledExceptionFilter(Some(caida));
         let (mut dev, mut ctx) = (None, None);
         let crear = |t, dev: &mut Option<ID3D11Device>, ctx: &mut Option<ID3D11DeviceContext>| D3D11CreateDevice(None, t, HMODULE::default(), D3D11_CREATE_DEVICE_FLAG(0), None, D3D11_SDK_VERSION, Some(dev), None, Some(ctx));
         if crear(D3D_DRIVER_TYPE_HARDWARE, &mut dev, &mut ctx).is_err() { crear(D3D_DRIVER_TYPE_WARP, &mut dev, &mut ctx)?; }

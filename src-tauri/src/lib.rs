@@ -386,6 +386,7 @@ pub fn run() {
             texturas::texturas_parar,
             texturas::texturas_usar,
             texturas::texturas_borrar,
+            texturas::texturas_para_celular,
             ayuda::ayuda_informe,
             ayuda::ayuda_abrir_github,
             registro::registro_anotar,

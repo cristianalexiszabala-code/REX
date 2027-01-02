@@ -59,7 +59,8 @@ impl Drop for Estado {
     fn drop(&mut self) {
         CUENTAS.gastada.fetch_sub(*self.gastada.get_mut(), Relaxed);
         let v: Vec<usize> = self.viejas.get_mut().unwrap_or_else(|p| p.into_inner()).drain(..).chain(self.hd.iter_mut().map(|h| *h.get_mut() as usize)).filter(|p| *p != 0).collect();
-        for p in v { unsafe { drop(windows::core::IUnknown::from_raw(p as *mut c_void)) } }
+        // DirectX está destruyendo la imagen ahora mismo: soltar aquí otras suyas lo enredaría.
+        if !v.is_empty() { taller::encargar(Box::new(move |_| for p in v { unsafe { drop(windows::core::IUnknown::from_raw(p as *mut c_void)) } })); }
     }
 }
 
@@ -295,6 +296,7 @@ fn terminar(dev: &ID3D11Device, e: &Arc<Estado>, version: u32, hd: Option<(Cabez
     let dejar = || { if sigue() { let _ = e.fase.compare_exchange(LEYENDO, DEJADA, AcqRel, Relaxed); } };
     let Some((c, datos)) = hd else { if sigue() { let _ = e.fase.compare_exchange(LEYENDO, SIN, AcqRel, Relaxed); } return };
     let pesa = datos.len() as u64;
+    taller::traza("subir");
     if CUENTAS.gastada.load(Relaxed) + pesa > ajustes().map_or(0, |a| a.tope) { return dejar(); }
     let r = (|| unsafe {
         let d = D3D11_TEXTURE2D_DESC { Width: c.ancho, Height: c.alto, MipLevels: c.niveles, ArraySize: 1, Format: if c.formato == 98 { DXGI_FORMAT_BC7_TYPELESS } else { DXGI_FORMAT_R8G8B8A8_TYPELESS }, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_IMMUTABLE, BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32, CPUAccessFlags: 0, MiscFlags: 0 };
@@ -307,6 +309,7 @@ fn terminar(dev: &ID3D11Device, e: &Arc<Estado>, version: u32, hd: Option<(Cabez
         let mut t = None;
         dev.CreateTexture2D(&d, Some(ini.as_ptr()), Some(&mut t)).ok()?;
         let t = t?;
+        taller::traza("subida");
         let mut v = [std::ptr::null_mut(); 2];
         let formatos = if c.formato == 98 { [DXGI_FORMAT_BC7_UNORM, DXGI_FORMAT_BC7_UNORM_SRGB] } else { [DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB] };
         for (k, f) in formatos.into_iter().enumerate() {
@@ -321,6 +324,7 @@ fn terminar(dev: &ID3D11Device, e: &Arc<Estado>, version: u32, hd: Option<(Cabez
         Some(v)
     })();
     let Some(v) = r else { return dejar() };
+    taller::traza("lista");
     for (h, p) in e.hd.iter().zip(v) {
         let viejo = h.swap(p, AcqRel);
         if !viejo.is_null() { e.viejas.lock().unwrap_or_else(|p| p.into_inner()).push(viejo as usize); }

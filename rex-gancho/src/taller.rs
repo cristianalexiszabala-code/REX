@@ -37,6 +37,12 @@ pub fn anotar_estado(extra: &str) {
     let _ = std::fs::write(a.hd.join("estado.txt"), format!("gancho=1\nmiradas={}\npuestas={}\nanotadas={}\nmemoria={}\n{extra}", c.miradas.load(Relaxed), c.puestas.load(Relaxed), c.anotadas.load(Relaxed), c.gastada.load(Relaxed) >> 20));
 }
 
+/// Por dónde va, solo si se pide (REX_TRAZA=1): para saber en qué paso se cerró un juego.
+pub fn traza(que: &str) {
+    static SI: OnceLock<bool> = OnceLock::new();
+    if *SI.get_or_init(|| std::env::var_os("REX_TRAZA").is_some()) { eprintln!("gancho: {que}"); }
+}
+
 /// Una imagen leída de la gráfica, todavía con el relleno que le pone cada fila.
 pub struct Leida { pub c: Cabeza, pub datos: *const u8, pub paso: usize }
 unsafe impl Send for Leida {}

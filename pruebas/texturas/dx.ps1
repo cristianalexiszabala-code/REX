@@ -2,6 +2,7 @@
 # y Daggerfall Unity (Unity, libre). GitHub no tiene gráfica: dibuja el procesador (WARP). CAZU
 param([string]$Salida = 'dx-salida')
 $ErrorActionPreference = 'Stop'
+$env:REX_TRAZA = '1'
 New-Item -ItemType Directory -Force $Salida | Out-Null
 $sal = (Resolve-Path $Salida).Path
 $mejorar = (Resolve-Path rex-texturas\target\debug\examples\mejorar.exe).Path
@@ -19,7 +20,7 @@ foreach ($bits in 'x86_64', 'i686') {
   $e = Estado $d; Write-Host "$bits primera vez: $($e | Out-String)"
   if ([int]$e.anotadas -lt 5) { throw "anoto $($e.anotadas) de 5 ($bits)" }
   Poner $d $bits
-  & "$d\escena.exe" "$d\segunda.ppm" 4; if ($LASTEXITCODE) { throw "se cerro con las mejoradas ($bits)" }
+  & "$d\escena.exe" "$d\segunda.ppm" 4; if ($LASTEXITCODE) { throw "se cerro con las mejoradas ($bits): {0:x}" -f $LASTEXITCODE }
   $e = Estado $d; Write-Host "$bits segunda vez: $($e | Out-String)"
   if ([int]$e.puestas -lt 5) { throw "puso $($e.puestas) de 5 ($bits)" }
 }

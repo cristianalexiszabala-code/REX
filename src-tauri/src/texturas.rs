@@ -75,6 +75,8 @@ fn nombre_motor(m: Motor) -> &'static str {
         Motor::Mv => "mv",
         Motor::Mz => "mz",
         Motor::Directx => "directx",
+        Motor::Tyrano => "tyrano",
+        Motor::Godot => "godot",
     }
 }
 
@@ -119,6 +121,8 @@ pub struct Vista {
     puntos: u64,
     alto_tipico: u32,
     puesto: bool,
+    /// Godot: sus imágenes no se ven hasta abrirlo una vez.
+    por_leer: bool,
     espacio: u64,
     programa: bool,
     trabajando: bool,
@@ -141,12 +145,12 @@ pub async fn texturas_ver(app: AppHandle, carpeta: String) -> Result<Option<Vist
             return Ok(Path::new(&carpeta).is_dir().then(|| Vista { motor: "no", ..Default::default() }));
         };
         let c = tanda::contar(&j);
-        let mut v = Vista { motor: nombre_motor(j.motor), total: c.total, hechas: c.hechas, puntos: c.puntos, alto_tipico: c.alto_tipico, puesto: j.puesto(), espacio: pesa(&j.carpeta_hd()), programa, trabajando, ..Default::default() };
+        let mut v = Vista { motor: nombre_motor(j.motor), total: c.total, hechas: c.hechas, puntos: c.puntos, alto_tipico: c.alto_tipico, puesto: j.puesto(), espacio: pesa(&j.carpeta_hd()), programa, trabajando, por_leer: j.motor == Motor::Godot && !rex_texturas::godot::leido(&j.raiz), ..Default::default() };
         if j.motor == Motor::Directx {
             v.jugado = directx::estado(&j.carpeta_hd()).map(|e| Jugado { miradas: e.miradas, puestas: e.puestas, error: e.error });
             let trampas = antitrampas(&j, &carpeta);
             v.no = if !trampas.is_empty() { Some(format!("trampas:{}", trampas.join(", "))) } else if !v.puesto && j.raiz.join(directx::DLL).exists() { Some("otra".into()) } else { None };
-        } else if v.total == 0 && v.hechas == 0 { return Ok(None); }
+        } else if v.total == 0 && v.hechas == 0 && !v.por_leer { return Ok(None); }
         Ok(Some(v))
     }).await.map_err(|e| format!("Fallo interno: {e}"))?
 }
@@ -169,12 +173,15 @@ struct Evento {
 pub fn es_guion_de_rex(nombre: &str, p: &Path) -> bool {
     const RPY: &str = include_str!("../recursos/zzz_rex_texturas.rpy");
     const JS: &str = include_str!("../recursos/REX_Texturas.js");
+    const TYRANO: &str = include_str!("../recursos/REX_Texturas_tyrano.js");
     match nombre {
         "zzz_rex_texturas.rpy" => fs::read_to_string(p).is_ok_and(|t| t == RPY),
-        "rex_texturas.js" => {
-            let (Some(a), Some(b)) = (JS.find("/*REX_LISTA*/"), JS.find("/*FIN*/")) else { return false };
+        "rex_texturas.gd" => fs::read_to_string(p).is_ok_and(|t| t == rex_texturas::godot::GUION3 || t == rex_texturas::godot::GUION4),
+        "rex_texturas.js" | "rex_texturas_tyrano.js" => {
+            let js = if nombre == "rex_texturas.js" { JS } else { TYRANO };
+            let (Some(a), Some(b)) = (js.find("/*REX_LISTA*/"), js.find("/*FIN*/")) else { return false };
             // Entre las dos marcas solo va la lista de imágenes (un objeto JSON).
-            fs::read_to_string(p).is_ok_and(|t| t.strip_prefix(&JS[..a]).and_then(|t| t.strip_suffix(&JS[b + "/*FIN*/".len()..]))
+            fs::read_to_string(p).is_ok_and(|t| t.strip_prefix(&js[..a]).and_then(|t| t.strip_suffix(&js[b + "/*FIN*/".len()..]))
                 .is_some_and(|l| serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(l).is_ok()))
         }
         _ => false,
@@ -301,7 +308,13 @@ async fn hacer(app: AppHandle, carpeta: String, cal: Calidad, turno: Turno) {
         }
         let (app2, c, parar2, ultimo2) = (app.clone(), carpeta.clone(), parar.clone(), ultimo.clone());
         tauri::async_runtime::spawn_blocking(move || {
-            let j = abrir(&app2, &c).ok_or("Este juego no es compatible con las texturas mejoradas")?;
+            const NO: &str = "Este juego no es compatible con las texturas mejoradas";
+            let mut j = abrir(&app2, &c).ok_or(NO)?;
+            if j.motor == Motor::Godot {
+                j.leer(&|| parar2.load(Ordering::SeqCst))?;
+                if parar2.load(Ordering::SeqCst) { return Ok(true); }
+                j = abrir(&app2, &c).ok_or(NO)?;
+            }
             let cuenta = tanda::contar(&j);
             cabe(crate::descargas::libre(&j.raiz), cuenta.puntos)?;
             // Las que no entran en la cuenta (muy chicas o ya grandes) no son «saltadas» para el jugador.
@@ -340,6 +353,14 @@ async fn hacer(app: AppHandle, carpeta: String, cal: Calidad, turno: Turno) {
         crate::webview_ram::despertar(&app);
     }
     let _ = app.emit("texturas", e);
+}
+
+/// Lo que pesan las mejoradas si se pueden llevar al celular (solo si el juego las tiene puestas).
+#[tauri::command(async)]
+pub fn texturas_para_celular(carpeta: String) -> Option<u64> {
+    let j = juego::abrir(Path::new(&carpeta))?;
+    let sirve = matches!(j.motor, Motor::Renpy | Motor::Mv | Motor::Mz | Motor::Tyrano);
+    (sirve && j.puesto() && !j.hechas().is_empty()).then(|| pesa(&j.carpeta_hd()))
 }
 
 #[tauri::command]
