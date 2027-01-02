@@ -171,6 +171,14 @@ impl Filters {
         }
     }
 
+    /// A solid stream goes on with another file: the programs stay, the waiting filters do not.
+    pub(crate) fn next_file(&mut self, base: u64) {
+        self.stack.clear();
+        self.filterstart = u64::MAX;
+        self.lastend = base;
+        self.bytes_ready = 0;
+    }
+
     /// The first waiting filter: its id and block length.
     pub(crate) fn front(&self) -> Option<(u32, u32)> {
         self.stack.front().map(|f| (f.id, f.blocklength))

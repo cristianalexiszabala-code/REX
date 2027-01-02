@@ -365,19 +365,22 @@
     pintarAvance(a.fase === "copiando" ? "Copiando el archivo…" : importando, a, cuentaImp(a));
   });
   $("#btnImportar").onclick = async () => {
-    let ruta;
-    try { ruta = await inv("plugin:dialog|open", { options: { multiple: false, directory: false, filters: [] } }); }  // .zip, .7z o .exe (Android no filtra bien por .exe; REX revisa el archivo)
+    let rutas;
+    try { rutas = await inv("plugin:dialog|open", { options: { multiple: true, directory: false, filters: [] } }); }  // .zip, .7z o .exe (Android no filtra bien por .exe; REX revisa el archivo)
     catch (e) { return aviso(String(e), true); }
-    if (!ruta) return;
-    importar(typeof ruta === "string" ? ruta : ruta.path);
+    rutas = [].concat(rutas || []).map(r => typeof r === "string" ? r : r.path);
+    if (!rutas.length) return;
+    partes = rutas.length > 1 ? rutas : null; // un .rar partido: se marcan todas sus partes a la vez
+    importar(rutas[0]);
   };
+  let partes = null;
   async function importar(ruta, unity = false, clave) {
     const m = $("#impMsg"); m.className = "msg"; m.textContent = "Abriendo el archivo…";
     importando = unity ? "Preparando el juego…" : "Descomprimiendo…"; cuentaImp = null;
     $("#btnImportar").disabled = true;
     m.scrollIntoView({ block: "center" });
     try {
-      const j = await conLuz(() => inv("juego_importar", { ruta, unity, clave }));
+      const j = await conLuz(() => inv("juego_importar", { ruta, unity, clave, partes: partes?.includes(ruta) ? partes : null }));
       m.className = "msg ok"; m.textContent = `✓ «${j.nombre}» listo (${mb(j.bytes)})`;
       cargar();
       await devolver(j.id);

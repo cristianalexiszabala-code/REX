@@ -549,8 +549,8 @@
     d.oncancel = e => { e.preventDefault(); fin(null); };
     f.clave.focus();
   });
-  /** Saca el juego al lado del comprimido y devuelve su ruta. null = cancelado. */
-  async function sacar(ruta) {
+  /** Saca el juego al lado del comprimido y devuelve su ruta (con `pc`, la carpeta del juego). null = cancelado. */
+  async function sacar(ruta, pc = false) {
     const archivo = ruta.split(/[\\/]/).pop();
     let clave = null;
     for (;;) {
@@ -565,7 +565,7 @@
         d.querySelector(".emuPct").textContent = p + " %";
       };
       let mal = "";
-      try { return await invoke("emu_sacar", { ruta, clave }); }
+      try { return await invoke("emu_sacar", { ruta, clave, pc }); }
       catch (e) { mal = String(e); }
       finally { alAvanzar = null; d.close(); d.remove(); }
       if (mal === "Cancelado") return null;
@@ -574,6 +574,21 @@
       if (clave === null) return null;
     }
   }
+
+  async function agregarJuego(r) {
+    if (COMPRIMIDO.test(r) && !(r = await sacar(r))) return;
+    poner(await invoke("emu_agregar", { ruta: r }));
+    ARTE.clear();
+    const j = B.juegos.find(x => x.ruta === r);
+    if (j?.consola) { tab = CLASICAS.some(c => c[0] === j.consola) ? "cl" : j.consola; filtro = ""; localStorage.setItem("rex.emu.consola", tab); }
+    pintar();
+  }
+  // «Abrir juego» también recibe comprimidos: los de PC salen a su carpeta y los de consola siguen por aquí.
+  window.RexComprimido = {
+    es: r => COMPRIMIDO.test(r),
+    sacar: r => sacar(r, true),
+    async consola(r) { ir("emuladores"); await agregarJuego(r); },
+  };
 
   /* ---------------- acciones de la página ---------------- */
   async function elegirCarpeta() {
@@ -608,14 +623,8 @@
       else if (a === "buscar") await buscar();
       else if (a === "quitar-carpeta") { poner(await invoke("emu_carpeta", { ruta: B.carpetas[+i], quitar: true })); pintar(); }
       else if (a === "agregar") {
-        let r = await dialogo({ title: "Elige el juego", filters: [{ name: "Juegos", extensions: [...EXTENSIONES, "zip", "7z", "rar"] }] });
-        if (!r) return;
-        if (COMPRIMIDO.test(r) && !(r = await sacar(r))) return;
-        poner(await invoke("emu_agregar", { ruta: r }));
-        ARTE.clear();
-        const j = B.juegos.find(x => x.ruta === r);
-        if (j?.consola) { tab = CLASICAS.some(c => c[0] === j.consola) ? "cl" : j.consola; filtro = ""; localStorage.setItem("rex.emu.consola", tab); }
-        pintar();
+        const r = await dialogo({ title: "Elige el juego", filters: [{ name: "Juegos", extensions: [...EXTENSIONES, "zip", "7z", "rar"] }] });
+        if (r) await agregarJuego(r);
       }
       else if (a === "detectar") {
         b.disabled = true; b.textContent = "Buscando…";

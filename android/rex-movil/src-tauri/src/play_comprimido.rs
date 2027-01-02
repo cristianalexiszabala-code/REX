@@ -126,6 +126,16 @@ pub(crate) fn abrir_rar(a: &mut Abierto) -> R<crate::rar::Rar<'_>> {
     crate::rar::abrir(Box::new(std::io::BufReader::with_capacity(1 << 20, &mut a.f)), partes, ram_libre(), a.clave.as_deref())
 }
 
+/// Los .zip hechos en Windows japonés o chino guardan los nombres en Shift-JIS o GBK sin decirlo.
+/// None = no es ninguno: vale lo que diga el lector de zip (CP437).
+pub(crate) fn nombre_zip(crudo: &[u8]) -> Option<String> {
+    if let Ok(t) = std::str::from_utf8(crudo) { return Some(t.into()) }
+    [encoding_rs::SHIFT_JIS, encoding_rs::GBK].iter().find_map(|c| {
+        let (t, _, malo) = c.decode(crudo);
+        (!malo).then(|| t.into_owned())
+    })
+}
+
 /// Entradas de un .zip, .7z o .rar: (nombre, tamaño). Solo lee el índice.
 pub fn indice(a: &mut Abierto, es: Es) -> R<Vec<(String, u64)>> {
     if es == Es::Rar { return Ok(abrir_rar(a)?.indice()) }
@@ -137,7 +147,7 @@ pub fn indice(a: &mut Abierto, es: Es) -> R<Vec<(String, u64)>> {
         return Ok(a.archive().files.iter().map(|e| (if e.is_directory() { format!("{}/", e.name()) } else { e.name().to_string() }, e.size())).collect());
     }
     let mut z = zip::ZipArchive::new(f).map_err(mal)?;
-    (0..z.len()).map(|i| z.by_index_raw(i).map(|e| (e.name().to_string(), e.size())).map_err(mal)).collect()
+    (0..z.len()).map(|i| z.by_index_raw(i).map(|e| (nombre_zip(e.name_raw()).unwrap_or_else(|| e.name().into()), e.size())).map_err(mal)).collect()
 }
 
 /* ---------------- sacar ---------------- */
@@ -341,8 +351,10 @@ pub fn preparar(mut f: Abierto, es: Es, temporal: &std::path::Path) -> R<Option<
 }
 
 /// Para «Agregar juego»: ¿este .zip, .7z o .rar es un juego de PlayStation?
-pub fn es_play(f: &mut std::fs::File, clave: Option<&str>) -> bool {
-    let si = f.try_clone().is_ok_and(|c| match trae_play(c, vec![], clave) { Ok(x) => x, Err(e) => e == crate::rar::FALTAN });
+/// `partes` = las demás de un .rar partido.
+pub fn es_play(f: &mut std::fs::File, partes: &[std::fs::File], clave: Option<&str>) -> bool {
+    let otras = partes.iter().filter_map(|p| p.try_clone().ok()).collect();
+    let si = f.try_clone().is_ok_and(|c| match trae_play(c, otras, clave) { Ok(x) => x, Err(e) => e == crate::rar::FALTAN });
     let _ = f.rewind();
     si
 }

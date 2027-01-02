@@ -103,3 +103,12 @@ written from RARLAB's public "RAR 5.0 archive format" technical note and
 general knowledge of the RAR 3 scheme; no unRAR source was read. The AES,
 HMAC and SHA code comes from the RustCrypto crates (MIT or Apache-2.0).
 fuzz_internals.rs, the tests and the command line program were left out.
+
+Changes made by REX
+-------------------
+
+src/cripto.rs (encrypted archives) and, in src/rar4 and src/archive.rs:
+RAR 4 solid streams, PPMd blocks mixed with LZ blocks and filters, the PPMd
+escape kept between blocks, and the "another volume follows" flag. Written
+from the port's own decoder and checked against archives made with RAR 6.23;
+no unRAR source was used.

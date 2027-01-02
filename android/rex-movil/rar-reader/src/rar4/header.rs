@@ -50,6 +50,7 @@ const PROTECT_HEAD: u8 = 0x78;
 const SIGN_HEAD: u8 = 0x79;
 const NEWSUB_HEAD: u8 = 0x7a;
 const ENDARC_HEAD: u8 = 0x7b;
+const EARC_NEXT_VOLUME: u16 = 0x0001;
 
 // Main header flags.
 const MHD_VOLUME: u16 = 0x0001;
@@ -155,6 +156,9 @@ pub(crate) fn scan_volume<R: Read + Seek>(
                 }
                 ENDARC_HEAD => {
                     scan.end_found = true;
+                    if le16(&h[3..]) & EARC_NEXT_VOLUME != 0 {
+                        scan.more_volumes = Some(true);
+                    }
                     break;
                 }
                 _ if le16(&h[3..]) & HD_ADD_SIZE_PRESENT != 0 && d.len() >= 11 => u64::from(le32(&d[7..])),
@@ -260,6 +264,10 @@ pub(crate) fn scan_volume<R: Read + Seek>(
                 pos += skip;
                 if head_type == ENDARC_HEAD {
                     scan.end_found = true;
+                    // Falta otra parte: sin mirarlo, un juego incompleto parecía entero (añadido por REX).
+                    if flags & EARC_NEXT_VOLUME != 0 {
+                        scan.more_volumes = Some(true);
+                    }
                     break;
                 }
             }
