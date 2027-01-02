@@ -25,6 +25,8 @@
   button.p, button.chip.activo { background: var(--letra); border-color: var(--letra); color: var(--fondo); font-weight: 600; }
   button.p:hover, button.chip.activo:hover { background: #fff; }
   #secJuego.conectado #conectar { background: transparent; border-color: var(--borde); color: var(--letra); font-weight: 400; }
+  /* Un solo botón claro: sin juego conectado manda «Conectar»; en la partida guardada, «Guardar cambios». */
+  #secJuego:not(.conectado) ~ #modoVivo #gSeguir, main:has(#modoPartida:not([hidden])) #conectar { background: transparent; border-color: var(--borde); color: var(--letra); font-weight: 400; }
   button:disabled { opacity: .45; cursor: default; }
   :focus-visible { outline: 2px solid var(--letra); outline-offset: 1px; }
   .lista { display: grid; grid-template-columns: minmax(0, 1fr); max-height: 250px; overflow: auto; }
