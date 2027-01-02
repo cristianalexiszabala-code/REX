@@ -5,7 +5,7 @@
 <br>
 
 <a href="https://cristianalexiszabala-code.github.io/REX/"><img src="https://img.shields.io/badge/Descargar-gratis-a855f7?style=for-the-badge&logo=github&logoColor=white" alt="Descargar gratis"></a>
-<a href="https://github.com/cristianalexiszabala-code/REX/releases"><img src="https://img.shields.io/github/v/release/cristianalexiszabala-code/REX?style=for-the-badge&color=ec4899&label=versi%C3%B3n&include_prereleases" alt="Versión"></a>
+<a href="https://github.com/cristianalexiszabala-code/REX/releases"><img src="https://img.shields.io/github/v/release/cristianalexiszabala-code/REX?style=for-the-badge&color=ec4899&label=versi%C3%B3n" alt="Versión"></a>
 <img src="https://img.shields.io/badge/Windows%20%C2%B7%20Linux%20%C2%B7%20Mac%20%C2%B7%20Android%20%C2%B7%20iPhone-38bdf8?style=for-the-badge" alt="Windows, Linux, Mac, Android e iPhone">
 <img src="https://img.shields.io/badge/licencia-GPL--3.0-22c55e?style=for-the-badge" alt="Licencia GPL-3.0">
 <img src="https://img.shields.io/badge/Hecho%20en-Colombia%20%E2%9A%A1-facc15?style=for-the-badge" alt="Hecho en Colombia">

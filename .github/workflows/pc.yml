@@ -259,3 +259,21 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: src-tauri/target/release/bundle/dmg/*.dmg
+
+  # La tabla «Descargar» arriba de las notas: cada equipo con su botón, sin buscar entre los archivos.
+  # Sale al publicar y se repasa al final, para quitar lo que no se haya podido armar (Mac falla a veces).
+  portada:
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: python3 .github/portada.py "$GITHUB_REF_NAME"
+  portada_final:
+    needs: [windows, linux, mac]
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: python3 .github/portada.py "$GITHUB_REF_NAME" --final

@@ -153,6 +153,13 @@ fn es_portable(nombre: &str) -> bool {
         .is_some_and(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_digit() || c == '.'))
 }
 
+/// Las notas sin la tabla «## Descargar» (sirve en la página de GitHub, no dentro de REX).
+fn sin_descargas(notas: &str) -> String {
+    let Some(i) = notas.find("## Descargar") else { return notas.to_string() };
+    let fin = notas[i + 3..].find("\n## ").map_or(notas.len(), |j| i + 3 + j + 1);
+    format!("{}{}", &notas[..i], &notas[fin..])
+}
+
 fn guardada() -> std::sync::MutexGuard<'static, Option<(String, Lanzamiento)>> {
     ENCONTRADA.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -194,7 +201,7 @@ pub async fn actualizacion_buscar(app: AppHandle) -> Result<Value, String> {
         "actual": actual,
         "version": rel.tag_name.trim_start_matches(['v', 'V']),
         "titulo": rel.name.clone().unwrap_or_else(|| rel.tag_name.clone()),
-        "notas": rel.body.clone().unwrap_or_default(),
+        "notas": sin_descargas(rel.body.as_deref().unwrap_or_default()),
         "fecha": rel.published_at,
         "megas": inst.map(|a| (a.size as f64 / 1_048_576.0 * 10.0).round() / 10.0),
         "instalable": inst.is_some_and(|a| a.digest.as_deref().is_some_and(|d| d.starts_with("sha256:"))),
@@ -438,13 +445,13 @@ pub async fn actualizacion_lista(app: AppHandle) -> Result<Value, String> {
     let base = format!("https://github.com/{repo}/releases/").to_ascii_lowercase();
     let versiones: Vec<Value> = lista
         .iter()
-        .filter(|l| !l.draft)
+        .filter(|l| !l.draft && l.tag_name != "motores")
         .map(|l| {
             let v = l.tag_name.trim_start_matches(['v', 'V']).to_string();
             json!({
                 "version": v,
                 "titulo": l.name.clone().unwrap_or_else(|| l.tag_name.clone()),
-                "notas": l.body.clone().unwrap_or_default().chars().take(4000).collect::<String>(),
+                "notas": sin_descargas(l.body.as_deref().unwrap_or_default()).chars().take(4000).collect::<String>(),
                 "fecha": l.published_at.clone().unwrap_or_default(),
                 "prueba": l.prerelease,
                 "url": if l.html_url.to_ascii_lowercase().starts_with(&base) { l.html_url.clone() } else { String::new() },

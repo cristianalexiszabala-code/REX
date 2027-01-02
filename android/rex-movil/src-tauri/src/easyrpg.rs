@@ -27,41 +27,41 @@ pub struct Modulo {
 }
 pub const EASYRPG: Modulo = Modulo {
     nombre: MODULO,
-    url: "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/easyrpg-web.zip",
+    url: "https://github.com/cristianalexiszabala-code/REX/releases/download/motores/easyrpg-web.zip",
     necesarios: &["index.wasm", "index.html", "index.js"],
     titulo: "EasyRPG listo: ya puedes jugar RPG Maker 2000/2003",
 };
 /// RPG Maker XP/VX/VX Ace: mkxp-z (libretro, GPL-2.0+) con Nostalgist.js (MIT). Unos 45 MB.
 pub const MKXPZ: Modulo = Modulo {
     nombre: "mkxpz",
-    url: "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/mkxpz-web.zip",
+    url: "https://github.com/cristianalexiszabala-code/REX/releases/download/motores/mkxpz-web.zip",
     necesarios: &["mkxp-z_libretro.wasm", "mkxp-z_libretro.js", "nostalgist.umd.js", "index.html"],
     titulo: "Listo: ya puedes jugar RPG Maker XP, VX y VX Ace",
 };
 /// Ren'Py 8 (Python 3) y Ren'Py 7 (Python 2, también juegos 6.x): Ren'Py Web oficial (MIT). 18 MB (8) y 9 MB (7).
 pub const RENPY8: Modulo = Modulo {
     nombre: "renpy8",
-    url: "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/renpy8-web.zip",
+    url: "https://github.com/cristianalexiszabala-code/REX/releases/download/motores/renpy8-web.zip",
     necesarios: &["renpy.wasm", "renpy.data", "renpy.js", "renpy-pre.js", "index.html", "motor/main.py"],
     titulo: "Listo: ya puedes jugar Ren'Py",
 };
 pub const RENPY7: Modulo = Modulo {
     nombre: "renpy7",
-    url: "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/renpy7-web.zip",
+    url: "https://github.com/cristianalexiszabala-code/REX/releases/download/motores/renpy7-web.zip",
     necesarios: &["index.wasm", "index.js", "pyapp.data", "index.html", "motor/main.py"],
     titulo: "Listo: ya puedes jugar Ren'Py (juegos antiguos)",
 };
 /// Kirikiri/KAG: Kirikiri SDL2 (MIT) con la capa de compatibilidad de su KAG3 y la fuente Ume. Unos 5 MB.
 pub const KIRIKIRI: Modulo = Modulo {
     nombre: "kirikiri",
-    url: "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/kirikiri-web.zip",
+    url: "https://github.com/cristianalexiszabala-code/REX/releases/download/motores/kirikiri-web.zip",
     necesarios: &["krkrsdl2.wasm", "krkrsdl2.js", "rex/KAGParser.tjs", "rex/PolyfillInitialize.tjs", "rex/MenuItem_stub.tjs", "rex/font.ttf"],
     titulo: "Listo: ya puedes jugar novelas Kirikiri",
 };
 /// AliceSoft System 4 (Evenicle, Rance 01/02/VI…): xsystem4 (GPL-2.0+) con la letra VL Gothic. Unos 5 MB.
 pub const ALICESOFT: Modulo = Modulo {
     nombre: "alicesoft",
-    url: "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/alicesoft-web.zip",
+    url: "https://github.com/cristianalexiszabala-code/REX/releases/download/motores/alicesoft-web.zip",
     necesarios: &["xsystem4.wasm", "xsystem4.js", "xsystem4.data"],
     titulo: "Listo: ya puedes jugar los de AliceSoft",
 };
@@ -145,6 +145,17 @@ pub fn modulo_estado(app: AppHandle, modulo: Option<String>) -> Result<bool, Str
     Ok(listo_de(&dir_de(&app, m)?, m))
 }
 
+/// Los motores viven en la Release fija «motores», para que la de cada versión solo traiga lo que se instala.
+/// Si ahí todavía no está (404), se baja de la última versión, como antes.
+pub(crate) async fn de_motores(url: &str) -> String {
+    if url.contains("/releases/download/motores/") {
+        if let Ok(r) = reqwest::Client::new().head(url).send().await {
+            if r.status() == reqwest::StatusCode::NOT_FOUND { return url.replace("/releases/download/motores/", "/releases/latest/download/") }
+        }
+    }
+    url.to_string()
+}
+
 /// Baja el módulo una vez (con avance) y lo deja en datos de la app.
 #[tauri::command]
 pub async fn modulo_bajar(app: AppHandle, modulo: Option<String>) -> Result<String, String> {
@@ -154,7 +165,7 @@ pub async fn modulo_bajar(app: AppHandle, modulo: Option<String>) -> Result<Stri
         return Ok(m.titulo.into());
     }
     let mut r = reqwest::Client::new()
-        .get(m.url)
+        .get(de_motores(m.url).await)
         .send()
         .await
         .and_then(|r| r.error_for_status())

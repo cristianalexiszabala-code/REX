@@ -33,5 +33,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "REX $GITHUB_REF_NAME" --notes "REX $GITHUB_REF_NAME" || true
-          gh release upload "$GITHUB_REF_NAME" "${{ matrix.motor }}-web.zip#${{ matrix.nombre }} (lo baja REX en el teléfono)" --clobber
+          bash "$GITHUB_WORKSPACE/.github/subir_motor.sh" "${{ matrix.motor }}-web.zip" "${{ matrix.nombre }} (lo baja REX en el teléfono)"
