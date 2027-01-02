@@ -96,6 +96,11 @@ fn mod_conocido(dir: &Path) -> Option<&'static str> {
 
 /// ¿Es una DLL que puso el propio REX (KirikiriTools, huella fija)? Entonces no se avisa.
 fn es_de_rex(p: &Path) -> bool {
+    // Las de texturas: iguales, byte por byte, a las que trae REX.
+    let trae = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
+    let pesa = fs::metadata(p).map_or(0, |m| m.len());
+    if ["rex-gancho64.dll", "rex-gancho32.dll", "rex-gancho9-64.dll", "rex-gancho9-32.dll"].iter().filter_map(|n| Some(trae.as_ref()?.join(n)))
+        .any(|n| fs::metadata(&n).is_ok_and(|m| m.len() == pesa) && fs::read(&n).ok() == fs::read(p).ok()) { return true; }
     fs::metadata(p).is_ok_and(|m| m.len() < 8 << 20)
         && fs::read(p).is_ok_and(|b| Sha256::digest(&b).iter().map(|x| format!("{x:02x}")).collect::<String>() == crate::traduccion::novelas::KIRIKIRI_DLL.1)
 }

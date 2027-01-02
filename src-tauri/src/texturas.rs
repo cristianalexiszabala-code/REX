@@ -96,8 +96,8 @@ fn abrir(app: &AppHandle, carpeta: &str) -> Option<Juego> {
             s
         }
     };
-    let n = if sitio.de_64 { "rex-gancho64.dll" } else { "rex-gancho32.dll" };
-    let dll = [std::env::current_exe().ok().map(|e| e.with_file_name(n)), app.path().resource_dir().ok().map(|d| d.join(n))].into_iter().flatten().find(|p| p.is_file());
+    let n = format!("rex-gancho{}{}.dll", if sitio.version == 9 { "9-" } else { "" }, if sitio.de_64 { "64" } else { "32" });
+    let dll = [std::env::current_exe().ok().map(|e| e.with_file_name(&n)), app.path().resource_dir().ok().map(|d| d.join(&n))].into_iter().flatten().find(|p| p.is_file());
     Some(juego::abrir_directx(sitio, dll))
 }
 
@@ -121,6 +121,8 @@ pub struct Vista {
     puntos: u64,
     alto_tipico: u32,
     puesto: bool,
+    /// Solo DirectX: el archivo que REX pone en el juego.
+    dll: &'static str,
     /// Godot: sus imágenes no se ven hasta abrirlo una vez.
     por_leer: bool,
     espacio: u64,
@@ -148,9 +150,10 @@ pub async fn texturas_ver(app: AppHandle, carpeta: String) -> Result<Option<Vist
         let c = tanda::contar(&j);
         let mut v = Vista { motor: nombre_motor(j.motor), total: c.total, hechas: c.hechas, puntos: c.puntos, alto_tipico: c.alto_tipico, puesto: j.puesto(), espacio: pesa(&j.carpeta_hd()), programa, trabajando, por_leer: j.motor == Motor::Godot && !rex_texturas::godot::leido(&j.raiz), ..Default::default() };
         if j.motor == Motor::Directx {
+            v.dll = j.dll_directx();
             v.jugado = directx::estado(&j.carpeta_hd()).map(|e| Jugado { miradas: e.miradas, puestas: e.puestas, error: e.error });
             let trampas = antitrampas(&j, &carpeta);
-            v.no = if !trampas.is_empty() { Some(format!("trampas:{}", trampas.join(", "))) } else if !v.puesto && j.raiz.join(directx::DLL).exists() { Some("otra".into()) } else { None };
+            v.no = if !trampas.is_empty() { Some(format!("trampas:{}", trampas.join(", "))) } else if !v.puesto && j.raiz.join(j.dll_directx()).exists() { Some("otra".into()) } else { None };
         } else if v.total == 0 && v.hechas == 0 && !v.por_leer { return Ok(None); }
         Ok(Some(v))
     }).await.map_err(|e| format!("Fallo interno: {e}"))?

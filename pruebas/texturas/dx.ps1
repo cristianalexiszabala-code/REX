@@ -1,4 +1,4 @@
-# Texturas mejoradas en juegos de DirectX 11, en Windows de verdad: el juego mínimo (64 y 32 bits)
+# Texturas mejoradas en juegos de DirectX 11 y 9, en Windows de verdad: los juegos mínimos (64 y 32 bits)
 # y Daggerfall Unity (Unity, libre). GitHub no tiene gráfica: dibuja el procesador (WARP). CAZU
 param([string]$Salida = 'dx-salida')
 $ErrorActionPreference = 'Stop'
@@ -9,7 +9,7 @@ $mejorar = (Resolve-Path rex-texturas\target\debug\examples\mejorar.exe).Path
 $prog = "$sal\programa"; New-Item -ItemType Directory -Force $prog | Out-Null
 Copy-Item rex-texturas\target\debug\examples\falso.exe "$prog\realesrgan-ncnn-vulkan.exe"
 function Estado($d) { $h = @{}; $f = "$d\rex_hd\estado.txt"; if (Test-Path $f) { Get-Content $f | ForEach-Object { $k, $v = $_ -split '=', 2; if ($k) { $h[$k] = $v } } }; $h }
-function Poner($d, $bits) { $env:DLL = (Resolve-Path "rex-gancho\target\$bits-pc-windows-msvc\release\rex_gancho.dll").Path; & $mejorar $d $prog; if ($LASTEXITCODE) { throw "mejorar fallo en $d" } }
+function Poner($d, $bits, $g = 'gancho') { $env:DLL = (Resolve-Path "rex-$g\target\$bits-pc-windows-msvc\release\rex_$g.dll").Path; & $mejorar $d $prog; if ($LASTEXITCODE) { throw "mejorar fallo en $d" } }
 
 foreach ($bits in 'x86_64', 'i686') {
   $d = "$sal\escena_$bits"; New-Item -ItemType Directory -Force $d | Out-Null
@@ -32,6 +32,25 @@ Copy-Item "rex-gancho\target\$bits-pc-windows-msvc\release\examples\escena.exe" 
 foreach ($v in 1, 2) { Poner $d $bits; & "$d\escena.exe" "$d\v$v.ppm" 4 diferido; if ($LASTEXITCODE) { throw 'se cerro dibujando en diferido' } }
 $e = Estado $d; if ([int]$e.puestas -lt 5) { throw "en diferido puso $($e.puestas) de 5" }
 & "$d\escena.exe" "$d\medir.ppm" 4 medir
+
+# ── DirectX 9: dispositivo normal y Ex ──
+foreach ($bits in 'x86_64', 'i686') {
+  foreach ($modo in 'normal', 'ex') {
+    $d = "$sal\escena9_${bits}_$modo"; New-Item -ItemType Directory -Force $d | Out-Null
+    Copy-Item "rex-gancho9\target\$bits-pc-windows-msvc\release\examples\escena9.exe" $d
+    & "$d\escena9.exe" "$d\sin.ppm" 2 $modo; if ($LASTEXITCODE) { throw "la escena 9 no abre ni sin REX ($bits $modo)" }
+    Poner $d $bits 'gancho9'
+    & "$d\escena9.exe" "$d\primera.ppm" 4 $modo; if ($LASTEXITCODE) { throw "se cerro con el gancho 9 ($bits $modo)" }
+    $e = Estado $d; Write-Host "9 $bits $modo primera vez: $($e | Out-String)"
+    if ([int]$e.anotadas -lt 7) { throw "anoto $($e.anotadas) de 7 (9 $bits $modo)" }
+    Poner $d $bits 'gancho9'
+    $dice = & "$d\escena9.exe" "$d\segunda.ppm" 4 $modo; if ($LASTEXITCODE) { throw "se cerro con las mejoradas (9 $bits $modo): {0:x}" -f $LASTEXITCODE }
+    Write-Host $dice
+    if ("$dice" -notmatch 'al cerrar: 0') { throw "quedaron referencias sin soltar (9 $bits $modo)" }
+    $e = Estado $d; Write-Host "9 $bits $modo segunda vez: $($e | Out-String)"
+    if ([int]$e.puestas -lt 7) { throw "puso $($e.puestas) de 7 (9 $bits $modo)" }
+  }
+}
 
 # ── Unity de verdad ──
 $f = (Get-Content pruebas\juegos\fuentes.json | ConvertFrom-Json).unity

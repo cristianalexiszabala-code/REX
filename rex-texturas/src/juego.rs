@@ -111,7 +111,7 @@ pub fn abrir(carpeta: &Path) -> Option<Juego> {
     Some(Juego { motor, raiz, texturas, sitio: None, dll: None })
 }
 
-/// Un juego de DirectX 11. `dll` = la de REX para ese juego (32 o 64 bits).
+/// Un juego de DirectX 11 o 9. `dll` = la de REX para ese juego (su DirectX, 32 o 64 bits).
 pub fn abrir_directx(sitio: directx::Sitio, dll: Option<PathBuf>) -> Juego {
     let hd = sitio.carpeta.join("rex_hd");
     let mut m = BTreeMap::new();
@@ -169,6 +169,9 @@ fn de_rpgmaker(raiz: &Path) -> Vec<Textura> {
 }
 
 impl Juego {
+    /// d3d11.dll o d3d9.dll, según con qué dibuje el juego.
+    pub fn dll_directx(&self) -> &'static str { directx::dll(self.sitio.as_ref().map_or(11, |s| s.version)) }
+
     pub fn carpeta_hd(&self) -> PathBuf { self.raiz.join("rex_hd") }
 
     pub fn destino(&self, clave: &str) -> PathBuf {
@@ -207,7 +210,7 @@ impl Juego {
     pub fn puesto(&self) -> bool {
         match self.motor {
             Motor::Renpy => self.raiz.join("zzz_rex_texturas.rpy").is_file(),
-            Motor::Directx => directx::es_nuestra(&self.raiz.join(directx::DLL)),
+            Motor::Directx => directx::es_nuestra(&self.raiz.join(self.dll_directx())),
             Motor::Tyrano => crate::tyrano::puesto(&self.raiz),
             Motor::Godot => crate::godot::puesto(&self.raiz),
             _ => leer_plugins(&self.raiz.join("js/plugins.js")).is_ok_and(|(_, l, _)| l.iter().any(|p| p["name"] == NOMBRE)),
@@ -228,12 +231,12 @@ impl Juego {
             return fs::write(self.raiz.join("zzz_rex_texturas.rpy"), RPY).map_err(|e| e.to_string());
         }
         if self.motor == Motor::Directx {
-            let (de, a) = (self.dll.as_ref().ok_or("Falta la pieza de REX para juegos de DirectX. Reinstala REX.")?, self.raiz.join(directx::DLL));
-            if a.exists() && !directx::es_nuestra(&a) { return Err("Este juego ya tiene otra d3d11.dll (un mod como ReShade o DXVK). REX no la reemplaza.".into()); }
+            let (de, a) = (self.dll.as_ref().ok_or("Falta la pieza de REX para juegos de DirectX. Reinstala REX.")?, self.raiz.join(self.dll_directx()));
+            if a.exists() && !directx::es_nuestra(&a) { return Err(format!("Este juego ya tiene otra {} (un mod como ReShade o DXVK). REX no la reemplaza.", self.dll_directx())); }
             self.preparar()?;
             let hd = self.carpeta_hd();
             for d in ["vistas", "mejoradas"] { fs::create_dir_all(hd.join(d)).map_err(|e| e.to_string())?; }
-            fs::write(hd.join("gancho.txt"), format!("memoria={MEMORIA_MB}\nvistas={VISTAS_MB}\n")).map_err(|e| e.to_string())?;
+            fs::write(hd.join("gancho.txt"), format!("memoria={MEMORIA_MB}\nvistas={VISTAS_MB}\ndirectx={}\n", self.sitio.as_ref().map_or(11, |s| s.version))).map_err(|e| e.to_string())?;
             return fs::copy(de, a).map(|_| ()).map_err(|e| format!("No pude escribir en la carpeta del juego: {e}. Ciérralo e inténtalo de nuevo."));
         }
         if self.motor == Motor::Godot { return crate::godot::poner(&self.raiz); }
@@ -259,7 +262,7 @@ impl Juego {
     pub fn al_dia(&self) {
         if !self.puesto() { return; }
         let viejo = match self.motor {
-            Motor::Directx => self.dll.as_ref().is_some_and(|d| fs::read(d).ok().is_some_and(|b| fs::read(self.raiz.join(directx::DLL)).ok() != Some(b))),
+            Motor::Directx => self.dll.as_ref().is_some_and(|d| fs::read(d).ok().is_some_and(|b| fs::read(self.raiz.join(self.dll_directx())).ok() != Some(b))),
             Motor::Renpy => fs::read_to_string(self.raiz.join("zzz_rex_texturas.rpy")).ok().as_deref() != Some(RPY),
             _ => false,
         };
@@ -277,7 +280,7 @@ impl Juego {
             return borrar(self.raiz.join("zzz_rex_texturas.rpyc"));
         }
         if self.motor == Motor::Directx {
-            let p = self.raiz.join(directx::DLL);
+            let p = self.raiz.join(self.dll_directx());
             return if directx::es_nuestra(&p) { borrar(p) } else { Ok(()) };
         }
         if self.motor == Motor::Godot { return crate::godot::quitar(&self.raiz); }
