@@ -35,7 +35,7 @@ async function probar(b, nombre, pagina, archivo, menu, panel, listo) {
   await conNode(p, pagina); await p.goto('file://' + pagina);
   await p.waitForFunction(listo, null, { timeout: 40000 }); await p.waitForTimeout(1000);
   assert.equal(JSON.parse(fs.readFileSync(VIVO)).dir, path.dirname(archivo), 'avisa que funciona');
-  const c = p.locator(panel), pregunta = /Con cuál menú quieres trabajar/;
+  const c = p.locator(panel), pregunta = /¿Qué quieres hacer\?/;
   await p.keyboard.press('Insert');
   assert(pregunta.test(await c.innerText()), 'pregunta al abrir');
   await p.screenshot({ path: path.join(FOTOS, `elegir_${nombre}.png`) });
@@ -49,7 +49,7 @@ async function probar(b, nombre, pagina, archivo, menu, panel, listo) {
   fs.unlinkSync(ABRIR); await p.waitForTimeout(500);
   assert.equal(await c.count(), 0, 'se cierra cuando REX lo atiende');
   // REX cerrado: lo dice y no deja el archivo.
-  await p.keyboard.press('Insert'); await c.getByText('2 · 💾 Partida guardada').click(); await p.waitForTimeout(3500);
+  await p.keyboard.press('Insert'); await c.getByText('Cambiar mi partida guardada').click(); await p.waitForTimeout(3500);
   assert(/REX no está abierto/.test(await p.locator('body').innerText()) && !fs.existsSync(ABRIR), 'REX cerrado');
   assert.deepEqual(errores, []);
   await p.close(); console.log(nombre + ': todo bien');

@@ -87,7 +87,7 @@
   // Otra partida: lo apuntado de la anterior ya no vale.
   function olvidar() { st.cambios = 0; st.deshacer = []; st.fijos = []; st.foto = null; st.diff = []; st.heroe = 0; }
   function guardado() {
-    if (st.cambios) aviso("✓ Partida guardada con tus cambios");
+    if (st.cambios) aviso("Partida guardada con tus cambios");
     st.cambios = 0; cabecera();
   }
   if (typeof DataManager !== "undefined") {
@@ -162,7 +162,6 @@
     vistas["_" + nombre] = r;
     return r;
   }
-  function icono(nombre) { var c = categoria(nombre); return c ? c.i + " " : ""; }
 
   /* ---------- un dato del juego: cómo se llama, cómo se lee y cómo se cambia ----------
    * Claves: "g" dinero, "v12" variable, "s5" interruptor, "Objeto3"/"Arma1"/"Armadura2",
@@ -272,7 +271,7 @@
     var d = dato(k); if (!d) return;
     var v = d.leer();
     if (v !== null && typeof v === "object") return aviso("Ese no se puede fijar");
-    st.fijos.push({ k: k, d: d, v: v }); aviso("❄ Fijado en " + ver(v));
+    st.fijos.push({ k: k, d: d, v: v }); aviso("Fijado en " + ver(v));
   }
 
   /* ---------- foto de los valores, para ver qué cambió ---------- */
@@ -315,38 +314,44 @@
       document.body.appendChild(a); setTimeout(function () { quitar(a); }, 1800);
     } catch (e) { log(e); }
   }
-  function boton(clase, datos, texto) {
-    var d = ""; for (var k in datos) d += " data-" + k + '="' + esc(datos[k]) + '"';
-    return '<button class="b ' + clase + '"' + d + ">" + texto + "</button>";
+  function atributos(datos) { var d = ""; for (var k in datos) d += " data-" + k + '="' + esc(datos[k]) + '"'; return d; }
+  function boton(clase, datos, texto) { return '<button class="b ' + clase + '"' + atributos(datos) + ">" + texto + "</button>"; }
+  // Sí/No es un interruptor; el texto queda solo para lectores de pantalla.
+  function siNo(v, datos) {
+    return '<button class="sw' + (v ? " si" : "") + '"' + atributos(datos) + ' aria-pressed="' + !!v + '" aria-label="' + (v ? "Sí" : "No") + '"></button>';
   }
-  function siNo(v, datos) { return boton("on-off" + (v ? " si" : ""), datos, v ? "Sí" : "No"); }
   function explica(t) { return '<p class="explica">' + t + "</p>"; }
 
-  // CSS sin `inset`, `min()` ni `place-items`: en Chromium viejo esas reglas se
+  // CSS sin `inset`, `min()`, `gap` ni `place-items`: en Chromium viejo esas reglas se
   // ignoraban y el menú salía vacío o de tamaño 0 ("menú en blanco").
   var CSS = [
-    "#rexm{position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483000;display:-webkit-box;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;background:rgba(8,6,20,.72);font:14px/1.4 'Segoe UI',Arial,sans-serif;color:#eee}",
-    "#rexm .caja{width:620px;max-width:92%;max-height:84%;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;background:#151228;border:1px solid rgba(109,93,252,.45);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.65);overflow:hidden}",
-    "#rexm header{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;padding:14px 16px;background:rgba(109,93,252,.18)}",
-    "#rexm header b{font-size:16px;-webkit-flex:1;flex:1} #rexm header small{opacity:.6;margin-right:10px}",
-    "#rexm *{box-sizing:border-box} #rexm button,#rexm input{width:auto;margin:0;display:inline-block;text-transform:none;letter-spacing:normal;vertical-align:middle}",
-    "#rexm nav{padding:0 12px 8px} #rexm nav button{margin:0 4px 4px 0}",
-    "#rexm nav button,#rexm .b{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#eee;border-radius:9px;padding:6px 12px;cursor:pointer;font:inherit}",
-    "#rexm nav button:hover,#rexm .b:hover{background:rgba(109,93,252,.35)} #rexm nav button.on{background:#6d5dfc;border-color:#6d5dfc}",
-    "#rexm .cuerpo{overflow:auto;padding:6px 16px 16px;-webkit-flex:1;flex:1;min-height:120px}",
-    "#rexm .fila{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.06)}",
-    "#rexm .fila>*{margin-left:8px} #rexm .fila>span{margin-left:0;-webkit-flex:1;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} #rexm .fila small{opacity:.55;margin-right:6px}",
-    "#rexm input{background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.15);color:#fff;border-radius:8px;padding:6px 8px;font:inherit;width:110px}",
-    "#rexm input.buscar{width:100%;display:block;margin:6px 0 8px}",
-    "#rexm .on-off{min-width:74px} #rexm .on-off.si{background:rgba(34,197,94,.35);border-color:#22c55e}",
-    "#rexm .estado small{margin-right:8px;color:#ffd166} #rexm .estado button{margin-right:8px} #rexm .titulo{font-weight:bold;margin:12px 0 2px;color:#b9b0ff} #rexm .on-off.chico{min-width:0;padding:6px 8px}",
-    "#rexm .carta{display:block;width:100%;text-align:left;margin:8px 0;padding:14px 16px;line-height:1.5} #rexm .carta b{font-size:16px;color:#ffd166}",
-    "#rexm .explica{opacity:.65;font-size:12px;margin:4px 0 8px} #rexm .fallo{color:#ffb3b3;opacity:1}",
-    ".rexm-aviso{position:fixed;left:50%;bottom:30px;-webkit-transform:translateX(-50%);transform:translateX(-50%);z-index:2147483001;background:#6d5dfc;color:#fff;padding:8px 16px;border-radius:10px;font:14px 'Segoe UI',Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.5)}"
+    "#rexm{position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483000;display:-webkit-box;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;background:rgba(0,0,0,.45);font:15px/1.35 'Segoe UI',Roboto,Arial,sans-serif;color:#ececea}",
+    "#rexm .caja{width:620px;max-width:94%;max-height:94%;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;background:#17181a;border-radius:6px;overflow:hidden}",
+    "#rexm *{box-sizing:border-box} #rexm button,#rexm input{width:auto;margin:0;display:inline-block;text-transform:none;letter-spacing:normal;vertical-align:middle;font:inherit;text-shadow:none;box-shadow:none}",
+    "#rexm header{display:-webkit-flex;display:flex;-webkit-flex-shrink:0;flex-shrink:0;-webkit-align-items:center;align-items:center;min-height:52px;padding:6px 18px;border-bottom:1px solid #2c2e31}",
+    "#rexm header b{font-size:17px;font-weight:600;-webkit-flex:1;flex:1} #rexm header>*{margin-left:12px} #rexm header b{margin-left:0} #rexm header small{color:#9a9ca0;font-size:13px}",
+    "#rexm nav{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-flex-shrink:0;flex-shrink:0;padding:0 18px;border-bottom:1px solid #2c2e31} #rexm nav:empty{display:none}",
+    "#rexm nav button{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:#9a9ca0;padding:9px 0;margin-right:22px;cursor:pointer} #rexm nav button.on{color:#ececea;border-bottom-color:#ececea}",
+    "#rexm .b{background:none;border:1px solid #46494e;color:#ececea;border-radius:6px;padding:6px 12px;min-height:34px;cursor:pointer} #rexm .b:hover{background:#26282b}",
+    "#rexm .b.p,#rexm .b.si{background:#ececea;border-color:#ececea;color:#17181a;font-weight:600}",
+    "#rexm .sw{position:relative;-webkit-flex-shrink:0;flex-shrink:0;width:38px;height:22px;padding:0;border:0;border-radius:11px;background:#45484d;cursor:pointer}",
+    "#rexm .sw:after{content:'';position:absolute;left:2px;top:2px;width:18px;height:18px;border-radius:9px;background:#d9d9d7} #rexm .sw.si{background:#f0b429} #rexm .sw.si:after{left:18px;background:#17181a}",
+    "#rexm button:focus,#rexm input:focus{outline:2px solid #ececea;outline-offset:1px}",
+    "#rexm .cuerpo{overflow:auto;padding-bottom:8px;-webkit-flex:1;flex:1;min-height:96px}",
+    "#rexm .fila{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;min-height:48px;padding:6px 18px}",
+    "#rexm .fila>*{margin-left:8px} #rexm .fila>span{margin-left:0;-webkit-flex:1;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} #rexm .fila small{color:#9a9ca0;font-size:13px;margin-right:6px} #rexm .fila>span>small.nota{display:block;white-space:normal}",
+    "#rexm input{background:#0f1011;border:1px solid #46494e;color:#ececea;border-radius:6px;padding:6px 8px;width:96px}",
+    "#rexm input.buscar{display:block;width:calc(100% - 36px);margin:10px 18px 4px}",
+    "#rexm .titulo{color:#9a9ca0;font-size:13px;margin:0;padding:16px 18px 4px}",
+    "#rexm .opcion{width:100%;border:0;background:none;color:#ececea;text-align:left;cursor:pointer} #rexm .opcion:hover{background:#26282b} #rexm .opcion>span{white-space:normal}",
+    "#rexm .explica{color:#9a9ca0;font-size:13px;margin:0;padding:6px 18px 4px} #rexm .fallo{color:#ef7a6d}",
+    "#rexm .pie{display:-webkit-flex;display:flex;-webkit-flex-shrink:0;flex-shrink:0;-webkit-align-items:center;align-items:center;min-height:52px;padding:8px 18px;border-top:1px solid #2c2e31} #rexm .pie:empty{display:none}",
+    "#rexm .pie small{color:#9a9ca0;font-size:13px;-webkit-flex:1;flex:1} #rexm .pie>*{margin-left:8px} #rexm .pie small{margin-left:0}",
+    ".rexm-aviso{position:fixed;left:50%;top:12px;-webkit-transform:translateX(-50%);transform:translateX(-50%);z-index:2147483001;background:#26282b;border:1px solid #46494e;color:#ececea;padding:8px 16px;border-radius:6px;font:14px 'Segoe UI',Arial,sans-serif}"
   ].concat(
-    "#rexm .estrella{padding:6px 8px;opacity:.45} #rexm .estrella.si{opacity:1;color:#ffd166}",
+    "#rexm .estrella{border-color:transparent;padding:6px 8px;color:#9a9ca0} #rexm .estrella.si{background:none;border-color:transparent;color:#f0b429;font-weight:400}",
     "#rexm{-webkit-justify-content:" + ({ izq: "flex-start", der: "flex-end" }[AJ.posicion] || "center") + ";justify-content:" + ({ izq: "flex-start", der: "flex-end" }[AJ.posicion] || "center") + "}",
-    "#rexm .caja{margin:0 14px;zoom:" + (AJ.tamano || 100) / 100 + ";background:rgba(21,18,40," + (AJ.opacidad || 100) / 100 + ")}",
+    "#rexm .caja{margin:0 14px;zoom:" + (AJ.tamano || 100) / 100 + ";background:rgba(23,24,26," + (AJ.opacidad || 100) / 100 + ")}",
     // Sin pausa se sigue jugando con el menú abierto: el fondo no oscurece ni tapa los clics.
     PAUSAR ? "" : "#rexm{background:none;pointer-events:none} #rexm .caja{pointer-events:auto}"
   ).join("\n");
@@ -372,12 +377,12 @@
 
   /* ---------- pestañas ---------- */
   var SIN_PARTIDA = "Empieza o carga una partida para usar los trucos.";
-  function hielo(k) { return boton("on-off chico" + (fijoDe(k) ? " si" : ""), { fijar: k }, "❄"); }
+  function hielo(k) { var f = !!fijoDe(k); return boton(f ? "si" : "", { fijar: k }, f ? "Fijo" : "Fijar"); }
   function caja(k, v) { return '<input data-k="' + k + '" value="' + esc(v) + '">'; }
-  // Una fila para cualquier dato: nombre, cómo cambiarlo, ❄ y (si toca) ★.
+  // Una fila para cualquier dato: nombre, cómo cambiarlo, «Fijar» y (si toca) ★.
   function fila(k, etiqueta, extra) {
     var d = dato(k); if (!d) return "";
-    var v = d.leer(), n = etiqueta || d.n, h = '<div class="fila"><span title="' + esc(n) + '">' + icono(d.n) + (/^[vs]\d/.test(k) ? "<small>#" + k.slice(1) + "</small>" : "") + esc(n) + "</span>";
+    var v = d.leer(), n = etiqueta || d.n, h = '<div class="fila"><span title="' + esc(n) + '">' + (/^[vs]\d/.test(k) ? "<small>#" + k.slice(1) + "</small>" : "") + esc(n) + "</span>";
     if (typeof v === "boolean") h += siNo(v, { alt: k }) + hielo(k);
     else if (v !== null && typeof v === "object") h += "<small>" + ver(v) + "</small>";
     else h += caja(k, v) + (extra || "") + hielo(k);
@@ -388,9 +393,9 @@
     var h = "";
     for (var i = 0; i < st.diff.length; i++) {
       var k = st.diff[i][0], d = dato(k);
-      if (d) h += '<div class="fila"><span>' + icono(d.n) + esc(d.n) + "</span><small>" + esc(ver(st.diff[i][1])) + " → <b>" + esc(ver(st.diff[i][2])) + "</b></small>" + hielo(k) + "</div>";
+      if (d) h += '<div class="fila"><span>' + esc(d.n) + "</span><small>" + esc(ver(st.diff[i][1])) + " → <b>" + esc(ver(st.diff[i][2])) + "</b></small>" + hielo(k) + "</div>";
     }
-    return seccion("🔎 Lo que acaba de cambiar", h) || explica("🔎 Cierra el menú, gasta dinero o habla con alguien, y vuelve a abrirlo: aquí sale qué cambió.");
+    return seccion("Lo que acaba de cambiar", h) || explica("Cierra el menú, haz algo en el juego y vuelve a abrirlo: aquí sale qué cambió.");
   }
   function losFijados() {
     var h = "";
@@ -399,7 +404,7 @@
       h += '<div class="fila"><span>' + esc(f.d.n) + "</span><small>" + esc(ver(f.v)) + "</small>" + boton("", { fijar: f.k }, "Soltar") + "</div>";
     }
     if (st.fijos.length > 1) h += '<div class="fila"><span></span>' + boton("", { a: "soltar" }, "Soltar todos") + "</div>";
-    return seccion("❄ Fijados", h);
+    return seccion("Fijados", h);
   }
   function loComun() {
     var l = [];
@@ -410,7 +415,7 @@
     l.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
     var h = fila("g", "Dinero", boton("", { a: "oro" }, "Poner") + boton("", { a: "oro+" }, "+10 000"));
     for (var j = 0; j < l.length && j < 30; j++) h += fila("v" + l[j][1]);
-    return seccion("⭐ Lo más común", h);
+    return seccion("Lo más usado", h);
   }
   // Si lo buscado es un número: todo lo que VALE eso ahora, tenga nombre o no.
   function valenEso() {
@@ -425,7 +430,7 @@
       var x = $dataSkills[i];
       if (!x || !x.name || (st.filtro && String(x.name).toLowerCase().indexOf(st.filtro) < 0)) continue;
       var k = "a" + a.actorId() + ".k" + i, sabe = a.isLearnedSkill(i);
-      h += '<div class="fila"><span>' + esc(x.name) + "</span>" + boton("on-off" + (sabe ? " si" : ""), { alt: k }, sabe ? "La sabe" : "Aprender") + "</div>";
+      h += '<div class="fila"><span>' + esc(x.name) + "</span>" + siNo(sabe, { alt: k }) + "</div>";
       c++;
     }
     return h;
@@ -434,32 +439,30 @@
     general: function () {
       if (!enPartida()) return explica(SIN_PARTIDA);
       objetosVisibles = [];
-      var h = explica("Los cambios son en vivo. Para que queden, guarda la partida.");
-      h += '<div class="fila"><span>💾 Guardar partida</span>' + boton("", { a: "guardar" }, "Guardar") + "</div>";
+      var h = "";
       h += losFijados() + loQueCambio() + favoritosArriba() + loComun();
       h += '<p class="titulo">Ayudas</p>';
-      h += '<div class="fila"><span>❤ Curar a todo el grupo</span>' + boton("", { a: "curar" }, "Curar") + "</div>";
-      h += '<div class="fila"><span>⭐ Subir un nivel a todo el grupo</span>' + boton("", { a: "nivel" }, "+1 nivel") + "</div>";
-      h += '<div class="fila"><span>🛡 Vida y magia siempre llenas</span>' + siNo(st.inmortal, { a: "inmortal" }) + "</div>";
-      h += explica("Apágalo si la historia pide perder un combate.");
-      if ($gameParty.inBattle && $gameParty.inBattle()) h += '<div class="fila"><span>☠ Dejar a los enemigos con 1 de vida</span>' + boton("", { a: "uno" }, "Hacer") + "</div>";
-      h += '<div class="fila"><span>⏩ Velocidad del juego</span>';
-      for (var v = 1; v <= 3; v++) h += boton("on-off" + (st.velocidad === v ? " si" : ""), { vel: v }, "x" + v);
+      h += '<div class="fila"><span>Curar a todo el grupo</span>' + boton("", { a: "curar" }, "Curar") + "</div>";
+      h += '<div class="fila"><span>Subir un nivel a todo el grupo</span>' + boton("", { a: "nivel" }, "+1 nivel") + "</div>";
+      h += '<div class="fila"><span>Vida y magia siempre llenas<small class="nota">Apágalo si la historia pide perder un combate</small></span>' + siNo(st.inmortal, { a: "inmortal" }) + "</div>";
+      if ($gameParty.inBattle && $gameParty.inBattle()) h += '<div class="fila"><span>Dejar a los enemigos con 1 de vida</span>' + boton("", { a: "uno" }, "Hacer") + "</div>";
+      h += '<div class="fila"><span>Velocidad del juego</span>';
+      for (var v = 1; v <= 3; v++) h += boton(st.velocidad === v ? "si" : "", { vel: v }, "x" + v);
       h += "</div>";
-      h += '<div class="fila"><span>🧱 Atravesar paredes</span>' + siNo(st.paredes, { a: "paredes" }) + "</div>";
-      h += '<div class="fila"><span>⚔ Combates aleatorios</span>' + siNo(st.encuentros, { a: "encuentros" }) + "</div>";
-      if (nodo && carpetaPlugins()) h += '<div class="fila"><span>📌 Recordar velocidad, paredes, combates y vida llena al abrir el juego</span>' + siNo(st.recordar, { a: "recordar" }) + "</div>";
+      h += '<div class="fila"><span>Atravesar paredes</span>' + siNo(st.paredes, { a: "paredes" }) + "</div>";
+      h += '<div class="fila"><span>Combates aleatorios</span>' + siNo(st.encuentros, { a: "encuentros" }) + "</div>";
+      if (nodo && carpetaPlugins()) h += '<div class="fila"><span>Recordar estas ayudas<small class="nota">Velocidad, paredes, combates y vida llena, al abrir el juego</small></span>' + siNo(st.recordar, { a: "recordar" }) + "</div>";
       return h;
     },
     grupo: function () {
       if (!enPartida()) return explica(SIN_PARTIDA);
-      var g = $gameParty.members(), h = explica("Escribe el número y pulsa Enter.");
+      var g = $gameParty.members(), h = "";
       for (var i = 0; i < g.length; i++) {
         var a = g[i], id = a.actorId(), p = "a" + id + ".";
         h += '<p class="titulo">' + esc(a.name()) + "</p>";
         h += fila(p + "lv", "Nivel") + fila(p + "hp", "Vida (de " + a.mhp + ")") + fila(p + "mp", "Magia (de " + a.mmp + ")") + fila(p + "tp", "TP");
         for (var j = 0; j < 8; j++) h += fila(p + "p" + j, nombreAtributo(j));
-        h += '<div class="fila"><span></span>' + boton("", { curar: id }, "Curar") + boton("on-off" + (st.heroe === id ? " si" : ""), { hab: id }, "Habilidades") + "</div>";
+        h += '<div class="fila"><span></span>' + boton("", { curar: id }, "Curar") + boton(st.heroe === id ? "si" : "", { hab: id }, "Habilidades") + "</div>";
         if (st.heroe === id) h += habilidades(a);
       }
       return h;
@@ -480,13 +483,13 @@
     interruptores: function () { return lista("interruptores"); },
     tecnologias: function () {
       var t = tec();
-      if (!t || !t.tecnologias || !t.tecnologias.length) return explica("Este juego no tiene tecnologías elegidas. En REX, abre su ficha en la Biblioteca y marca las que quieras (Magpie, Lossless Scaling, RSR…).");
-      var h = explica("Las que eligiste en REX para este juego. Magpie y Lossless Scaling se pueden abrir o cerrar desde aquí; las de AMD se cambian en Adrenalin (Alt+R).");
+      if (!t || !t.tecnologias || !t.tecnologias.length) return explica("No hay ninguna elegida. En REX, abre la ficha del juego y marca las que quieras.");
+      var h = explica("Las de AMD se cambian en Adrenalin (Alt+R).");
       for (var i = 0; i < t.tecnologias.length; i++) {
         var x = t.tecnologias[i], prog = x.id === "magpie" ? t.magpie : x.id === "lossless" ? t.lossless : null;
         var abierto = prog && procesosAbiertos[base(prog)];
         h += '<div class="fila"><span>' + esc(x.nombre) + "</span>" +
-          (prog ? boton("on-off" + (abierto ? " si" : ""), { prog: x.id }, abierto ? "Abierto" : "Cerrado")
+          (prog ? "<small>" + (abierto ? "Abierto" : "Cerrado") + "</small>" + siNo(abierto, { prog: x.id })
             : "<small>" + (x.id === "optiscaler" ? "menú con la tecla Inicio" : "en Adrenalin") + "</small>") + "</div>";
       }
       return h;
@@ -515,7 +518,7 @@
       if (/^[vs]\d+$/.test(k) && id) h += fila(k);
       else for (var j = 0; j < todos.length; j++) if (claveObjeto(todos[j]) === k) { objetosVisibles.push(todos[j]); h += filaObjeto(objetosVisibles.length - 1); break; }
     }
-    return h && explica("★ Tus favoritos") + h;
+    return seccion("Tus favoritos", h);
   }
   function buscador(ph) { return '<input class="buscar" id="rexFiltro" placeholder="' + ph + '" value="' + esc(st.filtro) + '">'; }
   function lista(tipo) {
@@ -529,7 +532,7 @@
     }
     ids = primeroFavoritos(ids, function (x) { return letra + x; }).slice(0, MAX_FILAS);
     for (var i = 0; i < ids.length; i++) filas.push(fila(letra + ids[i]));
-    return explica(tipo === "variables" ? "Cambia un valor y pulsa Enter. Las variables guardan cosas como el afecto, la misión o los días." : "Los interruptores encienden o apagan sucesos del juego. Cámbialos con cuidado.") +
+    return explica(tipo === "variables" ? "Guardan cosas como el afecto, la misión o los días." : "Encienden o apagan cosas de la historia. Cámbialos con cuidado.") +
       buscador("Buscar por nombre o número…") +
       '<div class="fila"><span>Ver también los que no tienen nombre</span>' + siNo(st.anonimas, { a: "anonimas" }) + "</div>" +
       (tipo === "variables" ? valenEso() : "") + (filas.join("") || explica("Nada con ese nombre."));
@@ -642,24 +645,27 @@
   // Lo primero al abrir: con cuál de los dos menús trabajar. En el celular no hay ventana de REX y no se pregunta.
   var HAY_DOS = !!carpetaPlugins();
   function elegir() {
-    function tarjeta(a, titulo, texto) { return '<button class="b carta" data-a="' + a + '"><b>' + titulo + "</b><br>" + texto + "</button>"; }
-    return '<p class="titulo">¿Con cuál menú quieres trabajar?</p>' +
-      tarjeta("vivo", "1 · ⚡ En vivo", "Cambias las cosas mientras juegas y las ves al momento: dinero, vida, objetos, afecto, velocidad. Al terminar, guarda la partida en el juego para que queden.") +
-      tarjeta("partida", "2 · 💾 Partida guardada", "Cambias el archivo de tu partida en una ventana de REX, con copia por si acaso. Guarda en el juego, sal a la pantalla de título, cambia lo que quieras y carga la partida.") +
-      explica("También puedes pulsar 1 o 2. Los dos sirven en este juego y puedes usar uno y después el otro.");
+    function opcion(a, n, titulo, texto) {
+      return '<button class="fila opcion" data-a="' + a + '"><span>' + titulo + '<small class="nota">' + texto + "</small></span><small>" + n + "</small></button>";
+    }
+    return '<p class="titulo">¿Qué quieres hacer?</p>' +
+      opcion("vivo", 1, "Cambiar ahora", "Lo ves al momento. Después guarda la partida.") +
+      opcion("partida", 2, "Cambiar mi partida guardada", "Se abre en la ventana de REX, con copia por si acaso.");
   }
   function escoger(vivo) { if (vivo) { st.elegir = false; pintar(); } else abrirPartidas(); }
+  // El pie fijo: cuántos cambios faltan por guardar, deshacer y guardar.
   function cabecera() {
-    var e = st.panel && st.panel.querySelector(".estado"); if (!e) return;
-    e.innerHTML = (st.cambios ? "<small>" + st.cambios + (st.cambios === 1 ? " cambio" : " cambios") + " sin guardar</small>" : "") +
-      (st.deshacer.length ? boton("", { a: "deshacer" }, "↶ Deshacer") : "");
+    var e = st.panel && st.panel.querySelector(".pie"); if (!e) return;
+    e.innerHTML = st.elegir || !enPartida() ? "" :
+      "<small>" + (st.cambios ? st.cambios + (st.cambios === 1 ? " cambio" : " cambios") + " sin guardar" : "") + "</small>" +
+      (st.deshacer.length ? boton("", { a: "deshacer" }, "Deshacer") : "") + boton("p", { a: "guardar" }, "Guardar partida");
+    var m = st.panel.querySelector(".menus"); if (m) m.style.display = HAY_DOS && !st.elegir ? "" : "none";
   }
   function pintar() {
     var p = st.panel; if (!p) return;
     cabecera();
     var nav = "";
     for (var i = 0; i < NOMBRES.length; i++) nav += '<button class="' + (st.pestana === NOMBRES[i][0] ? "on" : "") + '" data-tab="' + NOMBRES[i][0] + '">' + NOMBRES[i][1] + "</button>";
-    if (HAY_DOS) nav += boton("", { a: "menus" }, "⇄ Cambiar de menú");
     p.querySelector("nav").innerHTML = st.elegir ? "" : nav;
     var c = p.querySelector(".cuerpo"), html;
     if (st.elegir) { c.innerHTML = elegir(); return; }
@@ -690,7 +696,7 @@
     if (d.fav) {
       var q = st.favoritos.indexOf(d.fav);
       if (q >= 0) st.favoritos.splice(q, 1); else st.favoritos.push(d.fav);
-      guardarCheats(); aviso(q >= 0 ? "Quitado de favoritos" : "★ En favoritos"); return pintar();
+      guardarCheats(); aviso(q >= 0 ? "Quitado de favoritos" : "En favoritos"); return pintar();
     }
     if (d.prog) return alternarPrograma(d.prog);
     var repintar = true;
@@ -756,7 +762,7 @@
     if (st.panel || !document.body) return;
     ponerCss();
     var p = document.createElement("div"); p.id = "rexm";
-    p.innerHTML = '<div class="caja"><header><b>⚡ REX · Trucos</b><small>' + esc(NOMBRE_TECLA) + ' para cerrar</small>' + '<span class="estado"></span>' + boton("", { cerrar: 1 }, "✕") + '</header><nav></nav><div class="cuerpo"></div></div>';
+    p.innerHTML = '<div class="caja"><header><b>Trucos</b><small>' + esc(NOMBRE_TECLA) + " para cerrar</small>" + boton("menus", { a: "menus" }, "Cambiar de menú") + boton("", { cerrar: 1 }, "Cerrar") + '</header><nav></nav><div class="cuerpo"></div><div class="pie"></div></div>';
     // Que el juego no reciba las teclas ni los clics del menú.
     EVENTOS.forEach(function (ev) {
       p.addEventListener(ev, function (e) {
@@ -798,7 +804,7 @@
       if (!document.body) return;
       ponerCss();
       var a = document.createElement("div"); a.className = "rexm-aviso";
-      a.innerHTML = 'REX: pulsa <b style="background:#fff;color:#2a1f6b;border-radius:5px;padding:1px 7px;margin:0 3px">' + esc(TECLA.n) + '</b> o <b style="background:#fff;color:#2a1f6b;border-radius:5px;padding:1px 7px;margin:0 3px">F7</b> para abrir el menú de trucos' + (st.recordar ? " · cheats recordados puestos" : "");
+      a.innerHTML = "REX: pulsa <b>" + esc(TECLA.n) + "</b> o <b>F7</b> para abrir los trucos" + (st.recordar ? ". Ya están puestos los que guardaste." : "");
       document.body.appendChild(a); setTimeout(function () { quitar(a); }, 8000);
     } catch (e) { log(e); }
   }, 2500);

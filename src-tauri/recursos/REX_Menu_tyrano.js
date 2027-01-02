@@ -92,7 +92,7 @@
   }
   // Muchos juegos guardan los números como texto ("10"): se les suma, pero siguen siendo texto.
   function esNumero(v) { return typeof v === "number" || (typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v)); }
-  function ver(v) { return v === true ? "✔ sí" : v === false ? "✘ no" : String(v); }
+  function ver(v) { return v === true ? "sí" : v === false ? "no" : String(v); }
   function adaptar(antes, v) {
     if (antes === undefined || (antes !== null && typeof antes === "object")) return undefined;
     if (typeof antes === "string") return String(v);
@@ -136,7 +136,7 @@
     for (var i = 0; i < l.length; i++) f[l[i].id] = leer(l[i]);
     return f;
   }
-  function guardado() { if (cambios) nota = "✓ Partida guardada con tus cambios"; cambios = 0; pintar(); }
+  function guardado() { if (cambios) nota = "Partida guardada con tus cambios"; cambios = 0; pintar(); }
   // Saber cuándo se guarda o se carga otra partida.
   function enganchar() {
     var m = kag() && kag().menu;
@@ -185,6 +185,39 @@
 
   /* ---------- panel ---------- */
   function css(el, o) { for (var k in o) el.style[k] = o[k]; }
+  // Sin `gap`, `inset` ni `min()`: hay juegos con Chromium 41.
+  var CSS = (function () {
+    var p = "#rexMenuTyrano";
+    return [
+      p + "{display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;overflow:hidden;color:#ececea;font:15px/1.35 'Segoe UI',Roboto,Arial,sans-serif;border-radius:6px;text-align:left}",
+      p + " *{box-sizing:border-box} " + p + " button," + p + " input{width:auto;margin:0;display:inline-block;font:inherit;text-transform:none;letter-spacing:normal;text-shadow:none;box-shadow:none;vertical-align:middle}",
+      p + " button{background:none;border:1px solid #46494e;color:#ececea;border-radius:6px;padding:4px 7px;min-height:32px;cursor:pointer} " + p + " button:hover{background:#26282b}",
+      p + " button.p," + p + " button.si{background:#ececea;border-color:#ececea;color:#17181a;font-weight:600}",
+      p + " button:focus," + p + " input:focus{outline:2px solid #ececea;outline-offset:1px}",
+      p + " input{background:#0f1011;border:1px solid #46494e;color:#ececea;border-radius:6px;padding:4px 7px;min-height:32px}",
+      p + " .cab," + p + " .pie," + p + " .fila{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}",
+      p + " .cab," + p + " .pie," + p + " .tabs{-webkit-flex-shrink:0;flex-shrink:0}",
+      p + " .cab{min-height:52px;padding:6px 14px;border-bottom:1px solid #2c2e31} " + p + " .cab b{-webkit-flex:1;flex:1;font-size:17px;font-weight:600}",
+      p + " small{color:#9a9ca0;font-size:13px} " + p + " .cab>*," + p + " .pie>*{margin-left:8px} " + p + " .cab>b," + p + " .pie>small{margin-left:0}",
+      p + " .tabs{padding:0 14px;border-bottom:1px solid #2c2e31} " + p + " .tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:#9a9ca0;padding:9px 0;margin-right:22px} " + p + " .tabs button.on{color:#ececea;border-bottom-color:#ececea}",
+      p + " .cuerpo{overflow:auto;-webkit-flex:1;flex:1;min-height:0;padding-bottom:8px}",
+      p + " .fila{min-height:48px;padding:6px 14px} " + p + " .fila>*{margin-left:5px;-webkit-flex-shrink:0;flex-shrink:0}",
+      p + " .fila>span{margin-left:0;-webkit-flex:1;flex:1;-webkit-flex-shrink:1;flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      p + " .sw{position:relative;width:38px;height:22px;min-height:0;padding:0;border:0;border-radius:11px;background:#45484d} " + p + " .sw.si{background:#f0b429} " + p + " .sw:hover{background:#45484d} " + p + " .sw.si:hover{background:#f0b429}",
+      p + " .sw:after{content:'';position:absolute;left:2px;top:2px;width:18px;height:18px;border-radius:9px;background:#d9d9d7} " + p + " .sw.si:after{left:18px;background:#17181a}",
+      p + " .estrella{border-color:transparent;color:#9a9ca0;padding:4px 5px} " + p + " .estrella.si{background:none;border-color:transparent;color:#f0b429;font-weight:400} " + p + " .estrella.si:hover{background:#26282b}",
+      p + " .titulo{color:#9a9ca0;font-size:13px;padding:14px 14px 4px}",
+      p + " .linea{padding:6px 14px;color:#9a9ca0;font-size:13px} " + p + " .fallo{color:#ef7a6d}",
+      p + " .cuerpo>input{display:block;width:calc(100% - 28px);margin:10px 14px 0}",
+      p + " .opcion{display:block;width:100%;border:0;border-radius:0;text-align:left;padding:10px 14px;min-height:48px;white-space:normal} " + p + " .opcion small{display:block}",
+      p + " .pie{min-height:52px;padding:8px 14px;border-top:1px solid #2c2e31} " + p + " .pie>small{-webkit-flex:1;flex:1}"
+    ].join("\n");
+  })();
+  function ponerCss() {
+    if (document.getElementById("rexmt-css")) return;
+    var s = document.createElement("style"); s.id = "rexmt-css"; s.textContent = CSS;
+    (document.head || document.body).appendChild(s);
+  }
   // El juego no debe recibir nada de lo que se haga sobre el panel.
   var EVENTOS = ["keydown", "keyup", "keypress", "mousedown", "mouseup", "mousemove", "click", "dblclick", "contextmenu", "touchstart", "touchmove", "touchend", "wheel", "mousewheel", "pointerdown", "pointerup", "pointermove"];
   function parar_evento(e) {
@@ -192,12 +225,13 @@
     e.stopPropagation();
   }
   function crear() {
+    ponerCss();
     panel = document.createElement("div");
     panel.id = "rexMenuTyrano";
-    var lado = AJ.posicion === "izq" ? { left: "2%" } : AJ.posicion === "centro" ? { left: "50%", marginLeft: "-210px" } : { right: "2%" };
+    var lado = AJ.posicion === "izq" ? { left: "2%" } : AJ.posicion === "centro" ? { left: "50%", marginLeft: "-240px" } : { right: "2%" };
     css(panel, lado);
-    css(panel, { position: "fixed", top: "4%", zoom: (AJ.tamano || 100) / 100, width: "420px", maxHeight: "90%", overflow: "auto", zIndex: 2147483647,
-      background: "rgba(14,16,28," + (AJ.opacidad || 96) / 100 + ")", color: "#eee", font: "14px sans-serif", borderRadius: "10px", padding: "10px", boxShadow: "0 6px 30px #000" });
+    css(panel, { position: "fixed", top: "3%", zoom: (AJ.tamano || 100) / 100, width: "480px", maxWidth: "96%", maxHeight: "94%", zIndex: 2147483647,
+      background: "rgba(23,24,26," + (AJ.opacidad || 100) / 100 + ")" });
     for (var i = 0; i < EVENTOS.length; i++) panel.addEventListener(EVENTOS[i], parar_evento, false);
     document.body.appendChild(panel);
     enganchar();
@@ -210,38 +244,37 @@
     pintar();
   }
   function boton(dato, texto, titulo) { return "<button " + dato + (titulo ? ' title="' + titulo + '"' : "") + ">" + texto + "</button>"; }
-  function hielo(i, d) { return boton('data-h="' + i + '"' + (fijoDe(d.id) ? ' style="background:#2b6cb0;color:#fff"' : ""), "❄", "Fijar: el juego no lo puede cambiar"); }
-  function nombreHtml(d) {
-    var c = categoria(d.n);
-    return '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(d.n) + '">' + (c ? c.i + " " : "") + esc(d.n) + "</span>";
-  }
-  var RENGLON = '<div style="display:flex;gap:4px;align-items:center;margin:3px 0">';
+  function hielo(i, d) { var f = !!fijoDe(d.id); return boton('data-h="' + i + '"' + (f ? ' class="si"' : ""), f ? "Fijo" : "Fijar", "Fijar: el juego no lo puede cambiar"); }
+  function nombreHtml(d) { return '<span title="' + esc(d.n) + '">' + esc(d.n) + "</span>"; }
+  var RENGLON = '<div class="fila">';
   function meter(d) { lista.push(d); return lista.length - 1; }
   function fila(d) {
     var v = leer(d), i = meter(d), h = RENGLON + nombreHtml(d);
-    if (typeof v === "boolean") h += boton('data-n="' + i + '" data-b="1"', ver(v));
+    if (typeof v === "boolean") h += boton('class="sw' + (v ? " si" : "") + '" data-n="' + i + '" data-b="1" aria-label="' + ver(v) + '"', "");
     else {
       if (esNumero(v)) h += boton('data-n="' + i + '" data-d="-10"', "-10") + boton('data-n="' + i + '" data-d="-1"', "-1");
       h += '<input data-n="' + i + '" value="' + esc(v) + '" style="width:' + (esNumero(v) ? 64 : 140) + 'px">';
       if (esNumero(v)) h += boton('data-n="' + i + '" data-d="1"', "+1") + boton('data-n="' + i + '" data-d="10"', "+10");
     }
-    return h + hielo(i, d) + boton('data-f="' + i + '"', favoritos.indexOf(d.id) >= 0 ? "★" : "☆", "Favorito") + "</div>";
+    var fav = favoritos.indexOf(d.id) >= 0;
+    return h + hielo(i, d) + boton('data-f="' + i + '" class="estrella' + (fav ? " si" : "") + '"', fav ? "★" : "☆", "Favorito") + "</div>";
   }
   // Lo primero al abrir: con cuál de los dos menús trabajar.
   var eligiendo = false;
+  function cabeza(extra) { return '<div class="cab"><b>Trucos</b><small>' + esc(TECLA.n) + " o F7 para cerrar</small>" + (extra || "") + "</div>"; }
   function elegir() {
-    function tarjeta(a, t, texto) { return '<button data-a="' + a + '" style="display:block;width:100%;text-align:left;margin:8px 0;padding:12px;font:14px sans-serif;line-height:1.5;white-space:normal"><b style="font-size:16px">' + t + "</b><br>" + texto + "</button>"; }
-    return "<b>🎮 REX · trucos</b> <small>(" + esc(TECLA.n) + " o F7 para cerrar)</small>" + titulo("¿Con cuál menú quieres trabajar?") +
-      tarjeta("vivo", "1 · ⚡ En vivo", "Cambias las cosas mientras juegas y las ves al momento: dinero, afecto, rutas. Al terminar, guarda la partida en el juego para que queden.") +
-      tarjeta("partidas", "2 · 💾 Partida guardada", "Cambias el archivo de tu partida en una ventana de REX, con copia por si acaso. Guarda en el juego, sal a la pantalla de título, cambia lo que quieras y carga la partida." + (MIA ? "" : "<br><i>En este juego ábrela desde REX: ficha del juego › Trucos.</i>")) +
-      "<p><small>También puedes pulsar 1 o 2.</small></p>" + (nota ? '<div style="color:#ffb3b3">' + esc(nota) + "</div>" : "");
+    function opcion(a, t, texto) { return boton('class="opcion" data-a="' + a + '"', t + "<small>" + texto + "</small>"); }
+    return cabeza() + '<div class="cuerpo">' + titulo("¿Qué quieres hacer?") +
+      opcion("vivo", "Cambiar ahora", "Tecla 1. Lo ves al momento. Después guarda la partida.") +
+      opcion("partidas", "Cambiar mi partida guardada", "Tecla 2. Se abre en la ventana de REX, con copia por si acaso." + (MIA ? "" : " En este juego ábrela desde REX: ficha del juego, Trucos.")) +
+      (nota ? '<div class="linea fallo">' + esc(nota) + "</div>" : "") + "</div>";
   }
   function escoger(vivo) {
     if (vivo) { eligiendo = false; nota = ""; return pintar(); }
     if (MIA) return abrirPartidas();
     nota = "Este juego no puede llamar a REX. Abre la ventana de trucos desde la ficha del juego."; pintar();
   }
-  function titulo(t) { return '<div style="font-weight:bold;color:#b9b0ff;margin:8px 0 2px">' + t + "</div>"; }
+  function titulo(t) { return '<div class="titulo">' + t + "</div>"; }
   function pintar() {
     if (!panel) return;
     lista = [];
@@ -251,18 +284,13 @@
       for (var q = 0; q < cartas.length; q++) cartas[q].onclick = pulsar;
       return;
     }
-    var tope = panel.scrollTop, k = kag(), i;
-    var h = '<b>🎮 REX · trucos</b> <small>(' + esc(TECLA.n) + " o F7 para cerrar)</small>" + '<div style="margin:6px 0">' +
-      boton('data-g="f"' + (grupo === "f" ? ' style="font-weight:bold"' : ""), "Partida") + " " +
-      boton('data-g="sf"' + (grupo === "sf" ? ' style="font-weight:bold"' : ""), "Sistema") + " " + boton('data-a="menus"', "⇄ Cambiar de menú") + " " +
-      '<input id="rexFiltro" placeholder="Buscar nombre o número" value="' + esc(filtro) + '" style="width:190px"></div><div style="margin:4px 0">';
-    if (k && k.menu && k.menu.displaySave) h += boton('data-a="guardar"', "💾 Guardar") + " ";
-    if (deshacer.length) h += boton('data-a="deshacer"', "↶ Deshacer") + " ";
-    if (fijos.length) h += boton('data-a="soltar"', "Soltar todos");
-    h += "</div>";
-    if (cambios) h += '<div style="color:#ffd166">' + cambios + (cambios === 1 ? " cambio" : " cambios") + " sin guardar</div>";
-    if (nota) h += '<div style="color:#ffb3b3">' + esc(nota) + "</div>";
-    if (!raiz(grupo) || (grupo === "f" && enTitulo())) h += "<p>Empieza o carga una partida para usar los trucos.</p>";
+    var antes = panel.querySelector(".cuerpo"), tope = antes ? antes.scrollTop : 0, k = kag(), i;
+    var h = cabeza(boton('data-a="menus"', "Cambiar de menú")) + '<div class="tabs">' +
+      boton('data-g="f"' + (grupo === "f" ? ' class="on"' : ""), "Partida") +
+      boton('data-g="sf"' + (grupo === "sf" ? ' class="on"' : ""), "Sistema") + '</div><div class="cuerpo">' +
+      '<input id="rexFiltro" placeholder="Buscar nombre o número" value="' + esc(filtro) + '">';
+    if (nota) h += '<div class="linea fallo">' + esc(nota) + "</div>";
+    if (!raiz(grupo) || (grupo === "f" && enTitulo())) h += '<div class="linea">Empieza o carga una partida para usar los trucos.</div>';
     else {
       var l = todos(grupo), f = filtro.toLowerCase(), numero = /^-?\d+(\.\d+)?$/.test(f) ? +f : null, ver_ = [];
       for (i = 0; i < l.length; i++) {
@@ -271,28 +299,34 @@
       }
       if (!filtro && grupo === "f") {
         if (fijos.length) {
-          h += titulo("❄ Fijados");
+          h += titulo("Fijados");
           for (i = 0; i < fijos.length; i++) h += RENGLON + nombreHtml(fijos[i].d) + "<small>" + esc(ver(fijos[i].v)) + "</small>" + boton('data-h="' + meter(fijos[i].d) + '"', "Soltar") + "</div>";
+          if (fijos.length > 1) h += RENGLON + "<span></span>" + boton('data-a="soltar"', "Soltar todos") + "</div>";
         }
         if (diff.length) {
-          h += titulo("🔎 Lo que acaba de cambiar");
+          h += titulo("Lo que acaba de cambiar");
           for (i = 0; i < diff.length; i++) h += RENGLON + nombreHtml(diff[i][0]) + "<small>" + esc(ver(diff[i][1])) + " → <b>" + esc(ver(diff[i][2])) + "</b></small>" + hielo(meter(diff[i][0]), diff[i][0]) + "</div>";
-        } else h += "<p><small>🔎 Cierra el menú, gasta dinero o habla con alguien, y vuelve a abrirlo: aquí sale qué cambió.</small></p>";
+        } else h += '<div class="linea">Cierra el menú, haz algo en el juego y vuelve a abrirlo: aquí sale qué cambió.</div>';
         var comun = [];
         for (i = 0; i < l.length; i++) { var c = categoria(l[i].n); if (c && c.comun && esNumero(leer(l[i]))) comun.push([c.o, i]); }
         comun.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
         if (comun.length) {
-          h += titulo("⭐ Lo más común");
+          h += titulo("Lo más usado");
           for (i = 0; i < comun.length && i < 30; i++) h += fila(l[comun[i][1]]);
         }
         h += titulo("Todos los valores");
       }
       ver_.sort(function (a, b) { return (FAV_ARRIBA ? (favoritos.indexOf(b.id) >= 0) - (favoritos.indexOf(a.id) >= 0) : 0) || (a.n < b.n ? -1 : a.n > b.n ? 1 : 0); });
       for (i = 0; i < ver_.length && i < 300; i++) h += fila(ver_[i]);
-      if (!ver_.length) h += "<p>No hay variables" + (filtro ? " con eso" : " todavía") + ".</p>";
+      if (!ver_.length) h += '<div class="linea">No hay variables' + (filtro ? " con eso" : " todavía") + ".</div>";
     }
+    // Pie fijo: cambios sin guardar, deshacer y guardar.
+    var pie = (deshacer.length ? boton('data-a="deshacer"', "Deshacer") : "") +
+      (k && k.menu && k.menu.displaySave ? boton('data-a="guardar" class="p"', "Guardar partida") : "");
+    h += "</div>";
+    if (pie || cambios) h += '<div class="pie"><small>' + (cambios ? cambios + (cambios === 1 ? " cambio" : " cambios") + " sin guardar" : "") + "</small>" + pie + "</div>";
     panel.innerHTML = h;
-    panel.scrollTop = tope;
+    panel.querySelector(".cuerpo").scrollTop = tope;
     var caja = document.getElementById("rexFiltro");
     caja.oninput = function () { filtro = caja.value; pintar(); var g = document.getElementById("rexFiltro"); g.focus(); g.selectionStart = g.selectionEnd = g.value.length; };
     var bs = panel.getElementsByTagName("button"), ins = panel.getElementsByTagName("input");

@@ -15,7 +15,7 @@ init -10 python:
     except Exception:
         _REX_AJ = {}
     _REX_X = {"izq": 0.02, "der": 0.98}.get(_REX_AJ.get("posicion"), 0.5)
-    _REX_FONDO = "#151228%02x" % int(255 * _REX_AJ.get("opacidad", 95) / 100)
+    _REX_FONDO = "#17181a%02x" % int(255 * _REX_AJ.get("opacidad", 95) / 100)
     _REX_TECLA = str(_REX_AJ.get("tecla", {}).get("n", "Insert"))
 
     # Palabras para reconocer los valores por su nombre (las pone REX).
@@ -272,6 +272,9 @@ init -10 python:
         # Respeta el tipo: entero sigue entero, decimal sigue decimal y el texto sigue texto.
         v = _rex_valor(ruta)
         try:
+            # Caja vacía tras usar −10/+10 en un número: no hay nada que poner.
+            if not _rex_es_texto(v) and not _rex_s(texto).strip():
+                return
             if not _rex_es_texto(v):
                 t = _rex_s(texto).strip().replace(u",", u".")
                 n = float(t)
@@ -436,6 +439,37 @@ init 999 python:
     if hasattr(config, "start_callbacks"):
         config.start_callbacks.append(rex_pista)
 
+init -5 python:
+    def _rex_borde(color, g):
+        return Fixed(Solid(color, ymaximum=g, yalign=0.0), Solid(color, ymaximum=g, yalign=1.0),
+                     Solid(color, xmaximum=g, xalign=0.0), Solid(color, xmaximum=g, xalign=1.0))
+
+# Mismos colores que los demás menús de REX. El borde claro es el foco (teclado y mando).
+style rex_boton is default:
+    background Solid("#17181a00")
+    foreground _rex_borde("#46494e", 1)
+    hover_background Solid("#26282b")
+    hover_foreground _rex_borde("#ececea", 2)
+    padding (10, 5)
+    yalign 0.5
+
+style rex_boton_text is default:
+    color "#ececea"
+    xalign 0.5
+
+style rex_claro is rex_boton:
+    background Solid("#ececea")
+    hover_background Solid("#ffffff")
+
+style rex_claro_text is rex_boton_text:
+    color "#17181a"
+
+style rex_liso is rex_boton:
+    foreground None
+
+style rex_liso_text is rex_boton_text:
+    color "#9a9ca0"
+
 screen rex_menu():
     modal True
     zorder 1000
@@ -443,62 +477,58 @@ screen rex_menu():
     default editar = None
     default nuevo = ""
     key "K_ESCAPE" action Function(_rex_cerrar)
-    add Solid("#0a0818b0")
+    add Solid("#00000073")
     frame:
-        xalign _REX_X yalign 0.5 xmaximum _rex_t(810) ymaximum _rex_t(620)
+        xalign _REX_X yalign 0.5 xmaximum _rex_t(780) ymaximum _rex_t(630)
         background Solid(_REX_FONDO)
-        padding (24, 18)
+        padding (_rex_t(18), _rex_t(10))
         vbox:
-            spacing 6
+            spacing _rex_t(8)
             hbox:
-                spacing 12
-                text "REX · Trucos" size _rex_t(26) color "#b9b0ff"
-                text "[_REX_TECLA], F7 o Esc para cerrar" size _rex_t(14) color "#ffffff88" yalign 0.5
-                textbutton "Cerrar" action Function(_rex_cerrar) text_size _rex_t(16) yalign 0.5
+                xsize _rex_t(735)
+                spacing _rex_t(12)
+                text "Trucos" size _rex_t(22) color "#ececea" yalign 0.5
+                text "[_REX_TECLA], F7 o Esc para cerrar" size _rex_t(14) color "#9a9ca0" yalign 0.5
+                if not _REX_EST["elegir"]:
+                    textbutton "Cambiar de menú" action Function(_rex_elegir, True) style "rex_boton" text_style "rex_boton_text" text_size _rex_t(15)
+                textbutton "Cerrar" action Function(_rex_cerrar) style "rex_boton" text_style "rex_boton_text" text_size _rex_t(15)
+            add Solid("#2c2e31", ymaximum=1)
             if _REX_EST["elegir"]:
                 # Lo primero: con cuál de los dos menús trabajar.
                 key "1" action Function(_rex_elegir, False)
                 key "2" action Function(_rex_partidas)
-                text "¿Con cuál menú quieres trabajar?" size _rex_t(22) color "#b9b0ff"
+                text "¿Qué quieres hacer?" size _rex_t(15) color "#9a9ca0"
+                textbutton "Cambiar ahora" action Function(_rex_elegir, False) style "rex_liso" text_style "rex_boton_text" text_size _rex_t(20) text_xalign 0.0 xsize _rex_t(735)
+                text "Tecla 1. Lo ves al momento. Después guarda la partida." size _rex_t(14) color "#9a9ca0"
+                textbutton "Cambiar mi partida guardada" action Function(_rex_partidas) style "rex_liso" text_style "rex_boton_text" text_size _rex_t(20) text_xalign 0.0 xsize _rex_t(735)
+                text "Tecla 2. Se abre en la ventana de REX, con copia por si acaso." size _rex_t(14) color "#9a9ca0"
                 null height _rex_t(8)
-                textbutton "1 · En vivo" action Function(_rex_elegir, False) text_size _rex_t(24) text_color "#ffd166" text_hover_color "#ffffff"
-                text "Cambias las cosas mientras juegas y las ves al momento: dinero, afecto, días. Al terminar, guarda la partida en el juego para que queden." size _rex_t(17)
-                null height _rex_t(14)
-                textbutton "2 · Partida guardada" action Function(_rex_partidas) text_size _rex_t(24) text_color "#ffd166" text_hover_color "#ffffff"
-                text "Cambias el archivo de tu partida en una ventana de REX, con copia por si acaso. Guarda en el juego, sal a la pantalla de título, cambia lo que quieras y carga la partida." size _rex_t(17)
-                null height _rex_t(8)
-                text "También puedes pulsar 1 o 2." size _rex_t(14) color "#ffffffaa"
             elif _rex_en_titulo():
-                text "Empieza o carga una partida para usar los trucos." size _rex_t(18)
+                text "Empieza o carga una partida para usar los trucos." size _rex_t(17) color "#ececea"
             elif editar:
-                text _rex_txt(editar[1]) size _rex_t(20)
-                text "Ahora vale " + _rex_txt(_rex_ver(_rex_valor(editar[0]))) size _rex_t(16) color "#ffd166"
+                text _rex_txt(editar[1]) size _rex_t(20) color "#ececea"
+                text "Ahora vale " + _rex_txt(_rex_ver(_rex_valor(editar[0]))) size _rex_t(15) color "#9a9ca0"
                 hbox:
-                    text "Nuevo valor: " size _rex_t(20) yalign 0.5
-                    input value ScreenVariableInputValue("nuevo") length 40 size _rex_t(20) color "#ffffff"
+                    text "Nuevo valor: " size _rex_t(18) color "#ececea" yalign 0.5
+                    input value ScreenVariableInputValue("nuevo") length 40 size _rex_t(18) color "#ececea"
+                if _rex_es_numero(_rex_valor(editar[0])):
+                    hbox:
+                        spacing _rex_t(8)
+                        for n in (-10, -1, 1, 10, 100):
+                            textbutton ("%+d" % n) action [Function(_rex_sumar, editar[0], editar[1], n), SetScreenVariable("nuevo", "")] style "rex_boton" text_style "rex_boton_text" text_size _rex_t(16)
                 hbox:
-                    spacing 20
-                    textbutton "Poner" action [Function(_rex_poner, editar[0], editar[1], nuevo), SetScreenVariable("editar", None)] text_size _rex_t(20)
-                    textbutton "Cancelar" action SetScreenVariable("editar", None) text_size _rex_t(20)
+                    spacing _rex_t(8)
+                    textbutton "Poner" action [Function(_rex_poner, editar[0], editar[1], nuevo), SetScreenVariable("editar", None)] style "rex_claro" text_style "rex_claro_text" text_size _rex_t(17)
+                    textbutton "Volver" action SetScreenVariable("editar", None) style "rex_boton" text_style "rex_boton_text" text_size _rex_t(17)
                 key "K_RETURN" action [Function(_rex_poner, editar[0], editar[1], nuevo), SetScreenVariable("editar", None)]
             else:
                 hbox:
-                    spacing 14
-                    textbutton "Partida" action Function(_rex_pestana, "partida") text_size _rex_t(18) text_color ("#ffd166" if _REX_EST["pest"] == "partida" else "#aaaaaa")
-                    textbutton "Siempre" action Function(_rex_pestana, "siempre") text_size _rex_t(18) text_color ("#ffd166" if _REX_EST["pest"] == "siempre" else "#aaaaaa")
-                    textbutton "Cambiar de menú" action Function(_rex_elegir, True) text_size _rex_t(18)
-                    textbutton "Guardar" action [Function(_rex_cerrar), ShowMenu("save")] text_size _rex_t(18)
-                    if _REX_DESHACER:
-                        textbutton "↶ Deshacer" action Function(_rex_deshacer) text_size _rex_t(18) text_font "DejaVuSans.ttf"
-                    if _REX_FIJOS:
-                        textbutton "Soltar todos" action Function(_rex_soltar) text_size _rex_t(18)
-                if _REX_EST["cambios"]:
-                    text "Cambios sin guardar: " + str(_REX_EST["cambios"]) size _rex_t(15) color "#ffd166"
-                else:
-                    text "Para que los cambios queden, guarda la partida." size _rex_t(15) color "#ffffffaa"
-                hbox:
-                    text "Buscar nombre o número: " size _rex_t(18) yalign 0.5
-                    input value ScreenVariableInputValue("filtro") length 30 size _rex_t(18) color "#ffffff"
+                    spacing _rex_t(8)
+                    textbutton "Partida" action Function(_rex_pestana, "partida") style ("rex_claro" if _REX_EST["pest"] == "partida" else "rex_boton") text_style ("rex_claro_text" if _REX_EST["pest"] == "partida" else "rex_boton_text") text_size _rex_t(15)
+                    textbutton "Siempre" action Function(_rex_pestana, "siempre") style ("rex_claro" if _REX_EST["pest"] == "siempre" else "rex_boton") text_style ("rex_claro_text" if _REX_EST["pest"] == "siempre" else "rex_boton_text") text_size _rex_t(15)
+                    null width _rex_t(12)
+                    text "Buscar: " size _rex_t(15) color "#9a9ca0" yalign 0.5
+                    input value ScreenVariableInputValue("filtro") length 30 size _rex_t(17) color "#ececea" yalign 0.5
                 $ _rex_lista = _rex_variables(filtro, _REX_EST["pest"])
                 $ _rex_fav = _rex_favoritos()
                 # La barra va aparte: con scrollbars "vertical", en los juegos que no definen su ancho
@@ -507,41 +537,62 @@ screen rex_menu():
                     viewport id "rex_vp":
                         mousewheel True
                         draggable True
-                        xsize _rex_t(735)
-                        ysize _rex_t(410)
+                        xsize _rex_t(722)
+                        ysize _rex_t(390)
                         vbox:
-                            spacing 4
+                            spacing _rex_t(6)
                             if _REX_EST["pest"] == "partida" and not filtro:
                                 if _REX_EST["diff"]:
-                                    text "Lo que acaba de cambiar" size _rex_t(18) color "#b9b0ff"
+                                    text "Lo que acaba de cambiar" size _rex_t(14) color "#9a9ca0"
                                     for ruta, nombre, antes, ahora in _REX_EST["diff"]:
                                         hbox:
-                                            spacing 8
-                                            textbutton "❄" action Function(_rex_fijar, ruta, nombre) text_size _rex_t(18) text_font "DejaVuSans.ttf" text_color ("#66ccff" if nombre in _REX_FIJOS else "#888888")
-                                            text _rex_txt(nombre) size _rex_t(16) xmaximum _rex_t(400)
-                                            text _rex_txt(_rex_ver(antes) + u" → " + _rex_ver(ahora)) size _rex_t(16) color "#ffd166"
-                                    text "Todos los valores" size _rex_t(18) color "#b9b0ff"
+                                            spacing _rex_t(8)
+                                            text _rex_txt(nombre) size _rex_t(16) color "#ececea" xsize _rex_t(330) yalign 0.5
+                                            text _rex_txt(_rex_ver(antes) + u" → " + _rex_ver(ahora)) size _rex_t(16) color "#f0b429" xsize _rex_t(180) yalign 0.5
+                                            textbutton ("Fijo" if nombre in _REX_FIJOS else "Fijar") action Function(_rex_fijar, ruta, nombre) style ("rex_claro" if nombre in _REX_FIJOS else "rex_boton") text_style ("rex_claro_text" if nombre in _REX_FIJOS else "rex_boton_text") text_size _rex_t(14)
+                                    text "Todos los valores" size _rex_t(14) color "#9a9ca0"
                                 else:
-                                    text "Cierra el menú, gasta dinero o habla con alguien, y vuelve a abrirlo: aquí sale qué cambió." size _rex_t(14) color "#ffffffaa"
+                                    text "Cierra el menú, haz algo en el juego y vuelve a abrirlo: aquí sale qué cambió." size _rex_t(13) color "#9a9ca0"
                             if not _rex_lista:
-                                text "No encontré nada con eso." size _rex_t(16) color "#ffb3b3"
+                                text "No encontré nada con eso." size _rex_t(15) color "#ef7a6d"
                             for ruta, nombre, tipo in _rex_lista:
                                 $ v = _rex_valor(ruta)
                                 hbox:
-                                    spacing 7
-                                    textbutton ("★" if nombre in _rex_fav else "☆") action Function(_rex_favorito, nombre) text_size _rex_t(18) text_font "DejaVuSans.ttf"
-                                    textbutton "❄" action Function(_rex_fijar, ruta, nombre) text_size _rex_t(18) text_font "DejaVuSans.ttf" text_color ("#66ccff" if nombre in _REX_FIJOS else "#888888")
+                                    spacing _rex_t(6)
+                                    yminimum _rex_t(40)
                                     vbox:
-                                        xsize _rex_t(260)
-                                        text _rex_txt(nombre) size _rex_t(16)
+                                        xsize _rex_t(270)
+                                        yalign 0.5
+                                        text _rex_txt(nombre) size _rex_t(15) color "#ececea"
                                         if tipo:
-                                            text _rex_txt(tipo) size _rex_t(11) color "#b9b0ff"
-                                    text _rex_txt(_rex_ver(v)) size _rex_t(16) min_width _rex_t(90) xmaximum _rex_t(90) color "#ffd166"
+                                            text _rex_txt(tipo) size _rex_t(12) color "#9a9ca0"
+                                    text ("" if isinstance(v, bool) else _rex_txt(_rex_ver(v))) size _rex_t(15) color "#ececea" min_width _rex_t(96) xmaximum _rex_t(96) yalign 0.5
+                                    textbutton ("★" if nombre in _rex_fav else "☆") action Function(_rex_favorito, nombre) style "rex_liso" text_style "rex_liso_text" text_size _rex_t(17) text_font "DejaVuSans.ttf" text_color ("#f0b429" if nombre in _rex_fav else "#9a9ca0")
+                                    textbutton ("Fijo" if nombre in _REX_FIJOS else "Fijar") action Function(_rex_fijar, ruta, nombre) style ("rex_claro" if nombre in _REX_FIJOS else "rex_boton") text_style ("rex_claro_text" if nombre in _REX_FIJOS else "rex_boton_text") text_size _rex_t(14)
                                     if isinstance(v, bool):
-                                        textbutton ("Sí" if v else "No") action Function(_rex_alternar, ruta, nombre) text_size _rex_t(15)
+                                        # Interruptor: la bolita a la derecha y en amarillo es «Sí».
+                                        button:
+                                            action Function(_rex_alternar, ruta, nombre)
+                                            background Solid("#f0b429" if v else "#45484d")
+                                            hover_foreground _rex_borde("#ececea", 2)
+                                            padding (0, 0)
+                                            yalign 0.5
+                                            xsize _rex_t(38)
+                                            ysize _rex_t(22)
+                                            add Solid("#17181a" if v else "#d9d9d7", xmaximum=_rex_t(18), ymaximum=_rex_t(18)) xpos _rex_t(18 if v else 2) ypos _rex_t(2)
                                     else:
-                                        textbutton "✏" action [SetScreenVariable("nuevo", _rex_s(v)), SetScreenVariable("editar", (ruta, nombre))] text_size _rex_t(16) text_font "DejaVuSans.ttf"
+                                        textbutton "Cambiar" action [SetScreenVariable("nuevo", _rex_s(v)), SetScreenVariable("editar", (ruta, nombre))] style "rex_boton" text_style "rex_boton_text" text_size _rex_t(14)
                                         if _rex_es_numero(v):
-                                            for n in (-10, -1, 1, 10, 100):
-                                                textbutton ("%+d" % n) action Function(_rex_sumar, ruta, nombre, n) text_size _rex_t(15)
-                    vbar value YScrollValue("rex_vp") xsize _rex_t(14) ysize _rex_t(410)
+                                            textbutton "-1" action Function(_rex_sumar, ruta, nombre, -1) style "rex_boton" text_style "rex_boton_text" text_size _rex_t(14)
+                                            textbutton "+1" action Function(_rex_sumar, ruta, nombre, 1) style "rex_boton" text_style "rex_boton_text" text_size _rex_t(14)
+                    vbar value YScrollValue("rex_vp") xsize _rex_t(12) ysize _rex_t(390)
+                add Solid("#2c2e31", ymaximum=1)
+                hbox:
+                    xsize _rex_t(735)
+                    spacing _rex_t(8)
+                    text ("Cambios sin guardar: " + str(_REX_EST["cambios"]) if _REX_EST["cambios"] else "") size _rex_t(14) color "#9a9ca0" min_width _rex_t(360) yalign 0.5
+                    if _REX_FIJOS:
+                        textbutton "Soltar todos" action Function(_rex_soltar) style "rex_boton" text_style "rex_boton_text" text_size _rex_t(15)
+                    if _REX_DESHACER:
+                        textbutton "Deshacer" action Function(_rex_deshacer) style "rex_boton" text_style "rex_boton_text" text_size _rex_t(15)
+                    textbutton "Guardar partida" action [Function(_rex_cerrar), ShowMenu("save")] style "rex_claro" text_style "rex_claro_text" text_size _rex_t(15)
