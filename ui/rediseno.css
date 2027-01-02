@@ -164,6 +164,8 @@ body[data-theme="suave"] #rptInicio { color: #f3f0f8; --text: #f3f0f8; --muted: 
 
 /* Minecraft (rex-minecraft.js) */
 #mcPanel { display: grid; gap: 18px; margin-top: 14px; }
+.bib-mc { display: flex; gap: 12px; align-items: center; padding: 10px 14px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel); } .bib-mc[hidden] { display: none; } .bib-mc > div { flex: 1; min-width: 0; } .bib-mc b { display: block; } .bib-mc small { color: var(--muted); font-size: 12.5px; }
+.mc-cubo { width: 36px; height: 36px; flex: none; color: var(--accent2); }
 .mc-tabs, .mc-clases, .mc-op { display: flex; gap: 6px; flex-wrap: wrap; }
 .mc-tabs button { border: 1px solid var(--line); background: none; border-radius: 99px; padding: 8px 18px; font-weight: 600; color: var(--muted); cursor: pointer; }
 .mc-tabs button.on { background: var(--accent); border-color: transparent; color: var(--on-accent); }

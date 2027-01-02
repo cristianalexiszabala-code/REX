@@ -4,7 +4,7 @@
   "use strict";
   const tr = s => (window.RexIdioma?.t ? RexIdioma.t(s) : s);
   const E = s => esc(tr(s));
-  const caja = $("#mcPanel"), boton = $('.nav-item[data-pag="minecraft"]');
+  const caja = $("#mcPanel"), puerta = $("#bibMinecraft");
   const CLASES = [["mod", "Mods"], ["textura", "Texturas"], ["shader", "Shaders"]];
   const MODOS = ["Supervivencia", "Creativo", "Aventura", "Espectador"], DIFS = ["Pacífico", "Fácil", "Normal", "Difícil"];
   let est = null, ver = "", tab = "mods", clase = "mod", texto = "", hallado = null, lista = [], ocupado = "", turno = 0;
@@ -20,10 +20,24 @@
   const hay = () => !!(est && (est.java || est.bedrock));
   async function mirar() {
     est = await invoke("mc_estado");
-    boton.hidden = !hay();
     if (!est.versiones.includes(ver)) ver = est.recomendada || "";
     if (!est.java && tab !== "bedrock") tab = "trucos";
+    pintarPuerta();
   }
+  // Apartado en «Juegos»: solo si hay Minecraft en este equipo.
+  function pintarPuerta() {
+    puerta.hidden = !hay();
+    if (puerta.hidden) return;
+    puerta.innerHTML = `<span class="mc-cubo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg></span>
+      <div><b>Minecraft</b><small>${E(est.java ? "Mods, texturas y trucos para tus mundos" : "Paquetes y trucos para tus mundos")}</small></div>
+      <button class="boton sec mini2" data-ver>${E(est.java ? "Mods y trucos" : "Trucos")}</button><button class="boton mini2" data-jugar>▶ ${E("Jugar")}</button>`;
+    puerta.querySelector("[data-ver]").onclick = () => ir("minecraft");
+    puerta.querySelector("[data-jugar]").onclick = jugar;
+  }
+  // Sin Java abre Bedrock.
+  const jugar = () => invoke("mc_jugar", { version: est.java ? ver : "" }).then(() => aviso(tr("Abriendo Minecraft…"))).catch(malo);
+  $("#mcAtras").onclick = () => ir("biblioteca");
+
   async function entrar() {
     if (!est) caja.innerHTML = `<div class="tarjeta"><p class="ayuda">${E("Buscando tu Minecraft…")}</p></div>`;
     try { await mirar(); } catch (e) { caja.innerHTML = `<div class="tarjeta"><p class="ayuda">${esc(String(e))}</p></div>`; return; }
@@ -177,7 +191,7 @@
     s.onchange = () => { ver = s.value; hallado = null; lista = []; pintar(); cargarLista(); buscar(); };
     const i = $("#mcTexto"); let espera;
     i.oninput = () => { texto = i.value; clearTimeout(espera); espera = setTimeout(() => buscar(), 450); };
-    c("[data-fps]", masFps); c("[data-jugar]", () => invoke("mc_jugar", { version: ver }).catch(malo)); c("[data-archivo]", agregar);
+    c("[data-fps]", masFps); c("[data-jugar]", jugar); c("[data-archivo]", agregar);
     c("[data-clase]", d => { clase = d.clase; hallado = null; pintar(); buscar(); });
     pintarPuestos(); pintarHallados();
   }
@@ -265,6 +279,5 @@
   // Abrir directo en una pestaña (lo usa el buscador).
   function en(t) { tab = t; if (est) { ficha = null; pintar(); cargarTab(); } }
   window.RexMinecraft = { entrar, hay, en };
-  // El botón del menú solo aparece si hay Minecraft en este equipo.
   if (TAURI) setTimeout(() => mirar().catch(() => {}), 2500);
 })();

@@ -250,11 +250,14 @@ fn abrir_lanzador() -> Result<(), String> {
     r.map(|_| ()).map_err(|_| "No pude abrir el lanzador. Ábrelo tú y elige el perfil de REX.".into())
 }
 
-/// Abre el lanzador oficial, con el perfil de REX de esa versión como el último usado si estaba cerrado.
+/// Abre el lanzador oficial, con el perfil de REX de esa versión como el último usado si estaba cerrado. Sin Java, abre Bedrock.
 #[tauri::command]
 pub async fn mc_jugar(version: String) -> Result<(), String> {
     en_hilo(move || {
-        let mc = raiz()?;
+        let Some(mc) = mundos::raiz_java() else {
+            if !hay_bedrock() { return Err("No encuentro Minecraft en este equipo.".into()); }
+            return std::process::Command::new("explorer.exe").arg("minecraft:").spawn().map(|_| ()).map_err(|e| format!("No pude abrir Minecraft: {e}"));
+        };
         if tienda::version_ok(&version) && tienda::leer(&mc, &version)?.iter().any(|p| p.tipo == Some(tienda::Tipo::Mod)) && !lanzador_abierto() {
             fabric::preparar(&mc, &version, &Internet, ram(), false, true, false)?;
         }

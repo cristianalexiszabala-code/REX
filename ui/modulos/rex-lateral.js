@@ -71,7 +71,7 @@
     } else if (abierto) cerrarDetalle();
     document.body.classList.toggle("con-juego", deJuego(pag) && !!abierto);
     document.body.classList.toggle("juego-corto", deJuego(pag) && pag !== "juego");
-    if (deJuego(pag) || pag === "motores") $('.nav-item[data-pag="biblioteca"]').classList.add("activo");
+    if (deJuego(pag) || pag === "motores" || pag === "minecraft") $('.nav-item[data-pag="biblioteca"]').classList.add("activo");
     pintarPestanas();
     if (pag === "juego") resumen();
     if (pag === "mods") window.RexMods?.abrir(juego());
