@@ -112,6 +112,7 @@
     poner(t, CRUZ, FLECHAS);
     poner(t, ["equis", "cuadrado", "select", "start", "circulo", "triangulo", "l1", "r1", "rapido"], ["KeyZ", "KeyA", "ShiftRight", "Enter", "KeyX", "KeyS", "KeyQ", "KeyW", "Space"]);
     if (PS.includes(c)) { poner(t, ["l2", "r2"], ["Digit1", "Digit2"]); poner(t, LI, ["KeyI", "KeyK", "KeyJ", "KeyL"]); poner(t, LD, NUM); }
+    if (c === "ps2") poner(t, LI, FLECHAS); // muchos juegos de PS2 solo se mueven con la palanca
     const hay = new Set(acciones(c));
     return Object.fromEntries(Object.entries(t).filter(([a]) => hay.has(a)));
   }

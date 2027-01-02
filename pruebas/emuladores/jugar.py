@@ -136,6 +136,9 @@ def probar(consola):
         if (cerca(color, AMARILLO) if consola == 'ps1' else tonos > 3) or time.time() > limite:
             break
     print(consola, 'marcha', j.eventos[-1], 'centro', color, 'tonos', tonos)
+    # Un juego tan sencillo tiene que ir a su paso: más lento, el sonido sale cortado.
+    va = [e['velocidad'] for e in j.eventos if e['evento'] == 'marcha'][-1]
+    assert consola != 'ps2' or va >= 85, f'va al {va} %'
     if consola == 'ps1':
         assert cerca(color, AMARILLO), 'la imagen no es la del juego'
         j.pide('guardar', n=1)

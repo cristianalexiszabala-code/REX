@@ -432,7 +432,7 @@ mod pruebas {
     }
     #[test]
     fn prepara_pcsx2_y_rpcs3_con_copia() {
-        let d = std::env::temp_dir().join(format!("rex_emu_{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("rex_emu_ajustes_{}", std::process::id()));
         std::fs::create_dir_all(d.join("inis")).unwrap();
         std::fs::write(d.join("portable.ini"), "").unwrap();
         std::fs::write(d.join("inis/PCSX2.ini"), "[UI]\nSettingsVersion = 1\n[EmuCore]\nEnablePINE = false\n").unwrap();
