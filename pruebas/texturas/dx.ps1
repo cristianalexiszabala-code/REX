@@ -14,7 +14,7 @@ function Poner($d, $bits) { $env:DLL = (Resolve-Path "rex-gancho\target\$bits-pc
 foreach ($bits in 'x86_64', 'i686') {
   $d = "$sal\escena_$bits"; New-Item -ItemType Directory -Force $d | Out-Null
   Copy-Item "rex-gancho\target\$bits-pc-windows-msvc\release\examples\escena.exe" $d
-  & "$d\escena.exe" "$d\sin.ppm" 2; if ($LASTEXITCODE) { throw 'la escena no abre ni sin REX' }
+  & "$d\escena.exe" "$d\sin.ppm" 2 probar; if ($LASTEXITCODE) { & "$d\escena.exe" "$d\sin.ppm" 2 }; if ($LASTEXITCODE) { throw 'la escena no abre ni sin REX' }
   Poner $d $bits
   & "$d\escena.exe" "$d\primera.ppm" 4; if ($LASTEXITCODE) { throw "se cerro con el gancho ($bits)" }
   $e = Estado $d; Write-Host "$bits primera vez: $($e | Out-String)"

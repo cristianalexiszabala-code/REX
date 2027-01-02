@@ -83,6 +83,25 @@ fn main() -> windows::core::Result<()> {
             vistas.push(v);
         }
 
+        // Lo mismo que hace REX, sin REX: así se sabe si un fallo es suyo o del controlador.
+        if a.get(3).is_some() {
+            for (que, tipo, ligero) in [("tipada", DXGI_FORMAT_BC7_UNORM, false), ("sin tipo", DXGI_FORMAT_BC7_TYPELESS, false), ("tipada, otro hilo", DXGI_FORMAT_BC7_UNORM, true), ("sin tipo, otro hilo", DXGI_FORMAT_BC7_TYPELESS, true)] {
+                eprintln!("prueba: {que}");
+                let d = dev.clone();
+                let hacer = move || {
+                    let b = vec![0x40u8; 256 * 256 * 2];
+                    let ini: Vec<_> = (0..9).map(|n| D3D11_SUBRESOURCE_DATA { pSysMem: b.as_ptr() as *const c_void, SysMemPitch: (256u32 >> n).div_ceil(4) * 16, SysMemSlicePitch: 0 }).collect();
+                    let td = D3D11_TEXTURE2D_DESC { Width: 256, Height: 256, MipLevels: 9, ArraySize: 1, Format: tipo, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_IMMUTABLE, BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32, CPUAccessFlags: 0, MiscFlags: 0 };
+                    let (mut t, mut v) = (None, None);
+                    d.CreateTexture2D(&td, Some(ini.as_ptr()), Some(&mut t)).unwrap();
+                    let sd = D3D11_SHADER_RESOURCE_VIEW_DESC { Format: DXGI_FORMAT_BC7_UNORM, ViewDimension: D3D11_SRV_DIMENSION_TEXTURE2D, Anonymous: D3D11_SHADER_RESOURCE_VIEW_DESC_0 { Texture2D: D3D11_TEX2D_SRV { MostDetailedMip: 0, MipLevels: 9 } } };
+                    d.CreateShaderResourceView(&t.unwrap(), Some(&sd), Some(&mut v)).unwrap();
+                };
+                if ligero { std::thread::spawn(hacer).join().unwrap() } else { hacer() }
+            }
+            eprintln!("prueba: bien");
+        }
+
         // Lo que se ve: 3×2 cuadros de 256 (el doble de cada imagen).
         let (w, h) = (768u32, 512u32);
         let (mut rt, mut rtv, mut lee) = (None, None, None);
