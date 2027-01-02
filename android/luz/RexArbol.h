@@ -12,6 +12,13 @@
 #include <utility>
 #include <vector>
 
+// windows.h les da otro significado a estas palabras.
+#undef small
+#undef min
+#undef max
+#undef near
+#undef far
+
 struct RexVec { float x, y, z; };
 static inline RexVec operator-(const RexVec &a, const RexVec &b) { return { a.x - b.x, a.y - b.y, a.z - b.z }; }
 static inline RexVec operator+(const RexVec &a, const RexVec &b) { return { a.x + b.x, a.y + b.y, a.z + b.z }; }

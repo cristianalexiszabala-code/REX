@@ -38,19 +38,23 @@ public:
 	}
 
 	// small: la textura en chico o -1; flags: 1 = tiene huecos, 2 = su Q dice la distancia, 4 = lleva textura.
-	void Add(const RexPunto* p, size_t count, int small, int flags)
+	// id: cuál objeto es, si la consola lo dice; si no, se reconoce por sus coordenadas de textura.
+	void Add(const RexPunto* p, size_t count, int small, int flags, uint64_t id = 0)
 	{
 		for(size_t i = 0; i + 2 < count && Count() < MAX_TRIANGLES; i += 3)
 		{
 			if((p[i].x - p[i + 1].x) * (p[i].y - p[i + 2].y) == (p[i].x - p[i + 2].x) * (p[i].y - p[i + 1].y)) continue;
 			raw_.insert(raw_.end(), p + i, p + i + 3);
-			rawSmall_.push_back({small, flags});
+			rawSmall_.push_back({small, flags, id});
 			for(int k = 0; k < 3; k++) nearest = std::max(nearest, p[i + k].z);
 			if((flags & 2) && samples_.size() < 3000) samples_.push_back({p[i].q, p[i].z});
 		}
 	}
 	int Use(const Small& t) { return UseSmall(t); }
 	std::unordered_map<uint64_t, Small>& Smalls() { return seen_; }
+
+	// Para consolas de las que sí se sabe: z = slope * 1/distancia + base, y el ángulo de la cámara.
+	void Known(double slope, double base, float tanX, float tanY) { known_ = true; slope_ = slope; base_ = base; TAN_X = tanX; TAN_Y = tanY; }
 
 	// Le pone la luz al mundo, sobre su misma imagen. Deja OpenGL movido: quien llama repone lo suyo.
 	void Light()
@@ -126,11 +130,12 @@ public:
 		hasBefore_ = false; failed_ = false; rowsMade_ = 0;
 	}
 
-private:
-	// La consola no dice el ángulo de la cámara: el de casi todos los juegos de la época, a 4:3.
-	static constexpr float TAN_Y = 0.55f, TAN_X = TAN_Y * 4.0f / 3.0f;
+protected:
+	// La PS2 no dice el ángulo de la cámara: el de casi todos los juegos de la época, a 4:3.
+	float TAN_Y = 0.55f, TAN_X = TAN_Y * 4.0f / 3.0f;
+	bool known_ = false;
 	struct Image { GLuint fbo = 0, color = 0, depth = 0; int w = 0, h = 0; };
-	struct Kind { int small, flags; };
+	struct Kind { int small, flags; uint64_t id; };
 	struct Seen { RexVec p[3]; bool twice; };
 
 	static void Filter(GLint f)
@@ -164,19 +169,19 @@ private:
 		}
 	}
 
-	static GLuint Program(const std::string& body)
+	static GLuint Program(const std::string& body, const char* vertex = nullptr, const char* fragment = nullptr)
 	{
 #ifdef GLES_COMPATIBILITY
 		const std::string head = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n";
 #else
 		const std::string head = "#version 330\n";
 #endif
-		const std::string vs = head + "out vec2 v_texcoord;\nvoid main() {\n  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n  v_texcoord = p;\n  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n}\n", fs = head + body;
+		const std::string vs = head + "out vec2 v_texcoord;\nvoid main() {\n  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n  v_texcoord = p;\n  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n}\n", fs = head + (fragment ? fragment : body.c_str()), vs2 = vertex ? head + vertex : vs;
 		const GLuint program = glCreateProgram();
 		for(int i = 0; i < 2; i++)
 		{
 			const GLuint s = glCreateShader(i ? GL_FRAGMENT_SHADER : GL_VERTEX_SHADER);
-			const char* text = i ? fs.c_str() : vs.c_str();
+			const char* text = i ? fs.c_str() : vs2.c_str();
 			glShaderSource(s, 1, &text, nullptr); glCompileShader(s); glAttachShader(program, s); glDeleteShader(s);
 		}
 		glLinkProgram(program);
@@ -239,6 +244,7 @@ private:
 	// z = slope * Q + base: la recta en la que caen casi todos los puntos del mundo.
 	bool Fit()
 	{
+		if(known_) return true;
 		const size_t n = samples_.size();
 		if(n < 20) return slope_ > 0;
 		double low = 1e300, high = -1e300;
@@ -297,7 +303,7 @@ private:
 			for(int s = 0; s < 24; s += 8) { const uint32_t c = (r[2].color >> s) & 255; rgb |= std::min(255u, kind.flags & 4 ? c * 2 : c) << s; }
 			t.color = kind.flags & 1 ? -(float)rgb - 1.0f : (float)rgb;
 			float uv[3][2];
-			uint64_t key = 0;
+			uint64_t key = kind.id;
 			for(int k = 0; k < 3; k++)
 			{
 				const float q = (kind.flags & 2) && r[k].q != 0 ? r[k].q : 1.0f;
