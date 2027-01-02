@@ -260,7 +260,7 @@ pub fn voces_encender(app: AppHandle, cfg: Cfg) -> Result<(), String> {
     let (texto_tx, texto_rx) = std::sync::mpsc::channel();
     let t = Traductor { cfg: cfg.clone(), tx: tx.clone(), memoria: crate::traduccion::ruta_memoria(&app).ok().and_then(|r| Memoria::abrir(&r).ok()) };
     std::thread::Builder::new().name("rex-voces-traducir".into()).spawn(move || t.trabajar(texto_rx)).map_err(|e| e.to_string())?;
-    let o = Obrero { app, cfg: cfg.clone(), tx: tx.clone(), textos: texto_tx, motor: None, oido: None, juego: None, puesto: None, avisado: false };
+    let o = Obrero { app, cfg: cfg.clone(), tx: tx.clone(), textos: texto_tx, motor: None, oido: None, juego: None, puesto: None, avisado: false, parado: Instant::now() };
     std::thread::Builder::new().name("rex-voces".into()).spawn(move || o.trabajar(rx)).map_err(|e| e.to_string())?;
     *s = Some(Sesion { cfg, tx, teclas: Some(teclas) });
     Ok(())
@@ -346,7 +346,8 @@ impl Oyente {
             silero_vad: SileroVadModelConfig {
                 model: Some(base.join(VAD).to_string_lossy().into_owned()),
                 threshold: 0.4,
-                min_silence_duration: 0.35,
+                // Con menos, una pausa corta parte la frase y se traduce mal.
+                min_silence_duration: 0.5,
                 min_speech_duration: 0.2,
                 window_size: VENTANA as i32,
                 max_speech_duration: 8.0,
@@ -522,6 +523,8 @@ impl Traductor {
 // ─────────────── el hilo que manda ───────────────
 
 const CADA: Duration = Duration::from_millis(400);
+/// Parado con el atajo, el modelo se queda este rato por si se vuelve a pulsar; luego devuelve su RAM.
+const SOLTAR: Duration = Duration::from_secs(60);
 
 enum Orden {
     Atajo(Option<Ventana>),
@@ -557,6 +560,8 @@ struct Obrero {
     puesto: Option<Puesto>,
     /// Ya se dijo que el traductor falla.
     avisado: bool,
+    /// Desde cuándo está parado.
+    parado: Instant,
 }
 
 fn quitar() {
@@ -578,7 +583,9 @@ impl Obrero {
             }
             self.tic();
         }
-        // Al salir se sueltan el oído y el canal del modelo.
+        // Al salir se sueltan el oído y el canal del modelo. Se quita otra vez por si «tic» lo repintó al apagar.
+        self.parar();
+        quitar();
     }
 
     fn cfg(&self) -> Cfg {
@@ -667,6 +674,7 @@ impl Obrero {
         ESCUCHA.fetch_add(1, Ordering::SeqCst);
         OYENDO.store(false, Ordering::SeqCst);
         self.oido = None;
+        self.parado = Instant::now();
     }
 
     fn ocultar(&mut self) {
@@ -697,6 +705,9 @@ impl Obrero {
 
     /// Quita lo vencido, sigue al juego si se mueve y suelta todo si se cierra.
     fn tic(&mut self) {
+        if self.oido.is_none() && self.parado.elapsed() > SOLTAR {
+            self.motor = None;
+        }
         let Some(juego) = self.juego.clone() else { return };
         let delante = rp::ventana_delante().filter(|d| d.pid == juego.pid);
         if delante.is_none() && rp::ventana(juego.id).is_none() && crate::pantalla::proceso(juego.pid).is_none() {
@@ -776,5 +787,14 @@ mod pruebas {
         }
         println!("{:?} en {:?}", textos, inicio.elapsed());
         assert!(!textos.is_empty());
+        // REX_VOCES_TRADUCIR=es: también la traducción, frase a frase y con el traductor de este PC.
+        let Ok(d) = std::env::var("REX_VOCES_TRADUCIR") else { return };
+        let cfg = Config { tipo: "local".into(), url: String::new(), modelo: String::new(), clave: None, region: None, lote: 64, nube: None };
+        let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+        for t in textos {
+            let inicio = Instant::now();
+            let r = rt.block_on(proveedores::traducir(&CLIENTE, &cfg, &v("REX_VOCES_IDIOMA"), &d, &BTreeMap::from([("0".to_string(), t.clone())])));
+            println!("{t} => {} en {:?}", r.map(|m| m["0"].clone()).unwrap_or_else(|_| "FALLÓ".into()), inicio.elapsed());
+        }
     }
 }
