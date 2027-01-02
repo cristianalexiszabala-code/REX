@@ -21,6 +21,9 @@ function Probar($g, $dll, $bits, $modos) {
     $todo = Cambio $a $b 0 0 960 540; $marcas = (Cambio $a $b 30 20 234 38) + (Cambio $a $b 748 464 930 508)
     Write-Host ("$g $bits {0}: cambia {1:n2}, marcadores {2:n2}, {3}" -f $modo, $todo, $marcas, ($e -replace '\s+', ' '))
     if ($modo -eq 'plano') { if ($todo -gt 0.01) { throw 'cambio algo en un juego sin 3D' }; continue }
+    # El DirectX 9 por programa de Windows no da profundidades que se puedan leer: aquí solo se ve que avise, no cambie nada y
+    # no se cierre. La luz en DirectX 9 la prueba rayos9.sh.
+    if ($g -eq 'gancho9' -and $e -match 'error=profundidad') { if ($todo -gt 0.01) { throw "cambio algo sin poder ($bits $modo)" }; continue }
     if ($todo -lt 2) { throw "no se noto la luz ($g $bits $modo)" }
     if ($modo -notin 'diferido', 'sinmarcas' -and $marcas -gt 0) { throw "toco los marcadores ($g $bits $modo)" }
     if ($e -notmatch 'piso=1') { throw "no encontro el piso ($g $bits $modo)" }

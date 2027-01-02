@@ -16,7 +16,8 @@ pub fn nivel() -> u32 {
 pub fn anotar(que: &str) {
     static ULTIMA: Mutex<String> = Mutex::new(String::new());
     let mut u = ULTIMA.lock().unwrap_or_else(|p| p.into_inner());
-    if *u == que { return; }
+    // La causa de que no funcione no se tapa con un «no funcionó».
+    if *u == que || (u.starts_with("error=") && que.starts_with("rayos=0")) { return; }
     *u = que.into();
     taller::traza(que);
     if let Some(d) = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("rex_hd"))) { let _ = std::fs::write(d.join("rayos_estado.txt"), que); }
