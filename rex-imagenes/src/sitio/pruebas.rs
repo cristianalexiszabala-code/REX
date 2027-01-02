@@ -63,7 +63,7 @@ fn abrir(d: &Path) -> Sitio { Sitio::con_pintor(juego::abrir_para_texto(d).unwra
 fn buscar(s: &mut Sitio, t: &str) {
     for c in s.juego.texturas.iter().map(|t| t.clave.clone()).collect::<Vec<_>>() {
         let (_, h) = s.leer(&c).unwrap();
-        s.anotar(&c, bloques(t), h);
+        s.anotar(&c, bloques(t), h, false);
     }
     s.guardar().unwrap();
 }

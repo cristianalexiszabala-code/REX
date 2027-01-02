@@ -9,8 +9,8 @@ pub mod sitio;
 /// La app usa la misma versión para las vistas previas.
 pub use image;
 pub use lector::Lector;
+pub use pintar::{dudosa, pintar};
 pub use rex_texturas;
-pub use pintar::pintar;
 use serde::{Deserialize, Serialize};
 
 /// Los modelos vienen dentro del paquete oficial de RapidOCR (Apache-2.0): es un .zip.

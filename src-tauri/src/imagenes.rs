@@ -243,11 +243,23 @@ fn traducir(memoria: Option<&Memoria>, cliente: &reqwest::Client, cfg: &Config, 
     Ok(Some(hechas))
 }
 
+/// Solo letras y números, en minúsculas.
+fn pelado(t: &str) -> String {
+    t.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// ¿El texto es el nombre del juego (o una parte de 4 letras o más)? Es el logo: no se traduce.
+fn es_logo(texto: &str, nombre: &str) -> bool {
+    let (t, n) = (pelado(texto), pelado(nombre));
+    !t.is_empty() && (t == n || (t.chars().count() >= 4 && n.contains(&t)))
+}
+
 /// Lee lo que falte y lo traduce por tandas, guardando sobre la marcha. Ok(true) = lo paró el jugador.
 #[allow(clippy::too_many_arguments)]
 fn trabajar(
     s: &mut Sitio,
-    leer: &dyn Fn(&RgbaImage) -> Result<Vec<Bloque>, String>,
+    nombre: &str,
+    leer: &dyn Fn(&RgbaImage) -> Vec<(Bloque, bool)>,
     traducir: &dyn Fn(&BTreeSet<String>) -> Result<Option<HashMap<String, String>>, String>,
     parar: &AtomicBool,
     hay_juego: &dyn Fn() -> bool,
@@ -259,7 +271,7 @@ fn trabajar(
     let mut hechas = total - faltan.len();
     let mut con_texto = s.textos.imagenes.values().filter(|e| !e.bloques.is_empty()).count();
     avisar(hechas, total, con_texto);
-    let mut cola: Vec<(String, Vec<Bloque>, String)> = vec![];
+    let mut cola: Vec<(String, Vec<Bloque>, String, bool)> = vec![];
     let mut pendientes = BTreeSet::new();
     for (i, c) in faltan.iter().enumerate() {
         while hay_juego() && !parar.load(Ordering::SeqCst) {
@@ -268,23 +280,24 @@ fn trabajar(
         if parar.load(Ordering::SeqCst) {
             return Ok(true);
         }
-        let (bloques, huella) = match s.leer(c) {
-            // Una imagen rara no detiene las demás.
-            Some((im, h)) => (leer(&im).unwrap_or_default(), h),
+        let (leidos, huella) = match s.leer(c) {
+            Some((im, h)) => (leer(&im), h),
             None => Default::default(),
         };
+        let dudosa = leidos.iter().any(|(_, d)| *d);
+        let bloques: Vec<Bloque> = leidos.into_iter().map(|(b, _)| b).collect();
         hechas += 1;
         if !bloques.is_empty() { con_texto += 1; }
-        pendientes.extend(bloques.iter().map(|b| b.texto.clone()));
-        cola.push(((*c).clone(), bloques, huella));
+        pendientes.extend(bloques.iter().filter(|b| !es_logo(&b.texto, nombre)).map(|b| b.texto.clone()));
+        cola.push(((*c).clone(), bloques, huella, dudosa));
         if pendientes.len() >= TANDA || cola.len() >= ESPERA_MAX || i + 1 == faltan.len() {
             let Some(t) = traducir(&pendientes)? else { return Ok(true) };
             let _c = candado();
-            for (c, mut bloques, h) in cola.drain(..) {
+            for (c, mut bloques, h, dudosa) in cola.drain(..) {
                 for b in &mut bloques {
-                    b.traduccion = t.get(&b.texto).cloned().unwrap_or_default();
+                    b.traduccion = if es_logo(&b.texto, nombre) { String::new() } else { t.get(&b.texto).cloned().unwrap_or_default() };
                 }
-                s.anotar(&c, bloques, h);
+                s.anotar(&c, bloques, h, dudosa);
             }
             s.guardar()?;
             pendientes.clear();
@@ -310,7 +323,7 @@ fn cambiar_idiomas(s: &mut Sitio, origen: &str, destino: &str) -> Result<(), Str
     s.guardar()
 }
 
-async fn hacer(app: AppHandle, carpeta: String, cfg: Config, origen: String, destino: String, turno: Turno) {
+async fn hacer(app: AppHandle, carpeta: String, nombre: String, cfg: Config, origen: String, destino: String, turno: Turno) {
     let parar = turno.0.clone();
     let ultimo = Arc::new(Mutex::new(Evento { carpeta: carpeta.clone(), ..Default::default() }));
     let r: Result<bool, String> = async {
@@ -342,7 +355,9 @@ async fn hacer(app: AppHandle, carpeta: String, cfg: Config, origen: String, des
             let base = Evento { carpeta: c.clone(), fase: "trabajando", ..Default::default() };
             trabajar(
                 &mut s,
-                &|im| lector.leer(im, &origen),
+                &nombre,
+                // Una imagen rara no detiene las demás.
+                &|im| lector.leer(im, &origen).unwrap_or_default().into_iter().map(|b| { let d = rex_imagenes::dudosa(im, &b); (b, d) }).collect(),
                 &|textos| traducir(memoria.as_ref(), &cliente, &cfg, &origen, &destino, textos, &parar2),
                 &parar2,
                 &crate::acelerador::hay_juego_abierto,
@@ -383,10 +398,10 @@ fn idiomas_validos(origen: &str, destino: &str) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn imagenes_buscar(app: AppHandle, carpeta: String, cfg: Config, origen: String, destino: String) -> Result<(), String> {
+pub fn imagenes_buscar(app: AppHandle, carpeta: String, nombre: String, cfg: Config, origen: String, destino: String) -> Result<(), String> {
     idiomas_validos(&origen, &destino)?;
     let turno = Turno::tomar(&carpeta)?;
-    tauri::async_runtime::spawn(hacer(app, carpeta, cfg, origen, destino, turno));
+    tauri::async_runtime::spawn(hacer(app, carpeta, nombre, cfg, origen, destino, turno));
     Ok(())
 }
 
@@ -403,11 +418,12 @@ pub struct Fila {
     clave: String,
     bloques: Vec<Bloque>,
     usar: bool,
+    dudosa: bool,
     puesta: bool,
 }
 
 fn fila(clave: &str, e: &Entrada) -> Fila {
-    Fila { clave: clave.into(), bloques: e.bloques.clone(), usar: e.usar, puesta: e.huella.is_some() }
+    Fila { clave: clave.into(), bloques: e.bloques.clone(), usar: e.usar, dudosa: e.dudosa, puesta: e.huella.is_some() }
 }
 
 #[derive(Serialize)]
@@ -540,8 +556,9 @@ mod pruebas {
         (d, s)
     }
 
-    fn un_bloque(im: &RgbaImage) -> Result<Vec<Bloque>, String> {
-        Ok(vec![Bloque { texto: format!("Text {}", im.get_pixel(0, 0)[0]), caja: Caja { x: 0, y: 0, w: 8, h: 8 }, ..Default::default() }])
+    fn un_bloque(im: &RgbaImage) -> Vec<(Bloque, bool)> {
+        let n = im.get_pixel(0, 0)[0];
+        vec![(Bloque { texto: format!("Text {n}"), caja: Caja { x: 0, y: 0, w: 8, h: 8 }, ..Default::default() }, n == 1)]
     }
 
     #[test]
@@ -553,13 +570,16 @@ mod pruebas {
             tandas.set(tandas.get() + 1);
             Ok(Some(t.iter().map(|x| (x.clone(), format!("es {x}"))).collect()))
         };
-        let paro = trabajar(&mut s, &un_bloque, &traducir, &parar, &|| false, &|hechas, _, _| if hechas == 30 { parar.store(true, Ordering::SeqCst) }).unwrap();
+        let paro = trabajar(&mut s, "Juego", &un_bloque, &traducir, &parar, &|| false, &|hechas, _, _| if hechas == 30 { parar.store(true, Ordering::SeqCst) }).unwrap();
         assert!(paro && s.textos.imagenes.len() == ESPERA_MAX, "{}", s.textos.imagenes.len());
         parar.store(false, Ordering::SeqCst);
         let mut s = Sitio::abrir(juego::abrir_para_texto(&d).unwrap()).unwrap();
-        assert!(!trabajar(&mut s, &un_bloque, &traducir, &parar, &|| false, &|_, _, _| {}).unwrap());
+        assert!(!trabajar(&mut s, "Juego", &un_bloque, &traducir, &parar, &|| false, &|_, _, _| {}).unwrap());
         assert_eq!(s.textos.imagenes.len(), 60);
         assert!(s.textos.imagenes.values().all(|e| e.bloques[0].traduccion.starts_with("es Text")));
+        // Sobre un dibujo con detalle: entra apagada.
+        assert!(s.textos.imagenes["images/001.png"].dudosa && !s.textos.imagenes["images/001.png"].usar);
+        assert!(s.textos.imagenes["images/002.png"].usar);
         assert_eq!(tandas.get(), 3);
         // Corregir se recuerda; cambiar de idioma sin nada puesto empieza de cero.
         corregir(&mut s, None, "images/000.png", false, &["Hola".into()]).unwrap();
@@ -573,7 +593,7 @@ mod pruebas {
     #[test]
     fn si_el_traductor_falla_no_se_anota() {
         let (_, mut s) = juego_de_prueba("falla", 3);
-        let r = trabajar(&mut s, &un_bloque, &|_| Err("sin clave".into()), &AtomicBool::new(false), &|| false, &|_, _, _| {});
+        let r = trabajar(&mut s, "Juego", &un_bloque, &|_| Err("sin clave".into()), &AtomicBool::new(false), &|| false, &|_, _, _| {});
         assert!(r.is_err() && s.textos.imagenes.is_empty());
     }
 
@@ -596,6 +616,13 @@ mod pruebas {
         hacer_zip();
         instalar_lector(&d.join("p.zip"), "ABC", "abc", &d.join("lector")).unwrap();
         assert!(lector_listo(&d.join("lector")));
+    }
+
+    #[test]
+    fn el_logo_no_se_traduce() {
+        for (t, si) in [("EVENICLE", true), ("Even-icle!", true), ("icle", true), ("Eve", false), ("Start", false), ("...", false)] {
+            assert_eq!(es_logo(t, "Evenicle"), si, "{t}");
+        }
     }
 
     #[test]

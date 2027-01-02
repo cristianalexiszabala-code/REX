@@ -38,6 +38,9 @@ fn si() -> bool { true }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Entrada {
     pub bloques: Vec<Bloque>,
+    /// Texto sobre un dibujo con mucho detalle: entra apagada para que el jugador la mire antes.
+    #[serde(default)]
+    pub dudosa: bool,
     /// El jugador puede dejar una imagen como estaba.
     #[serde(default = "si")]
     pub usar: bool,
@@ -256,9 +259,9 @@ impl Sitio {
     }
 
     /// Guarda lo leído de una imagen (aunque no tenga texto, para no leerla otra vez).
-    pub fn anotar(&mut self, clave: &str, bloques: Vec<Bloque>, leida: String) {
-        let e = self.textos.imagenes.entry(clave.to_string()).or_insert_with(|| Entrada { usar: true, ..Default::default() });
-        e.bloques = bloques;
+    pub fn anotar(&mut self, clave: &str, bloques: Vec<Bloque>, leida: String, dudosa: bool) {
+        let e = self.textos.imagenes.entry(clave.to_string()).or_insert_with(|| Entrada { usar: !dudosa, ..Default::default() });
+        (e.bloques, e.dudosa) = (bloques, dudosa);
         e.leida = leida;
     }
 
