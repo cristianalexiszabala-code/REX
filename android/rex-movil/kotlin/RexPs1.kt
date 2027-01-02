@@ -67,6 +67,8 @@ object Ps1Nativo {
     /** Cuándo mostrar el cuadro que se va a pedir, en el reloj de System.nanoTime (0 = ya). Devuelve cuánto esperó el anterior. */
     @JvmStatic external fun hora(ns: Long): Long
     @JvmStatic external fun forzados(): Int
+    /** El mismo sonido, alargado lo justo si el juego va por debajo de su velocidad (ps1/src/sonido.rs). */
+    @JvmStatic external fun parejo(s: ShortArray, en: Int, caben: Int, hz: Int): ShortArray?
     @JvmStatic external fun segundo(botones: Int, lx: Int, ly: Int, rx: Int, ry: Int)
     @JvmStatic external fun orden(que: String, datos: String): String
     @JvmStatic external fun cerrar()
@@ -285,8 +287,10 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         val pista = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
             .setAudioFormat(AudioFormat.Builder().setSampleRate(hz).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
-            .setBufferSizeInBytes(maxOf(minimo, (hz / fps * 8).toInt() * 4)).setTransferMode(AudioTrack.MODE_STREAM).build()
-        val caben = pista.bufferSizeInFrames
+            .setBufferSizeInBytes(maxOf(minimo, (hz / fps * 16).toInt() * 4)).setTransferMode(AudioTrack.MODE_STREAM).build()
+        // Empieza con 8 cuadros de sonido guardado y sube hasta 16 solo si se oye algún corte: más guardado, más tarde suena.
+        pista.setBufferSizeInFrames(maxOf(minimo / 4, (hz / fps * 8).toInt()))
+        var caben = pista.bufferSizeInFrames; var huecos = 0; var alarga = 0
         val cuadroNs = (1e9 / fps).toLong()
         // Android 12+: se le dice cuánto tarda cada cuadro para que suba la velocidad del procesador a tiempo.
         var pista2 = if (Build.VERSION.SDK_INT >= 31) try {
@@ -300,11 +304,12 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             while (true) { val t = cola.poll() ?: break; t() }
             // De vuelta de otra app la pantalla está en negro: unos cuadros para que se vea dónde iba.
             if (pausa && repintar > 0 && enPantalla && !preguntando) { repintar--; Ps1Nativo.cuadro(0, 0, 0, 0, 0, 50); continue }
-            if (pausa) { if (pista.playState == AudioTrack.PLAYSTATE_PLAYING) pista.pause(); Thread.sleep(15); siguiente = System.nanoTime(); desde = siguiente; nDesde = n; muestras = 0; lentos = 0; dejarNucleos(); continue }
+            if (pausa) { if (pista.playState == AudioTrack.PLAYSTATE_PLAYING) pista.pause(); huecos = pista.underrunCount; Thread.sleep(15); siguiente = System.nanoTime(); desde = siguiente; nDesde = n; muestras = 0; lentos = 0; dejarNucleos(); continue }
             if (pista.playState != AudioTrack.PLAYSTATE_PLAYING) pista.play()
             val en = escritos - (pista.playbackHeadPosition.toLong() and 0xFFFFFFFFL)
             val toques = tacto; val rapido = !amigos && (rapido || toques and RAPIDO != 0)
-            val lleno = if (rapido) 100 else (en.coerceIn(0, caben.toLong()) * 100 / (caben * META)).toInt().coerceAtMost(100)
+            // Alargado, el sonido parece lleno: al núcleo se le dice que va corto, para que salte imágenes si lo tiene permitido.
+            val lleno = if (rapido) 100 else if (alarga > 0) 20 else (en.coerceIn(0, caben.toLong()) * 100 / (caben * META)).toInt().coerceAtMost(100)
             // La imagen va con el reloj, corregido por cuánto sonido queda: Android lo saca a empujones de 20 ms.
             // Tras un tirón se recuperan hasta 4 cuadros sin esperar; si no, el sonido se corta.
             siguiente = maxOf(siguiente + (medio * (1 + if (callados > 8) 0.0 else ((en.toDouble() / caben - META) * .1).coerceIn(-.05, .05))).toLong(), System.nanoTime() - (medio * 4).toLong())
@@ -326,15 +331,22 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 else {
                     // El primer cuadro tras una carga trae sonido de más: no cuenta para el ritmo.
                     if (tras > 0) tras-- else medio = (medio + (s.size / 2 * 1e9 / hz / (callados + 1) - medio) * .05).coerceIn(5e6, 1e8); callados = 0
-                    pista.write(s, 0, s.size); escritos += s.size / 2 }
+                    val queda = escritos - (pista.playbackHeadPosition.toLong() and 0xFFFFFFFFL)
+                    val d = Ps1Nativo.parejo(s, queda.coerceIn(0, caben.toLong()).toInt(), caben, hz) ?: s
+                    alarga = if (d.size > s.size) 12 else maxOf(0, alarga - 1)
+                    pista.write(d, 0, d.size); escritos += d.size / 2 }
             }
             // La tarjeta de memoria se revisa cada 3 segundos: si el juego guardó, queda en el teléfono.
             muestras += s.size / 2
+            if (rapido || cargando) huecos = pista.underrunCount
             if (rapido) { muestras = 0; lentos = 0; velocidad = 0; desde = t0; nDesde = n }
             if (t0 - desde >= 1_000_000_000L) {
                 segundos++   // solo juego de verdad: ni pausas, ni ⏩, ni segundo plano
                 // La velocidad de verdad la dice el sonido: cuánto juego hubo en este segundo.
                 val v = (muestras * 1e9 / (t0 - desde) / hz * 100).roundToInt(); muestras = 0; velocidad = min(v, 100)
+                val u = pista.underrunCount
+                if (u > huecos && tras == 0 && v >= 50 && n > fps * 3 && caben < pista.bufferCapacityInFrames) { pista.setBufferSizeInFrames(caben + (hz / fps * 2).toInt()); caben = pista.bufferSizeInFrames; android.util.Log.i("rex", "sonido: ${u - huecos} cortes, ahora caben $caben, velocidad $v") }
+                huecos = u
                 // Para el puntaje del celular: cómo va de verdad, sin el arranque ni las cargas.
                 if (n > fps * 20 && v >= 5 && tras == 0) { sumaV += velocidad; if (++segV == 60) anotarVelocidad(sumaV, segV) }
                 val midiendo = n > fps * 20 && tras == 0 && !rapido && probarNucleos(velocidad)
