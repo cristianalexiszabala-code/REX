@@ -162,11 +162,14 @@ function pantalla(f) {
       }
       const a = primero.a && primero.a.unicas ? primero.a : await analizar();
       exige(a.unicas > 0, 'No encontró textos.');
+      const desde = t.servidor.lineas.length;
       await rex.js('window.__fin=null');
       await rex.orden('traduccion_iniciar', { carpeta: dir, cfg: t.cfg, origen: 'en', destino: 'es' });
       let f; for (let i = 0; i < 600 && !(f = await rex.js('return window.__fin')); i++) await S(200);
       exige(f, 'La traducción no terminó en dos minutos.');
-      exige(f.total > 0 && !f.fallidas && f.hechas === f.total, `Terminó con ${f.hechas} de ${f.total} textos (${f.fallidas} fallaron). ${f.mensaje}`);
+      // «日本語» o «한국어» en el menú de idiomas: el traductor de mentira los devuelve igual y REX hace bien en dejar el original.
+      const idiomas = new Set(t.servidor.lineas.slice(desde).filter(x => /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]+$/u.test(x))).size;
+      exige(f.total > 0 && f.fallidas === idiomas && f.hechas + f.fallidas === f.total, `Terminó con ${f.hechas} de ${f.total} textos (${f.fallidas} fallaron). ${f.mensaje}`);
       for (let i = 0; ; i++) try { await rex.orden('traduccion_aplicar', { carpeta: dir, origen: 'en', destino: 'es' }); break; } catch (e) { if (i > 10 || !/Espera a que termine/.test(e.message)) throw e; await S(300); }
       if (J.unity) { // lo mismo que pide el juego mientras se juega
         const ini = fs.readFileSync(path.join(dir, 'BepInEx/config/AutoTranslatorConfig.ini'), 'utf8'), url = ini.match(/^Url=(.+)$/m)[1].trim();
