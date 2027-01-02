@@ -122,6 +122,7 @@
     $$('#pestanas button[data-ir="telefono"]').forEach(b => b.classList.add("activa"));
     pintar();
     for (const c of ["psp", "ps2"]) if (!NUESTRO[c]) inv("ps1_estado", { consola: c, motor: "rex" }).then(x => { if (x?.sirve) { NUESTRO[c] = x.nombre; VIEJO[c] = !!x.viejo; pintar(); } }).catch(() => {});
+    inv("ps1_estado", { consola: "ps1" }).then(x => { if (x?.sirve && !!x.viejo !== !!VIEJO.ps1) { VIEJO.ps1 = x.viejo; pintar(); } }).catch(() => {});
     if (!TEL) inv("celular_evaluar", { renderer: renderer() }).then(t => { TEL = t; pintar(); }).catch(() => {});
     try { ESTADO = await inv("play_estado"); } catch (e) { return aviso(String(e), true); }
     // La lista de la última vez sale de una; por detrás se revisa.
@@ -252,7 +253,7 @@
   };
   function pintarMotor() {
     const m = $("#psMotor"), d = MOTOR[tab], hoy = motorGeneral(tab);
-    $("#psMotorNuevo").hidden = !VIEJO[tab]; $("#psMotorNuevo").textContent = `⬆ Actualizar ${NUESTRO[tab]}`;
+    $("#psMotorNuevo").hidden = !VIEJO[tab]; $("#psMotorNuevo").textContent = `⬆ Actualizar ${NUESTRO[tab] || "el motor de PS1"}`;
     m.hidden = !d || !NUESTRO[tab];
     if (m.hidden || m.dataset.hoy === tab + hoy) return;
     m.dataset.hoy = tab + hoy;
@@ -357,7 +358,7 @@
         <button class="b primario ancho" data-a="abrir">📄 Abrir un juego</button><button class="b ancho" data-a="otra">📁 Escoger otra carpeta</button>`,
         x => (x === "abrir" ? abrirArchivo() : $('.vista[data-vista="play"] [data-ps="carpeta"]').click()));
     }
-    if (a === "motor-nuevo") { const c = tab; bajarMotor(c, "rex").then(x => { if (x === true) { VIEJO[c] = false; pintarMotor(); aviso(`${NUESTRO[c]} quedó al día`); } }); }
+    if (a === "motor-nuevo") { const c = tab; bajarMotor(c, "rex").then(x => { if (x === true) { VIEJO[c] = false; pintarMotor(); aviso(`${NUESTRO[c] || "El motor de PS1"} quedó al día`); } }); }
     if (a === "buscar") buscar();
     if (a === "abrir") abrirArchivo();
     if (a === "conseguir") conseguir();

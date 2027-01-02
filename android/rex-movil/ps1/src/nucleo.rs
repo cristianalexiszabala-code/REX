@@ -238,6 +238,7 @@ fn repaso(c: Consola, ops: &HashMap<String, String>) {
     grafica::poner_repaso(x("nitidez").parse().unwrap_or(0), x("vivos") == "enabled");
     grafica::poner_limpieza(x("bordes").parse().unwrap_or(0), x("escalado") == "enabled");
     grafica::poner_medias(x("medias") == "enabled");
+    grafica::poner_luz(c == Consola::Ps1 && ["luz", "reflejos", "detalle"].iter().any(|k| !matches!(x(k), "" | "0")));
 }
 fn imagen_ps2(ops: &HashMap<String, String>) -> Option<(u32, u32)> {
     let m: u32 = ops.get("play_res_multi").or_else(|| ops.get("pcsx2_upscale_multiplier"))?.trim_end_matches('x').parse().ok()?;
@@ -433,6 +434,7 @@ impl Partida {
             f!(lib, "retro_get_system_info", unsafe extern "C" fn(*mut Info))(&mut i);
             f!(lib, "retro_run", Nada)
         };
+        grafica::LUZ.store(unsafe { lib.get::<Nada>(b"retro_rex_luz\0") }.map_or(0, |f| *f as usize), std::sync::atomic::Ordering::SeqCst);
         let j = Juego { ruta: ruta.as_ptr(), datos: std::ptr::null(), tam: 0, meta: std::ptr::null() };
         unsafe {
             if !f!(lib, "retro_load_game", unsafe extern "C" fn(*const Juego) -> bool)(&j) {
@@ -770,6 +772,7 @@ impl Drop for Partida {
             for n in [&b"retro_unload_game\0"[..], b"retro_deinit\0"] { if let Ok(x) = self.lib.get::<Nada>(n) { x() } }
         }
         poner_pintor(None);
+        grafica::LUZ.store(0, std::sync::atomic::Ordering::SeqCst);
         *GRAFICA.lock().unwrap_or_else(|e| e.into_inner()) = None;
         *ESTADO.lock().unwrap_or_else(|e| e.into_inner()) = None;
         archivos::poner(vec![]);
