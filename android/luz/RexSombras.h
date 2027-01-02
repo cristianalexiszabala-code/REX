@@ -208,6 +208,8 @@ static const char * const rexLitFs = R"(
     if (dot(n, p) > 0.0) n = -n;
     // Only within the same surface: an edge between two things isn't relief.
     float same = step(max(max(abs(l.z), abs(r.z)), max(abs(b.z), abs(t.z))), z * 0.03);
+    // Nor is the corner where two walls meet.
+    same *= 1.0 - smoothstep(0.0015, 0.004, max(abs(l.z - r.z), abs(b.z - t.z)) / z);
     vec2 slope = vec2(LUM(TEX(tex, uv + dx).rgb) - LUM(TEX(tex, uv - dx).rgb), LUM(TEX(tex, uv + dy).rgb) - LUM(TEX(tex, uv - dy).rgb));
     // A step of 1/31 is only a console that has few colors: those bands aren't relief.
     float steep = length(slope);
