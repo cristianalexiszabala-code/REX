@@ -44,25 +44,32 @@
     $$("[data-atajo]", t).forEach(x => { x.textContent = P.atajos[x.dataset.atajo].n; });
   }
 
-  function capturar(boton, k) {
-    const nombre = () => { boton.classList.remove("esperando"); $(`[data-atajo="${k}"]`, t).textContent = P.atajos[k].n; boton.textContent = tr("Cambiar"); };
-    const fin = () => { removeEventListener("keydown", tecla, true); boton.removeEventListener("blur", cancelar); nombre(); };
-    const cancelar = () => fin();
-    async function tecla(e) {
-      if (e.key === "Tab") return fin();
-      e.preventDefault(); e.stopPropagation();
-      if (["Control", "Shift", "Alt", "AltGraph", "Meta"].includes(e.key)) return;
-      if (e.key === "Escape") return fin();
-      if (!e.ctrlKey && !e.altKey && !/^F\d+$/.test(e.key)) return root.aviso("Usa Ctrl o Alt con una tecla, o una tecla F.", "var(--warn)");
-      const n = root.RexEscritorio.combo(e).replace(/ $/, "Espacio");
-      const nuevo = { ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, c: e.keyCode, n }, antes = P.atajos[k];
-      if (ATAJOS.some(([o]) => o !== k && P.atajos[o].n === n)) return root.aviso("Ese atajo ya lo usa otra acción de la pantalla.", "var(--warn)");
-      P.atajos[k] = nuevo; fin();
-      if (estado.encendido && !await encender()) P.atajos[k] = antes;
-      guardar(); pintar();
-    }
-    boton.classList.add("esperando"); boton.textContent = tr("Pulsa las teclas… (Esc cancela)");
-    addEventListener("keydown", tecla, true); boton.addEventListener("blur", cancelar);
+  /** Espera las teclas nuevas en un botón «Cambiar» (lo usa también rex-voces.js). Devuelve el atajo o null si se cancela. */
+  function capturarAtajo(boton) {
+    return new Promise(listo => {
+      const fin = v => { removeEventListener("keydown", tecla, true); boton.removeEventListener("blur", cancelar); boton.classList.remove("esperando"); boton.textContent = tr("Cambiar"); listo(v); };
+      const cancelar = () => fin(null);
+      function tecla(e) {
+        if (e.key === "Tab") return fin(null);
+        e.preventDefault(); e.stopPropagation();
+        if (["Control", "Shift", "Alt", "AltGraph", "Meta"].includes(e.key)) return;
+        if (e.key === "Escape") return fin(null);
+        if (!e.ctrlKey && !e.altKey && !/^F\d+$/.test(e.key)) return root.aviso("Usa Ctrl o Alt con una tecla, o una tecla F.", "var(--warn)");
+        const n = root.RexEscritorio.combo(e).replace(/ $/, "Espacio");
+        fin({ ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, c: e.keyCode, n });
+      }
+      boton.classList.add("esperando"); boton.textContent = tr("Pulsa las teclas… (Esc cancela)");
+      addEventListener("keydown", tecla, true); boton.addEventListener("blur", cancelar);
+    });
+  }
+  async function capturar(boton, k) {
+    const nuevo = await capturarAtajo(boton);
+    if (!nuevo) return;
+    const antes = P.atajos[k];
+    if (ATAJOS.some(([o]) => o !== k && P.atajos[o].n === nuevo.n)) return root.aviso("Ese atajo ya lo usa otra acción de la pantalla.", "var(--warn)");
+    P.atajos[k] = nuevo;
+    if (estado.encendido && !await encender()) P.atajos[k] = antes;
+    guardar(); pintar();
   }
 
   function irA() {
@@ -130,11 +137,11 @@
   });
 
   root.__TAURI__.event?.listen("pantalla-aviso", e => root.aviso(tr(String(e.payload)), "var(--warn)"));
-  leerEstado().then(e => {
+  const listo = leerEstado().then(e => {
     if (!e?.disponible) return;
     crear();
     // eslint-disable-next-line no-undef
     if (typeof COMANDOS !== "undefined") COMANDOS.push(["Traducir lo que sale en pantalla", irA]);
   });
-  root.RexPantalla = { abrir: irA };
+  root.RexPantalla = { abrir: irA, capturarAtajo, listo };
 })(window);

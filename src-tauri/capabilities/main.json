@@ -307,7 +307,14 @@
     "allow-pantalla-estado",
     "allow-pantalla-encender",
     "allow-pantalla-apagar",
-    "allow-pantalla-instalar-idioma"
+    "allow-pantalla-instalar-idioma",
+    "allow-voces-estado",
+    "allow-voces-descargar",
+    "allow-voces-borrar",
+    "allow-voces-encender",
+    "allow-voces-apagar",
+    "allow-voces-probar",
+    "allow-voces-repartir"
   ],
   "windows": [
     "main"

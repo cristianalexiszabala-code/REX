@@ -161,7 +161,7 @@ fn ignorado(pid: u32, exe: &Path) -> bool {
 }
 
 #[cfg(windows)]
-mod delante {
+pub(crate) mod delante {
     use std::path::PathBuf;
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
@@ -189,7 +189,7 @@ mod delante {
 }
 
 #[cfg(not(windows))]
-mod delante {
+pub(crate) mod delante {
     pub fn pid() -> u32 {
         0
     }

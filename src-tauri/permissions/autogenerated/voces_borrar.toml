@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-voces-borrar"
+description = "Enables the voces_borrar command without any pre-configured scope."
+commands.allow = ["voces_borrar"]
+
+[[permission]]
+identifier = "deny-voces-borrar"
+description = "Denies the voces_borrar command without any pre-configured scope."
+commands.deny = ["voces_borrar"]

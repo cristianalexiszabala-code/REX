@@ -180,6 +180,7 @@
     juegoD("quitar-trad", "Quitar la traducción", ["Traducir"], j => aTraducir(j, "#btnDeshacer")),
     dest("pantalla", "Traducir lo que sale en pantalla", ["Traducir"], aPagina("traducir", "#rpTarjeta"), { si: () => !!q1("#rpTarjeta") }),
     juegoD("img-texto", "Traducir el texto de las imágenes", ["Traducir"], j => aTraducir(j, "#riTarjeta")),
+    dest("voces", "Subtítulos y doblaje de las voces", ["Traducir"], aPagina("traducir", "#rvTarjeta"), { si: () => !!q1("#rvTarjeta") }),
     juegoD("corregir", "Corregir un texto mientras juego (F8)", ["Traducir"], j => aTraducir(j, "#trGuia")),
     juegoD("sin-ia", "Traducir sin IA y sin clave", ["Traducir"], j => aTraducir(j, "#trModos")),
     aj("idioma-rex", "Cambiar el idioma de REX", "idioma.app", "Idioma y región"),
@@ -231,7 +232,7 @@
   const TARJETAS = [["col.estilo", "Estilo Neón, Pop o Suave", "Colores"], ["ui.diseno", "Diseño de la app", "Apariencia"], ["fondo.activo", "Fondo animado", "Fondo animado"],
     ["fondo.solo", "Ver solo el fondo", "Fondo animado"], ["voz.descarga", "Descargar la voz de REX", "Sonido y voz"], ["rend.adaptable", "Modo adaptable", "Rendimiento"]];
   // Comandos que hacen lo mismo que un destino: sale solo el destino.
-  const REPETIDOS = { "Buscar una traducción lista": "compartidas", "Traducir": "traducir", "Traducir lo que sale en pantalla": "pantalla", "Agregar juego a la biblioteca": "agregar", "Cofre de partidas": "copia-partida", "Algo no funciona (informe para pedir ayuda)": "error",
+  const REPETIDOS = { "Buscar una traducción lista": "compartidas", "Traducir": "traducir", "Traducir lo que sale en pantalla": "pantalla", "Subtítulos y doblaje de las voces": "voces", "Agregar juego a la biblioteca": "agregar", "Cofre de partidas": "copia-partida", "Algo no funciona (informe para pedir ayuda)": "error",
     "Tutorial de REX": "tutorial", "Actualizaciones: ver qué trae cada versión": "actualizar", "Optimizar para mi PC": "pc-lento" };
   const EJEMPLOS = ["Más dinero", "Va lento", "Traducir un juego", "Conectar el celular", "Cambiar los colores"];
 

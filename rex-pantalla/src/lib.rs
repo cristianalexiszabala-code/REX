@@ -4,6 +4,8 @@
 //! - lector: lee el texto con el lector que ya trae Windows (Windows.Media.Ocr): sin modelos en RAM.
 //! - capa: carteles encima del juego. Deja pasar el ratón, nunca toma el foco y no sale en las capturas.
 //! - zona: elegir con el ratón el trozo de pantalla que se lee.
+//! - sonido: oír solo el juego, para poner subtítulos a las voces.
+//! - doblaje: hablar por el altavoz con el juego más bajito. tono: lo agudo de una voz.
 //! - teclas: atajos que funcionan con el juego delante.
 //!
 //! Todas las coordenadas son píxeles reales de la pantalla. Fuera de Windows todo devuelve error o vacío.
@@ -13,9 +15,16 @@ mod capa;
 #[cfg(windows)]
 mod captura;
 #[cfg(windows)]
+mod doblaje;
+#[cfg(windows)]
 mod lector;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod libro;
+#[cfg(windows)]
+mod sonido;
 #[cfg(windows)]
 mod teclas;
+mod tono;
 #[cfg(windows)]
 mod zona;
 
@@ -96,6 +105,9 @@ pub fn elegir_lector(instalados: &[String], idioma: &str) -> Option<String> {
     })
 }
 
+/// Muestras por segundo que entrega `Oido`.
+pub const HZ: u32 = 16_000;
+
 const CELDA: i32 = 16;
 
 /// Resumen de la imagen (brillo medio y contraste de cada cuadrito de 16 px) para saber si cambió algo sin leerla.
@@ -156,12 +168,18 @@ fn negra(i: &Imagen) -> bool {
 
 // ─────────────── lo que usa REX ───────────────
 
+pub use tono::tono_de_voz;
+
 #[cfg(windows)]
-pub use capa::{mostrar, ocultar, se_esconde_de_capturas, viendo};
+pub use capa::{mostrar, ocultar, quitar_subtitulo, se_esconde_de_capturas, subtitular, viendo};
 #[cfg(windows)]
 pub use captura::{capturar, ventana, ventana_delante};
 #[cfg(windows)]
+pub use doblaje::{Bajito, devolver_volumen, sonar};
+#[cfg(windows)]
 pub use lector::{instalar_idioma, instalados, leer};
+#[cfg(windows)]
+pub use sonido::Oido;
 #[cfg(windows)]
 pub use teclas::Teclas;
 #[cfg(windows)]
@@ -201,6 +219,32 @@ mod vacio {
     /// Pone estos carteles encima del juego (quita los de antes). `dentro` = ventana del juego: no se salen de ahí.
     pub fn mostrar(_dentro: Rect, _carteles: Vec<Cartel>) {}
     pub fn ocultar() {}
+    /// Pone un subtítulo centrado en el juego (quita el de antes). Va aparte de los carteles: pueden verse los dos.
+    pub fn subtitular(_dentro: Rect, _texto: &str, _arriba: bool) {}
+    pub fn quitar_subtitulo() {}
+    /// Oye solo el juego `pid`. Ver `HZ`.
+    pub struct Oido;
+    impl Oido {
+        pub fn abrir(_pid: u32, _al_oir: impl FnMut(&[f32]) + Send + 'static) -> Result<Self, String> {
+            Err(SOLO.into())
+        }
+    }
+    /// Dice esto (un canal, de -1 a 1) por el altavoz y vuelve cuando acaba o cuando `seguir` dé false.
+    pub fn sonar(_muestras: &[f32], _hz: u32, _seguir: impl Fn() -> bool) -> Result<(), String> {
+        Err(SOLO.into())
+    }
+    /// El volumen del juego y los programas que abrió, bajado a esa parte (0.05 a 1). Al soltarlo vuelve a como estaba.
+    /// `libro`: archivo donde se apunta por si REX muere. Crear y soltar en el mismo hilo.
+    pub struct Bajito;
+    impl Bajito {
+        pub fn poner(_pid: u32, _a: f32, _libro: &std::path::Path) -> Result<Self, String> {
+            Err(SOLO.into())
+        }
+    }
+    /// Arregla lo que dejó bajito un cierre a la fuerza, si ese juego está abierto. true = no queda ninguno por arreglar.
+    pub fn devolver_volumen(_libro: &std::path::Path) -> bool {
+        true
+    }
     /// ¿Hay carteles a la vista?
     pub fn viendo() -> bool {
         false

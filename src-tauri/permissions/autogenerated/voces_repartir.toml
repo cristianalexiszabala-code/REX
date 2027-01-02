@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-voces-repartir"
+description = "Enables the voces_repartir command without any pre-configured scope."
+commands.allow = ["voces_repartir"]
+
+[[permission]]
+identifier = "deny-voces-repartir"
+description = "Denies the voces_repartir command without any pre-configured scope."
+commands.deny = ["voces_repartir"]

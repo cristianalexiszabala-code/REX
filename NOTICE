@@ -11,6 +11,12 @@ Partes de terceros (cada una con su propia licencia):
 - Tauri, sherpa-onnx, espeak-ng (voz, GPL) y las crates de Rust listadas en Cargo.lock.
 - rar-reader (leer .rar, BSD-2-Clause, copia con cambios de REX en android/rex-movil/rar-reader, portado de libarchive: © Tim Kientzle, Andres Mejia, Grzegorz Antoniak y otros); sin código de UnRAR. Su licencia está en android/rex-movil/src-tauri/pruebas/rar/LEEME.txt.
 - fxtranslate (traductor sin IA, MPL-2.0), copia modificada en terceros/fxtranslate con sus fuentes y su licencia.
+- Subtítulos de voces: modelos Parakeet de NVIDIA (CC BY 4.0, https://huggingface.co/nvidia, convertidos por k2-fsa/sherpa-onnx)
+  y detector de voz Silero VAD (MIT). No van incluidos: REX los descarga aparte si la persona los pide.
+- Doblaje de voces: modelo de voz de IA Supertonic 3 de Supertone Inc. (código MIT, modelo OpenRAIL-M,
+  convertido por k2-fsa/sherpa-onnx). No va incluido: REX lo descarga aparte si la persona lo pide.
+- Doblaje de voces, saber quién habla: modelo CAM++ de 3D-Speaker (Apache-2.0, https://github.com/modelscope/3D-Speaker,
+  convertido por k2-fsa/sherpa-onnx). No va incluido: se descarga junto con la voz.
 - OptiScaler, Magpie y Lossless Scaling se usan como programas externos; REX no los incluye.
 - Texturas mejoradas: Real-ESRGAN (BSD-3-Clause) y realesrgan-ncnn-vulkan (MIT) © Xintao Wang; REX los baja de su autor, no los trae dentro.
 - Texturas en juegos de DirectX 11 (rex-gancho): MinHook (BSD-2-Clause) © Tsuda Kageyu; block_compression (MIT) © Nils Hasenbanck, basado en ISPC Texture Compressor (MIT) © Intel; texture2ddecoder (MIT/Apache-2.0).
