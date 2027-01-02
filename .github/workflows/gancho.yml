@@ -35,6 +35,12 @@ jobs:
         working-directory: rex-gancho9
       - run: cargo build --locked --examples
         working-directory: rex-texturas
+      - uses: actions/upload-artifact@v4
+        with:
+          name: luz9-programa
+          path: |
+            rex-gancho9/target/x86_64-pc-windows-msvc/release/rex_gancho9.dll
+            rex-gancho9/target/x86_64-pc-windows-msvc/release/examples/escena3d9.exe
       - run: ./pruebas/texturas/rayos.ps1
         shell: pwsh
       - run: ./pruebas/texturas/dx.ps1
@@ -49,19 +55,19 @@ jobs:
             dx-salida/**/*.log
             dx-salida/**/estado.txt
 
-  # La luz en DirectX 9, con wine: el Windows de GitHub no tiene gráfica y su DirectX 9 no deja leer las distancias.
+  # La luz en DirectX 9, con wine y la misma .dll que se entrega: el Windows de GitHub no tiene gráfica y su DirectX 9 no deja leer las distancias.
   luz9:
+    needs: windows
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v4
         with:
-          targets: x86_64-pc-windows-gnu
-      - run: sudo apt-get update -q && sudo apt-get install -y -q gcc-mingw-w64-x86-64 wine wine64 xvfb libgl1-mesa-dri
-      - run: cargo build --release --locked --lib --examples --target x86_64-pc-windows-gnu
-        working-directory: rex-gancho9
-      - run: xvfb-run -a -s "-screen 0 1280x800x24" bash pruebas/texturas/rayos9.sh
+          name: luz9-programa
+          path: luz9
+      - run: mv luz9/examples/* luz9/ && sudo apt-get update -q && sudo apt-get install -y -q wine wine64 xvfb libgl1-mesa-dri
+      - run: xvfb-run -a -s "-screen 0 1280x800x24" bash pruebas/texturas/rayos9.sh luz9
       - uses: actions/upload-artifact@v4
         if: always()
         with:
