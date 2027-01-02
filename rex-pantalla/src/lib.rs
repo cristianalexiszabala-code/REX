@@ -5,6 +5,7 @@
 //! - capa: carteles encima del juego. Deja pasar el ratón, nunca toma el foco y no sale en las capturas.
 //! - zona: elegir con el ratón el trozo de pantalla que se lee.
 //! - sonido: oír solo el juego, para poner subtítulos a las voces.
+//! - doblaje: hablar por el altavoz con el juego más bajito. tono: lo agudo de una voz.
 //! - teclas: atajos que funcionan con el juego delante.
 //!
 //! Todas las coordenadas son píxeles reales de la pantalla. Fuera de Windows todo devuelve error o vacío.
@@ -14,11 +15,16 @@ mod capa;
 #[cfg(windows)]
 mod captura;
 #[cfg(windows)]
+mod doblaje;
+#[cfg(windows)]
 mod lector;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod libro;
 #[cfg(windows)]
 mod sonido;
 #[cfg(windows)]
 mod teclas;
+mod tono;
 #[cfg(windows)]
 mod zona;
 
@@ -162,10 +168,14 @@ fn negra(i: &Imagen) -> bool {
 
 // ─────────────── lo que usa REX ───────────────
 
+pub use tono::tono_de_voz;
+
 #[cfg(windows)]
 pub use capa::{mostrar, ocultar, quitar_subtitulo, se_esconde_de_capturas, subtitular, viendo};
 #[cfg(windows)]
 pub use captura::{capturar, ventana, ventana_delante};
+#[cfg(windows)]
+pub use doblaje::{Bajito, devolver_volumen, sonar};
 #[cfg(windows)]
 pub use lector::{instalar_idioma, instalados, leer};
 #[cfg(windows)]
@@ -218,6 +228,22 @@ mod vacio {
         pub fn abrir(_pid: u32, _al_oir: impl FnMut(&[f32]) + Send + 'static) -> Result<Self, String> {
             Err(SOLO.into())
         }
+    }
+    /// Dice esto (un canal, de -1 a 1) por el altavoz y vuelve cuando acaba o cuando `seguir` dé false.
+    pub fn sonar(_muestras: &[f32], _hz: u32, _seguir: impl Fn() -> bool) -> Result<(), String> {
+        Err(SOLO.into())
+    }
+    /// El volumen del juego y los programas que abrió, bajado a esa parte (0 a 1). Al soltarlo vuelve a como estaba.
+    /// `libro`: archivo donde se apunta por si REX muere. Crear y soltar en el mismo hilo.
+    pub struct Bajito;
+    impl Bajito {
+        pub fn poner(_pid: u32, _a: f32, _libro: &std::path::Path) -> Result<Self, String> {
+            Err(SOLO.into())
+        }
+    }
+    /// Arregla lo que dejó bajito un cierre a la fuerza, si ese juego está abierto. true = no queda ninguno por arreglar.
+    pub fn devolver_volumen(_libro: &std::path::Path) -> bool {
+        true
     }
     /// ¿Hay carteles a la vista?
     pub fn viendo() -> bool {

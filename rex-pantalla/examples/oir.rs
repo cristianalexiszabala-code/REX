@@ -44,6 +44,40 @@ fn main() {
     assert!(x > 0.02, "no oye al juego");
     assert!(y < x / 50.0, "se cuela el otro programa");
 
+    // Doblaje: el juego baja y vuelve, el otro programa ni se entera, y REX no se oye a sí mismo.
+    let libro = std::env::temp_dir().join("rex_volumen_prueba.txt");
+    let medir = |ms: u64| {
+        std::thread::sleep(Duration::from_millis(400));
+        todo.lock().unwrap().clear();
+        std::thread::sleep(Duration::from_millis(ms));
+        todo.lock().unwrap().clone()
+    };
+    let bajito = Bajito::poner(v.pid, 0.25, &libro).expect("bajar el juego");
+    assert!(libro.exists(), "no se apuntó el volumen");
+    let b = tono(&medir(1500), mio);
+    println!("bajito: {b:.4} ({:.2} de lo de antes)", b / x);
+    let pito: Vec<f32> = (0..88_200).map(|i| (i as f32 * 2500.0 * std::f32::consts::TAU / 44_100.0).sin() * 0.5).collect();
+    todo.lock().unwrap().clear();
+    let t = Instant::now();
+    sonar(&pito, 44_100, || true).expect("sonar");
+    let (d, m) = (t.elapsed(), todo.lock().unwrap().clone());
+    println!("sonar 2 s: {d:?} · REX dentro de lo que oye: {:.5}", tono(&m, 2500.0));
+    assert!((1.9..2.8).contains(&d.as_secs_f32()), "no sonó a su ritmo");
+    assert!(tono(&m, 2500.0) < 0.002, "REX se oye a sí mismo");
+    let t = Instant::now();
+    sonar(&pito, 44_100, || t.elapsed().as_millis() < 300).expect("sonar");
+    assert!(t.elapsed().as_millis() < 600, "no se calló al pedirlo");
+    drop(bajito);
+    assert!(!libro.exists(), "el apunte no se borró");
+    let y = tono(&medir(1500), mio);
+    println!("de vuelta: {y:.4}");
+    assert!((y / x - 1.0).abs() < 0.1, "el juego no volvió a su volumen");
+    // Como si REX hubiera muerto con el juego bajito.
+    std::mem::forget(Bajito::poner(v.pid, 0.25, &libro).expect("bajar otra vez"));
+    assert!(devolver_volumen(&libro) && !libro.exists(), "no lo devolvió tras un cierre a la fuerza");
+    let y = tono(&medir(1500), mio);
+    assert!((y / x - 1.0).abs() < 0.1, "el juego quedó bajito: {y:.4}");
+
     subtitular(v.rect, "¡Prueba de subtítulo! El rey demonio despertó otra vez y nadie en el pueblo quiso creerme.", false);
     std::thread::sleep(Duration::from_millis(500));
     unsafe {
