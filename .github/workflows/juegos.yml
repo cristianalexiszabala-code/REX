@@ -11,7 +11,7 @@ name: Juegos
 on:
   push:
     branches: [main, "claude/**"]
-    paths: ["package.json", "pruebas/juegos/**", "src-tauri/src/pantalla.rs", "pruebas/pantalla/**", ".github/workflows/juegos.yml"]
+    paths: ["package.json", "pruebas/juegos/**", "src-tauri/src/pantalla.rs", "src-tauri/src/voces.rs", "rex-pantalla/**", "pruebas/pantalla/**", ".github/workflows/juegos.yml"]
   workflow_dispatch:
     inputs:
       solo: { description: "Solo estos juegos (mv mz ace vx xp renpy unity); vacío = todos", required: false, default: "" }
@@ -69,6 +69,10 @@ jobs:
         continue-on-error: true
         shell: powershell
         run: Add-WindowsCapability -Online -Name 'Language.OCR~~~en-US~0.0.1.0'
+      # El servidor no trae sonido: se le pone un cable virtual para los subtítulos de las voces.
+      - uses: LABSN/sound-ci-helpers@v1
+      - run: Start-Service Audiosrv -ErrorAction SilentlyContinue
+        shell: pwsh
       - name: Probar REX con los juegos
         timeout-minutes: 30
         env: { SOLO: "${{ inputs.solo }}" }

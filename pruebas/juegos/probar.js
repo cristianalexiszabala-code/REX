@@ -246,10 +246,13 @@ function pantalla(f) {
   console.log('Fondo del escritorio:', fondo || 'bien');
   const enPantalla = !WIN ? '' : await require('./pantalla.js')(rex, t, n => pantalla(path.join(SALIDA, n + '.png'))).catch(e => e.message);
   console.log('Traducir la pantalla:', enPantalla || 'bien');
+  const voces = !WIN ? '' : await require('./voces.js')(rex, t, n => pantalla(path.join(SALIDA, n + '.png'))).catch(e => e.message);
+  console.log('Subtítulos de voces:', voces || 'bien');
   await rex.foto(path.join(SALIDA, 'rex.png')).catch(() => {});
   const errores = await rex.js('return window.__err').catch(() => []);
   if (fondo) errores.push('Fondo del escritorio: ' + fondo);
   if (enPantalla) errores.push('Traducir la pantalla: ' + enPantalla);
+  if (voces) errores.push('Subtítulos de voces: ' + voces);
   const vivo = rex.vivo();
   await rex.cerrar(); t.servidor.close();
   const D = { version, sistema: WIN ? 'Windows' : 'Linux', fecha: new Date().toISOString(), minutos: Math.round((Date.now() - inicio) / 60000), vivo, errores, resultados };

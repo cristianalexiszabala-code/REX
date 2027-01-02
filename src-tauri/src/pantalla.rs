@@ -16,13 +16,21 @@ use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Deserialize, Clone, PartialEq)]
 pub struct Atajo {
-    ctrl: bool,
-    alt: bool,
-    shift: bool,
+    pub(crate) ctrl: bool,
+    pub(crate) alt: bool,
+    pub(crate) shift: bool,
     /// Tecla virtual de Windows.
-    c: u32,
+    pub(crate) c: u32,
     /// Nombre para mostrar («Alt+T»).
-    n: String,
+    pub(crate) n: String,
+}
+
+/// Sin Ctrl ni Alt, una letra se le quitaría al juego (salvo las teclas F).
+pub(crate) fn revisar_atajo(x: &Atajo) -> Result<(), String> {
+    if x.c == 0 || !(x.ctrl || x.alt || (0x70..=0x87).contains(&x.c)) {
+        return Err(format!("El atajo {} necesita Ctrl o Alt, o ser una tecla F.", x.n));
+    }
+    Ok(())
 }
 
 #[derive(Deserialize, Clone, PartialEq)]
@@ -62,6 +70,11 @@ static SESION: Mutex<Option<Sesion>> = Mutex::new(None);
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn en_uso() -> bool {
     SESION.try_lock().map_or(true, |s| s.is_some())
+}
+
+/// Está encendido y traduce con el traductor de este PC (para no quitárselo).
+pub(crate) fn usa_local() -> bool {
+    SESION.try_lock().map_or(true, |s| s.as_ref().is_some_and(|s| s.cfg.lock().map_or(true, |c| c.proveedor.tipo == "local")))
 }
 
 /// Sube con cada orden: un resultado de una orden vieja no se muestra.
@@ -141,7 +154,7 @@ pub fn pantalla_apagar(app: AppHandle) {
     let local = sesion.cfg.lock().map(|c| c.proveedor.tipo == "local").unwrap_or(false);
     drop(sesion);
     ocultar();
-    if local && !app.state::<crate::traduccion::Control>().corriendo.load(Ordering::SeqCst) {
+    if local && !app.state::<crate::traduccion::Control>().corriendo.load(Ordering::SeqCst) && !crate::voces::usa_local() {
         proveedores::soltar_local();
     }
 }
@@ -154,10 +167,7 @@ pub async fn pantalla_instalar_idioma(idioma: String) -> Result<(), String> {
 fn revisar_atajos(a: &Atajos) -> Result<(), String> {
     let l = [&a.ahora, &a.auto, &a.zona];
     for (i, x) in l.iter().enumerate() {
-        // Sin Ctrl ni Alt, una letra se le quitaría al juego (salvo las teclas F).
-        if x.c == 0 || !(x.ctrl || x.alt || (0x70..=0x87).contains(&x.c)) {
-            return Err(format!("El atajo {} necesita Ctrl o Alt, o ser una tecla F.", x.n));
-        }
+        revisar_atajo(x)?;
         if l[..i].iter().any(|y| (y.ctrl, y.alt, y.shift, y.c) == (x.ctrl, x.alt, x.shift, x.c)) {
             return Err(format!("El atajo {} está repetido.", x.n));
         }
@@ -357,7 +367,7 @@ fn de_fraccion(f: Zona, v: Rect) -> Rect {
     Rect { x: v.x + (f[0] * w).round() as i32, y: v.y + (f[1] * h).round() as i32, w: (f[2] * w).round() as i32, h: (f[3] * h).round() as i32 }
 }
 
-fn proceso(pid: u32) -> Option<String> {
+pub(crate) fn proceso(pid: u32) -> Option<String> {
     let mut s = sysinfo::System::new().ok()?;
     let p = sysinfo::Pid::from_u32(pid);
     s.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[p]), true);

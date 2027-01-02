@@ -9,12 +9,12 @@ const arrancar = () => new Promise(ok => {
       try {
         const { lines } = JSON.parse(JSON.parse(b).messages.at(-1).content);
         const translations = Object.fromEntries(Object.entries(lines).map(([k, t]) => [k, traducir(t)]));
-        s.pedidos++; r.setHeader('content-type', 'application/json');
+        s.pedidos++; s.lineas.push(...Object.values(lines)); r.setHeader('content-type', 'application/json');
         r.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ translations }) } }] }));
       } catch (e) { r.statusCode = 400; r.end(String(e)); }
     });
   });
-  s.pedidos = 0;
+  s.pedidos = 0; s.lineas = [];
   s.listen(0, '127.0.0.1', () => ok({ servidor: s, cfg: { tipo: 'openai', url: `http://127.0.0.1:${s.address().port}/v1`, modelo: 'traductor-de-prueba', clave: 'no-es-una-clave', lote: 20 } }));
 });
 module.exports = { arrancar, traducir, MARCA };

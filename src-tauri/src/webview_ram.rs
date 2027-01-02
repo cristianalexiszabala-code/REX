@@ -141,7 +141,7 @@ fn en_marcha(app: &AppHandle) -> Marcha {
         celular: app.state::<crate::puente_rex::EstadoPuente>().0.try_lock().map_or(true, |g| g.is_some()),
         // Menú de trucos o buscador de memoria: mandan avisos a la ventana.
         trucos: app.get_webview_window("trucos").is_some() || crate::memoria::en_uso(app),
-        pantalla: crate::pantalla::en_uso(),
+        pantalla: crate::pantalla::en_uso() || crate::voces::en_uso(),
         medidor: crate::monitor::midiendo(),
         reloj: crate::herramientas::crono::abierto(),
         mudanza: crate::herramientas::mudanza::ocupada(),

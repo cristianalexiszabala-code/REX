@@ -1,0 +1,153 @@
+// REX · Copyright (C) 2026 CAZU · Licencia GPL-3.0-or-later (ver LICENSE).
+// Subtítulos para las voces del juego: tarjeta en «Traducir», debajo de la de la pantalla.
+// Lo pesado está en src-tauri/src/voces.rs. Nunca se enciende solo al abrir REX.
+(function (root) {
+  "use strict";
+  const pag = document.getElementById("pag-traducir");
+  if (!pag || !root.__TAURI__) return;
+  const S = root.RexSala, { $, $$, esc, tr, inv } = S.u, mal = e => root.aviso(String(e), "var(--bad)");
+  const VOCES = [["ja", "Japonés", 489], ["en", "Inglés", 108]];
+  const trPref = () => { try { return JSON.parse(localStorage.getItem("rex-trad")) || {}; } catch (e) { return {}; } };
+  const guardado = (() => { try { return JSON.parse(localStorage.getItem("rex-voces")) || {}; } catch (e) { return {}; } })();
+  const P = Object.assign({ origen: trPref().origen === "en" ? "en" : "ja", destino: trPref().destino || "es", con: "local", arriba: false, original: false,
+    atajo: { ctrl: false, alt: true, shift: false, c: 86, n: "Alt+V" } }, guardado);
+  const guardar = () => localStorage.setItem("rex-voces", JSON.stringify(P));
+  let estado = null, t = null, ocupado = false, baja = null, fallo = "";
+
+  function proveedor() {
+    if (P.con === "local") return { tipo: "local", url: "", modelo: "", lote: 64 };
+    return root.faltaClave() ? null : root.configTr();
+  }
+  async function encender() {
+    const p = proveedor(); if (!p) return false;
+    const { origen, destino, atajo, arriba, original } = P;
+    try { await inv("voces_encender", { cfg: { proveedor: p, origen, destino, atajo, arriba, original } }); return true; }
+    catch (e) { mal(e); return false; }
+  }
+  async function apagar() { try { await inv("voces_apagar"); } catch (e) { mal(e); } }
+  async function leerEstado() { try { estado = await inv("voces_estado"); } catch (e) { estado = null; } return estado; }
+
+  const mb = n => Math.round(n / 1e6);
+  function pintar() {
+    const on = estado.encendido, s = $("[data-on]", t), hay = estado.modelos[P.origen], voz = VOCES.find(v => v[0] === P.origen);
+    s.classList.toggle("on", on); s.setAttribute("aria-checked", on); s.disabled = ocupado || (!on && !hay);
+    const bajando = !!estado.descargando, esta = estado.descargando === P.origen;
+    $("[data-falta]", t).hidden = hay;
+    $("[data-falta-txt]", t).textContent = tr(P.origen === "ja"
+      ? `Para oír japonés hay que bajar una vez su modelo (${voz[2]} MB). Queda en tu PC.`
+      : `Para oír inglés hay que bajar una vez su modelo (${voz[2]} MB). Queda en tu PC.`);
+    const b = $("[data-bajar]", t);
+    b.disabled = bajando; b.textContent = tr(bajando && !esta ? "Espera a que termine la otra descarga" : esta ? "Descargando…" : fallo ? "Reintentar" : "Descargar");
+    const av = $("[data-avance]", t), barra = $("progress", av);
+    av.hidden = !esta;
+    if (esta) {
+      const f = baja?.fase;
+      if (f === "bajando" && baja.total) barra.value = baja.hechos / baja.total; else barra.removeAttribute("value");
+      $("[data-avance-txt]", av).textContent = f === "descomprimiendo" ? tr("Descomprimiendo…") : f === "bajando" ? `${mb(baja.hechos)} / ${baja.total ? mb(baja.total) : voz[2]} MB` : tr("Descargando…");
+    }
+    const er = $("[data-error]", t); er.hidden = !fallo || hay; er.textContent = fallo;
+    $("[data-borrar]", t).hidden = !hay || on;
+    $("[data-ram]", t).hidden = P.origen !== "ja";
+    const p = P.con === "arriba" ? root.configTr() : null;
+    $("[data-arriba]", t).hidden = !p;
+    $("[data-internet]", t).hidden = !p || ["local", "ollama"].includes(p.tipo);
+    $("[data-atajo]", t).textContent = P.atajo.n;
+  }
+
+  function irA() {
+    root.ir("traducir");
+    setTimeout(() => { t.scrollIntoView({ behavior: "smooth", block: "start" }); const s = $("[data-on]", t); (s.disabled ? $("[data-bajar]", t) : s).focus({ preventScroll: true }); }, 250);
+  }
+
+  // Cambia la configuración; si está encendido y no se puede con lo nuevo, se vuelve a lo de antes o se apaga.
+  async function cambiar(k, v) {
+    const antes = P[k]; P[k] = v; fallo = "";
+    if (estado.encendido) {
+      if (k === "origen" && !estado.modelos[v]) await apagar(); else if (!await encender()) P[k] = antes;
+      await leerEstado();
+    }
+    guardar(); pintar();
+  }
+
+  function crear() {
+    const op = (l, v) => l.map(([k, n]) => `<option value="${k}" ${k === v ? "selected" : ""}>${n}</option>`).join("");
+    const destinos = $$("#trDestino option").map(o => [o.value, o.textContent]);
+    t = document.createElement("div"); t.className = "tarjeta"; t.id = "rvTarjeta";
+    t.innerHTML = `<h2 id="rvTitulo">Subtítulos para las voces</h2>
+      <p class="ayuda">REX escucha las voces del juego y pone lo que dicen en español. Todo pasa en tu PC: no se graba ni se envía el sonido.</p>
+      <div class="interruptor"><div>Encender<small>Deja REX abierto y usa el atajo dentro del juego para empezar y parar.</small></div><button class="switch" type="button" role="switch" data-on aria-labelledby="rvTitulo"></button></div>
+      <div class="rp-campos">
+        <label class="campo"><span>Idioma de las voces</span><select class="entrada" data-p="origen">${op(VOCES, P.origen)}</select></label>
+        <label class="campo"><span>Traducir al</span><select class="entrada" data-p="destino">${op(destinos, P.destino)}</select></label>
+        <label class="campo"><span>Traducir con</span><select class="entrada" data-p="con">${op([["local", "Sin internet (gratis)"], ["arriba", "El traductor que elegí arriba"]], P.con)}</select></label>
+        <label class="campo"><span>Subtítulo</span><select class="entrada" data-p="arriba">${op([["no", "Abajo"], ["si", "Arriba"]], P.arriba ? "si" : "no")}</select></label>
+      </div>
+      <p class="ayuda" data-arriba hidden>Si cambias de traductor arriba, apaga y vuelve a encender.</p>
+      <p class="ayuda" data-internet hidden>Ojo: es un traductor de internet. El sonido no sale de tu PC, pero el texto de cada frase sí se envía.</p>
+      <div class="rp-falta" data-falta hidden><p data-falta-txt></p><button class="boton sec" type="button" data-bajar></button>
+        <div class="rv-avance" data-avance hidden><progress max="1" aria-label="${esc(tr("Descargando…"))}"></progress><span data-avance-txt data-no-traducir></span></div>
+        <p class="rv-error" data-error role="alert" hidden></p></div>
+      <div class="interruptor"><div id="rvOrigTxt">Mostrar también el original<small>Lo que se oyó, encima de la traducción.</small></div><button class="switch" type="button" role="switch" data-original aria-labelledby="rvOrigTxt"></button></div>
+      <div class="rp-atajos"><div class="interruptor"><div>Empezar o parar<small>Púlsalo con el juego delante.</small></div><kbd data-atajo data-no-traducir></kbd><button class="boton sec mini" type="button" data-cambiar>Cambiar</button></div></div>
+      <p class="ayuda" data-ram hidden>En japonés usa cerca de 1 GB de RAM mientras escucha.</p>
+      <p class="ayuda">La música con letra también puede salir, y las voces muy bajas o encimadas pueden fallar. El juego debe estar en ventana o en pantalla completa sin bordes.</p>
+      <button class="rv-borrar" type="button" data-borrar hidden>Borrar del PC</button>`;
+    const rp = document.getElementById("rpTarjeta");
+    if (rp) rp.after(t); else pag.append(t);
+
+    const orig = $("[data-original]", t), marcar = () => { orig.classList.toggle("on", P.original); orig.setAttribute("aria-checked", P.original); };
+    marcar();
+    orig.onclick = async () => { await cambiar("original", !P.original); marcar(); };
+    $("[data-on]", t).onclick = async () => {
+      ocupado = true; pintar();
+      if (estado.encendido) await apagar(); else await encender();
+      await leerEstado(); ocupado = false; pintar();
+    };
+    $$("[data-p]", t).forEach(s => s.onchange = async () => {
+      const k = s.dataset.p;
+      await cambiar(k, k === "arriba" ? s.value === "si" : s.value);
+      s.value = k === "arriba" ? (P.arriba ? "si" : "no") : P[k];
+    });
+    $("[data-bajar]", t).onclick = async () => {
+      const idioma = P.origen;
+      fallo = ""; baja = null; estado.descargando = idioma; pintar();
+      try { await inv("voces_descargar", { idioma }); root.aviso("Modelo listo.", "var(--ok)"); }
+      catch (e) { fallo = String(e); }
+      await leerEstado(); pintar();
+    };
+    $("[data-borrar]", t).onclick = async () => {
+      try { await inv("voces_borrar", { idioma: P.origen }); } catch (e) { mal(e); }
+      await leerEstado(); pintar();
+    };
+    $("[data-cambiar]", t).onclick = async e => {
+      const b = e.currentTarget;
+      if (b.classList.contains("esperando")) return;
+      const nuevo = await root.RexPantalla.capturarAtajo(b);
+      if (nuevo) await cambiar("atajo", nuevo);
+    };
+    pintar();
+  }
+
+  const css = document.createElement("style");
+  css.textContent = `#rvTarjeta{margin-top:18px}#rvTarjeta button:focus-visible,#rvTarjeta select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+    .rv-avance{display:flex;align-items:center;gap:10px;margin-top:10px}.rv-avance progress{flex:1;height:8px;accent-color:var(--accent)}
+    .rv-error{color:var(--bad);margin:10px 0 0}.rv-borrar{background:none;border:0;padding:0;color:inherit;opacity:.65;text-decoration:underline;cursor:pointer;font:inherit;font-size:13px}`;
+  document.head.append(css);
+
+  root.__TAURI__.event?.listen("voces-aviso", e => root.aviso(tr(String(e.payload)), "var(--warn)"));
+  root.__TAURI__.event?.listen("voces-descarga", e => {
+    const a = e.payload;
+    if (!t) return;
+    baja = a;
+    if (a.fase === "bajando" || a.fase === "descomprimiendo") { estado.descargando = a.idioma; pintar(); }
+    else leerEstado().then(pintar);
+  });
+  // Primero la tarjeta de la pantalla, así esta queda debajo.
+  Promise.resolve(root.RexPantalla?.listo).then(leerEstado).then(e => {
+    if (!e?.disponible) return;
+    crear();
+    // eslint-disable-next-line no-undef
+    if (typeof COMANDOS !== "undefined") COMANDOS.push(["Subtítulos para las voces", irA]);
+  });
+  root.RexVoces = { abrir: irA };
+})(window);
