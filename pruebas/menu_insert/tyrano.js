@@ -17,7 +17,7 @@ const [MOTOR, MENUS, DIR, FOTOS] = process.argv.slice(2).map(p => path.resolve(p
   const lee = f => p.evaluate(f);
   const texto = () => p.locator('#rexMenuTyrano').innerText();
   // Al abrir pregunta con cuál menú trabajar: 1 es «En vivo».
-  const tecla = async () => { await p.keyboard.press('Insert'); if (/Con cuál menú/.test(await p.locator('body').innerText())) await p.keyboard.press('1'); };
+  const tecla = async () => { await p.keyboard.press('Insert'); if (/Qué quieres hacer/.test(await p.locator('body').innerText())) await p.keyboard.press('1'); };
   const escena = n => p.waitForFunction(n => window.TYRANO && TYRANO.kag && TYRANO.kag.stat.current_scenario.indexOf(n) >= 0, n, { timeout: 30000 });
 
   await escena('title');
@@ -32,7 +32,7 @@ const [MOTOR, MENUS, DIR, FOTOS] = process.argv.slice(2).map(p => path.resolve(p
   await lee(() => { TYRANO.kag.stat.f.ana.affection = 4; });
   await tecla();
   let t = await texto();
-  assert(/3 → 4/.test(t) && /Lo más común/.test(t), t);
+  assert(/3 → 4/.test(t) && /Lo más usado/.test(t), t);
 
   const de = n => p.locator('#rexMenuTyrano div', { has: p.locator(`span[title="${n}"]`) }).last();
   await de('money').getByRole('button', { name: '+10', exact: true }).click();
@@ -41,7 +41,7 @@ const [MOTOR, MENUS, DIR, FOTOS] = process.argv.slice(2).map(p => path.resolve(p
   await de('ana › affection').locator('input').press('Tab');
   await p.waitForTimeout(400);
   assert.strictEqual(await lee(() => TYRANO.kag.stat.f.ana.affection), 80);
-  await p.getByRole('button', { name: '↶ Deshacer' }).click();
+  await p.getByRole('button', { name: 'Deshacer' }).click();
   assert.strictEqual(await lee(() => TYRANO.kag.stat.f.ana.affection), 4);
   await de('money').locator('button[title^="Fijar"]').click();
   await lee(() => { TYRANO.kag.stat.f.money = '1'; });
@@ -54,7 +54,7 @@ const [MOTOR, MENUS, DIR, FOTOS] = process.argv.slice(2).map(p => path.resolve(p
   await p.screenshot({ path: path.join(FOTOS, 'tyrano.png') });
 
   // Guardar y cargar con el propio juego.
-  await p.getByRole('button', { name: '💾 Guardar' }).click();
+  await p.getByRole('button', { name: 'Guardar partida' }).click();
   await p.waitForSelector('.save_display_area', { timeout: 15000 }); await p.waitForTimeout(500);
   await p.locator('.save_display_area').first().click();
   await p.waitForFunction(() => { const d = TYRANO.kag.menu.getSaveData().data[0]; return d.stat && d.stat.f && d.stat.f.money === '60'; }, null, { timeout: 15000 });

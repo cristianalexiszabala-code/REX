@@ -5,7 +5,6 @@ package com.cazu.rex.movil
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -230,7 +229,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             hz < vistos * 1.42f -> "Tu pantalla es de $hz Hz y el juego ya va a $vistos: no caben más."
             else -> "El juego no va parejo y REX no puede pintar en medio."
         }
-        comoVan?.let { val clase = if (inventados > 5) "si" else it.filter { c -> !c.isDigit() }; if (clase != dichoMedias) { dichoMedias = clase; avisar("🌊 $it") } }
+        comoVan?.let { val clase = if (inventados > 5) "si" else it.filter { c -> !c.isDigit() }; if (clase != dichoMedias) { dichoMedias = clase; avisar(it) } }
     }
     private var n60 = 0
     private fun mirarMedias() {
@@ -276,7 +275,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         val mal = abrirJuego()
         if (mal.isNotEmpty()) { if (conVulkan) sinVulkan(); runOnUiThread { fallo(mal) }; return }
         abierto = true
-        if (amigos) runOnUiThread { decir("Con amigos: dentro del juego entren a multijugador / Ad Hoc. Aquí no hay ⏩ ni partidas rápidas.", "Entendido") {} }
+        if (amigos) runOnUiThread { decir("Con amigos: dentro del juego entren a multijugador / Ad Hoc. Aquí no hay cámara rápida ni partidas rápidas.", "Entendido") {} }
         if (!amigos && fase == 0 && pref.getBoolean("autoprueba", true) && !pref.contains("probado_$juego") && sinTocar()) fase = 1
         if (cambio || consola == "psp" || pref.getBoolean("modo_fresco", false) || calor) runOnUiThread { guardarAjustes(); mirarFresco() }
         val av = Ps1Nativo.av()
@@ -363,7 +362,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 if (++revisiones % 5 == 0) runOnUiThread { mirarMemoria() }
                 val r = JSONObject(Ps1Nativo.orden("tarjeta", "{}"))
                 if (r.optBoolean("guardo")) conPartida = true
-                if (r.optBoolean("guardo")) avisar("✓ Partida guardada")
+                if (r.optBoolean("guardo")) avisar("Partida guardada")
                 else if (r.has("error")) avisar(r.getString("error"))
                 val dice = JSONObject(Ps1Nativo.orden("aviso", "{}"))
                 if (dice.optBoolean("cerro")) {
@@ -412,12 +411,12 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         else -> listOf(Nivel("Resolución doble", "bonito"))
     }
     /** Corre el mismo momento con cada calidad, sin freno, y se queda con la más bonita que le sobre fuerza. */
-    private fun niveles() = listOf(Nivel("✨ Bonito", "bonito"), Nivel("⚖️ Equilibrado", "equilibrado"), Nivel("🪶 Celular flojo", "ahorro"))
+    private fun niveles() = listOf(Nivel("Bonito", "bonito"), Nivel("Equilibrado", "equilibrado"), Nivel("Celular flojo", "ahorro"))
     /** `sola`: la prueba de la primera vez. `vulkan`: con Vulkan, medir solo ese nivel en el mismo momento que con OpenGL. */
     private fun buscarMejor(detalle: Boolean = false, sola: Boolean = false, vulkan: Int = -1) {
         cerrarMenu(); pausa = true; cancelado = false
         val letrero = if (sola) "REX está ajustando este juego a tu celular (solo la primera vez). Toca para dejarlo para después" else if (detalle) "Mirando cuánto detalle aguanta tu celular…" else "Buscando lo mejor para tu celular…"
-        val t = letra(letrero, 16f, fuerte = true).apply { background = caja(FONDO, 14); setPadding(dp(18), dp(12), dp(18), dp(12)); gravity = Gravity.CENTER; maxWidth = dp(520) }
+        val t = letra(letrero, 16f, fuerte = true).apply { background = caja(FONDO); setPadding(dp(18), dp(12), dp(18), dp(12)); gravity = Gravity.CENTER; maxWidth = dp(520) }
         val v = FrameLayout(this).apply { if (sola) setOnClickListener { cancelado = true }; addView(t, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(24) }) }
         raiz.addView(v, FrameLayout.LayoutParams(-1, -1))
         if (sola) sonda = v
@@ -553,7 +552,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     private fun hace(s: Int) = if (s < 5) "Hace un momento" else if (s < 60) "Hace $s segundos" else if (s % 60 == 0) "Hace ${s / 60} ${if (s == 60) "minuto" else "minutos"}" else "Hace ${s / 60} min ${s % 60} s"
     private fun verRetroceder(momentos: List<Int>) {
         val lista = momentos.sortedDescending()
-        AlertDialog.Builder(this).setTitle("⏪ Retroceder").setItems(lista.map { hace(reloj - it) }.toTypedArray()) { _, k ->
+        cuadro().setTitle("Retroceder").setItems(lista.map { hace(reloj - it) }.toTypedArray()) { _, k ->
             val s = lista[k]
             orden("retro_volver", JSONObject().put("s", s)) { reloj = s; tomadoEn = s; cerrarMenu() }
         }.show()
@@ -684,7 +683,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     /** «Arreglarlo»: lo que toca según la causa, aunque REX no se esté ajustando solo. */
     private fun arreglar() {
         cerrarMenu()
-        if (causa == RexLento.Causa.CALOR) { pref.edit().putBoolean("modo_fresco", true).apply(); mirarFresco(); return avisar("Modo fresco encendido: el celular se calienta menos. Se apaga en Rendimiento.") }
+        if (causa == RexLento.Causa.CALOR) { pref.edit().putBoolean("modo_fresco", true).apply(); mirarFresco(); return avisar("Modo fresco encendido: el celular se calienta menos. Se apaga en Imagen y velocidad.") }
         aliviar(velocidad, true)
     }
     private fun aliviar(va: Int, aMano: Boolean = false) {
@@ -719,12 +718,12 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                     noBajar.add(id); pasajeros.remove(id); pref.edit().remove(nota).apply(); if (antes.isEmpty()) ajustes().remove(id) else ajustes().put(id, antes); guardarAjustes()
                 }
             }
-            if (!yaAvise || aMano) { yaAvise = true; decir("Este juego va al $va %: ya está en lo más liviano." + if (consola == "ps2") " Prueba «Velocidad del procesador de la PS2: Un poco menos» en Rendimiento, o ARMSX2 desde la ficha del juego." else " Cierra otras apps y deja enfriar el celular.", "Entendido") {} }
+            if (!yaAvise || aMano) { yaAvise = true; decir("Este juego va al $va %: ya está en lo más liviano." + if (consola == "ps2") " Prueba «Velocidad del procesador de la PS2: Un poco menos» en Imagen y velocidad, o ARMSX2 desde la ficha del juego." else " Cierra otras apps y deja enfriar el celular.", "Entendido") {} }
         }
     }
     /** Un letrero encima del juego, sin pausarlo, que se va solo. */
     private fun decir(t: String, b: String, f: () -> Unit) {
-        val v = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; background = caja(FONDO, 14); setPadding(dp(14), dp(4), dp(4), dp(4)); alpha = .95f }
+        val v = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; background = caja(FONDO); setPadding(dp(14), dp(4), dp(4), dp(4)); alpha = .95f }
         fun quitar() { raiz.removeView(v) }
         v.mas(letra(t, 13f).apply { maxWidth = dp(360) }); v.mas(boton(b) { quitar(); f() })
         raiz.addView(v, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(52) })
@@ -784,7 +783,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     private fun guardarTodo(aparte: Boolean = false): String {
         Ps1Nativo.orden("tarjeta", "{}")
         if (preguntando) return "El juego todavía está abriendo."
-        if (deCero && jugados - ceroEn < 3600) return "Apenas empiezas: en un minuto REX ya puede guardar aquí. Mientras tanto, usa un lugar en ☰ Partida."
+        if (deCero && jugados - ceroEn < 3600) return "Apenas empiezas: en un minuto REX ya puede guardar aquí. Mientras tanto, usa un lugar en el menú, «Guardar y cargar»."
         if (deCero) { Ps1Nativo.orden("apartar", """{"n":$AUTO,"a":$APARTE}"""); deCero = false }
         val error = JSONObject(Ps1Nativo.orden(if (aparte) "guardar_aparte" else "guardar", """{"n":$AUTO}""")).optString("error")
         if (error.startsWith("No hay espacio")) avisar(error)
@@ -800,7 +799,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         soltar()
         espera = FrameLayout(this).apply {
             setBackgroundColor(0x66000000); setOnClickListener { seguir() }
-            addView(letra("▶ Toca para seguir", 20f, fuerte = true).apply { background = caja(FONDO, 16); setPadding(dp(24), dp(14), dp(24), dp(14)) }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            addView(letra("Toca para seguir", 20f, fuerte = true).apply { background = caja(FONDO); setPadding(dp(24), dp(14), dp(24), dp(14)) }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         }.also { raiz.addView(it, FrameLayout.LayoutParams(-1, -1)) }
         pausa = true
     }
@@ -817,7 +816,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     private fun mostrarRayo() {
         if (pref.getBoolean("vio_rayo", false) || menu != null || isFinishing) return
         pref.edit().putBoolean("vio_rayo", true).apply()
-        decir("Este juego tiene trucos listos. Están en el rayo ⚡", "Verlos") { abrirMenu("trucos") }
+        decir("Este juego tiene trucos listos. Están en el rayo de arriba.", "Verlos") { abrirMenu("trucos") }
     }
     private var avisoMemoria = false
     /** Android 14 ya no avisa por su cuenta que falta memoria: se le pregunta cada rato. */
@@ -828,21 +827,21 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         if (retroceder()) { sinMemoria = true; orden("retro_vaciar", JSONObject()) }
         if (avisoMemoria) return
         avisoMemoria = true
-        decir("Al celular le queda muy poca memoria.", "Guardar ahora") { cola.add { avisar(guardarTodo().ifEmpty { "✓ Guardado" }) } }
+        decir("Al celular le queda muy poca memoria.", "Guardar ahora") { cola.add { avisar(guardarTodo().ifEmpty { "Guardado" }) } }
     }
 
     private fun fallo(t: String, titulo: String = "No se pudo abrir") {
         if (isFinishing) return
         yaAbrio(); marcar(false)
-        AlertDialog.Builder(this).setTitle(titulo).setMessage(t).setCancelable(false).setPositiveButton("Volver a REX") { _, _ -> finish() }.show()
+        cuadro().setTitle(titulo).setMessage(t).setCancelable(false).setPositiveButton("Volver a REX") { _, _ -> finish() }.show()
     }
     private fun ofrecerSeguir() = orden("rapidas") { r ->
         // Con amigos se empieza de cero; el «Seguir» de antes pasa a su propio lugar, no se pisa.
         if (amigos) { deCero = true; preguntando = false; pausa = parado() }
         else if (JSONArray(r).optBoolean(AUTO)) {
             preguntando = true; pausa = true
-            AlertDialog.Builder(this).setCancelable(false).setTitle(pedido.optString("titulo")).setMessage("¿Seguir justo donde quedaste?")
-                .setPositiveButton("▶ Seguir") { _, _ -> deCero = true; orden("cargar", JSONObject().put("n", AUTO)) { deCero = false } }
+            cuadro().setCancelable(false).setTitle(pedido.optString("titulo")).setMessage("¿Seguir justo donde quedaste?")
+                .setPositiveButton("Seguir") { _, _ -> deCero = true; orden("cargar", JSONObject().put("n", AUTO)) { deCero = false } }
                 .setNegativeButton("Empezar desde el inicio") { _, _ -> deCero = true }.setOnDismissListener { preguntando = false; pausa = parado(); esconderBarras() }.show()
         } else { preguntando = false; pausa = parado() }
     }
@@ -888,7 +887,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         super.onDestroy()
     }
     @Deprecated("Android lo cambió por otro, pero este sirve en todas las versiones")
-    override fun onBackPressed() { if (sonda != null) cancelado = true else if (espera != null) seguir() else if (barra != null) dejarDeMover() else if (menu != null) cerrarMenu() else abrirMenu() }
+    override fun onBackPressed() { if (sonda != null) cancelado = true else if (espera != null) seguir() else if (barra != null) dejarDeMover() else if (menu != null) { if (cajon != null) cajon!!.volver() else cerrarMenu() } else abrirMenu() }
 
     /* ---------------- botones ---------------- */
     private fun soltar() { combo.cortar(); tacto = 0; fisico = 0; cruzMando = 0; repite = 0; palos.fill(0); fisico2 = 0; cruz2 = 0; palos2.fill(0); if (abierto) mandarDos(); mando.invalidate() }
@@ -982,7 +981,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     val psp get() = consola == "psp"
     /** En PS2 casi todos los juegos usan las palancas: vienen puestas. */
     val conPalancas get() = psp || pref.getBoolean(clave("palancas"), if (consola == "ps1") pref.getBoolean("palancas", false) else true)
-    private var hoja = "partida"
+    private var hoja = "inicio"
     private val trucos by lazy { RexTrucos(this, this) }
     override fun verTrucos() = ver("trucos")
     override fun enTrucos() = menu != null && hoja == "trucos"
@@ -1000,7 +999,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     private fun ponerContador(si: Boolean) {
         pref.edit().putBoolean("contador", si).apply()
         contador?.let { it.parar(); raiz.removeView(it) }; contador = null
-        if (si) contador = Contador(this) { (if (templado) "❄️ " else "") + (if (velocidad > 0 && (velocidad < 95 || Contador.completo(this))) "Velocidad $velocidad %  ·  " else "") + (if (relojHoy.isEmpty() || !Contador.completo(this)) "" else "PSP $relojHoy  ·  ") + (if (saltando) "saltando  ·  " else "") + (if (inventados > 5) "🌊 ${vistos + inventados}" else "$vistos") }.also {
+        if (si) contador = Contador(this) { (if (templado) "fresco  ·  " else "") + (if (velocidad > 0 && (velocidad < 95 || Contador.completo(this))) "Velocidad $velocidad %  ·  " else "") + (if (relojHoy.isEmpty() || !Contador.completo(this)) "" else "PSP $relojHoy  ·  ") + (if (saltando) "saltando  ·  " else "") + (if (inventados > 5) "${vistos + inventados}" else "$vistos") }.also {
             // Encima de los botones, para poder arrastrarlo, y debajo del menú.
             raiz.addView(it, raiz.indexOfChild(mando) + 1, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START)); it.movible()
         }
@@ -1009,39 +1008,43 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     private var guardadoMenu = 0
     fun abrirMenu(cual: String? = null) {
         if (barra != null || menu != null || espera != null || !abierto) return
-        cual?.let { hoja = it }
+        hoja = cual ?: "inicio"
         letrero?.let { raiz.removeView(it) }; letrero = null
         pausa = true; soltar(); tomarFoto(); alAbrir = ajustes().toString() + pedido.optString("calidad")
         if (consola == "ps2" && jugados - guardadoMenu > 7200) { guardadoMenu = jugados; cola.add { guardarTodo(true) } }
-        val fondo = FrameLayout(this).apply { setBackgroundColor(0x99000000.toInt()); setOnClickListener { cerrarMenu() } }
-        val panel = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; background = caja(FONDO, 18); isClickable = true }
-        val lado = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(12), dp(4), dp(12)) }
-        // «Seguir» arriba y «Salir» abajo, siempre a la vista: solo se desplazan las secciones.
-        lado.mas(boton("▶ Seguir jugando", true) { cerrarMenu() })
-        val secciones = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        for ((id, n) in listOf("partida" to "💾 Partida", "trucos" to "⚡ Trucos", "ajustes" to "🚀 Rendimiento", "mando" to "🎮 Controles", "celular" to "📊 Celular")) secciones.mas(boton(n) { ver(id) })
-        if (retroceder()) boton("⏪ Retroceder") {}.also { b ->
-            b.visibility = View.GONE; secciones.mas(b)
-            orden("retro_lista") { r ->
-                val l = JSONObject(r).getJSONArray("s")
-                if (l.length() > 0) { b.visibility = View.VISIBLE; b.setOnClickListener { verRetroceder((0 until l.length()).map { l.getInt(it) }) } }
-            }
-        }
-        lado.addView(ScrollView(this).apply { addView(secciones); isVerticalScrollBarEnabled = false }, LinearLayout.LayoutParams(-1, 0, 1f))
-        lado.mas(boton("✕ Salir del juego") { salir() })
-        panel.addView(lado, LinearLayout.LayoutParams(dp(172), -1))
-        cuerpo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(12), dp(16), dp(16)) }
-        panel.addView(ScrollView(this).apply { addView(cuerpo) }, LinearLayout.LayoutParams(0, -1, 1f))
-        fondo.addView(panel, FrameLayout.LayoutParams(min(dp(760), raiz.width - dp(24)), -1, Gravity.CENTER).apply { topMargin = dp(10); bottomMargin = dp(10) })
+        val fondo = FrameLayout(this).apply { setBackgroundColor(0x40000000); setOnClickListener { cerrarMenu() } }
+        val c = Cajon(this) { cerrarMenu() }
+        cajon = c; cuerpo = c.cuerpo
+        // La cámara del celular no debe tapar el texto.
+        val borde = if (Build.VERSION.SDK_INT >= 28) raiz.rootWindowInsets?.displayCutout?.safeInsetLeft ?: 0 else 0
+        c.vista.setPadding(borde, 0, 0, 0)
+        fondo.addView(c.vista, FrameLayout.LayoutParams(min(dp(352) + borde, raiz.width), -1, Gravity.START))
         raiz.addView(fondo, FrameLayout.LayoutParams(-1, -1))
         menu = fondo
         ver(hoja)
+    }
+    private var cajon: Cajon? = null
+    override fun cabeza(t: String, atras: (() -> Unit)?) { cajon?.cabeza(t, atras ?: { ver("inicio") }) }
+    private fun nombreCalidad() = if (ajustes().length() > 0) "a tu gusto" else mapOf("ahorro" to "celular flojo", "bonito" to "bonito")[pedido.optString("calidad")] ?: "equilibrado"
+    private fun verInicio() {
+        cajon?.cabeza(pedido.optString("titulo"), null)
+        cuerpo.mas(renglon("Seguir jugando", fuerte = true) { cerrarMenu() })
+        cuerpo.mas(renglon("Guardar y cargar", "›") { ver("partida") })
+        cuerpo.mas(renglon("Trucos", "›") { ver("trucos") })
+        cuerpo.mas(renglon("Imagen y velocidad", nombreCalidad() + " ›") { ver("ajustes") })
+        cuerpo.mas(renglon("Controles", "›") { ver("mando") })
+        cuerpo.mas(renglon("Mi celular", "›") { ver("celular") })
+        if (retroceder()) orden("retro_lista") { r ->
+            val l = JSONObject(r).getJSONArray("s")
+            if (l.length() > 0 && menu != null && hoja == "inicio") cuerpo.mas(renglon("Retroceder", "›") { verRetroceder((0 until l.length()).map { l.getInt(it) }) })
+        }
+        cajon?.abajo(renglon("Salir del juego", c = PELIGRO) { salir() })
     }
     private var alAbrir = ""
     override fun cerrarMenu() {
         // Lo que la persona eligió no se vuelve a probar solo.
         if (menu != null && fase == 1 && alAbrir != ajustes().toString() + pedido.optString("calidad")) fase = 0
-        esperando = 0; menu?.let { raiz.removeView(it) }; menu = null; pausa = parado(); esconderBarras(); recordar()
+        esperando = 0; menu?.let { raiz.removeView(it) }; menu = null; cajon = null; pausa = parado(); esconderBarras(); recordar()
     }
     /** A media búsqueda, un letrero encima del juego lleva directo al paso siguiente. */
     private var letrero: View? = null
@@ -1055,12 +1058,14 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
 
     /** Dónde iba la hoja: al cambiar algo se vuelve a armar y no debe saltar arriba. */
     private var iba = 0
+    /** Dónde iba la lista de ajustes al entrar a uno. */
+    private var estaba = -1
     private fun volverAhi() { val y = iba; (cuerpo.parent as? ScrollView)?.let { s -> s.post { s.scrollTo(0, y) } } }
     internal fun ver(id: String) {
-        iba = if (id == hoja && id != "trucos") (cuerpo.parent as? ScrollView)?.scrollY ?: 0 else 0
-        hoja = id; if (id != "mando") esperando = 0
+        iba = if (estaba >= 0 && id == "ajustes") estaba else if (id == hoja && id != "trucos") (cuerpo.parent as? ScrollView)?.scrollY ?: 0 else 0
+        estaba = -1; hoja = id; if (id != "mando") esperando = 0
         cuerpo.removeAllViews()
-        when (id) { "partida" -> verPartida(); "trucos" -> trucos.ver(); "ajustes" -> verAjustes(); "celular" -> verCelular(cuerpo, vistos.takeIf { it > 0 }?.toString(), contador != null) { ponerContador(it) }; else -> verMando() }
+        when (id) { "inicio" -> verInicio(); "partida" -> verPartida(); "trucos" -> trucos.ver(); "ajustes" -> verAjustes(); "celular" -> { cabeza("Mi celular"); verCelular(cuerpo, vistos.takeIf { it > 0 }?.toString(), contador != null) { ponerContador(it) } }; else -> verMando() }
         if (iba == 0) (cuerpo.parent as? ScrollView)?.scrollTo(0, 0) else volverAhi()
     }
 
@@ -1081,41 +1086,43 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         try { fotoDe(n).run { parentFile!!.mkdirs(); if (foto == null) delete() else outputStream().use { foto!!.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) } } } catch (_: Exception) {}
     }
     private fun verPartida() {
-        cuerpo.mas(letra("Partida", 20f, fuerte = true))
-        cuerpo.mas(letra("Lo que guardas dentro del juego queda en el teléfono solo, con copias de las veces anteriores. Al salir, REX también guarda el momento exacto.", 13f, GRIS))
-        val lugar = cuerpo.mas(tarjeta { mas(letra("Partidas rápidas", 15f, fuerte = true)) }) as LinearLayout
+        cabeza("Guardar y cargar")
+        val lugar = cuerpo.mas(seccion {}) as LinearLayout
         orden("rapidas") { r ->
             val hay = JSONArray(r)
-            lugar.mas(fila(*(1..3).map { n -> LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
+            for (n in 1..3) lugar.mas(LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(7), 0, dp(7))
                 val si = hay.optBoolean(n); val f = fotoDe(n)
                 addView(android.widget.ImageView(this@RexPs1).apply {
-                    scaleType = android.widget.ImageView.ScaleType.CENTER_CROP; background = caja(0xFF120A1C.toInt(), 8)
+                    scaleType = android.widget.ImageView.ScaleType.CENTER_CROP; setBackgroundColor(CAMPO)
                     if (si && f.isFile) setImageBitmap(android.graphics.BitmapFactory.decodeFile(f.path))
-                }, LinearLayout.LayoutParams(-1, dp(76)))
-                mas(letra(if (!si) "Lugar $n · vacío" else "Lugar $n" + if (f.isFile) " · " + android.text.format.DateUtils.getRelativeDateTimeString(this@RexPs1, f.lastModified(), 60_000, 172_800_000, 0) else "", 12f, GRIS))
-                mas(boton("Guardar aquí") { orden("guardar", JSONObject().put("n", n)) { guardarFoto(n); avisar("Guardado en el lugar $n"); ver("partida") } })
-                mas(boton("▶ Volver aquí", si) { orden("cargar", JSONObject().put("n", n)) { cerrarMenu() } }.apply { isEnabled = si; alpha = if (si) 1f else .4f })
-            } }.toTypedArray()))
+                }, LinearLayout.LayoutParams(dp(66), dp(40)).apply { marginEnd = dp(10) })
+                val cuando = if (!si) "vacío" else if (f.isFile) android.text.format.DateUtils.getRelativeTimeSpanString(f.lastModified(), System.currentTimeMillis(), 60_000, android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE).toString() else ""
+                addView(renglon("Lugar $n", nota = cuando), LinearLayout.LayoutParams(0, -2, 1f))
+                mas(boton("Guardar") { orden("guardar", JSONObject().put("n", n)) { guardarFoto(n); avisar("Guardado en el lugar $n"); ver("partida") } })
+                if (si) mas(boton("Cargar") { orden("cargar", JSONObject().put("n", n)) { cerrarMenu() } })
+                sinOrilla()
+            })
+            lugar.mas(letra("Lo que guardas dentro del juego también queda en el celular. Al salir, REX guarda el momento exacto.", 13f, GRIS))
         }
-        val viejo = cuerpo.mas(LinearLayout(this)) as LinearLayout
-        orden("rapidas") { r -> if (JSONArray(r).optBoolean(APARTE)) viejo.mas(boton("↩ Volver a donde ibas antes de empezar de nuevo") { orden("cargar", JSONObject().put("n", APARTE)) { cerrarMenu() } }) }
-        if (consola == "ps1") cuerpo.mas(tarjeta {
-            mas(letra("Tarjeta de memoria", 15f, fuerte = true))
-            mas(letra("Sirve para llevar tu partida a otro emulador o traerla.", 13f, GRIS))
-            mas(fila(boton("⬆ Sacar copia") {
+        val viejo = cuerpo.mas(seccion {}) as LinearLayout
+        orden("rapidas") { r -> if (JSONArray(r).optBoolean(APARTE)) viejo.mas(renglon("Volver a donde ibas", "›", "Antes de empezar de nuevo.") { orden("cargar", JSONObject().put("n", APARTE)) { cerrarMenu() } }) }
+        if (consola == "ps1") cuerpo.mas(seccion {
+            mas(grupo("Tarjeta de memoria"))
+            mas(renglon("Sacar una copia", "›", "Para llevar tu partida a otro emulador.") {
                 startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, pedido.optString("id") + ".mcr"), SACAR)
-            }, boton("⬇ Traer una") { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), METER) }))
+            })
+            mas(renglon("Traer una", "›") { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), METER) })
         })
         orden("discos") { r ->
             val d = JSONObject(r)
-            if (d.getInt("cuantos") > 1) cuerpo.mas(tarjeta {
-                mas(letra("Cambiar de disco", 15f, fuerte = true))
-                for (i in 0 until d.getInt("cuantos")) mas(boton("Disco ${i + 1}" + if (i == d.getInt("puesto")) " · puesto" else "") { orden("disco", JSONObject().put("n", i)) { cerrarMenu() } })
+            if (d.getInt("cuantos") > 1) cuerpo.mas(seccion {
+                mas(grupo("Cambiar de disco"))
+                for (i in 0 until d.getInt("cuantos")) mas(renglon("Disco ${i + 1}", if (i == d.getInt("puesto")) "puesto" else "") { orden("disco", JSONObject().put("n", i)) { cerrarMenu() } })
             })
         }
-        cuerpo.mas(boton("↻ Reiniciar el juego") {
-            AlertDialog.Builder(this).setMessage("¿Reiniciar? Lo que no hayas guardado se pierde.").setPositiveButton("Reiniciar") { _, _ -> orden("reiniciar") { ceroEn = jugados; deCero = true; cerrarMenu() } }.setNegativeButton("No", null).show()
+        cuerpo.mas(renglon("Reiniciar el juego", "›") {
+            cuadro().setMessage("¿Reiniciar? Lo que no hayas guardado se pierde.").setPositiveButton("Reiniciar") { _, _ -> orden("reiniciar") { ceroEn = jugados; deCero = true; cerrarMenu() } }.setNegativeButton("No", null).show()
         })
     }
     @Deprecated("Sirve en todas las versiones")
@@ -1125,81 +1132,86 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         if (cual == PEDIR_AJUSTES) return leerAjeno(uri)
         val tmp = File(cacheDir, "tarjeta.mcr")
         if (cual == SACAR) orden("tarjeta_sacar", JSONObject().put("ruta", tmp.path)) {
-            try { contentResolver.openOutputStream(uri)!!.use { o -> tmp.inputStream().use { it.copyTo(o) } }; avisar("✓ Copia lista") } catch (e: Exception) { avisar("No pude escribir la copia") }
+            try { contentResolver.openOutputStream(uri)!!.use { o -> tmp.inputStream().use { it.copyTo(o) } }; avisar("Copia lista") } catch (e: Exception) { avisar("No pude escribir la copia") }
         }
         if (cual == METER) try {
             // Una tarjeta pesa 128 KB: nada más grande de 1 MB lo es.
             contentResolver.openInputStream(uri)!!.use { i -> val b = ByteArray(1 shl 20); var n = 0; while (n < b.size) { val k = i.read(b, n, b.size - n); if (k < 0) break; n += k }; tmp.writeBytes(b.copyOf(n)) }
-            orden("tarjeta_meter", JSONObject().put("ruta", tmp.path)) { ceroEn = jugados; deCero = true; avisar("✓ Partida puesta. La anterior quedó en las copias."); cerrarMenu() }
+            orden("tarjeta_meter", JSONObject().put("ruta", tmp.path)) { ceroEn = jugados; deCero = true; avisar("Partida puesta. La anterior quedó en las copias."); cerrarMenu() }
         } catch (e: Exception) { avisar("No pude leer ese archivo") }
     }
 
     /* ---------------- rendimiento: todos los ajustes a la vista ---------------- */
     internal fun ajustes() = pedido.optJSONObject("ajustes") ?: JSONObject().also { pedido.put("ajustes", it) }
     private fun verAjustes() {
-        cuerpo.mas(letra("Rendimiento y gráficos", 20f, fuerte = true))
-        cuerpo.mas(letra("Todo lo que REX puso en este juego. Puedes mover lo que quieras; se guarda para la próxima vez.", 13f, GRIS))
-        cuerpo.mas(tarjeta {
-            mas(letra("🎞 Más FPS", 16f, fuerte = true))
-            trucos.verFps(mas(LinearLayout(this@RexPs1).apply { orientation = LinearLayout.VERTICAL }) as LinearLayout) { ver("ajustes") }
-            if (consola != "ps1") {
-                val hz = hzMayor().roundToInt()
-                mas(interruptor("🌊 Más de 60 FPS: imágenes intermedias (experimental)", ajustes().optString("rex_medias") == "enabled") { if (it) ajustes().put("rex_medias", "enabled") else ajustes().remove("rex_medias"); pasajeros.remove("rex_medias"); noBajar.remove("rex_medias"); guardarAjustes() })
-                mas(letra("REX pinta una imagen nueva entre cada dos del juego, que sigue a su velocidad normal. Tu pantalla es de $hz Hz: " + (if (hz >= 115) "los juegos de 60 se ven a 120 y los de 30, a 60." else if (hz >= 86) "los juegos de 60 y de 30 se pueden ver a $hz." else "sirve en los juegos de 30 FPS, que se ven a 60.") + " Si ves manchas o va lento, apágalo.", 13f, GRIS))
-                if (medias) comoVan?.let { c -> mas(letra("Ahora: $c", 13f)) }
-            }
-            mas(interruptor("📊 Ver FPS y temperatura mientras juego", contador != null) { ponerContador(it) })
-            mas(letra("Arrástralo con el dedo para ponerlo donde quieras.", 13f, GRIS))
-        })
-        cuerpo.mas(fila(*listOf("ahorro" to "🪶 Celular flojo", "equilibrado" to "⚖️ Equilibrado", "bonito" to "✨ Bonito").map { (c, t) ->
-            boton(t, pedido.optString("calidad") == c && ajustes().length() == 0) { pedido.put("calidad", c); pedido.put("ajustes", JSONObject().also { q -> for (k in listOf("rex_amigos", "rex_mac")) if (ajustes().has(k)) q.put(k, ajustes().get(k)) }); pasajeros.clear(); aplicar() } }.toTypedArray()))
-        if (velocidad > 0) cuerpo.mas(letra(when { velocidad >= 95 -> "🟢 Va perfecto: velocidad $velocidad %"; velocidad >= 80 -> "🟡 Va un poco lento: velocidad $velocidad %"; else -> "🔴 Le pesa a tu celular: velocidad $velocidad %" }, 15f, fuerte = true))
+        cabeza("Imagen y velocidad")
+        if (velocidad > 0) cuerpo.mas(letra(when { velocidad >= 95 -> "Va perfecto"; velocidad >= 80 -> "Va un poco lento, al $velocidad %"; else -> "Le pesa a tu celular: va al $velocidad %" }, 15f, if (velocidad >= 80) LETRA else PELIGRO))
         if (velocidad in 5..94 && !templado) {
             if (causa.dice.isNotEmpty()) cuerpo.mas(letra("Parece que ${causa.dice}." + if (causa == RexLento.Causa.OTRAS) " Cierra las que no uses." else "", 13f, GRIS))
-            cuerpo.mas(boton("🔧 Arreglarlo", true) { arreglar() })
+            cuerpo.mas(boton("Arreglarlo", true) { arreglar() })
         }
-        cuerpo.mas(boton("✨ Que se vea más detallado", true) { buscarMejor(true) })
-        cuerpo.mas(letra("REX prueba más resolución, texturas HD y bordes nítidos, y deja lo más bonito que tu celular aguante sin ponerse lento.", 13f, GRIS))
-        cuerpo.mas(boton("🔎 Buscar lo mejor para mi celular") { buscarMejor() })
-        cuerpo.mas(letra("Los dos tardan medio minuto. Hazlo en pleno partido o pelea, no en un menú. Tu juego sigue donde estaba.", 13f, GRIS))
-        cuerpo.mas(interruptor("REX se ajusta solo si el juego va lento", pref.getBoolean("solo", true)) { pref.edit().putBoolean("solo", it).apply() })
-        cuerpo.mas(interruptor("Probar solo la primera vez qué ajustes aguanta", pref.getBoolean("autoprueba", true)) { pref.edit().putBoolean("autoprueba", it).apply(); if (!it) fase = 0 })
-        cuerpo.mas(interruptor("❄️ Modo fresco: calienta menos y dura más la batería", pref.getBoolean("modo_fresco", false)) { pref.edit().putBoolean("modo_fresco", it).apply(); mirarFresco() })
-        if (consola == "psp") {
-            cuerpo.mas(interruptor("⏪ Retroceder: vuelve hasta 10 minutos atrás", pref.getBoolean("retroceder", false)) { pref.edit().putBoolean("retroceder", it).apply(); if (!it) orden("retro_vaciar", JSONObject()) })
-            cuerpo.mas(letra("Gasta memoria y puede dar un tironcito cada 15 segundos.", 13f, GRIS))
+        cuerpo.mas(grupo("Calidad"))
+        cuerpo.mas(fila(*listOf("ahorro" to "Celular flojo", "equilibrado" to "Equilibrado", "bonito" to "Bonito").map { (c, t) ->
+            boton(t, pedido.optString("calidad") == c && ajustes().length() == 0) { pedido.put("calidad", c); pedido.put("ajustes", JSONObject().also { q -> for (k in listOf("rex_amigos", "rex_mac")) if (ajustes().has(k)) q.put(k, ajustes().get(k)) }); pasajeros.clear(); aplicar() }.apply { textSize = 13f; setPadding(dp(4), dp(6), dp(4), dp(6)); maxLines = 1 } }.toTypedArray()))
+        cuerpo.mas(renglon("Buscar lo mejor para mi celular", "›", "Medio minuto. Hazlo en plena partida, no en un menú.") { buscarMejor() })
+        cuerpo.mas(renglon("Que se vea con más detalle", "›", "Prueba más resolución y texturas HD, sin ponerse lento.") { buscarMejor(true) })
+
+        cuerpo.mas(grupo("Más FPS"))
+        trucos.verFps(cuerpo.mas(seccion {}) as LinearLayout) { ver("ajustes") }
+        if (consola != "ps1") {
+            val hz = hzMayor().roundToInt()
+            cuerpo.mas(interruptor("Más de 60 FPS: imágenes intermedias", ajustes().optString("rex_medias") == "enabled",
+                (if (hz >= 115) "Los juegos de 60 se ven a 120 y los de 30, a 60." else if (hz >= 86) "Los juegos de 60 y de 30 se pueden ver a $hz." else "Los juegos de 30 se ven a 60.") + " Es experimental: si ves manchas, apágalo.") { if (it) ajustes().put("rex_medias", "enabled") else ajustes().remove("rex_medias"); pasajeros.remove("rex_medias"); noBajar.remove("rex_medias"); guardarAjustes() })
+            if (medias) comoVan?.let { c -> cuerpo.mas(letra("Ahora: $c", 13f, GRIS)) }
         }
-        if (consola == "psp") trucos.verAncha(cuerpo.mas(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }) as LinearLayout, maxOf(raiz.width, raiz.height).toFloat() / maxOf(1, min(raiz.width, raiz.height))) { mirarAncha() }
-        cuerpo.mas(interruptor("Estirar a toda la pantalla (deforma un poco)", pref.getBoolean("estirar", false)) { pref.edit().putBoolean("estirar", it).apply(); encajar() })
+        cuerpo.mas(interruptor("Ver FPS y temperatura al jugar", contador != null, "Arrástralo con el dedo para moverlo.") { ponerContador(it) })
+
+        cuerpo.mas(grupo("REX lo hace solo"))
+        cuerpo.mas(interruptor("Ajustar el juego si va lento", pref.getBoolean("solo", true)) { pref.edit().putBoolean("solo", it).apply() })
+        cuerpo.mas(interruptor("Probar los ajustes la primera vez", pref.getBoolean("autoprueba", true)) { pref.edit().putBoolean("autoprueba", it).apply(); if (!it) fase = 0 })
+        cuerpo.mas(interruptor("Modo fresco", pref.getBoolean("modo_fresco", false), "Calienta menos y gasta menos batería.") { pref.edit().putBoolean("modo_fresco", it).apply(); mirarFresco() })
         if ((getSystemService(Context.POWER_SERVICE) as PowerManager).isSustainedPerformanceModeSupported)
-            cuerpo.mas(interruptor("Velocidad pareja: sin bajones cuando se calienta", pref.getBoolean("fresco", false)) { pref.edit().putBoolean("fresco", it).apply(); sostener(it || templado) })
-        if (consola == "psp") cuerpo.mas(boton("🔬 Ver qué trae este juego por dentro") { verPorDentro() })
+            cuerpo.mas(interruptor("Velocidad pareja", pref.getBoolean("fresco", false), "Sin bajones cuando el celular se calienta.") { pref.edit().putBoolean("fresco", it).apply(); sostener(it || templado) })
+        if (consola == "psp") cuerpo.mas(interruptor("Poder retroceder", pref.getBoolean("retroceder", false), "Vuelve hasta 10 minutos atrás. Gasta memoria y puede dar un tirón cada 15 segundos.") { pref.edit().putBoolean("retroceder", it).apply(); if (!it) orden("retro_vaciar", JSONObject()) })
+
+        cuerpo.mas(grupo("Pantalla"))
+        if (consola == "psp") trucos.verAncha(cuerpo.mas(seccion {}) as LinearLayout, maxOf(raiz.width, raiz.height).toFloat() / maxOf(1, min(raiz.width, raiz.height))) { mirarAncha() }
+        cuerpo.mas(interruptor("Estirar a toda la pantalla", pref.getBoolean("estirar", false), "Deforma un poco la imagen.") { pref.edit().putBoolean("estirar", it).apply(); encajar() })
+
+        val todos = cuerpo.mas(seccion {}) as LinearLayout
         cuerpo.mas(tarjetaCompartir())
+        if (consola == "psp") cuerpo.mas(renglon("Ver qué trae el juego por dentro", "›") { verPorDentro() })
         orden("opciones") { r ->
+            if (todos.parent == null) return@orden
             val l = JSONArray(r)
-            for (i in 0 until l.length()) {
-                val o = l.getJSONObject(i); val id = o.getString("id"); val vs = o.getJSONArray("valores")
-                val base = o.getString(pedido.optString("calidad").let { if (it == "ahorro" || it == "bonito") it else "equilibrado" })
-                val hoy = ajustes().optString(id).ifEmpty { base }
-                val cual = (0 until vs.length()).firstOrNull { vs.getJSONObject(it).getString("v") == hoy } ?: 0
-                cuerpo.mas(tarjeta {
-                    val sello = mapOf("mucho" to "🚀 ayuda mucho", "algo" to "ayuda algo", "poco" to "ayuda poco")[o.getString("ayuda")] ?: "solo se ve"
-                    mas(LinearLayout(this@RexPs1).apply { gravity = Gravity.CENTER_VERTICAL; mas(letra(o.getString("nombre"), 15f, fuerte = true), 1f); mas(letra(sello, 12f, GRIS)) })
-                    mas(letra(o.getString("explica"), 13f, GRIS))
-                    mas(boton(vs.getJSONObject(cual).getString("t") + "  ▾") {
-                        AlertDialog.Builder(this@RexPs1).setTitle(o.getString("nombre")).setSingleChoiceItems(Array(vs.length()) { vs.getJSONObject(it).getString("t") }, cual) { d, k ->
-                            d.dismiss()
-                            val nuevo = vs.getJSONObject(k).getString("v")
+            // Todos los ajustes del emulador, a la vista y por grupos.
+            val hojas = (0 until l.length()).map { l.getJSONObject(it) }.groupBy { grupoDe(it.getString("id")) }
+            for (g in listOf("Imagen", "Velocidad", "Consola y sonido")) hojas[g]?.let { suyas ->
+                todos.mas(grupo(g))
+                for (o in suyas) {
+                    val id = o.getString("id"); val vs = o.getJSONArray("valores")
+                    val base = o.getString(pedido.optString("calidad").let { if (it == "ahorro" || it == "bonito") it else "equilibrado" })
+                    val hoy = ajustes().optString(id).ifEmpty { base }
+                    val cual = (0 until vs.length()).firstOrNull { vs.getJSONObject(it).getString("v") == hoy } ?: 0
+                    todos.mas(renglon(o.getString("nombre"), vs.getJSONObject(cual).getString("t") + " ›") {
+                        val y = (cuerpo.parent as? ScrollView)?.scrollY ?: 0
+                        verOpcion(cuerpo, o, vs.getJSONObject(cual).getString("v")) { nuevo ->
                             pasajeros.remove(id); if (id == "locked_cpu_speed") pref.edit().remove(notaReloj).apply()
                             if (id == "rex_grafica") { marcarVulkan(false); conVulkan = false; fase = 0; pref.edit().putBoolean("gmano_$juego", true).putBoolean("vk_rex_$juego", false).apply() }
                             if (nuevo == base) ajustes().remove(id) else ajustes().put(id, nuevo)
                             aplicar()
-                        }.show()
+                        }
+                        estaba = y; cabeza(o.getString("nombre")) { ver("ajustes") }
                     })
-                })
+                }
             }
             if (iba > 0 && hoja == "ajustes") volverAhi()   // la lista llega después: sin ella la hoja era corta
         }
+    }
+    private fun grupoDe(id: String) = when {
+        Regex("^spu_|^region$|^language$|^psxclock$|^cd_|^cache_iso$").containsMatchIn(id) -> "Consola y sonido"
+        Regex("frame|^rex_(grafica|medias)$|^gpu_thread|^skip_|^lower_|cpu|^ee_|^hw_download").containsMatchIn(id) -> "Velocidad"
+        else -> "Imagen"
     }
     private fun verPorDentro() = orden("por_dentro") { r ->
         val o = JSONObject(r)
@@ -1212,7 +1224,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
                 filas("tipos") { "${it.getString(0).ifEmpty { "sin tipo" }}: ${it.getLong(1)} archivos, ${mb(it.getLong(2))}" },
                 filas("grandes") { "${it.getString(0)}  ${mb(it.getLong(1))}" }).filter { it.isNotBlank() }.joinToString("\n\n")
         }
-        AlertDialog.Builder(this).setTitle("Por dentro").setMessage(t).setPositiveButton("Entendido", null).show()
+        cuadro().setTitle("Por dentro").setMessage(t).setPositiveButton("Entendido", null).show()
     }
     private fun aplicar() = guardarAjustes { ver("ajustes") }
     @Volatile private var relojHoy = ""
@@ -1229,14 +1241,12 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     }
 
     /* ---------------- controles ---------------- */
-    private var masMando = false
     private fun verMando() {
-        cuerpo.mas(letra("Controles", 20f, fuerte = true))
-        cuerpo.mas(boton("✋ Mover los botones a mi gusto", true) { moverBotones() })
-        cuerpo.mas(letra("Arrastra cada uno a donde te quede cómodo. " + if (propio) "Se guarda solo para este juego." else "Se guarda aparte para cada consola.", 13f, GRIS))
-        fun barra(t: String, clave: String, desde: Int, hasta: Int, normal: Int) = cuerpo.mas(tarjeta {
-            mas(letra(t, 15f))
-            mas(SeekBar(this@RexPs1).apply { max = hasta - desde; progress = pref.getInt(clave, normal) - desde; setPadding(dp(16), dp(8), dp(16), dp(12))
+        cabeza("Controles")
+        cuerpo.mas(renglon("Mover los botones", "›", if (propio) "Se guarda solo para este juego." else "Se guarda para todos los juegos de esta consola.") { moverBotones() })
+        fun barra(t: String, clave: String, desde: Int, hasta: Int, normal: Int) = cuerpo.mas(seccion {
+            mas(grupo(t))
+            mas(SeekBar(this@RexPs1).apply { max = hasta - desde; progress = pref.getInt(clave, normal) - desde; setPadding(dp(8), dp(10), dp(8), dp(10)); progressTintList = android.content.res.ColorStateList.valueOf(LETRA); thumbTintList = progressTintList
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(s: SeekBar, n: Int, yo: Boolean) { if (yo) { pref.edit().putInt(clave, n + desde).apply(); mando.rehacer() } }
                     override fun onStartTrackingTouch(s: SeekBar) {}
@@ -1245,31 +1255,27 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         })
         barra("Tamaño de los botones", clave("tam"), 70, 140, 100)
         barra("Qué tanto se ven", clave("opacidad"), 10, 100, 55)
-        cuerpo.mas(interruptor("🎯 Controles solo para este juego", propio) { ponerPropio(it); ver("mando") })
+        cuerpo.mas(interruptor("Controles solo para este juego", propio) { ponerPropio(it); ver("mando") })
         cuerpo.mas(interruptor("Vibrar al tocar", pref.getBoolean("vibrar", true)) { pref.edit().putBoolean("vibrar", it).apply() })
-        if (!psp) cuerpo.mas(interruptor(if (consola == "ps1") "Palancas (DualShock). Solo para juegos que las usan" else "Palancas en la pantalla", conPalancas) { si -> pref.edit().putBoolean(clave("palancas"), si).apply(); mando.rehacer(); orden("palancas", JSONObject().put("si", si)) })
-        cuerpo.mas(tarjeta {
-            mas(letra("🎮 Botones de tu mando", 15f, fuerte = true))
+        if (!psp) cuerpo.mas(interruptor("Palancas en la pantalla", conPalancas, if (consola == "ps1") "Solo para los juegos que las usan." else "") { si -> pref.edit().putBoolean(clave("palancas"), si).apply(); mando.rehacer(); orden("palancas", JSONObject().put("si", si)) })
+        cuerpo.mas(seccion {
+            mas(grupo("Botones de tu mando"))
             mas(letra(if (esperando != 0) "Ahora toca en tu mando el botón que quieres para «${NOMBRES[esperando]}». Con «Atrás» se cancela." else "Toca uno para cambiarlo.", 13f, if (esperando != 0) ACENTO else GRIS))
             if (esperando != 0) mas(boton("Cancelar") { esperando = 0; ver("mando") })
             val hoy = teclas.entries.associate { it.value to it.key }
-            for (par in NOMBRES.filter { !psp || it.key !in listOf(L2, R2, L3, R3) }.entries.chunked(3)) mas(fila(*par.map { (b, n) ->
-                boton("$n\n" + if (esperando == b) "…" else hoy[b]?.let { k -> KeyEvent.keyCodeToString(k).removePrefix("KEYCODE_").removePrefix("BUTTON_").replace('_', ' ') } ?: "sin botón", esperando == b) { esperando = b; ver("mando") }
-            }.toTypedArray()))
-            if (cambiadas().length() > 0) mas(boton("↺ Dejar los de fábrica") { pref.edit().remove(clave("mapa")).apply(); rehacerTeclas(); ver("mando") })
+            for ((b, n) in NOMBRES.filter { !psp || it.key !in listOf(L2, R2, L3, R3) }) mas(
+                renglon(n, if (esperando == b) "toca tu mando" else hoy[b]?.let { k -> KeyEvent.keyCodeToString(k).removePrefix("KEYCODE_").removePrefix("BUTTON_").replace('_', ' ') } ?: "sin botón", c = if (esperando == b) ACENTO else LETRA) { esperando = b; ver("mando") })
+            if (cambiadas().length() > 0) mas(boton("Dejar los de fábrica") { pref.edit().remove(clave("mapa")).apply(); rehacerTeclas(); ver("mando") })
         })
-        // Lo que casi no se usa, plegado.
-        cuerpo.mas(boton(if (masMando) "▾ Menos opciones" else "▸ Más opciones") { masMando = !masMando; ver("mando") })
-        if (masMando) {
-            if (consola == "ps1") {
-                cuerpo.mas(interruptor("👥 Dos jugadores", dos) { pref.edit().putBoolean("dos", it).apply(); soltar(); ver("mando") })
-                if (dos) cuerpo.mas(letra(when (mandos().size) { 0 -> "Conecta un mando: será el jugador 2 y la pantalla el jugador 1."; 1 -> "Tu mando es el jugador 2 y la pantalla el jugador 1. Con otro mando, cada uno lleva el suyo."; else -> "Cada mando es un jugador." }, 13f, GRIS))
-            }
-            cuerpo.mas(tarjetaMisBotones())
-            cuerpo.mas(interruptor("⏩ en la pantalla: acelera mientras lo aprietas", pref.getBoolean(clave("rapido"), false)) { pref.edit().putBoolean(clave("rapido"), it).apply(); mando.rehacer() })
-            cuerpo.mas(interruptor("⏩ Cámara rápida siempre, sin sonido", rapido) { rapido = it })
+        cuerpo.mas(tarjetaMisBotones())
+        cuerpo.mas(grupo("Otros"))
+        if (consola == "ps1") {
+            cuerpo.mas(interruptor("Dos jugadores", dos) { pref.edit().putBoolean("dos", it).apply(); soltar(); ver("mando") })
+            if (dos) cuerpo.mas(letra(when (mandos().size) { 0 -> "Conecta un mando: será el jugador 2 y la pantalla el jugador 1."; 1 -> "Tu mando es el jugador 2 y la pantalla el jugador 1. Con otro mando, cada uno lleva el suyo."; else -> "Cada mando es un jugador." }, 13f, GRIS))
         }
-        cuerpo.mas(letra("Con un mando Bluetooth o USB los botones de la pantalla se esconden solos. Este menú se abre con «Atrás» o con Select + Start.", 13f, GRIS))
+        cuerpo.mas(interruptor("Botón de cámara rápida", pref.getBoolean(clave("rapido"), false), "Acelera mientras lo aprietas.") { pref.edit().putBoolean(clave("rapido"), it).apply(); mando.rehacer() })
+        cuerpo.mas(interruptor("Cámara rápida siempre", rapido, "Sin sonido.") { rapido = it })
+        cuerpo.mas(letra("Con un mando, los botones de la pantalla se esconden solos y este menú se abre con Select + Start.", 13f, GRIS))
     }
     internal val NOMBRES = linkedMapOf(X to "✕ Cruz", CIRCULO to "○ Círculo", CUADRO to "□ Cuadrado", TRIANGULO to "△ Triángulo", L1 to "L1", R1 to "R1", L2 to "L2", R2 to "R2",
         L3 to "L3", R3 to "R3", START to "Start", SELECT to "Select", ARRIBA to "Arriba", ABAJO to "Abajo", IZQ to "Izquierda", DER to "Derecha")
@@ -1285,13 +1291,13 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         mando.visibility = View.VISIBLE; mando.moviendo = true; mando.invalidate()
         val antes = pref.getString(clave("sitios"), null)   // para «Cancelar»
         barra = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL; background = caja(FONDO, 14); setPadding(dp(10), dp(6), dp(2), dp(6))
-            mas(boton("✓ Listo", true) { dejarDeMover() })
-            mas(boton("✕ Cancelar") { pref.edit().apply { if (antes == null) remove(clave("sitios")) else putString(clave("sitios"), antes) }.apply(); mando.rehacer(); dejarDeMover() })
-            mas(boton("－") { mando.crecer(-.1f) }); mas(boton("＋") { mando.crecer(.1f) }); mas(boton("↺ Como venían") { mando.deFabrica() })
+            gravity = Gravity.CENTER_VERTICAL; background = caja(FONDO); setPadding(dp(10), dp(6), dp(2), dp(6))
+            mas(boton("Listo", true) { dejarDeMover() })
+            mas(boton("Cancelar") { pref.edit().apply { if (antes == null) remove(clave("sitios")) else putString(clave("sitios"), antes) }.apply(); mando.rehacer(); dejarDeMover() })
+            mas(boton("Más chico") { mando.crecer(-.1f) }); mas(boton("Más grande") { mando.crecer(.1f) }); mas(boton("Como venían") { mando.deFabrica() })
         }
         raiz.addView(barra, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-        avisar("Arrastra un botón. Con － y ＋ cambias el tamaño del último que tocaste.")
+        avisar("Arrastra un botón. El tamaño cambia en el último que tocaste.")
     }
     internal fun dejarDeMover() { grabando = null; barra?.let { raiz.removeView(it) }; barra = null; mando.moviendo = false; mando.invalidate(); abrirMenu("mando") }
 
@@ -1353,7 +1359,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             val m = yo.misBotones()
             bs = bs + (0 until minOf(m.length(), RexMandos.TOPE_BOTONES)).map { i -> val o = m.getJSONObject(i); val (xx, yy) = RexMandos.sitioMio(i); val id = o.optString("id", "$i")
                 B(o.optInt("b"), w - xx * u, by + yy * u, .72f * u, yo.tituloDe(o), 0xFFFFD34D.toInt(), "mio$id", o.optBoolean("r"), if (o.has("s")) id else null) } +
-                (if (yo.pref.getBoolean(yo.clave("rapido"), false)) listOf(B(RAPIDO, w / 2, h - 2.1f * u, .6f * u, "⏩")) else emptyList())
+                (if (yo.pref.getBoolean(yo.clave("rapido"), false)) listOf(B(RAPIDO, w / 2, h - 2.1f * u, .6f * u, "»»", k = "⏩")) else emptyList())
             mx = w / 2 - 0.75f * u; rx = w / 2 + 0.75f * u; my = 0.7f * u; mr = 0.55f * u
             mios = try { JSONObject(yo.pref.getString(clave, "{}")!!) } catch (_: Exception) { JSONObject() }
             bs = bs.map { q -> sitio(q.k, q.x, q.y).let { (x, y, k) -> B(q.bit, x, y, q.r * k, q.t, q.c, q.k, q.repite, q.combo) } }
@@ -1464,7 +1470,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
             for (k in -1..1) c.drawLine(mx - mr * .45f, my + k * mr * .33f, mx + mr * .45f, my + k * mr * .33f, p)
             // ⚡ Trucos de una
             pinta(0xFF000000.toInt(), .5f, false); c.drawCircle(rx, my, mr, p)
-            pinta(0xFFFFD34D.toInt(), 1f, false); dibujo.rewind()
+            pinta(LETRA, 1f, false); dibujo.rewind()
             listOf(.12f to -.62f, -.42f to .12f, -.04f to .12f, -.14f to .62f, .42f to -.14f, .04f to -.14f).forEachIndexed { k, (a, b) -> if (k == 0) dibujo.moveTo(rx + a * mr, my + b * mr) else dibujo.lineTo(rx + a * mr, my + b * mr) }
             dibujo.close(); c.drawPath(dibujo, p)
         }

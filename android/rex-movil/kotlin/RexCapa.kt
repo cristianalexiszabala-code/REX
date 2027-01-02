@@ -146,7 +146,7 @@ class RexCapa : Service() {
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CANAL) else Notification.Builder(this)
         val n = b.setSmallIcon(applicationInfo.icon)
             .setContentTitle("Mando de REX activo")
-            .setContentText("Encima de Moonlight. Mantén pulsada la burbuja ⚡ para el menú.")
+            .setContentText("Encima de Moonlight. Mantén pulsada la burbuja «REX» para el menú.")
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Cerrar mando", cerrar).build())
             .build()
@@ -182,7 +182,7 @@ class RexCapa : Service() {
             puerto = ok
             val dio = Regex("\"salida\"\\s*:\\s*\"([^\"]+)\"").find(r)?.groupValues?.get(1) ?: ""
             modoPc = dio
-            avisar("🎮 Mando conectado al PC (${nombreModo(dio)})")
+            avisar("Mando conectado al PC (${nombreModo(dio)})")
         } catch (e: Exception) { avisar("No llego al PC. ¿REX sigue abierto?") }
     }
 
@@ -242,13 +242,13 @@ class RexCapa : Service() {
     }
 
     /** Mando real conectado: esconde el táctil y cierra el mando virtual del PC (no hay dos jugadores 1).
-     *  Al desconectarlo vuelve el táctil y pide sesión nueva. La burbuja ⚡ se queda siempre. */
+     *  Al desconectarlo vuelve el táctil y pide sesión nueva. La burbuja se queda siempre. */
     private fun revisarMandoReal() {
         val hay = hayMandoReal()
         if (hay && !porMandoReal && mandoVisible) {
             porMandoReal = true; ponerVisible(false)
             clave = null; Thread { try { llamar("mando_cerrar", "{}") } catch (_: Exception) {} }.start()
-            avisar("🎮 Mando real conectado: uso ese (el táctil se esconde)")
+            avisar("Mando real conectado: uso ese (el táctil se esconde)")
         } else if (!hay && porMandoReal) {
             porMandoReal = false; ponerVisible(true)
             Thread { abrirSesion() }.start()
@@ -257,7 +257,7 @@ class RexCapa : Service() {
 
     /** v0.41: esconder ya no es solo «invisible». Android 12+ no deja pasar los toques a
      *  Moonlight por una ventana superpuesta aunque esté vacía: se QUITA la ventana del mando
-     *  y se vuelve a poner. La burbuja cambia a 🎮 y un toque en ella devuelve el mando. */
+     *  y se vuelve a poner. La burbuja pasa a decir «Mando» y un toque en ella devuelve el mando. */
     private fun ponerVisible(si: Boolean) {
         mandoVisible = si
         val v = mando ?: return
@@ -273,13 +273,13 @@ class RexCapa : Service() {
             }
             if (!si && mandoPuesto) { wm.removeView(v); mandoPuesto = false }
         } catch (_: Exception) {}
-        burbuja?.text = if (si) "⚡" else "🎮"
+        burbuja?.let { textoBurbuja(it, si) }
     }
 
     /** Botón 👆 del mando y opción del menú: tocar la pantalla de Moonlight (elegir juego, menús). */
     fun modoTocar() {
         cerrarMenu(); ponerVisible(false)
-        avisar("👆 Ya puedes tocar la pantalla. Toca 🎮 para volver al mando")
+        avisar("Ya puedes tocar la pantalla. Toca «Mando» para volver")
     }
 
     // ---------------- envío UDP ----------------
@@ -362,14 +362,13 @@ class RexCapa : Service() {
             prefs.edit().putStringSet("ocultos2", v.ocultos).putBoolean("dosCruces", true).apply()
         }
 
-        // Burbuja ⚡ que se arrastra; un toque abre el menú y mantenerla pulsada lo abre siempre.
+        // Burbuja que se arrastra; un toque abre el menú y mantenerla pulsada lo abre siempre.
         val d = resources.displayMetrics.density
         val bb = TextView(this).apply {
-            text = "⚡"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            textoBurbuja(this, true); gravity = Gravity.CENTER; setTextColor(LETRA); typeface = android.graphics.Typeface.DEFAULT_BOLD
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
-                colors = intArrayOf(Color.parseColor("#7C5CFF"), Color.parseColor("#22D3EE"))
-                setStroke((2 * d).toInt(), Color.WHITE)
+                setColor(FONDO); setStroke((1 * d).toInt(), BORDE)
             }
             alpha = 0.85f
         }
@@ -411,54 +410,84 @@ class RexCapa : Service() {
         wm.addView(bb, bp); burbuja = bb
         // Empieza dejando tocar la pantalla: primero se elige el juego en Moonlight.
         ponerVisible(false)
-        avisar("Elige el juego en Moonlight y luego toca 🎮 para poner el mando")
+        avisar("Elige el juego en Moonlight y luego toca «Mando» para ponerlo")
     }
 
     fun hayMenu() = menu != null
 
-    private fun panel(): LinearLayout {
-        val d = resources.displayMetrics.density
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding((10 * d).toInt(), (8 * d).toInt(), (10 * d).toInt(), (8 * d).toInt())
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = 14 * d; setColor(Color.argb(240, 20, 18, 34)); setStroke((1 * d).toInt(), Color.parseColor("#7C5CFF"))
-            }
-        }
+    /* Mismos colores que los demás menús de REX dentro del juego: sin degradados, brillos ni iconos. */
+    private val FONDO = Color.parseColor("#17181a"); private val LINEA = Color.parseColor("#2c2e31")
+    private val LETRA = Color.parseColor("#ececea"); private val GRIS = Color.parseColor("#9a9ca0")
+    private val BORDE = Color.parseColor("#46494e"); private val PELIGRO = Color.parseColor("#ef7a6d")
+    private val PUESTO = Color.parseColor("#f0b429"); private val APRETADO = Color.parseColor("#26282b")
+
+    private fun textoBurbuja(b: TextView, mandoPuesto: Boolean) { b.text = if (mandoPuesto) "REX" else "Mando"; b.textSize = if (mandoPuesto) 13f else 11f }
+
+    private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+
+    private fun caja(color: Int, borde: Int? = null, radio: Int = 6) = android.graphics.drawable.GradientDrawable().apply {
+        cornerRadius = radio * resources.displayMetrics.density; setColor(color); if (borde != null) setStroke(dp(1), borde)
     }
 
-    private fun texto(t: String, f: () -> Unit) = TextView(this).apply {
-        val d = resources.displayMetrics.density
-        text = t; textSize = 15f; setTextColor(Color.WHITE)
-        setPadding((8 * d).toInt(), (9 * d).toInt(), (8 * d).toInt(), (9 * d).toInt())
-        minHeight = (44 * d).toInt(); gravity = Gravity.CENTER_VERTICAL
+    /** Fondo que se aclara al apretar y marca el foco (teclado o mando) con borde claro. */
+    private fun conFoco(normal: android.graphics.drawable.Drawable, radio: Int = 6) = android.graphics.drawable.StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_pressed), caja(APRETADO, null, radio))
+        addState(intArrayOf(android.R.attr.state_focused), caja(APRETADO, null, radio).apply { setStroke(dp(2), LETRA) })
+        addState(intArrayOf(), normal)
+    }
+
+    private fun panel(): LinearLayout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+    private fun letrero(t: String, tam: Float, color: Int) = TextView(this).apply { text = t; textSize = tam; setTextColor(color) }
+
+    /** Fila de 48: lo que hace a la izquierda. */
+    private fun texto(t: String, f: () -> Unit) = letrero(t, 15f, LETRA).apply {
+        setPadding(dp(18), dp(6), dp(18), dp(6)); minHeight = dp(48); gravity = Gravity.CENTER_VERTICAL
+        isFocusable = true; background = conFoco(caja(Color.TRANSPARENT, null, 0), 0)
         setOnClickListener { f() }
     }
 
-    /** Panel centrado con barra fija «‹ Volver · título · ✕» y debajo lo que se desplaza (cabe con el celular acostado).
+    /** Botón con borde; [claro] = lo elegido entre varias opciones. */
+    private fun boton(t: String, claro: Boolean = false, f: () -> Unit) = letrero(t, 15f, LETRA).apply {
+        gravity = Gravity.CENTER; minHeight = dp(44); minWidth = dp(44); setPadding(dp(10), dp(6), dp(10), dp(6))
+        isFocusable = true; pintar(this, claro); setOnClickListener { f() }
+    }
+
+    private fun pintar(b: TextView, claro: Boolean) {
+        b.setTextColor(if (claro) Color.parseColor("#17181a") else LETRA)
+        b.background = if (claro) caja(LETRA) else conFoco(caja(Color.TRANSPARENT, BORDE))
+    }
+
+    /** Sí/No: interruptor. */
+    private fun interruptor(si: Boolean) = FrameLayout(this).apply {
+        background = caja(if (si) PUESTO else Color.parseColor("#45484d"), null, 11)
+        addView(android.view.View(this@RexCapa).apply { background = caja(if (si) FONDO else Color.parseColor("#d9d9d7"), null, 9) },
+            FrameLayout.LayoutParams(dp(18), dp(18), (if (si) Gravity.END else Gravity.START) or Gravity.CENTER_VERTICAL).apply { marginStart = dp(2); marginEnd = dp(2) })
+    }
+
+    private fun linea() = android.view.View(this).apply { setBackgroundColor(LINEA); layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)) }
+
+    /** Panel pegado a la izquierda y a toda la altura, con barra fija «‹ título  Cerrar» y debajo lo que se desplaza.
      *  Tocar fuera también lo cierra. La ventana no toma el foco (se lo quitaría a Moonlight), así que el «atrás»
      *  del celular no le llega: por eso los dos botones. */
     private fun ventana(m: LinearLayout, titulo: String, volver: () -> Unit = { cerrarMenu() }) {
         cerrarMenu()
-        val d = resources.displayMetrics.density
-        val boton = { t: String, f: () -> Unit -> texto(t, f).apply { gravity = Gravity.CENTER; minWidth = (48 * d).toInt(); minHeight = (48 * d).toInt(); setTextColor(Color.parseColor("#22D3EE")) } }
         val cabecera = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(boton("‹ Volver", volver))
-            addView(TextView(this@RexCapa).apply { text = titulo; textSize = 16f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding((8 * d).toInt(), 0, (8 * d).toInt(), 0) },
+            gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(52); setPadding(dp(6), 0, dp(6), 0)
+            addView(texto("‹", volver).apply { textSize = 24f; setTextColor(GRIS); gravity = Gravity.CENTER; minWidth = dp(44); setPadding(0, 0, 0, 0); contentDescription = "Volver" })
+            addView(letrero(titulo, 17f, LETRA).apply { typeface = android.graphics.Typeface.DEFAULT_BOLD; setPadding(dp(6), 0, dp(6), 0) },
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            addView(boton("✕") { cerrarMenu() })
+            addView(texto("Cerrar") { cerrarMenu() }.apply { setPadding(dp(12), 0, dp(12), 0) })
         }
-        m.background = null; m.setPadding(0, 0, 0, 0)
-        val caja = panel().apply {
-            isClickable = true
+        val lado = panel().apply {
+            isClickable = true; setBackgroundColor(FONDO)
             addView(cabecera, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(ScrollView(this@RexCapa).apply { addView(m) })
+            addView(linea())
+            addView(ScrollView(this@RexCapa).apply { addView(m) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         }
         val fondo = FrameLayout(this).apply {
-            setBackgroundColor(Color.argb(90, 0, 0, 0))
-            setPadding((12 * d).toInt(), (12 * d).toInt(), (12 * d).toInt(), (12 * d).toInt())
-            addView(caja, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+            setBackgroundColor(Color.argb(64, 0, 0, 0))
+            addView(lado, FrameLayout.LayoutParams(min(dp(352), resources.displayMetrics.widthPixels), FrameLayout.LayoutParams.MATCH_PARENT, Gravity.START))
             setOnClickListener { cerrarMenu() }
         }
         val mp = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, tipo(),
@@ -470,40 +499,49 @@ class RexCapa : Service() {
         val v = mando ?: return
         v.soltarTodo()
         val m = panel()
-        fun opcion(t: String, f: () -> Unit) = m.addView(texto(t, f))
-        /** «－  nombre  ＋» en una fila; el panel sigue abierto. */
+        fun opcion(t: String, f: () -> Unit) = texto(t, f).also { m.addView(it) }
+        fun grupo(t: String) = m.addView(letrero(t, 13f, GRIS).apply { setPadding(dp(18), dp(14), dp(18), dp(6)) })
+        /** «nombre  −  +» en una fila; el panel sigue abierto. */
         fun menosMas(t: String, menos: () -> Unit, mas: () -> Unit) = m.addView(LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            val ancho = (56 * resources.displayMetrics.density).toInt()
-            addView(texto("－", menos).apply { gravity = Gravity.CENTER; textSize = 20f }, LinearLayout.LayoutParams(ancho, LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(TextView(this@RexCapa).apply { text = t; textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            addView(texto("＋", mas).apply { gravity = Gravity.CENTER; textSize = 20f }, LinearLayout.LayoutParams(ancho, LinearLayout.LayoutParams.WRAP_CONTENT))
+            gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(52); setPadding(dp(18), 0, dp(18), 0)
+            addView(letrero(t, 15f, LETRA), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(boton("−", false, menos), LinearLayout.LayoutParams(dp(56), dp(44)))
+            addView(boton("+", false, mas), LinearLayout.LayoutParams(dp(56), dp(44)).apply { marginStart = dp(8) })
         })
-        m.addView(TextView(this).apply { text = "Cómo lo recibe el PC"; textSize = 13f; setTextColor(Color.parseColor("#22D3EE")) })
+        grupo("Cómo lo recibe el PC")
         val marcado = modoPc.ifEmpty { elegida().ifEmpty { "xbox" } }
-        for ((id, t) in listOf("xbox" to "Mando Xbox", "teclado" to "Flechas del teclado", "wasd" to "WASD del teclado"))
-            opcion((if (marcado == id) "◉ " else "○ ") + t) {
-                cerrarMenu()
-                if (porMandoReal) prefs.edit().putString("salida", if (id == "xbox") "" else id).apply()
-                else ponerModo(id)
-            }
-        opcion("✋ Mover botones") { cerrarMenu(); mostrarMando(); v.soltarTodo(); v.moviendo = true; v.invalidate() }
-        opcion("⚙ Elegir qué botones se ven") { elegirBotones() }
-        opcion((if (v.cruzPalo) "✅" else "⬜") + " La cruz normal también camina") {
-            v.cruzPalo = !v.cruzPalo; prefs.edit().putBoolean("cruzPalo", v.cruzPalo).apply(); abrirMenu()
-        }
+        m.addView(LinearLayout(this).apply {
+            setPadding(dp(18), 0, dp(18), dp(6))
+            for ((id, t) in listOf("xbox" to "Mando Xbox", "teclado" to "Flechas", "wasd" to "WASD"))
+                addView(boton(t, marcado == id) {
+                    cerrarMenu()
+                    if (porMandoReal) prefs.edit().putString("salida", if (id == "xbox") "" else id).apply()
+                    else ponerModo(id)
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        })
+        grupo("Botones")
+        opcion("Mover botones") { cerrarMenu(); mostrarMando(); v.soltarTodo(); v.moviendo = true; v.invalidate() }
+        opcion("Elegir qué botones se ven  ›") { elegirBotones() }
+        m.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(48); setPadding(dp(18), 0, dp(18), 0)
+            isFocusable = true; background = conFoco(caja(Color.TRANSPARENT, null, 0), 0)
+            addView(letrero("La cruz normal también camina", 15f, LETRA), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(interruptor(v.cruzPalo), LinearLayout.LayoutParams(dp(38), dp(22)))
+            setOnClickListener { v.cruzPalo = !v.cruzPalo; prefs.edit().putBoolean("cruzPalo", v.cruzPalo).apply(); abrirMenu() }
+        })
         menosMas("Tamaño", { v.escala = max(0.6f, v.escala - 0.1f); guardar(v) }, { v.escala = min(1.5f, v.escala + 0.1f); guardar(v) })
         menosMas("Transparencia", { v.opacidad = min(0.85f, v.opacidad + 0.15f); guardar(v) }, { v.opacidad = max(0.25f, v.opacidad - 0.15f); guardar(v) })
-        if (mandoVisible) opcion("👆 Tocar la pantalla (elegir juego, menús)") { modoTocar() }
-        else opcion("🎮 Volver al mando de REX") { cerrarMenu(); mostrarMando() }
-        opcion("🔄 Reconectar con el PC") { cerrarMenu(); Thread { abrirSesion() }.start() }
-        opcion("⚡ Abrir REX (trucos, partidas)") {
+        m.addView(linea())
+        if (mandoVisible) opcion("Tocar la pantalla (elegir juego, menús)") { modoTocar() }
+        else opcion("Volver al mando de REX") { cerrarMenu(); mostrarMando() }
+        opcion("Volver a conectar con el PC") { cerrarMenu(); Thread { abrirSesion() }.start() }
+        opcion("Abrir REX (trucos, partidas)") {
             cerrarMenu()
             packageManager.getLaunchIntentForPackage(packageName)?.let {
                 it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT); startActivity(it)
             }
         }
-        opcion("✖ Quitar el mando de la pantalla") { cerrarConAviso() }
+        opcion("Quitar el mando de la pantalla") { cerrarConAviso() }.setTextColor(PELIGRO)
         ventana(m, "Mando")
         // Se pregunta al PC sin frenar la ventana; si cambió (otro juego delante), se vuelve a pintar.
         val este = menu
@@ -531,10 +569,9 @@ class RexCapa : Service() {
         }.toSet()
     }
 
-    /** Cada jugador elige qué botones quiere, uno a uno (se guarda en el celular). */
+    /** Cada jugador elige qué botones quiere, uno a uno (se guarda en el celular). Los que se ven van en claro. */
     private fun elegirBotones() {
-        val d = resources.displayMetrics.density
-        val m = panel()
+        val m = panel().apply { setPadding(dp(15), dp(10), dp(15), dp(12)) }
         val escondidos = ocultos().toMutableSet()
         val casillas = ArrayList<() -> Unit>()
         fun aplicar() {
@@ -543,22 +580,25 @@ class RexCapa : Service() {
             casillas.forEach { it() }
         }
         fun fila() = LinearLayout(this).also { m.addView(it) }
+        fun celda() = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }
         fila().apply {
-            addView(texto("🗡 Solo lo de RPG") {
+            addView(boton("Solo lo de RPG") {
                 escondidos.clear()
                 escondidos.addAll(VistaMando.BOTONES.map { it.first }.filter { it !in setOf("cruz", "palo0", "A", "B", "X", "LB", "RB", "☰") })
                 aplicar()
-            })
-            addView(texto("▦ Todos") { escondidos.clear(); aplicar() })
+            }, celda())
+            addView(boton("Todos") { escondidos.clear(); aplicar() }, celda())
         }
+        m.addView(letrero("Toca para ponerlo o quitarlo", 13f, GRIS).apply { setPadding(dp(3), dp(10), dp(3), dp(4)) })
         for (tres in VistaMando.BOTONES.chunked(3)) {
             val f = fila()
             for ((id, nombre) in tres) {
-                val c = texto("") { if (!escondidos.remove(id)) escondidos.add(id); aplicar() }
-                val pinta = { c.text = (if (id in escondidos) "⬜ " else "✅ ") + nombre }
+                val c = boton(nombre) { if (!escondidos.remove(id)) escondidos.add(id); aplicar() }
+                val pinta = { pintar(c, id !in escondidos) }
                 pinta(); casillas.add(pinta)
-                f.addView(c, LinearLayout.LayoutParams((104 * d).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT))
+                f.addView(c, celda())
             }
+            repeat(3 - tres.size) { f.addView(android.view.View(this), celda()) }
         }
         ventana(m, "Botones que quieres ver") { abrirMenu() }
     }
@@ -576,7 +616,7 @@ class RexCapa : Service() {
     }
 
     fun cerrarConAviso() {
-        Toast.makeText(this, "Mando cerrado. Para volver: REX › Jugar aquí › 🎮", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "Mando cerrado. Para volver: REX › Jugar aquí", Toast.LENGTH_LONG).show()
         cerrarTodo()
     }
 
@@ -612,7 +652,7 @@ class VistaMando(private val capa: RexCapa) : View(capa) {
         set(v) { field = v; agarrado.clear(); invalidate() }
 
     companion object {
-        val BOTONES = listOf("cruz" to "✚ Cruz", "palo0" to "🕹 Mover", "palo1" to "🕹 Der.", "A" to "A", "B" to "B", "X" to "X",
+        val BOTONES = listOf("cruz" to "Cruz", "palo0" to "Mover", "palo1" to "Derecha", "A" to "A", "B" to "B", "X" to "X",
             "Y" to "Y", "LB" to "LB", "RB" to "RB", "LT" to "LT", "RT" to "RT", "⧉" to "⧉", "☰" to "☰", "L3" to "L3", "R3" to "R3")
         private val FIJOS = setOf("👆", "⚙", "✖", "🚶")   // no se pueden esconder
     }
@@ -819,7 +859,7 @@ class VistaMando(private val capa: RexCapa) : View(capa) {
             cv.drawText(c.nombre, c.x, c.y + letra.textSize * 0.35f, letra)
         }
         if (moviendo) {
-            for ((rr, t) in listOf(listo to "✓ Listo", comoVenian to "Como venían")) {
+            for ((rr, t) in listOf(listo to "Listo", comoVenian to "Como venían")) {
                 pinta.style = Paint.Style.FILL; pinta.color = Color.argb(235, 20, 18, 34)
                 cv.drawRoundRect(rr, rr.height() / 2, rr.height() / 2, pinta)
                 letra.color = Color.WHITE; cv.drawText(t, rr.centerX(), rr.centerY() + letra.textSize * 0.35f, letra)

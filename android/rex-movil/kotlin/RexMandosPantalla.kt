@@ -1,7 +1,6 @@
 // La parte de pantalla de RexMandos.kt: el interruptor por juego, «Mis botones» y compartir ajustes. Firmado: CAZU
 package com.cazu.rex.movil
 
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.Intent
 import android.os.Build
@@ -53,9 +52,9 @@ internal fun RexPs1.hacerCombo(id: String) {
     combo.empezar(RexMandos.pasos(o.optJSONArray("s")), refresco, o.optBoolean("v"))
 }
 
-internal fun RexPs1.tarjetaMisBotones() = tarjeta {
-    mas(letra("➕ Mis botones", 15f, fuerte = true))
-    mas(letra("Uno que aprieta varios a la vez, que se repite mientras lo mantienes, o una combinación entera con un toque.", 13f, GRIS))
+internal fun RexPs1.tarjetaMisBotones() = seccion {
+    mas(grupo("Mis botones"))
+    mas(letra("Un botón que aprieta varios, que se repite solo o que hace una combinación.", 13f, GRIS))
     val l = misBotones()
     for (i in 0 until l.length()) {
         val o = l.getJSONObject(i)
@@ -63,13 +62,13 @@ internal fun RexPs1.tarjetaMisBotones() = tarjeta {
         mas(LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL
             val que = if (s.isEmpty()) nombreDe(o.getInt("b")) + (if (o.optBoolean("r")) " · se repite" else "") else s.joinToString(" → ") { nombrePaso(it.b) }
             mas(letra((if (o.optString("n").isEmpty()) "" else o.getString("n") + ": ") + que), 1f)
-            mas(boton("✏️") { pedirNombre(o.optString("n")) { n -> if (n.isEmpty()) o.remove("n") else o.put("n", n); guardarMios(l) } })
-            mas(boton("🗑") { l.remove(i); guardarMios(l) }) })
+            mas(boton("Nombre") { pedirNombre(o.optString("n")) { n -> if (n.isEmpty()) o.remove("n") else o.put("n", n); guardarMios(l) } })
+            mas(boton("Quitar") { l.remove(i); guardarMios(l) }); sinOrilla() })
         if (s.isNotEmpty()) mas(interruptor("Al revés si miro a la izquierda", o.optBoolean("v")) { si -> o.put("v", si); guardarMios(l) })
     }
     if (l.length() < RexMandos.TOPE_BOTONES) {
-        mas(boton("Crear uno") { crearBoton(l) })
-        mas(boton("✨ Crear una combinación") { crearCombo(l) })
+        mas(renglon("Crear un botón", "›") { crearBoton(l) })
+        mas(renglon("Crear una combinación", "›") { crearCombo(l) })
     }
 }
 
@@ -78,7 +77,7 @@ private fun RexPs1.nuevoId() = System.currentTimeMillis().toString(36)
 private fun RexPs1.crearBoton(l: JSONArray) {
     val de = botonesPosibles()
     val si = BooleanArray(de.size + 1)
-    AlertDialog.Builder(this).setTitle("¿Qué botones aprieta?").setMultiChoiceItems((de.map { it.value } + "🔁 Repetir solo mientras lo mantengo").toTypedArray(), si) { _, i, x -> si[i] = x }
+    cuadro().setTitle("¿Qué botones aprieta?").setMultiChoiceItems((de.map { it.value } + "Repetir solo mientras lo mantengo").toTypedArray(), si) { _, i, x -> si[i] = x }
         .setPositiveButton("Crear") { _, _ ->
             val b = de.indices.filter { si[it] }.fold(0) { a, i -> a or de[i].key }
             if (b == 0) avisar("Marca al menos un botón") else { guardarMios(l.put(JSONObject().put("id", nuevoId()).put("b", b).put("r", si[de.size]))); avisar("Listo. Con «Mover los botones» lo pones donde quieras.") }
@@ -87,21 +86,21 @@ private fun RexPs1.crearBoton(l: JSONArray) {
 
 private fun RexPs1.pedirNombre(antes: String, f: (String) -> Unit) {
     val c = campo("Nombre corto (puede quedar vacío)", numero = false).apply { setText(antes); filters = arrayOf(InputFilter.LengthFilter(RexMandos.TOPE_NOMBRE)); isSingleLine = true }
-    AlertDialog.Builder(this).setTitle("Ponle un nombre").setView(c).setPositiveButton("Listo") { _, _ -> f(RexMandos.nombre(c.text.toString())) }.setNegativeButton("Cancelar", null).show()
+    cuadro().setTitle("Ponle un nombre").setView(c).setPositiveButton("Listo") { _, _ -> f(RexMandos.nombre(c.text.toString())) }.setNegativeButton("Cancelar", null).show()
 }
 
 private fun RexPs1.crearCombo(l: JSONArray) {
     val plantillas = RexMandos.plantillas(RexPs1.X, RexPs1.CIRCULO, RexPs1.CUADRO)
-    val como = listOf("🔴 Grabar con los botones", "🧩 Armar paso a paso") + plantillas.map { it.first }
-    AlertDialog.Builder(this).setTitle("¿Cómo la quieres hacer?").setItems(como.toTypedArray()) { _, i ->
+    val como = listOf("Grabar con los botones", "Armar paso a paso") + plantillas.map { it.first }
+    cuadro().setTitle("¿Cómo la quieres hacer?").setItems(como.toTypedArray()) { _, i ->
         when (i) { 0 -> grabar(l); 1 -> armar(l, ArrayList()); else -> armar(l, ArrayList(plantillas[i - 2].second)) }
     }.setNegativeButton("Cancelar", null).show()
 }
 
 /** La lista de pasos: se toca uno para cambiarlo. */
 private fun RexPs1.armar(l: JSONArray, pasos: ArrayList<RexMandos.Paso>) {
-    val filas = pasos.mapIndexed { i, p -> "${i + 1}.  ${nombrePaso(p.b)}  ·  ${p.m} ms" } + if (pasos.size < RexMandos.TOPE_PASOS) listOf("➕ Agregar un paso") else emptyList()
-    AlertDialog.Builder(this).setTitle("Pasos de la combinación").setItems(filas.toTypedArray()) { _, i -> cambiarPaso(l, pasos, i) }
+    val filas = pasos.mapIndexed { i, p -> "${i + 1}.  ${nombrePaso(p.b)}  ·  ${p.m} ms" } + if (pasos.size < RexMandos.TOPE_PASOS) listOf("Agregar un paso") else emptyList()
+    cuadro().setTitle("Pasos de la combinación").setItems(filas.toTypedArray()) { _, i -> cambiarPaso(l, pasos, i) }
         .setPositiveButton("Guardar") { _, _ ->
             val s = RexMandos.limpiar(pasos)
             if (s.isEmpty()) { avisar("Agrega al menos un paso con un botón"); armar(l, pasos) }
@@ -116,11 +115,11 @@ private fun RexPs1.cambiarPaso(l: JSONArray, pasos: ArrayList<RexMandos.Paso>, i
     val de = botonesPosibles()
     val hoy = pasos.getOrNull(i)
     val si = BooleanArray(de.size) { hoy != null && hoy.b and de[it].key != 0 }
-    val d = AlertDialog.Builder(this).setTitle("Botones del paso (ninguno = soltar)").setMultiChoiceItems(de.map { it.value }.toTypedArray(), si) { _, k, x -> si[k] = x }
+    val d = cuadro().setTitle("Botones del paso (ninguno = soltar)").setMultiChoiceItems(de.map { it.value }.toTypedArray(), si) { _, k, x -> si[k] = x }
         .setPositiveButton("Seguir") { _, _ ->
             val b = de.indices.filter { si[it] }.fold(0) { a, k -> a or de[k].key }
             val ms = intArrayOf(50, 80, 100, 150, 200, 300, 500, 1000)
-            AlertDialog.Builder(this).setTitle("¿Cuánto dura?").setItems(ms.map { "$it ms" }.toTypedArray()) { _, k ->
+            cuadro().setTitle("¿Cuánto dura?").setItems(ms.map { "$it ms" }.toTypedArray()) { _, k ->
                 val p = RexMandos.Paso(b, ms[k]); if (hoy == null) pasos.add(p) else pasos[i] = p; armar(l, pasos)
             }.setOnCancelListener { armar(l, pasos) }.show()
         }.setNegativeButton("Volver") { _, _ -> armar(l, pasos) }.setOnCancelListener { armar(l, pasos) }
@@ -135,27 +134,26 @@ private fun RexPs1.grabar(l: JSONArray) {
     val cambios = ArrayList<Pair<Long, Int>>()
     grabando = cambios
     barra = LinearLayout(this).apply {
-        gravity = Gravity.CENTER_VERTICAL; background = caja(FONDO, 14); setPadding(dp(14), dp(6), dp(2), dp(6))
-        mas(letra("🔴 Haz la combinación  ", 15f))
-        mas(boton("✓ Listo", true) {
+        gravity = Gravity.CENTER_VERTICAL; background = caja(FONDO); setPadding(dp(14), dp(6), dp(2), dp(6))
+        mas(letra("Haz la combinación  ", 15f))
+        mas(boton("Listo", true) {
             val s = RexMandos.grabado(cambios, SystemClock.uptimeMillis())
             dejarDeMover()
             if (s.isEmpty()) avisar("No tocaste ningún botón") else armar(l, ArrayList(s))
         })
-        mas(boton("✕") { dejarDeMover() })
+        mas(boton("Cancelar") { dejarDeMover() })
     }
     raiz.addView(barra, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
 }
 
 /* ---------------- compartir ajustes ---------------- */
-internal fun RexPs1.tarjetaCompartir() = tarjeta {
-    mas(letra("🤝 Compartir ajustes", 15f, fuerte = true))
-    mas(letra("La calidad y los botones de este juego, en un archivo para mandar a un amigo.", 13f, GRIS))
-    mas(boton("📤 Compartir mis ajustes") {
-        AlertDialog.Builder(context).setMessage("Lleva la calidad, los botones y el modelo de tu celular. No lleva tus partidas.")
+internal fun RexPs1.tarjetaCompartir() = seccion {
+    mas(grupo("Compartir ajustes"))
+    mas(renglon("Mandar los míos a un amigo", "›", "La calidad y los botones de este juego.") {
+        context.cuadro().setMessage("Lleva la calidad, los botones y el modelo de tu celular. No lleva tus partidas.")
             .setPositiveButton("Compartir") { _, _ -> conOpciones { compartir(it) } }.setNegativeButton("Cancelar", null).show()
     })
-    mas(boton("📥 Poner los de un amigo") { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PEDIR_AJUSTES) })
+    mas(renglon("Poner los de un amigo", "›") { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PEDIR_AJUSTES) })
 }
 
 private fun RexPs1.conOpciones(f: (Map<String, Set<String>>) -> Unit) = orden("opciones") { r ->
@@ -189,7 +187,7 @@ internal fun RexPs1.leerAjeno(uri: android.net.Uri) {
         if (a.consola != consola) return@conOpciones avisar("Esos ajustes son de otra consola (${a.consola.uppercase()}): no se pueden poner aquí")
         val serie = pedido.optString("serie")
         val otro = if (a.serie.isNotEmpty() && serie.isNotEmpty()) a.serie != serie else a.titulo != RexMandos.nombre(pedido.optString("titulo"), 60)
-        if (otro) AlertDialog.Builder(this).setMessage("Es de otro juego (${a.titulo.ifEmpty { "sin nombre" }}). ¿Ponerlo igual?")
+        if (otro) cuadro().setMessage("Es de otro juego (${a.titulo.ifEmpty { "sin nombre" }}). ¿Ponerlo igual?")
             .setPositiveButton("Ponerlo") { _, _ -> ponerAjeno(a) }.setNegativeButton("No", null).show()
         else ponerAjeno(a)
     }
@@ -218,7 +216,7 @@ private fun RexPs1.ponerAjeno(a: RexMandos.Ajeno) {
     guardarAjustes { ver("ajustes") }
 
     val motor = if (consola == "psp" && a.motor != pedido.optString("motor")) "\n\nEse archivo usa otro motor de PSP. El tuyo no cambia." else ""
-    AlertDialog.Builder(this).setMessage("Listo. Si va lento, REX lo ajusta.$motor").setPositiveButton("Dejarlos", null)
+    cuadro().setMessage("Listo. Si va lento, REX lo ajusta.$motor").setPositiveButton("Dejarlos", null)
         .setNegativeButton("Deshacer") { _, _ ->
             val d = pref.edit()
             for (k in claves) when (val v = antes[k]) { is String -> d.putString(k, v); is Boolean -> d.putBoolean(k, v); is Int -> d.putInt(k, v); else -> d.remove(k) }

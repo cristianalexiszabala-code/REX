@@ -173,48 +173,59 @@ const CSS = `
 .rxmd-pill button:active{background:rgba(255,255,255,.15)}
 .rxmd-aviso{position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translate(-50%,-10px);opacity:0;transition:.25s;background:rgba(10,7,18,.85);color:#fff;font-size:13px;padding:7px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.15);pointer-events:none;white-space:nowrap}
 .rxmd-aviso.ver{opacity:1;transform:translate(-50%,0)}
-/* menú y paneles */
-.rxmd-panel{position:absolute;pointer-events:auto;background:rgba(14,10,24,.94);color:#f3eefe;border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:12px;box-shadow:0 14px 40px rgba(0,0,0,.5);font-size:14px;display:grid;gap:10px;max-height:calc(100% - 24px);overflow:auto}
-.rxmd-panel h4{margin:0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.6}
+/* menú y paneles: el mismo estilo de todos los menús de REX dentro del juego */
+.rxmd-panel{position:absolute;pointer-events:auto;background:#17181a;color:#ececea;border:1px solid #2c2e31;border-radius:6px;padding:12px;font-size:15px;line-height:1.35;display:grid;gap:10px;max-height:calc(100% - 24px);overflow:auto}
+.rxmd-panel h4{margin:0;font-size:13px;font-weight:400;color:#9a9ca0}
 .rxmd-panel .fila{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.rxmd-panel button,.rxmd-panel select,.rxmd-panel input[type=text]{font:inherit;color:inherit;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:10px;padding:8px 11px;min-height:44px}
-.rxmd-panel select option{color:#000}
-.rxmd-panel button.si{background:linear-gradient(135deg,var(--c1),color-mix(in srgb,var(--c1) 50%,var(--c2)));border-color:transparent;color:#fff;font-weight:700}
-.rxmd-panel button[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px var(--c1)}
-.rxmd-panel label{display:flex;gap:8px;align-items:center;justify-content:space-between}
-.rxmd-panel input[type=range]{flex:1;accent-color:var(--c1);min-width:100px}
-/* menú: barra fija arriba y solo se desplaza lo de abajo */
+.rxmd-panel button,.rxmd-panel select,.rxmd-panel input[type=text]{font:inherit;color:#ececea;background:none;border:1px solid #46494e;border-radius:6px;padding:8px 11px;min-height:44px}
+.rxmd-panel input[type=text]{background:#0f1011}.rxmd-panel select{background:#0f1011}.rxmd-panel select option{color:#ececea}
+.rxmd-panel button:active{background:#26282b}
+.rxmd-panel button.si,.rxmd-panel button[aria-pressed=true]{background:#ececea;border-color:#ececea;color:#17181a;font-weight:600}
+.rxmd-panel :focus-visible{outline:2px solid #ececea;outline-offset:1px}
+.rxmd-panel label{display:flex;gap:12px;align-items:center;justify-content:space-between;min-height:44px}
+.rxmd-panel input[type=range]{flex:1;accent-color:#ececea;min-width:100px}
+/* Sí/No: interruptor */
+.rxmd-panel input[type=checkbox]{-webkit-appearance:none;appearance:none;flex:none;position:relative;width:38px;height:22px;margin:0;border-radius:11px;background:#45484d}
+.rxmd-panel input[type=checkbox]::after{content:"";position:absolute;left:2px;top:2px;width:18px;height:18px;border-radius:50%;background:#d9d9d7}
+.rxmd-panel input[type=checkbox]:checked{background:#f0b429}.rxmd-panel input[type=checkbox]:checked::after{left:18px;background:#17181a}
+/* menú: pegado a la izquierda y a toda la altura; cabecera fija y se desplaza lo de abajo */
 .rxmd-velo{position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:auto}
-.rxmd .rxmd-panel.rxmd-menu{left:calc(8px + env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top));width:min(320px,calc(100% - 16px));max-height:calc(100% - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:0;padding:0;overflow:hidden}
-.rxmd-cab{display:flex;gap:6px;align-items:center;padding:8px;border-bottom:1px solid rgba(255,255,255,.14)}
-.rxmd-cab b{flex:1;min-width:0;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rxmd-panel .rxmd-cab button{white-space:nowrap}
-.rxmd-panel button.sale{color:#ff9a9a}
-.rxmd-cuerpo{overflow:auto;overscroll-behavior:contain;min-height:0;padding:10px}
-.rxmd-cuerpo>*+*{margin-top:10px}
-.rxmd-tarjs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.rxmd-tarj{position:relative;display:grid;min-width:0}
-.rxmd-panel .rxmd-tarj>button[data-perfil]{display:grid;gap:4px;align-content:start;padding:5px;font-size:12px;min-width:0}
-.rxmd-panel .rxmd-tarj>button[data-borrarp]{position:absolute;top:0;right:0;width:44px;padding:0;background:none;border:0}
-.rxmd-tarj .conf{display:grid;gap:6px;align-content:center;justify-items:center;text-align:center;font-size:12px;border:1px solid #ff9a9a;border-radius:10px;padding:5px}
-.rxmd-mini{display:block;position:relative;width:100%;padding-top:56.25%;border-radius:8px;background:rgba(0,0,0,.45);overflow:hidden}
+.rxmd .rxmd-panel.rxmd-menu{left:0;top:0;bottom:0;width:min(352px,100%);max-height:none;box-sizing:border-box;border-width:0 1px 0 0;border-radius:0;display:flex;flex-direction:column;gap:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);overflow:hidden}
+.rxmd-cab{display:flex;flex:none;gap:8px;align-items:center;min-height:52px;padding:0 10px;border-bottom:1px solid #2c2e31}
+.rxmd-cab b{flex:1;min-width:0;font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rxmd-panel .rxmd-cab button{white-space:nowrap;border-color:transparent}
+.rxmd-panel .rxmd-cab button[data-m=volver]{font-size:24px;line-height:1;color:#9a9ca0;min-width:44px;padding:0}
+.rxmd-panel button.sale{color:#ef7a6d}
+.rxmd-cuerpo{overflow:auto;overscroll-behavior:contain;min-height:0;flex:1;padding:0 0 12px}
+.rxmd-cuerpo>h4{padding:16px 18px 4px}
+.rxmd-cuerpo>label{padding:2px 18px}
+.rxmd-tarj{position:relative;display:flex;align-items:center;min-width:0}
+.rxmd-panel .rxmd-tarj>button[data-perfil]{flex:1;min-width:0;display:flex;gap:12px;align-items:center;text-align:left;border:0;border-radius:0;padding:7px 18px;min-height:56px}
+.rxmd-panel .rxmd-tarj>button[data-borrarp]{flex:none;border:0;color:#ef7a6d;padding:0 14px}
+.rxmd-tarj .conf{display:flex;flex:1;gap:8px;align-items:center;justify-content:space-between;padding:6px 18px;min-height:56px;color:#ef7a6d}
+.rxmd-tarj .conf .fila button{color:#ececea}
+.rxmd-mini{display:block;flex:none;position:relative;width:72px;height:41px;border-radius:4px;background:#0f1011;overflow:hidden}
 .rxmd-mini i{position:absolute;transform:translate(-50%,-50%);border-radius:50%;background:rgba(255,255,255,.75);font-style:normal;display:flex;align-items:center;justify-content:center}
 .rxmd-mini i.pildora{border-radius:99px}.rxmd-mini i.cuadro{border-radius:25%}
-.rxmd-mini i.palanca{background:radial-gradient(circle,var(--c1) 40%,transparent 45%);border:2px solid var(--c1);box-sizing:border-box}
-.rxmd-mini i.cruceta{background:none;color:var(--c2);font-size:22px;line-height:1}
-.rxmd-grandes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.rxmd-panel .rxmd-grandes button{min-height:52px;font-weight:700}
-.rxmd-grandes button:first-child{grid-column:1/-1}
-.rxmd-panel summary{min-height:44px;line-height:44px;cursor:pointer;font-weight:700;border-top:1px solid rgba(255,255,255,.1)}
-.rxmd-panel details label{min-height:44px}
+.rxmd-mini i.palanca{background:none;border:2px solid #ececea;box-sizing:border-box}
+.rxmd-mini i.cruceta{background:none;color:#ececea;font-size:13px;line-height:1}
+.rxmd-panel .rxmd-cuerpo .rxmd-grandes button{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;border-radius:0;padding:0 18px;min-height:48px;text-align:left}
+.rxmd-grandes button[data-m=editar]::after,.rxmd-grandes button[data-m=tec]::after{content:"›";color:#9a9ca0}
+.rxmd-grandes{border-top:1px solid #2c2e31;margin-top:6px;padding-top:6px}
+.rxmd-panel summary{display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:0 18px;cursor:pointer;list-style:none}
+.rxmd-panel summary::-webkit-details-marker{display:none}
+.rxmd-panel summary::after{content:"›";color:#9a9ca0}.rxmd-panel details[open]>summary::after{transform:rotate(90deg)}
+.rxmd-panel details>.fila,.rxmd-panel details>.rxmd-estilos{padding:4px 18px 10px}
+.rxmd-panel details>label{padding:2px 18px}
+.rxmd-panel details>.fila>label{width:100%}
 .rxmd-extra{display:none}.con-mas .rxmd-extra{display:contents}
 .rxmd-estilos{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.rxmd-estilos button{padding:6px 2px!important;font-size:11px!important;display:grid;gap:4px;justify-items:center}
+.rxmd-estilos button{padding:6px 2px!important;font-size:12px!important;display:grid;gap:4px;justify-items:center}
 .rxmd-estilos button i{width:26px;height:26px;border-radius:50%;background:var(--m);border:2px solid var(--mb)}
 /* editar */
 .rxmd.editando{background:repeating-linear-gradient(0deg,transparent 0 calc(5% - 1px),rgba(255,255,255,.05) calc(5% - 1px) 5%),repeating-linear-gradient(90deg,transparent 0 calc(5% - 1px),rgba(255,255,255,.05) calc(5% - 1px) 5%),rgba(0,0,0,.35);pointer-events:auto}
 .rxmd.editando .rxmd-c{opacity:.95!important;outline:1px dashed rgba(255,255,255,.4);outline-offset:4px}
-.rxmd.editando .rxmd-c.sel{outline:2px solid var(--c2);outline-offset:5px}
+.rxmd.editando .rxmd-c.sel{outline:2px solid #f0b429;outline-offset:5px}
 .rxmd-barra{left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 16px);padding:8px}
 .rxmd-prop{left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(420px,calc(100% - 16px))}
 /* lo que queda debajo de los paneles también se puede tocar: la barra baja con ⇕ y todo se aparta al arrastrar */
@@ -230,10 +241,10 @@ const CSS = `
 .rxmd-tec{position:absolute;left:0;right:0;bottom:0;pointer-events:auto;background:rgba(10,7,18,.93);border-top:1px solid rgba(255,255,255,.14);padding:8px 6px calc(8px + env(safe-area-inset-bottom));display:grid;gap:6px;transform:translateY(105%);transition:transform .25s cubic-bezier(.2,.8,.2,1)}
 .rxmd-tec.ver{transform:none}
 /* dentro del visor de REX la pastilla sobra: sus opciones están en el botón ⋯ del visor */
-.rxmd.en-visor .rxmd-pill{display:none}.rxmd.en-visor .rxmd-panel.rxmd-menu{left:calc(48px + env(safe-area-inset-left));width:min(320px,calc(100% - 56px))}
+.rxmd.en-visor .rxmd-pill{display:none}
 /* celular acostado: paneles y teclado más bajitos para que el juego se siga viendo */
 @media (orientation:landscape) and (max-height:500px){
-  .rxmd .rxmd-panel.rxmd-menu{width:min(430px,calc(100% - 56px))}.rxmd .rxmd-panel{padding:10px;gap:8px;font-size:13px}.rxmd .rxmd-panel.rxmd-menu{padding:0}.rxmd .rxmd-panel.rxmd-barra{padding:6px;gap:4px}.rxmd-tarjs{grid-template-columns:repeat(3,1fr)}
+  .rxmd .rxmd-panel{padding:10px;gap:8px;font-size:14px}.rxmd .rxmd-panel.rxmd-menu{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);gap:0}.rxmd .rxmd-panel.rxmd-barra{padding:6px;gap:4px}
   .rxmd .rxmd-tec{gap:4px;padding-top:5px;padding-bottom:calc(5px + env(safe-area-inset-bottom))}.rxmd .rxmd-tec button{min-height:32px;font-size:14px}}
 .rxmd-tec .f{display:flex;gap:5px;justify-content:center}
 .rxmd-tec button{flex:1 1 0;max-width:56px;min-height:42px;border-radius:9px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.09);color:#fff;font:600 16px system-ui,sans-serif;padding:0}
@@ -449,7 +460,7 @@ function vigilar() {
 function aviso(t) { avisoEl.textContent = t; avisoEl.classList.add("ver"); clearTimeout(aviso.t); aviso.t = setTimeout(() => avisoEl.classList.remove("ver"), 1600); }
 
 /* ---------- perfiles ---------- */
-function usarPerfil(n) { if (!cfg.perfiles[n]) return; nombrePerfil = n; cfg.porJuego[clave] = n; guardar(); dibujar(); aviso("🎮 " + nombre(n)); }
+function usarPerfil(n) { if (!cfg.perfiles[n]) return; nombrePerfil = n; cfg.porJuego[clave] = n; guardar(); dibujar(); aviso(nombre(n)); }
 function siguiente() { const l = Object.keys(cfg.perfiles); usarPerfil(l[(l.indexOf(nombrePerfil) + 1) % l.length]); }
 
 /* ---------- menú ---------- */
@@ -506,15 +517,15 @@ function abrirMenu() {
   let porBorrar = null;
   const tarjeta = n => n === porBorrar
     ? `<div class="rxmd-tarj"><div class="conf">¿Borrar «${esc(nombre(n))}»?<div class="fila"><button data-si="${esc(n)}">Sí</button><button data-no>No</button></div></div></div>`
-    : `<div class="rxmd-tarj"><button data-perfil="${esc(n)}" aria-pressed="${n === nombrePerfil}">${miniatura(cfg.perfiles[n])}<span>${n === nombrePerfil ? "✓ " : ""}${esc(nombre(n))}</span></button>${PERFILES_BASE[n] ? "" : `<button data-borrarp="${esc(n)}" aria-label="Borrar ${esc(n)}">🗑</button>`}</div>`;
+    : `<div class="rxmd-tarj"><button data-perfil="${esc(n)}" aria-pressed="${n === nombrePerfil}">${miniatura(cfg.perfiles[n])}<span>${esc(nombre(n))}</span></button>${PERFILES_BASE[n] ? "" : `<button data-borrarp="${esc(n)}" aria-label="Borrar ${esc(n)}">Borrar</button>`}</div>`;
   const pinta = () => {
     const abiertos = [...menuEl.querySelectorAll("details[open]")].map(d => d.dataset.d), y = menuEl.querySelector(".rxmd-cuerpo")?.scrollTop || 0;
     const mas = (id, titulo, dentro) => `<details data-d="${id}" ${abiertos.includes(id) ? "open" : ""}><summary>${titulo}</summary>${dentro}</details>`;
     const casilla = (k, txt, si) => `<label>${txt} <input type="checkbox" data-c="${k}" ${si ? "checked" : ""}></label>`;
-    menuEl.innerHTML = `<div class="rxmd-cab"><button data-m="volver">‹ Volver al juego</button><b>Controles</b>${enVisor || salida() ? '<button class="sale" data-m="salir">Salir</button>' : ""}</div>
+    menuEl.innerHTML = `<div class="rxmd-cab"><button data-m="volver" aria-label="Volver al juego">‹</button><b>Controles</b>${enVisor || salida() ? '<button class="sale" data-m="salir">Salir</button>' : ""}</div>
       <div class="rxmd-cuerpo"><h4>Elige tu mando</h4>
       <div class="rxmd-tarjs">${Object.keys(cfg.perfiles).map(tarjeta).join("")}</div>
-      <div class="rxmd-grandes"><button class="si" data-m="editar">✎ Mover y cambiar botones</button><button data-m="tec">⌨ Teclado</button><button data-m="cerrar">${cerrado() || raiz.classList.contains("oculto") ? "Mostrar botones" : "Esconder botones"}</button></div>
+      <div class="rxmd-grandes"><button data-m="editar">Mover y cambiar botones</button><button data-m="tec">Teclado</button><button data-m="cerrar">${cerrado() || raiz.classList.contains("oculto") ? "Mostrar botones" : "Esconder botones"}</button></div>
       <label>Tamaño <input type="range" min="60" max="160" value="${Math.round(cfg.escala * 100)}" data-r="esc"></label>
       <label>Transparencia <input type="range" min="15" max="100" value="${Math.round(cfg.opacidad * 100)}" data-r="op"></label>
       ${mas("cruces", "Cruces", `<div class="fila">${[["las2", "Las dos"], ["palanca", "Solo la de movimiento"], ["cruceta", "Solo la normal"], ["no", "Ninguna"]].map(([k, n]) => `<button data-cruces="${k}" aria-pressed="${k === cruces()}">${n}</button>`).join("")}</div>`)}
@@ -561,9 +572,9 @@ function editar() {
   // "Cancelar" deja todo como estaba: todos los juegos de controles, cuál estaba puesto y el de este juego.
   const previo = { perfiles: copiar(cfg.perfiles), nombre: nombrePerfil, juego: cfg.porJuego[clave] };
   barraEd = h("div", "rxmd-panel rxmd-barra");
-  barraEd.innerHTML = `<button data-e="cancelar">Cancelar</button><button class="si" data-e="listo">✓ Listo</button><button data-e="mas">＋ Botón</button><button data-e="masop" aria-expanded="false">Más</button>
+  barraEd.innerHTML = `<button data-e="cancelar">Cancelar</button><button class="si" data-e="listo">Listo</button><button data-e="mas">Añadir botón</button><button data-e="masop" aria-expanded="false">Más</button>
     <select data-e="perfil">${opciones()}</select>
-    <span class="rxmd-extra"><button data-e="cruceta">＋ Cruz</button><button data-e="palanca">＋ Movimiento</button><button data-e="nuevo">Guardar como…</button><button data-e="base">Restaurar</button>
+    <span class="rxmd-extra"><button data-e="cruceta">Añadir cruz</button><button data-e="palanca">Añadir movimiento</button><button data-e="nuevo">Guardar como…</button><button data-e="base">Restaurar</button>
     <button data-e="lado" aria-label="Pasar esta barra al otro lado">⇕</button></span>`;
   raiz.append(barraEd); pill.style.display = "none"; medirBarra(); avisarPanel();
   barraEd.addEventListener("click", e => {
@@ -599,7 +610,7 @@ function editar() {
 function fueraEd(e) { if (e.target === raiz || e.target === capa) seleccionar(null); }
 function terminar(msg) {
   editando = false; raiz.classList.remove("editando"); barraEd?.remove(); propEd?.remove(); barraEd = propEd = null; sel = null; pill.style.display = "";
-  raiz.removeEventListener("pointerdown", fueraEd); guardar(); dibujar(); despierto(); aviso(msg || "Guardado ✓");
+  raiz.removeEventListener("pointerdown", fueraEd); guardar(); dibujar(); despierto(); aviso(msg || "Guardado");
   if (desdeMenu) { desdeMenu = false; abrirMenu(); } else avisarPanel();
 }
 function empezarArrastre(e, c, el) {
@@ -628,11 +639,11 @@ function seleccionar(c) {
     <label>Tamaño <input type="range" min="32" max="230" value="${c.t}" data-p="t"></label>
     ${esBoton ? `<div class="fila"><input type="text" maxlength="8" value="${esc(c.txt)}" data-p="txt" placeholder="Texto" style="width:90px">
       <select data-p="k">${Object.keys(NOMBRE_TECLA).filter(k => !["arriba", "abajo", "izquierda", "derecha"].includes(k)).map(k => `<option value="${k}" ${k === c.k ? "selected" : ""}>${NOMBRE_TECLA[k]}</option>`).join("")}</select></div>
-      <div class="fila">${["circulo", "pildora", "cuadro"].map(f => `<button data-f="${f}" aria-pressed="${c.forma === f}">${{ circulo: "● Redondo", pildora: "▬ Alargado", cuadro: "■ Cuadrado" }[f]}</button>`).join("")}</div>
+      <div class="fila">${["circulo", "pildora", "cuadro"].map(f => `<button data-f="${f}" aria-pressed="${c.forma === f}">${{ circulo: "Redondo", pildora: "Alargado", cuadro: "Cuadrado" }[f]}</button>`).join("")}</div>
       <div class="fila">${[["", "Normal"], ["fijo", "Queda pulsado"], ["turbo", "Turbo"]].map(([k, n]) => `<button data-modo="${k}" aria-pressed="${(c.modo || "") === k}">${n}</button>`).join("")}</div>`
       : `<div class="fila">Manda: ${[["", "Flechas"], ["wasd", "WASD"]].map(([k, n]) => `<button data-dir="${k}" aria-pressed="${(c.dir || "") === k}">${n}</button>`).join("")}</div>
       <div class="fila"><button data-cambio>${c.tipo === "cruceta" ? "Cambiar a cruz de movimiento" : "Cambiar a cruz normal"}</button></div>`}
-    <div class="fila"><button data-borrar style="color:#ff8a8a">Quitar</button></div>`;
+    <div class="fila"><button data-borrar class="sale">Quitar</button></div>`;
   propEd.classList.toggle("arriba", lugar(c, vertical()).y > 50); propEd.classList.toggle("der", (lugar(c, vertical()).x < 50) !== cfg.zurdo);   // al lado contrario del que se toca
   raiz.append(propEd);
   propEd.addEventListener("input", e => { const p = e.target.dataset.p; if (!p) return; c[p] = p === "t" ? +e.target.value : e.target.value; redibujarUno(c); });
