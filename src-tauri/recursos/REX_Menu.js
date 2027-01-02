@@ -347,7 +347,7 @@
     "#rexm .explica{color:#9a9ca0;font-size:13px;margin:0;padding:6px 18px 4px} #rexm .fallo{color:#ef7a6d}",
     "#rexm .pie{display:-webkit-flex;display:flex;-webkit-flex-shrink:0;flex-shrink:0;-webkit-align-items:center;align-items:center;min-height:52px;padding:8px 18px;border-top:1px solid #2c2e31} #rexm .pie:empty{display:none}",
     "#rexm .pie small{color:#9a9ca0;font-size:13px;-webkit-flex:1;flex:1} #rexm .pie>*{margin-left:8px} #rexm .pie small{margin-left:0}",
-    ".rexm-aviso{position:fixed;left:50%;bottom:30px;-webkit-transform:translateX(-50%);transform:translateX(-50%);z-index:2147483001;background:#26282b;border:1px solid #46494e;color:#ececea;padding:8px 16px;border-radius:6px;font:14px 'Segoe UI',Arial,sans-serif}"
+    ".rexm-aviso{position:fixed;left:50%;top:12px;-webkit-transform:translateX(-50%);transform:translateX(-50%);z-index:2147483001;background:#26282b;border:1px solid #46494e;color:#ececea;padding:8px 16px;border-radius:6px;font:14px 'Segoe UI',Arial,sans-serif}"
   ].concat(
     "#rexm .estrella{border-color:transparent;padding:6px 8px;color:#9a9ca0} #rexm .estrella.si{background:none;border-color:transparent;color:#f0b429;font-weight:400}",
     "#rexm{-webkit-justify-content:" + ({ izq: "flex-start", der: "flex-end" }[AJ.posicion] || "center") + ";justify-content:" + ({ izq: "flex-start", der: "flex-end" }[AJ.posicion] || "center") + "}",
