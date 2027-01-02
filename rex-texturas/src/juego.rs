@@ -1,4 +1,5 @@
 //! Qué imágenes tiene el juego, y cómo se le ponen y se le quitan las mejoradas.
+use crate::directx;
 use crate::imagen::Modo;
 use crate::plugins_js::{escribir_plugins, leer_plugins};
 use crate::rpa::{en_rpa, recorrer, Fuente};
@@ -14,7 +15,7 @@ const NOMBRE: &str = "REX_Texturas";
 const MARCA: &str = "rex.json";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Motor { Renpy, Mv, Mz }
+pub enum Motor { Renpy, Mv, Mz, Directx }
 
 pub struct Textura {
     /// Ruta dentro del juego, como la pide el motor («images/bg uni.jpg», «img/tilesets/A1.png»).
@@ -29,9 +30,29 @@ pub struct Juego {
     /// game/ en Ren'Py; la carpeta que tiene js/ y data/ en RPG Maker.
     pub raiz: PathBuf,
     pub texturas: Vec<Textura>,
+    /// Solo en DirectX: el programa del juego y de dónde sale la .dll de REX.
+    pub sitio: Option<directx::Sitio>,
+    pub dll: Option<PathBuf>,
 }
 
+/// Lo que puede gastar el gancho, en MB: memoria de la gráfica y disco para anotar.
+const MEMORIA_MB: u32 = 1024;
+const VISTAS_MB: u32 = 1500;
+
 impl Textura {
+    /// La imagen entera, lista para redibujar.
+    pub fn imagen(&self) -> Option<image::RgbaImage> {
+        if self.modo == Modo::Grafica { return directx::abrir(&self.fuente.archivo); }
+        Some(image::ImageReader::new(std::io::Cursor::new(self.bytes().ok()?)).with_guessed_format().ok()?.decode().ok()?.into_rgba8())
+    }
+
+    /// (en las de la gráfica, si es la mejorada se dice cuánto medía la original)
+    pub fn medidas_rxt(&self) -> Option<(u32, u32)> {
+        let c = directx::medir(&self.fuente.archivo)?;
+        let n = if self.fuente.archivo.parent()?.ends_with("mejoradas") { 2 } else { 1 };
+        Some((c.ancho / n, c.alto / n))
+    }
+
     pub fn bytes(&self) -> Result<Vec<u8>, String> { self.primeros(u64::MAX) }
 
     /// Solo el comienzo: para medir miles de imágenes sin leer el juego entero.
@@ -73,7 +94,22 @@ pub fn abrir(carpeta: &Path) -> Option<Juego> {
     let (motor, raiz) = raiz(carpeta, 2)?;
     let mut texturas = if motor == Motor::Renpy { de_renpy(&raiz) } else { de_rpgmaker(&raiz) };
     texturas.sort_by(|a, b| a.clave.cmp(&b.clave));
-    Some(Juego { motor, raiz, texturas })
+    Some(Juego { motor, raiz, texturas, sitio: None, dll: None })
+}
+
+/// Un juego de DirectX 11. `dll` = la de REX para ese juego (32 o 64 bits).
+pub fn abrir_directx(sitio: directx::Sitio, dll: Option<PathBuf>) -> Juego {
+    let hd = sitio.carpeta.join("rex_hd");
+    let mut m = BTreeMap::new();
+    for d in ["vistas", "mejoradas"] {
+        for e in fs::read_dir(hd.join(d)).into_iter().flatten().flatten() {
+            let n = e.file_name().to_string_lossy().into_owned();
+            // Las vacías son las que ya se miraron y no son dibujos.
+            if n.ends_with(".rxt") && e.metadata().is_ok_and(|m| m.len() > 20) { m.insert(n, e.path()); }
+        }
+    }
+    let texturas = m.into_iter().map(|(clave, p)| Textura { clave, modo: Modo::Grafica, fuente: suelto(&p), tapada: false }).collect();
+    Juego { motor: Motor::Directx, raiz: sitio.carpeta.clone(), texturas, sitio: Some(sitio), dll }
 }
 
 fn de_renpy(game: &Path) -> Vec<Textura> {
@@ -121,7 +157,18 @@ fn de_rpgmaker(raiz: &Path) -> Vec<Textura> {
 impl Juego {
     pub fn carpeta_hd(&self) -> PathBuf { self.raiz.join("rex_hd") }
 
-    pub fn destino(&self, clave: &str) -> PathBuf { self.carpeta_hd().join(format!("{clave}.webp")) }
+    pub fn destino(&self, clave: &str) -> PathBuf {
+        if self.motor == Motor::Directx { return self.carpeta_hd().join("mejoradas").join(clave); }
+        self.carpeta_hd().join(format!("{clave}.webp"))
+    }
+
+    /// Ya no hace falta la copia anotada: o está la mejorada, o no era un dibujo (queda vacía
+    /// para que el gancho no la vuelva a anotar).
+    pub fn soltar(&self, t: &Textura, hecha: bool) {
+        if self.motor != Motor::Directx { return; }
+        let p = self.carpeta_hd().join("vistas").join(&t.clave);
+        let _ = if hecha { fs::remove_file(p) } else { fs::write(p, b"") };
+    }
 
     /// Crea rex_hd con su marca. Si ya había una carpeta así que no es de REX, no la usa.
     pub fn preparar(&self) -> Result<(), String> {
@@ -136,6 +183,7 @@ impl Juego {
     pub fn puesto(&self) -> bool {
         match self.motor {
             Motor::Renpy => self.raiz.join("zzz_rex_texturas.rpy").is_file(),
+            Motor::Directx => directx::es_nuestra(&self.raiz.join(directx::DLL)),
             _ => leer_plugins(&self.raiz.join("js/plugins.js")).is_ok_and(|(_, l, _)| l.iter().any(|p| p["name"] == NOMBRE)),
         }
     }
@@ -144,6 +192,15 @@ impl Juego {
     pub fn poner(&self) -> Result<(), String> {
         if self.motor == Motor::Renpy {
             return fs::write(self.raiz.join("zzz_rex_texturas.rpy"), RPY).map_err(|e| e.to_string());
+        }
+        if self.motor == Motor::Directx {
+            let (de, a) = (self.dll.as_ref().ok_or("Falta la pieza de REX para juegos de DirectX. Reinstala REX.")?, self.raiz.join(directx::DLL));
+            if a.exists() && !directx::es_nuestra(&a) { return Err("Este juego ya tiene otra d3d11.dll (un mod como ReShade o DXVK). REX no la reemplaza.".into()); }
+            self.preparar()?;
+            let hd = self.carpeta_hd();
+            for d in ["vistas", "mejoradas"] { fs::create_dir_all(hd.join(d)).map_err(|e| e.to_string())?; }
+            fs::write(hd.join("gancho.txt"), format!("memoria={MEMORIA_MB}\nvistas={VISTAS_MB}\n")).map_err(|e| e.to_string())?;
+            return fs::copy(de, a).map(|_| ()).map_err(|e| format!("No pude escribir en la carpeta del juego: {e}. Ciérralo e inténtalo de nuevo."));
         }
         let lista: serde_json::Map<String, Value> = self.hechas().iter().map(|t| (t.clave.to_lowercase(), json!(format!("{}.webp", t.clave)))).collect();
         let (a, b) = (PLUGIN.find("/*REX_LISTA*/").ok_or("plantilla")?, PLUGIN.find("/*FIN*/").ok_or("plantilla")?);
@@ -167,6 +224,10 @@ impl Juego {
         if self.motor == Motor::Renpy {
             borrar(self.raiz.join("zzz_rex_texturas.rpy"))?;
             return borrar(self.raiz.join("zzz_rex_texturas.rpyc"));
+        }
+        if self.motor == Motor::Directx {
+            let p = self.raiz.join(directx::DLL);
+            return if directx::es_nuestra(&p) { borrar(p) } else { Ok(()) };
         }
         let pj = self.raiz.join("js/plugins.js");
         let (antes, mut l, despues) = leer_plugins(&pj)?;

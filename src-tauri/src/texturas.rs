@@ -3,6 +3,7 @@
 //! trabaja en segundo plano (un juego a la vez), se aparta mientras juegas y avisa con "texturas".
 
 use crate::historial::{self, Nueva, Reversa};
+use rex_texturas::directx;
 use rex_texturas::juego::{self, Juego, Motor};
 use rex_texturas::motor::{self, Calidad};
 use rex_texturas::tanda::{self, Avance};
@@ -73,7 +74,34 @@ fn nombre_motor(m: Motor) -> &'static str {
         Motor::Renpy => "renpy",
         Motor::Mv => "mv",
         Motor::Mz => "mz",
+        Motor::Directx => "directx",
     }
+}
+
+/// El juego, por el camino mejor que tenga: su propio motor o, en Windows, DirectX 11.
+fn abrir(app: &AppHandle, carpeta: &str) -> Option<Juego> {
+    if let Some(j) = juego::abrir(Path::new(carpeta)) { return Some(j); }
+    if !cfg!(windows) { return None; }
+    // Buscar el .exe lee archivos grandes: una vez por juego mientras REX esté abierto.
+    static VISTOS: Mutex<Vec<(String, directx::Sitio)>> = Mutex::new(vec![]);
+    let vistos = || VISTOS.lock().unwrap_or_else(|p| p.into_inner());
+    let ya = vistos().iter().find(|(c, s)| *c == clave(carpeta) && s.carpeta.join(&s.exe).is_file()).map(|(_, s)| s.clone());
+    let sitio = match ya {
+        Some(s) => s,
+        None => {
+            let s = directx::buscar(Path::new(carpeta))?;
+            vistos().push((clave(carpeta), s.clone()));
+            s
+        }
+    };
+    let n = if sitio.de_64 { "rex-gancho64.dll" } else { "rex-gancho32.dll" };
+    let dll = [std::env::current_exe().ok().map(|e| e.with_file_name(n)), app.path().resource_dir().ok().map(|d| d.join(n))].into_iter().flatten().find(|p| p.is_file());
+    Some(juego::abrir_directx(sitio, dll))
+}
+
+/// La .dll de REX dentro de un juego con anti-trampas puede costar la cuenta: ahí no se pone.
+fn antitrampas(j: &Juego, carpeta: &str) -> Vec<String> {
+    if j.motor == Motor::Directx { crate::seguridad::antitrampas_en(Some(Path::new(carpeta)), &[]) } else { vec![] }
 }
 
 fn pesa(d: &Path) -> u64 {
@@ -83,7 +111,7 @@ fn pesa(d: &Path) -> u64 {
     }).sum()).unwrap_or(0)
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Default)]
 pub struct Vista {
     motor: &'static str,
     total: usize,
@@ -94,17 +122,32 @@ pub struct Vista {
     espacio: u64,
     programa: bool,
     trabajando: bool,
+    /// Solo DirectX: qué contó el gancho la última vez que se jugó (null = aún no se ha jugado con él).
+    jugado: Option<Jugado>,
+    /// Solo DirectX: por qué aquí no se puede («trampas: …» o «otra»).
+    no: Option<String>,
 }
+
+#[derive(Serialize)]
+struct Jugado { miradas: u64, puestas: u64, error: Option<String> }
 
 #[tauri::command]
 pub async fn texturas_ver(app: AppHandle, carpeta: String) -> Result<Option<Vista>, String> {
     let programa = motor::programa(&casa(&app)?.join("programa")).is_file();
     tauri::async_runtime::spawn_blocking(move || {
         let trabajando = este(&carpeta);
-        Ok(juego::abrir(Path::new(&carpeta)).map(|j| {
-            let c = tanda::contar(&j);
-            Vista { motor: nombre_motor(j.motor), total: c.total, hechas: c.hechas, puntos: c.puntos, alto_tipico: c.alto_tipico, puesto: j.puesto(), espacio: pesa(&j.carpeta_hd()), programa, trabajando }
-        }).filter(|v| v.total > 0 || v.hechas > 0))
+        let Some(j) = abrir(&app, &carpeta) else {
+            // Sin camino para este motor: la pantalla lo dice y ofrece el reescalado.
+            return Ok(Path::new(&carpeta).is_dir().then(|| Vista { motor: "no", ..Default::default() }));
+        };
+        let c = tanda::contar(&j);
+        let mut v = Vista { motor: nombre_motor(j.motor), total: c.total, hechas: c.hechas, puntos: c.puntos, alto_tipico: c.alto_tipico, puesto: j.puesto(), espacio: pesa(&j.carpeta_hd()), programa, trabajando, ..Default::default() };
+        if j.motor == Motor::Directx {
+            v.jugado = directx::estado(&j.carpeta_hd()).map(|e| Jugado { miradas: e.miradas, puestas: e.puestas, error: e.error });
+            let trampas = antitrampas(&j, &carpeta);
+            v.no = if !trampas.is_empty() { Some(format!("trampas:{}", trampas.join(", "))) } else if !v.puesto && j.raiz.join(directx::DLL).exists() { Some("otra".into()) } else { None };
+        } else if v.total == 0 && v.hechas == 0 { return Ok(None); }
+        Ok(Some(v))
     }).await.map_err(|e| format!("Fallo interno: {e}"))?
 }
 
@@ -258,7 +301,7 @@ async fn hacer(app: AppHandle, carpeta: String, cal: Calidad, turno: Turno) {
         }
         let (app2, c, parar2, ultimo2) = (app.clone(), carpeta.clone(), parar.clone(), ultimo.clone());
         tauri::async_runtime::spawn_blocking(move || {
-            let j = juego::abrir(Path::new(&c)).ok_or("Este juego no es compatible con las texturas mejoradas")?;
+            let j = abrir(&app2, &c).ok_or("Este juego no es compatible con las texturas mejoradas")?;
             let cuenta = tanda::contar(&j);
             cabe(crate::descargas::libre(&j.raiz), cuenta.puntos)?;
             // Las que no entran en la cuenta (muy chicas o ya grandes) no son «saltadas» para el jugador.
@@ -316,25 +359,33 @@ pub fn texturas_parar() {
 }
 
 /// Abre el juego para cambiarle algo: no se puede si está trabajando o abierto.
-fn libre_para_tocar(carpeta: &str) -> Result<Juego, String> {
+fn libre_para_tocar(carpeta: &str) -> Result<(), String> {
     if este(carpeta) {
         return Err("REX está mejorando este juego. Páralo primero.".into());
     }
     if crate::cheats::juego_abierto_en(carpeta.into()) {
         return Err("Cierra el juego primero.".into());
     }
-    juego::abrir(Path::new(carpeta)).ok_or_else(|| "No encontré el juego en esa carpeta".into())
+    Ok(())
+}
+
+fn para_tocar(app: &AppHandle, carpeta: &str) -> Result<Juego, String> {
+    libre_para_tocar(carpeta)?;
+    abrir(app, carpeta).ok_or_else(|| "No encontré el juego en esa carpeta".into())
 }
 
 #[tauri::command(async)]
-pub fn texturas_usar(carpeta: String, si: bool) -> Result<(), String> {
-    let j = libre_para_tocar(&carpeta)?;
-    if si { j.poner() } else { j.quitar() }
+pub fn texturas_usar(app: AppHandle, carpeta: String, si: bool) -> Result<(), String> {
+    let j = para_tocar(&app, &carpeta)?;
+    if !si { return j.quitar(); }
+    let trampas = antitrampas(&j, &carpeta);
+    if !trampas.is_empty() { return Err(format!("Este juego usa anti-trampas ({}): REX no le pone nada para no arriesgar tu cuenta.", trampas.join(", "))); }
+    j.poner()
 }
 
 #[tauri::command(async)]
 pub fn texturas_borrar(app: AppHandle, carpeta: String) -> Result<(), String> {
-    libre_para_tocar(&carpeta)?.borrar()?;
+    para_tocar(&app, &carpeta)?.borrar()?;
     historial::anotar(&app, Nueva { tipo: "texturas", carpeta, resumen: "Texturas mejoradas borradas".into(), detalles: vec![], reversa: Reversa::Ninguna });
     Ok(())
 }

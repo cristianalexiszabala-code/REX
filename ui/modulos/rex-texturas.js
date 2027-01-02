@@ -48,13 +48,40 @@
       + (v.programa ? "" : `<p class="ayuda" style="margin:6px 0">${E("La primera vez REX baja el programa que redibuja (45 MB).")}</p>`);
   }
 
+  const p = (s, color) => `<p class="ayuda" style="margin:6px 0${color ? ";color:var(--" + color + ")" : ""}">${esc(s)}</p>`;
+  const boton = (t, s, sec) => `<div class="botones" style="margin-top:8px"><button class="boton${sec ? " sec" : ""} mini2" data-t="${t}">${E(s)}</button></div>`;
+
+  // Motores sin camino propio: se dice por qué no y qué sí mejora la imagen.
+  function noHtml() {
+    const razon = v.no?.startsWith("trampas:") ? con("Este juego usa anti-trampas ({n}): REX no le pone nada para no arriesgar tu cuenta.", { n: v.no.slice(8) })
+      : v.no === "otra" ? tr("Este juego ya tiene otro programa que cambia su imagen (como ReShade o DXVK). REX no lo reemplaza.")
+      : tr("Este juego no deja cambiar sus imágenes por otras más grandes.");
+    return p(razon) + p(tr("Lo que sí puedes usar es el reescalado: da más nitidez a la imagen completa.")) + boton("reescalado", "Ver reescalado", true);
+  }
+
+  // DirectX 11: primero hay que jugar un rato para que REX vea las imágenes.
+  function directxHtml() {
+    if (!v.puesto && !v.hechas) {
+      return p(tr("En este juego REX aprende las imágenes mientras juegas y después las redibuja al doble de detalle. Tus archivos originales no se tocan.")) + boton("activar", "Activar en este juego");
+    }
+    let c = "";
+    if (v.puesto && v.jugado?.error) c += p(tr("Este juego no dejó que REX mirara sus imágenes:") + " " + v.jugado.error, "warn");
+    else if (v.puesto && !v.jugado) c += p(tr("Listo. Juega unos minutos y vuelve aquí. Si al volver sigue este mensaje, el juego no usa DirectX 11 y no se puede."));
+    else if (v.puesto && !v.total) c += p(tr("REX todavía no ha visto imágenes para mejorar. Juega un rato más, pasando por distintas partes."));
+    else if (v.puesto && v.hechas === v.total) c += p(tr("Lo que viste al jugar ya está mejorado. Si juegas partes nuevas, vuelve para mejorar lo nuevo."));
+    if (!v.total && v.puesto) return c + boton("usar", "Quitar de este juego", true);
+    return c;
+  }
+
   function html() {
     let c = `<b>🖼 ${E("Mejorar texturas")}</b>`;
     if (error) c += `<p class="ayuda" style="margin:6px 0;color:var(--bad)">${esc(error)}</p>`;
     if (v.trabajando) return c + trabajandoHtml();
+    if (v.motor === "no" || v.no) return c + noHtml();
+    if (v.motor === "directx") { c += directxHtml(); if (!v.total) return c; }
     const quedan = Math.max(0, v.total - v.hechas);
     if (!v.hechas) {
-      return c + `<p class="ayuda" style="margin:6px 0">${E("REX redibuja las imágenes al doble de detalle. Tus archivos originales no se tocan.")}</p>
+      return c + `${v.motor === "directx" ? "" : p(tr("REX redibuja las imágenes al doble de detalle. Tus archivos originales no se tocan."))}
         <p class="ayuda" style="margin:6px 0">${esc(con("{n} imágenes por mejorar", { n: quedan }))}</p>${avisos()}
         <div class="botones" style="flex-wrap:wrap;gap:6px">${calidadHtml()}<button class="boton mini2" data-t="mejorar">${E("Mejorar texturas")}</button></div>`;
     }
@@ -93,6 +120,8 @@
       if (que === "parar") { boton.disabled = true; await inv("texturas_parar"); return; }
       boton.disabled = true;
       if (que === "mejorar") { ev = null; await inv("texturas_mejorar", { carpeta: de.carpeta, maxima }); }
+      if (que === "reescalado") { boton.disabled = false; document.getElementById("detReescalado")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+      if (que === "activar") await inv("texturas_usar", { carpeta: de.carpeta, si: true });
       if (que === "usar") await inv("texturas_usar", { carpeta: de.carpeta, si: !v.puesto });
       if (que === "borrar") {
         if (!await window.RexDialogo.preguntar({ titulo: tr("¿Borrar las texturas mejoradas?"), texto: tr("El juego vuelve a verse como siempre. Para tenerlas otra vez habrá que rehacerlas."), si: tr("Borrar"), no: tr("Cancelar") })) { boton.disabled = false; return; }
@@ -119,6 +148,9 @@
     error = e.fase === "error" ? e.mensaje : "";
     cargar();
   });
+
+  // Al volver de jugar puede haber imágenes nuevas.
+  T.event.listen("juego-cerrado", () => { if (j && !v?.trabajando) cargar(); });
 
   const antes = window.abrirDetalle;
   window.abrirDetalle = id => { antes(id); const juego = JUEGOS.find(x => x.id === id); if (juego) pintar(juego); };

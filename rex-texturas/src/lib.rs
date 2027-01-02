@@ -2,11 +2,14 @@
 //! Cada imagen se redibuja al doble con una red (Real-ESRGAN) y se corrige con la original para
 //! que no pierda su grano ni sus colores. El juego la recibe con su tamaño de siempre, por un
 //! guion aparte: los archivos del juego no se tocan. Firmado: CAZU
+pub mod directx;
 pub mod imagen;
 pub mod juego;
 pub mod motor;
 pub mod tanda;
 
+#[path = "../../rex-gancho/src/formato.rs"]
+pub mod formato;
 #[path = "../../src-tauri/src/plugins_js.rs"]
 mod plugins_js;
 #[path = "../../android/rex-movil/src-tauri/src/rpa.rs"]

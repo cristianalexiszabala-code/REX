@@ -14,6 +14,9 @@ pub enum Modo {
     /// Trozos que el juego combina de mil maneras (agua, suelos y paredes automáticas): cada uno
     /// se redibuja aislado, con un margen que repite su orilla.
     Sueltas(u32),
+    /// Sacada de la memoria de la gráfica: no se sabe qué es, se mira cada una (¿se repite como
+    /// un piso?, ¿la transparencia es brillo u otro dato?).
+    Grafica,
 }
 
 /// Margen de cada trozo suelto: lo que alcanza a mirar la red y múltiplo de 2.
@@ -64,8 +67,47 @@ fn rellenar(im: &RgbaImage) -> RgbImage {
     })
 }
 
+/// ¿Hay dibujo debajo de lo transparente? Entonces ahí no va transparencia sino otro dato (brillo,
+/// relieve), y el color se ve siempre.
+fn alfa_es_dato(im: &RgbaImage) -> bool {
+    let (mut salto, mut n) = (0u64, 0u64);
+    for y in 0..im.height() {
+        for x in 1..im.width() {
+            let (a, b) = (im.get_pixel(x - 1, y), im.get_pixel(x, y));
+            if a[3] >= VACIO || b[3] >= VACIO { continue; }
+            salto += (0..3).map(|c| a[c].abs_diff(b[c]) as u64).sum::<u64>();
+            n += 1;
+        }
+    }
+    n * 50 > im.width() as u64 * im.height() as u64 && salto > n * 6
+}
+
+fn opaco(im: &RgbaImage) -> RgbaImage {
+    let mut r = im.clone();
+    r.pixels_mut().for_each(|p| p[3] = 255);
+    r
+}
+
+/// ¿Sigue por el otro lado, como un piso? La orilla se parece a la de enfrente tanto como a su vecina.
+fn se_repite(im: &RgbaImage) -> (bool, bool) {
+    let (w, h) = im.dimensions();
+    let dif = |a: (u32, u32), b: (u32, u32)| { let (a, b) = (im.get_pixel(a.0, a.1), im.get_pixel(b.0, b.1)); (0..4).map(|c| a[c].abs_diff(b[c]) as u64).sum::<u64>() };
+    let (mut ex, mut vx, mut ey, mut vy) = (0, 0, 0, 0);
+    for y in 0..h { ex += dif((0, y), (w - 1, y)); vx += dif((0, y), (1, y)) + dif((w - 2, y), (w - 1, y)); }
+    for x in 0..w { ey += dif((x, 0), (x, h - 1)); vy += dif((x, 0), (x, 1)) + dif((x, h - 2), (x, h - 1)); }
+    (ex <= vx + h as u64 * 4, ey <= vy + w as u64 * 4)
+}
+
 /// La imagen que se le da a la red.
 pub fn preparar(im: &RgbaImage, modo: Modo) -> RgbImage {
+    if modo == Modo::Grafica {
+        let sin = alfa_es_dato(im).then(|| opaco(im));
+        let im = sin.as_ref().unwrap_or(im);
+        let c = preparar(im, Modo::Entera);
+        let ((w, h), (rx, ry), m) = (im.dimensions(), se_repite(im), MARGEN);
+        let sitio = |v: u32, n: u32, vuelta: bool| if vuelta { (v + n * m - m) % n } else { v.saturating_sub(m).min(n - 1) };
+        return RgbImage::from_fn(w + 2 * m, h + 2 * m, |x, y| *c.get_pixel(sitio(x, w, rx), sitio(y, h, ry)));
+    }
     let opaca = im.pixels().all(|p| p[3] == 255);
     let Modo::Sueltas(t) = modo else {
         return if opaca { RgbImage::from_fn(im.width(), im.height(), |x, y| { let p = im.get_pixel(x, y); Rgb([p[0], p[1], p[2]]) }) } else { rellenar(im) };
@@ -141,9 +183,19 @@ fn transparencia(im: &RgbaImage, casilla: usize) -> Vec<f32> {
 
 /// Junta lo que dio la red con la original. None = el resultado no es de fiar.
 pub fn terminar(im: &RgbaImage, red: &RgbImage, modo: Modo) -> Option<RgbaImage> {
+    if modo == Modo::Grafica {
+        let (w, h, m) = (im.width(), im.height(), MARGEN * 2);
+        if red.dimensions() != (w * 2 + 2 * m, h * 2 + 2 * m) { return None; }
+        let red = image::imageops::crop_imm(red, m, m, w * 2, h * 2).to_image();
+        if !alfa_es_dato(im) { return terminar(im, &red, Modo::Entera); }
+        let mut r = terminar(&opaco(im), &red, Modo::Entera)?;
+        let a = doble(&im.pixels().map(|p| p[3] as f32).collect::<Vec<_>>(), w as usize, h as usize, w.max(h) as usize);
+        r.pixels_mut().zip(a).for_each(|(p, a)| p[3] = a.round().clamp(0.0, 255.0) as u8);
+        return Some(r);
+    }
     let (w, h) = (im.width() as usize, im.height() as usize);
     let (casilla, l) = match modo {
-        Modo::Entera => (w.max(h), 0),
+        Modo::Entera | Modo::Grafica => (w.max(h), 0),
         Modo::Casillas(t) => (t as usize, 0),
         Modo::Sueltas(t) => (t as usize, (t + 2 * MARGEN) as usize),
     };
@@ -237,6 +289,23 @@ mod pruebas {
         assert!(ma - mi > 15, "la red lo dejó liso y vuelve el grano: {mi}-{ma}");
         assert!(terminar(&im, &RgbImage::new(80, 60), Modo::Entera).is_none());
         assert!(terminar(&im, &RgbImage::new(40, 30), Modo::Entera).is_none());
+    }
+
+    #[test]
+    fn las_de_la_grafica_se_miran_una_por_una() {
+        // Un piso que se repite, con el brillo guardado en la transparencia.
+        let im = RgbaImage::from_fn(64, 64, |x, y| { let v = ((x as f32 * 0.19634954).sin() * 60.0 + (y as f32 * 0.39269908).sin() * 40.0 + 120.0) as u8; Rgba([v, v / 2, 200 - v / 2, if x < 32 { 0 } else { 90 }]) });
+        let p = preparar(&im, Modo::Grafica);
+        assert_eq!(p.dimensions(), (80, 80));
+        let q = im.get_pixel(56, 20);
+        assert_eq!(p.get_pixel(0, 28).0, [q[0], q[1], q[2]], "el margen sigue por el otro lado");
+        let r = terminar(&im, &red(&p), Modo::Grafica).unwrap();
+        assert_eq!((r.get_pixel(10, 10)[3], r.get_pixel(100, 10)[3]), (0, 90));
+        let (a, b) = (r.get_pixel(21, 40), im.get_pixel(10, 20));
+        assert!(a[0].abs_diff(b[0]) < 12 && a[2].abs_diff(b[2]) < 12, "el color bajo el brillo se conserva");
+        // Un icono: lo transparente no tiene dibujo y se rellena como siempre.
+        let im = RgbaImage::from_fn(48, 48, |x, _| if x > 20 { Rgba([250, 250, 250, 255]) } else { Rgba([0, 0, 0, 0]) });
+        assert!(preparar(&im, Modo::Grafica).pixels().all(|p| p[0] > 240));
     }
 
     #[test]

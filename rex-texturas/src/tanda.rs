@@ -1,7 +1,7 @@
 //! El trabajo completo por tandas: mientras la gráfica redibuja una, el procesador prepara la
 //! siguiente y termina la anterior. Se puede parar y seguir otro día: lo hecho no se repite.
 use crate::imagen::{preparar, terminar, Modo};
-use crate::juego::{Juego, Textura};
+use crate::juego::{Juego, Motor, Textura};
 use crate::motor::{redibujar, Calidad};
 use image::{ImageReader, RgbaImage};
 use std::fs;
@@ -35,6 +35,7 @@ pub struct Cuenta {
 }
 
 fn medidas(t: &Textura) -> Option<(u32, u32)> {
+    if t.modo == Modo::Grafica { return t.medidas_rxt(); }
     let mide = |b: Vec<u8>| ImageReader::new(Cursor::new(b)).with_guessed_format().ok()?.into_dimensions().ok();
     // Casi siempre basta el principio; algunos JPG traen una miniatura enorme delante.
     mide(t.primeros(32 << 10).ok()?).or_else(|| mide(t.bytes().ok()?))
@@ -61,10 +62,6 @@ pub fn contar(j: &Juego) -> Cuenta {
 
 struct Pieza<'a> { t: &'a Textura, im: RgbaImage, archivo: String }
 struct Tanda<'a> { piezas: Vec<Pieza<'a>>, entra: PathBuf, sale: PathBuf }
-
-fn leer(t: &Textura) -> Option<RgbaImage> {
-    Some(ImageReader::new(Cursor::new(t.bytes().ok()?)).with_guessed_format().ok()?.decode().ok()?.into_rgba8())
-}
 
 fn guardar(im: &RgbaImage, p: &Path) -> Result<(), String> {
     let datos = webp::Encoder::from_rgba(im, im.width(), im.height()).encode(92.0);
@@ -100,8 +97,8 @@ pub fn mejorar<'j>(j: &'j Juego, programa: &Path, trabajo: &Path, cal: Calidad, 
             for (i, t) in j.texturas.iter().enumerate() {
                 if parado() { return Ok(()); }
                 if j.destino(&t.clave).is_file() { hechas.fetch_add(1, Ordering::Relaxed); continue; }
-                let im = medidas(t).filter(|&m| cabe(m)).and_then(|_| leer(t));
-                let Some(im) = im else { saltadas.fetch_add(1, Ordering::Relaxed); continue };
+                let im = medidas(t).filter(|&m| cabe(m)).and_then(|_| t.imagen());
+                let Some(im) = im else { j.soltar(t, false); saltadas.fetch_add(1, Ordering::Relaxed); continue };
                 // Las piezas sueltas llevan margen: pesan casi el triple.
                 puntos += im.width() as u64 * im.height() as u64 * if matches!(t.modo, Modo::Sueltas(_)) { 3 } else { 1 };
                 lote.push(Pieza { t, im, archivo: format!("{i:06}.png") });
@@ -130,7 +127,10 @@ pub fn mejorar<'j>(j: &'j Juego, programa: &Path, trabajo: &Path, cal: Calidad, 
                     let sale = t.sale.join(&p.archivo);
                     let hd = image::open(&sale).ok().map(|i| i.into_rgb8()).map(|i| if cal == Calidad::Maxima { image::imageops::resize(&i, i.width() / 2, i.height() / 2, image::imageops::FilterType::Triangle) } else { i });
                     match hd.and_then(|i| terminar(&p.im, &i, p.t.modo)) {
-                        Some(r) => { guardar(&r, &j.destino(&p.t.clave))?; hechas.fetch_add(1, Ordering::Relaxed); }
+                        Some(r) => {
+                            let d = j.destino(&p.t.clave);
+                            if j.motor == Motor::Directx { crate::directx::guardar(&r, &d)? } else { guardar(&r, &d)? }
+                            j.soltar(p.t, true); hechas.fetch_add(1, Ordering::Relaxed); }
                         None => { malas.fetch_add(1, Ordering::Relaxed); saltadas.fetch_add(1, Ordering::Relaxed); }
                     }
                     avisar(ahora());
