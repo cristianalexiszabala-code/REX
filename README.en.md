@@ -37,11 +37,23 @@
 | 🎨 **Your style** | Animated backgrounds, three styles (Neon, Pop, Soft), pixel mascots and 140+ settings. |
 | 👥 **A profile per person** | Name, background, welcome voice, stats and achievements for each player. |
 
-## ⛏️ Coming next
+## 🆕 What's new in v0.50
 
-- **Minecraft:** one-click mods, resource packs and shaders from Modrinth, and cheats for your own worlds.
+- **Simpler in-game menus:** consoles, RPG Maker, Ren'Py and the other engines now share one plain, row-based menu. No setting was removed.
+- **Easier phone controls:** pick your controller by looking at a picture, and “Back” and “Exit” are always visible.
+- **Ray tracing in PS1, PSP and PS2:** bounced light, sun shadows, lamps, floor reflections and relief. Off by default because it is heavy on graphics; the top levels are for strong devices. If you already had the engines, tap “Update”.
+@@RAYOS_PC@@
+- **Better textures in PC games:** REX redraws images at twice the detail without touching the originals. It works in Ren'Py, RPG Maker MV/MZ, Tyrano, Godot and DirectX 9 and 11 games (many from Unity, Unreal and GameMaker). It is not installed in games with anti-cheat. Textures for the 2D engines can also go to your phone.
+- **Voice subtitles and dubbing:** Alt+V listens only to the game and shows what they say in Spanish; if you want, an AI voice per character says it too. It understands Japanese and English and runs 1 or 2 seconds late. The sound never leaves your PC; the models are downloaded separately.
+- **Translate text drawn inside images:** buttons, signs and menus that are pictures. The originals are backed up.
+- **Translation library:** download a translation someone already made or publish yours. Publishing needs a GitHub account; downloading doesn't.
+- **No more endless repetitions in the translator**, and it no longer gets stuck at a percentage because of them.
+- **Minecraft:** one-click mods, resource packs and shaders from Modrinth (Java), and cheats for your own Java and Bedrock worlds, with backup and “Undo”.
+- **Games in .rar, .zip and .7z on PC**, with a password or in parts. The phone also opens split .rar files.
+- **PS2REX on PC at full speed:** fixed the choppy sound and slow game, and the arrow keys also move the stick.
+- **Smoother phone games:** RPG Maker MV and MZ ask less of the graphics chip, and Ren'Py lowers sharpness only if the phone can't keep up.
 
-## 🆕 What's new in v0.49
+## What's new in v0.49
 
 - **Controls your way on PC:** choose keyboard, keyboard and mouse, or gamepad, start from a ready-made style (WASD, attack with clicks…) and change every key. It works in the emulators and in the games in your library; there, F9 pauses your keys so you can type.
 - **Cover, background and logo by themselves on PC:** REX takes them from Steam, the game itself or the internet, and you can set your own. The internet search can be turned off in Settings.
