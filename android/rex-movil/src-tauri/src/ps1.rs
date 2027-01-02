@@ -44,9 +44,17 @@ fn direccion(m: &Motor, abi: &str) -> String {
 fn listo(dir: &Path, m: &Motor) -> bool { dir.join(m.archivo).is_file() && (m.seña.is_empty() || dir.join(m.seña).is_file()) }
 
 /// Se sube cuando cambia android/psp (igual que en el PC, emu_juego.rs): a quien tenga uno anterior se le ofrece actualizarlo.
-const PSREX_V: &str = "2";
+const PSREX_V: &str = "4";
+/// Lo mismo con android/ps2.
+const PS2REX_V: &str = "2";
+/// Y con android/ps1. Su archivo se llama igual que el de libretro: sin marca, es el de antes o el de ellos.
+const PS1_V: &str = "2";
+/// Dónde se apunta qué versión se bajó, y cuál es la de ahora.
+fn marca(m: &Motor) -> Option<(&'static str, &'static str)> {
+    if m.archivo == PSP_REX.archivo { Some(("rexpsp.version", PSREX_V)) } else if m.archivo == PS2_REX.archivo { Some(("rexps2.version", PS2REX_V)) } else if m.consola == "ps1" { Some(("rexps1.version", PS1_V)) } else { None }
+}
 fn viejo(dir: &Path, m: &Motor) -> bool {
-    m.archivo == PSP_REX.archivo && dir.join(m.archivo).is_file() && std::fs::read_to_string(dir.join("rexpsp.version")).map_or(true, |v| v.trim() != PSREX_V)
+    marca(m).is_some_and(|(nombre, v)| dir.join(m.archivo).is_file() && std::fs::read_to_string(dir.join(nombre)).map_or(true, |x| x.trim() != v))
 }
 
 /// `consola`: «ps1» (si no se dice), «psp» o «ps2». `motor`: «rex» para el PSP o el PS2 nuestros.
@@ -149,13 +157,15 @@ pub async fn ps1_bajar(app: AppHandle, consola: Option<String>, motor: Option<St
     if !dir.join(m.archivo).is_file() || viejo(&dir, m) {
         // PS1: el mismo motor en la versión que REX compila y prueba (android/ps1); si no está, el de libretro.
         let nuestro = if m.consola == "ps1" { traer(&app, m, &de_rex(m, abi), 0, partes).await.ok() } else { None };
+        if m.consola == "ps1" && nuestro.is_none() && dir.join(m.archivo).is_file() { return Err("No pude bajar el motor nuevo de PS1. Puedes seguir jugando con el que tienes".into()) }
+        let es_nuestro = m.consola != "ps1" || nuestro.is_some();
         let zip = match nuestro { Some(z) => z, None => traer(&app, m, &direccion(m, abi), 0, partes).await? };
-        let (a, marca) = (dir.join(m.archivo), dir.join("rexpsp.version"));
+        let (a, d) = (dir.join(m.archivo), dir.clone());
         en_hilo(move || {
             let mut so = nucleo_del_zip(&zip, m)?;
             if m.consola == "psp" && !es_rex(m) { rex_ps1::nucleo::preparar_psp(&mut so); }
             rex_ps1::partidas::escribir(&a, &so)?;
-            if m.archivo == PSP_REX.archivo { rex_ps1::partidas::escribir(&marca, PSREX_V.as_bytes())?; }
+            if let Some((nombre, v)) = marca(m).filter(|_| es_nuestro) { rex_ps1::partidas::escribir(&d.join(nombre), v.as_bytes())?; }
             Ok(())
         }).await?;
     }
@@ -382,7 +392,7 @@ mod nativo {
             poner_pintor(Some(Box::new(pintar)));
             let j = Partida::abrir(p, lista)?;
             // PS1 dibuja sin la gráfica: solo pasa por ella si hay filtros de REX que ponerle. Si no se puede, sale como siempre.
-            if rex_ps1::grafica::hay_repaso() { if let Err(e) = j.con_grafica_propia() { rex_ps1::nucleo::apuntar(&e) } }
+            if rex_ps1::grafica::hay_repaso() || rex_ps1::grafica::hay_luz() { if let Err(e) = j.con_grafica_propia() { rex_ps1::nucleo::apuntar(&e) } }
             g.0 = Some(j);
             Ok(())
         })();
@@ -499,6 +509,13 @@ mod pruebas {
         std::fs::write(d.join("rexpsp.version"), super::PSREX_V).unwrap();
         assert!(!super::viejo(&d, &super::PSP_REX));
         assert!(!super::viejo(&d, &super::MOTORES[1]));
+        assert!(super::MOTORES[0].consola == "ps1" && !super::viejo(&d, &super::MOTORES[0]));
+        std::fs::write(d.join(super::MOTORES[0].archivo), b"x").unwrap();
+        assert!(super::viejo(&d, &super::MOTORES[0]));
+        std::fs::write(d.join(super::PS2_REX.archivo), b"x").unwrap();
+        assert!(super::viejo(&d, &super::PS2_REX), "los de la v0.49 no traen marca");
+        std::fs::write(d.join("rexps2.version"), super::PS2REX_V).unwrap();
+        assert!(!super::viejo(&d, &super::PS2_REX));
         std::fs::remove_dir_all(d).unwrap();
     }
     #[test]

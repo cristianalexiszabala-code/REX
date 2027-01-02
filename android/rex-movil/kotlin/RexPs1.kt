@@ -394,10 +394,10 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
     }
     /* «REX se ajusta solo»: si el juego va lento, baja un solo ajuste, lo dice y se puede deshacer. Nunca sube solo. */
     private val PASOS get() = when (consola) {
-        "psp" -> listOf("rex_medias" to listOf("enabled", "disabled"), "rex_luz" to listOf("2", "1", "0"), "rex_escalado" to listOf("enabled", "disabled"), "internal_resolution" to listOf("1920x1088", "1440x816", "960x544", "480x272"), "texture_scaling_level" to listOf("3x", "2x", "disabled"),
+        "psp" -> listOf("rex_medias" to listOf("enabled", "disabled"), "rex_luz" to listOf("5", "4", "3", "2", "1", "0"), "rex_reflejos" to listOf("2", "1", "0"), "rex_detalle" to listOf("3", "2", "1", "0"), "rex_escalado" to listOf("enabled", "disabled"), "internal_resolution" to listOf("1920x1088", "1440x816", "960x544", "480x272"), "texture_scaling_level" to listOf("3x", "2x", "disabled"),
             "auto_frameskip" to listOf("disabled", "enabled"), "frameskip" to listOf("disabled", "1", "2"), "lower_resolution_for_effects" to listOf("disabled", "Safe", "Balanced"), "depth_raster" to listOf("auto", "low", "off"))
-        "ps2" -> listOf("rex_medias" to listOf("enabled", "disabled"), "rex_escalado" to listOf("enabled", "disabled"), "res_multi" to listOf("4x", "2x", "1x"))
-        else -> listOf("rex_escalado" to listOf("enabled", "disabled"), "neon_enhancement_enable" to listOf("enabled", "disabled"), "gpu_thread_rendering" to listOf("auto", "enabled"), "frameskip_type" to listOf("disabled", "auto", "auto_threshold"))
+        "ps2" -> listOf("rex_medias" to listOf("enabled", "disabled"), "rex_luz" to listOf("5", "4", "3", "2", "1", "0"), "rex_reflejos" to listOf("2", "1", "0"), "rex_detalle" to listOf("3", "2", "1", "0"), "rex_escalado" to listOf("enabled", "disabled"), "res_multi" to listOf("4x", "2x", "1x"))
+        else -> listOf("rex_luz" to listOf("5", "4", "3", "2", "1", "0"), "rex_reflejos" to listOf("2", "1", "0"), "rex_detalle" to listOf("3", "2", "1", "0"), "rex_escalado" to listOf("enabled", "disabled"), "neon_enhancement_enable" to listOf("enabled", "disabled"), "gpu_thread_rendering" to listOf("auto", "enabled"), "frameskip_type" to listOf("disabled", "auto", "auto_threshold"))
     }
     @Volatile private var roto = false
     @Volatile private var aLaVista = true

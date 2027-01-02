@@ -4,7 +4,7 @@ name: PS1 de REX
 on:
   push:
     branches: [main, "claude/**"]
-    paths: ["android/ps1/**", ".github/workflows/rexps1.yml"]
+    paths: ["android/ps1/**", "android/luz/**", ".github/workflows/rexps1.yml"]
     tags: ["v*"]
   workflow_dispatch:
 permissions:

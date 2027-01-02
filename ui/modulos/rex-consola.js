@@ -80,6 +80,7 @@
         mas += m.propio
         ? btn("motor-propio", "Volver al motor de siempre") : btn("motor-propio", "Probar PSREX, el PSP de REX", "boton sec", 'data-si="1"');
       }
+      if (/^ps[12]$/.test(tab) && m?.listo && m.viejo) mas += bajando("motor-" + tab) ? btn("", "Bajando…", "boton", "disabled") : btn("bajar-motor", `Actualizar ${m.nombre || "el motor"}`, "boton", `data-n="${tab}"`);
       // PSP y PS2: PPSSPP y PCSX2 quedan como segunda opción, aparte.
       const sid = tab === "psp" ? "ppsspp" : tab === "ps2" ? "pcsx2" : "", e = externo(sid);
       if (e) {

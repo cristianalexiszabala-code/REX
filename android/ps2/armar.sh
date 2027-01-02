@@ -12,6 +12,7 @@ if [ ! -f "$F/.rex-listo" ]; then
   for i in 1 2 3; do git fetch -q --depth 1 origin "$VERSION" && break; [ $i = 3 ] && exit 1; sleep $((i * 20)); done
   git checkout -q FETCH_HEAD
   for i in 1 2 3; do git -c core.autocrlf=false submodule update -q --init --recursive --depth 1 --jobs 8 deps && break; [ $i = 3 ] && exit 1; sleep $((i * 20)); done
+  cp "$AQUI"/../luz/*.h Source/gs/GSH_OpenGL/
   for p in "$AQUI"/parches/*.patch; do git apply --whitespace=nowarn "$p"; done
   touch .rex-listo
 fi

@@ -4,7 +4,7 @@
 //! Firmado: CAZU
 use libloading::Library;
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr};
-use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::SeqCst};
 use std::sync::{Mutex, OnceLock};
 
 type P = *mut c_void;
@@ -124,6 +124,15 @@ static LIMPIEZA: AtomicU32 = AtomicU32::new(0);
 pub fn poner_limpieza(bordes: u32, escalado: bool) { LIMPIEZA.store(bordes.min(2) + if escalado { 10 } else { 0 }, SeqCst) }
 /// La ventana, del tamaño de la pantalla: agranda REX y no Android. Con imágenes intermedias no, que ya piden bastante.
 pub(crate) fn escalar() -> bool { LIMPIEZA.load(SeqCst) >= 10 && MEDIAS.load(SeqCst) == 0 }
+/// La luz con rayos de PS1 (android/ps1/rex): la hace el motor sobre la imagen ya subida. 0 = este motor no la trae.
+pub(crate) static LUZ: AtomicUsize = AtomicUsize::new(0);
+/// Cuántas veces se ha montado la gráfica: lo que el motor guardó en una no sirve en la siguiente.
+static MONTADAS: AtomicUsize = AtomicUsize::new(0);
+static CON_LUZ: AtomicBool = AtomicBool::new(false);
+pub fn poner_luz(x: bool) { CON_LUZ.store(x, SeqCst) }
+/// ¿Hace falta la gráfica aunque el juego no la use?
+pub fn hay_luz() -> bool { CON_LUZ.load(SeqCst) && LUZ.load(SeqCst) != 0 }
+unsafe extern "C" fn para_el_motor(n: *const c_char) -> P { unsafe { funcion(n) as P } }
 pub fn hay_repaso() -> bool { LIMPIEZA.load(SeqCst) != 0 || REPASO.load(SeqCst) != 0 }
 /// `crece`: el destino es más grande que la imagen.
 pub(crate) fn pasos(crece: bool) -> Vec<(Paso, [f32; 2])> {
@@ -290,6 +299,7 @@ unsafe impl Send for Grafica {}
 impl Grafica {
     /// Crea el contexto y la imagen de `w`×`h` (lo más grande que el núcleo va a pintar).
     pub fn nueva(p: &Pedido, w: u32, h: u32) -> R<Self> {
+        MONTADAS.fetch_add(1, SeqCst);
         unsafe {
             // En el PC la ventana ya está cuando se abre el juego; en las pruebas no hay (o es un 1).
             let v = VENTANA.lock().unwrap_or_else(|e| e.into_inner()).unwrap_or(0);
@@ -583,6 +593,14 @@ impl Grafica {
             gl!("glBindTexture" (c_uint, c_uint); 0x0DE1, self.color);
             gl!("glTexSubImage2D" (c_uint, c_int, c_int, c_int, c_int, c_int, c_uint, c_uint, *const u8); 0x0DE1, 0, 0, 0, c.ancho as c_int, c.alto as c_int, 0x1908, 0x1401, self.cuadro.as_ptr());
             gl!("glBindTexture" (c_uint, c_uint); 0x0DE1, 0);
+            if hay_luz() {
+                let antes = Como::guardar()?;
+                let f = std::mem::transmute::<usize, unsafe extern "C" fn(unsafe extern "C" fn(*const c_char) -> P, P, c_uint, c_int, c_int) -> c_int>(LUZ.load(SeqCst));
+                let r = f(para_el_motor, MONTADAS.load(SeqCst) as P, self.color, c.ancho as c_int, c.alto as c_int);
+                antes.devolver()?;
+                gl!("glBindFramebuffer" (c_uint, c_uint); 0x8D40, FBO.load(SeqCst));
+                if r < 0 { poner_luz(false); crate::nucleo::apuntar("la gráfica no pudo con los rayos de PS1") }
+            }
         }
         Ok(())
     }

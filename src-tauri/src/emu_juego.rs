@@ -34,9 +34,17 @@ const WINDOWS_64: bool = cfg!(all(windows, target_arch = "x86_64"));
 const PSREX: &str = "rexpsp";
 const PSREX_ZIP: &str = "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rexpsp-windows-x86_64.zip";
 /// Se sube cuando cambia android/psp (igual que en el celular, ps1.rs): a quien tenga uno anterior se le ofrece actualizarlo.
-const PSREX_V: &str = "2";
+const PSREX_V: &str = "4";
 fn marca_psrex(app: &AppHandle) -> R<PathBuf> { Ok(crate::consola::ruta_nucleo(app, PSREX)?.with_extension("version")) }
 fn psrex_viejo(app: &AppHandle) -> bool { esta(app, PSREX) && marca_psrex(app).is_ok_and(|p| std::fs::read_to_string(p).map_or(true, |v| v.trim() != PSREX_V)) }
+/// Lo mismo para los de PS1 (android/ps1) y PS2 (android/ps2); en el celular, ps1.rs.
+fn version_de(c: &str) -> Option<&'static str> { match c { "ps1" | "ps2" if WINDOWS_64 => Some("2"), _ => None } }
+fn marca_de(app: &AppHandle, m: &Motor) -> R<PathBuf> { Ok(crate::consola::ruta_nucleo(app, m.nucleo)?.with_extension("version")) }
+fn nuestro_viejo(app: &AppHandle, c: &str) -> bool {
+    let (Some(v), Some(m)) = (version_de(c), motor(c)) else { return false };
+    esta(app, m.nucleo) && marca_de(app, m).is_ok_and(|p| std::fs::read_to_string(p).map_or(true, |x| x.trim() != v))
+}
+fn apuntar_version(app: &AppHandle, m: &Motor) { if let (Some(v), Ok(p)) = (version_de(m.consola), marca_de(app, m)) { let _ = std::fs::write(p, v); } }
 fn hay_psrex(c: &str) -> bool { c == "psp" && cfg!(all(windows, target_arch = "x86_64")) }
 fn esta(app: &AppHandle, nucleo: &str) -> bool { crate::consola::ruta_nucleo(app, nucleo).is_ok_and(|p| p.is_file()) }
 fn con_psrex(app: &AppHandle, c: &str) -> bool { hay_psrex(c) && esta(app, PSREX) }
@@ -75,7 +83,7 @@ pub fn emu_motor(app: AppHandle, consola: String, aparte: Option<bool>) -> Value
     // Los textos son los mismos de la app del celular. Vulkan, dentro de REX, solo está en el celular.
     let mut opciones: Value = serde_json::from_str(&opciones.to_string().replace("celulares", "equipos").replace("celular", "PC")).unwrap_or(opciones);
     if let Some(l) = opciones.as_array_mut() { l.retain(|o| o["id"] != "rex_grafica" && !rex_ps1::opciones::solo_vulkan(o["id"].as_str().unwrap_or(""))) }
-    json!({ "dentro": m.is_some(), "listo": m.is_some_and(|m| listo(&app, m)), "propio": hay_psrex(&consola).then(|| esta(&app, PSREX)), "viejo": hay_psrex(&consola) && psrex_viejo(&app), "nombre": (consola == "ps2" && m.is_some()).then_some(PS2REX), "emulador": externo(&consola), "opciones": opciones })
+    json!({ "dentro": m.is_some(), "listo": m.is_some_and(|m| listo(&app, m)), "propio": hay_psrex(&consola).then(|| esta(&app, PSREX)), "viejo": (hay_psrex(&consola) && psrex_viejo(&app)) || nuestro_viejo(&app, &consola), "nombre": (consola == "ps2" && m.is_some()).then_some(PS2REX), "emulador": externo(&consola), "opciones": opciones })
 }
 
 /// Baja lo que falta para jugar esa consola dentro de REX (1 a 17 MB). El avance sale en Descargas.
@@ -84,16 +92,21 @@ pub fn emu_motor(app: AppHandle, consola: String, aparte: Option<bool>) -> Value
 pub async fn emu_motor_bajar(app: AppHandle, consola: String, propio: Option<bool>) -> R<()> {
     let m = motor(&consola).ok_or("Esa consola se juega con su propio emulador")?;
     if propio.is_some() && jugando(&consola) { return Err("Cierra primero el juego de PSP".into()) }
-    let mut falta = !esta(&app, nucleo(&app, m));
+    let viejo = nuestro_viejo(&app, &consola);
+    if viejo && jugando(&consola) { return Err("Cierra primero el juego".into()) }
+    let mut falta = !esta(&app, nucleo(&app, m)) || viejo;
     if hay_psrex(&consola) && (!esta(&app, PSREX) || psrex_viejo(&app)) && (propio == Some(true) || (propio.is_none() && falta)) {
         match crate::consola::bajar_nucleo_de(&app, PSREX, PSREX_ZIP).await { Ok(()) => { falta = false; let _ = std::fs::write(marca_psrex(&app)?, PSREX_V); } Err(e) if propio.is_some() => return Err(e), Err(_) => {} }
     }
     if propio == Some(false) { falta = !esta(&app, m.nucleo) }
     // PS1: el mismo motor en la versión que REX compila y prueba (android/ps1); si no está, el de libretro.
-    if falta && consola == "ps1" && WINDOWS_64 { falta = crate::consola::bajar_nucleo_de(&app, m.nucleo, PS1_ZIP).await.is_err() }
+    if falta && consola == "ps1" && WINDOWS_64 {
+        match crate::consola::bajar_nucleo_de(&app, m.nucleo, PS1_ZIP).await { Ok(()) => { falta = false; apuntar_version(&app, m) } Err(e) if viejo => return Err(e), Err(_) => {} }
+    }
     if falta && m.zip.is_empty() { crate::consola::bajar_nucleo(&app, m.nucleo).await?; }
     if falta && !m.zip.is_empty() {
         crate::consola::bajar_nucleo_de(&app, m.nucleo, m.zip).await.map_err(|e| format!("No pude bajar {PS2REX}. Mientras tanto puedes usar PCSX2. ({e})"))?;
+        apuntar_version(&app, m);
     }
     if propio == Some(false) && con_psrex(&app, &consola) {
         std::fs::remove_file(crate::consola::ruta_nucleo(&app, PSREX)?).map_err(|e| format!("No pude quitar PSREX: {e}"))?;
