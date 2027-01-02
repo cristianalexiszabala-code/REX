@@ -273,11 +273,13 @@
   const masNueva = (a, b) => { const x = num(a), y = num(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
   let actUltima = 0, actPreguntada = "";
   // La ventana espera a que no haya juego ni otra ventana abierta.
+  // La tabla «## Descargar» es para la página de GitHub; aquí sobra.
+  const sinDescargas = t => String(t || "").replace(/## Descargar[\s\S]*?(?=\n## |$)/, "");
   function preguntarActualizar(rel, mia, conNotas) {
     if (!conNotas && actPreguntada === rel.tag_name) return;
     if (document.hidden || enJuego || document.querySelector("dialog[open]")) return conNotas ? undefined : setTimeout(() => preguntarActualizar(rel, mia), 2000);
     actPreguntada = rel.tag_name;
-    const notas = String(rel.body || "").replace(/[#*_`>]/g, "").trim() || "Esta versión no trae notas.";
+    const notas = sinDescargas(rel.body).replace(/[#*_`>]/g, "").trim() || "Esta versión no trae notas.";
     hoja(`<h2>¿Quieres actualizar REX?</h2><p class="ayuda">Hay una nueva versión: <b>${esc(rel.tag_name)}</b>. Tienes la ${esc(mia)}. Tus juegos y partidas se quedan como están.</p>
       <details class="actNov"${conNotas ? " open" : ""}><summary class="b ancho">Ver novedades</summary><div class="ayuda">${esc(notas)}</div></details>
       <button class="b primario ancho" data-a="si">⬇ Actualizar</button>`, a => { if (a === "si") $("#btnActualizar").click(); });
@@ -313,7 +315,7 @@
         return;
       }
       $("#actTitulo").textContent = `REX ${rel.tag_name} ya está lista (tienes ${mia})`;
-      $("#actNotas").textContent = String(rel.body || "").replace(/[#*_`>]/g, "").trim().slice(0, 280);
+      $("#actNotas").textContent = sinDescargas(rel.body).replace(/[#*_`>]/g, "").trim().slice(0, 280);
       $("#tarjetaActualizar").hidden = false; $('#pestanas [data-ir="telefono"]').classList.add("hayAct");
       // Si no se puede abrir la descarga, abre la página de la versión; y si tampoco, dice el motivo.
       $("#btnActualizar").onclick = () => { aviso("Abriendo la descarga en el navegador…");

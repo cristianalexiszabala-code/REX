@@ -155,7 +155,7 @@ jobs:
           printf 'EasyRPG Player (web) - https://easyrpg.org - GPL-3.0. Codigo fuente: https://github.com/EasyRPG/Player\nEmpaquetado para REX por CAZU.\n' > paquete/LEEME.txt
           (cd paquete && zip -9 -r ../easyrpg-web.zip .)
           sha256sum easyrpg-web.zip
-          gh release upload "$GITHUB_REF_NAME" "easyrpg-web.zip#EasyRPG Player web (lo baja REX en el teléfono)" --clobber
+          bash "$GITHUB_WORKSPACE/.github/subir_motor.sh" "easyrpg-web.zip" "EasyRPG Player web (lo baja REX en el teléfono)"
 
       # RPG Maker XP/VX/VX Ace en el teléfono: mkxp-z (libretro, GPL-2.0+) + Nostalgist.js (MIT).
       # Tampoco va dentro del APK (unos 45 MB): la app lo baja una vez (mkxpz-web.zip).
@@ -186,7 +186,7 @@ jobs:
           cp ../../modulos/mkxpz/index.html ../../modulos/mkxpz/LEEME.txt paquete/
           (cd paquete && zip -9 -r ../mkxpz-web.zip .)
           sha256sum mkxpz-web.zip
-          gh release upload "$GITHUB_REF_NAME" "mkxpz-web.zip#mkxp-z web para RPG Maker XP/VX/VX Ace (lo baja REX en el teléfono)" --clobber
+          bash "$GITHUB_WORKSPACE/.github/subir_motor.sh" "mkxpz-web.zip" "mkxp-z web para RPG Maker XP/VX/VX Ace (lo baja REX en el teléfono)"
 
       # Ren'Py en el teléfono: Ren'Py Web oficial (MIT; librerías LGPL/zlib). Tampoco va en el APK:
       # renpy8-web.zip (juegos Ren'Py 8) y renpy7-web.zip (Ren'Py 6/7, Python 2), unos 25 MB cada uno.
@@ -216,7 +216,7 @@ jobs:
             echo "Ren'Py $v" >> "p$n"/LEEME.txt
             (cd "p$n" && zip -9 -q -r "../renpy$n-web.zip" .)
             sha256sum "renpy$n-web.zip"
-            gh release upload "$GITHUB_REF_NAME" "renpy$n-web.zip#Ren'Py Web $v (lo baja REX en el teléfono)" --clobber
+            bash "$GITHUB_WORKSPACE/.github/subir_motor.sh" "renpy$n-web.zip" "Ren'Py Web $v (lo baja REX en el teléfono)"
           }
           armar 8.6.2 8
           armar 7.8.7 7

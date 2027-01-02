@@ -36,7 +36,7 @@ fn abi() -> Option<&'static str> {
 fn puede_en(m: &Motor, abi: &str) -> bool { abi != "armeabi-v7a" || (m.consola != "ps2" && !es_rex(m)) }
 fn puede(m: &Motor) -> bool { abi().is_some_and(|a| puede_en(m, a)) }
 /// Donde quedan los motores que compila REX.
-fn de_rex(m: &Motor, abi: &str) -> String { format!("https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rex{}-{abi}.zip", m.consola) }
+fn de_rex(m: &Motor, abi: &str) -> String { format!("https://github.com/cristianalexiszabala-code/REX/releases/download/motores/rex{}-{abi}.zip", m.consola) }
 fn direccion(m: &Motor, abi: &str) -> String {
     if es_rex(m) { return de_rex(m, abi) }
     format!("https://buildbot.libretro.com/nightly/android/latest/{abi}/{}.zip", m.archivo)
@@ -180,7 +180,7 @@ async fn en_hilo(f: impl FnOnce() -> Result<(), String> + Send + 'static) -> Res
 }
 async fn traer(app: &AppHandle, m: &Motor, url: &str, parte: u64, partes: u64) -> Result<Vec<u8>, String> {
     let mal = |_| format!("No pude bajar el emulador de {} (¿hay internet?)", m.nombre);
-    let r = reqwest::Client::new().get(url).send().await.map_err(mal)?;
+    let r = reqwest::Client::new().get(crate::easyrpg::de_motores(url).await).send().await.map_err(mal)?;
     // La versión nueva puede estar a medio subir: el internet no tiene la culpa.
     if es_rex(m) && r.status() == reqwest::StatusCode::NOT_FOUND { return Err(format!("{} todavía no está listo para bajar. Mientras tanto, usa {}.", m.nombre, if m.consola == "ps2" { "Play!" } else { "PPSSPP" })) }
     let mut r = r.error_for_status().map_err(mal)?;
@@ -471,14 +471,14 @@ mod pruebas {
         let dos = motor(&s("ps2"), &s("rex")).unwrap();
         assert_eq!((dos.archivo, dos.nombre), ("rexps2_libretro_android.so", "PS2REX"));
         assert_eq!(motor(&s("ps2"), &None).unwrap().archivo, "play_libretro_android.so");
-        assert_eq!(direccion(dos, "arm64-v8a"), "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rexps2-arm64-v8a.zip");
+        assert_eq!(direccion(dos, "arm64-v8a"), "https://github.com/cristianalexiszabala-code/REX/releases/download/motores/rexps2-arm64-v8a.zip");
         assert!(es_rex(dos) && puede_en(dos, "arm64-v8a") && !puede_en(dos, "armeabi-v7a"));
         let mut q = json!({});
         marcar_motor(&mut q, dos);
         assert_eq!(q, json!({ "motor": "rex" }));
         // En PS1 se ignora.
         assert_eq!(motor(&None, &s("rex")).unwrap().consola, "ps1");
-        assert_eq!(direccion(rex, "arm64-v8a"), "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rexpsp-arm64-v8a.zip");
+        assert_eq!(direccion(rex, "arm64-v8a"), "https://github.com/cristianalexiszabala-code/REX/releases/download/motores/rexpsp-arm64-v8a.zip");
         assert!(puede_en(rex, "arm64-v8a") && puede_en(rex, "x86_64") && !puede_en(rex, "armeabi-v7a"));
         assert!(puede_en(motor(&s("psp"), &None).unwrap(), "armeabi-v7a"));
         let mut p = json!({});

@@ -24,15 +24,15 @@ const MOTORES: &[Motor] = &[
     Motor { consola: "ps1", nucleo: "pcsx_rearmed", sistema: "", seña: "", zip: "" },
     Motor { consola: "psp", nucleo: "ppsspp", sistema: "PPSSPP", seña: "bios/PPSSPP/compat.ini", zip: "" },
     // PS2REX: Play! con los cambios de REX (android/ps2). No pide BIOS; abre menos juegos que PCSX2.
-    Motor { consola: "ps2", nucleo: "rexps2", sistema: "", seña: "", zip: "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rexps2-windows-x86_64.zip" },
+    Motor { consola: "ps2", nucleo: "rexps2", sistema: "", seña: "", zip: "https://github.com/cristianalexiszabala-code/REX/releases/download/motores/rexps2-windows-x86_64.zip" },
 ];
-const PS1_ZIP: &str = "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rexps1-windows-x86_64.zip";
+const PS1_ZIP: &str = "https://github.com/cristianalexiszabala-code/REX/releases/download/motores/rexps1-windows-x86_64.zip";
 const PS2REX: &str = "PS2REX";
 /// Los motores que compila REX son para Windows de 64 bits; en lo demás, PS2 se juega con PCSX2.
 const WINDOWS_64: bool = cfg!(all(windows, target_arch = "x86_64"));
 /// PSREX, el PSP de REX (PPSSPP con nuestros cambios, android/psp). Si está bajado, se usa en vez del de libretro.
 const PSREX: &str = "rexpsp";
-const PSREX_ZIP: &str = "https://github.com/cristianalexiszabala-code/REX/releases/latest/download/rexpsp-windows-x86_64.zip";
+const PSREX_ZIP: &str = "https://github.com/cristianalexiszabala-code/REX/releases/download/motores/rexpsp-windows-x86_64.zip";
 /// Se sube cuando cambia android/psp (igual que en el celular, ps1.rs): a quien tenga uno anterior se le ofrece actualizarlo.
 const PSREX_V: &str = "4";
 fn marca_psrex(app: &AppHandle) -> R<PathBuf> { Ok(crate::consola::ruta_nucleo(app, PSREX)?.with_extension("version")) }

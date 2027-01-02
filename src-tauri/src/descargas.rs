@@ -186,6 +186,17 @@ pub async fn a_memoria(id: &str, nombre: &str, url: &str) -> Result<Vec<u8>, Str
     }
 }
 
+/// Los motores viven en la Release fija «motores», para que la de cada versión solo traiga lo que se instala.
+/// Si ahí todavía no está (404), se baja de la última versión, como antes.
+pub(crate) async fn de_motores(url: &str) -> String {
+    if url.contains("/releases/download/motores/") {
+        if let Ok(r) = reqwest::Client::new().head(url).send().await {
+            if r.status() == reqwest::StatusCode::NOT_FOUND { return url.replace("/releases/download/motores/", "/releases/latest/download/") }
+        }
+    }
+    url.to_string()
+}
+
 /// Pide parar una descarga en curso (se nota en el siguiente trozo).
 #[tauri::command]
 pub fn descarga_cancelar(id: String) -> bool {

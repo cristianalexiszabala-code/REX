@@ -30,8 +30,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "REX $GITHUB_REF_NAME" --notes "REX $GITHUB_REF_NAME" || true
-          gh release upload "$GITHUB_REF_NAME" "rexps2-${{ matrix.abi }}.zip#PS2 de REX (lo baja REX en el teléfono)" --clobber
+          bash "$GITHUB_WORKSPACE/.github/subir_motor.sh" "rexps2-${{ matrix.abi }}.zip" "PS2 de REX (lo baja REX en el teléfono)"
   windows:
     runs-on: windows-2022
     timeout-minutes: 60
@@ -65,8 +64,7 @@ jobs:
         shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "REX $GITHUB_REF_NAME" --notes "REX $GITHUB_REF_NAME" || true
-          gh release upload "$GITHUB_REF_NAME" "rexps2-windows-x86_64.zip#PS2 de REX (lo baja REX en Windows)" --clobber
+          bash "$GITHUB_WORKSPACE/.github/subir_motor.sh" "rexps2-windows-x86_64.zip" "PS2 de REX (lo baja REX en Windows)"
   # El juego libre de prueba en un procesador ARM de verdad, como el del celular. MARCA: dónde quedó «rex» al compilar juego.c.
   arm:
     runs-on: ubuntu-24.04-arm
