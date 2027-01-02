@@ -105,6 +105,8 @@ fn main() -> windows::core::Result<()> {
             d.SetTransform(D3DTRANSFORMSTATETYPE(256), uno.as_ptr().cast())?; d.SetTransform(D3DTS_VIEW, vista.as_ptr().cast())?; d.SetTransform(D3DTS_PROJECTION, pro.as_ptr().cast())?;
             d.SetFVF(FVF)?;
             let dibuja = |a: usize, b: usize| { let _ = if a < trozos[2] { d.SetTexture(0, &t) } else { d.SetTexture(0, None) }; d.DrawPrimitiveUP(D3DPT_TRIANGLELIST, (b - a) as u32 / 3, v[a..].as_ptr() as *const c_void, size_of::<V>() as u32) };
+            // «cielo»: lo primero que dibujan muchos juegos es plano y no es la escena.
+            if modo == "cielo" { d.SetRenderState(D3DRS_ZENABLE, 0)?; for _ in 0..6 { dibuja(trozos[0], trozos[1])?; } d.SetRenderState(D3DRS_ZENABLE, 1)?; }
             if modo != "plano" { for t in trozos.windows(2) { dibuja(t[0], t[1])?; } }
             if modo == "arma" { d.Clear(0, std::ptr::null(), D3DCLEAR_ZBUFFER as u32, 0, 1.0, 0)?; dibuja(arma, v.len())?; }
             d.SetRenderState(D3DRS_ZENABLE, 0)?;

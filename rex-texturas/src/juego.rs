@@ -290,7 +290,7 @@ impl Juego {
         let hd = self.carpeta_hd();
         let _ = fs::remove_file(hd.join("rayos_estado.txt"));
         if nivel > 0 {
-            fs::write(hd.join("rayos.txt"), format!("nivel={}\n", nivel.min(3))).map_err(|e| e.to_string())?;
+            fs::write(hd.join("rayos.txt"), format!("nivel={}\n", nivel.min(4))).map_err(|e| e.to_string())?;
             return self.copiar_dll();
         }
         borrar(hd.join("rayos.txt"))?;

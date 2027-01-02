@@ -36,7 +36,7 @@ struct Tam { d: (u32, u32, D3DFORMAT), pantalla: (IDirect3DTexture9, IDirect3DSu
 struct Prof { s: usize, t: IDirect3DTexture9, w: u32, h: u32, dibujos: u32, guardados: u32, total: u32, al_reves: bool }
 
 #[derive(Default)]
-struct Mesa { dev: usize, pantalla: usize, w: u32, h: u32, blanco: usize, prof: usize, profs: Vec<Prof>, principal: usize, obra: Option<Obra>, puesta: bool, en_pantalla: [u32; 2], cuadro: u32, hechos: u32, tarde: u32, antialias: bool, refs: u32, propia: Option<IDirect3DSurface9> }
+struct Mesa { dev: usize, pantalla: usize, w: u32, h: u32, blanco: usize, prof: usize, profs: Vec<Prof>, principal: usize, obra: Option<Obra>, puesta: bool, en_pantalla: [u32; 2], hondos: [u32; 2], cuadro: u32, hechos: u32, tarde: u32, antialias: bool, refs: u32, propia: Option<IDirect3DSurface9> }
 // DirectX 9 se usa desde un solo hilo; esto solo lo guarda.
 unsafe impl Send for Mesa {}
 static MESA: Mutex<Option<Mesa>> = Mutex::new(None);
@@ -153,12 +153,16 @@ pub unsafe fn dibuja(d: P) {
     let (en, principal) = (m.blanco == m.pantalla, m.principal);
     let suya = m.profs.iter().find(|p| p.s == principal).map_or(0, |p| p.total);
     let hay_prof = m.aqui().map(|p| { p.dibujos += 1; p.total += 1; }).is_some();
-    if !en || m.puesta || suya < DIBUJOS_MIN { return; }
     let Some(d) = IDirect3DDevice9::from_raw_borrowed(&d) else { return };
     let (mut z, mut f) = (0, 0);
     let _ = d.GetRenderState(D3DRS_ZENABLE, &mut z);
     let _ = d.GetRenderState(D3DRS_ZFUNC, &mut f);
-    if hay_prof && z != 0 && f != D3DCMP_ALWAYS.0 as u32 { m.en_pantalla[0] += 1; return; }
+    let hondo = hay_prof && z != 0 && f != D3DCMP_ALWAYS.0 as u32;
+    if hondo && m.prof == principal { m.hondos[0] += 1; }
+    if !en || m.puesta || suya < DIBUJOS_MIN { return; }
+    if hondo { m.en_pantalla[0] += 1; return; }
+    // El cielo también es plano, y va al principio: se espera a tener casi toda la escena del cuadro anterior.
+    if m.hondos[0] * 10 < m.hondos[1] * 6 { return; }
     // El primer dibujo plano suele ser la escena misma, que el juego trae de otra imagen.
     if m.en_pantalla[0] < DIBUJOS_MIN { m.en_pantalla[1] += 1; if m.en_pantalla[1] == 1 { return; } }
     aparte(|| poner_luz(m, d, false));
@@ -196,7 +200,7 @@ pub unsafe fn ensena(d: P) {
         anotar(&if m.hechos > 0 { format!("rayos=1\nencima={}\npiso={}\n", (m.tarde * 2 > m.hechos) as u32, m.obra.as_ref().is_some_and(|o| o.fe > 0.5) as u32) } else { format!("rayos=0\nantialias={}\nprofundidades={}\n", m.antialias as u32, m.profs.len()) });
         (m.hechos, m.tarde) = (0, 0);
     }
-    (m.puesta, m.en_pantalla) = (false, [0, 0]);
+    (m.puesta, m.en_pantalla, m.hondos) = (false, [0, 0], [0, m.hondos[0]]);
 }
 
 // ───────── los sombreadores ─────────
@@ -209,7 +213,7 @@ fn sombras() -> Option<&'static Vec<Vec<u8>>> {
             type Blob = Option<windows::Win32::Graphics::Direct3D::ID3DBlob>;
             type FnCompilar = unsafe extern "system" fn(*const c_void, usize, PCSTR, *const [PCSTR; 2], P, PCSTR, PCSTR, u32, u32, *mut Blob, *mut Blob) -> HRESULT;
             let f: Option<FnCompilar> = LoadLibraryW(w!("d3dcompiler_47.dll")).ok().and_then(|m| GetProcAddress(m, s!("D3DCompile"))).map(|f| std::mem::transmute(f));
-            let (nr, np) = [(s!("4"), s!("6")), (s!("6"), s!("8")), (s!("10"), s!("10"))][nivel().clamp(1, 3) as usize - 1];
+            let (nr, np) = [(s!("4"), s!("6")), (s!("6"), s!("8")), (s!("10"), s!("10")), (s!("10"), s!("10"))][nivel().clamp(1, 4) as usize - 1];
             let m = [[s!("NUEVE"), s!("1")], [s!("NR"), nr], [s!("NP"), np], [PCSTR::null(), PCSTR::null()]];
             let hacer = |entrada: PCSTR, clase: PCSTR| {
                 let (mut b, mut e) = (None, None);
@@ -339,9 +343,9 @@ unsafe fn poner_luz(m: &mut Mesa, d: &IDirect3DDevice9, tarde: bool) {
     let prof = if viva { &pt } else if let Some(c) = &t.copia { &c.2 } else { return };
     if d.StretchRect(&s, std::ptr::null(), &t.pantalla.1, std::ptr::null(), D3DTEXF_NONE).is_err() { return anotar("error=pantalla\n"); }
     let Some(a) = Antes::guardar(d, o) else { return };
-    let n = nivel().clamp(1, 3) as usize - 1;
-    let (rayos, pasos) = [(4.0, 6.0), (6.0, 8.0), (10.0, 10.0)][n];
-    let (sombra, luz, reflejo) = [(0.55, 0.45, 0.35), (0.8, 0.7, 0.55), (0.95, 0.85, 0.7)][n];
+    let n = nivel().clamp(1, 4) as usize - 1;
+    let (rayos, pasos) = [(4.0, 6.0), (6.0, 8.0), (10.0, 10.0), (10.0, 10.0)][n];
+    let (sombra, luz, reflejo) = [(0.55, 0.45, 0.35), (0.8, 0.7, 0.55), (0.95, 0.85, 0.7), (0.95, 0.9, 0.7)][n];
     let fe = ((o.fe - 0.3) * 2.0).clamp(0.0, 1.0);
     let (mw, mh, alto) = (w.div_ceil(2), h.div_ceil(2), 0.5625f32);
     let u: [[f32; 4]; 5] = [
@@ -349,7 +353,7 @@ unsafe fn poner_luz(m: &mut Mesa, d: &IDirect3DDevice9, tarde: bool) {
         [pw as f32, ph as f32, 1.0 / 16777216.0, al_reves as u32 as f32],
         [sombra, luz, reflejo * fe, rayos],
         [0.0, o.angulo.cos(), -o.angulo.sin(), 0.0],
-        [alto * w as f32 / h as f32, alto, pasos, 0.0],
+        [alto * w as f32 / h as f32, alto, pasos, if n == 3 { fe } else { 0.0 }],
     ];
     let _ = d.SetPixelShaderConstantF(0, u.as_ptr() as *const f32, 5);
     pasada(d, &o.ps[0], &[&t.rayos[0].1, &t.rayos[1].1], mw, mh, [Some(&t.pantalla.0), Some(prof), None, None]);

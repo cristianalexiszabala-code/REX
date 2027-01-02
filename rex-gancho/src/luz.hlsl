@@ -22,7 +22,7 @@ cbuffer U : register(b0) {
   float4 prof_t; // tamaño de la profundidad, paso de la profundidad, 1 = al revés (cerca = 1)
   float4 cuanto; // sombra, luz, reflejo, rayos
   float4 arriba; // hacia arriba, 1 = la imagen va en lineal
-  float4 vista;  // media pantalla en x, y; pasos; 0
+  float4 vista;  // media pantalla en x, y; pasos; sol de mediodía (0 = no)
 };
 Texture2D<float4> tex : register(t0);
 #ifdef MUESTRAS
@@ -113,6 +113,29 @@ Dos rayos(P i, AQUI) {
       }
     }
     o.luz *= cer / cuanto.w;
+    // El sol de mediodía, para los juegos que no traen sombras: viene de arriba y así no gira con la cámara, que no se conoce.
+    if (vista.w > 0.0) {
+      float tapa = 0.0, largo = z * 0.7;
+      [loop] for (int r = 0; r < 3; r++) {
+        float f = ((float)r + giro) * 2.0944;
+        float3 d = normalize(arriba.xyz + (float3(1, 0, 0) * cos(f) + cross(arriba.xyz, float3(1, 0, 0)) * sin(f)) * 0.22);
+        bool sigue = true;
+        [loop] for (int j = 0; j < 14; j++) {
+          if (!sigue) break;
+          float h = ((float)j + 0.3 + 0.7 * ini) / 14.0, s = largo * h * h;
+          float3 q = p + n * margen + d * s;
+          float2 w = donde(q);
+          if (q.z <= 0.0 || fuera(w)) sigue = false;
+          else {
+            float g = q.z - lejos(w);
+            if (g > margen && g < z * 0.06 + s * 0.4) { tapa += 1.0 - h * h * h; sigue = false; }
+          }
+        }
+      }
+      // Lo que mira hacia arriba recibe el sol; las paredes, menos.
+      float sol = max(tapa / 3.0, 0.55 * (1.0 - smoothstep(-0.2, 0.8, dot(n, arriba.xyz))));
+      o.luz.a += (1.0 - o.luz.a) * 0.6 * sol * vista.w * cer;
+    }
     float piso = smoothstep(0.9, 0.98, dot(n, arriba.xyz)) * cuanto.z;
     if (piso > 0.0) {
       float3 e = normalize(p), d = reflect(e, arriba.xyz);
