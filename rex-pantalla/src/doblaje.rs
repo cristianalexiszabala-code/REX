@@ -180,6 +180,7 @@ impl Drop for Bajito {
 /// Devuelve el volumen de los juegos que quedaron bajitos por un cierre a la fuerza. Solo alcanza a los que estén abiertos;
 /// los demás siguen apuntados. true = ya no queda ninguno. No llamarlo mientras haya un `Bajito`.
 pub fn devolver_volumen(libro: &Path) -> bool {
+    QUEDA.store(1f32.to_bits(), Ordering::Relaxed);
     let mut l = crate::libro::leer(libro);
     if l.is_empty() {
         return true;

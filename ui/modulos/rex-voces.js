@@ -138,11 +138,11 @@
         <div class="rp-falta" data-falta-voz hidden>${caja}</div>
         <div class="rp-campos">
           <label class="campo"><span>Voz</span><select class="entrada" data-p="voz">${op(VOZ, P.voz)}</select></label>
-          <label class="campo"><span>Volumen del juego mientras habla</span><input type="range" min="5" max="100" step="5" value="${+P.juego || 30}" data-juego></label>
+          <label class="campo"><span>Volumen del juego mientras habla</span><span class="rv-rango"><input type="range" min="5" max="100" step="5" value="${+P.juego || 30}" data-juego><output data-juego-n data-no-traducir>${+P.juego || 30} %</output></span></label>
         </div>
         <div class="interruptor"><div id="rvSubTxt">Mostrar también los subtítulos</div><button class="switch" type="button" role="switch" data-subtitulos aria-labelledby="rvSubTxt"></button></div>
-        <button class="boton sec" type="button" data-probar>Probar voz</button>
-        <button class="boton sec" type="button" data-repartir>Repartir las voces otra vez</button>
+        <div class="rv-botones"><button class="boton sec" type="button" data-probar>Probar voz</button>
+          <button class="boton sec" type="button" data-repartir>Repartir las voces otra vez</button></div>
         <p class="ayuda">Cada personaje se queda con su voz y REX la recuerda en cada juego.</p>
         <p class="ayuda">La voz llega uno o dos segundos después de la original.</p>
         <button class="rv-borrar" type="button" data-borrar-voz hidden>Borrar la voz de IA del PC</button>
@@ -164,6 +164,7 @@
     };
     $("[data-doblar]", t).onclick = () => cambiar("doblar", !P.doblar);
     $("[data-subtitulos]", t).onclick = () => cambiar("subtitulos", !P.subtitulos);
+    $("[data-juego]", t).oninput = e => { $("[data-juego-n]", t).textContent = `${e.target.value} %`; };
     $("[data-juego]", t).onchange = e => cambiar("juego", +e.target.value);
     $("[data-repartir]", t).onclick = async () => {
       try { await inv("voces_repartir"); root.aviso("Listo: las voces se repartirán de nuevo.", "var(--ok)"); } catch (e) { mal(e); }
@@ -194,6 +195,7 @@
   const css = document.createElement("style");
   css.textContent = `#rvTarjeta{margin-top:18px}#rvTarjeta button:focus-visible,#rvTarjeta select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     .rv-avance{display:flex;align-items:center;gap:10px;margin-top:10px}.rv-avance progress{flex:1;height:8px;accent-color:var(--accent)}
+    .rv-botones{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 10px}.rv-rango{display:flex;align-items:center;gap:10px;min-height:42px}.rv-rango input{flex:1;min-width:0}
     .rv-error{color:var(--bad);margin:10px 0 0}.rv-borrar{background:none;border:0;padding:0;color:inherit;opacity:.65;text-decoration:underline;cursor:pointer;font:inherit;font-size:13px}`;
   document.head.append(css);
 
