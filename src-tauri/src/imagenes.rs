@@ -248,10 +248,11 @@ fn pelado(t: &str) -> String {
     t.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
-/// ¿El texto es el nombre del juego (o una parte de 4 letras o más)? Es el logo: no se traduce.
+/// ¿El texto es el nombre del juego (o buena parte de él)? Es el logo: no se traduce.
+/// Una palabra suelta no basta: «Save» en «Save the World» es un botón.
 fn es_logo(texto: &str, nombre: &str) -> bool {
     let (t, n) = (pelado(texto), pelado(nombre));
-    !t.is_empty() && (t == n || (t.chars().count() >= 4 && n.contains(&t)))
+    !t.is_empty() && (t == n || (t.chars().count() >= 4 && t.chars().count() * 5 >= n.chars().count() * 2 && n.contains(&t)))
 }
 
 /// Lee lo que falte y lo traduce por tandas, guardando sobre la marcha. Ok(true) = lo paró el jugador.
@@ -620,6 +621,7 @@ mod pruebas {
 
     #[test]
     fn el_logo_no_se_traduce() {
+        assert!(!es_logo("Save", "Save the World") && es_logo("STARDEW", "Stardew Valley"));
         for (t, si) in [("EVENICLE", true), ("Even-icle!", true), ("icle", true), ("Eve", false), ("Start", false), ("...", false)] {
             assert_eq!(es_logo(t, "Evenicle"), si, "{t}");
         }

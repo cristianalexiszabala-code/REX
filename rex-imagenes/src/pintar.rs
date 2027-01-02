@@ -1,6 +1,6 @@
 //! Borra el texto de una imagen y escribe la traducción encima. Tres pasos por bloque:
-//! 1. separar las letras del fondo y rehacer ese fondo; 2. copiar el estilo (color, degradado,
-//! borde, grosor, tamaño);
+//! 1. separar las letras del fondo y rehacer ese fondo;
+//! 2. copiar el estilo (color, degradado, borde, grosor, tamaño);
 //! 3. escribir donde estaba, usando el sitio libre de los lados.
 use crate::{Bloque, Caja};
 use ab_glyph::{point, Font, FontRef, GlyphId, PxScale, ScaleFont};
@@ -202,7 +202,7 @@ fn borrar(im: &mut RgbaImage, c: Caja, oriental: bool) -> Option<(Hueco, Estilo)
         (_, letras, ruido, fondo) = if dentro.0 * 10 < fuera.0 * 9 { dentro } else { fuera };
     }
     solo_letras(&mut letras, w, h, &|x, y| en_caja(x, y) && (y as i32 - cy) * 10 >= c.h && (cy + c.h - y as i32) * 10 >= c.h);
-    let (hueco, estilo) = estilo(&t, &letras, &fondo, hueca, oriental)?;
+    let (hueco, estilo) = estilo(&t, c, &letras, &fondo, hueca, oriental)?;
     // Un poco más que las letras: se lleva el suavizado y la sombra.
     let afuera: Vec<bool> = letras.iter().map(|v| !v).collect();
     let crece = 1.5 + c.h as f32 / if hueca { 12.0 } else { 20.0 };
@@ -269,7 +269,7 @@ fn resalta(v: &[usize], puro: &dyn Fn(usize) -> Color, orilla: Color) -> Vec<usi
     if lejos(ca, cb) > 90.0 && g.0.len().min(g.1.len()) * 6 > v.len() { g.1 } else { v.to_vec() }
 }
 
-fn estilo(t: &Trozo, letras: &[bool], fondo: &[[f32; 4]], hueca: bool, oriental: bool) -> Option<(Hueco, Estilo)> {
+fn estilo(t: &Trozo, c: Caja, letras: &[bool], fondo: &[[f32; 4]], hueca: bool, oriental: bool) -> Option<(Hueco, Estilo)> {
     let (w, h) = (t.w, t.h);
     let hay: Vec<usize> = (0..w * h).filter(|&i| letras[i]).collect();
     if hay.len() < 12 { return None; }
@@ -291,7 +291,11 @@ fn estilo(t: &Trozo, letras: &[bool], fondo: &[[f32; 4]], hueca: bool, oriental:
     let tercio = |i: usize| (((i / w) as f32 - arriba as f32) / alto * 3.0).clamp(0.0, 2.9) as usize;
     // El centro del trazo es el relleno, haya borde o no.
     let centro: Vec<usize> = hay.iter().copied().filter(|&i| d[i] >= trazo * 0.7).collect();
-    let orilla = mediana((0..w * h).filter(|&i| i % w < 3 || i % w + 3 >= w || i / w < 3 || i / w + 3 >= h).map(|i| [t.px[i][0], t.px[i][1], t.px[i][2]]).collect())?;
+    // La orilla de la caja, no la del trozo: un botón claro puede estar sobre un fondo oscuro.
+    let orilla = mediana((0..w * h).filter(|&i| {
+        let (x, y) = ((i % w) as i32 + t.x - c.x, (i / w) as i32 + t.y - c.y);
+        x >= 0 && y >= 0 && x < c.w && y < c.h && x.min(y).min(c.w - 1 - x).min(c.h - 1 - y) == 0
+    }).map(|i| [t.px[i][0], t.px[i][1], t.px[i][2]]).collect())?;
     // Entre letra y letra puede quedar fondo o resplandor: si hay dos colores, la letra es el que más resalta.
     let centro = if hueca { centro } else { resalta(&centro, &puro, orilla) };
     let todo = mediana(centro.iter().map(|&i| puro(i)).collect())?;
