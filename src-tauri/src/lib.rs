@@ -94,6 +94,8 @@ mod trucos_enlace;
 mod version_juego;
 mod voz;
 mod voces;
+mod voces_doblar;
+mod voces_quien;
 
 /// CAZU v0.35: si REX se abrió como ayudante de administrador (o desde el desinstalador), hace su trabajo y devuelve el código de salida.
 #[cfg(windows)]
@@ -196,6 +198,7 @@ pub fn run() {
             // Traductor en vivo para juegos de Unity (XUnity → 127.0.0.1:47917).
             traduccion::unity::arrancar_servidor(app.handle());
             cofre::iniciar(app.handle());
+            voces::al_abrir(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -465,6 +468,8 @@ pub fn run() {
             voces::voces_borrar,
             voces::voces_encender,
             voces::voces_apagar,
+            voces::voces_probar,
+            voces::voces_repartir,
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo iniciar REX")

@@ -5,13 +5,15 @@
 //!
 //! Tres hilos para que traducir no frene el oído: `Oido` → «rex-voces-texto» (detector de voz y modelo)
 //! → «rex-voces-traducir» → «rex-voces», que es el único que muestra, y atiende el atajo y el juego.
+//! Con «doblar», además dice la traducción en voz alta (voces_doblar.rs).
 
 use crate::pantalla::Atajo;
+use crate::voces_doblar::{self as doblar, Dicho, Hablador};
 use crate::traduccion::memoria::Memoria;
 use crate::traduccion::proveedores::{self, Config, Fallo as FalloTr};
 use rex_pantalla::{self as rp, Rect, Ventana};
 use serde::{Deserialize, Serialize};
-use sherpa_onnx::{OfflineRecognizer, OfflineRecognizerConfig, SileroVadModelConfig, VadModelConfig, VoiceActivityDetector};
+use sherpa_onnx::{OfflineRecognizer, OfflineRecognizerConfig, SileroVadModelConfig, SpeakerEmbeddingExtractor, SpeakerEmbeddingExtractorConfig, VadModelConfig, VoiceActivityDetector};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
@@ -44,6 +46,8 @@ const MODELOS: [Modelo; 2] = [
         archivos: &["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"],
     },
 ];
+/// La voz para doblar: no es un idioma de origen y no usa el detector de voz.
+const DOBLAJE: Modelo = Modelo { idioma: "doblaje", carpeta: doblar::CARPETA, huella: doblar::HUELLA, archivos: doblar::ARCHIVOS };
 const DE_DONDE: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/";
 const VAD: &str = "silero_vad.onnx";
 const VAD_HUELLA: &str = "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6";
@@ -52,12 +56,18 @@ fn modelo(idioma: &str) -> Result<&'static Modelo, String> {
     MODELOS.iter().find(|m| m.idioma == idioma).ok_or_else(|| "Las voces pueden estar en japonés o en inglés.".into())
 }
 
+/// Los idiomas y, además, la voz para doblar.
+fn descargable(cual: &str) -> Result<&'static Modelo, String> {
+    if cual == DOBLAJE.idioma { Ok(&DOBLAJE) } else { modelo(cual) }
+}
+
 fn carpeta(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("modelos").join("voces"))
 }
 
 fn completo(base: &Path, m: &Modelo) -> bool {
-    base.join(VAD).exists() && m.archivos.iter().all(|f| base.join(m.carpeta).join(f).exists())
+    let suelto = if m.idioma == DOBLAJE.idioma { doblar::HABLANTE } else { VAD };
+    base.join(suelto).exists() && m.archivos.iter().all(|f| base.join(m.carpeta).join(f).exists())
 }
 
 // ─────────────── comandos ───────────────
@@ -73,12 +83,28 @@ pub struct Cfg {
     arriba: bool,
     #[serde(default)]
     original: bool,
+    #[serde(default)]
+    doblar: bool,
+    /// "auto", "mujer", "hombre" o "0".."9".
+    #[serde(default)]
+    voz: String,
+    /// Volumen del juego mientras habla, 5 a 100 (en silencio total no se oiría la frase siguiente).
+    #[serde(default = "treinta")]
+    juego: u8,
+    /// Solo vale con `doblar`.
+    #[serde(default)]
+    sin_subtitulos: bool,
+}
+
+fn treinta() -> u8 {
+    30
 }
 
 #[derive(Serialize)]
 pub struct Modelos {
     ja: bool,
     en: bool,
+    doblaje: bool,
 }
 
 #[derive(Serialize)]
@@ -89,6 +115,8 @@ pub struct EstadoVoces {
     modelos: Modelos,
     /// Idioma que se está bajando.
     descargando: Option<&'static str>,
+    /// Frases dobladas desde que se abrió REX.
+    dobladas: u32,
 }
 
 struct Sesion {
@@ -99,11 +127,15 @@ struct Sesion {
 
 static SESION: Mutex<Option<Sesion>> = Mutex::new(None);
 /// Sube al empezar, parar, cambiar o apagar: lo que venga de antes no se muestra.
-static ESCUCHA: AtomicU64 = AtomicU64::new(0);
+pub(crate) static ESCUCHA: AtomicU64 = AtomicU64::new(0);
 static OYENDO: AtomicBool = AtomicBool::new(false);
 /// Para que «mirar el turno y mostrar» no se cruce con apagar.
 static VISTA: Mutex<()> = Mutex::new(());
-/// 0 = nada; 1 o 2 = el modelo de MODELOS[n - 1] bajándose.
+/// Se dobla: hace falta el tono de cada frase.
+static DOBLAR: AtomicBool = AtomicBool::new(false);
+/// Sube con cada «Probar voz», y así la anterior se calla.
+static PRUEBA: AtomicU64 = AtomicU64::new(0);
+/// 0 = nada; 1 o 2 = el modelo de MODELOS[n - 1] bajándose; 3 = la voz para doblar.
 static BAJANDO: AtomicU8 = AtomicU8::new(0);
 static CLIENTE: LazyLock<reqwest::Client> = LazyLock::new(|| reqwest::Client::builder().timeout(Duration::from_secs(30)).build().unwrap_or_default());
 
@@ -119,7 +151,10 @@ pub(crate) fn usa_local() -> bool {
 }
 
 fn bajando() -> Option<&'static str> {
-    MODELOS.get((BAJANDO.load(Ordering::SeqCst) as usize).wrapping_sub(1)).map(|m| m.idioma)
+    match BAJANDO.load(Ordering::SeqCst) {
+        3 => Some(DOBLAJE.idioma),
+        n => MODELOS.get((n as usize).wrapping_sub(1)).map(|m| m.idioma),
+    }
 }
 
 #[tauri::command(async)]
@@ -129,8 +164,9 @@ pub fn voces_estado(app: AppHandle) -> Result<EstadoVoces, String> {
         disponible: cfg!(windows),
         encendido: SESION.lock().map(|s| s.is_some()).unwrap_or(false),
         viendo: OYENDO.load(Ordering::SeqCst),
-        modelos: Modelos { ja: completo(&base, &MODELOS[0]), en: completo(&base, &MODELOS[1]) },
+        modelos: Modelos { ja: completo(&base, &MODELOS[0]), en: completo(&base, &MODELOS[1]), doblaje: completo(&base, &DOBLAJE) },
         descargando: bajando(),
+        dobladas: doblar::DOBLADAS.load(Ordering::SeqCst),
     })
 }
 
@@ -147,11 +183,15 @@ fn avisar_descarga(app: &AppHandle, idioma: &'static str, hechos: u64, total: Op
     let _ = app.emit("voces-descarga", Avance { idioma, hechos, total, fase, error });
 }
 
-/// Descarga el modelo de un idioma (y el detector de voz si falta). Avisa con "voces-descarga".
+/// Descarga el modelo de un idioma (y el detector de voz si falta) o, con "doblaje", la voz para doblar. Avisa con "voces-descarga".
 #[tauri::command]
 pub async fn voces_descargar(app: AppHandle, idioma: String) -> Result<(), String> {
-    let m = modelo(&idioma)?;
-    let n = if m.idioma == "ja" { 1 } else { 2 };
+    let m = descargable(&idioma)?;
+    let n = match m.idioma {
+        "ja" => 1,
+        "en" => 2,
+        _ => 3,
+    };
     if BAJANDO.compare_exchange(0, n, Ordering::SeqCst, Ordering::SeqCst).is_err() {
         return Err("Ya se está descargando un modelo.".into());
     }
@@ -164,18 +204,31 @@ pub async fn voces_descargar(app: AppHandle, idioma: String) -> Result<(), Strin
 async fn descargar(app: &AppHandle, m: &'static Modelo) -> Result<(), String> {
     let base = carpeta(app)?;
     std::fs::create_dir_all(&base).map_err(|e| e.to_string())?;
-    if !base.join(VAD).exists() {
+    let voz = m.idioma == DOBLAJE.idioma;
+    if !voz && !base.join(VAD).exists() {
         let tmp = base.join("vad.parte");
         let url = format!("{DE_DONDE}{VAD}");
         crate::voz::bajar(&url, VAD_HUELLA, &tmp, "No pude descargar el modelo", "El detector de voz descargado no coincide con la huella conocida. No lo usé.", |_, _| {}).await?;
         std::fs::rename(&tmp, base.join(VAD)).map_err(|e| e.to_string())?;
     }
+    // La voz son dos archivos con un solo avance: primero el que reconoce quién habla.
+    const DOS: u64 = doblar::HABLANTE_BYTES + doblar::VOZ_BYTES;
+    if voz && !base.join(doblar::HABLANTE).exists() {
+        let tmp = base.join("hablante.parte");
+        let url = format!("{}{}", doblar::HABLANTE_DE, doblar::HABLANTE);
+        crate::voz::bajar(&url, doblar::HABLANTE_HUELLA, &tmp, "No pude descargar el modelo", "El modelo descargado no coincide con la huella conocida (dañado o cambiado). No lo usé.", |h, _| {
+            avisar_descarga(app, m.idioma, h, Some(DOS), "bajando", None)
+        })
+        .await?;
+        std::fs::rename(&tmp, base.join(doblar::HABLANTE)).map_err(|e| e.to_string())?;
+    }
     if completo(&base, m) {
         return Ok(());
     }
     let tmp = base.join(format!("{}.tar.bz2.parte", m.idioma));
-    let url = format!("{DE_DONDE}{}.tar.bz2", m.carpeta);
+    let url = format!("{}{}.tar.bz2", if voz { doblar::DE_DONDE } else { DE_DONDE }, m.carpeta);
     let (hechos, total) = crate::voz::bajar(&url, m.huella, &tmp, "No pude descargar el modelo", "El modelo descargado no coincide con la huella conocida (dañado o cambiado). No lo usé.", |h, t| {
+        let (h, t) = if voz { (h + doblar::HABLANTE_BYTES, Some(DOS)) } else { (h, t) };
         avisar_descarga(app, m.idioma, h, t, "bajando", None)
     })
     .await?;
@@ -204,7 +257,7 @@ fn instalar(base: &Path, paquete: &Path, m: &Modelo) -> Result<(), String> {
 
 #[tauri::command(async)]
 pub fn voces_borrar(app: AppHandle, idioma: String) -> Result<(), String> {
-    let m = modelo(&idioma)?;
+    let m = descargable(&idioma)?;
     if SESION.lock().map(|s| s.is_some()).unwrap_or(true) {
         return Err("Apaga los subtítulos antes de borrar el modelo.".into());
     }
@@ -215,6 +268,9 @@ pub fn voces_borrar(app: AppHandle, idioma: String) -> Result<(), String> {
     let dir = base.join(m.carpeta);
     if dir.exists() {
         std::fs::remove_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    if m.idioma == DOBLAJE.idioma {
+        let _ = std::fs::remove_file(base.join(doblar::HABLANTE));
     }
     // Sin ningún modelo, el detector de voz ya no sirve.
     if !MODELOS.iter().any(|m| base.join(m.carpeta).exists()) {
@@ -233,9 +289,15 @@ pub fn voces_encender(app: AppHandle, cfg: Cfg) -> Result<(), String> {
     if cfg.origen == cfg.destino {
         return Err("El idioma de las voces y el de destino son el mismo".into());
     }
+    if cfg.doblar && !doblar::habla(&cfg.destino) {
+        return Err("La voz de IA no habla ese idioma: apaga el doblaje o elige otro idioma.".into());
+    }
     crate::pantalla::revisar_atajo(&cfg.atajo)?;
     if !completo(&carpeta(&app)?, m) {
         return Err("Primero descarga el modelo de ese idioma.".into());
+    }
+    if cfg.doblar && !completo(&carpeta(&app)?, &DOBLAJE) {
+        return Err("Primero descarga la voz para doblar.".into());
     }
     let mut s = SESION.lock().map_err(|e| e.to_string())?;
     if let Some(sesion) = s.as_mut() {
@@ -250,17 +312,19 @@ pub fn voces_encender(app: AppHandle, cfg: Cfg) -> Result<(), String> {
                 }
             }
         }
+        DOBLAR.store(cfg.doblar, Ordering::SeqCst);
         *sesion.cfg.lock().map_err(|e| e.to_string())? = cfg;
         let _ = sesion.tx.send(Orden::Nueva);
         return Ok(());
     }
     let (tx, rx) = std::sync::mpsc::channel();
     let teclas = escuchar(&cfg.atajo, tx.clone())?;
+    DOBLAR.store(cfg.doblar, Ordering::SeqCst);
     let cfg = Arc::new(Mutex::new(cfg));
     let (texto_tx, texto_rx) = std::sync::mpsc::channel();
     let t = Traductor { cfg: cfg.clone(), tx: tx.clone(), memoria: crate::traduccion::ruta_memoria(&app).ok().and_then(|r| Memoria::abrir(&r).ok()) };
     std::thread::Builder::new().name("rex-voces-traducir".into()).spawn(move || t.trabajar(texto_rx)).map_err(|e| e.to_string())?;
-    let o = Obrero { app, cfg: cfg.clone(), tx: tx.clone(), textos: texto_tx, motor: None, oido: None, juego: None, puesto: None, avisado: false, parado: Instant::now() };
+    let o = Obrero { app, cfg: cfg.clone(), tx: tx.clone(), textos: texto_tx, motor: None, hablador: None, oido: None, juego: None, recuerdo: None, puesto: None, avisado: false, sin_voz: false, parado: Instant::now() };
     std::thread::Builder::new().name("rex-voces".into()).spawn(move || o.trabajar(rx)).map_err(|e| e.to_string())?;
     *s = Some(Sesion { cfg, tx, teclas: Some(teclas) });
     Ok(())
@@ -279,6 +343,44 @@ pub fn voces_apagar(app: AppHandle) {
     if local && !app.state::<crate::traduccion::Control>().corriendo.load(Ordering::SeqCst) && !crate::pantalla::usa_local() {
         proveedores::soltar_local();
     }
+}
+
+/// «Repartir las voces otra vez»: olvida qué voz tenía cada personaje en todos los juegos.
+#[tauri::command(async)]
+pub fn voces_repartir(app: AppHandle) -> Result<(), String> {
+    let datos = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    crate::voces_quien::repartir(&datos).map_err(|e| e.to_string())
+}
+
+/// Dice una frase de muestra. Con «auto» usa la voz 0.
+#[tauri::command]
+pub async fn voces_probar(app: AppHandle, voz: String, destino: String) -> Result<(), String> {
+    if !doblar::habla(&destino) {
+        return Err("La voz de IA no habla ese idioma.".into());
+    }
+    let base = carpeta(&app)?;
+    if !completo(&base, &DOBLAJE) {
+        return Err("Primero descarga la voz para doblar.".into());
+    }
+    let n = PRUEBA.fetch_add(1, Ordering::SeqCst) + 1;
+    tauri::async_runtime::spawn_blocking(move || doblar::probar(&base, &voz, &destino, || PRUEBA.load(Ordering::SeqCst) == n)).await.map_err(|e| e.to_string())?
+}
+
+fn libro(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("volumen_juegos.txt"))
+}
+
+/// Si REX se cerró de golpe mientras doblaba, el juego quedó bajito: se le devuelve cuando esté abierto.
+pub fn al_abrir(app: &AppHandle) {
+    let Ok(libro) = libro(app) else { return };
+    if !libro.exists() {
+        return;
+    }
+    let _ = std::thread::Builder::new().name("rex-voces-volumen".into()).spawn(move || {
+        while !doblar::devolver(&libro) {
+            std::thread::sleep(Duration::from_secs(30));
+        }
+    });
 }
 
 fn escuchar(a: &Atajo, tx: Sender<Orden>) -> Result<rp::Teclas, String> {
@@ -319,7 +421,7 @@ impl Repetido {
 }
 
 /// Mejor ir al día que completo: si hay más de 2 esperando, se tiran las más viejas.
-fn encolar<T>(cola: &mut VecDeque<T>, x: T) {
+pub(crate) fn encolar<T>(cola: &mut VecDeque<T>, x: T) {
     cola.push_back(x);
     while cola.len() > 2 {
         cola.pop_front();
@@ -330,11 +432,28 @@ fn encolar<T>(cola: &mut VecDeque<T>, x: T) {
 
 const VENTANA: usize = 512;
 
+/// Lo que se usa con cada modelo: de 2 a 4 hilos.
+pub(crate) fn hilos() -> i32 {
+    std::thread::available_parallelism().map(|n| n.get() / 4).unwrap_or(2).clamp(2, 4) as i32
+}
+
+/// Una frase oída. El tono y la huella de voz solo se miden si se dobla.
+struct Oida {
+    texto: String,
+    tono: Option<f32>,
+    huella: Option<Vec<f32>>,
+    /// Segundos que duró.
+    duro: f32,
+}
+
 /// Detector de voz + modelo. Pesan (~850 MB en japonés, ~320 en inglés): viven solo mientras se usan.
 struct Oyente {
     vad: VoiceActivityDetector,
     rec: OfflineRecognizer,
     resto: Vec<f32>,
+    /// El que reconoce quién habla; se carga la primera vez que se dobla.
+    hablante: Option<SpeakerEmbeddingExtractor>,
+    base: PathBuf,
 }
 
 impl Oyente {
@@ -367,13 +486,13 @@ impl Oyente {
             c.model_config.model_type = Some("nemo_transducer".into());
         }
         c.model_config.tokens = p("tokens.txt");
-        c.model_config.num_threads = std::thread::available_parallelism().map(|n| n.get() / 4).unwrap_or(2).clamp(2, 4) as i32;
+        c.model_config.num_threads = hilos();
         let rec = OfflineRecognizer::create(&c).ok_or("No pude cargar el modelo de voz. Borra el modelo y descárgalo otra vez.")?;
-        Ok(Oyente { vad, rec, resto: Vec::new() })
+        Ok(Oyente { vad, rec, resto: Vec::new(), hablante: None, base: base.to_path_buf() })
     }
 
     /// Sonido a 16 kHz. Llama a `al_texto` por cada frase que termine.
-    fn oir(&mut self, muestras: &[f32], al_texto: &mut impl FnMut(String)) {
+    fn oir(&mut self, muestras: &[f32], al_texto: &mut impl FnMut(Oida)) {
         self.resto.extend_from_slice(muestras);
         let enteras = self.resto.len() / VENTANA * VENTANA;
         for v in self.resto[..enteras].chunks(VENTANA) {
@@ -382,10 +501,14 @@ impl Oyente {
                 let s = self.rec.create_stream();
                 s.accept_waveform(rp::HZ as i32, frase.samples());
                 self.rec.decode(&s);
+                let dobla = DOBLAR.load(Ordering::SeqCst);
+                let tono = if dobla { rp::tono_de_voz(frase.samples(), rp::HZ) } else { None };
+                let huella = if dobla { huella(&mut self.hablante, &self.base, frase.samples()) } else { None };
+                let duro = frase.samples().len() as f32 / rp::HZ as f32;
                 drop(frase);
                 self.vad.pop();
                 if let Some(r) = s.get_result() {
-                    al_texto(r.text.trim().to_string());
+                    al_texto(Oida { texto: r.text.trim().to_string(), tono, huella, duro });
                 }
             }
         }
@@ -397,6 +520,29 @@ impl Oyente {
         self.vad.reset();
         self.vad.clear();
     }
+}
+
+/// 192 números que distinguen una voz de otra, de largo 1.
+fn huella(quien: &mut Option<SpeakerEmbeddingExtractor>, base: &Path, muestras: &[f32]) -> Option<Vec<f32>> {
+    if quien.is_none() {
+        let modelo = base.join(doblar::HABLANTE);
+        if !modelo.exists() {
+            return None;
+        }
+        let c = SpeakerEmbeddingExtractorConfig { model: Some(modelo.to_string_lossy().into_owned()), num_threads: 1, ..Default::default() };
+        *quien = SpeakerEmbeddingExtractor::create(&c);
+    }
+    let q = quien.as_ref()?;
+    let s = q.create_stream()?;
+    s.accept_waveform(rp::HZ as i32, muestras);
+    s.input_finished();
+    if !q.is_ready(&s) {
+        return None;
+    }
+    let mut v = q.compute(&s)?;
+    let largo = v.iter().map(|x| x * x).sum::<f32>().sqrt();
+    v.iter_mut().for_each(|x| *x /= largo.max(1e-9));
+    Some(v)
 }
 
 /// Lo que llega al hilo del modelo: sonido con el número de escucha en que se oyó.
@@ -437,7 +583,7 @@ fn arrancar_motor(base: PathBuf, idioma: String, tx: Sender<Orden>, textos: Send
                     repetido = Repetido::default();
                 }
                 oyente.oir(&muestras, &mut |t| {
-                    if sirve(&t, &id) && !repetido.es(&t, Instant::now()) {
+                    if sirve(&t.texto, &id) && !repetido.es(&t.texto, Instant::now()) {
                         let _ = textos.send((n, t));
                     }
                 });
@@ -449,7 +595,7 @@ fn arrancar_motor(base: PathBuf, idioma: String, tx: Sender<Orden>, textos: Send
 
 // ─────────────── traducir ───────────────
 
-type Texto = (u64, String);
+type Texto = (u64, Oida);
 
 struct Traductor {
     cfg: Arc<Mutex<Cfg>>,
@@ -472,8 +618,9 @@ impl Traductor {
             if n != ESCUCHA.load(Ordering::SeqCst) {
                 continue;
             }
+            let Oida { texto: original, tono, huella, duro } = original;
             let orden = match self.traducir(n, &original) {
-                Some(Ok(traducido)) => Orden::Frase { n, original, traducido },
+                Some(Ok(traducido)) => Orden::Frase { n, original, traducido, tono, huella, duro },
                 Some(Err(e)) => Orden::Fallo(n, e),
                 None => continue,
             };
@@ -534,7 +681,9 @@ enum Orden {
     Listo,
     /// El modelo no cargó.
     Rota(String),
-    Frase { n: u64, original: String, traducido: String },
+    Frase { n: u64, original: String, traducido: String, tono: Option<f32>, huella: Option<Vec<f32>>, duro: f32 },
+    /// Falló el doblaje: (escucha, frase sin decir), o None si no cargó la voz.
+    SinVoz(Option<(u64, String)>, String),
     Fallo(u64, String),
     Salir,
 }
@@ -554,12 +703,18 @@ struct Obrero {
     tx: Sender<Orden>,
     textos: Sender<Texto>,
     motor: Option<Motor>,
+    /// Solo con «doblar».
+    hablador: Option<Hablador>,
     oido: Option<rp::Oido>,
     /// Juego que se oye, o el último mientras el modelo siga cargado.
     juego: Option<Ventana>,
+    /// Donde se recuerdan las voces de sus personajes.
+    recuerdo: Option<PathBuf>,
     puesto: Option<Puesto>,
     /// Ya se dijo que el traductor falla.
     avisado: bool,
+    /// Falló el doblaje: los subtítulos salen aunque se hayan quitado.
+    sin_voz: bool,
     /// Desde cuándo está parado.
     parado: Instant,
 }
@@ -609,9 +764,12 @@ impl Obrero {
                 let oia = self.oido.is_some();
                 self.parar();
                 self.ocultar();
-                let origen = self.cfg().origen;
-                if self.motor.as_ref().is_some_and(|m| m.idioma != origen) {
+                let cfg = self.cfg();
+                if self.motor.as_ref().is_some_and(|m| m.idioma != cfg.origen) {
                     self.motor = None;
+                }
+                if !cfg.doblar {
+                    self.hablador = None;
                 }
                 if let (true, Some(v)) = (oia, self.juego.clone()) {
                     self.empezar(v);
@@ -627,9 +785,33 @@ impl Obrero {
                 self.motor = None;
                 self.error(ESCUCHA.load(Ordering::SeqCst), &e);
             }
-            Orden::Frase { n, original, traducido } => {
-                let texto = if self.cfg().original { format!("{original}\n{traducido}") } else { traducido };
-                self.poner(n, &texto, dura(&texto), false);
+            Orden::Frase { n, original, traducido, tono, huella, duro } => {
+                let cfg = self.cfg();
+                let mut doblada = false;
+                if let (true, Some(h), Some(j)) = (cfg.doblar && n == ESCUCHA.load(Ordering::SeqCst), &self.hablador, &self.juego) {
+                    h.decir(Dicho { n, texto: traducido.clone(), tono, duro, huella, recuerdo: self.recuerdo.clone(), pid: j.pid, destino: cfg.destino.clone(), voz: cfg.voz.clone(), juego: cfg.juego });
+                    doblada = true;
+                }
+                if !(doblada && cfg.sin_subtitulos && !self.sin_voz) {
+                    let texto = if cfg.original { format!("{original}\n{traducido}") } else { traducido };
+                    self.poner(n, &texto, dura(&texto), false);
+                }
+            }
+            Orden::SinVoz(frase, e) => {
+                let primera = !std::mem::replace(&mut self.sin_voz, true);
+                if primera {
+                    let _ = self.app.emit("voces-aviso", &e);
+                }
+                match frase {
+                    Some((n, t)) => {
+                        let texto = if primera { format!("{e}\n{t}") } else { t };
+                        self.poner(n, &texto, dura(&texto), false);
+                    }
+                    None => {
+                        self.hablador = None;
+                        self.poner(ESCUCHA.load(Ordering::SeqCst), &e, Duration::from_secs(5), false);
+                    }
+                }
             }
             Orden::Fallo(n, e) => {
                 // Una sola vez, no en cada frase.
@@ -646,14 +828,38 @@ impl Obrero {
         self.parar();
         self.ocultar();
         self.avisado = false;
+        self.sin_voz = false;
         let n = ESCUCHA.load(Ordering::SeqCst);
-        let origen = self.cfg().origen;
+        let cfg = self.cfg();
+        let origen = cfg.origen;
         self.juego = Some(v.clone());
+        let datos = self.app.path().app_data_dir().ok();
+        self.recuerdo = crate::mando::delante::exe(v.pid).zip(datos).map(|(exe, d)| crate::voces_quien::archivo(&d, &exe));
+        if let Ok(l) = libro(&self.app) {
+            doblar::devolver(&l);
+        }
         if self.motor.as_ref().is_none_or(|m| m.idioma != origen) {
             self.motor = None;
             match carpeta(&self.app).and_then(|b| arrancar_motor(b, origen, self.tx.clone(), self.textos.clone())) {
                 Ok(m) => self.motor = Some(m),
                 Err(e) => return self.error(n, &e),
+            }
+        }
+        // La voz se carga al empezar a oír, para que la primera frase no llegue tarde.
+        if !cfg.doblar {
+            self.hablador = None;
+        } else if self.hablador.is_none() {
+            let (tx, app) = (Mutex::new(self.tx.clone()), &self.app);
+            let fallo: doblar::Fallo = Arc::new(move |frase, e| {
+                if let Ok(tx) = tx.lock() {
+                    let _ = tx.send(Orden::SinVoz(frase, e));
+                }
+            });
+            match carpeta(app).and_then(|b| Hablador::arrancar(b, libro(app)?, fallo)) {
+                Ok(h) => self.hablador = Some(h),
+                Err(e) => {
+                    let _ = self.tx.send(Orden::SinVoz(None, e));
+                }
             }
         }
         let Some(motor) = &self.motor else { return };
@@ -674,6 +880,7 @@ impl Obrero {
         ESCUCHA.fetch_add(1, Ordering::SeqCst);
         OYENDO.store(false, Ordering::SeqCst);
         self.oido = None;
+        crate::voces_quien::guardar();
         self.parado = Instant::now();
     }
 
@@ -707,6 +914,7 @@ impl Obrero {
     fn tic(&mut self) {
         if self.oido.is_none() && self.parado.elapsed() > SOLTAR {
             self.motor = None;
+            self.hablador = None;
         }
         let Some(juego) = self.juego.clone() else { return };
         let delante = rp::ventana_delante().filter(|d| d.pid == juego.pid);
@@ -714,6 +922,7 @@ impl Obrero {
             self.parar();
             self.ocultar();
             self.motor = None;
+            self.hablador = None;
             self.juego = None;
             return;
         }
@@ -783,7 +992,7 @@ mod pruebas {
         muestras.resize(muestras.len() + rp::HZ as usize, 0.0);
         let (mut textos, inicio) = (Vec::new(), Instant::now());
         for trozo in muestras.chunks(160) {
-            o.oir(trozo, &mut |t| textos.push(t));
+            o.oir(trozo, &mut |t| textos.push(t.texto));
         }
         println!("{:?} en {:?}", textos, inicio.elapsed());
         assert!(!textos.is_empty());
@@ -795,6 +1004,44 @@ mod pruebas {
             let inicio = Instant::now();
             let r = rt.block_on(proveedores::traducir(&CLIENTE, &cfg, &v("REX_VOCES_IDIOMA"), &d, &BTreeMap::from([("0".to_string(), t.clone())])));
             println!("{t} => {} en {:?}", r.map(|m| m["0"].clone()).unwrap_or_else(|_| "FALLÓ".into()), inicio.elapsed());
+        }
+    }
+
+    /// De verdad, la cadena entera: como `un_wav_a_texto`, con la voz del doblaje dentro de REX_VOCES_DIR, a español,
+    /// y deja en REX_VOCES_SALIDA un wav por frase.
+    #[test]
+    #[ignore = "necesita los modelos descargados"]
+    fn un_wav_doblado() {
+        let v = |n: &str| std::env::var(n).unwrap_or_else(|_| panic!("falta {n}"));
+        let (base, idioma, salida) = (PathBuf::from(v("REX_VOCES_DIR")), v("REX_VOCES_IDIOMA"), PathBuf::from(v("REX_VOCES_SALIDA")));
+        DOBLAR.store(true, Ordering::SeqCst);
+        let mut o = Oyente::crear(&base, &idioma).unwrap();
+        let w = sherpa_onnx::Wave::read(&v("REX_VOCES_WAV")).expect("wav");
+        assert_eq!(w.sample_rate(), rp::HZ as i32, "el wav debe ir a 16 kHz");
+        let mut muestras = w.samples().to_vec();
+        muestras.resize(muestras.len() + rp::HZ as usize, 0.0);
+        let (mut oidas, inicio) = (Vec::new(), Instant::now());
+        for trozo in muestras.chunks(160) {
+            o.oir(trozo, &mut |t| oidas.push(t));
+        }
+        println!("{} frases oídas en {:?}", oidas.len(), inicio.elapsed());
+        assert!(!oidas.is_empty());
+        let inicio = Instant::now();
+        let voz = doblar::Voz::crear(&base).unwrap();
+        println!("voz cargada en {:?}", inicio.elapsed());
+        let cfg = Config { tipo: "local".into(), url: String::new(), modelo: String::new(), clave: None, region: None, lote: 64, nube: None };
+        let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+        for (i, f) in oidas.into_iter().enumerate() {
+            let inicio = Instant::now();
+            let r = rt.block_on(proveedores::traducir(&CLIENTE, &cfg, &idioma, "es", &BTreeMap::from([("0".to_string(), f.texto.clone())])));
+            // Donde no se pueda bajar el traductor, se dobla una frase fija para probar la voz.
+            let t = r.map(|m| m["0"].clone()).unwrap_or_else(|_| "Aquí no pude traducir, pero así suena la voz.".into());
+            let tradujo = inicio.elapsed();
+            let sid = crate::voces_quien::voz(None, f.huella.as_deref(), f.tono, f.duro, "auto");
+            let inicio = Instant::now();
+            let (m, hz) = voz.decir(&t, sid, 1.1, "es").unwrap();
+            println!("{} => {t} | tono {:?}, voz {sid} | original {:.1} s, doblada {:.1} s | traducir {tradujo:?}, hablar {:?}", f.texto, f.tono, f.duro, m.len() as f32 / hz as f32, inicio.elapsed());
+            assert!(sherpa_onnx::write(&salida.join(format!("doblada_{idioma}_{i}.wav")).to_string_lossy(), &m, hz as i32));
         }
     }
 }

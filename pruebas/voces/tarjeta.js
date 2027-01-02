@@ -10,7 +10,7 @@ async function abrir(nav, errores, { ancho = 1280, tema = 'neon' } = {}) {
     localStorage.setItem('rex-idioma-elegido', '1'); localStorage.setItem('rex.linux.avisoVisto', '1');
     localStorage.setItem('rex.tutorial', '{"pc":1,"cel":1,"que":1}'); sessionStorage.setItem('rex-saludo', '1');
     localStorage.setItem('rex-pref', JSON.stringify({ tema })); if (!localStorage.getItem('rex-voces')) localStorage.setItem('rex-voces', '{"origen":"ja"}');
-    const E = window.__voces = { disponible: true, encendido: false, viendo: false, modelos: { ja: false, en: true }, descargando: null };
+    const E = window.__voces = { disponible: true, encendido: false, viendo: false, modelos: { ja: false, en: true, doblaje: false }, descargando: null };
     const oyentes = {};
     window.__cfg = [];
     window.__emitir = (n, payload) => oyentes[n]?.({ payload });
@@ -21,6 +21,8 @@ async function abrir(nav, errores, { ancho = 1280, tema = 'neon' } = {}) {
       voces_encender: a => { window.__cfg.push(a.cfg); E.encendido = true; },
       voces_apagar: () => { E.encendido = false; },
       voces_borrar: a => { E.modelos[a.idioma] = false; },
+      voces_probar: a => { window.__probada = a; },
+      voces_repartir: () => { window.__repartidas = (window.__repartidas || 0) + 1; },
       voces_descargar: a => new Promise((bien, mal) => {
         E.descargando = a.idioma;
         window.__terminar = error => { E.descargando = null; if (!error) E.modelos[a.idioma] = true; error ? mal(error) : bien(); };
@@ -57,15 +59,15 @@ async function abrir(nav, errores, { ancho = 1280, tema = 'neon' } = {}) {
     // sin modelo (japonés de entrada)
     assert(await on.isDisabled()); assert(await t.locator('[data-falta]').isVisible()); assert(await t.locator('[data-ram]').isVisible());
     await foto('1-sin-modelo');
-    await t.locator('[data-bajar]').click();
+    await t.locator('[data-falta] [data-bajar]').click();
     await p.evaluate(() => __emitir('voces-descarga', { idioma: 'ja', hechos: 2e8, total: 489184595, fase: 'bajando' }));
-    assert.strictEqual(await t.locator('[data-avance-txt]').textContent(), '200 / 489 MB');
+    assert.strictEqual(await t.locator('[data-falta] [data-avance-txt]').textContent(), '200 / 489 MB');
     await foto('2-bajando');
     await p.evaluate(() => __terminar('La descarga se cortó: sin red'));
-    await t.locator('[data-error]').waitFor();
-    assert.strictEqual(await t.locator('[data-bajar]').textContent(), 'Reintentar');
+    await t.locator('[data-falta] [data-error]').waitFor();
+    assert.strictEqual(await t.locator('[data-falta] [data-bajar]').textContent(), 'Reintentar');
     await foto('3-error');
-    await t.locator('[data-bajar]').click(); await p.evaluate(() => __terminar());
+    await t.locator('[data-falta] [data-bajar]').click(); await p.evaluate(() => __terminar());
     await t.locator('[data-borrar]').waitFor();
     assert(!await t.locator('[data-falta]').isVisible() && !await on.isDisabled());
     await foto('4-lista');
@@ -86,6 +88,38 @@ async function abrir(nav, errores, { ancho = 1280, tema = 'neon' } = {}) {
     await on.click(); await p.waitForFunction(() => !__voces.encendido);
     assert.strictEqual(await p.evaluate(() => JSON.parse(localStorage.getItem('rex-voces')).original), true);
     assert(!JSON.stringify(await p.evaluate(() => localStorage.getItem('rex-voces'))).includes('clave'));
+    // doblaje: sin la voz bajada se sigue con subtítulos; al bajarla empieza a doblar solo
+    await t.locator('[data-p="origen"]').selectOption('ja');
+    await on.click(); await p.waitForFunction(() => __voces.encendido);
+    assert(!await t.locator('[data-doblaje]').isVisible());
+    await t.locator('[data-doblar]').click();
+    assert(await t.locator('[data-falta-voz]').isVisible() && await t.locator('[data-probar]').isDisabled());
+    assert.strictEqual(await p.evaluate(() => __cfg.at(-1).doblar), false);
+    assert((await t.locator('[data-ram]').textContent()).includes('1,3 GB'));
+    await foto('6-doblaje-sin-voz');
+    await t.locator('[data-falta-voz] [data-bajar]').click();
+    await p.evaluate(() => __emitir('voces-descarga', { idioma: 'doblaje', hechos: 5e7, total: 157055483, fase: 'bajando' }));
+    assert.strictEqual(await t.locator('[data-falta-voz] [data-avance-txt]').textContent(), '50 / 157 MB');
+    await p.evaluate(() => __terminar('La descarga se cortó: sin red'));
+    await t.locator('[data-falta-voz] [data-error]').waitFor();
+    await t.locator('[data-falta-voz] [data-bajar]').click(); await p.evaluate(() => __terminar());
+    await p.waitForFunction(() => __cfg.at(-1).doblar === true);
+    assert.deepStrictEqual(await p.evaluate(() => { const c = __cfg.at(-1); return [c.voz, c.juego, c.sin_subtitulos]; }), ['auto', 30, false]);
+    await t.locator('[data-p="voz"]').selectOption('9');
+    await t.locator('[data-juego]').fill('5');
+    await t.locator('[data-subtitulos]').click();
+    await p.waitForFunction(() => __cfg.at(-1).sin_subtitulos === true);
+    assert.deepStrictEqual(await p.evaluate(() => [__cfg.at(-1).voz, __cfg.at(-1).juego]), ['9', 5]);
+    await t.locator('[data-probar]').click();
+    assert.deepStrictEqual(await p.evaluate(() => __probada), { voz: '9', destino: 'es' });
+    await t.locator('[data-repartir]').click();
+    assert.strictEqual(await p.evaluate(() => __repartidas), 1);
+    await foto('7-doblando');
+    // en chino no se puede doblar
+    await t.locator('[data-p="destino"]').selectOption('zh-Hans');
+    await p.waitForFunction(() => __cfg.at(-1).destino === 'zh-Hans');
+    assert(await t.locator('[data-doblar]').isDisabled() && await t.locator('[data-nohabla]').isVisible());
+    assert.strictEqual(await p.evaluate(() => __cfg.at(-1).doblar), false);
     assert(await p.evaluate(() => document.getElementById('rvTarjeta').scrollWidth <= document.getElementById('rvTarjeta').clientWidth), 'se sale de ancho');
     await p.context().close();
   }

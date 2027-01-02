@@ -277,7 +277,9 @@
     "allow-voces-descargar",
     "allow-voces-borrar",
     "allow-voces-encender",
-    "allow-voces-apagar"
+    "allow-voces-apagar",
+    "allow-voces-probar",
+    "allow-voces-repartir"
   ],
   "windows": [
     "main"

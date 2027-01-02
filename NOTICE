@@ -13,6 +13,10 @@ Partes de terceros (cada una con su propia licencia):
 - fxtranslate (traductor sin IA, MPL-2.0), copia modificada en terceros/fxtranslate con sus fuentes y su licencia.
 - Subtítulos de voces: modelos Parakeet de NVIDIA (CC BY 4.0, https://huggingface.co/nvidia, convertidos por k2-fsa/sherpa-onnx)
   y detector de voz Silero VAD (MIT). No van incluidos: REX los descarga aparte si la persona los pide.
+- Doblaje de voces: modelo de voz de IA Supertonic 3 de Supertone Inc. (código MIT, modelo OpenRAIL-M,
+  convertido por k2-fsa/sherpa-onnx). No va incluido: REX lo descarga aparte si la persona lo pide.
+- Doblaje de voces, saber quién habla: modelo CAM++ de 3D-Speaker (Apache-2.0, https://github.com/modelscope/3D-Speaker,
+  convertido por k2-fsa/sherpa-onnx). No va incluido: se descarga junto con la voz.
 - OptiScaler, Magpie y Lossless Scaling se usan como programas externos; REX no los incluye.
 
 Fotos de los fondos (ui/fondos/), dominio público de la NASA salvo indicación:
