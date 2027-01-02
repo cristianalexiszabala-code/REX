@@ -275,7 +275,7 @@ body.jugando dialog.hoja { color: #ececea; }
 body.jugando dialog.hoja > .volver { background: #17181a; border-color: #2c2e31; border-radius: 6px 6px 0 0; }
 body.jugando dialog.hoja > .volver button { background: none; border: 1px solid #46494e; border-radius: 6px; font-weight: 400; }
 body.jugando dialog.hoja > .volver + .tarjeta, body.jugando dialog.hoja > .volver ~ .tarjeta { border-radius: 0; }
-body.jugando dialog.hoja .tarjeta { background: #17181a; border-color: #2c2e31; border-radius: 6px 6px 0 0; }
+body.jugando dialog.hoja .tarjeta { background: #17181a !important; border-color: #2c2e31 !important; box-shadow: none !important; border-radius: 6px 6px 0 0; }
 body.jugando dialog.hoja h3 { margin: 10px 0 0; font-size: 13px; font-weight: 400; letter-spacing: 0; text-transform: none; color: #9a9ca0; }
 body.jugando dialog.hoja .ayuda { color: #9a9ca0; }
 body.jugando dialog.hoja .b { background: none; border: 1px solid #46494e; border-radius: 6px; color: #ececea; font-weight: 400; box-shadow: none; }
