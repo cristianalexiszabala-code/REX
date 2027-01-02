@@ -212,7 +212,7 @@ impl Juego {
     pub fn puesto(&self) -> bool {
         match self.motor {
             Motor::Renpy => self.raiz.join("zzz_rex_texturas.rpy").is_file(),
-            Motor::Directx => directx::es_nuestra(&self.raiz.join(self.dll_directx())),
+            Motor::Directx => self.carpeta_hd().join("gancho.txt").is_file() && self.con_dll(),
             Motor::Tyrano => crate::tyrano::puesto(&self.raiz),
             Motor::Godot => crate::godot::puesto(&self.raiz),
             _ => leer_plugins(&self.raiz.join("js/plugins.js")).is_ok_and(|(_, l, _)| l.iter().any(|p| p["name"] == NOMBRE)),
@@ -227,19 +227,53 @@ impl Juego {
         crate::godot::leer(&self.raiz, std::time::Duration::from_secs(300), parar)
     }
 
+    /// ¿Está la .dll de REX junto al juego? La comparten las texturas y los rayos.
+    fn con_dll(&self) -> bool { directx::es_nuestra(&self.raiz.join(self.dll_directx())) }
+
+    /// La pieza de REX y dónde va, si ese sitio no lo ocupa otro programa.
+    fn dll_libre(&self) -> Result<(&PathBuf, PathBuf), String> {
+        let (de, a) = (self.dll.as_ref().ok_or("Falta la pieza de REX para juegos de DirectX. Reinstala REX.")?, self.raiz.join(self.dll_directx()));
+        if a.exists() && !directx::es_nuestra(&a) { return Err(format!("Este juego ya tiene otra {} (un mod como ReShade o DXVK). REX no la reemplaza.", self.dll_directx())); }
+        Ok((de, a))
+    }
+
+    fn copiar_dll(&self) -> Result<(), String> {
+        let (de, a) = self.dll_libre()?;
+        fs::copy(de, a).map(|_| ()).map_err(|e| format!("No pude escribir en la carpeta del juego: {e}. Ciérralo e inténtalo de nuevo."))
+    }
+
+    /// Qué tan fuerte lleva el ray tracing (0 = apagado). Solo DirectX.
+    pub fn rayos(&self) -> u32 {
+        if self.motor != Motor::Directx || !self.con_dll() { return 0; }
+        fs::read_to_string(self.carpeta_hd().join("rayos.txt")).ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("nivel=")?.trim().parse().ok())).unwrap_or(0)
+    }
+
+    pub fn poner_rayos(&self, nivel: u32) -> Result<(), String> {
+        if self.motor != Motor::Directx { return Err("El ray tracing es solo para juegos 3D de DirectX 9 y 11".into()); }
+        if nivel > 0 { self.dll_libre()?; self.preparar()?; }
+        let hd = self.carpeta_hd();
+        let _ = fs::remove_file(hd.join("rayos_estado.txt"));
+        if nivel > 0 {
+            fs::write(hd.join("rayos.txt"), format!("nivel={}\n", nivel.min(3))).map_err(|e| e.to_string())?;
+            return self.copiar_dll();
+        }
+        borrar(hd.join("rayos.txt"))?;
+        if !self.puesto() && self.con_dll() { borrar(self.raiz.join(self.dll_directx()))?; }
+        Ok(())
+    }
+
     /// Le dice al juego que use las mejoradas que haya hasta ahora.
     pub fn poner(&self) -> Result<(), String> {
         if self.motor == Motor::Renpy {
             return fs::write(self.raiz.join("zzz_rex_texturas.rpy"), RPY).map_err(|e| e.to_string());
         }
         if self.motor == Motor::Directx {
-            let (de, a) = (self.dll.as_ref().ok_or("Falta la pieza de REX para juegos de DirectX. Reinstala REX.")?, self.raiz.join(self.dll_directx()));
-            if a.exists() && !directx::es_nuestra(&a) { return Err(format!("Este juego ya tiene otra {} (un mod como ReShade o DXVK). REX no la reemplaza.", self.dll_directx())); }
+            self.dll_libre()?;
             self.preparar()?;
             let hd = self.carpeta_hd();
             for d in ["vistas", "mejoradas"] { fs::create_dir_all(hd.join(d)).map_err(|e| e.to_string())?; }
             fs::write(hd.join("gancho.txt"), format!("memoria={MEMORIA_MB}\nvistas={VISTAS_MB}\nfiltro={FILTRO}\ndirectx={}\n", self.sitio.as_ref().map_or(11, |s| s.version))).map_err(|e| e.to_string())?;
-            return fs::copy(de, a).map(|_| ()).map_err(|e| format!("No pude escribir en la carpeta del juego: {e}. Ciérralo e inténtalo de nuevo."));
+            return self.copiar_dll();
         }
         if self.motor == Motor::Godot { return crate::godot::poner(&self.raiz); }
         if self.motor == Motor::Tyrano {
@@ -262,28 +296,26 @@ impl Juego {
     /// Si REX trae una pieza más nueva que la que tiene puesta el juego, la cambia (con el juego
     /// abierto no se puede: será la próxima vez).
     pub fn al_dia(&self) {
-        if !self.puesto() { return; }
+        let rayos = self.rayos() > 0;
+        if !self.puesto() && !rayos { return; }
         let viejo = match self.motor {
             Motor::Directx => self.dll.as_ref().is_some_and(|d| fs::read(d).ok().is_some_and(|b| fs::read(self.raiz.join(self.dll_directx())).ok() != Some(b))),
             Motor::Renpy => fs::read_to_string(self.raiz.join("zzz_rex_texturas.rpy")).ok().as_deref() != Some(RPY),
             _ => false,
         };
-        if viejo { let _ = self.poner(); }
+        if viejo { let _ = if rayos && !self.puesto() { self.copiar_dll() } else { self.poner() }; }
     }
 
     /// El juego vuelve a verse como siempre. Las imágenes hechas se conservan.
     pub fn quitar(&self) -> Result<(), String> {
-        let borrar = |p: PathBuf| match fs::remove_file(&p) {
-            Err(e) if p.exists() => Err(format!("No pude quitar {}: {e}. Cierra el juego e inténtalo de nuevo.", p.display())),
-            _ => Ok(()),
-        };
         if self.motor == Motor::Renpy {
             borrar(self.raiz.join("zzz_rex_texturas.rpy"))?;
             return borrar(self.raiz.join("zzz_rex_texturas.rpyc"));
         }
         if self.motor == Motor::Directx {
-            let p = self.raiz.join(self.dll_directx());
-            return if directx::es_nuestra(&p) { borrar(p) } else { Ok(()) };
+            // Con los rayos puestos la .dll se queda: sin gancho.txt ya no toca las texturas.
+            if self.rayos() == 0 && self.con_dll() { borrar(self.raiz.join(self.dll_directx()))?; }
+            return borrar(self.carpeta_hd().join("gancho.txt"));
         }
         if self.motor == Motor::Godot { return crate::godot::quitar(&self.raiz); }
         if self.motor == Motor::Tyrano { return crate::tyrano::quitar(&self.raiz); }
@@ -298,9 +330,17 @@ impl Juego {
     /// Quita todo y libera el espacio.
     pub fn borrar(&self) -> Result<(), String> {
         self.quitar()?;
-        let d = self.carpeta_hd();
+        let (d, rayos) = (self.carpeta_hd(), self.rayos());
         if d.join(MARCA).is_file() { fs::remove_dir_all(&d).map_err(|e| e.to_string())?; }
+        if rayos > 0 { self.poner_rayos(rayos)?; }
         Ok(())
+    }
+}
+
+fn borrar(p: PathBuf) -> Result<(), String> {
+    match fs::remove_file(&p) {
+        Err(e) if p.exists() => Err(format!("No pude quitar {}: {e}. Cierra el juego e inténtalo de nuevo.", p.display())),
+        _ => Ok(()),
     }
 }
 
@@ -440,5 +480,34 @@ mod pruebas {
         assert!(j.preparar().is_err());
         j.borrar().unwrap();
         assert!(d.join("Juego/game/rex_hd/mio.txt").is_file());
+    }
+
+    #[test]
+    fn rayos_y_texturas_comparten_la_dll() {
+        let d = std::env::temp_dir().join(format!("rex_rayos_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("juego")).unwrap();
+        fs::write(d.join("rex.dll"), b"xx rex_gancho_buscar xx").unwrap();
+        let j = abrir_directx(directx::Sitio { carpeta: d.join("juego"), exe: "a.exe".into(), de_64: true, version: 11 }, Some(d.join("rex.dll")));
+        let dll = d.join("juego/d3d11.dll");
+        j.poner_rayos(2).unwrap();
+        assert!(j.rayos() == 2 && !j.puesto() && dll.is_file());
+        j.poner().unwrap();
+        j.quitar().unwrap();
+        assert!(j.rayos() == 2 && !j.puesto() && dll.is_file());
+        j.poner().unwrap();
+        j.poner_rayos(0).unwrap();
+        assert!(j.rayos() == 0 && j.puesto() && dll.is_file());
+        j.quitar().unwrap();
+        assert!(!dll.exists());
+        j.poner_rayos(3).unwrap();
+        j.borrar().unwrap();
+        assert_eq!(j.rayos(), 3);
+        j.poner_rayos(0).unwrap();
+        assert!(!dll.exists());
+        // La de otro programa no se toca.
+        fs::write(&dll, b"reshade").unwrap();
+        assert!(j.poner_rayos(1).is_err() && fs::read(&dll).unwrap() == b"reshade" && !d.join("juego/rex_hd/rayos.txt").exists());
+        fs::remove_dir_all(&d).unwrap();
     }
 }

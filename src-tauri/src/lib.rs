@@ -385,6 +385,8 @@ pub fn run() {
             texturas::texturas_mejorar,
             texturas::texturas_parar,
             texturas::texturas_usar,
+            texturas::rayos_ver,
+            texturas::rayos_poner,
             texturas::texturas_borrar,
             texturas::texturas_para_celular,
             ayuda::ayuda_informe,

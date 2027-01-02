@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-rayos-ver"
+description = "Enables the rayos_ver command without any pre-configured scope."
+commands.allow = ["rayos_ver"]
+
+[[permission]]
+identifier = "deny-rayos-ver"
+description = "Denies the rayos_ver command without any pre-configured scope."
+commands.deny = ["rayos_ver"]
