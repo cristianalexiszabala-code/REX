@@ -5,9 +5,10 @@ const rexPartida = (() => {
   const T = window.__TAURI__, invoke = (c, a) => T.core.invoke(c, a), $ = s => document.querySelector(s);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const PREFS = "@PlayerPrefs";
+  const limpio = s => String(s ?? "").replace(/[\p{Extended_Pictographic}\uFE0F]\s?/gu, "");
   let carpeta = "", lista = [], archivo = "", fecha = 0, ficha = null, cambios = new Map(), ultimos = null;
   let aMano = false, ocupado = false, turno = 0, porLeer = false, propia = false;
-  const RECIEN = "🔎 Lo que acaba de cambiar";
+  const RECIEN = "Lo que acaba de cambiar";
 
   const msg = (t, c) => { $("#pMsg").textContent = t; $("#pMsg").className = "msg " + (c || ""); };
   const hora = s => new Date(s * 1000).toLocaleString("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -32,7 +33,7 @@ const rexPartida = (() => {
     const nueva = elegida.archivo !== archivo || elegida.fecha !== fecha;
     // Con cambios a medias no se cambia de partida sin preguntar: se avisa.
     if (avisarNueva && nueva && cambios.size && elegida.archivo !== archivo) { msg("Hay una partida más nueva. Guarda o descarta tus cambios para verla."); return; }
-    $("#pPartidas").innerHTML = lista.map(g => `<option value="${esc(g.archivo)}">${esc(g.titulo)}${g.archivo === PREFS ? "" : " · " + esc(hora(g.fecha))}</option>`).join("");
+    $("#pPartidas").innerHTML = lista.map(g => `<option value="${esc(g.archivo)}">${esc(limpio(g.titulo))}${g.archivo === PREFS ? "" : " · " + esc(hora(g.fecha))}</option>`).join("");
     $("#pPartidas").value = elegida.archivo;
     $("#pDeshacer").disabled = !elegida.copias;
     if (nueva || !ficha) await abrir(elegida, avisarNueva && fecha > 0);
@@ -59,15 +60,15 @@ const rexPartida = (() => {
       archivo = g.archivo; fecha = g.fecha; ficha = f;
       if (!misma) cambios.clear();
       cambios.forEach((v, k) => { const o = original(k); if (o === undefined || o === v) cambios.delete(k); });
-      $("#pSeccion").innerHTML = f.secciones.map((s, i) => `<option value="${i}">${esc(s.titulo)} (${s.campos.length})</option>`).join("");
+      $("#pSeccion").innerHTML = f.secciones.map((s, i) => `<option value="${i}">${esc(limpio(s.titulo))} (${s.campos.length})</option>`).join("");
       $("#pSeccion").value = f.secciones[seccion] ? seccion : 0;
       $("#pEditor").hidden = false;
       $("#pAviso").hidden = g.archivo !== PREFS;
-      $("#pAviso").textContent = "⚠ Estos datos están en el registro de Windows y el juego suele leerlos solo al arrancar. Para ellos cierra el juego, cámbialos en REX › Guardados y vuelve a abrirlo.";
+      $("#pAviso").textContent = "Ojo: estos datos están en el registro de Windows y el juego suele leerlos solo al arrancar. Para ellos cierra el juego, cámbialos en REX › Guardados y vuelve a abrirlo.";
       const pisados = !!ultimos && ultimos.archivo === archivo && [...ultimos.cambios].some(([k, v]) => original(k) !== undefined && original(k) !== v);
       $("#pRepetir").hidden = !pisados;
-      if (nueva && pisados) msg("⚠ El juego volvió a guardar y pisó tus cambios. Sal al menú principal y pulsa «🔁 Repetir».", "mal");
-      else msg(nueva ? "🟢 REX vio la partida que acabas de guardar. Sal al menú principal y cambia lo que quieras." : `Partida de ${hora(g.fecha)}.`, nueva ? "ok" : "");
+      if (nueva && pisados) msg("El juego volvió a guardar y pisó tus cambios. Sal al menú principal y pulsa «Repetir».", "mal");
+      else msg(nueva ? "REX vio la partida que acabas de guardar. Sal al menú principal y cambia lo que quieras." : `Partida de ${hora(g.fecha)}.`, nueva ? "ok" : "");
       pintar();
     } catch (e) {
       if (t !== turno) return;
@@ -85,7 +86,7 @@ const rexPartida = (() => {
   function pintar() {
     const s = ficha?.secciones[+$("#pSeccion").value]; if (!s) { $("#pLista").innerHTML = ""; return botones(); }
     const q = $("#pBusca").value.trim().toLowerCase();
-    $("#pExplica").textContent = s.explica;
+    $("#pExplica").textContent = limpio(s.explica);
     // Un número busca, en todas las secciones, los datos que valen eso.
     const num = q !== "" && isFinite(q.replace(",", ".")) ? +q.replace(",", ".") : null;
     const vistos = new Set();
@@ -93,10 +94,10 @@ const rexPartida = (() => {
       : ficha.secciones.filter(x => x.titulo !== RECIEN).flatMap(x => x.campos).filter(c => c.valor === num && !vistos.has(c.clave) && vistos.add(c.clave));
     $("#pLista").innerHTML = l.slice(0, 200).map(c => {
       const v = cambios.has(c.clave) ? cambios.get(c.clave) : c.valor, dif = v !== c.valor;
-      const nombre = `<span title="${esc(c.nombre)}">${esc(c.nombre)}${dif ? ` <small class="ayuda">antes ${esc(c.valor)}</small>` : ""}</span>`;
+      const nombre = `<span title="${esc(limpio(c.nombre))}">${esc(limpio(c.nombre))}${dif ? ` <small class="ayuda">antes ${esc(c.valor)}</small>` : ""}</span>`;
       return `<div class="res${dif ? " cambiada" : ""}" data-k="${esc(c.clave)}">${/^(hab|int):/.test(c.clave)
         ? `${nombre}<input type="checkbox"${v ? " checked" : ""}>`
-        : `${nombre}<input type="number" step="${c.entero ? 1 : "any"}" value="${esc(v)}"><button class="b" data-a="mucho" title="Pone un número alto">⬆ Mucho</button>`}</div>`;
+        : `${nombre}<input type="number" step="${c.entero ? 1 : "any"}" value="${esc(v)}"><button class="b" data-a="mucho" title="Pone un número alto">Mucho</button>`}</div>`;
     }).join("") + (l.length > 200 ? `<div class="ayuda">Hay ${l.length}. Escribe un nombre para ver los demás.</div>` : "") || '<div class="ayuda">Nada con ese nombre ni con ese número.</div>';
     const de = new Map(l.map(c => [c.clave, c]));
     $("#pLista").querySelectorAll(".res").forEach(r => {
@@ -132,7 +133,7 @@ const rexPartida = (() => {
     }
     ultimos = { archivo, cambios: mios }; cambios.clear(); fecha = 0;
     propia = true; await cargar(); propia = false; // lo que cambió REX no es «lo que acaba de cambiar»
-    msg(`✅ ${r.cambios.length} cambio(s) en tu partida. Ahora cárgala en el juego. Si el juego guarda antes de cargarla, se pierden y puedes repetirlos.`, "ok");
+    msg(`${r.cambios.length} cambio(s) en tu partida. Ahora cárgala en el juego. Si el juego guarda antes de cargarla, se pierden y puedes repetirlos.`, "ok");
   });
   const deshacer = () => solo(async () => {
     const t = await invoke("cheats_deshacer", { carpeta, archivo });
@@ -175,7 +176,7 @@ const rexPartida = (() => {
     /** El dato de la última partida que el asistente en vivo puede proponer: { nombre, valor }. */
     valorDe(que) {
       const c = ICONO[que] && archivo !== PREFS && campos().find(c => c.nombre.startsWith(ICONO[que]) && !c.nombre.includes("(máximo)"));
-      return c ? { nombre: c.nombre.split(" · ").slice(1).join(" · ") || c.nombre, valor: c.valor } : null;
+      return c ? { nombre: limpio(c.nombre.split(" · ").slice(1).join(" · ") || c.nombre), valor: c.valor } : null;
     },
   };
 })();
