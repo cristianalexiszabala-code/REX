@@ -12,7 +12,7 @@ index 08a11c5..7a36a77 100644
  	case VK_FORMAT_R8G8B8A8_UNORM:
  	case VK_FORMAT_B8G8R8A8_UNORM:
 diff --git a/GPU/Common/DepthBufferCommon.cpp b/GPU/Common/DepthBufferCommon.cpp
-index a69445e..af38612 100644
+index a69445e..380806b 100644
 --- a/GPU/Common/DepthBufferCommon.cpp
 +++ b/GPU/Common/DepthBufferCommon.cpp
 @@ -24,7 +24,8 @@
@@ -302,7 +302,7 @@ index a69445e..af38612 100644
 +	ub.far_[3] = last.seen * 0.5f;
 +	ub.far_[0] = rexScene.scale;
 +	ub.far_[1] = 0.25f;
-+	ub.far_[2] = follows ? 1.0f : 0.0f;
++	ub.far_[2] = follows ? 1.0f + ((last.count + 1) >> 1 & 1) : 0.0f;
 +	ub.before[0] = last.tan[0];
 +	ub.before[1] = last.tan[1];
 +	ub.before[2] = last.scale;

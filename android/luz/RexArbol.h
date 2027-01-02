@@ -1,4 +1,4 @@
-// REX: el árbol de cajas (LBVH, en el orden de una curva de Morton) con los triángulos de un cuadro, para trazar rayos de
+// REX: el árbol de cajas (cortadas donde quedan más chicas, SAH) con los triángulos de un cuadro, para trazar rayos de
 // verdad en todos nuestros motores. El sombreador lo camina sin pila: cada nodo dice a dónde seguir si el rayo no lo toca.
 // armar.sh copia este archivo dentro del código de cada motor; cada uno pone sus triángulos (en PSP, RexScene.h).
 // Guardar los triángulos de una consola para trazar rayos es idea de RT64 (N64); el código es nuestro. Firmado: CAZU
@@ -29,17 +29,30 @@ static inline RexVec RexCross(const RexVec &a, const RexVec &b) { return { a.y *
 struct RexTri { RexVec v, a, b; float color; int small; float uv[6]; };  // A corner, two edges, RGB as a whole number (negative: it has holes), its texture.
 struct RexNode { RexVec lo; float miss; RexVec hi; float leaf; };  // leaf: first triangle * 8 + how many, or -1.
 
+struct RexBox {
+	RexVec lo = { 1e30f, 1e30f, 1e30f }, hi = { -1e30f, -1e30f, -1e30f };
+	void Grow(const RexVec &a, const RexVec &b) {
+		lo = { std::min(lo.x, a.x), std::min(lo.y, a.y), std::min(lo.z, a.z) };
+		hi = { std::max(hi.x, b.x), std::max(hi.y, b.y), std::max(hi.z, b.z) };
+	}
+	float Side() const {
+		const RexVec s = hi - lo;
+		return s.x * s.y + s.y * s.z + s.z * s.x;
+	}
+};
+
 class RexTree {
 public:
-	enum { MAX_TRIANGLES = 40000, WIDTH = 1024, SMALL = 32, MAX_SMALL = 256, TRIANGLE = 5 };
+	enum { MAX_TRIANGLES = 40000, WIDTH = 1024, SMALL = 32, MAX_SMALL = 256, TRIANGLE = 5, BINS = 12, LEAF = 3 };
 
 	// A texture at 32x32, for what a ray hits: its color, and where it's a hole (below zero).
-	struct Small { float texels[SMALL * SMALL]; uint32_t color = 0; int holes = 0; };
+	struct Small { float texels[SMALL * SMALL]; uint32_t color = 0; int holes = 0; mutable int place = -1; mutable uint32_t frame = 0; };
 
 	void Reset() {
 		tris_.clear();
 		draws_.clear();
 		smalls_.clear();
+		frame_++;
 		if (seen_.size() > 3000) {
 			seen_.clear();
 		}
@@ -64,19 +77,19 @@ public:
 protected:
 	struct Draw { int group, first, count; RexVec lo, hi; float near2; };
 	struct Sun { RexVec dir; int votes; };
-	int BuildNode(int lo, int hi, int bit);
+	int BuildNode(int lo, int hi);
+	struct Box { RexVec lo, hi, mid; int which; };
 	// Which of this frame's textures it is, or -1 if there's no room for more.
 	int UseSmall(const Small &t) {
-		for (size_t i = 0; i < smalls_.size(); i++) {
-			if (smalls_[i] == t.texels) {
-				return (int)i;
-			}
+		if (t.frame == frame_) {
+			return t.place;
 		}
-		if (smalls_.size() >= MAX_SMALL) {
-			return -1;
+		t.frame = frame_;
+		t.place = smalls_.size() < MAX_SMALL ? (int)smalls_.size() : -1;
+		if (t.place >= 0) {
+			smalls_.push_back(t.texels);
 		}
-		smalls_.push_back(t.texels);
-		return (int)smalls_.size() - 1;
+		return t.place;
 	}
 
 	std::unordered_map<uint64_t, Small> seen_;
@@ -84,54 +97,70 @@ protected:
 	std::vector<Draw> draws_;
 	std::vector<const float *> smalls_;
 	std::vector<RexNode> tree_;
-	std::vector<std::pair<uint32_t, uint32_t>> order_, other_;
+	std::vector<Box> boxes_;
 	std::vector<RexVec> points_;
 	std::vector<float> dists_;
 	Sun suns_[8]{};
 	int sunCount_ = 0;
+	uint32_t frame_ = 1;
 };
 
-static inline uint32_t RexSpread(uint32_t x) {
-	x = (x | (x << 16)) & 0x030000FF;
-	x = (x | (x << 8)) & 0x0300F00F;
-	x = (x | (x << 4)) & 0x030C30C3;
-	return (x | (x << 2)) & 0x09249249;
-}
-
-inline int RexTree::BuildNode(int lo, int hi, int bit) {
+inline int RexTree::BuildNode(int lo, int hi) {
 	const int at = (int)tree_.size();
-	tree_.push_back({ { 1e30f, 1e30f, 1e30f }, 0.0f, { -1e30f, -1e30f, -1e30f }, -1.0f });
-	RexVec a = { 1e30f, 1e30f, 1e30f }, b = { -1e30f, -1e30f, -1e30f };
-	const auto grow = [&](const RexVec &p, const RexVec &q) {
-		a = { std::min(a.x, p.x), std::min(a.y, p.y), std::min(a.z, p.z) };
-		b = { std::max(b.x, q.x), std::max(b.y, q.y), std::max(b.z, q.z) };
-	};
-	if (hi - lo <= 3) {
-		for (int i = lo; i < hi; i++) {
-			const RexTri &t = sorted_[i];
-			grow(t.v, t.v);
-			grow(t.v + t.a, t.v + t.a);
-			grow(t.v + t.b, t.v + t.b);
-		}
+	RexBox all, mids;
+	for (int i = lo; i < hi; i++) {
+		all.Grow(boxes_[i].lo, boxes_[i].hi);
+		mids.Grow(boxes_[i].mid, boxes_[i].mid);
+	}
+	tree_.push_back({ all.lo, 0.0f, all.hi, -1.0f });
+	if (hi - lo <= LEAF) {
 		tree_[at].leaf = (float)(lo * 8 + hi - lo);
 	} else {
+		// Where to cut: the place that leaves the smallest boxes, among a few along the longest side.
+		const RexVec size = mids.hi - mids.lo;
+		const int axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+		const auto on = [axis](const RexVec &v) { return axis == 0 ? v.x : axis == 1 ? v.y : v.z; };
+		const float from = on(mids.lo), k = BINS * 0.9999f / std::max(on(size), 1e-20f);
 		int mid = lo;
-		while (bit >= 0 && mid == lo) {
-			const uint32_t mask = 1u << bit;
-			if ((order_[lo].first & mask) != (order_[hi - 1].first & mask)) {
-				mid = (int)(std::partition_point(order_.begin() + lo, order_.begin() + hi, [mask](const std::pair<uint32_t, uint32_t> &e) { return !(e.first & mask); }) - order_.begin());
+		if (on(size) > 0.0f && hi - lo <= 128) {
+			const float half = (on(mids.lo) + on(mids.hi)) * 0.5f;
+			// Few left: cutting through the middle is as good, and quicker.
+			mid = (int)(std::partition(boxes_.begin() + lo, boxes_.begin() + hi, [&](const Box &b) { return on(b.mid) < half; }) - boxes_.begin());
+		} else if (on(size) > 0.0f) {
+			RexBox bins[BINS];
+			int count[BINS]{};
+			for (int i = lo; i < hi; i++) {
+				const int b = (int)((on(boxes_[i].mid) - from) * k);
+				bins[b].Grow(boxes_[i].lo, boxes_[i].hi);
+				count[b]++;
 			}
-			bit--;
+			float right[BINS];
+			RexBox sum;
+			for (int i = BINS - 1, n = 0; i > 0; i--) {
+				sum.Grow(bins[i].lo, bins[i].hi);
+				n += count[i];
+				right[i] = n ? sum.Side() * n : 0.0f;
+			}
+			sum = RexBox();
+			float best = 1e38f;
+			int cut = 1;
+			for (int i = 1, n = 0; i < BINS; i++) {
+				sum.Grow(bins[i - 1].lo, bins[i - 1].hi);
+				n += count[i - 1];
+				const float cost = (n ? sum.Side() * n : 0.0f) + right[i];
+				if (n && n < hi - lo && cost < best) {
+					best = cost;
+					cut = i;
+				}
+			}
+			mid = (int)(std::partition(boxes_.begin() + lo, boxes_.begin() + hi, [&](const Box &b) { return (int)((on(b.mid) - from) * k) < cut; }) - boxes_.begin());
 		}
-		if (mid == lo) {
+		if (mid == lo || mid == hi) {
 			mid = (lo + hi) / 2;
 		}
-		const int l = BuildNode(lo, mid, bit), r = BuildNode(mid, hi, bit);
-		grow(tree_[l].lo, tree_[l].hi);
-		grow(tree_[r].lo, tree_[r].hi);
+		BuildNode(lo, mid);
+		BuildNode(mid, hi);
 	}
-	tree_[at].lo = a;
-	tree_[at].hi = b;
 	tree_[at].miss = (float)tree_.size();
 	return at;
 }
@@ -153,8 +182,7 @@ inline bool RexTree::Build(int group) {
 	std::nth_element(dists_.begin(), dists_.begin() + dists_.size() / 2, dists_.end());
 	const float mid2 = dists_[dists_.size() / 2];
 	scale = sqrtf(mid2);
-	other_.clear();
-	RexVec lo = { 1e30f, 1e30f, 1e30f }, hi = { -1e30f, -1e30f, -1e30f };
+	boxes_.clear();
 	for (const Draw &d : draws_) {
 		// The sky is a box or a dome around the camera, far from it on every side.
 		const bool around = d.lo.x < 0.0f && d.hi.x > 0.0f && d.lo.y < 0.0f && d.hi.y > 0.0f && d.lo.z < 0.0f && d.hi.z > 0.0f;
@@ -162,44 +190,28 @@ inline bool RexTree::Build(int group) {
 			continue;
 		}
 		for (int i = d.first; i < d.first + d.count; i++) {
-			const RexVec c = tris_[i].v + (tris_[i].a + tris_[i].b) * 0.3333f;
-			lo = { std::min(lo.x, c.x), std::min(lo.y, c.y), std::min(lo.z, c.z) };
-			hi = { std::max(hi.x, c.x), std::max(hi.y, c.y), std::max(hi.z, c.z) };
-			other_.push_back({ 0, (uint32_t)i });
+			const RexTri &t = tris_[i];
+			RexBox b;
+			b.Grow(t.v, t.v);
+			b.Grow(t.v + t.a, t.v + t.a);
+			b.Grow(t.v + t.b, t.v + t.b);
+			// Games do send broken numbers now and then.
+			if (!(b.hi.x - b.lo.x < 1e15f && b.hi.y - b.lo.y < 1e15f && b.hi.z - b.lo.z < 1e15f) || !(fabsf(t.v.x) + fabsf(t.v.y) + fabsf(t.v.z) < 1e15f) || !(RexDot(t.a, t.a) + RexDot(t.b, t.b) < 1e30f)) {
+				continue;
+			}
+			boxes_.push_back({ b.lo, b.hi, (b.lo + b.hi) * 0.5f, i });
 		}
 	}
-	const int n = (int)other_.size();
+	const int n = (int)boxes_.size();
 	if (n < 4) {
 		return false;
 	}
-	const RexVec size = hi - lo;
-	const float k = 1023.0f / std::max(std::max(size.x, size.y), std::max(size.z, 1e-6f));
-	for (auto &e : other_) {
-		const RexTri &t = tris_[e.second];
-		const RexVec c = (t.v + (t.a + t.b) * 0.3333f - lo) * k;
-		e.first = RexSpread((uint32_t)std::max(c.x, 0.0f)) | (RexSpread((uint32_t)std::max(c.y, 0.0f)) << 1) | (RexSpread((uint32_t)std::max(c.z, 0.0f)) << 2);
-	}
-	order_.resize(n);
-	for (int shift = 0; shift < 30; shift += 10) {
-		uint32_t at[1025]{};
-		for (const auto &e : other_) {
-			at[((e.first >> shift) & 1023) + 1]++;
-		}
-		for (int i = 0; i < 1024; i++) {
-			at[i + 1] += at[i];
-		}
-		for (const auto &e : other_) {
-			order_[at[(e.first >> shift) & 1023]++] = e;
-		}
-		order_.swap(other_);
-	}
-	order_.swap(other_);
+	tree_.clear();
+	BuildNode(0, n);
 	sorted_.resize(n);
 	for (int i = 0; i < n; i++) {
-		sorted_[i] = tris_[order_[i].second];
+		sorted_[i] = tris_[boxes_[i].which];
 	}
-	tree_.clear();
-	BuildNode(0, n, 29);
 
 	nodes = (int)tree_.size();
 	const int pictures = nodes * 2 + n * TRIANGLE;

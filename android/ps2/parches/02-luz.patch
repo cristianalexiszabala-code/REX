@@ -1,5 +1,5 @@
 diff --git a/Source/gs/GSH_OpenGL/GSH_OpenGL.cpp b/Source/gs/GSH_OpenGL/GSH_OpenGL.cpp
-index e990a2e..403b223 100644
+index e990a2e..65eb96c 100644
 --- a/Source/gs/GSH_OpenGL/GSH_OpenGL.cpp
 +++ b/Source/gs/GSH_OpenGL/GSH_OpenGL.cpp
 @@ -92,6 +92,8 @@ void CGSH_OpenGL::InitializeImpl()
@@ -59,7 +59,7 @@ index e990a2e..403b223 100644
  	m_nTexWidth = tex0.GetWidth();
  	m_nTexHeight = tex0.GetHeight();
  
-@@ -1712,10 +1725,175 @@ void CGSH_OpenGL::FlushVertexBuffer()
+@@ -1712,10 +1725,182 @@ void CGSH_OpenGL::FlushVertexBuffer()
  		m_renderState.shaderHandle = *shader;
  		m_validGlState &= ~GLSTATE_PROGRAM;
  	}
@@ -131,6 +131,13 @@ index e990a2e..403b223 100644
 +	m_rexSmall = &it->second;
 +}
 +
++void CGSH_OpenGL::RexNewFrame()
++{
++	m_rex->NewFrame();
++	//Too many of them: it starts over, and this one is gone
++	if(m_rex->Smalls().empty()) m_rexSmall = nullptr;
++}
++
 +void CGSH_OpenGL::RexLight()
 +{
 +	if(!m_rex || m_rex->lit) return;
@@ -193,7 +200,7 @@ index e990a2e..403b223 100644
 +		if((m_rex->worldPtr != ptr) || (m_rex->lit && (m_rex->flips >= 3)))
 +		{
 +			if(m_rex->worldPtr != ~0U && !m_rex->lit && (m_rex->Count() > 400) && (m_rex->flips == 0)) return; //Another view within the frame
-+			m_rex->NewFrame();
++			RexNewFrame();
 +			m_rex->worldPtr = ptr;
 +			m_rex->world.x = static_cast<float>(m_renderState.scissorX);
 +			m_rex->world.y = static_cast<float>(m_renderState.scissorY);
@@ -229,13 +236,13 @@ index e990a2e..403b223 100644
 +	const bool reads = textured && (ptr != m_rex->worldPtr) && (tex0.GetBufPtr() == m_rex->worldPtr);
 +	const bool clears = (ptr == m_rex->worldPtr) && !compares && m_renderState.depthMask && even && (covers > 0.3f);
 +	if(!m_rex->lit && !clears && (over || reads) && (m_rex->Count() > 60)) RexLight();
-+	if(clears) m_rex->NewFrame();
++	if(clears) RexNewFrame();
 +}
 +
  void CGSH_OpenGL::DoRenderPass()
  {
  	if((m_validGlState & GLSTATE_VERTEX_PARAMS) == 0)
-@@ -1866,7 +2044,7 @@ void CGSH_OpenGL::DrawToDepth(unsigned int primitiveType, uint64 primReg)
+@@ -1866,7 +2051,7 @@ void CGSH_OpenGL::DrawToDepth(unsigned int primitiveType, uint64 primReg)
  	auto depthbuffer = FindDepthbuffer(zbufWrite, frame);
  	assert(depthbuffer);
  
@@ -244,7 +251,7 @@ index e990a2e..403b223 100644
  	CHECKGLERROR();
  
  	assert(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE);
-@@ -2631,15 +2809,34 @@ CGSH_OpenGL::CDepthbuffer::CDepthbuffer(uint32 basePtr, uint32 width, uint32 hei
+@@ -2631,15 +2816,34 @@ CGSH_OpenGL::CDepthbuffer::CDepthbuffer(uint32 basePtr, uint32 width, uint32 hei
      , m_psm(psm)
  {
  	//Build depth attachment
@@ -283,7 +290,7 @@ index e990a2e..403b223 100644
 +	}
 +}
 diff --git a/Source/gs/GSH_OpenGL/GSH_OpenGL.h b/Source/gs/GSH_OpenGL/GSH_OpenGL.h
-index 290deb7..ac35d8d 100644
+index 290deb7..4dd9eee 100644
 --- a/Source/gs/GSH_OpenGL/GSH_OpenGL.h
 +++ b/Source/gs/GSH_OpenGL/GSH_OpenGL.h
 @@ -2,6 +2,8 @@
@@ -317,7 +324,7 @@ index 290deb7..ac35d8d 100644
  	};
  	typedef std::shared_ptr<CDepthbuffer> DepthbufferPtr;
  	typedef std::vector<DepthbufferPtr> DepthbufferList;
-@@ -365,6 +375,15 @@ private:
+@@ -365,6 +375,16 @@ private:
  	void FillShaderCapsFromAlpha(SHADERCAPS&, bool, const uint64&);
  
  	void SetupTexture(uint64, uint64, uint64, uint64, uint64);
@@ -326,6 +333,7 @@ index 290deb7..ac35d8d 100644
 +	void RexSeeDraw();
 +	void RexSeeTexture(const TEX0&);
 +	void RexLight();
++	void RexNewFrame();
 +	std::unique_ptr<RexLuzGL> m_rex;
 +	const RexTree::Small* m_rexSmall = nullptr;
 +	FramebufferPtr m_rexFramebuffer;

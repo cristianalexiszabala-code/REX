@@ -32,7 +32,7 @@ struct Dibujo
 	float h;
 	uint8_t n, modo;
 };
-struct Escena { int x0 = 0, y0 = 0, x1 = -1, y1 = -1; bool vieja = false, mundo = false; uint32_t uso = 0; std::vector<Dibujo> d; };
+struct Escena { int x0 = 0, y0 = 0, x1 = -1, y1 = -1; bool vieja = false, mundo = false; uint32_t uso = 0, limpia = 0; int seguidas = 0; std::vector<Dibujo> d; };
 std::array<Escena, 6> escenas;
 uint32_t reloj;
 struct { const uint16_t* vram; int de_x, de_y, x, y, w, h, ancho, alto; } ve;
@@ -352,7 +352,7 @@ extern "C" void rexDibujos(const uint32_t* l, int cuantas, const uint32_t* de)
 			const int x = l[i + 1] & 0x3F0, y = l[i + 1] >> 16 & 511, w = ((l[i + 2] & 0x3FF) + 15) & ~15, h = l[i + 2] >> 16 & 511;
 			for(Escena& e : escenas)
 				if(e.x1 >= 0 && junta(e, x, y, x + w - 1, y + h - 1) && (std::min(x + w - 1, e.x1) - std::max(x, e.x0)) * 4 > (e.x1 - e.x0) * 3 && (std::min(y + h - 1, e.y1) - std::max(y, e.y0)) * 4 > (e.y1 - e.y0) * 3)
-				{ e.d.clear(); e.mundo = false; }
+				{ e.d.clear(); e.mundo = e.vieja = false; e.limpia = reloj; }
 		}
 		else if(cmd >= 0x20 && cmd < 0x40)
 		{
@@ -434,8 +434,15 @@ extern "C" void rexDibujos(const uint32_t* l, int cuantas, const uint32_t* de)
 
 extern "C" void rexPantalla(const uint16_t* vram, int de_x, int de_y, int x, int y, int w, int h, int ancho, int alto)
 {
-	reloj++;
 	const bool cambio = de_x != ve.de_x || de_y != ve.de_y;
+	// Hay juegos que dibujan sobre la misma imagen que enseñan, a veces sin limpiarla: cada cuadro empieza de nuevo.
+	for(Escena& e : escenas)
+	{
+		const bool encima = !cambio && e.x1 >= 0 && e.uso == reloj && junta(e, de_x, de_y, de_x + w - 1, de_y + h - 1);
+		e.seguidas = encima ? e.seguidas + 1 : 0;
+		if(e.seguidas > 2 && reloj - e.limpia > 4) e.vieja = true;
+	}
+	reloj++;
 	ve = {vram, de_x, de_y, x, y, w, h, ancho, alto};
 	// Al enseñar una imagen, lo que se dibuje en las otras ya es de un cuadro nuevo.
 	if(cambio) for(Escena& e : escenas) if(!junta(e, de_x, de_y, de_x + w - 1, de_y + h - 1)) e.vieja = true;

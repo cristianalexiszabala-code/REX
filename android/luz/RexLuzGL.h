@@ -47,7 +47,7 @@ public:
 			raw_.insert(raw_.end(), p + i, p + i + 3);
 			rawSmall_.push_back({small, flags, id});
 			for(int k = 0; k < 3; k++) nearest = std::max(nearest, p[i + k].z);
-			if((flags & 2) && samples_.size() < 3000) samples_.push_back({p[i].q, p[i].z});
+			if((flags & 2) && samples_.size() < 3000) samples_.push_back({p[i].q * unit_, p[i].z});
 		}
 	}
 	int Use(const Small& t) { return UseSmall(t); }
@@ -247,6 +247,20 @@ protected:
 		if(known_) return true;
 		const size_t n = samples_.size();
 		if(n < 20) return slope_ > 0;
+		// Cada juego mide a su manera: se lleva a una escala en la que los sombreadores distinguen el cielo de lo lejano.
+		sizes_.clear();
+		for(auto& s : samples_) if(s.first > 0 && s.first < 1e30f) sizes_.push_back(s.first);
+		if(sizes_.size() < 20) return false;
+		std::nth_element(sizes_.begin(), sizes_.begin() + sizes_.size() / 2, sizes_.end());
+		const float middle = sizes_[sizes_.size() / 2];
+		if(middle < 1 / 3000.0f || middle > 1)
+		{
+			const float k = 1 / (200 * middle);
+			if(!(unit_ * k > 1e-30f && unit_ * k < 1e30f)) return false;
+			unit_ *= k;
+			for(auto& s : samples_) s.first *= k;
+			slope_ = 0; hasBefore_ = false; before_.clear();
+		}
 		double low = 1e300, high = -1e300;
 		for(auto& s : samples_) { low = std::min(low, (double)s.second); high = std::max(high, (double)s.second); }
 		const double off = (high - low) * 0.002 + 2;
@@ -461,7 +475,7 @@ protected:
 		ub.geo[2] = (float)(count_++ % 1024) * 0.618034f; ub.geo[2] -= std::floor(ub.geo[2]);
 		ub.geo[3] = rays > 4 ? 2.0f : 1.0f;
 		ub.sun[0] = sun_.x; ub.sun[1] = sun_.y; ub.sun[2] = sun_.z; ub.sun[3] = 0.5f;
-		ub.far_[0] = scale; ub.far_[1] = 0.25f; ub.far_[2] = follows ? 1.0f : 0.0f; ub.far_[3] = seen_sun_ * 0.5f;
+		ub.far_[0] = scale; ub.far_[1] = 0.25f; ub.far_[2] = follows ? 1.0f + ((count_ + 1) >> 1 & 1) : 0.0f; ub.far_[3] = seen_sun_ * 0.5f;
 		ub.before[0] = TAN_X; ub.before[1] = TAN_Y; ub.before[2] = scaleBefore_;
 		for(int i = 0; i < 3; i++) { for(int j = 0; j < 3; j++) ub.back[i][j] = turn_[i][j]; ub.back[i][3] = shift_[i]; }
 		scaleBefore_ = scale; hasBefore_ = true;
@@ -471,7 +485,9 @@ protected:
 	std::vector<Kind> rawSmall_;
 	std::vector<std::pair<float, uint32_t>> samples_;
 	std::unordered_map<uint64_t, Seen> before_;
+	std::vector<float> sizes_;
 	double slope_ = 0, base_ = 0;
+	float unit_ = 1;
 	float turn_[3][3]{}, shift_[3]{}, scaleBefore_ = 1, seen_sun_ = 1;
 	RexVec up_{0, -1, 0}, sun_{0.4f, -0.85f, -0.35f};
 	bool moved_ = false, hasBefore_ = false, failed_ = false;
