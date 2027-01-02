@@ -12,7 +12,7 @@ index 08a11c5..7a36a77 100644
  	case VK_FORMAT_R8G8B8A8_UNORM:
  	case VK_FORMAT_B8G8R8A8_UNORM:
 diff --git a/GPU/Common/DepthBufferCommon.cpp b/GPU/Common/DepthBufferCommon.cpp
-index a69445e..380806b 100644
+index a69445e..bdb7e63 100644
 --- a/GPU/Common/DepthBufferCommon.cpp
 +++ b/GPU/Common/DepthBufferCommon.cpp
 @@ -24,7 +24,8 @@
@@ -291,7 +291,7 @@ index a69445e..380806b 100644
 +	last.seen = follows ? last.seen + (sees - last.seen) * 0.08f : sees;
 +
 +	ub.geo[0] = (float)rexScene.nodes;
-+	ub.geo[1] = (float)(rexScene.nodes * 2);
++	ub.geo[1] = (float)rexScene.lamps;
 +	ub.geo[2] = (float)(last.count++ % 1024) * 0.618034f;
 +	ub.geo[2] -= floorf(ub.geo[2]);
 +	ub.geo[3] = g_rexRays > 4 ? 2.0f : 1.0f;
@@ -415,7 +415,7 @@ index a69445e..380806b 100644
 +
 +	const int w = vfb->fbo->Width(), h = vfb->fbo->Height();
 +	// At the PSP's own size the rays go at full size: half would be 240x136.
-+	const int half = vfb->renderScaleFactor > 1 ? 2 : 1;
++	const int half = RexPerRay(vfb->renderScaleFactor);
 +	const int rw = w / half, rh = h / half;
 +	bool on[3] = { g_rexRays > 0, g_rexMirror > 0, true };
 +	Framebuffer *lit = GetTempFBO(TempFBO::REX_LIT, w, h);
@@ -429,7 +429,7 @@ index a69445e..380806b 100644
 +		{ (float)rw, (float)rh, (float)w, (float)h },
 +		{ shadow[level], light[level], count[level], steps[level] },
 +		{ proj.up[0], proj.up[1], proj.up[2], on[1] ? (g_rexMirror > 1 ? 0.8f : 0.4f) : 0.0f },
-+		{ proj.fogEnd, proj.fogSlope, g_rexDetail > 0 ? (g_rexDetail > 1 ? 1.3f : 0.7f) : 0.0f, (float)std::max(1, (int)vfb->renderScaleFactor) },
++		{ proj.fogEnd, proj.fogSlope, RexDetail(g_rexDetail), (float)std::max(1, (int)vfb->renderScaleFactor) },
 +	};
 +	ub.far_[1] = 0.5f;
 +	ub.before[3] = 1.0f / 65536.0f;
@@ -605,7 +605,7 @@ index 821759a..ed29472 100644
  	// Draw2D pipelines
 diff --git a/GPU/Common/RexScene.h b/GPU/Common/RexScene.h
 new file mode 100644
-index 0000000..d060c6b
+index 0000000..574b63f
 --- /dev/null
 +++ b/GPU/Common/RexScene.h
 @@ -0,0 +1,245 @@

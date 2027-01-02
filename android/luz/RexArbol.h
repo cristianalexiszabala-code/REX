@@ -43,15 +43,16 @@ struct RexBox {
 
 class RexTree {
 public:
-	enum { MAX_TRIANGLES = 40000, WIDTH = 1024, SMALL = 32, MAX_SMALL = 256, TRIANGLE = 5, BINS = 12, LEAF = 3 };
+	enum { MAX_TRIANGLES = 40000, WIDTH = 1024, SMALL = 32, MAX_SMALL = 256, TRIANGLE = 5, BINS = 12, LEAF = 3, LAMPS = 8 };
 
 	// A texture at 32x32, for what a ray hits: its color, and where it's a hole (below zero).
-	struct Small { float texels[SMALL * SMALL]; uint32_t color = 0; int holes = 0; mutable int place = -1; mutable uint32_t frame = 0; };
+	struct Small { float texels[SMALL * SMALL]; mutable uint32_t color = 0; int holes = 0; mutable int place = -1; mutable uint32_t frame = 0; };
 
 	void Reset() {
 		tris_.clear();
 		draws_.clear();
 		smalls_.clear();
+		colors_.clear();
 		frame_++;
 		if (seen_.size() > 3000) {
 			seen_.clear();
@@ -70,6 +71,7 @@ public:
 	std::vector<float> texels;
 	int nodes = 0;
 	int rows = 0;
+	int lamps = 0;  // Things that shine on their own: lanterns, bulbs.
 	float scale = 1.0f;  // Half of the vertices are nearer than this.
 	RexVec sun{};
 	bool hasSun = false;
@@ -77,6 +79,8 @@ public:
 protected:
 	struct Draw { int group, first, count; RexVec lo, hi; float near2; };
 	struct Sun { RexVec dir; int votes; };
+	struct Lamp { RexVec mid, color, face; float area, radius, rank; };
+	void FindLamps(float *out);
 	int BuildNode(int lo, int hi);
 	struct Box { RexVec lo, hi, mid; int which; };
 	// Which of this frame's textures it is, or -1 if there's no room for more.
@@ -88,6 +92,17 @@ protected:
 		t.place = smalls_.size() < MAX_SMALL ? (int)smalls_.size() : -1;
 		if (t.place >= 0) {
 			smalls_.push_back(t.texels);
+			if (!t.color) {
+				uint32_t sum[3]{};
+				for (float x : t.texels) {
+					const uint32_t c = (uint32_t)(x < 0.0f ? -x - 1.0f : x);
+					for (int k = 0; k < 3; k++) {
+						sum[k] += (c >> (k * 8)) & 255;
+					}
+				}
+				t.color = 0xFF000000 | sum[0] / (SMALL * SMALL) | (sum[1] / (SMALL * SMALL)) << 8 | (sum[2] / (SMALL * SMALL)) << 16;
+			}
+			colors_.push_back(t.color);
 		}
 		return t.place;
 	}
@@ -96,6 +111,8 @@ protected:
 	std::vector<RexTri> tris_, sorted_;
 	std::vector<Draw> draws_;
 	std::vector<const float *> smalls_;
+	std::vector<uint32_t> colors_;
+	std::vector<Lamp> found_;
 	std::vector<RexNode> tree_;
 	std::vector<Box> boxes_;
 	std::vector<RexVec> points_;
@@ -214,11 +231,13 @@ inline bool RexTree::Build(int group) {
 	}
 
 	nodes = (int)tree_.size();
-	const int pictures = nodes * 2 + n * TRIANGLE;
+	const int pictures = nodes * 2 + LAMPS * 2 + n * TRIANGLE;
 	rows = (pictures + (int)smalls_.size() * SMALL * SMALL / 4 + WIDTH - 1) / WIDTH;
 	texels.resize((size_t)rows * WIDTH * 4);
 	memcpy(texels.data(), tree_.data(), nodes * sizeof(RexNode));
 	float *t = texels.data() + nodes * 8;
+	FindLamps(t);
+	t += LAMPS * 8;
 	for (const RexTri &s : sorted_) {
 		const float at = s.small < 0 ? -1.0f : (float)(pictures + s.small * SMALL * SMALL / 4);
 		const float out[TRIANGLE * 4] = { s.v.x, s.v.y, s.v.z, s.color, s.a.x, s.a.y, s.a.z, at, s.b.x, s.b.y, s.b.z, 0.0f, s.uv[0], s.uv[1], s.uv[2], s.uv[3], s.uv[4], s.uv[5], 0.0f, 0.0f };
@@ -238,6 +257,68 @@ inline bool RexTree::Build(int group) {
 		}
 	}
 	return true;
+}
+
+// What's as bright as can be on every side, in a place that isn't: that shines on its own. What the game's light falls on is
+// dark on the other side, and a white wall only faces one way.
+inline void RexTree::FindLamps(float *out) {
+	lamps = 0;
+	memset(out, 0, LAMPS * 8 * sizeof(float));
+	found_.clear();
+	float light = 0.0f, all = 0.0f;
+	for (const RexTri &t : sorted_) {
+		const uint32_t a = (uint32_t)(t.color < 0.0f ? -t.color - 1.0f : t.color), b = t.small < 0 ? 0xFFFFFF : colors_[t.small];
+		const RexVec c = { (a & 255) * (b & 255) / 65025.0f, ((a >> 8) & 255) * ((b >> 8) & 255) / 65025.0f, ((a >> 16) & 255) * ((b >> 16) & 255) / 65025.0f };
+		const RexVec n = RexCross(t.a, t.b);
+		const float area = sqrtf(RexDot(n, n)) * 0.5f, lum = c.x * 0.299f + c.y * 0.587f + c.z * 0.114f;
+		const RexVec mid = t.v + (t.a + t.b) * 0.3333f;
+		const float weight = area / (1.0f + RexDot(mid, mid) / (scale * scale));
+		light += lum * weight;
+		all += weight;
+		if (std::max(c.x, std::max(c.y, c.z)) < 0.95f || lum < 0.45f || area > scale * scale * 0.1f) {
+			continue;
+		}
+		Lamp *to = nullptr;
+		for (Lamp &l : found_) {
+			const RexVec d = mid - l.mid * (1.0f / l.area);
+			const float reach = scale * 0.06f + sqrtf(l.area) * 0.8f;
+			if (RexDot(d, d) < reach * reach) {
+				to = &l;
+				break;
+			}
+		}
+		if (!to) {
+			if (found_.size() >= 64) {
+				continue;
+			}
+			found_.push_back({});
+			to = &found_.back();
+		}
+		to->mid = to->mid + mid * area;
+		to->color = to->color + c * area;
+		to->face = to->face + n * 0.5f;
+		to->area += area;
+	}
+	const float dark = all > 0.0f ? std::min(1.0f, std::max(0.0f, (0.6f - light / all) * 4.0f)) : 0.0f;
+	if (dark <= 0.0f) {
+		return;
+	}
+	for (Lamp &l : found_) {
+		const float k = l.area > 0.0f ? 1.0f / l.area : 0.0f;
+		l.radius = sqrtf(l.area * 0.0796f);
+		l.mid = l.mid * k;
+		l.color = l.color * (k * dark);
+		l.rank = sqrtf(RexDot(l.face, l.face)) * k > 0.65f || l.radius > scale * 0.2f || l.radius < scale * 0.004f ? 0.0f : l.radius / (sqrtf(RexDot(l.mid, l.mid)) + scale * 0.2f);
+	}
+	std::sort(found_.begin(), found_.end(), [](const Lamp &a, const Lamp &b) { return a.rank > b.rank; });
+	for (const Lamp &l : found_) {
+		if (l.rank <= 0.0f || lamps == LAMPS) {
+			break;
+		}
+		const float o[8] = { l.mid.x, l.mid.y, l.mid.z, l.radius, l.color.x, l.color.y, l.color.z, 0.0f };
+		memcpy(out + lamps * 8, o, sizeof(o));
+		lamps++;
+	}
 }
 
 inline bool RexTree::Hit(const RexVec &o, const RexVec &d, float reach) const {

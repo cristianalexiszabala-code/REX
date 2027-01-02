@@ -10,12 +10,17 @@ struct RexUB {
 	float how[4];  // strength of shadow and of light, rays per point, steps of each
 	float up[4];  // the world's up, strength of the mirror
 	float fog[4];  // end, slope (0 = none), strength of the detail, buffer pixels per game pixel
-	float geo[4];  // nodes of the tree, where the triangles start, a number that changes each frame, rays of each kind
+	float geo[4];  // nodes of the tree, lamps, a number that changes each frame, rays of each kind
 	float sun[4];  // toward the sun, strength of its light
 	float far_[4];  // size of the scene, 1 / images side by side, 1 or 2 if there's a frame before (which half of the points goes now), strength of the shadows
 	float back[3][4];  // from this camera to the one of the frame before
 	float before[4];  // half of the view and size of the scene then, how big a step of the depth is
 };
+
+// How much each level of the detail pushes; from 10 up, it also gives the surfaces relief.
+static inline float RexDetail(int level) { return level <= 0 ? 0.0f : level == 1 ? 0.7f : level == 2 ? 1.3f : 11.3f; }
+// Pixels per ray along a side. Past twice the size of the game more rays don't show, and they cost a lot.
+static inline int RexPerRay(int scale) { return scale <= 1 ? 1 : scale <= 3 ? 2 : scale <= 5 ? 3 : 4; }
 
 // Shared by the rays and the mirror: the point and the way its surface faces.
 static const char * const rexPointFs = R"(
@@ -132,10 +137,11 @@ static const char * const rexLitFs = R"(
       }
       float d = own - base / total;
       // Strong edges are already clear: the push is for what is faint.
-      d *= u_fog.z * fog / (1.0 + 14.0 * abs(d));
+      d *= mod(u_fog.z, 10.0) * fog / (1.0 + 14.0 * abs(d));
       outColor.rgb = clamp(outColor.rgb * (1.0 + d / (own + 0.08)), 0.0, 1.0);
     }
   }
+  float reached = 0.0;
   if (u_how.x > 0.0 || u_up.w > 0.0 || u_sun.w > 0.0) {
     bool solid = z < 90000.0 && fog > 0.0;
     vec4 sum = vec4(0.0, 0.0, 0.0, 0.0);
@@ -173,7 +179,10 @@ static const char * const rexLitFs = R"(
       outColor.rgb *= 1.0 - dark / total * u_far.w * fog;
       outColor.rgb *= 1.0 + max(open - dark, 0.0) / total * (u_sun.w - u_far.w) * vec3(1.5, 1.35, 1.1) * fog;
       outColor.rgb = outColor.rgb * (1.0 - sum.a * u_how.x) + outColor.rgb * sum.rgb * u_how.y;
+      // What's pale is smoother than the joints and the dirt: it reflects more.
+      shine *= 0.45 + 0.9 * LUM(outColor.rgb);
       outColor.rgb = outColor.rgb * (1.0 - shine.a) + shine.rgb;
+      reached = 1.0 - dark / total;
     }
     if (u_sun.w > 0.0) {
       // Dust shines the most when looking toward the sun.
@@ -183,12 +192,41 @@ static const char * const rexLitFs = R"(
       outColor.rgb += (1.0 - outColor.rgb) * vec3(1.0, 0.9, 0.72) * (air / airs * glow);
     }
   }
+  if (u_fog.z > 5.0 && z < 90000.0 && fog > 0.0) {
+#define PLACE(q) vec3(((q) * 2.0 - 1.0) * u_proj.zw * DIST(q), DIST(q))
+    // Relief: in a texture what's pale tends to stick out and what's dark to be a joint. Its slopes turn toward the light or away.
+    vec2 dx = vec2(u_fog.w / u_size.z, 0.0);
+    vec2 dy = vec2(0.0, u_fog.w / u_size.w);
+    vec3 p = PLACE(uv);
+    vec3 l = p - PLACE(uv - dx);
+    vec3 r = PLACE(uv + dx) - p;
+    vec3 b = p - PLACE(uv - dy);
+    vec3 t = PLACE(uv + dy) - p;
+    vec3 sx = abs(l.z) < abs(r.z) ? l : r;
+    vec3 sy = abs(b.z) < abs(t.z) ? b : t;
+    vec3 n = normalize(cross(sx, sy));
+    if (dot(n, p) > 0.0) n = -n;
+    // Only within the same surface: an edge between two things isn't relief.
+    float same = step(max(max(abs(l.z), abs(r.z)), max(abs(b.z), abs(t.z))), z * 0.03);
+    vec2 slope = vec2(LUM(TEX(tex, uv + dx).rgb) - LUM(TEX(tex, uv - dx).rgb), LUM(TEX(tex, uv + dy).rgb) - LUM(TEX(tex, uv - dy).rgb));
+    // A step of 1/31 is only a console that has few colors: those bands aren't relief.
+    float steep = length(slope);
+    slope = slope * 7.0 / (1.0 + 7.0 * steep) * smoothstep(0.035, 0.09, steep) * same * fog;
+    vec3 m = normalize(n - normalize(sx) * slope.x - normalize(sy) * slope.y);
+    vec3 eye = -normalize(p);
+    vec3 light = u_sun.w > 0.0 ? u_sun.xyz : normalize(u_up.xyz + eye * 0.5);
+    outColor.rgb *= clamp(1.0 + 0.8 * (dot(m, light) - dot(n, light)), 0.45, 1.6);
+    // And it shines where the light bounces toward the eye.
+    float spark = pow(max(dot(m, normalize(light + eye)), 0.0), 36.0) * max(dot(n, light), 0.0);
+    outColor.rgb += (1.0 - outColor.rgb) * spark * 0.7 * reached * u_far.w * fog;
+  }
 )";
 
 // A ray against the tree: how far it got (or `reach`), which way what it hit faces, and its color.
 static const char * const rexTraceFunctions = R"(
 #define GEO(i) texelFetch(rays, ivec2((i) & 1023, (i) >> 10), 0)
 #define TRIANGLE 5
+#define LAMPS 8
 // The texture of a triangle where it was hit. Below zero, a hole.
 float rexTexel(int from, ivec2 q) {
   q &= 31;
@@ -283,7 +321,8 @@ static const char * const rexPathFs = R"(
     float skin = z * 0.0008 + 3.0 * z * z * u_before.w / abs(u_proj.x);  // Triangles are exact: close to them, what touches the ground is seen.
     vec3 o = p + n * skin;
     int nodes = int(u_geo.x);
-    int tris = int(u_geo.y);
+    int lamps = int(u_geo.y);
+    int tris = nodes * 2 + LAMPS * 2;
     int many = int(u_geo.w);
     bool best_ = u_geo.w > 1.5;
     vec3 face;
@@ -307,12 +346,32 @@ static const char * const rexPathFs = R"(
         }
       }
       outColor *= FOG(z) / float(many);
+      if (lamps > 0) {
+        // One lamp each time, and a different point of it: the frames add them up.
+        int which = nodes * 2 + min(int(fract(start * 7.0 + turn) * float(lamps)), lamps - 1) * 2;
+        vec4 lamp = GEO(which);
+        vec3 glow = GEO(which + 1).rgb;
+        float f = turn * 6.28318;
+        float h = start * 2.0 - 1.0;
+        vec3 to = lamp.xyz + vec3(cos(f) * sqrt(1.0 - h * h), sin(f) * sqrt(1.0 - h * h), h) * lamp.w * 0.7 - o;
+        float far = length(to);
+        to /= far;
+        float facing = dot(n, to);
+        if (facing > 0.0 && far > lamp.w * 1.3) {
+          float near = far / (lamp.w * 8.0);
+          float power = facing * float(lamps) / (0.15 + near * near);
+          if (power > 0.02 && rexTrace(o, to, far - lamp.w * 1.25, nodes, tris, true, face, paint) >= far - lamp.w * 1.25) outColor.rgb += glow * 0.8 * min(power, 1.4) * FOG(z);
+        }
+      }
     } else if (column < 1.5) {
       // Round things don't count, not even their top.
       float flat_ = smoothstep(0.88, 0.97, dot(n, u_up.xyz)) * (1.0 - smoothstep(0.03, 0.08, length(bend)));
       if (flat_ > 0.0 && u_up.w > 0.0) {
         vec3 e = normalize(p);
         vec3 d = reflect(e, u_up.xyz);
+        // No floor is a perfect mirror: the farther what it reflects, the blurrier.
+        vec3 a = normalize(cross(d, vec3(0.31, 0.17, 0.93)));
+        d = normalize(d + (a * cos(turn * 6.28318) + cross(d, a) * sin(turn * 6.28318)) * sqrt(start) * 0.03);
         float edge = 1.0 - max(dot(-e, u_up.xyz), 0.0);
         float reach = u_far.x * 8.0;
         float l = rexTrace(o, d, reach, nodes, tris, false, face, paint);
@@ -358,7 +417,7 @@ static const char * const rexPathFs = R"(
     int steps = z < 90000.0 && u_geo.w < 1.5 ? 1 : 2;
     for (int i = 0; i < steps; i++) {
       float s = end * (float(i) + turn) / float(steps);
-      if (rexTrace(way * s, u_sun.xyz, u_far.x * 4.0, int(u_geo.x), int(u_geo.y), true, face, paint) >= u_far.x * 4.0) outColor.r += 1.0 / float(steps);
+      if (rexTrace(way * s, u_sun.xyz, u_far.x * 4.0, int(u_geo.x), int(u_geo.x) * 2 + LAMPS * 2, true, face, paint) >= u_far.x * 4.0) outColor.r += 1.0 / float(steps);
     }
     outColor.r *= 1.0 - exp(-end / u_far.x);
   } else if (column > 1.5) {

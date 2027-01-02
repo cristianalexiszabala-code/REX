@@ -62,7 +62,7 @@ public:
 		lit = true;
 		if(!On() || world.w < 64 || world.h < 64 || Count() < 20 || !Fit() || !Prepare()) return;
 		const int w = (int)(world.w * world.scale), h = (int)(world.h * world.scale);
-		const int half = world.scale > 1 ? 2 : 1, rw = w / half, rh = h / half;
+		const int half = RexPerRay((int)world.scale), rw = w / half, rh = h / half;
 		const bool trace = rays >= 4 && Scene();
 		const int level = std::min(rays, 3);
 		Target(copy_, w, h, GL_RGBA8, true);
@@ -86,7 +86,7 @@ public:
 		    {(float)rw, (float)rh, (float)w, (float)h},
 		    {shadow[level], light[level], count[level], steps[level]},
 		    {up_.x, up_.y, up_.z, mirror > 0 ? (mirror > 1 ? 0.8f : 0.4f) : 0.0f},
-		    {0.0f, 0.0f, detail > 0 ? (detail > 1 ? 1.3f : 0.7f) : 0.0f, std::max(1.0f, world.scale)},
+		    {0.0f, 0.0f, RexDetail(detail), std::max(1.0f, world.scale)},
 		};
 		ub.before[3] = (float)(1 / 4294967296.0 + nearest / 4294967296.0 * 6e-8);  // Enteros guardados en un decimal de 32 bits.
 		GLuint rayImage = atlas_.color;
@@ -471,7 +471,7 @@ protected:
 		seen_sun_ = hasBefore_ ? seen_sun_ + (sees - seen_sun_) * 0.08f : sees;
 
 		ub.up[0] = up_.x; ub.up[1] = up_.y; ub.up[2] = up_.z;
-		ub.geo[0] = (float)nodes; ub.geo[1] = (float)(nodes * 2);
+		ub.geo[0] = (float)nodes; ub.geo[1] = (float)lamps;
 		ub.geo[2] = (float)(count_++ % 1024) * 0.618034f; ub.geo[2] -= std::floor(ub.geo[2]);
 		ub.geo[3] = rays > 4 ? 2.0f : 1.0f;
 		ub.sun[0] = sun_.x; ub.sun[1] = sun_.y; ub.sun[2] = sun_.z; ub.sun[3] = 0.5f;

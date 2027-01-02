@@ -1,6 +1,7 @@
 # Escena de prueba para los rayos: un cuarto cerrado con una claraboya de reja, cajas y bolas, sin sombras. Firmado: CAZU
 # Necesita Pillow. Las barras de encima son «marcadores»: los rayos no deben tocarlas.
-# cuarto.py salida.elf [0,0.06,0.12,0.06]: lo segundo es dónde va la cámara en cada cuadro, para probar en movimiento.
+# cuarto.py salida.elf [0,0.06,0.12,0.06] [piedra]: lo segundo es dónde va la cámara en cada cuadro, para probar en movimiento.
+# Con «piedra», las paredes y el piso llevan textura de piedra y hay una lámpara.
 import struct,math,sys
 B=0x08804000
 f24=lambda x: struct.unpack('<I',struct.pack('<f',x))[0]>>8
@@ -31,6 +32,8 @@ quad((-4,-2,-6),(4,-2,-6),(4,3,-6),(-4,3,-6),g)
 quad((-4,-2,2),(-4,-2,-6),(-4,3,-6),(-4,3,2),(.9,.15,.1)); quad((4,-2,-6),(4,-2,2),(4,3,2),(4,3,-6),(.15,.75,.2))
 caja(-1.9,-3.9,.9,2.6,.9,.35,g); caja(1.6,-2.6,.8,1.2,.8,-.4,(.3,.5,.95)); caja(3.3,-5.2,.35,4.5,.35,0,g); caja(-3.4,-1.2,.5,.5,.5,.1,(.95,.75,.2))
 bola(1.6,-.2,-2.6,.6,(.95,.6,.2)); bola(-.3,-1.45,-1.6,.55,g); bola(-1.0,-1.7,-.9,.3,(.9,.3,.7)); bola(3.0,-1.5,-3.6,.5,g)
+PIEDRA='piedra' in sys.argv
+if PIEDRA: bola(-3.2,-.35,-1.2,.3,(3,2.1,.9))
 t=(.55,.5,.45)
 def techo(x0,x1,z0,z1): quad((x0,3,z0),(x1,3,z0),(x1,3,z1),(x0,3,z1),t); quad((x0,3.2,z0),(x1,3.2,z0),(x1,3.2,z1),(x0,3.2,z1),t)
 techo(-4,0,-6,14);techo(2.6,14,-6,14);techo(0,2.6,-6,-4.6);techo(0,2.6,-2,14)
@@ -44,9 +47,14 @@ T1=Image.new('RGBA',(64,64)); d=ImageDraw.Draw(T1)
 for i in range(64):
     for j in range(64):
         k=random.randint(-9,9)+(12 if (i//32+j//32)%2 else -14); T1.putpixel((i,j),(196+k,186+k,166+k,255) if i%32 and j%32 else (118,108,96,255))
+if PIEDRA:
+    for i in range(64):
+        for j in range(64):
+            f=j//16; x=(i+f%2*16)%32; y=j%16; b=min(x,31-x,y,15-y); k=((i+f%2*16)//32*7+f*5)%4*9+random.randint(-14,14)
+            T1.putpixel((i,j),(74+k//3,66+k//3,58+k//3,255) if b<1 else (150+k+(14 if x<4 or y<3 else -12 if x>28 or y>12 else 0),)*2+(132+k,255))
 T2=Image.new('RGBA',(64,64),(0,0,0,0)); d=ImageDraw.Draw(T2)
 for k in range(0,64,16): d.rectangle((k,0,k+4,63),fill=(70,60,50,255)); d.rectangle((0,k,63,k+4),fill=(70,60,50,255))
-G=tq([(-4,-2,2),(4,-2,2),(4,-2,-6),(-4,-2,-6)],[(0,6),(6,6),(6,0),(0,0)],.93)+tq([(0,3.1,-4.6),(2.6,3.1,-4.6),(2.6,3.1,-2),(0,3.1,-2)],[(0,1),(1,1),(1,0),(0,0)],.95)
+G=(b'' if not PIEDRA else tq([(-3.99,-2,2),(-3.99,-2,-6),(-3.99,3,-6),(-3.99,3,2)],[(0,3),(5,3),(5,0),(0,0)],.8)+tq([(-4,-2,-5.99),(4,-2,-5.99),(4,3,-5.99),(-4,3,-5.99)],[(0,3),(5,3),(5,0),(0,0)],.9)+tq([(3.99,-2,-6),(3.99,-2,2),(3.99,3,2),(3.99,3,-6)],[(0,3),(5,3),(5,0),(0,0)],.65))+tq([(-4,-2,2),(4,-2,2),(4,-2,-6),(-4,-2,-6)],[(0,6),(6,6),(6,0),(0,0)],.93)+tq([(0,3.1,-4.6),(2.6,3.1,-4.6),(2.6,3.1,-2),(0,3.1,-2)],[(0,1),(1,1),(1,0),(0,0)],.95)
 P=[(0,0),(1,0),(2,0)]
 A=[]; 
 c=lambda op,a=0:A.append(op<<24|a&0xffffff)
@@ -71,7 +79,7 @@ def lista(fb,vaddr):
     def tex(a): c(0xA0,a);c(0xA8,(a>>8)&0xF0000|64);c(0xB8,6<<8|6);c(0xC3,3);c(0xC2,0);c(0xC0,0);c(0xC8,0);c(0xC6,0x101);c(0xC7,0);c(0xC9,0);c(0xCB)
     c(0x1E,1);c(0x48,f24(1.));c(0x49,f24(1.));c(0x4A,0);c(0x4B,0);c(0x12,3|7<<2|3<<7)
     w=v+len(V); c(0x10,(w>>8)&0xF0000);c(0x01,w)
-    for k in (0,1): tex(TX(w)+0x4000*k); c(0xC9,0x100*k); c(0x22,k); c(0xDB,6|0x10<<8|0xff<<16); c(0x04,3<<16|6)
+    for k in (0,1): tex(TX(w)+0x4000*k); c(0xC9,0x100*k); c(0x22,k); c(0xDB,6|0x10<<8|0xff<<16); c(0x04,3<<16|(24 if PIEDRA and not k else 6))
     c(0x1E,0);c(0x22,0);c(0x23,0);c(0x12,1<<23|7<<2|2<<7);h=TX(w)+0x8000;c(0x10,(h>>8)&0xF0000);c(0x01,h);c(0x04,6<<16|6)
     c(0x0F);c(0x0C)
     return struct.pack('<%dI'%len(A),*A)
