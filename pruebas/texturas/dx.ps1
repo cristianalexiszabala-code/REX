@@ -51,3 +51,11 @@ Poner $d 'x86_64'
 Jugar 'segunda' 70 | Out-Null
 $e = Estado $dir; Write-Host "Unity segunda vez: $($e | Out-String)"
 if ([int]$e.puestas -lt 1) { throw 'Unity no recibio ninguna mejorada' }
+
+# Todo en su sitio: por zonas de 16 puntos las dos fotos son iguales; de cerca se nota el tramado.
+function Zonas($f, $n) { $b = New-Object System.Drawing.Bitmap $f; $c = New-Object System.Drawing.Bitmap $b, ([int]($b.Width / $n)), ([int]($b.Height / $n)); $b.Dispose(); $c }
+foreach ($n in 16, 1) {
+  $a = Zonas "$sal\unity_primera.png" $n; $b = Zonas "$sal\unity_segunda.png" $n; $s = 0; $k = 0
+  for ($y = 0; $y -lt $a.Height; $y += [Math]::Max(1, [int](24 / $n))) { for ($x = 0; $x -lt $a.Width; $x += [Math]::Max(1, [int](24 / $n))) { $p = $a.GetPixel($x, $y); $q = $b.GetPixel($x, $y); $s += [Math]::Abs($p.G - $q.G); $k++ } }
+  Write-Host ("Unity, diferencia media con zonas de {0}: {1:n2} de 255" -f $n, ($s / $k))
+}
