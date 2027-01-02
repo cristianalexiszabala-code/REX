@@ -156,11 +156,13 @@ fn de_9(p: &Path) -> bool {
 
 /// Guarda la mejorada como la quiere la gráfica: comprimida (BC7; DirectX 9 no lo tiene y usa
 /// DXT1 o DXT5) y con sus tamaños chicos.
-pub fn guardar(im: &RgbaImage, p: &Path) -> Result<(), String> {
+pub fn guardar(im: &RgbaImage, p: &Path) -> Result<(), String> { guardar_para(im, p, de_9(p)) }
+
+/// Igual, diciendo si el juego es de DirectX 9 (para escribir primero fuera de rex_hd).
+pub fn guardar_para(im: &RgbaImage, p: &Path, nueve: bool) -> Result<(), String> {
     let (w, h) = im.dimensions();
     // Los bloques piden múltiplos de 4; las pocas que no lo son van sin comprimir.
     let en_bloques = w % 4 == 0 && h % 4 == 0;
-    let nueve = de_9(p);
     let niveles = 32 - w.max(h).leading_zeros();
     let opaca = im.pixels().all(|p| p[3] == 255);
     let formato = match (en_bloques, nueve) {

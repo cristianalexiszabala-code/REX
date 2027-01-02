@@ -275,28 +275,34 @@ fn godot_en_rex_hd() {
 }
 
 #[test]
-fn directx_en_mejoradas() {
-    let d = carpeta("dx");
-    pon(&d, "dll/d3d11.dll", b"....rex_gancho_buscar....");
+fn directx_en_mejoradas() { en_directx(11, "d3d11.dll", 98); }
+
+/// DirectX 9 no entiende BC7: la traducida va en DXT1 o DXT5.
+#[test]
+fn directx9_en_mejoradas() { en_directx(9, "d3d9.dll", 77); }
+
+fn en_directx(version: u8, dll: &str, formato: u32) {
+    let d = carpeta(&format!("dx{version}"));
+    pon(&d, "dll/gancho.dll", b"....rex_gancho_buscar....");
     let dibujo = RgbaImage::from_fn(32, 32, |x, y| Rgba([(x * 8) as u8, (y * 8) as u8, 40, 255]));
     directx::guardar(&dibujo, &d.join("juego/rex_hd/vistas/aa.rxt")).unwrap();
     pon(&d, "juego/rex_hd/rex.json", b"{}");
     let sitio = || {
-        let s = directx::Sitio { carpeta: d.join("juego"), exe: "j.exe".into(), de_64: true };
-        Sitio::con_pintor(juego::abrir_directx(s, Some(d.join("dll/d3d11.dll"))), pintor).unwrap()
+        let s = directx::Sitio { carpeta: d.join("juego"), exe: "j.exe".into(), de_64: true, version };
+        Sitio::con_pintor(juego::abrir_directx(s, Some(d.join("dll/gancho.dll"))), pintor).unwrap()
     };
     let mut s = sitio();
     buscar(&mut s, "Inicio");
     assert_eq!(s.poner().unwrap(), 1);
     let m = d.join("juego/rex_hd/mejoradas/aa.rxt");
-    assert_eq!(directx::medir(&m).map(|c| (c.ancho, c.alto)), Some((64, 64)));
-    assert!(d.join("juego/d3d11.dll").is_file());
+    assert_eq!(directx::medir(&m).map(|c| (c.ancho, c.alto, c.formato)), Some((64, 64, formato)));
+    assert!(d.join("juego").join(dll).is_file());
     let puesta = fs::read(&m).unwrap();
     // Sin la vista y desde cero: se sigue leyendo un original, nunca la traducida.
     sitio().poner().unwrap();
     assert_eq!(fs::read(&m).unwrap(), puesta);
     sitio().quitar().unwrap();
-    assert!(!m.exists() && !d.join("juego/d3d11.dll").exists());
+    assert!(!m.exists() && !d.join("juego").join(dll).exists());
     // Sobre una mejorada de las texturas: vuelve byte a byte.
     directx::guardar(&imageops::resize(&dibujo, 64, 64, FilterType::Triangle), &m).unwrap();
     let mejorada = fs::read(&m).unwrap();

@@ -305,7 +305,7 @@ impl Sitio {
             let nueva = (self.pintor)(&base, &e.bloques, 2);
             if nueva == base { return Ok(None); }
             if self.juego.motor == Motor::Directx {
-                directx::guardar(&nueva, tmp)?;
+                directx::guardar_para(&nueva, tmp, self.juego.sitio.as_ref().is_some_and(|s| s.version == 9))?;
             } else {
                 let mut v = vec![];
                 WebPEncoder::new_lossless(&mut v).write_image(&nueva, w, a, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;

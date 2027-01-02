@@ -111,7 +111,7 @@ pub(crate) fn antitrampas(j: &Juego, carpeta: &str) -> Vec<String> {
 }
 
 /// ¿El sitio de la .dll de REX lo ocupa otro programa (ReShade, DXVK)?
-fn ajena(j: &Juego) -> bool {
+pub(crate) fn ajena(j: &Juego) -> bool {
     let p = j.raiz.join(j.dll_directx());
     p.exists() && !directx::es_nuestra(&p)
 }

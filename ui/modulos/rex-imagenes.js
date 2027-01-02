@@ -229,7 +229,7 @@
         return;
       }
       // En DirectX, poner la .dll de REX se avisa antes.
-      if (que === "poner" && v.falta_dll && !await root.RexDialogo.preguntar({ titulo: tr("¿Activar en este juego?"), texto: tr("REX pone un archivo (d3d11.dll) en la carpeta del juego para ver y cambiar sus imágenes, y se quita con un botón. Úsalo solo en juegos de un jugador."), si: tr("Activar"), no: tr("Cancelar") })) return;
+      if (que === "poner" && v.falta_dll && !await root.RexDialogo.preguntar({ titulo: tr("¿Activar en este juego?"), texto: tr("REX pone un archivo (d3d11.dll) en la carpeta del juego para ver y cambiar sus imágenes, y se quita con un botón. Úsalo solo en juegos de un jugador.").replace("d3d11.dll", v.dll || "d3d11.dll"), si: tr("Activar"), no: tr("Cancelar") })) return;
       if (!await root.RexDialogo.juegoCerrado(de)) return;
       ocupado = true; pintar();
       await cola;

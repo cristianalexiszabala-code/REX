@@ -117,6 +117,8 @@ pub struct Vista {
     por_leer: bool,
     /// Solo DirectX: el cargador (.dll) aún no está en el juego.
     falta_dll: bool,
+    /// Solo DirectX: el archivo que REX pone en el juego.
+    dll: &'static str,
     /// Por qué aquí no se puede («trampas: …», «otra» u «motor»).
     no: Option<String>,
 }
@@ -141,8 +143,9 @@ pub async fn imagenes_ver(app: AppHandle, carpeta: String) -> Result<Vista, Stri
         };
         if j.motor == Motor::Directx {
             v.falta_dll = !j.puesto();
+            v.dll = j.dll_directx();
             let trampas = crate::texturas::antitrampas(j, &carpeta);
-            v.no = if !trampas.is_empty() { Some(format!("trampas:{}", trampas.join(", "))) } else if v.falta_dll && j.raiz.join(rex_texturas::directx::DLL).exists() { Some("otra".into()) } else { None };
+            v.no = if !trampas.is_empty() { Some(format!("trampas:{}", trampas.join(", "))) } else if v.falta_dll && crate::texturas::ajena(j) { Some("otra".into()) } else { None };
         }
         Ok(v)
     }).await.map_err(|e| format!("Fallo interno: {e}"))?
