@@ -13,7 +13,7 @@ Partes de terceros (cada una con su propia licencia):
 - fxtranslate (traductor sin IA, MPL-2.0), copia modificada en terceros/fxtranslate con sus fuentes y su licencia.
 - OptiScaler, Magpie y Lossless Scaling se usan como programas externos; REX no los incluye.
 - Texturas mejoradas: Real-ESRGAN (BSD-3-Clause) y realesrgan-ncnn-vulkan (MIT) © Xintao Wang; REX los baja de su autor, no los trae dentro.
-- Texturas en juegos de DirectX 11 (rex-gancho): MinHook (BSD-2-Clause) © Tsuda Kageyu; intel_tex_2 / ISPC Texture Compressor (MIT) © Traverse Research e Intel; texture2ddecoder (MIT/Apache-2.0).
+- Texturas en juegos de DirectX 11 (rex-gancho): MinHook (BSD-2-Clause) © Tsuda Kageyu; block_compression (MIT) © Nils Hasenbanck, basado en ISPC Texture Compressor (MIT) © Intel; texture2ddecoder (MIT/Apache-2.0).
 
 Fotos de los fondos (ui/fondos/), dominio público de la NASA salvo indicación:
 - montana.jpg (Montaña Mística, Nebulosa de Carina): NASA, ESA, M. Livio y el equipo del 20.º aniversario del Hubble (STScI).

@@ -1,18 +1,11 @@
 //! Juegos de Windows que dibujan con DirectX 11 (Unity, Unreal, GameMaker y otros): la d3d11.dll
 //! de REX (rex-gancho) va junto al .exe, anota las imágenes que el juego usa y pone las mejoradas.
 use crate::formato::{bloque, cabeza, clase, fila, guardar as guardar_rxt, leer, Cabeza};
+use block_compression::{encode::compress_rgba8, BC7Settings, CompressionVariant};
 use image::RgbaImage;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-
-// El compresor BC7 trae un trozo de C++ que en Linux y Mac hay que enlazar a mano.
-#[cfg(target_os = "linux")]
-#[link(name = "stdc++")]
-extern "C" {}
-#[cfg(target_os = "macos")]
-#[link(name = "c++")]
-extern "C" {}
 
 pub const DLL: &str = "d3d11.dll";
 /// Está en toda d3d11.dll de REX y en ninguna otra.
@@ -147,12 +140,26 @@ pub fn guardar(im: &RgbaImage, p: &Path) -> Result<(), String> {
         if bc7 {
             let (bw, bh) = (n.width().next_multiple_of(4), n.height().next_multiple_of(4));
             let lleno = if (bw, bh) == n.dimensions() { n.clone() } else { RgbaImage::from_fn(bw, bh, |x, y| *n.get_pixel(x.min(n.width() - 1), y.min(n.height() - 1))) };
-            let a = if opaca { intel_tex_2::bc7::opaque_very_fast_settings() } else { intel_tex_2::bc7::alpha_very_fast_settings() };
-            datos.extend(intel_tex_2::bc7::compress_blocks(&a, &intel_tex_2::RgbaSurface { data: lleno.as_raw(), width: bw, height: bh, stride: bw * 4 }));
+            // Los rápidos: 4 a 15 veces menos tiempo y la diferencia no se ve (error medio por debajo de 1 en 255).
+            let a = if opaca { BC7Settings::opaque_ultra_fast() } else { BC7Settings::alpha_ultrafast() };
+            comprimir(a, &lleno, &mut datos);
         } else { datos.extend_from_slice(n.as_raw()); }
     }
     fs::create_dir_all(p.parent().ok_or("ruta")?).map_err(|e| e.to_string())?;
     guardar_rxt(p, &Cabeza { ancho: w, alto: h, niveles, formato: if bc7 { 98 } else { 28 } }, &datos).map_err(|e| format!("No pude guardar (¿disco lleno?): {e}"))
+}
+
+/// Por franjas, en todos los núcleos: 4K de una sola vez tardaría varios segundos.
+fn comprimir(a: BC7Settings, im: &RgbaImage, datos: &mut Vec<u8>) {
+    let (w, desde) = (im.width(), datos.len());
+    datos.resize(desde + (w * im.height()) as usize, 0);
+    let nucleos = std::thread::available_parallelism().map_or(2, |n| n.get() as u32);
+    let alto = im.height().div_ceil(nucleos).next_multiple_of(4).max(64);
+    std::thread::scope(|s| {
+        for (pintura, bloques) in im.as_raw().chunks((w * alto * 4) as usize).zip(datos[desde..].chunks_mut((w * alto) as usize)) {
+            s.spawn(move || compress_rgba8(CompressionVariant::BC7(a), pintura, bloques, w, bloques.len() as u32 / w, w * 4));
+        }
+    });
 }
 
 fn mitad(im: &RgbaImage) -> RgbaImage {

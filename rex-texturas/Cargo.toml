@@ -18,7 +18,8 @@ serde-pickle = "1"
 lz4_flex = { version = "0.11", default-features = false, features = ["std", "safe-encode", "safe-decode", "frame"] }
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 texture2ddecoder = "0.1"
-intel_tex_2 = "0.5"
+# En Rust puro: el de Intel trae C++ que choca con la voz al armar el .exe.
+block_compression = { version = "0.11", default-features = false, features = ["bc7"] }
 
 [profile.dev]
 opt-level = 2
