@@ -21,9 +21,11 @@ ver() { adb shell uiautomator dump /sdcard/u.xml > /dev/null; adb shell cat /sdc
 tocar() {
   local xy; xy=$(ver | grep -oP "text=\"[^\"]*$1[^\"]*\"[^>]*bounds=\"\K[^\"]+" | head -1 | tr -c '0-9\n' ' ' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
   # Puede estar más abajo: se corre la hoja.
-  for k in 1 2 3; do [ -n "$xy" ] && break; adb shell input swipe $((L*6/10)) $((A*8/10)) $((L*6/10)) $((A*3/10)) 400; sleep 1
+  for k in 1 2 3; do [ -n "$xy" ] && break; adb shell input swipe $((L*2/10)) $((A*8/10)) $((L*2/10)) $((A*3/10)) 400; sleep 1
     xy=$(ver | grep -oP "text=\"[^\"]*$1[^\"]*\"[^>]*bounds=\"\K[^\"]+" | head -1 | tr -c '0-9\n' ' ' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}'); done
   [ -n "$xy" ] || { echo "::error::No encuentro «$1»"; MAL=1; return 1; }; adb shell input tap $xy; sleep 2; }
+# «Atrás» va un paso: de una hoja al menú, y del menú al juego.
+atras() { adb shell input keyevent BACK; sleep 2; }; cerrar() { atras; atras; }
 adb logcat -c
 adb shell "am start -W -n $P/$P.RexPs1 --es pedido '$E'"; sleep 25; foto 1_juego
 # Una llamada: al volver, el juego espera a la persona.
@@ -37,24 +39,24 @@ if [ $C = psp ]; then
 fi
 T=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); A=${T%x*}; L=${T#*x}; [ "$A" -gt "$L" ] && { x=$A; A=$L; L=$x; }
 adb shell input tap $((L/2 + A*75/1000)) $((A*7/100)); sleep 12; foto 2_trucos
-tocar "❤️ Vida infinita"; sleep 6; foto 3_buscar
-tocar "No veo el número .es una barra"; adb shell input keyevent BACK; sleep 3; foto 4_letrero
-for i in 1 2 3; do tocar "cuando cambie" || break; ver | grep -q "Dejar fijo" && break; tocar "Bajó"; sleep 2; ver | grep -q "Dejar fijo" && break; adb shell input keyevent BACK; sleep 3; done
+tocar "Vida infinita"; sleep 6; foto 3_buscar
+tocar "No veo el número .es una barra"; cerrar; foto 4_letrero
+for i in 1 2 3; do tocar "cuando cambie" || break; ver | grep -q "Dejar fijo" && break; tocar "Bajó"; sleep 2; ver | grep -q "Dejar fijo" && break; cerrar; done
 foto 5_encontrado; tocar "Dejar fijo"; sleep 2; foto 6_fijo
-adb shell input keyevent BACK; sleep 3; foto 7_infinita
-adb shell input keyevent BACK; sleep 2; tocar "Rendimiento"; foto 8_ajustes
+cerrar; foto 7_infinita
+atras; foto 7b_menu; tocar "Imagen y velocidad"; foto 8_ajustes
 # Imágenes intermedias: que la gráfica las acepte y el juego siga ahí.
-tocar "Más de 60 FPS"; foto 8b_medias; adb shell input keyevent BACK; sleep 12; foto 8c_con_medias; adb shell input keyevent BACK; sleep 2; tocar "Rendimiento"
-tocar "más detallado"; sleep 4; foto 8d_detalle; sleep 50; foto 8e_detallado; adb shell input keyevent BACK; sleep 2
+tocar "Más de 60 FPS"; foto 8b_medias; cerrar; sleep 10; foto 8c_con_medias; atras; tocar "Imagen y velocidad"
+tocar "más detalle"; sleep 4; foto 8d_detalle; sleep 50; foto 8e_detallado; adb shell input keyevent BACK; sleep 2
 adb logcat -d -s rex rex-ps1 | grep -E "programa de la gráfica|no aceptó|no pude mostrar" && { echo "::error::La gráfica no aceptó la nitidez o las imágenes intermedias"; MAL=1; }
-tocar "Partida"; tocar "Guardar"; foto 9_partida
+tocar "Guardar y cargar"; tocar 'Guardar" '; foto 9_partida
 # Con calor (Android lo finge) el juego no debe perder imágenes: solo sale el aviso y ❄️ en el contador.
-adb shell cmd thermalservice override-status 3; adb shell input keyevent BACK; sleep 6; foto 9a_calor; adb shell cmd thermalservice reset; adb shell input keyevent BACK; sleep 2
+adb shell cmd thermalservice override-status 3; cerrar; sleep 4; foto 9a_calor; adb shell cmd thermalservice reset; adb shell input keyevent BACK; sleep 2
 # Controles solo para este juego y una combinación de plantilla, que se vea en la pantalla.
 tocar "Controles"; tocar "solo para este juego"; foto 9b_propios; tocar "Crear una combinación"; tocar "Dos botones a la vez"; tocar "Guardar"; tocar "Listo"; foto 9c_combo
 ver | grep -q "✕+○" || { echo "::error::No quedó la combinación"; MAL=1; }
-adb shell input keyevent BACK; sleep 3; foto 9d_combo_en_pantalla; adb shell input keyevent BACK; sleep 2
-tocar "Rendimiento"; tocar "Buscar lo mejor"; sleep 4; foto 10_buscando; sleep 45; foto 11_mejor; adb shell input keyevent BACK; sleep 2; tocar "Salir"; sleep 6
+cerrar; foto 9d_combo_en_pantalla; adb shell input keyevent BACK; sleep 2
+tocar "Imagen y velocidad"; tocar "Buscar lo mejor"; sleep 4; foto 10_buscando; sleep 45; foto 11_mejor; adb shell input keyevent BACK; sleep 2; tocar "Salir"; sleep 6
 adb shell ls -lR $D/rapidas $D/nucleo | head -60
 [ $C != psp ] || grep -q a /tmp/c/ini.txt || echo "::warning::El núcleo no leyó ppsspp.ini"
 adb shell ls $D/rapidas/prueba | grep -q 0.estado || { echo "::error::No guardó al salir"; MAL=1; }
