@@ -25,4 +25,4 @@ codegen-units = 1
 strip = true
 
 [target.'cfg(windows)'.dev-dependencies]
-windows = { version = "0.61", features = ["Win32_Graphics_Direct3D_Fxc", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel"] }
+windows = { version = "0.61", features = ["Win32_Graphics_Direct3D_Fxc", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel"] }
