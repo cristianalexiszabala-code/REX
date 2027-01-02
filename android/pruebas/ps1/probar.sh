@@ -32,7 +32,7 @@ Y
 atras() { adb shell input keyevent BACK; sleep 2; }
 tocar() { buscar "$1"
   # Puede estar más abajo: se corre la hoja (con el dedo dentro del menú).
-  for k in 1 2 3 4; do [ -s /tmp/xy ] && break; adb shell input swipe $((L*2/10)) $((A*8/10)) $((L*2/10)) $((A*3/10)) 400; sleep 1; buscar "$1"; done
+  for k in 1 2 3 4 5 6 7 8; do [ -s /tmp/xy ] && break; adb shell input swipe $((L*2/10)) $((A*8/10)) $((L*2/10)) $((A*3/10)) 400; sleep 1; buscar "$1"; done
   [ -s /tmp/xy ] || { echo "::error::No encuentro «$1»"; MAL=1; return; }; adb shell input tap $(cat /tmp/xy); sleep 2; }
 tocar "Guardar y cargar"; foto 2b_partida; atras; tocar Trucos; foto 3_trucos
 tocar "Dinero"; foto 4_buscar
