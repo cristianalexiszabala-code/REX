@@ -15,6 +15,8 @@ use std::time::{Duration, Instant};
 use rex_parche_nucleo::crear::Cambio;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+// Las texturas mejoradas ponen su propia línea en el mismo override.cfg: ninguno borra la del otro.
+use rex_texturas::godot::{con_linea, sin_linea, LINEA as TEXTURAS};
 
 use super::{escribir_juego, rpgmaker, unity};
 
@@ -118,13 +120,7 @@ fn idioma(c: &str) -> &str {
 
 /// El override.cfg del juego (o uno nuevo) con la línea que carga el guion.
 fn con_autoload(viejo: &str, ruta: &str) -> String {
-    let linea = format!("REXTraductor=\"*{ruta}\"");
-    let mut v: Vec<&str> = viejo.lines().filter(|l| !l.starts_with("REXTraductor=")).collect();
-    match v.iter().position(|l| l.trim() == "[autoload]") {
-        Some(i) => v.insert(i + 1, &linea),
-        None => v.extend(["[autoload]", &linea]),
-    }
-    v.join("\n") + "\n"
+    con_linea(viejo, &format!("REXTraductor=\"*{ruta}\""))
 }
 
 /// ¿Se ve en pantalla? Quita claves sueltas («MENU_START»), rutas y nombres internos.
@@ -172,9 +168,14 @@ impl Juego {
         let mut nota = self.nota();
         if !self.raiz.join(NOTA).is_file() {
             fs::create_dir_all(self.raiz.join(RESPALDO)).map_err(|e| format!("No pude escribir en la carpeta del juego: {e}"))?;
-            nota.tenia_override = cfg.is_file();
-            if nota.tenia_override {
-                fs::copy(&cfg, self.raiz.join(RESPALDO).join(OVERRIDE)).map_err(|e| e.to_string())?;
+            // La copia es la del juego, sin la línea de las texturas.
+            let mut suyo = cfg.is_file().then(|| fs::read_to_string(&cfg)).transpose().map_err(|e| e.to_string())?;
+            if suyo.as_ref().is_some_and(|t| t.contains(TEXTURAS)) {
+                suyo = sin_linea(&suyo.unwrap_or_default(), TEXTURAS);
+            }
+            nota.tenia_override = suyo.is_some();
+            if let Some(t) = suyo {
+                fs::write(self.raiz.join(RESPALDO).join(OVERRIDE), t).map_err(|e| e.to_string())?;
             }
             self.guardar_nota(&nota)?;
         }
@@ -261,8 +262,13 @@ impl Juego {
             return Err("No hay nada que deshacer: este juego nunca se tradujo con REX.".into());
         }
         let cfg = self.raiz.join(OVERRIDE);
-        if self.nota().tenia_override {
-            fs::copy(self.raiz.join(RESPALDO).join(OVERRIDE), &cfg).map_err(|e| format!("No pude devolver {OVERRIDE}: {e}"))?;
+        let texturas = fs::read_to_string(&cfg).ok().and_then(|t| t.lines().find(|l| l.starts_with(TEXTURAS)).map(String::from));
+        let suyo = self.raiz.join(RESPALDO).join(OVERRIDE);
+        if let Some(l) = texturas {
+            let base = if self.nota().tenia_override { fs::read_to_string(&suyo).map_err(|e| format!("No pude devolver {OVERRIDE}: {e}"))? } else { String::new() };
+            fs::write(&cfg, con_linea(&base, &l)).map_err(|e| format!("No pude devolver {OVERRIDE}: {e}"))?;
+        } else if self.nota().tenia_override {
+            fs::copy(&suyo, &cfg).map_err(|e| format!("No pude devolver {OVERRIDE}: {e}"))?;
         } else if cfg.is_file() {
             fs::remove_file(&cfg).map_err(|e| format!("No pude quitar {OVERRIDE}: {e}. Cierra el juego e inténtalo de nuevo."))?;
         }
@@ -364,6 +370,30 @@ mod pruebas {
         assert_eq!(fs::read_dir(&d).unwrap().count(), 2);
         let _ = fs::remove_dir_all(&d);
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn no_se_lleva_la_linea_de_las_texturas() {
+        let mia = "REXTexturas=\"*t.gd\"";
+        for suyo in [None, Some("[display]\nwindow/size/mode=3\n")] {
+            // Texturas puestas antes de traducir.
+            let d = carpeta("texturas");
+            fs::write(d.join("Juego.pck"), pck(4)).unwrap();
+            fs::write(d.join(OVERRIDE), con_linea(suyo.unwrap_or(""), mia)).unwrap();
+            let j = detectar(&d).unwrap();
+            j.preparar("en", "es").unwrap();
+            j.deshacer().unwrap();
+            let c = fs::read_to_string(d.join(OVERRIDE)).unwrap();
+            assert!(c.contains(mia) && !c.contains("REXTraductor"), "{c}");
+            // Quitadas las texturas mientras estaba traducido: deshacer no las revive.
+            j.preparar("en", "es").unwrap();
+            let c = fs::read_to_string(d.join(OVERRIDE)).unwrap();
+            fs::write(d.join(OVERRIDE), sin_linea(&c, TEXTURAS).unwrap()).unwrap();
+            j.deshacer().unwrap();
+            assert!(!fs::read_to_string(d.join(OVERRIDE)).unwrap_or_default().contains("REXTexturas"));
+            assert_eq!(d.join(OVERRIDE).exists(), suyo.is_some());
+            let _ = fs::remove_dir_all(&d);
+        }
     }
 
     /// Con un juego exportado de verdad: REX_GODOT=<carpeta> cargo test godot_real -- --ignored

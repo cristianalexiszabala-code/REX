@@ -14,7 +14,7 @@ const NOMBRE: &str = "REX_Texturas";
 const MARCA: &str = "rex.json";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Motor { Renpy, Mv, Mz, Tyrano }
+pub enum Motor { Renpy, Mv, Mz, Tyrano, Godot }
 
 pub struct Textura {
     /// Ruta dentro del juego, como la pide el motor («images/bg uni.jpg», «img/tilesets/A1.png»).
@@ -64,6 +64,7 @@ fn raiz(carpeta: &Path, nivel: u8) -> Option<(Motor, PathBuf)> {
     if carpeta.join("renpy").is_dir() && carpeta.join("game").is_dir() {
         return Some((Motor::Renpy, carpeta.join("game")));
     }
+    if crate::godot::detectar(carpeta).is_some() { return Some((Motor::Godot, carpeta.to_path_buf())); }
     if nivel == 0 { return None; }
     let mut d: Vec<_> = fs::read_dir(carpeta).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
     d.sort();
@@ -75,6 +76,7 @@ pub fn abrir(carpeta: &Path) -> Option<Juego> {
     let mut texturas = match motor {
         Motor::Renpy => de_renpy(&raiz),
         Motor::Tyrano => crate::tyrano::texturas(&raiz),
+        Motor::Godot => crate::godot::texturas(&raiz),
         _ => de_rpgmaker(&raiz),
     };
     texturas.sort_by(|a, b| a.clave.cmp(&b.clave));
@@ -142,8 +144,17 @@ impl Juego {
         match self.motor {
             Motor::Renpy => self.raiz.join("zzz_rex_texturas.rpy").is_file(),
             Motor::Tyrano => crate::tyrano::puesto(&self.raiz),
+            Motor::Godot => crate::godot::puesto(&self.raiz),
             _ => leer_plugins(&self.raiz.join("js/plugins.js")).is_ok_and(|(_, l, _)| l.iter().any(|p| p["name"] == NOMBRE)),
         }
+    }
+
+    /// Solo Godot: abre el juego para saber qué imágenes tiene (hay que volver a `abrir` después).
+    pub fn leer(&self, parar: &dyn Fn() -> bool) -> Result<(), String> {
+        if self.motor != Motor::Godot { return Ok(()); }
+        self.preparar()?;
+        // Un juego grande tarda en abrir todas sus escenas.
+        crate::godot::leer(&self.raiz, std::time::Duration::from_secs(300), parar)
     }
 
     /// Le dice al juego que use las mejoradas que haya hasta ahora.
@@ -151,6 +162,7 @@ impl Juego {
         if self.motor == Motor::Renpy {
             return fs::write(self.raiz.join("zzz_rex_texturas.rpy"), RPY).map_err(|e| e.to_string());
         }
+        if self.motor == Motor::Godot { return crate::godot::poner(&self.raiz); }
         if self.motor == Motor::Tyrano {
             let hechas: Vec<_> = self.hechas().iter().map(|t| (t.clave.as_str(), self.destino(&t.clave))).collect();
             return crate::tyrano::poner(&self.raiz, &hechas);
@@ -178,6 +190,7 @@ impl Juego {
             borrar(self.raiz.join("zzz_rex_texturas.rpy"))?;
             return borrar(self.raiz.join("zzz_rex_texturas.rpyc"));
         }
+        if self.motor == Motor::Godot { return crate::godot::quitar(&self.raiz); }
         if self.motor == Motor::Tyrano { return crate::tyrano::quitar(&self.raiz); }
         let pj = self.raiz.join("js/plugins.js");
         let (antes, mut l, despues) = leer_plugins(&pj)?;
@@ -271,6 +284,54 @@ mod pruebas {
         assert!(!j.puesto() && !j.carpeta_hd().exists());
         assert_eq!(fs::read_to_string(d.join("index.html")).unwrap(), html);
         assert!(d.join("data/others/REX_Menu_tyrano.js").is_file() && !d.join("data/others/REX_Texturas_tyrano.js").exists());
+    }
+
+    #[test]
+    fn godot_convive_con_el_traductor_y_quita_sin_dejar_rastro() {
+        let d = carpeta("godot");
+        pon(&d, "juego.pck", b"GDPC\x02\0\0\0\x04\0\0\0resto");
+        pon(&d, "rex_hd/rex.json", b"{}");
+        pon(&d, "rex_hd/lista.json", br#"{"res://a.png":{},"res://../fuera":{}}"#);
+        pon(&d, "rex_hd/originales/a.png.png", b"x");
+        let j = abrir(&d).unwrap();
+        assert_eq!(j.motor, Motor::Godot);
+        assert_eq!(j.texturas.iter().map(|t| t.clave.as_str()).collect::<Vec<_>>(), ["a.png"]);
+        let cfg = d.join("override.cfg");
+        // Sin override.cfg propio, y con uno suyo (CRLF y sin salto final).
+        j.poner().unwrap();
+        assert!(j.puesto());
+        j.quitar().unwrap();
+        assert!(!cfg.exists());
+        let suyo = "[display]\r\nwindow/size/width=800";
+        fs::write(&cfg, suyo).unwrap();
+        j.poner().unwrap();
+        j.poner().unwrap();
+        j.quitar().unwrap();
+        assert_eq!(fs::read_to_string(&cfg).unwrap(), suyo);
+        // El traductor puso su línea después: quitar las texturas no se la lleva.
+        j.poner().unwrap();
+        let con = crate::godot::con_linea(&fs::read_to_string(&cfg).unwrap(), "REXTraductor=\"*x\"");
+        fs::write(&cfg, con).unwrap();
+        j.quitar().unwrap();
+        let t = fs::read_to_string(&cfg).unwrap();
+        assert!(t.contains("REXTraductor=") && !t.contains("REXTexturas") && t.contains("width=800"));
+    }
+
+    /// Con un juego exportado de verdad: GODOT_JUEGO=carpeta cargo test godot_real -- --ignored
+    #[test]
+    #[ignore]
+    fn godot_real() {
+        let d = PathBuf::from(std::env::var("GODOT_JUEGO").unwrap());
+        abrir(&d).unwrap().leer(&|| false).unwrap();
+        assert!(!d.join("override.cfg").exists());
+        let j = abrir(&d).unwrap();
+        for t in &j.texturas {
+            let im = image::load_from_memory(&t.bytes().unwrap()).unwrap().into_rgba8();
+            let doble = image::imageops::resize(&im, im.width() * 2, im.height() * 2, image::imageops::FilterType::Nearest);
+            fs::write(j.destino(&t.clave), &*webp::Encoder::from_rgba(&doble, doble.width(), doble.height()).encode_lossless()).unwrap();
+        }
+        j.poner().unwrap();
+        println!("{} imágenes: {:?}", j.texturas.len(), j.texturas.iter().map(|t| &t.clave).collect::<Vec<_>>());
     }
 
     #[test]

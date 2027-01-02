@@ -74,6 +74,7 @@ fn nombre_motor(m: Motor) -> &'static str {
         Motor::Mv => "mv",
         Motor::Mz => "mz",
         Motor::Tyrano => "tyrano",
+        Motor::Godot => "godot",
     }
 }
 
@@ -92,6 +93,8 @@ pub struct Vista {
     puntos: u64,
     alto_tipico: u32,
     puesto: bool,
+    /// Godot: sus imágenes no se ven hasta abrirlo una vez.
+    por_leer: bool,
     espacio: u64,
     programa: bool,
     trabajando: bool,
@@ -104,7 +107,7 @@ pub async fn texturas_ver(app: AppHandle, carpeta: String) -> Result<Option<Vist
         let trabajando = este(&carpeta);
         Ok(juego::abrir(Path::new(&carpeta)).map(|j| {
             let c = tanda::contar(&j);
-            Vista { motor: nombre_motor(j.motor), total: c.total, hechas: c.hechas, puntos: c.puntos, alto_tipico: c.alto_tipico, puesto: j.puesto(), espacio: pesa(&j.carpeta_hd()), programa, trabajando }
+            Vista { motor: nombre_motor(j.motor), total: c.total, hechas: c.hechas, puntos: c.puntos, alto_tipico: c.alto_tipico, puesto: j.puesto(), por_leer: j.motor == Motor::Godot && !rex_texturas::godot::leido(&j.raiz), espacio: pesa(&j.carpeta_hd()), programa, trabajando }
         }).filter(|v| v.total > 0 || v.hechas > 0))
     }).await.map_err(|e| format!("Fallo interno: {e}"))?
 }
@@ -130,6 +133,7 @@ pub fn es_guion_de_rex(nombre: &str, p: &Path) -> bool {
     const TYRANO: &str = include_str!("../recursos/REX_Texturas_tyrano.js");
     match nombre {
         "zzz_rex_texturas.rpy" => fs::read_to_string(p).is_ok_and(|t| t == RPY),
+        "rex_texturas.gd" => fs::read_to_string(p).is_ok_and(|t| t == rex_texturas::godot::GUION3 || t == rex_texturas::godot::GUION4),
         "rex_texturas.js" | "rex_texturas_tyrano.js" => {
             let js = if nombre == "rex_texturas.js" { JS } else { TYRANO };
             let (Some(a), Some(b)) = (js.find("/*REX_LISTA*/"), js.find("/*FIN*/")) else { return false };
@@ -261,7 +265,13 @@ async fn hacer(app: AppHandle, carpeta: String, cal: Calidad, turno: Turno) {
         }
         let (app2, c, parar2, ultimo2) = (app.clone(), carpeta.clone(), parar.clone(), ultimo.clone());
         tauri::async_runtime::spawn_blocking(move || {
-            let j = juego::abrir(Path::new(&c)).ok_or("Este juego no es compatible con las texturas mejoradas")?;
+            const NO: &str = "Este juego no es compatible con las texturas mejoradas";
+            let mut j = juego::abrir(Path::new(&c)).ok_or(NO)?;
+            if j.motor == Motor::Godot {
+                j.leer(&|| parar2.load(Ordering::SeqCst))?;
+                if parar2.load(Ordering::SeqCst) { return Ok(true); }
+                j = juego::abrir(Path::new(&c)).ok_or(NO)?;
+            }
             let cuenta = tanda::contar(&j);
             cabe(crate::descargas::libre(&j.raiz), cuenta.puntos)?;
             // Las que no entran en la cuenta (muy chicas o ya grandes) no son «saltadas» para el jugador.
