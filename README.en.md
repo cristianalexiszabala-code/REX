@@ -42,7 +42,7 @@
 - **Simpler in-game menus:** consoles, RPG Maker, Ren'Py and the other engines now share one plain, row-based menu. No setting was removed.
 - **Easier phone controls:** pick your controller by looking at a picture, and “Back” and “Exit” are always visible.
 - **Ray tracing in PS1, PSP and PS2:** bounced light, sun shadows, lamps, floor reflections and relief. Off by default because it is heavy on graphics; the top levels are for strong devices. If you already had the engines, tap “Update”.
-@@RAYOS_PC@@
+- **Ray tracing in 3D PC games:** shadows, bounced light and floor reflections in DirectX 9 and 11 games, with a button on the game's page and three levels. Off by default. It only reaches what is on screen, and it is not installed in games with anti-cheat.
 - **Better textures in PC games:** REX redraws images at twice the detail without touching the originals. It works in Ren'Py, RPG Maker MV/MZ, Tyrano, Godot and DirectX 9 and 11 games (many from Unity, Unreal and GameMaker). It is not installed in games with anti-cheat. Textures for the 2D engines can also go to your phone.
 - **Voice subtitles and dubbing:** Alt+V listens only to the game and shows what they say in Spanish; if you want, an AI voice per character says it too. It understands Japanese and English and runs 1 or 2 seconds late. The sound never leaves your PC; the models are downloaded separately.
 - **Translate text drawn inside images:** buttons, signs and menus that are pictures. The originals are backed up.

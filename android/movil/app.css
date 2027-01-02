@@ -375,6 +375,12 @@ body.con-pase .rexm-capa { z-index: 7 !important; } /* la mascota pasa por detr�
 #vistas > .vista, dialog.hoja > .tarjeta { zoom: var(--rxa-letra, 1); }
 dialog.hoja > .tarjeta { max-height: calc(92dvh / var(--rxa-letra, 1)); }
 dialog.hoja > .tarjeta:not(:only-child) { max-height: calc((92vh - 62px) / var(--rxa-letra, 1)); max-height: calc((92dvh - 62px) / var(--rxa-letra, 1)); border-radius: 0; }
+/* Acostado la barra «Volver» le quita alto a la hoja: se usa toda la pantalla para que «Jugar» siga a la vista. */
+@media (orientation: landscape) and (max-height: 420px) {
+  .hoja > .volver { padding: 3px 12px; }
+  dialog.hoja[open] { max-height: 100%; }
+  dialog.hoja > .tarjeta:not(:only-child) { padding-top: 10px; max-height: calc((100vh - 51px) / var(--rxa-letra, 1)); max-height: calc((100dvh - 51px) / var(--rxa-letra, 1)); }
+}
 .rxa-r { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: 14px; color: var(--text); }
 .rxa-r input { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); } .rxa-r output { color: var(--muted); }
 dialog.hoja .rxm-sw select { width: auto; max-width: 55%; min-height: 40px; }

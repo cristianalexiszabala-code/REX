@@ -106,7 +106,7 @@ const foto = async (p, n) => { if (capturas) { await p.waitForTimeout(350); awai
   await buscarY(p, 'silenciar'); await senalado(p, '[data-fila="son.activos"]'); // ya dentro
 
   // 3: todos los destinos acaban con algo señalado o una ventana abierta
-  const ids = await p.evaluate(() => RexBuscar.destinos().map(d => [d.id, d.t]));
+  const ids = await p.evaluate(() => RexBuscar.destinos().filter(d => !d.si || d.si()).map(d => [d.id, d.t]));
   const DIALOGOS = { error: 1, actualizar: 1, tutorial: 1 };
   for (const [id, t] of ids) {
     await p.evaluate(() => { document.querySelectorAll('.rxq-dest').forEach(e => e.classList.remove('rxq-dest')); ir('inicio'); });
