@@ -484,23 +484,26 @@ screen rex_menu():
         padding (_rex_t(18), _rex_t(10))
         vbox:
             spacing _rex_t(8)
-            hbox:
-                xsize _rex_t(735)
-                spacing _rex_t(12)
-                text "Trucos" size _rex_t(22) color "#ececea" yalign 0.5
-                text "[_REX_TECLA], F7 o Esc para cerrar" size _rex_t(14) color "#9a9ca0" yalign 0.5
-                if not _REX_EST["elegir"]:
-                    textbutton "Cambiar de menú" action Function(_rex_elegir, True) style "rex_boton" text_style "rex_boton_text" text_size _rex_t(15)
-                textbutton "Cerrar" action Function(_rex_cerrar) style "rex_boton" text_style "rex_boton_text" text_size _rex_t(15)
+            fixed:
+                xsize _rex_t(735) ysize _rex_t(38)
+                hbox:
+                    spacing _rex_t(12) yalign 0.5
+                    text "Trucos" size _rex_t(22) color "#ececea" yalign 0.5
+                    text "[_REX_TECLA], F7 o Esc para cerrar" size _rex_t(14) color "#9a9ca0" yalign 0.5
+                hbox:
+                    spacing _rex_t(12) xalign 1.0 yalign 0.5
+                    if not _REX_EST["elegir"]:
+                        textbutton "Cambiar de menú" action Function(_rex_elegir, True) style "rex_boton" text_style "rex_boton_text" text_size _rex_t(15)
+                    textbutton "Cerrar" action Function(_rex_cerrar) style "rex_boton" text_style "rex_boton_text" text_size _rex_t(15)
             add Solid("#2c2e31", ymaximum=1)
             if _REX_EST["elegir"]:
                 # Lo primero: con cuál de los dos menús trabajar.
                 key "1" action Function(_rex_elegir, False)
                 key "2" action Function(_rex_partidas)
                 text "¿Qué quieres hacer?" size _rex_t(15) color "#9a9ca0"
-                textbutton "Cambiar ahora" action Function(_rex_elegir, False) style "rex_liso" text_style "rex_boton_text" text_size _rex_t(20) text_xalign 0.0 xsize _rex_t(735)
+                textbutton "Cambiar ahora" action Function(_rex_elegir, False) style "rex_liso" xpadding 0 text_style "rex_boton_text" text_size _rex_t(20) text_xalign 0.0 xsize _rex_t(735)
                 text "Tecla 1. Lo ves al momento. Después guarda la partida." size _rex_t(14) color "#9a9ca0"
-                textbutton "Cambiar mi partida guardada" action Function(_rex_partidas) style "rex_liso" text_style "rex_boton_text" text_size _rex_t(20) text_xalign 0.0 xsize _rex_t(735)
+                textbutton "Cambiar mi partida guardada" action Function(_rex_partidas) style "rex_liso" xpadding 0 text_style "rex_boton_text" text_size _rex_t(20) text_xalign 0.0 xsize _rex_t(735)
                 text "Tecla 2. Se abre en la ventana de REX, con copia por si acaso." size _rex_t(14) color "#9a9ca0"
                 null height _rex_t(8)
             elif _rex_en_titulo():
