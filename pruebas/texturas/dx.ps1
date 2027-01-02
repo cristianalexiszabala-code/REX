@@ -20,8 +20,6 @@ foreach ($bits in 'x86_64', 'i686') {
   $e = Estado $d; Write-Host "$bits primera vez: $($e | Out-String)"
   if ([int]$e.anotadas -lt 5) { throw "anoto $($e.anotadas) de 5 ($bits)" }
   Poner $d $bits
-  # Dónde se sube cada mejorada (ver modo() en gancho.rs). Solo el 1, el de siempre, tiene que pasar.
-  if ($bits -eq 'x86_64') { foreach ($m in 0, 2) { $env:REX_MODO = "$m"; & "$d\escena.exe" "$d\modo$m.ppm" 2 2>&1 | Select-Object -First 30; Write-Host "modo ${m}: salida $LASTEXITCODE, puestas $((Estado $d).puestas)" }; $env:REX_MODO = $null }
   & "$d\escena.exe" "$d\segunda.ppm" 4; if ($LASTEXITCODE) { throw "se cerro con las mejoradas ($bits): {0:x}" -f $LASTEXITCODE }
   $e = Estado $d; Write-Host "$bits segunda vez: $($e | Out-String)"
   if ([int]$e.puestas -lt 5) { throw "puso $($e.puestas) de 5 ($bits)" }

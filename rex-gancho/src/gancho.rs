@@ -32,7 +32,8 @@ struct Estado {
     fase: AtomicU8,
     cambios: AtomicU32,
     cambio_ms: AtomicU64,
-    /// [normal, sRGB]. Vistas de la mejorada, con una referencia propia.
+    /// [normal, sRGB]. La vista de la mejorada, con una referencia propia: solo la que pidió el
+    /// juego primero (usar las dos de una misma imagen es rarísimo; la otra sigue original).
     hd: [AtomicPtr<c_void>; 2],
     /// Las que se quitaron: pueden seguir puestas en la gráfica, se sueltan con la ficha.
     viejas: Mutex<Vec<usize>>,
@@ -230,7 +231,7 @@ unsafe fn estrenar(s: &ID3D11ShaderResourceView) {
 }
 
 // ───────── leer la imagen sin frenar el juego ─────────
-struct Lectura { t: ID3D11Texture2D, c: Cabeza, estado: Arc<Estado>, version: u32, dev: usize, abierta: bool, lista: Arc<AtomicBool> }
+struct Lectura { t: ID3D11Texture2D, c: Cabeza, estado: Arc<Estado>, version: u32, srgb: bool, dev: usize, abierta: bool, lista: Arc<AtomicBool> }
 static LECTURAS: Mutex<Vec<Lectura>> = Mutex::new(vec![]);
 static LEYENDOSE: AtomicUsize = AtomicUsize::new(0);
 static ULTIMA: AtomicU64 = AtomicU64::new(0);
@@ -238,7 +239,7 @@ static ULTIMA: AtomicU64 = AtomicU64::new(0);
 /// Pide una copia a la gráfica: pocas a la vez y espaciadas, para que no dé tirones.
 unsafe fn pedir(s: &ID3D11ShaderResourceView, ctx: &ID3D11DeviceContext) {
     if LEYENDOSE.load(Relaxed) >= 4 || ahora() < ULTIMA.load(Relaxed) + 4 || ctx.GetType() != D3D11_DEVICE_CONTEXT_IMMEDIATE { return; }
-    let Some(e) = con_ficha(s, |f| f.estado.clone()) else { return };
+    let Some((e, srgb)) = con_ficha(s, |f| (f.estado.clone(), f.srgb)) else { return };
     let dejar = || e.fase.store(DEJADA, Release);
     let Ok(Ok(t)) = s.GetResource().map(|r| r.cast::<ID3D11Texture2D>()) else { return dejar() };
     let Ok(dev) = t.GetDevice() else { return dejar() };
@@ -252,7 +253,7 @@ unsafe fn pedir(s: &ID3D11ShaderResourceView, ctx: &ID3D11DeviceContext) {
     e.fase.store(LEYENDO, Release);
     ULTIMA.store(ahora(), Relaxed);
     LEYENDOSE.fetch_add(1, AcqRel);
-    let l = Lectura { t: copia, c: Cabeza { ancho: d.Width, alto: d.Height, niveles: 1, formato: d.Format.0 as u32 }, version: e.cambios.load(Acquire), estado: e, dev: dev.as_raw() as usize, abierta: false, lista: Arc::new(AtomicBool::new(false)) };
+    let l = Lectura { t: copia, c: Cabeza { ancho: d.Width, alto: d.Height, niveles: 1, formato: d.Format.0 as u32 }, version: e.cambios.load(Acquire), srgb, estado: e, dev: dev.as_raw() as usize, abierta: false, lista: Arc::new(AtomicBool::new(false)) };
     LECTURAS.lock().unwrap_or_else(|p| p.into_inner()).push(l);
 }
 
@@ -260,9 +261,6 @@ unsafe fn pedir(s: &ID3D11ShaderResourceView, ctx: &ID3D11DeviceContext) {
 unsafe fn recoger(ctx: &ID3D11DeviceContext) {
     if ctx.GetType() != D3D11_DEVICE_CONTEXT_IMMEDIATE { return; }
     let Ok(dev) = ctx.GetDevice() else { return };
-    // Una por llamada, para no frenar el cuadro.
-    let lista = LISTAS.try_lock().ok().and_then(|mut v| { let i = v.iter().position(|l| l.dev.as_raw() == dev.as_raw())?; Some(v.remove(i)) });
-    if let Some(l) = lista { LEYENDOSE.fetch_sub(1, AcqRel); vestir(l); }
     let Ok(mut v) = LECTURAS.try_lock() else { return };
     v.retain_mut(|l| {
         if l.dev != dev.as_raw() as usize { return true; }
@@ -277,13 +275,13 @@ unsafe fn recoger(ctx: &ID3D11DeviceContext) {
             Ok(()) => {
                 l.abierta = true;
                 let leida = Leida { c: l.c, datos: m.pData as *const u8, paso: m.RowPitch as usize };
-                let (estado, version, lista, c, dev) = (l.estado.clone(), l.version, l.lista.clone(), l.c, dev.clone());
+                let (estado, version, srgb, lista, c, dev) = (l.estado.clone(), l.version, l.srgb, l.lista.clone(), l.c, dev.clone());
                 taller::encargar(Box::new(move |libro| {
                     let leida = leida;
                     let datos = libro.copiar(&leida);
                     lista.store(true, Release);
                     let hd = datos.and_then(|d| libro.buscar(c, d));
-                    terminar(&dev, &estado, version, hd);
+                    terminar(&dev, &estado, version, srgb, hd);
                 }));
                 true
             }
@@ -293,82 +291,46 @@ unsafe fn recoger(ctx: &ID3D11DeviceContext) {
     });
 }
 
-/// Una mejorada a medio poner: las vistas las crea el hilo que dibuja.
-struct Lista { dev: ID3D11Device, estado: Arc<Estado>, version: u32, c: Cabeza, t: Option<ID3D11Texture2D>, datos: Vec<u8> }
-static LISTAS: Mutex<Vec<Lista>> = Mutex::new(vec![]);
-
-/// REX_MODO (solo para pruebas): 0 = todo en el taller, 1 = la imagen en el taller y sus vistas
-/// en el hilo que dibuja, 2 = todo en el que dibuja.
-fn modo() -> u8 {
-    static M: OnceLock<u8> = OnceLock::new();
-    *M.get_or_init(|| std::env::var("REX_MODO").ok().and_then(|m| m.parse().ok()).unwrap_or(1))
-}
-
-/// (En el taller) Deja la mejorada casi lista. El hilo que dibuja la recoge en `recoger`.
-fn terminar(dev: &ID3D11Device, e: &Arc<Estado>, version: u32, hd: Option<(Cabeza, Vec<u8>)>) {
+/// (En el taller) Sube la mejorada y la deja lista para la próxima vez que se dibuje.
+fn terminar(dev: &ID3D11Device, e: &Arc<Estado>, version: u32, srgb: bool, hd: Option<(Cabeza, Vec<u8>)>) {
     let sigue = || e.cambios.load(Acquire) == version;
-    let Some((c, datos)) = hd else { if sigue() { let _ = e.fase.compare_exchange(LEYENDO, SIN, AcqRel, Relaxed); } return };
+    let pasar = |a: u8| { if sigue() { let _ = e.fase.compare_exchange(LEYENDO, a, AcqRel, Relaxed); } };
+    let Some((c, datos)) = hd else { return pasar(SIN) };
     let pesa = datos.len() as u64;
-    if !sigue() || CUENTAS.gastada.load(Relaxed) + pesa > ajustes().map_or(0, |a| a.tope) { return dejar(e, version); }
-    let mut l = Lista { dev: dev.clone(), estado: e.clone(), version, c, t: None, datos };
-    if modo() < 2 && !crear(&mut l) { return dejar(e, version); }
-    if modo() == 0 { return vestir(l); }
-    LEYENDOSE.fetch_add(1, AcqRel);
-    LISTAS.lock().unwrap_or_else(|p| p.into_inner()).push(l);
-}
-
-fn dejar(e: &Estado, version: u32) {
-    if e.cambios.load(Acquire) == version { let _ = e.fase.compare_exchange(LEYENDO, DEJADA, AcqRel, Relaxed); }
-}
-
-fn crear(l: &mut Lista) -> bool {
+    if !sigue() || CUENTAS.gastada.load(Relaxed) + pesa > ajustes().map_or(0, |a| a.tope) { return pasar(DEJADA); }
+    // Con su tipo exacto y una sola vista: pedir las dos (normal y sRGB) de una imagen sin tipo
+    // cierra el juego con el DirectX por software de Windows.
+    let formato = match (c.formato == 98, srgb) {
+        (true, false) => DXGI_FORMAT_BC7_UNORM,
+        (true, true) => DXGI_FORMAT_BC7_UNORM_SRGB,
+        (false, false) => DXGI_FORMAT_R8G8B8A8_UNORM,
+        (false, true) => DXGI_FORMAT_R8G8B8A8_UNORM_SRGB,
+    };
     taller::traza("subir");
-    let c = l.c;
-    let d = D3D11_TEXTURE2D_DESC { Width: c.ancho, Height: c.alto, MipLevels: c.niveles, ArraySize: 1, Format: if c.formato == 98 { DXGI_FORMAT_BC7_TYPELESS } else { DXGI_FORMAT_R8G8B8A8_TYPELESS }, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_IMMUTABLE, BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32, CPUAccessFlags: 0, MiscFlags: 0 };
-    let (mut ini, mut i) = (vec![], 0);
-    for n in 0..c.niveles {
-        let Some((f, a)) = fila((c.ancho >> n).max(1), (c.alto >> n).max(1), c.formato) else { return false };
-        ini.push(D3D11_SUBRESOURCE_DATA { pSysMem: l.datos[i..].as_ptr() as *const c_void, SysMemPitch: f as u32, SysMemSlicePitch: 0 });
-        i += f * a;
-    }
-    let bien = unsafe { l.dev.CreateTexture2D(&d, Some(ini.as_ptr()), Some(&mut l.t)).is_ok() } && l.t.is_some();
-    taller::traza("subida");
-    bien
-}
-
-/// Crea las dos vistas y la deja puesta para la próxima vez que se dibuje.
-fn vestir(mut l: Lista) {
-    let (c, e, version) = (l.c, l.estado.clone(), l.version);
-    let pesa = l.datos.len() as u64;
-    if l.t.is_none() && !crear(&mut l) { return dejar(&e, version); }
     let r = (|| unsafe {
-        let t = l.t.as_ref()?;
-        let mut v = [std::ptr::null_mut(); 2];
-        let formatos = if c.formato == 98 { [DXGI_FORMAT_BC7_UNORM, DXGI_FORMAT_BC7_UNORM_SRGB] } else { [DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB] };
-        for (k, f) in formatos.into_iter().enumerate() {
-            let sd = D3D11_SHADER_RESOURCE_VIEW_DESC { Format: f, ViewDimension: D3D11_SRV_DIMENSION_TEXTURE2D, Anonymous: D3D11_SHADER_RESOURCE_VIEW_DESC_0 { Texture2D: D3D11_TEX2D_SRV { MostDetailedMip: 0, MipLevels: c.niveles } } };
-            let mut s = None;
-            l.dev.CreateShaderResourceView(t, Some(&sd), Some(&mut s)).ok()?;
-            taller::traza("vista");
-            let s = s?;
-            // Una herramienta que guarda y repone lo que hay puesto puede devolvernos la nuestra.
-            pegar(&s, Estado::nuevo(DEJADA), false);
-            v[k] = s.into_raw();
+        let d = D3D11_TEXTURE2D_DESC { Width: c.ancho, Height: c.alto, MipLevels: c.niveles, ArraySize: 1, Format: formato, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_IMMUTABLE, BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32, CPUAccessFlags: 0, MiscFlags: 0 };
+        let (mut ini, mut i) = (vec![], 0);
+        for n in 0..c.niveles {
+            let (f, a) = fila((c.ancho >> n).max(1), (c.alto >> n).max(1), c.formato)?;
+            ini.push(D3D11_SUBRESOURCE_DATA { pSysMem: datos[i..].as_ptr() as *const c_void, SysMemPitch: f as u32, SysMemSlicePitch: 0 });
+            i += f * a;
         }
-        Some(v)
+        let (mut t, mut s) = (None, None);
+        dev.CreateTexture2D(&d, Some(ini.as_ptr()), Some(&mut t)).ok()?;
+        dev.CreateShaderResourceView(&t?, None, Some(&mut s)).ok()?;
+        let s = s?;
+        // Una herramienta que guarda y repone lo que hay puesto puede devolvernos la nuestra.
+        pegar(&s, Estado::nuevo(DEJADA), false);
+        Some(s.into_raw())
     })();
-    let Some(v) = r else { return dejar(&e, version) };
+    let Some(v) = r else { return pasar(DEJADA) };
     taller::traza("lista");
-    for (h, p) in e.hd.iter().zip(v) {
-        let viejo = h.swap(p, AcqRel);
-        if !viejo.is_null() { e.viejas.lock().unwrap_or_else(|p| p.into_inner()).push(viejo as usize); }
-    }
+    let viejo = e.hd[srgb as usize].swap(v, AcqRel);
+    if !viejo.is_null() { e.viejas.lock().unwrap_or_else(|p| p.into_inner()).push(viejo as usize); }
     CUENTAS.gastada.fetch_add(pesa, Relaxed);
     e.gastada.store(pesa, Release);
-    let sigue = || e.cambios.load(Acquire) == version;
     if sigue() && e.fase.compare_exchange(LEYENDO, PUESTA, AcqRel, Relaxed).is_ok() {
         CUENTAS.puestas.fetch_add(1, Relaxed);
-        taller::encargar(Box::new(|_| {})); // que lo anote
         // El juego la cambió justo ahora: la nuestra ya no vale.
         if !sigue() { e.cambiada(); }
     }
