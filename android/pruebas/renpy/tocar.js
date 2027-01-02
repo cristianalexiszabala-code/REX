@@ -222,7 +222,8 @@ async function volverAlFrente() {
 async function salir() {
   // La lista del ⋯ se cierra sola a los 5 s y en el emulador lento cada orden de adb tarda más que eso:
   // los dos toques van en una sola orden.
-  const medio = sel => ev(`(r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect())`);
+  // Cerrado, el menú está corrido fuera de la pantalla: se mide dentro de él, que abierto queda pegado a la izquierda.
+  const medio = sel => ev(`(b => { const r = b.getBoundingClientRect(); return [r.x - b.closest(".visorMenu").getBoundingClientRect().x + r.width / 2, r.y + r.height / 2]; })(document.querySelector(${JSON.stringify(sel)}))`);
   for (let i = 0; !await ev(`!!document.querySelector('[data-a="salir"]')`); i++) {
     if (i === 4) { foto("menu"); throw new Error("no encuentro «Salir»"); }
     const asa = await centro('#visorBotones [data-v="abrir"]');
