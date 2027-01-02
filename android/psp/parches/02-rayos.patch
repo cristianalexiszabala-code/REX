@@ -611,7 +611,7 @@ index 0000000..d060c6b
 @@ -0,0 +1,245 @@
 +/* REX: the game's own triangles, for rays that see what the screen doesn't (behind the camera, outside the edges, the
 +   back of things). Every solid 3D draw leaves its triangles here, as seen from the camera; once the world is drawn they
-+   go into a tree of boxes (LBVH, in the order of a Morton curve) that the shader walks without a stack (RexArbol.h). Included only by DepthBufferCommon.cpp.
++   go into a tree of boxes (cut where they end up smallest, SAH) that the shader walks without a stack (RexArbol.h). Included only by DepthBufferCommon.cpp.
 +   The idea of keeping an emulated console's triangles for ray tracing is that of RT64 (N64); the code is ours.
 +   Signed: CAZU */
 +#pragma once
