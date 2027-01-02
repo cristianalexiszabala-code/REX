@@ -51,12 +51,15 @@
   const p = (s, color) => `<p class="ayuda" style="margin:6px 0${color ? ";color:var(--" + color + ")" : ""}">${esc(s)}</p>`;
   const boton = (t, s, sec) => `<div class="botones" style="margin-top:8px"><button class="boton${sec ? " sec" : ""} mini2" data-t="${t}">${E(s)}</button></div>`;
 
+  const hayReescalado = () => document.getElementById("detReescalado")?.hidden === false;
+
   // Motores sin camino propio: se dice por qué no y qué sí mejora la imagen.
   function noHtml() {
     const razon = v.no?.startsWith("trampas:") ? con("Este juego usa anti-trampas ({n}): REX no le pone nada para no arriesgar tu cuenta.", { n: v.no.slice(8) })
       : v.no === "otra" ? tr("Este juego ya tiene otro programa que cambia su imagen (como ReShade o DXVK). REX no lo reemplaza.")
       : tr("Este juego no deja cambiar sus imágenes por otras más grandes.");
-    return p(razon) + p(tr("Lo que sí puedes usar es el reescalado: da más nitidez a la imagen completa.")) + boton("reescalado", "Ver reescalado", true);
+    // Sin .exe no hay tarjeta de reescalado: entonces no se ofrece.
+    return p(razon) + `<div data-reescalado${hayReescalado() ? "" : " hidden"}>${p(tr("Lo que sí puedes usar es el reescalado: da más nitidez a la imagen completa."))}${boton("reescalado", "Ver reescalado", true)}</div>`;
   }
 
   // DirectX 11: primero hay que jugar un rato para que REX vea las imágenes.
@@ -83,7 +86,8 @@
     if (!v.hechas) {
       return c + `${v.motor === "directx" ? "" : p(tr("REX redibuja las imágenes al doble de detalle. Tus archivos originales no se tocan."))}
         <p class="ayuda" style="margin:6px 0">${v.por_leer ? E("Para ver sus imágenes, REX abre el juego un momento sin ventana.") : esc(con("{n} imágenes por mejorar", { n: quedan }))}</p>${avisos()}
-        <div class="botones" style="flex-wrap:wrap;gap:6px">${calidadHtml()}<button class="boton mini2" data-t="mejorar">${E("Mejorar texturas")}</button></div>`;
+        <div class="botones" style="flex-wrap:wrap;gap:6px">${calidadHtml()}<button class="boton mini2" data-t="mejorar">${E("Mejorar texturas")}</button>
+        ${v.motor === "directx" && v.puesto ? `<button class="boton sec mini2" data-t="usar">${E("Quitar de este juego")}</button>` : ""}</div>`;
     }
     const saltadas = ev?.fase === "lista" ? ev.saltadas : 0;
     c += `<div class="interruptor"><div>${E("Usar las texturas mejoradas")}<small>${esc(con("{a} de {b} imágenes", { a: v.hechas, b: v.total }))} · ${peso(v.espacio)}</small></div>
@@ -121,6 +125,8 @@
       boton.disabled = true;
       if (que === "mejorar") { ev = null; await inv("texturas_mejorar", { carpeta: de.carpeta, maxima }); }
       if (que === "reescalado") { boton.disabled = false; document.getElementById("detReescalado")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+      // Pone una .dll en el juego: se avisa antes.
+      if (que === "activar" && !await window.RexDialogo.preguntar({ titulo: tr("¿Activar en este juego?"), texto: tr("REX pone un archivo (d3d11.dll) en la carpeta del juego para ver y cambiar sus imágenes, y se quita con un botón. Úsalo solo en juegos de un jugador."), si: tr("Activar"), no: tr("Cancelar") })) { boton.disabled = false; return; }
       if (que === "activar") await inv("texturas_usar", { carpeta: de.carpeta, si: true });
       if (que === "usar") await inv("texturas_usar", { carpeta: de.carpeta, si: !v.puesto });
       if (que === "borrar") {
@@ -148,6 +154,10 @@
     error = e.fase === "error" ? e.mensaje : "";
     cargar();
   });
+
+  // La tarjeta de reescalado puede aparecer después que esta.
+  const re = document.getElementById("detReescalado");
+  if (re) new MutationObserver(() => { const d = caja()?.querySelector("[data-reescalado]"); if (d) d.hidden = re.hidden; }).observe(re, { attributes: true, attributeFilter: ["hidden"] });
 
   // Al volver de jugar puede haber imágenes nuevas.
   T.event.listen("juego-cerrado", () => { if (j && !v?.trabajando) cargar(); });
