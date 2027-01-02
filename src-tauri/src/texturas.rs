@@ -123,6 +123,10 @@ pub struct Vista {
     puesto: bool,
     /// Solo DirectX: el archivo que REX pone en el juego.
     dll: &'static str,
+    /// Solo Unity y Unreal: la marca para abrirlo con DirectX 11 si usa el 12.
+    dx11: Option<&'static str>,
+    /// Desde cuándo está puesto (segundos), para saber si ya se jugó con REX.
+    puesto_desde: u64,
     /// Godot: sus imágenes no se ven hasta abrirlo una vez.
     por_leer: bool,
     espacio: u64,
@@ -151,6 +155,9 @@ pub async fn texturas_ver(app: AppHandle, carpeta: String) -> Result<Option<Vist
         let mut v = Vista { motor: nombre_motor(j.motor), total: c.total, hechas: c.hechas, puntos: c.puntos, alto_tipico: c.alto_tipico, puesto: j.puesto(), espacio: pesa(&j.carpeta_hd()), programa, trabajando, por_leer: j.motor == Motor::Godot && !rex_texturas::godot::leido(&j.raiz), ..Default::default() };
         if j.motor == Motor::Directx {
             v.dll = j.dll_directx();
+            v.dx11 = j.sitio.as_ref().and_then(directx::marca_dx11);
+            v.puesto_desde = fs::metadata(j.carpeta_hd().join("gancho.txt")).and_then(|m| m.modified()).ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
             v.jugado = directx::estado(&j.carpeta_hd()).map(|e| Jugado { miradas: e.miradas, puestas: e.puestas, error: e.error });
             let trampas = antitrampas(&j, &carpeta);
             v.no = if !trampas.is_empty() { Some(format!("trampas:{}", trampas.join(", "))) } else if !v.puesto && j.raiz.join(j.dll_directx()).exists() { Some("otra".into()) } else { None };

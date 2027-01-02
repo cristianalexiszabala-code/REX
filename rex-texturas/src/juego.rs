@@ -41,6 +41,8 @@ pub struct Juego {
 /// y disco para anotar.
 const MEMORIA_MB: u32 = 2048;
 const VISTAS_MB: u32 = 1500;
+/// Filtro anisotrópico que pone el gancho (suelos y paredes vistos de lado).
+const FILTRO: u32 = 8;
 
 impl Textura {
     /// La imagen entera, lista para redibujar.
@@ -236,7 +238,7 @@ impl Juego {
             self.preparar()?;
             let hd = self.carpeta_hd();
             for d in ["vistas", "mejoradas"] { fs::create_dir_all(hd.join(d)).map_err(|e| e.to_string())?; }
-            fs::write(hd.join("gancho.txt"), format!("memoria={MEMORIA_MB}\nvistas={VISTAS_MB}\ndirectx={}\n", self.sitio.as_ref().map_or(11, |s| s.version))).map_err(|e| e.to_string())?;
+            fs::write(hd.join("gancho.txt"), format!("memoria={MEMORIA_MB}\nvistas={VISTAS_MB}\nfiltro={FILTRO}\ndirectx={}\n", self.sitio.as_ref().map_or(11, |s| s.version))).map_err(|e| e.to_string())?;
             return fs::copy(de, a).map(|_| ()).map_err(|e| format!("No pude escribir en la carpeta del juego: {e}. Ciérralo e inténtalo de nuevo."));
         }
         if self.motor == Motor::Godot { return crate::godot::poner(&self.raiz); }

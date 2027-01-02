@@ -43,6 +43,65 @@ unsafe fn llenar(t: &IDirect3DTexture9, f: D3DFORMAT, n: u32) -> windows::core::
     t.UnlockRect(0)
 }
 
+/// Cuánto contraste queda al fondo del piso (desviación del verde en una franja junto al horizonte).
+fn contraste(rgb: &[u8], w: usize, h: usize) -> f64 {
+    let v: Vec<f64> = (h * 53 / 100..h * 56 / 100).flat_map(|y| (w * 46 / 100..w * 54 / 100).map(move |x| rgb[(y * w + x) * 3 + 1] as f64)).collect();
+    let m = v.iter().sum::<f64>() / v.len() as f64;
+    (v.iter().map(|x| (x - m).powi(2)).sum::<f64>() / v.len() as f64).sqrt()
+}
+
+/// Un piso de cuadros visto casi de lado, con sus tamaños chicos: así se nota el filtro.
+unsafe fn piso(d: &IDirect3DDevice9, sale: &str) -> windows::core::Result<()> {
+    const W: u32 = 768;
+    let mut t = None;
+    d.CreateTexture(256, 256, 9, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &mut t, std::ptr::null_mut())?;
+    let t = t.unwrap();
+    for n in 0..9u32 {
+        let l = 256u32 >> n;
+        let mut r = D3DLOCKED_RECT::default();
+        t.LockRect(n, &mut r, std::ptr::null(), 0)?;
+        for i in 0..l * l {
+            let v = if (32u32 >> n) == 0 { 128u32 } else if (i % l / (32 >> n) + i / l / (32 >> n)) % 2 == 0 { 255 } else { 0 };
+            *((r.pBits as *mut u8).add((i / l) as usize * r.Pitch as usize) as *mut u32).add((i % l) as usize) = 0xff00_0000 | v * 0x01_01_01;
+        }
+        t.UnlockRect(n)?;
+    }
+    let (mut rt, mut lee) = (None, None);
+    d.CreateRenderTarget(W, W, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, 0, false, &mut rt, std::ptr::null_mut())?;
+    d.CreateOffscreenPlainSurface(W, W, D3DFMT_X8R8G8B8, D3DPOOL_SYSTEMMEM, &mut lee, std::ptr::null_mut())?;
+    let (rt, lee) = (rt.unwrap(), lee.unwrap());
+    // Esquinas a distancia 1 y 40; rhw = 1/distancia para que la perspectiva salga bien.
+    let v: Vec<V> = (0..4).map(|i| {
+        let (x, z) = (if i & 1 == 0 { -4.0 } else { 4.0 }, if i < 2 { 1.0 } else { 40.0 });
+        let m = W as f32 / 2.0;
+        V { x: m + x / z * m - 0.5, y: m + 1.5 / z * m - 0.5, z: 0.5, rhw: 1.0 / z, u: if i & 1 == 0 { 0.0 } else { 8.0 }, v: z }
+    }).collect();
+    let t0 = std::time::Instant::now();
+    while t0.elapsed().as_secs_f32() < 2.0 {
+        d.SetRenderTarget(0, &rt)?;
+        d.Clear(0, std::ptr::null(), D3DCLEAR_TARGET as u32, 0, 1.0, 0)?;
+        d.BeginScene()?;
+        d.SetRenderState(D3DRS_LIGHTING, 0)?;
+        d.SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE.0 as u32)?;
+        d.SetRenderState(D3DRS_ZENABLE, 0)?;
+        for e in [D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER] { d.SetSamplerState(0, e, D3DTEXF_LINEAR.0 as u32)?; }
+        d.SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1)?;
+        d.SetTexture(0, &t)?;
+        d.DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, v.as_ptr() as *const c_void, size_of::<V>() as u32)?;
+        d.EndScene()?;
+        std::thread::sleep(std::time::Duration::from_millis(16));
+    }
+    d.GetRenderTargetData(&rt, &lee)?;
+    let mut r = D3DLOCKED_RECT::default();
+    lee.LockRect(&mut r, std::ptr::null(), 0x10)?;
+    let mut rgb = vec![];
+    for y in 0..W as usize { for x in 0..W as usize { let p = (r.pBits as *const u8).add(y * r.Pitch as usize + x * 4); rgb.extend_from_slice(&[*p.add(2), *p.add(1), *p]); } }
+    lee.UnlockRect()?;
+    println!("contraste {:.1}", contraste(&rgb, W as usize, W as usize));
+    std::fs::write(sale, [format!("P6 {W} {W} 255\n").as_bytes(), &rgb].concat()).unwrap();
+    Ok(())
+}
+
 #[repr(C)]
 struct V { x: f32, y: f32, z: f32, rhw: f32, u: f32, v: f32 }
 
@@ -81,6 +140,7 @@ fn main() -> windows::core::Result<()> {
             f.CreateDevice(0, D3DDEVTYPE_HAL, HWND(ventana.0), flags, &mut pp, &mut d)?;
             (d.unwrap(), None)
         };
+        if a.get(3).is_some_and(|s| s == "piso") { return piso(&d, &a[1]); }
         // Fijas: en el dispositivo normal MANAGED; con Ex no existe y se suben.
         let fijas = [D3DFMT_A8R8G8B8, D3DFMT_X8R8G8B8, DXT1, DXT3, DXT5];
         let mut texturas = vec![];

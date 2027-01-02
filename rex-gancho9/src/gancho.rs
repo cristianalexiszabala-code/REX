@@ -210,6 +210,9 @@ desvio!(subir, (d: P, o: P, a: P) -> HRESULT, al_subir);
 desvio!(subir_sup, (d: P, o: P, ro: *const c_void, a: P, p: *const [i32; 2]) -> HRESULT, al_subir_sup);
 desvio!(estirar, (d: P, o: P, ro: *const c_void, a: P, ra: *const c_void, f: i32) -> HRESULT, al_estirar);
 desvio!(abrir_tex, (t: P, nivel: u32, sale: *mut D3DLOCKED_RECT, r: *const c_void, f: u32) -> HRESULT, al_abrir_tex);
+desvio!(muestreo, (d: P, etapa: u32, que: i32, valor: u32) -> HRESULT, al_muestreo);
+desvio!(reiniciar, (d: P, pp: P) -> HRESULT, al_reiniciar);
+desvio!(reiniciar_ex, (d: P, pp: P, modo: P) -> HRESULT, al_reiniciar_ex);
 desvio!(abrir_sup, (s: P, sale: *mut D3DLOCKED_RECT, r: *const c_void, f: u32) -> HRESULT, al_abrir_sup);
 
 /// Lo nuestro nunca debe tumbar al juego ni contarse a sí mismo.
@@ -475,6 +478,55 @@ unsafe fn al_abrir_sup(va: abrir_sup::F, s: P, sale: *mut D3DLOCKED_RECT, r: *co
     va(s, sale, r, f)
 }
 
+// ───────── filtro anisotrópico ─────────
+/// El que da la gráfica, hasta el pedido; 0 = no tocar.
+static FILTRO: AtomicU32 = AtomicU32::new(0);
+
+/// Suelos y paredes vistos de lado: lo «lineal» al alejar pasa a anisotrópico. Lo de puntos no.
+unsafe fn al_muestreo(va: muestreo::F, d: P, etapa: u32, que: i32, valor: u32) -> HRESULT {
+    let f = FILTRO.load(Relaxed);
+    let otro = match D3DSAMPLERSTATETYPE(que) {
+        _ if f < 2 => valor,
+        D3DSAMP_MINFILTER if valor == D3DTEXF_LINEAR.0 as u32 => D3DTEXF_ANISOTROPIC.0 as u32,
+        D3DSAMP_MAXANISOTROPY => valor.max(f),
+        _ => valor,
+    };
+    if otro != valor { taller::filtrado(); }
+    va(d, etapa, que, otro)
+}
+
+/// El dispositivo recién creado o reiniciado trae 1 en todas las etapas.
+unsafe fn afinar(dev: P) {
+    let f = FILTRO.load(Relaxed);
+    let Some(d) = IDirect3DDevice9::from_raw_borrowed(&dev) else { return };
+    if f > 1 { for etapa in 0..16 { let _ = d.SetSamplerState(etapa, D3DSAMP_MAXANISOTROPY, f); } }
+}
+
+unsafe fn al_reiniciar(va: reiniciar::F, d: P, pp: P) -> HRESULT {
+    aparte(|| tirar_basura());
+    let r = va(d, pp);
+    if r.is_ok() { afinar(d); }
+    r
+}
+unsafe fn al_reiniciar_ex(va: reiniciar_ex::F, d: P, pp: P, modo: P) -> HRESULT {
+    aparte(|| tirar_basura());
+    let r = va(d, pp, modo);
+    if r.is_ok() { afinar(d); }
+    r
+}
+
+unsafe fn filtro(d: &IDirect3DDevice9) {
+    let pedido = ajustes().map_or(0, |a| a.filtro);
+    let mut caps = Default::default();
+    if pedido < 2 || d.GetDeviceCaps(&mut caps).is_err() || caps.TextureFilterCaps & D3DPTFILTERCAPS_MINFANISOTROPIC as u32 == 0 { return; }
+    FILTRO.store(pedido.min(caps.MaxAnisotropy), Relaxed);
+    let t = ManuallyDrop::new(d.vtable());
+    muestreo::enganchar(t.SetSamplerState as usize);
+    reiniciar::enganchar(t.Reset as usize);
+    if let Ok(x) = d.cast::<IDirect3DDevice9Ex>() { reiniciar_ex::enganchar(x.vtable().ResetEx as usize); }
+    afinar(d.as_raw());
+}
+
 // ───────── arranque ─────────
 /// El objeto de Direct3DCreate9: de él salen los dispositivos.
 pub unsafe fn fabrica(d: P, ex: bool) {
@@ -497,6 +549,7 @@ unsafe fn dispositivo(dev: P) {
         subir_sup::enganchar(t.UpdateSurface as usize);
         estirar::enganchar(t.StretchRect as usize);
         soltar_dev::enganchar(t.base__.Release as usize);
+        filtro(d);
         taller::anotar_estado(if FALLO.load(Relaxed) { "error=no pude poner todos los desvíos\n" } else { "" });
     });
 }

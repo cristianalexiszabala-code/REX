@@ -13,6 +13,8 @@ pub struct Ajustes {
     pub tope: u64,
     /// Disco que se puede gastar anotando imágenes nuevas (0 = no anotar).
     pub vistas: u64,
+    /// Filtro anisotrópico (2 a 16) para suelos y paredes; 0 = no tocar.
+    pub filtro: u32,
 }
 
 /// rex_hd/gancho.txt junto a la .dll. Sin él, el gancho no hace nada.
@@ -22,22 +24,27 @@ pub fn ajustes() -> Option<&'static Ajustes> {
         let hd = std::env::current_exe().ok()?.parent()?.join("rex_hd");
         let t = std::fs::read_to_string(hd.join("gancho.txt")).ok()?;
         let n = |k: &str| t.lines().find_map(|l| l.trim().strip_prefix(k)?.trim().strip_prefix('=')?.trim().parse::<u64>().ok()).unwrap_or(0) << 20;
-        Some(Ajustes { tope: n("memoria"), vistas: n("vistas"), hd })
+        Some(Ajustes { tope: n("memoria"), vistas: n("vistas"), filtro: (n("filtro") >> 20).min(16) as u32, hd })
     }).as_ref()
 }
 
 /// Lo que se ve desde REX: si el gancho funcionó con este juego y qué hizo.
 #[derive(Default)]
-pub struct Cuentas { pub miradas: AtomicUsize, pub puestas: AtomicUsize, pub anotadas: AtomicUsize, pub gastada: AtomicU64 }
-pub static CUENTAS: Cuentas = Cuentas { miradas: AtomicUsize::new(0), puestas: AtomicUsize::new(0), anotadas: AtomicUsize::new(0), gastada: AtomicU64::new(0) };
+pub struct Cuentas { pub miradas: AtomicUsize, pub puestas: AtomicUsize, pub anotadas: AtomicUsize, pub filtros: AtomicUsize, pub gastada: AtomicU64 }
+pub static CUENTAS: Cuentas = Cuentas { miradas: AtomicUsize::new(0), puestas: AtomicUsize::new(0), anotadas: AtomicUsize::new(0), filtros: AtomicUsize::new(0), gastada: AtomicU64::new(0) };
 
 pub fn anotar_estado(extra: &str) {
     let Some(a) = ajustes() else { return };
     let c = &CUENTAS;
-    let _ = std::fs::write(a.hd.join("estado.txt"), format!("gancho=1\nmiradas={}\npuestas={}\nanotadas={}\nmemoria={}\n{extra}", c.miradas.load(Relaxed), c.puestas.load(Relaxed), c.anotadas.load(Relaxed), c.gastada.load(Relaxed) >> 20));
+    let _ = std::fs::write(a.hd.join("estado.txt"), format!("gancho=1\nmiradas={}\npuestas={}\nanotadas={}\nmemoria={}\nfiltros={}\n{extra}", c.miradas.load(Relaxed), c.puestas.load(Relaxed), c.anotadas.load(Relaxed), c.gastada.load(Relaxed) >> 20, c.filtros.load(Relaxed)));
 }
 
 /// Por dónde va, solo si se pide (REX_TRAZA=1): para saber en qué paso se cerró un juego.
+/// Cuenta un filtro cambiado. El primero despierta al taller, que lo deja en estado.txt.
+pub fn filtrado() {
+    if CUENTAS.filtros.fetch_add(1, Relaxed) == 0 { encargar(Box::new(|_| {})); }
+}
+
 pub fn traza(que: &str) {
     static SI: OnceLock<bool> = OnceLock::new();
     if *SI.get_or_init(|| std::env::var_os("REX_TRAZA").is_some()) { eprintln!("gancho: {que}"); }
@@ -67,13 +74,15 @@ pub fn encargar(t: Tarea) {
         let _ = std::thread::Builder::new().name("rex-texturas".into()).spawn(move || {
             let mut l = Libro::nuevo();
             anotar_estado("");
-            let mut nuevo = false;
+            let (mut nuevo, mut filtros) = (false, 0);
             loop {
                 match rx.recv_timeout(std::time::Duration::from_millis(1000)) {
                     Ok(t) => { let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t(&mut l))); nuevo = true; }
                     Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
                     Err(_) => return,
                 }
+                let f = CUENTAS.filtros.load(Relaxed);
+                nuevo |= std::mem::replace(&mut filtros, f) != f;
                 if nuevo && l.ultimo.elapsed().as_millis() >= 900 { l.ultimo = std::time::Instant::now(); nuevo = false; anotar_estado(""); }
             }
         });

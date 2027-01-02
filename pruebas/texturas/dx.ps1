@@ -52,6 +52,26 @@ foreach ($bits in 'x86_64', 'i686') {
   }
 }
 
+# ── Filtro de suelos y paredes: el fondo de un piso tiene más contraste con él que sin él ──
+foreach ($bits in 'x86_64', 'i686') {
+  foreach ($g in 'gancho', 'gancho9') {
+    $exe = if ($g -eq 'gancho') { 'escena' } else { 'escena9' }
+    $c = @{}
+    foreach ($filtro in 0, 8) {
+      $d = "$sal\piso_${g}_${bits}_$filtro"; New-Item -ItemType Directory -Force "$d\rex_hd" | Out-Null
+      Copy-Item "rex-$g\target\$bits-pc-windows-msvc\release\examples\$exe.exe" $d
+      Copy-Item "rex-$g\target\$bits-pc-windows-msvc\release\rex_$g.dll" "$d\$(if ($g -eq 'gancho') { 'd3d11' } else { 'd3d9' }).dll"
+      Set-Content "$d\rex_hd\gancho.txt" "memoria=64`nvistas=0`nfiltro=$filtro"
+      $dice = & "$d\$exe.exe" "$d\piso.ppm" 2 piso; if ($LASTEXITCODE) { throw "el piso se cerro ($g $bits filtro $filtro)" }
+      $c[$filtro] = [double](("$dice" -replace '.*contraste ([\d.]+).*', '$1'))
+      $e = Estado $d
+      if ($filtro -and [int]$e.filtros -lt 1) { throw "no cambio ningun filtro ($g $bits)" }
+    }
+    Write-Host "piso $g ${bits}: contraste sin $($c[0]), con $($c[8])"
+    if ($c[8] -lt $c[0] * 1.3 + 3) { throw "el filtro no se nota ($g $bits)" }
+  }
+}
+
 # ── Unity de verdad ──
 $f = (Get-Content pruebas\juegos\fuentes.json | ConvertFrom-Json).unity
 $zip = "$env:RUNNER_TEMP\unity.zip"
