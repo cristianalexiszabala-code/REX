@@ -6,7 +6,7 @@ mod lector;
 mod pintar;
 
 pub use lector::Lector;
-pub use pintar::pintar;
+pub use pintar::{dudosa, pintar};
 use serde::{Deserialize, Serialize};
 
 /// Los modelos vienen dentro del paquete oficial de RapidOCR (Apache-2.0): es un .zip.
