@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mc-jugar"
+description = "Enables the mc_jugar command without any pre-configured scope."
+commands.allow = ["mc_jugar"]
+
+[[permission]]
+identifier = "deny-mc-jugar"
+description = "Denies the mc_jugar command without any pre-configured scope."
+commands.deny = ["mc_jugar"]

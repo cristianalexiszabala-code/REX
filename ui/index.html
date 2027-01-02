@@ -109,6 +109,7 @@
           <div class="segmentos seg3" id="bibOrden"><div class="marca"></div><button class="activo" data-o="reciente">Recientes</button><button data-o="nombre">A–Z</button><button data-o="tiempo">Más jugados</button></div>
         </div>
         <div class="chips bib-motores" id="bibMotores"></div>
+        <div class="bib-mc" id="bibMinecraft" hidden></div>
         <div class="juegos" id="juegos"></div>
         <div class="vacio-bib" id="bibVacia" hidden>
           <div class="vacio-ico">🎮</div><h2 style="justify-content:center">Tu biblioteca está vacía</h2>
@@ -144,6 +145,8 @@
         <div class="tarjeta"><h2>Qué tiene este juego</h2><div id="cjResumen"></div></div>
       </div>
 
+      <!-- MINECRAFT (rex-minecraft.js) -->
+      <div class="pagina" id="pag-minecraft"><button class="boton sec mini" id="mcAtras">‹ Juegos</button><h1>Minecraft</h1><div id="mcPanel" aria-live="polite"></div></div>
       <!-- MODS DEL JUEGO (v0.40, rex-mods.js) -->
       <div class="pagina" id="pag-mods"><div id="modsPanel" aria-live="polite"></div></div>
       <div class="pagina" id="pag-herramientas"></div>
@@ -530,6 +533,7 @@
 <script src="modulos/rex-preparar.js"></script>
 <script src="modulos/rex-sigue.js"></script>
 <script src="modulos/rex-mods.js"></script>
+<script src="modulos/rex-minecraft.js"></script>
 <script src="modulos/rex-parche.js"></script>
 <script src="modulos/rex-paraTi.js"></script>
 <script src="modulos/rex-sala.js"></script>

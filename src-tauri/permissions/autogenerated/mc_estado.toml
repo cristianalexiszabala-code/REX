@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mc-estado"
+description = "Enables the mc_estado command without any pre-configured scope."
+commands.allow = ["mc_estado"]
+
+[[permission]]
+identifier = "deny-mc-estado"
+description = "Denies the mc_estado command without any pre-configured scope."
+commands.deny = ["mc_estado"]

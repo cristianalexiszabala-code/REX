@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mc-bedrock-abrir"
+description = "Enables the mc_bedrock_abrir command without any pre-configured scope."
+commands.allow = ["mc_bedrock_abrir"]
+
+[[permission]]
+identifier = "deny-mc-bedrock-abrir"
+description = "Denies the mc_bedrock_abrir command without any pre-configured scope."
+commands.deny = ["mc_bedrock_abrir"]

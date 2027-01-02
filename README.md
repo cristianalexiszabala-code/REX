@@ -38,6 +38,10 @@
 | 👥 **Un perfil por persona** | Cada jugador tiene su nombre, su fondo, su voz de bienvenida, sus estadísticas y sus logros. |
 | 🌍 **En tu idioma** | La app viene en español e inglés, y el instalador te deja elegir el idioma desde el primer paso. |
 
+## ⛏️ En camino
+
+- **Minecraft:** mods, texturas y shaders desde Modrinth con un botón, y trucos en tus propios mundos.
+
 ## 🆕 Novedades de la v0.49
 
 - **Controles a tu gusto en el PC:** eliges si juegas con teclado, teclado y ratón o mando, partes de un estilo listo (WASD, atacar con clics…) y cambias cada tecla. Sirve en los emuladores y en los juegos de tu biblioteca; ahí F9 pausa tus teclas para poder escribir.

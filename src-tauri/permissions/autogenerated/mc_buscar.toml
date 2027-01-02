@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mc-buscar"
+description = "Enables the mc_buscar command without any pre-configured scope."
+commands.allow = ["mc_buscar"]
+
+[[permission]]
+identifier = "deny-mc-buscar"
+description = "Denies the mc_buscar command without any pre-configured scope."
+commands.deny = ["mc_buscar"]
