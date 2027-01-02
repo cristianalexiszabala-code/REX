@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-compartidas-guardar"
+description = "Enables the compartidas_guardar command without any pre-configured scope."
+commands.allow = ["compartidas_guardar"]
+
+[[permission]]
+identifier = "deny-compartidas-guardar"
+description = "Denies the compartidas_guardar command without any pre-configured scope."
+commands.deny = ["compartidas_guardar"]

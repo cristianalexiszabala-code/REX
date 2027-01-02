@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-compartidas-olvidar"
+description = "Enables the compartidas_olvidar command without any pre-configured scope."
+commands.allow = ["compartidas_olvidar"]
+
+[[permission]]
+identifier = "deny-compartidas-olvidar"
+description = "Denies the compartidas_olvidar command without any pre-configured scope."
+commands.deny = ["compartidas_olvidar"]

@@ -88,6 +88,21 @@ impl Memoria {
             .map_err(|e| e.to_string())
     }
 
+    /// Borra de estos textos lo que vino de `tipo` («compartida:Ana» → «compartida»).
+    pub fn olvidar_de(&self, o: &str, d: &str, textos: &[String], tipo: &str) -> Result<usize, String> {
+        let mut c = self.0.lock().map_err(|e| e.to_string())?;
+        let tx = c.transaction().map_err(|e| e.to_string())?;
+        let mut n = 0;
+        {
+            let mut st = tx.prepare("DELETE FROM tm WHERE origen=?1 AND destino=?2 AND texto=?3 AND proveedor LIKE ?4").map_err(|e| e.to_string())?;
+            for t in textos {
+                n += st.execute(params![o, d, t, format!("{tipo}:%")]).map_err(|e| e.to_string())?;
+            }
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(n)
+    }
+
     /// Guarda muchas traducciones de una vez (en una sola transacción: miles por segundo).
     pub fn guardar_muchos(
         &self,

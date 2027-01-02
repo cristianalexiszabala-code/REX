@@ -180,10 +180,11 @@ fn de_unity(raiz: &Path, tmp: &Path, r: &mut Receta) -> R<()> {
 }
 
 /// «gemini:gemini-2.5-flash» → «Gemini (gemini-2.5-flash)».
-fn bonito(p: &str) -> Option<String> {
+pub(super) fn bonito(p: &str) -> Option<String> {
     let (tipo, modelo) = p.split_once(':').unwrap_or((p, ""));
     let n = match tipo {
         "" | "glosario" | "x" => return None,
+        "compartida" => return Some(format!("Traducción de {modelo}")),
         "manual" => "Corregida a mano",
         "ollama" => "Ollama", "openai" => "IA compatible con OpenAI", "mistral" => "Mistral", "cerebras" => "Cerebras", "openrouter" => "OpenRouter",
         "azure" => "Azure", "deepl" => "DeepL", "google" => "Google", "libre" => "LibreTranslate", "local" => "REX sin IA",
@@ -193,7 +194,7 @@ fn bonito(p: &str) -> Option<String> {
     Some(if modelo.is_empty() { n.into() } else if tipo == "openai" { modelo.into() } else { format!("{n} ({modelo})") })
 }
 
-fn motor(j: &Juego) -> String {
+pub(super) fn motor(j: &Juego) -> String {
     match j {
         Juego::Rpg(d) => if d.parent().is_some_and(|p| p.join("js").join("rmmz_core.js").is_file()) { "RPG Maker MZ" } else { "RPG Maker MV" },
         Juego::Alice(_) => "AliceSoft System 4",
@@ -220,11 +221,11 @@ fn generico(app: &AppHandle) -> Option<PathBuf> {
     [std::env::current_exe().ok().map(|e| e.with_file_name(GENERICO)), app.path().resource_dir().ok().map(|d| d.join(GENERICO))].into_iter().flatten().find(|p| p.is_file())
 }
 
-fn libre(app: &AppHandle) -> R<()> {
+pub(super) fn libre(app: &AppHandle) -> R<()> {
     if app.state::<Control>().corriendo.load(Ordering::SeqCst) { return Err("Espera a que termine (o cancela) la traducción".into()); }
     Ok(())
 }
-async fn aparte<T: Send + 'static>(f: impl FnOnce() -> R<T> + Send + 'static) -> R<T> {
+pub(super) async fn aparte<T: Send + 'static>(f: impl FnOnce() -> R<T> + Send + 'static) -> R<T> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
