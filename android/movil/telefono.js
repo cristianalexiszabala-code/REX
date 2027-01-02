@@ -706,19 +706,19 @@
     const v = vistaDe(id);
     const op = (clave, valor, texto) => `<button class="b${v[clave] === valor ? " primario" : ""}" data-a="${clave}:${valor}">${texto}</button>`;
     const sinLuz = !("wakeLock" in navigator);
-    hoja(`<h2>🖥 Pantalla del juego</h2>
-      <p class="ayuda">Se guarda para este juego. Los cambios se ven al momento.</p>
-      <h3>Forma</h3><div class="fila">${op("ajuste", "encajar", "Encajar (bordes negros)")}${op("ajuste", "estirar", "Estirar (llenar todo)")}</div>
-      <h3>Tamaño: ${v.zoom} %</h3><div class="fila"><button class="b" data-a="zoom:-10">➖</button><button class="b" data-a="zoom:0">100 %</button><button class="b" data-a="zoom:10">➕</button></div>
+    const si = (a, on, texto) => `<button class="b rv" role="switch" aria-checked="${!!on}" data-a="${a}"><span>${texto}</span><i></i></button>`;
+    hoja(`<h2>Pantalla del juego</h2>
+      <p class="ayuda">Se guarda para este juego.</p>
+      <h3>Forma</h3><div class="fila">${op("ajuste", "encajar", "Con bordes negros")}${op("ajuste", "estirar", "Llenar toda la pantalla")}</div>
+      <h3>Tamaño: ${v.zoom} %</h3><div class="fila"><button class="b" data-a="zoom:-10">Más pequeño</button><button class="b" data-a="zoom:0">100 %</button><button class="b" data-a="zoom:10">Más grande</button></div>
       <h3>Posición</h3><div class="fila">${op("pos", "centro", "Centro")}${op("pos", "arriba", "Arriba (botones abajo)")}</div>
-      <h3>Girar (para todos los juegos)</h3><div class="fila">${op("orient", "horizontal", "↔ Horizontal")}${op("orient", "izquierda", "⟲ Fija a la izquierda")}${op("orient", "derecha", "⟳ Fija a la derecha")}</div>
-      <div class="fila">${op("orient", "vertical", "↕ Vertical")}${op("orient", "auto", "Como esté el teléfono")}</div>
-      <h3>Más</h3><div class="fila">${op("completa", !v.completa, v.completa ? "✓ Pantalla completa" : "Pantalla completa")}
-        ${op("nitido", !v.nitido, v.nitido ? "✓ Píxeles nítidos" : "Píxeles nítidos")}
-        ${sinLuz ? "" : op("encendida", !v.encendida, v.encendida ? "✓ No apagar pantalla" : "No apagar pantalla")}</div>
-      <div class="fila"><button class="b${verFps() ? " primario" : ""}" data-a="fps">${verFps() ? "✓ " : ""}📊 Ver FPS y temperatura mientras juego</button></div>
-      <div class="fila"><button class="b" data-a="teclado">⌨ Sacar teclado</button><button class="b" data-a="restablecer">↺ Restablecer</button></div>
-      <p class="ayuda">«Estirar» y «Píxeles nítidos» funcionan en RPG Maker MV/MZ y 2000/2003. «Tamaño» y «Posición» en todos.</p>`, a => {
+      <h3>Girar (para todos los juegos)</h3><div class="fila">${op("orient", "horizontal", "Horizontal")}${op("orient", "izquierda", "Fija a la izquierda")}${op("orient", "derecha", "Fija a la derecha")}${op("orient", "vertical", "Vertical")}${op("orient", "auto", "Como esté el teléfono")}</div>
+      ${si("completa:" + !v.completa, v.completa, "Pantalla completa")}
+      ${si("nitido:" + !v.nitido, v.nitido, "Píxeles nítidos")}
+      ${sinLuz ? "" : si("encendida:" + !v.encendida, v.encendida, "No apagar la pantalla")}
+      ${si("fps", verFps(), "Ver FPS y temperatura")}
+      <div class="fila"><button class="b" data-a="teclado">Sacar teclado</button><button class="b" data-a="restablecer">Como al principio</button></div>
+      <p class="ayuda">«Llenar» y «Píxeles nítidos» solo en RPG Maker MV/MZ y 2000/2003.</p>`, a => {
       if (a === "teclado") return alJuego({ op: "mando", accion: "teclado", valor: true });
       if (a === "fps") { ponerFps(!verFps()); return hojaPantalla(); }
       if (a === "restablecer") Object.assign(v, VISTA_BASE);
@@ -794,7 +794,7 @@
     nuevo.removeAttribute("src"); viejo.replaceWith(nuevo);
     $("#visor").hidden = true; $("#app").hidden = false;
     document.body.classList.remove("jugando");
-    enJuego = null; panelAbierto = false; localStorage.removeItem("rex.abierto");
+    enJuego = null; $("#visorBotones").hidden = panelAbierto = false; localStorage.removeItem("rex.abierto");
     soltarEncendida();
     completa(false);
     try { girar("auto"); screen.orientation?.unlock?.(); if (document.fullscreenElement) await document.exitFullscreen(); } catch {}
@@ -812,7 +812,8 @@
     clearTimeout(tBot); tBot = setTimeout(() => { b.classList.remove("ver", "abierto"); b.querySelector(".asa").setAttribute("aria-expanded", false); }, abrir ? 10000 : 2500);
   }
   $("#visorBotones").addEventListener("click", async e => {
-    const v = e.target.closest("[data-v]")?.dataset.v; if (!v) return;
+    const v = e.target.closest("[data-v]")?.dataset.v;
+    if (!v) { if (e.target === e.currentTarget) mostrarBotones(false); return; }   // el velo: tocar fuera cierra
     if (v === "abrir") return mostrarBotones(!$("#visorBotones").classList.contains("abierto"));
     mostrarBotones(false);
     if (v === "menu") alJuego({ op: "menu" });
@@ -826,7 +827,7 @@
     if (v === "salir") preguntarSalir();
   });
   const preguntarSalir = () => hoja(`<h2>¿Salir del juego?</h2><p class="ayuda">Guarda antes en el juego si no lo has hecho.</p>
-      <button class="b primario ancho" data-a="salir">🚪 Salir</button>`, a => a === "salir" && salir());
+      <button class="b primario ancho" data-a="salir">Salir</button>`, a => a === "salir" && salir());
   window.REX_PREGUNTAR_SALIR = () => enJuego && preguntarSalir();
   /* ---------------- «el juego no carga»: motivo, qué hacer y copiar informe ----------------
      (pedido de Qol: que REX diga por qué y deje mandar el informe). Lo llena shim.js con op error/falta/fallo. */
@@ -871,13 +872,13 @@
   function hojaInforme() {
     if (!enJuego) return;
     const [m, q] = motivo();
-    hoja(`<h2>${diag.fallo ? "⚠ El juego no pudo seguir" : "🩺 Informe del juego"}</h2>
+    hoja(`<h2>${diag.fallo ? "El juego no pudo seguir" : "Informe del juego"}</h2>
       <p><b>${m}</b></p><p class="ayuda">${esc(q)}</p>
       ${diag.fallo ? `<p class="ayuda"><code>${esc((diag.fallo.nombre + ": " + diag.fallo.texto).slice(0, 200))}</code></p>` : ""}
-      <button class="b primario ancho" data-a="copiar">📋 Copiar informe</button>
-      ${diag.fallo ? '<button class="b ancho" data-a="salir">🚪 Salir del juego</button>' : ""}`, async a => {
+      <button class="b primario ancho" data-a="copiar">Copiar informe</button>
+      ${diag.fallo ? '<button class="b ancho" data-a="salir">Salir del juego</button>' : ""}`, async a => {
       if (a === "salir") return salir();
-      if (a === "copiar") aviso(await copiar(await informe()) ? "📋 Informe copiado: pégalo en el chat" : "No pude copiar el informe", false);
+      if (a === "copiar") aviso(await copiar(await informe()) ? "Informe copiado: pégalo en el chat" : "No pude copiar el informe", false);
     });
   }
   // Botón atrás de Android: primero intenta "cancelar" en el juego; si se pulsa dos veces seguidas, sale.
@@ -906,13 +907,13 @@
     const d = e.data;
     if (!enJuego || e.origin !== origenJuego || !d || d.rex !== true) return;
     if (d.op === "guardar") {
-      try { await inv("juego_guardar", { id: enJuego, archivo: d.archivo, datos: d.datos }); if (d.datos && !d.callado) aviso("💾 Partida guardada"); }
+      try { await inv("juego_guardar", { id: enJuego, archivo: d.archivo, datos: d.datos }); if (d.datos && !d.callado) aviso("Partida guardada"); }
       catch (err) { aviso("No pude guardar: " + err, true); }
     }
-    if (d.op === "partida") aviso("💾 Partida guardada");
+    if (d.op === "partida") aviso("Partida guardada");
     if (d.op === "sacadas") alSacar?.();
     if (d.op === "salir") d.preguntar ? preguntarSalir() : salir();
-    if (d.op === "panel") panelAbierto = !!d.abierto;
+    if (d.op === "panel") $("#visorBotones").hidden = panelAbierto = !!d.abierto;
     if (d.op === "aviso") aviso(d.texto);
     if (d.op === "error") { console.warn("[juego]", d.texto); if (diag.errores.length < 30) diag.errores.push(d); }
     if (d.op === "falta" && diag.faltan.length < 60 && !diag.faltan.some(f => f.url === d.url)) diag.faltan.push(d);
