@@ -71,6 +71,8 @@ static ALTO: AtomicU32 = AtomicU32::new(0);
 static PUESTA: AtomicBool = AtomicBool::new(false);
 /// Dibujos en la pantalla después de que hubo escena: [con profundidad, planos].
 static EN_PANTALLA: [AtomicU32; 2] = [AtomicU32::new(0), AtomicU32::new(0)];
+/// Los que tuvo con profundidad el cuadro anterior.
+static ANTES_HONDOS: AtomicU32 = AtomicU32::new(0);
 /// Dibujos que lleva la escena en este cuadro.
 static ESCENA: AtomicU32 = AtomicU32::new(0);
 
@@ -202,7 +204,7 @@ unsafe fn dibuja(c: Obj) {
     if a.ctx != c as usize || ADENTRO.get() { return; }
     a.n += 1;
     AQUI.set(a);
-    if !a.pantalla || PUESTA.load(Relaxed) { return; }
+    if !a.pantalla { return; }
     // ¿Ya se dibujó la escena y esto es lo que va encima?
     let suya = { let v = ESCENA.load(Relaxed); if a.prof != 0 { v + a.n } else { v } };
     if suya < DIBUJOS_MIN { return; }
@@ -218,6 +220,8 @@ unsafe fn dibuja(c: Obj) {
         }
     }
     if !plano { EN_PANTALLA[0].fetch_add(1, Relaxed); return; }
+    // El cielo también es plano, y puede ir al principio: se espera a tener casi toda la escena del cuadro anterior.
+    if PUESTA.load(Relaxed) || EN_PANTALLA[0].load(Relaxed) * 10 < ANTES_HONDOS.load(Relaxed) * 6 { return; }
     // El primer dibujo plano suele ser la escena misma, que el juego trae de otra imagen.
     if EN_PANTALLA[0].load(Relaxed) < DIBUJOS_MIN && EN_PANTALLA[1].fetch_add(1, Relaxed) == 0 { return; }
     if ctx.GetType() != D3D11_DEVICE_CONTEXT_IMMEDIATE { return; }
@@ -302,6 +306,7 @@ unsafe fn ensena(s: Obj) {
         }
     }
     PUESTA.store(false, Relaxed);
+    ANTES_HONDOS.store(EN_PANTALLA[0].load(Relaxed), Relaxed);
     ESCENA.store(0, Relaxed);
     for e in &EN_PANTALLA { e.store(0, Relaxed); }
     // Hay juegos que ponen sus imágenes una sola vez, antes de que se supiera cuál es la pantalla: se vuelve a mirar.
@@ -470,9 +475,9 @@ unsafe fn poner_luz(ctx: &ID3D11DeviceContext, pantalla: &ID3D11Texture2D, tarde
     ctx.OMSetRenderTargets(None, None);
     ctx.CopyResource(&t.pantalla, pantalla);
 
-    let n = nivel().clamp(1, 3) as usize - 1;
-    let (rayos, pasos) = [(4.0, 6.0), (6.0, 8.0), (10.0, 10.0)][n];
-    let (sombra, luz, reflejo) = [(0.55, 0.45, 0.35), (0.8, 0.7, 0.55), (0.95, 0.85, 0.7)][n];
+    let n = nivel().clamp(1, 4) as usize - 1;
+    let (rayos, pasos) = [(4.0, 6.0), (6.0, 8.0), (10.0, 10.0), (10.0, 10.0)][n];
+    let (sombra, luz, reflejo) = [(0.55, 0.45, 0.35), (0.8, 0.7, 0.55), (0.95, 0.85, 0.7), (0.95, 0.9, 0.7)][n];
     let fe = ((o.fe - 0.3) * 2.0).clamp(0.0, 1.0);
     let alto = 0.5625f32;
     let u = Datos {
@@ -480,7 +485,7 @@ unsafe fn poner_luz(ctx: &ID3D11DeviceContext, pantalla: &ID3D11Texture2D, tarde
         prof: [pd.Width as f32, pd.Height as f32, formatos(pd.Format).map_or(0.0, |f| f.2), al_reves as u32 as f32],
         cuanto: [sombra, luz, reflejo * fe, rayos],
         arriba: [0.0, o.angulo.cos(), -o.angulo.sin(), es_srgb(d.Format) as u32 as f32],
-        vista: [alto * d.Width as f32 / d.Height as f32, alto, pasos, 0.0],
+        vista: [alto * d.Width as f32 / d.Height as f32, alto, pasos, if n == 3 { fe } else { 0.0 }],
     };
     ctx.UpdateSubresource(&o.datos, 0, None, &u as *const _ as *const c_void, 0, 0);
     ctx.SetPredication(None, false);

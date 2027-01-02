@@ -3,13 +3,13 @@
 use crate::taller;
 use std::sync::{Mutex, OnceLock};
 
-/// 0 = apagado; 1 a 3. Lo dice rex_hd/rayos.txt, junto a la .dll.
+/// 0 = apagado; 1 a 4 (4 = 3 y el sol, para juegos sin sombras). Lo dice rex_hd/rayos.txt, junto a la .dll.
 pub fn nivel() -> u32 {
     static N: OnceLock<u32> = OnceLock::new();
     *N.get_or_init(|| (|| {
         let t = std::fs::read_to_string(std::env::current_exe().ok()?.parent()?.join("rex_hd").join("rayos.txt")).ok()?;
         t.lines().find_map(|l| l.trim().strip_prefix("nivel=")?.trim().parse().ok())
-    })().unwrap_or(0).min(3))
+    })().unwrap_or(0).min(4))
 }
 
 /// Para la pantalla de REX: si funcionó con este juego y, si no, por qué.

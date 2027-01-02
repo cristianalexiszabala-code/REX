@@ -123,6 +123,8 @@ fn main() -> windows::core::Result<()> {
             ctx.IASetVertexBuffers(0, 1, Some(&vb), Some(&40), Some(&0));
             ctx.VSSetConstantBuffers(0, Some(&[cb.clone()]));
             ctx.VSSetShader(vs.as_ref(), None); ctx.PSSetShader(ps.as_ref(), None);
+            // «cielo»: lo primero que dibujan muchos juegos es plano y no es la escena.
+            if modo == "cielo" { ctx.OMSetDepthStencilState(sin.as_ref(), 0); for _ in 0..6 { ctx.Draw((trozos[1] - trozos[0]) as u32, trozos[0] as u32); } }
             ctx.OMSetDepthStencilState(con.as_ref(), 0);
             if modo != "plano" { for t in trozos.windows(2) { ctx.Draw((t[1] - t[0]) as u32, t[0] as u32); } }
             if modo == "arma" { ctx.ClearDepthStencilView(dsv.as_ref().unwrap(), D3D11_CLEAR_DEPTH.0 as u32, 1.0, 0); ctx.Draw((plano - arma) as u32, arma as u32); }

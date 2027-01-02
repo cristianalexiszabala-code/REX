@@ -29,7 +29,7 @@ function Probar($g, $dll, $bits, $modos) {
     if ($e -notmatch 'piso=1') { throw "no encontro el piso ($g $bits $modo)" }
   }
 }
-Probar 'gancho' 'd3d11.dll' 'x86_64' ('directo', 'copia', 'reves', 'muestras', 'arma', 'diferido', 'plano', 'sinmarcas', 'unavez')
+Probar 'gancho' 'd3d11.dll' 'x86_64' ('directo', 'copia', 'reves', 'muestras', 'arma', 'diferido', 'plano', 'sinmarcas', 'unavez', 'cielo')
 Probar 'gancho' 'd3d11.dll' 'i686' ('directo', 'copia')
 Probar 'gancho9' 'd3d9.dll' 'x86_64' ('directo', 'copia', 'reves', 'arma', 'propia', 'reinicio', 'ex', 'plano', 'sinmarcas')
 Probar 'gancho9' 'd3d9.dll' 'i686' ('directo', 'copia', 'reinicio')

@@ -9,7 +9,7 @@
   const con = (s, o) => tr(s).replace(/\{(\w)\}/g, (_, k) => o[k]);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const p = (s, color) => `<p class="ayuda" style="margin:6px 0${color ? ";color:var(--" + color + ")" : ""}">${esc(s)}</p>`;
-  const NIVELES = ["Apagado", "Suave", "Fuerte", "Máximo"];
+  const NIVELES = ["Apagado", "Suave", "Fuerte", "Máximo", "Máximo con sol"];
 
   let j = null, v = null, error = "", turno = 0;
   const caja = () => document.getElementById("detRayos");
@@ -27,7 +27,7 @@
     if (error) c += p(error, "bad");
     if (!v) return c;
     if (v.no) return c + p(v.no === "otra" ? tr("Este juego ya tiene otro programa que cambia su imagen (como ReShade o DXVK). REX no lo reemplaza.") : con("Este juego usa anti-trampas ({n}): REX no le pone nada para no arriesgar tu cuenta.", { n: v.no.replace("trampas:", "") }));
-    return c + p(tr("REX lanza rayos sobre la escena: sombras suaves, luz que rebota y reflejos en el piso. Solo alcanza a lo que se ve en pantalla y pide bastante gráfica: si va lento, baja el nivel."))
+    return c + p(tr("REX lanza rayos sobre la escena: sombras suaves, luz que rebota y reflejos en el piso. Solo alcanza a lo que se ve en pantalla y pide bastante gráfica: si va lento, baja el nivel.") + " " + tr("«Máximo con sol» agrega sombras de mediodía: pruébalo en juegos viejos o sencillos, que casi no traen sombras."))
       + `<div class="botones"><select class="entrada" style="width:auto" aria-label="${esc(tr("Ray tracing"))}">${NIVELES.map((n, i) => `<option value="${i}"${i === v.nivel ? " selected" : ""}>${esc(tr(n))}</option>`).join("")}</select></div>`
       + (v.nivel ? estado() : "");
   }

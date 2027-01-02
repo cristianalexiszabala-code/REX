@@ -10,7 +10,7 @@ echo "45935f8e05a96526cb11c48e83963c4da6185f2a5f502b46186124f5425b41e3  $J/p.zip
 python3 -I -c "import sys,zipfile; open(sys.argv[2],'wb').write(zipfile.ZipFile(sys.argv[1]).read('ogre_python.libs/d3dcompiler_47.dll'))" "$J/p.zip" "$J/d3dcompiler_47.dll"
 cp "$T/escena3d9.exe" "$J/"; cd "$J"
 correr() { env -i HOME="$J" PATH="$PATH" DISPLAY="$DISPLAY" XAUTHORITY="${XAUTHORITY:-}" WINEPREFIX="$J/pfx" WINEDLLOVERRIDES="d3d9=n,b;d3dcompiler_47=n;mscoree=;mshtml=" WINEDEBUG=-all LIBGL_ALWAYS_SOFTWARE=1 timeout 180 wine escena3d9.exe "$1" "$2" "$3"; }
-for m in directo copia reves arma propia reinicio ex plano sinmarcas muestras; do
+for m in directo copia reves arma propia reinicio ex plano sinmarcas cielo muestras; do
   rm -f d3d9.dll rex_hd/*
   correr "sin_$m.ppm" 1 $m > reg.txt 2>&1 || { cat reg.txt; echo "la escena no abre ni sin REX ($m)"; exit 1; }
   cp "$T/rex_gancho9.dll" d3d9.dll; echo nivel=3 > rex_hd/rayos.txt
