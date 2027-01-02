@@ -34,7 +34,7 @@ pub fn bajando() -> bool {
 
 fn ocupado(app: &AppHandle) -> bool {
     use tauri::Manager;
-    crate::acelerador::hay_juego_abierto() || app.state::<crate::traduccion::Control>().corriendo.load(Ordering::SeqCst)
+    crate::acelerador::hay_juego_abierto() || crate::texturas::trabajando() || app.state::<crate::traduccion::Control>().corriendo.load(Ordering::SeqCst)
 }
 
 /// Se llama al cerrar un juego o al terminar una traducción.

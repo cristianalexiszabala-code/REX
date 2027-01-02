@@ -58,6 +58,7 @@ jobs:
           cargo build --release --manifest-path rex-consola/Cargo.toml
           cargo build --release --manifest-path rex-fondo/Cargo.toml
           cargo build --release --manifest-path rex-parche/Cargo.toml
+          node rex-gancho/armar.js
           npx tauri build --no-bundle --config prueba.conf.json
       - uses: actions/cache@v4
         with:

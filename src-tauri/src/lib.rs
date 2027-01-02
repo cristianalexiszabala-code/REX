@@ -67,6 +67,7 @@ mod modo_juego;
 mod herramientas;
 mod historial;
 mod identificar;
+mod imagenes;
 mod intercambio;
 mod intercambio_pc;
 mod intercambio_psp;
@@ -90,6 +91,7 @@ mod registro;
 mod rendimiento;
 mod rockstar;
 mod streaming;
+mod texturas;
 mod traduccion;
 mod trucos_enlace;
 mod version_juego;
@@ -402,6 +404,20 @@ pub fn run() {
             mods::mods_reponer,
             mods::mods_borrar,
             mods::mods_pagina,
+            texturas::texturas_ver,
+            texturas::texturas_mejorar,
+            texturas::texturas_parar,
+            texturas::texturas_usar,
+            texturas::texturas_borrar,
+            texturas::texturas_para_celular,
+            imagenes::imagenes_ver,
+            imagenes::imagenes_buscar,
+            imagenes::imagenes_parar,
+            imagenes::imagenes_lista,
+            imagenes::imagenes_muestra,
+            imagenes::imagenes_cambiar,
+            imagenes::imagenes_poner,
+            imagenes::imagenes_quitar,
             ayuda::ayuda_informe,
             ayuda::ayuda_abrir_github,
             registro::registro_anotar,
@@ -495,6 +511,8 @@ pub fn run() {
                 teclas_pc::terminar();
                 potencia::mantener::al_salir(app);
                 ventana_juego::soltar();
+                texturas::al_salir();
+                imagenes::al_salir();
                 registro::cerrar_bien();
             }
         });

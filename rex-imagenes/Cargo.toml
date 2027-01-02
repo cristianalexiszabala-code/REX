@@ -1,0 +1,26 @@
+[package]
+name = "rex-imagenes"
+version = "0.1.0"
+authors = ["CAZU"]
+license = "GPL-3.0-or-later"
+edition = "2021"
+description = "Traduce el texto que viene dibujado en las imágenes de un juego"
+
+[dependencies]
+# Lee los modelos .onnx en Rust puro: otro onnxruntime chocaría con el de la voz al armar el .exe.
+rten = "0.28"
+rten-tensor = "0.28"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp"] }
+ab_glyph = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+# Abre el juego: sus lectores de .rpa, imágenes tapadas, Godot y DirectX.
+rex-texturas = { path = "../rex-texturas" }
+
+[dev-dependencies]
+flate2 = "1"
+serde-pickle = "1"
+
+[profile.dev]
+opt-level = 2

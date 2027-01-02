@@ -59,10 +59,16 @@ jobs:
         run: cargo build --release --manifest-path rex-consola/Cargo.toml
       - name: Armar rex-fondo (los fondos en el escritorio)
         run: cargo build --release --locked --manifest-path rex-fondo/Cargo.toml
+      - name: Armar rex-gancho (texturas en juegos de DirectX 11, de 32 y 64 bits)
+        run: node rex-gancho/armar.js
       - name: Armar y probar el parche genérico (.exe que se comparte)
         shell: pwsh
         run: |
           cargo test --manifest-path rex-parche/nucleo/Cargo.toml
+          if ($LASTEXITCODE) { exit 1 }
+          cargo test --manifest-path rex-texturas/Cargo.toml
+          if ($LASTEXITCODE) { exit 1 }
+          cargo test --manifest-path rex-imagenes/Cargo.toml
           if ($LASTEXITCODE) { exit 1 }
           cargo test --manifest-path rex-monitor/Cargo.toml reparto -- --nocapture
           if ($LASTEXITCODE) { exit 1 }
@@ -189,6 +195,10 @@ jobs:
         run: cargo build --release --manifest-path rex-consola/Cargo.toml
       - name: Pruebas del parche para compartir
         run: cargo test --manifest-path rex-parche/nucleo/Cargo.toml
+      - name: Pruebas de las texturas
+        run: cargo test --manifest-path rex-texturas/Cargo.toml
+      - name: Pruebas de las imágenes traducidas
+        run: cargo test --manifest-path rex-imagenes/Cargo.toml
       - name: Pruebas
         run: cargo test --locked
         working-directory: src-tauri

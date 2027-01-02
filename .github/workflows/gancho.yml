@@ -1,0 +1,45 @@
+# Prueba las texturas mejoradas en juegos de DirectX 11 (rex-gancho) en Windows: un juego mínimo
+# de 64 y 32 bits y uno de Unity. Rápida y aparte: pc.yml tarda media hora. CAZU
+name: Gancho de texturas
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["rex-gancho/**", "rex-texturas/**", "pruebas/texturas/dx.ps1", ".github/workflows/gancho.yml"]
+  workflow_dispatch: {}
+
+concurrency:
+  group: gancho-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rex-gancho
+            rex-texturas
+      - run: node rex-gancho/armar.js
+      - run: cargo build --release --locked --example escena --target x86_64-pc-windows-msvc --target i686-pc-windows-msvc
+        working-directory: rex-gancho
+      - run: cargo build --locked --examples
+        working-directory: rex-texturas
+      - run: ./pruebas/texturas/dx.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gancho
+          path: |
+            dx-salida/**/*.ppm
+            dx-salida/**/*.png
+            dx-salida/**/*.log
+            dx-salida/**/estado.txt

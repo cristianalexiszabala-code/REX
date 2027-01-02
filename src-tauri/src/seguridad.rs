@@ -142,10 +142,13 @@ pub fn analizar(carpeta: &Path, mut avance: impl FnMut(usize)) -> Informe {
                 if prof < MAX_PROFUNDIDAD { cola.push_back((p, prof + 1)); }
                 continue;
             }
+            // Miles de texturas mejoradas de REX no gastan el tope; cualquier otra cosa ahí sí se mira.
+            if (nombre.ends_with(".webp") || nombre.ends_with(".rxt")) && p.components().any(|c| c.as_os_str() == "rex_hd") { continue; }
             n += 1;
             if n % 2000 == 0 { avance(n); }
             if n > MAX_ARCHIVOS { incompleto = true; cola.clear(); break; }
             let ext = ext_de(&p);
+            if crate::texturas::es_guion_de_rex(&nombre, &p) { continue; }
             if ext == "exe" { tiene_exe = true; }
 
             // Huella: nombre, tamaño y fecha de lo que se puede ejecutar o es código.

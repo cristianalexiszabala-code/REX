@@ -1,0 +1,7 @@
+// Arma las dos d3d11.dll de REX (64 y 32 bits). Solo existen en Windows; en los demás no hace nada. CAZU
+const { execFileSync } = require("child_process");
+if (process.platform === "win32") {
+  const t = ["x86_64-pc-windows-msvc", "i686-pc-windows-msvc"], corre = (c, a) => execFileSync(c, a, { stdio: "inherit", cwd: __dirname });
+  corre("rustup", ["target", "add", ...t]);
+  corre("cargo", ["build", "--release", "--locked", ...t.flatMap(x => ["--target", x])]);
+}

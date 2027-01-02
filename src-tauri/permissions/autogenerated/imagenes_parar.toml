@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-imagenes-parar"
+description = "Enables the imagenes_parar command without any pre-configured scope."
+commands.allow = ["imagenes_parar"]
+
+[[permission]]
+identifier = "deny-imagenes-parar"
+description = "Denies the imagenes_parar command without any pre-configured scope."
+commands.deny = ["imagenes_parar"]
