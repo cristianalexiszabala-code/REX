@@ -192,7 +192,7 @@ pub unsafe fn ensena(d: P) {
     for p in &mut m.profs { (p.dibujos, p.guardados, p.total) = (0, 0, 0); }
     m.cuadro += 1;
     if m.puesta { m.hechos += 1; }
-    if m.cuadro % 120 == 0 {
+    if m.cuadro == 40 || m.cuadro % 120 == 0 {
         anotar(&if m.hechos > 0 { format!("rayos=1\nencima={}\npiso={}\n", (m.tarde * 2 > m.hechos) as u32, m.obra.as_ref().is_some_and(|o| o.fe > 0.5) as u32) } else { format!("rayos=0\nantialias={}\nprofundidades={}\n", m.antialias as u32, m.profs.len()) });
         (m.hechos, m.tarde) = (0, 0);
     }
