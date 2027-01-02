@@ -16,7 +16,7 @@ function Probar($g, $dll, $bits, $modos) {
     & "$d\$exe.exe" "$d\sin.ppm" 1 $modo; if ($LASTEXITCODE) { throw "la escena no abre ni sin REX ($g $bits $modo)" }
     Copy-Item "rex-$g\target\$bits-pc-windows-msvc\release\rex_$g.dll" "$d\$dll"
     Set-Content "$d\rex_hd\rayos.txt" 'nivel=3'
-    & "$d\$exe.exe" "$d\con.ppm" 12 $modo; if ($LASTEXITCODE) { throw ("se cerro con los rayos ($g $bits $modo): {0:x}" -f $LASTEXITCODE) }
+    & "$d\$exe.exe" "$d\con.ppm" 15 $modo; if ($LASTEXITCODE) { throw ("se cerro con los rayos ($g $bits $modo): {0:x}" -f $LASTEXITCODE) }
     $e = Get-Content -Raw "$d\rex_hd\rayos_estado.txt"; $a = Foto "$d\sin.ppm"; $b = Foto "$d\con.ppm"
     $todo = Cambio $a $b 0 0 960 540; $marcas = (Cambio $a $b 30 20 234 38) + (Cambio $a $b 748 464 930 508)
     Write-Host ("$g $bits {0}: cambia {1:n2}, marcadores {2:n2}, {3}" -f $modo, $todo, $marcas, ($e -replace '\s+', ' '))
@@ -28,3 +28,5 @@ function Probar($g, $dll, $bits, $modos) {
 }
 Probar 'gancho' 'd3d11.dll' 'x86_64' ('directo', 'copia', 'reves', 'muestras', 'arma', 'diferido', 'plano', 'sinmarcas')
 Probar 'gancho' 'd3d11.dll' 'i686' ('directo', 'copia')
+Probar 'gancho9' 'd3d9.dll' 'x86_64' ('directo', 'copia', 'reves', 'arma', 'propia', 'reinicio', 'ex', 'plano', 'sinmarcas')
+Probar 'gancho9' 'd3d9.dll' 'i686' ('directo', 'copia', 'reinicio')

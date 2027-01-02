@@ -8,5 +8,8 @@
 #[allow(dead_code)]
 mod formato;
 mod gancho;
+mod luz;
+#[path = "../../rex-gancho/src/piso.rs"]
+mod piso;
 mod puente;
 mod taller;

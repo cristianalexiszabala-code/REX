@@ -1,6 +1,22 @@
 // REX: sombras suaves, luz que rebota y reflejos con rayos para juegos de PC. Solo sabe lo que se ve: la imagen y a qué
 // distancia está cada punto. Es la versión de pantalla de android/luz/RexSombras.h. No conoce la cámara del juego: las
 // distancias van en «veces lo más cerca que dibuja», y todo se mide en proporción, así que no importa. Firmado: CAZU
+#ifdef NUEVE
+// DirectX 9: lo mismo con sus palabras. NR y NP (rayos y pasos) van fijos en cada nivel.
+float4 tam : register(c0); float4 prof_t : register(c1); float4 cuanto : register(c2); float4 arriba : register(c3); float4 vista : register(c4);
+sampler2D tex : register(s0); sampler2D prof : register(s1); sampler2D luz : register(s2); sampler2D espejo : register(s3);
+#define LEER(u) tex2Dlod(prof, float4(u, 0, 0)).r
+#define VER(t, u) tex2Dlod(t, float4(u, 0, 0))
+#define BLANCO0 COLOR0
+#define BLANCO1 COLOR1
+float4 borde9 : register(c0);
+struct P { float2 u : TEXCOORD0; };
+struct PV { float4 p : POSITION; float2 u : TEXCOORD0; };
+// En DirectX 9 el centro de un punto cae medio punto más allá.
+PV vs(float4 v : POSITION) { PV o; o.p = float4(v.xy + borde9.xy, 0, 1); o.u = v.zw; return o; }
+#define AQUI float2 xy : VPOS
+#define XY floor(xy)
+#else
 cbuffer U : register(b0) {
   float4 tam;    // imagen de los rayos, pantalla
   float4 prof_t; // tamaño de la profundidad, paso de la profundidad, 1 = al revés (cerca = 1)
@@ -11,21 +27,29 @@ cbuffer U : register(b0) {
 Texture2D<float4> tex : register(t0);
 #ifdef MUESTRAS
 Texture2DMS<float> prof : register(t1);
-#define LEER(p) prof.Load(p, 0)
+#define LEER(u) prof.Load(int2(clamp((u) * prof_t.xy, float2(0, 0), prof_t.xy - 1.0)), 0)
 #else
 Texture2D<float> prof : register(t1);
-#define LEER(p) prof.Load(int3(p, 0))
+#define LEER(u) prof.Load(int3(clamp((u) * prof_t.xy, float2(0, 0), prof_t.xy - 1.0), 0))
 #endif
 Texture2D<float4> luz : register(t2);
 Texture2D<float4> espejo : register(t3);
 SamplerState suave : register(s0);
-
-struct P { float4 p : SV_Position; float2 u : TEXCOORD; };
-P vs(uint i : SV_VertexID) { P o; o.u = float2((i << 1) & 2, i & 2); o.p = float4(o.u * float2(2, -2) + float2(-1, 1), 0, 1); return o; }
+#define VER(t, u) t.SampleLevel(suave, u, 0)
+#define BLANCO0 SV_Target0
+#define BLANCO1 SV_Target1
+struct P { float2 u : TEXCOORD; };
+struct PV { float2 u : TEXCOORD; float4 p : SV_Position; };
+PV vs(uint i : SV_VertexID) { PV o; o.u = float2((i << 1) & 2, i & 2); o.p = float4(o.u * float2(2, -2) + float2(-1, 1), 0, 1); return o; }
+#define AQUI float4 xy : SV_Position
+#define XY floor(xy.xy)
+#define NR (int)cuanto.w
+#define NP (int)vista.z
+#endif
 
 static const float CIELO = 90000.0;
 float lejos(float2 u) {
-  float d = LEER(int2(clamp(u * prof_t.xy, float2(0, 0), prof_t.xy - 1.0)));
+  float d = LEER(u);
   float c = prof_t.w > 0.5 ? d : 1.0 - d;
   return c <= prof_t.z * 2.0 ? 100000.0 : 1.0 / c;
 }
@@ -35,7 +59,7 @@ float3 lugar(float2 u, float z) { return float3((u.x * 2.0 - 1.0) * vista.x * z,
 float2 donde(float3 q) { return float2(q.x / (vista.x * q.z) * 0.5 + 0.5, 0.5 - q.y / (vista.y * q.z) * 0.5); }
 bool fuera(float2 w) { return w.x < 0.0 || w.y < 0.0 || w.x > 1.0 || w.y > 1.0; }
 float brillo(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
-float3 color(float2 u) { float3 c = saturate(tex.SampleLevel(suave, u, 0).rgb); return arriba.w > 0.5 ? sqrt(c) : c; }
+float3 color(float2 u) { float3 c = saturate(VER(tex, u).rgb); return arriba.w > 0.5 ? sqrt(c) : c; }
 
 // Hacia dónde mira la superficie de ese punto, y cuánto puede engañar un solo punto de una superficie de lado.
 float3 cara(float2 u, float3 p, out float margen) {
@@ -49,8 +73,8 @@ float3 cara(float2 u, float3 p, out float margen) {
   return n;
 }
 
-struct Dos { float4 luz : SV_Target0; float4 espejo : SV_Target1; };
-Dos rayos(P i) {
+struct Dos { float4 luz : BLANCO0; float4 espejo : BLANCO1; };
+Dos rayos(P i, AQUI) {
   Dos o;
   o.luz = float4(0, 0, 0, 0); o.espejo = float4(0, 0, 0, 0);
   float2 u = (floor(i.u * prof_t.xy) + 0.5) / prof_t.xy;
@@ -61,17 +85,17 @@ Dos rayos(P i) {
     float3 n = cara(u, p, margen);
     float3 a = normalize(abs(n.x) > 0.7 ? cross(n, float3(0, 1, 0)) : cross(n, float3(1, 0, 0)));
     float3 c = cross(n, a);
-    float2 celda = fmod(floor(i.p.xy), 4.0);
+    float2 celda = fmod(XY, 4.0);
     float giro = fmod(celda.x * 5.0 + celda.y * 7.0 + floor(celda.y * 0.5) * 2.0, 16.0) / 16.0;
     float ini = fmod(celda.x * 3.0 + celda.y * 9.0, 16.0) / 16.0;
     float alcance = z * 0.28;
-    int nr = (int)cuanto.w, np = (int)vista.z;
-    [loop] for (int k = 0; k < nr; k++) {
+    [loop] for (int k = 0; k < NR; k++) {
       float f = ((float)k + giro) * 6.28318 / cuanto.w;
       float v = frac(ini + (float)k * 0.618);
       float3 d = (a * cos(f) + c * sin(f)) * sqrt(v) + n * sqrt(1.0 - v);
       bool sigue = true;
-      [loop] for (int j = 0; j < np && sigue; j++) {
+      [loop] for (int j = 0; j < NP; j++) {
+        if (!sigue) break;
         float h = ((float)j + 0.3 + 0.7 * ini) / vista.z;
         float s = alcance * h * h;
         float3 q = p + n * margen + d * s;
@@ -96,7 +120,8 @@ Dos rayos(P i) {
       float antes = 0.0, hay = 0.0;
       float2 w = u;
       bool sigue = true;
-      [loop] for (int j = 1; j <= 24 && sigue; j++) {
+      [loop] for (int j = 1; j <= 24; j++) {
+        if (!sigue) break;
         float h = ((float)j - 0.5 * ini) / 24.0, s = z * 2.0 * h * h;
         float3 q = p + arriba.xyz * margen + d * s;
         w = donde(q);
@@ -124,8 +149,8 @@ Dos rayos(P i) {
   return o;
 }
 
-float4 junta(P i) : SV_Target {
-  float4 pura = tex.Load(int3(i.p.xy, 0));
+float4 junta(P i) : BLANCO0 {
+  float4 pura = VER(tex, i.u);
   float3 c = saturate(pura.rgb);
   if (arriba.w > 0.5) c = sqrt(c);
   float z = lejos(i.u);
@@ -136,8 +161,8 @@ float4 junta(P i) : SV_Target {
     [loop] for (int y = 0; y < 4; y++) {
       float2 q = i.u + (float2(x, y) - 1.5) / tam.xy;
       float w = max(0.0, 1.0 - abs(lejos(q) - z) / (z * 0.03));
-      s += luz.SampleLevel(suave, q, 0) * w;
-      e += espejo.SampleLevel(suave, q, 0) * w;
+      s += VER(luz, q) * w;
+      e += VER(espejo, q) * w;
       total += w;
     }
   }
@@ -149,9 +174,14 @@ float4 junta(P i) : SV_Target {
 }
 
 // Una imagen chica con las caras, para que REX deduzca dónde está el piso.
-float4 caras(P i) : SV_Target {
+float4 caras(P i) : BLANCO0 {
   float2 u = (floor(i.u * prof_t.xy) + 0.5) / prof_t.xy;
   float z = lejos(u), m;
   if (z >= CIELO) return float4(0, 0, 0, 0);
   return float4(cara(u, lugar(u, z), m), 1.0);
 }
+
+#ifdef NUEVE
+// Una profundidad que el juego va a borrar se guarda aparte.
+float4 copia(P i) : COLOR0 { return LEER(i.u).xxxx; }
+#endif

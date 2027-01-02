@@ -8,5 +8,6 @@
 pub mod formato;
 mod gancho;
 mod luz;
+mod piso;
 mod puente;
 mod taller;

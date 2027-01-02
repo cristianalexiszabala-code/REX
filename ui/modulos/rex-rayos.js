@@ -17,6 +17,7 @@
   function estado() {
     if (v.error) return p(tr("En este juego no se pudo:") + " " + v.error, "warn");
     if (v.jugado === null) return p(tr("Listo. Abre el juego y entra a una parte en 3D. Si al volver sigue este mensaje, el juego no usa DirectX 9 ni 11 y no se puede."));
+    if (!v.jugado && v.antialias) return p(tr("Este juego tiene encendido el antialias. Apágalo en sus opciones de gráficos, reinícialo y prueba otra vez."), "warn");
     if (!v.jugado) return p(tr("El juego abrió, pero REX no encontró una escena en 3D. Si jugaste un buen rato, con este juego no funciona."), "warn");
     return p(tr("Funcionando en este juego.") + (v.encima ? " " + tr("Aquí la luz también toca un poco los marcadores, porque el juego los dibuja junto con la escena.") : ""));
   }

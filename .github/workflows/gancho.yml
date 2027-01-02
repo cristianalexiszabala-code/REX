@@ -31,7 +31,7 @@ jobs:
       - run: node rex-gancho/armar.js
       - run: cargo build --release --locked --examples --target x86_64-pc-windows-msvc --target i686-pc-windows-msvc
         working-directory: rex-gancho
-      - run: cargo build --release --locked --example escena9 --target x86_64-pc-windows-msvc --target i686-pc-windows-msvc
+      - run: cargo build --release --locked --examples --target x86_64-pc-windows-msvc --target i686-pc-windows-msvc
         working-directory: rex-gancho9
       - run: cargo build --locked --examples
         working-directory: rex-texturas

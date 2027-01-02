@@ -430,6 +430,8 @@ pub struct Rayos {
     /// Lo que anotó el juego la última vez: funcionó, no usó DirectX así, o el motivo.
     jugado: Option<bool>,
     encima: bool,
+    /// DirectX 9 con antialias: no deja saber las distancias.
+    antialias: bool,
     error: Option<String>,
 }
 
@@ -443,7 +445,7 @@ pub async fn rayos_ver(app: AppHandle, carpeta: String) -> Result<Option<Rayos>,
         let no = if !trampas.is_empty() { Some(format!("trampas:{}", trampas.join(", "))) } else if ajena(&j) { Some("otra".into()) } else { None };
         let t = fs::read_to_string(j.carpeta_hd().join("rayos_estado.txt")).unwrap_or_default();
         let v = |k: &str| t.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix('=').map(str::to_string));
-        Ok(Some(Rayos { nivel, dll, no, jugado: v("rayos").map(|r| r == "1"), encima: v("encima").as_deref() == Some("1"), error: v("error") }))
+        Ok(Some(Rayos { nivel, dll, no, jugado: v("rayos").map(|r| r == "1"), encima: v("encima").as_deref() == Some("1"), antialias: v("antialias").as_deref() == Some("1"), error: v("error") }))
     }).await.map_err(|e| format!("Fallo interno: {e}"))?
 }
 

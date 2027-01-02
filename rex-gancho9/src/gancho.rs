@@ -4,6 +4,7 @@
 //! (poco a poco); y las que viven solo en la gráfica no se pueden leer, así que se copia lo que
 //! el juego les sube.
 use crate::formato::{fila, Cabeza};
+use crate::luz;
 use crate::taller::{self, ajustes, CUENTAS};
 use std::cell::Cell;
 use std::ffi::c_void;
@@ -65,7 +66,7 @@ static BASURA: Mutex<Vec<usize>> = Mutex::new(vec![]);
 static HAY_BASURA: AtomicBool = AtomicBool::new(false);
 static ULTIMA_LEIDA: AtomicU64 = AtomicU64::new(0);
 static ULTIMA_CREADA: AtomicU64 = AtomicU64::new(0);
-thread_local!(static ADENTRO: Cell<bool> = const { Cell::new(false) });
+thread_local!(pub(crate) static ADENTRO: Cell<bool> = const { Cell::new(false) });
 
 fn cerrojo<T>(m: &Mutex<T>) -> MutexGuard<'_, T> { m.lock().unwrap_or_else(|p| p.into_inner()) }
 
@@ -215,8 +216,83 @@ desvio!(reiniciar, (d: P, pp: P) -> HRESULT, al_reiniciar);
 desvio!(reiniciar_ex, (d: P, pp: P, modo: P) -> HRESULT, al_reiniciar_ex);
 desvio!(abrir_sup, (s: P, sale: *mut D3DLOCKED_RECT, r: *const c_void, f: u32) -> HRESULT, al_abrir_sup);
 
+// Solo con ray tracing (luz.rs).
+desvio!(hondo, (d: P, w: u32, h: u32, f: u32, ms: i32, q: u32, x: i32, sale: *mut P, c: P) -> HRESULT, al_crear_hondo);
+desvio!(blanco, (d: P, i: u32, s: P) -> HRESULT, al_poner_blanco);
+desvio!(poner_hondo, (d: P, s: P) -> HRESULT, al_poner_hondo);
+desvio!(limpiar, (d: P, n: u32, r: P, q: u32, c: u32, z: f32, e: u32) -> HRESULT, al_limpiar);
+desvio!(dibujar, (d: P, t: i32, a: u32, n: u32) -> HRESULT, al_dibujar);
+desvio!(dibujar_i, (d: P, t: i32, b: i32, m: u32, v: u32, a: u32, n: u32) -> HRESULT, al_dibujar_i);
+desvio!(dibujar_up, (d: P, t: i32, n: u32, v: P, p: u32) -> HRESULT, al_dibujar_up);
+desvio!(dibujar_iup, (d: P, t: i32, m: u32, v: u32, n: u32, i: P, f: u32, p: P, s: u32) -> HRESULT, al_dibujar_iup);
+desvio!(ensenar, (d: P, a: P, b: P, w: P, r: P) -> HRESULT, al_ensenar);
+desvio!(ensenar_ex, (d: P, a: P, b: P, w: P, r: P, f: u32) -> HRESULT, al_ensenar_ex);
+desvio!(ensenar_sc, (c: P, a: P, b: P, w: P, r: P, f: u32) -> HRESULT, al_ensenar_sc);
+
+/// Un fallo nuestro no llega al juego.
+fn seguro(f: impl FnOnce()) { let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)); }
+#[allow(clippy::too_many_arguments)]
+unsafe fn al_crear_hondo(va: hondo::F, d: P, w: u32, h: u32, f: u32, ms: i32, q: u32, x: i32, sale: *mut P, c: P) -> HRESULT {
+    if let Some(Some(r)) = aparte(|| luz::hondo(d, w, h, D3DFORMAT(f), ms, sale)) { return r; }
+    va(d, w, h, f, ms, q, x, sale, c)
+}
+unsafe fn al_poner_blanco(va: blanco::F, d: P, i: u32, s: P) -> HRESULT {
+    let r = va(d, i, s);
+    if r.is_ok() && !ADENTRO.get() { seguro(|| luz::blanco(i, s)); }
+    r
+}
+unsafe fn al_poner_hondo(va: poner_hondo::F, d: P, s: P) -> HRESULT {
+    let r = va(d, s);
+    if r.is_ok() && !ADENTRO.get() { seguro(|| luz::prof(s)); }
+    r
+}
+#[allow(clippy::too_many_arguments)]
+unsafe fn al_limpiar(va: limpiar::F, d: P, n: u32, r: P, q: u32, c: u32, z: f32, e: u32) -> HRESULT { seguro(|| luz::limpia(d, q, z)); va(d, n, r, q, c, z, e) }
+unsafe fn al_dibujar(va: dibujar::F, d: P, t: i32, a: u32, n: u32) -> HRESULT { seguro(|| luz::dibuja(d)); va(d, t, a, n) }
+#[allow(clippy::too_many_arguments)]
+unsafe fn al_dibujar_i(va: dibujar_i::F, d: P, t: i32, b: i32, m: u32, v: u32, a: u32, n: u32) -> HRESULT { seguro(|| luz::dibuja(d)); va(d, t, b, m, v, a, n) }
+unsafe fn al_dibujar_up(va: dibujar_up::F, d: P, t: i32, n: u32, v: P, p: u32) -> HRESULT { seguro(|| luz::dibuja(d)); va(d, t, n, v, p) }
+#[allow(clippy::too_many_arguments)]
+unsafe fn al_dibujar_iup(va: dibujar_iup::F, d: P, t: i32, m: u32, v: u32, n: u32, i: P, f: u32, p: P, s: u32) -> HRESULT { seguro(|| luz::dibuja(d)); va(d, t, m, v, n, i, f, p, s) }
+thread_local!(static ENSENANDO: Cell<bool> = const { Cell::new(false) });
+/// Una función de enseñar puede llamar a otra por dentro: el cuadro se cierra una sola vez.
+unsafe fn cierra(d: P, va: impl FnOnce() -> HRESULT) -> HRESULT {
+    if ENSENANDO.replace(true) { return va(); }
+    seguro(|| luz::ensena(d));
+    let r = va();
+    ENSENANDO.set(false);
+    r
+}
+unsafe fn al_ensenar(va: ensenar::F, d: P, a: P, b: P, w: P, r: P) -> HRESULT { cierra(d, || va(d, a, b, w, r)) }
+unsafe fn al_ensenar_ex(va: ensenar_ex::F, d: P, a: P, b: P, w: P, r: P, f: u32) -> HRESULT { cierra(d, || va(d, a, b, w, r, f)) }
+unsafe fn al_ensenar_sc(va: ensenar_sc::F, c: P, a: P, b: P, w: P, r: P, f: u32) -> HRESULT {
+    let d = IDirect3DSwapChain9::from_raw_borrowed(&c).and_then(|s| s.GetDevice().ok());
+    cierra(d.as_ref().map_or(std::ptr::null_mut(), |d| d.as_raw()), || va(c, a, b, w, r, f))
+}
+/// D3DCREATE_PUREDEVICE: con él DirectX no cuenta qué tiene puesto el juego, y hay que dejárselo igual.
+const PURO: u32 = 0x10;
+fn usos(f: u32) -> u32 { if luz::nivel() > 0 { f & !PURO } else { f } }
+unsafe fn con_rayos(d: &IDirect3DDevice9) {
+    if luz::nivel() == 0 { return; }
+    luz::preparar();
+    let t = ManuallyDrop::new(d.vtable());
+    hondo::enganchar(t.CreateDepthStencilSurface as usize);
+    blanco::enganchar(t.SetRenderTarget as usize);
+    poner_hondo::enganchar(t.SetDepthStencilSurface as usize);
+    limpiar::enganchar(t.Clear as usize);
+    dibujar::enganchar(t.DrawPrimitive as usize);
+    dibujar_i::enganchar(t.DrawIndexedPrimitive as usize);
+    dibujar_up::enganchar(t.DrawPrimitiveUP as usize);
+    dibujar_iup::enganchar(t.DrawIndexedPrimitiveUP as usize);
+    ensenar::enganchar(t.Present as usize);
+    reiniciar::enganchar(t.Reset as usize);
+    if let Ok(e) = d.cast::<IDirect3DDevice9Ex>() { ensenar_ex::enganchar(e.vtable().PresentEx as usize); reiniciar_ex::enganchar(e.vtable().ResetEx as usize); }
+    if let Ok(s) = d.GetSwapChain(0) { ensenar_sc::enganchar(s.vtable().Present as usize); }
+    aparte(|| luz::estrenar(d));
+}
+
 /// Lo nuestro nunca debe tumbar al juego ni contarse a sí mismo.
-unsafe fn aparte<R>(f: impl FnOnce() -> R) -> Option<R> {
+pub(crate) unsafe fn aparte<R>(f: impl FnOnce() -> R) -> Option<R> {
     if ADENTRO.get() { return None; }
     ADENTRO.set(true);
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok();
@@ -225,13 +301,13 @@ unsafe fn aparte<R>(f: impl FnOnce() -> R) -> Option<R> {
 }
 
 unsafe fn al_crear(va: crear::F, d: P, a: u32, t: i32, w: P, f: u32, pp: P, sale: *mut P) -> HRESULT {
-    let r = va(d, a, t, w, f, pp, sale);
+    let r = va(d, a, t, w, usos(f), pp, sale);
     if r.is_ok() && !sale.is_null() { dispositivo(*sale); }
     r
 }
 #[allow(clippy::too_many_arguments)]
 unsafe fn al_crear_ex(va: crear_ex::F, d: P, a: u32, t: i32, w: P, f: u32, pp: P, modo: P, sale: *mut P) -> HRESULT {
-    let r = va(d, a, t, w, f, pp, modo, sale);
+    let r = va(d, a, t, w, usos(f), pp, modo, sale);
     if r.is_ok() && !sale.is_null() { dispositivo(*sale); }
     r
 }
@@ -239,7 +315,8 @@ unsafe fn al_crear_ex(va: crear_ex::F, d: P, a: u32, t: i32, w: P, f: u32, pp: P
 /// El juego va a soltar el dispositivo: antes se van las mejoradas sin dueño, que lo retienen.
 unsafe fn al_soltar(va: soltar_dev::F, d: P) -> u32 {
     if HAY_BASURA.load(Acquire) { aparte(|| tirar_basura()); }
-    va(d)
+    let n = va(d);
+    if ADENTRO.get() { n } else { luz::quedan(d, n) }
 }
 
 unsafe fn al_poner_textura(va: textura::F, d: P, etapa: u32, t: P) -> HRESULT {
@@ -503,15 +580,15 @@ unsafe fn afinar(dev: P) {
 }
 
 unsafe fn al_reiniciar(va: reiniciar::F, d: P, pp: P) -> HRESULT {
-    aparte(|| tirar_basura());
+    aparte(|| { tirar_basura(); luz::soltar() });
     let r = va(d, pp);
-    if r.is_ok() { afinar(d); }
+    if r.is_ok() { afinar(d); if let (true, Some(d)) = (luz::nivel() > 0, IDirect3DDevice9::from_raw_borrowed(&d)) { aparte(|| luz::estrenar(d)); } }
     r
 }
 unsafe fn al_reiniciar_ex(va: reiniciar_ex::F, d: P, pp: P, modo: P) -> HRESULT {
-    aparte(|| tirar_basura());
+    aparte(|| { tirar_basura(); luz::soltar() });
     let r = va(d, pp, modo);
-    if r.is_ok() { afinar(d); }
+    if r.is_ok() { afinar(d); if let (true, Some(d)) = (luz::nivel() > 0, IDirect3DDevice9::from_raw_borrowed(&d)) { aparte(|| luz::estrenar(d)); } }
     r
 }
 
@@ -530,7 +607,7 @@ unsafe fn filtro(d: &IDirect3DDevice9) {
 // ───────── arranque ─────────
 /// El objeto de Direct3DCreate9: de él salen los dispositivos.
 pub unsafe fn fabrica(d: P, ex: bool) {
-    if ajustes().is_none() { return; }
+    if ajustes().is_none() && luz::nivel() == 0 { return; }
     let _ = std::panic::catch_unwind(|| {
         let Some(f) = IDirect3D9::from_raw_borrowed(&d) else { return };
         crear::enganchar(f.vtable().CreateDevice as usize);
@@ -544,11 +621,13 @@ unsafe fn dispositivo(dev: P) {
     let _ = std::panic::catch_unwind(|| {
         let Some(d) = IDirect3DDevice9::from_raw_borrowed(&dev) else { return };
         let t = ManuallyDrop::new(d.vtable());
+        soltar_dev::enganchar(t.base__.Release as usize);
+        con_rayos(d);
+        if ajustes().is_none() { return; }
         textura::enganchar(t.SetTexture as usize);
         subir::enganchar(t.UpdateTexture as usize);
         subir_sup::enganchar(t.UpdateSurface as usize);
         estirar::enganchar(t.StretchRect as usize);
-        soltar_dev::enganchar(t.base__.Release as usize);
         filtro(d);
         taller::anotar_estado(if FALLO.load(Relaxed) { "error=no pude poner todos los desvíos\n" } else { "" });
     });
