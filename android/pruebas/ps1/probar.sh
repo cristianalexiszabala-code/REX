@@ -18,7 +18,7 @@ foto() { adb exec-out screencap -p > /tmp/c/$1.png; }
 adb logcat -c
 abrir; sleep 12; foto 1_juego
 T=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); A=${T%x*}; L=${T#*x}; [ "$A" -gt "$L" ] && { x=$A; A=$L; L=$x; }
-adb shell input tap $((L/2)) $((A*7/100)); sleep 3; foto 2_menu
+adb shell input tap $((L/2 - A*75/1000)) $((A*7/100)); sleep 3; foto 2_menu
 # Los botones del lado: cada uno a su altura (se busca por el texto, no por la posición).
 buscar() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; python3 - "$1" <<'Y' > /tmp/xy
 import re,subprocess,sys

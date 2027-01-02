@@ -21,7 +21,7 @@ ver() { adb shell uiautomator dump /sdcard/u.xml > /dev/null; adb shell cat /sdc
 tocar() {
   local xy; xy=$(ver | grep -oP "text=\"[^\"]*$1[^\"]*\"[^>]*bounds=\"\K[^\"]+" | head -1 | tr -c '0-9\n' ' ' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
   # Puede estar más abajo: se corre la hoja.
-  for k in 1 2 3; do [ -n "$xy" ] && break; adb shell input swipe $((L*2/10)) $((A*8/10)) $((L*2/10)) $((A*3/10)) 400; sleep 1
+  for k in 1 2 3 4 5 6; do [ -n "$xy" ] && break; adb shell input swipe $((L*2/10)) $((A*8/10)) $((L*2/10)) $((A*3/10)) 400; sleep 1
     xy=$(ver | grep -oP "text=\"[^\"]*$1[^\"]*\"[^>]*bounds=\"\K[^\"]+" | head -1 | tr -c '0-9\n' ' ' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}'); done
   [ -n "$xy" ] || { echo "::error::No encuentro «$1»"; MAL=1; return 1; }; adb shell input tap $xy; sleep 2; }
 # «Atrás» va un paso: de una hoja al menú, y del menú al juego.

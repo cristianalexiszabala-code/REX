@@ -841,7 +841,7 @@ class RexPs1 : Activity(), SurfaceHolder.Callback, CasaTrucos {
         else if (JSONArray(r).optBoolean(AUTO)) {
             preguntando = true; pausa = true
             cuadro().setCancelable(false).setTitle(pedido.optString("titulo")).setMessage("¿Seguir justo donde quedaste?")
-                .setPositiveButton("▶ Seguir") { _, _ -> deCero = true; orden("cargar", JSONObject().put("n", AUTO)) { deCero = false } }
+                .setPositiveButton("Seguir") { _, _ -> deCero = true; orden("cargar", JSONObject().put("n", AUTO)) { deCero = false } }
                 .setNegativeButton("Empezar desde el inicio") { _, _ -> deCero = true }.setOnDismissListener { preguntando = false; pausa = parado(); esconderBarras() }.show()
         } else { preguntando = false; pausa = parado() }
     }

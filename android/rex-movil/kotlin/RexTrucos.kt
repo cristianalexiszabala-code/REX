@@ -102,7 +102,14 @@ internal fun Context.interruptor(t: String, puesto: Boolean, nota: String = "", 
     trackTintList = tono(ACENTO, 0xFF6B6E74.toInt()); thumbTintList = tono(0xFFFFFFFF.toInt(), 0xFFD9D9D7.toInt())
     pintaFila(this); setPadding(0, dp(5), 0, dp(5)); setOnCheckedChangeListener { _, si -> f(si) } }
 /** Una pregunta de Android, con el mismo tono oscuro. */
-internal fun Context.cuadro() = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+internal fun Context.cuadro(): android.app.AlertDialog.Builder = object : android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert) {
+    // Del mismo color que el menú, no el gris y azul de Android.
+    override fun show() = super.show().apply {
+        window?.setBackgroundDrawable(android.graphics.drawable.InsetDrawable(caja(FONDO, 6, LINEA), dp(20)))
+        for (b in intArrayOf(android.app.AlertDialog.BUTTON_POSITIVE, android.app.AlertDialog.BUTTON_NEGATIVE, android.app.AlertDialog.BUTTON_NEUTRAL))
+            getButton(b)?.apply { isAllCaps = false; setTextColor(if (b == android.app.AlertDialog.BUTTON_POSITIVE) LETRA else GRIS) }
+    }
+}
 
 /** El menú: una columna a la izquierda con el juego a la vista al lado. Arriba, «‹» vuelve un paso y «✕» sigue jugando. */
 internal class Cajon(private val c: Context, private val seguir: () -> Unit) {
@@ -450,7 +457,7 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
         sitio.removeViewAt(1)
         if (mal != null) { sitio.mas(letra(mal, 13f, GRIS)); sitio.mas(boton("Probar otra vez") { verTrucos() }); return }
         val l = hechos.orEmpty()
-        if (l.isEmpty()) { sitio.mas(letra("Nadie ha publicado trucos para esta versión del juego. Abajo REX te ayuda a encontrarlos.", 13f, GRIS)); return }
+        if (l.isEmpty()) { sitio.mas(letra("Nadie ha publicado trucos para esta versión del juego. Con «Buscar un número del juego» REX te ayuda a encontrarlos.", 13f, GRIS)); return }
         if (preguntarJuego(sitio) { verTrucos() }) return
         orden("trucos") { r ->
             val mios = trucosDe(r)
@@ -651,7 +658,7 @@ class RexTrucos(base: Context, casa: CasaTrucos) : ContextWrapper(base), CasaTru
                         gravity = Gravity.CENTER_VERTICAL
                         mas(v, 1f)
                         mas(boton("Cambiar") { poner(d, a, valor()) { avisar("Listo. Vuelve al juego y mira.") } })
-                        mas(boton("Dejar fijo", true) { fijar(x.nombre, d, a, valor()) })
+                        mas(boton("Dejar fijo", n == 1) { fijar(x.nombre, d, a, valor()) })
                     })
                 }
             }
@@ -913,7 +920,7 @@ class RexCapaTrucos : Service(), CasaTrucos {
         cajon = c; cuerpo = c.cuerpo
         fondo.addView(c.vista, FrameLayout.LayoutParams(min(dp(352), resources.displayMetrics.widthPixels), -1, Gravity.START))
         // Con foco, para que salga el teclado en las casillas.
-        val p = WindowManager.LayoutParams(-1, -1, tipo(), WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT)
+        val p = WindowManager.LayoutParams(-1, -1, tipo(), 0, PixelFormat.TRANSLUCENT) // sin meterse bajo la hora y la batería
         p.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         wm.addView(fondo, p)
         menu = fondo
