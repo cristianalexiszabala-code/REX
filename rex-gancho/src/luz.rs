@@ -296,7 +296,7 @@ unsafe fn ensena(s: Obj) {
         for p in &mut m.profs { if p.t.as_raw() as usize != m.principal { p.copia = None; } (p.dibujos, p.guardados, p.total) = (0, 0, 0); }
         m.cuadro += 1;
         if PUESTA.load(Relaxed) { m.hechos += 1; }
-        if m.cuadro == 40 || m.cuadro % 120 == 0 {
+        if m.cuadro == 30 || m.cuadro % 60 == 0 {
             anotar(&if m.hechos == 0 { format!("rayos=0\nprofundidades={}\n", m.profs.len()) } else { format!("rayos=1\nencima={}\npiso={}\n", (m.tarde * 2 > m.hechos) as u32, m.obra.as_ref().is_some_and(|o| o.fe > 0.5) as u32) });
             (m.hechos, m.tarde) = (0, 0);
         }
