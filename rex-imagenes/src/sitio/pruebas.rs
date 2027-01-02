@@ -220,6 +220,17 @@ fn el_juego_actualizado_no_se_pisa() {
 }
 
 #[test]
+fn poner_sin_haber_guardado_antes() {
+    let d = carpeta("singuardar");
+    pon(&d, "renpy/x.py", b"");
+    pon(&d, "game/images/a.png", &imagen(ImageFormat::Png, 10));
+    let mut s = abrir(&d);
+    let (_, h) = s.leer("images/a.png").unwrap();
+    s.anotar("images/a.png", bloques("Inicio"), h, false);
+    assert_eq!(s.poner().unwrap(), 1);
+}
+
+#[test]
 fn rex_img_ajena() {
     let d = carpeta("ajena");
     pon(&d, "renpy/x.py", b"");

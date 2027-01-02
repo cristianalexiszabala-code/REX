@@ -276,12 +276,18 @@ impl Sitio {
 
     pub fn por_poner(&self) -> usize { self.textos.imagenes.values().filter(|e| e.usar && e.traducible()).count() }
 
-    pub fn guardar(&self) -> Result<(), String> {
+    /// Crea rex_img con su marca. Va antes de guardar nada dentro.
+    fn carpeta_propia(&self) -> Result<PathBuf, String> {
         let dir = self.juego.raiz.join(CARPETA);
         if !dir.join(MARCA).is_file() {
             if dir.exists() { return Err("El juego ya tiene una carpeta «rex_img» que no es de REX".into()); }
             escribir(&dir.join(MARCA), b"{}")?;
         }
+        Ok(dir)
+    }
+
+    pub fn guardar(&self) -> Result<(), String> {
+        let dir = self.carpeta_propia()?;
         escribir(&dir.join("textos.json"), &serde_json::to_vec(&self.textos).map_err(|e| e.to_string())?)
     }
 
@@ -350,6 +356,7 @@ impl Sitio {
             // La copia se hace una sola vez y antes de escribir: nunca se pisa.
             if habia && !copia.exists() {
                 if self.es_nuestra(clave) { return Err(format!("Falta la copia original de {clave}")); }
+                self.carpeta_propia()?;
                 escribir(&copia, &fs::read(&dest).map_err(|e| e.to_string())?)?;
             }
             let archivo = dest.strip_prefix(&self.juego.raiz).ok().map(|p| p.to_string_lossy().replace('\\', "/"));

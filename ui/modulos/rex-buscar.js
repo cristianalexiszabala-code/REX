@@ -178,6 +178,7 @@
     juegoD("traducir", "Traducir el juego", ["Traducir"], j => aTraducir(j, "#trGuia")),
     juegoD("quitar-trad", "Quitar la traducción", ["Traducir"], j => aTraducir(j, "#btnDeshacer")),
     dest("pantalla", "Traducir lo que sale en pantalla", ["Traducir"], aPagina("traducir", "#rpTarjeta"), { si: () => !!q1("#rpTarjeta") }),
+    juegoD("img-texto", "Traducir el texto de las imágenes", ["Traducir"], j => aTraducir(j, "#riTarjeta")),
     juegoD("corregir", "Corregir un texto mientras juego (F8)", ["Traducir"], j => aTraducir(j, "#trGuia")),
     juegoD("sin-ia", "Traducir sin IA y sin clave", ["Traducir"], j => aTraducir(j, "#trModos")),
     aj("idioma-rex", "Cambiar el idioma de REX", "idioma.app", "Idioma y región"),
