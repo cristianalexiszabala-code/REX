@@ -260,6 +260,9 @@ unsafe fn pedir(s: &ID3D11ShaderResourceView, ctx: &ID3D11DeviceContext) {
 unsafe fn recoger(ctx: &ID3D11DeviceContext) {
     if ctx.GetType() != D3D11_DEVICE_CONTEXT_IMMEDIATE { return; }
     let Ok(dev) = ctx.GetDevice() else { return };
+    // Una por llamada, para no frenar el cuadro.
+    let lista = LISTAS.try_lock().ok().and_then(|mut v| { let i = v.iter().position(|l| l.dev.as_raw() == dev.as_raw())?; Some(v.remove(i)) });
+    if let Some(l) = lista { LEYENDOSE.fetch_sub(1, AcqRel); vestir(l); }
     let Ok(mut v) = LECTURAS.try_lock() else { return };
     v.retain_mut(|l| {
         if l.dev != dev.as_raw() as usize { return true; }
@@ -290,32 +293,63 @@ unsafe fn recoger(ctx: &ID3D11DeviceContext) {
     });
 }
 
-/// (En el taller) Sube la mejorada y la deja lista para la próxima vez que se dibuje.
+/// Una mejorada a medio poner: las vistas las crea el hilo que dibuja.
+struct Lista { dev: ID3D11Device, estado: Arc<Estado>, version: u32, c: Cabeza, t: Option<ID3D11Texture2D>, datos: Vec<u8> }
+static LISTAS: Mutex<Vec<Lista>> = Mutex::new(vec![]);
+
+/// REX_MODO (solo para pruebas): 0 = todo en el taller, 1 = la imagen en el taller y sus vistas
+/// en el hilo que dibuja, 2 = todo en el que dibuja.
+fn modo() -> u8 {
+    static M: OnceLock<u8> = OnceLock::new();
+    *M.get_or_init(|| std::env::var("REX_MODO").ok().and_then(|m| m.parse().ok()).unwrap_or(1))
+}
+
+/// (En el taller) Deja la mejorada casi lista. El hilo que dibuja la recoge en `recoger`.
 fn terminar(dev: &ID3D11Device, e: &Arc<Estado>, version: u32, hd: Option<(Cabeza, Vec<u8>)>) {
     let sigue = || e.cambios.load(Acquire) == version;
-    let dejar = || { if sigue() { let _ = e.fase.compare_exchange(LEYENDO, DEJADA, AcqRel, Relaxed); } };
     let Some((c, datos)) = hd else { if sigue() { let _ = e.fase.compare_exchange(LEYENDO, SIN, AcqRel, Relaxed); } return };
     let pesa = datos.len() as u64;
+    if !sigue() || CUENTAS.gastada.load(Relaxed) + pesa > ajustes().map_or(0, |a| a.tope) { return dejar(e, version); }
+    let mut l = Lista { dev: dev.clone(), estado: e.clone(), version, c, t: None, datos };
+    if modo() < 2 && !crear(&mut l) { return dejar(e, version); }
+    if modo() == 0 { return vestir(l); }
+    LEYENDOSE.fetch_add(1, AcqRel);
+    LISTAS.lock().unwrap_or_else(|p| p.into_inner()).push(l);
+}
+
+fn dejar(e: &Estado, version: u32) {
+    if e.cambios.load(Acquire) == version { let _ = e.fase.compare_exchange(LEYENDO, DEJADA, AcqRel, Relaxed); }
+}
+
+fn crear(l: &mut Lista) -> bool {
     taller::traza("subir");
-    if CUENTAS.gastada.load(Relaxed) + pesa > ajustes().map_or(0, |a| a.tope) { return dejar(); }
+    let c = l.c;
+    let d = D3D11_TEXTURE2D_DESC { Width: c.ancho, Height: c.alto, MipLevels: c.niveles, ArraySize: 1, Format: if c.formato == 98 { DXGI_FORMAT_BC7_TYPELESS } else { DXGI_FORMAT_R8G8B8A8_TYPELESS }, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_IMMUTABLE, BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32, CPUAccessFlags: 0, MiscFlags: 0 };
+    let (mut ini, mut i) = (vec![], 0);
+    for n in 0..c.niveles {
+        let Some((f, a)) = fila((c.ancho >> n).max(1), (c.alto >> n).max(1), c.formato) else { return false };
+        ini.push(D3D11_SUBRESOURCE_DATA { pSysMem: l.datos[i..].as_ptr() as *const c_void, SysMemPitch: f as u32, SysMemSlicePitch: 0 });
+        i += f * a;
+    }
+    let bien = unsafe { l.dev.CreateTexture2D(&d, Some(ini.as_ptr()), Some(&mut l.t)).is_ok() } && l.t.is_some();
+    taller::traza("subida");
+    bien
+}
+
+/// Crea las dos vistas y la deja puesta para la próxima vez que se dibuje.
+fn vestir(mut l: Lista) {
+    let (c, e, version) = (l.c, l.estado.clone(), l.version);
+    let pesa = l.datos.len() as u64;
+    if l.t.is_none() && !crear(&mut l) { return dejar(&e, version); }
     let r = (|| unsafe {
-        let d = D3D11_TEXTURE2D_DESC { Width: c.ancho, Height: c.alto, MipLevels: c.niveles, ArraySize: 1, Format: if c.formato == 98 { DXGI_FORMAT_BC7_TYPELESS } else { DXGI_FORMAT_R8G8B8A8_TYPELESS }, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_IMMUTABLE, BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32, CPUAccessFlags: 0, MiscFlags: 0 };
-        let (mut ini, mut i) = (vec![], 0);
-        for n in 0..c.niveles {
-            let (f, a) = fila((c.ancho >> n).max(1), (c.alto >> n).max(1), c.formato)?;
-            ini.push(D3D11_SUBRESOURCE_DATA { pSysMem: datos[i..].as_ptr() as *const c_void, SysMemPitch: f as u32, SysMemSlicePitch: 0 });
-            i += f * a;
-        }
-        let mut t = None;
-        dev.CreateTexture2D(&d, Some(ini.as_ptr()), Some(&mut t)).ok()?;
-        let t = t?;
-        taller::traza("subida");
+        let t = l.t.as_ref()?;
         let mut v = [std::ptr::null_mut(); 2];
         let formatos = if c.formato == 98 { [DXGI_FORMAT_BC7_UNORM, DXGI_FORMAT_BC7_UNORM_SRGB] } else { [DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB] };
         for (k, f) in formatos.into_iter().enumerate() {
             let sd = D3D11_SHADER_RESOURCE_VIEW_DESC { Format: f, ViewDimension: D3D11_SRV_DIMENSION_TEXTURE2D, Anonymous: D3D11_SHADER_RESOURCE_VIEW_DESC_0 { Texture2D: D3D11_TEX2D_SRV { MostDetailedMip: 0, MipLevels: c.niveles } } };
             let mut s = None;
-            dev.CreateShaderResourceView(&t, Some(&sd), Some(&mut s)).ok()?;
+            l.dev.CreateShaderResourceView(t, Some(&sd), Some(&mut s)).ok()?;
+            taller::traza("vista");
             let s = s?;
             // Una herramienta que guarda y repone lo que hay puesto puede devolvernos la nuestra.
             pegar(&s, Estado::nuevo(DEJADA), false);
@@ -323,7 +357,7 @@ fn terminar(dev: &ID3D11Device, e: &Arc<Estado>, version: u32, hd: Option<(Cabez
         }
         Some(v)
     })();
-    let Some(v) = r else { return dejar() };
+    let Some(v) = r else { return dejar(&e, version) };
     taller::traza("lista");
     for (h, p) in e.hd.iter().zip(v) {
         let viejo = h.swap(p, AcqRel);
@@ -331,8 +365,10 @@ fn terminar(dev: &ID3D11Device, e: &Arc<Estado>, version: u32, hd: Option<(Cabez
     }
     CUENTAS.gastada.fetch_add(pesa, Relaxed);
     e.gastada.store(pesa, Release);
+    let sigue = || e.cambios.load(Acquire) == version;
     if sigue() && e.fase.compare_exchange(LEYENDO, PUESTA, AcqRel, Relaxed).is_ok() {
         CUENTAS.puestas.fetch_add(1, Relaxed);
+        taller::encargar(Box::new(|_| {})); // que lo anote
         // El juego la cambió justo ahora: la nuestra ya no vale.
         if !sigue() { e.cambiada(); }
     }
